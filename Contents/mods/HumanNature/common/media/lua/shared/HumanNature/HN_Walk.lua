@@ -132,8 +132,12 @@ function Walk.newState()
 end
 
 -- Walks to the via point when there is one, else to the goal.
-local function issuePath(body, rec)
-    if rec.viaX ~= nil then
+local function issuePath(body, rec, st)
+    local r = st ~= nil and st.route or nil
+    if r ~= nil and r.pts[r.k] ~= nil then
+        local p = r.pts[r.k]
+        body:pathToLocation(p.x, p.y, r.z)
+    elseif rec.viaX ~= nil then
         body:pathToLocation(rec.viaX, rec.viaY, rec.viaZ or rec.goalZ)
     else
         body:pathToLocation(rec.goalX, rec.goalY, rec.goalZ)
@@ -184,20 +188,23 @@ function Walk.go(body, rec, st, x, y, z, viaX, viaY)
     resetProgress(st)
     st.bad = nil
     st.cross = nil
+    st.route = nil
+    st.blocked = nil
     st.lastX = body:getX()
     st.lastY = body:getY()
     HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
-    HN.tryOnce("walk.path", issuePath, body, rec)
+    HN.tryOnce("walk.path", issuePath, body, rec, st)
 end
 
 -- Re-issue the saved goal (after a body is rebuilt).
 function Walk.resume(body, rec, st)
     cancelSmash(body, st)
+    st.route = nil
     if rec.goalX == nil then return end
     resetProgress(st)
     st.lastX = body:getX()
     st.lastY = body:getY()
-    HN.tryOnce("walk.path", issuePath, body, rec)
+    HN.tryOnce("walk.path", issuePath, body, rec, st)
 end
 
 local function stop(rec)
@@ -318,7 +325,7 @@ local function updateSmash(body, rec, st)
     cancelSmash(body, st)
     if rec.goalX ~= nil then
         resetProgress(st)
-        issuePath(body, rec)
+        issuePath(body, rec, st)
     end
 end
 
@@ -419,6 +426,10 @@ function Walk.step(body, rec, st)
         return "walking"
     end
     if rec.goalX == nil then return nil end
+    if st.route ~= nil then
+        HN.tryOnce("walk.route", Walk.followRoute, body, rec, st)
+        if st.route ~= nil or st.smash ~= nil then return "walking" end
+    end
     if rec.viaX ~= nil then
         -- First leg: walking to the near side of a door.
         if HN.dist2(body:getX(), body:getY(), rec.viaX + 0.5, rec.viaY + 0.5) <= Walk.ARRIVE_D2
@@ -435,7 +446,7 @@ function Walk.step(body, rec, st)
             end
             if st.smash == nil then HN.tryOnce("walk.doors", openDoorsAhead, body, rec, st) end
             resetProgress(st) -- second leg starts with a clean slate
-            if st.smash == nil then HN.tryOnce("walk.path", issuePath, body, rec) end
+            if st.smash == nil then HN.tryOnce("walk.path", issuePath, body, rec, st) end
         end
         return "walking"
     end
@@ -517,17 +528,16 @@ function Walk.progress(body, rec, st)
     if rec.viaX == nil and rec.goalZ ~= math.floor(body:getZ()) then
         HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
     elseif rec.goalZ == math.floor(body:getZ()) then
-        if rec.viaX ~= nil and st.cross ~= nil then
-            -- the way through we picked can't be reached: never pick it again on this walk
-            if st.bad == nil then st.bad = {} end
-            st.bad[st.cross.obj] = true
-            HN.log(Store.fullName(rec) .. " can't reach the " .. st.cross.kind .. " at " .. st.cross.x .. "," .. st.cross.y .. "; looking for another way")
-            rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil
-            st.cross = nil
+        if st.route ~= nil then
+            -- the hop we were on can't be walked: never plan through it again on this walk
+            HN.tryOnce("walk.blockHop", Walk.blockHop, body, rec, st)
+            st.route = nil
         end
-        if rec.viaX == nil then HN.tryOnce("walk.plan", Walk.planVia, body, rec, st) end
+        rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil
+        st.cross = nil
+        HN.tryOnce("walk.plan", Walk.planFollow, body, rec, st)
     end
-    HN.tryOnce("walk.path", issuePath, body, rec)
+    HN.tryOnce("walk.path", issuePath, body, rec, st)
 end
 
 -- Find the nearest closed, openable door within radius of (x, y, z) and a goal tile on
@@ -594,7 +604,13 @@ Walk.PLAN_MAX_SIDE = 48
 Walk.COST_OPEN, Walk.COST_CROSS, Walk.COST_SMASH = 1, 5, 8
 
 -- Cost and crossing for one step a -> b (4 neighbors), or nil when blocked.
+local function edgeKey(ax, ay, bx, by)
+    if ax > bx or (ax == bx and ay > by) then ax, ay, bx, by = bx, by, ax, ay end
+    return ax .. "," .. ay .. ">" .. bx .. "," .. by
+end
+
 local function stepCost(a, b, st)
+    if st.blocked ~= nil and st.blocked[edgeKey(a:getX(), a:getY(), b:getX(), b:getY())] then return nil end
     local door = asDoor(a:getDoorTo(b))
     if door ~= nil then
         if door:IsOpen() then return Walk.COST_OPEN end
@@ -616,9 +632,9 @@ local function stepCost(a, b, st)
     return Walk.COST_OPEN
 end
 
--- Returns viaX, viaY, crossX, crossY, kind, obj for the first closed door or window on
--- the cheapest way to (gx, gy); or "open" when the way needs nothing opened; or nil
--- and a reason.
+-- Returns the cheapest way to (gx, gy) as a list of squares from the body's square to
+-- the goal, { x, y, obj, kind } each (obj/kind: the closed door or window crossed to
+-- step onto that square), or nil and a reason.
 function Walk.planRoute(body, gx, gy, st)
     local cell = getCell()
     local z = math.floor(body:getZ())
@@ -662,17 +678,21 @@ function Walk.planRoute(body, gx, gy, st)
                 local i = list[li]
                 if dist[i] == cost then
                     if i == goal then
-                        -- walk back to the start; the crossing nearest the start wins
-                        local first = nil
+                        -- walk back to the start, then turn it round
+                        local back = {}
                         local j = goal
-                        while j ~= start do
-                            if how[j] ~= nil then first = j end
+                        while j ~= nil do
+                            back[#back + 1] = j
                             j = prev[j]
                         end
-                        if first == nil then return "open" end
-                        local p = prev[first]
-                        local c = how[first]
-                        return p % w + x0, math.floor(p / w) + y0, first % w + x0, math.floor(first / w) + y0, c.kind, c.obj
+                        local path = {}
+                        for n = #back, 1, -1 do
+                            local q = back[n]
+                            local c = how[q]
+                            path[#path + 1] = { x = q % w + x0, y = math.floor(q / w) + y0,
+                                obj = c and c.obj or nil, kind = c and c.kind or nil }
+                        end
+                        return path
                     end
                     local a = sqs[i]
                     local ax, ay = i % w + x0, math.floor(i / w) + y0
@@ -703,27 +723,131 @@ function Walk.planRoute(body, gx, gy, st)
     return nil, "no way through within " .. Walk.PLAN_MARGIN .. " tiles of the route"
 end
 
--- Plans the walk to rec's goal and, when a door or window has to be opened first,
--- sets the via point to its near side. Returns true when it set one.
-function Walk.planVia(body, rec, st)
+-- Following a planned way (v0.1.5). v0.1.4 only used the plan to pick a door or window
+-- and then gave the game's pathfinder the goal. That failed in Joe's test: zombie path
+-- requests may go through anything a zombie can bang on (PathFindRequest sets canThump
+-- for zombies, and the low-level search lets canThump movers through thumpable edges),
+-- so the game's path went straight into the barricaded window, the body walked up to
+-- it and stopped. Now the body walks our way in short hops: a waypoint at every turn,
+-- before and after every door or window, and at least every Walk.HOP_MAX squares, so
+-- no hop is long enough for the game to cut through a barricade. At the square before
+-- a closed door or window, the body opens (or smashes) it, then goes on. If a hop
+-- can't be walked, that step is marked blocked and the way is planned again.
+-- Call rate: followRoute() runs on brain passes (~4/s) only while a survivor follows a
+-- plan: one distance check, and a path order when it reaches a waypoint.
+Walk.HOP_MAX = 3
+Walk.WAYPOINT_D2 = 0.5 -- within 0.7 tiles of a waypoint's center counts as reached
+
+local function buildWaypoints(path)
+    local pts = {}
+    local since = 0
+    for i = 2, #path do
+        local p = path[i]
+        local nxt = path[i + 1]
+        since = since + 1
+        local keep = (i == #path) or since >= Walk.HOP_MAX or p.obj ~= nil
+            or (nxt ~= nil and nxt.obj ~= nil)
+        if not keep and nxt ~= nil then
+            local prv = path[i - 1]
+            if (p.x - prv.x) ~= (nxt.x - p.x) or (p.y - prv.y) ~= (nxt.y - p.y) then keep = true end -- a turn
+        end
+        if keep then
+            local pt = { x = p.x, y = p.y, i = i }
+            if nxt ~= nil and nxt.obj ~= nil then
+                pt.cross = { obj = nxt.obj, kind = nxt.kind, x = nxt.x, y = nxt.y }
+            end
+            pts[#pts + 1] = pt
+            since = 0
+        end
+    end
+    return pts
+end
+
+-- Plans the walk to rec's goal and starts following it. Returns true when it did.
+function Walk.planFollow(body, rec, st)
     if rec.goalX == nil or rec.goalZ ~= math.floor(body:getZ()) then return false end
-    local vx, vy, cx, cy, kind, obj = Walk.planRoute(body, rec.goalX, rec.goalY, st)
-    if vx == "open" then return false end
-    if vx == nil then
-        HN.log(Store.fullName(rec) .. " finds no way to " .. rec.goalX .. "," .. rec.goalY .. " (" .. tostring(vy) .. ")")
+    local path, why = Walk.planRoute(body, rec.goalX, rec.goalY, st)
+    if path == nil then
+        HN.log(Store.fullName(rec) .. " finds no way to " .. rec.goalX .. "," .. rec.goalY .. " (" .. tostring(why) .. ")")
         return false
     end
-    rec.viaX, rec.viaY, rec.viaZ = vx, vy, math.floor(body:getZ())
-    st.cross = { x = cx, y = cy, kind = kind, obj = obj }
-    HN.log(Store.fullName(rec) .. " heads for the " .. kind .. " at " .. cx .. "," .. cy .. " first")
+    if #path < 2 then return false end
+    local pts = buildWaypoints(path)
+    st.route = { path = path, pts = pts, k = 1, z = math.floor(body:getZ()), gx = rec.goalX, gy = rec.goalY }
+    local crossings = {}
+    for i = 2, #path do
+        if path[i].obj ~= nil then crossings[#crossings + 1] = path[i].kind .. " at " .. path[i].x .. "," .. path[i].y end
+    end
+    local via = ""
+    if #crossings > 0 then via = ", through the " .. table.concat(crossings, ", then the ") end
+    HN.log(Store.fullName(rec) .. " plans a way to " .. rec.goalX .. "," .. rec.goalY .. ": " ..
+        (#path - 1) .. " steps, " .. #pts .. " stops" .. via)
+    resetProgress(st)
     return true
 end
 
--- A "send here" order: plan first, so a closed way in or out is found at once.
+-- Each brain pass while following a plan.
+function Walk.followRoute(body, rec, st)
+    local r = st.route
+    if r.gx ~= rec.goalX or r.gy ~= rec.goalY then
+        st.route = nil -- the goal changed under the plan
+        return
+    end
+    local p = r.pts[r.k]
+    if p == nil then
+        st.route = nil
+        HN.tryOnce("walk.path", issuePath, body, rec, st)
+        return
+    end
+    local bx, by = body:getX(), body:getY()
+    local d2 = HN.dist2(bx, by, p.x + 0.5, p.y + 0.5)
+    local reached = d2 <= Walk.WAYPOINT_D2 or (math.floor(bx) == p.x and math.floor(by) == p.y)
+    -- the game's walk can end a little short of a stop: close and standing still counts
+    if not reached and d2 <= 2.25 and body:getCurrentStateName() == "ZombieIdleState" then reached = true end
+    if not reached then return end
+    r.k = r.k + 1
+    if p.cross ~= nil then
+        local cell = getCell()
+        local obj, kind = closedCrossing(cell:getGridSquare(p.x, p.y, r.z), cell:getGridSquare(p.cross.x, p.cross.y, r.z))
+        if obj ~= nil then
+            tryOpen(obj, kind, body, rec, st, p.cross.x, p.cross.y, true)
+            if st.smash ~= nil then return end -- the swing re-paths to the next stop when done
+            if st.bad ~= nil and st.bad[obj] then
+                -- it would not open: plan again without it
+                st.route = nil
+                HN.tryOnce("walk.plan", Walk.planFollow, body, rec, st)
+                HN.tryOnce("walk.path", issuePath, body, rec, st)
+                return
+            end
+        end
+    end
+    if r.pts[r.k] == nil then st.route = nil end
+    resetProgress(st)
+    HN.tryOnce("walk.path", issuePath, body, rec, st)
+end
+
+-- Stuck on a hop: mark the step the body could not take, from the nearest square on
+-- the plan to the next one, so the next plan goes another way.
+function Walk.blockHop(body, rec, st)
+    local r = st.route
+    local bx, by = math.floor(body:getX()), math.floor(body:getY())
+    local best, bestD = 1, nil
+    for i = 1, #r.path do
+        local d = HN.dist2(bx, by, r.path[i].x, r.path[i].y)
+        if bestD == nil or d < bestD then best, bestD = i, d end
+    end
+    local a, b = r.path[best], r.path[best + 1]
+    if b == nil then return end
+    if st.blocked == nil then st.blocked = {} end
+    st.blocked[edgeKey(a.x, a.y, b.x, b.y)] = true
+    HN.log(Store.fullName(rec) .. " can't get from " .. a.x .. "," .. a.y .. " to " .. b.x .. "," .. b.y .. "; looking for another way")
+end
+
+-- A "send here" order: plan first and follow the plan.
 function Walk.goPlanned(body, rec, st, x, y, z)
     Walk.go(body, rec, st, x, y, z)
-    if HN.tryOnce("walk.plan", Walk.planVia, body, rec, st) then
-        HN.tryOnce("walk.path", issuePath, body, rec)
+    if HN.tryOnce("walk.plan", Walk.planFollow, body, rec, st) then
+        HN.tryOnce("walk.path", issuePath, body, rec, st)
     end
 end
 

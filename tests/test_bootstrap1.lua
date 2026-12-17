@@ -367,8 +367,9 @@ st(body).x, st(body).y = 28.5, 20.5
 HN.Walk.setGoal(rec, 34, 20, 0)
 H.clear()
 seconds(5)
-H.expect(H.logged("heads for the door at 31,20 first"), "stuck walker routes via the door on the way to the goal")
-H.expect(rec.viaX == 30 and rec.viaY == 20, "via point is the near side of that door")
+H.expect(H.logged("plans a way to 34,20: %d+ steps, %d+ stops, through the door at 31,20"), "stuck walker plans a way through the door on the way to the goal")
+local r0 = HN.RT.walkState(id).route
+H.expect(r0 ~= nil and r0.pts[1].x == 30 and r0.pts[1].y == 20 and r0.pts[1].cross ~= nil, "first stop is the near side of that door, marked to open it")
 H.expect(st(body).path[1] == 30 and st(body).path[2] == 20, "re-path goes to the near side")
 H.expect(st(body).vars.bPathfind == true and st(body).moving == false, "stuck re-path forces the pathfinder state")
 HN.Walk.setGoal(rec, 11, 10, 0)
@@ -784,8 +785,12 @@ st(bM).x, st(bM).y = 204.5, 203.5
 H.clear()
 local stP = HN.RT.walkState(id)
 HN.Walk.goPlanned(bM, recM, stP, 209, 203, 0)
-H.expect(H.logged("heads for the window at 203,206 first"), "planned at once: the way out is the south window, not the barricaded one")
-H.expect(recM.viaX == 203 and recM.viaY == 205 and st(bM).path[1] == 203 and st(bM).path[2] == 205, "walks to the inside of the south window first")
+H.expect(H.logged("plans a way to 209,203: .*through the window at 203,206"), "planned at once: the way out is the south window, not the barricaded one")
+H.expect(not H.logged("through the window at 206,203"), "the barricaded window is not on the plan")
+local crossK = nil
+for kk, pt in ipairs(stP.route.pts) do if pt.cross ~= nil then crossK = kk end end
+H.expect(crossK ~= nil and stP.route.pts[crossK].x == 203 and stP.route.pts[crossK].y == 205, "a stop on the inside of the south window, marked to open it")
+H.expect(st(bM).path[1] == stP.route.pts[1].x and st(bM).path[2] == stP.route.pts[1].y, "walks to the first stop, not straight at the goal")
 -- (a plain walk order straight at the barricaded window names the reason)
 local stB = { }
 for k2, v2 in pairs(HN.Walk.newState()) do stB[k2] = v2 end
@@ -798,9 +803,14 @@ HN.Walk.step(bM, recM, stB)
 H.expect(H.count("can't open the window at 206,203: barricaded") == 1, "barricaded window named as barricaded (once), not 'locked for good'")
 recM.viaX, recM.viaY, recM.viaZ, stP.cross = saveVia[1], saveVia[2], saveVia[3], saveVia[4]
 recM.goalX, recM.goalY, recM.goalZ = saveGoal[1], saveGoal[2], saveGoal[3]
-st(bM).x, st(bM).y = 203.5, 205.5
-ticks(15)
-H.expect(southW.open and st(bM).path[1] == 209 and st(bM).path[2] == 203, "opens the planned window at the via point, then walks to the goal")
+-- walk the stops up to the window
+for _ = 1, crossK do
+    local pt = stP.route.pts[stP.route.k]
+    st(bM).x, st(bM).y = pt.x + 0.5, pt.y + 0.5
+    ticks(15)
+end
+H.expect(southW.open, "opens the planned window at the stop inside it")
+H.expect(st(bM).path[1] == 203 and st(bM).path[2] == 206, "then walks on through it to the next stop")
 -- an open window that is barricaded can't be climbed either
 eastW.open = true
 southW.open = false
@@ -808,7 +818,7 @@ HN.RT.walk[id] = nil
 st(bM).x, st(bM).y = 204.5, 203.5
 H.clear()
 HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 209, 203, 0)
-H.expect(H.logged("heads for the window at 203,206 first"), "open but barricaded window is not a way through")
+H.expect(H.logged("plans a way to 209,203: .*through the window at 203,206"), "open but barricaded window is not a way through")
 eastW.open = false
 -- inside again, south window now barricaded too: no way out, said once, no endless retries
 southW.open = false
@@ -827,10 +837,21 @@ HN.RT.walk[id] = nil
 st(bM).x, st(bM).y = 203.5, 203.5
 H.clear()
 HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 203, 209, 0)
-H.expect(H.logged("heads for the window at 203,206 first"), "first plan: the south window")
-seconds(5) -- the body never gets there
-H.expect(H.logged("can't reach the window at 203,206; looking for another way"), "unreachable way through is dropped")
-H.expect(H.logged("heads for the window at 200,202 first") and recM.viaX == 201 and recM.viaY == 202, "then the west window is planned instead")
+H.expect(H.logged("plans a way to 203,209: .*through the window at 203,206"), "first plan: the south window")
+local firstStep = HN.RT.walkState(id).route.path[2]
+seconds(5) -- the body never moves
+H.expect(H.logged("can't get from 203,203 to " .. firstStep.x .. "," .. firstStep.y .. "; looking for another way"), "the step it could not take is marked")
+local r2 = HN.RT.walkState(id).route
+H.expect(H.count("plans a way to 203,209") == 2 and r2 ~= nil and not (r2.path[2].x == firstStep.x and r2.path[2].y == firstStep.y), "the new plan avoids that step")
+-- a long straight way still gets a stop at least every 3 squares (no long hops the
+-- game could cut through a barricade)
+placePlayer(305, 300)
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 300.5, 300.5
+local stH = HN.RT.walkState(id)
+HN.Walk.goPlanned(bM, recM, stH, 310, 300, 0)
+H.expect(stH.route ~= nil and stH.route.pts[1].x == 303 and stH.route.pts[2].x == 306 and stH.route.pts[#stH.route.pts].x == 310,
+    "stops every 3 squares on a straight way, last stop is the goal")
 for i = #zombieList, 1, -1 do if zombieList[i] == quietOther then table.remove(zombieList, i) end end
 placePlayer(10, 10)
 seconds(3)

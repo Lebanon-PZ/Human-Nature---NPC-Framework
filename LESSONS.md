@@ -222,3 +222,25 @@ end
 **What went wrong.** In your test the survivor kept heading for the same window it could never reach, retried 3 times, then gave up. The old code just picked the nearest closed window "toward" the goal, without checking whether there was really a way to it. The log also said the barricaded window was "locked for good", because the code checked locked before barricaded. Both are fixed.
 
 **Try it.** Board up one window of a small house with a survivor inside. Right-click a spot outside, then pick "Send nearest survivor here". The console should say `heads for the window at x,y first` and name a different window or a door.
+
+---
+
+## 10. Why the planned way didn't work, and walking it in short hops (v0.1.5)
+
+**What we built.** The survivor now walks our planned way stop by stop, instead of handing the whole trip to the game. There's a stop at every turn, at each door or window, and at least every 3 squares.
+
+**The idea: test what you assume.** Lesson 9 assumed the game's pathfinder treats closed doors and windows as walls, so it would happily follow our choice of window. It doesn't, for zombies. In the game's code, a zombie's path request sets `canThump = true`, meaning "you may plan through anything you can bang on". Doors, windows and barricades all count. A real zombie would walk up and pound on the barricade. Ours is gentle by design, so it just stood there.
+
+```lua
+local function issuePath(body, rec, st)
+    local r = st ~= nil and st.route or nil
+    if r ~= nil and r.pts[r.k] ~= nil then
+        local p = r.pts[r.k]
+        body:pathToLocation(p.x, p.y, r.z)
+```
+
+**Why it works.** The game only ever gets a short hop: from one stop to the next, 3 squares at most, along our planned way. A hop that short has no room for a detour through a barricade. Our plan already skipped the barricade, so following it hop by hop keeps the survivor on the right side. At the stop just before a door or window, we open it (or smash it), then hand over the next hop. If a hop still can't be walked, we write down that exact step in `st.blocked` and plan again without it.
+
+**What went wrong.** The log showed the survivor going straight to "stuck" with no plan line at all. That meant our plan said "the way is open, nothing to open". The planner was right that a way existed. The game just chose its own way, straight at the barricade. Reading the game's pathfinder code (`PathFindRequest`, `canThump`) explained it.
+
+**Try it.** Send a survivor somewhere around a corner and read the plan line in console.txt: `plans a way to x,y: 12 steps, 5 stops`. Count the corners on the way and compare with the stops.
