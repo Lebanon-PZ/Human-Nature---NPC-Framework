@@ -83,8 +83,8 @@ local function needSP(letter)
         return false
     end
     if RT.settling() then
-        result(letter, "NOT RUN - the world loaded less than " .. RT.SETTLE_SECONDS ..
-            " s ago and the game drops new bodies then; run it again in " .. RT.settleLeft() .. " s")
+        result(letter, "NOT RUN - Spawn Selector is clearing zombies near your new spawn; run it again in " ..
+            RT.settleLeft() .. " s")
         return false
     end
     return true

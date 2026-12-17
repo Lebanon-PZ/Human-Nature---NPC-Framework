@@ -67,22 +67,54 @@ RT.REBUILD_FIRST_WAIT = 5
 RT.REBUILD_MAX_WAIT = 60
 RT.SURVIVE_RESET = 30
 
--- No bodies in the first 45 s after a world loads. In the v0.1.0 and v0.1.1 tests the
--- game removed and recycled every body built in roughly the first 30 s (gone from the
--- zombie list, outfit changed, within half a second), with zombies on or off; bodies
--- built from ~41 s on stayed. The engine code that does it was not found, so this is
--- a measured workaround, not a fix of the cause. A spawn in that window still makes
--- the person; the body appears once the world has settled.
-RT.SETTLE_SECONDS = 45
+-- Why bodies vanished right after loading (v0.1.0/v0.1.1 tests): it was not the game.
+-- The mod Spawn Selector (in Joe's test game) removes every zombie near the player
+-- every 15 ticks: within 30 tiles of its waiting spot while its spawn picker is open,
+-- then within 20 tiles of the arrival spot (or in the same room) for 15 s after
+-- arrival (SpawnSelectorUI.lua, ARRIVAL_GRACE_MS). Our bodies are zombies, so they were
+-- removed with the rest. That happens only in a new game, which is why every loss was
+-- in a new world, and a body built 1 s after a reload stayed (2026-12-15 21:23 log).
+-- v0.1.1 and earlier waited 45 s after every load instead. Now there is no wait,
+-- except while Spawn Selector is clearing: picker open, then its grace time plus 3 s
+-- after the picker closes or after it marks the player as arrived.
+-- Call rate: guardLeft() runs once per watchdog pass (~1/s) and on a spawn command:
+-- a few global lookups, nothing when Spawn Selector is not installed.
+-- The loss check and rebuild back-off stay as the safety net for any other mod that
+-- clears zombies.
+RT.GUARD_SLACK_MS = 3000
+RT.guard = { wasOpen = false, wasArrived = nil, untilMs = 0 }
+
+function RT.guardLeft(now)
+    if SpawnSelectorUI == nil then return 0 end
+    local g = RT.guard
+    local grace = 15000
+    if SpawnSelector ~= nil and type(SpawnSelector.ARRIVAL_GRACE_MS) == "number" then
+        grace = SpawnSelector.ARRIVAL_GRACE_MS
+    end
+    if SpawnSelectorUI.instance ~= nil then
+        g.wasOpen = true
+        return grace + RT.GUARD_SLACK_MS
+    end
+    if g.wasOpen then
+        g.wasOpen = false
+        g.untilMs = now + grace + RT.GUARD_SLACK_MS
+    end
+    local p = getSpecificPlayer(0)
+    local arrived = p ~= nil and p:getModData().SpawnSelectorComplete == true
+    if arrived and g.wasArrived == false then g.untilMs = now + grace + RT.GUARD_SLACK_MS end
+    g.wasArrived = arrived
+    if now < g.untilMs then return g.untilMs - now end
+    return 0
+end
 
 function RT.settling()
-    return (not RT.active) or (getTimestampMs() - RT.startMs) < RT.SETTLE_SECONDS * 1000
+    if not RT.active then return true end
+    return HN.tryOnce("rt.spawnGuard", RT.guardLeft, getTimestampMs()) ~= 0
 end
 
 function RT.settleLeft()
-    local left = RT.SETTLE_SECONDS - math.floor((getTimestampMs() - RT.startMs) / 1000)
-    if left < 0 then left = 0 end
-    return left
+    local left = HN.tryOnce("rt.spawnGuard", RT.guardLeft, getTimestampMs()) or 0
+    return math.floor((left + 999) / 1000)
 end
 
 local SPAWN2 = RT.SPAWN_RANGE * RT.SPAWN_RANGE
@@ -431,6 +463,7 @@ local function onGameStart()
     end
     RT.active = true
     RT.startMs = getTimestampMs()
+    RT.guard = { wasOpen = false, wasArrived = nil, untilMs = 0 }
     Events.OnTick.Add(onTick)
     HN.log("running (" .. HN.modeName() .. ", debug tools " .. tostring(HN.debug) .. ")")
 end
@@ -503,8 +536,8 @@ function RT.spawnNear(player)
     if rec.female then sex = "woman" end
     if body == nil then
         RT.say(player, Store.fullName(rec) .. " will appear in " .. RT.settleLeft() .. " s")
-        HN.log("world still settling after loading; " .. Store.fullName(rec) .. "'s body is built in " ..
-            RT.settleLeft() .. " s")
+        HN.log("Spawn Selector is clearing zombies near your new spawn; " .. Store.fullName(rec) ..
+            "'s body is built in " .. RT.settleLeft() .. " s")
     else
         RT.say(player, "Spawned " .. Store.fullName(rec))
     end

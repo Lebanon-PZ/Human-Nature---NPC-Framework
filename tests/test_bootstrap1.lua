@@ -307,18 +307,28 @@ H.expect(H.logged("running %(single player"), "runtime starts in single player")
 H.expect(HN.Store.schema() == 1, "save root has schema 1")
 
 makeDoor(12, 10, 13, 10, false) -- a closed door east of the spawn area
--- Spawn right after loading: the person is made, the body waits for the world to settle
+-- New game with Spawn Selector: its picker is open, so it is clearing zombies near the
+-- player. The person is made; the body waits until Spawn Selector stops clearing.
+SpawnSelector = { ARRIVAL_GRACE_MS = 15000 }
+SpawnSelectorUI = { instance = {} }
+getSpecificPlayer(0):getModData().SpawnSelectorComplete = false
 local rec = HN.spawn()
 H.expect(rec ~= nil, "spawn command made a person")
 local id = rec and rec.id
-H.expect(HN.RT.bodies[id] == nil and count("createZombie") == 0, "no body in the first seconds after loading")
-H.expect(H.logged("world still settling after loading; .* body is built in 4%d s"), "settle wait announced")
+H.expect(HN.RT.bodies[id] == nil and count("createZombie") == 0, "no body while Spawn Selector's picker is open")
+H.expect(H.logged("Spawn Selector is clearing zombies near your new spawn; .* body is built in 18 s"), "wait announced with the reason")
 H.expect(rec.goalX ~= nil and rec.viaX ~= nil, "route saved in the record before the body exists")
-seconds(40)
-H.expect(count("createZombie") == 0, "still no body at 40 s")
-seconds(7)
+seconds(30)
+H.expect(count("createZombie") == 0, "still no body while the picker stays open")
+-- player picks a spot: picker closes, then Spawn Selector marks the arrival a little later
+SpawnSelectorUI.instance = nil
+seconds(2)
+getSpecificPlayer(0):getModData().SpawnSelectorComplete = true
+seconds(16)
+H.expect(count("createZombie") == 0, "no body during Spawn Selector's 15 s arrival clearing")
+seconds(5)
 local body = HN.RT.bodies[id]
-H.expect(body ~= nil and count("createZombie") == 1, "body built with createZombie after the settle wait")
+H.expect(body ~= nil and count("createZombie") == 1, "body built with createZombie once the clearing is over")
 H.expect(st(body).useless == true and st(body).target == nil and st(body).god == true, "body is useless, no target, invulnerable")
 H.expect(st(body).noTeeth == true and st(body).dressRandom == false, "body has no teeth and won't be dressed at random")
 H.expect(st(body).vars.HumanNature == true, "body carries the HumanNature tag variable")
@@ -488,10 +498,8 @@ H.clear()
 HN = startSession()
 H.expect(H.logged("save root loaded: 1 people"), "reload finds 1 person")
 seconds(2)
-H.expect(count("createZombie") == 0, "no body right after the reload (settle wait)")
-seconds(45)
 local body2 = HN.RT.bodies[id]
-H.expect(body2 ~= nil and count("createZombie") == 1, "body rebuilt once after reload")
+H.expect(body2 ~= nil and count("createZombie") == 1, "body rebuilt within 2 s of a reload (no load wait; Spawn Selector already done)")
 local rec2 = HN.Store.get(id)
 H.expect(HN.Store.fullName(rec2) == name1, "same name after reload")
 H.expect(st(body2).outfit == outfit1 and count("dressByID") == 1, "same outfit id re-applied")
@@ -804,5 +812,12 @@ for _, w in ipairs(want) do
     for _, c in ipairs(w[3]) do ok = ok and string.find(t, "<m_Name>" .. c .. "</m_Name>", 1, true) ~= nil end
     H.expect(ok, "anim rule " .. w[1] .. ": " .. w[2] .. ", priority 20, conditions " .. table.concat(w[3], "+"))
 end
+
+-- Without Spawn Selector there is no wait at all; with its picker open there is.
+SpawnSelectorUI, SpawnSelector = nil, nil
+H.expect(HN.RT.guardLeft(getTimestampMs()) == 0, "no Spawn Selector: bodies are built at once")
+SpawnSelectorUI = { instance = {} }
+H.expect(HN.RT.guardLeft(getTimestampMs()) > 0, "Spawn Selector picker open: bodies wait")
+SpawnSelectorUI = nil
 
 H.done()

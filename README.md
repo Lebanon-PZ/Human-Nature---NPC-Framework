@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.1)
+# Human Nature: Bootstrap 2 (v0.1.2)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -9,7 +9,7 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 - Windows are handled like doors: walk to the near side, open it, walk on; the body climbs through by itself. Low fences: the body climbs them by itself while walking. Stairs: for a goal on another floor it walks to the stairs first.
 - A zombie within 6 tiles makes a survivor walk about 12 tiles the other way; after 10 s with nothing within 10 tiles it goes back to what it was doing. It runs while fleeing.
 - Survivors look and sound human: human skin, the player's own idle, walk and run animations (our rule files in media/AnimSets/zombie, matched only by the HumanNature tag), and no zombie groans (their voice is pointed at a name with no sound).
-- No bodies in the first 45 s after a world loads (the game drops new bodies then). A spawn in that window makes the person at once; the body appears when the 45 s are up.
+- Bodies are built as soon as the world is running. The one exception is the mod Spawn Selector: in a new game it removes every zombie near the player while its spawn picker is open and for 15 s after you arrive, so bodies wait until then (plus 3 s). A spawn in that window makes the person at once; the body appears when the clearing is over.
 - The person lives in one global ModData root, `HumanNature`, schema 1. No ModData is written on the body.
 - Before every save the body is removed, so the save holds only the record. After a reload the same person comes back with the same name, outfit, skin, hair and tile.
 - The body is removed when you go 40+ tiles away or it gets within 10 tiles of the loaded-area edge, and rebuilt when you are within 30 and it is 14+ tiles inside the loaded area.
@@ -43,10 +43,10 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Load log | once a real minute, debug only | passes per minute and slowest pass |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.1`
+- Loaded: `[HumanNature] loaded v0.1.2`
 - Running: `[HumanNature] running (single player, debug tools true)`
 - Spawn: `[HumanNature] spawned <name> (n1, ...) at x,y,z; walking via x,y through the door at ...`
-- Spawn too soon after loading: `[HumanNature] world still settling after loading; <name>'s body is built in N s`
+- Spawn while Spawn Selector clears zombies: `[HumanNature] Spawn Selector is clearing zombies near your new spawn; <name>'s body is built in N s`
 - Stalled walk: `[HumanNature] <name> heads for the closed door at x,y first`
 - Door: `[HumanNature] <name> opened a door at x,y`
 - Arrived: `[HumanNature] <name> arrived at x,y (doors opened: 1, windows opened: 0, windows smashed: 0)`
@@ -69,7 +69,7 @@ Lua console shortcuts: `HumanNature.overFence()`, `HumanNature.throughWindow()`,
 ## Known gaps
 Versions restarted at 0.1 on 2026-12-16; v0.1.x and v0.2.x numbers below are old test builds.
 
-- Bodies made in roughly the first 30 s after a world loads are removed and recycled by the game (v0.1.0 and v0.1.1 tests, zombies on or off). The engine code doing it was not found. v0.1.2 works around it with a 45 s settle wait; the 5-60 s rebuild wait stays as a safety net.
+- Bodies made in roughly the first 30 s of a new game vanished (old v0.1.0 and v0.1.1 tests). Cause found on 2026-12-16 (new v0.1.2): not the game but the mod Spawn Selector, which removes all zombies near a new spawn for a while. The old 45 s wait after every load is gone; bodies now wait only while Spawn Selector is clearing. The 5-60 s rebuild wait stays as a safety net for any other mod that clears zombies.
 - Zombies set to None does not block NPC bodies: Test A passed in v0.1.1 (run 51 s after loading).
 - The zombie pathfinder won't route through a closed door; v0.1.2 walks to the door first.
 - v0.1.3 test: walkers idled 2-6 tiles from goals with no door in the way. Cause found in the jar: for a clear line, vanilla picks a straight-line walk state that sends useless zombies straight to idle. v0.1.4 forces the pathfinder state after every walk order. Not yet tested in game.
