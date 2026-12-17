@@ -202,6 +202,7 @@ local function makeZombie(x, y, z)
             if s.state then return s.state end
             if s.path then return "PathFindState" end return "ZombieIdleState" end,
         getVariableString = function(_, n) return s.vars[n] end,
+        faceLocation = function(_, fx, fy) s.faced = { fx, fy }; return true end,
         getEmitter = function() return H.java("CharacterSoundEmitter", {
             playSoundImpl = function(_, name) bump("sound:" .. name); return 1 end }) end,
         isFakeDead = function() return false end,
@@ -635,15 +636,63 @@ ticks(15)
 H.expect(win.open and H.logged("opened a window at"), "window opened at the near side")
 H.expect(st(bM).path[1] == recM.goalX and st(bM).vars.bPathfind == true, "then walks on through it")
 -- perma-locked window: tried once, warned once
+-- (fleeing is switched off for the smash checks: a stray test zombie nearby would
+-- otherwise send the survivor running, which rightly cancels the smash)
+local FleeMod = package.loaded["HumanNature/HN_Flee"]
+local fleeUpdate = FleeMod.update
+FleeMod.update = function() end
 local pw = makeWindow(bx0 + 4, by0, bx0 + 5, by0, true)
 HN.RT.walk[id] = nil
 HN.Walk.setGoal(recM, bx0 + 7, by0, 0)
 st(bM).x = bx0 + 3.5
 calls.ToggleWindow = 0
-ticks(60)
+ticks(15)
+H.expect(st(bM).vars.HNSmash ~= true and not pw.smashed, "no smash from two tiles away")
+st(bM).x = bx0 + 4.5 -- next to the window
+H.clear()
+ticks(15)
 H.expect(count("ToggleWindow") == 0 and not pw.open, "perma-locked window is not toggled")
-H.expect(pw.smashed and count("smashWindow") == 1 and count("addBrokenGlass") == 1, "perma-locked window is smashed once, glass dropped")
+H.expect(st(bM).vars.HNSmash == true and st(bM).vars.bPathfind == false and st(bM).moving == false,
+    "smash starts: body stops and the smash animation is switched on")
+H.expect(st(bM).faced ~= nil and st(bM).faced[1] == bx0 + 5.5, "body faces the window")
+H.expect(not pw.smashed, "window not broken before the swing lands")
+local hitWait = HN.Walk.SMASH_HIT_TIMEOUT_MS
+HN.Walk.SMASH_HIT_TIMEOUT_MS = 60000 -- hold the swing open long enough for a stuck check
+seconds(6)
+HN.Walk.SMASH_HIT_TIMEOUT_MS = hitWait
+H.expect(not H.logged("is stuck") and not pw.smashed, "a survivor mid-swing is not called stuck")
+st(bM).vars.HNSmashHit = true -- the animation's hit event
+ticks(30)
+H.expect(pw.smashed and count("smashWindow") == 1 and count("addBrokenGlass") == 1, "window breaks when the swing lands, glass dropped")
 H.expect(H.count("smashed a window at %d+,%d+ %(it was locked for good%)") == 1, "smash logged once")
+H.expect(st(bM).vars.bPathfind == false, "body waits for the swing to finish")
+st(bM).vars.HNSmash = false -- the animation's end event
+ticks(15)
+H.expect(st(bM).vars.bPathfind == true and st(bM).path[1] == recM.goalX, "after the swing the body walks on through the window")
+-- no animation (rule missing): the window still breaks after 3 s, and the log says so
+local pw2 = makeWindow(bx0 + 4, by0 + 2, bx0 + 5, by0 + 2, true)
+HN.RT.walk[id] = nil
+HN.Walk.setGoal(recM, bx0 + 7, by0 + 2, 0)
+st(bM).x, st(bM).y = bx0 + 4.5, by0 + 2.5
+H.clear()
+ticks(15)
+H.expect(not pw2.smashed, "no-animation case: still waiting for the hit")
+seconds(4)
+H.expect(pw2.smashed and H.logged("the smash animation did not play"), "no hit in 3 s: window breaks anyway, logged")
+seconds(2)
+H.expect(st(bM).vars.HNSmash == false and st(bM).vars.bPathfind == true, "no-animation case walks on after the time-out")
+st(bM).y = by0 + 0.5
+-- a new walk order mid-swing drops the smash
+local pw3 = makeWindow(bx0 + 4, by0 + 3, bx0 + 5, by0 + 3, true)
+HN.RT.walk[id] = nil
+HN.Walk.setGoal(recM, bx0 + 7, by0 + 3, 0)
+st(bM).x, st(bM).y = bx0 + 4.5, by0 + 3.5
+ticks(15)
+H.expect(st(bM).vars.HNSmash == true, "second smash started")
+HN.Walk.go(bM, recM, HN.RT.walkState(id), bx0, by0 + 3, 0)
+H.expect(st(bM).vars.HNSmash == false and HN.RT.walkState(id).smash == nil and not pw3.smashed, "new walk order cancels the smash")
+st(bM).y = by0 + 0.5
+FleeMod.update = fleeUpdate
 -- invincible perma-locked window: left alone, logged once with the reason
 local iw = makeWindow(bx0 + 5, by0 + 1, bx0 + 6, by0 + 1, true, true)
 HN.RT.walk[id] = nil
@@ -676,7 +725,9 @@ ticks(15)
 -- fleeing: a zombie 3 tiles away makes the NPC walk the other way, then go back
 HN.Walk.setGoal(recM, bx0, by0 + 20, 0)
 local prevGY = recM.goalY
--- clear zombies left by earlier checks so only this one counts
+-- clear zombies left by earlier checks so only this one counts, and start from a
+-- calm survivor (a stray earlier zombie may have set it fleeing)
+HN.RT.walk[id] = nil
 for i = #zombieList, 1, -1 do
     local zz = zombieList[i]
     if not st(zz).vars.HumanNature then st(zz).inWorld = false; table.remove(zombieList, i) end
@@ -789,6 +840,20 @@ local want = {
     { "climbwindow/HN_HumanClimbWindowStart.xml", "Bob_ClimbWindowStart", { "HumanNature", "ClimbWindowStarted" } },
     { "climbwindow/HN_HumanClimbWindowEnd.xml", "Bob_ClimbWindowEnd", { "HumanNature", "ClimbWindowStarted", "ClimbWindowOutcome" } },
 }
+-- smash rules: priority 30 (above our idle/walk rules), hit flag at 35%, smash flag cleared at the end
+for _, f in ipairs({ "idle/HN_HumanSmashWindow.xml", "pathfind/HN_HumanSmashWindowWalk.xml" }) do
+    local h = io.open(AS .. f, "r")
+    local t = h and h:read("*a") or ""
+    if h then h:close() end
+    local n = 0
+    for _ in string.gmatch(t, "<m_Conditions") do n = n + 1 end
+    H.expect(string.find(t, "<m_AnimName>Bob_WindowSmash</m_AnimName>", 1, true) ~= nil
+        and string.find(t, "<m_ConditionPriority>30</m_ConditionPriority>", 1, true) ~= nil
+        and n == 2 and string.find(t, "<m_Name>HNSmash</m_Name>", 1, true) ~= nil
+        and string.find(t, "<m_TimePc>0.35</m_TimePc>\n\t\t<m_ParameterValue>HNSmashHit=true", 1) ~= nil
+        and string.find(t, "<m_Time>End</m_Time>\n\t\t<m_ParameterValue>HNSmash=false", 1) ~= nil,
+        "smash rule " .. f .. ": Bob_WindowSmash, priority 30, hit at 35%, cleared at the end")
+end
 -- climb rules must hand the state its finish flag, and must never fire OnFloor (zombie flop)
 for _, f in ipairs({ "climbfence/HN_HumanClimbFenceStart.xml", "climbfence/HN_HumanClimbFenceEnd.xml",
         "climbfence/HN_HumanClimbFenceObstacle.xml", "climbwindow/HN_HumanClimbWindowStart.xml",

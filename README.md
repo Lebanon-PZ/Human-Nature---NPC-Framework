@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.2)
+# Human Nature: Bootstrap 2 (v0.1.3)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -43,7 +43,7 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Load log | once a real minute, debug only | passes per minute and slowest pass |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.2`
+- Loaded: `[HumanNature] loaded v0.1.3`
 - Running: `[HumanNature] running (single player, debug tools true)`
 - Spawn: `[HumanNature] spawned <name> (n1, ...) at x,y,z; walking via x,y through the door at ...`
 - Spawn while Spawn Selector clears zombies: `[HumanNature] Spawn Selector is clearing zombies near your new spawn; <name>'s body is built in N s`
@@ -57,7 +57,7 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 - Stuck: `[HumanNature] <name> is stuck, retry 1 (state ..., N tiles from the goal)`
 - Sweep: `[HumanNature] removed a leftover Human Nature body at x,y` / `removed a plain zombie wearing <name>'s clothes at x,y`
 - Windows/stairs: `<name> opened a window at x,y`, `<name> heads for the stairs at x,y first`
-- Smash: `<name> smashed a window at x,y (it was locked for good)`
+- Smash: `<name> smashed a window at x,y (it was locked for good)`; if the swing animation did not play it adds `; the smash animation did not play` (the window still breaks after 3 s). Debug: `<name> starts smashing the window at x,y`
 - Won't open (once per door or window per walk): `<name> can't open the window at x,y: locked for good and can't be broken` (or `barricaded`; doors: `locked`, `a double door (not handled yet)`, `a garage door (not handled yet)`)
 - Climbing (debug only, once per climb): `<name> is climbing (ClimbThroughWindowState, outcome success)`; `obstacle` means furniture on the far side, `fall` means no floor
 - Fleeing: `<name> runs from N zombie(s) toward x,y`, `<name> feels safe and goes back to x,y`
@@ -76,7 +76,7 @@ Versions restarted at 0.1 on 2026-12-16; v0.1.x and v0.2.x numbers below are old
 - v0.1.3 test: one brain pass took 2557 ms in the zombies-None world. Suspected: the game builds each body from scratch there. v0.1.4 logs any body build over 100 ms.
 - NPCs stay solid (Joe's call).
 - Survivors walk without footstep sounds for now.
-- v0.1.1 (after the first Bootstrap 2 game test): fences and windows are climbed with the player's own climb animations (our rule files in climbfence and climbwindow; falls and lunges still use the zombie ones). A climb no longer counts as stuck, so no new walk order lands mid-climb. Doors open without the game's own door toggle, which threw an error for every door a body opened in 42.23. Double and garage doors stay shut for now. Windows that are locked for good get smashed (Joe's call): smash sound, a noise zombies hear, house alarm, glass on the floor. No smash animation yet; the window just breaks.
+- v0.1.1 (after the first Bootstrap 2 game test): fences and windows are climbed with the player's own climb animations (our rule files in climbfence and climbwindow; falls and lunges still use the zombie ones). A climb no longer counts as stuck, so no new walk order lands mid-climb. Doors open without the game's own door toggle, which threw an error for every door a body opened in 42.23. Double and garage doors stay shut for now. Windows that are locked for good get smashed (Joe's call): smash sound, a noise zombies hear, house alarm, glass on the floor. v0.1.3: the survivor stops next to the window, faces it and swings with the player's own smash animation (our rules idle/HN_HumanSmashWindow.xml and pathfind/HN_HumanSmashWindowWalk.xml); the glass breaks when the swing lands, and the walk goes on when the swing ends.
 - A door or window that won't open is logged once with the reason and not tried again on that walk. Route choice skips locked exterior doors (many front doors are locked).
 - Multiplayer: NPCs are off. Test C prints what the code shows about MP.
 - If the game crashes before saving, the engine may keep the body as a plain zombie. On the next load the mod removes a zombie with the same outfit within 12 tiles of the record before rebuilding.

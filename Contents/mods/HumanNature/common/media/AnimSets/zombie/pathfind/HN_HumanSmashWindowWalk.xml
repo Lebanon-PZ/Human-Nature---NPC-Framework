@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature: smashing a window that is locked for good, with the player's own swing
+     (Bob_WindowSmash, speed 0.8, as in the player's smashwindow/default.xml). Plays while the
+     body has HumanNature and HNSmash set (HN_Walk.lua sets HNSmash when it starts a smash).
+     Condition priority 30 puts it above our idle and walk rules (20). At 35% (the player's
+     hit point) it sets HNSmashHit, which tells HN_Walk.lua to break the window; at the end it
+     clears HNSmash so the body goes back to its normal rules. -->
+<animNode>
+	<m_Name>HN_HumanSmashWindowWalk</m_Name>
+	<m_AnimName>Bob_WindowSmash</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="2d353164-b4b9-436b-8c7c-029806a4cf04">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="4326c5e3-3421-427e-a379-e3693d94ba5e">
+		<m_Name>HNSmash</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="9c23f54f-42e9-4252-80f5-39efb7e3c3e6">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.35</m_TimePc>
+		<m_ParameterValue>HNSmashHit=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="c300aed4-30f2-40ba-a129-0c93b245b4b3">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNSmash=false</m_ParameterValue>
+	</m_Events>
+</animNode>

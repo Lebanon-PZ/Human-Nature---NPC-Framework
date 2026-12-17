@@ -163,6 +163,8 @@ local function resetProgress(st)
     st.bestAt = getTimestampMs()
 end
 
+local cancelSmash -- defined with the window smash code below
+
 -- Goal on another floor and no via point yet: head for the stairs first.
 local function addStairsVia(body, rec)
     if rec.viaX ~= nil or rec.goalZ == math.floor(body:getZ()) then return end
@@ -176,6 +178,7 @@ local function addStairsVia(body, rec)
 end
 
 function Walk.go(body, rec, st, x, y, z, viaX, viaY)
+    cancelSmash(body, st)
     Walk.setGoal(rec, x, y, z, viaX, viaY)
     resetProgress(st)
     st.bad = nil
@@ -187,6 +190,7 @@ end
 
 -- Re-issue the saved goal (after a body is rebuilt).
 function Walk.resume(body, rec, st)
+    cancelSmash(body, st)
     if rec.goalX == nil then return end
     resetProgress(st)
     st.lastX = body:getX()
@@ -245,25 +249,88 @@ local function windowProblem(w)
     return "stuck"
 end
 
+-- Smashing a window that is locked for good (Joe's call), with the player's own swing.
+-- 42.23: a player's smash runs SmashWindowState, which zombie bodies don't have, and
+-- the player's default smash rule is Bob_WindowSmash at speed 0.8 with its hit at 35%.
+-- So the body stops (bPathfind off, not moving: the zombie action group then goes to
+-- idle), faces the window and sets HNSmash; our rules idle/HN_HumanSmashWindow.xml and
+-- pathfind/HN_HumanSmashWindowWalk.xml play Bob_WindowSmash while HNSmash is true. The
+-- rule's SetVariable events set HNSmashHit at the hit and clear HNSmash at the end
+-- (vanilla handles SetVariable for any character and any name). At the hit:
+-- IsoWindow.smashWindow() (smash sound, a noise zombies hear at radius 10-20, house
+-- alarm, pathfinder update) and addBrokenGlass(body), the same two calls the vanilla
+-- tutorial makes. When the swing ends the walk goes on through the broken window.
+-- If the hit never comes (rule not loaded) the window breaks after 3 s anyway and the
+-- log says the animation did not play; if the end never comes, the walk goes on 2.5 s
+-- after the hit.
+-- Call rate: updateSmash() runs on brain passes (~4/s) only while a survivor is
+-- smashing (about 2 s per window): two animation-variable reads.
+Walk.SMASH_HIT_TIMEOUT_MS = 3000
+Walk.SMASH_END_TIMEOUT_MS = 2500 -- after the hit: the rest of the swing
+
+local function startSmash(w, body, rec, st, x, y)
+    st.smash = { w = w, x = x, y = y, t = getTimestampMs(), hit = false }
+    body:setVariable("bPathfind", false)
+    body:setMoving(false)
+    body:faceLocation(x + 0.5, y + 0.5)
+    body:setVariable("HNSmashHit", false)
+    body:setVariable("HNSmash", true)
+    HN.dlog(Store.fullName(rec) .. " starts smashing the window at " .. x .. "," .. y)
+end
+
+-- Drops a smash in progress (new walk order or rebuilt body). Declared above Walk.go.
+function cancelSmash(body, st)
+    if st.smash == nil then return end
+    st.smash = nil
+    if body ~= nil then
+        body:setVariable("HNSmash", false)
+        body:setVariable("HNSmashHit", false)
+    end
+end
+Walk.cancelSmash = cancelSmash
+
+local function updateSmash(body, rec, st)
+    local sm = st.smash
+    local now = getTimestampMs()
+    if not sm.hit then
+        local signal = body:getVariableBoolean("HNSmashHit")
+        if not signal and now - sm.t < Walk.SMASH_HIT_TIMEOUT_MS then return end
+        sm.hit = true
+        sm.hitAt = now
+        sm.w:smashWindow()
+        sm.w:addBrokenGlass(body)
+        if sm.w:isDestroyed() then
+            st.windowsSmashed = st.windowsSmashed + 1
+            local note = ""
+            if not signal then note = "; the smash animation did not play" end
+            HN.log(Store.fullName(rec) .. " smashed a window at " .. sm.x .. "," .. sm.y .. " (it was locked for good" .. note .. ")")
+        else
+            if st.bad == nil then st.bad = {} end
+            st.bad[sm.w] = true
+            HN.log(Store.fullName(rec) .. " can't open the window at " .. sm.x .. "," .. sm.y .. ": it did not break")
+        end
+        return
+    end
+    -- let the swing finish, then walk on
+    if body:getVariableBoolean("HNSmash") and now - sm.hitAt < Walk.SMASH_END_TIMEOUT_MS then return end
+    cancelSmash(body, st)
+    if rec.goalX ~= nil then
+        resetProgress(st)
+        issuePath(body, rec)
+    end
+end
+
 -- A door or window that would not open is not tried again on this walk (no rattling it
--- 4 times a second). Each one is logged once per walk with the reason.
-local function tryOpen(obj, kind, body, rec, st, x, y)
+-- 4 times a second). Each one is logged once per walk with the reason. adjacent: the
+-- body stands right next to it (a window is smashed only from there).
+local function tryOpen(obj, kind, body, rec, st, x, y, adjacent)
+    if st.smash ~= nil then return false end
     if st.bad ~= nil and st.bad[obj] then return false end
     local why
     if kind == "window" then
         if routeWindow(obj) and obj:isPermaLocked() then
-            -- 42.23 jar: IsoWindow.smashWindow() plays the smash sound, makes a noise
-            -- zombies hear (radius 10-20), sets off a house alarm, and updates the
-            -- pathfinder; addBrokenGlass(chr) drops the glass. The tutorial does the same
-            -- two calls. A player's smash goes through SmashWindowState, which a zombie
-            -- body has no animation for, so the body smashes it at once.
-            obj:smashWindow()
-            obj:addBrokenGlass(body)
-            if obj:isDestroyed() then
-                st.windowsSmashed = st.windowsSmashed + 1
-                HN.log(Store.fullName(rec) .. " smashed a window at " .. x .. "," .. y .. " (it was locked for good)")
-                return true
-            end
+            if adjacent then startSmash(obj, body, rec, st, x, y) end
+            return false
         elseif routeWindow(obj) then
             obj:ToggleWindow(body)
             if obj:IsOpen() then
@@ -314,22 +381,22 @@ local function openDoorsAhead(body, rec, st)
     local nb = cell:getGridSquare(cx + 1, cy, cz)
     if nb ~= nil and HN.dist2(cx + 1, cy, gx, gy) < here then
         local d, k = closedCrossing(cur, nb)
-        if d ~= nil then tryOpen(d, k, body, rec, st, cx + 1, cy) end
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx + 1, cy, true) end
     end
     nb = cell:getGridSquare(cx - 1, cy, cz)
     if nb ~= nil and HN.dist2(cx - 1, cy, gx, gy) < here then
         local d, k = closedCrossing(cur, nb)
-        if d ~= nil then tryOpen(d, k, body, rec, st, cx - 1, cy) end
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx - 1, cy, true) end
     end
     nb = cell:getGridSquare(cx, cy + 1, cz)
     if nb ~= nil and HN.dist2(cx, cy + 1, gx, gy) < here then
         local d, k = closedCrossing(cur, nb)
-        if d ~= nil then tryOpen(d, k, body, rec, st, cx, cy + 1) end
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx, cy + 1, true) end
     end
     nb = cell:getGridSquare(cx, cy - 1, cz)
     if nb ~= nil and HN.dist2(cx, cy - 1, gx, gy) < here then
         local d, k = closedCrossing(cur, nb)
-        if d ~= nil then tryOpen(d, k, body, rec, st, cx, cy - 1) end
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx, cy - 1, true) end
     end
     -- one tile further on the main axis
     local ax, ay = gx - cx, gy - cy
@@ -339,12 +406,16 @@ local function openDoorsAhead(body, rec, st)
         local a = cell:getGridSquare(cx + sx, cy + sy, cz)
         local b = cell:getGridSquare(cx + sx * 2, cy + sy * 2, cz)
         local d, k = closedCrossing(a, b)
-        if d ~= nil then tryOpen(d, k, body, rec, st, cx + sx * 2, cy + sy * 2) end
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx + sx * 2, cy + sy * 2, false) end
     end
 end
 
 -- Every brain pass, for an NPC with a goal. Returns "arrived", "walking" or nil.
 function Walk.step(body, rec, st)
+    if st.smash ~= nil then
+        HN.tryOnce("walk.smash", updateSmash, body, rec, st)
+        return "walking"
+    end
     if rec.goalX == nil then return nil end
     if rec.viaX ~= nil then
         -- First leg: walking to the near side of a door.
@@ -396,7 +467,7 @@ end
 
 function Walk.progress(body, rec, st)
     if rec.goalX == nil then return end
-    if HN.tryOnce("walk.climbing", climbing, body, rec, st) then
+    if st.smash ~= nil or HN.tryOnce("walk.climbing", climbing, body, rec, st) then
         st.still = 0
         st.bestAt = getTimestampMs()
         st.lastX, st.lastY = body:getX(), body:getY()
