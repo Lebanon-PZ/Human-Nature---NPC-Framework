@@ -322,3 +322,23 @@ end
 **What went wrong, and how we found it.** The log said `heads for the window ... to smash it` three times, then `can't reach`, but never mentioned the door. A missing line is a clue too: the door was never even a candidate. Now, in debug mode, the survivor lists everything it looked at and why each one was skipped. Next time a door is missed, the log will say why.
 
 **Try it.** In debug mode, get a survivor stuck behind a barricade and look for the `looked within 6 tiles:` line in console.txt. Each door and window shows its score (lower wins) or the reason it was skipped.
+
+---
+
+## 14. One more number: glass in the frame (v0.1.9)
+
+**What we built.** A smashed window that still has glass in its frame now costs 12 instead of 6, so a survivor picks a cleared window, an open window or a door when one is close. Your test showed v0.1.8 working: through the door, and through a window when the door was locked.
+
+**The idea: a weight is just one more `+`.** Lesson 12 set up costs in tiles. Adding a new concern doesn't need a new rule, only a number added in the right place:
+
+```lua
+                        elseif obj:IsOpen() or obj:isDestroyed() then
+                            ok, cost, open = true, Walk.COST_OPEN_WINDOW, true
+                            if obj:isDestroyed() and not obj:isGlassRemoved() then cost = cost + Walk.COST_GLASS end
+```
+
+`isGlassRemoved()` is the game's own flag for a window whose broken glass was cleared out (players do this with "Remove broken glass"). When survivors learn that action later, the choice becomes "clear the glass (a few seconds), then climb at cost 6", and it will slot in next to this line.
+
+**Why test with a longer way round.** The first version of the test put the clean window closer as well as glass-free, so it would have won even without the new line, which means the test proved nothing. The fixed test puts the clean window further away, so the only reason it wins is the glass weight. Running the test with the new line removed confirmed it fails, so it really checks the rule.
+
+**Try it.** Find a smashed window with glass still in it and another one you've cleared ("Remove broken glass" on the window), both near a survivor who's stuck behind a barricade. In debug mode the `looked within 6 tiles:` line shows the two scores. The one with glass in it is 6 higher.

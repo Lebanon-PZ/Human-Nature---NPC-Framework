@@ -126,6 +126,8 @@ Walk.smashable = smashable
 Walk.COST_OPEN_DOOR = 0       -- open door: the game walks through it
 Walk.COST_DOOR = 2            -- closed, unlocked door
 Walk.COST_OPEN_WINDOW = 6     -- open or smashed window: a slower climb
+Walk.COST_GLASS = 6           -- extra for a smashed window with glass still in the frame
+                              -- (Joe, Dec 17: cuts; removing the glass comes later as an action)
 Walk.COST_WINDOW = 8          -- closed window: open it, then climb
 Walk.COST_SMASH = 30          -- window locked for good: loud, draws zombies
 Walk.COST_PER_ZOMBIE = 3      -- added to a smash for each zombie ...
@@ -688,6 +690,7 @@ function Walk.findWayThrough(body, rec, st, radius, seen)
                             ok, why = false, "barricaded"
                         elseif obj:IsOpen() or obj:isDestroyed() then
                             ok, cost, open = true, Walk.COST_OPEN_WINDOW, true
+                            if obj:isDestroyed() and not obj:isGlassRemoved() then cost = cost + Walk.COST_GLASS end
                         elseif routeWindow(obj) then
                             ok, cost = true, Walk.COST_WINDOW
                         elseif smashable(obj) then
@@ -748,7 +751,10 @@ function Walk.pickWayThrough(body, rec, st)
     local what = kind
     if open then
         what = "open " .. kind
-        if kind == "window" and obj:isDestroyed() then what = "broken window" end
+        if kind == "window" and obj:isDestroyed() then
+            what = "broken window"
+            if not obj:isGlassRemoved() then what = "broken window (glass still in it)" end
+        end
     end
     HN.log(Store.fullName(rec) .. " heads for the " .. what .. " at " .. fx .. "," .. fy .. " first" .. note)
     return true

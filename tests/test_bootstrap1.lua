@@ -91,6 +91,7 @@ local function makeWindow(ax, ay, bx, by, permaLocked, invincible, barricaded)
         isBarricaded = function() return barricaded == true end,
         isPermaLocked = function() return permaLocked == true end,
         isInvincible = function() return invincible == true end,
+        isGlassRemoved = function() return w.glassOut == true end,
         smashWindow = function() bump("smashWindow"); if not invincible then w.smashed = true end end,
         addBrokenGlass = function() bump("addBrokenGlass") end,
         ToggleWindow = function() bump("ToggleWindow"); if not permaLocked then w.open = not w.open end end,
@@ -221,6 +222,7 @@ local function makeZombie(x, y, z)
                 hasStartedMoving = function() return s.path ~= nil end,
                 isMovingUsingPathFind = function() return s.path ~= nil end,
                 getIsCancelled = function() return false end,
+                isGoalNone = function() return s.tgt == nil end,
             })
         end,
         getEmitter = function() return H.java("CharacterSoundEmitter", {
@@ -852,7 +854,16 @@ brokenW.smashed = true
 gap(200, 202, 201, 202)
 local lockedW = makeWindow(200, 202, 201, 202, true)
 sendOut(209, 203)
-H.expect(H.logged("heads for the broken window at 203,206 first"), "a smashed window is seen and taken, no new smash")
+H.expect(H.logged("heads for the broken window %(glass still in it%) at 203,206 first"), "a smashed window is seen and taken, no new smash")
+-- glass still in the frame weighs more: a clean broken window a little further wins
+-- (west window: a longer way round, picked only because the glass counts against the
+-- south one: 17.8 against 16.4; without the glass weight the south one would win, 11.8)
+gap(200, 204, 201, 204)
+local cleanW = makeWindow(200, 204, 201, 204, true)
+cleanW.smashed, cleanW.glassOut = true, true
+sendOut(206, 208)
+H.expect(H.logged("heads for the broken window at 200,204 first"), "a broken window with the glass cleared beats a nearer one with glass in it")
+unset(200, 204, 201, 204); wall(200, 204, 201, 204)
 unset(203, 205, 203, 206); unset(200, 202, 201, 202); wall(200, 202, 201, 202)
 southW = makeWindow(203, 205, 203, 206, false)
 -- doors before windows: a door in the east wall wins over the closer-to-hand window

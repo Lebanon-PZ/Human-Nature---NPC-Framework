@@ -128,6 +128,7 @@ Every crossing gets a cost in tiles: how many extra tiles of walking it’s wort
 | Closed door, unlocked | 2 | Opening takes about a second |
 | Locked door, NPC has the key | 4 | Unlock, then open |
 | Open window | 6 | Slower climb, so doors win when close |
+| Smashed window, glass still in the frame | 12 | Joe, Dec 17: climbing through glass cuts. Removing the glass becomes an action later |
 | Closed window | 8 | Open it, then climb |
 | Low fence | Worth-it check: climbing costs about 4 tiles, plus extras | Quick hop |
 | Tall fence | Worth-it check: climbing costs about 10 tiles, plus extras | Slow, tiring climb |

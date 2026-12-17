@@ -179,6 +179,11 @@ function Move.probe(bodies)
         local name = rec and Store.fullName(rec) or tostring(id)
         local ok, err = pcall(function()
             local pf = body:getPathFindBehavior2()
+            if pf:isGoalNone() then
+                print(HN.TAG .. " [probe] " .. name .. ": at " .. math.floor(body:getX()) .. "," .. math.floor(body:getY()) ..
+                    ", state " .. tostring(body:getCurrentStateName()) .. ", no walk order yet")
+                return
+            end
             print(HN.TAG .. " [probe] " .. name .. ": at " .. math.floor(body:getX()) .. "," .. math.floor(body:getY()) ..
                 ", state " .. tostring(body:getCurrentStateName()) ..
                 ", target " .. math.floor(pf:getTargetX()) .. "," .. math.floor(pf:getTargetY()) ..
