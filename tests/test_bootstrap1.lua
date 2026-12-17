@@ -905,6 +905,40 @@ H.clear()
 seconds(4) -- the body never gets there
 H.expect(H.logged("can't reach the window at 203,206; looking for another way"), "unreachable way through is dropped")
 H.expect(H.logged("heads for the window at 200,202 first") and recM.viaX == 201 and recM.viaY == 202, "then the west window is picked instead")
+-- v0.1.9 test: a long walk looped out a door and back in for minutes. Each way
+-- through is used once per walk, and a walk tries at most 5 in all.
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 204.5, 203.5
+H.clear()
+local stL = HN.RT.walkState(id)
+HN.Walk.goPlanned(bM, recM, stL, 209, 203, 0)
+seconds(4)
+H.expect(H.logged("heads for the window at 203,206 first"), "loop test: first way through picked")
+st(bM).x, st(bM).y = 203.5, 205.5; ticks(15)  -- at the via point: opens, steps through
+st(bM).x, st(bM).y = 203.5, 206.5; ticks(15)  -- on the far side
+st(bM).x, st(bM).y = 203.5, 205.5             -- ...and the game walks it back in, stuck
+H.clear()
+seconds(3)
+H.expect(not H.logged("heads for the open window at 203,206") and not H.logged("heads for the window at 203,206"), "the same window is not picked twice on one walk")
+H.expect(H.logged("window 203,206 %(used already on this walk%)") or not HN.debug, "(debug list says why)")
+for _ = 1, 8 do seconds(2) end
+H.expect(H.logged("gave up walking to 209,203") and recM.goalX == nil, "a walk that keeps failing ends: no endless loop")
+-- walks that keep arriving at ways through (which resets the retries) still end after 5
+HN.RT.walk[id] = nil
+HN.Walk.go(bM, recM, HN.RT.walkState(id), 209, 203, 0)
+HN.RT.walkState(id).picks = HN.Walk.MAX_PICKS
+H.clear()
+HN.Walk.pickWayThrough(bM, recM, HN.RT.walkState(id))
+H.expect(H.logged("gave up walking to 209,203 %(tried 5 ways through%)") and recM.goalX == nil, "at most 5 ways through per walk")
+-- the game giving up is seen within about a second, not after 3
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 204.5, 203.5
+H.clear()
+HN.Walk.go(bM, recM, HN.RT.walkState(id), 204, 209, 0)
+st(bM).path = nil -- the game found no route: the body stands idle
+ticks(15) seconds(1)
+H.expect(H.logged("is stuck, retry 1 %(state ZombieIdleState"), "no route: stuck after a second or two, not three")
+HN.Walk.go(bM, recM, HN.RT.walkState(id), 204, 203, 0)
 FleeMod2.update = fleeUpdate2
 
 -- Movement log (pathfinding Stage 0): detail lines first
@@ -928,7 +962,7 @@ H.expect(H.logged("%[move%] Tom Hale: the game found no route to 306,300 %(stand
 -- arrival: summary line
 st(bM).x, st(bM).y = 306.5, 300.5
 seconds(2)
-H.expect(H.logged("%[move%] Tom Hale: send here to 306,300 arrived after %d+ s, %d+ tiles walked, 1 routes, 1 failed, %d+ stuck"), "move log: summary on arrival")
+H.expect(H.logged("%[move%] Tom Hale: send here to 306,300 arrived after %d+ s, %d+ tiles walked, %d+ routes, 1 failed, %d+ stuck"), "move log: summary on arrival")
 -- switched off: no lines and no work
 HN.moveLog(false)
 H.clear()

@@ -66,6 +66,14 @@ Walk.STUCK_SECONDS = 3    -- 3 progress checks without moving = stuck
 Walk.PROGRESS_STEP = 1.0  -- tiles closer to the goal that count as progress
 Walk.NO_PROGRESS_MS = 20000
 Walk.MAX_RETRIES = 3      -- re-path this many times, then give up
+-- v0.1.9 test: a long walk looped for minutes (out a door, back in, out again): every
+-- new leg reset the retries, and the same door kept looking useful. A walk now tries at
+-- most Walk.MAX_PICKS other ways through in all, and never the same one twice.
+Walk.MAX_PICKS = 5
+-- The game gave up when the body stands idle (not moving, not climbing) and the leg's
+-- target is still more than 1.5 tiles away. That is a sure failure, so it counts as
+-- stuck after 1 still second instead of 3 (v0.1.9 test: "decision making is slow").
+Walk.FAIL_D = 1.5
 
 -- Returns door object and whether it is open, or nil when obj is not a door.
 local function asDoor(obj)
@@ -215,6 +223,8 @@ function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
     resetProgress(st)
     st.bad = nil
     st.cross = nil
+    st.picks = 0
+    st.used = nil
     st.lastX = body:getX()
     st.lastY = body:getY()
     HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
@@ -550,7 +560,9 @@ function Walk.progress(body, rec, st)
         st.bestAt = now
     end
     local noProgress = (now - st.bestAt) >= Walk.NO_PROGRESS_MS
-    if st.still < Walk.STUCK_SECONDS and not noProgress then return end
+    local gameGaveUp = st.still >= 1 and d > Walk.FAIL_D and body:getCurrentStateName() == "ZombieIdleState"
+    if st.still < Walk.STUCK_SECONDS and not noProgress and not gameGaveUp then return end
+    if gameGaveUp then HN.tryOnce("move.noRoute", Move.noRoute, body, rec, st) end
     st.still = 0
     st.bestD = d
     st.bestAt = now
@@ -676,11 +688,13 @@ function Walk.findWayThrough(body, rec, st, radius, seen)
                     if obj == nil then obj, kind = a:getWindowTo(b), "window" end
                     local ok, cost, zeds, open = false, 0, nil, false
                     local why = nil
-                    if obj ~= nil and st.bad ~= nil and st.bad[obj] then
+                    local skip = obj ~= nil and ((st.bad ~= nil and st.bad[obj]) or (st.used ~= nil and st.used[obj]))
+                    if skip then
                         why = "tried already"
+                        if st.used ~= nil and st.used[obj] then why = "used already on this walk" end
                         if kind == "window" and obj:isBarricaded() then why = "barricaded" end
                     end
-                    if obj ~= nil and not (st.bad ~= nil and st.bad[obj]) then
+                    if obj ~= nil and not skip then
                         if kind == "door" and obj:IsOpen() then
                             ok, cost, open = true, Walk.COST_OPEN_DOOR, true
                         elseif kind == "door" then
@@ -733,6 +747,14 @@ end
 
 -- Stuck: walk to the near side of another way through first. Returns true if found.
 function Walk.pickWayThrough(body, rec, st)
+    st.picks = (st.picks or 0) + 1
+    if st.picks > Walk.MAX_PICKS then
+        HN.log(Store.fullName(rec) .. " gave up walking to " .. rec.goalX .. "," .. rec.goalY ..
+            " (tried " .. Walk.MAX_PICKS .. " ways through)")
+        Move.event(rec, st, "gave up")
+        stop(rec)
+        return false
+    end
     local seen = nil
     if HN.debug then seen = {} end
     local nx, ny, fx, fy, kind, obj, cost, zeds, open = Walk.findWayThrough(body, rec, st, Walk.WAY_RADIUS, seen)
@@ -746,6 +768,8 @@ function Walk.pickWayThrough(body, rec, st)
     end
     rec.viaX, rec.viaY, rec.viaZ = nx, ny, math.floor(body:getZ())
     st.cross = { x = fx, y = fy, kind = kind, obj = obj, smash = (zeds ~= nil), open = open }
+    if st.used == nil then st.used = {} end
+    st.used[obj] = true -- never picked again on this walk (no going round in circles)
     local note = ""
     if zeds ~= nil then note = " to smash it (weight " .. cost .. ", " .. zeds .. " zombies near)" end
     local what = kind

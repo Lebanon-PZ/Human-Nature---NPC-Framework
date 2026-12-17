@@ -149,17 +149,28 @@ function Move.check(body, rec, st, now)
         return
     end
     if state == "ZombieIdleState" and m.phase ~= "idle" then
-        m.phase = "idle"
         if HN.dist2(x, y, tx, ty) <= Move.NEAR * Move.NEAR then
+            m.phase = "idle"
             say(Store.fullName(rec) .. ": the game's walk ended at its target " .. math.floor(tx) .. "," .. math.floor(ty))
         else
-            m.fails = m.fails + 1
-            say(Store.fullName(rec) .. ": the game found no route to " .. math.floor(tx) .. "," .. math.floor(ty) ..
-                " (standing " .. math.floor(math.sqrt(HN.dist2(x, y, tx, ty)) + 0.5) .. " tiles away)")
+            Move.noRoute(body, rec, st)
         end
     elseif state ~= "ZombieIdleState" and state ~= "PathFindState" then
         m.phase = state -- climbing, smashing and so on: not a route result
     end
+end
+
+-- The game found no route (seen by the walk's 1-second check, or by check() above).
+-- Logged once per leg.
+function Move.noRoute(body, rec, st)
+    local m = st.move
+    if not Move.on or m == nil or m.phase == "idle" then return end
+    m.phase = "idle"
+    m.fails = m.fails + 1
+    local pf = body:getPathFindBehavior2()
+    local tx, ty = pf:getTargetX(), pf:getTargetY()
+    say(Store.fullName(rec) .. ": the game found no route to " .. math.floor(tx) .. "," .. math.floor(ty) ..
+        " (standing " .. math.floor(math.sqrt(HN.dist2(body:getX(), body:getY(), tx, ty)) + 0.5) .. " tiles away)")
 end
 
 -- New walk leg (route following hands the game a new stop): the next route found or

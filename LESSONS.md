@@ -342,3 +342,24 @@ end
 **Why test with a longer way round.** The first version of the test put the clean window closer as well as glass-free, so it would have won even without the new line, which means the test proved nothing. The fixed test puts the clean window further away, so the only reason it wins is the glass weight. Running the test with the new line removed confirmed it fails, so it really checks the rule.
 
 **Try it.** Find a smashed window with glass still in it and another one you've cleared ("Remove broken glass" on the window), both near a survivor who's stuck behind a barricade. In debug mode the `looked within 6 tiles:` line shows the two scores. The one with glass in it is 6 higher.
+
+---
+
+## 15. Loops and waiting: counters that never reset, and a sure sign (v0.1.10)
+
+**What we built.** Long walks can't loop any more, and the survivor decides faster.
+
+**The idea: a counter that resets too often can't stop a loop.** Each leg of a walk reset the retry counter (`resetProgress`), which is right for one leg. But the walk out a door, then back in, then out again was a chain of legs, each one fresh, so nothing ever added up to "give up". The fix is a second counter that belongs to the whole walk (`st.picks`, set to 0 only by a new walk order), plus a list of ways through already used (`st.used`), so the same door can't be picked twice.
+
+```lua
+    st.picks = (st.picks or 0) + 1
+    if st.picks > Walk.MAX_PICKS then
+        HN.log(Store.fullName(rec) .. " gave up walking to " .. rec.goalX .. "," .. rec.goalY ..
+            " (tried " .. Walk.MAX_PICKS .. " ways through)")
+```
+
+**The idea: know a sure failure when you see one.** "Stuck" used to mean "hasn't moved for 3 seconds", because a slow walker might still be getting there. But a survivor standing idle (the game's walk state is over) and still more than 1.5 tiles short is a sure failure: the game gave up. That case now counts after 1 second, so each decision comes about 2 seconds sooner.
+
+**What went wrong, and how we found it.** Your log showed the same two lines over and over: `heads for the open door at 10905,9822`, `reached the way through`, then `is stuck, retry 1`. It was always "retry 1", never 2. That's how we knew the retry count was being reset every time round.
+
+**Try it.** Send a survivor somewhere they can't get to, such as a room behind a locked door. Within about 10 to 15 seconds the console should say `gave up walking to x,y`, instead of the survivor wandering in circles.
