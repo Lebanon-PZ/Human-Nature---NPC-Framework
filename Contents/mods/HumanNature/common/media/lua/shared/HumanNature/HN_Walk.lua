@@ -13,12 +13,12 @@
 --    PathFindBehavior2.update calls checkDoorHoppableWindow only when the walker is
 --    not an IsoZombie. So a zombie body walks into a closed door and stops.
 --    Human Nature opens doors itself, one tile ahead of the body.
---  * IsoDoor/IsoThumpable:ToggleDoor(chr) works for any character. A locked door stays
---    shut for a non-player, except one it can open from the inside (vanilla
---    canBeOpenFromInside unlocks it). So, like ProjectSurvivors: skip only barricaded,
---    obstructed or destroyed doors, try the door, and check whether it opened.
+--  * Opening a door: see openDoor() below. IsoDoor.ToggleDoor throws for a zombie body
+--    after opening (42.23), so IsoDoor goes through ToggleDoorSilent plus the missing
+--    updates. Vanilla's canBeOpenFromInside needs an IsoPlayer, so a locked door stays
+--    shut for a body even from inside (only hoppable half doors unlock).
 --    Choosing a route, a locked door counts only if it is an interior door (a room on
---    both sides), which is where locks rarely matter.
+--    both sides); the walk then finds it locked and logs it.
 --  * IsoGridSquare:getDoorTo(other) returns the door between two squares, or nil.
 --  * In game (v0.1.1 test) a body whose only way to the goal led through a closed door
 --    never moved: it stayed in ZombieIdleState. The zombie pathfinder treats a closed
@@ -123,8 +123,8 @@ end
 
 -- Per-NPC walk state lives in memory only (not saved). The goal is saved in the record.
 function Walk.newState()
-    return { lastX = 0, lastY = 0, still = 0, retries = 0, lockedWarned = false, doorsOpened = 0, badDoor = nil,
-             windowsOpened = 0, bestD = nil, bestAt = 0 }
+    return { lastX = 0, lastY = 0, still = 0, retries = 0, doorsOpened = 0, bad = nil,
+             windowsOpened = 0, bestD = nil, bestAt = 0, climbing = nil }
 end
 
 -- Walks to the via point when there is one, else to the goal.
@@ -175,8 +175,7 @@ end
 function Walk.go(body, rec, st, x, y, z, viaX, viaY)
     Walk.setGoal(rec, x, y, z, viaX, viaY)
     resetProgress(st)
-    st.lockedWarned = false
-    st.badDoor = nil
+    st.bad = nil
     st.lastX = body:getX()
     st.lastY = body:getY()
     HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
@@ -201,10 +200,53 @@ local function stop(rec)
     rec.viaZ = nil
 end
 
--- A door that would not open is not tried again on this walk (no rattling it 4 times
--- a second).
+-- Door sound, as vanilla plays it ("WoodDoor" + "Open" and so on), from the body.
+local function doorSound(door, body)
+    body:getEmitter():playSoundImpl(door:getSoundPrefix() .. "Open", door)
+end
+
+-- Opens a closed door for a body. Returns true when it opened, or false and a reason.
+-- 42.23 jar: IsoDoor.ToggleDoor ends by calling isLocalPlayer() on the character cast
+-- to IsoPlayer, so for a zombie body it opens the door and then throws (v0.2.1 test:
+-- one logged NullPointerException per door). So for an IsoDoor we make the same checks
+-- vanilla makes for a non-player, flip it with ToggleDoorSilent (what Bandits Week One
+-- uses), then do the parts ToggleDoorSilent skips: neighbor recalc, pathfinder update
+-- (setSquareChanged), the redraw and the sound. Double and garage doors have several
+-- pieces that ToggleDoorSilent would not move together, so bodies leave them shut for
+-- now. IsoThumpable.ToggleDoor (player-built doors) has no such call and is used as is.
+local function openDoor(door, body)
+    if not canTry(door) then return false, "barricaded or blocked" end
+    if instanceof(door, "IsoThumpable") then
+        door:ToggleDoor(body)
+        if door:IsOpen() then return true end
+        return false, "locked"
+    end
+    if IsoDoor.getDoubleDoorIndex(door) ~= -1 then return false, "a double door (not handled yet)" end
+    if IsoDoor.getGarageDoorIndex(door) ~= -1 then return false, "a garage door (not handled yet)" end
+    -- Vanilla, non-player: a locked door stays shut unless it is a hoppable (half) door.
+    if (door:isLocked() or door:isLockedByKey()) and not door:isHoppable() then return false, "locked" end
+    door:ToggleDoorSilent()
+    if not door:IsOpen() then return false, "stuck" end
+    local sq = door:getSquare()
+    sq:RecalcAllWithNeighbours(true)
+    sq:setSquareChanged()
+    door:invalidateRenderChunkLevel(256)
+    HN.tryOnce("walk.doorSound", doorSound, door, body)
+    return true
+end
+
+local function windowProblem(w)
+    if w:isPermaLocked() then return "locked for good (a person would have to smash it)" end
+    if w:isBarricaded() then return "barricaded" end
+    if w:isDestroyed() then return "broken" end
+    return "stuck"
+end
+
+-- A door or window that would not open is not tried again on this walk (no rattling it
+-- 4 times a second). Each one is logged once per walk with the reason.
 local function tryOpen(obj, kind, body, rec, st, x, y)
-    if obj == st.badDoor then return false end
+    if st.bad ~= nil and st.bad[obj] then return false end
+    local why
     if kind == "window" then
         if routeWindow(obj) then
             obj:ToggleWindow(body)
@@ -214,19 +256,19 @@ local function tryOpen(obj, kind, body, rec, st, x, y)
                 return true
             end
         end
-    elseif canTry(obj) then
-        obj:ToggleDoor(body)
-        if obj:IsOpen() then
+        why = windowProblem(obj)
+    else
+        local ok
+        ok, why = openDoor(obj, body)
+        if ok then
             st.doorsOpened = st.doorsOpened + 1
             HN.log(Store.fullName(rec) .. " opened a door at " .. x .. "," .. y)
             return true
         end
     end
-    st.badDoor = obj
-    if not st.lockedWarned then
-        st.lockedWarned = true
-        HN.log(Store.fullName(rec) .. " found a locked or blocked " .. kind .. " at " .. x .. "," .. y .. " and can't open it")
-    end
+    if st.bad == nil then st.bad = {} end
+    st.bad[obj] = true
+    HN.log(Store.fullName(rec) .. " can't open the " .. kind .. " at " .. x .. "," .. y .. ": " .. tostring(why))
     return false
 end
 
@@ -313,8 +355,36 @@ end
 
 -- Once a second: if the body has not moved for STUCK_SECONDS, open any door next to
 -- it and re-path; give up after MAX_RETRIES.
+-- Climb states, and the variable that holds how the climb is going.
+local CLIMBS = { ClimbOverFenceState = "ClimbFenceOutcome", ClimbThroughWindowState = "ClimbWindowOutcome" }
+
+-- A climb is slow and the body barely moves, so it is not "stuck" (v0.2.1 test: stuck
+-- retries fired mid-climb and each one sent a new walk order into the climb). The
+-- climb's outcome is logged once per climb in debug: "obstacle" (furniture on the far
+-- side) or "fall" (no floor) explain a window the body could not get through.
+local function climbing(body, rec, st)
+    local state = body:getCurrentStateName()
+    local var = CLIMBS[state]
+    if var == nil then
+        st.climbing = nil
+        return false
+    end
+    if st.climbing ~= state then
+        st.climbing = state
+        HN.dlog(Store.fullName(rec) .. " is climbing (" .. state .. ", outcome " ..
+            tostring(body:getVariableString(var)) .. ")")
+    end
+    return true
+end
+
 function Walk.progress(body, rec, st)
     if rec.goalX == nil then return end
+    if HN.tryOnce("walk.climbing", climbing, body, rec, st) then
+        st.still = 0
+        st.bestAt = getTimestampMs()
+        st.lastX, st.lastY = body:getX(), body:getY()
+        return
+    end
     local x, y = body:getX(), body:getY()
     if HN.dist2(x, y, st.lastX, st.lastY) < Walk.STUCK_MOVE_D2 then
         st.still = st.still + 1

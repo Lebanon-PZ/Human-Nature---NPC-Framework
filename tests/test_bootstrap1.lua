@@ -67,6 +67,8 @@ local function square(x, y, z)
         canStand = function() return true end,
         isWallTo = function() return false end,
         isWindowTo = function() return false end,
+        RecalcAllWithNeighbours = function() bump("RecalcAllWithNeighbours") end,
+        setSquareChanged = function() bump("setSquareChanged") end,
     })
     squares[k] = sq
     return sq
@@ -86,22 +88,48 @@ local function makeWindow(ax, ay, bx, by, permaLocked)
     return w
 end
 
--- opensFromInside: a locked door vanilla would unlock for a character inside
-local function makeDoor(ax, ay, bx, by, locked, opensFromInside)
+-- kind: nil (plain IsoDoor), "double", "garage", "hoppable" or "thumpable".
+-- The 42.23 IsoDoor.ToggleDoor opens the door for a zombie and then throws a
+-- NullPointerException (it calls isLocalPlayer on a null player), which Kahlua logs.
+local doubleIdx, garageIdx = {}, {}
+IsoDoor = {
+    getDoubleDoorIndex = function(o) return doubleIdx[o] or -1 end,
+    getGarageDoorIndex = function(o) return garageIdx[o] or -1 end,
+}
+local function makeDoor(ax, ay, bx, by, locked, kind)
     local d = { open = false }
-    d.obj = H.java("IsoDoor", {
+    local cls = "IsoDoor"
+    if kind == "thumpable" then cls = "IsoThumpable" end
+    d.obj = H.java(cls, {
         IsOpen = function() return d.open end,
+        isDoor = function() return true end,
         isBarricaded = function() return false end,
         isObstructed = function() return false end,
         isDestroyed = function() return false end,
         isLocked = function() return locked == true end,
         isLockedByKey = function() return false end,
+        isLockedByPadlock = function() return false end,
+        isHoppable = function() return kind == "hoppable" end,
+        getSoundPrefix = function() return "WoodDoor" end,
+        getSquare = function() return square(ax, ay, 0) end,
+        invalidateRenderChunkLevel = function() bump("invalidateRenderChunkLevel") end,
+        ToggleDoorSilent = function() bump("openDoor"); d.open = not d.open end,
         ToggleDoor = function()
             bump("ToggleDoor")
-            if locked and opensFromInside then locked = false end
-            if not locked then d.open = not d.open end
+            if cls == "IsoThumpable" then
+                bump("openDoor")
+                if not locked then d.open = not d.open end
+                return
+            end
+            if locked and kind ~= "hoppable" then return end
+            d.open = not d.open
+            local msg = 'java.lang.NullPointerException: Cannot invoke "zombie.characters.IsoPlayer.isLocalPlayer()" because "player" is null'
+            H.log[#H.log + 1] = "ERROR: " .. msg
+            error(msg, 2)
         end,
     })
+    if kind == "double" then doubleIdx[d.obj] = 1 end
+    if kind == "garage" then garageIdx[d.obj] = 1 end
     doors[key(ax, ay, 0) .. ">" .. key(bx, by, 0)] = d.obj
     doors[key(bx, by, 0) .. ">" .. key(ax, ay, 0)] = d.obj
     return d
@@ -167,7 +195,12 @@ local function makeZombie(x, y, z)
         isRemoteZombie = function() return false end,
         getOwner = function() return nil end,
         getOnlineID = function() return -1 end,
-        getCurrentStateName = function() if s.path then return "PathFindState" end return "ZombieIdleState" end,
+        getCurrentStateName = function()
+            if s.state then return s.state end
+            if s.path then return "PathFindState" end return "ZombieIdleState" end,
+        getVariableString = function(_, n) return s.vars[n] end,
+        getEmitter = function() return H.java("CharacterSoundEmitter", {
+            playSoundImpl = function(_, name) bump("sound:" .. name); return 1 end }) end,
         isFakeDead = function() return false end,
         setDressInRandomOutfit = function(_, v) s.dressRandom = v end,
         setNoTeeth = function(_, v) s.noTeeth = v end, isNoTeeth = function() return s.noTeeth == true end,
@@ -296,11 +329,11 @@ H.expect(st(body).vars.bPathfind == true and st(body).moving == false, "walk ord
 
 -- Reaching the near side opens the door and starts the second leg to the goal
 local viaX, viaY, goalX0, goalY0 = rec.viaX, rec.viaY, rec.goalX, rec.goalY
-local tBefore = count("ToggleDoor")
+local tBefore = count("openDoor")
 st(body).x, st(body).y = viaX + 0.5, viaY + 0.5
 ticks(15)
 H.expect(rec.viaX == nil, "via point cleared on arrival")
-H.expect(count("ToggleDoor") == tBefore + 1, "door opened at the via point")
+H.expect(count("openDoor") == tBefore + 1, "door opened at the via point")
 H.expect(st(body).path[1] == goalX0 and st(body).path[2] == goalY0, "second leg walks to the goal")
 H.expect(st(body).vars.bPathfind == true and st(body).moving == false, "second leg also forces the pathfinder state")
 
@@ -349,34 +382,75 @@ ticks(15)
 makeDoor(12, 10, 13, 10, false)
 st(body).x, st(body).y = 11.5, 10.5
 HN.Walk.setGoal(rec, 14, 10, 0)
-local before = count("ToggleDoor")
+local before = count("openDoor")
 ticks(15)
-H.expect(count("ToggleDoor") == before + 1, "closed door ahead was opened")
+H.expect(count("openDoor") == before + 1, "closed door ahead was opened")
 H.expect(H.logged("opened a door at"), "door opening logged")
 ticks(15)
-H.expect(count("ToggleDoor") == before + 1, "open door is not toggled again")
+H.expect(count("openDoor") == before + 1, "open door is not toggled again")
 
 -- locked door: not opened, warned once
 local locked = makeDoor(15, 10, 16, 10, true)
 st(body).x = 14.5
 rec.goalX = 17
-local before2 = count("ToggleDoor")
+local before2 = count("openDoor")
 ticks(60)
-H.expect(count("ToggleDoor") == before2 + 1 and not locked.open, "locked door tried once, then left alone")
-H.expect(H.count("locked or blocked door") == 1, "locked door warned once, not every pass")
+H.expect(count("openDoor") == before2 and not locked.open, "locked door is left shut (not flipped)")
+H.expect(H.count("can't open the door at 16,10: locked") == 1, "locked door warned once with the reason, not every pass")
 
 -- arrival
 st(body).x, st(body).y = 17.5, 10.5
 ticks(15)
 H.expect(rec.goalX == nil and H.logged("arrived at 17,10"), "arrival detected and goal cleared")
 
--- locked door that vanilla opens from the inside: tried and opened
-local inner = makeDoor(18, 10, 19, 10, true, true)
+-- 42.23 jar: vanilla unlocks from the inside only for an IsoPlayer, so a zombie body
+-- leaves a locked door shut even from inside; a hoppable (half) door unlocks.
+local inner = makeDoor(18, 10, 19, 10, true, "hoppable")
 HN.Walk.setGoal(rec, 20, 10, 0)
 st(body).x, st(body).y = 17.5, 10.5
 HN.RT.walk[id] = nil -- fresh walk state (new walk)
 ticks(15)
-H.expect(inner.open, "locked door that opens from inside gets opened by trying")
+H.expect(inner.open, "locked hoppable door gets opened (vanilla unlocks those)")
+H.expect(count("ToggleDoor") == 0 and not H.logged("NullPointerException"),
+    "IsoDoor.ToggleDoor is never called on a body (it throws after opening in 42.23)")
+H.expect(count("setSquareChanged") >= 1 and count("RecalcAllWithNeighbours") >= 1,
+    "opened door tells the pathfinder and the neighbors")
+H.expect(count("invalidateRenderChunkLevel") >= 1, "opened door is redrawn")
+H.expect(count("sound:WoodDoorOpen") >= 1, "door sound played from the body")
+-- double and garage doors: left shut with the reason; player-built doors use ToggleDoor
+for _, kind in ipairs({ "double", "garage" }) do
+    local dd = makeDoor(21, 10, 22, 10, false, kind)
+    HN.Walk.setGoal(rec, 23, 10, 0)
+    st(body).x, st(body).y = 20.5, 10.5
+    HN.RT.walk[id] = nil
+    H.clear()
+    ticks(15)
+    H.expect(not dd.open and H.logged("can't open the door at 22,10: a " .. kind .. " door"), kind .. " door left shut, reason logged")
+    doors[key(21, 10, 0) .. ">" .. key(22, 10, 0)] = nil
+    doors[key(22, 10, 0) .. ">" .. key(21, 10, 0)] = nil
+end
+local th = makeDoor(21, 10, 22, 10, false, "thumpable")
+HN.Walk.setGoal(rec, 23, 10, 0)
+HN.RT.walk[id] = nil
+local tdBefore = count("ToggleDoor")
+ticks(15)
+H.expect(th.open and count("ToggleDoor") == tdBefore + 1, "player-built door opened with its own ToggleDoor")
+-- a climb is not "stuck": 10 s in a climb state without moving, no retry, one debug line
+HN.debug = true
+HN.Walk.setGoal(rec, 30, 10, 0)
+st(body).x, st(body).y = 24.5, 10.5
+HN.RT.walk[id] = nil
+st(body).state = "ClimbOverFenceState"
+st(body).vars.ClimbFenceOutcome = "success"
+H.clear()
+seconds(10)
+H.expect(not H.logged("is stuck"), "a body climbing a fence is not called stuck")
+H.expect(H.count("is climbing %(ClimbOverFenceState, outcome success%)") == 1, "climb logged once with its outcome")
+st(body).state = nil
+H.clear()
+seconds(5)
+H.expect(H.logged("is stuck, retry 1"), "stuck check works again after the climb")
+HN.debug = false
 -- route choice: a locked interior door counts, a locked exterior one does not
 rooms[key(40, 40, 0)] = true; rooms[key(41, 40, 0)] = true
 local intDoor = makeDoor(40, 40, 41, 40, true)
@@ -557,6 +631,7 @@ st(bM).x = bx0 + 3.5
 calls.ToggleWindow = 0
 ticks(60)
 H.expect(count("ToggleWindow") == 0 and not pw.open, "perma-locked window is not tried")
+H.expect(H.count("can't open the window at %d+,%d+: locked for good") == 1, "perma-locked window logged once with the reason")
 -- low fence: route goes straight over it (the body climbs it by itself)
 flags[key(bx0, by0 - 3, 0) .. ":HoppableN"] = true   -- fence between y-4 and y-3
 st(bM).x, st(bM).y = bx0 + 0.5, by0 + 0.5
@@ -685,7 +760,23 @@ local want = {
     { "pathfind/HN_HumanWait.xml", "Bob_Idle", { "HumanNature", "bMoving" } },
     { "pathfind/HN_HumanWalk.xml", "Bob_Walk", { "HumanNature" } },
     { "pathfind/HN_HumanRun.xml", "Bob_Run", { "HumanNature", "HNRun", "bMoving" } },
+    { "climbfence/HN_HumanClimbFenceStart.xml", "Bob_VaultOver_Start", { "HumanNature", "ClimbFenceStarted" } },
+    { "climbfence/HN_HumanClimbFenceEnd.xml", "Bob_VaultOver_End", { "HumanNature", "ClimbFenceStarted", "ClimbFenceOutcome" } },
+    { "climbfence/HN_HumanClimbFenceObstacle.xml", "Bob_VaultOver_Fail", { "HumanNature", "ClimbFenceStarted", "ClimbFenceOutcome" } },
+    { "climbwindow/HN_HumanClimbWindowStart.xml", "Bob_ClimbWindowStart", { "HumanNature", "ClimbWindowStarted" } },
+    { "climbwindow/HN_HumanClimbWindowEnd.xml", "Bob_ClimbWindowEnd", { "HumanNature", "ClimbWindowStarted", "ClimbWindowOutcome" } },
 }
+-- climb rules must hand the state its finish flag, and must never fire OnFloor (zombie flop)
+for _, f in ipairs({ "climbfence/HN_HumanClimbFenceStart.xml", "climbfence/HN_HumanClimbFenceEnd.xml",
+        "climbfence/HN_HumanClimbFenceObstacle.xml", "climbwindow/HN_HumanClimbWindowStart.xml",
+        "climbwindow/HN_HumanClimbWindowEnd.xml" }) do
+    local h = io.open(AS .. f, "r")
+    local t = h and h:read("*a") or ""
+    if h then h:close() end
+    local flag = string.find(f, "Start", 1, true) and "Started=true" or "Finished=true"
+    H.expect(string.find(t, flag, 1, true) ~= nil and string.find(t, "<m_EventName>OnFloor", 1, true) == nil,
+        "climb rule " .. f .. " sets " .. flag .. " and never OnFloor")
+end
 for _, w in ipairs(want) do
     local f = io.open(AS .. w[1], "r")
     local t = f and f:read("*a") or ""

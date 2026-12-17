@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature: low fence, first half (hands on the fence).
+     Matches only Human Nature bodies (animation variable HumanNature = true). Condition
+     priority 20 puts it above the vanilla zombie node for the same step, so our bodies use
+     the game's own player animation. Same variables and events as the zombie node, so the
+     climb state runs as it does for a zombie; no OnFloor events, so the body never flops. -->
+<animNode>
+	<m_Name>HN_HumanClimbFenceStart</m_Name>
+	<m_AnimName>Bob_VaultOver_Start</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>1.04</m_SpeedScale>
+	<m_ConditionPriority>20</m_ConditionPriority>
+	<m_Conditions x_name="5ca6c252-c988-49c0-ac9c-cecf951cb546">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="c32f1abf-eb80-4c8c-ae45-629472b39689">
+		<m_Name>ClimbFenceStarted</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>false</m_Value>
+	</m_Conditions>
+	<m_Events x_name="ff2b7718-8f12-458c-a914-3aaae44c5f06">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>ClimbFenceStarted=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="f04884e6-f2d1-46b0-8f49-fa9241a98d5c">
+		<m_EventName>PlayFenceSound</m_EventName>
+		<m_Time>Start</m_Time>
+		<m_ParameterValue>ClimbOverFenceLow</m_ParameterValue>
+	</m_Events>
+</animNode>

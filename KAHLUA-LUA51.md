@@ -16,6 +16,7 @@ Facts date from game 42.19 to 42.23. Treat them as settled unless a newer log ov
 - Never guess an engine or mod API. Read the real source (vanilla B42 Lua, the other mod, the jar). If unverified on the current version, mark it "unverified" and guard it. Ask Joe for source files rather than inventing calls. [brief]
 - Kahlua cannot ask a Java object whether a method exists. A call to a missing one throws a Java exception that is logged with a stack trace even inside `pcall`. A wrong guess means log spam every tick and an aborted function. [skill]
 - `pcall` is null safety, not existence testing. [skill]
+- Seen in game (42.23, 2026-12-16): an existing Java method that threw inside its own code (IsoDoor.ToggleDoor, NullPointerException) logged a full stack trace, but the Lua function went on to its next line; no pcall failure was reported. Don't count on either behavior: avoid calls known to throw. [observed]
 - B42 changes signatures between minor versions. [skill]
 
 ## 3. Kahlua differences and traps
