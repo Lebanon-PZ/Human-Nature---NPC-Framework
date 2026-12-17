@@ -274,3 +274,29 @@ local function issuePath(body, rec, st)
 **What went wrong.** In the first version of the tests, the test survivor never moved, so the stuck check fired first and the log lines were about a short hop instead of the whole trip. Real bodies move, so the test now moves the body half a tile a second, the way a real walk would.
 
 **Try it.** In debug mode, right-click, open "Human Nature (debug)" and pick "Movement probe". Then send a survivor somewhere and pick it again. Compare "path length" and "state" before and during the walk.
+
+---
+
+## 12. Following the plan: costs instead of a search, and a smash with a price (v0.1.7)
+
+**What we built.** The Lua route search from lessons 9 and 10 is gone; the game finds routes again, as the plan says. When a walk gets stuck (say, the game's route runs into a barricade), the survivor looks within 6 tiles for another door or window. It takes the one with the lowest total: walk to it, plus straight line from its far side to the goal, plus its **cost**. Costs come from the plan's table: a door 2 extra tiles, a window 8, and a window locked for good 30 plus 3 for every zombie within 6 tiles. The movement log now writes one line a minute with totals, as the plan asks.
+
+**The idea: a cost is a number you add.** Instead of rules like "never smash" or "always use the door", each choice gets a price in tiles, and the cheapest wins. Want doors to win more often? Raise the window cost. Want survivors to be braver near zombies? Lower the per-zombie number. One comparison does it all.
+
+```lua
+function Walk.smashCost(x, y, z)
+    local Flee = require "HumanNature/HN_Flee"
+    local n = Flee.countNear(x + 0.5, y + 0.5, z, Walk.ZOMBIE_RADIUS)
+    return Walk.COST_SMASH + Walk.COST_PER_ZOMBIE * n, n
+end
+```
+
+**Why it works.** The zombie count comes from the shared zombie list the flee code already builds once a second, so pricing a window costs a few number comparisons, never a world scan. That's the plan's "read the one shared zombie list" rule. The same number is where your idea grows later: put the loot behind the window on the other side of the scale, and the survivor decides whether it's worth the noise.
+
+**Two small Lua points.**
+- `require` inside a function: `HN_Flee` already requires `HN_Walk` when the mod loads, so `HN_Walk` can't require `HN_Flee` at the top (each would wait for the other). Asking for it inside the function, when it's first used, is fine: by then both are loaded, and `require` just hands back the one already loaded.
+- The minute counters live in one table that's reset in place (`s.requests = 0`, and so on) instead of making a new table each minute. A new table every minute would be garbage the game has to clean up.
+
+**What went wrong.** In the tests, the zombie count always came out 0. The test harness reloads some files but not others, so the old way of finding the flee code (`HN.Flee`) pointed at nothing after a reload. In the game that wouldn't happen, but the `require` way is right in both places.
+
+**Try it.** Find a window that won't open (locked for good), put a survivor on the other side, and use "send here". The console says `to smash it (weight 30, 0 zombies near)`. Lure two zombies near that window and try again: the weight goes up by 6, and if there's another way within 6 tiles, the survivor takes it.

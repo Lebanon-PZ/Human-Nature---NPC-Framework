@@ -21,11 +21,16 @@
 --  * Zombie path requests set canThump: routes may go through doors, windows and
 --    barricades (see HN_Walk route following).
 --
--- Switch: on with Human Nature's debug setting (or debug mode); the console command
--- HumanNature.moveLog(true / false) flips it for this session. Off = no work at all.
--- Call rate: order() once per walk order; check() at most every 2 s per survivor that
--- has a goal (from the 1-per-second watchdog); standing survivors cost nothing. Each
--- check reads the state name, position and a few pathfinder getters.
+-- What it writes (pathfinding plan, Stage 0): one line a minute with route requests
+-- made, movement checks, average and slowest check time, stuck count, give-ups and
+-- arrivals; any single check slower than 15 ms is named at once. The per-walk detail
+-- lines (order, route found, no route, summary) only come with the "detail" switch.
+-- Switch: on with Human Nature's debug setting (or debug mode). HumanNature.moveLog(true
+-- / false / "detail") changes it for this session. Off = no lines and no per-walk work;
+-- the counters below are plain number adds and always kept.
+-- Call rate: counters on each event; the minute line once a real minute from the
+-- watchdog; check() at most every 2 s per survivor with a goal; standing survivors
+-- cost nothing. The counter table is reset in place each minute, never rebuilt.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
@@ -34,13 +39,59 @@ local Move = {}
 HN.Move = Move
 
 Move.on = false
+Move.detail = false
 Move.CHECK_MS = 2000
 Move.NEAR = 1.5 -- tiles: the walk ended at its target
+Move.MINUTE_MS = 60000
+Move.SLOW_MS = 15
+
+-- One table, reset in place each minute (no new table, no garbage).
+Move.stats = { requests = 0, checks = 0, timeMs = 0, slowest = 0, stuck = 0, giveUps = 0, arrived = 0 }
+Move.minuteAt = nil
 
 local function say(msg)
-    if Move.on then print(HN.TAG .. " [move] " .. msg) end
+    if Move.on and Move.detail then print(HN.TAG .. " [move] " .. msg) end
 end
 Move.say = say
+
+-- Switch from the console or debug menu: true, false or "detail".
+function Move.set(v)
+    Move.on = (v ~= false)
+    Move.detail = (v == "detail")
+end
+
+-- A number with one decimal, built by hand (Kahlua's string.format("%.1f") throws).
+local function oneDecimal(v)
+    local tenths = math.floor(v * 10 + 0.5)
+    return math.floor(tenths / 10) .. "." .. (tenths % 10)
+end
+
+-- A movement check took ms (called by the watchdog around each survivor's check).
+function Move.timed(rec, ms)
+    local s = Move.stats
+    s.checks = s.checks + 1
+    s.timeMs = s.timeMs + ms
+    if ms > s.slowest then s.slowest = ms end
+    if Move.on and ms > Move.SLOW_MS then
+        print(HN.TAG .. " [move] slow check: " .. Store.fullName(rec) .. "'s movement check took " .. ms .. " ms")
+    end
+end
+
+-- Once per watchdog pass: write the minute line when a minute has passed.
+function Move.minute(now)
+    if Move.minuteAt == nil then Move.minuteAt = now return end
+    if now - Move.minuteAt < Move.MINUTE_MS then return end
+    Move.minuteAt = now
+    local s = Move.stats
+    if Move.on then
+        local avg = "0.0"
+        if s.checks > 0 then avg = oneDecimal(s.timeMs / s.checks) end
+        print(HN.TAG .. " move: " .. s.requests .. " route requests, " .. s.checks .. " checks, avg " .. avg ..
+            " ms, slowest " .. s.slowest .. " ms, " .. s.stuck .. " stuck, " .. s.giveUps .. " gave up, " ..
+            s.arrived .. " arrived (last minute)")
+    end
+    s.requests, s.checks, s.timeMs, s.slowest, s.stuck, s.giveUps, s.arrived = 0, 0, 0, 0, 0, 0, 0
+end
 
 -- A new walk order. why: "send here", "flee", "spawn", "test", ...
 function Move.order(rec, st, x, y, z, why)
@@ -59,6 +110,10 @@ end
 
 -- Walk events reported by HN_Walk.
 function Move.event(rec, st, what)
+    local s = Move.stats
+    if what == "stuck" then s.stuck = s.stuck + 1
+    elseif what == "gave up" then s.giveUps = s.giveUps + 1
+    elseif what == "arrived" then s.arrived = s.arrived + 1 end
     local m = st.move
     if not Move.on or m == nil then return end
     local now = getTimestampMs()
@@ -110,6 +165,7 @@ end
 -- New walk leg (route following hands the game a new stop): the next route found or
 -- failed is a new one.
 function Move.leg(st)
+    Move.stats.requests = Move.stats.requests + 1
     local m = st.move
     if m ~= nil then m.phase = "asked" end
 end

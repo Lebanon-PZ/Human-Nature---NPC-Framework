@@ -320,6 +320,7 @@ local function watchdog()
     if pCount == 0 then return end
     local built = RT.settling() -- true = build nothing this pass
     local now = getTimestampMs()
+    Move.minute(now)
     local anyBody = false
     for _ in pairs(RT.bodies) do anyBody = true break end
     if anyBody then HN.tryOnce("flee.scan", Flee.scan) end
@@ -347,8 +348,12 @@ local function watchdog()
                 else
                     local st = RT.walkState(id)
                     if anyBody then HN.tryOnce("flee.update", Flee.update, body, rec, st, now) end
-                    Walk.progress(body, rec, st)
-                    if Move.on and st.move ~= nil then HN.tryOnce("move.check", Move.check, body, rec, st, now) end
+                    if rec.goalX ~= nil then
+                        local t0 = getTimestampMs()
+                        Walk.progress(body, rec, st)
+                        if Move.on and st.move ~= nil then HN.tryOnce("move.check", Move.check, body, rec, st, now) end
+                        Move.timed(rec, getTimestampMs() - t0)
+                    end
                 end
             end
         elseif not built and (RT.retryAt[id] == nil or now >= RT.retryAt[id]) then
@@ -465,7 +470,8 @@ local function onGameStart()
     end
     RT.active = true
     RT.startMs = getTimestampMs()
-    Move.on = HN.debug
+    Move.set(HN.debug)
+    Move.minuteAt = nil
     RT.guard = { wasOpen = false, wasArrived = nil, untilMs = 0 }
     Events.OnTick.Add(onTick)
     HN.log("running (" .. HN.modeName() .. ", debug tools " .. tostring(HN.debug) .. ")")
@@ -679,8 +685,10 @@ HN.spawn = function() return RT.spawnNear(getSpecificPlayer(0)) end
 HN.list = RT.list
 -- Movement log switch and probe (pathfinding Stage 0, see HN_Move.lua)
 HN.moveLog = function(on)
-    Move.on = (on ~= false)
-    HN.log("movement log " .. (Move.on and "on" or "off"))
+    Move.set(on)
+    local how = "off"
+    if Move.detail then how = "on, with detail lines" elseif Move.on then how = "on" end
+    HN.log("movement log " .. how)
 end
 HN.moveProbe = function() Move.probe(RT.bodies) end
 HN.walkTo = function(x, y, z) RT.walkTo(x, y, z or 0, getSpecificPlayer(0)) end

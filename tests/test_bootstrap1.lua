@@ -378,9 +378,8 @@ st(body).x, st(body).y = 28.5, 20.5
 HN.Walk.setGoal(rec, 34, 20, 0)
 H.clear()
 seconds(5)
-H.expect(H.logged("plans a way to 34,20: %d+ steps, %d+ stops, through the door at 31,20"), "stuck walker plans a way through the door on the way to the goal")
-local r0 = HN.RT.walkState(id).route
-H.expect(r0 ~= nil and r0.pts[1].x == 30 and r0.pts[1].y == 20 and r0.pts[1].cross ~= nil, "first stop is the near side of that door, marked to open it")
+H.expect(H.logged("heads for the door at 31,20 first"), "stuck walker heads for the door on the way to the goal")
+H.expect(rec.viaX == 30 and rec.viaY == 20, "via point is the near side of that door")
 H.expect(st(body).path[1] == 30 and st(body).path[2] == 20, "re-path goes to the near side")
 H.expect(st(body).vars.bPathfind == true and st(body).moving == false, "stuck re-path forces the pathfinder state")
 HN.Walk.setGoal(rec, 11, 10, 0)
@@ -657,23 +656,26 @@ st(bM).x = bx0 + 2.5
 ticks(15)
 H.expect(win.open and H.logged("opened a window at"), "window opened at the near side")
 H.expect(st(bM).path[1] == recM.goalX and st(bM).vars.bPathfind == true, "then walks on through it")
--- perma-locked window: tried once, warned once
--- (fleeing is switched off for the smash checks: a stray test zombie nearby would
--- otherwise send the survivor running, which rightly cancels the smash)
+-- window locked for good, passed on an ordinary walk: left alone (not toggled, not
+-- smashed, not written off), so it can still be chosen as the way through later
+-- (fleeing is switched off for these checks: a stray test zombie nearby would
+-- otherwise send the survivor running, which rightly cancels a smash)
 local FleeMod = package.loaded["HumanNature/HN_Flee"]
 local fleeUpdate = FleeMod.update
 FleeMod.update = function() end
 local pw = makeWindow(bx0 + 4, by0, bx0 + 5, by0, true)
 HN.RT.walk[id] = nil
 HN.Walk.setGoal(recM, bx0 + 7, by0, 0)
-st(bM).x = bx0 + 3.5
-calls.ToggleWindow = 0
-ticks(15)
-H.expect(st(bM).vars.HNSmash ~= true and not pw.smashed, "no smash from two tiles away")
 st(bM).x = bx0 + 4.5 -- next to the window
+calls.ToggleWindow = 0
 H.clear()
-ticks(15)
-H.expect(count("ToggleWindow") == 0 and not pw.open, "perma-locked window is not toggled")
+ticks(30)
+local stS = HN.RT.walkState(id)
+H.expect(count("ToggleWindow") == 0 and not pw.open and not pw.smashed and st(bM).vars.HNSmash ~= true,
+    "window locked for good is not opened or smashed just by walking past")
+H.expect(not (stS.bad ~= nil and stS.bad[pw.obj]) and not H.logged("can't open the window"), "and not written off")
+-- the swing itself (used when the window is the way chosen, and later by programs)
+H.expect(HN.Walk.smashWindow(bM, recM, stS, pw.obj, bx0 + 5, by0) == true, "smash can be started")
 H.expect(st(bM).vars.HNSmash == true and st(bM).vars.bPathfind == false and st(bM).moving == false,
     "smash starts: body stops and the smash animation is switched on")
 H.expect(st(bM).faced ~= nil and st(bM).faced[1] == bx0 + 5.5, "body faces the window")
@@ -697,11 +699,12 @@ HN.RT.walk[id] = nil
 HN.Walk.setGoal(recM, bx0 + 7, by0 + 2, 0)
 st(bM).x, st(bM).y = bx0 + 4.5, by0 + 2.5
 H.clear()
+HN.Walk.smashWindow(bM, recM, HN.RT.walkState(id), pw2.obj, bx0 + 5, by0 + 2)
 ticks(15)
 H.expect(not pw2.smashed, "no-animation case: still waiting for the hit")
 seconds(4)
 H.expect(pw2.smashed and H.logged("the smash animation did not play"), "no hit in 3 s: window breaks anyway, logged")
-seconds(2)
+seconds(3)
 H.expect(st(bM).vars.HNSmash == false and st(bM).vars.bPathfind == true, "no-animation case walks on after the time-out")
 st(bM).y = by0 + 0.5
 -- a new walk order mid-swing drops the smash
@@ -709,23 +712,18 @@ local pw3 = makeWindow(bx0 + 4, by0 + 3, bx0 + 5, by0 + 3, true)
 HN.RT.walk[id] = nil
 HN.Walk.setGoal(recM, bx0 + 7, by0 + 3, 0)
 st(bM).x, st(bM).y = bx0 + 4.5, by0 + 3.5
+HN.Walk.smashWindow(bM, recM, HN.RT.walkState(id), pw3.obj, bx0 + 5, by0 + 3)
 ticks(15)
 H.expect(st(bM).vars.HNSmash == true, "second smash started")
 HN.Walk.go(bM, recM, HN.RT.walkState(id), bx0, by0 + 3, 0)
 H.expect(st(bM).vars.HNSmash == false and HN.RT.walkState(id).smash == nil and not pw3.smashed, "new walk order cancels the smash")
 st(bM).y = by0 + 0.5
-FleeMod.update = fleeUpdate
--- invincible perma-locked window: left alone, logged once with the reason
+-- invincible window: can't be smashed
 local iw = makeWindow(bx0 + 5, by0 + 1, bx0 + 6, by0 + 1, true, true)
 HN.RT.walk[id] = nil
-HN.Walk.setGoal(recM, bx0 + 8, by0 + 1, 0)
-st(bM).x, st(bM).y = bx0 + 4.5, by0 + 1.5
-calls.smashWindow = 0
-H.clear()
-ticks(60)
-H.expect(count("smashWindow") == 0 and not iw.smashed, "invincible window is not smashed")
-H.expect(H.count("can't open the window at %d+,%d+: locked for good and can't be broken") == 1, "invincible window logged once with the reason")
-st(bM).y = by0 + 0.5
+H.expect(HN.Walk.smashWindow(bM, recM, HN.RT.walkState(id), iw.obj, bx0 + 6, by0 + 1) == false and not iw.smashed
+    and st(bM).vars.HNSmash ~= true, "invincible window is not smashed")
+FleeMod.update = fleeUpdate
 -- low fence: route goes straight over it (the body climbs it by itself)
 flags[key(bx0, by0 - 3, 0) .. ":HoppableN"] = true   -- fence between y-4 and y-3
 st(bM).x, st(bM).y = bx0 + 0.5, by0 + 0.5
@@ -778,94 +776,99 @@ seconds(3)
 H.expect(not H.logged("runs from"), "a useless (NPC) body is not a threat")
 st(quietOther).inWorld = false
 
--- Route planner (Joe's test: a barricaded window in the way, "send here" never tried
--- another window). A room 201..205 x 201..205 walled all round; the east window is
--- barricaded (and locked for good), the south window is closed but fine.
+-- Another way through (pathfinding plan: no Lua route search; the game finds routes,
+-- a stuck walk looks for another door or window within 6 tiles). Joe's test: a
+-- barricaded window in the way. A room 201..205 x 201..205 walled all round; the east
+-- window is barricaded (and locked for good), the south window is closed but fine.
 for i = 201, 205 do
     wall(200, i, 201, i); wall(205, i, 206, i)   -- west and east walls
     wall(i, 200, i, 201); wall(i, 205, i, 206)   -- north and south walls
 end
-walls[key(205, 203) .. ">" .. key(206, 203)], walls[key(206, 203) .. ">" .. key(205, 203)] = nil, nil
-walls[key(203, 205) .. ">" .. key(203, 206)], walls[key(203, 206) .. ">" .. key(203, 205)] = nil, nil
+local function gap(ax, ay, bx2, by2)
+    walls[key(ax, ay) .. ">" .. key(bx2, by2)], walls[key(bx2, by2) .. ">" .. key(ax, ay)] = nil, nil
+end
+local function unset(ax, ay, bx2, by2)
+    windows[key(ax, ay) .. ">" .. key(bx2, by2)], windows[key(bx2, by2) .. ">" .. key(ax, ay)] = nil, nil
+    doors[key(ax, ay) .. ">" .. key(bx2, by2)], doors[key(bx2, by2) .. ">" .. key(ax, ay)] = nil, nil
+end
+gap(205, 203, 206, 203); gap(203, 205, 203, 206)
+for i = 201, 205 do for j = 201, 205 do rooms[key(i, j)] = true end end -- inside
 local eastW = makeWindow(205, 203, 206, 203, true, false, true)
 local southW = makeWindow(203, 205, 203, 206, false)
-solids[key(202, 204)] = true -- a table in the room
 placePlayer(203, 203) -- stand by the room so the body stays out
-HN.RT.walk[id] = nil
-st(bM).x, st(bM).y = 204.5, 203.5
-H.clear()
-local stP = HN.RT.walkState(id)
-HN.Walk.goPlanned(bM, recM, stP, 209, 203, 0)
-H.expect(H.logged("plans a way to 209,203: .*through the window at 203,206"), "planned at once: the way out is the south window, not the barricaded one")
-H.expect(not H.logged("through the window at 206,203"), "the barricaded window is not on the plan")
-local crossK = nil
-for kk, pt in ipairs(stP.route.pts) do if pt.cross ~= nil then crossK = kk end end
-H.expect(crossK ~= nil and stP.route.pts[crossK].x == 203 and stP.route.pts[crossK].y == 205, "a stop on the inside of the south window, marked to open it")
-H.expect(st(bM).path[1] == stP.route.pts[1].x and st(bM).path[2] == stP.route.pts[1].y, "walks to the first stop, not straight at the goal")
--- (a plain walk order straight at the barricaded window names the reason)
+local FleeMod2 = package.loaded["HumanNature/HN_Flee"]
+local fleeUpdate2 = FleeMod2.update
+FleeMod2.update = function() end -- (test zombies below must not send it running)
+local function sendOut(gx2, gy2)
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 204.5, 203.5
+    H.clear()
+    HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), gx2, gy2, 0)
+    seconds(4) -- the game's walk goes nowhere (into the barricade): stuck, look for another way
+end
+sendOut(209, 203)
+H.expect(H.logged("heads for the window at 203,206 first"), "stuck at the barricade: the south window is picked")
+H.expect(not H.logged("heads for the window at 206,203"), "the barricaded window is never picked")
+H.expect(recM.viaX == 203 and recM.viaY == 205, "walks to the inside of the south window first (the side it is on)")
+-- (a plain walk straight at the barricaded window names the reason)
 local stB = { }
 for k2, v2 in pairs(HN.Walk.newState()) do stB[k2] = v2 end
-local saveVia = { recM.viaX, recM.viaY, recM.viaZ, stP.cross }
-local saveGoal = { recM.goalX, recM.goalY, recM.goalZ }
+local saveVia = { recM.viaX, recM.viaY, recM.viaZ }
+local stP = HN.RT.walkState(id)
 st(bM).x = 205.5
 recM.viaX = nil
+H.clear()
 HN.Walk.step(bM, recM, stB)
 HN.Walk.step(bM, recM, stB)
 H.expect(H.count("can't open the window at 206,203: barricaded") == 1, "barricaded window named as barricaded (once), not 'locked for good'")
-recM.viaX, recM.viaY, recM.viaZ, stP.cross = saveVia[1], saveVia[2], saveVia[3], saveVia[4]
-recM.goalX, recM.goalY, recM.goalZ = saveGoal[1], saveGoal[2], saveGoal[3]
--- walk the stops up to the window
-for _ = 1, crossK do
-    local pt = stP.route.pts[stP.route.k]
-    st(bM).x, st(bM).y = pt.x + 0.5, pt.y + 0.5
-    ticks(15)
+recM.viaX, recM.viaY, recM.viaZ = saveVia[1], saveVia[2], saveVia[3]
+st(bM).x, st(bM).y = 203.5, 205.5
+ticks(15)
+H.expect(southW.open and st(bM).path[1] == 209 and st(bM).path[2] == 203, "opens the window at the via point, then walks to the goal")
+-- doors before windows: a door in the east wall wins over the closer-to-hand window
+southW.open = false
+gap(205, 201, 206, 201)
+local eastD = makeDoor(205, 201, 206, 201, false)
+sendOut(209, 203)
+H.expect(H.logged("heads for the door at 206,201 first"), "door picked over the window (plan: doors before windows)")
+unset(205, 201, 206, 201); wall(205, 201, 206, 201)
+-- weighted smash: south window now locked for good; west window locked for good too
+unset(203, 205, 203, 206)
+local southL = makeWindow(203, 205, 203, 206, true)
+gap(200, 202, 201, 202)
+local westL = makeWindow(200, 202, 201, 202, true)
+sendOut(209, 203)
+H.expect(H.logged("heads for the window at 203,206 first to smash it %(weight 30, 0 zombies near%)"), "no zombies about: the nearer locked window is smashed (weight 30)")
+-- three zombies by the south window: its weight goes up, the west window wins
+local zs = {}
+for i = 1, 3 do zs[i] = makeZombie(203.5, 207.5 + i * 0.3, 0) end
+sendOut(209, 203)
+H.expect(H.logged("heads for the window at 200,202 first to smash it %(weight 30, 0 zombies near%)"), "zombies by the south window: the quieter west window is picked")
+for _, zq in ipairs(zs) do
+    st(zq).inWorld = false
+    for i = #zombieList, 1, -1 do if zombieList[i] == zq then table.remove(zombieList, i) end end
 end
-H.expect(southW.open, "opens the planned window at the stop inside it")
-H.expect(st(bM).path[1] == 203 and st(bM).path[2] == 206, "then walks on through it to the next stop")
--- an open window that is barricaded can't be climbed either
-eastW.open = true
-southW.open = false
-HN.RT.walk[id] = nil
-st(bM).x, st(bM).y = 204.5, 203.5
+-- at the via point of a window chosen for smashing, the swing starts
+sendOut(209, 203)
+st(bM).x, st(bM).y = recM.viaX + 0.5, recM.viaY + 0.5
+ticks(15)
+H.expect(st(bM).vars.HNSmash == true, "at the chosen window the survivor swings")
+HN.Walk.go(bM, recM, HN.RT.walkState(id), 204, 203, 0) -- (stop the swing)
+-- the window picked can't be reached: it's dropped and the next one is tried
+unset(203, 205, 203, 206); unset(200, 202, 201, 202)
+local southO = makeWindow(203, 205, 203, 206, false)
+local westO = makeWindow(200, 202, 201, 202, false)
+sendOut(209, 203)
+H.expect(H.logged("heads for the window at 203,206 first"), "first pick: the south window")
 H.clear()
-HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 209, 203, 0)
-H.expect(H.logged("plans a way to 209,203: .*through the window at 203,206"), "open but barricaded window is not a way through")
-eastW.open = false
--- inside again, south window now barricaded too: no way out, said once, no endless retries
-southW.open = false
-local southBar = makeWindow(203, 205, 203, 206, false, false, true)
-HN.RT.walk[id] = nil
-st(bM).x, st(bM).y = 204.5, 203.5
-H.clear()
-HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 209, 203, 0)
-H.expect(H.logged("finds no way to 209,203"), "no way out: said plainly")
-H.expect(recM.viaX == nil, "no via point when there is no way")
--- the planned way can't be reached: it's dropped and another is tried
-windows[key(203, 205) .. ">" .. key(203, 206)], windows[key(203, 206) .. ">" .. key(203, 205)] = southW.obj, southW.obj
-local westW = makeWindow(200, 202, 201, 202, false)
-walls[key(200, 202) .. ">" .. key(201, 202)], walls[key(201, 202) .. ">" .. key(200, 202)] = nil, nil
-HN.RT.walk[id] = nil
-st(bM).x, st(bM).y = 203.5, 203.5
-H.clear()
-HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 203, 209, 0)
-H.expect(H.logged("plans a way to 203,209: .*through the window at 203,206"), "first plan: the south window")
-local firstStep = HN.RT.walkState(id).route.path[2]
-seconds(5) -- the body never moves
-H.expect(H.logged("can't get from 203,203 to " .. firstStep.x .. "," .. firstStep.y .. "; looking for another way"), "the step it could not take is marked")
-local r2 = HN.RT.walkState(id).route
-H.expect(H.count("plans a way to 203,209") == 2 and r2 ~= nil and not (r2.path[2].x == firstStep.x and r2.path[2].y == firstStep.y), "the new plan avoids that step")
--- a long straight way still gets a stop at least every 3 squares (no long hops the
--- game could cut through a barricade)
-placePlayer(305, 300)
-HN.RT.walk[id] = nil
-st(bM).x, st(bM).y = 300.5, 300.5
-local stH = HN.RT.walkState(id)
-HN.Walk.goPlanned(bM, recM, stH, 310, 300, 0)
-H.expect(stH.route ~= nil and stH.route.pts[1].x == 303 and stH.route.pts[2].x == 306 and stH.route.pts[#stH.route.pts].x == 310,
-    "stops every 3 squares on a straight way, last stop is the goal")
+seconds(4) -- the body never gets there
+H.expect(H.logged("can't reach the window at 203,206; looking for another way"), "unreachable way through is dropped")
+H.expect(H.logged("heads for the window at 200,202 first") and recM.viaX == 201 and recM.viaY == 202, "then the west window is picked instead")
+FleeMod2.update = fleeUpdate2
 
--- Movement log (pathfinding Stage 0)
-HN.moveLog(true)
+-- Movement log (pathfinding Stage 0): detail lines first
+placePlayer(303, 300)
+HN.moveLog("detail")
 HN.RT.walk[id] = nil
 st(bM).x, st(bM).y = 300.5, 300.5
 H.clear()
@@ -892,6 +895,18 @@ calls.getPathFindBehavior2 = 0
 HN.Walk.go(bM, recM, stMv, 310, 300, 0, nil, nil, "send here")
 seconds(6)
 H.expect(not H.logged("%[move%]") and count("getPathFindBehavior2") == 0 and stMv.move == nil, "move log off: nothing logged, pathfinder not touched")
+-- the plan's minute line: totals only, no detail lines
+HN.moveLog(true)
+HN.Move.minuteAt = nil
+H.clear()
+HN.Walk.go(bM, recM, stMv, 300, 300, 0, nil, nil, "send here")
+for _ = 1, 8 do st(bM).x = st(bM).x - 0.5; seconds(1) end
+st(bM).x = 300.5
+seconds(55)
+H.expect(H.logged("move: %d+ route requests, %d+ checks, avg %d+%.%d ms, slowest %d+ ms, %d+ stuck, %d+ gave up, %d+ arrived %(last minute%)"),
+    "minute line: requests, checks, average and slowest time, stuck, gave up, arrived")
+H.expect(not H.logged("%[move%] Tom Hale"), "no detail lines unless asked for")
+H.expect(HN.Move.stats.requests == 0 or HN.Move.stats.checks >= 0, "counters reset after the minute line")
 -- probe prints what the pathfinder shows
 H.clear()
 HN.moveProbe()

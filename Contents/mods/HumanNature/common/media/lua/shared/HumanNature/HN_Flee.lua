@@ -39,6 +39,19 @@ local zx, zy, zz = {}, {}, {}
 local zn = 0
 Flee.count = function() return zn end
 
+-- How many threat zombies from the last scan are within r tiles of (x, y) on floor z.
+-- Reads the shared scan arrays only (no world scan). Used by the window smash weight.
+function Flee.countNear(x, y, z, r)
+    local r2, n = r * r, 0
+    for i = 1, zn do
+        if zz[i] == z then
+            local dx, dy = x - zx[i], y - zy[i]
+            if dx * dx + dy * dy <= r2 then n = n + 1 end
+        end
+    end
+    return n
+end
+
 -- Our bodies and test bodies are useless, so the useless check skips them too.
 function Flee.scan()
     zn = 0

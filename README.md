@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.6)
+# Human Nature: Bootstrap 2 (v0.1.7)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -45,11 +45,11 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.6`
+- Loaded: `[HumanNature] loaded v0.1.7`
 - Running: `[HumanNature] running (single player, debug tools true)`
 - Spawn: `[HumanNature] spawned <name> (n1, ...) at x,y,z; walking via x,y through the door at ...`
 - Spawn while Spawn Selector clears zombies: `[HumanNature] Spawn Selector is clearing zombies near your new spawn; <name>'s body is built in N s`
-- Route: `[HumanNature] <name> plans a way to x,y: N steps, M stops, through the window at x,y` (on a "send here" order or when a walk stalls); `<name> can't get from x,y to x,y; looking for another way`; `<name> finds no way to x,y (reason)`
+- Another way through (when a walk is stuck): `[HumanNature] <name> heads for the window at x,y first` (or door; a window locked for good adds ` to smash it (weight N, N zombies near)`); `<name> can't reach the window at x,y; looking for another way`; `<name> finds no other door or window within 6 tiles`
 - Door: `[HumanNature] <name> opened a door at x,y`
 - Arrived: `[HumanNature] <name> arrived at x,y (doors opened: 1, windows opened: 0, windows smashed: 0)`
 - Save: `[HumanNature] save: removed 1 bodies before saving; 1 people saved (schema 1)`
@@ -64,7 +64,7 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 - Climbing (debug only, once per climb): `<name> is climbing (ClimbThroughWindowState, outcome success)`; `obstacle` means furniture on the far side, `fall` means no floor
 - Fleeing: `<name> runs from N zombie(s) toward x,y`, `<name> feels safe and goes back to x,y`
 - Slow build: `[HumanNature] building <name>'s body took N ms`
-- Movement log (on in debug, or `HumanNature.moveLog(true)`, or the debug menu): `[move] <name>: send here order to x,y,z`, `[move] <name>: route found, N tiles to walk` (adds `; it ends at x,y, short of the goal` when the game's route stops early), `[move] <name>: the game found no route to x,y (standing N tiles away)`, `[move] <name>: the game's walk ended at its target x,y`, summary `[move] <name>: send here to x,y arrived after N s, N tiles walked, N routes, N failed, N stuck` (or `gave up`)
+- Movement log (pathfinding plan Stage 0; on in debug, or `HumanNature.moveLog(true)`, or the debug menu): one line a minute, `[HumanNature] move: N route requests, N checks, avg N.N ms, slowest N ms, N stuck, N gave up, N arrived (last minute)`; a check over 15 ms is named at once (`[move] slow check: ...`). Detail lines per walk with `HumanNature.moveLog("detail")`: `[move] <name>: send here order to x,y,z`, `route found, N tiles to walk`, `the game found no route to x,y (standing N tiles away)`, and a summary per walk.
 - Probe (`HumanNature.moveProbe()` or the debug menu): `[probe] <name>: at x,y, state ..., target x,y, path length N, moving by path ..., started ..., cancelled ..., bPathfind ..., bMoving ...`
 - Trouble: `[HumanNature] <call> failed, disabled for this session: ...`
 
@@ -80,7 +80,7 @@ Versions restarted at 0.1 on 2026-12-16; v0.1.x and v0.2.x numbers below are old
 - v0.1.3 test: one brain pass took 2557 ms in the zombies-None world. Suspected: the game builds each body from scratch there. v0.1.4 logs any body build over 100 ms.
 - NPCs stay solid (Joe's call).
 - Survivors walk without footstep sounds for now.
-- v0.1.4: route planner. The zombie pathfinder treats closed doors and windows as walls, so a "send here" order with a barricaded window in the way just failed. Now the order is planned first: the cheapest way on the survivor's floor, counting doors and windows it can open or smash, skipping barricades, locked outside doors, walls and furniture. A way through that can't be reached is dropped and another is planned. v0.1.5: v0.1.4 failed in game (the survivor didn't move) because the game's zombie pathfinder goes straight through anything a zombie can bang on, barricades included, so it walked into the barricade and stopped. Now the survivor walks the plan in short hops (a stop at every turn, at each door or window, and at least every 3 squares), opening doors and windows at the stops; a hop that can't be walked is marked and the way is planned again. Climbing through a window onto furniture uses the player's own crawl-and-climb-down moves (not yet checked in game that the body ends up on the far side).
+- v0.1.7 (lined up with pathfinding-plan.md): the Lua route search from v0.1.4/v0.1.5 is gone; the game finds routes. When a walk gets stuck (for example at a barricade, which the game's zombie routes walk straight into), the survivor looks within 6 tiles for another door or window that gets it closer, walks to the side it is on, and opens it. Costs from the plan: door 2, window 8, so doors win unless a window is more than 6 tiles closer. Windows locked for good are smashed only when chosen, with a weight of 30 plus 3 for each zombie within 6 tiles (Joe, Dec 17), so a survivor picks a quieter window or a door when it can; later this weight becomes the "is the loot worth the zombies" choice. A window it can't reach is dropped and the next one tried.
 - v0.1.1 (after the first Bootstrap 2 game test): fences and windows are climbed with the player's own climb animations (our rule files in climbfence and climbwindow; falls and lunges still use the zombie ones). A climb no longer counts as stuck, so no new walk order lands mid-climb. Doors open without the game's own door toggle, which threw an error for every door a body opened in 42.23. Double and garage doors stay shut for now. Windows that are locked for good get smashed (Joe's call): smash sound, a noise zombies hear, house alarm, glass on the floor. v0.1.3: the survivor stops next to the window, faces it and swings with the player's own smash animation (our rules idle/HN_HumanSmashWindow.xml and pathfind/HN_HumanSmashWindowWalk.xml); the glass breaks when the swing lands, and the walk goes on when the swing ends.
 - A door or window that won't open is logged once with the reason and not tried again on that walk. Route choice skips locked exterior doors (many front doors are locked).
 - Multiplayer: NPCs are off. Test C prints what the code shows about MP.

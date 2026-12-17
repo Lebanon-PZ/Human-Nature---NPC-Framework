@@ -134,7 +134,8 @@ Every crossing gets a cost in tiles: how many extra tiles of walking it’s wort
 | Locked door or window, no key | 30 | Smashing is loud and draws zombies. At your base, hostile NPCs only |
 | Zombies near a waypoint | Add 3 per zombie within 6 tiles | From stage 6, read from the shared zombie list |
 | Barricaded door or window | Never, unless hostile and breaking in | Treated as a wall |
-| Permanently locked window, water | Never | Bootstrap already skips these, and vanilla doesn't path through water |
+| Permanently locked window | 30, plus 3 per zombie within 6 tiles of it | Joe, Dec 17: smashing has a weight that grows with the zombies around. Later: is the loot behind it worth the zombies it brings? |
+| Water | Never | Vanilla doesn't path through water |
 
 ### The fence worth-it check
 
@@ -215,3 +216,4 @@ Also decided Dec 17:
 - **Route rule:** shortest distance first, then doors before windows.
 - **Cost numbers:** starting values, tuned in game.
 - **Fences:** a worth-it check, climb or walk round, whichever is cheaper. How far the NPC looks for a gap is only a limit on the work.
+- **Windows locked for good:** smashed, but weighted: 30 plus 3 for each zombie within 6 tiles, so a quieter way wins when there is one. This grows into a loot-against-risk choice later.
