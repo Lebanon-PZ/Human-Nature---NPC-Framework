@@ -1,0 +1,567 @@
+-- Human Nature: walking and doors.
+--
+-- Read from the 42.23 jar:
+--  * IsoZombie:pathToLocation(x, y, z) starts the engine pathfinder. Vanilla's own
+--    debug menu walks a selected zombie this way (DebugContextMenu.lua).
+--  * But pathToLocation picks the straight-line state (WalkTowardState) whenever the
+--    line to the target looks clear (IsoGameCharacter.pathToAux), and
+--    WalkTowardState.enter sends a useless zombie straight back to ZombieIdleState.
+--    PathFindState has no such check. So after every walk order we force the
+--    pathfinder state: bPathfind = true, not moving. ProjectSurvivors does the same.
+--    (v0.1.3 test: walkers sat in ZombieIdleState 2-6 tiles from goals with no door.)
+--  * The engine opens doors on the path only for non-zombies:
+--    PathFindBehavior2.update calls checkDoorHoppableWindow only when the walker is
+--    not an IsoZombie. So a zombie body walks into a closed door and stops.
+--    Human Nature opens doors itself, one tile ahead of the body.
+--  * IsoDoor/IsoThumpable:ToggleDoor(chr) works for any character. A locked door stays
+--    shut for a non-player, except one it can open from the inside (vanilla
+--    canBeOpenFromInside unlocks it). So, like ProjectSurvivors: skip only barricaded,
+--    obstructed or destroyed doors, try the door, and check whether it opened.
+--    Choosing a route, a locked door counts only if it is an interior door (a room on
+--    both sides), which is where locks rarely matter.
+--  * IsoGridSquare:getDoorTo(other) returns the door between two squares, or nil.
+--  * In game (v0.1.1 test) a body whose only way to the goal led through a closed door
+--    never moved: it stayed in ZombieIdleState. The zombie pathfinder treats a closed
+--    door as a wall and gives up. So a walk through a door goes in two legs: first to
+--    the square on the near side of the door (the "via" point), open the door, then on
+--    to the goal. A walk that stalls looks for a closed door toward the goal and does
+--    the same.
+--
+-- Call rate:
+--  * step() runs for each walking NPC every brain pass (every 15 frames, about 4 times
+--    a second at 60 FPS, 2 at 30 FPS). That is fast enough to open a door one tile
+--    ahead before a walking body (about 1 tile a second) reaches it. Cost per pass: up
+--    to 6 square lookups and 6 door lookups per walking NPC. Idle NPCs cost nothing.
+--  * progress() runs once a second (every 4th pass) for stuck checks.
+--  * Windows (Bootstrap 2): IsoWindow:ToggleWindow(chr) opens a window for any
+--    character and clears its lock; only a perma-locked, destroyed or barricaded window
+--    stays shut, and a zombie opening one sets off no house alarm. Each update a moving
+--    zombie checks the tile ahead (IsoZombie.tryThump) and climbs an open or smashed
+--    window itself, in PathFindState too. So windows are handled like doors: walk to the
+--    near side, open it, walk on.
+--  * Low fences: a moving zombie that bumps a hoppable fence climbs it by itself
+--    (IsoMovingObject.checkHitHoppable). Nothing to do here but walk.
+--  * Stairs: for a goal on another floor, walk to the stairs on this floor first (going
+--    up) or to the landing at the top of the stairs (going down), then on to the goal.
+--    ProjectSurvivors does the same. findStairsVia() runs on a walk order or when stuck:
+--    (2r+1)^2 squares, r = 15: 961.
+--  * findDoorRoute() runs only when a spawn or test command asks for it.
+--  * findDoorToward() runs only when a walk is stuck (at most once per 3 s per NPC).
+
+local HN = require "HumanNature/HN_Core"
+local Store = require "HumanNature/HN_Store"
+
+local Walk = {}
+HN.Walk = Walk
+
+Walk.ARRIVE_D2 = 1.0      -- within 1 tile of the goal tile center = arrived
+-- Stuck = (a) not moving at all for 3 s, or (b) no step of 1 tile closer to the goal
+-- in 20 s. v0.1.4 counted under 0.25 tiles a second as stuck, but bodies walk at
+-- zombie speed (about 0.2-0.4 tiles a second in the test) and two gave up 2 tiles
+-- short while still walking.
+Walk.STUCK_MOVE_D2 = 0.0025 -- moved less than 0.05 tiles in a second = not moving
+Walk.STUCK_SECONDS = 3    -- 3 progress checks without moving = stuck
+Walk.PROGRESS_STEP = 1.0  -- tiles closer to the goal that count as progress
+Walk.NO_PROGRESS_MS = 20000
+Walk.MAX_RETRIES = 3      -- re-path this many times, then give up
+
+-- Returns door object and whether it is open, or nil when obj is not a door.
+local function asDoor(obj)
+    if obj == nil then return nil, false end
+    if instanceof(obj, "IsoDoor") then return obj, obj:IsOpen() end
+    if instanceof(obj, "IsoThumpable") and obj:isDoor() then return obj, obj:IsOpen() end
+    return nil, false
+end
+
+-- Worth trying at all: not barricaded, obstructed or destroyed.
+local function canTry(door)
+    if door:isBarricaded() or door:isObstructed() or door:isDestroyed() then return false end
+    return true
+end
+
+-- For choosing a route through the door between squares a and b.
+local function routeDoor(door, a, b)
+    if not canTry(door) then return false end
+    local locked = door:isLocked() or door:isLockedByKey()
+    if not locked and instanceof(door, "IsoThumpable") and door:isLockedByPadlock() then locked = true end
+    if not locked then return true end
+    return a:getRoom() ~= nil and b:getRoom() ~= nil
+end
+Walk.routeDoor = routeDoor
+
+-- Closed door between two squares, or nil.
+local function closedDoorBetween(a, b)
+    if a == nil or b == nil then return nil end
+    local door, open = asDoor(a:getDoorTo(b))
+    if door ~= nil and not open then return door end
+    return nil
+end
+
+-- Closed, unbroken window between two squares, or nil. An open or smashed window is
+-- climbable as it is.
+local function closedWindowBetween(a, b)
+    if a == nil or b == nil then return nil end
+    local w = a:getWindowTo(b)
+    if w == nil or w:IsOpen() or w:isDestroyed() then return nil end
+    return w
+end
+
+-- A window worth trying: ToggleWindow refuses only these.
+local function routeWindow(w)
+    return not w:isBarricaded() and not w:isPermaLocked() and not w:isDestroyed()
+end
+Walk.routeWindow = routeWindow
+
+-- Closed door or window between a and b, with its kind ("door" / "window").
+local function closedCrossing(a, b)
+    local d = closedDoorBetween(a, b)
+    if d ~= nil then return d, "door" end
+    local w = closedWindowBetween(a, b)
+    if w ~= nil then return w, "window" end
+    return nil, nil
+end
+
+-- Per-NPC walk state lives in memory only (not saved). The goal is saved in the record.
+function Walk.newState()
+    return { lastX = 0, lastY = 0, still = 0, retries = 0, lockedWarned = false, doorsOpened = 0, badDoor = nil,
+             windowsOpened = 0, bestD = nil, bestAt = 0 }
+end
+
+-- Walks to the via point when there is one, else to the goal.
+local function issuePath(body, rec)
+    if rec.viaX ~= nil then
+        body:pathToLocation(rec.viaX, rec.viaY, rec.viaZ or rec.goalZ)
+    else
+        body:pathToLocation(rec.goalX, rec.goalY, rec.goalZ)
+    end
+    body:setVariable("bPathfind", true)
+    body:setMoving(false)
+end
+
+-- Record-only part of an order: usable before the body exists (spawn while the world
+-- is still settling). viaX/viaY/viaZ are optional; viaZ defaults to the goal floor.
+function Walk.setGoal(rec, x, y, z, viaX, viaY, viaZ)
+    rec.goalX = math.floor(x)
+    rec.goalY = math.floor(y)
+    rec.goalZ = math.floor(z)
+    rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil
+    if viaX ~= nil then
+        rec.viaX = math.floor(viaX)
+        rec.viaY = math.floor(viaY)
+        rec.viaZ = math.floor(viaZ or z)
+    end
+end
+
+-- Fresh progress tracking (new walk, rebuilt body, or a new leg).
+local function resetProgress(st)
+    st.still = 0
+    st.retries = 0
+    st.bestD = nil
+    st.bestAt = getTimestampMs()
+end
+
+-- Goal on another floor and no via point yet: head for the stairs first.
+local function addStairsVia(body, rec)
+    if rec.viaX ~= nil or rec.goalZ == math.floor(body:getZ()) then return end
+    local vx, vy = Walk.findStairsVia(body, rec.goalX, rec.goalY, rec.goalZ, 15)
+    if vx ~= nil then
+        rec.viaX, rec.viaY, rec.viaZ = vx, vy, math.floor(body:getZ())
+        HN.log(Store.fullName(rec) .. " heads for the stairs at " .. vx .. "," .. vy .. " first")
+    else
+        HN.log(Store.fullName(rec) .. " found no stairs to floor " .. rec.goalZ .. " within 15 tiles")
+    end
+end
+
+function Walk.go(body, rec, st, x, y, z, viaX, viaY)
+    Walk.setGoal(rec, x, y, z, viaX, viaY)
+    resetProgress(st)
+    st.lockedWarned = false
+    st.badDoor = nil
+    st.lastX = body:getX()
+    st.lastY = body:getY()
+    HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
+    HN.tryOnce("walk.path", issuePath, body, rec)
+end
+
+-- Re-issue the saved goal (after a body is rebuilt).
+function Walk.resume(body, rec, st)
+    if rec.goalX == nil then return end
+    resetProgress(st)
+    st.lastX = body:getX()
+    st.lastY = body:getY()
+    HN.tryOnce("walk.path", issuePath, body, rec)
+end
+
+local function stop(rec)
+    rec.goalX = nil
+    rec.goalY = nil
+    rec.goalZ = nil
+    rec.viaX = nil
+    rec.viaY = nil
+    rec.viaZ = nil
+end
+
+-- A door that would not open is not tried again on this walk (no rattling it 4 times
+-- a second).
+local function tryOpen(obj, kind, body, rec, st, x, y)
+    if obj == st.badDoor then return false end
+    if kind == "window" then
+        if routeWindow(obj) then
+            obj:ToggleWindow(body)
+            if obj:IsOpen() then
+                st.windowsOpened = st.windowsOpened + 1
+                HN.log(Store.fullName(rec) .. " opened a window at " .. x .. "," .. y)
+                return true
+            end
+        end
+    elseif canTry(obj) then
+        obj:ToggleDoor(body)
+        if obj:IsOpen() then
+            st.doorsOpened = st.doorsOpened + 1
+            HN.log(Store.fullName(rec) .. " opened a door at " .. x .. "," .. y)
+            return true
+        end
+    end
+    st.badDoor = obj
+    if not st.lockedWarned then
+        st.lockedWarned = true
+        HN.log(Store.fullName(rec) .. " found a locked or blocked " .. kind .. " at " .. x .. "," .. y .. " and can't open it")
+    end
+    return false
+end
+
+-- State name and tiles to goal, for stuck lines (only logged when stuck).
+local function stuckInfo(body, rec)
+    local state = HN.tryOnce("walk.stateName", function() return body:getCurrentStateName() end)
+    local d = math.floor(math.sqrt(HN.dist2(body:getX(), body:getY(), rec.goalX + 0.5, rec.goalY + 0.5)) + 0.5)
+    return "state " .. tostring(state) .. ", " .. d .. " tiles from the goal"
+end
+
+local function sign(v)
+    if v > 0 then return 1 end
+    if v < 0 then return -1 end
+    return 0
+end
+
+-- Open a closed door or window the body is about to walk through: any of the 4 neighbors that
+-- is closer to the goal, plus one more tile straight ahead on the main axis.
+local function openDoorsAhead(body, rec, st)
+    local cur = body:getCurrentSquare()
+    if cur == nil then return end
+    local cell = getCell()
+    local cx, cy, cz = cur:getX(), cur:getY(), cur:getZ()
+    local gx, gy = rec.goalX, rec.goalY
+    local here = HN.dist2(cx, cy, gx, gy)
+    -- 4 neighbors
+    local nb = cell:getGridSquare(cx + 1, cy, cz)
+    if nb ~= nil and HN.dist2(cx + 1, cy, gx, gy) < here then
+        local d, k = closedCrossing(cur, nb)
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx + 1, cy) end
+    end
+    nb = cell:getGridSquare(cx - 1, cy, cz)
+    if nb ~= nil and HN.dist2(cx - 1, cy, gx, gy) < here then
+        local d, k = closedCrossing(cur, nb)
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx - 1, cy) end
+    end
+    nb = cell:getGridSquare(cx, cy + 1, cz)
+    if nb ~= nil and HN.dist2(cx, cy + 1, gx, gy) < here then
+        local d, k = closedCrossing(cur, nb)
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx, cy + 1) end
+    end
+    nb = cell:getGridSquare(cx, cy - 1, cz)
+    if nb ~= nil and HN.dist2(cx, cy - 1, gx, gy) < here then
+        local d, k = closedCrossing(cur, nb)
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx, cy - 1) end
+    end
+    -- one tile further on the main axis
+    local ax, ay = gx - cx, gy - cy
+    local sx, sy = 0, 0
+    if math.abs(ax) >= math.abs(ay) then sx = sign(ax) else sy = sign(ay) end
+    if sx ~= 0 or sy ~= 0 then
+        local a = cell:getGridSquare(cx + sx, cy + sy, cz)
+        local b = cell:getGridSquare(cx + sx * 2, cy + sy * 2, cz)
+        local d, k = closedCrossing(a, b)
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx + sx * 2, cy + sy * 2) end
+    end
+end
+
+-- Every brain pass, for an NPC with a goal. Returns "arrived", "walking" or nil.
+function Walk.step(body, rec, st)
+    if rec.goalX == nil then return nil end
+    if rec.viaX ~= nil then
+        -- First leg: walking to the near side of a door.
+        if HN.dist2(body:getX(), body:getY(), rec.viaX + 0.5, rec.viaY + 0.5) <= Walk.ARRIVE_D2
+                and math.floor(body:getZ()) == (rec.viaZ or rec.goalZ) then
+            HN.dlog(Store.fullName(rec) .. " reached the way through at " .. rec.viaX .. "," .. rec.viaY)
+            rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil
+            HN.tryOnce("walk.doors", openDoorsAhead, body, rec, st)
+            resetProgress(st) -- second leg starts with a clean slate
+            HN.tryOnce("walk.path", issuePath, body, rec)
+        end
+        return "walking"
+    end
+    local d2 = HN.dist2(body:getX(), body:getY(), rec.goalX + 0.5, rec.goalY + 0.5)
+    if d2 <= Walk.ARRIVE_D2 and math.floor(body:getZ()) == rec.goalZ then
+        HN.log(Store.fullName(rec) .. " arrived at " .. rec.goalX .. "," .. rec.goalY ..
+            " (doors opened: " .. st.doorsOpened .. ", windows opened: " .. st.windowsOpened .. ")")
+        stop(rec)
+        return "arrived"
+    end
+    HN.tryOnce("walk.doors", openDoorsAhead, body, rec, st)
+    return "walking"
+end
+
+-- Once a second: if the body has not moved for STUCK_SECONDS, open any door next to
+-- it and re-path; give up after MAX_RETRIES.
+function Walk.progress(body, rec, st)
+    if rec.goalX == nil then return end
+    local x, y = body:getX(), body:getY()
+    if HN.dist2(x, y, st.lastX, st.lastY) < Walk.STUCK_MOVE_D2 then
+        st.still = st.still + 1
+    else
+        st.still = 0
+    end
+    st.lastX = x
+    st.lastY = y
+    -- distance to the current leg's target (via point or goal)
+    local tx, ty = rec.goalX, rec.goalY
+    if rec.viaX ~= nil then tx, ty = rec.viaX, rec.viaY end
+    local d = math.sqrt(HN.dist2(x, y, tx + 0.5, ty + 0.5))
+    local now = getTimestampMs()
+    if st.bestD == nil or d <= st.bestD - Walk.PROGRESS_STEP then
+        st.bestD = d
+        st.bestAt = now
+    end
+    local noProgress = (now - st.bestAt) >= Walk.NO_PROGRESS_MS
+    if st.still < Walk.STUCK_SECONDS and not noProgress then return end
+    st.still = 0
+    st.bestD = d
+    st.bestAt = now
+    st.retries = st.retries + 1
+    if st.retries > Walk.MAX_RETRIES then
+        HN.log(Store.fullName(rec) .. " gave up walking to " .. rec.goalX .. "," .. rec.goalY ..
+            " (stuck at " .. math.floor(x) .. "," .. math.floor(y) .. ", " .. stuckInfo(body, rec) .. ")")
+        stop(rec)
+        return
+    end
+    HN.log(Store.fullName(rec) .. " is stuck, retry " .. st.retries .. " (" .. stuckInfo(body, rec) .. ")")
+    HN.tryOnce("walk.doors", openDoorsAhead, body, rec, st)
+    if rec.viaX == nil and rec.goalZ ~= math.floor(body:getZ()) then
+        HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
+    elseif rec.viaX == nil then
+        local vx, vy, dx, dy, kind = HN.tryOnce("walk.doorToward", Walk.findDoorToward, body, rec, 6)
+        if vx ~= nil then
+            rec.viaX, rec.viaY, rec.viaZ = vx, vy, math.floor(body:getZ())
+            HN.log(Store.fullName(rec) .. " heads for the closed " .. kind .. " at " .. dx .. "," .. dy .. " first")
+        end
+    end
+    HN.tryOnce("walk.path", issuePath, body, rec)
+end
+
+-- Find the nearest closed, openable door within radius of (x, y, z) and a goal tile on
+-- its far side. Returns goalX, goalY, doorX, doorY or nil. Runs on command only:
+-- (2r+1)^2 squares, 2 door lookups each (r = 8: 289 squares).
+function Walk.findDoorRoute(x, y, z, radius)
+    local cell = getCell()
+    if cell == nil then return nil end
+    local best, bestD2 = nil, nil
+    local bA, bB, bdx, bdy
+    for oy = -radius, radius do
+        for ox = -radius, radius do
+            local sx, sy = x + ox, y + oy
+            local a = cell:getGridSquare(sx, sy, z)
+            if a ~= nil then
+                -- east neighbor, then south neighbor (each door pair checked once)
+                for k = 1, 2 do
+                    local dx, dy = 1, 0
+                    if k == 2 then dx, dy = 0, 1 end
+                    local b = cell:getGridSquare(sx + dx, sy + dy, z)
+                    local door = closedDoorBetween(a, b)
+                    if door ~= nil and routeDoor(door, a, b) then
+                        local d2 = HN.dist2(sx, sy, x, y)
+                        if bestD2 == nil or d2 < bestD2 then
+                            best, bestD2 = door, d2
+                            bA, bB, bdx, bdy = a, b, dx, dy
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if best == nil then return nil end
+    -- The NPC is on the side closer to (x, y); the goal is on the other side.
+    local nearA = HN.dist2(bA:getX(), bA:getY(), x, y) <= HN.dist2(bB:getX(), bB:getY(), x, y)
+    local far, dirX, dirY
+    if nearA then far, dirX, dirY = bB, bdx, bdy else far, dirX, dirY = bA, -bdx, -bdy end
+    local gx, gy = far:getX(), far:getY()
+    -- one tile past the doorway if that tile is open floor, so the walk goes fully through
+    local past = cell:getGridSquare(gx + dirX, gy + dirY, z)
+    if past ~= nil and past:isFree(false) and past:TreatAsSolidFloor() then
+        gx, gy = gx + dirX, gy + dirY
+    end
+    local near = bA
+    if not nearA then near = bB end
+    return gx, gy, far:getX(), far:getY(), near:getX(), near:getY()
+end
+
+-- For a stuck walker: the nearest closed, openable door or window within radius of the body
+-- whose far side is closer to the goal than the body is. Returns the near-side square
+-- (the via point) and the far-side square, or nil. (2r+1)^2 squares, r = 6: 169.
+function Walk.findDoorToward(body, rec, radius)
+    local cell = getCell()
+    local bx, by = math.floor(body:getX()), math.floor(body:getY())
+    local z = math.floor(body:getZ())
+    local gx, gy = rec.goalX, rec.goalY
+    local here = HN.dist2(bx, by, gx, gy)
+    local bestD2, nx, ny, fx, fy, bestKind = nil, nil, nil, nil, nil, nil
+    for oy = -radius, radius do
+        for ox = -radius, radius do
+            local sx, sy = bx + ox, by + oy
+            local a = cell:getGridSquare(sx, sy, z)
+            if a ~= nil then
+                for k = 1, 2 do
+                    local dx, dy = 1, 0
+                    if k == 2 then dx, dy = 0, 1 end
+                    local b = cell:getGridSquare(sx + dx, sy + dy, z)
+                    local door, kind = closedCrossing(a, b)
+                    local ok = false
+                    if kind == "door" then ok = routeDoor(door, a, b) elseif kind == "window" then ok = routeWindow(door) end
+                    if ok then
+                        local ax, ay, cx, cy = sx, sy, sx + dx, sy + dy
+                        -- near side = the one closer to the body
+                        if HN.dist2(cx, cy, bx, by) < HN.dist2(ax, ay, bx, by) then
+                            ax, ay, cx, cy = cx, cy, ax, ay
+                        end
+                        if HN.dist2(cx, cy, gx, gy) < here then
+                            local d2 = HN.dist2(ax, ay, bx, by)
+                            if bestD2 == nil or d2 < bestD2 then
+                                bestD2, nx, ny, fx, fy, bestKind = d2, ax, ay, cx, cy, kind
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nx, ny, fx, fy, bestKind
+end
+
+-- Stairs via point for a goal on another floor (see header). Returns x, y on the
+-- body's floor, or nil.
+function Walk.findStairsVia(body, gx, gy, gz, radius)
+    local cell = getCell()
+    local bx, by, bz = math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ())
+    if gz == bz then return nil end
+    local bestD, vx, vy = nil, nil, nil
+    local function consider(x, y)
+        local d = math.sqrt(HN.dist2(bx, by, x, y)) + math.sqrt(HN.dist2(x, y, gx, gy))
+        if bestD == nil or d < bestD then bestD, vx, vy = d, x, y end
+    end
+    for oy = -radius, radius do
+        for ox = -radius, radius do
+            local x, y = bx + ox, by + oy
+            if gz > bz then
+                local sq = cell:getGridSquare(x, y, bz)
+                if sq ~= nil and sq:HasStairs() then consider(x, y) end
+            else
+                local top = cell:getGridSquare(x, y, bz - 1)
+                if top ~= nil and top:HasStairTop() then
+                    local u = cell:getGridSquare(x, y, bz)
+                    for k = 1, 4 do
+                        local dx, dy = 0, 0
+                        if k == 1 then dx = 1 elseif k == 2 then dx = -1 elseif k == 3 then dy = 1 else dy = -1 end
+                        local l = cell:getGridSquare(x + dx, y + dy, bz)
+                        if l ~= nil and l:canStand() and not (u ~= nil and (u:isWallTo(l) or u:isWindowTo(l))) then
+                            consider(x + dx, y + dy)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return vx, vy
+end
+
+-- Debug routes (on command only). Nearest low fence or window edge within radius of
+-- (x, y, z). Returns goalX, goalY, crossX, crossY, nearX, nearY, or nil.
+-- A low fence sits on a square's north edge (HoppableN) or west edge (HoppableW).
+function Walk.findEdgeRoute(kind, x, y, z, radius)
+    local cell = getCell()
+    local bestD2, ax, ay, bx2, by2 = nil, nil, nil, nil, nil
+    local function consider(px, py, qx, qy)
+        local d2 = HN.dist2(px + 0.5, py + 0.5, x + 0.5, y + 0.5)
+        local e2 = HN.dist2(qx + 0.5, qy + 0.5, x + 0.5, y + 0.5)
+        if e2 < d2 then d2 = e2 end
+        if bestD2 == nil or d2 < bestD2 then bestD2, ax, ay, bx2, by2 = d2, px, py, qx, qy end
+    end
+    for oy = -radius, radius do
+        for ox = -radius, radius do
+            local sx, sy = x + ox, y + oy
+            local sq = cell:getGridSquare(sx, sy, z)
+            if sq ~= nil then
+                if kind == "fence" then
+                    if sq:has(IsoFlagType.HoppableN) then consider(sx, sy - 1, sx, sy) end
+                    if sq:has(IsoFlagType.HoppableW) then consider(sx - 1, sy, sx, sy) end
+                else
+                    for k = 1, 2 do
+                        local dx, dy = 1, 0
+                        if k == 2 then dx, dy = 0, 1 end
+                        local nb = cell:getGridSquare(sx + dx, sy + dy, z)
+                        local w = nb ~= nil and sq:getWindowTo(nb) or nil
+                        if w ~= nil and not w:isBarricaded() and not w:isPermaLocked() then
+                            consider(sx, sy, sx + dx, sy + dy)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if bestD2 == nil then return nil end
+    -- near side = closer to (x, y); goal one tile past the far side if that is floor
+    local nx, ny, fx, fy = ax, ay, bx2, by2
+    if HN.dist2(bx2, by2, x, y) < HN.dist2(ax, ay, x, y) then nx, ny, fx, fy = bx2, by2, ax, ay end
+    local gx, gy = fx + (fx - nx), fy + (fy - ny)
+    local past = cell:getGridSquare(gx, gy, z)
+    if past == nil or not past:isFree(false) or not past:TreatAsSolidFloor() then gx, gy = fx, fy end
+    return gx, gy, fx, fy, nx, ny
+end
+
+-- Debug route: a standing spot on the next floor up (or down if there are no stairs up)
+-- near the nearest stairs. Returns goalX, goalY, goalZ, stairsX, stairsY, or nil.
+function Walk.findStairsGoal(x, y, z, radius)
+    local cell = getCell()
+    for pass = 1, 2 do
+        local up = (pass == 1)
+        local sz = z
+        if not up then sz = z - 1 end
+        local bestD2, sx, sy = nil, nil, nil
+        if sz >= 0 then
+            for oy = -radius, radius do
+                for ox = -radius, radius do
+                    local sq = cell:getGridSquare(x + ox, y + oy, sz)
+                    if sq ~= nil and sq:HasStairs() then
+                        local d2 = ox * ox + oy * oy
+                        if bestD2 == nil or d2 < bestD2 then bestD2, sx, sy = d2, x + ox, y + oy end
+                    end
+                end
+            end
+        end
+        if sx ~= nil then
+            local gz = z + 1
+            if not up then gz = z - 1 end
+            for r = 1, 3 do
+                for oy = -r, r do
+                    for ox = -r, r do
+                        local g = cell:getGridSquare(sx + ox, sy + oy, gz)
+                        if g ~= nil and g:canStand() and not g:HasStairs() and not g:HasStairsBelow() then
+                            return sx + ox, sy + oy, gz, sx, sy
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+return Walk

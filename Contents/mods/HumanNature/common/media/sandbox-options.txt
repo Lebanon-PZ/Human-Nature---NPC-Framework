@@ -1,0 +1,17 @@
+VERSION = 1,
+
+option HumanNature.Enabled
+{
+	type = boolean,
+	default = true,
+	page = HumanNature,
+	translation = HumanNature_Enabled,
+}
+
+option HumanNature.Debug
+{
+	type = boolean,
+	default = false,
+	page = HumanNature,
+	translation = HumanNature_Debug,
+}

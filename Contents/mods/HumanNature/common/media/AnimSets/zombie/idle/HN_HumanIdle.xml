@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature: standing still (idle state).
+     Matches only Human Nature bodies (animation variable HumanNature = true, set on every
+     body). Condition priority 20 puts it above every vanilla zombie node in this state, so
+     the zombie version never plays for our bodies. Uses the game's own player animation. -->
+<animNode>
+	<m_Name>HN_HumanIdle</m_Name>
+	<m_AnimName>Bob_Idle</m_AnimName>
+	<m_BlendTime>0.25</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>20</m_ConditionPriority>
+	<m_Conditions x_name="1f4ea0c0-1102-4706-b4aa-badbf9ac379b">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+</animNode>

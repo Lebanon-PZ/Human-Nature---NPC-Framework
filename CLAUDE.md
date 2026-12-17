@@ -1,0 +1,26 @@
+# New NPC mod (working folder)
+Joe's standalone Project Zomboid Build 42 NPC mod, replacing his use of A-Life. Lua only (Kahlua / Lua 5.1), NPCs built on zombie bodies so they work in MP and scale.
+
+## Read first
+- KAHLUA-LUA51.md in this folder: Kahlua and Lua 5.1 rules and gotchas. Follow it.
+- Plan doc (Claude Doc): https://claude.ai/artifact/NtKfm8cCFxF5EZwcQRda3X. It is the design; stages, study findings, and Joe's open calls live there. Don't settle an open call yourself; ask Joe.
+- The pz skill applies here.
+
+## Rules
+- Call rates: every change states how often it runs and why it needs to run that often. Most players have weak PCs or many mods. Nothing runs every frame unless it truly must.
+- Vision: a TWD-style simulator with original groups and politics. All organic: groups start small and grow on their own; nothing spawns big. No kingdoms.
+- Fresh saves only.
+- Other mods' code (Bandits, Week One, Knox Event Expanded, Superb Survivors, ProjectSurvivors, Stay With Me, A-Life, Jeem) is read only: learn from it, write our own code, copy nothing. Never publish anything from the private alife-source repo.
+- Joe doesn't use git himself: do git work for him, stage by exact path, and push, merge, tag or upload to the Workshop only on his OK.
+- Explain things to Joe simply and briefly.
+
+## How to talk to Joe
+- Joe isn't big on reading. Don't narrate while you work: no updates between steps.
+- Speak only when you're done, when you're stuck, or when Joe has to decide something.
+- Final report: under 100 words, plain words, no code names or engine terms. What changed, what Joe tests next, and any question.
+
+## Reference mods (read only)
+- Other NPC mods' source is in Joe's local clone of the private repo Lebanon-PZ/alife-source: `C:\Users\josep\Zomboid\alife-source`. Folders: BanditsWeekOne, KnoxEventExpanded, ProjectSurvivors, Superb-Survivors, ProjectALifeNPCs and ProjectALifeJimmy (A-Life), StayWithMeFlashlightBeam and StayWithMeViewpointFix (Stay With Me add-ons), Bridge. Main Bandits, main Stay With Me and Jeem are not in it.
+- Before building each piece (spawning on zombie bodies, pathing, doors, saves, MP ownership, stuck checks, and so on), look at how these mods handled the same problem, and note what you learned in your own words.
+- Read only: never copy their code into HumanNature. ProjectSurvivors and Stay With Me are licensed read-only; the rest have no license file, so treat them as all rights reserved. Write our own code.
+- Never commit, push or publish anything from alife-source.

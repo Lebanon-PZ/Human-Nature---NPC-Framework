@@ -1,0 +1,139 @@
+-- Human Nature: zombie bodies (the costume).
+--
+-- Read from the 42.23 jar:
+--  * createZombie(x, y, z, desc, palette, dir) (LuaManager global) calls
+--    VirtualZombieManager.createRealZombieAlways directly. It has NO zombies-disabled
+--    check. addZombiesInOutfit does: it refuses when zombies are None unless the game
+--    runs in debug mode. So Human Nature builds bodies with createZombie.
+--  * setUseless(true): IsoZombie.RespondToSound returns early, spotting sets the target
+--    to nil and returns, and ZombieIdleState skips random wandering. No target means
+--    no chase and no bite.
+--  * setInvulnerable(true) is god mode (the same flag addZombiesInOutfit's
+--    isInvulnerable sets). Keeps the record's person alive while there is no
+--    fighting code yet.
+--  * Removal like vanilla's debug menu: removeFromWorld() then removeFromSquare().
+--    removeFromWorld also releases the body from the population manager.
+--    removeFromSquare sets the current square to nil, which is how we spot a body
+--    the engine took away.
+--  * Also set (matches what ProjectSurvivors does, checked in the 42.23 jar):
+--    setNoTeeth(true): IsoZombie treats a no-teeth zombie as unable to bite, so even if
+--    something gives the body a target it can't bite. setDressInRandomOutfit(false):
+--    stops the engine dressing the body at random if our own dressing fails.
+--  * Tag: animation variable "HumanNature" = true (setVariable, like A-Life's
+--    "ALifeActor"). Not ModData, not saved; a recycled zombie object has its variables
+--    cleared (VirtualZombieManager reuse path), so the tag can't follow it.
+--  * Bodies stay solid: never setSolid(false). Joe's call, 2026-12-16 (ProjectSurvivors
+--    makes its bodies walk-through; we don't).
+--  * Voice: a zombie's groan is the sound named <voice prefix> + "Voice" + A/B/C
+--    (IsoZombie.getVoiceSoundName); the prefix is MaleZombie/FemaleZombie, set again by
+--    every setFemaleEtc. Body.silence sets the prefix to "HumanNature", which names no
+--    sound: the game logs one "no GameSound" warning per name, then plays nothing
+--    (GameSounds.getOrCreateSound, FMODSoundEmitter.playSoundImpl). This stops the
+--    groan before it starts, instead of cutting it off after (what A-Life and
+--    ProjectSurvivors do).
+--  * Look: human walk, idle and run come from our anim rules in
+--    media/AnimSets/zombie (HN_Human*.xml), switched on by the HumanNature tag.
+--
+-- Call rate: create/remove run on spawn, despawn and save only. isAlive runs in the
+-- 1-per-second watchdog.
+
+local HN = require "HumanNature/HN_Core"
+
+local Body = {}
+HN.Body = Body
+
+Body.TAG_VAR = "HumanNature"
+Body.VOICE = "HumanNature"   -- a voice prefix with no sounds behind it
+Body.RUN_VAR = "HNRun"       -- true = the run animation (HN_HumanRun.xml)
+
+-- Mute the zombie voice. Call after anything that calls setFemaleEtc (dressing does).
+function Body.silence(body)
+    local d = body:getDescriptor()
+    if d ~= nil and d:getVoicePrefix() ~= Body.VOICE then d:setVoicePrefix(Body.VOICE) end
+end
+
+function Body.setRunning(body, on)
+    body:setVariable(Body.RUN_VAR, on == true)
+end
+
+-- Returns body, or nil and a reason.
+function Body.create(x, y, z)
+    local cell = getCell()
+    if cell == nil then return nil, "no cell" end
+    local sq = cell:getGridSquare(x, y, z)
+    if sq == nil then return nil, "square " .. x .. "," .. y .. "," .. z .. " is not loaded" end
+    local body = HN.tryOnce("body.create", function()
+        return createZombie(x + 0.5, y + 0.5, z, nil, 0, IsoDirections.S)
+    end)
+    if body == nil then return nil, "createZombie returned nothing" end
+    Body.quiet(body)
+    return body
+end
+
+function Body.quiet(body)
+    HN.tryOnce("body.quiet", function()
+        body:setDressInRandomOutfit(false)
+        body:setUseless(true)
+        body:setNoTeeth(true)
+        body:setTarget(nil)
+        body:setInvulnerable(true)
+        body:setVariable(Body.TAG_VAR, true)
+    end)
+end
+
+-- Cheap re-check, run by the watchdog: if anything gave the body a target, clear it.
+function Body.keepQuiet(body)
+    if body:getTarget() ~= nil then
+        body:setTarget(nil)
+    end
+    if not body:isUseless() then
+        body:setUseless(true)
+    end
+    if not body:isNoTeeth() then
+        body:setNoTeeth(true)
+    end
+    Body.silence(body)
+end
+
+-- A Human Nature body, live or left over: our tag only. "Useless with no teeth" would
+-- also match other NPC mods' bodies (ProjectSurvivors sets both), and the stray sweep
+-- must never remove those. Used by the stray sweep.
+function Body.isNpcBody(z)
+    return z:getVariableBoolean(Body.TAG_VAR) == true
+end
+
+function Body.remove(body)
+    if body == nil then return end
+    HN.tryOnce("body.remove", function()
+        body:removeFromWorld()
+        body:removeFromSquare()
+    end)
+end
+
+function Body.isAlive(body)
+    if body == nil then return false end
+    if body:getCurrentSquare() == nil then return false end
+    if body:isDead() then return false end
+    return true
+end
+
+-- A free, solid-floor square on the same level, between rMin and rMax tiles from
+-- (cx, cy). Tries a handful of random spots. Runs on spawn only.
+function Body.findFreeSquare(cx, cy, z, rMin, rMax)
+    local cell = getCell()
+    if cell == nil then return nil end
+    for _ = 1, 24 do
+        local dx = ZombRand(rMax * 2 + 1) - rMax
+        local dy = ZombRand(rMax * 2 + 1) - rMax
+        local d2 = dx * dx + dy * dy
+        if d2 >= rMin * rMin and d2 <= rMax * rMax then
+            local sq = cell:getGridSquare(cx + dx, cy + dy, z)
+            if sq ~= nil and sq:isFree(false) and sq:TreatAsSolidFloor() and not sq:isWaterSquare() then
+                return sq
+            end
+        end
+    end
+    return nil
+end
+
+return Body

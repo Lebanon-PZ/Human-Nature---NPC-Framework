@@ -1,0 +1,702 @@
+-- Harness test for Human Nature Bootstrap 1 (plain Lua 5.1 + the pz skill harness).
+-- NOT the game: it fakes the engine calls the mod uses, with the method names checked
+-- against the 42.23 jar. Run from the HumanNature folder:
+--   lua5.1 tests/test_bootstrap1.lua
+-- Set HN_LUA to point at a different copy of common/media/lua (mutation checks).
+
+local SKILL = os.getenv("PZ_SKILL") or "C:/Users/josep/.claude/skills/pz"
+local H = dofile(SKILL .. "/scripts/kahlua_harness.lua")
+local LUA = os.getenv("HN_LUA") or "Contents/mods/HumanNature/common/media/lua"
+package.path = LUA .. "/shared/?.lua;" .. LUA .. "/client/?.lua;" .. package.path
+
+---------------------------------------------------------------------------
+-- Resettable events (so a "reload" starts clean, like a new game session)
+---------------------------------------------------------------------------
+local handlers = {}
+Events = setmetatable({}, { __index = function(t, name)
+    local ev = {
+        Add = function(fn) handlers[name] = handlers[name] or {}; table.insert(handlers[name], fn) end,
+        Remove = function(fn)
+            local hs = handlers[name] or {}
+            for i = #hs, 1, -1 do if hs[i] == fn then table.remove(hs, i) end end
+        end,
+    }
+    rawset(t, name, ev)
+    return ev
+end })
+local function fire(name, ...) for _, fn in ipairs(handlers[name] or {}) do fn(...) end end
+-- Frame-driven clock: 60 frames = 1 second (the harness clock moves 16 ms per call,
+-- which is not tied to frames).
+local nowMs = 0
+function getTimestampMs() return math.floor(nowMs) end
+local function ticks(n) for _ = 1, n do nowMs = nowMs + 1000 / 60; fire("OnTick") end end
+local function seconds(s) ticks(s * 60) end -- 15 frames per pass, 4 passes per watchdog
+
+---------------------------------------------------------------------------
+-- Fake world
+---------------------------------------------------------------------------
+local squares, doors, zombieList, rooms = {}, {}, {}, {}
+local windows, flags, stairs, stairTops = {}, {}, {}, {}
+IsoFlagType = { HoppableN = "HoppableN", HoppableW = "HoppableW" }
+local calls = {}
+local function count(name) return calls[name] or 0 end
+local function bump(name) calls[name] = (calls[name] or 0) + 1 end
+local function key(x, y, z) return x .. "," .. y .. "," .. (z or 0) end
+
+local function square(x, y, z)
+    z = z or 0
+    local k = key(x, y, z)
+    if squares[k] then return squares[k] end
+    local sq
+    sq = H.java("IsoGridSquare", {
+        getX = function() return x end, getY = function() return y end, getZ = function() return z end,
+        isFree = function() return true end,
+        TreatAsSolidFloor = function() return true end,
+        isWaterSquare = function() return false end,
+        getRoom = function() if rooms[k] then return "room" end return nil end,
+        getDoorTo = function(_, other)
+            return doors[k .. ">" .. key(other:getX(), other:getY(), other:getZ())]
+        end,
+        getWindowTo = function(_, other)
+            return windows[k .. ">" .. key(other:getX(), other:getY(), other:getZ())]
+        end,
+        has = function(_, f) return flags[k .. ":" .. f] == true end,
+        HasStairs = function() return stairs[k] == true end,
+        HasStairTop = function() return stairTops[k] == true end,
+        HasStairsBelow = function() return stairs[key(x, y, z - 1)] == true end,
+        canStand = function() return true end,
+        isWallTo = function() return false end,
+        isWindowTo = function() return false end,
+    })
+    squares[k] = sq
+    return sq
+end
+
+local function makeWindow(ax, ay, bx, by, permaLocked)
+    local w = { open = false }
+    w.obj = H.java("IsoWindow", {
+        IsOpen = function() return w.open end,
+        isDestroyed = function() return false end,
+        isBarricaded = function() return false end,
+        isPermaLocked = function() return permaLocked == true end,
+        ToggleWindow = function() bump("ToggleWindow"); if not permaLocked then w.open = not w.open end end,
+    })
+    windows[key(ax, ay, 0) .. ">" .. key(bx, by, 0)] = w.obj
+    windows[key(bx, by, 0) .. ">" .. key(ax, ay, 0)] = w.obj
+    return w
+end
+
+-- opensFromInside: a locked door vanilla would unlock for a character inside
+local function makeDoor(ax, ay, bx, by, locked, opensFromInside)
+    local d = { open = false }
+    d.obj = H.java("IsoDoor", {
+        IsOpen = function() return d.open end,
+        isBarricaded = function() return false end,
+        isObstructed = function() return false end,
+        isDestroyed = function() return false end,
+        isLocked = function() return locked == true end,
+        isLockedByKey = function() return false end,
+        ToggleDoor = function()
+            bump("ToggleDoor")
+            if locked and opensFromInside then locked = false end
+            if not locked then d.open = not d.open end
+        end,
+    })
+    doors[key(ax, ay, 0) .. ">" .. key(bx, by, 0)] = d.obj
+    doors[key(bx, by, 0) .. ">" .. key(ax, ay, 0)] = d.obj
+    return d
+end
+
+local nextSeed = 1000
+local function makeZombie(x, y, z)
+    local s = { x = x, y = y, z = z, useless = false, target = nil, outfit = 0, female = false,
+                dead = false, inWorld = true, skin = nil, path = nil, god = false, vars = {} }
+    local hv = H.java("HumanVisual", {
+        setSkinTextureName = function(_, n) s.skin = n end,
+        getSkinTexture = function() return s.skin or "M_ZedBody01_level1" end,
+        getHairModel = function() return "Bob" end,
+        getBeardModel = function() return nil end,
+        getHairColor = function() return H.java("ImmutableColor", {
+            getRedFloat = function() return 0.5 end, getGreenFloat = function() return 0.25 end,
+            getBlueFloat = function() return 0.1 end }) end,
+        setHairModel = function() bump("setHairModel") end,
+        setBeardModel = function() end,
+        setHairColor = function() bump("setHairColor") end,
+        removeBlood = function() end, removeDirt = function() end,
+        getBodyVisuals = function() return H.java("ItemVisuals", { clear = function() end }) end,
+    })
+    local zb
+    zb = H.java("IsoZombie", {
+        -- Rule: no ModData on bodies. Any call fails the test.
+        getModData = function() bump("BODY_MODDATA"); return {} end,
+        hasModData = function() bump("BODY_MODDATA"); return false end,
+        setUseless = function(_, v) s.useless = v end, isUseless = function() return s.useless end,
+        setTarget = function(_, t) s.target = t end, getTarget = function() return s.target end,
+        setInvulnerable = function(_, v) s.god = v end,
+        -- like the game: setFemaleEtc sets the zombie voice prefix again
+        setFemaleEtc = function(_, f) s.female = f; s.voice = f and "FemaleZombie" or "MaleZombie" end,
+        getDescriptor = function()
+            return H.java("SurvivorDesc", {
+                getVoicePrefix = function() return s.voice end,
+                setVoicePrefix = function(_, v) s.voice = v end })
+        end,
+        dressInPersistentOutfit = function(_, name) nextSeed = nextSeed + 1; s.outfit = nextSeed; s.outfitName = name end,
+        dressInPersistentOutfitID = function(_, id) bump("dressByID"); s.outfit = id end,
+        getPersistentOutfitID = function() return s.outfit end,
+        getHumanVisual = function() return hv end,
+        getItemVisuals = function() return H.java("ItemVisuals", { size = function() return 0 end }) end,
+        clearAttachedItems = function() end,
+        resetModelNextFrame = function() end,
+        getX = function() return s.x end, getY = function() return s.y end, getZ = function() return s.z end,
+        getCurrentSquare = function()
+            if not s.inWorld then return nil end
+            return square(math.floor(s.x), math.floor(s.y), math.floor(s.z))
+        end,
+        isDead = function() return s.dead end,
+        removeFromWorld = function() bump("removeFromWorld") end,
+        removeFromSquare = function()
+            bump("removeFromSquare"); s.inWorld = false
+            for i = #zombieList, 1, -1 do if zombieList[i] == zb then table.remove(zombieList, i) end end
+        end,
+        -- like vanilla pathToAux: a clear line picks the straight-line state
+        pathToLocation = function(_, gx, gy, gz)
+            bump("pathToLocation"); s.path = { gx, gy, gz }
+            s.vars.bPathfind = false; s.moving = true
+        end,
+        setMoving = function(_, v) s.moving = v end,
+        isRemoteZombie = function() return false end,
+        getOwner = function() return nil end,
+        getOnlineID = function() return -1 end,
+        getCurrentStateName = function() if s.path then return "PathFindState" end return "ZombieIdleState" end,
+        isFakeDead = function() return false end,
+        setDressInRandomOutfit = function(_, v) s.dressRandom = v end,
+        setNoTeeth = function(_, v) s.noTeeth = v end, isNoTeeth = function() return s.noTeeth == true end,
+        setVariable = function(_, n, v) s.vars[n] = v end,
+        getVariableBoolean = function(_, n) return s.vars[n] == true end,
+    })
+    zb.__s = nil
+    rawset(zb, "__state", s)
+    zombieList[#zombieList + 1] = zb
+    return zb
+end
+local function st(z) return rawget(z, "__state") end
+
+local zombiesDisabled = false
+function createZombie(x, y, z) bump("createZombie"); return makeZombie(x, y, z) end
+function addZombiesInOutfit()
+    local list = {}
+    if not zombiesDisabled then list[1] = makeZombie(0, 0, 0) end
+    return H.java("ArrayList", { size = function() return #list end, get = function(_, i) return list[i + 1] end })
+end
+-- Loaded area: 19x19 chunks (152 tiles) centred on the player unless a test sets it.
+chunkBounds = nil
+function getCell()
+    return H.java("IsoCell", {
+        getChunkMap = function()
+            local b = chunkBounds
+            if b == nil then
+                local pl = getSpecificPlayer(0)
+                local cx, cy = math.floor(pl:getX()), math.floor(pl:getY())
+                b = { cx - 76, cx + 76, cy - 76, cy + 76 }
+            end
+            return H.java("IsoChunkMap", {
+                getWorldXMinTiles = function() return b[1] end, getWorldXMaxTiles = function() return b[2] end,
+                getWorldYMinTiles = function() return b[3] end, getWorldYMaxTiles = function() return b[4] end })
+        end,
+        getGridSquare = function(_, x, y, z) return square(math.floor(x), math.floor(y), math.floor(z or 0)) end,
+        getZombieList = function()
+            return H.java("ArrayList", { size = function() return #zombieList end,
+                get = function(_, i) return zombieList[i + 1] end })
+        end,
+    })
+end
+
+local disk = {}           -- ModData as written to disk
+local live = {}           -- ModData in memory this session
+ModData = { getOrCreate = function(k) live[k] = live[k] or {}; return live[k] end }
+-- Deep copy like a save/load: only plain values survive; a Java object is an error.
+local function serialize(v)
+    if type(v) == "table" then
+        assert(not H.is_java(v), "a Java object was written into ModData")
+        local out = {}
+        for k, x in pairs(v) do out[k] = serialize(x) end
+        return out
+    end
+    assert(type(v) ~= "function", "a function was written into ModData")
+    return v
+end
+
+local player
+local function placePlayer(x, y)
+    player = H.java("IsoPlayer", {
+        getX = function() return x end, getY = function() return y end, getZ = function() return 0 end,
+        isDead = function() return false end,
+    })
+end
+function getSpecificPlayer() return player end
+function getNumActivePlayers() return 1 end
+
+local rnd = 0
+function ZombRand(n) rnd = rnd + 1; return rnd % n end
+SurvivorFactory = { getRandomForename = function(f) return f and "Mara" or "Tom" end,
+                    getRandomSurname = function() return "Hale" end }
+IsoDirections = { S = "S" }
+ImmutableColor = { new = function() return "color" end }
+function getGameTime() return H.java("GameTime", { getWorldAgeHours = function() return 7.5 end }) end
+function isDebugEnabled() return false end
+function getCellSizeInSquares() return 300 end
+function zpopSpawnTimeToZero() bump("zpop") end
+SandboxVars = { Zombies = 6, HumanNature = { Enabled = true, Debug = true } }
+
+local MODS = { "HumanNature/HN_Core", "HumanNature/HN_Store", "HumanNature/HN_Look",
+               "HumanNature/HN_Body", "HumanNature/HN_Walk", "HumanNature/HN_Runtime",
+               "HumanNature/HN_Tests" }
+local function startSession()
+    for k in pairs(handlers) do handlers[k] = nil end
+    for _, m in ipairs(MODS) do package.loaded[m] = nil end
+    HumanNature = nil
+    for _, m in ipairs(MODS) do require(m) end
+    fire("OnInitGlobalModData", false)
+    fire("OnGameStart")
+    return HumanNature
+end
+
+---------------------------------------------------------------------------
+-- 1. Load and spawn
+---------------------------------------------------------------------------
+placePlayer(10, 10)
+local HN = startSession()
+H.expect(H.logged("%[HumanNature%] loaded v0%.1"), "load line printed")
+H.expect(H.logged("running %(single player"), "runtime starts in single player")
+H.expect(HN.Store.schema() == 1, "save root has schema 1")
+
+makeDoor(12, 10, 13, 10, false) -- a closed door east of the spawn area
+-- Spawn right after loading: the person is made, the body waits for the world to settle
+local rec = HN.spawn()
+H.expect(rec ~= nil, "spawn command made a person")
+local id = rec and rec.id
+H.expect(HN.RT.bodies[id] == nil and count("createZombie") == 0, "no body in the first seconds after loading")
+H.expect(H.logged("world still settling after loading; .* body is built in 4%d s"), "settle wait announced")
+H.expect(rec.goalX ~= nil and rec.viaX ~= nil, "route saved in the record before the body exists")
+seconds(40)
+H.expect(count("createZombie") == 0, "still no body at 40 s")
+seconds(7)
+local body = HN.RT.bodies[id]
+H.expect(body ~= nil and count("createZombie") == 1, "body built with createZombie after the settle wait")
+H.expect(st(body).useless == true and st(body).target == nil and st(body).god == true, "body is useless, no target, invulnerable")
+H.expect(st(body).noTeeth == true and st(body).dressRandom == false, "body has no teeth and won't be dressed at random")
+H.expect(st(body).vars.HumanNature == true, "body carries the HumanNature tag variable")
+H.expect(st(body).voice == "HumanNature", "zombie voice muted (voice prefix set after dressing)")
+H.expect(rec.first ~= nil and rec.last ~= nil and rec.outfitId ~= nil and rec.skin ~= nil, "record has name, outfit id and skin")
+H.expect(st(body).skin == rec.skin and string.find(rec.skin, "Body0") ~= nil, "human skin set on the body")
+H.expect(rec.goalX ~= nil and count("pathToLocation") == 1, "walk order given when the body was built")
+H.expect(H.logged("walking via %d+,%d+ through the door at"), "route goes via the near side of the closed door")
+H.expect(st(body).path ~= nil and st(body).path[1] == rec.viaX and st(body).path[2] == rec.viaY, "first leg walks to the near side of the door")
+H.expect(st(body).vars.bPathfind == true and st(body).moving == false, "walk order forces the pathfinder state (not the straight-line state)")
+
+-- Reaching the near side opens the door and starts the second leg to the goal
+local viaX, viaY, goalX0, goalY0 = rec.viaX, rec.viaY, rec.goalX, rec.goalY
+local tBefore = count("ToggleDoor")
+st(body).x, st(body).y = viaX + 0.5, viaY + 0.5
+ticks(15)
+H.expect(rec.viaX == nil, "via point cleared on arrival")
+H.expect(count("ToggleDoor") == tBefore + 1, "door opened at the via point")
+H.expect(st(body).path[1] == goalX0 and st(body).path[2] == goalY0, "second leg walks to the goal")
+H.expect(st(body).vars.bPathfind == true and st(body).moving == false, "second leg also forces the pathfinder state")
+
+-- Stuck walker with a closed door between it and the goal finds the door itself
+local d2 = makeDoor(30, 20, 31, 20, false)
+st(body).x, st(body).y = 28.5, 20.5
+HN.Walk.setGoal(rec, 34, 20, 0)
+H.clear()
+seconds(5)
+H.expect(H.logged("heads for the closed door at 31,20 first"), "stuck walker routes via the nearest door toward the goal")
+H.expect(rec.viaX == 30 and rec.viaY == 20, "via point is the near side of that door")
+H.expect(st(body).path[1] == 30 and st(body).path[2] == 20, "re-path goes to the near side")
+H.expect(st(body).vars.bPathfind == true and st(body).moving == false, "stuck re-path forces the pathfinder state")
+HN.Walk.setGoal(rec, 11, 10, 0)
+st(body).x, st(body).y = 11.5, 10.5
+ticks(15)
+
+-- Slow walker (0.2 tiles a second, like the v0.1.4 test) is not called stuck
+HN.Walk.go(body, rec, HN.RT.walkState(id), 60, 10, 0)
+st(body).x, st(body).y = 45.5, 10.5
+H.clear()
+for _ = 1, 16 do st(body).x = st(body).x + 0.2; seconds(1) end
+H.expect(not H.logged("is stuck"), "slow walker closing in is not called stuck")
+-- pacing back and forth (moving, but no closer) for 21 s is stuck
+H.clear()
+for i = 1, 21 do
+    if i % 2 == 0 then st(body).x = st(body).x + 0.6 else st(body).x = st(body).x - 0.6 end
+    seconds(1)
+end
+H.expect(H.logged("is stuck, retry 1"), "moving without getting closer for 20 s counts as stuck")
+-- reaching the via point resets the retry count for the second leg
+local stw = HN.RT.walkState(id)
+stw.retries = 3
+HN.Walk.setGoal(rec, 70, 10, 0, 63, 10)
+st(body).x, st(body).y = 63.5, 10.5
+ticks(15)
+H.expect(stw.retries == 0, "reaching the door resets the retries for the second leg")
+HN.Walk.setGoal(rec, 11, 10, 0)
+st(body).x, st(body).y = 11.5, 10.5
+ticks(15)
+
+---------------------------------------------------------------------------
+-- 2. Door on the way: put the body one tile before the door, facing the goal
+---------------------------------------------------------------------------
+-- fresh closed door for this check (the spawn route opened the first one)
+makeDoor(12, 10, 13, 10, false)
+st(body).x, st(body).y = 11.5, 10.5
+HN.Walk.setGoal(rec, 14, 10, 0)
+local before = count("ToggleDoor")
+ticks(15)
+H.expect(count("ToggleDoor") == before + 1, "closed door ahead was opened")
+H.expect(H.logged("opened a door at"), "door opening logged")
+ticks(15)
+H.expect(count("ToggleDoor") == before + 1, "open door is not toggled again")
+
+-- locked door: not opened, warned once
+local locked = makeDoor(15, 10, 16, 10, true)
+st(body).x = 14.5
+rec.goalX = 17
+local before2 = count("ToggleDoor")
+ticks(60)
+H.expect(count("ToggleDoor") == before2 + 1 and not locked.open, "locked door tried once, then left alone")
+H.expect(H.count("locked or blocked door") == 1, "locked door warned once, not every pass")
+
+-- arrival
+st(body).x, st(body).y = 17.5, 10.5
+ticks(15)
+H.expect(rec.goalX == nil and H.logged("arrived at 17,10"), "arrival detected and goal cleared")
+
+-- locked door that vanilla opens from the inside: tried and opened
+local inner = makeDoor(18, 10, 19, 10, true, true)
+HN.Walk.setGoal(rec, 20, 10, 0)
+st(body).x, st(body).y = 17.5, 10.5
+HN.RT.walk[id] = nil -- fresh walk state (new walk)
+ticks(15)
+H.expect(inner.open, "locked door that opens from inside gets opened by trying")
+-- route choice: a locked interior door counts, a locked exterior one does not
+rooms[key(40, 40, 0)] = true; rooms[key(41, 40, 0)] = true
+local intDoor = makeDoor(40, 40, 41, 40, true)
+local extDoor = makeDoor(40, 42, 41, 42, true)
+H.expect(HN.Walk.routeDoor(intDoor.obj, square(40, 40), square(41, 40)) == true, "locked interior door is a usable route")
+H.expect(HN.Walk.routeDoor(extDoor.obj, square(40, 42), square(41, 42)) == false, "locked exterior door is not a route")
+HN.Walk.setGoal(rec, 17, 10, 0)
+st(body).x, st(body).y = 17.5, 10.5
+ticks(15)
+
+---------------------------------------------------------------------------
+-- 3. Save: bodies removed before the map is written; record keeps position
+---------------------------------------------------------------------------
+st(body).x, st(body).y = 18.2, 11.7
+fire("OnSave")
+H.expect(count("removeFromWorld") >= 1 and count("removeFromSquare") >= 1, "body removed at OnSave")
+H.expect(next(HN.RT.bodies) == nil, "no bodies left after OnSave")
+local saved = live["HumanNature"].npcs[id]
+H.expect(saved.x == 18 and saved.y == 11, "record holds the last tile position")
+local ok, err = pcall(function() disk = serialize(live) end)
+H.expect(ok, "save root holds plain values only (" .. tostring(err) .. ")")
+H.expect(count("BODY_MODDATA") == 0, "no ModData read or written on the body")
+local name1, outfit1, skin1 = HN.Store.fullName(saved), saved.outfitId, saved.skin
+
+---------------------------------------------------------------------------
+-- 4. Reload: a fresh session from the saved root brings the same person back
+---------------------------------------------------------------------------
+zombieList = {}
+live = serialize(disk)
+calls = {}
+H.clear()
+HN = startSession()
+H.expect(H.logged("save root loaded: 1 people"), "reload finds 1 person")
+seconds(2)
+H.expect(count("createZombie") == 0, "no body right after the reload (settle wait)")
+seconds(45)
+local body2 = HN.RT.bodies[id]
+H.expect(body2 ~= nil and count("createZombie") == 1, "body rebuilt once after reload")
+local rec2 = HN.Store.get(id)
+H.expect(HN.Store.fullName(rec2) == name1, "same name after reload")
+H.expect(st(body2).outfit == outfit1 and count("dressByID") == 1, "same outfit id re-applied")
+H.expect(st(body2).skin == skin1, "same skin after reload")
+H.expect(st(body2).x == 18.5 and st(body2).y == 11.5, "body back at the saved tile")
+H.expect(count("setHairModel") == 1 and count("setHairColor") == 1, "saved hair put back")
+H.expect(st(body2).voice == "HumanNature", "voice still muted after reload")
+
+---------------------------------------------------------------------------
+-- 5. Range: removed past 40 tiles, rebuilt inside 30; one new body per pass
+---------------------------------------------------------------------------
+placePlayer(70, 11)
+seconds(2)
+H.expect(HN.RT.bodies[id] == nil, "body removed when the player is 52 tiles away")
+placePlayer(55, 11)
+seconds(2)
+H.expect(HN.RT.bodies[id] == nil, "no body at 36 tiles (between 30 and 40: no flicker)")
+placePlayer(45, 11)
+seconds(2)
+H.expect(HN.RT.bodies[id] ~= nil, "body rebuilt when the player is 26 tiles away")
+
+---------------------------------------------------------------------------
+-- 6. Engine takes or recycles the body
+---------------------------------------------------------------------------
+local b3 = HN.RT.bodies[id]
+st(b3).outfit = 4242 -- recycled into a plain zombie
+local removedBefore = count("removeFromWorld")
+seconds(1)
+H.expect(HN.RT.bodies[id] ~= b3, "recycled body is dropped")
+H.expect(count("removeFromWorld") == removedBefore, "recycled zombie is not removed or touched")
+
+---------------------------------------------------------------------------
+-- 6b. Lost body: one detailed line, then wait 5 s, then 10 s (no rebuild every second)
+---------------------------------------------------------------------------
+seconds(36) -- let the earlier rebuild happen and last 30 s, which resets the wait
+local b4 = HN.RT.bodies[id]
+H.expect(b4 ~= nil, "body present before the loss check")
+H.clear()
+calls.createZombie = 0
+st(b4).inWorld = false -- the game took it (square gone)
+seconds(1)
+H.expect(H.logged("body was taken by the game %d+ s after it was built, %d+ s after the world loaded %(square none, dead false, in zombie list %a+, useless true, same outfit true, state %a+, %d+ tiles from the loaded edge%)"), "loss line names square, death and list state")
+H.expect(H.logged("next body in 5 s"), "first wait is 5 s")
+seconds(3)
+H.expect(count("createZombie") == 0, "no new body during the 5 s wait")
+seconds(3)
+H.expect(count("createZombie") == 1, "new body after the wait")
+local b5 = HN.RT.bodies[id]
+st(b5).inWorld = false
+seconds(1)
+H.expect(H.logged("next body in 10 s"), "second loss waits 10 s")
+seconds(8)
+H.expect(count("createZombie") == 1, "no new body during the 10 s wait")
+seconds(4)
+H.expect(count("createZombie") == 2, "new body after the 10 s wait")
+
+-- Test A failure path: the body vanishes after 3 s
+zombiesDisabled = true
+seconds(2)
+H.clear()
+local realMake = createZombie
+createZombie = function(x, y, z)
+    local zb = realMake(x, y, z)
+    RT_lose_after = { zb = zb, at = 3 }
+    return zb
+end
+HN.testA()
+createZombie = realMake
+seconds(3)
+st(RT_lose_after.zb).inWorld = false
+seconds(9)
+H.expect(H.logged("TEST A RESULT: FAIL %- the game removed the body within %d s %(square none"), "Test A failure names the second and the body state")
+H.expect(H.logged("vanilla route %(addZombiesInOutfit%): made 0"), "vanilla comparison still runs after a failure")
+
+---------------------------------------------------------------------------
+-- 6c. Loaded-area edge: no body near the edge, body removed near the edge
+---------------------------------------------------------------------------
+seconds(35) -- let the earlier rebuild last 30 s, which resets the wait
+local rb = HN.Store.get(id)
+local px0, py0 = player:getX(), player:getY()
+-- player stays close, but the loaded area ends 8 tiles past the body
+chunkBounds = { rb.x - 100, rb.x + 8, rb.y - 100, rb.y + 100 }
+seconds(2)
+H.expect(HN.RT.bodies[id] == nil, "body removed when it is 8 tiles from the loaded edge")
+calls.createZombie = 0
+seconds(6)
+H.expect(count("createZombie") == 0, "no body built 8 tiles from the edge")
+chunkBounds = { rb.x - 100, rb.x + 20, rb.y - 100, rb.y + 100 }
+seconds(2)
+H.expect(count("createZombie") == 1, "body built again 20 tiles from the edge")
+chunkBounds = nil
+
+---------------------------------------------------------------------------
+-- 6d. Sweep: strays and plain zombies in a person's clothes go; others stay
+---------------------------------------------------------------------------
+local recS = HN.Store.get(id)
+local stray = makeZombie(recS.x + 3.5, recS.y + 0.5, 0)
+st(stray).vars.HumanNature = true                       -- our tag, not a live body of ours
+local copy = makeZombie(recS.x + 5.5, recS.y + 0.5, 0)
+st(copy).outfit = recS.outfitId + 32768                 -- same clothes, hat bit differs
+local farCopy = makeZombie(recS.x + 25.5, recS.y + 0.5, 0)
+st(farCopy).outfit = recS.outfitId                      -- same clothes but 25 tiles away
+local otherMod = makeZombie(recS.x + 2.5, recS.y + 2.5, 0)
+st(otherMod).useless = true; st(otherMod).noTeeth = true -- another NPC mod's body
+local plainZ = makeZombie(recS.x + 4.5, recS.y + 4.5, 0) -- ordinary zombie
+H.clear()
+seconds(11)
+H.expect(not st(stray).inWorld and H.logged("removed a leftover Human Nature body"), "stray tagged body removed")
+H.expect(not st(copy).inWorld and H.logged("removed a plain zombie wearing .*'s clothes"), "plain zombie in the person's clothes removed")
+H.expect(st(farCopy).inWorld, "same clothes 25 tiles away left alone")
+H.expect(st(otherMod).inWorld, "another mod's quiet body left alone")
+H.expect(st(plainZ).inWorld, "ordinary zombie left alone")
+H.expect(HN.RT.bodies[id] ~= nil and st(HN.RT.bodies[id]).inWorld, "the person's own body is not swept")
+H.expect(HN.RT.outfitKey(-2143027095) == HN.RT.outfitKey(-2143027095 + 32768), "hat bit ignored for female (negative) outfit ids")
+
+---------------------------------------------------------------------------
+-- 6e. Bootstrap 2 movement: windows, fences, stairs, fleeing
+---------------------------------------------------------------------------
+seconds(35)
+local recM = HN.Store.get(id)
+local bM = HN.RT.bodies[id]
+H.expect(bM ~= nil, "body present for movement checks")
+placePlayer(recM.x, recM.y)
+-- window 3 tiles east of the body: walk to the near side, open it, walk on
+local bx0, by0 = math.floor(st(bM).x), math.floor(st(bM).y)
+local win = makeWindow(bx0 + 2, by0, bx0 + 3, by0, false)
+H.clear()
+HN.throughWindow()
+H.expect(H.logged("heads over the window between " .. (bx0 + 2) .. "," .. by0 .. " and " .. (bx0 + 3)), "window route found")
+H.expect(recM.viaX == bx0 + 2 and st(bM).path[1] == bx0 + 2, "walks to the near side of the window first")
+st(bM).x = bx0 + 2.5
+ticks(15)
+H.expect(win.open and H.logged("opened a window at"), "window opened at the near side")
+H.expect(st(bM).path[1] == recM.goalX and st(bM).vars.bPathfind == true, "then walks on through it")
+-- perma-locked window: tried once, warned once
+local pw = makeWindow(bx0 + 4, by0, bx0 + 5, by0, true)
+HN.RT.walk[id] = nil
+HN.Walk.setGoal(recM, bx0 + 7, by0, 0)
+st(bM).x = bx0 + 3.5
+calls.ToggleWindow = 0
+ticks(60)
+H.expect(count("ToggleWindow") == 0 and not pw.open, "perma-locked window is not tried")
+-- low fence: route goes straight over it (the body climbs it by itself)
+flags[key(bx0, by0 - 3, 0) .. ":HoppableN"] = true   -- fence between y-4 and y-3
+st(bM).x, st(bM).y = bx0 + 0.5, by0 + 0.5
+H.clear()
+HN.overFence()
+H.expect(H.logged("heads over the fence between"), "fence route found")
+H.expect(recM.viaX == nil and recM.goalY == by0 - 5, "fence goal is one tile past the far side, no via point")
+-- stairs: goal one floor up, via the stairs square on this floor
+stairs[key(bx0 + 2, by0 + 2, 0)] = true
+HN.RT.walk[id] = nil
+H.clear()
+HN.takeStairs()
+H.expect(H.logged("takes the stairs at " .. (bx0 + 2) .. "," .. (by0 + 2)), "stairs found")
+H.expect(recM.goalZ == 1 and recM.viaX == bx0 + 2 and recM.viaY == by0 + 2 and recM.viaZ == 0, "walks to the stairs on this floor first")
+H.expect(st(bM).path[3] == 0, "first leg stays on this floor")
+HN.Walk.setGoal(recM, bx0, by0, 0)
+st(bM).x, st(bM).y = bx0 + 0.5, by0 + 0.5
+ticks(15)
+-- fleeing: a zombie 3 tiles away makes the NPC walk the other way, then go back
+HN.Walk.setGoal(recM, bx0, by0 + 20, 0)
+local prevGY = recM.goalY
+-- clear zombies left by earlier checks so only this one counts
+for i = #zombieList, 1, -1 do
+    local zz = zombieList[i]
+    if not st(zz).vars.HumanNature then st(zz).inWorld = false; table.remove(zombieList, i) end
+end
+local zomb = makeZombie(bx0 - 2.5, by0 + 0.5, 0)
+H.clear()
+seconds(2)
+H.expect(H.logged("runs from 1 zombie%(s%)"), "NPC runs from a zombie within 6 tiles")
+H.expect(recM.goalX ~= nil and recM.goalX > bx0 + 5, "flee spot is away from the zombie")
+H.expect(st(bM).vars.HNRun == true, "fleeing body runs (run animation on)")
+st(zomb).inWorld = false
+for i = #zombieList, 1, -1 do if zombieList[i] == zomb then table.remove(zombieList, i) end end
+H.clear()
+seconds(13)
+H.expect(H.logged("feels safe and goes back to " .. bx0 .. "," .. prevGY), "after 10 s calm it goes back to its old goal")
+H.expect(st(bM).vars.HNRun == false, "back to walking once calm")
+-- something resets the voice: the watchdog mutes it again
+st(bM).voice = "MaleZombie"
+seconds(2)
+H.expect(st(bM).voice == "HumanNature", "watchdog mutes the voice again if the game resets it")
+-- our own bodies, test bodies and other mods' bodies are not threats
+local quietOther = makeZombie(bx0 - 2.5, by0 + 0.5, 0)
+st(quietOther).useless = true
+H.clear()
+seconds(3)
+H.expect(not H.logged("runs from"), "a useless (NPC) body is not a threat")
+st(quietOther).inWorld = false
+for i = #zombieList, 1, -1 do if zombieList[i] == quietOther then table.remove(zombieList, i) end end
+placePlayer(10, 10)
+seconds(3)
+
+---------------------------------------------------------------------------
+-- 7. Test A with Zombie Count None
+---------------------------------------------------------------------------
+zombiesDisabled = true
+seconds(2) -- let the watchdog rebuild the NPC body first
+H.clear()
+local nBeforeA = #zombieList
+HN.testA()
+seconds(11)
+H.expect(H.logged("vanilla route %(addZombiesInOutfit%): made 0"), "vanilla route refused (as the jar shows)")
+H.expect(H.logged("TEST A RESULT: PASS"), "Test A reports PASS with zombies None")
+H.expect(#zombieList == nBeforeA, "Test A removed its test body and the vanilla one")
+
+-- Test B runs two 30-second rounds and always ends with a result line
+H.clear()
+calls.zpop = 0
+local nBeforeB = #zombieList
+HN.testB()
+seconds(62)
+H.expect(count("zpop") == 2, "Test B asked the population manager to refill twice")
+H.expect(H.logged("TEST B RESULT: "), "Test B printed a result line")
+H.expect(H.logged("UNCONFIRMED"), "Test B marks its result unconfirmed")
+H.expect(#zombieList == nBeforeB, "Test B removed its 10 test bodies")
+
+---------------------------------------------------------------------------
+-- 8. Test C in single player
+---------------------------------------------------------------------------
+H.clear()
+HN.testC()
+H.expect(H.logged("TEST C RESULT: UNCONFIRMED"), "Test C marks itself unconfirmed")
+
+---------------------------------------------------------------------------
+-- 9. Guard: a missing engine call logs once, not every pass
+---------------------------------------------------------------------------
+-- a slow body build is logged with its time
+H.clear()
+HN.removeAll()
+placePlayer(10, 10)
+local fastCreate = createZombie
+createZombie = function(x, y, z) nowMs = nowMs + 300; return fastCreate(x, y, z) end
+HN.spawn()
+createZombie = fastCreate
+H.expect(H.logged("building .*'s body took 3%d%d ms"), "slow body build logged with its time")
+H.clear()
+local fastRec = HN.spawn()
+H.expect(not H.logged("body took"), "a fast build is not logged")
+H.expect(fastRec ~= nil and st(HN.RT.bodies[fastRec.id]).voice == "HumanNature", "voice muted the moment the body is built")
+
+H.clear()
+local realCreate = createZombie
+createZombie = nil
+HN.removeAll()
+placePlayer(10, 10)
+HN.spawn(); HN.spawn(); HN.spawn()
+H.expect(H.count("body%.create failed, disabled") == 1, "failing createZombie logged once")
+createZombie = realCreate
+
+---------------------------------------------------------------------------
+-- 10. A save made by a newer version is left alone and the mod stays off
+---------------------------------------------------------------------------
+live = { HumanNature = { schema = 99, nextId = 5, npcs = {} } }
+H.clear()
+HN = startSession()
+H.expect(H.logged("newer Human Nature %(schema 99%)"), "newer schema detected")
+H.expect(not HN.RT.active and live.HumanNature.schema == 99, "mod stays off and leaves the newer save untouched")
+
+---------------------------------------------------------------------------
+-- 11. Human animation rules (static check of the XML files)
+---------------------------------------------------------------------------
+local AS = (os.getenv("HN_LUA") or "Contents/mods/HumanNature/common/media/lua") .. "/../AnimSets/zombie/"
+local want = {
+    { "idle/HN_HumanIdle.xml", "Bob_Idle", { "HumanNature" } },
+    { "pathfind/HN_HumanWait.xml", "Bob_Idle", { "HumanNature", "bMoving" } },
+    { "pathfind/HN_HumanWalk.xml", "Bob_Walk", { "HumanNature" } },
+    { "pathfind/HN_HumanRun.xml", "Bob_Run", { "HumanNature", "HNRun", "bMoving" } },
+}
+for _, w in ipairs(want) do
+    local f = io.open(AS .. w[1], "r")
+    local t = f and f:read("*a") or ""
+    if f then f:close() end
+    local n = 0
+    for _ in string.gmatch(t, "<m_Conditions") do n = n + 1 end
+    local ok = string.find(t, "<m_AnimName>" .. w[2] .. "</m_AnimName>", 1, true) ~= nil
+        and string.find(t, "<m_ConditionPriority>20</m_ConditionPriority>", 1, true) ~= nil
+        and n == #w[3]
+    for _, c in ipairs(w[3]) do ok = ok and string.find(t, "<m_Name>" .. c .. "</m_Name>", 1, true) ~= nil end
+    H.expect(ok, "anim rule " .. w[1] .. ": " .. w[2] .. ", priority 20, conditions " .. table.concat(w[3], "+"))
+end
+
+H.done()

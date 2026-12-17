@@ -1,0 +1,653 @@
+-- Human Nature: runtime. Bodies near the player, the brain loop, save handling, and
+-- the commands the debug menu and the Lua console call.
+--
+-- Loops and call rates (CLAUDE.md rule: say how often and why):
+--  * OnTick: every frame it only adds 1 to a counter. Every 15 frames (~4/s at 60 FPS,
+--    ~2/s at 30 FPS) it runs one brain pass: walking NPCs open doors ahead and check
+--    arrival. That rate is the slowest that still opens a door before a walking body
+--    reaches it. With no bodies out, a pass loops over an empty table.
+--  * Watchdog: every 4th brain pass (~1/s). Builds a body for a record when a player
+--    is within 30 tiles (one new body per pass at most; after the game takes a body it
+--    waits 5 s, doubling to 60 s), removes a body past 40 tiles,
+--    re-quiets bodies, notices bodies the engine took away, saves the tile position,
+--    and runs stuck checks. 1/s is the plan's body-watchdog rate; positions and range
+--    change slowly at walking speed.
+--  * Why 40 tiles: the engine turns any live zombie body in an unloading chunk into a
+--    saved plain zombie (ZombiePopulationManager.removeChunkFromWorld). The loaded area
+--    reaches at least 48 tiles from the player (13x13 chunks at 1366x768; up to 19x19
+--    at 1080p, IsoChunkMap.CalcChunkWidth), so 40 removes our body before that.
+--  * Loaded-area edge (same idea as ProjectSurvivors and A-Life, from the player's chunk
+--    map): a body is built only 14+ tiles inside the loaded area and removed when it
+--    gets within 10 tiles of the edge, on top of the 30/40-tile player range. This
+--    holds on small screens and debug chunk-map sizes, where 40 tiles may be too far.
+--  * Sweep: every 10th watchdog pass (~10 s). One pass over the loaded zombie list:
+--    removes a zombie carrying our tag that is not a live body of ours (a stray), and
+--    a plain zombie wearing a person's clothes (same outfit id) within 15 tiles of
+--    that person. A body the game took can come back from the population as a plain,
+--    hostile zombie in the NPC's clothes; A-Life's watchdog guards the same way.
+--  * Fleeing (HN_Flee): one shared zombie scan per watchdog pass while any body is out,
+--    then a cheap per-NPC check in Lua.
+--  * OnSave / OnPostSave: once per save. OnSave runs before the game writes the map and
+--    global ModData (GameWindow.save), so bodies are removed first and the save holds
+--    only records. The watchdog rebuilds them within a second afterwards.
+--  * Timers (used by the tests): checked each brain pass only while a test is running.
+
+local HN = require "HumanNature/HN_Core"
+local Store = require "HumanNature/HN_Store"
+local Look = require "HumanNature/HN_Look"
+local Body = require "HumanNature/HN_Body"
+local Walk = require "HumanNature/HN_Walk"
+local Flee = require "HumanNature/HN_Flee"
+
+local RT = {}
+HN.RT = RT
+
+RT.PASS_EVERY = 15        -- frames per brain pass
+RT.WATCH_EVERY = 4        -- brain passes per watchdog pass
+RT.SPAWN_RANGE = 30       -- build a body inside this many tiles of a player
+RT.DESPAWN_RANGE = 40     -- remove a body beyond this many tiles
+RT.ORPHAN_RANGE = 15      -- see sweep
+RT.EDGE_BUILD = 14        -- build a body only this far inside the loaded area
+RT.EDGE_PARK = 10         -- remove a body this close to the loaded-area edge
+RT.SWEEP_EVERY = 10       -- watchdog passes per sweep
+
+RT.active = false
+RT.bodies = {}            -- record id -> IsoZombie (this session only, never saved)
+RT.walk = {}              -- record id -> walk state (this session only)
+RT.tempBodies = {}        -- test bodies (HN_Tests): body -> true; the sweep skips them
+RT.builtAt = {}           -- record id -> ms the current body was built
+RT.retryAt = {}           -- record id -> no new body before this ms (after a loss)
+RT.backoff = {}           -- record id -> seconds to wait after the next loss
+RT.startMs = 0            -- when this world session started (OnGameStart)
+
+-- After the game takes a body, wait before building a new one: 5 s, then 10, 20,
+-- 40, 60 at most. Reset once a body has lasted 30 s. v0.1.0 rebuilt every second,
+-- which made a new body every second while the game kept taking them.
+RT.REBUILD_FIRST_WAIT = 5
+RT.REBUILD_MAX_WAIT = 60
+RT.SURVIVE_RESET = 30
+
+-- No bodies in the first 45 s after a world loads. In the v0.1.0 and v0.1.1 tests the
+-- game removed and recycled every body built in roughly the first 30 s (gone from the
+-- zombie list, outfit changed, within half a second), with zombies on or off; bodies
+-- built from ~41 s on stayed. The engine code that does it was not found, so this is
+-- a measured workaround, not a fix of the cause. A spawn in that window still makes
+-- the person; the body appears once the world has settled.
+RT.SETTLE_SECONDS = 45
+
+function RT.settling()
+    return (not RT.active) or (getTimestampMs() - RT.startMs) < RT.SETTLE_SECONDS * 1000
+end
+
+function RT.settleLeft()
+    local left = RT.SETTLE_SECONDS - math.floor((getTimestampMs() - RT.startMs) / 1000)
+    if left < 0 then left = 0 end
+    return left
+end
+
+local SPAWN2 = RT.SPAWN_RANGE * RT.SPAWN_RANGE
+local DESPAWN2 = RT.DESPAWN_RANGE * RT.DESPAWN_RANGE
+
+local tickCount = 0
+local passCount = 0
+local timers = {}         -- { at = ms, fn = function } while a test runs
+local timerCount = 0
+
+-- Load log (debug only): passes and the slowest pass, once a real minute.
+local loadPasses, loadSlowest, loadSince = 0, 0, 0
+
+-- Local players, reused every watchdog pass (no new tables).
+local px, py, pz = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
+local pCount = 0
+
+local function readPlayers()
+    pCount = 0
+    local n = getNumActivePlayers()
+    for i = 0, n - 1 do
+        local p = getSpecificPlayer(i)
+        if p ~= nil and not p:isDead() then
+            pCount = pCount + 1
+            px[pCount] = p:getX()
+            py[pCount] = p:getY()
+            pz[pCount] = p:getZ()
+        end
+    end
+end
+
+local function nearestPlayerD2(x, y)
+    local best = nil
+    for i = 1, pCount do
+        local d2 = HN.dist2(x, y, px[i], py[i])
+        if best == nil or d2 < best then best = d2 end
+    end
+    return best
+end
+
+-- Tiles from (x, y) to the nearest edge of player 1's loaded chunk map. Cheap: 4
+-- getters. Split-screen players 2-4 load more area, so this is the cautious value.
+function RT.edgeDist(x, y)
+    local cm = getCell():getChunkMap(0)
+    if cm == nil then return 1000000 end
+    local d = x - cm:getWorldXMinTiles()
+    local e = cm:getWorldXMaxTiles() - x
+    if e < d then d = e end
+    e = y - cm:getWorldYMinTiles()
+    if e < d then d = e end
+    e = cm:getWorldYMaxTiles() - y
+    if e < d then d = e end
+    return math.floor(d)
+end
+
+function RT.sessionSeconds()
+    return math.floor((getTimestampMs() - RT.startMs) / 1000)
+end
+
+-- Runs only when a body is lost: one line on what it looked like at that moment, so
+-- the console names the cause. One pass over the cell's zombie list.
+local function lossDetails(body, rec)
+    local sq = "none"
+    if body:getCurrentSquare() ~= nil then sq = "yes" end
+    local inList = false
+    local list = getCell():getZombieList()
+    for i = 0, list:size() - 1 do
+        if list:get(i) == body then inList = true end
+    end
+    local sameOutfit = "n/a"
+    if rec ~= nil then sameOutfit = tostring(Look.isOurs(body, rec)) end
+    return "square " .. sq .. ", dead " .. tostring(body:isDead()) .. ", in zombie list " .. tostring(inList) ..
+        ", useless " .. tostring(body:isUseless()) .. ", same outfit " .. sameOutfit ..
+        ", state " .. tostring(body:getCurrentStateName()) ..
+        ", " .. RT.edgeDist(body:getX(), body:getY()) .. " tiles from the loaded edge"
+end
+
+function RT.describeLoss(body, rec)
+    return HN.tryOnce("rt.lossDetails", lossDetails, body, rec) or "details unavailable"
+end
+
+local function onLost(id, rec, body, what)
+    local now = getTimestampMs()
+    local age = "?"
+    if RT.builtAt[id] ~= nil then age = tostring(math.floor((now - RT.builtAt[id]) / 1000)) end
+    local wait = RT.backoff[id] or RT.REBUILD_FIRST_WAIT
+    RT.retryAt[id] = now + wait * 1000
+    local nextWait = wait * 2
+    if nextWait > RT.REBUILD_MAX_WAIT then nextWait = RT.REBUILD_MAX_WAIT end
+    RT.backoff[id] = nextWait
+    RT.bodies[id] = nil
+    RT.builtAt[id] = nil
+    HN.log(Store.fullName(rec) .. "'s body " .. what .. " " .. age .. " s after it was built, " ..
+        RT.sessionSeconds() .. " s after the world loaded (" .. RT.describeLoss(body, rec) ..
+        "); next body in " .. wait .. " s")
+end
+
+function RT.walkState(id)
+    local st = RT.walk[id]
+    if st == nil then
+        st = Walk.newState()
+        RT.walk[id] = st
+    end
+    return st
+end
+
+-- Build the body for a record. isNew = first time (picks the outfit id).
+-- Builds slower than this get one log line. v0.1.3 logged a 2557 ms brain pass in a
+-- Zombie Count = None world, where the game keeps no ready-made zombie objects
+-- (VirtualZombieManager.init skips its pool), so every body is made from scratch.
+RT.SLOW_BUILD_MS = 100
+
+function RT.buildBody(rec, isNew)
+    local t0 = getTimestampMs()
+    local body = RT.buildBodyTimed(rec, isNew)
+    local ms = getTimestampMs() - t0
+    if ms >= RT.SLOW_BUILD_MS then
+        HN.log("building " .. Store.fullName(rec) .. "'s body took " .. ms .. " ms")
+    end
+    return body
+end
+
+function RT.buildBodyTimed(rec, isNew)
+    if rec.outfitId == nil then isNew = true end -- spawned while settling: first dress
+    if not isNew and rec.outfitId ~= nil then
+        -- Also clears a crash leftover (a plain zombie in this person's clothes) first.
+        HN.tryOnce("rt.sweep", RT.sweep)
+    end
+    local body, why = Body.create(rec.x, rec.y, rec.z)
+    if body == nil then
+        HN.log("could not build a body for " .. Store.fullName(rec) .. ": " .. tostring(why))
+        return nil
+    end
+    if not Look.dress(body, rec, isNew) then
+        HN.log("could not dress " .. Store.fullName(rec) .. "; body removed")
+        Body.remove(body)
+        return nil
+    end
+    RT.bodies[rec.id] = body
+    RT.builtAt[rec.id] = getTimestampMs()
+    local st = RT.walkState(rec.id)
+    if rec.goalX ~= nil then Walk.resume(body, rec, st) end
+    return body
+end
+
+local function parkBody(id, rec)
+    local body = RT.bodies[id]
+    if body == nil then return end
+    if rec ~= nil and Body.isAlive(body) then
+        Store.setPos(rec, body:getX(), body:getY(), body:getZ())
+    end
+    Body.remove(body)
+    RT.bodies[id] = nil
+    RT.builtAt[id] = nil
+end
+
+-- Outfit ids may differ by the "no hat" bit (32768). Lua 5.1 has no bit ops: work on
+-- the unsigned value and take the bit out by arithmetic. Exact in doubles.
+local function outfitKey(id)
+    if id == nil or id == 0 then return nil end
+    local u = id
+    if u < 0 then u = u + 4294967296 end
+    local bit15 = math.floor(u / 32768) % 2
+    return u - bit15 * 32768
+end
+RT.outfitKey = outfitKey
+
+-- ~every 10 s (see header). Allocates two small lookup tables per sweep.
+function RT.sweep()
+    local mine = {}
+    for _, b in pairs(RT.bodies) do mine[b] = true end
+    for b, _ in pairs(RT.tempBodies) do mine[b] = true end
+    local byOutfit = {}
+    local any = false
+    for _, rec in pairs(Store.records()) do
+        local k = outfitKey(rec.outfitId)
+        if k ~= nil then byOutfit[k] = rec; any = true end
+    end
+    local r2 = RT.ORPHAN_RANGE * RT.ORPHAN_RANGE
+    local list = getCell():getZombieList()
+    for i = list:size() - 1, 0, -1 do
+        local z = list:get(i)
+        if z ~= nil and not mine[z] and not z:isDead() then
+            if Body.isNpcBody(z) then
+                HN.log("removed a leftover Human Nature body at " .. math.floor(z:getX()) .. "," .. math.floor(z:getY()))
+                Body.remove(z)
+            elseif any then
+                local rec = byOutfit[outfitKey(z:getPersistentOutfitID())]
+                if rec ~= nil and HN.dist2(z:getX(), z:getY(), rec.x + 0.5, rec.y + 0.5) <= r2 then
+                    HN.log("removed a plain zombie wearing " .. Store.fullName(rec) .. "'s clothes at " ..
+                        math.floor(z:getX()) .. "," .. math.floor(z:getY()))
+                    Body.remove(z)
+                end
+            end
+        end
+    end
+end
+
+-- One watchdog pass (~1/s).
+local function watchdog()
+    readPlayers()
+    if pCount == 0 then return end
+    local built = RT.settling() -- true = build nothing this pass
+    local now = getTimestampMs()
+    local anyBody = false
+    for _ in pairs(RT.bodies) do anyBody = true break end
+    if anyBody then HN.tryOnce("flee.scan", Flee.scan) end
+    for id, rec in pairs(Store.records()) do
+        local body = RT.bodies[id]
+        if body ~= nil then
+            if not Body.isAlive(body) then
+                -- The engine removed it or it died. The record is kept; a new body is
+                -- built after a wait (see REBUILD_FIRST_WAIT).
+                onLost(id, rec, body, "was taken by the game")
+            elseif not Look.isOurs(body, rec) then
+                -- Recycled for a plain zombie. Do not touch it.
+                onLost(id, rec, body, "object was reused by the game")
+            else
+                if RT.backoff[id] ~= nil and RT.builtAt[id] ~= nil and now - RT.builtAt[id] >= RT.SURVIVE_RESET * 1000 then
+                    RT.backoff[id] = nil
+                end
+                Store.setPos(rec, body:getX(), body:getY(), body:getZ())
+                Body.keepQuiet(body)
+                Look.keepSkin(body, rec)
+                local d2 = nearestPlayerD2(body:getX(), body:getY())
+                if (d2 ~= nil and d2 > DESPAWN2) or RT.edgeDist(body:getX(), body:getY()) < RT.EDGE_PARK then
+                    parkBody(id, rec)
+                    HN.dlog(Store.fullName(rec) .. " left range; body removed at " .. rec.x .. "," .. rec.y)
+                else
+                    local st = RT.walkState(id)
+                    if anyBody then HN.tryOnce("flee.update", Flee.update, body, rec, st, now) end
+                    Walk.progress(body, rec, st)
+                end
+            end
+        elseif not built and (RT.retryAt[id] == nil or now >= RT.retryAt[id]) then
+            local d2 = nearestPlayerD2(rec.x + 0.5, rec.y + 0.5)
+            if d2 ~= nil and d2 <= SPAWN2 and RT.edgeDist(rec.x, rec.y) >= RT.EDGE_BUILD
+                    and getCell():getGridSquare(rec.x, rec.y, rec.z) ~= nil then
+                built = true
+                if RT.buildBody(rec, false) ~= nil then
+                    HN.dlog(Store.fullName(rec) .. " back in range; body built at " .. rec.x .. "," .. rec.y)
+                end
+            end
+        end
+    end
+end
+
+local function runTimers()
+    local now = getTimestampMs()
+    for i = timerCount, 1, -1 do
+        local t = timers[i]
+        if now >= t.at then
+            table.remove(timers, i)
+            timerCount = timerCount - 1
+            HN.tryOnce("rt.timer", t.fn)
+        end
+    end
+end
+
+-- Real-time delay for tests. Allocates one small table per call (tests only).
+function RT.after(seconds, fn)
+    timerCount = timerCount + 1
+    timers[timerCount] = { at = getTimestampMs() + seconds * 1000, fn = fn }
+end
+
+local function brainPass()
+    local t0 = 0
+    if HN.debug then t0 = getTimestampMs() end
+    passCount = passCount + 1
+    for id, body in pairs(RT.bodies) do
+        local rec = Store.get(id)
+        if rec ~= nil and rec.goalX ~= nil and Body.isAlive(body) then
+            Walk.step(body, rec, RT.walkState(id))
+        end
+    end
+    if passCount % RT.WATCH_EVERY == 0 then
+        watchdog()
+        if passCount % (RT.WATCH_EVERY * RT.SWEEP_EVERY) == 0 then HN.tryOnce("rt.sweep", RT.sweep) end
+    end
+    if timerCount > 0 then runTimers() end
+    if HN.debug then
+        local t1 = getTimestampMs()
+        local ms = t1 - t0
+        loadPasses = loadPasses + 1
+        if ms > loadSlowest then loadSlowest = ms end
+        if loadSince == 0 then loadSince = t1 end
+        if t1 - loadSince >= 60000 then
+            HN.log("load: " .. Store.count() .. " people, " .. loadPasses ..
+                " brain passes in the last minute, slowest " .. loadSlowest .. " ms")
+            loadPasses, loadSlowest, loadSince = 0, 0, t1
+        end
+    end
+end
+
+local function onTick()
+    tickCount = tickCount + 1
+    if tickCount < RT.PASS_EVERY then return end
+    tickCount = 0
+    HN.tryOnce("rt.brain", brainPass)
+    if HN.disabled["rt.brain"] then
+        Events.OnTick.Remove(onTick)
+        HN.log("brain loop stopped after an error (see the line above)")
+    end
+end
+
+local function onSave()
+    if not RT.active then return end
+    local n = 0
+    for id, _ in pairs(RT.bodies) do n = n + 1 end
+    -- parkBody sets entries to nil; collect ids first so the table is not changed
+    -- while pairs walks it.
+    local ids = {}
+    for id, _ in pairs(RT.bodies) do ids[#ids + 1] = id end
+    for i = 1, #ids do parkBody(ids[i], Store.get(ids[i])) end
+    HN.log("save: removed " .. n .. " bodies before saving; " .. Store.count() .. " people saved (schema " ..
+        tostring(Store.schema()) .. ")")
+end
+
+local function onPostSave()
+    if not RT.active then return end
+    HN.dlog("save done; bodies come back within a second")
+end
+
+local storeTried = false
+local function onInitGlobalModData(isNewGame)
+    storeTried = true
+    if Store.load() then
+        HN.log("save root loaded: " .. Store.count() .. " people (schema " .. tostring(Store.schema()) .. ")")
+    end
+end
+
+local function onGameStart()
+    HN.readSettings()
+    if not storeTried then onInitGlobalModData(false) end
+    if not HN.enabled then
+        HN.log("off in this world's sandbox settings")
+        return
+    end
+    if not HN.isSinglePlayer() then
+        HN.log("Bootstrap 1 is single player only; NPCs are off in " .. HN.modeName())
+        return
+    end
+    if not Store.ready() then
+        HN.log("save root not usable; NPCs are off")
+        return
+    end
+    RT.active = true
+    RT.startMs = getTimestampMs()
+    Events.OnTick.Add(onTick)
+    HN.log("running (" .. HN.modeName() .. ", debug tools " .. tostring(HN.debug) .. ")")
+end
+
+Events.OnInitGlobalModData.Add(onInitGlobalModData)
+Events.OnGameStart.Add(onGameStart)
+Events.OnSave.Add(onSave)
+Events.OnPostSave.Add(onPostSave)
+
+---------------------------------------------------------------------------
+-- Commands (debug menu and Lua console). All run on demand only.
+---------------------------------------------------------------------------
+
+local function needActive()
+    if RT.active then return true end
+    HN.log("not running in this world (needs single player, Survivors on, and a usable save root)")
+    return false
+end
+
+function RT.say(player, text)
+    HN.log(text)
+    if player ~= nil and HaloTextHelper ~= nil then
+        HN.tryOnce("rt.halo", function() HaloTextHelper.addText(player, text) end)
+    end
+end
+
+-- Spawn one survivor 2-4 tiles from the player and send them through the nearest
+-- closed door within 8 tiles, or to a spot 4-6 tiles away if there is no door.
+function RT.spawnNear(player)
+    if not needActive() then return nil end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return nil end
+    local x, y, z = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
+    local sq = Body.findFreeSquare(x, y, z, 2, 4)
+    if sq == nil then
+        RT.say(player, "Human Nature: no free spot 2-4 tiles away")
+        return nil
+    end
+    local rec = { id = Store.newId() }
+    Look.newLook(rec)
+    Look.newName(rec)
+    rec.x, rec.y, rec.z = sq:getX(), sq:getY(), sq:getZ()
+    rec.born = math.floor(getGameTime():getWorldAgeHours())
+    local body = nil
+    if not RT.settling() then
+        body = RT.buildBody(rec, true)
+        if body == nil then return nil end
+    end
+    Store.add(rec)
+    local st = RT.walkState(rec.id)
+    local gx, gy, dx, dy, nx, ny = Walk.findDoorRoute(rec.x, rec.y, rec.z, 8)
+    local route
+    if gx ~= nil then
+        route = "via " .. nx .. "," .. ny .. " through the door at " .. dx .. "," .. dy .. " to " .. gx .. "," .. gy
+    else
+        local g = Body.findFreeSquare(rec.x, rec.y, rec.z, 4, 6)
+        if g ~= nil then
+            gx, gy = g:getX(), g:getY()
+            route = "to " .. gx .. "," .. gy .. " (no closed door within 8 tiles; spawn next to a house to test doors)"
+        end
+    end
+    if gx ~= nil then
+        if body ~= nil then
+            Walk.go(body, rec, st, gx, gy, rec.z, nx, ny)
+        else
+            Walk.setGoal(rec, gx, gy, rec.z, nx, ny) -- issued when the body is built
+        end
+    end
+    local sex = "man"
+    if rec.female then sex = "woman" end
+    if body == nil then
+        RT.say(player, Store.fullName(rec) .. " will appear in " .. RT.settleLeft() .. " s")
+        HN.log("world still settling after loading; " .. Store.fullName(rec) .. "'s body is built in " ..
+            RT.settleLeft() .. " s")
+    else
+        RT.say(player, "Spawned " .. Store.fullName(rec))
+    end
+    HN.log("spawned " .. Store.fullName(rec) .. " (" .. rec.id .. ", " .. sex .. ", " .. tostring(rec.outfit) ..
+        ", " .. tostring(rec.skin) .. ") at " .. rec.x .. "," .. rec.y .. "," .. rec.z .. "; walking " ..
+        tostring(route))
+    return rec
+end
+
+function RT.nearestRecordWithBody(x, y)
+    local best, bestD2 = nil, nil
+    for id, body in pairs(RT.bodies) do
+        if Body.isAlive(body) then
+            local d2 = HN.dist2(body:getX(), body:getY(), x, y)
+            if bestD2 == nil or d2 < bestD2 then best, bestD2 = id, d2 end
+        end
+    end
+    return best
+end
+
+function RT.walkTo(x, y, z, player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    local id = RT.nearestRecordWithBody(x, y)
+    if id == nil then
+        RT.say(player, "Human Nature: no survivor nearby")
+        return
+    end
+    local rec = Store.get(id)
+    Walk.go(RT.bodies[id], rec, RT.walkState(id), x, y, z)
+    RT.say(player, Store.fullName(rec) .. " is walking to " .. math.floor(x) .. "," .. math.floor(y))
+end
+
+function RT.list()
+    if not Store.ready() then
+        HN.log("no save root loaded")
+        return
+    end
+    HN.log("people: " .. Store.count() .. " (schema " .. tostring(Store.schema()) .. ")")
+    for id, rec in pairs(Store.records()) do
+        local goal = "none"
+        if rec.goalX ~= nil then goal = rec.goalX .. "," .. rec.goalY end
+        local hasBody = "no"
+        if RT.bodies[id] ~= nil then hasBody = "yes" end
+        local sex = "man"
+        if rec.female then sex = "woman" end
+        HN.log("  " .. id .. "  " .. Store.fullName(rec) .. ", " .. sex .. ", " .. tostring(rec.outfit) ..
+            ", outfit id " .. tostring(rec.outfitId) .. ", skin " .. tostring(rec.skin) ..
+            ", hair " .. tostring(rec.hair) .. ", at " .. rec.x .. "," .. rec.y .. "," .. rec.z ..
+            ", goal " .. goal .. ", body " .. hasBody)
+    end
+end
+
+function RT.removeAll()
+    if not Store.ready() then return end
+    local ids = {}
+    for id, _ in pairs(Store.records()) do ids[#ids + 1] = id end
+    for i = 1, #ids do
+        parkBody(ids[i], nil)
+        Store.remove(ids[i])
+        RT.walk[ids[i]] = nil
+        RT.retryAt[ids[i]] = nil
+        RT.backoff[ids[i]] = nil
+    end
+    HN.log("removed all " .. #ids .. " people and their bodies")
+end
+
+-- Bootstrap 2 test routes (on command only): send the survivor nearest the player
+-- over the nearest low fence, through the nearest window, or to the next floor.
+function RT.routeTest(kind, player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Human Nature: no survivor nearby")
+        return
+    end
+    local rec, body = Store.get(id), RT.bodies[id]
+    local x, y, z = math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ())
+    local st = RT.walkState(id)
+    if kind == "stairs" then
+        local gx, gy, gz, sx, sy = Walk.findStairsGoal(x, y, z, 15)
+        if gx == nil then
+            RT.say(player, "Human Nature: no stairs within 15 tiles of " .. Store.fullName(rec))
+            return
+        end
+        Walk.go(body, rec, st, gx, gy, gz)
+        RT.say(player, Store.fullName(rec) .. " takes the stairs")
+        HN.log(Store.fullName(rec) .. " takes the stairs at " .. sx .. "," .. sy .. " to " .. gx .. "," .. gy .. "," .. gz)
+        return
+    end
+    local gx, gy, cx, cy, nx, ny = Walk.findEdgeRoute(kind, x, y, z, 10)
+    if gx == nil then
+        RT.say(player, "Human Nature: no " .. kind .. " within 10 tiles of " .. Store.fullName(rec))
+        return
+    end
+    if kind == "window" then
+        Walk.go(body, rec, st, gx, gy, z, nx, ny) -- open it at the near side, then climb
+    else
+        Walk.go(body, rec, st, gx, gy, z)         -- the body climbs a low fence by itself
+    end
+    RT.say(player, Store.fullName(rec) .. " heads over the " .. kind)
+    HN.log(Store.fullName(rec) .. " heads over the " .. kind .. " between " .. nx .. "," .. ny .. " and " ..
+        cx .. "," .. cy .. " to " .. gx .. "," .. gy)
+end
+
+-- Flee test (test world: makes one real, hostile zombie 4 tiles from the survivor
+-- nearest the player).
+function RT.fleeTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Human Nature: no survivor nearby")
+        return
+    end
+    local body = RT.bodies[id]
+    local sq = Body.findFreeSquare(math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ()), 3, 5)
+    if sq == nil then
+        RT.say(player, "Human Nature: no free spot near the survivor for a zombie")
+        return
+    end
+    local z = HN.tryOnce("rt.fleeZombie", function()
+        return createZombie(sq:getX() + 0.5, sq:getY() + 0.5, sq:getZ(), nil, 0, IsoDirections.S)
+    end)
+    if z ~= nil then
+        RT.say(player, "Zombie made next to " .. Store.fullName(Store.get(id)))
+        HN.log("flee test: made a zombie at " .. sq:getX() .. "," .. sq:getY() .. " near " .. Store.fullName(Store.get(id)))
+    end
+end
+
+-- Console shortcuts: HumanNature.spawn(), .list(), .walkTo(x, y, z), .removeAll()
+HN.spawn = function() return RT.spawnNear(getSpecificPlayer(0)) end
+HN.list = RT.list
+HN.walkTo = function(x, y, z) RT.walkTo(x, y, z or 0, getSpecificPlayer(0)) end
+HN.removeAll = RT.removeAll
+HN.overFence = function() RT.routeTest("fence", getSpecificPlayer(0)) end
+HN.throughWindow = function() RT.routeTest("window", getSpecificPlayer(0)) end
+HN.takeStairs = function() RT.routeTest("stairs", getSpecificPlayer(0)) end
+HN.fleeTest = function() RT.fleeTest(getSpecificPlayer(0)) end
+
+print(HN.TAG .. " loaded v" .. HN.VERSION)
+
+return RT

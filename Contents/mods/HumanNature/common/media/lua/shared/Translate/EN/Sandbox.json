@@ -1,0 +1,7 @@
+{
+  "Sandbox_HumanNature": "Human Nature",
+  "Sandbox_HumanNature_Enabled": "Survivors on",
+  "Sandbox_HumanNature_Enabled_tooltip": "Off: Human Nature does nothing in this world. Survivors already saved stay saved and come back if you turn it on again.",
+  "Sandbox_HumanNature_Debug": "Debug tools",
+  "Sandbox_HumanNature_Debug_tooltip": "Adds a Human Nature (debug) entry to the right-click menu: spawn a test survivor, send it somewhere, and run the Week 1 tests. Results print to the console. Also on when the game runs in debug mode."
+}

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature: standing while a path is being found (pathfind state, not moving).
+     Matches only Human Nature bodies (animation variable HumanNature = true, set on every
+     body). Condition priority 20 puts it above every vanilla zombie node in this state, so
+     the zombie version never plays for our bodies. Uses the game's own player animation. -->
+<animNode>
+	<m_Name>HN_HumanWait</m_Name>
+	<m_AnimName>Bob_Idle</m_AnimName>
+	<m_BlendTime>0.25</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>20</m_ConditionPriority>
+	<m_Conditions x_name="0bf48ebc-301e-4e45-b9b4-53521be9f07a">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="a93f3b15-65f3-47f6-9413-9e2057ba602d">
+		<m_Name>bMoving</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>false</m_Value>
+	</m_Conditions>
+</animNode>
