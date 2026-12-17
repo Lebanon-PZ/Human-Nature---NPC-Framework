@@ -567,7 +567,7 @@ function RT.walkTo(x, y, z, player)
         return
     end
     local rec = Store.get(id)
-    Walk.go(RT.bodies[id], rec, RT.walkState(id), x, y, z)
+    Walk.goPlanned(RT.bodies[id], rec, RT.walkState(id), x, y, z)
     RT.say(player, Store.fullName(rec) .. " is walking to " .. math.floor(x) .. "," .. math.floor(y))
 end
 

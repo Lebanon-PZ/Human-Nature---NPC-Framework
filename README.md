@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.3)
+# Human Nature: Bootstrap 2 (v0.1.4)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -43,11 +43,11 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Load log | once a real minute, debug only | passes per minute and slowest pass |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.3`
+- Loaded: `[HumanNature] loaded v0.1.4`
 - Running: `[HumanNature] running (single player, debug tools true)`
 - Spawn: `[HumanNature] spawned <name> (n1, ...) at x,y,z; walking via x,y through the door at ...`
 - Spawn while Spawn Selector clears zombies: `[HumanNature] Spawn Selector is clearing zombies near your new spawn; <name>'s body is built in N s`
-- Stalled walk: `[HumanNature] <name> heads for the closed door at x,y first`
+- Route: `[HumanNature] <name> heads for the window at x,y first` (or door), on a "send here" order or when a walk stalls; `<name> can't reach the window at x,y; looking for another way`; `<name> finds no way to x,y (reason)`
 - Door: `[HumanNature] <name> opened a door at x,y`
 - Arrived: `[HumanNature] <name> arrived at x,y (doors opened: 1, windows opened: 0, windows smashed: 0)`
 - Save: `[HumanNature] save: removed 1 bodies before saving; 1 people saved (schema 1)`
@@ -76,6 +76,7 @@ Versions restarted at 0.1 on 2026-12-16; v0.1.x and v0.2.x numbers below are old
 - v0.1.3 test: one brain pass took 2557 ms in the zombies-None world. Suspected: the game builds each body from scratch there. v0.1.4 logs any body build over 100 ms.
 - NPCs stay solid (Joe's call).
 - Survivors walk without footstep sounds for now.
+- v0.1.4: route planner. The zombie pathfinder treats closed doors and windows as walls, so a "send here" order with a barricaded window in the way just failed. Now the order is planned first: the cheapest way on the survivor's floor, counting doors and windows it can open or smash, skipping barricades, locked outside doors, walls and furniture. A way through that can't be reached is dropped and another is planned. Climbing through a window onto furniture uses the player's own crawl-and-climb-down moves (not yet checked in game that the body ends up on the far side).
 - v0.1.1 (after the first Bootstrap 2 game test): fences and windows are climbed with the player's own climb animations (our rule files in climbfence and climbwindow; falls and lunges still use the zombie ones). A climb no longer counts as stuck, so no new walk order lands mid-climb. Doors open without the game's own door toggle, which threw an error for every door a body opened in 42.23. Double and garage doors stay shut for now. Windows that are locked for good get smashed (Joe's call): smash sound, a noise zombies hear, house alarm, glass on the floor. v0.1.3: the survivor stops next to the window, faces it and swings with the player's own smash animation (our rules idle/HN_HumanSmashWindow.xml and pathfind/HN_HumanSmashWindowWalk.xml); the glass breaks when the swing lands, and the walk goes on when the swing ends.
 - A door or window that won't open is logged once with the reason and not tried again on that walk. Route choice skips locked exterior doors (many front doors are locked).
 - Multiplayer: NPCs are off. Test C prints what the code shows about MP.

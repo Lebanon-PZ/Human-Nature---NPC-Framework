@@ -21,6 +21,11 @@
 		<m_Type>BOOL</m_Type>
 		<m_Value>false</m_Value>
 	</m_Conditions>
+	<m_Events x_name="ec18545c-3859-4650-8da8-d58df4acbf91">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>Start</m_Time>
+		<m_ParameterValue>HNObstacleCrossed=false</m_ParameterValue>
+	</m_Events>
 	<m_Events x_name="345d3d67-1b32-40a3-897a-f7a73d3aee5a">
 		<m_EventName>SetVariable</m_EventName>
 		<m_Time>End</m_Time>

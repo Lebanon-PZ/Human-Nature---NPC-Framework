@@ -37,11 +37,17 @@ local function seconds(s) ticks(s * 60) end -- 15 frames per pass, 4 passes per 
 ---------------------------------------------------------------------------
 local squares, doors, zombieList, rooms = {}, {}, {}, {}
 local windows, flags, stairs, stairTops = {}, {}, {}, {}
+local walls, solids = {}, {}
 IsoFlagType = { HoppableN = "HoppableN", HoppableW = "HoppableW" }
 local calls = {}
 local function count(name) return calls[name] or 0 end
 local function bump(name) calls[name] = (calls[name] or 0) + 1 end
 local function key(x, y, z) return x .. "," .. y .. "," .. (z or 0) end
+-- a wall between two squares (both directions)
+local function wall(ax, ay, bx, by)
+    walls[key(ax, ay, 0) .. ">" .. key(bx, by, 0)] = true
+    walls[key(bx, by, 0) .. ">" .. key(ax, ay, 0)] = true
+end
 
 local function square(x, y, z)
     z = z or 0
@@ -65,8 +71,11 @@ local function square(x, y, z)
         HasStairTop = function() return stairTops[k] == true end,
         HasStairsBelow = function() return stairs[key(x, y, z - 1)] == true end,
         canStand = function() return true end,
-        isWallTo = function() return false end,
+        isWallTo = function(_, other) return walls[k .. ">" .. key(other:getX(), other:getY(), other:getZ())] == true end,
         isWindowTo = function() return false end,
+        isSolid = function() return solids[k] == true end,
+        isSolidTrans = function() return false end,
+        isHoppableTo = function() return false end,
         RecalcAllWithNeighbours = function() bump("RecalcAllWithNeighbours") end,
         setSquareChanged = function() bump("setSquareChanged") end,
     })
@@ -74,12 +83,12 @@ local function square(x, y, z)
     return sq
 end
 
-local function makeWindow(ax, ay, bx, by, permaLocked, invincible)
+local function makeWindow(ax, ay, bx, by, permaLocked, invincible, barricaded)
     local w = { open = false, smashed = false }
     w.obj = H.java("IsoWindow", {
         IsOpen = function() return w.open end,
         isDestroyed = function() return w.smashed end,
-        isBarricaded = function() return false end,
+        isBarricaded = function() return barricaded == true end,
         isPermaLocked = function() return permaLocked == true end,
         isInvincible = function() return invincible == true end,
         smashWindow = function() bump("smashWindow"); if not invincible then w.smashed = true end end,
@@ -353,11 +362,12 @@ H.expect(st(body).vars.bPathfind == true and st(body).moving == false, "second l
 
 -- Stuck walker with a closed door between it and the goal finds the door itself
 local d2 = makeDoor(30, 20, 31, 20, false)
+for wy = 10, 32 do if wy ~= 20 then wall(30, wy, 31, wy) end end -- the door sits in a long wall
 st(body).x, st(body).y = 28.5, 20.5
 HN.Walk.setGoal(rec, 34, 20, 0)
 H.clear()
 seconds(5)
-H.expect(H.logged("heads for the closed door at 31,20 first"), "stuck walker routes via the nearest door toward the goal")
+H.expect(H.logged("heads for the door at 31,20 first"), "stuck walker routes via the door on the way to the goal")
 H.expect(rec.viaX == 30 and rec.viaY == 20, "via point is the near side of that door")
 H.expect(st(body).path[1] == 30 and st(body).path[2] == 20, "re-path goes to the near side")
 H.expect(st(body).vars.bPathfind == true and st(body).moving == false, "stuck re-path forces the pathfinder state")
@@ -755,6 +765,72 @@ H.clear()
 seconds(3)
 H.expect(not H.logged("runs from"), "a useless (NPC) body is not a threat")
 st(quietOther).inWorld = false
+
+-- Route planner (Joe's test: a barricaded window in the way, "send here" never tried
+-- another window). A room 201..205 x 201..205 walled all round; the east window is
+-- barricaded (and locked for good), the south window is closed but fine.
+for i = 201, 205 do
+    wall(200, i, 201, i); wall(205, i, 206, i)   -- west and east walls
+    wall(i, 200, i, 201); wall(i, 205, i, 206)   -- north and south walls
+end
+walls[key(205, 203) .. ">" .. key(206, 203)], walls[key(206, 203) .. ">" .. key(205, 203)] = nil, nil
+walls[key(203, 205) .. ">" .. key(203, 206)], walls[key(203, 206) .. ">" .. key(203, 205)] = nil, nil
+local eastW = makeWindow(205, 203, 206, 203, true, false, true)
+local southW = makeWindow(203, 205, 203, 206, false)
+solids[key(202, 204)] = true -- a table in the room
+placePlayer(203, 203) -- stand by the room so the body stays out
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 204.5, 203.5
+H.clear()
+local stP = HN.RT.walkState(id)
+HN.Walk.goPlanned(bM, recM, stP, 209, 203, 0)
+H.expect(H.logged("heads for the window at 203,206 first"), "planned at once: the way out is the south window, not the barricaded one")
+H.expect(recM.viaX == 203 and recM.viaY == 205 and st(bM).path[1] == 203 and st(bM).path[2] == 205, "walks to the inside of the south window first")
+-- (a plain walk order straight at the barricaded window names the reason)
+local stB = { }
+for k2, v2 in pairs(HN.Walk.newState()) do stB[k2] = v2 end
+local saveVia = { recM.viaX, recM.viaY, recM.viaZ, stP.cross }
+local saveGoal = { recM.goalX, recM.goalY, recM.goalZ }
+st(bM).x = 205.5
+recM.viaX = nil
+HN.Walk.step(bM, recM, stB)
+HN.Walk.step(bM, recM, stB)
+H.expect(H.count("can't open the window at 206,203: barricaded") == 1, "barricaded window named as barricaded (once), not 'locked for good'")
+recM.viaX, recM.viaY, recM.viaZ, stP.cross = saveVia[1], saveVia[2], saveVia[3], saveVia[4]
+recM.goalX, recM.goalY, recM.goalZ = saveGoal[1], saveGoal[2], saveGoal[3]
+st(bM).x, st(bM).y = 203.5, 205.5
+ticks(15)
+H.expect(southW.open and st(bM).path[1] == 209 and st(bM).path[2] == 203, "opens the planned window at the via point, then walks to the goal")
+-- an open window that is barricaded can't be climbed either
+eastW.open = true
+southW.open = false
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 204.5, 203.5
+H.clear()
+HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 209, 203, 0)
+H.expect(H.logged("heads for the window at 203,206 first"), "open but barricaded window is not a way through")
+eastW.open = false
+-- inside again, south window now barricaded too: no way out, said once, no endless retries
+southW.open = false
+local southBar = makeWindow(203, 205, 203, 206, false, false, true)
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 204.5, 203.5
+H.clear()
+HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 209, 203, 0)
+H.expect(H.logged("finds no way to 209,203"), "no way out: said plainly")
+H.expect(recM.viaX == nil, "no via point when there is no way")
+-- the planned way can't be reached: it's dropped and another is tried
+windows[key(203, 205) .. ">" .. key(203, 206)], windows[key(203, 206) .. ">" .. key(203, 205)] = southW.obj, southW.obj
+local westW = makeWindow(200, 202, 201, 202, false)
+walls[key(200, 202) .. ">" .. key(201, 202)], walls[key(201, 202) .. ">" .. key(200, 202)] = nil, nil
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 203.5, 203.5
+H.clear()
+HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 203, 209, 0)
+H.expect(H.logged("heads for the window at 203,206 first"), "first plan: the south window")
+seconds(5) -- the body never gets there
+H.expect(H.logged("can't reach the window at 203,206; looking for another way"), "unreachable way through is dropped")
+H.expect(H.logged("heads for the window at 200,202 first") and recM.viaX == 201 and recM.viaY == 202, "then the west window is planned instead")
 for i = #zombieList, 1, -1 do if zombieList[i] == quietOther then table.remove(zombieList, i) end end
 placePlayer(10, 10)
 seconds(3)
@@ -839,6 +915,8 @@ local want = {
     { "climbfence/HN_HumanClimbFenceObstacle.xml", "Bob_VaultOver_Fail", { "HumanNature", "ClimbFenceStarted", "ClimbFenceOutcome" } },
     { "climbwindow/HN_HumanClimbWindowStart.xml", "Bob_ClimbWindowStart", { "HumanNature", "ClimbWindowStarted" } },
     { "climbwindow/HN_HumanClimbWindowEnd.xml", "Bob_ClimbWindowEnd", { "HumanNature", "ClimbWindowStarted", "ClimbWindowOutcome" } },
+    { "climbwindow/HN_HumanClimbWindowObstacle.xml", "Bob_ClimbWindowObs_Loop", { "HumanNature", "ClimbWindowStarted", "ClimbWindowOutcome", "HNObstacleCrossed" } },
+    { "climbwindow/HN_HumanClimbWindowObstacleEnd.xml", "Bob_ClimbWindowObs_End", { "HumanNature", "ClimbWindowStarted", "ClimbWindowOutcome", "HNObstacleCrossed" } },
 }
 -- smash rules: priority 30 (above our idle/walk rules), hit flag at 35%, smash flag cleared at the end
 for _, f in ipairs({ "idle/HN_HumanSmashWindow.xml", "pathfind/HN_HumanSmashWindowWalk.xml" }) do
@@ -857,7 +935,7 @@ end
 -- climb rules must hand the state its finish flag, and must never fire OnFloor (zombie flop)
 for _, f in ipairs({ "climbfence/HN_HumanClimbFenceStart.xml", "climbfence/HN_HumanClimbFenceEnd.xml",
         "climbfence/HN_HumanClimbFenceObstacle.xml", "climbwindow/HN_HumanClimbWindowStart.xml",
-        "climbwindow/HN_HumanClimbWindowEnd.xml" }) do
+        "climbwindow/HN_HumanClimbWindowEnd.xml", "climbwindow/HN_HumanClimbWindowObstacleEnd.xml" }) do
     local h = io.open(AS .. f, "r")
     local t = h and h:read("*a") or ""
     if h then h:close() end

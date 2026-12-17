@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature: window with furniture on the far side, second half: the player's own climb
+     down off the obstacle (Bob_ClimbWindowObs_End), then the climb state's finish flag, as the
+     zombie obstacle rule sets it. No OnFloor events, so the body never flops. -->
+<animNode>
+	<m_Name>HN_HumanClimbWindowObstacleEnd</m_Name>
+	<m_AnimName>Bob_ClimbWindowObs_End</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>20</m_ConditionPriority>
+	<m_Conditions x_name="5e825e6b-9f2c-41e7-b678-0b25a33838f1">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="6ba239ec-1541-468a-bfd5-5af2848c1ac7">
+		<m_Name>ClimbWindowStarted</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="c5a1bec8-af20-4741-a8f8-664d7ed18d3e">
+		<m_Name>ClimbWindowOutcome</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>obstacle</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="a2ac9aeb-8d34-4515-acbc-cbfb8c89a443">
+		<m_Name>HNObstacleCrossed</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="7fb89d9b-682c-43fc-88bb-c48d019c56db">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>ClimbWindowFinished=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="a06e1925-c355-4423-94a2-6b05578d7d4a">
+		<m_EventName>PlaySound</m_EventName>
+		<m_TimePc>0.15</m_TimePc>
+		<m_ParameterValue>LandLight</m_ParameterValue>
+	</m_Events>
+</animNode>

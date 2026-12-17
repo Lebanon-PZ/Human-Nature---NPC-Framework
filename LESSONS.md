@@ -196,3 +196,29 @@ end
 **What went wrong.** In the tests, a stray zombie nearby made the survivor run away mid-swing. That's correct behavior (running away cancels the smash), but it showed we had to cancel cleanly: any new walk order now switches the swing off.
 
 **Try it.** In `HN_HumanSmashWindow.xml`, change `0.35` to `0.80`. The glass will break late, near the end of the swing. That's how much that one number controls. Change it back after.
+
+---
+
+## 9. Finding another way in (v0.1.4)
+
+**What we built.** When you send a survivor somewhere, they first work out a way there on their floor. If the way needs a door or window opened (or smashed), they head to that one first. Barricaded windows, locked outside doors, walls and furniture are skipped. If the way they picked turns out to be unreachable, they drop it and plan again.
+
+**The idea: a search over a grid, with costs.** Picture the floor as squares. Start at the survivor and spread outward one step at a time, writing down the cheapest cost to reach each square. Open floor costs 1. Going through a closed door or window costs 5, and smashing a window costs 8. Those extra costs make the survivor prefer an open way, then a door, and smash only as a last choice. When the spreading reaches the goal, walk back along the "came from" notes to find the first closed door or window on the way.
+
+```lua
+    local w = a:getWindowTo(b)
+    if w ~= nil then
+        if w:isBarricaded() then return nil end
+        if w:IsOpen() or w:isDestroyed() then return Walk.COST_CROSS end -- climb through
+        if st.bad ~= nil and st.bad[w] then return nil end
+        if not routeWindow(w) then return nil end
+        if w:isPermaLocked() then return Walk.COST_SMASH, w, "window" end
+        return Walk.COST_CROSS, w, "window"
+    end
+```
+
+**Why it works.** The game's own pathfinder is good at walking, but it treats every closed door and window as a wall. Our search only answers "which door or window do I need?". Then the game's pathfinder does the walking. Lua tables keep the notes: `dist[square]` is the cheapest cost so far, and `prev[square]` is where we came from. The search box is the survivor and the goal plus 8 tiles around, at most 48 by 48 squares. It runs only on a "send here" order, or when a walk is stuck (at most once every 3 seconds).
+
+**What went wrong.** In your test the survivor kept heading for the same window it could never reach, retried 3 times, then gave up. The old code just picked the nearest closed window "toward" the goal, without checking whether there was really a way to it. The log also said the barricaded window was "locked for good", because the code checked locked before barricaded. Both are fixed.
+
+**Try it.** Board up one window of a small house with a survivor inside. Right-click a spot outside, then pick "Send nearest survivor here". The console should say `heads for the window at x,y first` and name a different window or a door.

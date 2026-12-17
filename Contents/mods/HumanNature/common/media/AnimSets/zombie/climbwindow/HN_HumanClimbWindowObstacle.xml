@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature: window with furniture on the far side (outcome "obstacle"), first half:
+     the player's own crawl across the obstacle (Bob_ClimbWindowObs_Loop, played once) instead
+     of the zombie crawl. Our start rule clears HNObstacleCrossed; this sets it at the end, which
+     hands over to HN_HumanClimbWindowObstacleEnd. Matches only HumanNature bodies, priority 20. -->
+<animNode>
+	<m_Name>HN_HumanClimbWindowObstacle</m_Name>
+	<m_AnimName>Bob_ClimbWindowObs_Loop</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>20</m_ConditionPriority>
+	<m_Conditions x_name="79287324-db9a-48e3-8b9c-930a2fd8a29d">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="3bb7fe80-7ca8-4180-ac7c-7545b356e1a8">
+		<m_Name>ClimbWindowStarted</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="52d566ac-7975-4dcd-9bc1-30c3b82e6657">
+		<m_Name>ClimbWindowOutcome</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>obstacle</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="b3fb6291-9c0b-4e77-9f68-6d271b095b5c">
+		<m_Name>HNObstacleCrossed</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>false</m_Value>
+	</m_Conditions>
+	<m_Events x_name="db252251-dbaf-49a4-a17c-c458bcde9543">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNObstacleCrossed=true</m_ParameterValue>
+	</m_Events>
+</animNode>
