@@ -19,6 +19,12 @@ Joe's standalone Project Zomboid Build 42 NPC mod, replacing his use of A-Life. 
 - Don't push after each commit. Push to GitHub only at a milestone (a bootstrap or stage done and tested in game), and only after Joe says OK.
 - In each report, one line: what was committed, and how many commits are waiting to be pushed.
 
+## Lessons
+Joe's call, 2026-12-16: chat reports stay short, and each step's Lua lesson goes in LESSONS.md in this folder.
+- After each finished step, add a lesson to LESSONS.md: what we built, the Lua or PZ idea it used (tables, closures, events, ModData, pcall and so on), a short real snippet from Human Nature, why it works, what went wrong and how we found it, and one small thing Joe can try himself.
+- Plain words, assume nothing, and skip theory he doesn't need.
+- In the chat report, one line saying a lesson was added. Commit LESSONS.md with the step.
+
 ## How to talk to Joe
 - Joe isn't big on reading. Don't narrate while you work: no updates between steps.
 - Speak only when you're done, when you're stuck, or when Joe has to decide something.

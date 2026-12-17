@@ -1,0 +1,198 @@
+# Human Nature: Lua lessons
+
+One lesson per finished step, newest at the bottom. Each one says what we built, the Lua or Project Zomboid idea behind it, a real piece of Human Nature's code, why it works, what went wrong, and one small thing to try.
+
+How to try things: start the game in debug mode, load a test world, and open the Lua console (the debug menu has a "Lua Console" button). Type a line and press Enter. Anything `print` writes shows in console.txt.
+
+---
+
+## 1. A zombie body as a survivor (Bootstrap 1)
+
+**What we built.** The survivor you see is a zombie body with a human look. It can't hear, see, chase or bite.
+
+**The idea: calling Java from Lua.** The game is written in Java. Lua gets Java objects (a zombie, a square, a door) and calls their methods with a colon: `body:setUseless(true)`. The colon passes the object itself along, so the method knows which zombie you mean.
+
+```lua
+function Body.quiet(body)
+    HN.tryOnce("body.quiet", function()
+        body:setDressInRandomOutfit(false)
+        body:setUseless(true)
+        body:setNoTeeth(true)
+        body:setTarget(nil)
+        body:setInvulnerable(true)
+        body:setVariable(Body.TAG_VAR, true)
+    end)
+end
+```
+
+**Why it works.** Zombie bodies already walk, open paths, sync in multiplayer and cost little, so thousands can exist. "Useless" switches off the zombie brain (no hearing, no spotting, no wandering). "No teeth" means it can't bite even if something gives it a target. The last line is our name tag: an animation variable called `HumanNature`. Later steps use that tag to tell our bodies apart from plain zombies and from other NPC mods' bodies.
+
+**What went wrong.** Nothing big here, but one rule came from it: in Kahlua you can't ask a Java object "do you have this method?". Calling one that doesn't exist throws an error into console.txt. So every method name was checked against the game's own code before use.
+
+**Try it.** Stand near a zombie and type `print(getPlayer():getX(), getPlayer():getY())`. That's the same colon call, on you instead of a zombie.
+
+---
+
+## 2. The record is the person (Bootstrap 1)
+
+**What we built.** Each survivor's name, look and position live in one save table. The body is only a costume: it's removed before every save and rebuilt after.
+
+**The idea: tables, global ModData, and events.** A Lua table is a box of named values: `rec.first = "Allie"`. Global ModData is a table the game saves with the world. Events are moments the game announces ("the game is saving"), and a mod asks to be told with `Events.<Name>.Add(function)`.
+
+```lua
+Events.OnInitGlobalModData.Add(onInitGlobalModData)
+Events.OnGameStart.Add(onGameStart)
+Events.OnSave.Add(onSave)
+Events.OnPostSave.Add(onPostSave)
+```
+
+**Why it works.** `OnSave` runs before the game writes the map, so `onSave` removes every body first. The save then holds only our records, never half a zombie. After the save, the 1-second check sees a person with no body and builds a new one with the same look. The table also carries a version number (`schema`). If a save comes from a newer Human Nature, the mod stays off instead of breaking it.
+
+**What went wrong.** A crash before saving can leave a body behind as a plain zombie in that person's clothes. The fix is a sweep every 10 seconds that removes plain zombies wearing a person's clothes near that person.
+
+**Try it.** Spawn a survivor from the debug menu, then type `HumanNature.list()` (or pick "List survivors (console)"). It prints the records to console.txt: names, outfits and tiles.
+
+---
+
+## 3. The fail-once guard (Bootstrap 1)
+
+**What we built.** A small wrapper, `HN.tryOnce`, that every risky game call goes through.
+
+**The idea: pcall.** `pcall(f)` runs `f` and catches an error instead of stopping your whole script. It returns `true` and the results, or `false` and the error.
+
+```lua
+function HN.tryOnce(id, fn, ...)
+    if HN.disabled[id] then return nil end
+    return tryFinish(id, pcall(fn, ...))
+end
+```
+
+**Why it works.** If a call fails once, `tryFinish` logs one line and marks that id as off for the rest of the session. Without that, a call that fails every brain pass (4 times a second) would flood console.txt and slow the game.
+
+**What went wrong.** We learned that `pcall` isn't a test of whether a method exists. Java still writes its full error report to the console even when pcall catches it. So the guard limits the damage, and checking method names in the game's code is still the real protection.
+
+**Try it.** Type `print(pcall(function() return 1 + nil end))`. You'll see `false` and the error text, and the game keeps running.
+
+---
+
+## 4. Walking, and the idle trap (Bootstrap 1)
+
+**What we built.** Survivors walk to a goal using the game's own pathfinder.
+
+**The idea: animation variables steer the zombie's state.** A zombie is always in one state (idle, pathfind, climbing...). The game picks the state from variables like `bPathfind` and `bMoving`.
+
+```lua
+local function issuePath(body, rec)
+    if rec.viaX ~= nil then
+        body:pathToLocation(rec.viaX, rec.viaY, rec.viaZ or rec.goalZ)
+    else
+        body:pathToLocation(rec.goalX, rec.goalY, rec.goalZ)
+    end
+    body:setVariable("bPathfind", true)
+    body:setMoving(false)
+end
+```
+
+**Why it works.** `pathToLocation` alone picks a "walk straight there" state when the line looks clear, and that state sends a useless zombie straight back to idle. Setting `bPathfind` to true and `moving` to false forces the real pathfinder state, which has no such check.
+
+**What went wrong.** In one test, survivors stood still 2 to 6 tiles from their goals. The log showed their state was idle. Reading the game's code for that state found the line that sends useless zombies to idle.
+
+**Try it.** Right-click a spot a few tiles away, open "Human Nature (debug)" and pick "Send nearest survivor here". Then look in console.txt for the "arrived" line.
+
+---
+
+## 5. Doors (Bootstrap 1 and 2)
+
+**What we built.** Survivors open doors that are in their way.
+
+**The idea: reading a stack trace.** When Java throws an error, console.txt shows a list of calls, newest first. The top line names the exact game file and line that failed.
+
+```lua
+    if (door:isLocked() or door:isLockedByKey()) and not door:isHoppable() then return false, "locked" end
+    door:ToggleDoorSilent()
+    if not door:IsOpen() then return false, "stuck" end
+    local sq = door:getSquare()
+    sq:RecalcAllWithNeighbours(true)
+    sq:setSquareChanged()
+```
+
+**Why it works.** We make the same checks the game makes for a non-player (a locked door stays shut), then flip the door quietly. After that we do the parts the quiet flip skips: tell the neighbors, tell the pathfinder the door is open, redraw it and play the sound.
+
+**What went wrong.** The game's normal door call (`ToggleDoor`) opened the door, then crashed. Its last line asks the player "are you the local player?", and a zombie isn't a player, so there's no one to ask. Your console.txt showed `"player" is null at IsoDoor.ToggleDoorActual`. Reading that function in the game's code showed the door was already open by then, so only the ending was broken. Double doors and garage doors have several pieces, so survivors leave them shut for now.
+
+**Try it.** Open console.txt after a test and search for `opened a door`. Then search for `NullPointerException`. In v0.1.1 and later there shouldn't be any from Human Nature.
+
+---
+
+## 6. The 45-second wait, and finding its real cause (Bootstrap 1 to v0.1.2)
+
+**What we built.** At first, a 45-second wait after every load before any survivor appeared. Now there's no wait, except while the Spawn Selector mod is clearing zombies.
+
+**The idea: a timer that "fixes" a bug is a warning sign.** The wait worked on your PC but nobody knew why, so it could fail on a slower one, and it delayed every load.
+
+```lua
+    if SpawnSelectorUI.instance ~= nil then
+        g.wasOpen = true
+        return grace + RT.GUARD_SLACK_MS
+    end
+```
+
+**Why it works.** We now wait only for the actual cause: while Spawn Selector's map is open, and for its 15-second clearing time (plus 3 seconds) after you arrive.
+
+**What went wrong, and how we found it.** Bodies built in the first half minute vanished within a fraction of a second. Searching the game's own code found nothing. The old logs held the clue: every loss happened in a new game, and a body built 1 second after loading a save stayed. Then we listed the mods in your test game and searched them for code that deletes zombies (`removeFromWorld`). Spawn Selector deletes every zombie near a new spawn every 15 ticks, and our survivors are zombies to it.
+
+**Try it.** Open `C:\Users\josep\Zomboid\Logs` and pick an old DebugLog file. Every line starts with a time. That's how we matched "new game" to "body lost".
+
+---
+
+## 7. Climbing like a person (Bootstrap 2)
+
+**What we built.** Survivors climb fences and windows with the player's own climb moves, not the zombie flop.
+
+**The idea: animation rule files (XML).** For each state, the game reads small XML files that say "play this animation when these variables match". A higher `ConditionPriority` wins when more than one file matches. A mod can add its own files to the zombie's folders.
+
+```xml
+	<m_AnimName>Bob_VaultOver_Start</m_AnimName>
+	<m_ConditionPriority>20</m_ConditionPriority>
+	<m_Conditions>
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+```
+
+**Why it works.** Only our bodies carry the `HumanNature` tag, so only they match, and priority 20 beats the zombie's version. Our files set the same "started" and "finished" flags the zombie files set, so the game's climbing code runs exactly as before. Ours just leave out the "fall on the floor" signals.
+
+**What went wrong.** Climbs are slow and the body barely moves, so our "is it stuck?" check fired mid-climb and sent a new walk order into the climb. Now a climb never counts as stuck. Some windows wouldn't open at all: those are locked for good, which a player has to smash.
+
+**Try it.** Find `HN_HumanClimbFenceStart.xml` in the mod and change `<m_SpeedScale>1.04</m_SpeedScale>` to `2.00`. Restart, run the fence test, and watch survivors hop twice as fast. Change it back after.
+
+---
+
+## 8. Smashing a window with a swing (v0.1.3)
+
+**What we built.** A survivor stops at a window that's locked for good, faces it, swings, and the glass breaks when the swing lands.
+
+**The idea: an animation talking back to Lua.** An animation file can set a variable at a set moment (`SetVariable` at 35% of the swing). Lua checks that variable 4 times a second and reacts.
+
+```xml
+	<m_Events>
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.35</m_TimePc>
+		<m_ParameterValue>HNSmashHit=true</m_ParameterValue>
+	</m_Events>
+```
+
+```lua
+        local signal = body:getVariableBoolean("HNSmashHit")
+        if not signal and now - sm.t < Walk.SMASH_HIT_TIMEOUT_MS then return end
+        sm.hit = true
+        sm.w:smashWindow()
+        sm.w:addBrokenGlass(body)
+```
+
+**Why it works.** Lua turns on `HNSmash`, our rule file plays the player's smash swing while it's on, and the swing itself says when it hits. The window breaks at the right moment without Lua having to guess timings. If the swing never reports (say the file didn't load), the window breaks after 3 seconds anyway, and the log says the animation didn't play.
+
+**What went wrong.** In the tests, a stray zombie nearby made the survivor run away mid-swing. That's correct behavior (running away cancels the smash), but it showed we had to cancel cleanly: any new walk order now switches the swing off.
+
+**Try it.** In `HN_HumanSmashWindow.xml`, change `0.35` to `0.80`. The glass will break late, near the end of the swing. That's how much that one number controls. Change it back after.
