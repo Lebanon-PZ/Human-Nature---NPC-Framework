@@ -38,6 +38,7 @@ local Look = require "HumanNature/HN_Look"
 local Body = require "HumanNature/HN_Body"
 local Walk = require "HumanNature/HN_Walk"
 local Flee = require "HumanNature/HN_Flee"
+local Move = require "HumanNature/HN_Move"
 
 local RT = {}
 HN.RT = RT
@@ -347,6 +348,7 @@ local function watchdog()
                     local st = RT.walkState(id)
                     if anyBody then HN.tryOnce("flee.update", Flee.update, body, rec, st, now) end
                     Walk.progress(body, rec, st)
+                    if Move.on and st.move ~= nil then HN.tryOnce("move.check", Move.check, body, rec, st, now) end
                 end
             end
         elseif not built and (RT.retryAt[id] == nil or now >= RT.retryAt[id]) then
@@ -463,6 +465,7 @@ local function onGameStart()
     end
     RT.active = true
     RT.startMs = getTimestampMs()
+    Move.on = HN.debug
     RT.guard = { wasOpen = false, wasArrived = nil, untilMs = 0 }
     Events.OnTick.Add(onTick)
     HN.log("running (" .. HN.modeName() .. ", debug tools " .. tostring(HN.debug) .. ")")
@@ -527,7 +530,7 @@ function RT.spawnNear(player)
     end
     if gx ~= nil then
         if body ~= nil then
-            Walk.go(body, rec, st, gx, gy, rec.z, nx, ny)
+            Walk.go(body, rec, st, gx, gy, rec.z, nx, ny, "spawn")
         else
             Walk.setGoal(rec, gx, gy, rec.z, nx, ny) -- issued when the body is built
         end
@@ -625,7 +628,7 @@ function RT.routeTest(kind, player)
             RT.say(player, "Human Nature: no stairs within 15 tiles of " .. Store.fullName(rec))
             return
         end
-        Walk.go(body, rec, st, gx, gy, gz)
+        Walk.go(body, rec, st, gx, gy, gz, nil, nil, "stairs test")
         RT.say(player, Store.fullName(rec) .. " takes the stairs")
         HN.log(Store.fullName(rec) .. " takes the stairs at " .. sx .. "," .. sy .. " to " .. gx .. "," .. gy .. "," .. gz)
         return
@@ -636,9 +639,9 @@ function RT.routeTest(kind, player)
         return
     end
     if kind == "window" then
-        Walk.go(body, rec, st, gx, gy, z, nx, ny) -- open it at the near side, then climb
+        Walk.go(body, rec, st, gx, gy, z, nx, ny, "window test") -- open it at the near side, then climb
     else
-        Walk.go(body, rec, st, gx, gy, z)         -- the body climbs a low fence by itself
+        Walk.go(body, rec, st, gx, gy, z, nil, nil, "fence test")       -- the body climbs a low fence by itself
     end
     RT.say(player, Store.fullName(rec) .. " heads over the " .. kind)
     HN.log(Store.fullName(rec) .. " heads over the " .. kind .. " between " .. nx .. "," .. ny .. " and " ..
@@ -674,6 +677,12 @@ end
 -- Console shortcuts: HumanNature.spawn(), .list(), .walkTo(x, y, z), .removeAll()
 HN.spawn = function() return RT.spawnNear(getSpecificPlayer(0)) end
 HN.list = RT.list
+-- Movement log switch and probe (pathfinding Stage 0, see HN_Move.lua)
+HN.moveLog = function(on)
+    Move.on = (on ~= false)
+    HN.log("movement log " .. (Move.on and "on" or "off"))
+end
+HN.moveProbe = function() Move.probe(RT.bodies) end
 HN.walkTo = function(x, y, z) RT.walkTo(x, y, z or 0, getSpecificPlayer(0)) end
 HN.removeAll = RT.removeAll
 HN.overFence = function() RT.routeTest("fence", getSpecificPlayer(0)) end

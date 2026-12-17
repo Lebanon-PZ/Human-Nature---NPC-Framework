@@ -244,3 +244,33 @@ local function issuePath(body, rec, st)
 **What went wrong.** The log showed the survivor going straight to "stuck" with no plan line at all. That meant our plan said "the way is open, nothing to open". The planner was right that a way existed. The game just chose its own way, straight at the barricade. Reading the game's pathfinder code (`PathFindRequest`, `canThump`) explained it.
 
 **Try it.** Send a survivor somewhere around a corner and read the plan line in console.txt: `plans a way to x,y: 12 steps, 5 stops`. Count the corners on the way and compare with the stops.
+
+---
+
+## 11. Watching before changing: the movement log (pathfinding Stage 0, v0.1.6)
+
+**What we built.** A movement log. Every walk order gets a line saying who, where to and why ("send here", "flee", "spawn"). Then lines for what happened: the game found a route (and how long), the game found no route, the walk ended short, arrived, stuck, gave up. At the end comes a one-line summary with time, tiles walked, routes and failures. There's also a probe that prints what the pathfinder shows for every survivor right now.
+
+**The idea: measure first.** Before reworking pathfinding, we want numbers to compare against. The log only watches; it never steers.
+
+**Finding the real API in the game's code.** You said this was tried before and didn't work. The answer was in the game's own code (projectzomboid.jar, opened with a decompiler):
+
+- `body:getPathFindBehavior2()` is open to Lua. It has `getTargetX()`, `getTargetY()`, `getPathLength()`, `hasStartedMoving()` and `getIsCancelled()`.
+- When a route is found, the game moves the target to where the route really ends. So "target far from the goal" means the route stops short.
+- When the walk ends, success and failure look the same from Lua (both go back to idle). The difference: on success the body stands at the target, on failure it's still far from it.
+- The game's own "found / failed" flag is on a class Lua can't see, so we don't use it.
+
+```lua
+    if state == "ZombieIdleState" and m.phase ~= "idle" then
+        m.phase = "idle"
+        if HN.dist2(x, y, tx, ty) <= Move.NEAR * Move.NEAR then
+            say(Store.fullName(rec) .. ": the game's walk ended at its target " .. math.floor(tx) .. "," .. math.floor(ty))
+        else
+            m.fails = m.fails + 1
+```
+
+**Why it works.** The check runs at most every 2 seconds per survivor with a goal. Survivors standing still cost nothing, and with the log off nothing runs at all. Each order's numbers live in the survivor's walk notes (`st.move`), a small table that's dropped when the walk ends.
+
+**What went wrong.** In the first version of the tests, the test survivor never moved, so the stuck check fired first and the log lines were about a short hop instead of the whole trip. Real bodies move, so the test now moves the body half a tile a second, the way a real walk would.
+
+**Try it.** In debug mode, right-click, open "Human Nature (debug)" and pick "Movement probe". Then send a survivor somewhere and pick it again. Compare "path length" and "state" before and during the walk.

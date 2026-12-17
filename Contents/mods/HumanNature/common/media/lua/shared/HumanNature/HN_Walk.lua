@@ -52,6 +52,7 @@
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
+local Move = require "HumanNature/HN_Move"
 
 local Walk = {}
 HN.Walk = Walk
@@ -133,6 +134,7 @@ end
 
 -- Walks to the via point when there is one, else to the goal.
 local function issuePath(body, rec, st)
+    if st ~= nil then Move.leg(st) end
     local r = st ~= nil and st.route or nil
     if r ~= nil and r.pts[r.k] ~= nil then
         local p = r.pts[r.k]
@@ -182,9 +184,11 @@ local function addStairsVia(body, rec)
     end
 end
 
-function Walk.go(body, rec, st, x, y, z, viaX, viaY)
+-- why: what the order is for, for the movement log ("send here", "flee", ...).
+function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
     cancelSmash(body, st)
     Walk.setGoal(rec, x, y, z, viaX, viaY)
+    Move.order(rec, st, x, y, z, why)
     resetProgress(st)
     st.bad = nil
     st.cross = nil
@@ -455,6 +459,7 @@ function Walk.step(body, rec, st)
         HN.log(Store.fullName(rec) .. " arrived at " .. rec.goalX .. "," .. rec.goalY ..
             " (doors opened: " .. st.doorsOpened .. ", windows opened: " .. st.windowsOpened ..
             ", windows smashed: " .. st.windowsSmashed .. ")")
+        Move.event(rec, st, "arrived")
         stop(rec)
         return "arrived"
     end
@@ -520,10 +525,12 @@ function Walk.progress(body, rec, st)
     if st.retries > Walk.MAX_RETRIES then
         HN.log(Store.fullName(rec) .. " gave up walking to " .. rec.goalX .. "," .. rec.goalY ..
             " (stuck at " .. math.floor(x) .. "," .. math.floor(y) .. ", " .. stuckInfo(body, rec) .. ")")
+        Move.event(rec, st, "gave up")
         stop(rec)
         return
     end
     HN.log(Store.fullName(rec) .. " is stuck, retry " .. st.retries .. " (" .. stuckInfo(body, rec) .. ")")
+    Move.event(rec, st, "stuck")
     HN.tryOnce("walk.doors", openDoorsAhead, body, rec, st)
     if rec.viaX == nil and rec.goalZ ~= math.floor(body:getZ()) then
         HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
@@ -845,7 +852,7 @@ end
 
 -- A "send here" order: plan first and follow the plan.
 function Walk.goPlanned(body, rec, st, x, y, z)
-    Walk.go(body, rec, st, x, y, z)
+    Walk.go(body, rec, st, x, y, z, nil, nil, "send here")
     if HN.tryOnce("walk.plan", Walk.planFollow, body, rec, st) then
         HN.tryOnce("walk.path", issuePath, body, rec, st)
     end

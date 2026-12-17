@@ -26,6 +26,8 @@ end
 local function onSpawn(playerObj) HN.RT.spawnNear(playerObj) end
 local function onWalk(playerObj, sq) HN.RT.walkTo(sq:getX(), sq:getY(), sq:getZ(), playerObj) end
 local function onList() HN.RT.list() end
+local function onProbe() HN.moveProbe() end
+local function onMoveLog() HN.moveLog(not HN.Move.on) end
 local function onRemoveAll() HN.RT.removeAll() end
 local function onTestA(playerObj) HN.Tests.testA(playerObj) end
 local function onTestB(playerObj) HN.Tests.testB(playerObj) end
@@ -54,6 +56,8 @@ local function onFill(playerNum, context, worldobjects, test)
         sub:addOption("Nearest survivor: take the nearest stairs", playerObj, onStairs)
         sub:addOption("Flee test: make a zombie by the nearest survivor (test world)", playerObj, onFlee)
         sub:addOption("List survivors (console)", nil, onList)
+        sub:addOption("Movement probe: what the pathfinder shows (console)", nil, onProbe)
+        sub:addOption("Movement log on/off", nil, onMoveLog)
         sub:addOption("Remove all survivors", nil, onRemoveAll)
         sub:addOption("Test A: spawn with zombies None", playerObj, onTestA)
         sub:addOption("Test B: population cap (test world only)", playerObj, onTestB)

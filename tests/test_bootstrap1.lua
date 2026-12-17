@@ -200,7 +200,7 @@ local function makeZombie(x, y, z)
         end,
         -- like vanilla pathToAux: a clear line picks the straight-line state
         pathToLocation = function(_, gx, gy, gz)
-            bump("pathToLocation"); s.path = { gx, gy, gz }
+            bump("pathToLocation"); s.path = { gx, gy, gz }; s.tgt = { gx + 0.5, gy + 0.5 }
             s.vars.bPathfind = false; s.moving = true
         end,
         setMoving = function(_, v) s.moving = v end,
@@ -212,6 +212,17 @@ local function makeZombie(x, y, z)
             if s.path then return "PathFindState" end return "ZombieIdleState" end,
         getVariableString = function(_, n) return s.vars[n] end,
         faceLocation = function(_, fx, fy) s.faced = { fx, fy }; return true end,
+        getPathFindBehavior2 = function()
+            bump("getPathFindBehavior2")
+            return H.java("PathFindBehavior2", {
+                getTargetX = function() return s.tgt and s.tgt[1] or s.x end,
+                getTargetY = function() return s.tgt and s.tgt[2] or s.y end,
+                getPathLength = function() if s.tgt then return math.sqrt((s.x - s.tgt[1]) ^ 2 + (s.y - s.tgt[2]) ^ 2) end return 0 end,
+                hasStartedMoving = function() return s.path ~= nil end,
+                isMovingUsingPathFind = function() return s.path ~= nil end,
+                getIsCancelled = function() return false end,
+            })
+        end,
         getEmitter = function() return H.java("CharacterSoundEmitter", {
             playSoundImpl = function(_, name) bump("sound:" .. name); return 1 end }) end,
         isFakeDead = function() return false end,
@@ -295,7 +306,7 @@ function zpopSpawnTimeToZero() bump("zpop") end
 SandboxVars = { Zombies = 6, HumanNature = { Enabled = true, Debug = true } }
 
 local MODS = { "HumanNature/HN_Core", "HumanNature/HN_Store", "HumanNature/HN_Look",
-               "HumanNature/HN_Body", "HumanNature/HN_Walk", "HumanNature/HN_Runtime",
+               "HumanNature/HN_Body", "HumanNature/HN_Move", "HumanNature/HN_Walk", "HumanNature/HN_Runtime",
                "HumanNature/HN_Tests" }
 local function startSession()
     for k in pairs(handlers) do handlers[k] = nil end
@@ -852,6 +863,39 @@ local stH = HN.RT.walkState(id)
 HN.Walk.goPlanned(bM, recM, stH, 310, 300, 0)
 H.expect(stH.route ~= nil and stH.route.pts[1].x == 303 and stH.route.pts[2].x == 306 and stH.route.pts[#stH.route.pts].x == 310,
     "stops every 3 squares on a straight way, last stop is the goal")
+
+-- Movement log (pathfinding Stage 0)
+HN.moveLog(true)
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 300.5, 300.5
+H.clear()
+local stMv = HN.RT.walkState(id)
+HN.Walk.go(bM, recM, stMv, 306, 300, 0, nil, nil, "send here")
+H.expect(H.logged("%[move%] Tom Hale: send here order to 306,300,0"), "move log: the order and what it is for")
+calls.getPathFindBehavior2 = 0
+for _ = 1, 4 do st(bM).x = st(bM).x + 0.5; seconds(1) end -- walking along
+H.expect(H.logged("%[move%] Tom Hale: route found, %d+ tiles to walk"), "move log: route found, with its length")
+H.expect(not H.logged("short of the goal"), "a route that reaches the goal is not called short")
+H.expect(count("getPathFindBehavior2") <= 2, "move log looks at most every 2 s")
+-- the game gives up: back to idle, far from the target
+st(bM).path = nil
+seconds(2)
+H.expect(H.logged("%[move%] Tom Hale: the game found no route to 306,300 %(standing 4 tiles away%)"), "move log: no route, and how far away")
+-- arrival: summary line
+st(bM).x, st(bM).y = 306.5, 300.5
+seconds(2)
+H.expect(H.logged("%[move%] Tom Hale: send here to 306,300 arrived after %d+ s, %d+ tiles walked, 1 routes, 1 failed, %d+ stuck"), "move log: summary on arrival")
+-- switched off: no lines and no work
+HN.moveLog(false)
+H.clear()
+calls.getPathFindBehavior2 = 0
+HN.Walk.go(bM, recM, stMv, 310, 300, 0, nil, nil, "send here")
+seconds(6)
+H.expect(not H.logged("%[move%]") and count("getPathFindBehavior2") == 0 and stMv.move == nil, "move log off: nothing logged, pathfinder not touched")
+-- probe prints what the pathfinder shows
+H.clear()
+HN.moveProbe()
+H.expect(H.logged("%[probe%] Tom Hale: at %d+,%d+, state %a+, target %d+,%d+, path length %d+"), "probe prints state, target and path length")
 for i = #zombieList, 1, -1 do if zombieList[i] == quietOther then table.remove(zombieList, i) end end
 placePlayer(10, 10)
 seconds(3)

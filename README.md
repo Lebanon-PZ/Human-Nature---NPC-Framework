@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.5)
+# Human Nature: Bootstrap 2 (v0.1.6)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -24,7 +24,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | `HN_Store.lua` | the ModData root, schema, upgrade step |
 | `HN_Look.lua` | random look, dress and rebuild |
 | `HN_Body.lua` | make, quiet and remove a zombie body |
-| `HN_Walk.lua` | walking, doors, stuck retries |
+| `HN_Walk.lua` | walking, doors, stuck retries, route planner |
+| `HN_Move.lua` | movement log and pathfinder probe (pathfinding Stage 0) |
 | `HN_Runtime.lua` | the loop, watchdog, save hooks, commands |
 | `HN_Tests.lua` | Week 1 tests A, B, C |
 | `lua/client/HumanNature/HN_DebugMenu.lua` | right-click "Human Nature (debug)" menu |
@@ -41,9 +42,10 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | OnSave | once per save | remove bodies before the map is written |
 | Debug menu | once per right-click | returns at once when debug is off |
 | Load log | once a real minute, debug only | passes per minute and slowest pass |
+| Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.5`
+- Loaded: `[HumanNature] loaded v0.1.6`
 - Running: `[HumanNature] running (single player, debug tools true)`
 - Spawn: `[HumanNature] spawned <name> (n1, ...) at x,y,z; walking via x,y through the door at ...`
 - Spawn while Spawn Selector clears zombies: `[HumanNature] Spawn Selector is clearing zombies near your new spawn; <name>'s body is built in N s`
@@ -62,9 +64,11 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 - Climbing (debug only, once per climb): `<name> is climbing (ClimbThroughWindowState, outcome success)`; `obstacle` means furniture on the far side, `fall` means no floor
 - Fleeing: `<name> runs from N zombie(s) toward x,y`, `<name> feels safe and goes back to x,y`
 - Slow build: `[HumanNature] building <name>'s body took N ms`
+- Movement log (on in debug, or `HumanNature.moveLog(true)`, or the debug menu): `[move] <name>: send here order to x,y,z`, `[move] <name>: route found, N tiles to walk` (adds `; it ends at x,y, short of the goal` when the game's route stops early), `[move] <name>: the game found no route to x,y (standing N tiles away)`, `[move] <name>: the game's walk ended at its target x,y`, summary `[move] <name>: send here to x,y arrived after N s, N tiles walked, N routes, N failed, N stuck` (or `gave up`)
+- Probe (`HumanNature.moveProbe()` or the debug menu): `[probe] <name>: at x,y, state ..., target x,y, path length N, moving by path ..., started ..., cancelled ..., bPathfind ..., bMoving ...`
 - Trouble: `[HumanNature] <call> failed, disabled for this session: ...`
 
-Lua console shortcuts: `HumanNature.overFence()`, `HumanNature.throughWindow()`, `HumanNature.takeStairs()`, `HumanNature.fleeTest()`, `HumanNature.spawn()`, `HumanNature.list()`, `HumanNature.walkTo(x, y, z)`, `HumanNature.removeAll()`, `HumanNature.testA()`, `HumanNature.testB()`, `HumanNature.testC()`.
+Lua console shortcuts: `HumanNature.moveLog(true)`, `HumanNature.moveProbe()`, `HumanNature.overFence()`, `HumanNature.throughWindow()`, `HumanNature.takeStairs()`, `HumanNature.fleeTest()`, `HumanNature.spawn()`, `HumanNature.list()`, `HumanNature.walkTo(x, y, z)`, `HumanNature.removeAll()`, `HumanNature.testA()`, `HumanNature.testB()`, `HumanNature.testC()`.
 
 ## Known gaps
 Versions restarted at 0.1 on 2026-12-16; v0.1.x and v0.2.x numbers below are old test builds.

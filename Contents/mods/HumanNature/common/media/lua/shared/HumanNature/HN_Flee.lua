@@ -107,7 +107,7 @@ function Flee.update(body, rec, st, now)
         st.fleeing = true
         st.fleeAt = now
         HN.tryOnce("flee.run", Body.setRunning, body, true)
-        Walk.go(body, rec, st, fx, fy, z)
+        Walk.go(body, rec, st, fx, fy, z, nil, nil, "flee")
         return
     end
     if not st.fleeing then return end
@@ -123,7 +123,7 @@ function Flee.update(body, rec, st, now)
     HN.tryOnce("flee.run", Body.setRunning, body, false)
     if st.prevGoalX ~= nil then
         HN.log(Store.fullName(rec) .. " feels safe and goes back to " .. st.prevGoalX .. "," .. st.prevGoalY)
-        Walk.go(body, rec, st, st.prevGoalX, st.prevGoalY, st.prevGoalZ)
+        Walk.go(body, rec, st, st.prevGoalX, st.prevGoalY, st.prevGoalZ, nil, nil, "back after fleeing")
     else
         HN.log(Store.fullName(rec) .. " feels safe")
     end
