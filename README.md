@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.7)
+# Human Nature: Bootstrap 2 (v0.1.8)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -45,11 +45,11 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.7`
+- Loaded: `[HumanNature] loaded v0.1.8`
 - Running: `[HumanNature] running (single player, debug tools true)`
 - Spawn: `[HumanNature] spawned <name> (n1, ...) at x,y,z; walking via x,y through the door at ...`
 - Spawn while Spawn Selector clears zombies: `[HumanNature] Spawn Selector is clearing zombies near your new spawn; <name>'s body is built in N s`
-- Another way through (when a walk is stuck): `[HumanNature] <name> heads for the window at x,y first` (or door; a window locked for good adds ` to smash it (weight N, N zombies near)`); `<name> can't reach the window at x,y; looking for another way`; `<name> finds no other door or window within 6 tiles`
+- Another way through (when a walk is stuck): `[HumanNature] <name> heads for the window at x,y first` (or door; a window locked for good adds ` to smash it (weight N, N zombies near)`); `<name> can't reach the window at x,y; looking for another way`; `<name> finds no other door or window within 6 tiles`; it also says `heads for the open door` / `heads for the broken window`; debug adds `<name> looked within 6 tiles: door 10911,9819 (score 7), window at 10909,9816 (barricaded), ...`
 - Door: `[HumanNature] <name> opened a door at x,y`
 - Arrived: `[HumanNature] <name> arrived at x,y (doors opened: 1, windows opened: 0, windows smashed: 0)`
 - Save: `[HumanNature] save: removed 1 bodies before saving; 1 people saved (schema 1)`
@@ -80,7 +80,7 @@ Versions restarted at 0.1 on 2026-12-16; v0.1.x and v0.2.x numbers below are old
 - v0.1.3 test: one brain pass took 2557 ms in the zombies-None world. Suspected: the game builds each body from scratch there. v0.1.4 logs any body build over 100 ms.
 - NPCs stay solid (Joe's call).
 - Survivors walk without footstep sounds for now.
-- v0.1.7 (lined up with pathfinding-plan.md): the Lua route search from v0.1.4/v0.1.5 is gone; the game finds routes. When a walk gets stuck (for example at a barricade, which the game's zombie routes walk straight into), the survivor looks within 6 tiles for another door or window that gets it closer, walks to the side it is on, and opens it. Costs from the plan: door 2, window 8, so doors win unless a window is more than 6 tiles closer. Windows locked for good are smashed only when chosen, with a weight of 30 plus 3 for each zombie within 6 tiles (Joe, Dec 17), so a survivor picks a quieter window or a door when it can; later this weight becomes the "is the loot worth the zombies" choice. A window it can't reach is dropped and the next one tried.
+- v0.1.7 (lined up with pathfinding-plan.md): the Lua route search from v0.1.4/v0.1.5 is gone; the game finds routes. When a walk gets stuck (for example at a barricade, which the game's zombie routes walk straight into), the survivor looks within 6 tiles for another door or window that gets it closer, walks to the side it is on, and opens it. Costs from the plan: door 2, window 8, so doors win unless a window is more than 6 tiles closer. Windows locked for good are smashed only when chosen, with a weight of 30 plus 3 for each zombie within 6 tiles (Joe, Dec 17), so a survivor picks a quieter window or a door when it can; later this weight becomes the "is the loot worth the zombies" choice. A window it can't reach is dropped and the next one tried. v0.1.8 (Joe's test: stuck at a barricade with an open door and a smashed window a few tiles away): open doors (cost 0) and open or smashed windows (cost 6) count as ways through too; after opening or reaching one, the survivor steps through to its far side before heading for the goal, so the game's route can't turn back to the barricade.
 - v0.1.1 (after the first Bootstrap 2 game test): fences and windows are climbed with the player's own climb animations (our rule files in climbfence and climbwindow; falls and lunges still use the zombie ones). A climb no longer counts as stuck, so no new walk order lands mid-climb. Doors open without the game's own door toggle, which threw an error for every door a body opened in 42.23. Double and garage doors stay shut for now. Windows that are locked for good get smashed (Joe's call): smash sound, a noise zombies hear, house alarm, glass on the floor. v0.1.3: the survivor stops next to the window, faces it and swings with the player's own smash animation (our rules idle/HN_HumanSmashWindow.xml and pathfind/HN_HumanSmashWindowWalk.xml); the glass breaks when the swing lands, and the walk goes on when the swing ends.
 - A door or window that won't open is logged once with the reason and not tried again on that walk. Route choice skips locked exterior doors (many front doors are locked).
 - Multiplayer: NPCs are off. Test C prints what the code shows about MP.

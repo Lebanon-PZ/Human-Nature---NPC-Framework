@@ -300,3 +300,25 @@ end
 **What went wrong.** In the tests, the zombie count always came out 0. The test harness reloads some files but not others, so the old way of finding the flee code (`HN.Flee`) pointed at nothing after a reload. In the game that wouldn't happen, but the `require` way is right in both places.
 
 **Try it.** Find a window that won't open (locked for good), put a survivor on the other side, and use "send here". The console says `to smash it (weight 30, 0 zombies near)`. Lure two zombies near that window and try again: the weight goes up by 6, and if there's another way within 6 tiles, the survivor takes it.
+
+---
+
+## 13. Only looking for closed doors (v0.1.8)
+
+**What we built.** When a survivor is stuck, open doors and smashed windows now count as ways through, not just closed ones. After going through, the survivor steps to the far side first, then heads for the goal.
+
+**The idea: a filter that's too strict.** The search used `closedCrossing(a, b)`, a helper that only returns a door or window when it's *closed*. That made sense when the search meant "what do I need to open?". But the real question when stuck is "which way out is there?", and an open door is the best answer of all. Your screenshot showed it: an open door and a broken window a few tiles away, and the survivor trying to smash glass instead.
+
+```lua
+                    local obj, kind = asDoor(a:getDoorTo(b)), "door"
+                    if obj == nil then obj, kind = a:getWindowTo(b), "window" end
+                    ...
+                        if kind == "door" and obj:IsOpen() then
+                            ok, cost, open = true, Walk.COST_OPEN_DOOR, true
+```
+
+**Why it works.** Every door or window gets a cost: open door 0, closed door 2, open or broken window 6, closed window 8, smashing 30 plus zombies. The cheapest wins, so an open door nearby always beats smashing. Stepping to the far side first matters because of lesson 10: the game's zombie route will happily turn back toward a barricade if that looks shorter. Once the survivor is on the far side, it isn't shorter any more.
+
+**What went wrong, and how we found it.** The log said `heads for the window ... to smash it` three times, then `can't reach`, but never mentioned the door. A missing line is a clue too: the door was never even a candidate. Now, in debug mode, the survivor lists everything it looked at and why each one was skipped. Next time a door is missed, the log will say why.
+
+**Try it.** In debug mode, get a survivor stuck behind a barricade and look for the `looked within 6 tiles:` line in console.txt. Each door and window shows its score (lower wins) or the reason it was skipped.

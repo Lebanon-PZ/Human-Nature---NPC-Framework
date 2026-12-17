@@ -123,7 +123,9 @@ end
 Walk.smashable = smashable
 
 -- Route costs in extra tiles (pathfinding plan, "Route costs"; starting values to tune).
+Walk.COST_OPEN_DOOR = 0       -- open door: the game walks through it
 Walk.COST_DOOR = 2            -- closed, unlocked door
+Walk.COST_OPEN_WINDOW = 6     -- open or smashed window: a slower climb
 Walk.COST_WINDOW = 8          -- closed window: open it, then climb
 Walk.COST_SMASH = 30          -- window locked for good: loud, draws zombies
 Walk.COST_PER_ZOMBIE = 3      -- added to a smash for each zombie ...
@@ -189,6 +191,7 @@ local function resetProgress(st)
 end
 
 local cancelSmash -- defined with the window smash code below
+local crossingOpen -- defined above the stuck info
 
 -- Goal on another floor and no via point yet: head for the stairs first.
 local function addStairsVia(body, rec)
@@ -388,6 +391,12 @@ local function tryOpen(obj, kind, body, rec, st, x, y, adjacent, allowSmash)
     return false
 end
 
+-- A door or window that lets a body through now: open, or a smashed window.
+function crossingOpen(obj, kind)
+    if kind == "door" then return obj:IsOpen() end
+    return (obj:IsOpen() or obj:isDestroyed()) and not obj:isBarricaded()
+end
+
 -- State name and tiles to goal, for stuck lines (only logged when stuck).
 local function stuckInfo(body, rec)
     local state = HN.tryOnce("walk.stateName", function() return body:getCurrentStateName() end)
@@ -463,6 +472,12 @@ function Walk.step(body, rec, st)
                 local cell = getCell()
                 local obj, kind = closedCrossing(cell:getGridSquare(vx, vy, vz), cell:getGridSquare(cross.x, cross.y, vz))
                 if obj ~= nil then HN.tryOnce("walk.cross", tryOpen, obj, kind, body, rec, st, cross.x, cross.y, true, cross.smash) end
+                -- Through to the far side first: from there the game's next route can't
+                -- turn back toward a barricade (v0.1.7 test: zombie routes go through
+                -- anything a zombie can bang on, so it kept picking the barricade).
+                if obj == nil or st.smash ~= nil or crossingOpen(obj, kind) then
+                    rec.viaX, rec.viaY, rec.viaZ = cross.x, cross.y, vz
+                end
             end
             if st.smash == nil then HN.tryOnce("walk.doors", openDoorsAhead, body, rec, st) end
             resetProgress(st) -- second leg starts with a clean slate
@@ -551,11 +566,13 @@ function Walk.progress(body, rec, st)
     if rec.viaX == nil and rec.goalZ ~= math.floor(body:getZ()) then
         HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
     elseif rec.goalZ == math.floor(body:getZ()) then
-        if rec.viaX ~= nil and st.cross ~= nil then
-            -- the way through we picked can't be reached: never pick it again on this walk
-            if st.bad == nil then st.bad = {} end
-            st.bad[st.cross.obj] = true
-            HN.log(Store.fullName(rec) .. " can't reach the " .. st.cross.kind .. " at " .. st.cross.x .. "," .. st.cross.y .. "; looking for another way")
+        if rec.viaX ~= nil then
+            if st.cross ~= nil then
+                -- the way through we picked can't be reached: never pick it again on this walk
+                if st.bad == nil then st.bad = {} end
+                st.bad[st.cross.obj] = true
+                HN.log(Store.fullName(rec) .. " can't reach the " .. st.cross.kind .. " at " .. st.cross.x .. "," .. st.cross.y .. "; looking for another way")
+            end
             rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil
             st.cross = nil
         end
@@ -613,7 +630,9 @@ end
 -- Another way through (pathfinding plan, Dec 17: no route search in Lua; the game finds
 -- routes, we pick waypoints). v0.1.4/v0.1.5 had a Lua grid search; the plan replaced it.
 -- When a walk is stuck, look within Walk.WAY_RADIUS (6, the Bootstrap number) for a
--- closed door or window we can open whose far side gets the survivor closer to the
+-- door or window (open ones too: v0.1.7's test showed a survivor stuck at a barricade
+-- with an open door and a smashed window a few tiles away, because zombie routes take
+-- the barricade and only closed ways were looked at) whose far side gets the survivor closer to the
 -- goal, and walk to its near side first. Inside or outside decides the near side: the
 -- side that matches where the survivor stands (in a room or not); if both sides match,
 -- the side closer to the survivor. Score: walk to the near side, plus straight line
@@ -630,7 +649,9 @@ local function inside(sq)
     return sq ~= nil and sq:getRoom() ~= nil
 end
 
-function Walk.findWayThrough(body, rec, st, radius)
+-- seen: optional list; when given (debug), every door and window looked at is added
+-- with its score or the reason it was skipped, at most 10.
+function Walk.findWayThrough(body, rec, st, radius, seen)
     local cell = getCell()
     local bsq = body:getCurrentSquare()
     local bx, by = math.floor(body:getX()), math.floor(body:getY())
@@ -639,7 +660,7 @@ function Walk.findWayThrough(body, rec, st, radius)
     local bodyIn = inside(bsq)
     local goalSq = cell:getGridSquare(gx, gy, z)
     local here = HN.dist2(bx, by, gx, gy)
-    local best, bnx, bny, bfx, bfy, bkind, bobj, bcost, bzeds = nil, nil, nil, nil, nil, nil, nil, nil, nil
+    local best, bnx, bny, bfx, bfy, bkind, bobj, bcost, bzeds, bopen = nil, nil, nil, nil, nil, nil, nil, nil, nil, false
     for oy = -radius, radius do
         for ox = -radius, radius do
             local sx, sy = bx + ox, by + oy
@@ -649,17 +670,33 @@ function Walk.findWayThrough(body, rec, st, radius)
                     local dx, dy = 1, 0
                     if k == 2 then dx, dy = 0, 1 end
                     local b = cell:getGridSquare(sx + dx, sy + dy, z)
-                    local obj, kind = closedCrossing(a, b)
-                    local ok, cost, zeds = false, 0, nil
+                    local obj, kind = asDoor(a:getDoorTo(b)), "door"
+                    if obj == nil then obj, kind = a:getWindowTo(b), "window" end
+                    local ok, cost, zeds, open = false, 0, nil, false
+                    local why = nil
+                    if obj ~= nil and st.bad ~= nil and st.bad[obj] then
+                        why = "tried already"
+                        if kind == "window" and obj:isBarricaded() then why = "barricaded" end
+                    end
                     if obj ~= nil and not (st.bad ~= nil and st.bad[obj]) then
-                        if kind == "door" then
+                        if kind == "door" and obj:IsOpen() then
+                            ok, cost, open = true, Walk.COST_OPEN_DOOR, true
+                        elseif kind == "door" then
                             ok, cost = routeDoor(obj, a, b), Walk.COST_DOOR
+                            if not ok then why = "locked or blocked" end
+                        elseif obj:isBarricaded() then
+                            ok, why = false, "barricaded"
+                        elseif obj:IsOpen() or obj:isDestroyed() then
+                            ok, cost, open = true, Walk.COST_OPEN_WINDOW, true
                         elseif routeWindow(obj) then
                             ok, cost = true, Walk.COST_WINDOW
                         elseif smashable(obj) then
                             ok = true
                             cost, zeds = Walk.smashCost(sx, sy, z)
                         end
+                    end
+                    if not ok and obj ~= nil and seen ~= nil and #seen < 10 then
+                        seen[#seen + 1] = kind .. " at " .. (sx + dx) .. "," .. (sy + dy) .. " (" .. tostring(why or "no use") .. ")"
                     end
                     if ok then
                         local near, far = a, b
@@ -672,11 +709,15 @@ function Walk.findWayThrough(body, rec, st, radius)
                         local fx, fy = far:getX(), far:getY()
                         local helps = HN.dist2(fx, fy, gx, gy) < here
                             or (goalSq ~= nil and inside(goalSq) ~= bodyIn and inside(far) == inside(goalSq))
+                        if not helps then why = "leads away from the goal" end
                         if helps then
                             local nx, ny = near:getX(), near:getY()
                             local score = math.sqrt(HN.dist2(bx, by, nx, ny)) + math.sqrt(HN.dist2(fx, fy, gx, gy)) + cost
+                            if seen ~= nil and #seen < 10 then
+                                seen[#seen + 1] = kind .. " " .. fx .. "," .. fy .. " (score " .. math.floor(score + 0.5) .. ")"
+                            end
                             if best == nil or score < best then
-                                best, bnx, bny, bfx, bfy, bkind, bobj, bcost, bzeds = score, nx, ny, fx, fy, kind, obj, cost, zeds
+                                best, bnx, bny, bfx, bfy, bkind, bobj, bcost, bzeds, bopen = score, nx, ny, fx, fy, kind, obj, cost, zeds, open
                             end
                         end
                     end
@@ -684,21 +725,32 @@ function Walk.findWayThrough(body, rec, st, radius)
             end
         end
     end
-    return bnx, bny, bfx, bfy, bkind, bobj, bcost, bzeds
+    return bnx, bny, bfx, bfy, bkind, bobj, bcost, bzeds, bopen
 end
 
 -- Stuck: walk to the near side of another way through first. Returns true if found.
 function Walk.pickWayThrough(body, rec, st)
-    local nx, ny, fx, fy, kind, obj, cost, zeds = Walk.findWayThrough(body, rec, st, Walk.WAY_RADIUS)
+    local seen = nil
+    if HN.debug then seen = {} end
+    local nx, ny, fx, fy, kind, obj, cost, zeds, open = Walk.findWayThrough(body, rec, st, Walk.WAY_RADIUS, seen)
+    if seen ~= nil then
+        if #seen == 0 then seen[1] = "no doors or windows" end
+        HN.log(Store.fullName(rec) .. " looked within " .. Walk.WAY_RADIUS .. " tiles: " .. table.concat(seen, ", "))
+    end
     if nx == nil then
         HN.log(Store.fullName(rec) .. " finds no other door or window within " .. Walk.WAY_RADIUS .. " tiles")
         return false
     end
     rec.viaX, rec.viaY, rec.viaZ = nx, ny, math.floor(body:getZ())
-    st.cross = { x = fx, y = fy, kind = kind, obj = obj, smash = (zeds ~= nil) }
+    st.cross = { x = fx, y = fy, kind = kind, obj = obj, smash = (zeds ~= nil), open = open }
     local note = ""
     if zeds ~= nil then note = " to smash it (weight " .. cost .. ", " .. zeds .. " zombies near)" end
-    HN.log(Store.fullName(rec) .. " heads for the " .. kind .. " at " .. fx .. "," .. fy .. " first" .. note)
+    local what = kind
+    if open then
+        what = "open " .. kind
+        if kind == "window" and obj:isDestroyed() then what = "broken window" end
+    end
+    HN.log(Store.fullName(rec) .. " heads for the " .. what .. " at " .. fx .. "," .. fy .. " first" .. note)
     return true
 end
 

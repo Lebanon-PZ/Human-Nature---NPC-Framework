@@ -806,8 +806,12 @@ local function sendOut(gx2, gy2)
     HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), gx2, gy2, 0)
     seconds(4) -- the game's walk goes nowhere (into the barricade): stuck, look for another way
 end
+HN.debug = true
 sendOut(209, 203)
+HN.debug = false
 H.expect(H.logged("heads for the window at 203,206 first"), "stuck at the barricade: the south window is picked")
+H.expect(H.logged("looked within 6 tiles: .*window at 206,203 %(barricaded%)") and H.logged("looked within 6 tiles: .*window 203,206 %(score %d+%)"),
+    "debug: every door and window looked at is listed, with its score or why it was skipped")
 H.expect(not H.logged("heads for the window at 206,203"), "the barricaded window is never picked")
 H.expect(recM.viaX == 203 and recM.viaY == 205, "walks to the inside of the south window first (the side it is on)")
 -- (a plain walk straight at the barricaded window names the reason)
@@ -824,7 +828,33 @@ H.expect(H.count("can't open the window at 206,203: barricaded") == 1, "barricad
 recM.viaX, recM.viaY, recM.viaZ = saveVia[1], saveVia[2], saveVia[3]
 st(bM).x, st(bM).y = 203.5, 205.5
 ticks(15)
-H.expect(southW.open and st(bM).path[1] == 209 and st(bM).path[2] == 203, "opens the window at the via point, then walks to the goal")
+H.expect(southW.open and st(bM).path[1] == 203 and st(bM).path[2] == 206, "opens the window at the via point, then steps through to the far side")
+st(bM).x, st(bM).y = 203.5, 206.5
+ticks(15)
+H.expect(st(bM).path[1] == 209 and st(bM).path[2] == 203, "then walks on to the goal")
+-- Joe's v0.1.7 test: stuck at a barricade with an open door and a smashed window close
+-- by. Open ways count too: the open door wins (cost 0), even over a closed window.
+southW.open = false
+gap(201, 205, 201, 206)
+local openD = makeDoor(201, 205, 201, 206, false)
+openD.open = true
+sendOut(209, 203)
+H.expect(H.logged("heads for the open door at 201,206 first"), "an open door near the barricade is seen and taken")
+H.expect(recM.viaX == 201 and recM.viaY == 205, "walks to the inside of the open door")
+st(bM).x, st(bM).y = 201.5, 205.5
+ticks(15)
+H.expect(st(bM).path[1] == 201 and st(bM).path[2] == 206, "then through it to the far side")
+unset(201, 205, 201, 206); wall(201, 205, 201, 206)
+-- a smashed window (no open door): taken over smashing another
+unset(203, 205, 203, 206)
+local brokenW = makeWindow(203, 205, 203, 206, true)
+brokenW.smashed = true
+gap(200, 202, 201, 202)
+local lockedW = makeWindow(200, 202, 201, 202, true)
+sendOut(209, 203)
+H.expect(H.logged("heads for the broken window at 203,206 first"), "a smashed window is seen and taken, no new smash")
+unset(203, 205, 203, 206); unset(200, 202, 201, 202); wall(200, 202, 201, 202)
+southW = makeWindow(203, 205, 203, 206, false)
 -- doors before windows: a door in the east wall wins over the closer-to-hand window
 southW.open = false
 gap(205, 201, 206, 201)
