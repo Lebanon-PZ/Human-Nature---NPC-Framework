@@ -12,6 +12,11 @@ Joe's standalone Project Zomboid Build 42 NPC mod, replacing his use of A-Life. 
 - Fresh saves only.
 - Other mods' code (Bandits, Week One, Knox Event Expanded, Superb Survivors, ProjectSurvivors, Stay With Me, A-Life, Jeem) is read only: learn from it, write our own code, copy nothing. Never publish anything from the private alife-source repo.
 - Joe doesn't use git himself: do git work for him, stage by exact path, and push, merge, tag or upload to the Workshop only on his OK.
+
+## Git
+- Every finished change or step forward gets its own local commit, made right away. Use a short plain-words message saying what changed and why. Stage files by exact path only.
+- Don't push after each commit. Push to GitHub only at a milestone (a bootstrap or stage done and tested in game), and only after Joe says OK.
+- In each report, one line: what was committed, and how many commits are waiting to be pushed.
 - Explain things to Joe simply and briefly.
 
 ## How to talk to Joe
