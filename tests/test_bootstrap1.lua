@@ -74,13 +74,16 @@ local function square(x, y, z)
     return sq
 end
 
-local function makeWindow(ax, ay, bx, by, permaLocked)
-    local w = { open = false }
+local function makeWindow(ax, ay, bx, by, permaLocked, invincible)
+    local w = { open = false, smashed = false }
     w.obj = H.java("IsoWindow", {
         IsOpen = function() return w.open end,
-        isDestroyed = function() return false end,
+        isDestroyed = function() return w.smashed end,
         isBarricaded = function() return false end,
         isPermaLocked = function() return permaLocked == true end,
+        isInvincible = function() return invincible == true end,
+        smashWindow = function() bump("smashWindow"); if not invincible then w.smashed = true end end,
+        addBrokenGlass = function() bump("addBrokenGlass") end,
         ToggleWindow = function() bump("ToggleWindow"); if not permaLocked then w.open = not w.open end end,
     })
     windows[key(ax, ay, 0) .. ">" .. key(bx, by, 0)] = w.obj
@@ -630,8 +633,20 @@ HN.Walk.setGoal(recM, bx0 + 7, by0, 0)
 st(bM).x = bx0 + 3.5
 calls.ToggleWindow = 0
 ticks(60)
-H.expect(count("ToggleWindow") == 0 and not pw.open, "perma-locked window is not tried")
-H.expect(H.count("can't open the window at %d+,%d+: locked for good") == 1, "perma-locked window logged once with the reason")
+H.expect(count("ToggleWindow") == 0 and not pw.open, "perma-locked window is not toggled")
+H.expect(pw.smashed and count("smashWindow") == 1 and count("addBrokenGlass") == 1, "perma-locked window is smashed once, glass dropped")
+H.expect(H.count("smashed a window at %d+,%d+ %(it was locked for good%)") == 1, "smash logged once")
+-- invincible perma-locked window: left alone, logged once with the reason
+local iw = makeWindow(bx0 + 5, by0 + 1, bx0 + 6, by0 + 1, true, true)
+HN.RT.walk[id] = nil
+HN.Walk.setGoal(recM, bx0 + 8, by0 + 1, 0)
+st(bM).x, st(bM).y = bx0 + 4.5, by0 + 1.5
+calls.smashWindow = 0
+H.clear()
+ticks(60)
+H.expect(count("smashWindow") == 0 and not iw.smashed, "invincible window is not smashed")
+H.expect(H.count("can't open the window at %d+,%d+: locked for good and can't be broken") == 1, "invincible window logged once with the reason")
+st(bM).y = by0 + 0.5
 -- low fence: route goes straight over it (the body climbs it by itself)
 flags[key(bx0, by0 - 3, 0) .. ":HoppableN"] = true   -- fence between y-4 and y-3
 st(bM).x, st(bM).y = bx0 + 0.5, by0 + 0.5

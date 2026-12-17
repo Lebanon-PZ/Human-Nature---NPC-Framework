@@ -38,7 +38,8 @@
 --    stays shut, and a zombie opening one sets off no house alarm. Each update a moving
 --    zombie checks the tile ahead (IsoZombie.tryThump) and climbs an open or smashed
 --    window itself, in PathFindState too. So windows are handled like doors: walk to the
---    near side, open it, walk on.
+--    near side, open it, walk on. A perma-locked window is smashed (Joe's call), unless
+--    it is invincible.
 --  * Low fences: a moving zombie that bumps a hoppable fence climbs it by itself
 --    (IsoMovingObject.checkHitHoppable). Nothing to do here but walk.
 --  * Stairs: for a goal on another floor, walk to the stairs on this floor first (going
@@ -106,9 +107,11 @@ local function closedWindowBetween(a, b)
     return w
 end
 
--- A window worth trying: ToggleWindow refuses only these.
+-- A window that can be opened, or smashed when it is locked for good (Joe's call,
+-- 2026-12-16: survivors smash those, as a player has to).
 local function routeWindow(w)
-    return not w:isBarricaded() and not w:isPermaLocked() and not w:isDestroyed()
+    if w:isBarricaded() or w:isDestroyed() then return false end
+    return not w:isPermaLocked() or not w:isInvincible()
 end
 Walk.routeWindow = routeWindow
 
@@ -124,7 +127,7 @@ end
 -- Per-NPC walk state lives in memory only (not saved). The goal is saved in the record.
 function Walk.newState()
     return { lastX = 0, lastY = 0, still = 0, retries = 0, doorsOpened = 0, bad = nil,
-             windowsOpened = 0, bestD = nil, bestAt = 0, climbing = nil }
+             windowsOpened = 0, windowsSmashed = 0, bestD = nil, bestAt = 0, climbing = nil }
 end
 
 -- Walks to the via point when there is one, else to the goal.
@@ -236,7 +239,7 @@ local function openDoor(door, body)
 end
 
 local function windowProblem(w)
-    if w:isPermaLocked() then return "locked for good (a person would have to smash it)" end
+    if w:isPermaLocked() then return "locked for good and can't be broken" end
     if w:isBarricaded() then return "barricaded" end
     if w:isDestroyed() then return "broken" end
     return "stuck"
@@ -248,7 +251,20 @@ local function tryOpen(obj, kind, body, rec, st, x, y)
     if st.bad ~= nil and st.bad[obj] then return false end
     local why
     if kind == "window" then
-        if routeWindow(obj) then
+        if routeWindow(obj) and obj:isPermaLocked() then
+            -- 42.23 jar: IsoWindow.smashWindow() plays the smash sound, makes a noise
+            -- zombies hear (radius 10-20), sets off a house alarm, and updates the
+            -- pathfinder; addBrokenGlass(chr) drops the glass. The tutorial does the same
+            -- two calls. A player's smash goes through SmashWindowState, which a zombie
+            -- body has no animation for, so the body smashes it at once.
+            obj:smashWindow()
+            obj:addBrokenGlass(body)
+            if obj:isDestroyed() then
+                st.windowsSmashed = st.windowsSmashed + 1
+                HN.log(Store.fullName(rec) .. " smashed a window at " .. x .. "," .. y .. " (it was locked for good)")
+                return true
+            end
+        elseif routeWindow(obj) then
             obj:ToggleWindow(body)
             if obj:IsOpen() then
                 st.windowsOpened = st.windowsOpened + 1
@@ -345,7 +361,8 @@ function Walk.step(body, rec, st)
     local d2 = HN.dist2(body:getX(), body:getY(), rec.goalX + 0.5, rec.goalY + 0.5)
     if d2 <= Walk.ARRIVE_D2 and math.floor(body:getZ()) == rec.goalZ then
         HN.log(Store.fullName(rec) .. " arrived at " .. rec.goalX .. "," .. rec.goalY ..
-            " (doors opened: " .. st.doorsOpened .. ", windows opened: " .. st.windowsOpened .. ")")
+            " (doors opened: " .. st.doorsOpened .. ", windows opened: " .. st.windowsOpened ..
+            ", windows smashed: " .. st.windowsSmashed .. ")")
         stop(rec)
         return "arrived"
     end
@@ -578,7 +595,7 @@ function Walk.findEdgeRoute(kind, x, y, z, radius)
                         if k == 2 then dx, dy = 0, 1 end
                         local nb = cell:getGridSquare(sx + dx, sy + dy, z)
                         local w = nb ~= nil and sq:getWindowTo(nb) or nil
-                        if w ~= nil and not w:isBarricaded() and not w:isPermaLocked() then
+                        if w ~= nil and not w:isBarricaded() and (not w:isPermaLocked() or not w:isInvincible()) then
                             consider(sx, sy, sx + dx, sy + dy)
                         end
                     end
