@@ -117,6 +117,9 @@ local lookTurn = 0        -- hands out odd and even starts (staggering)
 local candI, candD, candE = {}, {}, {}
 local openX, openY = 0, 0 -- from the last threat check: toward the sides with no zombie
 Flee.count = function() return zn end
+-- The last scan, for HN_Chase: how many, then x, y, floor and the zombie itself.
+-- Read only, and only until the next scan.
+function Flee.zombies() return zn, zx, zy, zz, zo end
 
 -- How many threat zombies from the last scan are within r tiles of (x, y) on floor z.
 -- Reads the shared scan arrays only (no world scan). Used by the window smash weight.

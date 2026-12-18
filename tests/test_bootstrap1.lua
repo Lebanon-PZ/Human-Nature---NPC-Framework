@@ -2402,6 +2402,271 @@ end)(); -- (the semicolon keeps Lua from reading the next "(function" as a call 
         H.expect(not HN.disabled[id], id .. " did not fail")
     end
     FleeM.update = realFlee
+end)();
+
+---------------------------------------------------------------------------
+-- 15. Chasing step 1: zombies notice survivors and follow them (HN_Chase)
+---------------------------------------------------------------------------
+(function()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    placePlayer(50.5, 110.5) -- far off: no part of this is about the player
+    HN = startSession()
+    local C, F, S = HN.Chase, HN.Flee, HN.Sense
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec)
+    HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    local name = HN.Store.fullName(rec)
+    local bodies = HN.RT.bodies
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    -- a zombie dx, dy tiles from the survivor. It faces south (+y) unless turned.
+    local function zed(dx, dy, z) return makeZombie(50.5 + dx, 50.5 + dy, z or 0) end
+    local function due() return { cNoticeAt = 0 } end -- a survivor whose check is due now
+    -- one watchdog pass, by hand: scan, chase upkeep, then this survivor's notice
+    local function pass(state, t, who)
+        F.scan(); C.update(t, bodies); C.notice(body, who or rec, state, t)
+    end
+    local function fresh()
+        C.reset(); clearZombies(); H.clear()
+        calls.CanSee, calls.dot, calls.pathToSound = 0, 0, 0
+        sightBlocked = false
+        S.light = 1
+        st(body).x, st(body).y = 50.5, 50.5
+    end
+    local T = 5000000
+
+    H.expect(C.DAY == 10 and C.NIGHT == 6 and C.LOUD == 15 and C.NEAR == 3, "notice numbers match the plan (10, 6, 15, 3)")
+    H.expect(C.LOSE_DIST == 20 and C.LOSE_MS == 10000 and C.PER_SURVIVOR == 8 and C.MAX == 40, "give-up numbers and caps match the plan (20 tiles, 10 s, 8, 40)")
+    H.expect(C.NOTICE_MS == 2000 and C.POINT_MS == 2000 and C.PER_PASS == 20, "rates match the plan (2 s, 2 s, 20 line checks a pass)")
+
+    -- in front of the zombie, 8 tiles, by day: noticed
+    fresh()
+    local z = zed(0, -8)
+    pass(due(), T)
+    H.expect(C.total() == 1 and C.count(rec.id) == 1 and C.isChasing(z), "survivor 8 tiles in front of a zombie by day: noticed")
+    H.expect(H.count("a zombie notices " .. name .. ", 8 tiles away") == 1, "and it says so once")
+    H.expect(count("CanSee") == 1 and count("dot") == 2, "one line check, two facing calls")
+    pass(due(), T + 1000)
+    H.expect(C.total() == 1 and count("CanSee") == 2, "a zombie already chasing is not noticed twice (the 2nd line check is the follow's)")
+
+    -- behind the zombie: no. Within 3 tiles: from any side
+    fresh()
+    z = zed(0, -8); st(z).fwd = { 0, -1 }
+    pass(due(), T)
+    H.expect(C.total() == 0 and count("CanSee") == 0, "survivor behind the zombie: not noticed, no line check")
+    fresh()
+    z = zed(0, -2.5); st(z).fwd = { 0, -1 }
+    pass(due(), T)
+    H.expect(C.total() == 1 and count("dot") == 0, "within 3 tiles: noticed from behind, facing not even read")
+
+    -- a wall; another floor; too far
+    fresh()
+    zed(0, -8); sightBlocked = true
+    pass(due(), T)
+    H.expect(C.total() == 0 and count("CanSee") == 1, "a wall between them: not noticed")
+    fresh()
+    zed(0, -8, 1)
+    pass(due(), T)
+    H.expect(C.total() == 0, "zombie on another floor: not noticed")
+    fresh()
+    zed(0, -11)
+    pass(due(), T)
+    H.expect(C.total() == 0 and count("CanSee") == 0, "11 tiles by day: too far, no engine call spent")
+
+    -- a zombie that is after a player is never taken
+    fresh()
+    z = zed(0, -8); st(z).target = player
+    pass(due(), T)
+    H.expect(C.total() == 0 and count("CanSee") == 0 and count("dot") == 0, "zombie chasing a player: left alone, nothing else asked")
+
+    -- night: 6 tiles
+    H.expect(C.noticeRange(false) == 10, "day: 10 tiles")
+    S.light = S.DARK_MIN
+    H.expect(C.noticeRange(false) == 6 and C.noticeRange(true) == 15, "full night: 6 tiles; a loud survivor 15 either way")
+    S.light = (1 + S.DARK_MIN) / 2
+    H.expect(C.noticeRange(false) == 8, "half light: 8 tiles")
+    fresh()
+    S.light = S.DARK_MIN
+    zed(0, -8)
+    pass(due(), T)
+    H.expect(C.total() == 0, "night, 8 tiles: not noticed")
+    zed(0, -5.5)
+    pass(due(), T)
+    H.expect(C.total() == 1, "night, 5.5 tiles: noticed")
+
+    -- running or sprinting is loud: 15 tiles, from any side
+    fresh()
+    z = zed(0, -14); st(z).fwd = { 0, -1 }
+    pass(due(), T)
+    H.expect(C.total() == 0, "walking survivor 14 tiles behind a zombie: not noticed")
+    local loud = due(); loud.fleePace = 1
+    pass(loud, T)
+    H.expect(C.total() == 1 and count("dot") == 0, "running survivor 14 tiles behind a zombie: noticed, facing not read")
+
+    -- survivors take turns: of two new ones, one is checked now, one a pass later
+    fresh()
+    zed(0, -8); sightBlocked = true -- (a wall, so neither takes the zombie and both would check)
+    local a, b = {}, {}
+    F.scan(); C.update(T, bodies)
+    C.notice(body, rec, a, T); C.notice(body, rec, b, T)
+    H.expect(count("CanSee") == 1, "two new survivors: only one is checked on the first pass")
+    -- checked every 2 s, not every pass
+    fresh()
+    z = zed(0, -8); sightBlocked = true
+    local s2 = due()
+    pass(s2, T); pass(s2, T + 1000)
+    H.expect(count("CanSee") == 1, "a survivor is checked once, not again a second later")
+    pass(s2, T + 2000)
+    H.expect(count("CanSee") == 2, "and again after 2 s")
+
+    -- following: pointed at where the survivor is now, every 2 s
+    fresh()
+    z = zed(0, -8)
+    pass(due(), T)
+    H.expect(count("pathToSound") == 0, "(noticed; pointed on the next pass)")
+    C.update(T + 1000, bodies)
+    H.expect(count("pathToSound") == 1 and st(z).sound[1] == 50 and st(z).sound[2] == 50 and st(z).sound[3] == 0,
+        "the zombie is pointed at the survivor's tile")
+    H.expect(st(z).vars.bPathfind ~= true, "the first pointing is plain (no push)")
+    C.update(T + 2000, bodies)
+    H.expect(count("pathToSound") == 1, "not pointed again a second later")
+    st(z).y = 44.5; st(body).x = 55.5
+    C.update(T + 3000, bodies)
+    H.expect(count("pathToSound") == 2 and st(z).sound[1] == 55 and st(z).sound[2] == 50, "after 2 s: pointed at where the survivor has moved to")
+    H.expect(st(z).vars.bPathfind ~= true, "a zombie that walked 2 tiles is not pushed")
+    -- it stood still since the last pointing and is still far: pushed
+    C.update(T + 5000, bodies)
+    H.expect(count("pathToSound") == 3 and st(z).vars.bPathfind == true and st(z).moving == false,
+        "a zombie that didn't move in 2 s is pushed into the route finder")
+    -- busy (climbing, thumping, eating): left alone, but still chasing
+    st(z).state = "ClimbOverFenceState"; st(z).vars.bPathfind = false
+    C.update(T + 7000, bodies)
+    H.expect(count("pathToSound") == 3 and C.total() == 1, "a climbing zombie is left alone, and keeps its place")
+    st(z).state = nil
+    C.update(T + 9000, bodies)
+    H.expect(count("pathToSound") == 4 and st(z).vars.bPathfind ~= true, "back on its feet: pointed again, no push judged across the climb")
+    -- arrived: not pointed
+    st(z).x, st(z).y = 55.5, 51.3
+    C.update(T + 11000, bodies)
+    H.expect(count("pathToSound") == 4 and C.total() == 1, "within a tile of the survivor: not pointed, still chasing")
+    -- no clear line: 10 s, then it gives up
+    st(z).y = 56.5; sightBlocked = true
+    C.update(T + 13000, bodies); C.update(T + 15000, bodies); C.update(T + 17000, bodies); C.update(T + 19000, bodies)
+    H.expect(C.total() == 1 and count("pathToSound") == 8, "8 s behind a wall: still chasing, still pointed")
+    C.update(T + 21000, bodies)
+    H.expect(C.total() == 0 and not C.isChasing(z) and H.count("a zombie loses " .. name .. " %(out of sight too long%)") == 1,
+        "10 s with no clear line: it gives up, said once")
+    calls.pathToSound = 0
+    C.update(T + 23000, bodies)
+    H.expect(count("pathToSound") == 0, "and is not pointed any more")
+    -- seen again in time: the 10 s start over
+    fresh()
+    z = zed(0, -8)
+    pass(due(), T)
+    sightBlocked = true
+    C.update(T + 1000, bodies); C.update(T + 3000, bodies); C.update(T + 5000, bodies); C.update(T + 7000, bodies)
+    sightBlocked = false
+    C.update(T + 9000, bodies)
+    sightBlocked = true
+    C.update(T + 11000, bodies); C.update(T + 13000, bodies); C.update(T + 15000, bodies); C.update(T + 17000, bodies)
+    H.expect(C.total() == 1, "a clear line in between starts the 10 s over")
+
+    -- the other ways a chase ends
+    local function chaseOne()
+        fresh()
+        local zz2 = zed(0, -8)
+        pass(due(), T)
+        H.clear()
+        return zz2
+    end
+    z = chaseOne(); st(z).y = 29.5
+    C.update(T + 1000, bodies)
+    H.expect(C.total() == 0 and H.logged("a zombie loses " .. name .. " %(too far%)") and count("pathToSound") == 0, "survivor 21 tiles off: it gives up")
+    z = chaseOne(); st(z).y = 31.5
+    C.update(T + 1000, bodies)
+    H.expect(C.total() == 1, "19 tiles off: still chasing")
+    z = chaseOne(); st(z).dead = true
+    C.update(T + 1000, bodies)
+    H.expect(C.total() == 0 and H.logged("the zombie is gone") and count("pathToSound") == 0, "the zombie died: let go")
+    z = chaseOne(); st(z).inWorld = false
+    C.update(T + 1000, bodies)
+    H.expect(C.total() == 0 and H.logged("the zombie is gone"), "the zombie was removed: let go")
+    z = chaseOne()
+    C.update(T + 1000, {})
+    H.expect(C.total() == 0 and H.logged("they are gone") and count("pathToSound") == 0, "the survivor's body went away: let go")
+    z = chaseOne(); st(z).target = player
+    C.update(T + 1000, bodies)
+    H.expect(C.total() == 0 and H.logged("it went for a player") and count("pathToSound") == 0, "the zombie picked a player: let go, never pointed")
+
+    -- caps: 8 per survivor, 40 in all (tried here with 9)
+    fresh()
+    for i = 1, 10 do zed(i - 5, -4) end
+    local s3 = due()
+    pass(s3, T)
+    H.expect(C.total() == 3, "at most 3 zombies are tried per survivor per check")
+    pass(s3, T + 2000); pass(s3, T + 4000); pass(s3, T + 6000); pass(s3, T + 8000)
+    H.expect(C.count(rec.id) == 8 and C.total() == 8, "10 zombies near: only 8 chase one survivor")
+    local other = { id = "o", first = "Ann", last = "Other" }
+    C.MAX = 9
+    local s4 = due()
+    pass(s4, T + 8000, other); pass(s4, T + 10000, other)
+    H.expect(C.total() == 9 and C.count("o") == 1, "the cap for everyone together holds (9 here, 40 in the game)")
+    C.MAX = 40
+    -- the line-check budget is shared; whoever got none is first next pass
+    fresh()
+    zed(0, -8); zed(1, -8)
+    C.PER_PASS = 1
+    local s5 = due()
+    pass(s5, T)
+    H.expect(count("CanSee") == 1 and C.total() == 1 and s5.cNoticeAt == T, "line checks used up: the rest waits, and is first in line next pass")
+    calls.CanSee = 0
+    pass(s5, T + 1000)
+    H.expect(C.total() == 2, "next pass: the second zombie notices")
+    C.PER_PASS = 20
+
+    -- the chase test's own zombie is not taken
+    fresh()
+    z = zed(0, -8)
+    C.test = { zombie = z }
+    pass(due(), T)
+    H.expect(C.total() == 0, "the chase test's zombie is left to the test")
+    C.test = nil
+
+    -- a new game starts empty
+    z = chaseOne()
+    C.reset()
+    H.expect(C.total() == 0 and not C.isChasing(z) and C.count(rec.id) == 0, "a new game starts with nothing chasing")
+
+    -- the whole thing through the watchdog
+    fresh()
+    HN.RT.walk[rec.id] = nil
+    z = zed(0, -8) -- behind the survivor, who faces south: the survivor doesn't see it
+    seconds(5)
+    H.expect(H.count("a zombie notices " .. name) == 1 and C.isChasing(z), "in the running game: a zombie 8 tiles behind a survivor notices them")
+    H.expect(count("pathToSound") >= 1 and count("pathToSound") <= 3 and st(z).sound[1] == 50 and st(z).sound[2] == 50,
+        "and is pointed at them every 2 s (" .. count("pathToSound") .. " times in 5 s)")
+    H.expect(not H.logged("from 1 zombie"), "(the survivor has not seen it: it is behind them)")
+    st(z).y = 48.5 -- it has walked up behind them
+    H.clear()
+    seconds(3)
+    H.expect(H.logged(name .. " sprints from 1 zombie"), "when it gets within 3 tiles the survivor feels it and sprints")
+    clearZombies()
+    H.clear()
+    seconds(3)
+    H.expect(C.total() == 0 and H.logged("the zombie is gone"), "a removed zombie is let go within 2 s")
+    for _, id in ipairs({ "chase.update", "chase.notice", "flee.update", "flee.scan" }) do
+        H.expect(not HN.disabled[id], id .. " did not fail")
+    end
+    H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
 end)()
 
 H.done()

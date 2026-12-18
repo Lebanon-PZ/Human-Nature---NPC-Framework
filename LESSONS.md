@@ -1009,3 +1009,31 @@ In words: "use the route finder, even though the line is clear." A zombie on ope
 One click now tells us which rule the real chasing code needs, on whatever ground you happen to be standing on.
 
 **Try it.** Run the chase test twice: once with the survivor facing open ground, once facing a fence or wall. Compare the endings of the two verdict lines.
+
+## 37. A list with a fixed number of seats (v0.1.32)
+
+**What we built.** Zombies now notice survivors and walk after them. They don't bite yet. A zombie notices a survivor within 10 tiles by day (6 at night) if the survivor is in front of it with nothing in the way, or within 3 tiles from any side. Someone running is noticed from 15 tiles. The zombie gives up after 10 seconds without a clear line, or past 20 tiles.
+
+**The idea: seats, not a growing list.** At most 40 zombies may chase at once. So the list has 40 numbered seats, made once and used again and again. A zombie takes the first empty seat; when it gives up, the seat is emptied:
+
+```lua
+for s = 1, Chase.MAX do
+    if cZ[s] == nil then
+        cZ[s], cId[s], cName[s] = zombie, rec.id, Store.fullName(rec)
+        slotOf[zombie] = s
+        total = total + 1
+        return true
+    end
+end
+return false
+```
+
+`cZ`, `cId` and `cName` are three plain tables that share seat numbers: seat 5's zombie, seat 5's survivor, seat 5's name. No new table is made per zombie, so the game never has to clean up after us, and the list can't grow without limit however many zombies are about.
+
+**A second table for fast answers.** "Is this zombie already chasing?" would mean looking through all 40 seats. `slotOf[zombie]` answers in one step: a table can use the zombie itself as the key. The price is that both tables must always be changed together, so only two small functions (take a seat, leave a seat) ever touch them.
+
+**Nothing is written on the zombie.** Everything we know about a chase lives in our own tables. When we stop pointing a zombie, the game simply has it back, with no leftovers.
+
+**What went wrong.** All the new checks passed first time, which proves little. So I broke each rule on purpose, one at a time, and ran the checks again. Twenty-eight of thirty breaks were caught. One of the other two turned out to be a rule the code guards twice, so breaking one guard changed nothing. The last was a real hole: with "survivors take turns" removed, the check still passed, because the first survivor took the zombie and the second had nothing left to look at. A wall in that check fixed it. A check that can't fail isn't checking anything.
+
+**Try it.** Open the test window, make a zombie about 8 tiles behind a standing survivor, facing them, and keep yourself out of its sight (Invisible on). Watch the console for `a zombie notices` and, once it is within 3 tiles, the survivor sprinting off.

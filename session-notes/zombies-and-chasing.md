@@ -5,7 +5,7 @@ Paste this into a new session to restore context. Project: Human Nature, Joe's P
 ## 1. Where we are
 
 - Current version: **v0.1.31**. Everything up to it is committed and **pushed** to GitHub (Joe's OK). One commit waits: this notes file.
-- **Next job: chasing step 1** (zombies notice and follow survivors, no bites). Joe said "Build step 1", then stopped the session before any code was written. Nothing for step 1 exists yet. The design I was about to build is in section 6.
+- **Chasing step 1 is built (v0.1.32, 2026-12-18)**: zombies notice and follow survivors, no bites. Built as in section 6. Harness only: 514 of 514. Not yet seen in game. Next: Joe's in-game run, then "seconds until it reaches me" pace and sprinter rules.
 - Tests, from the folder, with `PZ_SKILL=C:/Users/josep/.claude/skills/pz`:
   - `C:\lua51\lua5.1 tests/test_bootstrap1.lua`: 454 of 454 pass.
   - `C:\lua51\lua5.1 tests/test_testwindow.lua`: 71 of 71 pass.

@@ -347,6 +347,8 @@ local function watchdog()
     local anyBody = false
     for _ in pairs(RT.bodies) do anyBody = true break end
     if anyBody then HN.tryOnce("flee.scan", Flee.scan) end
+    -- zombies that follow survivors: one compare when none do (see HN_Chase.lua)
+    HN.tryOnce("chase.update", Chase.update, now, RT.bodies)
     for id, rec in pairs(Store.records()) do
         local body = RT.bodies[id]
         if body ~= nil then
@@ -371,7 +373,11 @@ local function watchdog()
                 else
                     local st = RT.walkState(id)
                     -- (the survivor of a running chase test stands still: see HN_Chase.lua)
-                    if anyBody and not Chase.holds(body) then HN.tryOnce("flee.update", Flee.update, body, rec, st, now) end
+                    if anyBody and not Chase.holds(body) then
+                        HN.tryOnce("flee.update", Flee.update, body, rec, st, now)
+                        -- do zombies notice them? (every 2 s per survivor, see HN_Chase.lua)
+                        HN.tryOnce("chase.notice", Chase.notice, body, rec, st, now)
+                    end
                     HN.tryOnce("sense.update", Sense.update, body, rec, st, now, players)
                     if rec.goalX ~= nil then
                         local t0 = getTimestampMs()

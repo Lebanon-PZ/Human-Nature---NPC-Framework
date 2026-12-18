@@ -38,11 +38,55 @@
 -- Call rate: nothing runs unless a test is on. While one is on, one step per
 -- watchdog pass (~1/s) for 12 s: 3 to 7 engine calls a step. One test at a time.
 
+--
+-- v0.1.32, step 1 of chasing-plan.md: zombies notice survivors and follow them.
+-- They never hurt them yet (bites wait until survivors can fight back).
+--  * Notice: a zombie on the survivor's floor within 10 tiles by day, sliding to 6
+--    at night. Within 3 tiles from any side; further off the survivor must be in
+--    front of the zombie. A running or sprinting survivor is noticed at 15 tiles
+--    from any side (feet are loud; a stand-in until hearing is built). Always with a
+--    clear line. A zombie that is after a player is never taken.
+--  * Follow: every 2 s the zombie is pointed at where its survivor is now. It walks,
+--    climbs and thumps doors by itself. It is let go when it dies, goes for a player,
+--    the survivor's body goes away, the survivor is over 20 tiles off, or after 10 s
+--    with no clear line. Letting go = we stop pointing; the game takes it back.
+--  * Caps: 8 zombies per survivor, 40 in all.
+--
+-- Call rate (step 1): everything rides on the watchdog's one pass a second and the
+-- zombie list HN_Flee already scanned. No new loop.
+--  * Notice: per survivor every 2 s (zombies are slow to notice), half the survivors
+--    on each pass. Plain math over the zombie list, then for the nearest 3 not yet
+--    chasing: 1 to 4 engine calls each. At most 20 line checks a pass for everyone.
+--  * Follow: per chasing zombie every 2 s (a survivor moves 2 to 12 tiles in that
+--    time; the zombie corrects as it goes): about 9 engine calls, one of them a line
+--    check. 40 chasing at most, so about 20 zombies handled a second in the worst case.
+--  * With no zombie near any survivor: the per-survivor math only. No allocation
+--    after load.
+
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
+local Sense = require "HumanNature/HN_Sense"
+local Flee = require "HumanNature/HN_Flee"
 
 local Chase = {}
 HN.Chase = Chase
+
+Chase.DAY = 10              -- a zombie notices a survivor this far off by day
+Chase.NIGHT = 6             -- ... and this far at full night
+Chase.LOUD = 15             -- ... and a running or sprinting one this far, from any side
+Chase.NEAR = 3              -- this close, noticed from any side
+Chase.LOSE_DIST = 20        -- survivor further than this: the zombie gives up
+Chase.LOSE_MS = 10000       -- no clear line for this long: it gives up
+Chase.PER_SURVIVOR = 8      -- zombies after one survivor, at most
+Chase.MAX = 40              -- zombies chasing in all, at most
+Chase.NOTICE_MS = 2000      -- each survivor is checked this often
+Chase.POINT_MS = 2000       -- each chasing zombie is pointed again this often
+Chase.PER_NOTICE = 3        -- zombies tried per survivor per check, nearest first
+Chase.PER_PASS = 20         -- notice line checks per watchdog pass, everyone together
+Chase.PUSH_MOVE = 0.3       -- moved less than this since the last pointing ...
+Chase.PUSH_DIST = 2         -- ... and still this far off: push it into the route finder
+Chase.REACH = 1             -- this close it has arrived: not pointed
+local SLACK = 100           -- ms; so "every 2 s" lands on every 2nd watchdog pass
 
 Chase.TEST_DIST = 8         -- the test zombie starts this many tiles in front
 Chase.TEST_POINT_MS = 2000  -- it is pointed at the survivor this often
@@ -160,9 +204,188 @@ function Chase.testStep(now)
     end
 end
 
--- A new game: no test carries over.
+---------------------------------------------------------------------------
+-- Step 1 (v0.1.32): zombies notice survivors and follow them. No bites.
+---------------------------------------------------------------------------
+-- The chase list: MAX fixed slots, reused. Nothing is written on the zombie.
+local cZ, cId, cName = {}, {}, {}   -- the zombie, its survivor's record id and name
+local cAt, cSeen = {}, {}           -- next pointing time; last time the line was clear
+local cX, cY = {}, {}               -- where the zombie stood at the last pointing
+local slotOf = {}                   -- zombie -> its slot (so "already chasing?" is one lookup)
+local total = 0
+local budget = 0                    -- notice line checks left this pass
+local turn = 0                      -- hands out odd and even starts (staggering)
+local nI, nD = {}, {}               -- reused: the nearest few zombies for one notice
+
+function Chase.total() return total end
+function Chase.isChasing(zombie) return slotOf[zombie] ~= nil end
+
+-- How many zombies are after this survivor. Plain Lua over the 40 slots.
+function Chase.count(id)
+    local n = 0
+    for s = 1, Chase.MAX do
+        if cZ[s] ~= nil and cId[s] == id then n = n + 1 end
+    end
+    return n
+end
+
+-- How far off a zombie notices a survivor right now. loud = running or sprinting.
+-- Plain math on the light HN_Sense already read (once every 10 s, for everyone).
+function Chase.noticeRange(loud)
+    if loud then return Chase.LOUD end
+    local share = (Sense.light - Sense.DARK_MIN) / (1 - Sense.DARK_MIN)
+    if share < 0 then share = 0 elseif share > 1 then share = 1 end
+    return Chase.NIGHT + (Chase.DAY - Chase.NIGHT) * share
+end
+
+local function drop(s, why)
+    HN.log("a zombie loses " .. cName[s] .. " (" .. why .. ")")
+    slotOf[cZ[s]] = nil
+    cZ[s], cId[s], cName[s] = nil, nil, nil
+    total = total - 1
+end
+
+local function add(zombie, rec, now, d2)
+    for s = 1, Chase.MAX do
+        if cZ[s] == nil then
+            cZ[s], cId[s], cName[s] = zombie, rec.id, Store.fullName(rec)
+            cAt[s], cSeen[s], cX[s], cY[s] = now, now, nil, nil -- pointed on the next pass
+            slotOf[zombie] = s
+            total = total + 1
+            HN.log("a zombie notices " .. cName[s] .. ", " .. HN.round(math.sqrt(d2)) .. " tiles away")
+            return true
+        end
+    end
+    return false
+end
+
+-- Do zombies near this survivor notice them? Called once per watchdog pass for each
+-- survivor with a body; the survivor's own timer lets the real check run every 2 s.
+-- Cheapest first: plain math over the shared zombie list picks the nearest few, then
+-- per zombie 1 call (is it after a player?), 2 calls (which way it faces, only when
+-- that matters), and last the line check.
+function Chase.notice(body, rec, st, now)
+    if st.cNoticeAt == nil then
+        -- survivors take turns: half are checked now, half a pass later
+        turn = turn + 1
+        st.cNoticeAt = now
+        if turn % 2 == 1 then st.cNoticeAt = now + 1000 - SLACK end
+    end
+    if now < st.cNoticeAt then return end
+    st.cNoticeAt = now + Chase.NOTICE_MS - SLACK
+    if total >= Chase.MAX then return end
+    local room = Chase.PER_SURVIVOR - Chase.count(rec.id)
+    if room <= 0 then return end
+    local zn, zx, zy, zz, zo = Flee.zombies()
+    if zn == 0 then return end
+
+    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local loud = (st.fleePace or 0) >= 1
+    local r = Chase.noticeRange(loud)
+    local r2 = r * r
+    local testZombie = nil
+    if Chase.test ~= nil then testZombie = Chase.test.zombie end
+    local n, want = 0, Chase.PER_NOTICE
+    for i = 1, zn do
+        if zz[i] == z then
+            local dx, dy = x - zx[i], y - zy[i]
+            local d2 = dx * dx + dy * dy
+            if d2 <= r2 and (n < want or d2 < nD[n]) and slotOf[zo[i]] == nil and zo[i] ~= testZombie then
+                -- keep the nearest few, nearest first
+                local at = n + 1
+                if at > want then at = want end
+                while at > 1 and nD[at - 1] > d2 do
+                    nI[at], nD[at] = nI[at - 1], nD[at - 1]
+                    at = at - 1
+                end
+                nI[at], nD[at] = i, d2
+                if n < want then n = n + 1 end
+            end
+        end
+    end
+
+    local near2 = Chase.NEAR * Chase.NEAR
+    for c = 1, n do
+        if room <= 0 or total >= Chase.MAX then return end
+        if budget <= 0 then
+            st.cNoticeAt = now -- no line checks left this pass: first in line next pass
+            return
+        end
+        local i = nI[c]
+        local zombie = zo[i]
+        -- never pull a zombie off a player: the game is running that chase
+        if zombie:getTarget() == nil then
+            local ok = loud or nD[c] <= near2
+            if not ok then
+                -- the survivor must be in front of the zombie (its front half)
+                local fx = zombie:getDotWithForwardDirection(zx[i] + 1, zy[i])
+                local fy = zombie:getDotWithForwardDirection(zx[i], zy[i] + 1)
+                ok = Flee.inFront(x - zx[i], y - zy[i], fx, fy) > 0
+            end
+            if ok then
+                budget = budget - 1
+                if body:CanSee(zombie) == true and add(zombie, rec, now, nD[c]) then room = room - 1 end
+            end
+        end
+    end
+end
+
+-- Once per watchdog pass. Gives the pass its line-check budget, then looks after
+-- each chasing zombie whose 2 s are up: drop it, or point it at its survivor again.
+-- bodies = record id -> body. With nobody chasing: one compare.
+function Chase.update(now, bodies)
+    budget = Chase.PER_PASS
+    if total == 0 then return end
+    local lose2 = Chase.LOSE_DIST * Chase.LOSE_DIST
+    local reach2 = Chase.REACH * Chase.REACH
+    local pushD2 = Chase.PUSH_DIST * Chase.PUSH_DIST
+    local pushM2 = Chase.PUSH_MOVE * Chase.PUSH_MOVE
+    for s = 1, Chase.MAX do
+        local zombie = cZ[s]
+        if zombie ~= nil and now >= cAt[s] then
+            cAt[s] = now + Chase.POINT_MS - SLACK
+            local body = bodies[cId[s]]
+            if zombie:isDead() or zombie:getCurrentSquare() == nil then
+                drop(s, "the zombie is gone")
+            elseif body == nil or body:getCurrentSquare() == nil or Chase.holds(body) then
+                drop(s, "they are gone")
+            elseif zombie:getTarget() ~= nil then
+                drop(s, "it went for a player")
+            else
+                local zx, zy = zombie:getX(), zombie:getY()
+                local bx, by = body:getX(), body:getY()
+                local d2 = HN.dist2(zx, zy, bx, by)
+                if d2 > lose2 then
+                    drop(s, "too far")
+                else
+                    if body:CanSee(zombie) == true then cSeen[s] = now end
+                    if now - cSeen[s] >= Chase.LOSE_MS then
+                        drop(s, "out of sight too long")
+                    elseif d2 > reach2 then
+                        -- a zombie climbing, thumping a door, eating or on the ground is left alone
+                        local state = zombie:getCurrentStateName()
+                        if state == "ZombieIdleState" or state == "WalkTowardState" or state == "PathFindState" then
+                            -- the push only for one that stood still since the last pointing
+                            -- (its own steps are measured, not the gap: the survivor moves too)
+                            local push = cX[s] ~= nil and d2 > pushD2 and HN.dist2(zx, zy, cX[s], cY[s]) < pushM2
+                            cX[s], cY[s] = zx, zy
+                            Chase.point(zombie, bx, by, body:getZ(), push)
+                        else
+                            cX[s] = nil
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- A new game: no test and no chase carries over.
 function Chase.reset()
     Chase.test = nil
+    for s = 1, Chase.MAX do cZ[s], cId[s], cName[s] = nil, nil, nil end
+    slotOf = {}
+    total = 0
 end
 
 return Chase
