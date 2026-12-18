@@ -704,6 +704,26 @@ function RT.fleeTest(player)
     end
 end
 
+-- Make one real, hostile zombie on a chosen tile (on command only; for testing what
+-- survivors see). Works with no survivor about.
+function RT.zombieHere(x, y, z, player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    x, y, z = math.floor(x), math.floor(y), math.floor(z or 0)
+    local sq = getCell():getGridSquare(x, y, z)
+    if sq == nil then
+        RT.say(player, "Human Nature: that tile isn't loaded")
+        return
+    end
+    local zombie = HN.tryOnce("rt.zombieHere", function()
+        return createZombie(x + 0.5, y + 0.5, z, nil, 0, IsoDirections.S)
+    end)
+    if zombie ~= nil then
+        RT.say(player, "Zombie made at " .. x .. "," .. y)
+        HN.log("made a zombie at " .. x .. "," .. y .. "," .. z)
+    end
+end
+
 -- Sight check (on command only): why the survivor nearest the player does or doesn't
 -- see them. One console line plus text over the player.
 function RT.sightTest(player)
@@ -776,6 +796,7 @@ HN.fleeTest = function() RT.fleeTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
 HN.zombieTest = function() RT.zombieSelfTest(getSpecificPlayer(0)) end
+HN.zombieAt = function(x, y, z) RT.zombieHere(x, y, z, getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)
 

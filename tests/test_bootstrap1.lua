@@ -2185,6 +2185,15 @@ end
     for _, id in ipairs({ "flee.scan", "flee.update", "flee.run", "flee.selfTest", "sense.world" }) do
         H.expect(not HN.disabled[id], id .. " did not fail")
     end
+    -- debug: one zombie on a chosen tile
+    clearZombies()
+    local nZ = #zombieList
+    H.clear()
+    HN.zombieAt(60, 61, 0)
+    local made = zombieList[#zombieList]
+    H.expect(#zombieList == nZ + 1 and st(made).x == 60.5 and st(made).y == 61.5 and st(made).useless == false,
+        "make a zombie here: one real zombie in the middle of that tile")
+    H.expect(H.count("made a zombie at 60,61,0") == 1, "make a zombie here: logged once")
     H.expect(count("BODY_MODDATA") == 0, "no ModData on bodies")
 end)()
 

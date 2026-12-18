@@ -25,6 +25,7 @@ end
 
 local function onSpawn(playerObj) HN.RT.spawnNear(playerObj) end
 local function onWalk(playerObj, sq) HN.RT.walkTo(sq:getX(), sq:getY(), sq:getZ(), playerObj) end
+local function onZombieHere(playerObj, sq) HN.RT.zombieHere(sq:getX(), sq:getY(), sq:getZ(), playerObj) end
 local function onList() HN.RT.list() end
 local function onProbe() HN.moveProbe() end
 local function onRouteMap() HN.routeMap() end
@@ -55,6 +56,7 @@ local function onFill(playerNum, context, worldobjects, test)
         local sq = clickedSquare(worldobjects)
         if sq ~= nil then
             sub:addOption("Send nearest survivor here", playerObj, onWalk, sq)
+            sub:addOption("Make a zombie here", playerObj, onZombieHere, sq)
         end
         sub:addOption("Nearest survivor: over the nearest low fence", playerObj, onFence)
         sub:addOption("Nearest survivor: through the nearest window", playerObj, onWindow)

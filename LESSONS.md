@@ -775,3 +775,25 @@ fy = body:getDotWithForwardDirection(x, y + 1)
 **Proving the tests bite.** In a scratch copy I broke three rules on purpose: see behind you, skip the line check, never forget. Each time several tests went red. A test that stays green when the code is wrong isn't testing.
 
 **Try it.** In `HN_Flee.lua`, change `Flee.CLUMP = 4` to `1` and run the tests. "Three zombies standing together: one line check" fails, because now each zombie is its own clump. Put it back to 4.
+
+---
+
+## 30. Handing a menu click the thing it was clicked on (v0.1.25)
+
+**What we built.** "Make a zombie here" in the debug menu: right-click a tile, pick it, and one zombie appears on that tile. No more guessing where a test zombie will land.
+
+**The idea: extra arguments ride along.** A menu option is a line of text plus a function to call later, when you click. The function needs to know *which tile*. The game's menu lets you pack extra values in when you add the option, and hands them back on the click:
+
+```lua
+sub:addOption("Make a zombie here", playerObj, onZombieHere, sq)
+
+local function onZombieHere(playerObj, sq)
+    HN.RT.zombieHere(sq:getX(), sq:getY(), sq:getZ(), playerObj)
+end
+```
+
+`playerObj` and `sq` are stored with the option. Nothing runs until the click. This is the same trick as "Send nearest survivor here" one line above it, so the new option took two lines.
+
+**Why the menu only passes it on.** The menu file does no work itself. It calls one command in the runtime file, and the console shortcut `HumanNature.zombieAt(x, y, z)` calls the very same one. One place to fix if it's ever wrong.
+
+**Try it.** Right-click a tile 9 tiles in front of a standing survivor and make a zombie. Watch for `sees a zombie` and the walk away.

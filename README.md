@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.24)
+# Human Nature: Bootstrap 2 (v0.1.25)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -50,7 +50,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.24`
+- Loaded: `[HumanNature] loaded v0.1.25`
+- Make a zombie here (v0.1.25, debug menu on a right-clicked tile, or `HumanNature.zombieAt(x, y, z)`): one real zombie on that tile; `[HumanNature] made a zombie at x,y,z`.
 - Seeing zombies (v0.1.24): survivors react only to zombies they know about. Felt within 3 tiles from any side; seen within 30 tiles in front with a clear line (less in the dark, fog and rain; 3/4 at the edge of their view); a clump within 4 tiles of a seen zombie is known with it; remembered 10 s; while fleeing they glance back. Lines: `<name> sees a zombie, N tiles away` / `sees zombies, the nearest N tiles away`, `<name> no longer sees any zombies`, `<name> walks away from N zombie(s) toward x,y` or `runs from ...` (run: nearest within 5 tiles, or zombies on two sides within 10). Standing survivors leave at 10 tiles, walking ones at 6. Not verified in game.
 - Zombie self-test (v0.1.24, debug menu or `HumanNature.zombieTest()`): the nearest survivor needs open ground 6 tiles in front; makes a harmless test zombie, 10 lines `zombie test N ok/FAIL/ERROR: ...`, `ZOMBIE TEST: 10 of 10 OK`, and removes the zombie.
 - Night sight, the rest (v0.1.23, Joe): moonlight (`getClimateMoon`, clouds dim it; unlit night 10 to 30 tiles), movement (edge of view: still 1/2, walking 3/4, running all; in the dark still x0.8, running x1.25; running felt at 6 tiles), the flashlight's pool of light (`<name> notices a light, N tiles away and turns to look`, once per 30 s), muzzle flash and lightning (2.5 s, `(lit by lightning)`; both wake every survivor to look), their own eyes (a survivor in light sees 0.6 as far into the dark), silhouette (`<name> notices your shape against a light`). Fires, car headlights and closed curtains were already covered by the lamp list and the game's line check. Not verified in game.
