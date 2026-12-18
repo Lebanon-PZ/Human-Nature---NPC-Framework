@@ -412,3 +412,21 @@ Two Lua points here:
 **What went wrong.** Nothing yet in game; this is the first step. In the tests, a version that didn't merge the two directions counted the shared door twice. That's exactly the "duplicate route storage" your route cache request warned about.
 
 **Try it.** Stand inside a store in debug mode, right-click, open "Human Nature (debug)" and pick "Room-and-door map of the building I'm in". The console lists every door and window and the two places it joins. Walk around and see if any are missing or wrong.
+
+---
+
+## 18. Build it when it's needed, not just in case (v0.1.13)
+
+**What changed.** In v0.1.12, every walk order asked for the map of the building the survivor stood in, just in case. That meant maps built for survivors who'd never use them: a flee, a spawn walk, a short stroll across one room. Now a building is mapped only when a survivor needs it. From step 2 on, that's the route planner when a walk has to get through a building. Until then, only the debug command builds one.
+
+**The idea: lazy work.** "Lazy" sounds bad, but in game code it's good: don't do work until something needs the answer. Eager work feels free when you write it, because it's one line, but it's paid for every walk order, every survivor, every time. With 40 survivors walking about, "just in case" adds up. Lazy work is paid only by the survivor who needs it, and then the map is kept for everyone after.
+
+**The test that guards it.** One test gives a plain walk order and rebuilds a body (as a load does), waits, and checks that no map was built and nothing is queued:
+
+```lua
+H.expect(RM.maps[77] == nil and not RM.busy(), "no map built for a plain walk order, a rebuilt body or a standing survivor")
+```
+
+If someone later adds "just in case" map building again, this test fails.
+
+**Try it.** In debug mode, spawn a survivor and walk them around inside a store. The console shouldn't show any `[route map] building` line. Then use the debug menu's map command, and it appears.

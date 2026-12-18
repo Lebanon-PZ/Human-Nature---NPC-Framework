@@ -1053,11 +1053,15 @@ RM.update()
 H.expect(RM.maps[88].next == RM.ROOMS_PER_PASS and not RM.maps[88].built, "big building: 4 rooms on the first pass")
 RM.update(); RM.update()
 H.expect(RM.maps[88].built and RM.maps[88].roomCount == 10, "then the rest over the next passes")
--- a walk order from inside a building asks for its map
+-- Joe: build a building only when a survivor needs it. A plain walk order, a body
+-- being rebuilt on load, or a survivor standing about must not build anything.
 RM.reset()
+placePlayer(401, 401) -- (stand by, so the body stays out)
 st(bM).x, st(bM).y = 401.5, 401.5
 HN.Walk.go(bM, recM, HN.RT.walkState(id), 404, 401, 0)
-H.expect(RM.maps[77] ~= nil, "a walk order inside a building queues its map")
+HN.Walk.resume(bM, recM, HN.RT.walkState(id))
+seconds(3)
+H.expect(RM.maps[77] == nil and not RM.busy(), "no map built for a plain walk order, a rebuilt body or a standing survivor")
 -- the console command lists the links
 placePlayer(401, 401)
 H.clear()

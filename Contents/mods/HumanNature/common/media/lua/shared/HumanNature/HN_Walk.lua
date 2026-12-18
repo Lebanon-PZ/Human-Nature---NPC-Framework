@@ -52,7 +52,6 @@
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
 local Move = require "HumanNature/HN_Move"
-local RouteMap = require "HumanNature/HN_RouteMap"
 
 local Walk = {}
 HN.Walk = Walk
@@ -230,9 +229,6 @@ function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
     cancelSmash(body, st)
     Walk.setGoal(rec, x, y, z, viaX, viaY)
     Move.order(rec, st, x, y, z, why)
-    -- step 1 of the room-and-door map: make sure the building it stands in gets mapped
-    -- (a table lookup; the building is built a few rooms per pass in the background)
-    HN.tryOnce("routemap.request", RouteMap.request, body:getCurrentSquare())
     resetProgress(st)
     st.bad = nil
     st.cross = nil

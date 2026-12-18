@@ -26,7 +26,7 @@ Plan like GPS: on a map of rooms and the doors between them, not on every floor 
 
 - The game already knows its buildings: each square has a room, each room has a list of rectangles (RoomDef getRects), each building has its rooms (BuildingDef getRooms). All of these are open to Lua (checked in the 42.23 code).
 - We walk only the **edges** of each room's rectangles and look for a door or window on each edge square. A 6 by 6 room has 24 edge squares, not 36 inside squares.
-- Built when first needed, a few rooms per update so a big building (a mall) never lands in one frame. Kept for the session.
+- Built only when a survivor needs that building (Joe, Dec 17): never at load, never for every survivor or every walk order. A few rooms per update so a big building (a mall) never lands in one frame. Kept for the session.
 
 ## Call rates
 

@@ -13,7 +13,10 @@
 --  * IsoGridSquare:getRoom() -> IsoRoom (nil outside); :getRoomDef() -> RoomDef.
 --  * getDoorTo / getWindowTo between two squares, as HN_Walk uses them.
 --
--- Built from the layout only, nothing saved: read fresh each session (Joe, Dec 17).
+-- Built only when a survivor needs it (Joe, Dec 17): never at load, never for every
+-- survivor or every walk order. The route planner (step 2) asks for a building when a
+-- walk has to get through it; until then only the debug command builds one. Built from
+-- the layout only, nothing saved: read fresh each session (Joe, Dec 17).
 -- Only the edge squares of each room's rectangles are looked at: a 6x6 room has 20
 -- edge squares, each checked toward its outside neighbors. A building is built a few
 -- rooms per brain pass (RouteMap.ROOMS_PER_PASS), so a big one never lands in one frame.
@@ -35,7 +38,8 @@ local function key(ax, ay, bx, by, z)
 end
 
 -- The building map for a square, or nil (outside, or not built yet). Asking for it
--- queues the building if it isn't known. Cheap: two calls and a table lookup.
+-- queues the building if it isn't known. Cheap: two calls and a table lookup. Call it
+-- only where a survivor needs the map, never on load or on every walk order.
 function RouteMap.request(sq)
     if sq == nil then return nil end
     local b = sq:getBuilding()
