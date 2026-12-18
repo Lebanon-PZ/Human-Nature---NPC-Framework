@@ -1011,13 +1011,13 @@ local function makeRoomDef(rid, name, x, y, w, h, bdef)
     local rect = H.java("RoomRect", { getX = function() return x end, getY = function() return y end,
         getW = function() return w end, getH = function() return h end })
     local rd
-    rd = H.java("RoomDef", { getID = function() return rid end, getName = function() return name end,
+    rd = H.java("RoomDef", { getIDString = function() return tostring(rid) end, getName = function() return name end,
         getZ = function() return 0 end, getRects = function() return list({ rect }) end })
     local iso = H.java("IsoRoom", { getRoomDef = function() return rd end })
     return rd, iso
 end
 local bRooms = {}
-local bDef = H.java("BuildingDef", { getID = function() return 77 end, getRooms = function() return list(bRooms) end })
+local bDef = H.java("BuildingDef", { getIDString = function() return "77" end, getRooms = function() return list(bRooms) end })
 local bIso = H.java("IsoBuilding", { getDef = function() return bDef end })
 local rd1, iso1 = makeRoomDef(1, "store1", 400, 400, 3, 3)
 local rd2, iso2 = makeRoomDef(2, "store2", 403, 400, 3, 3)
@@ -1037,22 +1037,22 @@ HN.debug = true
 H.clear()
 ticks(15)
 HN.debug = false
-local m77 = RM.maps[77]
+local m77 = RM.maps["77"]
 H.expect(m77.built and m77.roomCount == 2 and m77.doors == 2 and m77.windows == 1 and m77.outside == 2 and m77.linkCount == 3,
     "map: 2 rooms, 2 doors, 1 window, 2 to the outside (the shared door counted once)")
 H.expect(H.logged("%[route map%] building 77 %(store1%): 2 rooms, 2 doors, 1 windows, 2 to the outside"), "map logged in debug")
 H.expect(RM.request(square(401, 401)) == m77 and not RM.busy(), "built map is handed back, nothing left to do")
 -- a big building is built a few rooms per pass, never all at once
 local bigRooms = {}
-local bigDef = H.java("BuildingDef", { getID = function() return 88 end, getRooms = function() return list(bigRooms) end })
+local bigDef = H.java("BuildingDef", { getIDString = function() return "88" end, getRooms = function() return list(bigRooms) end })
 local bigIso = H.java("IsoBuilding", { getDef = function() return bigDef end })
 for i = 1, 10 do bigRooms[i] = (makeRoomDef(100 + i, "room" .. i, 500 + i * 4, 500, 3, 3)) end
 buildings[key(505, 501)] = bigIso
 RM.request(square(505, 501))
 RM.update()
-H.expect(RM.maps[88].next == RM.ROOMS_PER_PASS and not RM.maps[88].built, "big building: 4 rooms on the first pass")
+H.expect(RM.maps["88"].next == RM.ROOMS_PER_PASS and not RM.maps["88"].built, "big building: 4 rooms on the first pass")
 RM.update(); RM.update()
-H.expect(RM.maps[88].built and RM.maps[88].roomCount == 10, "then the rest over the next passes")
+H.expect(RM.maps["88"].built and RM.maps["88"].roomCount == 10, "then the rest over the next passes")
 -- Joe: build a building only when a survivor needs it. A plain walk order, a body
 -- being rebuilt on load, or a survivor standing about must not build anything.
 RM.reset()
@@ -1060,14 +1060,103 @@ placePlayer(401, 401) -- (stand by, so the body stays out)
 st(bM).x, st(bM).y = 401.5, 401.5
 HN.Walk.go(bM, recM, HN.RT.walkState(id), 404, 401, 0)
 HN.Walk.resume(bM, recM, HN.RT.walkState(id))
-seconds(3)
-H.expect(RM.maps[77] == nil and not RM.busy(), "no map built for a plain walk order, a rebuilt body or a standing survivor")
+ticks(30) -- (walking, not stuck: a stuck walk inside a building does build its map, below)
+H.expect(RM.maps["77"] == nil and not RM.busy(), "no map built for a plain walk order, a rebuilt body or a standing survivor")
 -- the console command lists the links
 placePlayer(401, 401)
 H.clear()
 HN.routeMap()
 H.expect(H.logged("%[route map%]   door 402,401 > 403,401,0: store1 %- store2") and H.logged("window 401,400 > 401,399,0: store1 %- outside"),
     "console lists each door and window and the two places it joins")
+-- Route map step 2: plan over rooms and doors. Joe's v0.1.13 test: shut in a bathroom
+-- (door locked, a barricaded window by the body, a broken window she came in by), goal
+-- in the next room. The look-around never saw the broken window (it leads away from
+-- the goal) and the walk gave up. Layout: bath 600..602 x 600..602, laundry 600..602 x
+-- 603..605, outside to the east. Bath: east windows at y 600 (broken) and y 602
+-- (barricaded), locked east door at y 601. Laundry: broken east window at y 604. No
+-- door between the two rooms.
+local pRooms = {}
+local pDef = H.java("BuildingDef", { getIDString = function() return "99" end, getRooms = function() return list(pRooms) end })
+local pIso = H.java("IsoBuilding", { getDef = function() return pDef end })
+local rdB, isoB = makeRoomDef(11, "bathroom", 600, 600, 3, 3)
+local rdL, isoL = makeRoomDef(12, "laundry", 600, 603, 3, 3)
+pRooms[1], pRooms[2] = rdB, rdL
+for x = 600, 602 do for y = 600, 605 do
+    rooms[key(x, y)] = (y <= 602) and isoB or isoL
+    buildings[key(x, y)] = pIso
+end end
+local bathBroken = makeWindow(602, 600, 603, 600, true); bathBroken.smashed = true
+local bathDoor = makeDoor(602, 601, 603, 601, true)
+local bathBoard = makeWindow(602, 602, 603, 602, false, false, true)
+local laundryBroken = makeWindow(602, 604, 603, 604, true); laundryBroken.smashed = true
+RM.reset()
+placePlayer(601, 601)
+FleeMod2.update = function() end
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 602.5, 602.5
+H.clear()
+local stP2 = HN.RT.walkState(id)
+HN.Walk.goPlanned(bM, recM, stP2, 601, 604, 0)
+H.expect(RM.maps["99"] == nil and not H.logged("plans a way"), "a walk order alone builds no map and plans nothing")
+st(bM).path = nil -- the game's route goes nowhere: stuck
+seconds(4)
+H.expect(RM.maps["99"] ~= nil and RM.maps["99"].built, "stuck inside a building: its map is built")
+H.expect(H.logged("plans a way with 2 stops: window 602,600, then window 602,604"),
+    "plan: out the broken window, back in by the laundry's (the way that leads away from the goal first)")
+H.expect(recM.viaX == 602 and recM.viaY == 600, "first stop: the inside of the bathroom's broken window")
+H.expect(not H.logged("gave up"), "no give-up while the map is being built")
+st(bM).x, st(bM).y = 602.5, 600.5; ticks(15)
+H.expect(recM.viaX == 603 and recM.viaY == 600, "then through it to the outside")
+-- within a tile of the far side but not on it yet (still inside): no new plan yet
+H.clear()
+st(bM).x, st(bM).y = 602.9, 600.5; ticks(15)
+H.expect(recM.viaX == 603 and recM.viaY == 600 and not H.logged("plans a way"), "the next stop waits until the body stands on the far side")
+st(bM).x, st(bM).y = 603.5, 600.5; ticks(15)
+H.expect(H.logged("plans a way with 1 stop: window 602,604"), "outside: the next stop is planned at once, no waiting to get stuck")
+H.expect(recM.viaX == 603 and recM.viaY == 604, "walks along the wall to the outside of the laundry window")
+st(bM).x, st(bM).y = 603.5, 604.5; ticks(15)
+H.expect(recM.viaX == 602 and recM.viaY == 604, "then in through it")
+st(bM).x, st(bM).y = 602.5, 604.5; ticks(15)
+H.expect(recM.viaX == nil and st(bM).path[1] == 601 and st(bM).path[2] == 604, "in the goal's room: straight to the goal")
+st(bM).x, st(bM).y = 601.5, 604.5; ticks(15)
+H.expect(H.logged("arrived at 601,604") and not H.logged("to smash it") and not H.logged("gave up"), "arrives; nothing smashed, no give-up")
+-- the map is known now: the next order plans at once, and a stop that can't be reached
+-- is dropped and the plan repaired. The laundry also gets a closed window: it costs less
+-- than the one with glass in the frame (8 against 12), so it is planned first.
+local laundryW2 = makeWindow(602, 605, 603, 605, false)
+RM.reset()
+RM.request(square(601, 601)); ticks(15)
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 602.5, 602.5
+H.clear()
+HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 601, 604, 0)
+H.expect(H.logged("plans a way with 2 stops: window 602,600, then window 602,605") and recM.viaX == 602 and recM.viaY == 600,
+    "building already mapped: the order is planned at once")
+st(bM).x, st(bM).y = 602.5, 600.5; ticks(15)
+st(bM).x, st(bM).y = 603.5, 600.5; ticks(15)
+H.clear()
+st(bM).path = nil
+seconds(4) -- can't get to the laundry's closed window
+H.expect(H.logged("can't reach the window at 602,605; looking for another way") and H.logged("plans a way with 1 stop: window 602,604"),
+    "a stop that can't be reached is dropped and the way is planned again")
+-- the only way out needs a smash: taken only when there is no other chain
+unset(602, 600, 603, 600)
+local bathLocked = makeWindow(602, 600, 603, 600, true)
+RM.reset()
+RM.request(square(601, 601)); ticks(15)
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 602.5, 602.5
+H.clear()
+HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 601, 604, 0)
+H.expect(H.logged("plans a way with 2 stops: window 602,600") and HN.RT.walkState(id).cross.smash == true,
+    "no way out but a window locked for good: the plan smashes it (last resort)")
+-- same room, or no building at either end: no plan, the look-around stays in charge
+HN.RT.walk[id] = nil
+H.clear()
+HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 600, 600, 0)
+H.expect(not H.logged("plans a way") and recM.viaX == nil, "goal in the same room: nothing to plan")
+unset(602, 600, 603, 600); unset(602, 601, 603, 601); unset(602, 602, 603, 602); unset(602, 604, 603, 604); unset(602, 605, 603, 605)
+FleeMod2.update = fleeUpdate2
 placePlayer(303, 300)
 st(bM).x, st(bM).y = 300.5, 300.5
 HN.Walk.go(bM, recM, HN.RT.walkState(id), 300, 300, 0)

@@ -430,3 +430,35 @@ H.expect(RM.maps[77] == nil and not RM.busy(), "no map built for a plain walk or
 If someone later adds "just in case" map building again, this test fails.
 
 **Try it.** In debug mode, spawn a survivor and walk them around inside a store. The console shouldn't show any `[route map] building` line. Then use the debug menu's map command, and it appears.
+
+---
+
+## 19. Plan over rooms, not toward the goal (v0.1.14)
+
+**What we built.** When a survivor gets stuck, they now plan a way over the room-and-door map from lesson 17: this room, where each of its doors and windows leads (outside counts as a place), and on until the goal's room. Then they walk it one stop at a time.
+
+**What went wrong first.** In your test Mavis was shut in a bathroom: door locked, goal in the laundry next door. The only way was out the broken window she'd come in by, along the wall, and back in. The old look-around had this rule:
+
+```lua
+local helps = HN.dist2(fx, fy, gx, gy) < here
+```
+
+In words: "only count a door or window if its far side is closer to the goal than I am now". The broken window leads *away* from the goal first, so it was thrown out before it was even scored. That's why she never "saw outside". We found it in your console: the window she had just climbed through wasn't in her own "looked within 6 tiles" list.
+
+**The idea: a graph search.** A graph is just places joined by links. Here the places are rooms and the links are doors and windows. The search keeps a list of "cheapest known cost to stand past this link", always takes the cheapest one not finished yet, and from there offers every other link of that room:
+
+```lua
+local nd = d + math.sqrt(HN.dist2(px, py, nx, ny)) + c + 1
+if not nDone[k] and (nDist[k] == nil or nd < nDist[k]) then
+    nDist[k] = nd
+    nPrev[k] = from
+end
+```
+
+`nd` is the cost so far, plus the walk to the next link, plus that link's own cost (door 2, window 8 and so on). `nPrev` remembers where we came from, so at the end we can walk backwards to find the first stop. This is Dijkstra's method, the same thing a GPS does. A step "away" is fine as long as the whole chain is the cheapest.
+
+**Why it's cheap.** A store has tens of doors and windows, not thousands of squares. And it only runs when a walk is stuck or a survivor has just stepped through a stop. Nothing on a timer.
+
+**A second bug hiding in the map.** The game's room ids are huge whole numbers, bigger than a Lua number can hold exactly (your log showed a building id as `1.0696229503631392E16`). Two rooms could round to the same number and be mixed up. The game also gives the id as text (`getIDString()`), which is exact, so the map uses that as its key now. Lesson: a Lua number is only exact up to about 9 million billion.
+
+**Try it.** Send a survivor into a room, close them in, and send them to the next room. The console should say `plans a way with 2 stops: window ..., then window ...`. Change `Walk.COST_GLASS` from 6 to 0 in HN_Walk.lua and see if they pick a different window.

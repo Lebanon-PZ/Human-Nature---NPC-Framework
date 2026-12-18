@@ -3,7 +3,8 @@
 -- two rooms or a room and the outside. Later steps plan routes over it (a few dozen
 -- links instead of thousands of squares) and keep each survivor's own memory of what
 -- they saw (locked doors, boarded windows) in their record. This step builds the map
--- and logs it; walking doesn't use it yet.
+-- and logs it. Step 2 (v0.1.14): RouteMap.plan() picks the cheapest chain of doors and
+-- windows from one room to another, and HN_Walk walks it one stop at a time.
 --
 -- Read from the game (42.23 jar, all exposed to Lua):
 --  * IsoGridSquare:getBuilding() -> IsoBuilding; :getDef() -> BuildingDef with getID()
@@ -12,6 +13,10 @@
 --    RoomRect: getX(), getY(), getW(), getH(); getX2() = x + w, so x2 is one past.
 --  * IsoGridSquare:getRoom() -> IsoRoom (nil outside); :getRoomDef() -> RoomDef.
 --  * getDoorTo / getWindowTo between two squares, as HN_Walk uses them.
+--  * Room and building ids are Java longs, and some are bigger than a Lua number can
+--    hold exactly (v0.1.13 test: a building id logged as 1.0696229503631392E16), so two
+--    rooms could end up with the same number. getIDString() gives the exact id as text;
+--    that is the key used here.
 --
 -- Built only when a survivor needs it (Joe, Dec 17): never at load, never for every
 -- survivor or every walk order. The route planner (step 2) asks for a building when a
@@ -41,23 +46,30 @@ end
 -- queues the building if it isn't known. Cheap: two calls and a table lookup. Call it
 -- only where a survivor needs the map, never on load or on every walk order.
 function RouteMap.request(sq)
-    if sq == nil then return nil end
+    return (RouteMap.mapFor(sq, true))
+end
+
+-- The built map for a square's building (nil outside, or when not built yet), and
+-- whether the square has a building whose map is not built yet. queue: ask for it to
+-- be built (only where a survivor needs it).
+function RouteMap.mapFor(sq, queue)
+    if sq == nil then return nil, false end
     local b = sq:getBuilding()
-    if b == nil then return nil end
+    if b == nil then return nil, false end
     local def = b:getDef()
-    if def == nil then return nil end
-    local id = def:getID()
+    if def == nil then return nil, false end
+    local id = def:getIDString()
     local m = RouteMap.maps[id]
-    if m == nil then
+    if m == nil and queue then
         local rooms = def:getRooms()
-        m = { id = id, def = def, rooms = {}, roomCount = 0, links = {}, linkCount = 0,
+        m = { id = id, def = def, rooms = {}, roomCount = 0, links = {}, linkCount = 0, byRoom = {},
               doors = 0, windows = 0, outside = 0, missing = 0, next = 0, total = rooms:size(),
               built = false, ms = 0, name = nil }
         RouteMap.maps[id] = m
         RouteMap.queue[#RouteMap.queue + 1] = id
     end
-    if m.built then return m end
-    return nil
+    if m ~= nil and m.built then return m, false end
+    return nil, true
 end
 
 -- What links two squares: "door", "window" or nil, and the object.
@@ -75,14 +87,22 @@ local function roomOf(sq)
     if r == nil then return "out" end
     local rd = r:getRoomDef()
     if rd == nil then return "out" end
-    return rd:getID()
+    return rd:getIDString()
 end
+RouteMap.roomOf = roomOf
 
 local function addLink(m, kind, obj, ax, ay, bx, by, z, roomA, roomB)
     local k = key(ax, ay, bx, by, z)
     if m.links[k] ~= nil then return end -- seen from the other room already
-    m.links[k] = { kind = kind, obj = obj, ax = ax, ay = ay, bx = bx, by = by, z = z, a = roomA, b = roomB }
+    local l = { kind = kind, obj = obj, ax = ax, ay = ay, bx = bx, by = by, z = z, a = roomA, b = roomB }
+    m.links[k] = l
     m.linkCount = m.linkCount + 1
+    -- each place's own list of links, for the planner
+    if m.byRoom[roomA] == nil then m.byRoom[roomA] = {} end
+    if m.byRoom[roomB] == nil then m.byRoom[roomB] = {} end
+    local la, lb = m.byRoom[roomA], m.byRoom[roomB]
+    la[#la + 1] = l
+    lb[#lb + 1] = l
     if kind == "door" then m.doors = m.doors + 1 else m.windows = m.windows + 1 end
     if roomA == "out" or roomB == "out" then m.outside = m.outside + 1 end
 end
@@ -91,7 +111,7 @@ end
 local function scanRoom(m, rd)
     local cell = getCell()
     local z = rd:getZ()
-    local rid = rd:getID()
+    local rid = rd:getIDString()
     m.rooms[rid] = { name = rd:getName(), z = z }
     m.roomCount = m.roomCount + 1
     local rects = rd:getRects()
@@ -152,6 +172,101 @@ function RouteMap.update()
     end
 end
 
+-- Step 2: the cheapest chain of doors and windows from (sx, sy) in startRoom to
+-- (gx, gy) in goalRoom, on floor z. Places are rooms plus "out"; m1 and m2 are the
+-- built maps of the two buildings involved (either may be nil, or both the same).
+-- costFn(link, ctx, allowSmash) gives a link's cost in extra tiles as it is right now,
+-- or nil when it can't be used (barricaded, locked, tried already). Walking between two
+-- links of the same place is counted as a straight line (proposal).
+-- Returns the first link to take, its side (0: stand on the a square and cross to b;
+-- 1: the other way), the number of stops, and the chain as text for the log. nil when
+-- there is no chain.
+-- Call rate: only when a walk is ordered or stuck, or a survivor has just crossed a
+-- planned stop. Never on a timer. Cost: each usable link is looked at once per place
+-- it touches; a store has tens of links.
+function RouteMap.plan(m1, m2, startRoom, goalRoom, sx, sy, gx, gy, z, costFn, ctx, allowSmash)
+    local nLink, nSide, nDist, nPrev, nDone = {}, {}, {}, {}, {}
+    local base, costs, count = {}, {}, 0
+    local bestTotal, bestNode = nil, nil
+
+    -- from (px, py) in place R, through every usable link of R
+    local function offer(R, px, py, d, from)
+        for pass = 1, 2 do
+            local m = m1
+            if pass == 2 then m = m2 end
+            local list = nil
+            if m ~= nil and (pass == 1 or m2 ~= m1) then list = m.byRoom[R] end
+            if list ~= nil then
+                for i = 1, #list do
+                    local l = list[i]
+                    if l.z == z and (from == nil or nLink[from] ~= l) then
+                        local c = costs[l]
+                        if c == nil then
+                            c = costFn(l, ctx, allowSmash)
+                            if c == nil then c = false end
+                            costs[l] = c
+                        end
+                        if c ~= false then
+                            local side, nx, ny = 0, l.ax, l.ay
+                            if l.a ~= R then side, nx, ny = 1, l.bx, l.by end
+                            local nd = d + math.sqrt(HN.dist2(px, py, nx, ny)) + c + 1
+                            local b0 = base[l]
+                            if b0 == nil then
+                                b0 = count + 1
+                                base[l] = b0
+                                count = count + 2
+                                nLink[b0], nLink[b0 + 1] = l, l
+                                nSide[b0], nSide[b0 + 1] = 0, 1
+                            end
+                            local k = b0 + side
+                            if not nDone[k] and (nDist[k] == nil or nd < nDist[k]) then
+                                nDist[k] = nd
+                                nPrev[k] = from
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    offer(startRoom, sx, sy, 0, nil)
+    while true do
+        local k, kd = nil, nil
+        for i = 1, count do
+            if not nDone[i] and nDist[i] ~= nil and (kd == nil or nDist[i] < kd) then k, kd = i, nDist[i] end
+        end
+        if k == nil or (bestTotal ~= nil and kd >= bestTotal) then break end
+        nDone[k] = true
+        local l = nLink[k]
+        local R, px, py = l.b, l.bx, l.by -- where this crossing lands
+        if nSide[k] == 1 then R, px, py = l.a, l.ax, l.ay end
+        if R == goalRoom then
+            local total = kd + math.sqrt(HN.dist2(px, py, gx, gy))
+            if bestTotal == nil or total < bestTotal then bestTotal, bestNode = total, k end
+        else
+            offer(R, px, py, kd, k)
+        end
+    end
+    if bestNode == nil then return nil end
+    -- walk the chain back to its first link
+    local chain, hops, first = {}, 0, bestNode
+    local k = bestNode
+    while k ~= nil do
+        hops = hops + 1
+        chain[hops] = k
+        first = k
+        k = nPrev[k]
+    end
+    local text = ""
+    for i = hops, 1, -1 do
+        local l = nLink[chain[i]]
+        if text ~= "" then text = text .. ", then " end
+        text = text .. l.kind .. " " .. l.ax .. "," .. l.ay
+    end
+    return nLink[first], nSide[first], hops, text
+end
+
 function RouteMap.busy()
     return RouteMap.queue[1] ~= nil
 end
@@ -170,7 +285,7 @@ function RouteMap.describe(x, y, z)
         return
     end
     RouteMap.request(sq)
-    local id = sq:getBuilding():getDef():getID()
+    local id = sq:getBuilding():getDef():getIDString()
     local m = RouteMap.maps[id]
     while not m.built do RouteMap.update() end -- on command only: finish it now
     print(HN.TAG .. " [route map] building " .. tostring(id) .. " (" .. tostring(m.name) .. "): " .. m.roomCount ..

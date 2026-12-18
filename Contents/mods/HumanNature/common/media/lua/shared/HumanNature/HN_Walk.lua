@@ -48,10 +48,14 @@
 --    (2r+1)^2 squares, r = 15: 961.
 --  * findDoorRoute() runs only when a spawn or test command asks for it.
 --  * findWayThrough() runs only when a walk is stuck (at most once per 3 s per NPC).
+--  * planHop() (v0.1.14, route map step 2) runs when a walk is stuck, when a survivor
+--    has just stepped through a planned door or window, and on a "send here" order if
+--    the building's map is already built. Never on a timer.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
 local Move = require "HumanNature/HN_Move"
+local RouteMap = require "HumanNature/HN_RouteMap"
 
 local Walk = {}
 HN.Walk = Walk
@@ -235,6 +239,9 @@ function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
     st.picks = 0
     st.used = nil
     st.lastCross = nil
+    st.planned = nil
+    st.farLeg = nil
+    st.mapWait = nil
     st.lastX = body:getX()
     st.lastY = body:getY()
     HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
@@ -474,6 +481,9 @@ local function openDoorsAhead(body, rec, st)
     end
 end
 
+-- Climb states, and the variable that holds how the climb is going.
+local CLIMBS = { ClimbOverFenceState = "ClimbFenceOutcome", ClimbThroughWindowState = "ClimbWindowOutcome" }
+
 -- Every brain pass, for an NPC with a goal. Returns "arrived", "walking" or nil.
 function Walk.step(body, rec, st)
     if st.smash ~= nil then
@@ -483,13 +493,22 @@ function Walk.step(body, rec, st)
     if rec.goalX == nil then return nil end
     if rec.viaX ~= nil then
         -- First leg: walking to the near side of a door.
-        if HN.dist2(body:getX(), body:getY(), rec.viaX + 0.5, rec.viaY + 0.5) <= Walk.ARRIVE_D2
-                and math.floor(body:getZ()) == (rec.viaZ or rec.goalZ) then
+        local there = HN.dist2(body:getX(), body:getY(), rec.viaX + 0.5, rec.viaY + 0.5) <= Walk.ARRIVE_D2
+        if there and st.farLeg then
+            -- Stepping through: "within a tile" is true before the body has crossed
+            -- (v0.1.13 log: the far side "reached" a second before the window climb
+            -- began). The next stop is planned from the far side, so wait until the
+            -- body stands on that square and any climb is over.
+            there = math.floor(body:getX()) == rec.viaX and math.floor(body:getY()) == rec.viaY
+                and CLIMBS[body:getCurrentStateName()] == nil
+        end
+        if there and math.floor(body:getZ()) == (rec.viaZ or rec.goalZ) then
             HN.dlog(Store.fullName(rec) .. " reached the way through at " .. rec.viaX .. "," .. rec.viaY)
             local vx, vy, vz = rec.viaX, rec.viaY, rec.viaZ or rec.goalZ
             rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil
             local cross = st.cross
             st.cross = nil
+            st.farLeg = nil
             if cross ~= nil then
                 local cell = getCell()
                 local obj, kind = closedCrossing(cell:getGridSquare(vx, vy, vz), cell:getGridSquare(cross.x, cross.y, vz))
@@ -499,7 +518,12 @@ function Walk.step(body, rec, st)
                 -- anything a zombie can bang on, so it kept picking the barricade).
                 if obj == nil or st.smash ~= nil or crossingOpen(obj, kind) then
                     rec.viaX, rec.viaY, rec.viaZ = cross.x, cross.y, vz
+                    st.farLeg = true
                 end
+            elseif st.planned then
+                -- through a planned stop: on to the next one (or the goal, when this
+                -- is the goal's room)
+                HN.tryOnce("walk.plan", Walk.planHop, body, rec, st, true)
             end
             if st.smash == nil then HN.tryOnce("walk.doors", openDoorsAhead, body, rec, st) end
             resetProgress(st) -- second leg starts with a clean slate
@@ -522,8 +546,7 @@ end
 
 -- Once a second: if the body has not moved for STUCK_SECONDS, open any door next to
 -- it and re-path; give up after MAX_RETRIES.
--- Climb states, and the variable that holds how the climb is going.
-local CLIMBS = { ClimbOverFenceState = "ClimbFenceOutcome", ClimbThroughWindowState = "ClimbWindowOutcome" }
+-- (CLIMBS, the climb states, is declared above Walk.step.)
 
 -- A climb is slow and the body barely moves, so it is not "stuck" (v0.2.1 test: stuck
 -- retries fired mid-climb and each one sent a new walk order into the climb). The
@@ -599,6 +622,7 @@ function Walk.progress(body, rec, st)
             end
             rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil
             st.cross = nil
+            st.farLeg = nil
         end
         if rec.viaX == nil then HN.tryOnce("walk.wayThrough", Walk.pickWayThrough, body, rec, st) end
     end
@@ -769,6 +793,96 @@ function Walk.findWayThrough(body, rec, st, radius, seen)
     return bnx, bny, bfx, bfy, bkind, bobj, bcost, bzeds, bopen
 end
 
+-- Route map step 2 (v0.1.14). Joe's v0.1.13 test: a survivor shut in a bathroom whose
+-- door was locked went round and round and gave up. The look-around below only counts a
+-- door or window whose far side is closer to the goal, so the broken window she had
+-- climbed in by (which leads away from the goal, outside) was never looked at: "they
+-- refuse to see outside". The plan below works on rooms instead: this room, the places
+-- its doors and windows lead to (the outside is a place too), and so on to the goal's
+-- room. Out a window, along the wall and back in by another is just a chain of 2.
+--
+-- What one door or window costs right now, in extra tiles, or nil when it can't be used.
+-- The object is read fresh from its two squares (the one kept in the map may be from a
+-- part of the world that was unloaded and loaded again). Leaves what it found on the
+-- link (live, liveKind, smash, open) for planHop.
+local function linkCost(l, st, allowSmash)
+    local cell = getCell()
+    local a, b = cell:getGridSquare(l.ax, l.ay, l.z), cell:getGridSquare(l.bx, l.by, l.z)
+    if a == nil or b == nil then return nil end
+    local obj, kind = asDoor(a:getDoorTo(b)), "door"
+    if obj == nil then obj, kind = a:getWindowTo(b), "window" end
+    if obj == nil then return nil end
+    if st.bad ~= nil and st.bad[obj] then return nil end
+    local cost
+    l.live, l.liveKind, l.smash, l.open = obj, kind, false, false
+    if kind == "door" then
+        if obj:IsOpen() then
+            cost, l.open = Walk.COST_OPEN_DOOR, true
+        elseif routeDoor(obj, a, b) then
+            cost = Walk.COST_DOOR
+        else
+            return nil
+        end
+    elseif obj:isBarricaded() then
+        return nil
+    elseif obj:IsOpen() or obj:isDestroyed() then
+        cost, l.open = Walk.COST_OPEN_WINDOW, true
+        if obj:isDestroyed() and not obj:isGlassRemoved() then cost = cost + Walk.COST_GLASS end
+    elseif routeWindow(obj) then
+        cost = Walk.COST_WINDOW
+    elseif smashable(obj) then
+        if not allowSmash then return nil end
+        cost = Walk.smashCost(l.ax, l.ay, l.z)
+        l.smash = true
+    else
+        return nil
+    end
+    local uses = st.used ~= nil and st.used[obj] or 0
+    if uses > 0 then cost = cost + Walk.COST_REUSE * uses end
+    if obj == st.lastCross then cost = cost + Walk.COST_BACK end
+    return cost
+end
+
+-- Plans the way from the survivor's room to the goal's room and sets the first stop as
+-- the via point. queue: ask for a missing building map to be built (only when stuck).
+-- Returns true (a stop is set), "wait" (a map is still being built) or false (same
+-- room, no buildings, another floor, or no chain: the look-around takes over).
+function Walk.planHop(body, rec, st, queue)
+    if rec.goalX == nil then return false end
+    local bsq = body:getCurrentSquare()
+    local z = math.floor(body:getZ())
+    if bsq == nil or rec.goalZ ~= z then return false end
+    local gsq = getCell():getGridSquare(rec.goalX, rec.goalY, z)
+    if gsq == nil then return false end
+    local m1, w1 = RouteMap.mapFor(bsq, queue)
+    local m2, w2 = RouteMap.mapFor(gsq, queue)
+    if w1 or w2 then return "wait" end
+    if m1 == nil and m2 == nil then return false end -- open ground at both ends
+    local startRoom, goalRoom = RouteMap.roomOf(bsq), RouteMap.roomOf(gsq)
+    if startRoom == goalRoom then return false end
+    local bx, by = math.floor(body:getX()), math.floor(body:getY())
+    -- smashing is the last resort (plan): only when there is no chain without one
+    local l, side, hops, text = RouteMap.plan(m1, m2, startRoom, goalRoom, bx, by, rec.goalX, rec.goalY, z, linkCost, st, false)
+    if l == nil then
+        l, side, hops, text = RouteMap.plan(m1, m2, startRoom, goalRoom, bx, by, rec.goalX, rec.goalY, z, linkCost, st, true)
+    end
+    if l == nil then return false end
+    local nx, ny, fx, fy = l.ax, l.ay, l.bx, l.by
+    if side == 1 then nx, ny, fx, fy = l.bx, l.by, l.ax, l.ay end
+    local obj = l.live
+    rec.viaX, rec.viaY, rec.viaZ = nx, ny, z
+    st.cross = { x = fx, y = fy, kind = l.liveKind, obj = obj, smash = l.smash, open = l.open }
+    st.farLeg = nil
+    if st.used == nil then st.used = {} end
+    st.used[obj] = (st.used[obj] or 0) + 1
+    st.lastCross = obj
+    st.planned = true
+    local stops = " stops: "
+    if hops == 1 then stops = " stop: " end
+    HN.log(Store.fullName(rec) .. " plans a way with " .. hops .. stops .. text)
+    return true
+end
+
 -- Stuck: walk to the near side of another way through first. Returns true if found.
 function Walk.pickWayThrough(body, rec, st)
     st.picks = (st.picks or 0) + 1
@@ -779,6 +893,20 @@ function Walk.pickWayThrough(body, rec, st)
         stop(rec)
         return false
     end
+    -- rooms and doors first (route map); the look-around below is the fallback
+    local planned = Walk.planHop(body, rec, st, true)
+    if planned == "wait" then
+        -- the building's map is being built (a few rooms per pass): this stuck event
+        -- doesn't count, the next one plans
+        st.picks = st.picks - 1
+        if st.retries > 0 then st.retries = st.retries - 1 end
+        if not st.mapWait then
+            st.mapWait = true
+            HN.dlog(Store.fullName(rec) .. " is working out the building's rooms and doors")
+        end
+        return false
+    end
+    if planned then return true end
     local seen = nil
     if HN.debug then seen = {} end
     local nx, ny, fx, fy, kind, obj, cost, zeds, open = Walk.findWayThrough(body, rec, st, Walk.WAY_RADIUS, seen)
@@ -809,10 +937,15 @@ function Walk.pickWayThrough(body, rec, st)
     return true
 end
 
--- A "send here" order. The game finds the route; a stuck walk then looks for another
--- way through (above).
+-- A "send here" order. The game finds the route; a stuck walk then plans over the
+-- room-and-door map, or looks for another way through (above).
 function Walk.goPlanned(body, rec, st, x, y, z)
     Walk.go(body, rec, st, x, y, z, nil, nil, "send here")
+    -- A building already mapped this session: plan now instead of after a first stuck
+    -- (a table lookup when it isn't; nothing is built here: Joe, Dec 17).
+    if HN.tryOnce("walk.plan", Walk.planHop, body, rec, st, false) == true then
+        HN.tryOnce("walk.path", issuePath, body, rec, st)
+    end
 end
 
 -- For later programs (plan: hostile survivors breaking into a base): smash this window

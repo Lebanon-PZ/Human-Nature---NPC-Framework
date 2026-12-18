@@ -66,3 +66,9 @@ Paste this into a new session to restore context. Project: Human Nature, Joe's P
 - Open from the plan: tall fences (needs a tall-fence climb animation on the body), fence worth-it check, group moves, danger-aware routes, far travel handoff.
 - Later ideas from Joe: glass removal as an action; loot-against-risk choice for smashing.
 - Known limits: `findWayThrough` looks only within 6 tiles and uses straight-line distance; long multi-room routes need the route map. A full test pass of Bootstrap 1 and 2 is still the first milestone.
+
+## 5. Update, Dec 17 (v0.1.14)
+
+- Joe's v0.1.13 test: survivor shut in a bathroom (door locked) looped and gave up. Cause: the look-around drops any door or window whose far side isn't closer to the goal, so the broken window to the outside was never considered.
+- v0.1.14 = route map step 2: a stuck walk plans over rooms and doors (`RouteMap.plan`, `Walk.planHop`), walks stop by stop, replans from each new room, drops stops it can't reach. Map built on first stuck in a building; rooms keyed by `getIDString()` (numeric ids overflow Lua numbers). Look-around stays as fallback.
+- Tests 223/223. Not yet tested in game: v0.1.14. 10 commits wait to be pushed.
