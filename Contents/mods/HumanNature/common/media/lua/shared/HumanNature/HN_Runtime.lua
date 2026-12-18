@@ -694,6 +694,21 @@ function RT.fleeTest(player)
     end
 end
 
+-- Sight check (on command only): why the survivor nearest the player does or doesn't
+-- see them. One console line plus text over the player.
+function RT.sightTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Human Nature: no survivor nearby")
+        return
+    end
+    local line = HN.tryOnce("sense.explain", Sense.explain, RT.bodies[id], Store.get(id), RT.walkState(id), player)
+    if line ~= nil then RT.say(player, line) end
+end
+
 -- Console shortcuts: HumanNature.spawn(), .list(), .walkTo(x, y, z), .removeAll()
 HN.spawn = function() return RT.spawnNear(getSpecificPlayer(0)) end
 HN.list = RT.list
@@ -716,6 +731,7 @@ HN.overFence = function() RT.routeTest("fence", getSpecificPlayer(0)) end
 HN.throughWindow = function() RT.routeTest("window", getSpecificPlayer(0)) end
 HN.takeStairs = function() RT.routeTest("stairs", getSpecificPlayer(0)) end
 HN.fleeTest = function() RT.fleeTest(getSpecificPlayer(0)) end
+HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)
 

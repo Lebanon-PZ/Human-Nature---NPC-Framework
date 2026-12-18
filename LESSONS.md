@@ -501,3 +501,25 @@ end
 **Not checked in game yet.** The tests fake the game. Whether the body turns smoothly, and whether 20 tiles feels right, only your game can say.
 
 **Try it.** In `HN_Sense.lua`, change `Sense.NEAR = 3` to `Sense.NEAR = 0`. Now you can walk right up behind a survivor and they never notice. Put it back to 3 after.
+
+---
+
+## 21. A silent "no" is a bug too (v0.1.16)
+
+**What happened.** You tested v0.1.15 and nothing happened. Your console showed the mod loaded, three survivors had bodies, one stood a few tiles from you for a minute, and there was no error. And no `notices you` line either. So the code ran and one of its checks kept saying "no". The log couldn't tell me which one.
+
+**The idea: make every "no" able to explain itself.** The sight code is a chain of checks. In v0.1.15 a "no" just returned, quietly. That's fast, and right for code that runs every second, but it leaves you blind when something's off. So there's now a second function that runs only when you ask. It walks the same checks and writes each answer down:
+
+```lua
+local okC, clear = pcall(function() return body:CanSee(playerObj) end)
+if not okC then out = out .. "; line call FAILED"
+else out = out .. "; line clear " .. tostring(clear) end
+```
+
+`pcall` runs a function and catches an error instead of stopping. It hands back two things: `okC` (did it work?) and the answer. So one line of console tells us if the game call broke, said yes, or said no.
+
+**Two functions, on purpose.** The fast one (`Sense.update`) stays quiet and cheap: it runs all the time. The slow, chatty one (`Sense.explain`) builds a long string, which is wasteful, so it runs only from the debug menu. Never put the chatty one on a timer.
+
+**My best guess at the cause.** The Invisible debug cheat. The sight code skips a player who has it on, and it did so without a word. Now it says so once: `would notice you, but you are invisible`. It's a guess until your next log shows it.
+
+**Try it.** Right-click, Human Nature (debug), "Sight check". Read the line. Then walk behind the survivor, more than 3 tiles away, and run it again: `you are behind`.

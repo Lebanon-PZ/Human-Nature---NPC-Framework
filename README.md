@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.15)
+# Human Nature: Bootstrap 2 (v0.1.16)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -49,7 +49,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.15`
+- Loaded: `[HumanNature] loaded v0.1.16`
+- Sight check (v0.1.16, debug menu or `HumanNature.sightCheck()`): `[HumanNature] <name> sight check: N tiles away (limit 20); floors apart N (limit 1); you are in front (N of 100); you invisible false; line clear true; sees you now true`. With the Invisible debug cheat on: `<name> would notice you, but you are invisible (debug cheat). Turn Invisible off to be seen`, once a session.
 - Sight (v0.1.15): `[HumanNature] <name> notices you, N tiles away and turns to look` (or `, but keeps walking` / `, but keeps running`); `[HumanNature] <name> loses sight of you` after 5 s unseen. In debug mode the same text shows over your character.
 - Running: `[HumanNature] running (single player, debug tools true)`
 - Spawn: `[HumanNature] spawned <name> (n1, ...) at x,y,z; walking via x,y through the door at ...`

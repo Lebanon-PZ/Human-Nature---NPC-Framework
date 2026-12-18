@@ -50,6 +50,7 @@ Sense.TURN_MOVE = 0.5     -- turn again only when the player moved this many til
 local SLACK = 100         -- ms; so "every 2 s" lands on every 2nd watchdog pass
 
 local turn = 0            -- hands out odd and even starts (staggering)
+local toldInvisible = false -- the "you are invisible" note is given once a session
 
 -- Runs only on a change. Console line always; text over the player in debug mode, so
 -- a test doesn't need the console open.
@@ -92,9 +93,15 @@ function Sense.update(body, rec, st, now, P)
                 if closestD2 == nil or d2 < closestD2 then closestD2 = d2 end
                 if (seenD2 == nil or d2 < seenD2)
                         and (d2 <= near2 or body:getDotWithForwardDirection(P.x[i], P.y[i]) >= Sense.CONE_DOT)
-                        and not P.obj[i]:isInvisible()
                         and body:CanSee(P.obj[i]) then
-                    seen, seenD2 = i, d2
+                    if not P.obj[i]:isInvisible() then
+                        seen, seenD2 = i, d2
+                    elseif not toldInvisible then
+                        -- v0.1.16: say why nothing happens instead of staying silent
+                        toldInvisible = true
+                        note(P.obj[i], Store.fullName(rec) .. " would notice you, but you are invisible " ..
+                            "(debug cheat). Turn Invisible off to be seen")
+                    end
                 end
             end
         end
@@ -139,6 +146,36 @@ function Sense.update(body, rec, st, now, P)
     else
         st.senseAt = now + Sense.FAR_MS - SLACK
     end
+end
+
+-- Debug command only (never on a timer): every sight check for one survivor and one
+-- player, each answer spelled out, so the console says which check said no. Each
+-- engine call is tried by itself; a call that fails is named instead of hidden.
+function Sense.explain(body, rec, st, playerObj)
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local tx, ty, tz = playerObj:getX(), playerObj:getY(), math.floor(playerObj:getZ())
+    local d = math.sqrt(HN.dist2(bx, by, tx, ty))
+    local out = Store.fullName(rec) .. " sight check: " .. HN.round(d) .. " tiles away (limit " .. Sense.RANGE .. ")"
+    out = out .. "; floors apart " .. math.abs(tz - bz) .. " (limit 1)"
+    local ok, dot = pcall(function() return body:getDotWithForwardDirection(tx, ty) end)
+    if not ok then
+        out = out .. "; facing call FAILED"
+    elseif d <= Sense.NEAR then
+        out = out .. "; within " .. Sense.NEAR .. " tiles, so facing doesn't matter"
+    else
+        local side = "behind"
+        if dot >= Sense.CONE_DOT then side = "in front" end
+        out = out .. "; you are " .. side .. " (" .. math.floor(dot * 100 + 0.5) .. " of 100)"
+    end
+    local okI, inv = pcall(function() return playerObj:isInvisible() end)
+    if not okI then out = out .. "; invisible call FAILED"
+    else out = out .. "; you invisible " .. tostring(inv) end
+    local okC, clear = pcall(function() return body:CanSee(playerObj) end)
+    if not okC then out = out .. "; line call FAILED"
+    else out = out .. "; line clear " .. tostring(clear) end
+    out = out .. "; sees you now " .. tostring(st.seesPlayer == true)
+    if HN.disabled["sense.update"] then out = out .. "; SIGHT IS SWITCHED OFF after an error this session" end
+    return out
 end
 
 return Sense

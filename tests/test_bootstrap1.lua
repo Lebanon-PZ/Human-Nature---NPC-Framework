@@ -1409,7 +1409,12 @@ do
     placePlayer(50.5, 55.5)
     playerInvisible = true
     seconds(4)
-    H.expect(ws.seesPlayer == false and count("CanSee") == 0, "invisible player: not noticed, no line check")
+    H.expect(ws.seesPlayer == false, "invisible player: not noticed")
+    H.expect(H.count("would notice you, but you are invisible") == 1, "invisible player: the reason is logged, once")
+    H.clear()
+    HN.sightCheck()
+    H.expect(H.logged("sight check: 5 tiles away %(limit 20%); floors apart 0 %(limit 1%); you are in front %(100 of 100%); you invisible true; line clear true; sees you now false"),
+        "sight check command spells out every answer")
     playerInvisible = false
     seconds(2)
     H.expect(ws.seesPlayer == true, "visible again: noticed")
