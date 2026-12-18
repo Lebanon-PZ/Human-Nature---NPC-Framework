@@ -88,11 +88,11 @@ Settled (Joe):
 - **What a hit does: the same as the game does to a player.** A bite always infects. A scratch or a laceration infects by chance. Joe remembers the scratch chance as about 12%; the exact chances will be read from the game's own code when this is built, so survivors and players get the same odds.
 - **Death: they turn.** An infected survivor who dies gets back up as a zombie, following the same sandbox settings that decide it for the player: how the infection spreads (Transmission), how long it takes to kill (Mortality) and how long until they rise (Reanimate). If the world is set to "no infection", survivors don't get infected either.
 - **Players and survivors are targeted equally.** No preference. A zombie goes for whichever it notices. One rule stays, for safety: we never pull a zombie off a player it is already chasing, because the game itself is running that chase.
+- **Bites switch on only once survivors can fight back.** Until then zombies notice and follow survivors but never hurt them. So step 2 (the hit) waits for the fighting stage; step 1 and the survivor-side rules go ahead.
 - **Sprinters come after chasing** (see perception-plan.md).
 
 Still open:
 
-- **When do bites switch on?** Survivors can't fight yet. Once zombies can bite, a survivor who gets caught can only run; if they're cornered they will be bitten, die and turn. Choices: bites on as soon as they're built; or followed-but-never-bitten until survivors can fight; or a sandbox setting so you can flip it.
 - **The numbers:** notice at 10 tiles by day and 6 at night, give up after 10 s or 20 tiles, 8 per survivor, 40 in all.
 
 ## Order I'd build in
@@ -100,4 +100,4 @@ Still open:
 1. The step 1 self-test alone (make a zombie, point it, see if it comes). One small build, and it tells us if the plan holds. (Built in v0.1.29 as the "Chase test" button. Waiting for the answer from a real game.)
 2. Step 1 in full.
 3. Time-to-reach pace and sprinter rules on the survivor's side.
-4. Step 2, once your calls are in.
+4. Step 2 (the hit, infection and turning), after survivors can fight back.
