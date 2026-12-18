@@ -15,7 +15,13 @@ Joe's standalone Project Zomboid Build 42 NPC mod, replacing his use of A-Life. 
 - Explain things to Joe simply and briefly.
 
 ## Git
-- Every finished change or step forward gets its own local commit, made right away. Use a short plain-words message saying what changed and why. Stage files by exact path only.
+- Every finished change or step forward gets its own local commit, made right away. Stage files by exact path only.
+- Commit messages are public. Joe's call, 2026-12-18: assume players will read them, and maybe The Indie Stone. Write them for a player, like a patch note.
+  - First line: the version, then what a player will notice in game. Example: "v0.1.23: survivors notice your flashlight, gunfire flashes and lightning at night".
+  - Body: a few plain lines on what changed in play and any effect on performance. Say plainly if it has not been tested in game yet.
+  - Leave out: Joe's name, our test sessions and chat, file and function names, engine class names, and how the tests are built. Those go in LESSONS.md or code comments.
+  - Never mention other NPC mods or the private reference repo.
+  - Keep it honest and modest: no hype, no promises about features that aren't built.
 - Don't push after each commit. Push to GitHub only at a milestone (a bootstrap or stage done and tested in game), and only after Joe says OK.
 - In each report, one line: what was committed, and how many commits are waiting to be pushed.
 
