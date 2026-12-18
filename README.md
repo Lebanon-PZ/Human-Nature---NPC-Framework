@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.28)
+# Human Nature: Bootstrap 2 (v0.1.29)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -51,7 +51,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.28`
+- Loaded: `[HumanNature] loaded v0.1.29`
+- Chase test (v0.1.29, test window button or `HumanNature.chaseTest()`): makes one real zombie 8 tiles in front of the nearest survivor, points it at them every 2 s with the game's walk-to-noise call, and after 6 s says `CHASE TEST OK: the zombie came N tiles closer to <name> (from A to B tiles, pointed N times, it was in <state>, going for a player: true/false)` or `CHASE TEST FAIL: ...`, then removes the zombie. Use the Invisible cheat or stand 20 tiles off so the zombie doesn't hunt you instead. Design: chasing-plan.md. Not verified in game: this test is the check.
 - Sprint (v0.1.28): pace is walk, run or sprint. Sprint within 3 tiles or zombies on three sides; run within 4.5 or on two sides; a sprint is held until the nearest is 6.5 tiles off and a run until 9, then 2 s more, one step down at a time. Lines: `<name> sprints from N zombie(s) toward x,y`, `<name> is cornered and tries another way` (fleeing with a zombie close and under 1 tile gained in 3 s). New animation rule `HN_HumanSprint.xml` (the player's sprint). The zombie self-test is now 12 steps: `ZOMBIE TEST: 12 of 12 OK`. No sprint limit yet. Not verified in game: that the sprint animation moves a body at sprint speed.
 - Calmer around zombies (v0.1.27, Joe's test of v0.1.24): standing survivors leave at 7 tiles (was 10), walking ones at 5 (was 6); they run within 3 tiles (was 5) or with zombies on two sides within 6 (was 10); a seen zombie is remembered 20 s (was 10); a survivor who stops after getting away turns to face where the zombies were. These replace the numbers in the v0.1.24 note below. Not verified in game.
 - Test window (v0.1.26): with Debug tools on, press K for a floating window with every test command as a button. Change the key in Options, Mods tab, "Human Nature". "Send nearest survivor to a tile" and "Make zombies on tiles" arm a tile cursor: click the ground (the zombie one stays armed; right-click stops). The right-click menu now has only "Open the test window", "Send nearest survivor here" and "Make a zombie here". A broken button logs `win.<name> failed, disabled for this session` once. Tests: `lua5.1 tests/test_testwindow.lua`. Not verified in game.

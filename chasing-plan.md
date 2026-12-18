@@ -97,7 +97,7 @@ Still open:
 
 ## Order I'd build in
 
-1. The step 1 self-test alone (make a zombie, point it, see if it comes). One small build, and it tells us if the plan holds.
+1. The step 1 self-test alone (make a zombie, point it, see if it comes). One small build, and it tells us if the plan holds. (Built in v0.1.29 as the "Chase test" button. Waiting for the answer from a real game.)
 2. Step 1 in full.
 3. Time-to-reach pace and sprinter rules on the survivor's side.
 4. Step 2, once your calls are in.

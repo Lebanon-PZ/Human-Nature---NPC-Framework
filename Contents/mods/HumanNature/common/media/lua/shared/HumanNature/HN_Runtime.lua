@@ -52,6 +52,7 @@ local Flee = require "HumanNature/HN_Flee"
 local Move = require "HumanNature/HN_Move"
 local RouteMap = require "HumanNature/HN_RouteMap"
 local Sense = require "HumanNature/HN_Sense"
+local Chase = require "HumanNature/HN_Chase"
 
 local RT = {}
 HN.RT = RT
@@ -341,6 +342,8 @@ local function watchdog()
     local built = RT.settling() -- true = build nothing this pass
     local now = getTimestampMs()
     Move.minute(now)
+    -- the chase test, only while one is running (debug command; see HN_Chase.lua)
+    if Chase.test ~= nil then HN.tryOnce("chase.test", Chase.testStep, now) end
     local anyBody = false
     for _ in pairs(RT.bodies) do anyBody = true break end
     if anyBody then HN.tryOnce("flee.scan", Flee.scan) end
@@ -477,6 +480,7 @@ local function onInitGlobalModData(isNewGame)
 end
 
 local function onGameStart()
+    Chase.reset()
     HN.readSettings()
     if not storeTried then onInitGlobalModData(false) end
     if not HN.enabled then
@@ -755,6 +759,25 @@ function RT.sightSelfTest(player)
     RT.say(player, lines[#lines])
 end
 
+-- Chase test (on command only): does a zombie walk to a survivor when pointed at
+-- them? Takes 6 s; the answer comes as text over the player and a console line.
+function RT.chaseTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Human Nature: no survivor nearby")
+        return
+    end
+    if HN.disabled["chase.test"] or HN.disabled["chase.testStart"] then
+        RT.say(player, "Chase test failed earlier and is off for this session (see the console)")
+        return
+    end
+    local function say(text) RT.say(player, text) end
+    HN.tryOnce("chase.testStart", Chase.testStart, RT.bodies[id], Store.get(id), getTimestampMs(), say)
+end
+
 -- Zombie self-test (on command only): one person, one click. See Flee.selfTest.
 function RT.zombieSelfTest(player)
     if not needActive() then return end
@@ -796,6 +819,7 @@ HN.fleeTest = function() RT.fleeTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
 HN.zombieTest = function() RT.zombieSelfTest(getSpecificPlayer(0)) end
+HN.chaseTest = function() RT.chaseTest(getSpecificPlayer(0)) end
 HN.zombieAt = function(x, y, z) RT.zombieHere(x, y, z, getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)

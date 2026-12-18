@@ -912,3 +912,34 @@ Everything that wants to sprint asks it first. When stats arrive, only this func
 **What went wrong.** A crash on the first run: `attempt to compare number with nil`. A survivor who had only ever walked had no pace stored yet, and the code asked "is nil at least 2?". Lua won't compare nothing with a number. The fix is the `or 0` habit: `local p = st.fleePace or 0`. And one test expected "runs from 2 zombies" when the survivor honestly only knew of one: the other was behind them until they turned to leave. The test was wrong, not the game.
 
 **Try it.** Set `Flee.SPRINT_OUT = 3` (same as the way in) and run the tests. "3.1 tiles: ... a sprint is held" fails. That failing test is the flicker.
+
+---
+
+## 34. A job that takes six seconds, done one second at a time (v0.1.29)
+
+**What we built.** A "Chase test" button. It makes a zombie in front of a survivor, points it at them, waits six seconds, and tells you whether it came. The whole chasing design depends on that answer, so we ask the real game before building anything on it.
+
+**The idea: you can't wait in the game.** In a normal program you might write "do this, wait 6 seconds, check". In the game there is no "wait": if our code stopped for 6 seconds, the game would freeze for 6 seconds. Code has to finish in a blink and come back later.
+
+So the test writes itself a note and leaves:
+
+```lua
+Chase.test = { zombie = zombie, body = body, name = Store.fullName(rec), say = say,
+               startAt = now, pointAt = now, startD = d, points = 0 }
+```
+
+The once-a-second watchdog (lesson 3) then looks for a note:
+
+```lua
+if Chase.test ~= nil then HN.tryOnce("chase.test", Chase.testStep, now) end
+```
+
+Each second, `testStep` reads the note, does one small thing (point the zombie again, or give the verdict), and leaves again. When the test ends, the note is thrown away: `Chase.test = nil`. With no note, that line costs one "is it nil?" check and nothing else. This note-and-come-back pattern is how nearly everything slow is done in a game. A survivor's walk works the same way.
+
+**Guarding the awkward endings.** A test that lasts 6 seconds can be interrupted. The zombie can die. The survivor can leave. You can click the button twice. You can load another save. Each of those has its own line in the code and its own test, because a note left behind forever would block the button for good.
+
+**What went wrong.** Two things, both about text, not logic.
+- Lua read `end)()` on one line and `(function()` on the next as one long call and refused the file ("ambiguous syntax"). A semicolon after the first one fixes it. Lua almost never needs semicolons; this is the one place it does.
+- Some of the mod's files use Windows line ends and some don't, so my first scripted edit to one file found nothing to change and stopped. Nothing was half-done, because the script checks every piece is there before it writes.
+
+**Try it.** Turn the Invisible cheat on, spawn a survivor, open the test window (K) and click "Chase test: does a zombie come?". In six seconds you get OK or FAIL over your head. Either answer is useful.

@@ -249,6 +249,7 @@ local function makeZombie(x, y, z)
         getEmitter = function() return H.java("CharacterSoundEmitter", {
             playSoundImpl = function(_, name) bump("sound:" .. name); return 1 end }) end,
         isFakeDead = function() return false end,
+        pathToSound = function(_, sx, sy, sz) bump("pathToSound"); s.sound = { sx, sy, sz } end,
         isOutside = function() return rooms[key(math.floor(s.x), math.floor(s.y), math.floor(s.z))] == nil end,
         setDressInRandomOutfit = function(_, v) s.dressRandom = v end,
         setNoTeeth = function(_, v) s.noTeeth = v end, isNoTeeth = function() return s.noTeeth == true end,
@@ -405,7 +406,7 @@ function zpopSpawnTimeToZero() bump("zpop") end
 SandboxVars = { Zombies = 6, HumanNature = { Enabled = true, Debug = true } }
 
 local MODS = { "HumanNature/HN_Core", "HumanNature/HN_Store", "HumanNature/HN_Look",
-               "HumanNature/HN_Body", "HumanNature/HN_Move", "HumanNature/HN_RouteMap", "HumanNature/HN_Walk", "HumanNature/HN_Sense", "HumanNature/HN_Flee", "HumanNature/HN_Runtime",
+               "HumanNature/HN_Body", "HumanNature/HN_Move", "HumanNature/HN_RouteMap", "HumanNature/HN_Walk", "HumanNature/HN_Sense", "HumanNature/HN_Flee", "HumanNature/HN_Chase", "HumanNature/HN_Runtime",
                "HumanNature/HN_Tests" }
 local function startSession()
     for k in pairs(handlers) do handlers[k] = nil end
@@ -2262,6 +2263,92 @@ end
         "make a zombie here: one real zombie in the middle of that tile")
     H.expect(H.count("made a zombie at 60,61,0") == 1, "make a zombie here: logged once")
     H.expect(count("BODY_MODDATA") == 0, "no ModData on bodies")
+end)(); -- (the semicolon keeps Lua from reading the next "(function" as a call on this result)
+
+---------------------------------------------------------------------------
+-- 14. Chasing, first test: does a zombie come when pointed? (HN_Chase)
+---------------------------------------------------------------------------
+(function()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    placePlayer(50.5, 30.5) -- 20 tiles behind the survivor
+    HN = startSession()
+    local C = HN.Chase
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec)
+    HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    local name = HN.Store.fullName(rec)
+    seconds(2)
+    st(body).fwd = { 0, 1 }
+    local FleeM = package.loaded["HumanNature/HN_Flee"]
+    local realFlee = FleeM.update
+    FleeM.update = function() end -- (the survivor stands still for this test)
+    local function testZombie()
+        for _, z in ipairs(zombieList) do if not st(z).vars.HumanNature then return z end end
+    end
+
+    -- the zombie comes: OK
+    local before = #zombieList
+    H.clear(); calls.pathToSound = 0
+    HN.chaseTest()
+    local z = testZombie()
+    H.expect(z ~= nil and st(z).x == 50.5 and st(z).y == 58.5 and st(z).useless == false, "chase test makes one real zombie 8 tiles in front")
+    H.expect(H.logged("Chase test running"), "and says it is running")
+    H.clear()
+    HN.chaseTest()
+    H.expect(H.logged("already running") and #zombieList == before + 1, "a second click while it runs makes no second zombie")
+    seconds(2)
+    H.expect(count("pathToSound") >= 1 and st(z).sound[1] == 50 and st(z).sound[2] == 50 and st(z).sound[3] == 0, "the zombie is pointed at the survivor's tile")
+    st(z).y = 55.5
+    seconds(3)
+    st(z).y = 53.0
+    H.clear()
+    seconds(3)
+    H.expect(count("pathToSound") >= 3 and count("pathToSound") <= 4, "pointed again every 2 s (" .. count("pathToSound") .. " times in 6 s)")
+    H.expect(H.count("CHASE TEST OK: the zombie came 5%.5 tiles closer to " .. name) == 1, "zombie came closer: OK, with how far, logged once")
+    H.expect(#zombieList == before and C.test == nil, "the test zombie is removed and the test is over")
+    calls.pathToSound = 0
+    seconds(3)
+    H.expect(count("pathToSound") == 0, "nothing runs once the test is over")
+
+    -- the zombie doesn't come: FAIL, with what it was doing
+    H.clear()
+    HN.chaseTest()
+    z = testZombie()
+    st(z).target = player
+    seconds(8)
+    H.expect(H.count("CHASE TEST FAIL: the zombie came only 0%.0 tiles closer") == 1 and H.logged("going for a player: true"),
+        "zombie didn't move: FAIL, and it says the zombie went for a player")
+    H.expect(#zombieList == before, "the test zombie is removed after a FAIL too")
+    -- it wandered off: a minus number, built without string.format
+    HN.chaseTest()
+    z = testZombie()
+    seconds(2)
+    st(z).y = 60.0
+    H.clear()
+    seconds(6)
+    H.expect(H.count("CHASE TEST FAIL: the zombie came only %-1%.5 tiles closer") == 1, "zombie walked away: FAIL with a minus number")
+
+    -- the zombie dies mid-test; a new game drops a running test
+    HN.chaseTest()
+    z = testZombie()
+    st(z).dead = true
+    H.clear()
+    seconds(2)
+    H.expect(H.count("CHASE TEST not finished: the test zombie died") == 1 and C.test == nil, "zombie killed mid-test: says so and stops")
+    for i = #zombieList, 1, -1 do if zombieList[i] == z then table.remove(zombieList, i) end end
+    HN.chaseTest()
+    H.expect(C.test ~= nil, "(a test is running)")
+    C.reset()
+    H.expect(C.test == nil, "a new game starts with no test running")
+    for _, id in ipairs({ "chase.test", "chase.testStart", "chase.testRemove" }) do
+        H.expect(not HN.disabled[id], id .. " did not fail")
+    end
+    FleeM.update = realFlee
 end)()
 
 H.done()
