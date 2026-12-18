@@ -1,5 +1,22 @@
 -- Human Nature: perception (perception-plan.md). Stage 1: a survivor notices the
--- player and turns to look.
+-- player and turns to look. Stage 2 (v0.1.17): fair sight. Dark, fog, rain and
+-- sneaking shorten how far a survivor sees, and they remember where they last saw you.
+--
+-- Stage 2 rules:
+--  * How far = 20 tiles x light x weather x sneak, never under 4 tiles.
+--    light:   full day 1.0, full night 0.4 (ClimateManager.getDayLightStrength)
+--    weather: fog takes up to 60%, rain up to 30%, only for a player who is outside
+--    sneak:   0.6, and the "felt" ring shrinks from 3 tiles to 1.5. Only while the
+--             survivor has not seen that player yet: crouching in plain view of
+--             someone already watching you hides nothing.
+--  * Light and weather are read once every 10 s for everyone (3 engine calls), not
+--    per survivor: they change over game minutes. Outside and sneaking are read per
+--    look (2 engine calls), and only for a player already within 20 tiles.
+--  * Last seen: three numbers kept on each look that sees a player (no table, no
+--    timer). Read when sight is lost: the line says where, and a standing survivor
+--    faces that spot.
+--  * Not decided (Joe's call): whether a flashlight or fire makes you easier to see.
+--    For now only the sky's light counts, not lamps.
 --
 -- A survivor sees a player when, checked cheapest first:
 --   1. the player is within 20 tiles                          (plain Lua math)
@@ -47,6 +64,16 @@ Sense.FAR_MS = 2000       -- unseen player beyond FAR tiles, or nobody in range
 Sense.SEEN_MS = 2000      -- seen player: "still there?"
 Sense.FORGET_MS = 5000    -- unseen this long = lost sight
 Sense.TURN_MOVE = 0.5     -- turn again only when the player moved this many tiles
+Sense.DARK_MIN = 0.4      -- sight at full night, as a share of daytime sight
+Sense.FOG_CUT = 0.6       -- thickest fog takes this share of sight
+Sense.RAIN_CUT = 0.3      -- heaviest rain takes this share of sight
+Sense.SNEAK = 0.6         -- sight of a sneaking player not yet seen
+Sense.SNEAK_NEAR = 1.5    -- "felt" ring for a sneaking player not yet seen
+Sense.MIN_RANGE = 4       -- sight never drops under this many tiles
+Sense.WORLD_MS = 10000    -- light and weather are read this often, for everyone
+Sense.worldAt = nil       -- next shared light/weather read (ms)
+Sense.light = 1           -- last read: 1 day .. DARK_MIN night
+Sense.weather = 1         -- last read: 1 clear .. lower in fog and rain
 local SLACK = 100         -- ms; so "every 2 s" lands on every 2nd watchdog pass
 
 local turn = 0            -- hands out odd and even starts (staggering)
@@ -61,12 +88,53 @@ local function note(playerObj, text)
     end
 end
 
+local function clamp01(v)
+    if v == nil or v < 0 then return 0 end
+    if v > 1 then return 1 end
+    return v
+end
+
+-- Shared by every survivor: once per WORLD_MS at most (3 engine calls).
+local function readWorld()
+    local cm = getClimateManager()
+    Sense.light = Sense.DARK_MIN + (1 - Sense.DARK_MIN) * clamp01(cm:getDayLightStrength())
+    Sense.weather = (1 - Sense.FOG_CUT * clamp01(cm:getFogIntensity())) *
+        (1 - Sense.RAIN_CUT * clamp01(cm:getRainIntensity()))
+end
+
+-- How far this survivor can see this player right now, and the "felt" ring.
+-- unseen = the survivor has not noticed this player yet (sneaking only helps then).
+-- 2 engine calls, no allocation. Called only for a player within RANGE tiles.
+function Sense.limits(playerObj, unseen)
+    local r, near = Sense.RANGE * Sense.light, Sense.NEAR
+    if playerObj:isOutside() then r = r * Sense.weather end
+    if unseen and playerObj:isSneaking() then
+        r = r * Sense.SNEAK
+        near = Sense.SNEAK_NEAR
+    end
+    if r < Sense.MIN_RANGE then r = Sense.MIN_RANGE end
+    return r, near
+end
+
+-- Why sight is short, in words. Builds a string: used only on a change and by the
+-- debug sight check.
+function Sense.why(playerObj, unseen)
+    local r = Sense.limits(playerObj, unseen)
+    if r >= Sense.RANGE - 0.5 then return "" end
+    local parts = ""
+    if Sense.light < 0.95 then parts = parts .. ", dark" end
+    if Sense.weather < 0.95 and playerObj:isOutside() then parts = parts .. ", bad weather" end
+    if unseen and playerObj:isSneaking() then parts = parts .. ", you were sneaking" end
+    return " (sight " .. HN.round(r) .. " tiles" .. string.gsub(parts, "^,", ":", 1) .. ")"
+end
+
 -- A new body starts fresh: it has not seen anyone yet.
 function Sense.reset(st)
     st.senseAt = nil
     st.seesPlayer = false
     st.seenAt = nil
     st.lookX, st.lookY = nil, nil
+    st.seenX, st.seenY, st.seenZ = nil, nil, nil
 end
 
 -- P: the local players as read by the watchdog this pass
@@ -82,8 +150,14 @@ function Sense.update(body, rec, st, now, P)
         return
     end
 
+    if Sense.worldAt == nil or now >= Sense.worldAt then
+        Sense.worldAt = now + Sense.WORLD_MS
+        HN.tryOnce("sense.world", readWorld)
+    end
+
     local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
-    local range2, near2 = Sense.RANGE * Sense.RANGE, Sense.NEAR * Sense.NEAR
+    local range2 = Sense.RANGE * Sense.RANGE
+    local unseen = not st.seesPlayer
     local seen, seenD2, closestD2 = nil, nil, nil
     for i = 1, P.n do
         local dz = math.floor(P.z[i]) - bz
@@ -91,8 +165,9 @@ function Sense.update(body, rec, st, now, P)
             local d2 = HN.dist2(bx, by, P.x[i], P.y[i])
             if d2 <= range2 then
                 if closestD2 == nil or d2 < closestD2 then closestD2 = d2 end
-                if (seenD2 == nil or d2 < seenD2)
-                        and (d2 <= near2 or body:getDotWithForwardDirection(P.x[i], P.y[i]) >= Sense.CONE_DOT)
+                local r, near = Sense.limits(P.obj[i], unseen)
+                if d2 <= r * r and (seenD2 == nil or d2 < seenD2)
+                        and (d2 <= near * near or body:getDotWithForwardDirection(P.x[i], P.y[i]) >= Sense.CONE_DOT)
                         and body:CanSee(P.obj[i]) then
                     if not P.obj[i]:isInvisible() then
                         seen, seenD2 = i, d2
@@ -109,6 +184,7 @@ function Sense.update(body, rec, st, now, P)
 
     if seen ~= nil then
         st.seenAt = now
+        st.seenX, st.seenY, st.seenZ = P.x[seen], P.y[seen], P.z[seen] -- last seen spot
         st.senseAt = now + Sense.SEEN_MS - SLACK
         local standing = rec.goalX == nil and not st.fleeing
         local turned = false
@@ -129,7 +205,7 @@ function Sense.update(body, rec, st, now, P)
             elseif not standing then how = ", but keeps walking"
             elseif not turned then how = "" end
             note(P.obj[seen], Store.fullName(rec) .. " notices you, " .. HN.round(math.sqrt(seenD2)) ..
-                " tiles away" .. how)
+                " tiles away" .. how .. Sense.why(P.obj[seen], true))
         end
         return
     end
@@ -137,7 +213,15 @@ function Sense.update(body, rec, st, now, P)
     if st.seesPlayer and now - (st.seenAt or 0) >= Sense.FORGET_MS then
         st.seesPlayer = false
         st.lookX, st.lookY = nil, nil
-        note(P.obj[1], Store.fullName(rec) .. " loses sight of you")
+        local where = ""
+        if st.seenX ~= nil then
+            where = ", last seen at " .. math.floor(st.seenX) .. "," .. math.floor(st.seenY)
+            -- a standing survivor looks at the spot where you were
+            if rec.goalX == nil and not st.fleeing and HN.dist2(bx, by, st.seenX, st.seenY) > 0.25 then
+                body:faceLocationF(st.seenX, st.seenY)
+            end
+        end
+        note(P.obj[1], Store.fullName(rec) .. " loses sight of you" .. where)
     end
     if st.seesPlayer then
         st.senseAt = now + Sense.NEAR_MS - SLACK -- just lost: look every pass until sure
@@ -155,13 +239,19 @@ function Sense.explain(body, rec, st, playerObj)
     local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
     local tx, ty, tz = playerObj:getX(), playerObj:getY(), math.floor(playerObj:getZ())
     local d = math.sqrt(HN.dist2(bx, by, tx, ty))
-    local out = Store.fullName(rec) .. " sight check: " .. HN.round(d) .. " tiles away (limit " .. Sense.RANGE .. ")"
+    local unseen = st.seesPlayer ~= true
+    local okL, r, near = pcall(Sense.limits, playerObj, unseen)
+    if not okL then r, near = Sense.RANGE, Sense.NEAR end
+    local out = Store.fullName(rec) .. " sight check: " .. HN.round(d) .. " tiles away (limit " .. HN.round(r) .. ")"
+    if not okL then out = out .. "; outside/sneak call FAILED" end
+    local okW, why = pcall(Sense.why, playerObj, unseen)
+    if okW and why ~= "" then out = out .. why end
     out = out .. "; floors apart " .. math.abs(tz - bz) .. " (limit 1)"
     local ok, dot = pcall(function() return body:getDotWithForwardDirection(tx, ty) end)
     if not ok then
         out = out .. "; facing call FAILED"
-    elseif d <= Sense.NEAR then
-        out = out .. "; within " .. Sense.NEAR .. " tiles, so facing doesn't matter"
+    elseif d <= near then
+        out = out .. "; within " .. near .. " tiles, so facing doesn't matter"
     else
         local side = "behind"
         if dot >= Sense.CONE_DOT then side = "in front" end
@@ -174,6 +264,8 @@ function Sense.explain(body, rec, st, playerObj)
     if not okC then out = out .. "; line call FAILED"
     else out = out .. "; line clear " .. tostring(clear) end
     out = out .. "; sees you now " .. tostring(st.seesPlayer == true)
+    if st.seenX ~= nil then out = out .. "; last seen at " .. math.floor(st.seenX) .. "," .. math.floor(st.seenY) end
+    if HN.disabled["sense.world"] then out = out .. "; LIGHT AND WEATHER READ IS OFF after an error" end
     if HN.disabled["sense.update"] then out = out .. "; SIGHT IS SWITCHED OFF after an error this session" end
     return out
 end

@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.16)
+# Human Nature: Bootstrap 2 (v0.1.17)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -9,6 +9,7 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 - Windows are handled like doors: walk to the near side, open it, walk on; the body climbs through by itself. Low fences: the body climbs them by itself while walking. Stairs: for a goal on another floor it walks to the stairs first.
 - A zombie within 6 tiles makes a survivor walk about 12 tiles the other way; after 10 s with nothing within 10 tiles it goes back to what it was doing. It runs while fleeing.
 - Perception stage 1 (v0.1.15, perception-plan.md): a survivor notices you when you are within 20 tiles, on their floor or one up or down, in front of them (or within 3 tiles on any side), and nothing blocks the line between you. A standing survivor turns to look and keeps watching as you move; a walking or running one notices but keeps going. Not verified in game yet.
+- Perception stage 2 (v0.1.17): sight is 20 tiles times light (night 0.4), weather (fog up to -60%, rain up to -30%, only when you are outside) and sneaking (0.6, with the felt ring down from 3 tiles to 1.5, only before they have seen you), never under 4 tiles. Light and weather are read once per 10 s for everyone. A survivor keeps the spot where they last saw you and faces it when they lose you. Lamps and flashlights do not count yet (open call). Stage 1 works in game (Joe, Dec 17); stage 2 is not verified in game yet.
 - Survivors look and sound human: human skin, the player's own idle, walk and run animations (our rule files in media/AnimSets/zombie, matched only by the HumanNature tag), and no zombie groans (their voice is pointed at a name with no sound).
 - Bodies are built as soon as the world is running. The one exception is the mod Spawn Selector: in a new game it removes every zombie near the player while its spawn picker is open and for 15 s after you arrive, so bodies wait until then (plus 3 s). A spawn in that window makes the person at once; the body appears when the clearing is over.
 - The person lives in one global ModData root, `HumanNature`, schema 1. No ModData is written on the body.
@@ -49,7 +50,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.16`
+- Loaded: `[HumanNature] loaded v0.1.17`
+- Fair sight (v0.1.17): a short sight is named in the notice line, `... and turns to look (sight 8 tiles: dark)` (also `bad weather`, `you were sneaking`); losing sight says where, `<name> loses sight of you, last seen at x,y`. The sight check line shows the current limit and the last seen spot.
 - Sight check (v0.1.16, debug menu or `HumanNature.sightCheck()`): `[HumanNature] <name> sight check: N tiles away (limit 20); floors apart N (limit 1); you are in front (N of 100); you invisible false; line clear true; sees you now true`. With the Invisible debug cheat on: `<name> would notice you, but you are invisible (debug cheat). Turn Invisible off to be seen`, once a session.
 - Sight (v0.1.15): `[HumanNature] <name> notices you, N tiles away and turns to look` (or `, but keeps walking` / `, but keeps running`); `[HumanNature] <name> loses sight of you` after 5 s unseen. In debug mode the same text shows over your character.
 - Running: `[HumanNature] running (single player, debug tools true)`

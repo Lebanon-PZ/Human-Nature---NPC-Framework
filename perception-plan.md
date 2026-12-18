@@ -67,10 +67,14 @@ Stage 1 has one reaction: turn and look. The rest come in later stages.
 
 ## Stages (each has an in-game test)
 
-1. **Notices the player and turns to look, logged.** (v0.1.15, built)
+1. **Notices the player and turns to look, logged.** (v0.1.15, built; works in Joe's game, Dec 17)
    Test: spawn a survivor, wait for them to stop. Walk up from the front: `notices you`. Walk away past 20 tiles or behind a wall for 5 s: `loses sight of you`. Sneak up from behind: nothing until 3 tiles.
-2. **Fair sight.** Dark, weather and sneaking shorten sight. Remembers where they last saw you.
-   Test: same walk at night and crouched; the notice distance is shorter and logged.
+2. **Fair sight.** Dark, weather and sneaking shorten sight. Remembers where they last saw you. (v0.1.17, built)
+   - Sight = 20 tiles x light x weather x sneak, never under 4 tiles. Night: 8 tiles. Thick fog: 8. Heavy rain: 14. Sneaking: 12, and the "felt" ring shrinks from 3 tiles to 1.5.
+   - Weather only counts when you are outside. Sneaking only helps before they've seen you.
+   - Only the sky's light counts for now, not lamps or flashlights (that one is Joe's call, below).
+   - Call rate: light and weather are read once every 10 s for everyone (they change over game minutes). Outside and sneaking: 2 game calls per look, only for a player already within 20 tiles. Last seen spot: three numbers stored on a look that sees you; nothing runs for it.
+   Test: same walk at night and crouched; the notice line says `(sight 8 tiles: dark)`. Walk off: `loses sight of you, last seen at x,y`, and they face that spot. The debug Sight check shows the limit and why.
 3. **Sees zombies.** Uses the shared zombie list; flees only from zombies they can see or that are very close, and logs zombies seen far off.
    Test: zombie behind a wall: no flee. Zombie in view at 10 tiles: `sees a zombie`.
 4. **Hears noise.** Turns toward a shot, alarm or smashed window and remembers the spot.
@@ -83,6 +87,7 @@ Stage 1 has one reaction: turn and look. The rest come in later stages.
 ## Joe's calls (not settled, I won't decide these)
 
 - The numbers: 20 tiles of sight, front half, 3-tile "felt" ring, 5 s to lose sight. Say if any feels wrong in game.
+- The stage 2 numbers: night 8 tiles, thick fog 8, heavy rain 14, sneaking 12 and a 1.5-tile ring.
 - What should a stranger do when they notice you: watch, greet, hide, warn you off? (Stage 5, ties into relations.)
 - Should a flashlight or a campfire at night make you easier to see? (Stage 2.)
 - Should survivors flee from zombies they can't see but can hear? (Stage 3.)

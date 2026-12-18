@@ -523,3 +523,34 @@ else out = out .. "; line clear " .. tostring(clear) end
 **My best guess at the cause.** The Invisible debug cheat. The sight code skips a player who has it on, and it did so without a word. Now it says so once: `would notice you, but you are invisible`. It's a guess until your next log shows it.
 
 **Try it.** Right-click, Human Nature (debug), "Sight check". Read the line. Then walk behind the survivor, more than 3 tiles away, and run it again: `you are behind`.
+
+---
+
+## 22. Two notes with the same name (v0.1.17)
+
+**What we built.** Fair sight, stage 2 of the perception plan. Night, fog, rain and sneaking now shorten how far a survivor sees, and they remember the spot where they last saw you.
+
+**The idea: multiply small factors.** Each thing that hurts sight is a number between 0 and 1, and we multiply them onto the 20 tiles:
+
+```lua
+local r, near = Sense.RANGE * Sense.light, Sense.NEAR
+if playerObj:isOutside() then r = r * Sense.weather end
+if unseen and playerObj:isSneaking() then
+    r = r * Sense.SNEAK
+    near = Sense.SNEAK_NEAR
+end
+if r < Sense.MIN_RANGE then r = Sense.MIN_RANGE end
+return r, near
+```
+
+Night is 0.4, so 20 becomes 8. Sneaking at night is 20 x 0.4 x 0.6, about 5. Adding a new rule later (smoke, a hood, bad eyes) is one more line. The last line is a floor: however bad it gets, 4 tiles is still seen. Note the function returns two answers at once, `r, near`. Lua can do that, and it costs nothing, where returning a table would make a new table on every look.
+
+**Slow things get read slowly.** Daylight and weather change over game minutes. So they're read once every 10 seconds and kept in `Sense.light` and `Sense.weather` for everyone. Forty survivors share one reading.
+
+**What went wrong.** I stored the last seen spot as `st.lastX` and `st.lastY`. Thirteen old tests failed at once, all about walking: stuck checks, windows, doors. Nothing to do with sight. No error anywhere. The cause: the walking code already kept `st.lastX` and `st.lastY` in the same table, for "where was I a second ago" (that's how it knows a survivor is stuck). My sight code wrote the player's position over it, so the stuck check went blind.
+
+A Lua table is one shared notebook. Anyone can write under any name, and Lua won't warn you that the name is taken. Two bits of code using one name for two things is called a name clash. I renamed mine to `st.seenX` and `st.seenY`.
+
+How we found it: the old tests. This is why they're kept and all run every time, even when "I only touched sight".
+
+**Try it.** In `HN_Sense.lua` change `Sense.DARK_MIN = 0.4` to `0.1`. At night a survivor now only sees you from 4 tiles (20 x 0.1 is 2, and the floor lifts it to 4). Use the debug Sight check to read the limit.

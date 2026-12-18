@@ -310,6 +310,18 @@ local function placePlayer(x, y, z)
         getX = function() return x end, getY = function() return y end, getZ = function() return z or 0 end,
         isDead = function() return false end,
         isInvisible = function() return playerInvisible end,
+        isOutside = function() return playerOutside end,
+        isSneaking = function() return playerSneaking end,
+    })
+end
+playerOutside, playerSneaking = true, false
+climate = { day = 1, fog = 0, rain = 0 } -- full day, clear
+function getClimateManager()
+    bump("climate")
+    return H.java("ClimateManager", {
+        getDayLightStrength = function() return climate.day end,
+        getFogIntensity = function() return climate.fog end,
+        getRainIntensity = function() return climate.rain end,
     })
 end
 function getSpecificPlayer() return player end
@@ -1443,6 +1455,83 @@ do
     S.update(body, walker, a, 6000, P)
     S.update(body, walker, b, 6000, P)
     H.expect(count("CanSee") == 2 and a.seesPlayer == true and b.seesPlayer == true, "the other looks one pass later")
+
+    -- Stage 2: fair sight ------------------------------------------------
+    -- light and weather are read for everyone once per 10 s, not per look
+    S.reset(ws)
+    calls.climate = 0
+    seconds(30)
+    H.expect(count("climate") >= 2 and count("climate") <= 4, "light and weather read about once per 10 s (" .. count("climate") .. " in 30 s)")
+    local function fresh(px, py, day, fog, rain)
+        placePlayer(px, py)
+        climate.day, climate.fog, climate.rain = day, fog or 0, rain or 0
+        S.worldAt = nil
+        st(HN.RT.bodies[rec.id]).fwd = { 0, 1 }
+        S.reset(ws)
+        H.clear()
+        calls.CanSee = 0
+    end
+    -- night: 20 x 0.4 = 8 tiles
+    fresh(50.5, 60.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false and count("CanSee") == 0, "night, 10 tiles in front: not noticed, no line check")
+    fresh(50.5, 57.5, 0)
+    seconds(3)
+    H.expect(H.count("notices you, 7 tiles away and turns to look %(sight 8 tiles: dark%)") == 1, "night, 7 tiles: noticed, and the line says why sight is short")
+    -- thick fog outside: 20 x 0.4 = 8 tiles; the same fog with the player indoors: 20
+    fresh(50.5, 60.5, 1, 1)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "thick fog, player outside, 10 tiles: not noticed")
+    playerOutside = false
+    seconds(3)
+    H.expect(ws.seesPlayer == true, "same fog, player indoors: noticed")
+    playerOutside = true
+    -- heavy rain: 20 x 0.7 = 14 tiles
+    fresh(50.5, 65.5, 1, 0, 1)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "heavy rain, 15 tiles: not noticed")
+    fresh(50.5, 63.5, 1, 0, 1)
+    seconds(3)
+    H.expect(H.count("notices you, 13 tiles away and turns to look %(sight 14 tiles: bad weather%)") == 1, "heavy rain, 13 tiles: noticed")
+    -- sneaking by day: 12 tiles, and the felt ring is 1.5 tiles
+    playerSneaking = true
+    fresh(50.5, 64.5, 1)
+    seconds(6)
+    H.expect(ws.seesPlayer == false and count("CanSee") == 0, "sneaking, 14 tiles in front: not noticed")
+    fresh(50.5, 48.5, 1)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "sneaking 2 tiles behind: not felt")
+    fresh(50.5, 49.5, 1)
+    seconds(3)
+    H.expect(H.count("notices you, 1 tiles away and turns to look") == 1, "sneaking 1 tile behind: felt")
+    -- crouching after being seen hides nothing
+    playerSneaking = false
+    fresh(50.5, 64.5, 1)
+    seconds(3)
+    H.expect(ws.seesPlayer == true, "(standing at 14 tiles by day: seen)")
+    playerSneaking = true
+    seconds(12)
+    H.expect(ws.seesPlayer == true and H.count("loses sight") == 0, "already seen, then sneaking in plain view: still seen")
+    playerSneaking = false
+    -- the dark never shortens sight below 4 tiles; clear day is the full 20
+    S.light, S.weather = 0.01, 1
+    H.expect(S.limits(player, true) == 4, "sight never drops under 4 tiles")
+    S.light = 1
+    H.expect(S.limits(player, true) == 20, "clear day, standing: the full 20 tiles")
+    -- last seen spot: remembered, said, and looked at
+    fresh(50.5, 58.5, 1)
+    seconds(3)
+    placePlayer(56.5, 52.5)
+    seconds(3)
+    H.expect(ws.seenX == 56.5 and ws.seenY == 52.5, "last seen spot follows the player while seen")
+    placePlayer(90.5, 50.5) -- gone
+    st(HN.RT.bodies[rec.id]).fwd = { 0, 1 }
+    seconds(9)
+    H.expect(H.count("loses sight of you, last seen at 56,52") == 1, "lost sight: the line says where you were last seen")
+    H.expect(st(HN.RT.bodies[rec.id]).fwd[1] > 0.9, "and the standing survivor faces that spot")
+    H.expect(H.count("sense%.world failed") == 0, "no light or weather error")
+    placePlayer(50.5, 55.5)
+    seconds(3)
 
     -- a rebuilt body starts fresh (save removes bodies; the watchdog rebuilds them)
     H.clear()
