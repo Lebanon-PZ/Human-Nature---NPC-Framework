@@ -56,7 +56,7 @@ Plan like GPS: on a map of rooms and the doors between them, not on every floor 
 
 1. **Is this allowed under the plan?** The plan says "no route search in Lua", meant as no square-by-square search. This searches tens of doors, not squares. My view: within the spirit of the plan. Your call.
 2. **Keep the map in the save, or rebuild each session?** My suggestion: rebuild each session (doors change, saves stay small). Later, survivors' own memory of "that door is locked" could be saved per person.
-3. **How long a door marked locked or barricaded stays marked:** one game hour (the plan's crossing-cache time), or until a survivor sees it open?
+3. **How long a door marked locked or barricaded stays marked:** decided by Joe, Dec 17: one game hour, then it is checked again.
 
 ## Not yet known (checked in step 1)
 
