@@ -312,9 +312,15 @@ local function placePlayer(x, y, z)
         isInvisible = function() return playerInvisible end,
         isOutside = function() return playerOutside end,
         isSneaking = function() return playerSneaking end,
+        getTorchStrength = function() bump("torch"); return playerTorch end,
+        getPlayerNum = function() return 0 end,
+        getCurrentSquare = function()
+            return H.java("IsoGridSquare", { getLightLevel = function() bump("sqLight"); return playerLight end })
+        end,
     })
 end
 playerOutside, playerSneaking = true, false
+playerTorch, playerLight = 0, 0 -- held light strength, light level on the player's square
 climate = { day = 1, fog = 0, rain = 0 } -- full day, clear
 function getClimateManager()
     bump("climate")
@@ -1425,7 +1431,7 @@ do
     H.expect(H.count("would notice you, but you are invisible") == 1, "invisible player: the reason is logged, once")
     H.clear()
     HN.sightCheck()
-    H.expect(H.logged("sight check: 5 tiles away %(limit 20%); floors apart 0 %(limit 1%); you are in front %(100 of 100%); you invisible true; line clear true; sees you now false"),
+    H.expect(H.logged("sight check: 5 tiles away %(limit 20%); floors apart 0 %(limit 1%); you are in front %(100 of 100%); you invisible true; line clear true; sees you now false; sky light 100 of 100, light on you 0 of 100 %(your square reads 0%)"),
         "sight check command spells out every answer")
     playerInvisible = false
     seconds(2)
@@ -1514,10 +1520,42 @@ do
     H.expect(ws.seesPlayer == true and H.count("loses sight") == 0, "already seen, then sneaking in plain view: still seen")
     playerSneaking = false
     -- the dark never shortens sight below 4 tiles; clear day is the full 20
-    S.light, S.weather = 0.01, 1
+    S.light, S.weather = 1, 0.01
     H.expect(S.limits(player, true) == 4, "sight never drops under 4 tiles")
-    S.light = 1
+    S.weather = 1
     H.expect(S.limits(player, true) == 20, "clear day, standing: the full 20 tiles")
+    -- light shows you (Joe, Dec 18): by day the light calls never run
+    fresh(50.5, 60.5, 1)
+    calls.torch, calls.sqLight = 0, 0
+    seconds(4)
+    H.expect(count("torch") == 0 and count("sqLight") == 0, "by day: no light calls at all")
+    -- night, 15 tiles: a held light that is on shows you at the full 20 tiles
+    fresh(50.5, 65.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "(night, 15 tiles, no light: not noticed)")
+    playerTorch = 0.8
+    seconds(3)
+    H.expect(H.count("notices you, 15 tiles away and turns to look %(your light shows you%)") == 1, "night, flashlight on, 15 tiles: noticed, and the line says why")
+    playerTorch = 0
+    -- night, standing in lamp or fire light
+    playerLight = 0.9
+    fresh(50.5, 65.5, 0)
+    seconds(3)
+    H.expect(ws.seesPlayer == true, "night, standing in bright light, 15 tiles: noticed")
+    playerLight = 0.6 -- half way between 0.4 and 0.8: light 0.7, sight 14 tiles
+    fresh(50.5, 65.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "night, dim light, 15 tiles: not noticed")
+    fresh(50.5, 63.5, 0)
+    seconds(3)
+    H.expect(H.count("%(sight 14 tiles: dark but some light is on you%)") == 1, "night, dim light, 13 tiles: noticed")
+    playerLight = 0.3 -- under 0.4: shows nothing, same as no light
+    fresh(50.5, 60.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "night, light too weak to read by, 10 tiles: not noticed")
+    playerLight = 0
+    climate.day = 1; S.worldAt = nil
+
     -- last seen spot: remembered, said, and looked at
     fresh(50.5, 58.5, 1)
     seconds(3)

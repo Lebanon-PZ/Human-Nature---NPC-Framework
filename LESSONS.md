@@ -554,3 +554,29 @@ A Lua table is one shared notebook. Anyone can write under any name, and Lua won
 How we found it: the old tests. This is why they're kept and all run every time, even when "I only touched sight".
 
 **Try it.** In `HN_Sense.lua` change `Sense.DARK_MIN = 0.4` to `0.1`. At night a survivor now only sees you from 4 tiles (20 x 0.1 is 2, and the floor lifts it to 4). Use the debug Sight check to read the limit.
+
+---
+
+## 23. A switch that skips the work (v0.1.18)
+
+**What we built.** Your call: light shows you. At night, a flashlight that's on gives you away at the full 20 tiles. Standing by a lamp or a fire does too, by how bright it is.
+
+**The idea: guard the dear part with a cheap test.** Finding the light on you takes up to four game calls. By day that's wasted, because the sun already lights you. So one plain number test stands in front of it:
+
+```lua
+local light, shown = Sense.light, false
+if light < 0.95 then
+    local l = Sense.DARK_MIN + (1 - Sense.DARK_MIN) * Sense.lit(playerObj)
+    if l > light + 0.01 then light, shown = l, true end
+end
+```
+
+`Sense.light` is the sky's light, already read once per 10 seconds for everyone. If it's day (0.95 or more), the `if` is false and `Sense.lit` never runs. A test proves it: by day the light calls are counted, and the count must be zero.
+
+**Light can only help the watcher.** The second `if` only takes the new number when it's brighter than the sky rule. A dark square at noon can't make you harder to see. That keeps the rule simple: one direction, no surprises.
+
+**Borrow a number instead of guessing.** How bright is "bright enough to be seen"? The game's own code calls a square too dark to read under 0.43. So light under 0.4 shows nothing, and 0.8 or more is as good as day. In between it slides.
+
+**What I don't know yet.** What a dark square reads at night in your game. If the game gives a dark square 0.5, everyone would count as "lit" and night would stop mattering. I couldn't find that in the code, so the Sight check now prints it: `your square reads N`. One look at your log settles it.
+
+**Try it.** At night, stand 15 tiles in front of a survivor with the flashlight off. Nothing. Switch it on. `notices you ... (your light shows you)`.

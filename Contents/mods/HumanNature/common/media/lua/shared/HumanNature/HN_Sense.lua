@@ -15,8 +15,17 @@
 --  * Last seen: three numbers kept on each look that sees a player (no table, no
 --    timer). Read when sight is lost: the line says where, and a standing survivor
 --    faces that spot.
---  * Not decided (Joe's call): whether a flashlight or fire makes you easier to see.
---    For now only the sky's light counts, not lamps.
+--  * Light shows you (Joe's call, 2026-12-18, v0.1.18): when the sky is dark, the
+--    light on the player counts too. A held light that is on (getTorchStrength > 0)
+--    is full light. Otherwise the light on the player's square (lamps, fires,
+--    someone else's flashlight): IsoGridSquare.getLightLevel(playerNum), the same
+--    two calls vanilla foraging uses. Under 0.4 shows nothing (0.43 is where vanilla
+--    calls it too dark to read), 0.8 and up is full. Light only ever helps the
+--    survivor: the result is never darker than the sky rule.
+--    Cost: 4 engine calls per look, only when the sky is dark and the player is
+--    within 20 tiles. By day it costs nothing.
+--    To check in game: what a dark square reads at night (the sight check prints it).
+--    For MP later: the square's light level is what that player's own game draws.
 --
 -- A survivor sees a player when, checked cheapest first:
 --   1. the player is within 20 tiles                          (plain Lua math)
@@ -70,6 +79,8 @@ Sense.RAIN_CUT = 0.3      -- heaviest rain takes this share of sight
 Sense.SNEAK = 0.6         -- sight of a sneaking player not yet seen
 Sense.SNEAK_NEAR = 1.5    -- "felt" ring for a sneaking player not yet seen
 Sense.MIN_RANGE = 4       -- sight never drops under this many tiles
+Sense.LIT_FROM = 0.4      -- light on the player's square under this shows nothing
+Sense.LIT_FULL = 0.8      -- this much light or more = seen as well as by day
 Sense.WORLD_MS = 10000    -- light and weather are read this often, for everyone
 Sense.worldAt = nil       -- next shared light/weather read (ms)
 Sense.light = 1           -- last read: 1 day .. DARK_MIN night
@@ -102,27 +113,48 @@ local function readWorld()
         (1 - Sense.RAIN_CUT * clamp01(cm:getRainIntensity()))
 end
 
--- How far this survivor can see this player right now, and the "felt" ring.
+-- How much light is on this player, 0 (none that counts) to 1 (as good as day).
+-- 2 to 4 engine calls. Called only when the sky is dark.
+function Sense.lit(playerObj)
+    if playerObj:getTorchStrength() > 0 then return 1 end -- a held light that is on
+    local sq = playerObj:getCurrentSquare()
+    if sq == nil then return 0 end
+    local l = sq:getLightLevel(playerObj:getPlayerNum())
+    return clamp01((l - Sense.LIT_FROM) / (Sense.LIT_FULL - Sense.LIT_FROM))
+end
+
+-- How far this survivor can see this player right now, the "felt" ring, and true
+-- when light on the player is what lets them be seen further than the dark allows.
 -- unseen = the survivor has not noticed this player yet (sneaking only helps then).
--- 2 engine calls, no allocation. Called only for a player within RANGE tiles.
+-- 2 engine calls by day, up to 6 when the sky is dark; no allocation. Called only
+-- for a player within RANGE tiles.
 function Sense.limits(playerObj, unseen)
-    local r, near = Sense.RANGE * Sense.light, Sense.NEAR
+    local light, shown = Sense.light, false
+    if light < 0.95 then
+        local l = Sense.DARK_MIN + (1 - Sense.DARK_MIN) * Sense.lit(playerObj)
+        if l > light + 0.01 then light, shown = l, true end
+    end
+    local r, near = Sense.RANGE * light, Sense.NEAR
     if playerObj:isOutside() then r = r * Sense.weather end
     if unseen and playerObj:isSneaking() then
         r = r * Sense.SNEAK
         near = Sense.SNEAK_NEAR
     end
     if r < Sense.MIN_RANGE then r = Sense.MIN_RANGE end
-    return r, near
+    return r, near, shown
 end
 
 -- Why sight is short, in words. Builds a string: used only on a change and by the
 -- debug sight check.
 function Sense.why(playerObj, unseen)
-    local r = Sense.limits(playerObj, unseen)
-    if r >= Sense.RANGE - 0.5 then return "" end
+    local r, _, shown = Sense.limits(playerObj, unseen)
+    if r >= Sense.RANGE - 0.5 then
+        if shown then return " (your light shows you)" end
+        return ""
+    end
     local parts = ""
-    if Sense.light < 0.95 then parts = parts .. ", dark" end
+    if shown then parts = parts .. ", dark but some light is on you"
+    elseif Sense.light < 0.95 then parts = parts .. ", dark" end
     if Sense.weather < 0.95 and playerObj:isOutside() then parts = parts .. ", bad weather" end
     if unseen and playerObj:isSneaking() then parts = parts .. ", you were sneaking" end
     return " (sight " .. HN.round(r) .. " tiles" .. string.gsub(parts, "^,", ":", 1) .. ")"
@@ -264,6 +296,14 @@ function Sense.explain(body, rec, st, playerObj)
     if not okC then out = out .. "; line call FAILED"
     else out = out .. "; line clear " .. tostring(clear) end
     out = out .. "; sees you now " .. tostring(st.seesPlayer == true)
+    local okLit, lit = pcall(Sense.lit, playerObj)
+    if not okLit then out = out .. "; light call FAILED"
+    else out = out .. "; sky light " .. math.floor(Sense.light * 100 + 0.5) .. " of 100, light on you " ..
+        math.floor(lit * 100 + 0.5) .. " of 100" end
+    local okSq, raw = pcall(function()
+        return playerObj:getCurrentSquare():getLightLevel(playerObj:getPlayerNum())
+    end)
+    if okSq and raw ~= nil then out = out .. " (your square reads " .. math.floor(raw * 100 + 0.5) .. ")" end
     if st.seenX ~= nil then out = out .. "; last seen at " .. math.floor(st.seenX) .. "," .. math.floor(st.seenY) end
     if HN.disabled["sense.world"] then out = out .. "; LIGHT AND WEATHER READ IS OFF after an error" end
     if HN.disabled["sense.update"] then out = out .. "; SIGHT IS SWITCHED OFF after an error this session" end

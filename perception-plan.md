@@ -72,7 +72,7 @@ Stage 1 has one reaction: turn and look. The rest come in later stages.
 2. **Fair sight.** Dark, weather and sneaking shorten sight. Remembers where they last saw you. (v0.1.17, built)
    - Sight = 20 tiles x light x weather x sneak, never under 4 tiles. Night: 8 tiles. Thick fog: 8. Heavy rain: 14. Sneaking: 12, and the "felt" ring shrinks from 3 tiles to 1.5.
    - Weather only counts when you are outside. Sneaking only helps before they've seen you.
-   - Only the sky's light counts for now, not lamps or flashlights (that one is Joe's call, below).
+   - Light shows you (Joe's call, Dec 18, v0.1.18): at night a flashlight that is on gives you away at the full 20 tiles. Standing in lamp or fire light does too, by how bright it is. Costs nothing by day.
    - Call rate: light and weather are read once every 10 s for everyone (they change over game minutes). Outside and sneaking: 2 game calls per look, only for a player already within 20 tiles. Last seen spot: three numbers stored on a look that sees you; nothing runs for it.
    Test: same walk at night and crouched; the notice line says `(sight 8 tiles: dark)`. Walk off: `loses sight of you, last seen at x,y`, and they face that spot. The debug Sight check shows the limit and why.
 3. **Sees zombies.** Uses the shared zombie list; flees only from zombies they can see or that are very close, and logs zombies seen far off.
@@ -89,5 +89,5 @@ Stage 1 has one reaction: turn and look. The rest come in later stages.
 - The numbers: 20 tiles of sight, front half, 3-tile "felt" ring, 5 s to lose sight. Say if any feels wrong in game.
 - The stage 2 numbers: night 8 tiles, thick fog 8, heavy rain 14, sneaking 12 and a 1.5-tile ring.
 - What should a stranger do when they notice you: watch, greet, hide, warn you off? (Stage 5, ties into relations.)
-- Should a flashlight or a campfire at night make you easier to see? (Stage 2.)
+- (Settled Dec 18: yes, a flashlight or fire at night makes you easier to see.)
 - Should survivors flee from zombies they can't see but can hear? (Stage 3.)
