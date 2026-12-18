@@ -31,28 +31,30 @@ A survivor sees a target when all of these are true. They are checked cheapest f
 
 Later stages change the numbers, not the order: dark, rain and fog shorten the range; sneaking shortens it and the 3-tile "felt" ring.
 
-## Ranges (v0.1.21, Joe: "tiles are about 1x1 m, be realistic")
+## Ranges (v0.1.22, Joe: "tiles are about 1x1 m, be realistic")
 
 One tile is one metre. These are what a person with normal eyes notices.
 
+First, how far survivors exist at all (v0.1.22). The game keeps a square of the world loaded around you: at most 152 tiles across on a big screen (about 76 tiles each way), 104 across on a small one. A body can't exist outside it. Survivors now have bodies across that whole square, less a safety strip at its edge: out to about 65 tiles from you on a big screen, about 40 on a small one. (Before: 30 to 40 tiles.) "150 tiles" is the width of that square, so 150 tiles away from you isn't possible: the game hasn't loaded the ground there.
+
 | When | They notice you at | Why |
 | --- | --- | --- |
-| Clear day, looking your way | 40 tiles | Real eyes see much further. 40 is the cap, because a survivor only has a body within 40 tiles of you |
+| Clear day, looking your way | 70 tiles | Real eyes see further still. 70 is the cap, because no survivor has a body further from you than that |
 | At the edge of their view (more than about 60 degrees to the side) | half the range | The corner of the eye misses far, still things |
 | Behind them | not at all | Until you're close enough to hear |
-| Heavy rain | 30 | Rain blurs, it doesn't hide |
-| Thick fog | 16 | Dense fog really does cut sight to metres |
+| Heavy rain | 49 | Rain blurs, it doesn't hide |
+| Thick fog | 17 | Dense fog really does cut sight to metres |
 | Night, no light on you | 10 | A dark shape on dark ground |
-| Night, under a street light, in a lit room, or holding a light | 40 | Lit is as good as day |
+| Night, under a street light, in a lit room, or holding a light | 70 | A lit figure in the dark stands out |
 | Sneaking | 0.7 of the range, only before they've noticed you | Low and slow is easier to miss, but not invisible |
 | Close, from any side | 3 (1.5 sneaking) | Footsteps |
 | Flashlight beam on their back at night | 15 | The pool of light around their feet |
 | Lantern glow on their back at night | 5 | |
 | Never under | 3 | |
 
-They multiply: sneaking at night in thick fog is 40 x 0.25 x 0.4 x 0.7, about 3 tiles.
+Dark, fog and the close-up numbers are real distances, so they stayed put when the day range grew. Only what daylight and light allow got longer.
 
-Cost of the longer range: by day every survivor with a body is now in range. Each one facing you runs one line check per 2 s (per 1 s within 12 tiles). That is still the worst case below: 20 to 40 line checks a second with 40 bodies.
+Cost of the longer range, and how it's paid for: by day every survivor with a body is in range. So a player more than 40 tiles away is looked for only every 4 s, 12 to 40 tiles every 2 s, within 12 tiles about every second. Bodies are real game characters, and about four times the ground now holds them.
 
 ## Hearing (later stage)
 
@@ -67,9 +69,9 @@ Everything rides on the watchdog that already runs about once a second. No new l
 
 | Check | How often | Why that rate |
 | --- | --- | --- |
-| Is a player within 40 tiles (plain math) | at most once a second per survivor with a body; every 2 s when no player is in range | Walking speed is about 1 tile a second, so nothing changes faster |
+| Is a player within 70 tiles (plain math) | at most once a second per survivor with a body; every 4 s when no player is within 40 tiles | Walking speed is about 1 tile a second, so nothing changes faster |
 | Facing check (1 game call) | only when a player is in range, at most once a second | Skipped for everyone far away |
-| Line check (1 game call) | only when in range and in front: once a second within 12 tiles, every 2 s beyond 12 tiles, every 2 s once seen | The dear call. Far targets change slowly; a seen target only needs "still there?" |
+| Line check (1 game call) | only when in range and in front: once a second within 12 tiles, every 2 s from 12 to 40, every 4 s beyond 40, every 2 s once seen | The dear call. Far targets change slowly; a seen target only needs "still there?" |
 | Turn to look (1 game call) | only when the survivor stands still and the player moved more than half a tile since the last turn | Think only on change |
 | Log line | only on change: noticed, lost sight | Lost sight waits 5 s unseen, so the log can't flicker |
 | Staggering | survivors take turns: half start on odd seconds, half on even | 40 survivors never all check in the same pass |

@@ -659,3 +659,38 @@ ok = dot >= Sense.SIDE_DOT
 **What went wrong.** Changing the numbers would have broken about fifty tests that said things like "25 tiles away is out of range". Those tests are about *rules* (behind means unseen, walls block, sneaking helps), not about 20 versus 40. So the rule tests now set their own fixed numbers first, and a separate small set checks the real shipped numbers against the plan's table. Next time a number changes, one test changes.
 
 **Try it.** By day, stand 30 tiles straight in front of a survivor: noticed. Now stand 30 tiles away but well off to their side: nothing, until you're within 20.
+
+---
+
+## 27. Check what a number means before you use it (v0.1.22)
+
+**What you asked.** Bodies within 150 tiles, the game's max render distance. Then look at the sight ranges again.
+
+**What the game code says.** I read the bit of the game that decides how much world to keep loaded. It's a square of chunks around you, 8 tiles to a chunk, and at most 19 chunks wide on a big screen:
+
+```
+19 chunks x 8 tiles = 152 tiles across
+```
+
+So 150 is real, but it's the *width* of the square. You stand in the middle, so the world reaches about 76 tiles each way. 150 tiles away from you there's no ground loaded at all, and a body can't stand on nothing. On a small screen (1366x768) the square is only 104 across.
+
+**So the rule became the edge, not a distance.** The mod already knew how far each body is from the edge of that square. Before, there were two limits: "within 30 or 40 tiles of the player" and "not near the edge". Now only the edge one matters:
+
+```lua
+if (d2 ~= nil and d2 > DESPAWN2) or RT.edgeDist(body:getX(), body:getY()) < RT.EDGE_PARK then
+    parkBody(id, rec)
+```
+
+`DESPAWN2` is now 80 tiles squared, which is past the biggest square the game ever loads, so it never fires on its own. The right side does the work: within 10 tiles of the edge, the body is put away. That follows your screen size by itself. A bigger screen loads more world, so survivors reach further. No setting needed.
+
+**Then the sight ranges.** Day sight went from 40 to 70, because 40 was only ever "as far as bodies go". But night stayed 10 and fog stayed about 17. Those were real distances already. Darkness doesn't get easier to see through because the map got bigger. The trap was that the code stores night as a *share* of day sight (0.25 of 40). Leave the share alone and night would have quietly become 17 tiles. So the share is now written as what it means:
+
+```lua
+Sense.DARK_MIN = 10 / 70  -- sight at full night, as a share of daytime sight (10 tiles)
+```
+
+**Paying for it.** More survivors in range means more wall checks. So far-off players are checked less often: past 40 tiles, once every 4 seconds. Someone 60 metres away isn't going to change much in 4 seconds.
+
+**Not checked in game.** Whether the game leaves a far-off body alone. If it doesn't, your log will say `was taken by the game`, with how far from the edge it was.
+
+**Try it.** Spawn a survivor, then walk 50 tiles away in a straight line and look back with the debug "List survivors": `body yes`. Before today it would have said `body no` at 40.

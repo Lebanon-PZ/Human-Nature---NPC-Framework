@@ -3,9 +3,9 @@
 -- sneaking shorten how far a survivor sees, and they remember where they last saw you.
 --
 -- Stage 2 rules:
---  * How far = 40 tiles x light x weather x sneak, never under 3 tiles.
---    light:   full day 1.0, full night 0.25 (ClimateManager.getDayLightStrength)
---    weather: fog takes up to 60%, rain up to 25%, only for a player who is outside
+--  * How far = 70 tiles x light x weather x sneak, never under 3 tiles.
+--    light:   full day 1.0, full night 0.14 (ClimateManager.getDayLightStrength)
+--    weather: fog takes up to 75%, rain up to 30%, only for a player who is outside
 --    sneak:   0.7, and the "felt" ring shrinks from 3 tiles to 1.5. Only while the
 --             survivor has not seen that player yet: crouching in plain view of
 --             someone already watching you hides nothing.
@@ -52,7 +52,7 @@
 --    For MP later: the square's light level is what that player's own game draws.
 --
 -- A survivor sees a player when, checked cheapest first:
---   1. the player is within 40 tiles                          (plain Lua math)
+--   1. the player is within 70 tiles                          (plain Lua math)
 --   2. on the same floor, or one up or down                   (plain Lua math)
 --   3. in the front half of where the body faces, or within 3 tiles on any side
 --      (getDotWithForwardDirection: 1 engine call)
@@ -70,32 +70,34 @@
 --    player closer than half a tile). ZombieIdleState never changes the direction,
 --    so a standing body keeps looking where we turned it.
 --
--- Realistic ranges (Joe, 2026-12-18, v0.1.21: "tiles are about 1x1 m, be realistic").
+-- Realistic ranges (Joe, 2026-12-18: "tiles are about 1x1 m, be realistic"; set
+-- again in v0.1.22 once bodies reach across the loaded area, about 65 tiles out).
 -- What a person with normal eyes notices, in metres = tiles:
---   clear day, looking that way       40   (a real person is seen much further; 40 is
---                                           the cap because a survivor only has a body
---                                           within 40 tiles of a player)
+--   clear day, looking that way       70   (a real person is seen further still; 70
+--                                           is the cap because no survivor has a body
+--                                           further than that from a player)
 --   edge of their view (past about 60 degrees off centre)   half of the range above
---   heavy rain                         30   (rain blurs, it doesn't hide)
---   thick fog                          16   (dense fog really does cut sight to metres)
+--   heavy rain                         49   (rain blurs, it doesn't hide)
+--   thick fog                          17   (dense fog really does cut sight to metres)
 --   night, no light on you             10   (a dark shape against dark ground)
---   night under a street light, in a lit room, or holding a light   40 (lit = as day)
+--   night under a street light, in a lit room, or holding a light   70 (lit = as day)
 --   sneaking (crouched, slow)          x 0.7, only before they have noticed you
 --   felt from any side (footsteps)      3   (1.5 when you sneak)
 --   flashlight beam on their back      15   (the pool of light around their feet)
 --   lantern glow on their back          5
 --   never under                         3
--- These multiply: sneaking at night in thick fog is 40 x 0.25 x 0.4 x 0.7 = 3 tiles.
--- Cost of the longer range: every survivor with a body is now in range by day, so
--- by day each one facing a player runs one line check per 2 s (per 1 s within 12
--- tiles). That is the same worst case the plan gave: 20 to 40 line checks a second
--- with 40 bodies.
+-- The dark, fog and close-up numbers are real distances, so they did not grow with
+-- the day range: only what daylight and light allow did.
+-- These multiply: sneaking at night in thick fog works out under 3, so it is 3.
+-- Cost of the longer range: by day every survivor with a body is in range. To pay
+-- for it, a player more than 40 tiles away is looked for only every 4 s (a far
+-- figure changes slowly), 12 to 40 tiles every 2 s, within 12 every pass.
 --
 -- Call rate: Sense.update is called from the watchdog (~1/s at 60 FPS, ~1 per 2 s at
 -- 30 FPS) for each survivor with a body, and returns after one number compare unless
 -- that survivor's own timer is due:
---   * no player within 40 tiles: every 2 s, plain math only
---   * player in range, not seen: every watchdog pass within 12 tiles, every 2 s beyond
+--   * no player in range, or the nearest is past 40 tiles: every 4 s
+--   * player in range, not seen: every watchdog pass within 12 tiles, every 2 s to 40
 --   * player seen: every 2 s ("still there?")
 -- Why: a player walks about 1 tile a second, so sight can't change faster than that.
 -- Survivors take turns (half start one pass later), so the 2 s checks of many
@@ -109,20 +111,22 @@ local Store = require "HumanNature/HN_Store"
 local Sense = {}
 HN.Sense = Sense
 
-Sense.RANGE = 40          -- tiles a survivor can see on a clear day, looking that way
+Sense.RANGE = 70          -- tiles a survivor can see on a clear day, looking that way
 Sense.NEAR = 3            -- this close, noticed from any side (footsteps)
 Sense.CONE_DOT = 0        -- 0 = front half: nothing is seen behind this
 Sense.SIDE_DOT = 0.5      -- past this (60 degrees off centre) is the edge of their view
 Sense.SIDE = 0.5          -- share of the range that works at the edge of their view
 Sense.FAR = 12            -- beyond this, an unseen player is checked less often
 Sense.NEAR_MS = 1000      -- unseen player within FAR tiles
-Sense.FAR_MS = 2000       -- unseen player beyond FAR tiles, or nobody in range
+Sense.FAR_MS = 2000       -- unseen player between FAR and VFAR tiles
+Sense.VFAR = 40           -- beyond this, an unseen player is checked rarely
+Sense.VFAR_MS = 4000      -- unseen player beyond VFAR tiles, or nobody in range
 Sense.SEEN_MS = 2000      -- seen player: "still there?"
 Sense.FORGET_MS = 5000    -- unseen this long = lost sight
 Sense.TURN_MOVE = 0.5     -- turn again only when the player moved this many tiles
-Sense.DARK_MIN = 0.25     -- sight at full night, as a share of daytime sight (10 tiles)
-Sense.FOG_CUT = 0.6       -- thickest fog takes this share of sight
-Sense.RAIN_CUT = 0.25     -- heaviest rain takes this share of sight (30 tiles left)
+Sense.DARK_MIN = 10 / 70  -- sight at full night, as a share of daytime sight (10 tiles)
+Sense.FOG_CUT = 0.75      -- thickest fog takes this share of sight (17 tiles left)
+Sense.RAIN_CUT = 0.3      -- heaviest rain takes this share of sight (49 tiles left)
 Sense.SNEAK = 0.7         -- sight of a sneaking player not yet seen
 Sense.SNEAK_NEAR = 1.5    -- "felt" ring for a sneaking player not yet seen
 Sense.MIN_RANGE = 3       -- sight never drops under this many tiles
@@ -442,6 +446,8 @@ function Sense.update(body, rec, st, now, P)
         st.senseAt = now + Sense.NEAR_MS - SLACK -- just lost: look every pass until sure
     elseif closestD2 ~= nil and closestD2 <= Sense.FAR * Sense.FAR then
         st.senseAt = now + Sense.NEAR_MS - SLACK
+    elseif closestD2 == nil or closestD2 > Sense.VFAR * Sense.VFAR then
+        st.senseAt = now + Sense.VFAR_MS - SLACK
     else
         st.senseAt = now + Sense.FAR_MS - SLACK
     end

@@ -613,17 +613,25 @@ H.expect(count("setHairModel") == 1 and count("setHairColor") == 1, "saved hair 
 H.expect(st(body2).voice == "HumanNature", "voice still muted after reload")
 
 ---------------------------------------------------------------------------
--- 5. Range: removed past 40 tiles, rebuilt inside 30; one new body per pass
+-- 5. Range: bodies reach across the loaded area (76 tiles each way in this fake
+--    world); removed within 10 tiles of its edge, rebuilt 14+ inside it
 ---------------------------------------------------------------------------
-placePlayer(70, 11)
+local bx5 = HN.Store.get(id).x
+placePlayer(bx5 + 55, 11)
 seconds(2)
-H.expect(HN.RT.bodies[id] == nil, "body removed when the player is 52 tiles away")
-placePlayer(55, 11)
+H.expect(HN.RT.bodies[id] ~= nil, "body stays with the player 55 tiles away (21 tiles inside the loaded area)")
+placePlayer(bx5 + 70, 11)
 seconds(2)
-H.expect(HN.RT.bodies[id] == nil, "no body at 36 tiles (between 30 and 40: no flicker)")
+H.expect(HN.RT.bodies[id] == nil, "body removed 6 tiles from the loaded edge (player 70 tiles away)")
+placePlayer(bx5 + 64, 11)
+seconds(2)
+H.expect(HN.RT.bodies[id] == nil, "no body 12 tiles from the edge (between 10 and 14: no flicker)")
+placePlayer(bx5 + 50, 11)
+seconds(2)
+H.expect(HN.RT.bodies[id] ~= nil, "body rebuilt with the player 50 tiles away")
+H.expect(HN.RT.SPAWN_RANGE == 75 and HN.RT.DESPAWN_RANGE == 80, "the player-distance backstop sits past the largest loaded area")
 placePlayer(45, 11)
 seconds(2)
-H.expect(HN.RT.bodies[id] ~= nil, "body rebuilt when the player is 26 tiles away")
 
 ---------------------------------------------------------------------------
 -- 6. Engine takes or recycles the body
@@ -1401,8 +1409,10 @@ do
     -- The rule tests below use fixed round numbers, so they keep testing the rules
     -- when the real ranges are tuned. The real numbers are tested at the end.
     local real = { RANGE = S.RANGE, DARK_MIN = S.DARK_MIN, RAIN_CUT = S.RAIN_CUT, SNEAK = S.SNEAK,
-                   MIN_RANGE = S.MIN_RANGE, BEAM = S.BEAM, SIDE = S.SIDE, FOG_CUT = S.FOG_CUT }
+                   MIN_RANGE = S.MIN_RANGE, BEAM = S.BEAM, SIDE = S.SIDE, FOG_CUT = S.FOG_CUT,
+                   VFAR_MS = S.VFAR_MS }
     S.RANGE, S.DARK_MIN, S.RAIN_CUT, S.SNEAK, S.MIN_RANGE, S.BEAM, S.SIDE = 20, 0.4, 0.3, 0.6, 4, 12, 1
+    S.FOG_CUT, S.VFAR_MS = 0.6, 2000
     local rec = { id = HN.Store.newId() }
     HN.Look.newLook(rec)
     HN.Look.newName(rec)
@@ -1710,35 +1720,44 @@ do
 
     -- The real ranges (Joe, Dec 18: 1 tile is about 1 m, be realistic) ------------
     for k, v in pairs(real) do S[k] = v end
-    H.expect(S.RANGE == 40 and S.DARK_MIN == 0.25 and S.FOG_CUT == 0.6 and S.RAIN_CUT == 0.25 and S.SNEAK == 0.7
-        and S.MIN_RANGE == 3 and S.BEAM == 15 and S.SIDE == 0.5 and S.NEAR == 3 and S.SNEAK_NEAR == 1.5 and S.GLOW == 5,
+    local function near(a, b) return math.abs(a - b) < 0.01 end
+    H.expect(S.RANGE == 70 and near(S.DARK_MIN, 10 / 70) and S.FOG_CUT == 0.75 and S.RAIN_CUT == 0.3 and S.SNEAK == 0.7
+        and S.MIN_RANGE == 3 and S.BEAM == 15 and S.SIDE == 0.5 and S.NEAR == 3 and S.SNEAK_NEAR == 1.5 and S.GLOW == 5
+        and S.VFAR == 40 and S.VFAR_MS == 4000,
         "shipped numbers are the ones written in the plan")
     S.light, S.weather = 1, 1
-    H.expect(S.limits(player, true) == 40, "clear day: 40 tiles")
-    S.light = 0.25
-    H.expect(S.limits(player, true) == 10, "night, unlit: 10 tiles")
-    S.light, S.weather = 1, 0.4
-    H.expect(S.limits(player, true) == 16, "thick fog: 16 tiles")
-    S.weather = 0.75
-    H.expect(S.limits(player, true) == 30, "heavy rain: 30 tiles")
+    H.expect(near(S.limits(player, true), 70), "clear day: 70 tiles")
+    S.light = S.DARK_MIN
+    H.expect(near(S.limits(player, true), 10), "night, unlit: 10 tiles")
+    S.light, S.weather = 1, 0.25
+    H.expect(near(S.limits(player, true), 17.5), "thick fog: 17 tiles")
+    S.weather = 0.7
+    H.expect(near(S.limits(player, true), 49), "heavy rain: 49 tiles")
     S.weather = 1
     playerSneaking = true
-    H.expect(S.limits(player, true) == 28 and S.limits(player, false) == 40, "sneaking: 28 tiles, 40 once they have seen you")
-    S.light, S.weather = 0.25, 0.4
+    H.expect(near(S.limits(player, true), 49) and near(S.limits(player, false), 70), "sneaking: 49 tiles, 70 once they have seen you")
+    S.light, S.weather = S.DARK_MIN, 0.25
     H.expect(S.limits(player, true) == 3, "sneaking at night in thick fog: the 3-tile floor")
     playerSneaking = false
-    -- straight ahead at 35 tiles by day: seen
-    fresh(50.5, 85.5, 1)
-    seconds(4)
-    H.expect(H.count("notices you, 35 tiles away and turns to look") == 1, "clear day, 35 tiles straight ahead: noticed")
-    -- at the edge of their view the range is half: 20 tiles
-    fresh(74.5, 58.5, 1) -- 25 tiles away, about 72 degrees off centre
+    -- straight ahead at 60 tiles by day: seen (the body is 16 tiles inside the loaded area)
+    fresh(50.5, 110.5, 1)
+    seconds(6)
+    H.expect(H.count("notices you, 60 tiles away and turns to look") == 1, "clear day, 60 tiles straight ahead: noticed")
+    -- a far, unseen player is looked for only every 4 s
+    sightBlocked = true
+    fresh(50.5, 110.5, 1)
+    calls.CanSee = 0
+    seconds(24)
+    H.expect(count("CanSee") >= 4 and count("CanSee") <= 7, "unseen player past 40 tiles: one line check per 4 s (" .. count("CanSee") .. " in 24 s)")
+    sightBlocked = false
+    -- at the edge of their view the range is half: 35 tiles
+    fresh(88.5, 62.5, 1) -- 40 tiles away, about 72 degrees off centre
     calls.CanSee = 0
     seconds(6)
-    H.expect(ws.seesPlayer == false and count("CanSee") == 0, "25 tiles away at the edge of their view: not noticed, no line check")
-    fresh(66.5, 55.5, 1) -- 17 tiles away, about 73 degrees off centre
-    seconds(3)
-    H.expect(ws.seesPlayer == true, "17 tiles away at the edge of their view: noticed")
+    H.expect(ws.seesPlayer == false and count("CanSee") == 0, "40 tiles away at the edge of their view: not noticed, no line check")
+    fresh(74.5, 58.5, 1) -- 25 tiles away, about 72 degrees off centre
+    seconds(4)
+    H.expect(ws.seesPlayer == true, "25 tiles away at the edge of their view: noticed")
     fresh(50.5, 62.5, 0)
     seconds(6)
     H.expect(ws.seesPlayer == false, "night, 12 tiles straight ahead: not noticed")

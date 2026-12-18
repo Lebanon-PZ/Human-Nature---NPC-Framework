@@ -6,20 +6,29 @@
 --    ~2/s at 30 FPS) it runs one brain pass: walking NPCs open doors ahead and check
 --    arrival. That rate is the slowest that still opens a door before a walking body
 --    reaches it. With no bodies out, a pass loops over an empty table.
---  * Watchdog: every 4th brain pass (~1/s). Builds a body for a record when a player
---    is within 30 tiles (one new body per pass at most; after the game takes a body it
---    waits 5 s, doubling to 60 s), removes a body past 40 tiles,
+--  * Watchdog: every 4th brain pass (~1/s). Builds a body for a record anywhere well
+--    inside the loaded area (one new body per pass at most; after the game takes a
+--    body it waits 5 s, doubling to 60 s), removes a body near the loaded edge,
 --    re-quiets bodies, notices bodies the engine took away, saves the tile position,
 --    and runs stuck checks. 1/s is the plan's body-watchdog rate; positions and range
 --    change slowly at walking speed.
---  * Why 40 tiles: the engine turns any live zombie body in an unloading chunk into a
---    saved plain zombie (ZombiePopulationManager.removeChunkFromWorld). The loaded area
---    reaches at least 48 tiles from the player (13x13 chunks at 1366x768; up to 19x19
---    at 1080p, IsoChunkMap.CalcChunkWidth), so 40 removes our body before that.
---  * Loaded-area edge (same idea as ProjectSurvivors and A-Life, from the player's chunk
---    map): a body is built only 14+ tiles inside the loaded area and removed when it
---    gets within 10 tiles of the edge, on top of the 30/40-tile player range. This
---    holds on small screens and debug chunk-map sizes, where 40 tiles may be too far.
+--  * How far bodies reach (Joe, 2026-12-18, v0.1.22: bodies across the game's whole
+--    loaded area, "150 tiles"). Read from the 42.23 jar (IsoChunkMap.CalcChunkWidth):
+--    the loaded area is a square of chunks centred on the player, 8 tiles per chunk,
+--    at most 19 chunks = 152 tiles across at 1920x1080 and up, down to 13 chunks =
+--    104 tiles at 1366x768. So the world exists about 76 tiles each way from the
+--    player on a big screen and about 52 on a small one. A body can't exist past
+--    that: the engine turns any live zombie body in an unloading chunk into a saved
+--    plain zombie (ZombiePopulationManager.removeChunkFromWorld).
+--  * So the loaded-area edge is the rule (same idea as ProjectSurvivors and A-Life,
+--    from the player's chunk map): a body is built only 14+ tiles inside the loaded
+--    area and removed when it gets within 10 tiles of the edge. On a big screen that
+--    is bodies out to about 62-66 tiles from the player; on a small screen about 40.
+--    It follows the screen size and the debug chunk-map sizes by itself.
+--    SPAWN_RANGE 75 / DESPAWN_RANGE 80 are only a backstop past the largest loaded
+--    area (v0.1.21 and earlier used 30/40 and the edge rule on top).
+--    Cost: bodies are real zombie objects, and about 4 times the ground now holds
+--    them. The watchdog still builds one per pass at most.
 --  * Sweep: every 10th watchdog pass (~10 s). One pass over the loaded zombie list:
 --    removes a zombie carrying our tag that is not a live body of ours (a stray), and
 --    a plain zombie wearing a person's clothes (same outfit id) within 15 tiles of
@@ -49,8 +58,8 @@ HN.RT = RT
 
 RT.PASS_EVERY = 15        -- frames per brain pass
 RT.WATCH_EVERY = 4        -- brain passes per watchdog pass
-RT.SPAWN_RANGE = 30       -- build a body inside this many tiles of a player
-RT.DESPAWN_RANGE = 40     -- remove a body beyond this many tiles
+RT.SPAWN_RANGE = 75       -- backstop: no body is built further than this from a player
+RT.DESPAWN_RANGE = 80     -- backstop: a body further than this is removed
 RT.ORPHAN_RANGE = 15      -- see sweep
 RT.EDGE_BUILD = 14        -- build a body only this far inside the loaded area
 RT.EDGE_PARK = 10         -- remove a body this close to the loaded-area edge

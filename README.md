@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.21)
+# Human Nature: Bootstrap 2 (v0.1.22)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -50,7 +50,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.21`
+- Loaded: `[HumanNature] loaded v0.1.22`
+- Body range (v0.1.22, Joe): bodies now exist across the game's loaded area (at most 152 tiles across, IsoChunkMap.CalcChunkWidth), built 14+ tiles inside its edge and removed within 10 tiles of it: out to about 65 tiles from the player on a 1080p or larger screen, about 40 on 1366x768. This replaces the 30/40-tile range in the notes above; 75/80 remain only as a backstop. Sight ranges reset to match: clear day 70, edge of view 35, heavy rain 49, thick fog 17, unlit night 10, lit at night 70; an unseen player past 40 tiles is checked every 4 s. Not verified in game: whether the game leaves far bodies alone (watch for `was taken by the game` lines).
 - Realistic ranges (v0.1.21, Joe: 1 tile is about 1 m): clear day 40 tiles (the body range), half that at the edge of their view (past 60 degrees off centre), heavy rain 30, thick fog 16, unlit night 10, lit at night 40, sneaking x0.7, felt at 3 (1.5 sneaking), beam on the back 15, never under 3. Supersedes the 20/8/14/12 numbers in the notes above. The sight check says `at the edge of their view, limit N`. Not verified in game.
 - Light on their back (v0.1.20, Joe): at night `<name> notices your light on them, N tiles away and turns to look` when your flashlight beam lands on a survivor facing away, or a beamless light (lantern) is close. The sight check adds `your held light lands on them true/false`. Not verified in game.
 - Lit areas (v0.1.19, Joe's v0.1.18 test: a flashlight showed him, street lights and room lights did not): at night an active street light or lamp within its radius (outdoor lamps light only someone outside, indoor lamps only their own room) and a switched-on room light with power also show you. Worked out once per 2 s per player and shared; the cell's light-source list is walked once per 10 s. The sight check adds `light parts: held light N, square N, room light N, lamps N (N light sources within 30 tiles)`. Not verified in game.
