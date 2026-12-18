@@ -797,3 +797,52 @@ end
 **Why the menu only passes it on.** The menu file does no work itself. It calls one command in the runtime file, and the console shortcut `HumanNature.zombieAt(x, y, z)` calls the very same one. One place to fix if it's ever wrong.
 
 **Try it.** Right-click a tile 9 tiles in front of a standing survivor and make a zombie. Watch for `sees a zombie` and the walk away.
+
+---
+
+## 31. A window of your own, and a key the player can change (v0.1.26)
+
+**What we built.** The test commands moved out of the right-click menu into a floating window. Press K to open or close it. The key can be changed in the game's Options, under Mods.
+
+**The idea: borrow the game's window, describe your buttons as a list.** The game already has a draggable window with a title bar and a close button. We make our own kind of it in one line, and only add what's ours:
+
+```lua
+local Win = ISCollapsableWindow:derive("HNTestWindow")
+```
+
+`derive` means "a copy of that kind of thing, which I can add to". Anything we don't write ourselves (dragging, the title bar) still comes from the game.
+
+The buttons are not written one by one. They are a list, and a loop builds them:
+
+```lua
+Win.ROWS = {
+    { head = "Survivors" },
+    { "Spawn a survivor near me", "spawn", sp = true },
+    { "Remove all survivors", "removeAll", sp = true },
+```
+
+A second table says what each name does:
+
+```lua
+Win.ACTIONS = {
+    spawn = function(win, p) HN.RT.spawnNear(p) end,
+```
+
+To add a button later you add one line to each table. No layout maths: the loop places them two to a row.
+
+**The key.** The game keeps a list of keys that mods ask for, shows them in Options, and saves them. We ask for one and read it when a key is pressed:
+
+```lua
+keyOption = options:addKeyBind("testWindow", "Open or close the test window (debug tools)", Win.DEFAULT_KEY, ...)
+
+function Win.onKeyPressed(key)
+    if key ~= Win.key() then return end
+```
+
+That first line of `onKeyPressed` matters for speed: it runs on every key you press in the game, so it must do almost nothing unless it's our key.
+
+**Picking a tile.** A window button can't know which tile you mean, because your mouse is on the button. So the button "arms" the game's own tile cursor (the same one the game's Horde Manager uses), and the next click on the ground comes back to us with the tile.
+
+**What went wrong.** The test file hit a hard limit of Lua itself: one chunk of code can only have 200 named local things. The big test file is at that limit. So the window got its own small test file, which is tidier anyway. And a button that breaks used to still say "Last: (its name)" as if it had worked; now the status line says it failed.
+
+**Try it.** In `HN_TestWindow.lua`, add `{ "Say hello", "hello" },` to `Win.ROWS` and `hello = function() return "Hello!" end,` to `Win.ACTIONS`. Reload, press K: a new button, and the status line says `Last: Hello!`.

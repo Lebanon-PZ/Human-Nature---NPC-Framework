@@ -1,0 +1,249 @@
+-- Human Nature: the floating test window and the trimmed right-click menu.
+-- Run from the HumanNature folder: lua5.1 tests/test_testwindow.lua
+-- (PZ_SKILL = the pz skill folder; HN_LUA = another media/lua folder for break-it checks)
+-- The game's window, button, label and tile-cursor classes are small stand-ins here:
+-- this checks our wiring, not how the game draws.
+
+local H = dofile((os.getenv("PZ_SKILL") or "C:/Users/josep/.claude/skills/pz") .. "/scripts/kahlua_harness.lua")
+local LUA = os.getenv("HN_LUA") or "Contents/mods/HumanNature/common/media/lua"
+package.path = LUA .. "/shared/?.lua;" .. LUA .. "/client/?.lua;" .. package.path
+
+-- game stand-ins ------------------------------------------------------------
+local calls = {}
+local function bump(name, ...) calls[#calls + 1] = { name, ... } end
+local function called(name)
+    local n, last = 0, nil
+    for _, c in ipairs(calls) do if c[1] == name then n = n + 1; last = c end end
+    return n, last
+end
+
+local function class(name, parent)
+    local c = { Type = name }
+    c.__index = c
+    if parent then setmetatable(c, { __index = parent }) end
+    c.derive = function(self, n) return class(n, self) end
+    return c
+end
+local uiManager = {}
+ISUIElement = class("ISUIElement")
+function ISUIElement:initialise() self.inited = true end
+function ISUIElement:instantiate() self.made = true end
+function ISUIElement:addChild(ch) self.children = self.children or {}; self.children[#self.children + 1] = ch end
+function ISUIElement:setVisible(v) self.visible = v end
+function ISUIElement:getIsVisible() return self.visible == true end
+function ISUIElement:setWidth(w) self.width = w end
+function ISUIElement:setHeight(h) self.height = h end
+function ISUIElement:bringToTop() bump("bringToTop") end
+function ISUIElement:addToUIManager()
+    uiManager[self] = true
+    if not self.built then self.built = true; self:createChildren() end
+end
+function ISUIElement:removeFromUIManager() uiManager[self] = nil end
+function ISUIElement:createChildren() end
+
+ISCollapsableWindow = class("ISCollapsableWindow", ISUIElement)
+function ISCollapsableWindow.new(self, x, y, w, h)
+    return setmetatable({ x = x, y = y, width = w, height = h }, self)
+end
+function ISCollapsableWindow:createChildren() bump("baseCreateChildren") end
+function ISCollapsableWindow:titleBarHeight() return 16 end
+function ISCollapsableWindow:setResizable(v) self.resizable = v end
+
+ISButton = class("ISButton", ISUIElement)
+function ISButton:new(x, y, w, h, title, target, onclick)
+    return setmetatable({ x = x, y = y, width = w, height = h, title = title, target = target, onclick = onclick, enable = true }, self)
+end
+function ISButton:setEnable(v) self.enable = v end
+local function click(b) if b.enable then b.onclick(b.target, b) end end
+
+ISLabel = class("ISLabel", ISUIElement)
+function ISLabel:new(x, y, h, name) return setmetatable({ x = x, y = y, name = name }, self) end
+function ISLabel:setName(n) self.name = n end
+
+local drag = nil
+ISSelectCursor = { new = function(_, chr, ui, fn) bump("cursor"); return { chr = chr, ui = ui, fn = fn } end }
+function getCell() return H.java("IsoCell", { setDrag = function(_, c) drag = c end }) end
+-- like the game's cursor on a click: drops itself, then tells the window
+local function clickTile(x, y, z)
+    local c = drag
+    drag = nil
+    c.ui:onSquareSelected(H.java("IsoGridSquare", { getX = function() return x end, getY = function() return y end, getZ = function() return z end }))
+end
+
+Keyboard = { KEY_K = 37, KEY_J = 36 }
+UIFont = { Small = "small" }
+function getTextManager() return H.java("TextManager", { getFontHeight = function() return 14 end }) end
+function getKeyName(k) if k == 37 then return "K" elseif k == 36 then return "J" end return "?" end
+local modOptionLoads = 0
+PZAPI = { ModOptions = {
+    create = function(_, id, name)
+        bump("modOptions", id, name)
+        return { addKeyBind = function(_, oid, oname, key)
+            local o = { id = oid, key = key }
+            o.getValue = function(self) return self.key end
+            PZAPI.theOption = o
+            return o
+        end }
+    end,
+    load = function() modOptionLoads = modOptionLoads + 1 end,
+} }
+local single = true
+isClient = function() return not single end
+
+local menu = {}
+ISContextMenu = { getNew = function() return { addOption = function(_, text, target, fn, arg) menu[#menu + 1] = { text = text, target = target, fn = fn, arg = arg } end } end }
+
+for _, m in ipairs({ "ISUI/ISCollapsableWindow", "ISUI/ISButton", "ISUI/ISLabel" }) do package.loaded[m] = true end
+
+-- our own modules: the real core, stand-ins for what the buttons call
+local HN = require "HumanNature/HN_Core"
+HN.debug = true
+HN.Move = { on = false, detail = false }
+HN.moveLog = function(v) bump("moveLog", v); HN.Move.on = (v ~= false); HN.Move.detail = (v == "detail") end
+HN.moveProbe = function() bump("probe") end
+HN.routeMap = function() bump("routeMap") end
+HN.RT = {}
+for _, f in ipairs({ "spawnNear", "removeAll", "list", "zombieSelfTest", "sightSelfTest", "sightTest", "fleeTest", "routeTest", "walkTo", "zombieHere" }) do
+    HN.RT[f] = function(...) bump(f, ...) end
+end
+HN.Tests = { testA = function(...) bump("testA", ...) end, testB = function(...) bump("testB", ...) end, testC = function() bump("testC") end }
+package.loaded["HumanNature/HN_Runtime"] = HN.RT
+package.loaded["HumanNature/HN_Tests"] = HN.Tests
+
+H.player = H.java("IsoPlayer", { getPlayerNum = function() return 0 end })
+local Win = require "HumanNature/HN_TestWindow"
+require "HumanNature/HN_DebugMenu"
+
+-- the key ---------------------------------------------------------------------
+local n, c = called("modOptions")
+H.expect(n == 1 and c[2] == "HumanNature", "the key is registered with the game's mod options, once")
+H.expect(Win.key() == 37 and Win.keyName() == "K", "default key is K")
+H.fire("OnGameStart")
+H.expect(modOptionLoads == 1, "the saved key is read at game start")
+
+H.fire("OnKeyPressed", 30)
+H.expect(Win.instance == nil, "another key: nothing happens")
+HN.debug = false
+H.fire("OnKeyPressed", 37)
+H.expect(Win.instance == nil, "debug tools off: the key does nothing")
+HN.debug = true
+H.fire("OnKeyPressed", 37)
+local w = Win.instance
+H.expect(w ~= nil and w:getIsVisible() and uiManager[w] == true, "K opens the window")
+H.expect(called("baseCreateChildren") == 1, "the window is built once")
+H.fire("OnKeyPressed", 37)
+H.expect(not w:getIsVisible() and uiManager[w] == nil, "K again closes it")
+H.fire("OnKeyPressed", 37)
+H.expect(Win.instance == w and w:getIsVisible() and called("baseCreateChildren") == 1, "K again shows the same window, not a new one")
+PZAPI.theOption.key = 36 -- the player picked J in Options
+H.fire("OnKeyPressed", 37)
+H.expect(w:getIsVisible(), "key changed to J: K no longer closes it")
+H.fire("OnKeyPressed", 36)
+H.expect(not w:getIsVisible(), "J does")
+H.fire("OnKeyPressed", 36)
+
+-- the buttons -------------------------------------------------------------------
+local rows, seen = 0, {}
+for _, row in ipairs(Win.ROWS) do
+    if row.head == nil then
+        rows = rows + 1
+        H.expect(w.buttons[row[2]] ~= nil and Win.ACTIONS[row[2]] ~= nil and not seen[row[2]], "button '" .. row[1] .. "' exists and does something")
+        seen[row[2]] = true
+    end
+end
+H.expect(rows == 19, "19 buttons (" .. rows .. ")")
+local okLayout = true
+for id, b in pairs(w.buttons) do
+    if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
+end
+H.expect(okLayout, "every button sits inside the window")
+
+local simple = { spawn = "spawnNear", removeAll = "removeAll", list = "list", zombieTest = "zombieSelfTest",
+                 sightTest = "sightSelfTest", sightCheck = "sightTest", flee = "fleeTest", probe = "probe",
+                 routeMap = "routeMap", testA = "testA", testB = "testB", testC = "testC" }
+for id, fn in pairs(simple) do
+    calls = {}
+    click(w.buttons[id])
+    H.expect(called(fn) == 1, "'" .. w.buttons[id].title .. "' runs its command once")
+end
+for _, kind in ipairs({ "fence", "window", "stairs" }) do
+    calls = {}
+    click(w.buttons[kind])
+    local k, last = called("routeTest")
+    H.expect(k == 1 and last[2] == kind and last[3] == H.player, "route button '" .. kind .. "' passes its kind and the player")
+end
+calls = {}
+click(w.buttons.moveLog)
+H.expect(HN.Move.on == true and w.status.name == "Last: Movement log is on", "movement log button switches it on and says so")
+click(w.buttons.moveLog)
+H.expect(HN.Move.on == false and w.status.name == "Last: Movement log is off", "and off again")
+click(w.buttons.moveDetail)
+H.expect(HN.Move.detail == true, "detail button switches detail lines on")
+click(w.buttons.moveDetail)
+H.expect(HN.Move.detail == false and HN.Move.on == true, "and off again, leaving the log on")
+click(w.buttons.spawn)
+H.expect(w.status.name == "Last: Spawn a survivor near me", "the status line names the last button")
+
+-- pick a tile ---------------------------------------------------------------------
+calls = {}
+click(w.buttons.pickWalk)
+H.expect(drag ~= nil and called("cursor") == 1 and called("walkTo") == 0, "send-to-tile arms the tile cursor and waits")
+clickTile(120, 130, 0)
+local k, last = called("walkTo")
+H.expect(k == 1 and last[2] == 120 and last[3] == 130 and last[4] == 0, "clicking a tile sends the survivor there")
+H.expect(drag == nil, "send-to-tile is one click: the cursor is put away")
+calls = {}
+click(w.buttons.pickZombie)
+clickTile(10, 11, 0)
+clickTile(12, 13, 0)
+k, last = called("zombieHere")
+H.expect(k == 2 and last[2] == 12 and last[3] == 13, "zombie cursor stays armed: two clicks, two zombies")
+H.expect(drag ~= nil, "still armed for the next one")
+click(w.buttons.list)
+H.expect(drag == nil, "another button puts the cursor away")
+click(w.buttons.pickZombie)
+w:close()
+H.expect(drag == nil, "closing the window puts the cursor away")
+H.fire("OnKeyPressed", 36)
+
+-- a button whose command breaks: said once, and the rest still work
+HN.RT.spawnNear = function() error("boom") end
+H.clear()
+click(w.buttons.spawn)
+click(w.buttons.spawn)
+H.expect(H.count("win%.spawn failed") == 1, "a broken command is logged once")
+H.expect(string.find(w.status.name, "failed") ~= nil, "and the status line says it failed")
+calls = {}
+click(w.buttons.list)
+H.expect(called("list") == 1, "other buttons still work")
+
+-- multiplayer: single-player buttons are greyed out; a new game makes a new window
+single = false
+H.fire("OnGameStart")
+H.expect(Win.instance == nil, "a new game starts without the old window")
+H.fire("OnKeyPressed", 36)
+w = Win.instance
+H.expect(w.buttons.spawn.enable == false and w.buttons.testC.enable == true, "in multiplayer only Test C can be clicked")
+single = true
+
+-- the right-click menu is short now
+menu = {}
+local ctx = { addOption = function() return {} end, addSubMenu = function() end }
+local sqObj = H.java("IsoObject", { getSquare = function() return H.java("IsoGridSquare", {
+    getX = function() return 5 end, getY = function() return 6 end, getZ = function() return 0 end }) end })
+H.fire("OnFillWorldObjectContextMenu", 0, ctx, { sqObj }, false)
+H.expect(#menu == 3, "right-click menu has 3 entries (" .. #menu .. ")")
+H.expect(string.find(menu[1].text, "Open the test window %(key J%)") ~= nil, "the first opens the test window and names the key")
+calls = {}
+menu[3].fn(menu[3].target, menu[3].arg)
+k, last = called("zombieHere")
+H.expect(k == 1 and last[2] == 5 and last[3] == 6, "'Make a zombie here' still works from the right-click menu")
+local wasVisible = w:getIsVisible()
+menu[1].fn(menu[1].target)
+H.expect(w:getIsVisible() ~= wasVisible, "the menu entry opens or closes the window")
+HN.debug = false
+menu = {}
+H.fire("OnFillWorldObjectContextMenu", 0, ctx, { sqObj }, false)
+H.expect(#menu == 0, "debug tools off: no menu")
+
+H.done()

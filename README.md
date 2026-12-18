@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.25)
+# Human Nature: Bootstrap 2 (v0.1.26)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -44,13 +44,15 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Sweep | every 10th watchdog pass (~10 s) | one pass over loaded zombies: strays and plain copies in an NPC's clothes |
 | OnSave | once per save | remove bodies before the map is written |
 | Debug menu | once per right-click | returns at once when debug is off |
+| Test window key | once per key press | one number compare unless it is the window's key; the window itself is built once and costs nothing per frame from our code |
 | Load log | once a real minute, debug only | passes per minute and slowest pass |
 | Room-and-door map | only when a survivor needs a building (from route map step 2 on) or on the debug command; never at load or per walk order; a few rooms per brain pass while one waits | room edges only, once per building per session |
 | Seeing the player | rides on the watchdog: per survivor with a body, every pass (about 1 s) while a player is within 12 tiles and unseen, every 2 s when seen, beyond 12 tiles, or nobody in range; survivors take turns | plain math first; at most 1 facing call and 1 line check per look; a turn only when the player moved half a tile; a log line only on a change |
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.25`
+- Loaded: `[HumanNature] loaded v0.1.26`
+- Test window (v0.1.26): with Debug tools on, press K for a floating window with every test command as a button. Change the key in Options, Mods tab, "Human Nature". "Send nearest survivor to a tile" and "Make zombies on tiles" arm a tile cursor: click the ground (the zombie one stays armed; right-click stops). The right-click menu now has only "Open the test window", "Send nearest survivor here" and "Make a zombie here". A broken button logs `win.<name> failed, disabled for this session` once. Tests: `lua5.1 tests/test_testwindow.lua`. Not verified in game.
 - Make a zombie here (v0.1.25, debug menu on a right-clicked tile, or `HumanNature.zombieAt(x, y, z)`): one real zombie on that tile; `[HumanNature] made a zombie at x,y,z`.
 - Seeing zombies (v0.1.24): survivors react only to zombies they know about. Felt within 3 tiles from any side; seen within 30 tiles in front with a clear line (less in the dark, fog and rain; 3/4 at the edge of their view); a clump within 4 tiles of a seen zombie is known with it; remembered 10 s; while fleeing they glance back. Lines: `<name> sees a zombie, N tiles away` / `sees zombies, the nearest N tiles away`, `<name> no longer sees any zombies`, `<name> walks away from N zombie(s) toward x,y` or `runs from ...` (run: nearest within 5 tiles, or zombies on two sides within 10). Standing survivors leave at 10 tiles, walking ones at 6. Not verified in game.
 - Zombie self-test (v0.1.24, debug menu or `HumanNature.zombieTest()`): the nearest survivor needs open ground 6 tiles in front; makes a harmless test zombie, 10 lines `zombie test N ok/FAIL/ERROR: ...`, `ZOMBIE TEST: 10 of 10 OK`, and removes the zombie.
