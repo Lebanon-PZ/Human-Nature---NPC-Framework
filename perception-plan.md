@@ -236,6 +236,7 @@ A debug "Zombie self-test", same pattern as the Sight self-test: it fakes each r
 ## Joe's calls (not settled, I won't decide these)
 
 - (Settled: pace depends on the situation and what they're doing, not a fixed zombie count. Sprint limit waits for survivor stats.)
+- (Settled: sprinter zombies are handled after zombies can chase survivors, not before. The plan for then: read each seen zombie's speed type once (the game exposes its walk type; checked in the 42.23 code, not yet tried in game), stretch the leave and sprint distances about three times for a sprinter, and head for something that blocks it (a door to shut, a fence, a window) instead of trying to outrun it. Skipped entirely when the sandbox has no sprinters.)
 - Stage 3: the two time numbers (run under about 15 s, sprint under about 4 s). Tune by feel in game.
 
 - The numbers in the Ranges table (set realistic on your ask, Dec 18). Say if any feels wrong in game.
