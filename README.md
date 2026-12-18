@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.30)
+# Human Nature: Bootstrap 2 (v0.1.31)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -51,7 +51,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.30`
+- Loaded: `[HumanNature] loaded v0.1.31`
+- From Joe's v0.1.30 log (v0.1.31): 1 chase test of 3 passed (wall in the way: `PathFindState`, 2.4 tiles, ended in `ThumpState`). 2 failed on open ground with the zombie in `ZombieIdleState` throughout. The test now lasts 12 s: plain pointing first, and if the zombie has not moved half a tile after 4 s, `chase test: the zombie has not moved after plain pointing; trying the route-finder push` (bPathfind on, not moving: the same push our own bodies get). The verdict ends with `plain pointing was enough` or `it needed the route-finder push`. Not verified in game.
 - From Joe's v0.1.29 log (v0.1.30): the zombie did set off toward the survivor both times (`ClimbOverFenceState`, `WalkTowardState`), but the chase test said FAIL because it measured the gap while the survivor walked away. The test now holds the survivor still, measures the zombie's own walk toward the spot where they stood, lasts 10 s and passes at 1.5 tiles: `CHASE TEST OK: the zombie walked N tiles toward <name> (...)`. Also fixed: `<name> is stuck, retry 1` on the same line-time as `walks away from` (the pass that gave a flee order judged it before the body set off, and sent the survivor looking for a door first).
 - Chase test (v0.1.29, test window button or `HumanNature.chaseTest()`): makes one real zombie 8 tiles in front of the nearest survivor, points it at them every 2 s with the game's walk-to-noise call, and after 6 s says `CHASE TEST OK: the zombie came N tiles closer to <name> (from A to B tiles, pointed N times, it was in <state>, going for a player: true/false)` or `CHASE TEST FAIL: ...`, then removes the zombie. Use the Invisible cheat or stand 20 tiles off so the zombie doesn't hunt you instead. Design: chasing-plan.md. Not verified in game: this test is the check.
 - Sprint (v0.1.28): pace is walk, run or sprint. Sprint within 3 tiles or zombies on three sides; run within 4.5 or on two sides; a sprint is held until the nearest is 6.5 tiles off and a run until 9, then 2 s more, one step down at a time. Lines: `<name> sprints from N zombie(s) toward x,y`, `<name> is cornered and tries another way` (fleeing with a zombie close and under 1 tile gained in 3 s). New animation rule `HN_HumanSprint.xml` (the player's sprint). The zombie self-test is now 12 steps: `ZOMBIE TEST: 12 of 12 OK`. No sprint limit yet. Not verified in game: that the sprint animation moves a body at sprint speed.

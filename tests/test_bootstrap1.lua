@@ -2333,9 +2333,10 @@ end)(); -- (the semicolon keeps Lua from reading the next "(function" as a call 
     -- Joe's first run: the survivor walked off mid-test. The answer must not change.
     st(body).y = 44.5
     H.clear()
-    seconds(5)
+    seconds(7)
     st(body).y = 50.5
-    H.expect(count("pathToSound") >= 5 and count("pathToSound") <= 6, "pointed again every 2 s (" .. count("pathToSound") .. " times in 10 s)")
+    H.expect(count("pathToSound") >= 6 and count("pathToSound") <= 7, "pointed again every 2 s (" .. count("pathToSound") .. " times in 12 s)")
+    H.expect(H.logged("plain pointing was enough") and st(z).vars.bPathfind ~= true, "a zombie that set off by itself is never pushed")
     H.expect(st(z).sound[2] == 50, "always pointed at the spot where the survivor stood")
     H.expect(H.count("CHASE TEST OK: the zombie walked 5%.5 tiles toward " .. name) == 1, "zombie walked toward the spot: OK, with how far, even though the survivor moved")
     H.expect(#zombieList == before and C.test == nil, "the test zombie is removed and the test is over")
@@ -2350,9 +2351,23 @@ end)(); -- (the semicolon keeps Lua from reading the next "(function" as a call 
     HN.chaseTest()
     z = testZombie()
     st(z).target = player
-    seconds(12)
+    seconds(14)
     H.expect(H.count("CHASE TEST FAIL: the zombie walked only 0%.0 tiles toward") == 1 and H.logged("going for a player: true"),
         "zombie didn't move: FAIL, and it says the zombie went for a player")
+    H.expect(H.logged("trying the route%-finder push") and H.logged("it needed the route%-finder push"), "it tried the push before giving up, and says so")
+    -- Joe's second run: idle on open ground after plain pointing. The push gets it going.
+    HN.chaseTest()
+    z = testZombie()
+    H.clear()
+    seconds(3)
+    H.expect(st(z).vars.bPathfind ~= true, "first 4 s: plain pointing only")
+    seconds(3)
+    H.expect(st(z).vars.bPathfind == true and st(z).moving == false and H.count("trying the route%-finder push") == 1,
+        "not moved after 4 s: pushed into the route finder, said once")
+    st(z).y = 55.5
+    seconds(8)
+    H.expect(H.count("CHASE TEST OK: the zombie walked 3%.0 tiles toward") == 1 and H.logged("it needed the route%-finder push"),
+        "then it walks: OK, and the line says the push was needed")
     H.expect(#zombieList == before, "the test zombie is removed after a FAIL too")
     -- a shambler's pace: about a tile in 5 s is enough to pass
     HN.chaseTest()
@@ -2360,7 +2375,7 @@ end)(); -- (the semicolon keeps Lua from reading the next "(function" as a call 
     seconds(2)
     st(z).y = 56.5
     H.clear()
-    seconds(10)
+    seconds(12)
     H.expect(H.count("CHASE TEST OK: the zombie walked 2%.0 tiles toward") == 1, "a slow zombie that walked 2 tiles: OK")
     -- it wandered off: a minus number, built without string.format
     HN.chaseTest()
@@ -2368,7 +2383,7 @@ end)(); -- (the semicolon keeps Lua from reading the next "(function" as a call 
     seconds(2)
     st(z).y = 60.0
     H.clear()
-    seconds(10)
+    seconds(12)
     H.expect(H.count("CHASE TEST FAIL: the zombie walked only %-1%.5 tiles toward") == 1, "zombie walked away: FAIL with a minus number")
 
     -- the zombie dies mid-test; a new game drops a running test

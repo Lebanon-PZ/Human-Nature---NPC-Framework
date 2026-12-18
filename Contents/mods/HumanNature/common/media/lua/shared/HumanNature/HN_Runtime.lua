@@ -761,7 +761,7 @@ function RT.sightSelfTest(player)
 end
 
 -- Chase test (on command only): does a zombie walk to a survivor when pointed at
--- them? Takes 10 s; the answer comes as text over the player and a console line.
+-- them? Takes 12 s; the answer comes as text over the player and a console line.
 function RT.chaseTest(player)
     if not needActive() then return end
     player = player or getSpecificPlayer(0)

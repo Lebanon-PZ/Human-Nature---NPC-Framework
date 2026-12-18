@@ -981,3 +981,31 @@ local gameGaveUp = st.still >= 1 and d > Walk.FAIL_D and now - (st.orderAt or 0)
 **What went wrong on the way.** My first wait was 1.5 seconds. Seven older walking tests failed: they rely on a truly blocked survivor being noticed fast. So the wait became a tenth of a second, just enough to skip the pass that gave the order. The old tests told me the first number was too greedy. That is what they are for.
 
 **Try it.** Run the chase test again with Invisible on. This time it holds the survivor still and takes ten seconds.
+
+---
+
+## 36. Same symptom as before? Try the same cure (v0.1.31)
+
+**What we built.** The chase test now has a second way to get a zombie moving, and tells you which one worked.
+
+**What your log said.** Three tests. One passed: there was a wall between them, the zombie found a route, walked 2.4 tiles and started thumping a door. Two failed: open ground, nothing in the way, and the zombie stood idle the whole ten seconds. You put it well: the idle state blocks it, and it shouldn't.
+
+**The idea: we had met this before.** Back in v0.1.3 our own survivors sat idle a few tiles from an open goal. The game has two ways to walk: a *route finder* for when things are in the way, and a simple *straight-line walk* for when the path is clear. The straight-line one is where bodies got stuck in idle. The cure then was one push after every order:
+
+```lua
+zombie:setVariable("bPathfind", true)
+zombie:setMoving(false)
+```
+
+In words: "use the route finder, even though the line is clear." A zombie on open ground failing while one behind a wall succeeds is the same pattern, so the same push is the first thing to try. Recognising an old problem in new clothes saves a lot of digging.
+
+**Let the test answer the question.** I'm fairly sure, not certain. So the test doesn't just switch to the push. It tries the plain way for 4 seconds, and only if the zombie hasn't moved does it push, and the last line says which happened:
+
+```
+... plain pointing was enough)
+... it needed the route-finder push)
+```
+
+One click now tells us which rule the real chasing code needs, on whatever ground you happen to be standing on.
+
+**Try it.** Run the chase test twice: once with the survivor facing open ground, once facing a fence or wall. Compare the endings of the two verdict lines.
