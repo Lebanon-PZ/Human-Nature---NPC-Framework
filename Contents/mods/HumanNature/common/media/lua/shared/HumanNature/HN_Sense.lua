@@ -93,6 +93,40 @@
 -- for it, a player more than 40 tiles away is looked for only every 4 s (a far
 -- figure changes slowly), 12 to 40 tiles every 2 s, within 12 every pass.
 --
+-- Night sight, the rest of real life (Joe, 2026-12-18, v0.1.23):
+--  * Moonlight. The game has a moon (getClimateMoon():getMoonFloat(), 0 new moon to
+--    1 full) and clouds (ClimateManager.getCloudIntensity). A full moon in a clear
+--    sky lifts unlit night sight from 10 tiles to 30; clouds take it away again.
+--    Outdoors only. Read with the weather, once per 10 s for everyone.
+--  * Movement. Motion is what the corner of the eye catches: at the edge of their
+--    view a still player gets half the range, a walking one 3/4, a running one all
+--    of it. In the dark a still shape is harder (x0.8) and a running one easier
+--    (x1.25). Running feet are felt at 6 tiles, not 3. All only before they have
+--    noticed you. 1 to 3 engine calls per look, for a player already in range.
+--  * Seeing the light, not you. At night a flashlight throws a pool of light about
+--    6 tiles ahead of you. A survivor within 30 tiles who has that pool in front of
+--    them, with nothing between them and it, notices "a light": they turn to it and
+--    remember the spot, but have not seen you. At most once per 30 s per survivor.
+--    2 line checks, only at night, only when you weren't seen and your beam is on.
+--  * Muzzle flash and lightning. A shot at night (OnPlayerAttackFinished with a
+--    ranged weapon) lights the shooter fully for 2.5 s and counts as a light on
+--    the back of anyone within 15 tiles. Lightning (OnThunderEvent with its light
+--    flag) lights everyone outdoors as by day for 2.5 s. Both wake every survivor
+--    to look on the next pass instead of waiting for their own timer. Event-driven:
+--    nothing runs until a shot or a strike happens.
+--  * Fires and car headlights need no code of their own: IsoFire, IsoFireplace and
+--    BaseVehicle put their light sources in the same list as street lights
+--    (IsoCell.addLamppost), so the lamp check already counts them. (Barbecues don't.)
+--  * Their own eyes. A survivor standing in light (room light or lamp, 0.5 or more)
+--    sees only 0.6 of the way into the dark. Worked out once per 4 s per survivor,
+--    only at night with a player in range. Lamps are known only within 30 tiles of
+--    the player, so a far-off survivor counts as standing in the dark.
+--  * Silhouette. An unlit player outdoors with an active outdoor light behind them,
+--    as the survivor looks, shows as a shape: sight as if half lit (35 tiles).
+--    Plain math over the few lamps kept near the player.
+--  * Closed curtains need no code: the game's own line check looks at curtains
+--    (IsoGridSquare.testVisionAdjacent tests IsoCurtain), and we use that check.
+--
 -- Call rate: Sense.update is called from the watchdog (~1/s at 60 FPS, ~1 per 2 s at
 -- 30 FPS) for each survivor with a body, and returns after one number compare unless
 -- that survivor's own timer is due:
@@ -139,10 +173,28 @@ Sense.LAMP_KEEP = 30      -- lamps within this many tiles are kept for the 2 s c
 Sense.LAMP_FADE = 1.5     -- lamp light: 1.5 x (1 - distance / radius), capped at full
 Sense.BEAM = 15           -- a flashlight beam is felt on the back this far
 Sense.GLOW = 5            -- a held light with no beam (lantern) is felt this far
+Sense.MOON = 20           -- tiles a full moon in a clear sky adds to unlit night sight
+Sense.STILL = 0.8         -- in the dark: sight of a player standing still
+Sense.RUN = 1.25          -- in the dark: sight of a running player
+Sense.SIDE_WALK = 0.75    -- edge-of-view share for a walking player (SIDE is for still)
+Sense.RUN_NEAR = 6        -- "felt" ring for a running player
+Sense.FLASH_MS = 2500     -- a muzzle flash or lightning counts for this long
+Sense.GLARE = 0.6         -- a survivor standing in light sees this share into the dark
+Sense.GLARE_FROM = 0.5    -- ... when this much light or more is on them
+Sense.GLARE_MS = 4000     -- the light on a survivor is worked out this often
+Sense.SILHOUETTE = 0.5    -- share of day sight for an unlit shape in front of a light
+Sense.SPILL = 6           -- a flashlight's pool of light lies this many tiles ahead
+Sense.SPILL_RANGE = 30    -- that pool of light is noticed this far
+Sense.SPILL_MS = 30000    -- "notices a light" at most this often per survivor
 Sense.WORLD_MS = 10000    -- light and weather are read this often, for everyone
 Sense.worldAt = nil       -- next shared light/weather read (ms)
-Sense.light = 1           -- last read: 1 day .. DARK_MIN night
+Sense.light = 1           -- last read, outdoors: 1 day .. night (moon counted)
+Sense.lightIn = 1         -- last read, indoors: 1 day .. DARK_MIN night (no moon)
+Sense.moon = 0            -- last read: 0 no moonlight .. 1 full moon, clear sky
 Sense.weather = 1         -- last read: 1 clear .. lower in fog and rain
+Sense.nowMs = 0           -- time of the look being worked on
+Sense.skyFlashUntil = 0   -- lightning: outdoors is lit as by day until this time
+Sense.wakeAt = 0          -- a flash happened: everyone looks on their next pass
 local SLACK = 100         -- ms; so "every 2 s" lands on every 2nd watchdog pass
 
 local turn = 0            -- hands out odd and even starts (staggering)
@@ -163,10 +215,14 @@ local function clamp01(v)
     return v
 end
 
--- Shared by every survivor: once per WORLD_MS at most (3 engine calls).
+-- Shared by every survivor: once per WORLD_MS at most (6 engine calls).
 local function readWorld()
     local cm = getClimateManager()
-    Sense.light = Sense.DARK_MIN + (1 - Sense.DARK_MIN) * clamp01(cm:getDayLightStrength())
+    local day = clamp01(cm:getDayLightStrength())
+    Sense.lightIn = Sense.DARK_MIN + (1 - Sense.DARK_MIN) * day
+    Sense.moon = clamp01(getClimateMoon():getMoonFloat()) * (1 - clamp01(cm:getCloudIntensity()))
+    local night = Sense.DARK_MIN + Sense.MOON * Sense.moon / Sense.RANGE
+    Sense.light = night + (1 - night) * day
     Sense.weather = (1 - Sense.FOG_CUT * clamp01(cm:getFogIntensity())) *
         (1 - Sense.RAIN_CUT * clamp01(cm:getRainIntensity()))
 end
@@ -175,6 +231,9 @@ end
 -- lamps near that player. Tables are made once per player number and reused.
 local litAt, litVal = {}, {}
 local lampSets = {}
+local flashUntil = {} -- muzzle flash: this player is fully lit until this time
+
+local function dark() return Sense.light < 0.95 end
 
 function Sense.resetLight()
     for k in pairs(litAt) do litAt[k] = nil end
@@ -205,12 +264,9 @@ local function scanLamps(set, px, py, now)
     for i = set.n + 1, #set.src do set.src[i], set.room[i] = nil, nil end -- let go of old ones
 end
 
--- Light from lamps and street lights on a player standing on sq. 0 to 1.
-local function lampLight(set, sq, px, py, pz, now)
-    if set.at == nil or now >= set.at
-            or HN.dist2(px, py, set.px, set.py) > Sense.LAMP_SCAN_MOVE * Sense.LAMP_SCAN_MOVE then
-        scanLamps(set, px, py, now)
-    end
+-- Light from the kept lamps on someone standing on sq at (px, py, pz). 0 to 1.
+-- Never walks the full list: used for players and for survivors.
+local function lampAt(set, sq, px, py, pz)
     if set.n == 0 then return 0 end
     local best, outside, room = 0, nil, nil
     for i = 1, set.n do
@@ -234,6 +290,15 @@ local function lampLight(set, sq, px, py, pz, now)
         end
     end
     return clamp01(best)
+end
+
+-- Light from lamps and street lights on a player standing on sq. 0 to 1.
+local function lampLight(set, sq, px, py, pz, now)
+    if set.at == nil or now >= set.at
+            or HN.dist2(px, py, set.px, set.py) > Sense.LAMP_SCAN_MOVE * Sense.LAMP_SCAN_MOVE then
+        scanLamps(set, px, py, now)
+    end
+    return lampAt(set, sq, px, py, pz)
 end
 
 -- A switched-on room light with power. 0 or 1.
@@ -275,6 +340,7 @@ end
 function Sense.lit(playerObj)
     local k = playerObj:getPlayerNum() + 1
     local now = getTimestampMs()
+    if flashUntil[k] ~= nil and now < flashUntil[k] then return 1 end -- muzzle flash
     if litAt[k] ~= nil and now < litAt[k] then return litVal[k] end
     local a, b, c, d = Sense.litParts(playerObj, now)
     if b > a then a = b end
@@ -284,25 +350,46 @@ function Sense.lit(playerObj)
     return a
 end
 
--- How far this survivor can see this player right now, the "felt" ring, and true
--- when light on the player is what lets them be seen further than the dark allows.
--- unseen = the survivor has not noticed this player yet (sneaking only helps then).
--- 2 engine calls by day, 3 when the sky is dark (plus the shared light check every
--- LIT_MS); no allocation. Called only for a player within RANGE tiles.
+-- How far this survivor can see this player right now; the "felt" ring; true when
+-- light on the player is what lets them be seen further than the dark allows; and
+-- the share of the range that works at the edge of the survivor's view.
+-- unseen = the survivor has not noticed this player yet (sneaking and standing
+-- still only help then).
+-- 3 to 5 engine calls by day, 1 more when the sky is dark (plus the shared light
+-- check every LIT_MS); no allocation. Called only for a player within RANGE tiles.
 function Sense.limits(playerObj, unseen)
-    local light, shown = Sense.light, false
-    if light < 0.95 then
+    local outside = playerObj:isOutside()
+    local light, shown = Sense.lightIn, false
+    if outside then
+        light = Sense.light
+        if Sense.nowMs < Sense.skyFlashUntil then light, shown = 1, true end -- lightning
+    end
+    local wasDark = light < 0.95
+    if wasDark then
         local l = Sense.DARK_MIN + (1 - Sense.DARK_MIN) * Sense.lit(playerObj)
         if l > light + 0.01 then light, shown = l, true end
     end
-    local r, near = Sense.RANGE * light, Sense.NEAR
-    if playerObj:isOutside() then r = r * Sense.weather end
-    if unseen and playerObj:isSneaking() then
-        r = r * Sense.SNEAK
-        near = Sense.SNEAK_NEAR
+    local r, near, side = Sense.RANGE * light, Sense.NEAR, 1
+    if outside then r = r * Sense.weather end
+    if unseen then
+        local sneaking = playerObj:isSneaking()
+        if sneaking then
+            r = r * Sense.SNEAK
+            near = Sense.SNEAK_NEAR
+        end
+        if not playerObj:isPlayerMoving() then
+            side = Sense.SIDE
+            if wasDark and not shown then r = r * Sense.STILL end
+        elseif playerObj:isRunning() or playerObj:isSprinting() then
+            if wasDark and not shown then r = r * Sense.RUN end
+            if not sneaking then near = Sense.RUN_NEAR end
+        else
+            side = Sense.SIDE_WALK
+        end
     end
+    if r > Sense.RANGE then r = Sense.RANGE end
     if r < Sense.MIN_RANGE then r = Sense.MIN_RANGE end
-    return r, near, shown
+    return r, near, shown, side
 end
 
 -- Why sight is short, in words. Builds a string: used only on a change and by the
@@ -310,12 +397,16 @@ end
 function Sense.why(playerObj, unseen)
     local r, _, shown = Sense.limits(playerObj, unseen)
     if r >= Sense.RANGE - 0.5 then
+        if shown and Sense.nowMs < Sense.skyFlashUntil and playerObj:isOutside() then return " (lit by lightning)" end
         if shown then return " (your light shows you)" end
         return ""
     end
     local parts = ""
     if shown then parts = parts .. ", dark but some light is on you"
-    elseif Sense.light < 0.95 then parts = parts .. ", dark" end
+    elseif Sense.lightIn < 0.95 then
+        parts = parts .. ", dark"
+        if Sense.moon > 0.3 and playerObj:isOutside() then parts = parts .. " with some moonlight" end
+    end
     if Sense.weather < 0.95 and playerObj:isOutside() then parts = parts .. ", bad weather" end
     if unseen and playerObj:isSneaking() then parts = parts .. ", you were sneaking" end
     return " (sight " .. HN.round(r) .. " tiles" .. string.gsub(parts, "^,", ":", 1) .. ")"
@@ -324,6 +415,8 @@ end
 -- Is this player's held light landing on the spot (bx, by), d2 = squared distance?
 -- Called only at night for a player within BEAM tiles of a survivor facing away.
 function Sense.inBeam(playerObj, bx, by, d2)
+    local f = flashUntil[playerObj:getPlayerNum() + 1]
+    if f ~= nil and getTimestampMs() < f then return true end -- a muzzle flash lights all round
     if playerObj:getTorchStrength() <= 0 then return false end
     if not playerObj:isTorchCone() then return d2 <= Sense.GLOW * Sense.GLOW end
     local edge = playerObj:getTorchDot()
@@ -331,8 +424,127 @@ function Sense.inBeam(playerObj, bx, by, d2)
     return playerObj:getDotWithForwardDirection(bx, by) >= edge
 end
 
+-- A gunshot at night: the flash lights the shooter. Once per attack, nothing else.
+local function onAttack(playerObj, weapon)
+    if Sense.lightIn >= 0.95 then return end -- by day a flash shows nothing new
+    if playerObj == nil or weapon == nil then return end
+    if not instanceof(playerObj, "IsoPlayer") or not playerObj:isLocalPlayer() then return end
+    if not weapon:isRanged() then return end
+    local now = getTimestampMs()
+    flashUntil[playerObj:getPlayerNum() + 1] = now + Sense.FLASH_MS
+    Sense.wakeAt = now
+end
+
+-- Lightning: for a moment the outdoors is lit as by day. Once per strike.
+local function onThunder(x, y, strike, light, rumble)
+    if light ~= true or Sense.lightIn >= 0.95 then return end
+    local now = getTimestampMs()
+    Sense.skyFlashUntil = now + Sense.FLASH_MS
+    Sense.wakeAt = now
+end
+
+Sense.onAttack = function(playerObj, weapon) HN.tryOnce("sense.flash", onAttack, playerObj, weapon) end
+Sense.onThunder = function(x, y, strike, light, rumble) HN.tryOnce("sense.thunder", onThunder, x, y, strike, light, rumble) end
+Events.OnPlayerAttackFinished.Add(Sense.onAttack)
+Events.OnThunderEvent.Add(Sense.onThunder)
+
+-- Is the straight line between two spots open? Builds one short string: used only
+-- for the rare "light, not you" check. LosUtil.lineClear is what CanSee itself uses.
+local function lineOpen(x0, y0, z0, x1, y1, z1)
+    return tostring(LosUtil.lineClear(getCell(), math.floor(x0), math.floor(y0), z0,
+        math.floor(x1), math.floor(y1), z1, false)) ~= "Blocked"
+end
+
+-- The pool of light a flashlight throws ahead of the player: can this survivor see
+-- it? Returns the spot, or nil. Only at night, for a player not seen on this look.
+local function spill(body, playerObj, bx, by, bz, px, py, pz)
+    if playerObj:getTorchStrength() <= 0 or not playerObj:isTorchCone() or playerObj:isInvisible() then return nil end
+    local fwd = playerObj:getForwardDirection()
+    local sx, sy = px + fwd:getX() * Sense.SPILL, py + fwd:getY() * Sense.SPILL
+    if HN.dist2(bx, by, sx, sy) < 1 then return nil end
+    if body:getDotWithForwardDirection(sx, sy) < Sense.CONE_DOT then return nil end
+    pz = math.floor(pz)
+    if not lineOpen(px, py, pz, sx, sy, pz) then return nil end   -- the beam reaches the spot
+    if not lineOpen(bx, by, bz, sx, sy, pz) then return nil end   -- and they can see the spot
+    return sx, sy
+end
+
+-- How much light is on the survivor themself (room light or a kept lamp). Kept
+-- GLARE_MS per survivor. Lamps are those near player 1 (see the header).
+local function ownLight(body, st, now, bx, by, bz)
+    if st.ownLitAt ~= nil and now < st.ownLitAt then return st.ownLit end
+    st.ownLitAt, st.ownLit = now + Sense.GLARE_MS, 0
+    local sq = body:getCurrentSquare()
+    if sq == nil then return 0 end
+    local v = HN.tryOnce("sense.roomLight", roomLight, sq) or 0
+    local set = lampSets[1]
+    if v < 1 and set ~= nil then
+        local l = HN.tryOnce("sense.lampLight", lampAt, set, sq, bx, by, bz) or 0
+        if l > v then v = l end
+    end
+    st.ownLit = v
+    return v
+end
+
+-- Is there an active outdoor light behind the player, as seen from (bx, by)?
+-- Plain math over the kept lamps, then 1 engine call per lamp that lines up.
+local function silhouette(playerObj, bx, by, px, py, pz)
+    local set = lampSets[playerObj:getPlayerNum() + 1]
+    if set == nil or set.n == 0 then return false end
+    local ux, uy = px - bx, py - by
+    local len = math.sqrt(ux * ux + uy * uy)
+    if len < 1 then return false end
+    ux, uy = ux / len, uy / len
+    pz = math.floor(pz)
+    for i = 1, set.n do
+        if set.room[i] == false and set.z[i] == pz then
+            local lx, ly = set.x[i] + 0.5 - px, set.y[i] + 0.5 - py
+            local l = math.sqrt(lx * lx + ly * ly)
+            if l > 0.5 and l <= set.r[i] + 10 and (lx * ux + ly * uy) / l >= 0.7 and set.src[i]:isActive() then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- Does this survivor see this player right now? Every rule in order, the line
+-- check last. Returns seen, by a light on their back, by silhouette, the range used.
+-- (Invisible players are handled by the caller.)
+local function judge(body, st, now, playerObj, px, py, pz, bx, by, bz, d2, unseen)
+    local r, near, shown, side = Sense.limits(playerObj, unseen)
+    local ok, beam, shape = false, false, false
+    if dark() and not shown then
+        if playerObj:isOutside() and d2 > r * r and silhouette(playerObj, bx, by, px, py, pz) then
+            -- an unlit shape against a light behind it
+            local s = Sense.RANGE * Sense.SILHOUETTE * Sense.weather
+            if s > r then r, shape = s, true end
+        elseif ownLight(body, st, now, bx, by, bz) >= Sense.GLARE_FROM then
+            -- eyes used to the light see less far into the dark
+            r = r * Sense.GLARE
+            if r < Sense.MIN_RANGE then r = Sense.MIN_RANGE end
+        end
+    end
+    if d2 <= r * r then
+        ok = d2 <= near * near
+        if not ok then
+            -- straight ahead: the full range. At the edge of their view: part of it.
+            local dot = body:getDotWithForwardDirection(px, py)
+            ok = dot >= Sense.SIDE_DOT or (dot >= Sense.CONE_DOT and d2 <= r * r * side * side)
+        end
+        if not ok and dark() and d2 <= Sense.BEAM * Sense.BEAM then
+            -- back turned, but is a light being shone on them?
+            beam = Sense.inBeam(playerObj, bx, by, d2)
+            ok = beam
+        end
+    end
+    if ok and not body:CanSee(playerObj) then ok = false end
+    return ok, beam, shape, r
+end
+
 -- A new body starts fresh: it has not seen anyone yet.
 function Sense.reset(st)
+    st.ownLitAt, st.spillAt, st.lookedAt = nil, nil, nil
     st.senseAt = nil
     st.seesPlayer = false
     st.seenAt = nil
@@ -349,9 +561,11 @@ function Sense.update(body, rec, st, now, P)
             st.senseAt = now + Sense.NEAR_MS - SLACK
             return
         end
-    elseif now < st.senseAt then
-        return
+    elseif now < st.senseAt and (st.lookedAt or 0) > Sense.wakeAt then
+        return -- not due, and no flash since the last look
     end
+    st.lookedAt = now
+    Sense.nowMs = now
 
     if Sense.worldAt == nil or now >= Sense.worldAt then
         Sense.worldAt = now + Sense.WORLD_MS
@@ -361,39 +575,34 @@ function Sense.update(body, rec, st, now, P)
     local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
     local range2 = Sense.RANGE * Sense.RANGE
     local unseen = not st.seesPlayer
-    local seen, seenD2, closestD2, byBeam = nil, nil, nil, false
-    local beam2 = Sense.BEAM * Sense.BEAM
+    local seen, seenD2, closestD2, byBeam, byShape = nil, nil, nil, false, false
+    local lightX, lightY, lightD2 = nil, nil, nil -- a pool of flashlight light seen, not its owner
     for i = 1, P.n do
         local dz = math.floor(P.z[i]) - bz
         if dz >= -1 and dz <= 1 then
             local d2 = HN.dist2(bx, by, P.x[i], P.y[i])
             if d2 <= range2 then
                 if closestD2 == nil or d2 < closestD2 then closestD2 = d2 end
-                local r, near = Sense.limits(P.obj[i], unseen)
-                local ok, beam = false, false
-                if d2 <= r * r and (seenD2 == nil or d2 < seenD2) then
-                    ok = d2 <= near * near
-                    if not ok then
-                        -- straight ahead: the full range. At the edge of their view: part of it.
-                        local dot = body:getDotWithForwardDirection(P.x[i], P.y[i])
-                        ok = dot >= Sense.SIDE_DOT
-                            or (dot >= Sense.CONE_DOT and d2 <= r * r * Sense.SIDE * Sense.SIDE)
-                    end
-                    if not ok and Sense.light < 0.95 and d2 <= beam2 then
-                        -- back turned, but is a light being shone on them?
-                        beam = Sense.inBeam(P.obj[i], bx, by, d2)
-                        ok = beam
-                    end
+                local ok, beam, shape, got = false, false, false, false
+                if seenD2 == nil or d2 < seenD2 then
+                    ok, beam, shape = judge(body, st, now, P.obj[i], P.x[i], P.y[i], P.z[i], bx, by, bz, d2, unseen)
                 end
-                if ok and body:CanSee(P.obj[i]) then
+                if ok then
                     if not P.obj[i]:isInvisible() then
-                        seen, seenD2, byBeam = i, d2, beam
+                        seen, seenD2, byBeam, byShape, got = i, d2, beam, shape, true
                     elseif not toldInvisible then
                         -- v0.1.16: say why nothing happens instead of staying silent
                         toldInvisible = true
                         note(P.obj[i], Store.fullName(rec) .. " would notice you, but you are invisible " ..
                             "(debug cheat). Turn Invisible off to be seen")
                     end
+                end
+                if not got and unseen and lightX == nil and dark()
+                        and d2 <= Sense.SPILL_RANGE * Sense.SPILL_RANGE
+                        and (st.spillAt == nil or now >= st.spillAt) then
+                    -- they don't see you: do they see the light your flashlight throws?
+                    local sx, sy = HN.tryOnce("sense.spill", spill, body, P.obj[i], bx, by, bz, P.x[i], P.y[i], P.z[i])
+                    if sx ~= nil then lightX, lightY, lightD2 = sx, sy, HN.dist2(bx, by, sx, sy) end
                 end
             end
         end
@@ -422,11 +631,24 @@ function Sense.update(body, rec, st, now, P)
             elseif not standing then how = ", but keeps walking"
             elseif not turned then how = "" end
             local what = " notices you, "
-            if byBeam then what = " notices your light on them, " end
+            if byBeam then what = " notices your light on them, "
+            elseif byShape then what = " notices your shape against a light, " end
             note(P.obj[seen], Store.fullName(rec) .. what .. HN.round(math.sqrt(seenD2)) ..
                 " tiles away" .. how .. Sense.why(P.obj[seen], true))
         end
         return
+    end
+
+    if lightX ~= nil and not st.seesPlayer then
+        -- a light, not a person: look at it and remember the spot
+        st.spillAt = now + Sense.SPILL_MS
+        st.seenX, st.seenY, st.seenZ = lightX, lightY, bz
+        local how = ""
+        if rec.goalX == nil and not st.fleeing then
+            body:faceLocationF(lightX, lightY)
+            how = " and turns to look"
+        end
+        note(P.obj[1], Store.fullName(rec) .. " notices a light, " .. HN.round(math.sqrt(lightD2)) .. " tiles away" .. how)
     end
 
     if st.seesPlayer and now - (st.seenAt or 0) >= Sense.FORGET_MS then
@@ -505,11 +727,172 @@ function Sense.explain(body, rec, st, playerObj)
         local set = lampSets[playerObj:getPlayerNum() + 1]
         if set ~= nil then out = out .. " (" .. set.n .. " light sources within " .. Sense.LAMP_KEEP .. " tiles)" end
     end
+    local okM, moving = pcall(function()
+        if not playerObj:isPlayerMoving() then return "standing still" end
+        if playerObj:isRunning() or playerObj:isSprinting() then return "running" end
+        return "walking"
+    end)
+    if okM then out = out .. "; you are " .. moving else out = out .. "; movement call FAILED" end
+    out = out .. "; moonlight " .. math.floor(Sense.moon * 100 + 0.5) .. " of 100"
+    local okO, own = pcall(ownLight, body, st, getTimestampMs(), bx, by, bz)
+    if okO then out = out .. "; light on them " .. math.floor(own * 100 + 0.5) .. " of 100" end
+    local okS, sil = pcall(silhouette, playerObj, bx, by, tx, ty, tz)
+    if okS then out = out .. "; a light behind you " .. tostring(sil) end
+    for _, id in ipairs({ "sense.spill", "sense.flash", "sense.thunder" }) do
+        if HN.disabled[id] then out = out .. "; " .. id .. " IS OFF after an error" end
+    end
     if HN.disabled["sense.roomLight"] then out = out .. "; ROOM LIGHT CHECK IS OFF after an error" end
     if HN.disabled["sense.lampLight"] then out = out .. "; LAMP CHECK IS OFF after an error" end
     if st.seenX ~= nil then out = out .. "; last seen at " .. math.floor(st.seenX) .. "," .. math.floor(st.seenY) end
     if HN.disabled["sense.world"] then out = out .. "; LIGHT AND WEATHER READ IS OFF after an error" end
     if HN.disabled["sense.update"] then out = out .. "; SIGHT IS SWITCHED OFF after an error this session" end
+    return out
+end
+
+-- One-click self-test (debug command only, never on a timer). For one person: stand
+-- 8 to 15 tiles in front of a survivor, in the open, and run it. It keeps the real
+-- player, the real survivor and every real engine call, but sets the sky itself
+-- (day, night, moon, fog, a flash, "back turned") for a moment, so night rules can
+-- be checked at noon. Each step is tried by itself: a game call that fails shows as
+-- ERROR with its message instead of stopping the rest. Returns the lines, the last
+-- one being the total. Everything it changed is put back.
+function Sense.selfTest(body, rec, st, playerObj)
+    local out, okCount, total = {}, 0, 0
+    local name = Store.fullName(rec)
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local px, py, pz = playerObj:getX(), playerObj:getY(), playerObj:getZ()
+    local d2 = HN.dist2(bx, by, px, py)
+    local d = math.sqrt(d2)
+    local k = playerObj:getPlayerNum() + 1
+    local now = getTimestampMs()
+    local dot = body:getDotWithForwardDirection(px, py)
+    if d < 8 or d > 15 or dot < Sense.SIDE_DOT or not body:CanSee(playerObj) or playerObj:isInvisible() then
+        out[1] = "SIGHT TEST not run: stand 8 to 15 tiles straight in front of " .. name ..
+            ", nothing in between, Invisible off (now " .. HN.round(d) .. " tiles, in front " ..
+            tostring(dot >= Sense.SIDE_DOT) .. ", line clear " .. tostring(body:CanSee(playerObj)) .. ")"
+        return out
+    end
+    local keep = { Sense.light, Sense.lightIn, Sense.moon, Sense.weather, Sense.CONE_DOT, Sense.SIDE_DOT,
+                   Sense.skyFlashUntil, Sense.nowMs, flashUntil[k], Sense.worldAt }
+    local tmp = {} -- stands in for the survivor's own state, so the real one is untouched
+    local function sky(light, lightIn, moon, weather)
+        Sense.light, Sense.lightIn, Sense.moon, Sense.weather = light, lightIn, moon, weather
+        Sense.skyFlashUntil, flashUntil[k], Sense.nowMs = 0, nil, now
+        Sense.resetLight()
+        tmp.ownLitAt = nil
+    end
+    local function facing(on)
+        if on then Sense.CONE_DOT, Sense.SIDE_DOT = keep[5], keep[6]
+        else Sense.CONE_DOT, Sense.SIDE_DOT = 2, 2 end -- nothing counts as "in front"
+    end
+    local function step(what, fn)
+        total = total + 1
+        local ok, pass, detail = pcall(fn)
+        local word = "FAIL"
+        if not ok then word, detail = "ERROR", tostring(pass)
+        elseif pass then word = "ok"; okCount = okCount + 1 end
+        out[#out + 1] = "sight test " .. total .. " " .. word .. ": " .. what .. " (" .. tostring(detail) .. ")"
+    end
+    local function sees() return (judge(body, tmp, now, playerObj, px, py, pz, bx, by, bz, d2, true)) end
+    local function limit() return (Sense.limits(playerObj, true)) end
+    local night = Sense.DARK_MIN
+    local outside = playerObj:isOutside()
+
+    step("the sky can be read", function()
+        readWorld()
+        return true, "daylight share " .. math.floor(Sense.lightIn * 100 + 0.5) .. ", moonlight " ..
+            math.floor(Sense.moon * 100 + 0.5) .. ", weather share " .. math.floor(Sense.weather * 100 + 0.5)
+    end)
+    step("clear day, you in front: seen", function()
+        sky(1, 1, 0, 1); facing(true)
+        return sees() == true, HN.round(d) .. " tiles, limit " .. HN.round(limit())
+    end)
+    step("clear day, their back turned: not seen", function()
+        sky(1, 1, 0, 1); facing(false)
+        return sees() == false, "back turned is set for the test"
+    end)
+    local darkLimit = nil
+    step("night, no moon: sight is short unless light is on you", function()
+        sky(night, night, 0, 1); facing(true)
+        local lit = Sense.lit(playerObj)
+        darkLimit = limit()
+        if lit > 0 then return darkLimit > 13, "light on you " .. math.floor(lit * 100 + 0.5) .. " of 100, limit " .. HN.round(darkLimit) end
+        return darkLimit <= 12.6, "no light on you, limit " .. HN.round(darkLimit)
+    end)
+    step("night, full moon, clear sky: see further outdoors", function()
+        local full = night + Sense.MOON / Sense.RANGE
+        sky(full, night, 1, 1)
+        local r = limit()
+        if not outside then return r <= darkLimit + 0.01, "you are indoors: no moon help, limit " .. HN.round(r) end
+        return r >= darkLimit, "limit " .. HN.round(r) .. " against " .. HN.round(darkLimit) .. " with no moon"
+    end)
+    step("thick fog by day: sight is short outdoors", function()
+        sky(1, 1, 0, 1 - Sense.FOG_CUT)
+        local r = limit()
+        if not outside then return r > 60, "you are indoors: fog doesn't count, limit " .. HN.round(r) end
+        return r < 20, "limit " .. HN.round(r)
+    end)
+    step("a shot at night: the flash shows you", function()
+        sky(night, night, 0, 1)
+        flashUntil[k] = now + Sense.FLASH_MS
+        local r = limit()
+        flashUntil[k] = nil
+        return r > 60, "limit " .. HN.round(r)
+    end)
+    step("lightning at night: seen as by day outdoors", function()
+        sky(night, night, 0, 1)
+        Sense.skyFlashUntil = now + Sense.FLASH_MS
+        local r = limit()
+        Sense.skyFlashUntil = 0
+        if not outside then return true, "you are indoors: lightning doesn't count, limit " .. HN.round(r) end
+        return r > 60, "limit " .. HN.round(r)
+    end)
+    step("night, back turned, a flash behind them: noticed", function()
+        sky(night, night, 0, 1); facing(false)
+        local before = sees()
+        flashUntil[k] = now + Sense.FLASH_MS
+        local after = sees()
+        flashUntil[k] = nil
+        local torch = playerObj:getTorchStrength() > 0
+        return after == true, "before the flash " .. tostring(before) .. " (your flashlight on: " .. tostring(torch) .. "), after " .. tostring(after)
+    end)
+    step("the line check works both ways", function()
+        local a = lineOpen(bx, by, bz, px, py, math.floor(pz))
+        return a == true, "open " .. tostring(a)
+    end)
+    step("the flashlight's pool of light can be looked for", function()
+        sky(night, night, 0, 1); facing(true)
+        local sx, sy = spill(body, playerObj, bx, by, bz, px, py, pz)
+        if sx == nil then return true, "none in their view (flashlight on: " .. tostring(playerObj:getTorchStrength() > 0) .. ")" end
+        return true, "pool at " .. math.floor(sx) .. "," .. math.floor(sy)
+    end)
+    step("lights near you can be listed", function()
+        sky(night, night, 0, 1)
+        local t, s, r, l = Sense.litParts(playerObj, now)
+        local set = lampSets[k]
+        local n = 0
+        if set ~= nil then n = set.n end
+        return true, n .. " light sources within " .. Sense.LAMP_KEEP .. " tiles; held light " .. t .. ", square " ..
+            math.floor(s * 100 + 0.5) .. ", room light " .. r .. ", lamps " .. math.floor(l * 100 + 0.5)
+    end)
+    step("light on the survivor, and a light behind you, can be read", function()
+        local own = ownLight(body, tmp, now, bx, by, bz)
+        local sil = silhouette(playerObj, bx, by, px, py, pz)
+        return true, "light on them " .. math.floor(own * 100 + 0.5) .. " of 100, light behind you " .. tostring(sil)
+    end)
+    step("how you move can be read", function()
+        local m = "walking"
+        if not playerObj:isPlayerMoving() then m = "standing still"
+        elseif playerObj:isRunning() or playerObj:isSprinting() then m = "running" end
+        return true, m .. ", sneaking " .. tostring(playerObj:isSneaking()) .. ", outside " .. tostring(outside)
+    end)
+
+    Sense.light, Sense.lightIn, Sense.moon, Sense.weather, Sense.CONE_DOT, Sense.SIDE_DOT = keep[1], keep[2], keep[3], keep[4], keep[5], keep[6]
+    Sense.skyFlashUntil, Sense.nowMs, flashUntil[k], Sense.worldAt = keep[7], keep[8], keep[9], nil
+    Sense.resetLight()
+    local verdict = "SIGHT TEST: " .. okCount .. " of " .. total .. " OK"
+    if okCount < total then verdict = verdict .. " (see the FAIL and ERROR lines in the console)" end
+    out[#out + 1] = verdict
     return out
 end
 

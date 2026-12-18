@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.22)
+# Human Nature: Bootstrap 2 (v0.1.23)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -50,7 +50,9 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.22`
+- Loaded: `[HumanNature] loaded v0.1.23`
+- Night sight, the rest (v0.1.23, Joe): moonlight (`getClimateMoon`, clouds dim it; unlit night 10 to 30 tiles), movement (edge of view: still 1/2, walking 3/4, running all; in the dark still x0.8, running x1.25; running felt at 6 tiles), the flashlight's pool of light (`<name> notices a light, N tiles away and turns to look`, once per 30 s), muzzle flash and lightning (2.5 s, `(lit by lightning)`; both wake every survivor to look), their own eyes (a survivor in light sees 0.6 as far into the dark), silhouette (`<name> notices your shape against a light`). Fires, car headlights and closed curtains were already covered by the lamp list and the game's line check. Not verified in game.
+- Sight self-test (v0.1.23, debug menu or `HumanNature.sightTest()`): stand 8-15 tiles in front of a survivor; 14 lines `sight test N ok/FAIL/ERROR: ...` and `SIGHT TEST: 14 of 14 OK`.
 - Body range (v0.1.22, Joe): bodies now exist across the game's loaded area (at most 152 tiles across, IsoChunkMap.CalcChunkWidth), built 14+ tiles inside its edge and removed within 10 tiles of it: out to about 65 tiles from the player on a 1080p or larger screen, about 40 on 1366x768. This replaces the 30/40-tile range in the notes above; 75/80 remain only as a backstop. Sight ranges reset to match: clear day 70, edge of view 35, heavy rain 49, thick fog 17, unlit night 10, lit at night 70; an unseen player past 40 tiles is checked every 4 s. Not verified in game: whether the game leaves far bodies alone (watch for `was taken by the game` lines).
 - Realistic ranges (v0.1.21, Joe: 1 tile is about 1 m): clear day 40 tiles (the body range), half that at the edge of their view (past 60 degrees off centre), heavy rain 30, thick fog 16, unlit night 10, lit at night 40, sneaking x0.7, felt at 3 (1.5 sneaking), beam on the back 15, never under 3. Supersedes the 20/8/14/12 numbers in the notes above. The sight check says `at the edge of their view, limit N`. Not verified in game.
 - Light on their back (v0.1.20, Joe): at night `<name> notices your light on them, N tiles away and turns to look` when your flashlight beam lands on a survivor facing away, or a beamless light (lantern) is close. The sight check adds `your held light lands on them true/false`. Not verified in game.

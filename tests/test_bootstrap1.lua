@@ -49,6 +49,7 @@ local function wall(ax, ay, bx, by)
     walls[key(bx, by, 0) .. ">" .. key(ax, ay, 0)] = true
 end
 
+squarePower = {}
 local function square(x, y, z)
     z = z or 0
     local k = key(x, y, z)
@@ -61,6 +62,8 @@ local function square(x, y, z)
         isWaterSquare = function() return false end,
         getRoom = function() local r = rooms[k]; if r == true then return "room" end return r end,
         isOutside = function() return rooms[k] == nil end,
+        haveElectricity = function() return squarePower[k] == true end,
+        hasGridPower = function() return false end,
         getBuilding = function() return buildings[k] end,
         getDoorTo = function(_, other)
             return doors[k .. ">" .. key(other:getX(), other:getY(), other:getZ())]
@@ -320,6 +323,13 @@ local function placePlayer(x, y, z)
         isSneaking = function() return playerSneaking end,
         getTorchStrength = function() bump("torch"); return playerTorch end,
         isTorchCone = function() return playerCone end,
+        isPlayerMoving = function() return playerMove ~= "still" end,
+        isRunning = function() return playerMove == "run" end,
+        isSprinting = function() return false end,
+        isLocalPlayer = function() return true end,
+        getForwardDirection = function()
+            return H.java("Vector2", { getX = function() return playerFwd[1] end, getY = function() return playerFwd[2] end })
+        end,
         getTorchDot = function() return 0.66 end,
         getDotWithForwardDirection = function(_, tx, ty)
             local dx, dy = tx - x, ty - y
@@ -340,6 +350,11 @@ local function placePlayer(x, y, z)
 end
 playerOutside, playerSneaking = true, false
 playerTorch, playerLight = 0, 0 -- held light strength, light level on the player's square
+playerMove = "walk" -- "still", "walk" or "run"
+moonVal = 0         -- 0 new moon .. 1 full
+function getClimateMoon() return H.java("ClimateMoon", { getMoonFloat = function() return moonVal end }) end
+losBlocked = false  -- LosUtil.lineClear (used for the flashlight's pool of light)
+LosUtil = { lineClear = function() bump("lineClear"); if losBlocked then return "Blocked" end return "Clear" end }
 playerCone, playerFwd = true, { 0, 1 } -- held light has a beam; the way the player faces
 playerRoom, playerPower = nil, true -- the room the player stands in (nil = outside), power there
 lampList = {}                       -- the cell's light sources (street lights, lamps)
@@ -370,6 +385,7 @@ function getClimateManager()
         getDayLightStrength = function() return climate.day end,
         getFogIntensity = function() return climate.fog end,
         getRainIntensity = function() return climate.rain end,
+        getCloudIntensity = function() return climate.cloud or 0 end,
     })
 end
 function getSpecificPlayer() return player end
@@ -1410,9 +1426,9 @@ do
     -- when the real ranges are tuned. The real numbers are tested at the end.
     local real = { RANGE = S.RANGE, DARK_MIN = S.DARK_MIN, RAIN_CUT = S.RAIN_CUT, SNEAK = S.SNEAK,
                    MIN_RANGE = S.MIN_RANGE, BEAM = S.BEAM, SIDE = S.SIDE, FOG_CUT = S.FOG_CUT,
-                   VFAR_MS = S.VFAR_MS }
+                   VFAR_MS = S.VFAR_MS, STILL = S.STILL, RUN = S.RUN, SIDE_WALK = S.SIDE_WALK }
     S.RANGE, S.DARK_MIN, S.RAIN_CUT, S.SNEAK, S.MIN_RANGE, S.BEAM, S.SIDE = 20, 0.4, 0.3, 0.6, 4, 12, 1
-    S.FOG_CUT, S.VFAR_MS = 0.6, 2000
+    S.FOG_CUT, S.VFAR_MS, S.STILL, S.RUN, S.SIDE_WALK = 0.6, 2000, 1, 1, 1
     local rec = { id = HN.Store.newId() }
     HN.Look.newLook(rec)
     HN.Look.newName(rec)
@@ -1723,7 +1739,9 @@ do
     local function near(a, b) return math.abs(a - b) < 0.01 end
     H.expect(S.RANGE == 70 and near(S.DARK_MIN, 10 / 70) and S.FOG_CUT == 0.75 and S.RAIN_CUT == 0.3 and S.SNEAK == 0.7
         and S.MIN_RANGE == 3 and S.BEAM == 15 and S.SIDE == 0.5 and S.NEAR == 3 and S.SNEAK_NEAR == 1.5 and S.GLOW == 5
-        and S.VFAR == 40 and S.VFAR_MS == 4000,
+        and S.VFAR == 40 and S.VFAR_MS == 4000 and S.MOON == 20 and S.STILL == 0.8 and S.RUN == 1.25
+        and S.SIDE_WALK == 0.75 and S.RUN_NEAR == 6 and S.GLARE == 0.6 and S.SILHOUETTE == 0.5
+        and S.SPILL == 6 and S.SPILL_RANGE == 30,
         "shipped numbers are the ones written in the plan")
     S.light, S.weather = 1, 1
     H.expect(near(S.limits(player, true), 70), "clear day: 70 tiles")
@@ -1751,6 +1769,7 @@ do
     H.expect(count("CanSee") >= 4 and count("CanSee") <= 7, "unseen player past 40 tiles: one line check per 4 s (" .. count("CanSee") .. " in 24 s)")
     sightBlocked = false
     -- at the edge of their view the range is half: 35 tiles
+    playerMove = "still"
     fresh(88.5, 62.5, 1) -- 40 tiles away, about 72 degrees off centre
     calls.CanSee = 0
     seconds(6)
@@ -1758,12 +1777,176 @@ do
     fresh(74.5, 58.5, 1) -- 25 tiles away, about 72 degrees off centre
     seconds(4)
     H.expect(ws.seesPlayer == true, "25 tiles away at the edge of their view: noticed")
+    -- movement catches the corner of the eye: walking gets 3/4 of the range there, running all
+    playerMove = "walk"
+    fresh(88.5, 62.5, 1)
+    seconds(6)
+    H.expect(ws.seesPlayer == true, "walking 40 tiles away at the edge of their view: noticed (limit 52)")
+    fresh(108.5, 68.5, 1) -- 61 tiles away at the edge
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "walking 61 tiles away at the edge of their view: not noticed")
+    playerMove = "run"
+    seconds(6)
+    H.expect(ws.seesPlayer == true, "running there: noticed")
+    -- running feet are felt further
+    fresh(50.5, 45.5, 1) -- 5 tiles behind
+    seconds(4)
+    H.expect(ws.seesPlayer == true, "running 5 tiles behind them: felt")
+    playerMove = "walk"
+    fresh(50.5, 45.5, 1)
+    seconds(4)
+    H.expect(ws.seesPlayer == false, "walking 5 tiles behind them: not felt")
+    -- in the dark a still shape is harder to pick out (8), a running one easier (12)
+    playerMove = "still"
+    fresh(50.5, 59.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "night, standing still 9 tiles ahead: not noticed")
+    playerMove = "run"
+    fresh(50.5, 62.5, 0)
+    seconds(4)
+    H.expect(ws.seesPlayer == true, "night, running 12 tiles ahead: noticed")
+    playerMove = "walk"
     fresh(50.5, 62.5, 0)
     seconds(6)
     H.expect(ws.seesPlayer == false, "night, 12 tiles straight ahead: not noticed")
     fresh(50.5, 59.5, 0)
     seconds(3)
     H.expect(H.count("notices you, 9 tiles away and turns to look %(sight 10 tiles: dark%)") == 1, "night, 9 tiles: noticed")
+    climate.day = 1; S.worldAt = nil
+    placePlayer(50.5, 55.5)
+    seconds(3)
+
+    -- Night sight, the rest (Joe, Dec 18) --------------------------------------
+    -- moonlight: a full moon in a clear sky lifts unlit night sight from 10 to 30 tiles
+    moonVal = 1
+    fresh(50.5, 75.5, 0)
+    seconds(6)
+    H.expect(H.count("notices you, 25 tiles away and turns to look %(sight 30 tiles: dark with some moonlight%)") == 1, "full moon, clear sky, 25 tiles: noticed")
+    climate.cloud = 1
+    fresh(50.5, 75.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "full moon behind thick cloud: not noticed")
+    climate.cloud = 0
+    playerOutside = false
+    fresh(50.5, 75.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "full moon, but you are indoors: not noticed")
+    playerOutside = true
+    moonVal = 0
+    -- the light, not you: a wall hides you, but your flashlight's pool of light is in their view
+    sightBlocked = true
+    playerTorch, playerFwd = 0.8, { 1, 0 } -- at 44,56 pointing east: the pool lands at 50,56
+    fresh(44.5, 56.5, 0)
+    calls.lineClear = 0
+    seconds(20)
+    H.expect(H.count("notices a light, 6 tiles away and turns to look") == 1, "hidden player's flashlight pool in view: notices a light, once")
+    H.expect(ws.seesPlayer == false and ws.seenX == 50.5 and ws.seenY == 56.5, "they have not seen you, but remember where the light was")
+    H.expect(st(HN.RT.bodies[rec.id]).fwd[2] > 0.99, "and face the light")
+    H.expect(count("lineClear") == 2, "two line checks, then quiet for 30 s (" .. count("lineClear") .. ")")
+    losBlocked = true
+    fresh(44.5, 56.5, 0)
+    seconds(6)
+    H.expect(H.count("notices a light") == 0, "pool of light behind a wall: not noticed")
+    losBlocked = false
+    playerFwd = { 0, -1 } -- pointing north: the pool lands behind them
+    fresh(44.5, 54.5, 0)
+    seconds(6)
+    H.expect(H.count("notices a light") == 0, "pool of light behind their back: not noticed")
+    playerFwd = { 1, 0 }
+    fresh(44.5, 56.5, 1)
+    calls.lineClear = 0
+    seconds(6)
+    H.expect(H.count("notices a light") == 0 and count("lineClear") == 0, "by day: no light to notice, never asked")
+    playerTorch, playerFwd, sightBlocked = 0, { 0, 1 }, false
+    -- muzzle flash: a shot at night lights the shooter, and wakes everyone to look
+    local gun = H.java("HandWeapon", { isRanged = function() return true end })
+    local bat = H.java("HandWeapon", { isRanged = function() return false end })
+    fresh(50.5, 95.5, 0)
+    seconds(9)
+    H.expect(ws.seesPlayer == false, "(night, 45 tiles, unlit: not noticed)")
+    fire("OnPlayerAttackFinished", player, bat)
+    seconds(2)
+    H.expect(ws.seesPlayer == false, "swinging a bat at night: no flash")
+    fire("OnPlayerAttackFinished", player, gun)
+    seconds(2)
+    H.expect(H.count("notices you, 45 tiles away and turns to look %(your light shows you%)") == 1, "a shot at night: the flash shows you at once, 45 tiles off")
+    -- lightning lights everyone outdoors for a moment
+    seconds(4)
+    fresh(50.5, 95.5, 0)
+    seconds(5)
+    fire("OnThunderEvent", 0, 0, false, false, true) -- thunder only, no flash
+    seconds(2)
+    H.expect(ws.seesPlayer == false, "thunder without lightning: not noticed")
+    fire("OnThunderEvent", 0, 0, true, true, true)
+    seconds(2)
+    H.expect(H.count("notices you, 45 tiles away and turns to look %(lit by lightning%)") == 1, "lightning: seen as by day, at once")
+    seconds(4)
+    playerOutside = false
+    fresh(50.5, 95.5, 0)
+    seconds(5)
+    fire("OnThunderEvent", 0, 0, true, true, true)
+    seconds(2)
+    H.expect(ws.seesPlayer == false, "lightning while you are indoors: not noticed")
+    playerOutside = true
+    seconds(4)
+    -- their own eyes: a survivor standing in a lit room sees 0.6 as far into the dark
+    fresh(50.5, 58.5, 0)
+    seconds(4)
+    H.expect(ws.seesPlayer == true, "(night, 8 tiles, survivor in the dark: noticed)")
+    local den = makeRoom(true)
+    rooms[key(50, 50, 0)] = den.obj
+    squarePower[key(50, 50, 0)] = true
+    fresh(50.5, 58.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "the survivor stands in a lit room: 8 tiles into the dark is too far (limit 6)")
+    fresh(50.5, 55.5, 0)
+    seconds(4)
+    H.expect(ws.seesPlayer == true, "5 tiles: noticed")
+    den.on = false
+    fresh(50.5, 58.5, 0)
+    seconds(4)
+    H.expect(ws.seesPlayer == true, "their room light off: back to 10 tiles")
+    rooms[key(50, 50, 0)] = nil
+    -- silhouette: unlit, but an outdoor light is behind you as they look
+    local back = makeLamp(50, 80, 0, 8, true)
+    fresh(50.5, 70.5, 0) -- 20 tiles ahead, 9.5 from the lamp: outside its reach, so not lit
+    seconds(6)
+    H.expect(H.count("notices your shape against a light, 20 tiles away and turns to look") == 1, "a light behind you: your shape is seen at 20 tiles")
+    back.active = false
+    fresh(50.5, 70.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "that light off: not noticed")
+    back.active = true
+    fresh(60.5, 70.5, 0) -- 22 tiles ahead; the lamp is 14 tiles off to your side, not behind you
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "a light off to the side of you: no silhouette")
+    back.active = false
+    -- the one-click self-test: needs the player 8-15 tiles in front, then checks 14 things
+    fresh(50.5, 53.5, 1)
+    H.clear()
+    HN.sightTest()
+    H.expect(H.count("SIGHT TEST not run: stand 8 to 15 tiles straight in front of") == 1, "self-test refuses when the player is too close, and says what to do")
+    fresh(50.5, 60.5, 1)
+    climate.day = 0.6; S.worldAt = nil
+    seconds(3)
+    local lightWas, cone0, flash0 = S.light, S.CONE_DOT, S.skyFlashUntil
+    H.clear()
+    HN.sightTest()
+    H.expect(H.count("SIGHT TEST: 14 of 14 OK") == 1 and H.count("sight test %d+ ok") == 14, "self-test: 14 of 14 OK with the player 10 tiles in front")
+    H.expect(H.count("sight test %d+ FAIL") == 0 and H.count("sight test %d+ ERROR") == 0, "self-test: no FAIL or ERROR line")
+    H.expect(S.light == lightWas and S.CONE_DOT == cone0 and S.skyFlashUntil == flash0, "self-test puts the sky and the facing rule back")
+    -- a game call that breaks shows as one ERROR line and the rest still runs
+    local realMoon = getClimateMoon
+    getClimateMoon = function() error("no moon today") end
+    H.clear()
+    HN.sightTest()
+    getClimateMoon = realMoon
+    H.expect(H.count("sight test 1 ERROR: the sky can be read") == 1 and H.count("SIGHT TEST: 13 of 14 OK") == 1,
+        "self-test: a broken game call is one ERROR line, the other 13 still run")
+    climate.day = 1; S.worldAt = nil
+    for _, id in ipairs({ "sense.spill", "sense.flash", "sense.thunder", "sense.roomLight", "sense.lampLight", "sense.world", "sense.selfTest" }) do
+        H.expect(not HN.disabled[id], id .. " did not fail")
+    end
     climate.day = 1; S.worldAt = nil
     placePlayer(50.5, 55.5)
     seconds(3)

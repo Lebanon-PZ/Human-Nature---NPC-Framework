@@ -718,6 +718,22 @@ function RT.sightTest(player)
     if line ~= nil then RT.say(player, line) end
 end
 
+-- Sight self-test (on command only): one person, one click. See Sense.selfTest.
+function RT.sightSelfTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Human Nature: no survivor nearby")
+        return
+    end
+    local lines = HN.tryOnce("sense.selfTest", Sense.selfTest, RT.bodies[id], Store.get(id), RT.walkState(id), player)
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- Console shortcuts: HumanNature.spawn(), .list(), .walkTo(x, y, z), .removeAll()
 HN.spawn = function() return RT.spawnNear(getSpecificPlayer(0)) end
 HN.list = RT.list
@@ -741,6 +757,7 @@ HN.throughWindow = function() RT.routeTest("window", getSpecificPlayer(0)) end
 HN.takeStairs = function() RT.routeTest("stairs", getSpecificPlayer(0)) end
 HN.fleeTest = function() RT.fleeTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
+HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)
 

@@ -39,6 +39,7 @@ local function onWindow(playerObj) HN.RT.routeTest("window", playerObj) end
 local function onStairs(playerObj) HN.RT.routeTest("stairs", playerObj) end
 local function onFlee(playerObj) HN.RT.fleeTest(playerObj) end
 local function onSight(playerObj) HN.RT.sightTest(playerObj) end
+local function onSightSelfTest(playerObj) HN.RT.sightSelfTest(playerObj) end
 
 local function onFill(playerNum, context, worldobjects, test)
     if not HN.debug then return end
@@ -58,6 +59,7 @@ local function onFill(playerNum, context, worldobjects, test)
         sub:addOption("Nearest survivor: through the nearest window", playerObj, onWindow)
         sub:addOption("Nearest survivor: take the nearest stairs", playerObj, onStairs)
         sub:addOption("Flee test: make a zombie by the nearest survivor (test world)", playerObj, onFlee)
+        sub:addOption("Sight self-test (stand 8-15 tiles in front of a survivor)", playerObj, onSightSelfTest)
         sub:addOption("Sight check: why does the nearest survivor (not) see me?", playerObj, onSight)
         sub:addOption("List survivors (console)", nil, onList)
         sub:addOption("Movement probe: what the pathfinder shows (console)", nil, onProbe)

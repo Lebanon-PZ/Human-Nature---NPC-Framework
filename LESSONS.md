@@ -694,3 +694,40 @@ Sense.DARK_MIN = 10 / 70  -- sight at full night, as a share of daytime sight (1
 **Not checked in game.** Whether the game leaves a far-off body alone. If it doesn't, your log will say `was taken by the game`, with how far from the edge it was.
 
 **Try it.** Spawn a survivor, then walk 50 tiles away in a straight line and look back with the debug "List survivors": `body yes`. Before today it would have said `body no` at 40.
+
+---
+
+## 28. Events wake things up, and a test you can run alone (v0.1.23)
+
+**What we built.** The rest of night sight: moonlight (the game does have a moon, and clouds), movement, noticing the light your flashlight throws, muzzle flash, lightning, a survivor's own eyes being used to the light, and your shape against a light behind you. Fires, car headlights and closed curtains turned out to be covered already. Plus a one-click self-test.
+
+**The idea: an event instead of a timer.** A gunshot's flash lasts a moment. Checking "did anyone just shoot?" every second for every survivor would be waste. The game already tells mods when a shot happens, so we just listen:
+
+```lua
+Events.OnPlayerAttackFinished.Add(Sense.onAttack)
+Events.OnThunderEvent.Add(Sense.onThunder)
+```
+
+Until a shot or a lightning strike, this costs nothing at all. When one happens, two numbers are written: "this player is lit until this time" and "everyone, wake up":
+
+```lua
+flashUntil[playerObj:getPlayerNum() + 1] = now + Sense.FLASH_MS
+Sense.wakeAt = now
+```
+
+Each survivor's alarm clock from lesson 20 got one more test: if a flash happened since I last looked, look now, even if my timer isn't due.
+
+**What went wrong: a tie.** That test was first written `lookedAt >= wakeAt` means "already looked, skip". But a survivor can look in the very same millisecond the lightning strikes. Then `lookedAt` equals `wakeAt`, the code said "already looked", and the flash was missed. The fix is one character: `>` instead of `>=`. Now a tie means "look again". How we found it: I broke the code on purpose so plain thunder would count as lightning, and the test still passed. A test that passes when the code is wrong is a signal to dig. Whenever you compare two times, ask what should happen when they're equal.
+
+**Read first, then build.** Before writing anything for fires and headlights I looked at how the game does them. It puts their lights in the same list as street lights, the list we already walk. So that was zero new code. Same for curtains: the game's line check already looks at them. Two of the eight were finished before I started.
+
+**The self-test.** You're one person and can't wait for a foggy full-moon night with a storm. So the test keeps you, the survivor and every real game call, but sets the sky itself for a moment:
+
+```lua
+local function sky(light, lightIn, moon, weather)
+    Sense.light, Sense.lightIn, Sense.moon, Sense.weather = light, lightIn, moon, weather
+```
+
+It runs 14 steps, each inside `pcall`, so one broken game call shows as one `ERROR` line and the other 13 still run. Then it puts everything back. This only works because the numbers live in named places (lesson 26): the test can set "night" by writing one number.
+
+**Try it.** Stand 8 to 15 tiles in front of a survivor and click "Sight self-test". Then turn your flashlight on and run it again: step 4 changes from `no light on you` to `light on you 100 of 100`.

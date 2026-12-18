@@ -56,6 +56,35 @@ Dark, fog and the close-up numbers are real distances, so they stayed put when t
 
 Cost of the longer range, and how it's paid for: by day every survivor with a body is in range. So a player more than 40 tiles away is looked for only every 4 s, 12 to 40 tiles every 2 s, within 12 tiles about every second. Bodies are real game characters, and about four times the ground now holds them.
 
+## Night sight: the rest of real life (v0.1.23)
+
+| Thing | What happens | How often it runs |
+| --- | --- | --- |
+| Moonlight | The game does have a moon and clouds. A full moon in a clear sky lifts unlit night sight from 10 tiles to 30. Clouds take it away. Outdoors only | Read with the weather, once per 10 s for everyone |
+| Movement | Moving catches the corner of the eye: at the edge of their view a still player gets half the range, walking 3/4, running all of it. In the dark a still shape is harder to pick out (x0.8), a running one easier (x1.25). Running feet are felt at 6 tiles, not 3 | 1 to 3 game calls per look, only for a player in range |
+| The light, not you | At night your flashlight throws a pool of light about 6 tiles ahead. A survivor within 30 tiles who can see that pool notices "a light", turns to it and remembers the spot. They have not seen you | 2 line checks, only at night when your beam is on and they didn't see you; once per 30 s per survivor at most |
+| Muzzle flash | A shot at night lights you fully for 2.5 s, and counts as a light on the back of anyone within 15 tiles | Only when a shot is fired |
+| Lightning | Lights everyone outdoors as by day for 2.5 s | Only when lightning strikes |
+| Fires and car headlights | Already covered: the game keeps them in the same list as street lights. (Barbecues are not in it.) | Nothing new |
+| Their own eyes | A survivor standing in a lit room or under a lamp sees only 0.6 as far into the dark | Once per 4 s per survivor, only at night with a player in range |
+| Silhouette | Unlit, but with an outdoor light behind you as they look: your shape shows at up to 35 tiles | Plain math over the few lamps near you |
+| Closed curtains | Already covered: the game's own line check looks at curtains, and we use that check | Nothing new |
+
+A shot or a lightning strike also wakes every survivor to look on the next pass, instead of waiting for their own timer.
+
+Not built: noticing a lit *window* as a thing to go and look at. That's a reaction to a place, not seeing you, so it belongs with stage 5.
+
+## Quick test for one person (about 2 minutes)
+
+1. Spawn a survivor. Stand 8 to 15 tiles straight in front of them, in the open, Invisible off.
+2. Right-click, Human Nature (debug), **Sight self-test**. It runs 14 checks in one go and shows `SIGHT TEST: 14 of 14 OK` over your head. It sets day, night, full moon, fog, a gunshot flash, lightning and "back turned" by itself for a moment, so you don't have to wait for night or weather. Any `FAIL` or `ERROR` line is in the console.
+3. Three things only your eyes can judge:
+   - They turn to face you when they notice you.
+   - Walk off behind a building: after 5 s, `loses sight of you`.
+   - At night, flashlight on, shine it on their back from 8 tiles: they turn round.
+
+What the self-test can't do: prove the numbers feel right. It proves every rule runs in your game without an error and gives sensible answers.
+
 ## Hearing (later stage)
 
 - The game already tells mods about every noise zombies can hear (shots, alarms, smashed glass, shouts): place, how far it carries, how loud.
