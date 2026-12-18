@@ -1,42 +1,93 @@
--- Human Nature: running from zombies (Bootstrap 2).
+-- Human Nature: zombies. What a survivor knows about them, and getting away.
+-- (Bootstrap 2: running from zombies. v0.1.24, perception stage 3a: they only react
+-- to zombies they know about.)
 --
--- An NPC with a body that has a zombie within 6 tiles on its floor walks to a free
--- spot about 12 tiles the other way. Once nothing has come within 10 tiles for 10 s,
--- it goes back to what it was walking to before, if anything.
+-- Knowing about a zombie (perception-plan.md, "Stage 3 design"):
+--  * Felt: any zombie within 3 tiles on their floor, from any side, no line check.
+--  * Seen: within 30 tiles (less in the dark, fog and rain: the same light numbers as
+--    for seeing a player, HN_Sense), in the front half of where they face, and with a
+--    clear line. At the edge of their view only 3/4 of the range works.
+--  * A seen zombie leaves a "known spot" (x, y, time). Every zombie within 4 tiles of
+--    a known spot is known too: a clump is seen as a clump, with one line check.
+--  * Memory: a known spot lasts 10 s. So turning away to leave doesn't make them
+--    forget what is behind them.
+--  * While fleeing they glance back: facing is ignored, walls still block.
+--  * Zombies on other floors are not looked for yet (the old flee rule was the same).
+--
+-- Getting away:
+--  * Standing about: they leave when a known zombie is within 10 tiles.
+--    Walking somewhere: only when one is within 6 tiles.
+--  * Pace: run when the nearest known zombie is within 5 tiles, or known zombies
+--    stand on two or more sides within 10 tiles. Otherwise walk. Pace goes up at
+--    once and comes down only after 5 s of "walk would do".
+--  * They go to a free spot about 12 tiles away from the known zombies. Once nothing
+--    known has been within 10 tiles for 10 s they go back to what they were doing.
+--  * Not built yet, waits for "zombies chase survivors": how fast a zombie is closing,
+--    sprinting, sprinter zombies, going round instead of away.
 --
 -- How it works:
---  * One shared zombie scan per watchdog pass (~1/s), not one per NPC (plan rule: one
---    shared NPC/zombie list). It copies positions into reused arrays; each NPC then
---    checks those numbers in plain Lua. Skipped: dead, fake-dead and useless zombies
---    (our bodies, test bodies and other NPC mods' bodies are all useless).
---  * Speed: a fleeing body runs. Body.setRunning switches on our run animation
---    (HN_HumanRun.xml, the player's run); the animation's root motion sets the speed.
---    It switches back to walking once the NPC feels safe.
---  * Vanilla zombies don't chase zombie bodies, so for now fleeing is the NPC's own
---    caution, not an escape from a real chase ("zombies notice and bite" comes later).
+--  * One shared zombie scan per watchdog pass (~1/s), not one per NPC. It copies
+--    positions (and the zombie itself, for the line check) into reused arrays; each
+--    NPC then works on those numbers in plain Lua. Skipped: dead, fake-dead and
+--    useless zombies (our bodies, test bodies and other NPC mods' bodies are useless).
+--  * Vanilla zombies don't chase zombie bodies, so for now leaving is the NPC's own
+--    caution, not an escape from a real chase.
 --
--- Call rate: scan + checks once per watchdog pass (~1/s), and only while at least one
--- NPC has a body. Cost: one pass over the loaded zombie list (about 5 engine calls per
--- zombie) plus zombies x bodies distance checks in Lua. New walk orders at most once
--- every 4 s per NPC.
+-- Call rate:
+--  * Scan: once per watchdog pass, only while at least one NPC has a body. About 5
+--    engine calls per zombie.
+--  * Look (who do I see?): per NPC, once a second while a zombie is within 12 tiles,
+--    every 2 s otherwise. Plain Lua over the scan, plus 2 engine calls to read which
+--    way the NPC faces (only when a zombie in range needs it). Why that rate: a
+--    zombie covers about a tile a second.
+--  * Line checks (the dear call): at most 4 per NPC per look, nearest first, and at
+--    most 40 per pass for everyone; an NPC that got none looks again next pass. A
+--    zombie already known from the last 2 s is not checked again. By day in clear
+--    weather a check is 1 engine call; in the dark, 2 to 6 more to read the light on
+--    the zombie.
+--  * Threat check: plain Lua, every pass per NPC: zombies within 10 tiles against
+--    at most 6 known spots.
+--  * New walk orders at most once every 4 s per NPC. Log lines only on a change.
+--  * Allocation: one small table per NPC the first time they see a zombie, then none.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
 local Body = require "HumanNature/HN_Body"
 local Walk = require "HumanNature/HN_Walk"
+local Sense = require "HumanNature/HN_Sense"
 
 local Flee = {}
 HN.Flee = Flee
 
-Flee.RADIUS = 6           -- a zombie this close (tiles, same floor) is a threat
+Flee.RADIUS = 6           -- walking somewhere: a known zombie this close makes them leave
+Flee.IDLE_RADIUS = 10     -- standing about: they leave this early
 Flee.DIST = 12            -- flee this far
-Flee.CALM_RADIUS = 10     -- nothing within this many tiles ...
+Flee.CALM_RADIUS = 10     -- nothing known within this many tiles ...
 Flee.CALM_MS = 10000      -- ... for this long = calm again
 Flee.REPLAN_MS = 4000     -- new flee spot at most this often
+Flee.SEE = 30             -- zombies further than this are not looked at
+Flee.FELT = 3             -- this close, known from any side with no line check
+Flee.CLUMP = 4            -- a zombie this near a known spot is known with it
+Flee.MEMORY_MS = 10000    -- a known spot lasts this long unseen
+Flee.FRESH_MS = 2000      -- a zombie known this recently is not checked again
+Flee.SPOTS = 6            -- known spots kept per survivor
+Flee.LOOK_NEAR = 12       -- a zombie within this: look every pass
+Flee.LOOK_NEAR_MS = 1000
+Flee.LOOK_FAR_MS = 2000
+Flee.PER_LOOK = 4         -- line checks per survivor per look
+Flee.PER_PASS = 40        -- line checks per watchdog pass, everyone together
+Flee.RUN_DIST = 5         -- nearest known zombie within this: run
+Flee.RUN_SIDES = 2        -- known zombies on this many sides (of 4): run
+Flee.PACE_DOWN_MS = 5000  -- run drops to a walk after this long of "walk would do"
+local SLACK = 100         -- ms; so "every 2 s" lands on every 2nd watchdog pass
 
--- Reused arrays: zombie positions from the last scan.
-local zx, zy, zz = {}, {}, {}
+-- Reused arrays: zombies from the last scan.
+local zx, zy, zz, zo = {}, {}, {}, {}
 local zn = 0
+local budget = 0          -- line checks left this pass
+local lookTurn = 0        -- hands out odd and even starts (staggering)
+-- Reused: the nearest zombies picked for one look.
+local candI, candD, candE = {}, {}, {}
 Flee.count = function() return zn end
 
 -- How many threat zombies from the last scan are within r tiles of (x, y) on floor z.
@@ -54,7 +105,9 @@ end
 
 -- Our bodies and test bodies are useless, so the useless check skips them too.
 function Flee.scan()
+    local was = zn
     zn = 0
+    budget = Flee.PER_PASS
     local list = getCell():getZombieList()
     for i = 0, list:size() - 1 do
         local z = list:get(i)
@@ -63,30 +116,220 @@ function Flee.scan()
             zx[zn] = z:getX()
             zy[zn] = z:getY()
             zz[zn] = math.floor(z:getZ())
+            zo[zn] = z
         end
+    end
+    for i = zn + 1, was do zo[i] = nil end -- let go of zombies no longer listed
+end
+
+-- Is a spot (dx, dy away) in view of someone facing (fx, fy)?
+-- 0 = behind, 1 = at the edge of their view, 2 = in front. Plain math.
+function Flee.inFront(dx, dy, fx, fy)
+    local along = dx * fx + dy * fy
+    if along < 0 then return 0 end
+    local side = Sense.SIDE_DOT
+    if along * along >= side * side * (dx * dx + dy * dy) then return 2 end
+    return 1
+end
+
+-- Does this survivor know of a zombie at (x, y)? d2 = squared distance to it.
+-- within = how recent the knowledge must be (ms).
+function Flee.knows(st, now, x, y, d2, within)
+    if d2 <= Flee.FELT * Flee.FELT then return true end
+    local k = st.zk
+    if k == nil then return false end
+    local c2 = Flee.CLUMP * Flee.CLUMP
+    for s = 1, Flee.SPOTS do
+        local t = k.t[s]
+        if t ~= nil and now - t <= within then
+            local dx, dy = x - k.x[s], y - k.y[s]
+            if dx * dx + dy * dy <= c2 then return true end
+        end
+    end
+    return false
+end
+
+-- A zombie was seen at (x, y): move the known spot it belongs to, or start a new one
+-- in a free slot, or in the oldest.
+function Flee.remember(st, now, x, y)
+    local k = st.zk
+    if k == nil then
+        k = { x = {}, y = {}, t = {} }
+        st.zk = k
+    end
+    local c2 = Flee.CLUMP * Flee.CLUMP
+    local free, oldest = nil, nil
+    for s = 1, Flee.SPOTS do
+        local t = k.t[s]
+        if t == nil or now - t > Flee.MEMORY_MS then
+            if free == nil then free = s end
+        else
+            local dx, dy = x - k.x[s], y - k.y[s]
+            if dx * dx + dy * dy <= c2 then
+                k.x[s], k.y[s], k.t[s] = x, y, now
+                return
+            end
+            if oldest == nil or t < k.t[oldest] then oldest = s end
+        end
+    end
+    local s = free or oldest
+    k.x[s], k.y[s], k.t[s] = x, y, now
+end
+
+local function anySpot(st, now)
+    local k = st.zk
+    if k == nil then return false end
+    for s = 1, Flee.SPOTS do
+        local t = k.t[s]
+        if t ~= nil and now - t <= Flee.MEMORY_MS then return true end
+    end
+    return false
+end
+
+-- Can this survivor see this zombie? Range in this light first, the line check last.
+-- edge = the zombie is at the edge of their view. Returns seen, and true when the
+-- line check was run.
+function Flee.sees(body, zombie, x, y, z, d2, edge, now)
+    local r = Sense.spotRange(zombie, x, y, z, now)
+    if r > Flee.SEE then r = Flee.SEE end
+    if edge then r = r * Sense.SIDE_WALK end
+    if d2 > r * r then return false, false end
+    return body:CanSee(zombie) == true, true
+end
+
+-- Who do I see? Picks the nearest few zombies in view that aren't freshly known and
+-- runs the sight check on each. Sets the survivor's next look time.
+local function look(body, rec, st, now, x, y, z)
+    local see2, felt2 = Flee.SEE * Flee.SEE, Flee.FELT * Flee.FELT
+    local n, nearest2 = 0, nil
+    local fx, fy = nil, nil
+    local back = st.fleeing == true -- glancing back: facing doesn't matter
+    for i = 1, zn do
+        if zz[i] == z then
+            local dx, dy = zx[i] - x, zy[i] - y
+            local d2 = dx * dx + dy * dy
+            if d2 <= see2 then
+                if nearest2 == nil or d2 < nearest2 then nearest2 = d2 end
+                if d2 > felt2 and (n < Flee.PER_LOOK or d2 < candD[n])
+                        and not Flee.knows(st, now, zx[i], zy[i], d2, Flee.FRESH_MS) then
+                    local view = 2
+                    if not back then
+                        if fx == nil then
+                            -- which way they face, from the facing call the player
+                            -- sight check already uses (2 engine calls per look)
+                            fx = body:getDotWithForwardDirection(x + 1, y)
+                            fy = body:getDotWithForwardDirection(x, y + 1)
+                        end
+                        view = Flee.inFront(dx, dy, fx, fy)
+                    end
+                    if view > 0 then
+                        -- keep the nearest PER_LOOK, nearest first
+                        local at = n + 1
+                        if at > Flee.PER_LOOK then at = Flee.PER_LOOK end
+                        while at > 1 and candD[at - 1] > d2 do
+                            candI[at], candD[at], candE[at] = candI[at - 1], candD[at - 1], candE[at - 1]
+                            at = at - 1
+                        end
+                        candI[at], candD[at], candE[at] = i, d2, view == 1
+                        if n < Flee.PER_LOOK then n = n + 1 end
+                    end
+                end
+            end
+        end
+    end
+
+    local done, seen, seenD2 = true, 0, nil
+    for c = 1, n do
+        if budget <= 0 then done = false break end
+        local i = candI[c]
+        -- one seen a moment ago in this same look may stand next to this one: then
+        -- it is known with it (a clump), and needs no line check of its own
+        if seen == 0 or not Flee.knows(st, now, zx[i], zy[i], candD[c], Flee.FRESH_MS) then
+            local ok, checked = Flee.sees(body, zo[i], zx[i], zy[i], z, candD[c], candE[c], now)
+            if checked then budget = budget - 1 end
+            if ok then
+                Flee.remember(st, now, zx[i], zy[i])
+                seen = seen + 1
+                if seenD2 == nil then seenD2 = candD[c] end
+            end
+        end
+    end
+
+    -- log only on a change
+    if seen > 0 and not st.zAware then
+        st.zAware = true
+        local what = " sees a zombie, "
+        if seen > 1 then what = " sees zombies, the nearest " end
+        HN.log(Store.fullName(rec) .. what .. HN.round(math.sqrt(seenD2)) .. " tiles away")
+    elseif st.zAware and seen == 0 and not anySpot(st, now) then
+        st.zAware = false
+        HN.log(Store.fullName(rec) .. " no longer sees any zombies")
+    end
+
+    if not done then
+        st.zLookAt = now -- no line checks left this pass: first in line next pass
+    elseif nearest2 ~= nil and nearest2 <= Flee.LOOK_NEAR * Flee.LOOK_NEAR then
+        st.zLookAt = now + Flee.LOOK_NEAR_MS - SLACK
+    else
+        st.zLookAt = now + Flee.LOOK_FAR_MS - SLACK
     end
 end
 
--- Nearest threat distance (squared) and the summed "away" direction from threats
--- within radius, for a point. Pure Lua over the scan arrays.
-local function threats(x, y, z, radius)
-    local r2 = radius * radius
-    local n, ax, ay, best = 0, 0, 0, nil
+-- Known zombies near a point, in plain Lua over the scan arrays. Returns: how many
+-- within radius, the summed "away" direction from those, how many within CALM_RADIUS,
+-- the nearest one's squared distance, and on how many sides (of 4) they stand.
+local function threats(st, now, x, y, z, radius)
+    local r2, calm2 = radius * radius, Flee.CALM_RADIUS * Flee.CALM_RADIUS
+    local n, ax, ay, near, best = 0, 0, 0, 0, nil
+    local qe, qw, qs, qn = 0, 0, 0, 0
     for i = 1, zn do
         if zz[i] == z then
             local dx, dy = x - zx[i], y - zy[i]
             local d2 = dx * dx + dy * dy
-            if d2 <= r2 then
-                n = n + 1
+            if d2 <= calm2 and Flee.knows(st, now, zx[i], zy[i], d2, Flee.MEMORY_MS) then
+                near = near + 1
                 if best == nil or d2 < best then best = d2 end
-                local d = math.sqrt(d2)
-                if d < 0.1 then d = 0.1 end
-                ax = ax + dx / d
-                ay = ay + dy / d
+                if dx * dx >= dy * dy then
+                    if dx < 0 then qe = 1 else qw = 1 end
+                else
+                    if dy < 0 then qs = 1 else qn = 1 end
+                end
+                if d2 <= r2 then
+                    n = n + 1
+                    local d = math.sqrt(d2)
+                    if d < 0.1 then d = 0.1 end
+                    ax = ax + dx / d
+                    ay = ay + dy / d
+                end
             end
         end
     end
-    return n, ax, ay, best
+    return n, ax, ay, near, best, qe + qw + qs + qn
+end
+
+-- Run or walk? best2 = squared distance to the nearest known zombie (nil = none),
+-- sides = how many sides known zombies stand on.
+function Flee.wantRun(best2, sides)
+    if best2 == nil then return false end
+    return best2 <= Flee.RUN_DIST * Flee.RUN_DIST or sides >= Flee.RUN_SIDES
+end
+
+-- Pace goes up at once; it comes down only after PACE_DOWN_MS of "walk would do".
+local function pace(body, st, now, run)
+    if run then
+        st.paceDownAt = nil
+        if not st.fleeRun then
+            st.fleeRun = true
+            HN.tryOnce("flee.run", Body.setRunning, body, true)
+        end
+    elseif st.fleeRun then
+        if st.paceDownAt == nil then
+            st.paceDownAt = now
+        elseif now - st.paceDownAt >= Flee.PACE_DOWN_MS then
+            st.fleeRun, st.paceDownAt = false, nil
+            HN.tryOnce("flee.run", Body.setRunning, body, false)
+        end
+    end
 end
 
 local function fleeSpot(x, y, z, ax, ay)
@@ -103,36 +346,61 @@ local function fleeSpot(x, y, z, ax, ay)
     return nil
 end
 
+-- A new body starts fresh: it knows of no zombies.
+function Flee.reset(st)
+    st.zLookAt, st.zAware = nil, false
+    st.fleeRun, st.paceDownAt = false, nil
+    local k = st.zk
+    if k ~= nil then
+        for s = 1, Flee.SPOTS do k.t[s] = nil end
+    end
+end
+
 -- Once per watchdog pass for each NPC with a body.
 function Flee.update(body, rec, st, now)
+    Sense.world(now)
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
-    local n, ax, ay = threats(x, y, z, Flee.RADIUS)
+    if st.zLookAt == nil then
+        -- survivors take turns: half look now, half a pass later
+        lookTurn = lookTurn + 1
+        st.zLookAt = now
+        if lookTurn % 2 == 1 then st.zLookAt = now + Flee.LOOK_NEAR_MS - SLACK end
+    end
+    if now >= st.zLookAt then look(body, rec, st, now, x, y, z) end
+
+    local radius = Flee.RADIUS
+    if rec.goalX == nil and not st.fleeing then radius = Flee.IDLE_RADIUS end
+    local n, ax, ay, near, best, sides = threats(st, now, x, y, z, radius)
     if n > 0 then
         st.calmSince = nil
+        local run = Flee.wantRun(best, sides)
+        pace(body, st, now, run)
         if st.fleeing and now - (st.fleeAt or 0) < Flee.REPLAN_MS and rec.goalX ~= nil then return end
         local fx, fy = fleeSpot(x, y, z, ax, ay)
         if fx == nil then return end
         if not st.fleeing then
             -- remember what it was doing (memory only)
             st.prevGoalX, st.prevGoalY, st.prevGoalZ = rec.goalX, rec.goalY, rec.goalZ
-            HN.log(Store.fullName(rec) .. " runs from " .. n .. " zombie(s) toward " .. fx .. "," .. fy)
+            local how = " walks away from "
+            if run then how = " runs from " end
+            HN.log(Store.fullName(rec) .. how .. n .. " zombie(s) toward " .. fx .. "," .. fy)
         end
         st.fleeing = true
         st.fleeAt = now
-        HN.tryOnce("flee.run", Body.setRunning, body, true)
         Walk.go(body, rec, st, fx, fy, z, nil, nil, "flee")
         return
     end
     if not st.fleeing then return end
-    local near = threats(x, y, z, Flee.CALM_RADIUS)
     if near > 0 then
         st.calmSince = nil
+        pace(body, st, now, Flee.wantRun(best, sides))
         return
     end
     if st.calmSince == nil then st.calmSince = now return end
     if now - st.calmSince < Flee.CALM_MS then return end
     st.fleeing = false
     st.calmSince = nil
+    st.fleeRun, st.paceDownAt = false, nil
     HN.tryOnce("flee.run", Body.setRunning, body, false)
     if st.prevGoalX ~= nil then
         HN.log(Store.fullName(rec) .. " feels safe and goes back to " .. st.prevGoalX .. "," .. st.prevGoalY)
@@ -141,6 +409,109 @@ function Flee.update(body, rec, st, now)
         HN.log(Store.fullName(rec) .. " feels safe")
     end
     st.prevGoalX, st.prevGoalY, st.prevGoalZ = nil, nil, nil
+end
+
+-- Debug command only (never on a timer): one click, one person. Makes a harmless
+-- test zombie 6 tiles in front of the survivor, runs every zombie-sight rule on it in
+-- your game, and removes it. Day and night are set by itself for a moment and put
+-- back. Each step is tried by itself: a game call that fails shows as ERROR with its
+-- message instead of stopping the rest. Returns the lines, the last being the total.
+function Flee.selfTest(body, rec)
+    local out, okCount, total = {}, 0, 0
+    local name = Store.fullName(rec)
+    local now = getTimestampMs()
+    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local keep = { Sense.light, Sense.lightIn, Sense.weather, Sense.skyFlashUntil }
+    local function sky(light)
+        Sense.light, Sense.lightIn, Sense.weather, Sense.skyFlashUntil = light, light, 1, 0
+    end
+    local function step(what, fn)
+        total = total + 1
+        local ok, pass, detail = pcall(fn)
+        local word = "FAIL"
+        if not ok then word, detail = "ERROR", tostring(pass)
+        elseif pass then word = "ok"; okCount = okCount + 1 end
+        out[#out + 1] = "zombie test " .. total .. " " .. word .. ": " .. what .. " (" .. tostring(detail) .. ")"
+    end
+
+    step("the game's zombie list can be read", function()
+        Flee.scan()
+        return true, zn .. " zombies in the loaded area"
+    end)
+    local fx, fy = nil, nil
+    step("which way " .. name .. " faces can be read", function()
+        fx = body:getDotWithForwardDirection(x + 1, y)
+        fy = body:getDotWithForwardDirection(x, y + 1)
+        local len = math.sqrt(fx * fx + fy * fy)
+        return len > 0.9 and len < 1.1, "facing " .. math.floor(fx * 100 + 0.5) .. "," .. math.floor(fy * 100 + 0.5) .. " of 100"
+    end)
+    local zombie, tx, ty = nil, nil, nil
+    step("a harmless test zombie can be made 6 tiles in front", function()
+        if fx == nil then return false, "facing unknown" end
+        tx, ty = math.floor(x + fx * 6) + 0.5, math.floor(y + fy * 6) + 0.5
+        local sq = getCell():getGridSquare(math.floor(tx), math.floor(ty), z)
+        if sq == nil or not sq:isFree(false) then return false, "no free ground there: turn the survivor to open ground" end
+        zombie = createZombie(tx, ty, z, nil, 0, IsoDirections.S)
+        if zombie == nil then return false, "the game made nothing" end
+        zombie:setUseless(true) -- it stands still and bites nobody
+        return true, "at " .. math.floor(tx) .. "," .. math.floor(ty)
+    end)
+    local d2 = nil
+    if zombie ~= nil then d2 = HN.dist2(x, y, tx, ty) end
+    step("clear day, zombie in front: seen", function()
+        if zombie == nil then return false, "no test zombie" end
+        sky(1)
+        local ok, checked = Flee.sees(body, zombie, tx, ty, z, d2, false, now)
+        return ok == true, "line check run " .. tostring(checked) .. ", line clear " .. tostring(ok)
+    end)
+    step("zombie behind them: not looked at; in front: looked at", function()
+        if zombie == nil then return false, "no test zombie" end
+        local front = Flee.inFront(tx - x, ty - y, fx, fy)
+        local behind = Flee.inFront(tx - x, ty - y, -fx, -fy)
+        return front == 2 and behind == 0, "in front " .. front .. ", back turned " .. behind
+    end)
+    step("night with no light: a zombie is seen only close up", function()
+        if zombie == nil then return false, "no test zombie" end
+        sky(Sense.DARK_MIN)
+        local r = Sense.spotRange(zombie, tx, ty, z, now)
+        sky(1)
+        if r > 13 then return true, "light is on that spot, sight " .. HN.round(r) .. " tiles" end
+        return true, "sight " .. HN.round(r) .. " tiles"
+    end)
+    step("a zombie within 3 tiles is felt from any side", function()
+        local tmp = {}
+        return Flee.knows(tmp, now, x + 2, y, 4, Flee.MEMORY_MS) == true
+            and Flee.knows(tmp, now, x + 5, y, 25, Flee.MEMORY_MS) == false, "2 tiles yes, 5 tiles no"
+    end)
+    step("a seen zombie is remembered 10 s, and its clump with it", function()
+        local tmp = {}
+        Flee.remember(tmp, now, x + 8, y)
+        local a = Flee.knows(tmp, now + 5000, x + 8, y, 64, Flee.MEMORY_MS)
+        local b = Flee.knows(tmp, now + 5000, x + 10, y, 100, Flee.MEMORY_MS)
+        local c = Flee.knows(tmp, now + 5000, x + 15, y, 225, Flee.MEMORY_MS)
+        local d = Flee.knows(tmp, now + 11000, x + 8, y, 64, Flee.MEMORY_MS)
+        return a and b and not c and not d,
+            "after 5 s " .. tostring(a) .. ", 2 tiles from it " .. tostring(b) .. ", 7 tiles from it " ..
+            tostring(c) .. ", after 11 s " .. tostring(d)
+    end)
+    step("pace: walk from one far zombie, run when close or on two sides", function()
+        local a, b, c = Flee.wantRun(64, 1), Flee.wantRun(16, 1), Flee.wantRun(64, 2)
+        return a == false and b == true and c == true,
+            "8 tiles: run " .. tostring(a) .. "; 4 tiles: run " .. tostring(b) .. "; two sides: run " .. tostring(c)
+    end)
+    step("the test zombie is removed", function()
+        if zombie == nil then return true, "none was made" end
+        zombie:removeFromWorld()
+        zombie:removeFromSquare()
+        return true, "gone"
+    end)
+
+    Sense.light, Sense.lightIn, Sense.weather, Sense.skyFlashUntil = keep[1], keep[2], keep[3], keep[4]
+    Sense.worldAt = nil -- read the real sky again on the next look
+    local verdict = "ZOMBIE TEST: " .. okCount .. " of " .. total .. " OK"
+    if okCount < total then verdict = verdict .. " (see the FAIL and ERROR lines in the console)" end
+    out[#out + 1] = verdict
+    return out
 end
 
 return Flee

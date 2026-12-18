@@ -249,6 +249,7 @@ local function makeZombie(x, y, z)
         getEmitter = function() return H.java("CharacterSoundEmitter", {
             playSoundImpl = function(_, name) bump("sound:" .. name); return 1 end }) end,
         isFakeDead = function() return false end,
+        isOutside = function() return rooms[key(math.floor(s.x), math.floor(s.y), math.floor(s.z))] == nil end,
         setDressInRandomOutfit = function(_, v) s.dressRandom = v end,
         setNoTeeth = function(_, v) s.noTeeth = v end, isNoTeeth = function() return s.noTeeth == true end,
         setVariable = function(_, n, v) s.vars[n] = v end,
@@ -404,7 +405,7 @@ function zpopSpawnTimeToZero() bump("zpop") end
 SandboxVars = { Zombies = 6, HumanNature = { Enabled = true, Debug = true } }
 
 local MODS = { "HumanNature/HN_Core", "HumanNature/HN_Store", "HumanNature/HN_Look",
-               "HumanNature/HN_Body", "HumanNature/HN_Move", "HumanNature/HN_RouteMap", "HumanNature/HN_Walk", "HumanNature/HN_Sense", "HumanNature/HN_Runtime",
+               "HumanNature/HN_Body", "HumanNature/HN_Move", "HumanNature/HN_RouteMap", "HumanNature/HN_Walk", "HumanNature/HN_Sense", "HumanNature/HN_Flee", "HumanNature/HN_Runtime",
                "HumanNature/HN_Tests" }
 local function startSession()
     for k in pairs(handlers) do handlers[k] = nil end
@@ -1959,5 +1960,232 @@ do
         "after a save the new body notices the player afresh, once")
     H.expect(H.count("sense%.update failed") == 0 and count("BODY_MODDATA") == 0, "no sight error, no ModData on bodies")
 end
+
+---------------------------------------------------------------------------
+-- 13. Perception stage 3a: survivors see zombies (HN_Flee)
+---------------------------------------------------------------------------
+-- (in a function of its own: the main chunk is at Lua's limit of 200 locals)
+(function()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    placePlayer(50.5, 62.5) -- 12 tiles south: the survivor faces south, toward it
+    HN = startSession()
+    local S, F = HN.Sense, HN.Flee
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec)
+    HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    local ws = HN.RT.walkState(rec.id)
+    local name = HN.Store.fullName(rec)
+    seconds(3)
+    st(body).fwd = { 0, 1 }
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    local other = { id = "o", first = "Ann", last = "Other" } -- a stand-in survivor for direct calls
+    local T = 1000000
+    -- two calls: a new survivor may wait one pass for its turn
+    local function lookTwice(state, t)
+        F.scan(); F.update(body, other, state, t)
+        F.scan(); F.update(body, other, state, t + 1000)
+    end
+
+    -- the real numbers, against the plan
+    H.expect(F.SEE == 30 and F.FELT == 3 and F.CLUMP == 4 and F.MEMORY_MS == 10000, "zombie sight numbers match the plan (30, 3, 4, 10 s)")
+    H.expect(F.PER_LOOK == 4 and F.PER_PASS == 40, "line check caps match the plan (4 per look, 40 per pass)")
+    H.expect(F.RADIUS == 6 and F.IDLE_RADIUS == 10 and F.RUN_DIST == 5 and F.RUN_SIDES == 2, "leave and pace numbers match the plan")
+
+    -- in front, 15 tiles, by day: seen, logged once, one line check
+    local z1 = makeZombie(50.5, 65.5, 0)
+    local a = {}
+    H.clear(); calls.CanSee, calls.dot = 0, 0
+    lookTwice(a, T)
+    H.expect(a.zAware == true and H.count("Ann Other sees a zombie, 15 tiles away") == 1, "zombie 15 tiles in front: seen, logged once")
+    H.expect(count("CanSee") == 1 and count("dot") == 2, "one line check, two facing calls")
+    H.expect(a.fleeing ~= true, "15 tiles off: seen, but no leaving")
+    -- known a moment ago: not checked again; after 2 s it is
+    F.scan(); F.update(body, other, a, T + 1500)
+    H.expect(count("CanSee") == 1, "known from under 2 s ago: no new line check")
+    F.scan(); F.update(body, other, a, T + 3500)
+    H.expect(count("CanSee") == 2 and H.count("sees a zombie") == 1, "after 2 s: checked again, no new log line")
+
+    -- memory: behind a wall it stays known 10 s, then is forgotten, logged once
+    sightBlocked = true
+    F.scan(); F.update(body, other, a, T + 8000)
+    H.expect(F.knows(a, T + 8000, 50.5, 65.5, 225, F.MEMORY_MS) == true and a.zAware == true, "out of view 4.5 s: still known")
+    F.scan(); F.update(body, other, a, T + 14000)
+    H.expect(a.zAware == false and H.count("Ann Other no longer sees any zombies") == 1, "out of view over 10 s: forgotten, logged once")
+    -- a wall from the start: never seen
+    local b = {}
+    H.clear()
+    lookTwice(b, T)
+    H.expect(b.zAware ~= true and not H.logged("sees a zombie"), "zombie behind a wall: not seen")
+    sightBlocked = false
+
+    -- behind them: no line check at all. Glancing back while fleeing: seen
+    st(z1).y = 35.5
+    local c = {}
+    H.clear(); calls.CanSee = 0
+    lookTwice(c, T)
+    H.expect(c.zAware ~= true and count("CanSee") == 0, "zombie 15 tiles behind: not seen, no line check")
+    local d = { fleeing = true }
+    lookTwice(d, T)
+    H.expect(d.zAware == true and count("CanSee") == 1, "while fleeing they glance back: a zombie behind is seen")
+    -- at the edge of their view: 3/4 of the range
+    st(z1).x, st(z1).y = 75.5, 55.5 -- 25.5 tiles, about 79 degrees off centre
+    local e = {}
+    lookTwice(e, T)
+    H.expect(e.zAware ~= true, "edge of view at 25 tiles: not seen (3/4 of 30)")
+    st(z1).x, st(z1).y = 70.5, 54.5 -- 20.4 tiles, still at the edge
+    lookTwice(e, T + 5000)
+    H.expect(e.zAware == true, "edge of view at 20 tiles: seen")
+    -- beyond 30 tiles: ignored
+    st(z1).x, st(z1).y = 50.5, 85.5
+    local f = {}
+    calls.CanSee, calls.dot = 0, 0
+    lookTwice(f, T)
+    H.expect(f.zAware ~= true and count("CanSee") == 0 and count("dot") == 0, "zombie 35 tiles off: no engine calls at all")
+    -- another floor: not looked for
+    st(z1).x, st(z1).y, st(z1).z = 50.5, 60.5, 1
+    lookTwice(f, T + 5000)
+    H.expect(f.zAware ~= true and count("CanSee") == 0, "zombie on another floor: not looked for")
+    st(z1).z = 0
+
+    -- a clump is seen with one line check; the whole clump is then known
+    st(z1).x, st(z1).y = 50.5, 65.5
+    local z2 = makeZombie(51.5, 66.5, 0)
+    local z3 = makeZombie(49.5, 67.5, 0)
+    local g = {}
+    H.clear(); calls.CanSee = 0
+    lookTwice(g, T)
+    H.expect(count("CanSee") == 1, "three zombies standing together: one line check (" .. count("CanSee") .. ")")
+    H.expect(F.knows(g, T + 1000, 49.5, 67.5, 290, F.MEMORY_MS) == true, "the others in the clump are known with it")
+    -- spread out: at most 4 line checks per look
+    clearZombies()
+    for i = 0, 5 do makeZombie(30.5 + i * 8, 62.5, 0) end
+    local h = { zLookAt = 0 }
+    calls.CanSee = 0
+    F.scan(); F.update(body, other, h, T); F.update(body, other, h, T) -- (both calls in one pass: only one may look)
+    H.expect(count("CanSee") == 4, "six zombies apart: 4 line checks in one look (" .. count("CanSee") .. ")")
+    -- everyone together: a cap per pass, and the one left out is first next pass
+    clearZombies()
+    makeZombie(50.5, 65.5, 0)
+    local realCap = F.PER_PASS
+    F.PER_PASS = 1
+    local p1, p2 = { zLookAt = 0 }, { zLookAt = 0 }
+    calls.CanSee = 0
+    F.scan(); F.update(body, other, p1, T); F.update(body, other, p2, T)
+    H.expect(count("CanSee") == 1 and p1.zAware == true and p2.zAware ~= true and p2.zLookAt == T, "line checks are capped per pass; the one left out waits")
+    F.scan(); F.update(body, other, p2, T + 1000)
+    H.expect(p2.zAware == true, "and looks first on the next pass")
+    F.PER_PASS = realCap
+
+    -- night: an unlit zombie is seen only close up; in a lit room, as by day
+    clearZombies()
+    local zn1 = makeZombie(50.5, 65.5, 0)
+    climate.day = 0; S.worldAt = nil
+    local n1 = {}
+    calls.CanSee = 0
+    lookTwice(n1, T)
+    H.expect(n1.zAware ~= true and count("CanSee") == 0, "night, zombie 15 tiles in front: not seen, no line check")
+    st(zn1).y = 58.5
+    lookTwice(n1, T + 5000)
+    H.expect(n1.zAware == true, "night, 8 tiles: seen")
+    st(zn1).y = 65.5
+    local litRoom = makeRoom(true)
+    rooms[key(50, 65, 0)] = litRoom.obj
+    squarePower[key(50, 65, 0)] = true
+    local n2 = {}
+    lookTwice(n2, T)
+    H.expect(n2.zAware == true, "night, zombie in a lit room 15 tiles off: seen")
+    rooms[key(50, 65, 0)], squarePower[key(50, 65, 0)] = nil, nil
+    climate.day = 1; S.worldAt = nil
+
+    -- the real thing, through the watchdog. Standing about: leaves early, at a walk
+    clearZombies()
+    HN.RT.walk[rec.id] = nil
+    ws = HN.RT.walkState(rec.id)
+    st(body).fwd = { 0, 1 }
+    local zw = makeZombie(50.5, 59.5, 0)
+    sightBlocked = true
+    H.clear()
+    seconds(6)
+    H.expect(not H.logged("sees a zombie") and not H.logged("zombie%(s%)") and rec.goalX == nil, "zombie 9 tiles off behind a wall: nothing happens")
+    sightBlocked = false
+    seconds(3)
+    H.expect(H.count(name .. " sees a zombie, 9 tiles away") == 1, "wall gone: sees a zombie, logged once")
+    H.expect(H.count(name .. " walks away from 1 zombie%(s%)") == 1 and rec.goalY ~= nil and rec.goalY < 46, "standing about: walks away early, the other way")
+    H.expect(st(body).vars.HNRun ~= true, "one zombie 9 tiles off: a walk, not a run")
+    -- it comes close: run at once. It backs off: still running for 5 s, then a walk
+    st(zw).y = 54.5
+    seconds(2)
+    H.expect(st(body).vars.HNRun == true, "zombie within 5 tiles: runs at once")
+    st(zw).y = 59.5
+    seconds(3)
+    H.expect(st(body).vars.HNRun == true, "zombie back at 9 tiles: still running 3 s later (no flicker)")
+    seconds(5)
+    H.expect(st(body).vars.HNRun == false, "after 5 s of that: back to a walk")
+    -- two sides: run
+    local zw2 = makeZombie(50.5, 42.5, 0)
+    seconds(3)
+    H.expect(st(body).vars.HNRun == true, "known zombies on two sides: runs")
+    clearZombies()
+    H.clear()
+    seconds(14)
+    H.expect(H.logged(name .. " feels safe") and st(body).vars.HNRun == false and ws.fleeing == false, "nothing known for 10 s: calm, walking")
+
+    -- walking somewhere: a seen zombie 9 tiles off is left alone; within 6 it isn't
+    HN.Walk.setGoal(rec, 50, 80, 0)
+    st(body).fwd = { 0, 1 }
+    local zg = makeZombie(59.5, 50.5 + 1, 0)
+    H.clear()
+    seconds(2) -- (short: the test body can't really walk, and gives up its goal after a few seconds)
+    H.expect(H.logged("sees a zombie, 9 tiles away") and not H.logged("zombie%(s%)") and rec.goalX == 50, "walking somewhere, zombie 9 tiles off: seen, keeps going")
+    st(zg).x = 55.5
+    seconds(3)
+    H.expect(H.logged("zombie%(s%) toward"), "walking somewhere, zombie within 6 tiles: leaves")
+    clearZombies()
+    seconds(14)
+
+    -- felt: 2 tiles behind, even through a wall
+    HN.RT.walk[rec.id] = nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    st(body).fwd = { 0, 1 }
+    sightBlocked = true
+    makeZombie(50.5, 48.5, 0)
+    H.clear()
+    seconds(3)
+    H.expect(H.count(name .. " runs from 1 zombie%(s%)") == 1, "zombie 2 tiles behind: felt, and they run")
+    sightBlocked = false
+    clearZombies()
+    seconds(14)
+
+    -- one-click self-test
+    HN.RT.walk[rec.id] = nil
+    st(body).fwd = { 0, 1 }
+    local before = #zombieList
+    H.clear()
+    HN.zombieTest()
+    H.expect(H.count("ZOMBIE TEST: 10 of 10 OK") == 1, "zombie self-test: 10 of 10 OK")
+    H.expect(H.count("zombie test %d+ FAIL") == 0 and H.count("zombie test %d+ ERROR") == 0, "zombie self-test: no FAIL or ERROR line")
+    H.expect(#zombieList == before, "zombie self-test removes its test zombie")
+    H.expect(S.light == 1 and S.lightIn == 1, "zombie self-test puts the sky back")
+    local realMake2 = createZombie
+    createZombie = function() error("createZombie is gone") end
+    H.clear()
+    HN.zombieTest()
+    createZombie = realMake2
+    H.expect(H.count("zombie test 3 ERROR") == 1 and H.count("ZOMBIE TEST: %d+ of 10 OK") == 1, "zombie self-test: a broken game call is one ERROR line, the rest still run")
+    for _, id in ipairs({ "flee.scan", "flee.update", "flee.run", "flee.selfTest", "sense.world" }) do
+        H.expect(not HN.disabled[id], id .. " did not fail")
+    end
+    H.expect(count("BODY_MODDATA") == 0, "no ModData on bodies")
+end)()
 
 H.done()

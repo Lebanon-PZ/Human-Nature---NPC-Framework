@@ -542,6 +542,48 @@ local function judge(body, st, now, playerObj, px, py, pz, bx, by, bz, d2, unsee
     return ok, beam, shape, r
 end
 
+-- The shared light and weather read: at most once per WORLD_MS, whoever asks first
+-- (player sight here, zombie sight in HN_Flee). One number compare otherwise.
+function Sense.world(now)
+    if Sense.worldAt == nil or now >= Sense.worldAt then
+        Sense.worldAt = now + Sense.WORLD_MS
+        HN.tryOnce("sense.world", readWorld)
+    end
+end
+
+-- How far something that carries no light (a zombie) can be seen when it stands at
+-- (x, y, z): the same light and weather numbers as for a player. A lit room or a
+-- lamp over it shows it as by day. Clear day: no engine calls. Otherwise 2, plus up
+-- to 4 when it's dark there (room light and the kept lamps). Called from HN_Flee for
+-- at most 4 zombies per survivor per look.
+function Sense.spotRange(obj, x, y, z, now)
+    if Sense.light >= 0.95 and Sense.weather >= 0.95 then return Sense.RANGE end
+    local outside = obj:isOutside()
+    local light = Sense.lightIn
+    if outside then
+        light = Sense.light
+        if now < Sense.skyFlashUntil then light = 1 end -- lightning
+    end
+    if light < 0.95 then
+        local sq = obj:getCurrentSquare()
+        if sq ~= nil then
+            local v = HN.tryOnce("sense.roomLight", roomLight, sq) or 0
+            local set = lampSets[1]
+            if v < 1 and set ~= nil then
+                local l = HN.tryOnce("sense.lampLight", lampAt, set, sq, x, y, z) or 0
+                if l > v then v = l end
+            end
+            local l = Sense.DARK_MIN + (1 - Sense.DARK_MIN) * v
+            if l > light then light = l end
+        end
+    end
+    local r = Sense.RANGE * light
+    if outside then r = r * Sense.weather end
+    if r > Sense.RANGE then r = Sense.RANGE end
+    if r < Sense.MIN_RANGE then r = Sense.MIN_RANGE end
+    return r
+end
+
 -- A new body starts fresh: it has not seen anyone yet.
 function Sense.reset(st)
     st.ownLitAt, st.spillAt, st.lookedAt = nil, nil, nil
@@ -567,10 +609,7 @@ function Sense.update(body, rec, st, now, P)
     st.lookedAt = now
     Sense.nowMs = now
 
-    if Sense.worldAt == nil or now >= Sense.worldAt then
-        Sense.worldAt = now + Sense.WORLD_MS
-        HN.tryOnce("sense.world", readWorld)
-    end
+    Sense.world(now)
 
     local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
     local range2 = Sense.RANGE * Sense.RANGE

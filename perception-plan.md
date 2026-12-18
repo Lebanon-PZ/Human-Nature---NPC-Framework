@@ -131,7 +131,7 @@ Stage 1 has one reaction: turn and look. The rest come in later stages.
    - Call rate: light and weather are read once every 10 s for everyone (they change over game minutes). Outside and sneaking: 2 game calls per look, only for a player already in range. Last seen spot: three numbers stored on a look that sees you; nothing runs for it.
    - A light shone on them (Joe, Dec 18, v0.1.20): at night a survivor with their back turned notices your flashlight beam landing on them, and turns round. A lantern is felt from close by on any side. Walls block it. Only asked at night, for a survivor facing away with you close.
    Test: same walk at night and crouched; the notice line says `(sight 10 tiles: dark)`. Walk off: `loses sight of you, last seen at x,y`, and they face that spot. The debug Sight check shows the limit and why.
-3. **Sees zombies.** Uses the shared zombie list; flees only from zombies they can see or that are very close, and logs zombies seen far off.
+3. **Sees zombies.** Uses the shared zombie list; flees only from zombies they can see or that are very close, and logs zombies seen far off. (3a built in v0.1.24, not yet tested in game; 3b waits, see "Stage 3 design".)
    Test: zombie behind a wall: no flee. Zombie in view at 10 tiles: `sees a zombie`.
 4. **Hears noise.** Turns toward a shot, alarm or smashed window and remembers the spot.
    Test: fire a gun 15 tiles behind a survivor: they turn to it, `hears a noise`.
@@ -140,7 +140,14 @@ Stage 1 has one reaction: turn and look. The rest come in later stages.
 6. **Sees other survivors.** Needed before groups and politics.
    Test: two survivors meet: both log the other, once.
 
-## Stage 3 design: zombies (written after v0.1.23, not built yet)
+## Stage 3 design: zombies (written after v0.1.23, 3a built in v0.1.24)
+
+**Split in two (Joe's OK).** Parts of this design need things that don't exist yet.
+
+- **3a, built in v0.1.24: seeing.** Felt within 3 tiles; seen within 30 in front with a clear line, by the same light rules as the player; a clump counts as one; remembered 10 s; glance back while fleeing. They leave only for zombies they know about. Standing about they leave at 10 tiles, walking somewhere at 6. Pace is walk or run only: run when the nearest known zombie is within 5 tiles or known zombies stand on two sides within 10; pace comes down after 5 s. Same floor only. Debug "Zombie self-test".
+- **3b, waits for "zombies chase survivors":** how fast a zombie is closing and the time-to-reach rule, sprint (needs a sprint animation rule), telling sprinter zombies apart (not yet checked that Lua can read it), going round zombies instead of straight away, indoors counting as sides shut, zombies on other floors.
+
+The sections below are the full design; where 3a differs, the list above is what the game does today.
 
 ### In very simple words
 

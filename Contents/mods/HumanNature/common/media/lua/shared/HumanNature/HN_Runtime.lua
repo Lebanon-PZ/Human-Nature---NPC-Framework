@@ -276,6 +276,7 @@ function RT.buildBodyTimed(rec, isNew)
     RT.builtAt[rec.id] = getTimestampMs()
     local st = RT.walkState(rec.id)
     Sense.reset(st) -- a new body has not seen anyone yet
+    Flee.reset(st)  -- and knows of no zombies
     if rec.goalX ~= nil then Walk.resume(body, rec, st) end
     return body
 end
@@ -734,6 +735,22 @@ function RT.sightSelfTest(player)
     RT.say(player, lines[#lines])
 end
 
+-- Zombie self-test (on command only): one person, one click. See Flee.selfTest.
+function RT.zombieSelfTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Human Nature: no survivor nearby")
+        return
+    end
+    local lines = HN.tryOnce("flee.selfTest", Flee.selfTest, RT.bodies[id], Store.get(id))
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- Console shortcuts: HumanNature.spawn(), .list(), .walkTo(x, y, z), .removeAll()
 HN.spawn = function() return RT.spawnNear(getSpecificPlayer(0)) end
 HN.list = RT.list
@@ -758,6 +775,7 @@ HN.takeStairs = function() RT.routeTest("stairs", getSpecificPlayer(0)) end
 HN.fleeTest = function() RT.fleeTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
+HN.zombieTest = function() RT.zombieSelfTest(getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)
 

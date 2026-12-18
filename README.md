@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.23)
+# Human Nature: Bootstrap 2 (v0.1.24)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -40,7 +40,7 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | OnTick | counter only, every frame | the cheapest way to get a real-time beat |
 | Brain pass | every 15 frames (~4/s at 60 FPS) | opens a door 1 tile ahead before a walking body reaches it |
 | Watchdog | every 4th pass (~1/s) | build/remove bodies by range and loaded edge, re-quiet, save tile, stuck checks |
-| Flee check | each watchdog pass (~1/s), only while a body is out | one shared scan of loaded zombies, then a cheap check per survivor |
+| Zombie check | each watchdog pass (~1/s), only while a body is out | one shared scan of loaded zombies; per survivor a look once a second with a zombie within 12 tiles, every 2 s otherwise: plain math, 2 facing calls, at most 4 line checks per survivor and 40 per pass for everyone |
 | Sweep | every 10th watchdog pass (~10 s) | one pass over loaded zombies: strays and plain copies in an NPC's clothes |
 | OnSave | once per save | remove bodies before the map is written |
 | Debug menu | once per right-click | returns at once when debug is off |
@@ -50,7 +50,9 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.23`
+- Loaded: `[HumanNature] loaded v0.1.24`
+- Seeing zombies (v0.1.24): survivors react only to zombies they know about. Felt within 3 tiles from any side; seen within 30 tiles in front with a clear line (less in the dark, fog and rain; 3/4 at the edge of their view); a clump within 4 tiles of a seen zombie is known with it; remembered 10 s; while fleeing they glance back. Lines: `<name> sees a zombie, N tiles away` / `sees zombies, the nearest N tiles away`, `<name> no longer sees any zombies`, `<name> walks away from N zombie(s) toward x,y` or `runs from ...` (run: nearest within 5 tiles, or zombies on two sides within 10). Standing survivors leave at 10 tiles, walking ones at 6. Not verified in game.
+- Zombie self-test (v0.1.24, debug menu or `HumanNature.zombieTest()`): the nearest survivor needs open ground 6 tiles in front; makes a harmless test zombie, 10 lines `zombie test N ok/FAIL/ERROR: ...`, `ZOMBIE TEST: 10 of 10 OK`, and removes the zombie.
 - Night sight, the rest (v0.1.23, Joe): moonlight (`getClimateMoon`, clouds dim it; unlit night 10 to 30 tiles), movement (edge of view: still 1/2, walking 3/4, running all; in the dark still x0.8, running x1.25; running felt at 6 tiles), the flashlight's pool of light (`<name> notices a light, N tiles away and turns to look`, once per 30 s), muzzle flash and lightning (2.5 s, `(lit by lightning)`; both wake every survivor to look), their own eyes (a survivor in light sees 0.6 as far into the dark), silhouette (`<name> notices your shape against a light`). Fires, car headlights and closed curtains were already covered by the lamp list and the game's line check. Not verified in game.
 - Sight self-test (v0.1.23, debug menu or `HumanNature.sightTest()`): stand 8-15 tiles in front of a survivor; 14 lines `sight test N ok/FAIL/ERROR: ...` and `SIGHT TEST: 14 of 14 OK`.
 - Body range (v0.1.22, Joe): bodies now exist across the game's loaded area (at most 152 tiles across, IsoChunkMap.CalcChunkWidth), built 14+ tiles inside its edge and removed within 10 tiles of it: out to about 65 tiles from the player on a 1080p or larger screen, about 40 on 1366x768. This replaces the 30/40-tile range in the notes above; 75/80 remain only as a backstop. Sight ranges reset to match: clear day 70, edge of view 35, heavy rain 49, thick fog 17, unlit night 10, lit at night 70; an unseen player past 40 tiles is checked every 4 s. Not verified in game: whether the game leaves far bodies alone (watch for `was taken by the game` lines).

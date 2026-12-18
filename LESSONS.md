@@ -731,3 +731,47 @@ local function sky(light, lightIn, moon, weather)
 It runs 14 steps, each inside `pcall`, so one broken game call shows as one `ERROR` line and the other 13 still run. Then it puts everything back. This only works because the numbers live in named places (lesson 26): the test can set "night" by writing one number.
 
 **Try it.** Stand 8 to 15 tiles in front of a survivor and click "Sight self-test". Then turn your flashlight on and run it again: step 4 changes from `no light on you` to `light on you 100 of 100`.
+
+---
+
+## 29. Remembering a few spots instead of every zombie (v0.1.24)
+
+**What we built.** Survivors now react only to zombies they know about. A zombie within 3 tiles is felt. Further off it has to be in front of them, near enough for the light, and with nothing in the way. A zombie behind a wall no longer sends anyone running. Standing about, they walk away early; they run only when one is close or zombies are on two sides.
+
+**The idea: a small memory with a fixed number of slots.** A town can hold hundreds of zombies and the list changes every second, so a survivor can't keep "which zombies I've seen". The zombies have no name tag we can cheaply hold on to either. So each survivor remembers up to 6 *spots* instead: where, and when.
+
+```lua
+k = { x = {}, y = {}, t = {} }
+st.zk = k
+```
+
+Three plain lists side by side: slot 2's place is `k.x[2], k.y[2]` and its time is `k.t[2]`. The table is made once per survivor and reused for good, so nothing is thrown away each second.
+
+"Do I know about this zombie?" becomes: is it within 4 tiles of a spot I saw less than 10 seconds ago?
+
+```lua
+if t ~= nil and now - t <= within then
+    local dx, dy = x - k.x[s], y - k.y[s]
+    if dx * dx + dy * dy <= c2 then return true end
+end
+```
+
+That one question gives three behaviours for free:
+- **Clumps.** See one zombie in a group, and the rest standing by it are known too. One costly "is the line clear?" check instead of ten.
+- **Memory.** Turn your back to leave, and the spot is still there for 10 seconds.
+- **Forgetting.** Nothing has to be deleted. An old time simply stops passing the `<=` test, and the slot gets reused.
+
+**Facing without asking the game 300 times.** We need "is this zombie in front of me?" for every zombie in range. Asking the game per zombie would be slow. Instead we ask twice, once for a point one tile east and once for one tile south, and that gives the two numbers of the direction they face. After that it's a multiply and an add per zombie, in plain Lua.
+
+```lua
+fx = body:getDotWithForwardDirection(x + 1, y)
+fy = body:getDotWithForwardDirection(x, y + 1)
+```
+
+**What went wrong.** Two things, both in the tests, not the game.
+- A count of "how often is the weather read" came out double. The test starts a fresh copy of the mod for each section, but the zombie file wasn't on its reload list, so an old copy was still alive with its own timer. Lesson: when one file starts using another, check that everything that reloads files knows about both.
+- The first version picked the four nearest zombies and then checked the line to each, so three zombies standing together still cost three checks. The clump rule only helps if you ask "do I know this one now?" again just before each check. I found it by writing the test "three together = one check" before trusting the code.
+
+**Proving the tests bite.** In a scratch copy I broke three rules on purpose: see behind you, skip the line check, never forget. Each time several tests went red. A test that stays green when the code is wrong isn't testing.
+
+**Try it.** In `HN_Flee.lua`, change `Flee.CLUMP = 4` to `1` and run the tests. "Three zombies standing together: one line check" fails, because now each zombie is its own clump. Put it back to 4.
