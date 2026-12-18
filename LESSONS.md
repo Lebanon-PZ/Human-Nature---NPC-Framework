@@ -580,3 +580,29 @@ end
 **What I don't know yet.** What a dark square reads at night in your game. If the game gives a dark square 0.5, everyone would count as "lit" and night would stop mattering. I couldn't find that in the code, so the Sight check now prints it: `your square reads N`. One look at your log settles it.
 
 **Try it.** At night, stand 15 tiles in front of a survivor with the flashlight off. Nothing. Switch it on. `notices you ... (your light shows you)`.
+
+---
+
+## 24. Work it out once, share the answer (v0.1.19)
+
+**What happened.** Your test: the flashlight showed you, but street lights and lit rooms didn't. I had asked the game one question, "how bright is this square?", and trusted the number. Under a street light that number came back too low to count. I still don't know the exact number, because the log didn't have a Sight check line in it.
+
+**The fix: ask about the lamps themselves.** Instead of trusting one brightness number, the code now also asks plain yes/no questions. Is there a street light that's on, on your floor, with you inside its reach? Is the room's light switch on, and does the room have power? The brightest answer wins. The old brightness number stays in as one of the answers, for fires and car headlights.
+
+**The idea: a cache.** How lit you are is a fact about *you*, not about who's looking. Forty survivors looking at you would all get the same answer. So it's worked out once, kept for 2 seconds, and handed to everyone who asks:
+
+```lua
+local k = playerObj:getPlayerNum() + 1
+local now = getTimestampMs()
+if litAt[k] ~= nil and now < litAt[k] then return litVal[k] end
+```
+
+`litVal[k]` is the kept answer and `litAt[k]` is when it goes stale. That's a cache: keep an answer, and a time after which you stop trusting it. A test asks 40 times in a row and checks the real work ran once.
+
+**A cache inside a cache.** The game's list of light sources can be hundreds long. Walking it every 2 seconds is too much. So every 10 seconds the code walks the whole list and keeps just the lamps within 30 tiles of you, usually a handful. The 2-second check reads only the handful.
+
+**Light doesn't go through walls.** A lamp's reach is a circle, and a circle doesn't know about walls. So the rule is simple: an outdoor lamp only lights someone who's outside, and an indoor lamp only lights its own room.
+
+**What went wrong on the way.** I broke the code on purpose seven ways. Five were caught. One wasn't: removing the cache changed nothing in the tests, because my test had only one survivor looking. So the test wasn't testing the cache at all. I added the 40-lookers test, broke it again, and it failed. (The seventh break didn't change what the code does, so there was nothing to catch.)
+
+**Try it.** At night, stand under a street light 15 tiles in front of a survivor. Then run the debug Sight check and read `light parts: ... lamps N`.

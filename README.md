@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.18)
+# Human Nature: Bootstrap 2 (v0.1.19)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -50,7 +50,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.18`
+- Loaded: `[HumanNature] loaded v0.1.19`
+- Lit areas (v0.1.19, Joe's v0.1.18 test: a flashlight showed him, street lights and room lights did not): at night an active street light or lamp within its radius (outdoor lamps light only someone outside, indoor lamps only their own room) and a switched-on room light with power also show you. Worked out once per 2 s per player and shared; the cell's light-source list is walked once per 10 s. The sight check adds `light parts: held light N, square N, room light N, lamps N (N light sources within 30 tiles)`. Not verified in game.
 - Light shows you (v0.1.18, Joe): at night a held light that is on gives the full 20 tiles, `... (your light shows you)`; lamp or fire light on your square counts by brightness, `(sight N tiles: dark but some light is on you)`. The sight check adds `sky light N of 100, light on you N of 100 (your square reads N)`. Not verified in game: what a dark square reads at night.
 - Fair sight (v0.1.17): a short sight is named in the notice line, `... and turns to look (sight 8 tiles: dark)` (also `bad weather`, `you were sneaking`); losing sight says where, `<name> loses sight of you, last seen at x,y`. The sight check line shows the current limit and the last seen spot.
 - Sight check (v0.1.16, debug menu or `HumanNature.sightCheck()`): `[HumanNature] <name> sight check: N tiles away (limit 20); floors apart N (limit 1); you are in front (N of 100); you invisible false; line clear true; sees you now true`. With the Invisible debug cheat on: `<name> would notice you, but you are invisible (debug cheat). Turn Invisible off to be seen`, once a session.

@@ -60,6 +60,7 @@ local function square(x, y, z)
         TreatAsSolidFloor = function() return true end,
         isWaterSquare = function() return false end,
         getRoom = function() local r = rooms[k]; if r == true then return "room" end return r end,
+        isOutside = function() return rooms[k] == nil end,
         getBuilding = function() return buildings[k] end,
         getDoorTo = function(_, other)
             return doors[k .. ">" .. key(other:getX(), other:getY(), other:getZ())]
@@ -280,6 +281,11 @@ function getCell()
                 getWorldYMinTiles = function() return b[3] end, getWorldYMaxTiles = function() return b[4] end })
         end,
         getGridSquare = function(_, x, y, z) return square(math.floor(x), math.floor(y), math.floor(z or 0)) end,
+        getLamppostPositions = function()
+            bump("lampList")
+            return H.java("Stack", { size = function() return #lampList end,
+                get = function(_, i) return lampList[i + 1] end })
+        end,
         getZombieList = function()
             return H.java("ArrayList", { size = function() return #zombieList end,
                 get = function(_, i) return zombieList[i + 1] end })
@@ -315,12 +321,40 @@ local function placePlayer(x, y, z)
         getTorchStrength = function() bump("torch"); return playerTorch end,
         getPlayerNum = function() return 0 end,
         getCurrentSquare = function()
-            return H.java("IsoGridSquare", { getLightLevel = function() bump("sqLight"); return playerLight end })
+            return H.java("IsoGridSquare", {
+                getLightLevel = function() bump("sqLight"); return playerLight end,
+                getRoom = function() return playerRoom end,
+                haveElectricity = function() return playerPower end,
+                hasGridPower = function() return false end,
+                isOutside = function() return playerOutside end,
+            })
         end,
     })
 end
 playerOutside, playerSneaking = true, false
 playerTorch, playerLight = 0, 0 -- held light strength, light level on the player's square
+playerRoom, playerPower = nil, true -- the room the player stands in (nil = outside), power there
+lampList = {}                       -- the cell's light sources (street lights, lamps)
+local function makeLamp(x, y, z, radius, active)
+    local l = { active = active }
+    l.obj = H.java("IsoLightSource", {
+        getX = function() return x end, getY = function() return y end, getZ = function() return z end,
+        getRadius = function() return radius end,
+        isActive = function() return l.active end,
+    })
+    lampList[#lampList + 1] = l.obj
+    return l
+end
+local function makeRoom(switchOn)
+    local r = { on = switchOn }
+    r.obj = H.java("IsoRoom", {
+        getLightSwitches = function()
+            local sw = H.java("IsoLightSwitch", { isActivated = function() return r.on end })
+            return H.java("ArrayList", { size = function() return 1 end, get = function() return sw end })
+        end,
+    })
+    return r
+end
 climate = { day = 1, fog = 0, rain = 0 } -- full day, clear
 function getClimateManager()
     bump("climate")
@@ -1474,6 +1508,7 @@ do
         S.worldAt = nil
         st(HN.RT.bodies[rec.id]).fwd = { 0, 1 }
         S.reset(ws)
+        S.resetLight()
         H.clear()
         calls.CanSee = 0
     end
@@ -1529,6 +1564,10 @@ do
     calls.torch, calls.sqLight = 0, 0
     seconds(4)
     H.expect(count("torch") == 0 and count("sqLight") == 0, "by day: no light calls at all")
+    local lamp = makeLamp(50, 66, 0, 8, false) -- a street light by the 15-tile spot (off for now)
+    calls.lampList = 0
+    seconds(12)
+    H.expect(count("lampList") == 0, "by day: the light-source list is never walked")
     -- night, 15 tiles: a held light that is on shows you at the full 20 tiles
     fresh(50.5, 65.5, 0)
     seconds(6)
@@ -1554,6 +1593,56 @@ do
     seconds(6)
     H.expect(ws.seesPlayer == false, "night, light too weak to read by, 10 tiles: not noticed")
     playerLight = 0
+    -- lit areas (Joe's v0.1.18 test): street lights and room lights show you at night
+    lamp.active = true
+    fresh(50.5, 65.5, 0)
+    seconds(3)
+    H.expect(H.count("notices you, 15 tiles away and turns to look %(your light shows you%)") == 1, "night, under a street light, 15 tiles: noticed")
+    lamp.active = false
+    fresh(50.5, 65.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "the street light is off: not noticed")
+    lamp.active = true
+    rooms[key(50, 66, 0)] = "shop" -- the same lamp is now indoors; the player is outside
+    fresh(50.5, 65.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "a lamp indoors does not light a player outside (no light through walls)")
+    rooms[key(50, 66, 0)] = nil
+    fresh(50.5, 62.5, 0) -- 12 tiles from the survivor, 4 from the lamp: half its light
+    seconds(3)
+    H.expect(H.count("%(sight 17 tiles: dark but some light is on you%)") == 1, "further from the lamp: partly lit")
+    fresh(50.5, 56.5, 0) -- 10 tiles from the lamp: outside its 8-tile reach, 6 from the survivor
+    seconds(3)
+    H.expect(H.count("notices you, 6 tiles away and turns to look %(sight 8 tiles: dark%)") == 1, "outside the lamp's reach: plain dark rules")
+    -- cadence: the list is walked about once per 10 s, the light worked out once per 2 s
+    fresh(50.5, 60.5, 0)
+    calls.lampList, calls.torch = 0, 0
+    seconds(30)
+    H.expect(count("lampList") >= 2 and count("lampList") <= 4, "light-source list walked about once per 10 s (" .. count("lampList") .. " in 30 s)")
+    H.expect(count("torch") >= 10 and count("torch") <= 16, "light on the player worked out once per 2 s (" .. count("torch") .. " in 30 s)")
+    -- forty survivors looking at one player share one light answer
+    S.resetLight()
+    calls.torch = 0
+    for _ = 1, 40 do S.lit(player) end
+    H.expect(count("torch") == 1, "light on a player is worked out once and shared (" .. count("torch") .. " for 40 lookers)")
+    lamp.active = false
+    -- room lights
+    local room = makeRoom(true)
+    playerRoom, playerOutside = room.obj, false
+    fresh(50.5, 65.5, 0)
+    seconds(3)
+    H.expect(ws.seesPlayer == true, "night, in a room with the light on, 15 tiles: noticed")
+    playerPower = false
+    fresh(50.5, 65.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "light switch on but no power: not noticed")
+    playerPower = true
+    room.on = false
+    fresh(50.5, 65.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "room light switched off: not noticed")
+    H.expect(H.count("sense%.roomLight failed") == 0 and H.count("sense%.lampLight failed") == 0, "no light check error")
+    playerRoom, playerOutside = nil, true
     climate.day = 1; S.worldAt = nil
 
     -- last seen spot: remembered, said, and looked at

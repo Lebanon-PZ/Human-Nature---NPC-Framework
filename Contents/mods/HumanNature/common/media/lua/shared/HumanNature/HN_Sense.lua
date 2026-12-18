@@ -25,6 +25,22 @@
 --    Cost: 4 engine calls per look, only when the sky is dark and the player is
 --    within 20 tiles. By day it costs nothing.
 --    To check in game: what a dark square reads at night (the sight check prints it).
+--  * Lit areas (Joe's v0.1.18 test, v0.1.19): the square's light level alone did not
+--    show a player standing under a street light or in a lit room. Now the light
+--    sources themselves are checked too, and the brightest answer wins:
+--      room lights: the player's room has a light switch that is on, and the square
+--        has power (IsoRoom.getLightSwitches, isActivated, haveElectricity /
+--        hasGridPower) = full light
+--      lamps and street lights: an active light source (IsoCell.getLamppostPositions,
+--        IsoLightSource.isActive) on the player's floor with the player inside its
+--        radius. Full light near it, fading to nothing at its edge (see
+--        LAMP_FADE). An outdoor lamp lights only a player who is outside; an indoor
+--        lamp only a player in the same room, so light never passes through walls.
+--    Call rate: the light on a player is a fact about the player, not the watcher,
+--    so it is worked out once per player every 2 s and shared by every survivor.
+--    Only when the sky is dark and a survivor is within 20 tiles. The full list of
+--    light sources is walked once per 10 s (or after the player moved 10 tiles) to
+--    keep the few within 30 tiles; the 2 s check reads only those few.
 --    For MP later: the square's light level is what that player's own game draws.
 --
 -- A survivor sees a player when, checked cheapest first:
@@ -81,6 +97,11 @@ Sense.SNEAK_NEAR = 1.5    -- "felt" ring for a sneaking player not yet seen
 Sense.MIN_RANGE = 4       -- sight never drops under this many tiles
 Sense.LIT_FROM = 0.4      -- light on the player's square under this shows nothing
 Sense.LIT_FULL = 0.8      -- this much light or more = seen as well as by day
+Sense.LIT_MS = 2000       -- light on a player is worked out this often, for everyone
+Sense.LAMP_SCAN_MS = 10000 -- the full light-source list is walked this often
+Sense.LAMP_SCAN_MOVE = 10 -- ... or once the player has moved this many tiles
+Sense.LAMP_KEEP = 30      -- lamps within this many tiles are kept for the 2 s check
+Sense.LAMP_FADE = 1.5     -- lamp light: 1.5 x (1 - distance / radius), capped at full
 Sense.WORLD_MS = 10000    -- light and weather are read this often, for everyone
 Sense.worldAt = nil       -- next shared light/weather read (ms)
 Sense.light = 1           -- last read: 1 day .. DARK_MIN night
@@ -113,21 +134,124 @@ local function readWorld()
         (1 - Sense.RAIN_CUT * clamp01(cm:getRainIntensity()))
 end
 
--- How much light is on this player, 0 (none that counts) to 1 (as good as day).
--- 2 to 4 engine calls. Called only when the sky is dark.
-function Sense.lit(playerObj)
-    if playerObj:getTorchStrength() > 0 then return 1 end -- a held light that is on
+-- Per local player (index = player number + 1): the last light answer and the few
+-- lamps near that player. Tables are made once per player number and reused.
+local litAt, litVal = {}, {}
+local lampSets = {}
+
+function Sense.resetLight()
+    for k in pairs(litAt) do litAt[k] = nil end
+    for _, set in pairs(lampSets) do set.at = nil end
+end
+
+-- Walk the cell's light sources and keep those near (px, py). Once per LAMP_SCAN_MS
+-- per player at most: 2 engine calls per source, about 6 more per source kept.
+local function scanLamps(set, px, py, now)
+    set.at, set.px, set.py, set.n = now + Sense.LAMP_SCAN_MS, px, py, 0
+    local cell = getCell()
+    local list = cell:getLamppostPositions()
+    local keep2 = Sense.LAMP_KEEP * Sense.LAMP_KEEP
+    for i = 0, list:size() - 1 do
+        local src = list:get(i)
+        if src ~= nil then
+            local x, y = src:getX(), src:getY()
+            if HN.dist2(x + 0.5, y + 0.5, px, py) <= keep2 then
+                local n = set.n + 1
+                set.n = n
+                set.src[n], set.x[n], set.y[n], set.z[n], set.r[n] = src, x, y, src:getZ(), src:getRadius()
+                local lsq = cell:getGridSquare(x, y, set.z[n])
+                set.room[n] = false -- false = an outdoor lamp
+                if lsq ~= nil and not lsq:isOutside() then set.room[n] = lsq:getRoom() or true end
+            end
+        end
+    end
+    for i = set.n + 1, #set.src do set.src[i], set.room[i] = nil, nil end -- let go of old ones
+end
+
+-- Light from lamps and street lights on a player standing on sq. 0 to 1.
+local function lampLight(set, sq, px, py, pz, now)
+    if set.at == nil or now >= set.at
+            or HN.dist2(px, py, set.px, set.py) > Sense.LAMP_SCAN_MOVE * Sense.LAMP_SCAN_MOVE then
+        scanLamps(set, px, py, now)
+    end
+    if set.n == 0 then return 0 end
+    local best, outside, room = 0, nil, nil
+    for i = 1, set.n do
+        local r = set.r[i]
+        if set.z[i] == pz and r > 0 then
+            local d2 = HN.dist2(set.x[i] + 0.5, set.y[i] + 0.5, px, py)
+            if d2 < r * r and set.src[i]:isActive() then
+                if outside == nil then
+                    outside = sq:isOutside()
+                    room = sq:getRoom()
+                end
+                -- an outdoor lamp lights someone outside; an indoor one, its own room
+                local reaches
+                if set.room[i] == false then reaches = outside
+                else reaches = (not outside) and set.room[i] ~= true and set.room[i] == room end
+                if reaches then
+                    local v = Sense.LAMP_FADE * (1 - math.sqrt(d2) / r)
+                    if v > best then best = v end
+                end
+            end
+        end
+    end
+    return clamp01(best)
+end
+
+-- A switched-on room light with power. 0 or 1.
+local function roomLight(sq)
+    local room = sq:getRoom()
+    if room == nil then return 0 end
+    if not (sq:haveElectricity() or sq:hasGridPower()) then return 0 end
+    local list = room:getLightSwitches()
+    for i = 0, list:size() - 1 do
+        if list:get(i):isActivated() then return 1 end
+    end
+    return 0
+end
+
+-- The parts, for the debug sight check (and used by Sense.lit). Returns
+-- torch, square, room, lamps: each 0 to 1.
+function Sense.litParts(playerObj, now)
+    if playerObj:getTorchStrength() > 0 then return 1, 0, 0, 0 end -- a held light that is on
     local sq = playerObj:getCurrentSquare()
-    if sq == nil then return 0 end
-    local l = sq:getLightLevel(playerObj:getPlayerNum())
-    return clamp01((l - Sense.LIT_FROM) / (Sense.LIT_FULL - Sense.LIT_FROM))
+    if sq == nil then return 0, 0, 0, 0 end
+    local num = playerObj:getPlayerNum()
+    local level = clamp01((sq:getLightLevel(num) - Sense.LIT_FROM) / (Sense.LIT_FULL - Sense.LIT_FROM))
+    if level >= 1 then return 0, 1, 0, 0 end
+    local room = HN.tryOnce("sense.roomLight", roomLight, sq) or 0
+    if room >= 1 then return 0, level, 1, 0 end
+    local set = lampSets[num + 1]
+    if set == nil then
+        set = { n = 0, src = {}, x = {}, y = {}, z = {}, r = {}, room = {} }
+        lampSets[num + 1] = set
+    end
+    local lamps = HN.tryOnce("sense.lampLight", lampLight, set, sq, playerObj:getX(), playerObj:getY(),
+        math.floor(playerObj:getZ()), now) or 0
+    return 0, level, room, lamps
+end
+
+-- How much light is on this player, 0 (none that counts) to 1 (as good as day).
+-- Called only when the sky is dark. The answer is kept LIT_MS and shared by every
+-- survivor looking at this player.
+function Sense.lit(playerObj)
+    local k = playerObj:getPlayerNum() + 1
+    local now = getTimestampMs()
+    if litAt[k] ~= nil and now < litAt[k] then return litVal[k] end
+    local a, b, c, d = Sense.litParts(playerObj, now)
+    if b > a then a = b end
+    if c > a then a = c end
+    if d > a then a = d end
+    litAt[k], litVal[k] = now + Sense.LIT_MS, a
+    return a
 end
 
 -- How far this survivor can see this player right now, the "felt" ring, and true
 -- when light on the player is what lets them be seen further than the dark allows.
 -- unseen = the survivor has not noticed this player yet (sneaking only helps then).
--- 2 engine calls by day, up to 6 when the sky is dark; no allocation. Called only
--- for a player within RANGE tiles.
+-- 2 engine calls by day, 3 when the sky is dark (plus the shared light check every
+-- LIT_MS); no allocation. Called only for a player within RANGE tiles.
 function Sense.limits(playerObj, unseen)
     local light, shown = Sense.light, false
     if light < 0.95 then
@@ -304,6 +428,16 @@ function Sense.explain(body, rec, st, playerObj)
         return playerObj:getCurrentSquare():getLightLevel(playerObj:getPlayerNum())
     end)
     if okSq and raw ~= nil then out = out .. " (your square reads " .. math.floor(raw * 100 + 0.5) .. ")" end
+    local okP, pt, ps, pr, pl = pcall(Sense.litParts, playerObj, getTimestampMs())
+    if okP then
+        out = out .. "; light parts: held light " .. math.floor(pt * 100 + 0.5) .. ", square " ..
+            math.floor(ps * 100 + 0.5) .. ", room light " .. math.floor(pr * 100 + 0.5) .. ", lamps " ..
+            math.floor(pl * 100 + 0.5)
+        local set = lampSets[playerObj:getPlayerNum() + 1]
+        if set ~= nil then out = out .. " (" .. set.n .. " light sources within " .. Sense.LAMP_KEEP .. " tiles)" end
+    end
+    if HN.disabled["sense.roomLight"] then out = out .. "; ROOM LIGHT CHECK IS OFF after an error" end
+    if HN.disabled["sense.lampLight"] then out = out .. "; LAMP CHECK IS OFF after an error" end
     if st.seenX ~= nil then out = out .. "; last seen at " .. math.floor(st.seenX) .. "," .. math.floor(st.seenY) end
     if HN.disabled["sense.world"] then out = out .. "; LIGHT AND WEATHER READ IS OFF after an error" end
     if HN.disabled["sense.update"] then out = out .. "; SIGHT IS SWITCHED OFF after an error this session" end
