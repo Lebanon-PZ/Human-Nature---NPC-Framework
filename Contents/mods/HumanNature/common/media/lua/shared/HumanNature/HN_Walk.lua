@@ -70,6 +70,14 @@ Walk.MAX_RETRIES = 3      -- re-path this many times, then give up
 -- new leg reset the retries, and the same door kept looking useful. A walk now tries at
 -- most Walk.MAX_PICKS other ways through in all, and never the same one twice.
 Walk.MAX_PICKS = 5
+-- v0.1.10 test (strip mall, store to store): "never the same one twice" shut the open
+-- door, so the only ways left were windows to smash, and the survivor smashed one with
+-- an open door 4-6 tiles away. A way through already used now costs more instead of
+-- being shut: Walk.COST_REUSE more for each earlier use, and Walk.COST_BACK more for the
+-- one just crossed (going straight back is the back-and-forth). Walk.MAX_PICKS still
+-- ends a walk that keeps failing.
+Walk.COST_REUSE = 8
+Walk.COST_BACK = 20
 -- The game gave up when the body stands idle (not moving, not climbing) and the leg's
 -- target is still more than 1.5 tiles away. That is a sure failure, so it counts as
 -- stuck after 1 still second instead of 3 (v0.1.9 test: "decision making is slow").
@@ -168,6 +176,7 @@ end
 
 -- Walks to the via point when there is one, else to the goal.
 local function issuePath(body, rec, st)
+    if rec.goalX == nil and rec.viaX == nil then return end -- nothing to walk to
     if st ~= nil then Move.leg(st) end
     if rec.viaX ~= nil then
         body:pathToLocation(rec.viaX, rec.viaY, rec.viaZ or rec.goalZ)
@@ -225,6 +234,7 @@ function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
     st.cross = nil
     st.picks = 0
     st.used = nil
+    st.lastCross = nil
     st.lastX = body:getX()
     st.lastY = body:getY()
     HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
@@ -413,7 +423,7 @@ end
 local function stuckInfo(body, rec)
     local state = HN.tryOnce("walk.stateName", function() return body:getCurrentStateName() end)
     local d = math.floor(math.sqrt(HN.dist2(body:getX(), body:getY(), rec.goalX + 0.5, rec.goalY + 0.5)) + 0.5)
-    return "state " .. tostring(state) .. ", " .. d .. " tiles from the goal"
+    return "at " .. math.floor(body:getX()) .. "," .. math.floor(body:getY()) .. ", state " .. tostring(state) .. ", " .. d .. " tiles from the goal"
 end
 
 local function sign(v)
@@ -592,6 +602,7 @@ function Walk.progress(body, rec, st)
         end
         if rec.viaX == nil then HN.tryOnce("walk.wayThrough", Walk.pickWayThrough, body, rec, st) end
     end
+    if rec.goalX == nil then return end -- the walk gave up (too many ways through tried)
     HN.tryOnce("walk.path", issuePath, body, rec, st)
 end
 
@@ -675,6 +686,7 @@ function Walk.findWayThrough(body, rec, st, radius, seen)
     local goalSq = cell:getGridSquare(gx, gy, z)
     local here = HN.dist2(bx, by, gx, gy)
     local best, bnx, bny, bfx, bfy, bkind, bobj, bcost, bzeds, bopen = nil, nil, nil, nil, nil, nil, nil, nil, nil, false
+    local sbest, s1, s2, s3, s4, s5, s6, s7, s8 = nil, nil, nil, nil, nil, nil, nil, nil, nil
     for oy = -radius, radius do
         for ox = -radius, radius do
             local sx, sy = bx + ox, by + oy
@@ -688,10 +700,9 @@ function Walk.findWayThrough(body, rec, st, radius, seen)
                     if obj == nil then obj, kind = a:getWindowTo(b), "window" end
                     local ok, cost, zeds, open = false, 0, nil, false
                     local why = nil
-                    local skip = obj ~= nil and ((st.bad ~= nil and st.bad[obj]) or (st.used ~= nil and st.used[obj]))
+                    local skip = obj ~= nil and st.bad ~= nil and st.bad[obj]
                     if skip then
                         why = "tried already"
-                        if st.used ~= nil and st.used[obj] then why = "used already on this walk" end
                         if kind == "window" and obj:isBarricaded() then why = "barricaded" end
                     end
                     if obj ~= nil and not skip then
@@ -730,10 +741,22 @@ function Walk.findWayThrough(body, rec, st, radius, seen)
                         if helps then
                             local nx, ny = near:getX(), near:getY()
                             local score = math.sqrt(HN.dist2(bx, by, nx, ny)) + math.sqrt(HN.dist2(fx, fy, gx, gy)) + cost
-                            if seen ~= nil and #seen < 10 then
-                                seen[#seen + 1] = kind .. " " .. fx .. "," .. fy .. " (score " .. math.floor(score + 0.5) .. ")"
+                            local uses = st.used ~= nil and st.used[obj] or 0
+                            if uses > 0 then score = score + Walk.COST_REUSE * uses end
+                            if obj == st.lastCross then score = score + Walk.COST_BACK end
+                            if seen ~= nil and #seen < 12 then
+                                local note = ""
+                                if zeds ~= nil then note = ", smash" end
+                                if uses > 0 then note = note .. ", used " .. uses .. "x" end
+                                seen[#seen + 1] = kind .. " " .. fx .. "," .. fy .. " (score " .. math.floor(score + 0.5) .. note .. ")"
                             end
-                            if best == nil or score < best then
+                            -- Smashing is the last resort (plan): a smash is kept apart and
+                            -- only taken when there is no other way through at all.
+                            if zeds ~= nil then
+                                if sbest == nil or score < sbest then
+                                    sbest, s1, s2, s3, s4, s5, s6, s7, s8 = score, nx, ny, fx, fy, kind, obj, cost, zeds
+                                end
+                            elseif best == nil or score < best then
                                 best, bnx, bny, bfx, bfy, bkind, bobj, bcost, bzeds, bopen = score, nx, ny, fx, fy, kind, obj, cost, zeds, open
                             end
                         end
@@ -742,6 +765,7 @@ function Walk.findWayThrough(body, rec, st, radius, seen)
             end
         end
     end
+    if best == nil and sbest ~= nil then return s1, s2, s3, s4, s5, s6, s7, s8, false end
     return bnx, bny, bfx, bfy, bkind, bobj, bcost, bzeds, bopen
 end
 
@@ -769,7 +793,8 @@ function Walk.pickWayThrough(body, rec, st)
     rec.viaX, rec.viaY, rec.viaZ = nx, ny, math.floor(body:getZ())
     st.cross = { x = fx, y = fy, kind = kind, obj = obj, smash = (zeds ~= nil), open = open }
     if st.used == nil then st.used = {} end
-    st.used[obj] = true -- never picked again on this walk (no going round in circles)
+    st.used[obj] = (st.used[obj] or 0) + 1 -- costs more next time on this walk
+    st.lastCross = obj                      -- going straight back costs most
     local note = ""
     if zeds ~= nil then note = " to smash it (weight " .. cost .. ", " .. zeds .. " zombies near)" end
     local what = kind

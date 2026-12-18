@@ -930,6 +930,38 @@ HN.RT.walkState(id).picks = HN.Walk.MAX_PICKS
 H.clear()
 HN.Walk.pickWayThrough(bM, recM, HN.RT.walkState(id))
 H.expect(H.logged("gave up walking to 209,203 %(tried 5 ways through%)") and recM.goalX == nil, "at most 5 ways through per walk")
+H.expect(not H.logged("failed, disabled"), "giving up does not break walking (v0.1.10 bug: the next path order crashed)")
+-- Joe's v0.1.10 test: an open door used once already must still beat smashing a window
+-- (smashing is the last resort), even right after crossing it
+unset(203, 205, 203, 206); unset(200, 202, 201, 202)
+local lockedS = makeWindow(203, 205, 203, 206, true)          -- locked for good: smash only
+gap(200, 202, 201, 202)
+local westDoor = makeDoor(200, 202, 201, 202, false); westDoor.open = true
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 204.5, 203.5
+local stJ = HN.RT.walkState(id)
+HN.Walk.go(bM, recM, stJ, 209, 203, 0)
+stJ.used = { [westDoor.obj] = 1 }; stJ.lastCross = westDoor.obj
+H.clear()
+HN.Walk.pickWayThrough(bM, recM, stJ)
+H.expect(H.logged("heads for the open door at 200,202 first"), "an open door, even one just used, beats smashing a window")
+H.expect(not H.logged("to smash it"), "no smash while another way exists")
+-- back-and-forth: the door just crossed costs more, so a different way wins
+unset(200, 202, 201, 202); wall(200, 202, 201, 202)
+unset(203, 205, 203, 206); local closedS = makeWindow(203, 205, 203, 206, false)
+gap(205, 202, 206, 202)
+local eastDoor = makeDoor(205, 202, 206, 202, false); eastDoor.open = true
+HN.Walk.go(bM, recM, stJ, 209, 203, 0)
+H.clear()
+HN.Walk.pickWayThrough(bM, recM, stJ)
+H.expect(H.logged("heads for the open door at 206,202 first"), "(fresh walk: the near east door wins)")
+HN.Walk.go(bM, recM, stJ, 209, 203, 0)
+stJ.used = { [eastDoor.obj] = 1 }; stJ.lastCross = eastDoor.obj
+H.clear()
+HN.Walk.pickWayThrough(bM, recM, stJ)
+H.expect(H.logged("heads for the window at 203,206 first"), "right after crossing the east door, going straight back costs more: no back-and-forth")
+unset(205, 202, 206, 202); wall(205, 202, 206, 202)
+HN.Walk.go(bM, recM, stJ, 204, 203, 0)
 -- the game giving up is seen within about a second, not after 3
 HN.RT.walk[id] = nil
 st(bM).x, st(bM).y = 204.5, 203.5
@@ -937,7 +969,7 @@ H.clear()
 HN.Walk.go(bM, recM, HN.RT.walkState(id), 204, 209, 0)
 st(bM).path = nil -- the game found no route: the body stands idle
 ticks(15) seconds(1)
-H.expect(H.logged("is stuck, retry 1 %(state ZombieIdleState"), "no route: stuck after a second or two, not three")
+H.expect(H.logged("is stuck, retry 1 %(at %d+,%d+, state ZombieIdleState"), "no route: stuck after a second or two, not three")
 HN.Walk.go(bM, recM, HN.RT.walkState(id), 204, 203, 0)
 FleeMod2.update = fleeUpdate2
 

@@ -363,3 +363,25 @@ end
 **What went wrong, and how we found it.** Your log showed the same two lines over and over: `heads for the open door at 10905,9822`, `reached the way through`, then `is stuck, retry 1`. It was always "retry 1", never 2. That's how we knew the retry count was being reset every time round.
 
 **Try it.** Send a survivor somewhere they can't get to, such as a room behind a locked door. Within about 10 to 15 seconds the console should say `gave up walking to x,y`, instead of the survivor wandering in circles.
+
+---
+
+## 16. When a fix causes the next bug: bans versus costs (v0.1.11)
+
+**What we built.** A door or window the survivor already used on this walk is no longer off limits. It just costs more: 8 extra for each earlier use, and 20 extra for the one just crossed. Smashing a window is kept apart and only chosen when there's no other way through at all.
+
+**What went wrong.** In lesson 15 we stopped loops by banning any door or window already used on a walk. In your strip-mall test that ban shut the open door, so the only ways left were windows to smash, and the survivor smashed one with an open door 4 to 6 tiles away. The log showed it plainly: `door at 10909,9827 (used already on this walk)`, then `to smash it`. The ban also didn't stop the back-and-forth, because each time there was a different door or window to try.
+
+**The idea: prefer costs to bans.** A ban says "never", which leaves the survivor with worse choices. A cost says "only if it's worth it", so it still works when the banned thing was the best way. Rules that really are absolute stay as rules: smashing is the last resort, so it's checked separately.
+
+```lua
+                            if zeds ~= nil then
+                                if sbest == nil or score < sbest then
+                                    sbest, s1, s2, s3, s4, s5, s6, s7, s8 = score, nx, ny, fx, fy, kind, obj, cost, zeds
+                                end
+                            elseif best == nil or score < best then
+```
+
+**A second bug found while testing.** When a walk gave up after 5 tries, the code still sent one more walk order, with no goal. That threw an error, and the fail-once guard (lesson 3) then switched walking off for the whole session. The guard did its job of stopping log spam, but it turned a small bug into "survivors stop walking". The fix checks for "no goal" before sending an order. The lesson: a guard that switches things off can hide how bad a bug is, so tests should look for the "failed, disabled" line too.
+
+**Try it.** Repeat the store-to-store walk with debug on. In the `looked within 6 tiles:` line, a door used before now shows as `(score 21, used 1x)` instead of being skipped.
