@@ -97,7 +97,7 @@ Still open:
 
 ## Order I'd build in
 
-1. The step 1 self-test alone (make a zombie, point it, see if it comes). One small build, and it tells us if the plan holds. (Built in v0.1.29 as the "Chase test" button. Waiting for the answer from a real game.)
+1. The step 1 self-test alone (make a zombie, point it, see if it comes). One small build, and it tells us if the plan holds. (Built in v0.1.29 as the "Chase test" button. Joe's first run, v0.1.29: the zombie set off toward the survivor both times, over a fence the first time, so pointing looks sound; the test itself judged badly and was fixed in v0.1.30. A clean OK from the fixed test is still wanted before step 1 is built.)
 2. Step 1 in full.
 3. Time-to-reach pace and sprinter rules on the survivor's side.
 4. Step 2 (the hit, infection and turning), after survivors can fight back.

@@ -67,6 +67,7 @@ Walk.ARRIVE_D2 = 1.0      -- within 1 tile of the goal tile center = arrived
 -- short while still walking.
 Walk.STUCK_MOVE_D2 = 0.0025 -- moved less than 0.05 tiles in a second = not moving
 Walk.STUCK_SECONDS = 3    -- 3 progress checks without moving = stuck
+Walk.ORDER_GRACE_MS = 100  -- a walk order is not judged "the game gave up" in the very pass that gave it
 Walk.PROGRESS_STEP = 1.0  -- tiles closer to the goal that count as progress
 Walk.NO_PROGRESS_MS = 20000
 Walk.MAX_RETRIES = 3      -- re-path this many times, then give up
@@ -207,6 +208,7 @@ end
 
 -- Fresh progress tracking (new walk, rebuilt body, or a new leg).
 local function resetProgress(st)
+    st.orderAt = getTimestampMs() -- a new order: see ORDER_GRACE_MS
     st.still = 0
     st.retries = 0
     st.bestD = nil
@@ -593,7 +595,12 @@ function Walk.progress(body, rec, st)
         st.bestAt = now
     end
     local noProgress = (now - st.bestAt) >= Walk.NO_PROGRESS_MS
-    local gameGaveUp = st.still >= 1 and d > Walk.FAIL_D and body:getCurrentStateName() == "ZombieIdleState"
+    -- v0.1.30 (Joe's log): a walk order given in this same pass (fleeing does that) was
+    -- judged at once: the body had not set off yet, so it read as "standing idle far
+    -- from the goal" = stuck, and the survivor went looking for a door before taking a
+    -- step. A fresh order now gets ORDER_GRACE_MS before that question is asked.
+    local gameGaveUp = st.still >= 1 and d > Walk.FAIL_D and now - (st.orderAt or 0) >= Walk.ORDER_GRACE_MS
+        and body:getCurrentStateName() == "ZombieIdleState"
     if st.still < Walk.STUCK_SECONDS and not noProgress and not gameGaveUp then return end
     if gameGaveUp then HN.tryOnce("move.noRoute", Move.noRoute, body, rec, st) end
     st.still = 0

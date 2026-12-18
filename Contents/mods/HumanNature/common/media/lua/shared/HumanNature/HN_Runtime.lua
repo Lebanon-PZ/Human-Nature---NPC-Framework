@@ -370,7 +370,8 @@ local function watchdog()
                     HN.dlog(Store.fullName(rec) .. " left range; body removed at " .. rec.x .. "," .. rec.y)
                 else
                     local st = RT.walkState(id)
-                    if anyBody then HN.tryOnce("flee.update", Flee.update, body, rec, st, now) end
+                    -- (the survivor of a running chase test stands still: see HN_Chase.lua)
+                    if anyBody and not Chase.holds(body) then HN.tryOnce("flee.update", Flee.update, body, rec, st, now) end
                     HN.tryOnce("sense.update", Sense.update, body, rec, st, now, players)
                     if rec.goalX ~= nil then
                         local t0 = getTimestampMs()
@@ -760,7 +761,7 @@ function RT.sightSelfTest(player)
 end
 
 -- Chase test (on command only): does a zombie walk to a survivor when pointed at
--- them? Takes 6 s; the answer comes as text over the player and a console line.
+-- them? Takes 10 s; the answer comes as text over the player and a console line.
 function RT.chaseTest(player)
     if not needActive() then return end
     player = player or getSpecificPlayer(0)

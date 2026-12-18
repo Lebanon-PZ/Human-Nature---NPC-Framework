@@ -9,14 +9,23 @@
 --  * every 2 s points it at where the survivor is, with the game's own "walk to this
 --    noise" call (IsoZombie.pathToSound(x, y, z), in the 42.23 jar; nothing else is
 --    set on the zombie)
---  * after 6 s says how many tiles closer it came, what the zombie was doing, and
---    whether it went for a player instead; then removes the zombie
+--  * after 10 s says how far it walked toward the spot where the survivor stood,
+--    what the zombie was doing, and whether it went for a player instead; then
+--    removes the zombie
+--  * the survivor is held still meanwhile (no fleeing), so the answer is about the
+--    zombie and nothing else
+--
+-- v0.1.30, from Joe's first run of it: the first version measured the gap between
+-- zombie and survivor after 6 s. The zombie did set off both times (it climbed a
+-- fence toward her, then walked toward her), but she saw it and walked away, and a
+-- shambler covers about a tile in 5 s, so the gap grew and the test said FAIL. Now it
+-- measures the zombie's own walk toward a fixed spot, and takes 10 s.
 --
 -- A real zombie hunts players by itself, so for a clean answer the player should be
 -- out of its sight: the Invisible debug cheat, or 20 tiles away.
 --
 -- Call rate: nothing runs unless a test is on. While one is on, one step per
--- watchdog pass (~1/s) for 6 s: 3 to 5 engine calls a step. One test at a time.
+-- watchdog pass (~1/s) for 10 s: 3 to 5 engine calls a step. One test at a time.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
@@ -26,8 +35,8 @@ HN.Chase = Chase
 
 Chase.TEST_DIST = 8         -- the test zombie starts this many tiles in front
 Chase.TEST_POINT_MS = 2000  -- it is pointed at the survivor this often
-Chase.TEST_MS = 6000        -- the test lasts this long
-Chase.TEST_PASS = 2         -- it must come this many tiles closer to pass
+Chase.TEST_MS = 10000       -- the test lasts this long
+Chase.TEST_PASS = 1.5       -- it must walk this many tiles toward the spot to pass
 Chase.test = nil            -- the running test, or nil
 
 -- Point a zombie at a spot, as if it heard something there. 1 engine call.
@@ -57,11 +66,17 @@ function Chase.testStart(body, rec, now, say)
         return false
     end
     local d = math.sqrt(HN.dist2(x, y, tx + 0.5, ty + 0.5))
+    -- sx, sy: where the survivor stands now. The zombie's walk is measured to this spot.
     Chase.test = { zombie = zombie, body = body, name = Store.fullName(rec), say = say,
-                   startAt = now, pointAt = now, startD = d, points = 0 }
+                   startAt = now, pointAt = now, startD = d, points = 0, sx = x, sy = y, sz = z }
     HN.log("chase test: zombie made at " .. tx .. "," .. ty .. ", " .. HN.round(d) .. " tiles from " .. Chase.test.name)
-    say("Chase test running: 6 seconds. Stay out of the zombie's sight")
+    say("Chase test running: 10 seconds. Stay out of the zombie's sight")
     return true
+end
+
+-- Is this body the survivor of the running test? The watchdog holds them still.
+function Chase.holds(body)
+    return Chase.test ~= nil and Chase.test.body == body
 end
 
 local function testEnd(t, verdict)
@@ -87,8 +102,9 @@ function Chase.testStep(now)
         testEnd(t, "CHASE TEST not finished: the survivor's body went away")
         return
     end
-    local bx, by, bz = body:getX(), body:getY(), body:getZ()
-    local d = math.sqrt(HN.dist2(bx, by, zombie:getX(), zombie:getY()))
+    -- measured to the spot the survivor stood on at the start, so it doesn't matter
+    -- if they have shifted
+    local d = math.sqrt(HN.dist2(t.sx, t.sy, zombie:getX(), zombie:getY()))
     if now - t.startAt >= Chase.TEST_MS then
         local closer = t.startD - d
         local tenths = math.floor(closer * 10 + 0.5)
@@ -96,21 +112,21 @@ function Chase.testStep(now)
         if tenths < 0 then sign, tenths = "-", -tenths end
         local how = sign .. math.floor(tenths / 10) .. "." .. (tenths % 10)
         local target = zombie:getTarget()
-        local detail = " (from " .. HN.round(t.startD) .. " to " .. HN.round(d) .. " tiles, pointed " .. t.points ..
+        local detail = " (from " .. HN.round(t.startD) .. " to " .. HN.round(d) .. " tiles off, pointed " .. t.points ..
             " times, it was in " .. tostring(zombie:getCurrentStateName()) .. ", going for a player: " ..
             tostring(target ~= nil and instanceof(target, "IsoPlayer")) .. ")"
         if closer >= Chase.TEST_PASS then
-            testEnd(t, "CHASE TEST OK: the zombie came " .. how .. " tiles closer to " .. t.name .. detail)
+            testEnd(t, "CHASE TEST OK: the zombie walked " .. how .. " tiles toward " .. t.name .. detail)
         else
-            testEnd(t, "CHASE TEST FAIL: the zombie came only " .. how .. " tiles closer to " .. t.name .. detail)
+            testEnd(t, "CHASE TEST FAIL: the zombie walked only " .. how .. " tiles toward " .. t.name .. detail)
         end
         return
     end
     if now >= t.pointAt then
         t.pointAt = now + Chase.TEST_POINT_MS
         t.points = t.points + 1
-        Chase.point(zombie, bx, by, bz)
-        HN.log("chase test: pointed the zombie at " .. t.name .. ", " .. HN.round(d) .. " tiles apart, zombie in " ..
+        Chase.point(zombie, t.sx, t.sy, t.sz)
+        HN.log("chase test: pointed the zombie at " .. t.name .. ", " .. HN.round(d) .. " tiles off, zombie in " ..
             tostring(zombie:getCurrentStateName()))
     end
 end

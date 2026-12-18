@@ -943,3 +943,41 @@ Each second, `testStep` reads the note, does one small thing (point the zombie a
 - Some of the mod's files use Windows line ends and some don't, so my first scripted edit to one file found nothing to change and stopped. Nothing was half-done, because the script checks every piece is there before it writes.
 
 **Try it.** Turn the Invisible cheat on, spawn a survivor, open the test window (K) and click "Chase test: does a zombie come?". In six seconds you get OK or FAIL over your head. Either answer is useful.
+
+---
+
+## 35. When the test is wrong, not the game (v0.1.30)
+
+**What we built.** Two fixes from reading your console after the first chase test. The test said FAIL twice, but the log showed the zombie *did* go for the survivor. And the same log showed a small old bug in walking.
+
+**Reading a log line by line.** These three lines tell the whole story:
+
+```
+pointed the zombie at Mavis Sheridan, 8 tiles apart, zombie in ZombieIdleState
+pointed the zombie at Mavis Sheridan, 7 tiles apart, zombie in ClimbOverFenceState
+Mavis Sheridan walks away from 1 zombie(s) toward 10901,9819
+```
+
+Line 1: standing idle. Line 2: three seconds later it is climbing a fence to get to her. That is a yes. Line 3: Mavis saw it coming and left. The test then measured the gap between them, which had not shrunk, and said FAIL.
+
+**The idea: measure one thing at a time.** The question was "does the zombie come?". The test measured "is the gap smaller?", which is a mix of two things: what the zombie did and what the survivor did. Good tests hold everything still except the thing being asked about. So now the survivor is held in place for the ten seconds, and the zombie's walk is measured to the spot where she stood:
+
+```lua
+local d = math.sqrt(HN.dist2(t.sx, t.sy, zombie:getX(), zombie:getY()))
+```
+
+`t.sx, t.sy` are written down once, at the start. They don't move even if she does.
+
+**That is why the test printed what the zombie was doing.** A bare "FAIL" would have sent us hunting for a problem in the game. Because every line also said which state the zombie was in, one look showed the game was fine and the ruler was bent. When you build a check, make it say what it saw, not only its verdict.
+
+**The second find: judged too soon.** Your log had `walks away from 1 zombie(s)` and `is stuck, retry 1` at the very same moment. The once-a-second pass gave the order to leave, and later in that same pass asked "has she got anywhere?". She hadn't taken a step yet, so the answer was "stuck", and she went looking for a door before even trying to walk. The fix is a tiny wait:
+
+```lua
+local gameGaveUp = st.still >= 1 and d > Walk.FAIL_D and now - (st.orderAt or 0) >= Walk.ORDER_GRACE_MS
+```
+
+"Don't ask if an order failed in the same breath that gave it."
+
+**What went wrong on the way.** My first wait was 1.5 seconds. Seven older walking tests failed: they rely on a truly blocked survivor being noticed fast. So the wait became a tenth of a second, just enough to skip the pass that gave the order. The old tests told me the first number was too greedy. That is what they are for.
+
+**Try it.** Run the chase test again with Invisible on. This time it holds the survivor still and takes ten seconds.

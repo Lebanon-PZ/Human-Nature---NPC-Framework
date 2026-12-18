@@ -2262,6 +2262,25 @@ end
     H.expect(#zombieList == nZ + 1 and st(made).x == 60.5 and st(made).y == 61.5 and st(made).useless == false,
         "make a zombie here: one real zombie in the middle of that tile")
     H.expect(H.count("made a zombie at 60,61,0") == 1, "make a zombie here: logged once")
+    -- Joe's log (v0.1.29): the pass that gave the flee order also judged it, before the
+    -- body had set off, and called it stuck. The body here reads "standing idle" all
+    -- along, like a real one in the moment after an order.
+    clearZombies()
+    seconds(22)
+    HN.RT.walk[rec.id] = nil
+    ws = HN.RT.walkState(rec.id)
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    st(body).fwd = { 0, 1 }
+    st(body).state = "ZombieIdleState"
+    makeZombie(50.5, 56.5, 0)
+    H.clear()
+    local waited = 0
+    while not H.logged("walks away from") and waited < 300 do ticks(1); waited = waited + 1 end
+    H.expect(H.logged("walks away from") and not H.logged("is stuck"), "a flee order is not called stuck in the pass that gave it")
+    seconds(2)
+    H.expect(H.logged("is stuck, retry 1"), "but a body still idle a second later is (a real no-route is still caught)")
+    st(body).state = nil
+    clearZombies()
     H.expect(count("BODY_MODDATA") == 0, "no ModData on bodies")
 end)(); -- (the semicolon keeps Lua from reading the next "(function" as a call on this result)
 
@@ -2286,10 +2305,13 @@ end)(); -- (the semicolon keeps Lua from reading the next "(function" as a call 
     st(body).fwd = { 0, 1 }
     local FleeM = package.loaded["HumanNature/HN_Flee"]
     local realFlee = FleeM.update
-    FleeM.update = function() end -- (the survivor stands still for this test)
+    local fleeCalls = 0
+    FleeM.update = function() fleeCalls = fleeCalls + 1 end
     local function testZombie()
         for _, z in ipairs(zombieList) do if not st(z).vars.HumanNature then return z end end
     end
+    seconds(2)
+    H.expect(fleeCalls >= 1, "(with no test on, the survivor's zombie check runs)")
 
     -- the zombie comes: OK
     local before = #zombieList
@@ -2301,37 +2323,53 @@ end)(); -- (the semicolon keeps Lua from reading the next "(function" as a call 
     H.clear()
     HN.chaseTest()
     H.expect(H.logged("already running") and #zombieList == before + 1, "a second click while it runs makes no second zombie")
+    fleeCalls = 0
     seconds(2)
     H.expect(count("pathToSound") >= 1 and st(z).sound[1] == 50 and st(z).sound[2] == 50 and st(z).sound[3] == 0, "the zombie is pointed at the survivor's tile")
+    H.expect(fleeCalls == 0, "the survivor is held still during the test (no fleeing)")
     st(z).y = 55.5
-    seconds(3)
+    seconds(4)
     st(z).y = 53.0
+    -- Joe's first run: the survivor walked off mid-test. The answer must not change.
+    st(body).y = 44.5
     H.clear()
-    seconds(3)
-    H.expect(count("pathToSound") >= 3 and count("pathToSound") <= 4, "pointed again every 2 s (" .. count("pathToSound") .. " times in 6 s)")
-    H.expect(H.count("CHASE TEST OK: the zombie came 5%.5 tiles closer to " .. name) == 1, "zombie came closer: OK, with how far, logged once")
+    seconds(5)
+    st(body).y = 50.5
+    H.expect(count("pathToSound") >= 5 and count("pathToSound") <= 6, "pointed again every 2 s (" .. count("pathToSound") .. " times in 10 s)")
+    H.expect(st(z).sound[2] == 50, "always pointed at the spot where the survivor stood")
+    H.expect(H.count("CHASE TEST OK: the zombie walked 5%.5 tiles toward " .. name) == 1, "zombie walked toward the spot: OK, with how far, even though the survivor moved")
     H.expect(#zombieList == before and C.test == nil, "the test zombie is removed and the test is over")
     calls.pathToSound = 0
+    fleeCalls = 0
     seconds(3)
     H.expect(count("pathToSound") == 0, "nothing runs once the test is over")
+    H.expect(fleeCalls >= 1, "and the survivor's zombie check runs again")
 
     -- the zombie doesn't come: FAIL, with what it was doing
     H.clear()
     HN.chaseTest()
     z = testZombie()
     st(z).target = player
-    seconds(8)
-    H.expect(H.count("CHASE TEST FAIL: the zombie came only 0%.0 tiles closer") == 1 and H.logged("going for a player: true"),
+    seconds(12)
+    H.expect(H.count("CHASE TEST FAIL: the zombie walked only 0%.0 tiles toward") == 1 and H.logged("going for a player: true"),
         "zombie didn't move: FAIL, and it says the zombie went for a player")
     H.expect(#zombieList == before, "the test zombie is removed after a FAIL too")
+    -- a shambler's pace: about a tile in 5 s is enough to pass
+    HN.chaseTest()
+    z = testZombie()
+    seconds(2)
+    st(z).y = 56.5
+    H.clear()
+    seconds(10)
+    H.expect(H.count("CHASE TEST OK: the zombie walked 2%.0 tiles toward") == 1, "a slow zombie that walked 2 tiles: OK")
     -- it wandered off: a minus number, built without string.format
     HN.chaseTest()
     z = testZombie()
     seconds(2)
     st(z).y = 60.0
     H.clear()
-    seconds(6)
-    H.expect(H.count("CHASE TEST FAIL: the zombie came only %-1%.5 tiles closer") == 1, "zombie walked away: FAIL with a minus number")
+    seconds(10)
+    H.expect(H.count("CHASE TEST FAIL: the zombie walked only %-1%.5 tiles toward") == 1, "zombie walked away: FAIL with a minus number")
 
     -- the zombie dies mid-test; a new game drops a running test
     HN.chaseTest()
