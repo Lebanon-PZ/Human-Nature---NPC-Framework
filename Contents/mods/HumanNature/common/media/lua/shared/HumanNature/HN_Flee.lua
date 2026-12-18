@@ -20,13 +20,28 @@
 --  * Standing about: they leave when a known zombie is within 7 tiles.
 --    Walking somewhere: only when one is within 5 tiles.
 --    (v0.1.27, Joe's test: 10 and 6 were too jumpy, and so was running at 5.)
---  * Pace: run when the nearest known zombie is within 3 tiles, or known zombies
---    stand on two or more sides within 6 tiles. Otherwise walk. Pace goes up at
---    once and comes down only after 5 s of "walk would do".
+--  * Pace (v0.1.28): walk, run or sprint, from how close the nearest known zombie is
+--    and on how many sides (of 4) known zombies stand within 6 tiles:
+--        sprint: within 3 tiles, or zombies on three sides
+--        run:    within 4.5 tiles, or zombies on two sides
+--        walk:   otherwise
+--    Up at once. Down one step at a time, and only once it is far enough: a sprint
+--    is held until the nearest is 6.5 tiles off, a run until 9, and then 2 s more.
+--    So sprint always eases to a run first, never straight to a walk, and a zombie
+--    hovering at the edge of a band can't make the pace flicker.
+--    The whole choice is two small functions, Flee.paceFor (which pace the situation
+--    asks for) and Flee.canSprint (may this survivor sprint right now: always yes
+--    today). Tiredness will plug into canSprint when survivors get stats.
+--  * Jumped from behind: a zombie first felt within 3 tiles means a sprint at once.
+--  * Sprinting starts a new flee spot at once if the last one is over a second old,
+--    so they don't keep heading for a spot the zombie has cut off.
+--  * Cornered: fleeing but not a tile further after 3 s (wall, fence, dead end).
+--    They try another way: to one side, the other side, then back past the zombies.
+--  * Zombies all round: they head for a side with no zombie on it.
 --  * They go to a free spot about 12 tiles away from the known zombies. Once nothing
 --    known has been within 10 tiles for 10 s they go back to what they were doing.
 --  * Not built yet, waits for "zombies chase survivors": how fast a zombie is closing,
---    sprinting, sprinter zombies, going round instead of away.
+--    sprinter zombies, going round instead of away. No sprint limit yet (stats).
 --
 -- How it works:
 --  * One shared zombie scan per watchdog pass (~1/s), not one per NPC. It copies
@@ -79,10 +94,18 @@ Flee.LOOK_NEAR_MS = 1000
 Flee.LOOK_FAR_MS = 2000
 Flee.PER_LOOK = 4         -- line checks per survivor per look
 Flee.PER_PASS = 40        -- line checks per watchdog pass, everyone together
-Flee.RUN_DIST = 3         -- nearest known zombie within this: run
+Flee.SPRINT_DIST = 3      -- nearest known zombie within this: sprint
+Flee.SPRINT_OUT = 6.5     -- ... and keep sprinting until it is this far off
+Flee.RUN_DIST = 4.5       -- nearest known zombie within this: run
+Flee.RUN_OUT = 9          -- ... and keep running until it is this far off
 Flee.RUN_SIDES = 2        -- known zombies on this many sides (of 4): run
-Flee.SIDE_RADIUS = 6      -- ... counting only zombies this close
-Flee.PACE_DOWN_MS = 5000  -- run drops to a walk after this long of "walk would do"
+Flee.SPRINT_SIDES = 3     -- ... on this many: sprint
+Flee.SIDE_RADIUS = 6      -- sides count only zombies this close
+Flee.PACE_DOWN_MS = 2000  -- a slower pace must be right for this long before easing off
+Flee.SPRINT_REPLAN_MS = 1000 -- starting to sprint: new flee spot if the last is this old
+Flee.STUCK_MS = 3000      -- fleeing and ...
+Flee.STUCK_MOVE = 1       -- ... not this many tiles further in that time = cornered
+Flee.TURN_HOLD_MS = 8000   -- keep to the new way this long before heading straight away again
 local SLACK = 100         -- ms; so "every 2 s" lands on every 2nd watchdog pass
 
 -- Reused arrays: zombies from the last scan.
@@ -92,6 +115,7 @@ local budget = 0          -- line checks left this pass
 local lookTurn = 0        -- hands out odd and even starts (staggering)
 -- Reused: the nearest zombies picked for one look.
 local candI, candD, candE = {}, {}, {}
+local openX, openY = 0, 0 -- from the last threat check: toward the sides with no zombie
 Flee.count = function() return zn end
 
 -- How many threat zombies from the last scan are within r tiles of (x, y) on floor z.
@@ -311,32 +335,68 @@ local function threats(st, now, x, y, z, radius)
             end
         end
     end
+    -- a way out when they stand all round: toward the sides with no zombie
+    openX, openY = (1 - qe) - (1 - qw), (1 - qs) - (1 - qn)
     return n, ax, ay, near, best, qe + qw + qs + qn
 end
 
--- Run or walk? best2 = squared distance to the nearest known zombie (nil = none),
--- sides = how many sides known zombies stand on.
-function Flee.wantRun(best2, sides)
-    if best2 == nil then return false end
-    return best2 <= Flee.RUN_DIST * Flee.RUN_DIST or sides >= Flee.RUN_SIDES
+-- Which pace does the situation ask for? 0 walk, 1 run, 2 sprint. Plain math.
+-- best2 = squared distance to the nearest known zombie (nil = none), sides = how many
+-- sides known zombies stand on, cur = the pace they are at now (a faster pace is held
+-- until the zombie is far enough off, see SPRINT_OUT and RUN_OUT).
+function Flee.paceFor(best2, sides, cur)
+    if best2 == nil then return 0 end
+    local want = 0
+    if best2 <= Flee.SPRINT_DIST * Flee.SPRINT_DIST or sides >= Flee.SPRINT_SIDES then
+        want = 2
+    elseif best2 <= Flee.RUN_DIST * Flee.RUN_DIST or sides >= Flee.RUN_SIDES then
+        want = 1
+    end
+    if cur >= 2 and want < 2 and best2 < Flee.SPRINT_OUT * Flee.SPRINT_OUT then want = 2 end
+    if cur >= 1 and want < 1 and best2 < Flee.RUN_OUT * Flee.RUN_OUT then want = 1 end
+    return want
 end
 
--- Pace goes up at once; it comes down only after PACE_DOWN_MS of "walk would do".
-local function pace(body, st, now, run)
-    if run then
-        st.paceDownAt = nil
-        if not st.fleeRun then
-            st.fleeRun = true
-            HN.tryOnce("flee.run", Body.setRunning, body, true)
-        end
-    elseif st.fleeRun then
-        if st.paceDownAt == nil then
-            st.paceDownAt = now
-        elseif now - st.paceDownAt >= Flee.PACE_DOWN_MS then
-            st.fleeRun, st.paceDownAt = false, nil
-            HN.tryOnce("flee.run", Body.setRunning, body, false)
-        end
+-- May this survivor sprint right now? Always yes for now. This is the one place
+-- tiredness will be asked once survivors have stats (Joe's call: no limit until then).
+function Flee.canSprint(body, rec, st)
+    return true
+end
+
+-- Set the pace. Up at once; down one step at a time, after PACE_DOWN_MS of the
+-- slower pace being right. Returns true when the pace just went up.
+local function pace(body, rec, st, now, want)
+    local cur = st.fleePace or 0
+    if want >= 2 and not Flee.canSprint(body, rec, st) then want = 1 end
+    if want > cur then
+        st.fleePace, st.paceDownAt = want, nil
+        HN.tryOnce("flee.pace", Body.setPace, body, want)
+        return true
     end
+    if want == cur then
+        st.paceDownAt = nil
+    elseif st.paceDownAt == nil then
+        st.paceDownAt = now
+    elseif now - st.paceDownAt >= Flee.PACE_DOWN_MS then
+        st.fleePace, st.paceDownAt = cur - 1, nil
+        HN.tryOnce("flee.pace", Body.setPace, body, cur - 1)
+    end
+    return false
+end
+
+-- Fleeing but getting nowhere? One position compare per pass; 1 engine call every
+-- STUCK_MS to make sure they aren't in the middle of a climb.
+local function cornered(body, st, now, x, y)
+    if st.fleePAt == nil then
+        st.fleePX, st.fleePY, st.fleePAt = x, y, now
+        return false
+    end
+    if now - st.fleePAt < Flee.STUCK_MS then return false end
+    local moved2 = HN.dist2(x, y, st.fleePX, st.fleePY)
+    st.fleePX, st.fleePY, st.fleePAt = x, y, now
+    if moved2 >= Flee.STUCK_MOVE * Flee.STUCK_MOVE then return false end
+    local state = body:getCurrentStateName()
+    return state == "PathFindState" or state == "ZombieIdleState"
 end
 
 -- Stopped after getting away: turn to face the freshest known spot, once per stop.
@@ -355,11 +415,19 @@ local function lookBack(body, st, now, x, y)
     if dx * dx + dy * dy > 0.25 then body:faceLocationF(k.x[best], k.y[best]) end
 end
 
-local function fleeSpot(x, y, z, ax, ay)
+-- Where to go. turn: 0 = straight away from the known zombies, 1 and 2 = to either
+-- side, 3 = back past them (tried in that order when cornered).
+local function fleeSpot(x, y, z, ax, ay, turn)
     local len = math.sqrt(ax * ax + ay * ay)
     if len < 0.01 then
-        ax, ay, len = 1, 0, 1 -- zombies all round: pick a side
+        -- zombies all round: toward a side with none; failing that, pick one
+        ax, ay = openX, openY
+        len = math.sqrt(ax * ax + ay * ay)
+        if len < 0.01 then ax, ay, len = 1, 0, 1 end
     end
+    if turn == 1 then ax, ay = -ay, ax
+    elseif turn == 2 then ax, ay = ay, -ax
+    elseif turn == 3 then ax, ay = -ax, -ay end
     for _, dist in ipairs({ Flee.DIST, Flee.DIST * 0.6 }) do
         local tx = math.floor(x + ax / len * dist)
         local ty = math.floor(y + ay / len * dist)
@@ -372,7 +440,8 @@ end
 -- A new body starts fresh: it knows of no zombies.
 function Flee.reset(st)
     st.zLookAt, st.zAware, st.zFaced = nil, false, nil
-    st.fleeRun, st.paceDownAt = false, nil
+    st.fleePace, st.paceDownAt = 0, nil
+    st.fleeTurn, st.fleePAt = nil, nil
     local k = st.zk
     if k ~= nil then
         for s = 1, Flee.SPOTS do k.t[s] = nil end
@@ -394,19 +463,34 @@ function Flee.update(body, rec, st, now)
     local radius = Flee.RADIUS
     if rec.goalX == nil and not st.fleeing then radius = Flee.IDLE_RADIUS end
     local n, ax, ay, near, best, sides = threats(st, now, x, y, z, radius)
+    local want = Flee.paceFor(best, sides, st.fleePace or 0)
     if n > 0 then
         st.calmSince = nil
-        local run = Flee.wantRun(best, sides)
-        pace(body, st, now, run)
-        if st.fleeing and now - (st.fleeAt or 0) < Flee.REPLAN_MS and rec.goalX ~= nil then return end
-        local fx, fy = fleeSpot(x, y, z, ax, ay)
+        local up = pace(body, rec, st, now, want)
+        if st.fleeing and rec.goalX ~= nil then
+            local age = now - (st.fleeAt or 0)
+            if cornered(body, st, now, x, y) then
+                -- a wall, a fence, a dead end: try another way
+                st.fleeTurn = ((st.fleeTurn or 0) % 3) + 1
+                st.fleeTurnAt = now
+                HN.log(Store.fullName(rec) .. " is cornered and tries another way")
+            elseif age < Flee.REPLAN_MS and not (up and st.fleePace >= 2 and age >= Flee.SPRINT_REPLAN_MS) then
+                return
+            elseif st.fleeTurnAt ~= nil and now - st.fleeTurnAt >= Flee.TURN_HOLD_MS then
+                st.fleeTurn, st.fleeTurnAt = 0, nil -- far enough round: straight away from them again
+            end
+        end
+        local fx, fy = fleeSpot(x, y, z, ax, ay, st.fleeTurn or 0)
         if fx == nil then return end
         if not st.fleeing then
             -- remember what it was doing (memory only)
             st.prevGoalX, st.prevGoalY, st.prevGoalZ = rec.goalX, rec.goalY, rec.goalZ
             local how = " walks away from "
-            if run then how = " runs from " end
+            local p = st.fleePace or 0
+            if p >= 2 then how = " sprints from "
+            elseif p == 1 then how = " runs from " end
             HN.log(Store.fullName(rec) .. how .. n .. " zombie(s) toward " .. fx .. "," .. fy)
+            st.fleeTurn, st.fleeTurnAt, st.fleePAt = 0, nil, nil
         end
         st.fleeing = true
         st.fleeAt = now
@@ -416,17 +500,18 @@ function Flee.update(body, rec, st, now)
     end
     if not st.fleeing then return end
     if rec.goalX == nil and not st.zFaced then lookBack(body, st, now, x, y) end
+    pace(body, rec, st, now, want) -- eases off step by step as they get clear
     if near > 0 then
         st.calmSince = nil
-        pace(body, st, now, Flee.wantRun(best, sides))
         return
     end
     if st.calmSince == nil then st.calmSince = now return end
     if now - st.calmSince < Flee.CALM_MS then return end
     st.fleeing = false
     st.calmSince = nil
-    st.fleeRun, st.paceDownAt = false, nil
-    HN.tryOnce("flee.run", Body.setRunning, body, false)
+    st.fleePace, st.paceDownAt = 0, nil
+    st.fleeTurn, st.fleePAt = nil, nil
+    HN.tryOnce("flee.pace", Body.setPace, body, 0)
     if st.prevGoalX ~= nil then
         HN.log(Store.fullName(rec) .. " feels safe and goes back to " .. st.prevGoalX .. "," .. st.prevGoalY)
         Walk.go(body, rec, st, st.prevGoalX, st.prevGoalY, st.prevGoalZ, nil, nil, "back after fleeing")
@@ -441,7 +526,7 @@ end
 -- your game, and removes it. Day and night are set by itself for a moment and put
 -- back. Each step is tried by itself: a game call that fails shows as ERROR with its
 -- message instead of stopping the rest. Returns the lines, the last being the total.
-function Flee.selfTest(body, rec)
+function Flee.selfTest(body, rec, st)
     local out, okCount, total = {}, 0, 0
     local name = Store.fullName(rec)
     local now = getTimestampMs()
@@ -519,10 +604,23 @@ function Flee.selfTest(body, rec)
             "after 5 s " .. tostring(a) .. ", 2 tiles from it " .. tostring(b) .. ", 7 tiles from it " ..
             tostring(c) .. ", after 21 s " .. tostring(d)
     end)
-    step("pace: walk from one far zombie, run when close or on two sides", function()
-        local a, b, c = Flee.wantRun(64, 1), Flee.wantRun(6.25, 1), Flee.wantRun(64, 2)
-        return a == false and b == true and c == true,
-            "8 tiles: run " .. tostring(a) .. "; 2.5 tiles: run " .. tostring(b) .. "; two sides: run " .. tostring(c)
+    step("pace: walk when far, run when near or on two sides, sprint when too close", function()
+        local a, b, c, d = Flee.paceFor(64, 1, 0), Flee.paceFor(16, 1, 0), Flee.paceFor(4, 1, 0), Flee.paceFor(64, 2, 0)
+        return a == 0 and b == 1 and c == 2 and d == 1,
+            "8 tiles: " .. a .. "; 4 tiles: " .. b .. "; 2 tiles: " .. c .. "; two sides: " .. d .. " (0 walk, 1 run, 2 sprint)"
+    end)
+    step("a sprint is held until far enough, then eases to a run, not a walk", function()
+        local a, b, c = Flee.paceFor(25, 1, 2), Flee.paceFor(49, 1, 2), Flee.paceFor(100, 1, 1)
+        return a == 2 and b == 1 and c == 0,
+            "sprinting, zombie at 5 tiles: " .. a .. "; at 7: " .. b .. "; running, at 10: " .. c
+    end)
+    step("the sprint animation can be switched on and off", function()
+        Body.setPace(body, 2)
+        local on = body:getVariableBoolean(Body.SPRINT_VAR) == true and body:getVariableBoolean(Body.RUN_VAR) == true
+        Body.setPace(body, 0)
+        local off = body:getVariableBoolean(Body.SPRINT_VAR) ~= true and body:getVariableBoolean(Body.RUN_VAR) ~= true
+        Body.setPace(body, (st and st.fleePace) or 0) -- back to the pace they were at
+        return on and off, "on " .. tostring(on) .. ", off again " .. tostring(off)
     end)
     step("the test zombie is removed", function()
         if zombie == nil then return true, "none was made" end

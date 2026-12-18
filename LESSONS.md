@@ -875,3 +875,40 @@ if rec.goalX == nil and not st.zFaced then lookBack(body, st, now, x, y) end
 **What went wrong.** One test started failing after memory went from 10 s to 20 s. The test hadn't changed. An earlier part of it left a zombie in the survivor's memory, and with the longer memory it was still there when the next part began, so "sees a zombie" was never said a second time. Tests that share one survivor carry memories from one part to the next, just like the game. The fix was to give that part a fresh memory.
 
 **Try it.** Set `Flee.IDLE_RADIUS = 20` and place a zombie 15 tiles in front of a standing survivor with the test window. They'll walk off at once. Put it back to 7.
+
+---
+
+## 33. Two doors instead of one: how to stop a switch from flickering (v0.1.28)
+
+**What we built.** A third pace. Survivors walk, run or sprint. A zombie within 3 tiles means sprint. They keep sprinting until it is 6.5 tiles off, then ease to a run, and later to a walk. Plus the awkward cases: jumped from behind, cornered against a wall, zombies on several sides.
+
+**The idea: the way in and the way out are different numbers.** Suppose the rule were "sprint under 3 tiles, stop over 3". A zombie hovering at 3 tiles would flip the survivor between sprint and run every second. So there are two numbers:
+
+```lua
+Flee.SPRINT_DIST = 3      -- nearest known zombie within this: sprint
+Flee.SPRINT_OUT = 6.5     -- ... and keep sprinting until it is this far off
+```
+
+And the rule asks what they are doing *now* before deciding:
+
+```lua
+if cur >= 2 and want < 2 and best2 < Flee.SPRINT_OUT * Flee.SPRINT_OUT then want = 2 end
+```
+
+In words: "already sprinting, and the zombie isn't 6.5 tiles off yet? Keep sprinting." Between 3 and 6.5 tiles the answer depends on where you came from. A heating thermostat works the same way: on at 19 degrees, off at 21, so it doesn't click on and off at 20.
+
+**One step at a time.** The pace is a number: 0 walk, 1 run, 2 sprint. Going down, the code only ever does `cur - 1`. So a sprint can't drop straight to a walk, with no special rule saying so.
+
+**A door left for later.** You said tiredness waits until survivors have stats. So there is one tiny function that today always says yes:
+
+```lua
+function Flee.canSprint(body, rec, st)
+    return true
+end
+```
+
+Everything that wants to sprint asks it first. When stats arrive, only this function changes. A test already swaps it for "no" and checks they run instead, so the door is known to work before anything is behind it.
+
+**What went wrong.** A crash on the first run: `attempt to compare number with nil`. A survivor who had only ever walked had no pace stored yet, and the code asked "is nil at least 2?". Lua won't compare nothing with a number. The fix is the `or 0` habit: `local p = st.fleePace or 0`. And one test expected "runs from 2 zombies" when the survivor honestly only knew of one: the other was behind them until they turned to leave. The test was wrong, not the game.
+
+**Try it.** Set `Flee.SPRINT_OUT = 3` (same as the way in) and run the tests. "3.1 tiles: ... a sprint is held" fails. That failing test is the flicker.

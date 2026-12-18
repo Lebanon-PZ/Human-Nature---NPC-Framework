@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature: sprinting a path (HNRun and HNSprint = true: a zombie is too close). Four conditions, so it outranks the run.
+     Matches only Human Nature bodies (animation variable HumanNature = true, set on every
+     body). Condition priority 20 puts it above every vanilla zombie node in this state, so
+     the zombie version never plays for our bodies. Uses the game's own player animation. -->
+<animNode>
+	<m_Name>HN_HumanSprint</m_Name>
+	<m_AnimName>Bob_Sprint</m_AnimName>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>1.00</m_SpeedScale>
+	<m_ConditionPriority>20</m_ConditionPriority>
+	<m_Conditions x_name="ffc6cd79-6dde-4566-bd92-24af84d05b7f">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="3cbf7e3c-262f-4729-86c2-2255bb78168a">
+		<m_Name>HNRun</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="31f0b59a-91e8-4d4e-98f1-dc2277307268">
+		<m_Name>HNSprint</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="7f6c068c-b8d1-4ffe-b460-0e0f278dc3f5">
+		<m_Name>bMoving</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+</animNode>

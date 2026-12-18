@@ -45,6 +45,7 @@ HN.Body = Body
 Body.TAG_VAR = "HumanNature"
 Body.VOICE = "HumanNature"   -- a voice prefix with no sounds behind it
 Body.RUN_VAR = "HNRun"       -- true = the run animation (HN_HumanRun.xml)
+Body.SPRINT_VAR = "HNSprint" -- with HNRun: the sprint animation (HN_HumanSprint.xml)
 
 -- Mute the zombie voice. Call after anything that calls setFemaleEtc (dressing does).
 function Body.silence(body)
@@ -54,6 +55,13 @@ end
 
 function Body.setRunning(body, on)
     body:setVariable(Body.RUN_VAR, on == true)
+end
+
+-- Pace: 0 walk, 1 run, 2 sprint. Sprint sets both flags, so the sprint rule (four
+-- conditions) outranks the run rule (three). 2 engine calls, only on a change of pace.
+function Body.setPace(body, pace)
+    body:setVariable(Body.RUN_VAR, pace >= 1)
+    body:setVariable(Body.SPRINT_VAR, pace >= 2)
 end
 
 -- Returns body, or nil and a reason.

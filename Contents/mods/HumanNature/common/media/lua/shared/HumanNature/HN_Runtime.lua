@@ -765,7 +765,7 @@ function RT.zombieSelfTest(player)
         RT.say(player, "Human Nature: no survivor nearby")
         return
     end
-    local lines = HN.tryOnce("flee.selfTest", Flee.selfTest, RT.bodies[id], Store.get(id))
+    local lines = HN.tryOnce("flee.selfTest", Flee.selfTest, RT.bodies[id], Store.get(id), RT.walkState(id))
     if lines == nil then return end
     for i = 1, #lines - 1 do HN.log(lines[i]) end
     RT.say(player, lines[#lines])

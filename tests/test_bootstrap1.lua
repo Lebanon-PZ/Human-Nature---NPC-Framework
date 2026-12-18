@@ -862,7 +862,7 @@ end
 local zomb = makeZombie(bx0 - 2.5, by0 + 0.5, 0)
 H.clear()
 seconds(2)
-H.expect(H.logged("runs from 1 zombie%(s%)"), "NPC runs from a zombie within 6 tiles")
+H.expect(H.logged("sprints from 1 zombie%(s%)"), "NPC sprints from a zombie 3 tiles away")
 H.expect(recM.goalX ~= nil and recM.goalX > bx0 + 5, "flee spot is away from the zombie")
 H.expect(st(bM).vars.HNRun == true, "fleeing body runs (run animation on)")
 st(zomb).inWorld = false
@@ -1360,6 +1360,7 @@ local want = {
     { "pathfind/HN_HumanWait.xml", "Bob_Idle", { "HumanNature", "bMoving" } },
     { "pathfind/HN_HumanWalk.xml", "Bob_Walk", { "HumanNature" } },
     { "pathfind/HN_HumanRun.xml", "Bob_Run", { "HumanNature", "HNRun", "bMoving" } },
+    { "pathfind/HN_HumanSprint.xml", "Bob_Sprint", { "HumanNature", "HNRun", "HNSprint", "bMoving" } },
     { "climbfence/HN_HumanClimbFenceStart.xml", "Bob_VaultOver_Start", { "HumanNature", "ClimbFenceStarted" } },
     { "climbfence/HN_HumanClimbFenceEnd.xml", "Bob_VaultOver_End", { "HumanNature", "ClimbFenceStarted", "ClimbFenceOutcome" } },
     { "climbfence/HN_HumanClimbFenceObstacle.xml", "Bob_VaultOver_Fail", { "HumanNature", "ClimbFenceStarted", "ClimbFenceOutcome" } },
@@ -1999,7 +2000,16 @@ end
     -- the real numbers, against the plan
     H.expect(F.SEE == 30 and F.FELT == 3 and F.CLUMP == 4 and F.MEMORY_MS == 20000, "zombie sight numbers match the plan (30, 3, 4, 20 s)")
     H.expect(F.PER_LOOK == 4 and F.PER_PASS == 40, "line check caps match the plan (4 per look, 40 per pass)")
-    H.expect(F.RADIUS == 5 and F.IDLE_RADIUS == 7 and F.RUN_DIST == 3 and F.RUN_SIDES == 2 and F.SIDE_RADIUS == 6, "leave and pace numbers match the plan")
+    H.expect(F.RADIUS == 5 and F.IDLE_RADIUS == 7 and F.SIDE_RADIUS == 6, "leave numbers match the plan")
+    H.expect(F.SPRINT_DIST == 3 and F.SPRINT_OUT == 6.5 and F.RUN_DIST == 4.5 and F.RUN_OUT == 9 and F.RUN_SIDES == 2 and F.SPRINT_SIDES == 3,
+        "pace numbers match the plan (sprint 3 to 6.5, run 4.5 to 9, sides 2 and 3)")
+    -- the pace rule by itself: 0 walk, 1 run, 2 sprint
+    H.expect(F.paceFor(nil, 0, 2) == 0, "no known zombie: walk")
+    H.expect(F.paceFor(36, 1, 0) == 0 and F.paceFor(16, 1, 0) == 1 and F.paceFor(9, 1, 0) == 2, "6 tiles walk, 4 run, 3 sprint")
+    H.expect(F.paceFor(9.61, 1, 0) == 1 and F.paceFor(9.61, 1, 2) == 2, "3.1 tiles: a run if they were slower, but a sprint is held (no flicker at the edge)")
+    H.expect(F.paceFor(36, 1, 2) == 2 and F.paceFor(49, 1, 2) == 1, "a sprint is held to 6.5 tiles, then eases to a run, not a walk")
+    H.expect(F.paceFor(64, 1, 1) == 1 and F.paceFor(100, 1, 1) == 0, "a run is held to 9 tiles, then eases to a walk")
+    H.expect(F.paceFor(36, 2, 0) == 1 and F.paceFor(36, 3, 0) == 2, "zombies on two sides: run; on three: sprint")
 
     -- in front, 15 tiles, by day: seen, logged once, one line check
     local z1 = makeZombie(50.5, 65.5, 0)
@@ -2131,24 +2141,65 @@ end
     H.expect(H.count(name .. " walks away from 1 zombie%(s%)") == 1 and rec.goalY ~= nil and rec.goalY < 46, "standing about: walks away early, the other way")
     H.expect(st(body).vars.HNRun ~= true, "one zombie 6 tiles off: a walk, not a run")
     -- it comes close: run at once. It backs off: still running for 5 s, then a walk
+    -- the ladder: closer means faster, at once
+    local V = st(body).vars
     st(zw).y = 54.5
     seconds(2)
-    H.expect(st(body).vars.HNRun ~= true, "zombie 4 tiles off: still a walk")
+    H.expect(V.HNRun == true and V.HNSprint ~= true, "zombie 4 tiles off: runs")
+    -- cornered: the test body can't really move, so with a zombie this close and no
+    -- ground gained in 3 s they try another way (to one side: east of here)
+    H.expect(not H.logged("is cornered"), "zombie 6 tiles off and out of reach: being slow is not being cornered")
+    seconds(4)
+    H.expect(H.count(name .. " is cornered and tries another way") >= 1 and rec.goalX ~= nil and rec.goalX > 55,
+        "zombie close and no ground gained in 3 s: cornered, tries to one side")
     st(zw).y = 53.5
     seconds(2)
-    H.expect(st(body).vars.HNRun == true, "zombie within 3 tiles: runs at once")
-    st(zw).y = 56.5
+    H.expect(V.HNRun == true and V.HNSprint == true, "zombie within 3 tiles: sprints at once")
+    -- far enough is further than close enough: no flicker
+    st(zw).y = 55.5
+    seconds(4)
+    H.expect(V.HNSprint == true, "zombie back at 5 tiles: still sprinting 4 s later")
+    st(zw).y = 57.5
+    seconds(1)
+    H.expect(V.HNSprint == true, "zombie at 7 tiles: not eased off within the first second")
     seconds(3)
-    H.expect(st(body).vars.HNRun == true, "zombie back at 6 tiles: still running 3 s later (no flicker)")
-    seconds(5)
-    H.expect(st(body).vars.HNRun == false, "after 5 s of that: back to a walk")
-    -- two sides: run
-    local zw2 = makeZombie(50.5, 42.5, 0)
+    H.expect(V.HNSprint == false and V.HNRun == true, "after 2 s at 7 tiles: eases to a run, not a walk")
+    st(zw).y = 60.5
+    seconds(4)
+    H.expect(V.HNRun == false and V.HNSprint == false, "zombie at 10 tiles: eases to a walk")
+    -- the tiredness hook: a survivor who may not sprint runs instead
+    local realCan = F.canSprint
+    F.canSprint = function() return false end
+    st(zw).y = 53.5
+    seconds(2)
+    H.expect(V.HNRun == true and V.HNSprint ~= true, "may not sprint (the hook tiredness will use): runs instead")
+    F.canSprint = realCan
+    seconds(2)
+    H.expect(V.HNSprint == true, "hook says yes again: sprints")
+    -- zombie gone: down one step at a time
+    clearZombies()
     seconds(3)
-    H.expect(st(body).vars.HNRun == false, "a second zombie 8 tiles off on the other side: too far to count as a side")
-    st(zw2).y = 45.5
+    H.expect(V.HNSprint == false and V.HNRun == true, "zombie gone: first down to a run")
     seconds(3)
-    H.expect(st(body).vars.HNRun == true, "known zombies on two sides within 6 tiles: runs")
+    H.expect(V.HNRun == false, "then to a walk")
+    seconds(14)
+    -- two sides: run. three sides, all close: sprint toward the open side
+    HN.RT.walk[rec.id] = nil
+    ws = HN.RT.walkState(rec.id)
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    makeZombie(50.5, 56.0, 0); makeZombie(50.5, 45.0, 0)
+    H.clear()
+    seconds(4)
+    H.expect(V.HNRun == true and V.HNSprint ~= true, "known zombies on two sides within 6 tiles: runs")
+    clearZombies()
+    seconds(18)
+    HN.RT.walk[rec.id] = nil
+    ws = HN.RT.walkState(rec.id)
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    makeZombie(50.5, 53.0, 0); makeZombie(50.5, 48.0, 0); makeZombie(48.0, 50.5, 0)
+    H.clear()
+    seconds(2)
+    H.expect(H.logged(name .. " sprints from 3 zombie%(s%)") and rec.goalX ~= nil and rec.goalX > 56, "zombies close on three sides: sprints for the open side")
     clearZombies()
     H.clear()
     seconds(14)
@@ -2177,7 +2228,7 @@ end
     makeZombie(50.5, 48.5, 0)
     H.clear()
     seconds(3)
-    H.expect(H.count(name .. " runs from 1 zombie%(s%)") == 1, "zombie 2 tiles behind: felt, and they run")
+    H.expect(H.count(name .. " sprints from 1 zombie%(s%)") == 1, "zombie 2 tiles behind: felt, and they sprint")
     sightBlocked = false
     clearZombies()
     seconds(14)
@@ -2188,7 +2239,7 @@ end
     local before = #zombieList
     H.clear()
     HN.zombieTest()
-    H.expect(H.count("ZOMBIE TEST: 10 of 10 OK") == 1, "zombie self-test: 10 of 10 OK")
+    H.expect(H.count("ZOMBIE TEST: 12 of 12 OK") == 1, "zombie self-test: 12 of 12 OK")
     H.expect(H.count("zombie test %d+ FAIL") == 0 and H.count("zombie test %d+ ERROR") == 0, "zombie self-test: no FAIL or ERROR line")
     H.expect(#zombieList == before, "zombie self-test removes its test zombie")
     H.expect(S.light == 1 and S.lightIn == 1, "zombie self-test puts the sky back")
@@ -2197,8 +2248,8 @@ end
     H.clear()
     HN.zombieTest()
     createZombie = realMake2
-    H.expect(H.count("zombie test 3 ERROR") == 1 and H.count("ZOMBIE TEST: %d+ of 10 OK") == 1, "zombie self-test: a broken game call is one ERROR line, the rest still run")
-    for _, id in ipairs({ "flee.scan", "flee.update", "flee.run", "flee.selfTest", "sense.world" }) do
+    H.expect(H.count("zombie test 3 ERROR") == 1 and H.count("ZOMBIE TEST: %d+ of 12 OK") == 1, "zombie self-test: a broken game call is one ERROR line, the rest still run")
+    for _, id in ipairs({ "flee.scan", "flee.update", "flee.pace", "flee.selfTest", "sense.world" }) do
         H.expect(not HN.disabled[id], id .. " did not fail")
     end
     -- debug: one zombie on a chosen tile
