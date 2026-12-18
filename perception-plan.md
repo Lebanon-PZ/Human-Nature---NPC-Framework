@@ -145,7 +145,7 @@ Stage 1 has one reaction: turn and look. The rest come in later stages.
 ### In very simple words
 
 - A survivor only knows about a zombie they have seen, felt close by, or (if Joe says yes) heard.
-- One or two slow zombies far off: no panic. They walk away. Running is for when it's close or there are many. Sprinting is for real danger and can't last.
+- No fixed zombie count decides anything. They judge the moment: is it coming at me, how long have I got, is my way out open, what was I doing. Plenty of time: walk. Time running short: run. Nearly caught or boxed in: sprint.
 - They don't count every zombie. They look at the few nearest, and a clump standing together is seen as one clump.
 
 ### What we learned first (read only, nothing copied)
@@ -173,24 +173,36 @@ Same four checks as for the player, cheapest first: distance, floors, in front, 
 
 ### What they do: walk, run or sprint
 
-"Slow" is shamblers and fast shamblers. Distances are to the nearest known zombie. Counts are known zombies within 20 tiles.
+Joe's call: no fixed "this many zombies = run" table. Pace comes from what is going on around them and what they are doing. So a survivor asks three plain questions, and the answers pick the pace.
 
-| What they know | Pace | What it looks like |
-| --- | --- | --- |
-| Zombies 20 to 30 tiles off, any number | Walk | Note it, carry on, don't walk toward them |
-| 1 or 2 slow, 8 to 20 tiles | Walk | Walk away or around. No panic |
-| 1 or 2 slow, under 8 tiles | Run | Short run until 12 tiles clear, then walk |
-| 3 to 7 slow (a pack), 12 to 20 tiles | Walk | Walk away now, before it's a problem |
-| 3 to 7 slow, under 12 tiles | Run | |
-| 8 or more (a horde), under 20 tiles | Run | Run as soon as it's seen |
-| 8 or more, under 6 tiles | Sprint | |
-| Any sprinter seen under 25 tiles | Sprint | Running doesn't outpace a sprinter |
-| Any zombie within 2 tiles (grab range) | Sprint | A burst to break away |
-| Zombies on three sides within 8 tiles | Sprint | Through the widest gap |
+**1. How long until one reaches me?**
+Distance to the nearest known zombie, divided by how fast it is closing. Closing is measured, not guessed: the distance at this look against the distance at the last look. A zombie standing still or wandering off is not closing, so it gives "plenty of time" however near it is (outside grab range). A sprinter closes fast, so it gives little time without any special sprinter rule.
 
-Rules that go with the table:
+**2. Is my way out open?**
+The ground around them is cut into four quarters. A quarter with known zombies within 10 tiles is shut. Indoors, a room counts as two quarters already shut. This is where numbers matter: one zombie shuts one quarter, a horde spread across the street shuts three.
 
-- **Sprint can't last.** A sprint is at most 10 s, then they can only run for the next 20 s. (Real tiredness comes later with needs; this is the stand-in.)
+**3. What am I doing?**
+
+| Doing | Effect |
+| --- | --- |
+| Standing about | Leaves early, at a walk. Nothing to finish |
+| Walking somewhere | Keeps going if the zombies aren't closing and aren't near the way ahead; otherwise goes round |
+| Already fleeing | Keeps the pace until things are better |
+| Later: looting, working, eating | Finishes if there's time, drops it if not |
+| Later: hurt, loaded down, with others | Leaves earlier; matches the slowest of the group |
+
+**The pace**
+
+| Situation | Pace |
+| --- | --- |
+| Plenty of time (not closing, or more than about 15 s away) and a way out | Walk |
+| Under about 15 s, or it keeps closing while they walk | Run |
+| Under about 4 s, grab range (2 tiles), or only one quarter left open | Sprint |
+| Run or sprint has opened the gap again | Drops back a pace |
+
+Rules that go with it:
+
+- **No sprint limit for now.** Joe's call: tiredness comes when survivors get stats like a player's. Until then sprint limits itself: it is only picked while time is short, and drops to a run once the gap opens.
 - **No flicker.** Pace goes up at once. It comes down only after things have been better for 5 s.
 - **Calm again** as now: nothing known within 10 tiles for 10 s, then back to what they were doing.
 - **Where to go.** As now: away from the middle of the known zombies. New: only *known* zombies push them, so a zombie behind a wall doesn't.
@@ -204,6 +216,7 @@ Rules that go with the table:
 | Pick the nearest 4 for one survivor | Plain math, once a second when a zombie is within 12 tiles, every 2 s for 12 to 30 tiles, never when none is within 30 | A zombie covers about a tile a second |
 | Line checks | At most 4 per survivor per look, and at most 40 in one pass for everyone; the rest wait a second, nearest danger first | The dear call. Caps the worst case whatever the horde size |
 | Speed type | Once per newly seen zombie | Only sprinters change the answer |
+| Closing speed and open quarters | Plain math on the shared list at each look; one game call for "am I indoors" | No new pass, no line checks |
 | Pace choice | Only when what they know changes, and at most every 2 s | Think on change |
 | New flee spot | At most every 4 s, as now | |
 
@@ -215,9 +228,8 @@ A debug "Zombie self-test", same pattern as the Sight self-test: it fakes each r
 
 ## Joe's calls (not settled, I won't decide these)
 
-- Stage 3: the numbers in the pace table (how many zombies and how close for walk, run, sprint).
-- Stage 3: sprint limit. Simple timer now (10 s sprint, then 20 s run only), or wait and build real tiredness first?
-- Stage 3: should one or two slow zombies far off really be walked away from, or do you want survivors jumpier than that?
+- (Settled: pace depends on the situation and what they're doing, not a fixed zombie count. Sprint limit waits for survivor stats.)
+- Stage 3: the two time numbers (run under about 15 s, sprint under about 4 s). Tune by feel in game.
 
 - The numbers in the Ranges table (set realistic on your ask, Dec 18). Say if any feels wrong in game.
 - Moonlight: should a bright moon let them see further at night than a dark one? Not in yet.
