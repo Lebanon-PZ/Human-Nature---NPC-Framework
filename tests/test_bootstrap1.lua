@@ -37,7 +37,7 @@ local function seconds(s) ticks(s * 60) end -- 15 frames per pass, 4 passes per 
 ---------------------------------------------------------------------------
 local squares, doors, zombieList, rooms = {}, {}, {}, {}
 local windows, flags, stairs, stairTops = {}, {}, {}, {}
-local walls, solids = {}, {}
+local walls, solids, buildings = {}, {}, {}
 IsoFlagType = { HoppableN = "HoppableN", HoppableW = "HoppableW" }
 local calls = {}
 local function count(name) return calls[name] or 0 end
@@ -59,7 +59,8 @@ local function square(x, y, z)
         isFree = function() return true end,
         TreatAsSolidFloor = function() return true end,
         isWaterSquare = function() return false end,
-        getRoom = function() if rooms[k] then return "room" end return nil end,
+        getRoom = function() local r = rooms[k]; if r == true then return "room" end return r end,
+        getBuilding = function() return buildings[k] end,
         getDoorTo = function(_, other)
             return doors[k .. ">" .. key(other:getX(), other:getY(), other:getZ())]
         end,
@@ -308,7 +309,7 @@ function zpopSpawnTimeToZero() bump("zpop") end
 SandboxVars = { Zombies = 6, HumanNature = { Enabled = true, Debug = true } }
 
 local MODS = { "HumanNature/HN_Core", "HumanNature/HN_Store", "HumanNature/HN_Look",
-               "HumanNature/HN_Body", "HumanNature/HN_Move", "HumanNature/HN_Walk", "HumanNature/HN_Runtime",
+               "HumanNature/HN_Body", "HumanNature/HN_Move", "HumanNature/HN_RouteMap", "HumanNature/HN_Walk", "HumanNature/HN_Runtime",
                "HumanNature/HN_Tests" }
 local function startSession()
     for k in pairs(handlers) do handlers[k] = nil end
@@ -1002,6 +1003,71 @@ calls.getPathFindBehavior2 = 0
 HN.Walk.go(bM, recM, stMv, 310, 300, 0, nil, nil, "send here")
 seconds(6)
 H.expect(not H.logged("%[move%]") and count("getPathFindBehavior2") == 0 and stMv.move == nil, "move log off: nothing logged, pathfinder not touched")
+-- Room-and-door map, step 1 (route-map-proposal.md): two stores side by side,
+-- 400..402 and 403..405 x 400..402. A door between them, a window from store 1 to the
+-- outside on the north, a door from store 2 to the outside on the east.
+local function list(t) return H.java("ArrayList", { size = function() return #t end, get = function(_, i) return t[i + 1] end }) end
+local function makeRoomDef(rid, name, x, y, w, h, bdef)
+    local rect = H.java("RoomRect", { getX = function() return x end, getY = function() return y end,
+        getW = function() return w end, getH = function() return h end })
+    local rd
+    rd = H.java("RoomDef", { getID = function() return rid end, getName = function() return name end,
+        getZ = function() return 0 end, getRects = function() return list({ rect }) end })
+    local iso = H.java("IsoRoom", { getRoomDef = function() return rd end })
+    return rd, iso
+end
+local bRooms = {}
+local bDef = H.java("BuildingDef", { getID = function() return 77 end, getRooms = function() return list(bRooms) end })
+local bIso = H.java("IsoBuilding", { getDef = function() return bDef end })
+local rd1, iso1 = makeRoomDef(1, "store1", 400, 400, 3, 3)
+local rd2, iso2 = makeRoomDef(2, "store2", 403, 400, 3, 3)
+bRooms[1], bRooms[2] = rd1, rd2
+for x = 400, 405 do for y = 400, 402 do
+    rooms[key(x, y)] = (x <= 402) and iso1 or iso2
+    buildings[key(x, y)] = bIso
+end end
+makeDoor(402, 401, 403, 401, false)        -- between the stores
+makeWindow(401, 400, 401, 399, false)      -- store 1 north window
+makeDoor(405, 401, 406, 401, false)        -- store 2 east door
+local RM = HN.RouteMap
+RM.reset()
+H.expect(RM.request(square(401, 401)) == nil and RM.busy(), "asking for a building's map queues it")
+H.expect(RM.request(square(404, 401)) == nil and #RM.queue == 1, "the same building is queued once")
+HN.debug = true
+H.clear()
+ticks(15)
+HN.debug = false
+local m77 = RM.maps[77]
+H.expect(m77.built and m77.roomCount == 2 and m77.doors == 2 and m77.windows == 1 and m77.outside == 2 and m77.linkCount == 3,
+    "map: 2 rooms, 2 doors, 1 window, 2 to the outside (the shared door counted once)")
+H.expect(H.logged("%[route map%] building 77 %(store1%): 2 rooms, 2 doors, 1 windows, 2 to the outside"), "map logged in debug")
+H.expect(RM.request(square(401, 401)) == m77 and not RM.busy(), "built map is handed back, nothing left to do")
+-- a big building is built a few rooms per pass, never all at once
+local bigRooms = {}
+local bigDef = H.java("BuildingDef", { getID = function() return 88 end, getRooms = function() return list(bigRooms) end })
+local bigIso = H.java("IsoBuilding", { getDef = function() return bigDef end })
+for i = 1, 10 do bigRooms[i] = (makeRoomDef(100 + i, "room" .. i, 500 + i * 4, 500, 3, 3)) end
+buildings[key(505, 501)] = bigIso
+RM.request(square(505, 501))
+RM.update()
+H.expect(RM.maps[88].next == RM.ROOMS_PER_PASS and not RM.maps[88].built, "big building: 4 rooms on the first pass")
+RM.update(); RM.update()
+H.expect(RM.maps[88].built and RM.maps[88].roomCount == 10, "then the rest over the next passes")
+-- a walk order from inside a building asks for its map
+RM.reset()
+st(bM).x, st(bM).y = 401.5, 401.5
+HN.Walk.go(bM, recM, HN.RT.walkState(id), 404, 401, 0)
+H.expect(RM.maps[77] ~= nil, "a walk order inside a building queues its map")
+-- the console command lists the links
+placePlayer(401, 401)
+H.clear()
+HN.routeMap()
+H.expect(H.logged("%[route map%]   door 402,401 > 403,401,0: store1 %- store2") and H.logged("window 401,400 > 401,399,0: store1 %- outside"),
+    "console lists each door and window and the two places it joins")
+placePlayer(303, 300)
+st(bM).x, st(bM).y = 300.5, 300.5
+HN.Walk.go(bM, recM, HN.RT.walkState(id), 300, 300, 0)
+
 -- the plan's minute line: totals only, no detail lines
 HN.moveLog(true)
 HN.Move.minuteAt = nil

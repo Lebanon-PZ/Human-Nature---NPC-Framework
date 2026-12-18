@@ -39,6 +39,7 @@ local Body = require "HumanNature/HN_Body"
 local Walk = require "HumanNature/HN_Walk"
 local Flee = require "HumanNature/HN_Flee"
 local Move = require "HumanNature/HN_Move"
+local RouteMap = require "HumanNature/HN_RouteMap"
 
 local RT = {}
 HN.RT = RT
@@ -397,6 +398,8 @@ local function brainPass()
             Walk.step(body, rec, RT.walkState(id))
         end
     end
+    -- room-and-door map: a few rooms per pass, only while a building waits to be built
+    if RouteMap.busy() then HN.tryOnce("routemap.update", RouteMap.update) end
     if passCount % RT.WATCH_EVERY == 0 then
         watchdog()
         if passCount % (RT.WATCH_EVERY * RT.SWEEP_EVERY) == 0 then HN.tryOnce("rt.sweep", RT.sweep) end
@@ -472,6 +475,7 @@ local function onGameStart()
     RT.startMs = getTimestampMs()
     Move.set(HN.debug)
     Move.minuteAt = nil
+    RouteMap.reset()
     RT.guard = { wasOpen = false, wasArrived = nil, untilMs = 0 }
     Events.OnTick.Add(onTick)
     HN.log("running (" .. HN.modeName() .. ", debug tools " .. tostring(HN.debug) .. ")")
@@ -691,6 +695,11 @@ HN.moveLog = function(on)
     HN.log("movement log " .. how)
 end
 HN.moveProbe = function() Move.probe(RT.bodies) end
+-- Room-and-door map of the building you stand in (route-map-proposal.md, step 1)
+HN.routeMap = function()
+    local p = getSpecificPlayer(0)
+    if p ~= nil then RouteMap.describe(p:getX(), p:getY(), p:getZ()) end
+end
 HN.walkTo = function(x, y, z) RT.walkTo(x, y, z or 0, getSpecificPlayer(0)) end
 HN.removeAll = RT.removeAll
 HN.overFence = function() RT.routeTest("fence", getSpecificPlayer(0)) end

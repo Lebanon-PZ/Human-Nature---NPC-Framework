@@ -54,8 +54,8 @@ Plan like GPS: on a map of rooms and the doors between them, not on every floor 
 
 ## Open questions for Joe
 
-1. **Is this allowed under the plan?** The plan says "no route search in Lua", meant as no square-by-square search. This searches tens of doors, not squares. My view: within the spirit of the plan. Your call.
-2. **Keep the map in the save, or rebuild each session?** My suggestion: rebuild each session (doors change, saves stay small). Later, survivors' own memory of "that door is locked" could be saved per person.
+1. **Is this allowed under the plan?** Joe, Dec 17: "do whatever you think is best". Going ahead: it searches tens of doors, not squares (well under 1 ms), and the game still walks the feet, so walks look natural.
+2. **Keep the map in the save, or rebuild each session?** Joe, Dec 17: each survivor has their own memory of what they've seen. So: the room-and-door layout is read fresh from the game each session (free, nothing saved), and each survivor keeps their own memory in their save record ("that door was locked", "that window is boarded", with the game hour they saw it). Planning uses the layout plus that survivor's own memory, so two survivors can choose differently.
 3. **How long a door marked locked or barricaded stays marked:** decided by Joe, Dec 17: one game hour, then it is checked again.
 
 ## Not yet known (checked in step 1)

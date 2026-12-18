@@ -385,3 +385,30 @@ end
 **A second bug found while testing.** When a walk gave up after 5 tries, the code still sent one more walk order, with no goal. That threw an error, and the fail-once guard (lesson 3) then switched walking off for the whole session. The guard did its job of stopping log spam, but it turned a small bug into "survivors stop walking". The fix checks for "no goal" before sending an order. The lesson: a guard that switches things off can hide how bad a bug is, so tests should look for the "failed, disabled" line too.
 
 **Try it.** Repeat the store-to-store walk with debug on. In the `looked within 6 tiles:` line, a door used before now shows as `(score 21, used 1x)` instead of being skipped.
+
+---
+
+## 17. A map of rooms and doors (v0.1.12, route map step 1)
+
+**What we built.** For each building a survivor walks in, a small map: its rooms, and every door and window that joins two rooms or a room and the outside. Nothing uses it yet. This step just builds it and shows it, so we can check it against the real building before any walking depends on it.
+
+**The idea: plan on a small map, like GPS.** GPS plans on intersections, not on every metre of road. Our map is the same idea: a store with 3 rooms might have 8 doors and windows, so planning over it is tiny compared with thousands of floor squares. The game still walks the feet inside each room.
+
+**Reading the game's own building data.** The game already knows its buildings. Each building has a list of rooms, and each room has rectangles:
+
+```lua
+    local rects = rd:getRects()
+    for ri = 0, rects:size() - 1 do
+        local r = rects:get(ri)
+        local x0, y0, x1, y1 = r:getX(), r:getY(), r:getX() + r:getW() - 1, r:getY() + r:getH() - 1
+```
+
+Two Lua points here:
+- Java lists (`ArrayList`) count from 0, Lua tables count from 1. So the loop goes `0` to `size() - 1` and uses `:get(ri)`.
+- `getX2()` in the game is `x + w`, one past the last square. That's an easy off-by-one, so we compute the last square ourselves with `- 1`.
+
+**Why it's cheap.** Doors and windows can only be on a room's edge, so only the edge squares are checked: a 6 by 6 room has 20 edge squares instead of 36. A building is built a few rooms per update, so even a mall never lands in one frame. Each link is stored once, under one key for both directions (`key()` always puts the smaller corner first), so the door between two stores isn't counted twice.
+
+**What went wrong.** Nothing yet in game; this is the first step. In the tests, a version that didn't merge the two directions counted the shared door twice. That's exactly the "duplicate route storage" your route cache request warned about.
+
+**Try it.** Stand inside a store in debug mode, right-click, open "Human Nature (debug)" and pick "Room-and-door map of the building I'm in". The console lists every door and window and the two places it joins. Walk around and see if any are missing or wrong.
