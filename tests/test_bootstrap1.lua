@@ -1997,9 +1997,9 @@ end
     end
 
     -- the real numbers, against the plan
-    H.expect(F.SEE == 30 and F.FELT == 3 and F.CLUMP == 4 and F.MEMORY_MS == 10000, "zombie sight numbers match the plan (30, 3, 4, 10 s)")
+    H.expect(F.SEE == 30 and F.FELT == 3 and F.CLUMP == 4 and F.MEMORY_MS == 20000, "zombie sight numbers match the plan (30, 3, 4, 20 s)")
     H.expect(F.PER_LOOK == 4 and F.PER_PASS == 40, "line check caps match the plan (4 per look, 40 per pass)")
-    H.expect(F.RADIUS == 6 and F.IDLE_RADIUS == 10 and F.RUN_DIST == 5 and F.RUN_SIDES == 2, "leave and pace numbers match the plan")
+    H.expect(F.RADIUS == 5 and F.IDLE_RADIUS == 7 and F.RUN_DIST == 3 and F.RUN_SIDES == 2 and F.SIDE_RADIUS == 6, "leave and pace numbers match the plan")
 
     -- in front, 15 tiles, by day: seen, logged once, one line check
     local z1 = makeZombie(50.5, 65.5, 0)
@@ -2015,12 +2015,14 @@ end
     F.scan(); F.update(body, other, a, T + 3500)
     H.expect(count("CanSee") == 2 and H.count("sees a zombie") == 1, "after 2 s: checked again, no new log line")
 
-    -- memory: behind a wall it stays known 10 s, then is forgotten, logged once
+    -- memory: behind a wall it stays known 20 s, then is forgotten, logged once
     sightBlocked = true
     F.scan(); F.update(body, other, a, T + 8000)
     H.expect(F.knows(a, T + 8000, 50.5, 65.5, 225, F.MEMORY_MS) == true and a.zAware == true, "out of view 4.5 s: still known")
     F.scan(); F.update(body, other, a, T + 14000)
-    H.expect(a.zAware == false and H.count("Ann Other no longer sees any zombies") == 1, "out of view over 10 s: forgotten, logged once")
+    H.expect(a.zAware == true, "out of view 10.5 s: still known")
+    F.scan(); F.update(body, other, a, T + 25000)
+    H.expect(a.zAware == false and H.count("Ann Other no longer sees any zombies") == 1, "out of view over 20 s: forgotten, logged once")
     -- a wall from the start: never seen
     local b = {}
     H.clear()
@@ -2035,8 +2037,14 @@ end
     lookTwice(c, T)
     H.expect(c.zAware ~= true and count("CanSee") == 0, "zombie 15 tiles behind: not seen, no line check")
     local d = { fleeing = true }
+    calls.faceF = 0
     lookTwice(d, T)
     H.expect(d.zAware == true and count("CanSee") == 1, "while fleeing they glance back: a zombie behind is seen")
+    -- stopped after getting away: they turn to face where the zombie was, once
+    H.expect(count("faceF") == 1 and st(body).fwd[2] < -0.99, "stopped after fleeing: turns to face the zombie behind them")
+    F.scan(); F.update(body, other, d, T + 2000)
+    H.expect(count("faceF") == 1, "and turns only once per stop")
+    st(body).fwd = { 0, 1 }
     -- at the edge of their view: 3/4 of the range
     st(z1).x, st(z1).y = 75.5, 55.5 -- 25.5 tiles, about 79 degrees off centre
     local e = {}
@@ -2112,44 +2120,52 @@ end
     HN.RT.walk[rec.id] = nil
     ws = HN.RT.walkState(rec.id)
     st(body).fwd = { 0, 1 }
-    local zw = makeZombie(50.5, 59.5, 0)
+    local zw = makeZombie(50.5, 56.5, 0)
     sightBlocked = true
     H.clear()
     seconds(6)
-    H.expect(not H.logged("sees a zombie") and not H.logged("zombie%(s%)") and rec.goalX == nil, "zombie 9 tiles off behind a wall: nothing happens")
+    H.expect(not H.logged("sees a zombie") and not H.logged("zombie%(s%)") and rec.goalX == nil, "zombie 6 tiles off behind a wall: nothing happens")
     sightBlocked = false
     seconds(3)
-    H.expect(H.count(name .. " sees a zombie, 9 tiles away") == 1, "wall gone: sees a zombie, logged once")
+    H.expect(H.count(name .. " sees a zombie, 6 tiles away") == 1, "wall gone: sees a zombie, logged once")
     H.expect(H.count(name .. " walks away from 1 zombie%(s%)") == 1 and rec.goalY ~= nil and rec.goalY < 46, "standing about: walks away early, the other way")
-    H.expect(st(body).vars.HNRun ~= true, "one zombie 9 tiles off: a walk, not a run")
+    H.expect(st(body).vars.HNRun ~= true, "one zombie 6 tiles off: a walk, not a run")
     -- it comes close: run at once. It backs off: still running for 5 s, then a walk
     st(zw).y = 54.5
     seconds(2)
-    H.expect(st(body).vars.HNRun == true, "zombie within 5 tiles: runs at once")
-    st(zw).y = 59.5
+    H.expect(st(body).vars.HNRun ~= true, "zombie 4 tiles off: still a walk")
+    st(zw).y = 53.5
+    seconds(2)
+    H.expect(st(body).vars.HNRun == true, "zombie within 3 tiles: runs at once")
+    st(zw).y = 56.5
     seconds(3)
-    H.expect(st(body).vars.HNRun == true, "zombie back at 9 tiles: still running 3 s later (no flicker)")
+    H.expect(st(body).vars.HNRun == true, "zombie back at 6 tiles: still running 3 s later (no flicker)")
     seconds(5)
     H.expect(st(body).vars.HNRun == false, "after 5 s of that: back to a walk")
     -- two sides: run
     local zw2 = makeZombie(50.5, 42.5, 0)
     seconds(3)
-    H.expect(st(body).vars.HNRun == true, "known zombies on two sides: runs")
+    H.expect(st(body).vars.HNRun == false, "a second zombie 8 tiles off on the other side: too far to count as a side")
+    st(zw2).y = 45.5
+    seconds(3)
+    H.expect(st(body).vars.HNRun == true, "known zombies on two sides within 6 tiles: runs")
     clearZombies()
     H.clear()
     seconds(14)
     H.expect(H.logged(name .. " feels safe") and st(body).vars.HNRun == false and ws.fleeing == false, "nothing known for 10 s: calm, walking")
 
     -- walking somewhere: a seen zombie 9 tiles off is left alone; within 6 it isn't
+    HN.RT.walk[rec.id] = nil -- a fresh memory: the zombies above are still remembered for 20 s
+    ws = HN.RT.walkState(rec.id)
     HN.Walk.setGoal(rec, 50, 80, 0)
     st(body).fwd = { 0, 1 }
     local zg = makeZombie(59.5, 50.5 + 1, 0)
     H.clear()
     seconds(2) -- (short: the test body can't really walk, and gives up its goal after a few seconds)
     H.expect(H.logged("sees a zombie, 9 tiles away") and not H.logged("zombie%(s%)") and rec.goalX == 50, "walking somewhere, zombie 9 tiles off: seen, keeps going")
-    st(zg).x = 55.5
+    st(zg).x = 54.5
     seconds(3)
-    H.expect(H.logged("zombie%(s%) toward"), "walking somewhere, zombie within 6 tiles: leaves")
+    H.expect(H.logged("zombie%(s%) toward"), "walking somewhere, zombie within 5 tiles: leaves")
     clearZombies()
     seconds(14)
 

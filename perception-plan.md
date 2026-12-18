@@ -144,7 +144,7 @@ Stage 1 has one reaction: turn and look. The rest come in later stages.
 
 **Split in two (Joe's OK).** Parts of this design need things that don't exist yet.
 
-- **3a, built in v0.1.24: seeing.** Felt within 3 tiles; seen within 30 in front with a clear line, by the same light rules as the player; a clump counts as one; remembered 10 s; glance back while fleeing. They leave only for zombies they know about. Standing about they leave at 10 tiles, walking somewhere at 6. Pace is walk or run only: run when the nearest known zombie is within 5 tiles or known zombies stand on two sides within 10; pace comes down after 5 s. Same floor only. Debug "Zombie self-test".
+- **3a, built in v0.1.24: seeing.** Felt within 3 tiles; seen within 30 in front with a clear line, by the same light rules as the player; a clump counts as one; remembered 20 s; glance back while fleeing; when they stop after getting away they turn to face where the zombies were. They leave only for zombies they know about. Standing about they leave at 7 tiles, walking somewhere at 5. Pace is walk or run only: run when the nearest known zombie is within 3 tiles or known zombies stand on two sides within 6; pace comes down after 5 s. (Numbers retuned in v0.1.27 after Joe's test: 10, 6 and 5 were too jumpy, and 10 s of memory too short.) Same floor only. Debug "Zombie self-test".
 - **3b, waits for "zombies chase survivors":** how fast a zombie is closing and the time-to-reach rule, sprint (needs a sprint animation rule), telling sprinter zombies apart (not yet checked that Lua can read it), going round zombies instead of straight away, indoors counting as sides shut, zombies on other floors.
 
 The sections below are the full design; where 3a differs, the list above is what the game does today.
@@ -174,7 +174,7 @@ Same four checks as for the player, cheapest first: distance, floors, in front, 
 | Which zombies get looked at | The 4 nearest inside range, nearest first | The near ones decide what to do |
 | Clumps | Once one zombie is seen, every zombie within 4 tiles of it counts as seen with it | You see a group as a group. Plain math, no extra line checks |
 | Speed type | Read only for a zombie just seen | 1 game call, a handful per second at most |
-| Memory | A seen zombie or clump stays known for 10 s after it's out of view | So turning to run doesn't make them forget it |
+| Memory | A seen zombie or clump stays known for 20 s after it's out of view (10 s until v0.1.27) | So turning to run doesn't make them forget it |
 | While fleeing | They glance back: facing is ignored, walls still block | Someone running away knows what's behind them |
 | Crawlers | Count as half a zombie | Slow and low |
 

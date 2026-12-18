@@ -846,3 +846,32 @@ That first line of `onKeyPressed` matters for speed: it runs on every key you pr
 **What went wrong.** The test file hit a hard limit of Lua itself: one chunk of code can only have 200 named local things. The big test file is at that limit. So the window got its own small test file, which is tidier anyway. And a button that breaks used to still say "Last: (its name)" as if it had worked; now the status line says it failed.
 
 **Try it.** In `HN_TestWindow.lua`, add `{ "Say hello", "hello" },` to `Win.ROWS` and `hello = function() return "Hello!" end,` to `Win.ACTIONS`. Reload, press K: a new button, and the status line says `Last: Hello!`.
+
+---
+
+## 32. Tuning by feel: change the number, not the code (v0.1.27)
+
+**What we built.** After the first real test, survivors were too jumpy around zombies and seemed to forget one was near. Now they leave later, run later, remember longer, and turn to watch where the zombies were once they stop.
+
+**The idea: every "how much" has a name at the top of the file.** Three of the four changes were one number each:
+
+```lua
+Flee.RADIUS = 5           -- walking somewhere: a known zombie this close makes them leave
+Flee.IDLE_RADIUS = 7      -- standing about: they leave this early
+Flee.RUN_DIST = 3         -- nearest known zombie within this: run
+Flee.MEMORY_MS = 20000    -- a known spot lasts this long unseen
+```
+
+No rule was rewritten. This is why lesson 26 mattered: if `10` had been typed straight into the middle of the code in three places, "make them less jumpy" would have been a hunt.
+
+**The one real fix: looking back.** "They forget a zombie is near" was not the memory running out. A survivor walked 12 tiles away and stopped *with their back to the zombie*. Eyes are on the front (lesson 20), so they truly couldn't see it any more. The fix is what a person does: stop, turn round, watch.
+
+```lua
+if rec.goalX == nil and not st.zFaced then lookBack(body, st, now, x, y) end
+```
+
+`rec.goalX == nil` means "not walking anywhere". `st.zFaced` is a little flag so they turn once per stop, not every second.
+
+**What went wrong.** One test started failing after memory went from 10 s to 20 s. The test hadn't changed. An earlier part of it left a zombie in the survivor's memory, and with the longer memory it was still there when the next part began, so "sees a zombie" was never said a second time. Tests that share one survivor carry memories from one part to the next, just like the game. The fix was to give that part a fresh memory.
+
+**Try it.** Set `Flee.IDLE_RADIUS = 20` and place a zombie 15 tiles in front of a standing survivor with the test window. They'll walk off at once. Put it back to 7.

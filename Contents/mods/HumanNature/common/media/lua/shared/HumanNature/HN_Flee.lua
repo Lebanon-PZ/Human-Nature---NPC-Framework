@@ -9,16 +9,19 @@
 --    clear line. At the edge of their view only 3/4 of the range works.
 --  * A seen zombie leaves a "known spot" (x, y, time). Every zombie within 4 tiles of
 --    a known spot is known too: a clump is seen as a clump, with one line check.
---  * Memory: a known spot lasts 10 s. So turning away to leave doesn't make them
+--  * Memory: a known spot lasts 20 s. So turning away to leave doesn't make them
 --    forget what is behind them.
 --  * While fleeing they glance back: facing is ignored, walls still block.
+--  * When they stop after getting away they turn to face where the zombies were, so
+--    they keep watching instead of standing with their back to them (v0.1.27).
 --  * Zombies on other floors are not looked for yet (the old flee rule was the same).
 --
 -- Getting away:
---  * Standing about: they leave when a known zombie is within 10 tiles.
---    Walking somewhere: only when one is within 6 tiles.
---  * Pace: run when the nearest known zombie is within 5 tiles, or known zombies
---    stand on two or more sides within 10 tiles. Otherwise walk. Pace goes up at
+--  * Standing about: they leave when a known zombie is within 7 tiles.
+--    Walking somewhere: only when one is within 5 tiles.
+--    (v0.1.27, Joe's test: 10 and 6 were too jumpy, and so was running at 5.)
+--  * Pace: run when the nearest known zombie is within 3 tiles, or known zombies
+--    stand on two or more sides within 6 tiles. Otherwise walk. Pace goes up at
 --    once and comes down only after 5 s of "walk would do".
 --  * They go to a free spot about 12 tiles away from the known zombies. Once nothing
 --    known has been within 10 tiles for 10 s they go back to what they were doing.
@@ -59,8 +62,8 @@ local Sense = require "HumanNature/HN_Sense"
 local Flee = {}
 HN.Flee = Flee
 
-Flee.RADIUS = 6           -- walking somewhere: a known zombie this close makes them leave
-Flee.IDLE_RADIUS = 10     -- standing about: they leave this early
+Flee.RADIUS = 5           -- walking somewhere: a known zombie this close makes them leave
+Flee.IDLE_RADIUS = 7      -- standing about: they leave this early
 Flee.DIST = 12            -- flee this far
 Flee.CALM_RADIUS = 10     -- nothing known within this many tiles ...
 Flee.CALM_MS = 10000      -- ... for this long = calm again
@@ -68,7 +71,7 @@ Flee.REPLAN_MS = 4000     -- new flee spot at most this often
 Flee.SEE = 30             -- zombies further than this are not looked at
 Flee.FELT = 3             -- this close, known from any side with no line check
 Flee.CLUMP = 4            -- a zombie this near a known spot is known with it
-Flee.MEMORY_MS = 10000    -- a known spot lasts this long unseen
+Flee.MEMORY_MS = 20000    -- a known spot lasts this long unseen
 Flee.FRESH_MS = 2000      -- a zombie known this recently is not checked again
 Flee.SPOTS = 6            -- known spots kept per survivor
 Flee.LOOK_NEAR = 12       -- a zombie within this: look every pass
@@ -76,8 +79,9 @@ Flee.LOOK_NEAR_MS = 1000
 Flee.LOOK_FAR_MS = 2000
 Flee.PER_LOOK = 4         -- line checks per survivor per look
 Flee.PER_PASS = 40        -- line checks per watchdog pass, everyone together
-Flee.RUN_DIST = 5         -- nearest known zombie within this: run
+Flee.RUN_DIST = 3         -- nearest known zombie within this: run
 Flee.RUN_SIDES = 2        -- known zombies on this many sides (of 4): run
+Flee.SIDE_RADIUS = 6      -- ... counting only zombies this close
 Flee.PACE_DOWN_MS = 5000  -- run drops to a walk after this long of "walk would do"
 local SLACK = 100         -- ms; so "every 2 s" lands on every 2nd watchdog pass
 
@@ -280,6 +284,7 @@ end
 -- the nearest one's squared distance, and on how many sides (of 4) they stand.
 local function threats(st, now, x, y, z, radius)
     local r2, calm2 = radius * radius, Flee.CALM_RADIUS * Flee.CALM_RADIUS
+    local side2 = Flee.SIDE_RADIUS * Flee.SIDE_RADIUS
     local n, ax, ay, near, best = 0, 0, 0, 0, nil
     local qe, qw, qs, qn = 0, 0, 0, 0
     for i = 1, zn do
@@ -289,10 +294,12 @@ local function threats(st, now, x, y, z, radius)
             if d2 <= calm2 and Flee.knows(st, now, zx[i], zy[i], d2, Flee.MEMORY_MS) then
                 near = near + 1
                 if best == nil or d2 < best then best = d2 end
-                if dx * dx >= dy * dy then
-                    if dx < 0 then qe = 1 else qw = 1 end
-                else
-                    if dy < 0 then qs = 1 else qn = 1 end
+                if d2 <= side2 then
+                    if dx * dx >= dy * dy then
+                        if dx < 0 then qe = 1 else qw = 1 end
+                    else
+                        if dy < 0 then qs = 1 else qn = 1 end
+                    end
                 end
                 if d2 <= r2 then
                     n = n + 1
@@ -332,6 +339,22 @@ local function pace(body, st, now, run)
     end
 end
 
+-- Stopped after getting away: turn to face the freshest known spot, once per stop.
+-- Plain math, then 1 engine call.
+local function lookBack(body, st, now, x, y)
+    local k = st.zk
+    if k == nil then return end
+    local best = nil
+    for s = 1, Flee.SPOTS do
+        local t = k.t[s]
+        if t ~= nil and now - t <= Flee.MEMORY_MS and (best == nil or t > k.t[best]) then best = s end
+    end
+    if best == nil then return end
+    st.zFaced = true
+    local dx, dy = k.x[best] - x, k.y[best] - y
+    if dx * dx + dy * dy > 0.25 then body:faceLocationF(k.x[best], k.y[best]) end
+end
+
 local function fleeSpot(x, y, z, ax, ay)
     local len = math.sqrt(ax * ax + ay * ay)
     if len < 0.01 then
@@ -348,7 +371,7 @@ end
 
 -- A new body starts fresh: it knows of no zombies.
 function Flee.reset(st)
-    st.zLookAt, st.zAware = nil, false
+    st.zLookAt, st.zAware, st.zFaced = nil, false, nil
     st.fleeRun, st.paceDownAt = false, nil
     local k = st.zk
     if k ~= nil then
@@ -387,10 +410,12 @@ function Flee.update(body, rec, st, now)
         end
         st.fleeing = true
         st.fleeAt = now
+        st.zFaced = nil
         Walk.go(body, rec, st, fx, fy, z, nil, nil, "flee")
         return
     end
     if not st.fleeing then return end
+    if rec.goalX == nil and not st.zFaced then lookBack(body, st, now, x, y) end
     if near > 0 then
         st.calmSince = nil
         pace(body, st, now, Flee.wantRun(best, sides))
@@ -483,21 +508,21 @@ function Flee.selfTest(body, rec)
         return Flee.knows(tmp, now, x + 2, y, 4, Flee.MEMORY_MS) == true
             and Flee.knows(tmp, now, x + 5, y, 25, Flee.MEMORY_MS) == false, "2 tiles yes, 5 tiles no"
     end)
-    step("a seen zombie is remembered 10 s, and its clump with it", function()
+    step("a seen zombie is remembered 20 s, and its clump with it", function()
         local tmp = {}
         Flee.remember(tmp, now, x + 8, y)
         local a = Flee.knows(tmp, now + 5000, x + 8, y, 64, Flee.MEMORY_MS)
         local b = Flee.knows(tmp, now + 5000, x + 10, y, 100, Flee.MEMORY_MS)
         local c = Flee.knows(tmp, now + 5000, x + 15, y, 225, Flee.MEMORY_MS)
-        local d = Flee.knows(tmp, now + 11000, x + 8, y, 64, Flee.MEMORY_MS)
+        local d = Flee.knows(tmp, now + 21000, x + 8, y, 64, Flee.MEMORY_MS)
         return a and b and not c and not d,
             "after 5 s " .. tostring(a) .. ", 2 tiles from it " .. tostring(b) .. ", 7 tiles from it " ..
-            tostring(c) .. ", after 11 s " .. tostring(d)
+            tostring(c) .. ", after 21 s " .. tostring(d)
     end)
     step("pace: walk from one far zombie, run when close or on two sides", function()
-        local a, b, c = Flee.wantRun(64, 1), Flee.wantRun(16, 1), Flee.wantRun(64, 2)
+        local a, b, c = Flee.wantRun(64, 1), Flee.wantRun(6.25, 1), Flee.wantRun(64, 2)
         return a == false and b == true and c == true,
-            "8 tiles: run " .. tostring(a) .. "; 4 tiles: run " .. tostring(b) .. "; two sides: run " .. tostring(c)
+            "8 tiles: run " .. tostring(a) .. "; 2.5 tiles: run " .. tostring(b) .. "; two sides: run " .. tostring(c)
     end)
     step("the test zombie is removed", function()
         if zombie == nil then return true, "none was made" end

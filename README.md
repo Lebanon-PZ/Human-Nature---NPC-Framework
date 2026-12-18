@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.26)
+# Human Nature: Bootstrap 2 (v0.1.27)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -51,7 +51,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.26`
+- Loaded: `[HumanNature] loaded v0.1.27`
+- Calmer around zombies (v0.1.27, Joe's test of v0.1.24): standing survivors leave at 7 tiles (was 10), walking ones at 5 (was 6); they run within 3 tiles (was 5) or with zombies on two sides within 6 (was 10); a seen zombie is remembered 20 s (was 10); a survivor who stops after getting away turns to face where the zombies were. These replace the numbers in the v0.1.24 note below. Not verified in game.
 - Test window (v0.1.26): with Debug tools on, press K for a floating window with every test command as a button. Change the key in Options, Mods tab, "Human Nature". "Send nearest survivor to a tile" and "Make zombies on tiles" arm a tile cursor: click the ground (the zombie one stays armed; right-click stops). The right-click menu now has only "Open the test window", "Send nearest survivor here" and "Make a zombie here". A broken button logs `win.<name> failed, disabled for this session` once. Tests: `lua5.1 tests/test_testwindow.lua`. Not verified in game.
 - Make a zombie here (v0.1.25, debug menu on a right-clicked tile, or `HumanNature.zombieAt(x, y, z)`): one real zombie on that tile; `[HumanNature] made a zombie at x,y,z`.
 - Seeing zombies (v0.1.24): survivors react only to zombies they know about. Felt within 3 tiles from any side; seen within 30 tiles in front with a clear line (less in the dark, fog and rain; 3/4 at the edge of their view); a clump within 4 tiles of a seen zombie is known with it; remembered 10 s; while fleeing they glance back. Lines: `<name> sees a zombie, N tiles away` / `sees zombies, the nearest N tiles away`, `<name> no longer sees any zombies`, `<name> walks away from N zombie(s) toward x,y` or `runs from ...` (run: nearest within 5 tiles, or zombies on two sides within 10). Standing survivors leave at 10 tiles, walking ones at 6. Not verified in game.
