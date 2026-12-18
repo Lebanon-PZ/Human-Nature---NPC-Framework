@@ -140,7 +140,84 @@ Stage 1 has one reaction: turn and look. The rest come in later stages.
 6. **Sees other survivors.** Needed before groups and politics.
    Test: two survivors meet: both log the other, once.
 
+## Stage 3 design: zombies (written after v0.1.23, not built yet)
+
+### In very simple words
+
+- A survivor only knows about a zombie they have seen, felt close by, or (if Joe says yes) heard.
+- One or two slow zombies far off: no panic. They walk away. Running is for when it's close or there are many. Sprinting is for real danger and can't last.
+- They don't count every zombie. They look at the few nearest, and a clump standing together is seen as one clump.
+
+### What we learned first (read only, nothing copied)
+
+- Bandits Week One picks walk, run or sprint from how far the enemy is and how tired the body is. Lesson: pace is distance plus tiredness, decided when a move order is made, not every frame.
+- A-Life keeps its own list of which zombies are sprinters and caps that list. Lesson: read a zombie's speed only when it matters, and never keep a per-zombie table that can grow without limit.
+- Checked in the 42.23 game code: a zombie has a speed type (sprinter, fast shambler, shambler), a crawling flag and a "target" it is chasing. To check before building: which of these Lua can read (the speed type is a plain field, so it may need the walk-type animation variable instead).
+- The game has a player sprint animation. We have walk and run rules for our bodies; sprint needs one new rule file, same pattern as the run.
+
+### Seeing a zombie
+
+Same four checks as for the player, cheapest first: distance, floors, in front, line clear. Differences:
+
+| Thing | Rule | Why |
+| --- | --- | --- |
+| How far zombies matter | 30 tiles. Beyond that they are ignored | A zombie 50 m off is no danger, and it keeps the checks few |
+| Light | Zombies carry no light. Night 10 tiles, full moon 30, a zombie under a street light or in a lit room as by day | Same eyes, same rules |
+| Felt close | 3 tiles from any side, no line check | Shuffling and groaning right behind you |
+| Which zombies get looked at | The 4 nearest inside range, nearest first | The near ones decide what to do |
+| Clumps | Once one zombie is seen, every zombie within 4 tiles of it counts as seen with it | You see a group as a group. Plain math, no extra line checks |
+| Speed type | Read only for a zombie just seen | 1 game call, a handful per second at most |
+| Memory | A seen zombie or clump stays known for 10 s after it's out of view | So turning to run doesn't make them forget it |
+| While fleeing | They glance back: facing is ignored, walls still block | Someone running away knows what's behind them |
+| Crawlers | Count as half a zombie | Slow and low |
+
+### What they do: walk, run or sprint
+
+"Slow" is shamblers and fast shamblers. Distances are to the nearest known zombie. Counts are known zombies within 20 tiles.
+
+| What they know | Pace | What it looks like |
+| --- | --- | --- |
+| Zombies 20 to 30 tiles off, any number | Walk | Note it, carry on, don't walk toward them |
+| 1 or 2 slow, 8 to 20 tiles | Walk | Walk away or around. No panic |
+| 1 or 2 slow, under 8 tiles | Run | Short run until 12 tiles clear, then walk |
+| 3 to 7 slow (a pack), 12 to 20 tiles | Walk | Walk away now, before it's a problem |
+| 3 to 7 slow, under 12 tiles | Run | |
+| 8 or more (a horde), under 20 tiles | Run | Run as soon as it's seen |
+| 8 or more, under 6 tiles | Sprint | |
+| Any sprinter seen under 25 tiles | Sprint | Running doesn't outpace a sprinter |
+| Any zombie within 2 tiles (grab range) | Sprint | A burst to break away |
+| Zombies on three sides within 8 tiles | Sprint | Through the widest gap |
+
+Rules that go with the table:
+
+- **Sprint can't last.** A sprint is at most 10 s, then they can only run for the next 20 s. (Real tiredness comes later with needs; this is the stand-in.)
+- **No flicker.** Pace goes up at once. It comes down only after things have been better for 5 s.
+- **Calm again** as now: nothing known within 10 tiles for 10 s, then back to what they were doing.
+- **Where to go.** As now: away from the middle of the known zombies. New: only *known* zombies push them, so a zombie behind a wall doesn't.
+- Later, not this stage: fighting instead of fleeing, sneaking past zombies that haven't noticed anyone, brave and cowardly people using different numbers, zombies chasing and biting survivors.
+
+### How often it runs
+
+| Check | How often | Why that rate |
+| --- | --- | --- |
+| The shared zombie list | Once a second, as now. Adds nothing but keeping each zombie's handle beside its position | One pass over zombies, ever |
+| Pick the nearest 4 for one survivor | Plain math, once a second when a zombie is within 12 tiles, every 2 s for 12 to 30 tiles, never when none is within 30 | A zombie covers about a tile a second |
+| Line checks | At most 4 per survivor per look, and at most 40 in one pass for everyone; the rest wait a second, nearest danger first | The dear call. Caps the worst case whatever the horde size |
+| Speed type | Once per newly seen zombie | Only sprinters change the answer |
+| Pace choice | Only when what they know changes, and at most every 2 s | Think on change |
+| New flee spot | At most every 4 s, as now | |
+
+Survivors take turns as with player sight: half on odd seconds, half on even. A survivor with no zombie within 30 tiles costs one pass of plain math and no game calls.
+
+### Quick test for one person
+
+A debug "Zombie self-test", same pattern as the Sight self-test: it fakes each row of the pace table for the nearest survivor and prints OK or FAIL for each. By eye: spawn one zombie 15 tiles in front of a survivor (they walk away), then 10 zombies (they run), then stand a zombie behind a wall (nothing).
+
 ## Joe's calls (not settled, I won't decide these)
+
+- Stage 3: the numbers in the pace table (how many zombies and how close for walk, run, sprint).
+- Stage 3: sprint limit. Simple timer now (10 s sprint, then 20 s run only), or wait and build real tiredness first?
+- Stage 3: should one or two slow zombies far off really be walked away from, or do you want survivors jumpier than that?
 
 - The numbers in the Ranges table (set realistic on your ask, Dec 18). Say if any feels wrong in game.
 - Moonlight: should a bright moon let them see further at night than a dark one? Not in yet.
