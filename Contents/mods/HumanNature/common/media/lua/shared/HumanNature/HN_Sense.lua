@@ -36,6 +36,14 @@
 --        radius. Full light near it, fading to nothing at its edge (see
 --        LAMP_FADE). An outdoor lamp lights only a player who is outside; an indoor
 --        lamp only a player in the same room, so light never passes through walls.
+--  * A light shone on them (Joe, 2026-12-18, v0.1.20): when the sky is dark, a
+--    survivor with their back turned still notices a player whose held light lands
+--    on them. A beam (flashlight: isTorchCone) counts within 12 tiles when the
+--    survivor is inside the beam's cone (the player's facing against getTorchDot,
+--    0.5 to 0.75 in the item scripts). A light with no beam (lantern, lighter)
+--    counts within 5 tiles on any side. Walls still block it (the same line check).
+--    Call rate: asked only when the sky is dark, the player is within 12 tiles and
+--    the survivor is facing away: 1 engine call (is a light on?), 3 more when it is.
 --    Call rate: the light on a player is a fact about the player, not the watcher,
 --    so it is worked out once per player every 2 s and shared by every survivor.
 --    Only when the sky is dark and a survivor is within 20 tiles. The full list of
@@ -102,6 +110,8 @@ Sense.LAMP_SCAN_MS = 10000 -- the full light-source list is walked this often
 Sense.LAMP_SCAN_MOVE = 10 -- ... or once the player has moved this many tiles
 Sense.LAMP_KEEP = 30      -- lamps within this many tiles are kept for the 2 s check
 Sense.LAMP_FADE = 1.5     -- lamp light: 1.5 x (1 - distance / radius), capped at full
+Sense.BEAM = 12           -- a flashlight beam is felt on the back this far
+Sense.GLOW = 5            -- a held light with no beam (lantern) is felt this far
 Sense.WORLD_MS = 10000    -- light and weather are read this often, for everyone
 Sense.worldAt = nil       -- next shared light/weather read (ms)
 Sense.light = 1           -- last read: 1 day .. DARK_MIN night
@@ -284,6 +294,16 @@ function Sense.why(playerObj, unseen)
     return " (sight " .. HN.round(r) .. " tiles" .. string.gsub(parts, "^,", ":", 1) .. ")"
 end
 
+-- Is this player's held light landing on the spot (bx, by), d2 = squared distance?
+-- Called only at night for a player within BEAM tiles of a survivor facing away.
+function Sense.inBeam(playerObj, bx, by, d2)
+    if playerObj:getTorchStrength() <= 0 then return false end
+    if not playerObj:isTorchCone() then return d2 <= Sense.GLOW * Sense.GLOW end
+    local edge = playerObj:getTorchDot()
+    if edge == nil or edge <= 0 then edge = 0.5 end
+    return playerObj:getDotWithForwardDirection(bx, by) >= edge
+end
+
 -- A new body starts fresh: it has not seen anyone yet.
 function Sense.reset(st)
     st.senseAt = nil
@@ -314,7 +334,8 @@ function Sense.update(body, rec, st, now, P)
     local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
     local range2 = Sense.RANGE * Sense.RANGE
     local unseen = not st.seesPlayer
-    local seen, seenD2, closestD2 = nil, nil, nil
+    local seen, seenD2, closestD2, byBeam = nil, nil, nil, false
+    local beam2 = Sense.BEAM * Sense.BEAM
     for i = 1, P.n do
         local dz = math.floor(P.z[i]) - bz
         if dz >= -1 and dz <= 1 then
@@ -322,11 +343,18 @@ function Sense.update(body, rec, st, now, P)
             if d2 <= range2 then
                 if closestD2 == nil or d2 < closestD2 then closestD2 = d2 end
                 local r, near = Sense.limits(P.obj[i], unseen)
-                if d2 <= r * r and (seenD2 == nil or d2 < seenD2)
-                        and (d2 <= near * near or body:getDotWithForwardDirection(P.x[i], P.y[i]) >= Sense.CONE_DOT)
-                        and body:CanSee(P.obj[i]) then
+                local ok, beam = false, false
+                if d2 <= r * r and (seenD2 == nil or d2 < seenD2) then
+                    ok = d2 <= near * near or body:getDotWithForwardDirection(P.x[i], P.y[i]) >= Sense.CONE_DOT
+                    if not ok and Sense.light < 0.95 and d2 <= beam2 then
+                        -- back turned, but is a light being shone on them?
+                        beam = Sense.inBeam(P.obj[i], bx, by, d2)
+                        ok = beam
+                    end
+                end
+                if ok and body:CanSee(P.obj[i]) then
                     if not P.obj[i]:isInvisible() then
-                        seen, seenD2 = i, d2
+                        seen, seenD2, byBeam = i, d2, beam
                     elseif not toldInvisible then
                         -- v0.1.16: say why nothing happens instead of staying silent
                         toldInvisible = true
@@ -360,7 +388,9 @@ function Sense.update(body, rec, st, now, P)
             if st.fleeing then how = ", but keeps running"
             elseif not standing then how = ", but keeps walking"
             elseif not turned then how = "" end
-            note(P.obj[seen], Store.fullName(rec) .. " notices you, " .. HN.round(math.sqrt(seenD2)) ..
+            local what = " notices you, "
+            if byBeam then what = " notices your light on them, " end
+            note(P.obj[seen], Store.fullName(rec) .. what .. HN.round(math.sqrt(seenD2)) ..
                 " tiles away" .. how .. Sense.why(P.obj[seen], true))
         end
         return
@@ -428,6 +458,9 @@ function Sense.explain(body, rec, st, playerObj)
         return playerObj:getCurrentSquare():getLightLevel(playerObj:getPlayerNum())
     end)
     if okSq and raw ~= nil then out = out .. " (your square reads " .. math.floor(raw * 100 + 0.5) .. ")" end
+    local okB, inBeam = pcall(Sense.inBeam, playerObj, bx, by, d * d)
+    if not okB then out = out .. "; beam call FAILED"
+    else out = out .. "; your held light lands on them " .. tostring(inBeam and d <= Sense.BEAM) end
     local okP, pt, ps, pr, pl = pcall(Sense.litParts, playerObj, getTimestampMs())
     if okP then
         out = out .. "; light parts: held light " .. math.floor(pt * 100 + 0.5) .. ", square " ..

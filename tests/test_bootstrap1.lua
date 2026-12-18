@@ -319,6 +319,13 @@ local function placePlayer(x, y, z)
         isOutside = function() return playerOutside end,
         isSneaking = function() return playerSneaking end,
         getTorchStrength = function() bump("torch"); return playerTorch end,
+        isTorchCone = function() return playerCone end,
+        getTorchDot = function() return 0.66 end,
+        getDotWithForwardDirection = function(_, tx, ty)
+            local dx, dy = tx - x, ty - y
+            local len = math.sqrt(dx * dx + dy * dy)
+            return (dx * playerFwd[1] + dy * playerFwd[2]) / len
+        end,
         getPlayerNum = function() return 0 end,
         getCurrentSquare = function()
             return H.java("IsoGridSquare", {
@@ -333,6 +340,7 @@ local function placePlayer(x, y, z)
 end
 playerOutside, playerSneaking = true, false
 playerTorch, playerLight = 0, 0 -- held light strength, light level on the player's square
+playerCone, playerFwd = true, { 0, 1 } -- held light has a beam; the way the player faces
 playerRoom, playerPower = nil, true -- the room the player stands in (nil = outside), power there
 lampList = {}                       -- the cell's light sources (street lights, lamps)
 local function makeLamp(x, y, z, radius, active)
@@ -1593,6 +1601,41 @@ do
     seconds(6)
     H.expect(ws.seesPlayer == false, "night, light too weak to read by, 10 tiles: not noticed")
     playerLight = 0
+    -- a light shone on a survivor's back (Joe, Dec 18). Player 8 tiles north = behind.
+    fresh(50.5, 42.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "(night, 8 tiles behind, no light: not noticed)")
+    playerTorch, playerFwd = 0.8, { 0, 1 } -- beam on, pointing south at the survivor
+    S.resetLight()
+    seconds(3)
+    H.expect(H.count("notices your light on them, 8 tiles away and turns to look") == 1, "flashlight beam on their back: noticed, and they turn round")
+    H.expect(st(HN.RT.bodies[rec.id]).fwd[2] < -0.99, "(they face the player now)")
+    playerFwd = { 1, 0 } -- beam on but pointing east, away from the survivor
+    fresh(50.5, 42.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "beam pointing somewhere else: not noticed")
+    playerFwd = { 0, 1 }
+    sightBlocked = true
+    fresh(50.5, 42.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "beam with a wall in the way: not noticed")
+    sightBlocked = false
+    fresh(50.5, 36.5, 0) -- 14 tiles behind: past the 12 the beam is felt at
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "beam from 14 tiles behind: not noticed")
+    playerCone, playerFwd = false, { 1, 0 } -- a lantern: no beam, facing doesn't matter
+    fresh(50.5, 46.5, 0)
+    seconds(3)
+    H.expect(H.count("notices your light on them, 4 tiles away") == 1, "lantern 4 tiles behind: noticed")
+    fresh(50.5, 42.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "lantern 8 tiles behind: not noticed")
+    playerCone, playerFwd = true, { 0, 1 }
+    fresh(50.5, 42.5, 1) -- by day a beam on the back means nothing
+    calls.torch = 0
+    seconds(6)
+    H.expect(ws.seesPlayer == false and count("torch") == 0, "by day: a light on the back is not noticed, and never asked about")
+    playerTorch = 0
     -- lit areas (Joe's v0.1.18 test): street lights and room lights show you at night
     lamp.active = true
     fresh(50.5, 65.5, 0)

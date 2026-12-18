@@ -606,3 +606,28 @@ if litAt[k] ~= nil and now < litAt[k] then return litVal[k] end
 **What went wrong on the way.** I broke the code on purpose seven ways. Five were caught. One wasn't: removing the cache changed nothing in the tests, because my test had only one survivor looking. So the test wasn't testing the cache at all. I added the 40-lookers test, broke it again, and it failed. (The seventh break didn't change what the code does, so there was nothing to catch.)
 
 **Try it.** At night, stand under a street light 15 tiles in front of a survivor. Then run the debug Sight check and read `light parts: ... lamps N`.
+
+---
+
+## 25. One more way to say yes (v0.1.20)
+
+**What we built.** Your idea: shine a light on a survivor's back at night and they notice, and turn round.
+
+**The idea: an "or" for the facing check.** Until now, "is the player in front of me?" was a hard gate. Behind meant no. Now there's a second way through that gate:
+
+```lua
+ok = d2 <= near * near or body:getDotWithForwardDirection(P.x[i], P.y[i]) >= Sense.CONE_DOT
+if not ok and Sense.light < 0.95 and d2 <= beam2 then
+    -- back turned, but is a light being shone on them?
+    beam = Sense.inBeam(P.obj[i], bx, by, d2)
+    ok = beam
+end
+```
+
+The first line is the old rule. The `if` only runs when the old rule said no, it's dark, and you're close. So in the common cases (daytime, or you're in front) the new code costs nothing. Everything after the gate is unchanged: the wall check still runs, so a beam through a wall does nothing.
+
+**The same number, turned around.** "Is the survivor inside my beam?" is the same question as "is the player in front of the survivor?", asked from your side. Same game call, on the player this time, compared with the flashlight's own beam width, which the game stores on the item. I read the item files: flashlights are 0.5 to 0.75, so a narrow beam really is narrower here too.
+
+**Reuse a flag to change the words.** `beam` is remembered as `byBeam`, and the log line says `notices your light on them` instead of `notices you`. Cheap, and your log tells you which rule fired.
+
+**Try it.** At night, get behind a survivor, 8 tiles back, flashlight on, and turn your character away from them. Nothing. Turn to face them. They notice.
