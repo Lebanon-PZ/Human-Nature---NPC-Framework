@@ -8,7 +8,7 @@ Written for Human Nature v0.1.28. Design only, nothing built. Survivors can alre
 - So we do the hunting for the zombie: we decide it has noticed a survivor, and we keep pointing it at them, using the same push the game gives a zombie that hears a noise.
 - The zombie still walks, lurches, thumps doors and climbs windows by itself. We only tell it where to go.
 - When it reaches the survivor, we play the hit and work out the damage ourselves.
-- A zombie that is after a player is never touched. Players come first.
+- A zombie that is already after a player is left alone: the game is running that chase. Otherwise players and survivors are targeted the same.
 
 ## What we learned first (read only, nothing copied)
 
@@ -30,7 +30,7 @@ A zombie notices a survivor when all of these are true, checked cheapest first:
 
 | Check | Number | Cost |
 | --- | --- | --- |
-| It has no player target | | 1 game call, only for zombies already near a survivor |
+| It isn't already chasing a player | | 1 game call, only for zombies already near a survivor |
 | Close enough | 10 tiles by day, 6 at night (zombies see poorly; they mostly hear) | plain math, on the shared zombie list |
 | The survivor is in front of it, or within 3 tiles on any side | | 2 game calls per zombie, only when the first two passed |
 | Nothing in the way | the game's line check | 1 game call (the dear one), capped |
@@ -81,16 +81,19 @@ With no zombie near any survivor: nothing but the math that already runs.
 - Step 1 self-test button: makes a zombie, points it at the survivor, and checks after 3 s that it moved closer. That is the one fact the whole design rests on.
 - Step 2: a debug line per hit, and the survivor's health shown in the survivor list.
 
-## Your calls (I won't decide these)
+## Your calls
 
-1. **What does a zombie hit do?**
-   - Simple: each hit takes health; enough hits kill.
-   - TWD: a bite means infected. They carry on, get sick, die later and turn. A scratch might not infect.
-   - Both: health for the wound, plus a chance of infection.
-2. **What happens when a survivor dies?** A corpse with their things? Do they get back up as a zombie in their own clothes?
-3. **Can survivors be hurt before they can fight back?** Fighting isn't built. If hits are real from day one, a survivor who gets cornered just dies. Options: step 1 only (followed, never hurt) until fighting exists; or hits on but off by default behind a sandbox setting.
-4. **Players first?** I'd have zombies always prefer a player, and only go for a survivor when no player has their attention. Say if you want it even.
-5. **The numbers:** notice at 10 tiles by day and 6 at night, give up after 10 s or 20 tiles, 8 per survivor, 40 in all.
+Settled (Joe):
+
+- **What a hit does: the same as the game does to a player.** A bite always infects. A scratch or a laceration infects by chance. Joe remembers the scratch chance as about 12%; the exact chances will be read from the game's own code when this is built, so survivors and players get the same odds.
+- **Death: they turn.** An infected survivor who dies gets back up as a zombie, following the same sandbox settings that decide it for the player: how the infection spreads (Transmission), how long it takes to kill (Mortality) and how long until they rise (Reanimate). If the world is set to "no infection", survivors don't get infected either.
+- **Players and survivors are targeted equally.** No preference. A zombie goes for whichever it notices. One rule stays, for safety: we never pull a zombie off a player it is already chasing, because the game itself is running that chase.
+- **Sprinters come after chasing** (see perception-plan.md).
+
+Still open:
+
+- **When do bites switch on?** Survivors can't fight yet. Once zombies can bite, a survivor who gets caught can only run; if they're cornered they will be bitten, die and turn. Choices: bites on as soon as they're built; or followed-but-never-bitten until survivors can fight; or a sandbox setting so you can flip it.
+- **The numbers:** notice at 10 tiles by day and 6 at night, give up after 10 s or 20 tiles, 8 per survivor, 40 in all.
 
 ## Order I'd build in
 
