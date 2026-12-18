@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.14)
+# Human Nature: Bootstrap 2 (v0.1.15)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -8,6 +8,7 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 - It walks to the near side of the nearest closed, unlocked door within 8 tiles, opens it, then walks through to the far side. With no door nearby it walks 4-6 tiles to an open spot. A walk that stalls looks for a closed door toward its goal within 6 tiles and goes via that.
 - Windows are handled like doors: walk to the near side, open it, walk on; the body climbs through by itself. Low fences: the body climbs them by itself while walking. Stairs: for a goal on another floor it walks to the stairs first.
 - A zombie within 6 tiles makes a survivor walk about 12 tiles the other way; after 10 s with nothing within 10 tiles it goes back to what it was doing. It runs while fleeing.
+- Perception stage 1 (v0.1.15, perception-plan.md): a survivor notices you when you are within 20 tiles, on their floor or one up or down, in front of them (or within 3 tiles on any side), and nothing blocks the line between you. A standing survivor turns to look and keeps watching as you move; a walking or running one notices but keeps going. Not verified in game yet.
 - Survivors look and sound human: human skin, the player's own idle, walk and run animations (our rule files in media/AnimSets/zombie, matched only by the HumanNature tag), and no zombie groans (their voice is pointed at a name with no sound).
 - Bodies are built as soon as the world is running. The one exception is the mod Spawn Selector: in a new game it removes every zombie near the player while its spawn picker is open and for 15 s after you arrive, so bodies wait until then (plus 3 s). A spawn in that window makes the person at once; the body appears when the clearing is over.
 - The person lives in one global ModData root, `HumanNature`, schema 1. No ModData is written on the body.
@@ -44,10 +45,12 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Debug menu | once per right-click | returns at once when debug is off |
 | Load log | once a real minute, debug only | passes per minute and slowest pass |
 | Room-and-door map | only when a survivor needs a building (from route map step 2 on) or on the debug command; never at load or per walk order; a few rooms per brain pass while one waits | room edges only, once per building per session |
+| Seeing the player | rides on the watchdog: per survivor with a body, every pass (about 1 s) while a player is within 12 tiles and unseen, every 2 s when seen, beyond 12 tiles, or nobody in range; survivors take turns | plain math first; at most 1 facing call and 1 line check per look; a turn only when the player moved half a tile; a log line only on a change |
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.14`
+- Loaded: `[HumanNature] loaded v0.1.15`
+- Sight (v0.1.15): `[HumanNature] <name> notices you, N tiles away and turns to look` (or `, but keeps walking` / `, but keeps running`); `[HumanNature] <name> loses sight of you` after 5 s unseen. In debug mode the same text shows over your character.
 - Running: `[HumanNature] running (single player, debug tools true)`
 - Spawn: `[HumanNature] spawned <name> (n1, ...) at x,y,z; walking via x,y through the door at ...`
 - Spawn while Spawn Selector clears zombies: `[HumanNature] Spawn Selector is clearing zombies near your new spawn; <name>'s body is built in N s`

@@ -462,3 +462,42 @@ end
 **A second bug hiding in the map.** The game's room ids are huge whole numbers, bigger than a Lua number can hold exactly (your log showed a building id as `1.0696229503631392E16`). Two rooms could round to the same number and be mixed up. The game also gives the id as text (`getIDString()`), which is exact, so the map uses that as its key now. Lesson: a Lua number is only exact up to about 9 million billion.
 
 **Try it.** Send a survivor into a room, close them in, and send them to the next room. The console should say `plans a way with 2 stops: window ..., then window ...`. Change `Walk.COST_GLASS` from 6 to 0 in HN_Walk.lua and see if they pick a different window.
+
+---
+
+## 20. Cheap checks first, and only speak on a change (v0.1.15)
+
+**What we built.** Eyes. A survivor now notices you and turns to look. It's stage 1 of `perception-plan.md`, in a new file, `HN_Sense.lua`.
+
+**The idea: put the cheap questions first.** Asking the game "is there a wall between these two?" is the dear question: the game walks the line square by square. So we ask three cheap questions first, and stop at the first "no":
+
+```lua
+if (seenD2 == nil or d2 < seenD2)
+        and (d2 <= near2 or body:getDotWithForwardDirection(P.x[i], P.y[i]) >= Sense.CONE_DOT)
+        and not P.obj[i]:isInvisible()
+        and body:CanSee(P.obj[i]) then
+    seen, seenD2 = i, d2
+end
+```
+
+Lua reads `and` left to right and stops as soon as one part is false. That's called short-circuit. So `body:CanSee(...)`, the dear one at the end, only runs when everything before it said yes: close enough, in front, not invisible. A player behind the survivor never costs a line check at all. The order of an `and` chain is a speed choice.
+
+**"In front" is one number.** `getDotWithForwardDirection` gives 1 when you're dead ahead, 0 when you're exactly to the side, and -1 when you're right behind. "Front half" is just `>= 0`. Change `Sense.CONE_DOT` to 0.5 and the survivor only sees a narrower cone ahead.
+
+**Each survivor keeps their own alarm clock.** The watchdog calls `Sense.update` about once a second for everyone, but the first thing it does is this:
+
+```lua
+elseif now < st.senseAt then
+    return
+end
+```
+
+`st.senseAt` is "don't look again before this time". After a look, the survivor sets it: 1 second if you're near and unseen, 2 seconds if you're far or already seen. So most calls are one number compare and nothing else. And half of new survivors start one pass late, so forty of them don't all look in the same pass.
+
+**Only speak on a change.** `st.seesPlayer` remembers the last answer. A log line is written only when the answer flips: not seen to seen (`notices you`), or seen to not seen for 5 full seconds (`loses sight of you`). The 5 seconds stop the log flickering when you step behind a doorframe and out again.
+
+**What went wrong.** Nothing broke this time, so I broke it on purpose, eight ways, on a scratch copy: let it see behind, see through floors, see an invisible player, forget at once, look every pass, turn while walking, skip taking turns, keep old memory on a new body. Each one made a test fail. A test that can't fail proves nothing. One of the eight didn't change the file at first (the file uses Windows line ends and my swap missed), and the tell was that the fail count didn't move. Always check the break landed.
+
+**Not checked in game yet.** The tests fake the game. Whether the body turns smoothly, and whether 20 tiles feels right, only your game can say.
+
+**Try it.** In `HN_Sense.lua`, change `Sense.NEAR = 3` to `Sense.NEAR = 0`. Now you can walk right up behind a survivor and they never notice. Put it back to 3 after.

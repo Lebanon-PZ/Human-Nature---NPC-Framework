@@ -1,0 +1,88 @@
+# Perception plan: what a survivor sees and hears
+
+Written 2026-12-17 for Human Nature v0.1.15. Pathfinding is in (v0.1.14). This is the next system: survivors notice the player, zombies and noise, and react.
+
+## In very simple words
+
+- A survivor has eyes on the front of their head. They see what is in front of them, not behind.
+- Walls block eyes. No seeing through walls.
+- Far things are not seen. Close things are felt even from behind (footsteps).
+- They look about once a second, not all the time. If nobody is near, they hardly look at all.
+- They only *think* when something changes: "I see you now" or "I lost you". In between, nothing runs.
+- Ears come later: a loud noise tells them where to look.
+
+## What we learned first (read only, nothing copied)
+
+- Superb Survivors gives every survivor a full look-around over all nearby characters on its own timer. It is the known slow part of that mod. Lesson: never scan the world per survivor.
+- ProjectSurvivors and Bandits Week One ask the game one question per pair, "is the line between these two blocked?", and only after a cheap distance check. Lesson: distance first, the line check last.
+- A-Life listens to the game's own noise event and keeps just the newest noise (place, loudness, time). Each survivor reads that one note when it next thinks. Lesson: hearing costs almost nothing if the noise is written down once and shared.
+- Checked in the 42.23 game code: the game's "can see" for a body is only a straight line check through walls and doors. It has no "facing" and no "darkness". We add those ourselves with plain math.
+
+## Sight
+
+A survivor sees a target when all of these are true. They are checked cheapest first, and the first "no" stops the check.
+
+| Order | Check | Number | Cost |
+| --- | --- | --- | --- |
+| 1 | Close enough | 20 tiles | plain math |
+| 2 | Floors | same floor, or one up or down | plain math |
+| 3 | In front (front half), or very close | 3 tiles = noticed from any side | 1 game call |
+| 4 | Nothing in the way | the game's line check | 1 game call (the dear one) |
+
+Later stages change the numbers, not the order: dark, rain and fog shorten the 20 tiles; sneaking shortens it and the 3-tile "felt" ring.
+
+## Hearing (later stage)
+
+- The game already tells mods about every noise zombies can hear (shots, alarms, smashed glass, shouts): place, how far it carries, how loud.
+- We write down only the newest few noises in one shared list. Survivors don't listen one by one.
+- A survivor hears a noise if they stand inside how far it carries. Walls don't block sound, they just make it "somewhere over there".
+- To verify at that stage: exactly what the noise event hands us in 42.23 (A-Life uses it on 42.20; not yet checked in the 42.23 code).
+
+## How often things run (call rates)
+
+Everything rides on the watchdog that already runs about once a second. No new loop, nothing per frame.
+
+| Check | How often | Why that rate |
+| --- | --- | --- |
+| Is a player within 20 tiles (plain math) | at most once a second per survivor with a body; every 2 s when no player is in range | Walking speed is about 1 tile a second, so nothing changes faster |
+| Facing check (1 game call) | only when a player is in range, at most once a second | Skipped for everyone far away |
+| Line check (1 game call) | only when in range and in front: once a second within 12 tiles, every 2 s beyond 12 tiles, every 2 s once seen | The dear call. Far targets change slowly; a seen target only needs "still there?" |
+| Turn to look (1 game call) | only when the survivor stands still and the player moved more than half a tile since the last turn | Think only on change |
+| Log line | only on change: noticed, lost sight | Lost sight waits 5 s unseen, so the log can't flicker |
+| Staggering | survivors take turns: half start on odd seconds, half on even | 40 survivors never all check in the same pass |
+| Zombies (stage 3) | reuses the one shared zombie list HN_Flee already makes once a second | No second pass over zombies, ever |
+| Noises (stage 4) | zero until a noise happens; then one small note per noise, read on the survivor's next turn | Events, not polling |
+
+Worst case, 40 survivors with bodies all near the player: about 20 to 40 line checks a second in total. With nobody near: plain math only.
+
+Survivors with no body (far away, on paper) don't see or hear anything. They cost nothing.
+
+## How a survivor reacts
+
+Stage 1 has one reaction: turn and look. The rest come in later stages.
+
+- **Calm**: nothing noticed.
+- **Noticed**: turns to face the player and keeps watching while standing still. A walking or fleeing survivor notices too, but keeps going.
+- Later: **curious** (go and look at a noise), **wary** (zombies seen far off: keep distance), **alert** (danger close: flee, the code we already have).
+
+## Stages (each has an in-game test)
+
+1. **Notices the player and turns to look, logged.** (v0.1.15, built)
+   Test: spawn a survivor, wait for them to stop. Walk up from the front: `notices you`. Walk away past 20 tiles or behind a wall for 5 s: `loses sight of you`. Sneak up from behind: nothing until 3 tiles.
+2. **Fair sight.** Dark, weather and sneaking shorten sight. Remembers where they last saw you.
+   Test: same walk at night and crouched; the notice distance is shorter and logged.
+3. **Sees zombies.** Uses the shared zombie list; flees only from zombies they can see or that are very close, and logs zombies seen far off.
+   Test: zombie behind a wall: no flee. Zombie in view at 10 tiles: `sees a zombie`.
+4. **Hears noise.** Turns toward a shot, alarm or smashed window and remembers the spot.
+   Test: fire a gun 15 tiles behind a survivor: they turn to it, `hears a noise`.
+5. **Reactions.** Calm, curious, wary, alert: go look at a noise, back away from a horde, stop looking after a while.
+   Test: one debug line per change of mood, and the survivor acts it out.
+6. **Sees other survivors.** Needed before groups and politics.
+   Test: two survivors meet: both log the other, once.
+
+## Joe's calls (not settled, I won't decide these)
+
+- The numbers: 20 tiles of sight, front half, 3-tile "felt" ring, 5 s to lose sight. Say if any feels wrong in game.
+- What should a stranger do when they notice you: watch, greet, hide, warn you off? (Stage 5, ties into relations.)
+- Should a flashlight or a campfire at night make you easier to see? (Stage 2.)
+- Should survivors flee from zombies they can't see but can hear? (Stage 3.)

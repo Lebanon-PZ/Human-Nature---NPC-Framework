@@ -214,6 +214,22 @@ local function makeZombie(x, y, z)
             if s.path then return "PathFindState" end return "ZombieIdleState" end,
         getVariableString = function(_, n) return s.vars[n] end,
         faceLocation = function(_, fx, fy) s.faced = { fx, fy }; return true end,
+        -- perception (HN_Sense). The body faces south (+y) until turned, like createZombie(.., S).
+        faceLocationF = function(_, fx, fy)
+            bump("faceF")
+            local dx, dy = fx - s.x, fy - s.y
+            local len = math.sqrt(dx * dx + dy * dy)
+            s.fwd = { dx / len, dy / len }
+            return true
+        end,
+        getDotWithForwardDirection = function(_, tx, ty)
+            bump("dot")
+            local dx, dy = tx - s.x, ty - s.y
+            local len = math.sqrt(dx * dx + dy * dy)
+            local f = s.fwd or { 0, 1 }
+            return (dx * f[1] + dy * f[2]) / len
+        end,
+        CanSee = function() bump("CanSee"); return not sightBlocked end,
         getPathFindBehavior2 = function()
             bump("getPathFindBehavior2")
             return H.java("PathFindBehavior2", {
@@ -287,10 +303,13 @@ local function serialize(v)
 end
 
 local player
-local function placePlayer(x, y)
+sightBlocked = false      -- true = a wall between every body and the player
+playerInvisible = false   -- debug invisible
+local function placePlayer(x, y, z)
     player = H.java("IsoPlayer", {
-        getX = function() return x end, getY = function() return y end, getZ = function() return 0 end,
+        getX = function() return x end, getY = function() return y end, getZ = function() return z or 0 end,
         isDead = function() return false end,
+        isInvisible = function() return playerInvisible end,
     })
 end
 function getSpecificPlayer() return player end
@@ -309,7 +328,7 @@ function zpopSpawnTimeToZero() bump("zpop") end
 SandboxVars = { Zombies = 6, HumanNature = { Enabled = true, Debug = true } }
 
 local MODS = { "HumanNature/HN_Core", "HumanNature/HN_Store", "HumanNature/HN_Look",
-               "HumanNature/HN_Body", "HumanNature/HN_Move", "HumanNature/HN_RouteMap", "HumanNature/HN_Walk", "HumanNature/HN_Runtime",
+               "HumanNature/HN_Body", "HumanNature/HN_Move", "HumanNature/HN_RouteMap", "HumanNature/HN_Walk", "HumanNature/HN_Sense", "HumanNature/HN_Runtime",
                "HumanNature/HN_Tests" }
 local function startSession()
     for k in pairs(handlers) do handlers[k] = nil end
@@ -1308,5 +1327,125 @@ H.expect(HN.RT.guardLeft(getTimestampMs()) == 0, "no Spawn Selector: bodies are 
 SpawnSelectorUI = { instance = {} }
 H.expect(HN.RT.guardLeft(getTimestampMs()) > 0, "Spawn Selector picker open: bodies wait")
 SpawnSelectorUI = nil
+
+---------------------------------------------------------------------------
+-- 12. Perception stage 1: notices the player and turns to look (HN_Sense)
+---------------------------------------------------------------------------
+do
+    SpawnSelectorUI, SpawnSelector = nil, nil
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(50.5, 58.5) -- 8 tiles south of the survivor: in front of it
+    HN = startSession()
+    local S = HN.Sense
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec)
+    HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    HN.Store.add(rec)
+    H.clear()
+    calls.faceF, calls.dot, calls.CanSee = 0, 0, 0
+    local body = HN.RT.buildBody(rec, true)
+    local ws = HN.RT.walkState(rec.id)
+    seconds(3)
+    H.expect(H.count("notices you, 8 tiles away and turns to look") == 1, "player in front within range: noticed, logged once")
+    H.expect(count("faceF") == 1 and st(body).fwd[2] > 0.99, "the survivor turned to face the player")
+    H.expect(ws.seesPlayer == true, "state says it sees the player")
+
+    -- seen: checked every 2 s, nothing new logged, no new turn while the player stands still
+    H.clear()
+    calls.faceF, calls.dot, calls.CanSee = 0, 0, 0
+    seconds(10)
+    H.expect(count("CanSee") >= 4 and count("CanSee") <= 6, "a seen player costs one line check every 2 s (" .. count("CanSee") .. " in 10 s)")
+    H.expect(H.count("notices you") == 0 and count("faceF") == 0, "no new line and no new turn while nothing changes")
+
+    -- the player moves: the standing survivor keeps watching
+    placePlayer(54.5, 55.5)
+    seconds(3)
+    H.expect(count("faceF") == 1 and st(body).fwd[1] > 0.5, "player moved: the survivor turns to keep watching")
+
+    -- a wall: sight is lost only after 5 s unseen, and logged once
+    H.clear()
+    sightBlocked = true
+    seconds(3)
+    H.expect(H.count("loses sight") == 0 and ws.seesPlayer == true, "3 s behind a wall: not lost yet (no flicker)")
+    seconds(5)
+    H.expect(H.count("loses sight of you") == 1 and ws.seesPlayer == false, "lost sight after 5 s unseen, logged once")
+    seconds(6)
+    H.expect(H.count("loses sight") == 1 and H.count("notices you") == 0, "behind a wall: not noticed, nothing more logged")
+    sightBlocked = false
+    seconds(2)
+    H.expect(H.count("notices you") == 1, "wall gone: noticed again")
+
+    -- behind the survivor and more than 3 tiles away: not noticed, and no line check at all
+    st(body).fwd = { 0, 1 }
+    placePlayer(50.5, 42.5)
+    S.reset(ws)
+    H.clear()
+    calls.faceF, calls.dot, calls.CanSee = 0, 0, 0
+    seconds(8)
+    H.expect(H.count("notices you") == 0 and ws.seesPlayer == false, "player 8 tiles behind: not noticed")
+    H.expect(count("CanSee") == 0 and count("dot") >= 4, "behind: the facing check stops it before the line check")
+    -- behind but within 3 tiles: felt
+    placePlayer(50.5, 48.5)
+    seconds(2)
+    H.expect(H.count("notices you, 2 tiles away and turns to look") == 1 and st(body).fwd[2] < -0.99,
+        "player 2 tiles behind: noticed anyway, and the survivor turns round")
+
+    -- out of range: plain math only, every 2 s
+    placePlayer(50.5, 75.5)
+    seconds(8) -- loses sight first
+    H.clear()
+    calls.faceF, calls.dot, calls.CanSee = 0, 0, 0
+    seconds(10)
+    H.expect(count("CanSee") == 0 and count("dot") == 0 and count("faceF") == 0, "player 25 tiles away: no engine sight calls at all")
+    H.expect(HN.RT.bodies[rec.id] == body, "(the body is still there at 25 tiles)")
+
+    -- another floor, and a debug-invisible player
+    placePlayer(50.5, 55.5, 2)
+    st(body).fwd = { 0, 1 }
+    seconds(4)
+    H.expect(ws.seesPlayer == false and count("CanSee") == 0, "player two floors up: not noticed, no line check")
+    placePlayer(50.5, 55.5)
+    playerInvisible = true
+    seconds(4)
+    H.expect(ws.seesPlayer == false and count("CanSee") == 0, "invisible player: not noticed, no line check")
+    playerInvisible = false
+    seconds(2)
+    H.expect(ws.seesPlayer == true, "visible again: noticed")
+
+    -- a walking or running survivor notices but does not turn (direct calls)
+    local P = { n = 1, x = { 50.5 }, y = { 55.5 }, z = { 0 }, obj = { player } }
+    local w1 = { senseAt = 0, fleeing = true }
+    H.clear()
+    calls.faceF = 0
+    S.update(body, rec, w1, 1000, P)
+    H.expect(H.count("notices you, 5 tiles away, but keeps running") == 1 and count("faceF") == 0, "running: notices, does not turn")
+    local walker = { id = "w", first = "Wil", last = "Ker", goalX = 80, goalY = 80, goalZ = 0 }
+    local w2 = { senseAt = 0 }
+    S.update(body, walker, w2, 1000, P)
+    H.expect(H.count("Wil Ker notices you, 5 tiles away, but keeps walking") == 1 and count("faceF") == 0, "walking: notices, does not turn")
+    walker.goalX = nil
+    S.update(body, walker, w2, 4000, P)
+    H.expect(count("faceF") == 1 and H.count("notices you") == 2, "once it stops it turns to look, with no second line")
+
+    -- taking turns: of two new survivors, one looks now and one a pass later
+    calls.CanSee = 0
+    local a, b = {}, {}
+    S.update(body, walker, a, 5000, P)
+    S.update(body, walker, b, 5000, P)
+    H.expect(count("CanSee") == 1, "two new survivors in one pass: only one looks (staggered)")
+    S.update(body, walker, a, 6000, P)
+    S.update(body, walker, b, 6000, P)
+    H.expect(count("CanSee") == 2 and a.seesPlayer == true and b.seesPlayer == true, "the other looks one pass later")
+
+    -- a rebuilt body starts fresh (save removes bodies; the watchdog rebuilds them)
+    H.clear()
+    fire("OnSave")
+    seconds(4)
+    H.expect(HN.RT.bodies[rec.id] ~= nil and HN.RT.bodies[rec.id] ~= body and H.count("notices you") == 1,
+        "after a save the new body notices the player afresh, once")
+    H.expect(H.count("sense%.update failed") == 0 and count("BODY_MODDATA") == 0, "no sight error, no ModData on bodies")
+end
 
 H.done()

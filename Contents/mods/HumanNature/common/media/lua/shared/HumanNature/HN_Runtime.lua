@@ -27,6 +27,8 @@
 --    hostile zombie in the NPC's clothes; A-Life's watchdog guards the same way.
 --  * Fleeing (HN_Flee): one shared zombie scan per watchdog pass while any body is out,
 --    then a cheap per-NPC check in Lua.
+--  * Seeing the player (HN_Sense): called once per watchdog pass for each body; each
+--    survivor's own timer lets the real check run every 1 or 2 s (see HN_Sense.lua).
 --  * OnSave / OnPostSave: once per save. OnSave runs before the game writes the map and
 --    global ModData (GameWindow.save), so bodies are removed first and the save holds
 --    only records. The watchdog rebuilds them within a second afterwards.
@@ -40,6 +42,7 @@ local Walk = require "HumanNature/HN_Walk"
 local Flee = require "HumanNature/HN_Flee"
 local Move = require "HumanNature/HN_Move"
 local RouteMap = require "HumanNature/HN_RouteMap"
+local Sense = require "HumanNature/HN_Sense"
 
 local RT = {}
 HN.RT = RT
@@ -133,6 +136,9 @@ local loadPasses, loadSlowest, loadSince = 0, 0, 0
 -- Local players, reused every watchdog pass (no new tables).
 local px, py, pz = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
 local pCount = 0
+-- The same players for HN_Sense: positions plus the player objects (for the line
+-- check). One table made at load and reused; n is set by readPlayers.
+local players = { n = 0, x = px, y = py, z = pz, obj = {} }
 
 local function readPlayers()
     pCount = 0
@@ -144,8 +150,10 @@ local function readPlayers()
             px[pCount] = p:getX()
             py[pCount] = p:getY()
             pz[pCount] = p:getZ()
+            players.obj[pCount] = p
         end
     end
+    players.n = pCount
 end
 
 local function nearestPlayerD2(x, y)
@@ -258,6 +266,7 @@ function RT.buildBodyTimed(rec, isNew)
     RT.bodies[rec.id] = body
     RT.builtAt[rec.id] = getTimestampMs()
     local st = RT.walkState(rec.id)
+    Sense.reset(st) -- a new body has not seen anyone yet
     if rec.goalX ~= nil then Walk.resume(body, rec, st) end
     return body
 end
@@ -349,6 +358,7 @@ local function watchdog()
                 else
                     local st = RT.walkState(id)
                     if anyBody then HN.tryOnce("flee.update", Flee.update, body, rec, st, now) end
+                    HN.tryOnce("sense.update", Sense.update, body, rec, st, now, players)
                     if rec.goalX ~= nil then
                         local t0 = getTimestampMs()
                         Walk.progress(body, rec, st)
