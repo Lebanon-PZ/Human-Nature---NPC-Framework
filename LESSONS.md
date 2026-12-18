@@ -631,3 +631,31 @@ The first line is the old rule. The `if` only runs when the old rule said no, it
 **Reuse a flag to change the words.** `beam` is remembered as `byBeam`, and the log line says `notices your light on them` instead of `notices you`. Cheap, and your log tells you which rule fired.
 
 **Try it.** At night, get behind a survivor, 8 tiles back, flashlight on, and turn your character away from them. Nothing. Turn to face them. They notice.
+
+---
+
+## 26. Numbers live in one place (v0.1.21)
+
+**What we built.** You said a tile is about a metre, so be realistic. The old numbers were a guess that felt "gamey": 20 tiles by day. A real person spots someone standing in the open far past 20 metres. Now it's 40 by day (that's as far as a survivor has a body at all), 10 on an unlit night, 16 in thick fog, 30 in heavy rain. All of them are in a table in `perception-plan.md`.
+
+**The idea: named numbers at the top of the file.** Every one of these lives in one line at the top of `HN_Sense.lua`:
+
+```lua
+Sense.RANGE = 40          -- tiles a survivor can see on a clear day, looking that way
+Sense.DARK_MIN = 0.25     -- sight at full night, as a share of daytime sight (10 tiles)
+```
+
+The code below never says `40` or `0.25`. It says `Sense.RANGE` and `Sense.DARK_MIN`. So this whole retune was a handful of one-line edits, and no logic changed. A bare number buried in the code is called a magic number: nobody knows what it means, and you have to hunt for every copy.
+
+**The corner of the eye.** One new rule. Straight ahead you get the full range. Out to the side, past about 60 degrees, you get half:
+
+```lua
+ok = dot >= Sense.SIDE_DOT
+    or (dot >= Sense.CONE_DOT and d2 <= r * r * Sense.SIDE * Sense.SIDE)
+```
+
+`dot` is that "how far in front" number from lesson 20: 1 dead ahead, 0 at the side. Above 0.5 is the middle of their view. Between 0 and 0.5 only counts if you're within half the range. (It's `r * r` because `d2` is distance squared: comparing squares skips a square root.)
+
+**What went wrong.** Changing the numbers would have broken about fifty tests that said things like "25 tiles away is out of range". Those tests are about *rules* (behind means unseen, walls block, sneaking helps), not about 20 versus 40. So the rule tests now set their own fixed numbers first, and a separate small set checks the real shipped numbers against the plan's table. Next time a number changes, one test changes.
+
+**Try it.** By day, stand 30 tiles straight in front of a survivor: noticed. Now stand 30 tiles away but well off to their side: nothing, until you're within 20.

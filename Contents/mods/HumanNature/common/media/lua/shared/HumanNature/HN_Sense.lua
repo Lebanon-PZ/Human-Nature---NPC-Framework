@@ -3,15 +3,15 @@
 -- sneaking shorten how far a survivor sees, and they remember where they last saw you.
 --
 -- Stage 2 rules:
---  * How far = 20 tiles x light x weather x sneak, never under 4 tiles.
---    light:   full day 1.0, full night 0.4 (ClimateManager.getDayLightStrength)
---    weather: fog takes up to 60%, rain up to 30%, only for a player who is outside
---    sneak:   0.6, and the "felt" ring shrinks from 3 tiles to 1.5. Only while the
+--  * How far = 40 tiles x light x weather x sneak, never under 3 tiles.
+--    light:   full day 1.0, full night 0.25 (ClimateManager.getDayLightStrength)
+--    weather: fog takes up to 60%, rain up to 25%, only for a player who is outside
+--    sneak:   0.7, and the "felt" ring shrinks from 3 tiles to 1.5. Only while the
 --             survivor has not seen that player yet: crouching in plain view of
 --             someone already watching you hides nothing.
 --  * Light and weather are read once every 10 s for everyone (3 engine calls), not
 --    per survivor: they change over game minutes. Outside and sneaking are read per
---    look (2 engine calls), and only for a player already within 20 tiles.
+--    look (2 engine calls), and only for a player already within range.
 --  * Last seen: three numbers kept on each look that sees a player (no table, no
 --    timer). Read when sight is lost: the line says where, and a standing survivor
 --    faces that spot.
@@ -23,7 +23,7 @@
 --    calls it too dark to read), 0.8 and up is full. Light only ever helps the
 --    survivor: the result is never darker than the sky rule.
 --    Cost: 4 engine calls per look, only when the sky is dark and the player is
---    within 20 tiles. By day it costs nothing.
+--    within range. By day it costs nothing.
 --    To check in game: what a dark square reads at night (the sight check prints it).
 --  * Lit areas (Joe's v0.1.18 test, v0.1.19): the square's light level alone did not
 --    show a player standing under a street light or in a lit room. Now the light
@@ -46,13 +46,13 @@
 --    the survivor is facing away: 1 engine call (is a light on?), 3 more when it is.
 --    Call rate: the light on a player is a fact about the player, not the watcher,
 --    so it is worked out once per player every 2 s and shared by every survivor.
---    Only when the sky is dark and a survivor is within 20 tiles. The full list of
+--    Only when the sky is dark and a survivor is within range. The full list of
 --    light sources is walked once per 10 s (or after the player moved 10 tiles) to
 --    keep the few within 30 tiles; the 2 s check reads only those few.
 --    For MP later: the square's light level is what that player's own game draws.
 --
 -- A survivor sees a player when, checked cheapest first:
---   1. the player is within 20 tiles                          (plain Lua math)
+--   1. the player is within 40 tiles                          (plain Lua math)
 --   2. on the same floor, or one up or down                   (plain Lua math)
 --   3. in the front half of where the body faces, or within 3 tiles on any side
 --      (getDotWithForwardDirection: 1 engine call)
@@ -70,10 +70,31 @@
 --    player closer than half a tile). ZombieIdleState never changes the direction,
 --    so a standing body keeps looking where we turned it.
 --
+-- Realistic ranges (Joe, 2026-12-18, v0.1.21: "tiles are about 1x1 m, be realistic").
+-- What a person with normal eyes notices, in metres = tiles:
+--   clear day, looking that way       40   (a real person is seen much further; 40 is
+--                                           the cap because a survivor only has a body
+--                                           within 40 tiles of a player)
+--   edge of their view (past about 60 degrees off centre)   half of the range above
+--   heavy rain                         30   (rain blurs, it doesn't hide)
+--   thick fog                          16   (dense fog really does cut sight to metres)
+--   night, no light on you             10   (a dark shape against dark ground)
+--   night under a street light, in a lit room, or holding a light   40 (lit = as day)
+--   sneaking (crouched, slow)          x 0.7, only before they have noticed you
+--   felt from any side (footsteps)      3   (1.5 when you sneak)
+--   flashlight beam on their back      15   (the pool of light around their feet)
+--   lantern glow on their back          5
+--   never under                         3
+-- These multiply: sneaking at night in thick fog is 40 x 0.25 x 0.4 x 0.7 = 3 tiles.
+-- Cost of the longer range: every survivor with a body is now in range by day, so
+-- by day each one facing a player runs one line check per 2 s (per 1 s within 12
+-- tiles). That is the same worst case the plan gave: 20 to 40 line checks a second
+-- with 40 bodies.
+--
 -- Call rate: Sense.update is called from the watchdog (~1/s at 60 FPS, ~1 per 2 s at
 -- 30 FPS) for each survivor with a body, and returns after one number compare unless
 -- that survivor's own timer is due:
---   * no player within 20 tiles: every 2 s, plain math only
+--   * no player within 40 tiles: every 2 s, plain math only
 --   * player in range, not seen: every watchdog pass within 12 tiles, every 2 s beyond
 --   * player seen: every 2 s ("still there?")
 -- Why: a player walks about 1 tile a second, so sight can't change faster than that.
@@ -88,21 +109,23 @@ local Store = require "HumanNature/HN_Store"
 local Sense = {}
 HN.Sense = Sense
 
-Sense.RANGE = 20          -- tiles a survivor can see
+Sense.RANGE = 40          -- tiles a survivor can see on a clear day, looking that way
 Sense.NEAR = 3            -- this close, noticed from any side (footsteps)
-Sense.CONE_DOT = 0        -- 0 = front half; 0.5 would be a 120 degree cone
+Sense.CONE_DOT = 0        -- 0 = front half: nothing is seen behind this
+Sense.SIDE_DOT = 0.5      -- past this (60 degrees off centre) is the edge of their view
+Sense.SIDE = 0.5          -- share of the range that works at the edge of their view
 Sense.FAR = 12            -- beyond this, an unseen player is checked less often
 Sense.NEAR_MS = 1000      -- unseen player within FAR tiles
 Sense.FAR_MS = 2000       -- unseen player beyond FAR tiles, or nobody in range
 Sense.SEEN_MS = 2000      -- seen player: "still there?"
 Sense.FORGET_MS = 5000    -- unseen this long = lost sight
 Sense.TURN_MOVE = 0.5     -- turn again only when the player moved this many tiles
-Sense.DARK_MIN = 0.4      -- sight at full night, as a share of daytime sight
+Sense.DARK_MIN = 0.25     -- sight at full night, as a share of daytime sight (10 tiles)
 Sense.FOG_CUT = 0.6       -- thickest fog takes this share of sight
-Sense.RAIN_CUT = 0.3      -- heaviest rain takes this share of sight
-Sense.SNEAK = 0.6         -- sight of a sneaking player not yet seen
+Sense.RAIN_CUT = 0.25     -- heaviest rain takes this share of sight (30 tiles left)
+Sense.SNEAK = 0.7         -- sight of a sneaking player not yet seen
 Sense.SNEAK_NEAR = 1.5    -- "felt" ring for a sneaking player not yet seen
-Sense.MIN_RANGE = 4       -- sight never drops under this many tiles
+Sense.MIN_RANGE = 3       -- sight never drops under this many tiles
 Sense.LIT_FROM = 0.4      -- light on the player's square under this shows nothing
 Sense.LIT_FULL = 0.8      -- this much light or more = seen as well as by day
 Sense.LIT_MS = 2000       -- light on a player is worked out this often, for everyone
@@ -110,7 +133,7 @@ Sense.LAMP_SCAN_MS = 10000 -- the full light-source list is walked this often
 Sense.LAMP_SCAN_MOVE = 10 -- ... or once the player has moved this many tiles
 Sense.LAMP_KEEP = 30      -- lamps within this many tiles are kept for the 2 s check
 Sense.LAMP_FADE = 1.5     -- lamp light: 1.5 x (1 - distance / radius), capped at full
-Sense.BEAM = 12           -- a flashlight beam is felt on the back this far
+Sense.BEAM = 15           -- a flashlight beam is felt on the back this far
 Sense.GLOW = 5            -- a held light with no beam (lantern) is felt this far
 Sense.WORLD_MS = 10000    -- light and weather are read this often, for everyone
 Sense.worldAt = nil       -- next shared light/weather read (ms)
@@ -345,7 +368,13 @@ function Sense.update(body, rec, st, now, P)
                 local r, near = Sense.limits(P.obj[i], unseen)
                 local ok, beam = false, false
                 if d2 <= r * r and (seenD2 == nil or d2 < seenD2) then
-                    ok = d2 <= near * near or body:getDotWithForwardDirection(P.x[i], P.y[i]) >= Sense.CONE_DOT
+                    ok = d2 <= near * near
+                    if not ok then
+                        -- straight ahead: the full range. At the edge of their view: part of it.
+                        local dot = body:getDotWithForwardDirection(P.x[i], P.y[i])
+                        ok = dot >= Sense.SIDE_DOT
+                            or (dot >= Sense.CONE_DOT and d2 <= r * r * Sense.SIDE * Sense.SIDE)
+                    end
                     if not ok and Sense.light < 0.95 and d2 <= beam2 then
                         -- back turned, but is a light being shone on them?
                         beam = Sense.inBeam(P.obj[i], bx, by, d2)
@@ -440,7 +469,8 @@ function Sense.explain(body, rec, st, playerObj)
         out = out .. "; within " .. near .. " tiles, so facing doesn't matter"
     else
         local side = "behind"
-        if dot >= Sense.CONE_DOT then side = "in front" end
+        if dot >= Sense.SIDE_DOT then side = "in front"
+        elseif dot >= Sense.CONE_DOT then side = "at the edge of their view, limit " .. HN.round(r * Sense.SIDE) end
         out = out .. "; you are " .. side .. " (" .. math.floor(dot * 100 + 0.5) .. " of 100)"
     end
     local okI, inv = pcall(function() return playerObj:isInvisible() end)

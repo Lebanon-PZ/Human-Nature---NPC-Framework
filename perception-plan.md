@@ -24,12 +24,35 @@ A survivor sees a target when all of these are true. They are checked cheapest f
 
 | Order | Check | Number | Cost |
 | --- | --- | --- | --- |
-| 1 | Close enough | 20 tiles | plain math |
+| 1 | Close enough | 40 tiles by day, less in the dark and bad weather (see Ranges) | plain math |
 | 2 | Floors | same floor, or one up or down | plain math |
-| 3 | In front (front half), or very close | 3 tiles = noticed from any side | 1 game call |
+| 3 | In front (front half; half the range at the edge of their view), or very close | 3 tiles = noticed from any side | 1 game call |
 | 4 | Nothing in the way | the game's line check | 1 game call (the dear one) |
 
-Later stages change the numbers, not the order: dark, rain and fog shorten the 20 tiles; sneaking shortens it and the 3-tile "felt" ring.
+Later stages change the numbers, not the order: dark, rain and fog shorten the range; sneaking shortens it and the 3-tile "felt" ring.
+
+## Ranges (v0.1.21, Joe: "tiles are about 1x1 m, be realistic")
+
+One tile is one metre. These are what a person with normal eyes notices.
+
+| When | They notice you at | Why |
+| --- | --- | --- |
+| Clear day, looking your way | 40 tiles | Real eyes see much further. 40 is the cap, because a survivor only has a body within 40 tiles of you |
+| At the edge of their view (more than about 60 degrees to the side) | half the range | The corner of the eye misses far, still things |
+| Behind them | not at all | Until you're close enough to hear |
+| Heavy rain | 30 | Rain blurs, it doesn't hide |
+| Thick fog | 16 | Dense fog really does cut sight to metres |
+| Night, no light on you | 10 | A dark shape on dark ground |
+| Night, under a street light, in a lit room, or holding a light | 40 | Lit is as good as day |
+| Sneaking | 0.7 of the range, only before they've noticed you | Low and slow is easier to miss, but not invisible |
+| Close, from any side | 3 (1.5 sneaking) | Footsteps |
+| Flashlight beam on their back at night | 15 | The pool of light around their feet |
+| Lantern glow on their back at night | 5 | |
+| Never under | 3 | |
+
+They multiply: sneaking at night in thick fog is 40 x 0.25 x 0.4 x 0.7, about 3 tiles.
+
+Cost of the longer range: by day every survivor with a body is now in range. Each one facing you runs one line check per 2 s (per 1 s within 12 tiles). That is still the worst case below: 20 to 40 line checks a second with 40 bodies.
 
 ## Hearing (later stage)
 
@@ -44,7 +67,7 @@ Everything rides on the watchdog that already runs about once a second. No new l
 
 | Check | How often | Why that rate |
 | --- | --- | --- |
-| Is a player within 20 tiles (plain math) | at most once a second per survivor with a body; every 2 s when no player is in range | Walking speed is about 1 tile a second, so nothing changes faster |
+| Is a player within 40 tiles (plain math) | at most once a second per survivor with a body; every 2 s when no player is in range | Walking speed is about 1 tile a second, so nothing changes faster |
 | Facing check (1 game call) | only when a player is in range, at most once a second | Skipped for everyone far away |
 | Line check (1 game call) | only when in range and in front: once a second within 12 tiles, every 2 s beyond 12 tiles, every 2 s once seen | The dear call. Far targets change slowly; a seen target only needs "still there?" |
 | Turn to look (1 game call) | only when the survivor stands still and the player moved more than half a tile since the last turn | Think only on change |
@@ -68,15 +91,15 @@ Stage 1 has one reaction: turn and look. The rest come in later stages.
 ## Stages (each has an in-game test)
 
 1. **Notices the player and turns to look, logged.** (v0.1.15, built; works in Joe's game, Dec 17)
-   Test: spawn a survivor, wait for them to stop. Walk up from the front: `notices you`. Walk away past 20 tiles or behind a wall for 5 s: `loses sight of you`. Sneak up from behind: nothing until 3 tiles.
+   Test: spawn a survivor, wait for them to stop. Walk up from the front: `notices you`. Walk behind a wall for 5 s: `loses sight of you`. Sneak up from behind: nothing until 3 tiles.
 2. **Fair sight.** Dark, weather and sneaking shorten sight. Remembers where they last saw you. (v0.1.17, built)
-   - Sight = 20 tiles x light x weather x sneak, never under 4 tiles. Night: 8 tiles. Thick fog: 8. Heavy rain: 14. Sneaking: 12, and the "felt" ring shrinks from 3 tiles to 1.5.
+   - Sight = range x light x weather x sneak. The numbers are in the Ranges table above (v0.1.21).
    - Weather only counts when you are outside. Sneaking only helps before they've seen you.
-   - Light shows you (Joe's call, Dec 18, v0.1.18): at night a flashlight that is on gives you away at the full 20 tiles. Standing in lamp or fire light does too, by how bright it is. Costs nothing by day.
-   - Lit areas (Joe's test, Dec 18, v0.1.19): street lights and switched-on room lights count too, read straight from the lamps and switches. A street light only lights someone outside; an indoor lamp only its own room; a room light needs power. Call rate: the light on a player is worked out once every 2 s and shared by all survivors; the game's full lamp list is walked once every 10 s; all of it only at night with a survivor within 20 tiles.
-   - Call rate: light and weather are read once every 10 s for everyone (they change over game minutes). Outside and sneaking: 2 game calls per look, only for a player already within 20 tiles. Last seen spot: three numbers stored on a look that sees you; nothing runs for it.
+   - Light shows you (Joe's call, Dec 18, v0.1.18): at night a flashlight that is on gives you away at the full range. Standing in lamp or fire light does too, by how bright it is. Costs nothing by day.
+   - Lit areas (Joe's test, Dec 18, v0.1.19): street lights and switched-on room lights count too, read straight from the lamps and switches. A street light only lights someone outside; an indoor lamp only its own room; a room light needs power. Call rate: the light on a player is worked out once every 2 s and shared by all survivors; the game's full lamp list is walked once every 10 s; all of it only at night with a survivor in range.
+   - Call rate: light and weather are read once every 10 s for everyone (they change over game minutes). Outside and sneaking: 2 game calls per look, only for a player already in range. Last seen spot: three numbers stored on a look that sees you; nothing runs for it.
    - A light shone on them (Joe, Dec 18, v0.1.20): at night a survivor with their back turned notices your flashlight beam landing on them, and turns round. A lantern is felt from close by on any side. Walls block it. Only asked at night, for a survivor facing away with you close.
-   Test: same walk at night and crouched; the notice line says `(sight 8 tiles: dark)`. Walk off: `loses sight of you, last seen at x,y`, and they face that spot. The debug Sight check shows the limit and why.
+   Test: same walk at night and crouched; the notice line says `(sight 10 tiles: dark)`. Walk off: `loses sight of you, last seen at x,y`, and they face that spot. The debug Sight check shows the limit and why.
 3. **Sees zombies.** Uses the shared zombie list; flees only from zombies they can see or that are very close, and logs zombies seen far off.
    Test: zombie behind a wall: no flee. Zombie in view at 10 tiles: `sees a zombie`.
 4. **Hears noise.** Turns toward a shot, alarm or smashed window and remembers the spot.
@@ -88,8 +111,8 @@ Stage 1 has one reaction: turn and look. The rest come in later stages.
 
 ## Joe's calls (not settled, I won't decide these)
 
-- The numbers: 20 tiles of sight, front half, 3-tile "felt" ring, 5 s to lose sight. Say if any feels wrong in game.
-- The stage 2 numbers: night 8 tiles, thick fog 8, heavy rain 14, sneaking 12 and a 1.5-tile ring.
+- The numbers in the Ranges table (set realistic on your ask, Dec 18). Say if any feels wrong in game.
+- Moonlight: should a bright moon let them see further at night than a dark one? Not in yet.
 - What should a stranger do when they notice you: watch, greet, hide, warn you off? (Stage 5, ties into relations.)
 - (Settled Dec 18: yes, a flashlight or fire at night makes you easier to see.)
 - Should survivors flee from zombies they can't see but can hear? (Stage 3.)

@@ -1398,6 +1398,11 @@ do
     placePlayer(50.5, 58.5) -- 8 tiles south of the survivor: in front of it
     HN = startSession()
     local S = HN.Sense
+    -- The rule tests below use fixed round numbers, so they keep testing the rules
+    -- when the real ranges are tuned. The real numbers are tested at the end.
+    local real = { RANGE = S.RANGE, DARK_MIN = S.DARK_MIN, RAIN_CUT = S.RAIN_CUT, SNEAK = S.SNEAK,
+                   MIN_RANGE = S.MIN_RANGE, BEAM = S.BEAM, SIDE = S.SIDE, FOG_CUT = S.FOG_CUT }
+    S.RANGE, S.DARK_MIN, S.RAIN_CUT, S.SNEAK, S.MIN_RANGE, S.BEAM, S.SIDE = 20, 0.4, 0.3, 0.6, 4, 12, 1
     local rec = { id = HN.Store.newId() }
     HN.Look.newLook(rec)
     HN.Look.newName(rec)
@@ -1700,6 +1705,47 @@ do
     H.expect(H.count("loses sight of you, last seen at 56,52") == 1, "lost sight: the line says where you were last seen")
     H.expect(st(HN.RT.bodies[rec.id]).fwd[1] > 0.9, "and the standing survivor faces that spot")
     H.expect(H.count("sense%.world failed") == 0, "no light or weather error")
+    placePlayer(50.5, 55.5)
+    seconds(3)
+
+    -- The real ranges (Joe, Dec 18: 1 tile is about 1 m, be realistic) ------------
+    for k, v in pairs(real) do S[k] = v end
+    H.expect(S.RANGE == 40 and S.DARK_MIN == 0.25 and S.FOG_CUT == 0.6 and S.RAIN_CUT == 0.25 and S.SNEAK == 0.7
+        and S.MIN_RANGE == 3 and S.BEAM == 15 and S.SIDE == 0.5 and S.NEAR == 3 and S.SNEAK_NEAR == 1.5 and S.GLOW == 5,
+        "shipped numbers are the ones written in the plan")
+    S.light, S.weather = 1, 1
+    H.expect(S.limits(player, true) == 40, "clear day: 40 tiles")
+    S.light = 0.25
+    H.expect(S.limits(player, true) == 10, "night, unlit: 10 tiles")
+    S.light, S.weather = 1, 0.4
+    H.expect(S.limits(player, true) == 16, "thick fog: 16 tiles")
+    S.weather = 0.75
+    H.expect(S.limits(player, true) == 30, "heavy rain: 30 tiles")
+    S.weather = 1
+    playerSneaking = true
+    H.expect(S.limits(player, true) == 28 and S.limits(player, false) == 40, "sneaking: 28 tiles, 40 once they have seen you")
+    S.light, S.weather = 0.25, 0.4
+    H.expect(S.limits(player, true) == 3, "sneaking at night in thick fog: the 3-tile floor")
+    playerSneaking = false
+    -- straight ahead at 35 tiles by day: seen
+    fresh(50.5, 85.5, 1)
+    seconds(4)
+    H.expect(H.count("notices you, 35 tiles away and turns to look") == 1, "clear day, 35 tiles straight ahead: noticed")
+    -- at the edge of their view the range is half: 20 tiles
+    fresh(74.5, 58.5, 1) -- 25 tiles away, about 72 degrees off centre
+    calls.CanSee = 0
+    seconds(6)
+    H.expect(ws.seesPlayer == false and count("CanSee") == 0, "25 tiles away at the edge of their view: not noticed, no line check")
+    fresh(66.5, 55.5, 1) -- 17 tiles away, about 73 degrees off centre
+    seconds(3)
+    H.expect(ws.seesPlayer == true, "17 tiles away at the edge of their view: noticed")
+    fresh(50.5, 62.5, 0)
+    seconds(6)
+    H.expect(ws.seesPlayer == false, "night, 12 tiles straight ahead: not noticed")
+    fresh(50.5, 59.5, 0)
+    seconds(3)
+    H.expect(H.count("notices you, 9 tiles away and turns to look %(sight 10 tiles: dark%)") == 1, "night, 9 tiles: noticed")
+    climate.day = 1; S.worldAt = nil
     placePlayer(50.5, 55.5)
     seconds(3)
 
