@@ -1657,7 +1657,7 @@ Both look the same from Lua. Only reading the game's code tells them apart.
 
 ## 60. Before we build: ask for the list, don't write it (skills plan)
 
-**What we did.** No code yet. We planned skills (`skills-plan.md`): survivors get every skill a player has, including ones other mods add.
+**What we did.** No code yet. We planned skills, traits and moodles (`needs-progression-plan.md`): survivors get every skill a player has, including ones other mods add.
 
 **The idea: a list you read beats a list you write.** The easy way is to type the skills into our own table: `{ "Carpentry", "Aiming", "Cooking" }`. Every other NPC mod we read does that. It works until the game adds a skill, renames one, or a mod brings its own. Then the table is wrong and nobody notices.
 
