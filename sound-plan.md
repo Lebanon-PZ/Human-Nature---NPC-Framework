@@ -1,0 +1,226 @@
+# Sound plan: noise, hearing and what the player hears
+
+Written 2026-12-18 for Human Nature v0.1.37. Design only, nothing built. Sight is done (`pathfinding-sight.md`). This is the next system, and it goes both ways: survivors hear, zombies hear survivors, and the player hears survivors.
+
+## In very simple words
+
+There are two different things people call "sound". We keep them apart.
+
+- **Noise** is information: "something loud happened here, and it carries this far". Nobody hears it through the speakers. Zombies and survivors use it to decide where to look.
+- **Sound effects** are what comes out of the speakers: footsteps, a grunt, a shout.
+
+Most things make both: a running survivor plays footsteps (effect) and can be heard by a zombie (noise).
+
+The plan in five lines:
+
+1. Survivors get footsteps and a human voice the player can hear.
+2. When a survivor is loud, we tell the game "noise here". The game's own zombies then walk to it by themselves, exactly as they do for a player's noise.
+3. The game already tells mods about every noise it makes (shots, shouts, a player's footsteps, zombies banging on a door). We write the newest few down in one short shared list.
+4. Each survivor reads that list on the turn they already get once a second. No noise, no work.
+5. Zombies groaning and shuffling is not noise to the game, so survivors "hear" nearby zombies from the zombie list we already build, with plain math. This covers other floors and walls, which sight can't.
+
+## What we learned first
+
+### From the game code (42.23 jar, read with `javap`)
+
+Making noise:
+
+- `addSound(source, x, y, z, radius, volume)` is the game's own "noise here" call, open to mods, and used all over the game's own Lua. Radius is how many tiles it carries. Volume is how much it matters against other noises.
+- A noise lasts a fraction of a second. Zombies in reach at that moment pick it up.
+- **Zombies ignore any noise whose source is a zombie.** A survivor's body is a zombie body. So we must never pass the body as the source: we pass none. Otherwise no zombie would ever hear a survivor.
+- The noise is also handed to the zombies that are not loaded yet (the ones off-screen). A big noise can pull a crowd in from far away, same as for a player.
+
+How a real zombie hears (the game does all of this for us):
+
+- It only listens when it has had no target for a while.
+- Reach = the noise's radius times the zombie's hearing: Pinpoint x 3, Normal x 1, Poor x 0.45 (the world's Hearing setting), less with a hat over the ears or in bad weather.
+- Walls muffle: a noise in another room counts as further away (x 1.2), and inside-to-outside further still (x 1.4). Each floor up or down counts as 3 tiles.
+- It walks to where the noise was, with a miss that grows with distance. A new noise must be about twice as strong to pull it off the one it is walking to.
+- Our own bodies never do this: a "useless" zombie's hearing is switched off by the game. So survivor hearing has to be ours.
+
+Hearing about noise:
+
+- Every noise the game makes fires the event `OnWorldSound(x, y, z, radius, volume, source)` at that moment. This is now checked in 42.23 (it was the open item in the perception plan).
+- It fires for everything: a player's footsteps, shots, shouts, hits, building, alarms, engines, zombies banging on doors (source = the zombie), and the noises we make ourselves.
+- So it can fire several times a second. Whatever we hang on it must be tiny.
+
+How loud a player is, for scale:
+
+| What the player does | Carries |
+| --- | --- |
+| Sneaking | 1 to 3 tiles |
+| Walking | about 7 tiles (half indoors), sent on every other step |
+| Running | about 11 |
+| Sprinting | about 14 |
+| Hitting something | 5 |
+| Whisper / shout / megaphone | 6 / 30 / 90 |
+| Coughing | 35 |
+| A gun | the gun's own number, from tens of tiles to well over a hundred |
+
+Sound effects:
+
+- A body can play any game sound from where it stands. We already do this for doors.
+- The game ships a full human voice set for men and women: shout "hey", whisper, pain (bite, scratch, hit, fall), death, effort (attack, shove, climbing a window, jumping), cough, sneeze, sigh. No spoken words.
+- The game has a human footstep sound and a zombie footstep sound.
+- An animation can carry timed events. One event type plays a named sound from the body at an exact frame. Another is the footstep event, which on a zombie body plays the zombie footstep sound, only with a player within 15 tiles.
+- Our walk, run and sprint rule files carry no events today. That is the whole reason survivors are silent.
+
+### From other NPC mods (read only, nothing copied)
+
+- A-Life makes its noise with the same game call and no source. So "no source" is proven in play.
+- A-Life hears through the same noise event and keeps only the newest note. Lesson: hearing is nearly free if a noise is written down once and shared.
+- A-Life plays human footsteps itself: it measures how far each body moved, on every tick, plays the human step, and cuts the zombie step. Most of that file is guards and probes added case by case. Lesson: get the step timing from the animation if we can, and keep per-tick work out of it.
+- ProjectSurvivors and A-Life cut the zombie groan after it starts. We already stop it before it starts.
+
+## Who makes how much noise
+
+One function makes all survivor noise: `Sound.make(rec, body, kind)`. One table says how far each kind carries. Survivors follow the player's numbers, so a zombie treats both the same.
+
+| What a survivor does | Carries | When it is sent | Built in |
+| --- | --- | --- | --- |
+| Stand still | nothing | never | |
+| Walk | 7 tiles (3 indoors) | at most once per 2 s while walking | stage 2 |
+| Run | 11 (5 indoors) | at most once per 2 s while running | stage 2 |
+| Sprint | 14 (7 indoors) | at most once per 2 s while sprinting | stage 2 |
+| Smash a window | the game already makes this noise | when it happens | done |
+| Climb a window or fence | 5 | when it happens | stage 6 |
+| Talk | 6 | when they speak | stage 6 (the hook) |
+| Shout, scream | 30 | when it happens | stage 6 |
+| Cough, sneeze | 10 to 35 (your call below) | when it happens | stage 6 |
+| Hit, get hit | 5 | when it happens | with fighting |
+| Shoot | the gun's own number | per shot | with fighting |
+
+Rules that keep it cheap:
+
+- Noise is sent when something happens, never per step and never per frame.
+- Footstep noise is skipped when no zombie is within 20 tiles of the survivor. That number comes free from the zombie look the survivor already does.
+- Survivors with no body (far away, on paper) make no noise.
+
+The stand-in from the sight module ("a running survivor is heard at 15 tiles", `Chase.LOUD`) is removed in stage 2. Real noise replaces it, and it then follows the world's Hearing setting, walls and floors without any code of ours.
+
+## How zombies are drawn to survivor noise
+
+- We call the game's noise call. That is all. The game's zombies walk to it by themselves, thump the door in the way, climb the fence.
+- A zombie that hears a survivor walks to where the noise was. When it gets a clear look, the sight module takes over and it follows (the chase list we already have).
+- A zombie that is after a player is not touched: the game doesn't let it listen while it has a target.
+- Nothing is written on any zombie and we keep no list for this.
+
+## How survivors hear
+
+### Game noise (shots, shouts, the player, zombies banging)
+
+1. **One listener** on the game's noise event. It does a few number compares and writes the noise into a short shared list of 8 slots that are reused: place, how far it carries, how loud, when, and who made it (a player, a zombie, a survivor, or a thing). It returns at once when no survivor has a body, and drops noises under 3 tiles.
+2. A noise of the same kind, from the same spot, within a second, refreshes its slot instead of taking a new one. So a running player or an engine is one note, not twenty.
+3. **Each survivor, on the turn they already have once a second,** asks one question: is there a note newer than the last one I read? If not, that is the whole cost.
+4. For a new note, plain math first: am I inside how far it carries (a floor counts as 3 tiles)? Then, only if yes, the wall rule like the game's (two room lookups).
+5. Heard: they know roughly where it was. The further away, the bigger the miss, like a zombie's.
+
+A survivor never hears their own noise, and the listener knows which noises are ours because we mark the moment we make them.
+
+### Zombies nearby (groans and shuffling)
+
+Zombies make no game noise unless they bang on something. So this comes from the shared zombie list, plain math, no game calls:
+
+- A zombie within 6 tiles is heard from any side and through walls. A floor up or down counts as 3 tiles, so a zombie in the room above is heard.
+- Heard, not seen: the survivor gets a rough spot, not an exact one.
+- This widens today's "felt within 3 tiles, same floor only".
+- A zombie banging on a door is real game noise and comes through the listener above, from much further.
+
+### What a survivor does with a noise
+
+Kept small on purpose; going to look for the cause belongs to the later brain work.
+
+| Noise | Reaction |
+| --- | --- |
+| Quiet, from a player or survivor (footsteps, talk) | turn toward it; sight then decides |
+| Loud (shot, shout, alarm, smashed glass) | stop, turn toward it, remember the spot |
+| A zombie heard but not seen | your call below |
+
+## Sound effects the player hears
+
+| Effect | How | Cost |
+| --- | --- | --- |
+| Footsteps: walk, run, sprint | timed events added to our three animation rule files; the game plays the human step at the right frame | no Lua at all |
+| Effort grunt climbing a window or fence | one voice clip when the climb starts | one call per climb |
+| "Hey!" on first seeing a player; a scream when a zombie is on them | one voice clip, at most once per 20 s per survivor | one call |
+| Cough, sneeze, sigh | rare, random, only with a player within 20 tiles | one roll per survivor per minute |
+| Pain, death, hits, shots | hooks only; built with fighting | |
+| Talking | no spoken words exist in the game. Words over the head plus a short voice sound. Only the pipe is built here; the lines come with dialogue | |
+
+- Men and women use the game's male and female voice sets. Each survivor gets a slightly different pitch, saved with them, so a group doesn't sound like one person.
+- Footsteps have a fallback. If the animation route sounds wrong or can't be heard, the second route is our own code playing the step on the walking pass that already runs 2 to 4 times a second, only for bodies within 15 tiles of a player.
+
+## How often things run (call rates)
+
+| What | How often | Why that rate |
+| --- | --- | --- |
+| Footstep sound effect | on the animation's own frames, by the game | no Lua; the game times it to the feet |
+| Footstep noise for zombies | at most once per 2 s per moving survivor, and only with a zombie within 20 tiles | zombies are checked every 2 s by the sight module; faster buys nothing |
+| Other noise (shout, climb, shot) | only when it happens | events, not polling |
+| The listener on game noise | whenever the game makes a noise, up to several a second | it can't be slower, so it is a few compares, no new tables, and at most one game call |
+| Survivor reads the noise list | once a second, in the pass they already have: one compare when nothing is new | hearing a second late is fine; no new loop |
+| Wall rule for a heard noise | only for a noise already inside its reach | two lookups, a handful of times a minute |
+| Hearing nearby zombies | inside the zombie look each survivor already does (1 to 2 s) | plain math on numbers already read; no new pass |
+| Voice clips | when they happen, capped per survivor | events |
+| Random cough or sigh | one roll per survivor per minute | rare by design |
+
+Nothing new runs every frame. With no noise and no zombies about, the whole module costs one compare per survivor per second.
+
+## Stages
+
+Each stage is small, has a test Joe can do in game, and its own harness tests first.
+
+### Stage 1: footsteps you can hear
+
+- Add the timed sound events to the walk, run and sprint rule files.
+- Test: spawn a survivor and send them walking past you. You hear steps in time with the feet. Make a zombie near them so they run, then sprint: the steps speed up. Standing still: silence. Console: no new errors.
+- If the steps are missing or sound wrong, switch to the fallback route and test again.
+
+### Stage 2: zombies come to survivor noise
+
+- `Sound.make`, the loudness table, footstep noise by pace, and the 15-tile stand-in removed.
+- A test-window button: "Make a noise at the nearest survivor" (a shout, 30 tiles).
+- Test A: with Invisible on, put a zombie 10 tiles from a survivor, facing away, behind a fence. Send the survivor running past. The zombie turns and walks to where they ran. Console: `<name> makes noise (run, 11 tiles)`.
+- Test B: press the button with zombies 20 to 25 tiles away. They come.
+- Test C: a survivor standing still 6 tiles behind a zombie is not heard.
+
+### Stage 3: survivors hear game noise
+
+- The listener, the shared list, and "turn toward it".
+- Test A: fire a gun 15 tiles behind a survivor. They turn to you. Console: `<name> hears a shot, 15 tiles away`.
+- Test B: shout (Q) behind them from 25 tiles: they turn. From 40: nothing.
+- Test C: walk up behind them outdoors: heard at about 7 tiles. Sneak up: not heard until you're close.
+
+### Stage 4: survivors hear zombies
+
+- Zombies within 6 tiles through walls and floors; zombies banging on doors.
+- Test A: survivor in a room, zombie on the other side of the wall, 4 tiles off. Console: `<name> hears a zombie, 4 tiles away`.
+- Test B: zombie on the floor above them: heard.
+- Test C: zombies thumping a door 15 tiles away: `<name> hears banging`.
+
+### Stage 5: what they do about it
+
+- The reaction table above, with Joe's answers to the calls below.
+- Test: fire a shot: they stop and face it. A zombie behind a wall: they do what Joe chose.
+
+### Stage 6: voices and little sounds
+
+- The voice pipe, pitch per survivor, grunt on climbing, "hey" on first seeing a player, scream when a zombie is on them, and the talk pipe (text over the head). Each with its noise from the table.
+- Test: send a survivor through a window: a grunt. Walk into their view: "hey" once, not again for 20 s. A zombie 2 tiles from them: a scream, and other zombies within 30 tiles come.
+
+### Later, with fighting
+
+Shots, hits, pain and death go through the same `Sound.make` and the same voice pipe. No new design needed, only new rows in the table.
+
+## Not yet proven (to be tried in game, in the stage named)
+
+- That the human footstep sound plays properly from a zombie body through an animation event (stage 1). The fallback is ready if not.
+- That footsteps far from the player cost nothing to play. If the animation route plays them for every body in the loaded area, we switch to the fallback, which only plays within 15 tiles (stage 1).
+- That words over the head work on a zombie body (stage 6).
+- How far a zombie's banging on a door carries: read from the game code when building stage 4.
+
+## Joe's calls
+
+1. **A zombie heard but not seen** (behind a wall, upstairs): does the survivor (a) only turn and look, (b) walk away from it quietly, or (c) react as if they saw it? My pick: (a) when it is past 4 tiles, (b) when closer.
+2. **A loud noise far off** (a shot, an alarm): for now they stop, turn and remember the spot. Going to look, or keeping away, waits for the brain work. OK?
+3. **Coughs and sneezes** that zombies can hear: in or out? A player's cough carries 35 tiles. My pick: in, but rare and at 10 tiles, so it adds life without getting people killed at random.
