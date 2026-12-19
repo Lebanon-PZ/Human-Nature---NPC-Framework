@@ -1,6 +1,6 @@
 # Zombies and chasing: session notes (after v0.1.23, up to v0.1.31)
 
-Paste this into a new session to restore context. Project: Human Nature, Joe's Project Zomboid B42 NPC mod (Lua only, NPCs on zombie bodies). Folder: `C:\Users\josep\Zomboid\Workshop\HumanNature`. Read `CLAUDE.md`, `KAHLUA-LUA51.md`, `perception-plan.md` (stage 3), `chasing-plan.md` (the chasing design and Joe's calls), `LESSONS.md` (lessons 29-36 are this work), and the two older notes in this folder first.
+Paste this into a new session to restore context. Project: Human Nature, Joe's Project Zomboid B42 NPC mod (Lua only, NPCs on zombie bodies). Folder: `C:\Users\josep\Zomboid\Workshop\HumanNature`. Read `CLAUDE.md`, `KAHLUA-LUA51.md`, `pathfinding-sight.md` (how sight and chasing are put together, kept up to date), `perception-plan.md` (stage 3), `chasing-plan.md` (the chasing design and Joe's calls), `LESSONS.md` (lessons 29-36 are this work), and the two older notes in this folder first.
 
 ## 1. Where we are
 

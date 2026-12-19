@@ -1,0 +1,271 @@
+# Pathfinding and sight: how the module is put together
+
+Reference for Human Nature v0.1.37. Read this before touching who-sees-whom or zombies following survivors. It says where each rule lives, what data it keeps, how often it runs, and which game facts it leans on. The reasons and history are in `chasing-plan.md`, `perception-plan.md`, `LESSONS.md` (lessons 29 to 42) and the header comment of each file.
+
+How survivors themselves walk (routes, doors, windows, stuck checks) is a different module: see `pathfinding-plan.md` and `HN_Walk.lua`, `HN_Move.lua`, `HN_RouteMap.lua`.
+
+## 1. In simple words
+
+There are three kinds of "seeing", each in its own file:
+
+| Who senses whom | File | What comes of it |
+| --- | --- | --- |
+| A zombie senses a survivor | `HN_Chase.lua` | The zombie follows them, then forgets them |
+| A survivor senses a zombie | `HN_Flee.lua` | The survivor leaves, runs or sprints |
+| A survivor sees a player | `HN_Sense.lua` | The survivor turns to look; light and weather numbers shared by all |
+
+All three work the same way:
+
+1. Plain math first (distance, same floor), on numbers already read.
+2. Then cheap game calls (which way is it facing?).
+3. The line check (`CanSee`, is there a wall between?) last, and capped.
+
+Nothing runs every frame. Everything rides on the watchdog's one pass a second.
+
+## 2. Files
+
+All in `Contents/mods/HumanNature/common/media/lua/shared/HumanNature/`.
+
+| File | Role in this module |
+| --- | --- |
+| `HN_Runtime.lua` | The watchdog. Calls everything below in a fixed order, once a second. Spots a pause. |
+| `HN_Flee.lua` | The one shared zombie scan. Survivors knowing about zombies, leaving, pace. `Flee.inFront` (the facing math everyone uses). |
+| `HN_Chase.lua` | Zombies noticing survivors, following them, memory. Zombie sight sums. The chase test. |
+| `HN_Sense.lua` | Survivors seeing players. Light and weather for survivors' eyes (`Sense.world`, `Sense.spotRange`). |
+| `HN_Body.lua` | `setPace` (walk, run, sprint), `isAlive`. |
+| `HN_Walk.lua` | Flee orders go through `Walk.go`. |
+
+Who requires whom: `HN_Chase` requires `HN_Flee` (for the scan and `inFront`) and `HN_Store`. `HN_Flee` requires `HN_Sense`. `HN_Runtime` requires all. Nothing requires `HN_Runtime`.
+
+## 3. One watchdog pass, in order
+
+`watchdog()` in `HN_Runtime.lua`, about once a second:
+
+1. Read the players. Read the time (`getTimestampMs`).
+2. **Pause check:** if more than `RT.PAUSE_MS` (3 s) passed since the last pass, the game was paused. Remember how long.
+3. Chase test step (only while the debug test runs).
+4. `Flee.scan()`: one walk over the game's zombie list into reused arrays (only if any survivor has a body).
+5. `Chase.update(now, RT.bodies, RT.walk)`: look after zombies that are already following.
+6. For each survivor with a body:
+   - `Flee.paused(st, ms)` if a pause was seen in step 2
+   - `Flee.update`: who do I see, should I leave, how fast
+   - `Chase.notice`: do zombies near me notice me
+   - `Sense.update`: do I see a player
+   - walking upkeep
+
+The order matters. `Flee.update` sets the survivor's pace (`st.fleePace`) before `Chase.notice` reads it as "is this survivor loud?". `Chase.update` runs before the survivors so the line-check budget is fresh.
+
+Each call is wrapped in `HN.tryOnce`: the first error logs one line and switches that call off for the session.
+
+## 4. Shared pieces
+
+**The zombie scan** (`Flee.scan`). Fills `zx, zy, zz, zo` (x, y, floor, the zombie itself) and `zn` (how many). Skips dead, fake-dead and useless zombies; our own bodies and test bodies are useless, so they are skipped too. Others read it with `Flee.zombies()`, which returns `zn, zx, zy, zz, zo`. Read only, and only until the next scan.
+
+**Facing** (`Flee.inFront(dx, dy, fx, fy)`). Returns 0 behind, 1 edge of view, 2 in front. `fx, fy` come from two game calls: `obj:getDotWithForwardDirection(x + 1, y)` and `(x, y + 1)`.
+
+**The survivor's state table** (`st`, from `RT.walkState(id)`, this session only, never saved). Fields this module uses:
+
+| Field | Set by | Meaning |
+| --- | --- | --- |
+| `zk` | Flee | known zombie spots: `{ x = {}, y = {}, t = {} }`, 6 slots |
+| `zLookAt`, `zAware`, `zFaced` | Flee | next look time, "knows of a zombie", turned to look back |
+| `fleeing`, `fleeAt`, `fleePace`, `paceDownAt`, `calmSince` | Flee | leaving, last flee order, pace 0/1/2, easing off, calm timer |
+| `fleeTurn`, `fleeTurnAt`, `fleePAt`, `fleePX`, `fleePY` | Flee | cornered: which way was tried, and the progress check |
+| `prevGoalX/Y/Z` | Flee | what they were doing before fleeing |
+| `cNoticeAt` | Chase | next "do zombies notice me" check |
+| `cSweep`, `cFloor2` | Chase | every other check looks past the zombies tried last time |
+| `senseAt`, `seesPlayer`, `seenAt`, `seenX/Y/Z`, ... | Sense | seeing the player |
+
+**Clocks.** Three, on purpose:
+
+- Real time (`getTimestampMs`): all "every 2 s" timers and survivors' own memory.
+- Chase's memory clock (`clock` in `HN_Chase.lua`): real time times game speed, pauses left out. Only zombie memory uses it.
+- The pause check: `OnTick` does not fire while paused, so a gap over 3 s between passes is a pause. Chase adds nothing to its clock for that gap; `Flee.paused` moves every stored time on by the gap.
+
+## 5. Zombies sense survivors (`HN_Chase.lua`)
+
+### 5.1 Noticing: `Chase.notice(body, rec, st, now)`
+
+Runs per survivor every 2 s (`NOTICE_MS`), half the survivors on each pass.
+
+1. Stop if 40 zombies chase already (`MAX`) or 8 chase this survivor (`PER_SURVIVOR`).
+2. Plain math over the scan: same floor, within the furthest sight any zombie may have, not already chasing, not the chase test's zombie. Keep the nearest 3 (`PER_NOTICE`). Every other check starts past the furthest one tried last time (`cSweep`, `cFloor2`), so three hopeless near zombies can't block one further off.
+3. For each of the 3, cheapest first:
+   - `getTarget() ~= nil`: it is after a player. Skip it. Never pull a zombie off a player.
+   - Within 3 tiles (`NEAR`), or the survivor is running or sprinting within 15 tiles (`LOUD`): no more questions before the line check.
+   - Otherwise by sight: eating check, inactive roll, then the survivor must be in the zombie's front half.
+   - Line check: `body:CanSee(zombie)`. At most 20 a pass for everyone (`PER_PASS`); whoever got none is first next pass.
+4. Noticed: the zombie takes a seat (see 5.4). Log: `a zombie notices <name>, N tiles away`.
+
+### 5.2 How far a zombie sees: `Chase.world(now)`
+
+Read once every 10 s for everyone. The game's own sums (`IsoZombie.updateVisionRadius`, `getVisionRadiusAdjusted`):
+
+```
+tiles = 20 - the larger of (darkness x 5) and (rain x 2.5 + fog x 7)
+Eagle x 1.75, Poor x 0.35, eating a body x 0.5
+then kept between 10 and 20
+darkness = 1 - the smaller of daylight and ambient light
+```
+
+| Sight | Clear day | Full night | Thickest fog | Eating, day |
+| --- | --- | --- | --- | --- |
+| Eagle | 20 | 20 | 20 | 17.5 |
+| Normal | 20 | 15 | 13 | 10 |
+| Poor | 10 | 10 | 10 | 10 |
+
+Results: `sightR[1..3]` and `sightEat[1..3]` (1 Eagle, 2 Normal, 3 Poor). `Chase.sightRange(kind, eating)` reads them.
+
+**Which kind a zombie is** (`Chase.sightOf(zombie)`): from `SandboxVars.ZombieLore.Sight`. 1, 2, 3 are fixed for everyone. 4 (Random) and 5 (Random between Normal and Poor) are rolled per zombie by the game into a field a mod can't read outside debug mode. So for 4 and 5 we take `zombie:getID() % 3 + 1` or `% 2 + 2`: a steady answer per zombie with the same spread, but not the game's own roll.
+
+**Inactive zombies:** `getGameTime():isZombieInactivityPhase()`, the same answer for every zombie (the world's Day/Night Zombie Speed Effect). While true, a look by sight works 25 times in 100 (`looks()`, `INACTIVE_CHANCE`). Within 3 tiles and hearing a runner are not cut.
+
+**The hook for later:** `Chase.stealth(body, rec, st)` returns the share of a zombie's sight that works on this survivor. Always 1 today. Skills and crouching behind something low plug in here and nowhere else.
+
+### 5.3 Following and forgetting: `Chase.update(now, bodies, states)`
+
+Runs once a pass; each chasing zombie is handled every 2 s (`POINT_MS`).
+
+1. Advance the memory clock (see section 4).
+2. For each seat that is due, drop the zombie if: it is dead or gone; the survivor's body is gone or held by the chase test; it has a target (it went for a player).
+3. **Does it still sense them?** Same rule as noticing: within its own sight (its kind was fixed when it sat down), in front of it or within 3 tiles or hearing a runner, eating and inactive rules, then the line check. If yes: write down the time (`cSeen`) and the spot (`cLX, cLY, cLZ`).
+4. More than 80 tiles apart in a straight line (`LOSE_DIST`): drop, `(too far)`. This is only a safety net.
+5. Memory ran out (`clock - cSeen >= cMem`): drop, `(it forgot them)`.
+6. Otherwise point it at the last sensed spot (see 5.5).
+
+**Memory** (`Chase.memoryOf`, `Chase.memoryMs`): from `SandboxVars.ZombieLore.Memory`. The game's numbers are 1250 Long, 800 Normal, 500 Short, 25 None, counted 48 a second at normal speed: about 26 s, 17 s, 10 s, half a second. Settings 5 and 6 are random per zombie: `floor(id / 3) % 4 + 1` and `% 3 + 2` (divided by 3 so memory doesn't just follow sight).
+
+There is no distance rule in the game, and none here except the 80-tile net. A survivor past a zombie's sight simply stops being sensed, and memory does the rest.
+
+### 5.4 The chase list
+
+40 fixed seats, reused. Nothing is written on the zombie (no ModData). All are plain tables indexed by seat number:
+
+| Table | Holds |
+| --- | --- |
+| `cZ`, `cId`, `cName` | the zombie, the survivor's record id and name |
+| `cAt` | next time this seat is handled |
+| `cSeen` | memory-clock time it last sensed its survivor |
+| `cKind`, `cMem` | its sight kind and memory, fixed when it sat down |
+| `cLX`, `cLY`, `cLZ` | the spot where it last sensed them |
+| `cX`, `cY` | where the zombie stood at the last pointing (for the push) |
+| `slotOf[zombie]` | its seat number: "already chasing?" in one lookup |
+
+Only `add()` and `drop()` change `cZ` and `slotOf`, always together. `Chase.reset()` empties everything at game start.
+
+### 5.5 Steering the zombie (the pathfinding part)
+
+We never move a zombie. We tell it where to go and the game walks it there, fences, doors and all.
+
+- `Chase.point(zombie, x, y, z, push)` calls `zombie:pathToSound(x, y, z)`: the game's "walk to this noise".
+- It is pointed at the **last sensed spot**, not at the survivor. While it senses them these are the same. Out of its senses it goes to the corner they went round and waits.
+- Only pointed while in `ZombieIdleState`, `WalkTowardState` or `PathFindState`. Climbing, thumping, eating or on the ground: left alone, seat kept.
+- Within 1 tile of the spot (`REACH`): not pointed.
+- **The push** (`setVariable("bPathfind", true)`, `setMoving(false)`): only if it moved under 0.3 tiles since the last pointing and is still over 2 tiles off. Plain pointing was enough in every game test so far. The stale position is wiped while it waits or is busy, so a wait is never read as "stuck".
+
+## 6. Survivors sense zombies (`HN_Flee.lua`)
+
+`Flee.update(body, rec, st, now)`, once a pass per survivor.
+
+- **Felt:** any zombie within 3 tiles on their floor. No line check.
+- **Seen:** within 30 tiles (less in dark, fog and rain, via `Sense.spotRange`), front half, clear line. Edge of view: 3/4 of the range.
+- **Known spots:** a seen zombie leaves a spot (x, y, time). Any zombie within 4 tiles of a fresh spot is known too, so a clump costs one line check. 6 spots, 20 s memory.
+- While fleeing they glance back (facing ignored, walls still block).
+- **Leaving:** standing, at 7 tiles; walking somewhere, at 5. Flee spot 12 tiles away. Calm after 10 s with nothing known within 10.
+- **Pace** (`Flee.paceFor`): sprint within 3 tiles or zombies on three sides; run within 4.5 or on two sides; held until 6.5 and 9 tiles, then eased one step at a time. `Flee.canSprint` is the hook for tiredness.
+- **Cornered:** under 1 tile gained in 3 s: try one side, the other, then back past them.
+- Line checks: 4 per survivor per look, 40 per pass for everyone.
+
+## 7. Survivors see players (`HN_Sense.lua`)
+
+`Sense.update(body, rec, st, now, players)`. 70 tiles by day times light, weather and sneaking, never under 3. Front half, or 3 tiles from any side. Same floor or one up or down. The header of `HN_Sense.lua` has the full rules (held lights, lamps, moon, muzzle flash, lightning, silhouette).
+
+What the other two borrow from it:
+
+- `Sense.world(now)`: light and weather for survivors' eyes, read once every 10 s.
+- `Sense.spotRange(obj, x, y, z, now)`: how far an unlit thing at that spot can be seen. `HN_Flee` uses it for zombies.
+
+Zombie sight does **not** use these. It has its own sums in `Chase.world`, because a zombie's eyes follow the game's zombie rules, not a person's.
+
+## 8. Numbers at a glance
+
+| What | Number | Where |
+| --- | --- | --- |
+| Zombie sight | 10 to 20 tiles, by setting, light, weather | `Chase.world` |
+| Zombie notices from any side | 3 tiles | `Chase.NEAR` |
+| Zombie hears a runner | 15 tiles | `Chase.LOUD` |
+| Zombie memory | about 26 / 17 / 10 / 0.5 s | `Chase.MEMORY` |
+| Safety net | 80 tiles | `Chase.LOSE_DIST` |
+| Zombies per survivor / in all | 8 / 40 | `Chase.PER_SURVIVOR`, `Chase.MAX` |
+| Inactive zombie's look works | 25 in 100 | `Chase.INACTIVE_CHANCE` |
+| Survivor sees a zombie | 30 tiles | `Flee.SEE` |
+| Survivor feels a zombie | 3 tiles | `Flee.FELT` |
+| Survivor's zombie memory | 20 s | `Flee.MEMORY_MS` |
+| Survivor leaves at | 7 standing, 5 walking | `Flee.IDLE_RADIUS`, `Flee.RADIUS` |
+| Survivor sees a player | 70 tiles by day | `Sense.RANGE` |
+| A pause is | no pass for 3 s | `RT.PAUSE_MS`, `Chase.PAUSE_MS` |
+
+## 9. How often things run
+
+| What | How often | Cost |
+| --- | --- | --- |
+| Zombie scan | once a pass, if any body is out | about 5 game calls per zombie |
+| Survivor looks for zombies | 1 s with a zombie within 12 tiles, else 2 s | math, 2 facing calls, up to 4 line checks |
+| Do zombies notice this survivor | 2 s | math, then 1 to 5 calls for each of the nearest 3 |
+| Each chasing zombie | 2 s | about 9 to 12 calls, one a line check |
+| Zombie sight sums, settings, inactive | 10 s, for everyone | 6 calls |
+| Game speed for the memory clock | once a pass, only while a zombie is chasing | 2 calls |
+| Survivor looks for a player | 1, 2 or 4 s by distance | see `HN_Sense.lua` |
+
+With no zombie near any survivor: the scan and plain math only.
+
+## 10. Game facts this leans on (42.23 jar, read with `javap`)
+
+- Vanilla zombies never target a zombie body. That is why we do the noticing ourselves.
+- `IsoGameCharacter.CanSee(obj)` is `LosUtil.lineClear` between the two squares. No facing, light or distance; we add those. It respects closed curtains.
+- `IsoGameCharacter.pathToSound(x, y, z)` ends in `pathToAux`, the same place as `pathToLocation`. A clear line picks `WalkTowardState`, otherwise the route finder (`PathFindState`).
+- `IsoZombie.sight`, `memory` and `inactive` are fields, not methods. A mod can only read fields through reflection, and `LuaManager.validateReflectionAccess` throws "Not in debug" in a normal game. Hence the id-number stand-in for random settings.
+- `IsoZombie.DoZombieStats` sets sight and memory from the sandbox, rolling for the random settings.
+- `IsoZombie.updateInternal`: `timeSinceSeenFlesh` grows by `GameTime.getMultiplier()` a frame; past `memory` the target is dropped. `getMultiplierFromTimeDelta` is delta x 0.8 x 60 = 48 a second at normal speed.
+- `IsoZombie.spottedNew`: past the vision radius the chance to spot is zero. Inside it there is a chance roll, changed by sight kind (Eagle x 2.5, Poor x 0.45), inactive (x 0.25), sneaking, running, traits and low obstacles (`getObstacleMod`). We do not roll, except for inactive.
+- `IsoZombie.updateActiveState` calls `makeInactive(GameTime.isZombieInactivityPhase())`: one answer for all zombies.
+- `GameTime.getTrueMultiplier()` is the speed setting: 1, 5, 20 or 40.
+- `OnTick` is not fired while paused (there is a separate `OnTickEvenPaused`).
+- Callable from Lua and used here on a zombie: `getTarget`, `getID`, `getEatBodyTarget`, `getCurrentStateName`, `getDotWithForwardDirection`, `isDead`, `getCurrentSquare`, `pathToSound`, `setVariable`, `setMoving`.
+
+## 11. Left out on purpose (Joe's calls, 2026-12-18)
+
+- **Chance per look.** The game rolls; ours is yes or no every 2 s. Waits until skills and the systems it depends on are built.
+- **Other floors.** Sight is same floor only, both ways. The sound module will cover other floors.
+- **Hearing.** Not built. The only stand-in is "a running survivor is heard at 15 tiles".
+- **Skills and crouching behind something low.** Not built. `Chase.stealth` is the hook.
+- **Bites.** Zombies follow but never hurt, until survivors can fight back.
+- Small ones: hats over a zombie's eyes; survivors seeing players still counts a pause as time passed (they look again within a second or two).
+
+## 12. Console lines and tests
+
+Console lines (debug on), each only on a change:
+
+- `a zombie notices <name>, N tiles away`
+- `a zombie loses <name> (it forgot them)` / `(too far)` / `(it went for a player)` / `(the zombie is gone)` / `(they are gone)`
+- `<name> sees a zombie, N tiles away`, `<name> no longer sees any zombies`
+- `<name> walks away from / runs from / sprints from N zombie(s) toward x,y`, `<name> is cornered and tries another way`, `<name> feels safe`
+
+`(too far)` should never show in normal play. If it does, memory let a chase slip and it is worth a look.
+
+Harness tests, run from the project folder with `PZ_SKILL=C:/Users/josep/.claude/skills/pz`:
+
+- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (598 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following.
+- `C:\lua51\lua5.1 tests/test_testwindow.lua` (71 checks).
+
+In game: test window (K), "Make zombies on tiles", with Invisible on so the zombie doesn't hunt the player.
+
+## 13. Before changing anything here
+
+1. Say how often the new code runs and why, in the file header.
+2. Keep the order: math, cheap calls, line check last. Spend no game call the math could have saved.
+3. Nothing on the zombie. Per-zombie facts go in the seat tables, and only while it is chasing.
+4. A rule used both to notice and to keep sensing must be the same rule in both places.
+5. Any new stored time: decide which clock it uses, and add it to `Flee.paused` if it is a survivor's.
+6. Write the test, then break the rule on purpose and see the test fail.
+7. New game call: check it exists in the jar first. A field is not callable.
