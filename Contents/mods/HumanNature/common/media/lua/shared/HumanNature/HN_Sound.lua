@@ -158,6 +158,18 @@
 --    far, it is barely heard: half the time, as "something faint", with twice the
 --    miss on where. They turn toward it; it never makes them walk away or stop.
 --
+-- v0.1.54, coughs and sneezes (Joe's call: zombies hear them, as loud as a player's):
+--  * Now and then a survivor coughs or sneezes, as anyone does. The noise is the
+--    game's own for a player: a cough carries 35 tiles (loudness 40), a sneeze 20
+--    (25). Zombies in reach come; other survivors hear a person. A player only
+--    coughs when sick or a smoker; a survivor's baseline is rare instead: one roll a
+--    minute, 2 in 100, so about once in 50 minutes each. Sound.coughChance is the
+--    hook for traits and sickness.
+--  * Creeping (they know a zombie is near), they cough into their sleeve: the
+--    game's muffled cough, 20 tiles.
+--  * The player hears it: the game's male or female cough or sneeze, played from
+--    the body. No animation (a zombie body has none for it).
+--
 -- The noise test (debug command only, never by itself): in a normal game you can't
 -- tell hearing from sight, because the survivor sees the zombie and flees, and the
 -- zombie follows either way. So the test holds the nearest survivor still (no
@@ -175,6 +187,9 @@
 --    8 slots (did my group just make this noise), and last the noise call. So at
 --    most 5 engine calls per moving survivor per 2 s, and 3 for one standing still.
 --  * Sound.make for one-off noises: only when the thing happens.
+--  * Sound.cough: once per watchdog pass per survivor; one compare until a roll is
+--    due (once a minute), then one roll. A cough itself: about 4 engine calls, about
+--    once in 50 minutes per survivor. Not while a test holds them.
 --  * The listener: whenever the game makes a noise, which can be several times a
 --    second (it can't be slower: the event is the only time the noise is told). So
 --    it is small: with no survivor body out, one compare. Otherwise at most 2
@@ -207,7 +222,11 @@ HN.Sound = Sound
 
 -- How far each kind of noise carries, in tiles, outdoors. Volume is the same number
 -- (the game does the same for a player's footsteps and shout).
-Sound.RADIUS = { walk = 7, run = 11, sprint = 14, shout = 30, sneak = 2 }
+Sound.RADIUS = { walk = 7, run = 11, sprint = 14, shout = 30, sneak = 2,
+                 cough = 35, sneeze = 20, muffled = 20 }
+-- How loud, where it is not the same number: a cough, sneeze and a muffled one as
+-- the game makes them for a player (BodyDamage, IsoGameCharacter.triggerCough).
+Sound.VOLUME = { cough = 40, sneeze = 25, muffled = 20 }
 Sound.INDOORS = 0.5         -- footsteps carry this share indoors (the game's own number)
 Sound.STEP_MS = 2000        -- a moving survivor's footstep noise, at most this often
 Sound.MOVED = 0.5           -- moved less than this many tiles since the last check = standing
@@ -229,6 +248,9 @@ Sound.LOUD = 20             -- a noise carrying this far is called loud in the c
 Sound.ROOM = 1.2            -- the game's muffle: noise and listener in different rooms
 Sound.INOUT = 1.4           -- ... and more when one of them is outdoors
 Sound.MISS = 4              -- where it was is known to within distance / this
+Sound.COUGH_MS = 60000      -- a cough or sneeze is rolled for once this often per survivor
+Sound.COUGH_CHANCE = 2      -- ... this often in 100: about once in 50 minutes
+Sound.SNEEZE_SHARE = 35     -- ... and this many in 100 of those are sneezes
 Sound.HEAR_LOG_MS = 10000   -- the console line for the same kind of maker, at most this often
 Sound.PLAYER, Sound.SURVIVOR, Sound.THING, Sound.ZOMBIE = 1, 2, 3, 4 -- who made a noise
 -- what a sound tells the one who hears it (stage 4). Not the same numbers as "who".
@@ -377,7 +399,8 @@ function Sound.make(body, rec, st, kind, now, x, y, z, shared)
     -- "making" tells our own listener whose noise this is: the game fires its noise
     -- event inside this call. Cleared whatever happens.
     making, makingSteps = rec.id, shared == true
-    local ok, err = pcall(addSound, nil, math.floor(x), math.floor(y), math.floor(z), radius, radius)
+    local volume = Sound.VOLUME[kind] or radius
+    local ok, err = pcall(addSound, nil, math.floor(x), math.floor(y), math.floor(z), radius, volume)
     making = nil
     if not ok then error(err, 0) end
     Sound.sent = Sound.sent + 1
@@ -408,6 +431,50 @@ function Sound.steps(body, rec, st, now)
     if pace >= 2 then kind = "sprint" elseif pace == 1 then kind = "run"
     elseif st.quiet then kind = "sneak" end
     if Sound.make(body, rec, st, kind, now, x, y, z, true) == nil then st.nKind = nil end
+end
+
+---------------------------------------------------------------------------
+-- Coughs and sneezes (v0.1.54). See the header.
+---------------------------------------------------------------------------
+
+-- The baseline: how likely a cough or sneeze is at each roll, in 100. The hook for
+-- traits (a smoker, a cold, a dusty house); nothing else changes the rate.
+function Sound.coughChance(body, rec, st)
+    return Sound.COUGH_CHANCE
+end
+
+-- The voice clip for each kind, from the game's own voice sets.
+local CLIP = { cough = "Cough", sneeze = "SneezeHeavy", muffled = "MuffledCough" }
+
+-- Cough or sneeze now: the noise zombies hear, and the sound a player hears.
+-- 1 to 2 engine calls for the noise, 2 for the sound effect (its own guard: a
+-- failing sound must never stop the noise).
+function Sound.coughNow(body, rec, st, now, kind)
+    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local sent = Sound.make(body, rec, st, kind, now, x, y, z, false)
+    local voice = "VoiceMale"
+    if rec.female then voice = "VoiceFemale" end
+    HN.tryOnce("sound.coughClip", function()
+        body:getEmitter():playSound(voice .. CLIP[kind])
+    end)
+    return sent
+end
+
+-- Once per watchdog pass for each survivor with a body: one compare until a roll is
+-- due, one roll a minute (see "Call rate" in the header).
+function Sound.cough(body, rec, st, now)
+    if st.cAt == nil then
+        -- a new body waits one to two minutes, so a group built together doesn't roll together
+        st.cAt = now + Sound.COUGH_MS + ZombRand(Sound.COUGH_MS)
+        return
+    end
+    if now < st.cAt then return end
+    st.cAt = now + Sound.COUGH_MS - SLACK
+    if ZombRand(100) >= Sound.coughChance(body, rec, st) then return end
+    local kind = "cough"
+    if ZombRand(100) < Sound.SNEEZE_SHARE then kind = "sneeze" end
+    if st.quiet then kind = "muffled" end -- creeping: into their sleeve
+    Sound.coughNow(body, rec, st, now, kind)
 end
 
 ---------------------------------------------------------------------------
@@ -955,6 +1022,7 @@ function Sound.paused(st, ms)
     if st.hWaitAt ~= nil then st.hWaitAt = st.hWaitAt + ms end
     if st.hPassUntil ~= nil then st.hPassUntil = st.hPassUntil + ms end
     if st.quietUntil ~= nil then st.quietUntil = st.quietUntil + ms end
+    if st.cAt ~= nil then st.cAt = st.cAt + ms end
 end
 
 -- A new body has made no noise yet, and what was made before it is not news to it.
@@ -966,6 +1034,7 @@ function Sound.reset(st)
     st.hAway, st.hAwayAt, st.hCloseAt, st.hzFar, st.hzSX, st.hzSY = nil, nil, nil, nil, nil, nil
     st.hWaitAt, st.hPassUntil, st.quiet, st.quietUntil, st.hCrowd = nil, nil, nil, nil, nil -- (a new body is not creeping)
     st.hpX, st.hpY, st.hpZ, st.hpAt = nil, nil, nil, nil
+    st.cAt = nil
 end
 
 -- A new game: no test and no recent noise carries over.

@@ -275,7 +275,8 @@ local function makeZombie(x, y, z)
             })
         end,
         getEmitter = function() return H.java("CharacterSoundEmitter", {
-            playSoundImpl = function(_, name) bump("sound:" .. name); return 1 end }) end,
+            playSoundImpl = function(_, name) bump("sound:" .. name); return 1 end,
+            playSound = function(_, name) bump("sound:" .. name); return 1 end }) end,
         isFakeDead = function() return false end,
         addFootstepParametersIfNeeded = function() s.stepParams = (s.stepParams or 0) + 1 end,
         getID = function() bump("getID"); return s.id or 0 end,
@@ -5014,6 +5015,129 @@ end)();
     sightBlocked = false
     HN.removeAll(); clearZombies()
     H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
+end)();
+
+-- 23. Coughs and sneezes (v0.1.54): now and then, as loud as a player's; zombies
+-- and other survivors hear them
+(function()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    SandboxVars.ZombieLore = nil
+    placePlayer(50.5, 110.5)
+    HN = startSession()
+    local S = HN.Sound
+    local function person(x, y, female)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec)
+        HN.Look.newName(rec)
+        rec.female = female
+        rec.x, rec.y, rec.z = x, y, 0
+        HN.Store.add(rec)
+        return rec, HN.RT.buildBody(rec, true)
+    end
+    local rec, body = person(50, 50, true)
+    local rec2, body2 = person(50, 70, false)
+    local T = 18000000
+    local realRand = ZombRand
+    local function rolls(list)
+        local at = 0
+        return function(n)
+            if n ~= 100 then return 0 end
+            if at < #list then at = at + 1 end
+            return list[at]
+        end
+    end
+    local state
+    local function fresh()
+        S.resetAll(); H.clear(); soundLog = {}
+        S.on = true
+        nowMs = T
+        state = {}
+    end
+
+    H.expect(S.RADIUS.cough == 35 and S.VOLUME.cough == 40 and S.RADIUS.sneeze == 20 and S.VOLUME.sneeze == 25,
+        "a cough carries 35 tiles (loudness 40), a sneeze 20 (25): the game's numbers for a player")
+
+    fresh()
+    ZombRand = rolls({ 0, 99 })
+    S.cough(body, rec, state, T)
+    H.expect(#soundLog == 0 and state.cAt ~= nil and state.cAt >= T + S.COUGH_MS, "a new body waits at least a minute before its first roll")
+    S.cough(body, rec, state, state.cAt - 1)
+    H.expect(#soundLog == 0, "not due yet: nothing")
+    S.cough(body, rec, state, state.cAt)
+    H.expect(#soundLog == 1 and soundLog[1].r == 35 and soundLog[1].v == 40 and soundLog[1].src == nil,
+        "a roll under the chance: a cough, 35 tiles, made with no source (zombies ignore a zombie's noise)")
+    H.expect(count("sound:VoiceFemaleCough") == 1, "she sounds like a woman coughing")
+    H.expect(H.logged("makes noise %(cough, 35 tiles%)"), "console: makes noise (cough, 35 tiles)")
+
+    fresh()
+    state.cAt = T
+    ZombRand = rolls({ S.COUGH_CHANCE })
+    S.cough(body, rec, state, T)
+    H.expect(#soundLog == 0 and state.cAt > T, "a roll at the chance or over: nothing, and the next roll a minute on")
+
+    fresh()
+    state.cAt = T
+    ZombRand = rolls({ 0, 0 })
+    S.cough(body2, rec2, state, T)
+    H.expect(#soundLog == 1 and soundLog[1].r == 20 and soundLog[1].v == 25 and count("sound:VoiceMaleSneezeHeavy") == 1,
+        "a sneeze: 20 tiles, and he sounds like a man sneezing")
+
+    fresh()
+    state.cAt, state.quiet = T, true
+    ZombRand = rolls({ 0, 99 })
+    S.cough(body, rec, state, T)
+    H.expect(#soundLog == 1 and soundLog[1].r == 20 and count("sound:VoiceFemaleMuffledCough") == 1,
+        "creeping: into her sleeve, the muffled cough, 20 tiles")
+
+    fresh()
+    local realChance = S.coughChance
+    S.coughChance = function() return 0 end
+    state.cAt = T
+    ZombRand = rolls({ 0 })
+    S.cough(body, rec, state, T)
+    H.expect(#soundLog == 0, "the trait hook decides the chance: 0 means never")
+    S.coughChance = realChance
+
+    -- another survivor hears it: a person, for sure
+    fresh()
+    local st2 = {}
+    S.hear(body2, rec2, st2, T)
+    S.coughNow(body, rec, state, T, "cough")
+    S.hear(body2, rec2, st2, T + 100)
+    H.expect(st2.hWhat == S.WHAT_PERSON, "another survivor 20 tiles off hears a person")
+    local own = {}
+    S.hear(body, rec, own, T - 1)
+    S.coughNow(body, rec, state, T + 200, "cough")
+    S.hear(body, rec, own, T + 300)
+    H.expect(own.hAt == nil, "nobody hears their own cough")
+
+    -- a failing sound effect never stops the noise
+    fresh()
+    local realEmit = body.getEmitter
+    rawset(body, "getEmitter", function() error("no emitter") end)
+    S.coughNow(body, rec, state, T, "cough")
+    H.expect(#soundLog == 1, "no sound effect, the noise is still made")
+    rawset(body, "getEmitter", nil)
+    HN.disabled["sound.coughClip"] = nil
+
+    -- paused and new body
+    state = { cAt = T }
+    S.paused(state, 5000)
+    H.expect(state.cAt == T + 5000, "a pause moves the next roll on")
+    S.reset(state)
+    H.expect(state.cAt == nil, "a new body starts its wait afresh")
+
+    -- the runtime rolls in the watchdog pass, and the test button works
+    fresh()
+    ZombRand = rolls({ 0 })
+    HN.cough("sneeze")
+    H.expect(#soundLog == 1 and soundLog[1].r == 20, "the 'sneezes' button: the nearest survivor sneezes")
+
+    ZombRand = realRand
+    HN.removeAll()
 end)();
 
 H.done()

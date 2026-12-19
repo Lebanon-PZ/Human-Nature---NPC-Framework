@@ -1582,3 +1582,25 @@ if st.hAway and st.hWaitAt ~= nil and now - st.hWaitAt >= Sound.PATIENCE_MS
 **What went wrong.** A script that changes the tests stopped halfway on a text it expected twice and found once, so the new tests were never written, and the run still said "all pass". Only the count gave it away: 872 before and 872 after. When you add tests, check the total went up.
 
 **Try it.** In `HN_Sound.lua` change `Sound.PATIENCE_MS = 30000` to `5000`. A survivor stopped by a growling zombie on their way now creeps past after five seconds. Change it back.
+
+## 57. Something that happens now and then (v0.1.54)
+
+**What we built.** Survivors cough and sneeze now and then. A cough is as loud as yours (zombies 35 tiles away can come); a sneeze carries 20. While creeping they cough into their sleeve, 20 tiles. You hear a man's or a woman's voice, the game's own clips. Two test buttons make the nearest survivor cough or sneeze on the spot.
+
+**The idea: a roll on a timer, not every second.** "Rare" could be a tiny chance checked every pass, but that is 60 dice a minute per survivor for nothing. Instead each survivor keeps one time, `st.cAt`, and the pass only compares the clock with it. Once a minute it rolls once:
+
+```lua
+if now < st.cAt then return end
+st.cAt = now + Sound.COUGH_MS - SLACK
+if ZombRand(100) >= Sound.coughChance(body, rec, st) then return end
+```
+
+2 in 100 a minute works out at about one cough in 50 minutes. The first wait is one to two minutes, picked at random, so a group built at the same moment doesn't roll at the same moment and cough in chorus.
+
+**The idea: a hook for later.** `Sound.coughChance` only returns 2 today. It is a function, not a number, so a smoker or someone with a cold can later return 10 without anything else changing. Same pattern as `Sound.nerve` and `Sound.dull`.
+
+**Where the numbers came from.** Not guessed: the game's own code for a player cough (`triggerCough` and the cold code in the jar) calls the noise with 35 tiles and loudness 40, a sneeze 20 and 25, a muffled one 20 and 20. Our noise call had always used the same number for both, so it gained a small table of loudness for the few noises where they differ.
+
+**What went wrong.** The first test made a cough by loading the dice with `rolls({ 0 })`. It got a sneeze. The list repeats its last number, so the second roll ("is it a sneeze?") also came up 0, which means yes. Loaded dice must list every roll in order: `rolls({ 0, 99 })`.
+
+**Try it.** In `HN_Sound.lua` set `Sound.COUGH_CHANCE = 50`. Stand near a survivor for a few minutes: they cough a lot, and zombies drift in. Set it back to 2.

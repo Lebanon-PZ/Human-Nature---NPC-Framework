@@ -407,6 +407,9 @@ local function watchdog()
                         -- survivor, see HN_Sound.lua). After Flee.update: what they
                         -- already know by sight is not listened for.
                         HN.tryOnce("sound.zombies", Sound.zombies, body, rec, st, now)
+                        -- a cough or sneeze now and then (one compare until a roll is
+                        -- due, once a minute; see HN_Sound.lua)
+                        HN.tryOnce("sound.cough", Sound.cough, body, rec, st, now)
                     end
                     -- did they hear a new noise? One compare when nothing is new (see
                     -- HN_Sound.lua). Before Sense.update: a survivor who turns toward a
@@ -859,6 +862,23 @@ function RT.hearSelfTest(player)
     RT.say(player, lines[#lines])
 end
 
+-- Cough test (on command only): the survivor nearest the player coughs now, or
+-- sneezes. The noise and the sound are the real ones; zombies in reach come.
+function RT.coughTest(player, kind)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Human Nature: no survivor nearby")
+        return
+    end
+    local rec = Store.get(id)
+    local r = HN.tryOnce("sound.coughNow", Sound.coughNow, RT.bodies[id], rec, RT.walkState(id), getTimestampMs(), kind or "cough")
+    if r == nil then return end
+    RT.say(player, Store.fullName(rec) .. ": " .. (kind or "cough") .. ", " .. r .. " tiles")
+end
+
 -- Zombie self-test (on command only): one person, one click. See Flee.selfTest.
 function RT.zombieSelfTest(player)
     if not needActive() then return end
@@ -903,6 +923,7 @@ HN.zombieTest = function() RT.zombieSelfTest(getSpecificPlayer(0)) end
 HN.chaseTest = function() RT.chaseTest(getSpecificPlayer(0)) end
 HN.noiseTest = function() RT.noiseTest(getSpecificPlayer(0)) end
 HN.hearTest = function() RT.hearSelfTest(getSpecificPlayer(0)) end
+HN.cough = function(kind) RT.coughTest(getSpecificPlayer(0), kind) end
 HN.zombieAt = function(x, y, z) RT.zombieHere(x, y, z, getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)

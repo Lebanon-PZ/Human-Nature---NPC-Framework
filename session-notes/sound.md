@@ -65,7 +65,7 @@ What they do (the baseline; traits plug into `Sound.nerve`, `Sound.dull`, `Sound
 - On the review's gaps: quiet walk yes; only stop for a zombie they know of; gunfire to be extrapolated now and expanded with traits; fences muffle "ever so slightly, depends on the fence"; crowds "a rough idea, no exacts"; far-off sounds "barely hear them but it should affect".
 - **Fast-forward should be smooth, but don't build it now** (his last word, 2026-12-18). The plan for it is in `sound-plan.md`.
 - He wants a one-click test for new behaviour where possible.
-- Still open: **coughs and sneezes** that zombies hear (in or out), needed before stage 6 (voices).
+- Coughs and sneezes: in, as loud as a player's (35 tiles). Built in v0.1.54, after these notes.
 
 ## 5. Game facts found (42.23 jar, `javap`)
 
