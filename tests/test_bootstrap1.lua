@@ -4251,10 +4251,12 @@ end)();
     -- the one-click hearing self-test (v0.1.50)
     fresh()
     local realWalkAway = S.walkAway
+    st(body).vars.HNSneak, st(body).vars.HNRun = false, false
     local lines = S.selfTest(body, rec, state)
-    H.expect(lines[#lines] == "HEARING TEST: 14 of 14 OK", "hearing self-test: all 14 steps pass (" .. tostring(lines[#lines]) .. ")")
+    H.expect(lines[#lines] == "HEARING TEST: 16 of 16 OK", "hearing self-test: all 16 steps pass (" .. tostring(lines[#lines]) .. ")")
     H.expect(rec.goalX == nil and state.hAway == nil and state.hzAt == nil, "it moves nobody and leaves the survivor's own memory alone")
     H.expect(S.walkAway == realWalkAway, "the real walk order is put back")
+    H.expect(st(body).vars.HNSneak ~= true and st(body).vars.HNRun ~= true, "and the survivor is left walking as before: not creeping, not running")
     H.expect(#soundLog == 1 and soundLog[1].r == 1 and soundLog[1].src == nil, "it makes one real noise, 1 tile")
     -- with a rule broken, it says so
     local realNerve2 = S.nerve
@@ -4270,11 +4272,11 @@ end)();
     addSound = function() error("no sound today") end
     lines = S.selfTest(body, rec, state)
     addSound = realAdd
-    H.expect(string.find(lines[#lines - 1], "ERROR", 1, true) ~= nil and lines[#lines] == "HEARING TEST: 13 of 14 OK (see the FAIL and ERROR lines in the console)",
-        "a failing game call is one ERROR line, the other 13 still pass")
+    H.expect(string.find(lines[#lines - 1], "ERROR", 1, true) ~= nil and lines[#lines] == "HEARING TEST: 15 of 16 OK (see the FAIL and ERROR lines in the console)",
+        "a failing game call is one ERROR line, the other 15 still pass")
     H.clear()
     HN.hearTest()
-    H.expect(H.logged("hearing test 1 ok") and H.logged("HEARING TEST: 14 of 14 OK"), "the console command runs it on the nearest survivor")
+    H.expect(H.logged("hearing test 1 ok") and H.logged("HEARING TEST: 16 of 16 OK"), "the console command runs it on the nearest survivor")
 
     -- a pause doesn't count
     local p = { hzAt = 100, hCloseAt = 200, hAwayAt = 300 }

@@ -1082,6 +1082,24 @@ function Sound.selfTest(body, rec, st)
         local s1, w1 = hearWalking({}, now, Sound.WHAT_FAINT, 3, 3, 1)
         return not w and not s1 and not w1 and how == " and turns toward it", "walked away " .. tostring(w) .. ", stopped " .. tostring(s1) .. "; '" .. how .. "'"
     end)
+    step("the creeping walk can be switched on and off", function()
+        local was = body:getVariableBoolean(Body.SNEAK_VAR) == true
+        Body.setQuiet(body, true)
+        local on = body:getVariableBoolean(Body.SNEAK_VAR) == true
+        Body.setPace(body, 1) -- running must end it
+        local ranOff = body:getVariableBoolean(Body.SNEAK_VAR) ~= true
+        Body.setPace(body, (st and st.fleePace) or 0) -- back to the pace they were at
+        Body.setQuiet(body, was)
+        return on and ranOff, "on " .. tostring(on) .. ", ended by running " .. tostring(ranOff)
+    end)
+    step("a new order wipes the place they were going back to", function()
+        local mem = { prevGoalX = 1, prevGoalY = 2, prevGoalZ = 0, hAway = true, hWaitAt = now }
+        local realQuiet = Body.setQuiet
+        Body.setQuiet = function() end -- (don't touch the real survivor's walk)
+        Sound.newOrder(body, mem)
+        Body.setQuiet = realQuiet
+        return mem.prevGoalX == nil and mem.hAway == nil and mem.hWaitAt == nil, "old place forgotten " .. tostring(mem.prevGoalX == nil)
+    end)
     step("the game answers: their room, the weather, the zombie list", function()
         local room = nil
         local sq = body:getCurrentSquare()
