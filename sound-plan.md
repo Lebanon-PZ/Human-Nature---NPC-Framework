@@ -188,7 +188,7 @@ Each stage is small, has a test Joe can do in game, and its own harness tests fi
 
 ### Stage 1: footsteps you can hear
 
-Built in v0.1.38. Waiting for the in-game test.
+Built in v0.1.38 and heard in game on 2026-12-18: the steps sound right. The animation route works, so the fallback was not needed.
 
 - Add the timed sound events to the walk, run and sprint rule files.
 - One call per body, when it is built, gives it the step sound's ground, shoe and pace settings.
@@ -235,7 +235,6 @@ Shots, hits, pain and death go through the same `Sound.make` and the same voice 
 
 ## Not yet proven (to be tried in game, in the stage named)
 
-- That the human footstep sound plays properly from a zombie body through an animation event (stage 1). The fallback is ready if not.
 - That footsteps far from the player cost nothing to play. If the animation route plays them for every body in the loaded area, we switch to the fallback, which only plays within 15 tiles (stage 1).
 - That words over the head work on a zombie body (stage 6).
 - How far a zombie's banging on a door carries: read from the game code when building stage 4.
