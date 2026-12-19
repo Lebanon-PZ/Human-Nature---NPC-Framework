@@ -1365,3 +1365,31 @@ Plan first; only then give the walk order. `planFirst` returns true when the bui
 **What went wrong.** The planner only knew doors and windows. Once every walk was planned, two rooms joined by a doorway with no door looked unconnected, and the plan would have gone out the front door and in by a window. So openings with no door are now on the map too. A change in *when* something runs can show a hole that was always there.
 
 **Try it.** In the console: `HumanNature.routeMap()` while standing in a house. It lists every door and window the survivors know about, and counts the openings.
+
+## 50. Five minutes of nothing (v0.1.46)
+
+**What happened.** A zombie and a survivor stood in the same laundry for over five minutes and neither noticed the other. Then the zombie turned, noticed her, shuffled over, and only when it was 6 tiles off did she hear it and leave.
+
+**Why.** Every rule was doing its job. She sees what is in front of her, and she was facing the corner. She hears footsteps, and the zombie was standing still. The zombie sees what is in front of it, and it was facing away too. Nothing was broken. The picture was wrong: real people don't stare at a wall for five minutes.
+
+**Reading time off a log.** The number before each console line is the frame, 60 a second. `19080 a zombie notices` minus `120 body built` is about 316 seconds of silence. `20280 hears footsteps` is 20 seconds after the zombie noticed. Subtracting two frame numbers is the quickest way to see where time went.
+
+**The fix: a timer inside a timer.** Her look already runs once a second or two. One look in every 6 seconds now ignores which way she faces:
+
+```lua
+local round = false
+if not back and rec.goalX == nil and now >= (st.zRoundAt or 0) then
+    round = true
+    st.zRoundAt = now + Flee.ROUND_MS - SLACK
+end
+```
+
+`st.zRoundAt` is "the time of my next look round". Storing the next time, not the last time, makes the check one compare. `(st.zRoundAt or 0)` means a brand-new survivor looks round straight away.
+
+**Second fix: where matters, not only how far.** She used to leave only when a zombie came within 7 tiles. A zombie in the same room has nothing between it and her, so now that counts sooner, within 15.
+
+**Third fix: the slow zombie.** After noticing, an idle zombie often stood for 2 to 3 seconds before a backup rule got it moving. That backup now fires with its first order.
+
+**The lesson.** When every rule is right and the result is still wrong, a rule is missing. Ask what a real person would have done in those five minutes.
+
+**Try it.** In `HN_Flee.lua` change `Flee.ROUND_MS = 6000` to `60000` and stand a zombie behind a survivor. She won't notice for up to a minute. Change it back.

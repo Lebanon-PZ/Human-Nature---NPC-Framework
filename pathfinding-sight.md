@@ -1,6 +1,6 @@
 # Pathfinding and sight: how the module is put together
 
-Reference for Human Nature v0.1.44. Read this before touching who-sees-whom or zombies following survivors. It says where each rule lives, what data it keeps, how often it runs, and which game facts it leans on. The reasons and history are in `chasing-plan.md`, `perception-plan.md`, `LESSONS.md` (lessons 29 to 42) and the header comment of each file.
+Reference for Human Nature v0.1.46. Read this before touching who-sees-whom or zombies following survivors. It says where each rule lives, what data it keeps, how often it runs, and which game facts it leans on. The reasons and history are in `chasing-plan.md`, `perception-plan.md`, `LESSONS.md` (lessons 29 to 42) and the header comment of each file.
 
 How survivors themselves walk (routes, doors, windows, stuck checks) is a different module: see `pathfinding-plan.md` and `HN_Walk.lua`, `HN_Move.lua`, `HN_RouteMap.lua`.
 
@@ -166,7 +166,7 @@ We never move a zombie. We tell it where to go and the game walks it there, fenc
 - It is pointed at the **last sensed spot**, not at the survivor. While it senses them these are the same. Out of its senses it goes to the corner they went round and waits.
 - Only pointed while in `ZombieIdleState`, `WalkTowardState` or `PathFindState`. Climbing, thumping, eating or on the ground: left alone, seat kept.
 - Within 1 tile of the spot (`REACH`): not pointed.
-- **The push** (`setVariable("bPathfind", true)`, `setMoving(false)`): only if it moved under 0.3 tiles since the last pointing and is still over 2 tiles off. Plain pointing was enough in every game test so far. The stale position is wiped while it waits or is busy, so a wait is never read as "stuck".
+- **The push** (`setVariable("bPathfind", true)`, `setMoving(false)`): if it moved under 0.3 tiles since the last pointing and is still over 2 tiles off; and, since v0.1.46, with the very first pointing of a zombie that stands idle over 2 tiles off (it used to stand there 2 s more before the push came). Plain pointing was enough in every game test so far. The stale position is wiped while it waits or is busy, so a wait is never read as "stuck".
 
 ## 6. Survivors sense zombies (`HN_Flee.lua`)
 
@@ -176,6 +176,8 @@ We never move a zombie. We tell it where to go and the game walks it there, fenc
 - **Seen:** within 30 tiles (less in dark, fog and rain, via `Sense.spotRange`), front half, clear line. Edge of view: 3/4 of the range.
 - **Known spots:** a seen zombie leaves a spot (x, y, time). Any zombie within 4 tiles of a fresh spot is known too, so a clump costs one line check. 6 spots, 20 s memory.
 - While fleeing they glance back (facing ignored, walls still block).
+- **Looking all round** (v0.1.46): standing about, one look every 6 s (`Flee.ROUND_MS`) ignores facing, and they turn to face a zombie it finds. Without it a survivor with their back to a room never saw a zombie standing still in it.
+- **A zombie in their own room** (v0.1.46): a standing survivor who has seen a zombie in the room they are in (`st.zRoomAt`) leaves when it is within 15 tiles (`Flee.ROOM_RADIUS`), not 7. Two room lookups, only for a zombie just seen, only indoors.
 - **Leaving:** standing, at 7 tiles; walking somewhere, at 5. Flee spot 12 tiles away. Calm after 10 s with nothing known within 10.
 - **Pace** (`Flee.paceFor`): sprint within 3 tiles or zombies on three sides; run within 4.5 or on two sides; held until 6.5 and 9 tiles, then eased one step at a time. `Flee.canSprint` is the hook for tiredness.
 - **Cornered:** under 1 tile gained in 3 s: try one side, the other, then back past them.
@@ -260,7 +262,7 @@ Console lines (debug on), each only on a change:
 
 Harness tests, run from the project folder with `PZ_SKILL=C:/Users/josep/.claude/skills/pz`:
 
-- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (783 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing, 19 hearing zombies.
+- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (812 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing, 19 hearing zombies, 20 looking round and the same-room rule.
 - `C:\lua51\lua5.1 tests/test_testwindow.lua` (73 checks).
 
 In game: test window (K), "Make zombies on tiles", with Invisible on so the zombie doesn't hunt the player.

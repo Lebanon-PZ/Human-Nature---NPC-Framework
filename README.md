@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.45)
+# Human Nature: Bootstrap 2 (v0.1.46)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -51,7 +51,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.45`
+- Loaded: `[HumanNature] loaded v0.1.46`
+- Aware of the room they are in (v0.1.46). In a test a zombie and a survivor stood in one laundry for five minutes, neither aware of the other: both had their backs turned, and a zombie standing still makes no sound. Three changes: (1) a survivor standing about looks all round every 6 s (one look with facing ignored; walls still block) and turns to face a zombie it finds; (2) a zombie seen in the room they are in makes a standing survivor leave when it is within 15 tiles, not 7: `<name> sees a zombie, 9 tiles away, in the room with them`, then `walks away from 1 zombie(s)`; (3) a zombie standing idle is pushed off with its first pointing after it notices a survivor, where it used to stand about 2 s more. A zombie with its back to a silent, standing survivor still doesn't notice them: that is how the game's zombies work.
 - Survivors pick the door before they set off (v0.1.45): a walk into another room, or in or out of a building, is planned over rooms and doors before the first step (`plans a way with 1 stop: door ...`), not after walking at the nearest wall and getting stuck. Open doors and openings with no door are walked straight through. A building is worked out the first time a survivor has to cross it (they stand for about half a second; someone fleeing sets off at once). A walk inside one room builds and plans nothing.
 - No more sprinting from a zombie behind a wall (v0.1.44): a zombie within 3 tiles was "felt" from any side with no check for walls, so a survivor indoors sprinted from a zombie outside the wall. Feeling a zombie now needs a clear line, the same check sight uses (a wall or shut door blocks it, a window doesn't). One that close behind a wall is left to their ears: they hear it and, if it sounds close, walk away. New line: `<name> feels a zombie right beside them, 2 tiles away`.
 - Survivors come straight back after zombies are cleared (v0.1.43): the debug tools' "remove all zombies" (and any mod that clears zombies) takes survivor bodies too, because a body is a zombie. The first time a body is taken it is rebuilt on the next pass, about a second later (`next body in 1 s`), not after 5 s. Only a body taken again before it has lasted 30 s waits 5 s, then 10, up to 60. The person, their place and what they were doing are kept.

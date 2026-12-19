@@ -290,6 +290,7 @@ local cAt, cSeen = {}, {}           -- next pointing time; last time it sensed i
 local cKind, cMem = {}, {}          -- its sight (1 Eagle, 2 Normal, 3 Poor); its memory in ms
 local cLX, cLY, cLZ = {}, {}, {}    -- the spot where it last sensed its survivor
 local cX, cY = {}, {}               -- where the zombie stood at the last pointing
+local cNew = {}                     -- noticed, not pointed yet
 local slotOf = {}                   -- zombie -> its slot (so "already chasing?" is one lookup)
 local total = 0
 local budget = 0                    -- notice line checks left this pass
@@ -419,6 +420,7 @@ local function add(zombie, rec, now, d2, x, y, z)
         if cZ[s] == nil then
             cZ[s], cId[s], cName[s] = zombie, rec.id, Store.fullName(rec)
             cAt[s], cSeen[s], cX[s], cY[s] = now, clock, nil, nil -- pointed on the next pass
+            cNew[s] = true -- its first pointing is still to come
             cKind[s], cMem[s] = Chase.sightOf(zombie), Chase.memoryMs(Chase.memoryOf(zombie))
             cLX[s], cLY[s], cLZ[s] = x, y, z
             slotOf[zombie] = s
@@ -619,6 +621,13 @@ function Chase.update(now, bodies, states)
                             -- the push only for one that stood still since the last pointing
                             -- (its own steps are measured, not the gap: the survivor moves too)
                             local push = cX[s] ~= nil and d2 > pushD2 and HN.dist2(zx, zy, cX[s], cY[s]) < pushM2
+                            -- Its very first pointing, standing idle: push it at once
+                            -- (v0.1.46). Plain pointing often leaves an idle zombie
+                            -- standing, and the push used to come only 2 s later: 3 s
+                            -- of standing there after noticing (Joe's test: "the
+                            -- zombie reacted slowly").
+                            if cNew[s] and state == "ZombieIdleState" and d2 > pushD2 then push = true end
+                            cNew[s] = nil
                             cX[s], cY[s] = zx, zy
                             Chase.point(zombie, tx, ty, cLZ[s], push)
                         else

@@ -16,6 +16,16 @@
 --  * Memory: a known spot lasts 20 s. So turning away to leave doesn't make them
 --    forget what is behind them.
 --  * While fleeing they glance back: facing is ignored, walls still block.
+--  * Standing about, they look all round every 6 s (v0.1.46): one look in which
+--    facing is ignored, as when glancing back. Before this a survivor standing with
+--    their back to a room never saw a zombie standing still in it (Joe's test: a
+--    zombie and a survivor in one laundry, neither aware of the other; a zombie
+--    standing still makes no sound either). When that look finds a zombie they turn
+--    to face it.
+--  * A zombie in their own room (v0.1.46): a standing survivor who has seen a zombie
+--    in the room they are in leaves when it is within 15 tiles, not 7. Nothing
+--    stands between them. Flee.ROOM_RADIUS is the one number; a survivor's nerve
+--    will change it later.
 --  * When they stop after getting away they turn to face where the zombies were, so
 --    they keep watching instead of standing with their back to them (v0.1.27).
 --  * Zombies on other floors are not looked for yet (the old flee rule was the same).
@@ -91,6 +101,8 @@ Flee.REPLAN_MS = 4000     -- new flee spot at most this often
 Flee.SEE = 30             -- zombies further than this are not looked at
 Flee.FELT = 3             -- this close, known from any side (with a clear line: no wall between)
 Flee.FELT_PER_LOOK = 3    -- line checks for "felt" per survivor per look
+Flee.ROUND_MS = 6000      -- standing about: a look all round (facing ignored) this often
+Flee.ROOM_RADIUS = 15     -- standing about: a seen zombie in their own room this close makes them leave
 Flee.CLUMP = 4            -- a zombie this near a known spot is known with it
 Flee.MEMORY_MS = 20000    -- a known spot lasts this long unseen
 Flee.FRESH_MS = 2000      -- a zombie known this recently is not checked again
@@ -242,6 +254,13 @@ local function look(body, rec, st, now, x, y, z)
     local n, nearest2 = 0, nil
     local fx, fy = nil, nil
     local back = st.fleeing == true -- glancing back: facing doesn't matter
+    -- standing about: every ROUND_MS one look goes all round
+    local round = false
+    if not back and rec.goalX == nil and now >= (st.zRoundAt or 0) then
+        round = true
+        st.zRoundAt = now + Flee.ROUND_MS - SLACK
+    end
+    if round then back = true end
     local feltLeft, feltD2 = Flee.FELT_PER_LOOK, nil
     for i = 1, zn do
         if zz[i] == z then
@@ -293,6 +312,8 @@ local function look(body, rec, st, now, x, y, z)
     end
 
     local done, seen, seenD2 = true, 0, nil
+    local seenX, seenY, sameRoom = nil, nil, false
+    local myRoom, asked = nil, false
     for c = 1, n do
         if budget <= 0 then done = false break end
         local i = candI[c]
@@ -304,7 +325,21 @@ local function look(body, rec, st, now, x, y, z)
             if ok then
                 Flee.remember(st, now, zx[i], zy[i])
                 seen = seen + 1
-                if seenD2 == nil then seenD2 = candD[c] end
+                if seenD2 == nil then seenD2, seenX, seenY = candD[c], zx[i], zy[i] end
+                -- is it in the room they are in? Asked only of a zombie just seen, and
+                -- only indoors: 2 engine calls for them (once a look), 2 for the zombie.
+                if not asked then
+                    asked = true
+                    local sq = body:getCurrentSquare()
+                    if sq ~= nil then myRoom = sq:getRoom() end
+                end
+                if myRoom ~= nil then
+                    local zsq = zo[i]:getCurrentSquare()
+                    if zsq ~= nil and zsq:getRoom() == myRoom then
+                        st.zRoomAt = now
+                        sameRoom = true
+                    end
+                end
             end
         end
     end
@@ -317,10 +352,17 @@ local function look(body, rec, st, now, x, y, z)
         st.zAware = true
         local what = " sees a zombie, "
         if seen > 1 then what = " sees zombies, the nearest " end
-        HN.log(Store.fullName(rec) .. what .. HN.round(math.sqrt(seenD2)) .. " tiles away")
+        local where = ""
+        if sameRoom then where = ", in the room with them" end
+        HN.log(Store.fullName(rec) .. what .. HN.round(math.sqrt(seenD2)) .. " tiles away" .. where)
     elseif st.zAware and seen == 0 and feltD2 == nil and not anySpot(st, now) then
         st.zAware = false
         HN.log(Store.fullName(rec) .. " no longer sees any zombies")
+    end
+
+    -- a look all round that found one: they turn to face it (1 engine call)
+    if round and seenX ~= nil and HN.dist2(x, y, seenX, seenY) > 0.25 then
+        body:faceLocationF(seenX, seenY)
     end
 
     if not done then
@@ -338,14 +380,16 @@ end
 local function threats(st, now, x, y, z, radius)
     local r2, calm2 = radius * radius, Flee.CALM_RADIUS * Flee.CALM_RADIUS
     local side2 = Flee.SIDE_RADIUS * Flee.SIDE_RADIUS
+    local lim2 = calm2 -- how far out zombies are looked at: the larger of the two radii
+    if r2 > lim2 then lim2 = r2 end
     local n, ax, ay, near, best = 0, 0, 0, 0, nil
     local qe, qw, qs, qn = 0, 0, 0, 0
     for i = 1, zn do
         if zz[i] == z then
             local dx, dy = x - zx[i], y - zy[i]
             local d2 = dx * dx + dy * dy
-            if d2 <= calm2 and Flee.knows(st, now, zx[i], zy[i], d2, Flee.MEMORY_MS) then
-                near = near + 1
+            if d2 <= lim2 and Flee.knows(st, now, zx[i], zy[i], d2, Flee.MEMORY_MS) then
+                if d2 <= calm2 then near = near + 1 end
                 if best == nil or d2 < best then best = d2 end
                 if d2 <= side2 then
                     if dx * dx >= dy * dy then
@@ -479,6 +523,7 @@ function Flee.paused(st, ms)
         end
     end
     if st.calmSince ~= nil then st.calmSince = st.calmSince + ms end
+    if st.zRoomAt ~= nil then st.zRoomAt = st.zRoomAt + ms end
     if st.paceDownAt ~= nil then st.paceDownAt = st.paceDownAt + ms end
     if st.fleePAt ~= nil then st.fleePAt = st.fleePAt + ms end
     if st.fleeAt ~= nil then st.fleeAt = st.fleeAt + ms end
@@ -488,6 +533,7 @@ end
 -- A new body starts fresh: it knows of no zombies.
 function Flee.reset(st)
     st.zLookAt, st.zAware, st.zFaced = nil, false, nil
+    st.zRoundAt, st.zRoomAt = nil, nil
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeTurn, st.fleePAt = nil, nil
     local k = st.zk
@@ -509,7 +555,11 @@ function Flee.update(body, rec, st, now)
     if now >= st.zLookAt then look(body, rec, st, now, x, y, z) end
 
     local radius = Flee.RADIUS
-    if rec.goalX == nil and not st.fleeing then radius = Flee.IDLE_RADIUS end
+    if rec.goalX == nil and not st.fleeing then
+        radius = Flee.IDLE_RADIUS
+        -- a zombie seen in the room they are in: nothing between them, so they go sooner
+        if st.zRoomAt ~= nil and now - st.zRoomAt <= Flee.MEMORY_MS then radius = Flee.ROOM_RADIUS end
+    end
     local n, ax, ay, near, best, sides = threats(st, now, x, y, z, radius)
     local want = Flee.paceFor(best, sides, st.fleePace or 0)
     if n > 0 then

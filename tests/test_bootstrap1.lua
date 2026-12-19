@@ -2093,6 +2093,8 @@ end
     local T = 1000000
     -- two calls: a new survivor may wait one pass for its turn
     local function lookTwice(state, t)
+        -- these parts are about which way they face: no look all round (v0.1.46)
+        if state.zRoundAt == nil then state.zRoundAt = math.huge end
         F.scan(); F.update(body, other, state, t)
         F.scan(); F.update(body, other, state, t + 1000)
     end
@@ -2755,6 +2757,19 @@ end)();
     pass(s2, T + 2000)
     H.expect(count("CanSee") == 2, "and again after 2 s")
 
+    -- the first pointing: one already walking when it noticed is pointed plainly
+    fresh()
+    local zw = zed(0, -8)
+    st(zw).state = "WalkTowardState"
+    pass(due(), T)
+    C.update(T + 1000, bodies)
+    H.expect(count("pathToSound") == 1 and st(zw).vars.bPathfind ~= true, "a zombie already walking is pointed plainly the first time")
+    fresh()
+    zw = zed(0, -1.5)
+    pass(due(), T)
+    C.update(T + 1000, bodies)
+    H.expect(st(zw).vars.bPathfind ~= true, "an idle zombie within 2 tiles is not pushed")
+
     -- following: pointed at where the survivor is now, every 2 s
     fresh()
     z = zed(0, -8)
@@ -2763,7 +2778,9 @@ end)();
     C.update(T + 1000, bodies)
     H.expect(count("pathToSound") == 1 and st(z).sound[1] == 50 and st(z).sound[2] == 50 and st(z).sound[3] == 0,
         "the zombie is pointed at the survivor's tile")
-    H.expect(st(z).vars.bPathfind ~= true, "the first pointing is plain (no push)")
+    H.expect(st(z).vars.bPathfind == true and st(z).moving == false,
+        "a zombie standing idle is pushed off with its first pointing (v0.1.46: it used to stand 2 s more)")
+    st(z).vars.bPathfind = false
     C.update(T + 2000, bodies)
     H.expect(count("pathToSound") == 1, "not pointed again a second later")
     st(z).y = 44.5; st(body).x = 55.5
@@ -4071,6 +4088,136 @@ end)();
     H.expect(H.count("failed, disabled") == 0, "no guard tripped")
     sightBlocked = false
     ZombRand = realRand
+    HN.removeAll(); clearZombies()
+    H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
+end)();
+
+-- 20. Looking all round, and a zombie in their own room (v0.1.46, HN_Flee)
+(function()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    SandboxVars.ZombieLore = nil
+    placePlayer(50.5, 110.5)
+    HN = startSession()
+    local F = HN.Flee
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec)
+    HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    local name = HN.Store.fullName(rec)
+    local T = 13000000
+    local roomKeys = {}
+    local function inRoom(x, y, r) rooms[key(x, y, 0)] = r; roomKeys[#roomKeys + 1] = key(x, y, 0) end
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    local function zed(dx, dy) return makeZombie(50.5 + dx, 50.5 + dy, 0) end
+    local state
+    local function fresh()
+        H.clear(); clearZombies()
+        for i = 1, #roomKeys do rooms[roomKeys[i]] = nil end
+        roomKeys = {}
+        st(body).x, st(body).y, st(body).z = 50.5, 50.5, 0
+        st(body).fwd = { 0, 1 } -- facing south
+        calls.faceF = 0
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        state = {}
+    end
+    -- two passes a second apart (a new survivor's first look may be a pass away)
+    local function look(t)
+        F.scan(); F.update(body, rec, state, t)
+        F.scan(); F.update(body, rec, state, t + 1000)
+    end
+
+    H.expect(F.ROUND_MS == 6000 and F.ROOM_RADIUS == 15, "standing about they look all round every 6 s; a zombie in their room makes them leave within 15 tiles")
+
+    -- behind them, standing about
+    fresh()
+    zed(0, -9)
+    look(T)
+    H.expect(H.logged(name .. " sees a zombie, 9 tiles away"), "standing about, a zombie 9 tiles behind them: seen when they look round")
+    H.expect(count("faceF") == 1 and st(body).fwd[2] < -0.9, "and they turn to face it")
+    H.expect(state.fleeing ~= true, "outdoors, 9 tiles: no leaving yet")
+    -- not time for a look round: not seen
+    fresh()
+    state.zRoundAt = T + 60000
+    zed(0, -9)
+    look(T)
+    H.expect(not H.logged("sees a zombie"), "between looks round, a zombie behind them is not seen")
+    -- every 6 s
+    fresh()
+    look(T) -- nothing about: this was their look round
+    zed(0, -9)
+    look(T + 2000)
+    H.expect(not H.logged("sees a zombie"), "2 s after a look round: not yet")
+    look(T + 6000)
+    H.expect(H.logged("sees a zombie"), "6 s after: they look round again and see it")
+    -- walking somewhere: eyes front
+    fresh()
+    rec.goalX, rec.goalY, rec.goalZ = 50, 80, 0
+    zed(0, -9)
+    look(T)
+    H.expect(not H.logged("sees a zombie"), "a survivor walking somewhere does not look round")
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    -- a wall still blocks
+    fresh()
+    sightBlocked = true
+    zed(0, -9)
+    look(T)
+    sightBlocked = false
+    H.expect(not H.logged("sees a zombie"), "a look round does not see through walls")
+
+    -- a zombie in the room with them
+    fresh()
+    inRoom(50, 50, "laundry"); inRoom(50, 41, "laundry")
+    zed(0, -9)
+    look(T)
+    H.expect(H.logged(name .. " sees a zombie, 9 tiles away, in the room with them"), "a zombie 9 tiles off in their own room: seen, and the console says where")
+    H.expect(state.zRoomAt ~= nil, "it is remembered")
+    F.scan(); F.update(body, rec, state, T + 2000)
+    H.expect(state.fleeing == true and H.logged(name .. " walks away from 1 zombie%(s%)"), "they leave, at a walk (nothing stands between them)")
+    -- the same zombie in another room, or outdoors: the usual 7 tiles
+    fresh()
+    inRoom(50, 50, "laundry"); inRoom(50, 41, "office")
+    zed(0, -9)
+    look(T)
+    F.scan(); F.update(body, rec, state, T + 2000)
+    H.expect(H.logged("sees a zombie, 9 tiles away") and not H.logged("in the room with them") and state.fleeing ~= true,
+        "a zombie 9 tiles off in another room: seen, no leaving")
+    fresh()
+    inRoom(50, 50, "laundry")
+    zed(0, -9)
+    look(T)
+    F.scan(); F.update(body, rec, state, T + 2000)
+    H.expect(state.fleeing ~= true and state.zRoomAt == nil, "they indoors, the zombie outside: no leaving at 9 tiles")
+    -- 12 tiles, in the same room: still leaves
+    fresh()
+    inRoom(50, 50, "laundry"); inRoom(50, 38, "laundry")
+    zed(0, -12)
+    look(T)
+    F.scan(); F.update(body, rec, state, T + 2000)
+    H.expect(state.fleeing == true, "a zombie 12 tiles off in their own room: they leave")
+    -- too far even in the same room
+    fresh()
+    inRoom(50, 50, "laundry"); inRoom(50, 34, "laundry")
+    zed(0, -16)
+    look(T)
+    F.scan(); F.update(body, rec, state, T + 2000)
+    H.expect(H.logged("in the room with them") and state.fleeing ~= true, "a zombie 16 tiles off in a very large room: seen, not yet leaving")
+    -- a pause doesn't count
+    local p = { zRoomAt = 100 }
+    F.paused(p, 5000)
+    H.expect(p.zRoomAt == 5100, "a pause moves the time on")
+    fresh()
+    F.reset(state)
+    H.expect(state.zRoomAt == nil and state.zRoundAt == nil, "a new body starts fresh")
+
     HN.removeAll(); clearZombies()
     H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
 end)();
