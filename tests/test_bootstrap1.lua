@@ -38,6 +38,7 @@ local function seconds(s) ticks(s * 60) end -- 15 frames per pass, 4 passes per 
 local squares, doors, zombieList, rooms = {}, {}, {}, {}
 local windows, flags, stairs, stairTops = {}, {}, {}, {}
 local walls, solids, buildings = {}, {}, {}
+local gaps = {} -- an opening with no door between two rooms (both directions), see opening()
 IsoFlagType = { HoppableN = "HoppableN", HoppableW = "HoppableW" }
 local calls = {}
 local function count(name) return calls[name] or 0 end
@@ -47,6 +48,11 @@ local function key(x, y, z) return x .. "," .. y .. "," .. (z or 0) end
 local function wall(ax, ay, bx, by)
     walls[key(ax, ay, 0) .. ">" .. key(bx, by, 0)] = true
     walls[key(bx, by, 0) .. ">" .. key(ax, ay, 0)] = true
+end
+
+local function opening(ax, ay, bx, by)
+    gaps[key(ax, ay, 0) .. ">" .. key(bx, by, 0)] = true
+    gaps[key(bx, by, 0) .. ">" .. key(ax, ay, 0)] = true
 end
 
 -- A room named by a string (or just "true") becomes a room object, the same one
@@ -91,7 +97,14 @@ local function square(x, y, z)
         HasStairTop = function() return stairTops[k] == true end,
         HasStairsBelow = function() return stairs[key(x, y, z - 1)] == true end,
         canStand = function() return true end,
-        isWallTo = function(_, other) return walls[k .. ">" .. key(other:getX(), other:getY(), other:getZ())] == true end,
+        -- a wall where one was put, and between any two different rooms (or a room and
+        -- the outside) unless an opening was made there with opening()
+        isWallTo = function(_, other)
+            local ok = key(other:getX(), other:getY(), other:getZ())
+            if walls[k .. ">" .. ok] == true then return true end
+            if gaps[k .. ">" .. ok] then return false end
+            return rooms[k] ~= rooms[ok]
+        end,
         isWindowTo = function() return false end,
         isSolid = function() return solids[k] == true end,
         isSolidTrans = function() return false end,
@@ -1168,7 +1181,11 @@ for x = 400, 405 do for y = 400, 402 do
     rooms[key(x, y)] = (x <= 402) and iso1 or iso2
     buildings[key(x, y)] = bIso
 end end
-makeDoor(402, 401, 403, 401, false)        -- between the stores
+local doorBetween = makeDoor(402, 401, 403, 401, false)        -- between the stores
+local function unset2(ax, ay, bx2, by2)
+    windows[key(ax, ay) .. ">" .. key(bx2, by2)], windows[key(bx2, by2) .. ">" .. key(ax, ay)] = nil, nil
+    doors[key(ax, ay) .. ">" .. key(bx2, by2)], doors[key(bx2, by2) .. ">" .. key(ax, ay)] = nil, nil
+end
 makeWindow(401, 400, 401, 399, false)      -- store 1 north window
 makeDoor(405, 401, 406, 401, false)        -- store 2 east door
 local RM = HN.RouteMap
@@ -1195,15 +1212,61 @@ RM.update()
 H.expect(RM.maps["88"].next == RM.ROOMS_PER_PASS and not RM.maps["88"].built, "big building: 4 rooms on the first pass")
 RM.update(); RM.update()
 H.expect(RM.maps["88"].built and RM.maps["88"].roomCount == 10, "then the rest over the next passes")
--- Joe: build a building only when a survivor needs it. A plain walk order, a body
+-- Joe: build a building only when a survivor needs it. A walk inside one room, a body
 -- being rebuilt on load, or a survivor standing about must not build anything.
 RM.reset()
 placePlayer(401, 401) -- (stand by, so the body stays out)
 st(bM).x, st(bM).y = 401.5, 401.5
-HN.Walk.go(bM, recM, HN.RT.walkState(id), 404, 401, 0)
+HN.Walk.go(bM, recM, HN.RT.walkState(id), 402, 402, 0)
 HN.Walk.resume(bM, recM, HN.RT.walkState(id))
-ticks(30) -- (walking, not stuck: a stuck walk inside a building does build its map, below)
-H.expect(RM.maps["77"] == nil and not RM.busy(), "no map built for a plain walk order, a rebuilt body or a standing survivor")
+ticks(30)
+H.expect(RM.maps["77"] == nil and not RM.busy(), "no map built for a walk inside one room, a rebuilt body or a standing survivor")
+-- v0.1.45 (Joe's test: a survivor walked at the wall nearest the goal, stood there, and
+-- only then used the open door). A walk into the next room is planned before the first
+-- step: the map is asked for, the survivor waits for it, then heads for the door.
+doorBetween.open = false -- (the walk above passed it and opened it)
+st(bM).x, st(bM).y = 400.5, 401.5
+st(bM).path = nil
+H.clear()
+HN.Walk.go(bM, recM, HN.RT.walkState(id), 404, 400, 0)
+H.expect(RM.busy() and st(bM).path == nil and recM.viaX == nil, "a walk into the next room asks for the map and waits: no step toward the wall")
+seconds(2)
+H.expect(H.logged("plans a way with 1 stop: door 402,401") and not H.logged("is stuck"), "planned before the first step, without getting stuck first")
+H.expect(recM.viaX == 402 and recM.viaY == 401 and st(bM).path ~= nil and st(bM).path[1] == 402 and st(bM).path[2] == 401,
+    "a shut door: walks to its near side first")
+-- the door stands open: no stop at the near side, straight through to the far side
+doorBetween.open = true
+st(bM).x, st(bM).y = 401.5, 401.5
+H.clear()
+HN.Walk.go(bM, recM, HN.RT.walkState(id), 404, 400, 0)
+H.expect(H.logged("plans a way with 1 stop: door 402,401") and recM.viaX == 403 and recM.viaY == 401,
+    "map known, door open: planned at once and walked straight through it")
+st(bM).x, st(bM).y = 403.5, 401.5; ticks(15)
+H.expect(recM.viaX == nil and st(bM).path[1] == 404 and st(bM).path[2] == 400, "through the door: on to the goal")
+doorBetween.open = false
+-- fleeing never waits for a map: off at once, and the door is picked when it is ready
+RM.reset()
+st(bM).x, st(bM).y = 400.5, 401.5
+st(bM).path = nil
+H.clear()
+HN.Walk.go(bM, recM, HN.RT.walkState(id), 404, 400, 0, nil, nil, "flee")
+H.expect(st(bM).path ~= nil and st(bM).path[1] == 404, "fleeing: sets off at once while the map is built")
+seconds(2)
+H.expect(H.logged("plans a way with 1 stop: door 402,401") and recM.viaX == 402, "fleeing: turns for the door once the map is ready")
+-- an opening with no door in it is a way through too, and costs nothing
+unset2(402, 401, 403, 401)
+opening(402, 400, 403, 400)
+RM.reset()
+st(bM).x, st(bM).y = 401.5, 401.5
+H.clear()
+HN.Walk.go(bM, recM, HN.RT.walkState(id), 404, 400, 0)
+seconds(2)
+H.expect(RM.maps["77"].openings == 1 and H.logged("plans a way with 1 stop: opening 402,400") and recM.viaX == 403 and recM.viaY == 400,
+    "two rooms joined by an opening with no door: planned straight through it")
+gaps = {}
+doorBetween = makeDoor(402, 401, 403, 401, false)
+RM.reset()
+HN.Walk.go(bM, recM, HN.RT.walkState(id), 401, 401, 0)
 -- the console command lists the links
 placePlayer(401, 401)
 H.clear()
@@ -1239,10 +1302,9 @@ st(bM).x, st(bM).y = 602.5, 602.5
 H.clear()
 local stP2 = HN.RT.walkState(id)
 HN.Walk.goPlanned(bM, recM, stP2, 601, 604, 0)
-H.expect(RM.maps["99"] == nil and not H.logged("plans a way"), "a walk order alone builds no map and plans nothing")
-st(bM).path = nil -- the game's route goes nowhere: stuck
-seconds(4)
-H.expect(RM.maps["99"] ~= nil and RM.maps["99"].built, "stuck inside a building: its map is built")
+H.expect(RM.maps["99"] ~= nil and not H.logged("plans a way"), "the order asks for the building's map")
+seconds(2)
+H.expect(RM.maps["99"] ~= nil and RM.maps["99"].built and not H.logged("is stuck"), "its map is built before the first step, without getting stuck")
 H.expect(H.logged("plans a way with 2 stops: window 602,600, then window 602,604"),
     "plan: out the broken window, back in by the laundry's (the way that leads away from the goal first)")
 H.expect(recM.viaX == 602 and recM.viaY == 600, "first stop: the inside of the bathroom's broken window")

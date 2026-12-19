@@ -25,6 +25,17 @@
 -- Only the edge squares of each room's rectangles are looked at: a 6x6 room has 20
 -- edge squares, each checked toward its outside neighbors. A building is built a few
 -- rooms per brain pass (RouteMap.ROOMS_PER_PASS), so a big one never lands in one frame.
+-- v0.1.45: an opening with no door in it (a doorway whose door is gone, two rooms with
+-- no wall between them, a garage's open side) is a link too, kind "opening", cost 0.
+-- Until then the planner only knew doors and windows, which was fine while it was only
+-- asked after a walk got stuck; now every walk between rooms is planned before the
+-- first step (HN_Walk), and without openings it would send a survivor out the front
+-- door and in by a window to reach the next room through an open archway.
+-- IsoGridSquare:isWallTo(other) is the game's "a wall stands on this edge" (a window
+-- frame with no window is not a wall); isWindowTo is the window-wall flag. A low fence
+-- reads as a wall here, so it is no link: the game's own route still hops it.
+-- Building cost: for an edge square with no door or window toward a neighbor in
+-- another place, 2 to 4 more calls, once per building per session.
 -- Call rate: request() is a table lookup; update() runs on brain passes (~4/s) only
 -- while a building is waiting to be built; nothing per tick otherwise.
 
@@ -63,7 +74,7 @@ function RouteMap.mapFor(sq, queue)
     if m == nil and queue then
         local rooms = def:getRooms()
         m = { id = id, def = def, rooms = {}, roomCount = 0, links = {}, linkCount = 0, byRoom = {},
-              doors = 0, windows = 0, outside = 0, missing = 0, next = 0, total = rooms:size(),
+              doors = 0, windows = 0, openings = 0, outside = 0, missing = 0, next = 0, total = rooms:size(),
               built = false, ms = 0, name = nil }
         RouteMap.maps[id] = m
         RouteMap.queue[#RouteMap.queue + 1] = id
@@ -103,7 +114,9 @@ local function addLink(m, kind, obj, ax, ay, bx, by, z, roomA, roomB)
     local la, lb = m.byRoom[roomA], m.byRoom[roomB]
     la[#la + 1] = l
     lb[#lb + 1] = l
-    if kind == "door" then m.doors = m.doors + 1 else m.windows = m.windows + 1 end
+    if kind == "door" then m.doors = m.doors + 1
+    elseif kind == "window" then m.windows = m.windows + 1
+    else m.openings = m.openings + 1 end
     if roomA == "out" or roomB == "out" then m.outside = m.outside + 1 end
 end
 
@@ -133,9 +146,14 @@ local function scanRoom(m, rd)
                                 local b = cell:getGridSquare(nx, ny, z)
                                 if b ~= nil then
                                     local kind, obj = crossing(a, b)
-                                    if kind ~= nil then
-                                        local other = roomOf(b)
-                                        if other ~= rid then addLink(m, kind, obj, x, y, nx, ny, z, rid, other) end
+                                    local other = roomOf(b)
+                                    if other ~= rid then
+                                        -- no door, no window, no wall: an opening
+                                        if kind == nil and not a:isWallTo(b) and not a:isWindowTo(b)
+                                                and a:isFree(false) and b:isFree(false) then
+                                            kind = "opening"
+                                        end
+                                        if kind ~= nil then addLink(m, kind, obj, x, y, nx, ny, z, rid, other) end
                                     end
                                 end
                             end
@@ -168,7 +186,7 @@ function RouteMap.update()
         table.remove(RouteMap.queue, 1)
         HN.dlog("[route map] building " .. tostring(id) .. " (" .. tostring(m.name) .. "): " .. m.roomCount ..
             " rooms, " .. m.doors .. " doors, " .. m.windows .. " windows, " .. m.outside .. " to the outside, built in " ..
-            m.ms .. " ms" .. (m.missing > 0 and (", " .. m.missing .. " squares not loaded") or ""))
+            m.ms .. " ms" .. (m.openings > 0 and (", " .. m.openings .. " openings with no door") or "") .. (m.missing > 0 and (", " .. m.missing .. " squares not loaded") or ""))
     end
 end
 

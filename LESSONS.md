@@ -1341,3 +1341,27 @@ A zombie that close behind a wall is left to their ears, which already know abou
 **The lesson.** When you add a real system, go back and look for the stand-ins it replaces. We removed one for zombies ("a runner is heard at 15 tiles") and missed this one for survivors. And give every rule a console line: a rule that acts silently is the hardest bug to find.
 
 **Try it.** Stand a survivor against the inside of a wall and make a zombie just outside. Before: a sprint. Now: `hears ... through a wall`.
+
+## 49. Think first, then walk (v0.1.45)
+
+**What happened.** You sent a survivor into the next room. She walked at the wall nearest the goal, stood there, and only then went round by the open door.
+
+**Why.** The mod already had a planner that knows rooms and doors. But it was only asked after a walk got stuck. Until then the game's own route was trusted, and for a zombie body that route goes through anything a zombie can bang on: a window, a shut door. So the "route" ended at a window.
+
+**The fix is about when, not what.** The planner didn't change. The order did:
+
+```lua
+HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
+if planFirst(body, rec, st, why ~= "flee") then return end
+HN.tryOnce("walk.path", issuePath, body, rec, st)
+```
+
+Plan first; only then give the walk order. `planFirst` returns true when the building is still being worked out, and then we `return` early: no walk order yet. `why ~= "flee"` is a yes-or-no value made on the spot: everyone waits that half second except someone running from a zombie.
+
+**The idea: an early return.** `if ... then return end` at the top of a job means "not yet, leave". It keeps the rest of the function simple, because below that line the thing you needed is always there.
+
+**Cheapest question first.** Planning every walk would be wasteful, so the first question is nearly free: are the start and the goal in the same room? If yes, stop there. Most walks end at that line.
+
+**What went wrong.** The planner only knew doors and windows. Once every walk was planned, two rooms joined by a doorway with no door looked unconnected, and the plan would have gone out the front door and in by a window. So openings with no door are now on the map too. A change in *when* something runs can show a hole that was always there.
+
+**Try it.** In the console: `HumanNature.routeMap()` while standing in a house. It lists every door and window the survivors know about, and counts the openings.
