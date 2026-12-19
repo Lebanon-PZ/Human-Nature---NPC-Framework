@@ -276,13 +276,15 @@ function RouteMap.plan(m1, m2, startRoom, goalRoom, sx, sy, gx, gy, z, costFn, c
         first = k
         k = nPrev[k]
     end
-    local text = ""
+    local text, steps = "", {}
     for i = hops, 1, -1 do
         local l = nLink[chain[i]]
         if text ~= "" then text = text .. ", then " end
         text = text .. l.kind .. " " .. l.ax .. "," .. l.ay
+        steps[#steps + 1] = { l = l, side = nSide[chain[i]] }
     end
-    return nLink[first], nSide[first], hops, text
+    -- (v0.1.75) steps: the whole chain, first to last, so a walk can keep to it
+    return nLink[first], nSide[first], hops, text, steps
 end
 
 function RouteMap.busy()

@@ -2109,3 +2109,23 @@ A second slip: a test that waited for a survivor to lose sight of you and notice
 
 **Try it.** Spawn a survivor facing away, then walk round into their view: a quiet "hey". Send them through a window (test window, "Through the nearest window") and listen for the grunt.
 
+---
+
+## 80. Keep the plan, check the next step (route reuse, v0.1.75)
+
+**What we built.** When a survivor walks through a building, they plan the whole chain of doors and windows once, when the walk starts. Before, they worked it out again at every door, and each time the planner asked the game about every door and window in the building. Now at each stop they only check the next door on their plan. If it is still usable, they carry on. If it has been locked or blocked, or they're not where the plan expects, they plan again.
+
+**The idea: save the result, then check it cheaply.** The planner already returned the whole chain. We had been keeping only its first step. Now the rest goes into the survivor's session memory with a counter:
+
+```lua
+st.route = { steps = steps, i = 2, gx = rec.goalX, gy = rec.goalY, z = z, smash = smash }
+```
+
+At the next stop, `steps[i]` is the door to use. One cost check on that door (a few game calls) replaces a check on every link in the building. Keeping a result and re-checking only the part that can go stale is the core idea behind every cache.
+
+**What went wrong.** You picked "remember routes between rooms, so the second walk starts faster". Reading the code first showed a problem with reusing a plan on a later walk. A plan depends on where in the room you stand: a big store with doors at both ends needs a different first door depending on which end you're at. So I built the safe half, reuse within one walk, which is where most of the repeated work was. Reuse across walks waits until a test in game shows planning costs enough to be worth the risk.
+
+One test also gave a false alarm: it marked a window as bad using the wrong object, the test's own state table instead of the game object. The code was fine.
+
+**Try it.** Turn on the movement log, send a survivor across a house with "Send nearest survivor to a tile", and look for one "plans a way" line, then "keeps to the plan" lines.
+

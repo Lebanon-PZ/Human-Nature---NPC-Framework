@@ -1061,6 +1061,8 @@ end
 -- the via point. queue: ask for a missing building map to be built (only when stuck).
 -- Returns true (a stop is set), "wait" (a map is still being built) or false (same
 -- room, no buildings, another floor, or no chain: the look-around takes over).
+Walk.plans = 0 -- full plans made this session (v0.1.75: for the tests and the probe)
+
 function Walk.planHop(body, rec, st, queue)
     if rec.goalX == nil then return false end
     local bsq = body:getCurrentSquare()
@@ -1079,12 +1081,40 @@ function Walk.planHop(body, rec, st, queue)
         return "wait"
     end
     local bx, by = math.floor(body:getX()), math.floor(body:getY())
-    -- smashing is the last resort (plan): only when there is no chain without one
-    local l, side, hops, text = RouteMap.plan(m1, m2, startRoom, goalRoom, bx, by, rec.goalX, rec.goalY, z, linkCost, st, false)
-    if l == nil then
-        l, side, hops, text = RouteMap.plan(m1, m2, startRoom, goalRoom, bx, by, rec.goalX, rec.goalY, z, linkCost, st, true)
+    -- (v0.1.75) the plan made for this walk: at each stop, only the next door or
+    -- window on it is checked (one link: a few game calls), not every link in the
+    -- building again. Anything else (a new goal, the next link now shut, locked or
+    -- marked bad, or the survivor not where the plan expects): plan again.
+    local l, side, hops, text, steps
+    local p = st.route
+    if p ~= nil and p.gx == rec.goalX and p.gy == rec.goalY and p.z == z and p.i <= #p.steps then
+        local s = p.steps[p.i]
+        local near = s.l.a
+        if s.side == 1 then near = s.l.b end
+        if near == startRoom and linkCost(s.l, st, p.smash) ~= nil then
+            l, side, hops = s.l, s.side, #p.steps - p.i + 1
+            p.i = p.i + 1
+            local stops = " stops"
+            if hops == 1 then stops = " stop" end
+            text = nil
+            HN.log(Store.fullName(rec) .. " keeps to the plan: " .. l.kind .. " " .. l.ax .. "," .. l.ay .. " (" .. hops .. stops .. " left)")
+        end
     end
-    if l == nil then return false end
+    if l == nil then
+        Walk.plans = Walk.plans + 1
+        -- smashing is the last resort (plan): only when there is no chain without one
+        local smash = false
+        l, side, hops, text, steps = RouteMap.plan(m1, m2, startRoom, goalRoom, bx, by, rec.goalX, rec.goalY, z, linkCost, st, false)
+        if l == nil then
+            smash = true
+            l, side, hops, text, steps = RouteMap.plan(m1, m2, startRoom, goalRoom, bx, by, rec.goalX, rec.goalY, z, linkCost, st, true)
+        end
+        if l == nil then
+            st.route = nil
+            return false
+        end
+        st.route = { steps = steps, i = 2, gx = rec.goalX, gy = rec.goalY, z = z, smash = smash }
+    end
     local nx, ny, fx, fy = l.ax, l.ay, l.bx, l.by
     if side == 1 then nx, ny, fx, fy = l.bx, l.by, l.ax, l.ay end
     local obj = l.live
@@ -1101,9 +1131,11 @@ function Walk.planHop(body, rec, st, queue)
     st.used[obj] = (st.used[obj] or 0) + 1
     st.lastCross = obj
     st.planned = true
-    local stops = " stops: "
-    if hops == 1 then stops = " stop: " end
-    HN.log(Store.fullName(rec) .. " plans a way with " .. hops .. stops .. text)
+    if text ~= nil then
+        local stops = " stops: "
+        if hops == 1 then stops = " stop: " end
+        HN.log(Store.fullName(rec) .. " plans a way with " .. hops .. stops .. text)
+    end
     return true
 end
 

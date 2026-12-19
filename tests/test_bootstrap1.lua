@@ -1370,6 +1370,7 @@ HN.RT.walk[id] = nil
 st(bM).x, st(bM).y = 602.5, 602.5
 H.clear()
 local stP2 = HN.RT.walkState(id)
+plans0 = HN.Walk.plans
 HN.Walk.goPlanned(bM, recM, stP2, 601, 604, 0)
 H.expect(RM.maps["99"] ~= nil and not H.logged("plans a way"), "the order asks for the building's map")
 seconds(2)
@@ -1385,7 +1386,8 @@ H.clear()
 st(bM).x, st(bM).y = 602.9, 600.5; ticks(15)
 H.expect(recM.viaX == 603 and recM.viaY == 600 and not H.logged("plans a way"), "the next stop waits until the body stands on the far side")
 st(bM).x, st(bM).y = 603.5, 600.5; ticks(15)
-H.expect(H.logged("plans a way with 1 stop: window 602,604"), "outside: the next stop is planned at once, no waiting to get stuck")
+H.expect(H.logged("keeps to the plan: window 602,604 %(1 stop left%)"), "outside: the next stop comes at once, from the plan made for this walk (v0.1.75)")
+H.expect(HN.Walk.plans == plans0 + 1, "one full plan for the walk, not one at every stop (" .. (HN.Walk.plans - plans0) .. ")")
 H.expect(recM.viaX == 603 and recM.viaY == 604, "walks along the wall to the outside of the laundry window")
 st(bM).x, st(bM).y = 603.5, 604.5; ticks(15)
 H.expect(recM.viaX == 602 and recM.viaY == 604, "then in through it")
@@ -1393,6 +1395,35 @@ st(bM).x, st(bM).y = 602.5, 604.5; ticks(15)
 H.expect(recM.viaX == nil and st(bM).path[1] == 601 and st(bM).path[2] == 604, "in the goal's room: straight to the goal")
 st(bM).x, st(bM).y = 601.5, 604.5; ticks(15)
 H.expect(H.logged("arrived at 601,604") and not H.logged("to smash it") and not H.logged("gave up"), "arrives; nothing smashed, no give-up")
+H.expect(HN.Walk.plans == plans0 + 1, "still one full plan for the whole walk")
+-- (v0.1.75) the plan's next link no longer usable: they plan again
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 602.5, 602.5
+stP3 = HN.RT.walkState(id)
+plans1 = HN.Walk.plans
+H.clear()
+HN.Walk.goPlanned(bM, recM, stP3, 601, 604, 0)
+seconds(1)
+st(bM).x, st(bM).y = 602.5, 600.5; ticks(15)
+st(bM).x, st(bM).y = 603.5, 600.5
+stP3.bad = stP3.bad or {}
+stP3.bad[laundryBroken.obj] = true -- e.g. found blocked on the way
+ticks(15)
+H.expect(HN.Walk.plans == plans1 + 2 and not H.logged("keeps to the plan"), "the next stop on the plan is marked bad: a fresh plan, not the old one (" .. (HN.Walk.plans - plans1) .. " plans)")
+-- not where the plan expects (still in the bathroom when the plan's next stop is
+-- outside): plan again
+stP3.bad = nil
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 602.5, 602.5
+stP3 = HN.RT.walkState(id)
+HN.Walk.goPlanned(bM, recM, stP3, 601, 604, 0)
+seconds(1)
+plans1 = HN.Walk.plans
+H.clear()
+HN.Walk.planHop(bM, recM, stP3, true)
+H.expect(HN.Walk.plans == plans1 + 1 and not H.logged("keeps to the plan"), "not in the room the plan expects: a fresh plan")
+HN.Walk.go(bM, recM, stP3, 602, 602, 0, nil, nil, "test")
+recM.goalX, recM.goalY, recM.goalZ = nil, nil, nil
 -- the map is known now: the next order plans at once, and a stop that can't be reached
 -- is dropped and the plan repaired. The laundry also gets a closed window: it costs less
 -- than the one with glass in the frame (8 against 12), so it is planned first.
