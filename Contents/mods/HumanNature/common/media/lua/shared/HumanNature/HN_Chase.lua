@@ -39,7 +39,7 @@
 -- watchdog pass (~1/s) for 12 s: 3 to 7 engine calls a step. One test at a time.
 
 --
--- v0.1.32 to v0.1.36, step 1 of chasing-plan.md: zombies notice survivors and follow them.
+-- v0.1.32 to v0.1.37, step 1 of chasing-plan.md: zombies notice survivors and follow them.
 -- They never hurt them yet (bites wait until survivors can fight back).
 --  * Notice: a zombie on the survivor's floor, within that zombie's own sight (see
 --    "Zombie sight" below: 10 to 20 tiles). Within 3 tiles from any side; further
@@ -72,9 +72,20 @@
 --    two settings we give each zombie a steady sight of our own from its id number:
 --    the same spread as the game's roll, and the same answer every time for the same
 --    zombie, but not the game's own hidden roll for it. Nothing is stored.
---  * Left out for now: the game's spotting is also a chance per look (higher for
---    Eagle, lower for Poor); a zombie eating a body sees half as far; hats over the
---    eyes. Ours is yes or no once every 2 s.
+--  * A zombie eating a body sees half as far (v0.1.37; the game halves it before
+--    keeping it between 10 and 20, so only Eagle sight ends up different: 17.5 by
+--    day). 1 engine call, and only for a zombie further off than that.
+--  * Inactive zombies (v0.1.37): the world's "Day/Night Zombie Speed Effect" makes
+--    all zombies inactive by day or by night (GameTime.isZombieInactivityPhase, the
+--    same for every zombie; read once every 10 s). The game then gives a zombie a
+--    quarter of its usual chance to spot. Ours: an inactive zombie's look works one
+--    time in four, both to notice and to keep sensing. Within 3 tiles, and hearing a
+--    running survivor, are not cut.
+--  * Left out (Joe: wait until skills and the like are built): the game's spotting
+--    is a chance per look, changed by sneaking, running and low cover. Ours is yes
+--    or no once every 2 s. Also left out: hats over a zombie's eyes.
+--  * Other floors: a zombie never sees a survivor on another floor (Joe: right for
+--    sight; the sound module will cover it).
 --
 -- Zombie memory (v0.1.34, Joe: chasing in the game is senses and memory, not just
 -- distance). Read in the 42.23 jar, IsoZombie.updateInternal and DoZombieStats: a
@@ -93,10 +104,12 @@
 --    survivor in a straight line is let go at once, whatever its senses and memory
 --    say. The game has no such rule; it is our safety net, so that no zombie can
 --    stay locked on a survivor for good. Plain math on numbers already read.
---  * A pause doesn't count (v0.1.36): if no pass ran for over 3 s, that time is
---    added back, so zombies don't all forget the moment a long pause ends.
---  * We count real seconds; the game counts game time, which runs faster when the
---    player speeds the game up. Close enough for now.
+--  * Memory runs on a clock of our own that follows the game's (v0.1.37): each
+--    pass adds the real time since the last pass times the game speed (1, 5, 20 or
+--    40: GameTime.getTrueMultiplier). So memory runs out sooner on fast-forward, as
+--    in the game, and a pause (no pass for over 3 s) adds nothing, so zombies don't
+--    all forget the moment a long pause ends. 2 engine calls a pass, only while a
+--    zombie is chasing.
 --  * Not built yet (Joe): a survivor's skills, and crouching behind something low,
 --    will cut how far they are seen. Chase.stealth is the one place for that.
 --
@@ -146,6 +159,8 @@ Chase.PUSH_MOVE = 0.3       -- moved less than this since the last pointing ...
 Chase.PUSH_DIST = 2         -- ... and still this far off: push it into the route finder
 Chase.REACH = 1             -- this close it has arrived: not pointed
 Chase.PAUSE_MS = 3000       -- no pass for this long (pause, long hitch): memory doesn't count it
+Chase.EATING = 0.5          -- a zombie eating a body sees this share as far (the game's own number)
+Chase.INACTIVE_CHANCE = 25  -- an inactive zombie's look works this often, in 100 (the game: x 0.25)
 local SLACK = 100           -- ms; so "every 2 s" lands on every 2nd watchdog pass
 
 Chase.TEST_DIST = 8         -- the test zombie starts this many tiles in front
@@ -278,6 +293,7 @@ local total = 0
 local budget = 0                    -- notice line checks left this pass
 local turn = 0                      -- hands out odd and even starts (staggering)
 local lastUpdate = nil              -- time of the last Chase.update (to spot a pause)
+local clock = 0                     -- game-time ms: real time x game speed, pauses left out
 local nI, nD = {}, {}               -- reused: the nearest few zombies for one notice
 
 function Chase.total() return total end
@@ -294,6 +310,8 @@ end
 
 -- Zombie sight right now, in tiles, for each kind: 1 Eagle, 2 Normal, 3 Poor.
 local sightR = { Chase.SIGHT, Chase.SIGHT, Chase.SIGHT_MIN }
+local sightEat = { Chase.SIGHT_MIN, Chase.SIGHT_MIN, Chase.SIGHT_MIN } -- ... while eating a body
+Chase.inactive = false      -- zombies are in their inactive time of day (the game's own answer)
 local sightFar, sightSure = Chase.SIGHT, Chase.SIGHT -- furthest and shortest sight any zombie may have
 local sightRandom = false   -- the world gives each zombie a sight of its own
 local worldAt = nil         -- next read (ms)
@@ -307,7 +325,7 @@ local function clampSight(v)
 end
 
 -- Reads the Sight setting, light and weather and works out the three sights.
--- Once every WORLD_MS for everyone: 4 engine calls. The game's own sums (see header).
+-- Once every WORLD_MS for everyone: 6 engine calls. The game's own sums (see header).
 function Chase.world(now)
     if worldAt ~= nil and now < worldAt then return end
     worldAt = now + Chase.WORLD_MS
@@ -327,6 +345,10 @@ function Chase.world(now)
     sightR[1] = clampSight(base * Chase.EAGLE)
     sightR[2] = clampSight(base)
     sightR[3] = clampSight(base * Chase.POOR)
+    sightEat[1] = clampSight(base * Chase.EAGLE * Chase.EATING)
+    sightEat[2] = clampSight(base * Chase.EATING)
+    sightEat[3] = clampSight(base * Chase.POOR * Chase.EATING)
+    Chase.inactive = getGameTime():isZombieInactivityPhase() == true
     sightRandom = setting == 4 or setting == 5
     if setting == 1 then sightFar, sightSure = sightR[1], sightR[1]
     elseif setting == 3 then sightFar, sightSure = sightR[3], sightR[3]
@@ -336,7 +358,17 @@ function Chase.world(now)
 end
 
 -- How far a zombie of this kind sees right now (1 Eagle, 2 Normal, 3 Poor).
-function Chase.sightRange(kind) return sightR[kind] end
+-- eating = while it is eating a body.
+function Chase.sightRange(kind, eating)
+    if eating then return sightEat[kind] end
+    return sightR[kind]
+end
+
+-- Does this zombie's look work this time? Always, unless zombies are inactive.
+local function looks()
+    if not Chase.inactive then return true end
+    return ZombRand(100) < Chase.INACTIVE_CHANCE
+end
 
 -- Which kind of sight this zombie has. A fixed setting: no engine call. A random
 -- setting: 1 call, and a steady answer from the zombie's id number (see header).
@@ -359,7 +391,7 @@ function Chase.memoryOf(zombie)
     return 2
 end
 
--- That memory in real milliseconds.
+-- That memory in milliseconds of game time at normal speed.
 function Chase.memoryMs(kind)
     return Chase.MEMORY[kind] * 1000 / Chase.MEMORY_PER_S
 end
@@ -384,7 +416,7 @@ local function add(zombie, rec, now, d2, x, y, z)
     for s = 1, Chase.MAX do
         if cZ[s] == nil then
             cZ[s], cId[s], cName[s] = zombie, rec.id, Store.fullName(rec)
-            cAt[s], cSeen[s], cX[s], cY[s] = now, now, nil, nil -- pointed on the next pass
+            cAt[s], cSeen[s], cX[s], cY[s] = now, clock, nil, nil -- pointed on the next pass
             cKind[s], cMem[s] = Chase.sightOf(zombie), Chase.memoryMs(Chase.memoryOf(zombie))
             cLX[s], cLY[s], cLZ[s] = x, y, z
             slotOf[zombie] = s
@@ -465,6 +497,8 @@ function Chase.notice(body, rec, st, now)
     end
 
     local near2 = Chase.NEAR * Chase.NEAR
+    local eat2 = sightEat[3] * share
+    eat2 = eat2 * eat2
     for c = 1, n do
         if room <= 0 or total >= Chase.MAX then return end
         if budget <= 0 then
@@ -478,10 +512,21 @@ function Chase.notice(body, rec, st, now)
         if zombie:getTarget() == nil then
             local ok = nD[c] <= near2 or nD[c] <= loud2 -- (loud2 is 0 for a walking survivor)
             if not ok then
-                -- the survivor must be in front of the zombie (its front half)
-                local fx = zombie:getDotWithForwardDirection(zx[i] + 1, zy[i])
-                local fy = zombie:getDotWithForwardDirection(zx[i], zy[i] + 1)
-                ok = Flee.inFront(x - zx[i], y - zy[i], fx, fy) > 0
+                -- by sight. A zombie eating a body sees half as far: asked only of one
+                -- further off than the shortest eating sight.
+                ok = true
+                if nD[c] > eat2 and zombie:getEatBodyTarget() ~= nil then
+                    local own = sightEat[Chase.sightOf(zombie)] * share
+                    ok = nD[c] <= own * own
+                end
+                -- an inactive zombie's look works one time in four
+                if ok then ok = looks() end
+                if ok then
+                    -- the survivor must be in front of the zombie (its front half)
+                    local fx = zombie:getDotWithForwardDirection(zx[i] + 1, zy[i])
+                    local fy = zombie:getDotWithForwardDirection(zx[i], zy[i] + 1)
+                    ok = Flee.inFront(x - zx[i], y - zy[i], fx, fy) > 0
+                end
             end
             if ok then
                 budget = budget - 1
@@ -508,12 +553,12 @@ function Chase.update(now, bodies, states)
     if lastUpdate ~= nil then idle = now - lastUpdate end
     lastUpdate = now
     if total == 0 then return end
-    if idle > Chase.PAUSE_MS then
-        -- The game was paused (we count real time, and it kept running). Without this
-        -- every zombie would forget its survivor the moment a long pause ends.
-        for s = 1, Chase.MAX do
-            if cZ[s] ~= nil then cSeen[s] = cSeen[s] + idle end
-        end
+    -- The memory clock: real time since the last pass x the game speed. A long gap is
+    -- a pause (real time kept running, the game didn't): it adds nothing.
+    if idle > 0 and idle <= Chase.PAUSE_MS then
+        local speed = getGameTime():getTrueMultiplier()
+        if speed < 1 then speed = 1 end
+        clock = clock + idle * speed
     end
     Chase.world(now)
     local near2, loud2 = Chase.NEAR * Chase.NEAR, Chase.LOUD * Chase.LOUD
@@ -538,7 +583,9 @@ function Chase.update(now, bodies, states)
                 -- running survivor), then the line check. Past that: no call spent.
                 local st = nil
                 if states ~= nil then st = states[cId[s]] end
-                local sense = sightR[cKind[s]] * Chase.stealth(body, Store.get(cId[s]), st)
+                local kind = cKind[s]
+                local share = Chase.stealth(body, Store.get(cId[s]), st)
+                local sense = sightR[kind] * share
                 local running = st ~= nil and (st.fleePace or 0) >= 1
                 if running and sense < Chase.LOUD then sense = Chase.LOUD end
                 if sense < Chase.NEAR then sense = Chase.NEAR end
@@ -548,18 +595,24 @@ function Chase.update(now, bodies, states)
                     -- otherwise the survivor must be in front of it (v0.1.36)
                     local ok = gap2 <= near2 or (running and gap2 <= loud2)
                     if not ok then
-                        local fx = zombie:getDotWithForwardDirection(zx + 1, zy)
-                        local fy = zombie:getDotWithForwardDirection(zx, zy + 1)
-                        ok = Flee.inFront(bx - zx, by - zy, fx, fy) > 0
+                        -- by sight: half as far while eating; one look in four while inactive
+                        local eat = sightEat[kind] * share
+                        ok = not (gap2 > eat * eat and zombie:getEatBodyTarget() ~= nil)
+                        if ok then ok = looks() end
+                        if ok then
+                            local fx = zombie:getDotWithForwardDirection(zx + 1, zy)
+                            local fy = zombie:getDotWithForwardDirection(zx, zy + 1)
+                            ok = Flee.inFront(bx - zx, by - zy, fx, fy) > 0
+                        end
                     end
                     if ok and body:CanSee(zombie) == true then
-                        cSeen[s] = now
+                        cSeen[s] = clock
                         cLX[s], cLY[s], cLZ[s] = bx, by, body:getZ()
                     end
                 end
                 if gap2 > Chase.LOSE_DIST * Chase.LOSE_DIST then
                     drop(s, "too far") -- the safety net: never locked on for good
-                elseif now - cSeen[s] >= cMem[s] then
+                elseif clock - cSeen[s] >= cMem[s] then
                     drop(s, "it forgot them")
                 else
                     -- head for where it last sensed them (while it senses them: where they are)
@@ -594,6 +647,7 @@ function Chase.reset()
     total = 0
     worldAt = nil -- read the Sight setting and the sky again
     lastUpdate = nil
+    clock = 0
 end
 
 return Chase

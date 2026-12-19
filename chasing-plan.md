@@ -101,6 +101,12 @@ Settled later (Joe, 2026-12-18, built in v0.1.33):
 - **Not built yet:** a survivor's skills will change how far they are seen, and so will crouching behind something low. One hook is ready for both.
 - **Giving up is memory, not distance** (Joe, 2026-12-18, built in v0.1.34): the game has no distance rule. A zombie counts the time since it last sensed its target and lets go when that passes its memory, by the world's Memory setting: Long about 26 s, Normal 17 s, Short 10 s, None half a second. Out of its senses it heads for the last spot it sensed them and waits. The 20-tile and 10 s numbers are gone.
 - **A hard stop at 80 tiles in a straight line** (Joe, 2026-12-18, built in v0.1.35), on top of memory: a safety net so a zombie can never stay locked on a survivor for good.
+- **Joe's calls after the review (2026-12-18, built in v0.1.37 where it says so):**
+  - Chance per look (the game rolls; ours is yes or no): wait until skills and the other systems it depends on are built.
+  - Other floors: sight stays same-floor only. The sound module will cover other floors.
+  - Fast-forward: memory follows game time. Built.
+  - Eating zombies and the world's inactivity setting cut zombie sight as in the game. Built: eating halves sight; an inactive zombie's look works one time in four.
+  - A long pause must not wipe memory. Built for zombies (v0.1.36) and for survivors (v0.1.37).
 - Still to come from the same idea: hearing (perception stage 4), which will let a noise start or renew a chase the way sight does now.
 
 ## Order I'd build in

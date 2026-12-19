@@ -1127,3 +1127,33 @@ if sweep and st.cFloor2 ~= nil then floor2 = st.cFloor2 end
 **The habit.** For each rule, ask: what if this runs for ever? What if time jumps? Is the same question answered somewhere else, differently? What does this value hold after a long wait? Those four questions found all four.
 
 **Try it.** Pause the game for half a minute while a zombie is after a survivor who is out of its sight. On return the console should not say `it forgot them` straight away.
+
+## 42. A clock of our own (v0.1.37)
+
+**What we built.** Four things from your calls. A zombie eating a body sees half as far. While zombies are in their inactive time of day, a zombie's look only works one time in four. Zombie memory now runs faster when you fast-forward, like the game's. And a pause no longer wipes what a survivor knows about zombies.
+
+**The idea: don't trust the wall clock.** Until now every timer asked the computer "what time is it?". That clock keeps running while the game is paused, and it doesn't speed up when the game does. So zombie memory now has its own clock, a plain number we add to ourselves:
+
+```lua
+if idle > 0 and idle <= Chase.PAUSE_MS then
+    local speed = getGameTime():getTrueMultiplier()
+    if speed < 1 then speed = 1 end
+    clock = clock + idle * speed
+end
+```
+
+`idle` is the real time since the last pass. Normally that's about a second, and we add it times the game speed (1, 5, 20 or 40). If it's more than 3 seconds, no pass ran: the game was paused, and we add nothing. One small sum fixes both problems.
+
+**Rolling a die.** "One time in four" is one line:
+
+```lua
+return ZombRand(100) < Chase.INACTIVE_CHANCE
+```
+
+`ZombRand(100)` gives a whole number from 0 to 99. A quarter of those are under 25.
+
+**Find the cheap source.** Whether a single zombie is inactive is hidden inside the zombie, like its sight. But reading the game's code showed every zombie gets the same answer from one place, the game clock, and that place a mod may ask. Before working round a locked door, check where the value comes from.
+
+**What went wrong.** Nothing broke. Thirteen rules were broken on purpose, one at a time, and the checks caught all thirteen.
+
+**Try it.** With a zombie after a survivor who is out of its sight, press fast-forward. `it forgot them` should come in a few seconds instead of seventeen.

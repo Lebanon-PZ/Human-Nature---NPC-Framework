@@ -250,6 +250,7 @@ local function makeZombie(x, y, z)
             playSoundImpl = function(_, name) bump("sound:" .. name); return 1 end }) end,
         isFakeDead = function() return false end,
         getID = function() bump("getID"); return s.id or 0 end,
+        getEatBodyTarget = function() bump("eatAsk"); return s.eating end,
         pathToSound = function(_, sx, sy, sz) bump("pathToSound"); s.sound = { sx, sy, sz } end,
         isOutside = function() return rooms[key(math.floor(s.x), math.floor(s.y), math.floor(s.z))] == nil end,
         setDressInRandomOutfit = function(_, v) s.dressRandom = v end,
@@ -401,7 +402,10 @@ SurvivorFactory = { getRandomForename = function(f) return f and "Mara" or "Tom"
                     getRandomSurname = function() return "Hale" end }
 IsoDirections = { S = "S" }
 ImmutableColor = { new = function() return "color" end }
-function getGameTime() return H.java("GameTime", { getWorldAgeHours = function() return 7.5 end }) end
+gameSpeed, zInactive = 1, false -- fast-forward multiplier; zombies in their inactive time of day
+function getGameTime() return H.java("GameTime", { getWorldAgeHours = function() return 7.5 end,
+    getTrueMultiplier = function() bump("gameSpeed"); return gameSpeed end,
+    isZombieInactivityPhase = function() return zInactive end }) end
 function isDebugEnabled() return false end
 function getCellSizeInSquares() return 300 end
 function zpopSpawnTimeToZero() bump("zpop") end
@@ -2443,7 +2447,8 @@ end)();
         sightBlocked = false
         climate.day, climate.fog, climate.rain, climate.ambient = 1, 0, 0, 1
         SandboxVars.ZombieLore = nil
-        calls.getID = 0
+        gameSpeed, zInactive = 1, false
+        calls.getID, calls.eatAsk = 0, 0
         st(body).x, st(body).y = 50.5, 50.5
     end
     local T = 5000000
@@ -2918,6 +2923,90 @@ end)();
     H.expect(count("pathToSound") == 2 and st(z).sound[2] == 62 and st(z).vars.bPathfind ~= true,
         "a zombie that waited at the last spot and then sees them again is pointed plainly, not pushed")
 
+    -- a zombie eating a body sees half as far (v0.1.37): only Eagle ends up different
+    sky(1)
+    H.expect(C.sightRange(1, true) == 17.5 and C.sightRange(2, true) == 10 and C.sightRange(3, true) == 10,
+        "eating, clear day: Eagle 17.5, Normal 10, Poor 10 tiles")
+    sky(0)
+    H.expect(C.sightRange(1, true) == 13.125, "eating at night: Eagle 13.1")
+    fresh()
+    z = zed(0, -15); st(z).eating = z
+    pass(due(), T)
+    H.expect(C.total() == 0 and count("CanSee") == 0 and count("eatAsk") == 1, "an eating zombie, 15 tiles: doesn't notice (1 call to ask)")
+    st(z).eating = nil
+    pass(due(), T + 2000)
+    H.expect(C.total() == 1, "the same zombie once it stops eating: notices")
+    fresh()
+    z = zed(0, -9); st(z).eating = z
+    pass(due(), T)
+    H.expect(C.total() == 1 and count("eatAsk") == 0, "an eating zombie, 9 tiles: notices, and is not even asked if it is eating")
+    fresh()
+    SandboxVars.ZombieLore = { Sight = 1 }
+    z = zed(0, -17); st(z).eating = z
+    pass(due(), T)
+    H.expect(C.total() == 1, "Eagle sight, eating, 17 tiles by day: notices")
+    fresh()
+    SandboxVars.ZombieLore = { Sight = 1 }
+    z = zed(0, -18); st(z).eating = z
+    pass(due(), T)
+    H.expect(C.total() == 0, "Eagle sight, eating, 18 tiles: doesn't")
+    -- following: it starts eating, loses sight of them, forgets
+    fresh()
+    z = zed(0, -15)
+    pass(due(), T)
+    st(z).eating = z
+    for t2 = 1000, 15000, 2000 do C.update(T + t2, bodies) end
+    H.expect(C.total() == 1, "a chasing zombie that starts eating, 15 tiles: still remembers at 15 s")
+    C.update(T + 17000, bodies)
+    H.expect(C.total() == 0, "and has forgotten at 17 s")
+
+    -- inactive zombies (the world's day/night setting): a look works one time in four
+    local realRand = ZombRand
+    fresh()
+    zInactive = true
+    C.world(T)
+    H.expect(C.inactive == true, "the game's own answer to 'are zombies inactive now?' is read")
+    z = zed(0, -8)
+    ZombRand = function(n2) return 60 end
+    pass(due(), T)
+    H.expect(C.total() == 0 and count("CanSee") == 0, "inactive zombie, unlucky look: doesn't notice, no line check spent")
+    ZombRand = function(n2) return 10 end
+    pass(due(), T + 2000)
+    H.expect(C.total() == 1, "inactive zombie, lucky look: notices")
+    ZombRand = function(n2) return 60 end
+    for t2 = 3000, 17000, 2000 do C.update(T + t2, bodies) end
+    H.expect(C.total() == 1, "inactive zombie following, unlucky looks: still remembers 15 s on")
+    C.update(T + 19000, bodies); C.update(T + 21000, bodies)
+    H.expect(C.total() == 0, "then loses interest (inactive zombies tend not to give chase)")
+    fresh()
+    zInactive = true
+    z = zed(0, -2.5)
+    pass(due(), T)
+    H.expect(C.total() == 1, "inactive zombie within 3 tiles: notices whatever the roll")
+    fresh()
+    z = zed(0, -8)
+    local rolls = 0
+    ZombRand = function(n2) rolls = rolls + 1; return 99 end
+    pass(due(), T)
+    H.expect(C.total() == 1 and rolls == 0, "active zombies: no roll at all")
+    ZombRand = realRand
+    H.expect(C.INACTIVE_CHANCE == 25 and C.EATING == 0.5, "the numbers are the game's (a quarter; half)")
+
+    -- memory follows the game speed (v0.1.37)
+    fresh()
+    z = zed(0, -8)
+    pass(due(), T)
+    sightBlocked = true
+    gameSpeed = 5
+    C.update(T + 1000, bodies); C.update(T + 3000, bodies)
+    H.expect(C.total() == 1, "fast-forward x5, 3 s out of sight (15 s of game time): still remembered")
+    C.update(T + 5000, bodies)
+    H.expect(C.total() == 0, "5 s out of sight on x5 (25 s of game time): forgotten")
+    fresh()
+    calls.gameSpeed = 0
+    C.update(T, bodies); C.update(T + 1000, bodies)
+    H.expect(count("gameSpeed") == 0, "with no zombie chasing, the game speed is never asked for")
+
     -- the chase test's own zombie is not taken
     fresh()
     z = zed(0, -8)
@@ -2948,6 +3037,28 @@ end)();
     H.clear()
     seconds(3)
     H.expect(C.total() == 0 and H.logged("the zombie is gone"), "a removed zombie is let go within 2 s")
+    -- a pause: the survivor still knows of the zombie they saw (v0.1.37)
+    fresh()
+    HN.RT.walk[rec.id] = nil
+    st(body).fwd = { 0, 1 }
+    z = zed(0, 15); st(z).fwd = { 0, 1 } -- in front of the survivor, its own back turned
+    seconds(4)
+    H.expect(H.logged(name .. " sees a zombie"), "(the survivor sees a zombie 15 tiles in front)")
+    sightBlocked = true
+    seconds(3)
+    nowMs = nowMs + 60000 -- the game is paused for a minute: no pass runs
+    H.clear()
+    seconds(4)
+    H.expect(not H.logged("no longer sees any zombies"), "after a one-minute pause the survivor has not forgotten the zombie")
+    seconds(20)
+    H.expect(H.logged(name .. " no longer sees any zombies"), "and forgets it after the usual 20 s of play")
+    local ps = { zk = { x = { 1 }, y = { 2 }, t = { 500 } }, calmSince = 100, fleeAt = 200, paceDownAt = 300, fleePAt = 400, fleeTurnAt = 600 }
+    F.paused(ps, 1000)
+    H.expect(ps.zk.t[1] == 1500 and ps.calmSince == 1100 and ps.fleeAt == 1200 and ps.paceDownAt == 1300 and ps.fleePAt == 1400 and ps.fleeTurnAt == 1600,
+        "a pause moves on every time the survivor's zombie rules wrote down")
+    F.paused({}, 1000)
+    clearZombies()
+    sightBlocked = false
     for _, id in ipairs({ "chase.update", "chase.notice", "flee.update", "flee.scan" }) do
         H.expect(not HN.disabled[id], id .. " did not fail")
     end

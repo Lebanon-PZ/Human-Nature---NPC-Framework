@@ -336,11 +336,18 @@ function RT.sweep()
 end
 
 -- One watchdog pass (~1/s).
+RT.PAUSE_MS = 3000        -- no watchdog pass for this long = the game was paused
+local lastWatch = nil     -- time of the last watchdog pass
 local function watchdog()
     readPlayers()
     if pCount == 0 then return end
     local built = RT.settling() -- true = build nothing this pass
     local now = getTimestampMs()
+    -- A long gap since the last pass = the game was paused (this loop doesn't run
+    -- then, but the clock we read does). Survivors' zombie memory is moved on by it.
+    local pausedMs = 0
+    if lastWatch ~= nil and now - lastWatch > RT.PAUSE_MS then pausedMs = now - lastWatch end
+    lastWatch = now
     Move.minute(now)
     -- the chase test, only while one is running (debug command; see HN_Chase.lua)
     if Chase.test ~= nil then HN.tryOnce("chase.test", Chase.testStep, now) end
@@ -373,6 +380,7 @@ local function watchdog()
                 else
                     local st = RT.walkState(id)
                     -- (the survivor of a running chase test stands still: see HN_Chase.lua)
+                    if pausedMs > 0 then Flee.paused(st, pausedMs) end
                     if anyBody and not Chase.holds(body) then
                         HN.tryOnce("flee.update", Flee.update, body, rec, st, now)
                         -- do zombies notice them? (every 2 s per survivor, see HN_Chase.lua)
@@ -488,6 +496,7 @@ end
 
 local function onGameStart()
     Chase.reset()
+    lastWatch = nil
     HN.readSettings()
     if not storeTried then onInitGlobalModData(false) end
     if not HN.enabled then
