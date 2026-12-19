@@ -158,7 +158,7 @@ This is the baseline: an ordinary, careful person. A survivor's traits will chan
 
 Otherwise: go when it feels within 4 tiles with nothing between; a sound that stays put is watched. Still to come, when the systems exist: where to go (an exit, not a dead end), fighting it, being with a group, traits.
 
-One-click check: test window, "Hearing self-test" (or `HumanNature.hearTest()`). It runs each of these rules on the nearest survivor with made-up sounds and says what they decided, without moving them: `HEARING TEST: 11 of 11 OK`.
+One-click check: test window, "Hearing self-test" (or `HumanNature.hearTest()`). It runs each of these rules on the nearest survivor with made-up sounds and says what they decided, without moving them: `HEARING TEST: 11 of 11 OK`. Run in game on 2026-12-18 at v0.1.50: 11 of 11 OK.
 
 **Felt distance.** A wall makes a sound duller, so it seems further away and less urgent.
 
