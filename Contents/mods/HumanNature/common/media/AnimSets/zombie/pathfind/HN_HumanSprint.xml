@@ -29,4 +29,16 @@
 		<m_Type>BOOL</m_Type>
 		<m_Value>true</m_Value>
 	</m_Conditions>
+	<!-- Footsteps (v0.1.38): the game's own human step sound, played from the body at the two frames
+	     a foot lands (the same times the player's animation uses). The game runs these: no Lua. -->
+	<m_Events x_name="0b5e09be-8ba9-460d-9181-7bd436817fdb">
+		<m_EventName>PlaySound</m_EventName>
+		<m_TimePc>0.15</m_TimePc>
+		<m_ParameterValue>HumanFootstepsCombined</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="abe864fd-867f-49a7-b040-cc06b2220e99">
+		<m_EventName>PlaySound</m_EventName>
+		<m_TimePc>0.6</m_TimePc>
+		<m_ParameterValue>HumanFootstepsCombined</m_ParameterValue>
+	</m_Events>
 </animNode>

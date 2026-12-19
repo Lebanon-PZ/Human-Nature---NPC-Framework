@@ -188,7 +188,10 @@ Each stage is small, has a test Joe can do in game, and its own harness tests fi
 
 ### Stage 1: footsteps you can hear
 
+Built in v0.1.38. Waiting for the in-game test.
+
 - Add the timed sound events to the walk, run and sprint rule files.
+- One call per body, when it is built, gives it the step sound's ground, shoe and pace settings.
 - Test: spawn a survivor and send them walking past you. You hear steps in time with the feet. Make a zombie near them so they run, then sprint: the steps speed up. Standing still: silence. Console: no new errors.
 - If the steps are missing or sound wrong, switch to the fallback route and test again.
 

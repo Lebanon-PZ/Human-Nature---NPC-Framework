@@ -1157,3 +1157,39 @@ return ZombRand(100) < Chase.INACTIVE_CHANCE
 **What went wrong.** Nothing broke. Thirteen rules were broken on purpose, one at a time, and the checks caught all thirteen.
 
 **Try it.** With a zombie after a survivor who is out of its sight, press fast-forward. `it forgot them` should come in a few seconds instead of seventeen.
+
+## 43. The cheapest code is the code you don't write (v0.1.38)
+
+**What we built.** Survivors have footsteps. Walk, run or sprint, you hear the game's own human step sound, in time with their feet.
+
+**The idea: let the game do it.** The first thought is code: measure how far each survivor moved, work out when a foot lands, play a sound. That runs many times a second for every survivor. But the game already knows when a foot lands, because it is playing the animation. An animation rule file can carry timed events, and one kind of event plays a sound. So the footsteps are six small blocks of text in three files, and no Lua at all:
+
+```xml
+<m_Events x_name="...">
+	<m_EventName>PlaySound</m_EventName>
+	<m_TimePc>0.2</m_TimePc>
+	<m_ParameterValue>HumanFootstepsCombined</m_ParameterValue>
+</m_Events>
+```
+
+`m_TimePc` is how far through one stride the event fires: 0.2 is one fifth of the way, where the first foot lands. The second block says 0.65, the other foot. These are the same times the player's own walk uses.
+
+**The one line of Lua.** The step sound changes with the ground, the shoes and the pace. A zombie only gets those three dials when it takes its first zombie footstep, and ours never take one. So each body gets them once, when it is built:
+
+```lua
+function Body.stepSound(body)
+    HN.tryOnce("body.stepSound", function()
+        body:addFootstepParametersIfNeeded()
+    end)
+end
+```
+
+It has its own guard. If that call ever breaks, bodies are still built and the only loss is a plainer step.
+
+**Why it works.** Every character in the game, zombie bodies too, listens for the `PlaySound` event and plays the named sound from where it stands. We found that by reading the game's code before writing anything, which is how a day of code became a few lines of text.
+
+**What went wrong.** A new test section would not load: `ambiguous syntax`. In Lua, a line that starts with `(` can be read as a call on the line before. The section above ended with `end)()` and needed a `;` after it. The old notes warned about this, and it still bit.
+
+**Testing text files.** The tests now open the three rule files and count the step events, so nobody can delete one by accident. Breaking a file on purpose made the test fail, which is how we know it looks.
+
+**Try it.** Open `HN_HumanWalk.xml` and change `0.65` to `0.3`. In game the walk will sound like a limp: two quick steps, then a gap. Change it back.

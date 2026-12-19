@@ -249,6 +249,7 @@ local function makeZombie(x, y, z)
         getEmitter = function() return H.java("CharacterSoundEmitter", {
             playSoundImpl = function(_, name) bump("sound:" .. name); return 1 end }) end,
         isFakeDead = function() return false end,
+        addFootstepParametersIfNeeded = function() s.stepParams = (s.stepParams or 0) + 1 end,
         getID = function() bump("getID"); return s.id or 0 end,
         getEatBodyTarget = function() bump("eatAsk"); return s.eating end,
         pathToSound = function(_, sx, sy, sz) bump("pathToSound"); s.sound = { sx, sy, sz } end,
@@ -3063,6 +3064,53 @@ end)();
         H.expect(not HN.disabled[id], id .. " did not fail")
     end
     H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
-end)()
+end)();
+
+-- 16. Footsteps (v0.1.38, sound-plan.md stage 1): the step sound comes from events in
+-- our walk, run and sprint animation rules, and each body is given the sound's
+-- parameters once, when it is built.
+(function()
+    local dir = "Contents/mods/HumanNature/common/media/AnimSets/zombie/"
+    local function read(name)
+        local f = io.open(dir .. name, "r")
+        if f == nil then return "" end
+        local text = f:read("*a")
+        f:close()
+        return text
+    end
+    local function steps(text)
+        local n, times = 0, {}
+        for block in string.gmatch(text, "<m_Events.-</m_Events>") do
+            if string.find(block, "<m_EventName>PlaySound</m_EventName>", 1, true)
+                    and string.find(block, "<m_ParameterValue>HumanFootstepsCombined</m_ParameterValue>", 1, true) then
+                n = n + 1
+                times[n] = tonumber(string.match(block, "<m_TimePc>([%d%.]+)</m_TimePc>"))
+            end
+        end
+        return n, times
+    end
+    local moving = { "pathfind/HN_HumanWalk.xml", "pathfind/HN_HumanRun.xml", "pathfind/HN_HumanSprint.xml" }
+    for i = 1, #moving do
+        local n, times = steps(read(moving[i]))
+        H.expect(n == 2, moving[i] .. ": two step sounds a stride (found " .. n .. ")")
+        H.expect(n == 2 and times[1] ~= nil and times[2] ~= nil and times[1] > 0 and times[1] < 0.5
+            and times[2] > 0.5 and times[2] < 1, moving[i] .. ": one step in each half of the stride")
+    end
+    local still = { "pathfind/HN_HumanWait.xml", "idle/HN_HumanIdle.xml" }
+    for i = 1, #still do
+        local text = read(still[i])
+        H.expect(text ~= "" and steps(text) == 0, still[i] .. ": no step sound while standing")
+    end
+    -- every body gets the step sound's parameters, once
+    HN.removeAll()
+    H.clear()
+    local rec = HN.spawn()
+    local body = rec ~= nil and HN.RT.bodies[rec.id] or nil
+    H.expect(body ~= nil and st(body).stepParams == 1, "a new body is given the step sound's parameters, once")
+    ticks(300)
+    H.expect(body ~= nil and st(body).stepParams == 1, "and not again on later passes")
+    H.expect(H.count("failed, disabled") == 0, "no guard tripped")
+    HN.removeAll()
+end)();
 
 H.done()

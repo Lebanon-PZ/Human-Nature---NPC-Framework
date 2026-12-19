@@ -33,6 +33,16 @@
 --    ProjectSurvivors do).
 --  * Look: human walk, idle and run come from our anim rules in
 --    media/AnimSets/zombie (HN_Human*.xml), switched on by the HumanNature tag.
+--  * Footsteps (v0.1.38, sound-plan.md stage 1): our walk, run and sprint rules carry
+--    two "PlaySound" events each, naming the game's human step sound
+--    (HumanFootstepsCombined). IsoGameCharacter.registerAnimEventCallbacks listens for
+--    that event on every character, zombie bodies included, and plays the named sound
+--    from the body's own emitter (OnAnimEvent_PlaySound -> emitter.playSoundImpl). So
+--    the game times each step to the feet and no Lua runs per step. The step sound
+--    picks its variant from three sound parameters (ground, shoes, pace); a zombie
+--    only gets those once IsoZombie.addFootstepParametersIfNeeded() has run, which
+--    the game does on a zombie's first own footstep. Ours never take one, so
+--    Body.stepSound calls it: once per body, when it is built.
 --
 -- Call rate: create/remove run on spawn, despawn and save only. isAlive runs in the
 -- 1-per-second watchdog.
@@ -75,7 +85,17 @@ function Body.create(x, y, z)
     end)
     if body == nil then return nil, "createZombie returned nothing" end
     Body.quiet(body)
+    Body.stepSound(body)
     return body
+end
+
+-- Give the body the sound parameters the human step sound reads (see the header).
+-- 1 engine call, once per body, when it is built. Its own guard: if the call ever
+-- fails, bodies are still built and kept quiet, only the steps may sound plain.
+function Body.stepSound(body)
+    HN.tryOnce("body.stepSound", function()
+        body:addFootstepParametersIfNeeded()
+    end)
 end
 
 function Body.quiet(body)
