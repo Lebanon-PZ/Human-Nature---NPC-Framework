@@ -409,6 +409,41 @@ A one-click self-test for the module, a read-through as a stranger, and a short 
 - Showing all this to the player: an info window with the game's own trait and moodle icons, and in talk ("she was a carpenter").
 - Jobs and group roles that look at who is best at what.
 
+## Handover: what whoever builds this needs to know
+
+Written so a new session, or another model, can pick this up with no memory of the chat it came from.
+
+**Read first, in this order:** `CLAUDE.md` (the rules: call rates, commits, short reports, lessons), `KAHLUA-LUA51.md`, this file, `pathfinding-sight.md`, then the header comment of `HN_Runtime.lua`, `HN_Store.lua`, `HN_Sound.lua` and `HN_Flee.lua`. All mod code is in `Contents/mods/HumanNature/common/media/lua/shared/HumanNature/` (the test window is in `client/HumanNature/HN_TestWindow.lua`).
+
+**Don't start before:** Joe has said OK to stage 1. His open calls (last section) are his: ask, don't pick. Stage 1 needs none of them. Stage 2 needs calls 1, 2 and 6; stage 3 call 3; stage 4 call 5; stage 6 call 4.
+
+**How the mod is put together (what new code must fit into):**
+
+- A survivor is a record in one saved table (`Store.records()`, `rec`). The body is a zombie object that is removed and rebuilt often; nothing is ever stored on it. Session-only state is `st = RT.walkState(id)`.
+- Everything runs from `HN_Runtime.lua`: a brain pass every 15 frames, and `watchdog(now)` once a game second, which calls each module for each survivor with a body, each call wrapped in `HN.tryOnce(id, fn, ...)` (first error: one log line, that call off for the session).
+- All timers read `HN.now()` (game-time ms). Needs use the world clock instead (`getGameTime():getWorldAgeHours()`, in whole minutes), because they follow the day length.
+- Start-up order is in `onGameStart` in `HN_Runtime.lua`. Reading the game's lists goes there, after `HN.readSettings()`.
+- New bodies are set up in `RT.buildBodyTimed` (where `Sense.reset`, `Flee.reset`, `Sound.reset` are called). New survivors are made in `RT.spawnNear`.
+- Debug commands hang off the `HumanNature` table at the bottom of `HN_Runtime.lua`, and the test window lists buttons that call them.
+
+**New files this plan expects:** `HN_Skills.lua` (stage 1), `HN_Traits.lua` (stage 2), `HN_Needs.lua` and `HN_Moods.lua` (stages 6 to 8). Each starts with a header comment that states its call rates and the game facts it leans on, like the existing files.
+
+**Stage 1, concretely:**
+
+1. `Skills.readList()` at game start: walk `PerkFactory.PerkList` (`:size()`, `:get(i)`), keep entries whose `getParent() ~= Perks.None`; per skill keep `getId()`, `getName()`, the parent's id, `isPassiv()`, and the perk object. Log the count. The game's own loop to mirror is in `media/lua/client/XpSystem/ISUI/ISCharacterInfo.lua`, `loadPerk`.
+2. Level costs: on first use of a skill, read `perk:getTotalXpForLevel(n)` for n = 1 to 10 into a Lua table. Check in game what `n` means (the first level's total, or level 0) before trusting it: print the ten values for Carpentry and compare with the player's skills window.
+3. `rec.sk[id]` holds XP. `Skills.level(rec, id)` reads a session cache (`levels[rec.id][id]`), filled on first ask and on every gain. `Skills.add(rec, id, xp, why)` adds (no scaling yet in stage 1: scaling comes with stage 2's knacks), caps at the level 10 total, compares with the next level, logs `<name> is now <skill name> <level>`.
+4. Debug: `HumanNature.skills()` lists the nearest survivor's skills; `HumanNature.skillUp(id)` adds exactly one level. Test window: a "Skills" list and "+1 level" for the picked skill.
+5. Harness tests: a new section 25 in `tests/test_bootstrap1.lua`, with a fake `PerkFactory`, `Perks` and perk objects (the harness's `H.java`). Cover: group headings skipped; a perk added "by a mod" shows up; XP to level at each boundary; cap at 10; a skill id in the record that is no longer in the list is kept and ignored; save and reload keep XP. A new test must fail against the old code first (see `KAHLUA-LUA51.md`, section 10).
+6. Then: bump `HN.VERSION` in `HN_Core.lua` (read it again right before: other sessions edit this folder), `luac5.1 -p` every Lua file, both test files green, a lesson in `LESSONS.md`, one local commit written like a patch note. No push without Joe's OK.
+
+**Game facts in this plan and how sure they are:**
+
+- Read from the 42.23 jar or the game's Lua, and safe to build on: every method name in "What we learned first"; the level tables; the XP rules; the moodle lines; the trait point sum.
+- Not yet tried in the running game: everything under "Not yet proven". Each stage reads or tests its own before building on it.
+- Never guess a method. Check it in the jar: `javap -cp "C:\Steam\steamapps\common\ProjectZomboid\projectzomboid.jar" -p -c <class>`. A field is not callable from Lua; a static field of an exposed class is (the game's own Lua uses `PerkFactory.PerkList`).
+- One trap already met: searching unpacked class files that had only partly unpacked. Search the jar itself and count what you searched.
+
 ## Not yet proven (to be tried in game, in the stage named)
 
 - Stage 1: that a skill added by a mod shows in the list at `OnGameStart` with its id and name.
