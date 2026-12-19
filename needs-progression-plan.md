@@ -527,7 +527,7 @@ Written so a new session, or another model, can pick this up with no memory of t
 
 - Stage 1: that a skill added by a mod shows in the list at `OnGameStart` with its id and name.
 - Stage 1: the name the world's XP setting is read by.
-- Stage 2: the trait draw on a world with many trait mods: that every drawn set is one the game's own creation screen would allow.
+- Stage 2: the trait draw on a world with many trait mods: that every drawn set is one the game's own creation screen would allow. (v0.1.72: the who-they-are self-test in "Run all checks" draws 100 people from the game's own lists, mods included, and checks exactly this.)
 - Stage 2: reading a profession's boosts from Lua. The list and `getXpBoosts()` exist; the answer is a Java map, and how to walk it from Lua has to be tried.
 - Stage 2 or later: copying a survivor's levels onto their body when it is built (`setPerkLevelDebug` exists on every character), so the game's own code and other mods that ask a character for a skill get the right answer. Not needed by us; worth it only if it is cheap and safe.
 - Stage 4: that scaling a zombie's sight range is a fair stand-in for the game's chance roll.

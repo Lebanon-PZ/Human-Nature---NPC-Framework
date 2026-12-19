@@ -95,6 +95,7 @@ Win.ROWS = {
     { "+1 level to the picked skill", "skillUp", sp = true },
     { "XP x100 on/off (learn fast)", "xp100", sp = true },
     { "Learning self-test", "learnTest", sp = true },
+    { "Who they are self-test", "whoTest", sp = true },
     { "Ears and eyes self-test", "senseTest", sp = true },
     { head = "Nearest survivor: hunger, thirst, tiredness (one moodle more), panic, breath" },
     { "Hungrier", "hungry", sp = true },
@@ -156,6 +157,7 @@ Win.ACTIONS = {
         return "XP x100 is off"
     end,
     learnTest = function(win, p) HN.RT.learnTest(p) end,
+    whoTest = function(win, p) HN.RT.whoTest(p) end,
     senseTest = function(win, p) HN.RT.senseTest(p) end,
     hungry = function(win, p) local t = HN.RT.needUp("hunger", p); win:fillSkills(p); return t end,
     thirsty = function(win, p) local t = HN.RT.needUp("thirst", p); win:fillSkills(p); return t end,

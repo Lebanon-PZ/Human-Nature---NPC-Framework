@@ -594,4 +594,119 @@ function Traits.describe(rec)
     }
 end
 
+---------------------------------------------------------------------------
+-- One-click self-test (v0.1.72, on command only): draws Traits.TEST_PEOPLE scratch
+-- people from this game's own lists (mods included), going through every
+-- profession in turn, and checks each set is one the creation screen would allow.
+-- Nobody real is changed. Returns lines; the last is the summary. Cost: up to a
+-- few hundred thousand table reads, once per click.
+---------------------------------------------------------------------------
+Traits.TEST_PEOPLE = 100
+
+function Traits.selfTest(body, rec, st)
+    local lines, ok, n = {}, 0, 0
+    local function step(what, fn)
+        n = n + 1
+        local good, res, detail = pcall(fn)
+        local tail = ""
+        if detail ~= nil then tail = " (" .. tostring(detail) .. ")" end
+        if good and res == true then
+            ok = ok + 1
+            lines[#lines + 1] = "who test " .. n .. " ok: " .. what .. tail
+        elseif good then
+            lines[#lines + 1] = "who test " .. n .. " FAIL: " .. what .. " (" .. tostring(res) .. ")"
+        else
+            lines[#lines + 1] = "who test " .. n .. " ERROR: " .. what .. " (" .. tostring(res) .. ")"
+        end
+    end
+    local picks = {}
+    step("the game's trait and profession lists were read", function()
+        if not Traits.ready or #Traits.list == 0 or #Traits.profs == 0 then
+            return #Traits.list .. " traits, " .. #Traits.profs .. " professions"
+        end
+        local mods = 0
+        for i = 1, #Traits.list do if Traits.list[i].mod then mods = mods + 1 end end
+        for i = 1, #Traits.profs do if Traits.profs[i].mod then mods = mods + 1 end end
+        return true, #Traits.list .. " traits, " .. #Traits.profs .. " professions, " .. mods .. " of them from mods"
+    end)
+    step(Traits.TEST_PEOPLE .. " people drawn, every profession in turn", function()
+        if #Traits.profs == 0 then return "no professions" end
+        for i = 1, Traits.TEST_PEOPLE do
+            local prof = Traits.profs[(i - 1) % #Traits.profs + 1]
+            picks[#picks + 1] = Traits.draw(prof)
+        end
+        return true
+    end)
+    step("points: nobody spends more than they have (as on the creation screen)", function()
+        if #picks == 0 then return "nobody drawn" end
+        for i = 1, #picks do
+            local pk = picks[i]
+            local left = pk.start - pk.spent - Traits.penalty(pk.bad)
+            if left < 0 then return pk.prof.name .. ": " .. left .. " points left with " .. table.concat(pk.ids, ", ") end
+        end
+        return true
+    end)
+    step("no trait twice, no two that rule each other out", function()
+        if #picks == 0 then return "nobody drawn" end
+        for i = 1, #picks do
+            local seen = {}
+            local ids = picks[i].ids
+            for j = 1, #ids do
+                if seen[ids[j]] then return "twice: " .. ids[j] end
+                seen[ids[j]] = true
+            end
+            for j = 1, #ids do
+                local t = Traits.byId[ids[j]]
+                if t ~= nil then
+                    for other, _ in pairs(t.excl) do
+                        if seen[other] then return ids[j] .. " with " .. other end
+                    end
+                end
+            end
+        end
+        return true
+    end)
+    step("what a profession or trait brings with it is always there; free traits only that way", function()
+        if #picks == 0 then return "nobody drawn" end
+        for i = 1, #picks do
+            local pk = picks[i]
+            local has, given = {}, {}
+            for j = 1, #pk.ids do has[pk.ids[j]] = true end
+            for j = 1, #pk.prof.grants do
+                local g = pk.prof.grants[j]
+                if Traits.byId[g] ~= nil and not has[g] then return pk.prof.name .. " without " .. g end
+                given[g] = true
+            end
+            for j = 1, #pk.ids do
+                local t = Traits.byId[pk.ids[j]]
+                if t ~= nil then for k = 1, #t.grants do given[t.grants[k]] = true end end
+            end
+            for j = 1, #pk.ids do
+                local t = Traits.byId[pk.ids[j]]
+                if t ~= nil and t.free and not given[t.id] then return "free trait " .. t.id .. " drawn by itself" end
+            end
+        end
+        return true
+    end)
+    step("people come out different: most trait lists are unlike any other", function()
+        if #picks == 0 then return "nobody drawn" end
+        local sets, distinct = {}, 0
+        for i = 1, #picks do
+            local ids = {}
+            for j = 1, #picks[i].ids do ids[j] = picks[i].ids[j] end
+            table.sort(ids)
+            local key = picks[i].prof.id .. ":" .. table.concat(ids, ",")
+            if not sets[key] then sets[key] = true; distinct = distinct + 1 end
+        end
+        if distinct * 2 < #picks then return distinct .. " different of " .. #picks end
+        return true, distinct .. " different of " .. #picks
+    end)
+    step(Store.fullName(rec) .. " has a profession and traits", function()
+        if rec.prof == nil then return "no profession" end
+        return true, Traits.profName(rec) .. "; " .. Traits.traitNames(rec) .. "; " .. Traits.pointsText(rec)
+    end)
+    lines[#lines + 1] = "WHO TEST: " .. ok .. " of " .. n .. " OK (" .. Store.fullName(rec) .. ")"
+    return lines
+end
+
 return Traits

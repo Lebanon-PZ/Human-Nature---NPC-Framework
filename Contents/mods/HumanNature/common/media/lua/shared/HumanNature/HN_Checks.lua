@@ -2,7 +2,7 @@
 -- (or HumanNature.checkAll() in the Lua console) runs every self-test there is, one
 -- after another, on one survivor, then prints one pass/fail list to the console:
 --
---   ==== RUN ALL CHECKS: 12 passed, 0 failed, 0 not run (Mara Hale, Human Nature 0.1.70) ====
+--   ==== RUN ALL CHECKS: 13 passed, 0 failed, 0 not run (Mara Hale, Human Nature 0.1.72) ====
 --   PASS     sight self-test: SIGHT TEST: 14 of 14 OK
 --   ...
 --   ==== END OF CHECKS ====
@@ -15,6 +15,8 @@
 --
 -- In order, about a minute in all:
 --   1. game data: skills, traits and jobs were read; the survivor has a job
+--      and (v0.1.72) the who-they-are self-test (Traits.selfTest): 100 people
+--      drawn from this game's lists, each one the creation screen would allow
 --   2. sight self-test       (Sense.selfTest), the survivor turned to face you
 --   3. zombie self-test      (Flee.selfTest)
 --   4. hearing self-test     (Sound.selfTest)
@@ -77,7 +79,7 @@ Checks.STALE_MS = 300000    -- a run still not finished after 5 real minutes has
                             -- the game's timers can be switched off by another test's error)
 
 -- The checks, in the order they run and are listed.
-Checks.STAGES = { "game data", "sight self-test", "zombie self-test", "hearing self-test",
+Checks.STAGES = { "game data", "who they are self-test", "sight self-test", "zombie self-test", "hearing self-test",
                   "learning self-test", "ears and eyes self-test", "needs self-test", "panic self-test", "breath self-test", "chase test", "noise test",
                   "walking and doors" }
 
@@ -374,6 +376,7 @@ local function quick(r)
     else
         add(r, "FAIL", "game data", "missing: " .. table.concat(missing, ", "))
     end
+    selfTest(r, "who they are self-test", "traits.selfTest", Traits.selfTest, body, rec, st)
     -- 2-9. the one-click self-tests, facing you
     face(r, p:getX(), p:getY())
     selfTest(r, "sight self-test", "sense.selfTest", Sense.selfTest, body, rec, st, p)

@@ -6340,8 +6340,9 @@ local function section32()
     H.expect(HN.Checks.run == nil, "the run ends by itself")
     -- the list
     H.expect(H.count("==== RUN ALL CHECKS: start") == 1 and H.count("==== END OF CHECKS ====") == 1, "one start line and one end line")
-    H.expect(H.logged("==== RUN ALL CHECKS: 10 passed, 2 failed, 0 not run %(" .. r.name .. ", Human Nature "),
-        "the summary: 10 passed, 2 failed, nothing left out")
+    H.expect(H.logged("==== RUN ALL CHECKS: 10 passed, 3 failed, 0 not run %(" .. r.name .. ", Human Nature "),
+        "the summary: 10 passed, 3 failed, nothing left out")
+    H.expect(H.logged("FAIL     who they are self%-test: WHO TEST: 0 of 7 OK"), "who they are (v0.1.72): this fake world has no trait lists, so it fails and says so")
     for _, stage in ipairs(Ch.STAGES) do
         H.expect(H.count("%u[%u ]+ +" .. stage:gsub("%-", "%%-") .. ": ") == 1, "one list line for '" .. stage .. "'")
     end
@@ -6359,7 +6360,7 @@ local function section32()
     H.expect(H.logged("PASS     breath self%-test: BREATH TEST: 7 of 7 OK"), "breath self-test: PASS (v0.1.70)")
     H.expect(not H.logged("not built yet"), "nothing is listed as not built any more")
     H.expect(H.logged("sight test 1 ok") and H.logged("learn test 1 FAIL"), "each test's own lines are in the console too")
-    H.expect(H.logged("All checks: 10 passed, 2 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
+    H.expect(H.logged("All checks: 10 passed, 3 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
     -- the chase zombie started on the far side of the survivor, not between you
     H.expect(chaseZ ~= nil and d(chaseFrom[1], chaseFrom[2], px, py) > d(survivorAt[1], survivorAt[2], px, py) + 4,
         "chase test: they were turned away from you, so its zombie started beyond them")
@@ -6393,7 +6394,7 @@ local function section32()
     H.expect(H.logged("PASS     ears and eyes self%-test"), "and the checks after it still ran")
     H.expect(H.logged("NOT RUN  chase test: the survivor's body went away") and H.logged("NOT RUN  walking and doors: the survivor's body went away"),
         "the checks not done yet say NOT RUN and why")
-    H.expect(H.logged("RUN ALL CHECKS: 7 passed, 2 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
+    H.expect(H.logged("RUN ALL CHECKS: 7 passed, 3 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
 
     -- (review) a run that never finished (another test's error stopped the timers):
     -- after 5 minutes the button starts a new one
@@ -6838,6 +6839,119 @@ end
 do
     local ok35, err35 = pcall(section35)
     H.expect(ok35, "section 35 ran to the end (" .. tostring(err35) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 36. Who they are, self-test (v0.1.72): 100 scratch people from the game's lists,
+-- each a set the creation screen would allow
+---------------------------------------------------------------------------
+local function section36()
+    local oldRand = ZombRand
+    math.randomseed(36)
+    ZombRand = function(n) return math.random(0, n - 1) end
+    local function jtype(name) return setmetatable({}, { __tostring = function() return name end }) end
+    local types = {}
+    local function ty(name) types[name] = types[name] or jtype(name); return types[name] end
+    local function jarr(names)
+        local t = {}
+        for _, n in ipairs(names or {}) do t[#t + 1] = ty(n) end
+        return jlist(t)
+    end
+    local function trait(name, cost, o)
+        o = o or {}
+        return H.java("CharacterTraitDefinition", {
+            getType = function() return ty(name) end, getLabel = function() return name end,
+            getCost = function() return cost end, isFree = function() return o.free == true end,
+            getGrantedTraits = function() return jarr(o.grants) end,
+            getMutuallyExclusiveTraits = function() return jarr(o.excl) end,
+            getXpBoosts = function() return { entries = {} } end,
+        })
+    end
+    local function prof(name, cost, o)
+        o = o or {}
+        return H.java("CharacterProfessionDefinition", {
+            getType = function() return ty(name) end, getUIName = function() return name end,
+            getCost = function() return cost end,
+            getGrantedTraits = function() return jarr(o.grants) end,
+            getXpBoosts = function() return { entries = {} } end,
+        })
+    end
+    traitDefs = {
+        trait("base:brave", 4, { excl = { "base:cowardly" } }), trait("base:cowardly", -2),
+        trait("base:handy", 4), trait("base:athletic", 6), trait("base:graceful", 2),
+        trait("base:clumsy", -2, { excl = { "base:graceful" } }), trait("base:smoker", -2),
+        trait("base:deaf", -12), trait("mymod:lucky", 2), trait("base:speeddemon", 1),
+        trait("base:outdoorsman", 2, { grants = { "base:hiker" } }), trait("base:hiker", 0, { free = true }),
+        trait("base:desensitized", 0, { free = true }),
+    }
+    profDefs = {
+        prof("base:unemployed", 8), prof("base:veteran", -8, { grants = { "base:desensitized" } }),
+        prof("base:carpenter", 2), prof("mymod:ranger", -4),
+    }
+    SandboxVars.CharacterFreePoints = 10
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(50.5, 110.5)
+    HN = startSession()
+    local T = HN.Traits
+    H.expect(T.selfTest ~= nil, "who they are: there is a self-test")
+    if T.selfTest == nil then ZombRand = oldRand; return end
+    local rec = HN.spawn()
+    H.expect(rec ~= nil and rec.prof ~= nil, "(a spawned survivor gets a profession)")
+    H.clear()
+    HN.whoTest()
+    H.expect(H.logged("WHO TEST: 7 of 7 OK"), "who self-test: 7 of 7 OK with the game's lists")
+    H.expect(H.logged("who test 1 ok: .*13 traits, 4 professions, 2 of them from mods"), "it says how many traits and jobs, and how many came from mods")
+    H.expect(H.logged("who test 6 ok: .*different of 100"), "and how many of the 100 came out different")
+    -- a draw that breaks the rules is caught
+    local realDraw = T.draw
+    T.draw = function(p)
+        local pk = realDraw(p)
+        for i = #pk.ids, 1, -1 do
+            if pk.ids[i] == "base:brave" or pk.ids[i] == "base:cowardly" then table.remove(pk.ids, i) end
+        end
+        pk.ids[#pk.ids + 1] = "base:brave"; pk.ids[#pk.ids + 1] = "base:cowardly"
+        return pk
+    end
+    local lines = T.selfTest(HN.RT.bodies[rec.id], rec, {})
+    T.draw = function(p)
+        local pk = realDraw(p)
+        pk.spent = pk.spent + 50
+        return pk
+    end
+    local lines2 = T.selfTest(HN.RT.bodies[rec.id], rec, {})
+    T.draw = function(p)
+        local pk = realDraw(p)
+        for i = #pk.ids, 1, -1 do if pk.ids[i] == "base:desensitized" then table.remove(pk.ids, i) end end
+        return pk
+    end
+    local lines3 = T.selfTest(HN.RT.bodies[rec.id], rec, {})
+    T.draw = function(p)
+        local pk = realDraw(p)
+        for i = #pk.ids, 1, -1 do
+            if pk.ids[i] == "base:hiker" or pk.ids[i] == "base:outdoorsman" then table.remove(pk.ids, i) end
+        end
+        pk.ids[#pk.ids + 1] = "base:hiker"
+        return pk
+    end
+    local lines4 = T.selfTest(HN.RT.bodies[rec.id], rec, {})
+    T.draw = function(p) return { prof = p, ids = {}, taken = {}, spent = 0, bad = 0, start = 10 } end
+    local lines5 = T.selfTest(HN.RT.bodies[rec.id], rec, {})
+    T.draw = realDraw
+    local function says(ls, pat) for _, l in ipairs(ls) do if string.find(l, pat) then return true end end return false end
+    H.expect(says(lines, "who test 4 FAIL"), "two traits that rule each other out: FAIL")
+    H.expect(says(lines2, "who test 3 FAIL"), "more points spent than they have: FAIL")
+    H.expect(says(lines3, "who test 5 FAIL: .*veteran without base:desensitized"), "a profession's own trait missing: FAIL, and which")
+    H.expect(says(lines4, "who test 5 FAIL: .*free trait base:hiker drawn by itself"), "a free trait with nothing that brings it: FAIL")
+    H.expect(says(lines5, "who test 6 FAIL: .*4 different of 100"), "everyone the same: FAIL")
+    HN.removeAll()
+    traitDefs, profDefs = {}, {}
+    SandboxVars.CharacterFreePoints = nil
+    ZombRand = oldRand
+end
+do
+    local ok36, err36 = pcall(section36)
+    H.expect(ok36, "section 36 ran to the end (" .. tostring(err36) .. ")")
 end
 
 H.done()

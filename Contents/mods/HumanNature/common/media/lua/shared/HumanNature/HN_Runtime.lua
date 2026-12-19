@@ -1237,6 +1237,17 @@ function RT.winded(player)
     return text
 end
 
+-- Who they are self-test (v0.1.72, on command only): see Traits.selfTest.
+function RT.whoTest(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local lines = HN.tryOnce("traits.selfTest", Traits.selfTest, RT.bodies[rec.id], rec, RT.walkState(rec.id))
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- Breath self-test (on command only): see Breath.selfTest.
 function RT.breathTest(player)
     local rec
@@ -1333,6 +1344,8 @@ HN.panicTest = function() RT.panicTest(getSpecificPlayer(0)) end
 -- Exertion); HumanNature.breathTest() runs the breath self-test.
 HN.winded = function() return RT.winded(getSpecificPlayer(0)) end
 HN.breathTest = function() RT.breathTest(getSpecificPlayer(0)) end
+-- HumanNature.whoTest(): draws 100 scratch people and checks each set of traits.
+HN.whoTest = function() RT.whoTest(getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)
 

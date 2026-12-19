@@ -2050,3 +2050,22 @@ The harness always runs at normal speed, so no test could have caught it.
 
 **Try it.** Next time a survivor is winded, try x5 speed. Breath should fall at the same game-time rate as at x1, not faster.
 
+---
+
+## 77. Testing with the player's own data (who-they-are self-test, v0.1.72)
+
+**What we built.** A self-test for who survivors are, in the test window and in "Run all checks". In about a second it makes 100 pretend people from your game's own lists of jobs and traits, including any that mods add, going through every job in turn. Then it checks each one the way character creation would: nobody spends more points than they have, no trait appears twice, no two traits that rule each other out appear together, a job's own traits are always there, and free traits only come from something that brings them. It also checks that people come out different.
+
+**The idea: the harness can't know your mods.** Our test world on the PC has 13 made-up traits. Your game has about 100, plus whatever your mods add, and a mod can do odd things: a trait that excludes another only on one side, a job that costs more points than any set of flaws can pay back. Only a test that runs inside your game sees your real lists. So the self-test uses the real draw on the real data, and just checks the results:
+
+```lua
+local left = pk.start - pk.spent - Traits.penalty(pk.bad)
+if left < 0 then return pk.prof.name .. ": " .. left .. " points left with " .. table.concat(pk.ids, ", ") end
+```
+
+When something fails, the line names the job and the traits, so the cause can be found from console.txt alone.
+
+**What went wrong.** Breaking the checks on purpose showed three of them passing for the wrong reason. In my bad test case, Brave and Cowardly together, Brave was sometimes already drawn, so the "twice" check caught it before the "rule each other out" check ever ran. The other two broken checks had no bad case at all. Each now has its own case that only that check can catch.
+
+**Try it.** Press K, then "Who they are self-test". The first line says how many traits and jobs your game has, and how many came from mods.
+
