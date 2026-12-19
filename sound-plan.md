@@ -237,7 +237,7 @@ Built in v0.1.40; people's ears in v0.1.41 (Joe's call: the same rules as a zomb
 
 ### Stage 4: survivors hear zombies, and what they do about it
 
-Built in v0.1.42 (stages 4 and 5 of the first plan, in one). First seen in game on 2026-12-18: `hears footsteps, about 4 tiles away and turns toward it`, with no errors. Not yet seen: through a wall, another floor, banging, a crowd, walking away, and `hears nothing more`.
+Built in v0.1.42 (stages 4 and 5 of the first plan, in one). First seen in game on 2026-12-18: `hears footsteps, about 4 tiles away and turns toward it`, with no errors. Seen later that day: banging heard at 15 and 24 tiles, and at v0.1.47 a zombie growling idle behind a wall was heard. Not yet seen: another floor, a crowd, and `hears nothing more`. Joe, same day: when she decides to walk away from a sound needs more logic behind it; to be designed with him.
 
 - Test A: a zombie walking 5 tiles behind a standing survivor, outdoors (Invisible on). Console: `<name> hears footsteps, about 5 tiles away and turns toward it`. They then see it and the sight rules take over.
 - Test B: survivor in a room, a zombie walking on the other side of the wall, 3 tiles off. Console: `hears footsteps, about 5 tiles away through a wall`. They turn and stay.
