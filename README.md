@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.49)
+# Human Nature: Bootstrap 2 (v0.1.50)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -51,7 +51,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.49`
+- Loaded: `[HumanNature] loaded v0.1.50`
+- When to walk away from a sound (v0.1.50). Three questions on top of "how close does it feel": (1) does it know they are there? Banging within 10 tiles while they are indoors is on their building: they go, wall or not (`... and walks away from it (it knows they are there)`); (2) is something solid between them? Behind a wall or on another floor they turn and keep still, however close, because walking makes noise (`..., turns toward it and keeps still`); (3) is it getting closer? A sound now 1.5 tiles nearer than the furthest it sounded in the last few seconds makes them go already at 8 tiles (`... (it is coming closer)`); one that stays put is watched. One-click check: test window "Hearing self-test" or `HumanNature.hearTest()`: 11 lines `hearing test N ok: ...` and `HEARING TEST: 11 of 11 OK`. It moves nobody (the survivor may turn on the spot) and makes one real 1-tile noise to prove the game's noise event reaches the mod.
 - One stall is not "can't reach" (v0.1.49): a survivor who stands a moment on the way to a door or window (after a fence hop, or before the game has a route) repeats the walk once (`stalled on the way to the door at x,y; trying once more`). Only a second stall gives up on that door and looks for another way.
 - Fences, climb or walk round (v0.1.48): a tile or two before a low fence a survivor compares the hop (counts as 4 tiles of walking) with walking round the end of the fence or through a gap within 8 tiles. The cheaper one wins, a tie goes to walking round, and while fleeing every extra tile counts double, so a scared survivor hops. Console: `walks round the fence by x,y (3 tiles further; a climb counts as 4)`; with debug on, `climbs the fence at x,y (walking round is N tiles further)`.
 - Growls carry further (v0.1.47): a zombie standing idle behind a wall, growling, was never heard. The growl was heard within 4 felt tiles, which through a wall is under 3 real ones. Now: a growl carries 8 felt tiles from any zombie, moving or standing, on 35 looks in 100; a moving zombie's footsteps 6; within 4 a moving zombie is known for a zombie by its shuffle alone. So a zombie standing 3 tiles behind their wall is heard within a few seconds: `<name> hears a zombie, about 5 tiles away through a wall and turns toward it`.
@@ -111,7 +112,7 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 - Probe (`HumanNature.moveProbe()` or the debug menu): `[probe] <name>: at x,y, state ..., target x,y, path length N, moving by path ..., started ..., cancelled ..., bPathfind ..., bMoving ...`
 - Trouble: `[HumanNature] <call> failed, disabled for this session: ...`
 
-Lua console shortcuts: `HumanNature.routeMap()`, `HumanNature.moveLog(true)`, `HumanNature.moveProbe()`, `HumanNature.overFence()`, `HumanNature.throughWindow()`, `HumanNature.takeStairs()`, `HumanNature.fleeTest()`, `HumanNature.noiseTest()`, `HumanNature.spawn()`, `HumanNature.list()`, `HumanNature.walkTo(x, y, z)`, `HumanNature.removeAll()`, `HumanNature.testA()`, `HumanNature.testB()`, `HumanNature.testC()`.
+Lua console shortcuts: `HumanNature.routeMap()`, `HumanNature.moveLog(true)`, `HumanNature.moveProbe()`, `HumanNature.overFence()`, `HumanNature.throughWindow()`, `HumanNature.takeStairs()`, `HumanNature.fleeTest()`, `HumanNature.noiseTest()`, `HumanNature.hearTest()`, `HumanNature.spawn()`, `HumanNature.list()`, `HumanNature.walkTo(x, y, z)`, `HumanNature.removeAll()`, `HumanNature.testA()`, `HumanNature.testB()`, `HumanNature.testC()`.
 
 ## Known gaps
 Versions restarted at 0.1 on 2026-12-16; v0.1.x and v0.2.x numbers below are old test builds.

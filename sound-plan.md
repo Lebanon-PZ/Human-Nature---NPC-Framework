@@ -148,6 +148,18 @@ This is the baseline: an ordinary, careful person. A survivor's traits will chan
 - A zombie's growl is heard within 8 tiles (v0.1.47; it was 4, and a zombie growling idle behind a wall went unheard). A moving zombie's footsteps within 6, and within 4 its shuffle alone tells them it is a zombie. Your own footsteps are also only footsteps: a survivor doesn't know you are a person until they look, or you shout or shoot.
 - Zombies make no game noise unless they bang on something, so their footsteps and growls come from the zombie list we already build, with plain math first.
 
+**When they walk away from a zombie they hear but can't see** (v0.1.50, Joe's call: more logic behind it). Three questions on top of "how close does it feel":
+
+| Question | If yes |
+| --- | --- |
+| Does it know I'm here? (banging within 10 tiles while they are indoors: it is on their building) | go, wall or not |
+| Is something solid between us? (a wall, or another floor) | turn and keep still, however close: walking makes noise, and it can't come through |
+| Is it getting closer? (it now feels 1.5 tiles nearer than the furthest it sounded in the last few seconds) | go already at 8 tiles, not 4 |
+
+Otherwise: go when it feels within 4 tiles with nothing between; a sound that stays put is watched. Still to come, when the systems exist: where to go (an exit, not a dead end), fighting it, being with a group, traits.
+
+One-click check: test window, "Hearing self-test" (or `HumanNature.hearTest()`). It runs each of these rules on the nearest survivor with made-up sounds and says what they decided, without moving them: `HEARING TEST: 11 of 11 OK`.
+
 **Felt distance.** A wall makes a sound duller, so it seems further away and less urgent.
 
 | What's between them | Felt distance |

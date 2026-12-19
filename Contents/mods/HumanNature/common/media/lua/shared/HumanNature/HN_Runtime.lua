@@ -840,6 +840,22 @@ function RT.noiseTest(player)
     HN.tryOnce("sound.testStart", Sound.testStart, RT.bodies[id], Store.get(id), getTimestampMs(), say, Chase.isChasing)
 end
 
+-- Hearing self-test (on command only): one person, one click. See Sound.selfTest.
+function RT.hearSelfTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Human Nature: no survivor nearby")
+        return
+    end
+    local lines = HN.tryOnce("sound.selfTest", Sound.selfTest, RT.bodies[id], Store.get(id), RT.walkState(id))
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- Zombie self-test (on command only): one person, one click. See Flee.selfTest.
 function RT.zombieSelfTest(player)
     if not needActive() then return end
@@ -883,6 +899,7 @@ HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
 HN.zombieTest = function() RT.zombieSelfTest(getSpecificPlayer(0)) end
 HN.chaseTest = function() RT.chaseTest(getSpecificPlayer(0)) end
 HN.noiseTest = function() RT.noiseTest(getSpecificPlayer(0)) end
+HN.hearTest = function() RT.hearSelfTest(getSpecificPlayer(0)) end
 HN.zombieAt = function(x, y, z) RT.zombieHere(x, y, z, getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)

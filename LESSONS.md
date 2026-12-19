@@ -1481,3 +1481,42 @@ end
 **What went wrong.** Three old tests failed. They waited 4 seconds for "can't reach" and it now takes two stalls. The tests were right about the behaviour and only wrong about the time, so the waits were made longer and the checks left as they were.
 
 **Try it.** With debug on, send a survivor into a house whose door you then stand in. The console shows `stalled ... trying once more`, and only after that `can't reach the door`.
+
+## 54. A test you can click (v0.1.50)
+
+**What we built.** Three more questions before a survivor walks away from a zombie she can hear but not see: does it know I'm here, is there a wall between us, is it getting closer. And a button that checks all of it in your game in one click.
+
+**The idea: a decision as a short list of questions.** The order is the logic. The first question that says yes wins:
+
+```lua
+if knows then
+    go, why = true, " (it knows they are there)"
+elseif hz == z and (wall or 1) <= 1 then
+    if felt <= nerve then
+        go = true
+    elseif closing and felt <= nerve * Sound.CLOSING_NERVE then
+        go, why = true, " (it is coming closer)"
+    end
+elseif felt <= nerve then
+    still = true -- close, but behind something: keep still
+end
+```
+
+Read it top to bottom as you would say it: "If it knows I'm here, go. Otherwise, if nothing is between us, go when it's close, or sooner if it's coming. Otherwise, if it's close but behind something, keep still."
+
+**Remembering to compare.** "Getting closer" needs a memory. We keep one number, the furthest it has sounded lately, and compare each new sound with it. Remembering the furthest, not the last, means small wobbles don't hide a steady approach.
+
+**The idea: swap a part out to test the rest.** The self-test must run the real decision without the survivor walking anywhere. So the one line that gives the walk order became its own small function, and the test swaps it for a note-taker while it runs, then puts the real one back:
+
+```lua
+local realWalk, went = Sound.walkAway, false
+Sound.walkAway = function() went = true end
+...
+Sound.walkAway = realWalk
+```
+
+In Lua a function is a value like any other, so you can store it in a variable, replace it and restore it. The harness tests have done this all along; now a test inside the game does too.
+
+**What went wrong.** Two older checks passed by luck. The place a sound seems to come from is slightly random, and now and then it landed on the survivor's own tile, so she didn't turn and the wording changed. The checks now ask for what matters ("keeps still") and not the exact sentence.
+
+**Try it.** Open the test window (K) next to a survivor and press "Hearing self-test". Then make `Sound.nerve` return 0 and press it again: some lines turn to FAIL. Change it back.

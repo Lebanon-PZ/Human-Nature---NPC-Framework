@@ -4008,8 +4008,8 @@ end)();
     H.expect(not state.fleeing and not H.logged("feels a zombie"), "the same zombie behind a wall is not felt")
     listen(T + 1100)
     sightBlocked = false
-    H.expect(H.logged(name .. " hears a zombie, about 3 tiles away through a wall and walks away from it"),
-        "it is left to their ears: a growl through the wall, close, and they walk away (not sprint)")
+    H.expect(H.logged(name .. " hears a zombie, about 3 tiles away through a wall, turns toward it and keeps still") and rec.goalX == nil,
+        "it is left to their ears: close, but behind a wall, so they turn and keep still (v0.1.50)")
 
     -- felt distance: walls
     fresh()
@@ -4041,8 +4041,8 @@ end)();
     fresh()
     zed(1, 0, true, 1)
     listen()
-    H.expect(H.logged(name .. " hears a zombie, about 4 tiles away on another floor and turns toward it") and rec.goalX == nil,
-        "a zombie moving on the floor above, 1 tile across: a growl, they turn, and stay put")
+    H.expect(H.logged(name .. " hears a zombie, about 4 tiles away on another floor") and H.logged("keeps still") and rec.goalX == nil,
+        "a zombie moving on the floor above, 1 tile across: a growl, they turn, and keep still")
     fresh()
     zed(2, 0, true, 2)
     listen()
@@ -4172,8 +4172,72 @@ end)();
     inRoom(50, 50, "den")
     nowMs = T; fire("OnWorldSound", 50, 47, 0, 20, 20, zombieSrc)
     S.hear(body, rec, state, T + 100)
-    H.expect(H.logged("hears banging, about 5 tiles away through a wall and turns toward it") and rec.goalX == nil,
-        "the same banging on the other side of their wall: feels further, they turn and stay")
+    H.expect(H.logged("hears banging, about 5 tiles away through a wall and walks away from it %(it knows they are there%)") and rec.goalX ~= nil,
+        "the same banging on the wall of the room they are in: it knows they are there, they go (v0.1.50)")
+    -- banging further off, or when they are outdoors, is not on their building
+    fresh()
+    inRoom(50, 50, "den")
+    nowMs = T; fire("OnWorldSound", 50, 39, 0, 20, 20, zombieSrc)
+    S.hear(body, rec, state, T + 100)
+    H.expect(H.logged("hears banging") and rec.goalX == nil, "banging 11 tiles off while they are indoors: not their building, they stay")
+    fresh()
+    nowMs = T; fire("OnWorldSound", 50, 44, 0, 20, 20, zombieSrc)
+    S.hear(body, rec, state, T + 100)
+    H.expect(H.logged("hears banging, about %d+ tiles away and turns toward it") and rec.goalX == nil,
+        "banging 6 tiles off while they are outdoors: it is banging on something else, they turn")
+
+    -- is it getting closer? (v0.1.50)
+    H.expect(S.CLOSING == 1.5 and S.CLOSING_NERVE == 2 and S.EPISODE_MS == 6000 and S.KNOCK_R == 10,
+        "numbers: closer = 1.5 tiles nearer; then they go at twice their nerve; measured over 6 s; banging within 10 is theirs")
+    fresh()
+    local zc2 = zed(0, -7.5, true)
+    ZombRand = growling
+    listen()
+    H.expect(H.logged("hears a zombie, about 8 tiles away and turns toward it") and rec.goalX == nil, "a growl 7.5 tiles off: they turn and watch")
+    st(zc2).y = 50.5 - 7
+    listen(T + 1000)
+    H.expect(rec.goalX == nil, "half a tile nearer: not yet coming closer")
+    st(zc2).y = 50.5 - 5.9
+    H.clear()
+    listen(T + 2000)
+    H.expect(rec.goalX ~= nil and H.logged(name .. " hears a zombie, about 6 tiles away and walks away from it %(it is coming closer%)"),
+        "1.6 tiles nearer than it was, and within 8: it is coming, they go before it is close")
+    -- one that stays put is watched, not fled
+    fresh()
+    zed(0, -5, true)
+    ZombRand = growling
+    for t = 0, 8000, 1000 do listen(T + t) end
+    H.expect(rec.goalX == nil, "a zombie that stays 5 tiles off for 8 s: watched, they stay")
+    -- closing but still far
+    fresh()
+    zc2 = zed(0, -7.9, false)
+    S.GROWL_R = 12
+    ZombRand = growling
+    st(zc2).y = 50.5 - 11.5; listen()
+    st(zc2).y = 50.5 - 9; listen(T + 1000)
+    S.GROWL_R = 8
+    H.expect(rec.goalX == nil, "coming closer but still 9 tiles off (past twice their nerve): they stay")
+    -- the measuring starts afresh after 6 s of quiet
+    fresh()
+    zc2 = zed(0, -7.5, false)
+    ZombRand = growling
+    listen()
+    ZombRand = quiet
+    for t = 2000, 8000, 2000 do listen(T + t) end
+    st(zc2).y = 50.5 - 5.5
+    ZombRand = growling
+    listen(T + 10000)
+    H.expect(rec.goalX == nil, "heard at 7.5, then nothing for 10 s, then at 5.5: a new sound, not 'closer'")
+    -- behind a wall, closer or not: keep still
+    fresh()
+    inRoom(50, 50, "den")
+    zc2 = zed(0, -5, true)
+    ZombRand = growling
+    listen()
+    st(zc2).y = 50.5 - 2.5
+    listen(T + 1000)
+    H.expect(rec.goalX == nil, "coming closer on the other side of their wall: they keep still")
+    H.expect(state.hCloseAt == T + 1000, "(and it counts as still close: no going back to what they were doing)")
     fresh()
     local seq0 = S.seq
     zed(0, -5, false); F.scan()
@@ -4181,6 +4245,34 @@ end)();
     H.expect(#soundLog == 1 and S.seq == seq0, "a survivor's footstep noise goes to the game but is not written down for other survivors")
     S.make(body, rec, nil, "shout", T, 50.5, 50.5, 0, false)
     H.expect(S.seq == seq0 + 1, "a survivor's shout is")
+
+    -- the one-click hearing self-test (v0.1.50)
+    fresh()
+    local realWalkAway = S.walkAway
+    local lines = S.selfTest(body, rec, state)
+    H.expect(lines[#lines] == "HEARING TEST: 11 of 11 OK", "hearing self-test: all 11 steps pass (" .. tostring(lines[#lines]) .. ")")
+    H.expect(rec.goalX == nil and state.hAway == nil and state.hzAt == nil, "it moves nobody and leaves the survivor's own memory alone")
+    H.expect(S.walkAway == realWalkAway, "the real walk order is put back")
+    H.expect(#soundLog == 1 and soundLog[1].r == 1 and soundLog[1].src == nil, "it makes one real noise, 1 tile")
+    -- with a rule broken, it says so
+    local realNerve2 = S.nerve
+    S.nerve = function() return 0 end
+    lines = S.selfTest(body, rec, state)
+    S.nerve = realNerve2
+    local fails = 0
+    for i = 1, #lines do if string.find(lines[i], " FAIL: ", 1, true) ~= nil then fails = fails + 1 end end
+    H.expect(fails >= 2 and string.find(lines[#lines], "see the FAIL and ERROR lines", 1, true) ~= nil,
+        "with their nerve set to nothing the self-test reports failures (" .. fails .. ")")
+    -- a game call that breaks shows as ERROR and the rest still runs
+    local realAdd = addSound
+    addSound = function() error("no sound today") end
+    lines = S.selfTest(body, rec, state)
+    addSound = realAdd
+    H.expect(string.find(lines[#lines - 1], "ERROR", 1, true) ~= nil and lines[#lines] == "HEARING TEST: 10 of 11 OK (see the FAIL and ERROR lines in the console)",
+        "a failing game call is one ERROR line, the other 10 still pass")
+    H.clear()
+    HN.hearTest()
+    H.expect(H.logged("hearing test 1 ok") and H.logged("HEARING TEST: 11 of 11 OK"), "the console command runs it on the nearest survivor")
 
     -- a pause doesn't count
     local p = { hzAt = 100, hCloseAt = 200, hAwayAt = 300 }
