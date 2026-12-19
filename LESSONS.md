@@ -1873,3 +1873,24 @@ elseif side == 0 then why = "it is behind them (they look all round every 6 s)"
 **What went wrong.** The harness couldn't make the in-game problem happen: in its daylight the survivor saw the zombie within one look-round. The likeliest cause in game is darkness, where survivors see an unlit zombie only a few tiles off, but that is a guess until the line says so. Rather than change the sight rules on a guess, we made the test report first.
 
 **Try it.** Press K, "Zombie by the nearest survivor", wait 4 seconds and read the line over your head or in the console.
+
+---
+
+## 69. A chance per tick, rolled once every 2 seconds (stage 4, v0.1.64)
+
+**What we built.** Zombies now spot survivors the way they spot you: with a chance, not a yes or no. Facing them, in daylight, it is a sure thing. With its back turned, never. In the dark, side-on, or when the survivor creeps with a good Sneaking level, it may take a while or not happen at all. Survivors' footsteps also got quieter with Quiet Feet (Lightfooted) and Graceful, and louder with Clumsy.
+
+**The idea: turning "per tick" into "per look".** The game asks its question every tick, 48 times a game second. We ask every 2 seconds. Rolling the game's per-tick chance once every 2 seconds would make survivors 96 times harder to spot. The fix is a little probability: the chance that none of 96 ticks spots them is (1 - p) multiplied by itself 96 times, so the chance that at least one does is
+
+```lua
+local P = 1 - (1 - p) ^ (Chase.TICKS_PER_S * seconds)
+return ZombRand(10000) < P * 10000
+```
+
+One roll, the same odds over time as the game's 96, and no more work than before.
+
+**What went wrong.** The new rule removed an old one of ours: "within 3 tiles, noticed from any side". The game has no such rule; a zombie with its back turned never spots you by sight, however close. Six old tests were built on our rule and failed. That was right: they now check the game's rule instead. One test then failed for a different reason. A test zombie "arrived" next to its survivor but still faced the way it was made, with its back to them. In the game a zombie faces the way it walks. The test now turns it, which is what the game does.
+
+A second slip: one new test expected "right beside it" to be a sure thing. The sum says 240 of 400 per tick, so 60 in 100 for a single tick, which over 2 seconds is a sure thing. Testing the per-tick number and the 2-second roll separately kept that straight.
+
+**Try it.** At dusk, put a zombie side-on to a creeping survivor. With Sneaking 0 it will usually notice them; give them Sneaking 10 with "+1 level" and it will often not.

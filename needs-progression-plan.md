@@ -377,6 +377,12 @@ XP for Fitness, Sprinting, Sneaking and Lightfooted from running and creeping, b
 
 ### Stage 4: quiet feet and sneaking matter
 
+**Built in v0.1.64**, with Joe's call 5: the game's chance roll. Read from the 42.23 jar while building it:
+- Footsteps (`IsoGameCharacter.DoFootstepSound`): radius = volume x 1.4 x Graceful 0.6 x Clumsy 1.2 x Lightfooted (0 0.99, 1 0.9, 2 0.79, 3 0.71, 4 0.65, 5 0.59, 6 0.52, 7 0.45, 8 0.37, 9 0.3, 10 0.2) x (2 - Nimble share) x (sneaking: the Sneaking share) x 10, rounded up, at least 1 when sneaking, half indoors. Ours: `Sound.stepShare` on the old level-0 distances.
+- Spotting (`IsoZombie.spottedNew`): see the header of `HN_Chase.lua` and `pathfinding-sight.md` 5.1. The Sneaking share is 0.95 at 0 to 0.4 at 10, then x1.2 (the plan's table left out the x1.2).
+- What changed in play: a zombie with its back to a survivor no longer notices them by sight within 3 tiles (the game has no such rule); hearing still works.
+- Not built: low cover, hats, the roll that sends a sneaking footstep's noise only on some steps.
+
 Lightfooted, Graceful and Clumsy scale footstep noise. Sneaking, Inconspicuous and Conspicuous scale how well zombies see them.
 
 **Test in game:** set Lightfooted to 10. The console line reads `makes noise (walk, 1 tile)` where it read 7, and the noise test's zombies don't come. Give a survivor Clumsy: louder. Set Sneaking to 10: a zombie that noticed a creeping survivor at 15 tiles now needs 6.

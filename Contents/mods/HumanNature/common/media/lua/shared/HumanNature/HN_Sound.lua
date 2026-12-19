@@ -37,6 +37,22 @@
 --    world where a zombie may have Pinpoint hearing). Plain math on the zombie list
 --    HN_Flee already scanned.
 --
+-- v0.1.64, quiet feet (needs-progression-plan.md stage 4): a survivor's footstep
+-- noise follows the game's own sum for a player (IsoGameCharacter.DoFootstepSound
+-- and its getLightfootMod, getNimbleMod, getSneakSpotMod, 42.23 jar). RADIUS holds
+-- the distances at level 0 with no traits; Sound.stepShare is the share of that for
+-- this survivor:
+--    Lightfooted level 0 0.99, 1 0.9, 2 0.79, 3 0.71, 4 0.65, 5 0.59, 6 0.52,
+--      7 0.45, 8 0.37, 9 0.3, 10 0.2 (taken as a share of the 0.99 at level 0)
+--    Graceful x0.6, Clumsy x1.2
+--    Nimble: x (2 - the Nimble share: 1 at level 0, 1.1 .. 1.5 at 1 .. 10)
+--    creeping: x the Sneaking share (0.95 .. 0.4, as a share of the 0.95 at level 0)
+--  The radius is rounded up, as the game does, and a creeping survivor's noise is
+--  never under 1 tile. Left out: shoes (survivors keep theirs on), and the game's
+--  roll that sends a sneaking footstep's noise only on some steps (ours is sent at
+--  most every 2 s already). Call rate: inside the footstep check (every 2 s per
+--  moving survivor): 3 table reads and a short trait loop.
+--
 -- v0.1.40, stage 3: survivors hear the game's noise.
 --  * The game fires OnWorldSound(x, y, z, radius, volume, source) for every noise it
 --    makes, at that moment (WorldSound.init in the 42.23 jar): a player's footsteps,
@@ -386,9 +402,44 @@ end
 -- nothing was sent because nobody could hear it; false when someone close already
 -- made this noise.
 -- At most 2 engine calls: indoors or not, and the noise itself.
+-- Quiet feet (v0.1.64, see the header).
+Sound.LIGHTFOOT = { [0] = 0.99, 0.9, 0.79, 0.71, 0.65, 0.59, 0.52, 0.45, 0.37, 0.3, 0.2 }
+Sound.NIMBLE = { [0] = 1, 1.1, 1.14, 1.18, 1.22, 1.26, 1.3, 1.34, 1.38, 1.42, 1.5 }
+Sound.SNEAK = { [0] = 0.95, 0.9, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4 }
+Sound.STEP_KINDS = { walk = true, run = true, sprint = true, sneak = true }
+
+local function lv(rec, id)
+    local S = HN.Skills
+    if S == nil or rec == nil then return 0 end
+    local l = S.level(rec, id)
+    if l < 0 then return 0 elseif l > 10 then return 10 end
+    return l
+end
+
+-- The share of the level-0 footstep distance this survivor's steps carry.
+function Sound.stepShare(rec, kind)
+    local m = Sound.LIGHTFOOT[lv(rec, "Lightfoot")] / Sound.LIGHTFOOT[0]
+    local T = HN.Traits
+    if T ~= nil and rec ~= nil then
+        if T.has(rec, "base:graceful") then m = m * 0.6 end
+        if T.has(rec, "base:clumsy") then m = m * 1.2 end
+    end
+    m = m * (2 - Sound.NIMBLE[lv(rec, "Nimble")])
+    if kind == "sneak" then m = m * Sound.SNEAK[lv(rec, "Sneak")] / Sound.SNEAK[0] end
+    return m
+end
+
+-- How far this survivor's footsteps of this kind carry, outdoors (rounded up).
+function Sound.stepRadius(rec, kind)
+    local r = math.ceil(Sound.RADIUS[kind] * Sound.stepShare(rec, kind) - 0.0001)
+    if kind == "sneak" and r < 1 then r = 1 end
+    return r
+end
+
 function Sound.make(body, rec, st, kind, now, x, y, z, shared)
     local radius = Sound.RADIUS[kind]
     if radius == nil then return nil end
+    if shared and Sound.STEP_KINDS[kind] then radius = Sound.stepRadius(rec, kind) end
     if shared then
         if not Sound.zombieWithin(x, y, z, radius * Sound.hearing()) then return nil end
         if body:isOutside() ~= true then radius = math.floor(radius * Sound.INDOORS) end

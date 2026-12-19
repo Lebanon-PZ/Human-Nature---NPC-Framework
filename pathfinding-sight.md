@@ -98,8 +98,8 @@ Runs per survivor every 2 s (`NOTICE_MS`), half the survivors on each pass.
 2. Plain math over the scan: same floor, within the furthest sight any zombie may have, not already chasing, not the chase test's zombie. Keep the nearest 3 (`PER_NOTICE`). Every other check starts past the furthest one tried last time (`cSweep`, `cFloor2`), so three hopeless near zombies can't block one further off.
 3. For each of the 3, cheapest first:
    - `getTarget() ~= nil`: it is after a player. Skip it. Never pull a zombie off a player.
-   - Within 3 tiles (`NEAR`): no more questions before the line check.
-   - Otherwise by sight: eating check, inactive roll, then the survivor must be in the zombie's front half.
+   - (Before v0.1.64: within 3 tiles from any side, otherwise front half, yes or no.)
+   - Since v0.1.64, the game's chance roll (`IsoZombie.spottedNew`; Joe's call 5): eating check (half its sight), then `Chase.spotTick` works out the game's chance per tick from facing (never with its back to them past 0.45 tiles; x32 when they are dead ahead), the light on their square, x3 within about 4.5 tiles unless they creep, the Sneaking share when they creep (level 0 0.95 to 10 0.4, x1.2), sight kind (Eagle x2.5, Poor x0.45), inactive (x0.25), Inconspicuous x0.8, Conspicuous x1.2, eating x0.5; then `/400`. One look stands for the ticks of the time since the last (2 s = 96 ticks): `1 - (1 - chance) ^ ticks`, one roll (`Chase.roll`). Then the line check.
    - Line check: `body:CanSee(zombie)`. At most 20 a pass for everyone (`PER_PASS`); whoever got none is first next pass.
 4. Noticed: the zombie takes a seat (see 5.4). Log: `a zombie notices <name>, N tiles away`.
 
@@ -124,9 +124,9 @@ Results: `sightR[1..3]` and `sightEat[1..3]` (1 Eagle, 2 Normal, 3 Poor). `Chase
 
 **Which kind a zombie is** (`Chase.sightOf(zombie)`): from `SandboxVars.ZombieLore.Sight`. 1, 2, 3 are fixed for everyone. 4 (Random) and 5 (Random between Normal and Poor) are rolled per zombie by the game into a field a mod can't read outside debug mode. So for 4 and 5 we take `zombie:getID() % 3 + 1` or `% 2 + 2`: a steady answer per zombie with the same spread, but not the game's own roll.
 
-**Inactive zombies:** `getGameTime():isZombieInactivityPhase()`, the same answer for every zombie (the world's Day/Night Zombie Speed Effect). While true, a look by sight works 25 times in 100 (`looks()`, `INACTIVE_CHANCE`). Within 3 tiles and hearing a runner are not cut.
+**Inactive zombies:** `getGameTime():isZombieInactivityPhase()`, the same answer for every zombie (the world's Day/Night Zombie Speed Effect). While true the chance is x0.25 (v0.1.64; before, a look worked 25 times in 100).
 
-**The hook for later:** `Chase.stealth(body, rec, st)` returns the share of a zombie's sight that works on this survivor. Always 1 today. Skills and crouching behind something low plug in here and nowhere else.
+**The hook for later:** `Chase.stealth(body, rec, st)` returns the share of a zombie's sight range that works on this survivor. Always 1: since v0.1.64 sneaking works through the chance, as in the game, not through range. Crouching behind something low (the game's `getObstacleMod`) would go in the chance.
 
 ### 5.3 Following and forgetting: `Chase.update(now, bodies, states)`
 
@@ -134,7 +134,7 @@ Runs once a pass; each chasing zombie is handled every 2 s (`POINT_MS`).
 
 1. Advance the memory clock (see section 4).
 2. For each seat that is due, drop the zombie if: it is dead or gone; the survivor's body is gone or held by a test (the chase test or the noise test); it has a target (it went for a player).
-3. **Does it still sense them?** Same rule as noticing: within its own sight (its kind was fixed when it sat down), in front of it or within 3 tiles, eating and inactive rules, then the line check. If yes: write down the time (`cSeen`) and the spot (`cLX, cLY, cLZ`).
+3. **Does it still sense them?** Same rule as noticing: within its own sight (its kind was fixed when it sat down), eating rule, the chance roll over the time since its last look, then the line check. If yes: write down the time (`cSeen`) and the spot (`cLX, cLY, cLZ`).
 4. More than 80 tiles apart in a straight line (`LOSE_DIST`): drop, `(too far)`. This is only a safety net.
 5. Memory ran out (`clock - cSeen >= cMem`): drop, `(it forgot them)`.
 6. Otherwise point it at the last sensed spot (see 5.5).
@@ -200,12 +200,12 @@ Zombie sight does **not** use these. It has its own sums in `Chase.world`, becau
 | What | Number | Where |
 | --- | --- | --- |
 | Zombie sight | 10 to 20 tiles, by setting, light, weather | `Chase.world` |
-| Zombie notices from any side | 3 tiles | `Chase.NEAR` |
-| Zombie hears a survivor | walk 7, run 11, sprint 14 tiles, half indoors, times the world's Hearing | `Sound.RADIUS` (`HN_Sound.lua`) |
+| Zombie notices from any side | 0.45 tiles (v0.1.64; was 3) | `Chase.BESIDE` |
+| Zombie hears a survivor | walk 7, run 11, sprint 14, creep 2 tiles at Lightfooted 0, half indoors, times the world's Hearing; Lightfooted, Graceful, Clumsy, Nimble and Sneaking scale it (v0.1.64) | `Sound.RADIUS`, `Sound.stepShare` (`HN_Sound.lua`) |
 | Zombie memory | about 26 / 17 / 10 / 0.5 s | `Chase.MEMORY` |
 | Safety net | 80 tiles | `Chase.LOSE_DIST` |
 | Zombies per survivor / in all | 8 / 40 | `Chase.PER_SURVIVOR`, `Chase.MAX` |
-| Inactive zombie's look works | 25 in 100 | `Chase.INACTIVE_CHANCE` |
+| Inactive zombie's chance | x0.25 | `Chase.spotTick` |
 | Survivor sees a zombie | 30 tiles | `Flee.SEE` |
 | Survivor feels a zombie | 3 tiles, clear line | `Flee.FELT` |
 | Survivor's zombie memory | 20 s | `Flee.MEMORY_MS` |
@@ -235,7 +235,7 @@ With no zombie near any survivor: the scan and plain math only.
 - `IsoZombie.sight`, `memory` and `inactive` are fields, not methods. A mod can only read fields through reflection, and `LuaManager.validateReflectionAccess` throws "Not in debug" in a normal game. Hence the id-number stand-in for random settings.
 - `IsoZombie.DoZombieStats` sets sight and memory from the sandbox, rolling for the random settings.
 - `IsoZombie.updateInternal`: `timeSinceSeenFlesh` grows by `GameTime.getMultiplier()` a frame; past `memory` the target is dropped. `getMultiplierFromTimeDelta` is delta x 0.8 x 60 = 48 a second at normal speed.
-- `IsoZombie.spottedNew`: past the vision radius the chance to spot is zero. Inside it there is a chance roll, changed by sight kind (Eagle x 2.5, Poor x 0.45), inactive (x 0.25), sneaking, running, traits and low obstacles (`getObstacleMod`). We do not roll, except for inactive.
+- `IsoZombie.spottedNew`: past the vision radius the chance to spot is zero. Inside it there is a chance roll, changed by sight kind (Eagle x 2.5, Poor x 0.45), inactive (x 0.25), sneaking, running, traits and low obstacles (`getObstacleMod`). Since v0.1.64 we roll it too (all but low obstacles, hats and vehicles); see 5.1.
 - `IsoZombie.updateActiveState` calls `makeInactive(GameTime.isZombieInactivityPhase())`: one answer for all zombies.
 - `GameTime.getTrueMultiplier()` is the speed setting: 1, 5, 20 or 40.
 - `OnTick` is not fired while paused (there is a separate `OnTickEvenPaused`).
@@ -243,10 +243,10 @@ With no zombie near any survivor: the scan and plain math only.
 
 ## 11. Left out on purpose (Joe's calls, 2026-12-18)
 
-- **Chance per look.** The game rolls; ours is yes or no every 2 s. Waits until skills and the systems it depends on are built.
+- **Chance per look.** Built in v0.1.64 (Joe's call 5).
 - **Other floors.** Sight is same floor only, both ways. The sound module will cover other floors.
 - **Hearing.** Zombies hearing survivors is in `HN_Sound.lua` since v0.1.39 (see `sound-plan.md`): a moving survivor makes real game noise and the game's zombies walk to it by themselves. The old stand-in (`Chase.LOUD`, a runner noticed at 15 tiles) is gone. Survivors hearing the game's noise (shots, shouts, a player's footsteps) is in the same file since v0.1.40; hearing zombies, felt distance through walls and the baseline reactions since v0.1.42. All of it is described in `sound-plan.md` and the header of `HN_Sound.lua`.
-- **Skills and crouching behind something low.** Not built. `Chase.stealth` is the hook.
+- **Skills:** Sneaking and the spotting traits since v0.1.64. **Crouching behind something low:** not built.
 - **Bites.** Zombies follow but never hurt, until survivors can fight back.
 - Small ones: hats over a zombie's eyes.
 
@@ -263,7 +263,7 @@ Console lines (debug on), each only on a change:
 
 Harness tests, run from the project folder with `PZ_SKILL=C:/Users/josep/.claude/skills/pz`:
 
-- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (1112 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing, 19 hearing zombies, 20 looking round and the same-room rule, 21 the sound review, 22 creeping, stopping on the way, faint sounds, 23 coughs and sneezes, 24 the game-time clock and fast-forward pace, 25 to 28 skills, who survivors are and learning, 29 the flee test's report (not part of this module; see `needs-progression-plan.md`).
+- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (1138 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing, 19 hearing zombies, 20 looking round and the same-room rule, 21 the sound review, 22 creeping, stopping on the way, faint sounds, 23 coughs and sneezes, 24 the game-time clock and fast-forward pace, 25 to 28 skills, who survivors are and learning, 29 the flee test's report, 30 the spotting roll and quiet feet (not part of this module; see `needs-progression-plan.md`).
 - `C:\lua51\lua5.1 tests/test_testwindow.lua` (95 checks).
 
 In game: test window (K), "Make zombies on tiles", with Invisible on so the zombie doesn't hunt the player.

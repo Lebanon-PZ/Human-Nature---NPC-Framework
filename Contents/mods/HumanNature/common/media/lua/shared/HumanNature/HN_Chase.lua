@@ -111,6 +111,37 @@
 --  * Not built yet (Joe): a survivor's skills, and crouching behind something low,
 --    will cut how far they are seen. Chase.stealth is the one place for that.
 --
+-- v0.1.64, the game's chance roll (needs-progression-plan.md stage 4; Joe's call 5:
+-- "the game's chance roll"). Spotting is no longer yes or no. Read in the 42.23 jar,
+-- IsoZombie.spottedNew: each game tick a zombie in range has a chance to spot a
+-- player, and the same sum now runs for survivors (Chase.spotTick):
+--     c = 100 x the light on their square (0 dark .. 1 lit)
+--     facing (unless right beside it, 0.45 tiles): the cosine between where the zombie
+--       looks and where they are: under -0.4 never; -0.4 to -0.2 /8; to 0 /4; to 0.2
+--       /2; to 0.4 x2; to 0.6 x8; to 0.8 x16; above x32
+--     x 0.8 (the game's factor for a target's movement; its other values need exact
+--       step lengths that practically never happen)
+--     within 5 tiles (x 1.1) and not sneaking: x3
+--     sneaking: x the Sneaking share (level 0 0.95 ... 10 0.4) x 1.2
+--     Eagle sight x2.5, Poor x0.45; inactive x0.25; Inconspicuous x0.8,
+--       Conspicuous x1.2; eating a body x0.5
+--     then whole number, divided by 400, between 0 and 1 = the chance per tick
+--   We look every 2 s, so a look stands for all the ticks in between: the chance
+--   that at least one of them spots, 1 - (1 - chance) ^ (48 x seconds) (the game's
+--   ticks run 48 a game second). One roll of the game's dice (ZombRand).
+--   What this changes in play: by day a zombie facing a survivor spots them at once;
+--   one with its back turned never does by sight, however close (before: within 3
+--   tiles from any side), as with a player; in the dark, at the edge of its view or
+--   when they sneak, it may take a while or not happen. Sneaking with a good Sneaking
+--   level is how a survivor slips past. Hearing is separate (HN_Sound).
+--   Left out: low cover (getObstacleMod), hats (worn items), a vehicle between, the
+--   game's short bonus after a zombie is hit. Light: getLightLevel(0), the brightest
+--   of the square's three colours (the game takes their average; there is no call
+--   for that). Survivors' Sneaking level and traits are read from the record.
+--   Call rate: the same checks as before (every 2 s per survivor, every 2 s per
+--   chasing zombie); per zombie tried, 2 more calls for the light on the survivor's
+--   square (once per check, shared by all zombies tried) and a few table reads.
+--
 -- Call rate (step 1): everything rides on the watchdog's one pass a second and the
 -- zombie list HN_Flee already scanned. No new loop.
 --  * Notice: per survivor every 2 s (zombies are slow to notice), half the survivors
@@ -143,7 +174,7 @@ Chase.DARK_CUT = 5          -- full darkness takes this many tiles
 Chase.RAIN_CUT = 2.5        -- heaviest rain takes this many tiles ...
 Chase.FOG_CUT = 7           -- ... and thickest fog this many (rain and fog add up)
 Chase.WORLD_MS = 10000      -- light, weather and the Sight setting are read this often
-Chase.NEAR = 3              -- this close, noticed from any side
+Chase.NEAR = 3              -- (before v0.1.64: this close, noticed from any side; the game has no such rule)
 Chase.MEMORY = { 1250, 800, 500, 25 } -- the game's zombie memory: Long, Normal, Short, None
 Chase.MEMORY_PER_S = 48     -- ... counted this fast at normal game speed
 Chase.LOSE_DIST = 80        -- hard stop: survivor this far off in a straight line = let go
@@ -157,7 +188,12 @@ Chase.PUSH_MOVE = 0.3       -- moved less than this since the last pointing ...
 Chase.PUSH_DIST = 2         -- ... and still this far off: push it into the route finder
 Chase.REACH = 1             -- this close it has arrived: not pointed
 Chase.EATING = 0.5          -- a zombie eating a body sees this share as far (the game's own number)
-Chase.INACTIVE_CHANCE = 25  -- an inactive zombie's look works this often, in 100 (the game: x 0.25)
+Chase.INACTIVE_CHANCE = 25  -- (before v0.1.64: an inactive zombie's look worked this often, in 100)
+Chase.TICKS_PER_S = 48      -- the game's spotting ticks per game second (v0.1.64)
+Chase.BESIDE = 0.5 / 1.1    -- this close, facing doesn't matter (the game's 0.5 after x1.1)
+Chase.NEAR_X3 = 5 / 1.1     -- this close and not sneaking: x3 (the game's 5 after x1.1)
+-- the game's Sneaking share by level (IsoGameCharacter.getSneakSpotMod), before its x1.2
+Chase.SNEAK_SHARE = { [0] = 0.95, 0.9, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4 }
 local SLACK = 100           -- ms; so "every 2 s" lands on every 2nd watchdog pass
 
 Chase.TEST_DIST = 8         -- the test zombie starts this many tiles in front
@@ -291,6 +327,7 @@ local cKind, cMem = {}, {}          -- its sight (1 Eagle, 2 Normal, 3 Poor); it
 local cLX, cLY, cLZ = {}, {}, {}    -- the spot where it last sensed its survivor
 local cX, cY = {}, {}               -- where the zombie stood at the last pointing
 local cNew = {}                     -- noticed, not pointed yet
+local cLook = {}                    -- when it last looked for its survivor (v0.1.64)
 local slotOf = {}                   -- zombie -> its slot (so "already chasing?" is one lookup)
 local total = 0
 local budget = 0                    -- notice line checks left this pass
@@ -373,10 +410,86 @@ function Chase.sightRange(kind, eating)
     return sightR[kind]
 end
 
--- Does this zombie's look work this time? Always, unless zombies are inactive.
-local function looks()
-    if not Chase.inactive then return true end
-    return ZombRand(100) < Chase.INACTIVE_CHANCE
+-- The game's chance per tick that a zombie spots someone (see the header, v0.1.64).
+-- Plain math. dot: cosine between the zombie's look and the way to them; dist in
+-- tiles; light 0..1; kind 1 Eagle 2 Normal 3 Poor; sneakLevel nil when not sneaking.
+function Chase.spotTick(dot, dist, light, kind, sneakLevel, running, traitMod, inactive, eating)
+    local c = 100 * light
+    if dist > Chase.BESIDE then
+        if dot < -0.4 then return 0
+        elseif dot < -0.2 then c = c / 8
+        elseif dot < 0 then c = c / 4
+        elseif dot < 0.2 then c = c / 2
+        elseif dot <= 0.4 then c = c * 2
+        elseif dot <= 0.6 then c = c * 8
+        elseif dot <= 0.8 then c = c * 16
+        else c = c * 32 end
+    end
+    c = c * 0.8
+    if dist < Chase.NEAR_X3 and (running or sneakLevel == nil) then c = c * 3 end
+    if sneakLevel ~= nil then
+        local lv = math.floor(sneakLevel)
+        if lv < 0 then lv = 0 elseif lv > 10 then lv = 10 end
+        c = c * Chase.SNEAK_SHARE[lv] * 1.2
+    end
+    if kind == 1 then c = c * 2.5 elseif kind == 3 then c = c * 0.45 end
+    if inactive then c = c * 0.25 end
+    c = c * (traitMod or 1)
+    if eating then c = c * 0.5 end
+    c = math.floor(c) / 400
+    if c < 0 then return 0 end
+    if c > 1 then return 1 end
+    return c
+end
+
+-- One look standing for the ticks of 'seconds' game seconds: does any of them spot?
+-- One roll of the game's dice.
+function Chase.roll(p, seconds)
+    if p <= 0 then return false end
+    if p >= 1 then return true end
+    local P = 1 - (1 - p) ^ (Chase.TICKS_PER_S * seconds)
+    return ZombRand(10000) < P * 10000
+end
+
+-- What the zombies' sum needs to know about a survivor, read once per check:
+-- the light on their square (2 calls), sneaking and its level, running, and the
+-- trait share. Into a reused table.
+local facts = { light = 1, sneak = nil, running = false, traitMod = 1 }
+local function survivorFacts(body, rec, st)
+    facts.light = HN.tryOnce("chase.light", function()
+        local sq = body:getCurrentSquare()
+        if sq == nil then return 1 end
+        return sq:getLightLevel(0)
+    end) or 1
+    if facts.light > 1 then facts.light = 1 end
+    facts.running = st ~= nil and (st.fleePace or 0) >= 1
+    facts.sneak = nil
+    if st ~= nil and st.quiet and not facts.running then
+        facts.sneak = 0
+        if HN.Skills ~= nil and rec ~= nil then facts.sneak = HN.Skills.level(rec, "Sneak") end
+    end
+    facts.traitMod = 1
+    local T = HN.Traits
+    if T ~= nil and rec ~= nil then
+        if T.has(rec, "base:inconspicuous") then facts.traitMod = 0.8 end
+        if T.has(rec, "base:conspicuous") then facts.traitMod = 1.2 end
+    end
+    return facts
+end
+
+-- Does this zombie spot this survivor in this look? 2 calls (which way it faces),
+-- then the sum and one roll. (zx, zy): the zombie; (bx, by): the survivor.
+local function spots(zombie, zx, zy, bx, by, kind, eating, f, seconds)
+    local dx, dy = bx - zx, by - zy
+    local dist = math.sqrt(dx * dx + dy * dy)
+    local dot = 1
+    if dist > Chase.BESIDE then
+        local fx = zombie:getDotWithForwardDirection(zx + 1, zy)
+        local fy = zombie:getDotWithForwardDirection(zx, zy + 1)
+        dot = (dx * fx + dy * fy) / dist
+    end
+    local p = Chase.spotTick(dot, dist, f.light, kind, f.sneak, f.running, f.traitMod, Chase.inactive, eating)
+    return Chase.roll(p, seconds)
 end
 
 -- Which kind of sight this zombie has. A fixed setting: no engine call. A random
@@ -421,13 +534,14 @@ end
 
 -- x, y, z: where the survivor stands. Up to 2 engine calls (the id), only with
 -- random Sight or Memory settings.
-local function add(zombie, rec, now, d2, x, y, z)
+local function add(zombie, rec, now, d2, x, y, z, kind)
     for s = 1, Chase.MAX do
         if cZ[s] == nil then
             cZ[s], cId[s], cName[s] = zombie, rec.id, Store.fullName(rec)
             cAt[s], cSeen[s], cX[s], cY[s] = now, clock, nil, nil -- pointed on the next pass
             cNew[s] = true -- its first pointing is still to come
-            cKind[s], cMem[s] = Chase.sightOf(zombie), Chase.memoryMs(Chase.memoryOf(zombie))
+            cLook[s] = now
+            cKind[s], cMem[s] = kind or Chase.sightOf(zombie), Chase.memoryMs(Chase.memoryOf(zombie))
             cLX[s], cLY[s], cLZ[s] = x, y, z
             slotOf[zombie] = s
             total = total + 1
@@ -452,6 +566,11 @@ function Chase.notice(body, rec, st, now)
     end
     if now < st.cNoticeAt then return end
     st.cNoticeAt = now + Chase.NOTICE_MS - SLACK
+    -- the game seconds this look stands for (v0.1.64): since the last one, 0.5 to 4
+    local secs = Chase.NOTICE_MS / 1000
+    if st.cLookedAt ~= nil then secs = (now - st.cLookedAt) / 1000 end
+    st.cLookedAt = now
+    if secs < 0.5 then secs = 0.5 elseif secs > 4 then secs = 4 end
     if total >= Chase.MAX then return end
     local room = Chase.PER_SURVIVOR - Chase.count(rec.id)
     if room <= 0 then return end
@@ -500,9 +619,9 @@ function Chase.notice(body, rec, st, now)
         end
     end
 
-    local near2 = Chase.NEAR * Chase.NEAR
     local eat2 = sightEat[3] * share
     eat2 = eat2 * eat2
+    local f = nil
     for c = 1, n do
         if room <= 0 or total >= Chase.MAX then return end
         if budget <= 0 then
@@ -514,27 +633,22 @@ function Chase.notice(body, rec, st, now)
         local zombie = zo[i]
         -- never pull a zombie off a player: the game is running that chase
         if zombie:getTarget() == nil then
-            local ok = nD[c] <= near2
-            if not ok then
-                -- by sight. A zombie eating a body sees half as far: asked only of one
-                -- further off than the shortest eating sight.
-                ok = true
-                if nD[c] > eat2 and zombie:getEatBodyTarget() ~= nil then
-                    local own = sightEat[Chase.sightOf(zombie)] * share
-                    ok = nD[c] <= own * own
-                end
-                -- an inactive zombie's look works one time in four
-                if ok then ok = looks() end
-                if ok then
-                    -- the survivor must be in front of the zombie (its front half)
-                    local fx = zombie:getDotWithForwardDirection(zx[i] + 1, zy[i])
-                    local fy = zombie:getDotWithForwardDirection(zx[i], zy[i] + 1)
-                    ok = Flee.inFront(x - zx[i], y - zy[i], fx, fy) > 0
-                end
+            -- A zombie eating a body sees half as far, and spots half as often (v0.1.64).
+            local kind = Chase.sightOf(zombie)
+            local eating = zombie:getEatBodyTarget() ~= nil
+            local ok = true
+            if eating and nD[c] > eat2 then
+                local own = sightEat[kind] * share
+                ok = nD[c] <= own * own
+            end
+            if ok then
+                -- the game's chance roll (v0.1.64): facing, light, sneaking, traits
+                if f == nil then f = survivorFacts(body, rec, st) end
+                ok = spots(zombie, zx[i], zy[i], x, y, kind, eating, f, secs)
             end
             if ok then
                 budget = budget - 1
-                if body:CanSee(zombie) == true and add(zombie, rec, now, nD[c], x, y, z) then room = room - 1 end
+                if body:CanSee(zombie) == true and add(zombie, rec, now, nD[c], x, y, z, kind) then room = room - 1 end
             end
         end
     end
@@ -561,7 +675,6 @@ function Chase.update(now, bodies, states)
     -- (HN.now, v0.1.55): faster on fast-forward, standing still in a pause.
     if idle > 0 then clock = clock + idle end
     Chase.world(now)
-    local near2 = Chase.NEAR * Chase.NEAR
     local reach2 = Chase.REACH * Chase.REACH
     local pushD2 = Chase.PUSH_DIST * Chase.PUSH_DIST
     local pushM2 = Chase.PUSH_MOVE * Chase.PUSH_MOVE
@@ -586,23 +699,19 @@ function Chase.update(now, bodies, states)
                 local kind = cKind[s]
                 local share = Chase.stealth(body, Store.get(cId[s]), st)
                 local sense = sightR[kind] * share
-                if sense < Chase.NEAR then sense = Chase.NEAR end
                 local gap2 = HN.dist2(zx, zy, bx, by)
                 if gap2 <= sense * sense then
-                    -- the same rule as for noticing: close by from any side, otherwise
-                    -- the survivor must be in front of it (v0.1.36)
-                    local ok = gap2 <= near2
-                    if not ok then
-                        -- by sight: half as far while eating; one look in four while inactive
-                        local eat = sightEat[kind] * share
-                        ok = not (gap2 > eat * eat and zombie:getEatBodyTarget() ~= nil)
-                        if ok then ok = looks() end
-                        if ok then
-                            local fx = zombie:getDotWithForwardDirection(zx + 1, zy)
-                            local fy = zombie:getDotWithForwardDirection(zx, zy + 1)
-                            ok = Flee.inFront(bx - zx, by - zy, fx, fy) > 0
-                        end
+                    -- the same rule as for noticing (v0.1.64: the game's chance roll)
+                    local eating = zombie:getEatBodyTarget() ~= nil
+                    local eat = sightEat[kind] * share
+                    local ok = not (eating and gap2 > eat * eat)
+                    if ok then
+                        local secs = Chase.POINT_MS / 1000
+                        if cLook[s] ~= nil then secs = (now - cLook[s]) / 1000 end
+                        if secs < 0.5 then secs = 0.5 elseif secs > 4 then secs = 4 end
+                        ok = spots(zombie, zx, zy, bx, by, kind, eating, survivorFacts(body, Store.get(cId[s]), st), secs)
                     end
+                    cLook[s] = now
                     if ok and body:CanSee(zombie) == true then
                         cSeen[s] = clock
                         cLX[s], cLY[s], cLZ[s] = bx, by, body:getZ()

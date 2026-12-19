@@ -70,6 +70,7 @@ function roomObj(r)
     return roomObjs[r]
 end
 
+squareLight = 1 -- light on every fake square (0 dark .. 1 lit)
 squarePower = {}
 local function square(x, y, z)
     z = z or 0
@@ -84,6 +85,7 @@ local function square(x, y, z)
         getRoom = function() return roomObj(rooms[k]) end,
         isOutside = function() return rooms[k] == nil end,
         haveElectricity = function() return squarePower[k] == true end,
+        getLightLevel = function() return squareLight end, -- (v0.1.64: zombies spotting survivors)
         hasGridPower = function() return false end,
         getBuilding = function() return buildings[k] end,
         getDoorTo = function(_, other)
@@ -2677,7 +2679,7 @@ end)();
     H.expect(C.SIGHT == 20 and C.SIGHT_MIN == 10 and C.SIGHT_MAX == 20 and C.EAGLE == 1.75 and C.POOR == 0.35,
         "zombie sight numbers are the game's own (20 tiles, kept in 10 to 20, Eagle x1.75, Poor x0.35)")
     H.expect(C.DARK_CUT == 5 and C.RAIN_CUT == 2.5 and C.FOG_CUT == 7, "and so are the cuts for dark, rain and fog (5, 2.5, 7 tiles)")
-    H.expect(C.LOUD == nil and C.NEAR == 3, "noticed from any side within 3 tiles; the 15-tile stand-in for hearing is gone")
+    H.expect(C.LOUD == nil, "the 15-tile stand-in for hearing is gone")
     H.expect(C.MEMORY[1] == 1250 and C.MEMORY[2] == 800 and C.MEMORY[3] == 500 and C.MEMORY[4] == 25 and C.MEMORY_PER_S == 48,
         "zombie memory numbers are the game's own (1250, 800, 500, 25, at 48 a second)")
     H.expect(HN.round(C.memoryMs(1) / 100) == 260 and HN.round(C.memoryMs(2) / 100) == 167 and HN.round(C.memoryMs(3) / 100) == 104 and HN.round(C.memoryMs(4) / 100) == 5,
@@ -2703,7 +2705,11 @@ end)();
     fresh()
     z = zed(0, -2.5); st(z).fwd = { 0, -1 }
     pass(due(), T)
-    H.expect(C.total() == 1 and count("dot") == 0, "within 3 tiles: noticed from behind, facing not even read")
+    H.expect(C.total() == 0 and count("CanSee") == 0, "v0.1.64, the game's rule: 2.5 tiles behind its back: not seen, no line check")
+    fresh()
+    z = zed(0, -0.4); st(z).fwd = { 0, -1 }
+    pass(due(), T)
+    H.expect(C.total() == 1 and count("dot") == 0, "right beside it (0.4 tiles): noticed from any side, facing not even read")
 
     -- a wall; another floor; too far
     fresh()
@@ -2916,6 +2922,7 @@ end)();
     H.expect(count("pathToSound") == 4 and st(z).vars.bPathfind ~= true, "back on its feet: pointed again, no push judged across the climb")
     -- arrived: not pointed
     st(z).x, st(z).y = 55.5, 51.3
+    st(z).fwd = { 0, -1 } -- (it faces the way it walked: toward them; v0.1.64 sight has no "any side")
     C.update(T + 11000, bodies)
     H.expect(count("pathToSound") == 4 and C.total() == 1, "within a tile of the survivor: not pointed, still chasing")
     -- out of sight: it heads for where it last saw them, and forgets after its memory (Normal: 17 s)
@@ -3146,7 +3153,7 @@ end)();
     pass(due(), T)
     st(z).fwd = { 0, -1 }
     for t2 = 1000, 31000, 2000 do C.update(T + t2, bodies) end
-    H.expect(C.total() == 1, "but within 3 tiles it senses them from any side")
+    H.expect(C.total() == 0, "v0.1.64: turned away even 2.5 tiles off, it doesn't sense them and forgets")
     -- waiting at the last spot is no reason for a push later (v0.1.36)
     fresh()
     z = zed(0, -1.2)
@@ -3176,7 +3183,7 @@ end)();
     fresh()
     z = zed(0, -9); st(z).eating = z
     pass(due(), T)
-    H.expect(C.total() == 1 and count("eatAsk") == 0, "an eating zombie, 9 tiles: notices, and is not even asked if it is eating")
+    H.expect(C.total() == 1 and count("eatAsk") == 1, "an eating zombie, 9 tiles: notices (v0.1.64: asked once, eating halves its chance)")
     fresh()
     SandboxVars.ZombieLore = { Sight = 1 }
     z = zed(0, -17); st(z).eating = z
@@ -3203,18 +3210,20 @@ end)();
     zInactive = true
     C.world(T)
     H.expect(C.inactive == true, "the game's own answer to 'are zombies inactive now?' is read")
+    -- v0.1.64: inactive is the game's x0.25 on the chance. A zombie that sees them
+    -- side-on (dot 0.1) at dusk (light 0.3): a real roll, so luck decides
+    H.expect(C.spotTick(0.1, 8, 0.3, 2, nil, false, 1, true, false) < C.spotTick(0.1, 8, 0.3, 2, nil, false, 1, false, false) / 3,
+        "inactive: a quarter of the chance")
     z = zed(0, -8)
-    ZombRand = function(n2) return 60 end
+    st(z).fwd = { 0.995, 0.0998 } -- (looking past them: dot about 0.1)
+    squareLight = 0.3
+    ZombRand = function(n2) return n2 - 1 end
     pass(due(), T)
-    H.expect(C.total() == 0 and count("CanSee") == 0, "inactive zombie, unlucky look: doesn't notice, no line check spent")
-    ZombRand = function(n2) return 10 end
+    H.expect(C.total() == 0 and count("CanSee") == 0, "inactive zombie side-on at dusk, unlucky roll: doesn't notice, no line check spent")
+    ZombRand = function(n2) return 0 end
     pass(due(), T + 2000)
-    H.expect(C.total() == 1, "inactive zombie, lucky look: notices")
-    ZombRand = function(n2) return 60 end
-    for t2 = 3000, 17000, 2000 do C.update(T + t2, bodies) end
-    H.expect(C.total() == 1, "inactive zombie following, unlucky looks: still remembers 15 s on")
-    C.update(T + 19000, bodies); C.update(T + 21000, bodies)
-    H.expect(C.total() == 0, "then loses interest (inactive zombies tend not to give chase)")
+    H.expect(C.total() == 1, "inactive zombie, lucky roll: notices")
+    squareLight = 1
     fresh()
     zInactive = true
     z = zed(0, -2.5)
@@ -5999,6 +6008,116 @@ end
 do
     local ok29, err29 = pcall(section29)
     H.expect(ok29, "section 29 ran to the end (" .. tostring(err29) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 30. Quiet feet and sneaking matter (v0.1.64, needs-progression-plan.md stage 4):
+-- the game's spotting roll, and footstep noise by Lightfooted, Graceful, Clumsy
+---------------------------------------------------------------------------
+local function section30()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(50.5, 110.5)
+    HN = startSession()
+    local C, S, Sk = HN.Chase, HN.Sound, HN.Skills
+    local function near(a, b) return math.abs(a - b) < 1e-9 end
+    -- the game's sum, piece by piece (spotTick: dot, dist, light, kind, sneak, running, traits, inactive, eating)
+    H.expect(C.spotTick(1, 8, 1, 2, nil, false, 1, false, false) == 1, "facing them by day, 8 tiles: certain")
+    H.expect(C.spotTick(-0.5, 2, 1, 2, nil, false, 1, false, false) == 0, "its back to them: never, even close")
+    H.expect(near(C.spotTick(-0.5, 0.4, 1, 2, nil, false, 1, false, false), 240 / 400), "right beside it: any side (100 x 0.8 x3, of 400)")
+    H.expect(near(C.spotTick(0.1, 8, 1, 2, nil, false, 1, false, false), 40 / 400), "side-on, 8 tiles: 100 / 2 x 0.8 = 40, of 400")
+    H.expect(near(C.spotTick(0.1, 3, 1, 2, nil, false, 1, false, false), 120 / 400), "within 5 tiles, walking: x3")
+    H.expect(near(C.spotTick(0.1, 3, 1, 2, 0, false, 1, false, false), 45 / 400), "within 5 tiles, sneaking at level 0: no x3, x0.95 x1.2")
+    H.expect(near(C.spotTick(0.1, 3, 1, 2, 10, false, 1, false, false), 19 / 400), "sneaking at level 10: x0.4 x1.2")
+    H.expect(near(C.spotTick(0.1, 8, 1, 1, nil, false, 1, false, false), 100 / 400) and near(C.spotTick(0.1, 8, 1, 3, nil, false, 1, false, false), 18 / 400),
+        "Eagle x2.5, Poor x0.45")
+    H.expect(near(C.spotTick(0.1, 8, 1, 2, nil, false, 0.8, false, false), 32 / 400) and near(C.spotTick(0.1, 8, 1, 2, nil, false, 1.2, false, false), 48 / 400),
+        "Inconspicuous x0.8, Conspicuous x1.2")
+    H.expect(near(C.spotTick(0.1, 8, 1, 2, nil, false, 1, false, true), 20 / 400), "eating a body x0.5")
+    H.expect(near(C.spotTick(0.1, 8, 0.5, 2, nil, false, 1, false, false), 20 / 400), "half the light, half the chance")
+    -- the roll: a 2 s look stands for 96 ticks
+    local realRand = ZombRand
+    ZombRand = function(n) return n - 1 end
+    H.expect(C.roll(1, 2) == true and C.roll(0, 2) == false and C.roll(0.01, 2) == false, "the roll: sure is sure, never is never")
+    ZombRand = function(n) return 6000 end -- 0.60
+    local P = 1 - (1 - 0.01) ^ 96 -- 0.619
+    H.expect(C.roll(0.01, 2) == true and C.roll(0.01, 1) == false, "a 1 in 100 tick chance: about 62 in 100 over 2 s, 38 over 1 s")
+    ZombRand = realRand
+
+    -- in play: a creeping survivor with Sneaking 10 slips past where one at 0 is seen
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    rec.prof = "none"
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    st(body).x, st(body).y = 50.5, 50.5
+    local stw = HN.RT.walkState(rec.id)
+    local realLevel = Sk.level
+    local sneakLv, footLv = 0, 0
+    Sk.level = function(r, id)
+        if id == "Sneak" then return sneakLv elseif id == "Lightfoot" then return footLv end
+        return 0
+    end
+    local function tryNotice(level)
+        C.reset(); H.clear()
+        for i = #zombieList, 1, -1 do zombieList[i] = nil end
+        local z = makeZombie(50.5, 42.5, 0)
+        st(z).fwd = { 0.995, 0.0998 } -- side-on: dot about 0.1, 8 tiles
+        squareLight = 0.3
+        sneakLv = level
+        stw.quiet, stw.fleePace, stw.cNoticeAt, stw.cLookedAt = true, 0, 0, nil
+        HN.Flee.scan()
+        HN.Chase.update(9000000, HN.RT.bodies) -- (gives the pass its line checks)
+        HN.Chase.notice(body, rec, stw, 9000000)
+        squareLight = 1
+        return C.total()
+    end
+    ZombRand = function(n) return math.floor(n * 0.8) end -- a 0.80 roll
+    H.expect(tryNotice(0) == 1, "creeping at dusk, side-on, Sneaking 0: seen (96 in 100 over 2 s)")
+    H.expect(tryNotice(10) == 0, "the same with Sneaking 10: slips past (70 in 100)")
+    T_has = HN.Traits.has
+    ZombRand = function(n) return math.floor(n * 0.75) end -- a 0.75 roll
+    H.expect(tryNotice(10) == 0, "Sneaking 10, a 0.75 roll: slips past (70 in 100)")
+    HN.Traits.has = function(r, id) return id == "base:conspicuous" end
+    H.expect(tryNotice(10) == 1, "... but Conspicuous is seen (77 in 100)")
+    HN.Traits.has = T_has
+    ZombRand = realRand
+    stw.quiet = nil
+
+    -- footstep noise
+    local rr = { id = "feet", tr = {} }
+    footLv, sneakLv = 0, 0
+    H.expect(S.stepRadius(rr, "walk") == 7 and S.stepRadius(rr, "run") == 11 and S.stepRadius(rr, "sprint") == 14 and S.stepRadius(rr, "sneak") == 2,
+        "Lightfooted 0, no traits: the distances as before (7, 11, 14, creeping 2)")
+    footLv = 5
+    H.expect(S.stepRadius(rr, "walk") == 5, "Lightfooted 5: walking carries 5 tiles (7 x 0.59 / 0.99, rounded up)")
+    footLv = 10
+    H.expect(S.stepRadius(rr, "walk") == 2 and S.stepRadius(rr, "sprint") == 3, "Lightfooted 10: walking 2, sprinting 3")
+    footLv = 0
+    HN.Traits.has = function(r, id) return id == "base:graceful" end
+    H.expect(S.stepRadius(rr, "walk") == 5, "Graceful: x0.6")
+    HN.Traits.has = function(r, id) return id == "base:clumsy" end
+    H.expect(S.stepRadius(rr, "walk") == 9, "Clumsy: x1.2")
+    HN.Traits.has = T_has
+    sneakLv, footLv = 10, 10
+    H.expect(S.stepRadius(rr, "sneak") == 1, "creeping at Sneaking and Lightfooted 10: never under 1 tile")
+    -- the noise really sent follows it
+    sneakLv, footLv = 0, 5
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    makeZombie(54.5, 50.5, 0)
+    HN.Flee.scan()
+    local before = #soundLog
+    local sent = S.make(body, rec, stw, "walk", HN.now() + 999999, 50.5, 50.5, 0, true)
+    H.expect(sent == 5 and soundLog[#soundLog].r == 5 and #soundLog == before + 1, "a survivor with Lightfooted 5 sends a 5-tile footstep noise")
+    sent = S.make(body, rec, stw, "shout", HN.now() + 999999, 50.5, 50.5, 0, false)
+    H.expect(sent == 30, "a shout is not footsteps: unchanged")
+    Sk.level = realLevel
+    HN.removeAll()
+end
+do
+    local ok30, err30 = pcall(section30)
+    H.expect(ok30, "section 30 ran to the end (" .. tostring(err30) .. ")")
 end
 
 H.done()
