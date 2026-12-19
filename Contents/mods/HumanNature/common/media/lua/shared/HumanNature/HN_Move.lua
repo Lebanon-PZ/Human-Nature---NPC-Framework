@@ -96,7 +96,7 @@ end
 -- A new walk order. why: "send here", "flee", "spawn", "test", ...
 function Move.order(rec, st, x, y, z, why)
     if not Move.on then return end
-    local now = getTimestampMs()
+    local now = HN.now()
     st.move = { why = why or "walk", gx = x, gy = y, gz = z, t = now, nextAt = now + Move.CHECK_MS,
                 walked = 0, stuck = 0, routes = 0, fails = 0, phase = "asked", lx = nil, ly = nil }
     say(Store.fullName(rec) .. ": " .. (why or "walk") .. " order to " .. math.floor(x) .. "," .. math.floor(y) .. "," .. math.floor(z))
@@ -116,7 +116,7 @@ function Move.event(rec, st, what)
     elseif what == "arrived" then s.arrived = s.arrived + 1 end
     local m = st.move
     if not Move.on or m == nil then return end
-    local now = getTimestampMs()
+    local now = HN.now()
     if what == "stuck" then
         m.stuck = m.stuck + 1
     elseif what == "arrived" or what == "gave up" then

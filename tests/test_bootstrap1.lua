@@ -437,6 +437,8 @@ function getGameTime() return H.java("GameTime", { getWorldAgeHours = function()
     getTrueMultiplier = function() bump("gameSpeed"); return gameSpeed end,
     isZombieInactivityPhase = function() return zInactive end }) end
 function isDebugEnabled() return false end
+gamePaused = false
+function isGamePaused() return gamePaused end
 function getCellSizeInSquares() return 300 end
 function zpopSpawnTimeToZero() bump("zpop") end
 SandboxVars = { Zombies = 6, HumanNature = { Enabled = true, Debug = true } }
@@ -3061,18 +3063,23 @@ end)();
     st(back[2]).fwd = { 0, 1 } -- one of the near ones turns round
     pass(s7, T + 4000)
     H.expect(C.total() == 1 and C.isChasing(back[2]), "a near zombie that turns round is noticed on the next check of the near ones")
-    -- a pause: memory doesn't count it (v0.1.36)
+    -- a pause: memory doesn't count it (v0.1.36; since v0.1.55 the mod's clock
+    -- stands still in a pause, so the time handed in doesn't move)
     fresh()
     z = zed(0, -8)
     pass(due(), T)
     sightBlocked = true
+    HN.clockReset()
+    HN.tick(1000000, 1, false)
     C.update(T + 1000, bodies)
-    C.update(T + 61000, bodies) -- a minute with no pass at all
-    H.expect(C.total() == 1, "a one-minute pause with the survivor out of sight: not forgotten the moment it ends")
-    for t2 = 63000, 75000, 2000 do C.update(T + t2, bodies) end
+    HN.tick(1061000, 1, false) -- a minute with no pass at all: the whole gap is taken off
+    C.update(T + 1000 + 61000 + HN.offset, bodies)
+    H.expect(C.total() == 1 and HN.offset == -61000, "a one-minute pause with the survivor out of sight: not forgotten the moment it ends")
+    for t2 = 3000, 15000, 2000 do C.update(T + t2, bodies) end
     H.expect(C.total() == 1, "15 s of play out of sight in all: still remembered")
-    C.update(T + 77000, bodies); C.update(T + 79000, bodies)
+    C.update(T + 17000, bodies); C.update(T + 19000, bodies)
     H.expect(C.total() == 0, "then forgotten as usual")
+    HN.clockReset()
     -- following: a survivor behind its back is not sensed (v0.1.36)
     fresh()
     z = zed(0, -8)
@@ -3176,10 +3183,10 @@ end)();
     z = zed(0, -8)
     pass(due(), T)
     sightBlocked = true
-    gameSpeed = 5
-    C.update(T + 1000, bodies); C.update(T + 3000, bodies)
+    -- (since v0.1.55 the time handed in is already game time: x5 for 3 s = 15 s)
+    C.update(T + 5000, bodies); C.update(T + 15000, bodies)
     H.expect(C.total() == 1, "fast-forward x5, 3 s out of sight (15 s of game time): still remembered")
-    C.update(T + 5000, bodies)
+    C.update(T + 25000, bodies)
     H.expect(C.total() == 0, "5 s out of sight on x5 (25 s of game time): forgotten")
     fresh()
     calls.gameSpeed = 0
@@ -3231,11 +3238,6 @@ end)();
     H.expect(not H.logged("no longer sees any zombies"), "after a one-minute pause the survivor has not forgotten the zombie")
     seconds(20)
     H.expect(H.logged(name .. " no longer sees any zombies"), "and forgets it after the usual 20 s of play")
-    local ps = { zk = { x = { 1 }, y = { 2 }, t = { 500 } }, calmSince = 100, fleeAt = 200, paceDownAt = 300, fleePAt = 400, fleeTurnAt = 600 }
-    F.paused(ps, 1000)
-    H.expect(ps.zk.t[1] == 1500 and ps.calmSince == 1100 and ps.fleeAt == 1200 and ps.paceDownAt == 1300 and ps.fleePAt == 1400 and ps.fleeTurnAt == 1600,
-        "a pause moves on every time the survivor's zombie rules wrote down")
-    F.paused({}, 1000)
     clearZombies()
     sightBlocked = false
     for _, id in ipairs({ "chase.update", "chase.notice", "flee.update", "flee.scan" }) do
@@ -4279,10 +4281,6 @@ end)();
     HN.hearTest()
     H.expect(H.logged("hearing test 1 ok") and H.logged("HEARING TEST: 16 of 16 OK"), "the console command runs it on the nearest survivor")
 
-    -- a pause doesn't count
-    local p = { hzAt = 100, hCloseAt = 200, hAwayAt = 300 }
-    S.paused(p, 5000)
-    H.expect(p.hzAt == 5100 and p.hCloseAt == 5200 and p.hAwayAt == 5300, "a pause moves the ears' times on")
 
     -- wired into the watchdog
     fresh()
@@ -4415,10 +4413,6 @@ end)();
     look(T)
     F.scan(); F.update(body, rec, state, T + 2000)
     H.expect(H.logged("in the room with them") and state.fleeing ~= true, "a zombie 16 tiles off in a very large room: seen, not yet leaving")
-    -- a pause doesn't count
-    local p = { zRoomAt = 100 }
-    F.paused(p, 5000)
-    H.expect(p.zRoomAt == 5100, "a pause moves the time on")
     fresh()
     F.reset(state)
     H.expect(state.zRoomAt == nil and state.zRoundAt == nil, "a new body starts fresh")
@@ -5123,10 +5117,8 @@ end)();
     rawset(body, "getEmitter", nil)
     HN.disabled["sound.coughClip"] = nil
 
-    -- paused and new body
+    -- a new body
     state = { cAt = T }
-    S.paused(state, 5000)
-    H.expect(state.cAt == T + 5000, "a pause moves the next roll on")
     S.reset(state)
     H.expect(state.cAt == nil, "a new body starts its wait afresh")
 
@@ -5138,6 +5130,92 @@ end)();
 
     ZombRand = realRand
     HN.removeAll()
+end)();
+
+-- 24. Fast-forward (v0.1.55): one game-time clock for the whole mod, and more passes
+-- a second when the game runs faster
+(function()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    gameSpeed, gamePaused = 1, false
+    placePlayer(50.5, 110.5)
+    HN = startSession()
+    -- the clock by itself
+    HN.clockReset()
+    HN.tick(1000, 1, false); HN.tick(2000, 1, false)
+    H.expect(HN.offset == 0, "normal speed: game time is real time")
+    HN.tick(3000, 5, false)
+    H.expect(HN.offset == 4000 and HN.speed == 5, "x5 for a second: 5 s of game time")
+    HN.tick(3250, 40, false)
+    H.expect(HN.offset == 4000 + 250 * 39, "x40 for a quarter second: 10 s of game time")
+    local before = HN.offset
+    HN.tick(4250, 1, true)
+    H.expect(HN.offset == before - 1000, "paused: game time stands still")
+    HN.tick(14250, 1, false)
+    H.expect(HN.offset == before - 11000, "no pass for 10 s (the game stops passes in a pause): stands still too")
+    HN.tick(14500, 0, false)
+    H.expect(HN.offset == before - 11000 and HN.speed == 1, "a speed under 1 counts as normal")
+    HN.clockReset()
+    H.expect(HN.offset == 0 and HN.lastReal == nil, "a new game starts on real time")
+
+    -- the running game: count the watchdog passes by the survivor's hearing check
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    HN.Store.add(rec)
+    HN.RT.buildBody(rec, true)
+    local S = HN.Sound
+    local realHear = S.hear
+    local hears, seen = 0, {}
+    S.hear = function(body, r, st, now) hears = hears + 1; seen[#seen + 1] = now; return realHear(body, r, st, now) end
+    local function run(speed, secs)
+        gameSpeed = speed
+        ticks(60) -- settle into the speed
+        hears, seen = 0, {}
+        ticks(60 * secs)
+        return hears
+    end
+    local n1 = run(1, 4)
+    H.expect(n1 >= 3 and n1 <= 5, "normal speed: about one watchdog pass a second (" .. n1 .. " in 4 s)")
+    local n5 = run(5, 4)
+    H.expect(n5 >= 16 and n5 <= 24, "x5: about 5 a second, one per second of game time (" .. n5 .. " in 4 s)")
+    H.expect(seen[#seen] - seen[1] >= 15000, "x5: 4 real seconds are about 20 of game time to the survivor")
+    local n20 = run(20, 4)
+    H.expect(n20 >= 36 and n20 <= 44, "x20: capped at about 10 a second (" .. n20 .. " in 4 s)")
+    local n40 = run(40, 4)
+    H.expect(n40 >= 36 and n40 <= 44, "x40: the same cap (" .. n40 .. " in 4 s)")
+    H.expect(seen[2] - seen[1] >= 3000 and HN.watchGap >= 3000, "x40: each pass covers about 4 s of game time")
+    gameSpeed = 1
+    ticks(60)
+    hears = 0
+    local t0 = HN.now()
+    gamePaused = true
+    ticks(60 * 5)
+    H.expect(hears == 0, "paused: no pass at all")
+    H.expect(HN.now() - t0 < 300, "paused: the mod's clock hardly moves (" .. (HN.now() - t0) .. " ms in 5 s)")
+    gamePaused = false
+    ticks(60 * 2)
+    H.expect(hears >= 1, "unpaused: passes again")
+
+    -- a noise made just after a pass is still news at the next one on x40
+    S.hear = realHear
+    gameSpeed = 40
+    ticks(60)
+    local st0 = HN.RT.walkState(rec.id)
+    local n0 = HN.now()
+    st0.hSeq = S.seq
+    S.on = true
+    nowMs = nowMs + 1 -- (a moment after the last pass)
+    fire("OnWorldSound", 50, 60, 0, 30, 30, H.java("IsoPlayer", {}))
+    S.hear(HN.RT.bodies[rec.id], rec, st0, n0 + 3800)
+    H.expect(st0.hAt ~= nil, "x40: a shout 3.8 game seconds before the pass is still heard")
+
+    gameSpeed = 1
+    HN.removeAll()
+    for _, id in ipairs({ "rt.brain", "sound.hear", "sound.cough", "flee.update" }) do
+        H.expect(not HN.disabled[id], id .. " did not fail")
+    end
 end)();
 
 H.done()

@@ -104,12 +104,10 @@
 --    survivor in a straight line is let go at once, whatever its senses and memory
 --    say. The game has no such rule; it is our safety net, so that no zombie can
 --    stay locked on a survivor for good. Plain math on numbers already read.
---  * Memory runs on a clock of our own that follows the game's (v0.1.37): each
---    pass adds the real time since the last pass times the game speed (1, 5, 20 or
---    40: GameTime.getTrueMultiplier). So memory runs out sooner on fast-forward, as
---    in the game, and a pause (no pass for over 3 s) adds nothing, so zombies don't
---    all forget the moment a long pause ends. 2 engine calls a pass, only while a
---    zombie is chasing.
+--  * Memory runs on game time (v0.1.37; since v0.1.55 the mod's own clock, HN.now,
+--    does it for every module): it runs out sooner on fast-forward, as in the game,
+--    and a pause adds nothing, so zombies don't all forget the moment a long pause
+--    ends.
 --  * Not built yet (Joe): a survivor's skills, and crouching behind something low,
 --    will cut how far they are seen. Chase.stealth is the one place for that.
 --
@@ -158,7 +156,6 @@ Chase.PER_PASS = 20         -- notice line checks per watchdog pass, everyone to
 Chase.PUSH_MOVE = 0.3       -- moved less than this since the last pointing ...
 Chase.PUSH_DIST = 2         -- ... and still this far off: push it into the route finder
 Chase.REACH = 1             -- this close it has arrived: not pointed
-Chase.PAUSE_MS = 3000       -- no pass for this long (pause, long hitch): memory doesn't count it
 Chase.EATING = 0.5          -- a zombie eating a body sees this share as far (the game's own number)
 Chase.INACTIVE_CHANCE = 25  -- an inactive zombie's look works this often, in 100 (the game: x 0.25)
 local SLACK = 100           -- ms; so "every 2 s" lands on every 2nd watchdog pass
@@ -554,13 +551,9 @@ function Chase.update(now, bodies, states)
     if lastUpdate ~= nil then idle = now - lastUpdate end
     lastUpdate = now
     if total == 0 then return end
-    -- The memory clock: real time since the last pass x the game speed. A long gap is
-    -- a pause (real time kept running, the game didn't): it adds nothing.
-    if idle > 0 and idle <= Chase.PAUSE_MS then
-        local speed = getGameTime():getTrueMultiplier()
-        if speed < 1 then speed = 1 end
-        clock = clock + idle * speed
-    end
+    -- The memory clock: the time since the last pass. "now" is already game time
+    -- (HN.now, v0.1.55): faster on fast-forward, standing still in a pause.
+    if idle > 0 then clock = clock + idle end
     Chase.world(now)
     local near2 = Chase.NEAR * Chase.NEAR
     local reach2 = Chase.REACH * Chase.REACH

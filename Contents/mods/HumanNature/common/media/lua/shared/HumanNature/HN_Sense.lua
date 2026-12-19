@@ -339,7 +339,7 @@ end
 -- survivor looking at this player.
 function Sense.lit(playerObj)
     local k = playerObj:getPlayerNum() + 1
-    local now = getTimestampMs()
+    local now = HN.now()
     if flashUntil[k] ~= nil and now < flashUntil[k] then return 1 end -- muzzle flash
     if litAt[k] ~= nil and now < litAt[k] then return litVal[k] end
     local a, b, c, d = Sense.litParts(playerObj, now)
@@ -416,7 +416,7 @@ end
 -- Called only at night for a player within BEAM tiles of a survivor facing away.
 function Sense.inBeam(playerObj, bx, by, d2)
     local f = flashUntil[playerObj:getPlayerNum() + 1]
-    if f ~= nil and getTimestampMs() < f then return true end -- a muzzle flash lights all round
+    if f ~= nil and HN.now() < f then return true end -- a muzzle flash lights all round
     if playerObj:getTorchStrength() <= 0 then return false end
     if not playerObj:isTorchCone() then return d2 <= Sense.GLOW * Sense.GLOW end
     local edge = playerObj:getTorchDot()
@@ -430,7 +430,7 @@ local function onAttack(playerObj, weapon)
     if playerObj == nil or weapon == nil then return end
     if not instanceof(playerObj, "IsoPlayer") or not playerObj:isLocalPlayer() then return end
     if not weapon:isRanged() then return end
-    local now = getTimestampMs()
+    local now = HN.now()
     flashUntil[playerObj:getPlayerNum() + 1] = now + Sense.FLASH_MS
     Sense.wakeAt = now
 end
@@ -438,7 +438,7 @@ end
 -- Lightning: for a moment the outdoors is lit as by day. Once per strike.
 local function onThunder(x, y, strike, light, rumble)
     if light ~= true or Sense.lightIn >= 0.95 then return end
-    local now = getTimestampMs()
+    local now = HN.now()
     Sense.skyFlashUntil = now + Sense.FLASH_MS
     Sense.wakeAt = now
 end
@@ -758,7 +758,7 @@ function Sense.explain(body, rec, st, playerObj)
     local okB, inBeam = pcall(Sense.inBeam, playerObj, bx, by, d * d)
     if not okB then out = out .. "; beam call FAILED"
     else out = out .. "; your held light lands on them " .. tostring(inBeam and d <= Sense.BEAM) end
-    local okP, pt, ps, pr, pl = pcall(Sense.litParts, playerObj, getTimestampMs())
+    local okP, pt, ps, pr, pl = pcall(Sense.litParts, playerObj, HN.now())
     if okP then
         out = out .. "; light parts: held light " .. math.floor(pt * 100 + 0.5) .. ", square " ..
             math.floor(ps * 100 + 0.5) .. ", room light " .. math.floor(pr * 100 + 0.5) .. ", lamps " ..
@@ -773,7 +773,7 @@ function Sense.explain(body, rec, st, playerObj)
     end)
     if okM then out = out .. "; you are " .. moving else out = out .. "; movement call FAILED" end
     out = out .. "; moonlight " .. math.floor(Sense.moon * 100 + 0.5) .. " of 100"
-    local okO, own = pcall(ownLight, body, st, getTimestampMs(), bx, by, bz)
+    local okO, own = pcall(ownLight, body, st, HN.now(), bx, by, bz)
     if okO then out = out .. "; light on them " .. math.floor(own * 100 + 0.5) .. " of 100" end
     local okS, sil = pcall(silhouette, playerObj, bx, by, tx, ty, tz)
     if okS then out = out .. "; a light behind you " .. tostring(sil) end
@@ -803,7 +803,7 @@ function Sense.selfTest(body, rec, st, playerObj)
     local d2 = HN.dist2(bx, by, px, py)
     local d = math.sqrt(d2)
     local k = playerObj:getPlayerNum() + 1
-    local now = getTimestampMs()
+    local now = HN.now()
     local dot = body:getDotWithForwardDirection(px, py)
     if d < 8 or d > 15 or dot < Sense.SIDE_DOT or not body:CanSee(playerObj) or playerObj:isInvisible() then
         out[1] = "SIGHT TEST not run: stand 8 to 15 tiles straight in front of " .. name ..

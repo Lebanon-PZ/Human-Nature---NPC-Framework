@@ -509,7 +509,7 @@ local function listen(x, y, z, radius, volume, source)
             end
         end
     end
-    local now = getTimestampMs()
+    local now = HN.now()
     -- the same maker again, close to a note from the last second: refresh that note
     local at, free, oldest = nil, nil, nil
     local m2 = Sound.MERGE * Sound.MERGE
@@ -778,9 +778,13 @@ function Sound.hear(body, rec, st, now)
     local best, bestW, bestD2 = nil, 0, 0
     local faint, faintShare, faintD2 = nil, 0, 0 -- the nearest barely-heard one, if none is heard clearly
     local faint2 = Sound.FAINT * Sound.FAINT
+    -- On fast-forward one watchdog pass can cover 2 to 4 game seconds (HN_Runtime):
+    -- a note made just after the last pass must still be news at this one.
+    local news = Sound.NOTE_MS
+    if HN.watchGap + 1000 > news then news = HN.watchGap + 1000 end
     for s = 1, Sound.NOTES do
         local who = nWho[s]
-        if nT[s] ~= nil and nSeq[s] > last and now - nT[s] <= Sound.NOTE_MS
+        if nT[s] ~= nil and nSeq[s] > last and now - nT[s] <= news
                 and not (who == Sound.SURVIVOR and nId[s] == rec.id) then
             local dx, dy, dz = x - nX[s], y - nY[s], (z - nZ[s]) * Sound.FLOOR
             local flat2 = dx * dx + dy * dy
@@ -1013,18 +1017,6 @@ function Sound.zombies(body, rec, st, now)
     end
 end
 
--- The game was paused for ms: the times a survivor's ears wrote down move on by it
--- (see Flee.paused). Once per survivor after a pause.
-function Sound.paused(st, ms)
-    if st.hzAt ~= nil then st.hzAt = st.hzAt + ms end
-    if st.hCloseAt ~= nil then st.hCloseAt = st.hCloseAt + ms end
-    if st.hAwayAt ~= nil then st.hAwayAt = st.hAwayAt + ms end
-    if st.hWaitAt ~= nil then st.hWaitAt = st.hWaitAt + ms end
-    if st.hPassUntil ~= nil then st.hPassUntil = st.hPassUntil + ms end
-    if st.quietUntil ~= nil then st.quietUntil = st.quietUntil + ms end
-    if st.cAt ~= nil then st.cAt = st.cAt + ms end
-end
-
 -- A new body has made no noise yet, and what was made before it is not news to it.
 function Sound.reset(st)
     st.nAt, st.nX, st.nY, st.nKind, st.nRadius = nil, nil, nil, nil, nil
@@ -1062,7 +1054,7 @@ end
 function Sound.selfTest(body, rec, st)
     local out, okCount, total = {}, 0, 0
     local name = Store.fullName(rec)
-    local now = getTimestampMs()
+    local now = HN.now()
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     local tx, ty = math.floor(x), math.floor(y)
     local realWalk, went = Sound.walkAway, false

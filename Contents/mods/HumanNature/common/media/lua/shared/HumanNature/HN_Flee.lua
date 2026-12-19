@@ -29,7 +29,8 @@
 --  * When they stop after getting away they turn to face where the zombies were, so
 --    they keep watching instead of standing with their back to them (v0.1.27).
 --  * Zombies on other floors are not looked for yet (the old flee rule was the same).
---  * A pause doesn't count against any of these times (v0.1.37, Flee.paused).
+--  * A pause doesn't count against any of these times: they run on the mod's game-time
+--    clock, HN.now, which stands still in a pause (v0.1.37; since v0.1.55 the clock).
 --
 -- Getting away:
 --  * Standing about: they leave when a known zombie is within 7 tiles.
@@ -510,26 +511,6 @@ local function fleeSpot(x, y, z, ax, ay, turn)
     return nil
 end
 
--- The game was paused for ms (the watchdog saw no pass for that long). We count real
--- time, which kept running, so without this a survivor would forget every zombie it
--- knew of the moment a long pause ends, and feel safe at once. Every time this
--- survivor's zombie rules wrote down is moved on by the pause. Plain Lua; runs once
--- per survivor after a pause, never otherwise.
-function Flee.paused(st, ms)
-    local k = st.zk
-    if k ~= nil then
-        for s = 1, Flee.SPOTS do
-            if k.t[s] ~= nil then k.t[s] = k.t[s] + ms end
-        end
-    end
-    if st.calmSince ~= nil then st.calmSince = st.calmSince + ms end
-    if st.zRoomAt ~= nil then st.zRoomAt = st.zRoomAt + ms end
-    if st.paceDownAt ~= nil then st.paceDownAt = st.paceDownAt + ms end
-    if st.fleePAt ~= nil then st.fleePAt = st.fleePAt + ms end
-    if st.fleeAt ~= nil then st.fleeAt = st.fleeAt + ms end
-    if st.fleeTurnAt ~= nil then st.fleeTurnAt = st.fleeTurnAt + ms end
-end
-
 -- A new body starts fresh: it knows of no zombies.
 function Flee.reset(st)
     st.zLookAt, st.zAware, st.zFaced = nil, false, nil
@@ -634,7 +615,7 @@ end
 function Flee.selfTest(body, rec, st)
     local out, okCount, total = {}, 0, 0
     local name = Store.fullName(rec)
-    local now = getTimestampMs()
+    local now = HN.now()
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     local keep = { Sense.light, Sense.lightIn, Sense.weather, Sense.skyFlashUntil }
     local function sky(light)

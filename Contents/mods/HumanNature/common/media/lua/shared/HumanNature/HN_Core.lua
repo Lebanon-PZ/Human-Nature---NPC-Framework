@@ -5,7 +5,7 @@
 HumanNature = HumanNature or {}
 local HN = HumanNature
 
-HN.VERSION = "0.1.54"
+HN.VERSION = "0.1.55"
 HN.TAG = "[HumanNature]"
 
 -- Settings. Read at OnGameStart (sandbox values are fixed when the world is made).
@@ -31,6 +31,46 @@ local function tryFinish(id, ok, ...)
     HN.disabled[id] = true
     HN.log(id .. " failed, disabled for this session: " .. tostring((...)))
     return nil
+end
+
+-- The mod's clock (v0.1.55): game time, in ms. Every timer in the mod (sight,
+-- memory, chasing, walking, hearing, coughs) reads HN.now(), never the real clock,
+-- so on fast-forward survivors think and forget at the game's pace, and in a pause
+-- nothing of theirs runs out.
+--  * HN.now() = the real clock + an offset. At normal speed with no pause the offset
+--    stays 0 and HN.now() is the real clock.
+--  * HN.tick runs once per brain pass (see HN_Runtime). Since the last pass:
+--    the game was paused, or no pass ran for over PAUSE_MS (the game stops passes
+--    while paused): the gap is taken off, so game time stood still.
+--    Fast-forward (speed 5, 20 or 40: GameTime.getTrueMultiplier): the gap is
+--    added (speed - 1) more times, so game time ran that much faster.
+--  * HN.speed: the speed read at the last pass (1 = normal).
+-- Call rate: HN.now is plain math (one real-clock read). HN.tick: plain math, once
+-- per brain pass; the two game calls it needs are made by the caller.
+HN.PAUSE_MS = 3000
+HN.offset, HN.lastReal, HN.speed = 0, nil, 1
+HN.watchGap = 1000      -- game ms the last watchdog pass covered (set by HN_Runtime)
+
+function HN.now()
+    return getTimestampMs() + HN.offset
+end
+
+function HN.tick(real, speed, paused)
+    if speed == nil or speed < 1 then speed = 1 end
+    if HN.lastReal ~= nil then
+        local gap = real - HN.lastReal
+        if paused or gap > HN.PAUSE_MS then
+            HN.offset = HN.offset - gap
+        elseif gap > 0 and speed > 1 then
+            HN.offset = HN.offset + gap * (speed - 1)
+        end
+    end
+    HN.lastReal, HN.speed = real, speed
+end
+
+-- A new game: game time starts as real time.
+function HN.clockReset()
+    HN.offset, HN.lastReal, HN.speed, HN.watchGap = 0, nil, 1, 1000
 end
 
 function HN.tryOnce(id, fn, ...)

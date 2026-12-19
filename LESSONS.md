@@ -1604,3 +1604,25 @@ if ZombRand(100) >= Sound.coughChance(body, rec, st) then return end
 **What went wrong.** The first test made a cough by loading the dice with `rolls({ 0 })`. It got a sneeze. The list repeats its last number, so the second roll ("is it a sneeze?") also came up 0, which means yes. Loaded dice must list every roll in order: `rolls({ 0, 99 })`.
 
 **Try it.** In `HN_Sound.lua` set `Sound.COUGH_CHANCE = 50`. Stand near a survivor for a few minutes: they cough a lot, and zombies drift in. Set it back to 2.
+
+## 58. One clock for everything (v0.1.55)
+
+**What we built.** Fast-forward. Before, every timer in the mod counted real seconds. On x20, a zombie walked 20 seconds' worth between two checks, a survivor's memory of a zombie lasted 400 game seconds, and "look round every 6 s" meant every 2 game minutes. Now the whole mod runs on game time: faster when you fast-forward, frozen when you pause. And at high speed the survivors think more often, up to 10 times a second, so each check still covers only a few game seconds.
+
+**The idea: a clock that is real time plus a correction.** We don't count game time from scratch. We take the real clock and keep one number beside it, the offset:
+
+```lua
+function HN.now()
+    return getTimestampMs() + HN.offset
+end
+```
+
+Each brain pass looks at how much real time went by since the last one. On x5, game time went 5 times that, so the offset grows by the other 4. In a pause, game time didn't move at all, so the whole gap is taken off. At normal speed the offset stays 0, and the mod behaves exactly as it did before. That last part mattered: 950 old tests kept passing without being touched, because at x1 nothing changed.
+
+**The idea: one place.** Five files read the clock in 25 places. Each was swapped for `HN.now()`. Now the rule is simple: anything a survivor or zombie remembers uses `HN.now()`. Only things that measure our own cost (how long a pass took) still use the real clock, because a slow pass is slow in real time.
+
+**What it removed.** The old pause trick was to move every stored time forward by the length of the pause, one survivor at a time, in two functions that had to list every timer by hand. Forget one and that timer broke after a pause. With a clock that stops in a pause, both functions went, and so did that whole kind of bug.
+
+**What went wrong.** A sneaky one, found by reading, not by a test. The list of recent noises throws out anything over 3 seconds old. On x40 a check covers 4 game seconds, so a shout just after one check was already "old" at the next and never heard. The window now stretches to cover the last gap between checks. Whenever a check runs less often (in game time), look for every "within the last N seconds" rule it reads.
+
+**Try it.** With debug on, press fast-forward and watch the console: `game speed x20: a brain pass every 6 frames`. Then put a zombie near a survivor at x5 and see that they still see it and walk off.

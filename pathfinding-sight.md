@@ -28,7 +28,7 @@ All in `Contents/mods/HumanNature/common/media/lua/shared/HumanNature/`.
 
 | File | Role in this module |
 | --- | --- |
-| `HN_Runtime.lua` | The watchdog. Calls everything below in a fixed order, once a second. Spots a pause. |
+| `HN_Runtime.lua` | The watchdog. Calls everything below in a fixed order, once a second of game time. Runs the mod's clock (`HN.tick`, in `HN_Core.lua`). |
 | `HN_Flee.lua` | The one shared zombie scan. Survivors knowing about zombies, leaving, pace. `Flee.inFront` (the facing math everyone uses). |
 | `HN_Chase.lua` | Zombies noticing survivors, following them, memory. Zombie sight sums. The chase test. |
 | `HN_Sense.lua` | Survivors seeing players. Light and weather for survivors' eyes (`Sense.world`, `Sense.spotRange`). |
@@ -39,19 +39,19 @@ Who requires whom: `HN_Chase` requires `HN_Flee` (for the scan and `inFront`) an
 
 ## 3. One watchdog pass, in order
 
-`watchdog()` in `HN_Runtime.lua`, about once a second:
+`watchdog(now)` in `HN_Runtime.lua`, once a second of game time (since v0.1.55; see "Clocks"):
 
-1. Read the players. Read the time (`getTimestampMs`).
-2. **Pause check:** if more than `RT.PAUSE_MS` (3 s) passed since the last pass, the game was paused. Remember how long.
+1. Read the players. `now` is the mod's clock, `HN.now()`.
+2. (Before v0.1.55 a pause check here moved every stored time on. The game-time clock made it unneeded.)
 3. Chase test step (only while the debug test runs).
 4. `Flee.scan()`: one walk over the game's zombie list into reused arrays (only if any survivor has a body).
 5. `Chase.update(now, RT.bodies, RT.walk)`: look after zombies that are already following.
 6. For each survivor with a body:
-   - `Flee.paused(st, ms)` if a pause was seen in step 2
    - `Flee.update`: who do I see, should I leave, how fast
    - `Chase.notice`: do zombies near me notice me
    - `Sound.steps`: footstep noise zombies can hear (every 2 s; see `sound-plan.md`)
    - `Sound.zombies`: do I hear a zombie I can't see (every 1 or 2 s; not while fleeing). May turn them or walk them a few tiles away
+   - `Sound.cough`: a cough or sneeze now and then (one roll a minute)
    - `Sound.hear`: did I hear a new noise (one compare when nothing is new); a standing survivor turns toward it
    - `Sense.update`: do I see a player
    - walking upkeep
@@ -81,11 +81,12 @@ Each call is wrapped in `HN.tryOnce`: the first error logs one line and switches
 | `cSweep`, `cFloor2` | Chase | every other check looks past the zombies tried last time |
 | `senseAt`, `seesPlayer`, `seenAt`, `seenX/Y/Z`, ... | Sense | seeing the player |
 
-**Clocks.** Three, on purpose:
+**Clocks.** One, since v0.1.55: game time, `HN.now()` in `HN_Core.lua`. Every timer and memory reads it.
 
-- Real time (`getTimestampMs`): all "every 2 s" timers and survivors' own memory.
-- Chase's memory clock (`clock` in `HN_Chase.lua`): real time times game speed, pauses left out. Only zombie memory uses it.
-- The pause check: `OnTick` does not fire while paused, so a gap over 3 s between passes is a pause. Chase adds nothing to its clock for that gap; `Flee.paused` moves every stored time on by the gap.
+- `HN.now()` = real time + `HN.offset`. `HN.tick`, once per brain pass, moves the offset: on fast-forward it adds the gap since the last pass (speed - 1) times (`GameTime.getTrueMultiplier`: 1, 5, 20, 40); in a pause, or after no pass for over 3 s (`OnTick` does not fire while paused), it takes the whole gap off. At normal speed with no pause the offset is 0.
+- Chase's memory clock (`clock` in `HN_Chase.lua`) adds the game time between its passes.
+- Real time stays only for the spawn guard, build timing, the load line and test delays (`RT.after`).
+- **Pace.** A brain pass every 15 frames at normal speed; on fast-forward every 15 / speed frames, never under 6 (10 a second at 60 fps). The watchdog runs when 875 ms of game time have passed since the last one: about every 4th brain pass at x1, 5 a second at x5, every brain pass at x20 and x40 (covering 2 or 4 game seconds; `HN.watchGap`). A pass costs the same at any speed; only their number grows, at most 2.5 times.
 
 ## 5. Zombies sense survivors (`HN_Chase.lua`)
 
@@ -210,7 +211,7 @@ Zombie sight does **not** use these. It has its own sums in `Chase.world`, becau
 | Survivor's zombie memory | 20 s | `Flee.MEMORY_MS` |
 | Survivor leaves at | 7 standing, 5 walking | `Flee.IDLE_RADIUS`, `Flee.RADIUS` |
 | Survivor sees a player | 70 tiles by day | `Sense.RANGE` |
-| A pause is | no pass for 3 s | `RT.PAUSE_MS`, `Chase.PAUSE_MS` |
+| A pause is | the game paused, or no pass for 3 s | `HN.PAUSE_MS` |
 
 ## 9. How often things run
 
@@ -247,7 +248,7 @@ With no zombie near any survivor: the scan and plain math only.
 - **Hearing.** Zombies hearing survivors is in `HN_Sound.lua` since v0.1.39 (see `sound-plan.md`): a moving survivor makes real game noise and the game's zombies walk to it by themselves. The old stand-in (`Chase.LOUD`, a runner noticed at 15 tiles) is gone. Survivors hearing the game's noise (shots, shouts, a player's footsteps) is in the same file since v0.1.40; hearing zombies, felt distance through walls and the baseline reactions since v0.1.42. All of it is described in `sound-plan.md` and the header of `HN_Sound.lua`.
 - **Skills and crouching behind something low.** Not built. `Chase.stealth` is the hook.
 - **Bites.** Zombies follow but never hurt, until survivors can fight back.
-- Small ones: hats over a zombie's eyes; survivors seeing players still counts a pause as time passed (they look again within a second or two).
+- Small ones: hats over a zombie's eyes.
 
 ## 12. Console lines and tests
 
@@ -262,8 +263,8 @@ Console lines (debug on), each only on a change:
 
 Harness tests, run from the project folder with `PZ_SKILL=C:/Users/josep/.claude/skills/pz`:
 
-- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (938 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing, 19 hearing zombies, 20 looking round and the same-room rule, 21 the sound review, 22 creeping, stopping on the way, faint sounds.
-- `C:\lua51\lua5.1 tests/test_testwindow.lua` (75 checks).
+- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (972 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing, 19 hearing zombies, 20 looking round and the same-room rule, 21 the sound review, 22 creeping, stopping on the way, faint sounds, 23 coughs and sneezes, 24 the game-time clock and fast-forward pace.
+- `C:\lua51\lua5.1 tests/test_testwindow.lua` (77 checks).
 
 In game: test window (K), "Make zombies on tiles", with Invisible on so the zombie doesn't hunt the player.
 
@@ -273,6 +274,6 @@ In game: test window (K), "Make zombies on tiles", with Invisible on so the zomb
 2. Keep the order: math, cheap calls, line check last. Spend no game call the math could have saved.
 3. Nothing on the zombie. Per-zombie facts go in the seat tables, and only while it is chasing.
 4. A rule used both to notice and to keep sensing must be the same rule in both places.
-5. Any new stored time: decide which clock it uses, and add it to `Flee.paused` if it is a survivor's.
+5. Any new stored time reads `HN.now()` (game time), never `getTimestampMs()`, unless it measures our own cost.
 6. Write the test, then break the rule on purpose and see the test fail.
 7. New game call: check it exists in the jar first. A field is not callable.

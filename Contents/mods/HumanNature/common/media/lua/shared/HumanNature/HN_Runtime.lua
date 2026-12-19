@@ -60,8 +60,10 @@ local Sound = require "HumanNature/HN_Sound"
 local RT = {}
 HN.RT = RT
 
-RT.PASS_EVERY = 15        -- frames per brain pass
-RT.WATCH_EVERY = 4        -- brain passes per watchdog pass
+RT.PASS_EVERY = 15        -- frames per brain pass at normal speed (4 a second at 60 fps)
+RT.PASS_MIN = 6           -- ... and on fast-forward, at least this many (10 a second at most)
+RT.WATCH_MS = 1000        -- a watchdog pass every this much game time ...
+RT.WATCH_SLACK = 125      -- ... less this, so at normal speed it lands on every 4th brain pass
 RT.SPAWN_RANGE = 75       -- backstop: no body is built further than this from a player
 RT.DESPAWN_RANGE = 80     -- backstop: a body further than this is removed
 RT.ORPHAN_RANGE = 15      -- see sweep
@@ -147,6 +149,9 @@ local DESPAWN2 = RT.DESPAWN_RANGE * RT.DESPAWN_RANGE
 
 local tickCount = 0
 local passCount = 0
+local passFrames = 15     -- frames per brain pass now (RT.PASS_EVERY, fewer on fast-forward)
+local watchAt = nil       -- game time of the last watchdog pass
+local watchCount = 0      -- watchdog passes so far (for the sweep)
 local timers = {}         -- { at = ms, fn = function } while a test runs
 local timerCount = 0
 
@@ -347,19 +352,12 @@ function RT.sweep()
     end
 end
 
--- One watchdog pass (~1/s).
-RT.PAUSE_MS = 3000        -- no watchdog pass for this long = the game was paused
-local lastWatch = nil     -- time of the last watchdog pass
-local function watchdog()
+-- One watchdog pass: once a second of game time (see brainPass). now = game time
+-- (HN.now): a pause doesn't move it, so nothing of a survivor's runs out in one.
+local function watchdog(now)
     readPlayers()
     if pCount == 0 then return end
     local built = RT.settling() -- true = build nothing this pass
-    local now = getTimestampMs()
-    -- A long gap since the last pass = the game was paused (this loop doesn't run
-    -- then, but the clock we read does). Survivors' zombie memory is moved on by it.
-    local pausedMs = 0
-    if lastWatch ~= nil and now - lastWatch > RT.PAUSE_MS then pausedMs = now - lastWatch end
-    lastWatch = now
     Move.minute(now)
     -- the chase test, only while one is running (debug command; see HN_Chase.lua)
     if Chase.test ~= nil then HN.tryOnce("chase.test", Chase.testStep, now) end
@@ -395,7 +393,6 @@ local function watchdog()
                 else
                     local st = RT.walkState(id)
                     -- (the survivor of a running chase test stands still: see HN_Chase.lua)
-                    if pausedMs > 0 then Flee.paused(st, pausedMs); Sound.paused(st, pausedMs) end
                     if anyBody and not Chase.holds(body) then
                         HN.tryOnce("flee.update", Flee.update, body, rec, st, now)
                         -- do zombies notice them? (every 2 s per survivor, see HN_Chase.lua)
@@ -455,9 +452,32 @@ function RT.after(seconds, fn)
     timers[timerCount] = { at = getTimestampMs() + seconds * 1000, fn = fn }
 end
 
+-- How often the brain runs (v0.1.55, fast-forward). Normal speed: a brain pass every
+-- 15 frames (4 a second), a watchdog pass every second. Fast-forward: the game
+-- does more each frame, so passes come sooner, 15 / speed frames apart but never
+-- under 6 (10 a second at 60 fps), and the watchdog runs once per second of GAME
+-- time, so at x5 about 5 times a second, and at x20 and x40 on every brain pass
+-- (each then covers 2 or 4 game seconds). Each pass keeps its own caps (line
+-- checks, zombies looked at), so a pass costs the same; only their number grows,
+-- at most 2.5 times normal. A pause: no pass at all.
+local function setPace(speed)
+    local f = RT.PASS_EVERY
+    if speed > 1 then f = math.max(RT.PASS_MIN, math.floor(RT.PASS_EVERY / speed)) end
+    if f ~= passFrames then
+        HN.dlog("game speed x" .. speed .. ": a brain pass every " .. f .. " frames")
+    end
+    passFrames = f
+end
+
 local function brainPass()
-    local t0 = 0
-    if HN.debug then t0 = getTimestampMs() end
+    local real = getTimestampMs()
+    local t0 = real
+    -- the mod's clock (HN_Core): 2 game calls per brain pass
+    local paused = isGamePaused() == true
+    local speed = getGameTime():getTrueMultiplier()
+    HN.tick(real, speed, paused)
+    setPace(HN.speed)
+    if paused then return end
     passCount = passCount + 1
     for id, body in pairs(RT.bodies) do
         local rec = Store.get(id)
@@ -467,9 +487,13 @@ local function brainPass()
     end
     -- room-and-door map: a few rooms per pass, only while a building waits to be built
     if RouteMap.busy() then HN.tryOnce("routemap.update", RouteMap.update) end
-    if passCount % RT.WATCH_EVERY == 0 then
-        watchdog()
-        if passCount % (RT.WATCH_EVERY * RT.SWEEP_EVERY) == 0 then HN.tryOnce("rt.sweep", RT.sweep) end
+    local now = HN.now()
+    if watchAt == nil or now - watchAt >= RT.WATCH_MS - RT.WATCH_SLACK or now < watchAt then
+        if watchAt ~= nil and now > watchAt then HN.watchGap = now - watchAt end
+        watchAt = now
+        watchCount = watchCount + 1
+        watchdog(now)
+        if watchCount % RT.SWEEP_EVERY == 0 then HN.tryOnce("rt.sweep", RT.sweep) end
     end
     if timerCount > 0 then runTimers() end
     if HN.debug then
@@ -488,7 +512,7 @@ end
 
 local function onTick()
     tickCount = tickCount + 1
-    if tickCount < RT.PASS_EVERY then return end
+    if tickCount < passFrames then return end
     tickCount = 0
     HN.tryOnce("rt.brain", brainPass)
     if HN.disabled["rt.brain"] then
@@ -526,7 +550,8 @@ end
 local function onGameStart()
     Chase.reset()
     Sound.resetAll()
-    lastWatch = nil
+    HN.clockReset()
+    watchAt, watchCount, passCount, tickCount, passFrames = nil, 0, 0, 0, RT.PASS_EVERY
     HN.readSettings()
     if not storeTried then onInitGlobalModData(false) end
     if not HN.enabled then
@@ -823,7 +848,7 @@ function RT.chaseTest(player)
         return
     end
     local function say(text) RT.say(player, text) end
-    HN.tryOnce("chase.testStart", Chase.testStart, RT.bodies[id], Store.get(id), getTimestampMs(), say)
+    HN.tryOnce("chase.testStart", Chase.testStart, RT.bodies[id], Store.get(id), HN.now(), say)
 end
 
 -- Noise test (on command only): do zombies come to a noise made at a survivor?
@@ -843,7 +868,7 @@ function RT.noiseTest(player)
     end
     local function say(text) RT.say(player, text) end
     HN.tryOnce("flee.scan", Flee.scan) -- the zombies as they stand now, not a second ago
-    HN.tryOnce("sound.testStart", Sound.testStart, RT.bodies[id], Store.get(id), getTimestampMs(), say, Chase.isChasing)
+    HN.tryOnce("sound.testStart", Sound.testStart, RT.bodies[id], Store.get(id), HN.now(), say, Chase.isChasing)
 end
 
 -- Hearing self-test (on command only): one person, one click. See Sound.selfTest.
@@ -874,7 +899,7 @@ function RT.coughTest(player, kind)
         return
     end
     local rec = Store.get(id)
-    local r = HN.tryOnce("sound.coughNow", Sound.coughNow, RT.bodies[id], rec, RT.walkState(id), getTimestampMs(), kind or "cough")
+    local r = HN.tryOnce("sound.coughNow", Sound.coughNow, RT.bodies[id], rec, RT.walkState(id), HN.now(), kind or "cough")
     if r == nil then return end
     RT.say(player, Store.fullName(rec) .. ": " .. (kind or "cough") .. ", " .. r .. " tiles")
 end

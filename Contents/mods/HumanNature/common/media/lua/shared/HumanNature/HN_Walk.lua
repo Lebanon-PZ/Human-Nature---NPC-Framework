@@ -225,11 +225,11 @@ end
 
 -- Fresh progress tracking (new walk, rebuilt body, or a new leg).
 local function resetProgress(st)
-    st.orderAt = getTimestampMs() -- a new order: see ORDER_GRACE_MS
+    st.orderAt = HN.now() -- a new order: see ORDER_GRACE_MS
     st.still = 0
     st.retries = 0
     st.bestD = nil
-    st.bestAt = getTimestampMs()
+    st.bestAt = HN.now()
 end
 
 local cancelSmash -- defined with the window smash code below
@@ -255,7 +255,7 @@ local function planFirst(body, rec, st, hold)
     st.planWait = nil
     if rec.viaX ~= nil then return false end -- stairs, or the caller's own way through
     if HN.tryOnce("walk.plan", Walk.planHop, body, rec, st, true) ~= "wait" then return false end
-    st.planWait = getTimestampMs()
+    st.planWait = HN.now()
     st.planHold = hold
     return hold
 end
@@ -365,7 +365,7 @@ Walk.SMASH_END_TIMEOUT_MS = 2500 -- after the hit: the rest of the swing
 
 local function startSmash(w, body, rec, st, x, y)
     if w:isInvincible() then return false end
-    st.smash = { w = w, x = x, y = y, t = getTimestampMs(), hit = false }
+    st.smash = { w = w, x = x, y = y, t = HN.now(), hit = false }
     body:setVariable("bPathfind", false)
     body:setMoving(false)
     body:faceLocation(x + 0.5, y + 0.5)
@@ -388,7 +388,7 @@ Walk.cancelSmash = cancelSmash
 
 local function updateSmash(body, rec, st)
     local sm = st.smash
-    local now = getTimestampMs()
+    local now = HN.now()
     if not sm.hit then
         local signal = body:getVariableBoolean("HNSmashHit")
         if not signal and now - sm.t < Walk.SMASH_HIT_TIMEOUT_MS then return end
@@ -588,7 +588,7 @@ local function wayRound(cell, ex, ey, z, dx, dy, bx, by, tx, ty)
 end
 
 local function fenceCheck(body, rec, st)
-    local now = getTimestampMs()
+    local now = HN.now()
     if st.fenceAt ~= nil and now < st.fenceAt then return end
     local x, y = body:getX(), body:getY()
     local mx, my = x - (st.fpx or x), y - (st.fpy or y)
@@ -640,7 +640,7 @@ function Walk.step(body, rec, st)
     if st.planWait ~= nil then
         -- a building's map was being built when the order came: plan as soon as it is
         local p = HN.tryOnce("walk.plan", Walk.planHop, body, rec, st, true)
-        if p == "wait" and getTimestampMs() - st.planWait < Walk.PLAN_WAIT_MS then
+        if p == "wait" and HN.now() - st.planWait < Walk.PLAN_WAIT_MS then
             if st.planHold then return "walking" end
         else
             local held = st.planHold
@@ -658,7 +658,7 @@ function Walk.step(body, rec, st)
         if d.n == 2 then tx, ty = d.bx, d.by end
         if HN.dist2(body:getX(), body:getY(), tx + 0.5, ty + 0.5) <= Walk.DETOUR_D2 then
             if d.n == 1 then d.n = 2 else st.detour = nil end
-            st.fenceAt = getTimestampMs() + Walk.FENCE_AGAIN_MS
+            st.fenceAt = HN.now() + Walk.FENCE_AGAIN_MS
             HN.tryOnce("walk.path", issuePath, body, rec, st)
         end
         return "walking"
@@ -746,13 +746,13 @@ function Walk.progress(body, rec, st)
     if st.planWait ~= nil and st.planHold then
         -- standing while the building's map is built: not stuck
         st.still = 0
-        st.bestAt = getTimestampMs()
+        st.bestAt = HN.now()
         st.lastX, st.lastY = body:getX(), body:getY()
         return
     end
     if st.smash ~= nil or HN.tryOnce("walk.climbing", climbing, body, rec, st) then
         st.still = 0
-        st.bestAt = getTimestampMs()
+        st.bestAt = HN.now()
         st.lastX, st.lastY = body:getX(), body:getY()
         return
     end
@@ -768,7 +768,7 @@ function Walk.progress(body, rec, st)
     local tx, ty = rec.goalX, rec.goalY
     if rec.viaX ~= nil then tx, ty = rec.viaX, rec.viaY end
     local d = math.sqrt(HN.dist2(x, y, tx + 0.5, ty + 0.5))
-    local now = getTimestampMs()
+    local now = HN.now()
     if st.bestD == nil or d <= st.bestD - Walk.PROGRESS_STEP then
         st.bestD = d
         st.bestAt = now
