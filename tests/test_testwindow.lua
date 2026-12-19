@@ -124,13 +124,14 @@ end
 -- the nearest survivor's skills, as HN_Runtime hands them over
 skillNear = true
 skillLv = { Woodwork = 0, Axe = 3 }
+skillAbout = nil -- who they are (v0.1.58); nil = the older two-value answer
 HN.RT.skillRows = function(p)
     bump("skillRows", p)
     if not skillNear then return nil end
     return "Mara Hale", {
         { id = "Axe", name = "Axe", level = skillLv.Axe, text = "Axe " .. skillLv.Axe },
         { id = "Woodwork", name = "Carpentry", level = skillLv.Woodwork, text = "Carpentry " .. skillLv.Woodwork },
-    }
+    }, skillAbout
 end
 HN.RT.skillsList = function(p) bump("skillsList", p) end
 HN.RT.skillUp = function(id, p) bump("skillUp", id, p); skillLv[id] = skillLv[id] + 1; return skillLv[id] end
@@ -215,7 +216,7 @@ H.expect(w.status.name == "Last: Spawn a survivor near me", "the status line nam
 -- skills ------------------------------------------------------------------------
 local list = w.skillList
 H.expect(list ~= nil and list.y + list.height <= w.height and list.x + list.width <= w.width, "the skill list sits inside the window")
-H.expect(#list.items == 2 and list.items[2].text == "Carpentry 0" and w.skillHead.name == "Skills: Mara Hale",
+H.expect(#list.items == 2 and list.items[2].text == "Carpentry 0" and w.skillHead.name == "Who and skills: Mara Hale",
     "opening the window fills the skill list for the nearest survivor")
 calls = {}
 click(w.buttons.skills)
@@ -235,6 +236,19 @@ calls = {}
 click(w.buttons.skillUp)
 H.expect(called("skillUp") == 0 and w.status.name == "Last: Click a skill in the list first", "'+1 level' with nothing picked does nothing")
 skillNear = true
+-- who they are, above the skills
+skillAbout = { "Profession: Carpenter", "Traits: Brave", "Points: 2 + 0 free - 2 spent = 0 left", "Personality: nerve 70" }
+click(w.buttons.skills)
+H.expect(#list.items == 6 and list.items[1].text == "Profession: Carpenter" and list.items[4].text == "Personality: nerve 70"
+    and list.items[6].text == "Carpentry 1" and w.skillHead.name == "Who and skills: Mara Hale", "who they are is listed above the skills")
+list.selected = 2 -- a line about them, not a skill
+calls = {}
+click(w.buttons.skillUp)
+H.expect(called("skillUp") == 0 and w.status.name == "Last: Click a skill in the list first", "'+1 level' on a line that is not a skill does nothing")
+list.selected = 6
+click(w.buttons.skillUp)
+local nUp2, lastUp2 = called("skillUp")
+H.expect(nUp2 == 1 and lastUp2[2] == "Woodwork" and list.selected == 6 and list.items[6].text == "Carpentry 2", "below the about lines, the picked skill is still the one raised and kept")
 
 -- pick a tile ---------------------------------------------------------------------
 calls = {}

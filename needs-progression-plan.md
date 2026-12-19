@@ -358,6 +358,8 @@ The list read from the game, XP per skill in the record, levels from the game's 
 
 The trait and profession lists read from the game. A profession and traits bought with points at spawn, with the starting levels and learning rates that follow.
 
+**Built in v0.1.58** (`HN_Traits.lua`), with Joe's calls 1, 2 and 6 and his personality call (below). Read from the jar while building it: the game's own starting-skill rule (`IsoGameCharacter.applyTraits`): Fitness and Strength 5, add every boost from the profession and every trait, keep it between 0 and 10, set XP to that level's total; the knack saved for later learning speed is the level, at most 3. A trait or profession's id prints as its registry name (`base:Brave`); one not starting `base:` is a mod's. Still to see in game: the real counts in the console line, and that mod traits show with a name other than `base:`.
+
 **Test in game:** console: the traits and professions line. Spawn five survivors: the window shows five different people, each with a profession, their traits, the points sum (`8 + 0 free - 6 spent = 2 left`) and the skills that came from them. Change the world's free points and spawn again: more or fewer traits. Reload: the same people.
 
 ### Stage 3: getting better by doing
@@ -461,13 +463,16 @@ Written so a new session, or another model, can pick this up with no memory of t
 - Stage 9: showing the game's own words for a moodle level ("Very Hungry") from Lua.
 - Stage 6: that a body's speed can be changed. `setSpeedMod` exists, but a zombie body moves by its animation. If it can't, Sprinting sets how long a sprint can be held instead.
 
+## Joe's calls, decided 2026-12-18 (stage 2)
+
+1. **A profession for everyone, from the game's list**, with a table of how common each is (`Traits.COMMON`; unemployed most, smith least; a mod's profession gets a middle value). It sets the trait points, as it does for a player.
+2. **Mostly ordinary people.** The more points a trait costs or gives back, the rarer it is (`Traits.weight`: 1 point 0.8, 2 points 0.5, 4 points 0.2, 10 points 0.04). An unemployed survivor ends up with about 2 to 3 traits; more free points, more traits.
+6. **Traits from mods** can be drawn, cost their points and give their skill boosts. What else they do stays off unless an add-on tells us.
+7. **Personality** (new, Joe: "even if 2 people have the same trait list, they should still have different personalities"). Six hidden numbers, 0 to 100, rolled at birth so most people sit near 50, and saved: nerve, caution, kindness, trust, temper, ambition. A few traits lean them (`Traits.NUDGE`: Brave +20 nerve, Cowardly -20, Pacifist calmer and kinder, Brawler hotter). Nothing reads them yet: panic (nerve, caution), fighting (temper), talk and trading (kindness, trust) and groups (ambition) will, through `Traits.personality(rec, what)`. Shown in the test window.
+
 ## Joe's calls (open)
 
 Each pick follows the rule above: what a player gets.
-
-1. **A profession for everyone, from the game's list.** My pick: yes, with a table of how common each is. It also sets the trait points, as it does for you.
-2. **Which traits are drawn.** My pick: any trait, at random, as far as the points allow, so people come out very different. The other way: weight them so most people are ordinary.
 3. **How fast they learn.** My pick: exactly a player's rate, following the world's XP setting.
 4. **A sprint limit now.** You said earlier: no limit until survivors have stats like a player's. Fitness is that stat. My pick: yes, in stage 6.
 5. **Zombies spotting sneakers.** A player is spotted by a chance roll. Ours is yes-or-no by range today, and you set the roll aside until skills existed. My pick: bring the game's roll in at stage 4.
-6. **Traits from mods.** My pick: they can be drawn, they cost their points and give their skill boosts; what else they do stays off unless an add-on tells us.

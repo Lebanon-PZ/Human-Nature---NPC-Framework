@@ -476,6 +476,15 @@ perkList = {
 -- a skill another mod adds (CustomPerks.init marks it custom)
 makeTestPerk, testHeadCraft = makePerk, headCraft -- (for section 26)
 modPerk = makePerk("Spearfishing", "Spear Fishing", headCraft, { 100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600, 51200 }, false, true)
+-- The game's trait and profession lists (CharacterTraitDefinition.getTraits,
+-- CharacterProfessionDefinition.getProfessions). Empty unless section 27 fills them,
+-- so the other sections' survivors are made as before.
+traitDefs, profDefs = {}, {}
+function jlist(t) return H.java("ArrayList", { size = function() return #t end, get = function(_, i) return t[i + 1] end }) end
+CharacterTraitDefinition = { getTraits = function() return jlist(traitDefs) end }
+CharacterProfessionDefinition = { getProfessions = function() return jlist(profDefs) end }
+-- LuaManager.GlobalObject.transformIntoKahluaTable: the same keys and values
+function transformIntoKahluaTable(m) return m.entries end
 PerkFactory = { PerkList = H.java("ArrayList", {
     size = function() return #perkList end,
     get = function(_, i) return perkList[i + 1] end,
@@ -496,6 +505,7 @@ local function startSession()
     for k in pairs(handlers) do handlers[k] = nil end
     for _, m in ipairs(MODS) do package.loaded[m] = nil end
     package.loaded["HumanNature/HN_Skills"] = nil -- (not in MODS: older copies have no such file)
+    package.loaded["HumanNature/HN_Traits"] = nil
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     fire("OnInitGlobalModData", false)
@@ -5481,6 +5491,253 @@ end
 do
     local ok26, err26 = pcall(section26)
     H.expect(ok26, "section 26 ran to the end (" .. tostring(err26) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 27. Who they are (v0.1.58, needs-progression-plan.md stage 2): a profession,
+-- traits bought with points, starting skills and a personality
+---------------------------------------------------------------------------
+local function section27()
+    -- the game's dice: a real random stream here (the counter dice pick the first
+    -- item every time)
+    local oldRand = ZombRand
+    math.randomseed(26)
+    ZombRand = function(n) return math.random(0, n - 1) end
+
+    -- the lists. A type prints as its registry name ("base:Brave"), like the game's.
+    local function jtype(name) return setmetatable({}, { __tostring = function() return name end }) end
+    local function jint(n) return H.java("Integer", { intValue = function() return n end }) end
+    local function perkOf(id) for _, p in ipairs(perkList) do if p:getId() == id then return p end end end
+    local function boosts(t)
+        local e = {}
+        for id, n in pairs(t or {}) do e[perkOf(id)] = jint(n) end
+        return { entries = e }
+    end
+    local types = {}
+    local function ty(name) types[name] = types[name] or jtype(name); return types[name] end
+    local function jarr(names)
+        local t = {}
+        for _, n in ipairs(names or {}) do t[#t + 1] = ty(n) end
+        return jlist(t)
+    end
+    local function trait(name, label, cost, o)
+        o = o or {}
+        return H.java("CharacterTraitDefinition", {
+            getType = function() return ty(name) end, getLabel = function() return label end,
+            getCost = function() return cost end, isFree = function() return o.free == true end,
+            getGrantedTraits = function() return jarr(o.grants) end,
+            getMutuallyExclusiveTraits = function() return jarr(o.excl) end,
+            getXpBoosts = function() return boosts(o.boosts) end,
+        })
+    end
+    local function prof(name, label, cost, o)
+        o = o or {}
+        return H.java("CharacterProfessionDefinition", {
+            getType = function() return ty(name) end, getUIName = function() return label end,
+            getCost = function() return cost end,
+            getGrantedTraits = function() return jarr(o.grants) end,
+            getXpBoosts = function() return boosts(o.boosts) end,
+        })
+    end
+    local savedPerks = perkList
+    perkList = {}
+    for _, p in ipairs(savedPerks) do perkList[#perkList + 1] = p end
+    local headPassive = perkList[5]
+    perkList[#perkList + 1] = H.java("PerkFactory$Perk", {
+        getId = function() return "Strength" end, getName = function() return "Strength" end,
+        getParent = function() return headPassive end, isPassiv = function() return true end,
+        isCustom = function() return false end,
+        getTotalXpForLevel = function(_, n) local t = 0; for i = 1, n do t = t + 1000 * i end; return t end,
+    })
+    traitDefs = {
+        trait("base:Brave", "Brave", 4, { excl = { "base:Cowardly" } }),
+        trait("base:Cowardly", "Cowardly", -2),
+        trait("base:Handy", "Handy", 4, { boosts = { Woodwork = 1 } }),
+        trait("base:Athletic", "Athletic", 6, { boosts = { Fitness = 4 } }),
+        trait("base:Strong", "Strong", 10, { boosts = { Strength = 4 } }),
+        trait("base:Graceful", "Graceful", 2),
+        trait("base:Smoker", "Smoker", -2),
+        trait("base:Clumsy", "Clumsy", -2, { excl = { "base:Graceful" } }),
+        trait("base:Deaf", "Deaf", -12),
+        trait("base:Unfit", "Unfit", -10, { boosts = { Fitness = -4 }, excl = { "base:Athletic" } }),
+        trait("base:Carpenter2", "Carpenter", 0, { free = true, boosts = { Woodwork = 1 } }),
+        trait("mymod:Lucky", "Lucky", 2),
+        trait("base:Outdoorsman", "Outdoorsman", 2, { grants = { "base:Hiker" } }),
+        trait("base:Hiker", "Hiker", 0, { free = true }),
+    }
+    profDefs = {
+        prof("base:unemployed", "Unemployed", 8),
+        prof("base:carpenter", "Carpenter", 2, { grants = { "base:Carpenter2" }, boosts = { Woodwork = 3 } }),
+        prof("base:fireofficer", "Fire Officer", 0, { boosts = { Fitness = 1, Axe = 1 } }),
+        prof("mymod:ranger", "Ranger", -4, { boosts = { Axe = 2 } }),
+    }
+
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(50.5, 110.5)
+    H.clear()
+    HN = startSession()
+    local T = HN.Traits
+    H.expect(T ~= nil, "who: the module is loaded")
+    H.expect(H.logged("14 traits and 4 professions found %(2 from mods%)"), "who: the lists are read at game start, mod ones counted")
+    H.expect(T.byId["base:Cowardly"].excl["base:Brave"] == true, "who: a trait that can't go with another works both ways")
+    H.expect(T.byId["base:Handy"].boosts.Woodwork == 1 and T.profById["base:carpenter"].boosts.Woodwork == 3, "who: skill boosts read as numbers")
+    H.expect(T.byId["mymod:Lucky"].mod == true and T.byId["base:Brave"].mod == false, "who: a mod's trait is marked")
+    H.expect(T.weight({ cost = 1 }) > T.weight({ cost = 2 }) and T.weight({ cost = 2 }) > T.weight({ cost = -4 })
+        and T.weight({ cost = 10 }) < T.weight({ cost = 2 }) / 5, "who: the bigger the trait, the rarer")
+
+    -- many people: the creation screen's rules always hold
+    local function many(n, profId, free)
+        SandboxVars.CharacterFreePoints = free
+        local out = { n = 0, traits = 0, count = {}, minLeft = 99, bothBC = 0, noFree = 0, profs = {} }
+        for _ = 1, n do
+            local p = T.profById[profId]
+            if p == nil then p = T.profs[ZombRand(#T.profs) + 1] end
+            local pk = T.draw(p)
+            out.n = out.n + 1
+            local l = pk.start - pk.spent - T.penalty(pk.bad)
+            if l < out.minLeft then out.minLeft = l end
+            if pk.taken["base:Brave"] and pk.taken["base:Cowardly"] then out.bothBC = out.bothBC + 1 end
+            if p.id == "base:carpenter" and not pk.taken["base:Carpenter2"] then out.noFree = out.noFree + 1 end
+            for _, id in ipairs(pk.ids) do
+                out.count[id] = (out.count[id] or 0) + 1
+                if not T.byId[id].free then out.traits = out.traits + 1 end
+            end
+        end
+        SandboxVars.CharacterFreePoints = nil
+        return out
+    end
+    local u = many(600, "base:unemployed", 0)
+    H.expect(u.minLeft >= 0, "who: points never end below 0 (lowest " .. u.minLeft .. ")")
+    H.expect(u.bothBC == 0, "who: never Brave and Cowardly together")
+    local avg = u.traits / u.n
+    H.expect(avg >= 1 and avg <= 4, "who: an unemployed person has 1 to 4 traits on average (" .. avg .. ")")
+    H.expect((u.count["base:Deaf"] or 0) * 3 < (u.count["base:Smoker"] or 0), "who: Deaf (12 points) far rarer than Smoker (2) ("
+        .. tostring(u.count["base:Deaf"]) .. " vs " .. tostring(u.count["base:Smoker"]) .. ")")
+    H.expect((u.count["base:Strong"] or 0) < (u.count["base:Graceful"] or 0), "who: Strong rarer than Graceful")
+    H.expect((u.count["mymod:Lucky"] or 0) > 0, "who: a mod's trait is drawn too")
+    local rich = many(600, "base:unemployed", 20)
+    H.expect(rich.traits / rich.n > avg + 1, "who: more free points, more traits (" .. rich.traits / rich.n .. " vs " .. avg .. ")")
+    local c = many(300, "base:carpenter", 0)
+    H.expect(c.noFree == 0 and c.minLeft >= 0, "who: a carpenter always has the free Carpenter trait")
+    local r = many(300, "mymod:ranger", 0)
+    H.expect(r.minLeft >= 0, "who: a profession that costs points is paid for with flaws (lowest " .. r.minLeft .. ")")
+    SandboxVars.NegativeTraitsPenalty = 4
+    local pen = many(300, "mymod:ranger", 0)
+    H.expect(pen.minLeft >= 0, "who: ... also when bad traits give back less (lowest " .. pen.minLeft .. ")")
+    H.expect(T.penalty(1) == 0 and T.penalty(3) == 2, "who: 'all but the first' penalty")
+    SandboxVars.NegativeTraitsPenalty = 2
+    H.expect(T.penalty(2) == 0 and T.penalty(6) == 2, "who: 'one per three' penalty")
+    SandboxVars.NegativeTraitsPenalty = nil
+    H.expect(T.profWeight(T.profById["base:unemployed"]) > T.profWeight(T.profById["base:carpenter"])
+        and T.profWeight(T.profById["mymod:ranger"]) == T.COMMON_OTHER, "who: unemployed most common; a mod's profession gets the default")
+
+    local realWeight = T.weight
+    T.weight = function(t) if t.id == "base:Outdoorsman" then return 1 end return 0 end
+    local pkO = T.draw(T.profById["base:unemployed"])
+    T.weight = realWeight
+    H.expect(pkO.taken["base:Outdoorsman"] and pkO.taken["base:Hiker"], "who: a trait that brings another brings it")
+
+    -- starting skills, the game's rule
+    local lv = T.startLevels(T.profById["base:carpenter"], { "base:Carpenter2", "base:Handy" })
+    H.expect(lv.Woodwork == 5 and lv.Fitness == 5 and lv.Strength == 5, "who: carpenter 3 + free trait 1 + Handy 1 = Carpentry 5; Fitness, Strength 5")
+    lv = T.startLevels(nil, { "base:Athletic", "base:Strong" })
+    H.expect(lv.Fitness == 9 and lv.Strength == 9, "who: Athletic and Strong raise Fitness and Strength")
+    lv = T.startLevels(T.profById["base:fireofficer"], { "base:Unfit" })
+    H.expect(lv.Fitness == 2 and lv.Axe == 1, "who: Unfit lowers Fitness")
+    local big = { boosts = { Woodwork = 20 } }
+    T.byId["base:Fake"] = big
+    lv = T.startLevels(nil, { "base:Fake" })
+    H.expect(lv.Woodwork == 10, "who: never above 10")
+    T.byId["base:Fake"] = nil
+
+    -- a person, made once
+    local realW = T.profWeight
+    T.profWeight = function(p) if p.id == "base:carpenter" then return 1 end return 0 end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 108, 0
+    H.clear()
+    H.expect(T.makePerson(rec) == true and rec.prof == "base:carpenter", "who: a person gets a profession")
+    H.expect(T.has(rec, "base:Carpenter2") and not T.has(rec, "base:Nope"), "who: Traits.has")
+    local wl = HN.Skills.level(rec, "Woodwork")
+    H.expect(wl >= 4 and rec.sk.Woodwork == HN.Skills.costs("Woodwork")[wl], "who: starting Carpentry set as XP, the level's total (" .. wl .. ")")
+    H.expect(rec.kn.Woodwork == 3 and rec.kn.Fitness == 3 and rec.kn.Axe == nil, "who: knacks: the level, at most 3")
+    local okPe = true
+    for _, w in ipairs(T.PERSONALITY) do
+        local v = rec.pe[w]
+        if type(v) ~= "number" or v < 0 or v > 100 then okPe = false end
+    end
+    H.expect(okPe, "who: six personality numbers, 0 to 100")
+    H.expect(H.logged(HN.Store.fullName(rec) .. ": Carpenter; .*; 2 %+ 0 free %- %d+ spent"), "who: one console line says who they are")
+    local snap = rec.prof .. table.concat(rec.tr, ",") .. rec.pe.nerve
+    H.expect(T.makePerson(rec) == false and rec.prof .. table.concat(rec.tr, ",") .. rec.pe.nerve == snap, "who: made once, never again")
+    T.profWeight = realW
+
+    -- personality: same traits, different people; traits lean it
+    local diff, sumPlain, sumBrave = false, 0, 0
+    local first = T.rollPersonality({ "base:Smoker" })
+    for i = 1, 200 do
+        local a = T.rollPersonality({ "base:Smoker" })
+        if a.nerve ~= first.nerve or a.kindness ~= first.kindness then diff = true end
+        sumPlain = sumPlain + a.nerve
+        sumBrave = sumBrave + T.rollPersonality({ "base:Brave" }).nerve
+    end
+    H.expect(diff, "who: two people with the same traits get different personalities")
+    H.expect(sumPlain / 200 > 40 and sumPlain / 200 < 60, "who: most people sit near the middle (" .. sumPlain / 200 .. ")")
+    H.expect(sumBrave / 200 > sumPlain / 200 + 12, "who: Brave leans nerve up (" .. sumBrave / 200 .. " vs " .. sumPlain / 200 .. ")")
+    local hi = T.rollPersonality({ "base:Brave", "base:Brave", "base:Brave", "base:Brave", "base:Brave", "base:Brave" })
+    H.expect(hi.nerve <= 100, "who: never above 100")
+
+    -- spawned in play, shown, saved and loaded
+    H.clear()
+    local sp = HN.spawn()
+    H.expect(sp ~= nil and sp.prof ~= nil and sp.pe ~= nil, "who: a spawned survivor is a person")
+    seconds(2)
+    local nm, rows, about = HN.RT.skillRows(player)
+    H.expect(about ~= nil and #about == 4 and string.find(about[1], "^Profession: ") and string.find(about[3], "^Points: ")
+        and string.find(about[4], "^Personality: nerve %d+"), "who: the test window gets who they are")
+    H.clear()
+    HN.skills()
+    H.expect(H.logged("  Profession: ") and H.logged("  Traits: "), "who: the console list starts with who they are")
+    -- an older survivor, made before professions
+    local old = { id = HN.Store.newId(), first = "Old", last = "Timer", x = 52, y = 108, z = 0, sk = { Woodwork = 30000 } }
+    HN.Store.add(old)
+    local keep = { prof = sp.prof, tr = table.concat(sp.tr, ","), pe = sp.pe.temper, pts = T.pointsText(sp), sk = sp.sk.Fitness }
+    fire("OnSave")
+    disk = serialize(live)
+    live = serialize(disk)
+    H.clear()
+    HN = startSession()
+    T = HN.Traits
+    local back = HN.Store.get(sp.id)
+    H.expect(back.prof == keep.prof and table.concat(back.tr, ",") == keep.tr and back.pe.temper == keep.pe
+        and T.pointsText(back) == keep.pts and back.sk.Fitness == keep.sk, "who: saved and loaded: the same person")
+    local oldBack = HN.Store.get(old.id)
+    H.expect(oldBack.prof ~= nil and H.logged("1 survivors from an older version got a profession"), "who: a survivor from an older version is made once at load")
+    H.expect(oldBack.sk.Woodwork == 30000, "who: ... and keeps XP higher than the start")
+    H.clear()
+    HN = startSession()
+    H.expect(not H.logged("from an older version"), "who: ... only once")
+
+    -- the lists can't be read: said once; survivors are still made, with no profession
+    local ctd = CharacterTraitDefinition
+    CharacterTraitDefinition = nil
+    H.clear()
+    HN = startSession()
+    H.expect(H.count("traits%.readLists failed") == 1, "who: unreadable lists are said once")
+    local sp2 = HN.spawn()
+    H.expect(sp2 ~= nil and sp2.prof == nil and HN.Traits.profName(sp2) == "no profession yet", "who: ... and spawning still works")
+    CharacterTraitDefinition = ctd
+
+    HN.removeAll()
+    traitDefs, profDefs = {}, {}
+    perkList = savedPerks
+    ZombRand = oldRand
+end
+do
+    local ok27, err27 = pcall(section27)
+    H.expect(ok27, "section 27 ran to the end (" .. tostring(err27) .. ")")
 end
 
 H.done()

@@ -15,6 +15,8 @@
 -- Skills (v0.1.56): a list of every skill of the survivor nearest you, with their
 -- level and XP, in your game's language. Click a skill, then "+1 level". The list is
 -- filled when the window opens and on the two skill buttons, never while it is open.
+-- v0.1.58: the list starts with who they are: profession, traits, the points sum and
+-- their personality.
 --
 -- Call rate: OnKeyPressed fires once per key press and returns after one number
 -- compare unless it is our key. A button runs once per click. The window is built
@@ -43,7 +45,7 @@ HN.TestWindow = Win
 Win.DEFAULT_KEY = Keyboard.KEY_K
 Win.COL_W = 230
 Win.PAD = 10
-Win.SKILL_ROWS = 12      -- skill list height, in rows
+Win.SKILL_ROWS = 16      -- skill list height, in rows
 
 -- The changeable key. Shown in Options, Mods tab.
 local keyOption = nil
@@ -78,8 +80,8 @@ Win.ROWS = {
     { "Hearing self-test", "hearTest", sp = true },
     { "Nearest survivor coughs", "cough", sp = true },
     { "Nearest survivor sneezes", "sneeze", sp = true },
-    { head = "Skills of the nearest survivor (list below)" },
-    { "Show skills (and list in console)", "skills", sp = true },
+    { head = "Nearest survivor: who they are and skills (list below)" },
+    { "Show them (and list in console)", "skills", sp = true },
     { "+1 level to the picked skill", "skillUp", sp = true },
     { head = "Nearest survivor: routes" },
     { "Over the nearest low fence", "fence", sp = true },
@@ -161,17 +163,19 @@ function Win:fillSkills(p)
     if list == nil then return nil end
     local keep = self:pickedSkill()
     list:clear()
-    local name, rows = HN.RT.skillRows(p or self.chr)
+    local name, rows, about = HN.RT.skillRows(p or self.chr)
     if name == nil or rows == nil then
         self.skillHead:setName("Skills: no survivor nearby")
         return "No survivor nearby"
     end
-    self.skillHead:setName("Skills: " .. name)
+    self.skillHead:setName("Who and skills: " .. name)
+    about = about or {}
+    for i = 1, #about do list:addItem(about[i], nil) end
     for i = 1, #rows do
         local r = rows[i]
         local it = list:addItem(r.text, r.id)
         it.skillName = r.name
-        if r.id == keep then list.selected = i end
+        if r.id == keep then list.selected = #about + i end
     end
     return name .. ": " .. #rows .. " skills"
 end

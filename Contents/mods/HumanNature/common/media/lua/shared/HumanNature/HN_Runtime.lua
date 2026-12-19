@@ -46,6 +46,10 @@
 --  * Timers (used by the tests): checked each brain pass only while a test is running.
 --  * Skills (HN_Skills, v0.1.56): the game's skill list is read once per world load,
 --    in onGameStart. The skill commands (list, +1 level) run on command only.
+--  * Who they are (HN_Traits, v0.1.58): the trait and profession lists are read once
+--    per world load, in onGameStart. A person (profession, traits, points, starting
+--    skills, personality) is made once per survivor, ever: in spawnNear, or at load
+--    for a record from before v0.1.58.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
@@ -59,6 +63,7 @@ local Sense = require "HumanNature/HN_Sense"
 local Chase = require "HumanNature/HN_Chase"
 local Sound = require "HumanNature/HN_Sound"
 local Skills = require "HumanNature/HN_Skills"
+local Traits = require "HumanNature/HN_Traits"
 
 local RT = {}
 HN.RT = RT
@@ -576,6 +581,13 @@ local function onGameStart()
     RouteMap.reset()
     Skills.reset()
     HN.tryOnce("skills.readList", Skills.readList)
+    HN.tryOnce("traits.readLists", Traits.readLists)
+    -- survivors made before v0.1.58 have no profession yet: made once, now
+    local made = 0
+    for _, rec in pairs(Store.records()) do
+        if rec.prof == nil and HN.tryOnce("traits.makePerson", Traits.makePerson, rec) then made = made + 1 end
+    end
+    if made > 0 then HN.log(made .. " survivors from an older version got a profession, traits and a personality") end
     RT.guard = { wasOpen = false, wasArrived = nil, untilMs = 0 }
     Events.OnTick.Add(onTick)
     HN.log("running (" .. HN.modeName() .. ", debug tools " .. tostring(HN.debug) .. ")")
@@ -618,6 +630,7 @@ function RT.spawnNear(player)
     local rec = { id = Store.newId() }
     Look.newLook(rec)
     Look.newName(rec)
+    HN.tryOnce("traits.makePerson", Traits.makePerson, rec)
     rec.x, rec.y, rec.z = sq:getX(), sq:getY(), sq:getZ()
     rec.born = math.floor(getGameTime():getWorldAgeHours())
     local body = nil
@@ -940,7 +953,8 @@ local function nearestRec(player)
     return Store.get(id), player
 end
 
--- For the test window: the name and one row per skill (see Skills.rows).
+-- For the test window: the name, one row per skill (see Skills.rows), and the lines
+-- saying who they are (Traits.describe).
 function RT.skillRows(player)
     if not RT.active then return nil end
     player = player or getSpecificPlayer(0)
@@ -948,7 +962,7 @@ function RT.skillRows(player)
     local id = RT.nearestRecordWithBody(player:getX(), player:getY())
     if id == nil then return nil end
     local rec = Store.get(id)
-    return Store.fullName(rec), Skills.rows(rec)
+    return Store.fullName(rec), Skills.rows(rec), Traits.describe(rec)
 end
 
 -- Every skill of the nearest survivor, to the console.
@@ -961,6 +975,9 @@ function RT.skillsList(player)
         return
     end
     local rows = Skills.rows(rec)
+    local about = Traits.describe(rec)
+    HN.log(Store.fullName(rec) .. ":")
+    for i = 1, #about do HN.log("  " .. about[i]) end
     HN.log("skills of " .. Store.fullName(rec) .. " (" .. #rows .. "):")
     local group = nil
     for i = 1, #rows do
@@ -969,7 +986,9 @@ function RT.skillsList(player)
             group = r.groupName
             HN.log("  " .. group .. ":")
         end
-        HN.log("    " .. Skills.rowText(r))
+        local knack = ""
+        if rec.kn ~= nil and rec.kn[r.id] ~= nil then knack = "  knack " .. rec.kn[r.id] end
+        HN.log("    " .. Skills.rowText(r) .. knack)
     end
     local kept = Skills.kept(rec)
     for i = 1, #kept do

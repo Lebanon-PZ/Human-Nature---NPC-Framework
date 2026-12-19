@@ -1736,3 +1736,31 @@ The same for the list itself: each entry is read on its own, so one that throws 
 **What went wrong.** My own test expected the wrong top total for Axe, and the code was right. When a new test fails after the fix, check the test's sums before the code.
 
 **Try it.** In the Lua console: `local n = 0/0; print(n == n, n <= 0, n > 0)`. Three times false.
+
+---
+
+## 63. Who they are: a profession, traits and a personality (stage 2, v0.1.58)
+
+**What we built.** Every new survivor is now made the way you make a character. They get a job from the game's list, ordinary jobs more often. They get points from that job plus the world's free points, and they buy traits with them, small traits more often than big ones. Starting skills come from the job and the traits by the game's own rule. On top of that come six hidden personality numbers (nerve, caution, kindness, trust, temper, ambition), so two people with the same traits are still two different people.
+
+**The idea: a weighted draw.** "Mostly ordinary" doesn't need a list of common traits. Each trait gets a weight from its cost: the bigger it is, the smaller the weight. Then one roll picks along the line of weights:
+
+```lua
+local function pick(items, weightFn)
+    local total = 0
+    for i = 1, #items do total = total + weightFn(items[i]) end
+    if total <= 0 then return nil end
+    local r = roll() * total
+    for i = 1, #items do
+        r = r - weightFn(items[i])
+        if r < 0 then return items[i] end
+    end
+    return items[#items]
+end
+```
+
+**Why it works.** Think of every trait as a stretch of road, as long as its weight, laid end to end. The roll is a spot on the road; whichever stretch it lands on is picked. A 2-point trait has a long stretch and a 12-point one a short stretch, so Smoker comes up often and Deaf seldom. A trait from another mod gets its stretch from its cost like any other, so nothing has to be written for it. The same `pick` chooses the profession, with weights from the "how common" table.
+
+**What went wrong.** The test world's dice were a plain counter (1, 2, 3...). Fine for older tests, but here every "random" roll came out tiny, so `pick` always chose the first trait in the list and the "Deaf is rarer" check meant nothing. The test now swaps in a real random stream for this section only. Breaking the code on purpose found a second gap: no test trait brought another trait with it, so skipping that rule passed every test. One was added.
+
+**Try it.** Press K near a survivor: the top of the list says their job, traits, the points sum and their personality. Spawn five and compare. Then in the Lua console: `print(HumanNature.Traits.personality(HumanNature.Store.get("n1"), "nerve"))`. Use the id from `HumanNature.list()`.
