@@ -1037,3 +1037,24 @@ return false
 **What went wrong.** All the new checks passed first time, which proves little. So I broke each rule on purpose, one at a time, and ran the checks again. Twenty-eight of thirty breaks were caught. One of the other two turned out to be a rule the code guards twice, so breaking one guard changed nothing. The last was a real hole: with "survivors take turns" removed, the check still passed, because the first survivor took the zombie and the second had nothing left to look at. A wall in that check fixed it. A check that can't fail isn't checking anything.
 
 **Try it.** Open the test window, make a zombie about 8 tiles behind a standing survivor, facing them, and keep yourself out of its sight (Invisible on). Watch the console for `a zombie notices` and, once it is within 3 tiles, the survivor sprinting off.
+
+## 38. When the game won't tell you, make a steady answer of your own (v0.1.33)
+
+**What we built.** A zombie now notices a survivor as far as it would see you: by the world's Sight setting (Eagle, Normal, Poor, or random), with the game's own sums for dark, rain and fog. Eagle sees 20 tiles, Normal 20 by day and 15 at night, Poor 10.
+
+**The snag.** With a random Sight setting, the game rolls a sight for every zombie and keeps it inside the zombie. A mod can only look at that number in debug mode. In a normal game, asking for it throws an error.
+
+**The idea: a steady answer from something we can read.** Every zombie has an id number, and that we may read. The `%` sign gives the remainder after dividing:
+
+```lua
+if s == 4 then return zombie:getID() % 3 + 1 end
+if s == 5 then return zombie:getID() % 2 + 2 end
+```
+
+`id % 3` is always 0, 1 or 2, so adding 1 gives 1, 2 or 3: Eagle, Normal or Poor, spread evenly, like the game's roll. And the same zombie always gives the same answer, so we never have to store anything for it. It isn't the game's own hidden roll for that zombie, but nobody can see that roll anyway.
+
+**Ask only when it matters.** Reading the id is a call into the game, so it is skipped whenever the answer can't change anything: within 10 tiles every kind of zombie sees you, and with a fixed setting every zombie is the same kind.
+
+**What went wrong.** One old check failed after the change: it counted how often a zombie's facing was read, and the zombie 14 tiles away, which used to be out of range, was now in range and got read once more. The count was right; the check's starting point was stale.
+
+**Try it.** Start a world with Zombie Lore, Sight set to Poor, and another with Eagle. Stand a survivor 15 tiles in front of a zombie in each. Only the Eagle one should give `a zombie notices`.

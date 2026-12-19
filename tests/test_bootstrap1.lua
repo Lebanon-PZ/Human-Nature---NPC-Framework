@@ -249,6 +249,7 @@ local function makeZombie(x, y, z)
         getEmitter = function() return H.java("CharacterSoundEmitter", {
             playSoundImpl = function(_, name) bump("sound:" .. name); return 1 end }) end,
         isFakeDead = function() return false end,
+        getID = function() bump("getID"); return s.id or 0 end,
         pathToSound = function(_, sx, sy, sz) bump("pathToSound"); s.sound = { sx, sy, sz } end,
         isOutside = function() return rooms[key(math.floor(s.x), math.floor(s.y), math.floor(s.z))] == nil end,
         setDressInRandomOutfit = function(_, v) s.dressRandom = v end,
@@ -388,6 +389,7 @@ function getClimateManager()
         getFogIntensity = function() return climate.fog end,
         getRainIntensity = function() return climate.rain end,
         getCloudIntensity = function() return climate.cloud or 0 end,
+        getAmbient = function() return climate.ambient or 1 end,
     })
 end
 function getSpecificPlayer() return player end
@@ -2439,13 +2441,18 @@ end)();
         C.reset(); clearZombies(); H.clear()
         calls.CanSee, calls.dot, calls.pathToSound = 0, 0, 0
         sightBlocked = false
-        S.light = 1
+        climate.day, climate.fog, climate.rain, climate.ambient = 1, 0, 0, 1
+        SandboxVars.ZombieLore = nil
+        calls.getID = 0
         st(body).x, st(body).y = 50.5, 50.5
     end
     local T = 5000000
 
-    H.expect(C.DAY == 10 and C.NIGHT == 6 and C.LOUD == 15 and C.NEAR == 3, "notice numbers match the plan (10, 6, 15, 3)")
-    H.expect(C.LOSE_DIST == 20 and C.LOSE_MS == 10000 and C.PER_SURVIVOR == 8 and C.MAX == 40, "give-up numbers and caps match the plan (20 tiles, 10 s, 8, 40)")
+    H.expect(C.SIGHT == 20 and C.SIGHT_MIN == 10 and C.SIGHT_MAX == 20 and C.EAGLE == 1.75 and C.POOR == 0.35,
+        "zombie sight numbers are the game's own (20 tiles, kept in 10 to 20, Eagle x1.75, Poor x0.35)")
+    H.expect(C.DARK_CUT == 5 and C.RAIN_CUT == 2.5 and C.FOG_CUT == 7, "and so are the cuts for dark, rain and fog (5, 2.5, 7 tiles)")
+    H.expect(C.LOUD == 15 and C.NEAR == 3, "notice numbers match the plan (15 loud, 3 near)")
+    H.expect(C.LOSE_DIST == 25 and C.LOSE_MS == 10000 and C.PER_SURVIVOR == 8 and C.MAX == 40, "give-up numbers and caps (25 tiles, 10 s, 8, 40)")
     H.expect(C.NOTICE_MS == 2000 and C.POINT_MS == 2000 and C.PER_PASS == 20, "rates match the plan (2 s, 2 s, 20 line checks a pass)")
 
     -- in front of the zombie, 8 tiles, by day: noticed
@@ -2478,9 +2485,13 @@ end)();
     pass(due(), T)
     H.expect(C.total() == 0, "zombie on another floor: not noticed")
     fresh()
-    zed(0, -11)
+    zed(0, -21)
     pass(due(), T)
-    H.expect(C.total() == 0 and count("CanSee") == 0, "11 tiles by day: too far, no engine call spent")
+    H.expect(C.total() == 0 and count("CanSee") == 0, "21 tiles by day: past a zombie's sight, no engine call spent on it")
+    fresh()
+    zed(0, -19)
+    pass(due(), T)
+    H.expect(C.total() == 1 and count("getID") == 0, "19 tiles by day, Normal sight: noticed; the zombie's id is never asked for")
 
     -- a zombie that is after a player is never taken
     fresh()
@@ -2488,29 +2499,132 @@ end)();
     pass(due(), T)
     H.expect(C.total() == 0 and count("CanSee") == 0 and count("dot") == 0, "zombie chasing a player: left alone, nothing else asked")
 
-    -- night: 6 tiles
-    H.expect(C.noticeRange(false) == 10, "day: 10 tiles")
-    S.light = S.DARK_MIN
-    H.expect(C.noticeRange(false) == 6 and C.noticeRange(true) == 15, "full night: 6 tiles; a loud survivor 15 either way")
-    S.light = (1 + S.DARK_MIN) / 2
-    H.expect(C.noticeRange(false) == 8, "half light: 8 tiles")
+    -- zombie sight: the game's own sums, for Eagle, Normal and Poor (1, 2, 3)
+    local function sky(day, fog, rain, ambient)
+        climate.day, climate.fog, climate.rain, climate.ambient = day, fog or 0, rain or 0, ambient or 1
+        C.reset(); C.world(T)
+    end
+    local function sights() return C.sightRange(1) .. " " .. C.sightRange(2) .. " " .. C.sightRange(3) end
+    sky(1)
+    H.expect(sights() == "20 20 10", "clear day: Eagle 20, Normal 20, Poor 10 tiles (" .. sights() .. ")")
+    sky(0)
+    H.expect(sights() == "20 15 10", "full night: Eagle 20, Normal 15, Poor 10 (" .. sights() .. ")")
+    sky(1, 1)
+    H.expect(sights() == "20 13 10", "thickest fog: Normal 13 (" .. sights() .. ")")
+    sky(1, 0, 1)
+    H.expect(C.sightRange(2) == 17.5, "heaviest rain: Normal 17.5")
+    sky(1, 1, 1)
+    H.expect(sights() == "18.375 10.5 10", "fog and rain add up: Eagle 18.4, Normal 10.5 (" .. sights() .. ")")
+    sky(0, 0.5)
+    H.expect(C.sightRange(2) == 15, "night with some fog: only the larger cut counts (15)")
+    sky(1, 0, 0, 0.4)
+    H.expect(C.sightRange(2) == 17, "a dark sky by day (ambient light 0.4): Normal 17")
+    -- read every 10 s, not every time
+    sky(1); climate.day = 0
+    C.world(T + 9000)
+    H.expect(C.sightRange(2) == 20, "light and weather are not read again within 10 s")
+    C.world(T + 10000)
+    H.expect(C.sightRange(2) == 15, "and are after 10 s")
+    -- night, Normal sight: 15 tiles
     fresh()
-    S.light = S.DARK_MIN
-    zed(0, -8)
+    climate.day = 0
+    zed(0, -17)
     pass(due(), T)
-    H.expect(C.total() == 0, "night, 8 tiles: not noticed")
-    zed(0, -5.5)
+    H.expect(C.total() == 0, "night, 17 tiles: not noticed")
+    zed(0, -14)
+    pass(due(), T + 2000)
+    H.expect(C.total() == 1, "night, 14 tiles: noticed")
+
+    -- the world's Sight setting
+    fresh()
+    SandboxVars.ZombieLore = { Sight = 3 }
+    zed(0, -12)
     pass(due(), T)
-    H.expect(C.total() == 1, "night, 5.5 tiles: noticed")
+    H.expect(C.total() == 0 and count("CanSee") == 0, "Poor sight: 12 tiles by day is too far")
+    zed(0, -9)
+    pass(due(), T + 2000)
+    H.expect(C.total() == 1, "Poor sight: 9 tiles is noticed")
+    fresh()
+    SandboxVars.ZombieLore = { Sight = 1 }
+    climate.day = 0
+    zed(0, -19)
+    pass(due(), T)
+    H.expect(C.total() == 1 and count("getID") == 0, "Eagle sight: 19 tiles at night is noticed")
+    -- Random between Normal and Poor (the game's usual setting): each zombie its own
+    fresh()
+    SandboxVars.ZombieLore = { Sight = 5 }
+    z = zed(0, -15); st(z).id = 7
+    pass(due(), T)
+    H.expect(C.total() == 0 and count("getID") == 1 and count("CanSee") == 0, "random sight: a Poor zombie at 15 tiles doesn't notice (1 call for its id)")
+    st(z).id = 8
+    pass(due(), T + 2000)
+    H.expect(C.total() == 1, "random sight: a Normal zombie at 15 tiles does")
+    fresh()
+    SandboxVars.ZombieLore = { Sight = 5 }
+    z = zed(0, -9); st(z).id = 7
+    pass(due(), T)
+    H.expect(C.total() == 1 and count("getID") == 0, "random sight, 9 tiles: every kind sees that far, so the id is not asked for")
+    -- a far Poor zombie must not take a place among the nearest 3 from one that can see
+    fresh()
+    SandboxVars.ZombieLore = { Sight = 5 }
+    for i = 1, 3 do st(zed(i - 2, -12)).id = 7 end
+    z = zed(0, -16); st(z).id = 8
+    pass(due(), T)
+    H.expect(C.total() == 1 and C.isChasing(z), "three Poor zombies out of their sight don't crowd out a Normal one behind them")
+    -- which kind: fixed settings need no call; random ones give a steady answer per zombie
+    C.sightSetting = 4
+    z = zed(0, -30)
+    st(z).id = 30; local k1 = C.sightOf(z)
+    st(z).id = 31; local k2 = C.sightOf(z)
+    st(z).id = 32; local k3 = C.sightOf(z)
+    H.expect(k1 == 1 and k2 == 2 and k3 == 3 and C.sightOf(z) == 3, "Random: Eagle, Normal or Poor by the zombie's id, the same every time")
+    C.sightSetting = 5
+    st(z).id = 30; k1 = C.sightOf(z)
+    st(z).id = 31; k2 = C.sightOf(z)
+    H.expect(k1 == 2 and k2 == 3, "Random between Normal and Poor: only those two")
+    calls.getID = 0
+    C.sightSetting = 1; k1 = C.sightOf(z)
+    C.sightSetting = 2; k2 = C.sightOf(z)
+    C.sightSetting = 3; k3 = C.sightOf(z)
+    H.expect(k1 == 1 and k2 == 2 and k3 == 3 and count("getID") == 0, "a fixed setting: that kind, no engine call")
+    -- the place skills and crouching will plug in
+    H.expect(C.stealth(body, rec, {}) == 1, "nothing cuts a zombie's sight of a survivor yet")
+    local realStealth = C.stealth
+    C.stealth = function() return 0.5 end
+    fresh()
+    zed(0, -12)
+    pass(due(), T)
+    H.expect(C.total() == 0, "(the hook works: at half sight, 12 tiles is too far)")
+    zed(0, -9)
+    pass(due(), T + 2000)
+    H.expect(C.total() == 1, "(and 9 tiles is seen)")
+    C.stealth = realStealth
 
     -- running or sprinting is loud: 15 tiles, from any side
     fresh()
     z = zed(0, -14); st(z).fwd = { 0, -1 }
     pass(due(), T)
     H.expect(C.total() == 0, "walking survivor 14 tiles behind a zombie: not noticed")
+    H.expect(count("dot") == 2, "(it was in range: the zombie's facing was read)")
+    calls.dot = 0
     local loud = due(); loud.fleePace = 1
     pass(loud, T)
     H.expect(C.total() == 1 and count("dot") == 0, "running survivor 14 tiles behind a zombie: noticed, facing not read")
+    fresh()
+    z = zed(0, -18); st(z).fwd = { 0, -1 }
+    loud = due(); loud.fleePace = 2
+    pass(loud, T)
+    H.expect(C.total() == 0 and count("dot") == 2, "sprinting 18 tiles behind a zombie: too far to hear, so it must see them, and it faces away")
+    st(z).fwd = { 0, 1 }
+    loud.cNoticeAt = 0
+    pass(loud, T + 2000)
+    H.expect(C.total() == 1, "the same in front of it: seen")
+    fresh()
+    SandboxVars.ZombieLore = { Sight = 3 }
+    z = zed(0, -14); st(z).fwd = { 0, -1 }
+    loud = due(); loud.fleePace = 1
+    pass(loud, T)
+    H.expect(C.total() == 1, "a running survivor is heard at 14 tiles even by a zombie with Poor sight")
 
     -- survivors take turns: of two new ones, one is checked now, one a pass later
     fresh()
@@ -2588,12 +2702,12 @@ end)();
         H.clear()
         return zz2
     end
-    z = chaseOne(); st(z).y = 29.5
+    z = chaseOne(); st(z).y = 24.5
     C.update(T + 1000, bodies)
-    H.expect(C.total() == 0 and H.logged("a zombie loses " .. name .. " %(too far%)") and count("pathToSound") == 0, "survivor 21 tiles off: it gives up")
-    z = chaseOne(); st(z).y = 31.5
+    H.expect(C.total() == 0 and H.logged("a zombie loses " .. name .. " %(too far%)") and count("pathToSound") == 0, "survivor 26 tiles off: it gives up")
+    z = chaseOne(); st(z).y = 26.5
     C.update(T + 1000, bodies)
-    H.expect(C.total() == 1, "19 tiles off: still chasing")
+    H.expect(C.total() == 1, "24 tiles off: still chasing")
     z = chaseOne(); st(z).dead = true
     C.update(T + 1000, bodies)
     H.expect(C.total() == 0 and H.logged("the zombie is gone") and count("pathToSound") == 0, "the zombie died: let go")

@@ -39,24 +39,51 @@
 -- watchdog pass (~1/s) for 12 s: 3 to 7 engine calls a step. One test at a time.
 
 --
--- v0.1.32, step 1 of chasing-plan.md: zombies notice survivors and follow them.
+-- v0.1.32 and v0.1.33, step 1 of chasing-plan.md: zombies notice survivors and follow them.
 -- They never hurt them yet (bites wait until survivors can fight back).
---  * Notice: a zombie on the survivor's floor within 10 tiles by day, sliding to 6
---    at night. Within 3 tiles from any side; further off the survivor must be in
---    front of the zombie. A running or sprinting survivor is noticed at 15 tiles
---    from any side (feet are loud; a stand-in until hearing is built). Always with a
---    clear line. A zombie that is after a player is never taken.
+--  * Notice: a zombie on the survivor's floor, within that zombie's own sight (see
+--    "Zombie sight" below: 10 to 20 tiles). Within 3 tiles from any side; further
+--    off the survivor must be in front of the zombie. A running or sprinting
+--    survivor is noticed at 15 tiles from any side (feet are loud; a stand-in until
+--    hearing is built). Always with a clear line. A zombie that is after a player is
+--    never taken.
 --  * Follow: every 2 s the zombie is pointed at where its survivor is now. It walks,
 --    climbs and thumps doors by itself. It is let go when it dies, goes for a player,
---    the survivor's body goes away, the survivor is over 20 tiles off, or after 10 s
+--    the survivor's body goes away, the survivor is over 25 tiles off, or after 10 s
 --    with no clear line. Letting go = we stop pointing; the game takes it back.
 --  * Caps: 8 zombies per survivor, 40 in all.
+--
+-- Zombie sight (v0.1.33, Joe's call: a zombie sees a survivor as far as it sees a
+-- player, by the world's own Zombie Lore "Sight" setting). Read in the 42.23 jar,
+-- IsoZombie.updateVisionRadius and getVisionRadiusAdjusted:
+--     tiles = 20 - the larger of (darkness x 5) and (rain x 2.5 + fog x 7)
+--     Eagle sight x 1.75, Poor sight x 0.35, then kept between 10 and 20
+--   darkness = 1 - the smaller of daylight and ambient light. Past that distance the
+--   game gives a zombie no chance at all of spotting a player (spottedNew).
+--   So: Eagle 20 tiles day and night. Normal 20 by day, 15 at full night, 13 in the
+--   thickest fog. Poor 10 always.
+--  * The setting is 1 Eagle, 2 Normal, 3 Poor, 4 Random (each zombie one of the
+--    three), 5 Random between Normal and Poor (DoZombieStats). With 4 and 5 the game
+--    rolls a sight for each zombie and keeps it in a field a mod can only read in
+--    debug mode (LuaManager.validateReflectionAccess: "Not in debug"). So for those
+--    two settings we give each zombie a steady sight of our own from its id number:
+--    the same spread as the game's roll, and the same answer every time for the same
+--    zombie, but not the game's own hidden roll for it. Nothing is stored.
+--  * Left out for now: the game's spotting is also a chance per look (higher for
+--    Eagle, lower for Poor); a zombie eating a body sees half as far; hats over the
+--    eyes. Ours is yes or no once every 2 s.
+--  * Not built yet (Joe): a survivor's skills, and crouching behind something low,
+--    will cut how far they are seen. Chase.stealth is the one place for that.
 --
 -- Call rate (step 1): everything rides on the watchdog's one pass a second and the
 -- zombie list HN_Flee already scanned. No new loop.
 --  * Notice: per survivor every 2 s (zombies are slow to notice), half the survivors
 --    on each pass. Plain math over the zombie list, then for the nearest 3 not yet
 --    chasing: 1 to 4 engine calls each. At most 20 line checks a pass for everyone.
+--    With a random Sight setting only: 1 more call (the id) for a zombie between 10
+--    tiles and the furthest sight, and only if it would be among the nearest 3.
+--  * Light, weather and the Sight setting: read once every 10 s for everyone
+--    (4 engine calls). They change slowly.
 --  * Follow: per chasing zombie every 2 s (a survivor moves 2 to 12 tiles in that
 --    time; the zombie corrects as it goes): about 9 engine calls, one of them a line
 --    check. 40 chasing at most, so about 20 zombies handled a second in the worst case.
@@ -65,17 +92,23 @@
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
-local Sense = require "HumanNature/HN_Sense"
 local Flee = require "HumanNature/HN_Flee"
 
 local Chase = {}
 HN.Chase = Chase
 
-Chase.DAY = 10              -- a zombie notices a survivor this far off by day
-Chase.NIGHT = 6             -- ... and this far at full night
-Chase.LOUD = 15             -- ... and a running or sprinting one this far, from any side
+Chase.SIGHT = 20            -- the game's zombie sight in tiles, clear day (IsoZombie)
+Chase.SIGHT_MIN = 10        -- ... never under this
+Chase.SIGHT_MAX = 20        -- ... never over this
+Chase.EAGLE = 1.75          -- Eagle sight: this many times as far
+Chase.POOR = 0.35           -- Poor sight: this share
+Chase.DARK_CUT = 5          -- full darkness takes this many tiles
+Chase.RAIN_CUT = 2.5        -- heaviest rain takes this many tiles ...
+Chase.FOG_CUT = 7           -- ... and thickest fog this many (rain and fog add up)
+Chase.WORLD_MS = 10000      -- light, weather and the Sight setting are read this often
+Chase.LOUD = 15             -- a running or sprinting survivor is noticed this far, from any side
 Chase.NEAR = 3              -- this close, noticed from any side
-Chase.LOSE_DIST = 20        -- survivor further than this: the zombie gives up
+Chase.LOSE_DIST = 25        -- survivor further than this: the zombie gives up (past the furthest sight)
 Chase.LOSE_MS = 10000       -- no clear line for this long: it gives up
 Chase.PER_SURVIVOR = 8      -- zombies after one survivor, at most
 Chase.MAX = 40              -- zombies chasing in all, at most
@@ -229,13 +262,64 @@ function Chase.count(id)
     return n
 end
 
--- How far off a zombie notices a survivor right now. loud = running or sprinting.
--- Plain math on the light HN_Sense already read (once every 10 s, for everyone).
-function Chase.noticeRange(loud)
-    if loud then return Chase.LOUD end
-    local share = (Sense.light - Sense.DARK_MIN) / (1 - Sense.DARK_MIN)
-    if share < 0 then share = 0 elseif share > 1 then share = 1 end
-    return Chase.NIGHT + (Chase.DAY - Chase.NIGHT) * share
+-- Zombie sight right now, in tiles, for each kind: 1 Eagle, 2 Normal, 3 Poor.
+local sightR = { Chase.SIGHT, Chase.SIGHT, Chase.SIGHT_MIN }
+local sightFar, sightSure = Chase.SIGHT, Chase.SIGHT -- furthest and shortest sight any zombie may have
+local sightRandom = false   -- the world gives each zombie a sight of its own
+local worldAt = nil         -- next read (ms)
+Chase.sightSetting = 2      -- the world's Zombie Lore "Sight": 1 to 5
+
+local function clampSight(v)
+    if v < Chase.SIGHT_MIN then return Chase.SIGHT_MIN end
+    if v > Chase.SIGHT_MAX then return Chase.SIGHT_MAX end
+    return v
+end
+
+-- Reads the Sight setting, light and weather and works out the three sights.
+-- Once every WORLD_MS for everyone: 4 engine calls. The game's own sums (see header).
+function Chase.world(now)
+    if worldAt ~= nil and now < worldAt then return end
+    worldAt = now + Chase.WORLD_MS
+    local setting = 2
+    local lore = SandboxVars.ZombieLore
+    if lore ~= nil and type(lore.Sight) == "number" then setting = lore.Sight end
+    Chase.sightSetting = setting
+    local cm = getClimateManager()
+    local light, ambient = cm:getDayLightStrength(), cm:getAmbient()
+    if ambient < light then light = ambient end
+    local cut = (1 - light) * Chase.DARK_CUT
+    local wet = cm:getRainIntensity() * Chase.RAIN_CUT + cm:getFogIntensity() * Chase.FOG_CUT
+    if wet > cut then cut = wet end
+    local base = Chase.SIGHT - cut
+    sightR[1] = clampSight(base * Chase.EAGLE)
+    sightR[2] = clampSight(base)
+    sightR[3] = clampSight(base * Chase.POOR)
+    sightRandom = setting == 4 or setting == 5
+    if setting == 1 then sightFar, sightSure = sightR[1], sightR[1]
+    elseif setting == 3 then sightFar, sightSure = sightR[3], sightR[3]
+    elseif setting == 4 then sightFar, sightSure = sightR[1], sightR[3]
+    elseif setting == 5 then sightFar, sightSure = sightR[2], sightR[3]
+    else sightFar, sightSure = sightR[2], sightR[2] end
+end
+
+-- How far a zombie of this kind sees right now (1 Eagle, 2 Normal, 3 Poor).
+function Chase.sightRange(kind) return sightR[kind] end
+
+-- Which kind of sight this zombie has. A fixed setting: no engine call. A random
+-- setting: 1 call, and a steady answer from the zombie's id number (see header).
+function Chase.sightOf(zombie)
+    local s = Chase.sightSetting
+    if s == 4 then return zombie:getID() % 3 + 1 end
+    if s == 5 then return zombie:getID() % 2 + 2 end
+    if s == 1 or s == 3 then return s end
+    return 2
+end
+
+-- What share of a zombie's sight works on this survivor. Always all of it for now.
+-- This is the one place a survivor's skills, and crouching behind something low,
+-- will plug in once they are built (Joe's call).
+function Chase.stealth(body, rec, st)
+    return 1
 end
 
 local function drop(s, why)
@@ -280,9 +364,17 @@ function Chase.notice(body, rec, st, now)
     if zn == 0 then return end
 
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    Chase.world(now)
     local loud = (st.fleePace or 0) >= 1
-    local r = Chase.noticeRange(loud)
-    local r2 = r * r
+    local share = Chase.stealth(body, rec, st)
+    -- far: no zombie notices past this. sure: every zombie's sight reaches this far.
+    local far, sure, loud2 = sightFar * share, sightSure * share, 0
+    if loud then
+        loud2 = Chase.LOUD * Chase.LOUD
+        if far < Chase.LOUD then far = Chase.LOUD end
+        if sure < Chase.LOUD then sure = Chase.LOUD end
+    end
+    local r2, sure2 = far * far, sure * sure
     local testZombie = nil
     if Chase.test ~= nil then testZombie = Chase.test.zombie end
     local n, want = 0, Chase.PER_NOTICE
@@ -291,15 +383,23 @@ function Chase.notice(body, rec, st, now)
             local dx, dy = x - zx[i], y - zy[i]
             local d2 = dx * dx + dy * dy
             if d2 <= r2 and (n < want or d2 < nD[n]) and slotOf[zo[i]] == nil and zo[i] ~= testZombie then
-                -- keep the nearest few, nearest first
-                local at = n + 1
-                if at > want then at = want end
-                while at > 1 and nD[at - 1] > d2 do
-                    nI[at], nD[at] = nI[at - 1], nD[at - 1]
-                    at = at - 1
+                local inSight = true
+                if sightRandom and d2 > sure2 then
+                    -- each zombie has a sight of its own: is this one's long enough?
+                    local own = sightR[Chase.sightOf(zo[i])] * share
+                    inSight = d2 <= own * own
                 end
-                nI[at], nD[at] = i, d2
-                if n < want then n = n + 1 end
+                if inSight then
+                    -- keep the nearest few, nearest first
+                    local at = n + 1
+                    if at > want then at = want end
+                    while at > 1 and nD[at - 1] > d2 do
+                        nI[at], nD[at] = nI[at - 1], nD[at - 1]
+                        at = at - 1
+                    end
+                    nI[at], nD[at] = i, d2
+                    if n < want then n = n + 1 end
+                end
             end
         end
     end
@@ -315,7 +415,7 @@ function Chase.notice(body, rec, st, now)
         local zombie = zo[i]
         -- never pull a zombie off a player: the game is running that chase
         if zombie:getTarget() == nil then
-            local ok = loud or nD[c] <= near2
+            local ok = nD[c] <= near2 or nD[c] <= loud2 -- (loud2 is 0 for a walking survivor)
             if not ok then
                 -- the survivor must be in front of the zombie (its front half)
                 local fx = zombie:getDotWithForwardDirection(zx[i] + 1, zy[i])
@@ -386,6 +486,7 @@ function Chase.reset()
     for s = 1, Chase.MAX do cZ[s], cId[s], cName[s] = nil, nil, nil end
     slotOf = {}
     total = 0
+    worldAt = nil -- read the Sight setting and the sky again
 end
 
 return Chase

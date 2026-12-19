@@ -5,7 +5,8 @@ Paste this into a new session to restore context. Project: Human Nature, Joe's P
 ## 1. Where we are
 
 - Current version: **v0.1.31**. Everything up to it is committed and **pushed** to GitHub (Joe's OK). One commit waits: this notes file.
-- **Chasing step 1 is built (v0.1.32, 2026-12-18)**: zombies notice and follow survivors, no bites. Built as in section 6. Harness only: 514 of 514. Not yet seen in game. Next: Joe's in-game run, then "seconds until it reaches me" pace and sprinter rules.
+- **Chasing step 1 is built (v0.1.32, 2026-12-18)**: zombies notice and follow survivors, no bites. Built as in section 6. Harness only: 514 of 514. Not yet seen in game. Next: "seconds until it reaches me" pace and sprinter rules.
+- **v0.1.33: zombie sight by the sandbox Sight setting** (Joe's call), replacing 10 by day / 6 at night. Game sums in the `HN_Chase.lua` header. `IsoZombie.sight` is a field: readable only in debug (`getClassFieldVal` throws "Not in debug"), so for settings 4 and 5 sight comes from `zombie:getID()`. Give-up distance is 25 now (Joe hasn't confirmed). Later, not built: skills and crouching behind something low cut how far a survivor is seen; `Chase.stealth` is the hook. Harness: 540 of 540.
 - Tests, from the folder, with `PZ_SKILL=C:/Users/josep/.claude/skills/pz`:
   - `C:\lua51\lua5.1 tests/test_bootstrap1.lua`: 454 of 454 pass.
   - `C:\lua51\lua5.1 tests/test_testwindow.lua`: 71 of 71 pass.
