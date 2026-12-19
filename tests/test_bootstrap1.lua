@@ -2456,7 +2456,7 @@ end)();
         "zombie memory numbers are the game's own (1250, 800, 500, 25, at 48 a second)")
     H.expect(HN.round(C.memoryMs(1) / 100) == 260 and HN.round(C.memoryMs(2) / 100) == 167 and HN.round(C.memoryMs(3) / 100) == 104 and HN.round(C.memoryMs(4) / 100) == 5,
         "that is about 26 s, 17 s, 10 s and half a second")
-    H.expect(C.PER_SURVIVOR == 8 and C.MAX == 40, "caps match the plan (8, 40)")
+    H.expect(C.PER_SURVIVOR == 8 and C.MAX == 40 and C.LOSE_DIST == 80, "caps match the plan (8, 40), and the hard stop is 80 tiles")
     H.expect(C.NOTICE_MS == 2000 and C.POINT_MS == 2000 and C.PER_PASS == 20, "rates match the plan (2 s, 2 s, 20 line checks a pass)")
 
     -- in front of the zombie, 8 tiles, by day: noticed
@@ -2728,6 +2728,19 @@ end)();
     z = chaseOne(); st(z).y = 31.5
     for t = 1000, 31000, 2000 do C.update(T + t, bodies) end
     H.expect(C.total() == 1, "19 tiles off in plain view: never forgotten")
+    -- the hard stop: 80 tiles in a straight line, whatever memory says
+    fresh()
+    SandboxVars.ZombieLore = { Memory = 1 }
+    z = zed(0, -8)
+    pass(due(), T)
+    H.clear()
+    st(z).x, st(z).y = 106.5, 106.5 -- 56 east, 56 south: 79.2 tiles
+    C.update(T + 1000, bodies)
+    H.expect(C.total() == 1, "79 tiles off in a straight line, memory still fresh: still after them")
+    st(z).x, st(z).y = 107.5, 107.5 -- 80.6 tiles
+    C.update(T + 3000, bodies)
+    H.expect(C.total() == 0 and H.logged("a zombie loses " .. name .. " %(too far%)") and not H.logged("it forgot them"),
+        "over 80 tiles off: let go at once, though it has not forgotten")
     -- a running survivor is heard at 15 tiles even past a Poor zombie's sight
     fresh()
     SandboxVars.ZombieLore = { Sight = 3 }

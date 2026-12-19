@@ -39,7 +39,7 @@
 -- watchdog pass (~1/s) for 12 s: 3 to 7 engine calls a step. One test at a time.
 
 --
--- v0.1.32 to v0.1.34, step 1 of chasing-plan.md: zombies notice survivors and follow them.
+-- v0.1.32 to v0.1.35, step 1 of chasing-plan.md: zombies notice survivors and follow them.
 -- They never hurt them yet (bites wait until survivors can fight back).
 --  * Notice: a zombie on the survivor's floor, within that zombie's own sight (see
 --    "Zombie sight" below: 10 to 20 tiles). Within 3 tiles from any side; further
@@ -51,7 +51,8 @@
 --    survivor. While it sees them that is where they are now; once they are out of
 --    its sight it heads for the last spot and waits there. It walks, climbs and
 --    thumps doors by itself. It is let go when it dies, goes for a player, the
---    survivor's body goes away, or its memory runs out (see "Zombie memory" below).
+--    survivor's body goes away, its memory runs out (see "Zombie memory" below), or
+--    the survivor is more than 80 tiles away.
 --    Letting go = we stop pointing; the game takes it back.
 --  * Caps: 8 zombies per survivor, 40 in all.
 --
@@ -87,6 +88,10 @@
 --  * "Senses them" on our side, once every 2 s: within its own sight (or within 15
 --    tiles of a running or sprinting survivor) and a clear line. So a survivor past
 --    a zombie's sight is forgotten in time, however clear the line.
+--  * A hard stop on top (v0.1.35, Joe's call): a zombie more than 80 tiles from its
+--    survivor in a straight line is let go at once, whatever its senses and memory
+--    say. The game has no such rule; it is our safety net, so that no zombie can
+--    stay locked on a survivor for good. Plain math on numbers already read.
 --  * We count real seconds; the game counts game time, which runs faster when the
 --    player speeds the game up. Close enough for now.
 --  * Not built yet (Joe): a survivor's skills, and crouching behind something low,
@@ -127,6 +132,7 @@ Chase.LOUD = 15             -- a running or sprinting survivor is noticed this f
 Chase.NEAR = 3              -- this close, noticed from any side
 Chase.MEMORY = { 1250, 800, 500, 25 } -- the game's zombie memory: Long, Normal, Short, None
 Chase.MEMORY_PER_S = 48     -- ... counted this fast at normal game speed
+Chase.LOSE_DIST = 80        -- hard stop: survivor this far off in a straight line = let go
 Chase.PER_SURVIVOR = 8      -- zombies after one survivor, at most
 Chase.MAX = 40              -- zombies chasing in all, at most
 Chase.NOTICE_MS = 2000      -- each survivor is checked this often
@@ -504,11 +510,14 @@ function Chase.update(now, bodies, states)
                 local sense = sightR[cKind[s]] * Chase.stealth(body, Store.get(cId[s]), st)
                 if st ~= nil and (st.fleePace or 0) >= 1 and sense < Chase.LOUD then sense = Chase.LOUD end
                 if sense < Chase.NEAR then sense = Chase.NEAR end
-                if HN.dist2(zx, zy, bx, by) <= sense * sense and body:CanSee(zombie) == true then
+                local gap2 = HN.dist2(zx, zy, bx, by)
+                if gap2 <= sense * sense and body:CanSee(zombie) == true then
                     cSeen[s] = now
                     cLX[s], cLY[s], cLZ[s] = bx, by, body:getZ()
                 end
-                if now - cSeen[s] >= cMem[s] then
+                if gap2 > Chase.LOSE_DIST * Chase.LOSE_DIST then
+                    drop(s, "too far") -- the safety net: never locked on for good
+                elseif now - cSeen[s] >= cMem[s] then
                     drop(s, "it forgot them")
                 else
                     -- head for where it last sensed them (while it senses them: where they are)

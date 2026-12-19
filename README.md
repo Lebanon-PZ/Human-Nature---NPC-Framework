@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.34)
+# Human Nature: Bootstrap 2 (v0.1.35)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -51,7 +51,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.34`
+- Loaded: `[HumanNature] loaded v0.1.35`
+- Hard stop (v0.1.35): a zombie more than 80 tiles from its survivor in a straight line is let go at once, whatever its memory says: `a zombie loses <name> (too far)`. A safety net so no zombie stays locked on for good. Plain math, no new calls.
 - Zombie memory (v0.1.34): a zombie no longer gives up by distance or after a fixed 10 s. As in the game (42.23), it counts the time since it last sensed its survivor and lets go when that passes its memory, by the world's Zombie Lore Memory setting: Long about 26 s, Normal 17 s, Short 10 s, None half a second (1250, 800, 500, 25 at 48 a second). "Sensed" = within its own sight (or within 15 tiles of a running survivor) with a clear line, checked every 2 s. Out of its senses it walks to the spot where it last sensed them and waits there. Line: `a zombie loses <name> (it forgot them)`. Random Memory settings: a steady memory per zombie from its id, as with sight.
 - Zombie sight (v0.1.33): a zombie notices a survivor as far as it would see a player, by the world's Zombie Lore Sight setting and the game's own sums (42.23): 20 tiles less the larger of darkness x 5 and rain x 2.5 + fog x 7; Eagle x 1.75, Poor x 0.35; kept between 10 and 20. So Eagle 20, Normal 20 by day and 15 at night, Poor 10. With a random Sight setting each zombie gets a steady sight of its own from its id (the game's own roll per zombie can only be read in debug mode). This replaces the 10 by day / 6 at night of v0.1.32. (The 25-tile give-up of this version was replaced by memory in v0.1.34.) Light, weather and the setting are read once every 10 s for everyone.
 - Zombies follow survivors (v0.1.32, chasing step 1; no bites yet): `a zombie notices <name>, N tiles away` and `a zombie loses <name> (too far / out of sight too long / it went for a player / the zombie is gone / they are gone)`. Notice: same floor, clear line, within the zombie's sight (see v0.1.33), survivor in front of the zombie or within 3 tiles; a running or sprinting survivor at 15 tiles from any side. Followed by pointing the zombie at the survivor every 2 s. Given up after 10 s with no clear line or past 20 tiles. At most 8 per survivor, 40 in all. Call rate: per survivor every 2 s and per chasing zombie every 2 s, on the watchdog pass; at most 20 notice line checks a pass. Harness-tested only so far.

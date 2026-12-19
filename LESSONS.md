@@ -1083,3 +1083,22 @@ if now - cSeen[s] >= cMem[s] then
 **What went wrong.** Nothing broke this time, so I broke it myself: fourteen rules changed one at a time, and the checks caught every one.
 
 **Try it.** Let a zombie notice a survivor, then send the survivor round a building. Count the seconds until `a zombie loses ... (it forgot them)`. Then try a world with Memory set to Long.
+
+## 40. A safety net under the clever rule (v0.1.35)
+
+**What we built.** One extra rule: a zombie more than 80 tiles from its survivor, in a straight line, is let go at once.
+
+**The idea: a backstop.** Memory is the real rule, and it should always end a chase by itself. But "should always" is how bugs get in: one missed case and a zombie follows someone for ever. So under the clever rule sits a blunt one that needs nothing to go right:
+
+```lua
+if gap2 > Chase.LOSE_DIST * Chase.LOSE_DIST then
+    drop(s, "too far") -- the safety net: never locked on for good
+elseif now - cSeen[s] >= cMem[s] then
+    drop(s, "it forgot them")
+```
+
+It is checked first, and it uses a number we had already worked out, so it costs nothing. If you ever see `(too far)` in the console, it tells us the memory rule let one slip, which is worth knowing.
+
+**Why no square root.** `gap2` is the distance squared. Comparing it with 80 x 80 gives the same answer as comparing the distance with 80, without the slower square-root sum. You will see `dist2` all over the mod for this reason.
+
+**Try it.** Open `HN_Chase.lua`, find `Chase.LOSE_DIST = 80`, and think about what 15 would do: zombies with Eagle sight would notice at 20 tiles and be dropped the same moment.
