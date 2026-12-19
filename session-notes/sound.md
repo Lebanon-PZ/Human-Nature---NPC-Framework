@@ -102,7 +102,7 @@ What they do (the baseline; traits plug into `Sound.nerve`, `Sound.dull`, `Sound
 ## 8. Still open
 
 - **Stage 6, voices** (grunt on climbing, "hey" on first seeing a player, a scream, the talk pipe). Needs Joe's call on coughs and sneezes.
-- **Smooth fast-forward**: built in v0.1.55, after these notes (Joe's go-ahead the same day).
+- **Smooth fast-forward**: built in v0.1.55, after these notes (Joe's go-ahead the same day). Joe, in game: works. Coughs and sneezes (v0.1.54) also seen in game: both buttons work, and another survivor heard a cough 30 tiles away as a person.
 - Not yet seen in game: the creeping walk by eye; the group noise test; the horde frame-rate test; a zombie on another floor; a crowd; stopping for a zombie on the way; `hears nothing more`.
 - Not measured: whether the game plays step sound effects for bodies far from the player, and at what cost.
 - Later, with other systems: where to go (an exit, not a dead end), fighting, groups, traits.
