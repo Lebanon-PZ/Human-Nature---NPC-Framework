@@ -5590,7 +5590,7 @@ local function section27()
     -- many people: the creation screen's rules always hold
     local function many(n, profId, free)
         SandboxVars.CharacterFreePoints = free
-        local out = { n = 0, traits = 0, count = {}, minLeft = 99, bothBC = 0, noFree = 0, profs = {} }
+        local out = { n = 0, traits = 0, count = {}, minLeft = 99, bothBC = 0, noFree = 0, profs = {}, half = 0 }
         for _ = 1, n do
             local p = T.profById[profId]
             if p == nil then p = T.profs[ZombRand(#T.profs) + 1] end
@@ -5600,10 +5600,13 @@ local function section27()
             if l < out.minLeft then out.minLeft = l end
             if pk.taken["base:Brave"] and pk.taken["base:Cowardly"] then out.bothBC = out.bothBC + 1 end
             if p.id == "base:carpenter" and not pk.taken["base:Carpenter2"] then out.noFree = out.noFree + 1 end
+            local goodSpent = 0
             for _, id in ipairs(pk.ids) do
                 out.count[id] = (out.count[id] or 0) + 1
                 if not T.byId[id].free then out.traits = out.traits + 1 end
+                if not T.byId[id].free and T.byId[id].cost > 0 then goodSpent = goodSpent + T.byId[id].cost end
             end
+            if goodSpent * 2 >= goodSpent + l then out.half = out.half + 1 end
         end
         SandboxVars.CharacterFreePoints = nil
         return out
@@ -5617,6 +5620,8 @@ local function section27()
     H.expect((u.count["mymod:Lucky"] or 0) > 0, "who: a mod's trait is drawn too")
     local rich = many(600, "base:unemployed", 20)
     H.expect(rich.traits / rich.n > avg + 1, "who: more free points, more traits (" .. rich.traits / rich.n .. " vs " .. avg .. ")")
+    H.expect(rich.half / rich.n >= 0.85 and rich.half < rich.n, "who: most spend at least half their points, a few stop sooner ("
+        .. rich.half .. " of " .. rich.n .. ")")
     -- the last point no longer always goes on the one 1-point trait (Joe's game,
     -- v0.1.58: Speed Demon on 4 people in 5)
     -- a soft lean to the job (v0.1.60)
@@ -5683,7 +5688,10 @@ local function section27()
     H.expect(T.has(rec, "base:Carpenter2") and not T.has(rec, "base:Nope"), "who: Traits.has")
     local wl = HN.Skills.level(rec, "Woodwork")
     H.expect(wl >= 4 and rec.sk.Woodwork == HN.Skills.costs("Woodwork")[wl], "who: starting Carpentry set as XP, the level's total (" .. wl .. ")")
-    H.expect(rec.kn.Woodwork == 3 and rec.kn.Fitness == 3 and rec.kn.Axe == nil, "who: knacks: the level, at most 3")
+    local fl = HN.Skills.level(rec, "Fitness") -- 5, unless a drawn trait moved it
+    local fk = nil
+    if fl > 0 then fk = math.min(3, fl) end
+    H.expect(rec.kn.Woodwork == 3 and rec.kn.Fitness == fk and rec.kn.Axe == nil, "who: knacks: the level, at most 3 (Fitness " .. fl .. ")")
     local okPe = true
     for _, w in ipairs(T.PERSONALITY) do
         local v = rec.pe[w]

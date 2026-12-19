@@ -104,8 +104,11 @@ Traits.JOB_LEAN = {
     burglar = { inconspicuous = 3, conspicuous = 1 / 3 },
 }
 
--- Some people stop before every point is spent, as some players do.
-Traits.STOP_CHANCE = 10        -- in 100, before each good trait
+-- Some people stop before every point is spent, as some players do. Joe, v0.1.61:
+-- "randomized but slightly weighted to at least half": before half the points they
+-- have to spend are spent, the chance to stop is much smaller.
+Traits.STOP_CHANCE = 10        -- in 100, before each good trait, once half is spent
+Traits.STOP_CHANCE_EARLY = 2   -- in 100, before each good trait, before that
 -- Some people have a flaw or two whatever their points (a few in 100 each time).
 Traits.FLAW_CHANCE = 30        -- in 100, asked again after each flaw taken
 Traits.MISSES = 3              -- good traits drawn in a row that don't fit: they stop
@@ -373,9 +376,12 @@ function Traits.draw(prof)
     --    more than is left is a miss, and a few misses in a row end it
     n = 0
     local misses = 0
+    local budget = left(pk)
     while left(pk) > 0 and n < Traits.MAX_DRAWS do
         n = n + 1
-        if ZombRand(100) < Traits.STOP_CHANCE then break end
+        local stop = Traits.STOP_CHANCE
+        if left(pk) * 2 > budget then stop = Traits.STOP_CHANCE_EARLY end
+        if ZombRand(100) < stop then break end
         local t = pick(candidates(pk, true), weight)
         if t == nil then break end
         if t.cost <= left(pk) then

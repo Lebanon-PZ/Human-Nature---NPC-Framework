@@ -1813,3 +1813,25 @@ if down then w = w / Traits.LEAN end
 **What went wrong.** Nothing broke, but the first simulation looked as if the lean did nothing: carpenters had Handy 9 times in 100, and so did unemployed people. The two were being compared unfairly. Unemployed people have more points, so they buy more traits of every kind. Comparing each job with and without the lean showed the real effect (Handy 4 to 9 in 100). The test now gives both the same points.
 
 **Try it.** Spawn a few survivors, press K by each, and see whether the traits fit the job more often than not.
+
+---
+
+## 66. Usually at least half (when to stop buying, v0.1.61)
+
+**What we changed.** Marcie in Joe's test bought one trait and kept 19 points. Survivors still stop buying at random, but now they nearly always spend at least half their points first.
+
+**The idea: a chance that changes with the situation.** Before, every trait came with the same 1 in 10 chance to stop. Now the chance is small (2 in 100) until half the points are gone, then back to 1 in 10:
+
+```lua
+local stop = Traits.STOP_CHANCE
+if left(pk) * 2 > budget then stop = Traits.STOP_CHANCE_EARLY end
+if ZombRand(100) < stop then break end
+```
+
+`budget` is what they had to spend when buying started. `left(pk) * 2 > budget` reads "more than half is still left" without dividing.
+
+**Why it works.** Small chances add up. With 1 in 10 per trait, the chance of stopping somewhere in the first four traits is about 1 in 3, which is why big leftovers were common. With 2 in 100 it is under 1 in 10.
+
+**What went wrong.** A test that had passed for days broke: "a carpenter's Fitness knack is 3". The change used the dice one more time, so the test carpenter now drew Unfit, and Unfit lowers Fitness. The test was wrong, not the code: it assumed which traits the dice would give. It now works out the right answer from whatever was drawn. A test that depends on dice should check the rule, not one outcome.
+
+**Try it.** Spawn a few survivors and read their points line in the console: `... = N left`. Most should be small now.
