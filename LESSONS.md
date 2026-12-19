@@ -1788,3 +1788,28 @@ end
 **How we found it.** A small script made 3000 people with the game's real trait costs (read from the game's own trait file) and counted. Before: Speed Demon on 42 in 100. After: the most common trait on about 8 in 100. A new test checks that the 1-point trait is no more common than other small ones, and it fails on the old code.
 
 **Try it.** Spawn ten survivors and press K by each. Count how often the same trait shows up.
+
+---
+
+## 65. A carpenter is more often Handy (trait lean, v0.1.60)
+
+**What we built.** Traits now lean softly toward a survivor's job. A police officer is more often Brave, a carpenter more often Handy, a fitness instructor seldom Unfit. Any trait can still turn up with any job.
+
+**The idea: let the data say what goes together.** We didn't write a list of "carpenter traits". The game already says which skills a job helps and which skills a trait helps. If they share one, the trait is three times as likely:
+
+```lua
+for skill, v in pairs(t.boosts) do
+    local pv = prof.boosts[skill]
+    if pv ~= nil and pv > 0 then
+        if v > 0 then up = true elseif v < 0 then down = true end
+    end
+end
+if up then w = w * Traits.LEAN end
+if down then w = w / Traits.LEAN end
+```
+
+**Why it works.** The weight goes into the same weighted draw as before (lesson 63), so "three times as likely" just means a longer stretch of road for that trait. Because it reads the game's own lists, a job or trait from another mod leans the same way with nothing written for it. A short hand list covers the few traits with no skill to compare, like Brave.
+
+**What went wrong.** Nothing broke, but the first simulation looked as if the lean did nothing: carpenters had Handy 9 times in 100, and so did unemployed people. The two were being compared unfairly. Unemployed people have more points, so they buy more traits of every kind. Comparing each job with and without the lean showed the real effect (Handy 4 to 9 in 100). The test now gives both the same points.
+
+**Try it.** Spawn a few survivors, press K by each, and see whether the traits fit the job more often than not.

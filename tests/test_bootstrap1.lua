@@ -5619,6 +5619,19 @@ local function section27()
     H.expect(rich.traits / rich.n > avg + 1, "who: more free points, more traits (" .. rich.traits / rich.n .. " vs " .. avg .. ")")
     -- the last point no longer always goes on the one 1-point trait (Joe's game,
     -- v0.1.58: Speed Demon on 4 people in 5)
+    -- a soft lean to the job (v0.1.60)
+    local P = T.profById
+    H.expect(T.weight(T.byId["base:Handy"], P["base:carpenter"]) == 3, "who: a trait sharing a skill with the job is 3 times as likely (Handy, carpenter)")
+    H.expect(math.abs(T.weight(T.byId["base:Unfit"], P["base:fireofficer"]) - 1 / 3) < 1e-9, "who: one lowering a job skill a third as likely (Unfit, fire officer)")
+    H.expect(T.weight(T.byId["base:Handy"], P["base:unemployed"]) == 1 and T.weight(T.byId["base:Handy"], nil) == 1, "who: no lean with no matching job")
+    H.expect(T.weight(T.byId["base:Brave"], P["base:fireofficer"]) == 3 and math.abs(T.weight(T.byId["base:Cowardly"], P["base:fireofficer"]) - 1 / 3) < 1e-9,
+        "who: the hand list leans traits with no skill to read (Brave for a fire officer)")
+    local carp = many(600, "base:carpenter", 10)
+    local unem = many(600, "base:unemployed", 4) -- the same 12 points to spend
+    H.expect((carp.count["base:Handy"] or 0) > 1.5 * (unem.count["base:Handy"] or 0), "who: carpenters are Handy more often ("
+        .. tostring(carp.count["base:Handy"]) .. " vs " .. tostring(unem.count["base:Handy"]) .. " in 600)")
+    H.expect((carp.count["base:Brave"] or 0) > 0 and (carp.count["base:Smoker"] or 0) > 0, "who: ... and still get any other trait")
+
     local good, goodN = 0, 0
     for _, t in ipairs(T.list) do
         if t.cost > 1 and t.cost <= 4 and not t.free then good = good + (u.count[t.id] or 0); goodN = goodN + 1 end

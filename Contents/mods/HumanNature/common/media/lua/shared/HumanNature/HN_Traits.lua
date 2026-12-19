@@ -19,6 +19,13 @@
 --     always went on the one 1-point trait and Speed Demon was on 4 people in 5.
 --     Traits from mods are drawn like any other, cost their points and give their
 --     skill boosts (call 6).
+--     v0.1.60, a soft lean to the job (Joe: "traits should follow a soft pattern on
+--     the profession"): a trait that boosts a skill the job boosts is Traits.LEAN
+--     times as likely (a police officer is more often a Marksman); one that lowers
+--     such a skill is that much less likely (a fitness instructor is seldom Unfit).
+--     Read from the game's own boost lists, so mod jobs and mod traits lean too.
+--     Traits.JOB_LEAN adds a few the boost lists can't show (Brave for police).
+--     Nothing is ruled out: every trait can still come up with every job.
 --  4. Starting skills, by the game's own rule (IsoGameCharacter.applyTraits, 42.23
 --     jar): Fitness and Strength start at 5; each boost from the profession and every
 --     trait is added; the level is kept between 0 and 10; XP is set to that level's
@@ -82,6 +89,20 @@ Traits.COMMON = {
     fitnessinstructor = 2, burglar = 2, rancher = 2, veteran = 2, smither = 1,
 }
 Traits.COMMON_OTHER = 3
+
+-- The lean to the job (v0.1.60). LEAN: how much more likely a trait that shares a
+-- skill with the job is. JOB_LEAN: by job, then trait (ends of ids, lower case), for
+-- traits with no skill boost to read; above 1 more likely, below 1 less.
+Traits.LEAN = 3
+local BRAVE_JOB = { brave = 3, cowardly = 1 / 3, hemophobic = 1 / 3 }
+Traits.JOB_LEAN = {
+    policeofficer = BRAVE_JOB, fireofficer = BRAVE_JOB, securityguard = BRAVE_JOB,
+    veteran = BRAVE_JOB, parkranger = BRAVE_JOB,
+    doctor = { hemophobic = 1 / 6, fasthealer = 2 },
+    nurse = { hemophobic = 1 / 6 },
+    fitnessinstructor = { obese = 1 / 6, overweight = 1 / 3, smoker = 1 / 3 },
+    burglar = { inconspicuous = 3, conspicuous = 1 / 3 },
+}
 
 -- Some people stop before every point is spent, as some players do.
 Traits.STOP_CHANCE = 10        -- in 100, before each good trait
@@ -206,10 +227,27 @@ end
 -- Hooks: how likely a trait or a profession is
 ---------------------------------------------------------------------------
 
--- How likely a trait is to be drawn. Every trait the same (Joe, v0.1.59: "as
--- randomized as possible"). Kept as a hook: later systems or add-ons can lean it.
-function Traits.weight(t)
-    return 1
+-- How likely a trait is to be drawn for someone with this job (prof may be nil).
+-- 1 for most traits (Joe, v0.1.59: "as randomized as possible"); leaned softly
+-- toward the job (v0.1.60). A hook: later systems or add-ons can lean it more.
+function Traits.weight(t, prof)
+    if prof == nil then return 1 end
+    local w = 1
+    local up, down = false, false
+    for skill, v in pairs(t.boosts) do
+        local pv = prof.boosts[skill]
+        if pv ~= nil and pv > 0 then
+            if v > 0 then up = true elseif v < 0 then down = true end
+        end
+    end
+    if up then w = w * Traits.LEAN end
+    if down then w = w / Traits.LEAN end
+    local hand = Traits.JOB_LEAN[Traits.short(prof.id)]
+    if hand ~= nil then
+        local f = hand[Traits.short(t.id)]
+        if f ~= nil then w = w * f end
+    end
+    return w
 end
 
 function Traits.profWeight(p)
@@ -309,6 +347,7 @@ end
 -- Draws the traits for a profession. Returns the pick (see newPick).
 function Traits.draw(prof)
     local pk = newPick(prof)
+    local function weight(t) return Traits.weight(t, prof) end
     -- 1. what comes with the profession, free
     for i = 1, #prof.grants do
         local t = Traits.byId[prof.grants[i]]
@@ -318,7 +357,7 @@ function Traits.draw(prof)
     local n = 0
     while left(pk) < 0 and n < Traits.MAX_DRAWS do
         n = n + 1
-        local t = pick(candidates(pk, false), Traits.weight)
+        local t = pick(candidates(pk, false), weight)
         if t == nil then break end
         take(pk, t)
     end
@@ -326,7 +365,7 @@ function Traits.draw(prof)
     n = 0
     while ZombRand(100) < Traits.FLAW_CHANCE and n < Traits.MAX_DRAWS do
         n = n + 1
-        local t = pick(candidates(pk, false), Traits.weight)
+        local t = pick(candidates(pk, false), weight)
         if t == nil then break end
         take(pk, t)
     end
@@ -337,7 +376,7 @@ function Traits.draw(prof)
     while left(pk) > 0 and n < Traits.MAX_DRAWS do
         n = n + 1
         if ZombRand(100) < Traits.STOP_CHANCE then break end
-        local t = pick(candidates(pk, true), Traits.weight)
+        local t = pick(candidates(pk, true), weight)
         if t == nil then break end
         if t.cost <= left(pk) then
             take(pk, t)
