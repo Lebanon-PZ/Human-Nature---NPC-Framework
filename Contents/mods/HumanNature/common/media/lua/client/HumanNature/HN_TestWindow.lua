@@ -18,6 +18,9 @@
 -- v0.1.58: the list starts with who they are: profession, traits, the points sum and
 -- their personality.
 --
+-- v0.1.67: "Run all checks" at the top runs every self-test in a row on one survivor
+-- and prints one pass/fail list to the console (HN_Checks).
+--
 -- Call rate: OnKeyPressed fires once per key press and returns after one number
 -- compare unless it is our key. A button runs once per click. The window is built
 -- once per session, the first time it is opened; while open, the game draws it like
@@ -32,6 +35,7 @@
 require "HumanNature/HN_Core"
 require "HumanNature/HN_Runtime"
 require "HumanNature/HN_Tests"
+require "HumanNature/HN_Checks"
 require "ISUI/ISCollapsableWindow"
 require "ISUI/ISButton"
 require "ISUI/ISLabel"
@@ -63,6 +67,8 @@ end
 -- The rows: a heading, or a button { title, id }. sp = single player only, like the
 -- old right-click menu. Two buttons sit side by side.
 Win.ROWS = {
+    { head = "Everything at once (about a minute, list in the console)" },
+    { "Run all checks", "checkAll", sp = true },
     { head = "Survivors" },
     { "Spawn a survivor near me", "spawn", sp = true },
     { "Remove all survivors", "removeAll", sp = true },
@@ -103,6 +109,7 @@ Win.ROWS = {
 
 -- What each button does. Runs once per click. Returns the status line, or nil.
 Win.ACTIONS = {
+    checkAll = function(win, p) return HN.Checks.start(p) end,
     spawn = function(win, p) HN.RT.spawnNear(p) end,
     removeAll = function() HN.RT.removeAll() end,
     list = function() HN.RT.list() return "Survivor list is in the console" end,

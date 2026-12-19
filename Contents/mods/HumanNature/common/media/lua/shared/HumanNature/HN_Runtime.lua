@@ -618,18 +618,10 @@ function RT.say(player, text)
     end
 end
 
--- Spawn one survivor 2-4 tiles from the player and send them through the nearest
--- closed door within 8 tiles, or to a spot 4-6 tiles away if there is no door.
-function RT.spawnNear(player)
-    if not needActive() then return nil end
-    player = player or getSpecificPlayer(0)
-    if player == nil then return nil end
-    local x, y, z = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
-    local sq = Body.findFreeSquare(x, y, z, 2, 4)
-    if sq == nil then
-        RT.say(player, "Human Nature: no free spot 2-4 tiles away")
-        return nil
-    end
+-- A new person standing on a square: who they are, then their body. While the Spawn
+-- Selector settles there is no body yet (it is built then). Returns rec, body, or
+-- nil when the body could not be built. On command only (spawn button, all checks).
+function RT.newPerson(sq)
     local rec = { id = Store.newId() }
     Look.newLook(rec)
     Look.newName(rec)
@@ -642,6 +634,23 @@ function RT.spawnNear(player)
         if body == nil then return nil end
     end
     Store.add(rec)
+    return rec, body
+end
+
+-- Spawn one survivor 2-4 tiles from the player and send them through the nearest
+-- closed door within 8 tiles, or to a spot 4-6 tiles away if there is no door.
+function RT.spawnNear(player)
+    if not needActive() then return nil end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return nil end
+    local x, y, z = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
+    local sq = Body.findFreeSquare(x, y, z, 2, 4)
+    if sq == nil then
+        RT.say(player, "Human Nature: no free spot 2-4 tiles away")
+        return nil
+    end
+    local rec, body = RT.newPerson(sq)
+    if rec == nil then return nil end
     local st = RT.walkState(rec.id)
     local gx, gy, dx, dy, nx, ny = Walk.findDoorRoute(rec.x, rec.y, rec.z, 8)
     local route

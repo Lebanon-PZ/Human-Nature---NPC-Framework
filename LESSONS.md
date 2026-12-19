@@ -1932,3 +1932,29 @@ The light, the weather and the time of day are the game's, right now. So the Nig
 **What went wrong.** The first version said Night Vision must see at least 14 tiles. That is true in clear weather, but rain and fog cut everyone's sight, Night Vision too, so a rainy night would have shown a false FAIL. The check now allows for the weather, the same way the sight code does.
 
 **Try it.** Click it once by day and once at night, and compare the last line.
+
+---
+
+## 72. One button, many tests, one list (Run all checks, v0.1.67)
+
+**What we built.** Test window, top button "Run all checks" (or `HumanNature.checkAll()` in the console). One press runs every self-test we have on one survivor: sight, zombies, hearing, learning, ears and eyes, then the 12-second chase and noise tests, then a walk through the nearest door. About a minute later the console gets one list: `PASS`, `FAIL` or `NOT RUN` per check, and a total over your head. If no survivor stands 8 to 15 tiles away, it makes one where you can see them. The noise test gets two zombies made behind the survivor, and they are removed when it ends.
+
+**The idea: a chain of timers, each step tried by itself.** Some tests answer at once, some take 12 seconds. Nothing in Lua can "wait 12 seconds" without freezing the game, so each step ends by booking the next one on a timer. The booking goes through one small function that also guards the step:
+
+```lua
+local function later(r, secs, fn)
+    RT.after(secs, function()
+        if Checks.run ~= r then return end
+        if not alive(r) then finish(r, "the survivor's body went away") return end
+        local ok, err = pcall(fn, r)
+        if not ok then add(r, "ERROR", r.stage, tostring(err)); finish(r, "an earlier check broke") end
+    end)
+end
+```
+
+`pcall` runs a function and catches its error instead of letting it stop everything. The table `r` carries the run along: who is being tested, the results so far, the zombies it made. Each step writes its result into `r` and books the next step. The last one prints the list.
+
+**What went wrong.** Two things. First, the chase test puts its zombie 8 tiles in front of the survivor. With you standing 10 tiles in front of them, that zombie would start right next to you and come for you, not them. So the run turns the survivor away from you first. Second, while testing it on the PC, a debug loop printed every console line it found. But printing adds a console line, so the loop never reached the end and Lua ran out of memory. Reading a list while adding to it is a classic trap.
+
+**Try it.** Press K, then "Run all checks", stand still, and after about a minute open console.txt and look for `RUN ALL CHECKS`.
+

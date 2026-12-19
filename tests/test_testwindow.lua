@@ -142,6 +142,10 @@ HN.RT.skillUp = function(id, p) bump("skillUp", id, p); skillLv[id] = skillLv[id
 HN.Tests = { testA = function(...) bump("testA", ...) end, testB = function(...) bump("testB", ...) end, testC = function() bump("testC") end }
 package.loaded["HumanNature/HN_Runtime"] = HN.RT
 package.loaded["HumanNature/HN_Tests"] = HN.Tests
+-- Run all checks (v0.1.67)
+checksAnswer = "All checks running: about a minute, the list goes to the console"
+HN.Checks = { start = function(p) bump("checkAll", p); return checksAnswer end }
+package.loaded["HumanNature/HN_Checks"] = HN.Checks
 
 H.player = H.java("IsoPlayer", { getPlayerNum = function() return 0 end })
 local Win = require "HumanNature/HN_TestWindow"
@@ -184,7 +188,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 29, "29 buttons (" .. rows .. ")")
+H.expect(rows == 30, "30 buttons (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -266,6 +270,16 @@ H.expect(nL == 1 and lastL[2] == H.player, "'Learning self-test' runs it for the
 click(w.buttons.senseTest)
 local nS, lastS = called("senseTest")
 H.expect(nS == 1 and lastS[2] == H.player, "'Ears and eyes self-test' runs it for the player")
+
+-- run all checks (v0.1.67)
+H.expect(Win.ROWS[2][2] == "checkAll" and Win.ROWS[1].head ~= nil, "'Run all checks' is the first button, under its own heading")
+click(w.buttons.checkAll)
+local nA, lastA = called("checkAll")
+H.expect(nA == 1 and lastA[2] == H.player, "'Run all checks' starts them for the player")
+H.expect(w.status.name == "Last: " .. checksAnswer, "and the status line says what it answered (" .. tostring(w.status.name) .. ")")
+checksAnswer = "All checks are already running"
+click(w.buttons.checkAll)
+H.expect(w.status.name == "Last: All checks are already running", "pressed again while running: the status line says so")
 
 -- pick a tile ---------------------------------------------------------------------
 calls = {}

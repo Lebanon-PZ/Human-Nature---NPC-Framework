@@ -109,6 +109,7 @@ local function square(x, y, z)
         end,
         isWindowTo = function() return false end,
         isSolid = function() return solids[k] == true end,
+        isCouldSee = function() bump("isCouldSee"); return not sightBlocked end, -- (v0.1.67: all checks)
         isSolidTrans = function() return false end,
         isHoppableTo = function() return false end,
         RecalcAllWithNeighbours = function() bump("RecalcAllWithNeighbours") end,
@@ -509,6 +510,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Skills"] = nil -- (not in MODS: older copies have no such file)
     package.loaded["HumanNature/HN_Traits"] = nil
     package.loaded["HumanNature/HN_Learn"] = nil
+    package.loaded["HumanNature/HN_Checks"] = nil
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     fire("OnInitGlobalModData", false)
@@ -6253,6 +6255,157 @@ end
 do
     local ok31, err31 = pcall(section31)
     H.expect(ok31, "section 31 ran to the end (" .. tostring(err31) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 32. Run all checks (v0.1.67): one press runs every self-test on one survivor and
+-- prints one pass/fail list
+---------------------------------------------------------------------------
+local function section32()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(50.5, 110.5)
+    climate.day = 1
+    sightBlocked = false
+    HN = startSession()
+    local okReq, Ch = pcall(require, "HumanNature/HN_Checks")
+    H.expect(okReq and type(Ch) == "table" and HN.checkAll ~= nil, "all checks: the module loads (" .. tostring(Ch) .. ")")
+    if not okReq then return end
+    local px, py = 50.5, 110.5
+    local function d(ax, ay, bx2, by2) return math.sqrt((ax - bx2) ^ 2 + (ay - by2) ^ 2) end
+    -- what a self-test's last line means
+    H.expect(Ch.verdict("ZOMBIE TEST: 12 of 12 OK") == "PASS", "verdict: all steps ok is PASS")
+    H.expect(Ch.verdict("LEARN TEST: 4 of 6 OK (Tom Hale)") == "FAIL", "verdict: some steps ok is FAIL")
+    H.expect(Ch.verdict("SIGHT TEST not run: stand 8 to 15 tiles") == "NOT RUN", "verdict: not run is NOT RUN")
+    H.expect(Ch.verdict(nil) == "ERROR", "verdict: no answer at all is ERROR")
+    -- the fake world can't walk a zombie by itself: the test does it for the engine
+    local chaseZ, chaseFrom, noiseMade, survivorAt, noiseLeft = nil, nil, {}, nil, false
+    local function drive(r)
+        if r == nil then return end
+        local bx, by = r.body:getX(), r.body:getY()
+        local t = HN.Chase.test
+        if t ~= nil then
+            if chaseZ == nil then chaseZ, chaseFrom, survivorAt = t.zombie, { st(t.zombie).x, st(t.zombie).y }, { bx, by } end
+            local zs = st(t.zombie)
+            local dx, dy = bx - zs.x, by - zs.y
+            local len = math.sqrt(dx * dx + dy * dy)
+            if len > 1 then zs.x, zs.y = zs.x + dx / len * 0.5, zs.y + dy / len * 0.5 end
+        end
+        if HN.Sound.test ~= nil then
+            for i = 1, #r.made do
+                local zs = st(r.made[i])
+                if noiseMade[i] == nil then noiseMade[i] = { z = r.made[i], x = zs.x, y = zs.y } end
+                local dx, dy = bx - zs.x, by - zs.y
+                local len = math.sqrt(dx * dx + dy * dy)
+                if len > 2 then zs.x, zs.y = zs.x + dx / len * 0.3, zs.y + dy / len * 0.3 end
+            end
+        end
+        if r.stage == "walking and doors" and r.gx ~= nil then
+            for i = 1, #noiseMade do
+                if noiseMade[i].z:getCurrentSquare() ~= nil then noiseLeft = true end
+            end
+            st(r.body).x, st(r.body).y = r.gx + 0.5, r.gy + 0.5 -- the engine walks them there
+        end
+    end
+    local function runAll(limit, each)
+        for _ = 1, limit do
+            local r = HN.Checks.run
+            if r == nil then return end
+            drive(r)
+            if each ~= nil then each(r) end
+            seconds(1)
+        end
+    end
+
+    -- no survivor anywhere: one is made 9 to 12 tiles away, on ground you can see
+    calls.isCouldSee = 0
+    H.clear()
+    local said = HN.checkAll()
+    local r = HN.Checks.run
+    local n0 = HN.Store.count()
+    H.expect(r ~= nil and n0 == 1 and string.find(said, "running", 1, true) ~= nil, "no survivor near: one is made and the checks start")
+    local d0 = r and d(r.body:getX(), r.body:getY(), px, py) or 0
+    H.expect(d0 >= 8.5 and d0 <= 12.5 and count("isCouldSee") >= 1, "made " .. HN.round(d0) .. " tiles away, where you can see")
+    H.expect(r ~= nil and r.rec.goalX == nil, "and they stand still (no walk order)")
+    H.expect(HN.checkAll() == "All checks are already running" and HN.Store.count() == 1, "pressed again: already running, nobody new")
+    H.expect(not H.logged("sight test 1"), "nothing is checked at once (a new body settles first)")
+    runAll(120)
+    H.expect(HN.Checks.run == nil, "the run ends by itself")
+    -- the list
+    H.expect(H.count("==== RUN ALL CHECKS: start") == 1 and H.count("==== END OF CHECKS ====") == 1, "one start line and one end line")
+    H.expect(H.logged("==== RUN ALL CHECKS: 7 passed, 2 failed, 0 not run %(" .. r.name .. ", Human Nature "),
+        "the summary: 7 passed, 2 failed, nothing left out")
+    for _, stage in ipairs(Ch.STAGES) do
+        H.expect(H.count("%u[%u ]+ +" .. stage:gsub("%-", "%%-") .. ": ") == 1, "one list line for '" .. stage .. "'")
+    end
+    H.expect(H.logged("FAIL     game data: missing: the trait list, the job list"), "game data: a list that wasn't read is a FAIL that names it")
+    H.expect(H.logged("PASS     sight self%-test: SIGHT TEST: 14 of 14 OK"), "sight: the survivor was turned to face you and it passes")
+    H.expect(H.logged("PASS     zombie self%-test: ZOMBIE TEST: 12 of 12 OK"), "zombie self-test: PASS")
+    H.expect(H.logged("PASS     hearing self%-test: HEARING TEST: 16 of 16 OK"), "hearing self-test: PASS")
+    H.expect(H.logged("FAIL     learning self%-test: LEARN TEST: 4 of 6 OK"), "learning: 4 of 6 is a FAIL (no Sprinting skill in this world)")
+    H.expect(H.logged("PASS     ears and eyes self%-test: SENSES TEST: 5 of 5 OK"), "ears and eyes: PASS")
+    H.expect(H.logged("PASS     chase test: CHASE TEST OK"), "chase test: PASS when its zombie walked to them")
+    H.expect(H.logged("PASS     noise test: NOISE TEST OK: 2 of 2"), "noise test: PASS when the zombies came")
+    H.expect(H.logged("PASS     walking and doors: " .. r.name .. " arrived to "), "walking: PASS on arrival")
+    H.expect(H.logged("%-        needs %(hunger, thirst, tiredness%): not built yet"), "needs: listed as not built yet")
+    H.expect(H.logged("sight test 1 ok") and H.logged("learn test 1 FAIL"), "each test's own lines are in the console too")
+    H.expect(H.logged("All checks: 7 passed, 2 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
+    -- the chase zombie started on the far side of the survivor, not between you
+    H.expect(chaseZ ~= nil and d(chaseFrom[1], chaseFrom[2], px, py) > d(survivorAt[1], survivorAt[2], px, py) + 4,
+        "chase test: they were turned away from you, so its zombie started beyond them")
+    -- the noise test's zombies: two, behind the survivor, gone afterwards
+    H.expect(#noiseMade == 2, "noise test: two zombies were made for it (" .. #noiseMade .. ")")
+    local behind, gone = true, true
+    for i = 1, #noiseMade do
+        if d(noiseMade[i].x, noiseMade[i].y, px, py) < d0 + 6 then behind = false end
+        if noiseMade[i].z:getCurrentSquare() ~= nil then gone = false end
+    end
+    H.expect(behind and gone and H.logged("all checks: removed 2 test zombie%(s%)"), "they stood behind the survivor, and were removed after")
+    H.expect(not noiseLeft, "they were gone before the walk began (nothing for the survivor to flee from)")
+
+    -- that survivor now stands still 8-15 tiles away: used again, nobody new
+    local first = r
+    st(first.body).x, st(first.body).y = 50.5, 100.5 -- 10 tiles north of you
+    first.rec.goalX = nil
+    local realLearn = HN.Learn.selfTest
+    HN.Learn.selfTest = function() error("learning broke") end
+    H.clear()
+    HN.checkAll()
+    r = HN.Checks.run
+    H.expect(r ~= nil and r.id == first.id and HN.Store.count() == 1, "a survivor standing 8 to 15 tiles away is used; no new one")
+    seconds(3) -- the quick checks run; then their body goes away
+    HN.Learn.selfTest = realLearn
+    H.expect(H.logged("learning broke"), "(the broken test's error is in the console)")
+    HN.removeAll()
+    runAll(30)
+    H.expect(HN.Checks.run == nil, "body gone: the run ends")
+    H.expect(H.logged("ERROR    learning self%-test: the test itself broke"), "a broken self-test is an ERROR line")
+    H.expect(H.logged("PASS     ears and eyes self%-test"), "and the checks after it still ran")
+    H.expect(H.logged("NOT RUN  chase test: the survivor's body went away") and H.logged("NOT RUN  walking and doors: the survivor's body went away"),
+        "the checks not done yet say NOT RUN and why")
+    H.expect(H.logged("RUN ALL CHECKS: 4 passed, 2 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
+
+    -- a survivor 10 tiles away who is walking is not used; and with nowhere to put a
+    -- new one you can see: says so, makes nobody
+    local walker = HN.RT.newPerson(square(50, 100, 0))
+    walker.goalX, walker.goalY, walker.goalZ = 50, 90, 0
+    sightBlocked = true
+    H.clear()
+    HN.checkAll()
+    H.expect(HN.Checks.run == nil and HN.Store.count() == 1 and H.logged("All checks not run: no open ground 9 to 12 tiles away that you can see"),
+        "a walking survivor is not used; no ground you can see: not run, and why")
+    sightBlocked = false
+    -- not running in this world
+    HN.RT.active = false
+    H.clear()
+    HN.checkAll()
+    H.expect(HN.Checks.run == nil and H.logged("All checks not run: Human Nature is not running"), "mod not running: says so")
+    HN.RT.active = true
+    HN.removeAll()
+end
+do
+    local ok32, err32 = pcall(section32)
+    H.expect(ok32, "section 32 ran to the end (" .. tostring(err32) .. ")")
 end
 
 H.done()
