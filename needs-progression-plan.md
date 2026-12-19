@@ -400,6 +400,12 @@ Keen Hearing, Hard of Hearing and Deaf on what survivors hear. Eagle Eyed, Short
 
 ### Stage 6: breath, fitness and speed
 
+**Built in v0.1.70** (`HN_Breath.lua`, read by `Flee.maxPace`). Joe's call 4, 2026-12-19: yes, like a player, Fitness decides how long. Read from the 42.23 jar (`IsoPlayer.updateEndurance`, `getPacingMod`, `getPathSpeed`, `IsoGameCharacter.getRecoveryMod`, `defines.lua`):
+- Per frame x `getMultiplier()` (48 a second at x1): running 0.000052, sprinting 0.000455, x the build (1.4; Overweight 2.9; Athletic 0.8) x 2.3 x the Fitness pace (0.9 at Fitness 0 down to 0.43 at 10) x 0.5 x the lungs (0.7; Asthmatic 1). Fresh to High Exertion by sprinting: 23 s at Fitness 0, 34 s at 5, 47 s at 10.
+- Back up standing still: 0.000031 x Endurance Regen (Very Fast 1.8 .. Very Slow 0.4) x the Fitness recovery (0.7 at 0, 1.2 at 5, 1.6 at 10; Obese x0.4, Overweight x0.7, Very Underweight x0.7, Emaciated x0.3) x (1 - tiredness x 0.85). Walking: a quarter of that x (1 - tiredness), but from High Exertion walking costs 0.000052 / 7 a frame.
+- The Endurance moodle: under 0.75, 0.5, 0.25, 0.1. A player slows (x0.95, 0.9, 0.8, 0.6). A survivor's body moves by its animation, so the stand-in is the pace: no sprint from High Exertion, a walk from Excessive Exertion. Setting the body's speed is still not proven.
+- Left out: Heavy Load, body heat, sitting, food. Tiredness still uses full breath for its own rate (stage 8): breath changes in seconds, tiredness is worked out from the time.
+
 The moodle part, with its first need: breath, the Endurance moodle, the sprint and run limit, recovery, and the traits that change them. Run speed by Sprinting, if a body can be made to take it.
 
 **Test in game:** Fitness 0: a fleeing survivor sprints a few seconds, drops to a run, then a walk: `<name> is Out of Breath`. Fitness 10: they keep going far longer. Stand still: breath comes back.
@@ -495,7 +501,7 @@ Written so a new session, or another model, can pick this up with no memory of t
 - Stage 8: the game's exact rates for hunger, thirst and tiredness, and the figure for each eating and sleeping trait. (Read in v0.1.68; see stage 8.)
 - Stage 8: how often the game's once-a-minute event fires while the player sleeps.
 - Stage 9: showing the game's own words for a moodle level ("Very Hungry") from Lua.
-- Stage 6: that a body's speed can be changed. `setSpeedMod` exists, but a zombie body moves by its animation. If it can't, Sprinting sets how long a sprint can be held instead.
+- Stage 6 (v0.1.70 uses the pace instead): that a body's speed can be changed. `setSpeedMod` exists, but a zombie body moves by its animation. If it can't, Sprinting sets how long a sprint can be held instead.
 
 ## Joe's calls, decided 2026-12-18 (stage 2)
 
@@ -510,5 +516,5 @@ Written so a new session, or another model, can pick this up with no memory of t
 
 Each pick follows the rule above: what a player gets.
 3. **How fast they learn.** My pick: exactly a player's rate, following the world's XP setting.
-4. **A sprint limit now.** You said earlier: no limit until survivors have stats like a player's. Fitness is that stat. My pick: yes, in stage 6.
+4. **A sprint limit now.** Decided 2026-12-19: yes, like a player, Fitness decides how long (built in v0.1.70).
 5. **Zombies spotting sneakers.** A player is spotted by a chance roll. Ours is yes-or-no by range today, and you set the roll aside until skills existed. My pick: bring the game's roll in at stage 4.

@@ -46,8 +46,9 @@
 --    So sprint always eases to a run first, never straight to a walk, and a zombie
 --    hovering at the edge of a band can't make the pace flicker.
 --    The whole choice is two small functions, Flee.paceFor (which pace the situation
---    asks for) and Flee.canSprint (may this survivor sprint right now: always yes
---    today). Tiredness will plug into canSprint when survivors get stats.
+--    asks for) and Flee.maxPace (the fastest they can keep up: since v0.1.70 their
+--    breath, HN_Breath.lua: no sprint from High Exertion, a walk from Excessive
+--    Exertion, and slower at once when it runs out on the way).
 --  * Jumped from behind: a zombie first felt within 3 tiles means a sprint at once.
 --  * Sprinting starts a new flee spot at once if the last one is over a second old,
 --    so they don't keep heading for a spot the zombie has cut off.
@@ -92,6 +93,7 @@ local Body = require "HumanNature/HN_Body"
 local Walk = require "HumanNature/HN_Walk"
 local Sense = require "HumanNature/HN_Sense"
 local Panic = require "HumanNature/HN_Panic"
+local Breath = require "HumanNature/HN_Breath"
 
 local Flee = {}
 HN.Flee = Flee
@@ -462,17 +464,32 @@ function Flee.paceFor(best2, sides, cur, k)
     return want
 end
 
--- May this survivor sprint right now? Always yes for now. This is the one place
--- tiredness will be asked once survivors have stats (Joe's call: no limit until then).
+-- The fastest pace this survivor can keep up now: 2 sprint, 1 run, 0 walk (v0.1.70:
+-- their breath, see HN_Breath.lua; before, always 2).
+function Flee.maxPace(body, rec, st)
+    return Breath.maxPace(st)
+end
+
+-- May this survivor sprint right now?
 function Flee.canSprint(body, rec, st)
-    return true
+    return Flee.maxPace(body, rec, st) >= 2
 end
 
 -- Set the pace. Up at once; down one step at a time, after PACE_DOWN_MS of the
 -- slower pace being right. Returns true when the pace just went up.
 local function pace(body, rec, st, now, want)
     local cur = st.fleePace or 0
-    if want >= 2 and not Flee.canSprint(body, rec, st) then want = 1 end
+    local max = Flee.maxPace(body, rec, st)
+    if want > max then want = max end
+    if cur > max then
+        -- out of breath on the way: slower at once, not after PACE_DOWN_MS
+        st.fleePace, st.paceDownAt = max, nil
+        HN.tryOnce("flee.pace", Body.setPace, body, max)
+        local how = "a walk"
+        if max == 1 then how = "a run" end
+        HN.log(Store.fullName(rec) .. " is out of breath and slows to " .. how)
+        return false
+    end
     if want > cur then
         st.fleePace, st.paceDownAt = want, nil
         HN.tryOnce("flee.pace", Body.setPace, body, want)
@@ -549,6 +566,7 @@ function Flee.reset(st)
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeTurn, st.fleePAt = nil, nil
     Panic.reset(st)
+    Breath.reset(st)
     local k = st.zk
     if k ~= nil then
         for s = 1, Flee.SPOTS do k.t[s] = nil end

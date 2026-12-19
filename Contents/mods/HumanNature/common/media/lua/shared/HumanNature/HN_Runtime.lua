@@ -70,6 +70,15 @@ local Learn = require "HumanNature/HN_Learn"
 local Moods = require "HumanNature/HN_Moods"
 local Needs = require "HumanNature/HN_Needs"
 local Panic = require "HumanNature/HN_Panic"
+local Breath = require "HumanNature/HN_Breath"
+
+-- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
+-- since v0.1.70, breath. Both plain math on the pace that check already found.
+local learnHook = Sound.stepHook
+Sound.stepHook = function(body, rec, st, kind, now, x, y, z)
+    if learnHook ~= nil then learnHook(body, rec, st, kind, now, x, y, z) end
+    HN.tryOnce("breath.steps", Breath.steps, body, rec, st, kind, now)
+end
 
 local RT = {}
 HN.RT = RT
@@ -1034,7 +1043,7 @@ function RT.skillRows(player)
     local rec = Store.get(id)
     local about = Traits.describe(rec)
     local needs = HN.tryOnce("needs.describe", Needs.describe, rec)
-    if needs ~= nil then about[#about + 1] = needs .. ", " .. Panic.describe(RT.walkState(id)) end
+    if needs ~= nil then about[#about + 1] = needs .. ", " .. Panic.describe(RT.walkState(id)) .. ", " .. Breath.describe(RT.walkState(id)) end
     return Store.fullName(rec), Skills.rows(rec), about
 end
 
@@ -1211,6 +1220,30 @@ function RT.frighten(player)
     return text
 end
 
+-- Wind the nearest survivor (debug, on command only): breath to 0.2, Excessive
+-- Exertion. It comes back by itself, at the game's rate, once they stand still.
+function RT.winded(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return nil end
+    local st = RT.walkState(rec.id)
+    Breath.set(rec, st, 0.2)
+    local text = Store.fullName(rec) .. ": " .. Breath.describe(st)
+    RT.say(player, text)
+    return text
+end
+
+-- Breath self-test (on command only): see Breath.selfTest.
+function RT.breathTest(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local lines = HN.tryOnce("breath.selfTest", Breath.selfTest, RT.bodies[rec.id], rec, RT.walkState(rec.id))
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- Panic self-test (on command only): see Panic.selfTest.
 function RT.panicTest(player)
     local rec
@@ -1292,6 +1325,10 @@ HN.needsTest = function() RT.needsTest(getSpecificPlayer(0)) end
 -- HumanNature.panicTest() runs the panic self-test.
 HN.frighten = function() return RT.frighten(getSpecificPlayer(0)) end
 HN.panicTest = function() RT.panicTest(getSpecificPlayer(0)) end
+-- Breath: HumanNature.winded() sets the nearest survivor's breath to 20 (Excessive
+-- Exertion); HumanNature.breathTest() runs the breath self-test.
+HN.winded = function() return RT.winded(getSpecificPlayer(0)) end
+HN.breathTest = function() RT.breathTest(getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)
 

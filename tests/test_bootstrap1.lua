@@ -517,6 +517,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Needs"] = nil
     package.loaded["HumanNature/HN_Moods"] = nil
     package.loaded["HumanNature/HN_Panic"] = nil
+    package.loaded["HumanNature/HN_Breath"] = nil
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     fire("OnInitGlobalModData", false)
@@ -2395,13 +2396,13 @@ end
     st(zw).y = 60.5
     seconds(4)
     H.expect(V.HNRun == false and V.HNSprint == false, "zombie at 10 tiles: eases to a walk")
-    -- the tiredness hook: a survivor who may not sprint runs instead
-    local realCan = F.canSprint
-    F.canSprint = function() return false end
+    -- the breath hook (v0.1.70): a survivor who may not sprint runs instead
+    local realMax = F.maxPace
+    F.maxPace = function() return 1 end
     st(zw).y = 53.5
     seconds(2)
-    H.expect(V.HNRun == true and V.HNSprint ~= true, "may not sprint (the hook tiredness will use): runs instead")
-    F.canSprint = realCan
+    H.expect(V.HNRun == true and V.HNSprint ~= true, "may not sprint (out of breath): runs instead")
+    F.maxPace = realMax
     seconds(2)
     H.expect(V.HNSprint == true, "hook says yes again: sprints")
     -- zombie gone: down one step at a time
@@ -6339,8 +6340,8 @@ local function section32()
     H.expect(HN.Checks.run == nil, "the run ends by itself")
     -- the list
     H.expect(H.count("==== RUN ALL CHECKS: start") == 1 and H.count("==== END OF CHECKS ====") == 1, "one start line and one end line")
-    H.expect(H.logged("==== RUN ALL CHECKS: 9 passed, 2 failed, 0 not run %(" .. r.name .. ", Human Nature "),
-        "the summary: 9 passed, 2 failed, nothing left out")
+    H.expect(H.logged("==== RUN ALL CHECKS: 10 passed, 2 failed, 0 not run %(" .. r.name .. ", Human Nature "),
+        "the summary: 10 passed, 2 failed, nothing left out")
     for _, stage in ipairs(Ch.STAGES) do
         H.expect(H.count("%u[%u ]+ +" .. stage:gsub("%-", "%%-") .. ": ") == 1, "one list line for '" .. stage .. "'")
     end
@@ -6355,9 +6356,10 @@ local function section32()
     H.expect(H.logged("PASS     walking and doors: " .. r.name .. " arrived to "), "walking: PASS on arrival")
     H.expect(H.logged("PASS     needs self%-test: NEEDS TEST: 7 of 7 OK"), "needs self-test: PASS (v0.1.68)")
     H.expect(H.logged("PASS     panic self%-test: PANIC TEST: 6 of 6 OK"), "panic self-test: PASS (v0.1.69)")
-    H.expect(H.logged("%-        breath: not built yet"), "breath: listed as not built yet")
+    H.expect(H.logged("PASS     breath self%-test: BREATH TEST: 7 of 7 OK"), "breath self-test: PASS (v0.1.70)")
+    H.expect(not H.logged("not built yet"), "nothing is listed as not built any more")
     H.expect(H.logged("sight test 1 ok") and H.logged("learn test 1 FAIL"), "each test's own lines are in the console too")
-    H.expect(H.logged("All checks: 9 passed, 2 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
+    H.expect(H.logged("All checks: 10 passed, 2 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
     -- the chase zombie started on the far side of the survivor, not between you
     H.expect(chaseZ ~= nil and d(chaseFrom[1], chaseFrom[2], px, py) > d(survivorAt[1], survivorAt[2], px, py) + 4,
         "chase test: they were turned away from you, so its zombie started beyond them")
@@ -6391,7 +6393,7 @@ local function section32()
     H.expect(H.logged("PASS     ears and eyes self%-test"), "and the checks after it still ran")
     H.expect(H.logged("NOT RUN  chase test: the survivor's body went away") and H.logged("NOT RUN  walking and doors: the survivor's body went away"),
         "the checks not done yet say NOT RUN and why")
-    H.expect(H.logged("RUN ALL CHECKS: 6 passed, 2 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
+    H.expect(H.logged("RUN ALL CHECKS: 7 passed, 2 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
 
     -- a survivor 10 tiles away who is walking is not used; and with nowhere to put a
     -- new one you can see: says so, makes nobody
@@ -6674,6 +6676,136 @@ end
 do
     local ok34, err34 = pcall(section34)
     H.expect(ok34, "section 34 ran to the end (" .. tostring(err34) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 35. Breath (v0.1.70, needs-progression-plan.md stage 6, Joe's call: like a
+-- player, Fitness decides how long): the game's sum, the moodle, the pace limit
+---------------------------------------------------------------------------
+local function section35()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    worldHours = 7.5
+    SandboxVars.EndRegen = nil
+    placePlayer(50.5, 30.5)
+    HN = startSession()
+    local okReq, B = pcall(require, "HumanNature/HN_Breath")
+    H.expect(okReq and type(B) == "table", "breath: the module loads (" .. tostring(B) .. ")")
+    if not okReq then return end
+    local F, Sk = HN.Flee, HN.Skills
+    local function near(a, b, tol) return math.abs(a - b) <= (tol or 1e-6) end
+    -- Fitness by hand (this fake world's skill list has no Fitness costs)
+    local fit = {}
+    local realLevel = Sk.level
+    Sk.level = function(r, id) if id == "Fitness" and fit[r.id] ~= nil then return fit[r.id] end return realLevel(r, id) end
+    local function who(trait, f)
+        local c = { id = "w" .. tostring(trait) .. f, first = "Wes", last = "Wind", tr = { trait } }
+        fit[c.id] = f
+        return c
+    end
+    -- the game's sum
+    local f5 = who("none", 5)
+    H.expect(near(B.drain(f5, "sprint"), 0.000455 * 1.4 * 2.3 * 0.6 * 0.5 * 0.7 * 48), "sprint cost a second: the game's per-frame sum x 48 (Fitness 5)")
+    H.expect(near(0.5 / B.drain(who("none", 0), "sprint"), 22.6, 0.1) and near(0.5 / B.drain(f5, "sprint"), 33.9, 0.1) and near(0.5 / B.drain(who("none", 10), "sprint"), 47.3, 0.1),
+        "fresh to High Exertion by sprinting: 23 s at Fitness 0, 34 s at 5, 47 s at 10")
+    H.expect(near(B.drain(f5, "sprint") / B.drain(f5, "run"), 8.75), "running costs 8.75 times less")
+    H.expect(near(B.drain(who("base:athletic", 5), "sprint") / B.drain(f5, "sprint"), 0.8 / 1.4)
+        and near(B.drain(who("base:overweight", 5), "sprint") / B.drain(f5, "sprint"), 2.9 / 1.4)
+        and near(B.drain(who("base:asthmatic", 5), "sprint") / B.drain(f5, "sprint"), 1 / 0.7), "Athletic, Overweight and Asthmatic change the cost as in the game")
+    H.expect(near(B.recovery(f5), 0.000031 * 1.2 * 48) and near(B.recovery(who("base:obese", 5)) / B.recovery(f5), 0.4)
+        and near(B.recovery(who("none", 0)) / B.recovery(f5), 0.7 / 1.2), "getting it back: Fitness 5 x1.2, Fitness 0 x0.7, Obese x0.4")
+    SandboxVars.EndRegen = 1
+    H.expect(near(B.recovery(f5), 0.000031 * 1.2 * 48 * 1.8), "the world's Endurance Regen setting: Very Fast x1.8")
+    SandboxVars.EndRegen = nil
+    -- the moodle and the paces
+    H.expect(B.level(1) == 0 and B.level(0.74) == 1 and B.level(0.5) == 1 and B.level(0.49) == 2 and B.level(0.2) == 3 and B.level(0.05) == 4,
+        "the Endurance lines: under 0.75, 0.5, 0.25, 0.1")
+    H.expect(B.name(1) == "Out of Breath" and B.name(4) == "Exhausted", "in the game's words")
+    H.expect(B.maxPace({ breathLv = 1 }) == 2 and B.maxPace({ breathLv = 2 }) == 1 and B.maxPace({ breathLv = 3 }) == 0,
+        "Out of Breath: still sprints; High Exertion: runs at most; Excessive Exertion: walks")
+    -- every 2 s from the footstep check, through the hook
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    local s = HN.RT.walkState(rec.id)
+    fit[rec.id] = 0
+    H.expect(B.get(s) == 1 and (s.breathLv or 0) == 0, "a new body: fresh")
+    local name = HN.Store.fullName(rec)
+    H.clear()
+    local T = 5000000
+    for t = 0, 24, 2 do HN.Sound.stepHook(body, rec, s, "sprint", T + t * 1000, 50, 50, 0) end
+    H.expect(near(s.breath, 1 - 24 * B.drain(rec, "sprint"), 1e-6), "24 s of sprinting through the footstep hook: the game's cost")
+    H.expect(H.logged(name .. " is Out of Breath") and H.logged(name .. " is High Exertion"), "the console says so as each line is crossed")
+    local low = s.breath
+    HN.Sound.stepHook(body, rec, s, "walk", T + 26000, 50, 50, 0)
+    H.expect(s.breath < low, "from High Exertion, even walking costs breath")
+    s.breath, s.breathLv = 0.6, 1
+    HN.Sound.stepHook(body, rec, s, "walk", T + 28000, 50, 50, 0)
+    H.expect(near(s.breath, 0.6 + 2 * B.recovery(rec) / 4), "under High Exertion, walking gives back a quarter")
+    s.bAt = T + 28000
+    HN.Sound.stepHook(body, rec, s, nil, T + 30000, 50, 50, 0)
+    H.expect(near(s.breath, 0.6 + 2 * B.recovery(rec) / 4 + 2 * B.recovery(rec)), "standing still gives back the full rate")
+    s.bAt = T + 100000
+    HN.Sound.stepHook(body, rec, s, nil, T + 200000, 50, 50, 0)
+    H.expect(near(s.breath, 0.6 + 2 * B.recovery(rec) / 4 + 2 * B.recovery(rec) + 4 * B.recovery(rec)), "a long gap counts as 4 s at most")
+    -- a body built again (out of range and back): they have caught their breath
+    local keepBreath, keepLv = s.breath, s.breathLv
+    s.breath, s.breathLv = 0.3, 2
+    HN.RT.bodies[rec.id] = nil
+    body = HN.RT.buildBody(rec, false)
+    H.expect(B.get(s) == 1 and s.breathLv == 0, "a body built again: fresh, like a survivor with no body")
+    s.breath, s.breathLv = keepBreath, keepLv
+    -- tiredness slows getting it back, read at most once a game minute
+    rec.nd = { at = worldHours * 60, h = 0, t = 0, f = 0.8 }
+    s.bFatAt = nil
+    local r0 = B.perSecond(rec, s, nil, T)
+    H.expect(near(r0, B.recovery(rec) * (1 - 0.8 * 0.85)), "tired: standing gives back x(1 - tiredness x 0.85)")
+    calls.worldAge = 0
+    for i = 1, 5 do B.perSecond(rec, s, nil, T + i * 1000) end
+    H.expect(count("worldAge") == 0, "tiredness is not read again within the minute")
+    rec.nd = nil
+    -- the flee pace obeys it
+    H.clear()
+    s.fleePace = 2
+    s.breath, s.breathLv = 0.3, 2
+    local V = st(body).vars
+    makeZombie(50.5, 52.5, 0)
+    seconds(3)
+    H.expect(V.HNSprint ~= true and H.logged(name .. " is out of breath and slows to a run"), "fleeing, High Exertion: no sprint, and it says why")
+    s.breath, s.breathLv = 0.2, 3
+    seconds(2)
+    H.expect(V.HNRun ~= true and V.HNSprint ~= true and H.logged("slows to a walk"), "Excessive Exertion: a walk")
+    for i = #zombieList, 1, -1 do
+        if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+    end
+    seconds(30)
+    -- the window and the debug button
+    placePlayer(50.5, 52.5)
+    H.clear()
+    HN.winded()
+    H.expect(near(s.breath, 0.2) and H.logged("breath 20 %(Excessive Exertion%)"), "'Wind them': breath 20, Excessive Exertion")
+    local _, _, about = HN.RT.skillRows(getSpecificPlayer(0))
+    H.expect(about ~= nil and string.find(about[#about], ", breath 20 %(Excessive Exertion%)$") ~= nil, "the window shows breath after panic")
+    -- the self-test
+    H.clear()
+    HN.breathTest()
+    H.expect(H.logged("BREATH TEST: 7 of 7 OK"), "breath self-test: 7 of 7 OK")
+    H.expect(H.logged("breath test 7 ok: .*s of sprinting from fresh before they must slow to a run"), "and it says how long this survivor can sprint")
+    local realSprint = B.SPRINT
+    B.SPRINT = 0.0004
+    local lines = B.selfTest(body, rec, s)
+    B.SPRINT = realSprint
+    H.expect(string.find(lines[#lines], "BREATH TEST: 7 of 7", 1, true) == nil, "a wrong number in the sum: the self-test fails it (" .. lines[#lines] .. ")")
+    Sk.level = realLevel
+    HN.removeAll()
+end
+do
+    local ok35, err35 = pcall(section35)
+    H.expect(ok35, "section 35 ran to the end (" .. tostring(err35) .. ")")
 end
 
 H.done()

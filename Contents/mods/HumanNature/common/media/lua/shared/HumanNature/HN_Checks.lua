@@ -2,7 +2,7 @@
 -- (or HumanNature.checkAll() in the Lua console) runs every self-test there is, one
 -- after another, on one survivor, then prints one pass/fail list to the console:
 --
---   ==== RUN ALL CHECKS: 11 passed, 0 failed, 0 not run (Mara Hale, Human Nature 0.1.69) ====
+--   ==== RUN ALL CHECKS: 12 passed, 0 failed, 0 not run (Mara Hale, Human Nature 0.1.70) ====
 --   PASS     sight self-test: SIGHT TEST: 14 of 14 OK
 --   ...
 --   ==== END OF CHECKS ====
@@ -22,20 +22,20 @@
 --   6. ears and eyes test    (RT.senseSelfTest)
 --   7. needs self-test       (Needs.selfTest, v0.1.68): hunger, thirst, tiredness
 --   8. panic self-test       (Panic.selfTest, v0.1.69)
---   9. chase test, 12 s      (Chase.testStart), the survivor turned away from you so
+--   9. breath self-test      (Breath.selfTest, v0.1.70)
+--  10. chase test, 12 s      (Chase.testStart), the survivor turned away from you so
 --                            the zombie starts on the far side
---  10. noise test, 12 s      (Sound.testStart)
---  11. walking and doors     through the nearest closed door within 8 tiles, or to a
+--  11. noise test, 12 s      (Sound.testStart)
+--  12. walking and doors     through the nearest closed door within 8 tiles, or to a
 --                            spot 4 to 6 tiles away when there is none; passes when
 --                            they arrive within 40 s
--- Breath is not built yet and the list says so. The old
--- research tests (A, B, C) are left out: they answer questions, they don't pass or
--- fail.
+-- The old research tests (A, B, C) are left out: they answer questions, they don't
+-- pass or fail.
 --
 -- Each check is tried by itself: one that breaks is an ERROR line and the rest still
 -- run. If the survivor's body goes away, the checks not done yet say NOT RUN.
 --
--- Call rate: on command only. Checks 1-8 run in one go 2 s after the press (a few
+-- Call rate: on command only. Checks 1-9 run in one go 2 s after the press (a few
 -- milliseconds, the same as pressing their own buttons). The rest are spaced with
 -- the real-time timers the other tests use (RT.after, looked at by the brain pass):
 -- while a test waits, one look every 2 s. Nothing runs at all when no check is
@@ -58,6 +58,7 @@ local Traits = require "HumanNature/HN_Traits"
 local Learn = require "HumanNature/HN_Learn"
 local Needs = require "HumanNature/HN_Needs"
 local Panic = require "HumanNature/HN_Panic"
+local Breath = require "HumanNature/HN_Breath"
 local RT = require "HumanNature/HN_Runtime"
 
 local Checks = {}
@@ -75,7 +76,7 @@ Checks.NOISE_ZOMBIES = 2
 
 -- The checks, in the order they run and are listed.
 Checks.STAGES = { "game data", "sight self-test", "zombie self-test", "hearing self-test",
-                  "learning self-test", "ears and eyes self-test", "needs self-test", "panic self-test", "chase test", "noise test",
+                  "learning self-test", "ears and eyes self-test", "needs self-test", "panic self-test", "breath self-test", "chase test", "noise test",
                   "walking and doors" }
 
 Checks.run = nil -- the running checks, or nil
@@ -147,7 +148,6 @@ local function finish(r, why)
         local stage = Checks.STAGES[i]
         out(pad(r.res[stage].word) .. stage .. ": " .. r.res[stage].text)
     end
-    out(pad("-") .. "breath: not built yet")
     out("==== END OF CHECKS ====")
     Checks.run = nil
     RT.say(r.player, "All checks: " .. sum .. " (the list is in the console)")
@@ -364,7 +364,7 @@ local function quick(r)
     else
         add(r, "FAIL", "game data", "missing: " .. table.concat(missing, ", "))
     end
-    -- 2-8. the one-click self-tests, facing you
+    -- 2-9. the one-click self-tests, facing you
     face(r, p:getX(), p:getY())
     selfTest(r, "sight self-test", "sense.selfTest", Sense.selfTest, body, rec, st, p)
     face(r, p:getX(), p:getY())
@@ -374,6 +374,7 @@ local function quick(r)
     selfTest(r, "ears and eyes self-test", "rt.senseTest", RT.senseSelfTest, body, rec, st)
     selfTest(r, "needs self-test", "needs.selfTest", Needs.selfTest, body, rec, st)
     selfTest(r, "panic self-test", "panic.selfTest", Panic.selfTest, body, rec, st, Flee)
+    selfTest(r, "breath self-test", "breath.selfTest", Breath.selfTest, body, rec, st)
     later(r, 1, chaseStart)
 end
 

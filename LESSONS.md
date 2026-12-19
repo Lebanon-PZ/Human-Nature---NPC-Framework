@@ -2010,3 +2010,25 @@ So a coward meeting three zombies and a brave person meeting fifteen act the sam
 
 **Try it.** Spawn a survivor, press K, then "Frighten". Make a zombie about 9 tiles from them. A calm survivor would wait until it came within 7 tiles; a frightened one leaves now.
 
+---
+
+## 75. Borrowing a check that already runs (breath, v0.1.70)
+
+**What we built.** Survivors now run out of breath the way you do. Sprinting uses it up fast, running slowly, and standing still brings it back. Fitness decides how long they last: about 23 seconds of sprinting at Fitness 0, 34 at Fitness 5 and 47 at Fitness 10. Athletic, Overweight, Asthmatic and Obese change it as they do for you. When a fleeing survivor reaches High Exertion they drop to a run, and at Excessive Exertion to a walk. The console says so. The test window has "Wind them" and a breath self-test.
+
+**The idea: a hook.** Something already looked at every survivor every 2 seconds to see how fast they were moving: the footstep noise check. It knows "sprint", "run", "walk" or standing still. So breath doesn't need its own timer. It listens to that check:
+
+```lua
+local learnHook = Sound.stepHook
+Sound.stepHook = function(body, rec, st, kind, now, x, y, z)
+    if learnHook ~= nil then learnHook(body, rec, st, kind, now, x, y, z) end
+    HN.tryOnce("breath.steps", Breath.steps, body, rec, st, kind, now)
+end
+```
+
+A hook is a function stored in a table field, which another file calls at the right moment. Learning was already plugged in there. We keep the old function in `learnHook` and build a new one that calls both. So two systems share one check, and the cost is two sums every 2 seconds.
+
+**What went wrong.** An old test still checked the earlier rule, "may this survivor sprint? always yes". It failed as soon as breath said no. That was right, so it now tests the new rule. Breaking the code on purpose also showed one gap: removing "a rebuilt body starts fresh" broke no test. A new test now builds the body again and checks the breath.
+
+**Try it.** Spawn a survivor, press "Wind them", and watch the list line: breath 20, Excessive Exertion. Leave them standing and press "Show them" now and then: it climbs back at about 1 point every 5 seconds.
+
