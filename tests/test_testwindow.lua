@@ -135,6 +135,7 @@ HN.RT.skillRows = function(p)
 end
 HN.RT.skillsList = function(p) bump("skillsList", p) end
 HN.RT.learnTest = function(p) bump("learnTest", p) end
+HN.RT.senseTest = function(p) bump("senseTest", p) end
 HN.Skills = { debugMult = 1 }
 HN.xp100 = function(on) bump("xp100", on); if on then HN.Skills.debugMult = 100 else HN.Skills.debugMult = 1 end end
 HN.RT.skillUp = function(id, p) bump("skillUp", id, p); skillLv[id] = skillLv[id] + 1; return skillLv[id] end
@@ -183,7 +184,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 28, "28 buttons (" .. rows .. ")")
+H.expect(rows == 29, "29 buttons (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -262,6 +263,9 @@ H.expect(HN.Skills.debugMult == 1 and w.status.name == "Last: XP x100 is off", "
 click(w.buttons.learnTest)
 local nL, lastL = called("learnTest")
 H.expect(nL == 1 and lastL[2] == H.player, "'Learning self-test' runs it for the player")
+click(w.buttons.senseTest)
+local nS, lastS = called("senseTest")
+H.expect(nS == 1 and lastS[2] == H.player, "'Ears and eyes self-test' runs it for the player")
 
 -- pick a tile ---------------------------------------------------------------------
 calls = {}

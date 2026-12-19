@@ -85,6 +85,7 @@ Win.ROWS = {
     { "+1 level to the picked skill", "skillUp", sp = true },
     { "XP x100 on/off (learn fast)", "xp100", sp = true },
     { "Learning self-test", "learnTest", sp = true },
+    { "Ears and eyes self-test", "senseTest", sp = true },
     { head = "Nearest survivor: routes" },
     { "Over the nearest low fence", "fence", sp = true },
     { "Through the nearest window", "window", sp = true },
@@ -135,6 +136,7 @@ Win.ACTIONS = {
         return "XP x100 is off"
     end,
     learnTest = function(win, p) HN.RT.learnTest(p) end,
+    senseTest = function(win, p) HN.RT.senseTest(p) end,
     fence = function(win, p) HN.RT.routeTest("fence", p) end,
     window = function(win, p) HN.RT.routeTest("window", p) end,
     stairs = function(win, p) HN.RT.routeTest("stairs", p) end,

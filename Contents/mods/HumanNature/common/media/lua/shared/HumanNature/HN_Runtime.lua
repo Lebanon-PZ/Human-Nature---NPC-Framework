@@ -1075,6 +1075,93 @@ function RT.skillUp(key, player)
     return lv
 end
 
+-- Ears and eyes self-test (v0.1.66, on command only): checks the stage 5 rules on
+-- scratch copies with each trait, in this world's light right now, then says what
+-- the nearest survivor's own ears and eyes do. Nothing about them changes. Returns
+-- lines; the last is the summary. A few dozen table reads and 2 game calls.
+function RT.senseSelfTest(body, rec, st)
+    local lines, ok, n = {}, 0, 0
+    local function step(what, fn)
+        n = n + 1
+        local good, res = pcall(fn)
+        if good and res == true then
+            ok = ok + 1
+            lines[#lines + 1] = "senses test " .. n .. " ok: " .. what
+        elseif good then
+            lines[#lines + 1] = "senses test " .. n .. " FAIL: " .. what .. " (" .. tostring(res) .. ")"
+        else
+            lines[#lines + 1] = "senses test " .. n .. " ERROR: " .. what .. " (" .. tostring(res) .. ")"
+        end
+    end
+    local function copy(trait) return { id = "senseTest", tr = { trait } } end
+    local now = HN.now()
+    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local function near(a, b) return math.abs(a - b) < 0.0001 end
+    step("ears: Deaf hears nothing, Hard of Hearing 1/4.5 as far, Keen Hearing as far as anyone", function()
+        local d, h, k, o = Sound.ears(copy("base:deaf")), Sound.ears(copy("base:hardofhearing")), Sound.ears(copy("base:keenhearing")), Sound.ears(copy("none"))
+        if d ~= 0 or not near(h, 1 / 4.5) or k ~= 1 or o ~= 1 then return d .. ", " .. h .. ", " .. k .. ", " .. o end
+        return true
+    end)
+    step("a Deaf copy of " .. Store.fullName(rec) .. " hears nothing right now", function()
+        local share = Sound.dull({}, now, copy("base:deaf"))
+        if share ~= 0 then return "share " .. share end
+        return true
+    end)
+    step("close by from any side: 3.5 tiles, Keen Hearing 6.5, Hard of Hearing 2.5, Deaf 2", function()
+        local a, b, c, d = Flee.feltRange(copy("none")), Flee.feltRange(copy("base:keenhearing")), Flee.feltRange(copy("base:hardofhearing")), Flee.feltRange(copy("base:deaf"))
+        if a ~= 3.5 or b ~= 6.5 or c ~= 2.5 or d ~= 2 then return a .. ", " .. b .. ", " .. c .. ", " .. d end
+        return true
+    end)
+    local day = Sense.day
+    step("view: Eagle Eyed wider by day, Night Vision by night (daylight now " .. HN.round(day * 100) .. " in 100)", function()
+        Sense.setEyes(copy("base:eagleeyed"))
+        local ee = Sense.eyeExtra
+        Sense.setEyes(copy("base:nightvision"))
+        local nv = Sense.eyeExtra
+        Sense.setEyes(copy("none"))
+        local plain = Sense.eyeExtra
+        local wantEE = math.sin(Sense.CONE_WIDEN * day * math.pi / 180)
+        local wantNV = math.sin(Sense.CONE_WIDEN * (1 - day) * math.pi / 180)
+        if plain ~= 0 or not near(ee, wantEE) or not near(nv, wantNV) then return "EE " .. ee .. ", NV " .. nv .. ", plain " .. plain end
+        return true
+    end)
+    local plainR, nvR = 0, 0
+    step("in this light here, Night Vision sees an unlit zombie at least as far, and never under 14 tiles (less in rain and fog)", function()
+        Sense.setEyes(copy("none"))
+        plainR = Sense.spotRange(body, x, y, z, now)
+        Sense.setEyes(copy("base:nightvision"))
+        nvR = Sense.spotRange(body, x, y, z, now)
+        if nvR < plainR - 0.0001 then return "Night Vision " .. nvR .. " < " .. plainR end
+        local floorR = Sense.RANGE * Sense.NV_FLOOR
+        if body:isOutside() == true then floorR = floorR * Sense.weather end
+        if floorR < Sense.MIN_RANGE then floorR = Sense.MIN_RANGE end
+        if nvR < floorR - 0.0001 then return "only " .. nvR .. " (floor " .. floorR .. ")" end
+        return true
+    end)
+    -- what this survivor's own ears and eyes do
+    Sense.setEyes(rec)
+    local own = {}
+    local ears = Sound.ears(rec)
+    if ears == 0 then own[#own + 1] = "deaf" elseif ears < 1 then own[#own + 1] = "hears 1/4.5 as far" end
+    own[#own + 1] = "senses close zombies at " .. Flee.feltRange(rec) .. " tiles"
+    if Sense.eyeExtra > 0 then own[#own + 1] = "sees " .. HN.round(math.asin(Sense.eyeExtra) * 180 / math.pi) .. " degrees further round each side now" end
+    own[#own + 1] = "sees an unlit zombie at " .. HN.round(Sense.spotRange(body, x, y, z, now)) .. " tiles here now (Night Vision: " ..
+        HN.round(nvR) .. ", without: " .. HN.round(plainR) .. ")"
+    lines[#lines + 1] = Store.fullName(rec) .. " (" .. Traits.traitNames(rec) .. "): " .. table.concat(own, "; ")
+    lines[#lines + 1] = "SENSES TEST: " .. ok .. " of " .. n .. " OK (" .. Store.fullName(rec) .. ")"
+    return lines
+end
+
+function RT.senseTest(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local lines = HN.tryOnce("rt.senseTest", RT.senseSelfTest, RT.bodies[rec.id], rec, RT.walkState(rec.id))
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- Learning self-test (on command only): see Learn.selfTest.
 function RT.learnTest(player)
     local rec
@@ -1124,6 +1211,8 @@ HN.skillUp = function(key) return RT.skillUp(key, getSpecificPlayer(0)) end
 -- HumanNature.learnTest() runs the learning self-test on the nearest survivor.
 HN.xp100 = function(on) return Learn.setFast(on ~= false) end
 HN.learnTest = function() RT.learnTest(getSpecificPlayer(0)) end
+-- HumanNature.senseTest(): the ears and eyes self-test on the nearest survivor.
+HN.senseTest = function() RT.senseTest(getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)
 

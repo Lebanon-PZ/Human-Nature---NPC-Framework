@@ -6231,7 +6231,22 @@ local function section31()
     local nv = Se.spotRange(z, 50.5, 40.5, 0, T + 20000)
     H.expect(nv > plain and near(nv, Se.RANGE * Se.NV_FLOOR), "a dark night: Night Vision sees an unlit zombie at " .. HN.round(nv) .. " tiles, others at " .. HN.round(plain))
     Se.setEyes(nil)
+    -- the one-click self-test (v0.1.66), in the dark and by day
+    rec.tr = { "base:nightvision", "base:keenhearing" }
+    st(body).x, st(body).y = 50.5, 50.5
+    placePlayer(50.5, 53.5)
+    H.clear()
+    HN.senseTest()
+    H.expect(H.logged("SENSES TEST: 5 of 5 OK"), "self-test, dark night: 5 of 5 OK")
+    H.expect(H.logged("senses close zombies at 6.5 tiles") and H.logged("sees an unlit zombie at 14 tiles here now"),
+        "self-test: says what this survivor's own ears and eyes do")
     climate.day = 1
+    Se.worldAt = nil
+    Se.world(T + 60000)
+    H.clear()
+    HN.senseTest()
+    H.expect(H.logged("SENSES TEST: 5 of 5 OK"), "self-test, by day: 5 of 5 OK")
+    H.expect(H.count("senses test %d+ ok") == 5, "five lines, each ok")
     Se.worldAt = nil
     HN.removeAll()
 end

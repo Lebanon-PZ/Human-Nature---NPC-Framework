@@ -1913,3 +1913,22 @@ Every sight check after it reads `Sense.eyeNV` and `Sense.eyeExtra`. It works be
 **What went wrong.** Breaking the code on purpose showed a test that passed for the wrong reason. The Eagle Eyed test still passed with the Eagle Eyed code removed. A trace showed why: the test before it had put a zombie behind the survivor, the survivor had fled, and the next test found them still "fleeing". A fleeing survivor glances all round, so they saw the side zombie anyway. The fix was one line in the test: start each case calm. When a test passes with the feature removed, it's testing something else.
 
 **Try it.** Give a survivor Night Vision on a dark night (the self-test or a fresh spawn may have it). Use the flee test: its line says how far they can see an unlit zombie in that light.
+
+---
+
+## 71. A one-click test that uses the real world (ears and eyes self-test, v0.1.66)
+
+**What we built.** Test window, "Ears and eyes self-test" (or `HumanNature.senseTest()` in the console). It checks the stage 5 rules in about a second and says `SENSES TEST: 5 of 5 OK`. Then one line tells you what the nearest survivor's own ears and eyes do right now, for example "senses close zombies at 6.5 tiles; sees an unlit zombie at 14 tiles here now".
+
+**The idea: test on copies, in the real light.** The test never changes the survivor. It makes small scratch copies, one per trait, and asks the same functions the survivors use:
+
+```lua
+local function copy(trait) return { id = "senseTest", tr = { trait } } end
+local d = Sound.ears(copy("base:deaf"))   -- must be 0
+```
+
+The light, the weather and the time of day are the game's, right now. So the Night Vision check runs at whatever darkness your game has when you click, which a harness can't promise.
+
+**What went wrong.** The first version said Night Vision must see at least 14 tiles. That is true in clear weather, but rain and fog cut everyone's sight, Night Vision too, so a rainy night would have shown a false FAIL. The check now allows for the weather, the same way the sight code does.
+
+**Try it.** Click it once by day and once at night, and compare the last line.
