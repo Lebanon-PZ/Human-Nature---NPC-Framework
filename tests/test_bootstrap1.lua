@@ -5562,6 +5562,7 @@ local function section27()
         trait("base:Unfit", "Unfit", -10, { boosts = { Fitness = -4 }, excl = { "base:Athletic" } }),
         trait("base:Carpenter2", "Carpenter", 0, { free = true, boosts = { Woodwork = 1 } }),
         trait("mymod:Lucky", "Lucky", 2),
+        trait("base:SpeedDemon", "Speed Demon", 1),
         trait("base:Outdoorsman", "Outdoorsman", 2, { grants = { "base:Hiker" } }),
         trait("base:Hiker", "Hiker", 0, { free = true }),
     }
@@ -5579,12 +5580,12 @@ local function section27()
     HN = startSession()
     local T = HN.Traits
     H.expect(T ~= nil, "who: the module is loaded")
-    H.expect(H.logged("14 traits and 4 professions found %(2 from mods%)"), "who: the lists are read at game start, mod ones counted")
+    H.expect(H.logged("15 traits and 4 professions found %(2 from mods%)"), "who: the lists are read at game start, mod ones counted")
     H.expect(T.byId["base:Cowardly"].excl["base:Brave"] == true, "who: a trait that can't go with another works both ways")
     H.expect(T.byId["base:Handy"].boosts.Woodwork == 1 and T.profById["base:carpenter"].boosts.Woodwork == 3, "who: skill boosts read as numbers")
     H.expect(T.byId["mymod:Lucky"].mod == true and T.byId["base:Brave"].mod == false, "who: a mod's trait is marked")
-    H.expect(T.weight({ cost = 1 }) > T.weight({ cost = 2 }) and T.weight({ cost = 2 }) > T.weight({ cost = -4 })
-        and T.weight({ cost = 10 }) < T.weight({ cost = 2 }) / 5, "who: the bigger the trait, the rarer")
+    H.expect(T.weight({ cost = 1 }) == T.weight({ cost = 10 }) and T.weight({ cost = -12 }) == T.weight({ cost = 2 }),
+        "who: every trait as likely as any other (v0.1.59)")
 
     -- many people: the creation screen's rules always hold
     local function many(n, profId, free)
@@ -5612,12 +5613,19 @@ local function section27()
     H.expect(u.bothBC == 0, "who: never Brave and Cowardly together")
     local avg = u.traits / u.n
     H.expect(avg >= 1 and avg <= 4, "who: an unemployed person has 1 to 4 traits on average (" .. avg .. ")")
-    H.expect((u.count["base:Deaf"] or 0) * 3 < (u.count["base:Smoker"] or 0), "who: Deaf (12 points) far rarer than Smoker (2) ("
-        .. tostring(u.count["base:Deaf"]) .. " vs " .. tostring(u.count["base:Smoker"]) .. ")")
-    H.expect((u.count["base:Strong"] or 0) < (u.count["base:Graceful"] or 0), "who: Strong rarer than Graceful")
+    H.expect((u.count["base:Deaf"] or 0) > 0 and (u.count["base:Strong"] or 0) > 0, "who: big traits turn up too")
     H.expect((u.count["mymod:Lucky"] or 0) > 0, "who: a mod's trait is drawn too")
     local rich = many(600, "base:unemployed", 20)
     H.expect(rich.traits / rich.n > avg + 1, "who: more free points, more traits (" .. rich.traits / rich.n .. " vs " .. avg .. ")")
+    -- the last point no longer always goes on the one 1-point trait (Joe's game,
+    -- v0.1.58: Speed Demon on 4 people in 5)
+    local good, goodN = 0, 0
+    for _, t in ipairs(T.list) do
+        if t.cost > 1 and t.cost <= 4 and not t.free then good = good + (u.count[t.id] or 0); goodN = goodN + 1 end
+    end
+    local sd = (u.count["base:SpeedDemon"] or 0) / u.n
+    H.expect(sd < 1.5 * (good / goodN) / u.n, "who: the 1-point trait is no more common than other small ones (" .. sd .. " vs "
+        .. (good / goodN) / u.n .. ")")
     local c = many(300, "base:carpenter", 0)
     H.expect(c.noFree == 0 and c.minLeft >= 0, "who: a carpenter always has the free Carpenter trait")
     local r = many(300, "mymod:ranger", 0)

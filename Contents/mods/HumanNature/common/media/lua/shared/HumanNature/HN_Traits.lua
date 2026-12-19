@@ -11,9 +11,14 @@
 --     below 0 at the end, as on the creation screen.
 --  3. Traits drawn from the game's list as far as the points go. A trait that can't
 --     go with one they have is skipped; traits that come with the profession are
---     free and taken first. "Mostly ordinary people" (Joe's call 2): the more points
---     a trait costs or gives back, the rarer it is (Traits.weight). Traits from mods
---     are drawn like any other, cost their points and give their skill boosts (call 6).
+--     free and taken first. Every trait is as likely as any other (Joe, 2026-12-18,
+--     v0.1.59: "as randomized as possible"; this replaces "big traits rarer").
+--     A good trait is drawn from all of them, not only the ones the points still
+--     cover; one that doesn't fit is a miss, and after Traits.MISSES misses in a row
+--     they stop. Before v0.1.59 only affordable ones were drawn, so the last point
+--     always went on the one 1-point trait and Speed Demon was on 4 people in 5.
+--     Traits from mods are drawn like any other, cost their points and give their
+--     skill boosts (call 6).
 --  4. Starting skills, by the game's own rule (IsoGameCharacter.applyTraits, 42.23
 --     jar): Fitness and Strength start at 5; each boost from the profession and every
 --     trait is added; the level is kept between 0 and 10; XP is set to that level's
@@ -82,6 +87,7 @@ Traits.COMMON_OTHER = 3
 Traits.STOP_CHANCE = 10        -- in 100, before each good trait
 -- Some people have a flaw or two whatever their points (a few in 100 each time).
 Traits.FLAW_CHANCE = 30        -- in 100, asked again after each flaw taken
+Traits.MISSES = 3              -- good traits drawn in a row that don't fit: they stop
 Traits.MAX_DRAWS = 30          -- safety cap on every draw loop
 
 -- Personality: the six numbers, and how traits nudge them (by the end of the trait
@@ -200,11 +206,10 @@ end
 -- Hooks: how likely a trait or a profession is
 ---------------------------------------------------------------------------
 
--- Bigger traits are rarer: 1 point 0.8, 2 points 0.5, 4 points 0.2, 6 points 0.1,
--- 10 points 0.04 (Joe's call 2, "mostly ordinary people").
+-- How likely a trait is to be drawn. Every trait the same (Joe, v0.1.59: "as
+-- randomized as possible"). Kept as a hook: later systems or add-ons can lean it.
 function Traits.weight(t)
-    local c = t.cost / 2
-    return 1 / (1 + c * c)
+    return 1
 end
 
 function Traits.profWeight(p)
@@ -284,13 +289,14 @@ local function gain(pk, t)
     return -t.cost - (Traits.penalty(pk.bad + 1) - Traits.penalty(pk.bad))
 end
 
+-- good: every good trait they could still have, whatever it costs (a miss is decided
+-- by the caller). Bad: only those that give points back once the penalty is counted.
 local function candidates(pk, good)
     local out = {}
-    local l = left(pk)
     for i = 1, #Traits.list do
         local t = Traits.list[i]
         if not t.free and not excluded(pk, t) then
-            if good and t.cost > 0 and t.cost <= l then
+            if good and t.cost > 0 then
                 out[#out + 1] = t
             elseif not good and t.cost < 0 and gain(pk, t) > 0 then
                 out[#out + 1] = t
@@ -324,14 +330,22 @@ function Traits.draw(prof)
         if t == nil then break end
         take(pk, t)
     end
-    -- 4. spend the points on good traits, small ones more often
+    -- 4. spend the points on good traits: any of them can come up; one that costs
+    --    more than is left is a miss, and a few misses in a row end it
     n = 0
+    local misses = 0
     while left(pk) > 0 and n < Traits.MAX_DRAWS do
         n = n + 1
         if ZombRand(100) < Traits.STOP_CHANCE then break end
         local t = pick(candidates(pk, true), Traits.weight)
         if t == nil then break end
-        take(pk, t)
+        if t.cost <= left(pk) then
+            take(pk, t)
+            misses = 0
+        else
+            misses = misses + 1
+            if misses >= Traits.MISSES then break end
+        end
     end
     return pk
 end

@@ -1764,3 +1764,27 @@ end
 **What went wrong.** The test world's dice were a plain counter (1, 2, 3...). Fine for older tests, but here every "random" roll came out tiny, so `pick` always chose the first trait in the list and the "Deaf is rarer" check meant nothing. The test now swaps in a real random stream for this section only. Breaking the code on purpose found a second gap: no test trait brought another trait with it, so skipping that rule passed every test. One was added.
 
 **Try it.** Press K near a survivor: the top of the list says their job, traits, the points sum and their personality. Spawn five and compare. Then in the Lua console: `print(HumanNature.Traits.personality(HumanNature.Store.get("n1"), "nerve"))`. Use the id from `HumanNature.list()`.
+
+---
+
+## 64. Why Speed Demon was on everybody (trait draw, v0.1.59)
+
+**What we fixed.** In Joe's first test, 4 survivors in 5 had Speed Demon. Now every trait is as likely as any other, and no single trait turns up on most people.
+
+**The idea: look at what a rule does a thousand times, not once.** Each draw looked fine alone. But survivors bought traits until their points ran out, and only traits they could still afford were in the hat. Near the end, with one point left, the only trait in the hat was the one that costs 1 point: Speed Demon. So nearly everyone with a point to spare ended up with it. Making it "rare" didn't help, because when it is the only one in the hat, a small chance is still a sure thing.
+
+The fix draws from all good traits every time. One that costs too much is a miss, and three misses in a row means they are done buying:
+
+```lua
+if t.cost <= left(pk) then
+    take(pk, t)
+    misses = 0
+else
+    misses = misses + 1
+    if misses >= Traits.MISSES then break end
+end
+```
+
+**How we found it.** A small script made 3000 people with the game's real trait costs (read from the game's own trait file) and counted. Before: Speed Demon on 42 in 100. After: the most common trait on about 8 in 100. A new test checks that the 1-point trait is no more common than other small ones, and it fails on the old code.
+
+**Try it.** Spawn ten survivors and press K by each. Count how often the same trait shows up.
