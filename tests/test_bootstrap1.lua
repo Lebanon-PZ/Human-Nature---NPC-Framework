@@ -411,9 +411,14 @@ function isDebugEnabled() return false end
 function getCellSizeInSquares() return 300 end
 function zpopSpawnTimeToZero() bump("zpop") end
 SandboxVars = { Zombies = 6, HumanNature = { Enabled = true, Debug = true } }
+-- the game's "noise here" call: every call is written down
+soundLog = {}
+function addSound(src, x, y, z, radius, volume)
+    soundLog[#soundLog + 1] = { src = src, x = x, y = y, z = z, r = radius, v = volume }
+end
 
 local MODS = { "HumanNature/HN_Core", "HumanNature/HN_Store", "HumanNature/HN_Look",
-               "HumanNature/HN_Body", "HumanNature/HN_Move", "HumanNature/HN_RouteMap", "HumanNature/HN_Walk", "HumanNature/HN_Sense", "HumanNature/HN_Flee", "HumanNature/HN_Chase", "HumanNature/HN_Runtime",
+               "HumanNature/HN_Body", "HumanNature/HN_Move", "HumanNature/HN_RouteMap", "HumanNature/HN_Walk", "HumanNature/HN_Sense", "HumanNature/HN_Flee", "HumanNature/HN_Sound", "HumanNature/HN_Chase", "HumanNature/HN_Runtime",
                "HumanNature/HN_Tests" }
 local function startSession()
     for k in pairs(handlers) do handlers[k] = nil end
@@ -2457,7 +2462,7 @@ end)();
     H.expect(C.SIGHT == 20 and C.SIGHT_MIN == 10 and C.SIGHT_MAX == 20 and C.EAGLE == 1.75 and C.POOR == 0.35,
         "zombie sight numbers are the game's own (20 tiles, kept in 10 to 20, Eagle x1.75, Poor x0.35)")
     H.expect(C.DARK_CUT == 5 and C.RAIN_CUT == 2.5 and C.FOG_CUT == 7, "and so are the cuts for dark, rain and fog (5, 2.5, 7 tiles)")
-    H.expect(C.LOUD == 15 and C.NEAR == 3, "notice numbers match the plan (15 loud, 3 near)")
+    H.expect(C.LOUD == nil and C.NEAR == 3, "noticed from any side within 3 tiles; the 15-tile stand-in for hearing is gone")
     H.expect(C.MEMORY[1] == 1250 and C.MEMORY[2] == 800 and C.MEMORY[3] == 500 and C.MEMORY[4] == 25 and C.MEMORY_PER_S == 48,
         "zombie memory numbers are the game's own (1250, 800, 500, 25, at 48 a second)")
     H.expect(HN.round(C.memoryMs(1) / 100) == 260 and HN.round(C.memoryMs(2) / 100) == 167 and HN.round(C.memoryMs(3) / 100) == 104 and HN.round(C.memoryMs(4) / 100) == 5,
@@ -2610,7 +2615,8 @@ end)();
     H.expect(C.total() == 1, "(and 9 tiles is seen)")
     C.stealth = realStealth
 
-    -- running or sprinting is loud: 15 tiles, from any side
+    -- running or sprinting no longer makes a zombie notice from behind (v0.1.39):
+    -- real noise does that now (section 17), and the zombie walks to it by itself
     fresh()
     z = zed(0, -14); st(z).fwd = { 0, -1 }
     pass(due(), T)
@@ -2619,12 +2625,12 @@ end)();
     calls.dot = 0
     local loud = due(); loud.fleePace = 1
     pass(loud, T)
-    H.expect(C.total() == 1 and count("dot") == 0, "running survivor 14 tiles behind a zombie: noticed, facing not read")
+    H.expect(C.total() == 0 and count("dot") == 2, "running survivor 14 tiles behind a zombie: not noticed by sight either")
     fresh()
     z = zed(0, -18); st(z).fwd = { 0, -1 }
     loud = due(); loud.fleePace = 2
     pass(loud, T)
-    H.expect(C.total() == 0 and count("dot") == 2, "sprinting 18 tiles behind a zombie: too far to hear, so it must see them, and it faces away")
+    H.expect(C.total() == 0 and count("dot") == 2, "sprinting 18 tiles behind a zombie: it must see them, and it faces away")
     st(z).fwd = { 0, 1 }
     loud.cNoticeAt = 0
     pass(loud, T + 2000)
@@ -2634,7 +2640,7 @@ end)();
     z = zed(0, -14); st(z).fwd = { 0, -1 }
     loud = due(); loud.fleePace = 1
     pass(loud, T)
-    H.expect(C.total() == 1, "a running survivor is heard at 14 tiles even by a zombie with Poor sight")
+    H.expect(C.total() == 0, "a running survivor 14 tiles off is past a Poor zombie's sight: not noticed")
 
     -- survivors take turns: of two new ones, one is checked now, one a pass later
     fresh()
@@ -2747,7 +2753,7 @@ end)();
     C.update(T + 3000, bodies)
     H.expect(C.total() == 0 and H.logged("a zombie loses " .. name .. " %(too far%)") and not H.logged("it forgot them"),
         "over 80 tiles off: let go at once, though it has not forgotten")
-    -- a running survivor is heard at 15 tiles even past a Poor zombie's sight
+    -- a running survivor past a Poor zombie's sight is forgotten like any other
     fresh()
     SandboxVars.ZombieLore = { Sight = 3 }
     z = zed(0, -8)
@@ -2755,12 +2761,7 @@ end)();
     st(z).y = 36.5; st(z).fwd = { 0, -1 } -- 14 tiles off, its back turned
     local running = { [rec.id] = { fleePace = 1 } }
     for t = 1000, 31000, 2000 do C.update(T + t, bodies, running) end
-    H.expect(C.total() == 1, "Poor sight, 14 tiles, survivor running: it keeps hearing them")
-    running[rec.id].fleePace = 0
-    for t = 33000, 47000, 2000 do C.update(T + t, bodies, running) end
-    H.expect(C.total() == 1, "they slow to a walk: 16 s later still remembered")
-    C.update(T + 49000, bodies, running)
-    H.expect(C.total() == 0, "then forgotten")
+    H.expect(C.total() == 0, "Poor sight, 14 tiles, survivor running: running does not keep it on them, it forgets")
 
     -- the world's Memory setting
     fresh()
@@ -3111,6 +3112,259 @@ end)();
     H.expect(body ~= nil and st(body).stepParams == 1, "and not again on later passes")
     H.expect(H.count("failed, disabled") == 0, "no guard tripped")
     HN.removeAll()
+end)();
+
+-- 17. Noise (v0.1.39, sound-plan.md stage 2): moving survivors make noise zombies
+-- hear, a group shares its noise, and the noise test (HN_Sound)
+(function()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    SandboxVars.ZombieLore = nil
+    placePlayer(50.5, 110.5)
+    HN = startSession()
+    local S, F, C = HN.Sound, HN.Flee, HN.Chase
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec)
+    HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    local name = HN.Store.fullName(rec)
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    local function zed(dx, dy, z) return makeZombie(50.5 + dx, 50.5 + dy, z or 0) end
+    local function fresh()
+        S.resetAll(); C.reset(); clearZombies(); H.clear()
+        soundLog = {}
+        SandboxVars.ZombieLore = nil
+        rooms[key(50, 50, 0)], rooms[key(52, 50, 0)] = nil, nil
+        st(body).x, st(body).y, st(body).z = 50.5, 50.5, 0
+    end
+    local T = 7000000
+    -- a survivor who walked 2 tiles in the last 2 s, at this pace; returns their state
+    local function moved(pace)
+        local state = { fleePace = pace }
+        st(body).x = 50.5
+        S.steps(body, rec, state, T)
+        st(body).x = 52.5
+        return state
+    end
+
+    H.expect(S.RADIUS.walk == 7 and S.RADIUS.run == 11 and S.RADIUS.sprint == 14 and S.RADIUS.shout == 30,
+        "noise carries as far as a player's: walk 7, run 11, sprint 14, shout 30")
+    H.expect(S.INDOORS == 0.5 and S.STEP_MS == 2000 and S.GROUP == 5 and S.GROUP_MS == 2000,
+        "half indoors, at most every 2 s, and a group is 5 tiles")
+    SandboxVars.ZombieLore = { Hearing = 1 }; local h1 = S.hearing()
+    SandboxVars.ZombieLore = { Hearing = 2 }; local h2 = S.hearing()
+    SandboxVars.ZombieLore = { Hearing = 3 }; local h3 = S.hearing()
+    SandboxVars.ZombieLore = { Hearing = 4 }; local h4 = S.hearing()
+    SandboxVars.ZombieLore = { Hearing = 5 }; local h5 = S.hearing()
+    SandboxVars.ZombieLore = nil
+    H.expect(h1 == 3 and h2 == 1 and h3 == 0.45 and h4 == 3 and h5 == 1 and S.hearing() == 1,
+        "the keenest zombie's hearing follows the world's Hearing setting (x3, x1, x0.45)")
+
+    -- walking, a zombie 4 to 5 tiles off all the way
+    fresh()
+    zed(3, -4); F.scan()
+    local state = moved(0)
+    H.expect(#soundLog == 0, "the first check only notes where they stand: no noise")
+    S.steps(body, rec, state, T + 1000)
+    H.expect(#soundLog == 0, "not due yet a second later")
+    S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 1 and soundLog[1].r == 7 and soundLog[1].v == 7, "walked 2 tiles in 2 s: one noise, 7 tiles")
+    H.expect(#soundLog == 1 and soundLog[1].x == 52 and soundLog[1].y == 50 and soundLog[1].z == 0, "made where they stand, in whole tiles")
+    H.expect(#soundLog == 1 and soundLog[1].src == nil, "the noise has no source (a zombie body as source would be ignored by zombies)")
+    H.expect(H.logged(name .. " makes noise %(walk, 7 tiles%)"), "one console line")
+    H.expect(S.sent == 1, "and it is counted")
+    -- standing still
+    S.steps(body, rec, state, T + 4000)
+    H.expect(#soundLog == 1, "standing still for 2 s: no noise")
+    -- walking on: noise again
+    st(body).x = 54.5
+    H.clear()
+    S.steps(body, rec, state, T + 6000)
+    H.expect(#soundLog == 2 and H.logged("makes noise %(walk"), "walking again: noise, and the line again after a stop")
+    st(body).x = 56.5
+    H.clear()
+    S.steps(body, rec, state, T + 8000)
+    H.expect(#soundLog == 3 and not H.logged("makes noise"), "still walking: noise every 2 s, no new line")
+
+    -- run and sprint
+    fresh(); zed(0, -6); F.scan()
+    state = moved(1)
+    S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 1 and soundLog[1].r == 11 and H.logged("%(run, 11 tiles%)"), "running: 11 tiles")
+    fresh(); zed(0, -6); F.scan()
+    state = moved(2)
+    S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 1 and soundLog[1].r == 14 and H.logged("%(sprint, 14 tiles%)"), "sprinting: 14 tiles")
+
+    -- indoors: half
+    fresh(); zed(0, -2); F.scan()
+    rooms[key(52, 50, 0)] = true
+    state = moved(0); S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 1 and soundLog[1].r == 3, "walking indoors: 3 tiles")
+    fresh(); zed(0, -2); F.scan()
+    rooms[key(52, 50, 0)] = true
+    state = moved(1); S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 1 and soundLog[1].r == 5, "running indoors: 5 tiles")
+    fresh(); zed(0, -2); F.scan()
+    rooms[key(52, 50, 0)] = true
+    state = moved(2); S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 1 and soundLog[1].r == 7, "sprinting indoors: 7 tiles")
+
+    -- no zombie in reach: no noise call at all
+    fresh(); F.scan()
+    state = moved(2); S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 0, "no zombies about: no noise is sent")
+    fresh(); zed(2, -12); F.scan() -- 12 tiles from where they end up
+    state = moved(0); S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 0, "walking, the only zombie 12 tiles off: out of reach, not sent")
+    state = moved(2); S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 1, "sprinting past the same zombie: in reach (14), sent")
+    fresh(); zed(2, -12); F.scan()
+    SandboxVars.ZombieLore = { Hearing = 1 }
+    state = moved(0); S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 1 and soundLog[1].r == 7, "Pinpoint hearing: a walker is heard at 12 tiles, so it is sent (still 7: the game does the x3)")
+    fresh(); zed(2, -4); F.scan()
+    SandboxVars.ZombieLore = { Hearing = 3 }
+    state = moved(0); S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 0, "Poor hearing: a walker 4 tiles off is not heard (reach 3.15), not sent")
+    -- another floor counts as 3 tiles
+    fresh(); zed(2, -2, 1); F.scan()
+    state = moved(0); S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 1, "a zombie on the floor above, 2 tiles across: in reach, sent")
+    fresh(); zed(2, -2, 3); F.scan()
+    state = moved(0); S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 0, "three floors up: 9 tiles of floors, out of a walker's reach")
+
+    -- a group shares its noise
+    fresh(); zed(0, -6); F.scan()
+    local a, b2, c2 = {}, {}, {}
+    -- other survivors of the group: the same person's details under another id
+    local function who(i) return setmetatable({ id = "group" .. i }, { __index = rec }) end
+    local r2, r3 = who(2), who(3)
+    H.expect(S.make(body, rec, a, "walk", T, 50.5, 50.5, 0, true) == 7, "the first of a group sends its noise")
+    H.expect(S.make(body, r2, b2, "walk", T + 500, 53.5, 50.5, 0, true) == nil and #soundLog == 1,
+        "a second walker 3 tiles away, half a second later: sends nothing")
+    H.expect(S.make(body, r3, c2, "run", T + 600, 53.5, 50.5, 0, true) == 11 and #soundLog == 2,
+        "a runner among them carries further: sent")
+    H.expect(S.make(body, r2, b2, "walk", T + 700, 51.5, 50.5, 0, true) == nil and #soundLog == 2,
+        "after that the walkers stay covered by the runner's noise")
+    H.expect(S.make(body, r3, c2, "run", T + 1900, 53.5, 50.5, 0, true) == 11 and #soundLog == 3,
+        "the runner's own noise from 1.3 s ago does not silence the runner")
+    soundLog[#soundLog] = nil
+    H.expect(S.make(body, r2, b2, "sprint", T + 800, 51.5, 50.5, 0, true) == 14 and #soundLog == 3, "a sprinter carries further still: sent")
+    fresh(); zed(3, -4); F.scan()
+    S.make(body, rec, a, "walk", T, 50.5, 50.5, 0, true)
+    H.expect(S.make(body, r2, b2, "walk", T + 100, 56.5, 50.5, 0, true) == 7 and #soundLog == 2, "a walker 6 tiles away is not of the group: sends their own")
+    fresh(); zed(0, -6); zed(0, -6, 1); F.scan()
+    S.make(body, rec, a, "walk", T, 50.5, 50.5, 0, true)
+    H.expect(S.make(body, r2, b2, "walk", T + 100, 51.5, 50.5, 1, true) == 7 and #soundLog == 2, "a walker on the floor above is not of the group")
+    fresh(); zed(0, -6); F.scan()
+    S.make(body, rec, a, "walk", T, 50.5, 50.5, 0, true)
+    H.expect(S.make(body, r2, b2, "walk", T + 2100, 51.5, 50.5, 0, true) == 7 and #soundLog == 2, "2.1 s later the old noise no longer covers them")
+    -- eight walking side by side for 6 s: one noise per 2 s, not eight
+    fresh(); zed(0, -6); F.scan()
+    for round = 0, 2 do
+        for i = 1, 8 do S.make(body, who(10 + i), {}, "walk", T + round * 1900 + i, 50.5 + i * 0.5, 50.5, 0, true) end
+    end
+    H.expect(#soundLog == 3, "eight survivors walking side by side for 6 s: 3 noises, not 24 (" .. #soundLog .. ")")
+    -- one-off noises are always sent
+    fresh(); F.scan()
+    S.make(body, rec, a, "walk", T, 50.5, 50.5, 0, true)
+    H.expect(S.make(body, rec, nil, "shout", T + 100, 50.5, 50.5, 0, false) == 30 and #soundLog == 1 and soundLog[1].r == 30 and soundLog[1].src == nil,
+        "a shout is always sent: no zombie in reach needed, never shared, 30 tiles, no source")
+    H.expect(S.make(body, rec, nil, "nonsense", T, 50.5, 50.5, 0, false) == nil, "an unknown kind of noise makes none")
+
+    -- the noise test
+    fresh()
+    local said = {}
+    local function say(text) said[#said + 1] = text end
+    F.scan()
+    H.expect(S.testStart(body, rec, T, say) == false and string.find(said[#said], "not run: no zombies within 30 tiles", 1, true) ~= nil,
+        "noise test with no zombies in reach: not run, and says why")
+    local z1, z2, z3, z4 = zed(0, -10), zed(-20, 0), zed(12, 0), zed(0, 40)
+    st(z3).target = "player"
+    F.scan()
+    H.expect(S.testStart(body, rec, T, say) == true and S.test ~= nil, "noise test starts")
+    H.expect(#soundLog == 1 and soundLog[1].r == 30 and soundLog[1].src == nil, "it makes one shout, 30 tiles, no source")
+    H.expect(S.test.n == 2 and S.test.busy == 1, "it counts the 2 free zombies in reach; the one after a player and the one 40 tiles off are left out")
+    H.expect(S.holds(body) and C.holds(body), "the survivor is held: no fleeing, no zombie may notice them by sight")
+    H.expect(S.testStart(body, rec, T + 1000, say) == false and string.find(said[#said], "already running", 1, true) ~= nil, "a second test is refused")
+    S.testStep(T + 5000)
+    H.expect(S.test ~= nil, "nothing is judged before 12 s")
+    st(z1).y = 50.5 - 6.5 -- walked 3.5 tiles toward the noise; z2 stood still
+    S.testStep(T + 12000)
+    H.expect(S.test == nil and string.find(said[#said], "NOISE TEST OK: 1 of 2 zombies came to the noise at " .. name, 1, true) ~= nil,
+        "after 12 s: OK, 1 of 2 came (" .. tostring(said[#said]) .. ")")
+    H.expect(string.find(said[#said], "the keenest walked 3.5 tiles nearer", 1, true) ~= nil and string.find(said[#said], "1 were busy at the start", 1, true) ~= nil,
+        "and it says how far the keenest walked and who was left out")
+    H.expect(not S.holds(body) and not C.holds(body), "the survivor is let go")
+    -- none came
+    fresh(); said = {}
+    z1, z2 = zed(0, -10), zed(-20, 0)
+    F.scan()
+    S.testStart(body, rec, T, say)
+    st(z1).y = 50.5 - 9.5 -- half a tile: not "came"
+    S.testStep(T + 12000)
+    H.expect(string.find(said[#said], "NOISE TEST FAIL: 0 of 2 zombies came", 1, true) ~= nil, "nobody walked a tile nearer: FAIL")
+    -- a zombie that went for a player, or died, is not counted
+    fresh(); said = {}
+    z1, z2 = zed(0, -10), zed(-20, 0)
+    F.scan()
+    S.testStart(body, rec, T, say)
+    st(z1).y = 50.5 - 5; st(z1).target = "player"
+    st(z2).dead = true
+    S.testStep(T + 12000)
+    H.expect(string.find(said[#said], "not finished: no zombie was left to count", 1, true) ~= nil, "all went for a player or died: no verdict")
+    -- a zombie already following a survivor by sight is left out
+    fresh(); said = {}
+    z1 = zed(0, -10)
+    F.scan()
+    H.expect(S.testStart(body, rec, T, say, function(z) return z == z1 end) == false and string.find(said[#said], "after a player or a survivor", 1, true) ~= nil,
+        "the only zombie in reach already follows a survivor: not run")
+    -- Pinpoint hearing reaches 90 tiles
+    fresh(); said = {}
+    SandboxVars.ZombieLore = { Hearing = 1 }
+    z1 = zed(0, -40); F.scan()
+    H.expect(S.testStart(body, rec, T, say) == true and S.test.n == 1, "Pinpoint hearing: a zombie 40 tiles off is in reach of a shout")
+    S.resetAll()
+    H.expect(S.test == nil, "a new game ends a running test")
+
+    -- wired into the watchdog: a real session, the survivor walks, a zombie is near
+    fresh()
+    sightBlocked = true -- the zombie is not seen, so nobody flees
+    zed(0, -6)
+    seconds(3)
+    local before = #soundLog
+    st(body).x = 52.5
+    seconds(3)
+    H.expect(#soundLog == before + 1 and soundLog[#soundLog].r == 7 and soundLog[#soundLog].src == nil,
+        "in a running game: a survivor who moved makes one footstep noise in 3 s (" .. (#soundLog - before) .. ")")
+    seconds(4)
+    H.expect(#soundLog == before + 1, "and none once they stand still")
+    H.expect(H.count("failed, disabled") == 0, "no guard tripped")
+    -- a held survivor (noise test running) makes no footstep noise and does not flee
+    sightBlocked = false
+    said = {}
+    HN.RT.noiseTest(H.player)
+    H.expect(S.test ~= nil, "the test command starts a noise test on the nearest survivor")
+    local n0 = #soundLog
+    st(body).x = 54.5
+    seconds(3)
+    H.expect(#soundLog == n0 and not H.logged("walks away from") and not H.logged("runs from") and not H.logged("a zombie notices"),
+        "while held: no footstep noise, no fleeing, and no zombie notices them by sight")
+    seconds(11)
+    H.expect(S.test == nil and (H.logged("NOISE TEST FAIL") or H.logged("NOISE TEST OK")), "the watchdog ends the test with a verdict after 12 s")
+    sightBlocked = false
+    HN.removeAll(); clearZombies()
+    H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
 end)();
 
 H.done()

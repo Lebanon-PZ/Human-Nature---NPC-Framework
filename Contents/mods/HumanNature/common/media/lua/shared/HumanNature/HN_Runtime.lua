@@ -36,6 +36,8 @@
 --    hostile zombie in the NPC's clothes; A-Life's watchdog guards the same way.
 --  * Fleeing (HN_Flee): one shared zombie scan per watchdog pass while any body is out,
 --    then a cheap per-NPC check in Lua.
+--  * Noise (HN_Sound): called once per watchdog pass for each body; each survivor's
+--    own timer lets the real work run every 2 s (see HN_Sound.lua).
 --  * Seeing the player (HN_Sense): called once per watchdog pass for each body; each
 --    survivor's own timer lets the real check run every 1 or 2 s (see HN_Sense.lua).
 --  * OnSave / OnPostSave: once per save. OnSave runs before the game writes the map and
@@ -53,6 +55,7 @@ local Move = require "HumanNature/HN_Move"
 local RouteMap = require "HumanNature/HN_RouteMap"
 local Sense = require "HumanNature/HN_Sense"
 local Chase = require "HumanNature/HN_Chase"
+local Sound = require "HumanNature/HN_Sound"
 
 local RT = {}
 HN.RT = RT
@@ -278,6 +281,7 @@ function RT.buildBodyTimed(rec, isNew)
     local st = RT.walkState(rec.id)
     Sense.reset(st) -- a new body has not seen anyone yet
     Flee.reset(st)  -- and knows of no zombies
+    Sound.reset(st) -- and has made no noise
     if rec.goalX ~= nil then Walk.resume(body, rec, st) end
     return body
 end
@@ -351,6 +355,8 @@ local function watchdog()
     Move.minute(now)
     -- the chase test, only while one is running (debug command; see HN_Chase.lua)
     if Chase.test ~= nil then HN.tryOnce("chase.test", Chase.testStep, now) end
+    -- the noise test, only while one is running (debug command; see HN_Sound.lua)
+    if Sound.test ~= nil then HN.tryOnce("sound.test", Sound.testStep, now) end
     local anyBody = false
     for _ in pairs(RT.bodies) do anyBody = true break end
     if anyBody then HN.tryOnce("flee.scan", Flee.scan) end
@@ -385,6 +391,9 @@ local function watchdog()
                         HN.tryOnce("flee.update", Flee.update, body, rec, st, now)
                         -- do zombies notice them? (every 2 s per survivor, see HN_Chase.lua)
                         HN.tryOnce("chase.notice", Chase.notice, body, rec, st, now)
+                        -- footstep noise zombies can hear (every 2 s per survivor, see
+                        -- HN_Sound.lua). After Flee.update, which sets the pace it reads.
+                        HN.tryOnce("sound.steps", Sound.steps, body, rec, st, now)
                     end
                     HN.tryOnce("sense.update", Sense.update, body, rec, st, now, players)
                     if rec.goalX ~= nil then
@@ -496,6 +505,7 @@ end
 
 local function onGameStart()
     Chase.reset()
+    Sound.resetAll()
     lastWatch = nil
     HN.readSettings()
     if not storeTried then onInitGlobalModData(false) end
@@ -794,6 +804,26 @@ function RT.chaseTest(player)
     HN.tryOnce("chase.testStart", Chase.testStart, RT.bodies[id], Store.get(id), getTimestampMs(), say)
 end
 
+-- Noise test (on command only): do zombies come to a noise made at a survivor?
+-- Takes 12 s; the answer comes as text over the player and a console line.
+function RT.noiseTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Human Nature: no survivor nearby")
+        return
+    end
+    if HN.disabled["sound.test"] or HN.disabled["sound.testStart"] then
+        RT.say(player, "Noise test failed earlier and is off for this session (see the console)")
+        return
+    end
+    local function say(text) RT.say(player, text) end
+    HN.tryOnce("flee.scan", Flee.scan) -- the zombies as they stand now, not a second ago
+    HN.tryOnce("sound.testStart", Sound.testStart, RT.bodies[id], Store.get(id), getTimestampMs(), say, Chase.isChasing)
+end
+
 -- Zombie self-test (on command only): one person, one click. See Flee.selfTest.
 function RT.zombieSelfTest(player)
     if not needActive() then return end
@@ -836,6 +866,7 @@ HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
 HN.zombieTest = function() RT.zombieSelfTest(getSpecificPlayer(0)) end
 HN.chaseTest = function() RT.chaseTest(getSpecificPlayer(0)) end
+HN.noiseTest = function() RT.noiseTest(getSpecificPlayer(0)) end
 HN.zombieAt = function(x, y, z) RT.zombieHere(x, y, z, getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)

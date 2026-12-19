@@ -103,7 +103,7 @@ HN.moveLog = function(v) bump("moveLog", v); HN.Move.on = (v ~= false); HN.Move.
 HN.moveProbe = function() bump("probe") end
 HN.routeMap = function() bump("routeMap") end
 HN.RT = {}
-for _, f in ipairs({ "spawnNear", "removeAll", "list", "zombieSelfTest", "sightSelfTest", "sightTest", "fleeTest", "routeTest", "walkTo", "zombieHere", "chaseTest" }) do
+for _, f in ipairs({ "spawnNear", "removeAll", "list", "zombieSelfTest", "sightSelfTest", "sightTest", "fleeTest", "routeTest", "walkTo", "zombieHere", "chaseTest", "noiseTest" }) do
     HN.RT[f] = function(...) bump(f, ...) end
 end
 HN.Tests = { testA = function(...) bump("testA", ...) end, testB = function(...) bump("testB", ...) end, testC = function() bump("testC") end }
@@ -151,7 +151,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 20, "20 buttons (" .. rows .. ")")
+H.expect(rows == 21, "21 buttons (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -159,7 +159,7 @@ end
 H.expect(okLayout, "every button sits inside the window")
 
 local simple = { spawn = "spawnNear", removeAll = "removeAll", list = "list", zombieTest = "zombieSelfTest",
-                 sightTest = "sightSelfTest", sightCheck = "sightTest", flee = "fleeTest", chase = "chaseTest", probe = "probe",
+                 sightTest = "sightSelfTest", sightCheck = "sightTest", flee = "fleeTest", chase = "chaseTest", noise = "noiseTest", probe = "probe",
                  routeMap = "routeMap", testA = "testA", testB = "testB", testC = "testC" }
 for id, fn in pairs(simple) do
     calls = {}

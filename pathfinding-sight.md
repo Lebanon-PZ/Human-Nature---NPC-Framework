@@ -1,6 +1,6 @@
 # Pathfinding and sight: how the module is put together
 
-Reference for Human Nature v0.1.37. Read this before touching who-sees-whom or zombies following survivors. It says where each rule lives, what data it keeps, how often it runs, and which game facts it leans on. The reasons and history are in `chasing-plan.md`, `perception-plan.md`, `LESSONS.md` (lessons 29 to 42) and the header comment of each file.
+Reference for Human Nature v0.1.39. Read this before touching who-sees-whom or zombies following survivors. It says where each rule lives, what data it keeps, how often it runs, and which game facts it leans on. The reasons and history are in `chasing-plan.md`, `perception-plan.md`, `LESSONS.md` (lessons 29 to 42) and the header comment of each file.
 
 How survivors themselves walk (routes, doors, windows, stuck checks) is a different module: see `pathfinding-plan.md` and `HN_Walk.lua`, `HN_Move.lua`, `HN_RouteMap.lua`.
 
@@ -50,10 +50,11 @@ Who requires whom: `HN_Chase` requires `HN_Flee` (for the scan and `inFront`) an
    - `Flee.paused(st, ms)` if a pause was seen in step 2
    - `Flee.update`: who do I see, should I leave, how fast
    - `Chase.notice`: do zombies near me notice me
+   - `Sound.steps`: footstep noise zombies can hear (every 2 s; see `sound-plan.md`)
    - `Sense.update`: do I see a player
    - walking upkeep
 
-The order matters. `Flee.update` sets the survivor's pace (`st.fleePace`) before `Chase.notice` reads it as "is this survivor loud?". `Chase.update` runs before the survivors so the line-check budget is fresh.
+The order matters. `Flee.update` sets the survivor's pace (`st.fleePace`) before `Sound.steps` reads it to pick walk, run or sprint noise. `Chase.update` runs before the survivors so the line-check budget is fresh.
 
 Each call is wrapped in `HN.tryOnce`: the first error logs one line and switches that call off for the session.
 
@@ -92,7 +93,7 @@ Runs per survivor every 2 s (`NOTICE_MS`), half the survivors on each pass.
 2. Plain math over the scan: same floor, within the furthest sight any zombie may have, not already chasing, not the chase test's zombie. Keep the nearest 3 (`PER_NOTICE`). Every other check starts past the furthest one tried last time (`cSweep`, `cFloor2`), so three hopeless near zombies can't block one further off.
 3. For each of the 3, cheapest first:
    - `getTarget() ~= nil`: it is after a player. Skip it. Never pull a zombie off a player.
-   - Within 3 tiles (`NEAR`), or the survivor is running or sprinting within 15 tiles (`LOUD`): no more questions before the line check.
+   - Within 3 tiles (`NEAR`): no more questions before the line check.
    - Otherwise by sight: eating check, inactive roll, then the survivor must be in the zombie's front half.
    - Line check: `body:CanSee(zombie)`. At most 20 a pass for everyone (`PER_PASS`); whoever got none is first next pass.
 4. Noticed: the zombie takes a seat (see 5.4). Log: `a zombie notices <name>, N tiles away`.
@@ -127,8 +128,8 @@ Results: `sightR[1..3]` and `sightEat[1..3]` (1 Eagle, 2 Normal, 3 Poor). `Chase
 Runs once a pass; each chasing zombie is handled every 2 s (`POINT_MS`).
 
 1. Advance the memory clock (see section 4).
-2. For each seat that is due, drop the zombie if: it is dead or gone; the survivor's body is gone or held by the chase test; it has a target (it went for a player).
-3. **Does it still sense them?** Same rule as noticing: within its own sight (its kind was fixed when it sat down), in front of it or within 3 tiles or hearing a runner, eating and inactive rules, then the line check. If yes: write down the time (`cSeen`) and the spot (`cLX, cLY, cLZ`).
+2. For each seat that is due, drop the zombie if: it is dead or gone; the survivor's body is gone or held by a test (the chase test or the noise test); it has a target (it went for a player).
+3. **Does it still sense them?** Same rule as noticing: within its own sight (its kind was fixed when it sat down), in front of it or within 3 tiles, eating and inactive rules, then the line check. If yes: write down the time (`cSeen`) and the spot (`cLX, cLY, cLZ`).
 4. More than 80 tiles apart in a straight line (`LOSE_DIST`): drop, `(too far)`. This is only a safety net.
 5. Memory ran out (`clock - cSeen >= cMem`): drop, `(it forgot them)`.
 6. Otherwise point it at the last sensed spot (see 5.5).
@@ -193,7 +194,7 @@ Zombie sight does **not** use these. It has its own sums in `Chase.world`, becau
 | --- | --- | --- |
 | Zombie sight | 10 to 20 tiles, by setting, light, weather | `Chase.world` |
 | Zombie notices from any side | 3 tiles | `Chase.NEAR` |
-| Zombie hears a runner | 15 tiles | `Chase.LOUD` |
+| Zombie hears a survivor | walk 7, run 11, sprint 14 tiles, half indoors, times the world's Hearing | `Sound.RADIUS` (`HN_Sound.lua`) |
 | Zombie memory | about 26 / 17 / 10 / 0.5 s | `Chase.MEMORY` |
 | Safety net | 80 tiles | `Chase.LOSE_DIST` |
 | Zombies per survivor / in all | 8 / 40 | `Chase.PER_SURVIVOR`, `Chase.MAX` |
@@ -237,7 +238,7 @@ With no zombie near any survivor: the scan and plain math only.
 
 - **Chance per look.** The game rolls; ours is yes or no every 2 s. Waits until skills and the systems it depends on are built.
 - **Other floors.** Sight is same floor only, both ways. The sound module will cover other floors.
-- **Hearing.** Not built. The only stand-in is "a running survivor is heard at 15 tiles".
+- **Hearing.** Zombies hearing survivors is in `HN_Sound.lua` since v0.1.39 (see `sound-plan.md`): a moving survivor makes real game noise and the game's zombies walk to it by themselves. The old stand-in (`Chase.LOUD`, a runner noticed at 15 tiles) is gone. Survivors hearing things is not built yet.
 - **Skills and crouching behind something low.** Not built. `Chase.stealth` is the hook.
 - **Bites.** Zombies follow but never hurt, until survivors can fight back.
 - Small ones: hats over a zombie's eyes; survivors seeing players still counts a pause as time passed (they look again within a second or two).
@@ -255,8 +256,8 @@ Console lines (debug on), each only on a change:
 
 Harness tests, run from the project folder with `PZ_SKILL=C:/Users/josep/.claude/skills/pz`:
 
-- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (598 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following.
-- `C:\lua51\lua5.1 tests/test_testwindow.lua` (71 checks).
+- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (666 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise.
+- `C:\lua51\lua5.1 tests/test_testwindow.lua` (73 checks).
 
 In game: test window (K), "Make zombies on tiles", with Invisible on so the zombie doesn't hunt the player.
 

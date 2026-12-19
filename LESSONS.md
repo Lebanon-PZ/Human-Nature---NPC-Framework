@@ -1193,3 +1193,42 @@ It has its own guard. If that call ever breaks, bodies are still built and the o
 **Testing text files.** The tests now open the three rule files and count the step events, so nobody can delete one by accident. Breaking a file on purpose made the test fail, which is how we know it looks.
 
 **Try it.** Open `HN_HumanWalk.xml` and change `0.65` to `0.3`. In game the walk will sound like a limp: two quick steps, then a gap. Change it back.
+
+## 44. One door for everything, and a test that can't be fooled (v0.1.39)
+
+**What we built.** Zombies hear survivors. A survivor who walks, runs or sprints makes real game noise, and the game's own zombies walk to it. A group standing close shares one noise. And there is a noise test button that proves zombies came because they heard.
+
+**The idea: one door.** Every noise a survivor will ever make goes through one function, with one table saying how far each kind carries:
+
+```lua
+Sound.RADIUS = { walk = 7, run = 11, sprint = 14, shout = 30 }
+
+function Sound.make(body, rec, st, kind, now, x, y, z, shared)
+    local radius = Sound.RADIUS[kind]
+    if radius == nil then return nil end
+    ...
+    addSound(nil, math.floor(x), math.floor(y), math.floor(z), radius, radius)
+```
+
+A table used like this is a lookup: `Sound.RADIUS["run"]` gives 11, and a kind that isn't in it gives `nil`, which we check for. When shots and screams come later they are one new row each, and the rules (no source, whole tiles, the console line) can't be forgotten, because there is only one place that makes noise.
+
+**Why `nil` for the source.** The game marks a noise "made by a zombie" when its source is a zombie, and zombies ignore those. A survivor's body is a zombie underneath. Passing the body would have made every survivor silent, with no error anywhere. That came from reading the game's code first.
+
+**A test that can't be fooled.** Your worry was right: in a normal game a survivor sees a zombie and flees, the zombie follows, and you can't tell if it heard or saw. So the test takes away everything except the one thing asked about. The survivor is held still, zombies are not allowed to notice them by sight, one shout is made, and each zombie's distance to the noise is written down before and after:
+
+```lua
+local closer = tD[i] - math.sqrt(HN.dist2(t.x, t.y, zombie:getX(), zombie:getY()))
+if closer >= Sound.TEST_CAME then came = came + 1 end
+```
+
+A zombie that got a tile nearer can only have heard it.
+
+**What went wrong.** The group rule was: "if someone within 5 tiles just made this noise, don't make it again". A lone walker was silent every other time. Why? Two seconds later, the noise "someone just made" was their own. The fix was to write down whose noise each one is, and skip your own:
+
+```lua
+if t ~= nil and gId[s] ~= id and now - t <= Sound.GROUP_MS ...
+```
+
+A test found it before the game did: "still walking: noise every 2 s". When you write a rule about "others", make sure "others" can't mean yourself.
+
+**Try it.** In `HN_Sound.lua` change `shout = 30` to `shout = 5` and run the noise test with zombies 10 tiles off. It should say it was not run, because nobody is in reach. Change it back.

@@ -43,10 +43,12 @@
 -- They never hurt them yet (bites wait until survivors can fight back).
 --  * Notice: a zombie on the survivor's floor, within that zombie's own sight (see
 --    "Zombie sight" below: 10 to 20 tiles). Within 3 tiles from any side; further
---    off the survivor must be in front of the zombie. A running or sprinting
---    survivor is noticed at 15 tiles from any side (feet are loud; a stand-in until
---    hearing is built). Always with a clear line. A zombie that is after a player is
---    never taken.
+--    off the survivor must be in front of the zombie. Always with a clear line. A
+--    zombie that is after a player is never taken.
+--    (v0.1.32 to v0.1.38 also noticed a running or sprinting survivor at 15 tiles
+--    from any side, a stand-in for hearing. v0.1.39 took it out: a moving survivor
+--    now makes real noise, HN_Sound, and the game's zombies walk to it themselves.
+--    Once such a zombie has a clear look, the rules here take over.)
 --  * Follow: every 2 s the zombie is pointed at the spot where it last saw its
 --    survivor. While it sees them that is where they are now; once they are out of
 --    its sight it heads for the last spot and waits there. It walks, climbs and
@@ -79,8 +81,7 @@
 --    all zombies inactive by day or by night (GameTime.isZombieInactivityPhase, the
 --    same for every zombie; read once every 10 s). The game then gives a zombie a
 --    quarter of its usual chance to spot. Ours: an inactive zombie's look works one
---    time in four, both to notice and to keep sensing. Within 3 tiles, and hearing a
---    running survivor, are not cut.
+--    time in four, both to notice and to keep sensing. Within 3 tiles is not cut.
 --  * Left out (Joe: wait until skills and the like are built): the game's spotting
 --    is a chance per look, changed by sneaking, running and low cover. Ours is yes
 --    or no once every 2 s. Also left out: hats over a zombie's eyes.
@@ -97,8 +98,7 @@
 -- None) roll per zombie into a hidden field, so, as with sight, each zombie gets a
 -- steady memory of our own from its id number.
 --  * "Senses them" on our side, once every 2 s: within its own sight and in front
---    of it (or within 3 tiles, or within 15 tiles of a running or sprinting
---    survivor, from any side) and a clear line. So a survivor past
+--    of it (or within 3 tiles from any side) and a clear line. So a survivor past
 --    a zombie's sight is forgotten in time, however clear the line.
 --  * A hard stop on top (v0.1.35, Joe's call): a zombie more than 80 tiles from its
 --    survivor in a straight line is let go at once, whatever its senses and memory
@@ -131,6 +131,7 @@
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
 local Flee = require "HumanNature/HN_Flee"
+local Sound = require "HumanNature/HN_Sound"
 
 local Chase = {}
 HN.Chase = Chase
@@ -144,7 +145,6 @@ Chase.DARK_CUT = 5          -- full darkness takes this many tiles
 Chase.RAIN_CUT = 2.5        -- heaviest rain takes this many tiles ...
 Chase.FOG_CUT = 7           -- ... and thickest fog this many (rain and fog add up)
 Chase.WORLD_MS = 10000      -- light, weather and the Sight setting are read this often
-Chase.LOUD = 15             -- a running or sprinting survivor is noticed this far, from any side
 Chase.NEAR = 3              -- this close, noticed from any side
 Chase.MEMORY = { 1250, 800, 500, 25 } -- the game's zombie memory: Long, Normal, Short, None
 Chase.MEMORY_PER_S = 48     -- ... counted this fast at normal game speed
@@ -213,9 +213,11 @@ function Chase.testStart(body, rec, now, say)
     return true
 end
 
--- Is this body the survivor of the running test? The watchdog holds them still.
+-- Is this body the survivor of a running test (the chase test here, or the noise
+-- test in HN_Sound)? The watchdog holds them still, and no zombie notices or follows
+-- them meanwhile.
 function Chase.holds(body)
-    return Chase.test ~= nil and Chase.test.body == body
+    return (Chase.test ~= nil and Chase.test.body == body) or Sound.holds(body)
 end
 
 local function testEnd(t, verdict)
@@ -450,15 +452,9 @@ function Chase.notice(body, rec, st, now)
 
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     Chase.world(now)
-    local loud = (st.fleePace or 0) >= 1
     local share = Chase.stealth(body, rec, st)
     -- far: no zombie notices past this. sure: every zombie's sight reaches this far.
-    local far, sure, loud2 = sightFar * share, sightSure * share, 0
-    if loud then
-        loud2 = Chase.LOUD * Chase.LOUD
-        if far < Chase.LOUD then far = Chase.LOUD end
-        if sure < Chase.LOUD then sure = Chase.LOUD end
-    end
+    local far, sure = sightFar * share, sightSure * share
     local r2, sure2 = far * far, sure * sure
     local testZombie = nil
     if Chase.test ~= nil then testZombie = Chase.test.zombie end
@@ -510,7 +506,7 @@ function Chase.notice(body, rec, st, now)
         local zombie = zo[i]
         -- never pull a zombie off a player: the game is running that chase
         if zombie:getTarget() == nil then
-            local ok = nD[c] <= near2 or nD[c] <= loud2 -- (loud2 is 0 for a walking survivor)
+            local ok = nD[c] <= near2
             if not ok then
                 -- by sight. A zombie eating a body sees half as far: asked only of one
                 -- further off than the shortest eating sight.
@@ -546,7 +542,7 @@ end
 -- Once per watchdog pass. Gives the pass its line-check budget, then looks after
 -- each chasing zombie whose 2 s are up: drop it, or point it at the spot where it
 -- last sensed its survivor. bodies = record id -> body; states = record id -> walk
--- state (for "are they running?"). With nobody chasing: one compare.
+-- state (handed to Chase.stealth). With nobody chasing: one compare.
 function Chase.update(now, bodies, states)
     budget = Chase.PER_PASS
     local idle = 0
@@ -561,7 +557,7 @@ function Chase.update(now, bodies, states)
         clock = clock + idle * speed
     end
     Chase.world(now)
-    local near2, loud2 = Chase.NEAR * Chase.NEAR, Chase.LOUD * Chase.LOUD
+    local near2 = Chase.NEAR * Chase.NEAR
     local reach2 = Chase.REACH * Chase.REACH
     local pushD2 = Chase.PUSH_DIST * Chase.PUSH_DIST
     local pushM2 = Chase.PUSH_MOVE * Chase.PUSH_MOVE
@@ -579,21 +575,19 @@ function Chase.update(now, bodies, states)
             else
                 local zx, zy = zombie:getX(), zombie:getY()
                 local bx, by = body:getX(), body:getY()
-                -- does it still sense them? Within its own sight (or its hearing of a
-                -- running survivor), then the line check. Past that: no call spent.
+                -- does it still sense them? Within its own sight, then the line check.
+                -- Past that: no call spent.
                 local st = nil
                 if states ~= nil then st = states[cId[s]] end
                 local kind = cKind[s]
                 local share = Chase.stealth(body, Store.get(cId[s]), st)
                 local sense = sightR[kind] * share
-                local running = st ~= nil and (st.fleePace or 0) >= 1
-                if running and sense < Chase.LOUD then sense = Chase.LOUD end
                 if sense < Chase.NEAR then sense = Chase.NEAR end
                 local gap2 = HN.dist2(zx, zy, bx, by)
                 if gap2 <= sense * sense then
-                    -- the same rule as for noticing: close by or heard from any side,
-                    -- otherwise the survivor must be in front of it (v0.1.36)
-                    local ok = gap2 <= near2 or (running and gap2 <= loud2)
+                    -- the same rule as for noticing: close by from any side, otherwise
+                    -- the survivor must be in front of it (v0.1.36)
+                    local ok = gap2 <= near2
                     if not ok then
                         -- by sight: half as far while eating; one look in four while inactive
                         local eat = sightEat[kind] * share

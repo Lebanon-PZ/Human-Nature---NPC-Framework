@@ -93,7 +93,7 @@ One function makes all survivor noise: `Sound.make(rec, body, kind)`. One table 
 Rules that keep it cheap:
 
 - Noise is sent when something happens, never per step and never per frame.
-- Footstep noise is skipped when no zombie is within 20 tiles of the survivor. That number comes free from the zombie look the survivor already does.
+- Footstep noise is skipped when no zombie is within its reach (how far it carries, times 3 in a world where zombies may have Pinpoint hearing). Plain math on the zombie list we already have.
 - Survivors with no body (far away, on paper) make no noise.
 - **A group shares its noise** (see below).
 
@@ -103,7 +103,7 @@ Sight lets at most 40 zombies follow survivors. Noise has no such cap: every zom
 
 So before a survivor sends noise, they check the short list of noises survivors sent in the last 2 s:
 
-- If one of them was within 5 tiles and carried at least as far, they send nothing. Someone already made that noise.
+- If one of them, made by someone else, was within 5 tiles and carried at least as far, they send nothing. Someone already made that noise.
 - If theirs carries further (they sprint while the others walk), they send it, and it becomes the group's noise.
 - Otherwise they send theirs and write it in the list.
 
@@ -170,7 +170,7 @@ Kept small on purpose; going to look for the cause belongs to the later brain wo
 | What | How often | Why that rate |
 | --- | --- | --- |
 | Footstep sound effect | on the animation's own frames, by the game | no Lua; the game times it to the feet |
-| Footstep noise for zombies | at most once per 2 s per moving survivor, and only with a zombie within 20 tiles | zombies are checked every 2 s by the sight module; faster buys nothing |
+| Footstep noise for zombies | at most once per 2 s per moving survivor, and only with a zombie within its reach | zombies are checked every 2 s by the sight module; faster buys nothing |
 | Group check before footstep noise | each time a survivor is about to send one: at most 8 compares | saves a game call and a crowd re-route; costs plain math |
 | Other noise (shout, climb, shot) | only when it happens | events, not polling |
 | The listener on game noise | whenever the game makes a noise, up to several a second | it can't be slower, so it is a few compares, no new tables, and at most one game call |
@@ -197,12 +197,14 @@ Built in v0.1.38 and heard in game on 2026-12-18: the steps sound right. The ani
 
 ### Stage 2: zombies come to survivor noise
 
+Built in v0.1.39. Waiting for the in-game test.
+
 - `Sound.make`, the loudness table, footstep noise by pace, and the 15-tile stand-in removed.
-- A test-window button: "Make a noise at the nearest survivor" (a shout, 30 tiles).
-- Test A: with Invisible on, put a zombie 10 tiles from a survivor, facing away, behind a fence. Send the survivor running past. The zombie turns and walks to where they ran. Console: `<name> makes noise (run, 11 tiles)`.
-- Test B: press the button with zombies 20 to 25 tiles away. They come.
-- Test C: a survivor standing still 6 tiles behind a zombie is not heard.
-- Test D (group): send four survivors walking side by side. Console shows one `makes noise` line per 2 s for the four, not four.
+- A test-window button, "Noise test: do zombies hear?". In a normal game you can't tell hearing from sight: the survivor sees the zombie and flees, and the zombie follows either way. So the test holds the nearest survivor still, lets no zombie notice them by sight, makes one shout at them (30 tiles), and after 12 s says how many zombies in reach walked toward it, for example `NOISE TEST OK: 5 of 7 zombies came to the noise`. A zombie that came can only have heard it.
+- Test A (the main one): Invisible on. Put a few zombies 10 to 25 tiles from a survivor and press the noise test button. After 12 s: `NOISE TEST OK`.
+- Test B: send a survivor walking with a zombie within 7 tiles. Console: `<name> makes noise (walk, 7 tiles)`, once, not every 2 s. Make them run from a zombie: `(run, 11 tiles)`.
+- Test C: a survivor standing still makes no `makes noise` line. Neither does one walking with no zombie anywhere near.
+- Test D (group): send four survivors walking side by side near a zombie. The `makes noise` line shows for one or two of them, not all four.
 - Test E (horde): note the frame rate with a few hundred zombies near a group standing still. Send the group running and note it again. The drop should be no worse than when you run past the same horde yourself.
 
 ### Stage 3: survivors hear game noise
