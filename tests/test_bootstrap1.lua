@@ -442,6 +442,44 @@ function isGamePaused() return gamePaused end
 function getCellSizeInSquares() return 300 end
 function zpopSpawnTimeToZero() bump("zpop") end
 SandboxVars = { Zombies = 6, HumanNature = { Enabled = true, Debug = true } }
+-- The game's skill list (PerkFactory.PerkList, 42.23 jar): skills and their group
+-- headings in one list; a heading's parent is Perks.None. getTotalXpForLevel(n) is the
+-- sum of the costs of levels 1 to n, as in the jar.
+costCalls = 0
+do
+local function makePerk(id, name, parent, costs, passive, custom)
+    return H.java("PerkFactory$Perk", {
+        getId = function() return id end,
+        getName = function() return name end,
+        getParent = function() return parent end,
+        isPassiv = function() return passive == true end,
+        isCustom = function() return custom == true end,
+        getTotalXpForLevel = function(_, n)
+            costCalls = costCalls + 1
+            local t = 0
+            for i = 1, n do t = t + costs[i] end
+            return t
+        end,
+    })
+end
+local PERK_NONE = H.java("PerkFactory$Perk", { getId = function() return "None" end })
+Perks = { None = PERK_NONE }
+CARP = { 75, 150, 300, 750, 1500, 3000, 4500, 6000, 7500, 9000 }
+local headCombat = makePerk("Combat", "Combat", PERK_NONE, CARP)
+local headCraft = makePerk("Crafting", "Crafting", PERK_NONE, CARP)
+local headPassive = makePerk("Passiv", "Passive", PERK_NONE, CARP)
+perkList = {
+    headCombat, makePerk("Axe", "Axe", headCombat, { 50, 100, 200, 500, 1000, 2000, 3000, 4000, 5000, 6000 }),
+    headCraft, makePerk("Woodwork", "Carpentry", headCraft, CARP),
+    headPassive, makePerk("Fitness", "Fitness", headPassive, { 1500, 3000, 6000, 9000, 18000, 30000, 60000, 90000, 120000, 150000 }, true),
+}
+-- a skill another mod adds (CustomPerks.init marks it custom)
+modPerk = makePerk("Spearfishing", "Spear Fishing", headCraft, { 100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600, 51200 }, false, true)
+PerkFactory = { PerkList = H.java("ArrayList", {
+    size = function() return #perkList end,
+    get = function(_, i) return perkList[i + 1] end,
+}) }
+end
 -- the game's "noise here" call: every call is written down, and, like the game, it
 -- fires the noise event before it returns
 soundLog = {}
@@ -456,6 +494,7 @@ local MODS = { "HumanNature/HN_Core", "HumanNature/HN_Store", "HumanNature/HN_Lo
 local function startSession()
     for k in pairs(handlers) do handlers[k] = nil end
     for _, m in ipairs(MODS) do package.loaded[m] = nil end
+    package.loaded["HumanNature/HN_Skills"] = nil -- (not in MODS: older copies have no such file)
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     fire("OnInitGlobalModData", false)
@@ -5217,5 +5256,136 @@ end)();
         H.expect(not HN.disabled[id], id .. " did not fail")
     end
 end)();
+
+---------------------------------------------------------------------------
+-- 25. Skills (v0.1.56, needs-progression-plan.md stage 1): every skill read from
+-- the game's list, XP per skill in the record, levels from the game's own costs
+---------------------------------------------------------------------------
+local function section25()
+    local CARP_TOTAL = {}
+    do local t = 0; for i = 1, 10 do t = t + CARP[i]; CARP_TOTAL[i] = t end end
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    gameSpeed, gamePaused = 1, false
+    placePlayer(50.5, 110.5)
+    H.clear()
+    costCalls = 0
+    HN = startSession()
+    local Sk = HN.Skills
+    H.expect(Sk ~= nil, "skills: the module is loaded")
+
+    -- the list
+    H.expect(H.logged("3 skills found %(0 from mods%)"), "skills: the game's list is read at game start, headings left out")
+    H.expect(#Sk.list == 3 and Sk.byId.Combat == nil and Sk.byId.Crafting == nil and Sk.byId.Passiv == nil, "skills: group headings are not skills")
+    local wood = Sk.byId.Woodwork
+    H.expect(wood ~= nil and wood.name == "Carpentry" and wood.group == "Crafting" and wood.groupName == "Crafting", "skills: id, name on screen and group kept")
+    H.expect(Sk.byId.Fitness.passive == true and wood.passive == false and wood.mod == false, "skills: passive and mod marks kept")
+    H.expect(Sk.list[1].id == "Axe" and Sk.list[2].id == "Woodwork" and Sk.list[3].id == "Fitness", "skills: sorted by group, then name")
+    H.expect(costCalls == 0, "skills: no level costs read at game start (" .. costCalls .. ")")
+
+    -- a survivor
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 108, 0
+    HN.Store.add(rec)
+    HN.RT.buildBody(rec, true)
+    local who = HN.Store.fullName(rec)
+    H.expect(rec.sk == nil and Sk.level(rec, "Woodwork") == 0, "skills: a new survivor has no XP and level 0")
+    H.expect(costCalls == 10, "skills: a skill's costs are read the first time it is used: 10 calls (" .. costCalls .. ")")
+    Sk.level(rec, "Woodwork"); Sk.level({ id = "other" }, "Woodwork")
+    H.expect(costCalls == 10, "skills: ... and only once a session")
+
+    -- XP to level at every boundary
+    local okB, at = true, ""
+    for n = 1, 10 do
+        if Sk.level({ id = "b" .. n, sk = { Woodwork = CARP_TOTAL[n] } }, "Woodwork") ~= n then okB = false; at = at .. " " .. n end
+        if Sk.level({ id = "u" .. n, sk = { Woodwork = CARP_TOTAL[n] - 0.5 } }, "Woodwork") ~= n - 1 then okB = false; at = at .. " -" .. n end
+    end
+    H.expect(okB, "skills: level n at exactly the game's total for n, n-1 just under it" .. at)
+
+    -- the door in
+    H.clear()
+    local landed, lv = Sk.add(rec, "Woodwork", 74, "test")
+    H.expect(landed == 74 and lv == 0 and rec.sk.Woodwork == 74 and not H.logged("is now"), "skills: XP under a level: stored, no level-up")
+    landed, lv = Sk.add(rec, "Woodwork", 1, "test")
+    H.expect(lv == 1 and Sk.level(rec, "Woodwork") == 1 and H.logged(who .. " is now Carpentry 1"), "skills: reaching the cost: level 1 and one console line")
+    H.clear()
+    landed, lv = Sk.add(rec, "Woodwork", 600, "test")
+    H.expect(lv == 3 and H.count("is now Carpentry") == 1 and H.logged("is now Carpentry 3"), "skills: a jump of two levels says the new level once")
+    landed, lv = Sk.add(rec, "Woodwork", 1e9, "test")
+    H.expect(rec.sk.Woodwork == CARP_TOTAL[10] and lv == 10 and landed == CARP_TOTAL[10] - 675, "skills: XP stops at the level 10 total")
+    H.clear()
+    landed, lv = Sk.add(rec, "Woodwork", 5, "test")
+    H.expect(landed == 0 and lv == 10 and rec.sk.Woodwork == CARP_TOTAL[10] and not H.logged("is now"), "skills: at the top nothing more lands")
+    Sk.add(rec, "Axe", -5); Sk.add(rec, "Axe", 0); Sk.add(rec, "Axe", "lots"); Sk.add(nil, "Axe", 5)
+    H.expect(rec.sk.Axe == nil, "skills: no XP, negative XP or a bad value add nothing")
+    H.clear()
+    local fresh = { id = "fresh", first = "Ann", last = "Lee" }
+    landed, lv = Sk.add(fresh, "Axe", 120, "test") -- nothing asked about her before
+    H.expect(lv == 1 and H.logged("Ann Lee is now Axe 1"), "skills: a first gain that makes a level says so too")
+    local lvUp, why = Sk.levelUp(rec, "Woodwork")
+    H.expect(lvUp == 10 and why == "already at 10", "skills: +1 level at 10 says so")
+
+    -- a skill whose mod was removed: kept and ignored
+    rec.sk.Spearfishing = 300
+    landed = Sk.add(rec, "Spearfishing", 50)
+    H.expect(landed == 0 and rec.sk.Spearfishing == 300 and Sk.level(rec, "Spearfishing") == 0, "skills: a skill the game doesn't list keeps its XP and is ignored")
+
+    -- told on a level-up
+    local heard = {}
+    Sk.listen(function(r, id, new, old) heard[#heard + 1] = { r, id, new, old } end)
+    lvUp = Sk.levelUp(rec, "Fitness")
+    H.expect(lvUp == 1 and rec.sk.Fitness == 1500, "skills: +1 level gives exactly the XP for the next level")
+    H.expect(#heard == 1 and heard[1][1] == rec and heard[1][2] == "Fitness" and heard[1][3] == 1 and heard[1][4] == 0, "skills: whoever asked is told of a level-up")
+    Sk.add(rec, "Fitness", 10)
+    H.expect(#heard == 1, "skills: ... and only then")
+
+    -- the commands (nearest survivor)
+    H.clear()
+    H.expect(HN.skillUp("Axe") == 1 and rec.sk.Axe == 50 and H.logged(who .. " is now Axe 1"), "skills: skillUp by id")
+    H.expect(HN.skillUp("carpentry") == 10 and HN.skillUp("FITNESS") == 2, "skills: skillUp by the name on screen, case ignored")
+    HN.skillUp("Juggling")
+    H.expect(H.logged("no skill called Juggling"), "skills: an unknown skill is named back")
+    H.clear()
+    HN.skills()
+    H.expect(H.logged("skills of " .. who .. " %(3%)") and H.logged("Crafting:") and H.logged("Carpentry 10  %(top level%)")
+        and H.logged("Axe 1  %(50 of 150 XP%)"), "skills: the console list shows group, level and XP")
+    H.expect(H.logged("kept, not in this game: Spearfishing, 300 XP"), "skills: the console list shows kept skills")
+    local name, rows = HN.RT.skillRows(player)
+    H.expect(name == who and #rows == 3 and rows[2].text == "Carpentry 10  (top level)", "skills: rows for the test window")
+
+    -- save and reload; the mod's skill is back
+    fire("OnSave")
+    disk = serialize(live)
+    live = serialize(disk)
+    perkList[#perkList + 1] = modPerk
+    costCalls = 0
+    H.clear()
+    HN = startSession()
+    Sk = HN.Skills
+    H.expect(H.logged("4 skills found %(1 from mods: Spear Fishing%)"), "skills: a skill a mod adds is in the list, named")
+    local back = HN.Store.get(rec.id)
+    H.expect(back.sk.Woodwork == CARP_TOTAL[10] and back.sk.Axe == 50 and back.sk.Fitness == 4500, "skills: XP saved and loaded")
+    H.expect(Sk.level(back, "Woodwork") == 10 and Sk.level(back, "Axe") == 1 and Sk.level(back, "Fitness") == 2, "skills: levels the same after a reload")
+    H.expect(Sk.level(back, "Spearfishing") == 2 and Sk.byId.Spearfishing.mod == true, "skills: the mod is back, so is the skill, from the XP kept")
+    perkList[#perkList] = nil
+
+    -- the game's list can't be read: said once, nothing breaks
+    local pf = PerkFactory
+    PerkFactory = nil
+    H.clear()
+    HN = startSession()
+    Sk = HN.Skills
+    H.expect(H.count("skills%.readList failed") == 1, "skills: an unreadable list is said once")
+    local r2 = HN.Store.get(rec.id)
+    H.expect(Sk.level(r2, "Woodwork") == 0 and Sk.add(r2, "Woodwork", 5) == 0 and r2.sk.Woodwork == CARP_TOTAL[10], "skills: ... then levels read 0 and XP is kept untouched")
+    PerkFactory = pf
+    HN.removeAll()
+end
+do
+    local ok25, err25 = pcall(section25)
+    H.expect(ok25, "section 25 ran to the end (" .. tostring(err25) .. ")")
+end
 
 H.done()

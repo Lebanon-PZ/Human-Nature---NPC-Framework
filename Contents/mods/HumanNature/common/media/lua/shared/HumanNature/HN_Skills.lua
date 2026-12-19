@@ -1,0 +1,276 @@
+-- Human Nature: skills (needs-progression-plan.md, stage 1, v0.1.56).
+--
+-- Survivors have every skill a player has, skills added by other mods included.
+--  * The list comes from the game when a world starts: PerkFactory.PerkList, walked
+--    the way the game's own skills window walks it (ISCharacterInfo.lua, loadPerk).
+--    An entry whose parent is Perks.None is a group heading (Combat, Crafting ...),
+--    not a skill. We keep no list of our own.
+--  * A survivor's record holds XP per skill and nothing else: rec.sk = { Woodwork = 75 }.
+--    A skill with no XP has no entry. The level is worked out from the XP with the
+--    game's own costs, so a survivor's Carpentry 3 is the same thing as a player's.
+--  * A skill in the record that the game no longer lists (its mod was removed) keeps
+--    its XP untouched. It is ignored: level 0, no XP added. If the mod comes back, so
+--    does the skill.
+--  * One door out: Skills.level(rec, id), 0 to 10. One door in: Skills.add(rec, id,
+--    xp, why). Stage 1 adds XP as given: no knacks, no world XP setting, no traits
+--    yet (stage 2 and 3). Nothing gives XP by itself yet either (stage 3).
+--  * A level-up writes one console line (debug on): "<name> is now Carpentry 2", and
+--    tells anyone who asked (Skills.listen).
+--
+-- Game facts (42.23 jar, read with javap):
+--  * PerkFactory.PerkList is a public static ArrayList of PerkFactory$Perk (the
+--    game's own Lua reads it the same way). PerkFactory.init puts the skills and the
+--    group headings in it; Perks.None and Perks.MAX are not in it.
+--  * Perk: getId() (fixed name, "Woodwork"), getName() (the name on screen),
+--    getParent(), isPassiv() (Fitness, Strength), isCustom() (set by
+--    CustomPerks.init for a skill a mod adds), getTotalXpForLevel(n).
+--  * getTotalXpForLevel(n) is the sum of the costs of levels 1 to n: the total XP at
+--    which level n is reached. The player's XP code works the same way: it caps XP
+--    at getTotalXpForLevel(10), levels up when XP reaches getTotalXpForLevel(level + 1),
+--    and setXPToLevel(perk, n) sets XP to getTotalXpForLevel(n)
+--    (IsoGameCharacter$XP.AddXP and setXPToLevel).
+--
+-- Call rates:
+--  * Skills.readList: once per world load (OnGameStart, from HN_Runtime), because the
+--    list can't change in play. 4 to 6 game calls per entry in the list.
+--  * A skill's costs: read the first time that skill is used in a session, then kept.
+--    10 game calls per skill, once. Most skills are never used in a session.
+--  * Skills.level: whenever anything asks. A table read after the first ask for that
+--    survivor and skill (the first ask is a short loop over the 10 costs, no game
+--    call once the costs are read).
+--  * Skills.add: whenever something gives XP (stage 1: only the debug commands). A
+--    few adds and one compare; one console line on a level-up, which is rare.
+--  * Skills.rows / describe: on command only (test window, console).
+-- Nothing here runs on a timer or every frame.
+
+local HN = require "HumanNature/HN_Core"
+local Store = require "HumanNature/HN_Store"
+
+local Skills = {}
+HN.Skills = Skills
+
+Skills.MAX_LEVEL = 10
+-- XP is a float; a total that lands a hair under a level's cost still counts
+Skills.EPS = 0.0001
+
+Skills.list = {}        -- the skills, sorted by group then name
+Skills.byId = {}        -- id -> entry { id, name, group, groupName, passive, mod, perk, cost }
+Skills.modCount = 0
+Skills.ready = false    -- the list was read this session
+
+local levels = {}       -- record id -> { skill id -> level } (this session only, never saved)
+local listeners = {}
+
+local function byGroupThenName(a, b)
+    if a.groupName ~= b.groupName then return a.groupName < b.groupName end
+    return a.name < b.name
+end
+
+-- Once per world load. Returns how many skills were found.
+function Skills.readList()
+    Skills.list, Skills.byId, Skills.modCount, Skills.ready = {}, {}, 0, false
+    levels = {}
+    local none = Perks.None
+    local all = PerkFactory.PerkList
+    local modNames = {}
+    for i = 0, all:size() - 1 do
+        local perk = all:get(i)
+        local parent = perk:getParent()
+        if parent ~= nil and parent ~= none then
+            local e = {
+                id = tostring(perk:getId()),
+                name = tostring(perk:getName()),
+                group = tostring(parent:getId()),
+                groupName = tostring(parent:getName()),
+                passive = perk:isPassiv() == true,
+                mod = perk:isCustom() == true,
+                perk = perk,
+                cost = nil,     -- read on first use
+            }
+            if Skills.byId[e.id] == nil then
+                Skills.byId[e.id] = e
+                Skills.list[#Skills.list + 1] = e
+                if e.mod then
+                    Skills.modCount = Skills.modCount + 1
+                    modNames[#modNames + 1] = e.name
+                end
+            end
+        end
+    end
+    table.sort(Skills.list, byGroupThenName)
+    Skills.ready = true
+    local line = #Skills.list .. " skills found (" .. Skills.modCount .. " from mods"
+    if #modNames > 0 then line = line .. ": " .. table.concat(modNames, ", ") end
+    HN.log(line .. ")")
+    return #Skills.list
+end
+
+-- The total XP for levels 1 to 10, read from the game the first time a skill is used.
+-- nil for a skill the game doesn't list, or if the costs could not be read.
+function Skills.costs(id)
+    local e = Skills.byId[id]
+    if e == nil then return nil end
+    if e.cost == nil then
+        local perk = e.perk
+        local c = HN.tryOnce("skills.cost", function()
+            local t = {}
+            for n = 1, Skills.MAX_LEVEL do t[n] = perk:getTotalXpForLevel(n) end
+            return t
+        end)
+        if c == nil then
+            e.cost = false
+        else
+            e.cost = c
+        end
+    end
+    if e.cost == false then return nil end
+    return e.cost
+end
+
+-- Level for an XP total, against the costs (plain math).
+local function levelFor(cost, xp)
+    local n = 0
+    while n < Skills.MAX_LEVEL and xp + Skills.EPS >= cost[n + 1] do n = n + 1 end
+    return n
+end
+
+local function xpOf(rec, id)
+    local sk = rec.sk
+    if sk == nil then return 0 end
+    local v = sk[id]
+    if type(v) ~= "number" then return 0 end
+    return v
+end
+
+function Skills.xp(rec, id)
+    return xpOf(rec, id)
+end
+
+-- 0 to 10. A skill the game doesn't list (or one with no costs) is 0.
+function Skills.level(rec, id)
+    local lv = levels[rec.id]
+    if lv == nil then
+        lv = {}
+        levels[rec.id] = lv
+    end
+    local v = lv[id]
+    if v ~= nil then return v end
+    local cost = Skills.costs(id)
+    if cost == nil then
+        v = 0
+    else
+        v = levelFor(cost, xpOf(rec, id))
+    end
+    lv[id] = v
+    return v
+end
+
+-- fn(rec, id, newLevel, oldLevel), called on every level-up.
+function Skills.listen(fn)
+    listeners[#listeners + 1] = fn
+end
+
+-- The only way XP goes in. Returns the XP that landed (0 if none) and the level.
+-- why: a short word for logs and later systems ("debug", "barricade" ...).
+function Skills.add(rec, id, xp, why)
+    if rec == nil or type(xp) ~= "number" or xp <= 0 then return 0, nil end
+    local cost = Skills.costs(id)
+    if cost == nil then return 0, nil end
+    local before = Skills.level(rec, id) -- (before the XP is written: the cache may be empty)
+    local old = xpOf(rec, id)
+    local new = old + xp
+    local cap = cost[Skills.MAX_LEVEL]
+    if new > cap then new = cap end
+    local landed = new - old
+    if landed <= 0 then return 0, before end
+    if rec.sk == nil then rec.sk = {} end
+    rec.sk[id] = new
+    local after = levelFor(cost, new)
+    levels[rec.id][id] = after
+    if after > before then
+        local e = Skills.byId[id]
+        HN.dlog(Store.fullName(rec) .. " is now " .. e.name .. " " .. after)
+        for i = 1, #listeners do
+            HN.tryOnce("skills.listener" .. i, listeners[i], rec, id, after, before)
+        end
+    end
+    return landed, after
+end
+
+-- Exactly enough XP for the next level (debug). Returns the new level, or nil and why.
+function Skills.levelUp(rec, id, why)
+    local cost = Skills.costs(id)
+    if cost == nil then return nil, "not a skill in this game" end
+    local lv = Skills.level(rec, id)
+    if lv >= Skills.MAX_LEVEL then return lv, "already at 10" end
+    local _, after = Skills.add(rec, id, cost[lv + 1] - xpOf(rec, id), why or "debug")
+    return after
+end
+
+-- A skill by id ("Woodwork") or by its name on screen ("carpentry"), case ignored.
+function Skills.find(key)
+    if key == nil then return nil end
+    key = tostring(key)
+    if Skills.byId[key] ~= nil then return key end
+    local low = string.lower(key)
+    for i = 1, #Skills.list do
+        local e = Skills.list[i]
+        if string.lower(e.id) == low or string.lower(e.name) == low then return e.id end
+    end
+    return nil
+end
+
+-- A new world session: levels are worked out again from the saved XP.
+function Skills.reset()
+    levels = {}
+end
+
+-- A survivor is gone for good.
+function Skills.forget(recId)
+    levels[recId] = nil
+end
+
+-- "Carpentry 1  (75 of 150 XP)". No %.Nf: Kahlua's format can't do it.
+function Skills.rowText(r)
+    local t = r.name .. " " .. r.level
+    if r.nextXp ~= nil then
+        t = t .. "  (" .. math.floor(r.xp) .. " of " .. math.floor(r.nextXp) .. " XP)"
+    elseif r.level >= Skills.MAX_LEVEL then
+        t = t .. "  (top level)"
+    else
+        t = t .. "  (level costs not readable)"
+    end
+    if r.mod then t = t .. "  [mod]" end
+    return t
+end
+
+-- One row per skill the game lists, in list order: { id, name, groupName, level, xp,
+-- nextXp (nil at 10), mod, text }. On command only.
+function Skills.rows(rec)
+    local out = {}
+    for i = 1, #Skills.list do
+        local e = Skills.list[i]
+        local lv = Skills.level(rec, e.id)
+        local cost = Skills.costs(e.id)
+        local nextXp = nil
+        if cost ~= nil and lv < Skills.MAX_LEVEL then nextXp = cost[lv + 1] end
+        local r = { id = e.id, name = e.name, groupName = e.groupName, level = lv,
+                    xp = xpOf(rec, e.id), nextXp = nextXp, mod = e.mod }
+        r.text = Skills.rowText(r)
+        out[#out + 1] = r
+    end
+    return out
+end
+
+-- Skills in the record that the game doesn't list (kept, unused). On command only.
+function Skills.kept(rec)
+    local out = {}
+    if rec.sk == nil then return out end
+    for id, v in pairs(rec.sk) do
+        if Skills.byId[id] == nil then out[#out + 1] = { id = id, xp = v } end
+    end
+    table.sort(out, function(a, b) return a.id < b.id end)
+    return out
+end
+
+return Skills

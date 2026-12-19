@@ -348,6 +348,8 @@ Each is small, ends with something to see in game, and gets its own version, tes
 
 ### Stage 1: every skill, in the record
 
+**Built in v0.1.56** (`HN_Skills.lua`). Read from the jar while building it: `getTotalXpForLevel(n)` is the sum of the costs of levels 1 to n, so level n is reached at exactly that total; the player's own XP code caps at `getTotalXpForLevel(10)` and levels up at `getTotalXpForLevel(level + 1)`. A skill added by a mod is marked by the game (`isCustom()`), which is how the console line counts "from mods". Still to see in game: that a mod's skill is in the list at world start, and that our Carpentry costs match the player's skills window.
+
 The list read from the game, XP per skill in the record, levels from the game's own costs, the two doors (`Skills.level`, `Skills.add`), level-up lines. No gains and no effects yet.
 
 **Test in game:** load a world. Console: `41 skills found`, and with a mod that adds a skill, one more, named. Open the test window (K): "Skills" lists every skill for the nearest survivor, in your game's language. Press "+1 level" on Carpentry: `<name> is now Carpentry 1`. Save, reload: still 1.

@@ -44,6 +44,8 @@
 --    global ModData (GameWindow.save), so bodies are removed first and the save holds
 --    only records. The watchdog rebuilds them within a second afterwards.
 --  * Timers (used by the tests): checked each brain pass only while a test is running.
+--  * Skills (HN_Skills, v0.1.56): the game's skill list is read once per world load,
+--    in onGameStart. The skill commands (list, +1 level) run on command only.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
@@ -56,6 +58,7 @@ local RouteMap = require "HumanNature/HN_RouteMap"
 local Sense = require "HumanNature/HN_Sense"
 local Chase = require "HumanNature/HN_Chase"
 local Sound = require "HumanNature/HN_Sound"
+local Skills = require "HumanNature/HN_Skills"
 
 local RT = {}
 HN.RT = RT
@@ -571,6 +574,8 @@ local function onGameStart()
     Move.set(HN.debug)
     Move.minuteAt = nil
     RouteMap.reset()
+    Skills.reset()
+    HN.tryOnce("skills.readList", Skills.readList)
     RT.guard = { wasOpen = false, wasArrived = nil, untilMs = 0 }
     Events.OnTick.Add(onTick)
     HN.log("running (" .. HN.modeName() .. ", debug tools " .. tostring(HN.debug) .. ")")
@@ -709,6 +714,7 @@ function RT.removeAll()
         parkBody(ids[i], nil)
         Store.remove(ids[i])
         RT.walk[ids[i]] = nil
+        Skills.forget(ids[i])
         RT.retryAt[ids[i]] = nil
         RT.backoff[ids[i]] = nil
     end
@@ -920,6 +926,80 @@ function RT.zombieSelfTest(player)
     RT.say(player, lines[#lines])
 end
 
+-- Skills of the survivor nearest the player (on command only: test window, console).
+-- Returns the record, or nil after saying why.
+local function nearestRec(player)
+    if not needActive() then return nil end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return nil end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Human Nature: no survivor nearby")
+        return nil
+    end
+    return Store.get(id), player
+end
+
+-- For the test window: the name and one row per skill (see Skills.rows).
+function RT.skillRows(player)
+    if not RT.active then return nil end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return nil end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then return nil end
+    local rec = Store.get(id)
+    return Store.fullName(rec), Skills.rows(rec)
+end
+
+-- Every skill of the nearest survivor, to the console.
+function RT.skillsList(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local rows = Skills.rows(rec)
+    HN.log("skills of " .. Store.fullName(rec) .. " (" .. #rows .. "):")
+    local group = nil
+    for i = 1, #rows do
+        local r = rows[i]
+        if r.groupName ~= group then
+            group = r.groupName
+            HN.log("  " .. group .. ":")
+        end
+        HN.log("    " .. Skills.rowText(r))
+    end
+    local kept = Skills.kept(rec)
+    for i = 1, #kept do
+        HN.log("  kept, not in this game: " .. kept[i].id .. ", " .. math.floor(kept[i].xp) .. " XP")
+    end
+    RT.say(player, Store.fullName(rec) .. ": " .. #rows .. " skills listed in the console")
+end
+
+-- One level more in a skill, for the nearest survivor. key: the skill's id or its
+-- name on screen.
+function RT.skillUp(key, player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return nil end
+    local id = Skills.find(key)
+    if id == nil then
+        RT.say(player, "Human Nature: no skill called " .. tostring(key))
+        return nil
+    end
+    local lv, why = Skills.levelUp(rec, id, "debug")
+    local name = Skills.byId[id].name
+    if why ~= nil then
+        RT.say(player, Store.fullName(rec) .. ": " .. name .. " " .. tostring(lv) .. ", " .. why)
+    else
+        -- the level-up line itself comes from Skills.add (debug on); over the head only
+        local text = Store.fullName(rec) .. " is now " .. name .. " " .. tostring(lv)
+        if not HN.debug then HN.log(text) end
+        if HaloTextHelper ~= nil then
+            HN.tryOnce("rt.halo", function() HaloTextHelper.addText(player, text) end)
+        end
+    end
+    return lv
+end
+
 -- Console shortcuts: HumanNature.spawn(), .list(), .walkTo(x, y, z), .removeAll()
 HN.spawn = function() return RT.spawnNear(getSpecificPlayer(0)) end
 HN.list = RT.list
@@ -950,6 +1030,10 @@ HN.noiseTest = function() RT.noiseTest(getSpecificPlayer(0)) end
 HN.hearTest = function() RT.hearSelfTest(getSpecificPlayer(0)) end
 HN.cough = function(kind) RT.coughTest(getSpecificPlayer(0), kind) end
 HN.zombieAt = function(x, y, z) RT.zombieHere(x, y, z, getSpecificPlayer(0)) end
+-- Skills: HumanNature.skills() lists the nearest survivor's; HumanNature.skillUp("Woodwork")
+-- or skillUp("Carpentry") gives them one level more.
+HN.skills = function() RT.skillsList(getSpecificPlayer(0)) end
+HN.skillUp = function(key) return RT.skillUp(key, getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)
 

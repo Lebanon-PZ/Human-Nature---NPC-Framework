@@ -1679,3 +1679,32 @@ end
 **What went wrong.** The first read of the game's "how much does level 5 help" tables stopped at level 8, because the tool cut long lines. The pattern looked complete. Print the last value, not just the first few.
 
 **Try it.** In the Lua console: `print(PerkFactory.PerkList:size())`, then `print(PerkFactory.PerkList:get(5):getName())`. Add a mod with a new skill and the first number goes up.
+
+---
+
+## 61. Every skill, in the record (skills stage 1, v0.1.56)
+
+**What we built.** Survivors now have every skill a player has, skills from other mods included. When a world starts we ask the game for its list (`41 skills found (0 from mods)` or similar in the console). Each survivor's record keeps only XP per skill. The level comes from that XP and the game's own costs, so a survivor's Carpentry 3 means the same as yours. The test window (K) lists the nearest survivor's skills, and "+1 level" gives them one level more.
+
+**The idea: keep one number, work out the rest, and remember the answer.** We save XP, never the level. The level is worked out when someone first asks, then kept in a small table for the session. Asking again is a table read:
+
+```lua
+function Skills.level(rec, id)
+    local lv = levels[rec.id]
+    if lv == nil then
+        lv = {}
+        levels[rec.id] = lv
+    end
+    local v = lv[id]
+    if v ~= nil then return v end
+    ...work it out from rec.sk[id] and the game's costs...
+    lv[id] = v
+    return v
+end
+```
+
+**Why it works.** XP is the only thing that changes, so it is the only thing saved. A kept answer can go stale only when XP changes, and XP changes in one place (`Skills.add`), which updates the kept answer at the same time. One door in, one door out: nothing else can get the two out of step.
+
+**What went wrong.** My first `Skills.add` asked "what level were they before?" one line too late, after the new XP was already written. If nobody had asked about that survivor yet this session, the "before" answer was worked out from the new XP, matched the "after", and the level-up line never printed. The tests missed it at first, because every test survivor had already been asked about. Breaking the code on purpose showed the gap; a new test now starts with a survivor nobody has asked about. Lesson: a kept answer has to be read before the thing it is based on changes.
+
+**Try it.** Stand near a survivor, press K, click Carpentry, press "+1 level" three times. Then save, quit, load: still Carpentry 3. In the Lua console, `HumanNature.skillUp("Carpentry")` does the same, and `HumanNature.skills()` prints the whole list.

@@ -12,6 +12,10 @@
 --
 -- Everything the buttons do lives in HN_Runtime and HN_Tests. This file only calls it.
 --
+-- Skills (v0.1.56): a list of every skill of the survivor nearest you, with their
+-- level and XP, in your game's language. Click a skill, then "+1 level". The list is
+-- filled when the window opens and on the two skill buttons, never while it is open.
+--
 -- Call rate: OnKeyPressed fires once per key press and returns after one number
 -- compare unless it is our key. A button runs once per click. The window is built
 -- once per session, the first time it is opened; while open, the game draws it like
@@ -19,7 +23,8 @@
 --
 -- Read from vanilla 42.23 Lua: ISCollapsableWindow (createChildren, close,
 -- titleBarHeight, setResizable), ISButton:new(x, y, w, h, title, target, onclick) and
--- its click call onclick(target, button), ISSelectCursor (calls ui:onSquareSelected
+-- its click call onclick(target, button), ISScrollingListBox (new, setFont, clear,
+-- addItem(text, item), selected, items[i].item), ISSelectCursor (calls ui:onSquareSelected
 -- and needs ui.cursor set), PZAPI.ModOptions (create, addKeyBind, getValue, load).
 
 require "HumanNature/HN_Core"
@@ -28,6 +33,7 @@ require "HumanNature/HN_Tests"
 require "ISUI/ISCollapsableWindow"
 require "ISUI/ISButton"
 require "ISUI/ISLabel"
+require "ISUI/ISScrollingListBox"
 
 local HN = HumanNature
 
@@ -37,6 +43,7 @@ HN.TestWindow = Win
 Win.DEFAULT_KEY = Keyboard.KEY_K
 Win.COL_W = 230
 Win.PAD = 10
+Win.SKILL_ROWS = 12      -- skill list height, in rows
 
 -- The changeable key. Shown in Options, Mods tab.
 local keyOption = nil
@@ -71,6 +78,9 @@ Win.ROWS = {
     { "Hearing self-test", "hearTest", sp = true },
     { "Nearest survivor coughs", "cough", sp = true },
     { "Nearest survivor sneezes", "sneeze", sp = true },
+    { head = "Skills of the nearest survivor (list below)" },
+    { "Show skills (and list in console)", "skills", sp = true },
+    { "+1 level to the picked skill", "skillUp", sp = true },
     { head = "Nearest survivor: routes" },
     { "Over the nearest low fence", "fence", sp = true },
     { "Through the nearest window", "window", sp = true },
@@ -102,6 +112,18 @@ Win.ACTIONS = {
     hearTest = function(win, p) HN.RT.hearSelfTest(p) end,
     cough = function(win, p) HN.RT.coughTest(p, "cough") end,
     sneeze = function(win, p) HN.RT.coughTest(p, "sneeze") end,
+    skills = function(win, p)
+        HN.RT.skillsList(p)
+        return win:fillSkills(p)
+    end,
+    skillUp = function(win, p)
+        local id = win:pickedSkill()
+        if id == nil then return "Click a skill in the list first" end
+        local lv = HN.RT.skillUp(id, p)
+        win:fillSkills(p)
+        if lv == nil then return "+1 level: nothing changed (see the console)" end
+        return "+1 level: " .. tostring(win.skillName) .. " is now " .. tostring(lv)
+    end,
     fence = function(win, p) HN.RT.routeTest("fence", p) end,
     window = function(win, p) HN.RT.routeTest("window", p) end,
     stairs = function(win, p) HN.RT.routeTest("stairs", p) end,
@@ -121,6 +143,38 @@ Win.ACTIONS = {
     testB = function(win, p) HN.Tests.testB(p) end,
     testC = function() HN.Tests.testC() end,
 }
+
+-- The skill picked in the list (its id), or nil.
+function Win:pickedSkill()
+    local list = self.skillList
+    if list == nil or list.items == nil then return nil end
+    local it = list.items[list.selected]
+    if it == nil then return nil end
+    self.skillName = it.skillName
+    return it.item
+end
+
+-- Fill the skill list for the survivor nearest the player, keeping the picked skill
+-- picked. On opening the window and on the skill buttons only. Returns a status line.
+function Win:fillSkills(p)
+    local list = self.skillList
+    if list == nil then return nil end
+    local keep = self:pickedSkill()
+    list:clear()
+    local name, rows = HN.RT.skillRows(p or self.chr)
+    if name == nil or rows == nil then
+        self.skillHead:setName("Skills: no survivor nearby")
+        return "No survivor nearby"
+    end
+    self.skillHead:setName("Skills: " .. name)
+    for i = 1, #rows do
+        local r = rows[i]
+        local it = list:addItem(r.text, r.id)
+        it.skillName = r.name
+        if r.id == keep then list.selected = i end
+    end
+    return name .. ": " .. #rows .. " skills"
+end
 
 function Win:setStatus(text)
     self.statusText = text
@@ -207,6 +261,19 @@ function Win:createChildren()
     end
     if col == 1 then y = y + btnH + 4 end
     y = y + 6
+    -- the skill list
+    self.skillHead = ISLabel:new(pad, y, fontH, "Skills", 0.7, 0.85, 1, 1, UIFont.Small, true)
+    self.skillHead:initialise()
+    self:addChild(self.skillHead)
+    y = y + fontH + 4
+    local list = ISScrollingListBox:new(pad, y, Win.COL_W * 2 + pad, (fontH + 4) * Win.SKILL_ROWS)
+    list:initialise()
+    list:instantiate()
+    list:setFont(UIFont.Small, 2)
+    list.drawBorder = true
+    self:addChild(list)
+    self.skillList = list
+    y = y + list.height + 6
     self.status = ISLabel:new(pad, y, fontH, self.statusText or "", 1, 1, 0.6, 1, UIFont.Small, true)
     self.status:initialise()
     self:addChild(self.status)
@@ -254,6 +321,7 @@ function Win.toggle(playerObj)
     w:addToUIManager()
     w:setVisible(true)
     w:bringToTop()
+    if HN.isSinglePlayer() then HN.tryOnce("win.fillSkills", w.fillSkills, w, playerObj) end
 end
 
 -- Once per key press. One compare unless it is our key.

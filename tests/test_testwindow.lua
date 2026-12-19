@@ -60,6 +60,21 @@ ISLabel = class("ISLabel", ISUIElement)
 function ISLabel:new(x, y, h, name) return setmetatable({ x = x, y = y, name = name }, self) end
 function ISLabel:setName(n) self.name = n end
 
+-- the game's list box: only what the window uses (new, initialise, instantiate,
+-- setFont, clear, addItem, selected, items, height)
+ISScrollingListBox = class("ISScrollingListBox", ISUIElement)
+function ISScrollingListBox:new(x, y, w, h)
+    return setmetatable({ x = x, y = y, width = w, height = h, items = {}, selected = 1, count = 0 }, self)
+end
+function ISScrollingListBox:setFont(f, pad) self.font = f end
+function ISScrollingListBox:clear() self.items = {}; self.selected = 1; self.count = 0 end
+function ISScrollingListBox:addItem(text, item)
+    local i = { text = text, item = item }
+    self.items[#self.items + 1] = i
+    self.count = self.count + 1
+    return i
+end
+
 local drag = nil
 ISSelectCursor = { new = function(_, chr, ui, fn) bump("cursor"); return { chr = chr, ui = ui, fn = fn } end }
 function getCell() return H.java("IsoCell", { setDrag = function(_, c) drag = c end }) end
@@ -93,7 +108,7 @@ isClient = function() return not single end
 local menu = {}
 ISContextMenu = { getNew = function() return { addOption = function(_, text, target, fn, arg) menu[#menu + 1] = { text = text, target = target, fn = fn, arg = arg } end } end }
 
-for _, m in ipairs({ "ISUI/ISCollapsableWindow", "ISUI/ISButton", "ISUI/ISLabel" }) do package.loaded[m] = true end
+for _, m in ipairs({ "ISUI/ISCollapsableWindow", "ISUI/ISButton", "ISUI/ISLabel", "ISUI/ISScrollingListBox" }) do package.loaded[m] = true end
 
 -- our own modules: the real core, stand-ins for what the buttons call
 local HN = require "HumanNature/HN_Core"
@@ -106,6 +121,19 @@ HN.RT = {}
 for _, f in ipairs({ "spawnNear", "removeAll", "list", "zombieSelfTest", "sightSelfTest", "sightTest", "fleeTest", "routeTest", "walkTo", "zombieHere", "chaseTest", "noiseTest", "hearSelfTest" }) do
     HN.RT[f] = function(...) bump(f, ...) end
 end
+-- the nearest survivor's skills, as HN_Runtime hands them over
+skillNear = true
+skillLv = { Woodwork = 0, Axe = 3 }
+HN.RT.skillRows = function(p)
+    bump("skillRows", p)
+    if not skillNear then return nil end
+    return "Mara Hale", {
+        { id = "Axe", name = "Axe", level = skillLv.Axe, text = "Axe " .. skillLv.Axe },
+        { id = "Woodwork", name = "Carpentry", level = skillLv.Woodwork, text = "Carpentry " .. skillLv.Woodwork },
+    }
+end
+HN.RT.skillsList = function(p) bump("skillsList", p) end
+HN.RT.skillUp = function(id, p) bump("skillUp", id, p); skillLv[id] = skillLv[id] + 1; return skillLv[id] end
 HN.Tests = { testA = function(...) bump("testA", ...) end, testB = function(...) bump("testB", ...) end, testC = function() bump("testC") end }
 package.loaded["HumanNature/HN_Runtime"] = HN.RT
 package.loaded["HumanNature/HN_Tests"] = HN.Tests
@@ -151,7 +179,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 24, "24 buttons (" .. rows .. ")")
+H.expect(rows == 26, "26 buttons (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -183,6 +211,30 @@ click(w.buttons.moveDetail)
 H.expect(HN.Move.detail == false and HN.Move.on == true, "and off again, leaving the log on")
 click(w.buttons.spawn)
 H.expect(w.status.name == "Last: Spawn a survivor near me", "the status line names the last button")
+
+-- skills ------------------------------------------------------------------------
+local list = w.skillList
+H.expect(list ~= nil and list.y + list.height <= w.height and list.x + list.width <= w.width, "the skill list sits inside the window")
+H.expect(#list.items == 2 and list.items[2].text == "Carpentry 0" and w.skillHead.name == "Skills: Mara Hale",
+    "opening the window fills the skill list for the nearest survivor")
+calls = {}
+click(w.buttons.skills)
+H.expect(called("skillsList") == 1 and called("skillRows") == 1 and w.status.name == "Last: Mara Hale: 2 skills",
+    "'Show skills' lists them in the console and fills the list again")
+list.selected = 2 -- the player clicks Carpentry
+calls = {}
+click(w.buttons.skillUp)
+local nUp, lastUp = called("skillUp")
+H.expect(nUp == 1 and lastUp[2] == "Woodwork" and lastUp[3] == H.player, "'+1 level' raises the picked skill of the nearest survivor")
+H.expect(list.items[2].text == "Carpentry 1" and list.selected == 2, "the list shows the new level and keeps the skill picked")
+H.expect(w.status.name == "Last: +1 level: Carpentry is now 1", "the status line says the new level")
+skillNear = false
+click(w.buttons.skills)
+H.expect(#list.items == 0 and w.skillHead.name == "Skills: no survivor nearby", "no survivor nearby: the list is empty and says so")
+calls = {}
+click(w.buttons.skillUp)
+H.expect(called("skillUp") == 0 and w.status.name == "Last: Click a skill in the list first", "'+1 level' with nothing picked does nothing")
+skillNear = true
 
 -- pick a tile ---------------------------------------------------------------------
 calls = {}
