@@ -138,6 +138,8 @@ HN.RT.learnTest = function(p) bump("learnTest", p) end
 HN.RT.senseTest = function(p) bump("senseTest", p) end
 HN.RT.needUp = function(kind, p) bump("needUp", kind, p); return "Mara Hale: Hunger 26 (Hungry), thirst 0, tiredness 0" end
 HN.RT.needsTest = function(p) bump("needsTest", p) end
+HN.RT.frighten = function(p) bump("frighten", p); return "Mara Hale: panic 65 (Frightened)" end
+HN.RT.panicTest = function(p) bump("panicTest", p) end
 HN.Skills = { debugMult = 1 }
 HN.xp100 = function(on) bump("xp100", on); if on then HN.Skills.debugMult = 100 else HN.Skills.debugMult = 1 end end
 HN.RT.skillUp = function(id, p) bump("skillUp", id, p); skillLv[id] = skillLv[id] + 1; return skillLv[id] end
@@ -190,7 +192,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 34, "34 buttons (" .. rows .. ")")
+H.expect(rows == 36, "36 buttons (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -286,6 +288,11 @@ local nN2, lastN2 = called("needUp")
 H.expect(nN2 == 3 and lastN2[2] == "fatigue", "'Thirstier' and 'More tired' too")
 click(w.buttons.needsTest)
 H.expect(called("needsTest") == 1, "'Needs self-test' runs it")
+-- panic (v0.1.69)
+click(w.buttons.frighten)
+H.expect(called("frighten") == 1 and w.status.name == "Last: Mara Hale: panic 65 (Frightened)", "'Frighten' scares the nearest survivor and says so")
+click(w.buttons.panicTest)
+H.expect(called("panicTest") == 1, "'Panic self-test' runs it")
 
 -- run all checks (v0.1.67)
 H.expect(Win.ROWS[2][2] == "checkAll" and Win.ROWS[1].head ~= nil, "'Run all checks' is the first button, under its own heading")

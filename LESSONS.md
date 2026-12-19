@@ -1980,3 +1980,33 @@ The same trick tells us when the next moodle comes: turn the sum around, and you
 
 **Try it.** Press K next to a survivor, press "Hungrier" twice, and watch the line at the top of the list change to "Hunger 26 (Hungry)".
 
+---
+
+## 74. A trait that changes a number, not a rule (panic, v0.1.69)
+
+**What we built.** Survivors now panic the way you do. Each zombie they newly spot adds 7 to their panic, twice that for Cowardly people and less than a third for Brave ones. Desensitized people never panic. It drains away at 1.8 a second, faster the longer they have survived. From Alarmed up (30), a scared survivor leaves sooner, runs sooner and takes longer to feel safe. The test window has a "Frighten" button and a panic self-test, and "Run all checks" includes it.
+
+**The idea: traits move one number, the number moves behaviour.** We could have written "if Cowardly then flee at 10 tiles". That's a rule per trait, and every new trait would need its own. Instead, the trait only changes how fast panic rises:
+
+```lua
+function Panic.mult(rec)
+    local m = 1
+    if Traits.has(rec, "base:cowardly") then m = m * 2 end
+    if Traits.has(rec, "base:brave") then m = m * 0.3 end
+    return m
+end
+```
+
+The flee code never asks about traits. It asks one question, "are they scared?", and stretches its distances when they are:
+
+```lua
+local scared = Panic.scared(st)
+if scared then radius = radius * Flee.PANIC_LEAVE end
+```
+
+So a coward meeting three zombies and a brave person meeting fifteen act the same way, because both are Alarmed. Fear traits from mods can plug into the same spot.
+
+**What went wrong.** The self-test's "it falls 1.8 a second" step waited 10 seconds and expected 18 less, but got 9 less. The code counts at most 5 seconds between two looks, so a pause or a new body can't wipe all panic away at once. The code was right and the test was wrong: it now waits 5 seconds. A second break showed a check that passed when it shouldn't. A survivor with no fear trait still asked the game where they stood, and the test didn't count that call. The test now hands in a body that counts its calls.
+
+**Try it.** Spawn a survivor, press K, then "Frighten". Make a zombie about 9 tiles from them. A calm survivor would wait until it came within 7 tiles; a frightened one leaves now.
+

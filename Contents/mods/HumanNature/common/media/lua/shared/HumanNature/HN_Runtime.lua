@@ -69,6 +69,7 @@ local Traits = require "HumanNature/HN_Traits"
 local Learn = require "HumanNature/HN_Learn"
 local Moods = require "HumanNature/HN_Moods"
 local Needs = require "HumanNature/HN_Needs"
+local Panic = require "HumanNature/HN_Panic"
 
 local RT = {}
 HN.RT = RT
@@ -1033,7 +1034,7 @@ function RT.skillRows(player)
     local rec = Store.get(id)
     local about = Traits.describe(rec)
     local needs = HN.tryOnce("needs.describe", Needs.describe, rec)
-    if needs ~= nil then about[#about + 1] = needs end
+    if needs ~= nil then about[#about + 1] = needs .. ", " .. Panic.describe(RT.walkState(id)) end
     return Store.fullName(rec), Skills.rows(rec), about
 end
 
@@ -1197,6 +1198,30 @@ function RT.needUp(kind, player)
     return text
 end
 
+-- Frighten the nearest survivor (debug, on command only): panic to 65, Frightened.
+-- It falls again by itself, at the game's rate.
+function RT.frighten(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return nil end
+    local st = RT.walkState(rec.id)
+    Panic.set(rec, st, 65)
+    local text = Store.fullName(rec) .. ": " .. Panic.describe(st)
+    RT.say(player, text)
+    return text
+end
+
+-- Panic self-test (on command only): see Panic.selfTest.
+function RT.panicTest(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local lines = HN.tryOnce("panic.selfTest", Panic.selfTest, RT.bodies[rec.id], rec, RT.walkState(rec.id), Flee)
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- Needs self-test (on command only): see Needs.selfTest.
 function RT.needsTest(player)
     local rec
@@ -1263,6 +1288,10 @@ HN.senseTest = function() RT.senseTest(getSpecificPlayer(0)) end
 -- for the nearest survivor; HumanNature.needsTest() runs the needs self-test.
 HN.needUp = function(kind) return RT.needUp(kind, getSpecificPlayer(0)) end
 HN.needsTest = function() RT.needsTest(getSpecificPlayer(0)) end
+-- Panic: HumanNature.frighten() sets the nearest survivor's panic to 65 (Frightened);
+-- HumanNature.panicTest() runs the panic self-test.
+HN.frighten = function() return RT.frighten(getSpecificPlayer(0)) end
+HN.panicTest = function() RT.panicTest(getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)
 

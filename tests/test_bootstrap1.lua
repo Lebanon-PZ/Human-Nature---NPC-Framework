@@ -110,6 +110,8 @@ local function square(x, y, z)
         isWindowTo = function() return false end,
         isSolid = function() return solids[k] == true end,
         isCouldSee = function() bump("isCouldSee"); return not sightBlocked end, -- (v0.1.67: all checks)
+        isInARoom = function() bump("isInARoom"); return rooms[k] ~= nil end, -- (v0.1.69: panic)
+        getRoomSize = function() return roomSize or 100 end,
         isSolidTrans = function() return false end,
         isHoppableTo = function() return false end,
         RecalcAllWithNeighbours = function() bump("RecalcAllWithNeighbours") end,
@@ -514,6 +516,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Checks"] = nil
     package.loaded["HumanNature/HN_Needs"] = nil
     package.loaded["HumanNature/HN_Moods"] = nil
+    package.loaded["HumanNature/HN_Panic"] = nil
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     fire("OnInitGlobalModData", false)
@@ -6336,8 +6339,8 @@ local function section32()
     H.expect(HN.Checks.run == nil, "the run ends by itself")
     -- the list
     H.expect(H.count("==== RUN ALL CHECKS: start") == 1 and H.count("==== END OF CHECKS ====") == 1, "one start line and one end line")
-    H.expect(H.logged("==== RUN ALL CHECKS: 8 passed, 2 failed, 0 not run %(" .. r.name .. ", Human Nature "),
-        "the summary: 8 passed, 2 failed, nothing left out")
+    H.expect(H.logged("==== RUN ALL CHECKS: 9 passed, 2 failed, 0 not run %(" .. r.name .. ", Human Nature "),
+        "the summary: 9 passed, 2 failed, nothing left out")
     for _, stage in ipairs(Ch.STAGES) do
         H.expect(H.count("%u[%u ]+ +" .. stage:gsub("%-", "%%-") .. ": ") == 1, "one list line for '" .. stage .. "'")
     end
@@ -6351,9 +6354,10 @@ local function section32()
     H.expect(H.logged("PASS     noise test: NOISE TEST OK: 2 of 2"), "noise test: PASS when the zombies came")
     H.expect(H.logged("PASS     walking and doors: " .. r.name .. " arrived to "), "walking: PASS on arrival")
     H.expect(H.logged("PASS     needs self%-test: NEEDS TEST: 7 of 7 OK"), "needs self-test: PASS (v0.1.68)")
-    H.expect(H.logged("%-        breath and panic: not built yet"), "breath and panic: listed as not built yet")
+    H.expect(H.logged("PASS     panic self%-test: PANIC TEST: 6 of 6 OK"), "panic self-test: PASS (v0.1.69)")
+    H.expect(H.logged("%-        breath: not built yet"), "breath: listed as not built yet")
     H.expect(H.logged("sight test 1 ok") and H.logged("learn test 1 FAIL"), "each test's own lines are in the console too")
-    H.expect(H.logged("All checks: 8 passed, 2 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
+    H.expect(H.logged("All checks: 9 passed, 2 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
     -- the chase zombie started on the far side of the survivor, not between you
     H.expect(chaseZ ~= nil and d(chaseFrom[1], chaseFrom[2], px, py) > d(survivorAt[1], survivorAt[2], px, py) + 4,
         "chase test: they were turned away from you, so its zombie started beyond them")
@@ -6387,7 +6391,7 @@ local function section32()
     H.expect(H.logged("PASS     ears and eyes self%-test"), "and the checks after it still ran")
     H.expect(H.logged("NOT RUN  chase test: the survivor's body went away") and H.logged("NOT RUN  walking and doors: the survivor's body went away"),
         "the checks not done yet say NOT RUN and why")
-    H.expect(H.logged("RUN ALL CHECKS: 5 passed, 2 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
+    H.expect(H.logged("RUN ALL CHECKS: 6 passed, 2 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
 
     -- a survivor 10 tiles away who is walking is not used; and with nowhere to put a
     -- new one you can see: says so, makes nobody
@@ -6548,6 +6552,128 @@ end
 do
     local ok33, err33 = pcall(section33)
     H.expect(ok33, "section 33 ran to the end (" .. tostring(err33) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 34. Panic (v0.1.69, needs-progression-plan.md stage 7): the game's sum for a
+-- player, the fear traits, and a scared survivor leaving sooner
+---------------------------------------------------------------------------
+local function section34()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    worldHours = 7.5
+    placePlayer(50.5, 30.5) -- behind the survivor, out of the way
+    HN = startSession()
+    local okReq, P = pcall(require, "HumanNature/HN_Panic")
+    H.expect(okReq and type(P) == "table", "panic: the module loads (" .. tostring(P) .. ")")
+    if not okReq then return end
+    local F, Mo = HN.Flee, HN.Moods
+    local function near(a, b) return math.abs(a - b) < 1e-6 end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    st(body).fwd = { 0, 1 }
+    local function who(trait) return { id = "p", first = "Pat", last = "Test", tr = { trait }, born = 7 } end
+    -- the sum, piece by piece
+    local s = {}
+    P.reset(s)
+    P.update(body, who("none"), s, 1000, 1)
+    H.expect(near(s.panic, 7) and P.level(s) == 1, "one zombie newly known: +7, Nervous")
+    P.update(body, who("none"), s, 2000, 1)
+    H.expect(near(s.panic, 5.2) and P.level(s) == 0, "the same zombie a second later: -1.8 a second, calm again")
+    P.update(body, who("none"), s, 3000, 6)
+    H.expect(near(s.panic, 5.2 + 35) and P.level(s) == 2 and P.scared(s), "five more at once: +35, Alarmed, scared")
+    P.update(body, who("none"), s, 4000, 2)
+    H.expect(near(s.panic, 40.2 - 1.8), "fewer known: it only falls")
+    s = {}; P.reset(s); P.update(body, who("base:cowardly"), s, 1000, 3)
+    H.expect(near(s.panic, 42), "Cowardly: x2 (three zombies: 42, Alarmed)")
+    s = {}; P.reset(s); P.update(body, who("base:brave"), s, 1000, 3)
+    H.expect(near(s.panic, 6.3) and not P.scared(s), "Brave: x0.3 (three zombies: 6.3, only Nervous)")
+    s = {}; P.reset(s); P.update(body, who("base:desensitized"), s, 1000, 9)
+    H.expect(s.panic == 0, "Desensitized: no panic at all")
+    H.expect(near(P.calmRate(0), 1.8) and near(P.calmRate(2), 5.4) and near(P.calmRate(12), 10.8), "falls faster for each month survived, at most 5 months")
+    -- months are counted from the day they appeared
+    local old = who("none"); old.born = 7.5 - 24 * 65 -- 65 days ago
+    s = {}; P.reset(s); P.update(body, old, s, 1000, 5); P.update(body, old, s, 2000, 5)
+    H.expect(near(s.panic, 35 - 5.4), "a survivor of two months calms 5.4 a second")
+    -- place fears: no game calls for anyone else
+    calls.isInARoom = 0
+    local sqCalls = 0
+    local counting = { getCurrentSquare = function() sqCalls = sqCalls + 1; return body:getCurrentSquare() end }
+    s = {}; P.reset(s); P.update(counting, who("none"), s, 1000, 0); P.update(counting, who("none"), s, 3000, 0)
+    H.expect(count("isInARoom") == 0 and sqCalls == 0, "no fear trait: no extra game calls")
+    s = {}; P.reset(s); P.update(body, who("base:agoraphobic"), s, 1000, 0); P.update(body, who("base:agoraphobic"), s, 3000, 0)
+    H.expect(near(s.panic, 30) and count("isInARoom") >= 1, "Agoraphobic outdoors: +15 a second")
+    -- the moodle
+    H.expect(Mo.name("Panic", 1) == "Nervous" and Mo.name("Panic", 4) == "Terrified", "the moodle's words: Nervous .. Terrified")
+
+    -- in play: five zombies 8 tiles in front. Calm, 1 zombie: they stay; 5: Alarmed, and they leave
+    local other = { id = "o", first = "Ann", last = "Other", born = 7 }
+    local T = 2000000
+    local function pass(state, t) F.scan(); F.update(body, other, state, t) end
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    clearZombies()
+    makeZombie(50.5, 58.5, 0)
+    local a = { zRoundAt = math.huge }
+    for i = 0, 3 do pass(a, T + i * 1000) end
+    H.expect(a.fleeing ~= true and other.goalX == nil, "one zombie 8 tiles off, calm: they stay (they leave at 7)")
+    clearZombies()
+    for i = 1, 5 do makeZombie(49.5 + i * 0.3, 58.5, 0) end
+    local b = { zRoundAt = math.huge }
+    H.clear()
+    for i = 0, 3 do pass(b, T + 10000 + i * 1000) end
+    H.expect(H.logged("Ann Other is Alarmed"), "five zombies newly seen: Alarmed")
+    H.expect(b.fleeing == true and H.logged("Ann Other walks away from 5 zombie"), "scared: they leave at 10.5 tiles, so the zombies 8 tiles off make them go")
+    -- Terrified, the zombies gone: 20 s, not 10, before they feel safe
+    b.panic = 100
+    HN.Panic.setLevel(other, b)
+    clearZombies()
+    H.clear()
+    for i = 4, 16 do pass(b, T + 10000 + i * 1000) end
+    H.expect(b.fleeing == true and not H.logged("Ann Other feels safe"), "Terrified: 12 s after the last zombie they still don't feel safe")
+    for i = 17, 30 do pass(b, T + 10000 + i * 1000) end
+    H.expect(b.fleeing == false and H.logged("Ann Other feels safe"), "and after 20 s they do")
+    other.goalX, other.goalY, other.goalZ = nil, nil, nil
+    -- Brave with the same five: only Nervous, and they stay
+    local brave = { id = "b", first = "Bo", last = "Brave", tr = { "base:brave" }, born = 7 }
+    local c = { zRoundAt = math.huge }
+    H.clear()
+    for i = 0, 3 do F.scan(); F.update(body, brave, c, T + 20000 + i * 1000) end
+    H.expect(c.fleeing ~= true and not H.logged("Bo Brave is Alarmed"), "Brave, the same five: not Alarmed, they stay")
+    clearZombies()
+    -- scared takes twice as long to feel safe
+    H.expect(F.paceFor(36, 0, 0, F.PANIC_PACE) == 1 and F.paceFor(36, 0, 0) == 0, "scared: they run at 6 tiles, calm they walk")
+    -- debug: frighten, and the self-test
+    H.clear()
+    HN.RT.walk[rec.id] = HN.RT.walk[rec.id] or {}
+    placePlayer(50.5, 52.5)
+    HN.frighten()
+    H.expect(HN.RT.walkState(rec.id).panic == 65 and H.logged("panic 65 %(Frightened%)"), "'Frighten': panic 65, Frightened")
+    local _, _, about = HN.RT.skillRows(getSpecificPlayer(0))
+    H.expect(about ~= nil and string.find(about[#about], ", panic %d+") ~= nil, "the window shows it after the needs")
+    H.clear()
+    HN.panicTest()
+    H.expect(H.logged("PANIC TEST: 6 of 6 OK"), "panic self-test: 6 of 6 OK")
+    local realUp = P.UP
+    P.UP = 5
+    local lines = P.selfTest(body, rec, HN.RT.walkState(rec.id), F)
+    P.UP = realUp
+    H.expect(string.find(lines[#lines], "PANIC TEST: 4 of 6 OK", 1, true) ~= nil, "a wrong number in the sum: the self-test fails it (" .. lines[#lines] .. ")")
+    HN.removeAll()
+end
+do
+    local ok34, err34 = pcall(section34)
+    H.expect(ok34, "section 34 ran to the end (" .. tostring(err34) .. ")")
 end
 
 H.done()

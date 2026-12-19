@@ -406,6 +406,13 @@ The moodle part, with its first need: breath, the Endurance moodle, the sprint a
 
 ### Stage 7: panic
 
+**Built in v0.1.69** (`HN_Panic.lua`, read by `Flee.update`). Read from the 42.23 jar (`BodyDamage.UpdatePanicState`, `IncreasePanic`, `ReducePanic`, `IsoGameCharacter.updateInternal`):
+- Panic rises only when the number of zombies in view goes up: +7 for each new one (`panicIncreaseValue`), x2 Cowardly, x0.3 Brave (both multiply). Desensitized: always 0.
+- Every other moment it falls 0.06 a frame at 30 frames a second (1.8 a second), plus as much again per month survived, at most 5 months.
+- Agoraphobic not in a room: +0.5 a frame (15 a second). Claustrophobic in a room under 70 tiles: +0.6 x (1 - size/70) a frame. Hemophobic (bleeding), cars and pills wait for the systems they need.
+- So with the game's sum one zombie makes a player Nervous for under a second, five at once make them Alarmed for a few seconds, and Cowardly people get there with three.
+- Ours: "zombies in view" is the zombies they know of within 10 tiles; months survived count from the day they appeared. From Alarmed up they leave at 1.5 times the distance, run and sprint at 4/3 of it, and need 20 s, not 10, to feel safe. These three numbers are a first guess, for Joe to tune.
+
 The panic number, the Panic moodle, Brave, Cowardly and the other fear traits, and the reactions reading it.
 
 **Test in game:** two survivors side by side, one Brave, one Cowardly, one zombie at 10 tiles. The Cowardly one's line reads `is Panicked` and they run; the Brave one walks off later. With five zombies both run.
@@ -484,7 +491,7 @@ Written so a new session, or another model, can pick this up with no memory of t
 - Stage 2 or later: copying a survivor's levels onto their body when it is built (`setPerkLevelDebug` exists on every character), so the game's own code and other mods that ask a character for a skill get the right answer. Not needed by us; worth it only if it is cheap and safe.
 - Stage 4: that scaling a zombie's sight range is a fair stand-in for the game's chance roll.
 - Stage 5 and 7: the exact figures the game uses for each hearing, sight and fear trait. The places are found; the numbers are read in that stage.
-- Stage 7: the game's own sum for panic rising and falling.
+- Stage 7: the game's own sum for panic rising and falling. (Read in v0.1.69; see stage 7.)
 - Stage 8: the game's exact rates for hunger, thirst and tiredness, and the figure for each eating and sleeping trait. (Read in v0.1.68; see stage 8.)
 - Stage 8: how often the game's once-a-minute event fires while the player sleeps.
 - Stage 9: showing the game's own words for a moodle level ("Very Hungry") from Lua.

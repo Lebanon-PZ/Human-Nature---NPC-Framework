@@ -56,6 +56,8 @@
 --  * Zombies all round: they head for a side with no zombie on it.
 --  * They go to a free spot about 12 tiles away from the known zombies. Once nothing
 --    known has been within 10 tiles for 10 s they go back to what they were doing.
+--  * Panic (v0.1.69, HN_Panic.lua): from Alarmed up, they leave at 1.5 times these
+--    distances, run and sprint at 4/3 of them, and need 20 s, not 10, to feel safe.
 --  * Not built yet, waits for "zombies chase survivors": how fast a zombie is closing,
 --    sprinter zombies, going round instead of away. No sprint limit yet (stats).
 --
@@ -89,6 +91,7 @@ local Store = require "HumanNature/HN_Store"
 local Body = require "HumanNature/HN_Body"
 local Walk = require "HumanNature/HN_Walk"
 local Sense = require "HumanNature/HN_Sense"
+local Panic = require "HumanNature/HN_Panic"
 
 local Flee = {}
 HN.Flee = Flee
@@ -128,6 +131,11 @@ Flee.SPRINT_REPLAN_MS = 1000 -- starting to sprint: new flee spot if the last is
 Flee.STUCK_MS = 3000      -- fleeing and ...
 Flee.STUCK_MOVE = 1       -- ... not this many tiles further in that time = cornered
 Flee.TURN_HOLD_MS = 8000   -- keep to the new way this long before heading straight away again
+-- Panic (v0.1.69, HN_Panic): from Alarmed up they leave this much sooner, run and
+-- sprint this much sooner, and take this much longer to feel safe. Ours, not the game's.
+Flee.PANIC_LEAVE = 1.5
+Flee.PANIC_PACE = 4 / 3     -- run at 6 tiles, not 4.5; sprint at 4, not 3
+Flee.PANIC_CALM = 2
 local SLACK = 100         -- ms; so "every 2 s" lands on every 2nd watchdog pass
 
 -- Reused arrays: zombies from the last scan.
@@ -439,12 +447,14 @@ end
 -- best2 = squared distance to the nearest known zombie (nil = none), sides = how many
 -- sides known zombies stand on, cur = the pace they are at now (a faster pace is held
 -- until the zombie is far enough off, see SPRINT_OUT and RUN_OUT).
-function Flee.paceFor(best2, sides, cur)
+function Flee.paceFor(best2, sides, cur, k)
     if best2 == nil then return 0 end
+    k = k or 1 -- (v0.1.69) Flee.PANIC_PACE when they are scared: run and sprint sooner
+    local sd, rd = Flee.SPRINT_DIST * k, Flee.RUN_DIST * k
     local want = 0
-    if best2 <= Flee.SPRINT_DIST * Flee.SPRINT_DIST or sides >= Flee.SPRINT_SIDES then
+    if best2 <= sd * sd or sides >= Flee.SPRINT_SIDES then
         want = 2
-    elseif best2 <= Flee.RUN_DIST * Flee.RUN_DIST or sides >= Flee.RUN_SIDES then
+    elseif best2 <= rd * rd or sides >= Flee.RUN_SIDES then
         want = 1
     end
     if cur >= 2 and want < 2 and best2 < Flee.SPRINT_OUT * Flee.SPRINT_OUT then want = 2 end
@@ -538,6 +548,7 @@ function Flee.reset(st)
     st.zRoundAt, st.zRoomAt = nil, nil
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeTurn, st.fleePAt = nil, nil
+    Panic.reset(st)
     local k = st.zk
     if k ~= nil then
         for s = 1, Flee.SPOTS do k.t[s] = nil end
@@ -563,8 +574,15 @@ function Flee.update(body, rec, st, now)
         -- a zombie seen in the room they are in: nothing between them, so they go sooner
         if st.zRoomAt ~= nil and now - st.zRoomAt <= Flee.MEMORY_MS then radius = Flee.ROOM_RADIUS end
     end
+    -- (v0.1.69) scared from the last pass: they leave sooner and run sooner
+    local scared = Panic.scared(st)
+    if scared then radius = radius * Flee.PANIC_LEAVE end
     local n, ax, ay, near, best, sides = threats(st, now, x, y, z, radius)
-    local want = Flee.paceFor(best, sides, st.fleePace or 0)
+    -- panic: the zombies they know of within 10 tiles (see HN_Panic.lua)
+    HN.tryOnce("panic.update", Panic.update, body, rec, st, now, near)
+    local paceK = 1
+    if scared then paceK = Flee.PANIC_PACE end
+    local want = Flee.paceFor(best, sides, st.fleePace or 0, paceK)
     if n > 0 then
         st.calmSince = nil
         local up = pace(body, rec, st, now, want)
@@ -609,7 +627,9 @@ function Flee.update(body, rec, st, now)
         return
     end
     if st.calmSince == nil then st.calmSince = now return end
-    if now - st.calmSince < Flee.CALM_MS then return end
+    local calmMs = Flee.CALM_MS
+    if scared then calmMs = calmMs * Flee.PANIC_CALM end
+    if now - st.calmSince < calmMs then return end
     st.fleeing = false
     st.hAway, st.hWaitAt = nil, nil -- (HN_Sound) fleeing took over from walking away from a sound
     if st.quiet then
