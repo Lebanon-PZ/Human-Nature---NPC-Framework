@@ -164,6 +164,25 @@ Sense.RAIN_CUT = 0.3      -- heaviest rain takes this share of sight (49 tiles l
 Sense.SNEAK = 0.7         -- sight of a sneaking player not yet seen
 Sense.SNEAK_NEAR = 1.5    -- "felt" ring for a sneaking player not yet seen
 Sense.MIN_RANGE = 3       -- sight never drops under this many tiles
+-- Eyes (v0.1.65, needs-progression-plan.md stage 5), the game's own numbers for a
+-- player (42.23 jar):
+--  * Night Vision: the darkness a player sees in never goes below 0.2 ambient
+--    (RenderSettings.PlayerRenderSettings: ambient < 0.2 and NIGHT_VISION -> 0.2).
+--    Ours: the light their eyes work with is at least NV_FLOOR, for seeing zombies
+--    and players alike.
+--  * The view cone (LightingJNI.calculateVisionCone): Eagle Eyed widens it by 36
+--    degrees x daylight, Night Vision by 36 degrees x darkness. Ours: half of that
+--    on each side of their front half, read as the edge of their view.
+--  * Short Sighted, and Eagle Eyed's aiming bonus: the game's sight part of Short
+--    Sighted is in its native lighting code, which a mod can't read; what can be read
+--    is aiming (HandWeapon), which comes with fighting. Waiting until then.
+--  Sense.setEyes(rec) is called at the start of each survivor's sight checks (Flee
+--  and Sense update, once a pass); it sets Sense.eyeNV and Sense.eyeExtra, read by
+--  spotRange, limits and inFront. A short trait loop, no game call.
+Sense.NV_FLOOR = 0.2
+Sense.CONE_WIDEN = 18      -- degrees each side: half of the game's 36
+Sense.eyeNV, Sense.eyeExtra = false, 0
+Sense.day = 1              -- last read daylight (0..1), for the cone
 Sense.LIT_FROM = 0.4      -- light on the player's square under this shows nothing
 Sense.LIT_FULL = 0.8      -- this much light or more = seen as well as by day
 Sense.LIT_MS = 2000       -- light on a player is worked out this often, for everyone
@@ -219,6 +238,7 @@ end
 local function readWorld()
     local cm = getClimateManager()
     local day = clamp01(cm:getDayLightStrength())
+    Sense.day = day
     Sense.lightIn = Sense.DARK_MIN + (1 - Sense.DARK_MIN) * day
     Sense.moon = clamp01(getClimateMoon():getMoonFloat()) * (1 - clamp01(cm:getCloudIntensity()))
     local night = Sense.DARK_MIN + Sense.MOON * Sense.moon / Sense.RANGE
@@ -369,6 +389,7 @@ function Sense.limits(playerObj, unseen)
         local l = Sense.DARK_MIN + (1 - Sense.DARK_MIN) * Sense.lit(playerObj)
         if l > light + 0.01 then light, shown = l, true end
     end
+    if Sense.eyeNV and light < Sense.NV_FLOOR then light = Sense.NV_FLOOR end -- Night Vision (v0.1.65)
     local r, near, side = Sense.RANGE * light, Sense.NEAR, 1
     if outside then r = r * Sense.weather end
     if unseen then
@@ -530,7 +551,7 @@ local function judge(body, st, now, playerObj, px, py, pz, bx, by, bz, d2, unsee
         if not ok then
             -- straight ahead: the full range. At the edge of their view: part of it.
             local dot = body:getDotWithForwardDirection(px, py)
-            ok = dot >= Sense.SIDE_DOT or (dot >= Sense.CONE_DOT and d2 <= r * r * side * side)
+            ok = dot >= Sense.SIDE_DOT or (dot >= Sense.CONE_DOT - Sense.eyeExtra and d2 <= r * r * side * side)
         end
         if not ok and dark() and d2 <= Sense.BEAM * Sense.BEAM then
             -- back turned, but is a light being shone on them?
@@ -556,6 +577,20 @@ end
 -- lamp over it shows it as by day. Clear day: no engine calls. Otherwise 2, plus up
 -- to 4 when it's dark there (room light and the kept lamps). Called from HN_Flee for
 -- at most 4 zombies per survivor per look.
+-- This survivor's eyes, for the checks that follow (see the header). rec may be nil.
+function Sense.setEyes(rec)
+    Sense.eyeNV, Sense.eyeExtra = false, 0
+    local T = HN.Traits
+    if T == nil or rec == nil then return end
+    local w = 0
+    if T.has(rec, "base:eagleeyed") then w = w + Sense.CONE_WIDEN * Sense.day end
+    if T.has(rec, "base:nightvision") then
+        Sense.eyeNV = true
+        w = w + Sense.CONE_WIDEN * (1 - Sense.day)
+    end
+    if w > 0 then Sense.eyeExtra = math.sin(w * math.pi / 180) end
+end
+
 function Sense.spotRange(obj, x, y, z, now)
     if Sense.light >= 0.95 and Sense.weather >= 0.95 then return Sense.RANGE end
     local outside = obj:isOutside()
@@ -577,6 +612,7 @@ function Sense.spotRange(obj, x, y, z, now)
             if l > light then light = l end
         end
     end
+    if Sense.eyeNV and light < Sense.NV_FLOOR then light = Sense.NV_FLOOR end -- Night Vision (v0.1.65)
     local r = Sense.RANGE * light
     if outside then r = r * Sense.weather end
     if r > Sense.RANGE then r = Sense.RANGE end
@@ -597,6 +633,7 @@ end
 -- P: the local players as read by the watchdog this pass
 -- { n = count, x = {}, y = {}, z = {}, obj = {} } (reused arrays, never rebuilt).
 function Sense.update(body, rec, st, now, P)
+    Sense.setEyes(rec) -- (v0.1.65: Eagle Eyed, Night Vision)
     if st.senseAt == nil then
         turn = turn + 1
         if turn % 2 == 1 then

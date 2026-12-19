@@ -173,7 +173,7 @@ We never move a zombie. We tell it where to go and the game walks it there, fenc
 
 `Flee.update(body, rec, st, now)`, once a pass per survivor.
 
-- **Felt:** a zombie within 3 tiles on their floor, from any side, with a clear line (v0.1.44: a wall or shut door between blocks it; a window doesn't). It leaves a known spot like a seen zombie. At most 3 line checks per look for this; out of checks, it counts as felt. A zombie that close behind a wall is left to their ears (`HN_Sound.lua`).
+- **Felt:** a zombie within 3.5 tiles (v0.1.65, the game's detection range for a player: Keen Hearing 6.5, Hard of Hearing 2.5, Deaf 2; `Flee.feltRange`; before, 3) on their floor, from any side, with a clear line (v0.1.44: a wall or shut door between blocks it; a window doesn't). It leaves a known spot like a seen zombie. At most 3 line checks per look for this; out of checks, it counts as felt. A zombie that close behind a wall is left to their ears (`HN_Sound.lua`).
 - **Seen:** within 30 tiles (less in dark, fog and rain, via `Sense.spotRange`), front half, clear line. Edge of view: 3/4 of the range.
 - **Known spots:** a seen zombie leaves a spot (x, y, time). Any zombie within 4 tiles of a fresh spot is known too, so a clump costs one line check. 6 spots, 20 s memory.
 - While fleeing they glance back (facing ignored, walls still block).
@@ -195,6 +195,8 @@ What the other two borrow from it:
 
 Zombie sight does **not** use these. It has its own sums in `Chase.world`, because a zombie's eyes follow the game's zombie rules, not a person's.
 
+**Eyes** (v0.1.65): `Sense.setEyes(rec)` at the start of each survivor's sight checks. Eagle Eyed widens the view by 18 degrees each side times daylight, Night Vision by 18 times darkness (the game's 36-degree cone change); extra view counts as the edge of their view (`Flee.inFront`'s 5th argument, `Sense.eyeExtra`). Night Vision: the light their eyes work with is never under 0.2 (the game's ambient floor), so an unlit zombie on a dark night is seen at 14 tiles, not 3. Short Sighted waits for fighting (the game's sight part is native code).
+
 ## 8. Numbers at a glance
 
 | What | Number | Where |
@@ -207,7 +209,7 @@ Zombie sight does **not** use these. It has its own sums in `Chase.world`, becau
 | Zombies per survivor / in all | 8 / 40 | `Chase.PER_SURVIVOR`, `Chase.MAX` |
 | Inactive zombie's chance | x0.25 | `Chase.spotTick` |
 | Survivor sees a zombie | 30 tiles | `Flee.SEE` |
-| Survivor feels a zombie | 3 tiles, clear line | `Flee.FELT` |
+| Survivor feels a zombie | 3.5 tiles, clear line (Keen 6.5, Hard of Hearing 2.5, Deaf 2) | `Flee.feltRange` |
 | Survivor's zombie memory | 20 s | `Flee.MEMORY_MS` |
 | Survivor leaves at | 7 standing, 5 walking | `Flee.IDLE_RADIUS`, `Flee.RADIUS` |
 | Survivor sees a player | 70 tiles by day | `Sense.RANGE` |
@@ -263,7 +265,7 @@ Console lines (debug on), each only on a change:
 
 Harness tests, run from the project folder with `PZ_SKILL=C:/Users/josep/.claude/skills/pz`:
 
-- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (1138 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing, 19 hearing zombies, 20 looking round and the same-room rule, 21 the sound review, 22 creeping, stopping on the way, faint sounds, 23 coughs and sneezes, 24 the game-time clock and fast-forward pace, 25 to 28 skills, who survivors are and learning, 29 the flee test's report, 30 the spotting roll and quiet feet (not part of this module; see `needs-progression-plan.md`).
+- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (1159 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing, 19 hearing zombies, 20 looking round and the same-room rule, 21 the sound review, 22 creeping, stopping on the way, faint sounds, 23 coughs and sneezes, 24 the game-time clock and fast-forward pace, 25 to 28 skills, who survivors are and learning, 29 the flee test's report, 30 the spotting roll and quiet feet, 31 ears and eyes (not part of this module; see `needs-progression-plan.md`).
 - `C:\lua51\lua5.1 tests/test_testwindow.lua` (95 checks).
 
 In game: test window (K), "Make zombies on tiles", with Invisible on so the zombie doesn't hunt the player.

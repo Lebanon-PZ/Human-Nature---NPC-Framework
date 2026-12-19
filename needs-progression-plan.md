@@ -389,6 +389,11 @@ Lightfooted, Graceful and Clumsy scale footstep noise. Sneaking, Inconspicuous a
 
 ### Stage 5: ears and eyes
 
+**Built in v0.1.65.** Read from the 42.23 jar while building it:
+- Hearing: Deaf hears nothing (the game gives a deaf player no sound listener). Hard of Hearing hears a sound as if 4.5 times as far (`getHearDistanceModifier`), so 1/4.5 as far: `Sound.ears`, in `Sound.dull`. Keen Hearing doesn't change how far a noise carries; it widens what is sensed close by from any side (`getDetectionRange`: 3.5 tiles, Keen +3, Hard -1, Deaf 2): `Flee.feltRange`, which replaces our old fixed 3 tiles.
+- Sight: Eagle Eyed and Night Vision widen the view cone by 36 degrees, Eagle Eyed times daylight, Night Vision times darkness (`LightingJNI.calculateVisionCone`). Night Vision keeps the dark a player sees in at 0.2 at least (`RenderSettings`). Ours: `Sense.setEyes`.
+- Waiting: Short Sighted (its sight effect is in the game's native lighting code, which a mod can't read; its aiming effect comes with fighting) and Eagle Eyed's aiming bonus.
+
 Keen Hearing, Hard of Hearing and Deaf on what survivors hear. Eagle Eyed, Short Sighted and Night Vision on what they see.
 
 **Test in game:** the hearing self-test with a Deaf survivor: they hear nothing and turn to nothing. With Keen Hearing: the same growl is heard from further. At night, a Night Vision survivor sees a zombie a normal one misses.

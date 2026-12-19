@@ -626,13 +626,28 @@ function Sound.weather(now)
     return w
 end
 
--- How well this survivor hears right now, as a share: the weather, and half while
--- they run or sprint. One of the two places traits will plug in (hard of hearing,
--- keen ears).
-function Sound.dull(st, now)
+-- How well this survivor hears right now, as a share: the weather, half while they
+-- run or sprint, and their ears (v0.1.65, Sound.ears). rec may be nil (self-tests).
+function Sound.dull(st, now, rec)
     local share = Sound.weather(now)
     if (st.fleePace or 0) >= 1 then share = share * Sound.RUN_DULL end
-    return share
+    return share * Sound.ears(rec)
+end
+
+-- Their ears (v0.1.65, needs-progression-plan.md stage 5), from the game's own rule
+-- for a player (42.23 jar): Deaf hears nothing (FMODParameterUtils skips a deaf
+-- listener); Hard of Hearing hears a sound as if 4.5 times as far away
+-- (IsoGameCharacter.getHearDistanceModifier, applied to the listener's distance), so
+-- 1 / 4.5 as far. Keen Hearing changes nothing here: in the game it widens what is
+-- sensed close by (see Flee.feltRange). Call rate: with each hearing check; a short
+-- trait loop.
+Sound.HARD_OF_HEARING = 4.5
+function Sound.ears(rec)
+    local T = HN.Traits
+    if T == nil or rec == nil then return 1 end
+    if T.has(rec, "base:deaf") then return 0 end
+    if T.has(rec, "base:hardofhearing") then return 1 / Sound.HARD_OF_HEARING end
+    return 1
 end
 
 -- This survivor's nerve: how close a sure zombie must feel before they walk away
@@ -827,7 +842,8 @@ function Sound.hear(body, rec, st, now)
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     local own2 = Sound.OWN * Sound.OWN
     local edge = Sound.ROOM * Sound.INOUT
-    local ears = Sound.EARS * Sound.dull(st, now)
+    local ears = Sound.EARS * Sound.dull(st, now, rec)
+    if ears <= 0 then return end -- deaf: nothing is heard (v0.1.65)
     local myRoom, asked = nil, false
     local best, bestW, bestD2 = nil, 0, 0
     local faint, faintShare, faintD2 = nil, 0, 0 -- the nearest barely-heard one, if none is heard clearly
@@ -930,7 +946,7 @@ function Sound.zombies(body, rec, st, now)
     local faint, faintFelt, faintWall = nil, 0, 1 -- the nearest barely-heard one, if none is heard clearly
     if zn > 0 then
         x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
-        local dull = Sound.dull(st, now)
+        local dull = Sound.dull(st, now, rec)
         local far = Sound.STEPS_R
         if Sound.GROWL_R > far then far = Sound.GROWL_R end
         far = far * dull * Sound.FAINT -- (out to where a sound is still barely heard)

@@ -100,7 +100,10 @@ Flee.CALM_RADIUS = 10     -- nothing known within this many tiles ...
 Flee.CALM_MS = 10000      -- ... for this long = calm again
 Flee.REPLAN_MS = 4000     -- new flee spot at most this often
 Flee.SEE = 30             -- zombies further than this are not looked at
-Flee.FELT = 3             -- this close, known from any side (with a clear line: no wall between)
+Flee.FELT = 3             -- (before v0.1.65: this close, known from any side; now Flee.feltRange)
+-- How close a zombie is known from any side (v0.1.65): the game's detection range for
+-- a player (IsoGameCharacter.getDetectionRange, 42.23 jar): 3.5 tiles, Deaf 2, Keen
+-- Hearing +3, Hard of Hearing -1, never under 2. Still with a clear line.
 Flee.FELT_PER_LOOK = 3    -- line checks for "felt" per survivor per look
 Flee.ROUND_MS = 6000      -- standing about: a look all round (facing ignored) this often
 Flee.ROOM_RADIUS = 15     -- standing about: a seen zombie in their own room this close makes them leave
@@ -174,9 +177,14 @@ end
 
 -- Is a spot (dx, dy away) in view of someone facing (fx, fy)?
 -- 0 = behind, 1 = at the edge of their view, 2 = in front. Plain math.
-function Flee.inFront(dx, dy, fx, fy)
+-- extra (v0.1.65): how far past the front half they still see at the edge, as the
+-- sine of the extra angle (Eagle Eyed, Night Vision: Sense.eyeExtra). nil = none.
+function Flee.inFront(dx, dy, fx, fy, extra)
     local along = dx * fx + dy * fy
-    if along < 0 then return 0 end
+    if along < 0 then
+        if extra ~= nil and extra > 0 and along * along <= extra * extra * (dx * dx + dy * dy) then return 1 end
+        return 0
+    end
     local side = Sense.SIDE_DOT
     if along * along >= side * side * (dx * dx + dy * dy) then return 2 end
     return 1
@@ -250,8 +258,21 @@ end
 
 -- Who do I see? Picks the nearest few zombies in view that aren't freshly known and
 -- runs the sight check on each. Sets the survivor's next look time.
+function Flee.feltRange(rec)
+    local r = 3.5
+    local T = HN.Traits
+    if T ~= nil and rec ~= nil then
+        if T.has(rec, "base:deaf") then r = 2 end
+        if T.has(rec, "base:keenhearing") then r = r + 3 end
+        if T.has(rec, "base:hardofhearing") then r = r - 1 end
+    end
+    if r < 2 then r = 2 end
+    return r
+end
+
 local function look(body, rec, st, now, x, y, z)
-    local see2, felt2 = Flee.SEE * Flee.SEE, Flee.FELT * Flee.FELT
+    local felt = Flee.feltRange(rec)
+    local see2, felt2 = Flee.SEE * Flee.SEE, felt * felt
     local n, nearest2 = 0, nil
     local fx, fy = nil, nil
     local back = st.fleeing == true -- glancing back: facing doesn't matter
@@ -294,7 +315,7 @@ local function look(body, rec, st, now, x, y, z)
                             fx = body:getDotWithForwardDirection(x + 1, y)
                             fy = body:getDotWithForwardDirection(x, y + 1)
                         end
-                        view = Flee.inFront(dx, dy, fx, fy)
+                        view = Flee.inFront(dx, dy, fx, fy, Sense.eyeExtra)
                     end
                     if view > 0 then
                         -- keep the nearest PER_LOOK, nearest first
@@ -525,6 +546,7 @@ end
 
 -- Once per watchdog pass for each NPC with a body.
 function Flee.update(body, rec, st, now)
+    Sense.setEyes(rec) -- (v0.1.65: Eagle Eyed, Night Vision)
     Sense.world(now)
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     if st.zLookAt == nil then
@@ -613,6 +635,7 @@ end
 -- back. Each step is tried by itself: a game call that fails shows as ERROR with its
 -- message instead of stopping the rest. Returns the lines, the last being the total.
 function Flee.selfTest(body, rec, st)
+    Sense.setEyes(rec)
     local out, okCount, total = {}, 0, 0
     local name = Store.fullName(rec)
     local now = HN.now()

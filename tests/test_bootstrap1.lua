@@ -6120,4 +6120,124 @@ do
     H.expect(ok30, "section 30 ran to the end (" .. tostring(err30) .. ")")
 end
 
+---------------------------------------------------------------------------
+-- 31. Ears and eyes (v0.1.65, needs-progression-plan.md stage 5): Deaf, Hard of
+-- Hearing, Keen Hearing, Eagle Eyed and Night Vision at the game's numbers
+---------------------------------------------------------------------------
+local function section31()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain, climate.cloud = 1, 0, 0, 0
+    placePlayer(50.5, 110.5)
+    HN = startSession()
+    local S, F, Se = HN.Sound, HN.Flee, HN.Sense
+    local function near(a, b) return math.abs(a - b) < 1e-6 end
+    local function who(traits) return { id = "eyes" .. tostring(#traits), tr = traits } end
+
+    -- ears
+    H.expect(S.ears(who({})) == 1 and S.ears(nil) == 1, "ears: ordinary hearing 1")
+    H.expect(near(S.ears(who({ "base:hardofhearing" })), 1 / 4.5), "ears: Hard of Hearing hears 1 / 4.5 as far (the game: x4.5 distance)")
+    H.expect(S.ears(who({ "base:deaf" })) == 0, "ears: Deaf hears nothing")
+    H.expect(S.ears(who({ "base:keenhearing" })) == 1, "ears: Keen Hearing doesn't change how far noises carry")
+
+    -- in play: a shout 15 tiles away
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    rec.prof = "none"
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    local you = H.java("IsoPlayer", {})
+    local T = 9500000
+    local function shout(traits, dist, r)
+        S.resetAll(); H.clear()
+        st(body).x, st(body).y, st(body).z = 50.5, 50.5, 0
+        rec.tr, rec.goalX = traits, nil
+        S.on = true
+        nowMs = T
+        local state = {}
+        S.hear(body, rec, state, T)
+        fire("OnWorldSound", 50, 50 - dist, 0, r, r, you)
+        S.hear(body, rec, state, T + 500)
+        return state.hAt ~= nil
+    end
+    H.expect(shout({}, 15, 30) == true, "a shout 15 tiles off: heard")
+    H.expect(shout({ "base:deaf" }, 3, 30) == false, "Deaf: not even 3 tiles off")
+    H.expect(shout({ "base:hardofhearing" }, 15, 30) == false, "Hard of Hearing: a shout 15 tiles off is missed (heard out to 10)")
+    H.expect(shout({ "base:hardofhearing" }, 8, 30) == true, "... and heard at 8")
+
+    -- sensed close by from any side: the game's detection range
+    H.expect(F.feltRange(who({})) == 3.5 and F.feltRange(who({ "base:keenhearing" })) == 6.5, "close by: 3.5 tiles, Keen Hearing 6.5")
+    H.expect(F.feltRange(who({ "base:hardofhearing" })) == 2.5 and F.feltRange(who({ "base:deaf" })) == 2, "Hard of Hearing 2.5, Deaf 2")
+    H.expect(F.feltRange(who({ "base:deaf", "base:hardofhearing" })) == 2, "never under 2")
+    local function behind(traits)
+        S.resetAll()
+        for i = #zombieList, 1, -1 do zombieList[i] = nil end
+        st(body).x, st(body).y = 50.5, 50.5
+        st(body).fwd = { 0, 1 }
+        rec.tr = traits
+        local stw = HN.RT.walkState(rec.id)
+        stw.zk, stw.zLookAt, stw.zAware, stw.zRoundAt = nil, nil, nil, T + 999999 -- (no look all round now)
+        stw.fleeing, stw.fleePace = nil, nil
+        makeZombie(50.5, 45.5, 0) -- 5 tiles behind them
+        F.scan()
+        F.update(body, rec, stw, T)
+        return stw.zAware == true
+    end
+    H.expect(behind({}) == false, "a zombie 5 tiles behind: not known")
+    H.expect(behind({ "base:keenhearing" }) == true, "Keen Hearing: known (within 6.5)")
+    -- Eagle Eyed in play: a zombie 8 tiles off, 100 degrees from where they face, by day
+    local function offSide(traits)
+        S.resetAll()
+        for i = #zombieList, 1, -1 do zombieList[i] = nil end
+        climate.day = 1
+        HN.Sense.worldAt = nil
+        HN.Sense.world(T + 1)
+        st(body).x, st(body).y = 50.5, 50.5
+        st(body).fwd = { 0, 1 }
+        rec.tr = traits
+        local stw = HN.RT.walkState(rec.id)
+        stw.zk, stw.zLookAt, stw.zAware, stw.zRoundAt = nil, nil, nil, T + 999999
+        stw.fleeing, stw.fleePace = nil, nil -- (not still fleeing from the last test: a fleeing survivor glances all round)
+        local a = 100 * math.pi / 180
+        makeZombie(50.5 - 8 * math.sin(a), 50.5 + 8 * math.cos(a), 0)
+        F.scan()
+        F.update(body, rec, stw, T + 2)
+        return stw.zAware == true
+    end
+    H.expect(offSide({}) == false, "100 degrees off, 8 tiles, by day: not seen")
+    H.expect(offSide({ "base:eagleeyed" }) == true, "Eagle Eyed: seen at the edge of their view")
+
+    -- eyes: the cone
+    Se.day = 1
+    Se.setEyes(who({ "base:eagleeyed" }))
+    H.expect(near(Se.eyeExtra, math.sin(18 * math.pi / 180)) and not Se.eyeNV, "Eagle Eyed by day: 18 degrees more each side")
+    local bx, by = math.cos(100 * math.pi / 180), math.sin(100 * math.pi / 180) -- 100 degrees off where they face
+    H.expect(F.inFront(bx, by, 1, 0, Se.eyeExtra) == 1 and F.inFront(bx, by, 1, 0, 0) == 0, "... so 100 degrees off is at the edge of their view; without it, behind")
+    Se.day = 0
+    Se.setEyes(who({ "base:eagleeyed" }))
+    H.expect(Se.eyeExtra == 0, "Eagle Eyed at night: no wider")
+    Se.setEyes(who({ "base:nightvision" }))
+    H.expect(near(Se.eyeExtra, math.sin(18 * math.pi / 180)) and Se.eyeNV, "Night Vision at night: 18 degrees more each side, and the dark floor")
+    -- eyes: Night Vision in the dark
+    climate.day, moonVal, climate.cloud = 0, 0, 0
+    Se.worldAt = nil
+    Se.world(T + 20000)
+    local z = makeZombie(50.5, 40.5, 0)
+    Se.setEyes(who({}))
+    local plain = Se.spotRange(z, 50.5, 40.5, 0, T + 20000)
+    Se.setEyes(who({ "base:nightvision" }))
+    local nv = Se.spotRange(z, 50.5, 40.5, 0, T + 20000)
+    H.expect(nv > plain and near(nv, Se.RANGE * Se.NV_FLOOR), "a dark night: Night Vision sees an unlit zombie at " .. HN.round(nv) .. " tiles, others at " .. HN.round(plain))
+    Se.setEyes(nil)
+    climate.day = 1
+    Se.worldAt = nil
+    HN.removeAll()
+end
+do
+    local ok31, err31 = pcall(section31)
+    H.expect(ok31, "section 31 ran to the end (" .. tostring(err31) .. ")")
+end
+
 H.done()

@@ -825,10 +825,11 @@ function RT.fleeReport(id, z, player)
     local x, y, zz = z:getX(), z:getY(), math.floor(z:getZ())
     local dx, dy = x - bx, y - by
     local d = math.sqrt(dx * dx + dy * dy)
+    Sense.setEyes(rec) -- (their own eyes: Eagle Eyed, Night Vision)
     local range = Sense.spotRange(z, x, y, zz, HN.now())
     local fx = body:getDotWithForwardDirection(bx + 1, by)
     local fy = body:getDotWithForwardDirection(bx, by + 1)
-    local side = Flee.inFront(dx, dy, fx, fy)
+    local side = Flee.inFront(dx, dy, fx, fy, Sense.eyeExtra)
     local facing = "behind them"
     if side == 2 then facing = "in front" elseif side == 1 then facing = "at the edge of their view" end
     local clear = body:CanSee(z)

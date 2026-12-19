@@ -1894,3 +1894,22 @@ One roll, the same odds over time as the game's 96, and no more work than before
 A second slip: one new test expected "right beside it" to be a sure thing. The sum says 240 of 400 per tick, so 60 in 100 for a single tick, which over 2 seconds is a sure thing. Testing the per-tick number and the 2-second roll separately kept that straight.
 
 **Try it.** At dusk, put a zombie side-on to a creeping survivor. With Sneaking 0 it will usually notice them; give them Sneaking 10 with "+1 level" and it will often not.
+
+---
+
+## 70. Ears and eyes (stage 5, v0.1.65)
+
+**What we built.** Hearing and sight traits now do for survivors what they do for you. Deaf survivors hear nothing. Hard of Hearing ones hear sounds only from a quarter as far. Keen Hearing ones sense a zombie close by from further (6.5 tiles instead of 3.5). Eagle Eyed ones see a little further round to the sides by day, Night Vision ones at night, and Night Vision also lets them see in the dark much better.
+
+**The idea: one setting per survivor, read by many checks.** Sight is checked in several places: seeing zombies, seeing players, the flee test. Instead of passing the survivor's traits through every one of them, each survivor's turn starts by setting "whose eyes are these":
+
+```lua
+function Flee.update(body, rec, st, now)
+    Sense.setEyes(rec) -- (v0.1.65: Eagle Eyed, Night Vision)
+```
+
+Every sight check after it reads `Sense.eyeNV` and `Sense.eyeExtra`. It works because survivors take turns: nothing else runs between one survivor's checks.
+
+**What went wrong.** Breaking the code on purpose showed a test that passed for the wrong reason. The Eagle Eyed test still passed with the Eagle Eyed code removed. A trace showed why: the test before it had put a zombie behind the survivor, the survivor had fled, and the next test found them still "fleeing". A fleeing survivor glances all round, so they saw the side zombie anyway. The fix was one line in the test: start each case calm. When a test passes with the feature removed, it's testing something else.
+
+**Try it.** Give a survivor Night Vision on a dark night (the self-test or a fresh spawn may have it). Use the flee test: its line says how far they can see an unlit zombie in that light.
