@@ -800,7 +800,55 @@ function RT.fleeTest(player)
     if z ~= nil then
         RT.say(player, "Zombie made next to " .. Store.fullName(Store.get(id)))
         HN.log("flee test: made a zombie at " .. sq:getX() .. "," .. sq:getY() .. " near " .. Store.fullName(Store.get(id)))
+        -- v0.1.63: 4 s later, say what the survivor made of it and why (Joe's test: a
+        -- survivor stared at a zombie and the console said nothing). On command only.
+        RT.after(4, function() RT.fleeReport(id, z, player) end)
     end
+end
+
+-- The flee test's answer: does the survivor know of the zombie, and if not, which
+-- of their rules stopped them (distance against how far they see here, facing,
+-- line of sight). Once per flee test; about 6 game calls.
+function RT.fleeReport(id, z, player)
+    local body, rec = RT.bodies[id], Store.get(id)
+    if body == nil or rec == nil then
+        HN.log("flee test: the survivor's body is gone")
+        return
+    end
+    local name = Store.fullName(rec)
+    if z:isDead() then
+        HN.log("flee test: the zombie is dead or gone")
+        return
+    end
+    local st = RT.walkState(id)
+    local bx, by = body:getX(), body:getY()
+    local x, y, zz = z:getX(), z:getY(), math.floor(z:getZ())
+    local dx, dy = x - bx, y - by
+    local d = math.sqrt(dx * dx + dy * dy)
+    local range = Sense.spotRange(z, x, y, zz, HN.now())
+    local fx = body:getDotWithForwardDirection(bx + 1, by)
+    local fy = body:getDotWithForwardDirection(bx, by + 1)
+    local side = Flee.inFront(dx, dy, fx, fy)
+    local facing = "behind them"
+    if side == 2 then facing = "in front" elseif side == 1 then facing = "at the edge of their view" end
+    local clear = body:CanSee(z)
+    local knows = st.zAware == true
+    local floors = "same floor"
+    if zz ~= math.floor(body:getZ()) then floors = "another floor" end
+    local why = "knows of it"
+    if not knows then
+        if floors ~= "same floor" then why = "it is on another floor"
+        elseif not clear then why = "something solid is between them"
+        elseif d > range then why = "too dark or thick weather to see it that far"
+        elseif side == 0 then why = "it is behind them (they look all round every " .. math.floor(Flee.ROUND_MS / 1000) .. " s)"
+        else why = "unknown: their rules say they should see it" end
+    end
+    HN.log("flee test: after 4 s " .. name .. " " .. (knows and "KNOWS of the zombie" or "does NOT know of the zombie") ..
+        ", fleeing " .. tostring(st.fleeing == true) .. "; it is " .. HN.round(d) .. " tiles away, " .. facing .. ", " ..
+        floors .. ", line clear " .. tostring(clear) .. "; here they can see an unlit zombie at " .. HN.round(range) ..
+        " tiles (daylight " .. HN.round(Sense.light * 100) .. " in 100, indoors " .. HN.round(Sense.lightIn * 100) ..
+        ", weather " .. HN.round(Sense.weather * 100) .. "); why: " .. why)
+    RT.say(player, "Flee test: " .. name .. (knows and " knows of it" or " doesn't know of it: " .. why))
 end
 
 -- Make one real, hostile zombie on a chosen tile (on command only; for testing what

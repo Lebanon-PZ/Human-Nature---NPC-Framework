@@ -5971,4 +5971,34 @@ do
     H.expect(ok28, "section 28 ran to the end (" .. tostring(err28) .. ")")
 end
 
+---------------------------------------------------------------------------
+-- 29. The flee test explains itself (v0.1.63): 4 s after making the zombie it says
+-- whether the survivor knows of it, and if not, why
+---------------------------------------------------------------------------
+local function section29()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(50.5, 110.5)
+    HN = startSession()
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 108, 0
+    rec.prof = "none"
+    HN.Store.add(rec)
+    HN.RT.buildBody(rec, true)
+    seconds(2)
+    H.clear()
+    HN.fleeTest()
+    H.expect(H.logged("flee test: made a zombie"), "flee report: the zombie is made")
+    H.expect(not H.logged("flee test: after 4 s"), "flee report: nothing said at once")
+    seconds(5)
+    H.expect(H.logged("flee test: after 4 s " .. HN.Store.fullName(rec) .. " .*tiles away.*line clear .*; why: "),
+        "flee report: 4 s later one line says what they know, the distance, facing, line, light and why")
+    HN.removeAll()
+end
+do
+    local ok29, err29 = pcall(section29)
+    H.expect(ok29, "section 29 ran to the end (" .. tostring(err29) .. ")")
+end
+
 H.done()

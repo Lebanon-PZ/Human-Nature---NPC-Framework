@@ -263,10 +263,12 @@ Console lines (debug on), each only on a change:
 
 Harness tests, run from the project folder with `PZ_SKILL=C:/Users/josep/.claude/skills/pz`:
 
-- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (1108 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing, 19 hearing zombies, 20 looking round and the same-room rule, 21 the sound review, 22 creeping, stopping on the way, faint sounds, 23 coughs and sneezes, 24 the game-time clock and fast-forward pace, 25 to 28 skills, who survivors are and learning (not part of this module; see `needs-progression-plan.md`).
+- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (1112 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing, 19 hearing zombies, 20 looking round and the same-room rule, 21 the sound review, 22 creeping, stopping on the way, faint sounds, 23 coughs and sneezes, 24 the game-time clock and fast-forward pace, 25 to 28 skills, who survivors are and learning, 29 the flee test's report (not part of this module; see `needs-progression-plan.md`).
 - `C:\lua51\lua5.1 tests/test_testwindow.lua` (95 checks).
 
 In game: test window (K), "Make zombies on tiles", with Invisible on so the zombie doesn't hunt the player.
+
+The flee test ("Zombie by the nearest survivor", v0.1.63) answers 4 s later: `flee test: after 4 s <name> KNOWS / does NOT know of the zombie, fleeing ...; it is N tiles away, in front / at the edge of their view / behind them, same floor, line clear ...; here they can see an unlit zombie at N tiles (daylight N in 100, indoors N, weather N); why: ...`. The why names the first rule that stopped them: another floor, a wall, too dark, behind them (they look all round every 6 s).
 
 ## 13. Before changing anything here
 

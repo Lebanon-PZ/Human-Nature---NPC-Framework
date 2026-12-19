@@ -1854,3 +1854,22 @@ Skills.gain(rec, "Fitness", xp, kind)
 **What went wrong.** The new check rides on the footstep check, which makes the noise zombies hear. The first version called it directly. If the new code had ever broken, the footstep check's own error guard would have switched footstep noise off for the session, so a bug in learning would have made every survivor silent to zombies. Now the learning call has its own guard, and a test breaks it on purpose to prove footsteps carry on.
 
 **Try it.** Press K, switch "XP x100" on, and get a zombie near a survivor so they run. Within a minute: `<name> is now Sprinting 1`. Then press "Learning self-test": `LEARN TEST: 6 of 6 OK`.
+
+---
+
+## 68. When nothing happens, make it say why (flee test report, v0.1.63)
+
+**What we changed.** In Joe's test a survivor stood and stared at a zombie, and the console said nothing at all. No error, no "sees a zombie". The flee test ("Zombie by the nearest survivor") now answers 4 seconds later, in one line: whether the survivor knows of the zombie, how far it is, whether it is in front or behind, whether a wall is between them, how far they can see in this light, and the first rule that stopped them.
+
+**The idea: silence is not information.** Each piece of the sight code is careful to say nothing unless something changes, so the console stays quiet in normal play. The downside: when the answer is "no", there is nothing to read. A test that only makes things happen can't tell "the code is broken" from "it's night and they can't see 4 tiles". So the test asks the same questions the sight code asks, in order, and prints the answers:
+
+```lua
+if floors ~= "same floor" then why = "it is on another floor"
+elseif not clear then why = "something solid is between them"
+elseif d > range then why = "too dark or thick weather to see it that far"
+elseif side == 0 then why = "it is behind them (they look all round every 6 s)"
+```
+
+**What went wrong.** The harness couldn't make the in-game problem happen: in its daylight the survivor saw the zombie within one look-round. The likeliest cause in game is darkness, where survivors see an unlit zombie only a few tiles off, but that is a guess until the line says so. Rather than change the sight rules on a guess, we made the test report first.
+
+**Try it.** Press K, "Zombie by the nearest survivor", wait 4 seconds and read the line over your head or in the console.
