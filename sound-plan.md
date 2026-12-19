@@ -145,7 +145,7 @@ This is the baseline: an ordinary, careful person. A survivor's traits will chan
 | A voice, a shout, a shot | a person, for sure | turn and look (friend or foe comes with the brain) |
 | Glass, an alarm, an engine | something happened | turn and look |
 
-- A moving zombie's footsteps are heard within 6 tiles. Its growl within 4. Your own footsteps are also only footsteps: a survivor doesn't know you are a person until they look, or you shout or shoot.
+- A zombie's growl is heard within 8 tiles (v0.1.47; it was 4, and a zombie growling idle behind a wall went unheard). A moving zombie's footsteps within 6, and within 4 its shuffle alone tells them it is a zombie. Your own footsteps are also only footsteps: a survivor doesn't know you are a person until they look, or you shout or shoot.
 - Zombies make no game noise unless they bang on something, so their footsteps and growls come from the zombie list we already build, with plain math first.
 
 **Felt distance.** A wall makes a sound duller, so it seems further away and less urgent.
@@ -162,7 +162,7 @@ Every reaction uses the felt distance, and the spot is known less exactly the fu
 **The gaps we closed.**
 
 1. A crowd: 5 or more unseen zombies in earshot feel half as far, and are known for zombies.
-2. Silent zombies: a moving zombie is always heard; one standing still growls only now and then (35 looks in 100).
+2. Silent zombies: a moving zombie's footsteps are always heard; any zombie growls only now and then (35 looks in 100), so one standing still can go unnoticed for a few seconds.
 3. Dull ears: rain and fog by the game's own sum for zombies, and half while they run.
 4. Sound never beats sight: a survivor fleeing zombies they can see does nothing about sounds, and a zombie already known by sight is not listened for.
 5. Other survivors' footsteps are ignored for now, until survivors can recognise each other. Shouts still count.

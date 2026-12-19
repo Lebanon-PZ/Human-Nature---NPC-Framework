@@ -3798,6 +3798,9 @@ end)();
     local zombieSrc = H.java("IsoZombie", {})
     local T = 11000000
     local realRand = ZombRand
+    -- the growl roll is ZombRand(100): quiet = never growls, growling = always
+    local function quiet(n) if n == 100 then return 99 end return realRand(n) end
+    local function growling(n) if n == 100 then return 10 end return realRand(n) end
     local roomKeys = {}
     local function inRoom(x, y, r, z) rooms[key(x, y, z or 0)] = r; roomKeys[#roomKeys + 1] = key(x, y, z or 0) end
     local function clearZombies()
@@ -3816,7 +3819,7 @@ end)();
         S.resetAll(); H.clear(); clearZombies(); soundLog = {}
         for i = 1, #roomKeys do rooms[roomKeys[i]] = nil end
         roomKeys = {}
-        ZombRand = realRand
+        ZombRand = quiet -- no zombie growls unless a part says so
         climate.rain, climate.fog = 0, 0
         st(body).x, st(body).y, st(body).z = 50.5, 50.5, 0
         st(body).fwd = { 0, 1 }
@@ -3829,8 +3832,8 @@ end)();
     end
     local function listen(t) F.scan(); S.zombies(body, rec, state, t or T) end
 
-    H.expect(S.STEPS_R == 6 and S.GROWL_R == 4 and S.GROWL_CHANCE == 35 and S.CROWD == 5 and S.MOVE_AT == 4,
-        "baseline numbers: footsteps 6 tiles, a growl 4, a standing zombie growls 35 looks in 100, a crowd is 5, walk away at 4")
+    H.expect(S.STEPS_R == 6 and S.GROWL_R == 8 and S.CLOSE_R == 4 and S.GROWL_CHANCE == 35 and S.CROWD == 5 and S.MOVE_AT == 4,
+        "baseline numbers: footsteps 6 tiles, a growl 8 (35 looks in 100), a shuffle known at 4, a crowd is 5, walk away at 4")
     H.expect(S.WALL1 == 1.5 and S.WALL2 == 2 and S.FLOOR == 3 and S.RAIN == 0.33 and S.FOG == 0.1 and S.RUN_DULL == 0.5,
         "one wall x1.5, two x2, a floor 3 tiles; rain and fog by the game's sum; running halves their hearing")
 
@@ -3845,7 +3848,52 @@ end)();
     fresh()
     zed(0, -5, false)
     listen()
-    H.expect(state.hAt == nil and not H.logged("hears"), "a zombie standing still 5 tiles off makes no sound")
+    H.expect(state.hAt == nil and not H.logged("hears"), "a zombie standing still 5 tiles off, not growling: no sound")
+    -- a growl carries 8 tiles, from a zombie standing still too (v0.1.47)
+    fresh()
+    zed(0, -5, false)
+    ZombRand = growling
+    listen()
+    H.expect(H.logged(name .. " hears a zombie, about 5 tiles away and turns toward it") and rec.goalX == nil,
+        "the same zombie growling: heard, known for a zombie; past 4 tiles they only turn")
+    fresh()
+    zed(0, -7.5, false)
+    ZombRand = growling
+    listen()
+    H.expect(state.hWhat == S.WHAT_ZOMBIE, "a growl from 7.5 tiles: heard")
+    fresh()
+    zed(0, -8.5, false)
+    ZombRand = growling
+    listen()
+    H.expect(state.hAt == nil, "from 8.5: not heard")
+    -- Joe's case: standing idle behind a wall, growling
+    fresh()
+    inRoom(50, 50, "den")
+    zed(0, -3.2, false)
+    sightBlocked = true
+    ZombRand = growling
+    listen()
+    sightBlocked = false
+    H.expect(H.logged(name .. " hears a zombie, about 5 tiles away through a wall and turns toward it"),
+        "a zombie standing idle 3 tiles off behind their wall, growling: heard through the wall")
+    fresh()
+    inRoom(50, 50, "den")
+    zed(0, -5, false)
+    ZombRand = growling
+    listen()
+    H.expect(state.hWhat == S.WHAT_ZOMBIE and H.logged("about 8 tiles away through a wall"), "5 tiles off behind the wall (feels 7.5): still heard")
+    fresh()
+    inRoom(50, 50, "den")
+    zed(0, -6, false)
+    ZombRand = growling
+    listen()
+    H.expect(state.hAt == nil, "6 tiles off behind the wall (feels 9): not heard")
+    -- a moving zombie between 4 and 6 tiles that growls is known for a zombie
+    fresh()
+    zed(0, -5, true)
+    ZombRand = growling
+    listen()
+    H.expect(state.hWhat == S.WHAT_ZOMBIE, "a walking zombie 5 tiles off that growls: a zombie, not just footsteps")
     fresh()
     zed(0, -7, true)
     listen()
@@ -3864,10 +3912,9 @@ end)();
     -- a standing zombie growls only now and then
     fresh()
     zed(0, -3.5, false)
-    ZombRand = function() return 99 end
     listen()
     H.expect(state.hAt == nil, "a zombie standing still 3.5 tiles off, silent this time: not heard")
-    ZombRand = function(n) if n == 100 then return 10 end return realRand(n) end
+    ZombRand = growling
     listen(T + 2000)
     H.expect(state.hWhat == S.WHAT_ZOMBIE, "and when it growls: heard")
 
@@ -3954,7 +4001,6 @@ end)();
     fresh()
     zed(0, -3.2, false); zed(1, -3.2, false); zed(-1, -3.2, false)
     zed(0, -5, true)
-    ZombRand = function() return 99 end
     listen()
     H.expect(state.hAt == nil, "three silent zombies nearer than a walking one: this look hears nothing (the cap)")
 

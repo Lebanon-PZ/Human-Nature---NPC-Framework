@@ -1393,3 +1393,37 @@ end
 **The lesson.** When every rule is right and the result is still wrong, a rule is missing. Ask what a real person would have done in those five minutes.
 
 **Try it.** In `HN_Flee.lua` change `Flee.ROUND_MS = 6000` to `60000` and stand a zombie behind a survivor. She won't notice for up to a minute. Change it back.
+
+## 51. Two numbers multiplied behind your back (v0.1.47)
+
+**What happened.** A zombie stood idle behind a wall, growling. You could hear it. The survivor next to the wall could not.
+
+**Why.** Two rules that each looked fine. One: a growl is heard within 4 tiles. Two: a wall makes a sound feel 1.5 times as far. Put together, a growl through a wall was only heard within 4 / 1.5, about 2.7 tiles. Nobody chose 2.7. It fell out of two other numbers.
+
+**The fix.** The growl now carries 8 tiles, so through a wall about 5:
+
+```lua
+Sound.GROWL_R = 8           -- a zombie's growl is heard this far (felt distance)
+Sound.GROWL_CHANCE = 35     -- a zombie growls this often, in 100 looks
+Sound.CLOSE_R = 4           -- a moving zombie this close is known for a zombie by its shuffle
+```
+
+The order they are tried in matters, so the code reads like the rule:
+
+```lua
+if felt <= growl and ZombRand(100) < Sound.GROWL_CHANCE then
+    what = Sound.WHAT_ZOMBIE
+elseif moving and felt <= close then
+    what = Sound.WHAT_ZOMBIE
+elseif moving and felt <= steps then
+    what = Sound.WHAT_STEPS
+end
+```
+
+`if ... elseif ... elseif` tries each line top to bottom and stops at the first that is true.
+
+**Making chance testable.** A rule with a dice roll is hard to test: sometimes it passes, sometimes not. The tests swap the dice for a loaded one, a function that always says "growls" or always says "quiet", so each check gives the same answer every run.
+
+**The lesson.** When numbers combine (a range times a wall factor times the weather), work out the worst mix by hand before trusting any one of them.
+
+**Try it.** Work out how far a growl is heard through two walls in heavy rain: 8 tiles, divided by 2 for the walls, times 0.67 for the rain.

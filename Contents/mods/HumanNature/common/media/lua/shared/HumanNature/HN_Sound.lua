@@ -87,11 +87,15 @@
 --    survivors' footsteps are not written down at all for now: a group would keep
 --    turning to look at each other until survivors can recognise each other.
 --  * Zombies themselves make no game noise by groaning or shuffling, so those come
---    from the zombie list HN_Flee already scanned: a moving zombie's footsteps are
---    heard within 6 tiles, a growl within 4 (felt distance, see below). A moving
---    zombie is always heard. One standing still only growls now and then: 35 looks
---    in 100, so it can go unnoticed for a while. A zombie they already know of by
---    sight is not listened for: sound never beats sight.
+--    from the zombie list HN_Flee already scanned (all in felt distance, see below):
+--      a growl carries 8 tiles. Any zombie growls only now and then: 35 looks in
+--        100, moving or standing, so one standing still can go unnoticed a while.
+--      a moving zombie's footsteps carry 6 tiles, and are always heard.
+--      a moving zombie within 4 tiles is known for a zombie by its shuffle alone.
+--    (v0.1.42 to v0.1.46 had the growl at 4 tiles. Joe's test: a zombie standing
+--    idle behind a wall, growling, was never heard; through a wall 4 felt tiles is
+--    under 3 real ones. v0.1.47: 8.) A zombie they already know of by sight is not
+--    listened for: sound never beats sight.
 --  * Felt distance: a wall makes a sound duller, so it seems further off and less
 --    urgent. Real distance x 1 with nothing between (same room, or both outdoors),
 --    x 1.5 through one wall (next room, or indoors to outdoors), x 2 through two
@@ -146,7 +150,7 @@
 --    their own timer lets the real work run every 2 s, every second once something
 --    was heard (a zombie covers about a tile a second). Not at all while they flee.
 --    Plain math over the zombie list first; then, only for the nearest 3 unseen
---    zombies within 6 tiles, 3 to 6 engine calls each (which room, which building,
+--    zombies within 8 tiles, 3 to 6 engine calls each (which room, which building,
 --    is it moving). So at most about 20 calls per survivor per look, and none when
 --    no unseen zombie is that close.
 --  * Weather for the ears: read once every 10 s for everyone (3 engine calls).
@@ -193,8 +197,9 @@ Sound.PLAYER, Sound.SURVIVOR, Sound.THING, Sound.ZOMBIE = 1, 2, 3, 4 -- who made
 Sound.WHAT_STEPS, Sound.WHAT_ZOMBIE, Sound.WHAT_PERSON, Sound.WHAT_THING = 1, 2, 3, 4
 Sound.PERSON_R = 20         -- a player's noise carrying this far is a voice or a shot: a person for sure
 Sound.STEPS_R = 6           -- a moving zombie's footsteps are heard this far (felt distance)
-Sound.GROWL_R = 4           -- a zombie's growl is heard this far (felt distance)
-Sound.GROWL_CHANCE = 35     -- a zombie standing still growls this often, in 100 looks
+Sound.GROWL_R = 8           -- a zombie's growl is heard this far (felt distance)
+Sound.GROWL_CHANCE = 35     -- a zombie growls this often, in 100 looks
+Sound.CLOSE_R = 4           -- a moving zombie this close is known for a zombie by its shuffle
 Sound.PER_HEAR = 3          -- unseen zombies listened to per survivor per look, nearest first
 Sound.WALL1 = 1.5           -- one wall between: a sound feels this many times as far
 Sound.WALL2 = 2             -- two walls (different buildings)
@@ -579,7 +584,9 @@ function Sound.zombies(body, rec, st, now)
     if zn > 0 then
         x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
         local dull = Sound.dull(st, now)
-        local far = Sound.STEPS_R * dull
+        local far = Sound.STEPS_R
+        if Sound.GROWL_R > far then far = Sound.GROWL_R end
+        far = far * dull
         local far2, n, want = far * far, 0, Sound.PER_HEAR
         for i = 1, zn do
             local dx, dy, dz = x - zx[i], y - zy[i], (z - zz[i]) * Sound.FLOOR
@@ -604,7 +611,7 @@ function Sound.zombies(body, rec, st, now)
             local myRoom = nil
             local mySq = body:getCurrentSquare()
             if mySq ~= nil then myRoom = mySq:getRoom() end
-            local growl = Sound.GROWL_R * dull
+            local growl, close, steps = Sound.GROWL_R * dull, Sound.CLOSE_R * dull, Sound.STEPS_R * dull
             for c = 1, n do
                 local i = hI[c]
                 local zombie = zo[i]
@@ -616,10 +623,13 @@ function Sound.zombies(body, rec, st, now)
                 if felt <= far then
                     local moving = zombie:getCurrentStateName() ~= "ZombieIdleState"
                     local what = nil
-                    if felt <= growl then
-                        -- a moving zombie is always heard; one standing still growls now and then
-                        if moving or ZombRand(100) < Sound.GROWL_CHANCE then what = Sound.WHAT_ZOMBIE end
-                    elseif moving then
+                    -- a growl, now and then; else a moving zombie's shuffle close by; else
+                    -- its footsteps. One standing still and not growling makes no sound.
+                    if felt <= growl and ZombRand(100) < Sound.GROWL_CHANCE then
+                        what = Sound.WHAT_ZOMBIE
+                    elseif moving and felt <= close then
+                        what = Sound.WHAT_ZOMBIE
+                    elseif moving and felt <= steps then
                         what = Sound.WHAT_STEPS
                     end
                     if what ~= nil and (best == nil or felt < bestFelt) then
