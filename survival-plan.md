@@ -1,6 +1,6 @@
 # Survival plan: food, water, sleep and a place to stay
 
-Written 2026-12-18 for Human Nature v0.1.55. Design only, nothing built. Sight (`pathfinding-sight.md`) and sound (`sound-plan.md`) are done. This is the next system, and it comes before fighting.
+Written 2026-12-18 for Human Nature v0.1.55. Design only, nothing built. **On hold:** skills come first (`skills-plan.md`); this is next after them. When it is picked up again, its rates and extremes should read skills (Fitness for tiredness, Strength for carrying, Cooking and Foraging for food) and follow the rule in the skills plan: same as a player wherever the game has a rule. Sight (`pathfinding-sight.md`) and sound (`sound-plan.md`) are done. This is the next system, and it comes before fighting.
 
 A need only matters if someone acts on it. So this plan is two things: the needs, and a small **goal picker** that turns "hungry" into "go and find food".
 

@@ -1652,3 +1652,30 @@ Both look the same from Lua. Only reading the game's code tells them apart.
 **What we do instead.** Look at the room's squares ourselves, a few per pass. And one good find on the way: the game fills every cupboard when its square loads, not when you open it, so food is already there for a survivor far from you.
 
 **Try it.** Stand in a kitchen with debug on and type `print(getPlayer():getSquare():getRoom():getContainer():size())`. It prints 0, with cupboards all round you.
+
+---
+
+## 60. Before we build: ask for the list, don't write it (skills plan)
+
+**What we did.** No code yet. We planned skills (`skills-plan.md`): survivors get every skill a player has, including ones other mods add.
+
+**The idea: a list you read beats a list you write.** The easy way is to type the skills into our own table: `{ "Carpentry", "Aiming", "Cooking" }`. Every other NPC mod we read does that. It works until the game adds a skill, renames one, or a mod brings its own. Then the table is wrong and nobody notices.
+
+The game already keeps the list, and its own skills window is built by walking it. This is the game's code, not ours yet, and ours will do the same walk:
+
+```lua
+for i = 0, PerkFactory.PerkList:size() - 1 do
+    local perk = PerkFactory.PerkList:get(i)
+    if perk:getParent() ~= Perks.None then
+        -- a real skill, not a group heading
+    end
+end
+```
+
+**Why it works.** We store nothing about which skills exist. We store only what a survivor has: XP under the skill's name. A new skill shows up in the walk, and a survivor can have XP in it the same day. The same goes for what a level costs: we ask the skill (`getTotalXpForLevel`) and copy no numbers, so a survivor's level 3 is always the game's level 3.
+
+**The rule it grew into.** Joe's call: survivors should be as much like players as they can be. So the plan takes the game's own rule wherever one exists (what gives XP, how fast, what a level does), and writes down the few places a zombie body can't follow it.
+
+**What went wrong.** The first read of the game's "how much does level 5 help" tables stopped at level 8, because the tool cut long lines. The pattern looked complete. Print the last value, not just the first few.
+
+**Try it.** In the Lua console: `print(PerkFactory.PerkList:size())`, then `print(PerkFactory.PerkList:get(5):getName())`. Add a mod with a new skill and the first number goes up.
