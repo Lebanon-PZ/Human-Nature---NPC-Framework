@@ -1958,3 +1958,25 @@ end
 
 **Try it.** Press K, then "Run all checks", stand still, and after about a minute open console.txt and look for `RUN ALL CHECKS`.
 
+---
+
+## 73. A number you never count (hunger, thirst and tiredness, v0.1.68)
+
+**What we built.** Every survivor now gets hungry, thirsty and tired at exactly a player's speed. The console says when they cross a line, in the game's own words: `Mara Hale is Peckish`, then `is Hungry`. Peckish comes after about 4.7 game hours, Slightly Thirsty after 4.2, Drowsy after 16 hours awake. Hearty Appetite, Light Eater, High and Low Thirst, and Needs Less or More Sleep change the speed the way they do for you. Nothing eats or sleeps yet: that comes with survival.
+
+**The idea: write down a time, not a running total.** Counting hunger up every second for every survivor would cost something every second, forever. Instead the record keeps one note, "at game minute 6000 hunger was 0", and works out the number now only when someone asks:
+
+```lua
+local dt = now - nd.at
+if kind == "hunger" then return 1 - (1 - v0) * math.exp(-r * dt) end
+return v0 + r * dt
+```
+
+Thirst and tiredness grow in a straight line, so it's start plus rate times time. Hunger is different: in the game, the hungrier you are the slower it grows. That kind of growth always ends up as `e` to a power, and Lua has `math.exp` for it. The test checks that 600 one-minute steps land on the same number as the one-go sum.
+
+The same trick tells us when the next moodle comes: turn the sum around, and you get "Peckish at minute 6282". Then once a game minute each survivor costs one compare: "is it minute 6282 yet?"
+
+**What went wrong.** Two of the new tests passed when I broke the code on purpose. Running the minute check every second instead of once a minute still passed, because nothing was due. And at load, "Mara is Hungry" lines that should stay quiet still passed, because the test never checked a reload. I added a count of how often the survivor list is walked, and a reload test. Both then caught their breaks.
+
+**Try it.** Press K next to a survivor, press "Hungrier" twice, and watch the line at the top of the list change to "Hunger 26 (Hungry)".
+

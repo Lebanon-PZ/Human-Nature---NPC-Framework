@@ -412,6 +412,15 @@ The panic number, the Panic moodle, Brave, Cowardly and the other fear traits, a
 
 ### Stage 8: hunger, thirst and tiredness
 
+**Built in v0.1.68** (`HN_Needs.lua`, `HN_Moods.lua`). Read from the 42.23 jar and `defines.lua` while building it:
+- Per game second a player's need grows by exactly the `ZomboidGlobals` rate (the frame step is rate x `getMultiplier()` x `getDeltaMinutesPerDay()`, and those two make one game second whatever the day length), times the world's Stats Decrease (Very Fast 2, Fast 1.6, Normal 1, Slow 0.8, Very Slow 0.65).
+- Hunger: 0.0000096 a second times the appetite, which is (1 - hunger), x1.5 Hearty Appetite, x0.75 Light Eater. So hunger slows as it fills and is worked out as 1 - (1 - h) e^(-kt). Peckish after 4.7 game hours, Hungry 8.3, Very Hungry 17.3, Starving 34.8.
+- Thirst: 0.000008 a second, x2 High Thirst, x0.5 Low Thirst. Slightly Thirsty after 4.2 hours.
+- Tiredness: 0.0000345 a second times (1 - breath, never under 0.3), x0.7 Needs Less Sleep, x1.3 Needs More Sleep. With full breath, Drowsy after 16.1 hours awake.
+- The moodle lines (`MoodleStat`): as in "What we learned first". The names come from `getText("Moodles_Hungry_lvl2")`, with the English words kept as a fallback.
+- Left out until survivors have them: running (hunger a third, thirst x1.2), sitting, body heat, being well fed, sleep. Insomniac and Night Owl change sleep, so they wait for sleep.
+- Start: 0, like a new player. Each survivor keeps the game minute their next moodle line is reached; once a game minute, one compare each.
+
 The three slow needs as numbers in the record, worked out from the time gone by, their moodles at the game's four levels, and the eating, drinking and sleeping traits on their rates. Survivors with and without a body. Nothing acts on them yet: that is survival.
 
 **Test in game:** spawn a survivor, fast-forward 4 game hours. Console: `<name> is Thirsty`, later `is Peckish`. The window shows the three numbers and their moodles, with "Make hungry", "Make thirsty", "Make tired". A Hearty Appetite survivor gets there first. Save, reload: same numbers. Walk far away and back: they went on rising.
@@ -476,7 +485,7 @@ Written so a new session, or another model, can pick this up with no memory of t
 - Stage 4: that scaling a zombie's sight range is a fair stand-in for the game's chance roll.
 - Stage 5 and 7: the exact figures the game uses for each hearing, sight and fear trait. The places are found; the numbers are read in that stage.
 - Stage 7: the game's own sum for panic rising and falling.
-- Stage 8: the game's exact rates for hunger, thirst and tiredness, and the figure for each eating and sleeping trait.
+- Stage 8: the game's exact rates for hunger, thirst and tiredness, and the figure for each eating and sleeping trait. (Read in v0.1.68; see stage 8.)
 - Stage 8: how often the game's once-a-minute event fires while the player sleeps.
 - Stage 9: showing the game's own words for a moodle level ("Very Hungry") from Lua.
 - Stage 6: that a body's speed can be changed. `setSpeedMod` exists, but a zombie body moves by its animation. If it can't, Sprinting sets how long a sprint can be held instead.

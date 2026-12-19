@@ -18,6 +18,8 @@
 -- v0.1.58: the list starts with who they are: profession, traits, the points sum and
 -- their personality.
 --
+-- v0.1.68: hunger, thirst and tiredness: the about lines show the three numbers and
+-- their moodles; "Hungrier", "Thirstier" and "More tired" add one moodle level.
 -- v0.1.67: "Run all checks" at the top runs every self-test in a row on one survivor
 -- and prints one pass/fail list to the console (HN_Checks).
 --
@@ -92,6 +94,11 @@ Win.ROWS = {
     { "XP x100 on/off (learn fast)", "xp100", sp = true },
     { "Learning self-test", "learnTest", sp = true },
     { "Ears and eyes self-test", "senseTest", sp = true },
+    { head = "Nearest survivor: hunger, thirst, tiredness (each press: one moodle more)" },
+    { "Hungrier", "hungry", sp = true },
+    { "Thirstier", "thirsty", sp = true },
+    { "More tired", "tired", sp = true },
+    { "Needs self-test", "needsTest", sp = true },
     { head = "Nearest survivor: routes" },
     { "Over the nearest low fence", "fence", sp = true },
     { "Through the nearest window", "window", sp = true },
@@ -144,6 +151,10 @@ Win.ACTIONS = {
     end,
     learnTest = function(win, p) HN.RT.learnTest(p) end,
     senseTest = function(win, p) HN.RT.senseTest(p) end,
+    hungry = function(win, p) local t = HN.RT.needUp("hunger", p); win:fillSkills(p); return t end,
+    thirsty = function(win, p) local t = HN.RT.needUp("thirst", p); win:fillSkills(p); return t end,
+    tired = function(win, p) local t = HN.RT.needUp("fatigue", p); win:fillSkills(p); return t end,
+    needsTest = function(win, p) HN.RT.needsTest(p) end,
     fence = function(win, p) HN.RT.routeTest("fence", p) end,
     window = function(win, p) HN.RT.routeTest("window", p) end,
     stairs = function(win, p) HN.RT.routeTest("stairs", p) end,

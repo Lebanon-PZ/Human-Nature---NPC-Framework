@@ -436,7 +436,8 @@ SurvivorFactory = { getRandomForename = function(f) return f and "Mara" or "Tom"
 IsoDirections = { S = "S" }
 ImmutableColor = { new = function() return "color" end }
 gameSpeed, zInactive = 1, false -- fast-forward multiplier; zombies in their inactive time of day
-function getGameTime() return H.java("GameTime", { getWorldAgeHours = function() return 7.5 end,
+worldHours = 7.5 -- the world clock, in game hours (v0.1.68: needs read it)
+function getGameTime() return H.java("GameTime", { getWorldAgeHours = function() bump("worldAge"); return worldHours end,
     getTrueMultiplier = function() bump("gameSpeed"); return gameSpeed end,
     isZombieInactivityPhase = function() return zInactive end }) end
 function isDebugEnabled() return false end
@@ -511,6 +512,8 @@ local function startSession()
     package.loaded["HumanNature/HN_Traits"] = nil
     package.loaded["HumanNature/HN_Learn"] = nil
     package.loaded["HumanNature/HN_Checks"] = nil
+    package.loaded["HumanNature/HN_Needs"] = nil
+    package.loaded["HumanNature/HN_Moods"] = nil
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     fire("OnInitGlobalModData", false)
@@ -5736,8 +5739,8 @@ local function section27()
     H.expect(sp ~= nil and sp.prof ~= nil and sp.pe ~= nil, "who: a spawned survivor is a person")
     seconds(2)
     local nm, rows, about = HN.RT.skillRows(player)
-    H.expect(about ~= nil and #about == 4 and string.find(about[1], "^Profession: ") and string.find(about[3], "^Points: ")
-        and string.find(about[4], "^Personality: nerve %d+"), "who: the test window gets who they are")
+    H.expect(about ~= nil and #about == 5 and string.find(about[1], "^Profession: ") and string.find(about[3], "^Points: ")
+        and string.find(about[4], "^Personality: nerve %d+") and string.find(about[5], "^Hunger %d+"), "who: the test window gets who they are (and, v0.1.68, their hunger, thirst and tiredness)")
     H.clear()
     HN.skills()
     H.expect(H.logged("  Profession: ") and H.logged("  Traits: "), "who: the console list starts with who they are")
@@ -6333,8 +6336,8 @@ local function section32()
     H.expect(HN.Checks.run == nil, "the run ends by itself")
     -- the list
     H.expect(H.count("==== RUN ALL CHECKS: start") == 1 and H.count("==== END OF CHECKS ====") == 1, "one start line and one end line")
-    H.expect(H.logged("==== RUN ALL CHECKS: 7 passed, 2 failed, 0 not run %(" .. r.name .. ", Human Nature "),
-        "the summary: 7 passed, 2 failed, nothing left out")
+    H.expect(H.logged("==== RUN ALL CHECKS: 8 passed, 2 failed, 0 not run %(" .. r.name .. ", Human Nature "),
+        "the summary: 8 passed, 2 failed, nothing left out")
     for _, stage in ipairs(Ch.STAGES) do
         H.expect(H.count("%u[%u ]+ +" .. stage:gsub("%-", "%%-") .. ": ") == 1, "one list line for '" .. stage .. "'")
     end
@@ -6347,9 +6350,10 @@ local function section32()
     H.expect(H.logged("PASS     chase test: CHASE TEST OK"), "chase test: PASS when its zombie walked to them")
     H.expect(H.logged("PASS     noise test: NOISE TEST OK: 2 of 2"), "noise test: PASS when the zombies came")
     H.expect(H.logged("PASS     walking and doors: " .. r.name .. " arrived to "), "walking: PASS on arrival")
-    H.expect(H.logged("%-        needs %(hunger, thirst, tiredness%): not built yet"), "needs: listed as not built yet")
+    H.expect(H.logged("PASS     needs self%-test: NEEDS TEST: 7 of 7 OK"), "needs self-test: PASS (v0.1.68)")
+    H.expect(H.logged("%-        breath and panic: not built yet"), "breath and panic: listed as not built yet")
     H.expect(H.logged("sight test 1 ok") and H.logged("learn test 1 FAIL"), "each test's own lines are in the console too")
-    H.expect(H.logged("All checks: 7 passed, 2 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
+    H.expect(H.logged("All checks: 8 passed, 2 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
     -- the chase zombie started on the far side of the survivor, not between you
     H.expect(chaseZ ~= nil and d(chaseFrom[1], chaseFrom[2], px, py) > d(survivorAt[1], survivorAt[2], px, py) + 4,
         "chase test: they were turned away from you, so its zombie started beyond them")
@@ -6383,7 +6387,7 @@ local function section32()
     H.expect(H.logged("PASS     ears and eyes self%-test"), "and the checks after it still ran")
     H.expect(H.logged("NOT RUN  chase test: the survivor's body went away") and H.logged("NOT RUN  walking and doors: the survivor's body went away"),
         "the checks not done yet say NOT RUN and why")
-    H.expect(H.logged("RUN ALL CHECKS: 4 passed, 2 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
+    H.expect(H.logged("RUN ALL CHECKS: 5 passed, 2 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
 
     -- a survivor 10 tiles away who is walking is not used; and with nowhere to put a
     -- new one you can see: says so, makes nobody
@@ -6406,6 +6410,144 @@ end
 do
     local ok32, err32 = pcall(section32)
     H.expect(ok32, "section 32 ran to the end (" .. tostring(err32) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 33. Hunger, thirst and tiredness (v0.1.68, needs-progression-plan.md stage 8):
+-- a player's rates, worked out from the time gone by, the game's moodle lines
+---------------------------------------------------------------------------
+local function section33()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(50.5, 110.5)
+    worldHours = 100
+    SandboxVars.StatsDecrease = nil
+    HN = startSession()
+    local okReq, N = pcall(require, "HumanNature/HN_Needs")
+    H.expect(okReq and type(N) == "table", "needs: the module loads (" .. tostring(N) .. ")")
+    if not okReq then return end
+    local Mo = HN.Moods
+    local function near(a, b, tol) return math.abs(a - b) <= (tol or 1e-6) end
+    -- a new survivor starts like a new player
+    local rec = HN.spawn()
+    H.expect(rec.nd ~= nil and rec.nd.h == 0 and rec.nd.t == 0 and rec.nd.f == 0 and rec.nd.at == 6000,
+        "a new survivor: hunger, thirst and tiredness 0, counted from now (game minute 6000)")
+    -- the game's sum (per game second = the rate in defines.lua)
+    H.expect(near(N.rate(rec, "hunger"), 0.0000096 * 60) and near(N.rate(rec, "thirst"), 0.000008 * 60) and near(N.rate(rec, "fatigue"), 0.0000345 * 0.3 * 60),
+        "rates per game minute: 60 times the game's per-second rates (tiredness with full breath: x0.3)")
+    local function hours(r2, kind, lv) return N.minutesTo(r2, kind, Mo.line(N.MOODLE[kind], lv), 6000) / 60 end
+    H.expect(near(hours(rec, "hunger", 1), 4.70, 0.01) and near(hours(rec, "thirst", 1), 4.17, 0.01) and near(hours(rec, "fatigue", 1), 16.10, 0.01),
+        "Peckish after 4.7 game hours, Slightly Thirsty 4.2, Drowsy 16.1")
+    H.expect(near(N.value(rec, "hunger", 6000 + 600), 1 - math.exp(-0.000576 * 600)), "hunger slows as it fills: 1 - e^(-k t)")
+    H.expect(near(N.value(rec, "thirst", 6000 + 600), 0.000008 * 3600 * 10), "thirst rises in a straight line")
+    H.expect(N.value(rec, "thirst", 6000 + 60 * 1000) == 1 and N.value(rec, "hunger", 6000 - 50) == 0, "never over 1; nothing before the start")
+    -- traits and the world setting
+    local function who(trait) return { id = "x", tr = { trait }, nd = { at = 0, h = 0, t = 0, f = 0 } } end
+    H.expect(near(N.rate(who("base:heartyappetite"), "hunger") / N.rate(rec, "hunger"), 1.5) and near(N.rate(who("base:lighteater"), "hunger") / N.rate(rec, "hunger"), 0.75),
+        "Hearty Appetite x1.5, Light Eater x0.75 (the game's appetite)")
+    H.expect(near(N.rate(who("base:highthirst"), "thirst") / N.rate(rec, "thirst"), 2) and near(N.rate(who("base:lowthirst"), "thirst") / N.rate(rec, "thirst"), 0.5),
+        "High Thirst x2, Low Thirst x0.5")
+    H.expect(near(N.rate(who("base:needslesssleep"), "fatigue") / N.rate(rec, "fatigue"), 0.7) and near(N.rate(who("base:needsmoresleep"), "fatigue") / N.rate(rec, "fatigue"), 1.3),
+        "Needs Less Sleep x0.7, Needs More Sleep x1.3")
+    SandboxVars.StatsDecrease = 1
+    H.expect(near(N.rate(rec, "thirst"), 0.000008 * 60 * 2), "world setting Very Fast: twice as fast")
+    SandboxVars.StatsDecrease = 5
+    H.expect(near(N.rate(rec, "thirst"), 0.000008 * 60 * 0.65), "Very Slow: x0.65")
+    SandboxVars.StatsDecrease = nil
+    -- the moodle lines and names
+    H.expect(Mo.level("Hungry", 0.1499) == 0 and Mo.level("Hungry", 0.15) == 1 and Mo.level("Hungry", 0.7) == 4 and Mo.level("Thirst", 0.84) == 4 and Mo.level("Tired", 0.69) == 1,
+        "the game's lines: Hungry 0.15 .. 0.7, Thirst .. 0.84, Tired 0.6 ..")
+    H.expect(Mo.name("Hungry", 3) == "Very Hungry" and Mo.name("Tired", 4) == "Ridiculously Tired" and Mo.name("Thirst", 0) == "", "names: the game's English words when getText has none")
+    getText = function(k) if k == "Moodles_Hungry_lvl1" then return "Affame" end return k end
+    H.expect(Mo.name("Hungry", 1) == "Affame" and Mo.name("Hungry", 2) == "Hungry", "names: the game's words in the player's language, English when a key is missing")
+    getText = nil
+    -- once a game minute: one compare per survivor; a console line when a line is crossed
+    local updates = 0
+    local realUpdate = N.update
+    N.update = function(...) updates = updates + 1; return realUpdate(...) end
+    H.clear()
+    calls.worldAge = 0
+    local realRecords = HN.Store.records
+    local looks = 0
+    HN.Store.records = function() looks = looks + 1; return realRecords() end
+    seconds(10) -- the same game minute
+    HN.Store.records = realRecords
+    H.expect(count("worldAge") <= 11, "the clock is read once a game second (" .. count("worldAge") .. " in 10 s)")
+    H.expect(looks <= 13, "within one game minute the survivors are not looked at again (" .. looks .. " walks over the list in 10 s: the watchdog's own, about one a second)")
+    local u0 = updates
+    worldHours = 100 + 1 / 60
+    seconds(1)
+    H.expect(updates == u0, "a new game minute with no line crossed: no math, just the compare")
+    worldHours = 100 + 4.8
+    seconds(1)
+    H.expect(H.count(HN.Store.fullName(rec) .. " is Peckish") == 1 and H.count(HN.Store.fullName(rec) .. " is Slightly Thirsty") == 1,
+        "4.8 game hours on: one console line each, 'is Peckish', 'is Slightly Thirsty'")
+    local u1 = updates
+    worldHours = 100 + 4.8 + 1 / 60
+    seconds(1)
+    worldHours = 100 + 4.8 + 2 / 60
+    seconds(1)
+    H.expect(updates == u1 and H.count(" is Peckish") == 1, "the next minutes: nothing more until the next line")
+    H.expect(N.level(rec, "hunger") == 1 and N.level(rec, "thirst") == 1 and N.level(rec, "fatigue") == 0, "levels read back: Peckish, Slightly Thirsty, not Drowsy")
+    -- told to whoever listens
+    local told = {}
+    Mo.listen(function(r2, kind, lv, old) told[#told + 1] = kind .. lv .. "<" .. old end)
+    worldHours = 100 + 9
+    seconds(1)
+    H.expect(H.count(" is Hungry$") == 1 and #told == 2 and told[1] == "Hungry2<1", "9 hours: 'is Hungry', 'is Thirsty', and the listeners are told (" .. table.concat(told, " ") .. ")")
+    N.update = realUpdate
+    -- the debug buttons: one moodle level more each press, past the top back to 0
+    H.clear()
+    HN.needUp("fatigue")
+    H.expect(N.level(rec, "fatigue") == 1 and H.logged(" is Drowsy") and H.logged("Hunger %d+ %(Hungry%), thirst %d+ %(Thirsty%), tiredness 61 %(Drowsy%)"),
+        "'More tired': Drowsy, and the three numbers are said")
+    for _ = 1, 3 do HN.needUp("fatigue") end
+    H.expect(N.level(rec, "fatigue") == 4 and H.logged("is Ridiculously Tired"), "three more: Ridiculously Tired")
+    HN.needUp("fatigue")
+    H.expect(N.level(rec, "fatigue") == 0 and H.logged("is no longer Ridiculously Tired"), "once more: back to 0, and it says so")
+    local hNow = N.value(rec, "hunger", N.now())
+    H.expect(near(hNow, N.value(rec, "hunger", 6000 + 9 * 60), 1e-9) or hNow > 0.25, "raising one need keeps the others")
+    -- the window's about lines
+    local _, _, about = HN.RT.skillRows(getSpecificPlayer(0))
+    H.expect(about ~= nil and string.find(about[#about], "Hunger ", 1, true) == 1, "the window shows the three numbers under who they are")
+    -- with no body, far away: still rising, worked out from the time
+    local id = rec.id
+    HN.RT.parkBody = HN.RT.parkBody
+    local t0 = N.value(rec, "thirst", N.now())
+    worldHours = worldHours + 5
+    H.expect(N.value(rec, "thirst", N.now()) > t0 + 0.13, "five hours later the number has gone on rising, body or not")
+    -- save and reload: the same numbers
+    local before = N.value(rec, "thirst", N.now())
+    HN = startSession()
+    N = HN.Needs
+    local back = HN.Store.get(id)
+    H.expect(back ~= nil and back.nd ~= nil and near(N.value(back, "thirst", N.now()), before, 1e-9), "reload: the same numbers")
+    H.clear()
+    worldHours = worldHours + 1 / 60
+    seconds(1)
+    H.expect(not H.logged(" is Hungry") and not H.logged(" is Thirsty") and N.level(back, "hunger") >= 2,
+        "after a reload the first look is quiet: no 'is Hungry' lines for what was already so")
+    -- a survivor from an older version gets numbers on the first game minute
+    back.nd = nil
+    worldHours = worldHours + 1 / 60
+    seconds(1)
+    H.expect(back.nd ~= nil and back.nd.t == 0, "a survivor from before v0.1.68 starts at 0 on the next game minute")
+    -- the self-test
+    H.clear()
+    HN.needsTest()
+    H.expect(H.logged("NEEDS TEST: 7 of 7 OK"), "needs self-test: 7 of 7 OK")
+    H.expect(H.logged("needs test 7 ok: .*%(Hunger 0, thirst 0, tiredness 0; next: Slightly Thirsty in 4%.2 game hours%)"), "and it says the survivor's numbers and the next moodle")
+    local realRate = N.rate
+    N.rate = function(r2, kind) return realRate(r2, kind) * 1.1 end
+    local lines = N.selfTest(HN.RT.bodies[id], back, {})
+    N.rate = realRate
+    H.expect(string.find(lines[#lines], "NEEDS TEST: 6 of 7 OK", 1, true) ~= nil, "rates 10% off: the self-test fails the rates step (" .. lines[#lines] .. ")")
+    worldHours = 7.5
+    HN.removeAll()
+end
+do
+    local ok33, err33 = pcall(section33)
+    H.expect(ok33, "section 33 ran to the end (" .. tostring(err33) .. ")")
 end
 
 H.done()

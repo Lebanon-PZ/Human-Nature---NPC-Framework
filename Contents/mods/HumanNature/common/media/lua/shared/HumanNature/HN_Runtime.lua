@@ -67,6 +67,8 @@ local Sound = require "HumanNature/HN_Sound"
 local Skills = require "HumanNature/HN_Skills"
 local Traits = require "HumanNature/HN_Traits"
 local Learn = require "HumanNature/HN_Learn"
+local Moods = require "HumanNature/HN_Moods"
+local Needs = require "HumanNature/HN_Needs"
 
 local RT = {}
 HN.RT = RT
@@ -370,6 +372,9 @@ local function watchdog(now)
     if pCount == 0 then return end
     local built = RT.settling() -- true = build nothing this pass
     Move.minute(now)
+    -- hunger, thirst and tiredness: one clock read, then nothing unless a game minute
+    -- has passed (see HN_Needs.lua)
+    HN.tryOnce("needs.minute", Needs.minute)
     -- the chase test, only while one is running (debug command; see HN_Chase.lua)
     if Chase.test ~= nil then HN.tryOnce("chase.test", Chase.testStep, now) end
     -- the noise test, only while one is running (debug command; see HN_Sound.lua)
@@ -583,6 +588,7 @@ local function onGameStart()
     Move.minuteAt = nil
     RouteMap.reset()
     Skills.reset()
+    Needs.reset()
     HN.tryOnce("skills.readList", Skills.readList)
     HN.tryOnce("traits.readLists", Traits.readLists)
     -- survivors made before v0.1.58 have no profession yet: made once, now
@@ -628,6 +634,7 @@ function RT.newPerson(sq)
     HN.tryOnce("traits.makePerson", Traits.makePerson, rec)
     rec.x, rec.y, rec.z = sq:getX(), sq:getY(), sq:getZ()
     rec.born = math.floor(getGameTime():getWorldAgeHours())
+    HN.tryOnce("needs.ensure", Needs.ensure, rec) -- hunger, thirst, tiredness at 0, like a new player
     local body = nil
     if not RT.settling() then
         body = RT.buildBody(rec, true)
@@ -740,6 +747,7 @@ function RT.removeAll()
         Store.remove(ids[i])
         RT.walk[ids[i]] = nil
         Skills.forget(ids[i])
+        Needs.forget(ids[i])
         RT.retryAt[ids[i]] = nil
         RT.backoff[ids[i]] = nil
     end
@@ -1023,7 +1031,10 @@ function RT.skillRows(player)
     local id = RT.nearestRecordWithBody(player:getX(), player:getY())
     if id == nil then return nil end
     local rec = Store.get(id)
-    return Store.fullName(rec), Skills.rows(rec), Traits.describe(rec)
+    local about = Traits.describe(rec)
+    local needs = HN.tryOnce("needs.describe", Needs.describe, rec)
+    if needs ~= nil then about[#about + 1] = needs end
+    return Store.fullName(rec), Skills.rows(rec), about
 end
 
 -- Every skill of the nearest survivor, to the console.
@@ -1037,6 +1048,8 @@ function RT.skillsList(player)
     end
     local rows = Skills.rows(rec)
     local about = Traits.describe(rec)
+    local needs = HN.tryOnce("needs.describe", Needs.describe, rec)
+    if needs ~= nil then about[#about + 1] = needs end
     HN.log(Store.fullName(rec) .. ":")
     for i = 1, #about do HN.log("  " .. about[i]) end
     HN.log("skills of " .. Store.fullName(rec) .. " (" .. #rows .. "):")
@@ -1171,6 +1184,30 @@ function RT.senseTest(player)
     RT.say(player, lines[#lines])
 end
 
+-- Hunger, thirst or tiredness one moodle level up for the nearest survivor (debug,
+-- on command only; past the top it goes back to 0). Returns the status line.
+function RT.needUp(kind, player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return nil end
+    local lv = HN.tryOnce("needs.raise", Needs.raise, rec, kind)
+    if lv == nil then return nil end
+    local text = Store.fullName(rec) .. ": " .. Needs.describe(rec)
+    RT.say(player, text)
+    return text
+end
+
+-- Needs self-test (on command only): see Needs.selfTest.
+function RT.needsTest(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local lines = HN.tryOnce("needs.selfTest", Needs.selfTest, RT.bodies[rec.id], rec, RT.walkState(rec.id))
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- Learning self-test (on command only): see Learn.selfTest.
 function RT.learnTest(player)
     local rec
@@ -1222,6 +1259,10 @@ HN.xp100 = function(on) return Learn.setFast(on ~= false) end
 HN.learnTest = function() RT.learnTest(getSpecificPlayer(0)) end
 -- HumanNature.senseTest(): the ears and eyes self-test on the nearest survivor.
 HN.senseTest = function() RT.senseTest(getSpecificPlayer(0)) end
+-- Needs: HumanNature.needUp("hunger" / "thirst" / "fatigue") raises one moodle level
+-- for the nearest survivor; HumanNature.needsTest() runs the needs self-test.
+HN.needUp = function(kind) return RT.needUp(kind, getSpecificPlayer(0)) end
+HN.needsTest = function() RT.needsTest(getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)
 
