@@ -132,24 +132,43 @@ The stand-in from the sight module ("a running survivor is heard at 15 tiles", `
 
 A survivor never hears their own noise, and the listener knows which noises are ours because we mark the moment we make them. A window they smash themselves is skipped by a simpler rule: a thing's noise within 2 tiles is their own doing.
 
-### Zombies nearby (groans and shuffling)
+### Zombies nearby, and what a sound tells them (Joe's calls, 2026-12-18)
 
-Zombies make no game noise unless they bang on something. So this comes from the shared zombie list, plain math, no game calls:
+This is the baseline: an ordinary, careful person. A survivor's traits will change the numbers later, through two small functions (`Sound.nerve`: how close before they move; `Sound.dull`: how well they hear) and nowhere else.
 
-- A zombie within 6 tiles is heard from any side and through walls. A floor up or down counts as 3 tiles, so a zombie in the room above is heard.
-- Heard, not seen: the survivor gets a rough spot, not an exact one.
-- This widens today's "felt within 3 tiles, same floor only".
-- A zombie banging on a door is real game noise and comes through the listener above, from much further.
+**What a sound tells them.**
 
-### What a survivor does with a noise
+| What they hear | What it tells them | Baseline reaction |
+| --- | --- | --- |
+| Footsteps | someone is there, a person or a zombie | stop, turn and look |
+| A growl, or banging on a door | a zombie, for sure | turn and look; if it feels within 4 tiles and they still can't see it, walk about 5 tiles away |
+| A voice, a shout, a shot | a person, for sure | turn and look (friend or foe comes with the brain) |
+| Glass, an alarm, an engine | something happened | turn and look |
 
-Kept small on purpose; going to look for the cause belongs to the later brain work.
+- A moving zombie's footsteps are heard within 6 tiles. Its growl within 4. Your own footsteps are also only footsteps: a survivor doesn't know you are a person until they look, or you shout or shoot.
+- Zombies make no game noise unless they bang on something, so their footsteps and growls come from the zombie list we already build, with plain math first.
 
-| Noise | Reaction |
+**Felt distance.** A wall makes a sound duller, so it seems further away and less urgent.
+
+| What's between them | Felt distance |
 | --- | --- |
-| Quiet, from a player or survivor (footsteps, talk) | turn toward it; sight then decides |
-| Loud (shot, shout, alarm, smashed glass) | stop, turn toward it, remember the spot |
-| A zombie heard but not seen | your call below |
+| Nothing (same room, or both outdoors) | the real distance |
+| One wall (next room, or indoors to outdoors) | 1.5 times |
+| Two walls (different buildings) | 2 times |
+| Each floor up or down | plus 3 tiles |
+
+Every reaction uses the felt distance, and the spot is known less exactly the further it feels. Walls are read from the rooms and buildings both stand in (2 to 4 lookups), not counted on the line between them (a game call per tile, too heavy in a horde). So it tells none, one or two walls apart, not three from two.
+
+**The gaps we closed.**
+
+1. A crowd: 5 or more unseen zombies in earshot feel half as far, and are known for zombies.
+2. Silent zombies: a moving zombie is always heard; one standing still growls only now and then (35 looks in 100).
+3. Dull ears: rain and fog by the game's own sum for zombies, and half while they run.
+4. Sound never beats sight: a survivor fleeing zombies they can see does nothing about sounds, and a zombie already known by sight is not listened for.
+5. Other survivors' footsteps are ignored for now, until survivors can recognise each other. Shouts still count.
+6. Another floor: they turn and stay put.
+
+Also: they never go faster than a walk because of a sound (running is loud); walking away makes a little noise that may bring the zombie after them (accepted); a heard zombie's spot fades after 20 s; a survivor mid-swing at a window finishes the swing first; after 10 s of quiet they go back to what they were doing.
 
 ## Sound effects the player hears
 
@@ -216,17 +235,16 @@ Built in v0.1.40; people's ears in v0.1.41 (Joe's call: the same rules as a zomb
 - Test B: shout (Q) behind them from 40 tiles: they turn (a shout carries 30, and people hear 1.5 times as far: 45). From 50: nothing.
 - Test C: walk up behind them outdoors: `hears a noise from a player` at about 10 tiles. Sneak up: heard only within a few tiles, and not every time, as with a zombie. (The console line for the same kind of maker shows at most once per 10 s.)
 
-### Stage 4: survivors hear zombies
+### Stage 4: survivors hear zombies, and what they do about it
 
-- Zombies within 6 tiles through walls and floors; zombies banging on doors.
-- Test A: survivor in a room, zombie on the other side of the wall, 4 tiles off. Console: `<name> hears a zombie, 4 tiles away`.
-- Test B: zombie on the floor above them: heard.
-- Test C: zombies thumping a door 15 tiles away: `<name> hears banging`.
+Built in v0.1.42 (stages 4 and 5 of the first plan, in one). Waiting for the in-game test.
 
-### Stage 5: what they do about it
-
-- The reaction table above, with Joe's answers to the calls below.
-- Test: fire a shot: they stop and face it. A zombie behind a wall: they do what Joe chose.
+- Test A: a zombie walking 5 tiles behind a standing survivor, outdoors (Invisible on). Console: `<name> hears footsteps, about 5 tiles away and turns toward it`. They then see it and the sight rules take over.
+- Test B: survivor in a room, a zombie walking on the other side of the wall, 3 tiles off. Console: `hears footsteps, about 5 tiles away through a wall`. They turn and stay.
+- Test C: a zombie walking in the room above them: `hears a zombie, about 4 tiles away on another floor and turns toward it`. They stay put.
+- Test D: zombies thumping a door of the house they are in: `hears banging, ...`. Close and unseen: `and walks away from it`.
+- Test E: five or more zombies walking past behind a wall: `hears zombies (5), ...`.
+- Test F: after they walked away and it has been quiet 10 s: `hears nothing more`.
 
 ### Stage 6: voices and little sounds
 
@@ -245,6 +263,6 @@ Shots, hits, pain and death go through the same `Sound.make` and the same voice 
 
 ## Joe's calls
 
-1. **A zombie heard but not seen** (behind a wall, upstairs): does the survivor (a) only turn and look, (b) walk away from it quietly, or (c) react as if they saw it? My pick: (a) when it is past 4 tiles, (b) when closer.
-2. **A loud noise far off** (a shot, an alarm): for now they stop, turn and remember the spot. Going to look, or keeping away, waits for the brain work. OK?
+1. Settled 2026-12-18: **a zombie heard but not seen.** See "Zombies nearby, and what a sound tells them" above. It depends on what the sound tells them and how far it feels.
+2. Settled the same day: **a loud noise far off** (a shot, an alarm): they turn and look, and remember the spot. Going to look, or keeping away, waits for the brain work.
 3. **Coughs and sneezes** that zombies can hear: in or out? A player's cough carries 35 tiles. My pick: in, but rare and at 10 tiles, so it adds life without getting people killed at random.

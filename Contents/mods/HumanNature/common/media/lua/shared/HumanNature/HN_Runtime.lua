@@ -387,7 +387,7 @@ local function watchdog()
                 else
                     local st = RT.walkState(id)
                     -- (the survivor of a running chase test stands still: see HN_Chase.lua)
-                    if pausedMs > 0 then Flee.paused(st, pausedMs) end
+                    if pausedMs > 0 then Flee.paused(st, pausedMs); Sound.paused(st, pausedMs) end
                     if anyBody and not Chase.holds(body) then
                         HN.tryOnce("flee.update", Flee.update, body, rec, st, now)
                         -- do zombies notice them? (every 2 s per survivor, see HN_Chase.lua)
@@ -395,6 +395,10 @@ local function watchdog()
                         -- footstep noise zombies can hear (every 2 s per survivor, see
                         -- HN_Sound.lua). After Flee.update, which sets the pace it reads.
                         HN.tryOnce("sound.steps", Sound.steps, body, rec, st, now)
+                        -- do they hear a zombie they can't see? (every 1 or 2 s per
+                        -- survivor, see HN_Sound.lua). After Flee.update: what they
+                        -- already know by sight is not listened for.
+                        HN.tryOnce("sound.zombies", Sound.zombies, body, rec, st, now)
                     end
                     -- did they hear a new noise? One compare when nothing is new (see
                     -- HN_Sound.lua). Before Sense.update: a survivor who turns toward a

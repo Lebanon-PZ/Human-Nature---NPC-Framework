@@ -1265,3 +1265,32 @@ Same number, nothing new, done: one compare. It is the ticket machine at a deli 
 **What went wrong.** Nothing broke this time. Sixteen rules were broken on purpose, one at a time, and a check caught each one.
 
 **Try it.** In `HN_Sound.lua` change `Sound.EARS = 1.5` to `3`, then walk up behind a survivor. Now they hear you from twice as far. Change it back.
+
+## 46. A baseline with two knobs (v0.1.42)
+
+**What we built.** Survivors hear zombies they can't see, and what they do depends on what the sound tells them. Footsteps could be anyone, so they turn and look. A growl is a zombie for sure, so if it feels close they walk away. A wall makes it feel further off.
+
+**The idea: decide now where the future plugs in.** You said traits will change all this later, so today is only a baseline. The trap is to scatter "4 tiles" through the code and hunt for every copy later. Instead the two things a trait could change each live in one small function:
+
+```lua
+-- This survivor's nerve: how close a sure zombie must feel before they walk away.
+function Sound.nerve(body, rec, st)
+    return Sound.MOVE_AT
+end
+```
+
+Today it returns the same number for everyone. A brave survivor will return 0 one day, a nervous one 8, and nothing else changes. `Sound.dull` is the other knob: how well they hear. A function that "just returns a number" looks pointless. It is a door left in the wall.
+
+**The idea: turn a messy fact into one number.** Walls, floors, crowds: each changes how worried they should be. Rather than a rule for every mix, everything is folded into one number, the felt distance, and the reactions only look at that:
+
+```lua
+local felt = math.sqrt(hF[c]) * wall + math.abs(z - zz[i]) * Sound.FLOOR
+```
+
+Real distance, times 1.5 for a wall, plus 3 tiles a floor. A new kind of muffling later only has to change this one line.
+
+**Cheap stand-ins.** Counting the real walls between two spots means asking the game about every tile on the line. Asking "which room is each in, and which building?" is two to four questions, and answers "none, one or two walls" well enough.
+
+**What went wrong.** An old test broke: a survivor smashing a window dropped it and walked off, because a zombie growled nearby mid-swing. The test was right and the new rule was missing a case, so now they finish the swing first. Old tests are worth keeping for this: they catch what a new feature does to an old one.
+
+**Try it.** In `HN_Sound.lua` make `Sound.nerve` return 0. Now nobody walks away from a growl; they only turn. That is your first "trait". Change it back.

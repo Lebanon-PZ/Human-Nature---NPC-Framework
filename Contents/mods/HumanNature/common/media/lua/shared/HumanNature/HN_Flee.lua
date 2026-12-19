@@ -506,8 +506,10 @@ function Flee.update(body, rec, st, now)
         local fx, fy = fleeSpot(x, y, z, ax, ay, st.fleeTurn or 0)
         if fx == nil then return end
         if not st.fleeing then
-            -- remember what it was doing (memory only)
-            st.prevGoalX, st.prevGoalY, st.prevGoalZ = rec.goalX, rec.goalY, rec.goalZ
+            -- remember what it was doing (memory only). Not when they were already
+            -- walking away from a sound (HN_Sound): then it is remembered already,
+            -- and the goal they have now is only the spot they stepped away to.
+            if not st.hAway then st.prevGoalX, st.prevGoalY, st.prevGoalZ = rec.goalX, rec.goalY, rec.goalZ end
             local how = " walks away from "
             local p = st.fleePace or 0
             if p >= 2 then how = " sprints from "
@@ -531,6 +533,7 @@ function Flee.update(body, rec, st, now)
     if st.calmSince == nil then st.calmSince = now return end
     if now - st.calmSince < Flee.CALM_MS then return end
     st.fleeing = false
+    st.hAway = nil -- (HN_Sound) fleeing took over from walking away from a sound
     st.calmSince = nil
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeTurn, st.fleePAt = nil, nil

@@ -49,6 +49,21 @@ local function wall(ax, ay, bx, by)
     walls[key(bx, by, 0) .. ">" .. key(ax, ay, 0)] = true
 end
 
+-- A room named by a string (or just "true") becomes a room object, the same one
+-- every time, so rooms can be compared and asked for their building. Rooms whose
+-- name starts with "far" stand in another building.
+local roomObjs = {}
+function roomObj(r)
+    if r == true then r = "room" end
+    if type(r) ~= "string" then return r end
+    if roomObjs[r] == nil then
+        local building = "house"
+        if string.sub(r, 1, 3) == "far" then building = "house-" .. r end
+        roomObjs[r] = H.java("IsoRoom", { getBuilding = function() return building end, getName = function() return r end })
+    end
+    return roomObjs[r]
+end
+
 squarePower = {}
 local function square(x, y, z)
     z = z or 0
@@ -60,7 +75,7 @@ local function square(x, y, z)
         isFree = function() return true end,
         TreatAsSolidFloor = function() return true end,
         isWaterSquare = function() return false end,
-        getRoom = function() local r = rooms[k]; if r == true then return "room" end return r end,
+        getRoom = function() return roomObj(rooms[k]) end,
         isOutside = function() return rooms[k] == nil end,
         haveElectricity = function() return squarePower[k] == true end,
         hasGridPower = function() return false end,
@@ -3423,7 +3438,7 @@ end)();
     noise(you, 50, 35, 0, 30)
     H.expect(S.seq == 1, "the listener wrote the noise down")
     S.hear(body, rec, state, T + 500)
-    H.expect(H.logged(name .. " hears a loud noise from a player, 16 tiles away and turns toward it"),
+    H.expect(H.logged(name .. " hears a person, about 16 tiles away and turns toward it"),
         "a player's shout 15 tiles behind them: heard, and they turn toward it")
     H.expect(state.hAt == T + 500 and state.hWho == S.PLAYER and state.hZ == 0, "what they heard is remembered: when and who")
     H.expect(math.abs(state.hX - 50) <= 3 and math.abs(state.hY - 35) <= 3, "and roughly where: within a quarter of the distance")
@@ -3444,7 +3459,7 @@ end)();
     fresh()
     noise(you, 50, 45, 0, 7)
     S.hear(body, rec, state, T + 500)
-    H.expect(H.logged(name .. " hears a noise from a player, 6 tiles away"), "a player's footsteps 5 tiles behind them: heard, and not called loud")
+    H.expect(H.logged(name .. " hears footsteps, about 6 tiles away and turns toward it") and state.hWhat == S.WHAT_STEPS, "a player's footsteps 5 tiles behind them: heard as footsteps, not as a person")
     fresh()
     noise(you, 50, 42, 0, 7)
     S.hear(body, rec, state, T + 500)
@@ -3493,7 +3508,7 @@ end)();
     fresh()
     noise(thing, 50, 44, 0, 10)
     S.hear(body, rec, state, T + 500)
-    H.expect(H.logged(name .. " hears a noise, 7 tiles away") and state.hWho == S.THING, "a thing's noise (a window, an alarm): heard as a noise")
+    H.expect(H.logged(name .. " hears a noise, about 7 tiles away") and state.hWho == S.THING and state.hWhat == S.WHAT_THING, "a thing's noise (a window, an alarm): heard as a noise")
     fresh()
     noise(nil, 50, 44, 0, 10)
     S.hear(body, rec, state, T + 500)
@@ -3505,7 +3520,8 @@ end)();
     fresh()
     noise(zombieSrc, 50, 45, 0, 20)
     S.hear(body, rec, state, T + 500)
-    H.expect(state.hAt == nil, "a zombie's banging is left for stage 4")
+    H.expect(state.hWhat == S.WHAT_ZOMBIE and H.logged(name .. " hears banging, about 6 tiles away and turns toward it"),
+        "a zombie banging on a door: heard, known for a zombie, and past 4 tiles they only turn")
     -- our own noise: the maker doesn't hear it, another survivor does
     fresh()
     local other = setmetatable({ id = "other" }, { __index = rec })
@@ -3518,7 +3534,7 @@ end)();
     nowMs = T + 450
     S.make(body, rec, nil, "shout", T + 450, 50.5, 44.5, 0, false)
     S.hear(body, other, otherState, T + 500)
-    H.expect(otherState.hWho == S.SURVIVOR and H.logged("hears a loud noise from a survivor"), "another survivor does, and knows a survivor made it")
+    H.expect(otherState.hWho == S.SURVIVOR and otherState.hWhat == S.WHAT_PERSON and H.logged("hears a person"), "another survivor does, and knows it for a person")
     H.expect(soundLog[#soundLog].src == nil, "(our noise still goes to the game with no source)")
 
     -- one note per maker per spot per second
@@ -3593,7 +3609,7 @@ end)();
     rec.goalX, rec.goalY, rec.goalZ = 60, 60, 0
     noise(you, 50, 35, 0, 30)
     S.hear(body, rec, state, T + 500)
-    H.expect(state.hAt ~= nil and count("faceF") == 0 and H.logged("hears a loud noise from a player, 16 tiles away") and not H.logged("turns toward"),
+    H.expect(state.hAt ~= nil and count("faceF") == 0 and H.logged("hears a person, about 16 tiles away") and not H.logged("turns toward"),
         "a walking survivor hears it and keeps walking")
     rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
     fresh()
@@ -3630,14 +3646,14 @@ end)();
     H.clear()
     noise(you, 50, 35, 0, 30, T + 2000)
     S.hear(body, rec, state, T + 2500)
-    H.expect(state.hAt == T + 2500 and not H.logged("hears"), "the same maker again 2 s later: heard, no new console line")
+    H.expect(state.hAt == T + 2500 and not H.logged("hears"), "the same kind of sound again 2 s later: heard, no new console line")
     noise(thing, 50, 35, 0, 30, T + 4000)
     S.hear(body, rec, state, T + 4500)
-    H.expect(H.logged("hears a loud noise, 16 tiles away"), "a different maker: a new line")
+    H.expect(H.logged("hears a loud noise, about 16 tiles away"), "a different kind of sound: a new line")
     H.clear()
     noise(thing, 50, 35, 0, 30, T + 15000)
     S.hear(body, rec, state, T + 15500)
-    H.expect(H.logged("hears a loud noise"), "and the same maker again after 10 s: a line again")
+    H.expect(H.logged("hears a loud noise"), "and the same kind again after 10 s: a line again")
 
     -- wired into the game: the event, the watchdog, the survivor
     fresh()
@@ -3647,7 +3663,7 @@ end)();
     H.clear()
     addSound(you, 50, 35, 0, 30, 30)
     seconds(2)
-    H.expect(H.logged(name .. " hears a loud noise from a player"), "in a running game: a shout behind a survivor is heard within 2 s")
+    H.expect(H.logged(name .. " hears a person"), "in a running game: a shout behind a survivor is heard within 2 s")
     H.expect(H.count("failed, disabled") == 0, "no guard tripped")
     -- a listener that breaks is switched off once, and the game goes on
     fresh()
@@ -3660,6 +3676,307 @@ end)();
     HN.disabled["sound.listen"] = nil
     sightBlocked = false
     HN.removeAll()
+    H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
+end)();
+
+-- 19. Hearing zombies (v0.1.42, sound-plan.md stage 4): footsteps and growls, felt
+-- distance through walls and floors, crowds, dull ears, and what they do about it
+(function()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    SandboxVars.ZombieLore = nil
+    placePlayer(50.5, 110.5)
+    HN = startSession()
+    local S, F = HN.Sound, HN.Flee
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec)
+    HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    local name = HN.Store.fullName(rec)
+    local you = H.java("IsoPlayer", {})
+    local zombieSrc = H.java("IsoZombie", {})
+    local T = 11000000
+    local realRand = ZombRand
+    local roomKeys = {}
+    local function inRoom(x, y, r, z) rooms[key(x, y, z or 0)] = r; roomKeys[#roomKeys + 1] = key(x, y, z or 0) end
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    -- a zombie dx, dy tiles from the survivor; moving = it is walking somewhere
+    local function zed(dx, dy, moving, z)
+        local zb = makeZombie(50.5 + dx, 50.5 + dy, z or 0)
+        if moving then st(zb).path = {} end
+        return zb
+    end
+    local state
+    local function fresh()
+        S.resetAll(); H.clear(); clearZombies(); soundLog = {}
+        for i = 1, #roomKeys do rooms[roomKeys[i]] = nil end
+        roomKeys = {}
+        ZombRand = realRand
+        climate.rain, climate.fog = 0, 0
+        st(body).x, st(body).y, st(body).z = 50.5, 50.5, 0
+        st(body).fwd = { 0, 1 }
+        calls.faceF = 0
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        S.on = true
+        nowMs = T
+        state = {}
+        S.hear(body, rec, state, T)
+    end
+    local function listen(t) F.scan(); S.zombies(body, rec, state, t or T) end
+
+    H.expect(S.STEPS_R == 6 and S.GROWL_R == 4 and S.GROWL_CHANCE == 35 and S.CROWD == 5 and S.MOVE_AT == 4,
+        "baseline numbers: footsteps 6 tiles, a growl 4, a standing zombie growls 35 looks in 100, a crowd is 5, walk away at 4")
+    H.expect(S.WALL1 == 1.5 and S.WALL2 == 2 and S.FLOOR == 3 and S.RAIN == 0.33 and S.FOG == 0.1 and S.RUN_DULL == 0.5,
+        "one wall x1.5, two x2, a floor 3 tiles; rain and fog by the game's sum; running halves their hearing")
+
+    -- footsteps: someone is there
+    fresh()
+    zed(0, -5, true)
+    listen()
+    H.expect(H.logged(name .. " hears footsteps, about 5 tiles away and turns toward it") and state.hWhat == S.WHAT_STEPS,
+        "a moving zombie 5 tiles behind them: heard as footsteps, and they turn")
+    H.expect(rec.goalX == nil and st(body).fwd[2] < -0.9 and state.senseAt == T, "they stay put, face it and look at once")
+    H.expect(state.hzAt == nil, "footsteps alone are not written down as a zombie")
+    fresh()
+    zed(0, -5, false)
+    listen()
+    H.expect(state.hAt == nil and not H.logged("hears"), "a zombie standing still 5 tiles off makes no sound")
+    fresh()
+    zed(0, -7, true)
+    listen()
+    H.expect(state.hAt == nil, "a moving zombie 7 tiles off: too far to hear")
+
+    -- a growl: a zombie for sure
+    fresh()
+    zed(0, -3.5, true)
+    listen()
+    H.expect(H.logged(name .. " hears a zombie, about 4 tiles away and walks away from it") and state.hWhat == S.WHAT_ZOMBIE,
+        "a moving zombie 3.5 tiles behind them, unseen: known for a zombie, and they walk away")
+    H.expect(rec.goalX ~= nil and rec.goalY ~= nil and rec.goalY > 53 and math.abs(rec.goalX - 50) <= 2,
+        "to a spot about 5 tiles the other way (" .. tostring(rec.goalX) .. "," .. tostring(rec.goalY) .. ")")
+    H.expect(state.hAway == true and state.hzAt == T and math.abs(state.hzY - 47) <= 1, "and they remember where the zombie sounded")
+    H.expect(st(body).vars.HNRun ~= true, "at a walk, never a run")
+    -- a standing zombie growls only now and then
+    fresh()
+    zed(0, -3.5, false)
+    ZombRand = function() return 99 end
+    listen()
+    H.expect(state.hAt == nil, "a zombie standing still 3.5 tiles off, silent this time: not heard")
+    ZombRand = function(n) if n == 100 then return 10 end return realRand(n) end
+    listen(T + 2000)
+    H.expect(state.hWhat == S.WHAT_ZOMBIE, "and when it growls: heard")
+
+    -- sound never beats sight
+    fresh()
+    local z5 = zed(0, -5, true)
+    F.remember(state, T, st(z5).x, st(z5).y)
+    listen()
+    H.expect(state.hAt == nil, "a zombie they already know of by sight is not listened for")
+    fresh()
+    zed(0, -3.5, true)
+    state.fleeing = true
+    listen()
+    H.expect(state.hAt == nil and rec.goalX == nil, "a survivor fleeing zombies they can see does nothing about sounds")
+    fresh()
+    zed(0, -2, true)
+    listen()
+    H.expect(state.hAt == nil, "a zombie within 3 tiles on their floor is felt already (the sight rules): not listened for")
+
+    -- felt distance: walls
+    fresh()
+    inRoom(50, 50, "den"); inRoom(50, 47, "shop")
+    zed(0, -3.5, true)
+    listen()
+    H.expect(H.logged(name .. " hears footsteps, about 5 tiles away through a wall and turns toward it") and rec.goalX == nil,
+        "the same zombie in the next room: feels 5 tiles off, only footsteps, they don't move")
+    fresh()
+    inRoom(50, 50, "den")
+    zed(0, -3.5, true)
+    listen()
+    H.expect(state.hWhat == S.WHAT_STEPS and H.logged("through a wall"), "indoors, the zombie outside: one wall")
+    fresh()
+    inRoom(50, 50, "den"); inRoom(50, 47, "farbarn")
+    zed(0, -3.5, true)
+    listen()
+    H.expect(state.hAt == nil, "in another building: two walls, feels 7 tiles off, not heard")
+    fresh()
+    inRoom(50, 50, "den"); inRoom(50, 47, "den")
+    zed(0, -3.5, true)
+    listen()
+    H.expect(state.hWhat == S.WHAT_ZOMBIE and not H.logged("through"), "in the same room: no wall, the real distance")
+    H.expect(S.wallsBetween(nil, nil) == 1 and S.wallsBetween(roomObj("den"), roomObj("den")) == 1 and S.wallsBetween(roomObj("den"), nil) == 1.5
+        and S.wallsBetween(nil, roomObj("den")) == 1.5 and S.wallsBetween(roomObj("den"), roomObj("shop")) == 1.5
+        and S.wallsBetween(roomObj("den"), roomObj("farbarn")) == 2, "walls by rooms and buildings: none, one, two")
+
+    -- floors
+    fresh()
+    zed(1, 0, true, 1)
+    listen()
+    H.expect(H.logged(name .. " hears a zombie, about 4 tiles away on another floor and turns toward it") and rec.goalX == nil,
+        "a zombie moving on the floor above, 1 tile across: a growl, they turn, and stay put")
+    fresh()
+    zed(2, 0, true, 2)
+    listen()
+    H.expect(state.hAt == nil, "two floors up: 6 tiles of floors plus 2 across, not heard")
+
+    -- a crowd feels closer
+    fresh()
+    for i = -2, 2 do zed(i, -5, true) end
+    listen()
+    H.expect(H.logged(name .. " hears zombies %(5%), about 3 tiles away and walks away from it") and state.hWhat == S.WHAT_ZOMBIE,
+        "five moving zombies 5 tiles off: a crowd, known for zombies, feels half as far, and they walk away")
+    fresh()
+    for i = -1, 2 do zed(i, -5, true) end
+    listen()
+    H.expect(H.logged("hears footsteps") and rec.goalX == nil, "four are not a crowd: footsteps, they turn")
+
+    -- only the nearest three are listened to
+    fresh()
+    zed(0, -3.2, false); zed(1, -3.2, false); zed(-1, -3.2, false)
+    zed(0, -5, true)
+    ZombRand = function() return 99 end
+    listen()
+    H.expect(state.hAt == nil, "three silent zombies nearer than a walking one: this look hears nothing (the cap)")
+
+    -- dull ears
+    fresh()
+    H.expect(S.dull({}, T) == 1, "clear weather, standing: full hearing")
+    H.expect(S.dull({ fleePace = 1 }, T) == 0.5 and S.dull({ fleePace = 2 }, T) == 0.5, "running or sprinting: half")
+    fresh()
+    climate.rain = 1
+    H.expect(math.abs(S.dull({}, T) - 0.67) < 0.001, "heaviest rain: 0.67, the game's own sum")
+    zed(0, -5, true)
+    listen()
+    H.expect(state.hAt == nil, "in heavy rain a zombie walking 5 tiles off is not heard (reach 4)")
+    fresh()
+    climate.fog = 1
+    H.expect(math.abs(S.dull({}, T) - 0.9) < 0.001, "thickest fog: 0.9")
+    fresh()
+    zed(0, -3.5, true)
+    state.fleePace = 1
+    listen()
+    H.expect(state.hAt == nil, "a running survivor does not hear a zombie 3.5 tiles off over their own feet (reach 3)")
+    fresh(); S.EARS = 1
+    climate.rain = 1
+    nowMs = T; fire("OnWorldSound", 50, 42, 0, 10, 10, you)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt == nil, "rain dulls the game's noise too: 8 tiles of 10 is not heard")
+    S.EARS = 1.5
+
+    -- walking away: at most every 4 s, and back when it is quiet
+    fresh()
+    local zc = zed(0, -3.5, true)
+    rec.goalX, rec.goalY, rec.goalZ = 80, 80, 0 -- they were walking somewhere
+    listen()
+    H.expect(state.hAway == true and state.prevGoalX == 80 and state.prevGoalY == 80 and rec.goalX ~= 80,
+        "walking somewhere: they turn aside, and remember where they were going")
+    local gx, gy = rec.goalX, rec.goalY
+    st(body).x, st(body).y = 50.5, 51.5; st(zc).y = st(zc).y + 1
+    listen(T + 2000)
+    H.expect(rec.goalX == gx and rec.goalY == gy, "2 s later, still close: no new order yet")
+    st(body).x, st(body).y = 50.5, 52.5; st(zc).y = st(zc).y + 1
+    listen(T + 4000)
+    H.expect(rec.goalY ~= gy and state.prevGoalX == 80, "4 s later: a new spot further on, the old goal still remembered")
+    clearZombies()
+    H.clear()
+    listen(T + 9000)
+    H.expect(state.hAway == true and not H.logged("hears nothing more"), "5 s of quiet: not yet")
+    listen(T + 14100)
+    H.expect(state.hAway == nil and rec.goalX == 80 and rec.goalY == 80 and state.prevGoalX == nil
+        and H.logged(name .. " hears nothing more and goes back to 80,80"), "10 s of quiet: back to where they were going")
+    fresh()
+    zed(0, -3.5, true)
+    listen()
+    clearZombies()
+    listen(T + 11000)
+    H.expect(H.logged(name .. " hears nothing more") and not H.logged("goes back"), "one who was standing about just calms down")
+    -- fleeing for real keeps the first goal
+    fresh()
+    zc = zed(0, -3.5, true)
+    rec.goalX, rec.goalY, rec.goalZ = 80, 80, 0
+    listen()
+    st(zc).y = 50.5 + 3.5; st(zc).x = 50.5 -- it has come round in front of them, 3.5 tiles off: they see it
+    for t = 1000, 3000, 1000 do F.scan(); F.update(body, rec, state, T + t) end -- (their look may be a pass away)
+    H.expect(state.fleeing == true and state.prevGoalX == 80 and state.prevGoalY == 80, "then they see it and flee: the goal remembered is still the first one")
+    -- mid-swing
+    fresh()
+    zed(0, -3.5, true)
+    state.smash = { hit = false }
+    listen()
+    H.expect(rec.goalX == nil and state.hzAt == T, "smashing a window: they hear it and finish the swing first")
+    -- another kind of person (the hook for traits)
+    fresh()
+    zed(0, -3.5, true)
+    local realNerve = S.nerve
+    S.nerve = function() return 0 end
+    listen()
+    S.nerve = realNerve
+    H.expect(rec.goalX == nil and H.logged("hears a zombie, about 4 tiles away and turns toward it"), "a survivor with no fear of sounds only turns (Sound.nerve is the hook)")
+
+    -- how often
+    fresh()
+    listen()
+    zed(0, -5, true)
+    listen(T + 1000)
+    H.expect(state.hAt == nil, "nothing heard last time: the next listen is 2 s later, not 1")
+    listen(T + 2000)
+    H.expect(state.hAt == T + 2000, "(heard at 2 s)")
+    st(zombieList[#zombieList]).y = 50.5 - 4.5
+    H.clear()
+    listen(T + 3000)
+    H.expect(state.hAt == T + 3000 and not H.logged("hears"), "once something was heard they listen every second, without a new line each time")
+
+    -- the game's noise: what it tells them
+    fresh()
+    nowMs = T; fire("OnWorldSound", 50, 45, 0, 19, 19, you)
+    S.hear(body, rec, state, T + 100)
+    H.expect(state.hWhat == S.WHAT_STEPS, "a player's noise that carries 19: footsteps, could be anyone")
+    fresh()
+    nowMs = T; fire("OnWorldSound", 50, 45, 0, 20, 20, you)
+    S.hear(body, rec, state, T + 100)
+    H.expect(state.hWhat == S.WHAT_PERSON and H.logged("hears a person"), "one that carries 20: a voice or a shot, a person for sure")
+    fresh()
+    nowMs = T; fire("OnWorldSound", 50, 47, 0, 20, 20, zombieSrc)
+    S.hear(body, rec, state, T + 100)
+    H.expect(H.logged(name .. " hears banging, about 4 tiles away and walks away from it") and rec.goalX ~= nil,
+        "banging 3.5 tiles off, unseen: a zombie for sure and close, they walk away")
+    fresh()
+    inRoom(50, 50, "den")
+    nowMs = T; fire("OnWorldSound", 50, 47, 0, 20, 20, zombieSrc)
+    S.hear(body, rec, state, T + 100)
+    H.expect(H.logged("hears banging, about 5 tiles away through a wall and turns toward it") and rec.goalX == nil,
+        "the same banging on the other side of their wall: feels further, they turn and stay")
+    fresh()
+    local seq0 = S.seq
+    zed(0, -5, false); F.scan()
+    S.make(body, rec, {}, "walk", T, 50.5, 50.5, 0, true)
+    H.expect(#soundLog == 1 and S.seq == seq0, "a survivor's footstep noise goes to the game but is not written down for other survivors")
+    S.make(body, rec, nil, "shout", T, 50.5, 50.5, 0, false)
+    H.expect(S.seq == seq0 + 1, "a survivor's shout is")
+
+    -- a pause doesn't count
+    local p = { hzAt = 100, hCloseAt = 200, hAwayAt = 300 }
+    S.paused(p, 5000)
+    H.expect(p.hzAt == 5100 and p.hCloseAt == 5200 and p.hAwayAt == 5300, "a pause moves the ears' times on")
+
+    -- wired into the watchdog
+    fresh()
+    sightBlocked = true
+    zed(0, -5, true)
+    seconds(3)
+    H.expect(H.logged(name .. " hears footsteps, about 5 tiles away"), "in a running game: a zombie walking behind a survivor is heard within 3 s")
+    H.expect(H.count("failed, disabled") == 0, "no guard tripped")
+    sightBlocked = false
+    ZombRand = realRand
+    HN.removeAll(); clearZombies()
     H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
 end)();
 
