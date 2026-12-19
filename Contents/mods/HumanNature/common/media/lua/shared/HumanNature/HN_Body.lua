@@ -55,6 +55,7 @@ HN.Body = Body
 Body.TAG_VAR = "HumanNature"
 Body.VOICE = "HumanNature"   -- a voice prefix with no sounds behind it
 Body.RUN_VAR = "HNRun"       -- true = the run animation (HN_HumanRun.xml)
+Body.SNEAK_VAR = "HNSneak"   -- true = the creeping walk (HN_HumanSneak.xml)
 Body.SPRINT_VAR = "HNSprint" -- with HNRun: the sprint animation (HN_HumanSprint.xml)
 
 -- Mute the zombie voice. Call after anything that calls setFemaleEtc (dressing does).
@@ -72,6 +73,15 @@ end
 function Body.setPace(body, pace)
     body:setVariable(Body.RUN_VAR, pace >= 1)
     body:setVariable(Body.SPRINT_VAR, pace >= 2)
+    -- running or sprinting is never quiet: the creep rule must not tie with the run rule
+    if pace >= 1 then body:setVariable(Body.SNEAK_VAR, false) end
+end
+
+-- Creeping (v0.1.52): the quiet walk a survivor uses to get away from a sound or past
+-- a zombie they know is near (HN_HumanSneak.xml: the player's own sneak walk, no
+-- footstep sound). 1 engine call, only when it changes.
+function Body.setQuiet(body, on)
+    body:setVariable(Body.SNEAK_VAR, on == true)
 end
 
 -- Returns body, or nil and a reason.

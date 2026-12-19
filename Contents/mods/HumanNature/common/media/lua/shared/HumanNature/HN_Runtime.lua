@@ -647,6 +647,8 @@ function RT.walkTo(x, y, z, player)
         return
     end
     local rec = Store.get(id)
+    -- a new order: whatever they were going back to after a scare is forgotten
+    Sound.newOrder(RT.bodies[id], RT.walkState(id))
     Walk.goPlanned(RT.bodies[id], rec, RT.walkState(id), x, y, z)
     RT.say(player, Store.fullName(rec) .. " is walking to " .. math.floor(x) .. "," .. math.floor(y))
 end

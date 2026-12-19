@@ -128,6 +128,36 @@
 --    When nothing has sounded close for 10 s they go back to what they were doing.
 --    A heard zombie's spot is kept for 20 s (st.hzX, hzY, hzZ, hzAt, hzFelt).
 --
+-- v0.1.52, Joe's calls on the gaps the review left (2026-12-18):
+--  * A quiet walk. A survivor walking away from a sound, or going on past a zombie
+--    they know is near, creeps: the player's own sneak walk (Body.setQuiet,
+--    HN_HumanSneak.xml), no footstep sound, and footstep noise of 2 tiles (1
+--    indoors) where a walk makes 7. Running or sprinting ends it at once.
+--  * Not walking into one they know of. A walking survivor who hears a sure zombie
+--    that feels within 8 tiles and lies on their way (within 60 degrees of the line
+--    to where they are going, and not beyond it) stops where they are. Only one
+--    they KNOW is there: a zombie that made no sound can still be walked into.
+--    When it has been quiet 10 s they go on. If it keeps sounding, after 30 s they
+--    go on anyway, creeping, and are not stopped again for a minute.
+--  * Gunfire and shouting (a person for sure), the baseline until traits: standing,
+--    they turn and look and remember the spot (st.hpX, hpY, hpZ, hpAt). Walking
+--    toward it, within 20 felt tiles: they stop and wait as above, then go on (not
+--    creeping). They never go toward it on purpose. Sound.wary is the hook.
+--  * A new order (Sound.newOrder) wipes what they were going back to. Before, a
+--    survivor who stepped aside for a sound and was then sent somewhere new went
+--    back to the OLD place once it was quiet.
+--  * Outdoor walls and fences. Rooms can't tell a wall between two outdoor spots,
+--    so for a zombie with no room wall between, one line check (the same one sight
+--    uses) asks if something solid stands between: if so the sound feels 1.2 times
+--    as far, and they keep still as behind any wall. A fence you can see through
+--    blocks no line, so it muffles nothing: it depends on the fence. At most 3 line
+--    checks per survivor per listen.
+--  * A crowd is a rough idea, not a count: "several zombies" (5 or more), "many"
+--    (10 or more). Zombies behind walls are part of the impression.
+--  * Faint sounds. Past the distance a sound is heard clearly, up to 1.5 times as
+--    far, it is barely heard: half the time, as "something faint", with twice the
+--    miss on where. They turn toward it; it never makes them walk away or stop.
+--
 -- The noise test (debug command only, never by itself): in a normal game you can't
 -- tell hearing from sight, because the survivor sees the zombie and flees, and the
 -- zombie follows either way. So the test holds the nearest survivor still (no
@@ -160,6 +190,7 @@
 --    zombies within 8 tiles, 3 to 6 engine calls each (which room, which building,
 --    is it moving). So at most about 20 calls per survivor per look, and none when
 --    no unseen zombie is that close.
+--    Since v0.1.52 one more per zombie with no room wall between: a line check.
 --  * Weather for the ears: read once every 10 s for everyone (3 engine calls).
 --  * Noise test: nothing unless one is running. While it runs: one compare per
 --    pass, and at the end about 3 engine calls per counted zombie (40 at most).
@@ -176,7 +207,7 @@ HN.Sound = Sound
 
 -- How far each kind of noise carries, in tiles, outdoors. Volume is the same number
 -- (the game does the same for a player's footsteps and shout).
-Sound.RADIUS = { walk = 7, run = 11, sprint = 14, shout = 30 }
+Sound.RADIUS = { walk = 7, run = 11, sprint = 14, shout = 30, sneak = 2 }
 Sound.INDOORS = 0.5         -- footsteps carry this share indoors (the game's own number)
 Sound.STEP_MS = 2000        -- a moving survivor's footstep noise, at most this often
 Sound.MOVED = 0.5           -- moved less than this many tiles since the last check = standing
@@ -202,6 +233,16 @@ Sound.HEAR_LOG_MS = 10000   -- the console line for the same kind of maker, at m
 Sound.PLAYER, Sound.SURVIVOR, Sound.THING, Sound.ZOMBIE = 1, 2, 3, 4 -- who made a noise
 -- what a sound tells the one who hears it (stage 4). Not the same numbers as "who".
 Sound.WHAT_STEPS, Sound.WHAT_ZOMBIE, Sound.WHAT_PERSON, Sound.WHAT_THING = 1, 2, 3, 4
+Sound.WHAT_FAINT = 5        -- barely heard: something, somewhere over there
+Sound.FAINT = 1.5           -- a sound is barely heard up to this many times its clear distance
+Sound.FAINT_CHANCE = 50     -- ... this often, in 100
+Sound.WALL_THIN = 1.2       -- something solid between two spots with no room wall between (an outdoor wall, a tall fence)
+Sound.MANY = 10             -- this many unseen zombies in earshot are "many"; CROWD (5) are "several"
+Sound.WAY_ZOMBIE = 8        -- baseline wariness: a sure zombie on their way, felt this close, stops a walking survivor
+Sound.WAY_PERSON = 20       -- ... and a shout or a shot on their way, this close
+Sound.WAY_COS = 0.5         -- "on their way" = within 60 degrees of the line to where they are going
+Sound.PATIENCE_MS = 30000   -- stopped for a sound that keeps on: after this long they go on anyway
+Sound.PASS_MS = 60000       -- ... and are not stopped again, and creep, for this long
 Sound.PERSON_R = 20         -- a player's noise carrying this far is a voice or a shot: a person for sure
 Sound.STEPS_R = 6           -- a moving zombie's footsteps are heard this far (felt distance)
 Sound.GROWL_R = 8           -- a zombie's growl is heard this far (felt distance)
@@ -364,7 +405,8 @@ function Sound.steps(body, rec, st, now)
     end
     local pace = st.fleePace or 0
     local kind = "walk"
-    if pace >= 2 then kind = "sprint" elseif pace == 1 then kind = "run" end
+    if pace >= 2 then kind = "sprint" elseif pace == 1 then kind = "run"
+    elseif st.quiet then kind = "sneak" end
     if Sound.make(body, rec, st, kind, now, x, y, z, true) == nil then st.nKind = nil end
 end
 
@@ -478,10 +520,57 @@ function Sound.nerve(body, rec, st)
     return Sound.MOVE_AT
 end
 
--- The walk order for walking away from a sound. Its own function so the self-test
--- can watch the decision without the survivor going anywhere.
+-- Creeping on or off (the quiet walk). 1 engine call, only on a change.
+function Sound.quiet(body, st, on)
+    on = on == true
+    if (st.quiet == true) == on then return end
+    if on then st.quiet = true else st.quiet, st.quietUntil = nil, nil end
+    HN.tryOnce("sound.quiet", Body.setQuiet, body, on)
+end
+
+-- The walk order for walking away from a sound: quietly. Its own function so the
+-- self-test can watch the decision without the survivor going anywhere.
 function Sound.walkAway(body, rec, st, gx, gy, gz)
+    Sound.quiet(body, st, true)
     Walk.go(body, rec, st, gx, gy, gz, nil, nil, "heard a zombie")
+end
+
+-- Stop where they stand (a walk order to their own tile). Also its own function
+-- for the self-test.
+function Sound.halt(body, rec, st, x, y, z)
+    Walk.go(body, rec, st, math.floor(x), math.floor(y), z, nil, nil, "waits for a sound")
+end
+
+-- How close (felt) a sound on a walking survivor's way must be to stop them. The
+-- third place traits will plug in (bold, careful). A zombie for sure, or a person
+-- for sure (a shout, a shot); nothing else stops anyone.
+function Sound.wary(body, rec, st, what)
+    if what == Sound.WHAT_ZOMBIE then return Sound.WAY_ZOMBIE end
+    if what == Sound.WHAT_PERSON then return Sound.WAY_PERSON end
+    return 0
+end
+
+-- Is the spot (sx, sy) on the way from (x, y) to where they are going? Within 60
+-- degrees of that line, and not further than the goal (plus 2 tiles). Plain math.
+function Sound.onTheWay(rec, x, y, sx, sy)
+    if rec.goalX == nil then return false end
+    local gx, gy = rec.goalX + 0.5 - x, rec.goalY + 0.5 - y
+    local tx, ty = sx - x, sy - y
+    local g2, t2 = gx * gx + gy * gy, tx * tx + ty * ty
+    if g2 < 1 or t2 < 0.01 then return false end
+    local dot = gx * tx + gy * ty
+    if dot <= 0 then return false end
+    if dot * dot < Sound.WAY_COS * Sound.WAY_COS * g2 * t2 then return false end
+    local reach = math.sqrt(g2) + 2
+    return t2 <= reach * reach
+end
+
+-- A new order from outside (the player's command now, their own plans later): what
+-- they were going back to is forgotten, and so is any waiting or creeping.
+function Sound.newOrder(body, st)
+    st.prevGoalX, st.prevGoalY, st.prevGoalZ = nil, nil, nil
+    st.hAway, st.hWaitAt, st.hPassUntil = nil, nil, nil
+    Sound.quiet(body, st, false)
 end
 
 -- What a survivor does about a sound (see "What they do" in the header). what =
@@ -494,6 +583,12 @@ end
 function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, wall, knows, sx, sy)
     if st.fleeing then return "" end -- running from zombies they can see: sight owns them
     local still = false
+    if what == Sound.WHAT_PERSON then
+        st.hpX, st.hpY, st.hpZ, st.hpAt = hx, hy, hz, now -- where a person sounded (for later)
+    end
+    -- a sound that would stop them, heard again while they wait: still not quiet
+    local wary = Sound.wary(body, rec, st, what)
+    if st.hWaitAt ~= nil and felt <= wary then st.hCloseAt = now end
     if what == Sound.WHAT_ZOMBIE then
         -- Is it getting closer? The furthest it has sounded lately is kept; a sound
         -- that is now CLOSING tiles nearer than that is coming their way.
@@ -549,6 +644,7 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
                         if st.prevGoalX == nil then st.prevGoalX, st.prevGoalY, st.prevGoalZ = rec.goalX, rec.goalY, rec.goalZ end
                     end
                     st.hAwayAt = now
+                    st.hWaitAt = nil -- (no longer just waiting)
                     st.hzFar = felt -- "closer" has to be earned again from here
                     Sound.walkAway(body, rec, st, sq:getX(), sq:getY(), z)
                     return " and walks away from it" .. why
@@ -559,6 +655,16 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
         elseif still then
             st.hCloseAt = now -- it is still close: no going back to what they were doing yet
         end
+    end
+    -- Walking somewhere, and a zombie or a person they KNOW of is on their way: stop
+    -- and wait (v0.1.52). Not while already stepping aside for a sound, not mid-swing,
+    -- and not for a minute after they waited it out and went on.
+    if rec.goalX ~= nil and not st.hAway and st.smash == nil and felt <= wary
+            and now >= (st.hPassUntil or 0) and Sound.onTheWay(rec, x, y, sx or hx + 0.5, sy or hy + 0.5) then
+        st.hAway, st.hWaitAt, st.hCloseAt = true, now, now
+        if st.prevGoalX == nil then st.prevGoalX, st.prevGoalY, st.prevGoalZ = rec.goalX, rec.goalY, rec.goalZ end
+        Sound.halt(body, rec, st, x, y, z)
+        return " and stops: it is on their way"
     end
     -- standing about: turn toward it and look at once. Not when they are already
     -- watching the player who made it.
@@ -603,6 +709,8 @@ function Sound.hear(body, rec, st, now)
     local ears = Sound.EARS * Sound.dull(st, now)
     local myRoom, asked = nil, false
     local best, bestW, bestD2 = nil, 0, 0
+    local faint, faintShare, faintD2 = nil, 0, 0 -- the nearest barely-heard one, if none is heard clearly
+    local faint2 = Sound.FAINT * Sound.FAINT
     for s = 1, Sound.NOTES do
         local who = nWho[s]
         if nT[s] ~= nil and nSeq[s] > last and now - nT[s] <= Sound.NOTE_MS
@@ -633,13 +741,24 @@ function Sound.hear(body, rec, st, now)
                     -- engine, an alarm) must not drown out banging (v0.1.51)
                     if nWhat[s] == Sound.WHAT_ZOMBIE then w = w + Sound.DANGER end
                     if best == nil or w > bestW then best, bestW, bestD2 = s, w, flat2 end
+                elseif faint == nil or share < faintShare then
+                    faint, faintShare, faintD2 = s, share, flat2 -- muffled away by walls: barely heard
                 end
+            elseif d2 > r2 and d2 <= r2 * faint2 and not (who == Sound.THING and d2 <= own2) then
+                -- past where it is heard clearly, up to FAINT times as far: barely heard
+                local share = d2 / r2
+                if faint == nil or share < faintShare then faint, faintShare, faintD2 = s, share, flat2 end
             end
         end
+    end
+    local isFaint = false
+    if best == nil and faint ~= nil and Sound.FAINT > 1 and ZombRand(100) < Sound.FAINT_CHANCE then
+        best, bestD2, isFaint = faint, faintD2, true
     end
     if best == nil then return end
 
     local who, what = nWho[best], nWhat[best]
+    if isFaint then what = Sound.WHAT_FAINT end
     -- how far it feels: the real distance, stretched for the walls and floors between
     if not asked then
         local sq = body:getCurrentSquare()
@@ -651,6 +770,7 @@ function Sound.hear(body, rec, st, now)
     -- roughly where: the further off it feels, the bigger the miss
     local hx, hy = nX[best], nY[best]
     local off = math.floor(felt / Sound.MISS)
+    if isFaint then off = off * 2 end -- twice as rough for something barely heard
     if off > 0 then
         hx = hx + ZombRand(off * 2 + 1) - off
         hy = hy + ZombRand(off * 2 + 1) - off
@@ -658,7 +778,7 @@ function Sound.hear(body, rec, st, now)
     st.hAt, st.hWho, st.hWhat, st.hFelt, st.hX, st.hY, st.hZ = now, who, what, felt, hx, hy, nZ[best]
     -- banging close by while they are indoors: it is at their building, it knows
     -- (not when it sounds from inside another building: two walls)
-    local knows = who == Sound.ZOMBIE and myRoom ~= nil and wall < Sound.WALL2 and bestD2 <= Sound.KNOCK_R * Sound.KNOCK_R
+    local knows = not isFaint and who == Sound.ZOMBIE and myRoom ~= nil and wall < Sound.WALL2 and bestD2 <= Sound.KNOCK_R * Sound.KNOCK_R
     local how = Sound.react(body, rec, st, now, what, felt, hx, hy, nZ[best], x, y, z, who, wall, knows, nX[best], nY[best])
     if st.hLogWhat ~= what or now - (st.hLogAt or 0) >= Sound.HEAR_LOG_MS then
         st.hLogWhat, st.hLogAt = what, now
@@ -666,6 +786,7 @@ function Sound.hear(body, rec, st, now)
         if what == Sound.WHAT_STEPS then name = "footsteps"
         elseif what == Sound.WHAT_ZOMBIE then name = "banging"
         elseif what == Sound.WHAT_PERSON then name = "a person"
+        elseif what == Sound.WHAT_FAINT then name = "something faint"
         elseif nR[best] >= Sound.LOUD then name = "a loud noise" end
         HN.log(Store.fullName(rec) .. " hears " .. name .. howFar(felt, wall, floors) .. how)
     end
@@ -681,12 +802,13 @@ function Sound.zombies(body, rec, st, now)
     local zn, zx, zy, zz, zo = Flee.zombies()
     local x, y, z = nil, nil, nil
     local best, bestFelt, bestWhat, bestWall, count = nil, 0, nil, 1, 0
+    local faint, faintFelt, faintWall = nil, 0, 1 -- the nearest barely-heard one, if none is heard clearly
     if zn > 0 then
         x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
         local dull = Sound.dull(st, now)
         local far = Sound.STEPS_R
         if Sound.GROWL_R > far then far = Sound.GROWL_R end
-        far = far * dull
+        far = far * dull * Sound.FAINT -- (out to where a sound is still barely heard)
         local far2, n, want = far * far, 0, Sound.PER_HEAR
         for i = 1, zn do
             local dx, dy, dz = x - zx[i], y - zy[i], (z - zz[i]) * Sound.FLOOR
@@ -719,22 +841,32 @@ function Sound.zombies(body, rec, st, now)
                 local sq = zombie:getCurrentSquare()
                 if sq ~= nil then room = sq:getRoom() end
                 local wall = wallsBetween(myRoom, room)
+                -- No room wall between them (same room, or both outdoors): is something
+                -- solid in the line all the same? An outdoor wall or a tall fence
+                -- muffles a little; a fence you can see through doesn't. 1 line check.
+                if wall <= 1 and zz[i] == z and body:CanSee(zombie) ~= true then wall = Sound.WALL_THIN end
                 local felt = math.sqrt(hF[c]) * wall + math.abs(z - zz[i]) * Sound.FLOOR
                 if felt <= far then
                     local state = zombie:getCurrentStateName()
                     local moving = state ~= nil and MOVING[state] == true
+                    local eating = state == "ZombieEatBodyState"
+                    local growls = eating or ZombRand(100) < Sound.GROWL_CHANCE
                     local what = nil
                     -- a zombie eating a body is loud and unmistakable; else a growl, now
                     -- and then; else a moving zombie's shuffle close by; else its
                     -- footsteps. One standing still and not growling makes no sound.
-                    if felt <= growl and state == "ZombieEatBodyState" then
-                        what = Sound.WHAT_ZOMBIE
-                    elseif felt <= growl and ZombRand(100) < Sound.GROWL_CHANCE then
+                    if felt <= growl and growls then
                         what = Sound.WHAT_ZOMBIE
                     elseif moving and felt <= close then
                         what = Sound.WHAT_ZOMBIE
                     elseif moving and felt <= steps then
                         what = Sound.WHAT_STEPS
+                    elseif (growls or moving) and ZombRand(100) < Sound.FAINT_CHANCE then
+                        -- past clear hearing (felt <= far is still within FAINT times
+                        -- it for a growl; footsteps reach less far): barely heard
+                        if growls or felt <= steps * Sound.FAINT then
+                            if faint == nil or felt < faintFelt then faint, faintFelt, faintWall = i, felt, wall end
+                        end
                     end
                     if what ~= nil and (best == nil or felt < bestFelt) then
                         best, bestFelt, bestWhat, bestWall = i, felt, what, wall
@@ -743,14 +875,25 @@ function Sound.zombies(body, rec, st, now)
             end
         end
     end
+    if best == nil and faint ~= nil then
+        best, bestFelt, bestWhat, bestWall = faint, faintFelt, Sound.WHAT_FAINT, faintWall
+    end
     if best ~= nil then
         st.zhAt = now + Sound.ZHEAR_NEAR_MS - SLACK -- something is there: listen closely
-        local crowd = count >= Sound.CROWD
-        if crowd then bestFelt, bestWhat = bestFelt * Sound.CROWD_FELT, Sound.WHAT_ZOMBIE end
+        local isFaint = bestWhat == Sound.WHAT_FAINT
+        -- a crowd is an impression, not a count: several (CROWD or more), many (MANY)
+        local crowd = count >= Sound.CROWD and not isFaint
+        st.hCrowd = 0
+        if crowd then
+            bestFelt, bestWhat = bestFelt * Sound.CROWD_FELT, Sound.WHAT_ZOMBIE
+            st.hCrowd = 1
+            if count >= Sound.MANY then st.hCrowd = 2 end
+        end
         local floors = math.abs(z - zz[best])
-        -- roughly where
+        -- roughly where (twice as rough for something barely heard)
         local hx, hy = math.floor(zx[best]), math.floor(zy[best])
         local off = math.floor(bestFelt / Sound.MISS)
+        if isFaint then off = off * 2 end
         if off > 0 then
             hx = hx + ZombRand(off * 2 + 1) - off
             hy = hy + ZombRand(off * 2 + 1) - off
@@ -760,7 +903,9 @@ function Sound.zombies(body, rec, st, now)
         if st.zLogWhat ~= bestWhat or string.find(how, "walks away", 1, true) ~= nil or now - (st.zLogAt or 0) >= Sound.HEAR_LOG_MS then
             st.zLogWhat, st.zLogAt = bestWhat, now
             local name = "footsteps"
-            if crowd then name = "zombies (" .. count .. ")"
+            if st.hCrowd == 2 then name = "many zombies"
+            elseif st.hCrowd == 1 then name = "several zombies"
+            elseif isFaint then name = "something faint"
             elseif bestWhat == Sound.WHAT_ZOMBIE then name = "a zombie" end
             HN.log(Store.fullName(rec) .. " hears " .. name .. howFar(bestFelt, bestWall, floors) .. how)
         end
@@ -769,8 +914,26 @@ function Sound.zombies(body, rec, st, now)
     -- then, and each growl after a silence used to be a new console line. v0.1.51)
     -- they walked away from a sound and nothing has sounded close since: back to
     -- what they were doing
-    if st.hAway and now - (st.hCloseAt or 0) >= Sound.CALM_MS then
-        st.hAway = nil
+    if st.hAway and st.hWaitAt ~= nil and now - st.hWaitAt >= Sound.PATIENCE_MS
+            and now - (st.hCloseAt or 0) < Sound.CALM_MS then
+        -- stopped for a sound on their way that keeps on: they have waited long
+        -- enough, and go on anyway. Past a zombie they creep; past people they walk.
+        st.hAway, st.hWaitAt = nil, nil
+        st.hPassUntil = now + Sound.PASS_MS
+        if st.prevGoalX ~= nil then
+            local how = "goes on"
+            if st.hzAt ~= nil and now - st.hzAt <= Sound.HEARD_MS then
+                Sound.quiet(body, st, true)
+                st.quietUntil = now + Sound.PASS_MS
+                how = "creeps on"
+            end
+            HN.log(Store.fullName(rec) .. " has waited long enough and " .. how .. " to " .. st.prevGoalX .. "," .. st.prevGoalY)
+            Walk.go(body, rec, st, st.prevGoalX, st.prevGoalY, st.prevGoalZ, nil, nil, "on past a sound")
+        end
+        st.prevGoalX, st.prevGoalY, st.prevGoalZ = nil, nil, nil
+    elseif st.hAway and now - (st.hCloseAt or 0) >= Sound.CALM_MS then
+        st.hAway, st.hWaitAt = nil, nil
+        Sound.quiet(body, st, false) -- no more creeping
         if st.prevGoalX ~= nil then
             HN.log(Store.fullName(rec) .. " hears nothing more and goes back to " .. st.prevGoalX .. "," .. st.prevGoalY)
             Walk.go(body, rec, st, st.prevGoalX, st.prevGoalY, st.prevGoalZ, nil, nil, "back after a sound")
@@ -778,6 +941,8 @@ function Sound.zombies(body, rec, st, now)
             HN.log(Store.fullName(rec) .. " hears nothing more")
         end
         st.prevGoalX, st.prevGoalY, st.prevGoalZ = nil, nil, nil
+    elseif st.quiet and not st.hAway and st.quietUntil ~= nil and now >= st.quietUntil then
+        Sound.quiet(body, st, false) -- crept on for a minute: an ordinary walk again
     end
 end
 
@@ -787,6 +952,9 @@ function Sound.paused(st, ms)
     if st.hzAt ~= nil then st.hzAt = st.hzAt + ms end
     if st.hCloseAt ~= nil then st.hCloseAt = st.hCloseAt + ms end
     if st.hAwayAt ~= nil then st.hAwayAt = st.hAwayAt + ms end
+    if st.hWaitAt ~= nil then st.hWaitAt = st.hWaitAt + ms end
+    if st.hPassUntil ~= nil then st.hPassUntil = st.hPassUntil + ms end
+    if st.quietUntil ~= nil then st.quietUntil = st.quietUntil + ms end
 end
 
 -- A new body has made no noise yet, and what was made before it is not news to it.
@@ -796,6 +964,8 @@ function Sound.reset(st)
     st.hWhat, st.hFelt, st.zhAt, st.zLogWhat, st.zLogAt = nil, nil, nil, nil, nil
     st.hzX, st.hzY, st.hzZ, st.hzAt, st.hzFelt = nil, nil, nil, nil, nil
     st.hAway, st.hAwayAt, st.hCloseAt, st.hzFar, st.hzSX, st.hzSY = nil, nil, nil, nil, nil, nil
+    st.hWaitAt, st.hPassUntil, st.quiet, st.quietUntil, st.hCrowd = nil, nil, nil, nil, nil -- (a new body is not creeping)
+    st.hpX, st.hpY, st.hpZ, st.hpAt = nil, nil, nil, nil
 end
 
 -- A new game: no test and no recent noise carries over.
@@ -828,7 +998,10 @@ function Sound.selfTest(body, rec, st)
     local tx, ty = math.floor(x), math.floor(y)
     local realWalk, went = Sound.walkAway, false
     Sound.walkAway = function() went = true end
+    local realHalt, stopped = Sound.halt, false
+    Sound.halt = function() stopped = true end
     local who = { id = rec.id } -- stands about, has no goal
+    local walker = { id = rec.id, goalX = tx, goalY = ty - 20, goalZ = z } -- is walking 20 tiles north
     -- one made-up sound: what it tells them, how far it feels, tiles north of them,
     -- floors up, the wall factor, and whether the zombie knows they are there
     local function hear(mem, t, what, felt, north, up, wall, knows, src)
@@ -890,6 +1063,25 @@ function Sound.selfTest(body, rec, st)
         local w3 = hear(mem, now + 4000, Z, 3, 3, 0, 1, false, nil)
         return w1 and not w2 and w3, "at 0 s " .. tostring(w1) .. ", 2 s " .. tostring(w2) .. ", 4 s " .. tostring(w3)
     end)
+    -- one made-up sound for the one walking north: returns stopped, walked away, the words
+    local function hearWalking(mem, t, what, felt, north, wall)
+        went, stopped = false, false
+        local how = Sound.react(body, walker, mem, t, what, felt, tx, ty - north, z, x, y, z, nil, wall, false)
+        return stopped, went, how
+    end
+    step("walking north, a zombie they know of 6 tiles north behind a wall: they stop", function()
+        local s1, w1, how = hearWalking({}, now, Z, 6, 4, Sound.WALL1)
+        return s1 == true and not w1, "stopped " .. tostring(s1) .. "; '" .. how .. "'"
+    end)
+    step("walking north, a zombie they know of 6 tiles south: they keep walking", function()
+        local s1, w1, how = hearWalking({}, now, Z, 6, -4, Sound.WALL1)
+        return not s1 and not w1, "stopped " .. tostring(s1) .. ", walked away " .. tostring(w1) .. "; '" .. how .. "'"
+    end)
+    step("something faint: they turn, they never go or stop", function()
+        local w, how = hear({}, now, Sound.WHAT_FAINT, 3, 3, 0, 1, false, nil)
+        local s1, w1 = hearWalking({}, now, Sound.WHAT_FAINT, 3, 3, 1)
+        return not w and not s1 and not w1 and how == " and turns toward it", "walked away " .. tostring(w) .. ", stopped " .. tostring(s1) .. "; '" .. how .. "'"
+    end)
     step("the game answers: their room, the weather, the zombie list", function()
         local room = nil
         local sq = body:getCurrentSquare()
@@ -909,7 +1101,7 @@ function Sound.selfTest(body, rec, st)
         return Sound.seq == before + 1, "noises written down: " .. before .. " before, " .. Sound.seq .. " after"
     end)
 
-    Sound.walkAway = realWalk
+    Sound.walkAway, Sound.halt = realWalk, realHalt
     local verdict = "HEARING TEST: " .. okCount .. " of " .. total .. " OK"
     if okCount < total then verdict = verdict .. " (see the FAIL and ERROR lines in the console)" end
     out[#out + 1] = verdict

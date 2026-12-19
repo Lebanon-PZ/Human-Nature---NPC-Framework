@@ -288,19 +288,23 @@ Ten defects found by reading the whole module, each fixed with a test that faile
 9. A louder harmless noise (an engine, an alarm) drowned out banging heard at the same moment.
 10. A zombie lying or sitting counted as walking; a zombie eating is now heard and known for a zombie.
 
-Gaps left open, for Joe to decide (none is a bug):
+Gaps the review left, and Joe's calls on them (2026-12-18). Built in v0.1.52 unless said:
 
-- **Fast-forward.** Hearing, like sight, checks every 1 to 2 real seconds. At 20 or 40 times speed that is coarse; only zombie memory follows the game clock so far.
-- **Walking toward the sound.** A walking survivor who hears a zombie behind a wall keeps walking, even if their way leads round that wall. Needs the route: "does my path go toward it?"
-- **Gunfire.** A shot or a shout only makes them turn. Staying away from gunfire, or going to look, waits for the brain.
-- **No sneaking.** Walking away from a growl makes the noise of walking (7 tiles, 3 indoors), which can bring the zombie after them. Survivors need a quiet walk.
-- **Going back.** After a sound (or after fleeing) they go back to what they were doing before, even if they were given a new order meanwhile.
-- **Footstep sound effects far away.** Still not measured: whether the game plays the step sound for bodies far from the player, and what that costs.
-- **Outdoor walls and fences.** Walls are read from rooms, so two spots both outdoors with a wall between count as nothing between.
-- **The crowd count** includes zombies behind walls.
+| Gap | Joe's call | What was built |
+| --- | --- | --- |
+| No quiet walk | yes | Walking away from a sound, or going on past a known zombie, they creep: the player's sneak walk, no footstep sound, 2 tiles of noise (1 indoors) where a walk makes 7. Running ends it. |
+| Walking toward the sound | only if they know a zombie is there; one that made no sound can still be walked into | A walking survivor who hears a sure zombie that feels within 8 tiles and lies on their way (within 60 degrees of the line to their goal) stops. Quiet for 10 s: they go on. It keeps on: after 30 s they creep on anyway, and aren't stopped again for a minute. |
+| Gunfire | traits later; extrapolate for now | Baseline: standing, they turn, look and remember the spot. Walking toward a shout or shot within 20 felt tiles, they stop and wait as above, then go on. They never head toward it. `Sound.wary` is the hook. |
+| Fast-forward | should be smooth | **Not built yet.** It needs one game-speed clock for every timer in the mod (sight, chasing, walking, sound) and more passes a second at high speed. Its own step; see below. |
+| Going back | (asked what it meant) | A new order now wipes the place they were going back to. Before, a survivor who stepped aside for a sound and was then sent somewhere new went back to the old place once it was quiet. |
+| Outdoor walls and fences | muffle ever so slightly; depends on the fence | With no room wall between them, one line check asks if something solid is in the way. If so the sound feels 1.2 times as far and they keep still as behind any wall. A fence you can see through muffles nothing. |
+| The crowd count | a rough idea, no exacts | "several zombies" (5 or more) and "many zombies" (10 or more). No number. Zombies behind walls are part of the impression. |
+| Far-off footsteps | they barely hear them, but it should affect | Read as: past the clear hearing distance, up to 1.5 times as far, any sound is barely heard, half the time, as "something faint", and they turn toward it. It never makes them leave or stop. (The cost of the game playing step sound effects for far-off bodies is still to be measured; that is a check, not a call.) |
+
+**Fast-forward, the plan for it.** Today every timer counts real seconds, so at 20 or 40 times speed a zombie covers many tiles between two checks. To be smooth: (1) one clock for the whole mod that runs at game speed and stops in a pause (zombie memory already has one); (2) at high speed the once-a-second pass runs more often, capped at about 10 a second, so each pass still covers a few game seconds at most; (3) the per-pass caps on line checks stay, so the cost per pass is the same and only the number of passes grows. It touches every module, so it is its own step with its own in-game test.
 
 ## Joe's calls
 
 1. Settled 2026-12-18: **a zombie heard but not seen.** See "Zombies nearby, and what a sound tells them" above. It depends on what the sound tells them and how far it feels.
 2. Settled the same day: **a loud noise far off** (a shot, an alarm): they turn and look, and remember the spot. Going to look, or keeping away, waits for the brain work.
-3. **Coughs and sneezes** that zombies can hear: in or out? A player's cough carries 35 tiles. My pick: in, but rare and at 10 tiles, so it adds life without getting people killed at random.
+3. Still open: **coughs and sneezes** that zombies can hear: in or out? A player's cough carries 35 tiles. My pick: in, but rare and at 10 tiles, so it adds life without getting people killed at random.

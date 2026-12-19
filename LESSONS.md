@@ -1552,3 +1552,33 @@ A table used as a set: the names are the keys, and `MOVING[state]` is true or ni
 **Bugs and gaps are different lists.** A bug is the code not doing what we decided. A gap is something nobody has decided yet. The ten bugs were fixed. The eight gaps went into the plan for you to rule on, because guessing your answer would only hide the question.
 
 **Try it.** Pick any 30 lines of `HN_Sound.lua` and ask of each `if`: "what is the weirdest thing that could make this true?"
+
+## 56. A state that waits (v0.1.52)
+
+**What we built.** Your calls on the gaps. Survivors creep when leaving a sound. A walking survivor stops if a zombie they know of is on their way, waits, and either goes on when it is quiet or creeps past after 30 seconds. Shouts and shots stop them the same way. Tall fences muffle a little. Crowds are "several" or "many". Sounds just out of range are "something faint".
+
+**The idea: is it on my way?** No route is looked up. Two arrows are compared: from her to where she is going, and from her to the sound. If they point much the same way, it is on her way. The test for "much the same way" is one multiplication, called a dot product:
+
+```lua
+local dot = gx * tx + gy * ty
+if dot <= 0 then return false end
+if dot * dot < Sound.WAY_COS * Sound.WAY_COS * g2 * t2 then return false end
+```
+
+`dot` is positive when the arrows point the same way and negative when they point apart, so `dot <= 0` means "behind me". The second line asks "within 60 degrees?" without ever working out an angle, which would need slower maths. It is the same trick sight uses for "in front of me".
+
+**The idea: waiting is three times, not a loop.** Nothing sits and counts. She has three notes: when she started waiting (`hWaitAt`), when the sound was last close (`hCloseAt`), and until when she can't be stopped again (`hPassUntil`). Every couple of seconds one check reads them:
+
+```lua
+if st.hAway and st.hWaitAt ~= nil and now - st.hWaitAt >= Sound.PATIENCE_MS
+        and now - (st.hCloseAt or 0) < Sound.CALM_MS then
+    -- waited long enough, and it is still there: go on anyway
+```
+
+"Waited 30 s" and "still not quiet" are two subtractions. A behaviour with stages (walking, waiting, creeping past) is called a state machine, and most of the mod's behaviours are one: a few stored times and flags, and one place that reads them.
+
+**Dice you can load.** "Barely heard half the time" needs two dice rolls in one look (does it growl? is it heard?). The tests hand the code a list of rolls in order, `rolls({ 99, 10 })`, so "no growl, but faintly heard" can be tested exactly.
+
+**What went wrong.** A script that changes the tests stopped halfway on a text it expected twice and found once, so the new tests were never written, and the run still said "all pass". Only the count gave it away: 872 before and 872 after. When you add tests, check the total went up.
+
+**Try it.** In `HN_Sound.lua` change `Sound.PATIENCE_MS = 30000` to `5000`. A survivor stopped by a growling zombie on their way now creeps past after five seconds. Change it back.

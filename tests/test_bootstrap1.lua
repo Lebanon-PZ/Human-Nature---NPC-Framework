@@ -3578,6 +3578,7 @@ end)();
         rec.goalX = nil
         S.on = true
         S.EARS = 1 -- the rules below are checked at a zombie's Normal hearing; a person's x1.5 has its own part
+        S.FAINT = 1 -- ... and at clear hearing only; barely-heard sounds have their own part (section 22)
         nowMs = T
         state = {}
         S.hear(body, rec, state, T) -- a new body's first pass: nothing before it is news
@@ -3882,6 +3883,7 @@ end)();
         for i = 1, #roomKeys do rooms[roomKeys[i]] = nil end
         roomKeys = {}
         ZombRand = quiet -- no zombie growls unless a part says so
+        S.FAINT = 1 -- clear hearing only here; barely-heard sounds have their own part (section 22)
         climate.rain, climate.fog = 0, 0
         st(body).x, st(body).y, st(body).z = 50.5, 50.5, 0
         st(body).fwd = { 0, 1 }
@@ -4052,7 +4054,7 @@ end)();
     fresh()
     for i = -2, 2 do zed(i, -5, true) end
     listen()
-    H.expect(H.logged(name .. " hears zombies %(5%), about 3 tiles away and walks away from it") and state.hWhat == S.WHAT_ZOMBIE,
+    H.expect(H.logged(name .. " hears several zombies, about 3 tiles away and walks away from it") and state.hWhat == S.WHAT_ZOMBIE and state.hCrowd == 1,
         "five moving zombies 5 tiles off: a crowd, known for zombies, feels half as far, and they walk away")
     fresh()
     for i = -1, 2 do zed(i, -5, true) end
@@ -4250,7 +4252,7 @@ end)();
     fresh()
     local realWalkAway = S.walkAway
     local lines = S.selfTest(body, rec, state)
-    H.expect(lines[#lines] == "HEARING TEST: 11 of 11 OK", "hearing self-test: all 11 steps pass (" .. tostring(lines[#lines]) .. ")")
+    H.expect(lines[#lines] == "HEARING TEST: 14 of 14 OK", "hearing self-test: all 14 steps pass (" .. tostring(lines[#lines]) .. ")")
     H.expect(rec.goalX == nil and state.hAway == nil and state.hzAt == nil, "it moves nobody and leaves the survivor's own memory alone")
     H.expect(S.walkAway == realWalkAway, "the real walk order is put back")
     H.expect(#soundLog == 1 and soundLog[1].r == 1 and soundLog[1].src == nil, "it makes one real noise, 1 tile")
@@ -4268,11 +4270,11 @@ end)();
     addSound = function() error("no sound today") end
     lines = S.selfTest(body, rec, state)
     addSound = realAdd
-    H.expect(string.find(lines[#lines - 1], "ERROR", 1, true) ~= nil and lines[#lines] == "HEARING TEST: 10 of 11 OK (see the FAIL and ERROR lines in the console)",
-        "a failing game call is one ERROR line, the other 10 still pass")
+    H.expect(string.find(lines[#lines - 1], "ERROR", 1, true) ~= nil and lines[#lines] == "HEARING TEST: 13 of 14 OK (see the FAIL and ERROR lines in the console)",
+        "a failing game call is one ERROR line, the other 13 still pass")
     H.clear()
     HN.hearTest()
-    H.expect(H.logged("hearing test 1 ok") and H.logged("HEARING TEST: 11 of 11 OK"), "the console command runs it on the nearest survivor")
+    H.expect(H.logged("hearing test 1 ok") and H.logged("HEARING TEST: 14 of 14 OK"), "the console command runs it on the nearest survivor")
 
     -- a pause doesn't count
     local p = { hzAt = 100, hCloseAt = 200, hAwayAt = 300 }
@@ -4284,7 +4286,7 @@ end)();
     sightBlocked = true
     zed(0, -5, true)
     seconds(3)
-    H.expect(H.logged(name .. " hears footsteps, about 5 tiles away"), "in a running game: a zombie walking behind a survivor is heard within 3 s")
+    H.expect(H.logged(name .. " hears footsteps, about %d+ tiles away"), "in a running game: a zombie walking behind a survivor is heard within 3 s")
     H.expect(H.count("failed, disabled") == 0, "no guard tripped")
     sightBlocked = false
     ZombRand = realRand
@@ -4463,6 +4465,7 @@ end)();
         for i = 1, #roomKeys do rooms[roomKeys[i]] = nil end
         roomKeys = {}
         ZombRand = quiet
+        S.FAINT = 1
         st(body).x, st(body).y, st(body).z = 50.5, 50.5, 0
         st(body).fwd = { 0, 1 }
         calls.faceF = 0
@@ -4618,6 +4621,395 @@ end)();
     H.expect(state.hWhat == S.WHAT_ZOMBIE, "a zombie eating a body 7 tiles off is heard, and known for a zombie")
 
     ZombRand = realRand
+    HN.removeAll(); clearZombies()
+    H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
+end)();
+
+-- 22. Joe's calls on the gaps (v0.1.52): the quiet walk, not walking into a zombie
+-- they know of, gunfire, a new order, outdoor walls, rough crowds, faint sounds
+(function()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    SandboxVars.ZombieLore = nil
+    placePlayer(50.5, 110.5)
+    HN = startSession()
+    local S, F, B = HN.Sound, HN.Flee, HN.Body
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec)
+    HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    local name = HN.Store.fullName(rec)
+    local you = H.java("IsoPlayer", {})
+    local zombieSrc = H.java("IsoZombie", {})
+    local T = 17000000
+    local realRand = ZombRand
+    local function quiet(n) if n == 100 then return 99 end return realRand(n) end
+    local function growling(n) if n == 100 then return 10 end return realRand(n) end
+    -- the rolls out of 100 in the order they are asked for (the last one repeats)
+    local function rolls(list)
+        local at = 0
+        return function(n)
+            if n ~= 100 then return realRand(n) end
+            if at < #list then at = at + 1 end
+            return list[at]
+        end
+    end
+    local roomKeys = {}
+    local function inRoom(x, y, r) rooms[key(x, y, 0)] = r; roomKeys[#roomKeys + 1] = key(x, y, 0) end
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    local function zed(dx, dy, moving, z)
+        local zb = makeZombie(50.5 + dx, 50.5 + dy, z or 0)
+        if moving then st(zb).path = {} end
+        return zb
+    end
+    local state
+    local function fresh()
+        S.resetAll(); H.clear(); clearZombies(); soundLog = {}
+        for i = 1, #roomKeys do rooms[roomKeys[i]] = nil end
+        roomKeys = {}
+        ZombRand = quiet
+        S.FAINT, S.EARS = 1, 1
+        sightBlocked = false
+        st(body).x, st(body).y, st(body).z = 50.5, 50.5, 0
+        st(body).fwd = { 0, 1 }
+        st(body).vars.HNSneak = nil
+        calls.faceF = 0
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        S.on = true
+        nowMs = T
+        state = {}
+        S.hear(body, rec, state, T)
+    end
+    local function listen(t) F.scan(); S.zombies(body, rec, state, t or T) end
+    local function walkingNorth() rec.goalX, rec.goalY, rec.goalZ = 50, 30, 0 end
+
+    -- the quiet walk
+    H.expect(S.RADIUS.sneak == 2 and B.SNEAK_VAR == "HNSneak", "creeping makes 2 tiles of noise, and has its own animation switch")
+    fresh()
+    B.setQuiet(body, true)
+    H.expect(st(body).vars.HNSneak == true, "the switch is set")
+    B.setPace(body, 1)
+    H.expect(st(body).vars.HNSneak == false, "running ends creeping at once (the two animations never tie)")
+    B.setPace(body, 0)
+    do
+        local f = io.open("Contents/mods/HumanNature/common/media/AnimSets/zombie/pathfind/HN_HumanSneak.xml", "r")
+        local text = ""
+        if f ~= nil then text = f:read("*a"); f:close() end
+        H.expect(string.find(text, "<m_AnimName>Bob_WalkSneak</m_AnimName>", 1, true) ~= nil and string.find(text, "<m_Name>HNSneak</m_Name>", 1, true) ~= nil
+            and string.find(text, "<m_Name>HumanNature</m_Name>", 1, true) ~= nil and string.find(text, "<m_Name>bMoving</m_Name>", 1, true) ~= nil,
+            "the creeping rule file: the player's sneak walk, for our bodies only, while moving and creeping")
+        H.expect(string.find(text, "<m_Events", 1, true) == nil, "and it plays no footstep sound")
+    end
+    fresh()
+    zed(0, -3.5, true)
+    listen()
+    H.expect(state.quiet == true and st(body).vars.HNSneak == true and state.hAway == true, "walking away from a growl: they creep")
+    -- creeping noise: 2 tiles, 1 indoors, and nothing when no zombie is that close
+    fresh()
+    zed(1.5, 0, false); F.scan()
+    state.quiet = true
+    S.steps(body, rec, state, T)
+    st(body).x = 51.5
+    S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 1 and soundLog[1].r == 2 and H.logged("makes noise %(sneak, 2 tiles%)"), "creeping past a zombie a tile away: 2 tiles of noise")
+    fresh()
+    zed(0, -5, false); F.scan()
+    state.quiet = true
+    S.steps(body, rec, state, T)
+    st(body).x = 51.5
+    S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 0, "creeping 5 tiles from a zombie: it can't hear that, nothing is sent (a walk would carry 7)")
+    fresh()
+    zed(1.5, 0, false); F.scan()
+    inRoom(51, 50, "den")
+    state.quiet = true
+    S.steps(body, rec, state, T)
+    st(body).x = 51.5
+    S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 1 and soundLog[1].r == 1, "creeping indoors: 1 tile")
+    fresh()
+    state.quiet = true; state.fleePace = 1
+    zed(0, -5, false); F.scan()
+    S.steps(body, rec, state, T)
+    st(body).x = 52.5
+    S.steps(body, rec, state, T + 2000)
+    H.expect(#soundLog == 1 and soundLog[1].r == 11, "running is never quiet, whatever the creep flag says")
+    -- it ends when it is quiet again
+    fresh()
+    zed(0, -3.5, true)
+    listen()
+    clearZombies()
+    listen(T + 11000)
+    H.expect(state.quiet == nil and st(body).vars.HNSneak == false and H.logged("hears nothing more"), "10 s of quiet: no more creeping")
+    -- and when fleeing for real is over
+    fresh()
+    state = { fleeing = true, calmSince = T - 20000, quiet = true, quietUntil = T + 5000, zLookAt = T + 99999, zRoundAt = T + 99999 }
+    st(body).vars.HNSneak = true
+    F.scan(); F.update(body, rec, state, T)
+    H.expect(state.fleeing == false and state.quiet == nil and st(body).vars.HNSneak == false, "a flee that ends also ends the creeping")
+
+    -- is it on their way?
+    fresh()
+    walkingNorth()
+    H.expect(S.onTheWay(rec, 50.5, 50.5, 50.5, 44.5) == true, "6 tiles straight ahead: on their way")
+    H.expect(S.onTheWay(rec, 50.5, 50.5, 50.5, 56.5) == false, "6 tiles behind: not")
+    H.expect(S.onTheWay(rec, 50.5, 50.5, 56.5, 50.5) == false, "6 tiles to the side: not")
+    H.expect(S.onTheWay(rec, 50.5, 50.5, 54.5, 45.5) == true, "about 40 degrees off the line: on their way")
+    H.expect(S.onTheWay(rec, 50.5, 50.5, 56.5, 47.5) == false, "about 63 degrees off: not")
+    H.expect(S.onTheWay(rec, 50.5, 50.5, 50.5, 26.5) == false, "well past where they are going: not")
+    rec.goalX = nil
+    H.expect(S.onTheWay(rec, 50.5, 50.5, 50.5, 44.5) == false, "one who is going nowhere has no way")
+    H.expect(S.WAY_ZOMBIE == 8 and S.WAY_PERSON == 20 and S.PATIENCE_MS == 30000 and S.PASS_MS == 60000,
+        "numbers: a sure zombie within 8 on their way stops them, a shout or shot within 20; 30 s of patience; then a minute of going on")
+
+    -- a zombie they KNOW of, on their way: they stop
+    fresh()
+    walkingNorth()
+    zed(0, -6, false)
+    ZombRand = growling
+    listen()
+    H.expect(H.logged(name .. " hears a zombie, about 6 tiles away and stops: it is on their way"), "walking north, a growl 6 tiles north: they stop")
+    H.expect(rec.goalX == 50 and rec.goalY == 50 and state.prevGoalX == 50 and state.prevGoalY == 30 and state.hAway == true and state.hWaitAt == T,
+        "they stand where they are, and remember where they were going")
+    -- one that makes no sound can still be walked into
+    fresh()
+    walkingNorth()
+    zed(0, -6, false)
+    listen()
+    H.expect(rec.goalY == 30 and state.hAt == nil, "the same zombie, silent: they know nothing and walk on")
+    -- behind them: they keep walking
+    fresh()
+    walkingNorth()
+    zed(0, 6, false)
+    ZombRand = growling
+    listen()
+    H.expect(rec.goalY == 30 and H.logged("hears a zombie") and not H.logged("stops"), "a growl 6 tiles behind them: they keep walking")
+    -- footsteps tell them too little
+    fresh()
+    walkingNorth()
+    zed(0, -5, true)
+    listen()
+    H.expect(rec.goalY == 30 and state.hWhat == S.WHAT_STEPS, "footsteps ahead (could be anyone): they keep walking")
+    -- close, nothing between: walking away comes first
+    fresh()
+    walkingNorth()
+    zed(0, -3.5, true)
+    listen()
+    H.expect(H.logged("walks away from it") and state.hWaitAt == nil and rec.goalY ~= 30 and rec.goalY ~= 50, "a sure zombie 3.5 tiles ahead, nothing between: they walk away, not just stop")
+    -- behind a wall on their way: stop (v0.1.51 said "keeps walking")
+    fresh()
+    walkingNorth()
+    inRoom(50, 50, "den")
+    zed(0, -4, false)
+    ZombRand = growling
+    listen()
+    H.expect(H.logged("through a wall and stops: it is on their way") and rec.goalY == 50, "a growl through a wall, on their way: they stop")
+    -- quiet again: they go on
+    fresh()
+    walkingNorth()
+    zed(0, -6, false)
+    ZombRand = growling
+    listen()
+    clearZombies()
+    H.clear()
+    listen(T + 5000)
+    H.expect(rec.goalY == 50, "5 s of quiet: still waiting")
+    listen(T + 11000)
+    H.expect(rec.goalY == 30 and state.hAway == nil and state.hWaitAt == nil and H.logged(name .. " hears nothing more and goes back to 50,30"),
+        "10 s of quiet: they go on to where they were going")
+    -- it keeps on: after 30 s they creep past, and are not stopped again for a minute
+    fresh()
+    walkingNorth()
+    zed(0, -6, false)
+    ZombRand = growling
+    for t = 0, 29000, 1000 do listen(T + t) end
+    H.expect(rec.goalY == 50 and state.hWaitAt == T, "a zombie that keeps growling: 29 s on they still wait")
+    H.clear()
+    listen(T + 30000)
+    H.expect(rec.goalY == 30 and state.quiet == true and st(body).vars.HNSneak == true
+        and H.logged(name .. " has waited long enough and creeps on to 50,30"), "30 s: they go on anyway, creeping")
+    listen(T + 31000)
+    H.expect(rec.goalY == 30 and not H.logged("stops"), "the same growl a second later does not stop them again")
+    for t = 32000, 89000, 1000 do listen(T + t) end
+    H.expect(rec.goalY == 30, "nor at any time in the next minute")
+    for t = 90000, 92000, 1000 do listen(T + t) end
+    H.expect(rec.goalY == 50, "after that minute a zombie still growling on their way stops them once more")
+
+    -- gunfire and shouting
+    fresh()
+    walkingNorth()
+    nowMs = T; fire("OnWorldSound", 50, 36, 0, 30, 30, you)
+    S.hear(body, rec, state, T + 100)
+    H.expect(H.logged(name .. " hears a person, about 15 tiles away and stops: it is on their way") and rec.goalY == 50,
+        "walking north, a shout or shot 15 tiles north: they stop")
+    H.expect(state.hpY ~= nil and state.hpAt == T + 100, "and remember where a person sounded")
+    for t = 1000, 29000, 2000 do
+        nowMs = T + t; fire("OnWorldSound", 50, 36, 0, 30, 30, you)
+        S.hear(body, rec, state, T + t + 100)
+        listen(T + t + 200)
+    end
+    H.clear()
+    nowMs = T + 31000; fire("OnWorldSound", 50, 36, 0, 30, 30, you)
+    S.hear(body, rec, state, T + 31100)
+    listen(T + 31200)
+    H.expect(rec.goalY == 30 and state.quiet == nil and H.logged(name .. " has waited long enough and goes on to 50,30"),
+        "it keeps on for 30 s: they go on, walking (it is people, not a zombie)")
+    fresh()
+    walkingNorth()
+    nowMs = T; fire("OnWorldSound", 50, 28, 0, 30, 30, you)
+    S.hear(body, rec, state, T + 100)
+    H.expect(rec.goalY == 30, "a shout 22 tiles off: too far to stop them")
+    fresh()
+    walkingNorth()
+    nowMs = T; fire("OnWorldSound", 50, 60, 0, 30, 30, you)
+    S.hear(body, rec, state, T + 100)
+    H.expect(rec.goalY == 30, "a shout behind them: they keep walking")
+    fresh()
+    nowMs = T; fire("OnWorldSound", 50, 36, 0, 30, 30, you)
+    S.hear(body, rec, state, T + 100)
+    H.expect(H.logged("hears a person, about 15 tiles away and turns toward it") and rec.goalX == nil, "standing about, a shout: they turn and look, and stay")
+
+    -- a new order wipes what they were going back to
+    fresh()
+    rec.goalX, rec.goalY, rec.goalZ = 80, 80, 0
+    zed(0, -3.5, true)
+    listen()
+    state = HN.RT.walkState(rec.id) -- (the command works on the survivor's own memory)
+    S.reset(state); S.hear(body, rec, state, T)
+    rec.goalX, rec.goalY, rec.goalZ = 80, 80, 0
+    listen()
+    H.expect(state.prevGoalX == 80 and state.quiet == true, "(stepped aside, creeping, was going to 80,80)")
+    HN.walkTo(60, 60, 0)
+    H.expect(state.prevGoalX == nil and state.hAway == nil and state.quiet == nil and st(body).vars.HNSneak == false,
+        "a new order: the old place is forgotten, and the creeping ends")
+    clearZombies()
+    H.clear()
+    listen(T + 12000)
+    H.expect(not H.logged("goes back to 80,80") and rec.goalX ~= 80, "when it is quiet they are not sent back to the old place")
+
+    -- outdoor walls and fences
+    fresh()
+    zed(0, -3.2, true)
+    sightBlocked = true
+    listen()
+    sightBlocked = false
+    H.expect(H.logged(name .. " hears a zombie, about 4 tiles away through a wall") and H.logged("keeps still") and rec.goalX == nil,
+        "both outdoors, something solid between (a wall, a tall fence): it feels a little further, and they keep still")
+    fresh()
+    zed(0, -3.5, true)
+    listen()
+    H.expect(H.logged("about 4 tiles away and walks away from it") and not H.logged("through"), "a fence they can see through muffles nothing: they walk away")
+    fresh()
+    calls.CanSee = 0
+    zed(1, 0, true, 1)
+    listen()
+    H.expect(count("CanSee") == 0, "no line check for a zombie on another floor")
+    fresh()
+    inRoom(50, 50, "den")
+    calls.CanSee = 0
+    zed(0, -3.5, true)
+    listen()
+    H.expect(count("CanSee") == 0, "nor when a room wall is between them already")
+    H.expect(S.WALL_THIN == 1.2, "an outdoor wall: 1.2 times as far")
+
+    -- a crowd is a rough idea
+    fresh()
+    for i = -5, 4 do zed(i, -5, true) end
+    listen()
+    H.expect(H.logged(name .. " hears many zombies, about %d+ tiles away") and state.hCrowd == 2 and not H.logged("%(10%)"), "ten zombies: 'many', no number")
+    fresh()
+    for i = -3, 3 do zed(i, -5, true) end
+    listen()
+    H.expect(H.logged(name .. " hears several zombies") and state.hCrowd == 1, "seven: 'several'")
+    fresh()
+    zed(0, -5, true)
+    listen()
+    H.expect(state.hCrowd == 0, "one zombie is no crowd")
+
+    -- faint sounds
+    H.expect(S.WHAT_FAINT == 5 and S.FAINT_CHANCE == 50, "barely heard is its own kind, half the time")
+    fresh(); S.FAINT = 1.5
+    zed(0, -8, true)
+    ZombRand = rolls({ 99, 10 }) -- no growl; the faint roll passes
+    listen()
+    H.expect(H.logged(name .. " hears something faint, about 8 tiles away") and state.hWhat == S.WHAT_FAINT and rec.goalX == nil,
+        "a zombie walking 8 tiles off (clear to 6, faint to 9): something faint, they stay")
+    fresh(); S.FAINT = 1.5
+    zed(0, -8, true)
+    ZombRand = rolls({ 99, 99 })
+    listen()
+    H.expect(state.hAt == nil, "the same, the other half of the time: nothing")
+    fresh(); S.FAINT = 1.5
+    zed(0, -9.5, true)
+    ZombRand = rolls({ 99, 10 })
+    listen()
+    H.expect(state.hAt == nil, "footsteps from 9.5 tiles: too far even to be faint")
+    fresh(); S.FAINT = 1.5
+    zed(0, -11, false)
+    ZombRand = rolls({ 10, 10 })
+    listen()
+    H.expect(state.hWhat == S.WHAT_FAINT, "a growl from 11 tiles (clear to 8, faint to 12): something faint")
+    fresh(); S.FAINT = 1.5
+    zed(0, -12.5, false)
+    ZombRand = rolls({ 10, 10 })
+    listen()
+    H.expect(state.hAt == nil, "from 12.5: nothing")
+    fresh(); S.FAINT = 1.5
+    zed(0, -5, true); zed(3, -8, true)
+    ZombRand = rolls({ 99, 10 })
+    listen()
+    H.expect(state.hWhat == S.WHAT_STEPS, "a clear sound beats a faint one")
+    fresh(); S.FAINT = 1.5
+    walkingNorth()
+    zed(0, -11, false)
+    ZombRand = rolls({ 10, 10 })
+    listen()
+    H.expect(rec.goalY == 30 and state.hWhat == S.WHAT_FAINT, "something faint on their way does not stop them")
+    fresh(); S.FAINT = 1.5
+    for i = -3, 3 do zed(i, -11, false) end
+    ZombRand = rolls({ 10 })
+    listen()
+    H.expect(state.hWhat == S.WHAT_FAINT and state.hCrowd == 0 and rec.goalX == nil, "a faint crowd stays faint: no 'several zombies', no walking away")
+    -- the game's noise, barely heard
+    fresh(); S.FAINT = 1.5
+    ZombRand = rolls({ 10 })
+    nowMs = T; fire("OnWorldSound", 50, 10, 0, 30, 30, you)
+    S.hear(body, rec, state, T + 100)
+    H.expect(H.logged(name .. " hears something faint, about 41 tiles away") and state.hWhat == S.WHAT_FAINT,
+        "a shout from 40 tiles (clear to 30, faint to 45): something faint")
+    fresh(); S.FAINT = 1.5
+    ZombRand = rolls({ 99 })
+    nowMs = T; fire("OnWorldSound", 50, 10, 0, 30, 30, you)
+    S.hear(body, rec, state, T + 100)
+    H.expect(state.hAt == nil, "the other half of the time: nothing")
+    fresh(); S.FAINT = 1.5
+    ZombRand = rolls({ 10 })
+    nowMs = T; fire("OnWorldSound", 50, 4, 0, 30, 30, you)
+    S.hear(body, rec, state, T + 100)
+    H.expect(state.hAt == nil, "from 46 tiles: nothing")
+    fresh(); S.FAINT = 1.5
+    ZombRand = rolls({ 10 })
+    inRoom(50, 50, "den")
+    nowMs = T; fire("OnWorldSound", 50, 47, 0, 3, 3, zombieSrc)
+    S.hear(body, rec, state, T + 100)
+    H.expect(state.hWhat == S.WHAT_FAINT and rec.goalX == nil, "banging barely heard does not count as 'it knows they are there'")
+    fresh(); S.FAINT = 1.5
+    ZombRand = rolls({ 10 })
+    nowMs = T; fire("OnWorldSound", 50, 10, 0, 30, 30, you)
+    fire("OnWorldSound", 50, 45, 0, 7, 7, you)
+    S.hear(body, rec, state, T + 100)
+    H.expect(state.hWhat == S.WHAT_STEPS, "a clear noise beats a faint one")
+
+    ZombRand = realRand
+    sightBlocked = false
     HN.removeAll(); clearZombies()
     H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
 end)();

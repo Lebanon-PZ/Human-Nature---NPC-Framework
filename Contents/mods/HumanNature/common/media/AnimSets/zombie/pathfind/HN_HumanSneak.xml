@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature: creeping along a path (HNSneak = true: walking away from a sound, or past a zombie they
+     know is near). Three conditions, so it outranks the walk. HNSneak is switched off whenever they run or
+     sprint, so it never ties with those rules.
+     Matches only Human Nature bodies (animation variable HumanNature = true, set on every
+     body). Condition priority 20 puts it above every vanilla zombie node in this state, so
+     the zombie version never plays for our bodies. Uses the game's own player animation.
+     No footstep sound events on purpose: a creeping survivor is quiet. -->
+<animNode>
+	<m_Name>HN_HumanSneak</m_Name>
+	<m_AnimName>Bob_WalkSneak</m_AnimName>
+	<m_BlendTime>0.25</m_BlendTime>
+	<m_SpeedScale>1.00</m_SpeedScale>
+	<m_ConditionPriority>20</m_ConditionPriority>
+	<m_Conditions x_name="34efa814-2681-47d7-92c7-058ee97c3a74">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="78e99c51-e3d4-44f5-ad94-570a91745b2d">
+		<m_Name>HNSneak</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="7a90ba19-c680-4d9f-8898-47068cb87548">
+		<m_Name>bMoving</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+</animNode>

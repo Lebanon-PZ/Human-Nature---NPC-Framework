@@ -608,7 +608,11 @@ function Flee.update(body, rec, st, now)
     if st.calmSince == nil then st.calmSince = now return end
     if now - st.calmSince < Flee.CALM_MS then return end
     st.fleeing = false
-    st.hAway = nil -- (HN_Sound) fleeing took over from walking away from a sound
+    st.hAway, st.hWaitAt = nil, nil -- (HN_Sound) fleeing took over from walking away from a sound
+    if st.quiet then
+        st.quiet, st.quietUntil = nil, nil -- ... and from creeping
+        HN.tryOnce("flee.quiet", Body.setQuiet, body, false)
+    end
     st.calmSince = nil
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeTurn, st.fleePAt = nil, nil
