@@ -260,6 +260,13 @@ Built in v0.1.42 (stages 4 and 5 of the first plan, in one). First seen in game 
 
 ### Stage 6: voices and little sounds
 
+**Built in v0.1.74** (`HN_Voice.lua`, Joe's pick 2026-12-19), from the game's own player voice set (`media/scripts/generated/sounds/player/sounds_player_voice_*.txt`) and `IsoGameCharacter.Callout` in the 42.23 jar:
+- A grunt when a climb starts: `VoiceMaleClimbWindow` / `VoiceFemaleClimbWindow` through a window, `...JumpLow` over a low fence. Voice only: a player's climb voice is an animation sound, not a noise zombies hear. Hook: `Walk.onClimb`.
+- "Hey" when they notice you: the game's quiet callout, `...WhisperHey`, with a sneaking player's callout noise, 6 tiles. At most once in 20 s, never while fleeing. Hook: `Sense.onNotice`. A full shout ("ShoutHey", 30 tiles, what a standing player's callout makes) is Joe's call.
+- Their own pitch, 0.92 to 1.08, saved as `rec.vp`.
+- Not built: a scream when a zombie is on them. The player voice set has no scream short of pain and death clips; it waits for fighting, when survivors can be hurt.
+- The talk pipe (words over the head) waits for dialogue.
+
 - The voice pipe, pitch per survivor, grunt on climbing, "hey" on first seeing a player, scream when a zombie is on them, and the talk pipe (text over the head). Each with its noise from the table.
 - Test: send a survivor through a window: a grunt. Walk into their view: "hey" once, not again for 20 s. A zombie 2 tiles from them: a scream, and other zombies within 30 tiles come.
 

@@ -711,6 +711,8 @@ function Sense.update(body, rec, st, now, P)
             elseif byShape then what = " notices your shape against a light, " end
             note(P.obj[seen], Store.fullName(rec) .. what .. HN.round(math.sqrt(seenD2)) ..
                 " tiles away" .. how .. Sense.why(P.obj[seen], true))
+            -- (v0.1.74) "hey": HN_Voice sets this hook
+            if Sense.onNotice ~= nil then HN.tryOnce("sense.onNotice", Sense.onNotice, body, rec, st, P.obj[seen], now) end
         end
         return
     end

@@ -71,6 +71,7 @@ local Moods = require "HumanNature/HN_Moods"
 local Needs = require "HumanNature/HN_Needs"
 local Panic = require "HumanNature/HN_Panic"
 local Breath = require "HumanNature/HN_Breath"
+local Voice = require "HumanNature/HN_Voice"
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
 -- since v0.1.70, breath. Both plain math on the pace that check already found.
@@ -1248,6 +1249,17 @@ function RT.whoTest(player)
     RT.say(player, lines[#lines])
 end
 
+-- Voice self-test (v0.1.74, on command only): see Voice.selfTest.
+function RT.voiceTest(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local lines = HN.tryOnce("voice.selfTest", Voice.selfTest, RT.bodies[rec.id], rec, RT.walkState(rec.id))
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- Breath self-test (on command only): see Breath.selfTest.
 function RT.breathTest(player)
     local rec
@@ -1346,6 +1358,7 @@ HN.winded = function() return RT.winded(getSpecificPlayer(0)) end
 HN.breathTest = function() RT.breathTest(getSpecificPlayer(0)) end
 -- HumanNature.whoTest(): draws 100 scratch people and checks each set of traits.
 HN.whoTest = function() RT.whoTest(getSpecificPlayer(0)) end
+HN.voiceTest = function() RT.voiceTest(getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)
 

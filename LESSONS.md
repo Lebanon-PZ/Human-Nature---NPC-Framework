@@ -2089,3 +2089,23 @@ At 50 that's 1.5 - 0.5 = 1, so nothing changes. The further from 50, the bigger 
 
 **Try it.** Spawn a few survivors and run "Panic self-test" by each. The last line shows their own "x1.2 per zombie (nerve 30)" figure.
 
+---
+
+## 79. Listening for a moment that already happens (voices, v0.1.74)
+
+**What we built.** Survivors now have voices from the game's own player voice clips, the men's or the women's set. They grunt when they start climbing through a window or over a fence. When they notice you, they say a quiet "hey", the same callout a sneaking player makes, and zombies within 6 tiles hear it. Each survivor speaks at their own pitch, kept in their save, so a group doesn't sound like one person.
+
+**The idea: hooks at the moments that matter.** The sight code already has the exact moment a survivor notices you: it writes "notices you" to the console. The walk code already knows when a climb starts. So instead of new checks, each gets one line that calls a hook if something has set it:
+
+```lua
+if Sense.onNotice ~= nil then HN.tryOnce("sense.onNotice", Sense.onNotice, body, rec, st, P.obj[seen], now) end
+```
+
+The voice file sets `Sense.onNotice` and `Walk.onClimb`. Sight and walking don't need to know voices exist. The cost is nothing until the moment happens, and then two game calls.
+
+**What went wrong.** At first every voice test failed in the test harness, though the code was right. The harness loads a fresh copy of the walk and sight files for each test section. The voice file was kept from an earlier section, so it had set its hooks on the old copies. One line telling the harness to reload the voice file too fixed it. In the game every file loads once, so this was only a harness problem, but it's a good reminder that a hook is attached to one particular table.
+
+A second slip: a test that waited for a survivor to lose sight of you and notice you again passed for the wrong reason, because they never lost sight. The 20-second wait is now tested by calling the greeting directly at 0, 19.999 and 20 seconds.
+
+**Try it.** Spawn a survivor facing away, then walk round into their view: a quiet "hey". Send them through a window (test window, "Through the nearest window") and listen for the grunt.
+

@@ -281,7 +281,8 @@ local function makeZombie(x, y, z)
         end,
         getEmitter = function() return H.java("CharacterSoundEmitter", {
             playSoundImpl = function(_, name) bump("sound:" .. name); return 1 end,
-            playSound = function(_, name) bump("sound:" .. name); return 1 end }) end,
+            playSound = function(_, name) bump("sound:" .. name); return 1 end,
+            setPitch = function(_, id, p) bump("setPitch"); lastPitch = p end }) end,
         isFakeDead = function() return false end,
         addFootstepParametersIfNeeded = function() s.stepParams = (s.stepParams or 0) + 1 end,
         getID = function() bump("getID"); return s.id or 0 end,
@@ -499,6 +500,8 @@ end
 -- the game's "noise here" call: every call is written down, and, like the game, it
 -- fires the noise event before it returns
 soundLog = {}
+-- the game's sound list (v0.1.74: the voice self-test asks it)
+GameSounds = { getSound = function(name) if missingSound == name then return nil end return {} end }
 function addSound(src, x, y, z, radius, volume)
     soundLog[#soundLog + 1] = { src = src, x = x, y = y, z = z, r = radius, v = volume }
     fire("OnWorldSound", x, y, z, radius, volume, src)
@@ -518,6 +521,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Moods"] = nil
     package.loaded["HumanNature/HN_Panic"] = nil
     package.loaded["HumanNature/HN_Breath"] = nil
+    package.loaded["HumanNature/HN_Voice"] = nil
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     fire("OnInitGlobalModData", false)
@@ -6340,8 +6344,9 @@ local function section32()
     H.expect(HN.Checks.run == nil, "the run ends by itself")
     -- the list
     H.expect(H.count("==== RUN ALL CHECKS: start") == 1 and H.count("==== END OF CHECKS ====") == 1, "one start line and one end line")
-    H.expect(H.logged("==== RUN ALL CHECKS: 10 passed, 3 failed, 0 not run %(" .. r.name .. ", Human Nature "),
-        "the summary: 10 passed, 3 failed, nothing left out")
+    H.expect(H.logged("==== RUN ALL CHECKS: 11 passed, 3 failed, 0 not run %(" .. r.name .. ", Human Nature "),
+        "the summary: 11 passed, 3 failed, nothing left out")
+    H.expect(H.logged("PASS     voice self%-test: VOICE TEST: 3 of 3 OK"), "voice self-test: PASS (v0.1.74)")
     H.expect(H.logged("FAIL     who they are self%-test: WHO TEST: 0 of 7 OK"), "who they are (v0.1.72): this fake world has no trait lists, so it fails and says so")
     for _, stage in ipairs(Ch.STAGES) do
         H.expect(H.count("%u[%u ]+ +" .. stage:gsub("%-", "%%-") .. ": ") == 1, "one list line for '" .. stage .. "'")
@@ -6360,7 +6365,7 @@ local function section32()
     H.expect(H.logged("PASS     breath self%-test: BREATH TEST: 7 of 7 OK"), "breath self-test: PASS (v0.1.70)")
     H.expect(not H.logged("not built yet"), "nothing is listed as not built any more")
     H.expect(H.logged("sight test 1 ok") and H.logged("learn test 1 FAIL"), "each test's own lines are in the console too")
-    H.expect(H.logged("All checks: 10 passed, 3 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
+    H.expect(H.logged("All checks: 11 passed, 3 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
     -- the chase zombie started on the far side of the survivor, not between you
     H.expect(chaseZ ~= nil and d(chaseFrom[1], chaseFrom[2], px, py) > d(survivorAt[1], survivorAt[2], px, py) + 4,
         "chase test: they were turned away from you, so its zombie started beyond them")
@@ -6394,7 +6399,7 @@ local function section32()
     H.expect(H.logged("PASS     ears and eyes self%-test"), "and the checks after it still ran")
     H.expect(H.logged("NOT RUN  chase test: the survivor's body went away") and H.logged("NOT RUN  walking and doors: the survivor's body went away"),
         "the checks not done yet say NOT RUN and why")
-    H.expect(H.logged("RUN ALL CHECKS: 7 passed, 3 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
+    H.expect(H.logged("RUN ALL CHECKS: 8 passed, 3 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
 
     -- (review) a run that never finished (another test's error stopped the timers):
     -- after 5 minutes the button starts a new one
@@ -6962,6 +6967,81 @@ end
 do
     local ok36, err36 = pcall(section36)
     H.expect(ok36, "section 36 ran to the end (" .. tostring(err36) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 37. Voices (v0.1.74, sound-plan.md stage 6): a grunt on a climb, "hey" on
+-- noticing you, each survivor at their own pitch
+---------------------------------------------------------------------------
+local function section37()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    placePlayer(50.5, 30.5) -- behind them: not seen yet
+    HN = startSession()
+    local okReq, V = pcall(require, "HumanNature/HN_Voice")
+    H.expect(okReq and type(V) == "table", "voices: the module loads (" .. tostring(V) .. ")")
+    if not okReq then return end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    rec.female = false
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    st(body).fwd = { 0, 1 }
+    local s = HN.RT.walkState(rec.id)
+    seconds(3)
+    -- they notice you: "hey", the quiet callout, with its 6-tile noise
+    calls["sound:VoiceMaleWhisperHey"] = 0
+    soundLog = {}
+    H.clear()
+    placePlayer(50.5, 58.5)
+    seconds(4)
+    H.expect(H.logged("notices you") and count("sound:VoiceMaleWhisperHey") == 1, "noticed: they say hey, once, in the game's own voice clip")
+    local whisper = 0
+    for _, n in ipairs(soundLog) do if n.r == 6 then whisper = whisper + 1 end end
+    H.expect(whisper == 1, "and it makes the noise a sneaking player's callout makes: 6 tiles")
+    H.expect(rec.vp ~= nil and rec.vp >= 0.92 and rec.vp <= 1.08 and lastPitch == rec.vp, "their own pitch, saved, used for the clip (" .. tostring(rec.vp) .. ")")
+    -- lose you and notice you again within 20 s: no second hey
+    placePlayer(50.5, 30.5)
+    seconds(4)
+    placePlayer(50.5, 58.5)
+    seconds(4)
+    H.expect(count("sound:VoiceMaleWhisperHey") == 1, "noticed again within 20 s: quiet")
+    local g = {}
+    H.expect(V.greet(body, rec, g, nil, 1000) == true and V.greet(body, rec, g, nil, 20999) == false and V.greet(body, rec, g, nil, 21000) == true,
+        "the 20 s wait: hey at 0, quiet at 19.999 s, hey again at 20 s")
+    H.expect(V.greet(body, rec, { fleeing = true }, nil, 999999) == false, "fleeing: no hey")
+    H.expect(V.clipName({ id = "her", female = true }, "ClimbWindow") == "VoiceFemaleClimbWindow", "women use the game's female voice set")
+    -- the climb grunt: once when the climb starts
+    calls["sound:VoiceMaleClimbWindow"], calls["sound:VoiceMaleJumpLow"] = 0, 0
+    placePlayer(50.5, 30.5)
+    rec.goalX, rec.goalY, rec.goalZ = 50, 40, 0
+    st(body).state = "ClimbThroughWindowState"
+    seconds(3)
+    H.expect(count("sound:VoiceMaleClimbWindow") == 1, "climbing through a window: one grunt, not one a second")
+    st(body).state = nil
+    seconds(1)
+    st(body).state = "ClimbOverFenceState"
+    seconds(2)
+    H.expect(count("sound:VoiceMaleJumpLow") == 1, "over a low fence: the jump grunt")
+    st(body).state = nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    -- the self-test
+    H.clear()
+    placePlayer(50.5, 52.5)
+    HN.voiceTest()
+    H.expect(H.logged("VOICE TEST: 3 of 3 OK"), "voice self-test: 3 of 3 OK")
+    missingSound = "VoiceFemaleJumpLow"
+    local lines = V.selfTest(body, rec, s)
+    missingSound = nil
+    H.expect(string.find(lines[1], "voice test 1 FAIL: .*missing VoiceFemaleJumpLow") ~= nil, "a clip the game lacks: FAIL, and which (" .. lines[1] .. ")")
+    HN.removeAll()
+end
+do
+    local ok37, err37 = pcall(section37)
+    H.expect(ok37, "section 37 ran to the end (" .. tostring(err37) .. ")")
 end
 
 H.done()

@@ -2,7 +2,7 @@
 -- (or HumanNature.checkAll() in the Lua console) runs every self-test there is, one
 -- after another, on one survivor, then prints one pass/fail list to the console:
 --
---   ==== RUN ALL CHECKS: 13 passed, 0 failed, 0 not run (Mara Hale, Human Nature 0.1.72) ====
+--   ==== RUN ALL CHECKS: 14 passed, 0 failed, 0 not run (Mara Hale, Human Nature 0.1.74) ====
 --   PASS     sight self-test: SIGHT TEST: 14 of 14 OK
 --   ...
 --   ==== END OF CHECKS ====
@@ -25,6 +25,7 @@
 --   7. needs self-test       (Needs.selfTest, v0.1.68): hunger, thirst, tiredness
 --   8. panic self-test       (Panic.selfTest, v0.1.69)
 --   9. breath self-test      (Breath.selfTest, v0.1.70)
+--      voice self-test       (Voice.selfTest, v0.1.74)
 --  10. chase test, 12 s      (Chase.testStart), the survivor turned away from you so
 --                            the zombie starts on the far side
 --  11. noise test, 12 s      (Sound.testStart)
@@ -61,6 +62,7 @@ local Learn = require "HumanNature/HN_Learn"
 local Needs = require "HumanNature/HN_Needs"
 local Panic = require "HumanNature/HN_Panic"
 local Breath = require "HumanNature/HN_Breath"
+local Voice = require "HumanNature/HN_Voice"
 local RT = require "HumanNature/HN_Runtime"
 
 local Checks = {}
@@ -80,7 +82,7 @@ Checks.STALE_MS = 300000    -- a run still not finished after 5 real minutes has
 
 -- The checks, in the order they run and are listed.
 Checks.STAGES = { "game data", "who they are self-test", "sight self-test", "zombie self-test", "hearing self-test",
-                  "learning self-test", "ears and eyes self-test", "needs self-test", "panic self-test", "breath self-test", "chase test", "noise test",
+                  "learning self-test", "ears and eyes self-test", "needs self-test", "panic self-test", "breath self-test", "voice self-test", "chase test", "noise test",
                   "walking and doors" }
 
 Checks.run = nil -- the running checks, or nil
@@ -388,6 +390,7 @@ local function quick(r)
     selfTest(r, "needs self-test", "needs.selfTest", Needs.selfTest, body, rec, st)
     selfTest(r, "panic self-test", "panic.selfTest", Panic.selfTest, body, rec, st, Flee)
     selfTest(r, "breath self-test", "breath.selfTest", Breath.selfTest, body, rec, st)
+    selfTest(r, "voice self-test", "voice.selfTest", Voice.selfTest, body, rec, st)
     later(r, 1, chaseStart)
 end
 

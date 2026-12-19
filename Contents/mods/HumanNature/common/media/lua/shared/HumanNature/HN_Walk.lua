@@ -737,6 +737,8 @@ local function climbing(body, rec, st)
         st.climbing = state
         HN.dlog(Store.fullName(rec) .. " is climbing (" .. state .. ", outcome " ..
             tostring(body:getVariableString(var)) .. ")")
+        -- (v0.1.74) the effort grunt: HN_Voice sets this hook
+        if Walk.onClimb ~= nil then HN.tryOnce("walk.onClimb", Walk.onClimb, body, rec, st, state) end
     end
     return true
 end
