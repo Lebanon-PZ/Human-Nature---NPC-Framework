@@ -30,6 +30,19 @@
 --    and setXPToLevel(perk, n) sets XP to getTotalXpForLevel(n)
 --    (IsoGameCharacter$XP.AddXP and setXPToLevel).
 --
+-- Review, v0.1.57: with some 300 mods in a game, one mod's skill must not be able to
+-- break the others, and nothing that is not a real number may reach the save.
+--  * The list is read one entry at a time, each on its own: an entry that throws is
+--    left out and counted, and the rest are still read.
+--  * Level costs are checked: ten real numbers, each above 0 and above the one
+--    before. Anything else (a call that throws, costs of 0, costs that go down) and
+--    that one skill is level 0 and takes no XP, with one console line naming it.
+--    Costs of 0 would otherwise have made everyone level 10 in it.
+--  * Each skill has its own "costs can't be read" mark. Before, the first skill
+--    that failed switched cost reading off for every skill used after it.
+--  * XP that is not a real number (0/0 from a sum gone wrong, in a later system) adds
+--    nothing. XP in a save that is not a real number, or is below 0, reads as 0.
+--
 -- Call rates:
 --  * Skills.readList: once per world load (OnGameStart, from HN_Runtime), because the
 --    list can't change in play. 4 to 6 game calls per entry in the list.
@@ -61,6 +74,38 @@ Skills.ready = false    -- the list was read this session
 local levels = {}       -- record id -> { skill id -> level } (this session only, never saved)
 local listeners = {}
 
+-- A real number: not nil, not text, not 0/0, not endless (for both of those,
+-- v - v is not 0; no math.huge needed).
+local function real(v)
+    return type(v) == "number" and v - v == 0
+end
+
+-- A name from the game, or the fallback when it gives none.
+local function nameOr(v, fallback)
+    if v == nil then return fallback end
+    v = tostring(v)
+    if v == "" then return fallback end
+    return v
+end
+
+-- One entry of the game's list: a table for a skill, false for a group heading.
+local function readEntry(perk, none)
+    local parent = perk:getParent()
+    if parent == nil or parent == none then return false end
+    local id = tostring(perk:getId())
+    local group = tostring(parent:getId())
+    return {
+        id = id,
+        name = nameOr(perk:getName(), id),
+        group = group,
+        groupName = nameOr(parent:getName(), group),
+        passive = perk:isPassiv() == true,
+        mod = perk:isCustom() == true,
+        perk = perk,
+        cost = nil,     -- read on first use
+    }
+end
+
 local function byGroupThenName(a, b)
     if a.groupName ~= b.groupName then return a.groupName < b.groupName end
     return a.name < b.name
@@ -73,29 +118,26 @@ function Skills.readList()
     local none = Perks.None
     local all = PerkFactory.PerkList
     local modNames = {}
+    local skipped = 0
     for i = 0, all:size() - 1 do
-        local perk = all:get(i)
-        local parent = perk:getParent()
-        if parent ~= nil and parent ~= none then
-            local e = {
-                id = tostring(perk:getId()),
-                name = tostring(perk:getName()),
-                group = tostring(parent:getId()),
-                groupName = tostring(parent:getName()),
-                passive = perk:isPassiv() == true,
-                mod = perk:isCustom() == true,
-                perk = perk,
-                cost = nil,     -- read on first use
-            }
-            if Skills.byId[e.id] == nil then
-                Skills.byId[e.id] = e
-                Skills.list[#Skills.list + 1] = e
-                if e.mod then
-                    Skills.modCount = Skills.modCount + 1
-                    modNames[#modNames + 1] = e.name
-                end
+        -- each entry on its own: one that throws must not lose the others
+        local ok, e = pcall(readEntry, all:get(i), none)
+        if not ok then
+            skipped = skipped + 1
+        elseif e ~= false and Skills.byId[e.id] == nil then
+            Skills.byId[e.id] = e
+            Skills.list[#Skills.list + 1] = e
+            if e.mod then
+                Skills.modCount = Skills.modCount + 1
+                modNames[#modNames + 1] = e.name
             end
         end
+    end
+    if skipped > 0 then
+        local word = "entries"
+        if skipped == 1 then word = "entry" end
+        HN.log(skipped .. " " .. word .. " in the game's skill list could not be read and " ..
+            "were left out (a skill from a mod, most likely)")
     end
     table.sort(Skills.list, byGroupThenName)
     Skills.ready = true
@@ -105,22 +147,40 @@ function Skills.readList()
     return #Skills.list
 end
 
+-- Ten game calls, for one skill. Throws if the game does.
+local function readCosts(perk)
+    local t = {}
+    for n = 1, Skills.MAX_LEVEL do t[n] = perk:getTotalXpForLevel(n) end
+    return t
+end
+
+-- Ten real numbers, each above 0 and above the one before.
+local function costsMakeSense(t)
+    local last = 0
+    for n = 1, Skills.MAX_LEVEL do
+        local v = t[n]
+        if not real(v) or v <= last then return false end
+        last = v
+    end
+    return true
+end
+
 -- The total XP for levels 1 to 10, read from the game the first time a skill is used.
--- nil for a skill the game doesn't list, or if the costs could not be read.
+-- nil for a skill the game doesn't list, or if its costs can't be read or make no
+-- sense: that skill is then level 0 for the session, said once by name. Each skill
+-- on its own: one mod's bad skill doesn't touch the others.
 function Skills.costs(id)
     local e = Skills.byId[id]
     if e == nil then return nil end
     if e.cost == nil then
-        local perk = e.perk
-        local c = HN.tryOnce("skills.cost", function()
-            local t = {}
-            for n = 1, Skills.MAX_LEVEL do t[n] = perk:getTotalXpForLevel(n) end
-            return t
-        end)
-        if c == nil then
-            e.cost = false
-        else
+        local ok, c = pcall(readCosts, e.perk)
+        if ok and costsMakeSense(c) then
             e.cost = c
+        else
+            e.cost = false
+            local why = "its level costs make no sense"
+            if not ok then why = "its level costs can't be read" end
+            HN.log(e.name .. ": " .. why .. "; it stays at level 0 this session")
         end
     end
     if e.cost == false then return nil end
@@ -138,7 +198,7 @@ local function xpOf(rec, id)
     local sk = rec.sk
     if sk == nil then return 0 end
     local v = sk[id]
-    if type(v) ~= "number" then return 0 end
+    if not real(v) or v < 0 then return 0 end -- (a broken value in a save reads as none)
     return v
 end
 
@@ -173,7 +233,7 @@ end
 -- The only way XP goes in. Returns the XP that landed (0 if none) and the level.
 -- why: a short word for logs and later systems ("debug", "barricade" ...).
 function Skills.add(rec, id, xp, why)
-    if rec == nil or type(xp) ~= "number" or xp <= 0 then return 0, nil end
+    if rec == nil or type(xp) ~= "number" or xp ~= xp or xp <= 0 then return 0, nil end
     local cost = Skills.costs(id)
     if cost == nil then return 0, nil end
     local before = Skills.level(rec, id) -- (before the XP is written: the cache may be empty)
@@ -267,7 +327,10 @@ function Skills.kept(rec)
     local out = {}
     if rec.sk == nil then return out end
     for id, v in pairs(rec.sk) do
-        if Skills.byId[id] == nil then out[#out + 1] = { id = id, xp = v } end
+        if Skills.byId[id] == nil then
+            if not real(v) then v = 0 end
+            out[#out + 1] = { id = tostring(id), xp = v }
+        end
     end
     table.sort(out, function(a, b) return a.id < b.id end)
     return out

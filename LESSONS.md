@@ -1708,3 +1708,31 @@ end
 **What went wrong.** My first `Skills.add` asked "what level were they before?" one line too late, after the new XP was already written. If nobody had asked about that survivor yet this session, the "before" answer was worked out from the new XP, matched the "after", and the level-up line never printed. The tests missed it at first, because every test survivor had already been asked about. Breaking the code on purpose showed the gap; a new test now starts with a survivor nobody has asked about. Lesson: a kept answer has to be read before the thing it is based on changes.
 
 **Try it.** Stand near a survivor, press K, click Carpentry, press "+1 level" three times. Then save, quit, load: still Carpentry 3. In the Lua console, `HumanNature.skillUp("Carpentry")` does the same, and `HumanNature.skills()` prints the whole list.
+
+---
+
+## 62. One bad apple: reading other mods' data safely (skills review, v0.1.57)
+
+**What we did.** Read the new skills code as a stranger, asking one question: with 300 mods loaded, what can one of them break? Five gaps, all the same kind: something from outside was trusted.
+
+**The idea: a guard as wide as one thing, no wider.** The level costs of every skill were read behind one shared guard. Our guard switches a call off for the session after its first failure, which is right for *our* calls. But here the failure belongs to one skill. So the first mod skill with unreadable costs would have switched cost reading off for every skill used after it, the game's own included. Now each skill carries its own mark:
+
+```lua
+local ok, c = pcall(readCosts, e.perk)
+if ok and costsMakeSense(c) then
+    e.cost = c
+else
+    e.cost = false
+    HN.log(e.name .. ": " .. why .. "; it stays at level 0 this session")
+end
+```
+
+The same for the list itself: each entry is read on its own, so one that throws is left out and counted, and the other forty are still there.
+
+**The idea: check what you are handed.** "Level = how many costs the XP has passed" is fine until a mod's skill costs 0 per level. Then 0 XP has passed all ten and everyone is level 10. `costsMakeSense` wants ten real numbers, each above 0 and above the last.
+
+**The idea: not-a-number is contagious.** `0/0` in Lua is a number that is not equal to anything, itself included. It slips past `xp <= 0` (every compare with it is false), and once added to saved XP the total is not-a-number for good. One test catches both it and "endless": `v - v == 0` is false for each.
+
+**What went wrong.** My own test expected the wrong top total for Axe, and the code was right. When a new test fails after the fix, check the test's sums before the code.
+
+**Try it.** In the Lua console: `local n = 0/0; print(n == n, n <= 0, n > 0)`. Three times false.

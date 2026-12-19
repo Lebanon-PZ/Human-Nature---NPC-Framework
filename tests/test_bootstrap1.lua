@@ -474,6 +474,7 @@ perkList = {
     headPassive, makePerk("Fitness", "Fitness", headPassive, { 1500, 3000, 6000, 9000, 18000, 30000, 60000, 90000, 120000, 150000 }, true),
 }
 -- a skill another mod adds (CustomPerks.init marks it custom)
+makeTestPerk, testHeadCraft = makePerk, headCraft -- (for section 26)
 modPerk = makePerk("Spearfishing", "Spear Fishing", headCraft, { 100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600, 51200 }, false, true)
 PerkFactory = { PerkList = H.java("ArrayList", {
     size = function() return #perkList end,
@@ -5386,6 +5387,100 @@ end
 do
     local ok25, err25 = pcall(section25)
     H.expect(ok25, "section 25 ran to the end (" .. tostring(err25) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 26. Skills review (v0.1.57): a bad value or one bad skill from a mod must not
+-- break the rest
+---------------------------------------------------------------------------
+local function section26()
+    live = {}
+    placePlayer(50.5, 110.5)
+    local good = { 100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600, 51200 }
+    -- a mod's skill whose costs can't be read (the call throws)
+    local broken = H.java("PerkFactory$Perk", {
+        getId = function() return "Broken" end, getName = function() return "Broken Skill" end,
+        getParent = function() return testHeadCraft end, isPassiv = function() return false end,
+        isCustom = function() return true end,
+    })
+    -- one whose entry can't be read at all (no name method)
+    local unreadable = H.java("PerkFactory$Perk", {
+        getId = function() return "Unreadable" end, getParent = function() return testHeadCraft end,
+    })
+    local zero = makeTestPerk("Zero", "Zero Cost", testHeadCraft, { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, false, true)
+    local down = makeTestPerk("Down", "Going Down", testHeadCraft, { 100, 50, -200, 10, 10, 10, 10, 10, 10, 10 }, false, true)
+    local noName = makeTestPerk("NoName", nil, testHeadCraft, good, false, true)
+    local late = makeTestPerk("Late", "Late Skill", testHeadCraft, good, false, true)
+    local n0 = #perkList
+    perkList[n0 + 1] = unreadable
+    perkList[n0 + 2] = broken
+    perkList[n0 + 3] = zero
+    perkList[n0 + 4] = down
+    perkList[n0 + 5] = noName
+    perkList[n0 + 6] = late
+    H.clear()
+    HN = startSession()
+    local Sk = HN.Skills
+    local rec = { id = "r26", first = "Bea", last = "Fox" }
+
+    -- one entry that can't be read: left out, said once, the rest still there
+    H.expect(not H.logged("skills%.readList failed") and Sk.byId.Woodwork ~= nil and Sk.byId.Late ~= nil,
+        "review: one unreadable entry doesn't lose the whole skill list")
+    H.expect(Sk.byId.Unreadable == nil and H.count("1 entr[a-z]* in the game's skill list could not be read") == 1,
+        "review: ... it is left out and said once")
+    H.expect(Sk.byId.NoName ~= nil and Sk.byId.NoName.name == "NoName", "review: a skill with no name on screen goes by its id")
+
+    -- a skill whose costs throw: level 0, said once; a skill first used after it is fine
+    H.clear()
+    H.expect(Sk.level(rec, "Broken") == 0 and Sk.add(rec, "Broken", 500) == 0, "review: a skill with unreadable costs is level 0 and takes no XP")
+    Sk.level(rec, "Broken"); Sk.add(rec, "Broken", 5)
+    H.expect(H.count("Broken Skill") == 1, "review: ... said once, by name (" .. H.count("Broken Skill") .. ")")
+    local landed, lv = Sk.add(rec, "Late", 100)
+    H.expect(landed == 100 and lv == 1, "review: ... and it doesn't switch off the skills used after it")
+    H.expect(Sk.level(rec, "Woodwork") == 0 and Sk.add(rec, "Woodwork", 75) == 75 and Sk.level(rec, "Woodwork") == 1,
+        "review: the game's own skills still work after a mod's bad one")
+
+    -- costs that make no sense: not level 10 for free
+    H.clear()
+    H.expect(Sk.level(rec, "Zero") == 0 and Sk.add(rec, "Zero", 10) == 0, "review: a skill that costs nothing is not level 10 for free")
+    H.expect(Sk.level(rec, "Down") == 0 and Sk.add(rec, "Down", 10) == 0, "review: costs that go down are refused")
+    H.expect(H.count("Zero Cost") == 1 and H.count("Going Down") == 1, "review: ... each said once, by name")
+
+    -- a value that is not a real number never gets into the save
+    local nan = 0 / 0
+    Sk.add(rec, "Axe", 40)
+    landed = Sk.add(rec, "Axe", nan)
+    H.expect(landed == 0 and rec.sk.Axe == 40, "review: a not-a-number XP adds nothing (" .. tostring(rec.sk.Axe) .. ")")
+    landed, lv = Sk.add(rec, "Axe", math.huge)
+    H.expect(rec.sk.Axe == 21850 and lv == 10, "review: endless XP stops at the top (" .. tostring(rec.sk.Axe) .. ")")
+    -- ... and one already in a save reads as none
+    local bad = { id = "bad26", first = "Cy", last = "Roe", sk = { Axe = nan, Woodwork = -50 } }
+    H.expect(Sk.level(bad, "Axe") == 0 and Sk.level(bad, "Woodwork") == 0, "review: a broken or negative XP in a save reads as level 0")
+    landed, lv = Sk.add(bad, "Axe", 50)
+    H.expect(landed == 50 and bad.sk.Axe == 50 and lv == 1, "review: ... and the next gain starts it again from 0")
+    landed = Sk.add(bad, "Woodwork", 75)
+    H.expect(landed == 75 and bad.sk.Woodwork == 75, "review: ... the same for a negative one")
+
+    -- the list could not be read at all: the commands say so
+    for i = #perkList, n0 + 1, -1 do perkList[i] = nil end
+    local pf = PerkFactory
+    PerkFactory = nil
+    H.clear()
+    HN = startSession()
+    local r = { id = HN.Store.newId() }
+    HN.Look.newLook(r); HN.Look.newName(r)
+    r.x, r.y, r.z = 50, 108, 0
+    HN.Store.add(r)
+    HN.RT.buildBody(r, true)
+    H.clear()
+    HN.skills()
+    H.expect(H.logged("skill list could not be read"), "review: with no list, the skills command says why it is empty")
+    PerkFactory = pf
+    HN.removeAll()
+end
+do
+    local ok26, err26 = pcall(section26)
+    H.expect(ok26, "section 26 ran to the end (" .. tostring(err26) .. ")")
 end
 
 H.done()

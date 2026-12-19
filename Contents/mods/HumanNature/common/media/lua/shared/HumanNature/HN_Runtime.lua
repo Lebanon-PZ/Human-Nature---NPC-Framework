@@ -956,6 +956,10 @@ function RT.skillsList(player)
     local rec
     rec, player = nearestRec(player)
     if rec == nil then return end
+    if not Skills.ready or #Skills.list == 0 then
+        RT.say(player, "Human Nature: the game's skill list could not be read (see the console at game start)")
+        return
+    end
     local rows = Skills.rows(rec)
     HN.log("skills of " .. Store.fullName(rec) .. " (" .. #rows .. "):")
     local group = nil
