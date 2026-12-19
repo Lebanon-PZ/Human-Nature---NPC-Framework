@@ -39,7 +39,7 @@
 -- watchdog pass (~1/s) for 12 s: 3 to 7 engine calls a step. One test at a time.
 
 --
--- v0.1.32 to v0.1.35, step 1 of chasing-plan.md: zombies notice survivors and follow them.
+-- v0.1.32 to v0.1.36, step 1 of chasing-plan.md: zombies notice survivors and follow them.
 -- They never hurt them yet (bites wait until survivors can fight back).
 --  * Notice: a zombie on the survivor's floor, within that zombie's own sight (see
 --    "Zombie sight" below: 10 to 20 tiles). Within 3 tiles from any side; further
@@ -85,13 +85,16 @@
 -- 17 s, 10 s and half a second. Settings 5 (Random) and 6 (Random between Normal and
 -- None) roll per zombie into a hidden field, so, as with sight, each zombie gets a
 -- steady memory of our own from its id number.
---  * "Senses them" on our side, once every 2 s: within its own sight (or within 15
---    tiles of a running or sprinting survivor) and a clear line. So a survivor past
+--  * "Senses them" on our side, once every 2 s: within its own sight and in front
+--    of it (or within 3 tiles, or within 15 tiles of a running or sprinting
+--    survivor, from any side) and a clear line. So a survivor past
 --    a zombie's sight is forgotten in time, however clear the line.
 --  * A hard stop on top (v0.1.35, Joe's call): a zombie more than 80 tiles from its
 --    survivor in a straight line is let go at once, whatever its senses and memory
 --    say. The game has no such rule; it is our safety net, so that no zombie can
 --    stay locked on a survivor for good. Plain math on numbers already read.
+--  * A pause doesn't count (v0.1.36): if no pass ran for over 3 s, that time is
+--    added back, so zombies don't all forget the moment a long pause ends.
 --  * We count real seconds; the game counts game time, which runs faster when the
 --    player speeds the game up. Close enough for now.
 --  * Not built yet (Joe): a survivor's skills, and crouching behind something low,
@@ -108,7 +111,7 @@
 --    (4 engine calls). They change slowly.
 --  * Follow: per chasing zombie every 2 s (a survivor moves 2 to 12 tiles in that
 --    time; the zombie corrects as it goes): about 9 engine calls, one of them a line
---    check (skipped when the survivor is past its senses). 40 chasing at most, so about 20 zombies handled a second in the worst case.
+--    check (skipped when the survivor is past its senses or behind its back). 40 chasing at most, so about 20 zombies handled a second in the worst case.
 --  * With no zombie near any survivor: the per-survivor math only. No allocation
 --    after load.
 
@@ -142,6 +145,7 @@ Chase.PER_PASS = 20         -- notice line checks per watchdog pass, everyone to
 Chase.PUSH_MOVE = 0.3       -- moved less than this since the last pointing ...
 Chase.PUSH_DIST = 2         -- ... and still this far off: push it into the route finder
 Chase.REACH = 1             -- this close it has arrived: not pointed
+Chase.PAUSE_MS = 3000       -- no pass for this long (pause, long hitch): memory doesn't count it
 local SLACK = 100           -- ms; so "every 2 s" lands on every 2nd watchdog pass
 
 Chase.TEST_DIST = 8         -- the test zombie starts this many tiles in front
@@ -273,6 +277,7 @@ local slotOf = {}                   -- zombie -> its slot (so "already chasing?"
 local total = 0
 local budget = 0                    -- notice line checks left this pass
 local turn = 0                      -- hands out odd and even starts (staggering)
+local lastUpdate = nil              -- time of the last Chase.update (to spot a pause)
 local nI, nD = {}, {}               -- reused: the nearest few zombies for one notice
 
 function Chase.total() return total end
@@ -425,12 +430,19 @@ function Chase.notice(body, rec, st, now)
     local r2, sure2 = far * far, sure * sure
     local testZombie = nil
     if Chase.test ~= nil then testZombie = Chase.test.zombie end
+    -- Every other check looks past the zombies tried last time (v0.1.36). Without
+    -- this, three near zombies that can never notice (backs turned, behind a wall,
+    -- after a player) would be tried for ever and one further off never would.
+    local sweep = st.cSweep == true
+    st.cSweep = not sweep
+    local floor2 = 0
+    if sweep and st.cFloor2 ~= nil then floor2 = st.cFloor2 end
     local n, want = 0, Chase.PER_NOTICE
     for i = 1, zn do
         if zz[i] == z then
             local dx, dy = x - zx[i], y - zy[i]
             local d2 = dx * dx + dy * dy
-            if d2 <= r2 and (n < want or d2 < nD[n]) and slotOf[zo[i]] == nil and zo[i] ~= testZombie then
+            if d2 <= r2 and d2 > floor2 and (n < want or d2 < nD[n]) and slotOf[zo[i]] == nil and zo[i] ~= testZombie then
                 local inSight = true
                 if sightRandom and d2 > sure2 then
                     -- each zombie has a sight of its own: is this one's long enough?
@@ -457,6 +469,7 @@ function Chase.notice(body, rec, st, now)
         if room <= 0 or total >= Chase.MAX then return end
         if budget <= 0 then
             st.cNoticeAt = now -- no line checks left this pass: first in line next pass
+            st.cSweep = sweep  -- ... with the same zombies
             return
         end
         local i = nI[c]
@@ -476,6 +489,13 @@ function Chase.notice(body, rec, st, now)
             end
         end
     end
+    -- where the next look past these starts: beyond the furthest one tried, or from
+    -- the nearest again once there was nothing more out there
+    if n == want then
+        if sweep or st.cFloor2 == nil then st.cFloor2 = nD[n] end
+    elseif sweep then
+        st.cFloor2 = nil
+    end
 end
 
 -- Once per watchdog pass. Gives the pass its line-check budget, then looks after
@@ -484,8 +504,19 @@ end
 -- state (for "are they running?"). With nobody chasing: one compare.
 function Chase.update(now, bodies, states)
     budget = Chase.PER_PASS
+    local idle = 0
+    if lastUpdate ~= nil then idle = now - lastUpdate end
+    lastUpdate = now
     if total == 0 then return end
+    if idle > Chase.PAUSE_MS then
+        -- The game was paused (we count real time, and it kept running). Without this
+        -- every zombie would forget its survivor the moment a long pause ends.
+        for s = 1, Chase.MAX do
+            if cZ[s] ~= nil then cSeen[s] = cSeen[s] + idle end
+        end
+    end
     Chase.world(now)
+    local near2, loud2 = Chase.NEAR * Chase.NEAR, Chase.LOUD * Chase.LOUD
     local reach2 = Chase.REACH * Chase.REACH
     local pushD2 = Chase.PUSH_DIST * Chase.PUSH_DIST
     local pushM2 = Chase.PUSH_MOVE * Chase.PUSH_MOVE
@@ -508,12 +539,23 @@ function Chase.update(now, bodies, states)
                 local st = nil
                 if states ~= nil then st = states[cId[s]] end
                 local sense = sightR[cKind[s]] * Chase.stealth(body, Store.get(cId[s]), st)
-                if st ~= nil and (st.fleePace or 0) >= 1 and sense < Chase.LOUD then sense = Chase.LOUD end
+                local running = st ~= nil and (st.fleePace or 0) >= 1
+                if running and sense < Chase.LOUD then sense = Chase.LOUD end
                 if sense < Chase.NEAR then sense = Chase.NEAR end
                 local gap2 = HN.dist2(zx, zy, bx, by)
-                if gap2 <= sense * sense and body:CanSee(zombie) == true then
-                    cSeen[s] = now
-                    cLX[s], cLY[s], cLZ[s] = bx, by, body:getZ()
+                if gap2 <= sense * sense then
+                    -- the same rule as for noticing: close by or heard from any side,
+                    -- otherwise the survivor must be in front of it (v0.1.36)
+                    local ok = gap2 <= near2 or (running and gap2 <= loud2)
+                    if not ok then
+                        local fx = zombie:getDotWithForwardDirection(zx + 1, zy)
+                        local fy = zombie:getDotWithForwardDirection(zx, zy + 1)
+                        ok = Flee.inFront(bx - zx, by - zy, fx, fy) > 0
+                    end
+                    if ok and body:CanSee(zombie) == true then
+                        cSeen[s] = now
+                        cLX[s], cLY[s], cLZ[s] = bx, by, body:getZ()
+                    end
                 end
                 if gap2 > Chase.LOSE_DIST * Chase.LOSE_DIST then
                     drop(s, "too far") -- the safety net: never locked on for good
@@ -535,6 +577,8 @@ function Chase.update(now, bodies, states)
                         else
                             cX[s] = nil
                         end
+                    else
+                        cX[s] = nil -- arrived and waiting: standing still here is no reason for a push later
                     end
                 end
             end
@@ -549,6 +593,7 @@ function Chase.reset()
     slotOf = {}
     total = 0
     worldAt = nil -- read the Sight setting and the sky again
+    lastUpdate = nil
 end
 
 return Chase

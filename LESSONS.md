@@ -1102,3 +1102,28 @@ It is checked first, and it uses a number we had already worked out, so it costs
 **Why no square root.** `gap2` is the distance squared. Comparing it with 80 x 80 gives the same answer as comparing the distance with 80, without the slower square-root sum. You will see `dist2` all over the mod for this reason.
 
 **Try it.** Open `HN_Chase.lua`, find `Chase.LOSE_DIST = 80`, and think about what 15 would do: zombies with Eagle sight would notice at 20 tiles and be dropped the same moment.
+
+## 41. Reading your own code looking for trouble (v0.1.36)
+
+**What we built.** Nothing new. You asked for a second look at the zombie sight rules, and it found four real problems. All four passed every check we had, because the checks only asked the questions I had thought of.
+
+**1. The front of the queue never moved.** Each look tried the three nearest zombies. If those three could never notice (backs turned, behind a wall), they were tried again and again, and a fourth zombie in plain view behind them was never asked. Now every other look starts past the ones tried last time:
+
+```lua
+local sweep = st.cSweep == true
+st.cSweep = not sweep
+local floor2 = 0
+if sweep and st.cFloor2 ~= nil then floor2 = st.cFloor2 end
+```
+
+`st.cSweep` flips between true and false on each look: one look for the nearest, one for the next ones out. Whenever you take "the first few" of a list, ask what happens to the rest.
+
+**2. The clock kept running while the game was paused.** We count real seconds. Pause for a minute, and on return every zombie had "not seen her for a minute" and forgot at once. Now a long gap between passes is added back.
+
+**3. Two rules for the same thing.** To notice a survivor, a zombie had to face them. To keep sensing them while following, it didn't. Same question, two answers. Now both use one rule.
+
+**4. Old notes left lying about.** A zombie waiting at the last spot kept the note of where it stood at its last pointing. When it saw the survivor again, the mod read that stale note as "it hasn't moved" and gave it a push it didn't need. Now the note is wiped while it waits.
+
+**The habit.** For each rule, ask: what if this runs for ever? What if time jumps? Is the same question answered somewhere else, differently? What does this value hold after a long wait? Those four questions found all four.
+
+**Try it.** Pause the game for half a minute while a zombie is after a survivor who is out of its sight. On return the console should not say `it forgot them` straight away.

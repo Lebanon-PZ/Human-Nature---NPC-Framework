@@ -2746,7 +2746,7 @@ end)();
     SandboxVars.ZombieLore = { Sight = 3 }
     z = zed(0, -8)
     pass(due(), T)
-    st(z).y = 36.5
+    st(z).y = 36.5; st(z).fwd = { 0, -1 } -- 14 tiles off, its back turned
     local running = { [rec.id] = { fleePace = 1 } }
     for t = 1000, 31000, 2000 do C.update(T + t, bodies, running) end
     H.expect(C.total() == 1, "Poor sight, 14 tiles, survivor running: it keeps hearing them")
@@ -2852,10 +2852,71 @@ end)();
     local s5 = due()
     pass(s5, T)
     H.expect(count("CanSee") == 1 and C.total() == 1 and s5.cNoticeAt == T, "line checks used up: the rest waits, and is first in line next pass")
+    H.expect(s5.cSweep ~= true, "... looking at the same zombies again, not past them")
     calls.CanSee = 0
     pass(s5, T + 1000)
     H.expect(C.total() == 2, "next pass: the second zombie notices")
     C.PER_PASS = 20
+
+    -- three near zombies that can't notice must not shut out one further off (v0.1.36)
+    fresh()
+    for i = 1, 3 do st(zed(i - 2, -5)).fwd = { 0, -1 } end -- backs turned
+    z = zed(0, -12)
+    local s6 = due()
+    pass(s6, T)
+    H.expect(C.total() == 0, "three zombies with their backs turned are tried first: nobody notices")
+    pass(s6, T + 2000)
+    H.expect(C.total() == 1 and C.isChasing(z), "the next check looks past them: the one further off notices")
+    -- ... and the near ones are still tried again, every other check
+    fresh()
+    local back = {}
+    for i = 1, 3 do back[i] = zed(i - 2, -5); st(back[i]).fwd = { 0, -1 } end
+    for i = 1, 3 do st(zed(i - 2, -12)).fwd = { 0, -1 } end
+    local s7 = due()
+    pass(s7, T); pass(s7, T + 2000)
+    st(back[2]).fwd = { 0, 1 } -- one of the near ones turns round
+    pass(s7, T + 4000)
+    H.expect(C.total() == 1 and C.isChasing(back[2]), "a near zombie that turns round is noticed on the next check of the near ones")
+    -- a pause: memory doesn't count it (v0.1.36)
+    fresh()
+    z = zed(0, -8)
+    pass(due(), T)
+    sightBlocked = true
+    C.update(T + 1000, bodies)
+    C.update(T + 61000, bodies) -- a minute with no pass at all
+    H.expect(C.total() == 1, "a one-minute pause with the survivor out of sight: not forgotten the moment it ends")
+    for t2 = 63000, 75000, 2000 do C.update(T + t2, bodies) end
+    H.expect(C.total() == 1, "15 s of play out of sight in all: still remembered")
+    C.update(T + 77000, bodies); C.update(T + 79000, bodies)
+    H.expect(C.total() == 0, "then forgotten as usual")
+    -- following: a survivor behind its back is not sensed (v0.1.36)
+    fresh()
+    z = zed(0, -8)
+    pass(due(), T)
+    st(z).fwd = { 0, -1 }
+    calls.CanSee = 0
+    for t2 = 1000, 15000, 2000 do C.update(T + t2, bodies) end
+    H.expect(C.total() == 1 and count("CanSee") == 0, "chasing zombie turned away, 8 tiles: it doesn't sense them (no line check spent)")
+    C.update(T + 17000, bodies)
+    H.expect(C.total() == 0, "and forgets them in time, clear line or not")
+    fresh()
+    z = zed(0, -2.5)
+    pass(due(), T)
+    st(z).fwd = { 0, -1 }
+    for t2 = 1000, 31000, 2000 do C.update(T + t2, bodies) end
+    H.expect(C.total() == 1, "but within 3 tiles it senses them from any side")
+    -- waiting at the last spot is no reason for a push later (v0.1.36)
+    fresh()
+    z = zed(0, -1.2)
+    pass(due(), T)
+    C.update(T + 1000, bodies)
+    H.expect(count("pathToSound") == 1, "(pointed from 1.2 tiles)")
+    st(z).y = 49.55; st(body).y = 62.5; sightBlocked = true
+    C.update(T + 3000, bodies)
+    sightBlocked = false
+    C.update(T + 5000, bodies)
+    H.expect(count("pathToSound") == 2 and st(z).sound[2] == 62 and st(z).vars.bPathfind ~= true,
+        "a zombie that waited at the last spot and then sees them again is pointed plainly, not pushed")
 
     -- the chase test's own zombie is not taken
     fresh()
