@@ -7075,4 +7075,120 @@ do
     H.expect(ok37, "section 37 ran to the end (" .. tostring(err37) .. ")")
 end
 
+---------------------------------------------------------------------------
+-- 38. A building that changes (v0.1.76, Joe: "will a survivor see a new route if
+-- the route changes ahead?"): stops further on re-checked at each door, removals
+-- drop a building's map, old maps are built again, a wall in an archway
+---------------------------------------------------------------------------
+local function section38()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    worldHours = 100
+    placePlayer(601, 601)
+    HN = startSession()
+    local W, RM = HN.Walk, HN.RouteMap
+    H.expect(RM.markChanged ~= nil and W.linkCost ~= nil, "building changes: the module has them")
+    if RM.markChanged == nil then return end
+    HN.Flee.update = function() end
+    -- the shut-in bathroom of section 6 (building "99")
+    local bw = makeWindow(602, 600, 603, 600, true); bw.smashed = true
+    makeDoor(602, 601, 603, 601, true)
+    makeWindow(602, 602, 603, 602, false, false, true)
+    local lw = makeWindow(602, 604, 603, 604, true); lw.smashed = true
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 602, 602, 0
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    local s = HN.RT.walkState(rec.id)
+    st(body).x, st(body).y = 602.5, 602.5
+    W.goPlanned(body, rec, s, 601, 604, 0)
+    seconds(2)
+    H.expect(s.route ~= nil and #s.route.steps == 2 and RM.maps["99"] ~= nil and RM.maps["99"].builtAt == 6000,
+        "a 2-stop plan, on a map stamped with the game minute it was built")
+    -- a stop further on that can no longer be used is seen at the next door
+    local bogus = { kind = "window", ax = 610, ay = 610, bx = 611, by = 610, z = 0, a = "x", b = "y" }
+    s.route.steps[3] = { l = bogus, side = 0 }
+    local plans0 = W.plans
+    H.clear()
+    local v = s.route.steps[1]
+    local fx, fy = v.l.bx, v.l.by
+    if v.side == 1 then fx, fy = v.l.ax, v.l.ay end
+    st(body).x, st(body).y = (v.side == 1 and v.l.bx or v.l.ax) + 0.5, (v.side == 1 and v.l.by or v.l.ay) + 0.5; ticks(15)
+    st(body).x, st(body).y = fx + 0.5, fy + 0.5; ticks(15)
+    H.expect(H.logged("finds the window at 610,610 on their way can't be used now, and plans again") and W.plans == plans0 + 1,
+        "a stop two doors ahead that can't be used: seen at this door, and a fresh plan")
+    -- the game says something in the building was taken away: its map is dropped
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    s.route = nil
+    st(body).x, st(body).y = 602.5, 602.5
+    W.goPlanned(body, rec, s, 601, 604, 0)
+    seconds(2)
+    local map1 = RM.maps["99"]
+    H.expect(map1 ~= nil and s.route ~= nil, "(planned again from the bathroom)")
+    local gone = H.java("IsoObject", { getSquare = function() return square(602, 601, 0) end })
+    H.clear()
+    fire("OnTileRemoved", gone)
+    H.expect(RM.maps["99"] == nil and RM.changes == 1 and H.logged("building 99 changed"), "a removal in the building: its map is dropped, and the console says so")
+    fire("OnObjectAboutToBeRemoved", gone)
+    H.expect(RM.changes == 1, "(already dropped: nothing more to do)")
+    local outsideObj = H.java("IsoObject", { getSquare = function() return square(900, 900, 0) end })
+    fire("OnDestroyIsoThumpable", outsideObj)
+    H.expect(RM.changes == 1, "something broken outside any mapped building: nothing happens")
+    plans0 = W.plans
+    H.clear()
+    W.planHop(body, rec, s, true)
+    seconds(2)
+    local map2 = RM.maps["99"]
+    H.expect(map2 ~= nil and map2 ~= map1 and map2.built, "the next survivor who needs it gets a fresh map")
+    W.planHop(body, rec, s, true)
+    H.expect(W.plans > plans0 and not H.logged("keeps to the plan"), "and the walk plans again on it, not on the old one")
+    -- an old map is built again when next needed (new walls and doors get in that way)
+    worldHours = 100 + 30 / 60
+    H.expect(RM.mapFor(square(602, 602, 0), true) == map2, "30 game minutes old: kept")
+    worldHours = 100 + 61 / 60
+    local m3, waiting = RM.mapFor(square(602, 602, 0), true)
+    H.expect(m3 == nil and waiting and RM.maps["99"] ~= map2, "61 game minutes old: built again from the building as it is now")
+    seconds(2)
+    H.expect(RM.maps["99"] ~= nil and RM.maps["99"].built and RM.maps["99"].builtAt == math.floor(0) + (100 + 61 / 60) * 60, "(and stamped anew)")
+    -- dropped halfway along a walk: the rest is planned on the new map, not the old plan
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    s.route = nil
+    st(body).x, st(body).y = 602.5, 602.5
+    W.goPlanned(body, rec, s, 601, 604, 0)
+    seconds(2)
+    local first = s.route.steps[1]
+    local ox, oy = first.l.bx, first.l.by
+    if first.side == 1 then ox, oy = first.l.ax, first.l.ay end
+    fire("OnTileRemoved", gone)
+    H.clear()
+    st(body).x, st(body).y = ox + 0.5, oy + 0.5
+    seconds(3)
+    H.clear()
+    W.planHop(body, rec, s, true)
+    H.expect(H.logged("plans a way") and not H.logged("keeps to the plan"), "the map changed mid-walk: they plan again on the new map")
+    -- dropped while still waiting to be built: taken off the waiting list too
+    RM.reset()
+    RM.request(square(602, 602, 0))
+    H.expect(RM.busy(), "(a map waiting to be built)")
+    fire("OnTileRemoved", gone)
+    H.expect(not RM.busy() and RM.maps["99"] == nil, "a removal while it waits: dropped and off the list, nothing half-built is used")
+    RM.update()
+    -- a wall put into an archway
+    opening(700, 700, 701, 700)
+    local arch = { kind = "opening", ax = 700, ay = 700, bx = 701, by = 700, z = 0 }
+    H.expect(W.linkCost(arch, {}, false) ~= nil, "an archway: usable")
+    wall(700, 700, 701, 700)
+    H.expect(W.linkCost(arch, {}, false) == nil, "a wall put in it since: can't be used")
+    walls[key(700, 700, 0) .. ">" .. key(701, 700, 0)] = nil
+    walls[key(701, 700, 0) .. ">" .. key(700, 700, 0)] = nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    worldHours = 7.5
+    HN.removeAll()
+end
+do
+    local ok38, err38 = pcall(section38)
+    H.expect(ok38, "section 38 ran to the end (" .. tostring(err38) .. ")")
+end
+
 H.done()

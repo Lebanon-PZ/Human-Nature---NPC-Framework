@@ -1013,6 +1013,10 @@ local function linkCost(l, st, allowSmash)
     if l.kind == "opening" then
         -- no door in it: nothing to read, the link itself stands in for the object
         if st.bad ~= nil and st.bad[l] then return nil end
+        -- (v0.1.76) a wall put in since the map was made: 3 game calls
+        local c0 = getCell()
+        local a0, b0 = c0:getGridSquare(l.ax, l.ay, l.z), c0:getGridSquare(l.bx, l.by, l.z)
+        if a0 == nil or b0 == nil or a0:isWallTo(b0) then return nil end
         l.live, l.liveKind, l.smash, l.open = l, "opening", false, true
         local c = Walk.COST_OPEN_DOOR
         local n = st.used ~= nil and st.used[l] or 0
@@ -1061,7 +1065,17 @@ end
 -- the via point. queue: ask for a missing building map to be built (only when stuck).
 -- Returns true (a stop is set), "wait" (a map is still being built) or false (same
 -- room, no buildings, another floor, or no chain: the look-around takes over).
+Walk.linkCost = linkCost -- (v0.1.76) for the tests: what a link costs right now, nil = can't be used
 Walk.plans = 0 -- full plans made this session (v0.1.75: for the tests and the probe)
+
+-- (v0.1.76) Are the maps the survivor stands between now the ones the plan was made
+-- on? A map dropped because its building changed, or built again for its age, is a
+-- different table, so an old plan is never followed on a new map.
+local function sameMaps(p, m1, m2)
+    if m1 ~= nil and m1 ~= p.m1 and m1 ~= p.m2 then return false end
+    if m2 ~= nil and m2 ~= p.m1 and m2 ~= p.m2 then return false end
+    return true
+end
 
 function Walk.planHop(body, rec, st, queue)
     if rec.goalX == nil then return false end
@@ -1085,13 +1099,26 @@ function Walk.planHop(body, rec, st, queue)
     -- window on it is checked (one link: a few game calls), not every link in the
     -- building again. Anything else (a new goal, the next link now shut, locked or
     -- marked bad, or the survivor not where the plan expects): plan again.
+    -- (v0.1.76) and every stop still ahead on it is checked too, so a barricade or a
+    -- wall put in further on is seen at the next door, not only on reaching it; a
+    -- building whose map was dropped as changed (HN_RouteMap) means a fresh plan.
     local l, side, hops, text, steps
     local p = st.route
-    if p ~= nil and p.gx == rec.goalX and p.gy == rec.goalY and p.z == z and p.i <= #p.steps then
+    if p ~= nil and p.gx == rec.goalX and p.gy == rec.goalY and p.z == z and p.i <= #p.steps
+            and sameMaps(p, m1, m2) then
         local s = p.steps[p.i]
         local near = s.l.a
         if s.side == 1 then near = s.l.b end
-        if near == startRoom and linkCost(s.l, st, p.smash) ~= nil then
+        local ahead = near == startRoom
+        for j = p.i, #p.steps do
+            if not ahead then break end
+            if linkCost(p.steps[j].l, st, p.smash) == nil then
+                ahead = false
+                HN.log(Store.fullName(rec) .. " finds the " .. p.steps[j].l.kind .. " at " .. p.steps[j].l.ax .. "," .. p.steps[j].l.ay ..
+                    " on their way can't be used now, and plans again")
+            end
+        end
+        if ahead and linkCost(s.l, st, p.smash) ~= nil then
             l, side, hops = s.l, s.side, #p.steps - p.i + 1
             p.i = p.i + 1
             local stops = " stops"
@@ -1113,7 +1140,7 @@ function Walk.planHop(body, rec, st, queue)
             st.route = nil
             return false
         end
-        st.route = { steps = steps, i = 2, gx = rec.goalX, gy = rec.goalY, z = z, smash = smash }
+        st.route = { steps = steps, i = 2, gx = rec.goalX, gy = rec.goalY, z = z, smash = smash, m1 = m1, m2 = m2 }
     end
     local nx, ny, fx, fy = l.ax, l.ay, l.bx, l.by
     if side == 1 then nx, ny, fx, fy = l.bx, l.by, l.ax, l.ay end

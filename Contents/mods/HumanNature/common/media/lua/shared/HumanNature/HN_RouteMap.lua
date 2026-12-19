@@ -39,11 +39,31 @@
 -- Call rate: request() is a table lookup; update() runs on brain passes (~4/s) only
 -- while a building is waiting to be built; nothing per tick otherwise.
 
+-- v0.1.76, a building that changes (Joe: "will a survivor see a new route if the route
+-- changes ahead?"). Read from the 42.23 jar and the game's Lua: in single player the
+-- game announces only removals: OnObjectAboutToBeRemoved and OnTileRemoved
+-- (IsoGridSquare.RemoveTileObject: a wall, door or window taken away) and
+-- OnDestroyIsoThumpable (a built wall or door broken). Building a wall or door,
+-- barricading and smashing a window fire no event. So:
+--  * a removal in a building drops its map; it is built again the next time a
+--    survivor needs it, and walks through it plan again (RouteMap.markChanged);
+--  * a map older than RouteMap.MAX_AGE_MIN game minutes is built again when next
+--    needed: that is how a new wall or door gets in (Joe's one-hour rule for doors
+--    seen locked, the same idea);
+--  * barricades, locks and smashed windows are read live from the game whenever a
+--    link is costed, and HN_Walk now re-checks every stop left on a plan at each
+--    stop, and whether an opening has had a wall put in it.
+-- Call rate: the removal events: a table lookup unless the object is in a building
+-- whose map we hold (then 3 game calls and the drop); the age check: one world-clock
+-- read per map asked for.
+
 local HN = require "HumanNature/HN_Core"
 
 local RouteMap = {}
 HN.RouteMap = RouteMap
 
+RouteMap.MAX_AGE_MIN = 60    -- a map this many game minutes old is built again when next needed
+RouteMap.changes = 0         -- maps dropped this session because their building changed (tests, probe)
 RouteMap.ROOMS_PER_PASS = 4
 RouteMap.maps = {}   -- building id -> map
 RouteMap.queue = {}  -- building ids waiting to be built, oldest first
@@ -71,6 +91,10 @@ function RouteMap.mapFor(sq, queue)
     if def == nil then return nil, false end
     local id = def:getIDString()
     local m = RouteMap.maps[id]
+    if m ~= nil and m.built and m.builtAt ~= nil and RouteMap.worldMinutes() - m.builtAt > RouteMap.MAX_AGE_MIN then
+        RouteMap.drop(id) -- old: built again from the building as it is now
+        m = nil
+    end
     if m == nil and queue then
         local rooms = def:getRooms()
         m = { id = id, def = def, rooms = {}, roomCount = 0, links = {}, linkCount = 0, byRoom = {},
@@ -171,6 +195,7 @@ function RouteMap.update()
     local id = RouteMap.queue[1]
     if id == nil then return end
     local m = RouteMap.maps[id]
+    if m == nil then table.remove(RouteMap.queue, 1) return end -- dropped while waiting
     local t0 = getTimestampMs()
     local rooms = m.def:getRooms()
     local stop = math.min(m.next + RouteMap.ROOMS_PER_PASS, m.total)
@@ -183,6 +208,7 @@ function RouteMap.update()
     m.ms = m.ms + (getTimestampMs() - t0)
     if m.next >= m.total then
         m.built = true
+        m.builtAt = RouteMap.worldMinutes()
         table.remove(RouteMap.queue, 1)
         HN.dlog("[route map] building " .. tostring(id) .. " (" .. tostring(m.name) .. "): " .. m.roomCount ..
             " rooms, " .. m.doors .. " doors, " .. m.windows .. " windows, " .. m.outside .. " to the outside, built in " ..
@@ -285,6 +311,44 @@ function RouteMap.plan(m1, m2, startRoom, goalRoom, sx, sy, gx, gy, z, costFn, c
     end
     -- (v0.1.75) steps: the whole chain, first to last, so a walk can keep to it
     return nLink[first], nSide[first], hops, text, steps
+end
+
+function RouteMap.worldMinutes()
+    return getGameTime():getWorldAgeHours() * 60
+end
+
+-- Forget a building's map (and stop building it): the next survivor who needs it
+-- gets a fresh one.
+function RouteMap.drop(id)
+    RouteMap.maps[id] = nil
+    for i = #RouteMap.queue, 1, -1 do
+        if RouteMap.queue[i] == id then table.remove(RouteMap.queue, i) end
+    end
+end
+
+-- Something in a building was taken away or broken. Only buildings we hold a map of
+-- are looked at further.
+function RouteMap.markChanged(obj)
+    if obj == nil then return end
+    local any = false -- (Kahlua has no next(): a loop that stops at the first map)
+    for _ in pairs(RouteMap.maps) do any = true break end
+    if not any then return end
+    local sq = obj:getSquare()
+    if sq == nil then return end
+    local b = sq:getBuilding()
+    if b == nil then return end
+    local def = b:getDef()
+    if def == nil then return end
+    local id = def:getIDString()
+    if RouteMap.maps[id] == nil then return end
+    RouteMap.drop(id)
+    RouteMap.changes = RouteMap.changes + 1
+    HN.dlog("[route map] building " .. tostring(id) .. " changed: its map is built again when next needed")
+end
+
+local function onRemoved(obj) HN.tryOnce("routemap.changed", RouteMap.markChanged, obj) end
+for _, ev in ipairs({ "OnObjectAboutToBeRemoved", "OnTileRemoved", "OnDestroyIsoThumpable" }) do
+    if Events ~= nil and Events[ev] ~= nil then Events[ev].Add(onRemoved) end
 end
 
 function RouteMap.busy()

@@ -2129,3 +2129,23 @@ One test also gave a false alarm: it marked a window as bad using the wrong obje
 
 **Try it.** Turn on the movement log, send a survivor across a house with "Send nearest survivor to a tile", and look for one "plans a way" line, then "keeps to the plan" lines.
 
+---
+
+## 81. When the game won't tell you, look and expire (a building that changes, v0.1.76)
+
+**What we built.** Survivors now notice when the way through a building has changed. At each door they check every door and window still ahead on their route, not just the next one, so a barricade three rooms on is spotted at the first door after it appears. If something in a building is taken away or broken, its map is redrawn and anyone walking through it plans again. Maps also go stale after a game hour, so walls and doors you build get noticed. Archways are checked for a new wall.
+
+**The idea: events where they exist, a time limit where they don't.** The plan was to listen to the game's events for "something was built here". Reading the jar showed that in single player the game only announces removals. Building a wall, barricading and smashing a window fire no event at all. So the fix has three parts:
+
+```lua
+for _, ev in ipairs({ "OnObjectAboutToBeRemoved", "OnTileRemoved", "OnDestroyIsoThumpable" }) do
+    if Events ~= nil and Events[ev] ~= nil then Events[ev].Add(onRemoved) end
+end
+```
+
+Removals use the events. Additions use an expiry date: each map remembers the game minute it was built, and after 60 minutes it is rebuilt when next needed. Things on the route itself (barricades, locks, walls in archways) are read live from the game whenever a route is checked. Because it's live, no event is needed for those.
+
+**What went wrong.** Three things. Kahlua has no `next()`, which I had used to ask "is the map list empty?". KAHLUA-LUA51.md lists it, and a loop that stops at the first entry replaced it. The new tests found the test building's doors gone, because a later test section had cleared them, so the section adds its own. And one check stayed silent when broken: a rebuilt map mid-walk. The test now calls the planner directly after the rebuild.
+
+**Try it.** Send a survivor through a house, and while they walk, barricade a window or lock a door further along their route. The console says they "can't be used now, and plans again" at their next door.
+
