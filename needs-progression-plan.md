@@ -417,6 +417,7 @@ The moodle part, with its first need: breath, the Endurance moodle, the sprint a
 - Every other moment it falls 0.06 a frame at 30 frames a second (1.8 a second), plus as much again per month survived, at most 5 months.
 - Agoraphobic not in a room: +0.5 a frame (15 a second). Claustrophobic in a room under 70 tiles: +0.6 x (1 - size/70) a frame. Hemophobic (bleeding), cars and pills wait for the systems they need.
 - So with the game's sum one zombie makes a player Nervous for under a second, five at once make them Alarmed for a few seconds, and Cowardly people get there with three.
+- Nerve (v0.1.73, Joe's call 2026-12-19): the rise is also times (1.5 - nerve / 100), the hidden number rolled at birth. Nerve 50 is the game's sum; 0 panics x1.5, 100 x0.5. So two people with the same traits react differently.
 - Ours: "zombies in view" is the zombies they know of within 10 tiles; months survived count from the day they appeared. From Alarmed up they leave at 1.5 times the distance, run and sprint at 4/3 of it, and need 20 s, not 10, to feel safe. These three numbers are a first guess, for Joe to tune.
 
 The panic number, the Panic moodle, Brave, Cowardly and the other fear traits, and the reactions reading it.

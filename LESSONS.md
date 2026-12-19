@@ -2069,3 +2069,23 @@ When something fails, the line names the job and the traits, so the cause can be
 
 **Try it.** Press K, then "Who they are self-test". The first line says how many traits and jobs your game has, and how many came from mods.
 
+---
+
+## 78. Making a hidden number count (nerve in panic, v0.1.73)
+
+**What we built.** Each survivor's hidden nerve, rolled at birth (most people near 50), now changes how fast they panic. Nerve 50 panics exactly as the game's sum says. Nerve 0 panics half as much again, and nerve 100 half as much. So two survivors with the same traits, facing the same four zombies, can react differently: one stays put and the other is Alarmed and leaves.
+
+**The idea: centre the new number on the old rule.** We didn't want to change the game's numbers for an average person, so the multiplier is built to equal 1 at the middle:
+
+```lua
+function Panic.nerveMult(rec)
+    return 1.5 - Traits.personality(rec, "nerve") / 100
+end
+```
+
+At 50 that's 1.5 - 0.5 = 1, so nothing changes. The further from 50, the bigger the change, in a straight line. A survivor from before personality existed reads as 50 (`Traits.personality` returns 50 when there's no number), so they behave as before.
+
+**What went wrong.** Nothing broke. Two deliberate breaks were tried: ignoring nerve, and halving its effect. Each failed the new test that compares a steady survivor with a jumpy one.
+
+**Try it.** Spawn a few survivors and run "Panic self-test" by each. The last line shows their own "x1.2 per zombie (nerve 30)" figure.
+

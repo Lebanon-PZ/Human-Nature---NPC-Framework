@@ -6356,7 +6356,7 @@ local function section32()
     H.expect(H.logged("PASS     noise test: NOISE TEST OK: 2 of 2"), "noise test: PASS when the zombies came")
     H.expect(H.logged("PASS     walking and doors: " .. r.name .. " arrived to "), "walking: PASS on arrival")
     H.expect(H.logged("PASS     needs self%-test: NEEDS TEST: 7 of 7 OK"), "needs self-test: PASS (v0.1.68)")
-    H.expect(H.logged("PASS     panic self%-test: PANIC TEST: 6 of 6 OK"), "panic self-test: PASS (v0.1.69)")
+    H.expect(H.logged("PASS     panic self%-test: PANIC TEST: 7 of 7 OK"), "panic self-test: PASS (v0.1.69)")
     H.expect(H.logged("PASS     breath self%-test: BREATH TEST: 7 of 7 OK"), "breath self-test: PASS (v0.1.70)")
     H.expect(not H.logged("not built yet"), "nothing is listed as not built any more")
     H.expect(H.logged("sight test 1 ok") and H.logged("learn test 1 FAIL"), "each test's own lines are in the console too")
@@ -6613,6 +6613,16 @@ local function section34()
     H.expect(near(s.panic, 6.3) and not P.scared(s), "Brave: x0.3 (three zombies: 6.3, only Nervous)")
     s = {}; P.reset(s); P.update(body, who("base:desensitized"), s, 1000, 9)
     H.expect(s.panic == 0, "Desensitized: no panic at all")
+    -- nerve (v0.1.73): same traits, different people
+    local steady, jumpy = who("none"), who("none")
+    steady.pe, jumpy.pe = { nerve = 80 }, { nerve = 20 }
+    s = {}; P.reset(s); P.update(body, steady, s, 1000, 4)
+    local s2 = {}; P.reset(s2); P.update(body, jumpy, s2, 1000, 4)
+    H.expect(near(s.panic, 28 * 0.7) and near(s2.panic, 28 * 1.3) and not P.scared(s) and P.scared(s2),
+        "nerve 80 and nerve 20, same four zombies: 19.6 (calm enough) against 36.4 (Alarmed)")
+    local braveSteady = who("base:brave"); braveSteady.pe = { nerve = 70 }
+    s = {}; P.reset(s); P.update(body, braveSteady, s, 1000, 10)
+    H.expect(near(s.panic, 70 * 0.3 * 0.8), "Brave with nerve 70: the game's x0.3, then x0.8")
     H.expect(near(P.calmRate(0), 1.8) and near(P.calmRate(2), 5.4) and near(P.calmRate(12), 10.8), "falls faster for each month survived, at most 5 months")
     -- months are counted from the day they appeared
     local old = who("none"); old.born = 7.5 - 24 * 65 -- 65 days ago
@@ -6679,7 +6689,7 @@ local function section34()
     H.expect(about ~= nil and string.find(about[#about], ", panic %d+") ~= nil, "the window shows it after the needs")
     H.clear()
     HN.panicTest()
-    H.expect(H.logged("PANIC TEST: 6 of 6 OK"), "panic self-test: 6 of 6 OK")
+    H.expect(H.logged("PANIC TEST: 7 of 7 OK"), "panic self-test: 7 of 7 OK")
     local realUp = P.UP
     P.UP = 5
     local lines = P.selfTest(body, rec, HN.RT.walkState(rec.id), F)
@@ -6689,7 +6699,7 @@ local function section34()
     H.clear()
     HN.panicTest()
     H.expect(fakeTold == 0 and not H.logged("Test Copy is"), "(review) the self-test's scratch copies tell no one and log nothing")
-    H.expect(string.find(lines[#lines], "PANIC TEST: 4 of 6 OK", 1, true) ~= nil, "a wrong number in the sum: the self-test fails it (" .. lines[#lines] .. ")")
+    H.expect(string.find(lines[#lines], "PANIC TEST: 5 of 7 OK", 1, true) ~= nil, "a wrong number in the sum: the self-test fails it (" .. lines[#lines] .. ")")
     HN.removeAll()
 end
 do

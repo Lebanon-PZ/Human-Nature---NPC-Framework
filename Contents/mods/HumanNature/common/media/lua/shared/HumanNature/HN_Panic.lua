@@ -54,13 +54,21 @@ Panic.quiet = false        -- the self-test's scratch copies tell no one
 Panic.SCARED = 2           -- from this moodle level up (Alarmed) they act scared
 Panic.MONTHS_MS = 60000    -- months survived is read again after this long
 
--- The trait multiplier on new zombies: x2 Cowardly, x0.3 Brave (both multiply, as in
--- the game). Desensitized is handled apart: no panic at all.
+-- The multiplier on new zombies: x2 Cowardly, x0.3 Brave (both multiply, as in the
+-- game), then their nerve (v0.1.73, Joe's call 2026-12-19: two people with the same
+-- traits still react differently). Nerve is the hidden 0 to 100 number rolled at
+-- birth, most people near 50: x(1.5 - nerve / 100), so nerve 50 is the game's own
+-- sum, 0 panics half as much again, 100 half as much. Ours, not the game's: a player
+-- has no such number. Desensitized is handled apart: no panic at all.
 function Panic.mult(rec)
     local m = 1
     if Traits.has(rec, "base:cowardly") then m = m * 2 end
     if Traits.has(rec, "base:brave") then m = m * 0.3 end
-    return m
+    return m * Panic.nerveMult(rec)
+end
+
+function Panic.nerveMult(rec)
+    return 1.5 - Traits.personality(rec, "nerve") / 100
 end
 
 -- How fast panic falls, a second: 1.8, plus 1.8 for each month survived (at most 5).
@@ -200,6 +208,11 @@ function Panic.selfTest(body, rec, st, Flee)
         if not near(p, 35 - 9) or not near(r5, 10.8) then return p .. ", " .. r5 end
         return true
     end)
+    step("nerve: the game's sum at 50; nerve 0 panics x1.5, nerve 100 x0.5", function()
+        local a, b, c = Panic.nerveMult({ pe = { nerve = 50 } }), Panic.nerveMult({ pe = { nerve = 0 } }), Panic.nerveMult({ pe = { nerve = 100 } })
+        if not near(a, 1) or not near(b, 1.5) or not near(c, 0.5) then return a .. ", " .. b .. ", " .. c end
+        return true
+    end)
     step("the moodle: Nervous 6, Alarmed 30, Frightened 65, Terrified 80", function()
         local L = Moods.level
         if L("Panic", 5.9) ~= 0 or L("Panic", 6) ~= 1 or L("Panic", 30) ~= 2 or L("Panic", 65) ~= 3 or L("Panic", 80) ~= 4 then return "lines" end
@@ -221,7 +234,7 @@ function Panic.selfTest(body, rec, st, Flee)
     end)
     step(Store.fullName(rec) .. "'s own panic can be read", function()
         local m = Panic.mult(rec)
-        local how = "x" .. m .. " per zombie"
+        local how = "x" .. HN.round(m * 100) / 100 .. " per zombie (nerve " .. Traits.personality(rec, "nerve") .. ")"
         if Traits.has(rec, "base:desensitized") then how = "never (Desensitized)" end
         return true, Panic.describe(st) .. " now; panics " .. how
     end)
