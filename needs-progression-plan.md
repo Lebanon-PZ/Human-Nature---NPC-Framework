@@ -364,6 +364,13 @@ The trait and profession lists read from the game. A profession and traits bough
 
 ### Stage 3: getting better by doing
 
+**Built in v0.1.62** (`HN_Learn.lua`, `Skills.gain` and `Skills.learn` in `HN_Skills.lua`, `Traits.follow`), with Joe's call 3: exactly a player's rate. Read from the 42.23 jar and the game's Lua while building it:
+- Running (`XpUpdate.onPlayerMove`, `IsoPlayer.isRandXp`): 1 in 20 a REAL second for 1 XP in Fitness and in Sprinting; we add the average, 0.05 a real second. On fast-forward a player gains no faster, and neither do survivors.
+- Sneaking (`IsoZombie.spottedNew`): per zombie that could not see a sneaking, moving player, 1 in 1100 per tick scaled to game time: 48/1100 = 0.0436 XP a game second per zombie, in Sneak and in Lightfoot. Ours: zombies within 15 tiles on their floor not following them, 4 at most.
+- Learning speed (`IsoGameCharacter$XP.AddXP`): knack none x0.25, 1 x1 (Sprinting x1.25), 2 x1.33, 3 x1.66; Sprinting, Fitness, Strength never slowed; Fitness, Strength never sped up; Fast Learner x1.3, Slow Learner x0.7, Pacifist x0.75 on weapons and Aiming, Crafty x1.3 on Crafting; then `SandboxVars.MultiplierConfig.Global` if `GlobalToggle`, else the skill's own entry. This settles "the name the world's XP setting is read by".
+- The traits that follow Fitness and Strength (`XpUpdate.levelPerk`): 0-1, 2-4, 6-8, 9-10. The game also runs it on a new character's starting levels, so a fitness instructor with Fitness 9 starts Athletic.
+- Left out until the thing exists: breath ("not out of breath" always holds), sleep (no XP while asleep), skill books, the protein bonus.
+
 XP for Fitness, Sprinting, Sneaking and Lightfooted from running and creeping, by the game's own rules. Fast Learner and Slow Learner. Traits that follow Fitness and Strength. A debug switch "XP x100" so a level can be seen in a minute.
 
 **Test in game:** switch on "XP x100". Put a zombie near a survivor so they run: `<name> is now Sprinting 1`. Put one behind a wall so they creep away: Sneaking and Lightfooted go up. A one-click self-test covers the rules.

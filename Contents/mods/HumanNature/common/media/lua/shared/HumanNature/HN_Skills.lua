@@ -53,6 +53,26 @@
 --    call once the costs are read).
 --  * Skills.add: whenever something gives XP (stage 1: only the debug commands). A
 --    few adds and one compare; one console line on a level-up, which is rare.
+--  * Skills.gain / Skills.learn (v0.1.62): whenever play gives XP (HN_Learn: every 2 s
+--    per moving survivor at most). A short loop over their traits and a few table
+--    reads; no game call.
+--
+-- How fast they learn (stage 3, v0.1.62; Joe's call 3: exactly a player's rate).
+-- Skills.gain(rec, id, xp, why) is the door play uses; it multiplies by
+-- Skills.learn(rec, id) and hands the result to Skills.add, which stores XP as given
+-- (the debug "+1 level" uses Skills.add directly, so it is exact). Skills.learn is the
+-- game's own sum (IsoGameCharacter$XP.AddXP, 42.23 jar):
+--  * the knack (rec.kn, from the job and traits): none or 0 x0.25, 1 x1 (Sprinting
+--    x1.25), 2 x1.33, 3 x1.66. Sprinting, Fitness and Strength are never slowed
+--    (no x0.25); Fitness and Strength are never sped up (no x1.33 or x1.66).
+--  * Fast Learner x1.3 (not Fitness, Strength), Slow Learner x0.7 (not Sprinting,
+--    Fitness, Strength), Pacifist x0.75 on weapon skills and Aiming, Crafty x1.3 on
+--    the Crafting group.
+--  * the world's XP setting: SandboxVars.MultiplierConfig.Global when GlobalToggle
+--    is on, else that skill's own entry (MultiplierConfig.Woodwork ...), 1 if missing.
+--  * Left out, because a survivor has no such thing yet: skill books and the
+--    protein bonus on Strength. No XP while asleep comes with sleep (stage 8).
+--  * Skills.debugMult: the test window's "XP x100" switch (1 normally).
 --  * Skills.rows / describe: on command only (test window, console).
 -- Nothing here runs on a timer or every frame.
 
@@ -228,6 +248,55 @@ end
 -- fn(rec, id, newLevel, oldLevel), called on every level-up.
 function Skills.listen(fn)
     listeners[#listeners + 1] = fn
+end
+
+-- How fast this survivor learns this skill: the game's sum (see the header).
+local NO_SLOWER = { Sprinting = true, Fitness = true, Strength = true }
+local NO_FASTER = { Fitness = true, Strength = true }
+local WEAPON = { SmallBlade = true, LongBlade = true, SmallBlunt = true, Spear = true, Blunt = true, Axe = true, Aiming = true }
+Skills.debugMult = 1
+
+local function has(rec, trait)
+    local T = HN.Traits
+    if T == nil then return false end
+    return T.has(rec, trait)
+end
+
+function Skills.learn(rec, id)
+    local k = 0
+    if rec.kn ~= nil and type(rec.kn[id]) == "number" then k = rec.kn[id] end
+    local m = 1
+    if k <= 0 then
+        if not NO_SLOWER[id] then m = 0.25 end
+    elseif k == 1 then
+        if id == "Sprinting" then m = 1.25 end
+    elseif not NO_FASTER[id] then
+        if k == 2 then m = 1.33 else m = 1.66 end
+    end
+    if has(rec, "base:fastlearner") and not NO_FASTER[id] then m = m * 1.3 end
+    if has(rec, "base:slowlearner") and not NO_SLOWER[id] then m = m * 0.7 end
+    if has(rec, "base:pacifist") and WEAPON[id] then m = m * 0.75 end
+    local e = Skills.byId[id]
+    if e ~= nil and e.group == "Crafting" and has(rec, "base:crafty") then m = m * 1.3 end
+    m = m * Skills.worldMult(id) * Skills.debugMult
+    return m
+end
+
+-- The world's XP setting (see the header). Explicit nil checks: a false toggle must
+-- not become the default.
+function Skills.worldMult(id)
+    local mc = SandboxVars and SandboxVars.MultiplierConfig
+    if mc == nil then return 1 end
+    local v
+    if mc.GlobalToggle == false then v = mc[id] else v = mc.Global end
+    if type(v) ~= "number" or v ~= v or v < 0 then return 1 end
+    return v
+end
+
+-- What play uses to give XP: scaled the way a player's is, then stored.
+function Skills.gain(rec, id, xp, why)
+    if rec == nil or type(xp) ~= "number" or xp ~= xp or xp <= 0 then return 0, nil end
+    return Skills.add(rec, id, xp * Skills.learn(rec, id), why)
 end
 
 -- The only way XP goes in. Returns the XP that landed (0 if none) and the level.

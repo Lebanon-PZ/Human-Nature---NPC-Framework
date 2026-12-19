@@ -38,6 +38,13 @@
 --     them (Traits.NUDGE: Brave raises nerve). Nothing reads them yet: panic,
 --     fighting, talk and groups will, through Traits.personality(rec, what).
 --
+-- Traits that follow Fitness and Strength (v0.1.62, the game's own rule,
+-- XpUpdate.levelPerk): when either changes level, its four traits are taken away and
+-- the one for the new level is given: Strength 0-1 Weak, 2-4 Feeble, 5 none, 6-8
+-- Stout, 9-10 Strong; Fitness the same with Unfit, Out of Shape, Fit, Athletic. The
+-- game also runs it while a new character's starting levels are set, so we do too.
+-- Called by HN_Learn on a level change (rare) and once in makePerson.
+--
 -- Saved in the record: rec.prof (profession id), rec.tr (trait ids), rec.pts (the
 -- points sum, for showing), rec.kn (knacks), rec.pe (personality), starting XP in
 -- rec.sk. A record that has rec.prof is never made again.
@@ -465,8 +472,59 @@ function Traits.makePerson(rec)
         end
     end
     Skills.forget(rec.id) -- levels are worked out again from the new XP
+    -- the game sets Weak ... Strong and Unfit ... Athletic from the starting levels too
+    -- (only for a skill whose costs can be read: an unreadable one reads as level 0)
+    for _, sid in ipairs({ "Strength", "Fitness" }) do
+        if Skills.costs(sid) ~= nil then Traits.follow(rec, sid, Skills.level(rec, sid)) end
+    end
     HN.dlog(Store.fullName(rec) .. ": " .. prof.name .. "; " .. Traits.traitNames(rec) .. "; " .. Traits.pointsText(rec))
     return true
+end
+
+---------------------------------------------------------------------------
+-- Traits that follow Fitness and Strength (see the header)
+---------------------------------------------------------------------------
+
+Traits.FOLLOW = {
+    Strength = { { 0, 1, "base:weak" }, { 2, 4, "base:feeble" }, { 6, 8, "base:stout" }, { 9, 10, "base:strong" } },
+    Fitness = { { 0, 1, "base:unfit" }, { 2, 4, "base:out of shape" }, { 6, 8, "base:fit" }, { 9, 10, "base:athletic" } },
+}
+
+-- Sets the trait that goes with this level. Returns the trait id gained (or nil) and
+-- a list of those lost (empty if none), so the caller can say so.
+function Traits.follow(rec, skillId, level)
+    local rules = Traits.FOLLOW[skillId]
+    if rules == nil then return nil, {} end
+    if rec.tr == nil then rec.tr = {} end
+    local want = nil
+    for i = 1, #rules do
+        if level >= rules[i][1] and level <= rules[i][2] then want = rules[i][3] end
+    end
+    local lost, keep, had = {}, {}, false
+    for i = 1, #rec.tr do
+        local id = rec.tr[i]
+        local mine = false
+        for j = 1, #rules do if rules[j][3] == id then mine = true end end
+        if mine and id ~= want then
+            lost[#lost + 1] = id
+        else
+            keep[#keep + 1] = id
+            if id == want then had = true end
+        end
+    end
+    local gained = nil
+    if want ~= nil and not had then
+        keep[#keep + 1] = want
+        gained = want
+    end
+    rec.tr = keep
+    return gained, lost
+end
+
+function Traits.nameOf(id)
+    local t = Traits.byId[id]
+    if t ~= nil then return t.name end
+    return tostring(id)
 end
 
 ---------------------------------------------------------------------------

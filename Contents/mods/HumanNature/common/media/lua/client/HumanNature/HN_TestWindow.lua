@@ -83,6 +83,8 @@ Win.ROWS = {
     { head = "Nearest survivor: who they are and skills (list below)" },
     { "Show them (and list in console)", "skills", sp = true },
     { "+1 level to the picked skill", "skillUp", sp = true },
+    { "XP x100 on/off (learn fast)", "xp100", sp = true },
+    { "Learning self-test", "learnTest", sp = true },
     { head = "Nearest survivor: routes" },
     { "Over the nearest low fence", "fence", sp = true },
     { "Through the nearest window", "window", sp = true },
@@ -126,6 +128,13 @@ Win.ACTIONS = {
         if lv == nil then return "+1 level: nothing changed (see the console)" end
         return "+1 level: " .. tostring(win.skillName) .. " is now " .. tostring(lv)
     end,
+    xp100 = function()
+        local on = HN.Skills.debugMult == 1
+        HN.xp100(on)
+        if on then return "XP x100 is on" end
+        return "XP x100 is off"
+    end,
+    learnTest = function(win, p) HN.RT.learnTest(p) end,
     fence = function(win, p) HN.RT.routeTest("fence", p) end,
     window = function(win, p) HN.RT.routeTest("window", p) end,
     stairs = function(win, p) HN.RT.routeTest("stairs", p) end,

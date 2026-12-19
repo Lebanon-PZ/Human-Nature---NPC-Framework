@@ -134,6 +134,9 @@ HN.RT.skillRows = function(p)
     }, skillAbout
 end
 HN.RT.skillsList = function(p) bump("skillsList", p) end
+HN.RT.learnTest = function(p) bump("learnTest", p) end
+HN.Skills = { debugMult = 1 }
+HN.xp100 = function(on) bump("xp100", on); if on then HN.Skills.debugMult = 100 else HN.Skills.debugMult = 1 end end
 HN.RT.skillUp = function(id, p) bump("skillUp", id, p); skillLv[id] = skillLv[id] + 1; return skillLv[id] end
 HN.Tests = { testA = function(...) bump("testA", ...) end, testB = function(...) bump("testB", ...) end, testC = function() bump("testC") end }
 package.loaded["HumanNature/HN_Runtime"] = HN.RT
@@ -180,7 +183,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 26, "26 buttons (" .. rows .. ")")
+H.expect(rows == 28, "28 buttons (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -249,6 +252,16 @@ list.selected = 6
 click(w.buttons.skillUp)
 local nUp2, lastUp2 = called("skillUp")
 H.expect(nUp2 == 1 and lastUp2[2] == "Woodwork" and list.selected == 6 and list.items[6].text == "Carpentry 2", "below the about lines, the picked skill is still the one raised and kept")
+
+-- learning (v0.1.62)
+calls = {}
+click(w.buttons.xp100)
+H.expect(HN.Skills.debugMult == 100 and w.status.name == "Last: XP x100 is on", "'XP x100' switches fast learning on and says so")
+click(w.buttons.xp100)
+H.expect(HN.Skills.debugMult == 1 and w.status.name == "Last: XP x100 is off", "and off again")
+click(w.buttons.learnTest)
+local nL, lastL = called("learnTest")
+H.expect(nL == 1 and lastL[2] == H.player, "'Learning self-test' runs it for the player")
 
 -- pick a tile ---------------------------------------------------------------------
 calls = {}

@@ -506,6 +506,7 @@ local function startSession()
     for _, m in ipairs(MODS) do package.loaded[m] = nil end
     package.loaded["HumanNature/HN_Skills"] = nil -- (not in MODS: older copies have no such file)
     package.loaded["HumanNature/HN_Traits"] = nil
+    package.loaded["HumanNature/HN_Learn"] = nil
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     fire("OnInitGlobalModData", false)
@@ -5767,6 +5768,207 @@ end
 do
     local ok27, err27 = pcall(section27)
     H.expect(ok27, "section 27 ran to the end (" .. tostring(err27) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 28. Getting better by doing (v0.1.62, needs-progression-plan.md stage 3): XP from
+-- running and creeping at a player's rate, learning speed, traits that follow
+-- Fitness and Strength
+---------------------------------------------------------------------------
+local function section28()
+    local function near(a, b) return math.abs(a - b) < 1e-6 end
+    -- skills: the four that move today, and Strength
+    local savedPerks = perkList
+    perkList = {}
+    for _, p in ipairs(savedPerks) do perkList[#perkList + 1] = p end
+    local headPassive, headCraft2 = perkList[5], perkList[3]
+    local function addPerk(id, name, parent, step)
+        perkList[#perkList + 1] = H.java("PerkFactory$Perk", {
+            getId = function() return id end, getName = function() return name end,
+            getParent = function() return parent end, isPassiv = function() return false end,
+            isCustom = function() return false end,
+            getTotalXpForLevel = function(_, n) local t = 0; for i = 1, n do t = t + step * i end; return t end,
+        })
+    end
+    addPerk("Sprinting", "Sprinting", headPassive, 75)
+    addPerk("Sneak", "Sneaking", headPassive, 75)
+    addPerk("Lightfoot", "Lightfooted", headPassive, 75)
+    addPerk("Strength", "Strength", headPassive, 1000)
+    -- the traits learning and the Fitness / Strength rule read (game ids, lower case)
+    local function jtype(name) return setmetatable({}, { __tostring = function() return name end }) end
+    local function jint(n) return H.java("Integer", { intValue = function() return n end }) end
+    local function perkOf(id) for _, p in ipairs(perkList) do if p:getId() == id then return p end end end
+    local function trait(name, label, cost, free, boosts)
+        local e = {}
+        for id, n in pairs(boosts or {}) do e[perkOf(id)] = jint(n) end
+        return H.java("CharacterTraitDefinition", {
+            getType = function() return jtype(name) end, getLabel = function() return label end,
+            getCost = function() return cost end, isFree = function() return free == true end,
+            getGrantedTraits = function() return jlist({}) end,
+            getMutuallyExclusiveTraits = function() return jlist({}) end,
+            getXpBoosts = function() return { entries = e } end,
+        })
+    end
+    traitDefs = {
+        trait("base:fastlearner", "Fast Learner", 6, true), trait("base:slowlearner", "Slow Learner", -6, true),
+        trait("base:pacifist", "Pacifist", -4, true), trait("base:crafty", "Crafty", 3, true),
+        trait("base:weak", "Weak", -10, true), trait("base:feeble", "Feeble", -6, true),
+        trait("base:stout", "Stout", 6, true), trait("base:strong", "Strong", 10, true),
+        trait("base:unfit", "Unfit", -10, true), trait("base:out of shape", "Out of Shape", -6, true),
+        trait("base:fit", "Fit", 6, true), trait("base:athletic", "Athletic", 10, true),
+    }
+    local e = {}
+    e[perkOf("Fitness")] = jint(4)
+    profDefs = { H.java("CharacterProfessionDefinition", {
+        getType = function() return jtype("base:fitnessinstructor") end, getUIName = function() return "Fitness Instructor" end,
+        getCost = function() return 0 end, getGrantedTraits = function() return jlist({}) end,
+        getXpBoosts = function() return { entries = e } end,
+    }) }
+
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(50.5, 110.5)
+    H.clear()
+    HN = startSession()
+    local Sk, L, T = HN.Skills, HN.Learn, HN.Traits
+    H.expect(L ~= nil, "learn: the module is loaded")
+
+    -- how fast they learn: the game's sum
+    local r = { id = "speed", kn = {}, tr = {} }
+    H.expect(near(Sk.learn(r, "Sneak"), 0.25) and near(Sk.learn(r, "Sprinting"), 1) and near(Sk.learn(r, "Fitness"), 1),
+        "learn: no knack x0.25, but never slower in Sprinting and Fitness")
+    r.kn = { Sneak = 1, Sprinting = 1 }
+    H.expect(near(Sk.learn(r, "Sneak"), 1) and near(Sk.learn(r, "Sprinting"), 1.25), "learn: knack 1 x1, Sprinting x1.25")
+    r.kn = { Sneak = 2, Lightfoot = 3, Fitness = 3 }
+    H.expect(near(Sk.learn(r, "Sneak"), 1.33) and near(Sk.learn(r, "Lightfoot"), 1.66) and near(Sk.learn(r, "Fitness"), 1),
+        "learn: knack 2 x1.33, 3 x1.66, Fitness never faster")
+    r.kn = { Sneak = 1, Fitness = 1, Axe = 1, Woodwork = 1 }
+    r.tr = { "base:fastlearner" }
+    H.expect(near(Sk.learn(r, "Sneak"), 1.3) and near(Sk.learn(r, "Fitness"), 1), "learn: Fast Learner x1.3, not on Fitness")
+    r.tr = { "base:slowlearner" }
+    H.expect(near(Sk.learn(r, "Sneak"), 0.7) and near(Sk.learn(r, "Fitness"), 1), "learn: Slow Learner x0.7, not on Fitness")
+    r.tr = { "base:pacifist", "base:crafty" }
+    H.expect(near(Sk.learn(r, "Axe"), 0.75) and near(Sk.learn(r, "Woodwork"), 1.3) and near(Sk.learn(r, "Sneak"), 1),
+        "learn: Pacifist x0.75 on weapons, Crafty x1.3 on crafting")
+    r.tr = {}
+    SandboxVars.MultiplierConfig = { GlobalToggle = true, Global = 2, Sneak = 5 }
+    H.expect(near(Sk.learn(r, "Sneak"), 2), "learn: the world's XP setting (global)")
+    SandboxVars.MultiplierConfig = { GlobalToggle = false, Global = 2, Sneak = 5 }
+    H.expect(near(Sk.learn(r, "Sneak"), 5) and near(Sk.learn(r, "Fitness"), 1), "learn: per skill when the global one is off; 1 when missing")
+    SandboxVars.MultiplierConfig = nil
+    local g = { id = "gain", kn = {}, tr = {} }
+    Sk.gain(g, "Sneak", 4)
+    Sk.add(g, "Lightfoot", 4)
+    H.expect(near(g.sk.Sneak, 1) and near(g.sk.Lightfoot, 4), "learn: play XP is scaled, debug XP is exact")
+
+    -- running: a player's rate, on the real clock
+    local rec = { id = "runner", first = "Ruth", last = "Lane", kn = {}, tr = {}, sk = {} }
+    local s1 = {}
+    L.steps(nil, rec, s1, "run", 1000, 0, 0, 0)
+    H.expect(rec.sk.Fitness == nil, "learn: the first check only sets the clocks")
+    local real0 = nowMs
+    nowMs = nowMs + 2000
+    L.steps(nil, rec, s1, "run", 3000, 0, 0, 0)
+    H.expect(near(rec.sk.Fitness, 0.1) and near(rec.sk.Sprinting, 0.1), "learn: 2 s running: 0.1 XP in Fitness and in Sprinting")
+    nowMs = nowMs + 400 -- fast-forward x5: 2 game seconds, 0.4 real
+    L.steps(nil, rec, s1, "sprint", 5000, 0, 0, 0)
+    H.expect(near(rec.sk.Fitness, 0.12), "learn: on fast-forward running XP follows real time, as the game's does")
+    nowMs = nowMs + 60000 -- a minute paused
+    L.steps(nil, rec, s1, "run", 7000, 0, 0, 0)
+    H.expect(near(rec.sk.Fitness, 0.32), "learn: a long gap counts 4 s at most")
+    nowMs = nowMs + 2000
+    L.steps(nil, rec, s1, "walk", 9000, 0, 0, 0)
+    L.steps(nil, rec, s1, nil, 11000, 0, 0, 0)
+    H.expect(near(rec.sk.Fitness, 0.32) and rec.sk.Sneak == nil, "learn: walking and standing give nothing")
+
+    -- creeping: per unaware zombie within 15 tiles, 4 at most, per game second
+    local realZ, realC = HN.Flee.zombies, HN.Chase.chasing
+    local zx, zy, zz, zo = {}, {}, {}, {}
+    local function zombiesAt(list)
+        for i = #zx, 1, -1 do zx[i], zy[i], zz[i], zo[i] = nil, nil, nil, nil end
+        for i, p in ipairs(list) do zx[i], zy[i], zz[i], zo[i] = p[1], p[2], p[3] or 0, "z" .. i end
+    end
+    HN.Flee.zombies = function() return #zx, zx, zy, zz, zo end
+    local sn = { id = "sneaker", first = "Sam", last = "Kay", kn = {}, tr = {}, sk = {} }
+    local s2 = { lRealAt = nowMs, lGameAt = 20000 }
+    zombiesAt({ { 10, 0 } })
+    L.steps(nil, sn, s2, "sneak", 22000, 0, 0, 0)
+    local one = 48 / 1100 * 2 * 0.25
+    H.expect(near(sn.sk.Sneak, one) and near(sn.sk.Lightfoot, one), "learn: creeping 2 s past one zombie: the game's average, scaled")
+    zombiesAt({ { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 }, { 6, 0 } })
+    L.steps(nil, sn, s2, "sneak", 24000, 0, 0, 0)
+    H.expect(near(sn.sk.Sneak, one * 5), "learn: six zombies count as four")
+    zombiesAt({ { 16, 0 }, { 3, 0, 1 } })
+    L.steps(nil, sn, s2, "sneak", 26000, 0, 0, 0)
+    H.expect(near(sn.sk.Sneak, one * 5), "learn: too far, or on another floor: nothing")
+    zombiesAt({ { 3, 0 } })
+    HN.Chase.chasing = function(z) return "sneaker" end
+    L.steps(nil, sn, s2, "sneak", 28000, 0, 0, 0)
+    HN.Chase.chasing = realC
+    H.expect(near(sn.sk.Sneak, one * 5), "learn: a zombie already following them has noticed them: nothing")
+    L.steps(nil, sn, s2, "walk", 30000, 0, 0, 0)
+    H.expect(near(sn.sk.Sneak, one * 5), "learn: walking past zombies: nothing")
+    HN.Flee.zombies = realZ
+
+    -- traits that follow Fitness and Strength
+    local f = { id = "fitness", first = "Fay", last = "Moss", kn = {}, tr = { "base:fastlearner" }, sk = { Fitness = Sk.costs("Fitness")[5] } }
+    H.clear()
+    Sk.levelUp(f, "Fitness")
+    H.expect(T.has(f, "base:fit") and T.has(f, "base:fastlearner") and H.logged("Fay Moss is now Fit"), "learn: Fitness 6: Fit")
+    Sk.levelUp(f, "Fitness"); Sk.levelUp(f, "Fitness"); Sk.levelUp(f, "Fitness")
+    H.expect(T.has(f, "base:athletic") and not T.has(f, "base:fit") and H.logged("Fay Moss is no longer Fit"), "learn: Fitness 9: Athletic, no longer Fit")
+    local w = { id = "weakling", first = "Wes", last = "Dunn", kn = {}, tr = {}, sk = {} }
+    Sk.levelUp(w, "Strength")
+    H.expect(T.has(w, "base:weak") and #w.tr == 1, "learn: Strength 1: Weak")
+    Sk.levelUp(w, "Strength")
+    H.expect(T.has(w, "base:feeble") and not T.has(w, "base:weak"), "learn: Strength 2: Feeble")
+
+    -- a new person: the rule runs on the starting levels too
+    local p = { id = HN.Store.newId() }
+    HN.Look.newLook(p); HN.Look.newName(p)
+    T.makePerson(p)
+    H.expect(T.has(p, "base:athletic") and Sk.level(p, "Fitness") == 9 and not T.has(p, "base:stout"), "learn: a fitness instructor (Fitness 9) starts Athletic")
+
+    -- in play: the footstep check hands over what they did
+    local seen = {}
+    local realSteps = L.steps
+    L.steps = function(body, r2, st2, kind) seen[#seen + 1] = kind or "still" end
+    local mover = { id = HN.Store.newId() }
+    HN.Look.newLook(mover); HN.Look.newName(mover)
+    mover.x, mover.y, mover.z = 50, 108, 0
+    mover.prof = "none"
+    HN.Store.add(mover)
+    local body = HN.RT.buildBody(mover, true)
+    for _ = 1, 8 do st(body).x = st(body).x + 1; seconds(1) end
+    seconds(6)
+    local walks, stills = 0, 0
+    for _, k in ipairs(seen) do if k == "walk" then walks = walks + 1 elseif k == "still" then stills = stills + 1 end end
+    H.expect(walks >= 2 and stills >= 1, "learn: the footstep check reports walking and standing (" .. walks .. " walks, " .. stills .. " still)")
+    -- a learning error never silences footsteps
+    L.steps = function() error("boom") end
+    H.clear()
+    for _ = 1, 6 do st(body).x = st(body).x + 1; seconds(1) end
+    H.expect(H.count("learn%.steps failed") == 1 and not HN.disabled["sound.steps"], "learn: an error here is said once and footstep noise goes on")
+    L.steps = realSteps
+    HN.disabled["learn.steps"] = nil
+
+    -- XP x100 and the one-click self-test
+    HN.xp100(true)
+    H.expect(near(Sk.learn({ id = "x", kn = { Sneak = 1 }, tr = {} }, "Sneak"), 100), "learn: XP x100 switch")
+    HN.xp100(false)
+    H.expect(Sk.debugMult == 1, "learn: ... and off")
+    H.clear()
+    placePlayer(st(body).x, st(body).y + 2)
+    HN.learnTest()
+    H.expect(H.logged("LEARN TEST: 6 of 6 OK"), "learn: the self-test passes")
+
+    HN.removeAll()
+    traitDefs, profDefs = {}, {}
+    perkList = savedPerks
+end
+do
+    local ok28, err28 = pcall(section28)
+    H.expect(ok28, "section 28 ran to the end (" .. tostring(err28) .. ")")
 end
 
 H.done()

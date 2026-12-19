@@ -50,6 +50,8 @@
 --    per world load, in onGameStart. A person (profession, traits, points, starting
 --    skills, personality) is made once per survivor, ever: in spawnNear, or at load
 --    for a record from before v0.1.58.
+--  * Getting better by doing (HN_Learn, v0.1.62): rides on the footstep check in
+--    HN_Sound (every 2 s per survivor with a body). No timer of its own.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
@@ -64,6 +66,7 @@ local Chase = require "HumanNature/HN_Chase"
 local Sound = require "HumanNature/HN_Sound"
 local Skills = require "HumanNature/HN_Skills"
 local Traits = require "HumanNature/HN_Traits"
+local Learn = require "HumanNature/HN_Learn"
 
 local RT = {}
 HN.RT = RT
@@ -1023,6 +1026,17 @@ function RT.skillUp(key, player)
     return lv
 end
 
+-- Learning self-test (on command only): see Learn.selfTest.
+function RT.learnTest(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local lines = HN.tryOnce("learn.selfTest", Learn.selfTest, RT.bodies[rec.id], rec, RT.walkState(rec.id))
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- Console shortcuts: HumanNature.spawn(), .list(), .walkTo(x, y, z), .removeAll()
 HN.spawn = function() return RT.spawnNear(getSpecificPlayer(0)) end
 HN.list = RT.list
@@ -1057,6 +1071,10 @@ HN.zombieAt = function(x, y, z) RT.zombieHere(x, y, z, getSpecificPlayer(0)) end
 -- or skillUp("Carpentry") gives them one level more.
 HN.skills = function() RT.skillsList(getSpecificPlayer(0)) end
 HN.skillUp = function(key) return RT.skillUp(key, getSpecificPlayer(0)) end
+-- Learning: HumanNature.xp100(true/false) speeds XP up 100 times for testing;
+-- HumanNature.learnTest() runs the learning self-test on the nearest survivor.
+HN.xp100 = function(on) return Learn.setFast(on ~= false) end
+HN.learnTest = function() RT.learnTest(getSpecificPlayer(0)) end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)
 

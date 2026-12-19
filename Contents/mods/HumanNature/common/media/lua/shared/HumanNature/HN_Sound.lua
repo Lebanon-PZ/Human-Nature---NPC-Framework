@@ -424,12 +424,15 @@ function Sound.steps(body, rec, st, now)
     local dx, dy = x - px, y - py
     if dx * dx + dy * dy < Sound.MOVED * Sound.MOVED then
         st.nKind = nil -- standing still: quiet (and the next noise is logged again)
+        if Sound.stepHook ~= nil then Sound.stepHook(body, rec, st, nil, now, x, y, z) end
         return
     end
     local pace = st.fleePace or 0
     local kind = "walk"
     if pace >= 2 then kind = "sprint" elseif pace == 1 then kind = "run"
     elseif st.quiet then kind = "sneak" end
+    -- v0.1.62: what they did these 2 s, for XP (HN_Learn sets this; plain math there)
+    if Sound.stepHook ~= nil then Sound.stepHook(body, rec, st, kind, now, x, y, z) end
     if Sound.make(body, rec, st, kind, now, x, y, z, true) == nil then st.nKind = nil end
 end
 

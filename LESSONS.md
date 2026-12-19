@@ -1835,3 +1835,22 @@ if ZombRand(100) < stop then break end
 **What went wrong.** A test that had passed for days broke: "a carpenter's Fitness knack is 3". The change used the dice one more time, so the test carpenter now drew Unfit, and Unfit lowers Fitness. The test was wrong, not the code: it assumed which traits the dice would give. It now works out the right answer from whatever was drawn. A test that depends on dice should check the rule, not one outcome.
 
 **Try it.** Spawn a few survivors and read their points line in the console: `... = N left`. Most should be small now.
+
+---
+
+## 67. Getting better by doing (stage 3, v0.1.62)
+
+**What we built.** Survivors now learn from what they do, at a player's exact rate. Running and sprinting raise Fitness and Sprinting. Creeping past zombies that haven't noticed them raises Sneaking and Lightfooted. Their job, Fast Learner, Slow Learner and the world's XP setting change how fast, the same as for you. When Fitness or Strength changes level, the game's traits follow (Fit, Athletic, Weak, Stout and so on). The test window has "XP x100" to see it in a minute, and a one-click learning self-test.
+
+**The idea: an average instead of a dice roll.** The game rolls dice: once a second, a 1 in 20 chance of 1 XP. Over time that is 0.05 XP a second. We add the average each time we check, so it comes out the same over time, needs no roll, and works however often we check:
+
+```lua
+local xp = Learn.RUN_XP * rgap / 1000   -- 0.05 XP per real second
+Skills.gain(rec, "Fitness", xp, kind)
+```
+
+**Which clock?** Reading the game's code turned up a surprise. Its running roll uses the REAL clock, so on fast-forward a player gets no extra running XP. Its sneaking roll uses GAME time, so sneaking XP does speed up. We copy both: `rgap` is real milliseconds since the last check, `ggap` game milliseconds. Each is capped at a few seconds, so a long pause can't turn into a pile of XP.
+
+**What went wrong.** The new check rides on the footstep check, which makes the noise zombies hear. The first version called it directly. If the new code had ever broken, the footstep check's own error guard would have switched footstep noise off for the session, so a bug in learning would have made every survivor silent to zombies. Now the learning call has its own guard, and a test breaks it on purpose to prove footsteps carry on.
+
+**Try it.** Press K, switch "XP x100" on, and get a zombie near a survivor so they run. Within a minute: `<name> is now Sprinting 1`. Then press "Learning self-test": `LEARN TEST: 6 of 6 OK`.

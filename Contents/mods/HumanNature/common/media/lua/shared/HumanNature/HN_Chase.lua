@@ -301,6 +301,12 @@ local nI, nD = {}, {}               -- reused: the nearest few zombies for one n
 
 function Chase.total() return total end
 function Chase.isChasing(zombie) return slotOf[zombie] ~= nil end
+-- The record id of the survivor this zombie is following, or nil (v0.1.62, for HN_Learn).
+function Chase.chasing(zombie)
+    local s = slotOf[zombie]
+    if s == nil then return nil end
+    return cId[s]
+end
 
 -- How many zombies are after this survivor. Plain Lua over the 40 slots.
 function Chase.count(id)
