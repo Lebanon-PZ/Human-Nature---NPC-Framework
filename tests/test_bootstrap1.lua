@@ -2452,7 +2452,11 @@ end)();
         "zombie sight numbers are the game's own (20 tiles, kept in 10 to 20, Eagle x1.75, Poor x0.35)")
     H.expect(C.DARK_CUT == 5 and C.RAIN_CUT == 2.5 and C.FOG_CUT == 7, "and so are the cuts for dark, rain and fog (5, 2.5, 7 tiles)")
     H.expect(C.LOUD == 15 and C.NEAR == 3, "notice numbers match the plan (15 loud, 3 near)")
-    H.expect(C.LOSE_DIST == 25 and C.LOSE_MS == 10000 and C.PER_SURVIVOR == 8 and C.MAX == 40, "give-up numbers and caps (25 tiles, 10 s, 8, 40)")
+    H.expect(C.MEMORY[1] == 1250 and C.MEMORY[2] == 800 and C.MEMORY[3] == 500 and C.MEMORY[4] == 25 and C.MEMORY_PER_S == 48,
+        "zombie memory numbers are the game's own (1250, 800, 500, 25, at 48 a second)")
+    H.expect(HN.round(C.memoryMs(1) / 100) == 260 and HN.round(C.memoryMs(2) / 100) == 167 and HN.round(C.memoryMs(3) / 100) == 104 and HN.round(C.memoryMs(4) / 100) == 5,
+        "that is about 26 s, 17 s, 10 s and half a second")
+    H.expect(C.PER_SURVIVOR == 8 and C.MAX == 40, "caps match the plan (8, 40)")
     H.expect(C.NOTICE_MS == 2000 and C.POINT_MS == 2000 and C.PER_PASS == 20, "rates match the plan (2 s, 2 s, 20 line checks a pass)")
 
     -- in front of the zombie, 8 tiles, by day: noticed
@@ -2563,7 +2567,7 @@ end)();
     SandboxVars.ZombieLore = { Sight = 5 }
     z = zed(0, -9); st(z).id = 7
     pass(due(), T)
-    H.expect(C.total() == 1 and count("getID") == 0, "random sight, 9 tiles: every kind sees that far, so the id is not asked for")
+    H.expect(C.total() == 1 and count("getID") == 1, "random sight, 9 tiles: every kind sees that far, so the id is asked for only once, when it starts chasing")
     -- a far Poor zombie must not take a place among the nearest 3 from one that can see
     fresh()
     SandboxVars.ZombieLore = { Sight = 5 }
@@ -2672,29 +2676,43 @@ end)();
     st(z).x, st(z).y = 55.5, 51.3
     C.update(T + 11000, bodies)
     H.expect(count("pathToSound") == 4 and C.total() == 1, "within a tile of the survivor: not pointed, still chasing")
-    -- no clear line: 10 s, then it gives up
+    -- out of sight: it heads for where it last saw them, and forgets after its memory (Normal: 17 s)
     st(z).y = 56.5; sightBlocked = true
-    C.update(T + 13000, bodies); C.update(T + 15000, bodies); C.update(T + 17000, bodies); C.update(T + 19000, bodies)
-    H.expect(C.total() == 1 and count("pathToSound") == 8, "8 s behind a wall: still chasing, still pointed")
-    C.update(T + 21000, bodies)
-    H.expect(C.total() == 0 and not C.isChasing(z) and H.count("a zombie loses " .. name .. " %(out of sight too long%)") == 1,
-        "10 s with no clear line: it gives up, said once")
+    st(body).x = 60.5 -- the survivor slips away behind the wall
+    for t = 13000, 27000, 2000 do C.update(T + t, bodies) end
+    H.expect(C.total() == 1 and count("pathToSound") == 12, "16 s out of sight: still after them, still pointed")
+    H.expect(st(z).sound[1] == 55 and st(z).sound[2] == 50, "but at the spot where it last saw them, not where they are now")
+    C.update(T + 29000, bodies)
+    H.expect(C.total() == 0 and not C.isChasing(z) and H.count("a zombie loses " .. name .. " %(it forgot them%)") == 1,
+        "18 s out of sight, Normal memory: it forgets them, said once")
     calls.pathToSound = 0
-    C.update(T + 23000, bodies)
+    C.update(T + 31000, bodies)
     H.expect(count("pathToSound") == 0, "and is not pointed any more")
-    -- seen again in time: the 10 s start over
+    -- seen again in time: the memory starts over
     fresh()
     z = zed(0, -8)
     pass(due(), T)
     sightBlocked = true
-    C.update(T + 1000, bodies); C.update(T + 3000, bodies); C.update(T + 5000, bodies); C.update(T + 7000, bodies)
+    for t = 1000, 13000, 2000 do C.update(T + t, bodies) end
     sightBlocked = false
-    C.update(T + 9000, bodies)
+    C.update(T + 15000, bodies)
     sightBlocked = true
-    C.update(T + 11000, bodies); C.update(T + 13000, bodies); C.update(T + 15000, bodies); C.update(T + 17000, bodies)
-    H.expect(C.total() == 1, "a clear line in between starts the 10 s over")
+    for t = 17000, 31000, 2000 do C.update(T + t, bodies) end
+    H.expect(C.total() == 1, "a clear line in between starts its memory over")
+    C.update(T + 33000, bodies)
+    H.expect(C.total() == 0, "and then it runs out as before")
+    -- at the last spot with nobody there: it waits, not pointed
+    fresh()
+    z = zed(0, -8)
+    pass(due(), T)
+    C.update(T + 1000, bodies)
+    sightBlocked = true
+    st(z).x, st(z).y = 50.5, 51.2; st(body).y = 60.5
+    calls.pathToSound = 0
+    C.update(T + 3000, bodies)
+    H.expect(count("pathToSound") == 0 and C.total() == 1, "at the last spot, survivor gone from view: it waits there")
 
-    -- the other ways a chase ends
+    -- no distance rule: past its sight it just stops sensing them
     local function chaseOne()
         fresh()
         local zz2 = zed(0, -8)
@@ -2702,12 +2720,91 @@ end)();
         H.clear()
         return zz2
     end
-    z = chaseOne(); st(z).y = 24.5
+    z = chaseOne(); st(z).y = 29.5
+    for t = 1000, 15000, 2000 do C.update(T + t, bodies) end
+    H.expect(C.total() == 1 and count("CanSee") == 1, "survivor 21 tiles off, past its sight: still remembered at 15 s, and no line check is spent")
+    C.update(T + 17000, bodies)
+    H.expect(C.total() == 0 and H.logged("it forgot them"), "and forgotten at 17 s, clear line or not")
+    z = chaseOne(); st(z).y = 31.5
+    for t = 1000, 31000, 2000 do C.update(T + t, bodies) end
+    H.expect(C.total() == 1, "19 tiles off in plain view: never forgotten")
+    -- a running survivor is heard at 15 tiles even past a Poor zombie's sight
+    fresh()
+    SandboxVars.ZombieLore = { Sight = 3 }
+    z = zed(0, -8)
+    pass(due(), T)
+    st(z).y = 36.5
+    local running = { [rec.id] = { fleePace = 1 } }
+    for t = 1000, 31000, 2000 do C.update(T + t, bodies, running) end
+    H.expect(C.total() == 1, "Poor sight, 14 tiles, survivor running: it keeps hearing them")
+    running[rec.id].fleePace = 0
+    for t = 33000, 47000, 2000 do C.update(T + t, bodies, running) end
+    H.expect(C.total() == 1, "they slow to a walk: 16 s later still remembered")
+    C.update(T + 49000, bodies, running)
+    H.expect(C.total() == 0, "then forgotten")
+
+    -- the world's Memory setting
+    fresh()
+    SandboxVars.ZombieLore = { Memory = 4 }
+    z = zed(0, -8)
+    pass(due(), T)
+    sightBlocked = true
     C.update(T + 1000, bodies)
-    H.expect(C.total() == 0 and H.logged("a zombie loses " .. name .. " %(too far%)") and count("pathToSound") == 0, "survivor 26 tiles off: it gives up")
-    z = chaseOne(); st(z).y = 26.5
+    H.expect(C.total() == 0, "Memory None: out of sight is forgotten at the next look")
+    fresh()
+    SandboxVars.ZombieLore = { Memory = 1 }
+    z = zed(0, -8)
+    pass(due(), T)
+    sightBlocked = true
+    for t = 1000, 25000, 2000 do C.update(T + t, bodies) end
+    H.expect(C.total() == 1, "Memory Long: 25 s out of sight, still after them")
+    C.update(T + 27000, bodies)
+    H.expect(C.total() == 0, "Memory Long: forgotten after 26 s")
+    fresh()
+    SandboxVars.ZombieLore = { Memory = 3 }
+    z = zed(0, -8)
+    pass(due(), T)
+    sightBlocked = true
+    for t = 1000, 9000, 2000 do C.update(T + t, bodies) end
+    H.expect(C.total() == 1, "Memory Short: 9 s out of sight, still after them")
+    C.update(T + 11000, bodies)
+    H.expect(C.total() == 0, "Memory Short: forgotten after 10 s")
+    -- random memory: each zombie its own, fixed when it starts chasing
+    fresh()
+    SandboxVars.ZombieLore = { Memory = 5 }
+    z = zed(0, -8); st(z).id = 9 -- 9 -> None
+    pass(due(), T)
+    H.expect(count("getID") == 1, "random memory: the id is asked for once, when it starts chasing")
+    sightBlocked = true
     C.update(T + 1000, bodies)
-    H.expect(C.total() == 1, "24 tiles off: still chasing")
+    H.expect(C.total() == 0 and count("getID") == 1, "random memory: a zombie with no memory forgets at once")
+    fresh()
+    SandboxVars.ZombieLore = { Memory = 5 }
+    z = zed(0, -8); st(z).id = 0 -- 0 -> Long
+    pass(due(), T)
+    sightBlocked = true
+    for t = 1000, 25000, 2000 do C.update(T + t, bodies) end
+    H.expect(C.total() == 1 and count("getID") == 1, "random memory: one with long memory is still there at 25 s; its id is not asked for again")
+    C.memorySetting = 5
+    st(z).id = 0; local m1 = C.memoryOf(z)
+    st(z).id = 3; local m2 = C.memoryOf(z)
+    st(z).id = 6; local m3 = C.memoryOf(z)
+    st(z).id = 9; local m4 = C.memoryOf(z)
+    H.expect(m1 == 1 and m2 == 2 and m3 == 3 and m4 == 4, "Random: Long, Normal, Short or None by the zombie's id")
+    C.memorySetting = 6
+    st(z).id = 0; m1 = C.memoryOf(z)
+    st(z).id = 3; m2 = C.memoryOf(z)
+    st(z).id = 6; m3 = C.memoryOf(z)
+    H.expect(m1 == 2 and m2 == 3 and m3 == 4, "Random between Normal and None: only those three")
+    calls.getID = 0
+    C.memorySetting = 1; m1 = C.memoryOf(z)
+    C.memorySetting = 2; m2 = C.memoryOf(z)
+    C.memorySetting = 3; m3 = C.memoryOf(z)
+    C.memorySetting = 4; m4 = C.memoryOf(z)
+    H.expect(m1 == 1 and m2 == 2 and m3 == 3 and m4 == 4 and count("getID") == 0, "a fixed setting: that memory, no engine call")
+
+    -- the other ways a chase ends
+    -- the other ways a chase ends
     z = chaseOne(); st(z).dead = true
     C.update(T + 1000, bodies)
     H.expect(C.total() == 0 and H.logged("the zombie is gone") and count("pathToSound") == 0, "the zombie died: let go")

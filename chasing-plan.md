@@ -93,13 +93,14 @@ Settled (Joe):
 
 Still open:
 
-- **The numbers:** give up after 10 s or 25 tiles, 8 per survivor, 40 in all.
+- **The numbers:** 8 per survivor, 40 in all.
 
 Settled later (Joe, 2026-12-18, built in v0.1.33):
 
 - **How far a zombie notices: its own sight, by the world's Sight setting**, not our 10 by day and 6 at night. The game's sums: 20 tiles, less the larger of darkness x 5 and rain x 2.5 + fog x 7; Eagle x 1.75, Poor x 0.35; kept between 10 and 20. With a random Sight setting the game's roll per zombie can't be read outside debug mode, so each zombie gets a steady sight of our own from its id number.
 - **Not built yet:** a survivor's skills will change how far they are seen, and so will crouching behind something low. One hook is ready for both.
-- Giving up moved from 20 to 25 tiles, so a zombie that notices at 20 doesn't lose them a step later. Joe hasn't confirmed 25.
+- **Giving up is memory, not distance** (Joe, 2026-12-18, built in v0.1.34): the game has no distance rule. A zombie counts the time since it last sensed its target and lets go when that passes its memory, by the world's Memory setting: Long about 26 s, Normal 17 s, Short 10 s, None half a second. Out of its senses it heads for the last spot it sensed them and waits. The 20-tile and 10 s numbers are gone.
+- Still to come from the same idea: hearing (perception stage 4), which will let a noise start or renew a chase the way sight does now.
 
 ## Order I'd build in
 

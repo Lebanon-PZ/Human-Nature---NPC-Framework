@@ -348,7 +348,7 @@ local function watchdog()
     for _ in pairs(RT.bodies) do anyBody = true break end
     if anyBody then HN.tryOnce("flee.scan", Flee.scan) end
     -- zombies that follow survivors: one compare when none do (see HN_Chase.lua)
-    HN.tryOnce("chase.update", Chase.update, now, RT.bodies)
+    HN.tryOnce("chase.update", Chase.update, now, RT.bodies, RT.walk)
     for id, rec in pairs(Store.records()) do
         local body = RT.bodies[id]
         if body ~= nil then

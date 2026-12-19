@@ -1058,3 +1058,28 @@ if s == 5 then return zombie:getID() % 2 + 2 end
 **What went wrong.** One old check failed after the change: it counted how often a zombie's facing was read, and the zombie 14 tiles away, which used to be out of range, was now in range and got read once more. The count was right; the check's starting point was stale.
 
 **Try it.** Start a world with Zombie Lore, Sight set to Poor, and another with Eagle. Stand a survivor 15 tiles in front of a zombie in each. Only the Eagle one should give `a zombie notices`.
+
+## 39. Remember when, not how far (v0.1.34)
+
+**What we built.** A chasing zombie no longer gives up at a set distance. Like the game's own zombies, it remembers. Each look (every 2 seconds) asks: can it sense its survivor right now? If yes, it notes the time and the spot. If no, it walks to the last spot it noted, and once too long has passed it forgets. "Too long" is the world's zombie Memory setting: about 26 seconds for Long, 17 for Normal, 10 for Short, half a second for None.
+
+**The idea: store a time, compare later.** There is no countdown running anywhere. We only write down the moment it last sensed them:
+
+```lua
+if HN.dist2(zx, zy, bx, by) <= sense * sense and body:CanSee(zombie) == true then
+    cSeen[s] = now
+    cLX[s], cLY[s], cLZ[s] = bx, by, body:getZ()
+end
+if now - cSeen[s] >= cMem[s] then
+    drop(s, "it forgot them")
+```
+
+`now - cSeen[s]` is "how long ago". A timer that ticks down would need work every moment; a saved time costs nothing until someone asks. Most timers in Human Nature are built this way.
+
+**Two facts saved together.** The spot is saved in the same breath as the time, so the two always belong together: "at this moment, they were here." Once the zombie can't sense them, the spot stops moving, and that is where it goes. Hide round a corner and it comes to the corner, not to you.
+
+**Cheap check first.** The distance sum is plain math; the line check asks the game and costs more. Because of how `and` works, the line check is not even run when the distance already says no.
+
+**What went wrong.** Nothing broke this time, so I broke it myself: fourteen rules changed one at a time, and the checks caught every one.
+
+**Try it.** Let a zombie notice a survivor, then send the survivor round a building. Count the seconds until `a zombie loses ... (it forgot them)`. Then try a world with Memory set to Long.

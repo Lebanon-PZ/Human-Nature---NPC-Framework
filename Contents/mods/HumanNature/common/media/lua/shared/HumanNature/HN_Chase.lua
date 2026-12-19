@@ -39,7 +39,7 @@
 -- watchdog pass (~1/s) for 12 s: 3 to 7 engine calls a step. One test at a time.
 
 --
--- v0.1.32 and v0.1.33, step 1 of chasing-plan.md: zombies notice survivors and follow them.
+-- v0.1.32 to v0.1.34, step 1 of chasing-plan.md: zombies notice survivors and follow them.
 -- They never hurt them yet (bites wait until survivors can fight back).
 --  * Notice: a zombie on the survivor's floor, within that zombie's own sight (see
 --    "Zombie sight" below: 10 to 20 tiles). Within 3 tiles from any side; further
@@ -47,10 +47,12 @@
 --    survivor is noticed at 15 tiles from any side (feet are loud; a stand-in until
 --    hearing is built). Always with a clear line. A zombie that is after a player is
 --    never taken.
---  * Follow: every 2 s the zombie is pointed at where its survivor is now. It walks,
---    climbs and thumps doors by itself. It is let go when it dies, goes for a player,
---    the survivor's body goes away, the survivor is over 25 tiles off, or after 10 s
---    with no clear line. Letting go = we stop pointing; the game takes it back.
+--  * Follow: every 2 s the zombie is pointed at the spot where it last saw its
+--    survivor. While it sees them that is where they are now; once they are out of
+--    its sight it heads for the last spot and waits there. It walks, climbs and
+--    thumps doors by itself. It is let go when it dies, goes for a player, the
+--    survivor's body goes away, or its memory runs out (see "Zombie memory" below).
+--    Letting go = we stop pointing; the game takes it back.
 --  * Caps: 8 zombies per survivor, 40 in all.
 --
 -- Zombie sight (v0.1.33, Joe's call: a zombie sees a survivor as far as it sees a
@@ -72,6 +74,21 @@
 --  * Left out for now: the game's spotting is also a chance per look (higher for
 --    Eagle, lower for Poor); a zombie eating a body sees half as far; hats over the
 --    eyes. Ours is yes or no once every 2 s.
+--
+-- Zombie memory (v0.1.34, Joe: chasing in the game is senses and memory, not just
+-- distance). Read in the 42.23 jar, IsoZombie.updateInternal and DoZombieStats: a
+-- zombie counts the time since it last sensed its target, and drops the target when
+-- that passes its memory. There is no distance rule. Memory by the Zombie Lore
+-- "Memory" setting: Long 1250, Normal 800, Short 500, None 25, counted at 48 a
+-- second at normal game speed (GameTime.getMultiplierFromTimeDelta), so about 26 s,
+-- 17 s, 10 s and half a second. Settings 5 (Random) and 6 (Random between Normal and
+-- None) roll per zombie into a hidden field, so, as with sight, each zombie gets a
+-- steady memory of our own from its id number.
+--  * "Senses them" on our side, once every 2 s: within its own sight (or within 15
+--    tiles of a running or sprinting survivor) and a clear line. So a survivor past
+--    a zombie's sight is forgotten in time, however clear the line.
+--  * We count real seconds; the game counts game time, which runs faster when the
+--    player speeds the game up. Close enough for now.
 --  * Not built yet (Joe): a survivor's skills, and crouching behind something low,
 --    will cut how far they are seen. Chase.stealth is the one place for that.
 --
@@ -86,7 +103,7 @@
 --    (4 engine calls). They change slowly.
 --  * Follow: per chasing zombie every 2 s (a survivor moves 2 to 12 tiles in that
 --    time; the zombie corrects as it goes): about 9 engine calls, one of them a line
---    check. 40 chasing at most, so about 20 zombies handled a second in the worst case.
+--    check (skipped when the survivor is past its senses). 40 chasing at most, so about 20 zombies handled a second in the worst case.
 --  * With no zombie near any survivor: the per-survivor math only. No allocation
 --    after load.
 
@@ -108,8 +125,8 @@ Chase.FOG_CUT = 7           -- ... and thickest fog this many (rain and fog add 
 Chase.WORLD_MS = 10000      -- light, weather and the Sight setting are read this often
 Chase.LOUD = 15             -- a running or sprinting survivor is noticed this far, from any side
 Chase.NEAR = 3              -- this close, noticed from any side
-Chase.LOSE_DIST = 25        -- survivor further than this: the zombie gives up (past the furthest sight)
-Chase.LOSE_MS = 10000       -- no clear line for this long: it gives up
+Chase.MEMORY = { 1250, 800, 500, 25 } -- the game's zombie memory: Long, Normal, Short, None
+Chase.MEMORY_PER_S = 48     -- ... counted this fast at normal game speed
 Chase.PER_SURVIVOR = 8      -- zombies after one survivor, at most
 Chase.MAX = 40              -- zombies chasing in all, at most
 Chase.NOTICE_MS = 2000      -- each survivor is checked this often
@@ -242,7 +259,9 @@ end
 ---------------------------------------------------------------------------
 -- The chase list: MAX fixed slots, reused. Nothing is written on the zombie.
 local cZ, cId, cName = {}, {}, {}   -- the zombie, its survivor's record id and name
-local cAt, cSeen = {}, {}           -- next pointing time; last time the line was clear
+local cAt, cSeen = {}, {}           -- next pointing time; last time it sensed its survivor
+local cKind, cMem = {}, {}          -- its sight (1 Eagle, 2 Normal, 3 Poor); its memory in ms
+local cLX, cLY, cLZ = {}, {}, {}    -- the spot where it last sensed its survivor
 local cX, cY = {}, {}               -- where the zombie stood at the last pointing
 local slotOf = {}                   -- zombie -> its slot (so "already chasing?" is one lookup)
 local total = 0
@@ -268,6 +287,7 @@ local sightFar, sightSure = Chase.SIGHT, Chase.SIGHT -- furthest and shortest si
 local sightRandom = false   -- the world gives each zombie a sight of its own
 local worldAt = nil         -- next read (ms)
 Chase.sightSetting = 2      -- the world's Zombie Lore "Sight": 1 to 5
+Chase.memorySetting = 2     -- the world's Zombie Lore "Memory": 1 to 6
 
 local function clampSight(v)
     if v < Chase.SIGHT_MIN then return Chase.SIGHT_MIN end
@@ -284,6 +304,8 @@ function Chase.world(now)
     local lore = SandboxVars.ZombieLore
     if lore ~= nil and type(lore.Sight) == "number" then setting = lore.Sight end
     Chase.sightSetting = setting
+    Chase.memorySetting = 2
+    if lore ~= nil and type(lore.Memory) == "number" then Chase.memorySetting = lore.Memory end
     local cm = getClimateManager()
     local light, ambient = cm:getDayLightStrength(), cm:getAmbient()
     if ambient < light then light = ambient end
@@ -315,6 +337,22 @@ function Chase.sightOf(zombie)
     return 2
 end
 
+-- Which memory this zombie has: 1 Long, 2 Normal, 3 Short, 4 None. As with sight: a
+-- fixed setting needs no call; a random one takes 1 call and gives a steady answer.
+-- (The id is divided by 3 first so memory doesn't simply follow sight.)
+function Chase.memoryOf(zombie)
+    local s = Chase.memorySetting
+    if s == 5 then return math.floor(zombie:getID() / 3) % 4 + 1 end
+    if s == 6 then return math.floor(zombie:getID() / 3) % 3 + 2 end
+    if s == 1 or s == 3 or s == 4 then return s end
+    return 2
+end
+
+-- That memory in real milliseconds.
+function Chase.memoryMs(kind)
+    return Chase.MEMORY[kind] * 1000 / Chase.MEMORY_PER_S
+end
+
 -- What share of a zombie's sight works on this survivor. Always all of it for now.
 -- This is the one place a survivor's skills, and crouching behind something low,
 -- will plug in once they are built (Joe's call).
@@ -329,11 +367,15 @@ local function drop(s, why)
     total = total - 1
 end
 
-local function add(zombie, rec, now, d2)
+-- x, y, z: where the survivor stands. Up to 2 engine calls (the id), only with
+-- random Sight or Memory settings.
+local function add(zombie, rec, now, d2, x, y, z)
     for s = 1, Chase.MAX do
         if cZ[s] == nil then
             cZ[s], cId[s], cName[s] = zombie, rec.id, Store.fullName(rec)
             cAt[s], cSeen[s], cX[s], cY[s] = now, now, nil, nil -- pointed on the next pass
+            cKind[s], cMem[s] = Chase.sightOf(zombie), Chase.memoryMs(Chase.memoryOf(zombie))
+            cLX[s], cLY[s], cLZ[s] = x, y, z
             slotOf[zombie] = s
             total = total + 1
             HN.log("a zombie notices " .. cName[s] .. ", " .. HN.round(math.sqrt(d2)) .. " tiles away")
@@ -424,19 +466,20 @@ function Chase.notice(body, rec, st, now)
             end
             if ok then
                 budget = budget - 1
-                if body:CanSee(zombie) == true and add(zombie, rec, now, nD[c]) then room = room - 1 end
+                if body:CanSee(zombie) == true and add(zombie, rec, now, nD[c], x, y, z) then room = room - 1 end
             end
         end
     end
 end
 
 -- Once per watchdog pass. Gives the pass its line-check budget, then looks after
--- each chasing zombie whose 2 s are up: drop it, or point it at its survivor again.
--- bodies = record id -> body. With nobody chasing: one compare.
-function Chase.update(now, bodies)
+-- each chasing zombie whose 2 s are up: drop it, or point it at the spot where it
+-- last sensed its survivor. bodies = record id -> body; states = record id -> walk
+-- state (for "are they running?"). With nobody chasing: one compare.
+function Chase.update(now, bodies, states)
     budget = Chase.PER_PASS
     if total == 0 then return end
-    local lose2 = Chase.LOSE_DIST * Chase.LOSE_DIST
+    Chase.world(now)
     local reach2 = Chase.REACH * Chase.REACH
     local pushD2 = Chase.PUSH_DIST * Chase.PUSH_DIST
     local pushM2 = Chase.PUSH_MOVE * Chase.PUSH_MOVE
@@ -454,14 +497,24 @@ function Chase.update(now, bodies)
             else
                 local zx, zy = zombie:getX(), zombie:getY()
                 local bx, by = body:getX(), body:getY()
-                local d2 = HN.dist2(zx, zy, bx, by)
-                if d2 > lose2 then
-                    drop(s, "too far")
+                -- does it still sense them? Within its own sight (or its hearing of a
+                -- running survivor), then the line check. Past that: no call spent.
+                local st = nil
+                if states ~= nil then st = states[cId[s]] end
+                local sense = sightR[cKind[s]] * Chase.stealth(body, Store.get(cId[s]), st)
+                if st ~= nil and (st.fleePace or 0) >= 1 and sense < Chase.LOUD then sense = Chase.LOUD end
+                if sense < Chase.NEAR then sense = Chase.NEAR end
+                if HN.dist2(zx, zy, bx, by) <= sense * sense and body:CanSee(zombie) == true then
+                    cSeen[s] = now
+                    cLX[s], cLY[s], cLZ[s] = bx, by, body:getZ()
+                end
+                if now - cSeen[s] >= cMem[s] then
+                    drop(s, "it forgot them")
                 else
-                    if body:CanSee(zombie) == true then cSeen[s] = now end
-                    if now - cSeen[s] >= Chase.LOSE_MS then
-                        drop(s, "out of sight too long")
-                    elseif d2 > reach2 then
+                    -- head for where it last sensed them (while it senses them: where they are)
+                    local tx, ty = cLX[s], cLY[s]
+                    local d2 = HN.dist2(zx, zy, tx, ty)
+                    if d2 > reach2 then
                         -- a zombie climbing, thumping a door, eating or on the ground is left alone
                         local state = zombie:getCurrentStateName()
                         if state == "ZombieIdleState" or state == "WalkTowardState" or state == "PathFindState" then
@@ -469,7 +522,7 @@ function Chase.update(now, bodies)
                             -- (its own steps are measured, not the gap: the survivor moves too)
                             local push = cX[s] ~= nil and d2 > pushD2 and HN.dist2(zx, zy, cX[s], cY[s]) < pushM2
                             cX[s], cY[s] = zx, zy
-                            Chase.point(zombie, bx, by, body:getZ(), push)
+                            Chase.point(zombie, tx, ty, cLZ[s], push)
                         else
                             cX[s] = nil
                         end
