@@ -1058,7 +1058,7 @@ local westO = makeWindow(200, 202, 201, 202, false)
 sendOut(209, 203)
 H.expect(H.logged("heads for the window at 203,206 first"), "first pick: the south window")
 H.clear()
-seconds(4) -- the body never gets there
+seconds(8) -- the body never gets there (the first stall only tries again: v0.1.49)
 H.expect(H.logged("can't reach the window at 203,206; looking for another way"), "unreachable way through is dropped")
 H.expect(H.logged("heads for the window at 200,202 first") and recM.viaX == 201 and recM.viaY == 202, "then the west window is picked instead")
 -- v0.1.9 test: a long walk looped out a door and back in for minutes. Each way
@@ -1340,7 +1340,7 @@ st(bM).x, st(bM).y = 602.5, 600.5; ticks(15)
 st(bM).x, st(bM).y = 603.5, 600.5; ticks(15)
 H.clear()
 st(bM).path = nil
-seconds(4) -- can't get to the laundry's closed window
+seconds(8) -- can't get to the laundry's closed window (the first stall only tries again)
 H.expect(H.logged("can't reach the window at 602,605; looking for another way") and H.logged("plans a way with 1 stop: window 602,604"),
     "a stop that can't be reached is dropped and the way is planned again")
 -- the only way out needs a smash: taken only when there is no other chain
@@ -1360,6 +1360,26 @@ H.clear()
 HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 600, 600, 0)
 H.expect(not H.logged("plans a way") and recM.viaX == nil, "goal in the same room: nothing to plan")
 unset(602, 600, 603, 600); unset(602, 601, 603, 601); unset(602, 602, 603, 602); unset(602, 604, 603, 604); unset(602, 605, 603, 605)
+-- One stall is not "can't reach" (v0.1.49). Joe's log: a survivor stood a moment after
+-- a fence hop on the way to a door, the door was struck off, and she used a window.
+laundryBroken = makeWindow(602, 604, 603, 604, true); laundryBroken.smashed = true
+local bathBroken2 = makeWindow(602, 600, 603, 600, true); bathBroken2.smashed = true
+RM.reset()
+RM.request(square(601, 601)); ticks(15)
+HN.RT.walk[id] = nil
+st(bM).x, st(bM).y = 601.5, 602.5
+H.clear()
+HN.Walk.go(bM, recM, HN.RT.walkState(id), 601, 604, 0)
+H.expect(recM.viaX == 602 and recM.viaY == 600, "(set-up: planned out by the bathroom window)")
+st(bM).path = nil
+seconds(1.5)
+H.expect(H.logged("stalled on the way to the window at 603,600; trying once more") and not H.logged("can't reach")
+    and recM.viaX == 602 and recM.viaY == 600 and st(bM).path ~= nil and st(bM).path[1] == 602,
+    "the first stall only repeats the walk order: the window is not given up on")
+st(bM).path = nil
+seconds(2)
+H.expect(H.logged("can't reach the window at 603,600; looking for another way"), "a second stall: now it is given up on")
+unset(602, 600, 603, 600); unset(602, 604, 603, 604)
 -- Fences: climb or walk round (v0.1.48). Joe's test: a survivor hopped a fence when
 -- walking round was 3 tiles further. A fence runs along the north edge of y 710 from
 -- x 700 to fenceEnd; past its east end the ground is open. The survivor walks south

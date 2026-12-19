@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.48)
+# Human Nature: Bootstrap 2 (v0.1.49)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -51,7 +51,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.48`
+- Loaded: `[HumanNature] loaded v0.1.49`
+- One stall is not "can't reach" (v0.1.49): a survivor who stands a moment on the way to a door or window (after a fence hop, or before the game has a route) repeats the walk once (`stalled on the way to the door at x,y; trying once more`). Only a second stall gives up on that door and looks for another way.
 - Fences, climb or walk round (v0.1.48): a tile or two before a low fence a survivor compares the hop (counts as 4 tiles of walking) with walking round the end of the fence or through a gap within 8 tiles. The cheaper one wins, a tie goes to walking round, and while fleeing every extra tile counts double, so a scared survivor hops. Console: `walks round the fence by x,y (3 tiles further; a climb counts as 4)`; with debug on, `climbs the fence at x,y (walking round is N tiles further)`.
 - Growls carry further (v0.1.47): a zombie standing idle behind a wall, growling, was never heard. The growl was heard within 4 felt tiles, which through a wall is under 3 real ones. Now: a growl carries 8 felt tiles from any zombie, moving or standing, on 35 looks in 100; a moving zombie's footsteps 6; within 4 a moving zombie is known for a zombie by its shuffle alone. So a zombie standing 3 tiles behind their wall is heard within a few seconds: `<name> hears a zombie, about 5 tiles away through a wall and turns toward it`.
 - Aware of the room they are in (v0.1.46). In a test a zombie and a survivor stood in one laundry for five minutes, neither aware of the other: both had their backs turned, and a zombie standing still makes no sound. Three changes: (1) a survivor standing about looks all round every 6 s (one look with facing ignored; walls still block) and turns to face a zombie it finds; (2) a zombie seen in the room they are in makes a standing survivor leave when it is within 15 tiles, not 7: `<name> sees a zombie, 9 tiles away, in the room with them`, then `walks away from 1 zombie(s)`; (3) a zombie standing idle is pushed off with its first pointing after it notices a survivor, where it used to stand about 2 s more. A zombie with its back to a silent, standing survivor still doesn't notice them: that is how the game's zombies work.

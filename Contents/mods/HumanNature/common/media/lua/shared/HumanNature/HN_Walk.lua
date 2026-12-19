@@ -274,6 +274,7 @@ function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
     st.farLeg = nil
     st.mapWait = nil
     st.detour, st.fenceAt, st.fpx, st.fpy = nil, nil, nil, nil
+    st.again = nil
     st.lastX = body:getX()
     st.lastY = body:getY()
     HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
@@ -795,6 +796,21 @@ function Walk.progress(body, rec, st)
     HN.log(Store.fullName(rec) .. " is stuck, retry " .. st.retries .. " (" .. stuckInfo(body, rec) .. ")")
     Move.event(rec, st, "stuck")
     st.detour = nil -- stuck walking round a fence: climb it after all
+    -- v0.1.49 (Joe's log): a survivor hopped a fence on the way to a door, stood a
+    -- moment afterward, and that one stall was read as "the door can't be reached": the
+    -- door was struck off and she climbed in by a window. Another time the stall came
+    -- a second after the order, before the game had a route, and the same door worked
+    -- when asked again. So the first stall on the way to a door or window only repeats
+    -- the walk order; the way through is given up on at the second stall. Costs one
+    -- more second in the real "can't reach" case, and no extra work: it rides on this
+    -- stuck event.
+    if rec.viaX ~= nil and st.cross ~= nil and st.again ~= st.cross.obj and rec.goalZ == math.floor(body:getZ()) then
+        st.again = st.cross.obj
+        st.retries = st.retries - 1
+        HN.log(Store.fullName(rec) .. " stalled on the way to the " .. st.cross.kind .. " at " .. st.cross.x .. "," .. st.cross.y .. "; trying once more")
+        HN.tryOnce("walk.path", issuePath, body, rec, st)
+        return
+    end
     HN.tryOnce("walk.doors", openDoorsAhead, body, rec, st)
     if rec.viaX == nil and rec.goalZ ~= math.floor(body:getZ()) then
         HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)

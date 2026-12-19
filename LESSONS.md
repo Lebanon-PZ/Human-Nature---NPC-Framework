@@ -1457,3 +1457,27 @@ st.detour = { ax = ax, ay = ay, bx = bx, by = by, z = z, n = 1 }
 **What went wrong.** Nothing broke this time, but the first idea was to read the route the game had planned and look for fences on it. The game keeps that route private, so a mod can't read it. Looking at the ground just ahead was the way that was open.
 
 **Try it.** In `HN_Walk.lua` set `Walk.COST_FENCE = 0`. Now nobody ever walks round. Set it to 20 and they walk a long way to avoid a hop. Put it back to 4.
+
+## 53. Ask twice before you give up (v0.1.49)
+
+**What happened.** On the way to a door a survivor hopped a fence, stood for a second, and then climbed in by a window instead. The door was fine.
+
+**Why.** One rule did two jobs. "Standing still far from where you're going" meant both "the walk stalled" and "that door can't be reached". After a hop the game sometimes drops the walk, so she stalled, and the door got the blame and was struck off for the whole walk.
+
+**The fix: remember what you already retried.**
+
+```lua
+if rec.viaX ~= nil and st.cross ~= nil and st.again ~= st.cross.obj then
+    st.again = st.cross.obj
+    -- repeat the walk order, change nothing else
+    return
+end
+```
+
+`st.again` holds the door we have already tried a second time. First stall: it isn't this door yet, so we write the door down and just repeat the order. Second stall: `st.again` is this door, the `if` is false, and the old "give up on it" code below runs.
+
+**The idea: a one-slot memory.** No counter and no list. One field that holds "the last thing I retried" is enough to tell first time from second time, and it sorts itself out when the survivor moves on to another door, because the new door won't match.
+
+**What went wrong.** Three old tests failed. They waited 4 seconds for "can't reach" and it now takes two stalls. The tests were right about the behaviour and only wrong about the time, so the waits were made longer and the checks left as they were.
+
+**Try it.** With debug on, send a survivor into a house whose door you then stand in. The console shows `stalled ... trying once more`, and only after that `can't reach the door`.
