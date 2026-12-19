@@ -1,6 +1,6 @@
 # Pathfinding and sight: how the module is put together
 
-Reference for Human Nature v0.1.39. Read this before touching who-sees-whom or zombies following survivors. It says where each rule lives, what data it keeps, how often it runs, and which game facts it leans on. The reasons and history are in `chasing-plan.md`, `perception-plan.md`, `LESSONS.md` (lessons 29 to 42) and the header comment of each file.
+Reference for Human Nature v0.1.40. Read this before touching who-sees-whom or zombies following survivors. It says where each rule lives, what data it keeps, how often it runs, and which game facts it leans on. The reasons and history are in `chasing-plan.md`, `perception-plan.md`, `LESSONS.md` (lessons 29 to 42) and the header comment of each file.
 
 How survivors themselves walk (routes, doors, windows, stuck checks) is a different module: see `pathfinding-plan.md` and `HN_Walk.lua`, `HN_Move.lua`, `HN_RouteMap.lua`.
 
@@ -51,6 +51,7 @@ Who requires whom: `HN_Chase` requires `HN_Flee` (for the scan and `inFront`) an
    - `Flee.update`: who do I see, should I leave, how fast
    - `Chase.notice`: do zombies near me notice me
    - `Sound.steps`: footstep noise zombies can hear (every 2 s; see `sound-plan.md`)
+   - `Sound.hear`: did I hear a new noise (one compare when nothing is new); a standing survivor turns toward it
    - `Sense.update`: do I see a player
    - walking upkeep
 
@@ -238,7 +239,7 @@ With no zombie near any survivor: the scan and plain math only.
 
 - **Chance per look.** The game rolls; ours is yes or no every 2 s. Waits until skills and the systems it depends on are built.
 - **Other floors.** Sight is same floor only, both ways. The sound module will cover other floors.
-- **Hearing.** Zombies hearing survivors is in `HN_Sound.lua` since v0.1.39 (see `sound-plan.md`): a moving survivor makes real game noise and the game's zombies walk to it by themselves. The old stand-in (`Chase.LOUD`, a runner noticed at 15 tiles) is gone. Survivors hearing things is not built yet.
+- **Hearing.** Zombies hearing survivors is in `HN_Sound.lua` since v0.1.39 (see `sound-plan.md`): a moving survivor makes real game noise and the game's zombies walk to it by themselves. The old stand-in (`Chase.LOUD`, a runner noticed at 15 tiles) is gone. Survivors hearing the game's noise (shots, shouts, a player's footsteps) is in the same file since v0.1.40; hearing zombies is not built yet.
 - **Skills and crouching behind something low.** Not built. `Chase.stealth` is the hook.
 - **Bites.** Zombies follow but never hurt, until survivors can fight back.
 - Small ones: hats over a zombie's eyes; survivors seeing players still counts a pause as time passed (they look again within a second or two).
@@ -256,7 +257,7 @@ Console lines (debug on), each only on a change:
 
 Harness tests, run from the project folder with `PZ_SKILL=C:/Users/josep/.claude/skills/pz`:
 
-- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (666 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise.
+- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (712 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing.
 - `C:\lua51\lua5.1 tests/test_testwindow.lua` (73 checks).
 
 In game: test window (K), "Make zombies on tiles", with Invisible on so the zombie doesn't hunt the player.

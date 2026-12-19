@@ -1232,3 +1232,36 @@ if t ~= nil and gId[s] ~= id and now - t <= Sound.GROUP_MS ...
 A test found it before the game did: "still walking: noise every 2 s". When you write a rule about "others", make sure "others" can't mean yourself.
 
 **Try it.** In `HN_Sound.lua` change `shout = 30` to `shout = 5` and run the noise test with zombies 10 tiles off. It should say it was not run, because nobody is in reach. Change it back.
+
+## 45. Being told, instead of asking (v0.1.40)
+
+**What we built.** Survivors hear. A shot, a shout or your footsteps behind a standing survivor makes them turn toward it. They hear through walls and floors by the game's own rules.
+
+**The idea: events.** So far almost everything asked questions on a timer: "any zombies near? where is the player?". Hearing can't work that way, because a noise is gone in a blink. Instead the game tells us. It has a list of moments mods can sign up for, called events, and one of them fires for every noise:
+
+```lua
+Sound.onWorldSound = function(x, y, z, radius, volume, source)
+    HN.tryOnce("sound.listen", listen, x, y, z, radius, volume, source)
+end
+Events.OnWorldSound.Add(Sound.onWorldSound)
+```
+
+`Add` hands the game a function. From then on the game calls it, with the facts as arguments, every time something makes noise. We never ask.
+
+**Keep the listener tiny.** The game can call it many times a second, so it only writes the noise in a short list of 8 reused slots and leaves. It does nothing for any survivor.
+
+**A ticket number for "anything new?".** Each survivor still needs to find out, once a second, whether there is news. Looking through the list would be wasted work when nothing happened. So the list has a counter that goes up by one with every noise, and each survivor remembers the number they last saw:
+
+```lua
+local last = st.hSeq
+if last == Sound.seq then return end
+st.hSeq = Sound.seq
+```
+
+Same number, nothing new, done: one compare. It is the ticket machine at a deli counter. This trick works anywhere many readers share one list.
+
+**Don't ask a question whose answer can't matter.** Walls muffle noise, and finding out which rooms the noise and the listener are in costs game calls. But the worst a wall can do is make a noise count as about two thirds further away. So if a noise is close enough to be heard even then, we skip the room lookup. Only a noise near the edge of its reach pays for it.
+
+**What went wrong.** Nothing broke this time. Sixteen rules were broken on purpose, one at a time, and a check caught each one.
+
+**Try it.** In `HN_Sound.lua` change `Sound.HEAR_MIN = 3` to `1`, then sneak up behind a survivor. Now they hear you creeping. Change it back.

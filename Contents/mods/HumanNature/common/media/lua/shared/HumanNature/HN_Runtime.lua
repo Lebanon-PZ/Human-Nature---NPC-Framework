@@ -359,6 +359,7 @@ local function watchdog()
     if Sound.test ~= nil then HN.tryOnce("sound.test", Sound.testStep, now) end
     local anyBody = false
     for _ in pairs(RT.bodies) do anyBody = true break end
+    Sound.on = anyBody -- the noise listener only writes noises down while a body is out
     if anyBody then HN.tryOnce("flee.scan", Flee.scan) end
     -- zombies that follow survivors: one compare when none do (see HN_Chase.lua)
     HN.tryOnce("chase.update", Chase.update, now, RT.bodies, RT.walk)
@@ -395,6 +396,10 @@ local function watchdog()
                         -- HN_Sound.lua). After Flee.update, which sets the pace it reads.
                         HN.tryOnce("sound.steps", Sound.steps, body, rec, st, now)
                     end
+                    -- did they hear a new noise? One compare when nothing is new (see
+                    -- HN_Sound.lua). Before Sense.update: a survivor who turns toward a
+                    -- noise looks that way in this same pass.
+                    HN.tryOnce("sound.hear", Sound.hear, body, rec, st, now)
                     HN.tryOnce("sense.update", Sense.update, body, rec, st, now, players)
                     if rec.goalX ~= nil then
                         local t0 = getTimestampMs()

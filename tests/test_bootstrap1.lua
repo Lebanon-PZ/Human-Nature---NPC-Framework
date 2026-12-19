@@ -411,10 +411,12 @@ function isDebugEnabled() return false end
 function getCellSizeInSquares() return 300 end
 function zpopSpawnTimeToZero() bump("zpop") end
 SandboxVars = { Zombies = 6, HumanNature = { Enabled = true, Debug = true } }
--- the game's "noise here" call: every call is written down
+-- the game's "noise here" call: every call is written down, and, like the game, it
+-- fires the noise event before it returns
 soundLog = {}
 function addSound(src, x, y, z, radius, volume)
     soundLog[#soundLog + 1] = { src = src, x = x, y = y, z = z, r = radius, v = volume }
+    fire("OnWorldSound", x, y, z, radius, volume, src)
 end
 
 local MODS = { "HumanNature/HN_Core", "HumanNature/HN_Store", "HumanNature/HN_Look",
@@ -3364,6 +3366,266 @@ end)();
     H.expect(S.test == nil and (H.logged("NOISE TEST FAIL") or H.logged("NOISE TEST OK")), "the watchdog ends the test with a verdict after 12 s")
     sightBlocked = false
     HN.removeAll(); clearZombies()
+    H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
+end)();
+
+-- 18. Hearing (v0.1.40, sound-plan.md stage 3): survivors hear the game's noise
+(function()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    SandboxVars.ZombieLore = nil
+    placePlayer(50.5, 110.5)
+    HN = startSession()
+    local S, F = HN.Sound, HN.Flee
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec)
+    HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    local name = HN.Store.fullName(rec)
+    local you = H.java("IsoPlayer", {})
+    local zombieSrc = H.java("IsoZombie", {})
+    local thing = H.java("IsoWindow", {})
+    local T = 9000000
+    local roomKeys = {}
+    local function inRoom(x, y, r) rooms[key(x, y, 0)] = r; roomKeys[#roomKeys + 1] = key(x, y, 0) end
+    local state
+    -- a fresh world, the survivor standing at 50,50 facing south, having heard nothing
+    local function fresh()
+        S.resetAll(); H.clear(); soundLog = {}
+        for i = 1, #roomKeys do rooms[roomKeys[i]] = nil end
+        roomKeys = {}
+        st(body).x, st(body).y, st(body).z = 50.5, 50.5, 0
+        st(body).fwd = { 0, 1 }
+        calls.faceF = 0
+        rec.goalX = nil
+        S.on = true
+        nowMs = T
+        state = {}
+        S.hear(body, rec, state, T) -- a new body's first pass: nothing before it is news
+    end
+    -- the game makes a noise now (the clock the listener reads is the harness clock)
+    local function noise(src, x, y, z, r, at)
+        nowMs = at or T
+        fire("OnWorldSound", x, y, z, r, r, src)
+    end
+
+    H.expect(S.HEAR_MIN == 3 and S.NOTES == 8 and S.ROOM == 1.2 and S.INOUT == 1.4 and S.FLOOR == 3,
+        "hearing numbers: 8 notes, nothing under 3 tiles, and the game's own wall and floor rules")
+
+    -- a shout 15 tiles behind a standing survivor
+    fresh()
+    noise(you, 50, 35, 0, 30)
+    H.expect(S.seq == 1, "the listener wrote the noise down")
+    S.hear(body, rec, state, T + 500)
+    H.expect(H.logged(name .. " hears a loud noise from a player, 16 tiles away and turns toward it"),
+        "a player's shout 15 tiles behind them: heard, and they turn toward it")
+    H.expect(state.hAt == T + 500 and state.hWho == S.PLAYER and state.hZ == 0, "what they heard is remembered: when and who")
+    H.expect(math.abs(state.hX - 50) <= 3 and math.abs(state.hY - 35) <= 3, "and roughly where: within a quarter of the distance")
+    H.expect(count("faceF") == 1 and st(body).fwd[2] < -0.9, "they now face it")
+    H.expect(state.senseAt == T + 500, "and look that way at once")
+    -- nothing new: one compare
+    local was = state.hAt
+    calls.faceF = 0
+    S.hear(body, rec, state, T + 1500)
+    H.expect(state.hAt == was and count("faceF") == 0, "nothing new a second later: nothing happens")
+
+    -- too far
+    fresh()
+    noise(you, 50, 10, 0, 30)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt == nil and not H.logged("hears"), "the same shout from 40 tiles: not heard")
+    -- footsteps
+    fresh()
+    noise(you, 50, 45, 0, 7)
+    S.hear(body, rec, state, T + 500)
+    H.expect(H.logged(name .. " hears a noise from a player, 6 tiles away"), "a player's footsteps 5 tiles behind them: heard, and not called loud")
+    fresh()
+    noise(you, 50, 42, 0, 7)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt == nil, "the same footsteps from 8 tiles: not heard")
+    fresh()
+    noise(you, 50, 49, 0, 2)
+    H.expect(S.seq == 0, "a sneaking player's steps (2 tiles) are not even written down")
+    -- no body out: the listener does nothing
+    fresh()
+    S.on = false
+    noise(you, 50, 45, 0, 30)
+    H.expect(S.seq == 0, "with no survivor body out the listener writes nothing")
+
+    -- who made it
+    fresh()
+    noise(thing, 50, 44, 0, 10)
+    S.hear(body, rec, state, T + 500)
+    H.expect(H.logged(name .. " hears a noise, 7 tiles away") and state.hWho == S.THING, "a thing's noise (a window, an alarm): heard as a noise")
+    fresh()
+    noise(nil, 50, 44, 0, 10)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hWho == S.THING, "a noise with no source counts as a thing's")
+    fresh()
+    noise(thing, 51, 50, 0, 15)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt == nil, "a thing's noise right where they stand (the window they just smashed): not theirs to turn to")
+    fresh()
+    noise(zombieSrc, 50, 45, 0, 20)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt == nil, "a zombie's banging is left for stage 4")
+    -- our own noise: the maker doesn't hear it, another survivor does
+    fresh()
+    local other = setmetatable({ id = "other" }, { __index = rec })
+    nowMs = T
+    S.make(body, rec, nil, "shout", T, 50.5, 44.5, 0, false)
+    S.hear(body, rec, state, T + 500)
+    H.expect(S.seq == 1 and state.hAt == nil, "a survivor does not hear their own shout")
+    local otherState = {}
+    S.hear(body, other, otherState, T + 400) -- (first pass: catches up)
+    nowMs = T + 450
+    S.make(body, rec, nil, "shout", T + 450, 50.5, 44.5, 0, false)
+    S.hear(body, other, otherState, T + 500)
+    H.expect(otherState.hWho == S.SURVIVOR and H.logged("hears a loud noise from a survivor"), "another survivor does, and knows a survivor made it")
+    H.expect(soundLog[#soundLog].src == nil, "(our noise still goes to the game with no source)")
+
+    -- one note per maker per spot per second
+    fresh()
+    noise(thing, 50, 30, 0, 30)                       -- an alarm 20 tiles off
+    for i = 1, 20 do noise(you, 90, 90, 0, 7, T + i * 40) end -- a player running far away: 20 steps in a second
+    S.hear(body, rec, state, T + 900)
+    H.expect(state.hWho == S.THING, "20 footsteps in one spot take one slot: the alarm is still on the list")
+    H.expect(S.seq == 21, "(each one still counts as news)")
+    fresh()
+    noise(you, 50, 35, 0, 30)
+    noise(you, 50, 35, 0, 7, T + 200)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt ~= nil, "a quiet step right after a shout from the same spot does not hide the shout")
+    -- nine different noises: the oldest is dropped, nothing breaks
+    fresh()
+    for i = 1, 9 do noise(thing, 100 + i * 10, 100, 0, 5, T + i) end
+    noise(you, 50, 45, 0, 7, T + 20)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hWho == S.PLAYER, "more noises than slots: the oldest go, the new one is heard")
+
+    -- the one that matters most wins
+    fresh()
+    noise(you, 50, 47, 0, 7)       -- steps 3 tiles off
+    noise(thing, 50, 40, 0, 60, T + 10) -- a gunshot-sized noise 10 tiles off
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hWho == S.THING, "of two new noises the stronger one is the one they turn to")
+
+    -- floors: one floor counts as 3 tiles
+    fresh()
+    noise(you, 50, 47, 2, 7)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt ~= nil and state.hZ == 2, "footsteps two floors up, 3 tiles across: heard (6.7 of 7 tiles)")
+    fresh()
+    noise(you, 50, 47, 2, 6)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt == nil, "a noise that carries 6: not heard through two floors")
+
+    -- walls, the game's rule, only asked near the edge of the reach
+    fresh()
+    noise(you, 50, 42, 0, 10) -- 8 tiles of 10: share 0.64
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt ~= nil, "8 tiles of 10, both outdoors: heard")
+    fresh()
+    inRoom(50, 50, "den")
+    noise(you, 50, 42, 0, 10)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt == nil, "the same with the survivor indoors and the noise outside: muffled away (x1.2 x1.4)")
+    fresh()
+    inRoom(50, 50, "den"); inRoom(50, 42, "shop")
+    noise(you, 50, 42, 0, 10)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt ~= nil, "both indoors in different rooms: only x1.2, still heard")
+    fresh()
+    inRoom(50, 50, "den"); inRoom(50, 41, "den")
+    noise(you, 50, 41, 0, 10)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt ~= nil, "9 tiles of 10 in the same room: heard")
+    fresh()
+    inRoom(50, 50, "den"); inRoom(50, 41, "shop")
+    noise(you, 50, 41, 0, 10)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt == nil, "9 tiles of 10 in different rooms: not heard")
+    fresh()
+    inRoom(50, 50, "den")
+    noise(you, 50, 45, 0, 10)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt ~= nil, "5 tiles of 10: heard whatever the walls")
+
+    -- walking, fleeing, or already watching: heard, no turn
+    fresh()
+    rec.goalX, rec.goalY, rec.goalZ = 60, 60, 0
+    noise(you, 50, 35, 0, 30)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt ~= nil and count("faceF") == 0 and H.logged("hears a loud noise from a player, 16 tiles away") and not H.logged("turns toward"),
+        "a walking survivor hears it and keeps walking")
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    fresh()
+    state.fleeing = true
+    noise(you, 50, 35, 0, 30)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt ~= nil and count("faceF") == 0, "a fleeing survivor hears it and keeps running")
+    fresh()
+    state.seesPlayer = true
+    noise(you, 50, 35, 0, 30)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt ~= nil and count("faceF") == 0, "one already watching the player does not turn again")
+    fresh()
+    state.seesPlayer = true
+    noise(thing, 50, 35, 0, 30)
+    S.hear(body, rec, state, T + 500)
+    H.expect(count("faceF") == 1, "but a noise from something else still turns them")
+
+    -- old news, and the console line not repeated
+    fresh()
+    noise(you, 50, 35, 0, 30)
+    S.hear(body, rec, state, T + 3500)
+    H.expect(state.hAt == nil, "a noise over 3 s old is not news")
+    fresh()
+    noise(you, 50, 35, 0, 30)
+    local late = {}
+    S.reset(late)
+    S.hear(body, rec, late, T + 500)
+    S.hear(body, rec, late, T + 600)
+    H.expect(late.hAt == nil, "a body built after a noise never hears it")
+    fresh()
+    noise(you, 50, 35, 0, 30)
+    S.hear(body, rec, state, T + 500)
+    H.clear()
+    noise(you, 50, 35, 0, 30, T + 2000)
+    S.hear(body, rec, state, T + 2500)
+    H.expect(state.hAt == T + 2500 and not H.logged("hears"), "the same maker again 2 s later: heard, no new console line")
+    noise(thing, 50, 35, 0, 30, T + 4000)
+    S.hear(body, rec, state, T + 4500)
+    H.expect(H.logged("hears a loud noise, 16 tiles away"), "a different maker: a new line")
+    H.clear()
+    noise(thing, 50, 35, 0, 30, T + 15000)
+    S.hear(body, rec, state, T + 15500)
+    H.expect(H.logged("hears a loud noise"), "and the same maker again after 10 s: a line again")
+
+    -- wired into the game: the event, the watchdog, the survivor
+    fresh()
+    sightBlocked = true
+    seconds(2)
+    H.clear()
+    addSound(you, 50, 35, 0, 30, 30)
+    seconds(2)
+    H.expect(H.logged(name .. " hears a loud noise from a player"), "in a running game: a shout behind a survivor is heard within 2 s")
+    H.expect(H.count("failed, disabled") == 0, "no guard tripped")
+    -- a listener that breaks is switched off once, and the game goes on
+    fresh()
+    local realStamp = getTimestampMs
+    getTimestampMs = function() error("clock broke") end
+    S.onWorldSound(50, 35, 0, 30, 30, you)
+    S.onWorldSound(50, 35, 0, 30, 30, you)
+    getTimestampMs = realStamp
+    H.expect(H.count("sound.listen failed, disabled") == 1, "a failing listener logs one line and is retired")
+    HN.disabled["sound.listen"] = nil
+    sightBlocked = false
+    HN.removeAll()
     H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
 end)();
 

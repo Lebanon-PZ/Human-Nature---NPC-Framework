@@ -130,7 +130,7 @@ The stand-in from the sight module ("a running survivor is heard at 15 tiles", `
 4. For a new note, plain math first: am I inside how far it carries (a floor counts as 3 tiles)? Then, only if yes, the wall rule like the game's (two room lookups).
 5. Heard: they know roughly where it was. The further away, the bigger the miss, like a zombie's.
 
-A survivor never hears their own noise, and the listener knows which noises are ours because we mark the moment we make them.
+A survivor never hears their own noise, and the listener knows which noises are ours because we mark the moment we make them. A window they smash themselves is skipped by a simpler rule: a thing's noise within 2 tiles is their own doing.
 
 ### Zombies nearby (groans and shuffling)
 
@@ -209,10 +209,12 @@ Built in v0.1.39 and seen in game on 2026-12-18: the noise test said 8 of 14 zom
 
 ### Stage 3: survivors hear game noise
 
+Built in v0.1.40. Waiting for the in-game test.
+
 - The listener, the shared list, and "turn toward it".
-- Test A: fire a gun 15 tiles behind a survivor. They turn to you. Console: `<name> hears a shot, 15 tiles away`.
+- Test A: fire a gun 15 tiles behind a standing survivor. They turn to you. Console: `<name> hears a loud noise from a player, 15 tiles away and turns toward it`.
 - Test B: shout (Q) behind them from 25 tiles: they turn. From 40: nothing.
-- Test C: walk up behind them outdoors: heard at about 7 tiles. Sneak up: not heard until you're close.
+- Test C: walk up behind them outdoors: `hears a noise from a player` at about 7 tiles. Sneak up: not heard. (The console line for the same kind of maker shows at most once per 10 s.)
 
 ### Stage 4: survivors hear zombies
 
