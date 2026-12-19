@@ -81,6 +81,12 @@ RT.startMs = 0            -- when this world session started (OnGameStart)
 -- After the game takes a body, wait before building a new one: 5 s, then 10, 20,
 -- 40, 60 at most. Reset once a body has lasted 30 s. v0.1.0 rebuilt every second,
 -- which made a new body every second while the game kept taking them.
+-- v0.1.43: the first loss is made good at once (the next watchdog pass, about a
+-- second). The debug tools' "remove all zombies" takes our bodies with the zombies,
+-- because a body is a zombie; so do other mods that clear zombies once. Waiting 5 s
+-- for that made survivors vanish for no reason a player could see. Only when a new
+-- body is taken again before it has lasted 30 s does the waiting start (5 s, 10 ...).
+RT.REBUILD_QUICK = 1
 RT.REBUILD_FIRST_WAIT = 5
 RT.REBUILD_MAX_WAIT = 60
 RT.SURVIVE_RESET = 30
@@ -223,9 +229,10 @@ local function onLost(id, rec, body, what)
     local now = getTimestampMs()
     local age = "?"
     if RT.builtAt[id] ~= nil then age = tostring(math.floor((now - RT.builtAt[id]) / 1000)) end
-    local wait = RT.backoff[id] or RT.REBUILD_FIRST_WAIT
+    local wait = RT.backoff[id] or RT.REBUILD_QUICK
     RT.retryAt[id] = now + wait * 1000
     local nextWait = wait * 2
+    if RT.backoff[id] == nil then nextWait = RT.REBUILD_FIRST_WAIT end
     if nextWait > RT.REBUILD_MAX_WAIT then nextWait = RT.REBUILD_MAX_WAIT end
     RT.backoff[id] = nextWait
     RT.bodies[id] = nil

@@ -691,7 +691,8 @@ H.expect(HN.RT.bodies[id] ~= b3, "recycled body is dropped")
 H.expect(count("removeFromWorld") == removedBefore, "recycled zombie is not removed or touched")
 
 ---------------------------------------------------------------------------
--- 6b. Lost body: one detailed line, then wait 5 s, then 10 s (no rebuild every second)
+-- 6b. Lost body: one detailed line; back within a second or two the first time
+-- (v0.1.43: the debug "remove all zombies" takes bodies too), then wait 5 s, then 10 s
 ---------------------------------------------------------------------------
 seconds(36) -- let the earlier rebuild happen and last 30 s, which resets the wait
 local b4 = HN.RT.bodies[id]
@@ -701,19 +702,26 @@ calls.createZombie = 0
 st(b4).inWorld = false -- the game took it (square gone)
 seconds(1)
 H.expect(H.logged("body was taken by the game %d+ s after it was built, %d+ s after the world loaded %(square none, dead false, in zombie list %a+, useless true, same outfit true, state %a+, %d+ tiles from the loaded edge%)"), "loss line names square, death and list state")
-H.expect(H.logged("next body in 5 s"), "first wait is 5 s")
-seconds(3)
-H.expect(count("createZombie") == 0, "no new body during the 5 s wait")
-seconds(3)
-H.expect(count("createZombie") == 1, "new body after the wait")
+H.expect(H.logged("next body in 1 s"), "the first loss is made good at once")
+H.expect(count("createZombie") == 0, "(not in the same pass)")
+seconds(2)
+H.expect(count("createZombie") == 1 and HN.RT.bodies[id] ~= nil, "a new body within 2 s of the first loss")
 local b5 = HN.RT.bodies[id]
 st(b5).inWorld = false
 seconds(1)
-H.expect(H.logged("next body in 10 s"), "second loss waits 10 s")
+H.expect(H.logged("next body in 5 s"), "taken again straight away: now it waits 5 s")
+seconds(3)
+H.expect(count("createZombie") == 1, "no new body during the 5 s wait")
+seconds(3)
+H.expect(count("createZombie") == 2, "new body after the 5 s wait")
+local b6 = HN.RT.bodies[id]
+st(b6).inWorld = false
+seconds(1)
+H.expect(H.logged("next body in 10 s"), "a third loss waits 10 s")
 seconds(8)
-H.expect(count("createZombie") == 1, "no new body during the 10 s wait")
+H.expect(count("createZombie") == 2, "no new body during the 10 s wait")
 seconds(4)
-H.expect(count("createZombie") == 2, "new body after the 10 s wait")
+H.expect(count("createZombie") == 3, "new body after the 10 s wait")
 
 -- Test A failure path: the body vanishes after 3 s
 zombiesDisabled = true

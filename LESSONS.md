@@ -1294,3 +1294,24 @@ Real distance, times 1.5 for a wall, plus 3 tiles a floor. A new kind of mufflin
 **What went wrong.** An old test broke: a survivor smashing a window dropped it and walked off, because a zombie growled nearby mid-swing. The test was right and the new rule was missing a case, so now they finish the swing first. Old tests are worth keeping for this: they catch what a new feature does to an old one.
 
 **Try it.** In `HN_Sound.lua` make `Sound.nerve` return 0. Now nobody walks away from a growl; they only turn. That is your first "trait". Change it back.
+
+## 47. A bug that was a number (v0.1.43)
+
+**What happened.** You cleared all zombies with the debug tools and the survivors went too.
+
+**Why.** A survivor's body is a zombie underneath, so "remove all zombies" removes it. The person was never lost: the mod keeps people in its own records, and the body is only a costume. The console showed the mod noticing and building a new body. But it waited 5 seconds first, and 10 the next time, so to you they had vanished.
+
+**The fix is one number.** That wait was written long ago for a different problem (another mod deleting bodies every quarter second, where rebuilding at once made things worse). So the first loss now waits 1 second, and the longer waits only start if the new body is taken again straight away:
+
+```lua
+local wait = RT.backoff[id] or RT.REBUILD_QUICK
+RT.retryAt[id] = now + wait * 1000
+local nextWait = wait * 2
+if RT.backoff[id] == nil then nextWait = RT.REBUILD_FIRST_WAIT end
+```
+
+`RT.backoff[id] or RT.REBUILD_QUICK` reads: "the wait we stored for this person, or, if there is none, the quick one". `or` gives the first thing that isn't nil. This pattern, waiting longer each time something keeps failing, is called backing off.
+
+**The lesson.** An old safety rule can become today's bug. The rule was still right for the case it was made for, so we kept it and only changed when it starts.
+
+**Try it.** Clear all zombies twice within a few seconds. The first time survivors are back in a second; the second time it takes five.
