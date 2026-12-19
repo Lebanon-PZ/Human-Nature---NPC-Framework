@@ -18,6 +18,8 @@ Paste this into a new session to restore context. Project: Human Nature, Joe's P
 - In game (Joe's logs): Zombie self-test 10 of 10 at v0.1.24 (it has 12 steps since v0.1.28, not re-run). Chase test OK twice at v0.1.31. `sees a zombie` and `walks away` seen working. No Human Nature errors in any log; start-up errors are pzopt and other mods.
 - **Not yet seen in game:** the sprint animation on a survivor body, run and sprint paces (no zombie got close in his sessions), the look-back after fleeing, the test window's buttons one by one, "Make a zombie here".
 
+- **Sight module working (2026-12-18, v0.1.37):** zombies notice, follow, go to the last seen spot and forget survivors; survivors see zombies and get away. Joe confirmed it in game. Pushed to GitHub main. How it is put together: `pathfinding-sight.md`.
+
 ## 2. What was built
 
 | Version | What a player notices |
