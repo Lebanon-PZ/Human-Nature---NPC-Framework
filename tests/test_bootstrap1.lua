@@ -3403,6 +3403,7 @@ end)();
         calls.faceF = 0
         rec.goalX = nil
         S.on = true
+        S.EARS = 1 -- the rules below are checked at a zombie's Normal hearing; a person's x1.5 has its own part
         nowMs = T
         state = {}
         S.hear(body, rec, state, T) -- a new body's first pass: nothing before it is news
@@ -3413,8 +3414,9 @@ end)();
         fire("OnWorldSound", x, y, z, r, r, src)
     end
 
-    H.expect(S.HEAR_MIN == 3 and S.NOTES == 8 and S.ROOM == 1.2 and S.INOUT == 1.4 and S.FLOOR == 3,
-        "hearing numbers: 8 notes, nothing under 3 tiles, and the game's own wall and floor rules")
+    H.expect(S.HEAR_MIN == nil and S.NOTES == 8 and S.ROOM == 1.2 and S.INOUT == 1.4 and S.FLOOR == 3,
+        "hearing numbers: 8 notes, no noise too quiet to count, and the game's own wall and floor rules")
+    H.expect(S.EARS == 1.5, "a person hears 1.5 times as far as a zombie with Normal hearing")
 
     -- a shout 15 tiles behind a standing survivor
     fresh()
@@ -3447,9 +3449,40 @@ end)();
     noise(you, 50, 42, 0, 7)
     S.hear(body, rec, state, T + 500)
     H.expect(state.hAt == nil, "the same footsteps from 8 tiles: not heard")
+    -- sneaking follows the same rule as everything else: heard inside its reach
     fresh()
     noise(you, 50, 49, 0, 2)
-    H.expect(S.seq == 0, "a sneaking player's steps (2 tiles) are not even written down")
+    S.hear(body, rec, state, T + 500)
+    H.expect(S.seq == 1 and state.hAt ~= nil, "a sneaking player's step (carries 2) right behind them: heard")
+    fresh()
+    noise(you, 50, 47, 0, 2)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt == nil, "the same step from 3 tiles: not heard")
+    -- people hear better than zombies: x1.5
+    fresh(); S.EARS = 1.5
+    noise(you, 50, 41, 0, 7)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt ~= nil, "a person hears a walking player at 9.5 tiles (a Normal zombie: 7)")
+    fresh(); S.EARS = 1.5
+    noise(you, 50, 39, 0, 7)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt == nil, "but not at 11.5")
+    fresh(); S.EARS = 1.5
+    noise(you, 50, 48, 0, 2)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt ~= nil, "a sneaking step (carries 2) is heard by a person at 2.5 tiles (a Normal zombie: 2)")
+    fresh(); S.EARS = 1.5
+    noise(you, 50, 46, 0, 2)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt == nil, "but not at 4.5")
+    fresh(); S.EARS = 1.5
+    noise(you, 50, 6, 0, 30)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt ~= nil, "a shout is heard by a person at 44 tiles")
+    fresh(); S.EARS = 1.5
+    noise(you, 50, 4, 0, 30)
+    S.hear(body, rec, state, T + 500)
+    H.expect(state.hAt == nil, "but not at 46")
     -- no body out: the listener does nothing
     fresh()
     S.on = false
@@ -3608,6 +3641,7 @@ end)();
 
     -- wired into the game: the event, the watchdog, the survivor
     fresh()
+    S.EARS = 1.5
     sightBlocked = true
     seconds(2)
     H.clear()

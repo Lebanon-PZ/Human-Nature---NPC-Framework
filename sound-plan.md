@@ -124,10 +124,10 @@ The stand-in from the sight module ("a running survivor is heard at 15 tiles", `
 
 ### Game noise (shots, shouts, the player, zombies banging)
 
-1. **One listener** on the game's noise event. It does a few number compares and writes the noise into a short shared list of 8 slots that are reused: place, how far it carries, how loud, when, and who made it (a player, a zombie, a survivor, or a thing). It returns at once when no survivor has a body, and drops noises under 3 tiles.
+1. **One listener** on the game's noise event. It does a few number compares and writes the noise into a short shared list of 8 slots that are reused: place, how far it carries, how loud, when, and who made it (a player, a zombie, a survivor, or a thing). It returns at once when no survivor has a body.
 2. A noise of the same kind, from the same spot, within a second, refreshes its slot instead of taking a new one. So a running player or an engine is one note, not twenty.
 3. **Each survivor, on the turn they already have once a second,** asks one question: is there a note newer than the last one I read? If not, that is the whole cost.
-4. For a new note, plain math first: am I inside how far it carries (a floor counts as 3 tiles)? Then, only if yes, the wall rule like the game's (two room lookups).
+4. For a new note, plain math first: am I inside how far it carries for a person (1.5 times as far as for a Normal zombie; a floor counts as 3 tiles)? Then, only if yes, the wall rule like the game's (two room lookups).
 5. Heard: they know roughly where it was. The further away, the bigger the miss, like a zombie's.
 
 A survivor never hears their own noise, and the listener knows which noises are ours because we mark the moment we make them. A window they smash themselves is skipped by a simpler rule: a thing's noise within 2 tiles is their own doing.
@@ -209,12 +209,12 @@ Built in v0.1.39 and seen in game on 2026-12-18: the noise test said 8 of 14 zom
 
 ### Stage 3: survivors hear game noise
 
-Built in v0.1.40. Waiting for the in-game test.
+Built in v0.1.40; people's ears in v0.1.41 (Joe's call: the same rules as a zombie for sneaking and walking, but people hear better, so 1.5 times as far as a Normal zombie). Waiting for the in-game test.
 
 - The listener, the shared list, and "turn toward it".
 - Test A: fire a gun 15 tiles behind a standing survivor. They turn to you. Console: `<name> hears a loud noise from a player, 15 tiles away and turns toward it`.
-- Test B: shout (Q) behind them from 25 tiles: they turn. From 40: nothing.
-- Test C: walk up behind them outdoors: `hears a noise from a player` at about 7 tiles. Sneak up: not heard. (The console line for the same kind of maker shows at most once per 10 s.)
+- Test B: shout (Q) behind them from 40 tiles: they turn (a shout carries 30, and people hear 1.5 times as far: 45). From 50: nothing.
+- Test C: walk up behind them outdoors: `hears a noise from a player` at about 10 tiles. Sneak up: heard only within a few tiles, and not every time, as with a zombie. (The console line for the same kind of maker shows at most once per 10 s.)
 
 ### Stage 4: survivors hear zombies
 

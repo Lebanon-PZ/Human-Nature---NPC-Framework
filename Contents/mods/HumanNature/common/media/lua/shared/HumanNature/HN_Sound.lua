@@ -51,8 +51,13 @@
 --  * Each survivor reads the list on the pass they already have once a second. The
 --    list carries a counter that goes up with every note; a survivor keeps the
 --    number they last read. Same number = nothing new = one compare, done.
---  * Heard = inside how far the noise carries (survivors hear like a zombie with
---    Normal hearing; a floor counts as 3 tiles), then the game's wall rule: the
+--  * Heard = inside how far the noise carries for a person: the noise's radius
+--    x 1.5 (Sound.EARS). Joe's call, v0.1.41: the same rules as a zombie, sneaking
+--    and walking included, but people hear better than the dead. A zombie with
+--    Normal hearing gets x 1 and one with Pinpoint x 3; a person sits between. So a
+--    walking player (7) is heard at about 10 tiles, a sneaking one (1 to 3, and the
+--    game only makes that noise on some steps) at 1 to 4, a shout (30) at 45. A
+--    floor counts as 3 tiles. Then the game's wall rule: the
 --    distance share (d2 / r2) x 1.2 when noise and listener are in different rooms,
 --    x 1.4 more when one of them is outdoors, and it must stay under 1
 --    (WorldSoundManager.getSoundAttract). The rooms are only looked up for a noise
@@ -64,8 +69,9 @@
 --    it and look at once. A walking or fleeing survivor keeps going. Going to look
 --    for the cause belongs to the later brain work.
 --  * Not heard: their own noise; a thing's noise within 2 tiles (the window they
---    just smashed); noise under 3 tiles (sneaking); zombie noise (banging on doors
---    is stage 4, with hearing zombies nearby).
+--    just smashed); zombie noise (banging on doors is stage 4, with hearing
+--    zombies nearby). No noise is too quiet to be written down (v0.1.40 dropped
+--    those under 3 tiles; v0.1.41 doesn't).
 --
 -- The noise test (debug command only, never by itself): in a normal game you can't
 -- tell hearing from sight, because the survivor sees the zombie and flees, and the
@@ -117,7 +123,7 @@ Sound.POOR = 0.45           -- ... and Poor hearing this share
 Sound.FLOOR = 3             -- the game counts one floor up or down as this many tiles
 local SLACK = 100           -- ms; so "every 2 s" lands on every 2nd watchdog pass
 
-Sound.HEAR_MIN = 3          -- a noise that carries less than this is not written down (sneaking)
+Sound.EARS = 1.5            -- a person hears a noise this many times as far as a Normal zombie
 Sound.NOTES = 8             -- noises kept in the shared list (reused)
 Sound.MERGE = 3             -- a noise by the same maker this near one ...
 Sound.MERGE_MS = 1000       -- ... this recent refreshes it instead of taking a new slot
@@ -256,7 +262,7 @@ end
 
 -- The listener. Runs whenever the game makes a noise (see "Call rate").
 local function listen(x, y, z, radius, volume, source)
-    if not Sound.on or radius < Sound.HEAR_MIN then return end
+    if not Sound.on then return end
     local who, id = Sound.THING, nil
     if making ~= nil then
         who, id = Sound.SURVIVOR, making
@@ -324,7 +330,8 @@ function Sound.hear(body, rec, st, now)
             local dx, dy, dz = x - nX[s], y - nY[s], (z - nZ[s]) * Sound.FLOOR
             local flat2 = dx * dx + dy * dy
             local d2 = flat2 + dz * dz
-            local r2 = nR[s] * nR[s]
+            local r2 = nR[s] * Sound.EARS
+            r2 = r2 * r2
             if d2 <= r2 and not (who == Sound.THING and d2 <= own2) then
                 local share = d2 / r2
                 if share * edge >= 1 then

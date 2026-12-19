@@ -1264,4 +1264,4 @@ Same number, nothing new, done: one compare. It is the ticket machine at a deli 
 
 **What went wrong.** Nothing broke this time. Sixteen rules were broken on purpose, one at a time, and a check caught each one.
 
-**Try it.** In `HN_Sound.lua` change `Sound.HEAR_MIN = 3` to `1`, then sneak up behind a survivor. Now they hear you creeping. Change it back.
+**Try it.** In `HN_Sound.lua` change `Sound.EARS = 1.5` to `3`, then walk up behind a survivor. Now they hear you from twice as far. Change it back.
