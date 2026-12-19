@@ -1427,3 +1427,33 @@ end
 **The lesson.** When numbers combine (a range times a wall factor times the weather), work out the worst mix by hand before trusting any one of them.
 
 **Try it.** Work out how far a growl is heard through two walls in heavy rain: 8 tiles, divided by 2 for the walls, times 0.67 for the rain.
+
+## 52. Is the fence worth it? (v0.1.48)
+
+**What happened.** A survivor hopped a fence when walking round its end was 3 tiles further.
+
+**Why.** Nobody was choosing. The game walks a zombie body over any low fence in its way, and there is no switch for that.
+
+**What we built.** A tile or two before a fence, the survivor compares two numbers and takes the smaller:
+
+```lua
+local walk = extra
+if st.fleeing then walk = extra * 2 end
+if walk > Walk.COST_FENCE then
+    -- climb: leave the walk alone
+    return
+end
+st.detour = { ax = ax, ay = ay, bx = bx, by = by, z = z, n = 1 }
+```
+
+`extra` is how many tiles walking round adds. `Walk.COST_FENCE` is 4: a hop is "worth" 4 tiles of walking. Scared people count every extra tile twice, so they hop more.
+
+**The idea: turn a choice into one comparison.** "Should I climb?" sounds like a hard question. Give each answer a price in the same unit (tiles) and it becomes `if a > b`. Every later reason to climb or not (tired, hurt leg, carrying a lot) is just a number added to one side.
+
+**The idea: do nothing as an answer.** When the hop wins, the code changes nothing and returns. The game was already going to hop. Only the walk-round case does any work.
+
+**Look cheap, think rarely.** Four times a second a walking survivor looks at up to 3 squares ahead: "is there a fence?" Only when the answer is yes does the bigger job run (walking along the fence looking for its end), and then not again for 3 seconds.
+
+**What went wrong.** Nothing broke this time, but the first idea was to read the route the game had planned and look for fences on it. The game keeps that route private, so a mod can't read it. Looking at the ground just ahead was the way that was open.
+
+**Try it.** In `HN_Walk.lua` set `Walk.COST_FENCE = 0`. Now nobody ever walks round. Set it to 20 and they walk a long way to avoid a hop. Put it back to 4.

@@ -1360,6 +1360,48 @@ H.clear()
 HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 600, 600, 0)
 H.expect(not H.logged("plans a way") and recM.viaX == nil, "goal in the same room: nothing to plan")
 unset(602, 600, 603, 600); unset(602, 601, 603, 601); unset(602, 602, 603, 602); unset(602, 604, 603, 604); unset(602, 605, 603, 605)
+-- Fences: climb or walk round (v0.1.48). Joe's test: a survivor hopped a fence when
+-- walking round was 3 tiles further. A fence runs along the north edge of y 710 from
+-- x 700 to fenceEnd; past its east end the ground is open. The survivor walks south
+-- from 704,706 to 704,714. A hop counts as 4 tiles.
+local function fenceWalk(fenceEnd, fleeing)
+    for x = 696, 715 do flags[key(x, 710, 0) .. ":HoppableN"] = nil end
+    for x = 696, fenceEnd do flags[key(x, 710, 0) .. ":HoppableN"] = true end
+    placePlayer(704, 704)
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 704.5, 706.5
+    H.clear()
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 704, 714, 0)
+    HN.RT.walkState(id).fleeing = fleeing
+    HN.debug = true
+    ticks(15)
+    st(bM).y = 707.5; ticks(15)
+    H.expect(st(bM).path[1] == 704 and st(bM).path[2] == 714, "fence more than two tiles ahead: nothing decided yet")
+    st(bM).y = 708.5; ticks(15)
+    HN.debug = false
+end
+fenceWalk(706)
+H.expect(H.logged("walks round the fence by 707,709 %(3 tiles further") and st(bM).path[1] == 707 and st(bM).path[2] == 709,
+    "the fence ends 3 tiles to the side: walks to the near side of the gap, no hop")
+st(bM).x, st(bM).y = 707.5, 709.5; ticks(15)
+H.expect(st(bM).path[1] == 707 and st(bM).path[2] == 710, "then through the gap")
+st(bM).x, st(bM).y = 707.5, 710.5; ticks(15)
+H.expect(st(bM).path[1] == 704 and st(bM).path[2] == 714 and HN.RT.walkState(id).detour == nil, "then on to the goal as before")
+fenceWalk(708)
+H.expect(H.logged("climbs the fence at 704,710 %(walking round is %d+ tiles further%)") and not H.logged("walks round")
+    and st(bM).path[1] == 704 and st(bM).path[2] == 714, "the fence ends 5 tiles to the side: the hop is cheaper, the walk is left alone")
+fenceWalk(706, true)
+H.expect(not H.logged("walks round") and st(bM).path[1] == 704 and st(bM).path[2] == 714, "fleeing: every extra tile counts double, so they hop")
+HN.RT.walkState(id).fleeing = nil
+fenceWalk(715)
+H.expect(H.logged("climbs the fence at 704,710 %(no way round within 8 tiles%)"), "no end to the fence within 8 tiles: climbs")
+-- stuck on the way round: the detour is dropped and the fence is climbed after all
+fenceWalk(706)
+st(bM).path = nil
+seconds(4)
+H.expect(HN.RT.walkState(id).detour == nil and st(bM).path ~= nil and st(bM).path[1] == 704 and st(bM).path[2] == 714,
+    "stuck on the way round: back to the straight walk")
+for x = 696, 715 do flags[key(x, 710, 0) .. ":HoppableN"] = nil end
 FleeMod2.update = fleeUpdate2
 placePlayer(303, 300)
 st(bM).x, st(bM).y = 300.5, 300.5

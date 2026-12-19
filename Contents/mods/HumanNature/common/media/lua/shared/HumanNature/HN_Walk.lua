@@ -196,7 +196,11 @@ end
 local function issuePath(body, rec, st)
     if rec.goalX == nil and rec.viaX == nil then return end -- nothing to walk to
     if st ~= nil then Move.leg(st) end
-    if rec.viaX ~= nil then
+    if st ~= nil and st.detour ~= nil then
+        -- walking round a fence: to the gap first (see "Fences" above Walk.step)
+        local d = st.detour
+        if d.n == 1 then body:pathToLocation(d.ax, d.ay, d.z) else body:pathToLocation(d.bx, d.by, d.z) end
+    elseif rec.viaX ~= nil then
         body:pathToLocation(rec.viaX, rec.viaY, rec.viaZ or rec.goalZ)
     else
         body:pathToLocation(rec.goalX, rec.goalY, rec.goalZ)
@@ -269,6 +273,7 @@ function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
     st.planned = nil
     st.farLeg = nil
     st.mapWait = nil
+    st.detour, st.fenceAt, st.fpx, st.fpy = nil, nil, nil, nil
     st.lastX = body:getX()
     st.lastY = body:getY()
     HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
@@ -513,6 +518,117 @@ end
 -- Climb states, and the variable that holds how the climb is going.
 local CLIMBS = { ClimbOverFenceState = "ClimbFenceOutcome", ClimbThroughWindowState = "ClimbWindowOutcome" }
 
+-- Fences: climb, or walk round (v0.1.48; pathfinding plan, "The fence worth-it check").
+-- Joe's test: a survivor hopped a low fence when walking round its end was 3 tiles
+-- further. The game walks a zombie body over any low fence in its way and there is no
+-- setting for that, so the choice is made here, a tile or two before the fence:
+--  * A hop costs Walk.COST_FENCE (4) tiles of walking. Walking round costs the extra
+--    tiles it adds, counted double while fleeing (plan: danger and hurry flip it).
+--    The cheaper one wins; a tie goes to walking round (quieter).
+--  * The way round is looked for along the fence line, Walk.FENCE_LOOK (8) tiles each
+--    way: the first spot with no fence, no wall, no window and no shut door. Extra
+--    tiles are straight lines: body to the gap, through it, on to where the walk was
+--    heading, less the straight line there.
+--  * Walking round is two short walks: to the near side of the gap, then through it.
+--    Then the walk goes on as before. If it gets stuck on the way, the detour is
+--    dropped and the fence is climbed after all.
+-- Call rate: fenceCheck() runs on brain passes (~4/s) for a walking survivor: one time
+-- read, three position reads and at most 3 squares looked at (the two tiles ahead the
+-- way they are moving, and the tile beside). It must be this often: a walker covers a
+-- tile in a second or less, and the choice has to be made before the fence is
+-- touched. The look along the fence (up to 16 squares, about 5 calls each) runs only
+-- when a fence is found ahead, and then not again for Walk.FENCE_AGAIN_MS.
+Walk.COST_FENCE = 4
+Walk.FENCE_LOOK = 8
+Walk.FENCE_AGAIN_MS = 3000
+Walk.DETOUR_D2 = 0.36     -- within 0.6 tiles of a detour point = there
+
+-- A low fence on the edge between (x, y) and (x + dx, y + dy). A fence sits on a
+-- square's north edge (HoppableN) or west edge (HoppableW).
+local function fenceOn(cell, x, y, z, dx, dy)
+    local fx, fy, flag = x, y, IsoFlagType.HoppableW
+    if dx > 0 then fx = x + 1 elseif dy > 0 then fy = y + 1 end
+    if dy ~= 0 then flag = IsoFlagType.HoppableN end
+    local sq = cell:getGridSquare(fx, fy, z)
+    return sq ~= nil and sq:has(flag)
+end
+
+-- Along the fence line from the crossing at (ex, ey) -> (ex + dx, ey + dy): the way
+-- round that adds the fewest tiles. Returns extra tiles, near x, y, far x, y; or nil.
+local function wayRound(cell, ex, ey, z, dx, dy, bx, by, tx, ty)
+    local lx, ly = 0, 1
+    if dx == 0 then lx, ly = 1, 0 end
+    local direct = math.sqrt(HN.dist2(bx, by, tx, ty))
+    local best, nx, ny = nil, nil, nil
+    for s = 1, -1, -2 do
+        local prev = cell:getGridSquare(ex, ey, z)
+        for k = 1, Walk.FENCE_LOOK do
+            local px, py = ex + lx * s * k, ey + ly * s * k
+            local a = cell:getGridSquare(px, py, z)
+            -- can't walk along the fence any further this way
+            if a == nil or prev == nil or prev:isWallTo(a) or not a:isFree(false) then break end
+            if not fenceOn(cell, px, py, z, dx, dy) then
+                local b = cell:getGridSquare(px + dx, py + dy, z)
+                if b ~= nil and b:isFree(false) and not a:isWallTo(b) and a:getWindowTo(b) == nil then
+                    local door, open = asDoor(a:getDoorTo(b))
+                    if door == nil or open then
+                        local extra = math.sqrt(HN.dist2(bx, by, px + 0.5, py + 0.5)) + 1
+                            + math.sqrt(HN.dist2(px + dx + 0.5, py + dy + 0.5, tx, ty)) - direct
+                        if best == nil or extra < best then best, nx, ny = extra, px, py end
+                    end
+                end
+                break -- the fence ends here, gap or not
+            end
+            prev = a
+        end
+    end
+    if best == nil then return nil end
+    return best, nx, ny, nx + dx, ny + dy
+end
+
+local function fenceCheck(body, rec, st)
+    local now = getTimestampMs()
+    if st.fenceAt ~= nil and now < st.fenceAt then return end
+    local x, y = body:getX(), body:getY()
+    local mx, my = x - (st.fpx or x), y - (st.fpy or y)
+    st.fpx, st.fpy = x, y
+    if mx * mx + my * my < 0.0004 then return end -- not moving (or the first pass)
+    local cx, cy, z = math.floor(x), math.floor(y), math.floor(body:getZ())
+    local sx, sy = sign(mx), sign(my)
+    local cell = getCell()
+    local ex, ey, dx, dy = nil, nil, nil, nil
+    if math.abs(mx) >= math.abs(my) then
+        if fenceOn(cell, cx, cy, z, sx, 0) then ex, ey, dx, dy = cx, cy, sx, 0
+        elseif fenceOn(cell, cx + sx, cy, z, sx, 0) then ex, ey, dx, dy = cx + sx, cy, sx, 0
+        elseif sy ~= 0 and fenceOn(cell, cx, cy, z, 0, sy) then ex, ey, dx, dy = cx, cy, 0, sy end
+    else
+        if fenceOn(cell, cx, cy, z, 0, sy) then ex, ey, dx, dy = cx, cy, 0, sy
+        elseif fenceOn(cell, cx, cy + sy, z, 0, sy) then ex, ey, dx, dy = cx, cy + sy, 0, sy
+        elseif sx ~= 0 and fenceOn(cell, cx, cy, z, sx, 0) then ex, ey, dx, dy = cx, cy, sx, 0 end
+    end
+    if ex == nil then return end
+    st.fenceAt = now + Walk.FENCE_AGAIN_MS
+    -- where this leg is heading
+    local tx, ty = rec.goalX + 0.5, rec.goalY + 0.5
+    if rec.viaX ~= nil then tx, ty = rec.viaX + 0.5, rec.viaY + 0.5 end
+    local extra, ax, ay, bx, by = wayRound(cell, ex, ey, z, dx, dy, x, y, tx, ty)
+    if extra == nil then
+        HN.dlog(Store.fullName(rec) .. " climbs the fence at " .. (ex + dx) .. "," .. (ey + dy) .. " (no way round within " .. Walk.FENCE_LOOK .. " tiles)")
+        return
+    end
+    local walk = extra
+    if st.fleeing then walk = extra * 2 end
+    if walk > Walk.COST_FENCE then
+        HN.dlog(Store.fullName(rec) .. " climbs the fence at " .. (ex + dx) .. "," .. (ey + dy) .. " (walking round is " ..
+            math.floor(extra + 0.5) .. " tiles further)")
+        return
+    end
+    st.detour = { ax = ax, ay = ay, bx = bx, by = by, z = z, n = 1 }
+    HN.log(Store.fullName(rec) .. " walks round the fence by " .. ax .. "," .. ay .. " (" .. math.floor(extra + 0.5) ..
+        " tiles further; a climb counts as " .. Walk.COST_FENCE .. ")")
+    issuePath(body, rec, st)
+end
+
 -- Every brain pass, for an NPC with a goal. Returns "arrived", "walking" or nil.
 function Walk.step(body, rec, st)
     if st.smash ~= nil then
@@ -534,6 +650,20 @@ function Walk.step(body, rec, st)
             end
         end
     end
+    if st.detour ~= nil then
+        -- walking round a fence: near side of the gap, then through it, then on
+        local d = st.detour
+        local tx, ty = d.ax, d.ay
+        if d.n == 2 then tx, ty = d.bx, d.by end
+        if HN.dist2(body:getX(), body:getY(), tx + 0.5, ty + 0.5) <= Walk.DETOUR_D2 then
+            if d.n == 1 then d.n = 2 else st.detour = nil end
+            st.fenceAt = getTimestampMs() + Walk.FENCE_AGAIN_MS
+            HN.tryOnce("walk.path", issuePath, body, rec, st)
+        end
+        return "walking"
+    end
+    HN.tryOnce("walk.fence", fenceCheck, body, rec, st)
+    if st.detour ~= nil then return "walking" end
     if rec.viaX ~= nil then
         -- First leg: walking to the near side of a door.
         local there = HN.dist2(body:getX(), body:getY(), rec.viaX + 0.5, rec.viaY + 0.5) <= Walk.ARRIVE_D2
@@ -664,6 +794,7 @@ function Walk.progress(body, rec, st)
     end
     HN.log(Store.fullName(rec) .. " is stuck, retry " .. st.retries .. " (" .. stuckInfo(body, rec) .. ")")
     Move.event(rec, st, "stuck")
+    st.detour = nil -- stuck walking round a fence: climb it after all
     HN.tryOnce("walk.doors", openDoorsAhead, body, rec, st)
     if rec.viaX == nil and rec.goalZ ~= math.floor(body:getZ()) then
         HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
