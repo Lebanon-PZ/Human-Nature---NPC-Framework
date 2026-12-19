@@ -209,7 +209,7 @@ Built in v0.1.39 and seen in game on 2026-12-18: the noise test said 8 of 14 zom
 
 ### Stage 3: survivors hear game noise
 
-Built in v0.1.40; people's ears in v0.1.41 (Joe's call: the same rules as a zombie for sneaking and walking, but people hear better, so 1.5 times as far as a Normal zombie). Waiting for the in-game test.
+Built in v0.1.40; people's ears in v0.1.41 (Joe's call: the same rules as a zombie for sneaking and walking, but people hear better, so 1.5 times as far as a Normal zombie). Seen in game on 2026-12-18 at v0.1.41: a survivor heard a loud noise from the player at 19 tiles and turned toward it, with no errors. Joe: 1.5 feels right for now and may be balanced later. Not yet tried one by one: the 50-tile shout, walking up behind them, sneaking up.
 
 - The listener, the shared list, and "turn toward it".
 - Test A: fire a gun 15 tiles behind a standing survivor. They turn to you. Console: `<name> hears a loud noise from a player, 15 tiles away and turns toward it`.
