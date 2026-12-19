@@ -440,6 +440,8 @@ The three slow needs as numbers in the record, worked out from the time gone by,
 
 ### Stage 9: self-test, review, and the guide for later systems
 
+**Done in v0.1.70 and v0.1.71:** "Run all checks" in the test window runs every self-test (skills learning, ears and eyes, needs, panic, breath, and the older sight, zombie and hearing ones) and prints one list. The guide is the section "Guide for later systems" below. The read-through was done by a second reader on the new needs, panic, breath and checks files. It found and v0.1.71 fixed: winded walking cost 5 to 40 times too much at fast-forward (the game's one per-frame sum not scaled by speed); a sprint set when no flee spot was found was kept for every later walk; breath and panic lost time at fast-forward on slow PCs (their gap caps, now 15 s); a stuck "Run all checks" could block the button until reload (now dropped after 5 minutes); the panic self-test's scratch copies told listeners; a wrong need name from the console switched the buttons off. Kept on purpose: tiredness uses full breath for its rate.
+
 A one-click self-test for the module, a read-through as a stranger, and a short guide: for survival, building and fighting, which skill, trait, need and moodle to ask for and which game number to read.
 
 ### Later, with other systems
@@ -452,6 +454,39 @@ A one-click self-test for the module, a read-through as a stranger, and a short 
 - Skills on paper for far survivors.
 - Showing all this to the player: an info window with the game's own trait and moodle icons, and in talk ("she was a carpenter").
 - Jobs and group roles that look at who is best at what.
+
+## Guide for later systems (stage 9, v0.1.70)
+
+For whoever builds survival, building, fighting, talk or groups. Everything below is a table read or plain math unless it says otherwise, so it can be asked as often as needed. Never store skill levels, moodle levels, panic or breath elsewhere: ask.
+
+**Who they are** (`HN_Traits.lua`)
+- `Traits.has(rec, "base:brave")`: does this survivor have a trait. Ids are the game's, lower case.
+- `Traits.personality(rec, "nerve")`: 0 to 100 (nerve, caution, kindness, trust, temper, ambition). Nothing reads these yet; panic (nerve, caution), fighting (temper), talk and trading (kindness, trust) and groups (ambition) should.
+- `rec.prof`, `Traits.profName(rec)`: the job.
+
+**Skills** (`HN_Skills.lua`)
+- `Skills.level(rec, "Woodwork")`: 0 to 10. The game's skill ids.
+- `Skills.gain(rec, id, xp, why)`: XP the way a player gets it (knack, Fast and Slow Learner, Pacifist, Crafty and the world's XP setting all apply). Use this one, not `Skills.add`, for anything a survivor does. Fitness and Strength gains move their traits by themselves (`Traits.follow`).
+- `Skills.listen(fn)`: `fn(rec, id, new, old)` on every level up.
+
+**Needs** (`HN_Needs.lua`), saved, for survivors with or without a body
+- `Needs.value(rec, "hunger" | "thirst" | "fatigue", Needs.now())`: 0 to 1, the game's scale. `Needs.now()` is one game call; read it once per decision.
+- `Needs.level(rec, kind)`: the Hungry, Thirst or Tired moodle, 0 to 4.
+- Eating, drinking, sleeping: `Needs.set(rec, kind, newValue)`. A food item's own hunger change is on the same 0 to 1 scale (`Food:getHungChange()` is negative: add it). Sleep should lower fatigue at the game's `SleepFatigueReduction` and slow hunger and thirst (`HungerIncreaseWhileAsleep`, `ThirstSleepingIncrease`); that needs a `Needs.rate` branch for "asleep".
+- `Moods.listen(fn)`: `fn(rec, "Hungry", level, old)` whenever a moodle changes. This is the news the goal picker in `survival-plan.md` should wake on, instead of polling.
+
+**Panic** (`HN_Panic.lua`), session only, survivors with a body
+- `Panic.level(st)` 0 to 4, `Panic.scared(st)` (Alarmed or worse), `st.panic` 0 to 100. `st = RT.walkState(rec.id)`.
+- New fears go in `Panic.update` as one more `p = p + ...`: the game's figure for that fear, if it has one.
+
+**Breath** (`HN_Breath.lua`), session only, survivors with a body
+- `Breath.get(st)` 1 to 0, `Breath.maxPace(st)` (2 sprint, 1 run, 0 walk). Anything that makes a survivor run must ask `Flee.maxPace(body, rec, st)` first.
+- Fighting: a swing costs breath in the game too; add it in `Breath` from the game's numbers, not in the fighting code.
+- Carrying: the game's Heavy Load moodle multiplies the cost (1.5, 1.9, 2.3, 2.8); `Breath.drain` is the one hook.
+
+**Testing what you add**
+- Each module has a one-click self-test returning lines with a last line "XXX TEST: n of m OK". Add yours to `Checks.STAGES` and `quick` in `HN_Checks.lua`, and "Run all checks" lists it.
+- Harness sections 25 to 35 in `tests/test_bootstrap1.lua` show how each part is faked.
 
 ## Handover: what whoever builds this needs to know
 

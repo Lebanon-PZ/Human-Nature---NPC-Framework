@@ -73,6 +73,8 @@ Checks.WALK_S = 40          -- walking and doors: not there after this long = fa
 Checks.ARRIVED = 1.5        -- tiles from the goal that count as there
 Checks.NOISE_BEHIND = 12    -- the noise test's zombies stand this far behind the survivor
 Checks.NOISE_ZOMBIES = 2
+Checks.STALE_MS = 300000    -- a run still not finished after 5 real minutes has stopped (v0.1.70 review:
+                            -- the game's timers can be switched off by another test's error)
 
 -- The checks, in the order they run and are listed.
 Checks.STAGES = { "game data", "sight self-test", "zombie self-test", "hearing self-test",
@@ -155,17 +157,25 @@ end
 
 -- The next step, secs from now. A step that breaks ends the run with an ERROR on
 -- the check it was doing; a body that went away ends it with the rest NOT RUN.
+local function safeFinish(r, why)
+    local ok, err = pcall(finish, r, why)
+    if not ok then
+        Checks.run = nil
+        out("all checks: the list could not be printed (" .. tostring(err) .. ")")
+    end
+end
+
 local function later(r, secs, fn)
     RT.after(secs, function()
         if Checks.run ~= r then return end
         if not alive(r) then
-            finish(r, "the survivor's body went away")
+            safeFinish(r, "the survivor's body went away")
             return
         end
         local ok, err = pcall(fn, r)
         if not ok then
             add(r, "ERROR", r.stage or "game data", tostring(err))
-            finish(r, "an earlier check broke")
+            safeFinish(r, "an earlier check broke")
         end
     end)
 end
@@ -417,6 +427,11 @@ function Checks.start(player)
         RT.say(player, "All checks not run: Human Nature is not running in this world (single player, Survivors on)")
         return "All checks not run (see the console)"
     end
+    if Checks.run ~= nil and getTimestampMs() - (Checks.run.startMs or 0) > Checks.STALE_MS then
+        out("all checks: the last run stopped without finishing; starting again")
+        pcall(removeMade, Checks.run)
+        Checks.run = nil
+    end
     if Checks.run ~= nil then
         RT.say(player, "All checks are already running")
         return "All checks are already running"
@@ -428,7 +443,7 @@ function Checks.start(player)
     end
     local rec = Store.get(id)
     local r = { player = player, id = id, rec = rec, body = RT.bodies[id], name = Store.fullName(rec),
-                res = {}, made = {}, waited = 0 }
+                res = {}, made = {}, waited = 0, startMs = getTimestampMs() }
     Checks.run = r
     out("==== RUN ALL CHECKS: start, on " .. r.name .. " (" .. HN.round(math.sqrt(HN.dist2(r.body:getX(), r.body:getY(),
         player:getX(), player:getY()))) .. " tiles from you), Human Nature " .. HN.VERSION .. " ====")

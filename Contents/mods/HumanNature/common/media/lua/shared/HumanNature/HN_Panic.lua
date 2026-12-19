@@ -28,7 +28,8 @@
 --
 -- Call rate: inside Flee.update, once per watchdog pass (about once a second) per
 -- survivor with a body. Plain math on a count Flee already made. The world clock
--- (for months survived) is read at most once a game minute per survivor, and only
+-- (for months survived) is read at most once a minute of the mod's game-speed clock
+-- (a real minute at normal speed) per survivor, and only
 -- while they have some panic; Agoraphobic and Claustrophobic survivors cost 2 game
 -- calls more (their square, and whether it is in a room or how big the room is).
 
@@ -46,7 +47,10 @@ Panic.MONTHS_MAX = 5
 Panic.AGORA = 0.5 * 30     -- a second, Agoraphobic and not in a room
 Panic.CLAUSTRO = 0.6 * 30  -- a second, x (1 - room size / 70), Claustrophobic in a room
 Panic.CLAUSTRO_SIZE = 70
-Panic.MAX_GAP_S = 5        -- a longer gap between updates (a pause, a new body) counts as this
+Panic.MAX_GAP_S = 15       -- a longer gap between updates counts as this (an update can
+                           -- cover 12 game seconds at x40 on a 20 fps PC; a pause is
+                           -- no gap: HN.now stands still in it)
+Panic.quiet = false        -- the self-test's scratch copies tell no one
 Panic.SCARED = 2           -- from this moodle level up (Alarmed) they act scared
 Panic.MONTHS_MS = 60000    -- months survived is read again after this long
 
@@ -128,6 +132,7 @@ function Panic.setLevel(rec, st)
     local old = st.panicLv or 0
     if lv == old then return end
     st.panicLv = lv
+    if Panic.quiet then return end
     if lv > old then
         HN.dlog(Store.fullName(rec) .. " is " .. Moods.name("Panic", lv) .. " (panic " .. HN.round(st.panic) .. ")")
     elseif lv == 0 then
@@ -158,7 +163,9 @@ function Panic.selfTest(body, rec, st, Flee)
     local lines, ok, n = {}, 0, 0
     local function step(what, fn)
         n = n + 1
+        Panic.quiet = true
         local good, res, detail = pcall(fn)
+        Panic.quiet = false
         local tail = ""
         if detail ~= nil then tail = " (" .. tostring(detail) .. ")" end
         if good and res == true then

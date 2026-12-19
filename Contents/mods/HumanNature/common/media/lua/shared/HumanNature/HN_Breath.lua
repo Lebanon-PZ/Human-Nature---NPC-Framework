@@ -29,8 +29,8 @@
 --
 -- Call rate: from the footstep check survivors already have, every 2 s per survivor
 -- with a body (Sound.steps, through Sound.stepHook): plain math on the pace that
--- check already found. Tiredness (one game clock read) at most once a game minute per
--- survivor. A console line only when the moodle changes.
+-- check already found. Tiredness (one game clock read) at most once a minute of the
+-- mod's game-speed clock (a real minute at normal speed) per survivor. A console line only when the moodle changes.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
@@ -51,7 +51,9 @@ Breath.PACING = { [0] = 0.9, 0.8, 0.75, 0.7, 0.65, 0.6, 0.57, 0.53, 0.49, 0.46, 
 Breath.RECOVERY = { [0] = 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.55, 1.6 }
 Breath.REGEN = { 1.8, 1.3, 1.0, 0.7, 0.4 } -- SandboxVars.EndRegen 1 to 5
 Breath.LINES = { 0.75, 0.5, 0.25, 0.1 }    -- MoodleStat ENDURANCE: under these
-Breath.GAP_CAP_S = 4       -- a longer gap between two checks counts as this
+Breath.GAP_CAP_S = 15      -- a longer gap between two checks counts as this. A check
+                           -- can cover 12 game seconds at x40 on a 20 fps PC; a pause
+                           -- is no gap (HN.now stands still in it).
 Breath.FATIGUE_MS = 60000  -- tiredness read again after this long
 
 -- 0 to 4: how many of the Endurance lines breath has fallen under.
@@ -127,7 +129,9 @@ function Breath.perSecond(rec, st, kind, now)
     local fat = tiredness(rec, st, now)
     if kind == nil then return Breath.recovery(rec) * (1 - fat * 0.85) end
     if (st.breathLv or 0) < 2 then return Breath.recovery(rec) / 4 * (1 - fat) end
-    return -Breath.RUN / 7 * Breath.FRAMES
+    -- per frame and not scaled by game speed in the game: at fast-forward a game
+    -- second has fewer frames (v0.1.70 review)
+    return -Breath.RUN / 7 * Breath.FRAMES / (HN.speed or 1)
 end
 
 function Breath.reset(st)

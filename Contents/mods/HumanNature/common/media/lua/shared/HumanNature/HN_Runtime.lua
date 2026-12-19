@@ -1200,6 +1200,10 @@ function RT.needUp(kind, player)
     local rec
     rec, player = nearestRec(player)
     if rec == nil then return nil end
+    if Needs.FIELD[kind] == nil then
+        RT.say(player, "Human Nature: no need called " .. tostring(kind) .. " (hunger, thirst or fatigue)")
+        return nil
+    end
     local lv = HN.tryOnce("needs.raise", Needs.raise, rec, kind)
     if lv == nil then return nil end
     local text = Store.fullName(rec) .. ": " .. Needs.describe(rec)

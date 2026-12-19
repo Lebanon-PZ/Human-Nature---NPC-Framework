@@ -637,7 +637,12 @@ function Flee.update(body, rec, st, now)
         Walk.go(body, rec, st, fx, fy, z, nil, nil, "flee")
         return
     end
-    if not st.fleeing then return end
+    if not st.fleeing then
+        -- (v0.1.70 review) a pace set while no flee spot could be found: ease it off
+        -- as when fleeing ends, or they would sprint to every later goal
+        if (st.fleePace or 0) > 0 then pace(body, rec, st, now, want) end
+        return
+    end
     if rec.goalX == nil and not st.zFaced then lookBack(body, st, now, x, y) end
     pace(body, rec, st, now, want) -- eases off step by step as they get clear
     if near > 0 then

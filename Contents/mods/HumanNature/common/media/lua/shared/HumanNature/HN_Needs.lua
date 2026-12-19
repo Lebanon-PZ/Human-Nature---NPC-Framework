@@ -22,8 +22,9 @@
 --   thirst:    0.0000040 x 2, x2 High Thirst, x0.5 Low Thirst. Straight line.
 --              Slightly Thirsty after 4.2 hours.
 --   tiredness: 0.0000345 x (1 - breath, never under 0.3), x0.7 Needs Less Sleep,
---              x1.3 Needs More Sleep. With full breath (breath comes in stage 6) that
---              is the 0.3. Drowsy after 16 hours awake.
+--              x1.3 Needs More Sleep. Worked out as if with full breath, the 0.3:
+--              breath (HN_Breath) changes in seconds, tiredness is worked out from
+--              hours, so a winded spell doesn't add its bit. Drowsy after 16 hours.
 --   "Stats decrease" (SandboxOptions.getStatsDecreaseMultiplier): Very Fast 2,
 --   Fast 1.6, Normal 1, Slow 0.8, Very Slow 0.65.
 -- Left out, as they need things survivors don't have yet: running (a third as much

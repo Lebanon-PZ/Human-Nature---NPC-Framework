@@ -6395,6 +6395,15 @@ local function section32()
         "the checks not done yet say NOT RUN and why")
     H.expect(H.logged("RUN ALL CHECKS: 7 passed, 2 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
 
+    -- (review) a run that never finished (another test's error stopped the timers):
+    -- after 5 minutes the button starts a new one
+    HN.Checks.run = { startMs = getTimestampMs() - 400000, made = {}, name = "Old Run" }
+    H.clear()
+    HN.checkAll()
+    H.expect(H.logged("the last run stopped without finishing; starting again") and HN.Checks.run ~= nil and HN.Checks.run.name ~= "Old Run",
+        "a stale run is dropped and a new one starts")
+    runAll(120)
+    HN.removeAll()
     -- a survivor 10 tiles away who is walking is not used; and with nowhere to put a
     -- new one you can see: says so, makes nobody
     local walker = HN.RT.newPerson(square(50, 100, 0))
@@ -6513,6 +6522,10 @@ local function section33()
     H.expect(N.level(rec, "fatigue") == 0 and H.logged("is no longer Ridiculously Tired"), "once more: back to 0, and it says so")
     local hNow = N.value(rec, "hunger", N.now())
     H.expect(near(hNow, N.value(rec, "hunger", 6000 + 9 * 60), 1e-9) or hNow > 0.25, "raising one need keeps the others")
+    -- (review) a need the mod doesn't have: says so, and the buttons keep working
+    H.clear()
+    HN.needUp("tiredness")
+    H.expect(H.logged("no need called tiredness") and not HN.disabled["needs.raise"], "a wrong name from the console: said, and the buttons stay on")
     -- the window's about lines
     local _, _, about = HN.RT.skillRows(getSpecificPlayer(0))
     H.expect(about ~= nil and string.find(about[#about], "Hunger ", 1, true) == 1, "the window shows the three numbers under who they are")
@@ -6670,6 +6683,11 @@ local function section34()
     P.UP = 5
     local lines = P.selfTest(body, rec, HN.RT.walkState(rec.id), F)
     P.UP = realUp
+    local fakeTold = 0
+    Mo.listen(function(r2) if r2.id == "panicTest" then fakeTold = fakeTold + 1 end end)
+    H.clear()
+    HN.panicTest()
+    H.expect(fakeTold == 0 and not H.logged("Test Copy is"), "(review) the self-test's scratch copies tell no one and log nothing")
     H.expect(string.find(lines[#lines], "PANIC TEST: 4 of 6 OK", 1, true) ~= nil, "a wrong number in the sum: the self-test fails it (" .. lines[#lines] .. ")")
     HN.removeAll()
 end
@@ -6751,7 +6769,16 @@ local function section35()
     H.expect(near(s.breath, 0.6 + 2 * B.recovery(rec) / 4 + 2 * B.recovery(rec)), "standing still gives back the full rate")
     s.bAt = T + 100000
     HN.Sound.stepHook(body, rec, s, nil, T + 200000, 50, 50, 0)
-    H.expect(near(s.breath, 0.6 + 2 * B.recovery(rec) / 4 + 2 * B.recovery(rec) + 4 * B.recovery(rec)), "a long gap counts as 4 s at most")
+    H.expect(near(s.breath, 0.6 + 2 * B.recovery(rec) / 4 + 2 * B.recovery(rec) + 15 * B.recovery(rec)), "a long gap counts as 15 s at most (one check can cover 12 s at x40 on a slow PC)")
+    -- the one per-frame sum the game doesn't scale by game speed (review): fewer frames a game second at x5
+    local keepSpeed = HN.speed
+    s.breathLv = 2
+    HN.speed = 1
+    local w1 = B.perSecond(rec, s, "walk", T)
+    HN.speed = 5
+    local w5 = B.perSecond(rec, s, "walk", T)
+    HN.speed = keepSpeed
+    H.expect(near(w1, -0.000052 / 7 * 60) and near(w5, w1 / 5), "winded walking: 0.000052/7 a frame, so a fifth as much a game second at x5")
     -- a body built again (out of range and back): they have caught their breath
     local keepBreath, keepLv = s.breath, s.breathLv
     s.breath, s.breathLv = 0.3, 2
@@ -6783,6 +6810,11 @@ local function section35()
         if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
     end
     seconds(30)
+    -- (review) a sprint set while no flee spot was found, not fleeing: it eases off
+    s.fleeing, s.fleePace, s.breath, s.breathLv = false, 2, 1, 0
+    HN.Body.setPace(body, 2)
+    seconds(8)
+    H.expect((s.fleePace or 0) == 0 and V.HNSprint ~= true, "a sprint left over with no flee: eased off, not kept for every later walk")
     -- the window and the debug button
     placePlayer(50.5, 52.5)
     H.clear()

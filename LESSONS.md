@@ -2032,3 +2032,21 @@ A hook is a function stored in a table field, which another file calls at the ri
 
 **Try it.** Spawn a survivor, press "Wind them", and watch the list line: breath 20, Excessive Exertion. Leave them standing and press "Show them" now and then: it climbs back at about 1 point every 5 seconds.
 
+---
+
+## 76. A second reader (review fixes, v0.1.71)
+
+**What we did.** After building needs, panic and breath, a fresh reader who hadn't written the code read it all, checked the game's own code where it mattered, and listed what could go wrong. It found six real problems. All six are fixed, each with a test that fails when the fix is taken out.
+
+**The idea: the writer can't see their own blind spots.** All the tests passed, but tests only check what their writer thought of. The best find shows why. The game takes a tiny bit of breath every frame from a winded player who is walking, and unlike its other sums it doesn't scale that by game speed. I had turned "per frame" into "per second" by multiplying by 60 frames. But at fast-forward x5 a game second goes by in a fifth of the frames, so survivors lost breath 5 times too fast, and 40 times at x40:
+
+```lua
+return -Breath.RUN / 7 * Breath.FRAMES / (HN.speed or 1)
+```
+
+The harness always runs at normal speed, so no test could have caught it.
+
+**What went wrong.** One fix broke a test for a good reason. The "at most 4 seconds between checks" cap became 15. On a slow PC at x40, one check really does cover 12 game seconds, and the old cap silently threw away two thirds of the time. The test was changed to the new number, with the reason written next to it.
+
+**Try it.** Next time a survivor is winded, try x5 speed. Breath should fall at the same game-time rate as at x1, not faster.
+
