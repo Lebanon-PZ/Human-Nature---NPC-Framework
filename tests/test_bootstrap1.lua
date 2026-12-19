@@ -2258,16 +2258,26 @@ end
     clearZombies()
     seconds(14)
 
-    -- felt: 2 tiles behind, even through a wall
+    -- felt: 2 tiles behind them, but not through a wall (v0.1.44: a survivor sprinted
+    -- from a zombie on the other side of a wall)
     HN.RT.walk[rec.id] = nil
     rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
     st(body).fwd = { 0, 1 }
     sightBlocked = true
     makeZombie(50.5, 48.5, 0)
     H.clear()
-    seconds(3)
-    H.expect(H.count(name .. " sprints from 1 zombie%(s%)") == 1, "zombie 2 tiles behind: felt, and they sprint")
+    seconds(4)
+    H.expect(not H.logged("sprints from") and not H.logged("runs from") and not H.logged("feels a zombie"),
+        "zombie 2 tiles behind them with a wall between: not felt, no sprint")
     sightBlocked = false
+    HN.RT.walk[rec.id] = nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    st(body).x, st(body).y = 50.5, 50.5
+    st(body).fwd = { 0, 1 }
+    H.clear()
+    seconds(3)
+    H.expect(H.count(name .. " sprints from 1 zombie%(s%)") == 1, "the same with nothing between: felt, and they sprint")
+    H.expect(H.logged(name .. " feels a zombie right beside them, 2 tiles away"), "and the console says they felt it")
     clearZombies()
     seconds(14)
 
@@ -3794,9 +3804,24 @@ end)();
     listen()
     H.expect(state.hAt == nil and rec.goalX == nil, "a survivor fleeing zombies they can see does nothing about sounds")
     fresh()
+    local zclose = zed(0, -2, true)
+    for t = 0, 1000, 1000 do F.scan(); F.update(body, rec, state, T + t) end -- their look: right behind them, nothing between
+    H.expect(H.logged("feels a zombie right beside them"), "(felt)")
+    state.fleeing = nil; rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    st(body).x, st(body).y = 50.5, 50.5
+    H.clear()
+    listen(T + 1100)
+    H.expect(state.hAt == nil and not H.logged("hears"), "a zombie felt right beside them (the sight rules) is not listened for as well")
+    fresh()
+    sightBlocked = true
+    inRoom(50, 50, "den")
     zed(0, -2, true)
-    listen()
-    H.expect(state.hAt == nil, "a zombie within 3 tiles on their floor is felt already (the sight rules): not listened for")
+    for t = 0, 1000, 1000 do F.scan(); F.update(body, rec, state, T + t) end -- a wall between: not felt
+    H.expect(not state.fleeing and not H.logged("feels a zombie"), "the same zombie behind a wall is not felt")
+    listen(T + 1100)
+    sightBlocked = false
+    H.expect(H.logged(name .. " hears a zombie, about 3 tiles away through a wall and walks away from it"),
+        "it is left to their ears: a growl through the wall, close, and they walk away (not sprint)")
 
     -- felt distance: walls
     fresh()

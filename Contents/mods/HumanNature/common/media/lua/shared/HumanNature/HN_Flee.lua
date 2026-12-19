@@ -3,7 +3,11 @@
 -- to zombies they know about.)
 --
 -- Knowing about a zombie (perception-plan.md, "Stage 3 design"):
---  * Felt: any zombie within 3 tiles on their floor, from any side, no line check.
+--  * Felt: a zombie within 3 tiles on their floor, from any side, with nothing solid
+--    between (v0.1.44; before that, no line check: a survivor "felt" a zombie on the
+--    other side of a wall and sprinted from it, Joe's test). The line check is the
+--    same one sight uses, so a wall or a shut door blocks it and a window doesn't.
+--    A zombie that close behind a wall is left to their ears (HN_Sound).
 --  * Seen: within 30 tiles (less in the dark, fog and rain: the same light numbers as
 --    for seeing a player, HN_Sense), in the front half of where they face, and with a
 --    clear line. At the edge of their view only 3/4 of the range works.
@@ -85,7 +89,8 @@ Flee.CALM_RADIUS = 10     -- nothing known within this many tiles ...
 Flee.CALM_MS = 10000      -- ... for this long = calm again
 Flee.REPLAN_MS = 4000     -- new flee spot at most this often
 Flee.SEE = 30             -- zombies further than this are not looked at
-Flee.FELT = 3             -- this close, known from any side with no line check
+Flee.FELT = 3             -- this close, known from any side (with a clear line: no wall between)
+Flee.FELT_PER_LOOK = 3    -- line checks for "felt" per survivor per look
 Flee.CLUMP = 4            -- a zombie this near a known spot is known with it
 Flee.MEMORY_MS = 20000    -- a known spot lasts this long unseen
 Flee.FRESH_MS = 2000      -- a zombie known this recently is not checked again
@@ -164,10 +169,11 @@ function Flee.inFront(dx, dy, fx, fy)
     return 1
 end
 
--- Does this survivor know of a zombie at (x, y)? d2 = squared distance to it.
+-- Does this survivor know of a zombie at (x, y)? d2 = squared distance to it (no
+-- longer used: before v0.1.44 anything within 3 tiles counted as known here; now a
+-- felt zombie leaves a known spot like a seen one, see look()).
 -- within = how recent the knowledge must be (ms).
 function Flee.knows(st, now, x, y, d2, within)
-    if d2 <= Flee.FELT * Flee.FELT then return true end
     local k = st.zk
     if k == nil then return false end
     local c2 = Flee.CLUMP * Flee.CLUMP
@@ -236,13 +242,29 @@ local function look(body, rec, st, now, x, y, z)
     local n, nearest2 = 0, nil
     local fx, fy = nil, nil
     local back = st.fleeing == true -- glancing back: facing doesn't matter
+    local feltLeft, feltD2 = Flee.FELT_PER_LOOK, nil
     for i = 1, zn do
         if zz[i] == z then
             local dx, dy = zx[i] - x, zy[i] - y
             local d2 = dx * dx + dy * dy
             if d2 <= see2 then
                 if nearest2 == nil or d2 < nearest2 then nearest2 = d2 end
-                if d2 > felt2 and (n < Flee.PER_LOOK or d2 < candD[n])
+                if d2 <= felt2 then
+                    -- right beside them: felt from any side, unless something solid
+                    -- stands between (1 line check, for one not known from the last 2 s).
+                    -- Out of checks: better safe, it counts as felt.
+                    if not Flee.knows(st, now, zx[i], zy[i], d2, Flee.FRESH_MS) then
+                        local clear = true
+                        if feltLeft > 0 and budget > 0 then
+                            feltLeft, budget = feltLeft - 1, budget - 1
+                            clear = body:CanSee(zo[i]) == true
+                        end
+                        if clear then
+                            Flee.remember(st, now, zx[i], zy[i])
+                            if feltD2 == nil or d2 < feltD2 then feltD2 = d2 end
+                        end
+                    end
+                elseif (n < Flee.PER_LOOK or d2 < candD[n])
                         and not Flee.knows(st, now, zx[i], zy[i], d2, Flee.FRESH_MS) then
                     local view = 2
                     if not back then
@@ -288,12 +310,15 @@ local function look(body, rec, st, now, x, y, z)
     end
 
     -- log only on a change
-    if seen > 0 and not st.zAware then
+    if feltD2 ~= nil and seen == 0 and not st.zAware then
+        st.zAware = true
+        HN.log(Store.fullName(rec) .. " feels a zombie right beside them, " .. HN.round(math.sqrt(feltD2)) .. " tiles away")
+    elseif seen > 0 and not st.zAware then
         st.zAware = true
         local what = " sees a zombie, "
         if seen > 1 then what = " sees zombies, the nearest " end
         HN.log(Store.fullName(rec) .. what .. HN.round(math.sqrt(seenD2)) .. " tiles away")
-    elseif st.zAware and seen == 0 and not anySpot(st, now) then
+    elseif st.zAware and seen == 0 and feltD2 == nil and not anySpot(st, now) then
         st.zAware = false
         HN.log(Store.fullName(rec) .. " no longer sees any zombies")
     end
@@ -614,10 +639,10 @@ function Flee.selfTest(body, rec, st)
         if r > 13 then return true, "light is on that spot, sight " .. HN.round(r) .. " tiles" end
         return true, "sight " .. HN.round(r) .. " tiles"
     end)
-    step("a zombie within 3 tiles is felt from any side", function()
+    step("a zombie they know nothing of is not known, however close (felt needs a clear line)", function()
         local tmp = {}
-        return Flee.knows(tmp, now, x + 2, y, 4, Flee.MEMORY_MS) == true
-            and Flee.knows(tmp, now, x + 5, y, 25, Flee.MEMORY_MS) == false, "2 tiles yes, 5 tiles no"
+        return Flee.knows(tmp, now, x + 2, y, 4, Flee.MEMORY_MS) == false
+            and Flee.knows(tmp, now, x + 5, y, 25, Flee.MEMORY_MS) == false, "2 tiles no, 5 tiles no"
     end)
     step("a seen zombie is remembered 20 s, and its clump with it", function()
         local tmp = {}

@@ -1,6 +1,6 @@
 # Pathfinding and sight: how the module is put together
 
-Reference for Human Nature v0.1.42. Read this before touching who-sees-whom or zombies following survivors. It says where each rule lives, what data it keeps, how often it runs, and which game facts it leans on. The reasons and history are in `chasing-plan.md`, `perception-plan.md`, `LESSONS.md` (lessons 29 to 42) and the header comment of each file.
+Reference for Human Nature v0.1.44. Read this before touching who-sees-whom or zombies following survivors. It says where each rule lives, what data it keeps, how often it runs, and which game facts it leans on. The reasons and history are in `chasing-plan.md`, `perception-plan.md`, `LESSONS.md` (lessons 29 to 42) and the header comment of each file.
 
 How survivors themselves walk (routes, doors, windows, stuck checks) is a different module: see `pathfinding-plan.md` and `HN_Walk.lua`, `HN_Move.lua`, `HN_RouteMap.lua`.
 
@@ -172,7 +172,7 @@ We never move a zombie. We tell it where to go and the game walks it there, fenc
 
 `Flee.update(body, rec, st, now)`, once a pass per survivor.
 
-- **Felt:** any zombie within 3 tiles on their floor. No line check.
+- **Felt:** a zombie within 3 tiles on their floor, from any side, with a clear line (v0.1.44: a wall or shut door between blocks it; a window doesn't). It leaves a known spot like a seen zombie. At most 3 line checks per look for this; out of checks, it counts as felt. A zombie that close behind a wall is left to their ears (`HN_Sound.lua`).
 - **Seen:** within 30 tiles (less in dark, fog and rain, via `Sense.spotRange`), front half, clear line. Edge of view: 3/4 of the range.
 - **Known spots:** a seen zombie leaves a spot (x, y, time). Any zombie within 4 tiles of a fresh spot is known too, so a clump costs one line check. 6 spots, 20 s memory.
 - While fleeing they glance back (facing ignored, walls still block).
@@ -204,7 +204,7 @@ Zombie sight does **not** use these. It has its own sums in `Chase.world`, becau
 | Zombies per survivor / in all | 8 / 40 | `Chase.PER_SURVIVOR`, `Chase.MAX` |
 | Inactive zombie's look works | 25 in 100 | `Chase.INACTIVE_CHANCE` |
 | Survivor sees a zombie | 30 tiles | `Flee.SEE` |
-| Survivor feels a zombie | 3 tiles | `Flee.FELT` |
+| Survivor feels a zombie | 3 tiles, clear line | `Flee.FELT` |
 | Survivor's zombie memory | 20 s | `Flee.MEMORY_MS` |
 | Survivor leaves at | 7 standing, 5 walking | `Flee.IDLE_RADIUS`, `Flee.RADIUS` |
 | Survivor sees a player | 70 tiles by day | `Sense.RANGE` |
@@ -253,14 +253,14 @@ Console lines (debug on), each only on a change:
 
 - `a zombie notices <name>, N tiles away`
 - `a zombie loses <name> (it forgot them)` / `(too far)` / `(it went for a player)` / `(the zombie is gone)` / `(they are gone)`
-- `<name> sees a zombie, N tiles away`, `<name> no longer sees any zombies`
+- `<name> sees a zombie, N tiles away`, `<name> feels a zombie right beside them, N tiles away`, `<name> no longer sees any zombies`
 - `<name> walks away from / runs from / sprints from N zombie(s) toward x,y`, `<name> is cornered and tries another way`, `<name> feels safe`
 
 `(too far)` should never show in normal play. If it does, memory let a chase slip and it is worth a look.
 
 Harness tests, run from the project folder with `PZ_SKILL=C:/Users/josep/.claude/skills/pz`:
 
-- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (775 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing, 19 hearing zombies.
+- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (783 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing, 19 hearing zombies.
 - `C:\lua51\lua5.1 tests/test_testwindow.lua` (73 checks).
 
 In game: test window (K), "Make zombies on tiles", with Invisible on so the zombie doesn't hunt the player.

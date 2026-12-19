@@ -1315,3 +1315,29 @@ if RT.backoff[id] == nil then nextWait = RT.REBUILD_FIRST_WAIT end
 **The lesson.** An old safety rule can become today's bug. The rule was still right for the case it was made for, so we kept it and only changed when it starts.
 
 **Try it.** Clear all zombies twice within a few seconds. The first time survivors are back in a second; the second time it takes five.
+
+## 48. An old shortcut meets a new feature (v0.1.44)
+
+**What happened.** A survivor inside a building sprinted away from a zombie that was outside the wall. You guessed they saw it through the wall. The console said otherwise: there was no `sees a zombie` line before `sprints from 1 zombie(s)`.
+
+**Reading a log for what is missing.** Every way of knowing about a zombie prints its own line, except one. The oldest rule, "a zombie within 3 tiles is felt from any side", printed nothing and checked nothing:
+
+```lua
+if d2 <= Flee.FELT * Flee.FELT then return true end
+```
+
+That one line was written before survivors had ears, as a cheap stand-in for "you'd hear it right behind you". It never asked about walls. Once real hearing existed, with walls and all, the stand-in was simply wrong.
+
+**The fix.** Feeling a zombie now asks the same question sight asks, "is there a clear line?", and prints a line of its own so the next log can't hide it:
+
+```lua
+clear = body:CanSee(zo[i]) == true
+...
+HN.log(Store.fullName(rec) .. " feels a zombie right beside them, " .. ...)
+```
+
+A zombie that close behind a wall is left to their ears, which already know about walls.
+
+**The lesson.** When you add a real system, go back and look for the stand-ins it replaces. We removed one for zombies ("a runner is heard at 15 tiles") and missed this one for survivors. And give every rule a console line: a rule that acts silently is the hardest bug to find.
+
+**Try it.** Stand a survivor against the inside of a wall and make a zombie just outside. Before: a sprint. Now: `hears ... through a wall`.
