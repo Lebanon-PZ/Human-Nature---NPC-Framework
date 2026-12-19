@@ -197,7 +197,7 @@ Built in v0.1.38 and heard in game on 2026-12-18: the steps sound right. The ani
 
 ### Stage 2: zombies come to survivor noise
 
-Built in v0.1.39. Waiting for the in-game test.
+Built in v0.1.39 and seen in game on 2026-12-18: the noise test said 8 of 14 zombies came to a shout, the keenest 5.2 tiles nearer in 12 s. Once the test let the survivor go, five of those zombies noticed her by sight at 9 to 13 tiles, so the hand-over from hearing to sight works. She only reacted when one was close behind her; hearing zombies (stage 4) is what covers that. Not yet tried: the group test and the horde frame-rate test.
 
 - `Sound.make`, the loudness table, footstep noise by pace, and the 15-tile stand-in removed.
 - A test-window button, "Noise test: do zombies hear?". In a normal game you can't tell hearing from sight: the survivor sees the zombie and flees, and the zombie follows either way. So the test holds the nearest survivor still, lets no zombie notice them by sight, makes one shout at them (30 tiles), and after 12 s says how many zombies in reach walked toward it, for example `NOISE TEST OK: 5 of 7 zombies came to the noise`. A zombie that came can only have heard it.
