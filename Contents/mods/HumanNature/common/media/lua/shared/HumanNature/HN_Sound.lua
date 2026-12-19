@@ -222,12 +222,15 @@ Sound.MOVE_AT = 4           -- baseline nerve: a sure zombie felt this close mak
 Sound.CLOSING = 1.5         -- a sound this many tiles nearer than its furthest lately is coming closer
 Sound.CLOSING_NERVE = 2     -- ... and then they go at this many times their nerve
 Sound.EPISODE_MS = 6000     -- "lately": no zombie sound for this long starts the measuring afresh
+Sound.SAME = 3              -- a zombie sound within this of the last one is the same zombie (it moves ~1 tile a look)
 Sound.KNOCK_R = 10          -- banging this near, while they are indoors, is on their building
+Sound.DANGER = 1000000      -- added to a zombie noise's weight, so it beats any other noise heard with it
 Sound.AWAY = 5              -- ... this many tiles
 Sound.AWAY_MS = 4000        -- ... at most this often
 Sound.HEARD_MS = 20000      -- a heard zombie's spot is kept this long
 Sound.CALM_MS = 10000       -- nothing close for this long: back to what they were doing
 Sound.on = false            -- a survivor body is out (set by the watchdog): the listener works
+Sound.bodies = nil          -- record id -> body, the runtime's own table (set by HN_Runtime at load)
 Sound.seq = 0               -- goes up with every note written
 
 Sound.TEST_MS = 12000       -- the noise test lasts this long
@@ -246,6 +249,15 @@ local nX, nY, nZ, nR, nV, nT, nWho, nId, nSeq = {}, {}, {}, {}, {}, {}, {}, {}, 
 local nWhat = {}            -- ... and what it tells a listener (Sound.WHAT_*)
 local making = nil          -- the survivor whose noise is being made right now, or nil
 local makingSteps = false   -- ... and it is footstep noise
+-- The states in which a zombie is on its feet and moving, so its footsteps can be
+-- heard (names from zombie/ai/states in the 42.23 jar). Anything else, lying, sitting,
+-- standing idle, makes no footsteps. v0.1.42 to v0.1.50 took "not idle" for moving,
+-- so a zombie lying on the ground was heard walking.
+local MOVING = { WalkTowardState = true, WalkTowardNetworkState = true, PathFindState = true,
+                 LungeState = true, LungeNetworkState = true, ThumpState = true,
+                 AttackState = true, AttackNetworkState = true, StaggerBackState = true,
+                 ClimbOverFenceState = true, ClimbOverWallState = true, ClimbThroughWindowState = true,
+                 BumpedState = true, ZombieGetUpState = true }
 -- Reused: the nearest unseen zombies picked for one listen (index, distance squared
 -- with floors, flat distance squared).
 local hI, hD, hF = {}, {}, {}
@@ -307,7 +319,9 @@ end
 
 -- Make a noise of this kind where the survivor stands. The one place survivor noise
 -- is made. shared = footstep noise: skipped when no zombie is in reach, or when
--- someone close just made it (see the header). Returns the radius sent, or nil.
+-- someone close just made it (see the header). Returns the radius sent; nil when
+-- nothing was sent because nobody could hear it; false when someone close already
+-- made this noise.
 -- At most 2 engine calls: indoors or not, and the noise itself.
 function Sound.make(body, rec, st, kind, now, x, y, z, shared)
     local radius = Sound.RADIUS[kind]
@@ -316,7 +330,7 @@ function Sound.make(body, rec, st, kind, now, x, y, z, shared)
         if not Sound.zombieWithin(x, y, z, radius * Sound.hearing()) then return nil end
         if body:isOutside() ~= true then radius = math.floor(radius * Sound.INDOORS) end
         if radius <= 0 then return nil end
-        if groupMade(now, x, y, z, radius, rec.id) then return nil end
+        if groupMade(now, x, y, z, radius, rec.id) then return false end
         groupNote(now, x, y, z, radius, rec.id)
     end
     -- "making" tells our own listener whose noise this is: the game fires its noise
@@ -372,6 +386,18 @@ local function listen(x, y, z, radius, volume, source)
             if radius >= Sound.PERSON_R then what = Sound.WHAT_PERSON end
         elseif instanceof(source, "IsoZombie") then
             who, what = Sound.ZOMBIE, Sound.WHAT_ZOMBIE
+            -- A survivor's body is a zombie to the game. If one bumps a door or a
+            -- barricade the game makes the same thump noise with the body as its
+            -- source (IsoDoor.Thump takes whoever thumps). That is a survivor's
+            -- noise, not a zombie banging (v0.1.51). Plain Lua over our own bodies.
+            if Sound.bodies ~= nil then
+                for rid, b in pairs(Sound.bodies) do
+                    if b == source then
+                        who, id, what = Sound.SURVIVOR, rid, Sound.WHAT_THING
+                        break
+                    end
+                end
+            end
         end
     end
     local now = getTimestampMs()
@@ -462,21 +488,28 @@ end
 -- Sound.WHAT_*, felt = how far it feels, hx, hy, hz = roughly where, x, y, z = where
 -- they stand, who = who made it (nil for a zombie from the zombie list), wall = the
 -- wall factor between them (1 = nothing solid), knows = the zombie knows they are
--- there (it is banging on the building they are in).
+-- there (it is banging on the building they are in), sx, sy = where the sound
+-- really came from (only used to tell one source from another; nil = hx, hy).
 -- Returns "" or the end of the console line.
-function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, wall, knows)
+function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, wall, knows, sx, sy)
     if st.fleeing then return "" end -- running from zombies they can see: sight owns them
     local still = false
     if what == Sound.WHAT_ZOMBIE then
         -- Is it getting closer? The furthest it has sounded lately is kept; a sound
         -- that is now CLOSING tiles nearer than that is coming their way.
+        -- Only against the same source: a sound from somewhere else (another zombie)
+        -- starts the measuring afresh, or two zombies standing still at different
+        -- distances would pass for one coming closer (v0.1.51).
         local closing = false
-        if st.hzAt ~= nil and st.hzFar ~= nil and now - st.hzAt <= Sound.EPISODE_MS then
+        sx, sy = sx or hx, sy or hy
+        local same = st.hzSX ~= nil and HN.dist2(sx, sy, st.hzSX, st.hzSY) <= Sound.SAME * Sound.SAME
+        if same and st.hzAt ~= nil and st.hzFar ~= nil and now - st.hzAt <= Sound.EPISODE_MS then
             if felt > st.hzFar then st.hzFar = felt end
             closing = st.hzFar - felt >= Sound.CLOSING
         else
             st.hzFar = felt
         end
+        st.hzSX, st.hzSY = sx, sy
         st.hzX, st.hzY, st.hzZ, st.hzAt, st.hzFelt = hx, hy, hz, now, felt
         -- Do they go? (v0.1.50, three questions on top of "how close")
         --  * it knows they are there (banging on their building): go, whatever is between
@@ -533,10 +566,17 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
             and HN.dist2(x, y, hx + 0.5, hy + 0.5) > 0.25 then
         body:faceLocationF(hx + 0.5, hy + 0.5)
         st.senseAt = now
+        -- and their next look for zombies is now too (v0.1.51): they turned to see
+        -- what it is, so they shouldn't wait a second or two to look
+        if who ~= Sound.PLAYER then st.zLookAt = now end
         if still then return ", turns toward it and keeps still" end
         return " and turns toward it"
     end
-    if still then return " and keeps still" end
+    if still then
+        -- one walking somewhere is not keeping still: say what they do (v0.1.51)
+        if rec.goalX ~= nil then return " and keeps walking" end
+        return " and keeps still"
+    end
     return ""
 end
 
@@ -589,6 +629,9 @@ function Sound.hear(body, rec, st, now)
                 end
                 if share < 1 then
                     local w = nV[s] * (1 - share)
+                    -- a zombie's noise comes first: a louder harmless noise (an
+                    -- engine, an alarm) must not drown out banging (v0.1.51)
+                    if nWhat[s] == Sound.WHAT_ZOMBIE then w = w + Sound.DANGER end
                     if best == nil or w > bestW then best, bestW, bestD2 = s, w, flat2 end
                 end
             end
@@ -614,8 +657,9 @@ function Sound.hear(body, rec, st, now)
     end
     st.hAt, st.hWho, st.hWhat, st.hFelt, st.hX, st.hY, st.hZ = now, who, what, felt, hx, hy, nZ[best]
     -- banging close by while they are indoors: it is at their building, it knows
-    local knows = who == Sound.ZOMBIE and myRoom ~= nil and bestD2 <= Sound.KNOCK_R * Sound.KNOCK_R
-    local how = Sound.react(body, rec, st, now, what, felt, hx, hy, nZ[best], x, y, z, who, wall, knows)
+    -- (not when it sounds from inside another building: two walls)
+    local knows = who == Sound.ZOMBIE and myRoom ~= nil and wall < Sound.WALL2 and bestD2 <= Sound.KNOCK_R * Sound.KNOCK_R
+    local how = Sound.react(body, rec, st, now, what, felt, hx, hy, nZ[best], x, y, z, who, wall, knows, nX[best], nY[best])
     if st.hLogWhat ~= what or now - (st.hLogAt or 0) >= Sound.HEAR_LOG_MS then
         st.hLogWhat, st.hLogAt = what, now
         local name = "a noise"
@@ -677,11 +721,15 @@ function Sound.zombies(body, rec, st, now)
                 local wall = wallsBetween(myRoom, room)
                 local felt = math.sqrt(hF[c]) * wall + math.abs(z - zz[i]) * Sound.FLOOR
                 if felt <= far then
-                    local moving = zombie:getCurrentStateName() ~= "ZombieIdleState"
+                    local state = zombie:getCurrentStateName()
+                    local moving = state ~= nil and MOVING[state] == true
                     local what = nil
-                    -- a growl, now and then; else a moving zombie's shuffle close by; else
-                    -- its footsteps. One standing still and not growling makes no sound.
-                    if felt <= growl and ZombRand(100) < Sound.GROWL_CHANCE then
+                    -- a zombie eating a body is loud and unmistakable; else a growl, now
+                    -- and then; else a moving zombie's shuffle close by; else its
+                    -- footsteps. One standing still and not growling makes no sound.
+                    if felt <= growl and state == "ZombieEatBodyState" then
+                        what = Sound.WHAT_ZOMBIE
+                    elseif felt <= growl and ZombRand(100) < Sound.GROWL_CHANCE then
                         what = Sound.WHAT_ZOMBIE
                     elseif moving and felt <= close then
                         what = Sound.WHAT_ZOMBIE
@@ -708,7 +756,7 @@ function Sound.zombies(body, rec, st, now)
             hy = hy + ZombRand(off * 2 + 1) - off
         end
         st.hAt, st.hWho, st.hWhat, st.hFelt, st.hX, st.hY, st.hZ = now, Sound.ZOMBIE, bestWhat, bestFelt, hx, hy, zz[best]
-        local how = Sound.react(body, rec, st, now, bestWhat, bestFelt, hx, hy, zz[best], x, y, z, nil, bestWall, false)
+        local how = Sound.react(body, rec, st, now, bestWhat, bestFelt, hx, hy, zz[best], x, y, z, nil, bestWall, false, zx[best], zy[best])
         if st.zLogWhat ~= bestWhat or string.find(how, "walks away", 1, true) ~= nil or now - (st.zLogAt or 0) >= Sound.HEAR_LOG_MS then
             st.zLogWhat, st.zLogAt = bestWhat, now
             local name = "footsteps"
@@ -716,9 +764,9 @@ function Sound.zombies(body, rec, st, now)
             elseif bestWhat == Sound.WHAT_ZOMBIE then name = "a zombie" end
             HN.log(Store.fullName(rec) .. " hears " .. name .. howFar(bestFelt, bestWall, floors) .. how)
         end
-    else
-        st.zLogWhat = nil
     end
+    -- (No forgetting what was last said on a silent look: a zombie growls now and
+    -- then, and each growl after a silence used to be a new console line. v0.1.51)
     -- they walked away from a sound and nothing has sounded close since: back to
     -- what they were doing
     if st.hAway and now - (st.hCloseAt or 0) >= Sound.CALM_MS then
@@ -747,7 +795,7 @@ function Sound.reset(st)
     st.hSeq, st.hAt, st.hWho, st.hX, st.hY, st.hZ, st.hLogWhat, st.hLogAt = nil, nil, nil, nil, nil, nil, nil, nil
     st.hWhat, st.hFelt, st.zhAt, st.zLogWhat, st.zLogAt = nil, nil, nil, nil, nil
     st.hzX, st.hzY, st.hzZ, st.hzAt, st.hzFelt = nil, nil, nil, nil, nil
-    st.hAway, st.hAwayAt, st.hCloseAt, st.hzFar = nil, nil, nil, nil
+    st.hAway, st.hAwayAt, st.hCloseAt, st.hzFar, st.hzSX, st.hzSY = nil, nil, nil, nil, nil, nil
 end
 
 -- A new game: no test and no recent noise carries over.
@@ -875,7 +923,14 @@ end
 -- Is this body the survivor of the running noise test? The watchdog holds them
 -- still, and HN_Chase lets no zombie notice or follow them meanwhile.
 function Sound.holds(body)
-    return Sound.test ~= nil and Sound.test.body == body
+    if Sound.test == nil then return false end
+    -- The test's step failed and was switched off for the session: nothing will ever
+    -- end the test, so end it here, or its survivor stays frozen (v0.1.51).
+    if HN.disabled["sound.test"] then
+        Sound.test = nil
+        return false
+    end
+    return Sound.test.body == body
 end
 
 -- Start the test. say(text) shows a line to the player. isFollowing(zombie) = it is

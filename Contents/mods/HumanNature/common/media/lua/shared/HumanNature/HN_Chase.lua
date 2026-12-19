@@ -217,6 +217,9 @@ end
 -- test in HN_Sound)? The watchdog holds them still, and no zombie notices or follows
 -- them meanwhile.
 function Chase.holds(body)
+    -- (a chase test whose step failed and was switched off would never end: end it
+    -- here, or its survivor stays frozen for the session. v0.1.51)
+    if Chase.test ~= nil and HN.disabled["chase.test"] then Chase.test = nil end
     return (Chase.test ~= nil and Chase.test.body == body) or Sound.holds(body)
 end
 

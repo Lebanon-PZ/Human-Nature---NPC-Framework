@@ -71,6 +71,7 @@ RT.SWEEP_EVERY = 10       -- watchdog passes per sweep
 
 RT.active = false
 RT.bodies = {}            -- record id -> IsoZombie (this session only, never saved)
+Sound.bodies = RT.bodies  -- (the noise listener tells our bodies from real zombies by this table)
 RT.walk = {}              -- record id -> walk state (this session only)
 RT.tempBodies = {}        -- test bodies (HN_Tests): body -> true; the sweep skips them
 RT.builtAt = {}           -- record id -> ms the current body was built

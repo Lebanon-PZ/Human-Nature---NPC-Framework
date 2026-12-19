@@ -1520,3 +1520,35 @@ In Lua a function is a value like any other, so you can store it in a variable, 
 **What went wrong.** Two older checks passed by luck. The place a sound seems to come from is slightly random, and now and then it landed on the survivor's own tile, so she didn't turn and the wording changed. The checks now ask for what matters ("keeps still") and not the exact sentence.
 
 **Try it.** Open the test window (K) next to a survivor and press "Hearing self-test". Then make `Sound.nerve` return 0 and press it again: some lines turn to FAIL. Change it back.
+
+## 55. Reading your own module as a stranger (v0.1.51)
+
+**What we did.** No new feature. You asked for a hunt for bugs and logic gaps in the sound code, so it was read top to bottom with one question at each line: "what else could reach this line that I didn't think of?" Ten defects came out, none of which crashes anything.
+
+**The best one: "everything that is a zombie".** Survivors treat a noise made by a zombie as banging. But a survivor's body is a zombie to the game. If a body bumps a door, the game makes the same thump with that body as the maker, and every survivor nearby would have fled from a "zombie" that was their friend. The check `instanceof(source, "IsoZombie")` was true, just not what we meant. The fix asks one more question: is it one of ours?
+
+```lua
+for rid, b in pairs(Sound.bodies) do
+    if b == source then
+        who, id, what = Sound.SURVIVOR, rid, Sound.WHAT_THING
+        break
+    end
+end
+```
+
+`pairs` walks every entry of a table. `==` on two game objects asks "is this the very same one?". `break` leaves the loop as soon as we know.
+
+**"Not idle" is not "moving".** The code said a zombie was moving if it was not standing idle. But a zombie can also be lying on the ground or sitting. Listing what counts beats listing what doesn't:
+
+```lua
+local MOVING = { WalkTowardState = true, PathFindState = true, LungeState = true, ... }
+local moving = state ~= nil and MOVING[state] == true
+```
+
+A table used as a set: the names are the keys, and `MOVING[state]` is true or nil. Anything new the game adds is "not moving" until we say otherwise, which is the safe way to be wrong.
+
+**A test that passed for the wrong reason.** One new test was green before its fix. The test listened once a second, but after a silent listen the code waits two seconds, so half the listens never ran. A test has to fail on the old code first, or it proves nothing; that rule caught the test itself this time.
+
+**Bugs and gaps are different lists.** A bug is the code not doing what we decided. A gap is something nobody has decided yet. The ten bugs were fixed. The eight gaps went into the plan for you to rule on, because guessing your answer would only hide the question.
+
+**Try it.** Pick any 30 lines of `HN_Sound.lua` and ask of each `if`: "what is the weirdest thing that could make this true?"

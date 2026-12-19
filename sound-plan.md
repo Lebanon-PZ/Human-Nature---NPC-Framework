@@ -273,6 +273,32 @@ Shots, hits, pain and death go through the same `Sound.make` and the same voice 
 - That words over the head work on a zombie body (stage 6).
 - How far a zombie's banging on a door carries: read from the game code when building stage 4.
 
+## Review, 2026-12-18 (v0.1.51)
+
+Ten defects found by reading the whole module, each fixed with a test that failed before:
+
+1. A survivor's own body bumping a door made the game's thump noise, which other survivors took for a zombie banging.
+2. Banging inside another building counted as banging on theirs.
+3. A zombie that growls now and then printed a console line for every growl.
+4. Two zombies standing still at different distances could pass for one coming closer.
+5. A walking survivor was said to "keep still" while they kept walking.
+6. After turning toward a sound they waited a second or two before looking for zombies.
+7. A noise test (or chase test) that broke left its survivor frozen for the session.
+8. "Someone close already made this noise" and "nobody could hear it" were told apart nowhere.
+9. A louder harmless noise (an engine, an alarm) drowned out banging heard at the same moment.
+10. A zombie lying or sitting counted as walking; a zombie eating is now heard and known for a zombie.
+
+Gaps left open, for Joe to decide (none is a bug):
+
+- **Fast-forward.** Hearing, like sight, checks every 1 to 2 real seconds. At 20 or 40 times speed that is coarse; only zombie memory follows the game clock so far.
+- **Walking toward the sound.** A walking survivor who hears a zombie behind a wall keeps walking, even if their way leads round that wall. Needs the route: "does my path go toward it?"
+- **Gunfire.** A shot or a shout only makes them turn. Staying away from gunfire, or going to look, waits for the brain.
+- **No sneaking.** Walking away from a growl makes the noise of walking (7 tiles, 3 indoors), which can bring the zombie after them. Survivors need a quiet walk.
+- **Going back.** After a sound (or after fleeing) they go back to what they were doing before, even if they were given a new order meanwhile.
+- **Footstep sound effects far away.** Still not measured: whether the game plays the step sound for bodies far from the player, and what that costs.
+- **Outdoor walls and fences.** Walls are read from rooms, so two spots both outdoors with a wall between count as nothing between.
+- **The crowd count** includes zombies behind walls.
+
 ## Joe's calls
 
 1. Settled 2026-12-18: **a zombie heard but not seen.** See "Zombies nearby, and what a sound tells them" above. It depends on what the sound tells them and how far it feels.

@@ -3426,11 +3426,11 @@ end)();
     local function who(i) return setmetatable({ id = "group" .. i }, { __index = rec }) end
     local r2, r3 = who(2), who(3)
     H.expect(S.make(body, rec, a, "walk", T, 50.5, 50.5, 0, true) == 7, "the first of a group sends its noise")
-    H.expect(S.make(body, r2, b2, "walk", T + 500, 53.5, 50.5, 0, true) == nil and #soundLog == 1,
+    H.expect(S.make(body, r2, b2, "walk", T + 500, 53.5, 50.5, 0, true) == false and #soundLog == 1,
         "a second walker 3 tiles away, half a second later: sends nothing")
     H.expect(S.make(body, r3, c2, "run", T + 600, 53.5, 50.5, 0, true) == 11 and #soundLog == 2,
         "a runner among them carries further: sent")
-    H.expect(S.make(body, r2, b2, "walk", T + 700, 51.5, 50.5, 0, true) == nil and #soundLog == 2,
+    H.expect(S.make(body, r2, b2, "walk", T + 700, 51.5, 50.5, 0, true) == false and #soundLog == 2,
         "after that the walkers stay covered by the runner's noise")
     H.expect(S.make(body, r3, c2, "run", T + 1900, 53.5, 50.5, 0, true) == 11 and #soundLog == 3,
         "the runner's own noise from 1.3 s ago does not silence the runner")
@@ -4418,6 +4418,206 @@ end)();
     F.reset(state)
     H.expect(state.zRoomAt == nil and state.zRoundAt == nil, "a new body starts fresh")
 
+    HN.removeAll(); clearZombies()
+    H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
+end)();
+
+-- 21. Review of the sound module (v0.1.51): ten defects, one check or more each
+(function()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    SandboxVars.ZombieLore = nil
+    placePlayer(50.5, 110.5)
+    HN = startSession()
+    local S, F, C = HN.Sound, HN.Flee, HN.Chase
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec)
+    HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    local name = HN.Store.fullName(rec)
+    local you = H.java("IsoPlayer", {})
+    local zombieSrc = H.java("IsoZombie", {})
+    local T = 15000000
+    local realRand = ZombRand
+    local function quiet(n) if n == 100 then return 99 end return realRand(n) end
+    local function growling(n) if n == 100 then return 10 end return realRand(n) end
+    local roomKeys = {}
+    local function inRoom(x, y, r) rooms[key(x, y, 0)] = r; roomKeys[#roomKeys + 1] = key(x, y, 0) end
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    local function zed(dx, dy, moving)
+        local zb = makeZombie(50.5 + dx, 50.5 + dy, 0)
+        if moving then st(zb).path = {} end
+        return zb
+    end
+    local state
+    local function fresh()
+        S.resetAll(); H.clear(); clearZombies(); soundLog = {}
+        for i = 1, #roomKeys do rooms[roomKeys[i]] = nil end
+        roomKeys = {}
+        ZombRand = quiet
+        st(body).x, st(body).y, st(body).z = 50.5, 50.5, 0
+        st(body).fwd = { 0, 1 }
+        calls.faceF = 0
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        S.on = true
+        nowMs = T
+        state = {}
+        S.hear(body, rec, state, T)
+    end
+    local function listen(t) F.scan(); S.zombies(body, rec, state, t or T) end
+    local function lines(pat) return H.count(pat) end
+
+    -- 1. a survivor's own body thumping a door is not a zombie banging
+    fresh()
+    local other = { id = HN.Store.newId() }
+    HN.Look.newLook(other); HN.Look.newName(other)
+    other.x, other.y, other.z = 60, 60, 0
+    HN.Store.add(other)
+    local otherBody = HN.RT.buildBody(other, true)
+    inRoom(50, 50, "den")
+    nowMs = T; fire("OnWorldSound", 50, 47, 0, 20, 20, otherBody)
+    S.hear(body, rec, state, T + 100)
+    H.expect(state.hWhat == S.WHAT_THING and state.hWho == S.SURVIVOR and rec.goalX == nil and not H.logged("hears banging"),
+        "another survivor's body bumping a door is a noise from a survivor, not a zombie banging: nobody leaves")
+    local own = {}
+    S.hear(otherBody, other, own, T)
+    nowMs = T + 200; fire("OnWorldSound", 60, 58, 0, 20, 20, otherBody)
+    S.hear(otherBody, other, own, T + 300)
+    H.expect(own.hAt == nil, "and the one who made it does not hear it as news")
+    HN.removeAll(); HN.Store.add(rec); body = HN.RT.buildBody(rec, true)
+
+    -- 2. banging on another building is not on theirs
+    fresh()
+    inRoom(50, 50, "den"); inRoom(50, 44, "farbarn")
+    nowMs = T; fire("OnWorldSound", 50, 44, 0, 20, 20, zombieSrc)
+    S.hear(body, rec, state, T + 100)
+    H.expect(H.logged("hears banging") and rec.goalX == nil and not H.logged("it knows"),
+        "banging 6 tiles off inside another building: not theirs, they stay")
+
+    -- 3. a zombie that growls now and then is one console line, not one per growl
+    fresh()
+    zed(0, -5, false)
+    -- (after a growl they listen again 1 s later, after a miss 2 s later)
+    local heardAt = 0
+    for _, t in ipairs({ 0, 1000, 3000, 4000, 6000, 7000, 9000 }) do
+        if t % 3000 == 0 then ZombRand = growling else ZombRand = quiet end
+        listen(T + t)
+        if state.hAt == T + t then heardAt = heardAt + 1 end
+    end
+    H.expect(heardAt == 4 and lines("hears a zombie") == 1,
+        "a zombie that growled 4 times in 9 s, with silences between: one console line (" .. lines("hears a zombie") .. " for " .. heardAt .. " growls)")
+
+    -- 4. two different zombies are not one zombie coming closer
+    fresh()
+    local far, near = zed(0, -7.5, false), zed(7, 3, false)
+    ZombRand = growling
+    st(near).y = 200 -- out of earshot for now
+    listen()
+    st(far).y = 200; st(near).y = 50.5 + 3 -- now only the other one is heard, 5.9 tiles off, elsewhere
+    st(near).x = 50.5 + 5.1
+    listen(T + 1000)
+    H.expect(rec.goalX == nil and not H.logged("coming closer"), "one zombie heard at 7.5 tiles, then a different one at 5.9 somewhere else: not 'coming closer'")
+
+    -- 5. a walking survivor is not said to keep still
+    fresh()
+    inRoom(50, 50, "den")
+    zed(0, -2.5, true)
+    sightBlocked = true
+    rec.goalX, rec.goalY, rec.goalZ = 50, 80, 0
+    listen()
+    sightBlocked = false
+    H.expect(H.logged("keeps walking") and not H.logged("keeps still") and rec.goalX == 50,
+        "walking somewhere, a zombie close behind a wall: they keep walking, and the console says so")
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+
+    -- 6. turning toward a sound makes them look for zombies at once
+    fresh()
+    zed(0, -5, true)
+    state.zLookAt = T + 60000
+    listen()
+    H.expect(state.zLookAt == T, "after turning toward a sound their next look for zombies is now, not seconds later")
+
+    -- 7. a noise test that broke lets its survivor go
+    fresh()
+    zed(0, -10, false); F.scan()
+    S.testStart(body, rec, T, function() end)
+    H.expect(S.holds(body), "(held while the test runs)")
+    HN.disabled["sound.test"] = true
+    H.expect(not S.holds(body) and not C.holds(body) and S.test == nil, "the test's guard tripped: the survivor is let go, not frozen for the session")
+    HN.disabled["sound.test"] = nil
+
+    -- 8. a group is one console line each, not one every time the sender changes
+    fresh()
+    zed(3, -4, false); F.scan()
+    local a, b2 = {}, {}
+    local r2 = setmetatable({ id = "mate" }, { __index = rec })
+    H.expect(S.make(body, rec, a, "walk", T, 50.5, 50.5, 0, true) == 7, "(the first sends)")
+    H.expect(S.make(body, r2, b2, "walk", T + 100, 51.5, 50.5, 0, true) == false, "covered by the group: false, which is not the same as 'no zombie to hear it' (nil)")
+    fresh()
+    F.scan()
+    H.expect(S.make(body, rec, a, "walk", T, 50.5, 50.5, 0, true) == nil, "(no zombie in reach: nil)")
+    fresh()
+    zed(3, -4, false)
+    local sa, sb = {}, {}
+    local bodyB = makeZombie(51.5, 50.5, 0); st(bodyB).vars.HumanNature = true
+    for i = 0, 5 do
+        -- two walk side by side; who is first to send swaps every round
+        st(body).x = 50.5 + i * 0.6; st(bodyB).x = 51.5 + i * 0.6
+        F.scan()
+        if i % 2 == 0 then
+            S.steps(body, rec, sa, T + i * 2000); S.steps(bodyB, r2, sb, T + i * 2000 + 10)
+        else
+            S.steps(bodyB, r2, sb, T + i * 2000); S.steps(body, rec, sa, T + i * 2000 + 10)
+        end
+    end
+    H.expect(lines("makes noise") >= 1 and lines("makes noise") <= 2, "two walking side by side for 12 s: a console line or two, not one a round (" .. lines("makes noise") .. ")")
+    st(bodyB).inWorld = false
+    for i = #zombieList, 1, -1 do if zombieList[i] == bodyB then table.remove(zombieList, i) end end
+
+    -- 9. banging is not drowned out by a louder harmless noise
+    fresh()
+    inRoom(50, 50, "den")
+    nowMs = T; fire("OnWorldSound", 50, 47, 0, 20, 20, zombieSrc)
+    fire("OnWorldSound", 53, 50, 0, 80, 80, H.java("IsoGenerator", {}))
+    S.hear(body, rec, state, T + 100)
+    H.expect(state.hWhat == S.WHAT_ZOMBIE and rec.goalX ~= nil, "banging on their building and a louder engine at once: the banging is what they act on")
+
+    -- 10. only a zombie on its feet and moving makes footsteps
+    fresh()
+    local zg = zed(0, -5, false)
+    st(zg).state = "ZombieOnGroundState"
+    listen()
+    H.expect(state.hAt == nil, "a zombie lying on the ground 5 tiles off makes no footsteps")
+    fresh()
+    zg = zed(0, -5, false)
+    st(zg).state = "ZombieSittingState"
+    listen()
+    H.expect(state.hAt == nil, "nor one sitting")
+    fresh()
+    zg = zed(0, -5, false)
+    st(zg).state = "WalkTowardState"
+    listen()
+    H.expect(state.hWhat == S.WHAT_STEPS, "one walking does")
+    fresh()
+    zg = zed(0, -5, false)
+    st(zg).state = "LungeState"
+    listen()
+    H.expect(state.hWhat == S.WHAT_STEPS, "and one lunging")
+    fresh()
+    zg = zed(0, -7, false)
+    st(zg).state = "ZombieEatBodyState"
+    listen()
+    H.expect(state.hWhat == S.WHAT_ZOMBIE, "a zombie eating a body 7 tiles off is heard, and known for a zombie")
+
+    ZombRand = realRand
     HN.removeAll(); clearZombies()
     H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
 end)();
