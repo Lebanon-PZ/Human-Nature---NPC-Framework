@@ -1626,3 +1626,29 @@ Each brain pass looks at how much real time went by since the last one. On x5, g
 **What went wrong.** A sneaky one, found by reading, not by a test. The list of recent noises throws out anything over 3 seconds old. On x40 a check covers 4 game seconds, so a shout just after one check was already "old" at the next and never heard. The window now stretches to cover the last gap between checks. Whenever a check runs less often (in game time), look for every "within the last N seconds" rule it reads.
 
 **Try it.** With debug on, press fast-forward and watch the console: `game speed x20: a brain pass every 6 frames`. Then put a zombie near a survivor at x5 and see that they still see it and walk off.
+
+---
+
+## 59. Before we build: is the list really filled? (survival plan)
+
+**What we did.** No code yet. We planned food, water, sleep and shelter (`survival-plan.md`) and checked every game call the plan leans on before writing a line.
+
+**The idea: a method that exists is not a method that works.** The game's room object has `getContainer()`: "the list of containers in this room". Exactly what a hungry survivor needs. The method is real, it can be called, and it never fails. It also returns an empty list, because the one function that fills it is never run by anything in the game. We found that by asking the game's code one more question: not "does this exist?" but "who fills it, and who calls that?". Nobody does.
+
+Compare a list the game does fill, which we already use:
+
+```lua
+local list = getCell():getZombieList()
+for i = list:size() - 1, 0, -1 do
+    local z = list:get(i)
+```
+
+Both look the same from Lua. Only reading the game's code tells them apart.
+
+**What went wrong.** My first search for "who fills it" only looked through part of the game's files, because the unpacking had quietly stopped early. It said "nobody", which happened to be nearly right, but a second search over every file found the filler function the first one missed. Count what you searched before trusting "not found".
+
+**Why it matters.** Had we built on the empty list, nothing would have crashed. Survivors would have searched every kitchen, found "nothing", and starved next to full cupboards. No error, no log line, just a mod that doesn't work. A silent empty answer is the hardest bug to see.
+
+**What we do instead.** Look at the room's squares ourselves, a few per pass. And one good find on the way: the game fills every cupboard when its square loads, not when you open it, so food is already there for a survivor far from you.
+
+**Try it.** Stand in a kitchen with debug on and type `print(getPlayer():getSquare():getRoom():getContainer():size())`. It prints 0, with cupboards all round you.
