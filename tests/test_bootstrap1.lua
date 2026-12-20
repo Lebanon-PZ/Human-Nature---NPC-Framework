@@ -8660,6 +8660,29 @@ local function section41()
     H.expect(count("sound:WoodDoorClose") >= 1 and count("sound:WoodDoorLock") == lockSounds + 1, "with the door's own close and lock sounds")
     H.expect(b.shelter.stage == "hide" and B.goalY ~= nil and B.goalY >= 703 and H.logged("hides in the room furthest from it"),
         "then into the bedroom, away from the door")
+    -- (v0.1.94, Joe's hide test: "he didn't shut the door behind him") the planned door
+    -- was locked and they came in by the one beside it: that one is shut, not the
+    -- planned one again
+    local side = makeDoor(703, 699, 703, 700, false)
+    walls[key(703, 699, 0) .. ">" .. key(703, 700, 0)] = nil
+    walls[key(703, 700, 0) .. ">" .. key(703, 699, 0)] = nil
+    local b2 = { zRoundAt = math.huge }
+    local B2 = { id = "hb2", first = "Ben", last = "Beside" }
+    K.learnWay(B2, 702, 699, 702, 700, 0)
+    st(body).x, st(body).y = 702.5, 692.5
+    front.open, front.keyLocked = false, false
+    pass(b2, B2, T + 200000, known)
+    H.expect(b2.shelter ~= nil, "(running for the front door)")
+    side.open = true
+    st(body).x, st(body).y = 703.5, 700.5
+    H.clear()
+    pass(b2, B2, T + 203000, known)
+    H.expect(not side.open and H.logged("Ben Beside runs in, shuts the door at 703,700 behind them"),
+        "they came in by the door beside the planned one: that is the one shut")
+    H.expect(W.openDoorOut(703.5, 700.5, 0, 2) == nil, "no outside door left open by them")
+    doors[key(703, 699, 0) .. ">" .. key(703, 700, 0)], doors[key(703, 700, 0) .. ">" .. key(703, 699, 0)] = nil, nil
+    wall(703, 699, 703, 700)
+    st(body).x, st(body).y = 702.5, 700.5
     -- hiding: no new flee spots while the zombies are still known outside, even one
     -- banging on the door 3 tiles off (it is not in)
     local g0, gy0 = B.goalX, B.goalY
@@ -8814,6 +8837,23 @@ local function section41()
     seconds(50)
     F.SHELTER_BONUS = realBonus
     H.expect(H.logged("HIDE TEST FAIL: .* fled but did not go for a door"), "no door worth it: FAIL, fled but not for a door")
+    clearZombies()
+    -- a door left open where they came in: FAIL, whatever the survivor thinks
+    seconds(30)
+    HN.RT.walk[rec.id] = nil
+    front.open, front.keyLocked = false, false
+    st(body).x, st(body).y = 702.5, 692.5
+    local realClose = W.closeDoor
+    W.closeDoor = function() return true end -- says shut, shuts nothing
+    H.clear()
+    HN.RT.hideTest(H.player)
+    seconds(6)
+    front.open = true
+    st(body).x, st(body).y = 702.5, 700.5
+    seconds(4)
+    W.closeDoor = realClose
+    H.expect(H.logged("HIDE TEST FAIL: .* left the door at 702,700 open"), "the door still open: FAIL, and which door")
+    H.expect(H.logged("won't shut") and not H.logged("shuts the door"), "and the survivor's own line doesn't claim it was shut")
     clearZombies()
     SandboxVars = realSandbox
     HN.removeAll()

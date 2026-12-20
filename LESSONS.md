@@ -2557,3 +2557,20 @@ if sh.stage == "going" then
 **What went wrong.** All 28 new checks passed on the first run, which is suspicious, so mutation checks tried breaking the code on purpose. Two breaks went unnoticed. Writing a test for one of them found a real flaw: a zombie banging *outside* the door, 3 tiles away, counted as "found them", and the survivor would have run back out into it. Now only a zombie that's indoors counts.
 
 **Try it.** Stand a survivor outside near a house, stand back, and press "Hide test". In under a minute: PASS, plus whether they locked the door.
+
+## 99. Check the world, not your own note (the door left open, v0.1.94)
+
+**What we built.** Your hide test: the survivor ran for a door that turned out to be locked, went in by the door beside it, and left that one open. The code had "shut" the planned door, which was already shut, and believed it. The test believed the survivor and said PASS. Now, once inside, the survivor shuts the open outside door nearest them, which is the one they really came in by. And the test looks for itself: any outside door still open next to them is a FAIL.
+
+**The idea: verify against the world.** A note like "I shut the door" is only as good as whatever wrote it. The fix asks the game directly:
+
+```lua
+local shut = door ~= nil and HN.tryOnce("flee.shut", Walk.closeDoor, door, body) == true
+    and not door:IsOpen()
+```
+
+`closeDoor` saying "done" isn't enough; the door must actually be shut now. The test does the same with `Walk.openDoorOut`: it looks around the doorway for an open outside door instead of reading the survivor's note.
+
+**What went wrong.** Two things trusted each other: the survivor trusted its plan, and the test trusted the survivor. The new harness test fakes a door-closer that says "shut" but does nothing, and checks that both the survivor's line and the test's verdict see through it.
+
+**Try it.** Run "Hide test" next to a house with a double door or two doors side by side. Whichever one they come in by should end up shut.

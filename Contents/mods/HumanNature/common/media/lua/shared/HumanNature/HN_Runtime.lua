@@ -1080,7 +1080,13 @@ local function hideStep()
     local sh = st.shelter
     if sh ~= nil then
         h.went = true
-        if sh.stage == "hide" then h.hid, h.shut, h.locked = true, sh.shut, sh.locked end
+        if sh.stage == "hide" and not h.hid then
+            h.hid, h.shut, h.locked = true, sh.shut, sh.locked
+            -- (v0.1.94, Joe: "he didn't shut the door behind him", yet it said PASS)
+            -- look for ourselves: an outside door still open next to where they came in
+            local open, ox, oy = Walk.openDoorOut(sh.ix + 0.5, sh.iy + 0.5, math.floor(body:getZ()), 2)
+            if open ~= nil then h.shut, h.leftOpen = false, ox .. "," .. oy end
+        end
     end
     if not h.hid and t < RT.HIDE_S then
         RT.after(RT.ESCAPE_POLL_S, hideStep)
@@ -1093,6 +1099,8 @@ local function hideStep()
     end
     if h.hid and h.shut and (h.locked or not wants) then
         hideEnd(h, "HIDE TEST PASS: " .. h.name .. " ran in, shut the door behind them and hid (" .. lockText .. ")")
+    elseif h.hid and h.leftOpen ~= nil then
+        hideEnd(h, "HIDE TEST FAIL: " .. h.name .. " ran in and hid, but left the door at " .. h.leftOpen .. " open")
     elseif h.hid and not h.shut then
         hideEnd(h, "HIDE TEST FAIL: " .. h.name .. " ran in and hid, but the door would not shut (something in the doorway?)")
     elseif h.hid then

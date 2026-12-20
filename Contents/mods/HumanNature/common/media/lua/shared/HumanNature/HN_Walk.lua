@@ -450,6 +450,37 @@ local function closeDoor(door, body)
 end
 Walk.closeDoor = closeDoor
 
+-- (v0.1.94, Joe's hide test: "he didn't shut the door behind him") The open door
+-- between indoors and outdoors nearest (x, y), within r tiles, or nil: the door they
+-- really came in by. (The planned one was locked; they used the one beside it, and
+-- the planned one, already shut, was "shut" again.) At most (2r+1)^2 squares, 4
+-- edges each; once per hiding.
+function Walk.openDoorOut(x, y, z, r)
+    local cell = getCell()
+    local cx, cy = math.floor(x), math.floor(y)
+    local best, bestD2, bx, by = nil, nil, nil, nil
+    for dx = -r, r do
+        for dy = -r, r do
+            local sq = cell:getGridSquare(cx + dx, cy + dy, z)
+            if sq ~= nil and sq:getRoom() ~= nil then
+                for k = 1, 4 do
+                    local nx, ny = cx + dx, cy + dy
+                    if k == 1 then nx = nx - 1 elseif k == 2 then nx = nx + 1 elseif k == 3 then ny = ny - 1 else ny = ny + 1 end
+                    local nb = cell:getGridSquare(nx, ny, z)
+                    if nb ~= nil and nb:getRoom() == nil then
+                        local door = asDoor(sq:getDoorTo(nb))
+                        if door ~= nil and door:IsOpen() then
+                            local d2 = dx * dx + dy * dy
+                            if best == nil or d2 < bestD2 then best, bestD2, bx, by = door, d2, cx + dx, cy + dy end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best, bx, by
+end
+
 -- (v0.1.93, Joe: "lock it from inside without a key, that's vanilla right?") Yes: the
 -- game's own lock action (ISLockDoor, 42.23) lets a player with no key lock a door
 -- while standing on a square that isn't outdoors, unless the door has a custom lock

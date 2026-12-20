@@ -203,6 +203,7 @@ Flee.SHELTER_BONUS = 6    -- a door they can shut behind them is worth this over
 Flee.SHELTER_CLEAR = 2    -- the way to the door must keep this far from every threat
 Flee.SHELTER_SAFE = 4     -- hiding: a threat known this close inside ends it
 Flee.SHELTER_MS = 20000   -- not indoors this long after setting off for the door: give it up
+Flee.SHUT_LOOK = 2        -- indoors: the open outside door to shut is looked for this far round them
 Flee.HEAR_STAY = 15       -- hiding: banging heard this close (as it feels, walls counted) keeps them in
                           -- (one that was right behind them may be right round the corner)
 -- (v0.1.88, Joe: "eventually fighting is an option, but combat isn't built yet") The
@@ -924,11 +925,20 @@ local function shelterStep(body, rec, st, now, x, y, z, nearD2)
         local sq = body:getCurrentSquare()
         if sq ~= nil and RouteMap.roomOf(sq) ~= "out" then
             -- indoors: shut the door behind them, lock it, and get away from it
-            local cell = getCell()
-            local a = cell:getGridSquare(sh.l.ax, sh.l.ay, z)
-            local b = cell:getGridSquare(sh.l.bx, sh.l.by, z)
-            local door = a ~= nil and b ~= nil and Walk.asDoor(a:getDoorTo(b)) or nil
+            -- (v0.1.94) the door they really came in by: the open outside door nearest
+            -- them, not the one planned (that one may have been locked, and they used
+            -- the one beside it). Failing that, the planned one.
+            local door, dx, dy = Walk.openDoorOut(x, y, z, Flee.SHUT_LOOK)
+            if door ~= nil then
+                sh.ix, sh.iy = dx, dy
+            else
+                local cell = getCell()
+                local a = cell:getGridSquare(sh.l.ax, sh.l.ay, z)
+                local b = cell:getGridSquare(sh.l.bx, sh.l.by, z)
+                door = a ~= nil and b ~= nil and Walk.asDoor(a:getDoorTo(b)) or nil
+            end
             local shut = door ~= nil and HN.tryOnce("flee.shut", Walk.closeDoor, door, body) == true
+                and not door:IsOpen()
             local wantLock = Flee.lockNeeded(st)
             local locked = shut and wantLock and HN.tryOnce("flee.lock", Walk.lockDoor, door, body) == true
             local how = " runs in"
