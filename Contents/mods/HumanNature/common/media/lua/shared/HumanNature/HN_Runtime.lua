@@ -23,6 +23,9 @@
 --      spawn            every game s, once: builds at most one body.
 --      rt.sweep         every 10 game s, once.
 --      rt.timers        every 1/4 real s, once: test timers, only while one waits.
+--      paper.hour       each game hour, per survivor (everyone), queued (v0.1.107,
+--                       HN_Paper.lua): survivors with no body eat, drink and sleep
+--                       on paper. One table read for those with a body.
 --    Game-time jobs are capped on fast-forward: never more than 10 times a real
 --    second (the old brain-pass cap), so x40 doesn't run 40 times the work.
 --    Before v0.1.105 this was an OnTick frame counter with a brain pass every 15
@@ -94,6 +97,7 @@ local Needs = require "HumanNature/HN_Needs"
 local Panic = require "HumanNature/HN_Panic"
 local Breath = require "HumanNature/HN_Breath"
 local Voice = require "HumanNature/HN_Voice"
+local Paper = require "HumanNature/HN_Paper" -- (v0.1.107: far survivors on paper)
 local Sched = require "HumanNature/HN_Sched"
 local Places = require "HumanNature/HN_Places"
 local Goals = require "HumanNature/HN_Goals"
@@ -123,6 +127,7 @@ RT.EDGE_PARK = 10         -- remove a body this close to the loaded-area edge
 RT.active = false
 RT.bodies = {}            -- record id -> IsoZombie (this session only, never saved)
 Sound.bodies = RT.bodies  -- (the noise listener tells our bodies from real zombies by this table)
+Paper.bodies = RT.bodies  -- (v0.1.107: a survivor with a body lives in the world, not on paper)
 RT.walk = {}              -- record id -> walk state (this session only)
 RT.tempBodies = {}        -- test bodies (HN_Tests): body -> true; the sweep skips them
 RT.builtAt = {}           -- record id -> ms the current body was built
@@ -336,6 +341,7 @@ function RT.buildBodyTimed(rec, isNew)
     Sense.reset(st) -- a new body has not seen anyone yet
     Flee.reset(st)  -- and knows of no zombies
     Sound.reset(st) -- and has made no noise
+    HN.tryOnce("paper.arrive", Paper.arrive, rec) -- (v0.1.107) awake, and back from a search on paper
     if rec.goalX ~= nil then Walk.resume(body, rec, st) end
     return body
 end
@@ -659,6 +665,9 @@ job("spawn", RT.WATCH_MS, "game", false, jobSpawn, "builds at most one body in r
 job("rt.sweep", RT.SWEEP_MS, "game", false, jobSweep, "removes stray tagged bodies and dressed-up zombies",
     { minRealMs = 1000, first = Sched.PACE_MS + 9 * RT.WATCH_MS })
 job("rt.timers", RT.TIMERS_MS, "real", false, jobTimers, "test timers, only while one waits")
+-- (v0.1.107) far survivors eat, drink and sleep on paper: once a game hour each,
+-- queued at the hour mark and worked through under the budget (see HN_Paper.lua)
+Sched:onClock("hour", "paper.hour", function(id) Paper.onHour(id) end, true)
 
 -- The one OnTick hook in the mod: the scheduler's frame (see HN_Sched.lua for its
 -- cost). If the scheduler itself breaks (not a job: jobs are guarded one by one),

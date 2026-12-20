@@ -299,6 +299,8 @@ Picking a home, going back at dusk, shutting the door, feeling safe, leaving a h
 
 ### Stage 8: far survivors on paper
 
+**Built in v0.1.107** (`HN_Paper.lua`, and sleep in `HN_Needs.lua`), ahead of stages 3 to 7: it touches nothing in the world, so it could go in before drinking was tried in game. Once a game hour each survivor with no body gets one look. The worst need wins, scored like the goal picker (thirst 35/65/85/95, hunger 30/60/80/92, sleep 70/90/97 from Tired, Drowsy 55 at night and 0 by day). A search takes 1 to 3 hours and finds something 7 times in 10 (seeded dice, so a reload rolls the same); nothing found: again in 2 hours. Sleep is at a sleeping player's rates in an ordinary bed; they wake rested, or Very Hungry or Parched. A body being built wakes them and ends a search. Not built: the pack, the odds falling over time. Tested by a 20-person, two-day simulation in the needs self-test.
+
 Rolls for food, water and sleep with no body, and the handover both ways.
 
 **Test in game:** spawn three survivors, drive away, fast-forward two game days, come back. All three are alive, none is at 100, and the console shows what each did on paper.

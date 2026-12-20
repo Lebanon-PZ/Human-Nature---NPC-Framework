@@ -489,6 +489,7 @@ gameSpeed, zInactive = 1, false -- fast-forward multiplier; zombies in their ina
 worldHours = 7.5 -- the world clock, in game hours (v0.1.68: needs read it)
 function getGameTime() return H.java("GameTime", { getWorldAgeHours = function() bump("worldAge"); return worldHours end,
     getTrueMultiplier = function() bump("gameSpeed"); return gameSpeed end,
+    getTimeOfDay = function() return timeOfDay or (worldHours - math.floor(worldHours / 24) * 24) end, -- (v0.1.107)
     isZombieInactivityPhase = function() return zInactive end }) end
 function isDebugEnabled() return false end
 gamePaused = false
@@ -575,6 +576,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Dice"] = nil
     package.loaded["HumanNature/HN_Places"] = nil -- (v0.1.106: goals and the places they find)
     package.loaded["HumanNature/HN_Goals"] = nil
+    package.loaded["HumanNature/HN_Paper"] = nil -- (v0.1.107: life on paper)
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     fire("OnInitGlobalModData", false)
@@ -7355,7 +7357,7 @@ local function section32()
     H.expect(H.logged("PASS     chase test: CHASE TEST OK"), "chase test: PASS when its zombie walked to them")
     H.expect(H.logged("PASS     noise test: NOISE TEST OK: 2 of 2"), "noise test: PASS when the zombies came")
     H.expect(H.logged("PASS     walking and doors: " .. r.name .. " arrived to "), "walking: PASS on arrival")
-    H.expect(H.logged("PASS     needs self%-test: NEEDS TEST: 7 of 7 OK"), "needs self-test: PASS (v0.1.68)")
+    H.expect(H.logged("PASS     needs self%-test: NEEDS TEST: 10 of 10 OK"), "needs self-test: PASS (v0.1.68)")
     H.expect(H.logged("PASS     panic self%-test: PANIC TEST: 7 of 7 OK"), "panic self-test: PASS (v0.1.69)")
     H.expect(H.logged("PASS     breath self%-test: BREATH TEST: 7 of 7 OK"), "breath self-test: PASS (v0.1.70)")
     H.expect(not H.logged("not built yet"), "nothing is listed as not built any more")
@@ -7555,13 +7557,13 @@ local function section33()
     -- the self-test
     H.clear()
     HN.needsTest()
-    H.expect(H.logged("NEEDS TEST: 7 of 7 OK"), "needs self-test: 7 of 7 OK")
-    H.expect(H.logged("needs test 7 ok: .*%(Hunger 0, thirst 0, tiredness 0; next: Slightly Thirsty in 4%.2 game hours%)"), "and it says the survivor's numbers and the next moodle")
+    H.expect(H.logged("NEEDS TEST: 10 of 10 OK"), "needs self-test: 10 of 10 OK")
+    H.expect(H.logged("needs test 10 ok: .*%(Hunger 0, thirst 0, tiredness 0; next: Slightly Thirsty in 4%.2 game hours%)"), "and it says the survivor's numbers and the next moodle")
     local realRate = N.rate
     N.rate = function(r2, kind) return realRate(r2, kind) * 1.1 end
     local lines = N.selfTest(HN.RT.bodies[id], back, {})
     N.rate = realRate
-    H.expect(string.find(lines[#lines], "NEEDS TEST: 6 of 7 OK", 1, true) ~= nil, "rates 10% off: the self-test fails the rates step (" .. lines[#lines] .. ")")
+    H.expect(string.find(lines[#lines], "NEEDS TEST: 8 of 10 OK", 1, true) ~= nil, "rates 10% off: the self-test fails the rates step and the asleep-to-awake ratios (" .. lines[#lines] .. ")")
     worldHours = 7.5
     HN.removeAll()
 end
@@ -10492,7 +10494,7 @@ local function section50()
     local hourCalls, hourFrames = 0, {}
     S:onClock("hour", "test hour", function(id) hourCalls = hourCalls + 1; hourFrames[frame] = true end, true)
     fire("EveryHours")
-    H.expect(S:queued() == 4 and hourCalls == 0, "the hour mark only fills the queue (4 survivors)")
+    H.expect(S:queued() == 8 and hourCalls == 0, "the hour mark only fills the queue (4 survivors, two hour listeners: this one and life on paper)")
     frames(3)
     H.expect(hourCalls == 4 and S:queued() == 0, "the queue empties in the next frames")
     S.listeners.hour = {}
@@ -10706,5 +10708,116 @@ do
     local ok51, err51 = pcall(section51)
     H.expect(ok51, "section 51 ran to the end (" .. tostring(err51) .. ")")
 end
+
+---------------------------------------------------------------------------
+-- 52. Asleep, and far away on paper (v0.1.107, survival-plan.md stage 8). The needs
+-- of a sleeper follow a sleeping player's numbers; a survivor with no body drinks,
+-- eats and sleeps on paper once a game hour; a body being built wakes them.
+---------------------------------------------------------------------------
+;(function() -- (a function of its own: the file's main chunk is at Lua 5.1's 200-local limit)
+local function section52()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    worldHours = 7.5
+    timeOfDay = 10
+    placePlayer(6000.5, 6000.5)
+    HN = startSession()
+    local N, Pp, Mo = HN.Needs, HN.Paper, HN.Moods
+    H.expect(Pp ~= nil and N.sleep ~= nil and HN.Sched.jobs["paper.hour"] ~= nil, "life on paper is loaded, on the hour mark")
+    if Pp == nil then return end
+    local function near(a, b, tol) return math.abs(a - b) <= (tol or 0.001) end
+    -- the numbers of a sleeping player
+    local c = { id = "s52", first = "Sam", last = "Sleeper", tr = {}, nd = { at = 0, h = 0, t = 0, f = 0.7 } }
+    N.sleep(c, 1, 0)
+    H.expect(near(N.value(c, "fatigue", 60), 0.7 - 0.14) and near(N.value(c, "fatigue", 2.5 * 60), 0.35), "an ordinary bed: tiredness falls 0.14 a game hour while over 0.3")
+    H.expect(near(N.value(c, "fatigue", (2.5 + 1 / 0.14 * 0.05) * 60 + 7 * 60), 0.3 - 0.3, 0.002), "and 0.3 a 7 hours under it: rested after about 10 hours")
+    H.expect(near(N.value(c, "thirst", 600), 0.000001 * 600 * 60) and N.value(c, "hunger", 600) < 0.00001 * 600 * 60 / 2, "asleep, thirst and hunger rise slowly (thirst: 0.000001 a game second)")
+    H.expect(N.minutesTo(c, "fatigue", 0.9, 0) == nil and near(N.minutesDown(c, 0.3, 0), 0.4 / 0.14 * 60, 0.01), "asleep, tiredness only falls; how long to 0.3: 2.9 hours")
+    local ns = { id = "s52b", first = "Ned", last = "Needier", tr = { "base:needsmoresleep" }, nd = { at = 0, h = 0, t = 0, f = 0.7, sl = 0.6 } }
+    H.expect(N.minutesDown(ns, 0.3, 0) > N.minutesDown(c, 0.3, 0) * 1.18 / 0.6 - 1, "Needs More Sleep, on the floor: much slower")
+    N.wake(c, 600)
+    H.expect(not N.asleep(c) and N.value(c, "fatigue", 660) > N.value(c, "fatigue", 600), "awake again: it rises again")
+    -- moodles going down while asleep are noticed on time
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 6300, 6300, 0 -- far from you: no body
+    rec.born = 7
+    HN.Store.add(rec)
+    local who = HN.Store.fullName(rec) .. " %(far away%)"
+    seconds(2)
+    H.expect(HN.RT.bodies[rec.id] == nil, "far from you: no body")
+    -- thirsty: off looking for water, on the hour
+    N.set(rec, "thirst", 0.3)
+    H.clear()
+    fire("EveryHours"); ticks(5)
+    H.expect(H.logged(who .. " goes looking for water") and rec.pp ~= nil and rec.pp.k == "thirst", "Thirsty, far away: on the hour they go looking for water")
+    local til, ok1 = rec.pp.til, rec.pp.ok
+    H.expect(til - N.now() >= 59 and til - N.now() <= 181, "out for 1 to 3 hours")
+    fire("EveryHours"); ticks(5)
+    H.expect(rec.pp ~= nil and rec.pp.til == til, "the next hour: still out")
+    worldHours = worldHours + (til - N.now()) / 60 + 0.01
+    H.clear()
+    fire("EveryHours"); ticks(5)
+    if ok1 then
+        H.expect(H.logged(who .. " finds water and drinks") and N.value(rec, "thirst", N.now()) < 0.01, "found: thirst to 0")
+    else
+        H.expect(H.logged(who .. " comes back with no water; will try again in 2 hours") and rec.pp.k == nil, "not found: a rest, then again")
+    end
+    -- the dice repeat: the same person, the same place in the row, the same answer
+    local saved = rec.dice and rec.dice["paper.thirst"]
+    H.expect(type(saved) == "number", "the dice row is kept in the record")
+    -- night, Drowsy: to sleep
+    rec.pp = nil
+    N.set(rec, "thirst", 0); N.set(rec, "hunger", 0); N.set(rec, "fatigue", 0.65)
+    timeOfDay = 22
+    H.clear()
+    fire("EveryHours"); ticks(5)
+    H.expect(H.logged(who .. " goes to sleep") and N.asleep(rec) and rec.nd.sl == 1, "Drowsy at night: they go to sleep (an ordinary bed)")
+    local t0 = worldHours
+    worldHours = t0 + 3
+    seconds(1)
+    H.expect(near(N.value(rec, "fatigue", N.now()), 0.3 - 0.5 / 7 * 0.3, 0.003), "three hours on: tiredness has fallen as a sleeping player's does")
+    H.expect(H.logged("is no longer Drowsy"), "the moodle going away is noticed while they sleep")
+    -- saved asleep, still asleep after a reload
+    fire("OnSave")
+    H.expect(type(rec.nd.sl) == "number" and (rec.pp == nil or type(rec.pp.til) == "number"), "asleep is a number in the record (saved)")
+    worldHours = t0 + 11
+    H.clear()
+    fire("EveryHours"); ticks(5)
+    H.expect(H.logged(who .. " wakes up rested") and not N.asleep(rec), "rested: they wake")
+    -- woken by thirst
+    N.set(rec, "fatigue", 0.75)
+    timeOfDay = 23
+    fire("EveryHours"); ticks(5)
+    H.expect(N.asleep(rec), "asleep again")
+    N.set(rec, "thirst", 0.71)
+    H.clear()
+    fire("EveryHours"); ticks(5)
+    H.expect(H.logged(who .. " wakes up too hungry or thirsty to sleep") and not N.asleep(rec), "Parched: they wake")
+    fire("EveryHours"); ticks(5)
+    H.expect(rec.pp ~= nil and rec.pp.k == "thirst", "and go looking for water first")
+    -- you come near: a body; they are awake and back
+    rec.pp = nil
+    N.set(rec, "thirst", 0); N.set(rec, "fatigue", 0.75)
+    fire("EveryHours"); ticks(5)
+    H.expect(N.asleep(rec), "asleep far away")
+    H.clear()
+    placePlayer(6290.5, 6300.5)
+    seconds(3)
+    H.expect(HN.RT.bodies[rec.id] ~= nil and H.logged(HN.Store.fullName(rec) .. " wakes up as you come near") and not N.asleep(rec),
+        "a body is built: they are awake")
+    H.clear()
+    N.set(rec, "thirst", 0.3)
+    fire("EveryHours"); ticks(5)
+    H.expect(not H.logged("far away") and rec.pp == nil, "with a body they live in the world, not on paper")
+    H.expect(Pp.hour(rec, N.now(), 10) == nil and rec.pp == nil, "(asked directly, too: nothing on paper for someone with a body)")
+    timeOfDay = nil
+    worldHours = 7.5
+    HN.removeAll()
+    H.expect(not HN.disabled["paper.hour"] and HN.Sched:failCount("paper.hour") == 0, "paper.hour did not fail")
+end
+local ok52, err52 = pcall(section52)
+H.expect(ok52, "section 52 ran to the end (" .. tostring(err52) .. ")")
+end)()
 
 H.done()

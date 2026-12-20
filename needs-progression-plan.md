@@ -473,7 +473,8 @@ For whoever builds survival, building, fighting, talk or groups. Everything belo
 **Needs** (`HN_Needs.lua`), saved, for survivors with or without a body
 - `Needs.value(rec, "hunger" | "thirst" | "fatigue", Needs.now())`: 0 to 1, the game's scale. `Needs.now()` is one game call; read it once per decision.
 - `Needs.level(rec, kind)`: the Hungry, Thirst or Tired moodle, 0 to 4.
-- Eating, drinking, sleeping: `Needs.set(rec, kind, newValue)`. A food item's own hunger change is on the same 0 to 1 scale (`Food:getHungChange()` is negative: add it). Sleep should lower fatigue at the game's `SleepFatigueReduction` and slow hunger and thirst (`HungerIncreaseWhileAsleep`, `ThirstSleepingIncrease`); that needs a `Needs.rate` branch for "asleep".
+- Eating, drinking, sleeping: `Needs.set(rec, kind, newValue)`. A food item's own hunger change is on the same 0 to 1 scale (`Food:getHungChange()` is negative: add it).
+- Sleep (v0.1.107): `Needs.sleep(rec, bed, now)` and `Needs.wake(rec, now)`; `Needs.asleep(rec)`. While asleep the three follow a sleeping player (42.23 `IsoPlayer.updateStats_Sleeping`): tiredness falls 0.7 / 5 a game hour to 0.3, then 0.3 / 7 (Needs Less Sleep, Needs More Sleep, Insomniac, Night Owl and the bed, `Needs.BED`, change it); hunger and thirst rise at `HungerIncreaseWhileAsleep` and `ThirstSleepingIncrease`, about a tenth and an eighth of awake. `Needs.minutesDown` says when tiredness falls past a line. The game's delay before sleep starts is left out.
 - `Moods.listen(fn)`: `fn(rec, "Hungry", level, old)` whenever a moodle changes. This is the news the goal picker in `survival-plan.md` should wake on, instead of polling.
 
 **Panic** (`HN_Panic.lua`), session only, survivors with a body

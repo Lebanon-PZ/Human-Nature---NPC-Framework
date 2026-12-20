@@ -2805,3 +2805,26 @@ end
 **What went wrong.** Three things, all found by the tests. The test harness didn't reload the two new files between sessions, so a later session used old copies (the same trap as lesson 110). An older needs test counted the words "is Slightly Thirsty" and my new line ("Tom is Slightly Thirsty: goes looking for water") made it two, so I reworded mine. And the break-it checks showed three tests that passed even with the rule removed (bathroom first, not standing on the far side of a wall, no dirty water); I made those tests sharper.
 
 **Try it.** Spawn a survivor in a house before the water is shut off, open the test window (K) and press "Drink test". Watch them walk to the bathroom and stand at the sink. Then press it again: they go straight back to the same sink.
+
+## 112. Life on paper (far survivors eat, drink and sleep, v0.1.107)
+
+**What we built.** Survivors far from you have no body, so they can't walk to a sink. Until now their thirst just climbed until they were all Dying of Thirst. Now, once a game hour, each of them gets one quick look "on paper": the worst need wins, they go looking for 1 to 3 hours, and 7 times in 10 they find something. At night, when Drowsy, they sleep, at the same speeds a sleeping player has. When you come near and their body appears, they wake up.
+
+**The idea: a number that changes direction.** Tiredness used to only go up. Asleep, it goes down, fast at first and slower near the bottom, as in the game. We still never count it up or down on a timer: we write down "it was 0.65 at 22:00, asleep in an ordinary bed" and work out any later moment with a little sum.
+
+```lua
+if v > knee then
+    local hi = Needs.sleepRate(rec, "fatigue", false)
+    local need = (v - knee) / hi
+    if dt <= need then return v - hi * dt end
+    dt = dt - need
+    v = knee
+end
+v = v - Needs.sleepRate(rec, "fatigue", true) * dt
+```
+
+**Why it works.** Two straight lines, one after the other, are easy to work out for any time, so a survivor asleep for 10 game hours far away costs one small sum when someone asks, not 600 little steps.
+
+**What went wrong.** My first rule was "thirst first, then hunger, then sleep". The self-test runs 20 pretend people for two game days, and with needs set 10% faster one person never slept and one got to Starving: they were always a bit thirsty, so they never got round to anything else. Scoring the needs like the goal picker does (the worst need wins, and Tired beats a little thirsty) fixed it. Also, the test file hit Lua 5.1's limit of 200 local names in one chunk; wrapping the new section in its own function fixed that.
+
+**Try it.** Spawn a survivor, run far away (or teleport), and wait or fast-forward a few game hours. Come back and read the console: lines like "Mara Hale (far away) goes looking for water", "finds water and drinks", "goes to sleep". When you get near: "wakes up as you come near".

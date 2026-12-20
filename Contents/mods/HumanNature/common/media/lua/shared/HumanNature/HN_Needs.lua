@@ -29,7 +29,22 @@
 --   Fast 1.6, Normal 1, Slow 0.8, Very Slow 0.65.
 -- Left out, as they need things survivors don't have yet: running (a third as much
 -- hunger and 1.2 times the thirst while running), sitting (tiredness / 1.5), body
--- heat, being well fed, and sleep.
+-- heat and being well fed.
+--
+-- Asleep (v0.1.107, read from the 42.23 jar: IsoPlayer.updateStats_Sleeping and
+-- IsoGameCharacter.updateThirst, ZomboidGlobals in defines.lua). rec.nd.sl is the bed
+-- (1 an ordinary bed, 0.6 the floor; nil = awake), and while it is set:
+--   hunger:    0.0000010 a game second x the appetite (HungerIncreaseWhileAsleep),
+--              about a tenth of awake.
+--   thirst:    0.0000010 a game second x the thirst traits (ThirstSleepingIncrease),
+--              an eighth of awake.
+--   tiredness: falls, per GAME HOUR: 0.7 / (5 x t) while over 0.3, then 0.3 / (7 x t)
+--              down to 0, times n times the bed. t: Needs Less Sleep 0.75, Needs More
+--              Sleep 1.18; n: Insomniac 0.5, Night Owl 1.4; bed: an ordinary bed 1,
+--              a good one 1.1 (1.15 with a pillow), a bad one 0.9 (0.95), the floor
+--              0.6 (0.75 with a pillow). So in an ordinary bed, Tired (0.7) to 0.3
+--              takes 2.9 game hours and 0.3 to 0 another 7: about 10 hours.
+--   (The game's delay before sleep really starts is left out.)
 --
 -- Call rate: once per game second the watchdog asks the world clock for the game
 -- minute (one game call) and returns unless it changed. Once a game minute: one
@@ -58,6 +73,13 @@ Needs.FATIGUE = 0.0000345 * 60
 Needs.FULL_BREATH = 0.3   -- (1 - breath), never under 0.3: the share with full breath
 Needs.STATS = { 2.0, 1.6, 1.0, 0.8, 0.65 } -- SandboxVars.StatsDecrease 1 to 5
 Needs.NEVER = 1e12        -- "no line ahead"
+Needs.SLEEP_HUNGER = 0.0000010 * 60 -- per game minute asleep (x the appetite), at Normal
+Needs.SLEEP_THIRST = 0.0000010 * 60
+Needs.SLEEP_HIGH = 0.7 / 5 / 60     -- tiredness falls this much a game minute while over SLEEP_KNEE ...
+Needs.SLEEP_LOW = 0.3 / 7 / 60      -- ... and this much under it (x the bed, the traits)
+Needs.SLEEP_KNEE = 0.3
+Needs.BED = { floor = 0.6, floorPillow = 0.75, badBed = 0.9, badBedPillow = 0.95, averageBed = 1,
+              averageBedPillow = 1.05, goodBed = 1.1, goodBedPillow = 1.15 }
 
 local state = {}          -- session: id -> { lv = { kind = level }, nextAt = minute }
 local lastMinute = nil
@@ -104,6 +126,65 @@ function Needs.rate(rec, kind)
     return 0
 end
 
+-- Asleep: the rates of a sleeping player (see the header). For hunger it is the k in
+-- e^(-k x minutes); for tiredness the fall per minute over the knee (high) or under it.
+function Needs.sleepRate(rec, kind, low)
+    local m = Needs.statsMult()
+    if kind == "hunger" then
+        local a = 1
+        if Traits.has(rec, "base:heartyappetite") then a = a * 1.5 end
+        if Traits.has(rec, "base:lighteater") then a = a * 0.75 end
+        return Needs.SLEEP_HUNGER * m * a
+    elseif kind == "thirst" then
+        local a = 1
+        if Traits.has(rec, "base:highthirst") then a = a * 2 end
+        if Traits.has(rec, "base:lowthirst") then a = a * 0.5 end
+        return Needs.SLEEP_THIRST * m * a
+    elseif kind == "fatigue" then
+        local t, n = 1, 1
+        if Traits.has(rec, "base:needslesssleep") then t = 0.75 elseif Traits.has(rec, "base:needsmoresleep") then t = 1.18 end
+        if Traits.has(rec, "base:insomniac") then n = n * 0.5 end
+        if Traits.has(rec, "base:nightowl") then n = n * 1.4 end
+        local bed = (rec.nd and rec.nd.sl) or 1
+        local base = Needs.SLEEP_HIGH
+        if low then base = Needs.SLEEP_LOW end
+        return base / t * n * bed
+    end
+    return 0
+end
+
+function Needs.asleep(rec) return rec.nd ~= nil and rec.nd.sl ~= nil end
+
+-- Tiredness while asleep, dt game minutes after it was v0: falls fast to the knee,
+-- then slower to 0.
+local function fatigueAsleep(rec, v0, dt)
+    local knee = Needs.SLEEP_KNEE
+    local v = v0
+    if v > knee then
+        local hi = Needs.sleepRate(rec, "fatigue", false)
+        local need = (v - knee) / hi
+        if dt <= need then return v - hi * dt end
+        dt = dt - need
+        v = knee
+    end
+    v = v - Needs.sleepRate(rec, "fatigue", true) * dt
+    if v < 0 then return 0 end
+    return v
+end
+
+-- Game minutes asleep for tiredness to fall from v to target (target below v).
+local function fatigueMinutesDown(rec, v, target)
+    local knee = Needs.SLEEP_KNEE
+    local m = 0
+    if v > knee then
+        local hi = Needs.sleepRate(rec, "fatigue", false)
+        if target >= knee then return (v - target) / hi end
+        m = (v - knee) / hi
+        v = knee
+    end
+    return m + (v - target) / Needs.sleepRate(rec, "fatigue", true)
+end
+
 -- A person who has none yet starts like a player: all three at 0.
 function Needs.ensure(rec, now)
     if rec.nd == nil then rec.nd = { at = now or Needs.now(), h = 0, t = 0, f = 0 } end
@@ -123,6 +204,12 @@ function Needs.value(rec, kind, now)
     local v0 = nd[Needs.FIELD[kind]] or 0
     local dt = now - (nd.at or now)
     if dt <= 0 then return clamp(v0) end
+    if nd.sl ~= nil then
+        if kind == "fatigue" then return clamp(fatigueAsleep(rec, clamp(v0), dt)) end
+        local r = Needs.sleepRate(rec, kind)
+        if kind == "hunger" then return clamp(1 - (1 - v0) * math.exp(-r * dt)) end
+        return clamp(v0 + r * dt)
+    end
     local r = Needs.rate(rec, kind)
     if kind == "hunger" then return clamp(1 - (1 - v0) * math.exp(-r * dt)) end
     return clamp(v0 + r * dt)
@@ -134,10 +221,21 @@ function Needs.minutesTo(rec, kind, target, now)
     if target == nil or target > 1 then return nil end
     local v = Needs.value(rec, kind, now)
     if v >= target then return 0 end
+    if Needs.asleep(rec) and kind == "fatigue" then return nil end -- it only falls
     local r = Needs.rate(rec, kind)
+    if Needs.asleep(rec) then r = Needs.sleepRate(rec, kind) end
     if r <= 0 then return nil end
     if kind == "hunger" then return math.log((1 - v) / (1 - target)) / r end
     return (target - v) / r
+end
+
+-- Asleep only: game minutes until tiredness falls below `target` (0 when it is
+-- already, nil when awake).
+function Needs.minutesDown(rec, target, now)
+    if not Needs.asleep(rec) or target == nil then return nil end
+    local v = Needs.value(rec, "fatigue", now)
+    if v < target then return 0 end
+    return fatigueMinutesDown(rec, v, target)
 end
 
 -- Write the numbers as they are now, from now on counted from now.
@@ -175,9 +273,31 @@ function Needs.update(rec, now, quiet)
             end
         end
         local m = Needs.minutesTo(rec, kind, Moods.line(mood, lv + 1), now)
+        if kind == "fatigue" and Needs.asleep(rec) and lv > 0 then
+            -- asleep, it falls: the next line is the one under them (just past it)
+            m = Needs.minutesDown(rec, Moods.line(mood, lv), now)
+            if m ~= nil then m = m + 0.01 end
+        end
         if m ~= nil and now + m < nextAt then nextAt = now + m end
     end
     s.nextAt = nextAt
+end
+
+-- Fall asleep (bed: a Needs.BED value, 1 an ordinary bed) or wake. The numbers so
+-- far are written down first, so the change of rates starts now. Saved (rec.nd.sl).
+function Needs.sleep(rec, bed, now)
+    now = now or Needs.now()
+    Needs.rebase(rec, now)
+    rec.nd.sl = bed or 1
+    Needs.update(rec, now)
+end
+
+function Needs.wake(rec, now)
+    if not Needs.asleep(rec) then return end
+    now = now or Needs.now()
+    Needs.rebase(rec, now)
+    rec.nd.sl = nil
+    Needs.update(rec, now)
 end
 
 -- A moodle level of this person now (0 to 4). One table read once looked at.
@@ -231,6 +351,7 @@ function Needs.describe(rec, now)
         parts[#parts + 1] = p
     end
     local text = table.concat(parts, ", ")
+    if Needs.asleep(rec) then text = text .. " (asleep)" end
     return string.upper(string.sub(text, 1, 1)) .. string.sub(text, 2)
 end
 
@@ -322,6 +443,43 @@ function Needs.selfTest(body, rec, st)
         local a, b, c = Moods.name("Hungry", 3), Moods.name("Thirst", 2), Moods.name("Tired", 1)
         if a == "" or b == "" or c == "" then return "missing" end
         return true, a .. ", " .. b .. ", " .. c
+    end)
+    step("asleep in an ordinary bed: Tired (0.7) to 0.3 in 2.9 h, to 0 in 9.9 h; thirst an eighth, hunger about a tenth", function()
+        local c = copy("none")
+        c.nd.f, c.nd.sl = 0.7, 1
+        local a, b = Needs.minutesDown(c, 0.3, 0) / 60, Needs.minutesDown(c, 0.0001, 0) / 60
+        local ts = Needs.sleepRate(c, "thirst") / Needs.rate(c, "thirst")
+        local hs = Needs.sleepRate(c, "hunger") / Needs.rate(c, "hunger")
+        if not near(a, 2.86, 0.02) or not near(b, 9.86, 0.05) or not near(ts, 0.125, 0.0001) or not near(hs, 1 / 9.6, 0.0001) then
+            return a .. ", " .. b .. ", " .. ts .. ", " .. hs
+        end
+        return true
+    end)
+    step("asleep: Needs Less Sleep rests faster, Needs More Sleep and the floor slower; awake again, it rises", function()
+        local function hoursFor(trait, bed)
+            local c = copy(trait)
+            c.nd.f, c.nd.sl = 0.7, bed
+            return Needs.minutesDown(c, 0.0001, 0) / 60
+        end
+        local base, less, more, floor = hoursFor("none", 1), hoursFor("base:needslesssleep", 1), hoursFor("base:needsmoresleep", 1), hoursFor("none", 0.6)
+        if not (less < base and more > base and near(floor / base, 1 / 0.6, 0.001)) then return base .. ", " .. less .. ", " .. more .. ", " .. floor end
+        local c = copy("none")
+        c.nd.f = 0.5
+        Needs.sleep(c, 1, 0)
+        local asleep = Needs.value(c, "fatigue", 60)
+        Needs.wake(c, 60)
+        local awake = Needs.value(c, "fatigue", 120)
+        Needs.forget("needsTest")
+        if not (asleep < 0.5 and awake > asleep) then return asleep .. ", " .. awake end
+        return true
+    end)
+    step("far away, on paper (v0.1.107): 20 people for two game days; nobody Dying of Thirst or Starving, all slept", function()
+        local Paper = require "HumanNature/HN_Paper" -- (asked here, not at load: it needs this file first)
+        local worst, slept, said = Paper.simulate(20, 48, Needs.now())
+        if worst >= 4 or slept < 20 then return "worst moodle " .. worst .. ", " .. slept .. " of 20 slept" end
+        local again = Paper.simulate(20, 48, Needs.now())
+        if again ~= worst then return "the dice did not repeat" end
+        return true, "worst moodle level " .. worst .. ", " .. said .. " things happened"
     end)
     step(Store.fullName(rec) .. "'s own numbers can be worked out now", function()
         local now2 = Needs.now()
