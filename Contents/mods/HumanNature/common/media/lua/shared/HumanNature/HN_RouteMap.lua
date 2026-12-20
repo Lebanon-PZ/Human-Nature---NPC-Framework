@@ -155,6 +155,8 @@ local function scanRoom(m, rd)
     for ri = 0, rects:size() - 1 do
         local r = rects:get(ri)
         local x0, y0, x1, y1 = r:getX(), r:getY(), r:getX() + r:getW() - 1, r:getY() + r:getH() - 1
+        -- (v0.1.93) the middle of the room's first rectangle: where to stand in it (hiding)
+        if ri == 0 then m.rooms[rid].cx, m.rooms[rid].cy = math.floor((x0 + x1) / 2), math.floor((y0 + y1) / 2) end
         -- (v0.1.82) the box round the rooms themselves, for walking round the building
         -- (HN_Walk planRound). The building's own outline box also takes in its
         -- outdoor areas (a shop's forecourt), so a spot out front reads as "inside".

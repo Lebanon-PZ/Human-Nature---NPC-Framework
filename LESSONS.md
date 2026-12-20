@@ -2538,3 +2538,22 @@ The second line matters: if a zombie picks her trail up again, the escape doesn'
 **What went wrong.** Besides the wrong goal, the test also stopped 9 seconds after she went quiet, while the zombies were still out searching. The harness showed it: at the end it still counted 3 zombies on her. Two of the new rules weren't covered at first (a follower coming back; ending while she still flees), so one more test scene was added to catch both.
 
 **Try it.** Press "Escape test" again. It now finishes as soon as she is clear, often well before 45 seconds.
+
+## 98. A small state machine: going, then hiding (behind a door, v0.1.93)
+
+**What we built.** A fleeing survivor outdoors now weighs the house doors they know against open ground. If a door wins, they run in, shut it behind them, and go to the room furthest from it. They lock it, with no key, just as a player can from inside, but only when it matters: zombies in this world can open doors (your Cognition setting), or people are after them. Banging close by keeps them hiding. A zombie that actually gets inside sends them running again. New button: "Hide test".
+
+**The idea: a tiny state machine.** Hiding happens in steps, and each step wants different behaviour. We keep one small table, `st.shelter`, with a `stage` field:
+
+```lua
+if sh.stage == "going" then
+    -- indoors yet? then shut, lock if needed, head for the far room
+    ...
+    sh.stage, sh.at = "hide", now
+```
+
+"going": walk to the door, and give up if a zombie steps in the way or it takes 20 s. "hide": stay put, pick no new flee spots, and leave only once calm or found. Every pass asks just "what stage am I in?" and does that stage's small job. That's easier to follow than a pile of true/false flags.
+
+**What went wrong.** All 28 new checks passed on the first run, which is suspicious, so mutation checks tried breaking the code on purpose. Two breaks went unnoticed. Writing a test for one of them found a real flaw: a zombie banging *outside* the door, 3 tiles away, counted as "found them", and the survivor would have run back out into it. Now only a zombie that's indoors counts.
+
+**Try it.** Stand a survivor outside near a house, stand back, and press "Hide test". In under a minute: PASS, plus whether they locked the door.

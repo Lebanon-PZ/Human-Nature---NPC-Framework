@@ -66,6 +66,8 @@ Then, best first, the game is asked: is there a free square there, and is the st
 
 **Test in game:** a survivor next to a house whose front door they have used. Make zombies on the street. They go in, the door shuts, and they stand in a back room. A zombie that saw them bangs on the door.
 
+**Built in v0.1.93.** Joe's calls: "shut it. lock it from inside without a key (that's vanilla right?)". Yes: the game's own lock action lets a player with no key lock a door from a square that isn't outdoors. And: "locking the door only matters really when the zombie cognitive setting is set for it, or other NPCs are chasing them". So they lock only when the Zombie Lore Cognition setting lets zombies use doors (or is Random), or when people are after them. They hide until calm, the usual rule; banging close by keeps them in. A zombie banging outside the door doesn't count as finding them, only one that's actually inside. "We are also building this for NPC v. NPC fleeing": the door scoring takes the threat list, and `st.peopleAfter` is where hostile survivors will switch the lock on. One-press test: "Hide test: do they hide behind a door?" shows the survivor the nearest house's doors and makes the zombies on the far side.
+
 ### Stage 4: to people (a hook)
 `Flee.allies(rec)` returns the people this survivor would run to. Empty until groups exist. When it returns someone, a spot near them scores like a door does.
 
@@ -73,7 +75,7 @@ Then, best first, the game is asked: is there a free square there, and is the st
 Fighting is an option once combat exists (Joe's call). Two places: cornered (`Flee.standHook`), and a choice made before running at all, when running would cost more than standing their ground (one zombie, a weapon in hand, good health). Neither is built.
 
 ## Joe's calls (open)
-1. **Shut the door every time?** My pick: yes when fleeing (a person running from zombies slams it). Locking it: no, not until they carry keys.
+1. ~~Shut the door every time?~~ Decided (Joe, Dec 19): shut it; lock it from inside without a key, but only when zombies can use doors or people are after them.
 2. **Hide, or keep going?** Once they've lost the zombies, do they stop and hide (crouch, stay still) or keep walking away? My pick: keep walking to the spot quietly, then stand and watch, as now.
 
 ## Research notes (other NPC mods, read only, nothing copied)

@@ -39,7 +39,7 @@ local squares, doors, zombieList, rooms = {}, {}, {}, {}
 local windows, flags, stairs, stairTops = {}, {}, {}, {}
 local walls, solids, buildings = {}, {}, {}
 local gaps = {} -- an opening with no door between two rooms (both directions), see opening()
-IsoFlagType = { HoppableN = "HoppableN", HoppableW = "HoppableW" }
+IsoFlagType = { HoppableN = "HoppableN", HoppableW = "HoppableW", exterior = "exterior" }
 local calls = {}
 local function count(name) return calls[name] or 0 end
 local function bump(name) calls[name] = (calls[name] or 0) + 1 end
@@ -155,10 +155,12 @@ end
 -- NullPointerException (it calls isLocalPlayer on a null player), which Kahlua logs.
 local doubleIdx, garageIdx = {}, {}
 doubleBlocked, doorRoom = {}, {} -- (v0.1.77) double doors in the way; door obj -> its d
+doublePart = {} -- (v0.1.93) door obj -> { [1..4] = the double door's pieces }
 IsoDoor = {
     getDoubleDoorIndex = function(o) return doubleIdx[o] or -1 end,
     getGarageDoorIndex = function(o) return garageIdx[o] or -1 end,
     isDoubleDoorObstructed = function(o) return doubleBlocked[o] == true end,
+    getDoubleDoorObject = function(o, i) return doublePart[o] ~= nil and doublePart[o][i] or nil end,
     toggleDoubleDoor = function(o, sync)
         bump("toggleDoubleDoor"); bump("openDoor")
         local d = doorRoom[o]; d.open = not d.open
@@ -166,19 +168,20 @@ IsoDoor = {
 }
 RenderEffectType = { Hit_Door = "Hit_Door" }
 local function makeDoor(ax, ay, bx, by, locked, kind)
-    local d = { open = false, locked = locked == true, props = {} }
+    local d = { open = false, locked = locked == true, props = {}, md = {} }
     local cls = "IsoDoor"
     if kind == "thumpable" then cls = "IsoThumpable" end
     d.obj = H.java(cls, {
         IsOpen = function() return d.open end,
         isDoor = function() return true end,
         isBarricaded = function() return false end,
-        isObstructed = function() return false end,
+        isObstructed = function() return d.obstructed == true end,
         isDestroyed = function() return false end,
         isLocked = function() return d.locked end,
-        isLockedByKey = function() return false end,
+        isLockedByKey = function() return d.keyLocked == true end,
         setLocked = function(_, v) bump("unlock"); d.locked = v end,
-        setLockedByKey = function(_, v) end,
+        setLockedByKey = function(_, v) bump("lockedByKey:" .. tostring(v)); d.keyLocked = v end,
+        getModData = function() return d.md end,
         getProperties = function() return H.java("PropertyContainer", { has = function(_, k) return d.props[k] == true end }) end,
         getOtherSideOfDoor = function(_, chr)
             local cx, cy = math.floor(chr:getX()), math.floor(chr:getY())
@@ -8566,6 +8569,258 @@ end
 do
     local ok40, err40 = pcall(section40)
     H.expect(ok40, "section 40 ran to the end (" .. tostring(err40) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 41. Behind a door (v0.1.93, flee-plan.md stage 3; Joe: "shut it. lock it from inside
+-- without a key"; "locking only matters when zombies can use doors or people chase"):
+-- a known outside door beats open ground; indoors they shut it, lock it when that
+-- matters, and hide in the far room until calm; banging keeps them in
+---------------------------------------------------------------------------
+local function section41()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    worldHours = 7.5
+    placePlayer(702.5, 650.5)
+    HN = startSession()
+    local F, W, RM, K = HN.Flee, HN.Walk, HN.RouteMap, HN.Know
+    H.expect(F.shelterPick ~= nil and W.closeDoor ~= nil and W.lockDoor ~= nil, "hiding: the module has it")
+    if F.shelterPick == nil then return end
+    H.expect(F.SHELTER_R == 15 and F.SHELTER_BONUS == 6 and F.SHELTER_CLEAR == 2 and F.SHELTER_SAFE == 4
+        and F.SHELTER_MS == 20000 and F.HEAR_STAY == 15, "hiding numbers match the plan")
+    -- a house: a hall (y 700-702) with a front door north, a bedroom behind it (y 703-705)
+    local hRooms = {}
+    local hDef = H.java("BuildingDef", { getIDString = function() return "55" end, getRooms = function() return list(hRooms) end })
+    local hBld = H.java("IsoBuilding", { getDef = function() return hDef end })
+    local rdH, isoH = makeRoomDef(51, "hall", 700, 700, 5, 3)
+    local rdR, isoR = makeRoomDef(52, "bedroom", 700, 703, 5, 3)
+    hRooms[1], hRooms[2] = rdH, rdR
+    for x = 700, 704 do for y = 700, 705 do
+        rooms[key(x, y)] = (y <= 702) and isoH or isoR
+        buildings[key(x, y)] = hBld
+    end end
+    for x = 700, 704 do
+        if x ~= 702 then wall(x, 699, x, 700); wall(x, 702, x, 703) end
+    end
+    local front = makeDoor(702, 699, 702, 700, false)
+    makeDoor(702, 702, 702, 703, false)
+    RM.reset()
+    RM.mapFor(square(702, 701, 0), true)
+    seconds(1)
+    local hm = RM.maps["55"]
+    H.expect(hm ~= nil and hm.built and hm.rooms["52"] ~= nil and hm.rooms["52"].cx == 702 and hm.rooms["52"].cy == 704,
+        "the house's map is built, and knows the middle of each room")
+    -- the survivor stands outside, north of the house; zombies further north
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 702, 692, 0
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    st(body).x, st(body).y = 702.5, 692.5
+    st(body).fwd = { 0, -1 }
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    local T = 5000000
+    local function pass(state, who, t, known)
+        for _, z in ipairs(known) do F.remember(state, t, z[1], z[2]) end
+        F.scan(); F.update(body, who, state, t)
+    end
+    local known = {}
+    for i = 1, 3 do makeZombie(701.5 + i * 0.5, 687.5, 0); known[#known + 1] = { 701.5 + i * 0.5, 687.5 } end
+    local realSandbox = SandboxVars
+    SandboxVars = { ZombieLore = { Cognition = 1 } } -- zombies here open doors
+
+    -- a door they don't know of is no hiding place
+    local a = { zRoundAt = math.huge }
+    local A = { id = "ha", first = "Ann", last = "Unaware" }
+    H.clear()
+    pass(a, A, T, known)
+    H.expect(a.fleeing == true and a.shelter == nil and not H.logged("to hide inside"), "a door they never saw: not a hiding place")
+    -- known: they run for it
+    local b = { zRoundAt = math.huge }
+    local B = { id = "hb", first = "Bea", last = "Hider" }
+    K.learnWay(B, 702, 699, 702, 700, 0)
+    H.clear()
+    pass(b, B, T + 100000, known)
+    H.expect(b.shelter ~= nil and b.shelter.stage == "going" and B.goalX == 702 and B.goalY == 700
+        and H.logged("Bea Hider runs for the door at 702,699 to hide inside"), "a door they know, 7 tiles off, the zombies behind them: they run for it")
+    -- indoors: the door shut and locked behind them, and off to the far room
+    front.open = true
+    st(body).x, st(body).y = 702.5, 700.5
+    H.clear()
+    local lockSounds = count("sound:WoodDoorLock")
+    pass(b, B, T + 103000, known)
+    H.expect(not front.open and front.keyLocked == true and H.logged("Bea Hider runs in, shuts the door at 702,700 behind them and locks it"),
+        "indoors: the door shut behind them and locked (zombies here open doors)")
+    H.expect(count("sound:WoodDoorClose") >= 1 and count("sound:WoodDoorLock") == lockSounds + 1, "with the door's own close and lock sounds")
+    H.expect(b.shelter.stage == "hide" and B.goalY ~= nil and B.goalY >= 703 and H.logged("hides in the room furthest from it"),
+        "then into the bedroom, away from the door")
+    -- hiding: no new flee spots while the zombies are still known outside, even one
+    -- banging on the door 3 tiles off (it is not in)
+    local g0, gy0 = B.goalX, B.goalY
+    local zd = makeZombie(702.5, 698.5, 0)
+    st(body).x, st(body).y = 702.5, 701.5
+    for i = 1, 6 do pass(b, B, T + 103000 + i * 1000, { { 702.5, 698.5 } }) end
+    H.expect(B.goalX == g0 and B.goalY == gy0 and b.shelter ~= nil and b.shelter.stage == "hide",
+        "hiding: they stay put, even with a zombie at the door 3 tiles off (outside)")
+    st(zd).inWorld = false
+    for i = #zombieList, 1, -1 do if zombieList[i] == zd then table.remove(zombieList, i) end end
+    -- banging close by keeps them in; once it stops, calm, and they come out
+    clearZombies()
+    local t = T + 140000 -- the zombies long forgotten
+    for i = 1, 15 do
+        b.hAt, b.hWhat, b.hFelt = t + i * 1000, HN.Sound.WHAT_ZOMBIE, 5
+        pass(b, B, t + i * 1000, {})
+    end
+    H.expect(b.fleeing == true and b.shelter ~= nil, "banging at the door: not safe yet")
+    H.clear()
+    for i = 16, 40 do pass(b, B, t + i * 1000, {}) end
+    H.expect(b.fleeing == false and b.shelter == nil and H.logged("Bea Hider comes out of hiding"), "quiet for a while: they come out")
+
+    -- zombies that can't use doors: shut it, no lock
+    SandboxVars = { ZombieLore = { Cognition = 2 } }
+    front.open, front.keyLocked = false, false
+    for i = 1, 3 do makeZombie(701.5 + i * 0.5, 687.5, 0) end
+    st(body).x, st(body).y = 702.5, 692.5
+    local c = { zRoundAt = math.huge }
+    local C = { id = "hc", first = "Cal", last = "Shut" }
+    K.learnWay(C, 702, 699, 702, 700, 0)
+    pass(c, C, T + 300000, known)
+    front.open = true
+    st(body).x, st(body).y = 702.5, 700.5
+    H.clear()
+    pass(c, C, T + 303000, known)
+    H.expect(not front.open and front.keyLocked ~= true and H.logged("Cal Shut runs in and shuts the door at 702,700 behind them")
+        and not H.logged("locks it"), "zombies that can't open doors: shut, not locked")
+    -- people after them: locked whatever the setting (for later: NPC against NPC)
+    H.expect(F.lockNeeded({ peopleAfter = true }) == true and F.lockNeeded({}) == false, "people after them: lock; zombies that can't open doors: no need")
+    SandboxVars = { ZombieLore = { Cognition = 4 } }
+    H.expect(F.lockNeeded({}) == true, "Random cognition (some zombies open doors): lock")
+    SandboxVars = { ZombieLore = { Cognition = 3 } }
+    H.expect(F.lockNeeded({}) == false, "Basic navigation: no need")
+    SandboxVars = { ZombieLore = { Cognition = 1 } }
+
+    -- a zombie gets in: found, they flee again
+    clearZombies()
+    makeZombie(702.5, 702.5, 0)
+    pass(c, C, T + 304000, { { 702.5, 702.5 } })
+    H.expect(c.shelter == nil and H.logged("Cal Shut is found in their hiding place and flees again"), "a zombie 2 tiles off inside: hiding is over, they flee")
+
+    -- a door they remember locked, or one the zombies stand by: not chosen
+    clearZombies()
+    for i = 1, 3 do makeZombie(701.5 + i * 0.5, 687.5, 0) end
+    st(body).x, st(body).y = 702.5, 692.5
+    front.open, front.keyLocked = false, false
+    local d = { zRoundAt = math.huge }
+    local D = { id = "hd", first = "Dee", last = "Remembers" }
+    K.learnWay(D, 702, 699, 702, 700, 0)
+    K.remember(D, 702, 699, 702, 700, 0, false)
+    pass(d, D, T + 400000, known)
+    H.expect(d.shelter == nil, "a door they remember locked: not a hiding place")
+    local e = { zRoundAt = math.huge }
+    local E = { id = "he", first = "Eli", last = "CutOff" }
+    K.learnWay(E, 702, 699, 702, 700, 0)
+    makeZombie(702.5, 697.5, 0)
+    pass(e, E, T + 500000, { { 701.5 + 0.5, 687.5 }, { 702.5, 697.5 } })
+    H.expect(e.shelter == nil, "a zombie between them and the door: not that way")
+    -- the clearance rule itself: with nothing else to beat, a way that passes a zombie
+    -- 1 tile off is still not taken
+    clearZombies()
+    for i = 1, 3 do makeZombie(701.5 + i * 0.5, 687.5, 0) end
+    makeZombie(703.5, 696.5, 0)
+    local e2 = { zRoundAt = math.huge }
+    local E2 = { id = "he2", first = "Eve", last = "Near" }
+    K.learnWay(E2, 702, 699, 702, 700, 0)
+    pass(e2, E2, T + 550000, { { 702, 687.5 }, { 703.5, 696.5 } })
+    H.expect(F.shelterPick(E2, 702.5, 692.5, 0, F.lastPick.known, nil) == nil, "a zombie 1 tile off the way to the door: no hiding there, whatever else")
+    -- the way to the door is cut off while they go: they give it up
+    clearZombies()
+    for i = 1, 3 do makeZombie(701.5 + i * 0.5, 687.5, 0) end
+    local f = { zRoundAt = math.huge }
+    local Fg = { id = "hf", first = "Fin", last = "GivesUp" }
+    K.learnWay(Fg, 702, 699, 702, 700, 0)
+    pass(f, Fg, T + 600000, known)
+    H.expect(f.shelter ~= nil, "(running for the door)")
+    makeZombie(702.5, 695.5, 0)
+    H.clear()
+    pass(f, Fg, T + 601000, { { 702.5, 695.5 } })
+    H.expect(f.shelter == nil and H.logged("gives up on the door at 702,699: a zombie is in the way"), "a zombie steps between: they give up on the door")
+
+    -- the door helpers on their own
+    local dd = makeDoor(710, 700, 710, 701, false); dd.open = true; dd.obstructed = true
+    H.expect(W.closeDoor(dd.obj, body) == false and dd.open, "something in the doorway: it stays open")
+    dd.obstructed = false
+    H.expect(W.closeDoor(dd.obj, body) == true and not dd.open, "shut")
+    flags[key(702, 692, 0) .. ":exterior"] = true
+    st(body).x, st(body).y = 702.5, 692.5
+    H.expect(W.lockDoor(dd.obj, body) == false and dd.keyLocked ~= true, "standing outdoors: no lock (the game's rule)")
+    flags[key(702, 692, 0) .. ":exterior"] = nil
+    st(body).x, st(body).y = 702.5, 701.5
+    dd.md.CustomLock = true
+    H.expect(W.lockDoor(dd.obj, body) == false, "a door with a custom lock: left alone (the game's rule)")
+    dd.md.CustomLock = nil
+    H.expect(W.lockDoor(dd.obj, body) == true and dd.keyLocked == true, "indoors: locked with no key")
+    -- a double door: every piece locked, shut with the game's double-door call
+    local d1 = makeDoor(712, 700, 712, 701, false, "double"); d1.open = true
+    local d2 = makeDoor(713, 700, 713, 701, false, "double"); d2.open = true
+    doublePart[d1.obj] = { d1.obj, d2.obj }
+    H.expect(W.closeDoor(d1.obj, body) == true and not d1.open, "a double door shut with the game's call")
+    H.expect(W.lockDoor(d1.obj, body) == true and d1.keyLocked == true and d2.keyLocked == true, "and both halves locked")
+
+    -- the one-press hide test
+    clearZombies()
+    front.open, front.keyLocked = false, false
+    HN.RT.walk[rec.id] = nil
+    SandboxVars = { ZombieLore = { Cognition = 1 } }
+    placePlayer(702.5, 676.5)
+    st(body).x, st(body).y = 702.5, 701.5
+    H.clear()
+    HN.RT.hideTest(H.player)
+    H.expect(H.logged("Hide test NOT RUN: .* is indoors"), "indoors already: not run, and says why")
+    st(body).x, st(body).y = 702.5, 692.5
+    st(body).fwd = { 0, -1 }
+    H.clear()
+    HN.RT.hideTest(H.player)
+    HN.RT.hideTest(H.player)
+    H.expect(H.logged("Hide test: a test is already running"), "a second press while it runs: already running")
+    seconds(2)
+    H.expect(H.logged("HIDE TEST: .* is shown the 1 outside door%(s%) of the house") and #zombieList == 4,
+        "the house's door shown to them, three zombies made on the far side")
+    seconds(4)
+    local hs = HN.RT.walkState(rec.id)
+    H.expect(hs.shelter ~= nil and hs.shelter.stage == "going", "they run for the door")
+    front.open = true
+    st(body).x, st(body).y = 702.5, 700.5
+    seconds(4)
+    H.expect(H.logged("HIDE TEST PASS: .* ran in, shut the door behind them and hid %(they locked it%)"), "in, shut, locked: PASS")
+    local left = 0
+    for _, z in ipairs(zombieList) do if not st(z).vars.HumanNature and st(z).inWorld then left = left + 1 end end
+    H.expect(left == 0, "the test zombies are removed")
+    -- open ground that beats every door: FAIL, and says why
+    clearZombies()
+    seconds(30)
+    HN.RT.walk[rec.id] = nil
+    front.open, front.keyLocked = false, false
+    st(body).x, st(body).y = 702.5, 692.5
+    local realBonus = F.SHELTER_BONUS
+    F.SHELTER_BONUS = -100
+    H.clear()
+    HN.RT.hideTest(H.player)
+    seconds(50)
+    F.SHELTER_BONUS = realBonus
+    H.expect(H.logged("HIDE TEST FAIL: .* fled but did not go for a door"), "no door worth it: FAIL, fled but not for a door")
+    clearZombies()
+    SandboxVars = realSandbox
+    HN.removeAll()
+end
+do
+    local ok41, err41 = pcall(section41)
+    H.expect(ok41, "section 41 ran to the end (" .. tostring(err41) .. ")")
 end
 
 H.done()

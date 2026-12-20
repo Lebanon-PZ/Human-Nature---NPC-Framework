@@ -61,6 +61,7 @@ local Walk = require "HumanNature/HN_Walk"
 local Flee = require "HumanNature/HN_Flee"
 local Move = require "HumanNature/HN_Move"
 local RouteMap = require "HumanNature/HN_RouteMap"
+local Know = require "HumanNature/HN_Know"
 local Sense = require "HumanNature/HN_Sense"
 local Chase = require "HumanNature/HN_Chase"
 local Sound = require "HumanNature/HN_Sound"
@@ -905,12 +906,53 @@ RT.ESCAPE_S = 45        -- longest watch
 RT.ESCAPE_POLL_S = 3
 local escape = nil      -- the running escape test
 
-local function escapeEnd(e, text)
+-- (v0.1.90 fix, Joe's test: "no house" in a street of houses) The nearest building
+-- square: every square in rings round the body, nearest ring first, not 8 straight
+-- lines (a house between two lines was missed). At most (2 x 15 + 1)^2 squares, once
+-- per press. Returns the unit step toward it, its distance and the square, or nil.
+local function nearestHouse(body)
+    local bx, by, bz = math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ())
+    local cell = getCell()
+    for r = 2, RT.ESCAPE_LOOK do
+        for dx = -r, r do
+            for dy = -r, r do
+                if dx == -r or dx == r or dy == -r or dy == r then
+                    local sq = cell:getGridSquare(bx + dx, by + dy, bz)
+                    if sq ~= nil and sq:getBuilding() ~= nil then
+                        local len = math.sqrt(dx * dx + dy * dy)
+                        return dx / len, dy / len, math.floor(len + 0.5), sq
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- RT.ESCAPE_ZOMBIES real zombies RT.ESCAPE_DIST tiles from the body, on the side away
+-- from (hx, hy). Returns the list, and the spot they stand round.
+local function zombiesAway(body, hx, hy, id)
+    local bx, by, bz = math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ())
+    local cx, cy = math.floor(bx - hx * RT.ESCAPE_DIST + 0.5), math.floor(by - hy * RT.ESCAPE_DIST + 0.5)
+    local made = {}
+    for _ = 1, RT.ESCAPE_ZOMBIES do
+        local sq = Body.findFreeSquare(cx, cy, bz, 0, 2)
+        if sq ~= nil then
+            local z = HN.tryOnce(id, function()
+                return createZombie(sq:getX() + 0.5, sq:getY() + 0.5, bz, nil, 0, IsoDirections.S)
+            end)
+            if z ~= nil then made[#made + 1] = z end
+        end
+    end
+    return made, cx, cy
+end
+
+local function removeZombies(made)
     local n = 0
-    for i = #e.made, 1, -1 do
-        local z = e.made[i]
-        e.made[i] = nil
-        HN.tryOnce("rt.escapeRemove", function()
+    for i = #made, 1, -1 do
+        local z = made[i]
+        made[i] = nil
+        HN.tryOnce("rt.testRemove", function()
             if not z:isDead() and z:getCurrentSquare() ~= nil then
                 z:removeFromWorld()
                 z:removeFromSquare()
@@ -918,6 +960,11 @@ local function escapeEnd(e, text)
             end
         end)
     end
+    return n
+end
+
+local function escapeEnd(e, text)
+    local n = removeZombies(e.made)
     escape = nil
     RT.say(e.player, text)
     HN.log("escape test: removed " .. n .. " test zombie(s)")
@@ -981,41 +1028,12 @@ function RT.escapeTest(player)
     end
     local body, rec = RT.bodies[id], Store.get(id)
     local name = Store.fullName(rec)
-    local bx, by, bz = math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ())
-    -- (v0.1.90 fix, Joe's test: "no house" in a street of houses) every square in
-    -- rings round them, nearest ring first, not 8 straight lines: a house between two
-    -- lines was missed. At most (2 x 15 + 1)^2 squares, once per press.
-    local cell = getCell()
-    local hx, hy, hd = nil, nil, nil
-    for r = 2, RT.ESCAPE_LOOK do
-        for dx = -r, r do
-            for dy = -r, r do
-                if hd == nil and (dx == -r or dx == r or dy == -r or dy == r) then
-                    local sq = cell:getGridSquare(bx + dx, by + dy, bz)
-                    if sq ~= nil and sq:getBuilding() ~= nil then
-                        local len = math.sqrt(dx * dx + dy * dy)
-                        hx, hy, hd = dx / len, dy / len, math.floor(len + 0.5)
-                    end
-                end
-            end
-        end
-        if hd ~= nil then break end
-    end
+    local hx, hy, hd = nearestHouse(body)
     if hd == nil then
         RT.say(player, "Escape test NOT RUN: no house within " .. RT.ESCAPE_LOOK .. " tiles of " .. name .. ". Spawn them in a street with houses")
         return
     end
-    local cx, cy = math.floor(bx - hx * RT.ESCAPE_DIST + 0.5), math.floor(by - hy * RT.ESCAPE_DIST + 0.5)
-    local made = {}
-    for _ = 1, RT.ESCAPE_ZOMBIES do
-        local sq = Body.findFreeSquare(cx, cy, bz, 0, 2)
-        if sq ~= nil then
-            local z = HN.tryOnce("rt.escapeZombie", function()
-                return createZombie(sq:getX() + 0.5, sq:getY() + 0.5, bz, nil, 0, IsoDirections.S)
-            end)
-            if z ~= nil then made[#made + 1] = z end
-        end
-    end
+    local made, cx, cy = zombiesAway(body, hx, hy, "rt.escapeZombie")
     if #made == 0 then
         RT.say(player, "Escape test NOT RUN: no free ground for the zombies near " .. name)
         return
@@ -1026,6 +1044,142 @@ function RT.escapeTest(player)
     HN.log("ESCAPE TEST: made " .. #made .. " zombie(s) " .. RT.ESCAPE_DIST .. " tiles from " .. name ..
         ", on the side away from the house " .. hd .. " tiles off; watching for at most " .. RT.ESCAPE_S .. " s")
     RT.after(RT.ESCAPE_POLL_S, escapeStep)
+end
+
+-- Hide test (v0.1.93, flee-plan.md stage 3; one press, like the escape test). The
+-- survivor nearest the player must stand outdoors near a house. For the test they are
+-- shown the house's outside doors (written into what they know, as if they had seen
+-- them), then RT.ESCAPE_ZOMBIES real zombies are made on the side away from the house.
+-- PASS: they ran in by a door, shut it behind them and hid; it says whether they
+-- locked it, and whether zombies in this world open doors (that is when they lock).
+-- FAIL says which step didn't happen. The zombies are removed at the end.
+-- Call rate: on command only. The house's map: built as for any walk (a few rooms a
+-- pass), waited for at most RT.HIDE_MAP_S s. Watching: as the escape test.
+RT.HIDE_S = 45
+RT.HIDE_MAP_S = 6
+local hide = nil
+
+local function hideEnd(h, text)
+    local n = removeZombies(h.made)
+    hide = nil
+    RT.say(h.player, text)
+    HN.log("hide test: removed " .. n .. " test zombie(s)")
+end
+
+local function hideStep()
+    local h = hide
+    if h == nil then return end
+    local body = RT.bodies[h.id]
+    if body == nil then
+        hideEnd(h, "HIDE TEST NOT RUN: " .. h.name .. "'s body went away")
+        return
+    end
+    local st = RT.walkState(h.id)
+    local t = (getTimestampMs() - h.start) / 1000
+    if st.fleeing then h.fled = true end
+    local sh = st.shelter
+    if sh ~= nil then
+        h.went = true
+        if sh.stage == "hide" then h.hid, h.shut, h.locked = true, sh.shut, sh.locked end
+    end
+    if not h.hid and t < RT.HIDE_S then
+        RT.after(RT.ESCAPE_POLL_S, hideStep)
+        return
+    end
+    local wants = Flee.lockNeeded(st)
+    local lockText = "they locked it"
+    if not h.locked then
+        if wants then lockText = "they could NOT lock it" else lockText = "not locked: zombies in this world can't open doors" end
+    end
+    if h.hid and h.shut and (h.locked or not wants) then
+        hideEnd(h, "HIDE TEST PASS: " .. h.name .. " ran in, shut the door behind them and hid (" .. lockText .. ")")
+    elseif h.hid and not h.shut then
+        hideEnd(h, "HIDE TEST FAIL: " .. h.name .. " ran in and hid, but the door would not shut (something in the doorway?)")
+    elseif h.hid then
+        hideEnd(h, "HIDE TEST FAIL: " .. h.name .. " ran in and shut the door, but " .. lockText)
+    elseif h.went then
+        hideEnd(h, "HIDE TEST FAIL: " .. h.name .. " ran for a door but did not get in within " .. RT.HIDE_S .. " s")
+    elseif h.fled then
+        hideEnd(h, "HIDE TEST FAIL: " .. h.name .. " fled but did not go for a door (open ground scored better; is the way to the door near the zombies?)")
+    else
+        hideEnd(h, "HIDE TEST FAIL: " .. h.name .. " never fled")
+    end
+end
+
+local function hideSetup()
+    local h = hide
+    if h == nil then return end
+    local body = RT.bodies[h.id]
+    if body == nil then
+        hideEnd(h, "HIDE TEST NOT RUN: " .. h.name .. "'s body went away")
+        return
+    end
+    local m = RouteMap.mapFor(h.hsq, true)
+    if m == nil then
+        h.tries = h.tries + 1
+        if h.tries > RT.HIDE_MAP_S then
+            hideEnd(h, "HIDE TEST NOT RUN: the house's rooms and doors could not be read")
+            return
+        end
+        RT.after(1, hideSetup)
+        return
+    end
+    local rec = Store.get(h.id)
+    local list = m.byRoom["out"] or {}
+    local doors = 0
+    for i = 1, #list do
+        if list[i].kind == "door" then
+            Know.learnKey(rec, Know.linkKey(list[i]))
+            doors = doors + 1
+        end
+    end
+    if doors == 0 then
+        hideEnd(h, "HIDE TEST NOT RUN: the nearest house has no outside door")
+        return
+    end
+    local made, cx, cy = zombiesAway(body, h.hx, h.hy, "rt.hideZombie")
+    if #made == 0 then
+        hideEnd(h, "HIDE TEST NOT RUN: no free ground for the zombies near " .. h.name)
+        return
+    end
+    h.made = made
+    HN.tryOnce("rt.hideFace", function() body:faceLocationF(cx + 0.5, cy + 0.5) end)
+    h.start = getTimestampMs()
+    RT.say(h.player, "Hide test: " .. #made .. " zombies by " .. h.name .. "; the answer comes in under " .. RT.HIDE_S .. " s")
+    HN.log("HIDE TEST: " .. h.name .. " is shown the " .. doors .. " outside door(s) of the house " .. h.hd ..
+        " tiles off; made " .. #made .. " zombie(s) on the other side; watching for at most " .. RT.HIDE_S .. " s")
+    RT.after(RT.ESCAPE_POLL_S, hideStep)
+end
+
+function RT.hideTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if hide ~= nil or escape ~= nil then
+        RT.say(player, "Hide test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Hide test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local here = body:getCurrentSquare()
+    if here == nil or here:getRoom() ~= nil then
+        RT.say(player, "Hide test NOT RUN: " .. name .. " is indoors. Send them outside near a house first")
+        return
+    end
+    local hx, hy, hd, hsq = nearestHouse(body)
+    if hd == nil then
+        RT.say(player, "Hide test NOT RUN: no house within " .. RT.ESCAPE_LOOK .. " tiles of " .. name)
+        return
+    end
+    hide = { id = id, name = name, player = player, hx = hx, hy = hy, hd = hd, hsq = hsq, tries = 0, made = {},
+             start = getTimestampMs(), fled = false }
+    RT.say(player, "Hide test: reading the house by " .. name .. "...")
+    RT.after(1, hideSetup)
 end
 
 -- Make one real, hostile zombie on a chosen tile (on command only; for testing what
@@ -1475,6 +1629,7 @@ HN.throughWindow = function() RT.routeTest("window", getSpecificPlayer(0)) end
 HN.takeStairs = function() RT.routeTest("stairs", getSpecificPlayer(0)) end
 HN.fleeTest = function() RT.fleeTest(getSpecificPlayer(0)) end
 HN.escapeTest = function() RT.escapeTest(getSpecificPlayer(0)) end
+HN.hideTest = function() RT.hideTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
 HN.zombieTest = function() RT.zombieSelfTest(getSpecificPlayer(0)) end

@@ -420,6 +420,62 @@ local function openDoor(door, body)
     return true
 end
 
+-- (v0.1.93, flee-plan.md stage 3) Shutting a door behind them: openDoor the other way
+-- round, with the game's checks for a non-player (something in the doorway: it stays
+-- open) and the "Close" sound. Garage doors are not shut. Returns true when it shut.
+-- Runs once per hiding (a handful of game calls).
+local function closeDoor(door, body)
+    if door == nil or not door:IsOpen() then return door ~= nil end
+    if door:isObstructed() or door:isDestroyed() then return false end
+    if instanceof(door, "IsoThumpable") then
+        door:ToggleDoor(body)
+        return not door:IsOpen()
+    end
+    if IsoDoor.getGarageDoorIndex(door) ~= -1 then return false end
+    if IsoDoor.getDoubleDoorIndex(door) ~= -1 then
+        if IsoDoor.isDoubleDoorObstructed(door) then return false end
+        IsoDoor.toggleDoubleDoor(door, true)
+        if door:IsOpen() then return false end
+        HN.tryOnce("walk.doorSound", doorSound, door, body, "Close")
+        return true
+    end
+    door:ToggleDoorSilent()
+    if door:IsOpen() then return false end
+    local sq = door:getSquare()
+    sq:RecalcAllWithNeighbours(true)
+    sq:setSquareChanged()
+    door:invalidateRenderChunkLevel(256)
+    HN.tryOnce("walk.doorSound", doorSound, door, body, "Close")
+    return true
+end
+Walk.closeDoor = closeDoor
+
+-- (v0.1.93, Joe: "lock it from inside without a key, that's vanilla right?") Yes: the
+-- game's own lock action (ISLockDoor, 42.23) lets a player with no key lock a door
+-- while standing on a square that isn't outdoors, unless the door has a custom lock
+-- (mod data CustomLock). It sets "locked by key" on the door and on every piece of a
+-- double door, and plays the door's "Lock" sound. The same here. Returns true when
+-- locked. Once per hiding.
+local function lockDoor(door, body)
+    if door == nil or door:IsOpen() then return false end
+    if door:isLockedByKey() then return true end
+    local here = body:getCurrentSquare()
+    if here == nil or here:has(IsoFlagType.exterior) then return false end
+    local md = door:getModData()
+    if md ~= nil and md.CustomLock then return false end
+    door:setLockedByKey(true)
+    if instanceof(door, "IsoDoor") and IsoDoor.getDoubleDoorIndex(door) ~= -1 then
+        for i = 1, 4 do
+            local part = IsoDoor.getDoubleDoorObject(door, i)
+            if part ~= nil and part ~= door then part:setLockedByKey(true) end
+        end
+    end
+    HN.tryOnce("walk.doorSound", doorSound, door, body, "Lock")
+    return true
+end
+Walk.lockDoor = lockDoor
+Walk.asDoor = asDoor
+
 local function windowProblem(w)
     if w:isBarricaded() then return "barricaded" end
     if w:isPermaLocked() then return "locked for good and can't be broken" end

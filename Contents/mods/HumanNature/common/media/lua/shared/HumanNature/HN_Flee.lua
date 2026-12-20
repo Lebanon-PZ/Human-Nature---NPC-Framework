@@ -77,6 +77,22 @@
 --    more their way over a second or more, it is following them, and for the next
 --    Flee.FOLLOW_MS they go at least at a run, to get out of its sight. Breath still
 --    caps the pace. Losing them ends the run.
+--  * Behind a door (v0.1.93, flee-plan.md stage 3; Joe: "shut it, lock it from inside
+--    without a key"). Fleeing outdoors, the outside doors they know (HN_Know: seen,
+--    used or stood beside) of buildings whose map is built, within Flee.SHELTER_R,
+--    are weighed against the best open-ground spot: the same clear-end and clear-path
+--    score, with the door's outside square as the end, plus Flee.SHELTER_BONUS. A door
+--    is left out if they remember it locked, if a garage door, if the way to it comes
+--    within Flee.SHELTER_CLEAR of a threat, or if it can't be opened from out there.
+--    Winning door: they run in (the walk opens it), and once indoors they shut it
+--    behind them and go to the room furthest from it. They lock it, as a player may
+--    from inside with no key (HN_Walk.lockDoor), only when it matters (Joe): zombies
+--    in this world can open doors (Cognition setting), or people are after them. Hiding, they pick no new flee spot; a known
+--    threat within Flee.SHELTER_SAFE tiles and indoors ends the hiding and they flee as
+--    usual. Banging they hear within the calm radius keeps them from feeling safe.
+--    The threats weighed are the list fleeSpot fills (kx, ky): zombies today, other
+--    hostile people when there are any (Joe: "we are also building this for NPC v. NPC
+--    fleeing"); a locked door keeps both out.
 --  * Cornered: fleeing but not a tile further after 3 s (wall, fence, dead end).
 --    That direction and the two next to it are left out for Flee.BLOCK_MS, so the
 --    next pick goes another way, however many tries it takes. (Before v0.1.88: to one
@@ -122,6 +138,8 @@ local Sense = require "HumanNature/HN_Sense"
 local Panic = require "HumanNature/HN_Panic"
 local Breath = require "HumanNature/HN_Breath"
 local Outside = require "HumanNature/HN_Outside"
+local Know = require "HumanNature/HN_Know"
+local RouteMap = require "HumanNature/HN_RouteMap"
 
 local Flee = {}
 HN.Flee = Flee
@@ -179,6 +197,13 @@ Flee.FOLLOW_STEP = 0.5    -- the nearest zombie, in sight, came this many tiles 
 Flee.FOLLOW_GAP_MS = 1000 -- ... measured over at least this long: it is following them
 Flee.FOLLOW_MS = 4000     -- followed this recently: at least a run (until they lose it)
 Flee.SEEN_MS = 1500       -- "in sight": seen or felt this recently
+-- Behind a door (v0.1.93, flee-plan.md stage 3). Ours.
+Flee.SHELTER_R = 15       -- known outside doors this close are weighed
+Flee.SHELTER_BONUS = 6    -- a door they can shut behind them is worth this over open ground
+Flee.SHELTER_CLEAR = 2    -- the way to the door must keep this far from every threat
+Flee.SHELTER_SAFE = 4     -- hiding: a threat known this close inside ends it
+Flee.SHELTER_MS = 20000   -- not indoors this long after setting off for the door: give it up
+Flee.HEAR_STAY = 15       -- hiding: banging heard this close (as it feels, walls counted) keeps them in
                           -- (one that was right behind them may be right round the corner)
 -- (v0.1.88, Joe: "eventually fighting is an option, but combat isn't built yet") The
 -- one place where a cornered survivor may choose to stand and fight instead of trying
@@ -782,6 +807,170 @@ local function fleeSpot(st, now, x, y, z, ax, ay)
     return fx, fy, fk, n
 end
 
+-- (v0.1.93) The known outside door worth running in by, or nil. Uses the threats the
+-- last fleeSpot call gathered (kx, ky: n of them). Plain math per door first; the
+-- game is asked about a door (3 or 4 calls) only once its score could win.
+-- Returns a table: the link, its map, the score, outside and inside squares.
+local function shelterPick(rec, x, y, z, n, beat)
+    local r2 = Flee.SHELTER_R * Flee.SHELTER_R
+    local clear2 = Flee.SHELTER_CLEAR * Flee.SHELTER_CLEAR
+    local endCap2, pathCap2 = Flee.END_CAP * Flee.END_CAP, Flee.PATH_CAP * Flee.PATH_CAP
+    local best = nil
+    local cell = getCell()
+    for _, m in pairs(RouteMap.maps) do
+        local list = m.built and m.byRoom["out"] or nil
+        if list ~= nil and m.bx0 ~= nil then
+            -- the building's box within reach at all?
+            local bxn = x
+            if bxn < m.bx0 then bxn = m.bx0 elseif bxn > m.bx2 then bxn = m.bx2 end
+            local byn = y
+            if byn < m.by0 then byn = m.by0 elseif byn > m.by2 then byn = m.by2 end
+            if (bxn - x) * (bxn - x) + (byn - y) * (byn - y) <= r2 then
+                for i = 1, #list do
+                    local l = list[i]
+                    if l.kind == "door" and l.z == z then
+                        local ox, oy, ix, iy = l.ax, l.ay, l.bx, l.by
+                        if l.a ~= "out" then ox, oy, ix, iy = l.bx, l.by, l.ax, l.ay end
+                        local tx, ty = ox + 0.5, oy + 0.5
+                        local d2 = (tx - x) * (tx - x) + (ty - y) * (ty - y)
+                        if d2 <= r2 and Know.knowsWay(rec, l) and Know.knownShut(rec, l.ax, l.ay, l.bx, l.by, z) == 0 then
+                            local e2, p2 = endCap2, pathCap2
+                            for j = 1, n do
+                                local dx, dy = kx[j] - tx, ky[j] - ty
+                                local q = dx * dx + dy * dy
+                                if q < e2 then e2 = q end
+                                q = segDist2(kx[j], ky[j], x, y, tx, ty)
+                                if q < p2 then p2 = q end
+                            end
+                            local score = math.sqrt(e2) + Flee.PATH_W * math.sqrt(p2) + Flee.SHELTER_BONUS
+                            if p2 >= clear2 and e2 >= clear2 and (beat == nil or score > beat)
+                                    and (best == nil or score > best.score) then
+                                -- now the game: is it a door they can get through from out here?
+                                local a = cell:getGridSquare(l.ax, l.ay, z)
+                                local b = cell:getGridSquare(l.bx, l.by, z)
+                                local door = a ~= nil and b ~= nil and Walk.asDoor(a:getDoorTo(b)) or nil
+                                local ok = door ~= nil and not (instanceof(door, "IsoDoor") and IsoDoor.getGarageDoorIndex(door) ~= -1)
+                                if ok and not door:IsOpen() then ok = Walk.routeDoor(door, a, b) end
+                                if ok then
+                                    best = { l = l, m = m, score = score, ox = ox, oy = oy, ix = ix, iy = iy,
+                                             room = (l.a == "out") and l.b or l.a }
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best
+end
+Flee.shelterPick = shelterPick
+
+-- (v0.1.93) The room of the building furthest from the room they came in by, counted
+-- in doors and openings between rooms, and a free square near its middle. Plain Lua
+-- over the map, then a few square reads. Once per hiding.
+local function hideSpot(m, startRoom, z)
+    local hops, queue, qn, qi = { [startRoom] = 0 }, { startRoom }, 1, 1
+    local far, farHops = startRoom, 0
+    while qi <= qn do
+        local room = queue[qi]
+        qi = qi + 1
+        local list = m.byRoom[room]
+        if list ~= nil then
+            for i = 1, #list do
+                local l = list[i]
+                local other = l.a
+                if other == room then other = l.b end
+                if other ~= "out" and hops[other] == nil and l.z == z then
+                    hops[other] = hops[room] + 1
+                    qn = qn + 1
+                    queue[qn] = other
+                    if hops[other] > farHops then far, farHops = other, hops[other] end
+                end
+            end
+        end
+    end
+    local info = m.rooms[far]
+    if info == nil or info.cx == nil then return nil end
+    for _ = 1, 4 do
+        local sq = Body.findFreeSquare(info.cx, info.cy, z, 0, 2)
+        if sq ~= nil and RouteMap.roomOf(sq) == far then return sq:getX(), sq:getY(), far, farHops end
+    end
+    return info.cx, info.cy, far, farHops
+end
+Flee.hideSpot = hideSpot
+
+-- (v0.1.93, Joe: "locking the door only matters really when the zombie cognitive
+-- setting is set for it, or other NPCs are chasing them") Lock it only then. The
+-- world's Zombie Lore "Cognition": 1 Navigate and Use Doors, 2 Navigate, 3 Basic
+-- Navigation, 4 Random (some zombies open doors). st.peopleAfter is for hostile
+-- people among the threats (not built yet: nothing sets it). One table read.
+function Flee.lockNeeded(st)
+    if st ~= nil and st.peopleAfter then return true end
+    local zl = SandboxVars ~= nil and SandboxVars.ZombieLore or nil
+    local c = zl ~= nil and zl.Cognition or nil
+    return c == 1 or c == 4
+end
+
+-- (v0.1.93) Hiding, step by step. Returns true while the hiding place is in charge (no
+-- new flee spot), false once it is given up (st.shelter cleared). Every pass while
+-- they have one: a few table reads; on arriving indoors, the door is shut and locked
+-- once (a handful of game calls) and the far room is picked.
+local function shelterStep(body, rec, st, now, x, y, z, nearD2)
+    local sh = st.shelter
+    local name = Store.fullName(rec)
+    local safe2 = Flee.SHELTER_SAFE * Flee.SHELTER_SAFE
+    if sh.stage == "going" then
+        local sq = body:getCurrentSquare()
+        if sq ~= nil and RouteMap.roomOf(sq) ~= "out" then
+            -- indoors: shut the door behind them, lock it, and get away from it
+            local cell = getCell()
+            local a = cell:getGridSquare(sh.l.ax, sh.l.ay, z)
+            local b = cell:getGridSquare(sh.l.bx, sh.l.by, z)
+            local door = a ~= nil and b ~= nil and Walk.asDoor(a:getDoorTo(b)) or nil
+            local shut = door ~= nil and HN.tryOnce("flee.shut", Walk.closeDoor, door, body) == true
+            local wantLock = Flee.lockNeeded(st)
+            local locked = shut and wantLock and HN.tryOnce("flee.lock", Walk.lockDoor, door, body) == true
+            local how = " runs in"
+            if shut and locked then how = " runs in, shuts the door at " .. sh.ix .. "," .. sh.iy .. " behind them and locks it"
+            elseif shut and wantLock then how = " runs in and shuts the door at " .. sh.ix .. "," .. sh.iy .. " behind them (it can't be locked)"
+            elseif shut then how = " runs in and shuts the door at " .. sh.ix .. "," .. sh.iy .. " behind them"
+            else how = " runs in; the door at " .. sh.ix .. "," .. sh.iy .. " won't shut (something is in the way)" end
+            sh.shut, sh.locked = shut, locked
+            local hx, hy, room, hops = hideSpot(sh.m, RouteMap.roomOf(sq), z)
+            if hx ~= nil and hops > 0 then
+                how = how .. ", and hides in the room furthest from it"
+                Walk.go(body, rec, st, hx, hy, z, nil, nil, "flee")
+            end
+            sh.stage, sh.at = "hide", now
+            HN.log(name .. how)
+            return true
+        end
+        if nearD2 ~= nil and nearD2 < safe2 and HN.dist2(x, y, sh.ox + 0.5, sh.oy + 0.5) > nearD2 then
+            HN.log(name .. " gives up on the door at " .. sh.ox .. "," .. sh.oy .. ": a zombie is in the way")
+            st.shelter = nil
+            return false
+        end
+        if now - sh.at > Flee.SHELTER_MS or rec.goalX == nil then
+            HN.log(name .. " gives up on the door at " .. sh.ox .. "," .. sh.oy .. ": they can't get in")
+            st.shelter = nil
+            return false
+        end
+        return true
+    end
+    -- hiding: something they know of got close, and indoors (one banging on the door
+    -- from outside is not in: 2 calls, only for one that close)
+    if nearD2 ~= nil and nearD2 < safe2 and bestI ~= nil then
+        local zsq = zo[bestI] ~= nil and zo[bestI]:getCurrentSquare() or nil
+        if zsq ~= nil and zsq:getRoom() ~= nil then
+            HN.log(name .. " is found in their hiding place and flees again")
+            st.shelter = nil
+            return false
+        end
+    end
+    return true
+end
+
 -- A new body starts fresh: it knows of no zombies.
 function Flee.reset(st)
     st.zLookAt, st.zAware, st.zFaced = nil, false, nil
@@ -789,6 +978,7 @@ function Flee.reset(st)
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeBlock, st.fleeDir, st.fleePAt, st.fleeLost = nil, nil, nil, nil
     st.fzObj, st.fzX, st.fzY, st.fzAt, st.followedAt = nil, nil, nil, nil, nil
+    st.shelter = nil
     Panic.reset(st)
     Breath.reset(st)
     local k = st.zk
@@ -870,9 +1060,13 @@ function Flee.update(body, rec, st, now)
         end
         HN.dlog(Store.fullName(rec) .. " sees a zombie again")
     end
+    -- (v0.1.93) a hiding place in hand: it decides where they go, not a flee spot
+    local hiding = false
+    if st.shelter ~= nil then hiding = shelterStep(body, rec, st, now, x, y, z, best) end
     if n > 0 then
         st.calmSince = nil
         local up = pace(body, rec, st, now, want)
+        if hiding then return end
         if st.fleeing and rec.goalX ~= nil then
             local age = now - (st.fleeAt or 0)
             if cornered(body, st, now, x, y) then
@@ -896,6 +1090,19 @@ function Flee.update(body, rec, st, now)
                 " (score " .. math.floor(Flee.lastPick.score * 10 + 0.5) / 10 .. ", weighing " .. known .. " zombie(s) they know of)")
         end
         st.fleeDir = fk
+        -- (v0.1.93) outdoors: a known door they can shut behind them may beat it
+        local toHide = ""
+        local here = body:getCurrentSquare()
+        if here ~= nil and here:getRoom() == nil then
+            local sh = shelterPick(rec, x, y, z, known, Flee.lastPick.score)
+            if sh ~= nil then
+                sh.stage, sh.at = "going", now
+                st.shelter = sh
+                fx, fy = sh.ix, sh.iy
+                toHide = " (to hide inside, by the door at " .. sh.ox .. "," .. sh.oy .. ")"
+                HN.log(Store.fullName(rec) .. " runs for the door at " .. sh.ox .. "," .. sh.oy .. " to hide inside")
+            end
+        end
         if not st.fleeing then
             -- remember what it was doing (memory only). Not when they were already
             -- walking away from a sound (HN_Sound): then it is remembered already,
@@ -905,7 +1112,7 @@ function Flee.update(body, rec, st, now)
             local p = st.fleePace or 0
             if p >= 2 then how = " sprints from "
             elseif p == 1 then how = " runs from " end
-            HN.log(Store.fullName(rec) .. how .. n .. " zombie(s) toward " .. fx .. "," .. fy)
+            HN.log(Store.fullName(rec) .. how .. n .. " zombie(s) toward " .. fx .. "," .. fy .. toHide)
             st.fleeBlock, st.fleePAt = nil, nil
         end
         st.fleeing = true
@@ -926,6 +1133,14 @@ function Flee.update(body, rec, st, now)
         st.calmSince = nil
         return
     end
+    -- (v0.1.93) hiding, and banging close by (a zombie at their door): not safe yet.
+    -- What HN_Sound last heard: a few table reads.
+    if hiding and st.shelter.stage == "hide" and HN.Sound ~= nil and st.hAt ~= nil
+            and now - st.hAt <= Flee.CALM_MS and st.hWhat == HN.Sound.WHAT_ZOMBIE
+            and (st.hFelt or 99) <= Flee.HEAR_STAY then
+        st.calmSince = nil
+        return
+    end
     if st.calmSince == nil then st.calmSince = now return end
     local calmMs = Flee.CALM_MS
     if scared then calmMs = calmMs * Flee.PANIC_CALM end
@@ -940,6 +1155,10 @@ function Flee.update(body, rec, st, now)
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeBlock, st.fleeDir, st.fleePAt, st.fleeLost = nil, nil, nil, nil
     st.fzObj, st.fzX, st.fzY, st.fzAt, st.followedAt = nil, nil, nil, nil, nil
+    if st.shelter ~= nil and st.shelter.stage == "hide" then
+        HN.log(Store.fullName(rec) .. " comes out of hiding")
+    end
+    st.shelter = nil
     HN.tryOnce("flee.pace", Body.setPace, body, 0)
     if st.prevGoalX ~= nil then
         HN.log(Store.fullName(rec) .. " feels safe and goes back to " .. st.prevGoalX .. "," .. st.prevGoalY)
