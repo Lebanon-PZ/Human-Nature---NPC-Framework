@@ -200,7 +200,7 @@ Chase.TEST_DIST = 8         -- the test zombie starts this many tiles in front
 Chase.TEST_POINT_MS = 2000  -- it is pointed at the survivor this often
 Chase.TEST_MS = 12000       -- the test lasts this long
 Chase.TEST_PUSH_MS = 4000   -- not moved by then: switch to the route-finder push
-Chase.TEST_PUSH_MOVE = 0.5  -- ... "moved" means this many tiles from where it started
+Chase.TEST_PUSH_MOVE = 0.5  -- ... "moved" means this many tiles nearer the survivor's spot (v0.1.99)
 Chase.TEST_PASS = 1.5       -- it must walk this many tiles toward the spot to pass
 Chase.test = nil            -- the running test, or nil
 
@@ -302,8 +302,10 @@ function Chase.testStep(now)
         end
         return
     end
-    if not t.push and now - t.startAt >= Chase.TEST_PUSH_MS
-            and HN.dist2(t.zx, t.zy, zombie:getX(), zombie:getY()) < Chase.TEST_PUSH_MOVE * Chase.TEST_PUSH_MOVE then
+    -- (v0.1.99, Joe's run: the zombie shuffled half a tile sideways, so "moved" was
+    -- true, the push never came, and it stood idle for 12 s) "not moved" now means
+    -- "no nearer": what the test is about
+    if not t.push and now - t.startAt >= Chase.TEST_PUSH_MS and t.startD - d < Chase.TEST_PUSH_MOVE then
         t.push = true
         t.pointAt = now -- push it now, not at the next 2 s mark
         HN.log("chase test: the zombie has not moved after plain pointing; trying the route-finder push")

@@ -3580,6 +3580,16 @@ end)(); -- (the semicolon keeps Lua from reading the next "(function" as a call 
     H.expect(H.count("CHASE TEST OK: the zombie walked 3%.0 tiles toward") == 1 and H.logged("it needed the route%-finder push"),
         "then it walks: OK, and the line says the push was needed")
     H.expect(#zombieList == before, "the test zombie is removed after a FAIL too")
+    -- (v0.1.99, Joe's run) it shuffled a tile sideways but came no nearer: still pushed
+    HN.chaseTest()
+    z = testZombie()
+    seconds(1)
+    st(z).x = st(z).x + 1
+    H.clear()
+    seconds(5)
+    H.expect(st(z).vars.bPathfind == true and H.count("trying the route%-finder push") == 1,
+        "a tile sideways in 4 s, no nearer: pushed all the same")
+    seconds(8)
     -- a shambler's pace: about a tile in 5 s is enough to pass
     HN.chaseTest()
     z = testZombie()

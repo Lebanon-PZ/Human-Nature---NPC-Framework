@@ -2643,3 +2643,17 @@ Standing still costs nothing. Moving one square costs one or two door lookups. A
 **What went wrong.** Three older tests expected a door to stay open after a survivor went in. Under your new "shut going inside" rule they were the ones out of date, so they were updated. One new check ("standing still asks nothing") couldn't fail, because the fake world wasn't counting door lookups. It counts them now.
 
 **Try it.** With debug lines on, send a survivor through a shut door between two rooms: they open it, walk through and shut it. Stand right behind them when they go through and the door stays open for you.
+
+## 104. Measure the thing you mean (the chase test's push, v0.1.99)
+
+**What we built.** In your Run all checks, the chase test's zombie stood idle for all 12 seconds, and the test failed. The test has a backup: if the zombie hasn't moved after 4 seconds, it switches to a stronger "push" order. That backup never fired, because the zombie had shuffled half a tile *sideways*, and the test asked "has it moved from where it started?". Yes, it had, just not toward her. Now the test asks "has it got any nearer to her spot?":
+
+```lua
+if not t.push and now - t.startAt >= Chase.TEST_PUSH_MS and t.startD - d < Chase.TEST_PUSH_MOVE then
+```
+
+**The idea.** A number stands in for a question. "Distance from where it began" and "how much nearer it got" both measure moving, but only the second answers "is it coming?". If you pick the measure that matches the question, sideways shuffles, turns and stumbles can't fool it.
+
+**What went wrong.** The harness only ever had test zombies stand perfectly still or walk straight at the survivor, so a sideways shuffle was never tried. The new case moves the zombie a tile sideways, and it fails on the old code.
+
+**Try it.** Run all checks again. If the chase test's zombie dawdles, the console now shows "trying the route-finder push" after 4 seconds.
