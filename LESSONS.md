@@ -2422,3 +2422,36 @@ end
 **What went wrong.** My first version called a shut door in open ground a wall, so a survivor would have walked round a garden gate, or hopped the fence beside it. An old check (a lone door in a field) caught it. A gate is now "something small": the game walks up to it and the survivor opens it. And one unrelated check counted every sneeze since the tests began; a test survivor sneezing by chance in my new section broke it. It now counts from its own start.
 
 **Try it.** Turn Debug tools on. Find an L-shaped house, stand a survivor in the inside corner, and send them to the far side. Watch the console for `works out the way round` and read the squares and the milliseconds. Then try a bigger building and see how the numbers grow.
+
+## 92. One number in two places (v0.1.87)
+
+**What your log showed.** The route finder from lesson 91 worked in the game: `works out the way round ... 203 squares looked at, 6 ms`. But Leila walked round the store at night, passed 14 tiles from an open door, never saw it, went off through a gate, and turned back the other way.
+
+**The cause: two different sums for "how far can she see".** Seeing a zombie used one sum: 70 tiles by day, scaled down by the light. Seeing a door used another I wrote in lesson 89: 20 tiles times the light. By day both feel fine. At night the first gives 24 tiles and the second gives 7. So she could spot a zombie across the street but not a doorway a few steps past her nose.
+
+```lua
+local range = Sense.RANGE * (Sense.light or 1) * (Sense.weather or 1)
+if range > Know.SEE_WAY then range = Know.SEE_WAY end
+if range < Know.SEE_MIN then range = Know.SEE_MIN end
+```
+
+`Sense.RANGE`, `Sense.light` and `Sense.weather` are the same three numbers her eyes already use for zombies. Now doors use them too, with a cap of 30 tiles.
+
+**The idea: don't write the same rule twice.** When two pieces of code answer the same question ("how far can she see?"), they should read the same numbers. If each has its own copy, they drift apart, and it only shows in a case you didn't try, like night.
+
+**The rest of that walk, fixed too.**
+- *She changed her mind near the corner.* Each time she saw something new she picked a corner afresh, and the rule "furthest from where I started" then named the corner at the other end. Now the corner she is heading for is kept until she stands on it.
+- *She set off for a corner she couldn't get to.* The search said "walled in" (a fenced yard), and she went anyway by whatever way the game found. Now that corner is crossed off and the next one is taken.
+- *"Walled in" was said too soon.* The search only looked 3 tiles beyond the house. Now a failed search is tried once more, 10 tiles out.
+- *Gates.* A shut garden gate now counts as a door to open on the way, and she opens it when she gets there.
+- *An open door seen too late.* On her way to break a window, a newly seen door changed nothing. Now it makes a new plan.
+
+**What went wrong while fixing.** One function returns three values (x, y, floor) and I read the third as "no way found". The floor is 0, and in Lua **0 counts as true** (only `nil` and `false` are false). So every corner on the ground floor read as "no way". The checks caught it at once. The "no way" flag is now a fourth value of its own.
+
+```lua
+local wx, wy, _, noWay = roundCorner(body, rec, st, cx, cy)
+```
+
+**How fast is the search, really?** Your log gave real numbers: about 30 squares per millisecond (203 squares in 6 ms). So the limit came down from 3,000 squares to 1,500: at most about 50 ms for a search, and only on a walk that can't be solved.
+
+**Try it.** Same store, at night. Lock the front, leave a side door open, and send someone in from the far side. She should walk round, see the open door from well back, and go in by it. Then do it on a night with no moon and see how much closer she has to get.

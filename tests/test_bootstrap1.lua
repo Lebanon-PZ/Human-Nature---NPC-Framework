@@ -2192,8 +2192,9 @@ do
     HN.Walk.go(bM, recM, HN.RT.walkState(id), 1500, 1490, 0)
     HN.Walk.planHop(bM, recM, HN.RT.walkState(id), true)
     HN.debug = false
-    H.expect(H.count("finds no way round outside to 1500,1490 %(walled in") == 1 and O.searches == s0 + 1 and recM.viaX == nil
-        and st(bM).path[1] == 1500 and st(bM).path[2] == 1490, "walled in on all sides: a plain walk, and the search is not run twice")
+    H.expect(H.count("finds no way round outside to 1500,1490 %(walled in") == 1 and O.searches == s0 + 2 and recM.viaX == nil
+        and st(bM).path[1] == 1500 and st(bM).path[2] == 1490,
+        "walled in on all sides: looked for once more over wider ground (v0.1.87), then a plain walk, and not looked for again on this walk")
     yard(nil)
     -- a low fence in the search: hop it when the way round is long, walk round a short one
     for x = 1400, 1420 do flags[key(x, 1410, 0) .. ":HoppableN"] = true end
@@ -2210,6 +2211,182 @@ do
     H.expect(n == 2 and pts[1] == 1412 and pts[2] == 1409 and pts[3] == 1410 and pts[4] == 1407,
         "a short fence: round its end, no hop (" .. tostring(n) .. " stops, first " .. tostring(pts and pts[1]) .. "," .. tostring(pts and pts[2]) .. ")")
     for x = 1408, 1411 do flags[key(x, 1410, 0) .. ":HoppableN"] = nil end
+    recM.shut, recM.ways, recM.waysN = nil, nil, nil
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 601.5, 602.5
+    placePlayer(601, 601)
+end
+-- Seeing a door at night, a fenced-off corner, a gate (v0.1.87). Joe's log: "when going
+-- around a corner, an npc went through a gate and went the opposite way instead of
+-- seeing the open door leading to the store". A shop 1600..1609 x 1600..1605, one room:
+-- north door (locked) and north window (won't open), a south window with a shelf
+-- behind it, and a south door standing open.
+do
+    local O, W, K = HN.Outside, HN.Walk, HN.Know
+    local hRooms = {}
+    local hDef = H.java("BuildingDef", { getIDString = function() return "shop1600" end, getRooms = function() return list(hRooms) end,
+        getX = function() return 1600 end, getY = function() return 1600 end, getX2 = function() return 1610 end, getY2 = function() return 1606 end })
+    local hIso = H.java("IsoBuilding", { getDef = function() return hDef end })
+    local hrd, hiso = makeRoomDef(1601, "shop", 1600, 1600, 10, 6)
+    hRooms[1] = hrd
+    for x = 1600, 1609 do for y = 1600, 1605 do rooms[key(x, y)] = hiso; buildings[key(x, y)] = hIso end end
+    local northD = makeDoor(1604, 1600, 1604, 1599, true)
+    local northW = makeWindow(1602, 1600, 1602, 1599, true)
+    local southW = makeWindow(1602, 1605, 1602, 1606, false)
+    solids[key(1602, 1605, 0)] = true
+    local southD = makeDoor(1604, 1605, 1604, 1606, false)
+    southD.open = true
+    local hide, through = {}, false -- squares out of sight for now; through: the shop itself is no bar to sight
+    losRule = function(x0, y0, x1, y1)
+        if hide[key(x1, y1)] then return true end
+        if through then return false end
+        for i = 1, 19 do
+            local px, py = x0 + 0.5 + (x1 - x0) * i / 20, y0 + 0.5 + (y1 - y0) * i / 20
+            if px > 1600 and px < 1610 and py > 1600 and py < 1606 then return true end
+        end
+        return false
+    end
+    RM.reset()
+    RM.request(square(1601, 1601)); ticks(15)
+    local m = RM.maps["shop1600"]
+    local function known(ax, ay, bx2, by2)
+        for _, l in pairs(m.links) do
+            if l.ax == ax and l.ay == ay and l.bx == bx2 and l.by == by2 then return W.knowsWay(recM, l) end
+        end
+        return nil
+    end
+    -- how far off a doorway is seen: as far as a zombie is, in the same light
+    local light0 = HN.Sense.light
+    local function sees(dist, light)
+        recM.ways, recM.waysN = nil, nil
+        st(bM).x, st(bM).y = 1604.5, 1606.5 + dist
+        HN.Sense.light = light
+        K.lookOut(bM, recM, {}, m, false, 30)
+        HN.Sense.light = light0
+        return known(1604, 1605, 1604, 1606)
+    end
+    H.expect(sees(14, 24 / 70) == true, "a moonlit night (a zombie is seen at 24 tiles): an open door 14 tiles off is seen (v0.1.86: only to 7)")
+    H.expect(sees(14, 10 / 70) == false and sees(9, 10 / 70) == true, "a moonless night: seen at 9 tiles, not at 14 (sight is 10)")
+    H.expect(sees(25, 1) == true and sees(35, 1) == false, "by day: at 25 tiles, not at 35 (never further than " .. K.SEE_WAY .. ")")
+    -- walking round to look: the corner is kept, whatever she sees on the way
+    hide[key(1604, 1606)], hide[key(1602, 1606)] = true, true
+    placePlayer(1604, 1596)
+    HN.RT.walk[id] = nil
+    recM.shut, recM.ways, recM.waysN = nil, nil, nil
+    W.remember(recM, 1604, 1599, 1604, 1600, 0, false) -- the north door: found locked
+    W.remember(recM, 1602, 1599, 1602, 1600, 0, true)  -- the north window: won't open
+    st(bM).x, st(bM).y = 1604.5, 1598.5
+    H.clear()
+    W.go(bM, recM, HN.RT.walkState(id), 1604, 1602, 0)
+    H.expect(H.logged("walks round the building to look, by 1599,1599") and recM.viaX == 1599 and recM.viaY == 1599, "(set-up: no way in known, off to the nearest corner)")
+    st(bM).x, st(bM).y = 1599.5, 1599.5; ticks(15)
+    H.expect(recM.viaX == 1599 and recM.viaY == 1606, "(set-up: on round the west side, to the south-west corner)")
+    -- (as if the game's route had led her round onto the south side, east of that corner)
+    st(bM).x, st(bM).y = 1603.5, 1607.5
+    st(bM).fwd = { -1, 0 }
+    hide[key(1602, 1606)] = nil
+    H.clear()
+    seconds(1.2)
+    H.expect(known(1602, 1605, 1602, 1606) == true and recM.viaX == 1599 and recM.viaY == 1606 and not H.logged("by 1610,1606"),
+        "she sees a window she can't use (a shelf behind it): she keeps on to the corner she was heading for, not back the other way")
+    -- a corner there is no way to: crossed off, and the next one taken
+    local function pen(v)
+        for _, e in ipairs({ { 1610, 1606, 1609, 1606 }, { 1610, 1606, 1611, 1606 }, { 1610, 1606, 1610, 1605 }, { 1610, 1606, 1610, 1607 } }) do
+            walls[key(e[1], e[2], 0) .. ">" .. key(e[3], e[4], 0)], walls[key(e[3], e[4], 0) .. ">" .. key(e[1], e[2], 0)] = v, v
+        end
+    end
+    pen(true)
+    st(bM).x, st(bM).y = 1599.5, 1606.5
+    H.clear()
+    HN.debug = true
+    ticks(15)
+    HN.debug = false
+    H.expect(H.logged("can't walk to the corner at 1610,1606 to look from it") and not H.logged("to look, by 1610,1606"),
+        "the next corner is fenced off: she does not set off for it by whatever way the game finds")
+    H.expect(H.logged("walks round the building to look, by 1610,1599") and recM.viaX == 1599 and recM.viaY == 1599,
+        "she takes the corner after it instead, round the house the way that is open")
+    pen(nil)
+    -- on her way to break a window, she sees an open door
+    local smash0 = W.COST_SMASH
+    W.COST_SMASH = 5
+    HN.RT.walk[id] = nil
+    hide[key(1604, 1606)] = true
+    through = true
+    st(bM).x, st(bM).y = 1606.5, 1598.5
+    st(bM).fwd = { -1, 0 }
+    H.clear()
+    W.go(bM, recM, HN.RT.walkState(id), 1604, 1602, 0)
+    H.expect(H.logged("plans a way with 1 stop: window 1602,1600") and HN.RT.walkState(id).cross ~= nil and HN.RT.walkState(id).cross.smash == true,
+        "(set-up: nothing else known, and breaking in is cheap: she heads for the window she knows won't open)")
+    hide[key(1604, 1606)] = nil
+    H.clear()
+    seconds(1.2)
+    H.expect(known(1604, 1605, 1604, 1606) == true and H.logged("plans a way with 1 stop: door 1604,1605") and HN.RT.walkState(id).cross.smash ~= true,
+        "an open door comes into view on the way: she goes for the door, and breaks nothing")
+    W.COST_SMASH = smash0
+    through = false
+    W.go(bM, recM, HN.RT.walkState(id), 1606, 1598, 0) -- (stop)
+    losRule = nil
+    solids[key(1602, 1605, 0)] = nil
+    unset(1604, 1600, 1604, 1599); unset(1602, 1600, 1602, 1599); unset(1602, 1605, 1602, 1606); unset(1604, 1605, 1604, 1606)
+    for x = 1600, 1609 do for y = 1600, 1605 do rooms[key(x, y)] = nil; buildings[key(x, y)] = nil end end
+    -- A long garden wall between her and the goal, its gate five tiles along and shut.
+    for y = 1680, 1720 do if y ~= 1705 then wall(1700, y, 1701, y) end end
+    local gate = makeDoor(1700, 1705, 1701, 1705, false)
+    H.expect(O.find(0, 1698, 1700, 1703, 1700, 1695, 1690, 1707, 1711, 4, nil) == nil and O.why == "walled in",
+        "a shut gate is no way through when gates are not counted")
+    local pts, n = O.find(0, 1698, 1700, 1703, 1700, 1695, 1690, 1707, 1711, 4, 2)
+    H.expect(n == 3 and pts[1] == 1700 and pts[2] == 1705 and pts[3] == 1701 and pts[4] == 1705 and pts[5] == 1703 and pts[6] == 1700,
+        "counted as a door to open, it is the way: up to the gate, through it, on")
+    placePlayer(1698, 1702)
+    HN.RT.walk[id] = nil
+    recM.shut, recM.ways, recM.waysN = nil, nil, nil
+    st(bM).x, st(bM).y = 1698.5, 1700.5
+    st(bM).fwd = nil
+    H.clear()
+    local s0 = O.searches
+    HN.debug = true
+    W.go(bM, recM, HN.RT.walkState(id), 1703, 1700, 0)
+    HN.debug = false
+    H.expect(O.searches == s0 + 2 and H.logged("works out the way round to 1703,1700: 2 corner") and recM.viaX == 1700 and recM.viaY == 1705,
+        "the gate lies outside the first look (3 tiles): found on the second, wider one; she heads for the gate")
+    local opened0 = count("openDoor")
+    st(bM).x, st(bM).y = 1700.5, 1703.5; ticks(15)
+    H.expect(count("openDoor") == opened0 and not gate.open, "(walking along the wall: nothing to open yet)")
+    st(bM).x, st(bM).y = 1700.5, 1705.5; ticks(30)
+    H.expect(gate.open and count("openDoor") == opened0 + 1 and recM.viaX == 1701 and recM.viaY == 1705, "at the gate she opens it and steps through")
+    st(bM).x, st(bM).y = 1701.5, 1705.5; ticks(15)
+    H.expect(recM.viaX == nil and st(bM).path[1] == 1703 and st(bM).path[2] == 1700, "through the gate: straight on to the goal")
+    st(bM).x, st(bM).y = 1703.5, 1700.5; ticks(15)
+    H.expect(H.logged("arrived at 1703,1700") and not H.logged("is stuck"), "and arrives")
+    unset(1700, 1705, 1701, 1705)
+    for y = 1680, 1720 do walls[key(1700, y, 0) .. ">" .. key(1701, y, 0)], walls[key(1701, y, 0) .. ">" .. key(1700, y, 0)] = nil, nil end
+    -- A gate that leads away from the goal: a pen 1750..1752 x 1750..1752, walled all
+    -- round, its only gate in the north side; the goal lies to the south.
+    local function penWalls(v)
+        for c = 1750, 1752 do
+            for _, e in ipairs({ { c, 1750, c, 1749 }, { c, 1752, c, 1753 }, { 1750, c, 1749, c }, { 1752, c, 1753, c } }) do
+                if not (e[1] == 1751 and e[2] == 1750 and e[4] == 1749) then
+                    walls[key(e[1], e[2], 0) .. ">" .. key(e[3], e[4], 0)], walls[key(e[3], e[4], 0) .. ">" .. key(e[1], e[2], 0)] = v, v
+                end
+            end
+        end
+    end
+    penWalls(true)
+    local penGate = makeDoor(1751, 1750, 1751, 1749, false)
+    placePlayer(1751, 1746)
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 1751.5, 1751.5
+    H.clear()
+    W.go(bM, recM, HN.RT.walkState(id), 1751, 1757, 0)
+    H.expect(recM.viaX == 1751 and recM.viaY == 1750, "(set-up: in a pen, the goal behind its back wall: first to the gate in the front)")
+    opened0 = count("openDoor")
+    st(bM).x, st(bM).y = 1751.5, 1750.5; ticks(30)
+    H.expect(penGate.open and count("openDoor") == opened0 + 1 and recM.viaX == 1751 and recM.viaY == 1749,
+        "the gate leads away from the goal: she opens it all the same, it is on her way round")
+    W.go(bM, recM, HN.RT.walkState(id), 1751, 1750, 0) -- (stop)
+    unset(1751, 1750, 1751, 1749)
+    penWalls(nil)
     recM.shut, recM.ways, recM.waysN = nil, nil, nil
     HN.RT.walk[id] = nil
     st(bM).x, st(bM).y = 601.5, 602.5

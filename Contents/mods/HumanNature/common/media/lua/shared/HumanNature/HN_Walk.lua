@@ -637,6 +637,32 @@ local function openDoorsAhead(body, rec, st)
     end
 end
 
+-- (v0.1.87) On a walk round a building or round to look, the way may lead through a
+-- garden gate (Outside.find counts a shut gate as a door to open). Open one that is
+-- right in front of the body, toward (tx, ty): a shut door with open ground on both
+-- sides, on one of the 4 squares next to it that is nearer the stop. Doors of the
+-- building itself are left alone: walking along a wall is no reason to open them.
+-- Call rate: brain passes (~4/s) for a survivor on such a leg: 4 squares, and a door
+-- lookup for those of them that are nearer the stop and outside.
+local GX, GY = { 1, -1, 0, 0 }, { 0, 0, 1, -1 }
+local function openGateAhead(body, rec, st, tx, ty)
+    local cur = body:getCurrentSquare()
+    if cur == nil or cur:getRoom() ~= nil then return end
+    local cell = getCell()
+    local cx, cy, cz = cur:getX(), cur:getY(), cur:getZ()
+    local here = HN.dist2(cx, cy, tx, ty)
+    for d = 1, 4 do
+        local nx, ny = cx + GX[d], cy + GY[d]
+        if HN.dist2(nx, ny, tx, ty) < here then
+            local nb = cell:getGridSquare(nx, ny, cz)
+            if nb ~= nil and nb:getRoom() == nil then
+                local door = closedDoorBetween(cur, nb)
+                if door ~= nil then tryOpen(door, "door", body, rec, st, nx, ny, true, nil, cx, cy) end
+            end
+        end
+    end
+end
+
 -- Climb states, and the variable that holds how the climb is going.
 local CLIMBS = { ClimbOverFenceState = "ClimbFenceOutcome", ClimbThroughWindowState = "ClimbWindowOutcome" }
 
@@ -787,6 +813,8 @@ function Walk.step(body, rec, st)
             -- round a building: the next corner, or on to the door
             if d.round then HN.tryOnce("walk.roundVia", roundVia, body, rec, st) end
             HN.tryOnce("walk.path", issuePath, body, rec, st)
+        elseif d.round then
+            HN.tryOnce("walk.gate", openGateAhead, body, rec, st, tx, ty)
         end
         return "walking"
     end
@@ -847,6 +875,8 @@ function Walk.step(body, rec, st)
             if st.smash == nil then HN.tryOnce("walk.doors", openDoorsAhead, body, rec, st) end
             resetProgress(st) -- second leg starts with a clean slate
             if st.smash == nil then HN.tryOnce("walk.path", issuePath, body, rec, st) end
+        elseif st.round or st.explore then
+            HN.tryOnce("walk.gate", openGateAhead, body, rec, st, rec.viaX, rec.viaY)
         end
         return "walking"
     end
@@ -1348,7 +1378,8 @@ local function openGround(cell, x, y, z)
 end
 
 -- The first stop on the way round to square (gx, gy), or nil when the straight walk is
--- open or there is no way round. Returns the stop's x, y and the floor.
+-- open or there is no way round. Returns the stop's x, y and the floor; a fourth value
+-- of true (after three nils) says a way was looked for and there is none.
 local function roundCorner(body, rec, st, gx, gy)
     if st.noRound then return nil end
     local z = math.floor(body:getZ())
@@ -1369,7 +1400,7 @@ local function roundCorner(body, rec, st, gx, gy)
     if math.abs(dx) > Outside.MAX_SPAN or math.abs(dy) > Outside.MAX_SPAN then return nil end
     -- (asked for this same walk already and there was no way: not looked for again)
     local no = st.outNo
-    if no ~= nil and no.gx == gx and no.gy == gy and no.sx == sx and no.sy == sy then return nil end
+    if no ~= nil and no.gx == gx and no.gy == gy and no.sx == sx and no.sy == sy then return nil, nil, nil, true end
     -- (under its own guard: a fault in here must not switch off all planning)
     local kind, hx, hy = HN.tryOnce("walk.outside", Outside.line, z, sx, sy, gx, gy)
     if kind == nil or kind < 2 then return nil end
@@ -1394,17 +1425,26 @@ local function roundCorner(body, rec, st, gx, gy)
     local fence = Walk.COST_FENCE
     if st.fleeing then fence = fence / 2 end
     local t0 = getTimestampMs()
-    local pts, n = HN.tryOnce("walk.outside", Outside.find, z, sx, sy, gx, gy, x0, y0, x2, y2, fence)
+    local pts, n = HN.tryOnce("walk.outside", Outside.find, z, sx, sy, gx, gy, x0, y0, x2, y2, fence, Walk.COST_DOOR)
+    local looked = Outside.looked
+    if pts == nil and Outside.why == "walled in" then
+        -- (v0.1.87, Joe's log: a fenced yard beside the house, its gate more than 3
+        -- tiles out, read as "walled in") once more over a wider piece of ground
+        local w = Outside.MARGIN_WIDE - Outside.MARGIN
+        pts, n = HN.tryOnce("walk.outside", Outside.find, z, sx, sy, gx, gy, x0 - w, y0 - w, x2 + w, y2 + w, fence, Walk.COST_DOOR)
+        looked = looked + Outside.looked
+    end
     local ms = getTimestampMs() - t0
-    if pts == nil or n < 2 then
+    if pts == nil then
         st.outNo = { gx = gx, gy = gy, sx = sx, sy = sy }
         HN.dlog(Store.fullName(rec) .. " finds no way round outside to " .. gx .. "," .. gy .. " (" .. tostring(Outside.why) ..
-            "; " .. Outside.looked .. " squares looked at, " .. ms .. " ms)")
-        return nil
+            "; " .. looked .. " squares looked at, " .. ms .. " ms)")
+        return nil, nil, nil, true
     end
+    if n < 2 then return nil end
     st.out = { gx = gx, gy = gy, z = z, pts = pts, n = n, i = 1 }
     HN.dlog(Store.fullName(rec) .. " works out the way round to " .. gx .. "," .. gy .. ": " .. (n - 1) .. " corner(s), " ..
-        Outside.looked .. " squares looked at, " .. ms .. " ms")
+        looked .. " squares looked at, " .. ms .. " ms")
     return pts[1], pts[2], z
 end
 
@@ -1458,23 +1498,31 @@ local function exploreNext(body, rec, st, m, smashExtra)
     if st.noExplore or m.bx0 == nil then return false end
     local x0, y0, x2, y2 = m.bx0, m.by0, m.bx2, m.by2
     local bx, by, z = body:getX(), body:getY(), math.floor(body:getZ())
-    -- (v0.1.86) Still on the way to the corner picked last time: a stop on the way
-    -- round to it was reached (an odd-shaped house), so on to the next stop.
-    local go = st.lapGo
-    if go ~= nil and go.m == m and not (go.x == math.floor(bx) and go.y == math.floor(by)) then
-        local wx, wy = roundCorner(body, rec, st, go.x, go.y)
-        if wx == nil then wx, wy = go.x, go.y end
+    local function setOff(wx, wy)
         rec.viaX, rec.viaY, rec.viaZ = wx, wy, z
         st.cross = nil
-        st.farLeg = true
-        st.planned = true
+        st.farLeg = true   -- "there" means standing on that square
+        st.planned = true  -- so the plan is made again on reaching it
         st.explore = true
         st.leaving, st.leavingFrom, st.leavingL = nil, nil, nil
         st.nearX, st.nearY = nil, nil
-        return true
+    end
+    -- (v0.1.86) Still on the way to the corner picked last time: a stop on the way
+    -- round to it was reached (an odd-shaped house), so on to the next stop.
+    -- (v0.1.87, Joe's log: five tiles short of a corner she saw something she could
+    -- not use, picked afresh, and turned round for the corner at the other end) The
+    -- corner is kept until she stands on it, whatever she sees on the way.
+    local go = st.lapGo
+    if go ~= nil and go.m == m and not (go.x == math.floor(bx) and go.y == math.floor(by)) then
+        local wx, wy, _, noWay = roundCorner(body, rec, st, go.x, go.y)
+        if not noWay then
+            if wx == nil then wx, wy = go.x, go.y end
+            setOff(wx, wy)
+            return true
+        end
+        -- (no way to it from here after all: another corner, below)
     end
     st.lapGo = nil
-    if (st.lapN or 0) >= 4 then return false end
     -- (v0.1.86) Standing inside the box round the rooms (the nook of an L-shaped
     -- house) used to mean no looking round at all. Now any corner may be picked from
     -- there, and the walk to it is worked out over open ground.
@@ -1495,52 +1543,62 @@ local function exploreNext(body, rec, st, m, smashExtra)
     -- side they have already seen.
     local first = st.lapX == nil
     if first then st.lapX, st.lapY = bx, by end
-    local best, bc, cx, cy = nil, nil, nil, nil
-    for c = 1, 4 do
-        local sx, sy = -1, -1
-        if c == 2 or c == 3 then sx = 1 end
-        if c >= 3 then sy = 1 end
-        local px, py = x0 - 1, y0 - 1
-        if sx > 0 then px = x2 end
-        if sy > 0 then py = y2 end
-        local ok = false
-        for out = 0, 2 do
-            if openGround(cell, px + sx * out, py + sy * out, z) then
-                px, py, ok = px + sx * out, py + sy * out, true
-                break
+    -- (v0.1.87, Joe's log: the corner she picked lay behind a fenced yard; she set
+    -- off for it anyway by the game's route, through a gate and away from the house)
+    -- A corner there is no way to over open ground is crossed off, and the next
+    -- best one is taken: at most four tries, one for each corner.
+    for _ = 1, 4 do
+        if (st.lapN or 0) >= 4 then return false end
+        local best, bc, cx, cy = nil, nil, nil, nil
+        local best2, bc2, cx2, cy2 = nil, nil, nil, nil -- (a corner with the house in the straight line to it)
+        for c = 1, 4 do
+            local sx, sy = -1, -1
+            if c == 2 or c == 3 then sx = 1 end
+            if c >= 3 then sy = 1 end
+            local px, py = x0 - 1, y0 - 1
+            if sx > 0 then px = x2 end
+            if sy > 0 then py = y2 end
+            local ok = false
+            for out = 0, 2 do
+                if openGround(cell, px + sx * out, py + sy * out, z) then
+                    px, py, ok = px + sx * out, py + sy * out, true
+                    break
+                end
+            end
+            if ok and px == sqx and py == sqy and not st.lap[c] then
+                st.lap[c] = true -- standing on it: looked from here already
+                st.lapN = (st.lapN or 0) + 1
+            end
+            if ok and not st.lap[c] then
+                local d2
+                if first then d2 = -HN.dist2(bx, by, px + 0.5, py + 0.5)
+                else d2 = HN.dist2(st.lapX, st.lapY, px + 0.5, py + 0.5) end
+                if inBox or not hitsBox(bx, by, px + 0.5, py + 0.5, x0 + e, y0 + e, x2 - e, y2 - e) then
+                    if best == nil or d2 > best then best, bc, cx, cy = d2, c, px, py end
+                elseif best2 == nil or d2 > best2 then
+                    best2, bc2, cx2, cy2 = d2, c, px, py
+                end
             end
         end
-        if ok and px == sqx and py == sqy and not st.lap[c] then
-            st.lap[c] = true -- standing on it: looked from here already
-            st.lapN = (st.lapN or 0) + 1
+        -- (v0.1.87) none left along a side she stands on: one on the far side of the
+        -- house then, walked to round the house
+        if bc == nil then bc, cx, cy = bc2, cx2, cy2 end
+        if bc == nil then return false end
+        st.lap[bc] = true
+        st.lapN = (st.lapN or 0) + 1
+        st.lapTo = bc
+        -- the first stop on the way to that corner, when a wall stands in the straight line
+        local wx, wy, _, noWay = roundCorner(body, rec, st, cx, cy)
+        if not noWay then
+            if wx == nil then wx, wy = cx, cy end
+            st.lapGo = { x = cx, y = cy, m = m }
+            setOff(wx, wy)
+            HN.log(Store.fullName(rec) .. " knows no way in and walks round the building to look, by " .. cx .. "," .. cy)
+            return true
         end
-        if ok and not st.lap[c] and (inBox or not hitsBox(bx, by, px + 0.5, py + 0.5, x0 + e, y0 + e, x2 - e, y2 - e)) then
-            local d2
-            if first then d2 = -HN.dist2(bx, by, px + 0.5, py + 0.5)
-            else d2 = HN.dist2(st.lapX, st.lapY, px + 0.5, py + 0.5) end
-            if best == nil or d2 > best then best, bc, cx, cy = d2, c, px, py end
-        end
+        HN.dlog(Store.fullName(rec) .. " can't walk to the corner at " .. cx .. "," .. cy .. " to look from it")
     end
-    if bc == nil then return false end
-    st.lap[bc] = true
-    st.lapN = (st.lapN or 0) + 1
-    st.lapTo = bc
-    -- the first stop on the way to that corner, when a wall stands in the straight line
-    local wx, wy = roundCorner(body, rec, st, cx, cy)
-    if wx ~= nil then
-        st.lapGo = { x = cx, y = cy, m = m }
-    else
-        wx, wy = cx, cy
-    end
-    rec.viaX, rec.viaY, rec.viaZ = wx, wy, z
-    st.cross = nil
-    st.farLeg = true   -- "there" means standing on the corner square
-    st.planned = true  -- so the plan is made again on reaching it
-    st.explore = true
-    st.leaving, st.leavingFrom, st.leavingL = nil, nil, nil
-    st.nearX, st.nearY = nil, nil
-    HN.log(Store.fullName(rec) .. " knows no way in and walks round the building to look, by " .. cx .. "," .. cy)
-    return true
+    return false
 end
 
 -- Once a second while walking (Walk.progress), only while st.lookM is set: what of that
@@ -1551,14 +1609,19 @@ local function glance(body, rec, st)
     if bsq == nil or bsq:getBuilding() ~= nil then return end
     local learned, more = Know.lookOut(body, rec, st, st.lookM, true, Know.LOOK_GLANCE)
     if not more then st.lookM = nil end
-    if learned > 0 and st.explore and rec.goalX ~= nil then
-        if st.lapTo ~= nil and st.lap ~= nil and st.lap[st.lapTo] then
-            st.lap[st.lapTo] = nil -- (not reached: it can still be walked to later)
-            st.lapN = st.lapN - 1
-        end
-        st.lapGo = nil
+    -- (v0.1.87, Joe's log: on her way round to break a window she walked past an open
+    -- door) Seeing a new way in also counts while on the way to break in, or to a way
+    -- she was only guessing at: the plan is made afresh with what she knows now.
+    local p = st.route
+    local lastResort = p ~= nil and (p.smash or p.any) and st.smash == nil
+    if learned > 0 and rec.goalX ~= nil and (st.explore or lastResort) then
+        -- (the corner she was heading for stays hers: exploreNext goes on to it if
+        -- what she saw is no use)
+        if lastResort then st.route = nil end
         rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil
         st.farLeg = nil
+        st.detour = nil
+        st.cross = nil
         Walk.planHop(body, rec, st, true)
         return true
     end

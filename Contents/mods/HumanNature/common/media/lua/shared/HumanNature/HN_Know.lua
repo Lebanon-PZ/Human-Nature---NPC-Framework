@@ -100,8 +100,9 @@ end
 --    quarter is dropped. Each survivor's own, saved with them.
 --  * Learned by: standing in the room it belongs to (learnRoom: on entering a room,
 --    its ways out); trying it or stepping through it; and seeing it from outside
---    (lookOut): within Know.SEE_WAY tiles by day, less in the dark (the light figure
---    HN_Sense already reads), with a clear line to the square in front of it.
+--    (lookOut): as far as they see a zombie in this light, at most Know.SEE_WAY tiles
+--    (v0.1.87; the light and weather figures HN_Sense already reads), with a clear
+--    line to the square in front of it.
 --  * Two kinds of look. Turning to look (a plan is being made and they stand
 --    outside): every side, up to Know.LOOK_TURN line checks. A glance while walking
 --    (Walk.progress, once a second, only outside and only while the building they
@@ -117,7 +118,14 @@ end
 -- facing reads and at most 4 line checks a second for one walking survivor, switched
 -- off as soon as they know every way into that building.
 Know.WAYS_MAX = 200
-Know.SEE_WAY = 20
+-- (v0.1.87, Joe's log: at night a survivor walked past an open shop door 14 tiles off
+-- and never saw it) The distance was 20 tiles times the light figure, which at night
+-- came to about 7 tiles, while the same survivor spots a zombie at 24 in that light.
+-- A doorway is no harder to see than a person, so it now uses the same sum as their
+-- sight of zombies and people (HN_Sense: 70 tiles by day, 10 on a moonless night, more
+-- by moonlight, less in fog and rain), capped at Know.SEE_WAY.
+Know.SEE_WAY = 30
+Know.SEE_MIN = 4
 Know.LOOK_TURN = 12
 Know.LOOK_GLANCE = 4
 
@@ -189,8 +197,9 @@ local function lookOut(body, rec, st, m, cone, budget)
     local n = list ~= nil and #list or 0
     if n == 0 then return 0, false end
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
-    local range = Know.SEE_WAY * (Sense.light or 1)
-    if range < 4 then range = 4 end
+    local range = Sense.RANGE * (Sense.light or 1) * (Sense.weather or 1)
+    if range > Know.SEE_WAY then range = Know.SEE_WAY end
+    if range < Know.SEE_MIN then range = Know.SEE_MIN end
     local fx, fy, Flee = nil, nil, nil
     if cone then
         Flee = require "HumanNature/HN_Flee" -- (HN_Flee requires this file: looked up at call time)

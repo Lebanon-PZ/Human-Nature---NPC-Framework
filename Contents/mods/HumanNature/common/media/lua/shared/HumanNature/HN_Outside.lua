@@ -28,8 +28,8 @@
 --    something small in the way (a tree, a low fence, a bin: left to the game),
 --    2 = a wall, a room or a shut door (the game's route can't be trusted).
 --  * Outside.find: the shortest walk between two squares that stays on open ground
---    (no room, nothing solid, no wall or shut door crossed; a low fence may be hopped
---    at a price). It comes back as a short list of stops, each in a straight open
+--    (no room, nothing solid, no wall crossed; a low fence may be hopped at a price,
+--    and from v0.1.87 a shut garden gate opened at a price). It comes back as a short list of stops, each in a straight open
 --    line from the one before: the corners to walk by.
 --
 -- Call rate: nothing here runs by itself. HN_Walk asks when a walk is planned with
@@ -47,8 +47,9 @@ local Outside = {}
 HN.Outside = Outside
 
 Outside.MARGIN = 3        -- tiles of open ground looked at beyond the building's box
+Outside.MARGIN_WIDE = 10  -- and on a second try, when the first found the place walled in (v0.1.87)
 Outside.MAX_SPAN = 80     -- a walk or a building wider than this is left to the game
-Outside.MAX_SQUARES = 3000 -- squares looked at in one search before giving up
+Outside.MAX_SQUARES = 1500 -- squares looked at in one search before giving up (about 30 squares a millisecond, Joe's log)
 Outside.searches = 0      -- searches run this session (for the tests and the log)
 Outside.looked = 0        -- squares looked at by the last search
 Outside.why = ""          -- why the last search found nothing
@@ -59,14 +60,16 @@ local SQRT2 = 1.4142
 local CELL, Z, OX, OY, W, H = nil, 0, 0, 0, 0, 0
 local open, hard, sqs, eN, eW = {}, {}, {}, {}, {}
 local FENCE = false   -- what hopping a low fence adds, or false: fences are walls
+local GATE = false    -- what opening a shut gate adds, or false: a shut gate is not crossed
 local looked = 0
 local kind = 0        -- why the last step was refused: 1 something small, 2 a wall or a room
 local hitX, hitY = nil, nil
 
-local function begin(z, x0, y0, x2, y2, fence)
+local function begin(z, x0, y0, x2, y2, fence, gate)
     CELL, Z, OX, OY, W, H = getCell(), z, x0, y0, x2 - x0, y2 - y0
     open, hard, sqs, eN, eW = {}, {}, {}, {}, {}
     FENCE = fence or false
+    GATE = gate or false
     looked = 0
 end
 
@@ -96,7 +99,10 @@ local function edgeN(i)
     if e == nil then
         local a = sqs[i]
         if a:has(IsoFlagType.HoppableN) then e = FENCE
-        elseif a:isBlockedTo(sqs[i - W]) then e = false
+        elseif a:isBlockedTo(sqs[i - W]) then
+            e = false
+            -- (a shut door with open ground on both sides: a garden gate)
+            if GATE and a:getDoorTo(sqs[i - W]) ~= nil then e = GATE end
         else e = 0 end
         eN[i] = e
     end
@@ -108,7 +114,9 @@ local function edgeW(i)
     if e == nil then
         local a = sqs[i]
         if a:has(IsoFlagType.HoppableW) then e = FENCE
-        elseif a:isBlockedTo(sqs[i - 1]) then e = false
+        elseif a:isBlockedTo(sqs[i - 1]) then
+            e = false
+            if GATE and a:getDoorTo(sqs[i - 1]) ~= nil then e = GATE end
         else e = 0 end
         eW[i] = e
     end
@@ -263,17 +271,19 @@ local DY = { 0, 0, 1, -1, 1, -1, 1, -1 }
 
 -- The shortest walk over open ground from (sx, sy) to (gx, gy) on floor z, looking
 -- only inside the box x0..x2-1, y0..y2-1. fence: what hopping a low fence adds in
--- tiles (nil: fences are not crossed). Returns the stops as a flat list
+-- tiles (nil: fences are not crossed). gate: what opening a shut garden gate adds
+-- (nil: not crossed); the squares on both sides of one come back as stops, so the
+-- walker stands at it and opens it. Returns the stops as a flat list
 -- { x1, y1, x2, y2, ... } and how many there are; the last stop is (gx, gy) itself.
 -- nil when there is no way (Outside.why says why).
-function Outside.find(z, sx, sy, gx, gy, x0, y0, x2, y2, fence)
+function Outside.find(z, sx, sy, gx, gy, x0, y0, x2, y2, fence, gate)
     Outside.searches = Outside.searches + 1
     Outside.looked, Outside.why = 0, ""
     if x2 - x0 > Outside.MAX_SPAN or y2 - y0 > Outside.MAX_SPAN then
         Outside.why = "too far"
         return nil
     end
-    begin(z, x0, y0, x2, y2, fence)
+    begin(z, x0, y0, x2, y2, fence, gate)
     local si = (sy - OY) * W + (sx - OX) + 1
     local gi = (gy - OY) * W + (gx - OX) + 1
     sqAt(si, sx, sy)
