@@ -8313,6 +8313,7 @@ local function section40()
         F.scan(); F.update(body, who, state, t)
     end
     H.expect(F.HIDE_BONUS == 5 and F.HIDE_TRIES == 2 and F.LOST_MS == 3000 and F.LOST_FAR == 6, "losing-them numbers match the plan")
+    H.expect(F.FOLLOW_STEP == 0.5 and F.FOLLOW_GAP_MS == 1000 and F.FOLLOW_MS == 4000 and F.SEEN_MS == 1500, "being-followed numbers match the plan")
 
     -- a spot out of the zombie's sight wins over the straight-away one
     clearZombies()
@@ -8375,6 +8376,72 @@ local function section40()
     for i = 1, 5 do pass(d, D, T + 200000 + i * 1000, {}) end
     sightBlocked = false
     H.expect(d.fleeing == true and d.fleeLost == nil and not H.logged("has lost sight"), "last seen 3 tiles off: not called lost, however long unseen")
+    -- (v0.1.89 fix, Joe's test: "just walking away") followed: the zombie they see keeps
+    -- coming their way, so they run; a zombie standing still or going away: a walk
+    clearZombies()
+    local zf = makeZombie(50.5, 44.5, 0)
+    local f = { zRoundAt = math.huge }
+    local Fo = { id = "f", first = "Fay", last = "Followed" }
+    H.clear()
+    pass(f, Fo, T + 300000, { { 50.5, 44.5 } })
+    H.expect(f.fleeing == true and (f.fleePace or 0) == 0, "a zombie 6 tiles off: they walk away")
+    pass(f, Fo, T + 301000, { { 50.5, 44.5 } })
+    pass(f, Fo, T + 302000, { { 50.5, 44.5 } })
+    H.expect(f.followedAt == nil and (f.fleePace or 0) == 0, "it stands still: still a walk")
+    st(zf).y = 45.2
+    pass(f, Fo, T + 303000, { { 50.5, 45.2 } })
+    H.expect(f.followedAt ~= nil and f.fleePace == 1 and V.HNRun == true, "it came 0.7 tiles their way in a second: following, they run")
+    H.expect(H.count("Fay Followed sees the zombies following and runs") == 1, "said once")
+    st(zf).y = 45.9
+    pass(f, Fo, T + 304000, { { 50.5, 45.9 } })
+    H.expect(H.count("sees the zombies following") == 1, "still following: not said again")
+    -- it stops coming (and stands 10 tiles off): the run lasts 4 s more, then eases off
+    st(zf).y = 40.5
+    for i = 1, 8 do pass(f, Fo, T + 304000 + i * 1000, { { 50.5, 40.5 } }) end
+    H.expect(f.fleePace == 0, "it stopped following: back to a walk after a while")
+    -- small steps add up: 0.3 tiles each half second is 0.6 over a second
+    local h2 = { zRoundAt = math.huge }
+    local Hs = { id = "h2", first = "Hy", last = "Slow" }
+    st(zf).y = 44.5
+    pass(h2, Hs, T + 500000, { { 50.5, 44.5 } })
+    st(zf).y = 44.8
+    pass(h2, Hs, T + 500500, { { 50.5, 44.8 } })
+    st(zf).y = 45.1
+    pass(h2, Hs, T + 501000, { { 50.5, 45.1 } })
+    st(zf).y = 45.4
+    pass(h2, Hs, T + 501500, { { 50.5, 45.4 } })
+    H.expect(h2.followedAt ~= nil, "slow but steady (0.3 tiles a half second): following")
+    -- out of sight, it can't be watched: a zombie coming behind a wall is not "seen following"
+    local u2 = { zRoundAt = math.huge }
+    local Un = { id = "u2", first = "Una", last = "Unseen" }
+    st(zf).y = 44.5
+    pass(u2, Un, T + 600000, { { 50.5, 44.5 } })
+    sightBlocked = true
+    st(zf).y = 45.3
+    F.scan(); F.update(body, Un, u2, T + 601600)
+    st(zf).y = 46.1
+    F.scan(); F.update(body, Un, u2, T + 602600)
+    sightBlocked = false
+    H.expect(u2.followedAt == nil, "a zombie they can't see coming is not seen following")
+    -- going away is not following
+    local g2 = { zRoundAt = math.huge }
+    local Ga = { id = "g2", first = "Gus", last = "Away" }
+    st(zf).y = 45.5
+    pass(g2, Ga, T + 400000, { { 50.5, 45.5 } })
+    st(zf).y = 44.5
+    pass(g2, Ga, T + 401000, { { 50.5, 44.5 } })
+    st(zf).y = 43.5
+    pass(g2, Ga, T + 402000, { { 50.5, 43.5 } })
+    H.expect(g2.followedAt == nil, "a zombie walking away from them is not following")
+    -- lost them while followed a moment ago: the quiet walk wins
+    st(zf).y = 41
+    pass(f, Fo, T + 320000, { { 50.5, 41 } })
+    st(zf).y = 42
+    pass(f, Fo, T + 321100, { { 50.5, 42 } })
+    sightBlocked = true
+    for i = 1, 4 do pass(f, Fo, T + 321100 + i * 1000, {}) end
+    sightBlocked = false
+    H.expect(f.fleeLost ~= nil and f.fleePace == 0 and f.quiet == true, "out of sight: a quiet walk, even just after being followed")
     -- calm again: nothing left over
     clearZombies()
     sightBlocked = true

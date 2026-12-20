@@ -71,6 +71,12 @@
 --    spot), and go on to the spot. Seeing one again ends it: the pace comes back up.
 --    What a survivor knows decides this, not what the zombies know (knowledge from
 --    sight): a zombie they can't see is one they hope can't see them.
+--  * Followed (v0.1.89 fix, Joe's test: she walked off, the zombies followed, and she
+--    walked off again at every stop): while fleeing, the nearest zombie they can see
+--    (seen or felt in the last 1.5 s) is watched; if it came Flee.FOLLOW_STEP tiles or
+--    more their way over a second or more, it is following them, and for the next
+--    Flee.FOLLOW_MS they go at least at a run, to get out of its sight. Breath still
+--    caps the pace. Losing them ends the run.
 --  * Cornered: fleeing but not a tile further after 3 s (wall, fence, dead end).
 --    That direction and the two next to it are left out for Flee.BLOCK_MS, so the
 --    next pick goes another way, however many tries it takes. (Before v0.1.88: to one
@@ -168,6 +174,11 @@ Flee.HIDE_BONUS = 5       -- a spot the nearest known zombie can't see is worth 
 Flee.HIDE_TRIES = 2       -- ... asked of this many spots per pick (one line check each)
 Flee.LOST_MS = 3000       -- fleeing, no zombie seen or felt this long: they have lost them ...
 Flee.LOST_FAR = 6         -- ... if the nearest place they last saw one is this far off
+-- Being followed (v0.1.89 fix, Joe's test: "just walking away"). Ours.
+Flee.FOLLOW_STEP = 0.5    -- the nearest zombie, in sight, came this many tiles their way ...
+Flee.FOLLOW_GAP_MS = 1000 -- ... measured over at least this long: it is following them
+Flee.FOLLOW_MS = 4000     -- followed this recently: at least a run (until they lose it)
+Flee.SEEN_MS = 1500       -- "in sight": seen or felt this recently
                           -- (one that was right behind them may be right round the corner)
 -- (v0.1.88, Joe: "eventually fighting is an option, but combat isn't built yet") The
 -- one place where a cornered survivor may choose to stand and fight instead of trying
@@ -190,6 +201,7 @@ local lookTurn = 0        -- hands out odd and even starts (staggering)
 -- Reused: the nearest zombies picked for one look.
 local candI, candD, candE = {}, {}, {}
 local openX, openY = 0, 0 -- from the last threat check: toward the sides with no zombie
+local bestI = nil         -- from the last threat check: the nearest known zombie's place in the scan
 Flee.count = function() return zn end
 -- The last scan, for HN_Chase: how many, then x, y, floor and the zombie itself.
 -- Read only, and only until the next scan.
@@ -480,6 +492,7 @@ local function threats(st, now, x, y, z, radius)
     local lim2 = calm2 -- how far out zombies are looked at: the larger of the two radii
     if r2 > lim2 then lim2 = r2 end
     local n, ax, ay, near, best = 0, 0, 0, 0, nil
+    bestI = nil
     local qe, qw, qs, qn = 0, 0, 0, 0
     for i = 1, zn do
         if zz[i] == z then
@@ -487,7 +500,7 @@ local function threats(st, now, x, y, z, radius)
             local d2 = dx * dx + dy * dy
             if d2 <= lim2 and Flee.knows(st, now, zx[i], zy[i], d2, Flee.MEMORY_MS) then
                 if d2 <= calm2 then near = near + 1 end
-                if best == nil or d2 < best then best = d2 end
+                if best == nil or d2 < best then best, bestI = d2, i end
                 if d2 <= side2 then
                     if dx * dx >= dy * dy then
                         if dx < 0 then qe = 1 else qw = 1 end
@@ -775,6 +788,7 @@ function Flee.reset(st)
     st.zRoundAt, st.zRoomAt = nil, nil
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeBlock, st.fleeDir, st.fleePAt, st.fleeLost = nil, nil, nil, nil
+    st.fzObj, st.fzX, st.fzY, st.fzAt, st.followedAt = nil, nil, nil, nil, nil
     Panic.reset(st)
     Breath.reset(st)
     local k = st.zk
@@ -814,6 +828,27 @@ function Flee.update(body, rec, st, now)
     -- (v0.1.89) lost them: no zombie seen or felt for a while. Quiet, at a walk.
     local lastSeen, spot2 = 0, nil
     if st.fleeing then lastSeen, spot2 = newestSpot(st, now, x, y) end
+    -- (v0.1.89 fix) followed: the nearest zombie they can see keeps coming their way.
+    -- Then they run (at least) to get out of its sight, instead of walking off and
+    -- being caught up with at every stop. What they see decides it: the zombie's own
+    -- steps, watched while it is in sight. Plain math on the scan, every pass.
+    if st.fleeing and bestI ~= nil and now - lastSeen <= Flee.SEEN_MS then
+        local fo, fx0, fy0 = zo[bestI], zx[bestI], zy[bestI]
+        if st.fzObj ~= fo then
+            st.fzObj, st.fzX, st.fzY, st.fzAt = fo, fx0, fy0, now
+        elseif now - st.fzAt >= Flee.FOLLOW_GAP_MS then
+            local tx, ty = x - fx0, y - fy0
+            local len = math.sqrt(tx * tx + ty * ty)
+            if len > 0.1 and ((fx0 - st.fzX) * tx + (fy0 - st.fzY) * ty) / len >= Flee.FOLLOW_STEP then
+                if st.followedAt == nil or now - st.followedAt > Flee.FOLLOW_MS then
+                    HN.log(Store.fullName(rec) .. " sees the zombies following and runs")
+                end
+                st.followedAt = now
+            end
+            st.fzX, st.fzY, st.fzAt = fx0, fy0, now
+        end
+    end
+    if st.fleeing and st.followedAt ~= nil and now - st.followedAt <= Flee.FOLLOW_MS and want < 1 then want = 1 end
     if st.fleeing and now - lastSeen >= Flee.LOST_MS
             and (spot2 == nil or spot2 >= Flee.LOST_FAR * Flee.LOST_FAR) then
         want = 0
@@ -904,6 +939,7 @@ function Flee.update(body, rec, st, now)
     st.calmSince = nil
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeBlock, st.fleeDir, st.fleePAt, st.fleeLost = nil, nil, nil, nil
+    st.fzObj, st.fzX, st.fzY, st.fzAt, st.followedAt = nil, nil, nil, nil, nil
     HN.tryOnce("flee.pace", Body.setPace, body, 0)
     if st.prevGoalX ~= nil then
         HN.log(Store.fullName(rec) .. " feels safe and goes back to " .. st.prevGoalX .. "," .. st.prevGoalY)

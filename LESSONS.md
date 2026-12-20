@@ -2488,3 +2488,19 @@ if st.fleeing and now - lastSeen >= Flee.LOST_MS
 **What went wrong.** The first try called them "lost" as soon as nothing was in sight. An old test caught it: a zombie vanished 3 tiles away and the survivor slowed to a walk at once. A zombie 3 tiles back is probably just round the corner, so now the last sighting has to be at least 6 tiles off. Then the hiding check spent both of its tries on the same direction (near and far spot), and the search stopped before trying any other direction. Fix: one hiding check per direction, and keep looking while a bonus could still change the winner.
 
 **Try it.** Spawn a survivor in a street with houses, stand back (or turn on Invisible), and press "Escape test" in the test window. In under a minute the console says PASS or FAIL, with how long it took them to get out of sight.
+
+## 95. Watch the same thing twice to see where it's going (being followed, v0.1.90)
+
+**What we built.** Your escape test showed a survivor walking away from 3 zombies and stopping. They followed, so she walked off again, and again, never out of their sight. Now she watches the nearest zombie she can see. If it keeps coming her way, she runs until she's out of its sight, then creeps.
+
+**The idea: remember one thing, compare it next time.** One look at a zombie tells you where it is. Two looks at the same zombie a second apart tell you where it's going. We keep the zombie itself (`st.fzObj`) and where it stood, and a second later work out how far it moved toward her:
+
+```lua
+if len > 0.1 and ((fx0 - st.fzX) * tx + (fy0 - st.fzY) * ty) / len >= Flee.FOLLOW_STEP then
+```
+
+`(tx, ty)` points from the zombie to her. The sum is the "dot product": it measures how much of the zombie's step was in her direction. Toward her it's positive, away it's negative, and sideways it's near zero.
+
+**What went wrong.** The first test said "slow but steady isn't following". The test was wrong, not the code: the first look only starts the watch, so it needed one more half-second step. Also, a mutation that let her "see" a zombie coming behind a wall wasn't caught until a test for that was added. She may only judge what she can actually see.
+
+**Try it.** Press "Escape test" again and stand back. Now she should run once the zombies come after her, and creep once she's out of sight. Wait for the PASS or FAIL line (up to 45 seconds).
