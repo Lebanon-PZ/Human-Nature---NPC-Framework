@@ -277,6 +277,7 @@ function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
     st.mapWait = nil
     st.detour, st.fenceAt, st.fpx, st.fpy = nil, nil, nil, nil
     st.again = nil
+    st.round, st.noRound = nil, nil
     st.lastX = body:getX()
     st.lastY = body:getY()
     HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
@@ -872,6 +873,11 @@ function Walk.progress(body, rec, st)
                 st.bad[st.cross.obj] = true
                 HN.log(Store.fullName(rec) .. " can't reach the " .. st.cross.kind .. " at " .. st.cross.x .. "," .. st.cross.y .. "; looking for another way")
             end
+            if st.round then
+                -- stuck on the way round a building: the plain walk for the rest of this order
+                st.round, st.noRound = nil, true
+                HN.log(Store.fullName(rec) .. " can't get round the building that way; walking straight")
+            end
             rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil
             st.cross = nil
             st.farLeg = nil
@@ -1125,6 +1131,144 @@ local function sameMaps(p, m1, m2)
     return true
 end
 
+-- Round a building, not through it (v0.1.78). Joe's log: a survivor sent to a spot
+-- outside, on the far side of the house she was in, left by the west door as planned.
+-- From there the game's own route led straight back through the house to a locked
+-- door facing the goal (a zombie body's route goes through any door a zombie could
+-- bang on). She stood at it, planned her way out by the west door again, and went
+-- round and round. The room-and-door plan only knows "outside" as one place, so once
+-- outside it left the rest to the game.
+-- Now, when the survivor and the goal are both outside and a building stands on the
+-- straight line between them, the walk goes by the building's corners:
+--  * The building is its outline box (BuildingDef getX/getY/getX2/getY2), and the
+--    corner spots are one tile out from the box's four corners (up to three, if the
+--    first is not open ground).
+--  * The shortest way from the survivor to the goal over those corners that never
+--    crosses the box is found (4 corners: a handful of sums), and its first corner
+--    becomes the next stop. On reaching it the same question is asked again from
+--    there, so nothing is kept between stops.
+--  * Standing inside the box (a yard in the notch of an L-shaped house), no corner in
+--    reach, or stuck on the way to one: back to the plain walk for the rest of this
+--    order (st.noRound).
+-- Call rate: where planHop runs (a walk order, a planned stop reached, a stuck walk),
+-- and only when both ends are outside: up to Walk.ROUND_SAMPLES squares on the line
+-- are asked for their building (2 calls each), then 4 to 12 square lookups for the
+-- corners. Nothing on a timer.
+Walk.ROUND_SAMPLES = 40
+Walk.ROUND_STEP = 1.5   -- tiles between the squares looked at on the line
+Walk.ROUND_MIN = 3      -- a walk shorter than this is left alone
+
+local rX, rY, rOk, rG = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { false, false, false, false }, { 0, 0, 0, 0 }
+local RBIG = 1e9
+
+-- Does the line from (ax, ay) to (bx, by) pass through the box?
+local function hitsBox(ax, ay, bx, by, x0, y0, x2, y2)
+    local t0, t1 = 0, 1
+    local dx, dy = bx - ax, by - ay
+    for k = 1, 4 do
+        local p, q
+        if k == 1 then p, q = -dx, ax - x0 elseif k == 2 then p, q = dx, x2 - ax
+        elseif k == 3 then p, q = -dy, ay - y0 else p, q = dy, y2 - ay end
+        if p == 0 then
+            if q <= 0 then return false end
+        else
+            local r = q / p
+            if p < 0 then
+                if r > t1 then return false end
+                if r > t0 then t0 = r end
+            else
+                if r < t0 then return false end
+                if r < t1 then t1 = r end
+            end
+        end
+    end
+    return t0 < t1
+end
+
+local function openGround(cell, x, y, z)
+    local sq = cell:getGridSquare(x, y, z)
+    return sq ~= nil and sq:getRoom() == nil and sq:isFree(false)
+end
+
+function Walk.planRound(body, rec, st)
+    if st.noRound then return false end
+    local bx, by, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local gx, gy = rec.goalX + 0.5, rec.goalY + 0.5
+    local dx, dy = gx - bx, gy - by
+    local d = math.sqrt(dx * dx + dy * dy)
+    if d < Walk.ROUND_MIN then return false end
+    local cell = getCell()
+    local n = math.floor(d / Walk.ROUND_STEP)
+    if n > Walk.ROUND_SAMPLES then n = Walk.ROUND_SAMPLES end
+    local def = nil
+    for i = 1, n do
+        local sq = cell:getGridSquare(math.floor(bx + dx * i / (n + 1)), math.floor(by + dy * i / (n + 1)), z)
+        local b = sq ~= nil and sq:getBuilding() or nil
+        if b ~= nil then
+            def = b:getDef()
+            break
+        end
+    end
+    if def == nil then return false end
+    local x0, y0, x2, y2 = def:getX(), def:getY(), def:getX2(), def:getY2()
+    -- standing or heading inside the box: its corners are no help
+    if (bx >= x0 and bx < x2 and by >= y0 and by < y2) or (gx >= x0 and gx < x2 and gy >= y0 and gy < y2) then return false end
+    local e = 0.05
+    local hx0, hy0, hx2, hy2 = x0 + e, y0 + e, x2 - e, y2 - e
+    if not hitsBox(bx, by, gx, gy, hx0, hy0, hx2, hy2) then return false end
+    -- corner spots, clockwise from the north-west: 1 NW, 2 NE, 3 SE, 4 SW
+    for c = 1, 4 do
+        local sx, sy = -1, -1
+        if c == 2 or c == 3 then sx = 1 end
+        if c >= 3 then sy = 1 end
+        local cx, cy = x0 - 1, y0 - 1
+        if sx > 0 then cx = x2 end
+        if sy > 0 then cy = y2 end
+        rOk[c] = false
+        for out = 0, 2 do
+            if openGround(cell, cx + sx * out, cy + sy * out, z) then
+                rX[c], rY[c], rOk[c] = cx + sx * out, cy + sy * out, true
+                break
+            end
+        end
+        rG[c] = RBIG
+        if rOk[c] and not hitsBox(rX[c] + 0.5, rY[c] + 0.5, gx, gy, hx0, hy0, hx2, hy2) then
+            rG[c] = math.sqrt(HN.dist2(rX[c] + 0.5, rY[c] + 0.5, gx, gy))
+        end
+    end
+    -- from each corner on to the goal, by the corners next to it
+    for _ = 1, 3 do
+        for c = 1, 4 do
+            if rOk[c] then
+                for s = 1, 3, 2 do
+                    local o = (c + s - 1) % 4 + 1 -- the corner after it, and the one before
+                    if rOk[o] and rG[o] < RBIG then
+                        local v = math.sqrt(HN.dist2(rX[c], rY[c], rX[o], rY[o])) + rG[o]
+                        if v < rG[c] then rG[c] = v end
+                    end
+                end
+            end
+        end
+    end
+    local best, bc = RBIG, nil
+    local sqx, sqy = math.floor(bx), math.floor(by)
+    for c = 1, 4 do
+        -- (not the corner they stand on: from there it is the next one, or the goal)
+        if rOk[c] and rG[c] < RBIG and not (rX[c] == sqx and rY[c] == sqy) and not hitsBox(bx, by, rX[c] + 0.5, rY[c] + 0.5, hx0, hy0, hx2, hy2) then
+            local v = math.sqrt(HN.dist2(bx, by, rX[c] + 0.5, rY[c] + 0.5)) + rG[c]
+            if v < best then best, bc = v, c end
+        end
+    end
+    if bc == nil then return false end
+    rec.viaX, rec.viaY, rec.viaZ = rX[bc], rY[bc], z
+    st.cross = nil
+    st.farLeg = true   -- "there" means standing on the corner square, not within a tile
+    st.planned = true  -- so the next stop is asked for on reaching it
+    st.round = true
+    HN.log(Store.fullName(rec) .. " goes round the building by " .. rX[bc] .. "," .. rY[bc])
+    return true
+end
+
 function Walk.planHop(body, rec, st, queue)
     if rec.goalX == nil then return false end
     local bsq = body:getCurrentSquare()
@@ -1134,7 +1278,12 @@ function Walk.planHop(body, rec, st, queue)
     if gsq == nil then return false end
     local m1, w1 = RouteMap.mapFor(bsq, false)
     local m2, w2 = RouteMap.mapFor(gsq, false)
-    if m1 == nil and m2 == nil and not w1 and not w2 then return false end -- open ground at both ends
+    if m1 == nil and m2 == nil and not w1 and not w2 then
+        -- open ground at both ends: is a building in the way? (v0.1.78, above)
+        st.round = nil
+        return HN.tryOnce("walk.round", Walk.planRound, body, rec, st) == true
+    end
+    st.round = nil
     -- same place: a walk inside one room asks for no map
     local startRoom, goalRoom = RouteMap.roomOf(bsq), RouteMap.roomOf(gsq)
     if startRoom == goalRoom then return false end

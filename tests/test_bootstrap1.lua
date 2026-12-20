@@ -1546,6 +1546,54 @@ H.clear()
 HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 600, 600, 0)
 H.expect(not H.logged("plans a way") and recM.viaX == nil, "goal in the same room: nothing to plan")
 unset(602, 600, 603, 600); unset(602, 601, 603, 601); unset(602, 602, 603, 602); unset(602, 604, 603, 604); unset(602, 605, 603, 605)
+-- Round a building, not through it (v0.1.78). Joe's log: sent to a spot outside on the
+-- far side of the house, a survivor left by the door, was led back in by the game's
+-- route to a locked door facing the goal, and went round and round. A house 800..805 x
+-- 800..803; the survivor stands outside to the west, the goal is outside to the east.
+do
+    local hRooms = {}
+    local hDef = H.java("BuildingDef", { getIDString = function() return "house800" end, getRooms = function() return list(hRooms) end,
+        getX = function() return 800 end, getY = function() return 800 end, getX2 = function() return 806 end, getY2 = function() return 804 end })
+    local hIso = H.java("IsoBuilding", { getDef = function() return hDef end })
+    local hrd, hiso = makeRoomDef(801, "livingroom", 800, 800, 6, 4)
+    hRooms[1] = hrd
+    for x = 800, 805 do for y = 800, 803 do rooms[key(x, y)] = hiso; buildings[key(x, y)] = hIso end end
+    placePlayer(797, 801)
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 798.5, 801.5
+    H.clear()
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 808, 801, 0)
+    H.expect(H.logged("goes round the building by 799,799") and recM.viaX == 799 and recM.viaY == 799
+        and st(bM).path[1] == 799 and st(bM).path[2] == 799, "a house in the way: heads for its nearest corner, not through it")
+    H.clear()
+    st(bM).x, st(bM).y = 799.9, 800.4; ticks(15)
+    H.expect(recM.viaX == 799 and recM.viaY == 799 and not H.logged("goes round"), "near the corner is not at the corner: no new stop yet")
+    st(bM).x, st(bM).y = 799.5, 799.5; ticks(15)
+    H.expect(H.logged("goes round the building by 806,799") and recM.viaX == 806 and recM.viaY == 799, "at the corner: along the wall to the next one")
+    st(bM).x, st(bM).y = 806.5, 799.5; ticks(15)
+    H.expect(recM.viaX == nil and st(bM).path[1] == 808 and st(bM).path[2] == 801, "past the house: straight to the goal")
+    st(bM).x, st(bM).y = 808.5, 801.5; ticks(15)
+    H.expect(H.logged("arrived at 808,801") and not H.logged("is stuck"), "arrives, never stuck")
+    -- nothing in the way: no corners
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 798.5, 797.5
+    H.clear()
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 808, 797, 0)
+    H.expect(not H.logged("goes round") and recM.viaX == nil, "the line misses the house: a plain walk")
+    -- the corner can't be reached: the plain walk for the rest of this order
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 798.5, 801.5
+    H.clear()
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 808, 801, 0)
+    st(bM).path = nil
+    seconds(5)
+    H.expect(H.logged("can't get round the building that way; walking straight") and recM.viaX == nil
+        and st(bM).path ~= nil and st(bM).path[1] == 808, "stuck on the way round: straight walk, and no more corners on this order")
+    for x = 800, 805 do for y = 800, 803 do rooms[key(x, y)] = nil; buildings[key(x, y)] = nil end end
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 601.5, 602.5
+    placePlayer(601, 601) -- (back to the bathroom house for the tests below)
+end
 -- One stall is not "can't reach" (v0.1.49). Joe's log: a survivor stood a moment after
 -- a fence hop on the way to a door, the door was struck off, and she used a window.
 laundryBroken = makeWindow(602, 604, 603, 604, true); laundryBroken.smashed = true
