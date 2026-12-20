@@ -331,6 +331,7 @@ local function makeZombie(x, y, z)
                 return soundSeq
             end,
             stopOrTriggerSound = function(_, id) bump("soundStop"); if soundsOn then soundsOn[id] = nil end end,
+            isPlaying = function(_, id) return soundsOn ~= nil and soundsOn[id] ~= nil end, -- (v0.1.110)
             setPitch = function(_, id, p) bump("setPitch"); lastPitch = p end }) end,
         isFakeDead = function() return false end,
         addFootstepParametersIfNeeded = function() s.stepParams = (s.stepParams or 0) + 1 end,
@@ -10936,6 +10937,212 @@ local function section52()
 end
 local ok52, err52 = pcall(section52)
 H.expect(ok52, "section 52 ran to the end (" .. tostring(err52) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 53. Goals: a meal (v0.1.110, survival-plan.md stage 3). A hungry survivor goes
+-- through the kitchen first, finds food in a counter, picks the item whose fill is
+-- nearest their hunger (never rotten, frozen, raw meat, a closed can or drink with
+-- alcohol), stands there as long as the game's eating takes with the eating sound,
+-- and the item leaves the counter for good. A fridge nobody opened is filled once, as
+-- the game does for a player. Wrapped in its own function: the main chunk is at Lua
+-- 5.1's 200-local limit.
+---------------------------------------------------------------------------
+;(function()
+local function section53()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    worldHours = 7.5
+    placePlayer(6010.5, 6010.5)
+    HN = startSession()
+    local G, P, N = HN.Goals, HN.Places, HN.Needs
+    H.expect(G ~= nil and G.byName.eat ~= nil, "the eat goal is loaded")
+    if G == nil or G.byName.eat == nil then return end
+    -- a house: kitchen 6000..6003 x 6000..6003, living room 6004..6006 x 6000..6002
+    local hRooms = {}
+    local hDef = H.java("BuildingDef", { getIDString = function() return "house6000" end, getRooms = function() return list(hRooms) end,
+        isUserDefined = function() return false end })
+    local hIso = H.java("IsoBuilding", { getDef = function() return hDef end })
+    local function room(rid, name, x, y, w, h)
+        local rd = makeRoomDef(rid, name, x, y, w, h)
+        local iso = H.java("IsoRoom", { getRoomDef = function() return rd end, getBuilding = function() return hIso end,
+            getName = function() return name end })
+        return rd, iso
+    end
+    local rdL, isoL = room(6002, "livingroom", 6004, 6000, 3, 3)
+    local rdK, isoK = room(6001, "kitchen", 6000, 6000, 4, 4)
+    hRooms[1], hRooms[2] = rdL, rdK
+    for x = 6000, 6003 do for y = 6000, 6003 do rooms[key(x, y)] = isoK; buildings[key(x, y)] = hIso end end
+    for x = 6004, 6006 do for y = 6000, 6002 do rooms[key(x, y)] = isoL; buildings[key(x, y)] = hIso end end
+    for y = 6000, 6002 do opening(6003, y, 6004, y) end
+    -- food items (the Food calls the mod makes, names as in the 42.23 jar)
+    local function food(name, t)
+        local si = H.java("Item", { isCantEat = function() return t.can == true end })
+        return H.java("Food", {
+            getCategory = function() return "Food" end, getHungChange = function() return -(t.fill or 0) end,
+            isRotten = function() return t.rotten == true end, isFrozen = function() return t.frozen == true end,
+            isPoison = function() return false end, isSpice = function() return false end,
+            isAlcoholic = function() return t.alcohol == true end, isbDangerousUncooked = function() return t.raw == true end,
+            isCooked = function() return false end, getScriptItem = function() return si end,
+            getOffAgeMax = function() return t.keeps and 1000000000 or 4 end,
+            getDisplayName = function() return name end, getThirstChange = function() return t.thirst or 0 end,
+            getCustomEatSound = function() return t.sound end,
+        })
+    end
+    local function box(items, explored)
+        local c = { items = items, explored = explored }
+        c.obj = H.java("ItemContainer", {
+            isExplored = function() return c.explored end,
+            setExplored = function(_, v) c.explored = v end,
+            getItemsFromCategory = function(_, cat)
+                bump("foodRead")
+                local out = {}
+                for i = 1, #c.items do if c.items[i]:getCategory() == cat then out[#out + 1] = c.items[i] end end
+                return list(out)
+            end,
+            contains = function(_, it) for i = 1, #c.items do if c.items[i] == it then return true end end return false end,
+            DoRemoveItem = function(_, it)
+                bump("DoRemoveItem")
+                for i = #c.items, 1, -1 do if c.items[i] == it then table.remove(c.items, i) end end
+            end,
+            setDrawDirty = function() bump("drawDirty") end,
+        })
+        return c
+    end
+    local function thing(customName, boxes)
+        return H.java("IsoObject", {
+            hasWater = function() return false end, isTaintedWater = function() return false end, getFluidAmount = function() return 0 end,
+            getContainerCount = function() return #boxes end,
+            getContainerByIndex = function(_, i) return boxes[i + 1] and boxes[i + 1].obj end,
+            getProperties = function() return H.java("PropertyContainer", { get = function(_, k2) if k2 == "CustomName" then return customName end return nil end }) end,
+        })
+    end
+    local soup = food("Soup", { fill = 0.25, thirst = -0.1 })
+    local chips = food("Chips", { fill = 0.15, keeps = true })
+    local counter = box({ soup, chips, food("Tinned Beans", { fill = 0.3, can = true, keeps = true }),
+                          food("Raw Chicken", { fill = 0.3, raw = true }), food("Whiskey", { fill = 0.3, alcohol = true }),
+                          food("Mouldy Bread", { fill = 0.3, rotten = true }) }, true)
+    local fridge = box({ food("Milk", { fill = 0.1, rotten = true }), food("Apple", { fill = 0.05 }) }, true)
+    local freezer = box({}, false)
+    local peas = food("Frozen Peas", { fill = 0.2, frozen = true })
+    local counterObj, fridgeObj = thing("Counter", { counter }), thing("Fridge", { fridge, freezer })
+    squareObjs[key(6000, 6000)] = { counterObj }
+    squareObjs[key(6003, 6003)] = { fridgeObj }
+    solids[key(6000, 6000)] = true
+    solids[key(6003, 6003)] = true
+    local realPicker = ItemPicker
+    ItemPicker = {
+        fillContainer = function(c, pl) bump("fillContainer"); if c == freezer.obj then freezer.items[#freezer.items + 1] = peas end end,
+        updateOverlaySprite = function() bump("overlay") end,
+    }
+    local function eatingOn()
+        local n = 0
+        for _, nm in pairs(soundsOn or {}) do if nm == "Eating" then n = n + 1 end end
+        return n
+    end
+
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 6005, 6001, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    st(body).x, st(body).y = 6005.5, 6001.5
+    local who = HN.Store.fullName(rec)
+    local wst = HN.RT.walkState(rec.id)
+    -- (the fake body does not walk: put it where its route goes, stop by stop)
+    local function follow(n)
+        for _ = 1, n do
+            local t = st(body).tgt
+            if t ~= nil then st(body).x, st(body).y = t[1], t[2] end
+            seconds(1)
+        end
+    end
+    seconds(2)
+    H.expect(wst.goal == nil, "not hungry: no goal")
+
+    -- Hungry: to the kitchen first, though they stand in the living room
+    H.clear()
+    N.set(rec, "hunger", 0.30)
+    seconds(2)
+    H.expect(H.logged(who .. " goes looking for food %(Hungry%)"), "Hungry: they go looking for food")
+    H.expect(wst.goal ~= nil and wst.goal.name == "eat" and wst.goal.stage == "room" and rec.goalX ~= nil and rec.goalX <= 6003
+        and not H.logged("looks through the livingroom"),
+        "kitchen first, though they stand in the living room: they walk into it (" .. tostring(rec.goalX) .. "," .. tostring(rec.goalY) .. ")")
+    follow(4)
+    H.expect(H.logged(who .. " looks through the kitchen for food"), "in the kitchen, they look through it")
+    for _ = 1, 8 do
+        if H.logged("finds food in the counter") then break end
+        ticks(15)
+    end
+    H.expect(H.logged(who .. " finds food in the counter at 6000,6000"), "and find food in the counter, by its own name")
+    local p1 = rec.places and rec.places[1]
+    H.expect(p1 ~= nil and p1.k == "food" and p1.x == 6000 and p1.y == 6000 and p1.b == "house6000", "the counter is remembered as a food place")
+    for _ = 1, 8 do
+        if count("sound:Eating") > 0 then break end
+        ticks(15)
+    end
+    H.expect(wst.goal ~= nil and wst.goal.stage == "use" and wst.goal.food ~= nil and wst.goal.food.item == soup,
+        "of six things only Soup and Chips are good; Soup fills nearest their hunger (25 of 30)")
+    H.expect(count("sound:Eating") == 1 and eatingOn() == 1, "the game's eating sound plays")
+    -- the eating sound ends by itself in the game: it is played again while they eat
+    for id, nm in pairs(soundsOn) do if nm == "Eating" then soundsOn[id] = nil end end
+    seconds(1)
+    H.expect(count("sound:Eating") == 2 and eatingOn() == 1, "and played again when it ends, as the game's eating does")
+    H.expect(N.value(rec, "hunger", N.now()) > 0.29, "and eating takes a few seconds (one eating loop for a fill of 25)")
+    seconds(5)
+    H.expect(H.logged(who .. " eats Soup from the counter %(hunger 30 to 5%)"), "they eat the Soup: hunger falls by its fill")
+    H.expect(#counter.items == 5 and not counter.obj:contains(soup) and count("DoRemoveItem") == 1 and count("drawDirty") == 1,
+        "the Soup is gone from the counter for good (an open loot window redraws)")
+    H.expect(count("overlay") == 1, "the counter's look is brought up to date (the game's own call)")
+    H.expect(eatingOn() == 0, "the eating sound stops when they finish")
+    H.expect(wst.goal == nil and wst.gLast ~= nil and wst.gLast.ok == true and wst.gLast.name == "eat", "the goal is done")
+    H.expect(count("fillContainer") == 0, "a counter already filled is not filled again")
+
+    -- Hungry again: straight to the counter they know; the Chips now
+    H.clear()
+    N.set(rec, "hunger", 0.30)
+    seconds(2)
+    H.expect(H.logged(who .. " goes to the food they know at 6000,6000"), "hungry again: straight to the counter they know")
+    follow(10)
+    H.expect(H.logged(who .. " eats Chips from the counter %(hunger 30 to 15%)"), "the Chips this time (the rest are not food to eat)")
+    -- still Peckish (15): they carry on. The counter has nothing good left, so they
+    -- look again, open the fridge (its freezer, never opened, is filled once) and
+    -- leave the frozen peas and the sour milk
+    follow(14)
+    H.expect(H.logged("finds no food any more at 6000,6000"), "still Peckish: the counter has nothing to eat any more, so it is forgotten")
+    H.expect(H.logged(who .. " finds food in the fridge at 6003,6003"), "they look again and find the fridge")
+    H.expect(count("fillContainer") == 1 and freezer.explored == true and #freezer.items == 1,
+        "its freezer nobody had opened is filled once, as the game does for a player")
+    follow(8)
+    H.expect(H.logged(who .. " eats Apple from the fridge %(hunger 15 to 10%)"), "the Apple: frozen peas and sour milk are left")
+    H.expect(#fridge.items == 1 and #freezer.items == 1, "only the Apple left the fridge")
+    H.expect(wst.goal == nil, "no longer Peckish: done")
+    -- hungry again with nothing left: the whole house is gone through, then they give up
+    H.clear()
+    N.set(rec, "hunger", 0.30)
+    follow(30)
+    H.expect(H.logged(who .. " finds no food in this building") and count("fillContainer") == 1,
+        "nothing left in the house: they say so (and nothing is filled a second time)")
+
+    -- a player takes the food between picking it and eating it: nothing is eaten
+    local g = { food = { item = chips, c = counter.obj, fill = 0.15 } }
+    H.expect(G.eatAt(body, rec, g, counterObj, "counter") == nil, "food a player took meanwhile is not eaten")
+    -- soup quenches thirst a little, as for a player
+    H.expect(math.abs(G.eatMs(0.25) - G.EAT_MS) < 1 and G.eatMs(0.5) == 2 * G.EAT_MS, "eating time: one loop, two from a fill of 30")
+    HN.removeAll()
+    ItemPicker = realPicker
+    squareObjs[key(6000, 6000)], squareObjs[key(6003, 6003)] = nil, nil
+    solids[key(6000, 6000)], solids[key(6003, 6003)] = nil, nil
+    for _, id in ipairs({ "goals.step", "flee.update", "walk.step" }) do
+        H.expect(not HN.disabled[id] and HN.Sched:failCount(id) == 0, id .. " did not fail")
+    end
+    H.expect(not H.logged("failed"), "no guarded call failed")
+end
+local ok53, err53 = pcall(section53)
+H.expect(ok53, "section 53 ran to the end (" .. tostring(err53) .. ")")
 end)()
 
 H.done()

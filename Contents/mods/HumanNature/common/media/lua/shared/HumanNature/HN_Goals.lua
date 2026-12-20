@@ -1,7 +1,7 @@
 -- Human Nature: goals (v0.1.106, survival-plan.md stage 2, brain-review.md gap 1).
 -- The goal picker: what a survivor does when nothing is chasing them. The first goal
--- is a drink of water; eating follows (v0.1.107). Later systems add theirs with
--- Goals.add (sleep, home, fight, follow, trade).
+-- is a drink of water; eating from cupboards and fridges came in v0.1.110 (stage 3).
+-- Later systems add theirs with Goals.add (sleep, home, fight, follow, trade).
 --
 -- How it decides:
 --  * Each goal gives a score from 0 to 100; "carry on" (stay put, or keep to an
@@ -42,6 +42,18 @@
 --     on every way out of standing at the sink: done, a zombie near, the sink gone,
 --     paused for a fright, an order, or a better goal.
 --
+-- Eating (v0.1.110, survival-plan.md stage 3; the same search, food rooms first:
+-- kitchen, pantry, storage, dining, living room). Eat scores by the Hunger moodle:
+-- Peckish 30, Hungry 60, Very Hungry 80, Starving 92. At the cupboard or fridge they
+-- pick one item (Places.bestFood: the fill nearest their hunger, food that goes off
+-- first), stand facing it as long as the game's eating takes (ISEatFoodAction: one
+-- eating loop, two from a fill of 30, three from 80; Goals.EAT_MS a loop) with the
+-- item's own eating sound (getCustomEatSound, else "Eating", played again while they
+-- eat, as the game does), then the item is taken out of the container for good and
+-- their hunger falls by its fill (and thirst by its thirst change: soup, fruit). The
+-- whole item, one at a time: still hungry, they eat again. Food in a player's own
+-- building is left alone (survival-plan.md call 4).
+--
 -- Session state: st.goal (the goal in hand), st.gThinkAt, st.gLast (the last goal's
 -- end, for the tests). Saved: rec.places, rec.searched (HN_Places) and rec.gNo (a
 -- goal resting after a search found nothing, until a game minute).
@@ -72,9 +84,10 @@ Goals.DANGER_R = 10        -- no drinking with a zombie known this near
 Goals.MAX_BUILDINGS = 3    -- buildings gone through in one search
 Goals.REST_MIN = 60        -- after a search that found nothing: game minutes before the next
 Goals.USE_MS = { drink = 5000 } -- standing at the sink this long (game time)
+Goals.EAT_MS = 4000        -- one eating loop (the game's 232 action ticks)
 
 -- Score by moodle level (1 to 4).
-Goals.SCORES = { drink = { 35, 65, 85, 95 } }
+Goals.SCORES = { drink = { 35, 65, 85, 95 }, eat = { 30, 60, 80, 92 } }
 
 Goals.list = {}            -- goals in the order added
 Goals.byName = {}
@@ -87,7 +100,11 @@ function Goals.reset()
 end
 
 -- A goal: { name, kind = what HN_Places looks for, need = the need it answers,
--- word = "water", score = fn(rec, st, nowMin, x, y), use = fn(body, rec, st, g, obj, nowMin) }.
+-- word = "water", score = fn(rec, st, nowMin, x, y), use = fn(body, rec, st, g, obj, nowMin),
+-- and optional: sound (played while using it), prepare = fn(body, rec, st, g, obj)
+-- (v0.1.110: picks what to use; returns the sound, false for none, or nil when there
+-- is nothing to use there any more), resound = true (the sound is played again when
+-- it ends), found = fn(word) (the "finds ..." words) }.
 function Goals.add(goal)
     if Goals.byName[goal.name] == nil then Goals.list[#Goals.list + 1] = goal end
     Goals.byName[goal.name] = goal
@@ -279,23 +296,39 @@ local function useStep(body, rec, st, g, now, nowMin)
         return
     end
     local obj = thingAt(g)
+    local sound = g.goal.sound
+    if obj ~= nil and g.useAt == nil and g.goal.prepare ~= nil then
+        sound = g.goal.prepare(body, rec, st, g, obj)
+        if sound == nil then obj = nil end
+    end
     if obj == nil then
         Goals.stopUse(g)
         HN.log(name(rec) .. " finds no " .. g.goal.word .. " any more at " .. p.x .. "," .. p.y)
         Places.forget(rec, p)
-        g.place = nil
+        g.place, g.obj = nil, nil
         return search(body, rec, st, g, nowMin)
     end
     if g.useAt == nil then
-        g.useAt = now + (Goals.USE_MS[g.name] or 5000)
+        g.useAt = now + (g.useFor or Goals.USE_MS[g.name] or 5000)
         HN.tryOnce("goals.face", function() body:faceLocationF(p.x + 0.5, p.y + 0.5) end)
-        if g.goal.sound ~= nil then
-            local id = HN.tryOnce("goals.sound", function() return body:getEmitter():playSound(g.goal.sound) end)
+        if sound then
+            g.sound = sound
+            local id = HN.tryOnce("goals.sound", function() return body:getEmitter():playSound(sound) end)
             if id ~= nil then g.soundId, g.soundBody = id, body end
         end
         return
     end
-    if now < g.useAt then return end
+    if now < g.useAt then
+        -- (v0.1.110) eating: the sound again when it ends, as the game's eating does.
+        -- Once a game second, only while they eat.
+        if g.goal.resound and g.soundId ~= nil then
+            HN.tryOnce("goals.resound", function()
+                local em = body:getEmitter()
+                if not em:isPlaying(g.soundId) then g.soundId = em:playSound(g.sound) end
+            end)
+        end
+        return
+    end
     local text = g.goal.use(body, rec, st, g, obj, nowMin)
     if text == nil then
         -- it could not be used after all (dry): leave it alone and look again
@@ -333,7 +366,10 @@ local function run(body, rec, st, g, now)
             if sx == nil then return end -- nowhere to stand: keep looking
             local p = Places.remember(rec, g.goal.kind, fx, fy, g.z, sx, sy, g.b, nowMin)
             g.stage, g.place, g.obj = "go", p, obj
-            HN.log(name(rec) .. " finds a " .. Places.word(obj, g.goal.word) .. " at " .. fx .. "," .. fy)
+            local word = Places.word(obj, g.goal.word)
+            local what = "a " .. word
+            if g.goal.found ~= nil then what = g.goal.found(word) end
+            HN.log(name(rec) .. " finds " .. what .. " at " .. fx .. "," .. fy)
             if walk(body, rec, st, g, sx, sy, g.z) then arrived(body, rec, st, g, nowMin) end
         end
         return
@@ -447,6 +483,65 @@ Goals.add({
 })
 
 ---------------------------------------------------------------------------
+-- Eating (v0.1.110)
+---------------------------------------------------------------------------
+
+-- How long eating one item takes: the game's eating loops (ISEatFoodAction:getDuration).
+function Goals.eatMs(fill)
+    local loops = 1
+    if fill * 100 >= 30 then loops = 2 end
+    if fill * 100 >= 80 then loops = 3 end
+    return loops * Goals.EAT_MS
+end
+
+-- At the cupboard: pick the food (g.food) and say how long and with what sound.
+-- Returns the sound, or nil when there is no good food there any more.
+function Goals.pickFood(body, rec, st, g, obj)
+    local f = Places.bestFood(Places.foodIn(obj), Needs.value(rec, "hunger", Needs.now()))
+    if f == nil then return nil end
+    g.food = f
+    g.useFor = Goals.eatMs(f.fill)
+    local snd = f.item:getCustomEatSound()
+    if type(snd) ~= "string" or snd == "" then snd = "Eating" end
+    return snd
+end
+
+-- Eat the picked food: it leaves the container for good, hunger falls by its fill and
+-- thirst by its thirst change. Returns the console line, or nil when it is gone (a
+-- player took it meanwhile).
+function Goals.eatAt(body, rec, g, obj, word)
+    local f = g.food
+    g.food, g.useFor = nil, nil
+    if f == nil or not f.c:contains(f.item) or not Places.goodFood(f.item) then return nil end
+    local item, c = f.item, f.c
+    local label = item:getDisplayName()
+    c:DoRemoveItem(item)
+    c:setDrawDirty(true)
+    HN.tryOnce("goals.overlay", function() ItemPicker.updateOverlaySprite(obj) end)
+    local nowN = Needs.now()
+    local hunger = Needs.value(rec, "hunger", nowN)
+    local after = hunger - f.fill
+    if after < 0 then after = 0 end
+    Needs.set(rec, "hunger", after, nowN)
+    local drink = item:getThirstChange()
+    if type(drink) == "number" and drink < 0 then
+        local thirst = Needs.value(rec, "thirst", nowN)
+        local t2 = thirst + drink
+        if t2 < 0 then t2 = 0 end
+        Needs.set(rec, "thirst", t2, nowN)
+    end
+    return name(rec) .. " eats " .. tostring(label) .. " from the " .. word .. " (hunger " .. HN.round(hunger * 100) .. " to " .. HN.round(after * 100) .. ")"
+end
+
+Goals.add({
+    name = "eat", kind = "food", need = "hunger", word = "food", resound = true,
+    found = function(word) return "food in the " .. word end,
+    score = function(rec, st, nowMin, x, y) return Goals.needScore(Goals.byName.eat, rec, nowMin, x, y) end,
+    prepare = Goals.pickFood,
+    use = function(body, rec, st, g, obj, nowMin) return Goals.eatAt(body, rec, g, obj, Places.word(obj, "cupboard")) end,
+})
+
+---------------------------------------------------------------------------
 -- Hooks into the reflexes and the news
 ---------------------------------------------------------------------------
 
@@ -508,14 +603,19 @@ function Goals.selfTest(body, rec, st)
         return { id = "goalsTest", first = "Test", last = "Person", tr = {}, nd = { at = nowN, h = 0, t = thirst, f = 0 } }
     end
     local drink = Goals.byName.drink
-    step("not thirsty: carrying on wins; Slightly Thirsty: drink 35; Parched: 85", function()
+    local eat = Goals.byName.eat
+    step("not thirsty: carrying on wins; Slightly Thirsty: drink 35; Parched: 85; Hungry: eat 60", function()
         local function score(thirst)
             Needs.forget("goalsTest") -- (the moodle levels are kept by id: a fresh look each time)
             return drink.score(scratch(thirst), {}, nowMin, 0, 0)
         end
         local sa, sb, sc = score(0), score(0.13), score(0.71)
         Needs.forget("goalsTest")
-        if sa ~= 0 or sb ~= 35 or sc ~= 85 then return sa .. ", " .. sb .. ", " .. sc end
+        local hungry = scratch(0)
+        hungry.nd.h = 0.30
+        local se = eat.score(hungry, {}, nowMin, 0, 0)
+        Needs.forget("goalsTest")
+        if sa ~= 0 or sb ~= 35 or sc ~= 85 or se ~= 60 then return sa .. ", " .. sb .. ", " .. sc .. ", " .. se end
         return true
     end)
     step("a known water place adds 10; resting after a failed search scores 0", function()
@@ -543,9 +643,41 @@ function Goals.selfTest(body, rec, st)
     step("the goal picker is hooked in: news, orders and feeling safe", function()
         local hooked = Flee.safeHook ~= nil and Sound.newOrder ~= newOrder
         if not hooked then return "a hook is missing" end
-        return true, #Goals.list .. " goal(s): " .. Goals.list[1].name
+        local names = {}
+        for i = 1, #Goals.list do names[#names + 1] = Goals.list[i].name end
+        return true, #Goals.list .. " goal(s): " .. table.concat(names, ", ")
     end)
-    step("the game answers where " .. Store.fullName(rec) .. " stands: building, rooms, water", function()
+    -- (v0.1.110) the food rules, on pretend items (plain tables answer the same calls)
+    step("food: rotten, frozen, raw meat, a closed can and drink with alcohol are left; the fill nearest their hunger is picked", function()
+        local function food(t)
+            local f = { cat = "Food", hung = -(t.fill or 0.2), off = t.off or 3 }
+            local si = { isCantEat = function() return t.can == true end }
+            for _, k in ipairs({ "rotten", "frozen", "poison", "spice", "alcohol", "raw", "cooked" }) do f[k] = t[k] == true end
+            return {
+                getCategory = function() return f.cat end, getHungChange = function() return f.hung end,
+                isRotten = function() return f.rotten end, isFrozen = function() return f.frozen end,
+                isPoison = function() return f.poison end, isSpice = function() return f.spice end,
+                isAlcoholic = function() return f.alcohol end, isbDangerousUncooked = function() return f.raw end,
+                isCooked = function() return f.cooked end, getScriptItem = function() return si end,
+                getOffAgeMax = function() return f.off end,
+            }
+        end
+        local bad = { food({ rotten = true }), food({ frozen = true }), food({ raw = true }), food({ can = true }),
+                      food({ alcohol = true }), food({ fill = 0 }) }
+        for i = 1, #bad do if Places.goodFood(bad[i]) then return "bad food " .. i .. " counted as good" end end
+        if not Places.goodFood(food({ raw = true, cooked = true })) then return "cooked meat not counted as good" end
+        local list = {
+            { fill = 0.6, keeps = false }, { fill = 0.2, keeps = true }, { fill = 0.25, keeps = false },
+        }
+        local pick = Places.bestFood(list, 0.25)
+        if pick ~= list[3] then return "picked the one filling " .. tostring(pick and pick.fill) end
+        if Places.bestFood({ { fill = 0.25, keeps = true }, list[3] }, 0.25) ~= list[3] then return "food that keeps came first" end
+        if Goals.eatMs(0.2) ~= Goals.EAT_MS or Goals.eatMs(0.5) ~= 2 * Goals.EAT_MS or Goals.eatMs(0.9) ~= 3 * Goals.EAT_MS then
+            return "eating takes the wrong time"
+        end
+        return true
+    end)
+    step("the game answers where " .. Store.fullName(rec) .. " stands: building, rooms, water, cupboards", function()
         local x, y, z = math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ())
         local cell = getCell()
         local sq = cell:getGridSquare(x, y, z)
@@ -557,17 +689,23 @@ function Goals.selfTest(body, rec, st)
             for i = 1, #rooms do names[#names + 1] = tostring(rooms[i].name) end
             where = "in building " .. tostring(b) .. ", rooms on this floor: " .. table.concat(names, ", ")
         end
-        local found, looked = 0, 0
+        local found, looked, boxes = 0, 0, 0
         for dx = -4, 4 do
             for dy = -4, 4 do
                 local s = cell:getGridSquare(x + dx, y + dy, z)
                 if s ~= nil then
                     looked = looked + 1
                     if Places.onSquare(s, "water") ~= nil then found = found + 1 end
+                    -- (containers are only counted here, not opened: a self-test fills nothing)
+                    local objs = s:getObjects()
+                    for i = 0, objs:size() - 1 do
+                        local o = objs:get(i)
+                        if o ~= nil and o:getContainerCount() > 0 then boxes = boxes + 1 end
+                    end
                 end
             end
         end
-        return true, where .. "; " .. found .. " clean water place(s) in the " .. looked .. " squares round them"
+        return true, where .. "; " .. found .. " clean water place(s) and " .. boxes .. " container(s) in the " .. looked .. " squares round them"
     end)
     lines[#lines + 1] = "GOALS TEST: " .. ok .. " of " .. n .. " OK (" .. Store.fullName(rec) .. ")"
     return lines

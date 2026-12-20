@@ -2916,3 +2916,27 @@ end
 **How we found it.** The log only said "walks round the building to look". To see the building itself, a small script read the game's own map file for that spot and listed what stands on each square: that showed the desk and the shelf behind the windows, and the set-back corner of the store.
 
 **Try it.** In debug, send a survivor into that grocery store from out front again. He should try the door, try a window, and break it. The console says `doesn't walk round looking for a door (35 tiles of walking against 30 for breaking in)`. Then try a small locked house: he should walk round the back first.
+
+## 115. Eating from cupboards (v0.1.110)
+
+**What we built.** A hungry survivor now goes to the kitchen first, looks through the cupboards and the fridge, picks one thing to eat, stands there for as long as a player would take to eat it, with the eating sound, and the food is gone from the cupboard for good. Their hunger drops by exactly what that food fills for a player.
+
+**The idea: reuse, don't copy.** Drinking already knew how to pick rooms, walk there, look through a room a few squares at a time, remember a place, wait out a zombie and give up after three houses. Eating is a new entry in the same list of goals, with four small answers of its own: which rooms first, what counts as "found", what to pick, and what eating does.
+
+```lua
+Goals.add({
+    name = "eat", kind = "food", need = "hunger", word = "food", resound = true,
+    found = function(word) return "food in the " .. word end,
+    score = function(rec, st, nowMin, x, y) return Goals.needScore(Goals.byName.eat, rec, nowMin, x, y) end,
+    prepare = Goals.pickFood,
+    use = function(body, rec, st, g, obj, nowMin) return Goals.eatAt(body, rec, g, obj, Places.word(obj, "cupboard")) end,
+})
+```
+
+**Why it works.** Everything that makes drinking safe (danger first, paused not dropped, your order wins, give up and rest) now covers eating too, without a single extra line for it. When sleep comes, it gets the same.
+
+**A trap we checked first.** A cupboard that nobody has opened yet may still be empty in the game's eyes. The game fills it the moment a player opens it. Our survivors do the same. But if we filled one the game had already filled, we'd double the loot. So I read the game's own loading code: it only fills a container that isn't marked "filled" yet, then marks it. We copy that rule exactly, so nothing is ever filled twice.
+
+**What went wrong.** The test said the survivor ate the Chips and then "did nothing" when I expected them to find the fridge. They had already done it: after the Chips they were still Peckish, so they carried on to the fridge by themselves. The code was right; my test's order was wrong. Also, one break-it check (living room before kitchen) wasn't caught at first: the survivor stood in the living room, glanced through it in under a second and went to the kitchen anyway. The test now also checks that the living room isn't looked through first.
+
+**Try it.** Spawn a survivor in a house with food, open the test window (K) and press "Eat test". Watch the console for what they ate, then open that cupboard: the item is gone.

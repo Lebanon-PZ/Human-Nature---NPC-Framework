@@ -27,6 +27,16 @@
 --    isTaintedWater(), getFluidAmount(). Only clean water: a river or a rain barrel
 --    is tainted and left for later (survival-plan.md call 5).
 --  * A name for the console: the object's "CustomName" property ("Sink", "Toilet").
+--  * Food (v0.1.110), as the game's own "eat" sees it: an object's containers
+--    (IsoObject:getContainerCount, getContainerByIndex: a fridge has two), the food in
+--    one (ItemContainer:getItemsFromCategory("Food")). Good food (Places.goodFood):
+--    category "Food", it fills (Food:getHungChange() below 0), not rotten, frozen,
+--    poison, a spice or a drink with alcohol, not dangerous raw unless cooked, and not
+--    one the game says can't be eaten as it is (a closed can: the script item's
+--    isCantEat). A container nobody has opened yet is filled first, exactly as the
+--    game does when a player opens it (ISInventoryPage:checkExplored and the loader in
+--    LoadGridsquarePerformanceWorkaround: ItemPicker.fillContainer, then
+--    setExplored(true)); one that is already filled is never filled again.
 --
 -- Call rates:
 --  * Looking through a room: Places.SQUARES_PER_PASS squares per goal pass (once a
@@ -37,6 +47,8 @@
 --    square reads a pass, about 10 passes, once when a search starts outside.
 --  * Everything else (known places, the room list of a building) is table work or a
 --    few calls, once per search.
+--  * Food: per container on a square looked at, one getItemsFromCategory and at most
+--    Places.FOOD_LOOK items, about 10 calls each. Only while going through a room.
 
 local HN = require "HumanNature/HN_Core"
 
@@ -52,6 +64,8 @@ Places.MAX_ROOMS = 8         -- rooms gone through in one building, at most
 Places.LOOK_R = 40           -- the nearest building is looked for this far out ...
 Places.LOOK_STEP = 4         -- ... on squares this far apart (one ring a pass)
 Places.KNOWN_R = 60          -- a known place further than this is not walked to
+Places.FOOD_LOOK = 10        -- food items looked at in one container, at most
+Places.KEEPS = 1000000000    -- getOffAgeMax of food that never goes off (the game's own number)
 
 -- Rooms to look in first, by what is wanted. A room whose name holds one of these
 -- words comes first, in this order; the other rooms on the floor follow. A mod can
@@ -279,9 +293,83 @@ function Places.word(obj, fallback)
     return fallback or "tap"
 end
 
+-- Food a person would eat as it is (see the header). One item, about 10 calls.
+function Places.goodFood(item)
+    if item:getCategory() ~= "Food" then return false end
+    if item:getHungChange() >= 0 then return false end
+    if item:isRotten() or item:isFrozen() or item:isPoison() or item:isSpice() or item:isAlcoholic() then return false end
+    if item:isbDangerousUncooked() and not item:isCooked() then return false end
+    local si = item:getScriptItem()
+    if si ~= nil and si:isCantEat() == true then return false end
+    return true
+end
+
+-- The containers of an object, as a Lua list (most objects: none).
+function Places.containers(obj)
+    local n = obj:getContainerCount()
+    if n == nil or n <= 0 then return nil end
+    local list = {}
+    for i = 0, n - 1 do
+        local c = obj:getContainerByIndex(i)
+        if c ~= nil then list[#list + 1] = c end
+    end
+    return list
+end
+
+-- A container nobody has opened yet: fill it the way the game does for a player. One
+-- that is filled already is left as it is. Single player only for now (in MP the
+-- server fills containers).
+function Places.explore(c)
+    if c:isExplored() then return end
+    if isClient() then return end
+    local p = getSpecificPlayer(0)
+    if p == nil then return end
+    ItemPicker.fillContainer(c, p)
+    c:setExplored(true)
+end
+
+-- The good food in an object's containers: { {item, c, fill, keeps}, ... } (at most
+-- Places.FOOD_LOOK items per container), or nil when there is none.
+function Places.foodIn(obj)
+    local cs = Places.containers(obj)
+    if cs == nil then return nil end
+    local out = nil
+    for i = 1, #cs do
+        local c = cs[i]
+        Places.explore(c)
+        local items = c:getItemsFromCategory("Food")
+        local n = items:size()
+        if n > Places.FOOD_LOOK then n = Places.FOOD_LOOK end
+        for j = 0, n - 1 do
+            local it = items:get(j)
+            if it ~= nil and Places.goodFood(it) then
+                out = out or {}
+                out[#out + 1] = { item = it, c = c, fill = -it:getHungChange(), keeps = it:getOffAgeMax() >= Places.KEEPS }
+            end
+        end
+    end
+    return out
+end
+
+-- The food to eat now from a list (Places.foodIn): the one whose fill is nearest what
+-- they need (hunger, 0 to 1); food that goes off before food that keeps, when the two
+-- are about as good (0.05).
+function Places.bestFood(list, hunger)
+    if list == nil then return nil end
+    local best, bestScore = nil, nil
+    for i = 1, #list do
+        local f = list[i]
+        local score = math.abs(f.fill - hunger)
+        if f.keeps then score = score + 0.05 end
+        if bestScore == nil or score < bestScore then best, bestScore = f, score end
+    end
+    return best
+end
+
+function Places.hasFood(obj) return Places.foodIn(obj) ~= nil end
+
 -- The kinds of thing looked for, each a test on one object: Places.TEST.water(obj).
--- HN_Goals adds food (v0.1.107).
-Places.TEST = { water = Places.isWater }
+Places.TEST = { water = Places.isWater, food = Places.hasFood }
 
 -- The first thing of kind k on square sq, or nil.
 function Places.onSquare(sq, k)

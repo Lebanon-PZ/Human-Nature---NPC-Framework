@@ -19,7 +19,8 @@
 --                       pass order). Each has its own timer inside (every 1 or 2 s).
 --      goals.step       every game s, per survivor, staggered, last of the group
 --                       (v0.1.106, HN_Goals.lua): what to do when nothing chases
---                       them (a drink). A few compares with no goal and no news.
+--                       them (a drink; v0.1.110 a meal). A few compares with no
+--                       goal and no news.
 --      spawn            every game s, once: builds at most one body.
 --      rt.sweep         every 10 game s, once.
 --      rt.timers        every 1/4 real s, once: test timers, only while one waits.
@@ -660,7 +661,7 @@ job("sound.cough", RT.WATCH_MS, "game", true, jobCough, "coughs and sneezes")
 job("sound.hear", RT.WATCH_MS, "game", true, jobHear, "hears noises")
 job("sense.update", RT.WATCH_MS, "game", true, jobSight, "sees players")
 job("walk.progress", RT.WATCH_MS, "game", true, jobWalkProgress, "walking progress and stuck checks")
-job("goals.step", RT.WATCH_MS, "game", true, jobGoals, "what to do when nothing chases them: a drink")
+job("goals.step", RT.WATCH_MS, "game", true, jobGoals, "what to do when nothing chases them: a drink, a meal")
 job("spawn", RT.WATCH_MS, "game", false, jobSpawn, "builds at most one body in range")
 job("rt.sweep", RT.SWEEP_MS, "game", false, jobSweep, "removes stray tagged bodies and dressed-up zombies",
     { minRealMs = 1000, first = Sched.PACE_MS + 9 * RT.WATCH_MS })
@@ -1198,7 +1199,7 @@ local ally = nil        -- the running ally test (declared here: the hide test a
 local more = {}
 local function testBusy()
     return escape ~= nil or hide ~= nil or ally ~= nil or more.creep ~= nil or more.stay ~= nil
-        or more.back ~= nil or more.out ~= nil or more.drink ~= nil
+        or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil
 end
 
 local function hideEnd(h, text)
@@ -1908,68 +1909,85 @@ end
 -- Stand them in or near a house with a working tap (before the water is shut off).
 -- Call rate: on command only; one look a second for at most RT.DRINK_S s.
 RT.DRINK_S = 180
+RT.EAT_S = 180
 
-local function drinkEnd(c, text)
-    more.drink = nil
+-- (v0.1.110) the drink and eat tests share one watcher. t = { key = "drink", title =
+-- "Drink", TITLE = "DRINK", need = "thirst", value = 0.26, made = "Thirsty", noun =
+-- "drink", secs = RT.DRINK_S }; the running test is more[t.key].
+local GOAL_TESTS = {
+    drink = { key = "drink", title = "Drink", TITLE = "DRINK", need = "thirst", value = 0.26, made = "Thirsty", noun = "drink" },
+    eat = { key = "eat", title = "Eat", TITLE = "EAT", need = "hunger", value = 0.30, made = "Hungry", noun = "meal" },
+}
+
+local function goalTestEnd(c, text)
+    more[c.t.key] = nil
     RT.say(c.player, text)
 end
 
-local function drinkWatch()
-    local c = more.drink
+local function goalTestWatch(key)
+    local c = more[key]
     if c == nil then return end
+    local t = c.t
     if RT.bodies[c.id] == nil then
-        drinkEnd(c, "DRINK TEST NOT RUN: " .. c.name .. "'s body went away")
+        goalTestEnd(c, t.TITLE .. " TEST NOT RUN: " .. c.name .. "'s body went away")
         return
     end
     local st = RT.walkState(c.id)
     local last = st.gLast
-    if last ~= nil and last.at ~= nil and last.at >= c.startGame and last.name == "drink" then
+    if last ~= nil and last.at ~= nil and last.at >= c.startGame and last.name == t.key then
         if last.ok then
-            drinkEnd(c, "DRINK TEST PASS: " .. tostring(last.text))
+            goalTestEnd(c, t.TITLE .. " TEST PASS: " .. tostring(last.text))
         else
-            drinkEnd(c, "DRINK TEST FAIL: " .. tostring(last.text))
+            goalTestEnd(c, t.TITLE .. " TEST FAIL: " .. tostring(last.text))
         end
         return
     end
-    if (getTimestampMs() - c.start) / 1000 >= RT.DRINK_S then
+    if (getTimestampMs() - c.start) / 1000 >= c.secs then
         local where = "no goal"
         if st.goal ~= nil then where = "still at it (" .. tostring(st.goal.stage) .. ")" end
-        drinkEnd(c, "DRINK TEST NOT RUN: no drink after " .. RT.DRINK_S .. " s, " .. where .. ". Zombies about, or a big house?")
+        goalTestEnd(c, t.TITLE .. " TEST NOT RUN: no " .. t.noun .. " after " .. c.secs .. " s, " .. where .. ". Zombies about, or a big house?")
         return
     end
-    RT.after(1, drinkWatch)
+    RT.after(1, function() goalTestWatch(key) end)
 end
 
-function RT.drinkTest(player)
+local function goalTest(t, secs, player)
     if not needActive() then return end
     player = player or getSpecificPlayer(0)
     if player == nil then return end
     if testBusy() then
-        RT.say(player, "Drink test: a test is already running")
+        RT.say(player, t.title .. " test: a test is already running")
         return
     end
     local id = RT.nearestRecordWithBody(player:getX(), player:getY())
     if id == nil then
-        RT.say(player, "Drink test NOT RUN: no survivor nearby")
+        RT.say(player, t.title .. " test NOT RUN: no survivor nearby")
         return
     end
     local rec = Store.get(id)
     local st = RT.walkState(id)
     local name = Store.fullName(rec)
     if Goals.busy(st) then
-        RT.say(player, "Drink test NOT RUN: " .. name .. " is busy getting away from something")
+        RT.say(player, t.title .. " test NOT RUN: " .. name .. " is busy getting away from something")
         return
     end
-    if rec.gNo ~= nil then rec.gNo.drink = nil end -- (a rest from an earlier search does not count)
+    if rec.gNo ~= nil then rec.gNo[t.key] = nil end -- (a rest from an earlier search does not count)
     local nowN = Needs.now()
-    if Needs.value(rec, "thirst", nowN) < 0.26 then Needs.set(rec, "thirst", 0.26, nowN) end
+    if Needs.value(rec, t.need, nowN) < t.value then Needs.set(rec, t.need, t.value, nowN) end
     Goals.news(id)
     st.gThinkAt = nil
-    more.drink = { id = id, name = name, player = player, start = getTimestampMs(), startGame = HN.now() }
-    HN.log("DRINK TEST: " .. name .. " is made Thirsty; watching for a drink, at most " .. RT.DRINK_S .. " s")
-    RT.say(player, "Drink test: " .. name .. " is Thirsty now; the answer comes in under " .. RT.DRINK_S .. " s")
-    RT.after(1, drinkWatch)
+    more[t.key] = { t = t, secs = secs, id = id, name = name, player = player, start = getTimestampMs(), startGame = HN.now() }
+    HN.log(t.TITLE .. " TEST: " .. name .. " is made " .. t.made .. "; watching for a " .. t.noun .. ", at most " .. secs .. " s")
+    RT.say(player, t.title .. " test: " .. name .. " is " .. t.made .. " now; the answer comes in under " .. secs .. " s")
+    RT.after(1, function() goalTestWatch(t.key) end)
 end
+
+function RT.drinkTest(player) goalTest(GOAL_TESTS.drink, RT.DRINK_S, player) end
+
+-- Eat test (v0.1.110): the same for food. The nearest survivor is made Hungry. PASS:
+-- they ate (what, from where, hunger before and after). Stand them in or near a house
+-- with food in the kitchen.
+function RT.eatTest(player) goalTest(GOAL_TESTS.eat, RT.EAT_S, player) end
 
 -- Make one real, hostile zombie on a chosen tile (on command only; for testing what
 -- survivors see). Works with no survivor about.
@@ -2485,6 +2503,7 @@ HN.outTest = function() RT.outTest(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.
 HN.drinkTest = function() RT.drinkTest(getSpecificPlayer(0)) end
+HN.eatTest = function() RT.eatTest(getSpecificPlayer(0)) end
 HN.goalsTest = function() RT.goalsTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
