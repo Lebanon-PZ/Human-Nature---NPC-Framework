@@ -8203,6 +8203,7 @@ local function section39()
     local realLine = HN.Outside.line
     local lineCalls = 0
     HN.Outside.line = function(z, ax, ay, bx, by)
+        if ax ~= 50 then return 0 end -- (v0.1.89) from a zombie: nothing hides the spot
         lineCalls = lineCalls + 1
         if bx > 55 then return 2, ax + 3, ay end
         return 0
@@ -8215,12 +8216,14 @@ local function section39()
     H.expect(lineCalls >= 1 and F.lastPick.lines >= 1 and F.lastPick.lines <= F.LINE_TRIES,
         "at most " .. F.LINE_TRIES .. " line checks for one pick (" .. F.lastPick.lines .. "; the walk itself may ask once more)")
     -- walls every way: still no more than the cap of line checks
-    HN.Outside.line = function() return 2, nil, nil end
+    local hideAsks = 0
+    HN.Outside.line = function(z, ax) if ax ~= 50 then hideAsks = hideAsks + 1; return 0 end return 2, nil, nil end
     local w = { zRoundAt = math.huge }
     local Wr = { id = "w", first = "Wes", last = "Boxed" }
     pass(w, Wr, T + 350000, known)
     HN.Outside.line = realLine
     H.expect(Wr.goalX ~= nil and F.lastPick.lines == F.LINE_TRIES, "walls every way: exactly " .. F.LINE_TRIES .. " line checks, then a pick anyway (" .. F.lastPick.lines .. ")")
+    H.expect(F.HIDE_TRIES == nil or hideAsks <= F.HIDE_TRIES, "(v0.1.89) and no more than " .. tostring(F.HIDE_TRIES) .. " hiding checks (" .. hideAsks .. ")")
     -- open everywhere: the best spot is free and open, so nothing else is looked up
     HN.Outside.line = function() return 0 end
     local realFree, frees = HN.Body.findFreeSquare, 0
@@ -8274,6 +8277,164 @@ end
 do
     local ok39, err39 = pcall(section39)
     H.expect(ok39, "section 39 ran to the end (" .. tostring(err39) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 40. Losing them (v0.1.89, flee-plan.md stage 2, Joe: "lose them"): a spot the
+-- nearest zombie can't see is worth more; no zombie seen for 3 s, and the last one
+-- seen at least 6 tiles off: a quiet walk; seeing one again ends it
+---------------------------------------------------------------------------
+local function section40()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    worldHours = 7.5
+    placePlayer(50.5, 30.5)
+    HN = startSession()
+    local F = HN.Flee
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    st(body).fwd = { 0, 1 }
+    local V = st(body).vars
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    local T = 4000000
+    local function pass(state, who, t, known)
+        for _, z in ipairs(known) do F.remember(state, t, z[1], z[2]) end
+        F.scan(); F.update(body, who, state, t)
+    end
+    H.expect(F.HIDE_BONUS == 5 and F.HIDE_TRIES == 2 and F.LOST_MS == 3000 and F.LOST_FAR == 6, "losing-them numbers match the plan")
+
+    -- a spot out of the zombie's sight wins over the straight-away one
+    clearZombies()
+    makeZombie(46.5, 50.5, 0)
+    local known = { { 46.5, 50.5 } }
+    local realLine = HN.Outside.line
+    local hideCalls = 0
+    HN.Outside.line = function(z, ax, ay, bx, by)
+        if ax == 50 then return 0 end         -- from the survivor: all open
+        hideCalls = hideCalls + 1
+        if by <= 44 or by >= 56 then return 2, nil, nil end -- from the zombie: houses hide north and south
+        return 0
+    end
+    local a = { zRoundAt = math.huge }
+    local A = { id = "a", first = "Hal", last = "Hide" }
+    pass(a, A, T, known)
+    HN.Outside.line = realLine
+    H.expect(A.goalY ~= nil and math.abs(A.goalY - 50) >= 6 and F.lastPick.hidden == true, "a spot the zombie can't see wins over straight away (" .. tostring(A.goalX) .. "," .. tostring(A.goalY) .. ")")
+    H.expect(hideCalls >= 1 and F.lastPick.hides <= F.HIDE_TRIES, "at most " .. F.HIDE_TRIES .. " hiding checks a pick (" .. F.lastPick.hides .. ")")
+    -- nothing hides anything: straight away, as before
+    HN.Outside.line = function() return 0 end
+    local b = { zRoundAt = math.huge }
+    local B = { id = "b", first = "Bea", last = "Open" }
+    pass(b, B, T + 10000, known)
+    HN.Outside.line = realLine
+    H.expect(B.goalX ~= nil and B.goalX >= 58 and F.lastPick.hidden == false, "nothing hides: straight away (east)")
+
+    -- lost: seen 5 tiles off (they flee), then 8.5 tiles off, then not at all
+    clearZombies()
+    local zl = makeZombie(50.5, 45.5, 0)
+    local c = { zRoundAt = math.huge }
+    local C = { id = "c", first = "Lou", last = "Lost" }
+    H.clear()
+    pass(c, C, T + 100000, { { 50.5, 45.5 } })
+    H.expect(c.fleeing == true, "a zombie 5 tiles off: they flee")
+    c.fleePace = 1; HN.Body.setPace(body, 1) -- running, say
+    st(zl).y = 42
+    pass(c, C, T + 101000, { { 50.5, 42 } })
+    sightBlocked = true
+    pass(c, C, T + 102000, {})
+    pass(c, C, T + 103000, {})
+    H.expect(c.fleeLost == nil and not H.logged("has lost sight"), "2 s unseen: not yet")
+    pass(c, C, T + 104100, {})
+    H.expect(c.fleeLost ~= nil and H.count("Lou Lost has lost sight of the zombies and goes quiet") == 1, "3 s unseen, last seen 8.5 tiles off: lost them, said once")
+    H.expect(c.fleePace == 0 and V.HNRun == false and c.quiet == true and V[HN.Body.SNEAK_VAR] == true, "at a walk at once, and creeping")
+    pass(c, C, T + 106000, {})
+    H.expect(H.count("has lost sight") == 1 and c.quiet == true, "still quiet, not said again")
+    -- seen again: the quiet walk ends and the pace may come back up
+    sightBlocked = false
+    pass(c, C, T + 107000, { { 50.5, 44 } })
+    H.expect(c.fleeLost == nil and c.quiet ~= true and V[HN.Body.SNEAK_VAR] == false, "a zombie seen again: no longer quiet")
+    -- last seen close by: unseen for 5 s, but it may be right round the corner
+    clearZombies()
+    makeZombie(50.5, 47.5, 0)
+    local d = { zRoundAt = math.huge }
+    local D = { id = "d", first = "Dot", last = "Close" }
+    H.clear()
+    pass(d, D, T + 200000, { { 50.5, 47.5 } })
+    sightBlocked = true
+    for i = 1, 5 do pass(d, D, T + 200000 + i * 1000, {}) end
+    sightBlocked = false
+    H.expect(d.fleeing == true and d.fleeLost == nil and not H.logged("has lost sight"), "last seen 3 tiles off: not called lost, however long unseen")
+    -- calm again: nothing left over
+    clearZombies()
+    sightBlocked = true
+    for i = 1, 40 do pass(c, C, T + 110000 + i * 1000, {}) end
+    sightBlocked = false
+    H.expect(c.fleeing == false and c.fleeLost == nil and c.quiet ~= true, "calm: not lost, not creeping")
+
+    -- the one-press escape test (Joe: "these tests are getting harder")
+    clearZombies()
+    local RT = HN.RT
+    local ws = RT.walkState(rec.id)
+    HN.RT.walk[rec.id] = nil
+    ws = RT.walkState(rec.id)
+    H.clear()
+    RT.escapeTest(H.player)
+    H.expect(H.logged("Escape test NOT RUN: no house within 15 tiles"), "no house near: not run, and says why")
+    H.expect(#zombieList == 1, "(no zombie made: only the survivor's body)")
+    buildings[key(60, 50, 0)] = "house"
+    H.clear()
+    RT.escapeTest(H.player)
+    H.expect(H.logged("ESCAPE TEST: made 3 zombie%(s%) 6 tiles from") and #zombieList == 4, "a house 10 tiles east: three zombies made on the other side")
+    local westOk = true
+    for _, z in ipairs(zombieList) do
+        if not st(z).vars.HumanNature and st(z).x > 47 then westOk = false end
+    end
+    H.expect(westOk, "the zombies stand west, away from the house")
+    RT.escapeTest(H.player)
+    H.expect(H.logged("Escape test: already running"), "a second press while it runs: already running")
+    seconds(3)
+    ws = RT.walkState(rec.id)
+    H.expect(ws.fleeing == true, "the survivor sees them and flees")
+    -- the zombies drop back and out of sight (the fake body can't really run)
+    for _, z in ipairs(zombieList) do
+        if not st(z).vars.HumanNature then st(z).x = 39.5 end
+    end
+    seconds(2)
+    sightBlocked = true
+    seconds(14)
+    sightBlocked = false
+    H.expect(H.logged("ESCAPE TEST PASS: .* fled, lost sight of the zombies after"), "they lose them: PASS")
+    local left = 0
+    for _, z in ipairs(zombieList) do if not st(z).vars.HumanNature and st(z).inWorld then left = left + 1 end end
+    clearZombies()
+    H.expect(left == 0, "the test zombies are removed at the end")
+    -- never fled: FAIL, and says so
+    seconds(30)
+    HN.RT.walk[rec.id] = nil
+    sightBlocked = true
+    H.clear()
+    RT.escapeTest(H.player)
+    seconds(50)
+    sightBlocked = false
+    H.expect(H.logged("ESCAPE TEST FAIL: .* never fled"), "they never saw the zombies: FAIL, never fled")
+    clearZombies()
+    buildings[key(60, 50, 0)] = nil
+    HN.removeAll()
+end
+do
+    local ok40, err40 = pcall(section40)
+    H.expect(ok40, "section 40 ran to the end (" .. tostring(err40) .. ")")
 end
 
 H.done()

@@ -118,7 +118,7 @@ HN.moveLog = function(v) bump("moveLog", v); HN.Move.on = (v ~= false); HN.Move.
 HN.moveProbe = function() bump("probe") end
 HN.routeMap = function() bump("routeMap") end
 HN.RT = {}
-for _, f in ipairs({ "spawnNear", "removeAll", "list", "zombieSelfTest", "sightSelfTest", "sightTest", "fleeTest", "routeTest", "walkTo", "zombieHere", "chaseTest", "noiseTest", "hearSelfTest" }) do
+for _, f in ipairs({ "spawnNear", "removeAll", "list", "zombieSelfTest", "sightSelfTest", "sightTest", "fleeTest", "escapeTest", "routeTest", "walkTo", "zombieHere", "chaseTest", "noiseTest", "hearSelfTest" }) do
     HN.RT[f] = function(...) bump(f, ...) end
 end
 -- the nearest survivor's skills, as HN_Runtime hands them over
@@ -196,7 +196,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 40, "40 buttons (" .. rows .. ")")
+H.expect(rows == 41, "41 buttons (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -204,7 +204,7 @@ end
 H.expect(okLayout, "every button sits inside the window")
 
 local simple = { spawn = "spawnNear", removeAll = "removeAll", list = "list", zombieTest = "zombieSelfTest",
-                 sightTest = "sightSelfTest", sightCheck = "sightTest", flee = "fleeTest", chase = "chaseTest", noise = "noiseTest", hearTest = "hearSelfTest", probe = "probe",
+                 sightTest = "sightSelfTest", sightCheck = "sightTest", flee = "fleeTest", escape = "escapeTest", chase = "chaseTest", noise = "noiseTest", hearTest = "hearSelfTest", probe = "probe",
                  routeMap = "routeMap", testA = "testA", testB = "testB", testC = "testC" }
 for id, fn in pairs(simple) do
     calls = {}

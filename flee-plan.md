@@ -50,6 +50,13 @@ Then, best first, the game is asked: is there a free square there, and is the st
 
 **Test in game:** a zombie chasing a survivor in a street with houses. The survivor turns a corner, slows to a walk, and the console says `a zombie loses <name>` while the zombie stands at the corner.
 
+**Built in v0.1.89**, with three changes from the plan above, all because a survivor only knows what they've seen:
+- "Lost them" is judged on the survivor's side: they've neither seen nor felt any zombie for 3 s, and the nearest place they last saw one is at least 6 tiles away. A zombie last seen right behind them may be just round the corner, so they keep running then.
+- They drop to a walk and creep straight away; there's no separate walk step first.
+- "Feels safe sooner" isn't built. Calm still needs 10 s with nothing known within 10 tiles.
+- One hiding check per direction, at most 2 per pick, from the nearest zombie they know of.
+- An in-game one-press test: "Escape test: do they lose the zombies?" (test window). It makes 3 zombies on the side away from the nearest house and watches for up to 45 s, then says PASS or FAIL.
+
 ### Stage 3: behind a door
 - When they start to flee, they look at the outside doors they know (`HN_Know`) within 15 tiles. A door counts only if the way there doesn't pass near a known zombie, and the door isn't remembered as locked.
 - If one wins against the best open-ground spot, they run in, shut the door behind them (a new game call: closing a door from a zombie body; it uses the same parts as opening), and go to the room furthest from that door.

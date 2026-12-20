@@ -2471,3 +2471,20 @@ cs[m] = math.sqrt(e2) + Flee.PATH_W * math.sqrt(p2) + align
 **What went wrong.** The first version stopped after 3 wall checks. When the 3 best spots were all in the same blocked direction, it never looked north, and picked a spot behind a wall. Now one wall check per direction counts for both spots in that direction. Two mutation checks first passed when they shouldn't have, because no test needed the cap or the early stop. Two small tests fixed that: walls on every side, and open ground with a count of the lookups.
 
 **Try it.** Turn on debug lines, put two zombies on one side of a survivor and three more a little way off on the other side. The console line "picks the way out toward x,y" shows them run off sideways, between the two groups.
+
+## 94. Decide from what the character knows, not from what the game knows (losing the zombies, v0.1.89)
+
+**What we built.** A fleeing survivor now prefers places the nearest zombie can't see, like round a house corner. Once they haven't seen any zombie for 3 seconds, and the last one they saw was at least 6 tiles off, they've "lost them": they slow to a walk and creep, so their footsteps don't bring the zombies back. If they see a zombie again, they speed up. There's also a new button, "Escape test", that sets the whole scene up and says PASS or FAIL.
+
+**The idea: the survivor's own memory is the source.** The mod also tracks which zombies are chasing each survivor, so it could have asked "is anyone still chasing me?". A real person can't know that. So the rule uses only the survivor's memory of where they last saw zombies, and when:
+
+```lua
+if st.fleeing and now - lastSeen >= Flee.LOST_MS
+        and (spot2 == nil or spot2 >= Flee.LOST_FAR * Flee.LOST_FAR) then
+```
+
+`lastSeen` is the newest time in their memory of zombie sightings. `spot2` is how far (squared) they are from the nearest place they remember one.
+
+**What went wrong.** The first try called them "lost" as soon as nothing was in sight. An old test caught it: a zombie vanished 3 tiles away and the survivor slowed to a walk at once. A zombie 3 tiles back is probably just round the corner, so now the last sighting has to be at least 6 tiles off. Then the hiding check spent both of its tries on the same direction (near and far spot), and the search stopped before trying any other direction. Fix: one hiding check per direction, and keep looking while a bonus could still change the winner.
+
+**Try it.** Spawn a survivor in a street with houses, stand back (or turn on Invisible), and press "Escape test" in the test window. In under a minute the console says PASS or FAIL, with how long it took them to get out of sight.

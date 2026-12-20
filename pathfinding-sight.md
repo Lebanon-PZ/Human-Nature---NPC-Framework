@@ -182,6 +182,7 @@ We never move a zombie. We tell it where to go and the game walks it there, fenc
 - **Leaving:** standing, at 7 tiles; walking somewhere, at 5. Calm after 10 s with nothing known within 10.
 - **Where to** (v0.1.88, `flee-plan.md` stage 1, local `fleeSpot`): 16 spots, 8 directions at 12 and 7 tiles. Score = distance from the spot to the nearest known zombie (capped at 12) + 1.5 x the closest any known zombie comes to the straight path (capped at 6) + 3 x how much it points away from the near ones. Known = `Flee.knows`, out to 20 tiles (`Flee.AVOID_R`), so a second group counts. Best first: a free square there (`Body.findFreeSquare`), then `Outside.line` from where they stand; a way through a wall or house costs 6. One line check per direction answers for its other spot too; at most 4 a pick (`Flee.LINE_TRIES`), after that a spot counts as open. `Flee.lastPick` holds the last pick's score, how many zombies were weighed, line checks and direction (for tests and debug).
 - **Pace** (`Flee.paceFor`): sprint within 3 tiles or zombies on three sides; run within 4.5 or on two sides; held until 6.5 and 9 tiles, then eased one step at a time. `Flee.canSprint` is the hook for tiredness.
+- **Losing them** (v0.1.89, `flee-plan.md` stage 2): in the pick, a spot the nearest known zombie can't see (`Outside.line` from that zombie says 2: a wall or a house between) is worth 5 more (`Flee.HIDE_BONUS`); one such check per direction, at most 2 a pick (`Flee.HIDE_TRIES`). While fleeing, no zombie seen or felt for 3 s (`Flee.LOST_MS`, from the known spots' times, `Flee.newestSpot`) and the nearest remembered spot at least 6 tiles off (`Flee.LOST_FAR`): lost them (`st.fleeLost`). They drop to a walk at once and creep (`st.quiet`, `Body.setQuiet`; quieter steps and the sneak factor in `Chase.spotTick`). Seeing one again ends it. What the survivor knows decides it, not the chase list.
 - **Cornered:** under 1 tile gained in 3 s: that direction and the two next to it are left out for 8 s (`st.fleeBlock`, `Flee.BLOCK_MS`); with every way left out, all are tried again. `Flee.standHook` (nil until combat exists) is asked first and may take over: the place for "stand and fight".
 - Line checks: 4 per survivor per look, 40 per pass for everyone.
 
@@ -227,7 +228,8 @@ Zombie sight does **not** use these. It has its own sums in `Chase.world`, becau
 | Zombie sight sums, settings, inactive | 10 s, for everyone | 6 calls |
 | Game speed for the memory clock | once a pass, only while a zombie is chasing | 2 calls |
 | Survivor looks for a player | 1, 2 or 4 s by distance | see `HN_Sense.lua` |
-| Picking a flee spot | when fleeing starts, then at most every 4 s (1 s when a sprint starts) | 16 spots x known zombies in plain math; a few free-square lookups; at most 4 line checks |
+| Picking a flee spot | when fleeing starts, then at most every 4 s (1 s when a sprint starts) | 16 spots x known zombies in plain math; a few free-square lookups; at most 4 line checks, plus at most 2 hiding checks |
+| Lost them? | every pass while fleeing | 6 numbers compared; 2 calls when it changes |
 
 With no zombie near any survivor: the scan and plain math only.
 
@@ -267,8 +269,8 @@ Console lines (debug on), each only on a change:
 
 Harness tests, run from the project folder with `PZ_SKILL=C:/Users/josep/.claude/skills/pz`:
 
-- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (1496 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing, 19 hearing zombies, 20 looking round and the same-room rule, 21 the sound review, 22 creeping, stopping on the way, faint sounds, 23 coughs and sneezes, 24 the game-time clock and fast-forward pace, 25 to 28 skills, who survivors are and learning, 29 the flee test's report, 30 the spotting roll and quiet feet, 31 ears and eyes, 32 "Run all checks", 33 hunger, thirst and tiredness, 34 panic, 35 breath, 36 the who-they-are self-test, 37 voices, 38 a building that changes, 39 where to run (the flee spot); door rules (double doors, gates, locked doors) are in section 2 (not part of this module; see `needs-progression-plan.md`).
-- `C:\lua51\lua5.1 tests/test_testwindow.lua` (123 checks).
+- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (1519 checks). Section 12 is player sight, 13 survivors seeing zombies, 14 the chase test, 15 zombies noticing and following, 16 footsteps, 17 noise, 18 hearing, 19 hearing zombies, 20 looking round and the same-room rule, 21 the sound review, 22 creeping, stopping on the way, faint sounds, 23 coughs and sneezes, 24 the game-time clock and fast-forward pace, 25 to 28 skills, who survivors are and learning, 29 the flee test's report, 30 the spotting roll and quiet feet, 31 ears and eyes, 32 "Run all checks", 33 hunger, thirst and tiredness, 34 panic, 35 breath, 36 the who-they-are self-test, 37 voices, 38 a building that changes, 39 where to run (the flee spot), 40 losing them and the escape test; door rules (double doors, gates, locked doors) are in section 2 (not part of this module; see `needs-progression-plan.md`).
+- `C:\lua51\lua5.1 tests/test_testwindow.lua` (125 checks).
 
 In game: test window (K), "Make zombies on tiles", with Invisible on so the zombie doesn't hunt the player.
 

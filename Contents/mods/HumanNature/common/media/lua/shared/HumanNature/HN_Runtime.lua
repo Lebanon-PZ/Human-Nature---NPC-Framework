@@ -884,6 +884,135 @@ function RT.fleeReport(id, z, player)
     RT.say(player, "Flee test: " .. name .. (knows and " knows of it" or " doesn't know of it: " .. why))
 end
 
+-- Escape test (v0.1.89, flee-plan.md stage 2; Joe, Dec 19: "these tests are getting
+-- harder"). One press: makes RT.ESCAPE_ZOMBIES real zombies RT.ESCAPE_DIST tiles from
+-- the survivor nearest the player, on the side away from the nearest house (so there
+-- is somewhere to get out of sight), turns the survivor to see them, and watches.
+-- PASS: they fled, lost sight of the zombies and went quiet. FAIL says which part
+-- didn't happen. The zombies are removed at the end. Real zombies hunt players too,
+-- so stand well back or use the Invisible cheat.
+-- Call rate: on command only. Finding the house: at most 8 x 14 squares read once.
+-- Watching: one check every RT.ESCAPE_POLL_S s for at most RT.ESCAPE_S s (a few table
+-- reads and 2 calls per zombie).
+RT.ESCAPE_ZOMBIES = 3
+RT.ESCAPE_DIST = 6
+RT.ESCAPE_LOOK = 15     -- a house this close, in one of 8 directions
+RT.ESCAPE_S = 45        -- longest watch
+RT.ESCAPE_AFTER_S = 9   -- after going quiet, watch this much longer (do the zombies lose them?)
+RT.ESCAPE_POLL_S = 3
+local escape = nil      -- the running escape test
+
+local function escapeEnd(e, text)
+    local n = 0
+    for i = #e.made, 1, -1 do
+        local z = e.made[i]
+        e.made[i] = nil
+        HN.tryOnce("rt.escapeRemove", function()
+            if not z:isDead() and z:getCurrentSquare() ~= nil then
+                z:removeFromWorld()
+                z:removeFromSquare()
+                n = n + 1
+            end
+        end)
+    end
+    escape = nil
+    RT.say(e.player, text)
+    HN.log("escape test: removed " .. n .. " test zombie(s)")
+end
+
+local function escapeStep()
+    local e = escape
+    if e == nil then return end
+    local body = RT.bodies[e.id]
+    if body == nil then
+        escapeEnd(e, "ESCAPE TEST NOT RUN: " .. e.name .. "'s body went away")
+        return
+    end
+    local st = RT.walkState(e.id)
+    local t = (getTimestampMs() - e.start) / 1000
+    if st.fleeing then e.fled = true end
+    if st.fleeLost ~= nil and e.lostAt == nil then e.lostAt = t end
+    local following, forPlayer = 0, 0
+    for i = 1, #e.made do
+        local z = e.made[i]
+        if Chase.isChasing(z) then following = following + 1; e.chased = true end
+        if z:getTarget() ~= nil then forPlayer = forPlayer + 1 end
+    end
+    local done = t >= RT.ESCAPE_S or (e.lostAt ~= nil and t >= e.lostAt + RT.ESCAPE_AFTER_S)
+    if not done then
+        RT.after(RT.ESCAPE_POLL_S, escapeStep)
+        return
+    end
+    local tail = "; zombies following them at the end: " .. following .. " of " .. #e.made
+    if e.chased then tail = tail .. " (some had followed them)" end
+    if forPlayer > 0 then tail = tail .. "; " .. forPlayer .. " went for you instead (stand further back, or go Invisible)" end
+    if e.lostAt ~= nil then
+        escapeEnd(e, "ESCAPE TEST PASS: " .. e.name .. " fled, lost sight of the zombies after " ..
+            math.floor(e.lostAt + 0.5) .. " s and went quiet" .. tail)
+    elseif e.fled then
+        escapeEnd(e, "ESCAPE TEST FAIL: " .. e.name .. " fled but still saw a zombie after " .. RT.ESCAPE_S .. " s" .. tail)
+    else
+        escapeEnd(e, "ESCAPE TEST FAIL: " .. e.name .. " never fled" .. tail)
+    end
+end
+
+function RT.escapeTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if escape ~= nil then
+        RT.say(player, "Escape test: already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Escape test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local bx, by, bz = math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ())
+    local cell = getCell()
+    local hx, hy, hd = nil, nil, nil
+    for k = 0, 7 do
+        local a = k * math.pi / 4
+        local dx, dy = math.floor(math.cos(a) + 0.5), math.floor(math.sin(a) + 0.5)
+        for i = 2, RT.ESCAPE_LOOK do
+            if hd ~= nil and i >= hd then break end
+            local sq = cell:getGridSquare(bx + dx * i, by + dy * i, bz)
+            if sq ~= nil and sq:getBuilding() ~= nil then
+                hx, hy, hd = dx, dy, i
+                break
+            end
+        end
+    end
+    if hd == nil then
+        RT.say(player, "Escape test NOT RUN: no house within " .. RT.ESCAPE_LOOK .. " tiles of " .. name .. ". Spawn them in a street with houses")
+        return
+    end
+    local cx, cy = bx - hx * RT.ESCAPE_DIST, by - hy * RT.ESCAPE_DIST
+    local made = {}
+    for _ = 1, RT.ESCAPE_ZOMBIES do
+        local sq = Body.findFreeSquare(cx, cy, bz, 0, 2)
+        if sq ~= nil then
+            local z = HN.tryOnce("rt.escapeZombie", function()
+                return createZombie(sq:getX() + 0.5, sq:getY() + 0.5, bz, nil, 0, IsoDirections.S)
+            end)
+            if z ~= nil then made[#made + 1] = z end
+        end
+    end
+    if #made == 0 then
+        RT.say(player, "Escape test NOT RUN: no free ground for the zombies near " .. name)
+        return
+    end
+    HN.tryOnce("rt.escapeFace", function() body:faceLocationF(cx + 0.5, cy + 0.5) end)
+    escape = { id = id, name = name, made = made, start = getTimestampMs(), fled = false, player = player }
+    RT.say(player, "Escape test: " .. #made .. " zombies by " .. name .. "; the answer comes in under " .. RT.ESCAPE_S .. " s")
+    HN.log("ESCAPE TEST: made " .. #made .. " zombie(s) " .. RT.ESCAPE_DIST .. " tiles from " .. name ..
+        ", on the side away from the house " .. hd .. " tiles off; watching for at most " .. RT.ESCAPE_S .. " s")
+    RT.after(RT.ESCAPE_POLL_S, escapeStep)
+end
+
 -- Make one real, hostile zombie on a chosen tile (on command only; for testing what
 -- survivors see). Works with no survivor about.
 function RT.zombieHere(x, y, z, player)
@@ -1330,6 +1459,7 @@ HN.overFence = function() RT.routeTest("fence", getSpecificPlayer(0)) end
 HN.throughWindow = function() RT.routeTest("window", getSpecificPlayer(0)) end
 HN.takeStairs = function() RT.routeTest("stairs", getSpecificPlayer(0)) end
 HN.fleeTest = function() RT.fleeTest(getSpecificPlayer(0)) end
+HN.escapeTest = function() RT.escapeTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
 HN.zombieTest = function() RT.zombieSelfTest(getSpecificPlayer(0)) end
