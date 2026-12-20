@@ -2167,3 +2167,31 @@ The "unlock from inside" rule is a private function in the game, so Lua can't ca
 **What went wrong.** The route planner already counted a locked door between two rooms as usable, but the door opener refused every locked door. So a survivor planned a route through a locked inside door, got there, couldn't open it, and gave up. Your console showed it. Now the planner and the opener follow the same rule. Garage doors still stay shut: the game's "is a car in the way?" check is private, and guessing could put a door through a car.
 
 **Try it.** In the debug menu, lock an inside door of a house. Send a survivor from one room to the other through it. They should open it without a rattle. Then send one from outside to a locked front door: you'll hear the rattle once, then they look for another way.
+
+## 83. Round the house, not through it (v0.1.78)
+
+**What happened.** You sent a survivor to a spot outside, on the far side of the house she was in. She left by the west door, walked back in, stood at a locked door facing the goal, planned her way out by the west door again, and did that over and over.
+
+**Why.** Two helpers each did their own part right. The room-and-door plan got her outside. Once outside, the game's own route took over, and for a zombie body that route runs through any door a zombie could bang on. So it led back through the house to the locked door. Then the plan got her out again. Neither one was wrong alone; together they made a circle.
+
+**The fix.** When she and the goal are both outside and a building is on the straight line between them, she walks by the building's corners:
+
+```lua
+for c = 1, 4 do
+    if rOk[c] and rG[c] < RBIG and not (rX[c] == sqx and rY[c] == sqy)
+            and not hitsBox(bx, by, rX[c] + 0.5, rY[c] + 0.5, hx0, hy0, hx2, hy2) then
+        local v = math.sqrt(HN.dist2(bx, by, rX[c] + 0.5, rY[c] + 0.5)) + rG[c]
+        if v < best then best, bc = v, c end
+    end
+end
+```
+
+Four corners. For each: can I walk to it without crossing the house (`hitsBox`), and how far is it from there to the goal (`rG[c]`)? Keep the smallest total.
+
+**The idea: best of a few.** `best` starts huge, and each candidate that beats it takes its place. With 4 candidates you don't need anything cleverer.
+
+**The idea: ask again instead of remembering.** Only the first corner is set as the next stop. On reaching it the same question is asked from there. No list of corners is kept, so there is nothing to go stale.
+
+**What went wrong.** Standing on a corner, "this corner" and "the next corner" came out as exactly the same distance, the first one found won, and she stopped. A tie in a "best of" loop goes to whoever comes first, so the one you are standing on has to be ruled out by hand.
+
+**Try it.** Send a survivor from one side of a house to the other, both spots outside. The console shows `goes round the building by ...` once or twice, then `arrived`.
