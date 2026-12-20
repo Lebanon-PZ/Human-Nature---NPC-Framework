@@ -2149,3 +2149,21 @@ Removals use the events. Additions use an expiry date: each map remembers the ga
 
 **Try it.** Send a survivor through a house, and while they walk, barricade a window or lock a door further along their route. The console says they "can't be used now, and plans again" at their next door.
 
+
+## 82. Do what the game does for a player, minus the one line that breaks (double doors and locked doors, v0.1.77)
+
+**What we built.** Survivors now open double doors and most gates. At a locked door they rattle it, with the game's own "locked" sound and the door's little shake, the same as when you try one. If they're indoors, they unlock it from the inside, as a player can. A door the map marks as never openable stays shut.
+
+**The idea: copy the game's steps, not its function.** The game's own door function (`ToggleDoor`) crashes for a zombie body: its last line asks "is this the local player?" and the body isn't a player. So we read that function in the jar and did its steps ourselves. For double doors, the function hands off to another one that takes no character at all, so it's safe to call straight away:
+
+```lua
+if IsoDoor.getDoubleDoorIndex(door) ~= -1 then
+    if IsoDoor.isDoubleDoorObstructed(door) then return false, "something is in the way of the double door" end
+    IsoDoor.toggleDoubleDoor(door, true)
+```
+
+The "unlock from inside" rule is a private function in the game, so Lua can't call it. It's only four checks, though: are you indoors, are you in the room on one side of the door, and is the door not marked `forceLocked`. We wrote those four checks in Lua (`fromInside`).
+
+**What went wrong.** The route planner already counted a locked door between two rooms as usable, but the door opener refused every locked door. So a survivor planned a route through a locked inside door, got there, couldn't open it, and gave up. Your console showed it. Now the planner and the opener follow the same rule. Garage doors still stay shut: the game's "is a car in the way?" check is private, and guessing could put a door through a car.
+
+**Try it.** In the debug menu, lock an inside door of a house. Send a survivor from one room to the other through it. They should open it without a rattle. Then send one from outside to a locked front door: you'll hear the rattle once, then they look for another way.

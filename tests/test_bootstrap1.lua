@@ -143,12 +143,19 @@ end
 -- The 42.23 IsoDoor.ToggleDoor opens the door for a zombie and then throws a
 -- NullPointerException (it calls isLocalPlayer on a null player), which Kahlua logs.
 local doubleIdx, garageIdx = {}, {}
+doubleBlocked, doorRoom = {}, {} -- (v0.1.77) double doors in the way; door obj -> its d
 IsoDoor = {
     getDoubleDoorIndex = function(o) return doubleIdx[o] or -1 end,
     getGarageDoorIndex = function(o) return garageIdx[o] or -1 end,
+    isDoubleDoorObstructed = function(o) return doubleBlocked[o] == true end,
+    toggleDoubleDoor = function(o, sync)
+        bump("toggleDoubleDoor"); bump("openDoor")
+        local d = doorRoom[o]; d.open = not d.open
+    end,
 }
+RenderEffectType = { Hit_Door = "Hit_Door" }
 local function makeDoor(ax, ay, bx, by, locked, kind)
-    local d = { open = false }
+    local d = { open = false, locked = locked == true, props = {} }
     local cls = "IsoDoor"
     if kind == "thumpable" then cls = "IsoThumpable" end
     d.obj = H.java(cls, {
@@ -157,8 +164,17 @@ local function makeDoor(ax, ay, bx, by, locked, kind)
         isBarricaded = function() return false end,
         isObstructed = function() return false end,
         isDestroyed = function() return false end,
-        isLocked = function() return locked == true end,
+        isLocked = function() return d.locked end,
         isLockedByKey = function() return false end,
+        setLocked = function(_, v) bump("unlock"); d.locked = v end,
+        setLockedByKey = function(_, v) end,
+        getProperties = function() return H.java("PropertyContainer", { has = function(_, k) return d.props[k] == true end }) end,
+        getOtherSideOfDoor = function(_, chr)
+            local cx, cy = math.floor(chr:getX()), math.floor(chr:getY())
+            if (cx - ax) ^ 2 + (cy - ay) ^ 2 <= (cx - bx) ^ 2 + (cy - by) ^ 2 then return square(bx, by, 0) end
+            return square(ax, ay, 0)
+        end,
+        setRenderEffect = function(_, e) bump("renderEffect:" .. tostring(e)) end,
         isLockedByPadlock = function() return false end,
         isHoppable = function() return kind == "hoppable" end,
         getSoundPrefix = function() return "WoodDoor" end,
@@ -169,16 +185,17 @@ local function makeDoor(ax, ay, bx, by, locked, kind)
             bump("ToggleDoor")
             if cls == "IsoThumpable" then
                 bump("openDoor")
-                if not locked then d.open = not d.open end
+                if not d.locked then d.open = not d.open end
                 return
             end
-            if locked and kind ~= "hoppable" then return end
+            if d.locked and kind ~= "hoppable" then return end
             d.open = not d.open
             local msg = 'java.lang.NullPointerException: Cannot invoke "zombie.characters.IsoPlayer.isLocalPlayer()" because "player" is null'
             H.log[#H.log + 1] = "ERROR: " .. msg
             error(msg, 2)
         end,
     })
+    doorRoom[d.obj] = d
     if kind == "double" then doubleIdx[d.obj] = 1 end
     if kind == "garage" then garageIdx[d.obj] = 1 end
     doors[key(ax, ay, 0) .. ">" .. key(bx, by, 0)] = d.obj
@@ -643,14 +660,18 @@ local before2 = count("openDoor")
 ticks(60)
 H.expect(count("openDoor") == before2 and not locked.open, "locked door is left shut (not flipped)")
 H.expect(H.count("can't open the door at 16,10: locked") == 1, "locked door warned once with the reason, not every pass")
+-- (v0.1.77) tried from outside: the player's rattle, once
+H.expect(count("sound:WoodDoorLocked") == 1 and count("renderEffect:Hit_Door") == 1,
+    "a locked door tried from outside rattles once, with the game's Locked sound and shake")
+H.expect(count("unlock") == 0 and locked.locked, "from outside it stays locked")
 
 -- arrival
 st(body).x, st(body).y = 17.5, 10.5
 ticks(15)
 H.expect(rec.goalX == nil and H.logged("arrived at 17,10"), "arrival detected and goal cleared")
 
--- 42.23 jar: vanilla unlocks from the inside only for an IsoPlayer, so a zombie body
--- leaves a locked door shut even from inside; a hoppable (half) door unlocks.
+-- 42.23 jar: a hoppable (half) door unlocks for anyone. (v0.1.77: indoors any locked
+-- door unlocks too, as for a player; this body stands outside.)
 local inner = makeDoor(18, 10, 19, 10, true, "hoppable")
 HN.Walk.setGoal(rec, 20, 10, 0)
 st(body).x, st(body).y = 17.5, 10.5
@@ -663,17 +684,82 @@ H.expect(count("setSquareChanged") >= 1 and count("RecalcAllWithNeighbours") >= 
     "opened door tells the pathfinder and the neighbors")
 H.expect(count("invalidateRenderChunkLevel") >= 1, "opened door is redrawn")
 H.expect(count("sound:WoodDoorOpen") >= 1, "door sound played from the body")
--- double and garage doors: left shut with the reason; player-built doors use ToggleDoor
-for _, kind in ipairs({ "double", "garage" }) do
-    local dd = makeDoor(21, 10, 22, 10, false, kind)
+-- garage doors: left shut with the reason; player-built doors use ToggleDoor
+local function dropDoor21()
+    doors[key(21, 10, 0) .. ">" .. key(22, 10, 0)] = nil
+    doors[key(22, 10, 0) .. ">" .. key(21, 10, 0)] = nil
+end
+do
+    local dd = makeDoor(21, 10, 22, 10, false, "garage")
     HN.Walk.setGoal(rec, 23, 10, 0)
     st(body).x, st(body).y = 20.5, 10.5
     HN.RT.walk[id] = nil
     H.clear()
     ticks(15)
-    H.expect(not dd.open and H.logged("can't open the door at 22,10: a " .. kind .. " door"), kind .. " door left shut, reason logged")
-    doors[key(21, 10, 0) .. ">" .. key(22, 10, 0)] = nil
-    doors[key(22, 10, 0) .. ">" .. key(21, 10, 0)] = nil
+    H.expect(not dd.open and H.logged("can't open the door at 22,10: a garage door"), "garage door left shut, reason logged")
+    dropDoor21()
+end
+-- (v0.1.77, Joe's test: survivors stood at double doors and gates) double doors and
+-- gates open with the game's own double-door call, which moves every piece
+do
+    local dd = makeDoor(21, 10, 22, 10, false, "double")
+    HN.Walk.setGoal(rec, 23, 10, 0)
+    st(body).x, st(body).y = 20.5, 10.5
+    HN.RT.walk[id] = nil
+    H.clear()
+    local tdd, snd = count("toggleDoubleDoor"), count("sound:WoodDoorOpen")
+    ticks(15)
+    H.expect(dd.open and count("toggleDoubleDoor") == tdd + 1 and H.logged("opened a door at 22,10"),
+        "a double door (or gate) is opened with the game's double-door call")
+    H.expect(count("sound:WoodDoorOpen") == snd + 1 and count("ToggleDoor") == 0, "with the door sound, and never ToggleDoor (it throws for a body)")
+    dropDoor21()
+    -- something in its way: left shut, said once
+    local db = makeDoor(21, 10, 22, 10, false, "double")
+    doubleBlocked[db.obj] = true
+    HN.Walk.setGoal(rec, 23, 10, 0)
+    st(body).x, st(body).y = 20.5, 10.5
+    HN.RT.walk[id] = nil
+    H.clear()
+    tdd = count("toggleDoubleDoor")
+    ticks(15)
+    H.expect(not db.open and count("toggleDoubleDoor") == tdd and H.count("something is in the way of the double door") == 1,
+        "a double door with something in its way is left shut, said once")
+    dropDoor21()
+    -- locked double door from outside: rattled, not opened
+    local dl = makeDoor(21, 10, 22, 10, true, "double")
+    HN.Walk.setGoal(rec, 23, 10, 0)
+    st(body).x, st(body).y = 20.5, 10.5
+    HN.RT.walk[id] = nil
+    H.clear()
+    tdd = count("toggleDoubleDoor")
+    ticks(15)
+    H.expect(not dl.open and count("toggleDoubleDoor") == tdd and H.logged("can't open the door at 22,10: locked"),
+        "a locked double door is not opened from outside")
+    dropDoor21()
+    -- (v0.1.77) indoors, a locked door unlocks as it does for a player
+    rooms[key(20, 10, 0)] = "hall"; rooms[key(21, 10, 0)] = "hall"; rooms[key(22, 10, 0)] = "den"
+    local di = makeDoor(21, 10, 22, 10, true)
+    HN.Walk.setGoal(rec, 23, 10, 0)
+    st(body).x, st(body).y = 20.5, 10.5
+    HN.RT.walk[id] = nil
+    H.clear()
+    local rat = count("sound:WoodDoorLocked")
+    ticks(15)
+    H.expect(di.open and not di.locked and H.logged("opened a door at 22,10"), "indoors, a locked door is unlocked and opened (the player's rule)")
+    H.expect(count("sound:WoodDoorLocked") == rat, "no rattle when it unlocks")
+    dropDoor21()
+    -- forceLocked: stays locked even from inside
+    local df = makeDoor(21, 10, 22, 10, true)
+    df.props.forceLocked = true
+    HN.Walk.setGoal(rec, 23, 10, 0)
+    st(body).x, st(body).y = 20.5, 10.5
+    HN.RT.walk[id] = nil
+    H.clear()
+    ticks(15)
+    H.expect(not df.open and df.locked and H.logged("can't open the door at 22,10: locked"), "a forceLocked door stays locked even from inside")
+    H.expect(HN.Walk.routeDoor(df.obj, square(21, 10), square(22, 10)) == false, "and is never planned through")
+    dropDoor21()
+    rooms[key(20, 10, 0)] = nil; rooms[key(21, 10, 0)] = nil; rooms[key(22, 10, 0)] = nil
 end
 local th = makeDoor(21, 10, 22, 10, false, "thumpable")
 HN.Walk.setGoal(rec, 23, 10, 0)

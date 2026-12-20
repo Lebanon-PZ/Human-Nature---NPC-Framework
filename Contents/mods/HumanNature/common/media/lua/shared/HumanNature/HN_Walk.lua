@@ -121,6 +121,8 @@ local function routeDoor(door, a, b)
     local locked = door:isLocked() or door:isLockedByKey()
     if not locked and instanceof(door, "IsoThumpable") and door:isLockedByPadlock() then locked = true end
     if not locked then return true end
+    -- locked between two rooms: opened from inside (openDoor), unless marked forceLocked
+    if door:getProperties() ~= nil and door:getProperties():has("forceLocked") then return false end
     return a:getRoom() ~= nil and b:getRoom() ~= nil
 end
 Walk.routeDoor = routeDoor
@@ -303,9 +305,36 @@ local function stop(rec)
 end
 
 -- Door sound, as vanilla plays it ("WoodDoor" + "Open" and so on), from the body.
-local function doorSound(door, body)
-    body:getEmitter():playSoundImpl(door:getSoundPrefix() .. "Open", door)
+local function doorSound(door, body, what)
+    body:getEmitter():playSoundImpl(door:getSoundPrefix() .. (what or "Open"), door)
 end
+
+-- (v0.1.77) A locked door tried and found locked: the rattle a player makes (42.23
+-- IsoDoor.TriggerLockedDoor: the door's own "Locked" sound from the character, and the
+-- door's hit shake). Only the sound zombies can't hear as a noise, as for a player.
+-- Runs once per locked door per walk (the door is then marked bad for the walk).
+local function rattle(door, body)
+    doorSound(door, body, "Locked")
+    if RenderEffectType ~= nil and RenderEffectType.Hit_Door ~= nil then
+        door:setRenderEffect(RenderEffectType.Hit_Door, true)
+    end
+end
+
+-- (v0.1.77) The player's rule for a locked door (42.23 IsoDoor.canBeOpenFromInside):
+-- standing indoors, in the room on either side of the door, it unlocks, unless the door
+-- is marked forceLocked. Vanilla gives this to players only; survivors follow the
+-- player's rules (Joe's call, 2026-12-18). Two room lookups, only at a locked door.
+local function fromInside(door, body)
+    local here = body:getCurrentSquare()
+    local room = here ~= nil and here:getRoom() or nil
+    if room == nil then return false end
+    if door:getProperties() ~= nil and door:getProperties():has("forceLocked") then return false end
+    local sq = door:getSquare()
+    if sq ~= nil and sq:getRoom() == room then return true end
+    local other = door:getOtherSideOfDoor(body)
+    return other ~= nil and other:getRoom() == room
+end
+Walk.fromInside = fromInside
 
 -- Opens a closed door for a body. Returns true when it opened, or false and a reason.
 -- 42.23 jar: IsoDoor.ToggleDoor ends by calling isLocalPlayer() on the character cast
@@ -313,9 +342,15 @@ end
 -- one logged NullPointerException per door). So for an IsoDoor we make the same checks
 -- vanilla makes for a non-player, flip it with ToggleDoorSilent (what Bandits Week One
 -- uses), then do the parts ToggleDoorSilent skips: neighbor recalc, pathfinder update
--- (setSquareChanged), the redraw and the sound. Double and garage doors have several
--- pieces that ToggleDoorSilent would not move together, so bodies leave them shut for
--- now. IsoThumpable.ToggleDoor (player-built doors) has no such call and is used as is.
+-- (setSquareChanged), the redraw and the sound. IsoThumpable.ToggleDoor (player-built
+-- doors) has no such call and is used as is.
+-- (v0.1.77, Joe's test: survivors stood at double doors and gates) Double doors and most
+-- gates are four pieces: IsoDoor.toggleDoubleDoor(door, true) is the call ToggleDoor
+-- itself makes for them, after IsoDoor.isDoubleDoorObstructed; it takes no character,
+-- so nothing throws, and it moves every piece and tells the pathfinder. Garage doors
+-- stay shut: the game's check for a car in the way is not open to Lua.
+-- Locked: indoors a survivor unlocks it as a player does (fromInside), otherwise they
+-- rattle it and it stays shut.
 local function openDoor(door, body)
     if not canTry(door) then return false, "barricaded or blocked" end
     if instanceof(door, "IsoThumpable") then
@@ -323,10 +358,23 @@ local function openDoor(door, body)
         if door:IsOpen() then return true end
         return false, "locked"
     end
-    if IsoDoor.getDoubleDoorIndex(door) ~= -1 then return false, "a double door (not handled yet)" end
     if IsoDoor.getGarageDoorIndex(door) ~= -1 then return false, "a garage door (not handled yet)" end
-    -- Vanilla, non-player: a locked door stays shut unless it is a hoppable (half) door.
-    if (door:isLocked() or door:isLockedByKey()) and not door:isHoppable() then return false, "locked" end
+    local locked = (door:isLocked() or door:isLockedByKey()) and not door:isHoppable()
+    if locked then
+        if not fromInside(door, body) then
+            HN.tryOnce("walk.rattle", rattle, door, body)
+            return false, "locked"
+        end
+        door:setLocked(false)
+        door:setLockedByKey(false)
+    end
+    if IsoDoor.getDoubleDoorIndex(door) ~= -1 then
+        if IsoDoor.isDoubleDoorObstructed(door) then return false, "something is in the way of the double door" end
+        IsoDoor.toggleDoubleDoor(door, true)
+        if not door:IsOpen() then return false, "stuck" end
+        HN.tryOnce("walk.doorSound", doorSound, door, body)
+        return true
+    end
     door:ToggleDoorSilent()
     if not door:IsOpen() then return false, "stuck" end
     local sq = door:getSquare()
