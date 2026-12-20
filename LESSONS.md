@@ -2504,3 +2504,19 @@ if len > 0.1 and ((fx0 - st.fzX) * tx + (fy0 - st.fzY) * ty) / len >= Flee.FOLLO
 **What went wrong.** The first test said "slow but steady isn't following". The test was wrong, not the code: the first look only starts the watch, so it needed one more half-second step. Also, a mutation that let her "see" a zombie coming behind a wall wasn't caught until a test for that was added. She may only judge what she can actually see.
 
 **Try it.** Press "Escape test" again and stand back. Now she should run once the zombies come after her, and creep once she's out of sight. Wait for the PASS or FAIL line (up to 45 seconds).
+
+## 96. Sample everything near you, not a few lines (finding a house, v0.1.91)
+
+**What we built.** The escape test said "no house within 15 tiles" in a street full of houses. It had only looked along 8 straight lines from the survivor (north, north-east, east and so on). A house sitting between two of those lines was invisible to it. Now it checks every square in rings round the survivor, nearest ring first, and stops at the first house.
+
+**The idea: rings.** Ring 2 is the edge of a 5x5 box round the survivor, ring 3 the edge of a 7x7 box, and so on. A square is on the ring if it sits on the box's edge:
+
+```lua
+if hd == nil and (dx == -r or dx == r or dy == -r or dy == r) then
+```
+
+Going out ring by ring finds the nearest house first, and once one is found the search stops.
+
+**What went wrong.** At 10 tiles out, two of the 8 lines are about 7 tiles apart, so a small house fits right between them. The harness test had put its house straight east, on one of the lines, so it passed. The new test puts the house 7 east and 3 north, between two lines, and the old code fails it.
+
+**Try it.** Stand a survivor near any house, off at an angle, and press "Escape test". It should start instead of saying NOT RUN.

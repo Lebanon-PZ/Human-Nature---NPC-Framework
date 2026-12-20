@@ -8459,6 +8459,15 @@ local function section40()
     RT.escapeTest(H.player)
     H.expect(H.logged("Escape test NOT RUN: no house within 15 tiles"), "no house near: not run, and says why")
     H.expect(#zombieList == 1, "(no zombie made: only the survivor's body)")
+    -- (v0.1.90 fix) a house off the 8 straight lines is found too
+    buildings[key(57, 47, 0)] = "house"
+    H.clear()
+    RT.escapeTest(H.player)
+    H.expect(H.logged("ESCAPE TEST: made"), "a house between the 8 straight lines (7 east, 3 north) is found")
+    clearZombies()
+    seconds(50)
+    buildings[key(57, 47, 0)] = nil
+    HN.RT.walk[rec.id] = nil
     buildings[key(60, 50, 0)] = "house"
     H.clear()
     RT.escapeTest(H.player)

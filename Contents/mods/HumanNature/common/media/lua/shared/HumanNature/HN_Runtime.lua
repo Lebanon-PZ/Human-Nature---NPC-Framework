@@ -891,7 +891,7 @@ end
 -- PASS: they fled, lost sight of the zombies and went quiet. FAIL says which part
 -- didn't happen. The zombies are removed at the end. Real zombies hunt players too,
 -- so stand well back or use the Invisible cheat.
--- Call rate: on command only. Finding the house: at most 8 x 14 squares read once.
+-- Call rate: on command only. Finding the house: at most 31 x 31 squares read once.
 -- Watching: one check every RT.ESCAPE_POLL_S s for at most RT.ESCAPE_S s (a few table
 -- reads and 2 calls per zombie).
 RT.ESCAPE_ZOMBIES = 3
@@ -972,25 +972,30 @@ function RT.escapeTest(player)
     local body, rec = RT.bodies[id], Store.get(id)
     local name = Store.fullName(rec)
     local bx, by, bz = math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ())
+    -- (v0.1.90 fix, Joe's test: "no house" in a street of houses) every square in
+    -- rings round them, nearest ring first, not 8 straight lines: a house between two
+    -- lines was missed. At most (2 x 15 + 1)^2 squares, once per press.
     local cell = getCell()
     local hx, hy, hd = nil, nil, nil
-    for k = 0, 7 do
-        local a = k * math.pi / 4
-        local dx, dy = math.floor(math.cos(a) + 0.5), math.floor(math.sin(a) + 0.5)
-        for i = 2, RT.ESCAPE_LOOK do
-            if hd ~= nil and i >= hd then break end
-            local sq = cell:getGridSquare(bx + dx * i, by + dy * i, bz)
-            if sq ~= nil and sq:getBuilding() ~= nil then
-                hx, hy, hd = dx, dy, i
-                break
+    for r = 2, RT.ESCAPE_LOOK do
+        for dx = -r, r do
+            for dy = -r, r do
+                if hd == nil and (dx == -r or dx == r or dy == -r or dy == r) then
+                    local sq = cell:getGridSquare(bx + dx, by + dy, bz)
+                    if sq ~= nil and sq:getBuilding() ~= nil then
+                        local len = math.sqrt(dx * dx + dy * dy)
+                        hx, hy, hd = dx / len, dy / len, math.floor(len + 0.5)
+                    end
+                end
             end
         end
+        if hd ~= nil then break end
     end
     if hd == nil then
         RT.say(player, "Escape test NOT RUN: no house within " .. RT.ESCAPE_LOOK .. " tiles of " .. name .. ". Spawn them in a street with houses")
         return
     end
-    local cx, cy = bx - hx * RT.ESCAPE_DIST, by - hy * RT.ESCAPE_DIST
+    local cx, cy = math.floor(bx - hx * RT.ESCAPE_DIST + 0.5), math.floor(by - hy * RT.ESCAPE_DIST + 0.5)
     local made = {}
     for _ = 1, RT.ESCAPE_ZOMBIES do
         local sq = Body.findFreeSquare(cx, cy, bz, 0, 2)
