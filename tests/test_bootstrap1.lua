@@ -10300,4 +10300,78 @@ do
     H.expect(ok48, "section 48 ran to the end (" .. tostring(err48) .. ")")
 end
 
+---------------------------------------------------------------------------
+-- 49. Hooks for what is not built (v0.1.104, Joe: "1 and 5 are hooks for now"): the
+-- leave distance can be changed in one place (gap 5); nil changes nothing; a hook
+-- that breaks is switched off and the baseline goes on. (Flee.safeHook, gap 1, is
+-- checked in section 47.)
+---------------------------------------------------------------------------
+local function section49()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    worldHours = 7.5
+    placePlayer(1200.5, 1160.5)
+    HN = startSession()
+    local F = HN.Flee
+    H.expect(F.leaveHook == nil and F.safeHook == nil and F.standHook == nil and F.alliesHook == nil, "the four hooks are there, and empty")
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 1200, 1200, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    st(body).fwd = { 0, -1 }
+    local function pass(state, who, t, known)
+        for _, z in ipairs(known) do F.remember(state, t, z[1], z[2]) end
+        F.scan(); F.update(body, who, state, t)
+    end
+    local T = 9500000
+    makeZombie(1200.5, 1188.5, 0) -- 12 tiles off: well outside the 7 they leave at standing
+    local known = { { 1200.5, 1188.5 } }
+    local a = { zRoundAt = math.huge }
+    local A = { id = "ka", first = "Ann", last = "Baseline" }
+    pass(a, A, T, known)
+    H.expect(a.fleeing ~= true, "no hook: a zombie 12 tiles off is left alone, as before")
+    -- a hook that says "leave at 15": they go; it is told the distance in hand and that they stand
+    local got = {}
+    F.leaveHook = function(_, who, state, t, radius, standing) got = { who.id, radius, standing }; return 15 end
+    local b = { zRoundAt = math.huge }
+    local B = { id = "kb", first = "Bo", last = "Hooked" }
+    pass(b, B, T + 1000, known)
+    H.expect(b.fleeing == true, "the hook says 15 tiles: they leave from a zombie 12 off")
+    H.expect(got[1] == "kb" and got[2] == F.IDLE_RADIUS and got[3] == true, "it was handed the distance in hand (7) and that they are standing")
+    local c = { zRoundAt = math.huge }
+    local C = { id = "kc", first = "Cy", last = "Walking", goalX = 1200, goalY = 1230, goalZ = 0 }
+    pass(c, C, T + 2000, known)
+    H.expect(got[1] == "kc" and got[2] == F.RADIUS and got[3] == false, "walking somewhere: 5, and not standing")
+    -- nil from the hook: no change
+    F.leaveHook = function() return nil end
+    local d = { zRoundAt = math.huge }
+    local D = { id = "kd", first = "Di", last = "NoChange" }
+    pass(d, D, T + 3000, known)
+    H.expect(d.fleeing ~= true, "the hook says nothing: the baseline distance")
+    -- a hook that breaks: one line, switched off, and the baseline goes on
+    F.leaveHook = function() error("boom") end
+    local e = { zRoundAt = math.huge }
+    local E = { id = "ke", first = "Eve", last = "Safe" }
+    H.clear()
+    pass(e, E, T + 4000, known)
+    pass(e, E, T + 5000, known)
+    H.expect(H.count("flee.leave failed, disabled for this session") == 1 and e.fleeing ~= true and HN.disabled["flee.update"] ~= true,
+        "a hook that breaks is switched off once; fleeing itself goes on")
+    F.leaveHook = nil
+    HN.disabled["flee.leave"] = nil
+    for i = #zombieList, 1, -1 do
+        if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+    end
+    HN.removeAll()
+end
+do
+    local ok49, err49 = pcall(section49)
+    H.expect(ok49, "section 49 ran to the end (" .. tostring(err49) .. ")")
+end
+
 H.done()

@@ -154,6 +154,10 @@
 --  * Zombies all round: the "away" hint points to a side with no zombie on it.
 --  * Once nothing known has been within 10 tiles for 10 s they go back to what they
 --    were doing.
+--  * Hooks left for what is not built (Joe, 2026-12-19: "1 and 5 are hooks for now"):
+--    Flee.safeHook (the goal picker: what now, when they feel safe again),
+--    Flee.leaveHook (leaving sooner for a crowd or one coming at them),
+--    Flee.standHook (stand and fight when cornered), Flee.alliesHook (who they trust).
 --  * Panic (v0.1.69, HN_Panic.lua): from Alarmed up, they leave at 1.5 times these
 --    distances, run and sprint at 4/3 of them, and need 20 s, not 10, to feel safe.
 --  * Not built yet, waits for "zombies chase survivors": how fast a zombie is closing,
@@ -316,6 +320,15 @@ Flee.HEAR_STAY = 15       -- hiding: banging heard this close (as it feels, wall
 -- standHook(body, rec, st, now) at the moment they are cornered, and returning true
 -- means it took over (no new flee spot this pass).
 Flee.standHook = nil
+-- (v0.1.104, brain-review.md gap 5: a hook, the judging is not built) The one place
+-- where the distance at which they leave can be changed by what they see: how many
+-- zombies there are, and whether they are coming this way. Today that distance is 5
+-- tiles walking, 7 standing, 15 for a zombie in their own room, half as much again
+-- when scared, whether it is 1 zombie or 30. nil until built; when set it is called
+-- every pass as leaveHook(body, rec, st, now, radius, standing) and returns the
+-- distance to use, or nil for no change. What they know is in st.zk (the spots) and
+-- st.dz (the places they fled from).
+Flee.leaveHook = nil
 -- Panic (v0.1.69, HN_Panic): from Alarmed up they leave this much sooner, run and
 -- sprint this much sooner, and take this much longer to feel safe. Ours, not the game's.
 Flee.PANIC_LEAVE = 1.5
@@ -1538,6 +1551,9 @@ function Flee.update(body, rec, st, now)
     -- (v0.1.69) scared from the last pass: they leave sooner and run sooner
     local scared = Panic.scared(st)
     if scared then radius = radius * Flee.PANIC_LEAVE end
+    if Flee.leaveHook ~= nil then -- (v0.1.104, gap 5: nil today, one compare)
+        radius = HN.tryOnce("flee.leave", Flee.leaveHook, body, rec, st, now, radius, rec.goalX == nil and not st.fleeing) or radius
+    end
     local n, ax, ay, near, best, sides = threats(st, now, x, y, z, radius)
     if st.fleeing and near > (st.fleeN or 0) then st.fleeN = near end -- (v0.1.102: a few, or a crowd?)
     -- panic: the zombies they know of within 10 tiles (see HN_Panic.lua)

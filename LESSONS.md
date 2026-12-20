@@ -2740,3 +2740,21 @@ elseif sh.peekAt == nil then
 **What went wrong.** The first version said "at the window" when they were within a tile of it *or their walk had stopped*. But a walk also stops when it gives up. Someone stuck across the room would have "looked out" from there and walked out. The harness caught it with the body 2 tiles short. Now only the distance to the window counts, and a walk that gave up comes out with "the window could not be reached", which the one-press test reports as a FAIL. A test of mine also assumed they only knew the bedroom window. They had walked in through the hall, so they knew its window too, and it is nearer the door. The code was right and the test was wrong.
 
 **Try it.** Stand a survivor outdoors near a house with windows and press "Come-out test" in the test window (K). It runs the hide test first, then watches them. PASS means they looked out of a window before coming out. It takes up to 3 minutes.
+
+## 109. A hook that can't hurt (the leave-distance hook, v0.1.104)
+
+**What we built.** Nothing a player will see. Two things from the review are left as hooks, on your call: the goal picker ("what now?" when a survivor feels safe again) and leaving sooner from a crowd or from a zombie coming at them. Each now has one named place where it will plug in. `Flee.safeHook` came with lesson 107. This one is `Flee.leaveHook`: it is handed the distance at which they would leave, and may hand back a different one.
+
+**The idea: an empty hook costs one compare, and a broken one switches itself off.**
+
+```lua
+if Flee.leaveHook ~= nil then
+    radius = HN.tryOnce("flee.leave", Flee.leaveHook, body, rec, st, now, radius, rec.goalX == nil and not st.fleeing) or radius
+end
+```
+
+Three small things make it safe. `~= nil` means that while nothing is plugged in, the cost is one compare a pass. `HN.tryOnce` means that if whatever gets plugged in throws an error, it is logged once and never called again this session, and fleeing itself carries on. And `or radius` means a hook that answers nothing changes nothing. So a later system, or someone else's add-on, can't break running away by getting this wrong.
+
+**What went wrong.** Nothing here. The break-it checks confirmed each of the three: take away `or radius` and a hook that answers nothing crashes the sum; the test caught it.
+
+**Try it.** Nothing to see in game. In the Lua console: `HumanNature.Flee.leaveHook = function(body, rec, st, now, radius) return 20 end`, then make a zombie 15 tiles from a standing survivor. They leave at once. Set it back with `HumanNature.Flee.leaveHook = nil`.
