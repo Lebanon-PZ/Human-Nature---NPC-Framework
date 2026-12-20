@@ -2696,3 +2696,27 @@ Everything after that is the old, tested code. The only new parts are the questi
 **What went wrong.** Three things, all in the tests. I put the test zombie "at the window" on a square that was really inside the room, so the survivor rightly ran. One made-up survivor's sprint was left on the body they all share, so the next check read it. And one of my break-it checks passed when it should have failed: the rule I broke was never reached, because the "give up after 4 looks" limit stopped the search first. I moved the trap to the first square tried, and then it bit.
 
 **Try it.** Send a survivor into a house, next to a window, shut the door, and press "Indoors test" in the test window (K). It makes a zombie on ground they can see through the window, and says PASS if they stay in.
+
+## 107. Two kinds of memory: what I see now, and where it was (dangerous places, v0.1.102)
+
+**What we built.** A survivor used to forget a zombie 20 seconds after last seeing it, then walk straight back to what they were doing, through the spot they had just run from. Then run again. Now, when they feel safe, the places where they saw zombies are remembered as dangerous: 10 game minutes for a few zombies, an hour for a crowd. Going back is a choice with three answers. If the zombies were only on the way, they go round. If they were at the place they were heading for, they wait. If they get scared off twice more on the way back, they give that goal up.
+
+**The idea: a fast memory and a slow one.** The 20-second memory is for fleeing: it follows zombies as they move, so it has to forget fast. The new one is for deciding: it holds a place, not a zombie, and it fades slowly. They are two small tables, and neither had to change to make room for the other. The slow one has 4 slots, and a new place takes a slot this way:
+
+```lua
+if t == nil or wnow - t >= Flee.dangerMinutes(rec, d.n[s]) then
+    if free == nil then free = s end          -- empty or faded: can be used
+else
+    if d.z[s] == z and HN.dist2(x, y, d.x[s], d.y[s]) <= m2 then
+        d.x[s], d.y[s], d.t[s] = x, y, wnow   -- the same place: just move it
+        return s
+    end
+    if oldest == nil or t < d.t[oldest] then oldest = s end
+end
+```
+
+A fixed number of slots means the table never grows, however long someone plays. "Same place" merges, "faded" frees, and if all four are in use the oldest goes.
+
+**What went wrong.** Geometry caught me. After walking round a place at 10 tiles, the straight line on to the goal always passes a little closer than 10, so they went round again, and again. Now the first check asks for 8 tiles of room and the legs after it for 6, with 3 legs at most. A break-it check also found a line of code that did nothing (breaking it changed no result), so it was removed.
+
+**Try it.** Stand a survivor outdoors facing 22 tiles of open ground and press "Way-back test" in the test window (K). It sends them ahead past two zombies, takes the zombies away once they flee, and says PASS if they then go round the spot or wait, and FAIL if they walk straight back through it. It takes up to 80 seconds.

@@ -9617,4 +9617,348 @@ do
     H.expect(ok46, "section 46 ran to the end (" .. tostring(err46) .. ")")
 end
 
+---------------------------------------------------------------------------
+-- 47. Where the zombies were (v0.1.102, brain-review.md gap 2): the places they fled
+-- from stay dangerous for a while (10 game minutes, an hour for a crowd); going back
+-- to what they were doing, they go round such a place, wait when the goal lies in
+-- it, and give the goal up when scared off twice more; a new order wipes it; the
+-- hook for the goal picker; the one-press way-back test
+---------------------------------------------------------------------------
+local function section47()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    worldHours = 7.5
+    placePlayer(1000.5, 960.5)
+    HN = startSession()
+    local F = HN.Flee
+    H.expect(F.danger ~= nil and F.DANGER_SPOTS == 4 and F.DANGER_MIN == 10 and F.DANGER_CROWD == 5 and F.DANGER_CROWD_MIN == 60
+        and F.DANGER_MERGE == 6 and F.DANGER_R == 8 and F.DANGER_ROUND == 10 and F.DANGER_PASS == 6 and F.BACK_TRIES == 2 and F.BACK_ROUNDS == 3
+        and F.BACK_CHECK_MS == 5000 and F.safeHook == nil, "where the zombies were: the module has it, with the numbers of the plan")
+    if F.danger == nil then return end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 1000, 1000, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    st(body).fwd = { 0, -1 }
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    local function pass(state, who, t, known)
+        for _, z in ipairs(known) do F.remember(state, t, z[1], z[2]) end
+        F.scan(); F.update(body, who, state, t)
+    end
+    local W0 = 7.5 * 60 -- the world clock now, in game minutes
+
+    -- the memory itself
+    local m = {}
+    local M = { id = "wm", first = "Mem", last = "Ory" }
+    H.expect(F.worldMinutes() == W0, "the world clock in whole game minutes (" .. tostring(F.worldMinutes()) .. ")")
+    H.expect(F.dangerOn(M, m, W0, 0, 10, 10, 10, 10, 8) == nil, "nothing remembered: nowhere is dangerous")
+    local s1 = F.danger(M, m, W0, 10, 10, 0, 2)
+    H.expect(F.dangerOn(M, m, W0, 0, 15, 10, 15, 10, 8) == s1 and F.dangerOn(M, m, W0, 0, 19, 10, 19, 10, 8) == nil,
+        "a place where they fled from zombies: dangerous within 8 tiles, not at 9")
+    H.expect(F.dangerOn(M, m, W0, 0, 0, 14, 30, 14, 8) == s1 and F.dangerOn(M, m, W0, 0, 0, 20, 30, 20, 8) == nil,
+        "a way that passes it 4 tiles off is dangerous; one 10 tiles off is not")
+    H.expect(F.dangerOn(M, m, W0, 1, 10, 10, 10, 10, 8) == nil, "on another floor: not their worry")
+    H.expect(F.dangerOn(M, m, W0 + 9, 0, 10, 10, 10, 10, 8) == s1 and F.dangerOn(M, m, W0 + 10, 0, 10, 10, 10, 10, 8) == nil,
+        "a few zombies: remembered 10 game minutes, then faded")
+    local s2 = F.danger(M, m, W0, 100, 100, 0, 5)
+    H.expect(F.dangerOn(M, m, W0 + 59, 0, 100, 100, 100, 100, 8) == s2 and F.dangerOn(M, m, W0 + 60, 0, 100, 100, 100, 100, 8) == nil,
+        "a crowd (5 or more): remembered an hour")
+    H.expect(F.dangerMinutes(M, 4) == 10 and F.dangerMinutes(M, 5) == 60 and F.dangerMinutes(M, nil) == 10, "the hook's baseline: 10 minutes, 60 for a crowd")
+    H.expect(F.danger(M, m, W0 + 1, 13, 12, 0, 1) == s1 and m.dz.x[s1] == 13 and m.dz.n[s1] == 2,
+        "seen again 4 tiles from a remembered place: the same place, moved, and the larger count kept")
+    F.danger(M, m, W0 + 2, 200, 200, 0, 1); F.danger(M, m, W0 + 3, 300, 300, 0, 1)
+    local s5 = F.danger(M, m, W0 + 4, 400, 400, 0, 1)
+    H.expect(s5 == s2 and F.dangerOn(M, m, W0 + 4, 0, 100, 100, 100, 100, 8) == nil and F.dangerOn(M, m, W0 + 4, 0, 13, 12, 13, 12, 8) == s1,
+        "a fifth place takes the slot of the one seen longest ago")
+    local rx, ry = F.roundPoint(10, 10, 0, 14, 30, 14)
+    H.expect(rx == 10 and ry == 20, "going round: 10 tiles from the place, on the side the way was on (" .. rx .. "," .. ry .. ")")
+    rx, ry = F.roundPoint(10, 10, 10, 30, 10, 0)
+    H.expect(math.abs(rx - 10) == 10 and ry == 10, "the way runs right through the place: off to one side of it (" .. rx .. "," .. ry .. ")")
+
+    -- one flight: a zombie seen at (zx, zy) while walking to a goal; they end up at
+    -- (fx, fy); the zombie goes away; they feel safe. Returns the time it ended.
+    local function flight(state, who, t0, zx, zy, fx, fy, crowd)
+        clearZombies()
+        local known = { { zx, zy } }
+        makeZombie(zx, zy, 0)
+        for i = 2, (crowd or 1) do makeZombie(zx + i * 0.3, zy, 0) end
+        st(body).x, st(body).y = 1000.5, 1000.5
+        pass(state, who, t0, known)
+        st(body).x, st(body).y = fx, fy
+        clearZombies()
+        sightBlocked = true
+        local t = t0
+        for i = 1, 60 do
+            t = t0 + i * 1000
+            pass(state, who, t, {})
+            if not state.fleeing then break end
+        end
+        sightBlocked = false
+        return t
+    end
+    local T = 8000000
+
+    -- the zombie was well off the way back: straight back, as before
+    local a = { zRoundAt = math.huge }
+    local A = { id = "wa", first = "Abe", last = "Straight", goalX = 1030, goalY = 1000, goalZ = 0 }
+    H.clear()
+    local ta = flight(a, A, T, 1000.5, 996.5, 1000.5, 1012.5)
+    H.expect(a.fleeing == false and H.logged("Abe Straight feels safe and goes back to 1030,1000") and not H.logged("round where"),
+        "the zombie stood 15 tiles off the way back: straight back")
+    H.expect(A.goalX == 1030 and A.goalY == 1000 and a.bkX == 1030 and not a.bkWait and not a.bkRound, "(walking to the goal, and it is kept in mind)")
+    H.expect(a.dz ~= nil and F.dangerOn(A, a, W0, 0, 1000.5, 996.5, 1000.5, 996.5, 2) ~= nil, "and where the zombie stood is remembered as dangerous")
+    A.goalX, A.goalY, A.goalZ = nil, nil, nil
+    pass(a, A, ta + 1000, {})
+    H.expect(a.bkX == nil, "arrived: nothing more to go back to")
+
+    -- the zombie stood on the way back: they go round it, then on
+    local b = { zRoundAt = math.huge }
+    local B = { id = "wb", first = "Bea", last = "Round", goalX = 1000, goalY = 980, goalZ = 0 }
+    H.clear()
+    local tb = flight(b, B, T + 100000, 1000.5, 996.5, 1000.5, 1012.5)
+    H.expect(H.logged("Bea Round feels safe and goes back to 1000,980, round where the zombies were %(by ") and b.bkRound == true,
+        "the zombie stood on the way back: round where it was")
+    local dgo = math.sqrt(HN.dist2(B.goalX + 0.5, B.goalY + 0.5, 1000.5, 996.5))
+    H.expect(B.goalX ~= 1000 and dgo >= 7.5 and dgo <= 12.5, "by a spot about 10 tiles from where it stood (" .. tostring(B.goalX) .. "," .. tostring(B.goalY) .. ")")
+    local vx, vy = B.goalX, B.goalY
+    pass(b, B, tb + 1000, {})
+    H.expect(B.goalX == vx and b.bkRound == true, "(still on the leg round: nothing asked)")
+    st(body).x, st(body).y = vx + 0.5, vy + 0.5
+    B.goalX, B.goalY, B.goalZ = nil, nil, nil -- arrived at the spot
+    H.clear()
+    pass(b, B, tb + 2000, {})
+    H.expect(B.goalX == 1000 and B.goalY == 980 and H.logged("Bea Round is round them and goes back to 1000,980") and not b.bkRound,
+        "at the spot: on to the goal")
+
+    -- however the places lie, at most three legs round them: then straight on
+    local b3 = { zRoundAt = math.huge }
+    local B3 = { id = "wb3", first = "Ben", last = "Legs", goalX = 1000, goalY = 980, goalZ = 0 }
+    local tb3 = flight(b3, B3, T + 150000, 1000.5, 996.5, 1000.5, 1012.5)
+    local realOn = F.dangerOn
+    F.dangerOn = function(r, s0, w, z0, x0, y0, tx, ty, rad)
+        if x0 == tx and y0 == ty then return nil end -- the goal itself is clear
+        return 1                                    -- but every way to it passes the place
+    end
+    H.clear()
+    local legs = 0
+    for i = 1, 6 do
+        if b3.bkRound then legs = legs + 1 end
+        B3.goalX, B3.goalY, B3.goalZ = nil, nil, nil -- arrived
+        pass(b3, B3, tb3 + i * 1000, {})
+        if not b3.bkRound then break end
+    end
+    F.dangerOn = realOn
+    H.expect(legs == 3 and B3.goalX == 1000 and B3.goalY == 980 and not b3.bkRound, "three legs round, then straight to the goal (" .. legs .. " legs)")
+
+    -- the goal itself lies where the zombies were: they wait, then go
+    local c = { zRoundAt = math.huge }
+    local C = { id = "wc", first = "Cy", last = "Waits", goalX = 1000, goalY = 992, goalZ = 0 }
+    H.clear()
+    local tc = flight(c, C, T + 200000, 1000.5, 996.5, 1000.5, 1012.5)
+    -- (in this fake world nobody ever arrives: the goal still in hand is the spot they
+    -- fled to. What matters is that it is not the old goal.)
+    H.expect(H.logged("Cy Waits feels safe, but waits: the zombies were on the way to 1000,992") and c.bkWait == true and C.goalY ~= 992,
+        "the goal is 4 tiles from where the zombies were: they wait, and don't set off for it")
+    calls.worldAge = 0
+    for i = 1, 10 do pass(c, C, tc + i * 1000, {}) end
+    H.expect(c.bkWait == true and C.goalY ~= 992 and H.count("but waits") == 1, "10 s later: still waiting, said once")
+    H.expect(count("worldAge") <= 3, "and the world clock is asked every 5 s, not every pass (" .. count("worldAge") .. " in 10 s)")
+    worldHours = 7.5 + 11 / 60
+    H.clear()
+    for i = 11, 16 do pass(c, C, tc + i * 1000, {}) end
+    H.expect(C.goalX == 1000 and C.goalY == 992 and not c.bkWait and H.logged("Cy Waits has waited and goes back to 1000,992"),
+        "11 game minutes on: the place has faded, and they go")
+    worldHours = 7.5
+    -- a crowd is remembered an hour
+    local d = { zRoundAt = math.huge }
+    local D = { id = "wd", first = "Di", last = "Crowd", goalX = 1000, goalY = 992, goalZ = 0 }
+    local td = flight(d, D, T + 300000, 1000.5, 996.5, 1000.5, 1012.5, 5)
+    H.expect(d.bkWait == true and d.dz.n[1] >= 5, "five zombies: a crowd, and they wait")
+    worldHours = 7.5 + 11 / 60
+    for i = 1, 6 do pass(d, D, td + i * 1000, {}) end
+H.expect(d.bkWait == true and D.goalY ~= 992, "11 game minutes on: still waiting for a crowd's place")
+    worldHours = 7.5 + 61 / 60
+    for i = 7, 12 do pass(d, D, td + i * 1000, {}) end
+    H.expect(D.goalX == 1000 and D.goalY == 992 and not d.bkWait, "61 game minutes on: they go")
+    worldHours = 7.5
+
+    -- the crowd turns up after they have started to flee: it still counts as a crowd
+    local n1 = { zRoundAt = math.huge }
+    local N1 = { id = "wn", first = "Nan", last = "Later", goalX = 1000, goalY = 992, goalZ = 0 }
+    clearZombies()
+    makeZombie(1000.5, 996.5, 0)
+    st(body).x, st(body).y = 1000.5, 1000.5
+    pass(n1, N1, T + 350000, { { 1000.5, 996.5 } })
+    H.expect(n1.fleeing == true and n1.fleeN == 1, "(one zombie when they set off)")
+    for i = 2, 5 do makeZombie(1000.5 + i * 0.3, 996.5, 0) end
+    pass(n1, N1, T + 351000, { { 1000.5, 996.5 } })
+    st(body).x, st(body).y = 1000.5, 1012.5
+    clearZombies()
+    sightBlocked = true
+    for i = 2, 45 do pass(n1, N1, T + 350000 + i * 1000, {}) end
+    sightBlocked = false
+    H.expect(n1.fleeing == false and n1.dz.n[1] >= 5, "four more joined it a second later: remembered as a crowd's place")
+
+    -- scared off again and again on the way back: the goal is given up
+    local e = { zRoundAt = math.huge }
+    local E = { id = "we", first = "Eve", last = "GivesUp", goalX = 1030, goalY = 1000, goalZ = 0 }
+    H.clear()
+    local te = flight(e, E, T + 400000, 1000.5, 996.5, 1000.5, 1012.5)
+    H.expect(E.goalX == 1030 and (e.bkTries or 0) == 0, "(first flight: on the way back)")
+    te = flight(e, E, te + 20000, 1000.5, 996.5, 1000.5, 1012.5)
+    H.expect(E.goalX == 1030 and e.bkTries == 1 and not H.logged("gives up"), "scared off once on the way back: they try again")
+    H.clear()
+    te = flight(e, E, te + 20000, 1000.5, 996.5, 1000.5, 1012.5)
+    H.expect(H.logged("Eve GivesUp feels safe, and gives up on going to 1030,1000: zombies every time") and e.bkX == nil,
+        "scared off twice on the way back: they give that goal up")
+    -- the goal they flee from while WAITING is still the one they go back to
+    local f = { zRoundAt = math.huge }
+    local Fw = { id = "wf", first = "Fin", last = "Keeps", goalX = 1000, goalY = 992, goalZ = 0 }
+    local tf = flight(f, Fw, T + 500000, 1000.5, 996.5, 1000.5, 1012.5)
+    H.expect(f.bkWait == true and Fw.goalY ~= 992, "(waiting)")
+    tf = flight(f, Fw, tf + 20000, 1000.5, 996.5, 1000.5, 1012.5)
+    H.expect(f.bkX == 1000 and f.bkY == 992 and f.bkTries == 1 and f.bkWait == true,
+        "fleeing again while waiting: the same goal is still the one in mind, and it counts as a try")
+    -- a new order wipes it
+    HN.Sound.newOrder(body, f)
+    H.expect(f.bkX == nil and f.bkWait == nil and f.bkTries == nil, "a new order: nothing to go back to any more")
+    Fw.goalX, Fw.goalY, Fw.goalZ = nil, nil, nil
+    worldHours = 7.5 + 2
+    for i = 30, 40 do pass(f, Fw, tf + i * 1000, {}) end
+    worldHours = 7.5
+    H.expect(Fw.goalX == nil, "and they don't set off for the old goal, however long after")
+    -- no ground to go round by: they wait instead
+    local g = { zRoundAt = math.huge }
+    local G = { id = "wg", first = "Gus", last = "NoWay", goalX = 1000, goalY = 980, goalZ = 0 }
+    local realFree = HN.Body.findFreeSquare
+    clearZombies()
+    makeZombie(1000.5, 996.5, 0)
+    st(body).x, st(body).y = 1000.5, 1000.5
+    pass(g, G, T + 600000, { { 1000.5, 996.5 } })
+    st(body).x, st(body).y = 1000.5, 1012.5
+    clearZombies()
+    sightBlocked = true
+    HN.Body.findFreeSquare = function() return nil end
+    H.clear()
+    for i = 1, 45 do pass(g, G, T + 600000 + i * 1000, {}) end
+    HN.Body.findFreeSquare = realFree
+    sightBlocked = false
+    H.expect(g.fleeing == false and g.bkWait == true and H.logged("Gus NoWay feels safe, but waits"), "no free ground to go round by: they wait")
+    -- a goal on another floor: straight back (the stairs decide the way)
+    local h = { zRoundAt = math.huge }
+    local Hh = { id = "wh", first = "Hal", last = "Upstairs", goalX = 1000, goalY = 992, goalZ = 1 }
+    H.clear()
+    flight(h, Hh, T + 700000, 1000.5, 996.5, 1000.5, 1012.5)
+    H.expect(H.logged("Hal Upstairs feels safe and goes back to 1000,992") and not h.bkWait, "a goal on another floor: back as before")
+    -- nothing to go back to: just safe
+    local i2 = { zRoundAt = math.huge }
+    local I2 = { id = "wi", first = "Ida", last = "Idle" }
+    H.clear()
+    flight(i2, I2, T + 800000, 1000.5, 996.5, 1000.5, 1012.5)
+    H.expect(H.logged("Ida Idle feels safe") and not H.logged("goes back") and i2.bkX == nil and i2.dz ~= nil, "nothing to go back to: safe, and the place is still remembered")
+
+    -- the hook for the goal picker: asked when they feel safe, with the old goal; true = it took over
+    local asked = {}
+    F.safeHook = function(_, who, _, _, gx, gy, gz) asked[#asked + 1] = { who.id, gx, gy, gz }; return who.id == "wj" end
+    local j = { zRoundAt = math.huge }
+    local J = { id = "wj", first = "Jo", last = "Picker", goalX = 1030, goalY = 1000, goalZ = 0 }
+    H.clear()
+    flight(j, J, T + 900000, 1000.5, 996.5, 1000.5, 1012.5)
+    H.expect(#asked == 1 and asked[1][2] == 1030 and asked[1][3] == 1000 and asked[1][4] == 0, "the hook is asked once, with the goal they had")
+    H.expect(not H.logged("goes back") and j.bkX == nil and j.prevGoalX == nil, "it answered true: no going back from here")
+    local k = { zRoundAt = math.huge }
+    local K2 = { id = "wk", first = "Kit", last = "Baseline", goalX = 1030, goalY = 1000, goalZ = 0 }
+    H.clear()
+    flight(k, K2, T + 1000000, 1000.5, 996.5, 1000.5, 1012.5)
+    H.expect(#asked == 2 and H.logged("Kit Baseline feels safe and goes back to 1030,1000"), "it answered false: the baseline goes on")
+    I2.goalX, I2.goalY, I2.goalZ = nil, nil, nil -- (standing about again)
+    flight(i2, I2, T + 1100000, 1000.5, 996.5, 1000.5, 1012.5)
+    H.expect(#asked == 3 and asked[3][2] == nil, "with no goal it is asked too, with none")
+    F.safeHook = nil
+
+    -- the one-press way-back test
+    local RT = HN.RT
+    local function fresh()
+        clearZombies()
+        RT.walk[rec.id] = nil
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        st(body).x, st(body).y = 1000.5, 1000.5
+        st(body).fwd = { 0, -1 }
+        HN.Body.setPace(body, 0)
+        worldHours = 7.5
+        H.clear()
+    end
+    fresh()
+    rooms[key(1000, 1000)] = "rw"
+    RT.backTest(H.player)
+    rooms[key(1000, 1000)] = nil
+    H.expect(H.logged("Way%-back test NOT RUN: .* is indoors"), "indoors: not run, and says why")
+    fresh()
+    rec.goalX, rec.goalY, rec.goalZ = 1000, 1010, 0
+    RT.backTest(H.player)
+    H.expect(H.logged("Way%-back test NOT RUN: .* is busy"), "walking somewhere: not run")
+    fresh()
+    solids[key(1000, 978, 0)] = true
+    RT.backTest(H.player)
+    solids[key(1000, 978, 0)] = nil
+    H.expect(H.logged("Way%-back test NOT RUN: .* needs 22 tiles of open ground"), "no open ground 22 tiles ahead: not run")
+    fresh()
+    losBlocked = true
+    RT.backTest(H.player)
+    losBlocked = false
+    H.expect(H.logged("Way%-back test NOT RUN: .* needs 22 tiles of open ground") and #zombieList == 1, "something in the way: not run, no zombie made")
+    -- the real thing: sent north past two zombies; they flee, feel safe, and go round
+    fresh()
+    RT.backTest(H.player)
+    RT.backTest(H.player)
+    H.expect(H.logged("WAY%-BACK TEST: .* sent to 1000,978; made 2 zombie%(s%) at 1000,990") and #zombieList == 3 and rec.goalX == 1000 and rec.goalY == 978,
+        "sent 22 tiles ahead, two zombies made 10 tiles along the way")
+    H.expect(H.logged("Way%-back test: a test is already running"), "a second press while it runs: already running")
+    st(body).y = 994.5 -- they have walked up to 4 or 5 tiles from the zombies
+    seconds(3)
+    local ws = RT.walkState(rec.id)
+    H.expect(ws.fleeing == true and H.logged("way%-back test: .* met the zombies and fled; 2 taken away"), "they meet them and flee; the zombies are taken away")
+    st(body).y = 1006.5 -- fled 12 tiles back
+    seconds(40)
+    H.expect(H.logged("WAY%-BACK TEST PASS: .* goes back to 1000,978 round where the zombies were"), "safe again: round where they were: PASS")
+    -- straight back through the spot (the memory switched off): FAIL
+    seconds(5)
+    fresh()
+    local realOn = F.dangerOn
+    RT.backTest(H.player)
+    st(body).y = 994.5
+    seconds(3)
+    st(body).y = 1006.5
+    F.dangerOn = function() return nil end
+    seconds(40)
+    F.dangerOn = realOn
+    H.expect(H.logged("WAY%-BACK TEST FAIL: .* walks straight back to 1000,978, through where the zombies were"), "straight back through the spot: FAIL")
+    -- they never meet the zombies: FAIL
+    seconds(5)
+    fresh()
+    RT.backTest(H.player)
+    sightBlocked = true
+    seconds(32)
+    sightBlocked = false
+    H.expect(H.logged("WAY%-BACK TEST FAIL: .* never fled from the zombies on their way"), "they never fled: FAIL")
+    local left = 0
+    for _, z in ipairs(zombieList) do if not st(z).vars.HumanNature and st(z).inWorld then left = left + 1 end end
+    H.expect(left == 0, "the test zombies are removed")
+    clearZombies()
+    HN.removeAll()
+end
+do
+    local ok47, err47 = pcall(section47)
+    H.expect(ok47, "section 47 ran to the end (" .. tostring(err47) .. ")")
+end
+
 H.done()

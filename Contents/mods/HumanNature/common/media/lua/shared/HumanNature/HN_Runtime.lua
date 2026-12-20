@@ -1539,6 +1539,132 @@ function RT.stayTest(player)
     RT.after(1, stayStep)
 end
 
+-- Way-back test (v0.1.102, brain-review.md gap 2; one press). The survivor nearest the
+-- player must stand outdoors with nothing to do and RT.BACK_GOAL tiles of open ground
+-- straight in front of them. They are sent to the far end, and RT.BACK_ZOMBIES real
+-- zombies are made RT.BACK_AT tiles along the way. When they meet them and flee, the
+-- zombies are taken away, so that they soon feel safe again; the test then says what
+-- they do about going back.
+-- PASS: they go round where the zombies were, or wait. FAIL: they walk straight back
+-- through it, or never fled. NOT RUN: indoors, busy, no open ground, or still
+-- fleeing at the end.
+-- Call rate: on command only; one check a second for at most RT.BACK_S s.
+RT.BACK_GOAL = 22
+RT.BACK_AT = 10
+RT.BACK_ZOMBIES = 2
+RT.BACK_MEET_S = 30     -- they must have met the zombies by then
+RT.BACK_S = 80
+
+local function backEnd(c, text)
+    local n = removeZombies(c.made)
+    more.back = nil
+    RT.say(c.player, text)
+    HN.log("way-back test: removed " .. n .. " test zombie(s)")
+end
+
+local function backWatch()
+    local c = more.back
+    if c == nil then return end
+    local body = RT.bodies[c.id]
+    if body == nil then
+        backEnd(c, "WAY-BACK TEST NOT RUN: " .. c.name .. "'s body went away")
+        return
+    end
+    local st, rec = RT.walkState(c.id), Store.get(c.id)
+    local t = (getTimestampMs() - c.start) / 1000
+    if not c.fled then
+        if st.fleeing then
+            c.fled = true
+            local n = removeZombies(c.made)
+            HN.log("way-back test: " .. c.name .. " met the zombies and fled; " .. n .. " taken away, waiting for them to feel safe again")
+        elseif t >= RT.BACK_MEET_S then
+            backEnd(c, "WAY-BACK TEST FAIL: " .. c.name .. " never fled from the zombies on their way")
+            return
+        end
+    elseif not st.fleeing then
+        local goal = c.gx .. "," .. c.gy
+        if st.bkRound then
+            backEnd(c, "WAY-BACK TEST PASS: " .. c.name .. " goes back to " .. goal .. " round where the zombies were (by " ..
+                tostring(rec.goalX) .. "," .. tostring(rec.goalY) .. ")")
+        elseif st.bkWait then
+            backEnd(c, "WAY-BACK TEST PASS: " .. c.name .. " waits instead of walking back to where the zombies were")
+        elseif rec.goalX == c.gx and rec.goalY == c.gy then
+            backEnd(c, "WAY-BACK TEST FAIL: " .. c.name .. " walks straight back to " .. goal .. ", through where the zombies were")
+        else
+            backEnd(c, "WAY-BACK TEST FAIL: " .. c.name .. " feels safe but is not going back, round, or waiting")
+        end
+        return
+    end
+    if t >= RT.BACK_S then
+        backEnd(c, "WAY-BACK TEST NOT RUN: " .. c.name .. " is still fleeing after " .. RT.BACK_S .. " s (other zombies about?)")
+        return
+    end
+    RT.after(1, backWatch)
+end
+
+function RT.backTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Way-back test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Way-back test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    local here = body:getCurrentSquare()
+    if here == nil or here:getRoom() ~= nil then
+        RT.say(player, "Way-back test NOT RUN: " .. name .. " is indoors. Send them out onto open ground first")
+        return
+    end
+    if rec.goalX ~= nil or st.fleeing then
+        RT.say(player, "Way-back test NOT RUN: " .. name .. " is busy (walking or fleeing). Wait until they stand still")
+        return
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local fx = body:getDotWithForwardDirection(bx + 1, by)
+    local fy = body:getDotWithForwardDirection(bx, by + 1)
+    local len = math.sqrt(fx * fx + fy * fy)
+    if len < 0.01 then fx, fy, len = 0, 1, 1 end
+    fx, fy = fx / len, fy / len
+    local cell = getCell()
+    local gx, gy = math.floor(bx + fx * RT.BACK_GOAL), math.floor(by + fy * RT.BACK_GOAL)
+    local zx, zy = math.floor(bx + fx * RT.BACK_AT), math.floor(by + fy * RT.BACK_AT)
+    local gsq, zsq = cell:getGridSquare(gx, gy, bz), cell:getGridSquare(zx, zy, bz)
+    if gsq == nil or zsq == nil or not gsq:isFree(false) or not zsq:isFree(false) or gsq:getRoom() ~= nil or zsq:getRoom() ~= nil
+            or tostring(LosUtil.lineClear(cell, math.floor(bx), math.floor(by), bz, gx, gy, bz, false)) == "Blocked" then
+        RT.say(player, "Way-back test NOT RUN: " .. name .. " needs " .. RT.BACK_GOAL .. " tiles of open ground straight in front of them")
+        return
+    end
+    local made = {}
+    for _ = 1, RT.BACK_ZOMBIES do
+        local sq = Body.findFreeSquare(zx, zy, bz, 0, 1)
+        if sq ~= nil and sq:getRoom() == nil then
+            local z = HN.tryOnce("rt.backZombie", function()
+                return createZombie(sq:getX() + 0.5, sq:getY() + 0.5, bz, nil, 0, IsoDirections.S)
+            end)
+            if z ~= nil then made[#made + 1] = z end
+        end
+    end
+    if #made == 0 then
+        RT.say(player, "Way-back test NOT RUN: the zombies could not be made")
+        return
+    end
+    Sound.newOrder(body, st)
+    Walk.goPlanned(body, rec, st, gx, gy, bz)
+    more.back = { id = id, name = name, player = player, made = made, start = getTimestampMs(), fled = false, gx = gx, gy = gy }
+    RT.say(player, "Way-back test: " .. name .. " is sent " .. RT.BACK_GOAL .. " tiles ahead, past " .. #made .. " zombies; the answer comes in under " .. RT.BACK_S .. " s")
+    HN.log("WAY-BACK TEST: " .. name .. " sent to " .. gx .. "," .. gy .. "; made " .. #made .. " zombie(s) at " .. zx .. "," .. zy ..
+        " on their way; watching for at most " .. RT.BACK_S .. " s")
+    RT.after(1, backWatch)
+end
+
 -- Make one real, hostile zombie on a chosen tile (on command only; for testing what
 -- survivors see). Works with no survivor about.
 function RT.zombieHere(x, y, z, player)
@@ -2014,6 +2140,7 @@ HN.hideTest = function() RT.hideTest(getSpecificPlayer(0)) end
 HN.allyTest = function() RT.allyTest(getSpecificPlayer(0)) end
 HN.creepTest = function() RT.creepTest(getSpecificPlayer(0)) end
 HN.stayTest = function() RT.stayTest(getSpecificPlayer(0)) end
+HN.backTest = function() RT.backTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
 HN.zombieTest = function() RT.zombieSelfTest(getSpecificPlayer(0)) end

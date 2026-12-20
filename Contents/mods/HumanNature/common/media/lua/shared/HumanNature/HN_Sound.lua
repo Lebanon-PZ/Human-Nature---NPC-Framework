@@ -706,6 +706,7 @@ end
 function Sound.newOrder(body, st)
     st.prevGoalX, st.prevGoalY, st.prevGoalZ = nil, nil, nil
     st.hAway, st.hWaitAt, st.hPassUntil = nil, nil, nil
+    if Flee.forgetBack ~= nil then Flee.forgetBack(st) end -- (v0.1.102) ... and any waiting to go back after fleeing
     Sound.quiet(body, st, false)
 end
 

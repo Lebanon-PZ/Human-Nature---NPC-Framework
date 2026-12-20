@@ -109,6 +109,25 @@
 --    none), and stay until calm. They never run in there. A zombie that gets in ends
 --    it, as for any hiding. Before this a zombie seen through a window made them
 --    walk out of the house, as if they stood in the open.
+--  * Where the zombies were (v0.1.102, brain-review.md gap 2). When fleeing ends, the
+--    places they saw zombies during it are remembered as dangerous (st.dz, 4 places,
+--    this session): Flee.DANGER_MIN game minutes for a few zombies,
+--    Flee.DANGER_CROWD_MIN for a crowd (Flee.dangerMinutes is the hook for traits).
+--    Going back to what they were doing is then a choice, not a reflex:
+--      the goal itself lies within Flee.DANGER_R of such a place: they wait where
+--        they are, and ask again every Flee.BACK_CHECK_MS until it has faded;
+--      only the straight way there passes one: they go round it, by a spot
+--        Flee.DANGER_ROUND tiles from it on the side the way was on, then on (from
+--        there a way that keeps Flee.DANGER_PASS off it will do; at most
+--        Flee.BACK_ROUNDS such legs);
+--      scared off Flee.BACK_TRIES times on the way back to the same goal: they
+--        give that goal up.
+--    Before this they forgot a zombie 20 s after last seeing it and walked straight
+--    back through the spot they had run from, again and again. A new order wipes
+--    all of it (Flee.forgetBack, from Sound.newOrder). Flee.safeHook is the place
+--    where the goal picker will take over "what now?" when they feel safe again.
+--    Not built: seeing the place empty does not clear it sooner, and a flee spot is
+--    not yet weighed against these places.
 --  * To people (v0.1.95, flee-plan.md stage 4; Joe's call "run to people"): someone
 --    they trust, where they last saw them, is weighed like a door: the clear-end and
 --    clear-path score with a free square beside that person as the end, plus
@@ -152,6 +171,10 @@
 --  * Threat check: plain Lua, every pass per NPC: zombies within 10 tiles against
 --    at most 6 known spots.
 --  * New walk orders at most once every 4 s per NPC. Log lines only on a change.
+--  * Going back (v0.1.102): when fleeing ends with something to go back to: one
+--    world-clock read, plain math over 4 places, at most one free-square lookup.
+--    Waiting: one compare a pass, and the same clock read every BACK_CHECK_MS.
+--    With nothing to go back to: one compare a pass.
 --  * Staying in (v0.1.101): asked once, at the moment a survivor standing indoors
 --    would start to flee: 2 or 3 engine calls per zombie they know of within the
 --    leave distance (which building is it in), one look for an open outside door
@@ -240,6 +263,24 @@ Flee.ALLY_R = 25          -- someone they trust this far off (where last seen) i
 -- against a door's 6 and the most a spot of ground can add (hiding 5 + heading away 3).
 Flee.ALLY_BONUS = 10      -- running to them is worth this over open ground
 Flee.ALLY_SEEN_MS = 60000 -- where they last saw them counts this long
+-- Where the zombies were (v0.1.102, brain-review.md gap 2). Ours.
+Flee.DANGER_SPOTS = 4     -- dangerous places remembered per survivor
+Flee.DANGER_MIN = 10      -- game minutes a place they fled from a few zombies stays dangerous to them
+Flee.DANGER_CROWD = 5     -- this many zombies known within 10 tiles at once while fleeing: a crowd
+Flee.DANGER_CROWD_MIN = 60 -- ... and a crowd's place stays dangerous this many game minutes
+Flee.DANGER_MERGE = 6     -- a zombie spot this near a remembered place is that place
+Flee.DANGER_R = 8         -- a goal, or a way, this near a remembered place is not walked
+Flee.DANGER_ROUND = 10    -- going round, they pass a remembered place this far off
+Flee.DANGER_PASS = 6      -- ... and once round, a way that keeps this far from it will do
+Flee.BACK_ROUNDS = 3      -- legs round remembered places on one way back, at most
+Flee.BACK_TRIES = 2       -- scared off this many times on the way back to one goal: they give it up
+Flee.BACK_CHECK_MS = 5000 -- waiting: "is it still dangerous there?" is asked this often
+-- (brain-review.md gap 1: a hook, the goal picker is not built) The one place where
+-- "what now?" is asked when a survivor feels safe again. nil until the picker exists;
+-- when set it is called as safeHook(body, rec, st, now, gx, gy, gz), with the goal they
+-- had before fleeing (nil, nil, nil when they had none), and returning true means it
+-- took over: no going back, waiting or giving up from here.
+Flee.safeHook = nil
 -- Indoors already (v0.1.101, brain-review.md gap 3). Ours.
 Flee.STAY_DOOR = 6        -- an outside door standing open this near them: the house is no shelter
 Flee.STAY_STEP = 4        -- they step back this far (then half of it) to get out of its sight
@@ -1099,6 +1140,187 @@ local function shelterStep(body, rec, st, now, x, y, z, nearD2)
     return true
 end
 
+-- (v0.1.102) The world clock in whole game minutes (rounded: the hours drift as a
+-- float). 2 engine calls.
+function Flee.worldMinutes()
+    return math.floor(getGameTime():getWorldAgeHours() * 60 + 0.5)
+end
+
+-- How long a place stays dangerous to this survivor, in game minutes. count = the
+-- most zombies they knew of at once while fleeing from it. The hook for traits (a
+-- cautious person longer, a reckless one shorter).
+function Flee.dangerMinutes(rec, count)
+    if count ~= nil and count >= Flee.DANGER_CROWD then return Flee.DANGER_CROWD_MIN end
+    return Flee.DANGER_MIN
+end
+
+-- Remember (x, y) on floor z as dangerous from wnow (world minutes): the place it
+-- belongs to is moved there, or a free or faded slot is taken, or the oldest.
+function Flee.danger(rec, st, wnow, x, y, z, count)
+    local d = st.dz
+    if d == nil then
+        d = { x = {}, y = {}, z = {}, t = {}, n = {} }
+        st.dz = d
+    end
+    count = count or 1
+    local m2 = Flee.DANGER_MERGE * Flee.DANGER_MERGE
+    local free, oldest = nil, nil
+    for s = 1, Flee.DANGER_SPOTS do
+        local t = d.t[s]
+        if t == nil or wnow - t >= Flee.dangerMinutes(rec, d.n[s]) then
+            if free == nil then free = s end
+        else
+            if d.z[s] == z and HN.dist2(x, y, d.x[s], d.y[s]) <= m2 then
+                d.x[s], d.y[s], d.t[s] = x, y, wnow
+                if count > d.n[s] then d.n[s] = count end
+                return s
+            end
+            if oldest == nil or t < d.t[oldest] then oldest = s end
+        end
+    end
+    local s = free or oldest
+    d.x[s], d.y[s], d.z[s], d.t[s], d.n[s] = x, y, z, wnow, count
+    return s
+end
+
+-- The remembered place, still dangerous, nearest the piece of line (x, y) - (tx, ty)
+-- on floor z and within r of it: its slot, or nil. For a single spot pass it twice.
+function Flee.dangerOn(rec, st, wnow, z, x, y, tx, ty, r)
+    local d = st.dz
+    if d == nil then return nil end
+    local best, best2 = nil, r * r
+    for s = 1, Flee.DANGER_SPOTS do
+        local t = d.t[s]
+        if t ~= nil and d.z[s] == z and wnow - t < Flee.dangerMinutes(rec, d.n[s]) then
+            local d2 = segDist2(d.x[s], d.y[s], x, y, tx, ty)
+            if d2 <= best2 then best, best2 = s, d2 end
+        end
+    end
+    return best
+end
+
+-- Fleeing is over: the places they saw zombies during it are dangerous for a while.
+local function noteDanger(rec, st, wnow, z)
+    local k = st.zk
+    if k == nil or st.fleeFrom == nil then return end
+    for s = 1, Flee.SPOTS do
+        local t = k.t[s]
+        if t ~= nil and t >= st.fleeFrom then Flee.danger(rec, st, wnow, k.x[s], k.y[s], z, st.fleeN or 1) end
+    end
+end
+
+-- What they were going back to is dropped (a new order, arrival, giving up).
+function Flee.forgetBack(st)
+    st.bkX, st.bkY, st.bkZ, st.bkWait, st.bkRound, st.bkAt = nil, nil, nil, nil, nil, nil
+    st.bkTries, st.bkRounds = nil, nil
+end
+
+-- Where to walk by, to pass the place (px, py) Flee.DANGER_ROUND tiles off on the
+-- side the straight way (x, y) - (tx, ty) was on. Plain math.
+local function roundPoint(px, py, x, y, tx, ty)
+    local vx, vy = tx - x, ty - y
+    local L = vx * vx + vy * vy
+    local t = 0
+    if L > 0 then t = ((px - x) * vx + (py - y) * vy) / L end
+    if t < 0 then t = 0 elseif t > 1 then t = 1 end
+    local ux, uy = x + t * vx - px, y + t * vy - py -- from the place to the nearest point of the way
+    local len = math.sqrt(ux * ux + uy * uy)
+    if len < 0.5 then
+        -- the way runs right through it: step off to one side of the way
+        local vl = math.sqrt(L)
+        if vl < 0.01 then return px + Flee.DANGER_ROUND, py end
+        ux, uy, len = -vy / vl, vx / vl, 1
+    end
+    return px + ux / len * Flee.DANGER_ROUND, py + uy / len * Flee.DANGER_ROUND
+end
+Flee.roundPoint = roundPoint
+
+-- (v0.1.102) Back to (st.bkX, st.bkY, st.bkZ), what they were doing before they fled,
+-- or not: see "Where the zombies were" in the header. lead = how the console line
+-- starts (" feels safe", " has waited", " is round them"). Once when fleeing ends,
+-- once after each leg round a place, and when a wait is over.
+local function goBack(body, rec, st, now, x, y, z, lead)
+    local gx, gy, gz = st.bkX, st.bkY, st.bkZ
+    local name = Store.fullName(rec)
+    if (st.bkTries or 0) >= Flee.BACK_TRIES then
+        HN.log(name .. lead .. ", and gives up on going to " .. gx .. "," .. gy .. ": zombies every time")
+        Flee.forgetBack(st)
+        return
+    end
+    if gz == z then
+        local wnow = Flee.worldMinutes()
+        local wait = Flee.dangerOn(rec, st, wnow, z, gx + 0.5, gy + 0.5, gx + 0.5, gy + 0.5, Flee.DANGER_R) ~= nil
+        if not wait then
+            -- (having gone round one already, the rest of the way need not keep as far off:
+            -- the straight way on from the spot they went by always passes a little nearer)
+            local r = Flee.DANGER_R
+            if (st.bkRounds or 0) > 0 then r = Flee.DANGER_PASS end
+            local s = Flee.dangerOn(rec, st, wnow, z, x, y, gx + 0.5, gy + 0.5, r)
+            if s ~= nil and (st.bkRounds or 0) < Flee.BACK_ROUNDS then
+                local px, py = roundPoint(st.dz.x[s], st.dz.y[s], x, y, gx + 0.5, gy + 0.5)
+                local sq = Body.findFreeSquare(math.floor(px), math.floor(py), z, 0, 1)
+                if sq ~= nil then
+                    st.bkWait, st.bkRound = nil, true
+                    HN.log(name .. lead .. " and goes back to " .. gx .. "," .. gy .. ", round where the zombies were (by " ..
+                        sq:getX() .. "," .. sq:getY() .. ")")
+                    Walk.go(body, rec, st, sq:getX(), sq:getY(), z, nil, nil, "round where the zombies were")
+                    return
+                end
+                wait = true -- no ground to go round by
+            end
+        end
+        if wait then
+            if not st.bkWait then
+                HN.log(name .. lead .. ", but waits: the zombies were on the way to " .. gx .. "," .. gy)
+            end
+            st.bkWait, st.bkRound, st.bkAt = true, nil, now + Flee.BACK_CHECK_MS
+            return
+        end
+    end
+    st.bkWait, st.bkRound = nil, nil
+    HN.log(name .. lead .. " and goes back to " .. gx .. "," .. gy)
+    Walk.go(body, rec, st, gx, gy, gz, nil, nil, "back after fleeing")
+end
+
+-- (v0.1.102) Not fleeing, with something to go back to: is the wait over, the leg
+-- round a place walked, or the way back done? One compare a pass until one is.
+local function backStep(body, rec, st, now, x, y, z)
+    if st.bkWait then
+        if now < (st.bkAt or 0) then return end
+        st.bkAt = now + Flee.BACK_CHECK_MS
+        if st.bkZ == z and Flee.dangerOn(rec, st, Flee.worldMinutes(), z, st.bkX + 0.5, st.bkY + 0.5,
+                st.bkX + 0.5, st.bkY + 0.5, Flee.DANGER_R) ~= nil then
+            return
+        end
+        goBack(body, rec, st, now, x, y, z, " has waited")
+        return
+    end
+    if rec.goalX ~= nil then return end -- still walking
+    if st.bkRound then
+        st.bkRounds = (st.bkRounds or 0) + 1
+        goBack(body, rec, st, now, x, y, z, " is round them") -- (sets or clears st.bkRound)
+        return
+    end
+    Flee.forgetBack(st) -- there, or the walk gave up
+end
+
+-- (v0.1.102) Fleeing starts: when (for which zombie spots belong to this flight), how
+-- many they know of, and what they go back to afterward. A flight on the way back to
+-- a goal keeps that goal, and counts against it.
+local function began(rec, st, now, near)
+    st.fleeFrom, st.fleeN = now, near or 0
+    if st.bkX ~= nil then
+        st.prevGoalX, st.prevGoalY, st.prevGoalZ = st.bkX, st.bkY, st.bkZ
+        st.bkTries = (st.bkTries or 0) + 1
+        st.bkWait, st.bkRound = nil, nil
+    elseif not st.hAway then
+        -- remember what it was doing (memory only). Not when they were already
+        -- walking away from a sound (HN_Sound): then it is remembered already,
+        -- and the goal they have now is only the spot they stepped away to.
+        st.prevGoalX, st.prevGoalY, st.prevGoalZ = rec.goalX, rec.goalY, rec.goalZ
+    end
+end
+
 -- (v0.1.101) A square of their building, Flee.STAY_STEP tiles (then half that) from
 -- (x, y) and not toward the zombie at (hx, hy), that the zombie's square has no clear
 -- line to. Returns its x, y, or nil. At most 10 square reads and Flee.STAY_TRIES line
@@ -1144,7 +1366,7 @@ end
 -- outside door standing open near them? Then they stay in: the "hide" stage, a step
 -- back out of the nearest one's sight, quietly. Returns true when they stay.
 -- Asked once, at the moment they would start to flee (see "Call rate").
-local function stayIn(body, rec, st, now, x, y, z, radius)
+local function stayIn(body, rec, st, now, x, y, z, radius, near)
     local sq = body:getCurrentSquare()
     local room = nil
     if sq ~= nil then room = sq:getRoom() end
@@ -1170,7 +1392,7 @@ local function stayIn(body, rec, st, now, x, y, z, radius)
     st.shelter = { stage = "hide", at = now, inside = true }
     st.fleeing, st.fleeAt, st.zFaced = true, now, nil
     st.fleeBlock, st.fleePAt = nil, nil
-    if not st.hAway then st.prevGoalX, st.prevGoalY, st.prevGoalZ = rec.goalX, rec.goalY, rec.goalZ end
+    began(rec, st, now, near)
     local how = ", keeping still"
     local bx, by = stepBack(room, x, y, z, hx, hy)
     if bx ~= nil then
@@ -1224,6 +1446,7 @@ function Flee.update(body, rec, st, now)
     local scared = Panic.scared(st)
     if scared then radius = radius * Flee.PANIC_LEAVE end
     local n, ax, ay, near, best, sides = threats(st, now, x, y, z, radius)
+    if st.fleeing and near > (st.fleeN or 0) then st.fleeN = near end -- (v0.1.102: a few, or a crowd?)
     -- panic: the zombies they know of within 10 tiles (see HN_Panic.lua)
     HN.tryOnce("panic.update", Panic.update, body, rec, st, now, near)
     local paceK = 1
@@ -1274,7 +1497,7 @@ function Flee.update(body, rec, st, now)
     end
     -- (v0.1.101) indoors already, and what they know of is outside: they stay in
     if n > 0 and not st.fleeing and st.shelter == nil then
-        HN.tryOnce("flee.stayIn", stayIn, body, rec, st, now, x, y, z, radius)
+        HN.tryOnce("flee.stayIn", stayIn, body, rec, st, now, x, y, z, radius, near)
     end
     -- (v0.1.93) a hiding place in hand: it decides where they go, not a flee spot
     local hiding = false
@@ -1338,10 +1561,7 @@ function Flee.update(body, rec, st, now)
             end
         end
         if not st.fleeing then
-            -- remember what it was doing (memory only). Not when they were already
-            -- walking away from a sound (HN_Sound): then it is remembered already,
-            -- and the goal they have now is only the spot they stepped away to.
-            if not st.hAway then st.prevGoalX, st.prevGoalY, st.prevGoalZ = rec.goalX, rec.goalY, rec.goalZ end
+            began(rec, st, now, near) -- what they were doing, to go back to (memory only)
             local how = " walks away from "
             local p = st.fleePace or 0
             if p >= 2 then how = " sprints from "
@@ -1360,6 +1580,8 @@ function Flee.update(body, rec, st, now)
         -- (v0.1.70 review) a pace set while no flee spot could be found: ease it off
         -- as when fleeing ends, or they would sprint to every later goal
         if (st.fleePace or 0) > 0 then pace(body, rec, st, now, want) end
+        -- (v0.1.102) waiting to go back, or on the way round where the zombies were
+        if st.bkX ~= nil then HN.tryOnce("flee.backStep", backStep, body, rec, st, now, x, y, z) end
         return
     end
     if rec.goalX == nil and not st.zFaced then lookBack(body, st, now, x, y) end
@@ -1396,13 +1618,28 @@ function Flee.update(body, rec, st, now)
     end
     st.shelter, st.fleeAlly = nil, nil
     HN.tryOnce("flee.pace", Body.setPace, body, 0)
-    if st.prevGoalX ~= nil then
-        HN.log(Store.fullName(rec) .. " feels safe and goes back to " .. st.prevGoalX .. "," .. st.prevGoalY)
-        Walk.go(body, rec, st, st.prevGoalX, st.prevGoalY, st.prevGoalZ, nil, nil, "back after fleeing")
+    -- (v0.1.102) where the zombies were stays dangerous for a while, and going back
+    -- to what they were doing is weighed against it
+    local gx, gy, gz = st.prevGoalX, st.prevGoalY, st.prevGoalZ
+    st.prevGoalX, st.prevGoalY, st.prevGoalZ = nil, nil, nil
+    if gx ~= nil or st.dz ~= nil or st.fleeFrom ~= nil then
+        HN.tryOnce("flee.noteDanger", noteDanger, rec, st, Flee.worldMinutes(), z)
+    end
+    st.fleeFrom, st.fleeN = nil, nil
+    if Flee.safeHook ~= nil and HN.tryOnce("flee.safe", Flee.safeHook, body, rec, st, now, gx, gy, gz) == true then
+        Flee.forgetBack(st)
+        return
+    end
+    if gx ~= nil then
+        if st.bkX ~= gx or st.bkY ~= gy or st.bkZ ~= gz then
+            st.bkX, st.bkY, st.bkZ, st.bkTries, st.bkRounds = gx, gy, gz, 0, 0
+        end
+        st.bkWait, st.bkRound = nil, nil
+        goBack(body, rec, st, now, x, y, z, " feels safe")
     else
+        Flee.forgetBack(st)
         HN.log(Store.fullName(rec) .. " feels safe")
     end
-    st.prevGoalX, st.prevGoalY, st.prevGoalZ = nil, nil, nil
 end
 
 -- Debug command only (never on a timer): one click, one person. Makes a harmless
