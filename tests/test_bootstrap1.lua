@@ -71,6 +71,7 @@ function roomObj(r)
 end
 
 squareLight = 1 -- light on every fake square (0 dark .. 1 lit)
+squareObjs = {}  -- (v0.1.106) square key -> list of objects on it
 squarePower = {}
 local function square(x, y, z)
     z = z or 0
@@ -126,6 +127,11 @@ local function square(x, y, z)
         getRoomSize = function() return roomSize or 100 end,
         isSolidTrans = function() return false end,
         isHoppableTo = function() return false end,
+        -- (v0.1.106: goals) the things on a square: sinks, cupboards (squareObjs[k])
+        getObjects = function()
+            local list = squareObjs[k] or {}
+            return H.java("ArrayList", { size = function() return #list end, get = function(_, i) return list[i + 1] end })
+        end,
         RecalcAllWithNeighbours = function() bump("RecalcAllWithNeighbours") end,
         setSquareChanged = function() bump("setSquareChanged") end,
     })
@@ -567,6 +573,8 @@ local function startSession()
     package.loaded["HumanNature/HN_Voice"] = nil
     package.loaded["HumanNature/HN_Sched"] = nil -- (v0.1.105: the scheduler, and its jobs, start afresh too)
     package.loaded["HumanNature/HN_Dice"] = nil
+    package.loaded["HumanNature/HN_Places"] = nil -- (v0.1.106: goals and the places they find)
+    package.loaded["HumanNature/HN_Goals"] = nil
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     fire("OnInitGlobalModData", false)
@@ -7330,8 +7338,8 @@ local function section32()
     H.expect(HN.Checks.run == nil, "the run ends by itself")
     -- the list
     H.expect(H.count("==== RUN ALL CHECKS: start") == 1 and H.count("==== END OF CHECKS ====") == 1, "one start line and one end line")
-    H.expect(H.logged("==== RUN ALL CHECKS: 12 passed, 3 failed, 0 not run %(" .. r.name .. ", Human Nature "),
-        "the summary: 12 passed, 3 failed, nothing left out")
+    H.expect(H.logged("==== RUN ALL CHECKS: 13 passed, 3 failed, 0 not run %(" .. r.name .. ", Human Nature "),
+        "the summary: 13 passed, 3 failed, nothing left out")
     H.expect(H.logged("PASS     voice self%-test: VOICE TEST: 3 of 3 OK"), "voice self-test: PASS (v0.1.74)")
     H.expect(H.logged("PASS     scheduler self%-test: SCHEDULER TEST: 9 of 9 OK"), "scheduler self-test: PASS (v0.1.105)")
     H.expect(H.logged("FAIL     who they are self%-test: WHO TEST: 0 of 7 OK"), "who they are (v0.1.72): this fake world has no trait lists, so it fails and says so")
@@ -7352,7 +7360,7 @@ local function section32()
     H.expect(H.logged("PASS     breath self%-test: BREATH TEST: 7 of 7 OK"), "breath self-test: PASS (v0.1.70)")
     H.expect(not H.logged("not built yet"), "nothing is listed as not built any more")
     H.expect(H.logged("sight test 1 ok") and H.logged("learn test 1 FAIL"), "each test's own lines are in the console too")
-    H.expect(H.logged("All checks: 12 passed, 3 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
+    H.expect(H.logged("All checks: 13 passed, 3 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
     -- the chase zombie started on the far side of the survivor, not between you
     H.expect(chaseZ ~= nil and d(chaseFrom[1], chaseFrom[2], px, py) > d(survivorAt[1], survivorAt[2], px, py) + 4,
         "chase test: they were turned away from you, so its zombie started beyond them")
@@ -7386,7 +7394,7 @@ local function section32()
     H.expect(H.logged("PASS     ears and eyes self%-test"), "and the checks after it still ran")
     H.expect(H.logged("NOT RUN  chase test: the survivor's body went away") and H.logged("NOT RUN  walking and doors: the survivor's body went away"),
         "the checks not done yet say NOT RUN and why")
-    H.expect(H.logged("RUN ALL CHECKS: 9 passed, 3 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
+    H.expect(H.logged("RUN ALL CHECKS: 10 passed, 3 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
 
     -- (review) a run that never finished (another test's error stopped the timers):
     -- after 5 minutes the button starts a new one
@@ -9641,7 +9649,9 @@ local function section47()
     local F = HN.Flee
     H.expect(F.danger ~= nil and F.DANGER_SPOTS == 4 and F.DANGER_MIN == 10 and F.DANGER_CROWD == 5 and F.DANGER_CROWD_MIN == 60
         and F.DANGER_MERGE == 6 and F.DANGER_R == 8 and F.DANGER_ROUND == 10 and F.DANGER_PASS == 6 and F.BACK_TRIES == 2 and F.BACK_ROUNDS == 3
-        and F.BACK_CHECK_MS == 5000 and F.safeHook == nil, "where the zombies were: the module has it, with the numbers of the plan")
+        and F.BACK_CHECK_MS == 5000 and F.safeHook ~= nil, "where the zombies were: the module has it, with the numbers of the plan")
+    -- (v0.1.106: the goals own Flee.safeHook now; with no goal in hand it hands back nil,
+    -- so everything below is the baseline it always was)
     if F.danger == nil then return end
     local rec = { id = HN.Store.newId() }
     HN.Look.newLook(rec); HN.Look.newName(rec)
@@ -10318,7 +10328,8 @@ local function section49()
     placePlayer(1200.5, 1160.5)
     HN = startSession()
     local F = HN.Flee
-    H.expect(F.leaveHook == nil and F.safeHook == nil and F.standHook == nil and F.alliesHook == nil, "the four hooks are there, and empty")
+    H.expect(F.leaveHook == nil and F.standHook == nil and F.alliesHook == nil and F.safeHook ~= nil,
+        "the hooks are there: three empty, the feel-safe one taken by the goals (v0.1.106)")
     local rec = { id = HN.Store.newId() }
     HN.Look.newLook(rec); HN.Look.newName(rec)
     rec.x, rec.y, rec.z = 1200, 1200, 0
@@ -10409,7 +10420,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 20, "20 background jobs registered (" .. #names .. ")")
+    H.expect(#names == 21, "21 background jobs registered (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -10519,6 +10530,181 @@ end
 do
     local ok50, err50 = pcall(section50)
     H.expect(ok50, "section 50 ran to the end (" .. tostring(err50) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 51. Goals: a drink (v0.1.106, survival-plan.md stage 2, brain-review.md gap 1).
+-- A thirsty survivor goes through the building they are in (bathroom first), finds
+-- the sink, stands at it and drinks as a player does; remembers it and goes straight
+-- back next time; waits while a zombie is near; picks up again after a scare; an
+-- order drops the goal; a dry house and no other building: they give up for an hour;
+-- from outside they head for the nearest building.
+---------------------------------------------------------------------------
+local function section51()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    worldHours = 7.5
+    placePlayer(5010.5, 5010.5)
+    HN = startSession()
+    local G, P, N, F = HN.Goals, HN.Places, HN.Needs, HN.Flee
+    H.expect(G ~= nil and P ~= nil and F.safeHook ~= nil, "goals are loaded, and they own the feel-safe hook")
+    if G == nil then return end
+    -- a house: kitchen 5000..5003 x 5000..5003, bathroom 5004..5006 x 5000..5002, open between
+    local hRooms = {}
+    local hDef = H.java("BuildingDef", { getIDString = function() return "house5000" end, getRooms = function() return list(hRooms) end,
+        isUserDefined = function() return false end })
+    local hIso = H.java("IsoBuilding", { getDef = function() return hDef end })
+    hRooms[1] = makeRoomDef(5001, "kitchen", 5000, 5000, 4, 4)
+    hRooms[2] = makeRoomDef(5002, "bathroom", 5004, 5000, 3, 3)
+    for x = 5000, 5003 do for y = 5000, 5003 do rooms[key(x, y)] = "hn51kitchen"; buildings[key(x, y)] = hIso end end
+    for x = 5004, 5006 do for y = 5000, 5002 do rooms[key(x, y)] = "hn51bath"; buildings[key(x, y)] = hIso end end
+    for y = 5000, 5002 do opening(5003, y, 5004, y) end
+    -- the sink, on a counter square in the bathroom's corner; a plain object next to it
+    local sink = { water = 3, tainted = false }
+    sink.obj = H.java("IsoObject", {
+        hasWater = function() return sink.water > 0 end,
+        isTaintedWater = function() return sink.tainted end,
+        getFluidAmount = function() return sink.water end,
+        useFluid = function(_, a) bump("useFluid"); local u = math.min(a, sink.water); sink.water = sink.water - u; return u end,
+        getProperties = function() return H.java("PropertyContainer", { get = function(_, k2) if k2 == "CustomName" then return "Sink" end return nil end }) end,
+    })
+    local plain = H.java("IsoObject", { hasWater = function() return false end, isTaintedWater = function() return false end,
+        getFluidAmount = function() return 0 end })
+    squareObjs[key(5006, 5002)] = { plain, sink.obj }
+    solids[key(5006, 5002)] = true
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 5001, 5001, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    st(body).x, st(body).y = 5001.5, 5001.5
+    local who = HN.Store.fullName(rec)
+    local wst = HN.RT.walkState(rec.id)
+    seconds(2)
+    H.expect(wst.goal == nil and rec.goalX == nil, "not thirsty: no goal, standing still")
+    -- Thirsty: through the bathroom first
+    H.clear()
+    N.set(rec, "thirst", 0.26)
+    seconds(2)
+    H.expect(H.logged(who .. " goes looking for water %(Thirsty%)"), "Thirsty: they go looking for water")
+    H.expect(wst.goal ~= nil and wst.goal.stage == "room" and rec.goalX == 5005 and rec.goalY == 5001,
+        "bathroom first: they walk to its middle (" .. tostring(rec.goalX) .. "," .. tostring(rec.goalY) .. ")")
+    st(body).x, st(body).y = 5005.5, 5001.5
+    seconds(2)
+    H.expect(H.logged(who .. " looks through the bathroom for water") and not H.logged("looks through the kitchen"),
+        "in the bathroom, they look through it (the kitchen they stood in is not looked at first)")
+    local faced = count("faceF")
+    seconds(2)
+    H.expect(H.logged(who .. " finds a sink at 5006,5002"), "and find the sink, by its own name")
+    local p1 = rec.places and rec.places[1]
+    H.expect(p1 ~= nil and p1.k == "water" and p1.x == 5006 and p1.y == 5002 and p1.sx == 5006 and p1.sy == 5001 and p1.b == "house5000",
+        "it is remembered, with a free square beside it to stand on (not the counter, not through the wall)")
+    H.expect(wst.goal ~= nil and wst.goal.stage == "use", "already beside it: no walk, they stand and use it")
+    local bx, by = P.standBeside(5006, 5002, 0, 5006.5, 5004.5)
+    H.expect(bx ~= nil and not (bx == 5006 and by == 5003), "from outside, the square through the wall is not a place to use it from")
+    sink.tainted = true
+    H.expect(P.onSquare(square(5006, 5002), "water") == nil, "tainted water is not drinking water (for now)")
+    sink.tainted = false
+    seconds(2)
+    H.expect(count("faceF") > faced and count("sound:DrinkingFromTap") == 1, "they face the sink; the player's drinking sound plays")
+    H.expect(N.value(rec, "thirst", N.now()) > 0.25, "and drinking takes a few seconds")
+    seconds(5)
+    H.expect(H.logged(who .. " drinks at the sink %(thirst 26 to 0%)") and N.value(rec, "thirst", N.now()) < 0.01,
+        "they drink as a player does: thirst to 0")
+    H.expect(math.abs(sink.water - (3 - 0.52)) < 0.001 and count("useFluid") == 1, "the water comes out of the sink: thirst x 2 = 0.52 of it")
+    H.expect(wst.goal == nil and wst.gLast ~= nil and wst.gLast.ok == true, "the goal is done")
+    seconds(3)
+    H.expect(wst.goal == nil, "and nothing else to do")
+
+    -- Next time: straight to the sink they know
+    st(body).x, st(body).y = 5000.5, 5003.5
+    H.clear()
+    N.set(rec, "thirst", 0.26)
+    seconds(2)
+    H.expect(H.logged(who .. " goes to the water they know at 5006,5002") and rec.goalX == 5006 and rec.goalY == 5001,
+        "thirsty again: they go straight to the sink they know")
+    -- a scare on the way: the goal waits, then takes over from "going back"
+    wst.fleeing = true
+    seconds(2)
+    H.expect(wst.goal ~= nil and wst.goal.paused == true, "while fleeing the goal waits (not dropped)")
+    wst.fleeing = false
+    H.clear()
+    rec.goalX, rec.goalY, rec.goalZ = 4990, 4990, 0 -- (where the flee left them heading)
+    H.expect(F.safeHook(body, rec, wst, HN.now(), 5006, 5001, 0) == true and H.logged("feels safe and goes back to looking for water"),
+        "feeling safe: the goal takes over")
+    seconds(2)
+    H.expect(rec.goalX == 5006 and rec.goalY == 5001 and wst.goal.paused == false, "and they set off for the sink again")
+    -- a zombie near the sink: they wait, then drink once it is gone from their mind
+    st(body).x, st(body).y = 5006.5, 5001.5
+    F.remember(wst, HN.now(), 5010.5, 5001.5)
+    seconds(8)
+    H.expect(H.logged("waits: a zombie is too near to drink") and N.value(rec, "thirst", N.now()) > 0.25,
+        "a zombie they know of 4 tiles off: they wait, no drinking")
+    seconds(F.MEMORY_MS / 1000 + 8)
+    H.expect(H.logged(who .. " drinks at the sink"), "once it has gone out of mind, they drink")
+
+    -- An order drops the goal
+    N.set(rec, "thirst", 0.26)
+    seconds(2)
+    H.expect(wst.goal ~= nil, "thirsty again: a goal")
+    HN.walkTo(5002, 5002, 0)
+    H.expect(wst.goal == nil and wst.gLast ~= nil and wst.gLast.text == "an order came", "a walk order drops the goal")
+    seconds(2)
+    H.expect(rec.goalX == 5002 and wst.goal == nil, "and the order is kept: no goal while it is walked")
+    st(body).x, st(body).y = 5002.5, 5002.5
+    seconds(3)
+    H.expect(wst.goal ~= nil and wst.goal.name == "drink", "once there, they think again: still thirsty, they go for a drink")
+    -- the sink runs dry; no other building near: a dry house, then they give up for an hour
+    sink.water = 0
+    st(body).x, st(body).y = 5006.5, 5001.5
+    seconds(4)
+    H.expect(H.logged("finds no water any more at 5006,5002") and (rec.places == nil or #rec.places == 0),
+        "the sink is dry: they know it no more")
+    st(body).x, st(body).y = 5005.5, 5001.5
+    seconds(4)
+    st(body).x, st(body).y = 5001.5, 5001.5
+    seconds(6)
+    H.expect(H.logged(who .. " finds no water in this building") and P.searched(rec, "house5000", "water", P.now()),
+        "both rooms looked through: none in this building, and it is remembered so")
+    seconds(14)
+    H.expect(H.logged(who .. " finds no water nearby; will look again in an hour") and wst.goal == nil and wst.gLast.ok == false,
+        "nothing within 40 tiles: they give up")
+    H.expect(G.byName.drink.score(rec, wst, P.now(), 5001, 5001) == 0, "and rest: the drink scores 0 for an hour")
+    H.expect(rec.goalX == nil, "standing still, not looping")
+    -- From outside: the nearest building
+    sink.water = 3
+    rec.searched, rec.gNo, rec.places = nil, nil, nil
+    st(body).x, st(body).y = 5010.5, 5002.5
+    H.clear()
+    N.set(rec, "thirst", 0.3)
+    G.news(rec.id) -- (still Thirsty: no moodle change, so no news by itself; the safety net would take 10 minutes)
+    seconds(3)
+    H.expect(H.logged(who .. " heads for the building at 5006,5002 to look for water") and rec.goalX == 5005,
+        "outside: they head for the nearest building, and its bathroom first")
+    -- what is kept in the record is plain (saved with them)
+    local plainOnly = true
+    for _, t in ipairs({ rec.places or {}, rec.searched or {}, rec.gNo or {} }) do
+        for _, v in pairs(t) do
+            if type(v) == "table" then
+                for _, w in pairs(v) do if type(w) ~= "number" and type(w) ~= "string" then plainOnly = false end end
+            elseif type(v) ~= "number" then plainOnly = false end
+        end
+    end
+    H.expect(plainOnly, "places, searched buildings and rests are plain numbers and text")
+    HN.removeAll()
+    squareObjs[key(5006, 5002)] = nil
+    solids[key(5006, 5002)] = nil
+    for _, id in ipairs({ "goals.step", "flee.update", "walk.step" }) do
+        H.expect(not HN.disabled[id] and HN.Sched:failCount(id) == 0, id .. " did not fail")
+    end
+end
+do
+    local ok51, err51 = pcall(section51)
+    H.expect(ok51, "section 51 ran to the end (" .. tostring(err51) .. ")")
 end
 
 H.done()

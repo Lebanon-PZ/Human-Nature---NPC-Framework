@@ -261,6 +261,8 @@ Hunger, thirst and tiredness in the record, worked out from the time gone by, wi
 
 ### Stage 2: the goal picker, and the first full loop (a drink)
 
+**Built in v0.1.106** (`HN_Goals.lua`, `HN_Places.lua`), with part of stage 4 (from outside, the nearest building within 40 tiles; known places; giving up for an hour after 3 buildings) so a survivor standing in the street can drink too. Scores by the game's four Thirst levels (35, 65, 85, 95). They drink as a player does (`ISTakeWaterAction`): thirst x 2 of water from the sink (`useFluid`), thirst falls by half of what they drank. Clean water only (call 5's pick). No new animation: they stand at the sink 5 game seconds, facing it, with the player's drinking sound. Joe's open calls 1, 4 and 5 were taken at the picks below; nothing here kills anyone (call 2). Test window: "Drink test" (one press, PASS or FAIL) and "Goals self-test" (also in "Run all checks").
+
 The picker, the goal list, pausing for danger. One real goal: drink from a tap **in the building they are standing in**. Room search for taps only.
 
 **Test in game:** spawn a survivor in a house, press "Make thirsty". They walk to the bathroom or kitchen, stand at the sink, and the console says `<name> drinks at the sink`. Thirst is 0 in the window. Do it again with a zombie in the house: they leave first, and come back for the drink when calm.

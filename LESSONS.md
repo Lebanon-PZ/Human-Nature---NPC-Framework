@@ -2782,3 +2782,26 @@ The same clock read does two jobs: it checks the budget and it times the job, so
 **Also new: seeded dice.** `HN.Dice.next01(rec, "what")` gives a roll from the survivor's id, what it is for, and a counter kept in their record. Same survivor, same counter: same roll, even after a reload.
 
 **Try it.** Open the test window (K), press "Scheduler self-test" (9 of 9 OK), walk around a while, then "Show job timings": the list shows each job, how often it runs, and its average and worst ms. Press "Change the budget" to try 1 ms and watch the same list.
+
+## 111. Deciding what to do (the goal picker and a drink of water, v0.1.106)
+
+**What we built.** Until now nothing in a survivor decided anything for itself: they stood still until you sent them somewhere, and their hunger and thirst only went up. Now a thirsty survivor goes and finds water. If they are in a building, they go through its rooms (bathroom first, then kitchen), look at a few squares a second, find the sink, stand at it and drink. If they are outside, they head for the nearest building. They remember the sink, so next time they go straight to it.
+
+**The idea: scores, and thinking only when something changes.** Each goal gives a number. "Carry on" is 10. Thirsty is 65. The biggest number wins. The goal already in hand gets 15 extra so they don't flip between two things. They only think when there is news (a moodle changes, a goal ends, they feel safe after a scare), plus once every 10 game minutes in case something was missed.
+
+```lua
+for i = 1, #Goals.list do
+    local goal = Goals.list[i]
+    local s = HN.tryOnce("goals.score." .. goal.name, goal.score, rec, st, nowMin, x, y) or 0
+    if g ~= nil and g.name == goal.name then s = s + Goals.KEEP end
+    if s > bestScore then best, bestScore = goal, s end
+end
+```
+
+**Why it works.** A score is just a function that returns a number, so later a trait can change it ("Hearty Appetite scores Eat higher") without touching the picker. And because it only thinks on news, 100 survivors cost almost nothing when nothing is happening.
+
+**Danger still comes first.** Running from a zombie isn't a goal, it's a reflex. While it runs, the goal is paused, not thrown away. When they feel safe, the goal picks up where it left off, unless the sink is where the zombie was: then they look somewhere else.
+
+**What went wrong.** Three things, all found by the tests. The test harness didn't reload the two new files between sessions, so a later session used old copies (the same trap as lesson 110). An older needs test counted the words "is Slightly Thirsty" and my new line ("Tom is Slightly Thirsty: goes looking for water") made it two, so I reworded mine. And the break-it checks showed three tests that passed even with the rule removed (bathroom first, not standing on the far side of a wall, no dirty water); I made those tests sharper.
+
+**Try it.** Spawn a survivor in a house before the water is shut off, open the test window (K) and press "Drink test". Watch them walk to the bathroom and stand at the sink. Then press it again: they go straight back to the same sink.

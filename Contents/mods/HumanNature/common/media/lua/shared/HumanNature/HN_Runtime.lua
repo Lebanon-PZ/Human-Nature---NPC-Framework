@@ -17,6 +17,9 @@
 --                       staggered: 40 survivors = one every 25 ms, never all in one
 --                       frame. In that order for each survivor (the old watchdog
 --                       pass order). Each has its own timer inside (every 1 or 2 s).
+--      goals.step       every game s, per survivor, staggered, last of the group
+--                       (v0.1.106, HN_Goals.lua): what to do when nothing chases
+--                       them (a drink). A few compares with no goal and no news.
 --      spawn            every game s, once: builds at most one body.
 --      rt.sweep         every 10 game s, once.
 --      rt.timers        every 1/4 real s, once: test timers, only while one waits.
@@ -92,6 +95,8 @@ local Panic = require "HumanNature/HN_Panic"
 local Breath = require "HumanNature/HN_Breath"
 local Voice = require "HumanNature/HN_Voice"
 local Sched = require "HumanNature/HN_Sched"
+local Places = require "HumanNature/HN_Places"
+local Goals = require "HumanNature/HN_Goals"
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
 -- since v0.1.70, breath. Both plain math on the pace that check already found.
@@ -529,6 +534,14 @@ local function jobWalkStep(id, now)
     end
 end
 
+-- goals (every game s per survivor, after the walk check, see HN_Goals.lua): the
+-- goal picker on news, and one pass of the goal in hand.
+local function jobGoals(id, now)
+    local body, rec, st = npc(id)
+    if body == nil then return end
+    Goals.step(body, rec, st, now)
+end
+
 -- spawn (every game s, once): a body for one record in range, at most one a second.
 local function jobSpawn(now)
     if pCount == 0 or RT.settling() then return end
@@ -641,6 +654,7 @@ job("sound.cough", RT.WATCH_MS, "game", true, jobCough, "coughs and sneezes")
 job("sound.hear", RT.WATCH_MS, "game", true, jobHear, "hears noises")
 job("sense.update", RT.WATCH_MS, "game", true, jobSight, "sees players")
 job("walk.progress", RT.WATCH_MS, "game", true, jobWalkProgress, "walking progress and stuck checks")
+job("goals.step", RT.WATCH_MS, "game", true, jobGoals, "what to do when nothing chases them: a drink")
 job("spawn", RT.WATCH_MS, "game", false, jobSpawn, "builds at most one body in range")
 job("rt.sweep", RT.SWEEP_MS, "game", false, jobSweep, "removes stray tagged bodies and dressed-up zombies",
     { minRealMs = 1000, first = Sched.PACE_MS + 9 * RT.WATCH_MS })
@@ -711,6 +725,7 @@ local function onGameStart()
     RouteMap.reset()
     Skills.reset()
     Needs.reset()
+    Goals.reset()
     HN.tryOnce("skills.readList", Skills.readList)
     HN.tryOnce("traits.readLists", Traits.readLists)
     -- survivors made before v0.1.58 have no profession yet: made once, now
@@ -1174,7 +1189,7 @@ local ally = nil        -- the running ally test (declared here: the hide test a
 local more = {}
 local function testBusy()
     return escape ~= nil or hide ~= nil or ally ~= nil or more.creep ~= nil or more.stay ~= nil
-        or more.back ~= nil or more.out ~= nil
+        or more.back ~= nil or more.out ~= nil or more.drink ~= nil
 end
 
 local function hideEnd(h, text)
@@ -1876,6 +1891,77 @@ function RT.outTest(player)
     RT.after(1, outWatch)
 end
 
+-- Drink test (v0.1.106, one press; Joe's rule: each new feature gets a button that
+-- sets up the scene and says PASS or FAIL). The nearest survivor is made Thirsty
+-- and thinks at once; the test watches the goal. PASS: they drank (where, and their
+-- thirst before and after). FAIL: they gave up ("finds no water nearby"). NOT RUN:
+-- no survivor, the body went away, or nothing came of it in RT.DRINK_S seconds.
+-- Stand them in or near a house with a working tap (before the water is shut off).
+-- Call rate: on command only; one look a second for at most RT.DRINK_S s.
+RT.DRINK_S = 180
+
+local function drinkEnd(c, text)
+    more.drink = nil
+    RT.say(c.player, text)
+end
+
+local function drinkWatch()
+    local c = more.drink
+    if c == nil then return end
+    if RT.bodies[c.id] == nil then
+        drinkEnd(c, "DRINK TEST NOT RUN: " .. c.name .. "'s body went away")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local last = st.gLast
+    if last ~= nil and last.at ~= nil and last.at >= c.startGame and last.name == "drink" then
+        if last.ok then
+            drinkEnd(c, "DRINK TEST PASS: " .. tostring(last.text))
+        else
+            drinkEnd(c, "DRINK TEST FAIL: " .. tostring(last.text))
+        end
+        return
+    end
+    if (getTimestampMs() - c.start) / 1000 >= RT.DRINK_S then
+        local where = "no goal"
+        if st.goal ~= nil then where = "still at it (" .. tostring(st.goal.stage) .. ")" end
+        drinkEnd(c, "DRINK TEST NOT RUN: no drink after " .. RT.DRINK_S .. " s, " .. where .. ". Zombies about, or a big house?")
+        return
+    end
+    RT.after(1, drinkWatch)
+end
+
+function RT.drinkTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Drink test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Drink test NOT RUN: no survivor nearby")
+        return
+    end
+    local rec = Store.get(id)
+    local st = RT.walkState(id)
+    local name = Store.fullName(rec)
+    if Goals.busy(st) then
+        RT.say(player, "Drink test NOT RUN: " .. name .. " is busy getting away from something")
+        return
+    end
+    if rec.gNo ~= nil then rec.gNo.drink = nil end -- (a rest from an earlier search does not count)
+    local nowN = Needs.now()
+    if Needs.value(rec, "thirst", nowN) < 0.26 then Needs.set(rec, "thirst", 0.26, nowN) end
+    Goals.news(id)
+    st.gThinkAt = nil
+    more.drink = { id = id, name = name, player = player, start = getTimestampMs(), startGame = HN.now() }
+    HN.log("DRINK TEST: " .. name .. " is made Thirsty; watching for a drink, at most " .. RT.DRINK_S .. " s")
+    RT.say(player, "Drink test: " .. name .. " is Thirsty now; the answer comes in under " .. RT.DRINK_S .. " s")
+    RT.after(1, drinkWatch)
+end
+
 -- Make one real, hostile zombie on a chosen tile (on command only; for testing what
 -- survivors see). Works with no survivor about.
 function RT.zombieHere(x, y, z, player)
@@ -2323,6 +2409,17 @@ function RT.learnTest(player)
     RT.say(player, lines[#lines])
 end
 
+-- Goals self-test (on command only): see Goals.selfTest.
+function RT.goalsTest(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local lines = HN.tryOnce("goals.selfTest", Goals.selfTest, RT.bodies[rec.id], rec, RT.walkState(rec.id))
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- Console shortcuts: HumanNature.spawn(), .list(), .walkTo(x, y, z), .removeAll()
 HN.spawn = function() return RT.spawnNear(getSpecificPlayer(0)) end
 HN.list = RT.list
@@ -2376,6 +2473,10 @@ HN.creepTest = function() RT.creepTest(getSpecificPlayer(0)) end
 HN.stayTest = function() RT.stayTest(getSpecificPlayer(0)) end
 HN.backTest = function() RT.backTest(getSpecificPlayer(0)) end
 HN.outTest = function() RT.outTest(getSpecificPlayer(0)) end
+-- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
+-- find a drink; HumanNature.goalsTest() runs the goals self-test.
+HN.drinkTest = function() RT.drinkTest(getSpecificPlayer(0)) end
+HN.goalsTest = function() RT.goalsTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
 HN.zombieTest = function() RT.zombieSelfTest(getSpecificPlayer(0)) end

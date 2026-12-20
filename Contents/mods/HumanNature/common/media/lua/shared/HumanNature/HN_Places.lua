@@ -1,0 +1,371 @@
+-- Human Nature: places a survivor knows, and finding new ones (v0.1.106,
+-- survival-plan.md stages 2 to 4: "What a survivor knows: places" and "Finding
+-- things"). Used by the goals (HN_Goals.lua): where to drink, and later where to eat.
+--
+-- Knowledge from sight (Joe, 2026-12-19): a survivor uses only what they have found.
+--  * A place is learned by standing in the room and looking through it: a few
+--    squares a pass (Places.SQUARES_PER_PASS), so a 30-square kitchen takes three
+--    seconds, and it looks like someone going through a kitchen.
+--  * Known places live in the record (rec.places, Places.MAX at most, oldest out
+--    first): plain numbers and a building id, saved with them. A place that failed
+--    (dry, gone, could not be reached, zombies there) is left alone for
+--    Places.NO_HOURS. A building searched and found to have none of a thing is not
+--    searched for it again for Places.EMPTY_HOURS (rec.searched, Places.SEARCHED_MAX).
+--  * The one bit of god's eye: from outside they can tell where the nearest
+--    building is (a house can be seen from the street). Its rooms and what is in
+--    them they have to walk in and look at.
+--
+-- Read from the 42.23 jar and the game's own Lua:
+--  * IsoGridSquare:getBuilding():getDef() -> BuildingDef: getIDString() (the exact id,
+--    see HN_RouteMap), getRooms() (RoomDef, every floor), isUserDefined() (a building
+--    a player made: left alone, survival-plan.md call 4).
+--  * RoomDef: getName() ("kitchen", "bathroom" ...), getZ(), getRects() (RoomRect:
+--    getX, getY, getW, getH).
+--  * IsoGridSquare:getObjects() (a list: size, get), isFree(false), isBlockedTo(sq).
+--  * Water, as the game's own "drink" (ISTakeWaterAction): IsoObject:hasWater() (knows
+--    about the water being shut off and what is left in the pipes),
+--    isTaintedWater(), getFluidAmount(). Only clean water: a river or a rain barrel
+--    is tainted and left for later (survival-plan.md call 5).
+--  * A name for the console: the object's "CustomName" property ("Sink", "Toilet").
+--
+-- Call rates:
+--  * Looking through a room: Places.SQUARES_PER_PASS squares per goal pass (once a
+--    game second, only while that survivor is searching that room): each square
+--    one getObjects and a few calls per object. About 40 to 80 calls a pass.
+--  * Looking for the nearest building from outside: one ring of squares
+--    Places.LOOK_STEP apart per pass, out to Places.LOOK_R: at most 8 x 40 / 4 = 80
+--    square reads a pass, about 10 passes, once when a search starts outside.
+--  * Everything else (known places, the room list of a building) is table work or a
+--    few calls, once per search.
+
+local HN = require "HumanNature/HN_Core"
+
+local Places = {}
+HN.Places = Places
+
+Places.MAX = 8               -- known places kept per survivor
+Places.SEARCHED_MAX = 6      -- buildings remembered as searched
+Places.NO_HOURS = 2          -- a place that failed is left alone this long
+Places.EMPTY_HOURS = 24      -- a building with none of a thing is not searched for it again this long
+Places.SQUARES_PER_PASS = 10 -- squares looked at per pass while going through a room
+Places.MAX_ROOMS = 8         -- rooms gone through in one building, at most
+Places.LOOK_R = 40           -- the nearest building is looked for this far out ...
+Places.LOOK_STEP = 4         -- ... on squares this far apart (one ring a pass)
+Places.KNOWN_R = 60          -- a known place further than this is not walked to
+
+-- Rooms to look in first, by what is wanted. A room whose name holds one of these
+-- words comes first, in this order; the other rooms on the floor follow. A mod can
+-- add words.
+Places.ROOMS = {
+    water = { "bathroom", "kitchen", "laundry", "bath" },
+    food = { "kitchen", "pantry", "storage", "dining", "livingroom" },
+}
+
+-- Plain words for what is found, by the object's CustomName (lower case).
+Places.WORD = { sink = "sink", toilet = "toilet", bathtub = "bath", shower = "shower" }
+
+-- The world clock in whole game minutes (the fraction drifts: KAHLUA-LUA51.md 8).
+function Places.now()
+    return math.floor(getGameTime():getWorldAgeHours() * 60 + 0.5)
+end
+
+---------------------------------------------------------------------------
+-- Known places (in the record, saved)
+---------------------------------------------------------------------------
+
+-- Remember a place: k = "water" or "food", x, y, z = the thing, sx, sy = where to
+-- stand to use it, b = its building's id (or nil). The same spot again is updated.
+function Places.remember(rec, k, x, y, z, sx, sy, b, now)
+    local list = rec.places
+    if list == nil then
+        list = {}
+        rec.places = list
+    end
+    for i = 1, #list do
+        local p = list[i]
+        if p.k == k and p.x == x and p.y == y and p.z == z then
+            p.sx, p.sy, p.b, p.at, p.no = sx, sy, b, now, nil
+            return p
+        end
+    end
+    local p = { k = k, x = x, y = y, z = z, sx = sx, sy = sy, b = b, at = now }
+    list[#list + 1] = p
+    if #list > Places.MAX then
+        local oldest = 1
+        for i = 2, #list do
+            if (list[i].at or 0) < (list[oldest].at or 0) then oldest = i end
+        end
+        table.remove(list, oldest)
+    end
+    return p
+end
+
+-- The nearest known place of kind k that is not being left alone, within
+-- Places.KNOWN_R of (x, y) on any floor, or nil.
+function Places.known(rec, k, now, x, y)
+    local list = rec.places
+    if list == nil then return nil end
+    local best, best2 = nil, Places.KNOWN_R * Places.KNOWN_R
+    for i = 1, #list do
+        local p = list[i]
+        if p.k == k and (p.no == nil or now >= p.no) then
+            local d2 = HN.dist2(x, y, p.x, p.y)
+            if d2 <= best2 then best, best2 = p, d2 end
+        end
+    end
+    return best
+end
+
+-- A place that failed: left alone for hours (default Places.NO_HOURS).
+function Places.fail(p, now, hours)
+    if p ~= nil then p.no = now + math.floor((hours or Places.NO_HOURS) * 60) end
+end
+
+-- Forget a place (it is gone).
+function Places.forget(rec, p)
+    local list = rec.places
+    if list == nil then return end
+    for i = #list, 1, -1 do
+        if list[i] == p then table.remove(list, i) end
+    end
+end
+
+-- Was building b searched for kind k lately and found to have none?
+function Places.searched(rec, b, k, now)
+    local list = rec.searched
+    if list == nil or b == nil then return false end
+    for i = 1, #list do
+        local s = list[i]
+        if s.b == b and s.k == k and now - (s.at or 0) < Places.EMPTY_HOURS * 60 then return true end
+    end
+    return false
+end
+
+-- Building b has none of kind k (they looked).
+function Places.markSearched(rec, b, k, now)
+    if b == nil then return end
+    local list = rec.searched
+    if list == nil then
+        list = {}
+        rec.searched = list
+    end
+    for i = 1, #list do
+        if list[i].b == b and list[i].k == k then
+            list[i].at = now
+            return
+        end
+    end
+    list[#list + 1] = { b = b, k = k, at = now }
+    while #list > Places.SEARCHED_MAX do table.remove(list, 1) end
+end
+
+---------------------------------------------------------------------------
+-- Buildings and rooms (game reads)
+---------------------------------------------------------------------------
+
+-- The building a square is in: its BuildingDef and id, or nil. A building a player
+-- made is left alone (nil).
+function Places.buildingOf(sq)
+    if sq == nil then return nil end
+    local b = sq:getBuilding()
+    if b == nil then return nil end
+    local def = b:getDef()
+    if def == nil then return nil end
+    if def:isUserDefined() then return nil end
+    return def, def:getIDString()
+end
+
+local function roomRank(name, words)
+    if name == nil then return 1000 end
+    for i = 1, #words do
+        if string.find(name, words[i], 1, true) ~= nil then return i end
+    end
+    return 1000
+end
+
+-- The rooms of a building on floor z, in the order to go through them for kind k:
+-- the rooms named in Places.ROOMS first, then the rest (nearest to x, y first).
+-- Each: { name, rects = { {x, y, w, h}, ... }, cx, cy }. At most Places.MAX_ROOMS.
+function Places.rooms(def, z, k, x, y)
+    local words = Places.ROOMS[k] or {}
+    local list = {}
+    local rds = def:getRooms()
+    for i = 0, rds:size() - 1 do
+        local rd = rds:get(i)
+        if rd:getZ() == z then
+            local rs = rd:getRects()
+            local rects, area, cx, cy = {}, 0, 0, 0
+            for j = 0, rs:size() - 1 do
+                local r = rs:get(j)
+                local rx, ry, rw, rh = r:getX(), r:getY(), r:getW(), r:getH()
+                rects[#rects + 1] = { rx, ry, rw, rh }
+                local a = rw * rh
+                cx, cy, area = cx + (rx + rw / 2) * a, cy + (ry + rh / 2) * a, area + a
+            end
+            if area > 0 then
+                local name = rd:getName()
+                list[#list + 1] = { name = name, rects = rects, cx = cx / area, cy = cy / area,
+                                    rank = roomRank(name, words), d2 = HN.dist2(x, y, cx / area, cy / area) }
+            end
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        return a.d2 < b.d2
+    end)
+    while #list > Places.MAX_ROOMS do table.remove(list) end
+    return list
+end
+
+-- A square to walk to in a room: free, nearest the room's middle. At most the room's
+-- own squares are looked at (once per room, when they set off for it).
+function Places.roomSpot(room, z)
+    local cell = getCell()
+    local best, bx, by = nil, nil, nil
+    for i = 1, #room.rects do
+        local r = room.rects[i]
+        for x = r[1], r[1] + r[3] - 1 do
+            for y = r[2], r[2] + r[4] - 1 do
+                local d2 = HN.dist2(x + 0.5, y + 0.5, room.cx, room.cy)
+                if best == nil or d2 < best then
+                    local sq = cell:getGridSquare(x, y, z)
+                    if sq ~= nil and sq:isFree(false) then best, bx, by = d2, x, y end
+                end
+            end
+        end
+    end
+    return bx, by
+end
+
+-- Where to stand to use a thing on square (x, y, z): the square itself if one can
+-- stand there, else the free side square with nothing between, nearest (fx, fy).
+local SIDES = { { 0, 1 }, { 0, -1 }, { 1, 0 }, { -1, 0 } }
+function Places.standBeside(x, y, z, fx, fy)
+    local cell = getCell()
+    local osq = cell:getGridSquare(x, y, z)
+    if osq == nil then return nil end
+    if osq:isFree(false) then return x, y end
+    local best, bx, by = nil, nil, nil
+    for i = 1, #SIDES do
+        local nx, ny = x + SIDES[i][1], y + SIDES[i][2]
+        local sq = cell:getGridSquare(nx, ny, z)
+        if sq ~= nil and sq:isFree(false) and not osq:isBlockedTo(sq) then
+            local d2 = HN.dist2(nx + 0.5, ny + 0.5, fx, fy)
+            if best == nil or d2 < best then best, bx, by = d2, nx, ny end
+        end
+    end
+    return bx, by
+end
+
+---------------------------------------------------------------------------
+-- What is on a square
+---------------------------------------------------------------------------
+
+-- Clean water a person can drink from (as the game's own "drink" checks it).
+function Places.isWater(obj)
+    return obj:hasWater() and not obj:isTaintedWater() and obj:getFluidAmount() > 0
+end
+
+-- A plain word for a thing: "sink", "toilet" ... from its CustomName.
+function Places.word(obj, fallback)
+    local props = obj:getProperties()
+    if props ~= nil then
+        local name = props:get("CustomName")
+        if type(name) == "string" and name ~= "" then
+            local low = string.lower(name)
+            return Places.WORD[low] or low
+        end
+    end
+    return fallback or "tap"
+end
+
+-- The kinds of thing looked for, each a test on one object: Places.TEST.water(obj).
+-- HN_Goals adds food (v0.1.107).
+Places.TEST = { water = Places.isWater }
+
+-- The first thing of kind k on square sq, or nil.
+function Places.onSquare(sq, k)
+    local test = Places.TEST[k]
+    if sq == nil or test == nil then return nil end
+    local objs = sq:getObjects()
+    if objs == nil then return nil end
+    for i = 0, objs:size() - 1 do
+        local o = objs:get(i)
+        if o ~= nil and test(o) then return o end
+    end
+    return nil
+end
+
+-- Going through a room, a few squares at a time. scan = { room, z, i = next rect,
+-- x, y = next square } (made by Places.scanStart). Returns the object and its
+-- square when kind k is found, "done" when the whole room has been looked at, or
+-- nil when there is more to look at next pass.
+function Places.scanStart(room, z)
+    return { room = room, z = z, ri = 1, x = nil, y = nil }
+end
+
+function Places.scanStep(scan, k, n)
+    local cell = getCell()
+    local rects = scan.room.rects
+    local left = n or Places.SQUARES_PER_PASS
+    while left > 0 do
+        local r = rects[scan.ri]
+        if r == nil then return "done" end
+        if scan.x == nil then scan.x, scan.y = r[1], r[2] end
+        local sq = cell:getGridSquare(scan.x, scan.y, scan.z)
+        left = left - 1
+        local found = Places.onSquare(sq, k)
+        local fx, fy = scan.x, scan.y
+        -- next square: along x, then the next row, then the next rect
+        scan.x = scan.x + 1
+        if scan.x >= r[1] + r[3] then
+            scan.x = r[1]
+            scan.y = scan.y + 1
+            if scan.y >= r[2] + r[4] then
+                scan.ri = scan.ri + 1
+                scan.x, scan.y = nil, nil
+            end
+        end
+        if found ~= nil then return found, fx, fy end
+    end
+    return nil
+end
+
+---------------------------------------------------------------------------
+-- The nearest building, from outside (one ring a pass)
+---------------------------------------------------------------------------
+
+-- look = { x, y, z, r }: start at the first ring.
+function Places.lookStart(x, y, z)
+    return { x = math.floor(x), y = math.floor(y), z = z, r = Places.LOOK_STEP }
+end
+
+-- One ring. Returns a square inside the nearest building on this ring that is not
+-- known empty of kind k and has no danger there (skip(x, y) true = skip it), "none"
+-- when all rings are done, or nil to go on next pass.
+function Places.lookStep(look, rec, k, now, skip)
+    if look.r > Places.LOOK_R then return "none" end
+    local cell = getCell()
+    local r, s = look.r, Places.LOOK_STEP
+    local best, best2 = nil, nil
+    local steps = math.floor(r / s)
+    for i = -steps, steps do
+        for j = -steps, steps do
+            if i == -steps or i == steps or j == -steps or j == steps then
+                local x, y = look.x + i * s, look.y + j * s
+                local sq = cell:getGridSquare(x, y, look.z)
+                if sq ~= nil then
+                    local def, id = Places.buildingOf(sq)
+                    if def ~= nil and not Places.searched(rec, id, k, now) and (skip == nil or not skip(x, y)) then
+                        local d2 = HN.dist2(x, y, look.x, look.y)
+                        if best2 == nil or d2 < best2 then best, best2 = sq, d2 end
+                    end
+                end
+            end
+        end
+    end
+    look.r = r + s
+    return best
+end
+
+return Places
