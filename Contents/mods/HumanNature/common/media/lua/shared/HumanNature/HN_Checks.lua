@@ -306,6 +306,15 @@ local function chaseStart(r)
     later(r, Checks.POLL_S, chaseWait)
 end
 
+-- (v0.1.98) The door they were sent through, after they arrived: "open" when they
+-- opened it and left it open (leave as found says shut), "shut" when shut behind them,
+-- nil when there was no door or they didn't open it. One call.
+function Checks.doorAfter(door, opened)
+    if door == nil or opened <= 0 then return nil end
+    if door:IsOpen() then return "open" end
+    return "shut"
+end
+
 local function walkWait(r)
     local rec, body = r.rec, r.body
     local d = math.sqrt(HN.dist2(body:getX(), body:getY(), r.gx + 0.5, r.gy + 0.5))
@@ -313,8 +322,16 @@ local function walkWait(r)
     local doors = (r.st.doorsOpened or 0) - r.doors0
     local how = r.how .. " (doors opened: " .. doors .. ")"
     if rec.goalX == nil then
-        if there then
-            add(r, "PASS", "walking and doors", r.name .. " arrived " .. how)
+        -- (v0.1.98) a shut door they opened is shut again behind them (leave as found)
+        local after = Checks.doorAfter(r.door, doors)
+        local leftOpen = after == "open"
+        if there and leftOpen then
+            add(r, "FAIL", "walking and doors", r.name .. " arrived " .. how .. " but left the door open behind them" ..
+                " (were you standing right behind them? then that is on purpose)")
+        elseif there then
+            local shut = ""
+            if after == "shut" then shut = ", and shut the door behind them" end
+            add(r, "PASS", "walking and doors", r.name .. " arrived " .. how .. shut)
         else
             add(r, "FAIL", "walking and doors", r.name .. " stopped " .. HN.round(d) .. " tiles short " .. how)
         end
@@ -353,6 +370,12 @@ walkStart = function(r)
         end
         gx, gy, nx, ny = g:getX(), g:getY(), nil, nil
         r.how = "to " .. gx .. "," .. gy .. " (no closed door within 8 tiles: stand by a house to test doors)"
+    end
+    r.door = nil
+    if gx ~= nil and nx ~= nil then
+        local cell = getCell()
+        local a, b = cell:getGridSquare(nx, ny, z), cell:getGridSquare(dx, dy, z)
+        if a ~= nil and b ~= nil then r.door = Walk.asDoor(a:getDoorTo(b)) end
     end
     r.st = RT.walkState(r.id)
     r.doors0 = r.st.doorsOpened or 0

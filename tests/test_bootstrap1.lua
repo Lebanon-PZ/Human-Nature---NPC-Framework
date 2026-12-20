@@ -9164,7 +9164,13 @@ local function section44()
     H.expect(inner.open, "(the walk opened it on the way)")
     st(body).x = 753.5; ticks(15)
     H.expect(not inner.open, "one brain pass after stepping through, it is shut: leave as found")
-    rooms = rooms -- (keep)
+    -- Run all checks says whether the door was shut behind them
+    local Ck = require "HumanNature/HN_Checks"
+    H.expect(Ck.doorAfter(inner.obj, 1) == "shut" and Ck.doorAfter(nil, 1) == nil and Ck.doorAfter(inner.obj, 0) == nil,
+        "run all checks: a door they opened and shut again reads 'shut'; no door or not opened: nothing to say")
+    inner.open = true
+    H.expect(Ck.doorAfter(inner.obj, 1) == "open", "and one left open reads 'open' (a FAIL there)")
+    inner.open = false
     for x = 750, 755 do for y = 750, 752 do rooms[key(x, y)] = nil end end
     HN.removeAll()
 end
