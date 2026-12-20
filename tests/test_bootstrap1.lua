@@ -1167,6 +1167,9 @@ local brokenW = makeWindow(203, 205, 203, 206, true)
 brokenW.smashed = true
 gap(200, 202, 201, 202)
 local lockedW = makeWindow(200, 202, 201, 202, true)
+-- (v0.1.80: "locked for good" is found out by trying. In these look-around tests she
+-- has tried these windows already and remembers them.)
+HN.Walk.remember(recM, 200, 202, 201, 202, 0, true)
 sendOut(209, 203)
 H.expect(H.logged("heads for the broken window %(glass still in it%) at 203,206 first"), "a smashed window is seen and taken, no new smash")
 -- glass still in the frame weighs more: a clean broken window a little further wins
@@ -1192,6 +1195,8 @@ unset(203, 205, 203, 206)
 local southL = makeWindow(203, 205, 203, 206, true)
 gap(200, 202, 201, 202)
 local westL = makeWindow(200, 202, 201, 202, true)
+HN.Walk.remember(recM, 203, 205, 203, 206, 0, true)
+HN.Walk.remember(recM, 200, 202, 201, 202, 0, true)
 sendOut(209, 203)
 H.expect(H.logged("heads for the window at 203,206 first to smash it %(weight 30, 0 zombies near%)"), "no zombies about: the nearer locked window is smashed (weight 30)")
 -- three zombies by the south window: its weight goes up, the west window wins
@@ -1208,6 +1213,28 @@ sendOut(209, 203)
 st(bM).x, st(bM).y = recM.viaX + 0.5, recM.viaY + 0.5
 ticks(15)
 H.expect(st(bM).vars.HNSmash == true, "at the chosen window the survivor swings")
+HN.Walk.go(bM, recM, HN.RT.walkState(id), 204, 203, 0) -- (stop the swing)
+-- (v0.1.80) the same two windows, not tried yet: the nearer one is picked as an
+-- ordinary window, tried at the sill, found shut for good, and only then smashed
+recM.shut = nil
+sendOut(209, 203)
+H.expect(H.logged("heads for the window at 203,206 first") and not H.logged("to smash it"),
+    "an untried window locked for good is picked like any other window: no smash planned")
+st(bM).x, st(bM).y = recM.viaX + 0.5, recM.viaY + 0.5
+H.clear()
+ticks(15)
+H.expect(H.logged("tries the window at 203,206: it won't open") and st(bM).vars.HNSmash ~= true
+    and HN.Walk.knownShut(recM, 203, 205, 203, 206, 0) == 2, "at the sill: tried, it won't open, no swing yet, and it is remembered")
+H.expect(H.logged("heads for the window at 200,202 first") and not H.logged("to smash it"),
+    "the other window is not tried yet either: she goes to try that one before smashing anything")
+st(bM).x, st(bM).y = recM.viaX + 0.5, recM.viaY + 0.5
+H.clear()
+ticks(15)
+H.expect(H.logged("tries the window at 200,202: it won't open") and H.logged("first to smash it"),
+    "that one won't open either: nothing is left to try, so now she picks one to smash")
+st(bM).x, st(bM).y = recM.viaX + 0.5, recM.viaY + 0.5
+ticks(15); ticks(15)
+H.expect(st(bM).vars.HNSmash == true, "and swings")
 HN.Walk.go(bM, recM, HN.RT.walkState(id), 204, 203, 0) -- (stop the swing)
 -- the window picked can't be reached: it's dropped and the next one is tried
 unset(203, 205, 203, 206); unset(200, 202, 201, 202)
@@ -1545,8 +1572,17 @@ HN.RT.walk[id] = nil
 st(bM).x, st(bM).y = 602.5, 602.5
 H.clear()
 HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 601, 604, 0)
-H.expect(H.logged("plans a way with 2 stops: window 602,600") and HN.RT.walkState(id).cross.smash == true,
-    "no way out but a window locked for good: the plan smashes it (last resort)")
+H.expect(H.logged("plans a way with 2 stops: window 602,600") and HN.RT.walkState(id).cross.smash ~= true,
+    "a window locked for good, not tried yet: planned as an ordinary window (v0.1.80)")
+st(bM).x, st(bM).y = 602.5, 600.5
+H.clear()
+ticks(15)
+H.expect(H.logged("tries the window at 603,600: it won't open") and HN.Walk.knownShut(recM, 602, 600, 603, 600, 0) == 2,
+    "at the window: it won't open, and she remembers that")
+H.expect(H.logged("plans a way with 2 stops: window 602,600") and HN.RT.walkState(id).cross ~= nil and HN.RT.walkState(id).cross.smash == true
+    and not H.logged("is stuck"), "no other way out: the new plan smashes it (last resort), made there and then")
+ticks(15)
+H.expect(st(bM).vars.HNSmash == true, "and she swings")
 -- same room, or no building at either end: no plan, the look-around stays in charge
 HN.RT.walk[id] = nil
 H.clear()

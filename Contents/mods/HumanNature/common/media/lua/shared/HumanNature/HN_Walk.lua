@@ -545,7 +545,18 @@ local function tryOpen(obj, kind, body, rec, st, x, y, adjacent, allowSmash, nx,
     local why
     if kind == "window" then
         if smashable(obj) then
-            if allowSmash and adjacent then startSmash(obj, body, rec, st, x, y) end
+            if allowSmash and adjacent then
+                startSmash(obj, body, rec, st, x, y)
+                return false
+            end
+            -- (v0.1.80) A window locked for good looks like any other window, so the
+            -- first time a survivor stands at one they try it, find it won't open, and
+            -- remember that (Walk.remember, a game hour). It is not marked bad for this
+            -- walk: once they know, it can still be chosen for a smash, the last resort.
+            if adjacent and nx ~= nil and Walk.knownShut(rec, nx, ny, x, y, math.floor(body:getZ())) == 0 then
+                Walk.remember(rec, nx, ny, x, y, math.floor(body:getZ()), true)
+                HN.log(Store.fullName(rec) .. " tries the window at " .. x .. "," .. y .. ": it won't open")
+            end
             return false
         end
         if routeWindow(obj) then
@@ -557,6 +568,7 @@ local function tryOpen(obj, kind, body, rec, st, x, y, adjacent, allowSmash, nx,
             end
         end
         why = windowProblem(obj)
+        if nx ~= nil then Walk.remember(rec, nx, ny, x, y, math.floor(body:getZ()), true) end
     else
         local ok
         ok, why = openDoor(obj, body)
@@ -1092,7 +1104,9 @@ function Walk.findWayThrough(body, rec, st, radius, seen)
                         elseif obj:IsOpen() or obj:isDestroyed() then
                             ok, cost, open = true, Walk.COST_OPEN_WINDOW, true
                             if obj:isDestroyed() and not obj:isGlassRemoved() then cost = cost + Walk.COST_GLASS end
-                        elseif routeWindow(obj) then
+                        elseif Walk.knownShut(rec, sx, sy, sx + dx, sy + dy, z) == 0 or routeWindow(obj) then
+                            -- (v0.1.80) a shut window is taken to open until this
+                            -- survivor has tried it; "locked for good" can't be seen
                             ok, cost = true, Walk.COST_WINDOW
                         elseif smashable(obj) then
                             ok = true
@@ -1201,7 +1215,10 @@ local function linkCost(l, st, allowSmash)
     elseif obj:IsOpen() or obj:isDestroyed() then
         cost, l.open = Walk.COST_OPEN_WINDOW, true
         if obj:isDestroyed() and not obj:isGlassRemoved() then cost = cost + Walk.COST_GLASS end
-    elseif routeWindow(obj) then
+    elseif Walk.knownShut(st.rec, l.ax, l.ay, l.bx, l.by, l.z) == 0 or routeWindow(obj) then
+        -- (v0.1.80) a shut window is taken to open until this survivor has tried it:
+        -- a window locked for good looks like any other. Smashing is only ever
+        -- planned for one they have found won't open.
         cost = Walk.COST_WINDOW
     elseif smashable(obj) then
         if not allowSmash then return nil end

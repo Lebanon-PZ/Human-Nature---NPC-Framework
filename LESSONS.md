@@ -2228,3 +2228,24 @@ end
 **What went wrong.** An unrelated check far down the test file failed. The tests' fake dice are one counter for the whole file, the new code rolled them a different number of times, and a survivor in a later test was made in a different spot. That section now starts its dice from a fixed number. Shared hidden state makes far-apart things break each other.
 
 **Try it.** Lock a house's front door, stand a survivor outside and send them in. They walk to the door, rattle it, and go for another door or a window. Send them again: this time they skip the front door.
+
+## 85. The same rule, a second time (v0.1.80)
+
+**What we built.** Windows now follow the door rule from lesson 84. A window that is locked for good looks like any other window, so a survivor plans to climb through it, tries it at the sill, finds it won't open, remembers that for a game hour, and looks for another way. Smashing is only chosen for a window they have already tried.
+
+**The change is one line in the plan:**
+
+```lua
+elseif Walk.knownShut(st.rec, l.ax, l.ay, l.bx, l.by, l.z) == 0 or routeWindow(obj) then
+    cost = Walk.COST_WINDOW
+elseif smashable(obj) then
+    if not allowSmash then return nil end
+```
+
+Read it top to bottom: "if she remembers nothing about this window, or it really does open: it's an ordinary window. Otherwise, if it can be smashed: it's a smash." The order of an `if / elseif` chain is the rule. The first line that is true wins, so "she doesn't know yet" has to come before "it's locked".
+
+**The idea: reuse, don't rebuild.** The memory from lesson 84 (`Walk.remember`, `Walk.knownShut`) didn't change at all. It was written about "a thing between two squares that didn't open", not about doors, so a window fits it as it is. When a helper is named for the general thing, the second use is nearly free.
+
+**What went wrong.** A test I wrote expected: try the south window, then smash it. The code did something else: it went to try the west window first. The code was right and my test was wrong, because nobody smashes glass while there is still a window they haven't tried. A failing test sometimes tells you your own idea of the rule was sloppy.
+
+**Try it.** Send a survivor into a shop whose windows don't open and whose door is locked. The console shows `tries the window ...: it won't open` at each one before any `to smash it`.
