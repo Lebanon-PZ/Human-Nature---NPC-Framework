@@ -144,6 +144,11 @@ HN.RT.winded = function(p) bump("winded", p); return "Mara Hale: breath 20 (Exce
 HN.RT.breathTest = function(p) bump("breathTest", p) end
 HN.RT.whoTest = function(p) bump("whoTest", p) end
 HN.RT.voiceTest = function(p) bump("voiceTest", p) end
+-- the scheduler (v0.1.105)
+HN.RT.schedTest = function(p) bump("schedTest", p); return "SCHEDULER TEST: 9 of 9 OK" end
+HN.RT.schedReport = function() bump("schedReport"); return { "Background jobs (budget 2 ms a frame)", "sense.update: every 1 game s, per survivor, staggered | 40 | 0.12 | 1" } end
+schedBudgetMs = 2
+HN.RT.schedBudget = function() bump("schedBudget"); schedBudgetMs = schedBudgetMs + 1; return schedBudgetMs end
 HN.Skills = { debugMult = 1 }
 HN.xp100 = function(on) bump("xp100", on); if on then HN.Skills.debugMult = 100 else HN.Skills.debugMult = 1 end end
 HN.RT.skillUp = function(id, p) bump("skillUp", id, p); skillLv[id] = skillLv[id] + 1; return skillLv[id] end
@@ -196,7 +201,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 47, "47 buttons (" .. rows .. ")")
+H.expect(rows == 50, "50 buttons (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -306,6 +311,18 @@ click(w.buttons.whoTest)
 H.expect(called("whoTest") == 1, "'Who they are self-test' runs it (v0.1.72)")
 click(w.buttons.voiceTest)
 H.expect(called("voiceTest") == 1, "'Voice self-test' runs it (v0.1.74)")
+-- the scheduler (v0.1.105)
+click(w.buttons.schedTest)
+H.expect(called("schedTest") == 1 and w.status.name == "Last: SCHEDULER TEST: 9 of 9 OK", "'Scheduler self-test' runs it and shows its verdict")
+click(w.buttons.schedReport)
+H.expect(called("schedReport") == 1 and #list.items == 2 and w.skillHead.name == "Background jobs"
+    and string.find(list.items[2].text, "sense.update: every 1 game s", 1, true) == 1,
+    "'Show job timings' fills the list with one line per job")
+click(w.buttons.schedBudget)
+H.expect(called("schedBudget") == 1 and w.status.name == "Last: Background work budget: 3 ms a frame (this session)", "the budget button changes it and says the new value")
+click(w.buttons.skills)
+H.expect(w.skillHead.name == "Who and skills: Mara Hale" and string.find(list.items[#list.items].text, "Carpentry", 1, true) == 1,
+    "'Show them' puts the survivor back in the list")
 
 -- run all checks (v0.1.67)
 H.expect(Win.ROWS[2][2] == "checkAll" and Win.ROWS[1].head ~= nil, "'Run all checks' is the first button, under its own heading")

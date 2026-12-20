@@ -32,6 +32,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | `HN_Know.lua` | what a survivor knows about doors and windows (tried, seen, used) |
 | `HN_Outside.lua` | a walking route over open ground, round a building of any shape |
 | `HN_Runtime.lua` | the loop, watchdog, save hooks, commands |
+| `HN_Sched.lua` | the scheduler: one OnTick hook, jobs with call rates, 2 ms budget, stagger, clock-event queue, job timings (v0.1.105) |
+| `HN_Dice.lua` | seeded dice: the same survivor rolls the same way after a reload (v0.1.105) |
 | `HN_Tests.lua` | Week 1 tests A, B, C |
 | `lua/client/HumanNature/HN_DebugMenu.lua` | right-click "Human Nature (debug)" menu |
 | `tests/test_bootstrap1.lua` | harness test: `lua5.1 tests/test_bootstrap1.lua` |
@@ -39,15 +41,16 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 ## Call rates
 | Loop | How often | Why |
 | --- | --- | --- |
-| OnTick | counter only, every frame | the cheapest way to get a real-time beat |
-| Brain pass | every 15 frames (~4/s at 60 FPS) | opens a door 1 tile ahead before a walking body reaches it |
-| Watchdog | every 4th pass (~1/s) | build/remove bodies by range and loaded edge, re-quiet, save tile, stuck checks |
-| Zombie check | each watchdog pass (~1/s), only while a body is out | one shared scan of loaded zombies; per survivor a look once a second with a zombie within 12 tiles, every 2 s otherwise: plain math, 2 facing calls, at most 4 line checks per survivor and 40 per pass for everyone |
-| Sweep | every 10th watchdog pass (~10 s) | one pass over loaded zombies: strays and plain copies in an NPC's clothes |
+| OnTick | every frame: the scheduler (v0.1.105, `HN_Sched.lua`); with nothing due one clock read and ~20 compares | the one hook; every job below runs from it under a 2 ms budget a frame |
+| Walking step | every 1/4 game s per survivor, staggered | opens a door 1 tile ahead before a walking body reaches it |
+| Watchdog | every game s per survivor, staggered (40 survivors = one every 25 ms) | build/remove bodies by range and loaded edge, re-quiet, save tile, stuck checks |
+| Zombie check | every game s, only while a body is out | one shared scan of loaded zombies (re-read before a survivor's look if over half a second old, at most 2 a second); per survivor a look once a second with a zombie within 12 tiles, every 2 s otherwise: plain math, 2 facing calls, at most 4 line checks per survivor and 40 a second for everyone |
+| Sweep | every 10 game s | one pass over loaded zombies: strays and plain copies in an NPC's clothes |
+| Clock events | each game hour / day: listeners only queued, drained under the budget | so the hour mark never lands in one frame (no listeners yet: eating and sleeping will use it) |
 | OnSave | once per save | remove bodies before the map is written |
 | Debug menu | once per right-click | returns at once when debug is off |
 | Test window key | once per key press | one number compare unless it is the window's key; the window itself is built once and costs nothing per frame from our code |
-| Load log | once a real minute, debug only | passes per minute and slowest pass |
+| Load log | once a real minute, debug only | background work per second, worst frame, frames that used the whole budget |
 | Room-and-door map | only when a survivor needs a building (from route map step 2 on) or on the debug command; never at load or per walk order; a few rooms per brain pass while one waits | room edges only, once per building per session |
 | Seeing the player | rides on the watchdog: per survivor with a body, every pass (about 1 s) while a player is within 12 tiles and unseen, every 2 s when seen, beyond 12 tiles, or nobody in range; survivors take turns | plain math first; at most 1 facing call and 1 line check per look; a turn only when the player moved half a tile; a log line only on a change |
 | Way round outside | only when a walk is planned with both ends outside (an order, a stop reached, a stuck walk) | one line check; a search only when the line meets a wall: each square in a box round the building looked at once, at most 3,000, the stops kept for the walk |

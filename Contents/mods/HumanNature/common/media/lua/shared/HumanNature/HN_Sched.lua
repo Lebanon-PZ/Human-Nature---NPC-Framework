@@ -1,0 +1,758 @@
+-- Human Nature: the scheduler (v0.1.105). The one owner of all background work.
+--
+-- What it does:
+--  * Jobs take turns under a time budget per frame (budgetMs, 2 ms to start; the
+--    test window changes it). Work that does not fit waits for the next frame, and
+--    the next frame starts where this one stopped, so nothing is starved. The first
+--    job of a frame always runs, so work never stops altogether.
+--  * Every job registers with a name and a call rate: how often (ms), on which clock
+--    ("game": the mod's clock HN.now, which stands still in a pause and runs faster
+--    on fast-forward; "real": the wall clock), and for whom (once for everyone, or
+--    per survivor). A job with no rate is refused with one console line.
+--  * Stagger: per-survivor jobs with the same rate form a group. The group visits one
+--    survivor at a time, spread evenly over the interval: 40 survivors and a 1 s
+--    rate = one survivor every 25 ms, never 40 in one frame. A group's jobs run in
+--    the order they were added, for one survivor, before the next survivor.
+--    A job may also give a fastest real-time gap (minRealMs): on fast-forward it
+--    never runs more often than that, so x40 can't run 40 times the work.
+--  * Clock events: the game's hour and day marks (EveryHours, EveryDays) only put
+--    their listeners in a queue (per survivor: one entry each). The queue is drained
+--    under the same budget, so the hour mark never lands in one frame.
+--  * Timing labels: every job call is timed by name (calls, average and worst ms).
+--    part() times a piece inside a job (panic, breath) under its own name. The test
+--    window's "Show job timings" prints them all.
+--  * A job that errors is said once; on its 3rd error it switches itself off for
+--    the session with one more line (and is marked in HN.disabled, like tryOnce).
+--
+-- It is an object (Sched.new), so the self-test can make a private one with a
+-- pretend clock. The mod's own is the module itself: HN_Runtime calls Sched:add,
+-- Sched:frame and so on.
+--
+-- Call rate: frame() runs every frame (the one OnTick hook in the mod, in
+-- HN_Runtime). With nothing due it costs one real-clock read and one compare per
+-- unit (about 20). Due work costs one clock read per job call (that read is also
+-- the timing). The game clock (pause, speed) is read 4 times a second at normal
+-- speed, up to 10 on fast-forward: the old brain-pass pace.
+-- getTimestampMs counts whole ms: a job under 1 ms often reads 0, so averages are
+-- right only over many calls (they are: most jobs run many times a minute).
+
+local HN = require "HumanNature/HN_Core"
+
+local Class = {}
+Class.__index = Class
+
+Class.BUDGETS = { 1, 2, 3, 4, 6, 8 }
+Class.MAX_FAILS = 3         -- a job that errors this many times is switched off
+Class.SLACK = 8             -- ms early that still counts as due (half a frame at 60 fps)
+Class.PACE_MS = 250         -- the game clock is read every this much real time ...
+Class.PACE_MIN = 100        -- ... and on fast-forward every PACE_MS / speed, never under this
+Class.SKIP = "skip"         -- a per-survivor job returns this: the rest of its group skips this survivor
+Class.QUEUE_MAX = 4000      -- clock-event entries waiting at most (past this, new ones are dropped)
+
+local function realNow() return getTimestampMs() end
+local function gameNow() return HN.now() end
+
+-- The game clock: pause and speed, 2 game calls. Returns paused, speed.
+local function readGameClock(real)
+    local paused = isGamePaused() == true
+    HN.tick(real, getGameTime():getTrueMultiplier(), paused)
+    return paused, HN.speed
+end
+
+-- opts (all optional, for the self-test): real, game = clock functions;
+-- readClock = function(real) -> paused, speed; log = function(text).
+function Class.new(opts)
+    opts = opts or {}
+    local S = setmetatable({}, Class)
+    S.real = opts.real or realNow
+    S.game = opts.game or gameNow
+    S.readClock = opts.readClock or readGameClock
+    S.log = opts.log or HN.log
+    S.budgetMs = 2
+    S.jobs = {}             -- name -> job
+    S.order = {}            -- jobs (and timed parts) in the order added
+    S.units = {}            -- what the frame loop walks: global jobs, per-survivor groups, the queue
+    S.listeners = { hour = {}, day = {} }
+    -- members: id -> anything, the survivors per-survivor jobs visit (HN_Runtime: the
+    -- ones with a body). everyone: id -> record, for per-survivor clock listeners.
+    S.members = function() return {} end
+    S.everyone = function() return {} end
+    S.gap = 1000            -- game ms since a group last visited this survivor (set before its jobs)
+    S.paused = false
+    S.clockDue = nil        -- real ms of the next game-clock read
+    S.frames = 0
+    S.startUnit = 1
+    S.started = false
+    -- the clock-event queue: parallel arrays, no table per entry
+    S.qJob, S.qId, S.qHead, S.qTail = {}, {}, 1, 0
+    S.parts = {}
+    -- frame totals for the debug minute line; lastWork = the last frame's work in ms
+    S.fWork, S.fWorst, S.fOver, S.fFrames, S.fSince, S.lastWork = 0, 0, 0, 0, nil, 0
+    S:build()
+    return S
+end
+
+-- The time on a unit's clock.
+local function clockOf(u, game, real)
+    if u.clock == "real" then return real end
+    return game
+end
+
+-- "every 1 game s", "every 1/4 game s", "every 10 real s"
+local function rateText(job)
+    local ms = job.every
+    local t
+    if ms >= 1000 then
+        local s = math.floor(ms / 100 + 0.5) / 10
+        if s == math.floor(s) then s = math.floor(s) end
+        t = tostring(s)
+    else
+        local n = math.floor(1000 / ms + 0.5)
+        if n * ms == 1000 then t = "1/" .. n else t = tostring(ms / 1000) end
+    end
+    local text = "every " .. t .. " " .. job.clock .. " s"
+    if job.perNpc then text = text .. ", per survivor, staggered" else text = text .. ", once for all" end
+    return text
+end
+
+function Class:refuse(name, why)
+    self.log("scheduler: job '" .. tostring(name) .. "' refused: " .. why)
+    return false
+end
+
+local function newStats(job)
+    job.calls, job.ms, job.worst, job.fails, job.off = 0, 0, 0, 0, false
+end
+
+-- Add (or replace, by name) a job. spec:
+--   name      text, unique
+--   fn        fn(game) for a job for everyone; fn(id, game) for a per-survivor job
+--   every     ms between runs (per survivor: between two visits to the same one)
+--   clock     "game" or "real"
+--   perNpc    true = per survivor, staggered
+--   minRealMs optional: never more often than this in real ms (fast-forward cap)
+--   first     optional: ms after the start for the first run (default: one pace)
+--   why       optional: one line on what it does
+-- Returns true, or false after one console line.
+function Class:add(spec)
+    if type(spec) ~= "table" then return self:refuse("?", "no description given") end
+    local name = spec.name
+    if type(name) ~= "string" or name == "" then return self:refuse(name, "no name") end
+    if type(spec.fn) ~= "function" then return self:refuse(name, "no function") end
+    if type(spec.every) ~= "number" or spec.every <= 0 or (spec.clock ~= "game" and spec.clock ~= "real") then
+        return self:refuse(name, "no call rate (needs every = ms, and clock = \"game\" or \"real\"). " ..
+            "Every job says how often it runs.")
+    end
+    local job = self.jobs[name]
+    if job == nil then
+        job = {}
+        self.jobs[name] = job
+        self.order[#self.order + 1] = job
+    end
+    job.name, job.fn, job.every, job.clock = name, spec.fn, spec.every, spec.clock
+    job.perNpc = spec.perNpc == true
+    job.minRealMs = spec.minRealMs or 0
+    job.first = spec.first
+    job.why = spec.why
+    job.rate = rateText(job)
+    newStats(job)
+    self:build()
+    return true
+end
+
+-- A clock-event listener: kind "hour" or "day". perNpc: called once per survivor
+-- (everyone, with a body or not) as fn(id, game); else once as fn(game).
+function Class:onClock(kind, name, fn, perNpc)
+    if self.listeners[kind] == nil then return self:refuse(name, "no clock event called " .. tostring(kind)) end
+    if type(name) ~= "string" or type(fn) ~= "function" then return self:refuse(name, "no name or no function") end
+    local list = self.listeners[kind]
+    local job = nil
+    for i = 1, #list do if list[i].name == name then job = list[i] end end
+    if job == nil then
+        job = {}
+        list[#list + 1] = job
+        self.jobs[name] = job
+        self.order[#self.order + 1] = job
+    end
+    job.name, job.fn, job.perNpc, job.kind = name, fn, perNpc == true, kind
+    job.rate = "each game " .. kind .. ", queued"
+    if job.perNpc then job.rate = job.rate .. ", per survivor (everyone)" end
+    newStats(job)
+    self:build()
+    return true
+end
+
+-- Units: a global job is its own unit; per-survivor jobs with the same rate share
+-- one group unit (same visits, run in the order added); the queue is the last unit.
+function Class:build()
+    local units, groups = {}, {}
+    for i = 1, #self.order do
+        local job = self.order[i]
+        if job.kind == nil then
+            if job.perNpc then
+                local key = job.clock .. ":" .. job.every .. ":" .. job.minRealMs
+                local g = groups[key]
+                if g == nil then
+                    g = { group = true, jobs = {}, every = job.every, clock = job.clock, minRealMs = job.minRealMs,
+                          first = job.first }
+                    groups[key] = g
+                    units[#units + 1] = g
+                end
+                g.jobs[#g.jobs + 1] = job
+            else
+                units[#units + 1] = { job = job, every = job.every, clock = job.clock, minRealMs = job.minRealMs,
+                                      first = job.first }
+            end
+        end
+    end
+    units[#units + 1] = { queue = true }
+    self.units = units
+    self.startUnit = 1
+    if self.started then self:initUnits(self.real(), self.game()) end
+end
+
+-- Every unit due one pace (or its own "first") from now; groups start a new lap.
+function Class:initUnits(real, game)
+    for i = 1, #self.units do
+        local u = self.units[i]
+        local first = u.first or Class.PACE_MS
+        u.nextAt, u.nextReal = clockOf(u, game, real) + first, real + first
+        if u.group then
+            u.roster, u.inRoster, u.pos, u.sub, u.lastVisit = {}, {}, 1, 1, {}
+        end
+    end
+end
+
+-- A new session: every job due one pace after the start (the old first brain pass),
+-- stats and switched-off jobs cleared, the queue emptied. Jobs stay registered.
+function Class:reset()
+    local real = self.real()
+    self.paused, self.frames, self.startUnit, self.started = false, 0, 1, true
+    self.clockDue = real + Class.PACE_MS - Class.SLACK
+    for i = 1, #self.order do newStats(self.order[i]) end
+    self:initUnits(real, self.game())
+    for i = self.qHead, self.qTail do self.qJob[i], self.qId[i] = nil, nil end
+    self.qHead, self.qTail = 1, 0
+    self.fWork, self.fWorst, self.fOver, self.fFrames, self.fSince, self.lastWork = 0, 0, 0, 0, nil, 0
+end
+
+-- Run one job call, timed and guarded. Returns the real time after it and what it
+-- returned.
+function Class:call(job, t0, a, b)
+    local ok, res = pcall(job.fn, a, b)
+    local t1 = self.real()
+    local ms = t1 - t0
+    job.calls = job.calls + 1
+    job.ms = job.ms + ms
+    if ms > job.worst then job.worst = ms end
+    if not ok then
+        job.fails = job.fails + 1
+        if job.fails == 1 then
+            self.log("scheduler: job " .. job.name .. " error: " .. tostring(res) ..
+                " (said once; off after " .. Class.MAX_FAILS .. " errors)")
+        end
+        if job.fails >= Class.MAX_FAILS then
+            job.off = true
+            if self == HN.Sched then HN.disabled[job.name] = true end
+            self.log("scheduler: job " .. job.name .. " failed " .. job.fails .. " times, off for this session")
+        end
+        return t1, nil
+    end
+    return t1, res
+end
+
+-- Bring a group's roster up to date at the end of a lap: survivors gone are taken
+-- out, new ones added at the end. The order stays the same, so each survivor keeps
+-- its slot in the interval. Reuses the group's tables.
+function Class:rebuildRoster(g)
+    local members = self.members() or {}
+    local r, inR = g.roster, g.inRoster
+    local n = 0
+    for i = 1, #r do
+        local id = r[i]
+        if members[id] ~= nil then
+            n = n + 1
+            r[n] = id
+        else
+            inR[id] = nil
+            g.lastVisit[id] = nil
+        end
+    end
+    for i = n + 1, #r do r[i] = nil end
+    for id, _ in pairs(members) do
+        if not inR[id] then
+            n = n + 1
+            r[n] = id
+            inR[id] = true
+        end
+    end
+    g.pos, g.sub = 1, 1
+end
+
+-- One step of a per-survivor group: the jobs for one survivor (from where the last
+-- frame stopped). Returns the real time after, and true if the budget ran out.
+function Class:groupStep(g, game, real, frameStart)
+    if g.pos > #g.roster then
+        self:rebuildRoster(g)
+        if #g.roster == 0 then
+            -- nobody to visit: look again in one interval
+            g.nextAt, g.nextReal = clockOf(g, game, real) + g.every, real + g.minRealMs
+            return real, false
+        end
+    end
+    local id = g.roster[g.pos]
+    local t = real
+    if g.sub == 1 then
+        local last = g.lastVisit[id]
+        local c = clockOf(g, game, real)
+        if last ~= nil and c > last then self.gap = c - last else self.gap = g.every end
+        g.lastVisit[id] = c
+    end
+    local jobs = g.jobs
+    while g.sub <= #jobs do
+        local job = jobs[g.sub]
+        g.sub = g.sub + 1
+        if not job.off then
+            local res
+            t, res = self:call(job, t, id, game)
+            if res == Class.SKIP then g.sub = #jobs + 1 end
+            if g.sub <= #jobs and t - frameStart >= self.budgetMs then return t, true end
+        end
+    end
+    -- this survivor done: the next one is one step on
+    g.sub = 1
+    g.pos = g.pos + 1
+    local n = #g.roster
+    if n < 1 then n = 1 end
+    local c = clockOf(g, game, real)
+    g.nextAt = g.nextAt + g.every / n
+    if g.nextAt < c - g.every then g.nextAt = c - g.every end -- never more than one lap behind
+    if g.minRealMs > 0 then
+        g.nextReal = g.nextReal + g.minRealMs / n
+        if g.nextReal < real - g.minRealMs then g.nextReal = real - g.minRealMs end
+    end
+    return t, false
+end
+
+function Class:due(u, game, real)
+    if u.queue then return self.qHead <= self.qTail end
+    if u.job ~= nil and u.job.off then return false end
+    if clockOf(u, game, real) < u.nextAt - Class.SLACK then return false end
+    return u.minRealMs <= 0 or real >= u.nextReal - Class.SLACK
+end
+
+-- One clock-event entry.
+function Class:queueStep(game, t)
+    local h = self.qHead
+    local job, id = self.qJob[h], self.qId[h]
+    self.qJob[h], self.qId[h] = nil, nil
+    self.qHead = h + 1
+    if self.qHead > self.qTail then self.qHead, self.qTail = 1, 0 end
+    if job.off then return t end
+    if id ~= nil then return (self:call(job, t, id, game)) end
+    return (self:call(job, t, game))
+end
+
+-- Run one unit while it is due and the budget lasts. Returns the real time after
+-- and true if the budget ran out inside it.
+function Class:runUnit(u, real, frameStart)
+    local t = real
+    local game = self.game()
+    while self:due(u, game, t) do
+        if u.queue then
+            t = self:queueStep(game, t)
+        elseif u.group then
+            local out
+            t, out = self:groupStep(u, game, t, frameStart)
+            if out then return t, true end
+        else
+            t = self:call(u.job, t, game)
+            u.nextAt = clockOf(u, game, t) + u.every
+            u.nextReal = t + u.minRealMs
+        end
+        if t - frameStart >= self.budgetMs then return t, true end
+        game = self.game()
+    end
+    return t, false
+end
+
+-- Every frame (HN_Runtime's OnTick).
+function Class:frame()
+    local real = self.real()
+    if self.clockDue == nil or real >= self.clockDue then
+        local speed
+        self.paused, speed = self.readClock(real)
+        local pace = Class.PACE_MS
+        if speed ~= nil and speed > 1 then
+            pace = math.floor(Class.PACE_MS / speed)
+            if pace < Class.PACE_MIN then pace = Class.PACE_MIN end
+        end
+        self.clockDue = real + pace - Class.SLACK
+    end
+    if self.paused then return end
+    self.frames = self.frames + 1
+    local t = real
+    local units = self.units
+    local n = #units
+    local stopped = nil
+    for k = 0, n - 1 do
+        local i = self.startUnit + k
+        if i > n then i = i - n end
+        local out
+        t, out = self:runUnit(units[i], t, real)
+        if out then
+            stopped = i
+            break
+        end
+    end
+    if stopped ~= nil then
+        self.startUnit = stopped
+        self.fOver = self.fOver + 1
+    else
+        self.startUnit = 1
+    end
+    local work = t - real
+    self.lastWork = work
+    if work > 0 then
+        self.fWork = self.fWork + work
+        if work > self.fWorst then self.fWorst = work end
+    end
+    if HN.debug and self == HN.Sched then self:minuteLine(t) end
+end
+
+function Class:frameNo() return self.frames end
+
+-- Debug: one line a real minute, how much background work there was.
+function Class:minuteLine(t)
+    self.fFrames = self.fFrames + 1
+    if self.fSince == nil then self.fSince = t end
+    if t - self.fSince < 60000 then return end
+    local secs = (t - self.fSince) / 1000
+    self.log("background work in the last minute: " .. HN.round(self.fWork / secs * 10) / 10 .. " ms a second, worst frame " ..
+        self.fWorst .. " ms, " .. self.fOver .. " of " .. self.fFrames .. " frames used the whole " .. self.budgetMs ..
+        " ms budget, " .. self:queued() .. " clock events waiting")
+    self.fWork, self.fWorst, self.fOver, self.fFrames, self.fSince = 0, 0, 0, 0, t
+end
+
+-- A game hour or day: queue its listeners.
+function Class:clockEvent(kind)
+    local list = self.listeners[kind]
+    if list == nil then return end
+    for i = 1, #list do
+        local job = list[i]
+        if not job.off then
+            if job.perNpc then
+                for id, _ in pairs(self.everyone() or {}) do
+                    if self:queued() >= Class.QUEUE_MAX then break end
+                    self.qTail = self.qTail + 1
+                    self.qJob[self.qTail], self.qId[self.qTail] = job, id
+                end
+            elseif self:queued() < Class.QUEUE_MAX then
+                self.qTail = self.qTail + 1
+                self.qJob[self.qTail], self.qId[self.qTail] = job, nil
+            end
+        end
+    end
+end
+
+function Class:queued() return self.qTail - self.qHead + 1 end
+
+-- Time a piece inside a job under its own name (panic inside fleeing, breath inside
+-- footsteps). No guard of its own: the caller keeps its own. Passes results through.
+local function partDone(S, p, t0, ...)
+    local ms = S.real() - t0
+    p.calls = p.calls + 1
+    p.ms = p.ms + ms
+    if ms > p.worst then p.worst = ms end
+    return ...
+end
+function Class:part(name, parent, fn, ...)
+    local p = self.parts[name]
+    if p == nil then
+        p = { name = name, rate = "inside " .. parent, kind = "part" }
+        newStats(p)
+        self.parts[name] = p
+        self.order[#self.order + 1] = p
+    end
+    return partDone(self, p, self.real(), fn(...))
+end
+
+-- Errors so far for a job (0 if none or unknown). For tests and checks.
+function Class:failCount(name)
+    local job = self.jobs[name]
+    if job == nil then return 0 end
+    return job.fails or 0
+end
+
+-- ms with two decimals, without string.format (Kahlua: no %.2f)
+local function ms2(v)
+    local c = math.floor(v * 100 + 0.5)
+    local whole = math.floor(c / 100)
+    local rest = c - whole * 100
+    if rest < 10 then return whole .. ".0" .. rest end
+    return whole .. "." .. rest
+end
+Class.ms2 = ms2
+
+-- The timings: one line per job, slowest average first.
+function Class:report()
+    local rows = {}
+    for i = 1, #self.order do rows[#rows + 1] = self.order[i] end
+    local function avg(j) if j.calls > 0 then return j.ms / j.calls end return 0 end
+    table.sort(rows, function(a, b)
+        local x, y = avg(a), avg(b)
+        if x ~= y then return x > y end
+        return a.name < b.name
+    end)
+    local lines = { "Background jobs (budget " .. self.budgetMs .. " ms a frame, " .. self:queued() ..
+        " clock events waiting). name: rate | runs | average ms | worst ms" }
+    for i = 1, #rows do
+        local j = rows[i]
+        local state = ""
+        if j.off then state = " | OFF after " .. j.fails .. " errors"
+        elseif (j.fails or 0) > 0 then state = " | " .. j.fails .. " errors" end
+        lines[#lines + 1] = j.name .. ": " .. j.rate .. " | " .. j.calls .. " | " .. ms2(avg(j)) .. " | " .. j.worst .. state
+    end
+    return lines
+end
+
+-- The budget button: the next value in BUDGETS.
+function Class:nextBudget()
+    local b = Class.BUDGETS
+    local pick = b[1]
+    for i = 1, #b do
+        if b[i] == self.budgetMs then pick = b[i + 1] or b[1] end
+    end
+    self.budgetMs = pick
+    self.log("background work budget: " .. pick .. " ms a frame")
+    return pick
+end
+
+---------------------------------------------------------------------------
+-- Self-test (test window "Scheduler self-test", and "Run all checks"). Runs a
+-- private scheduler on a pretend clock (60 frames a second), so it proves the
+-- real code's rules in a few milliseconds without touching the mod's own jobs.
+-- Returns lines; the last is "SCHEDULER TEST: n of m OK".
+---------------------------------------------------------------------------
+function Class.selfTest(Dice)
+    local lines, ok, n = {}, 0, 0
+    local function step(what, fn)
+        n = n + 1
+        local good, res, detail = pcall(fn)
+        local tail = ""
+        if detail ~= nil then tail = " (" .. tostring(detail) .. ")" end
+        if good and res == true then
+            ok = ok + 1
+            lines[#lines + 1] = "scheduler test " .. n .. " ok: " .. what .. tail
+        elseif good then
+            lines[#lines + 1] = "scheduler test " .. n .. " FAIL: " .. what .. " (" .. tostring(res) .. ")"
+        else
+            lines[#lines + 1] = "scheduler test " .. n .. " ERROR: " .. what .. " (" .. tostring(res) .. ")"
+        end
+    end
+    -- a private scheduler on a pretend clock: t is real ms, g game ms
+    local function make()
+        local c = { t = 100000, g = 500000, said = {} }
+        c.S = Class.new({
+            real = function() return math.floor(c.t) end,
+            game = function() return c.g end,
+            readClock = function() return false, 1 end,
+            log = function(text) c.said[#c.said + 1] = text end,
+        })
+        -- frames: the pretend clock moves 1000/60 ms each, both clocks alike
+        c.run = function(frames, each)
+            for _ = 1, frames do
+                c.t, c.g = c.t + 1000 / 60, c.g + 1000 / 60
+                c.S:frame()
+                if each ~= nil then each() end
+            end
+        end
+        return c
+    end
+    local function members(count)
+        local m = {}
+        for i = 1, count do m["p" .. i] = true end
+        return function() return m end
+    end
+
+    step("a job with no call rate is refused, with one line saying why", function()
+        local c = make()
+        local a = c.S:add({ name = "noRate", fn = function() end })
+        local b = c.S:add({ name = "badClock", fn = function() end, every = 1000, clock = "sometimes" })
+        if a ~= false or b ~= false then return "taken" end
+        if c.S.jobs.noRate ~= nil or c.S.jobs.badClock ~= nil then return "listed" end
+        if #c.said ~= 2 or string.find(c.said[1], "no call rate", 1, true) == nil then return tostring(c.said[1]) end
+        return true
+    end)
+
+    step("the budget: 2 ms a frame; work that doesn't fit waits for the next frame", function()
+        local c = make()
+        local done = 0
+        -- 10 jobs due at once, each takes 1 pretend ms
+        for i = 1, 10 do
+            c.S:add({ name = "slow" .. i, every = 1000, clock = "game",
+                      fn = function() c.t = c.t + 1; done = done + 1 end })
+        end
+        c.S:reset()
+        local worst, frames = 0, 0
+        c.run(15) -- first due one pace after the start
+        local before = done
+        while done < 10 and frames < 20 do
+            local d0 = done
+            c.run(1)
+            frames = frames + 1
+            if done - d0 > worst then worst = done - d0 end
+            if c.S.lastWork > c.S.budgetMs then return "a frame did " .. c.S.lastWork .. " ms" end
+        end
+        if done ~= 10 then return "only " .. done .. " of 10 ran" end
+        if worst > 2 then return worst .. " jobs in one frame" end
+        if frames + (before > 0 and 1 or 0) < 5 then return "all done in " .. frames .. " frames" end
+        return true, "10 one-ms jobs over " .. (frames + 1) .. " frames, at most " .. worst .. " a frame"
+    end)
+
+    step("one job longer than the budget still runs (the first job of a frame always does)", function()
+        local c = make()
+        local runs = 0
+        c.S:add({ name = "huge", every = 1000, clock = "game", fn = function() c.t = c.t + 5; runs = runs + 1 end })
+        c.S:reset()
+        c.run(60 * 3)
+        if runs < 2 then return runs .. " runs in 3 s" end
+        return true
+    end)
+
+    step("stagger: 40 survivors, every second, never all in one frame", function()
+        local c = make()
+        local perFrame, seen, visits = 0, {}, 0
+        c.S.members = members(40)
+        c.S:add({ name = "think", every = 1000, clock = "game", perNpc = true,
+                  fn = function(id) perFrame = perFrame + 1; seen[id] = (seen[id] or 0) + 1; visits = visits + 1 end })
+        c.S:reset()
+        c.run(60 * 2) -- the first lap
+        seen, visits, perFrame = {}, 0, 0
+        local most, busy = 0, 0
+        c.run(60 * 3, function()
+            if perFrame > most then most = perFrame end
+            if perFrame > 0 then busy = busy + 1 end
+            perFrame = 0
+        end)
+        local least, top = 99, 0
+        for i = 1, 40 do
+            local v = seen["p" .. i] or 0
+            if v < least then least = v end
+            if v > top then top = v end
+        end
+        if least < 2 or top > 4 then return "visits per survivor in 3 s: " .. least .. " to " .. top end
+        if most > 2 then return most .. " survivors in one frame" end
+        if busy < 60 then return "only " .. busy .. " frames used" end
+        return true, "at most " .. most .. " a frame, " .. busy .. " of 180 frames used, each survivor " .. least .. "-" .. top .. " times in 3 s"
+    end)
+
+    step("a group's jobs run in order for one survivor; a SKIP stops the rest for them", function()
+        local c = make()
+        local log = {}
+        c.S.members = members(2)
+        c.S:add({ name = "first", every = 1000, clock = "game", perNpc = true,
+                  fn = function(id) log[#log + 1] = "a" .. id; if id == "p2" then return Class.SKIP end end })
+        c.S:add({ name = "second", every = 1000, clock = "game", perNpc = true,
+                  fn = function(id) log[#log + 1] = "b" .. id end })
+        c.S:reset()
+        c.run(60 * 2)
+        local text = table.concat(log, " ")
+        if string.find(text, "bp2", 1, true) ~= nil then return "the skipped survivor went on: " .. text end
+        if string.find(text, "ap1 bp1", 1, true) == nil then return text end
+        return true
+    end)
+
+    step("clock events go in a queue: 40 survivors' hour work spread over frames", function()
+        local c = make()
+        c.S.everyone = members(40)
+        local done, most, thisFrame = 0, 0, 0
+        c.S:onClock("hour", "hourly", function() c.t = c.t + 1; done = done + 1; thisFrame = thisFrame + 1 end, true)
+        c.S:reset()
+        c.run(20)
+        c.S:clockEvent("hour")
+        if c.S:queued() ~= 40 then return c.S:queued() .. " queued" end
+        if done ~= 0 then return "ran at once" end
+        local frames = 0
+        while done < 40 and frames < 100 do
+            thisFrame = 0
+            c.run(1)
+            frames = frames + 1
+            if thisFrame > most then most = thisFrame end
+        end
+        if done ~= 40 then return done .. " of 40 ran" end
+        if most > 2 then return most .. " in one frame" end
+        return true, "40 over " .. frames .. " frames, at most " .. most .. " a frame"
+    end)
+
+    step("a broken job: said once, off after its 3rd error, then never run again", function()
+        local c = make()
+        local tries = 0
+        c.S:add({ name = "broken", every = 1000, clock = "game", fn = function() tries = tries + 1; error("boom") end })
+        c.S:reset()
+        c.run(60 * 10)
+        if tries ~= 3 then return tries .. " tries" end
+        if not c.S.jobs.broken.off then return "still on" end
+        if #c.said ~= 2 then return #c.said .. " console lines" end
+        if string.find(c.said[2], "off for this session", 1, true) == nil then return c.said[2] end
+        return true
+    end)
+
+    step("a game-time job waits in a pause; a real-time one is timed by name", function()
+        local c = make()
+        local g, r = 0, 0
+        c.S:add({ name = "gameJob", every = 1000, clock = "game", fn = function() g = g + 1 end })
+        c.S:add({ name = "realJob", every = 500, clock = "real", fn = function() r = r + 1 end })
+        c.S:reset()
+        c.run(60 * 2)
+        local g0 = g
+        for _ = 1, 60 * 3 do c.t = c.t + 1000 / 60; c.S:frame() end -- real time runs, game time stands
+        if g ~= g0 then return "game job ran " .. (g - g0) .. " times while game time stood still" end
+        if r < 8 then return "real job ran " .. r .. " times" end
+        local rep = c.S:report()
+        local found = false
+        for i = 1, #rep do if string.find(rep[i], "realJob: every 1/2 real s", 1, true) == 1 then found = true end end
+        if not found then return "no timing line for realJob" end
+        return true
+    end)
+
+    step("dice: the same survivor rolls the same way after a reload", function()
+        if Dice == nil then return "no dice" end
+        local a = { id = "dice-a" }
+        local r1, r2, r3 = Dice.next01(a, "test"), Dice.next01(a, "test"), Dice.next01(a, "test")
+        local saved = { id = "dice-a", dice = { test = 0 } } -- a reloaded record, its row rewound
+        if Dice.next01(saved, "test") ~= r1 or Dice.next01(saved, "test") ~= r2 or Dice.next01(saved, "test") ~= r3 then
+            return "a different row after reload"
+        end
+        if Dice.for01(a, "test", 1) ~= r1 then return "for01 and next01 disagree" end
+        if Dice.for01({ id = "dice-b" }, "test", 1) == r1 then return "two survivors rolled the same" end
+        if r1 == r2 or r2 == r3 then return "a row repeats" end
+        local hits = 0
+        for day = 1, 1000 do if Dice.chance(0.1, Dice.for01(a, "day", day)) then hits = hits + 1 end end
+        if hits < 60 or hits > 140 then return "a 10% roll hit " .. hits .. " of 1000" end
+        return true, "a 10% roll hit " .. hits .. " of 1000"
+    end)
+
+    lines[#lines + 1] = "SCHEDULER TEST: " .. ok .. " of " .. n .. " OK"
+    return lines
+end
+
+---------------------------------------------------------------------------
+-- The mod's own scheduler: this module.
+---------------------------------------------------------------------------
+local Sched = Class.new()
+Sched.new = Class.new
+Sched.Class = Class
+HN.Sched = Sched
+function Sched.selfTest() return Class.selfTest(require "HumanNature/HN_Dice") end
+
+-- Game clock events. EveryHours / EveryDays fire once per game hour / day; all they
+-- do is put entries in the queue.
+local function onHour() Sched:clockEvent("hour") end
+local function onDay() Sched:clockEvent("day") end
+if Events ~= nil then
+    if Events.EveryHours ~= nil then Events.EveryHours.Add(onHour) end
+    if Events.EveryDays ~= nil then Events.EveryDays.Add(onDay) end
+end
+
+return Sched

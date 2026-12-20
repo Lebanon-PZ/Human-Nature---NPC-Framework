@@ -2758,3 +2758,27 @@ Three small things make it safe. `~= nil` means that while nothing is plugged in
 **What went wrong.** Nothing here. The break-it checks confirmed each of the three: take away `or radius` and a hook that answers nothing crashes the sum; the test caught it.
 
 **Try it.** Nothing to see in game. In the Lua console: `HumanNature.Flee.leaveHook = function(body, rec, st, now, radius) return 20 end`, then make a zombie 15 tiles from a standing survivor. They leave at once. Set it back with `HumanNature.Flee.leaveHook = nil`.
+
+## 110. A time budget (the scheduler, v0.1.105)
+
+**What we built.** One scheduler that owns all background work. Before, one OnTick hook counted frames, and every 15th frame did a "brain pass"; every 4th pass, every survivor did all their thinking in that one frame. With 40 survivors, that is 40 survivors' sight, hearing and fleeing in a single frame, once a second: a hitch. Now every piece of work is a named job with a declared rate ("sense.update: every 1 game s, per survivor, staggered"), survivors take turns across the second, and no frame spends more than 2 ms on our work unless one job alone takes longer.
+
+**The idea: a time budget is a stopwatch you check between jobs.** You can't stop a job halfway, but you can decide not to start the next one. Each frame reads the clock at the start, runs a due job, reads the clock again, and stops when the difference reaches the budget. What didn't run is still due, so it runs next frame, and the next frame starts where this one stopped so the same jobs aren't always last in line.
+
+```lua
+t = self:call(u.job, t, game)            -- run one job; t = the clock after it
+u.nextAt = clockOf(u, game, t) + u.every
+if t - frameStart >= self.budgetMs then return t, true end  -- out of time: stop here
+```
+
+The same clock read does two jobs: it checks the budget and it times the job, so every job's average and worst ms come for free ("Show job timings" in the test window).
+
+**Stagger** is the other half. A per-survivor job with a 1 s rate and 40 survivors moves on one survivor every 1000 / 40 = 25 ms. So the work is the same per second, but it is spread thin instead of piled up.
+
+**Why it works.** Lua can't pause a function, but a frame is short (17 ms at 60 fps), and our jobs are small (most well under 1 ms). Small jobs plus a check between them give smooth frames without threads.
+
+**What went wrong.** The tests reload the mod between sessions, and the new file wasn't in their reload list. The second session got the first session's scheduler, still tied to the first session's clock: no survivor thought at all ("0 in 4 s"). Adding the file to the reload list fixed it. Then the self-test caught two bugs of mine: the clock-event queue only joined the job list when a timed job was added (a scheduler with only hourly jobs never drained it), and a test counter that wasn't zeroed. The break-it checks confirmed each new test fails when its rule is removed: no budget stop, no stagger, never switching off, the hour queue running at once, a job with no rate let in, dice that repeat.
+
+**Also new: seeded dice.** `HN.Dice.next01(rec, "what")` gives a roll from the survivor's id, what it is for, and a counter kept in their record. Same survivor, same counter: same roll, even after a reload.
+
+**Try it.** Open the test window (K), press "Scheduler self-test" (9 of 9 OK), walk around a while, then "Show job timings": the list shows each job, how often it runs, and its average and worst ms. Press "Change the budget" to try 1 ms and watch the same list.

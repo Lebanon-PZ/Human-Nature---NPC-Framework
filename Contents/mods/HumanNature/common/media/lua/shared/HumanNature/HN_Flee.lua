@@ -172,8 +172,10 @@
 --    caution, not an escape from a real chase.
 --
 -- Call rate:
---  * Scan: once per watchdog pass, only while at least one NPC has a body. About 5
---    engine calls per zombie.
+--  * Scan: once a second, only while at least one NPC has a body. About 5 engine
+--    calls per zombie. v0.1.105: plus a re-read before a survivor's look when the
+--    scan is over half a second old (survivors now think one at a time across the
+--    second; see Flee.fresh): at most 2 scans a second.
 --  * Look (who do I see?): per NPC, once a second while a zombie is within 12 tiles,
 --    every 2 s otherwise. Plain Lua over the scan, plus 2 engine calls to read which
 --    way the NPC faces (only when a zombie in range needs it). Why that rate: a
@@ -206,6 +208,7 @@ local Body = require "HumanNature/HN_Body"
 local Walk = require "HumanNature/HN_Walk"
 local Sense = require "HumanNature/HN_Sense"
 local Panic = require "HumanNature/HN_Panic"
+local Sched = require "HumanNature/HN_Sched"
 local Breath = require "HumanNature/HN_Breath"
 local Outside = require "HumanNature/HN_Outside"
 local Know = require "HumanNature/HN_Know"
@@ -363,11 +366,22 @@ function Flee.countNear(x, y, z, r)
     return n
 end
 
+-- (v0.1.105) Survivors now think one at a time across the second (HN_Sched), so
+-- the shared scan can be up to a second old when a survivor's turn comes. Before
+-- looking, a survivor whose scan is older than FRESH_MS of game time re-reads the
+-- positions (Flee.fresh). The line-check budget is not renewed there: that stays
+-- once a second, in Flee.scan. Re-reads: at most one per FRESH_MS of game time and
+-- FRESH_REAL_MS of real time, so at most 2 scans a second at normal speed (one
+-- with 1 or 2 survivors out), and no more than before on fast-forward.
+Flee.FRESH_MS = 500
+Flee.FRESH_REAL_MS = 100
+local scanAt, scanReal = nil, nil
+
 -- Our bodies and test bodies are useless, so the useless check skips them too.
-function Flee.scan()
+local function readZombies()
+    scanAt, scanReal = HN.now(), getTimestampMs()
     local was = zn
     zn = 0
-    budget = Flee.PER_PASS
     local list = getCell():getZombieList()
     for i = 0, list:size() - 1 do
         local z = list:get(i)
@@ -380,6 +394,22 @@ function Flee.scan()
         end
     end
     for i = zn + 1, was do zo[i] = nil end -- let go of zombies no longer listed
+end
+
+-- Once a second while a body is out: positions, and the line-check budget.
+function Flee.scan()
+    budget = Flee.PER_PASS
+    readZombies()
+end
+
+-- Before a survivor's look: re-read the positions if the scan is old (see FRESH_MS).
+-- Returns true if it re-read.
+function Flee.fresh(now)
+    if scanAt == nil then return false end -- no scan yet this session: Flee.scan gives the first
+    if now >= scanAt and now - scanAt <= Flee.FRESH_MS then return false end
+    if getTimestampMs() - scanReal < Flee.FRESH_REAL_MS then return false end
+    readZombies()
+    return true
 end
 
 -- Is a spot (dx, dy away) in view of someone facing (fx, fy)?
@@ -1557,7 +1587,7 @@ function Flee.update(body, rec, st, now)
     local n, ax, ay, near, best, sides = threats(st, now, x, y, z, radius)
     if st.fleeing and near > (st.fleeN or 0) then st.fleeN = near end -- (v0.1.102: a few, or a crowd?)
     -- panic: the zombies they know of within 10 tiles (see HN_Panic.lua)
-    HN.tryOnce("panic.update", Panic.update, body, rec, st, now, near)
+    Sched:part("panic", "flee.update", HN.tryOnce, "panic.update", Panic.update, body, rec, st, now, near)
     local paceK = 1
     if scared then paceK = Flee.PANIC_PACE end
     local want = Flee.paceFor(best, sides, st.fleePace or 0, paceK)

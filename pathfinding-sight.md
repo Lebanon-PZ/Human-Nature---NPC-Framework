@@ -28,7 +28,8 @@ All in `Contents/mods/HumanNature/common/media/lua/shared/HumanNature/`.
 
 | File | Role in this module |
 | --- | --- |
-| `HN_Runtime.lua` | The watchdog. Calls everything below in a fixed order, once a second of game time. Runs the mod's clock (`HN.tick`, in `HN_Core.lua`). |
+| `HN_Runtime.lua` | The watchdog. Registers everything below as scheduler jobs, in a fixed order, once a second of game time. |
+| `HN_Sched.lua` | The scheduler (v0.1.105): the one OnTick hook, the 2 ms budget, staggering survivors across the second, job timings, the mod's clock read (`HN.tick`, in `HN_Core.lua`). |
 | `HN_Flee.lua` | The one shared zombie scan. Survivors knowing about zombies, leaving, pace. `Flee.inFront` (the facing math everyone uses). |
 | `HN_Chase.lua` | Zombies noticing survivors, following them, memory. Zombie sight sums. The chase test. |
 | `HN_Sense.lua` | Survivors seeing players. Light and weather for survivors' eyes (`Sense.world`, `Sense.spotRange`). |
@@ -39,14 +40,14 @@ Who requires whom: `HN_Chase` requires `HN_Flee` (for the scan and `inFront`) an
 
 ## 3. One watchdog pass, in order
 
-`watchdog(now)` in `HN_Runtime.lua`, once a second of game time (since v0.1.55; see "Clocks"):
+Since v0.1.105 these are scheduler jobs (`HN_Sched.lua`, registered at the end of the loop section of `HN_Runtime.lua`), once a second of game time (since v0.1.55; see "Clocks"). Steps 1 to 5 are jobs for everyone, run in that order in one frame. Step 6 is a group of per-survivor jobs: the group visits **one survivor at a time, spread across the second** (40 survivors = one every 25 ms), and runs the list below for that survivor before the next. All of it shares a 2 ms budget a frame; what doesn't fit waits for the next frame. On fast-forward a survivor is visited at most 10 times a real second (as before).
 
-1. Read the players. `now` is the mod's clock, `HN.now()`.
+1. Read the players (`players` job). `now` is the mod's clock, `HN.now()`. Player positions are read again, at most once a frame, in a frame where a survivor's turn comes (`freshPlayers`), so a survivor late in the second sees where you are now.
 2. (Before v0.1.55 a pause check here moved every stored time on. The game-time clock made it unneeded.)
-3. Chase test step (only while the debug test runs).
-4. `Flee.scan()`: one walk over the game's zombie list into reused arrays (only if any survivor has a body).
+3. Chase test step (only while the debug test runs; `debug tests` job).
+4. `Flee.scan()`: one walk over the game's zombie list into reused arrays, and the line-check budget for the second (only if any survivor has a body). A survivor whose turn comes when the scan is over half a second old re-reads the positions first (`Flee.fresh`; not the budget): at most 2 scans a second.
 5. `Chase.update(now, RT.bodies, RT.walk)`: look after zombies that are already following.
-6. For each survivor with a body:
+6. For each survivor with a body (one job each, in this order; `body` first checks the body is still there and in range, and if not the rest skip this survivor):
    - `Flee.update`: who do I see, should I leave, how fast
    - `Chase.notice`: do zombies near me notice me
    - `Sound.steps`: footstep noise zombies can hear (every 2 s; see `sound-plan.md`). Since v0.1.62 it also tells `HN_Learn` what they did these 2 s, for XP (running, creeping past zombies it reads from the shared scan; a zombie in a chase seat for them, `Chase.chasing`, doesn't count)
@@ -58,7 +59,7 @@ Who requires whom: `HN_Chase` requires `HN_Flee` (for the scan and `inFront`) an
 
 The order matters. `Flee.update` sets the survivor's pace (`st.fleePace`) before `Sound.steps` reads it to pick walk, run or sprint noise. `Chase.update` runs before the survivors so the line-check budget is fresh.
 
-Each call is wrapped in `HN.tryOnce`: the first error logs one line and switches that call off for the session.
+Each job is guarded by the scheduler: the first error logs one line, the 3rd switches that job off for the session (one more line, and `HN.disabled[name]`). Calls inside a job keep their own `HN.tryOnce` guards (panic, breath, the tests). Every job is timed by name: test window "Show job timings", or `HumanNature.jobs()` in the Lua console.
 
 ## 4. Shared pieces
 
@@ -232,7 +233,7 @@ Zombie sight does **not** use these. It has its own sums in `Chase.world`, becau
 
 | What | How often | Cost |
 | --- | --- | --- |
-| Zombie scan | once a pass, if any body is out | about 5 game calls per zombie |
+| Zombie scan | once a second, if any body is out; plus a re-read before a survivor's look when the scan is over half a second old (at most 2 a second) | about 5 game calls per zombie |
 | Survivor looks for zombies | 1 s with a zombie within 12 tiles, else 2 s | math, 2 facing calls, up to 4 line checks |
 | Do zombies notice this survivor | 2 s | math, then 1 to 5 calls for each of the nearest 3 |
 | Each chasing zombie | 2 s | about 9 to 12 calls, one a line check |

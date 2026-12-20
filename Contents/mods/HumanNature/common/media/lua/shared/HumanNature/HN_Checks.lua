@@ -26,6 +26,8 @@
 --   8. panic self-test       (Panic.selfTest, v0.1.69)
 --   9. breath self-test      (Breath.selfTest, v0.1.70)
 --      voice self-test       (Voice.selfTest, v0.1.74)
+--      scheduler self-test   (Sched.selfTest, v0.1.105): budget, stagger, clock queue,
+--                            a broken job switching off, seeded dice
 --  10. chase test, 12 s      (Chase.testStart), the survivor turned away from you so
 --                            the zombie starts on the far side
 --  11. noise test, 12 s      (Sound.testStart)
@@ -64,6 +66,7 @@ local Panic = require "HumanNature/HN_Panic"
 local Breath = require "HumanNature/HN_Breath"
 local Voice = require "HumanNature/HN_Voice"
 local RT = require "HumanNature/HN_Runtime"
+local Sched = require "HumanNature/HN_Sched"
 
 local Checks = {}
 HN.Checks = Checks
@@ -82,7 +85,7 @@ Checks.STALE_MS = 300000    -- a run still not finished after 5 real minutes has
 
 -- The checks, in the order they run and are listed.
 Checks.STAGES = { "game data", "who they are self-test", "sight self-test", "zombie self-test", "hearing self-test",
-                  "learning self-test", "ears and eyes self-test", "needs self-test", "panic self-test", "breath self-test", "voice self-test", "chase test", "noise test",
+                  "learning self-test", "ears and eyes self-test", "needs self-test", "panic self-test", "breath self-test", "voice self-test", "scheduler self-test", "chase test", "noise test",
                   "walking and doors" }
 
 Checks.run = nil -- the running checks, or nil
@@ -415,6 +418,7 @@ local function quick(r)
     selfTest(r, "panic self-test", "panic.selfTest", Panic.selfTest, body, rec, st, Flee)
     selfTest(r, "breath self-test", "breath.selfTest", Breath.selfTest, body, rec, st)
     selfTest(r, "voice self-test", "voice.selfTest", Voice.selfTest, body, rec, st)
+    selfTest(r, "scheduler self-test", "sched.selfTest", Sched.selfTest)
     later(r, 1, chaseStart)
 end
 

@@ -2,16 +2,34 @@
 -- the commands the debug menu and the Lua console call.
 --
 -- Loops and call rates (CLAUDE.md rule: say how often and why):
---  * OnTick: every frame it only adds 1 to a counter. Every 15 frames (~4/s at 60 FPS,
---    ~2/s at 30 FPS) it runs one brain pass: walking NPCs open doors ahead and check
---    arrival. That rate is the slowest that still opens a door before a walking body
---    reaches it. With no bodies out, a pass loops over an empty table.
---  * Watchdog: every 4th brain pass (~1/s). Builds a body for a record anywhere well
---    inside the loaded area (one new body per pass at most; after the game takes a
---    body it waits 5 s, doubling to 60 s), removes a body near the loaded edge,
---    re-quiets bodies, notices bodies the engine took away, saves the tile position,
---    and runs stuck checks. 1/s is the plan's body-watchdog rate; positions and range
---    change slowly at walking speed.
+--  * v0.1.105: all of it runs on the scheduler (HN_Sched.lua). OnTick calls
+--    Sched.frame every frame; with nothing due that is one clock read and ~20
+--    compares. Jobs share a 2 ms budget a frame. The jobs, their rates and why
+--    (registered at the end of the loop section, "Jobs"):
+--      walk.step        every 1/4 game s, per survivor (staggered): walking bodies
+--                       open doors ahead and check arrival. The slowest rate that
+--                       still opens a door before a walking body reaches it.
+--      routemap.update  every 1/4 game s, once: a few rooms while a building waits.
+--      players, move.minute, needs.minute, debug tests, flee.scan, chase.update:
+--                       every game s, once for all (see each below).
+--      body, flee.update, chase.notice, sound.steps, sound.zombies, sound.cough,
+--      sound.hear, sense.update, walk.progress: every game s, per survivor,
+--                       staggered: 40 survivors = one every 25 ms, never all in one
+--                       frame. In that order for each survivor (the old watchdog
+--                       pass order). Each has its own timer inside (every 1 or 2 s).
+--      spawn            every game s, once: builds at most one body.
+--      rt.sweep         every 10 game s, once.
+--      rt.timers        every 1/4 real s, once: test timers, only while one waits.
+--    Game-time jobs are capped on fast-forward: never more than 10 times a real
+--    second (the old brain-pass cap), so x40 doesn't run 40 times the work.
+--    Before v0.1.105 this was an OnTick frame counter with a brain pass every 15
+--    frames and a watchdog pass on every 4th, all survivors in that one frame.
+--  * Watchdog (the "body" job and its group): builds a body for a record anywhere
+--    well inside the loaded area (one new body per second at most; after the game
+--    takes a body it waits 5 s, doubling to 60 s), removes a body near the loaded
+--    edge, re-quiets bodies, notices bodies the engine took away, saves the tile
+--    position, and runs stuck checks. 1/s is the plan's body-watchdog rate;
+--    positions and range change slowly at walking speed.
 --  * How far bodies reach (Joe, 2026-12-18, v0.1.22: bodies across the game's whole
 --    loaded area, "150 tiles"). Read from the 42.23 jar (IsoChunkMap.CalcChunkWidth):
 --    the loaded area is a square of chunks centred on the player, 8 tiles per chunk,
@@ -29,7 +47,7 @@
 --    area (v0.1.21 and earlier used 30/40 and the edge rule on top).
 --    Cost: bodies are real zombie objects, and about 4 times the ground now holds
 --    them. The watchdog still builds one per pass at most.
---  * Sweep: every 10th watchdog pass (~10 s). One pass over the loaded zombie list:
+--  * Sweep: every 10 game s (the rt.sweep job). One pass over the loaded zombie list:
 --    removes a zombie carrying our tag that is not a live body of ours (a stray), and
 --    a plain zombie wearing a person's clothes (same outfit id) within 15 tiles of
 --    that person. A body the game took can come back from the population as a plain,
@@ -43,7 +61,7 @@
 --  * OnSave / OnPostSave: once per save. OnSave runs before the game writes the map and
 --    global ModData (GameWindow.save), so bodies are removed first and the save holds
 --    only records. The watchdog rebuilds them within a second afterwards.
---  * Timers (used by the tests): checked each brain pass only while a test is running.
+--  * Timers (used by the tests): checked 4 times a real second only while a test is running.
 --  * Skills (HN_Skills, v0.1.56): the game's skill list is read once per world load,
 --    in onGameStart. The skill commands (list, +1 level) run on command only.
 --  * Who they are (HN_Traits, v0.1.58): the trait and profession lists are read once
@@ -73,28 +91,29 @@ local Needs = require "HumanNature/HN_Needs"
 local Panic = require "HumanNature/HN_Panic"
 local Breath = require "HumanNature/HN_Breath"
 local Voice = require "HumanNature/HN_Voice"
+local Sched = require "HumanNature/HN_Sched"
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
 -- since v0.1.70, breath. Both plain math on the pace that check already found.
 local learnHook = Sound.stepHook
 Sound.stepHook = function(body, rec, st, kind, now, x, y, z)
     if learnHook ~= nil then learnHook(body, rec, st, kind, now, x, y, z) end
-    HN.tryOnce("breath.steps", Breath.steps, body, rec, st, kind, now)
+    Sched:part("breath", "sound.steps", HN.tryOnce, "breath.steps", Breath.steps, body, rec, st, kind, now)
 end
 
 local RT = {}
 HN.RT = RT
 
-RT.PASS_EVERY = 15        -- frames per brain pass at normal speed (4 a second at 60 fps)
-RT.PASS_MIN = 6           -- ... and on fast-forward, at least this many (10 a second at most)
-RT.WATCH_MS = 1000        -- a watchdog pass every this much game time ...
-RT.WATCH_SLACK = 125      -- ... less this, so at normal speed it lands on every 4th brain pass
+RT.STEP_MS = 250          -- walking steps: every this much game time per survivor
+RT.WATCH_MS = 1000        -- survivors think (the watchdog group) every this much game time
+RT.FAST_CAP_MS = 100      -- on fast-forward, never more often than this in real time
+RT.SWEEP_MS = 10000       -- the sweep: every this much game time
+RT.TIMERS_MS = 250        -- test timers: looked at this often (real time)
 RT.SPAWN_RANGE = 75       -- backstop: no body is built further than this from a player
 RT.DESPAWN_RANGE = 80     -- backstop: a body further than this is removed
 RT.ORPHAN_RANGE = 15      -- see sweep
 RT.EDGE_BUILD = 14        -- build a body only this far inside the loaded area
 RT.EDGE_PARK = 10         -- remove a body this close to the loaded-area edge
-RT.SWEEP_EVERY = 10       -- watchdog passes per sweep
 
 RT.active = false
 RT.bodies = {}            -- record id -> IsoZombie (this session only, never saved)
@@ -172,16 +191,8 @@ end
 local SPAWN2 = RT.SPAWN_RANGE * RT.SPAWN_RANGE
 local DESPAWN2 = RT.DESPAWN_RANGE * RT.DESPAWN_RANGE
 
-local tickCount = 0
-local passCount = 0
-local passFrames = 15     -- frames per brain pass now (RT.PASS_EVERY, fewer on fast-forward)
-local watchAt = nil       -- game time of the last watchdog pass
-local watchCount = 0      -- watchdog passes so far (for the sweep)
 local timers = {}         -- { at = ms, fn = function } while a test runs
 local timerCount = 0
-
--- Load log (debug only): passes and the slowest pass, once a real minute.
-local loadPasses, loadSlowest, loadSince = 0, 0, 0
 
 -- Local players, reused every watchdog pass (no new tables).
 local px, py, pz = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
@@ -377,86 +388,159 @@ function RT.sweep()
     end
 end
 
--- One watchdog pass: once a second of game time (see brainPass). now = game time
--- (HN.now): a pause doesn't move it, so nothing of a survivor's runs out in one.
-local function watchdog(now)
-    readPlayers()
-    if pCount == 0 then return end
-    local built = RT.settling() -- true = build nothing this pass
-    Move.minute(now)
-    -- hunger, thirst and tiredness: one clock read, then nothing unless a game minute
-    -- has passed (see HN_Needs.lua)
-    HN.tryOnce("needs.minute", Needs.minute)
-    -- the chase test, only while one is running (debug command; see HN_Chase.lua)
-    if Chase.test ~= nil then HN.tryOnce("chase.test", Chase.testStep, now) end
-    -- the noise test, only while one is running (debug command; see HN_Sound.lua)
-    if Sound.test ~= nil then HN.tryOnce("sound.test", Sound.testStep, now) end
+-- Per-survivor work (v0.1.105, on the scheduler). The jobs below get a survivor's
+-- id; this finds the body, the record and the walk state.
+local function npc(id)
+    local body = RT.bodies[id]
+    if body == nil then return nil end
+    local rec = Store.get(id)
+    if rec == nil then return nil end
+    return body, rec, RT.walkState(id)
+end
+
+-- Player positions, read at most once a frame, in a frame where someone thinks: a
+-- survivor whose turn comes late in the second still sees where you are now.
+local playersFrame = -1
+local function freshPlayers()
+    local f = Sched:frameNo()
+    if f ~= playersFrame then
+        playersFrame = f
+        readPlayers()
+    end
+end
+
+-- players (every game s, once): who is in the world. Nothing else runs without one.
+local function jobPlayers(now)
+    freshPlayers()
     local anyBody = false
     for _ in pairs(RT.bodies) do anyBody = true break end
     Sound.on = anyBody -- the noise listener only writes noises down while a body is out
-    if anyBody then HN.tryOnce("flee.scan", Flee.scan) end
-    -- zombies that follow survivors: one compare when none do (see HN_Chase.lua)
-    HN.tryOnce("chase.update", Chase.update, now, RT.bodies, RT.walk)
+end
+
+-- body (every game s, per survivor, first of its group): is the body still there,
+-- still ours, still in range? Saves the tile, keeps it quiet. Returns Sched.SKIP
+-- when the survivor's turn ends here (no player, body lost or put away).
+local function jobBody(id, now)
+    freshPlayers()
+    if pCount == 0 then return Sched.SKIP end
+    local body = RT.bodies[id]
+    local rec = Store.get(id)
+    if body == nil or rec == nil then return Sched.SKIP end
+    HN.watchGap = Sched.gap -- what this visit covers (HN_Sound reads it)
+    if not Body.isAlive(body) then
+        -- The engine removed it or it died. The record is kept; a new body is
+        -- built after a wait (see REBUILD_FIRST_WAIT).
+        onLost(id, rec, body, "was taken by the game")
+        return Sched.SKIP
+    end
+    if not Look.isOurs(body, rec) then
+        -- Recycled for a plain zombie. Do not touch it.
+        onLost(id, rec, body, "object was reused by the game")
+        return Sched.SKIP
+    end
+    if RT.backoff[id] ~= nil and RT.builtAt[id] ~= nil and now - RT.builtAt[id] >= RT.SURVIVE_RESET * 1000 then
+        RT.backoff[id] = nil
+    end
+    Store.setPos(rec, body:getX(), body:getY(), body:getZ())
+    Body.keepQuiet(body)
+    Look.keepSkin(body, rec)
+    local d2 = nearestPlayerD2(body:getX(), body:getY())
+    if (d2 ~= nil and d2 > DESPAWN2) or RT.edgeDist(body:getX(), body:getY()) < RT.EDGE_PARK then
+        parkBody(id, rec)
+        HN.dlog(Store.fullName(rec) .. " left range; body removed at " .. rec.x .. "," .. rec.y)
+        return Sched.SKIP
+    end
+end
+
+-- The survivor's thinking, each its own job so each is timed by name. (The
+-- survivor of a running chase or noise test stands still: Chase.holds.)
+local function jobFlee(id, now)
+    local body, rec, st = npc(id)
+    if body == nil or Chase.holds(body) then return end
+    Flee.fresh(now) -- zombie positions under half a second old (see HN_Flee.lua)
+    Flee.update(body, rec, st, now)
+end
+
+-- do zombies notice them? (every 2 s per survivor, see HN_Chase.lua)
+local function jobChaseNotice(id, now)
+    local body, rec, st = npc(id)
+    if body == nil or Chase.holds(body) then return end
+    Chase.notice(body, rec, st, now)
+end
+
+-- footstep noise zombies can hear (every 2 s per survivor, see HN_Sound.lua). After
+-- flee.update, which sets the pace it reads. Learning and breath ride on it.
+local function jobSteps(id, now)
+    local body, rec, st = npc(id)
+    if body == nil or Chase.holds(body) then return end
+    Sound.steps(body, rec, st, now)
+end
+
+-- do they hear a zombie they can't see? (every 1 or 2 s per survivor, see
+-- HN_Sound.lua). After flee.update: what they know by sight is not listened for.
+local function jobHearZombies(id, now)
+    local body, rec, st = npc(id)
+    if body == nil or Chase.holds(body) then return end
+    Sound.zombies(body, rec, st, now)
+end
+
+-- a cough or sneeze now and then (one compare until a roll is due, once a minute;
+-- see HN_Sound.lua)
+local function jobCough(id, now)
+    local body, rec, st = npc(id)
+    if body == nil or Chase.holds(body) then return end
+    Sound.cough(body, rec, st, now)
+end
+
+-- did they hear a new noise? One compare when nothing is new (see HN_Sound.lua).
+-- Before sense.update: a survivor who turns toward a noise looks that way in the
+-- same turn.
+local function jobHear(id, now)
+    local body, rec, st = npc(id)
+    if body == nil then return end
+    Sound.hear(body, rec, st, now)
+end
+
+-- do they see a player? (every 1 or 2 s per survivor, see HN_Sense.lua)
+local function jobSight(id, now)
+    local body, rec, st = npc(id)
+    if body == nil then return end
+    Sense.update(body, rec, st, now, players)
+end
+
+-- walking: progress and stuck checks, plus the movement log in debug.
+local function jobWalkProgress(id, now)
+    local body, rec, st = npc(id)
+    if body == nil or rec.goalX == nil then return end
+    local t0 = getTimestampMs()
+    Walk.progress(body, rec, st)
+    if Move.on and st.move ~= nil then HN.tryOnce("move.check", Move.check, body, rec, st, now) end
+    Move.timed(rec, getTimestampMs() - t0)
+end
+
+-- walk.step (every 1/4 game s, per survivor): a walking body opens doors ahead and
+-- checks arrival.
+local function jobWalkStep(id, now)
+    local body = RT.bodies[id]
+    if body == nil then return end
+    local rec = Store.get(id)
+    if rec ~= nil and rec.goalX ~= nil and Body.isAlive(body) then
+        Walk.step(body, rec, RT.walkState(id))
+    end
+end
+
+-- spawn (every game s, once): a body for one record in range, at most one a second.
+local function jobSpawn(now)
+    if pCount == 0 or RT.settling() then return end
     for id, rec in pairs(Store.records()) do
-        local body = RT.bodies[id]
-        if body ~= nil then
-            if not Body.isAlive(body) then
-                -- The engine removed it or it died. The record is kept; a new body is
-                -- built after a wait (see REBUILD_FIRST_WAIT).
-                onLost(id, rec, body, "was taken by the game")
-            elseif not Look.isOurs(body, rec) then
-                -- Recycled for a plain zombie. Do not touch it.
-                onLost(id, rec, body, "object was reused by the game")
-            else
-                if RT.backoff[id] ~= nil and RT.builtAt[id] ~= nil and now - RT.builtAt[id] >= RT.SURVIVE_RESET * 1000 then
-                    RT.backoff[id] = nil
-                end
-                Store.setPos(rec, body:getX(), body:getY(), body:getZ())
-                Body.keepQuiet(body)
-                Look.keepSkin(body, rec)
-                local d2 = nearestPlayerD2(body:getX(), body:getY())
-                if (d2 ~= nil and d2 > DESPAWN2) or RT.edgeDist(body:getX(), body:getY()) < RT.EDGE_PARK then
-                    parkBody(id, rec)
-                    HN.dlog(Store.fullName(rec) .. " left range; body removed at " .. rec.x .. "," .. rec.y)
-                else
-                    local st = RT.walkState(id)
-                    -- (the survivor of a running chase test stands still: see HN_Chase.lua)
-                    if anyBody and not Chase.holds(body) then
-                        HN.tryOnce("flee.update", Flee.update, body, rec, st, now)
-                        -- do zombies notice them? (every 2 s per survivor, see HN_Chase.lua)
-                        HN.tryOnce("chase.notice", Chase.notice, body, rec, st, now)
-                        -- footstep noise zombies can hear (every 2 s per survivor, see
-                        -- HN_Sound.lua). After Flee.update, which sets the pace it reads.
-                        HN.tryOnce("sound.steps", Sound.steps, body, rec, st, now)
-                        -- do they hear a zombie they can't see? (every 1 or 2 s per
-                        -- survivor, see HN_Sound.lua). After Flee.update: what they
-                        -- already know by sight is not listened for.
-                        HN.tryOnce("sound.zombies", Sound.zombies, body, rec, st, now)
-                        -- a cough or sneeze now and then (one compare until a roll is
-                        -- due, once a minute; see HN_Sound.lua)
-                        HN.tryOnce("sound.cough", Sound.cough, body, rec, st, now)
-                    end
-                    -- did they hear a new noise? One compare when nothing is new (see
-                    -- HN_Sound.lua). Before Sense.update: a survivor who turns toward a
-                    -- noise looks that way in this same pass.
-                    HN.tryOnce("sound.hear", Sound.hear, body, rec, st, now)
-                    HN.tryOnce("sense.update", Sense.update, body, rec, st, now, players)
-                    if rec.goalX ~= nil then
-                        local t0 = getTimestampMs()
-                        Walk.progress(body, rec, st)
-                        if Move.on and st.move ~= nil then HN.tryOnce("move.check", Move.check, body, rec, st, now) end
-                        Move.timed(rec, getTimestampMs() - t0)
-                    end
-                end
-            end
-        elseif not built and (RT.retryAt[id] == nil or now >= RT.retryAt[id]) then
+        if RT.bodies[id] == nil and (RT.retryAt[id] == nil or now >= RT.retryAt[id]) then
             local d2 = nearestPlayerD2(rec.x + 0.5, rec.y + 0.5)
             if d2 ~= nil and d2 <= SPAWN2 and RT.edgeDist(rec.x, rec.y) >= RT.EDGE_BUILD
                     and getCell():getGridSquare(rec.x, rec.y, rec.z) ~= nil then
-                built = true
                 if RT.buildBody(rec, false) ~= nil then
                     HN.dlog(Store.fullName(rec) .. " back in range; body built at " .. rec.x .. "," .. rec.y)
                 end
+                return
             end
         end
     end
@@ -480,70 +564,96 @@ function RT.after(seconds, fn)
     timers[timerCount] = { at = getTimestampMs() + seconds * 1000, fn = fn }
 end
 
--- How often the brain runs (v0.1.55, fast-forward). Normal speed: a brain pass every
--- 15 frames (4 a second), a watchdog pass every second. Fast-forward: the game
--- does more each frame, so passes come sooner, 15 / speed frames apart but never
--- under 6 (10 a second at 60 fps), and the watchdog runs once per second of GAME
--- time, so at x5 about 5 times a second, and at x20 and x40 on every brain pass
--- (each then covers 2 or 4 game seconds). Each pass keeps its own caps (line
--- checks, zombies looked at), so a pass costs the same; only their number grows,
--- at most 2.5 times normal. A pause: no pass at all.
-local function setPace(speed)
-    local f = RT.PASS_EVERY
-    if speed > 1 then f = math.max(RT.PASS_MIN, math.floor(RT.PASS_EVERY / speed)) end
-    if f ~= passFrames then
-        HN.dlog("game speed x" .. speed .. ": a brain pass every " .. f .. " frames")
-    end
-    passFrames = f
+-- The rest of the jobs (once for all). Each returns at once when no player is in
+-- the world, as the old watchdog pass did.
+local function jobMoveMinute(now)
+    if pCount > 0 then Move.minute(now) end
 end
 
-local function brainPass()
-    local real = getTimestampMs()
-    local t0 = real
-    -- the mod's clock (HN_Core): 2 game calls per brain pass
-    local paused = isGamePaused() == true
-    local speed = getGameTime():getTrueMultiplier()
-    HN.tick(real, speed, paused)
-    setPace(HN.speed)
-    if paused then return end
-    passCount = passCount + 1
-    for id, body in pairs(RT.bodies) do
-        local rec = Store.get(id)
-        if rec ~= nil and rec.goalX ~= nil and Body.isAlive(body) then
-            Walk.step(body, rec, RT.walkState(id))
-        end
-    end
-    -- room-and-door map: a few rooms per pass, only while a building waits to be built
-    if RouteMap.busy() then HN.tryOnce("routemap.update", RouteMap.update) end
-    local now = HN.now()
-    if watchAt == nil or now - watchAt >= RT.WATCH_MS - RT.WATCH_SLACK or now < watchAt then
-        if watchAt ~= nil and now > watchAt then HN.watchGap = now - watchAt end
-        watchAt = now
-        watchCount = watchCount + 1
-        watchdog(now)
-        if HN.mod(watchCount, RT.SWEEP_EVERY) == 0 then HN.tryOnce("rt.sweep", RT.sweep) end
-    end
+-- hunger, thirst and tiredness: one clock read, then nothing unless a game minute
+-- has passed (see HN_Needs.lua). One job for everyone, with a body or not: once a
+-- minute it is one compare per survivor, so there is nothing to spread out.
+local function jobNeeds(now)
+    if pCount > 0 then Needs.minute() end
+end
+
+-- the chase and noise tests, only while one is running (debug commands). Their own
+-- guards stay: a test step that fails once ends its test (HN_Chase, HN_Sound).
+local function jobTests(now)
+    if pCount == 0 then return end
+    if Chase.test ~= nil then HN.tryOnce("chase.test", Chase.testStep, now) end
+    if Sound.test ~= nil then HN.tryOnce("sound.test", Sound.testStep, now) end
+end
+
+-- the shared zombie scan and its line-check budget, only while a body is out
+local function jobFleeScan(now)
+    if pCount > 0 and Sound.on then Flee.scan() end
+end
+
+-- zombies that follow survivors: one compare when none do (see HN_Chase.lua)
+local function jobChaseUpdate(now)
+    if pCount > 0 then Chase.update(now, RT.bodies, RT.walk) end
+end
+
+-- room-and-door map: a few rooms a step, only while a building waits to be built
+local function jobRouteMap(now)
+    if RouteMap.busy() then RouteMap.update() end
+end
+
+local function jobSweep(now) RT.sweep() end
+
+local function jobTimers(now)
     if timerCount > 0 then runTimers() end
-    if HN.debug then
-        local t1 = getTimestampMs()
-        local ms = t1 - t0
-        loadPasses = loadPasses + 1
-        if ms > loadSlowest then loadSlowest = ms end
-        if loadSince == 0 then loadSince = t1 end
-        if t1 - loadSince >= 60000 then
-            HN.log("load: " .. Store.count() .. " people, " .. loadPasses ..
-                " brain passes in the last minute, slowest " .. loadSlowest .. " ms")
-            loadPasses, loadSlowest, loadSince = 0, 0, t1
-        end
-    end
 end
 
+---------------------------------------------------------------------------
+-- Jobs: registered once, at load. The order matters: per-survivor jobs with the
+-- same rate run in this order for each survivor, and jobs due in the same frame
+-- run in this order (the old pass order: walking, the map, the shared reads, each
+-- survivor's turn, new bodies, the sweep, test timers).
+---------------------------------------------------------------------------
+Sched.members = function() return RT.bodies end
+Sched.everyone = function() return Store.records() end
+
+local function job(name, every, clock, perNpc, fn, why, extra)
+    local spec = { name = name, every = every, clock = clock, perNpc = perNpc, fn = fn, why = why }
+    if clock == "game" then spec.minRealMs = RT.FAST_CAP_MS end
+    if extra ~= nil then
+        for k, v in pairs(extra) do spec[k] = v end
+    end
+    Sched:add(spec)
+end
+
+job("walk.step", RT.STEP_MS, "game", true, jobWalkStep, "walking bodies open doors ahead and check arrival")
+job("routemap.update", RT.STEP_MS, "game", false, jobRouteMap, "builds waiting room-and-door maps, a few rooms at a time")
+job("players", RT.WATCH_MS, "game", false, jobPlayers, "where the players are; is any body out")
+job("move.minute", RT.WATCH_MS, "game", false, jobMoveMinute, "movement log line once a minute (debug)")
+job("needs.minute", RT.WATCH_MS, "game", false, jobNeeds, "hunger, thirst, tiredness: work only once a game minute")
+job("debug tests", RT.WATCH_MS, "game", false, jobTests, "chase and noise tests, only while one runs")
+job("flee.scan", RT.WATCH_MS, "game", false, jobFleeScan, "zombie positions for everyone, line-check budget")
+job("chase.update", RT.WATCH_MS, "game", false, jobChaseUpdate, "zombies that follow survivors")
+job("body", RT.WATCH_MS, "game", true, jobBody, "body still there and in range; saves the tile")
+job("flee.update", RT.WATCH_MS, "game", true, jobFlee, "sees zombies, panics, leaves")
+job("chase.notice", RT.WATCH_MS, "game", true, jobChaseNotice, "do zombies notice them")
+job("sound.steps", RT.WATCH_MS, "game", true, jobSteps, "footstep noise; learning and breath ride on it")
+job("sound.zombies", RT.WATCH_MS, "game", true, jobHearZombies, "hears zombies it can't see")
+job("sound.cough", RT.WATCH_MS, "game", true, jobCough, "coughs and sneezes")
+job("sound.hear", RT.WATCH_MS, "game", true, jobHear, "hears noises")
+job("sense.update", RT.WATCH_MS, "game", true, jobSight, "sees players")
+job("walk.progress", RT.WATCH_MS, "game", true, jobWalkProgress, "walking progress and stuck checks")
+job("spawn", RT.WATCH_MS, "game", false, jobSpawn, "builds at most one body in range")
+job("rt.sweep", RT.SWEEP_MS, "game", false, jobSweep, "removes stray tagged bodies and dressed-up zombies",
+    { minRealMs = 1000, first = Sched.PACE_MS + 9 * RT.WATCH_MS })
+job("rt.timers", RT.TIMERS_MS, "real", false, jobTimers, "test timers, only while one waits")
+
+-- The one OnTick hook in the mod: the scheduler's frame (see HN_Sched.lua for its
+-- cost). If the scheduler itself breaks (not a job: jobs are guarded one by one),
+-- the hook is taken off with one line.
 local function onTick()
-    tickCount = tickCount + 1
-    if tickCount < passFrames then return end
-    tickCount = 0
-    HN.tryOnce("rt.brain", brainPass)
-    if HN.disabled["rt.brain"] then
+    local ok, err = pcall(Sched.frame, Sched)
+    if not ok then
+        HN.disabled["rt.brain"] = true
+        HN.log("rt.brain failed, disabled for this session: " .. tostring(err))
         Events.OnTick.Remove(onTick)
         HN.log("brain loop stopped after an error (see the line above)")
     end
@@ -579,7 +689,7 @@ local function onGameStart()
     Chase.reset()
     Sound.resetAll()
     HN.clockReset()
-    watchAt, watchCount, passCount, tickCount, passFrames = nil, 0, 0, 0, RT.PASS_EVERY
+    Sched:reset()
     HN.readSettings()
     if not storeTried then onInitGlobalModData(false) end
     if not HN.enabled then
@@ -2146,6 +2256,29 @@ function RT.voiceTest(player)
     RT.say(player, lines[#lines])
 end
 
+-- Scheduler (v0.1.105, on command only). The self-test runs a private scheduler on
+-- a pretend clock (see Sched.selfTest); it needs no survivor.
+function RT.schedTest(player)
+    if player == nil then player = getSpecificPlayer(0) end
+    local lines = HN.tryOnce("sched.selfTest", Sched.selfTest)
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+    return lines[#lines]
+end
+
+-- The job timings: printed to the console, and returned for the test window.
+function RT.schedReport()
+    local lines = Sched:report()
+    for i = 1, #lines do HN.log(lines[i]) end
+    return lines
+end
+
+-- The budget button: 1, 2, 3, 4, 6, 8 ms a frame, round and round (this session).
+function RT.schedBudget()
+    return Sched:nextBudget()
+end
+
 -- Breath self-test (on command only): see Breath.selfTest.
 function RT.breathTest(player)
     local rec
@@ -2276,6 +2409,14 @@ HN.breathTest = function() RT.breathTest(getSpecificPlayer(0)) end
 -- HumanNature.whoTest(): draws 100 scratch people and checks each set of traits.
 HN.whoTest = function() RT.whoTest(getSpecificPlayer(0)) end
 HN.voiceTest = function() RT.voiceTest(getSpecificPlayer(0)) end
+-- Scheduler: HumanNature.schedTest() runs its self-test; HumanNature.jobs() prints
+-- every background job's rate and timings; HumanNature.budget(ms) sets the budget.
+HN.schedTest = function() return RT.schedTest(getSpecificPlayer(0)) end
+HN.jobs = function() RT.schedReport() end
+HN.budget = function(ms)
+    if type(ms) == "number" and ms >= 1 then Sched.budgetMs = ms end
+    HN.log("background work budget: " .. Sched.budgetMs .. " ms a frame")
+end
 
 print(HN.TAG .. " loaded v" .. HN.VERSION)
 

@@ -22,6 +22,8 @@
 -- their moodles; "Hungrier", "Thirstier" and "More tired" add one moodle level.
 -- v0.1.70: breath: shown after panic; "Wind them" sets it to 20 (Excessive Exertion).
 -- v0.1.69: panic: shown after the three needs; "Frighten" sets it to 65 (Frightened).
+-- v0.1.105: background work: the scheduler's self-test, the job timings (shown in
+-- the list and the console) and the budget (1, 2, 3, 4, 6, 8 ms a frame, this session).
 -- v0.1.67: "Run all checks" at the top runs every self-test in a row on one survivor
 -- and prints one pass/fail list to the console (HN_Checks).
 --
@@ -118,6 +120,10 @@ Win.ROWS = {
     { "Over the nearest low fence", "fence", sp = true },
     { "Through the nearest window", "window", sp = true },
     { "Take the nearest stairs", "stairs", sp = true },
+    { head = "Background work (the scheduler)" },
+    { "Scheduler self-test", "schedTest", sp = true },
+    { "Show job timings (and console)", "schedReport", sp = true },
+    { "Change the budget (ms a frame)", "schedBudget", sp = true },
     { head = "Logs (console)" },
     { "Movement log on/off", "moveLog", sp = true },
     { "Movement detail on/off", "moveDetail", sp = true },
@@ -198,6 +204,16 @@ Win.ACTIONS = {
     end,
     probe = function() HN.moveProbe() return "Movement probe is in the console" end,
     routeMap = function() HN.routeMap() return "Room-and-door map is in the console" end,
+    schedTest = function(win, p) return HN.RT.schedTest(p) end,
+    schedReport = function(win)
+        local lines = HN.RT.schedReport()
+        win:fillLines("Background jobs", lines)
+        return "Job timings: in the list below and the console"
+    end,
+    schedBudget = function()
+        local ms = HN.RT.schedBudget()
+        return "Background work budget: " .. tostring(ms) .. " ms a frame (this session)"
+    end,
     testA = function(win, p) HN.Tests.testA(p) end,
     testB = function(win, p) HN.Tests.testB(p) end,
     testC = function() HN.Tests.testC() end,
@@ -235,6 +251,15 @@ function Win:fillSkills(p)
         if r.id == keep then list.selected = #about + i end
     end
     return name .. ": " .. #rows .. " skills"
+end
+
+-- Show plain lines in the list (the job timings). The skill buttons refill it.
+function Win:fillLines(head, lines)
+    local list = self.skillList
+    if list == nil then return end
+    list:clear()
+    self.skillHead:setName(head)
+    for i = 1, #lines do list:addItem(lines[i], nil) end
 end
 
 function Win:setStatus(text)

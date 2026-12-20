@@ -565,6 +565,8 @@ local function startSession()
     package.loaded["HumanNature/HN_Panic"] = nil
     package.loaded["HumanNature/HN_Breath"] = nil
     package.loaded["HumanNature/HN_Voice"] = nil
+    package.loaded["HumanNature/HN_Sched"] = nil -- (v0.1.105: the scheduler, and its jobs, start afresh too)
+    package.loaded["HumanNature/HN_Dice"] = nil
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     fire("OnInitGlobalModData", false)
@@ -3147,7 +3149,7 @@ do
         "self-test: a broken game call is one ERROR line, the other 13 still run")
     climate.day = 1; S.worldAt = nil
     for _, id in ipairs({ "sense.spill", "sense.flash", "sense.thunder", "sense.roomLight", "sense.lampLight", "sense.world", "sense.selfTest" }) do
-        H.expect(not HN.disabled[id], id .. " did not fail")
+        H.expect(not HN.disabled[id] and (HN.Sched == nil or HN.Sched:failCount(id) == 0), id .. " did not fail")
     end
     climate.day = 1; S.worldAt = nil
     placePlayer(50.5, 55.5)
@@ -3462,7 +3464,7 @@ end
     createZombie = realMake2
     H.expect(H.count("zombie test 3 ERROR") == 1 and H.count("ZOMBIE TEST: %d+ of 12 OK") == 1, "zombie self-test: a broken game call is one ERROR line, the rest still run")
     for _, id in ipairs({ "flee.scan", "flee.update", "flee.pace", "flee.selfTest", "sense.world" }) do
-        H.expect(not HN.disabled[id], id .. " did not fail")
+        H.expect(not HN.disabled[id] and (HN.Sched == nil or HN.Sched:failCount(id) == 0), id .. " did not fail")
     end
     -- debug: one zombie on a chosen tile
     clearZombies()
@@ -3620,7 +3622,7 @@ end)(); -- (the semicolon keeps Lua from reading the next "(function" as a call 
     C.reset()
     H.expect(C.test == nil, "a new game starts with no test running")
     for _, id in ipairs({ "chase.test", "chase.testStart", "chase.testRemove" }) do
-        H.expect(not HN.disabled[id], id .. " did not fail")
+        H.expect(not HN.disabled[id] and (HN.Sched == nil or HN.Sched:failCount(id) == 0), id .. " did not fail")
     end
     FleeM.update = realFlee
 end)();
@@ -4293,7 +4295,7 @@ end)();
     clearZombies()
     sightBlocked = false
     for _, id in ipairs({ "chase.update", "chase.notice", "flee.update", "flee.scan" }) do
-        H.expect(not HN.disabled[id], id .. " did not fail")
+        H.expect(not HN.disabled[id] and (HN.Sched == nil or HN.Sched:failCount(id) == 0), id .. " did not fail")
     end
     H.expect(count("BODY_MODDATA") == 0, "nothing is written on a zombie or a body (no ModData)")
 end)();
@@ -6267,7 +6269,7 @@ end)();
     gameSpeed = 1
     HN.removeAll()
     for _, id in ipairs({ "rt.brain", "sound.hear", "sound.cough", "flee.update" }) do
-        H.expect(not HN.disabled[id], id .. " did not fail")
+        H.expect(not HN.disabled[id] and (HN.Sched == nil or HN.Sched:failCount(id) == 0), id .. " did not fail")
     end
 end)();
 
@@ -7328,9 +7330,10 @@ local function section32()
     H.expect(HN.Checks.run == nil, "the run ends by itself")
     -- the list
     H.expect(H.count("==== RUN ALL CHECKS: start") == 1 and H.count("==== END OF CHECKS ====") == 1, "one start line and one end line")
-    H.expect(H.logged("==== RUN ALL CHECKS: 11 passed, 3 failed, 0 not run %(" .. r.name .. ", Human Nature "),
-        "the summary: 11 passed, 3 failed, nothing left out")
+    H.expect(H.logged("==== RUN ALL CHECKS: 12 passed, 3 failed, 0 not run %(" .. r.name .. ", Human Nature "),
+        "the summary: 12 passed, 3 failed, nothing left out")
     H.expect(H.logged("PASS     voice self%-test: VOICE TEST: 3 of 3 OK"), "voice self-test: PASS (v0.1.74)")
+    H.expect(H.logged("PASS     scheduler self%-test: SCHEDULER TEST: 9 of 9 OK"), "scheduler self-test: PASS (v0.1.105)")
     H.expect(H.logged("FAIL     who they are self%-test: WHO TEST: 0 of 7 OK"), "who they are (v0.1.72): this fake world has no trait lists, so it fails and says so")
     for _, stage in ipairs(Ch.STAGES) do
         H.expect(H.count("%u[%u ]+ +" .. stage:gsub("%-", "%%-") .. ": ") == 1, "one list line for '" .. stage .. "'")
@@ -7349,7 +7352,7 @@ local function section32()
     H.expect(H.logged("PASS     breath self%-test: BREATH TEST: 7 of 7 OK"), "breath self-test: PASS (v0.1.70)")
     H.expect(not H.logged("not built yet"), "nothing is listed as not built any more")
     H.expect(H.logged("sight test 1 ok") and H.logged("learn test 1 FAIL"), "each test's own lines are in the console too")
-    H.expect(H.logged("All checks: 11 passed, 3 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
+    H.expect(H.logged("All checks: 12 passed, 3 failed, 0 not run %(the list is in the console%)"), "and the total over your head")
     -- the chase zombie started on the far side of the survivor, not between you
     H.expect(chaseZ ~= nil and d(chaseFrom[1], chaseFrom[2], px, py) > d(survivorAt[1], survivorAt[2], px, py) + 4,
         "chase test: they were turned away from you, so its zombie started beyond them")
@@ -7383,7 +7386,7 @@ local function section32()
     H.expect(H.logged("PASS     ears and eyes self%-test"), "and the checks after it still ran")
     H.expect(H.logged("NOT RUN  chase test: the survivor's body went away") and H.logged("NOT RUN  walking and doors: the survivor's body went away"),
         "the checks not done yet say NOT RUN and why")
-    H.expect(H.logged("RUN ALL CHECKS: 8 passed, 3 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
+    H.expect(H.logged("RUN ALL CHECKS: 9 passed, 3 failed, 3 not run"), "summary counts the ERROR as a failure (" .. tostring(H.log[#H.log]) .. ")")
 
     -- (review) a run that never finished (another test's error stopped the timers):
     -- after 5 minutes the button starts a new one
@@ -10372,6 +10375,150 @@ end
 do
     local ok49, err49 = pcall(section49)
     H.expect(ok49, "section 49 ran to the end (" .. tostring(err49) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 50. The scheduler (v0.1.105): one owner of all background work. Budget, call
+-- rates, stagger, the clock-event queue, timings, a broken job switching off, and
+-- the seeded dice. Its self-test runs the real code on a pretend clock; the rest
+-- runs the mod's own scheduler in a real session.
+---------------------------------------------------------------------------
+local function section50()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    gameSpeed, gamePaused = 1, false
+    placePlayer(50.5, 110.5)
+    H.clear()
+    HN = startSession()
+    local S = HN.Sched
+
+    -- the self-test (the button and "Run all checks" run the same)
+    local lines = S.selfTest()
+    for i = 1, #lines - 1 do
+        H.expect(string.find(lines[i], " ok: ", 1, true) ~= nil, lines[i])
+    end
+    H.expect(lines[#lines] == "SCHEDULER TEST: 9 of 9 OK", "scheduler self-test: " .. lines[#lines])
+
+    -- every job the mod runs says how often, on which clock; the old OnTick loop is gone
+    local names = {}
+    for name, job in pairs(S.jobs) do
+        if job.kind == nil then
+            names[#names + 1] = name
+            H.expect(type(job.every) == "number" and (job.clock == "game" or job.clock == "real") and job.rate ~= nil,
+                "job " .. name .. " has a call rate: " .. tostring(job.rate))
+        end
+    end
+    H.expect(#names == 20, "20 background jobs registered (" .. #names .. ")")
+    H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
+    for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
+        H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
+    end
+    H.expect(S.jobs["needs.minute"] ~= nil and not S.jobs["needs.minute"].perNpc, "needs: one job for everyone")
+    H.clear()
+    H.expect(S:add({ name = "no rate", fn = function() end }) == false and H.logged("job 'no rate' refused: no call rate"),
+        "a job with no call rate is refused with a clear console line")
+
+    -- stagger in the real loop: 4 survivors, each thinks once a game second, never two in one frame
+    local ids = {}
+    for i = 1, 4 do
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z = 46 + i * 2, 104, 0
+        HN.Store.add(rec)
+        HN.RT.buildBody(rec, true)
+        ids[i] = rec.id
+    end
+    local Sense = HN.Sense
+    local realSense = Sense.update
+    local frame, byFrame, perId = 0, {}, {}
+    Sense.update = function(body, r, st, now, pl)
+        byFrame[frame] = (byFrame[frame] or 0) + 1
+        perId[r.id] = (perId[r.id] or 0) + 1
+        return realSense(body, r, st, now, pl)
+    end
+    local function frames(n) for _ = 1, n do frame = frame + 1; ticks(1) end end
+    frames(120) -- a lap to take them in
+    byFrame, perId = {}, {}
+    frames(60 * 4)
+    local most, busy = 0, 0
+    for _, c in pairs(byFrame) do
+        busy = busy + 1
+        if c > most then most = c end
+    end
+    local each = true
+    for i = 1, 4 do if (perId[ids[i]] or 0) < 3 or (perId[ids[i]] or 0) > 5 then each = false end end
+    H.expect(each, "each survivor looks about once a game second (" .. tostring(perId[ids[1]]) .. ", " .. tostring(perId[ids[2]]) ..
+        ", " .. tostring(perId[ids[3]]) .. ", " .. tostring(perId[ids[4]]) .. " in 4 s)")
+    H.expect(most == 1 and busy >= 14, "never two survivors in one frame (at most " .. most .. ", " .. busy .. " frames used)")
+    Sense.update = realSense
+
+    -- timings: every job is timed by name, the report lists rate, runs, average, worst
+    local rep = HN.RT.schedReport()
+    local found = 0
+    for i = 1, #rep do
+        if string.find(rep[i], "sense.update: every 1 game s, per survivor, staggered | ", 1, true) == 1 then found = found + 1 end
+        if string.find(rep[i], "breath: inside sound.steps | ", 1, true) == 1 then found = found + 1 end
+        if string.find(rep[i], "panic: inside flee.update | ", 1, true) == 1 then found = found + 1 end
+    end
+    H.expect(found == 3 and S.jobs["sense.update"].calls >= 16, "the job timings list sight, and panic and breath inside their jobs")
+
+    -- a broken job: said once, off after 3 errors, the rest go on
+    local Sound = HN.Sound
+    local realCough = Sound.cough
+    Sound.cough = function() error("cough boom") end
+    H.clear()
+    local seen0 = S.jobs["sense.update"].calls
+    frames(60 * 4)
+    H.expect(S.jobs["sound.cough"].off == true and S:failCount("sound.cough") == 3, "a job that errors 3 times turns itself off")
+    H.expect(H.count("job sound.cough error") == 1 and H.count("sound.cough failed 3 times, off for this session") == 1,
+        "one line for the first error, one when it turns off; no spam")
+    H.expect(S.jobs["sense.update"].calls > seen0 + 8, "the other jobs go on")
+    H.expect(HN.disabled["sound.cough"] == true, "it is marked off like any guarded call")
+    Sound.cough = realCough
+
+    -- clock events: an hour mark queues each survivor's hour work; drained a bit each frame
+    local hourCalls, hourFrames = 0, {}
+    S:onClock("hour", "test hour", function(id) hourCalls = hourCalls + 1; hourFrames[frame] = true end, true)
+    fire("EveryHours")
+    H.expect(S:queued() == 4 and hourCalls == 0, "the hour mark only fills the queue (4 survivors)")
+    frames(3)
+    H.expect(hourCalls == 4 and S:queued() == 0, "the queue empties in the next frames")
+    S.listeners.hour = {}
+    S.jobs["test hour"] = nil
+
+    -- the budget: in a frame where the clock moves 1 ms per job, a 2 ms budget stops
+    -- after 2 jobs and the rest wait
+    local slow = 0
+    for i = 1, 6 do
+        S:add({ name = "slow " .. i, every = 1000, clock = "game", fn = function() nowMs = nowMs + 1; slow = slow + 1 end })
+    end
+    local worst = 0
+    for _ = 1, 120 do
+        local s0 = slow
+        frames(1)
+        if slow - s0 > worst then worst = slow - s0 end
+    end
+    H.expect(slow >= 6 and worst <= 3, "a 2 ms budget: slow jobs spread over frames (" .. worst .. " at most in one frame)")
+
+    -- dice repeat after a save and reload
+    local D = HN.Dice
+    local rec1 = HN.Store.get(ids[1])
+    local a1, a2 = D.next01(rec1, "test"), D.next01(rec1, "test")
+    fire("OnSave")
+    local back = { id = rec1.id, dice = { test = 0 } }
+    H.expect(D.next01(back, "test") == a1 and D.next01(back, "test") == a2, "dice: the same rolls again from the same place in the row")
+    H.expect(rec1.dice.test == 2, "the place in the row is kept in the survivor's record (saved with it)")
+
+    for i = 1, 6 do S.jobs["slow " .. i].off = true end
+    HN.removeAll()
+    for _, id in ipairs({ "rt.brain", "sense.update", "flee.update", "body", "walk.step" }) do
+        H.expect(not HN.disabled[id] and S:failCount(id) == 0, id .. " did not fail")
+    end
+end
+do
+    local ok50, err50 = pcall(section50)
+    H.expect(ok50, "section 50 ran to the end (" .. tostring(err50) .. ")")
 end
 
 H.done()

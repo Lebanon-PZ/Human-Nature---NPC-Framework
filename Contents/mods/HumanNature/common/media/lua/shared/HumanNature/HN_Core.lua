@@ -5,7 +5,7 @@
 HumanNature = HumanNature or {}
 local HN = HumanNature
 
-HN.VERSION = "0.1.104"
+HN.VERSION = "0.1.105"
 HN.TAG = "[HumanNature]"
 
 -- Settings. Read at OnGameStart (sandbox values are fixed when the world is made).
@@ -39,14 +39,15 @@ end
 -- nothing of theirs runs out.
 --  * HN.now() = the real clock + an offset. At normal speed with no pause the offset
 --    stays 0 and HN.now() is the real clock.
---  * HN.tick runs once per brain pass (see HN_Runtime). Since the last pass:
+--  * HN.tick runs at the scheduler's pace, 4 times a second, up to 10 on fast-forward
+--    (see HN_Sched). Since the last read:
 --    the game was paused, or no pass ran for over PAUSE_MS (the game stops passes
 --    while paused): the gap is taken off, so game time stood still.
 --    Fast-forward (speed 5, 20 or 40: GameTime.getTrueMultiplier): the gap is
 --    added (speed - 1) more times, so game time ran that much faster.
 --  * HN.speed: the speed read at the last pass (1 = normal).
 -- Call rate: HN.now is plain math (one real-clock read). HN.tick: plain math, once
--- per brain pass; the two game calls it needs are made by the caller.
+-- per clock read; the two game calls it needs are made by the caller.
 HN.PAUSE_MS = 3000
 HN.offset, HN.lastReal, HN.speed = 0, nil, 1
 HN.watchGap = 1000      -- game ms the last watchdog pass covered (set by HN_Runtime)
