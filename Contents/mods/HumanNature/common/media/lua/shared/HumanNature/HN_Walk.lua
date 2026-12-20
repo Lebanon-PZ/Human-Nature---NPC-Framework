@@ -184,7 +184,11 @@ Walk.ZOMBIE_RADIUS = 6        -- ... within this many tiles of the window
 
 -- The weight of smashing the window on the edge at (x, y, z): the cost and the zombie
 -- count. Reads the shared zombie scan (HN_Flee), never the world.
-function Walk.smashCost(x, y, z)
+-- (v0.1.110) This is the baseline, one ordinary careful person, and the one place a
+-- trait changes it later (Joe: "it depends on the person"): somebody bold breaks in
+-- sooner, somebody careful keeps looking for a door. rec: whose trouble it is (not
+-- read yet).
+function Walk.smashCost(x, y, z, rec)
     -- (HN_Flee requires this file, so it is looked up here, at call time, not at load)
     local Flee = require "HumanNature/HN_Flee"
     local n = Flee.countNear(x + 0.5, y + 0.5, z, Walk.ZOMBIE_RADIUS)
@@ -1458,7 +1462,7 @@ local function linkCost(l, st, allowSmash)
         cost = Walk.COST_WINDOW
     elseif smashable(obj) then
         if not allowSmash then return nil end
-        cost = Walk.smashCost(l.ax, l.ay, l.z)
+        cost = Walk.smashCost(l.ax, l.ay, l.z, st.rec)
         l.smash = true
     else
         return nil
@@ -1799,6 +1803,43 @@ end
 
 Walk.glance = glance
 
+-- (v0.1.110, Joe's test: a grocery store, the front door locked and the two windows
+-- beside it fixed shut. With no zombies anywhere near he set off on a walk right round
+-- the store, three sides of it, before he found the back door. Joe: "realistically,
+-- he'd probably break the window")
+-- What breaking in costs from where they stand: the walk to that window (round the
+-- building if need be) and the smash itself. Until now this was the whole smash plan
+-- less the straight line to the goal, which also counted the doors and the walking
+-- inside the building; any way in has those, so breaking in read about ten tiles
+-- dearer than it is and the long walk won. Against it stands the walk round to look,
+-- taken as half the way round the rooms (exploreNext). So at a house (about 20 tiles
+-- half way round) they still try the back before they break anything, and at a store
+-- (35 here) they break the window they stand at. Zombies near the window make
+-- breaking it dearer (the noise); being chased makes the walk dearer.
+-- steps: the smash plan just made (RouteMap.plan), whose links still say which one is
+-- the smash. Call rate: where a plan finds no way in without breaking something; one
+-- pass over that plan's few stops, a handful of sums.
+local function breakInCost(steps, sx, sy, m, rec)
+    if steps == nil then return nil end
+    for i = 1, #steps do
+        local l = steps[i].l
+        if l.smash then
+            local walk = 0
+            if i == 1 then
+                local nx, ny = l.ax, l.ay
+                if steps[i].side == 1 then nx, ny = l.bx, l.by end
+                if m ~= nil and m.bx0 ~= nil then
+                    walk = RouteMap.roundBox(sx, sy, nx, ny, m.bx0, m.by0, m.bx2, m.by2)
+                else
+                    walk = math.sqrt(HN.dist2(sx, sy, nx, ny))
+                end
+            end
+            return walk + Walk.smashCost(l.ax, l.ay, l.z, rec)
+        end
+    end
+    return nil
+end
+
 function Walk.planHop(body, rec, st, queue)
     if rec.goalX == nil then return false end
     st.rec = rec -- (whose memory of doors the plan reads; this session only)
@@ -1881,12 +1922,10 @@ function Walk.planHop(body, rec, st, queue)
         -- (what a look round could not show them; stands in for searching further).
         l, side, hops, text, steps = plan(false)
         if l == nil then
-            local sl, _, _, _, _, stotal = plan(true)
+            local sl, _, _, _, ssteps = plan(true)
             if startRoom == "out" and m2 ~= nil then
                 local smashExtra = nil
-                if sl ~= nil then
-                    smashExtra = stotal - math.sqrt(HN.dist2(bx, by, rec.goalX, rec.goalY))
-                end
+                if sl ~= nil then smashExtra = breakInCost(ssteps, bx, by, m2, rec) end
                 if exploreNext(body, rec, st, m2, smashExtra) then
                     st.route = nil
                     return true

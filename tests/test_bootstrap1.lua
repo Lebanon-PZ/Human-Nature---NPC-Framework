@@ -2229,6 +2229,104 @@ do
     st(bM).x, st(bM).y = 601.5, 602.5
     placePlayer(601, 601)
 end
+-- Break a window, or keep looking? (v0.1.110) Joe's test: a grocery store with its
+-- front door locked and the windows beside it fixed shut. With no zombies about he
+-- walked three sides of the store before he found the back door. Joe: "realistically,
+-- he'd probably break the window". A store 1800..1821 x 1800..1812 (the size of that
+-- one): the shop 1800..1821 x 1804..1812, and a back room 1800..1821 x 1800..1803
+-- behind a door inside. A front (south) door, locked; a front window that won't open;
+-- a west door into the back room, out of sight from the front.
+do
+    local W = HN.Walk
+    local hRooms = {}
+    local hDef = H.java("BuildingDef", { getIDString = function() return "store1800" end, getRooms = function() return list(hRooms) end,
+        getX = function() return 1800 end, getY = function() return 1800 end, getX2 = function() return 1822 end, getY2 = function() return 1813 end })
+    local hIso = H.java("IsoBuilding", { getDef = function() return hDef end })
+    local rd1, iso1 = makeRoomDef(1801, "grocery", 1800, 1804, 22, 9)
+    local rd2, iso2 = makeRoomDef(1802, "storage", 1800, 1800, 22, 4)
+    hRooms[1], hRooms[2] = rd1, rd2
+    for x = 1800, 1821 do
+        for y = 1800, 1812 do
+            rooms[key(x, y)] = iso2
+            if y >= 1804 then rooms[key(x, y)] = iso1 end
+            buildings[key(x, y)] = hIso
+        end
+    end
+    local frontD = makeDoor(1810, 1812, 1810, 1813, true)
+    local frontW = makeWindow(1808, 1812, 1808, 1813, true)
+    makeDoor(1815, 1804, 1815, 1803, false)
+    makeDoor(1800, 1802, 1799, 1802, false)
+    losRule = function(x0, y0, x1, y1)
+        for i = 1, 39 do
+            local px, py = x0 + 0.5 + (x1 - x0) * i / 40, y0 + 0.5 + (y1 - y0) * i / 40
+            if px > 1800 and px < 1822 and py > 1800 and py < 1813 then return true end
+        end
+        return false
+    end
+    RM.reset()
+    RM.request(square(1801, 1805)); ticks(60)
+    local m = RM.maps["store1800"]
+    H.expect(m ~= nil and m.built and m.bx2 - m.bx0 == 22 and m.by2 - m.by0 == 13, "(set-up: the store is 22 by 13, so half way round it is 35 tiles)")
+    local function start(x, y)
+        placePlayer(1810, 1825)
+        HN.RT.walk[id] = nil
+        recM.shut, recM.ways, recM.waysN = nil, nil, nil
+        frontD.open, frontW.open, frontW.smashed = false, false, false
+        st(bM).x, st(bM).y = x + 0.5, y + 0.5
+        st(bM).fwd = { 0, -1 }
+        H.clear()
+    end
+    -- the whole of it, as Joe watched it: door, window, and then?
+    start(1810, 1815)
+    HN.debug = true
+    W.go(bM, recM, HN.RT.walkState(id), 1803, 1801, 0)
+    H.expect(H.logged("plans a way with 2 stops: door 1810,1812"), "sent into the back room from out front: the front door first")
+    st(bM).x, st(bM).y = 1810.5, 1813.5; ticks(15)
+    H.expect(H.logged("can't open the door at 1810,1812: locked") and H.logged("plans a way with 2 stops: window 1808,1812"),
+        "the door is locked: the window beside it next")
+    st(bM).x, st(bM).y = 1808.5, 1813.5; ticks(15)
+    H.expect(H.logged("tries the window at 1808,1812: it won't open"), "she tries the window before anything is broken")
+    H.expect(H.logged("doesn't walk round looking for a door %(35 tiles of walking against 30 for breaking in%)")
+        and not H.logged("walks round the building to look"),
+        "a big store and nobody about: breaking the window she stands at is less trouble than the walk round (the doors and the walking inside no longer count against it)")
+    local stW = HN.RT.walkState(id)
+    H.expect(stW.cross ~= nil and stW.cross.smash == true, "so she plans to break it")
+    ticks(15)
+    H.expect(H.logged("starts smashing the window at 1808,1812"), "and does, there and then")
+    seconds(5)
+    H.expect(frontW.smashed == true and H.logged("smashed a window at 1808,1812"), "the window is broken")
+    -- the same spot with zombies by the window (their count comes through Walk.smashCost,
+    -- the one place a trait will change this later)
+    local function atWindow(x, y)
+        start(x, y)
+        W.remember(recM, 1810, 1813, 1810, 1812, 0, false) -- the front door: found locked
+        W.remember(recM, 1808, 1812, 1808, 1813, 0, true)  -- the front window: won't open
+        W.learnWay(recM, 1810, 1812, 1810, 1813, 0)
+        W.learnWay(recM, 1808, 1812, 1808, 1813, 0)
+        W.go(bM, recM, HN.RT.walkState(id), 1803, 1801, 0)
+    end
+    local sc0 = W.smashCost
+    local asked = nil
+    W.smashCost = function(x, y, z, rec) asked = rec; return 36, 2 end
+    atWindow(1808, 1813)
+    W.smashCost = sc0
+    H.expect(H.logged("knows no way in and walks round the building to look") and HN.RT.walkState(id).cross == nil,
+        "two zombies by that window (36 against 35): the noise is not worth it, she walks round to look")
+    H.expect(asked == recM, "and the sum asks whose trouble it is (for traits, later)")
+    -- knowing that window from the far corner of the store: the walk back to it counts
+    atWindow(1823, 1799)
+    H.expect(H.logged("knows no way in and walks round the building to look") and not H.logged("doesn't walk round"),
+        "from the far corner the window is a long walk back: she goes on looking, and does not turn round to break it")
+    HN.debug = false
+    W.go(bM, recM, HN.RT.walkState(id), 1823, 1799, 0) -- (stop)
+    losRule = nil
+    unset(1810, 1812, 1810, 1813); unset(1808, 1812, 1808, 1813); unset(1815, 1804, 1815, 1803); unset(1800, 1802, 1799, 1802)
+    for x = 1800, 1821 do for y = 1800, 1812 do rooms[key(x, y)] = nil; buildings[key(x, y)] = nil end end
+    recM.shut, recM.ways, recM.waysN = nil, nil, nil
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 601.5, 602.5
+    placePlayer(601, 601)
+end
 -- Seeing a door at night, a fenced-off corner, a gate (v0.1.87). Joe's log: "when going
 -- around a corner, an npc went through a gate and went the opposite way instead of
 -- seeing the open door leading to the store". A shop 1600..1609 x 1600..1605, one room:

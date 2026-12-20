@@ -2878,3 +2878,41 @@ end
 **How we found it.** The game's own drinking code (ISTakeWaterAction) has a `stopSound` step; ours didn't. The fake game in the test file now gives each sound a number and keeps it "playing" until it's stopped, so the tests can count what is still playing.
 
 **Try it.** Run the drink test again. The sound should stop when "drinks at the sink" shows in the console. Then try it again and walk up to scare them mid-drink: the sound should stop at once.
+
+## 115. Comparing like with like (break a window, or keep looking, v0.1.110)
+
+**What you saw.** A survivor found the store's front door locked, tried the two windows beside it (they don't open), then walked three sides of the store looking for a door. He passed two more windows on the way and left them alone. With no zombies about, you'd expect him to just break a window.
+
+**What the log and the map said.** Two different things were going on.
+
+1. The two windows at the back were not ignored. One has a desk right behind it and the other a storage shelf. The game lets nobody climb in through a window like that, you included (you climb up and bounce back out). He saw that and kept walking. Nothing to fix there.
+2. The long walk was a sum gone wrong. Before he sets off round a building he compares two numbers: "how much trouble is breaking in?" and "how much walking is looking for a door?".
+
+**The idea: both sides of a comparison must count the same things.** The "breaking in" number was built from the whole plan: break the window, walk through the shop, open the office door, open the bathroom door. The "look for a door" number was only the walk round the outside. But any way in has those inside doors too. So breaking in looked about ten tiles worse than it is, and the walk won.
+
+Now the breaking-in number is only what breaking in really adds, the walk to that window and the smash:
+
+```lua
+local function breakInCost(steps, sx, sy, m, rec)
+    for i = 1, #steps do
+        local l = steps[i].l
+        if l.smash then
+            local walk = 0
+            if i == 1 then
+                local nx, ny = l.ax, l.ay -- the square he stands on to break it
+                if steps[i].side == 1 then nx, ny = l.bx, l.by end
+                walk = RouteMap.roundBox(sx, sy, nx, ny, m.bx0, m.by0, m.bx2, m.by2)
+            end
+            return walk + Walk.smashCost(l.ax, l.ay, l.z, rec)
+        end
+    end
+end
+```
+
+**Why it works.** At that store, half the way round is 35 tiles and a smash is 30, so he breaks the window he is standing at. At an ordinary house, half way round is about 20, so he still tries the back first. Zombies near the window add 3 each (noise brings them), and being chased makes walking count three times.
+
+**One dial for later.** You said it depends on the person. All of that lives in one function, `Walk.smashCost`, which is now told whose trouble it is (`rec`). A bold person's trait can make it smaller, a careful person's bigger, without touching anything else.
+
+**How we found it.** The log only said "walks round the building to look". To see the building itself, a small script read the game's own map file for that spot and listed what stands on each square: that showed the desk and the shelf behind the windows, and the set-back corner of the store.
+
+**Try it.** In debug, send a survivor into that grocery store from out front again. He should try the door, try a window, and break it. The console says `doesn't walk round looking for a door (35 tiles of walking against 30 for breaking in)`. Then try a small locked house: he should walk round the back first.
