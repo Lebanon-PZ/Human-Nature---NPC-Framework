@@ -155,6 +155,13 @@ local function scanRoom(m, rd)
     for ri = 0, rects:size() - 1 do
         local r = rects:get(ri)
         local x0, y0, x1, y1 = r:getX(), r:getY(), r:getX() + r:getW() - 1, r:getY() + r:getH() - 1
+        -- (v0.1.82) the box round the rooms themselves, for walking round the building
+        -- (HN_Walk planRound). The building's own outline box also takes in its
+        -- outdoor areas (a shop's forecourt), so a spot out front reads as "inside".
+        if m.bx0 == nil or x0 < m.bx0 then m.bx0 = x0 end
+        if m.by0 == nil or y0 < m.by0 then m.by0 = y0 end
+        if m.bx2 == nil or x1 + 1 > m.bx2 then m.bx2 = x1 + 1 end
+        if m.by2 == nil or y1 + 1 > m.by2 then m.by2 = y1 + 1 end
         for x = x0, x1 do
             for y = y0, y1 do
                 if x == x0 or x == x1 or y == y0 or y == y1 then

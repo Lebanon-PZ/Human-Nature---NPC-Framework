@@ -356,6 +356,7 @@ function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
     st.detour, st.fenceAt, st.fpx, st.fpy = nil, nil, nil, nil
     st.again = nil
     st.round, st.noRound = nil, nil
+    st.from, st.replanning, st.leaving, st.leavingFrom = nil, nil, nil, nil
     st.lastX = body:getX()
     st.lastY = body:getY()
     HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
@@ -409,8 +410,18 @@ local function roomSide(door, body)
     local room = here ~= nil and here:getRoom() or nil
     if room == nil then return false end
     local sq = door:getSquare()
-    if sq ~= nil and sq:getRoom() == room then return true end
-    local other = door:getOtherSideOfDoor(body)
+    if sq == nil then return false end
+    if sq:getRoom() == room then return true end
+    -- (v0.1.82, Joe's log: a survivor inside a shop could not unlock its front door)
+    -- The game's rule compares the room with the square the door stands on and the
+    -- square across its edge (getOppositeSquare). Until now this asked
+    -- getOtherSideOfDoor(body), which for someone indoors is the far side from them:
+    -- the street. A front door stands on the outside square, so neither square was
+    -- their room and the door stayed locked. The square across the edge is worked out
+    -- here: a door sits on the north or west edge of its square.
+    local ox, oy = sq:getX(), sq:getY()
+    if door:isNorth() then oy = oy - 1 else ox = ox - 1 end
+    local other = getCell():getGridSquare(ox, oy, sq:getZ())
     return other ~= nil and other:getRoom() == room
 end
 
@@ -845,6 +856,13 @@ function Walk.step(body, rec, st)
             local vx, vy, vz = rec.viaX, rec.viaY, rec.viaZ or rec.goalZ
             rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil
             local cross = st.cross
+            if st.farLeg and st.leaving ~= nil then
+                -- stepped through a planned door or window: remember which place it
+                -- was left from, for the loop check in planHop (v0.1.82)
+                if st.from == nil then st.from = {} end
+                st.from[st.leaving] = st.leavingFrom
+                st.leaving, st.leavingFrom = nil, nil
+            end
             st.cross = nil
             st.farLeg = nil
             if cross ~= nil and (cross.x ~= vx or cross.y ~= vy) then
@@ -1150,6 +1168,8 @@ function Walk.findWayThrough(body, rec, st, radius, seen)
                         local helps = HN.dist2(fx, fy, gx, gy) < here
                             or (goalSq ~= nil and inside(goalSq) ~= bodyIn and inside(far) == inside(goalSq))
                         if not helps then why = "leads away from the goal" end
+                        -- (v0.1.82) something solid on either side: no way through
+                        if helps and not (near:isFree(false) and far:isFree(false)) then helps, why = false, "something in the way" end
                         if helps then
                             local nx, ny = near:getX(), near:getY()
                             local score = math.sqrt(HN.dist2(bx, by, nx, ny)) + math.sqrt(HN.dist2(fx, fy, gx, gy)) + cost
@@ -1211,6 +1231,11 @@ local function linkCost(l, st, allowSmash)
     local cell = getCell()
     local a, b = cell:getGridSquare(l.ax, l.ay, l.z), cell:getGridSquare(l.bx, l.by, l.z)
     if a == nil or b == nil then return nil end
+    -- (v0.1.82, Joe's test: she stood half a minute trying to reach a window with a
+    -- box in front of it) Something solid on either side (a crate, a counter under a
+    -- window) can be seen, and nobody can stand there to open it or climb through:
+    -- not a way through. Two calls per link, answered from the game's own cache.
+    if not a:isFree(false) or not b:isFree(false) then return nil end
     local obj, kind = asDoor(a:getDoorTo(b)), "door"
     if obj == nil then obj, kind = a:getWindowTo(b), "window" end
     if obj == nil then return nil end
@@ -1366,8 +1391,18 @@ function Walk.planRound(body, rec, st)
     end
     if def == nil then return false end
     local x0, y0, x2, y2 = def:getX(), def:getY(), def:getX2(), def:getY2()
+    -- (v0.1.82, Joe's log: she came out of a shop's back door, nothing was said about
+    -- going round, and she walked back in) The building's own box also covers its
+    -- outdoor areas, so the goal on the forecourt read as "inside the box" and the
+    -- corners were given up on. When the building's rooms are mapped (they are, for a
+    -- building someone has just walked out of) the box round the rooms is used.
+    local m = RouteMap.maps[def:getIDString()]
+    if m ~= nil and m.built and m.bx0 ~= nil then x0, y0, x2, y2 = m.bx0, m.by0, m.bx2, m.by2 end
     -- standing or heading inside the box: its corners are no help
-    if (bx >= x0 and bx < x2 and by >= y0 and by < y2) or (gx >= x0 and gx < x2 and gy >= y0 and gy < y2) then return false end
+    if (bx >= x0 and bx < x2 and by >= y0 and by < y2) or (gx >= x0 and gx < x2 and gy >= y0 and gy < y2) then
+        HN.dlog(Store.fullName(rec) .. " can't go round the building by its corners (inside its outline)")
+        return false
+    end
     local e = 0.05
     local hx0, hy0, hx2, hy2 = x0 + e, y0 + e, x2 - e, y2 - e
     if not hitsBox(bx, by, gx, gy, hx0, hy0, hx2, hy2) then return false end
@@ -1414,12 +1449,16 @@ function Walk.planRound(body, rec, st)
             if v < best then best, bc = v, c end
         end
     end
-    if bc == nil then return false end
+    if bc == nil then
+        HN.dlog(Store.fullName(rec) .. " can't go round the building by its corners (no corner in reach)")
+        return false
+    end
     rec.viaX, rec.viaY, rec.viaZ = rX[bc], rY[bc], z
     st.cross = nil
     st.farLeg = true   -- "there" means standing on the corner square, not within a tile
     st.planned = true  -- so the next stop is asked for on reaching it
     st.round = true
+    st.leaving, st.leavingFrom = nil, nil
     HN.log(Store.fullName(rec) .. " goes round the building by " .. rX[bc] .. "," .. rY[bc])
     return true
 end
@@ -1498,6 +1537,24 @@ function Walk.planHop(body, rec, st, queue)
     local nx, ny, fx, fy = l.ax, l.ay, l.bx, l.by
     if side == 1 then nx, ny, fx, fy = l.bx, l.by, l.ax, l.ay end
     local obj = l.live
+    -- (v0.1.82, Joe's log: out by the back door, led back in by the game's route,
+    -- stuck, out by the back door again, over and over) Leaving this same place by
+    -- this same door or window a second time on one walk means the first time led
+    -- back here. It is struck off for this walk and the plan is made again without
+    -- it: another door, a window, or as the last resort a smash. One table lookup.
+    if st.from ~= nil and st.from[obj] == startRoom and not st.replanning then
+        if st.bad == nil then st.bad = {} end
+        st.bad[obj] = true
+        st.route = nil
+        HN.log(Store.fullName(rec) .. " has been through the " .. tostring(l.liveKind) .. " at " .. l.ax .. "," .. l.ay ..
+            " already and ended up back here; looking for another way")
+        st.replanning = true
+        local again = Walk.planHop(body, rec, st, queue)
+        st.replanning = nil
+        return again
+    end
+    -- (written into st.from only once she has stepped through: Walk.step)
+    st.leaving, st.leavingFrom = obj, startRoom
     rec.viaX, rec.viaY, rec.viaZ = nx, ny, z
     st.cross = { x = fx, y = fy, kind = l.liveKind, obj = obj, smash = l.smash, open = l.open }
     st.farLeg = nil

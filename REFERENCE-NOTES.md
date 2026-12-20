@@ -24,6 +24,21 @@ Read-only study of the mods in `C:\Users\josep\Zomboid\alife-source`, 2026-12-16
 | Zombie voice | PS and A-Life stop the voice sound after it starts | We point the voice at a name with no sound, so it never starts (v0.2.1) |
 | MP owner | A-Life keeps each body's walk order on the server and has the owning client (where the body isn't remote) carry it out. Week One's movement lives in main Bandits, which isn't in the folder | Single player only for now. Test C prints the code reading plus A-Life's design as evidence |
 
+## Doors from inside, blocked windows, round a building (read 2026-12-19, for v0.1.82)
+What the other mods do, in our own words, and what we took as an idea (no code copied).
+
+| Problem | What they do | What we do |
+| --- | --- | --- |
+| Locked door from inside | A-Life, ProjectSurvivors and Bridge all use the game's own rule: the survivor's room must be the room of the door's square or of the square across the door's edge, and a door marked locked-for-good never opens. A-Life also checks the survivor is not on an outdoor tile | The same rule. Ours had asked for "the far side from the survivor", which is the street for someone indoors; fixed in v0.1.82 |
+| Padlocks and code locks | A-Life refuses any door with a padlock, a code or a custom lock on any of its leaves | Not handled yet. Worth adding when survivors meet player-built doors |
+| Doors the player locked | ProjectSurvivors and A-Life never unlock a door in the player's base | Not handled yet. Belongs with "your base" rules (Joe's plan: only hostile survivors break in) |
+| Window with something in the way | Bridge wants both sides of the window free of solid things. A-Life marks a window "landing blocked", separately for going in and coming out | Both sides must be free, for doors and windows (v0.1.82) |
+| Windows that won't open | A-Life refuses locked windows unless the survivor is raiding. Bridge never smashes while routing; smashing is its own job | Ours try the window, remember it, and smash only as the last resort (v0.1.80) |
+| Round a building | A-Life takes the building's outline box, grows it by a tile, and walks the shorter way round by its corners, nudging a corner outward until it is open ground. Bridge has nothing | Same idea, found separately in v0.1.78. Ours uses the box round the rooms, because the game's outline box also covers a shop's forecourt (v0.1.82) |
+| Walking in a loop | Bridge: the same door used 4 times in a short while is ignored for a while. A-Life: a crossing that times out is banned for a minute | A door or window stepped through twice from the same place on one walk is struck off for that walk (v0.1.82) |
+
+Ideas kept for later: a ban that several survivors share (A-Life bans a window only after two different survivors fail it), and costing each way in by its distance round the building's edge rather than a straight line.
+
 ## Not taken (and why)
 - PS turns bodies non-solid (`setSolid(false)`) so the player can walk through them. Joe decided 2026-12-16: NPCs stay solid.
 - PS's own door pathfinding graph is large (thousands of lines). Our two-leg route is enough for Bootstrap 1; a real route planner belongs with the brain work.

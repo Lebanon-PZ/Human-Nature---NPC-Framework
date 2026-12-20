@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.81)
+# Human Nature: Bootstrap 2 (v0.1.82)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -51,7 +51,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.81`
+- Loaded: `[HumanNature] loaded v0.1.82`
+- The shop loop (v0.1.82), four fixes from one console log: (1) a survivor indoors now unlocks a locked front door, also when the door stands on the outside square, as most front doors do; (2) walking round a building uses the box round its rooms, not the game's outline that includes a forecourt, so a goal out front no longer cancels it; (3) a door or window already stepped through from the same place on this walk is not taken again (`has been through the door at x,y already and ended up back here; looking for another way`); (4) a door or window with something solid on either side (a crate, a counter) is not planned through.
 - Door memory like a person's (v0.1.81): a door or window that didn't open is remembered for a game day (it was an hour). A remembered door that is seen standing open, or that the survivor opens themselves, is forgotten at once. A door that stays locked even from the room side is remembered as not opening at all. The test window's "Show them" line now shows each survivor's nerve, for example `nerve 30 (panics x1.2)`.
 - Windows that won't open are found out at the sill (v0.1.80): a window locked for good is planned like any other shut window. At it the survivor tries it (`tries the window at x,y: it won't open`), remembers that for one game hour, and looks for another way on the spot. Smashing is only ever chosen for a window they have already tried, and still only when nothing else is left.
 - Locks are found out at the door (v0.1.79): a plan no longer knows which doors are locked. A survivor heads for the best-placed door, tries it (`can't open the door at x,y: locked`, with a rattle), and turns to another way on the spot. They remember that door for one game hour, each survivor for themselves, saved with them. A door found locked from outside is still used from the room side, where they can unlock it as a player can.

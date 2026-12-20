@@ -79,7 +79,7 @@ local function square(x, y, z)
     local sq
     sq = H.java("IsoGridSquare", {
         getX = function() return x end, getY = function() return y end, getZ = function() return z end,
-        isFree = function() return true end,
+        isFree = function() return solids[k] ~= true end,
         TreatAsSolidFloor = function() return true end,
         isWaterSquare = function() return false end,
         getRoom = function() return roomObj(rooms[k]) end,
@@ -178,7 +178,10 @@ local function makeDoor(ax, ay, bx, by, locked, kind)
         isLockedByPadlock = function() return false end,
         isHoppable = function() return kind == "hoppable" end,
         getSoundPrefix = function() return "WoodDoor" end,
-        getSquare = function() return square(ax, ay, 0) end,
+        -- as in the game: a door stands on the north or west edge of its square, so its
+        -- square is the one with the larger x (or y) of the two it stands between
+        getSquare = function() return square(math.max(ax, bx), math.max(ay, by), 0) end,
+        isNorth = function() return ax == bx end,
         invalidateRenderChunkLevel = function() bump("invalidateRenderChunkLevel") end,
         ToggleDoorSilent = function() bump("openDoor"); d.open = not d.open end,
         ToggleDoor = function()
@@ -1643,6 +1646,18 @@ do
     st(bM).x, st(bM).y = 900.5, 901.5; ticks(15)
     H.expect(westD.open and H.logged("opened a door at 899,901"), "and she unlocks and opens it from the room side")
     H.expect(HN.Walk.knownShut(recM, 899, 901, 900, 901, 0) == 0, "having opened it herself, she no longer thinks of it as locked (v0.1.81)")
+    -- (v0.1.82, Joe's log: inside a shop, its front door stayed locked for her) The
+    -- east door stands on the outside square, as a west-edge door of the street tile
+    -- does in the game. From the room she still unlocks it, as a player can.
+    eastD.locked = true
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 904.5, 902.5
+    H.clear()
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 908, 902, 0)
+    st(bM).x, st(bM).y = 905.5, 902.5; ticks(15)
+    H.expect(eastD.open and not eastD.locked and H.logged("opened a door at 906,902") and not H.logged("can't open"),
+        "a locked front door whose own square is outside: unlocked and opened from the room")
+    eastD.open, eastD.locked = false, false
     -- seeing is believing: a door she remembers as locked now stands open
     westD.open, westD.locked = false, true
     HN.Walk.remember(recM, 899, 901, 900, 901, 0, false)
@@ -1687,8 +1702,9 @@ end
 -- 800..803; the survivor stands outside to the west, the goal is outside to the east.
 do
     local hRooms = {}
+    local hX2 = 806
     local hDef = H.java("BuildingDef", { getIDString = function() return "house800" end, getRooms = function() return list(hRooms) end,
-        getX = function() return 800 end, getY = function() return 800 end, getX2 = function() return 806 end, getY2 = function() return 804 end })
+        getX = function() return 800 end, getY = function() return 800 end, getX2 = function() return hX2 end, getY2 = function() return 804 end })
     local hIso = H.java("IsoBuilding", { getDef = function() return hDef end })
     local hrd, hiso = makeRoomDef(801, "livingroom", 800, 800, 6, 4)
     hRooms[1] = hrd
@@ -1724,6 +1740,63 @@ do
     seconds(5)
     H.expect(H.logged("can't get round the building that way; walking straight") and recM.viaX == nil
         and st(bM).path ~= nil and st(bM).path[1] == 808, "stuck on the way round: straight walk, and no more corners on this order")
+    -- (v0.1.82, Joe's log) The game's own outline box of a building takes in its
+    -- outdoor areas. Here it reaches 6 tiles past the east wall, over the goal. With the
+    -- rooms mapped, the box round the rooms is used and she still goes round.
+    hX2 = 812
+    RM.reset()
+    RM.request(square(801, 801)); ticks(15)
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 798.5, 801.5
+    H.clear()
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 808, 801, 0)
+    H.expect(RM.maps["house800"].bx0 == 800 and RM.maps["house800"].bx2 == 806 and RM.maps["house800"].by2 == 804,
+        "the map keeps the box round the rooms themselves")
+    H.expect(H.logged("goes round the building by 799,799"), "goal on the building's forecourt: still walks round the rooms")
+    hX2 = 806
+    -- Out the back, led back in, stuck, out the back again: the loop from Joe's log.
+    -- A west door, and an east window she already knows won't open. Going round is
+    -- switched off for this walk, as when a corner can't be reached.
+    local backD = makeDoor(800, 801, 799, 801, false)
+    local frontW = makeWindow(805, 802, 806, 802, true)
+    recM.shut = nil
+    HN.Walk.remember(recM, 805, 802, 806, 802, 0, true)
+    RM.reset()
+    RM.request(square(801, 801)); ticks(15)
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 802.5, 801.5
+    H.clear()
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 808, 801, 0)
+    HN.RT.walkState(id).noRound = true
+    H.expect(H.logged("plans a way with 1 stop: door 800,801"), "(set-up: out by the back door, no smash while a door is there)")
+    st(bM).x, st(bM).y = 800.5, 801.5; ticks(15)
+    st(bM).x, st(bM).y = 799.5, 801.5; ticks(15)
+    H.expect(recM.viaX == nil and st(bM).path[1] == 808, "(set-up: through it, and on toward the goal by the game's route)")
+    -- the game's route leads her back inside, where she stands stuck
+    st(bM).x, st(bM).y = 804.5, 801.5
+    st(bM).path = nil
+    H.clear()
+    seconds(5)
+    H.expect(H.logged("has been through the door at 800,801 already and ended up back here; looking for another way"),
+        "back inside and stuck: she does not take the same door out a second time")
+    H.expect(H.logged("plans a way with 1 stop: window 805,802") and HN.RT.walkState(id).cross ~= nil and HN.RT.walkState(id).cross.smash == true
+        and H.count("plans a way with 1 stop: door 800,801") == 0, "nothing else is left: the window she knows won't open is smashed")
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 802, 801, 0) -- (stop)
+    -- something solid in front of a window: seen, and not planned through
+    local sideW = makeWindow(805, 800, 806, 800, false)
+    RM.reset()
+    RM.request(square(801, 801)); ticks(15)
+    local sideL = nil
+    for _, l in pairs(RM.maps["house800"].links) do if l.kind == "window" and l.ay == 800 then sideL = l end end
+    H.expect(sideL ~= nil and HN.Walk.linkCost(sideL, HN.RT.walkState(id), false) == HN.Walk.COST_WINDOW, "an ordinary shut window is a way through")
+    solids[key(805, 800, 0)] = true
+    H.expect(HN.Walk.linkCost(sideL, HN.RT.walkState(id), false) == nil, "a box on the square in front of it: not a way through")
+    solids[key(805, 800, 0)] = nil
+    solids[key(806, 800, 0)] = true
+    H.expect(HN.Walk.linkCost(sideL, HN.RT.walkState(id), false) == nil, "nor with something solid on the far side")
+    solids[key(806, 800, 0)] = nil
+    recM.shut = nil
+    unset(800, 801, 799, 801); unset(805, 802, 806, 802); unset(805, 800, 806, 800)
     for x = 800, 805 do for y = 800, 803 do rooms[key(x, y)] = nil; buildings[key(x, y)] = nil end end
     HN.RT.walk[id] = nil
     st(bM).x, st(bM).y = 601.5, 602.5

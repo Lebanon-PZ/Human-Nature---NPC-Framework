@@ -2277,3 +2277,32 @@ Setting a table entry to `nil` removes it. `m[k], m[k + 1] = nil, nil` clears bo
 **Also.** "Show them" in the test window now lists each survivor's nerve, like `nerve 30 (panics x1.2)`, so you can see that people differ without staging zombies.
 
 **Try it.** Set `Walk.SHUT_HOURS = 0.1` and they will try a locked door again after six game minutes. Put it back to 24.
+
+## 87. One loop, four causes (v0.1.82)
+
+**What happened.** Faye was inside a shop with a goal on the forecourt out front. She tried the front door (locked), tried every shop window (none open), stood half a minute at a window with a box in front of it, left by the back door, walked back in, and went round again.
+
+**Why.** Your console showed four separate things, each small:
+
+1. **The front door should have opened.** From inside, a survivor unlocks a door as a player does. Our check asked the door for "the square on the other side from her", which is the street. A front door also *stands* on the street square. So both squares we looked at were outside, and the door stayed locked. The game's own rule looks at the door's square and the square across its edge. Now we do too:
+
+```lua
+local ox, oy = sq:getX(), sq:getY()
+if door:isNorth() then oy = oy - 1 else ox = ox - 1 end
+local other = getCell():getGridSquare(ox, oy, sq:getZ())
+return other ~= nil and other:getRoom() == room
+```
+
+A door sits on the north or west edge of its square, so the square across it is one step north or one step west.
+
+2. **Going round the building never started.** It used the game's outline box for the building, and that box includes outdoor areas like a forecourt. Her goal read as "inside the building". Now the box is measured round the rooms.
+
+3. **Nothing stopped the loop.** She now remembers, for one walk, which place she left by which door. Leaving the same place by the same door twice means it led back, so it is struck off and something else is planned.
+
+4. **The box.** A crate in front of a window can be seen. Such a window is no longer planned at all.
+
+**The idea: check your stand-ins.** Three of the four were a stand-in that was nearly right: "the far side from her" for "the square across the edge", "the building's box" for "the rooms' box", "what the plan says" for "where she actually went". Each worked in the first house we tried. When something only fails in some buildings, look at what the code *assumes* is the same thing.
+
+**What went wrong on the way.** The first loop check counted a door as used when it was *planned*. A window she had tried, found shut and then chose to smash was "planned twice" and got struck off. It now counts only once she has stepped through.
+
+**Try it.** Send a survivor from inside a locked shop to the pavement out front. She should unlock the front door and walk out.
