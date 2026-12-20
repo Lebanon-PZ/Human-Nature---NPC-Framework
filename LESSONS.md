@@ -2657,3 +2657,26 @@ if not t.push and now - t.startAt >= Chase.TEST_PUSH_MS and t.startD - d < Chase
 **What went wrong.** The harness only ever had test zombies stand perfectly still or walk straight at the survivor, so a sideways shuffle was never tried. The new case moves the zombie a tile sideways, and it fails on the old code.
 
 **Try it.** Run all checks again. If the chase test's zombie dawdles, the console now shows "trying the route-finder push" after 4 seconds.
+
+## 105. One rule, one place: work the answer out, don't set it everywhere (backing away quietly, v0.1.100)
+
+**What we built.** A survivor who walks away from a zombie now creeps. Before, they left at an ordinary walk. A walk can be heard 7 tiles off, and they leave when a zombie is 7 tiles off, so the leaving itself called the zombie over. If the zombie does come for them they run, as before. On the way to a door or to someone they trust they still walk, because getting there matters more.
+
+**The idea: a fact that follows from other facts should be worked out, not stored by hand.** "Are they creeping?" is not its own decision. It follows from three things already known: are they fleeing, what pace are they at, and where are they headed. So one small function works it out, and it is called right after the pace is set:
+
+```lua
+local function creep(body, st)
+    local on = st.fleeing == true and (st.fleePace or 0) == 0 and st.fleeAlly == nil
+        and not (st.shelter ~= nil and st.shelter.stage == "going")
+    if on == (st.quiet == true) then return end
+    if on then st.quiet = true else st.quiet = nil end
+    st.quietUntil = nil
+    HN.tryOnce("flee.quiet", Body.setQuiet, body, on)
+end
+```
+
+The third line matters for speed: if the answer hasn't changed, nothing is sent to the game. The older code switched creeping on in one place and off in two others, and each new rule would have needed more of those. Now a new rule is one more `and` on the first line.
+
+**What went wrong.** Nothing broke, but thinking it through found a trap. A creep is slow, and "cornered" meant "under 1 tile gained in 3 seconds". A creeping survivor might have been called cornered every few seconds and sent zigzagging. So a creeping survivor is now cornered only under 0.4 tiles in 3 seconds. One older test said "seen again: no longer quiet"; under the new rule that is only true when they run, so the test now checks both cases.
+
+**Try it.** Stand a survivor outdoors with open ground in front of them and press "Creep test" in the test window (K). It makes one zombie 6 tiles in front of them and says PASS if they back away crouched. If it says NOT RUN because they ran, the zombie came for them at once: press again.

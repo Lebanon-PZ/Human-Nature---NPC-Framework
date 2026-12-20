@@ -1059,6 +1059,13 @@ RT.HIDE_S = 45
 RT.HIDE_MAP_S = 6
 local hide = nil
 local ally = nil        -- the running ally test (declared here: the hide test asks about it)
+-- The one-press tests added since (v0.1.100 on), by name: more.creep ... Declared here
+-- so the older tests can ask whether any test is running.
+local more = {}
+local function testBusy()
+    return escape ~= nil or hide ~= nil or ally ~= nil or more.creep ~= nil or more.stay ~= nil
+        or more.back ~= nil or more.out ~= nil
+end
 
 local function hideEnd(h, text)
     local n = removeZombies(h.made)
@@ -1164,7 +1171,7 @@ function RT.hideTest(player)
     if not needActive() then return end
     player = player or getSpecificPlayer(0)
     if player == nil then return end
-    if hide ~= nil or escape ~= nil or ally ~= nil then
+    if testBusy() then
         RT.say(player, "Hide test: a test is already running")
         return
     end
@@ -1272,7 +1279,7 @@ function RT.allyTest(player)
     if not needActive() then return end
     player = player or getSpecificPlayer(0)
     if player == nil then return end
-    if ally ~= nil or hide ~= nil or escape ~= nil then
+    if testBusy() then
         RT.say(player, "Ally test: a test is already running")
         return
     end
@@ -1293,6 +1300,119 @@ function RT.allyTest(player)
     HN.tryOnce("rt.allyLook", function() body:faceLocationF(player:getX(), player:getY()) end)
     RT.say(player, "Ally test: " .. name .. " trusts you for now; the answer comes in under " .. RT.ALLY_S .. " s")
     RT.after(2, allyGo)
+end
+
+-- Creep test (v0.1.100, brain-review.md gap 6; one press). The survivor nearest the
+-- player must stand outdoors with nothing to do. One real zombie is made
+-- RT.CREEP_DIST tiles in front of them (close enough to leave, too far to run from),
+-- turned to face away, and the survivor is turned to see it.
+-- PASS: they back away at a creep. NOT RUN: they ran (the zombie came at them at
+-- once, which is right, but not what this checks: press again). FAIL: they never
+-- left, or left at an ordinary walk. The zombie is removed at the end.
+-- Call rate: on command only; one check a second for at most RT.CREEP_S s.
+RT.CREEP_DIST = 6
+RT.CREEP_S = 8
+
+local function creepEnd(c, text)
+    local n = removeZombies(c.made)
+    more.creep = nil
+    RT.say(c.player, text)
+    HN.log("creep test: removed " .. n .. " test zombie(s)")
+end
+
+local function creepStep()
+    local c = more.creep
+    if c == nil then return end
+    local body = RT.bodies[c.id]
+    if body == nil then
+        creepEnd(c, "CREEP TEST NOT RUN: " .. c.name .. "'s body went away")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local t = (getTimestampMs() - c.start) / 1000
+    local pace = st.fleePace or 0
+    if st.fleeing then c.fled = true end
+    if st.fleeing and pace == 0 and st.quiet == true and body:getVariableBoolean(Body.SNEAK_VAR) == true then
+        local z = c.made[1]
+        local d = math.sqrt(HN.dist2(body:getX(), body:getY(), z:getX(), z:getY()))
+        creepEnd(c, "CREEP TEST PASS: " .. c.name .. " backs away from the zombie at a creep (it is " .. HN.round(d) .. " tiles off)")
+        return
+    end
+    if st.fleeing and pace >= 1 then
+        creepEnd(c, "CREEP TEST NOT RUN: " .. c.name .. " ran: the zombie came at them or stood too close. Press again")
+        return
+    end
+    if t < RT.CREEP_S then
+        RT.after(1, creepStep)
+        return
+    end
+    if c.fled then
+        creepEnd(c, "CREEP TEST FAIL: " .. c.name .. " left at an ordinary walk, not a creep")
+    else
+        creepEnd(c, "CREEP TEST FAIL: " .. c.name .. " never left (did they see it? The flee test says why)")
+    end
+end
+
+function RT.creepTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Creep test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Creep test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    local here = body:getCurrentSquare()
+    if here == nil or here:getRoom() ~= nil then
+        RT.say(player, "Creep test NOT RUN: " .. name .. " is indoors. Send them outside first")
+        return
+    end
+    if rec.goalX ~= nil or st.fleeing then
+        RT.say(player, "Creep test NOT RUN: " .. name .. " is busy (walking or fleeing). Wait until they stand still")
+        return
+    end
+    -- the spot RT.CREEP_DIST tiles straight in front of them
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local fx = body:getDotWithForwardDirection(bx + 1, by)
+    local fy = body:getDotWithForwardDirection(bx, by + 1)
+    local len = math.sqrt(fx * fx + fy * fy)
+    if len < 0.01 then fx, fy, len = 0, 1, 1 end
+    fx, fy = fx / len, fy / len
+    local cx, cy = math.floor(bx + fx * RT.CREEP_DIST), math.floor(by + fy * RT.CREEP_DIST)
+    local sq = getCell():getGridSquare(cx, cy, bz)
+    if sq == nil or not sq:isFree(false) or sq:getRoom() ~= nil then
+        RT.say(player, "Creep test NOT RUN: no open ground " .. RT.CREEP_DIST .. " tiles in front of " .. name .. ". Send them a few tiles toward open ground first")
+        return
+    end
+    local z = HN.tryOnce("rt.creepZombie", function()
+        return createZombie(cx + 0.5, cy + 0.5, bz, nil, 0, IsoDirections.S)
+    end)
+    if z == nil then
+        RT.say(player, "Creep test NOT RUN: the zombie could not be made")
+        return
+    end
+    local made = { z }
+    if body:CanSee(z) ~= true then
+        removeZombies(made)
+        RT.say(player, "Creep test NOT RUN: something stands between " .. name .. " and the spot " .. RT.CREEP_DIST .. " tiles in front of them")
+        return
+    end
+    -- the zombie looks away from them; they look at it, and look now
+    HN.tryOnce("rt.creepTurn", function() z:faceLocationF(cx + 0.5 + fx * 10, cy + 0.5 + fy * 10) end)
+    HN.tryOnce("rt.creepFace", function() body:faceLocationF(cx + 0.5, cy + 0.5) end)
+    st.zLookAt = HN.now()
+    more.creep = { id = id, name = name, player = player, made = made, start = getTimestampMs(), fled = false }
+    RT.say(player, "Creep test: a zombie " .. RT.CREEP_DIST .. " tiles in front of " .. name .. "; the answer comes in under " .. RT.CREEP_S .. " s")
+    HN.log("CREEP TEST: made a zombie at " .. cx .. "," .. cy .. ", " .. RT.CREEP_DIST .. " tiles in front of " .. name ..
+        ", facing away; watching for at most " .. RT.CREEP_S .. " s")
+    RT.after(1, creepStep)
 end
 
 -- Make one real, hostile zombie on a chosen tile (on command only; for testing what
@@ -1768,6 +1888,7 @@ Walk.someoneBehind = function(body, rec, st, nx, ny, z)
 end
 HN.hideTest = function() RT.hideTest(getSpecificPlayer(0)) end
 HN.allyTest = function() RT.allyTest(getSpecificPlayer(0)) end
+HN.creepTest = function() RT.creepTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
 HN.zombieTest = function() RT.zombieSelfTest(getSpecificPlayer(0)) end

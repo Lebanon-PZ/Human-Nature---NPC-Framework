@@ -8377,10 +8377,14 @@ local function section40()
     H.expect(c.fleePace == 0 and V.HNRun == false and c.quiet == true and V[HN.Body.SNEAK_VAR] == true, "at a walk at once, and creeping")
     pass(c, C, T + 106000, {})
     H.expect(H.count("has lost sight") == 1 and c.quiet == true, "still quiet, not said again")
-    -- seen again: the quiet walk ends and the pace may come back up
+    -- seen again, 6.5 tiles off: not "lost" any more. (v0.1.100) At a walk they still
+    -- creep; seen close by they run, and that ends the quiet walk
     sightBlocked = false
     pass(c, C, T + 107000, { { 50.5, 44 } })
-    H.expect(c.fleeLost == nil and c.quiet ~= true and V[HN.Body.SNEAK_VAR] == false, "a zombie seen again: no longer quiet")
+    H.expect(c.fleeLost == nil and c.quiet == true and V[HN.Body.SNEAK_VAR] == true, "a zombie seen again 6.5 tiles off: no longer lost, still creeping (they walk)")
+    st(zl).y = 47
+    pass(c, C, T + 108000, { { 50.5, 47 } })
+    H.expect(c.fleePace >= 1 and c.quiet ~= true and V[HN.Body.SNEAK_VAR] == false, "seen again 3.5 tiles off: they run, no longer quiet")
     -- last seen close by: unseen for 5 s, but it may be right round the corner
     clearZombies()
     makeZombie(50.5, 47.5, 0)
@@ -9187,6 +9191,199 @@ end
 do
     local ok44, err44 = pcall(section44)
     H.expect(ok44, "section 44 ran to the end (" .. tostring(err44) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 45. Backing away quietly (v0.1.100, brain-review.md gap 6): leaving at a walk they
+-- creep; a run ends it; not on the way to a door or to a person; a creeping survivor
+-- is not "cornered" just for being slow; the one-press creep test
+---------------------------------------------------------------------------
+local function section45()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    worldHours = 7.5
+    placePlayer(850.5, 830.5)
+    HN = startSession()
+    local F = HN.Flee
+    H.expect(F.STUCK_MOVE_QUIET == 0.4 and F.STUCK_MOVE == 1, "backing away quietly: the module has it")
+    if F.STUCK_MOVE_QUIET == nil then return end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 850, 850, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    st(body).fwd = { 0, 1 }
+    local V = st(body).vars
+    local SNEAK = HN.Body.SNEAK_VAR
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    local T = 6000000
+    local function pass(state, who, t, known)
+        for _, z in ipairs(known) do F.remember(state, t, z[1], z[2]) end
+        F.scan(); F.update(body, who, state, t)
+    end
+
+    -- a zombie 6 tiles off, standing: they leave at a walk, and creep
+    local z1 = makeZombie(850.5, 844.5, 0)
+    local a = { zRoundAt = math.huge }
+    local A = { id = "ca", first = "Amy", last = "Creeps" }
+    pass(a, A, T, { { 850.5, 844.5 } })
+    H.expect(a.fleeing == true and (a.fleePace or 0) == 0, "a zombie 6 tiles off: they leave at a walk")
+    H.expect(a.quiet == true and V[SNEAK] == true, "and that walk is a creep")
+    -- their footsteps are a creep's (2 tiles), not a walk's (7): that is the point
+    local realHook, kinds = HN.Sound.stepHook, {}
+    HN.Sound.stepHook = function(_, _, _, kind) kinds[#kinds + 1] = tostring(kind) end
+    a.nAt, a.nX, a.nY = nil, nil, nil
+    HN.Sound.steps(body, A, a, T)
+    st(body).y = 851.5
+    HN.Sound.steps(body, A, a, T + 2000)
+    HN.Sound.stepHook = realHook
+    st(body).y = 850.5
+    H.expect(kinds[#kinds] == "sneak", "their footsteps count as creeping, not walking (" .. tostring(kinds[#kinds]) .. ")")
+    -- it comes close: they run, and a run is never a creep
+    st(z1).y = 846.5
+    pass(a, A, T + 1000, { { 850.5, 846.5 } })
+    H.expect(a.fleePace == 1 and V.HNRun == true and a.quiet ~= true and V[SNEAK] == false, "4 tiles off: they run, not creeping")
+    -- it drops back: the run eases off to a walk, and the walk is a creep again
+    st(z1).y = 840.5
+    for i = 2, 9 do pass(a, A, T + i * 1000, { { 850.5, 840.5 } }) end
+    H.expect(a.fleeing == true and a.fleePace == 0 and a.quiet == true and V[SNEAK] == true, "it drops back to 10 tiles: a walk again, creeping again")
+    -- calm: the creep ends with the fleeing
+    clearZombies()
+    sightBlocked = true
+    for i = 10, 50 do pass(a, A, T + i * 1000, {}) end
+    sightBlocked = false
+    H.expect(a.fleeing == false and a.quiet ~= true and V[SNEAK] == false, "calm: an ordinary walk again")
+
+    -- on the way to a door, or to someone they trust: an ordinary walk (getting there
+    -- matters more); with neither, the same moment is a creep
+    makeZombie(850.5, 844.5, 0)
+    local known = { { 850.5, 844.5 } }
+    local t2 = T + 200000
+    local b = { zRoundAt = math.huge, fleeing = true, fleeAt = t2,
+                shelter = { stage = "going", at = t2, ox = 850, oy = 856, ix = 850, iy = 857 } }
+    local B = { id = "cb", first = "Bo", last = "Door", goalX = 850, goalY = 857, goalZ = 0 }
+    pass(b, B, t2, known)
+    H.expect(b.shelter ~= nil and b.quiet ~= true, "walking to a door to hide behind: not creeping")
+    local c = { zRoundAt = math.huge, fleeing = true, fleeAt = t2, fleeAlly = "you" }
+    local C = { id = "cc", first = "Cy", last = "Friend", goalX = 850, goalY = 857, goalZ = 0 }
+    pass(c, C, t2, known)
+    H.expect(c.quiet ~= true, "walking to someone they trust: not creeping")
+    local d = { zRoundAt = math.huge, fleeing = true, fleeAt = t2 }
+    local D = { id = "cd", first = "Di", last = "Alone", goalX = 850, goalY = 857, goalZ = 0 }
+    pass(d, D, t2, known)
+    H.expect(d.quiet == true and V[SNEAK] == true, "walking to open ground: creeping")
+
+    -- cornered: a creep is slow, so half a tile in 3 s is still getting somewhere;
+    -- a fifth of a tile is not. An ordinary walker is cornered at half a tile
+    clearZombies()
+    makeZombie(850.5, 845.7, 0) -- 4.8 tiles: inside the leave distance, outside the run distance
+    known = { { 850.5, 845.7 } }
+    local t3 = T + 300000
+    local e = { zRoundAt = math.huge, fleeing = true, fleeAt = t3 }
+    local E = { id = "ce", first = "Eve", last = "Slow", goalX = 850, goalY = 862, goalZ = 0 }
+    st(body).x, st(body).y = 850.5, 850.5
+    H.clear()
+    pass(e, E, t3, known)
+    H.expect(e.quiet == true and (e.fleePace or 0) == 0, "(creeping, a zombie 4.8 tiles off)")
+    st(body).x = 851.0
+    pass(e, E, t3 + 3100, known)
+    H.expect(not H.logged("Eve Slow is cornered"), "creeping, half a tile in 3 s: not cornered")
+    st(body).x = 851.2
+    pass(e, E, t3 + 6200, known)
+    H.expect(H.logged("Eve Slow is cornered and tries another way"), "creeping, a fifth of a tile in 3 s: cornered")
+    local g = { zRoundAt = math.huge, fleeing = true, fleeAt = t3, fleeAlly = "you" }
+    local G = { id = "cg", first = "Gil", last = "Walker", goalX = 850, goalY = 862, goalZ = 0 }
+    st(body).x = 850.5
+    H.clear()
+    pass(g, G, t3, known)
+    g.fleeAlly = "you"
+    st(body).x = 851.0
+    pass(g, G, t3 + 3100, known)
+    H.expect(H.logged("Gil Walker is cornered and tries another way"), "an ordinary walker, half a tile in 3 s: cornered, as before")
+    st(body).x = 850.5
+
+    -- the one-press creep test
+    clearZombies()
+    local RT = HN.RT
+    local function fresh()
+        clearZombies()
+        RT.walk[rec.id] = nil
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        st(body).x, st(body).y = 850.5, 850.5
+        st(body).fwd = { 0, 1 }
+        st(body).vars[SNEAK] = false
+        H.clear()
+    end
+    fresh()
+    rooms[key(850, 850)] = "rc"
+    RT.creepTest(H.player)
+    rooms[key(850, 850)] = nil
+    H.expect(H.logged("Creep test NOT RUN: .* is indoors"), "indoors: not run, and says why")
+    fresh()
+    rec.goalX, rec.goalY, rec.goalZ = 850, 870, 0
+    RT.creepTest(H.player)
+    H.expect(H.logged("Creep test NOT RUN: .* is busy"), "walking somewhere: not run, and says why")
+    fresh()
+    solids[key(850, 856, 0)] = true
+    RT.creepTest(H.player)
+    solids[key(850, 856, 0)] = nil
+    H.expect(H.logged("Creep test NOT RUN: no open ground 6 tiles in front"), "no free ground 6 tiles in front: not run")
+    fresh()
+    sightBlocked = true
+    RT.creepTest(H.player)
+    sightBlocked = false
+    H.expect(H.logged("Creep test NOT RUN: something stands between") and #zombieList == 1, "a wall in between: not run, and the zombie is taken away again")
+    -- the real thing
+    fresh()
+    RT.creepTest(H.player)
+    RT.creepTest(H.player)
+    H.expect(H.logged("CREEP TEST: made a zombie at 850,856, 6 tiles in front of") and #zombieList == 2, "one zombie, 6 tiles in front of them")
+    H.expect(H.logged("Creep test: a test is already running"), "a second press while it runs: already running")
+    seconds(4)
+    H.expect(H.logged("CREEP TEST PASS: .* backs away from the zombie at a creep"), "they back away creeping: PASS")
+    local left = 0
+    for _, z in ipairs(zombieList) do if not st(z).vars.HumanNature and st(z).inWorld then left = left + 1 end end
+    H.expect(left == 0, "the test zombie is removed")
+    -- the body is asked, not the survivor's own note: a creep that never reached the body is a FAIL
+    seconds(40)
+    fresh()
+    local realQuiet = HN.Body.setQuiet
+    HN.Body.setQuiet = function() end
+    RT.creepTest(H.player)
+    seconds(12)
+    HN.Body.setQuiet = realQuiet
+    H.expect(H.logged("CREEP TEST FAIL: .* left at an ordinary walk, not a creep"), "the creep never reached the body: FAIL")
+    -- they ran: not what this checks
+    seconds(40)
+    fresh()
+    local realRun = F.RUN_DIST
+    F.RUN_DIST = 7
+    RT.creepTest(H.player)
+    seconds(4)
+    F.RUN_DIST = realRun
+    H.expect(H.logged("CREEP TEST NOT RUN: .* ran"), "they ran from it: NOT RUN, press again")
+    -- they never saw it
+    seconds(40)
+    fresh()
+    RT.creepTest(H.player)
+    sightBlocked = true
+    seconds(12)
+    sightBlocked = false
+    H.expect(H.logged("CREEP TEST FAIL: .* never left"), "they never saw it: FAIL, never left")
+    clearZombies()
+    HN.removeAll()
+end
+do
+    local ok45, err45 = pcall(section45)
+    H.expect(ok45, "section 45 ran to the end (" .. tostring(err45) .. ")")
 end
 
 H.done()

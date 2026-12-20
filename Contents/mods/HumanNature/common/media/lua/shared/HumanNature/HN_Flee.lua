@@ -49,6 +49,13 @@
 --    asks for) and Flee.maxPace (the fastest they can keep up: since v0.1.70 their
 --    breath, HN_Breath.lua: no sprint from High Exertion, a walk from Excessive
 --    Exertion, and slower at once when it runs out on the way).
+--  * Backing away quietly (v0.1.100, brain-review.md gap 6): leaving at a walk, they
+--    creep (the quiet walk). An ordinary walk carries 7 tiles and they leave at 7, so
+--    the leaving itself called the zombie over. They can't know if it has noticed
+--    them; "followed" above is how they find out, and then they run. Not on the way
+--    to a door or to a person (there they walk: getting there matters more). One
+--    compare a pass while fleeing; 1 engine call when it changes. A creeping survivor
+--    is slow, so "cornered" asks less of them: Flee.STUCK_MOVE_QUIET tiles in 3 s.
 --  * Jumped from behind: a zombie first felt within 3 tiles means a sprint at once.
 --  * Sprinting starts a new flee spot at once if the last one is over a second old,
 --    so they don't keep heading for a spot the zombie has cut off.
@@ -186,6 +193,7 @@ Flee.PACE_DOWN_MS = 2000  -- a slower pace must be right for this long before ea
 Flee.SPRINT_REPLAN_MS = 1000 -- starting to sprint: new flee spot if the last is this old
 Flee.STUCK_MS = 3000      -- fleeing and ...
 Flee.STUCK_MOVE = 1       -- ... not this many tiles further in that time = cornered
+Flee.STUCK_MOVE_QUIET = 0.4 -- ... and this many while creeping (v0.1.100: a creep is slow)
 -- Where to run (v0.1.88, flee-plan.md stage 1). Ours, not the game's: it has no such rule.
 Flee.BLOCK_MS = 8000      -- a direction they were cornered in is left out this long
 Flee.AVOID_R = 20         -- known zombies this close count when weighing a spot
@@ -638,9 +646,23 @@ local function cornered(body, st, now, x, y)
     if now - st.fleePAt < Flee.STUCK_MS then return false end
     local moved2 = HN.dist2(x, y, st.fleePX, st.fleePY)
     st.fleePX, st.fleePY, st.fleePAt = x, y, now
-    if moved2 >= Flee.STUCK_MOVE * Flee.STUCK_MOVE then return false end
+    local need = Flee.STUCK_MOVE
+    if st.quiet then need = Flee.STUCK_MOVE_QUIET end
+    if moved2 >= need * need then return false end
     local state = body:getCurrentStateName()
     return state == "PathFindState" or state == "ZombieIdleState"
+end
+
+-- (v0.1.100) Fleeing at a walk, they creep; at a run or a sprint they don't. Not on
+-- the way to a door or to a person. Call it after the pace is set. Plain compares;
+-- 1 engine call only when it changes.
+local function creep(body, st)
+    local on = st.fleeing == true and (st.fleePace or 0) == 0 and st.fleeAlly == nil
+        and not (st.shelter ~= nil and st.shelter.stage == "going")
+    if on == (st.quiet == true) then return end
+    if on then st.quiet = true else st.quiet = nil end
+    st.quietUntil = nil
+    HN.tryOnce("flee.quiet", Body.setQuiet, body, on)
 end
 
 -- Stopped after getting away: turn to face the freshest known spot, once per stop.
@@ -1141,11 +1163,9 @@ function Flee.update(body, rec, st, now)
             HN.log(Store.fullName(rec) .. " has lost sight of the zombies and goes quiet")
         end
     elseif st.fleeLost ~= nil then
+        -- (v0.1.100: whether they still creep is creep()'s call, from the pace: at a
+        -- walk they do, at a run they don't)
         st.fleeLost = nil
-        if st.quiet then
-            st.quiet, st.quietUntil = nil, nil
-            HN.tryOnce("flee.quiet", Body.setQuiet, body, false)
-        end
         HN.dlog(Store.fullName(rec) .. " sees a zombie again")
     end
     -- (v0.1.93) a hiding place in hand: it decides where they go, not a flee spot
@@ -1154,6 +1174,7 @@ function Flee.update(body, rec, st, now)
     if n > 0 then
         st.calmSince = nil
         local up = pace(body, rec, st, now, want)
+        creep(body, st)
         if hiding then return end
         if st.fleeing and rec.goalX ~= nil then
             local age = now - (st.fleeAt or 0)
@@ -1221,6 +1242,7 @@ function Flee.update(body, rec, st, now)
         st.fleeing = true
         st.fleeAt = now
         st.zFaced = nil
+        creep(body, st) -- (v0.1.100) leaving at a walk: quietly
         Walk.go(body, rec, st, fx, fy, z, nil, nil, "flee")
         return
     end
@@ -1232,6 +1254,7 @@ function Flee.update(body, rec, st, now)
     end
     if rec.goalX == nil and not st.zFaced then lookBack(body, st, now, x, y) end
     pace(body, rec, st, now, want) -- eases off step by step as they get clear
+    creep(body, st)
     if near > 0 then
         st.calmSince = nil
         return
