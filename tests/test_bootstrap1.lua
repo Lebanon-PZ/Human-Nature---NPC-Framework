@@ -1782,6 +1782,53 @@ do
     H.expect(H.logged("plans a way with 1 stop: window 805,802") and HN.RT.walkState(id).cross ~= nil and HN.RT.walkState(id).cross.smash == true
         and H.count("plans a way with 1 stop: door 800,801") == 0, "nothing else is left: the window she knows won't open is smashed")
     HN.Walk.go(bM, recM, HN.RT.walkState(id), 802, 801, 0) -- (stop)
+    -- (v0.1.83, Joe's log) Outside the locked front door, the back door is on the far
+    -- side of the house. She walks round by the corners to it; the plan is not made
+    -- again at each corner, and no window is broken.
+    unset(805, 802, 806, 802)
+    local frontD = makeDoor(805, 801, 806, 801, true)
+    recM.shut = nil
+    RM.reset()
+    RM.request(square(801, 801)); ticks(15)
+    local function toBackDoor()
+        HN.RT.walk[id] = nil
+        backD.open = false
+        recM.shut = nil
+        st(bM).x, st(bM).y = 808.5, 801.5
+        H.clear()
+        HN.Walk.go(bM, recM, HN.RT.walkState(id), 802, 802, 0)
+        st(bM).x, st(bM).y = 806.5, 801.5; ticks(15)
+    end
+    toBackDoor()
+    H.expect(H.logged("can't open the door at 805,801: locked") and H.logged("plans a way with 1 stop: door 800,801")
+        and recM.viaX == 799 and recM.viaY == 801, "(set-up: front door locked, the back door is planned)")
+    H.expect(H.logged("goes round the building by 806,799") and st(bM).path[1] == 806 and st(bM).path[2] == 799,
+        "the back door is on the far side: she heads for the nearest corner first, not through the house")
+    H.clear()
+    st(bM).x, st(bM).y = 806.5, 800.05; ticks(15)
+    H.expect(not H.logged("goes round") and st(bM).path[1] == 806 and st(bM).path[2] == 799,
+        "half a step short of the corner is not the corner: she keeps walking to it")
+    st(bM).x, st(bM).y = 806.5, 799.5; ticks(15)
+    H.expect(H.logged("goes round the building by 799,799") and st(bM).path[1] == 799 and st(bM).path[2] == 799
+        and recM.viaX == 799 and recM.viaY == 801 and not H.logged("plans a way"), "at the corner: on to the next one, the plan left as it was")
+    st(bM).x, st(bM).y = 799.5, 799.5; ticks(15)
+    H.expect(HN.RT.walkState(id).detour == nil and st(bM).path[1] == 799 and st(bM).path[2] == 801, "round the house: now straight to the back door")
+    st(bM).x, st(bM).y = 799.5, 801.5; ticks(15)
+    st(bM).x, st(bM).y = 800.5, 801.5; ticks(15)
+    st(bM).x, st(bM).y = 802.5, 802.5; ticks(15)
+    H.expect(backD.open and H.logged("arrived at 802,802") and not H.logged("can't reach") and not H.logged("smashing") and H.logged("windows smashed: 0") and not H.logged("is stuck"),
+        "in by the back door: nothing written off, nothing smashed")
+    -- stuck on the way to a corner: no more corners on this walk
+    backD.open = false
+    toBackDoor()
+    st(bM).path = nil
+    H.clear()
+    seconds(2)
+    H.expect(H.logged("can't get round the building that way; walking straight") and HN.RT.walkState(id).detour == nil
+        and HN.RT.walkState(id).noRound == true, "stuck on the way to a corner: the corners are given up for this walk")
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 808, 801, 0) -- (stop)
+    unset(805, 801, 806, 801)
+    recM.shut = nil
     -- something solid in front of a window: seen, and not planned through
     local sideW = makeWindow(805, 800, 806, 800, false)
     RM.reset()

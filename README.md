@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.82)
+# Human Nature: Bootstrap 2 (v0.1.83)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -51,7 +51,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.82`
+- Loaded: `[HumanNature] loaded v0.1.83`
+- Round to the back door (v0.1.83): a survivor standing outside whose next door or window is on the far side of the building walks to it by the building's corners (`goes round the building by x,y`), as they already did for a goal that is outside. The plan is not made again at the corners. Stuck on the way to a corner: `can't get round the building that way; walking straight`.
 - The shop loop (v0.1.82), four fixes from one console log: (1) a survivor indoors now unlocks a locked front door, also when the door stands on the outside square, as most front doors do; (2) walking round a building uses the box round its rooms, not the game's outline that includes a forecourt, so a goal out front no longer cancels it; (3) a door or window already stepped through from the same place on this walk is not taken again (`has been through the door at x,y already and ended up back here; looking for another way`); (4) a door or window with something solid on either side (a crate, a counter) is not planned through.
 - Door memory like a person's (v0.1.81): a door or window that didn't open is remembered for a game day (it was an hour). A remembered door that is seen standing open, or that the survivor opens themselves, is forgotten at once. A door that stays locked even from the room side is remembered as not opening at all. The test window's "Show them" line now shows each survivor's nerve, for example `nerve 30 (panics x1.2)`.
 - Windows that won't open are found out at the sill (v0.1.80): a window locked for good is planned like any other shut window. At it the survivor tries it (`tries the window at x,y: it won't open`), remembers that for one game hour, and looks for another way on the spot. Smashing is only ever chosen for a window they have already tried, and still only when nothing else is left.

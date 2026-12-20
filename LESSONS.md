@@ -2306,3 +2306,34 @@ A door sits on the north or west edge of its square, so the square across it is 
 **What went wrong on the way.** The first loop check counted a door as used when it was *planned*. A window she had tried, found shut and then chose to smash was "planned twice" and got struck off. It now counts only once she has stepped through.
 
 **Try it.** Send a survivor from inside a locked shop to the pavement out front. She should unlock the front door and walk out.
+
+## 88. Use the tool you already have (v0.1.83)
+
+**What happened.** Sent back into the shop, Faye found the front door locked and planned for the back door. Then she stood still, wrote the back door off, and broke a window. The game's route to the back door ran straight through the locked front door.
+
+**Why.** "Walk round the building" (lesson 83) only ran when the *goal* was outside. A door on the far side of the building is the same problem, but the code never asked.
+
+**The fix reuses two things we already had:**
+
+- the corner finder from lesson 83, now a helper that takes any spot to head for, not only the goal;
+- the *detour* from the fence lesson (52): a stop on the way that leaves the plan alone.
+
+```lua
+st.detour = { ax = cx, ay = cy, bx = cx, by = cy, z = z, n = 2, round = true }
+```
+
+That one line says "first go to this corner". The plan still says "back door". When she reaches the corner the same question is asked again from there.
+
+**The idea: a helper that takes its target as an argument.** The old function read the goal itself (`rec.goalX`). Pulling that out so the caller passes the spot in made it usable for a second job with no copy of the code.
+
+**What went wrong.** The first run did nothing at all. The helper was written further down the file than the code that calls it, and in Lua a `local function` doesn't exist above the line where it is written, so the call found nothing. The fix is to announce the name early and fill it in later:
+
+```lua
+local roundVia -- defined with the round-a-building code
+...
+function roundVia(body, rec, st) ... end
+```
+
+Our safety net (`HN.tryOnce`) caught the error, logged one line and switched that piece off instead of breaking the walk. The test noticed because she never went round.
+
+**Try it.** Lock a house's front door, stand a survivor in front of it and send them inside. They rattle the door, then walk round the outside to the back door.

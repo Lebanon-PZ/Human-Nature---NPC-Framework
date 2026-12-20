@@ -313,6 +313,7 @@ local function resetProgress(st)
 end
 
 local cancelSmash -- defined with the window smash code below
+local roundVia -- defined with the round-a-building code, above Walk.planHop
 local crossingOpen -- defined above the stuck info
 
 -- Goal on another floor and no via point yet: head for the stairs first.
@@ -357,6 +358,7 @@ function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
     st.again = nil
     st.round, st.noRound = nil, nil
     st.from, st.replanning, st.leaving, st.leavingFrom = nil, nil, nil, nil
+    st.nearX, st.nearY = nil, nil
     st.lastX = body:getX()
     st.lastY = body:getY()
     HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
@@ -831,9 +833,15 @@ function Walk.step(body, rec, st)
         local d = st.detour
         local tx, ty = d.ax, d.ay
         if d.n == 2 then tx, ty = d.bx, d.by end
-        if HN.dist2(body:getX(), body:getY(), tx + 0.5, ty + 0.5) <= Walk.DETOUR_D2 then
+        local at = HN.dist2(body:getX(), body:getY(), tx + 0.5, ty + 0.5) <= Walk.DETOUR_D2
+        -- (a building's corner counts only when standing on its square: from a step
+        -- short of it the line to the next corner still clips the building)
+        if d.round then at = math.floor(body:getX()) == tx and math.floor(body:getY()) == ty end
+        if at then
             if d.n == 1 then d.n = 2 else st.detour = nil end
             st.fenceAt = HN.now() + Walk.FENCE_AGAIN_MS
+            -- round a building: the next corner, or on to the door
+            if d.round then HN.tryOnce("walk.roundVia", roundVia, body, rec, st) end
             HN.tryOnce("walk.path", issuePath, body, rec, st)
         end
         return "walking"
@@ -853,6 +861,7 @@ function Walk.step(body, rec, st)
         end
         if there and math.floor(body:getZ()) == (rec.viaZ or rec.goalZ) then
             HN.dlog(Store.fullName(rec) .. " reached the way through at " .. rec.viaX .. "," .. rec.viaY)
+            st.nearX, st.nearY = nil, nil
             local vx, vy, vz = rec.viaX, rec.viaY, rec.viaZ or rec.goalZ
             rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil
             local cross = st.cross
@@ -986,6 +995,11 @@ function Walk.progress(body, rec, st)
     end
     HN.log(Store.fullName(rec) .. " is stuck, retry " .. st.retries .. " (" .. stuckInfo(body, rec) .. ")")
     Move.event(rec, st, "stuck")
+    if st.detour ~= nil and st.detour.round then
+        -- stuck on the way to a building's corner: no more corners on this walk
+        st.noRound = true
+        HN.log(Store.fullName(rec) .. " can't get round the building that way; walking straight")
+    end
     st.detour = nil -- stuck walking round a fence: climb it after all
     -- v0.1.49 (Joe's log): a survivor hopped a fence on the way to a door, stood a
     -- moment afterward, and that one stall was read as "the door can't be reached": the
@@ -1370,13 +1384,14 @@ local function openGround(cell, x, y, z)
     return sq ~= nil and sq:getRoom() == nil and sq:isFree(false)
 end
 
-function Walk.planRound(body, rec, st)
-    if st.noRound then return false end
+-- The first corner on the way round to (gx, gy), or nil when nothing is in the way or
+-- the corners are no help. Returns the corner's x, y and the floor.
+local function roundCorner(body, rec, st, gx, gy)
+    if st.noRound then return nil end
     local bx, by, z = body:getX(), body:getY(), math.floor(body:getZ())
-    local gx, gy = rec.goalX + 0.5, rec.goalY + 0.5
     local dx, dy = gx - bx, gy - by
     local d = math.sqrt(dx * dx + dy * dy)
-    if d < Walk.ROUND_MIN then return false end
+    if d < Walk.ROUND_MIN then return nil end
     local cell = getCell()
     local n = math.floor(d / Walk.ROUND_STEP)
     if n > Walk.ROUND_SAMPLES then n = Walk.ROUND_SAMPLES end
@@ -1389,7 +1404,7 @@ function Walk.planRound(body, rec, st)
             break
         end
     end
-    if def == nil then return false end
+    if def == nil then return nil end
     local x0, y0, x2, y2 = def:getX(), def:getY(), def:getX2(), def:getY2()
     -- (v0.1.82, Joe's log: she came out of a shop's back door, nothing was said about
     -- going round, and she walked back in) The building's own box also covers its
@@ -1401,11 +1416,11 @@ function Walk.planRound(body, rec, st)
     -- standing or heading inside the box: its corners are no help
     if (bx >= x0 and bx < x2 and by >= y0 and by < y2) or (gx >= x0 and gx < x2 and gy >= y0 and gy < y2) then
         HN.dlog(Store.fullName(rec) .. " can't go round the building by its corners (inside its outline)")
-        return false
+        return nil
     end
     local e = 0.05
     local hx0, hy0, hx2, hy2 = x0 + e, y0 + e, x2 - e, y2 - e
-    if not hitsBox(bx, by, gx, gy, hx0, hy0, hx2, hy2) then return false end
+    if not hitsBox(bx, by, gx, gy, hx0, hy0, hx2, hy2) then return nil end
     -- corner spots, clockwise from the north-west: 1 NW, 2 NE, 3 SE, 4 SW
     for c = 1, 4 do
         local sx, sy = -1, -1
@@ -1451,15 +1466,51 @@ function Walk.planRound(body, rec, st)
     end
     if bc == nil then
         HN.dlog(Store.fullName(rec) .. " can't go round the building by its corners (no corner in reach)")
-        return false
+        return nil
     end
-    rec.viaX, rec.viaY, rec.viaZ = rX[bc], rY[bc], z
+    return rX[bc], rY[bc], z
+end
+
+-- Both ends outside and the goal itself is the target: the corner becomes the next stop.
+function Walk.planRound(body, rec, st)
+    local cx, cy, z = roundCorner(body, rec, st, rec.goalX + 0.5, rec.goalY + 0.5)
+    if cx == nil then return false end
+    rec.viaX, rec.viaY, rec.viaZ = cx, cy, z
     st.cross = nil
     st.farLeg = true   -- "there" means standing on the corner square, not within a tile
     st.planned = true  -- so the next stop is asked for on reaching it
     st.round = true
     st.leaving, st.leavingFrom = nil, nil
-    HN.log(Store.fullName(rec) .. " goes round the building by " .. rX[bc] .. "," .. rY[bc])
+    st.nearX, st.nearY = nil, nil
+    HN.log(Store.fullName(rec) .. " goes round the building by " .. cx .. "," .. cy)
+    return true
+end
+
+-- (v0.1.83, Joe's log) Sent back into the shop, she found the front door locked and
+-- planned for the back door. The game's route to the back door ran straight through the
+-- locked front door (a zombie body's route goes through any door a zombie could bang
+-- on), so she stood there, the back door was written off as out of reach, and she broke
+-- a window. Going round a building only covered a goal that is outside; the walk to
+-- the outside of a door on the far side is the same problem.
+-- Now, when she stands outside and the door or window she is heading for is reached
+-- from outside, the same corners are used. Here they ride on the detour that fences
+-- use (st.detour): a stop on the way that leaves the plan as it is, so nothing is
+-- planned again at each corner. On reaching a corner the question is asked again from
+-- there. Stuck on the way to a corner: no more corners on this walk (Walk.progress).
+-- Call rate: when a stop is planned and at each corner reached, only standing outside
+-- with an outside stop: the same line of squares and 4 corners as planRound.
+function roundVia(body, rec, st)
+    if st.nearX == nil or st.noRound or st.detour ~= nil then return false end
+    local bsq = body:getCurrentSquare()
+    if bsq == nil or bsq:getBuilding() ~= nil then return false end
+    local z = math.floor(body:getZ())
+    local nsq = getCell():getGridSquare(st.nearX, st.nearY, z)
+    if nsq == nil or nsq:getBuilding() ~= nil then return false end
+    local cx, cy = roundCorner(body, rec, st, st.nearX + 0.5, st.nearY + 0.5)
+    if cx == nil then return false end
+    -- one point (n = 2 reads bx, by), reached only when standing on that square
+    st.detour = { ax = cx, ay = cy, bx = cx, by = cy, z = z, n = 2, round = true }
+    HN.log(Store.fullName(rec) .. " goes round the building by " .. cx .. "," .. cy)
     return true
 end
 
@@ -1568,11 +1619,13 @@ function Walk.planHop(body, rec, st, queue)
     st.used[obj] = (st.used[obj] or 0) + 1
     st.lastCross = obj
     st.planned = true
+    st.nearX, st.nearY = nx, ny -- (the side it is reached from: roundVia)
     if text ~= nil then
         local stops = " stops: "
         if hops == 1 then stops = " stop: " end
         HN.log(Store.fullName(rec) .. " plans a way with " .. hops .. stops .. text)
     end
+    HN.tryOnce("walk.roundVia", roundVia, body, rec, st)
     return true
 end
 
@@ -1612,6 +1665,7 @@ function Walk.pickWayThrough(body, rec, st)
         return false
     end
     rec.viaX, rec.viaY, rec.viaZ = nx, ny, math.floor(body:getZ())
+    st.nearX, st.nearY = nil, nil
     st.cross = { x = fx, y = fy, kind = kind, obj = obj, smash = (zeds ~= nil), open = open }
     if st.used == nil then st.used = {} end
     st.used[obj] = (st.used[obj] or 0) + 1 -- costs more next time on this walk
