@@ -108,6 +108,17 @@ local function square(x, y, z)
             return rooms[k] ~= rooms[ok]
         end,
         isWindowTo = function() return false end,
+        -- (v0.1.86) as in the game: a wall, a shut door or a window that is not open
+        isBlockedTo = function(_, other)
+            local ok = key(other:getX(), other:getY(), other:getZ())
+            local d = doors[k .. ">" .. ok]
+            if d ~= nil then return not d:IsOpen() end
+            local w = windows[k .. ">" .. ok]
+            if w ~= nil then return not (w:IsOpen() or w:isDestroyed()) end
+            if walls[k .. ">" .. ok] == true then return true end
+            if gaps[k .. ">" .. ok] then return false end
+            return rooms[k] ~= rooms[ok]
+        end,
         isSolid = function() return solids[k] == true end,
         isCouldSee = function() bump("isCouldSee"); return not sightBlocked end, -- (v0.1.67: all checks)
         isInARoom = function() bump("isInARoom"); return rooms[k] ~= nil end, -- (v0.1.69: panic)
@@ -541,6 +552,7 @@ local function startSession()
     for _, m in ipairs(MODS) do package.loaded[m] = nil end
     package.loaded["HumanNature/HN_Skills"] = nil -- (not in MODS: older copies have no such file)
     package.loaded["HumanNature/HN_Know"] = nil
+    package.loaded["HumanNature/HN_Outside"] = nil
     package.loaded["HumanNature/HN_Traits"] = nil
     package.loaded["HumanNature/HN_Learn"] = nil
     package.loaded["HumanNature/HN_Checks"] = nil
@@ -576,7 +588,7 @@ H.expect(rec ~= nil, "spawn command made a person")
 local id = rec and rec.id
 H.expect(HN.RT.bodies[id] == nil and count("createZombie") == 0, "no body while Spawn Selector's picker is open")
 H.expect(H.logged("Spawn Selector is clearing zombies near your new spawn; .* body is built in 18 s"), "wait announced with the reason")
-H.expect(rec.goalX ~= nil and rec.viaX ~= nil, "route saved in the record before the body exists")
+H.expect(rec.goalX ~= nil and rec.viaX == nil, "the goal is saved in the record before the body exists (v0.1.86: no stop handed over, the way is the survivor's own plan)")
 seconds(30)
 H.expect(count("createZombie") == 0, "still no body while the picker stays open")
 -- player picks a spot: picker closes, then Spawn Selector marks the arrival a little later
@@ -595,17 +607,18 @@ H.expect(st(body).voice == "HumanNature", "zombie voice muted (voice prefix set 
 H.expect(rec.first ~= nil and rec.last ~= nil and rec.outfitId ~= nil and rec.skin ~= nil, "record has name, outfit id and skin")
 H.expect(st(body).skin == rec.skin and string.find(rec.skin, "Body0") ~= nil, "human skin set on the body")
 H.expect(rec.goalX ~= nil and count("pathToLocation") == 1, "walk order given when the body was built")
-H.expect(H.logged("walking via %d+,%d+ through the door at"), "route goes via the near side of the closed door")
-H.expect(st(body).path ~= nil and st(body).path[1] == rec.viaX and st(body).path[2] == rec.viaY, "first leg walks to the near side of the door")
+H.expect(H.logged("walking to %d+,%d+, the far side of the door at"), "sent to the far side of the closed door")
+H.expect(st(body).path ~= nil and st(body).path[1] == rec.goalX and st(body).path[2] == rec.goalY and rec.viaX == nil,
+    "a shut door standing in open ground is no wall to walk round: a plain walk to the goal")
 H.expect(st(body).vars.bPathfind == true and st(body).moving == false, "walk order forces the pathfinder state (not the straight-line state)")
 
 -- Reaching the near side opens the door and starts the second leg to the goal
-local viaX, viaY, goalX0, goalY0 = rec.viaX, rec.viaY, rec.goalX, rec.goalY
+local viaX, viaY, goalX0, goalY0 = 12, 10, rec.goalX, rec.goalY
 local tBefore = count("openDoor")
 st(body).x, st(body).y = viaX + 0.5, viaY + 0.5
 ticks(15)
-H.expect(rec.viaX == nil, "via point cleared on arrival")
-H.expect(count("openDoor") == tBefore + 1, "door opened at the via point")
+H.expect(rec.viaX == nil, "no stop on the way")
+H.expect(count("openDoor") == tBefore + 1, "door opened on reaching it")
 H.expect(st(body).path[1] == goalX0 and st(body).path[2] == goalY0, "second leg walks to the goal")
 H.expect(st(body).vars.bPathfind == true and st(body).moving == false, "second leg also forces the pathfinder state")
 
@@ -2022,6 +2035,185 @@ do
     HN.RT.walk[id] = nil
     st(bM).x, st(bM).y = 601.5, 602.5
     placePlayer(601, 601) -- (back to the bathroom house for the tests below)
+end
+-- Round a building of any shape (v0.1.86). Joe's log: "the npc's are so dumb and slow
+-- still". A survivor stood in the nook of an odd-shaped house, inside the box round
+-- its rooms; the corners of that box were given up on, and he stood at a locked door
+-- and set off for doors inside the house. An L-shaped house: a bar 1200..1209 x
+-- 1200..1203 with a leg 1200..1203 x 1204..1209 under its west end. The nook is the
+-- open ground east of the leg and south of the bar.
+do
+    local O = HN.Outside
+    local hRooms = {}
+    local hDef = H.java("BuildingDef", { getIDString = function() return "house1200" end, getRooms = function() return list(hRooms) end,
+        getX = function() return 1200 end, getY = function() return 1200 end, getX2 = function() return 1210 end, getY2 = function() return 1210 end })
+    local hIso = H.java("IsoBuilding", { getDef = function() return hDef end })
+    local rdA, isoA = makeRoomDef(1201, "bar", 1200, 1200, 10, 4)
+    local rdB, isoB = makeRoomDef(1202, "leg", 1200, 1204, 4, 6)
+    hRooms[1], hRooms[2] = rdA, rdB
+    for x = 1200, 1209 do for y = 1200, 1203 do rooms[key(x, y)] = isoA; buildings[key(x, y)] = hIso end end
+    for x = 1200, 1203 do for y = 1204, 1209 do rooms[key(x, y)] = isoB; buildings[key(x, y)] = hIso end end
+    local function inHouse(px, py)
+        return (px > 1200 and px < 1210 and py > 1200 and py < 1204) or (px > 1200 and px < 1204 and py >= 1204 and py < 1210)
+    end
+    -- the straight walk: open, something small, or a wall
+    H.expect(O.line(0, 1190, 1195, 1196, 1195) == 0, "open ground: the straight walk is open")
+    solids[key(1193, 1195, 0)] = true
+    H.expect(O.line(0, 1190, 1195, 1196, 1195) == 1, "a bin on the line: something small, left to the game")
+    solids[key(1193, 1195, 0)] = nil
+    local k2, hx, hy = O.line(0, 1205, 1204, 1205, 1197)
+    H.expect(k2 == 2 and hx == 1205 and hy == 1203, "the house on the line: a wall, and where it was met")
+    solids[key(1205, 1206, 0)] = true
+    H.expect(O.line(0, 1205, 1208, 1205, 1197) == 2, "a bin first and the house behind it: still a wall")
+    solids[key(1205, 1206, 0)] = nil
+    local gate = makeDoor(1190, 1190, 1191, 1190, false)
+    H.expect(O.line(0, 1188, 1190, 1194, 1190) == 1, "a shut garden gate in open ground: not a wall (they open it on the way)")
+    unset(1190, 1190, 1191, 1190)
+    wall(1190, 1192, 1191, 1192)
+    H.expect(O.line(0, 1188, 1192, 1194, 1192) == 2, "a wall in open ground is a wall")
+    walls[key(1190, 1192, 0) .. ">" .. key(1191, 1192, 0)], walls[key(1191, 1192, 0) .. ">" .. key(1190, 1192, 0)] = nil, nil
+    -- Joe's case: in the nook, sent to the far side of the house
+    RM.reset()
+    RM.request(square(1201, 1201)); ticks(15)
+    placePlayer(1206, 1206)
+    HN.RT.walk[id] = nil
+    recM.shut, recM.ways, recM.waysN = nil, nil, nil
+    st(bM).x, st(bM).y = 1205.5, 1204.5
+    H.clear()
+    local s0 = O.searches
+    HN.debug = true
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 1205, 1197, 0)
+    HN.debug = false
+    H.expect(H.logged("goes round the building by 1210,1204") and recM.viaX == 1210 and recM.viaY == 1204
+        and st(bM).path[1] == 1210 and st(bM).path[2] == 1204 and not H.logged("can't go round"),
+        "in the nook of an L-shaped house: he walks out of the nook and round, not at the wall")
+    H.expect(O.searches == s0 + 1 and O.looked > 0 and O.looked < 400 and H.logged("works out the way round to 1205,1197: 2 corner%(s%), %d+ squares looked at"),
+        "one search, a few hundred squares at most (" .. O.looked .. "), and the log says what it cost")
+    H.clear()
+    st(bM).x, st(bM).y = 1210.5, 1204.5; ticks(15)
+    H.expect(H.logged("goes round the building by 1210,1199") and recM.viaX == 1210 and recM.viaY == 1199 and O.searches == s0 + 1,
+        "at the first corner: on to the next, with no new search")
+    st(bM).x, st(bM).y = 1210.5, 1199.5; ticks(15)
+    H.expect(recM.viaX == nil and st(bM).path[1] == 1205 and st(bM).path[2] == 1197 and O.searches == s0 + 1, "past the house: straight to the goal")
+    st(bM).x, st(bM).y = 1205.5, 1197.5; ticks(15)
+    H.expect(H.logged("arrived at 1205,1197") and not H.logged("is stuck") and not H.logged("looked within"), "arrives: never stuck, no hunting for doors")
+    -- knowing no way in, from the nook: he walks round to look (v0.1.85: not from inside the box)
+    local northD = makeDoor(1205, 1200, 1205, 1199, false)
+    local innerD = makeDoor(1201, 1203, 1201, 1204, false) -- between the bar and the leg
+    losRule = function(x0, y0, x1, y1)
+        for i = 1, 19 do
+            if inHouse(x0 + 0.5 + (x1 - x0) * i / 20, y0 + 0.5 + (y1 - y0) * i / 20) then return true end
+        end
+        return false
+    end
+    RM.reset()
+    RM.request(square(1201, 1201)); ticks(15)
+    HN.RT.walk[id] = nil
+    recM.shut, recM.ways, recM.waysN = nil, nil, nil
+    st(bM).x, st(bM).y = 1205.5, 1204.5
+    H.clear()
+    s0 = O.searches
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 1205, 1201, 0)
+    H.expect(H.logged("knows no way in and walks round the building to look, by 1210,1199") and recM.viaX == 1210 and recM.viaY == 1204
+        and not H.logged("plans a way"), "no door in sight from the nook: he sets off round the house to look, by the way out of the nook")
+    st(bM).x, st(bM).y = 1210.5, 1204.5; ticks(15)
+    H.expect(recM.viaX == 1210 and recM.viaY == 1199 and O.searches == s0 + 1 and not H.logged("plans a way"),
+        "out of the nook: on to the corner he was heading for, no new search")
+    st(bM).x, st(bM).y = 1210.5, 1199.5; ticks(15)
+    H.expect(H.logged("plans a way with 1 stop: door 1205,1200") and recM.viaX == 1205 and recM.viaY == 1199,
+        "from that corner he sees the door on the north side, and plans for it")
+    st(bM).x, st(bM).y = 1205.5, 1199.5; ticks(15)
+    st(bM).x, st(bM).y = 1205.5, 1200.5; ticks(15)
+    st(bM).x, st(bM).y = 1205.5, 1201.5; ticks(15)
+    H.expect(northD.open and H.logged("arrived at 1205,1201") and not H.logged("is stuck") and H.logged("windows smashed: 0"), "and goes in by it")
+    -- the look-around of a stuck walk: only ways that start where he stands
+    losRule = nil
+    HN.RT.walk[id] = nil
+    northD.open = false
+    st(bM).x, st(bM).y = 1204.5, 1205.5
+    HN.Walk.setGoal(recM, 1201, 1197, 0)
+    local seen = {}
+    local _, _, wfx, wfy = HN.Walk.findWayThrough(bM, recM, HN.RT.walkState(id), 6, seen)
+    H.expect(wfx == 1205 and wfy == 1200,
+        "standing outside, a door between two rooms inside is not headed for; the outside door is (" .. table.concat(seen, "; ") .. ")")
+    HN.Walk.setGoal(recM, 1205, 1205, 0)
+    -- giving up: too much ground
+    local max0 = O.MAX_SQUARES
+    O.MAX_SQUARES = 5
+    H.expect(O.find(0, 1205, 1204, 1205, 1197, 1197, 1194, 1213, 1213, 4) == nil and O.why == "too much ground to look over",
+        "a search stops after " .. "Outside.MAX_SQUARES squares")
+    O.MAX_SQUARES = max0
+    unset(1205, 1200, 1205, 1199); unset(1201, 1203, 1201, 1204)
+    for x = 1200, 1209 do for y = 1200, 1209 do rooms[key(x, y)] = nil; buildings[key(x, y)] = nil end end
+    -- A door along the same wall beats one "as near" on the far side (the plan's guess
+    -- at the walk outside goes round the box). A shop 1300..1311 x 1300..1305; he
+    -- stands at its south-east corner; doors: south wall 8 tiles west, north wall
+    -- right opposite him through the shop.
+    local sRooms = {}
+    local sDef = H.java("BuildingDef", { getIDString = function() return "shop1300" end, getRooms = function() return list(sRooms) end,
+        getX = function() return 1300 end, getY = function() return 1300 end, getX2 = function() return 1312 end, getY2 = function() return 1306 end })
+    local sIso = H.java("IsoBuilding", { getDef = function() return sDef end })
+    local srd, siso = makeRoomDef(1301, "shop", 1300, 1300, 12, 6)
+    sRooms[1] = srd
+    for x = 1300, 1311 do for y = 1300, 1305 do rooms[key(x, y)] = siso; buildings[key(x, y)] = sIso end end
+    local southD = makeDoor(1302, 1305, 1302, 1306, false)
+    local farD = makeDoor(1310, 1300, 1310, 1299, false)
+    H.expect(math.abs(RM.roundBox(1310, 1306, 1310, 1299, 1300, 1300, 1312, 1306) - 11) < 0.01 and RM.roundBox(1310, 1306, 1302, 1306, 1300, 1300, 1312, 1306) == 8,
+        "the walk outside: round the box when it stands between (11 tiles, not 7), straight along a wall (8)")
+    RM.reset()
+    RM.request(square(1301, 1301)); ticks(15)
+    placePlayer(1312, 1308)
+    HN.RT.walk[id] = nil
+    recM.shut, recM.ways, recM.waysN = nil, nil, nil
+    HN.Walk.learnWay(recM, 1302, 1305, 1302, 1306, 0)
+    HN.Walk.learnWay(recM, 1310, 1300, 1310, 1299, 0)
+    st(bM).x, st(bM).y = 1310.5, 1306.5
+    H.clear()
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 1306, 1302, 0)
+    H.expect(H.logged("plans a way with 1 stop: door 1302,1305") and not H.logged("goes round"),
+        "two doors he knows: the one along his own wall, not the one on the far side of the shop")
+    unset(1302, 1305, 1302, 1306); unset(1310, 1300, 1310, 1299)
+    for x = 1300, 1311 do for y = 1300, 1305 do rooms[key(x, y)] = nil; buildings[key(x, y)] = nil end end
+    -- walled in: no way round, said once, not searched for again on this walk
+    local function yard(v)
+        for c = 1499, 1501 do
+            for _, e in ipairs({ { c, 1499, c, 1498 }, { c, 1501, c, 1502 }, { 1499, c, 1498, c }, { 1501, c, 1502, c } }) do
+                walls[key(e[1], e[2], 0) .. ">" .. key(e[3], e[4], 0)], walls[key(e[3], e[4], 0) .. ">" .. key(e[1], e[2], 0)] = v, v
+            end
+        end
+    end
+    yard(true)
+    placePlayer(1500, 1504)
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 1500.5, 1500.5
+    H.clear()
+    s0 = O.searches
+    HN.debug = true
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 1500, 1490, 0)
+    HN.Walk.planHop(bM, recM, HN.RT.walkState(id), true)
+    HN.debug = false
+    H.expect(H.count("finds no way round outside to 1500,1490 %(walled in") == 1 and O.searches == s0 + 1 and recM.viaX == nil
+        and st(bM).path[1] == 1500 and st(bM).path[2] == 1490, "walled in on all sides: a plain walk, and the search is not run twice")
+    yard(nil)
+    -- a low fence in the search: hop it when the way round is long, walk round a short one
+    for x = 1400, 1420 do flags[key(x, 1410, 0) .. ":HoppableN"] = true end
+    local pts, n = O.find(0, 1410, 1412, 1410, 1407, 1395, 1400, 1426, 1420, 4)
+    H.expect(n == 3 and pts[1] == 1410 and pts[2] == 1410 and pts[3] == 1410 and pts[4] == 1409 and pts[5] == 1410 and pts[6] == 1407,
+        "a long fence: up to it, over it, on (a hop counts as 4 tiles)")
+    pts, n = O.find(0, 1410, 1412, 1410, 1407, 1395, 1400, 1426, 1420, nil)
+    local roundEnd = false
+    for i = 1, (n or 0) do if pts[i * 2 - 1] >= 1421 or pts[i * 2 - 1] <= 1399 then roundEnd = true end end
+    H.expect(roundEnd, "the same fence when fences may not be hopped: round its end")
+    for x = 1400, 1420 do flags[key(x, 1410, 0) .. ":HoppableN"] = nil end
+    for x = 1408, 1411 do flags[key(x, 1410, 0) .. ":HoppableN"] = true end
+    pts, n = O.find(0, 1410, 1412, 1410, 1407, 1395, 1400, 1426, 1420, 4)
+    H.expect(n == 2 and pts[1] == 1412 and pts[2] == 1409 and pts[3] == 1410 and pts[4] == 1407,
+        "a short fence: round its end, no hop (" .. tostring(n) .. " stops, first " .. tostring(pts and pts[1]) .. "," .. tostring(pts and pts[2]) .. ")")
+    for x = 1408, 1411 do flags[key(x, 1410, 0) .. ":HoppableN"] = nil end
+    recM.shut, recM.ways, recM.waysN = nil, nil, nil
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 601.5, 602.5
+    placePlayer(601, 601)
 end
 -- One stall is not "can't reach" (v0.1.49). Joe's log: a survivor stood a moment after
 -- a fence hop on the way to a door, the door was struck off, and she used a window.
@@ -5742,8 +5934,9 @@ end)();
     fresh()
     state.cAt = T
     ZombRand = rolls({ 0, 0 })
+    local sneezes0 = count("sound:VoiceMaleSneezeHeavy") -- (a survivor in an earlier test may have sneezed by chance)
     S.cough(body2, rec2, state, T)
-    H.expect(#soundLog == 1 and soundLog[1].r == 20 and soundLog[1].v == 25 and count("sound:VoiceMaleSneezeHeavy") == 1,
+    H.expect(#soundLog == 1 and soundLog[1].r == 20 and soundLog[1].v == 25 and count("sound:VoiceMaleSneezeHeavy") == sneezes0 + 1,
         "a sneeze: 20 tiles, and he sounds like a man sneezing")
 
     fresh()

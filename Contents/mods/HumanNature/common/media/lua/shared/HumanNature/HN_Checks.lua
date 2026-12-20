@@ -358,7 +358,8 @@ walkStart = function(r)
     r.doors0 = r.st.doorsOpened or 0
     r.gx, r.gy, r.gz, r.waited = gx, gy, z, 0
     Sound.newOrder(body, r.st) -- a new order: whatever they were going back to is forgotten
-    Walk.go(body, rec, r.st, gx, gy, z, nx, ny, "all checks")
+    -- (v0.1.86: only the goal; the way there is the survivor's own plan, see RT.spawnNear)
+    Walk.go(body, rec, r.st, gx, gy, z, nil, nil, "all checks")
     out("all checks: " .. r.name .. " walks " .. r.how)
     later(r, Checks.POLL_S, walkWait)
 end

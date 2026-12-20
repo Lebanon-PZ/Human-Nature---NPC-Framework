@@ -2388,3 +2388,37 @@ if Know.knowsWay(st.rec, l) then
 **How we knew nothing broke.** A move like this should change no behaviour at all, so the proof is that every one of the 1,436 checks gives the same answer before and after. That is what a big pile of tests buys you: the freedom to tidy.
 
 **Try it.** Open `HN_Know.lua` and read only the first 20 lines. They say what the file is for and how often it runs. Every file in the mod starts that way.
+
+## 91. Finding a way round, one square at a time (v0.1.86)
+
+**What we built.** Your log showed Brandon standing in the nook of an odd-shaped house at a locked door, then setting off for doors inside the house he couldn't get to. The "walk round the building" from lesson 83 only knew the four corners of a box drawn round the house. Stand inside that box (a nook, a porch, the inside of an L) and it gave up. Now the mod works out a real walking route over open ground, for any shape.
+
+**The idea: a search that spreads out like water.** Start on the survivor's square. Look at the 8 squares around it. Each one you can walk onto gets a note: "I got here in this many steps, from that square." Then do the same from the most promising noted square, and again, until you stand on the goal. Read the notes backward and you have the route. "Most promising" is the trick: steps so far, plus a straight-line guess of the steps still to go. That keeps the search heading for the goal instead of flooding the whole yard. It has a name, A* ("A star").
+
+```lua
+local ng = gHere + step                     -- steps to get to the next square this way
+if not done[j] and (g[j] == nil or ng < g[j]) then
+    g[j] = ng                               -- best way found to square j so far
+    par[j] = i                              -- "I came from square i"
+    push(j, ng + far + (SQRT2 - 1) * near)  -- steps so far + a guess at the rest
+end
+```
+
+`g`, `par` and `done` are plain tables with a square's number as the key. `push` puts the square in a heap: a list kept in such an order that the smallest number is always first, so "most promising" is one cheap pop.
+
+**What counts as walkable.** Loaded, not in a room, nothing solid on it, and no wall or shut door on the edge you cross. A low fence can be crossed for 4 extra steps, the same price as in lesson 52, so the search itself decides "hop it or walk round its end". A step corner to corner is only allowed when both squares beside it are open, or the route would clip the corner of a wall.
+
+**Only the corners are kept.** The search gives a chain of maybe 30 squares. A walker needs only the turning points. So from each stop we keep going along the chain while the next square can still be reached in a straight open line, and keep the last one that can. A trip round a house comes out as two or three stops. The game's own route finder walks each straight piece; it is good at open ground, it is only doors it gets wrong.
+
+**Why not make the game do it.** I read the game's code for a switch first. A zombie's route is always asked for with "can bang on doors" on, hard-wired. There is a per-character list of "doors I know are blocked" that mods can write, but the route finder the game runs by default never reads it. So no switch.
+
+**Keeping it cheap.** Nothing runs on a timer. A walk with both ends outside does one check along the straight line. Only if that line meets a wall does a search run, once, inside a box round the building plus 3 tiles, and it gives up after 3,000 squares. The stops are kept for the walk, so reaching a corner costs nothing. With debug on, the console says what each search cost: `works out the way round to x,y: 2 corner(s), 180 squares looked at, 4 ms`.
+
+**Three smaller fixes from the same log.**
+- Choosing between two doors, the walk outside was measured as the crow flies, straight through the house. A door on the far side looked "as near" as one along his own wall. Now the guess goes round the house.
+- A stuck survivor looking around for another way took any door within 6 tiles, also one between two rooms he wasn't in. Now only a way that starts where he stands.
+- The Spawn button handed the survivor a first stop itself, and picked a spot inside the house. Now it only names the goal and the survivor plans the way.
+
+**What went wrong.** My first version called a shut door in open ground a wall, so a survivor would have walked round a garden gate, or hopped the fence beside it. An old check (a lone door in a field) caught it. A gate is now "something small": the game walks up to it and the survivor opens it. And one unrelated check counted every sneeze since the tests began; a test survivor sneezing by chance in my new section broke it. It now counts from its own start.
+
+**Try it.** Turn Debug tools on. Find an L-shaped house, stand a survivor in the inside corner, and send them to the far side. Watch the console for `works out the way round` and read the squares and the milliseconds. Then try a bigger building and see how the numbers grow.

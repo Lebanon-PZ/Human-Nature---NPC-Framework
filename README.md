@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.85)
+# Human Nature: Bootstrap 2 (v0.1.86)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -29,6 +29,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | `HN_Walk.lua` | walking, doors, stuck retries, route planner |
 | `HN_Move.lua` | movement log and pathfinder probe (pathfinding Stage 0) |
 | `HN_RouteMap.lua` | room-and-door map of buildings (route-map-proposal.md, step 1: map only) |
+| `HN_Know.lua` | what a survivor knows about doors and windows (tried, seen, used) |
+| `HN_Outside.lua` | a walking route over open ground, round a building of any shape |
 | `HN_Runtime.lua` | the loop, watchdog, save hooks, commands |
 | `HN_Tests.lua` | Week 1 tests A, B, C |
 | `lua/client/HumanNature/HN_DebugMenu.lua` | right-click "Human Nature (debug)" menu |
@@ -48,10 +50,12 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Load log | once a real minute, debug only | passes per minute and slowest pass |
 | Room-and-door map | only when a survivor needs a building (from route map step 2 on) or on the debug command; never at load or per walk order; a few rooms per brain pass while one waits | room edges only, once per building per session |
 | Seeing the player | rides on the watchdog: per survivor with a body, every pass (about 1 s) while a player is within 12 tiles and unseen, every 2 s when seen, beyond 12 tiles, or nobody in range; survivors take turns | plain math first; at most 1 facing call and 1 line check per look; a turn only when the player moved half a tile; a log line only on a change |
+| Way round outside | only when a walk is planned with both ends outside (an order, a stop reached, a stuck walk) | one line check; a search only when the line meets a wall: each square in a box round the building looked at once, at most 3,000, the stops kept for the walk |
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.85`
+- Loaded: `[HumanNature] loaded v0.1.86`
+- Round a building of any shape (v0.1.86), from one console log: (1) the way round a building is worked out square by square over open ground (`HN_Outside.lua`), so it works for L-shaped houses and from the nook of one, where the corners of the outline box were given up on (`can't go round the building by its corners (inside its outline)` is gone). Debug line: `works out the way round to x,y: N corner(s), M squares looked at, T ms`, or `finds no way round outside to x,y (why; ...)`; (2) knowing no way in, a survivor in such a nook now also walks round to look; (3) weighing two doors, the walk outside is guessed round the building, not through it, so a door along the survivor's own wall beats one "as near" on the far side; (4) the look-around of a stuck walk only takes a door or window that starts where the survivor stands (outside, or their own room), never a door between two rooms they are not in; (5) the Spawn button and the all-checks walk hand over only the goal (`walking to x,y, the far side of the door at x,y`): the way there is the survivor's own plan. A shut garden gate in open ground is not a wall: the game walks up to it and the survivor opens it.
 - Tidy-up (v0.1.85): what a survivor knows about doors and windows (which didn't open, which ways in they have seen) moved out of the walking file into its own file, `HN_Know.lua`. No change in play.
 - Only the ways they have seen (v0.1.84): a door, window or opening between a room and the outside can be planned through only by a survivor who knows it. They learn one by standing in its room, by trying or using it, or by seeing it from outside (within 20 tiles by day, less in the dark, clear line). Sent into a building, they turn and look at it first; while walking they notice only what is in their view cone. Knowing no way in, they walk round the building by its corners to look (`knows no way in and walks round the building to look, by x,y`), unless breaking a window they know won't open is less trouble; while fleeing the walk counts three times. Each survivor keeps up to 200 known ways, saved with them. Doors between rooms are still found as they go.
 - Round to the back door (v0.1.83): a survivor standing outside whose next door or window is on the far side of the building walks to it by the building's corners (`goes round the building by x,y`), as they already did for a goal that is outside. The plan is not made again at the corners. Stuck on the way to a corner: `can't get round the building that way; walking straight`.

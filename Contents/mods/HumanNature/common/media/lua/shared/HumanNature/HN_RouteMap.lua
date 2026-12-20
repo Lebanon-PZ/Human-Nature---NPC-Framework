@@ -223,6 +223,75 @@ function RouteMap.update()
     end
 end
 
+-- Does the line from (ax, ay) to (bx, by) pass through the box?
+function RouteMap.hitsBox(ax, ay, bx, by, x0, y0, x2, y2)
+    local t0, t1 = 0, 1
+    local dx, dy = bx - ax, by - ay
+    for k = 1, 4 do
+        local p, q
+        if k == 1 then p, q = -dx, ax - x0 elseif k == 2 then p, q = dx, x2 - ax
+        elseif k == 3 then p, q = -dy, ay - y0 else p, q = dy, y2 - ay end
+        if p == 0 then
+            if q <= 0 then return false end
+        else
+            local r = q / p
+            if p < 0 then
+                if r > t1 then return false end
+                if r > t0 then t0 = r end
+            else
+                if r < t0 then return false end
+                if r < t1 then t1 = r end
+            end
+        end
+    end
+    return t0 < t1
+end
+
+-- (v0.1.86, Joe's log: with a door 8 tiles along the same wall, a survivor planned for
+-- one on the far side of the house, "just as near" as the crow flies) How far is the
+-- walk between two squares outside, when the box x0..x2, y0..y2 round a building's
+-- rooms may stand between them? The straight line when it misses the box; else the
+-- shorter way round by the box's corners. A guess for weighing doors against each
+-- other, not a route: a handful of sums, no game calls.
+local cX, cY, cG = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
+local BIG = 1e9
+function RouteMap.roundBox(ax, ay, bx, by, x0, y0, x2, y2)
+    ax, ay, bx, by = ax + 0.5, ay + 0.5, bx + 0.5, by + 0.5
+    local straight = math.sqrt(HN.dist2(ax, ay, bx, by))
+    local e = 0.05
+    local hx0, hy0, hx2, hy2 = x0 + e, y0 + e, x2 - e, y2 - e
+    if not RouteMap.hitsBox(ax, ay, bx, by, hx0, hy0, hx2, hy2) then return straight end
+    -- the squares one step out from the corners, clockwise from the north-west
+    cX[1], cY[1] = x0 - 0.5, y0 - 0.5
+    cX[2], cY[2] = x2 + 0.5, y0 - 0.5
+    cX[3], cY[3] = x2 + 0.5, y2 + 0.5
+    cX[4], cY[4] = x0 - 0.5, y2 + 0.5
+    for c = 1, 4 do
+        cG[c] = BIG
+        if not RouteMap.hitsBox(cX[c], cY[c], bx, by, hx0, hy0, hx2, hy2) then cG[c] = math.sqrt(HN.dist2(cX[c], cY[c], bx, by)) end
+    end
+    for _ = 1, 3 do
+        for c = 1, 4 do
+            for s = 1, 3, 2 do
+                local o = (c + s - 1) % 4 + 1 -- the corner after it, and the one before
+                if cG[o] < BIG then
+                    local v = math.sqrt(HN.dist2(cX[c], cY[c], cX[o], cY[o])) + cG[o]
+                    if v < cG[c] then cG[c] = v end
+                end
+            end
+        end
+    end
+    local best = BIG
+    for c = 1, 4 do
+        if cG[c] < BIG and not RouteMap.hitsBox(ax, ay, cX[c], cY[c], hx0, hy0, hx2, hy2) then
+            local v = math.sqrt(HN.dist2(ax, ay, cX[c], cY[c])) + cG[c]
+            if v < best then best = v end
+        end
+    end
+    if best >= BIG then return straight end -- (an end inside the box: no better guess)
+    return best
+end
+
 -- Step 2: the cheapest chain of doors and windows from (sx, sy) in startRoom to
 -- (gx, gy) in goalRoom, on floor z. Places are rooms plus "out"; m1 and m2 are the
 -- built maps of the two buildings involved (either may be nil, or both the same).
@@ -239,6 +308,22 @@ function RouteMap.plan(m1, m2, startRoom, goalRoom, sx, sy, gx, gy, z, costFn, c
     local nLink, nSide, nDist, nPrev, nDone = {}, {}, {}, {}, {}
     local base, costs, count = {}, {}, 0
     local bestTotal, bestNode = nil, nil
+
+    -- the walk between two squares of place R: a straight line, but outside it goes
+    -- round the building (RouteMap.roundBox)
+    local function walk(R, ax, ay, bx, by)
+        local d = math.sqrt(HN.dist2(ax, ay, bx, by))
+        if R ~= "out" then return d end
+        if m1 ~= nil and m1.bx0 ~= nil then
+            local r = RouteMap.roundBox(ax, ay, bx, by, m1.bx0, m1.by0, m1.bx2, m1.by2)
+            if r > d then d = r end
+        end
+        if m2 ~= nil and m2 ~= m1 and m2.bx0 ~= nil then
+            local r = RouteMap.roundBox(ax, ay, bx, by, m2.bx0, m2.by0, m2.bx2, m2.by2)
+            if r > d then d = r end
+        end
+        return d
+    end
 
     -- from (px, py) in place R, through every usable link of R
     local function offer(R, px, py, d, from)
@@ -262,7 +347,7 @@ function RouteMap.plan(m1, m2, startRoom, goalRoom, sx, sy, gx, gy, z, costFn, c
                         if c ~= false and not (l.shutOut and R == "out") then
                             local side, nx, ny = 0, l.ax, l.ay
                             if l.a ~= R then side, nx, ny = 1, l.bx, l.by end
-                            local nd = d + math.sqrt(HN.dist2(px, py, nx, ny)) + c + 1
+                            local nd = d + walk(R, px, py, nx, ny) + c + 1
                             local b0 = base[l]
                             if b0 == nil then
                                 b0 = count + 1
@@ -295,7 +380,7 @@ function RouteMap.plan(m1, m2, startRoom, goalRoom, sx, sy, gx, gy, z, costFn, c
         local R, px, py = l.b, l.bx, l.by -- where this crossing lands
         if nSide[k] == 1 then R, px, py = l.a, l.ax, l.ay end
         if R == goalRoom then
-            local total = kd + math.sqrt(HN.dist2(px, py, gx, gy))
+            local total = kd + walk(R, px, py, gx, gy)
             if bestTotal == nil or total < bestTotal then bestTotal, bestNode = total, k end
         else
             offer(R, px, py, kd, k)

@@ -673,7 +673,7 @@ function RT.spawnNear(player)
     local gx, gy, dx, dy, nx, ny = Walk.findDoorRoute(rec.x, rec.y, rec.z, 8)
     local route
     if gx ~= nil then
-        route = "via " .. nx .. "," .. ny .. " through the door at " .. dx .. "," .. dy .. " to " .. gx .. "," .. gy
+        route = "to " .. gx .. "," .. gy .. ", the far side of the door at " .. dx .. "," .. dy
     else
         local g = Body.findFreeSquare(rec.x, rec.y, rec.z, 4, 6)
         if g ~= nil then
@@ -683,9 +683,13 @@ function RT.spawnNear(player)
     end
     if gx ~= nil then
         if body ~= nil then
-            Walk.go(body, rec, st, gx, gy, rec.z, nx, ny, "spawn")
+            -- (v0.1.86, Joe's log: the stop that used to be handed over here was the
+            -- near side of the nearest shut door, which was a door inside the house;
+            -- the survivor outside walked at the locked front door instead) Only the
+            -- goal now: how to get there is the survivor's own plan, as for any walk.
+            Walk.go(body, rec, st, gx, gy, rec.z, nil, nil, "spawn")
         else
-            Walk.setGoal(rec, gx, gy, rec.z, nx, ny) -- issued when the body is built
+            Walk.setGoal(rec, gx, gy, rec.z) -- issued when the body is built
         end
     end
     local sex = "man"
