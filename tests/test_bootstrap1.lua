@@ -414,7 +414,13 @@ playerMove = "walk" -- "still", "walk" or "run"
 moonVal = 0         -- 0 new moon .. 1 full
 function getClimateMoon() return H.java("ClimateMoon", { getMoonFloat = function() return moonVal end }) end
 losBlocked = false  -- LosUtil.lineClear (used for the flashlight's pool of light)
-LosUtil = { lineClear = function() bump("lineClear"); if losBlocked then return "Blocked" end return "Clear" end }
+losRule = nil       -- when set: losRule(x0, y0, x1, y1) true = something is in the way (v0.1.84)
+LosUtil = { lineClear = function(_, x0, y0, _, x1, y1)
+    bump("lineClear")
+    if losBlocked then return "Blocked" end
+    if losRule ~= nil and x0 ~= nil and losRule(x0, y0, x1, y1) then return "Blocked" end
+    return "Clear"
+end }
 playerCone, playerFwd = true, { 0, 1 } -- held light has a beam; the way the player faces
 playerRoom, playerPower = nil, true -- the room the player stands in (nil = outside), power there
 lampList = {}                       -- the cell's light sources (street lights, lamps)
@@ -1551,6 +1557,7 @@ recM.goalX, recM.goalY, recM.goalZ = nil, nil, nil
 -- is dropped and the plan repaired. The laundry also gets a closed window: it costs less
 -- than the one with glass in the frame (8 against 12), so it is planned first.
 local laundryW2 = makeWindow(602, 605, 603, 605, false)
+HN.Walk.learnWay(recM, 602, 605, 603, 605, 0) -- (v0.1.84: she has seen this window; a way to the outside must be known to be planned)
 RM.reset()
 RM.request(square(601, 601)); ticks(15)
 HN.RT.walk[id] = nil
@@ -1696,6 +1703,171 @@ do
     st(bM).x, st(bM).y = 601.5, 602.5
     placePlayer(601, 601)
 end
+-- Only the ways she has seen or used (v0.1.84). Joe: "technically she might not know
+-- there's a back door." A shop 1000..1005 x 1000..1003, one room. Front door on the
+-- east, locked. Back door on the west. She stands out front. The house itself blocks
+-- the view (losRule), so the back door can't be seen from the front.
+do
+    local hRooms = {}
+    local hDef = H.java("BuildingDef", { getIDString = function() return "shop1000" end, getRooms = function() return list(hRooms) end,
+        getX = function() return 1000 end, getY = function() return 1000 end, getX2 = function() return 1006 end, getY2 = function() return 1004 end })
+    local hIso = H.java("IsoBuilding", { getDef = function() return hDef end })
+    local hrd, hiso = makeRoomDef(1001, "shop", 1000, 1000, 6, 4)
+    hRooms[1] = hrd
+    for x = 1000, 1005 do for y = 1000, 1003 do rooms[key(x, y)] = hiso; buildings[key(x, y)] = hIso end end
+    local frontD = makeDoor(1005, 1001, 1006, 1001, true)
+    local backD = makeDoor(1000, 1002, 999, 1002, false)
+    losRule = function(x0, y0, x1, y1)
+        for i = 1, 19 do
+            local px, py = x0 + 0.5 + (x1 - x0) * i / 20, y0 + 0.5 + (y1 - y0) * i / 20
+            if px > 1000 and px < 1006 and py > 1000 and py < 1004 then return true end
+        end
+        return false
+    end
+    local W = HN.Walk
+    local function known(ax, ay, bx2, by2)
+        for _, l in pairs(RM.maps["shop1000"].links) do
+            if l.ax == ax and l.ay == ay and l.bx == bx2 and l.by == by2 then return W.knowsWay(recM, l) end
+        end
+        return nil
+    end
+    local function outFront(fleeing)
+        placePlayer(1008, 1000)
+        HN.RT.walk[id] = nil
+        st(bM).x, st(bM).y = 1009.5, 1001.5
+        st(bM).fwd = { 1, 0 } -- (her back to the shop: turning to look does not need the cone)
+        recM.shut, recM.ways, recM.waysN = nil, nil, nil
+        frontD.open, frontD.locked, backD.open = false, true, false
+        H.clear()
+        HN.Walk.go(bM, recM, HN.RT.walkState(id), 1002, 1002, 0)
+        HN.RT.walkState(id).fleeing = fleeing
+    end
+    placePlayer(1008, 1000)
+    st(bM).x, st(bM).y = 1009.5, 1001.5
+    HN.RT.walk[id] = nil
+    RM.reset()
+    RM.request(square(1001, 1001)); ticks(15)
+    outFront()
+    H.expect(H.logged("plans a way with 1 stop: door 1005,1001") and known(1005, 1001, 1006, 1001) == true,
+        "sent in from the front: she looks at the shop and sees its front door")
+    H.expect(known(1000, 1002, 999, 1002) == false, "the back door is out of sight: she does not know it is there")
+    for k, v in pairs(recM.ways) do
+        H.expect(type(k) == "number" and type(v) == "number" and recM.waysN == 1, "what she knows is plain numbers in her own record")
+    end
+    st(bM).x, st(bM).y = 1006.5, 1001.5; ticks(15)
+    H.expect(H.logged("can't open the door at 1005,1001: locked") and H.logged("knows no way in and walks round the building to look, by 1006,999")
+        and recM.viaX == 1006 and recM.viaY == 999 and not H.logged("door 1000,1002"),
+        "front door locked and no other way known: she walks round to look, starting at the nearest corner")
+    H.clear()
+    st(bM).x, st(bM).y = 1006.5, 999.5; ticks(15)
+    H.expect(H.logged("walks round the building to look, by 999,999") and recM.viaX == 999 and recM.viaY == 999,
+        "nothing new from that corner: on round the back, not back past the front she has seen")
+    H.expect(known(1000, 1002, 999, 1002) == false, "still no back door in sight")
+    H.clear()
+    st(bM).x, st(bM).y = 999.5, 999.5; ticks(15)
+    H.expect(known(1000, 1002, 999, 1002) == true and H.logged("plans a way with 1 stop: door 1000,1002") and recM.viaX == 999 and recM.viaY == 1002,
+        "from the back corner she sees the back door, and plans to go in by it")
+    st(bM).x, st(bM).y = 999.5, 1002.5; ticks(15)
+    st(bM).x, st(bM).y = 1000.5, 1002.5; ticks(15)
+    st(bM).x, st(bM).y = 1002.5, 1002.5; ticks(15)
+    H.expect(backD.open and H.logged("arrived at 1002,1002") and H.logged("windows smashed: 0"), "and gets in by it")
+    -- next time she knows the back door: no looking round
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 1009.5, 1001.5
+    backD.open = false
+    H.clear()
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 1002, 1002, 0)
+    H.expect(H.logged("plans a way with 1 stop: door 1000,1002") and H.logged("goes round the building by") and not H.logged("to look"),
+        "next time: she remembers both doors, the front one as locked, and goes straight round to the back")
+    -- seeing a way in while walking round: the plan is made again on the spot
+    outFront()
+    st(bM).x, st(bM).y = 1006.5, 1001.5; ticks(15)
+    st(bM).x, st(bM).y = 1006.5, 999.5; ticks(15)
+    H.expect(recM.viaX == 999 and recM.viaY == 999, "(set-up: walking the north side toward the back corner)")
+    losRule = nil -- (as if the back door came into view over a low wall)
+    st(bM).x, st(bM).y = 1003.5, 999.5
+    st(bM).fwd = { 1, 0 } -- looking the other way: not seen
+    H.clear()
+    seconds(1.2)
+    H.expect(known(1000, 1002, 999, 1002) == false and not H.logged("plans a way"), "a way in behind her back is not seen while walking")
+    st(bM).fwd = { -1, 0 } -- facing along the wall, the door ahead and to the side
+    st(bM).x = 1003.4
+    seconds(1.2)
+    H.expect(known(1000, 1002, 999, 1002) == true and H.logged("plans a way with 1 stop: door 1000,1002"),
+        "in view while walking round: she sees it and plans for it at once, before the corner")
+    losRule = function(x0, y0, x1, y1)
+        for i = 1, 19 do
+            local px, py = x0 + 0.5 + (x1 - x0) * i / 20, y0 + 0.5 + (y1 - y0) * i / 20
+            if px > 1000 and px < 1006 and py > 1000 and py < 1004 then return true end
+        end
+        return false
+    end
+    -- look round, or break in? A front window she already knows won't open.
+    local frontW = makeWindow(1005, 1002, 1006, 1002, true)
+    RM.reset()
+    RM.request(square(1001, 1001)); ticks(15)
+    local smash0 = W.COST_SMASH
+    W.COST_SMASH = 20
+    local function atLockedFront(fleeing)
+        outFront(fleeing)
+        W.remember(recM, 1005, 1002, 1006, 1002, 0, true) -- the window: tried before, won't open
+        W.remember(recM, 1006, 1001, 1005, 1001, 0, false) -- the front door: found locked before
+        HN.RT.walk[id] = nil
+        st(bM).x, st(bM).y = 1006.5, 1001.5
+        H.clear()
+        HN.debug = true
+        HN.Walk.go(bM, recM, HN.RT.walkState(id), 1002, 1002, 0, nil, nil, fleeing and "flee" or nil)
+        HN.RT.walkState(id).fleeing = fleeing
+        HN.debug = false
+    end
+    atLockedFront(false)
+    H.expect(H.logged("knows no way in and walks round the building to look") and not H.logged("window 1005,1002"),
+        "calm: walking round to look for a door is less trouble than breaking the window")
+    -- (fleeing is set before the plan is made: the order itself comes from the flee code)
+    outFront(true)
+    W.remember(recM, 1005, 1002, 1006, 1002, 0, true)
+    W.remember(recM, 1006, 1001, 1005, 1001, 0, false)
+    st(bM).x, st(bM).y = 1006.5, 1001.5
+    H.clear()
+    HN.debug = true
+    H.expect(W.planHop(bM, recM, HN.RT.walkState(id), true) == true and H.logged("doesn't walk round looking for a door")
+        and H.logged("plans a way with 1 stop: window 1005,1002") and HN.RT.walkState(id).cross.smash == true,
+        "chased: every tile of looking counts three times, so she breaks the window she knows")
+    HN.debug = false
+    W.COST_SMASH = smash0
+    unset(1005, 1002, 1006, 1002)
+    -- inside, the ways out of her own room are known without looking
+    RM.reset()
+    RM.request(square(1001, 1001)); ticks(15)
+    recM.shut, recM.ways, recM.waysN = nil, nil, nil
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 1002.5, 1001.5
+    frontD.locked = false
+    H.clear()
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 1009, 1001, 0)
+    H.expect(known(1005, 1001, 1006, 1001) == true and known(1000, 1002, 999, 1002) == true and H.logged("plans a way with 1 stop: door 1005,1001"),
+        "standing in a room, she knows its doors to the outside")
+    -- the list is kept short
+    recM.ways, recM.waysN = nil, nil
+    for i = 1, 230 do
+        worldHours = worldHours + 0.01
+        W.learnWay(recM, 2000 + i, 50, 2001 + i, 50, 0)
+    end
+    local nWays = 0
+    for _ in pairs(recM.ways) do nWays = nWays + 1 end
+    H.expect(nWays <= W.WAYS_MAX and nWays == recM.waysN and W.learnWay(recM, 2230, 50, 2231, 50, 0) == false
+        and W.learnWay(recM, 2001, 50, 2002, 50, 0) == true,
+        "at most " .. W.WAYS_MAX .. " ways are kept: the oldest go, the newest stay (" .. nWays .. ")")
+    worldHours = worldHours - 2.3
+    losRule = nil
+    recM.shut, recM.ways, recM.waysN = nil, nil, nil
+    unset(1005, 1001, 1006, 1001); unset(1000, 1002, 999, 1002)
+    for x = 1000, 1005 do for y = 1000, 1003 do rooms[key(x, y)] = nil; buildings[key(x, y)] = nil end end
+    HN.RT.walk[id] = nil
+    st(bM).fwd = nil
+    st(bM).x, st(bM).y = 601.5, 602.5
+    placePlayer(601, 601)
+end
 -- Round a building, not through it (v0.1.78). Joe's log: sent to a spot outside on the
 -- far side of the house, a survivor left by the door, was led back in by the game's
 -- route to a locked door facing the goal, and went round and round. A house 800..805 x
@@ -1835,6 +2007,7 @@ do
     RM.request(square(801, 801)); ticks(15)
     local sideL = nil
     for _, l in pairs(RM.maps["house800"].links) do if l.kind == "window" and l.ay == 800 then sideL = l end end
+    HN.Walk.learnWay(recM, 805, 800, 806, 800, 0) -- (a window she has seen)
     H.expect(sideL ~= nil and HN.Walk.linkCost(sideL, HN.RT.walkState(id), false) == HN.Walk.COST_WINDOW, "an ordinary shut window is a way through")
     solids[key(805, 800, 0)] = true
     H.expect(HN.Walk.linkCost(sideL, HN.RT.walkState(id), false) == nil, "a box on the square in front of it: not a way through")

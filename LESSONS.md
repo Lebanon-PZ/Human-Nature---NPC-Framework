@@ -2337,3 +2337,34 @@ function roundVia(body, rec, st) ... end
 Our safety net (`HN.tryOnce`) caught the error, logged one line and switched that piece off instead of breaking the walk. The test noticed because she never went round.
 
 **Try it.** Lock a house's front door, stand a survivor in front of it and send them inside. They rattle the door, then walk round the outside to the back door.
+
+## 89. What she knows is a list she built herself (v0.1.84)
+
+**Your point.** "Technically she might not know there's a back door."
+
+**What was wrong.** The plan used the building's map, and the map holds every door and window. So she "knew" the back door of a shop she had only seen from the front.
+
+**What we built.** Each survivor has her own list of ways in and out that she knows. A plan may only use an outside door or window that is on her list:
+
+```lua
+if (l.a == "out" or l.b == "out") and st.rec ~= nil and not st.anyWay
+        and not Walk.knowsWay(st.rec, l) then
+    return nil
+end
+```
+
+`return nil` here means "for her, this door isn't there". The map is still the same for everyone. Only the question "may I use it?" is now asked per person.
+
+She adds to the list by standing in a room (its doors), by trying or using a door, and by seeing one from outside with a clear line to it.
+
+**The idea: one shared truth, many private views.** The map is the world: one copy, read once. Each survivor's list is just door numbers, a few dozen at most. That is far cheaper than giving everyone their own map, and it is what lets two survivors disagree about the same building.
+
+**When she knows no way in.** She walks round the building corner by corner and looks from each. The first corner is the nearest. After that she picks the corner furthest from where she started, so she keeps going round the back instead of turning back past the front.
+
+**Look round, or break in?** Two prices again, like the fence (lesson 52). Walking round costs about half the way round the building. Breaking a window she knows won't open costs 30. While she is being chased the walk counts three times, so a chased survivor breaks in where a calm one goes looking.
+
+**Two kinds of looking.** When she stops to plan she turns and looks at the whole building. While she walks she only notices what is in front of her, the same view cone used for spotting zombies and you.
+
+**What went wrong.** Twice a new helper was called from higher up the file than where it was written, which in Lua means it doesn't exist yet. Both times the safety net switched that piece off and a test showed she "did nothing". The file is long enough now that this keeps happening, which is the reason to split it.
+
+**Try it.** Lock a shop's front door, stand a survivor out front facing it, and send her in. She tries the door, walks round the building, and goes in at the back. Send her again from the front: she goes straight round.

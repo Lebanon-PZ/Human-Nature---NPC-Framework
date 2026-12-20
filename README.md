@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.83)
+# Human Nature: Bootstrap 2 (v0.1.84)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -51,7 +51,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.83`
+- Loaded: `[HumanNature] loaded v0.1.84`
+- Only the ways they have seen (v0.1.84): a door, window or opening between a room and the outside can be planned through only by a survivor who knows it. They learn one by standing in its room, by trying or using it, or by seeing it from outside (within 20 tiles by day, less in the dark, clear line). Sent into a building, they turn and look at it first; while walking they notice only what is in their view cone. Knowing no way in, they walk round the building by its corners to look (`knows no way in and walks round the building to look, by x,y`), unless breaking a window they know won't open is less trouble; while fleeing the walk counts three times. Each survivor keeps up to 200 known ways, saved with them. Doors between rooms are still found as they go.
 - Round to the back door (v0.1.83): a survivor standing outside whose next door or window is on the far side of the building walks to it by the building's corners (`goes round the building by x,y`), as they already did for a goal that is outside. The plan is not made again at the corners. Stuck on the way to a corner: `can't get round the building that way; walking straight`.
 - The shop loop (v0.1.82), four fixes from one console log: (1) a survivor indoors now unlocks a locked front door, also when the door stands on the outside square, as most front doors do; (2) walking round a building uses the box round its rooms, not the game's outline that includes a forecourt, so a goal out front no longer cancels it; (3) a door or window already stepped through from the same place on this walk is not taken again (`has been through the door at x,y already and ended up back here; looking for another way`); (4) a door or window with something solid on either side (a crate, a counter) is not planned through.
 - Door memory like a person's (v0.1.81): a door or window that didn't open is remembered for a game day (it was an hour). A remembered door that is seen standing open, or that the survivor opens themselves, is forgotten at once. A door that stays locked even from the room side is remembered as not opening at all. The test window's "Show them" line now shows each survivor's nerve, for example `nerve 30 (panics x1.2)`.

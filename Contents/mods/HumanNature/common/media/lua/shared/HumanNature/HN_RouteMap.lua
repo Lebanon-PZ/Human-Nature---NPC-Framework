@@ -319,7 +319,7 @@ function RouteMap.plan(m1, m2, startRoom, goalRoom, sx, sy, gx, gy, z, costFn, c
         steps[#steps + 1] = { l = l, side = nSide[chain[i]] }
     end
     -- (v0.1.75) steps: the whole chain, first to last, so a walk can keep to it
-    return nLink[first], nSide[first], hops, text, steps
+    return nLink[first], nSide[first], hops, text, steps, bestTotal
 end
 
 function RouteMap.worldMinutes()
