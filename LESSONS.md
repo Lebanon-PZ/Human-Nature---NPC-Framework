@@ -2455,3 +2455,19 @@ local wx, wy, _, noWay = roundCorner(body, rec, st, cx, cy)
 **How fast is the search, really?** Your log gave real numbers: about 30 squares per millisecond (203 squares in 6 ms). So the limit came down from 3,000 squares to 1,500: at most about 50 ms for a search, and only on a walk that can't be solved.
 
 **Try it.** Same store, at night. Lock the front, leave a side door open, and send someone in from the far side. She should walk round, see the open door from well back, and go in by it. Then do it on a night with no moon and see how much closer she has to get.
+
+## 93. Weigh the choices instead of computing one answer (fleeing somewhere safer, v0.1.88)
+
+**What we built.** A survivor running from zombies used to run straight away from the ones close by. Any group further off was ignored, so they could run right into it. Now they look at 16 spots (8 directions, near and far) and give each one a score: how far it is from every zombie they know about, how close any of those zombies comes to the path there, and a little for pointing away. They take the best spot that has free ground and a clear straight way. A way they got stuck in is crossed off for 8 seconds.
+
+**The idea: score a short list.** One formula ("the average of away from each zombie") gives one answer, and when that answer is bad there's nothing to fall back on. A short list of choices, each with a score, lets you add new reasons later without rewriting the picker: each reason is one more term in the sum.
+
+```lua
+cs[m] = math.sqrt(e2) + Flee.PATH_W * math.sqrt(p2) + align
+```
+
+`e2` is the squared distance from the spot to the nearest known zombie, `p2` is how close one comes to the path, and `align` is the small bonus for heading away. The cheap math runs on all 16 spots. The costly game questions ("is there a wall in the way?") are asked only of the best few, best first, and the search stops as soon as nothing left can beat the pick.
+
+**What went wrong.** The first version stopped after 3 wall checks. When the 3 best spots were all in the same blocked direction, it never looked north, and picked a spot behind a wall. Now one wall check per direction counts for both spots in that direction. Two mutation checks first passed when they shouldn't have, because no test needed the cap or the early stop. Two small tests fixed that: walls on every side, and open ground with a count of the lookups.
+
+**Try it.** Turn on debug lines, put two zombies on one side of a survivor and three more a little way off on the other side. The console line "picks the way out toward x,y" shows them run off sideways, between the two groups.

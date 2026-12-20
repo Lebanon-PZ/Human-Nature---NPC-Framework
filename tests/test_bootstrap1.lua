@@ -8129,4 +8129,151 @@ do
     H.expect(ok38, "section 38 ran to the end (" .. tostring(err38) .. ")")
 end
 
+---------------------------------------------------------------------------
+-- 39. A safer way out (v0.1.88, flee-plan.md stage 1, Joe: "avoid other zombies"):
+-- every zombie they know of is weighed, not only the near ones; a straight way
+-- through a wall loses; a direction they were cornered in is left out
+---------------------------------------------------------------------------
+local function section39()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    worldHours = 7.5
+    placePlayer(50.5, 30.5)
+    HN = startSession()
+    local F = HN.Flee
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    st(body).fwd = { 0, 1 }
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    local T = 3000000
+    -- one pass: they know of every zombie listed (as if seen a moment ago)
+    local function pass(state, who, t, known)
+        for _, z in ipairs(known) do F.remember(state, t, z[1], z[2]) end
+        F.scan(); F.update(body, who, state, t)
+    end
+    local function d2(ax, ay, bx, by) return (ax - bx) ^ 2 + (ay - by) ^ 2 end
+    H.expect(F.AVOID_R == 20 and F.END_CAP == 12 and F.PATH_CAP == 6 and F.PATH_W == 1.5 and F.ALIGN_W == 3
+        and F.BLOCKED_COST == 6 and F.LINE_TRIES == 4 and F.BLOCK_MS == 8000, "flee spot numbers match the plan")
+
+    -- two zombies 4 tiles west, three more 12 tiles east: the old rule ran straight at
+    -- the second group. Now they go north or south, clear of both.
+    clearZombies()
+    local known = {}
+    for i = 1, 2 do makeZombie(46.5, 49.5 + i, 0); known[#known + 1] = { 46.5, 49.5 + i } end
+    for i = 1, 3 do makeZombie(62.5, 48.5 + i, 0); known[#known + 1] = { 62.5, 48.5 + i } end
+    local a = { zRoundAt = math.huge }
+    local A = { id = "a", first = "Al", last = "Away" }
+    H.clear()
+    pass(a, A, T, known)
+    H.expect(a.fleeing == true and A.goalX ~= nil, "two zombies 4 tiles off: they flee")
+    H.expect(A.goalX ~= nil and d2(A.goalX, A.goalY, 62.5, 50) > 64 and d2(A.goalX, A.goalY, 46.5, 51) > 64,
+        "the spot is clear of both groups, not straight into the second (" .. tostring(A.goalX) .. "," .. tostring(A.goalY) .. ")")
+    H.expect(F.lastPick ~= nil and F.lastPick.known == 5, "all five zombies they know of were weighed")
+    -- the same two near ones, nothing else: straight away from them, as before
+    clearZombies()
+    known = {}
+    for i = 1, 2 do makeZombie(46.5, 49.5 + i, 0); known[#known + 1] = { 46.5, 49.5 + i } end
+    local b = { zRoundAt = math.huge }
+    local B = { id = "b", first = "Bo", last = "Back" }
+    pass(b, B, T + 100000, known)
+    H.expect(B.goalX ~= nil and B.goalX >= 58 and math.abs(B.goalY - 50) <= 4, "nothing else known: straight away from them, 12 tiles east")
+    -- a zombie they don't know of is not weighed (knowledge from sight)
+    makeZombie(62.5, 50.5, 0)
+    local c = { zRoundAt = math.huge }
+    local C = { id = "c", first = "Cy", last = "Blind" }
+    sightBlocked = true -- they can't see the new one
+    for _, z in ipairs(known) do F.remember(c, T + 200000, z[1], z[2]) end
+    F.scan(); F.update(body, C, c, T + 200000)
+    sightBlocked = false
+    H.expect(C.goalX ~= nil and C.goalX >= 58 and F.lastPick.known == 2, "a zombie they never saw is not weighed: still east")
+    -- the straight way east goes through a wall: north or south instead
+    clearZombies()
+    for i = 1, 2 do makeZombie(46.5, 49.5 + i, 0) end
+    local realLine = HN.Outside.line
+    local lineCalls = 0
+    HN.Outside.line = function(z, ax, ay, bx, by)
+        lineCalls = lineCalls + 1
+        if bx > 55 then return 2, ax + 3, ay end
+        return 0
+    end
+    local e = { zRoundAt = math.huge }
+    local E = { id = "e", first = "Ed", last = "Wall" }
+    pass(e, E, T + 300000, known)
+    HN.Outside.line = realLine
+    H.expect(E.goalX ~= nil and E.goalX <= 55 and math.abs(E.goalY - 50) >= 6, "a wall 3 tiles east: they go north or south (" .. tostring(E.goalX) .. "," .. tostring(E.goalY) .. ")")
+    H.expect(lineCalls >= 1 and F.lastPick.lines >= 1 and F.lastPick.lines <= F.LINE_TRIES,
+        "at most " .. F.LINE_TRIES .. " line checks for one pick (" .. F.lastPick.lines .. "; the walk itself may ask once more)")
+    -- walls every way: still no more than the cap of line checks
+    HN.Outside.line = function() return 2, nil, nil end
+    local w = { zRoundAt = math.huge }
+    local Wr = { id = "w", first = "Wes", last = "Boxed" }
+    pass(w, Wr, T + 350000, known)
+    HN.Outside.line = realLine
+    H.expect(Wr.goalX ~= nil and F.lastPick.lines == F.LINE_TRIES, "walls every way: exactly " .. F.LINE_TRIES .. " line checks, then a pick anyway (" .. F.lastPick.lines .. ")")
+    -- open everywhere: the best spot is free and open, so nothing else is looked up
+    HN.Outside.line = function() return 0 end
+    local realFree, frees = HN.Body.findFreeSquare, 0
+    HN.Body.findFreeSquare = function(...) frees = frees + 1; return realFree(...) end
+    local o = { zRoundAt = math.huge }
+    local O = { id = "o2", first = "Ola", last = "Open" }
+    pass(o, O, T + 360000, known)
+    HN.Body.findFreeSquare, HN.Outside.line = realFree, realLine
+    H.expect(O.goalX ~= nil and frees <= 2, "open ground: the best spot is taken without looking at the rest (" .. frees .. " square lookups)")
+    -- cornered: that way and the two next to it are left out, then another, then another
+    local g = { zRoundAt = math.huge }
+    local G = { id = "g", first = "Gil", last = "Stuck" }
+    clearZombies()
+    for i = 1, 2 do makeZombie(46.5, 49.5 + i, 0) end
+    pass(g, G, T + 400000, known)
+    local firstDir = g.fleeDir
+    H.expect(firstDir ~= nil and G.goalX >= 58, "first pick: east")
+    -- the body can't move in the fake world: 3 s later they are cornered
+    local t = T + 400000
+    local dirs = { firstDir }
+    for _ = 1, 3 do
+        for _ = 1, 4 do t = t + 1000; pass(g, G, t, known) end
+        dirs[#dirs + 1] = g.fleeDir
+    end
+    H.expect(H.logged("Gil Stuck is cornered and tries another way"), "no ground gained: cornered")
+    local function near8(p, q) local d = math.abs(p - q) % 8; return d <= 1 or d >= 7 end
+    H.expect(dirs[2] ~= nil and not near8(dirs[2], dirs[1]), "after the first: a way well off the blocked one")
+    H.expect(dirs[3] ~= nil and not near8(dirs[3], dirs[1]) and not near8(dirs[3], dirs[2]), "after the second: off both blocked ways")
+    -- (later: combat) the stand-and-fight hook is asked when they are cornered, and
+    -- taking over means no new flee spot
+    local asked = 0
+    F.standHook = function() asked = asked + 1; return true end
+    local dirBefore, goalBefore = g.fleeDir, G.goalX
+    g.fleePAt = t - 4000; g.fleePX, g.fleePY = st(body).x, st(body).y
+    t = t + 1000; pass(g, G, t, known)
+    F.standHook = nil
+    H.expect(asked == 1 and g.fleeDir == dirBefore and G.goalX == goalBefore, "cornered with a stand-and-fight hook: it is asked, and it takes over")
+    -- every way blocked: they still pick one rather than stand
+    g.fleeBlock = {}
+    for k = 1, 8 do g.fleeBlock[k] = t end
+    g.fleeAt = 0
+    pass(g, G, t + 1000, known)
+    H.expect(G.goalX ~= nil and g.fleeDir ~= nil, "every way tried lately: they still pick one")
+    -- calm again: the left-out ways are forgotten
+    clearZombies()
+    for s2 = 1, F.SPOTS do if g.zk ~= nil then g.zk.t[s2] = nil end end
+    for i = 1, 25 do pass(g, G, t + 2000 + i * 1000, {}) end
+    H.expect(g.fleeing == false and g.fleeBlock == nil and g.fleeDir == nil, "calm: blocked ways forgotten")
+    HN.removeAll()
+end
+do
+    local ok39, err39 = pcall(section39)
+    H.expect(ok39, "section 39 ran to the end (" .. tostring(err39) .. ")")
+end
+
 H.done()

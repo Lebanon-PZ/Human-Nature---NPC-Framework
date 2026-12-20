@@ -52,11 +52,22 @@
 --  * Jumped from behind: a zombie first felt within 3 tiles means a sprint at once.
 --  * Sprinting starts a new flee spot at once if the last one is over a second old,
 --    so they don't keep heading for a spot the zombie has cut off.
+--  * Where to (v0.1.88, flee-plan.md stage 1, Joe's call "avoid other zombies"): not
+--    just straight away from the zombies close by. 16 spots are weighed: 8 directions
+--    at 12 and at 7 tiles. Each scores how far its end is from the nearest zombie
+--    they know of (any they know, out to 20 tiles: a second group counts too), how
+--    close any of them comes to the straight path there (weighted 1.5), and a little
+--    for pointing away from the near ones, so they don't zigzag. Best first, the game
+--    is asked for a free square there and whether the straight way is open
+--    (HN_Outside.line); a way through a wall or a house loses Flee.BLOCKED_COST, at
+--    most Flee.LINE_TRIES line checks per pick.
 --  * Cornered: fleeing but not a tile further after 3 s (wall, fence, dead end).
---    They try another way: to one side, the other side, then back past the zombies.
---  * Zombies all round: they head for a side with no zombie on it.
---  * They go to a free spot about 12 tiles away from the known zombies. Once nothing
---    known has been within 10 tiles for 10 s they go back to what they were doing.
+--    That direction and the two next to it are left out for Flee.BLOCK_MS, so the
+--    next pick goes another way, however many tries it takes. (Before v0.1.88: to one
+--    side, the other side, then back past them, in that order.)
+--  * Zombies all round: the "away" hint points to a side with no zombie on it.
+--  * Once nothing known has been within 10 tiles for 10 s they go back to what they
+--    were doing.
 --  * Panic (v0.1.69, HN_Panic.lua): from Alarmed up, they leave at 1.5 times these
 --    distances, run and sprint at 4/3 of them, and need 20 s, not 10, to feel safe.
 --  * Not built yet, waits for "zombies chase survivors": how fast a zombie is closing,
@@ -94,6 +105,7 @@ local Walk = require "HumanNature/HN_Walk"
 local Sense = require "HumanNature/HN_Sense"
 local Panic = require "HumanNature/HN_Panic"
 local Breath = require "HumanNature/HN_Breath"
+local Outside = require "HumanNature/HN_Outside"
 
 local Flee = {}
 HN.Flee = Flee
@@ -132,7 +144,21 @@ Flee.PACE_DOWN_MS = 2000  -- a slower pace must be right for this long before ea
 Flee.SPRINT_REPLAN_MS = 1000 -- starting to sprint: new flee spot if the last is this old
 Flee.STUCK_MS = 3000      -- fleeing and ...
 Flee.STUCK_MOVE = 1       -- ... not this many tiles further in that time = cornered
-Flee.TURN_HOLD_MS = 8000   -- keep to the new way this long before heading straight away again
+-- Where to run (v0.1.88, flee-plan.md stage 1). Ours, not the game's: it has no such rule.
+Flee.BLOCK_MS = 8000      -- a direction they were cornered in is left out this long
+Flee.AVOID_R = 20         -- known zombies this close count when weighing a spot
+Flee.END_CAP = 12         -- a spot's end counts this far from the nearest zombie, no further
+Flee.PATH_CAP = 6         -- ... and its path this far
+Flee.PATH_W = 1.5         -- a clear path counts this much more than a clear end
+Flee.ALIGN_W = 3          -- pointing straight away from the near ones is worth this
+Flee.BLOCKED_COST = 6     -- a straight way through a wall or a house costs this
+Flee.LINE_TRIES = 4       -- line checks per pick, best spots first (one per direction)
+-- (v0.1.88, Joe: "eventually fighting is an option, but combat isn't built yet") The
+-- one place where a cornered survivor may choose to stand and fight instead of trying
+-- another way. nil until combat exists; when set, it is called as
+-- standHook(body, rec, st, now) at the moment they are cornered, and returning true
+-- means it took over (no new flee spot this pass).
+Flee.standHook = nil
 -- Panic (v0.1.69, HN_Panic): from Alarmed up they leave this much sooner, run and
 -- sprint this much sooner, and take this much longer to feel safe. Ours, not the game's.
 Flee.PANIC_LEAVE = 1.5
@@ -537,9 +563,46 @@ local function lookBack(body, st, now, x, y)
     if dx * dx + dy * dy > 0.25 then body:faceLocationF(k.x[best], k.y[best]) end
 end
 
--- Where to go. turn: 0 = straight away from the known zombies, 1 and 2 = to either
--- side, 3 = back past them (tried in that order when cornered).
-local function fleeSpot(x, y, z, ax, ay, turn)
+-- Where to go (v0.1.88). Returns a free square's x, y, the direction index (1..8) and
+-- how many known zombies were weighed, or nil. ax, ay: "away" from the near zombies
+-- (threats()). Plain math over what the survivor knows, then at most
+-- Flee.LINE_TRIES free-square and line checks. Directions: 8 unit steps, 45 degrees apart.
+local DIRX, DIRY = {}, {}
+for k = 1, 8 do
+    local a = (k - 1) * math.pi / 4
+    DIRX[k], DIRY[k] = math.cos(a), math.sin(a)
+end
+local kx, ky = {}, {}           -- reused: the zombies they know of, for one pick
+local cx, cy, cs, cd = {}, {}, {}, {} -- reused: the 16 spots: x, y, score, direction
+local used = {}                 -- reused: spots already tried in this pick
+local dirHit, dirOpen = {}, {}  -- reused: per direction, how far the straight way is known
+                                -- blocked from / open to, in this pick (nil = not checked)
+Flee.lastPick = nil             -- (for the tests) the last pick: score, known, lines, dir
+
+-- Squared distance from (px, py) to the piece of line (x, y) - (tx, ty).
+local function segDist2(px, py, x, y, tx, ty)
+    local vx, vy = tx - x, ty - y
+    local wx, wy = px - x, py - y
+    local L = vx * vx + vy * vy
+    local t = 0
+    if L > 0 then t = (wx * vx + wy * vy) / L end
+    if t < 0 then t = 0 elseif t > 1 then t = 1 end
+    local dx, dy = wx - t * vx, wy - t * vy
+    return dx * dx + dy * dy
+end
+
+-- Left out: a direction they were cornered in lately, or one next to it.
+local function blocked(st, k, now)
+    local b = st.fleeBlock
+    if b == nil then return false end
+    for j = -1, 1 do
+        local d = ((k - 1 + j) % 8) + 1
+        if b[d] ~= nil and now - b[d] < Flee.BLOCK_MS then return true end
+    end
+    return false
+end
+
+local function fleeSpot(st, now, x, y, z, ax, ay)
     local len = math.sqrt(ax * ax + ay * ay)
     if len < 0.01 then
         -- zombies all round: toward a side with none; failing that, pick one
@@ -547,16 +610,104 @@ local function fleeSpot(x, y, z, ax, ay, turn)
         len = math.sqrt(ax * ax + ay * ay)
         if len < 0.01 then ax, ay, len = 1, 0, 1 end
     end
-    if turn == 1 then ax, ay = -ay, ax
-    elseif turn == 2 then ax, ay = ay, -ax
-    elseif turn == 3 then ax, ay = -ax, -ay end
-    for _, dist in ipairs({ Flee.DIST, Flee.DIST * 0.6 }) do
-        local tx = math.floor(x + ax / len * dist)
-        local ty = math.floor(y + ay / len * dist)
-        local sq = Body.findFreeSquare(tx, ty, z, 0, 3)
-        if sq ~= nil then return sq:getX(), sq:getY() end
+    ax, ay = ax / len, ay / len
+    -- the zombies they know of within Flee.AVOID_R
+    local n, r2 = 0, Flee.AVOID_R * Flee.AVOID_R
+    for i = 1, zn do
+        if zz[i] == z then
+            local dx, dy = zx[i] - x, zy[i] - y
+            local d2 = dx * dx + dy * dy
+            if d2 <= r2 and Flee.knows(st, now, zx[i], zy[i], d2, Flee.MEMORY_MS) then
+                n = n + 1
+                kx[n], ky[n] = zx[i], zy[i]
+            end
+        end
     end
-    return nil
+    -- the direction nearest "away" first, then +45, -45, +90 ... so a tie goes the
+    -- same way every time (+90 is the side the old rule tried first)
+    local base, bestDot = 1, -2
+    for k = 1, 8 do
+        local dot = DIRX[k] * ax + DIRY[k] * ay
+        if dot > bestDot then base, bestDot = k, dot end
+    end
+    local anyOpen = false
+    for k = 1, 8 do
+        if not blocked(st, k, now) then anyOpen = true end
+    end
+    local m = 0
+    local endCap2, pathCap2 = Flee.END_CAP * Flee.END_CAP, Flee.PATH_CAP * Flee.PATH_CAP
+    for step = 0, 7 do
+        local off = math.floor((step + 1) / 2)
+        if step % 2 == 0 then off = -off end
+        local k = ((base - 1 + off) % 8) + 1
+        if not anyOpen or not blocked(st, k, now) then
+            local align = (DIRX[k] * ax + DIRY[k] * ay) * Flee.ALIGN_W
+            for d = 1, 2 do
+                local dist = Flee.DIST
+                if d == 2 then dist = Flee.DIST * 0.6 end
+                local tx, ty = x + DIRX[k] * dist, y + DIRY[k] * dist
+                local e2, p2 = endCap2, pathCap2
+                for j = 1, n do
+                    local dx, dy = kx[j] - tx, ky[j] - ty
+                    local d2 = dx * dx + dy * dy
+                    if d2 < e2 then e2 = d2 end
+                    d2 = segDist2(kx[j], ky[j], x, y, tx, ty)
+                    if d2 < p2 then p2 = d2 end
+                end
+                m = m + 1
+                cx[m], cy[m], cd[m] = math.floor(tx), math.floor(ty), k
+                cs[m] = math.sqrt(e2) + Flee.PATH_W * math.sqrt(p2) + align
+                used[m] = false
+            end
+        end
+    end
+    -- best first: a free square there, and is the straight way open? One line check
+    -- per direction also answers for its other spot: blocked nearer than that spot, or
+    -- open as far as it. Past Flee.LINE_TRIES checks a spot is taken as open (the walk
+    -- plans round what it meets).
+    for k = 1, 8 do dirHit[k], dirOpen[k] = nil, nil end
+    local fx, fy, fk, fScore = nil, nil, nil, nil
+    local lines = 0
+    local bx0, by0 = math.floor(x), math.floor(y)
+    for _ = 1, m do
+        local b = nil
+        for i = 1, m do
+            if not used[i] and (b == nil or cs[i] > cs[b]) then b = i end
+        end
+        if b == nil then break end
+        used[b] = true
+        if fScore ~= nil and cs[b] <= fScore then break end -- nothing left can beat the pick
+        local sq = Body.findFreeSquare(cx[b], cy[b], z, 0, 3)
+        if sq ~= nil then
+            local sx, sy = sq:getX(), sq:getY()
+            local k = cd[b]
+            local far = math.sqrt((sx - bx0) * (sx - bx0) + (sy - by0) * (sy - by0))
+            local shut = false
+            if dirHit[k] ~= nil and dirHit[k] <= far + 0.5 then
+                shut = true
+            elseif dirOpen[k] ~= nil and dirOpen[k] >= far - 0.5 then
+                shut = false
+            elseif lines < Flee.LINE_TRIES then
+                lines = lines + 1
+                local open, hx, hy = Outside.line(z, bx0, by0, sx, sy)
+                if open == 2 then
+                    shut = true
+                    local hd = 0
+                    if hx ~= nil then hd = math.sqrt((hx - bx0) * (hx - bx0) + (hy - by0) * (hy - by0)) end
+                    if dirHit[k] == nil or hd < dirHit[k] then dirHit[k] = hd end
+                elseif dirOpen[k] == nil or far > dirOpen[k] then
+                    dirOpen[k] = far
+                end
+            end
+            local score = cs[b]
+            if shut then score = score - Flee.BLOCKED_COST end
+            if fScore == nil or score > fScore then
+                fx, fy, fk, fScore = sx, sy, k, score
+            end
+        end
+    end
+    Flee.lastPick = { score = fScore, known = n, lines = lines, dir = fk }
+    return fx, fy, fk, n
 end
 
 -- A new body starts fresh: it knows of no zombies.
@@ -564,7 +715,7 @@ function Flee.reset(st)
     st.zLookAt, st.zAware, st.zFaced = nil, false, nil
     st.zRoundAt, st.zRoomAt = nil, nil
     st.fleePace, st.paceDownAt = 0, nil
-    st.fleeTurn, st.fleePAt = nil, nil
+    st.fleeBlock, st.fleeDir, st.fleePAt = nil, nil, nil
     Panic.reset(st)
     Breath.reset(st)
     local k = st.zk
@@ -607,18 +758,26 @@ function Flee.update(body, rec, st, now)
         if st.fleeing and rec.goalX ~= nil then
             local age = now - (st.fleeAt or 0)
             if cornered(body, st, now, x, y) then
-                -- a wall, a fence, a dead end: try another way
-                st.fleeTurn = ((st.fleeTurn or 0) % 3) + 1
-                st.fleeTurnAt = now
+                if Flee.standHook ~= nil and HN.tryOnce("flee.stand", Flee.standHook, body, rec, st, now) == true then
+                    return
+                end
+                -- a wall, a fence, a dead end: that way is left out for a while
+                if st.fleeDir ~= nil then
+                    if st.fleeBlock == nil then st.fleeBlock = {} end
+                    st.fleeBlock[st.fleeDir] = now
+                end
                 HN.log(Store.fullName(rec) .. " is cornered and tries another way")
             elseif age < Flee.REPLAN_MS and not (up and st.fleePace >= 2 and age >= Flee.SPRINT_REPLAN_MS) then
                 return
-            elseif st.fleeTurnAt ~= nil and now - st.fleeTurnAt >= Flee.TURN_HOLD_MS then
-                st.fleeTurn, st.fleeTurnAt = 0, nil -- far enough round: straight away from them again
             end
         end
-        local fx, fy = fleeSpot(x, y, z, ax, ay, st.fleeTurn or 0)
+        local fx, fy, fk, known = fleeSpot(st, now, x, y, z, ax, ay)
         if fx == nil then return end
+        if HN.debug and fk ~= st.fleeDir then
+            HN.dlog(Store.fullName(rec) .. " picks the way out toward " .. fx .. "," .. fy ..
+                " (score " .. math.floor(Flee.lastPick.score * 10 + 0.5) / 10 .. ", weighing " .. known .. " zombie(s) they know of)")
+        end
+        st.fleeDir = fk
         if not st.fleeing then
             -- remember what it was doing (memory only). Not when they were already
             -- walking away from a sound (HN_Sound): then it is remembered already,
@@ -629,7 +788,7 @@ function Flee.update(body, rec, st, now)
             if p >= 2 then how = " sprints from "
             elseif p == 1 then how = " runs from " end
             HN.log(Store.fullName(rec) .. how .. n .. " zombie(s) toward " .. fx .. "," .. fy)
-            st.fleeTurn, st.fleeTurnAt, st.fleePAt = 0, nil, nil
+            st.fleeBlock, st.fleePAt = nil, nil
         end
         st.fleeing = true
         st.fleeAt = now
@@ -661,7 +820,7 @@ function Flee.update(body, rec, st, now)
     end
     st.calmSince = nil
     st.fleePace, st.paceDownAt = 0, nil
-    st.fleeTurn, st.fleePAt = nil, nil
+    st.fleeBlock, st.fleeDir, st.fleePAt = nil, nil, nil
     HN.tryOnce("flee.pace", Body.setPace, body, 0)
     if st.prevGoalX ~= nil then
         HN.log(Store.fullName(rec) .. " feels safe and goes back to " .. st.prevGoalX .. "," .. st.prevGoalY)
