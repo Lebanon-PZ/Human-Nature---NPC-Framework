@@ -74,7 +74,7 @@ Then, best first, the game is asked: is there a free square there, and is the st
 ### Later, with combat
 Fighting is an option once combat exists (Joe's call). Two places: cornered (`Flee.standHook`), and a choice made before running at all, when running would cost more than standing their ground (one zombie, a weapon in hand, good health). Neither is built.
 
-**Stage 4 built in v0.1.95.** More than a hook: someone they trust is weighed like a door (clear-end and clear-path score, plus 5, the way kept 2 tiles from every threat), at the spot they last saw them, never where that person really is (knowledge from sight). Nobody is trusted yet. Groups will fill `Flee.alliesHook`. For testing, the "Ally test" button makes the nearest survivor trust you for the test only, makes zombies on their far side from you, and checks they run to you.
+**Stage 4 built in v0.1.95.** More than a hook: someone they trust is weighed like a door (clear-end and clear-path score, plus 10 since v0.1.97: in Joe's test a hidden spot of open ground past him beat running to him, so now a trusted person comes first, then a door, then open ground; the way kept 2 tiles from every threat), at the spot they last saw them, never where that person really is (knowledge from sight). Nobody is trusted yet. Groups will fill `Flee.alliesHook`. For testing, the "Ally test" button makes the nearest survivor trust you for the test only, makes zombies on their far side from you, and checks they run to you.
 
 ## Joe's calls (open)
 1. ~~Shut the door every time?~~ Decided (Joe, Dec 19): shut it; lock it from inside without a key, but only when zombies can use doors or people are after them.

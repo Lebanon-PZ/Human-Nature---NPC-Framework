@@ -2609,3 +2609,19 @@ When the way out pointed due east (direction 1) and the code tried the next dire
 **What went wrong.** My harness runs plain Lua 5.1, so it couldn't see the difference. When the game and the test bench disagree about the language itself, only an in-game run shows it. Your one-press tests are what found it.
 
 **Try it.** Press "Ally test" again. Whichever way the zombies come from, no crash.
+
+## 102. Weights are opinions: write down the order you want (v0.1.97)
+
+**What we built.** In your ally test Edith ran past you to an empty spot. Running to you scored 24.5. The spot scored 27.9, because it was hidden from the zombies (worth 5 more) and pointed straight away from them (3 more). Each piece of the scoring was sensible on its own, but together they put open ground above a trusted person. Now running to someone you trust is worth 10, not 5.
+
+**The idea: decide the order first, then pick numbers that keep it.** The order we want is: a person they trust, then a door to hide behind, then open ground. The most open ground can add is 5 + 3 = 8, and a door adds 6. So the person's bonus has to beat both, and 10 does. The comment beside the number now gives that reason, so the next change doesn't quietly break the order:
+
+```lua
+-- A person they trust comes first, then a door, then open ground: 10,
+-- against a door's 6 and the most a spot of ground can add (hiding 5 + heading away 3).
+Flee.ALLY_BONUS = 10
+```
+
+**What went wrong.** The harness tests put you far off to one side, where your direction never matched "away", so a weak bonus still won. In game you stood right where she was running anyway. The new test copies your setup (you 6 tiles ahead, the zombies 6 behind, open ground hidden past you), and it fails with the old 5.
+
+**Try it.** Press "Ally test" again, standing about 8 tiles from the survivor.

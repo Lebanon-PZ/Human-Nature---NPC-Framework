@@ -213,7 +213,10 @@ Flee.SHELTER_SAFE = 4     -- hiding: a threat known this close inside ends it
 Flee.SHELTER_MS = 20000   -- not indoors this long after setting off for the door: give it up
 -- To people (v0.1.95, flee-plan.md stage 4). Ours.
 Flee.ALLY_R = 25          -- someone they trust this far off (where last seen) is weighed
-Flee.ALLY_BONUS = 5       -- running to them is worth this over open ground
+-- (v0.1.97, Joe's ally test: a hidden spot of open ground beat running to him, 27.9
+-- against 24.5) A person they trust comes first, then a door, then open ground: 10,
+-- against a door's 6 and the most a spot of ground can add (hiding 5 + heading away 3).
+Flee.ALLY_BONUS = 10      -- running to them is worth this over open ground
 Flee.ALLY_SEEN_MS = 60000 -- where they last saw them counts this long
 Flee.trustPlayer = {}     -- survivor id -> true: trusts you (debug only, this session)
 Flee.alliesHook = nil     -- later (groups): fn(rec, st, now, add), add(x, y, z, name) per person

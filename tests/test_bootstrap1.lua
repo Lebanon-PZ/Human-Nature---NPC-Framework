@@ -8879,7 +8879,7 @@ local function section42()
     local F = HN.Flee
     H.expect(F.allyPick ~= nil and F.trustPlayer ~= nil, "to people: the module has it")
     if F.allyPick == nil then return end
-    H.expect(F.ALLY_R == 25 and F.ALLY_BONUS == 5 and F.ALLY_SEEN_MS == 60000 and F.alliesHook == nil,
+    H.expect(F.ALLY_R == 25 and F.ALLY_BONUS == 10 and F.ALLY_SEEN_MS == 60000 and F.alliesHook == nil,
         "to-people numbers match the plan, and no group hook yet")
     local rec = { id = HN.Store.newId() }
     HN.Look.newLook(rec); HN.Look.newName(rec)
@@ -8919,6 +8919,20 @@ local function section42()
     H.expect(H.count("Bo Test runs to you for safety") == 1, "said once")
     pass(b, B, T + 105000, known)
     H.expect(H.count("runs to you for safety") == 1, "still running to you: not said again")
+    -- (v0.1.97, Joe's ally test) you 6 tiles ahead, the zombies 6 behind, and the open
+    -- ground beyond you hidden from them (worth 5 more): you still win
+    clearZombies()
+    for i = 1, 2 do makeZombie(50.5 - 0.5 + i * 0.5, 44.5, 0) end
+    local realLine = HN.Outside.line
+    HN.Outside.line = function(z, ax, ay) if ay ~= 50 then return 2, nil, nil end return 0 end
+    local b3, B3 = { zRoundAt = math.huge }, who("pb3", "Bea")
+    F.trustPlayer["pb3"] = true
+    b3.seenX, b3.seenY, b3.seenZ, b3.seenAt = 50.5, 56.5, 0, T + 150000
+    pass(b3, B3, T + 150000, { { 50.5, 44.5 }, { 51, 44.5 } })
+    HN.Outside.line = realLine
+    H.expect(b3.fleeAlly == "you" and math.abs(B3.goalY - 56) <= 2, "you just ahead: they run to you, not to a hidden spot past you")
+    clearZombies()
+    for i = 1, 2 do makeZombie(46.5, 49.5 + i, 0) end
     -- last seen too long ago: they don't know where you are
     local c, C = { zRoundAt = math.huge }, who("pc", "Cy")
     F.trustPlayer["pc"] = true
