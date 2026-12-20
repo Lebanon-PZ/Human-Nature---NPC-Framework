@@ -2828,3 +2828,22 @@ v = v - Needs.sleepRate(rec, "fatigue", true) * dt
 **What went wrong.** My first rule was "thirst first, then hunger, then sleep". The self-test runs 20 pretend people for two game days, and with needs set 10% faster one person never slept and one got to Starving: they were always a bit thirsty, so they never got round to anything else. Scoring the needs like the goal picker does (the worst need wins, and Tired beats a little thirsty) fixed it. Also, the test file hit Lua 5.1's limit of 200 local names in one chunk; wrapping the new section in its own function fixed that.
 
 **Try it.** Spawn a survivor, run far away (or teleport), and wait or fast-forward a few game hours. Come back and read the console: lines like "Mara Hale (far away) goes looking for water", "finds water and drinks", "goes to sleep". When you get near: "wakes up as you come near".
+
+## 113. Pruning old tests (v0.1.108)
+
+**What we did.** Before adding more tests, we took out two from the very first week. Test A asked "can we make a survivor body when Zombie Count is None?" It passed back in v0.1.1, and every spawn since has shown it again. Test C printed what the game's code says about multiplayer; that text now lives in REFERENCE-NOTES.md, and multiplayer will get a real test when survivors run there. Test B stays: whether our bodies take places from real zombies is still unanswered.
+
+**The idea: a test earns its place.** A test is worth keeping if it can still catch a mistake or answer an open question. One that only repeats an answer we already have costs a button, a bit of loading, and time reading its output.
+
+**What we kept, on purpose.** The checks that the old tests used, like "the body disappears and the mod notices", are still covered by other tests. When we cut the old Test A check out of the test file, we kept the 14 seconds it used to take, so every later test sees the same clock:
+
+```lua
+zombiesDisabled = true
+seconds(14)
+```
+
+**Why it works.** Many later checks in that file wait for timers. Taking 14 seconds out of the middle would move every timer after it and could break tests that have nothing to do with Test A.
+
+**What went wrong.** The multiplayer check in the window test said "only Test C can be clicked in multiplayer". With Test C gone, every button is single player, so the check now says every button is greyed out in multiplayer.
+
+**Try it.** Open the test window (K). The "Old tests" heading has one button left, Test B.

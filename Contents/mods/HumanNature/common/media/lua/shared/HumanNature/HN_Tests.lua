@@ -1,13 +1,17 @@
--- Human Nature: Week 1 tests. Each prints a clear result line to the console:
---   [HumanNature] TEST A RESULT: ...
--- Console: HumanNature.testA(), HumanNature.testB(), HumanNature.testC()
+-- Human Nature: the one Week 1 test still open. It prints a clear result line:
+--   [HumanNature] TEST B RESULT: ...
+-- Console: HumanNature.testB()
+--
+-- v0.1.108: Test A (spawning with Zombie Count None, passed in v0.1.1) and Test C
+-- (who moves a body in multiplayer; its reading of the code is kept in
+-- REFERENCE-NOTES.md, and MP gets a real test when survivors run there) are gone.
+-- Test B stays: whether our bodies take zombie places is still unanswered.
 --
 -- Call rate: on command only. Tests that wait use real-time timers checked by the
 -- brain pass while the test runs (RT.after). Test bodies are temporary: never saved as
 -- people, removed when the test ends, and removed at OnSave if a test is still running.
 
 local HN = require "HumanNature/HN_Core"
-local Store = require "HumanNature/HN_Store"
 local Look = require "HumanNature/HN_Look"
 local Body = require "HumanNature/HN_Body"
 local RT = require "HumanNature/HN_Runtime"
@@ -17,8 +21,6 @@ HN.Tests = Tests
 
 local temp = {}      -- list of temporary test bodies
 local running = {}   -- test letter -> true while it waits
-
-local ZOMBIE_COUNT = { "Insane", "Very High", "High", "Normal", "Low", "None" }
 
 local function line(letter, text)
     HN.log("TEST " .. letter .. ": " .. text)
@@ -91,102 +93,6 @@ local function needSP(letter)
 end
 
 ---------------------------------------------------------------------------
--- TEST A: does the spawn work with zombies set to None?
----------------------------------------------------------------------------
-function Tests.testA(player)
-    player = player or getSpecificPlayer(0)
-    if running.A then line("A", "already running"); return end
-    HN.log("TEST A (spawn with Zombie Count = None) ---- start")
-    local zc = SandboxVars and SandboxVars.Zombies
-    local zcName = "unknown"
-    if type(zc) == "number" and ZOMBIE_COUNT[zc] ~= nil then zcName = ZOMBIE_COUNT[zc] end
-    local mult = "unknown"
-    if SandboxVars and SandboxVars.ZombieConfig and SandboxVars.ZombieConfig.PopulationMultiplier ~= nil then
-        mult = tostring(SandboxVars.ZombieConfig.PopulationMultiplier)
-    end
-    local debugMode = (isDebugEnabled ~= nil and isDebugEnabled())
-    line("A", "this world: Zombie Count = " .. zcName .. ", population multiplier = " .. mult ..
-        ", game in debug mode = " .. tostring(debugMode))
-    line("A", "code (42.23): addZombiesInOutfit refuses to spawn when Zombie Count is None unless the game runs in debug mode. " ..
-        "Human Nature uses createZombie, which has no such check.")
-    if not needSP("A") or player == nil then return end
-
-    local x, y, z = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
-    local sq = Body.findFreeSquare(x, y, z, 2, 4)
-    if sq == nil then result("A", "INCONCLUSIVE - no free spot 2-4 tiles away; move to open ground"); return end
-
-    -- Route 1: Human Nature's route.
-    local body, why = makeTempBody(sq:getX(), sq:getY(), sq:getZ())
-    if body ~= nil then
-        line("A", "Human Nature route (createZombie): body made at " .. sq:getX() .. "," .. sq:getY())
-    else
-        line("A", "Human Nature route (createZombie): FAILED - " .. tostring(why))
-    end
-
-    if body == nil then
-        clearTemp()
-        result("A", "FAIL - Human Nature could not spawn a body here (" .. tostring(why) .. ")")
-        return
-    end
-
-    -- Bodies made in the first ~40 s after a world loads were lost in v0.1.0 tests
-    -- even with zombies on. Say how long after loading this test ran.
-    local loadedFor = RT.sessionSeconds()
-    running.A = true
-    line("A", "made " .. loadedFor .. " s after the world loaded; checking the body every second for 10 seconds...")
-    local seconds = 0
-    local function check()
-        if not running.A then return end -- a save already removed the test body
-        seconds = seconds + 1
-        local alive = Body.isAlive(body)
-        local quiet = alive and body:isUseless() and body:getTarget() == nil
-        if alive and quiet and seconds < 10 then
-            RT.after(1, check)
-            return
-        end
-        running.A = false
-        local outcome
-        if alive and quiet then
-            outcome = "PASS - body spawned, stayed 10 seconds and stayed quiet"
-        elseif alive then
-            outcome = "FAIL - body stayed but picked a target after " .. seconds .. " s"
-        else
-            outcome = "FAIL - the game removed the body within " .. seconds .. " s (" .. RT.describeLoss(body, nil) .. ")"
-        end
-        clearTemp()
-        -- Vanilla route, for comparison, only now so it can't disturb the body above.
-        -- Removed at once: it is a normal hostile zombie.
-        local n2 = 0
-        local sq2 = Body.findFreeSquare(x, y, z, 3, 5)
-        if sq2 ~= nil then
-            local list = HN.tryOnce("testA.vanilla", function()
-                return addZombiesInOutfit(sq2:getX(), sq2:getY(), sq2:getZ(), 1, "Generic01", 50)
-            end)
-            if list ~= nil then
-                n2 = list:size()
-                for i = 0, n2 - 1 do
-                    local vz = list:get(i)
-                    vz:setUseless(true)
-                    Body.remove(vz)
-                end
-            end
-        end
-        line("A", "vanilla route (addZombiesInOutfit): made " .. n2 .. " (removed right away)")
-        if not (alive and quiet) and loadedFor < 60 then
-            outcome = outcome .. ". The test ran only " .. loadedFor ..
-                " s after loading; wait a minute after loading and run it again"
-        end
-        if zc == 6 then
-            result("A", outcome .. " (Zombie Count is None)")
-        else
-            result("A", "INCONCLUSIVE - this world's Zombie Count is " .. zcName ..
-                ", not None. Here: " .. outcome .. ". Make a world with Zombie Count = None and run again.")
-        end
-    end
-    RT.after(1, check)
-end
-
----------------------------------------------------------------------------
 -- TEST B: do NPC bodies count toward the zombie population cap?
 ---------------------------------------------------------------------------
 local B_BODIES = 10
@@ -247,71 +153,16 @@ function Tests.testB(player)
     end)
 end
 
----------------------------------------------------------------------------
--- TEST C: who moves a zombie body in multiplayer?
----------------------------------------------------------------------------
-function Tests.testC()
-    HN.log("TEST C (who moves a body in multiplayer?) ---- mode: " .. HN.modeName())
-    line("C", "code (42.23, NetworkZombieManager.updateAuth): the server gives every zombie an owner client. " ..
-        "The owner is the player it is grabbing or targeting; otherwise the nearest player in range. " ..
-        "It switches only when another player is 1.6 times closer, at most every 2 seconds. " ..
-        "With no player in range there is no owner and the server runs it.")
-    line("C", "code (42.23, IsoZombie): on a client, a zombie it does not own is 'remote' and skips its own AI; " ..
-        "the owner client moves it and the server passes the moves on.")
-    line("C", "what it means: a path order given on the server may be overridden by the owner client, " ..
-        "so walking orders will probably have to reach the owner client. Needs a server test.")
-    line("C", "supporting evidence (read-only study): A-Life, which runs in MP on zombie bodies, keeps each body's " ..
-        "walk order on the server and has the owner client (the one where the body is not remote) carry it out.")
-
-    if isClient() then
-        local list = getCell():getZombieList()
-        local total, own = 0, 0
-        for i = 0, list:size() - 1 do
-            local zz = list:get(i)
-            if zz ~= nil and not zz:isDead() then
-                total = total + 1
-                if not zz:isRemoteZombie() then own = own + 1 end
-            end
-        end
-        line("C", "this client runs " .. own .. " of the " .. total .. " zombies it has loaded; the rest are run elsewhere")
-        result("C", "UNCONFIRMED - one client's view. Run it on two clients on a dedicated server, " ..
-            "standing near the same zombies, and compare.")
-        return
-    end
-
-    local n = 0
-    for id, body in pairs(RT.bodies) do
-        if Body.isAlive(body) then
-            n = n + 1
-            local rec = Store.get(id)
-            local remote = HN.tryOnce("testC.remote", function() return body:isRemoteZombie() end)
-            local hasOwner = HN.tryOnce("testC.owner", function() return body:getOwner() ~= nil end)
-            line("C", tostring(rec and Store.fullName(rec)) .. ": online id " .. tostring(body:getOnlineID()) ..
-                ", remote " .. tostring(remote) .. ", has network owner " .. tostring(hasOwner))
-        end
-    end
-    if isServer() then
-        result("C", "UNCONFIRMED - server side view only. Bootstrap 1 does not run NPCs in MP yet.")
-    else
-        if n == 0 then line("C", "no Human Nature bodies out right now") end
-        result("C", "UNCONFIRMED - single player has no network owner, so this needs a dedicated server test " ..
-            "(planned when NPCs run in MP)")
-    end
-end
-
 local function onSave()
     if #temp > 0 then
         HN.log("save: removed " .. #temp .. " test bodies (a test was still running)")
         clearTemp()
     end
-    if running.A or running.B then HN.log("save: a running test was stopped; run it again after the save") end
-    running.A = false
+    if running.B then HN.log("save: a running test was stopped; run it again after the save") end
     running.B = false
 end
 Events.OnSave.Add(onSave)
 
-HN.testA = function() Tests.testA(getSpecificPlayer(0)) end
 HN.testB = function() Tests.testB(getSpecificPlayer(0)) end
-HN.testC = Tests.testC
 
 return Tests

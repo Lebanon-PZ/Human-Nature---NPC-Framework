@@ -933,23 +933,10 @@ H.expect(count("createZombie") == 2, "no new body during the 10 s wait")
 seconds(4)
 H.expect(count("createZombie") == 3, "new body after the 10 s wait")
 
--- Test A failure path: the body vanishes after 3 s
+-- Zombie Count None from here on (v0.1.108: this was Test A's failure path; Test A
+-- is gone, the time it took is kept so later sections see the same clock)
 zombiesDisabled = true
-seconds(2)
-H.clear()
-local realMake = createZombie
-createZombie = function(x, y, z)
-    local zb = realMake(x, y, z)
-    RT_lose_after = { zb = zb, at = 3 }
-    return zb
-end
-HN.testA()
-createZombie = realMake
-seconds(3)
-st(RT_lose_after.zb).inWorld = false
-seconds(9)
-H.expect(H.logged("TEST A RESULT: FAIL %- the game removed the body within %d s %(square none"), "Test A failure names the second and the body state")
-H.expect(H.logged("vanilla route %(addZombiesInOutfit%): made 0"), "vanilla comparison still runs after a failure")
+seconds(14)
 
 ---------------------------------------------------------------------------
 -- 6c. Loaded-area edge: no body near the edge, body removed near the edge
@@ -2498,17 +2485,13 @@ placePlayer(10, 10)
 seconds(3)
 
 ---------------------------------------------------------------------------
--- 7. Test A with Zombie Count None
+-- 7. Test B (v0.1.108: Test A, spawning with Zombie Count None, is gone: it
+-- passed in v0.1.1. The world keeps Zombie Count None from here on.)
 ---------------------------------------------------------------------------
 zombiesDisabled = true
 seconds(2) -- let the watchdog rebuild the NPC body first
-H.clear()
-local nBeforeA = #zombieList
-HN.testA()
+H.expect(HN.testA == nil and HN.testC == nil, "Tests A and C are gone")
 seconds(11)
-H.expect(H.logged("vanilla route %(addZombiesInOutfit%): made 0"), "vanilla route refused (as the jar shows)")
-H.expect(H.logged("TEST A RESULT: PASS"), "Test A reports PASS with zombies None")
-H.expect(#zombieList == nBeforeA, "Test A removed its test body and the vanilla one")
 
 -- Test B runs two 30-second rounds and always ends with a result line
 H.clear()
@@ -2520,13 +2503,6 @@ H.expect(count("zpop") == 2, "Test B asked the population manager to refill twic
 H.expect(H.logged("TEST B RESULT: "), "Test B printed a result line")
 H.expect(H.logged("UNCONFIRMED"), "Test B marks its result unconfirmed")
 H.expect(#zombieList == nBeforeB, "Test B removed its 10 test bodies")
-
----------------------------------------------------------------------------
--- 8. Test C in single player
----------------------------------------------------------------------------
-H.clear()
-HN.testC()
-H.expect(H.logged("TEST C RESULT: UNCONFIRMED"), "Test C marks itself unconfirmed")
 
 ---------------------------------------------------------------------------
 -- 9. Guard: a missing engine call logs once, not every pass

@@ -24,6 +24,7 @@
 -- v0.1.69: panic: shown after the three needs; "Frighten" sets it to 65 (Frightened).
 -- v0.1.105: background work: the scheduler's self-test, the job timings (shown in
 -- the list and the console) and the budget (1, 2, 3, 4, 6, 8 ms a frame, this session).
+-- v0.1.108: the old Test A and Test C buttons are gone (see HN_Tests).
 -- v0.1.67: "Run all checks" at the top runs every self-test in a row on one survivor
 -- and prints one pass/fail list to the console (HN_Checks).
 --
@@ -132,9 +133,7 @@ Win.ROWS = {
     { "Movement probe", "probe", sp = true },
     { "Room-and-door map here", "routeMap", sp = true },
     { head = "Old tests" },
-    { "Test A: spawn, zombies None", "testA", sp = true },
     { "Test B: population cap", "testB", sp = true },
-    { "Test C: who moves a body (MP)", "testC" },
 }
 
 -- What each button does. Runs once per click. Returns the status line, or nil.
@@ -218,9 +217,7 @@ Win.ACTIONS = {
         local ms = HN.RT.schedBudget()
         return "Background work budget: " .. tostring(ms) .. " ms a frame (this session)"
     end,
-    testA = function(win, p) HN.Tests.testA(p) end,
     testB = function(win, p) HN.Tests.testB(p) end,
-    testC = function() HN.Tests.testC() end,
 }
 
 -- The skill picked in the list (its id), or nil.

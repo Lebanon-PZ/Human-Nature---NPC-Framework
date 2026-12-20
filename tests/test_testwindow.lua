@@ -152,7 +152,7 @@ HN.RT.schedBudget = function() bump("schedBudget"); schedBudgetMs = schedBudgetM
 HN.Skills = { debugMult = 1 }
 HN.xp100 = function(on) bump("xp100", on); if on then HN.Skills.debugMult = 100 else HN.Skills.debugMult = 1 end end
 HN.RT.skillUp = function(id, p) bump("skillUp", id, p); skillLv[id] = skillLv[id] + 1; return skillLv[id] end
-HN.Tests = { testA = function(...) bump("testA", ...) end, testB = function(...) bump("testB", ...) end, testC = function() bump("testC") end }
+HN.Tests = { testB = function(...) bump("testB", ...) end }
 package.loaded["HumanNature/HN_Runtime"] = HN.RT
 package.loaded["HumanNature/HN_Tests"] = HN.Tests
 -- Run all checks (v0.1.67)
@@ -201,7 +201,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 52, "52 buttons (" .. rows .. ")")
+H.expect(rows == 50, "50 buttons (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -210,7 +210,7 @@ H.expect(okLayout, "every button sits inside the window")
 
 local simple = { spawn = "spawnNear", removeAll = "removeAll", list = "list", zombieTest = "zombieSelfTest",
                  sightTest = "sightSelfTest", sightCheck = "sightTest", flee = "fleeTest", escape = "escapeTest", hide = "hideTest", ally = "allyTest", creep = "creepTest", stay = "stayTest", back = "backTest", out = "outTest", drink = "drinkTest", goalsTest = "goalsTest", chase = "chaseTest", noise = "noiseTest", hearTest = "hearSelfTest", probe = "probe",
-                 routeMap = "routeMap", testA = "testA", testB = "testB", testC = "testC" }
+                 routeMap = "routeMap", testB = "testB" }
 for id, fn in pairs(simple) do
     calls = {}
     click(w.buttons[id])
@@ -373,7 +373,9 @@ H.fire("OnGameStart")
 H.expect(Win.instance == nil, "a new game starts without the old window")
 H.fire("OnKeyPressed", 36)
 w = Win.instance
-H.expect(w.buttons.spawn.enable == false and w.buttons.testC.enable == true, "in multiplayer only Test C can be clicked")
+local anyOn = false
+for _, b in pairs(w.buttons) do if b.enable ~= false then anyOn = true end end
+H.expect(w.buttons.spawn.enable == false and not anyOn, "in multiplayer every button is greyed out (survivors are single player for now)")
 single = true
 
 -- the right-click menu is short now
