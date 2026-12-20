@@ -1415,6 +1415,130 @@ function RT.creepTest(player)
     RT.after(1, creepStep)
 end
 
+-- Indoors test (v0.1.101, brain-review.md gap 3; one press). The survivor nearest the
+-- player must stand indoors with nothing to do, where they can see some ground
+-- outside (by a window). One real zombie is made on that ground, RT.STAY_NEAR to
+-- RT.STAY_FAR tiles from them, and they are turned to see it.
+-- PASS: they stay in the building (it says whether they stepped back out of its
+-- sight or kept still). FAIL: they left the building, ran for it, or never noticed.
+-- NOT RUN: outdoors, busy, no ground outside in view, or an outside door near them
+-- stands open (then leaving is right). The zombie is removed at the end.
+-- Call rate: on command only. Finding the spot: at most 13 x 13 squares read once,
+-- one line check for each that is outdoors and free. Watching: one check a second
+-- for RT.STAY_S s.
+RT.STAY_NEAR = 4
+RT.STAY_FAR = 6
+RT.STAY_S = 8
+
+local function stayEnd(c, text)
+    local n = removeZombies(c.made)
+    more.stay = nil
+    RT.say(c.player, text)
+    HN.log("indoors test: removed " .. n .. " test zombie(s)")
+end
+
+local function stayStep()
+    local c = more.stay
+    if c == nil then return end
+    local body = RT.bodies[c.id]
+    if body == nil then
+        stayEnd(c, "INDOORS TEST NOT RUN: " .. c.name .. "'s body went away")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local t = (getTimestampMs() - c.start) / 1000
+    local sq = body:getCurrentSquare()
+    if sq == nil or sq:getRoom() == nil then
+        stayEnd(c, "INDOORS TEST FAIL: " .. c.name .. " left the building (now at " .. math.floor(body:getX()) .. "," .. math.floor(body:getY()) .. ")")
+        return
+    end
+    if st.shelter ~= nil and st.shelter.inside then c.stayed = true end
+    if st.fleeing and not c.stayed then
+        stayEnd(c, "INDOORS TEST FAIL: " .. c.name .. " ran for it instead of staying in")
+        return
+    end
+    if t < RT.STAY_S then
+        RT.after(1, stayStep)
+        return
+    end
+    if c.stayed then
+        local moved = math.sqrt(HN.dist2(body:getX(), body:getY(), c.x0, c.y0))
+        local how = "kept still"
+        if moved >= 1 then how = "stepped back " .. HN.round(moved) .. " tile(s)" end
+        stayEnd(c, "INDOORS TEST PASS: " .. c.name .. " stayed in the building with a zombie outside (" .. how .. ")")
+    else
+        stayEnd(c, "INDOORS TEST FAIL: " .. c.name .. " never noticed the zombie (the flee test says why)")
+    end
+end
+
+function RT.stayTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Indoors test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Indoors test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    local here = body:getCurrentSquare()
+    if here == nil or here:getRoom() == nil then
+        RT.say(player, "Indoors test NOT RUN: " .. name .. " is outdoors. Send them into a house, next to a window")
+        return
+    end
+    if rec.goalX ~= nil or st.fleeing then
+        RT.say(player, "Indoors test NOT RUN: " .. name .. " is busy (walking or fleeing). Wait until they stand still")
+        return
+    end
+    local bx, by, bz = math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ())
+    if Walk.openDoorOut(bx, by, bz, Flee.STAY_DOOR) ~= nil then
+        RT.say(player, "Indoors test NOT RUN: an outside door near " .. name .. " stands open (then leaving is right). Shut it first")
+        return
+    end
+    -- ground outside that they can see from where they stand, nearest ring first
+    local cell = getCell()
+    local sx, sy = nil, nil
+    for r = RT.STAY_NEAR, RT.STAY_FAR do
+        for dx = -r, r do
+            for dy = -r, r do
+                if sx == nil and (dx == -r or dx == r or dy == -r or dy == r) then
+                    local sq = cell:getGridSquare(bx + dx, by + dy, bz)
+                    if sq ~= nil and sq:getRoom() == nil and sq:isFree(false)
+                            and tostring(LosUtil.lineClear(cell, bx, by, bz, bx + dx, by + dy, bz, false)) ~= "Blocked" then
+                        sx, sy = bx + dx, by + dy
+                    end
+                end
+            end
+        end
+    end
+    if sx == nil then
+        RT.say(player, "Indoors test NOT RUN: " .. name .. " can't see any ground outside within " .. RT.STAY_FAR .. " tiles. Stand them by a window")
+        return
+    end
+    local z = HN.tryOnce("rt.stayZombie", function()
+        return createZombie(sx + 0.5, sy + 0.5, bz, nil, 0, IsoDirections.S)
+    end)
+    if z == nil then
+        RT.say(player, "Indoors test NOT RUN: the zombie could not be made")
+        return
+    end
+    HN.tryOnce("rt.stayFace", function() body:faceLocationF(sx + 0.5, sy + 0.5) end)
+    st.zLookAt = HN.now()
+    more.stay = { id = id, name = name, player = player, made = { z }, start = getTimestampMs(),
+                  x0 = body:getX(), y0 = body:getY() }
+    local d = math.sqrt(HN.dist2(bx, by, sx, sy))
+    RT.say(player, "Indoors test: a zombie outside, " .. HN.round(d) .. " tiles from " .. name .. "; the answer comes in under " .. (RT.STAY_S + 2) .. " s")
+    HN.log("INDOORS TEST: made a zombie at " .. sx .. "," .. sy .. ", outside, " .. HN.round(d) .. " tiles from " .. name ..
+        " and in their view; watching for " .. RT.STAY_S .. " s")
+    RT.after(1, stayStep)
+end
+
 -- Make one real, hostile zombie on a chosen tile (on command only; for testing what
 -- survivors see). Works with no survivor about.
 function RT.zombieHere(x, y, z, player)
@@ -1889,6 +2013,7 @@ end
 HN.hideTest = function() RT.hideTest(getSpecificPlayer(0)) end
 HN.allyTest = function() RT.allyTest(getSpecificPlayer(0)) end
 HN.creepTest = function() RT.creepTest(getSpecificPlayer(0)) end
+HN.stayTest = function() RT.stayTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
 HN.zombieTest = function() RT.zombieSelfTest(getSpecificPlayer(0)) end

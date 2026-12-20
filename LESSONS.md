@@ -2680,3 +2680,19 @@ The third line matters for speed: if the answer hasn't changed, nothing is sent 
 **What went wrong.** Nothing broke, but thinking it through found a trap. A creep is slow, and "cornered" meant "under 1 tile gained in 3 seconds". A creeping survivor might have been called cornered every few seconds and sent zigzagging. So a creeping survivor is now cornered only under 0.4 tiles in 3 seconds. One older test said "seen again: no longer quiet"; under the new rule that is only true when they run, so the test now checks both cases.
 
 **Try it.** Stand a survivor outdoors with open ground in front of them and press "Creep test" in the test window (K). It makes one zombie 6 tiles in front of them and says PASS if they back away crouched. If it says NOT RUN because they ran, the zombie came for them at once: press again.
+
+## 106. Before writing a new machine, look for one you already have (staying indoors, v0.1.101)
+
+**What we built.** A survivor inside a house who sees a zombie outside no longer walks out of the house. If every zombie they know of nearby is outside their building, and no outside door near them stands open, they stay in. They creep a few tiles to a spot the zombie can't see, or keep still if there is none, and wait until it's calm. They never run in there. If a zombie is in the building with them, or the front door is open, they flee as before.
+
+**The idea: the house is already a hiding place.** Hiding behind a door (lesson 98) was built as two stages: "going" to the door, then "hide" once inside. The hide stage already knew everything needed here: pick no new place to run to, stay until calm, let banging at the door keep you in, and run if a zombie gets in. A survivor who is indoors already has simply done the "going" part. So staying in is one line that drops them into the second stage:
+
+```lua
+st.shelter = { stage = "hide", at = now, inside = true }
+```
+
+Everything after that is the old, tested code. The only new parts are the question ("is everything I know of outside, and is the door shut?") and the step back out of sight.
+
+**What went wrong.** Three things, all in the tests. I put the test zombie "at the window" on a square that was really inside the room, so the survivor rightly ran. One made-up survivor's sprint was left on the body they all share, so the next check read it. And one of my break-it checks passed when it should have failed: the rule I broke was never reached, because the "give up after 4 looks" limit stopped the search first. I moved the trap to the first square tried, and then it bit.
+
+**Try it.** Send a survivor into a house, next to a window, shut the door, and press "Indoors test" in the test window (K). It makes a zombie on ground they can see through the window, and says PASS if they stay in.

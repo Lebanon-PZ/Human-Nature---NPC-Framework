@@ -100,6 +100,15 @@
 --    The threats weighed are the list fleeSpot fills (kx, ky): zombies today, other
 --    hostile people when there are any (Joe: "we are also building this for NPC v. NPC
 --    fleeing"); a locked door keeps both out.
+--  * Indoors already (v0.1.101, brain-review.md gap 3): a survivor inside a building
+--    who knows of a zombie within the leave distance, with every such zombie outside
+--    their building and no outside door standing open within Flee.STAY_DOOR tiles of
+--    them, does not leave: the house is the hiding place. They go straight to the
+--    "hide" stage above (st.shelter.inside), creep a few tiles to a square of the
+--    building the nearest zombie has no clear line to (or keep still when there is
+--    none), and stay until calm. They never run in there. A zombie that gets in ends
+--    it, as for any hiding. Before this a zombie seen through a window made them
+--    walk out of the house, as if they stood in the open.
 --  * To people (v0.1.95, flee-plan.md stage 4; Joe's call "run to people"): someone
 --    they trust, where they last saw them, is weighed like a door: the clear-end and
 --    clear-path score with a free square beside that person as the end, plus
@@ -143,6 +152,11 @@
 --  * Threat check: plain Lua, every pass per NPC: zombies within 10 tiles against
 --    at most 6 known spots.
 --  * New walk orders at most once every 4 s per NPC. Log lines only on a change.
+--  * Staying in (v0.1.101): asked once, at the moment a survivor standing indoors
+--    would start to flee: 2 or 3 engine calls per zombie they know of within the
+--    leave distance (which building is it in), one look for an open outside door
+--    ((2 x STAY_DOOR + 1)^2 squares), then at most 10 square reads and
+--    Flee.STAY_TRIES line checks for where to step back to.
 --  * Allocation: one small table per NPC the first time they see a zombie, then none.
 
 local HN = require "HumanNature/HN_Core"
@@ -226,6 +240,10 @@ Flee.ALLY_R = 25          -- someone they trust this far off (where last seen) i
 -- against a door's 6 and the most a spot of ground can add (hiding 5 + heading away 3).
 Flee.ALLY_BONUS = 10      -- running to them is worth this over open ground
 Flee.ALLY_SEEN_MS = 60000 -- where they last saw them counts this long
+-- Indoors already (v0.1.101, brain-review.md gap 3). Ours.
+Flee.STAY_DOOR = 6        -- an outside door standing open this near them: the house is no shelter
+Flee.STAY_STEP = 4        -- they step back this far (then half of it) to get out of its sight
+Flee.STAY_TRIES = 4       -- line checks for a square it can't see, per staying-in
 Flee.trustPlayer = {}     -- survivor id -> true: trusts you (debug only, this session)
 Flee.alliesHook = nil     -- later (groups): fn(rec, st, now, add), add(x, y, z, name) per person
 Flee.SHUT_RECENT_MS = 3000 -- a door the walk shut behind them this recently is the one they came in by
@@ -1081,6 +1099,92 @@ local function shelterStep(body, rec, st, now, x, y, z, nearD2)
     return true
 end
 
+-- (v0.1.101) A square of their building, Flee.STAY_STEP tiles (then half that) from
+-- (x, y) and not toward the zombie at (hx, hy), that the zombie's square has no clear
+-- line to. Returns its x, y, or nil. At most 10 square reads and Flee.STAY_TRIES line
+-- checks; once per staying-in.
+local function stepBack(room, x, y, z, hx, hy)
+    local mine = room:getBuilding()
+    local ax, ay = x - hx, y - hy
+    local len = math.sqrt(ax * ax + ay * ay)
+    if len < 0.01 then ax, ay, len = 1, 0, 1 end
+    ax, ay = ax / len, ay / len
+    local base, bestDot = 1, -2
+    for k = 1, 8 do
+        local dot = DIRX[k] * ax + DIRY[k] * ay
+        if dot > bestDot then base, bestDot = k, dot end
+    end
+    local cell = getCell()
+    local zxf, zyf = math.floor(hx), math.floor(hy)
+    local tries = 0
+    -- straight away from it first, then 45 and 90 degrees to each side; never toward it
+    for step = 0, 4 do
+        local off = math.floor((step + 1) / 2)
+        if HN.mod(step, 2) == 0 then off = -off end
+        local k = HN.mod(base - 1 + off, 8) + 1
+        local d = Flee.STAY_STEP
+        while d >= 2 do
+            local sx, sy = math.floor(x + DIRX[k] * d), math.floor(y + DIRY[k] * d)
+            local sq = cell:getGridSquare(sx, sy, z)
+            local r = nil
+            if sq ~= nil and sq:isFree(false) then r = sq:getRoom() end
+            if r ~= nil and r:getBuilding() == mine then
+                if tries >= Flee.STAY_TRIES then return nil end
+                tries = tries + 1
+                if tostring(LosUtil.lineClear(cell, zxf, zyf, z, sx, sy, z, false)) == "Blocked" then return sx, sy end
+            end
+            d = d / 2
+        end
+    end
+    return nil
+end
+
+-- (v0.1.101, brain-review.md gap 3) Standing or walking indoors, about to flee: is
+-- every zombie they know of within the leave distance outside their building, with no
+-- outside door standing open near them? Then they stay in: the "hide" stage, a step
+-- back out of the nearest one's sight, quietly. Returns true when they stay.
+-- Asked once, at the moment they would start to flee (see "Call rate").
+local function stayIn(body, rec, st, now, x, y, z, radius)
+    local sq = body:getCurrentSquare()
+    local room = nil
+    if sq ~= nil then room = sq:getRoom() end
+    if room == nil then return false end
+    local mine = room:getBuilding()
+    local r2 = radius * radius
+    local hx, hy, hd2 = nil, nil, nil
+    for i = 1, zn do
+        if zz[i] == z then
+            local dx, dy = zx[i] - x, zy[i] - y
+            local d2 = dx * dx + dy * dy
+            if d2 <= r2 and Flee.knows(st, now, zx[i], zy[i], d2, Flee.MEMORY_MS) then
+                local zsq = zo[i]:getCurrentSquare()
+                local zroom = nil
+                if zsq ~= nil then zroom = zsq:getRoom() end
+                if zroom ~= nil and zroom:getBuilding() == mine then return false end -- it is in here with them
+                if hd2 == nil or d2 < hd2 then hx, hy, hd2 = zx[i], zy[i], d2 end
+            end
+        end
+    end
+    if hx == nil then return false end
+    if Walk.openDoorOut(x, y, z, Flee.STAY_DOOR) ~= nil then return false end
+    st.shelter = { stage = "hide", at = now, inside = true }
+    st.fleeing, st.fleeAt, st.zFaced = true, now, nil
+    st.fleeBlock, st.fleePAt = nil, nil
+    if not st.hAway then st.prevGoalX, st.prevGoalY, st.prevGoalZ = rec.goalX, rec.goalY, rec.goalZ end
+    local how = ", keeping still"
+    local bx, by = stepBack(room, x, y, z, hx, hy)
+    if bx ~= nil then
+        how = ", and steps back out of its sight"
+        Walk.go(body, rec, st, bx, by, z, nil, nil, "flee")
+    elseif rec.goalX ~= nil then
+        Walk.go(body, rec, st, math.floor(x), math.floor(y), z, nil, nil, "flee") -- stop where they are
+    end
+    HN.log(Store.fullName(rec) .. " knows of a zombie outside, " .. HN.round(math.sqrt(hd2)) ..
+        " tiles away, and stays indoors" .. how)
+    return true
+end
+Flee.stepBack = stepBack
+
 -- A new body starts fresh: it knows of no zombies.
 function Flee.reset(st)
     st.zLookAt, st.zAware, st.zFaced = nil, false, nil
@@ -1168,9 +1272,15 @@ function Flee.update(body, rec, st, now)
         st.fleeLost = nil
         HN.dlog(Store.fullName(rec) .. " sees a zombie again")
     end
+    -- (v0.1.101) indoors already, and what they know of is outside: they stay in
+    if n > 0 and not st.fleeing and st.shelter == nil then
+        HN.tryOnce("flee.stayIn", stayIn, body, rec, st, now, x, y, z, radius)
+    end
     -- (v0.1.93) a hiding place in hand: it decides where they go, not a flee spot
     local hiding = false
     if st.shelter ~= nil then hiding = shelterStep(body, rec, st, now, x, y, z, best) end
+    -- staying in, they never run: running indoors is heard through the walls
+    if hiding and st.shelter.inside then want = 0 end
     if n > 0 then
         st.calmSince = nil
         local up = pace(body, rec, st, now, want)
@@ -1281,7 +1391,7 @@ function Flee.update(body, rec, st, now)
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeBlock, st.fleeDir, st.fleePAt, st.fleeLost = nil, nil, nil, nil
     st.fzObj, st.fzX, st.fzY, st.fzAt, st.followedAt = nil, nil, nil, nil, nil
-    if st.shelter ~= nil and st.shelter.stage == "hide" then
+    if st.shelter ~= nil and st.shelter.stage == "hide" and not st.shelter.inside then
         HN.log(Store.fullName(rec) .. " comes out of hiding")
     end
     st.shelter, st.fleeAlly = nil, nil

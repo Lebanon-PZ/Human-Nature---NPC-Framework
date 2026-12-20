@@ -9386,4 +9386,235 @@ do
     H.expect(ok45, "section 45 ran to the end (" .. tostring(err45) .. ")")
 end
 
+---------------------------------------------------------------------------
+-- 46. Indoors already (v0.1.101, brain-review.md gap 3): inside a building, with
+-- every zombie they know of outside it and no outside door standing open near them,
+-- they stay in: a step back out of its sight, quietly, never a run; a zombie in the
+-- building, or an open door, and they flee as before; the one-press indoors test
+---------------------------------------------------------------------------
+local function section46()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    worldHours = 7.5
+    placePlayer(902.5, 880.5)
+    HN = startSession()
+    local F = HN.Flee
+    H.expect(F.STAY_DOOR == 6 and F.STAY_STEP == 4 and F.STAY_TRIES == 4 and F.stepBack ~= nil, "staying in: the module has it")
+    if F.stepBack == nil then return end
+    -- a house: one room, x 900..904, y 900..904; open ground all round
+    for x = 900, 904 do for y = 900, 904 do rooms[key(x, y)] = "stay" end end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 902, 902, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    st(body).x, st(body).y = 902.5, 902.5
+    st(body).fwd = { 0, -1 }
+    local V = st(body).vars
+    local SNEAK = HN.Body.SNEAK_VAR
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    local T = 7000000
+    local function pass(state, who, t, known)
+        for _, z in ipairs(known) do F.remember(state, t, z[1], z[2]) end
+        F.scan(); F.update(body, who, state, t)
+    end
+    local function indoors(who) return who.goalX == nil or rooms[key(who.goalX, who.goalY)] ~= nil end
+    -- the zombie stands outside, 6 tiles north, seen through a window. From there it
+    -- can't see the two rows at the back of the room (y 903 and 904)
+    local zo1 = makeZombie(902.5, 896.5, 0)
+    local known = { { 902.5, 896.5 } }
+    losRule = function(x0, y0, x1, y1) return y1 >= 903 end
+
+    local a = { zRoundAt = math.huge }
+    local A = { id = "sa", first = "Ada", last = "Stays" }
+    H.clear()
+    calls.lineClear = 0
+    pass(a, A, T, known)
+    H.expect(a.fleeing == true and a.shelter ~= nil and a.shelter.stage == "hide" and a.shelter.inside == true,
+        "a zombie outside, 6 tiles off, seen from indoors: they stay in (the hide stage)")
+    H.expect(indoors(A) and A.goalY ~= nil and A.goalY >= 903, "and step back to where it can't see them (" .. tostring(A.goalX) .. "," .. tostring(A.goalY) .. ")")
+    H.expect(H.logged("Ada Stays knows of a zombie outside, 6 tiles away, and stays indoors, and steps back out of its sight")
+        and not H.logged("walks away from") and not H.logged("runs from"), "said so, and no word of leaving")
+    H.expect(count("lineClear") >= 1 and count("lineClear") <= F.STAY_TRIES, "at most " .. F.STAY_TRIES .. " line checks for the step back (" .. count("lineClear") .. ")")
+    H.expect(a.quiet == true and V[SNEAK] == true and (a.fleePace or 0) == 0, "quietly: a creep")
+    -- it comes right up to the window (y 899 is the last square outside), under 3
+    -- tiles from them, where anyone outdoors would sprint: no run, still indoors
+    st(zo1).y = 899.7
+    st(body).y = 902.5
+    local gx, gy = A.goalX, A.goalY
+    pass(a, A, T + 1000, { { 902.5, 899.7 } })
+    pass(a, A, T + 2000, { { 902.5, 899.7 } })
+    H.expect((a.fleePace or 0) == 0 and V.HNRun ~= true and a.shelter ~= nil and A.goalX == gx and A.goalY == gy,
+        "it comes to the window, under 3 tiles off: no running, no new flee spot")
+    -- it gets in: found, and they flee as anyone would
+    st(zo1).y = 900.6
+    H.clear()
+    pass(a, A, T + 3000, { { 902.5, 900.6 } })
+    H.expect(a.shelter == nil and H.logged("Ada Stays is found in their hiding place and flees again"), "it gets in, 2 tiles off: hiding is over")
+    H.expect(a.fleePace == 2 and V.HNRun == true, "and now they do run")
+    st(zo1).y = 896.5
+    HN.Body.setPace(body, 0) -- (the body is shared by these made-up survivors: back to a walk)
+
+    -- nowhere it can't see: they keep still where they are
+    losRule = nil
+    local b = { zRoundAt = math.huge }
+    local B = { id = "sb", first = "Bob", last = "Still" }
+    H.clear()
+    calls.lineClear = 0
+    pass(b, B, T + 100000, known)
+    H.expect(b.shelter ~= nil and b.shelter.inside and B.goalX == nil and H.logged("Bob Still knows of a zombie outside, 6 tiles away, and stays indoors, keeping still"),
+        "no square out of its sight: they stay in and keep still")
+    H.expect(count("lineClear") == F.STAY_TRIES, "and gave up looking after " .. F.STAY_TRIES .. " line checks (" .. count("lineClear") .. ")")
+    -- the only hidden square is in the building next door: that is no step back
+    rooms[key(902, 906)] = "farnext" -- 4 tiles straight back from the zombie: the first square tried
+    losRule = function(x0, y0, x1, y1) return y1 >= 906 end
+    local b2 = { zRoundAt = math.huge }
+    local B2 = { id = "sb2", first = "Bea", last = "Home" }
+    pass(b2, B2, T + 150000, known)
+    rooms[key(902, 906)] = nil
+    losRule = nil
+    H.expect(b2.shelter ~= nil and b2.shelter.inside and B2.goalX == nil, "a hidden square in the building next door: not taken, they keep still in their own")
+    -- walking through the house when they see it: they stop, and remember where they were going
+    local c = { zRoundAt = math.huge }
+    local C = { id = "sc", first = "Cat", last = "Walker", goalX = 902, goalY = 890, goalZ = 0 }
+    st(zo1).y = 898.5 -- 4 tiles: inside the walking leave distance
+    pass(c, C, T + 200000, { { 902.5, 898.5 } })
+    H.expect(c.shelter ~= nil and c.shelter.inside and C.goalX == 902 and C.goalY == 902 and c.prevGoalY == 890,
+        "walking toward the door: they stop where they are, and remember where they were going")
+    H.expect((c.fleePace or 0) == 0 and V.HNRun ~= true, "4 tiles off, and they don't run: it is outside")
+    st(zo1).y = 896.5
+    -- calm again: no "comes out of hiding" for someone who never went anywhere
+    clearZombies()
+    sightBlocked = true
+    H.clear()
+    for i = 1, 45 do pass(b, B, T + 100000 + i * 1000, {}) end
+    sightBlocked = false
+    H.expect(b.fleeing == false and b.shelter == nil and H.logged("Bob Still feels safe") and not H.logged("comes out of hiding"),
+        "calm: they feel safe; nothing about coming out")
+
+    -- a zombie in the building with them: they flee as before
+    makeZombie(902.5, 896.5, 0)
+    local zin = makeZombie(904.5, 900.5, 0) -- in the room, 2.8 tiles off
+    local d = { zRoundAt = math.huge }
+    local D = { id = "sd", first = "Dan", last = "Flees" }
+    H.clear()
+    pass(d, D, T + 300000, { { 902.5, 896.5 }, { 904.5, 900.5 } })
+    H.expect(d.fleeing == true and d.shelter == nil and not H.logged("stays indoors"), "one of them is in the room: no staying in, they flee")
+    -- a zombie inside ANOTHER building is still "outside" theirs
+    clearZombies()
+    rooms[key(902, 896)] = "farshed"
+    makeZombie(902.5, 896.5, 0)
+    local e = { zRoundAt = math.huge }
+    local E = { id = "se", first = "Eli", last = "Next" }
+    pass(e, E, T + 400000, known)
+    rooms[key(902, 896)] = nil
+    H.expect(e.shelter ~= nil and e.shelter.inside, "a zombie in the building next door: they stay in theirs")
+    -- an outside door of theirs standing open within 6 tiles: the house is no shelter
+    local front = makeDoor(902, 899, 902, 900, false)
+    front.open = true
+    local f = { zRoundAt = math.huge }
+    local Fr = { id = "sf", first = "Fay", last = "Open" }
+    H.clear()
+    pass(f, Fr, T + 500000, known)
+    H.expect(f.fleeing == true and f.shelter == nil and not H.logged("stays indoors"), "the front door stands open: they flee as before")
+    front.open = false
+    local g = { zRoundAt = math.huge }
+    local G = { id = "sg", first = "Gus", last = "Shut" }
+    pass(g, G, T + 600000, known)
+    H.expect(g.shelter ~= nil and g.shelter.inside, "the same door shut: they stay in")
+    -- outdoors nothing changes
+    st(body).x, st(body).y = 902.5, 890.5
+    local h = { zRoundAt = math.huge }
+    local Hh = { id = "sh", first = "Hal", last = "Out" }
+    pass(h, Hh, T + 700000, known)
+    H.expect(h.fleeing == true and h.shelter == nil, "standing outdoors: they flee as before")
+    st(body).x, st(body).y = 902.5, 902.5
+
+    -- the one-press indoors test
+    local RT = HN.RT
+    local function fresh()
+        clearZombies()
+        RT.walk[rec.id] = nil
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        st(body).x, st(body).y = 902.5, 902.5
+        st(body).fwd = { 0, -1 }
+        losRule = nil
+        H.clear()
+    end
+    fresh()
+    st(body).y = 890.5
+    RT.stayTest(H.player)
+    H.expect(H.logged("Indoors test NOT RUN: .* is outdoors"), "outdoors: not run, and says why")
+    fresh()
+    rec.goalX, rec.goalY, rec.goalZ = 902, 903, 0
+    RT.stayTest(H.player)
+    H.expect(H.logged("Indoors test NOT RUN: .* is busy"), "walking somewhere: not run")
+    fresh()
+    front.open = true
+    RT.stayTest(H.player)
+    front.open = false
+    H.expect(H.logged("Indoors test NOT RUN: an outside door near .* stands open"), "an outside door open near them: not run (leaving would be right)")
+    fresh()
+    losBlocked = true
+    RT.stayTest(H.player)
+    losBlocked = false
+    H.expect(H.logged("Indoors test NOT RUN: .* can't see any ground outside within 6 tiles") and #zombieList == 1, "no ground outside in view: not run, no zombie made")
+    -- the real thing: they stay
+    fresh()
+    losRule = function(x0, y0, x1, y1) return y0 < 900 and y1 >= 903 end -- a zombie north of the house can't see the back rows
+    RT.stayTest(H.player)
+    RT.stayTest(H.player)
+    H.expect(H.logged("INDOORS TEST: made a zombie at ") and #zombieList == 2, "one zombie made on ground outside that they can see")
+    H.expect(H.logged("Indoors test: a test is already running"), "a second press while it runs: already running")
+    seconds(11)
+    H.expect(H.logged("INDOORS TEST PASS: .* stayed in the building with a zombie outside"), "they stay in: PASS")
+    local left = 0
+    for _, z in ipairs(zombieList) do if not st(z).vars.HumanNature and st(z).inWorld then left = left + 1 end end
+    H.expect(left == 0, "the test zombie is removed")
+    -- they leave the building: FAIL, and where they are
+    seconds(40)
+    fresh()
+    RT.stayTest(H.player)
+    seconds(2)
+    st(body).y = 890.5
+    seconds(2)
+    H.expect(H.logged("INDOORS TEST FAIL: .* left the building %(now at 902,890%)"), "they walked out: FAIL, and where they are")
+    st(body).y = 902.5
+    -- they flee without staying in (the rule switched off): FAIL
+    seconds(40)
+    fresh()
+    local realDoor = F.STAY_DOOR
+    local realOpen = HN.Walk.openDoorOut
+    RT.stayTest(H.player)
+    HN.Walk.openDoorOut = function() return front.obj, 902, 900 end -- (as if a door stood open: no staying in)
+    seconds(4)
+    HN.Walk.openDoorOut = realOpen
+    H.expect(H.logged("INDOORS TEST FAIL: .* ran for it instead of staying in"), "they fled instead: FAIL")
+    -- never noticed
+    seconds(40)
+    fresh()
+    RT.stayTest(H.player)
+    sightBlocked = true
+    seconds(11)
+    sightBlocked = false
+    H.expect(H.logged("INDOORS TEST FAIL: .* never noticed the zombie"), "they never saw it: FAIL")
+    clearZombies()
+    losRule = nil
+    doors[key(902, 899, 0) .. ">" .. key(902, 900, 0)], doors[key(902, 900, 0) .. ">" .. key(902, 899, 0)] = nil, nil
+    for x = 900, 904 do for y = 900, 904 do rooms[key(x, y)] = nil end end
+    HN.removeAll()
+end
+do
+    local ok46, err46 = pcall(section46)
+    H.expect(ok46, "section 46 ran to the end (" .. tostring(err46) .. ")")
+end
+
 H.done()
