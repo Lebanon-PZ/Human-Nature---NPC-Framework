@@ -5,7 +5,7 @@
 HumanNature = HumanNature or {}
 local HN = HumanNature
 
-HN.VERSION = "0.1.97"
+HN.VERSION = "0.1.98"
 HN.TAG = "[HumanNature]"
 
 -- Settings. Read at OnGameStart (sandbox values are fixed when the world is made).

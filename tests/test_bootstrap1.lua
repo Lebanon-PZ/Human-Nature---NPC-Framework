@@ -89,6 +89,7 @@ local function square(x, y, z)
         hasGridPower = function() return false end,
         getBuilding = function() return buildings[k] end,
         getDoorTo = function(_, other)
+            bump("getDoorTo")
             return doors[k .. ">" .. key(other:getX(), other:getY(), other:getZ())]
         end,
         getWindowTo = function(_, other)
@@ -1787,7 +1788,8 @@ do
     st(bM).x, st(bM).y = 999.5, 1002.5; ticks(15)
     st(bM).x, st(bM).y = 1000.5, 1002.5; ticks(15)
     st(bM).x, st(bM).y = 1002.5, 1002.5; ticks(15)
-    H.expect(backD.open and H.logged("arrived at 1002,1002") and H.logged("windows smashed: 0"), "and gets in by it")
+    H.expect(H.logged("doors opened: 1") and H.logged("arrived at 1002,1002") and H.logged("windows smashed: 0"), "and gets in by it")
+    H.expect(not backD.open and HN.Walk.lastShut == backD.obj, "(v0.1.98) and shuts it behind her: going inside")
     -- next time she knows the back door: no looking round
     HN.RT.walk[id] = nil
     st(bM).x, st(bM).y = 1009.5, 1001.5
@@ -2005,8 +2007,8 @@ do
     st(bM).x, st(bM).y = 799.5, 801.5; ticks(15)
     st(bM).x, st(bM).y = 800.5, 801.5; ticks(15)
     st(bM).x, st(bM).y = 802.5, 802.5; ticks(15)
-    H.expect(backD.open and H.logged("arrived at 802,802") and not H.logged("can't reach") and not H.logged("smashing") and H.logged("windows smashed: 0") and not H.logged("is stuck"),
-        "in by the back door: nothing written off, nothing smashed")
+    H.expect(not backD.open and H.logged("doors opened: 1") and H.logged("arrived at 802,802") and not H.logged("can't reach") and not H.logged("smashing") and H.logged("windows smashed: 0") and not H.logged("is stuck"),
+        "in by the back door: nothing written off, nothing smashed (and shut behind them, v0.1.98)")
     -- stuck on the way to a corner: no more corners on this walk
     backD.open = false
     toBackDoor()
@@ -2128,7 +2130,8 @@ do
     st(bM).x, st(bM).y = 1205.5, 1199.5; ticks(15)
     st(bM).x, st(bM).y = 1205.5, 1200.5; ticks(15)
     st(bM).x, st(bM).y = 1205.5, 1201.5; ticks(15)
-    H.expect(northD.open and H.logged("arrived at 1205,1201") and not H.logged("is stuck") and H.logged("windows smashed: 0"), "and goes in by it")
+    H.expect(not northD.open and H.logged("doors opened: 1") and H.logged("arrived at 1205,1201") and not H.logged("is stuck") and H.logged("windows smashed: 0"),
+        "and goes in by it (and shuts it behind him, v0.1.98)")
     -- the look-around of a stuck walk: only ways that start where he stands
     losRule = nil
     HN.RT.walk[id] = nil
@@ -9052,6 +9055,122 @@ do
     scan(LUA .. "/client/HumanNature/HN_TestWindow.lua", "HN_TestWindow")
     H.expect(read == #files + 1, "every mod file read for the check (" .. read .. ")")
     H.expect(#bare == 0, "no bare % in the mod's code (" .. table.concat(bare, ", ") .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 44. Doors behind them (v0.1.98, Joe: "logic on when NPCs close doors when not being
+-- chased", and shut faster): leave as found; shut going inside; shut every door when
+-- fleeing; never in someone's face; checked in the walk step (4 a second)
+---------------------------------------------------------------------------
+local function section44()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    worldHours = 7.5
+    placePlayer(760.5, 730.5)
+    HN = startSession()
+    local W = HN.Walk
+    H.expect(W.doorWatch ~= nil and W.BEHIND_R == 4 and W.someoneBehind ~= nil, "doors behind them: the walk has it, and the runtime gives it someone-behind")
+    if W.doorWatch == nil then return end
+    -- rooms: x 750-752 "a", x 753-755 "b"; outside west of 750
+    for x = 750, 755 do for y = 750, 752 do rooms[key(x, y)] = (x <= 752) and "ra" or "rb" end end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 752, 751, 0
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    local function cross(state, ax, bx, y)
+        st(body).x, st(body).y = ax + 0.5, (y or 751) + 0.5
+        W.doorWatch(body, rec, state)
+        st(body).x = bx + 0.5
+        W.doorWatch(body, rec, state)
+    end
+    local inner = makeDoor(752, 751, 753, 751, false)
+    -- leave as found: they opened it, they shut it
+    inner.open = true
+    local s1 = { lastOpened = inner.obj }
+    cross(s1, 752, 753)
+    H.expect(not inner.open and s1.lastOpened == nil and W.lastShut == inner.obj, "a door they opened: shut behind them")
+    -- found open: left open
+    inner.open = true
+    local s2 = {}
+    cross(s2, 752, 753)
+    H.expect(inner.open, "a door found open: left open")
+    -- fleeing: shut, found open or not
+    local s3 = { fleeing = true }
+    H.clear()
+    cross(s3, 753, 752)
+    H.expect(not inner.open and H.logged("shuts the door at 752,751 behind them %(fleeing%)"), "fleeing: every door shut behind them, and said")
+    -- moving two squares in one pass (a sprint) still counts
+    inner.open = true
+    local s4 = { fleeing = true }
+    cross(s4, 751, 753)
+    H.expect(not inner.open, "two squares in one pass, through the door: still shut")
+    -- an outside door: going in, shut even if found open; going out, as found
+    local outer = makeDoor(749, 750, 750, 750, false)
+    outer.open = true
+    local s5 = {}
+    cross(s5, 749, 750, 750)
+    H.expect(not outer.open, "going inside by an outside door found open: shut behind them")
+    outer.open = true
+    local s6 = {}
+    cross(s6, 750, 749, 750)
+    H.expect(outer.open, "going out by a door found open: left open")
+    local s7 = { lastOpened = outer.obj }
+    cross(s7, 750, 749, 750)
+    H.expect(not outer.open, "going out by a door they opened: shut behind them")
+    -- never in someone's face
+    outer.open = true
+    local realBehind = W.someoneBehind
+    W.someoneBehind = function() return true end
+    local s8 = { fleeing = true }
+    cross(s8, 749, 750, 750)
+    W.someoneBehind = realBehind
+    H.expect(outer.open, "someone right behind them: left open, even fleeing")
+    -- the runtime's someone-behind: another survivor by the near side
+    local rec2 = { id = HN.Store.newId() }
+    HN.Look.newLook(rec2); HN.Look.newName(rec2)
+    rec2.x, rec2.y, rec2.z = 747, 750, 0
+    HN.Store.add(rec2)
+    local body2 = HN.RT.buildBody(rec2, true)
+    st(body2).x, st(body2).y = 747.5, 750.5
+    st(body).x, st(body).y = 750.5, 750.5
+    H.expect(W.someoneBehind(body, rec, {}, 749, 750, 0) == true, "another survivor 2 tiles behind, on the near side: someone behind")
+    st(body2).x, st(body2).y = 740.5, 750.5
+    H.expect(W.someoneBehind(body, rec, {}, 749, 750, 0) == false, "9 tiles off: no one behind")
+    -- you: only if they have seen you lately
+    placePlayer(747.5, 750.5)
+    H.expect(W.someoneBehind(body, rec, { seenAt = HN.now() }, 749, 750, 0) == true, "you, seen a moment ago, right behind: someone behind")
+    H.expect(W.someoneBehind(body, rec, { seenAt = HN.now() - 10000 }, 749, 750, 0) == false, "you, not seen for 10 s: they don't know you are there")
+    placePlayer(760.5, 730.5)
+    -- a garage door is never shut by them
+    local gar = makeDoor(752, 752, 753, 752, false, "garage"); gar.open = true
+    local s9 = { fleeing = true }
+    cross(s9, 752, 753, 752)
+    H.expect(gar.open, "a garage door: left as it is")
+    -- not moving: nothing asked
+    calls.getDoorTo = 0
+    local s10 = {}
+    st(body).x, st(body).y = 751.5, 751.5
+    W.doorWatch(body, rec, s10); W.doorWatch(body, rec, s10); W.doorWatch(body, rec, s10)
+    H.expect((calls.getDoorTo or 0) == 0, "standing still: no door lookups")
+    -- in play: walking through, the door is shut within one brain pass of the crossing
+    inner.open = false
+    HN.Walk.setGoal(rec, 754, 751, 0)
+    HN.RT.walk[rec.id] = nil
+    st(body).x, st(body).y = 751.5, 751.5
+    ticks(15)
+    st(body).x = 752.5; ticks(15)
+    H.expect(inner.open, "(the walk opened it on the way)")
+    st(body).x = 753.5; ticks(15)
+    H.expect(not inner.open, "one brain pass after stepping through, it is shut: leave as found")
+    rooms = rooms -- (keep)
+    for x = 750, 755 do for y = 750, 752 do rooms[key(x, y)] = nil end end
+    HN.removeAll()
+end
+do
+    local ok44, err44 = pcall(section44)
+    H.expect(ok44, "section 44 ran to the end (" .. tostring(err44) .. ")")
 end
 
 H.done()

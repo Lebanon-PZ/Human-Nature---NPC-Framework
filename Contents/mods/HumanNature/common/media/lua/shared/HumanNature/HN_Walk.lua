@@ -634,6 +634,7 @@ local function tryOpen(obj, kind, body, rec, st, x, y, adjacent, allowSmash, nx,
         ok, why = openDoor(obj, body)
         if ok then
             st.doorsOpened = st.doorsOpened + 1
+            st.lastOpened = obj -- (v0.1.98) they found it shut: "leave as found" shuts it again
             HN.log(Store.fullName(rec) .. " opened a door at " .. x .. "," .. y)
             if nx ~= nil and rec.shut ~= nil then Know.forget(rec, nx, ny, x, y, math.floor(body:getZ())) end
             return true
@@ -865,7 +866,89 @@ local function fenceCheck(body, rec, st)
 end
 
 -- Every brain pass, for an NPC with a goal. Returns "arrived", "walking" or nil.
+-- (v0.1.98) Doors behind them. Joe, Dec 19: "we need to add logic on when NPCs close
+-- doors when not being chased, and if we can't make the door shut faster, logic on
+-- when they close the door". Faster: this runs in the walk step (every brain pass,
+-- about 4 a second), not on the once-a-second watchdog, so a door is shut the moment
+-- they are through it, while still beside it. The rules (all four Joe's picks):
+--  * leave as found: a door they had to open, they shut behind them; one already
+--    open, they leave open
+--  * going into a building by an outside door: shut it, found open or not
+--  * fleeing: shut every door they go through
+--  * never in someone's face: not when a person is right behind them, about to come
+--    through (Walk.someoneBehind, set by HN_Runtime: you, or another survivor)
+--  * and never a garage door or one with something in the doorway (closeDoor's checks)
+-- How it sees a crossing: the square they stand on is remembered each pass; when it
+-- changes, the edges between the old square and the new one are asked for a door (up
+-- to 4 getDoorTo calls, and only on a pass where they moved to another square).
+Walk.BEHIND_R = 4               -- someone this close to the door on the near side: leave it open
+Walk.someoneBehind = nil        -- HN_Runtime: fn(body, rec, st, nx, ny, z) -> true when a person is there
+Walk.lastShut = nil             -- (for the tests) the last door shut behind someone
+
+local function doorBetween(cell, ax, ay, bx, by, z)
+    local a = cell:getGridSquare(ax, ay, z)
+    local b = cell:getGridSquare(bx, by, z)
+    if a == nil or b == nil then return nil end
+    local door = asDoor(a:getDoorTo(b))
+    if door ~= nil and door:IsOpen() then return door, a, b end
+    return nil
+end
+
+-- The open door crossed between two squares up to 2 apart, and the squares on its two
+-- sides (near, far), or nil. Along x then y, and along y then x.
+local function crossedDoor(cell, x0, y0, x1, y1, z)
+    local paths = { { x0, y0, x1, y0, x1, y1 }, { x0, y0, x0, y1, x1, y1 } }
+    for p = 1, 2 do
+        local q = paths[p]
+        local cx, cy = q[1], q[2]
+        for leg = 0, 1 do
+            local tx, ty = q[3 + leg * 2], q[4 + leg * 2]
+            while cx ~= tx or cy ~= ty do
+                local nx, ny = cx, cy
+                if nx < tx then nx = nx + 1 elseif nx > tx then nx = nx - 1
+                elseif ny < ty then ny = ny + 1 elseif ny > ty then ny = ny - 1 end
+                local door, a, b = doorBetween(cell, cx, cy, nx, ny, z)
+                if door ~= nil then return door, a, b end
+                cx, cy = nx, ny
+            end
+        end
+    end
+    return nil
+end
+
+local function doorWatch(body, rec, st)
+    local sq = body:getCurrentSquare()
+    if sq == nil then return end
+    local x, y, z = sq:getX(), sq:getY(), sq:getZ()
+    local px, py, pz = st.dwX, st.dwY, st.dwZ
+    st.dwX, st.dwY, st.dwZ = x, y, z
+    if px == nil or pz ~= z or (px == x and py == y) then return end
+    if math.abs(px - x) > 2 or math.abs(py - y) > 2 then return end
+    local door, near, far = crossedDoor(getCell(), px, py, x, y, z)
+    if door == nil then return end
+    if instanceof(door, "IsoDoor") and IsoDoor.getGarageDoorIndex(door) ~= -1 then return end
+    local goingIn = near:getRoom() == nil and far:getRoom() ~= nil
+    local why = nil
+    if st.fleeing then why = "fleeing"
+    elseif goingIn then why = "going inside"
+    elseif st.lastOpened == door then why = "as they found it" end
+    if why == nil then return end
+    if Walk.someoneBehind ~= nil and HN.tryOnce("walk.behind", Walk.someoneBehind, body, rec, st, near:getX(), near:getY(), z) == true then
+        HN.dlog(Store.fullName(rec) .. " leaves the door at " .. far:getX() .. "," .. far:getY() .. " open: someone is right behind them")
+        return
+    end
+    if closeDoor(door, body) and not door:IsOpen() then
+        if st.lastOpened == door then st.lastOpened = nil end
+        Walk.lastShut = door
+        st.shutDoor, st.shutAt, st.shutX, st.shutY = door, HN.now(), far:getX(), far:getY()
+        local line = Store.fullName(rec) .. " shuts the door at " .. far:getX() .. "," .. far:getY() .. " behind them (" .. why .. ")"
+        if st.fleeing then HN.log(line) else HN.dlog(line) end
+    end
+end
+Walk.doorWatch = doorWatch
+
 function Walk.step(body, rec, st)
+    HN.tryOnce("walk.doorWatch", doorWatch, body, rec, st)
     if st.smash ~= nil then
         HN.tryOnce("walk.smash", updateSmash, body, rec, st)
         return "walking"

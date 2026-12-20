@@ -220,6 +220,7 @@ Flee.ALLY_BONUS = 10      -- running to them is worth this over open ground
 Flee.ALLY_SEEN_MS = 60000 -- where they last saw them counts this long
 Flee.trustPlayer = {}     -- survivor id -> true: trusts you (debug only, this session)
 Flee.alliesHook = nil     -- later (groups): fn(rec, st, now, add), add(x, y, z, name) per person
+Flee.SHUT_RECENT_MS = 3000 -- a door the walk shut behind them this recently is the one they came in by
 Flee.SHUT_LOOK = 2        -- indoors: the open outside door to shut is looked for this far round them
 Flee.HEAR_STAY = 15       -- hiding: banging heard this close (as it feels, walls counted) keeps them in
                           -- (one that was right behind them may be right round the corner)
@@ -998,7 +999,14 @@ local function shelterStep(body, rec, st, now, x, y, z, nearD2)
             -- (v0.1.94) the door they really came in by: the open outside door nearest
             -- them, not the one planned (that one may have been locked, and they used
             -- the one beside it). Failing that, the planned one.
-            local door, dx, dy = Walk.openDoorOut(x, y, z, Flee.SHUT_LOOK)
+            -- (v0.1.98) the walk shuts it the moment they are through (HN_Walk
+            -- doorWatch): then that is the door, already shut, to lock
+            local door, dx, dy = nil, nil, nil
+            if st.shutDoor ~= nil and now - (st.shutAt or 0) <= Flee.SHUT_RECENT_MS then
+                door, dx, dy = st.shutDoor, st.shutX, st.shutY
+            else
+                door, dx, dy = Walk.openDoorOut(x, y, z, Flee.SHUT_LOOK)
+            end
             if door ~= nil then
                 sh.ix, sh.iy = dx, dy
             else

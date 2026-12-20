@@ -1742,6 +1742,30 @@ HN.throughWindow = function() RT.routeTest("window", getSpecificPlayer(0)) end
 HN.takeStairs = function() RT.routeTest("stairs", getSpecificPlayer(0)) end
 HN.fleeTest = function() RT.fleeTest(getSpecificPlayer(0)) end
 HN.escapeTest = function() RT.escapeTest(getSpecificPlayer(0)) end
+
+-- (v0.1.98, Joe's pick "never in someone's face") Is a person right behind this
+-- survivor, about to come through the door whose near side is (nx, ny)? You, if they
+-- have seen you in the last few seconds, or another survivor, within Walk.BEHIND_R of
+-- that square and nearer it than the survivor is. Once per door they go through: a
+-- few reads per survivor with a body.
+RT.BEHIND_SEEN_MS = 3000
+Walk.someoneBehind = function(body, rec, st, nx, ny, z)
+    local r2 = Walk.BEHIND_R * Walk.BEHIND_R
+    local bx, by = body:getX(), body:getY()
+    local cx, cy = nx + 0.5, ny + 0.5
+    local p = getSpecificPlayer(0)
+    if p ~= nil and math.floor(p:getZ()) == z and st.seenAt ~= nil and HN.now() - st.seenAt <= RT.BEHIND_SEEN_MS then
+        local d2 = HN.dist2(p:getX(), p:getY(), cx, cy)
+        if d2 <= r2 and d2 < HN.dist2(p:getX(), p:getY(), bx, by) then return true end
+    end
+    for id, other in pairs(RT.bodies) do
+        if id ~= rec.id and other ~= body and math.floor(other:getZ()) == z then
+            local d2 = HN.dist2(other:getX(), other:getY(), cx, cy)
+            if d2 <= r2 and d2 < HN.dist2(other:getX(), other:getY(), bx, by) then return true end
+        end
+    end
+    return false
+end
 HN.hideTest = function() RT.hideTest(getSpecificPlayer(0)) end
 HN.allyTest = function() RT.allyTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end

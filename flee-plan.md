@@ -71,6 +71,9 @@ Then, best first, the game is asked: is there a free square there, and is the st
 ### Stage 4: to people (a hook)
 `Flee.allies(rec)` returns the people this survivor would run to. Empty until groups exist. When it returns someone, a spot near them scores like a door does.
 
+### Doors behind them, every day (v0.1.98)
+Joe, after the hide test: "we need to add logic on when NPCs close doors when not being chased, and if we can't make the door shut faster, logic on when they close the door". Shutting is now part of walking: checked about 4 times a second, the moment they step through, not once a second after they're well inside. His four picks: leave as found (a door they opened is shut again; one found open stays open); going into a building, always shut the outside door; fleeing, shut every door; never in someone's face.
+
 ### Later, with combat
 Fighting is an option once combat exists (Joe's call). Two places: cornered (`Flee.standHook`), and a choice made before running at all, when running would cost more than standing their ground (one zombie, a weapon in hand, good health). Neither is built.
 

@@ -2625,3 +2625,21 @@ Flee.ALLY_BONUS = 10
 **What went wrong.** The harness tests put you far off to one side, where your direction never matched "away", so a weak bonus still won. In game you stood right where she was running anyway. The new test copies your setup (you 6 tiles ahead, the zombies 6 behind, open ground hidden past you), and it fails with the old 5.
 
 **Try it.** Press "Ally test" again, standing about 8 tiles from the survivor.
+
+## 103. Notice a change by remembering the last thing you saw (doors behind them, v0.1.98)
+
+**What we built.** Survivors now shut doors behind them by your four rules: leave a door as they found it; always shut an outside door going in; shut every door when fleeing; and never shut one in the face of someone right behind them. It also happens faster. The check runs in the walking step, about 4 times a second, so the door shuts the moment they're through. Before, it ran once a second, after they were already well inside.
+
+**The idea: keep yesterday's answer and compare.** To know that someone *just* went through a door, you need where they were a moment ago. Each pass keeps the square they stand on, and only when it changes do we ask the game about doors:
+
+```lua
+local px, py, pz = st.dwX, st.dwY, st.dwZ
+st.dwX, st.dwY, st.dwZ = x, y, z
+if px == nil or pz ~= z or (px == x and py == y) then return end
+```
+
+Standing still costs nothing. Moving one square costs one or two door lookups. A sprint that skips a square in one pass is checked along both possible routes, so a door can't slip between them.
+
+**What went wrong.** Three older tests expected a door to stay open after a survivor went in. Under your new "shut going inside" rule they were the ones out of date, so they were updated. One new check ("standing still asks nothing") couldn't fail, because the fake world wasn't counting door lookups. It counts them now.
+
+**Try it.** With debug lines on, send a survivor through a shut door between two rooms: they open it, walk through and shut it. Stand right behind them when they go through and the door stays open for you.
