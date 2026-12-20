@@ -2720,3 +2720,23 @@ A fixed number of slots means the table never grows, however long someone plays.
 **What went wrong.** Geometry caught me. After walking round a place at 10 tiles, the straight line on to the goal always passes a little closer than 10, so they went round again, and again. Now the first check asks for 8 tiles of room and the legs after it for 6, with 3 legs at most. A break-it check also found a line of code that did nothing (breaking it changed no result), so it was removed.
 
 **Try it.** Stand a survivor outdoors facing 22 tiles of open ground and press "Way-back test" in the test window (K). It sends them ahead past two zombies, takes the zombies away once they flee, and says PASS if they then go round the spot or wait, and FAIL if they walk straight back through it. It takes up to 80 seconds.
+
+## 108. A new stage that adds no new senses (looking out before coming out, v0.1.103)
+
+**What we built.** A hiding survivor used to walk out about 30 seconds after they last saw a zombie, even with one standing silent at the door. Now they hide longer (30 seconds with no sign of a zombie, on top of the 20 it takes to forget one), they listen while they hide, and before they come out they creep to a window they know of and look out for 4 seconds. If they see a zombie from the window, or hear one, they go back into hiding and the wait starts again.
+
+**The idea: put them in the right place and let the old code do the rest.** Hiding was two stages, "going" and "hide" (lesson 98). Looking out is a third, "peek". It has no seeing code of its own. A fleeing survivor already looks all round once a second, and that look already goes through windows. So the new stage only has to stand them at the window, start a clock, and listen for what the looks report:
+
+```lua
+if nearD2 ~= nil and nearD2 <= Flee.CALM_RADIUS * Flee.CALM_RADIUS then
+    Flee.peekBack(body, rec, st, z, " sees zombies from the window and goes back into hiding")
+elseif sh.peekAt == nil then
+    if HN.dist2(x, y, sh.px + 0.5, sh.py + 0.5) <= 2.25 then
+        sh.peekAt = now          -- at the window: the 4 seconds start
+```
+
+`nearD2` is the distance to the nearest zombie they know of, which the pass had already worked out. Hearing works the same way: the one change was to let the listening run for someone who is hiding.
+
+**What went wrong.** The first version said "at the window" when they were within a tile of it *or their walk had stopped*. But a walk also stops when it gives up. Someone stuck across the room would have "looked out" from there and walked out. The harness caught it with the body 2 tiles short. Now only the distance to the window counts, and a walk that gave up comes out with "the window could not be reached", which the one-press test reports as a FAIL. A test of mine also assumed they only knew the bedroom window. They had walked in through the hall, so they knew its window too, and it is nearer the door. The code was right and the test was wrong.
+
+**Try it.** Stand a survivor outdoors near a house with windows and press "Come-out test" in the test window (K). It runs the hide test first, then watches them. PASS means they looked out of a window before coming out. It takes up to 3 minutes.

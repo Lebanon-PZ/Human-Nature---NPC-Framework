@@ -8720,7 +8720,10 @@ local function section41()
     H.expect(b.fleeing == true and b.shelter ~= nil, "banging at the door: not safe yet")
     H.clear()
     for i = 16, 40 do pass(b, B, t + i * 1000, {}) end
-    H.expect(b.fleeing == false and b.shelter == nil and H.logged("Bea Hider comes out of hiding"), "quiet for a while: they come out")
+    H.expect(b.fleeing == true and b.shelter ~= nil, "(v0.1.103) 25 s of quiet: someone hiding is not sure yet")
+    for i = 41, 60 do pass(b, B, t + i * 1000, {}) end
+    H.expect(b.fleeing == false and b.shelter == nil and H.logged("Bea Hider comes out of hiding"), "quiet for a good while: they come out")
+    H.expect(b.outHow == "no window they know of", "(this house has no window to look out of: " .. tostring(b.outHow) .. ")")
 
     -- zombies that can't use doors: shut it, no lock
     SandboxVars = { ZombieLore = { Cognition = 2 } }
@@ -9959,6 +9962,342 @@ end
 do
     local ok47, err47 = pcall(section47)
     H.expect(ok47, "section 47 ran to the end (" .. tostring(err47) .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 48. Coming out of hiding (v0.1.103, brain-review.md gap 4): they wait longer, they
+-- listen while they hide, and before they come out they look out of a window they
+-- know of; a zombie seen or something heard from the window sends them back; the
+-- same for one who was indoors all along; the one-press come-out test
+---------------------------------------------------------------------------
+local function section48()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    worldHours = 7.5
+    placePlayer(1102.5, 1050.5)
+    HN = startSession()
+    local F, W, RM, K, S = HN.Flee, HN.Walk, HN.RouteMap, HN.Know, HN.Sound
+    H.expect(F.HIDE_CALM_MS == 30000 and F.PEEK_MS == 4000 and F.PEEK_R == 20 and F.PEEK_GIVE_MS == 20000 and F.peekBack ~= nil,
+        "coming out: the module has it")
+    if F.peekBack == nil then return end
+    -- a house: a hall (y 1100-1102) with a front door north and a window west, a bedroom
+    -- behind it (y 1103-1105) with a window east
+    local hRooms = {}
+    local hDef = H.java("BuildingDef", { getIDString = function() return "88" end, getRooms = function() return list(hRooms) end })
+    local hBld = H.java("IsoBuilding", { getDef = function() return hDef end })
+    local function room(rid, name, x, y, w, h)
+        local rd = makeRoomDef(rid, name, x, y, w, h)
+        local iso = H.java("IsoRoom", { getRoomDef = function() return rd end, getBuilding = function() return hBld end,
+            getName = function() return name end })
+        return rd, iso
+    end
+    local rdH, isoH = room(81, "hall", 1100, 1100, 5, 3)
+    local rdR, isoR = room(82, "bedroom", 1100, 1103, 5, 3)
+    hRooms[1], hRooms[2] = rdH, rdR
+    for x = 1100, 1104 do for y = 1100, 1105 do
+        rooms[key(x, y)] = (y <= 1102) and isoH or isoR
+        buildings[key(x, y)] = hBld
+    end end
+    for x = 1100, 1104 do
+        if x ~= 1102 then wall(x, 1099, x, 1100); wall(x, 1102, x, 1103) end
+    end
+    local front = makeDoor(1102, 1099, 1102, 1100, false)
+    makeDoor(1102, 1102, 1102, 1103, false)
+    makeWindow(1104, 1104, 1105, 1104) -- bedroom, east
+    makeWindow(1100, 1101, 1099, 1101) -- hall, west
+    RM.reset()
+    RM.mapFor(square(1102, 1101, 0), true)
+    seconds(1)
+    local hm = RM.maps["88"]
+    H.expect(hm ~= nil and hm.built and hm.windows == 2, "the house's map is built: two windows")
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 1102, 1092, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    local function pass(state, who, t, known)
+        for _, z in ipairs(known) do F.remember(state, t, z[1], z[2]) end
+        F.scan(); F.update(body, who, state, t)
+    end
+    local realSandbox = SandboxVars
+    SandboxVars = { ZombieLore = { Cognition = 2 } }
+    local known = { { 1102, 1087.5 }, { 1102.5, 1087.5 }, { 1103, 1087.5 } }
+    -- outdoors, zombies to the north: in by the front door, shut it, into the bedroom,
+    -- and the zombies go away. Returns the time hiding began.
+    local function hideIn(state, who, t0)
+        clearZombies()
+        for i = 1, 3 do makeZombie(known[i][1], known[i][2], 0) end
+        st(body).x, st(body).y = 1102.5, 1092.5
+        st(body).fwd = { 0, -1 }
+        front.open, front.keyLocked = false, false
+        K.learnWay(who, 1102, 1099, 1102, 1100, 0)
+        pass(state, who, t0, known)
+        front.open = true
+        st(body).x, st(body).y = 1102.5, 1100.5
+        pass(state, who, t0 + 3000, known)
+        st(body).x, st(body).y = 1102.5, 1104.5
+        who.goalX, who.goalY, who.goalZ = nil, nil, nil
+        clearZombies()
+        return t0 + 3000
+    end
+    -- from hiding to standing at the window they picked (time of the pass that put them there)
+    local function toWindow(state, who, t)
+        for i = 1, 33 do
+            pass(state, who, t + i * 1000, {})
+            if state.shelter ~= nil and state.shelter.stage == "peek" then break end
+        end
+        if state.shelter == nil or state.shelter.stage ~= "peek" then return nil end
+        st(body).x, st(body).y = state.shelter.px + 0.5, state.shelter.py + 0.5
+        who.goalX, who.goalY, who.goalZ = nil, nil, nil
+        pass(state, who, t + 34000, {})
+        return t + 34000
+    end
+    local T = 9000000
+
+    -- quiet: they wait 30 s, look out of the bedroom window for 4 s, and come out.
+    -- (Walking in through the hall they learn its window too, and that one is nearer
+    -- the door: the next case. Here they are made not to know it.)
+    local realKnows = K.knowsWay
+    K.knowsWay = function(r, l)
+        if l.kind == "window" and (l.ax == 1099 or l.bx == 1099) then return false end
+        return realKnows(r, l)
+    end
+    local b = { zRoundAt = math.huge }
+    local B = { id = "pb", first = "Bea", last = "Looks" }
+    local t = hideIn(b, B, T)
+    H.expect(b.shelter ~= nil and b.shelter.stage == "hide" and not front.open, "(in, the door shut, hiding)")
+    H.clear()
+    for i = 1, 29 do pass(b, B, t + i * 1000, {}) end
+    H.expect(b.shelter.stage == "hide" and b.fleeing == true and not H.logged("goes to look out"), "29 s of quiet: still hiding")
+    for i = 30, 32 do pass(b, B, t + i * 1000, {}) end
+    H.expect(b.shelter.stage == "peek" and B.goalX == 1104 and B.goalY == 1104 and b.fleeing == true
+        and H.logged("Bea Looks has heard and seen nothing for a while, and goes to look out of the window at 1104,1104"),
+        "30 s of quiet: off to the window of the room they hid in, still not out")
+    pass(b, B, t + 33000, {})
+    H.expect(b.shelter.peekAt == nil and b.fleeing == true, "(on the way to it)")
+    st(body).x, st(body).y = 1104.5, 1104.5
+    B.goalX, B.goalY, B.goalZ = nil, nil, nil
+    pass(b, B, t + 34000, {})
+    H.expect(b.shelter.peekAt == t + 34000 and st(body).fwd[1] > 0.9, "at the window: they face out of it")
+    for i = 35, 37 do pass(b, B, t + i * 1000, {}) end
+    H.expect(b.fleeing == true and b.shelter.stage == "peek", "3 s at the window: still looking")
+    H.clear()
+    pass(b, B, t + 38000, {})
+    H.expect(b.fleeing == false and b.shelter == nil and H.logged("Bea Looks comes out of hiding after a look out of the window")
+        and b.outHow == "looked out first", "4 s and nothing seen: they come out")
+    K.knowsWay = realKnows
+
+    -- they know the hall window too (they came in through the hall): that one is nearer
+    -- the door they came in by
+    local c = { zRoundAt = math.huge }
+    local C = { id = "pc", first = "Cal", last = "Hall" }
+    t = hideIn(c, C, T + 100000)
+    for i = 1, 32 do pass(c, C, t + i * 1000, {}) end
+    H.expect(c.shelter.stage == "peek" and C.goalX == 1100 and C.goalY == 1101, "two windows known: the one nearest the door they came in by")
+
+    -- a zombie seen from the window: back into hiding, and the wait starts again
+    local d = { zRoundAt = math.huge }
+    local D = { id = "pd", first = "Dee", last = "Sees" }
+    t = hideIn(d, D, T + 200000)
+    local tw = toWindow(d, D, t)
+    H.expect(tw ~= nil and d.shelter.peekAt ~= nil, "(at the window)")
+    makeZombie(1108.5, 1104.5, 0)
+    H.clear()
+    pass(d, D, tw + 1000, { { 1108.5, 1104.5 } })
+    H.expect(d.shelter ~= nil and d.shelter.stage == "hide" and d.fleeing == true and D.goalX == 1102 and D.goalY == 1104
+        and H.logged("Dee Sees sees zombies from the window and goes back into hiding"), "a zombie outside, 4 tiles from the window: back to where they hid")
+    clearZombies()
+    st(body).x, st(body).y = 1102.5, 1104.5
+    D.goalX, D.goalY, D.goalZ = nil, nil, nil
+    for i = 2, 12 do pass(d, D, tw + i * 1000, {}) end
+    H.expect(d.shelter.stage == "hide", "10 s later: hiding (the wait began again)")
+    for i = 13, 40 do pass(d, D, tw + i * 1000, {}) end
+    H.expect(d.shelter ~= nil and d.shelter.stage == "peek" and d.shelter.peeks == 1, "quiet again for long enough: a second look")
+
+    -- something heard at the window: back into hiding
+    local e = { zRoundAt = math.huge }
+    local E = { id = "pe", first = "Eli", last = "Hears" }
+    t = hideIn(e, E, T + 300000)
+    tw = toWindow(e, E, t)
+    e.hAt, e.hWhat, e.hFelt = tw + 1000, S.WHAT_STEPS, 6
+    H.clear()
+    pass(e, E, tw + 1000, {})
+    H.expect(e.shelter.stage == "hide" and H.logged("Eli Hears hears something from the window and goes back into hiding"), "footsteps heard at the window: back into hiding")
+
+    -- hiding, they listen: a growl or footsteps near keep them in; some other noise doesn't
+    local f = { zRoundAt = math.huge }
+    local Fl = { id = "pf", first = "Fay", last = "Listens" }
+    t = hideIn(f, Fl, T + 400000)
+    for i = 1, 60 do
+        f.hAt, f.hFelt = t + i * 1000, 8
+        f.hWhat = (i % 2 == 0) and S.WHAT_ZOMBIE or S.WHAT_STEPS
+        pass(f, Fl, t + i * 1000, {})
+    end
+    H.expect(f.shelter.stage == "hide" and not f.shelter.asked, "a growl or footsteps every second for a minute: they stay hidden")
+    for i = 61, 100 do
+        f.hAt, f.hFelt, f.hWhat = t + i * 1000, 8, S.WHAT_THING
+        pass(f, Fl, t + i * 1000, {})
+    end
+    H.expect(f.shelter ~= nil and f.shelter.stage == "peek", "a tap dripping is no zombie: after the wait they go and look")
+    -- the listening itself: HN_Sound hears zombies for someone hiding, not for someone running
+    clearZombies()
+    local zs = makeZombie(1106.5, 1104.5, 0)
+    st(zs).state = "WalkTowardState"
+    st(body).x, st(body).y = 1102.5, 1104.5
+    F.scan()
+    local g1 = { fleeing = true, shelter = { stage = "hide" } }
+    S.zombies(body, rec, g1, T + 500000)
+    H.expect(g1.hAt == T + 500000 and (g1.hWhat == S.WHAT_STEPS or g1.hWhat == S.WHAT_ZOMBIE), "hiding: a zombie shuffling outside the wall is heard")
+    local g2 = { fleeing = true }
+    S.zombies(body, rec, g2, T + 500000)
+    local g3 = { fleeing = true, shelter = { stage = "going" } }
+    S.zombies(body, rec, g3, T + 500000)
+    H.expect(g2.hAt == nil and g3.hAt == nil, "running from zombies, or for the door: no listening, as before")
+    clearZombies()
+
+    -- the window can't be reached: they come out without the look, and it says so
+    local h = { zRoundAt = math.huge }
+    local Hh = { id = "ph", first = "Hal", last = "Blocked" }
+    t = hideIn(h, Hh, T + 600000)
+    for i = 1, 32 do pass(h, Hh, t + i * 1000, {}) end
+    H.expect(h.shelter.stage == "peek", "(off to the window)")
+    H.clear()
+    for i = 33, 50 do pass(h, Hh, t + i * 1000, {}) end
+    H.expect(h.fleeing == true and h.shelter.stage == "peek", "19 s on the way: still trying")
+    for i = 51, 54 do pass(h, Hh, t + i * 1000, {}) end
+    H.expect(h.fleeing == false and h.outHow == "the window could not be reached" and H.logged("Hal Blocked comes out of hiding")
+        and not H.logged("after a look"), "20 s and not there: out without the look")
+    -- the walk there gave up far from it: the same, at once
+    local h2 = { zRoundAt = math.huge }
+    local H2 = { id = "ph2", first = "Hy", last = "GaveUp" }
+    t = hideIn(h2, H2, T + 650000)
+    for i = 1, 32 do pass(h2, H2, t + i * 1000, {}) end
+    H2.goalX, H2.goalY, H2.goalZ = nil, nil, nil -- the walk gave up; they stand 2.2 tiles from the window
+    pass(h2, H2, t + 33000, {})
+    pass(h2, H2, t + 34000, {})
+    H.expect(h2.fleeing == false and h2.outHow == "the window could not be reached", "the walk to the window gave up: no look is claimed")
+    -- no window they know of: out after the longer wait alone
+    K.knowsWay = function(r, l) return l.kind ~= "window" and realKnows(r, l) end
+    local n = { zRoundAt = math.huge }
+    local N = { id = "pn", first = "Ned", last = "NoWindow" }
+    t = hideIn(n, N, T + 700000)
+    for i = 1, 33 do pass(n, N, t + i * 1000, {}) end
+    K.knowsWay = realKnows
+    H.expect(n.fleeing == false and n.outHow == "no window they know of", "no window they know of: out after the wait")
+
+    -- indoors all along (staying in): the same look, from the room they stand in
+    clearZombies()
+    makeZombie(1102.5, 1095.5, 0)
+    st(body).x, st(body).y = 1102.5, 1101.5
+    st(body).fwd = { 0, -1 }
+    front.open = false
+    local j = { zRoundAt = math.huge }
+    local J = { id = "pj", first = "Jo", last = "Indoors" }
+    RM.reset() -- nobody has needed this building's rooms and windows yet
+    pass(j, J, T + 800000, { { 1102.5, 1095.5 } })
+    H.expect(j.shelter ~= nil and j.shelter.inside == true, "(a zombie outside the hall: they stay in)")
+    H.expect(RM.maps["88"] ~= nil, "staying in asks for the building's rooms and windows, for the look later")
+    clearZombies()
+    seconds(1)
+    H.expect(RM.maps["88"] ~= nil and RM.maps["88"].built == true, "(and a second later they are known)")
+    J.goalX, J.goalY, J.goalZ = nil, nil, nil
+    H.clear()
+    for i = 1, 32 do pass(j, J, T + 800000 + i * 1000, {}) end
+    H.expect(j.shelter.stage == "peek" and J.goalX == 1100 and J.goalY == 1101, "quiet for 30 s: off to the window of the room they are in")
+    st(body).x, st(body).y = 1100.5, 1101.5
+    J.goalX, J.goalY, J.goalZ = nil, nil, nil
+    for i = 33, 38 do pass(j, J, T + 800000 + i * 1000, {}) end
+    H.expect(j.fleeing == false and j.outHow == "looked out first" and H.logged("Jo Indoors feels safe") and not H.logged("comes out of hiding"),
+        "nothing seen: they feel safe (they never went anywhere to come out of)")
+
+    -- the one-press come-out test
+    local RT = HN.RT
+    local function fresh(bx, by)
+        clearZombies()
+        RT.walk[rec.id] = nil
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        st(body).x, st(body).y = bx, by
+        st(body).fwd = { 0, -1 }
+        HN.Body.setPace(body, 0)
+        front.open, front.keyLocked = false, false
+        H.clear()
+    end
+    placePlayer(1102.5, 1076.5)
+    fresh(1102.5, 1101.5)
+    RT.outTest(H.player)
+    H.expect(H.logged("Hide test NOT RUN: .* is indoors") and H.logged("Come%-out test NOT RUN: it starts with the hide test, and that did not run"),
+        "nobody hiding, and the hide test won't run from indoors: not run, and both say so")
+    -- the whole chain: hide test, then watching them come out
+    local function chain()
+        fresh(1102.5, 1092.5)
+        RT.outTest(H.player)
+        seconds(2)
+        seconds(4)
+        front.open = true
+        st(body).x, st(body).y = 1102.5, 1100.5
+        seconds(4)
+        st(body).x, st(body).y = 1102.5, 1104.5
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    end
+    chain()
+    RT.outTest(H.player)
+    H.expect(H.logged("Come%-out test: a test is already running"), "a second press while it runs: already running")
+    H.expect(H.logged("COME%-OUT TEST: the hide test first") and H.logged("HIDE TEST PASS"), "the hide test runs first, and passes")
+    seconds(3)
+    H.expect(H.logged("come%-out test: .* is hiding and the zombies are gone"), "then it watches them hide")
+    local ws = RT.walkState(rec.id)
+    seconds(40)
+    H.expect(ws.shelter ~= nil and ws.shelter.stage == "peek", "after the wait they set off for a window")
+    if ws.shelter ~= nil and ws.shelter.px ~= nil then
+        st(body).x, st(body).y = ws.shelter.px + 0.5, ws.shelter.py + 0.5
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    end
+    seconds(9)
+    H.expect(H.logged("COME%-OUT TEST PASS: .* looked out of the window at .*, saw nothing, and came out after"), "they look, then come out: PASS")
+    -- already hiding when pressed: it just watches; and with no window they know of: NOT RUN
+    seconds(5)
+    chain()
+    seconds(3)
+    K.knowsWay = function(r, l) return l.kind ~= "window" and realKnows(r, l) end
+    seconds(45)
+    K.knowsWay = realKnows
+    H.expect(H.logged("COME%-OUT TEST NOT RUN: .* came out after .* with no look: no window they know of"), "no window they know of: NOT RUN, and why")
+    -- they set off for the window and never get there: FAIL
+    seconds(5)
+    chain()
+    seconds(75)
+    H.expect(H.logged("COME%-OUT TEST FAIL: .* but never got to it, and came out without the look"), "never got to the window: FAIL")
+    -- pressed while someone is already hiding: no hide test, straight to watching
+    seconds(5)
+    fresh(1102.5, 1104.5)
+    RT.walkState(rec.id).fleeing = true
+    RT.walkState(rec.id).shelter = { stage = "hide", at = HN.now(), m = hm, ix = 1102, iy = 1100 }
+    RT.outTest(H.player)
+    H.expect(H.logged("Come%-out test: .* is hiding; the answer comes") and not H.logged("Hide test"), "already hiding: it watches, no hide test")
+    seconds(36)
+    ws = RT.walkState(rec.id)
+    if ws.shelter ~= nil and ws.shelter.px ~= nil then
+        st(body).x, st(body).y = ws.shelter.px + 0.5, ws.shelter.py + 0.5
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    end
+    seconds(9)
+    H.expect(H.logged("COME%-OUT TEST PASS"), "and they look and come out: PASS")
+    clearZombies()
+    SandboxVars = realSandbox
+    for x = 1100, 1104 do for y = 1100, 1105 do rooms[key(x, y)] = nil; buildings[key(x, y)] = nil end end
+    HN.removeAll()
+end
+do
+    local ok48, err48 = pcall(section48)
+    H.expect(ok48, "section 48 ran to the end (" .. tostring(err48) .. ")")
 end
 
 H.done()

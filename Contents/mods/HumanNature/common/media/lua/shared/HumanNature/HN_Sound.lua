@@ -216,7 +216,8 @@
 --    reach; 1 to turn.
 --  * Sound.zombies (hearing zombies nearby): once per watchdog pass per survivor;
 --    their own timer lets the real work run every 2 s, every second once something
---    was heard (a zombie covers about a tile a second). Not at all while they flee.
+--    was heard (a zombie covers about a tile a second). Not at all while they flee,
+--    except (v0.1.103) while they hide: someone hiding listens.
 --    Plain math over the zombie list first; then, only for the nearest 3 unseen
 --    zombies within 8 tiles, 3 to 6 engine calls each (which room, which building,
 --    is it moving). So at most about 20 calls per survivor per look, and none when
@@ -938,7 +939,10 @@ end
 -- list, not from the game's noise (see the header). Once per watchdog pass for
 -- each survivor with a body; the real work runs every 1 or 2 s.
 function Sound.zombies(body, rec, st, now)
-    if st.fleeing then return end -- sound never beats sight; HN_Flee brings them back
+    -- sound never beats sight; HN_Flee brings them back. (v0.1.103) But someone hiding
+    -- listens: what they hear keeps them in (HN_Flee reads st.hAt, st.hWhat, st.hFelt;
+    -- Sound.react itself still does nothing for a fleeing survivor).
+    if st.fleeing and not (st.shelter ~= nil and st.shelter.stage ~= "going") then return end
     if st.zhAt ~= nil and now < st.zhAt then return end
     st.zhAt = now + Sound.ZHEAR_MS - SLACK
     local zn, zx, zy, zz, zo = Flee.zombies()

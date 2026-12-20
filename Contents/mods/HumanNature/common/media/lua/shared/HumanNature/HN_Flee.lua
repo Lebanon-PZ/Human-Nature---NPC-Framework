@@ -100,6 +100,17 @@
 --    The threats weighed are the list fleeSpot fills (kx, ky): zombies today, other
 --    hostile people when there are any (Joe: "we are also building this for NPC v. NPC
 --    fleeing"); a locked door keeps both out.
+--  * Coming out (v0.1.103, brain-review.md gap 4). Hiding, they wait longer before they
+--    feel safe (Flee.HIDE_CALM_MS, not CALM_MS), they listen (HN_Sound.zombies runs
+--    for someone hiding: a growl, a shuffle or footsteps within Flee.HEAR_STAY felt
+--    tiles keep them in, as banging did), and before they come out they look: the
+--    stage "peek". They creep to a window of the building they know of, the nearest to
+--    the door they came in by, and stand at it Flee.PEEK_MS. A zombie seen within the
+--    calm distance, or heard, sends them back to where they hid and the wait starts
+--    again. Nothing seen: they come out. No window they know of, or the building's map
+--    not built: they come out after the longer wait alone (st.outHow says which).
+--    Before this they walked out by the door about 30 s after they last saw a zombie,
+--    with one standing silent outside it.
 --  * Indoors already (v0.1.101, brain-review.md gap 3): a survivor inside a building
 --    who knows of a zombie within the leave distance, with every such zombie outside
 --    their building and no outside door standing open within Flee.STAY_DOOR tiles of
@@ -171,6 +182,9 @@
 --  * Threat check: plain Lua, every pass per NPC: zombies within 10 tiles against
 --    at most 6 known spots.
 --  * New walk orders at most once every 4 s per NPC. Log lines only on a change.
+--  * Coming out (v0.1.103): once per hiding, when the wait is over: one walk over the
+--    building's outside links (plain Lua) and a walk order. At the window: one compare
+--    a pass for PEEK_MS. Their ordinary looks (above) do the seeing.
 --  * Going back (v0.1.102): when fleeing ends with something to go back to: one
 --    world-clock read, plain math over 4 places, at most one free-square lookup.
 --    Waiting: one compare a pass, and the same clock read every BACK_CHECK_MS.
@@ -281,6 +295,11 @@ Flee.BACK_CHECK_MS = 5000 -- waiting: "is it still dangerous there?" is asked th
 -- had before fleeing (nil, nil, nil when they had none), and returning true means it
 -- took over: no going back, waiting or giving up from here.
 Flee.safeHook = nil
+-- Coming out of hiding (v0.1.103, brain-review.md gap 4). Ours.
+Flee.HIDE_CALM_MS = 30000 -- hiding: nothing known or heard near for this long before they think of coming out
+Flee.PEEK_MS = 4000       -- ... then this long at a window, looking out
+Flee.PEEK_R = 20          -- a window they know of this near the door they came in by (or them) will do
+Flee.PEEK_GIVE_MS = 20000 -- not at the window after this long: they come out without the look
 -- Indoors already (v0.1.101, brain-review.md gap 3). Ours.
 Flee.STAY_DOOR = 6        -- an outside door standing open this near them: the house is no shelter
 Flee.STAY_STEP = 4        -- they step back this far (then half of it) to get out of its sight
@@ -1137,7 +1156,78 @@ local function shelterStep(body, rec, st, now, x, y, z, nearD2)
             return false
         end
     end
+    -- (v0.1.103) at a window, looking out before they come out
+    if sh.stage == "peek" then
+        if nearD2 ~= nil and nearD2 <= Flee.CALM_RADIUS * Flee.CALM_RADIUS then
+            Flee.peekBack(body, rec, st, z, " sees zombies from the window and goes back into hiding")
+        elseif sh.peekAt == nil then
+            if HN.dist2(x, y, sh.px + 0.5, sh.py + 0.5) <= 2.25 then
+                -- at the window (within a tile and a half of its square): they face out
+                sh.peekAt = now
+                if HN.dist2(x, y, sh.pox + 0.5, sh.poy + 0.5) > 0.25 then body:faceLocationF(sh.pox + 0.5, sh.poy + 0.5) end
+                st.zLookAt = now -- and they look at once
+            elseif rec.goalX == nil or now - sh.peekFrom > Flee.PEEK_GIVE_MS then
+                -- the walk there gave up, or took too long: out without the look
+                sh.clear, sh.how = true, "the window could not be reached"
+            end
+        elseif now - sh.peekAt >= Flee.PEEK_MS then
+            sh.clear, sh.how = true, "looked out first"
+        end
+    end
     return true
+end
+
+-- (v0.1.103) Hiding, the wait over: off to a window to look out. The window: one they
+-- know of (standing in a room, they know its windows), on their floor, nearest the
+-- door they came in by (or nearest them, for one who was indoors all along), within
+-- Flee.PEEK_R. Returns true when they set off for one. Once per wait.
+local function peekStart(body, rec, st, now, x, y, z)
+    local sh = st.shelter
+    local sq = body:getCurrentSquare()
+    if sq == nil then return false end
+    local m = sh.m
+    if m == nil or not m.built then m = RouteMap.mapFor(sq, false) end
+    if m == nil then
+        sh.how = "the building is not known to them well enough for a look"
+        return false
+    end
+    Know.learnRoom(rec, st, m, RouteMap.roomOf(sq))
+    local list = m.byRoom["out"]
+    local rx, ry = x, y
+    if sh.ix ~= nil then rx, ry = sh.ix + 0.5, sh.iy + 0.5 end
+    local best, bestD2, bx, by, ox, oy = nil, Flee.PEEK_R * Flee.PEEK_R, nil, nil, nil, nil
+    if list ~= nil then
+        for i = 1, #list do
+            local l = list[i]
+            if l.kind == "window" and l.z == z and Know.knowsWay(rec, l) then
+                local ix, iy, wx, wy = l.bx, l.by, l.ax, l.ay
+                if l.a ~= "out" then ix, iy, wx, wy = l.ax, l.ay, l.bx, l.by end
+                local d2 = HN.dist2(ix + 0.5, iy + 0.5, rx, ry)
+                if d2 <= bestD2 then best, bestD2, bx, by, ox, oy = l, d2, ix, iy, wx, wy end
+            end
+        end
+    end
+    if best == nil then
+        sh.how = "no window they know of"
+        return false
+    end
+    sh.stage, sh.peekFrom, sh.peekAt, sh.clear = "peek", now, nil, nil
+    sh.px, sh.py, sh.pox, sh.poy = bx, by, ox, oy
+    sh.backX, sh.backY = math.floor(x), math.floor(y)
+    HN.log(Store.fullName(rec) .. " has heard and seen nothing for a while, and goes to look out of the window at " .. bx .. "," .. by)
+    Walk.go(body, rec, st, bx, by, z, nil, nil, "flee")
+    return true
+end
+
+-- (v0.1.103) From the window back to where they hid. The wait starts again: the
+-- caller's own rules see to that (a zombie known near, or a sound, clears the calm
+-- clock in Flee.update).
+function Flee.peekBack(body, rec, st, z, why)
+    local sh = st.shelter
+    sh.stage, sh.peekAt, sh.clear, sh.asked, sh.how = "hide", nil, nil, nil, nil
+    sh.peeks = (sh.peeks or 0) + 1
+    HN.log(Store.fullName(rec) .. why)
+    if sh.backX ~= nil then Walk.go(body, rec, st, sh.backX, sh.backY, z, nil, nil, "flee") end
 end
 
 -- (v0.1.102) The world clock in whole game minutes (rounded: the hours drift as a
@@ -1389,6 +1479,9 @@ local function stayIn(body, rec, st, now, x, y, z, radius, near)
     end
     if hx == nil then return false end
     if Walk.openDoorOut(x, y, z, Flee.STAY_DOOR) ~= nil then return false end
+    -- (v0.1.103) the building's rooms and windows, for the look out before they feel
+    -- safe: asked for now, built over the next passes (once per building, HN_RouteMap)
+    HN.tryOnce("flee.stayMap", RouteMap.mapFor, sq, true)
     st.shelter = { stage = "hide", at = now, inside = true }
     st.fleeing, st.fleeAt, st.zFaced = true, now, nil
     st.fleeBlock, st.fleePAt = nil, nil
@@ -1592,17 +1685,35 @@ function Flee.update(body, rec, st, now)
         return
     end
     -- (v0.1.93) hiding, and banging close by (a zombie at their door): not safe yet.
-    -- What HN_Sound last heard: a few table reads.
-    if hiding and st.shelter.stage == "hide" and HN.Sound ~= nil and st.hAt ~= nil
-            and now - st.hAt <= Flee.CALM_MS and st.hWhat == HN.Sound.WHAT_ZOMBIE
+    -- What HN_Sound last heard: a few table reads. (v0.1.103: a growl, a shuffle or
+    -- footsteps count too, now that someone hiding listens; and heard at the window,
+    -- it sends them back to where they hid.)
+    if hiding and st.shelter.stage ~= "going" and HN.Sound ~= nil and st.hAt ~= nil
+            and now - st.hAt <= Flee.CALM_MS and (st.hWhat == HN.Sound.WHAT_ZOMBIE or st.hWhat == HN.Sound.WHAT_STEPS)
             and (st.hFelt or 99) <= Flee.HEAR_STAY then
+        if st.shelter.stage == "peek" then
+            Flee.peekBack(body, rec, st, z, " hears something from the window and goes back into hiding")
+        end
         st.calmSince = nil
         return
     end
     if st.calmSince == nil then st.calmSince = now return end
     local calmMs = Flee.CALM_MS
+    if hiding and st.shelter.stage ~= "going" then calmMs = Flee.HIDE_CALM_MS end -- (v0.1.103) hiding: until sure
     if scared then calmMs = calmMs * Flee.PANIC_CALM end
     if now - st.calmSince < calmMs then return end
+    -- (v0.1.103) hiding: a look out of a window before they come out
+    st.outHow = nil
+    if hiding and st.shelter.stage ~= "going" then
+        local sh = st.shelter
+        if sh.stage == "hide" and not sh.asked then
+            sh.asked = true
+            if HN.tryOnce("flee.peek", peekStart, body, rec, st, now, x, y, z) == true then return end
+        elseif sh.stage == "peek" and not sh.clear then
+            return
+        end
+        st.outHow = sh.how or "no look"
+    end
     st.fleeing = false
     st.hAway, st.hWaitAt = nil, nil -- (HN_Sound) fleeing took over from walking away from a sound
     if st.quiet then
@@ -1613,8 +1724,10 @@ function Flee.update(body, rec, st, now)
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeBlock, st.fleeDir, st.fleePAt, st.fleeLost = nil, nil, nil, nil
     st.fzObj, st.fzX, st.fzY, st.fzAt, st.followedAt = nil, nil, nil, nil, nil
-    if st.shelter ~= nil and st.shelter.stage == "hide" and not st.shelter.inside then
-        HN.log(Store.fullName(rec) .. " comes out of hiding")
+    if st.shelter ~= nil and st.shelter.stage ~= "going" and not st.shelter.inside then
+        local how = ""
+        if st.shelter.stage == "peek" and st.shelter.peekAt ~= nil then how = " after a look out of the window" end
+        HN.log(Store.fullName(rec) .. " comes out of hiding" .. how)
     end
     st.shelter, st.fleeAlly = nil, nil
     HN.tryOnce("flee.pace", Body.setPace, body, 0)

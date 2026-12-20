@@ -77,6 +77,8 @@ Joe, after the hide test: "we need to add logic on when NPCs close doors when no
 ### Later, with combat
 Fighting is an option once combat exists (Joe's call). Two places: cornered (`Flee.standHook`), and a choice made before running at all, when running would cost more than standing their ground (one zombie, a weapon in hand, good health). Neither is built.
 
+**Coming out (v0.1.103, `brain-review.md` gap 4).** The plan's "look out again before leaving" is built: they hide 30 s past the last sign of a zombie, listen while they hide, then look out of a window they know of for 4 s before they come out. A zombie seen or heard from the window sends them back into hiding.
+
 **Stage 4 built in v0.1.95.** More than a hook: someone they trust is weighed like a door (clear-end and clear-path score, plus 10 since v0.1.97: in Joe's test a hidden spot of open ground past him beat running to him, so now a trusted person comes first, then a door, then open ground; the way kept 2 tiles from every threat), at the spot they last saw them, never where that person really is (knowledge from sight). Nobody is trusted yet. Groups will fill `Flee.alliesHook`. For testing, the "Ally test" button makes the nearest survivor trust you for the test only, makes zombies on their far side from you, and checks they run to you.
 
 ## Joe's calls (open)

@@ -1665,6 +1665,107 @@ function RT.backTest(player)
     RT.after(1, backWatch)
 end
 
+-- Come-out test (v0.1.103, brain-review.md gap 4; one press). If the survivor nearest
+-- the player is hiding already, it watches them. Otherwise it first runs the hide
+-- test (they must stand outdoors near a house), and takes over when that ends with
+-- them hiding and its zombies removed.
+-- PASS: they looked out of a window first, saw nothing, and came out. FAIL: they
+-- came out with no look though they knew a window, or never got to it. NOT RUN: no
+-- window they know of in that house, they were found and fled, or they are still
+-- hiding at the end (zombies or noise about).
+-- Call rate: on command only; one check a second for at most RT.OUT_S s after the
+-- hide test.
+RT.OUT_S = 100
+
+local function outEnd(c, text)
+    more.out = nil
+    RT.say(c.player, text)
+end
+
+local function outWatch()
+    local c = more.out
+    if c == nil then return end
+    local body = RT.bodies[c.id]
+    if body == nil then
+        outEnd(c, "COME-OUT TEST NOT RUN: " .. c.name .. "'s body went away")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local sh = st.shelter
+    if c.phase == "hide" then
+        if hide ~= nil then
+            RT.after(1, outWatch) -- the hide test is still running
+            return
+        end
+        if sh == nil or sh.stage == "going" then
+            outEnd(c, "COME-OUT TEST NOT RUN: the hide test did not end with " .. c.name .. " hiding")
+            return
+        end
+        c.phase, c.start = "watch", getTimestampMs()
+        HN.log("come-out test: " .. c.name .. " is hiding and the zombies are gone; watching for at most " .. RT.OUT_S .. " s")
+    end
+    local t = (getTimestampMs() - c.start) / 1000
+    if sh ~= nil and sh.stage == "peek" then c.wx, c.wy = sh.px, sh.py end
+    if st.fleeing and sh == nil then
+        outEnd(c, "COME-OUT TEST NOT RUN: " .. c.name .. " left the hiding place (found, or fled)")
+        return
+    end
+    if not st.fleeing then
+        local how = st.outHow
+        local secs = math.floor(t + 0.5)
+        if how == "looked out first" then
+            outEnd(c, "COME-OUT TEST PASS: " .. c.name .. " looked out of the window at " .. tostring(c.wx) .. "," .. tostring(c.wy) ..
+                ", saw nothing, and came out after " .. secs .. " s")
+        elseif how == "the window could not be reached" then
+            outEnd(c, "COME-OUT TEST FAIL: " .. c.name .. " set off for the window at " .. tostring(c.wx) .. "," .. tostring(c.wy) ..
+                " but never got to it, and came out without the look")
+        elseif how == "no look" or how == nil then
+            outEnd(c, "COME-OUT TEST FAIL: " .. c.name .. " came out after " .. secs .. " s without looking out first")
+        else
+            outEnd(c, "COME-OUT TEST NOT RUN: " .. c.name .. " came out after " .. secs .. " s with no look: " .. how ..
+                ". Try a house with windows")
+        end
+        return
+    end
+    if t >= RT.OUT_S then
+        outEnd(c, "COME-OUT TEST NOT RUN: " .. c.name .. " is still hiding after " .. RT.OUT_S .. " s (zombies or noise about?)")
+        return
+    end
+    RT.after(1, outWatch)
+end
+
+function RT.outTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Come-out test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Come-out test NOT RUN: no survivor nearby")
+        return
+    end
+    local name = Store.fullName(Store.get(id))
+    local sh = RT.walkState(id).shelter
+    if sh ~= nil and sh.stage ~= "going" then
+        more.out = { id = id, name = name, player = player, phase = "watch", start = getTimestampMs() }
+        RT.say(player, "Come-out test: " .. name .. " is hiding; the answer comes in under " .. RT.OUT_S .. " s")
+        RT.after(1, outWatch)
+        return
+    end
+    -- not hiding yet: the hide test first (its own lines say why when it does not run)
+    RT.hideTest(player)
+    if hide == nil then
+        RT.say(player, "Come-out test NOT RUN: it starts with the hide test, and that did not run")
+        return
+    end
+    more.out = { id = id, name = name, player = player, phase = "hide", start = getTimestampMs() }
+    HN.log("COME-OUT TEST: the hide test first; then watching " .. name .. " come out")
+    RT.after(1, outWatch)
+end
+
 -- Make one real, hostile zombie on a chosen tile (on command only; for testing what
 -- survivors see). Works with no survivor about.
 function RT.zombieHere(x, y, z, player)
@@ -2141,6 +2242,7 @@ HN.allyTest = function() RT.allyTest(getSpecificPlayer(0)) end
 HN.creepTest = function() RT.creepTest(getSpecificPlayer(0)) end
 HN.stayTest = function() RT.stayTest(getSpecificPlayer(0)) end
 HN.backTest = function() RT.backTest(getSpecificPlayer(0)) end
+HN.outTest = function() RT.outTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
 HN.zombieTest = function() RT.zombieSelfTest(getSpecificPlayer(0)) end
