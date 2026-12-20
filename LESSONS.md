@@ -2847,3 +2847,34 @@ seconds(14)
 **What went wrong.** The multiplayer check in the window test said "only Test C can be clicked in multiplayer". With Test C gone, every button is single player, so the check now says every button is greyed out in multiplayer.
 
 **Try it.** Open the test window (K). The "Old tests" heading has one button left, Test B.
+
+## 114. A sound that doesn't stop by itself (v0.1.109)
+
+**What went wrong.** Your drink test passed, but the drinking sound kept going after Edith had finished. The console was clean: no error, the drink was logged once. So it wasn't our code running twice. It was the sound itself.
+
+**The idea: some game sounds loop.** The tap sound is made to play for as long as a player stands at the sink, however long that is. The game's own drinking action keeps the number `playSound` gives back and stops that sound when the drink ends. We played it and threw the number away, so nothing ever stopped it.
+
+```lua
+local id = HN.tryOnce("goals.sound", function() return body:getEmitter():playSound(g.goal.sound) end)
+if id ~= nil then g.soundId, g.soundBody = id, body end
+```
+
+and one small function stops it, used on every way out of standing at the sink:
+
+```lua
+function Goals.stopUse(g)
+    if g == nil then return end
+    g.useAt = nil
+    local id, body = g.soundId, g.soundBody
+    g.soundId, g.soundBody = nil, nil
+    if id ~= nil and body ~= nil then
+        HN.tryOnce("goals.soundStop", function() body:getEmitter():stopOrTriggerSound(id) end)
+    end
+end
+```
+
+**Why it works.** There are six ways to leave the sink: done drinking, a zombie too near, the sink gone dry, a fright, your order, a better goal. If each of those had its own copy of the stop, the next new way out would forget it. With one function, every way out says `Goals.stopUse(g)` and that's that.
+
+**How we found it.** The game's own drinking code (ISTakeWaterAction) has a `stopSound` step; ours didn't. The fake game in the test file now gives each sound a number and keeps it "playing" until it's stopped, so the tests can count what is still playing.
+
+**Try it.** Run the drink test again. The sound should stop when "drinks at the sink" shows in the console. Then try it again and walk up to scare them mid-drink: the sound should stop at once.

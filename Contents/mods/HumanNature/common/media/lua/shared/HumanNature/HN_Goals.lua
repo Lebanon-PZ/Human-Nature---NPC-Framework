@@ -37,6 +37,10 @@
 --     from it (IsoObject.useFluid, which knows mains water and rain-fed pipes), and
 --     thirst falls by half of what they drank. The sound is the player's
 --     ("DrinkingFromTap"). No new animation: they stand at the sink.
+--     v0.1.109: that sound loops until it is stopped (vanilla's ISTakeWaterAction
+--     stops it with stopOrTriggerSound when the drink ends), so Goals.stopUse stops it
+--     on every way out of standing at the sink: done, a zombie near, the sink gone,
+--     paused for a fright, an order, or a better goal.
 --
 -- Session state: st.goal (the goal in hand), st.gThinkAt, st.gLast (the last goal's
 -- end, for the tests). Saved: rec.places, rec.searched (HN_Places) and rec.gNo (a
@@ -144,8 +148,22 @@ local function walk(body, rec, st, g, x, y, z)
     return false
 end
 
+-- Stop standing at the thing: no use under way, and its sound (it loops) stopped.
+-- Once per way out of the "use" stage; a goal that never started a sound costs one
+-- nil check.
+function Goals.stopUse(g)
+    if g == nil then return end
+    g.useAt = nil
+    local id, body = g.soundId, g.soundBody
+    g.soundId, g.soundBody = nil, nil
+    if id ~= nil and body ~= nil then
+        HN.tryOnce("goals.soundStop", function() body:getEmitter():stopOrTriggerSound(id) end)
+    end
+end
+
 local function finish(rec, st, ok, text)
     local g = st.goal
+    Goals.stopUse(g)
     st.goal = nil
     st.gLast = { name = g and g.name, ok = ok, text = text, at = HN.now() }
     Goals.pending[rec.id] = true
@@ -253,7 +271,7 @@ end
 local function useStep(body, rec, st, g, now, nowMin)
     local p = g.place
     if Goals.zombieNear(st, now, body:getX(), body:getY()) then
-        g.useAt = nil
+        Goals.stopUse(g)
         if not g.waitSaid then
             g.waitSaid = true
             HN.log(name(rec) .. " waits: a zombie is too near to " .. g.name)
@@ -262,6 +280,7 @@ local function useStep(body, rec, st, g, now, nowMin)
     end
     local obj = thingAt(g)
     if obj == nil then
+        Goals.stopUse(g)
         HN.log(name(rec) .. " finds no " .. g.goal.word .. " any more at " .. p.x .. "," .. p.y)
         Places.forget(rec, p)
         g.place = nil
@@ -271,7 +290,8 @@ local function useStep(body, rec, st, g, now, nowMin)
         g.useAt = now + (Goals.USE_MS[g.name] or 5000)
         HN.tryOnce("goals.face", function() body:faceLocationF(p.x + 0.5, p.y + 0.5) end)
         if g.goal.sound ~= nil then
-            HN.tryOnce("goals.sound", function() body:getEmitter():playSound(g.goal.sound) end)
+            local id = HN.tryOnce("goals.sound", function() return body:getEmitter():playSound(g.goal.sound) end)
+            if id ~= nil then g.soundId, g.soundBody = id, body end
         end
         return
     end
@@ -280,7 +300,8 @@ local function useStep(body, rec, st, g, now, nowMin)
     if text == nil then
         -- it could not be used after all (dry): leave it alone and look again
         Places.fail(p, nowMin)
-        g.place, g.obj, g.useAt = nil, nil, nil
+        Goals.stopUse(g)
+        g.place, g.obj = nil, nil
         return search(body, rec, st, g, nowMin)
     end
     HN.log(text)
@@ -341,6 +362,7 @@ end
 function Goals.drop(st, why)
     if st == nil or st.goal == nil then return end
     st.gLast = { name = st.goal.name, ok = false, text = why, at = HN.now() }
+    Goals.stopUse(st.goal)
     st.goal = nil
 end
 
@@ -381,7 +403,7 @@ function Goals.step(body, rec, st, now)
     if Chase.holds(body) then return end
     local g = st.goal
     if Goals.busy(st) then
-        if g ~= nil then g.paused, g.useAt = true, nil end
+        if g ~= nil then g.paused = true; Goals.stopUse(g) end
         return
     end
     if g == nil and rec.goalX ~= nil then
@@ -444,7 +466,8 @@ end
 Flee.safeHook = function(body, rec, st, now, gx, gy, gz)
     local g = st.goal
     if g == nil then return nil end
-    g.paused, g.useAt = true, nil
+    g.paused = true
+    Goals.stopUse(g)
     if g.tx ~= nil and Flee.dangerOn(rec, st, Flee.worldMinutes(), g.tz, g.tx, g.ty, g.tx, g.ty, Flee.DANGER_R) ~= nil then
         local nowMin = Places.now()
         HN.log(name(rec) .. " feels safe, but won't go back where the zombies were for " .. g.goal.word)

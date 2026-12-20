@@ -322,7 +322,15 @@ local function makeZombie(x, y, z)
         end,
         getEmitter = function() return H.java("CharacterSoundEmitter", {
             playSoundImpl = function(_, name) bump("sound:" .. name); return 1 end,
-            playSound = function(_, name) bump("sound:" .. name); return 1 end,
+            playSound = function(_, name)
+                bump("sound:" .. name)
+                -- (v0.1.109) each sound gets its own id; looping ones play until stopped
+                soundSeq = (soundSeq or 1) + 1
+                soundsOn = soundsOn or {}
+                soundsOn[soundSeq] = name
+                return soundSeq
+            end,
+            stopOrTriggerSound = function(_, id) bump("soundStop"); if soundsOn then soundsOn[id] = nil end end,
             setPitch = function(_, id, p) bump("setPitch"); lastPitch = p end }) end,
         isFakeDead = function() return false end,
         addFootstepParametersIfNeeded = function() s.stepParams = (s.stepParams or 0) + 1 end,
@@ -10590,9 +10598,17 @@ local function section51()
     seconds(2)
     H.expect(count("faceF") > faced and count("sound:DrinkingFromTap") == 1, "they face the sink; the player's drinking sound plays")
     H.expect(N.value(rec, "thirst", N.now()) > 0.25, "and drinking takes a few seconds")
+    -- (v0.1.109) the tap sound loops until stopped: how many are playing now
+    local function tapsOn()
+        local n = 0
+        for _, nm in pairs(soundsOn or {}) do if nm == "DrinkingFromTap" then n = n + 1 end end
+        return n
+    end
+    H.expect(tapsOn() == 1, "the drinking sound plays while they drink")
     seconds(5)
     H.expect(H.logged(who .. " drinks at the sink %(thirst 26 to 0%)") and N.value(rec, "thirst", N.now()) < 0.01,
         "they drink as a player does: thirst to 0")
+    H.expect(tapsOn() == 0, "and the drinking sound stops when the drink is done (it loops in the game)")
     H.expect(math.abs(sink.water - (3 - 0.52)) < 0.001 and count("useFluid") == 1, "the water comes out of the sink: thirst x 2 = 0.52 of it")
     H.expect(wst.goal == nil and wst.gLast ~= nil and wst.gLast.ok == true, "the goal is done")
     seconds(3)
@@ -10624,6 +10640,34 @@ local function section51()
         "a zombie they know of 4 tiles off: they wait, no drinking")
     seconds(F.MEMORY_MS / 1000 + 8)
     H.expect(H.logged(who .. " drinks at the sink"), "once it has gone out of mind, they drink")
+    H.expect(tapsOn() == 0, "no drinking sound left playing after waiting for the zombie")
+    -- a fright in the middle of drinking: the sound stops with it, and starts again after
+    N.set(rec, "thirst", 0.26)
+    seconds(3)
+    H.expect(wst.goal ~= nil and wst.goal.stage == "use" and tapsOn() == 1, "thirsty at the sink: drinking, the sound on")
+    -- (no real zombie here, so the fright is over within a second and they go back
+    -- to the sink: the sound is stopped once, then started again)
+    local stops, taps = count("soundStop"), count("sound:DrinkingFromTap")
+    wst.fleeing = true
+    G.step(body, rec, wst, HN.now()) -- the goal's own pass sees the fright first
+    H.expect(tapsOn() == 0, "the goal's pass stops the sound when a fright pauses it")
+    seconds(2)
+    H.expect(count("soundStop") == stops + 1 and wst.goal ~= nil and wst.goal.paused == true,
+        "a fright mid-drink: the sound stops, the goal waits")
+    H.expect(count("sound:DrinkingFromTap") == taps + 1 and tapsOn() == 1, "back at the sink: one sound again, not two")
+    wst.fleeing = false
+    seconds(8)
+    H.expect(N.value(rec, "thirst", N.now()) < 0.01 and wst.goal == nil and tapsOn() == 0,
+        "then they drink after all, and the sound stops again")
+    -- and an order in the middle of drinking stops it too
+    N.set(rec, "thirst", 0.26)
+    seconds(3)
+    H.expect(tapsOn() == 1, "drinking again, the sound on")
+    HN.walkTo(5006, 5001, 0)
+    H.expect(wst.goal == nil and tapsOn() == 0, "an order mid-drink drops the goal and stops the sound")
+    seconds(3)
+    N.set(rec, "thirst", 0)
+    seconds(2)
 
     -- An order drops the goal
     N.set(rec, "thirst", 0.26)
