@@ -2520,3 +2520,21 @@ Going out ring by ring finds the nearest house first, and once one is found the 
 **What went wrong.** At 10 tiles out, two of the 8 lines are about 7 tiles apart, so a small house fits right between them. The harness test had put its house straight east, on one of the lines, so it passed. The new test puts the house 7 east and 3 north, between two lines, and the old code fails it.
 
 **Try it.** Stand a survivor near any house, off at an angle, and press "Escape test". It should start instead of saying NOT RUN.
+
+## 97. Test what you actually want, not a sign of it (the escape test's verdict, v0.1.92)
+
+**What we built.** Your second escape test: the survivor ran, climbed a fence, all three zombies forgot her, and she felt safe. The test said FAIL anyway. It had been checking for one *sign* of escaping (she went quiet), not escaping itself. She never went quiet because she could still see the zombies far off, which was fine. Now PASS means: every zombie that followed her gave up, and she has stopped fleeing. Going quiet is reported as extra information.
+
+**The idea: name the real goal, then measure that.** "Did they get away?" in code is "some zombies followed, none follows now, and the survivor is calm":
+
+```lua
+if e.chased and following == 0 and e.shookAt == nil then e.shookAt = t end
+if following > 0 then e.shookAt = nil end
+local away = e.shookAt ~= nil and not st.fleeing
+```
+
+The second line matters: if a zombie picks her trail up again, the escape doesn't count yet.
+
+**What went wrong.** Besides the wrong goal, the test also stopped 9 seconds after she went quiet, while the zombies were still out searching. The harness showed it: at the end it still counted 3 zombies on her. Two of the new rules weren't covered at first (a follower coming back; ending while she still flees), so one more test scene was added to catch both.
+
+**Try it.** Press "Escape test" again. It now finishes as soon as she is clear, often well before 45 seconds.

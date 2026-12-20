@@ -56,6 +56,7 @@ Then, best first, the game is asked: is there a free square there, and is the st
 - "Feels safe sooner" isn't built. Calm still needs 10 s with nothing known within 10 tiles.
 - One hiding check per direction, at most 2 per pick, from the nearest zombie they know of.
 - **Being followed (v0.1.90, Joe's first escape test: "just walking away").** The zombies were 6 tiles off, so she walked, not ran. They followed her, and she walked off again from each spot, never getting out of sight. Now, while fleeing, the survivor watches the nearest zombie they can see. If it keeps coming their way (half a tile or more over a second), they run until they lose it.
+- **What the escape test calls a pass (v0.1.92).** On Joe's second run all three zombies gave up on her, yet the test said FAIL, because she could still see them far off and so never went quiet. A PASS now means every zombie that came after her has given up and she has stopped fleeing. Whether she went quiet is reported either way. If the zombies never came after her at all, it says NOT RUN.
 - An in-game one-press test: "Escape test: do they lose the zombies?" (test window). It makes 3 zombies on the side away from the nearest house and watches for up to 45 s, then says PASS or FAIL.
 
 ### Stage 3: behind a door

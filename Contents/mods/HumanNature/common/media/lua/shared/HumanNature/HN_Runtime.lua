@@ -888,8 +888,12 @@ end
 -- harder"). One press: makes RT.ESCAPE_ZOMBIES real zombies RT.ESCAPE_DIST tiles from
 -- the survivor nearest the player, on the side away from the nearest house (so there
 -- is somewhere to get out of sight), turns the survivor to see them, and watches.
--- PASS: they fled, lost sight of the zombies and went quiet. FAIL says which part
--- didn't happen. The zombies are removed at the end. Real zombies hunt players too,
+-- PASS: every zombie that came after them has given up on them (v0.1.92, Joe's
+-- test: she got away and all three zombies forgot her, but the test said FAIL
+-- because she could still see them far off and so never went quiet). Whether they
+-- went quiet is said either way. NOT RUN when the zombies never came after them.
+-- FAIL: zombies still on them at the end, or they never fled. The zombies are
+-- removed at the end. Real zombies hunt players too,
 -- so stand well back or use the Invisible cheat.
 -- Call rate: on command only. Finding the house: at most 31 x 31 squares read once.
 -- Watching: one check every RT.ESCAPE_POLL_S s for at most RT.ESCAPE_S s (a few table
@@ -898,7 +902,6 @@ RT.ESCAPE_ZOMBIES = 3
 RT.ESCAPE_DIST = 6
 RT.ESCAPE_LOOK = 15     -- a house this close, in one of 8 directions
 RT.ESCAPE_S = 45        -- longest watch
-RT.ESCAPE_AFTER_S = 9   -- after going quiet, watch this much longer (do the zombies lose them?)
 RT.ESCAPE_POLL_S = 3
 local escape = nil      -- the running escape test
 
@@ -938,21 +941,28 @@ local function escapeStep()
         if Chase.isChasing(z) then following = following + 1; e.chased = true end
         if z:getTarget() ~= nil then forPlayer = forPlayer + 1 end
     end
-    local done = t >= RT.ESCAPE_S or (e.lostAt ~= nil and t >= e.lostAt + RT.ESCAPE_AFTER_S)
+    -- got away: some followed them, none does now, and they have stopped fleeing
+    if e.chased and following == 0 and e.shookAt == nil then e.shookAt = t end
+    if following > 0 then e.shookAt = nil end
+    local away = e.shookAt ~= nil and not st.fleeing
+    local done = t >= RT.ESCAPE_S or away
     if not done then
         RT.after(RT.ESCAPE_POLL_S, escapeStep)
         return
     end
-    local tail = "; zombies following them at the end: " .. following .. " of " .. #e.made
-    if e.chased then tail = tail .. " (some had followed them)" end
+    local quiet = "; they went quiet after " .. (e.lostAt and math.floor(e.lostAt + 0.5) or 0) .. " s"
+    if e.lostAt == nil then quiet = "; they never went quiet (they could still see a zombie, however far)" end
+    local tail = "; zombies on them at the end: " .. following .. " of " .. #e.made
     if forPlayer > 0 then tail = tail .. "; " .. forPlayer .. " went for you instead (stand further back, or go Invisible)" end
-    if e.lostAt ~= nil then
-        escapeEnd(e, "ESCAPE TEST PASS: " .. e.name .. " fled, lost sight of the zombies after " ..
-            math.floor(e.lostAt + 0.5) .. " s and went quiet" .. tail)
-    elseif e.fled then
-        escapeEnd(e, "ESCAPE TEST FAIL: " .. e.name .. " fled but still saw a zombie after " .. RT.ESCAPE_S .. " s" .. tail)
-    else
+    if e.shookAt ~= nil then
+        escapeEnd(e, "ESCAPE TEST PASS: " .. e.name .. " got away: every zombie that followed them gave up within " ..
+            math.floor(e.shookAt + 0.5) .. " s" .. quiet .. tail)
+    elseif not e.fled then
         escapeEnd(e, "ESCAPE TEST FAIL: " .. e.name .. " never fled" .. tail)
+    elseif not e.chased then
+        escapeEnd(e, "ESCAPE TEST NOT RUN: the zombies never came after " .. e.name .. " (nothing to lose)" .. quiet .. tail)
+    else
+        escapeEnd(e, "ESCAPE TEST FAIL: " .. e.name .. " fled, but zombies were still on them after " .. RT.ESCAPE_S .. " s" .. quiet .. tail)
     end
 end
 

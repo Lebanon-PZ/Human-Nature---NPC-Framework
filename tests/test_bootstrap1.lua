@@ -8489,12 +8489,67 @@ local function section40()
     seconds(2)
     sightBlocked = true
     seconds(14)
+    H.expect(not H.logged("ESCAPE TEST PASS") and not H.logged("ESCAPE TEST FAIL"), "gone quiet but the zombies still after them: not over yet")
+    seconds(30)
     sightBlocked = false
-    H.expect(H.logged("ESCAPE TEST PASS: .* fled, lost sight of the zombies after"), "they lose them: PASS")
+    H.expect(H.logged("ESCAPE TEST PASS: .* got away: every zombie that followed them gave up within") and H.logged("they went quiet after"),
+        "out of sight, quiet, and the zombies forget them: PASS")
     local left = 0
     for _, z in ipairs(zombieList) do if not st(z).vars.HumanNature and st(z).inWorld then left = left + 1 end end
     clearZombies()
     H.expect(left == 0, "the test zombies are removed at the end")
+    -- (v0.1.92, Joe's test) followed, then every follower gave up, though they could
+    -- still see them far off: PASS, and it says they never went quiet; no 45 s wait
+    seconds(30)
+    HN.RT.walk[rec.id] = nil
+    local Ch = HN.Chase
+    local realIs = Ch.isChasing
+    local follow = true
+    Ch.isChasing = function(z) return follow end
+    H.clear()
+    RT.escapeTest(H.player)
+    seconds(4)
+    follow = false
+    for _, z in ipairs(zombieList) do
+        if not st(z).vars.HumanNature then st(z).x = 30.5 end -- far off, still in view
+    end
+    local waited = 0
+    while not H.logged("ESCAPE TEST") or not H.logged("ESCAPE TEST PASS") and not H.logged("ESCAPE TEST FAIL") and waited < 60 do
+        seconds(1); waited = waited + 1
+        if H.logged("ESCAPE TEST PASS") or H.logged("ESCAPE TEST FAIL") or H.logged("ESCAPE TEST NOT RUN") then break end
+    end
+    Ch.isChasing = realIs
+    H.expect(H.logged("ESCAPE TEST PASS: .* got away: every zombie that followed them gave up"),
+        "followed, then all gave up while still in view far off: PASS")
+    H.expect(waited < 40, "it ends once they are clear, not after 45 s (" .. waited .. " s)")
+    clearZombies()
+    -- still fleeing when the followers drop off: not over yet; and one that comes back
+    -- after them means they did not get away
+    seconds(30)
+    HN.RT.walk[rec.id] = nil
+    follow = true
+    Ch.isChasing = function(z) return follow end
+    H.clear()
+    RT.escapeTest(H.player)
+    seconds(4)
+    follow = false
+    seconds(11)
+    H.expect(not H.logged("ESCAPE TEST PASS") and not H.logged("ESCAPE TEST FAIL"), "followers gone but they are still fleeing: not over yet")
+    follow = true
+    seconds(40)
+    Ch.isChasing = realIs
+    H.expect(H.logged("ESCAPE TEST FAIL: .* zombies were still on them"), "a zombie back on them at the end: FAIL")
+    clearZombies()
+    -- zombies never came after them: NOT RUN
+    seconds(30)
+    HN.RT.walk[rec.id] = nil
+    Ch.isChasing = function() return false end
+    H.clear()
+    RT.escapeTest(H.player)
+    seconds(50)
+    Ch.isChasing = realIs
+    H.expect(H.logged("ESCAPE TEST NOT RUN: the zombies never came after"), "no zombie followed them: not run (nothing to lose)")
+    clearZombies()
     -- never fled: FAIL, and says so
     seconds(30)
     HN.RT.walk[rec.id] = nil
