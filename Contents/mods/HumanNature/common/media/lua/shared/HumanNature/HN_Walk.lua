@@ -149,7 +149,11 @@ end
 --  * Written when a door fails to open; old entries are dropped then too, so the table
 --    stays a handful of doors. Read when a plan weighs a shut door: one table lookup
 --    for a survivor who remembers nothing, one clock read more for one who does.
-Walk.SHUT_HOURS = 1
+-- (v0.1.81, Joe: "whatever is most realistic in real life") Nobody forgets a locked
+-- door in an hour, so it is a day now (it was 1). And seeing is believing: a door they
+-- remember as locked that now stands open, or that they have just opened themselves,
+-- is forgotten on the spot (Walk.forget), so they use it again the same day.
+Walk.SHUT_HOURS = 24
 
 local function edgeKey(ax, ay, bx, by, z)
     local x, y, dir = ax, ay, 0
@@ -179,6 +183,13 @@ function Walk.remember(rec, ax, ay, bx, by, z, forGood)
     local k = edgeKey(ax, ay, bx, by, z)
     if forGood then k = k + 1 end
     m[k] = now
+end
+
+function Walk.forget(rec, ax, ay, bx, by, z)
+    local m = rec ~= nil and rec.shut or nil
+    if m == nil then return end
+    local k = edgeKey(ax, ay, bx, by, z)
+    m[k], m[k + 1] = nil, nil
 end
 
 -- 0: nothing remembered. 1: didn't open from outside. 2: won't open at all.
@@ -392,15 +403,20 @@ end
 -- standing indoors, in the room on either side of the door, it unlocks, unless the door
 -- is marked forceLocked. Vanilla gives this to players only; survivors follow the
 -- player's rules (Joe's call, 2026-12-18). Two room lookups, only at a locked door.
-local function fromInside(door, body)
+-- Standing indoors, in the room on either side of the door.
+local function roomSide(door, body)
     local here = body:getCurrentSquare()
     local room = here ~= nil and here:getRoom() or nil
     if room == nil then return false end
-    if door:getProperties() ~= nil and door:getProperties():has("forceLocked") then return false end
     local sq = door:getSquare()
     if sq ~= nil and sq:getRoom() == room then return true end
     local other = door:getOtherSideOfDoor(body)
     return other ~= nil and other:getRoom() == room
+end
+
+local function fromInside(door, body)
+    if door:getProperties() ~= nil and door:getProperties():has("forceLocked") then return false end
+    return roomSide(door, body)
 end
 Walk.fromInside = fromInside
 
@@ -575,6 +591,7 @@ local function tryOpen(obj, kind, body, rec, st, x, y, adjacent, allowSmash, nx,
         if ok then
             st.doorsOpened = st.doorsOpened + 1
             HN.log(Store.fullName(rec) .. " opened a door at " .. x .. "," .. y)
+            if nx ~= nil and rec.shut ~= nil then Walk.forget(rec, nx, ny, x, y, math.floor(body:getZ())) end
             return true
         end
         -- (v0.1.79) remembered for a game hour. Locked, tried from where a survivor
@@ -586,7 +603,11 @@ local function tryOpen(obj, kind, body, rec, st, x, y, adjacent, allowSmash, nx,
                     local here = body:getCurrentSquare()
                     forGood = here ~= nil and here:getRoom() ~= nil
                 else
-                    forGood = fromInside(obj, body)
+                    -- (v0.1.81) locked even from the room side, where it should
+                    -- unlock: it won't open at all. (Until now this asked fromInside,
+                    -- which says no for such a door, so it was filed as "not from out
+                    -- here" and tried again from inside on every walk.)
+                    forGood = roomSide(obj, body)
                 end
             end
             Walk.remember(rec, nx, ny, x, y, math.floor(body:getZ()), forGood)
@@ -1091,6 +1112,7 @@ function Walk.findWayThrough(body, rec, st, radius, seen)
                     if obj ~= nil and not skip then
                         if kind == "door" and obj:IsOpen() then
                             ok, cost, open = true, Walk.COST_OPEN_DOOR, true
+                            if rec.shut ~= nil then Walk.forget(rec, sx, sy, sx + dx, sy + dy, z) end
                         elseif kind == "door" then
                             ok, cost = routeDoor(obj, a, b), Walk.COST_DOOR
                             if not ok then why = "blocked" end
@@ -1199,6 +1221,8 @@ local function linkCost(l, st, allowSmash)
     if kind == "door" then
         if obj:IsOpen() then
             cost, l.open = Walk.COST_OPEN_DOOR, true
+            -- (v0.1.81) it stands open: whatever they remembered about it is out of date
+            if st.rec ~= nil and st.rec.shut ~= nil then Walk.forget(st.rec, l.ax, l.ay, l.bx, l.by, l.z) end
         elseif routeDoor(obj, a, b) then
             -- (v0.1.79) a shut door is taken to open, unless this survivor found
             -- otherwise within the last game hour. shutOut: not from the outside, but

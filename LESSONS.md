@@ -2249,3 +2249,31 @@ Read it top to bottom: "if she remembers nothing about this window, or it really
 **What went wrong.** A test I wrote expected: try the south window, then smash it. The code did something else: it went to try the west window first. The code was right and my test was wrong, because nobody smashes glass while there is still a window they haven't tried. A failing test sometimes tells you your own idea of the rule was sloppy.
 
 **Try it.** Send a survivor into a shop whose windows don't open and whose door is locked. The console shows `tries the window ...: it won't open` at each one before any `to smash it`.
+
+## 86. How long would a person remember? (v0.1.81)
+
+**Your call.** The locked-door memory "should be whatever is most realistic in real life".
+
+**What changed.** Two things a real person does:
+
+- They don't forget a locked door in an hour. It's a game day now.
+- Seeing beats remembering. If the door they remember as locked is standing open, or they open it themselves, the memory is dropped on the spot:
+
+```lua
+function Walk.forget(rec, ax, ay, bx, by, z)
+    local m = rec ~= nil and rec.shut or nil
+    if m == nil then return end
+    local k = edgeKey(ax, ay, bx, by, z)
+    m[k], m[k + 1] = nil, nil
+end
+```
+
+Setting a table entry to `nil` removes it. `m[k], m[k + 1] = nil, nil` clears both kinds of memory for that door in one line.
+
+**The idea: a number with a name.** The hour became a day by changing one line, `Walk.SHUT_HOURS = 24`, because the number was never written into the rules themselves. Every rule says `Walk.SHUT_HOURS`. When you want to tune how forgetful they are, that is the only place to look.
+
+**What went wrong.** Writing the new tests showed an old mistake. A door that stays locked even from inside the room was being filed as "locked from outside only", so a survivor would have walked up and tried it from inside on every trip. The check that decided this asked "can it be unlocked from here?", and for that kind of door the answer is always no, which made it look like she was standing outside. It now asks the plain question: "is she standing in the room?"
+
+**Also.** "Show them" in the test window now lists each survivor's nerve, like `nerve 30 (panics x1.2)`, so you can see that people differ without staging zombies.
+
+**Try it.** Set `Walk.SHUT_HOURS = 0.1` and they will try a locked door again after six game minutes. Put it back to 24.

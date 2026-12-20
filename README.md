@@ -1,4 +1,4 @@
-# Human Nature: Bootstrap 2 (v0.1.80)
+# Human Nature: Bootstrap 2 (v0.1.81)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -51,7 +51,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 | Movement log | at most every 2 s per survivor with a goal, only while the log is on | records route found/failed, arrival, stuck; standing survivors cost nothing |
 
 ## Console lines
-- Loaded: `[HumanNature] loaded v0.1.80`
+- Loaded: `[HumanNature] loaded v0.1.81`
+- Door memory like a person's (v0.1.81): a door or window that didn't open is remembered for a game day (it was an hour). A remembered door that is seen standing open, or that the survivor opens themselves, is forgotten at once. A door that stays locked even from the room side is remembered as not opening at all. The test window's "Show them" line now shows each survivor's nerve, for example `nerve 30 (panics x1.2)`.
 - Windows that won't open are found out at the sill (v0.1.80): a window locked for good is planned like any other shut window. At it the survivor tries it (`tries the window at x,y: it won't open`), remembers that for one game hour, and looks for another way on the spot. Smashing is only ever chosen for a window they have already tried, and still only when nothing else is left.
 - Locks are found out at the door (v0.1.79): a plan no longer knows which doors are locked. A survivor heads for the best-placed door, tries it (`can't open the door at x,y: locked`, with a rattle), and turns to another way on the spot. They remember that door for one game hour, each survivor for themselves, saved with them. A door found locked from outside is still used from the room side, where they can unlock it as a player can.
 - Round a building, not through it (v0.1.78): when a survivor and their goal are both outside and a building stands on the straight line between them, they walk by the building's corners (`goes round the building by x,y`) and leave the game's own route, which can lead through the building to a locked door, out of it. If a corner can't be reached they walk straight for the rest of that order (`can't get round the building that way; walking straight`).

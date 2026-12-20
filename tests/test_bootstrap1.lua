@@ -1642,10 +1642,24 @@ do
     H.expect(H.logged("plans a way with 1 stop: door 900,901"), "from inside, the same door is still a way out")
     st(bM).x, st(bM).y = 900.5, 901.5; ticks(15)
     H.expect(westD.open and H.logged("opened a door at 899,901"), "and she unlocks and opens it from the room side")
-    -- after a game hour the memory is gone and the door is tried again
+    H.expect(HN.Walk.knownShut(recM, 899, 901, 900, 901, 0) == 0, "having opened it herself, she no longer thinks of it as locked (v0.1.81)")
+    -- seeing is believing: a door she remembers as locked now stands open
     westD.open, westD.locked = false, true
-    worldHours = hours0 + 1.1
-    H.expect(HN.Walk.knownShut(recM, 899, 901, 900, 901, 0) == 0, "after a game hour it is forgotten")
+    HN.Walk.remember(recM, 899, 901, 900, 901, 0, false)
+    westD.open = true
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 896.5, 901.5
+    H.clear()
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 902, 901, 0)
+    H.expect(H.logged("plans a way with 1 stop: door 900,901") and HN.Walk.knownShut(recM, 899, 901, 900, 901, 0) == 0,
+        "a remembered locked door that stands open: she uses it, and the memory is dropped")
+    -- a day on (it was an hour before v0.1.81) the memory is gone and the door is tried again
+    westD.open, westD.locked = false, true
+    HN.Walk.remember(recM, 899, 901, 900, 901, 0, false)
+    worldHours = hours0 + 5
+    H.expect(HN.Walk.knownShut(recM, 899, 901, 900, 901, 0) == 1, "five game hours on she still remembers it")
+    worldHours = hours0 + 24.1
+    H.expect(HN.Walk.knownShut(recM, 899, 901, 900, 901, 0) == 0, "after a game day it is forgotten")
     HN.RT.walk[id] = nil
     st(bM).x, st(bM).y = 896.5, 901.5
     H.clear()
@@ -1654,7 +1668,7 @@ do
     H.expect(H.logged("plans a way with 1 stop: door 900,901"), "so the next walk tries the nearest door again")
     -- remembering a new door drops the old entries
     HN.Walk.remember(recM, 899, 901, 900, 901, 0, false)
-    worldHours = hours0 + 3
+    worldHours = hours0 + 60
     HN.Walk.remember(recM, 10, 10, 11, 10, 0, false)
     local kept = 0
     for _ in pairs(recM.shut) do kept = kept + 1 end
@@ -7128,6 +7142,7 @@ local function section35()
     H.expect(near(s.breath, 0.2) and H.logged("breath 20 %(Excessive Exertion%)"), "'Wind them': breath 20, Excessive Exertion")
     local _, _, about = HN.RT.skillRows(getSpecificPlayer(0))
     H.expect(about ~= nil and string.find(about[#about], ", breath 20 %(Excessive Exertion%)$") ~= nil, "the window shows breath after panic")
+    H.expect(about ~= nil and string.find(about[#about], ", nerve %d+ %(panics x[%d%.]+%), breath") ~= nil, "and each survivor's nerve, so people can be told apart at a glance (v0.1.81)")
     -- the self-test
     H.clear()
     HN.breathTest()

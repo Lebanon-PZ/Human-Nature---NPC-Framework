@@ -155,6 +155,12 @@ function Panic.set(rec, st, v)
     Panic.setLevel(rec, st)
 end
 
+-- (v0.1.81) For the test window's "Show them": the hidden nerve number and what it
+-- does, so "people differ" can be read off the list instead of staged with zombies.
+function Panic.nerveText(rec)
+    return "nerve " .. Traits.personality(rec, "nerve") .. " (panics x" .. HN.round(Panic.nerveMult(rec) * 100) / 100 .. ")"
+end
+
 function Panic.describe(st)
     local lv = Panic.level(st)
     local t = "panic " .. HN.round(st.panic or 0)

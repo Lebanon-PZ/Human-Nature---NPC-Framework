@@ -1044,7 +1044,7 @@ function RT.skillRows(player)
     local rec = Store.get(id)
     local about = Traits.describe(rec)
     local needs = HN.tryOnce("needs.describe", Needs.describe, rec)
-    if needs ~= nil then about[#about + 1] = needs .. ", " .. Panic.describe(RT.walkState(id)) .. ", " .. Breath.describe(RT.walkState(id)) end
+    if needs ~= nil then about[#about + 1] = needs .. ", " .. Panic.describe(RT.walkState(id)) .. ", " .. Panic.nerveText(rec) .. ", " .. Breath.describe(RT.walkState(id)) end
     return Store.fullName(rec), Skills.rows(rec), about
 end
 
