@@ -69,6 +69,7 @@ local Store = require "HumanNature/HN_Store"
 local Move = require "HumanNature/HN_Move"
 local RouteMap = require "HumanNature/HN_RouteMap"
 local Sense = require "HumanNature/HN_Sense"
+local Know = require "HumanNature/HN_Know"
 
 local Walk = {}
 HN.Walk = Walk
@@ -136,74 +137,6 @@ local function opensNow(door, a, b)
     if not locked then return true end
     if door:getProperties() ~= nil and door:getProperties():has("forceLocked") then return false end
     return a:getRoom() ~= nil and b:getRoom() ~= nil
-end
-
--- What a survivor remembers about doors that didn't open (route-map proposal, step 3;
--- Joe, Dec 17: each survivor's own memory, kept in their own record, checked again
--- after 1 game hour).
---  * rec.shut: a plain table in the save record, door edge (a number) -> the game hour
---    it was tried. Two kinds per door: "didn't open from out here" (a locked outside
---    door: from the room side a survivor can still unlock it, as a player can) and
---    "won't open at all" (marked locked for good, a garage door, something in the way).
---  * The door is named by the square that carries it on its north or west edge, as a
---    number (no strings made: this is asked for every shut door in a plan).
---  * Written when a door fails to open; old entries are dropped then too, so the table
---    stays a handful of doors. Read when a plan weighs a shut door: one table lookup
---    for a survivor who remembers nothing, one clock read more for one who does.
--- (v0.1.81, Joe: "whatever is most realistic in real life") Nobody forgets a locked
--- door in an hour, so it is a day now (it was 1). And seeing is believing: a door they
--- remember as locked that now stands open, or that they have just opened themselves,
--- is forgotten on the spot (Walk.forget), so they use it again the same day.
-Walk.SHUT_HOURS = 24
-
-local function edgeKey(ax, ay, bx, by, z)
-    local x, y, dir = ax, ay, 0
-    if bx ~= ax then
-        if bx > ax then x = bx end
-    else
-        dir = 1
-        if by > ay then y = by end
-    end
-    return ((((z + 32) * 20000 + x) * 20000 + y) * 2 + dir) * 2
-end
-
-local oldKeys = {}
-function Walk.remember(rec, ax, ay, bx, by, z, forGood)
-    local now = getGameTime():getWorldAgeHours()
-    local m = rec.shut
-    if m == nil then
-        m = {}
-        rec.shut = m
-    else
-        local n = 0
-        for k, t in pairs(m) do
-            if now - t >= Walk.SHUT_HOURS then n = n + 1; oldKeys[n] = k end
-        end
-        for i = 1, n do m[oldKeys[i]] = nil; oldKeys[i] = nil end
-    end
-    local k = edgeKey(ax, ay, bx, by, z)
-    if forGood then k = k + 1 end
-    m[k] = now
-end
-
-function Walk.forget(rec, ax, ay, bx, by, z)
-    local m = rec ~= nil and rec.shut or nil
-    if m == nil then return end
-    local k = edgeKey(ax, ay, bx, by, z)
-    m[k], m[k + 1] = nil, nil
-end
-
--- 0: nothing remembered. 1: didn't open from outside. 2: won't open at all.
-function Walk.knownShut(rec, ax, ay, bx, by, z)
-    local m = rec ~= nil and rec.shut or nil
-    if m == nil then return 0 end
-    local k = edgeKey(ax, ay, bx, by, z)
-    local t1, t0 = m[k + 1], m[k]
-    if t1 == nil and t0 == nil then return 0 end
-    local now = getGameTime():getWorldAgeHours()
-    if t1 ~= nil and now - t1 < Walk.SHUT_HOURS then return 2 end
-    if t0 ~= nil and now - t0 < Walk.SHUT_HOURS then return 1 end
-    return 0
 end
 
 -- Closed door between two squares, or nil.
@@ -577,7 +510,7 @@ local function tryOpen(obj, kind, body, rec, st, x, y, adjacent, allowSmash, nx,
         -- (v0.1.84) standing at it: if it leads outside it is a way they know now
         local c0, z0 = getCell(), math.floor(body:getZ())
         local s1, s2 = c0:getGridSquare(nx, ny, z0), c0:getGridSquare(x, y, z0)
-        if s1 ~= nil and s2 ~= nil and (s1:getRoom() == nil) ~= (s2:getRoom() == nil) then Walk.learnWay(rec, nx, ny, x, y, z0) end
+        if s1 ~= nil and s2 ~= nil and (s1:getRoom() == nil) ~= (s2:getRoom() == nil) then Know.learnWay(rec, nx, ny, x, y, z0) end
     end
     if st.bad ~= nil and st.bad[obj] then return false end
     local why
@@ -591,8 +524,8 @@ local function tryOpen(obj, kind, body, rec, st, x, y, adjacent, allowSmash, nx,
             -- first time a survivor stands at one they try it, find it won't open, and
             -- remember that (Walk.remember, a game hour). It is not marked bad for this
             -- walk: once they know, it can still be chosen for a smash, the last resort.
-            if adjacent and nx ~= nil and Walk.knownShut(rec, nx, ny, x, y, math.floor(body:getZ())) == 0 then
-                Walk.remember(rec, nx, ny, x, y, math.floor(body:getZ()), true)
+            if adjacent and nx ~= nil and Know.knownShut(rec, nx, ny, x, y, math.floor(body:getZ())) == 0 then
+                Know.remember(rec, nx, ny, x, y, math.floor(body:getZ()), true)
                 HN.log(Store.fullName(rec) .. " tries the window at " .. x .. "," .. y .. ": it won't open")
             end
             return false
@@ -606,14 +539,14 @@ local function tryOpen(obj, kind, body, rec, st, x, y, adjacent, allowSmash, nx,
             end
         end
         why = windowProblem(obj)
-        if nx ~= nil then Walk.remember(rec, nx, ny, x, y, math.floor(body:getZ()), true) end
+        if nx ~= nil then Know.remember(rec, nx, ny, x, y, math.floor(body:getZ()), true) end
     else
         local ok
         ok, why = openDoor(obj, body)
         if ok then
             st.doorsOpened = st.doorsOpened + 1
             HN.log(Store.fullName(rec) .. " opened a door at " .. x .. "," .. y)
-            if nx ~= nil and rec.shut ~= nil then Walk.forget(rec, nx, ny, x, y, math.floor(body:getZ())) end
+            if nx ~= nil and rec.shut ~= nil then Know.forget(rec, nx, ny, x, y, math.floor(body:getZ())) end
             return true
         end
         -- (v0.1.79) remembered for a game hour. Locked, tried from where a survivor
@@ -632,7 +565,7 @@ local function tryOpen(obj, kind, body, rec, st, x, y, adjacent, allowSmash, nx,
                     forGood = roomSide(obj, body)
                 end
             end
-            Walk.remember(rec, nx, ny, x, y, math.floor(body:getZ()), forGood)
+            Know.remember(rec, nx, ny, x, y, math.floor(body:getZ()), forGood)
         end
     end
     if st.bad == nil then st.bad = {} end
@@ -881,7 +814,7 @@ function Walk.step(body, rec, st)
                 st.from[st.leaving] = st.leavingFrom
                 -- (v0.1.84) and a way to the outside that was used is a way known
                 local ll = st.leavingL
-                if ll ~= nil and (ll.a == "out" or ll.b == "out") then Walk.learnWay(rec, ll.ax, ll.ay, ll.bx, ll.by, ll.z) end
+                if ll ~= nil and (ll.a == "out" or ll.b == "out") then Know.learnWay(rec, ll.ax, ll.ay, ll.bx, ll.by, ll.z) end
                 st.leaving, st.leavingFrom, st.leavingL = nil, nil, nil
             end
             st.cross = nil
@@ -1169,13 +1102,13 @@ function Walk.findWayThrough(body, rec, st, radius, seen)
                     if obj ~= nil and not skip then
                         if kind == "door" and obj:IsOpen() then
                             ok, cost, open = true, Walk.COST_OPEN_DOOR, true
-                            if rec.shut ~= nil then Walk.forget(rec, sx, sy, sx + dx, sy + dy, z) end
+                            if rec.shut ~= nil then Know.forget(rec, sx, sy, sx + dx, sy + dy, z) end
                         elseif kind == "door" then
                             ok, cost = routeDoor(obj, a, b), Walk.COST_DOOR
                             if not ok then why = "blocked" end
                             if ok then
                                 -- (v0.1.79) only what they found out themselves
-                                local known = Walk.knownShut(rec, sx, sy, sx + dx, sy + dy, z)
+                                local known = Know.knownShut(rec, sx, sy, sx + dx, sy + dy, z)
                                 if known == 2 or (known == 1 and not bodyIn) then ok, why = false, "found locked earlier" end
                             end
                         elseif obj:isBarricaded() then
@@ -1183,7 +1116,7 @@ function Walk.findWayThrough(body, rec, st, radius, seen)
                         elseif obj:IsOpen() or obj:isDestroyed() then
                             ok, cost, open = true, Walk.COST_OPEN_WINDOW, true
                             if obj:isDestroyed() and not obj:isGlassRemoved() then cost = cost + Walk.COST_GLASS end
-                        elseif Walk.knownShut(rec, sx, sy, sx + dx, sy + dy, z) == 0 or routeWindow(obj) then
+                        elseif Know.knownShut(rec, sx, sy, sx + dx, sy + dy, z) == 0 or routeWindow(obj) then
                             -- (v0.1.80) a shut window is taken to open until this
                             -- survivor has tried it; "locked for good" can't be seen
                             ok, cost = true, Walk.COST_WINDOW
@@ -1252,152 +1185,16 @@ end
 -- The object is read fresh from its two squares (the one kept in the map may be from a
 -- part of the world that was unloaded and loaded again). Leaves what it found on the
 -- link (live, liveKind, smash, open) for planHop.
--- Ways in and out that a survivor knows (v0.1.84). Joe: "technically she might not
--- know there's a back door." Until now a plan could use every door and window of a
--- building the moment its map was read, seen or not. Now a door, window or opening
--- between a room and the outside can be planned through only by a survivor who knows
--- it. Doors between two rooms are left as they were: inside, a survivor is taken to
--- find the next door as they go.
---  * rec.ways: a plain table in the save record, door edge (the number from edgeKey)
---    -> the game hour it was learned. At most Walk.WAYS_MAX; past that the oldest
---    quarter is dropped. Each survivor's own, saved with them.
---  * Learned by: standing in the room it belongs to (learnRoom: on entering a room,
---    its ways out); trying it or stepping through it; and seeing it from outside
---    (lookOut): within Walk.SEE_WAY tiles by day, less in the dark (the light figure
---    HN_Sense already reads), with a clear line to the square in front of it.
---  * Two kinds of look. Turning to look (a plan is being made and they stand
---    outside): every side, up to Walk.LOOK_TURN line checks. A glance while walking
---    (Walk.progress, once a second, only outside and only while the building they
---    are dealing with still has ways they don't know): the view cone that sight of
---    zombies and players uses (Flee.inFront: full range in front, half at the edge,
---    nothing behind), up to Walk.LOOK_GLANCE line checks.
---  * Knowing no way in, they walk round the building by its corners and look from
---    each (exploreNext), unless a window they know won't open is the cheaper trouble:
---    the walk is counted as half the way round the rooms' box, double while fleeing
---    (Joe: "should I walk around to try to find a door or should I smash the
---    window? especially if they are being chased"), against what the smash adds.
--- Call rate: nothing new on a timer except the glance, and that is 1 square read, 2
--- facing reads and at most 4 line checks a second for one walking survivor, switched
--- off as soon as they know every way into that building.
-Walk.WAYS_MAX = 200
-Walk.SEE_WAY = 20
-Walk.LOOK_TURN = 12
-Walk.LOOK_GLANCE = 4
+
+-- What a survivor knows about doors and windows lives in HN_Know.lua (v0.1.85). These
+-- names are kept so nothing that used them has to change.
+Walk.remember, Walk.forget, Walk.knownShut = Know.remember, Know.forget, Know.knownShut
+Walk.learnWay, Walk.knowsWay, Walk.lookOut = Know.learnWay, Know.knowsWay, Know.lookOut
 Walk.LOOK_HURRY = 3       -- while fleeing, every tile of walking round to look counts this many times
-
-local function linkKey(l)
-    local k = l.ek
-    if k == nil then
-        k = edgeKey(l.ax, l.ay, l.bx, l.by, l.z)
-        l.ek = k -- (a fact about the door, not about who is asking)
-    end
-    return k
-end
-
-local function learnKey(rec, k)
-    local w = rec.ways
-    if w == nil then
-        w = {}
-        rec.ways, rec.waysN = w, 0
-    end
-    if w[k] ~= nil then return false end
-    w[k] = getGameTime():getWorldAgeHours()
-    rec.waysN = (rec.waysN or 0) + 1
-    if rec.waysN > Walk.WAYS_MAX then
-        -- too many: let go of the oldest quarter
-        local lo, hi = nil, nil
-        for _, t in pairs(w) do
-            if lo == nil or t < lo then lo = t end
-            if hi == nil or t > hi then hi = t end
-        end
-        local cut, n = lo + (hi - lo) / 4, 0
-        for key, t in pairs(w) do
-            if t <= cut and key ~= k and n < Walk.WAYS_MAX / 4 then n = n + 1; oldKeys[n] = key end
-        end
-        for i = 1, n do w[oldKeys[i]] = nil; oldKeys[i] = nil end
-        rec.waysN = rec.waysN - n
-    end
-    return true
-end
-
-function Walk.learnWay(rec, ax, ay, bx, by, z)
-    return learnKey(rec, edgeKey(ax, ay, bx, by, z))
-end
-
-function Walk.knowsWay(rec, l)
-    local w = rec.ways
-    return w ~= nil and w[linkKey(l)] ~= nil
-end
-
--- Standing in a room: its ways to the outside are known. Asked once per room entered.
-local function learnRoom(rec, st, m, room)
-    if st.roomSeen == room then return end
-    st.roomSeen = room
-    local list = m.byRoom[room]
-    if list == nil then return end
-    for i = 1, #list do
-        local l = list[i]
-        if l.a == "out" or l.b == "out" then learnKey(rec, linkKey(l)) end
-    end
-end
-
-local function lineOpen(x0, y0, z, x1, y1)
-    return tostring(LosUtil.lineClear(getCell(), math.floor(x0), math.floor(y0), z, x1, y1, z, false)) ~= "Blocked"
-end
-
--- Looking at a building from outside: which of its ways in can be seen from here?
--- cone: only what is in view (a glance); otherwise every side (turning to look).
--- Returns how many were learned, and whether some are still unknown.
-local function lookOut(body, rec, st, m, cone, budget)
-    local list = m.byRoom["out"]
-    local n = list ~= nil and #list or 0
-    if n == 0 then return 0, false end
-    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
-    local range = Walk.SEE_WAY * (Sense.light or 1)
-    if range < 4 then range = 4 end
-    local fx, fy, Flee = nil, nil, nil
-    if cone then
-        Flee = require "HumanNature/HN_Flee" -- (HN_Flee requires this file: looked up at call time)
-        fx, fy = body:getDotWithForwardDirection(x + 1, y), body:getDotWithForwardDirection(x, y + 1)
-    end
-    local i, checks, learned, unknown = st.lookI or 0, 0, 0, 0
-    if i >= n then i = 0 end
-    for _ = 1, n do
-        i = i % n + 1
-        local l = list[i]
-        if l.z == z and not Walk.knowsWay(rec, l) then
-            unknown = unknown + 1
-            local ox, oy = l.ax, l.ay
-            if l.a ~= "out" then ox, oy = l.bx, l.by end
-            local dx, dy = ox + 0.5 - x, oy + 0.5 - y
-            local r = range
-            local view = 2
-            if cone then
-                view = Flee.inFront(dx, dy, fx, fy, Sense.eyeExtra)
-                if view == 1 then r = r * Sense.SIDE end
-            end
-            if view > 0 and dx * dx + dy * dy <= r * r then
-                if checks >= budget then
-                    st.lookI = i - 1 -- start here next time
-                    return learned, true
-                end
-                checks = checks + 1
-                if lineOpen(x, y, z, ox, oy) then
-                    learnKey(rec, linkKey(l))
-                    learned = learned + 1
-                    unknown = unknown - 1
-                end
-            end
-        end
-    end
-    st.lookI = i
-    return learned, unknown > 0
-end
-Walk.lookOut = lookOut
 
 local function linkCost(l, st, allowSmash)
     -- (v0.1.84) a way between a room and the outside must be one this survivor knows
-    if (l.a == "out" or l.b == "out") and st.rec ~= nil and not st.anyWay and not Walk.knowsWay(st.rec, l) then return nil end
+    if (l.a == "out" or l.b == "out") and st.rec ~= nil and not st.anyWay and not Know.knowsWay(st.rec, l) then return nil end
     if l.kind == "opening" then
         -- no door in it: nothing to read, the link itself stands in for the object
         if st.bad ~= nil and st.bad[l] then return nil end
@@ -1431,12 +1228,12 @@ local function linkCost(l, st, allowSmash)
         if obj:IsOpen() then
             cost, l.open = Walk.COST_OPEN_DOOR, true
             -- (v0.1.81) it stands open: whatever they remembered about it is out of date
-            if st.rec ~= nil and st.rec.shut ~= nil then Walk.forget(st.rec, l.ax, l.ay, l.bx, l.by, l.z) end
+            if st.rec ~= nil and st.rec.shut ~= nil then Know.forget(st.rec, l.ax, l.ay, l.bx, l.by, l.z) end
         elseif routeDoor(obj, a, b) then
             -- (v0.1.79) a shut door is taken to open, unless this survivor found
             -- otherwise within the last game hour. shutOut: not from the outside, but
             -- still from the room side (RouteMap.plan and stepCost read it).
-            local known = Walk.knownShut(st.rec, l.ax, l.ay, l.bx, l.by, l.z)
+            local known = Know.knownShut(st.rec, l.ax, l.ay, l.bx, l.by, l.z)
             if known == 2 then return nil end
             if known == 1 then l.shutOut = true end
             cost = Walk.COST_DOOR
@@ -1448,7 +1245,7 @@ local function linkCost(l, st, allowSmash)
     elseif obj:IsOpen() or obj:isDestroyed() then
         cost, l.open = Walk.COST_OPEN_WINDOW, true
         if obj:isDestroyed() and not obj:isGlassRemoved() then cost = cost + Walk.COST_GLASS end
-    elseif Walk.knownShut(st.rec, l.ax, l.ay, l.bx, l.by, l.z) == 0 or routeWindow(obj) then
+    elseif Know.knownShut(st.rec, l.ax, l.ay, l.bx, l.by, l.z) == 0 or routeWindow(obj) then
         -- (v0.1.80) a shut window is taken to open until this survivor has tried it:
         -- a window locked for good looks like any other. Smashing is only ever
         -- planned for one they have found won't open.
@@ -1755,7 +1552,7 @@ end
 local function glance(body, rec, st)
     local bsq = body:getCurrentSquare()
     if bsq == nil or bsq:getBuilding() ~= nil then return end
-    local learned, more = lookOut(body, rec, st, st.lookM, true, Walk.LOOK_GLANCE)
+    local learned, more = Know.lookOut(body, rec, st, st.lookM, true, Know.LOOK_GLANCE)
     if not more then st.lookM = nil end
     if learned > 0 and st.explore and rec.goalX ~= nil then
         if st.lapTo ~= nil and st.lap ~= nil and st.lap[st.lapTo] then
@@ -1798,10 +1595,10 @@ function Walk.planHop(body, rec, st, queue)
     -- (v0.1.84) what they know of the ways in and out, before any plan: the room
     -- they stand in, or, from outside, a look at the building they are heading into
     if startRoom ~= "out" then
-        if m1 ~= nil then learnRoom(rec, st, m1, startRoom) end
+        if m1 ~= nil then Know.learnRoom(rec, st, m1, startRoom) end
     elseif m2 ~= nil then
         st.roomSeen = nil
-        lookOut(body, rec, st, m2, false, Walk.LOOK_TURN)
+        Know.lookOut(body, rec, st, m2, false, Know.LOOK_TURN)
         st.lookM = m2 -- and they keep an eye on it as they walk (glance)
     end
     local bx, by = math.floor(body:getX()), math.floor(body:getY())

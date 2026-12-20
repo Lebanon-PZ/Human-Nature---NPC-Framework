@@ -2368,3 +2368,23 @@ She adds to the list by standing in a room (its doors), by trying or using a doo
 **What went wrong.** Twice a new helper was called from higher up the file than where it was written, which in Lua means it doesn't exist yet. Both times the safety net switched that piece off and a test showed she "did nothing". The file is long enough now that this keeps happening, which is the reason to split it.
 
 **Try it.** Lock a shop's front door, stand a survivor out front facing it, and send her in. She tries the door, walks round the building, and goes in at the back. Send her again from the front: she goes straight round.
+
+## 90. When a file gets too long, give part of it a name (v0.1.85)
+
+**What we did.** Nothing a player can see. The code for "what does this survivor know about that door?" moved out of the walking file into its own file, `HN_Know.lua`. Your idea: "if there is a module you are missing that can help you, write it."
+
+**Why it helps.** In Lua a `local function` only exists below the line where it is written. In a 2,100-line file that bit us three times in two days: code near the top called a helper written near the bottom and found nothing. A module doesn't have that problem, because it is reached through a table that is filled in before anyone calls it:
+
+```lua
+local Know = require "HumanNature/HN_Know"
+...
+if Know.knowsWay(st.rec, l) then
+```
+
+`require` runs the other file once and hands back the table it returns. `Know.knowsWay` is looked up at the moment of the call, so the order of the code no longer matters.
+
+**The idea: a module is a table of functions with one job.** `HN_Know.lua` ends with `return Know`. Everything it offers hangs on that table. The walking file asks it questions and it moves nobody. When survivors later break down doors, or remember where food was, that knowledge has a home that isn't the walking code.
+
+**How we knew nothing broke.** A move like this should change no behaviour at all, so the proof is that every one of the 1,436 checks gives the same answer before and after. That is what a big pile of tests buys you: the freedom to tidy.
+
+**Try it.** Open `HN_Know.lua` and read only the first 20 lines. They say what the file is for and how often it runs. Every file in the mod starts that way.

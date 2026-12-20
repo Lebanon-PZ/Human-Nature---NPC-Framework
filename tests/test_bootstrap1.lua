@@ -540,6 +540,7 @@ local function startSession()
     for k in pairs(handlers) do handlers[k] = nil end
     for _, m in ipairs(MODS) do package.loaded[m] = nil end
     package.loaded["HumanNature/HN_Skills"] = nil -- (not in MODS: older copies have no such file)
+    package.loaded["HumanNature/HN_Know"] = nil
     package.loaded["HumanNature/HN_Traits"] = nil
     package.loaded["HumanNature/HN_Learn"] = nil
     package.loaded["HumanNature/HN_Checks"] = nil
@@ -1855,9 +1856,9 @@ do
     end
     local nWays = 0
     for _ in pairs(recM.ways) do nWays = nWays + 1 end
-    H.expect(nWays <= W.WAYS_MAX and nWays == recM.waysN and W.learnWay(recM, 2230, 50, 2231, 50, 0) == false
+    H.expect(nWays <= HN.Know.WAYS_MAX and nWays == recM.waysN and W.learnWay(recM, 2230, 50, 2231, 50, 0) == false
         and W.learnWay(recM, 2001, 50, 2002, 50, 0) == true,
-        "at most " .. W.WAYS_MAX .. " ways are kept: the oldest go, the newest stay (" .. nWays .. ")")
+        "at most " .. HN.Know.WAYS_MAX .. " ways are kept: the oldest go, the newest stay (" .. nWays .. ")")
     worldHours = worldHours - 2.3
     losRule = nil
     recM.shut, recM.ways, recM.waysN = nil, nil, nil
