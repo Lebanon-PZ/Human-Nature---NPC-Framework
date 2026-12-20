@@ -93,6 +93,14 @@
 --    The threats weighed are the list fleeSpot fills (kx, ky): zombies today, other
 --    hostile people when there are any (Joe: "we are also building this for NPC v. NPC
 --    fleeing"); a locked door keeps both out.
+--  * To people (v0.1.95, flee-plan.md stage 4; Joe's call "run to people"): someone
+--    they trust, where they last saw them, is weighed like a door: the clear-end and
+--    clear-path score with a free square beside that person as the end, plus
+--    Flee.ALLY_BONUS, and only if the way there keeps Flee.SHELTER_CLEAR from every
+--    threat. Who they trust: nobody yet (groups come later; Flee.alliesHook is where
+--    they plug in). For testing, Flee.trustPlayer[id] (session only, the "Ally test"
+--    button) makes a survivor trust you: you count where they last saw you, within
+--    Flee.ALLY_SEEN_MS (HN_Sense's last-seen spot), never where you are now.
 --  * Cornered: fleeing but not a tile further after 3 s (wall, fence, dead end).
 --    That direction and the two next to it are left out for Flee.BLOCK_MS, so the
 --    next pick goes another way, however many tries it takes. (Before v0.1.88: to one
@@ -203,6 +211,12 @@ Flee.SHELTER_BONUS = 6    -- a door they can shut behind them is worth this over
 Flee.SHELTER_CLEAR = 2    -- the way to the door must keep this far from every threat
 Flee.SHELTER_SAFE = 4     -- hiding: a threat known this close inside ends it
 Flee.SHELTER_MS = 20000   -- not indoors this long after setting off for the door: give it up
+-- To people (v0.1.95, flee-plan.md stage 4). Ours.
+Flee.ALLY_R = 25          -- someone they trust this far off (where last seen) is weighed
+Flee.ALLY_BONUS = 5       -- running to them is worth this over open ground
+Flee.ALLY_SEEN_MS = 60000 -- where they last saw them counts this long
+Flee.trustPlayer = {}     -- survivor id -> true: trusts you (debug only, this session)
+Flee.alliesHook = nil     -- later (groups): fn(rec, st, now, add), add(x, y, z, name) per person
 Flee.SHUT_LOOK = 2        -- indoors: the open outside door to shut is looked for this far round them
 Flee.HEAR_STAY = 15       -- hiding: banging heard this close (as it feels, walls counted) keeps them in
                           -- (one that was right behind them may be right round the corner)
@@ -901,6 +915,59 @@ local function hideSpot(m, startRoom, z)
 end
 Flee.hideSpot = hideSpot
 
+-- (v0.1.95) The people this survivor would run to, where they last saw them: fills
+-- alX, alY, alZ, alName and returns how many. Today only you, and only for a survivor
+-- set to trust you (Flee.trustPlayer); groups add theirs through Flee.alliesHook.
+local alX, alY, alZ, alName = {}, {}, {}, {}
+local alN = 0
+local function addAlly(x, y, z, name)
+    alN = alN + 1
+    alX[alN], alY[alN], alZ[alN], alName[alN] = x, y, z, name
+end
+local function allies(rec, st, now)
+    alN = 0
+    if Flee.trustPlayer[rec.id] and st.seenX ~= nil and st.seenAt ~= nil and now - st.seenAt <= Flee.ALLY_SEEN_MS then
+        addAlly(st.seenX, st.seenY, st.seenZ or 0, "you")
+    end
+    if Flee.alliesHook ~= nil then HN.tryOnce("flee.allies", Flee.alliesHook, rec, st, now, addAlly) end
+    return alN
+end
+Flee.allies = allies
+
+-- (v0.1.95) The person worth running to, or nil: scored like a door (the threats are
+-- the ones the last fleeSpot call gathered). Plain math, then one free-square lookup
+-- for the winner. Returns { x, y, score, name }.
+local function allyPick(rec, st, now, x, y, z, n, beat)
+    if allies(rec, st, now) == 0 then return nil end
+    local r2 = Flee.ALLY_R * Flee.ALLY_R
+    local clear2 = Flee.SHELTER_CLEAR * Flee.SHELTER_CLEAR
+    local endCap2, pathCap2 = Flee.END_CAP * Flee.END_CAP, Flee.PATH_CAP * Flee.PATH_CAP
+    local best, bestS = nil, nil
+    for i = 1, alN do
+        local tx, ty = alX[i], alY[i]
+        local d2 = (tx - x) * (tx - x) + (ty - y) * (ty - y)
+        if math.floor(alZ[i]) == z and d2 <= r2 then
+            local e2, p2 = endCap2, pathCap2
+            for j = 1, n do
+                local dx, dy = kx[j] - tx, ky[j] - ty
+                local q = dx * dx + dy * dy
+                if q < e2 then e2 = q end
+                q = segDist2(kx[j], ky[j], x, y, tx, ty)
+                if q < p2 then p2 = q end
+            end
+            local score = math.sqrt(e2) + Flee.PATH_W * math.sqrt(p2) + Flee.ALLY_BONUS
+            if p2 >= clear2 and e2 >= clear2 and (beat == nil or score > beat) and (bestS == nil or score > bestS) then
+                best, bestS = i, score
+            end
+        end
+    end
+    if best == nil then return nil end
+    local sq = Body.findFreeSquare(math.floor(alX[best]), math.floor(alY[best]), z, 1, 2)
+    if sq == nil then return nil end
+    return { x = sq:getX(), y = sq:getY(), score = bestS, name = alName[best] }
+end
+Flee.allyPick = allyPick
+
 -- (v0.1.93, Joe: "locking the door only matters really when the zombie cognitive
 -- setting is set for it, or other NPCs are chasing them") Lock it only then. The
 -- world's Zombie Lore "Cognition": 1 Navigate and Use Doors, 2 Navigate, 3 Basic
@@ -988,7 +1055,7 @@ function Flee.reset(st)
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeBlock, st.fleeDir, st.fleePAt, st.fleeLost = nil, nil, nil, nil
     st.fzObj, st.fzX, st.fzY, st.fzAt, st.followedAt = nil, nil, nil, nil, nil
-    st.shelter = nil
+    st.shelter, st.fleeAlly = nil, nil
     Panic.reset(st)
     Breath.reset(st)
     local k = st.zk
@@ -1103,8 +1170,23 @@ function Flee.update(body, rec, st, now)
         -- (v0.1.93) outdoors: a known door they can shut behind them may beat it
         local toHide = ""
         local here = body:getCurrentSquare()
+        local sh = nil
         if here ~= nil and here:getRoom() == nil then
-            local sh = shelterPick(rec, x, y, z, known, Flee.lastPick.score)
+            sh = shelterPick(rec, x, y, z, known, Flee.lastPick.score)
+        end
+        -- (v0.1.95) and someone they trust may beat both
+        local beat = Flee.lastPick.score
+        if sh ~= nil and (beat == nil or sh.score > beat) then beat = sh.score end
+        local al = allyPick(rec, st, now, x, y, z, known, beat)
+        if al ~= nil then
+            fx, fy = al.x, al.y
+            toHide = " (to " .. al.name .. ")"
+            if st.fleeAlly ~= al.name then
+                HN.log(Store.fullName(rec) .. " runs to " .. al.name .. " for safety")
+            end
+            st.fleeAlly = al.name
+        else
+            st.fleeAlly = nil
             if sh ~= nil then
                 sh.stage, sh.at = "going", now
                 st.shelter = sh
@@ -1168,7 +1250,7 @@ function Flee.update(body, rec, st, now)
     if st.shelter ~= nil and st.shelter.stage == "hide" then
         HN.log(Store.fullName(rec) .. " comes out of hiding")
     end
-    st.shelter = nil
+    st.shelter, st.fleeAlly = nil, nil
     HN.tryOnce("flee.pace", Body.setPace, body, 0)
     if st.prevGoalX ~= nil then
         HN.log(Store.fullName(rec) .. " feels safe and goes back to " .. st.prevGoalX .. "," .. st.prevGoalY)

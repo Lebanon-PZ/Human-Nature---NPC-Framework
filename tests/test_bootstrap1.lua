@@ -8863,4 +8863,149 @@ do
     H.expect(ok41, "section 41 ran to the end (" .. tostring(err41) .. ")")
 end
 
+---------------------------------------------------------------------------
+-- 42. To people (v0.1.95, flee-plan.md stage 4, Joe: "run to people"): someone they
+-- trust, where they last saw them, is weighed like a door; nobody is trusted yet but
+-- for the debug "trusts you" switch and the hook groups will fill
+---------------------------------------------------------------------------
+local function section42()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    climate.day, climate.fog, climate.rain = 1, 0, 0
+    worldHours = 7.5
+    placePlayer(50.5, 62.5)
+    HN = startSession()
+    local F = HN.Flee
+    H.expect(F.allyPick ~= nil and F.trustPlayer ~= nil, "to people: the module has it")
+    if F.allyPick == nil then return end
+    H.expect(F.ALLY_R == 25 and F.ALLY_BONUS == 5 and F.ALLY_SEEN_MS == 60000 and F.alliesHook == nil,
+        "to-people numbers match the plan, and no group hook yet")
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 50, 50, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    st(body).fwd = { 0, 1 }
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    local T = 6000000
+    local function pass(state, who, t, known)
+        for _, z in ipairs(known) do F.remember(state, t, z[1], z[2]) end
+        F.scan(); F.update(body, who, state, t)
+    end
+    clearZombies()
+    for i = 1, 2 do makeZombie(46.5, 49.5 + i, 0) end
+    local known = { { 46.5, 50.5 }, { 46.5, 51.5 } }
+    local function who(id, first) return { id = id, first = first, last = "Test" } end
+    -- nobody trusted: straight away (east), as before
+    local a, A = { zRoundAt = math.huge }, who("pa", "Ann")
+    a.seenX, a.seenY, a.seenZ, a.seenAt = 50.5, 62.5, 0, T
+    pass(a, A, T, known)
+    H.expect(A.goalX ~= nil and A.goalX >= 58 and a.fleeAlly == nil, "trusting nobody: they don't run to you")
+    -- trusting you, you last seen 12 tiles south, the zombies west: they run to you
+    local b, B = { zRoundAt = math.huge }, who("pb", "Bo")
+    F.trustPlayer["pb"] = true
+    b.seenX, b.seenY, b.seenZ, b.seenAt = 50.5, 62.5, 0, T + 100000
+    H.clear()
+    pass(b, B, T + 100000, known)
+    H.expect(B.goalX ~= nil and math.abs(B.goalX - 50) <= 2 and math.abs(B.goalY - 62) <= 2 and b.fleeAlly == "you",
+        "trusting you: they run to where they last saw you (" .. tostring(B.goalX) .. "," .. tostring(B.goalY) .. ")")
+    H.expect(H.count("Bo Test runs to you for safety") == 1, "said once")
+    pass(b, B, T + 105000, known)
+    H.expect(H.count("runs to you for safety") == 1, "still running to you: not said again")
+    -- last seen too long ago: they don't know where you are
+    local c, C = { zRoundAt = math.huge }, who("pc", "Cy")
+    F.trustPlayer["pc"] = true
+    c.seenX, c.seenY, c.seenZ, c.seenAt = 50.5, 62.5, 0, T + 200000 - 61000
+    pass(c, C, T + 200000, known)
+    H.expect(c.fleeAlly == nil and C.goalX >= 58, "last saw you over a minute ago: not to you")
+    -- you are in the middle of zombies: not to you
+    makeZombie(50.5, 60.5, 0)
+    local d, D = { zRoundAt = math.huge }, who("pd", "Dee")
+    F.trustPlayer["pd"] = true
+    d.seenX, d.seenY, d.seenZ, d.seenAt = 50.5, 62.5, 0, T + 300000
+    pass(d, D, T + 300000, { { 46.5, 50.5 }, { 46.5, 51.5 }, { 50.5, 60.5 } })
+    H.expect(d.fleeAlly == nil, "a zombie by you: they don't run there")
+    clearZombies()
+    for i = 1, 2 do makeZombie(46.5, 49.5 + i, 0) end
+    -- the clearance rule itself: a zombie 1 tile off the way to you, nothing else to beat
+    makeZombie(51.5, 56.5, 0)
+    local d2s, D2 = { zRoundAt = math.huge }, who("pd2", "Dot")
+    F.trustPlayer["pd2"] = true
+    d2s.seenX, d2s.seenY, d2s.seenZ, d2s.seenAt = 50.5, 62.5, 0, T + 350000
+    pass(d2s, D2, T + 350000, { { 46.5, 50.5 }, { 46.5, 51.5 }, { 51.5, 56.5 } })
+    H.expect(F.allyPick(D2, d2s, T + 350000, 50.5, 50.5, 0, F.lastPick.known, nil) == nil,
+        "a zombie 1 tile off the way to you: not that way, whatever else")
+    clearZombies()
+    for i = 1, 2 do makeZombie(46.5, 49.5 + i, 0) end
+    -- too far, or another floor: not to you
+    local e, E = { zRoundAt = math.huge }, who("pe", "Eve")
+    F.trustPlayer["pe"] = true
+    e.seenX, e.seenY, e.seenZ, e.seenAt = 50.5, 80.5, 0, T + 400000
+    pass(e, E, T + 400000, known)
+    H.expect(e.fleeAlly == nil, "you 30 tiles off: too far")
+    local g, G = { zRoundAt = math.huge }, who("pg", "Gus")
+    F.trustPlayer["pg"] = true
+    g.seenX, g.seenY, g.seenZ, g.seenAt = 50.5, 62.5, 1, T + 500000
+    pass(g, G, T + 500000, known)
+    H.expect(g.fleeAlly == nil, "you on another floor: not to you")
+    -- the group hook (for later): a friend they trust counts the same way
+    F.alliesHook = function(r, s2, now, add) if r.id == "ph" then add(50.5, 38.5, 0, "Pat") end end
+    local h, Hh = { zRoundAt = math.huge }, who("ph", "Hal")
+    H.clear()
+    pass(h, Hh, T + 600000, known)
+    F.alliesHook = nil
+    H.expect(h.fleeAlly == "Pat" and math.abs(Hh.goalY - 38) <= 2 and H.logged("Hal Test runs to Pat for safety"), "a friend from the group hook: they run to them")
+    -- calm again: no one is being run to
+    clearZombies()
+    for i = 1, 30 do pass(b, B, T + 110000 + i * 1000, {}) end
+    H.expect(b.fleeing == false and b.fleeAlly == nil, "calm: not running to anyone")
+    F.trustPlayer = {}
+
+    -- the one-press ally test
+    clearZombies()
+    local RT = HN.RT
+    HN.RT.walk[rec.id] = nil
+    placePlayer(50.5, 53.5)
+    H.clear()
+    RT.allyTest(H.player)
+    H.expect(H.logged("Ally test NOT RUN: stand 8 to 20 tiles from"), "you too close: not run, and says why")
+    placePlayer(50.5, 62.5)
+    sightBlocked = true
+    H.clear()
+    RT.allyTest(H.player)
+    seconds(3)
+    sightBlocked = false
+    H.expect(H.logged("ALLY TEST NOT RUN: .* can't see you"), "they can't see you: not run, and says why")
+    H.expect(F.trustPlayer[rec.id] == nil, "and the trust is taken back")
+    seconds(5)
+    H.clear()
+    RT.allyTest(H.player)
+    H.expect(F.trustPlayer[rec.id] == true, "while it runs, they trust you")
+    seconds(3)
+    H.expect(H.logged("ALLY TEST: .* trusts you for this test; made 3 zombie"), "they see you; zombies made on their far side")
+    local north = true
+    for _, z in ipairs(zombieList) do if not st(z).vars.HumanNature and st(z).y > 50 then north = false end end
+    H.expect(north, "the zombies stand on the side away from you (north)")
+    seconds(3)
+    local ws = RT.walkState(rec.id)
+    H.expect(ws.fleeAlly == "you", "they run to you")
+    st(body).x, st(body).y = 50.5, 57.5 -- (the fake body can't walk: put them nearer)
+    seconds(4)
+    H.expect(H.logged("ALLY TEST PASS: .* ran to you for safety"), "nearer to you: PASS")
+    H.expect(F.trustPlayer[rec.id] == nil, "the trust is taken back at the end")
+    clearZombies()
+    HN.removeAll()
+end
+do
+    local ok42, err42 = pcall(section42)
+    H.expect(ok42, "section 42 ran to the end (" .. tostring(err42) .. ")")
+end
+
 H.done()

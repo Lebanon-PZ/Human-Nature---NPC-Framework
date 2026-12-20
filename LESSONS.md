@@ -2574,3 +2574,21 @@ local shut = door ~= nil and HN.tryOnce("flee.shut", Walk.closeDoor, door, body)
 **What went wrong.** Two things trusted each other: the survivor trusted its plan, and the test trusted the survivor. The new harness test fakes a door-closer that says "shut" but does nothing, and checks that both the survivor's line and the test's verdict see through it.
 
 **Try it.** Run "Hide test" next to a house with a double door or two doors side by side. Whichever one they come in by should end up shut.
+
+## 100. A hook: build the machine now, plug in the source later (running to people, v0.1.95)
+
+**What we built.** A fleeing survivor can now run to someone they trust instead of into the open: to the place they last saw that person, never where the person actually is now. Nobody trusts anybody yet, because groups don't exist. So the "who do I trust" part is a hook, an empty slot that the groups code will fill. To test it today, the "Ally test" button makes the nearest survivor trust you for the length of the test.
+
+**The idea: a hook is a function variable that starts as nil.**
+
+```lua
+Flee.alliesHook = nil     -- later (groups): fn(rec, st, now, add), add(x, y, z, name) per person
+...
+if Flee.alliesHook ~= nil then HN.tryOnce("flee.allies", Flee.alliesHook, rec, st, now, addAlly) end
+```
+
+Everything that *uses* allies (scoring, the clearance rule, the log line, the tests) is built and tested now. When groups exist, they set `Flee.alliesHook` to a function that calls `add(...)` for each friend, and running to friends just works. The harness already tests this with a fake friend called Pat.
+
+**What went wrong.** The ally test's state variable was declared below the hide test that checks it. In Lua, a `local` only exists from its line downward, so the hide test was reading a global of the same name, which is always nil. Nothing crashed: it would just have let two tests run at once. Moving the declaration up fixed it. Lesson: declare shared locals above everything that uses them.
+
+**Try it.** Stand 8 to 20 tiles from a survivor, in plain view (Invisible off), and press "Ally test". They should run to you.

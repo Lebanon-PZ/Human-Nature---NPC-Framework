@@ -1058,6 +1058,7 @@ end
 RT.HIDE_S = 45
 RT.HIDE_MAP_S = 6
 local hide = nil
+local ally = nil        -- the running ally test (declared here: the hide test asks about it)
 
 local function hideEnd(h, text)
     local n = removeZombies(h.made)
@@ -1163,7 +1164,7 @@ function RT.hideTest(player)
     if not needActive() then return end
     player = player or getSpecificPlayer(0)
     if player == nil then return end
-    if hide ~= nil or escape ~= nil then
+    if hide ~= nil or escape ~= nil or ally ~= nil then
         RT.say(player, "Hide test: a test is already running")
         return
     end
@@ -1188,6 +1189,110 @@ function RT.hideTest(player)
              start = getTimestampMs(), fled = false }
     RT.say(player, "Hide test: reading the house by " .. name .. "...")
     RT.after(1, hideSetup)
+end
+
+-- Ally test (v0.1.95, flee-plan.md stage 4; one press). Nobody trusts anybody yet, so
+-- for this test the survivor nearest the player trusts you (Flee.trustPlayer, this
+-- session only, cleared at the end). They are turned to see you, then
+-- RT.ESCAPE_ZOMBIES zombies are made on their far side from you.
+-- PASS: they ran to you. FAIL says which part didn't happen (most often: they
+-- couldn't see you, Invisible is on). Stand 8 to 20 tiles from them.
+-- Call rate: on command only; watching as the escape test.
+RT.ALLY_S = 30
+
+local function allyEnd(h, text)
+    local n = removeZombies(h.made)
+    Flee.trustPlayer[h.id] = nil
+    ally = nil
+    RT.say(h.player, text)
+    HN.log("ally test: removed " .. n .. " test zombie(s); " .. h.name .. " no longer trusts you")
+end
+
+local function allyStep()
+    local h = ally
+    if h == nil then return end
+    local body = RT.bodies[h.id]
+    if body == nil then
+        allyEnd(h, "ALLY TEST NOT RUN: " .. h.name .. "'s body went away")
+        return
+    end
+    local st = RT.walkState(h.id)
+    local t = (getTimestampMs() - h.start) / 1000
+    if st.fleeing then h.fled = true end
+    if st.fleeAlly == "you" then h.ran = true end
+    local d = math.sqrt(HN.dist2(body:getX(), body:getY(), h.player:getX(), h.player:getY()))
+    if h.ran and d <= h.d0 - 3 then
+        allyEnd(h, "ALLY TEST PASS: " .. h.name .. " ran to you for safety (" .. HN.round(h.d0) .. " tiles off, now " .. HN.round(d) .. ")")
+        return
+    end
+    if t < RT.ALLY_S then
+        RT.after(RT.ESCAPE_POLL_S, allyStep)
+        return
+    end
+    if h.ran then
+        allyEnd(h, "ALLY TEST FAIL: " .. h.name .. " set off toward you but got no nearer (" .. HN.round(d) .. " tiles)")
+    elseif h.fled and st.seenAt == nil then
+        allyEnd(h, "ALLY TEST FAIL: " .. h.name .. " fled, but has never seen you (Invisible on?)")
+    elseif h.fled then
+        allyEnd(h, "ALLY TEST FAIL: " .. h.name .. " fled, but not to you (the way to you too near the zombies, or you too far: " .. HN.round(d) .. " tiles)")
+    else
+        allyEnd(h, "ALLY TEST FAIL: " .. h.name .. " never fled")
+    end
+end
+
+local function allyGo()
+    local h = ally
+    if h == nil then return end
+    local body = RT.bodies[h.id]
+    if body == nil then
+        allyEnd(h, "ALLY TEST NOT RUN: " .. h.name .. "'s body went away")
+        return
+    end
+    local st = RT.walkState(h.id)
+    if st.seenAt == nil or HN.now() - st.seenAt > 3000 then
+        allyEnd(h, "ALLY TEST NOT RUN: " .. h.name .. " can't see you. Turn Invisible off and stand in plain view, 8 to 20 tiles off")
+        return
+    end
+    local px, py = h.player:getX(), h.player:getY()
+    local dx, dy = px - body:getX(), py - body:getY()
+    local len = math.sqrt(dx * dx + dy * dy)
+    local made, cx, cy = zombiesAway(body, dx / len, dy / len, "rt.allyZombie")
+    if #made == 0 then
+        allyEnd(h, "ALLY TEST NOT RUN: no free ground for the zombies near " .. h.name)
+        return
+    end
+    h.made = made
+    HN.tryOnce("rt.allyFace", function() body:faceLocationF(cx + 0.5, cy + 0.5) end)
+    h.start = getTimestampMs()
+    HN.log("ALLY TEST: " .. h.name .. " trusts you for this test; made " .. #made .. " zombie(s) on their far side from you; watching for at most " .. RT.ALLY_S .. " s")
+    RT.after(RT.ESCAPE_POLL_S, allyStep)
+end
+
+function RT.allyTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if ally ~= nil or hide ~= nil or escape ~= nil then
+        RT.say(player, "Ally test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Ally test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local d0 = math.sqrt(HN.dist2(body:getX(), body:getY(), player:getX(), player:getY()))
+    if d0 < 6 or d0 > Flee.ALLY_R - 2 then
+        RT.say(player, "Ally test NOT RUN: stand 8 to 20 tiles from " .. name .. " (now " .. HN.round(d0) .. ")")
+        return
+    end
+    Flee.trustPlayer[id] = true
+    ally = { id = id, name = name, player = player, d0 = d0, made = {}, start = getTimestampMs(), fled = false }
+    HN.tryOnce("rt.allyLook", function() body:faceLocationF(player:getX(), player:getY()) end)
+    RT.say(player, "Ally test: " .. name .. " trusts you for now; the answer comes in under " .. RT.ALLY_S .. " s")
+    RT.after(2, allyGo)
 end
 
 -- Make one real, hostile zombie on a chosen tile (on command only; for testing what
@@ -1638,6 +1743,7 @@ HN.takeStairs = function() RT.routeTest("stairs", getSpecificPlayer(0)) end
 HN.fleeTest = function() RT.fleeTest(getSpecificPlayer(0)) end
 HN.escapeTest = function() RT.escapeTest(getSpecificPlayer(0)) end
 HN.hideTest = function() RT.hideTest(getSpecificPlayer(0)) end
+HN.allyTest = function() RT.allyTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
 HN.zombieTest = function() RT.zombieSelfTest(getSpecificPlayer(0)) end
