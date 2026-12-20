@@ -341,7 +341,7 @@ local function outfitKey(id)
     if id == nil or id == 0 then return nil end
     local u = id
     if u < 0 then u = u + 4294967296 end
-    local bit15 = math.floor(u / 32768) % 2
+    local bit15 = HN.mod(math.floor(u / 32768), 2)
     return u - bit15 * 32768
 end
 RT.outfitKey = outfitKey
@@ -521,7 +521,7 @@ local function brainPass()
         watchAt = now
         watchCount = watchCount + 1
         watchdog(now)
-        if watchCount % RT.SWEEP_EVERY == 0 then HN.tryOnce("rt.sweep", RT.sweep) end
+        if HN.mod(watchCount, RT.SWEEP_EVERY) == 0 then HN.tryOnce("rt.sweep", RT.sweep) end
     end
     if timerCount > 0 then runTimers() end
     if HN.debug then

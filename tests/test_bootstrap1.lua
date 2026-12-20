@@ -9008,4 +9008,36 @@ do
     H.expect(ok42, "section 42 ran to the end (" .. tostring(err42) .. ")")
 end
 
+---------------------------------------------------------------------------
+-- 43. % the same in the game and here (v0.1.96, Joe's ally test: "__mul not defined
+-- ... in fleeSpot", and fleeing switched off). The game's Lua does % the Java way:
+-- (-1) % 8 is -1 there, 7 here, so a direction index came out as 0 in the game only.
+-- Every % goes through HN.mod; no bare % may come back (it would pass here and break
+-- there).
+---------------------------------------------------------------------------
+do
+    H.expect(HN.mod ~= nil and HN.mod(-1, 8) == 7 and HN.mod(-9, 8) == 7 and HN.mod(9, 8) == 1 and HN.mod(0, 8) == 0
+        and HN.mod(-3, 4) == 1, "HN.mod: Lua's rule, also for negative numbers")
+    local files = { "HN_Body", "HN_Breath", "HN_Chase", "HN_Checks", "HN_Core", "HN_Flee", "HN_Know", "HN_Learn", "HN_Look",
+        "HN_Moods", "HN_Move", "HN_Needs", "HN_Outside", "HN_Panic", "HN_RouteMap", "HN_Runtime", "HN_Sense", "HN_Skills",
+        "HN_Sound", "HN_Store", "HN_Tests", "HN_Traits", "HN_Voice", "HN_Walk" }
+    local bare, read = {}, 0
+    local function scan(path, label)
+        local f = io.open(path, "r")
+        if f == nil then return end
+        read = read + 1
+        local n = 0
+        for line in f:lines() do
+            n = n + 1
+            local code = line:gsub("%-%-.*$", ""):gsub('"[^"]*"', '""')
+            if code:find("[%w_%)%]]%s+%%%s+[%w_%(]") then bare[#bare + 1] = label .. ":" .. n end
+        end
+        f:close()
+    end
+    for _, m in ipairs(files) do scan(LUA .. "/shared/HumanNature/" .. m .. ".lua", m) end
+    scan(LUA .. "/client/HumanNature/HN_TestWindow.lua", "HN_TestWindow")
+    H.expect(read == #files + 1, "every mod file read for the check (" .. read .. ")")
+    H.expect(#bare == 0, "no bare % in the mod's code (" .. table.concat(bare, ", ") .. ")")
+end
+
 H.done()

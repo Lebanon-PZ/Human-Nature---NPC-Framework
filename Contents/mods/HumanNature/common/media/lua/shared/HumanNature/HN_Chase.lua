@@ -287,7 +287,7 @@ function Chase.testStep(now)
         local tenths = math.floor(closer * 10 + 0.5)
         local sign = ""
         if tenths < 0 then sign, tenths = "-", -tenths end
-        local how = sign .. math.floor(tenths / 10) .. "." .. (tenths % 10)
+        local how = sign .. math.floor(tenths / 10) .. "." .. HN.mod(tenths, 10)
         local target = zombie:getTarget()
         local detail = " (from " .. HN.round(t.startD) .. " to " .. HN.round(d) .. " tiles off, pointed " .. t.points ..
             " times, it was in " .. tostring(zombie:getCurrentStateName()) .. ", going for a player: " ..
@@ -496,8 +496,8 @@ end
 -- setting: 1 call, and a steady answer from the zombie's id number (see header).
 function Chase.sightOf(zombie)
     local s = Chase.sightSetting
-    if s == 4 then return zombie:getID() % 3 + 1 end
-    if s == 5 then return zombie:getID() % 2 + 2 end
+    if s == 4 then return HN.mod(zombie:getID(), 3) + 1 end
+    if s == 5 then return HN.mod(zombie:getID(), 2) + 2 end
     if s == 1 or s == 3 then return s end
     return 2
 end
@@ -507,8 +507,8 @@ end
 -- (The id is divided by 3 first so memory doesn't simply follow sight.)
 function Chase.memoryOf(zombie)
     local s = Chase.memorySetting
-    if s == 5 then return math.floor(zombie:getID() / 3) % 4 + 1 end
-    if s == 6 then return math.floor(zombie:getID() / 3) % 3 + 2 end
+    if s == 5 then return HN.mod(math.floor(zombie:getID() / 3), 4) + 1 end
+    if s == 6 then return HN.mod(math.floor(zombie:getID() / 3), 3) + 2 end
     if s == 1 or s == 3 or s == 4 then return s end
     return 2
 end
@@ -562,7 +562,7 @@ function Chase.notice(body, rec, st, now)
         -- survivors take turns: half are checked now, half a pass later
         turn = turn + 1
         st.cNoticeAt = now
-        if turn % 2 == 1 then st.cNoticeAt = now + 1000 - SLACK end
+        if HN.mod(turn, 2) == 1 then st.cNoticeAt = now + 1000 - SLACK end
     end
     if now < st.cNoticeAt then return end
     st.cNoticeAt = now + Chase.NOTICE_MS - SLACK

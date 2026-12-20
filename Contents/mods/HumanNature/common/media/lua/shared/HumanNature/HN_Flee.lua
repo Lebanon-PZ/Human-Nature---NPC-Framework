@@ -689,7 +689,7 @@ local function blocked(st, k, now)
     local b = st.fleeBlock
     if b == nil then return false end
     for j = -1, 1 do
-        local d = ((k - 1 + j) % 8) + 1
+        local d = HN.mod(k - 1 + j, 8) + 1
         if b[d] ~= nil and now - b[d] < Flee.BLOCK_MS then return true end
     end
     return false
@@ -733,8 +733,8 @@ local function fleeSpot(st, now, x, y, z, ax, ay)
     local endCap2, pathCap2 = Flee.END_CAP * Flee.END_CAP, Flee.PATH_CAP * Flee.PATH_CAP
     for step = 0, 7 do
         local off = math.floor((step + 1) / 2)
-        if step % 2 == 0 then off = -off end
-        local k = ((base - 1 + off) % 8) + 1
+        if HN.mod(step, 2) == 0 then off = -off end
+        local k = HN.mod(base - 1 + off, 8) + 1
         if not anyOpen or not blocked(st, k, now) then
             local align = (DIRX[k] * ax + DIRY[k] * ay) * Flee.ALIGN_W
             for d = 1, 2 do
@@ -1073,7 +1073,7 @@ function Flee.update(body, rec, st, now)
         -- survivors take turns: half look now, half a pass later
         lookTurn = lookTurn + 1
         st.zLookAt = now
-        if lookTurn % 2 == 1 then st.zLookAt = now + Flee.LOOK_NEAR_MS - SLACK end
+        if HN.mod(lookTurn, 2) == 1 then st.zLookAt = now + Flee.LOOK_NEAR_MS - SLACK end
     end
     if now >= st.zLookAt then look(body, rec, st, now, x, y, z) end
 

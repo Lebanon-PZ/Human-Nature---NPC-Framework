@@ -2592,3 +2592,20 @@ Everything that *uses* allies (scoring, the clearance rule, the log line, the te
 **What went wrong.** The ally test's state variable was declared below the hide test that checks it. In Lua, a `local` only exists from its line downward, so the hide test was reading a global of the same name, which is always nil. Nothing crashed: it would just have let two tests run at once. Moving the declaration up fixed it. Lesson: declare shared locals above everything that uses them.
 
 **Try it.** Stand 8 to 20 tiles from a survivor, in plain view (Invisible off), and press "Ally test". They should run to you.
+
+## 101. The same sum, two answers: % in the game is not % in Lua (v0.1.96)
+
+**What we built.** Your ally test crashed: "__mul not defined … in fleeSpot". After it the game switched fleeing off for the rest of the session, which is why Edith "never fled". The cause was one line choosing a direction out of 8:
+
+```lua
+local k = ((base - 1 + off) % 8) + 1      -- before
+local k = HN.mod(base - 1 + off, 8) + 1   -- now
+```
+
+When the way out pointed due east (direction 1) and the code tried the next direction anticlockwise, the sum was `(-1) % 8`. Standard Lua 5.1, which my test harness runs, says 7. The game's own Lua (Kahlua) follows Java's rule and says −1. So in the game `k` came out as 0, `DIRX[0]` doesn't exist, and multiplying nothing threw the error. The escape and hide tests had happened never to point due east, so they never hit it.
+
+**The idea: one helper for one meaning.** `HN.mod(a, b)` is `a - math.floor(a / b) * b`, which is Lua's rule, worked out by hand so it gives the same answer in both places. Every `%` in the mod now goes through it (21 places, most of them never negative, but now none can surprise us). A new harness check reads every mod file and fails if a bare `%` comes back. That matters because a bare `%` passes in the harness and breaks only in the game. The rule is in KAHLUA-LUA51.md too.
+
+**What went wrong.** My harness runs plain Lua 5.1, so it couldn't see the difference. When the game and the test bench disagree about the language itself, only an in-game run shows it. Your one-press tests are what found it.
+
+**Try it.** Press "Ally test" again. Whichever way the zombies come from, no crash.

@@ -247,7 +247,7 @@ function Needs.nextText(rec, now)
     end
     if best == nil then return "no moodle left to reach" end
     local tenths = math.floor(best / 6 + 0.5)
-    return Moods.name(Needs.MOODLE[bestKind], bestLv) .. " in " .. math.floor(tenths / 10) .. "." .. (tenths % 10) .. " game hours"
+    return Moods.name(Needs.MOODLE[bestKind], bestLv) .. " in " .. math.floor(tenths / 10) .. "." .. HN.mod(tenths, 10) .. " game hours"
 end
 
 ---------------------------------------------------------------------------

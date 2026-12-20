@@ -1344,7 +1344,7 @@ function Sound.testStep(now)
     local counted = t.n - gone - player
     local tenths = math.floor(best * 10 + 0.5)
     local detail = " (within " .. HN.round(t.reach) .. " tiles; the keenest walked " ..
-        math.floor(tenths / 10) .. "." .. (tenths % 10) .. " tiles nearer"
+        math.floor(tenths / 10) .. "." .. HN.mod(tenths, 10) .. " tiles nearer"
     if player > 0 then detail = detail .. "; " .. player .. " went for a player and are not counted" end
     if gone > 0 then detail = detail .. "; " .. gone .. " died or left" end
     if t.busy > 0 then detail = detail .. "; " .. t.busy .. " were busy at the start and left out" end

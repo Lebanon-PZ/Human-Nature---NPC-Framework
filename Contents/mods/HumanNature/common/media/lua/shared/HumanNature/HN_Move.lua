@@ -63,7 +63,7 @@ end
 -- A number with one decimal, built by hand (Kahlua's string.format("%.1f") throws).
 local function oneDecimal(v)
     local tenths = math.floor(v * 10 + 0.5)
-    return math.floor(tenths / 10) .. "." .. (tenths % 10)
+    return math.floor(tenths / 10) .. "." .. HN.mod(tenths, 10)
 end
 
 -- A movement check took ms (called by the watchdog around each survivor's check).

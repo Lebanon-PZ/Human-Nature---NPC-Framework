@@ -636,7 +636,7 @@ function Sense.update(body, rec, st, now, P)
     Sense.setEyes(rec) -- (v0.1.65: Eagle Eyed, Night Vision)
     if st.senseAt == nil then
         turn = turn + 1
-        if turn % 2 == 1 then
+        if HN.mod(turn, 2) == 1 then
             st.senseAt = now + Sense.NEAR_MS - SLACK
             return
         end

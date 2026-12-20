@@ -309,7 +309,7 @@ function Outside.find(z, sx, sy, gx, gy, x0, y0, x2, y2, fence, gate)
                 Outside.looked, Outside.why = looked, "too much ground to look over"
                 return nil
             end
-            local x = OX + (i - 1) % W
+            local x = OX + HN.mod(i - 1, W)
             local y = OY + math.floor((i - 1) / W)
             local gHere = g[i]
             -- the four straight steps, then the four corner steps; a corner step needs
@@ -363,15 +363,15 @@ function Outside.find(z, sx, sy, gx, gy, x0, y0, x2, y2, fence, gate)
     local pts, n = {}, 0
     local a = m
     while a > 1 do
-        local ax, ay = OX + (back[a] - 1) % W, OY + math.floor((back[a] - 1) / W)
+        local ax, ay = OX + HN.mod(back[a] - 1, W), OY + math.floor((back[a] - 1) / W)
         local b = a - 1
         while b > 1 do
             local c = back[b - 1]
-            if lineKind(ax, ay, OX + (c - 1) % W, OY + math.floor((c - 1) / W), false) ~= 0 then break end
+            if lineKind(ax, ay, OX + HN.mod(c - 1, W), OY + math.floor((c - 1) / W), false) ~= 0 then break end
             b = b - 1
         end
         n = n + 1
-        pts[n * 2 - 1] = OX + (back[b] - 1) % W
+        pts[n * 2 - 1] = OX + HN.mod(back[b] - 1, W)
         pts[n * 2] = OY + math.floor((back[b] - 1) / W)
         a = b
     end

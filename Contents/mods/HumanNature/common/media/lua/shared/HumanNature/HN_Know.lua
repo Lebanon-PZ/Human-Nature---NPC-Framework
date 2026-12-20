@@ -208,7 +208,7 @@ local function lookOut(body, rec, st, m, cone, budget)
     local i, checks, learned, unknown = st.lookI or 0, 0, 0, 0
     if i >= n then i = 0 end
     for _ = 1, n do
-        i = i % n + 1
+        i = HN.mod(i, n) + 1
         local l = list[i]
         if l.z == z and not Know.knowsWay(rec, l) then
             unknown = unknown + 1

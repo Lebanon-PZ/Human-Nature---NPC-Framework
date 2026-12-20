@@ -5,7 +5,7 @@
 HumanNature = HumanNature or {}
 local HN = HumanNature
 
-HN.VERSION = "0.1.95"
+HN.VERSION = "0.1.96"
 HN.TAG = "[HumanNature]"
 
 -- Settings. Read at OnGameStart (sandbox values are fixed when the world is made).
@@ -50,6 +50,14 @@ end
 HN.PAUSE_MS = 3000
 HN.offset, HN.lastReal, HN.speed = 0, nil, 1
 HN.watchGap = 1000      -- game ms the last watchdog pass covered (set by HN_Runtime)
+
+-- (v0.1.96, Joe's ally test: a crash, "__mul not defined", that switched fleeing off)
+-- The game's Lua (Kahlua) does % the Java way: the answer takes the sign of the left
+-- side, so (-1) % 8 is -1 there, where Lua 5.1 (our harness) says 7. Every % in the
+-- mod goes through here: Lua 5.1's rule, the same in the game and the harness.
+function HN.mod(a, b)
+    return a - math.floor(a / b) * b
+end
 
 function HN.now()
     return getTimestampMs() + HN.offset

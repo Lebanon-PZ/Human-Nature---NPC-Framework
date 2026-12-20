@@ -275,7 +275,7 @@ function RouteMap.roundBox(ax, ay, bx, by, x0, y0, x2, y2)
     for _ = 1, 3 do
         for c = 1, 4 do
             for s = 1, 3, 2 do
-                local o = (c + s - 1) % 4 + 1 -- the corner after it, and the one before
+                local o = HN.mod(c + s - 1, 4) + 1 -- the corner after it, and the one before
                 if cG[o] < BIG then
                     local v = math.sqrt(HN.dist2(cX[c], cY[c], cX[o], cY[o])) + cG[o]
                     if v < cG[c] then cG[c] = v end
