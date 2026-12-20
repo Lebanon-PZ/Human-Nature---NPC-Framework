@@ -250,7 +250,9 @@ function RouteMap.plan(m1, m2, startRoom, goalRoom, sx, sy, gx, gy, z, costFn, c
                             if c == nil then c = false end
                             costs[l] = c
                         end
-                        if c ~= false then
+                        -- (l.shutOut, v0.1.79: a door the survivor found locked from
+                        -- outside is no way in, but still a way out from its room)
+                        if c ~= false and not (l.shutOut and R == "out") then
                             local side, nx, ny = 0, l.ax, l.ay
                             if l.a ~= R then side, nx, ny = 1, l.bx, l.by end
                             local nd = d + math.sqrt(HN.dist2(px, py, nx, ny)) + c + 1

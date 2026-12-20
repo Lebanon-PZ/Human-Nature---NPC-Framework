@@ -116,16 +116,83 @@ local function canTry(door)
 end
 
 -- For choosing a route through the door between squares a and b.
+-- (v0.1.79, Joe: "why did she plan the west way when she didn't know the door was
+-- locked yet?") Until now this read the lock from the game, so a locked door was struck
+-- from a plan before anyone had touched it. A lock can't be seen. Now only what can be
+-- seen counts here (boards, something in the way, a broken door); whether it opens is
+-- found out at the door, and remembered (below).
 local function routeDoor(door, a, b)
+    return canTry(door)
+end
+Walk.routeDoor = routeDoor
+
+-- For the debug commands and the in-game door check only (findDoorRoute): they need a
+-- door that will open, so here the lock is read. Never used to plan a survivor's walk.
+local function opensNow(door, a, b)
     if not canTry(door) then return false end
     local locked = door:isLocked() or door:isLockedByKey()
     if not locked and instanceof(door, "IsoThumpable") and door:isLockedByPadlock() then locked = true end
     if not locked then return true end
-    -- locked between two rooms: opened from inside (openDoor), unless marked forceLocked
     if door:getProperties() ~= nil and door:getProperties():has("forceLocked") then return false end
     return a:getRoom() ~= nil and b:getRoom() ~= nil
 end
-Walk.routeDoor = routeDoor
+
+-- What a survivor remembers about doors that didn't open (route-map proposal, step 3;
+-- Joe, Dec 17: each survivor's own memory, kept in their own record, checked again
+-- after 1 game hour).
+--  * rec.shut: a plain table in the save record, door edge (a number) -> the game hour
+--    it was tried. Two kinds per door: "didn't open from out here" (a locked outside
+--    door: from the room side a survivor can still unlock it, as a player can) and
+--    "won't open at all" (marked locked for good, a garage door, something in the way).
+--  * The door is named by the square that carries it on its north or west edge, as a
+--    number (no strings made: this is asked for every shut door in a plan).
+--  * Written when a door fails to open; old entries are dropped then too, so the table
+--    stays a handful of doors. Read when a plan weighs a shut door: one table lookup
+--    for a survivor who remembers nothing, one clock read more for one who does.
+Walk.SHUT_HOURS = 1
+
+local function edgeKey(ax, ay, bx, by, z)
+    local x, y, dir = ax, ay, 0
+    if bx ~= ax then
+        if bx > ax then x = bx end
+    else
+        dir = 1
+        if by > ay then y = by end
+    end
+    return ((((z + 32) * 20000 + x) * 20000 + y) * 2 + dir) * 2
+end
+
+local oldKeys = {}
+function Walk.remember(rec, ax, ay, bx, by, z, forGood)
+    local now = getGameTime():getWorldAgeHours()
+    local m = rec.shut
+    if m == nil then
+        m = {}
+        rec.shut = m
+    else
+        local n = 0
+        for k, t in pairs(m) do
+            if now - t >= Walk.SHUT_HOURS then n = n + 1; oldKeys[n] = k end
+        end
+        for i = 1, n do m[oldKeys[i]] = nil; oldKeys[i] = nil end
+    end
+    local k = edgeKey(ax, ay, bx, by, z)
+    if forGood then k = k + 1 end
+    m[k] = now
+end
+
+-- 0: nothing remembered. 1: didn't open from outside. 2: won't open at all.
+function Walk.knownShut(rec, ax, ay, bx, by, z)
+    local m = rec ~= nil and rec.shut or nil
+    if m == nil then return 0 end
+    local k = edgeKey(ax, ay, bx, by, z)
+    local t1, t0 = m[k + 1], m[k]
+    if t1 == nil and t0 == nil then return 0 end
+    local now = getGameTime():getWorldAgeHours()
+    if t1 ~= nil and now - t1 < Walk.SHUT_HOURS then return 2 end
+    if t0 ~= nil and now - t0 < Walk.SHUT_HOURS then return 1 end
+    return 0
+end
 
 -- Closed door between two squares, or nil.
 local function closedDoorBetween(a, b)
@@ -471,7 +538,8 @@ end
 -- body stands right next to it (a window is smashed only from there).
 -- allowSmash: this window is the way chosen, so a window locked for good is smashed.
 -- Passing by, such a window is left alone and not marked, so it can still be chosen.
-local function tryOpen(obj, kind, body, rec, st, x, y, adjacent, allowSmash)
+-- nx, ny: the square on the near side (x, y is the far side), to remember a door by.
+local function tryOpen(obj, kind, body, rec, st, x, y, adjacent, allowSmash, nx, ny)
     if st.smash ~= nil then return false end
     if st.bad ~= nil and st.bad[obj] then return false end
     local why
@@ -496,6 +564,20 @@ local function tryOpen(obj, kind, body, rec, st, x, y, adjacent, allowSmash)
             st.doorsOpened = st.doorsOpened + 1
             HN.log(Store.fullName(rec) .. " opened a door at " .. x .. "," .. y)
             return true
+        end
+        -- (v0.1.79) remembered for a game hour. Locked, tried from where a survivor
+        -- can't unlock it: only "not from out here". Anything else: not at all.
+        if nx ~= nil then
+            local forGood = true
+            if why == "locked" then
+                if instanceof(obj, "IsoThumpable") then
+                    local here = body:getCurrentSquare()
+                    forGood = here ~= nil and here:getRoom() ~= nil
+                else
+                    forGood = fromInside(obj, body)
+                end
+            end
+            Walk.remember(rec, nx, ny, x, y, math.floor(body:getZ()), forGood)
         end
     end
     if st.bad == nil then st.bad = {} end
@@ -536,22 +618,22 @@ local function openDoorsAhead(body, rec, st)
     local nb = cell:getGridSquare(cx + 1, cy, cz)
     if nb ~= nil and HN.dist2(cx + 1, cy, gx, gy) < here then
         local d, k = closedCrossing(cur, nb)
-        if d ~= nil then tryOpen(d, k, body, rec, st, cx + 1, cy, true) end
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx + 1, cy, true, nil, cx, cy) end
     end
     nb = cell:getGridSquare(cx - 1, cy, cz)
     if nb ~= nil and HN.dist2(cx - 1, cy, gx, gy) < here then
         local d, k = closedCrossing(cur, nb)
-        if d ~= nil then tryOpen(d, k, body, rec, st, cx - 1, cy, true) end
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx - 1, cy, true, nil, cx, cy) end
     end
     nb = cell:getGridSquare(cx, cy + 1, cz)
     if nb ~= nil and HN.dist2(cx, cy + 1, gx, gy) < here then
         local d, k = closedCrossing(cur, nb)
-        if d ~= nil then tryOpen(d, k, body, rec, st, cx, cy + 1, true) end
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx, cy + 1, true, nil, cx, cy) end
     end
     nb = cell:getGridSquare(cx, cy - 1, cz)
     if nb ~= nil and HN.dist2(cx, cy - 1, gx, gy) < here then
         local d, k = closedCrossing(cur, nb)
-        if d ~= nil then tryOpen(d, k, body, rec, st, cx, cy - 1, true) end
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx, cy - 1, true, nil, cx, cy) end
     end
     -- one tile further on the main axis
     local ax, ay = gx - cx, gy - cy
@@ -561,7 +643,7 @@ local function openDoorsAhead(body, rec, st)
         local a = cell:getGridSquare(cx + sx, cy + sy, cz)
         local b = cell:getGridSquare(cx + sx * 2, cy + sy * 2, cz)
         local d, k = closedCrossing(a, b)
-        if d ~= nil then tryOpen(d, k, body, rec, st, cx + sx * 2, cy + sy * 2, false) end
+        if d ~= nil then tryOpen(d, k, body, rec, st, cx + sx * 2, cy + sy * 2, false, nil, cx + sx, cy + sy) end
     end
 end
 
@@ -735,13 +817,20 @@ function Walk.step(body, rec, st)
             if cross ~= nil and (cross.x ~= vx or cross.y ~= vy) then
                 local cell = getCell()
                 local obj, kind = closedCrossing(cell:getGridSquare(vx, vy, vz), cell:getGridSquare(cross.x, cross.y, vz))
-                if obj ~= nil then HN.tryOnce("walk.cross", tryOpen, obj, kind, body, rec, st, cross.x, cross.y, true, cross.smash) end
+                if obj ~= nil then HN.tryOnce("walk.cross", tryOpen, obj, kind, body, rec, st, cross.x, cross.y, true, cross.smash, vx, vy) end
                 -- Through to the far side first: from there the game's next route can't
                 -- turn back toward a barricade (v0.1.7 test: zombie routes go through
                 -- anything a zombie can bang on, so it kept picking the barricade).
                 if obj == nil or st.smash ~= nil or crossingOpen(obj, kind) then
                     rec.viaX, rec.viaY, rec.viaZ = cross.x, cross.y, vz
                     st.farLeg = true
+                else
+                    -- (v0.1.79) it didn't open: turn to another way here and now, not
+                    -- after walking on and getting stuck. Trying a handle is not a
+                    -- failed walk, so it doesn't count against Walk.MAX_PICKS; each
+                    -- door is tried once, so this can't go round in circles.
+                    st.picks = (st.picks or 0) - 1
+                    HN.tryOnce("walk.wayThrough", Walk.pickWayThrough, body, rec, st)
                 end
             elseif st.planned then
                 -- through a planned stop: on to the next one (or the goal, when this
@@ -907,7 +996,7 @@ function Walk.findDoorRoute(x, y, z, radius)
                     if k == 2 then dx, dy = 0, 1 end
                     local b = cell:getGridSquare(sx + dx, sy + dy, z)
                     local door = closedDoorBetween(a, b)
-                    if door ~= nil and routeDoor(door, a, b) then
+                    if door ~= nil and opensNow(door, a, b) then
                         local d2 = HN.dist2(sx, sy, x, y)
                         if bestD2 == nil or d2 < bestD2 then
                             best, bestD2 = door, d2
@@ -992,7 +1081,12 @@ function Walk.findWayThrough(body, rec, st, radius, seen)
                             ok, cost, open = true, Walk.COST_OPEN_DOOR, true
                         elseif kind == "door" then
                             ok, cost = routeDoor(obj, a, b), Walk.COST_DOOR
-                            if not ok then why = "locked or blocked" end
+                            if not ok then why = "blocked" end
+                            if ok then
+                                -- (v0.1.79) only what they found out themselves
+                                local known = Walk.knownShut(rec, sx, sy, sx + dx, sy + dy, z)
+                                if known == 2 or (known == 1 and not bodyIn) then ok, why = false, "found locked earlier" end
+                            end
                         elseif obj:isBarricaded() then
                             ok, why = false, "barricaded"
                         elseif obj:IsOpen() or obj:isDestroyed() then
@@ -1087,10 +1181,17 @@ local function linkCost(l, st, allowSmash)
     if st.bad ~= nil and st.bad[obj] then return nil end
     local cost
     l.live, l.liveKind, l.smash, l.open = obj, kind, false, false
+    l.shutOut = false
     if kind == "door" then
         if obj:IsOpen() then
             cost, l.open = Walk.COST_OPEN_DOOR, true
         elseif routeDoor(obj, a, b) then
+            -- (v0.1.79) a shut door is taken to open, unless this survivor found
+            -- otherwise within the last game hour. shutOut: not from the outside, but
+            -- still from the room side (RouteMap.plan and stepCost read it).
+            local known = Walk.knownShut(st.rec, l.ax, l.ay, l.bx, l.by, l.z)
+            if known == 2 then return nil end
+            if known == 1 then l.shutOut = true end
             cost = Walk.COST_DOOR
         else
             return nil
@@ -1125,6 +1226,19 @@ Walk.plans = 0 -- full plans made this session (v0.1.75: for the tests and the p
 -- (v0.1.76) Are the maps the survivor stands between now the ones the plan was made
 -- on? A map dropped because its building changed, or built again for its age, is a
 -- different table, so an old plan is never followed on a new map.
+-- (v0.1.79) One step of a kept plan as it is now: the link's cost, or nil when it can't
+-- be used, also when it is a door this survivor found locked from the side the step
+-- comes from.
+local function stepCost(s, st, smash)
+    local c = linkCost(s.l, st, smash)
+    if c ~= nil and s.l.shutOut then
+        local near = s.l.a
+        if s.side == 1 then near = s.l.b end
+        if near == "out" then return nil end
+    end
+    return c
+end
+
 local function sameMaps(p, m1, m2)
     if m1 ~= nil and m1 ~= p.m1 and m1 ~= p.m2 then return false end
     if m2 ~= nil and m2 ~= p.m1 and m2 ~= p.m2 then return false end
@@ -1271,6 +1385,7 @@ end
 
 function Walk.planHop(body, rec, st, queue)
     if rec.goalX == nil then return false end
+    st.rec = rec -- (whose memory of locked doors the plan reads; this session only)
     local bsq = body:getCurrentSquare()
     local z = math.floor(body:getZ())
     if bsq == nil or rec.goalZ ~= z then return false end
@@ -1309,13 +1424,13 @@ function Walk.planHop(body, rec, st, queue)
         local ahead = near == startRoom
         for j = p.i, #p.steps do
             if not ahead then break end
-            if linkCost(p.steps[j].l, st, p.smash) == nil then
+            if stepCost(p.steps[j], st, p.smash) == nil then
                 ahead = false
                 HN.log(Store.fullName(rec) .. " finds the " .. p.steps[j].l.kind .. " at " .. p.steps[j].l.ax .. "," .. p.steps[j].l.ay ..
                     " on their way can't be used now, and plans again")
             end
         end
-        if ahead and linkCost(s.l, st, p.smash) ~= nil then
+        if ahead and stepCost(s, st, p.smash) ~= nil then
             l, side, hops = s.l, s.side, #p.steps - p.i + 1
             p.i = p.i + 1
             local stops = " stops"

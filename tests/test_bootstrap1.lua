@@ -757,7 +757,10 @@ do
     H.clear()
     ticks(15)
     H.expect(not df.open and df.locked and H.logged("can't open the door at 22,10: locked"), "a forceLocked door stays locked even from inside")
-    H.expect(HN.Walk.routeDoor(df.obj, square(21, 10), square(22, 10)) == false, "and is never planned through")
+    H.expect(HN.Walk.routeDoor(df.obj, square(21, 10), square(22, 10)) == true, "untried, it still looks like a way through (a lock can't be seen: v0.1.79)")
+    H.expect(HN.Walk.knownShut(rec, 21, 10, 22, 10, 0) == 2 and HN.Walk.knownShut(rec, 22, 10, 21, 10, 0) == 2,
+        "once tried from inside, it is remembered as not opening at all")
+    rec.shut = nil
     dropDoor21()
     rooms[key(20, 10, 0)] = nil; rooms[key(21, 10, 0)] = nil; rooms[key(22, 10, 0)] = nil
 end
@@ -788,7 +791,7 @@ rooms[key(40, 40, 0)] = true; rooms[key(41, 40, 0)] = true
 local intDoor = makeDoor(40, 40, 41, 40, true)
 local extDoor = makeDoor(40, 42, 41, 42, true)
 H.expect(HN.Walk.routeDoor(intDoor.obj, square(40, 40), square(41, 40)) == true, "locked interior door is a usable route")
-H.expect(HN.Walk.routeDoor(extDoor.obj, square(40, 42), square(41, 42)) == false, "locked exterior door is not a route")
+H.expect(HN.Walk.routeDoor(extDoor.obj, square(40, 42), square(41, 42)) == true, "a locked exterior door too, until it is tried (v0.1.79)")
 HN.Walk.setGoal(rec, 17, 10, 0)
 st(body).x, st(body).y = 17.5, 10.5
 ticks(15)
@@ -1447,6 +1450,10 @@ for x = 600, 602 do for y = 600, 605 do
 end end
 local bathBroken = makeWindow(602, 600, 603, 600, true); bathBroken.smashed = true
 local bathDoor = makeDoor(602, 601, 603, 601, true)
+-- (v0.1.79: locks are not read ahead any more. This door is locked for good and she
+-- has tried it already, so she remembers it won't open: the plans below leave it out.)
+bathDoor.props.forceLocked = true
+HN.Walk.remember(recM, 602, 601, 603, 601, 0, true)
 local bathBoard = makeWindow(602, 602, 603, 602, false, false, true)
 local laundryBroken = makeWindow(602, 604, 603, 604, true); laundryBroken.smashed = true
 RM.reset()
@@ -1546,6 +1553,84 @@ H.clear()
 HN.Walk.goPlanned(bM, recM, HN.RT.walkState(id), 600, 600, 0)
 H.expect(not H.logged("plans a way") and recM.viaX == nil, "goal in the same room: nothing to plan")
 unset(602, 600, 603, 600); unset(602, 601, 603, 601); unset(602, 602, 603, 602); unset(602, 604, 603, 604); unset(602, 605, 603, 605)
+-- Locks are found out at the door, and remembered (v0.1.79). Joe: "why did she plan
+-- the west way when she didn't know the door was locked yet?" A house 900..905 x
+-- 900..903, one room. West door locked, east door not. The survivor stands outside to
+-- the west; the goal is inside.
+do
+    local hRooms = {}
+    local hDef = H.java("BuildingDef", { getIDString = function() return "house900" end, getRooms = function() return list(hRooms) end,
+        getX = function() return 900 end, getY = function() return 900 end, getX2 = function() return 906 end, getY2 = function() return 904 end })
+    local hIso = H.java("IsoBuilding", { getDef = function() return hDef end })
+    local hrd, hiso = makeRoomDef(901, "kitchen", 900, 900, 6, 4)
+    hRooms[1] = hrd
+    for x = 900, 905 do for y = 900, 903 do rooms[key(x, y)] = hiso; buildings[key(x, y)] = hIso end end
+    local westD = makeDoor(900, 901, 899, 901, true)
+    local eastD = makeDoor(905, 902, 906, 902, false)
+    local hours0 = worldHours
+    placePlayer(897, 899)
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 896.5, 901.5 -- (moved with the player, so the body stays in range)
+    RM.reset()
+    RM.request(square(901, 901)); ticks(15)
+    recM.shut = nil
+    H.clear()
+    local rattles = count("sound:WoodDoorLocked")
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 902, 901, 0)
+    H.expect(H.logged("plans a way with 1 stop: door 900,901") and recM.viaX == 899 and recM.viaY == 901,
+        "a locked door looks like any other from afar: the nearest door is planned")
+    st(bM).x, st(bM).y = 899.5, 901.5; ticks(15)
+    H.expect(H.logged("can't open the door at 900,901: locked") and count("sound:WoodDoorLocked") == rattles + 1 and not westD.open,
+        "at the door: tried, rattled, still shut")
+    H.expect(H.logged("plans a way with 1 stop: door 905,902") and not H.logged("is stuck") and recM.viaX == 906 and recM.viaY == 902,
+        "and she turns to the other door there and then, without getting stuck first")
+    H.expect(HN.Walk.knownShut(recM, 899, 901, 900, 901, 0) == 1 and type(recM.shut) == "table",
+        "the locked door is remembered in her own record, as locked from outside")
+    for k, v in pairs(recM.shut) do
+        H.expect(type(k) == "number" and type(v) == "number", "the memory is plain numbers (it is saved with her)")
+    end
+    -- a new walk within the hour: no second try at the west door
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 896.5, 901.5
+    H.clear()
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 902, 901, 0)
+    H.expect(H.logged("plans a way with 1 stop: door 905,902") and not H.logged("door 900,901"), "next walk: she goes straight for the door she knows opens")
+    -- somebody else knows nothing about it
+    local other = { goalX = 902, goalY = 901, goalZ = 0 }
+    H.expect(HN.Walk.knownShut(other, 899, 901, 900, 901, 0) == 0, "another survivor has not learned it: each has their own memory")
+    -- from the room side a locked outside door can still be used (a player unlocks it there)
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 902.5, 901.5
+    H.clear()
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 896, 901, 0)
+    H.expect(H.logged("plans a way with 1 stop: door 900,901"), "from inside, the same door is still a way out")
+    st(bM).x, st(bM).y = 900.5, 901.5; ticks(15)
+    H.expect(westD.open and H.logged("opened a door at 899,901"), "and she unlocks and opens it from the room side")
+    -- after a game hour the memory is gone and the door is tried again
+    westD.open, westD.locked = false, true
+    worldHours = hours0 + 1.1
+    H.expect(HN.Walk.knownShut(recM, 899, 901, 900, 901, 0) == 0, "after a game hour it is forgotten")
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 896.5, 901.5
+    H.clear()
+    HN.Walk.go(bM, recM, HN.RT.walkState(id), 902, 901, 0)
+    seconds(2) -- (an hour on, the building's map is read again first)
+    H.expect(H.logged("plans a way with 1 stop: door 900,901"), "so the next walk tries the nearest door again")
+    -- remembering a new door drops the old entries
+    HN.Walk.remember(recM, 899, 901, 900, 901, 0, false)
+    worldHours = hours0 + 3
+    HN.Walk.remember(recM, 10, 10, 11, 10, 0, false)
+    local kept = 0
+    for _ in pairs(recM.shut) do kept = kept + 1 end
+    H.expect(kept == 1, "old memories are dropped when a new one is written (the table stays small)")
+    worldHours = hours0
+    recM.shut = nil
+    unset(900, 901, 899, 901); unset(905, 902, 906, 902)
+    for x = 900, 905 do for y = 900, 903 do rooms[key(x, y)] = nil; buildings[key(x, y)] = nil end end
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 601.5, 602.5
+    placePlayer(601, 601)
+end
 -- Round a building, not through it (v0.1.78). Joe's log: sent to a spot outside on the
 -- far side of the house, a survivor left by the door, was led back in by the game's
 -- route to a locked door facing the goal, and went round and round. A house 800..805 x
@@ -6496,6 +6581,10 @@ local function section32()
     -- no survivor anywhere: one is made 9 to 12 tiles away, on ground you can see
     calls.isCouldSee = 0
     H.clear()
+    -- (the fake dice are a counter shared by the whole file: start this section from a
+    -- fixed count, so a change in an earlier section can't move where the survivor is
+    -- made and turn the noise test's zombies toward them)
+    rnd = 1130
     local said = HN.checkAll()
     local r = HN.Checks.run
     local n0 = HN.Store.count()

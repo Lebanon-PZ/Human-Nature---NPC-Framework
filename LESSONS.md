@@ -2195,3 +2195,36 @@ Four corners. For each: can I walk to it without crossing the house (`hitsBox`),
 **What went wrong.** Standing on a corner, "this corner" and "the next corner" came out as exactly the same distance, the first one found won, and she stopped. A tie in a "best of" loop goes to whoever comes first, so the one you are standing on has to be ruled out by hand.
 
 **Try it.** Send a survivor from one side of a house to the other, both spots outside. The console shows `goes round the building by ...` once or twice, then `arrived`.
+
+## 84. Don't let them know what they can't see (v0.1.79)
+
+**Your question.** "Why did she plan the west way when she didn't know the door was locked yet?"
+
+**The answer.** The plan was cheating. For every door it asked the game "are you locked?" and struck the locked ones off before she had taken a step. Handy for us, but no person can see a lock from across a room.
+
+**What we built.** Planning now only uses what eyes can tell: boards, something in the way, a broken door. Whether a door opens is found out by trying it. If it doesn't, she remembers:
+
+```lua
+function Walk.remember(rec, ax, ay, bx, by, z, forGood)
+    local now = getGameTime():getWorldAgeHours()
+    local m = rec.shut
+    if m == nil then
+        m = {}
+        rec.shut = m
+    end
+    ...
+    m[k] = now
+end
+```
+
+`rec` is that one survivor's save record, so the memory is hers alone and is saved with her. What is stored is tiny: a number that names the door, and the game hour she tried it.
+
+**The idea: store when, not whether.** We don't store "locked = true" and then need something to switch it off later. We store the hour. Reading it is `now - t < 1`: under an hour old, she still believes it; older, it no longer counts. Nothing has to run to make her forget.
+
+**The idea: a number as a name.** A door is named by one number built from its place (`x`, `y`, floor, which edge). Building a text name like `"900,901"` makes a new string every time; a number costs nothing, and the plan asks about every shut door.
+
+**Two kinds of "didn't open".** A locked front door tried from the street only tells her "not from out here": from inside she can unlock it, as you can. A door that won't open even from inside is remembered as "not at all".
+
+**What went wrong.** An unrelated check far down the test file failed. The tests' fake dice are one counter for the whole file, the new code rolled them a different number of times, and a survivor in a later test was made in a different spot. That section now starts its dice from a fixed number. Shared hidden state makes far-apart things break each other.
+
+**Try it.** Lock a house's front door, stand a survivor outside and send them in. They walk to the door, rattle it, and go for another door or a window. Send them again: this time they skip the front door.
