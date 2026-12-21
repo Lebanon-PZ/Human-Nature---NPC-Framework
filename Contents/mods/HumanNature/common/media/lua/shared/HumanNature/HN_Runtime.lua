@@ -97,6 +97,7 @@ local Moods = require "HumanNature/HN_Moods"
 local Needs = require "HumanNature/HN_Needs"
 local Panic = require "HumanNature/HN_Panic"
 local Breath = require "HumanNature/HN_Breath"
+local Health = require "HumanNature/HN_Health" -- (v0.1.127: health and body parts)
 local Voice = require "HumanNature/HN_Voice"
 local Paper = require "HumanNature/HN_Paper" -- (v0.1.107: far survivors on paper)
 local Block = require "HumanNature/HN_Block" -- (v0.1.119: standing survivors block you)
@@ -2177,6 +2178,8 @@ function RT.skillRows(player)
     local about = Traits.describe(rec)
     local needs = HN.tryOnce("needs.describe", Needs.describe, rec)
     if needs ~= nil then about[#about + 1] = needs .. ", " .. Panic.describe(RT.walkState(id)) .. ", " .. Panic.nerveText(rec) .. ", " .. Breath.describe(RT.walkState(id)) end
+    local health = HN.tryOnce("health.describe", Health.describe, rec)
+    if health ~= nil then about[#about + 1] = health end
     return Store.fullName(rec), Skills.rows(rec), about
 end
 
@@ -2426,6 +2429,48 @@ function RT.breathTest(player)
     RT.say(player, lines[#lines])
 end
 
+-- (v0.1.127) Health: the nearest survivor's 17 body parts, to the console.
+function RT.bodyParts(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return nil end
+    local text = HN.tryOnce("health.describe", Health.describe, rec)
+    local rows = HN.tryOnce("health.list", Health.list, rec)
+    if text == nil or rows == nil then return nil end
+    HN.log("body of " .. Store.fullName(rec) .. ": " .. text)
+    for i = 1, #rows do HN.log("  " .. rows[i]) end
+    RT.say(player, Store.fullName(rec) .. ": " .. text .. " (all 17 parts in the console)")
+    return text
+end
+
+-- (v0.1.127) Trip the nearest survivor: the fall, and the game's injury roll.
+function RT.trip(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return nil end
+    local body, st = RT.bodies[rec.id], RT.walkState(rec.id)
+    if body == nil or st == nil then return nil end
+    if st.down ~= nil then
+        RT.say(player, Store.fullName(rec) .. " is down already")
+        return nil
+    end
+    HN.tryOnce("bump.fall", Bump.fall, body, rec, st, "trip", "trips (test window)")
+    local text = Store.fullName(rec) .. " trips. " .. (HN.tryOnce("health.describe", Health.describe, rec) or "")
+    RT.say(player, text)
+    return text
+end
+
+-- (v0.1.127) Health self-test (on command only): see Health.selfTest.
+function RT.healthTest(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local lines = HN.tryOnce("health.selfTest", Health.selfTest, RT.bodies[rec.id], rec, RT.walkState(rec.id))
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- Panic self-test (on command only): see Panic.selfTest.
 function RT.panicTest(player)
     local rec
@@ -2559,6 +2604,12 @@ HN.panicTest = function() RT.panicTest(getSpecificPlayer(0)) end
 -- Exertion); HumanNature.breathTest() runs the breath self-test.
 HN.winded = function() return RT.winded(getSpecificPlayer(0)) end
 HN.breathTest = function() RT.breathTest(getSpecificPlayer(0)) end
+-- (v0.1.127) Health: HumanNature.body() lists the nearest survivor's 17 parts;
+-- HumanNature.trip() trips them (the fall and the injury roll);
+-- HumanNature.healthTest() runs the health self-test.
+HN.body = function() return RT.bodyParts(getSpecificPlayer(0)) end
+HN.trip = function() return RT.trip(getSpecificPlayer(0)) end
+HN.healthTest = function() RT.healthTest(getSpecificPlayer(0)) end
 -- HumanNature.whoTest(): draws 100 scratch people and checks each set of traits.
 HN.whoTest = function() RT.whoTest(getSpecificPlayer(0)) end
 HN.voiceTest = function() RT.voiceTest(getSpecificPlayer(0)) end

@@ -92,6 +92,7 @@ local Skills = require "HumanNature/HN_Skills"
 local Traits = require "HumanNature/HN_Traits"
 local Walk = require "HumanNature/HN_Walk"
 local Flee = require "HumanNature/HN_Flee"
+local Health = require "HumanNature/HN_Health" -- (v0.1.127: a trip can hurt)
 
 local Bump = {}
 HN.Bump = Bump
@@ -177,6 +178,14 @@ function Bump.fall(body, rec, st, how, why)
     if how == "wall" then setOnly(body, "HNWall") else setOnly(body, "HNTrip") end
     busy[rec.id] = true
     HN.log(name(rec) .. " " .. why)
+    -- (v0.1.127) a trip can hurt, as a player's does (HN_Health: a scratch, or a deep
+    -- wound on a part already scratched). A wall doesn't, as for a player.
+    if how ~= "wall" then
+        local i, kind = HN.tryOnce("bump.hurt", Health.fall, rec)
+        if i ~= nil then
+            HN.log(name(rec) .. " hurts their " .. Health.PARTS[i].name .. " in the fall: " .. (kind == "dw" and "a deep wound" or "a scratch"))
+        end
+    end
 end
 
 -- A shoulder check: side = "left" or "right".

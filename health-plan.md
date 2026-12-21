@@ -41,7 +41,7 @@ Joe's call (2026-12-21): "lets do health, and body parts now". Before combat, su
 
 ## Stages
 
-1. **Parts and overall health (this build).** All 17 parts with the game's weights; per part its health and its wounds; overall health from the game's sum; saved with the survivor. Shown in the test window and the console. Trips hurt as a player's do (scratch, or a deep wound on a scratched part). Call rate: only when someone is hurt or something asks; nothing on a timer.
+1. **Parts and overall health (built in v0.1.127).** All 17 parts with the game's weights; per part its health and its wounds; overall health from the game's sum; saved with the survivor. Shown in the test window and the console. Trips hurt as a player's do (scratch, or a deep wound on a scratched part). Call rate: only when someone is hurt or something asks; nothing on a timer.
 2. **Wounds over time.** Open wounds take part health while open (the game's amounts), heal when their time runs out, and deep wounds bleed. Worked out from time gone by, as above. Pain from wounds (the part's pain weight).
 3. **Zombie attacks.** A zombie's hit lands on a part (the game's chances by part), and becomes a scratch, a cut or a bite. Infection with the zombie virus, and dying of it.
 4. **Dying of wounds.** Overall health at 0: the survivor dies, and the body becomes a corpse.

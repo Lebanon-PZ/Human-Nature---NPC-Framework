@@ -201,7 +201,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 52, "52 buttons (" .. rows .. ")")
+H.expect(rows == 55, "55 buttons (v0.1.127: three for health) (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end

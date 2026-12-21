@@ -3318,3 +3318,29 @@ return fx * (ox - x) + fy * (oy - y) < 0   -- below zero: you came from behind
 For the game's own bump, the game already sets `FromBehind`. Our "behind" rule has priority 41, so it beats the front rule (40) only when that flag is on.
 
 **Try it.** Jog into a survivor from the front, then from behind. You should see a flinch each time, a different one from behind, and no jogging legs.
+
+## 132. Health and body parts, kept on the record (v0.1.127)
+
+**What we built.** Every survivor now has the player's 17 body parts and the player's overall health. A running trip can hurt them the way it hurts you: most trips do nothing, sometimes an arm or leg gets a scratch, and a part that is already scratched gets a deep wound. The test window shows their health, a button lists all 17 parts in the console, another trips them, and a self-test checks the sums.
+
+**What the game gives us.** Nothing, for our bodies. In the game's code, a character gets the full body-part system only if it is a player (or an animal). Our survivors are zombie bodies, so they get a single health number and no parts. So we keep our own copy, using the game's numbers: each part's weights, the sum for overall health, and the rules for trips and healing times.
+
+**The Lua idea: a sparse table.** A table only holds what you put in it. So we write down only the parts that are hurt:
+
+```lua
+rec.hp = { [12] = { sc = { at = 600, t = 9.5 } } }   -- left thigh: a scratch
+```
+
+A survivor with nothing wrong has no `rec.hp` at all. When we ask about a part that isn't there, we hand back an empty table:
+
+```lua
+return hp ~= nil and hp[i] or EMPTY
+```
+
+All 17 parts can always be asked about, but a crowd of healthy people costs nothing to save.
+
+**The game's sum.** Overall health = 100 minus, for each part, (100 - that part's health) x that part's weight. The neck weighs 0.7 and a hand 0.1, so a neck at half health costs 35 points and a hand at half health costs 5.
+
+**What went wrong.** Two of my test numbers were wrong. I added the 17 weights in my head and got 5.1; the right total is 5.05. And with every dice roll at 0, I expected a trip to hurt a hand, but the game's own order rolls "legs instead?" with that same 0, so it was the left thigh. The tests caught both. The code was right; my expectations weren't.
+
+**Try it.** In the test window, press "Trip them" a few times, then "Body parts (console)". About one trip in four leaves a scratch, and a second one on the same part turns it into a deep wound.

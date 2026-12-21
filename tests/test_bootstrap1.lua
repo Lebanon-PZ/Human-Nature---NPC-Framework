@@ -610,6 +610,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Paper"] = nil -- (v0.1.107: life on paper)
     package.loaded["HumanNature/HN_Block"] = nil -- (v0.1.119: standing survivors block you)
     package.loaded["HumanNature/HN_Bump"] = nil -- (v0.1.120: running into people and walls)
+    package.loaded["HumanNature/HN_Health"] = nil -- (v0.1.127: health and body parts)
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     fire("OnInitGlobalModData", false)
@@ -6905,8 +6906,9 @@ local function section27()
     H.expect(sp ~= nil and sp.prof ~= nil and sp.pe ~= nil, "who: a spawned survivor is a person")
     seconds(2)
     local nm, rows, about = HN.RT.skillRows(player)
-    H.expect(about ~= nil and #about == 5 and string.find(about[1], "^Profession: ") and string.find(about[3], "^Points: ")
+    H.expect(about ~= nil and #about == 6 and string.find(about[1], "^Profession: ") and string.find(about[3], "^Points: ")
         and string.find(about[4], "^Personality: nerve %d+") and string.find(about[5], "^Hunger %d+"), "who: the test window gets who they are (and, v0.1.68, their hunger, thirst and tiredness)")
+    H.expect(about ~= nil and about[6] == "Health 100, no injuries", "(v0.1.127) and their health, under the needs (" .. tostring(about and about[6]) .. ")")
     H.clear()
     HN.skills()
     H.expect(H.logged("  Profession: ") and H.logged("  Traits: "), "who: the console list starts with who they are")
@@ -7697,7 +7699,7 @@ local function section33()
     H.expect(H.logged("no need called tiredness") and not HN.disabled["needs.raise"], "a wrong name from the console: said, and the buttons stay on")
     -- the window's about lines
     local _, _, about = HN.RT.skillRows(getSpecificPlayer(0))
-    H.expect(about ~= nil and string.find(about[#about], "Hunger ", 1, true) == 1, "the window shows the three numbers under who they are")
+    H.expect(about ~= nil and string.find(about[#about - 1], "Hunger ", 1, true) == 1, "the window shows the three numbers under who they are")
     -- with no body, far away: still rising, worked out from the time
     local id = rec.id
     HN.RT.parkBody = HN.RT.parkBody
@@ -7854,7 +7856,7 @@ local function section34()
     HN.frighten()
     H.expect(HN.RT.walkState(rec.id).panic == 65 and H.logged("panic 65 %(Frightened%)"), "'Frighten': panic 65, Frightened")
     local _, _, about = HN.RT.skillRows(getSpecificPlayer(0))
-    H.expect(about ~= nil and string.find(about[#about], ", panic %d+") ~= nil, "the window shows it after the needs")
+    H.expect(about ~= nil and string.find(about[#about - 1], ", panic %d+") ~= nil, "the window shows it after the needs")
     H.clear()
     HN.panicTest()
     H.expect(H.logged("PANIC TEST: 7 of 7 OK"), "panic self-test: 7 of 7 OK")
@@ -8000,8 +8002,8 @@ local function section35()
     HN.winded()
     H.expect(near(s.breath, 0.2) and H.logged("breath 20 %(Excessive Exertion%)"), "'Wind them': breath 20, Excessive Exertion")
     local _, _, about = HN.RT.skillRows(getSpecificPlayer(0))
-    H.expect(about ~= nil and string.find(about[#about], ", breath 20 %(Excessive Exertion%)$") ~= nil, "the window shows breath after panic")
-    H.expect(about ~= nil and string.find(about[#about], ", nerve %d+ %(panics x[%d%.]+%), breath") ~= nil, "and each survivor's nerve, so people can be told apart at a glance (v0.1.81)")
+    H.expect(about ~= nil and string.find(about[#about - 1], ", breath 20 %(Excessive Exertion%)$") ~= nil, "the window shows breath after panic")
+    H.expect(about ~= nil and string.find(about[#about - 1], ", nerve %d+ %(panics x[%d%.]+%), breath") ~= nil, "and each survivor's nerve, so people can be told apart at a glance (v0.1.81)")
     -- the self-test
     H.clear()
     HN.breathTest()
@@ -12301,6 +12303,138 @@ local function section58()
 end
 local ok58, err58 = pcall(section58)
 H.expect(ok58, "section 58 ran to the end (" .. tostring(err58) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 59. Health and body parts (v0.1.127, Joe: "lets do health, and body parts now";
+-- health-plan.md stage 1). The player's 17 parts, the player's overall health, saved
+-- with the survivor; a trip can hurt, as a player's does.
+---------------------------------------------------------------------------
+;(function()
+local function section59()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(9720.5, 9720.5)
+    HN = startSession()
+    local Hl = HN.Health
+    H.expect(Hl ~= nil and Hl.N == 17, "the health module is loaded, with 17 parts")
+    if Hl == nil then return end
+    -- the parts, in the game's order, with the game's weights
+    H.expect(Hl.PARTS[1].id == "Hand_L" and Hl.PARTS[9].id == "Head" and Hl.PARTS[10].dmg == 0.7 and Hl.PARTS[17].id == "Foot_R"
+        and Hl.PARTS[8].bleed == 0.9 and Hl.PARTS[3].pain == 0.6, "the game's order and weights (hand 0.1, neck 0.7 ...)")
+    -- the game's sum
+    local c = { id = "h1" }
+    H.expect(Hl.overall(c) == 100 and c.hp == nil, "unhurt: 100, and nothing written down")
+    Hl.setPartHealth(c, 10, 50)
+    H.expect(math.abs(Hl.overall(c) - 65) < 0.001, "a neck at 50: overall 65 (the game's damage weight 0.7)")
+    Hl.setPartHealth(c, 1, 50)
+    H.expect(math.abs(Hl.overall(c) - 60) < 0.001, "and a hand at 50 as well: 60 (weight 0.1)")
+    Hl.setPartHealth(c, 10, 100)
+    Hl.setPartHealth(c, 1, 120)
+    H.expect(c.hp == nil and Hl.overall(c) == 100, "healed: written down no more (only hurt parts are kept)")
+    for i = 1, Hl.N do Hl.setPartHealth(c, i, -5) end
+    H.expect(Hl.overall(c) == 0 and Hl.partHealth(c, 4) == 0, "never below 0")
+    -- a trip: the game's fallenOnKnees
+    local function seq(list, seen)
+        local k = 0
+        return function(m) k = k + 1; if seen then seen[k] = m end; local v = list[k] or 0; if v >= m then v = m - 1 end; return v end
+    end
+    local t = { id = "h2" }
+    local seen = {}
+    local i, kind = Hl.fall(t, 600, seq({ 2, 1, 0, 0 }, seen))
+    H.expect(i == 3 and kind == "sc" and Hl.has(t, 3, "sc") and t.hp[3].sc.at == 600, "a trip: a scratch on an arm part (here the left forearm)")
+    H.expect(seen[1] == 6 and seen[2] == 2 and seen[3] == 4, "the game's rolls: one of 6 arm parts, half the time legs, then 1 in 4 + Nimble (" ..
+        tostring(seen[1]) .. ", " .. tostring(seen[2]) .. ", " .. tostring(seen[3]) .. ")")
+    local j, kind2 = Hl.fall(t, 600, seq({ 2, 1, 0, 0 }))
+    H.expect(j == 3 and kind2 == "dw" and Hl.has(t, 3, "sc") and Hl.has(t, 3, "dw"), "a trip on a part already scratched: a deep wound")
+    local l = Hl.fall(t, 600, seq({ 0, 0, 5, 0 }))
+    H.expect(l == 17, "half the time a leg part (here the right foot)")
+    H.expect(Hl.fall(t, 600, seq({ 0, 1, 1 })) == nil, "most trips hurt nothing (3 in 4)")
+    local realLevel = HN.Skills.level
+    HN.Skills.level = function(r, id) if id == "Nimble" then return 6 end return 0 end
+    local seen2 = {}
+    Hl.fall({ id = "h3" }, 600, seq({ 0, 1, 5 }, seen2))
+    HN.Skills.level = realLevel
+    H.expect(seen2[3] == 10, "Nimble 6: 1 in 10 (" .. tostring(seen2[3]) .. ")")
+    H.expect(Hl.overall(t) == 100, "a fresh wound takes no health at once (it does over time: stage 2)")
+    -- healing times, traits and the world's Injury Severity
+    local realHas = HN.Traits.has
+    local tr = nil
+    HN.Traits.has = function(r, id) return id == tr end
+    local function hours(trait, r) tr = trait; local v = Hl.healHours({ id = "h4" }, "sc", r); tr = nil; return v end
+    local lo, hi = function() return 0 end, function(m) return m end
+    H.expect(hours(nil, lo) == 7 and hours(nil, hi) == 15, "a scratch heals in 7 to 15 game hours")
+    H.expect(hours("base:fasthealer", lo) == 4 and hours("base:slowhealer", hi) == 25, "Fast Healer 4 to 10, Slow Healer 15 to 25")
+    tr = nil
+    H.expect(Hl.healHours({ id = "h5" }, "dw", lo) == 15, "a deep wound: 15 to 20")
+    HN.Traits.has = realHas
+    local realSV = SandboxVars
+    SandboxVars = { InjurySeverity = 3 }
+    H.expect(hours(nil, lo) == 10.5, "Injury Severity high: x1.5")
+    SandboxVars = { InjurySeverity = 1 }
+    H.expect(hours(nil, lo) == 3.5, "low: x0.5")
+    SandboxVars = realSV
+    -- in words
+    local w = { id = "h6" }
+    Hl.wound(w, 4, "sc", 0, lo)
+    Hl.setPartHealth(w, 4, 90)
+    H.expect(Hl.describe(w, 60) == "Health 98; right forearm 90: scratch (heals in 6 h)", "in words: " .. Hl.describe(w, 60))
+    H.expect(Hl.describe({ id = "h7" }) == "Health 100, no injuries", "unhurt, in words")
+    local rows = Hl.list(w, 60)
+    H.expect(#rows == 17 and rows[1] == "left hand 100" and rows[4] == "right forearm 90: scratch (heals in 6 h)", "all 17 parts, one line each")
+
+    -- a survivor: tripped, hurt, saved and loaded
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 9721, 9720, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    local who = HN.Store.fullName(rec)
+    local stt = HN.RT.walkState(rec.id)
+    local realRand = ZombRand
+    ZombRand = function(n) return 0 end
+    H.clear()
+    HN.Bump.fall(body, rec, stt, "trip", "trips")
+    H.expect(H.logged(who .. " hurts their left thigh in the fall: a scratch") and Hl.has(rec, 12, "sc"), "a survivor's trip can hurt them, as a player's (every roll 0: a leg, the left thigh)")
+    stt.down = nil
+    H.clear()
+    HN.Bump.fall(body, rec, stt, "wall", "sprints into a wall and falls")
+    H.expect(not H.logged("in the fall") and not Hl.has(rec, 12, "dw"), "a wall doesn't hurt (as for a player)")
+    stt.down = nil
+    ZombRand = function(n) return n - 1 end
+    H.clear()
+    HN.Bump.fall(body, rec, stt, "trip", "trips")
+    H.expect(not H.logged("in the fall"), "a lucky trip: no harm")
+    stt.down = nil
+    ZombRand = realRand
+    Hl.setPartHealth(rec, 9, 80)
+    local before = Hl.describe(rec)
+    -- the test window and the console
+    local _, _, about = HN.RT.skillRows(player)
+    H.expect(about ~= nil and about[#about] == before, "the test window shows their health (" .. tostring(about and about[#about]) .. ")")
+    H.clear()
+    HN.body()
+    H.expect(H.logged("body of " .. who .. ": Health 88") and H.logged("  head 80") and H.logged("  left thigh 100: scratch"), "the console lists all 17 parts")
+    H.clear()
+    HN.healthTest()
+    H.expect(H.logged("HEALTH TEST: 8 of 8 OK"), "the health self-test passes")
+    H.expect(not H.logged("health test %d+ FAIL") and not H.logged("ERROR"), "(no FAIL or ERROR line)")
+    -- save and reload: the same health
+    fire("OnSave")
+    disk = serialize(live)
+    live = serialize(disk)
+    H.clear()
+    HN = startSession()
+    local back = HN.Store.get(rec.id)
+    H.expect(back ~= nil and HN.Health.describe(back) == before and back.hp[12].sc ~= nil and back.hp[9].h == 80,
+        "saved and loaded: the same health and wounds (" .. tostring(back and HN.Health.describe(back)) .. ")")
+    H.expect(not H.logged("health.") and not H.logged("bump.hurt failed"), "nothing failed")
+    HN.removeAll()
+end
+local ok59, err59 = pcall(section59)
+H.expect(ok59, "section 59 ran to the end (" .. tostring(err59) .. ")")
 end)()
 
 H.done()
