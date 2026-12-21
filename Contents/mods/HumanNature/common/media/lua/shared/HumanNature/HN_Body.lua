@@ -60,6 +60,10 @@ Body.VOICE = "HumanNature"   -- a voice prefix with no sounds behind it
 Body.RUN_VAR = "HNRun"       -- true = the run animation (HN_HumanRun.xml)
 Body.SNEAK_VAR = "HNSneak"   -- true = the creeping walk (HN_HumanSneak.xml)
 Body.SPRINT_VAR = "HNSprint" -- with HNRun: the sprint animation (HN_HumanSprint.xml)
+Body.BACK_VAR = "HNBack"     -- "1h" / "2h" = walking backwards with the weapon up (HN_HumanBack1H.xml, ...2H.xml); "" = not
+Body.BACK_PLAYED_VAR = "HNBackPlayed" -- set by those rules half way through, so a test can tell the move played
+Body.AIM_VAR = "HNAim"       -- "1h" / "2h" = standing with the weapon up (HN_HumanAim1H.xml, ...2H.xml); "" = not
+Body.AIM_PLAYED_VAR = "HNAimPlayed"
 
 -- Mute the zombie voice. Call after anything that calls setFemaleEtc (dressing does).
 function Body.silence(body)
@@ -83,6 +87,21 @@ function Body.setPace(body, pace)
     body:setVariable(Body.SPRINT_VAR, pace >= 2)
     -- running or sprinting is never quiet: the creep rule must not tie with the run rule
     if pace >= 1 then body:setVariable(Body.SNEAK_VAR, false) end
+end
+
+-- (v0.2.15, combat-plan.md piece 11, stage P0) Walking backwards with the weapon up:
+-- kind = "1h" or "2h", or nil to stop. While the rule plays, the game's own "walking
+-- backwards" flag is on and the game's path walker faces the body away from its next
+-- step: an ordinary walk order to a spot behind them is then a walk backwards. At a
+-- walk only (the run rules sit under it). 1 engine call, only when it changes.
+-- Whoever sets it must clear it: a body left with it set walks everywhere backwards.
+function Body.setBack(body, kind)
+    body:setVariable(Body.BACK_VAR, kind or "")
+end
+
+-- (v0.2.15) Standing with the weapon up: kind = "1h" or "2h", or nil to stop.
+function Body.setAim(body, kind)
+    body:setVariable(Body.AIM_VAR, kind or "")
 end
 
 -- Creeping (v0.1.52): the quiet walk a survivor uses to get away from a sound or past

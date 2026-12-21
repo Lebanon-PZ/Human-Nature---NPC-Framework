@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.15, combat-plan.md piece 11, stage P0): walking backwards with the weapon up, two-handed, with
+     the player's own backwards aiming walk (Bob_WalkBwdAimBat, speed 0.8, as in the player's strafe rules). Plays while the body
+     has HumanNature set, HNBack is "2h" and it is moving (walking state). Condition priority 25 puts it above our walk,
+     run and creep rules (20) and under the swing rules (30), so a swing plays over it. For as long as it plays it sets
+     the game's own "walking backwards" flag (the player's drag-a-body-backwards walk does the same), which makes the
+     game's path walker turn the body to face away from its next step instead of toward it: no Lua turns the body.
+     Half way through it sets HNBackPlayed, so the Backstep test can say the move played. Footsteps as in our walk. -->
+<animNode>
+	<m_Name>HN_HumanBack2H</m_Name>
+	<m_AnimName>Bob_WalkBwdAimBat</m_AnimName>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>25</m_ConditionPriority>
+	<m_Conditions x_name="796dd7a4-ddff-4cd8-b2ae-46200b6ed998">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="de4c4b40-0ac4-45e7-93ea-e6b3a109a2b7">
+		<m_Name>HNBack</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>2h</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="5648df62-5482-480f-9f3c-827eb6ce0ada">
+		<m_Name>bMoving</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="FlagWhileAlive(isAnimatingBackwards)">
+		<m_EventName>FlagWhileAlive</m_EventName>
+		<m_Time>Start</m_Time>
+		<m_ParameterValue>isAnimatingBackwards</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="32ee231c-a85c-47b6-8352-3817a1d832c3">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.50</m_TimePc>
+		<m_ParameterValue>HNBackPlayed=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="b495aa40-00de-4018-8441-69ec4fae57d6">
+		<m_EventName>PlaySound</m_EventName>
+		<m_TimePc>0.2</m_TimePc>
+		<m_ParameterValue>HumanFootstepsCombined</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="e7e9498b-46a1-43b3-98f4-d30501a317c3">
+		<m_EventName>PlaySound</m_EventName>
+		<m_TimePc>0.65</m_TimePc>
+		<m_ParameterValue>HumanFootstepsCombined</m_ParameterValue>
+	</m_Events>
+</animNode>

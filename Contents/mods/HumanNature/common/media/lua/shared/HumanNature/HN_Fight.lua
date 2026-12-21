@@ -446,6 +446,14 @@ function Fight.guardEquip()
     return true
 end
 
+-- (v0.2.15) Which stance and backwards walk goes with what is in their hand: "2h" for
+-- a two-handed, heavy or spear weapon, "1h" for anything else and for empty hands.
+-- (Spears and heavy weapons have clips of their own in the game: stage P2.) h = Fight.weapon().
+function Fight.stance(h)
+    if h ~= nil and (h.two or h.kind == "2handed" or h.kind == "heavy" or h.kind == "spear") then return "2h" end
+    return "1h"
+end
+
 -- Put the best weapon they carry in their hand (or empty their hands). Once a game
 -- second per survivor: two compares unless what they carry changed.
 function Fight.arm(body, rec)

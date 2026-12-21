@@ -1503,6 +1503,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
+        or more.bstep ~= nil
 end
 
 local function hideEnd(h, text)
@@ -2792,6 +2793,166 @@ end
 
 function RT.standTest(player) standStart(player, false) end
 function RT.crowdTest(player) standStart(player, true) end
+
+-- Backstep test (v0.2.15, combat-plan.md piece 11, stage P0; one press): the proof the
+-- fighting walk rests on, and nothing else. The survivor nearest the player must stand
+-- with nothing to do, with RT.BSTEP_DIST free tiles straight behind them. They are told
+-- to walk to the spot behind them with the walking-backwards rule switched on.
+--  * BACKSTEP TEST PASS: they covered the ground and never turned round to face the way
+--    they were going. It prints tiles a second, how many looks found the game's own
+--    walking-backwards flag on, and whether the move played.
+--  * FAIL: they turned round (the flag and the move say which part let go), or did not
+--    cover the ground. NOT RUN: busy, no free ground behind, or a zombie cut in.
+-- Then they stand with the weapon up for RT.BSTEP_AIM_S s (handed a bat if unarmed):
+-- STANCE PASS when the aiming stance's own marker was set.
+-- The chased half of this test (a zombie set after them first) is not built yet: it
+-- leans on seating a zombie, which the Stand test has still to prove.
+-- Call rate: on command only; one look every 1/4 s for at most RT.BSTEP_S s, then one more.
+RT.BSTEP_DIST = 3
+RT.BSTEP_S = 12
+RT.BSTEP_AIM_S = 1.5
+RT.BSTEP_MIN = 2          -- tiles: less than this is "did not cover the ground"
+RT.BSTEP_FACING = 0.5     -- facing still within 60 degrees of where they faced at the start
+
+local function bstepFacing(body)
+    local x, y = body:getX(), body:getY()
+    local fx, fy = body:getDotWithForwardDirection(x + 1, y), body:getDotWithForwardDirection(x, y + 1)
+    local len = math.sqrt(fx * fx + fy * fy)
+    if len < 0.01 then return 0, 0 end
+    return fx / len, fy / len
+end
+
+local function bstepClear(c)
+    local body = RT.bodies[c.id]
+    if body ~= nil and body:getCurrentSquare() ~= nil then
+        HN.tryOnce("rt.bstepClear", function()
+            Body.setBack(body, nil)
+            Body.setAim(body, nil)
+        end)
+    end
+    more.bstep = nil
+end
+
+local function bstepStep()
+    local c = more.bstep
+    if c == nil then return end
+    local body, rec = RT.bodies[c.id], Store.get(c.id)
+    if body == nil or rec == nil then
+        more.bstep = nil
+        RT.say(c.player, "BACKSTEP TEST NOT RUN: " .. c.name .. " went away")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local t = (getTimestampMs() - c.start) / 1000
+    if c.phase == "walk" then
+        if st.fleeing then
+            bstepClear(c)
+            RT.say(c.player, "BACKSTEP TEST NOT RUN: a zombie cut in and " .. c.name .. " left. Press again somewhere quiet")
+            return
+        end
+        local moved = math.sqrt(HN.dist2(body:getX(), body:getY(), c.x, c.y))
+        if moved > 0.3 then -- under way
+            local fx, fy = bstepFacing(body)
+            local dot = fx * c.fx + fy * c.fy -- 1 = still facing as at the start
+            c.looks = c.looks + 1
+            if c.worst == nil or dot < c.worst then c.worst = dot end
+            if HN.tryOnce("rt.bstepFlag", function() return body:isAnimatingBackwards() end) == true then c.flag = c.flag + 1 end
+            if c.t0 == nil then c.t0, c.m0 = t, moved end
+            c.t1, c.m1 = t, moved
+        end
+        if body:getVariableBoolean(Body.BACK_PLAYED_VAR) == true then c.played = true end
+        if rec.goalX ~= nil and t < RT.BSTEP_S then
+            RT.after(0.25, bstepStep)
+            return
+        end
+        -- the walk is over: now the stance
+        c.moved, c.walkT = moved, t
+        Body.setBack(body, nil)
+        if rec.goalX ~= nil then -- (out of time: stop where they are, as a fall does)
+            rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+            HN.tryOnce("rt.bstepHalt", function()
+                body:getPathFindBehavior2():cancel()
+                body:setVariable("bPathfind", false)
+                body:setMoving(false)
+            end)
+        end
+        body:setVariable(Body.AIM_PLAYED_VAR, false)
+        Body.setAim(body, c.kind)
+        c.phase = "aim"
+        RT.after(RT.BSTEP_AIM_S, bstepStep)
+        return
+    end
+    local aimed = body:getVariableBoolean(Body.AIM_PLAYED_VAR) == true
+    bstepClear(c)
+    local speed = "no pace measured"
+    if c.t0 ~= nil and c.t1 > c.t0 then speed = HN.round((c.m1 - c.m0) / (c.t1 - c.t0) * 100) / 100 .. " tiles a second" end
+    local detail = "(the game's walking-backwards flag: on in " .. c.flag .. " of " .. c.looks .. " looks; the move played: " ..
+        tostring(c.played == true) .. ")"
+    local tiles = HN.round(c.moved * 10) / 10
+    local walk
+    if c.moved < RT.BSTEP_MIN then
+        walk = "BACKSTEP TEST FAIL: " .. c.name .. " covered only " .. tiles .. " of " .. RT.BSTEP_DIST .. " tiles in " .. HN.round(c.walkT) .. " s " .. detail
+    elseif c.worst == nil or c.worst < RT.BSTEP_FACING then
+        local how = "turned round to face the way they were going"
+        if c.worst ~= nil and c.worst >= 0 then how = "turned side-on" end
+        walk = "BACKSTEP TEST FAIL: " .. c.name .. " walked " .. tiles .. " tiles but " .. how .. " " .. detail
+    else
+        walk = "BACKSTEP TEST PASS: " .. c.name .. " walked " .. tiles .. " tiles backwards (" .. speed .. ") and never turned round " .. detail
+    end
+    local stance = "STANCE FAIL: the aiming stance did not play in " .. RT.BSTEP_AIM_S .. " s"
+    if aimed then stance = "STANCE PASS: the aiming stance played" end
+    RT.say(c.player, stance)
+    RT.say(c.player, walk)
+end
+
+function RT.backstepTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Backstep test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Backstep test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.goal ~= nil or st.asleep or st.treat ~= nil or st.fleeing or st.down ~= nil or st.swinging or Goals.busy(st) then
+        RT.say(player, "Backstep test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local fx, fy = bstepFacing(body)
+    if fx == 0 and fy == 0 then fx, fy = 0, 1 end
+    for i = 1, RT.BSTEP_DIST do
+        local sq = getCell():getGridSquare(math.floor(bx - fx * i), math.floor(by - fy * i), bz)
+        if sq == nil or not sq:isFree(false) then
+            RT.say(player, "Backstep test NOT RUN: no " .. RT.BSTEP_DIST .. " free tiles straight behind " .. name .. ". Turn their back to open ground first")
+            return
+        end
+    end
+    if Fight.weapon(id, body) == nil then
+        HN.tryOnce("rt.bstepBat", function()
+            Carry.put(rec, Carry.read(instanceItem(RT.WEAPON_ITEM)))
+            Fight.arm(body, rec)
+        end)
+        if Fight.weapon(id, body) ~= nil then HN.log("BACKSTEP TEST: " .. name .. " had no weapon and was handed a baseball bat") end
+    end
+    local kind = Fight.stance(Fight.weapon(id, body))
+    Body.setPace(body, 0)
+    Body.setQuiet(body, false)
+    body:setVariable(Body.BACK_PLAYED_VAR, false)
+    Body.setBack(body, kind)
+    Walk.go(body, rec, st, bx - fx * RT.BSTEP_DIST, by - fy * RT.BSTEP_DIST, bz, nil, nil, "backstep test")
+    more.bstep = { id = id, name = name, player = player, start = getTimestampMs(), phase = "walk", kind = kind,
+        x = bx, y = by, fx = fx, fy = fy, looks = 0, flag = 0 }
+    RT.say(player, "Backstep test: " .. name .. " walks " .. RT.BSTEP_DIST .. " tiles backwards; the answer comes in under " .. (RT.BSTEP_S + 2) .. " s")
+    RT.after(0.25, bstepStep)
+end
 
 -- Carry test (v0.2.4, combat-plan.md stage 3; one press). The survivor nearest the
 -- player must stand with nothing to do. A hammer is put on the floor RT.CARRY_DIST
@@ -4113,6 +4274,7 @@ HN.standTest = function() RT.standTest(getSpecificPlayer(0)) end
 HN.crowdTest = function() RT.crowdTest(getSpecificPlayer(0)) end
 HN.alarmTest = function() RT.alarmTest(getSpecificPlayer(0)) end
 HN.pressureTest = function() RT.pressureTest(getSpecificPlayer(0)) end
+HN.backstepTest = function() RT.backstepTest(getSpecificPlayer(0)) end
 HN.carryList = function() RT.carryList(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.

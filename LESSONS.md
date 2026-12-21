@@ -4156,3 +4156,35 @@ The fight code just says `HN.news(rec, st, "bitten")` at the one place a bite la
 **What went wrong.** Three things, all in my own checks. First, the new dice rolls shifted the test world's run of random numbers, and an old check that assumed "no hit has ever happened" started failing, because in an earlier scene a survivor now happened to shove a zombie. The check was fixed to count from where it starts. Second, the test file hit Lua's limit of 200 local names in one chunk when I added two more, so the new helper lives on a table instead. Third, I parked my changes for a moment with a git stash and it came back with Windows line endings on files that had not had them; I put them back as they were.
 
 **Try it.** K, Fighting page, "Pressure test". The console prints ten sums, then the nearest survivor's own three numbers and what 1, 3 and 5 zombies close would do to them. Press it next to two different survivors and compare. "Show them" (Skills page) has a new last line with the same numbers.
+
+## 159. A proof before a feature: walking backwards (v0.2.15)
+
+**What we built.** Not a feature yet: a question put to the game. The fighting walk you asked for needs a survivor to walk backwards facing the zombie. The game has a switch for that, and the player's own "drag a body backwards" walk uses it. Nobody knows whether it works on a zombie body, which is what our survivors are. So this build adds four small animation rules and one button, "Backstep test", and nothing in play uses them.
+
+**The idea: let an animation rule flip the game's own switch.** The rule file says, in effect, "while this clip plays, the character is walking backwards":
+
+```xml
+<m_Events x_name="FlagWhileAlive(isAnimatingBackwards)">
+	<m_EventName>FlagWhileAlive</m_EventName>
+	<m_Time>Start</m_Time>
+	<m_ParameterValue>isAnimatingBackwards</m_ParameterValue>
+</m_Events>
+```
+
+With that flag on, the game's own path walker turns the body to face away from its next step. So an ordinary "walk to that spot behind you" order becomes a backwards walk, and no Lua has to turn the body every frame. On the Lua side the whole thing is one variable on the body:
+
+```lua
+function Body.setBack(body, kind)
+    body:setVariable(Body.BACK_VAR, kind or "")
+end
+```
+
+`kind or ""` means "if nothing was given, use the empty word". The rules only match `"1h"` or `"2h"`, so the empty word switches both off.
+
+**Why a proof first.** Reading the game's code showed the switch and the place that reads it, but also a second place that turns a body toward its step, behind a condition that could not be read. Code reading cannot settle it; only your game can. Building the whole fighting walk on top and then finding it turns people round would waste days. The Hit test at the start of 0.2 was the same move.
+
+**A test that says which part broke.** The test looks four times a second while they walk and keeps three things: the worst their facing got, how many looks found the game's flag on, and whether the clip's own marker was set. So a FAIL reads like a diagnosis: "flag on in 0 of 12 looks" means the rule never took; "on in 12 of 12 but turned round" means the game's second turn won.
+
+**What went wrong.** I named the new test's settings `RT.BACK_S` and `RT.BACK_DIST`, and an older test (the "come back" test) already had `RT.BACK_S = 80`. In Lua, setting a table field twice is not an error: the later line silently wins. The new test announced "the answer comes in under 82 s", which is how I saw it. The new ones are now `RT.BSTEP_...`. When adding a setting to a shared table, search for the name first.
+
+**Try it.** K, Fighting page. Stand a survivor somewhere open with at least three free tiles behind them, press "Backstep test", and watch: do they walk backwards, and do they then stand with the bat up? Two lines come back, one for the walk and one for the stance.

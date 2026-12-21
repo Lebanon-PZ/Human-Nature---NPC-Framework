@@ -331,6 +331,7 @@ local function makeZombie(x, y, z)
             s.vars.bPathfind = false; s.moving = true
         end,
         setMoving = function(_, v) s.moving = v end,
+        isAnimatingBackwards = function() return s.backFlag == true end, -- (v0.2.15) the game's own walking-backwards flag
         isRemoteZombie = function() return false end,
         getOwner = function() return nil end,
         getOnlineID = function() return -1 end,
@@ -15885,6 +15886,172 @@ local function section73()
 end
 local ok73, err73 = pcall(section73)
 H.expect(ok73, "section 73 ran to the end (" .. tostring(err73) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 74. The walk-backwards proof (v0.2.15, combat-plan.md piece 11, stage P0): the four
+-- rules, the two switches on a body, which stance goes with which weapon, and the
+-- one-press Backstep test.
+;(function()
+local function section74()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    for k in pairs(squareItems) do squareItems[k] = nil end
+    placePlayer(10920.5, 10920.5)
+    HN = startSession()
+    local RT, C, F, B = HN.RT, HN.Carry, HN.Fight, HN.Body
+    C.look = function() return nil end
+    local function read(f) local h = io.open(AS .. f, "r"); local t = h and h:read("*a") or ""; if h then h:close() end; return t end
+    local function conds(t) local n = 0; for _ in string.gmatch(t, "<m_Conditions") do n = n + 1 end return n end
+    -- the rules
+    for _, w in ipairs({ { "pathfind/HN_HumanBack1H.xml", "Bob_WalkBwdAim1Hand", "1h" }, { "pathfind/HN_HumanBack2H.xml", "Bob_WalkBwdAimBat", "2h" } }) do
+        local t = read(w[1])
+        H.expect(string.find(t, "<m_AnimName>" .. w[2] .. "</m_AnimName>", 1, true) ~= nil
+            and string.find(t, "<m_ConditionPriority>25</m_ConditionPriority>", 1, true) ~= nil and conds(t) == 3
+            and string.find(t, "<m_Name>HumanNature</m_Name>", 1, true) ~= nil and string.find(t, "<m_Name>bMoving</m_Name>", 1, true) ~= nil
+            and string.find(t, "<m_Name>HNBack</m_Name>\n\t\t<m_Type>STRING</m_Type>\n\t\t<m_Value>" .. w[3] .. "</m_Value>", 1, true) ~= nil,
+            "walking backwards, rule " .. w[1] .. ": the player's " .. w[2] .. ", above our walks (25), only for our bodies with HNBack " .. w[3] .. " while moving")
+        H.expect(string.find(t, "<m_EventName>FlagWhileAlive</m_EventName>\n\t\t<m_Time>Start</m_Time>\n\t\t<m_ParameterValue>isAnimatingBackwards</m_ParameterValue>", 1, true) ~= nil,
+            "... it switches the game's own walking-backwards flag on for as long as it plays")
+        H.expect(string.find(t, "<m_TimePc>0.50</m_TimePc>\n\t\t<m_ParameterValue>HNBackPlayed=true", 1, true) ~= nil
+            and select(2, string.gsub(t, "HumanFootstepsCombined", "")) == 2, "... marks that it played, and has both footsteps")
+    end
+    for _, w in ipairs({ { "idle/HN_HumanAim1H.xml", "Bob_IdleAim1Hand", "1h" }, { "idle/HN_HumanAim2H.xml", "Bob_IdleAimBat", "2h" } }) do
+        local t = read(w[1])
+        H.expect(string.find(t, "<m_AnimName>" .. w[2] .. "</m_AnimName>", 1, true) ~= nil
+            and string.find(t, "<m_ConditionPriority>25</m_ConditionPriority>", 1, true) ~= nil and conds(t) == 2
+            and string.find(t, "<m_Name>HNAim</m_Name>\n\t\t<m_Type>STRING</m_Type>\n\t\t<m_Value>" .. w[3] .. "</m_Value>", 1, true) ~= nil
+            and string.find(t, "<m_TimePc>0.50</m_TimePc>\n\t\t<m_ParameterValue>HNAimPlayed=true", 1, true) ~= nil
+            and string.find(t, "<m_Looped>true</m_Looped>", 1, true) ~= nil,
+            "the weapon-up stance, rule " .. w[1] .. ": the player's " .. w[2] .. ", above our idle (25), HNAim " .. w[3] .. ", and it marks that it played")
+    end
+    -- which stance goes with what is in their hand
+    H.expect(F.stance(nil) == "1h" and F.stance({ kind = "1handed" }) == "1h" and F.stance({ kind = "knife" }) == "1h",
+        "empty hands, a one-handed weapon, a knife: the one-handed stance")
+    H.expect(F.stance({ two = true, kind = "2handed" }) == "2h" and F.stance({ kind = "heavy" }) == "2h" and F.stance({ kind = "spear" }) == "2h",
+        "two-handed, heavy, a spear: the two-handed stance")
+    -- a survivor, standing with nothing to do
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 10940, 10920, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    local function home()
+        sb.x, sb.y, sb.fwd = 10940.5, 10920.5, { 0, 1 }
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        stt.fleeing = false
+        sb.backFlag = false
+        sb.vars.HNBackPlayed, sb.vars.HNAimPlayed = false, false
+    end
+    home()
+    local who = HN.Store.fullName(rec)
+    -- (the body does not walk by itself in this little world: each scene moves it and says when it has arrived)
+    local realProgress, realStep = HN.Walk.progress, HN.Walk.step
+    HN.Walk.progress, HN.Walk.step = function() end, function() end
+    -- the two switches
+    B.setBack(body, "2h"); B.setAim(body, "1h")
+    H.expect(sb.vars.HNBack == "2h" and sb.vars.HNAim == "1h", "the switches: one variable each on the body")
+    B.setBack(body, nil); B.setAim(body, nil)
+    H.expect(sb.vars.HNBack == "" and sb.vars.HNAim == "", "off is the empty word, so neither rule matches")
+    -- not run: busy; no room behind
+    rec.goalX, rec.goalY, rec.goalZ = 10950, 10920, 0
+    H.clear()
+    RT.backstepTest(H.player)
+    H.expect(H.logged("Backstep test NOT RUN: " .. who .. " is busy") and sb.vars.HNBack == "", "walking somewhere: not run, and nothing is switched on")
+    home()
+    solids[key(10940, 10918, 0)] = true
+    H.clear()
+    RT.backstepTest(H.player)
+    H.expect(H.logged("Backstep test NOT RUN: no 3 free tiles straight behind " .. who) and sb.vars.HNBack == "" and rec.goalX == nil,
+        "a wall two tiles behind them: not run")
+    solids[key(10940, 10918, 0)] = nil
+    -- a pass: they go back three tiles, still facing as they did
+    H.clear()
+    RT.backstepTest(H.player)
+    H.expect(H.logged("BACKSTEP TEST: " .. who .. " had no weapon and was handed a baseball bat") and sb.vars.HNBack == "2h"
+        and rec.goalX == 10940 and rec.goalY == 10917 and sb.vars.HNRun == false,
+        "it starts: a bat in hand, the two-handed backwards walk switched on, a plain walk order to the spot three tiles behind them")
+    RT.backstepTest(H.player)
+    H.expect(H.logged("Backstep test: a test is already running"), "one at a time")
+    sb.backFlag = true
+    sb.y = 10919.5; seconds(0.5)
+    sb.vars.HNBackPlayed = true
+    sb.y = 10918.5; seconds(0.5)
+    sb.y = 10917.5
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    seconds(0.5)
+    H.expect(sb.vars.HNBack == "" and sb.vars.HNAim == "2h", "arrived: the backwards walk is switched off and the weapon-up stance on")
+    sb.vars.HNAimPlayed = true
+    seconds(RT.BSTEP_AIM_S + 0.5)
+    H.expect(H.logged("BACKSTEP TEST PASS: " .. who .. " walked 3 tiles backwards %([%d%.]+ tiles a second%) and never turned round %(the game's walking%-backwards flag: on in (%d+) of %1 looks; the move played: true%)"),
+        "PASS: the ground covered, never turned round, with the pace, the game's flag and the move")
+    H.expect(H.logged("STANCE PASS: the aiming stance played") and sb.vars.HNAim == "" and sb.vars.HNBack == "", "the stance is reported apart, and both switches are off again")
+    -- a fail: they turn round to face the way they are going
+    home()
+    H.clear()
+    RT.backstepTest(H.player)
+    sb.y = 10919.5; seconds(0.5)
+    sb.fwd = { 0, -1 }
+    sb.y = 10918.5; seconds(0.5)
+    sb.y = 10917.5
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    seconds(0.5)
+    seconds(RT.BSTEP_AIM_S + 0.5)
+    H.expect(H.logged("BACKSTEP TEST FAIL: " .. who .. " walked 3 tiles but turned round to face the way they were going %(the game's walking%-backwards flag: on in 0 of %d+ looks; the move played: false%)"),
+        "FAIL: turned round, and it says the flag never came on and the move never played")
+    H.expect(H.logged("STANCE FAIL: the aiming stance did not play in 1.5 s"), "and the stance that never played is a FAIL of its own")
+    -- side-on is a fail too, said as such
+    home()
+    H.clear()
+    RT.backstepTest(H.player)
+    sb.backFlag = true
+    sb.y = 10919.5; seconds(0.5)
+    sb.fwd = { 1, 0 }
+    sb.y = 10917.5
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    seconds(0.5)
+    seconds(RT.BSTEP_AIM_S + 0.5)
+    H.expect(H.logged("BACKSTEP TEST FAIL: " .. who .. " walked 3 tiles but turned side%-on"), "FAIL: side-on is not walking backwards")
+    -- a fail: they never get going; the walk is called off
+    home()
+    H.clear()
+    RT.backstepTest(H.player)
+    H.expect(rec.goalX == 10940 and rec.goalY == 10917, "(the walk order stands)")
+    seconds(RT.BSTEP_S + 1)
+    H.expect(rec.goalX == nil and sb.vars.HNBack == "", "out of time: the walk is called off and the backwards walk switched off")
+    seconds(RT.BSTEP_AIM_S + 0.5)
+    H.expect(H.logged("BACKSTEP TEST FAIL: " .. who .. " covered only 0 of 3 tiles in 12 s"), "FAIL: they did not cover the ground")
+    -- a zombie cuts in: not run, and the switch is off
+    home()
+    H.clear()
+    RT.backstepTest(H.player)
+    stt.fleeing = true
+    seconds(0.5)
+    H.expect(H.logged("BACKSTEP TEST NOT RUN: a zombie cut in and " .. who .. " left") and sb.vars.HNBack == "", "a zombie cuts in: not run, the backwards walk switched off")
+    -- a game without the flag call: that one read is switched off, the test still answers
+    home()
+    rawset(body, "isAnimatingBackwards", function() error("no such method: isAnimatingBackwards") end)
+    H.clear()
+    RT.backstepTest(H.player)
+    sb.y = 10919.5; seconds(0.5)
+    sb.y = 10917.5
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    seconds(0.5)
+    seconds(RT.BSTEP_AIM_S + 0.5)
+    rawset(body, "isAnimatingBackwards", nil)
+    H.expect(body:isAnimatingBackwards() == false, "(the stand-in's own call is back)")
+    H.expect(HN.disabled["rt.bstepFlag"] == true and H.logged("BACKSTEP TEST PASS: " .. who .. " walked 3 tiles backwards .- flag: on in 0 of"),
+        "the flag cannot be read: only that read is switched off, and the facing still decides")
+    HN.disabled["rt.bstepFlag"] = nil
+    H.expect(not HN.disabled["rt.timer"] and not HN.disabled["rt.bstepClear"] and not HN.disabled["rt.bstepHalt"] and not HN.disabled["rt.bstepBat"], "nothing failed along the way")
+    HN.Walk.progress, HN.Walk.step = realProgress, realStep
+    HN.removeAll()
+end
+local ok74, err74 = pcall(section74)
+H.expect(ok74, "section 74 ran to the end (" .. tostring(err74) .. ")")
 end)()
 
 H.done()
