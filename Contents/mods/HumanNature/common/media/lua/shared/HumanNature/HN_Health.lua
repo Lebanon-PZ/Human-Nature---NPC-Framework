@@ -41,6 +41,23 @@
 --  * Healing back (BodyDamage.Update, AddGeneralHealth): per unit 0.002, shared by the
 --    parts under 100. Hungry or thirsty at level 2: 0.0013; at 3: 0.0008; at 4: none.
 --    Asleep: 0.02 (none if starving or parched).
+--
+-- (v0.1.132, Joe: "just like vanilla. and depending on the injury, it affects
+-- movement") Dying and moving:
+--  * At 0 overall health they die, as a player does: no "down" first. The body falls
+--    as a corpse and the record goes (Health.onZero, set by HN_Runtime).
+--  * The limp (IsoGameCharacter.getFootInjurySpeedModifier and calculateInjurySpeed):
+--    for the groin, thighs, shins and feet, each part's wound times over its weights
+--    (scratch / cut / burn / deep wound: groin, thighs, shins 45 / 55 / 15 / 20; feet
+--    35 / 45 / 10 / 15), counted once a scratch is over 2, a cut over 5, or any deep
+--    wound or burn, plus a bite / 20. A foot with a deep wound or a bite counts 1 at
+--    least. The game adds them up in two alternating groups, the sign says which side
+--    limps. That is the player's "WalkInjury": the walk and run animations blend the
+--    game's light and heavy limps in by it (HN_HumanWalk.xml, HN_HumanRun.xml).
+--  * Speed (calculateBaseSpeed, calculateWalkSpeed): each injured part of the upper or
+--    lower torso, head or neck takes 0.1 off the walk (of 0.8), and the limp takes
+--    |WalkInjury| / 1.5 off the run. Scaled so an unhurt survivor walks and runs as
+--    before (the animation's "WalkSpeed", 1 = full pace).
 --  * Worked out from time gone by, in steps of a game minute, when asked and once a
 --    game minute for the hurt (riding on the needs' minute walk). Pain and dying come next.
 --
@@ -298,6 +315,17 @@ local function step(rec, u)
     end
 end
 
+-- (v0.1.132) What killed them, in words that follow "dies".
+function Health.causeOfDeath(rec)
+    local hp = rec.hp or EMPTY
+    for i = 1, Health.N do
+        local p = hp[i]
+        if p ~= nil and p.bl ~= nil then return "of blood loss" end
+    end
+    return "of their wounds"
+end
+Health.onZero = nil -- fn(rec, cause): set by HN_Runtime (the body falls, the record goes)
+
 -- (v0.1.131) Move their health on to game minute now (see the header).
 function Health.advance(rec, now)
     if rec.hp == nil then
@@ -316,7 +344,66 @@ function Health.advance(rec, now)
         if rec.hp == nil then break end
         step(rec, u)
     end
-    if rec.hp == nil then rec.hpAt = nil end
+    if rec.hp == nil then
+        rec.hpAt = nil
+        return
+    end
+    -- (v0.1.132) at 0 they die, as a player does
+    if not rec.dead and Health.overall(rec) <= 0 then
+        rec.dead = true
+        if Health.onZero ~= nil then HN.tryOnce("health.onZero", Health.onZero, rec, Health.causeOfDeath(rec)) end
+    end
+end
+
+-- (v0.1.132) The limp (see the header). Wound weights for scratch, cut, burn, deep wound.
+Health.LIMP = { [11] = { 45, 55, 15, 20 }, [12] = { 45, 55, 15, 20 }, [13] = { 45, 55, 15, 20 },
+    [14] = { 45, 55, 15, 20 }, [15] = { 45, 55, 15, 20 }, [16] = { 35, 45, 10, 15 }, [17] = { 35, 45, 10, 15 } }
+local function t(w) return w ~= nil and w.t or 0 end
+function Health.partLimp(rec, i)
+    local p = Health.part(rec, i)
+    local m = Health.LIMP[i]
+    local v = 0
+    if (i == 16 or i == 17) and (t(p.bu) > 5 or p.bi ~= nil or p.dw ~= nil or p.fr ~= nil or p.gl ~= nil) then v = 1 end
+    if p.bt ~= nil then return 1 end
+    if t(p.sc) > 2 or t(p.cu) > 5 or t(p.bu) > 0 or t(p.dw) > 0 or t(p.fr) > 0 or t(p.bi) > 0 then
+        v = v + t(p.sc) / m[1] + t(p.cu) / m[2] + t(p.bu) / m[3] + t(p.dw) / m[4]
+        v = v + t(p.bi) / 20
+    end
+    return v
+end
+function Health.walkInjury(rec)
+    if rec.hp == nil then return 0 end
+    local a, b = 0, 0
+    local first = true
+    for i = 11, 17 do
+        if first then a = a + Health.partLimp(rec, i) else b = b + Health.partLimp(rec, i) end
+        first = not first
+    end
+    if a > b then return -(a + b) end
+    return a + b
+end
+
+-- (v0.1.132) Walk and run pace, 0 to 1 (1 = an unhurt survivor's), see the header.
+Health.TORSO = { 7, 8, 9, 10 }
+Health.BASE = 0.8
+local function injured(p)
+    return p ~= nil and (p.sc ~= nil or p.cu ~= nil or p.dw ~= nil or p.bi ~= nil or p.bu ~= nil or p.fr ~= nil or p.bl ~= nil or p.gl ~= nil or p.bt ~= nil)
+end
+function Health.walkPace(rec)
+    local hp = rec.hp
+    if hp == nil then return 1 end
+    local v = Health.BASE
+    for k = 1, #Health.TORSO do
+        if injured(hp[Health.TORSO[k]]) then v = v - 0.1 end
+    end
+    v = v / Health.BASE
+    if v < 0 then v = 0 end
+    return v
+end
+function Health.runPace(rec)
+    local v = 1 - math.abs(Health.walkInjury(rec)) / 1.5
+    if v < 0 then v = 0 end
+    return v
 end
 
 -- (v0.1.131) Once a game minute, for everyone with something wrong: riding on the

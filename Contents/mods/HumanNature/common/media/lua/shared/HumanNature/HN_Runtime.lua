@@ -527,6 +527,54 @@ local function jobBreath(id, now)
     Voice.breathe(body, rec, st, near, breathLevels)
 end
 
+-- (v0.1.132) how their wounds make them move (see HN_Health.lua): the game's limp
+-- ("WalkInjury") and pace ("WalkSpeed") on the body, once a game s per survivor;
+-- a body call only when a number changed.
+local function jobMove(id, now)
+    local body, rec, st = npc(id)
+    if body == nil then return end
+    local inj = HN.round(Health.walkInjury(rec) * 100) / 100
+    local pace = Body.paces[body]
+    local speed
+    if pace ~= nil and pace >= 1 then speed = Health.runPace(rec) else speed = Health.walkPace(rec) end
+    speed = HN.round(speed * 100) / 100
+    if st.walkInjury ~= inj then
+        body:setVariable("WalkInjury", inj)
+        st.walkInjury = inj
+    end
+    if st.walkSpeed ~= speed then
+        body:setVariable("WalkSpeed", speed)
+        st.walkSpeed = speed
+    end
+end
+
+-- (v0.1.132, Joe: "just like vanilla") At 0 health they die, as a player does: the
+-- body is let go of and falls as a corpse (wearing what they wore); the record goes.
+-- Far away (no body), only the record goes.
+function RT.die(rec, why)
+    local id = rec.id
+    local body = RT.bodies[id]
+    HN.log(Store.fullName(rec) .. " dies " .. why)
+    if body ~= nil then
+        RT.bodies[id] = nil
+        Body.paces[body] = nil
+        HN.tryOnce("rt.die", function()
+            body:getEmitter():stopAll()
+            Voice.say(body, rec, "DeathAlone") -- (a player's death cry, their own voice)
+            body:setInvulnerable(false)
+            body:setHealth(0)
+            body:Kill(nil) -- (IsoGameCharacter.die does the same: Kill, no one to blame)
+        end)
+    end
+    Store.remove(id)
+    RT.walk[id] = nil
+    Skills.forget(id)
+    Needs.forget(id)
+    RT.retryAt[id] = nil
+    RT.backoff[id] = nil
+end
+Health.onZero = function(rec, why) RT.die(rec, why) end
+
 local function jobCough(id, now)
     local body, rec, st = npc(id)
     if body == nil or Chase.holds(body) then return end
@@ -688,6 +736,7 @@ job("sound.steps", RT.WATCH_MS, "game", true, jobSteps, "footstep noise; learnin
 job("sound.zombies", RT.WATCH_MS, "game", true, jobHearZombies, "hears zombies it can't see")
 job("sound.cough", RT.WATCH_MS, "game", true, jobCough, "coughs and sneezes")
 job("voice.breath", RT.WATCH_MS, "game", true, jobBreath, "breathing aloud, heavier when out of breath, scared or tired")
+job("health.move", RT.WATCH_MS, "game", true, jobMove, "wounds make them limp and slow, as a player's do")
 job("sound.hear", RT.WATCH_MS, "game", true, jobHear, "hears noises")
 job("sense.update", RT.WATCH_MS, "game", true, jobSight, "sees players")
 job("walk.progress", RT.WATCH_MS, "game", true, jobWalkProgress, "walking progress and stuck checks")

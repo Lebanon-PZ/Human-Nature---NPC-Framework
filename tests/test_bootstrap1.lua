@@ -263,6 +263,8 @@ local function makeZombie(x, y, z)
         getModData = function() bump("BODY_MODDATA"); return {} end,
         hasModData = function() bump("BODY_MODDATA"); return false end,
         setUseless = function(_, v) s.useless = v end, isUseless = function() return s.useless end,
+        Kill = function(_, by) bump("Kill"); s.killed = true end, -- (v0.1.132: dying of wounds)
+        setHealth = function(_, v) s.health = v end,
         isBumped = function() return s.bumpType ~= nil and s.bumpType ~= "" end, -- (the game's bump on them)
         setTarget = function(_, t) s.target = t end, getTarget = function() return s.target end,
         setInvulnerable = function(_, v) s.god = v end,
@@ -10597,7 +10599,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 22, "22 background jobs registered (v0.1.130: breathing) (" .. #names .. ")")
+    H.expect(#names == 23, "23 background jobs registered (v0.1.132: wounds and movement) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -12725,6 +12727,102 @@ local function section61()
 end
 local ok61, err61 = pcall(section61)
 H.expect(ok61, "section 61 ran to the end (" .. tostring(err61) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 62. Dying and limping (v0.1.132, Joe: "just like vanilla. and depending on the
+-- injury, it affects movement" ... "with animations!").
+---------------------------------------------------------------------------
+;(function()
+local function section62()
+    -- the animations: the game's own injured walk and run, and the player's death
+    local function read(f) local h = io.open(AS .. f, "r"); local t = h and h:read("*a") or ""; if h then h:close() end; return t end
+    local walk, run, death = read("pathfind/HN_HumanWalk.xml"), read("pathfind/HN_HumanRun.xml"), read("falldown/HN_HumanDeath.xml")
+    H.expect(string.find(walk, "<m_Scalar>WalkInjury</m_Scalar>", 1, true) and string.find(walk, "<m_Scalar2>WalkSpeed</m_Scalar2>", 1, true)
+        and string.find(walk, "Bob_WalkLightLimpL", 1, true) and string.find(walk, "Bob_WalkHeavyLimpR", 1, true) and string.find(walk, "<m_2DBlendTri>", 1, true),
+        "walking: the game's light and heavy limps blend in by WalkInjury and WalkSpeed")
+    H.expect(string.find(run, "<m_Scalar>WalkInjury</m_Scalar>", 1, true) and string.find(run, "Bob_RunLightLimpR", 1, true),
+        "running: the game's limping run")
+    H.expect(string.find(death, "<m_AnimName>Zombie_Death</m_AnimName>", 1, true) and string.find(death, "<m_ConditionPriority>40</m_ConditionPriority>", 1, true)
+        and string.find(death, "<m_Name>HumanNature</m_Name>", 1, true) and string.find(death, "BodyHitGround", 1, true)
+        and string.find(death, "<m_EventName>FallOnFront</m_EventName>", 1, true),
+        "dying: the player's own death fall (the clip the game plays for you), above the zombie's")
+
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(10020.5, 10020.5)
+    HN = startSession()
+    local Hl = HN.Health
+    local function near(a, b, tol) return math.abs(a - b) <= (tol or 0.01) end
+    local function scratched(i, t) local r = { id = "s62" .. i .. t }; r.hp = { [i] = { sc = { at = 0, t = t } } }; return r end
+    -- the limp
+    H.expect(Hl.walkInjury({ id = "u" }) == 0, "unhurt: no limp")
+    H.expect(near(Hl.walkInjury(scratched(12, 9)), 9 / 45) and near(Hl.walkInjury(scratched(13, 9)), -9 / 45),
+        "a scratched thigh: a limp of scratch time / 45, one side or the other by the sign (the game's sum)")
+    H.expect(Hl.walkInjury(scratched(12, 1.5)) == 0, "a scratch nearly healed (time 2 or less): no limp")
+    H.expect(Hl.walkInjury(scratched(3, 9)) == 0, "an arm: no limp")
+    local foot = { id = "f" }
+    foot.hp = { [16] = { dw = { at = 0, t = 15 } } }
+    H.expect(near(math.abs(Hl.walkInjury(foot)), 1 + 15 / 15), "a deep wound in the foot: a heavy limp (1 + time / 15)")
+    -- the pace
+    local torso = { id = "t" }
+    torso.hp = { [7] = { sc = { at = 0, t = 9 } } }
+    H.expect(near(Hl.walkPace(torso), 0.7 / 0.8) and Hl.walkPace({ id = "u2" }) == 1, "a wounded torso: slower walking (0.1 off 0.8), unhurt: full pace")
+    torso.hp[8] = { sc = { at = 0, t = 9 } }; torso.hp[9] = { sc = { at = 0, t = 9 } }; torso.hp[10] = { sc = { at = 0, t = 9 } }
+    H.expect(near(Hl.walkPace(torso), 0.4 / 0.8), "torso, head and neck all hurt: half pace")
+    H.expect(near(Hl.runPace(foot), 1 - 2 / 1.5) or Hl.runPace(foot) == 0, "running with a limp: limp / 1.5 off (never below 0)")
+    H.expect(near(Hl.runPace(scratched(12, 9)), 1 - 0.2 / 1.5), "a scratched thigh slows the run a little")
+
+    -- on the body: the job sets the game's animation numbers
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 10022, 10020, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    local sb = st(body)
+    H.expect(sb.vars.WalkInjury == 0 and sb.vars.WalkSpeed == 1, "unhurt: WalkInjury 0, WalkSpeed 1 (the plain walk)")
+    rec.hp = { [12] = { sc = { at = 0, t = 9 } } }
+    rec.hpAt = Hl.now()
+    seconds(1.5)
+    H.expect(near(sb.vars.WalkInjury, 0.2) and sb.vars.WalkSpeed == 1, "a scratched thigh: the limp shows (" .. tostring(sb.vars.WalkInjury) .. ")")
+    HN.Body.setPace(body, 1)
+    seconds(1.5)
+    H.expect(near(sb.vars.WalkSpeed, 0.87), "running: the run slowed by the limp (" .. tostring(sb.vars.WalkSpeed) .. ")")
+    HN.Body.setPace(body, 0)
+    -- dying at 0, as a player: the body falls as a corpse, the record goes
+    local who = HN.Store.fullName(rec)
+    local voice = rec.female and "VoiceFemaleDeathAlone" or "VoiceMaleDeathAlone"
+    local before = count("sound:" .. voice)
+    rec.hp = {}
+    for i = 1, Hl.N do rec.hp[i] = { h = 0 } end
+    rec.hp[3].bl = { at = 0, t = 5 }
+    rec.hpAt = Hl.now() - 1
+    H.clear()
+    Hl.advance(rec, Hl.now())
+    H.expect(H.logged(who .. " dies of blood loss") and sb.killed == true and HN.Store.get(rec.id) == nil and HN.RT.bodies[rec.id] == nil,
+        "at 0 health they die, as a player: the body falls, the record goes (cause: blood loss)")
+    H.expect(count("sound:" .. voice) == before + 1, "with a player's death cry, in their own voice")
+    seconds(2)
+    H.expect(HN.Store.get(rec.id) == nil, "(and stays gone)")
+    -- far away, no body: only the record goes; no bleeding: "of their wounds"
+    local far = { id = HN.Store.newId() }
+    HN.Look.newLook(far); HN.Look.newName(far)
+    far.x, far.y, far.z = 13000, 13000, 0
+    far.born = 7
+    HN.Store.add(far)
+    far.hp = {}
+    for i = 1, Hl.N do far.hp[i] = { h = 0 } end
+    far.hpAt = Hl.now() - 1
+    H.clear()
+    Hl.advance(far, Hl.now())
+    H.expect(H.logged(HN.Store.fullName(far) .. " dies of their wounds") and HN.Store.get(far.id) == nil, "far away: they die on paper; no bleeding: of their wounds")
+    H.expect(not HN.disabled["rt.die"] and not HN.disabled["health.onZero"], "nothing failed")
+    HN.removeAll()
+end
+local ok62, err62 = pcall(section62)
+H.expect(ok62, "section 62 ran to the end (" .. tostring(err62) .. ")")
 end)()
 
 H.done()

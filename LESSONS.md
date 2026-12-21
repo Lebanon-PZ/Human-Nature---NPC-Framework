@@ -3436,3 +3436,29 @@ Why steps and not one big sum? Because things change on the way: a scratch heals
 **Riding along.** Once a game minute, the hunger and thirst code already walks over every survivor. Health hooks onto that walk (`Needs.minuteHook`) instead of starting its own, so there's no extra clock reading and no extra loop. The tests that count clock reads caught my first try, which added a second loop.
 
 **Try it.** Trip a survivor until one gets hurt, then press "Body parts (console)" every few game minutes: the part's health goes down, and the "heals in about" hours go down too.
+
+## 137. Dying and limping, with the game's own animations (v0.1.132)
+
+**Your calls:** "just like vanilla. and depending on the injury, it affects movement" and "with animations!".
+
+**Dying.** At 0 overall health a survivor dies, as you would. No "down" state first. The body falls and stays as a corpse in their clothes, they give a player's death cry in their own voice, and their record is removed. Far away, with no body, only the record goes. The console says how: "dies of blood loss" or "dies of their wounds". I checked which animation the game plays when *you* die of wounds: the same falling clip a zombie uses. So survivors get exactly that, and a rule makes sure the zombie's "fell from behind" version never plays for them.
+
+**Limping.** The game's walk animation for players isn't one clip. It's a 2D blend: two numbers pick a spot on a grid of clips.
+
+- `WalkInjury` goes left or right: plain walk in the middle, light limp half-way out, heavy limp at the edge. The sign says which leg.
+- `WalkSpeed` goes up and down: full walk at the top, slow walk at the bottom.
+
+The game works out `WalkInjury` from the wounds on the groin, thighs, shins and feet. Each wound's time is divided by a weight for that kind of wound on that part. Survivors now get the same sum, and our walk and run rules use the game's own blend grids, so they limp with the player's limp moves. Torso, head and neck wounds slow the walk, as for you.
+
+**The Lua idea: only tell the game when something changes.** Every second, the job works out the two numbers but only sends them to the body if they're different from last time:
+
+```lua
+if st.walkInjury ~= inj then
+    body:setVariable("WalkInjury", inj)
+    st.walkInjury = inj
+end
+```
+
+Most seconds nothing changes, so there's no call to the game at all.
+
+**Try it.** Trip a survivor until a leg or foot gets hurt, then send them walking: they should limp. Leave a deep wound untreated and they'll die within the game day.

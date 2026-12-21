@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.132, Joe: "just like vanilla ... with animations!"): a survivor who dies of
+     their wounds falls as a player does. The player's own death (player AnimSets death/default.xml)
+     is the Zombie_Death clip with the body-hits-the-ground sound at 40%. This rule puts that in the
+     zombie body's death state, above the zombie's own rules (condition priority 40), so the zombie's
+     "from behind" fall never plays for a survivor. FallOnFront false (the zombie state needs it to
+     lay the corpse down): onto their back, as in the clip. -->
+<animNode>
+	<m_Name>HN_HumanDeath</m_Name>
+	<m_AnimName>Zombie_Death</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>40</m_ConditionPriority>
+	<m_Conditions x_name="7fcea53d-a332-4aa1-abc6-0f4b4ed595aa">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="facdfcef-8058-48cb-ad9f-f20c7b0f2f40">
+		<m_EventName>FallOnFront</m_EventName>
+		<m_TimePc>0.1</m_TimePc>
+		<m_ParameterValue>false</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="a6d510b9-ac81-4618-8018-823fde0514d5">
+		<m_EventName>PlaySound</m_EventName>
+		<m_TimePc>0.4</m_TimePc>
+		<m_ParameterValue>BodyHitGround</m_ParameterValue>
+	</m_Events>
+</animNode>
