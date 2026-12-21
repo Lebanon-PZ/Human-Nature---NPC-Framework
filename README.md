@@ -1,6 +1,32 @@
-# Human Nature: Bootstrap 2 (v0.1.110)
+# Human Nature (v0.2.15)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
+
+## Fighting (the 0.2 builds)
+The 0.2 line is fighting. The design is in `combat-plan.md`, the game's own rules it follows are in `combat-facts.md`. Each build has a one-press test in the test window (K, Fighting page).
+
+Checked in game:
+- **Shove** (v0.2.0 to v0.2.3): a survivor shoves a zombie that is on them, through the game's own hit, and can knock it down.
+- **Pockets and bags** (v0.2.4): survivors carry real things, pick up what they have seen, and keep them across a reload.
+- **Zombies hurt survivors** (v0.2.6): bites, cuts and scratches with the game's odds; clothes stop some; enough zombies at once drag them down.
+- **Infection and turning** (v0.2.8): the bitten sicken on the world's clock, die, and their corpse gets up.
+- **Bandaging** (v0.2.9): a wounded survivor bandages the worst wound with what they carry.
+- **A weapon in hand** (v0.2.10): survivors pick up a melee weapon they have seen and swing it with the weapon's own reach, damage and wear.
+- **Loud noise** (v0.2.11): they get away from alarms and close gunfire.
+
+Built, not verified in game yet:
+- **Standing their ground** (v0.2.12): armed, they face one or two zombies and leave for more. "Stand test", "Crowd test".
+- **The right corpse gets up** (v0.2.13): when two survivors die side by side, each corpse is matched to its own death. "Turn test".
+- **Pressure** (v0.2.14, `HN_Pressure.lua`): every survivor keeps a number from 0 to 100 for how badly a fight is going. It rises with more zombies after them than they can handle, faster when frightened, tired or loaded down, and jumps when they are bitten or their weapon breaks; it falls with a kill or when they get clear. Each survivor has their own make-up, rolled once and saved: how much they can take, how fast it builds, how fast it comes off. Nothing they do reads the number yet. "Pressure test"; "Show them" has a line for it.
+- **Walking backwards** (v0.2.15): a proof only. The player's backwards aiming walk and weapon-up stance on a survivor's body, for the fighting walk to come. Nothing in play uses them. "Backstep test".
+
+Not built yet: stamping on a floored zombie, the fighting walk, pressure deciding when they back off or give up, people against people, guns.
+
+Call rates for all of this are in `combat-plan.md` under "How often things run". Nothing runs per frame except a swing or bite in the air (one variable read a frame for the second it lasts).
+
+Loaded line: `[HumanNature] loaded v0.2.15`.
+
+Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 
 ## What it does
 - One debug command spawns a survivor on a zombie body 2-4 tiles from you. Random human look (skin, outfit, hair), a name from the game's name lists.
@@ -135,7 +161,7 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 Lua console shortcuts: `HumanNature.routeMap()`, `HumanNature.moveLog(true)`, `HumanNature.moveProbe()`, `HumanNature.overFence()`, `HumanNature.throughWindow()`, `HumanNature.takeStairs()`, `HumanNature.fleeTest()`, `HumanNature.noiseTest()`, `HumanNature.hearTest()`, `HumanNature.spawn()`, `HumanNature.list()`, `HumanNature.walkTo(x, y, z)`, `HumanNature.removeAll()`, `HumanNature.testB()`.
 
 ## Known gaps
-Versions restarted at 0.1 on 2026-12-16; v0.1.x and v0.2.x numbers below are old test builds.
+Versions restarted at 0.1 on 2026-12-16; the v0.1.x numbers in the notes below this line are old test builds from before that.
 
 - Bodies made in roughly the first 30 s of a new game vanished (old v0.1.0 and v0.1.1 tests). Cause found on 2026-12-16 (new v0.1.2): not the game but the mod Spawn Selector, which removes all zombies near a new spawn for a while. The old 45 s wait after every load is gone; bodies now wait only while Spawn Selector is clearing. The 5-60 s rebuild wait stays as a safety net for any other mod that clears zombies.
 - Zombies set to None does not block NPC bodies: Test A passed in v0.1.1 (run 51 s after loading).
