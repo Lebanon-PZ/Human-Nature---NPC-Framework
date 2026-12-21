@@ -1958,8 +1958,8 @@ local function biteStep()
     end
     if h.tries == 0 then
         local d = math.sqrt(HN.dist2(body:getX(), body:getY(), z:getX(), z:getY()))
-        biteEndTest(h, "BITE TEST FAIL: no bite was tried in " .. RT.BITE_S .. " s (the zombie is " .. HN.round(d * 10) / 10 ..
-            " tiles from them, in state " .. zState(z) .. ", after them: " .. tostring(Fight.after(z, body, h.id)) .. ")")
+        biteEndTest(h, "BITE TEST FAIL: no bite was tried in " .. RT.BITE_S .. " s (the zombie is " .. HN.round(d * 100) ..
+            " hundredths of a tile from them, biting reach is " .. HN.round(Fight.BITE_REACH * 100) .. ", in state " .. zState(z) .. ", after them: " .. tostring(Fight.after(z, body, h.id)) .. ")")
     else
         biteEndTest(h, "BITE TEST NOT RUN: " .. h.tries .. " bite(s), none got through (" .. table.concat(h.lines, ", ") .. "). Press again")
     end

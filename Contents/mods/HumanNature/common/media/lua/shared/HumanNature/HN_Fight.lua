@@ -357,7 +357,13 @@ end
 
 Fight.BITE_VAR = "HNBite"          -- the bump type that plays the bite (bumped/HN_ZombieBite.xml)
 Fight.BITE_HIT_VAR = "HNBiteHit"   -- set by the rule at the moment of the bite
-Fight.BITE_REACH = 0.72            -- a standing zombie bites from here
+-- (v0.2.7) The game's 0.72 is from a zombie to a PLAYER. A survivor's body is a zombie
+-- body, and the game keeps two of those a little further apart than a zombie and a
+-- player: in Joe's first Bite test the lone zombie stood "0.7 tiles" off the whole 25 s
+-- and never came within 0.72, while in a crowd, pressed in, they did bite. So a little
+-- is added for the body: ours, to tune in play.
+Fight.BODY_GAP = 0.08
+Fight.BITE_REACH = 0.72 + Fight.BODY_GAP -- a standing zombie bites from here
 Fight.CRAWL_REACH = 1.3            -- a crawler
 Fight.BITE_LAND = 1.0              -- still this near at the moment of the bite (a crawler: CRAWL_REACH)
 Fight.ON_THEM = 0.9                -- zombies this near, after them, count as "on them"

@@ -3895,3 +3895,24 @@ That list reads like a script: "not beaten off, a wound, not a cut, not a bite, 
 **What went wrong on the way.** Seven new checks failed at first, and none of them was a fault in the bite. The survivor in the test kept shoving the zombie by themselves, using up the scripted dice. And a zombie that had been knocked down in one check was still "knocked down" in the next, so it refused to bite. Tests share one little world; each check has to tidy up what the last one left.
 
 **Try it.** Invisible on, stand near a survivor standing still, K, Fighting page, "Bite test". The zombie stays on them until a wound lands or 25 seconds pass. Each bite is a console line. Their health is put back afterwards.
+
+## 151. The game's number was for a different pair (v0.2.7)
+
+**What happened.** The Bite test failed: in 25 seconds the zombie never tried a bite. Yet in ordinary play, same build, zombies did bite, and the survivor shoved several of them off by herself before three dragged her down. So the code worked. The test scene didn't.
+
+**The cause, from the fail line.** It said the zombie stood "0.7 tiles from them". The bite needs 0.72. A lone zombie hovered just outside; a crowd, pushing from behind, got inside.
+
+**Why 0.72 was the wrong number here.** It is the game's own, but it is the distance from a zombie to a *player*. A survivor's body is a zombie body, and the game keeps two of those slightly further apart. A number copied faithfully from the game can still be wrong if the two things it measures between are not the same two things.
+
+```lua
+Fight.BODY_GAP = 0.08
+Fight.BITE_REACH = 0.72 + Fight.BODY_GAP
+```
+
+The game's number is kept and the extra is named beside it, so whoever reads this later sees which part is the game's and which part is ours to tune.
+
+**A better fail line.** "0.7 tiles" was rounded to one place, which hid the whole story (0.69 would bite, 0.74 would not). The line now gives hundredths and the reach next to it. When a test compares against a limit, print both numbers, to the same fineness as the limit.
+
+**Good news from the same log.** The survivor's own shove, set aside two steps ago because its test kept failing, worked five times in real play. The feature was fine; its test scene was the weak part. A test that fails is not always telling you about the thing under test.
+
+**Try it.** Bite test again. The console now lists each bite and how it ended.

@@ -13814,15 +13814,18 @@ local function section67()
     HN.Flee.scan()
     H.expect(F.bitten(body, rec, stt, now) == 0, "a zombie in reach that is not after them does not bite")
     sz.target = body
-    sz.y = 10221.3
-    H.expect(F.bitten(body, rec, stt, now) == 0, "after them at 0.8 tiles: not in biting reach yet")
+    sz.y = 10221.31
+    H.expect(F.bitten(body, rec, stt, now) == 0, "after them at 0.81 tiles: not in biting reach yet")
+    sz.y = 10221.29
+    H.expect(math.abs(F.BITE_REACH - 0.8) < 1e-9 and F.bitten(body, rec, stt, now) == 1, "(v0.2.7) at 0.79 it is: the game's 0.72 and a little for the body")
+    F.resetBites()
     sz.y = 10221.2; sz.stagger = true
     H.expect(F.bitten(body, rec, stt, now) == 0, "a zombie that is staggering bites nobody")
     sz.stagger = false; sightBlocked = true
     H.expect(F.bitten(body, rec, stt, now) == 0, "something between them: no bite")
     sightBlocked = false
     H.expect(F.bitten(body, rec, stt, now) == 1 and sz.bumpType == "HNBite" and sz.vars.HNBiteHit == false and F.count == 1,
-        "after them within 0.72 tiles: the zombie's bite move is started with the game's bump")
+        "after them and in reach: the zombie's bite move is started with the game's bump")
     H.expect(F.bitten(body, rec, stt, now) == 0, "one bite at a time per zombie")
     -- the bite lands on the move's own moment: a scratch on the left forearm
     rec.hp = nil
