@@ -297,6 +297,8 @@ Lying down, tiredness falling, waking on danger or noise, preferring the night.
 
 **Test in game:** "Make tired" at night in a house: they go to the bed and lie down. Fire a shot outside: they wake. Leave them: they get up in the morning.
 
+**Built in v0.1.114** (`HN_Goals.lua`, beds in `HN_Places.lua`, rule file `idle/HN_HumanSleep.xml`), on the same search as food and water (bedrooms first, rooms in view or been in). A bed is found as the game's sleep menu finds one (the "bed" flag; its quality from `BedType`, none = average). Sleep scores as on paper: Drowsy 55 at night and 0 by day, Tired 70, Very Tired 90, Ridiculously Tired 97. At the bed they lie down on the middle of its two squares, along it, in the player's own sleeping pose (`Bob_Asleep`), and rest at a sleeping player's pace for that bed. Asleep, their eyes are shut (no seeing zombies or players; a zombie right beside them is still felt). A sound felt within 10 tiles wakes them (a faint one never does), then they react to it as anyone would and stay up 2 game minutes before lying down again. Any walk (fleeing, stepping aside, your order) gets them up first. Only Very Hungry or Parched beats sleeping on. Rested (tiredness 1 or less): they wake and get up. Test window: "Sleep test" (PASS when they lie down). Not yet: sleeping on the floor when there is no bed, getting into and out of bed with the player's own moves, two survivors in one bed, a home bed (stage 7).
+
 ### Stage 7: home
 
 Picking a home, going back at dusk, shutting the door, feeling safe, leaving a home that has gone bad.
@@ -335,7 +337,7 @@ No sprinting when badly off, the hooks checked one by one, a one-click "Survival
 - Stage 3: that the game's name for the food group is `"Food"` (`getItemsFromCategory`). If not, we read `getItems()` and ask each item.
 - Stage 4: `getBuildingsIntersecting` called from Lua with a list we make.
 - Stage 5: what the game does to a body's inventory when the body is removed.
-- Stage 6: lying down on a zombie body. If it can't be made to look right, they sit.
+- Stage 6: lying down on a zombie body (v0.1.114 tries the player's `Bob_Asleep` on the bed's middle; if it looks wrong, the way they face or the spot is one line each in `Goals.lieDown`). If it can't be made to look right, they sit.
 - Stage 6: whether a body lying near a corpse tries to eat it.
 
 ## Joe's calls (open)

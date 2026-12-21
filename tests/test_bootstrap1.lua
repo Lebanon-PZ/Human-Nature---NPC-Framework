@@ -39,7 +39,7 @@ local squares, doors, zombieList, rooms = {}, {}, {}, {}
 local windows, flags, stairs, stairTops = {}, {}, {}, {}
 local walls, solids, buildings = {}, {}, {}
 local gaps = {} -- an opening with no door between two rooms (both directions), see opening()
-IsoFlagType = { HoppableN = "HoppableN", HoppableW = "HoppableW", exterior = "exterior" }
+IsoFlagType = { HoppableN = "HoppableN", HoppableW = "HoppableW", exterior = "exterior", bed = "bed" }
 local calls = {}
 local function count(name) return calls[name] or 0 end
 local function bump(name) calls[name] = (calls[name] or 0) + 1 end
@@ -270,6 +270,9 @@ local function makeZombie(x, y, z)
         clearAttachedItems = function() end,
         resetModelNextFrame = function() end,
         getX = function() return s.x end, getY = function() return s.y end, getZ = function() return s.z end,
+        -- (v0.1.114) put straight onto a square (lying down on a bed, getting up)
+        setX = function(_, v) s.x = v end, setY = function(_, v) s.y = v end,
+        setLx = function() bump("setLx") end, setLy = function() end,
         getCurrentSquare = function()
             if not s.inWorld then return nil end
             return square(math.floor(s.x), math.floor(s.y), math.floor(s.z))
@@ -2679,6 +2682,19 @@ for _, f in ipairs({ "idle/HN_HumanSmashWindow.xml", "pathfind/HN_HumanSmashWind
         and string.find(t, "<m_TimePc>0.35</m_TimePc>\n\t\t<m_ParameterValue>HNSmashHit=true", 1) ~= nil
         and string.find(t, "<m_Time>End</m_Time>\n\t\t<m_ParameterValue>HNSmash=false", 1) ~= nil,
         "smash rule " .. f .. ": Bob_WindowSmash, priority 30, hit at 35%, cleared at the end")
+end
+-- (v0.1.114) the sleep rule: the player's sleeping pose, above idle, only with HNSleep
+do
+    local h = io.open(AS .. "idle/HN_HumanSleep.xml", "r")
+    local t = h and h:read("*a") or ""
+    if h then h:close() end
+    local n = 0
+    for _ in string.gmatch(t, "<m_Conditions") do n = n + 1 end
+    H.expect(string.find(t, "<m_AnimName>Bob_Asleep</m_AnimName>", 1, true) ~= nil
+        and string.find(t, "<m_ConditionPriority>30</m_ConditionPriority>", 1, true) ~= nil
+        and n == 2 and string.find(t, "<m_Name>HumanNature</m_Name>", 1, true) ~= nil
+        and string.find(t, "<m_Name>HNSleep</m_Name>", 1, true) ~= nil,
+        "sleep rule idle/HN_HumanSleep.xml: Bob_Asleep, priority 30, HumanNature + HNSleep")
 end
 -- climb rules must hand the state its finish flag, and must never fire OnFloor (zombie flop)
 for _, f in ipairs({ "climbfence/HN_HumanClimbFenceStart.xml", "climbfence/HN_HumanClimbFenceEnd.xml",
@@ -11249,6 +11265,168 @@ local function section53()
 end
 local ok53, err53 = pcall(section53)
 H.expect(ok53, "section 53 ran to the end (" .. tostring(err53) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 54. Goals: sleep (v0.1.114, survival-plan.md stage 6). A tired survivor finds a
+-- bed (the bedroom in view first), lies down on it with the sleeping pose, sleeps
+-- with their eyes shut, wakes at a near noise (not a far one), stays up a while and
+-- lies down again; an order gets them up; rested, they get up for good.
+---------------------------------------------------------------------------
+;(function()
+local function section54()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    worldHours = 7.5
+    placePlayer(7010.5, 7010.5)
+    HN = startSession()
+    local G, P, N, F, Snd = HN.Goals, HN.Places, HN.Needs, HN.Flee, HN.Sound
+    H.expect(G ~= nil and G.byName.sleep ~= nil and Snd.wakeHook ~= nil and HN.Walk.wakeHook ~= nil,
+        "the sleep goal is loaded, and it wakes sleepers on a sound or a walk")
+    if G == nil or G.byName.sleep == nil then return end
+    -- a house: bedroom 7000..7003 x 7000..7003 with a bed on 7001,7001 and 7001,7002;
+    -- a living room 7004..7006 x 7000..7002, open between
+    local hRooms = {}
+    local hDef = H.java("BuildingDef", { getIDString = function() return "house7000" end, getRooms = function() return list(hRooms) end,
+        isUserDefined = function() return false end })
+    local hIso = H.java("IsoBuilding", { getDef = function() return hDef end })
+    local function room(rid, name, x, y, w, h)
+        local rd = makeRoomDef(rid, name, x, y, w, h)
+        return rd, H.java("IsoRoom", { getRoomDef = function() return rd end, getBuilding = function() return hIso end,
+            getName = function() return name end })
+    end
+    local rdL, isoL = room(7002, "livingroom", 7004, 7000, 3, 3)
+    local rdB, isoB = room(7001, "bedroom", 7000, 7000, 4, 4)
+    hRooms[1], hRooms[2] = rdL, rdB
+    for x = 7000, 7003 do for y = 7000, 7003 do rooms[key(x, y)] = isoB; buildings[key(x, y)] = hIso end end
+    for x = 7004, 7006 do for y = 7000, 7002 do rooms[key(x, y)] = isoL; buildings[key(x, y)] = hIso end end
+    for y = 7000, 7002 do opening(7003, y, 7004, y) end
+    local function bedHalf(bedType)
+        local props = H.java("PropertyContainer", {
+            has = function(_, flag) return flag == IsoFlagType.bed end,
+            get = function(_, k2) if k2 == "BedType" then return bedType end if k2 == "CustomName" then return "Bed" end return nil end })
+        return H.java("IsoObject", {
+            getSprite = function() return H.java("IsoSprite", {}) end, getProperties = function() return props end,
+            hasWater = function() return false end, isTaintedWater = function() return false end, getFluidAmount = function() return 0 end,
+            getContainerCount = function() return 0 end,
+        })
+    end
+    squareObjs[key(7001, 7001)] = { bedHalf("goodBed") }
+    squareObjs[key(7001, 7002)] = { bedHalf("goodBed") }
+    solids[key(7001, 7001)], solids[key(7001, 7002)] = true, true
+
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 7005, 7001, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    st(body).x, st(body).y = 7005.5, 7001.5
+    local who = HN.Store.fullName(rec)
+    local wst = HN.RT.walkState(rec.id)
+    local function follow(n)
+        for _ = 1, n do
+            local t = st(body).tgt
+            if t ~= nil and rec.goalX ~= nil then st(body).x, st(body).y = t[1], t[2] end -- (only while walking)
+            seconds(1)
+        end
+    end
+    seconds(2)
+    H.expect(wst.goal == nil, "not tired: no goal")
+
+    -- Tired (by day): the bedroom is in view, the bed is found, they lie down on it
+    H.clear()
+    N.set(rec, "fatigue", 0.71)
+    seconds(2)
+    H.expect(H.logged(who .. " goes looking for a bed %(Tired%)"), "Tired: they go looking for a bed")
+    follow(8)
+    H.expect(H.logged(who .. " looks through the bedroom for a bed") and H.logged(who .. " finds a bed at 7001,7001"),
+        "through the bedroom, and they find the bed")
+    H.expect(H.logged(who .. " lies down on the bed to sleep %(Tired%)") and wst.asleep == true and N.asleep(rec),
+        "they lie down on it and fall asleep")
+    H.expect(math.abs(st(body).x - 7001.5) < 0.01 and math.abs(st(body).y - 7002.0) < 0.01 and st(body).vars.HNSleep == true,
+        "on the middle of the bed's two squares, in the sleeping pose (" .. st(body).x .. "," .. st(body).y .. ")")
+    H.expect(math.abs(rec.nd.sl - N.BED.goodBed) < 0.001, "a good bed: they rest at a good bed's pace")
+    local p1 = rec.places and rec.places[1]
+    H.expect(p1 ~= nil and p1.k == "bed" and p1.x == 7001 and p1.y == 7001, "the bed is remembered")
+
+    -- asleep, their eyes are shut: a zombie standing in plain view is not seen
+    local zb = makeZombie(7001.5, 7016.5, 0)
+    st(body).fwd = { 0, 1 }
+    H.clear()
+    seconds(4)
+    H.expect(not H.logged("sees a zombie") and wst.asleep == true, "eyes shut: a zombie 14 tiles off in plain view is not seen")
+    for i = #zombieList, 1, -1 do if zombieList[i] == zb then table.remove(zombieList, i) end end
+    -- ... nor is a player standing in the room with them
+    wst.seesPlayer = nil -- (as if they had not seen you yet)
+    placePlayer(7002.5, 7004.5)
+    H.clear()
+    seconds(5)
+    H.expect(not H.logged(who .. " notices you") and wst.seesPlayer ~= true and wst.asleep == true,
+        "eyes shut: you, 3 tiles off in their room, are not noticed")
+    placePlayer(7010.5, 7010.5)
+    seconds(2)
+
+    -- a far sound: they sleep on; a near one wakes them, and they get up off the bed
+    local x, y = st(body).x, st(body).y
+    local far = Snd.react(body, rec, wst, HN.now(), Snd.WHAT_PERSON, 30, 7020, 7002, 0, x, y, 0, nil, 1, false)
+    H.expect(far == " but sleeps on" and wst.asleep == true, "a sound felt 30 tiles off: they sleep on")
+    local faint = Snd.react(body, rec, wst, HN.now(), Snd.WHAT_FAINT, 4, 7006, 7002, 0, x, y, 0, nil, 1, false)
+    H.expect(faint == " but sleeps on" and wst.asleep == true, "a faint sound, even near: they sleep on")
+    H.clear()
+    local near = Snd.react(body, rec, wst, HN.now(), Snd.WHAT_PERSON, 5, 7006, 7002, 0, x, y, 0, nil, 1, false)
+    H.expect(H.logged(who .. " wakes up at a noise") and wst.asleep == nil and not N.asleep(rec) and st(body).vars.HNSleep == false,
+        "a sound felt 5 tiles off wakes them (" .. tostring(near) .. ")")
+    H.expect(not (math.floor(st(body).x) == 7001 and (math.floor(st(body).y) == 7001 or math.floor(st(body).y) == 7002))
+        and HN.dist2(st(body).x, st(body).y, 7001.5, 7002) <= 9,
+        "they get up off the bed, onto the spot beside it they lay down from (" .. st(body).x .. "," .. st(body).y .. ")")
+    seconds(30)
+    H.expect(wst.asleep == nil and wst.goal ~= nil and wst.goal.name == "sleep", "they stay up a while, still meaning to sleep")
+    seconds(G.WAKE_STAY_MS / 1000)
+    H.expect(wst.asleep == true and st(body).vars.HNSleep == true, "then lie down again")
+
+    -- any walk (a reflex: fleeing, stepping aside) gets them off the bed first
+    HN.Walk.go(body, rec, wst, 7005, 7001, 0, nil, nil, "test")
+    H.expect(wst.asleep == nil and st(body).vars.HNSleep == false and not N.asleep(rec),
+        "a walk while asleep: they get up first, then go")
+    -- an order gets them up and drops the sleep
+    HN.walkTo(7005, 7001, 0)
+    H.expect(wst.asleep == nil and wst.goal == nil and st(body).vars.HNSleep == false and not N.asleep(rec),
+        "your order: up, and the sleep is dropped")
+    follow(3)
+    seconds(3)
+    -- they go back to bed (still Tired), and wake rested once tiredness is gone
+    follow(6)
+    H.expect(wst.asleep == true, "still Tired: back to the bed they know")
+    H.clear()
+    N.set(rec, "fatigue", 0.005)
+    seconds(G.SLEEP_CHECK_MS / 1000 + 2)
+    H.expect(H.logged(who .. " wakes up rested") and wst.asleep == nil and wst.goal == nil and wst.gLast ~= nil and wst.gLast.ok == true,
+        "rested: they wake and get up")
+    H.expect(st(body).vars.HNSleep == false and not N.asleep(rec), "standing again, awake")
+
+    -- Parched in their sleep: they wake (thirst beats sleeping on)
+    N.set(rec, "fatigue", 0.71)
+    follow(8)
+    H.expect(wst.asleep == true, "tired again: asleep again")
+    N.set(rec, "thirst", 0.20)
+    seconds(G.SLEEP_CHECK_MS / 1000 + 2)
+    H.expect(wst.asleep == true, "a little thirsty: they sleep on")
+    N.set(rec, "thirst", 0.75)
+    seconds(G.SLEEP_CHECK_MS / 1000 + 2)
+    H.expect(wst.asleep == nil and not N.asleep(rec), "Parched: they wake up")
+    N.set(rec, "thirst", 0)
+    HN.removeAll()
+    for _, k in ipairs({ key(7001, 7001), key(7001, 7002) }) do squareObjs[k], solids[k] = nil, nil end
+    for _, id in ipairs({ "goals.step", "flee.update", "walk.step" }) do
+        H.expect(not HN.disabled[id] and HN.Sched:failCount(id) == 0, id .. " did not fail")
+    end
+    H.expect(not H.logged("failed"), "no guarded call failed")
+end
+local ok54, err54 = pcall(section54)
+H.expect(ok54, "section 54 ran to the end (" .. tostring(err54) .. ")")
 end)()
 
 H.done()

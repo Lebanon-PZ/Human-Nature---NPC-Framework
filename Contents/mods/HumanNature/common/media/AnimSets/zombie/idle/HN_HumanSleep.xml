@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature: asleep on a bed, with the player's own sleeping pose (Bob_Asleep, from the
+     player's onbed/OnBedAsleep.xml). Plays while the body has HumanNature and HNSleep set
+     (HN_Goals.lua sets HNSleep when they lie down on a bed and clears it when they get up).
+     Condition priority 30 puts it above our idle rule (20). -->
+<animNode>
+	<m_Name>HN_HumanSleep</m_Name>
+	<m_AnimName>Bob_Asleep</m_AnimName>
+	<m_BlendTime>0.50</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="5b0f6a8e-2c41-4f7e-9d3a-8c1e2b7f4a61">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="a3d9c2f4-7e18-4b6a-b0c5-1f2e8d9a7c43">
+		<m_Name>HNSleep</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+</animNode>

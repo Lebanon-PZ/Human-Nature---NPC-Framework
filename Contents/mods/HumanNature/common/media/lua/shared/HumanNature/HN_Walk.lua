@@ -280,7 +280,11 @@ local function planFirst(body, rec, st, hold)
     return hold
 end
 
+-- (v0.1.114) Walk.wakeHook (set by the goals): someone asleep who is given any walk
+-- (fleeing, stepping aside, an order) gets up off the bed first. One compare otherwise.
+Walk.wakeHook = nil
 function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
+    if st.asleep and Walk.wakeHook ~= nil then HN.tryOnce("walk.wake", Walk.wakeHook, body, rec, st) end
     cancelSmash(body, st)
     Walk.setGoal(rec, x, y, z, viaX, viaY)
     Move.order(rec, st, x, y, z, why)

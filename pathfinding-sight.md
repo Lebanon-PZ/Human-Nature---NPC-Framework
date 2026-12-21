@@ -207,6 +207,8 @@ What the other two borrow from it:
 - `Sense.world(now)`: light and weather for survivors' eyes, read once every 10 s.
 - `Sense.spotRange(obj, x, y, z, now)`: how far an unlit thing at that spot can be seen. `HN_Flee` uses it for zombies.
 
+**Asleep** (v0.1.114, `st.asleep`, set by `HN_Goals.lua`): eyes shut. `Flee` looks only for zombies felt right beside them (no seen candidates, no looking round); `Sense.update` returns at once (no players seen). Hearing still runs: `Sound.react` asks `Sound.wakeHook` first, and a sound felt within `Goals.WAKE_FELT` that isn't faint wakes them; any `Walk.go` asks `Walk.wakeHook` and gets them off the bed before the walk starts.
+
 **Rooms** (v0.1.112, `Know.seeRooms` in `HN_Know.lua`): during a search for food or water, a room counts as known when a few of its squares (per rect: the one nearest them and the middle) are in range (`Sense.RANGE` x `Sense.lightIn`, capped at `Know.SEE_WAY`) and in view (`Flee.inFront`, half range at the edge), with a clear line (`LosUtil.lineClear`, as for doors and windows). Every side as the search starts (`Know.SEE_START` checks), the cone once a game second after (`Know.SEE_GLANCE`). Known rooms live in `rec.rooms` (also learned by standing in them, `Places.seeRoom`). The goals use them to pick the next room (`HN_Goals.lua`).
 
 Zombie sight does **not** use these. It has its own sums in `Chase.world`, because a zombie's eyes follow the game's zombie rules, not a person's.

@@ -25,7 +25,7 @@
 -- v0.1.105: background work: the scheduler's self-test, the job timings (shown in
 -- the list and the console) and the budget (1, 2, 3, 4, 6, 8 ms a frame, this session).
 -- v0.1.108: the old Test A and Test C buttons are gone (see HN_Tests).
--- v0.1.110: "Eat test", next to "Drink test".
+-- v0.1.110: "Eat test", next to "Drink test". v0.1.114: "Sleep test".
 -- v0.1.67: "Run all checks" at the top runs every self-test in a row on one survivor
 -- and prints one pass/fail list to the console (HN_Checks).
 --
@@ -120,6 +120,7 @@ Win.ROWS = {
     { "Breath self-test", "breathTest", sp = true },
     { "Drink test: do they find water?", "drink", sp = true },
     { "Eat test: do they find food?", "eat", sp = true },
+    { "Sleep test: do they find a bed?", "sleep", sp = true },
     { "Goals self-test", "goalsTest", sp = true },
     { head = "Nearest survivor: routes" },
     { "Over the nearest low fence", "fence", sp = true },
@@ -194,6 +195,7 @@ Win.ACTIONS = {
     breathTest = function(win, p) HN.RT.breathTest(p) end,
     drink = function(win, p) HN.RT.drinkTest(p) return "Drink test: the answer shows over your head in under 3 minutes" end,
     eat = function(win, p) HN.RT.eatTest(p) return "Eat test: the answer shows over your head in under 3 minutes" end,
+    sleep = function(win, p) HN.RT.sleepTest(p) return "Sleep test: the answer shows over your head in under 3 minutes" end,
     goalsTest = function(win, p) HN.RT.goalsTest(p) end,
     fence = function(win, p) HN.RT.routeTest("fence", p) end,
     window = function(win, p) HN.RT.routeTest("window", p) end,

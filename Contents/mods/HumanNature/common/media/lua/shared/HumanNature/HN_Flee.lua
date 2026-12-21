@@ -536,9 +536,11 @@ local function look(body, rec, st, now, x, y, z)
     local n, nearest2 = 0, nil
     local fx, fy = nil, nil
     local back = st.fleeing == true -- glancing back: facing doesn't matter
+    -- (v0.1.114) asleep: eyes shut. Only a zombie felt right beside them counts.
+    local shut = st.asleep == true
     -- standing about: every ROUND_MS one look goes all round
     local round = false
-    if not back and rec.goalX == nil and now >= (st.zRoundAt or 0) then
+    if not back and not shut and rec.goalX == nil and now >= (st.zRoundAt or 0) then
         round = true
         st.zRoundAt = now + Flee.ROUND_MS - SLACK
     end
@@ -565,7 +567,7 @@ local function look(body, rec, st, now, x, y, z)
                             if feltD2 == nil or d2 < feltD2 then feltD2 = d2 end
                         end
                     end
-                elseif (n < Flee.PER_LOOK or d2 < candD[n])
+                elseif not shut and (n < Flee.PER_LOOK or d2 < candD[n])
                         and not Flee.knows(st, now, zx[i], zy[i], d2, Flee.FRESH_MS) then
                     local view = 2
                     if not back then

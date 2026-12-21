@@ -633,6 +633,7 @@ end
 -- P: the local players as read by the watchdog this pass
 -- { n = count, x = {}, y = {}, z = {}, obj = {} } (reused arrays, never rebuilt).
 function Sense.update(body, rec, st, now, P)
+    if st.asleep then return end -- (v0.1.114) eyes shut: they see nobody
     Sense.setEyes(rec) -- (v0.1.65: Eagle Eyed, Night Vision)
     if st.senseAt == nil then
         turn = turn + 1

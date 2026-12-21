@@ -33,6 +33,12 @@
 --    isTaintedWater(), getFluidAmount(). Only clean water: a river or a rain barrel
 --    is tainted and left for later (survival-plan.md call 5).
 --  * A name for the console: the object's "CustomName" property ("Sink", "Toilet").
+--  * Beds (v0.1.114), as the game's own sleep menu finds them
+--    (ISWorldObjectContextMenu): an object with a sprite whose properties have the
+--    "bed" flag (IsoFlagType.bed). A bed covers two squares, both flagged. Its
+--    quality is its "BedType" property (goodBed, averageBed, badBed; none means
+--    averageBed: ISWorldObjectContextMenu.getBedQuality), which sets how fast they
+--    rest (Needs.BED).
 --  * Food (v0.1.110), as the game's own "eat" sees it: an object's containers
 --    (IsoObject:getContainerCount, getContainerByIndex: a fridge has two), the food in
 --    one (ItemContainer:getItemsFromCategory("Food")). Good food (Places.goodFood):
@@ -83,10 +89,11 @@ Places.KEEPS = 1000000000    -- getOffAgeMax of food that never goes off (the ga
 Places.ROOMS = {
     water = { "bathroom", "kitchen", "laundry", "bath" },
     food = { "kitchen", "pantry", "storage", "dining", "livingroom" },
+    bed = { "bedroom", "bed" },
 }
 
 -- Plain words for what is found, by the object's CustomName (lower case).
-Places.WORD = { sink = "sink", toilet = "toilet", bathtub = "bath", shower = "shower" }
+Places.WORD = { sink = "sink", toilet = "toilet", bathtub = "bath", shower = "shower", bed = "bed" }
 
 -- The world clock in whole game minutes (the fraction drifts: KAHLUA-LUA51.md 8).
 function Places.now()
@@ -453,8 +460,35 @@ end
 
 function Places.hasFood(obj) return Places.foodIn(obj) ~= nil end
 
+-- A bed (see the header): one sprite and one flag read.
+function Places.isBed(obj)
+    if obj:getSprite() == nil then return false end
+    local props = obj:getProperties()
+    return props ~= nil and props:has(IsoFlagType.bed) == true
+end
+
+-- How good a bed is, as the game names it (a key of Needs.BED).
+function Places.bedType(obj)
+    local props = obj:getProperties()
+    local t = props ~= nil and props:get("BedType") or nil
+    if type(t) ~= "string" or t == "" then return "averageBed" end
+    return t
+end
+
+-- The other half of the bed on square (x, y, z): the next square, N, S, E or W, with a
+-- bed on it. Returns its x, y, or nil (a one-square bed).
+local HALF = { { 0, -1 }, { 0, 1 }, { 1, 0 }, { -1, 0 } }
+function Places.bedHalf(x, y, z)
+    local cell = getCell()
+    for i = 1, #HALF do
+        local nx, ny = x + HALF[i][1], y + HALF[i][2]
+        if Places.onSquare(cell:getGridSquare(nx, ny, z), "bed") ~= nil then return nx, ny end
+    end
+    return nil
+end
+
 -- The kinds of thing looked for, each a test on one object: Places.TEST.water(obj).
-Places.TEST = { water = Places.isWater, food = Places.hasFood }
+Places.TEST = { water = Places.isWater, food = Places.hasFood, bed = Places.isBed }
 
 -- The first thing of kind k on square sq, or nil.
 function Places.onSquare(sq, k)

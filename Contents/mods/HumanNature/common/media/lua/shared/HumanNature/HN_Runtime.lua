@@ -661,7 +661,7 @@ job("sound.cough", RT.WATCH_MS, "game", true, jobCough, "coughs and sneezes")
 job("sound.hear", RT.WATCH_MS, "game", true, jobHear, "hears noises")
 job("sense.update", RT.WATCH_MS, "game", true, jobSight, "sees players")
 job("walk.progress", RT.WATCH_MS, "game", true, jobWalkProgress, "walking progress and stuck checks")
-job("goals.step", RT.WATCH_MS, "game", true, jobGoals, "what to do when nothing chases them: a drink, a meal")
+job("goals.step", RT.WATCH_MS, "game", true, jobGoals, "what to do when nothing chases them: a drink, a meal, sleep")
 job("spawn", RT.WATCH_MS, "game", false, jobSpawn, "builds at most one body in range")
 job("rt.sweep", RT.SWEEP_MS, "game", false, jobSweep, "removes stray tagged bodies and dressed-up zombies",
     { minRealMs = 1000, first = Sched.PACE_MS + 9 * RT.WATCH_MS })
@@ -1199,7 +1199,7 @@ local ally = nil        -- the running ally test (declared here: the hide test a
 local more = {}
 local function testBusy()
     return escape ~= nil or hide ~= nil or ally ~= nil or more.creep ~= nil or more.stay ~= nil
-        or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil
+        or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
 end
 
 local function hideEnd(h, text)
@@ -1910,6 +1910,7 @@ end
 -- Call rate: on command only; one look a second for at most RT.DRINK_S s.
 RT.DRINK_S = 180
 RT.EAT_S = 180
+RT.SLEEP_S = 180
 
 -- (v0.1.110) the drink and eat tests share one watcher. t = { key = "drink", title =
 -- "Drink", TITLE = "DRINK", need = "thirst", value = 0.26, made = "Thirsty", noun =
@@ -1917,6 +1918,9 @@ RT.EAT_S = 180
 local GOAL_TESTS = {
     drink = { key = "drink", title = "Drink", TITLE = "DRINK", need = "thirst", value = 0.26, made = "Thirsty", noun = "drink" },
     eat = { key = "eat", title = "Eat", TITLE = "EAT", need = "hunger", value = 0.30, made = "Hungry", noun = "meal" },
+    -- (v0.1.114) a pass is lying down on a bed (a night's sleep is too long to wait for)
+    sleep = { key = "sleep", title = "Sleep", TITLE = "SLEEP", need = "fatigue", value = 0.71, made = "Tired", noun = "bed",
+              lying = true },
 }
 
 local function goalTestEnd(c, text)
@@ -1933,6 +1937,10 @@ local function goalTestWatch(key)
         return
     end
     local st = RT.walkState(c.id)
+    if t.lying and st.goal ~= nil and st.goal.name == t.key and st.goal.lying ~= nil then
+        goalTestEnd(c, t.TITLE .. " TEST PASS: " .. tostring(st.goal.lieText))
+        return
+    end
     local last = st.gLast
     if last ~= nil and last.at ~= nil and last.at >= c.startGame and last.name == t.key then
         if last.ok then
@@ -1988,6 +1996,10 @@ function RT.drinkTest(player) goalTest(GOAL_TESTS.drink, RT.DRINK_S, player) end
 -- they ate (what, from where, hunger before and after). Stand them in or near a house
 -- with food in the kitchen.
 function RT.eatTest(player) goalTest(GOAL_TESTS.eat, RT.EAT_S, player) end
+
+-- Sleep test (v0.1.114): the nearest survivor is made Tired. PASS: they lie down on a
+-- bed (where, and how tired). They then sleep on; fire a shot or walk up to wake them.
+function RT.sleepTest(player) goalTest(GOAL_TESTS.sleep, RT.SLEEP_S, player) end
 
 -- Make one real, hostile zombie on a chosen tile (on command only; for testing what
 -- survivors see). Works with no survivor about.
@@ -2504,6 +2516,7 @@ HN.outTest = function() RT.outTest(getSpecificPlayer(0)) end
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.
 HN.drinkTest = function() RT.drinkTest(getSpecificPlayer(0)) end
 HN.eatTest = function() RT.eatTest(getSpecificPlayer(0)) end
+HN.sleepTest = function() RT.sleepTest(getSpecificPlayer(0)) end
 HN.goalsTest = function() RT.goalsTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end

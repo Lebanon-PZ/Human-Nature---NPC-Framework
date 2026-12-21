@@ -718,7 +718,14 @@ end
 -- there (it is banging on the building they are in), sx, sy = where the sound
 -- really came from (only used to tell one source from another; nil = hx, hy).
 -- Returns "" or the end of the console line.
+-- (v0.1.114) Sound.wakeHook (set by the goals, HN_Goals): asleep, a sound near enough
+-- wakes them, and they then react as anyone would; one further off they sleep through.
+Sound.wakeHook = nil
 function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, wall, knows, sx, sy)
+    if st.asleep then
+        local woke = Sound.wakeHook ~= nil and HN.tryOnce("sound.wake", Sound.wakeHook, body, rec, st, now, felt, what) == true
+        if not woke then return " but sleeps on" end
+    end
     if st.fleeing then return "" end -- running from zombies they can see: sight owns them
     local still = false
     if what == Sound.WHAT_PERSON then

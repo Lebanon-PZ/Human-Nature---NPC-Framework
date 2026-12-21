@@ -3007,3 +3007,28 @@ return tostring(LosUtil.lineClear(getCell(), ...)) ~= "Blocked"
 **What we added.** A test that tries all five answers, and a break-it check: changing the line to `== "Clear"` makes the test fail.
 
 **Try it.** In game, stand a survivor in front of a shut glass door with a kitchen behind it and press "Eat test". They should go for that kitchen.
+
+## 119. Sleeping in beds (v0.1.114)
+
+**What we built.** A tired survivor looks for a bed the way they look for food: rooms in view or rooms they know first, bedrooms before other rooms. At the bed they lie down on it in the player's own sleeping pose and rest at the speed a sleeping player rests in that kind of bed. While asleep their eyes are shut. A clear sound nearby wakes them, and so does any reason to walk. Rested, they get up.
+
+**The idea: one "way out" for everything.** Drinking taught us there are many ways to stop using a thing: done, a zombie near, a fright, your order, a better goal. All of them already go through `Goals.stopUse`. So getting off the bed is one line there:
+
+```lua
+function Goals.stopUse(g)
+    if g == nil then return end
+    if g.lying ~= nil then Goals.getUp(g) end
+    g.useAt = nil
+```
+
+That covers every way a sleeper can be interrupted, including ones added later.
+
+**Hooks, not tangles.** The sound and walking code shouldn't need to know about beds. So they each get one empty slot (`Sound.wakeHook`, `Walk.wakeHook`), like `Flee.safeHook` before. The goals file fills them in. Hearing asks "does this wake them?" before reacting. Walking asks "are they lying down?" before taking a step. If nobody is asleep, each costs one compare.
+
+**Eyes shut is a flag, too.** `st.asleep` makes zombie sight skip everything except a zombie felt right beside them, and makes player sight return straight away. Hearing keeps working, which is what wakes them.
+
+**What went wrong.** A zombie's faint shuffle 8 tiles away woke a sleeper in the first test. A faint "something, somewhere" shouldn't wake anyone, so faint sounds never do now. Two break-it checks slipped through at first: the survivor had already "seen" you before falling asleep, so the test couldn't tell; and a direct walk order went another way that also woke them. Both tests were sharpened until removing the rule makes them fail.
+
+**What we can't check here.** Whether `Bob_Asleep` looks right on a zombie body lying on a bed, and which way round they lie. That's your test. If it looks wrong, the spot or the direction is one line each in `Goals.lieDown`.
+
+**Try it.** Spawn a survivor in a house with a bed, press "Sleep test". They should go to the bed and lie down. Fire a gun nearby: they wake up. Walk up and give them an order: they get up and go.

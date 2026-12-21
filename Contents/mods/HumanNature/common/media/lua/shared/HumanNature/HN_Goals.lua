@@ -61,6 +61,27 @@
 -- whole item, one at a time: still hungry, they eat again. Food in a player's own
 -- building is left alone (survival-plan.md call 4).
 --
+-- Sleeping (v0.1.114, survival-plan.md stage 6; the same search, bedrooms first).
+-- Sleep scores by the Tired moodle as on paper (HN_Paper): Drowsy 0 by day and 55 at
+-- night (Goals.NIGHT_FROM to Goals.NIGHT_TO), Tired 70, Very Tired 90, Ridiculously
+-- Tired 97. At the bed they lie down on it (Goals.lieDown: the body is put on the
+-- middle of the bed's two squares, along it, with the player's own sleeping pose,
+-- Bob_Asleep, rule file idle/HN_HumanSleep.xml, switched on by Goals.SLEEP_VAR) and
+-- rest at a sleeping player's pace for that bed (Needs.sleep, Needs.BED by the
+-- bed's BedType). Asleep (st.asleep):
+--  * their eyes are shut: no seeing zombies (HN_Flee) or players (HN_Sense); a zombie
+--    felt right beside them still counts;
+--  * a sound felt within Goals.WAKE_FELT tiles wakes them (Sound.wakeHook; a faint
+--    one, "something, somewhere", never does), and they
+--    then react to it as anyone would; they stay up Goals.WAKE_STAY_MS before
+--    lying down again;
+--  * a zombie they know of near, a fright, your order, or a more pressing need
+--    (Very Hungry or Parched: Goals.ASLEEP_KEEP keeps lesser needs from waking them)
+--    gets them up (Goals.stopUse, like any other way out of using a thing);
+--  * once a game minute they check: rested (tiredness Goals.RESTED or less) or too
+--    hungry or thirsty: they wake and get up ("wakes up rested").
+-- Getting up puts them back on the square they lay down from.
+--
 -- Session state: st.goal (the goal in hand), st.gThinkAt, st.gLast (the last goal's
 -- end, for the tests). Saved: rec.places, rec.searched (HN_Places) and rec.gNo (a
 -- goal resting after a search found nothing, until a game minute).
@@ -93,9 +114,18 @@ Goals.MAX_BUILDINGS = 3    -- buildings gone through in one search
 Goals.REST_MIN = 60        -- after a search that found nothing: game minutes before the next
 Goals.USE_MS = { drink = 5000 } -- standing at the sink this long (game time)
 Goals.EAT_MS = 4000        -- one eating loop (the game's 232 action ticks)
+Goals.SLEEP_VAR = "HNSleep" -- animation variable: true = lying asleep (idle/HN_HumanSleep.xml)
+Goals.SLEEP_CHECK_MS = 60000 -- asleep: rested or too hungry? once a game minute
+Goals.RESTED = 0.01        -- asleep: tiredness this low = rested (as on paper)
+Goals.WAKE_FELT = 10       -- asleep: a sound felt this near wakes them
+Goals.WAKE_STAY_MS = 120000 -- woken by a sound: up this long before lying down again
+Goals.ASLEEP_KEEP = 60     -- asleep: sleep scores this much more (only Very Hungry and worse wake them)
+Goals.NIGHT_FROM = 21      -- night, for turning in Drowsy (as HN_Paper) ...
+Goals.NIGHT_TO = 6         -- ... until this hour
+Goals.NIGHT_DROWSY = 55    -- Drowsy at night
 
 -- Score by moodle level (1 to 4).
-Goals.SCORES = { drink = { 35, 65, 85, 95 }, eat = { 30, 60, 80, 92 } }
+Goals.SCORES = { drink = { 35, 65, 85, 95 }, eat = { 30, 60, 80, 92 }, sleep = { 0, 70, 90, 97 } }
 
 Goals.list = {}            -- goals in the order added
 Goals.byName = {}
@@ -108,7 +138,9 @@ function Goals.reset()
 end
 
 -- A goal: { name, kind = what HN_Places looks for, need = the need it answers,
--- word = "water", score = fn(rec, st, nowMin, x, y), use = fn(body, rec, st, g, obj, nowMin),
+-- word = "water", forWord = "a bed" (after "looking for"; default word),
+-- score = fn(rec, st, nowMin, x, y), use = fn(body, rec, st, g, obj, nowMin) (v0.1.114:
+-- false = not done yet, look again after g.useFor),
 -- and optional: sound (played while using it), prepare = fn(body, rec, st, g, obj)
 -- (v0.1.110: picks what to use; returns the sound, false for none, or nil when there
 -- is nothing to use there any more), resound = true (the sound is played again when
@@ -121,6 +153,8 @@ end
 function Goals.news(id) Goals.pending[id] = true end
 
 local function name(rec) return Store.fullName(rec) end
+-- "looking for water", "looking for a bed" (v0.1.114: goal.forWord, else goal.word)
+local function forWord(goal) return goal.forWord or goal.word end
 
 -- A reflex has them: the goal waits.
 function Goals.busy(st)
@@ -178,6 +212,7 @@ end
 -- nil check.
 function Goals.stopUse(g)
     if g == nil then return end
+    if g.lying ~= nil then Goals.getUp(g) end
     g.useAt = nil
     local id, body = g.soundId, g.soundBody
     g.soundId, g.soundBody = nil, nil
@@ -289,7 +324,7 @@ arrived = function(body, rec, st, g, nowMin)
     if g.stage == "room" then
         g.stage = "scan"
         g.scan = Places.scanStart(g.room, g.z)
-        HN.log(name(rec) .. " looks through the " .. tostring(g.room.name or "room") .. " for " .. g.goal.word)
+        HN.log(name(rec) .. " looks through the " .. tostring(g.room.name or "room") .. " for " .. forWord(g.goal))
     elseif g.stage == "go" then
         g.stage, g.useAt = "use", nil
     end
@@ -318,6 +353,7 @@ end
 -- Standing at the place: wait out any zombie near, face it, then use it.
 local function useStep(body, rec, st, g, now, nowMin)
     local p = g.place
+    if g.notBefore ~= nil and now < g.notBefore then return end -- (v0.1.114: just woken by a noise)
     if Goals.zombieNear(st, now, body:getX(), body:getY()) then
         Goals.stopUse(g)
         if not g.waitSaid then
@@ -327,6 +363,7 @@ local function useStep(body, rec, st, g, now, nowMin)
         return
     end
     local obj = thingAt(g)
+    g.obj = obj -- (read once; a sleeper is checked every pass)
     local sound = g.goal.sound
     if obj ~= nil and g.useAt == nil and g.goal.prepare ~= nil then
         sound = g.goal.prepare(body, rec, st, g, obj)
@@ -361,6 +398,11 @@ local function useStep(body, rec, st, g, now, nowMin)
         return
     end
     local text = g.goal.use(body, rec, st, g, obj, nowMin)
+    if text == false then
+        -- (v0.1.114) not done yet (asleep): look again later
+        g.useAt = now + (g.useFor or Goals.SLEEP_CHECK_MS)
+        return
+    end
     if text == nil then
         -- it could not be used after all (dry): leave it alone and look again
         Places.fail(p, nowMin)
@@ -395,7 +437,7 @@ local function glance(body, rec, st, g, nowMin)
     -- the room in hand, if they know it suits as well or better, is kept
     local cur = g.room
     if cur ~= nil and Places.knowsRoom(rec, cur.id) and Places.rank(cur, g.goal.kind) <= Places.rank(best, g.goal.kind) then return false end
-    HN.log(name(rec) .. " sees a " .. tostring(best.name) .. " and goes there to look for " .. g.goal.word)
+    HN.log(name(rec) .. " sees a " .. tostring(best.name) .. " and goes there to look for " .. forWord(g.goal))
     reorder(body, rec, g)
     goRoom(body, rec, st, g, nowMin)
     return true
@@ -442,7 +484,7 @@ local function run(body, rec, st, g, now)
         if sq == "none" then return giveUp(rec, st, g, nowMin) end
         if sq ~= nil then
             local def, b = Places.buildingOf(sq)
-            HN.log(name(rec) .. " heads for the building at " .. sq:getX() .. "," .. sq:getY() .. " to look for " .. g.goal.word)
+            HN.log(name(rec) .. " heads for the building at " .. sq:getX() .. "," .. sq:getY() .. " to look for " .. forWord(g.goal))
             return enterBuilding(body, rec, st, g, def, b, math.floor(body:getZ()), sq:getX(), sq:getY(), nowMin)
         end
         return
@@ -462,7 +504,7 @@ local function start(body, rec, st, now, goal)
     local g = { name = goal.name, goal = goal, buildings = 0 }
     st.goal = g
     local lv = Needs.level(rec, goal.need)
-    HN.log(name(rec) .. " goes looking for " .. goal.word .. " (" .. Moods.name(Needs.MOODLE[goal.need], lv) .. ")")
+    HN.log(name(rec) .. " goes looking for " .. forWord(goal) .. " (" .. Moods.name(Needs.MOODLE[goal.need], lv) .. ")")
     search(body, rec, st, g, Places.now())
 end
 
@@ -480,7 +522,7 @@ function Goals.think(body, rec, st, now)
     end
     if best == nil then
         if g ~= nil then
-            HN.log(name(rec) .. " stops looking for " .. g.goal.word)
+            HN.log(name(rec) .. " stops looking for " .. forWord(g.goal))
             Goals.drop(st, "no longer needed")
         end
         return
@@ -601,8 +643,118 @@ Goals.add({
 })
 
 ---------------------------------------------------------------------------
+-- Sleeping (v0.1.114)
+---------------------------------------------------------------------------
+
+function Goals.isNight()
+    local h = getGameTime():getTimeOfDay()
+    return h >= Goals.NIGHT_FROM or h < Goals.NIGHT_TO
+end
+
+-- Put the body at (x, y) and keep it there: the walk is over, nothing pulls it on.
+local function place(body, x, y)
+    body:setX(x); body:setY(y)
+    body:setLx(x); body:setLy(y)
+    body:setVariable("bPathfind", false)
+end
+
+-- Lie down on the bed at the place in hand (obj is one half of it). Returns false (no
+-- sound to play) once they lie, or nil when it is no bed any more.
+function Goals.lieDown(body, rec, st, g, obj)
+    local p = g.place
+    if not Places.isBed(obj) then return nil end
+    local bx, by = p.x + 0.5, p.y + 0.5
+    local hx, hy = Places.bedHalf(p.x, p.y, p.z)
+    local ax, ay = 0, 1 -- along the bed (a one-square bed: as they face it)
+    if hx ~= nil then
+        bx, by = (p.x + hx) / 2 + 0.5, (p.y + hy) / 2 + 0.5
+        ax, ay = hx - p.x, hy - p.y
+    end
+    g.lying = { body = body, rec = rec, st = st, x = body:getX(), y = body:getY() }
+    place(body, bx, by)
+    HN.tryOnce("goals.lieFace", function() body:faceLocationF(bx + ax, by + ay) end)
+    body:setVariable(Goals.SLEEP_VAR, true)
+    st.asleep = true
+    local kind = Places.bedType(obj)
+    Needs.sleep(rec, Needs.BED[kind] or 1, Needs.now())
+    g.useFor = Goals.SLEEP_CHECK_MS
+    local lv = Needs.level(rec, "fatigue")
+    g.lieText = name(rec) .. " lies down on the " .. Places.word(obj, "bed") .. " to sleep (" .. Moods.name(Needs.MOODLE.fatigue, lv) .. ")"
+    HN.log(g.lieText)
+    return false
+end
+
+-- Get up (from Goals.stopUse): awake, off the bed, back on the square they lay down
+-- from, standing pose.
+function Goals.getUp(g)
+    local l = g.lying
+    g.lying = nil
+    if l == nil then return end
+    l.body:setVariable(Goals.SLEEP_VAR, false)
+    place(l.body, l.x, l.y)
+    l.st.asleep = nil
+    Needs.wake(l.rec, Needs.now())
+end
+
+-- Once a game minute while asleep: rested, or too hungry or thirsty to sleep on?
+-- Returns the console line (they get up), or false (asleep still).
+function Goals.sleepCheck(body, rec, st, g, obj, nowMin)
+    local nowN = Needs.now()
+    local f = Needs.value(rec, "fatigue", nowN)
+    if f <= Goals.RESTED then return name(rec) .. " wakes up rested" end
+    if Needs.level(rec, "hunger") >= 3 or Needs.level(rec, "thirst") >= 3 then
+        return name(rec) .. " wakes up too hungry or thirsty to sleep"
+    end
+    return false
+end
+
+-- How much they want to sleep (see the header).
+function Goals.sleepScore(rec, st, nowMin, x, y)
+    local goal = Goals.byName.sleep
+    local lv = Needs.level(rec, "fatigue")
+    local s = Goals.SCORES.sleep[lv] or 0
+    if lv == 1 and Goals.isNight() then s = Goals.NIGHT_DROWSY end
+    if st ~= nil and st.asleep then return s + Goals.ASLEEP_KEEP end
+    if s <= 0 then return 0 end
+    if rec.gNo ~= nil and rec.gNo.sleep ~= nil and nowMin < rec.gNo.sleep then return 0 end
+    if Places.known(rec, goal.kind, nowMin, x, y) ~= nil then s = s + Goals.KNOWN end
+    return s
+end
+
+Goals.add({
+    name = "sleep", kind = "bed", need = "fatigue", word = "bed", forWord = "a bed",
+    found = function(word) return "a " .. word end,
+    score = Goals.sleepScore,
+    prepare = Goals.lieDown,
+    use = Goals.sleepCheck,
+})
+
+---------------------------------------------------------------------------
 -- Hooks into the reflexes and the news
 ---------------------------------------------------------------------------
+
+-- (v0.1.114) Asleep, and given a walk (fleeing, stepping aside, an order): up first,
+-- so the walk starts from beside the bed with the standing pose.
+local function wakeUp(rec, st)
+    local g = st.goal
+    if g ~= nil and g.lying ~= nil then
+        Goals.stopUse(g)
+    else
+        st.asleep = nil
+        Needs.wake(rec, Needs.now())
+    end
+end
+Walk.wakeHook = function(body, rec, st) wakeUp(rec, st) end
+
+-- (v0.1.114) Asleep, a sound: felt near enough, it wakes them (then HN_Sound has them
+-- react to it as anyone would). Returns true when they woke.
+Sound.wakeHook = function(body, rec, st, now, felt, what)
+    if felt > Goals.WAKE_FELT or what == Sound.WHAT_FAINT then return false end
+    wakeUp(rec, st)
+    if st.goal ~= nil then st.goal.notBefore = now + Goals.WAKE_STAY_MS end
+    HN.log(name(rec) .. " wakes up at a noise")
+    return true
+end
 
 -- A moodle got worse (or better): think.
 Moods.listen(function(rec, kind, lv, old) Goals.pending[rec.id] = true end)
@@ -624,7 +776,7 @@ Flee.safeHook = function(body, rec, st, now, gx, gy, gz)
     Goals.stopUse(g)
     if g.tx ~= nil and Flee.dangerOn(rec, st, Flee.worldMinutes(), g.tz, g.tx, g.ty, g.tx, g.ty, Flee.DANGER_R) ~= nil then
         local nowMin = Places.now()
-        HN.log(name(rec) .. " feels safe, but won't go back where the zombies were for " .. g.goal.word)
+        HN.log(name(rec) .. " feels safe, but won't go back where the zombies were for " .. forWord(g.goal))
         if g.place ~= nil then Places.fail(g.place, nowMin) end
         g.place, g.obj, g.walking = nil, nil, false
         if g.b ~= nil then Places.markSearched(rec, g.b, g.goal.kind, nowMin) end
@@ -632,7 +784,7 @@ Flee.safeHook = function(body, rec, st, now, gx, gy, gz)
         g.look = Places.lookStart(body:getX(), body:getY(), math.floor(body:getZ()))
         return true
     end
-    HN.log(name(rec) .. " feels safe and goes back to looking for " .. g.goal.word)
+    HN.log(name(rec) .. " feels safe and goes back to looking for " .. forWord(g.goal))
     return true
 end
 
@@ -734,6 +886,30 @@ function Goals.selfTest(body, rec, st)
         if Goals.eatMs(0.2) ~= Goals.EAT_MS or Goals.eatMs(0.5) ~= 2 * Goals.EAT_MS or Goals.eatMs(0.9) ~= 3 * Goals.EAT_MS then
             return "eating takes the wrong time"
         end
+        return true
+    end)
+    -- (v0.1.114) sleep scores; the real clock is set aside for the step
+    step("sleep: Drowsy turns in only at night; Tired 70; asleep, only Very Hungry or Parched beats sleeping on", function()
+        local realNight = Goals.isNight
+        local night = false
+        Goals.isNight = function() return night end
+        local function score(f, asleep)
+            Needs.forget("goalsTest")
+            local a = scratch(0)
+            a.nd.f = f
+            local st2 = {}
+            if asleep then st2.asleep = true end
+            return Goals.sleepScore(a, st2, nowMin, 0, 0)
+        end
+        local day1 = score(0.62)
+        night = true
+        local night1 = score(0.62)
+        local tired = score(0.71)
+        local keep = score(0, true) + Goals.KEEP
+        Goals.isNight = realNight
+        Needs.forget("goalsTest")
+        if day1 ~= 0 or night1 ~= Goals.NIGHT_DROWSY or tired ~= 70 then return day1 .. ", " .. night1 .. ", " .. tired end
+        if not (keep > 65 and keep > 60 and keep < 80 and keep < 85) then return "asleep keeps " .. keep end
         return true
     end)
     step("the game answers where " .. Store.fullName(rec) .. " stands: building, rooms, water, cupboards", function()
