@@ -331,6 +331,8 @@ Flee.standHook = nil
 -- every pass as leaveHook(body, rec, st, now, radius, standing) and returns the
 -- distance to use, or nil for no change. What they know is in st.zk (the spots) and
 -- st.dz (the places they fled from).
+-- (v0.2.12: HN_Fight.lua sets it. Armed, with few enough zombies coming for them,
+-- they stand their ground: the answer is then "nearly touching".)
 Flee.leaveHook = nil
 -- Panic (v0.1.69, HN_Panic): from Alarmed up they leave this much sooner, run and
 -- sprint this much sooner, and take this much longer to feel safe. Ours, not the game's.

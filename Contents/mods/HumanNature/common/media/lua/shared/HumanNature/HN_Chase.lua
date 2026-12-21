@@ -557,6 +557,13 @@ local function add(zombie, rec, now, d2, x, y, z, kind)
     return false
 end
 
+-- (v0.2.12) For the one-press tests: put this zombie after this survivor now, as if it
+-- had just noticed them (x, y, z = where the survivor stands). True when it is seated.
+function Chase.seat(zombie, rec, now, x, y, z)
+    if slotOf[zombie] ~= nil then return true end
+    return add(zombie, rec, now, HN.dist2(zombie:getX(), zombie:getY(), x, y), x, y, z)
+end
+
 -- Do zombies near this survivor notice them? Called once per watchdog pass for each
 -- survivor with a body; the survivor's own timer lets the real check run every 2 s.
 -- Cheapest first: plain math over the shared zombie list picks the nearest few, then

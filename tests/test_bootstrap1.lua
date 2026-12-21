@@ -10686,8 +10686,10 @@ local function section49()
     placePlayer(1200.5, 1160.5)
     HN = startSession()
     local F = HN.Flee
-    H.expect(F.leaveHook == nil and F.standHook == nil and F.alliesHook == nil and F.safeHook ~= nil,
-        "the hooks are there: three empty, the feel-safe one taken by the goals (v0.1.106)")
+    H.expect(F.leaveHook ~= nil and F.standHook == nil and F.alliesHook == nil and F.safeHook ~= nil,
+        "the hooks are there: two empty, the feel-safe one taken by the goals (v0.1.106), the leave one by fighting (v0.2.12)")
+    local fightLeave = F.leaveHook
+    F.leaveHook = nil -- (this section is about the hook itself: fighting's own use of it has section 72)
     local rec = { id = HN.Store.newId() }
     HN.Look.newLook(rec); HN.Look.newName(rec)
     rec.x, rec.y, rec.z = 1200, 1200, 0
@@ -15117,6 +15119,264 @@ local function section71()
 end
 local ok71, err71 = pcall(section71)
 H.expect(ok71, "section 71 ran to the end (" .. tostring(err71) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 72. Stand or run (v0.2.12, combat-plan.md stage 8, first part): armed, they stand their
+-- ground against one or two zombies that are after them, and leave for more; and the
+-- Stand and Crowd tests.
+;(function()
+local function section72()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    for k in pairs(squareItems) do squareItems[k] = nil end
+    placePlayer(10720.5, 10720.5)
+    playerInvisible = true
+    HN = startSession()
+    local RT, Hl, C, F, Fl = HN.RT, HN.Health, HN.Carry, HN.Fight, HN.Flee
+    C.look = function() return nil end
+    HN.Bump.fall = function() end -- (the body never moves in this little world: see section 70)
+    local function newBody(x)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z = x, 10720, 0
+        rec.born = 7
+        HN.Store.add(rec)
+        local body = RT.buildBody(rec, true)
+        seconds(2)
+        local sb = st(body)
+        sb.x, sb.y, sb.fwd = x + 0.5, 10720.5, { 0, 1 }
+        rec.goalX = nil
+        return rec, body, sb, RT.walkState(rec.id)
+    end
+    local rec, body, sb, stt = newBody(10740)
+    local who = HN.Store.fullName(rec)
+    local function zombieAt(dy, dx)
+        local z = createZombie(10740.5 + (dx or 0), 10720.5 + dy, 0)
+        st(z).fwd = { 0, -1 }
+        return z, st(z)
+    end
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        Fl.scan()
+    end
+    -- how many they will face
+    local lim, why = F.standLimit(rec, stt)
+    H.expect(lim == 0 and why == "their hands are empty", "empty hands: none (they leave, as before)")
+    C.put(rec, C.read(instanceItem("Base.BaseballBat")))
+    seconds(2)
+    H.expect(F.weapon(rec.id, body) ~= nil and F.standLimit(rec, stt) == 2, "a bat in hand: two")
+    local realPanic = HN.Panic.level
+    local panic = 0
+    HN.Panic.level = function() return panic end
+    panic = 3; lim, why = F.standLimit(rec, stt)
+    H.expect(lim == 1 and why == "they are frightened", "Frightened: one fewer")
+    panic = 4; lim, why = F.standLimit(rec, stt)
+    H.expect(lim == 0 and why == "they are terrified", "Terrified: none")
+    panic = 0
+    stt.breathLv = 3; lim, why = F.standLimit(rec, stt)
+    H.expect(lim == 1 and why == "they are out of breath", "badly out of breath: one fewer")
+    stt.breathLv = 0
+    Hl.setPartHealth(rec, 10, 20)
+    lim, why = F.standLimit(rec, stt)
+    H.expect(Hl.overall(rec) < 50 and lim == 1 and why == "they are hurt", "health under half: one fewer")
+    rec.hp, rec.hpAt = nil, nil
+    rec.hp = { [3] = { bi = { at = math.floor(Hl.now()) - 10, t = 50 } } }
+    lim, why = F.standLimit(rec, stt)
+    H.expect(lim == 0 and why == "they have just been bitten", "bitten ten minutes ago: none")
+    rec.hp[3].bi.at = math.floor(Hl.now()) - 120
+    H.expect(F.standLimit(rec, stt) == 2, "a bite two hours old does not count")
+    rec.hp, rec.hpAt = nil, nil
+    -- do they stand? what they know of, and whether any of it is after them
+    local realKnows = Fl.knows
+    local knowAll = true
+    Fl.knows = function(...) if knowAll then return true end return false end
+    local now = HN.now()
+    H.expect(F.stands(body, rec, stt, now) == false, "no zombies about: nothing to stand against")
+    local z1, s1 = zombieAt(5)
+    Fl.scan()
+    local ok, known, limit, w = F.stands(body, rec, stt, now)
+    H.expect(ok == false and known == 1 and limit == 2 and w == "none of them is after them", "one they know of that has not noticed them: left alone, they back away as before")
+    s1.target = body
+    local bx, by
+    ok, known, limit, w, bx, by = F.stands(body, rec, stt, now)
+    H.expect(ok == true and known == 1 and limit == 2 and w == nil and bx == 10740.5 and by == 10725.5, "one that is after them: they stand, and know where it is")
+    knowAll = false
+    ok, known = F.stands(body, rec, stt, now)
+    H.expect(ok == false and known == 0, "one they don't know of counts for nothing")
+    knowAll = true
+    local z2, s2 = zombieAt(6, 1)
+    Fl.scan()
+    H.expect(F.stands(body, rec, stt, now) == true, "two: still stands (only one need be after them)")
+    local z3, s3 = zombieAt(7, -1)
+    Fl.scan()
+    ok, known, limit, w = F.stands(body, rec, stt, now)
+    H.expect(ok == false and known == 3 and w == "3 are too many", "three: too many")
+    s3.y = 10729.5
+    Fl.scan()
+    ok, known = F.stands(body, rec, stt, now)
+    H.expect(ok == true and known == 2, "the third one 9 tiles off is not counted")
+    s3.y = 10727.5
+    Fl.scan()
+    H.expect(select(2, F.stands(body, rec, stt, now)) == 3, "(back within 8 tiles: three again)")
+    s3.dead = true -- (killed since the last look over the zombies: the list is up to a second old)
+    H.expect(select(2, F.stands(body, rec, stt, now)) == 2, "one that has died since the last look over the zombies is not counted")
+    panic = 3
+    ok, known, limit, w = F.stands(body, rec, stt, now)
+    H.expect(ok == false and limit == 1 and w == "they are frightened", "frightened, two is one too many")
+    panic = 0
+    -- the hook HN_Flee asks: "nearly touching" while they stand, nothing otherwise
+    H.clear()
+    sb.fwd = { 1, 0 }
+    stt.stand = nil
+    H.expect(Fl.leaveHook(body, rec, stt, now, 7, true) == F.STAND_RADIUS and stt.stand == true and sb.fwd[2] > 0.99
+        and H.count(who .. " stands their ground, Baseball Bat in hand %(2 zombie%(s%) coming%)") == 1,
+        "standing: the distance at which they leave is nearly nothing, they turn to the nearest one, and the console says so")
+    Fl.leaveHook(body, rec, stt, now, 7, true)
+    H.expect(H.count(" stands their ground") == 1, "once")
+    s3.dead = false
+    Fl.scan()
+    H.clear()
+    H.expect(Fl.leaveHook(body, rec, stt, now, 7, true) == nil and stt.stand == nil and H.logged(who .. " gives ground: 3 are too many"),
+        "a third arrives: no change to the distance (they leave by the ordinary rules), and it says why")
+    local held = F.held[rec.id]
+    F.held[rec.id] = nil
+    stt.stand = true
+    H.expect(Fl.leaveHook(body, rec, stt, now, 7, true) == nil and stt.stand == nil, "empty hands: one table read, nothing")
+    F.held[rec.id] = held
+    Fl.knows = realKnows
+    clearZombies()
+    -- the chase list seat, for the tests
+    local zc = zombieAt(5)
+    local before = HN.Chase.total()
+    H.expect(HN.Chase.seat(zc, rec, now, sb.x, sb.y, 0) == true and HN.Chase.chasing(zc) == rec.id and HN.Chase.total() == before + 1, "a test can put a zombie after a survivor")
+    H.expect(HN.Chase.seat(zc, rec, now, sb.x, sb.y, 0) == true and HN.Chase.total() == before + 1, "twice is once")
+    clearZombies()
+    seconds(12)
+    -- the real thing: armed, one zombie that is after them comes from 5 tiles: no flight, then a blow
+    sb.fwd = { 0, 1 }
+    rec.goalX = nil
+    stt.fleeing = false
+    local za, sa = zombieAt(5)
+    HN.Chase.seat(za, rec, HN.now(), sb.x, sb.y, 0)
+    sa.target = body
+    stt.zLookAt = HN.now()
+    H.clear()
+    seconds(3)
+    H.expect(stt.fleeing ~= true and rec.goalX == nil and stt.stand == true and H.logged(who .. " stands their ground, Baseball Bat in hand"),
+        "armed, and one zombie coming for them: they see it and stay where they are")
+    sa.y = 10721.7; sa.target = body
+    for _ = 1, 90 do
+        ticks(1)
+        if sb.vars.HNSwing2H == true then break end
+    end
+    H.expect(sb.vars.HNSwing2H == true and rec.goalX == nil, "it comes within the bat's reach: they swing, still where they stood")
+    sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNSwing2H = false; ticks(1)
+    H.expect(sa.hits ~= nil and sa.hits[1].weapon == sb.hand, "and the blow lands")
+    clearZombies()
+    seconds(15)
+    -- three coming: they leave
+    rec.goalX = nil
+    stt.fleeing, stt.stand = false, nil
+    for i = -1, 1 do
+        local zz, sz = zombieAt(5, i)
+        HN.Chase.seat(zz, rec, HN.now(), sb.x, sb.y, 0)
+        sz.target = body
+    end
+    stt.zLookAt = HN.now()
+    H.clear()
+    seconds(3)
+    H.expect(stt.fleeing == true and rec.goalX ~= nil and not H.logged(" stands their ground"), "three coming: they leave, bat or no bat")
+    clearZombies()
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    stt.fleeing = false
+    seconds(40)
+    H.expect(not HN.disabled["flee.leave"] and not HN.disabled["flee.update"] and not HN.disabled["fight.react"], "nothing failed along the way")
+    -- the one-press tests: a new person, with empty hands
+    local rec2, body2, sb2, st2 = newBody(10760)
+    local who2 = HN.Store.fullName(rec2)
+    -- (the first one is sent far off, so the nearest survivor to the player is the new one)
+    sb.x = 10900.5
+    placePlayer(10758.5, 10720.5)
+    playerInvisible = false
+    H.clear()
+    RT.standTest(H.player)
+    H.expect(H.logged("Stand test NOT RUN: turn Invisible on first"), "not invisible: not run")
+    playerInvisible = true
+    H.clear()
+    RT.standTest(H.player)
+    H.expect(H.logged("STAND TEST: " .. who2 .. " had no weapon and was handed a baseball bat") and sb2.hand ~= nil
+        and H.logged("STAND TEST: made 1 zombie%(s%) 5 tiles in front of " .. who2 .. " and set them after them; nothing is held"),
+        "unarmed, they are handed a bat; one zombie 5 tiles in front, set after them; nothing is held")
+    local tz = zombieList[#zombieList]
+    H.expect(HN.Chase.chasing(tz) == rec2.id and HN.Chase.holds(body2) ~= true, "the zombie is after them, and they are free")
+    seconds(3)
+    H.expect(st2.fleeing ~= true and st2.stand == true, "they stand")
+    st(tz).y = sb2.y + 1.2
+    for _ = 1, 240 do
+        ticks(1)
+        if sb2.vars.HNSwing2H == true and sb2.vars.HNSwingHit == false then sb2.vars.HNSwingHit = true end
+        if H.logged("STAND TEST PASS") or H.logged("STAND TEST FAIL") then break end
+    end
+    H.expect(H.logged("STAND TEST PASS: " .. who2 .. " stood their ground and hit the zombie with Baseball Bat after %d+ s %(they moved 0 tiles%)"), "PASS: stood, and hit it")
+    H.expect(st(tz).inWorld == false and H.logged("STAND TEST: removed 1 test zombie"), "the zombie is removed")
+    sb2.vars.HNSwing2H = false; ticks(2)
+    seconds(40)
+    -- they run instead: FAIL, with what they knew
+    st2.fleeing, st2.stand = false, nil
+    rec2.goalX = nil
+    local realStands = F.stands
+    F.stands = function() return false, 1, 0, "they are terrified" end
+    H.clear()
+    RT.standTest(H.player)
+    seconds(4)
+    F.stands = realStands
+    H.expect(H.logged("STAND TEST FAIL: " .. who2 .. " ran instead of standing %(they know of 1 zombie%(s%) within 8 tiles and will face 0 %(they are terrified%)%)"),
+        "they run: FAIL, and it says what they knew and why they would not face it")
+    for i = #zombieList, 1, -1 do if zombieList[i] ~= body and zombieList[i] ~= body2 then zombieList[i]:removeFromSquare() end end
+    rec2.goalX, rec2.goalY, rec2.goalZ = nil, nil, nil
+    st2.fleeing, st2.stand = false, nil
+    seconds(40)
+    -- it never comes: NOT RUN
+    st2.fleeing, st2.stand = false, nil
+    rec2.goalX = nil
+    H.clear()
+    RT.standTest(H.player)
+    seconds(RT.STAND_S + 2)
+    H.expect(H.logged("STAND TEST NOT RUN: the zombie never came within reach in 30 s %(nearest 5 tiles"), "the zombie never comes: NOT RUN, with how near it got")
+    rec2.goalX, rec2.goalY, rec2.goalZ = nil, nil, nil
+    st2.fleeing, st2.stand = false, nil
+    seconds(40)
+    -- the Crowd test: five, and they leave
+    st2.fleeing, st2.stand = false, nil
+    rec2.goalX = nil
+    H.clear()
+    RT.crowdTest(H.player)
+    H.expect(H.logged("CROWD TEST: made 5 zombie%(s%) 5 tiles in front of " .. who2), "five zombies side by side in front of them")
+    seconds(4)
+    H.expect(H.logged("CROWD TEST PASS: " .. who2 .. " gave ground to 5 zombies after %d+ s %(they know of 5 zombie%(s%) within 8 tiles and will face 2"),
+        "they leave: PASS, with what they knew")
+    H.expect(H.logged("CROWD TEST: removed 5 test zombie"), "all five are removed")
+    rec2.goalX, rec2.goalY, rec2.goalZ = nil, nil, nil
+    st2.fleeing, st2.stand = false, nil
+    seconds(40)
+    -- still standing there: FAIL
+    st2.fleeing, st2.stand = false, nil
+    rec2.goalX = nil
+    local realUpdate = Fl.update
+    Fl.update = function() end
+    H.clear()
+    RT.crowdTest(H.player)
+    seconds(RT.CROWD_S + 2)
+    Fl.update = realUpdate
+    H.expect(H.logged("CROWD TEST FAIL: " .. who2 .. " was still standing there after 10 s"), "they stay: FAIL")
+    H.expect(not HN.disabled["rt.timer"] and not HN.disabled["rt.standSeat"] and not HN.disabled["rt.standZombie"] and not HN.disabled["flee.leave"], "nothing failed along the way")
+    HN.Panic.level = realPanic
+    playerInvisible = false
+    HN.removeAll()
+end
+local ok72, err72 = pcall(section72)
+H.expect(ok72, "section 72 ran to the end (" .. tostring(err72) .. ")")
 end)()
 
 H.done()

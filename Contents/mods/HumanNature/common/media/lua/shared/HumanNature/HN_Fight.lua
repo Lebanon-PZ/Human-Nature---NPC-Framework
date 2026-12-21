@@ -639,6 +639,117 @@ end
 Carry.wantHooks[#Carry.wantHooks + 1] = function(rec, st, item) return Fight.wants(rec, st, item) end
 
 ---------------------------------------------------------------------------
+-- Stand or run (v0.2.12, combat-plan.md stage 8, first part)
+---------------------------------------------------------------------------
+-- Joe (2026-12-19): "fighting is an option: when cornered, and before running when
+-- running costs more (one zombie, a weapon in hand, good health)"; the numbers are his
+-- call 8 (2026-12-20, "fine as a start"). The baseline, one ordinary careful person:
+--  * With a weapon in hand they stand their ground when the zombies they know of
+--    within Fight.STAND_R tiles are at most 2, and at least one of them is after them.
+--  * One fewer when hurt (health under half), Frightened, or badly out of breath.
+--  * None (they run, as before) when Terrified, with a fresh bite, or empty-handed.
+--  * A zombie that has not noticed them is left alone: they back away from it as
+--    before. Avoiding still comes first.
+--  Standing is not chasing: they wait where they are, turned to the nearest one, and
+--  hit it when it comes within reach (Fight.react). The moment more arrive than they
+--  will face, or they are hurt, scared or winded past the line, or the weapon breaks,
+--  they leave by the ordinary rules.
+-- How: HN_Flee asks, before each look, how far off a zombie must be for them to leave
+-- (Flee.leaveHook). While they stand their ground the answer is "nearly touching", so
+-- no flight starts. Nothing else in the flee code is changed.
+-- Not yet: stamping on a floored zombie, stepping back to face one at a time, shoving
+-- to make room before leaving, a fight being remembered as a dangerous place, and
+-- getting away from alarms and gunfire.
+-- Call rate: once a game second per survivor, inside the look for zombies they
+-- already take: one table read for anyone empty-handed or with no zombies about; else
+-- plain math over the shared zombie scan, a memory check for each within 8 tiles, and
+-- one or two game calls for each of those (is it after them), and one call to turn.
+Fight.STAND_R = 8          -- zombies they know of this near are counted
+Fight.STAND_MAX = 2        -- armed, they face this many
+Fight.STAND_RADIUS = 0.01  -- while standing their ground, a zombie must be this near for them to leave
+Fight.BITE_FRESH_MIN = 60  -- a bite this new (game minutes) and they don't stand
+
+-- Have they a bite newer than Fight.BITE_FRESH_MIN?
+function Fight.freshBite(rec)
+    local hp = rec.hp
+    if hp == nil then return false end
+    local now = nil
+    for i = 1, Health.N do
+        local p = hp[i]
+        if p ~= nil and p.bi ~= nil then
+            now = now or Health.now()
+            if now - p.bi.at <= Fight.BITE_FRESH_MIN then return true end
+        end
+    end
+    return false
+end
+
+-- How many zombies they will face now, and what cut it down. The one hook for traits.
+function Fight.standLimit(rec, st)
+    if Fight.weapon(rec.id) == nil then return 0, "their hands are empty" end
+    local panic = Panic.level(st)
+    if panic >= 4 then return 0, "they are terrified" end
+    if Fight.freshBite(rec) then return 0, "they have just been bitten" end
+    local lim = Fight.STAND_MAX
+    if Health.overall(rec) < 50 then return lim - 1, "they are hurt" end
+    if panic >= 3 then return lim - 1, "they are frightened" end
+    if (st.breathLv or 0) >= 3 then return lim - 1, "they are out of breath" end
+    return lim, nil
+end
+
+-- Do they stand their ground now? Returns true or false, then how many zombies they
+-- know of within reach of the rule, how many they will face, what cut that down, and
+-- where the nearest one is (x, y).
+function Fight.stands(body, rec, st, now)
+    if Fight.weapon(rec.id, body) == nil then return false end
+    local n, zx, zy, zz, zo = Flee.zombies()
+    if n == nil or n == 0 then return false end
+    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local r2 = Fight.STAND_R * Fight.STAND_R
+    local known, after, bestD, bx, by = 0, false, nil, nil, nil
+    for i = 1, n do
+        if zz[i] == z then
+            local d2 = HN.dist2(x, y, zx[i], zy[i])
+            if d2 <= r2 and Flee.knows(st, now, zx[i], zy[i], d2, Flee.MEMORY_MS) then
+                local zom = zo[i]
+                if not zom:isDead() and zom:getCurrentSquare() ~= nil then
+                    known = known + 1
+                    if bestD == nil or d2 < bestD then bestD, bx, by = d2, zx[i], zy[i] end
+                    if not after and Fight.after(zom, body, rec.id) then after = true end
+                end
+            end
+        end
+    end
+    if known == 0 then return false, 0 end
+    local limit, why = Fight.standLimit(rec, st)
+    if not after then return false, known, limit, "none of them is after them", bx, by end
+    if known > limit then return false, known, limit, why or (known .. " are too many"), bx, by end
+    return true, known, limit, nil, bx, by
+end
+
+-- HN_Flee asks this before each look (see above).
+Flee.leaveHook = function(body, rec, st, now, radius, standing)
+    if Fight.weapon(rec.id, body) == nil then
+        st.stand = nil
+        return nil
+    end
+    local stand, known, limit, why, bx, by = Fight.stands(body, rec, st, now)
+    if stand then
+        if not st.stand then
+            st.stand = true
+            HN.log(Store.fullName(rec) .. " stands their ground, " .. Fight.weapon(rec.id).name .. " in hand (" .. known .. " zombie(s) coming)")
+        end
+        if rec.goalX == nil and not st.swinging and st.down == nil and bx ~= nil then body:faceLocationF(bx, by) end
+        return Fight.STAND_RADIUS
+    end
+    if st.stand then
+        st.stand = nil
+        if (known or 0) > 0 then HN.log(Store.fullName(rec) .. " gives ground: " .. tostring(why)) end
+    end
+    return nil
+end
+
+---------------------------------------------------------------------------
 -- Zombies hurt survivors (v0.2.6, combat-plan.md stage 4)
 ---------------------------------------------------------------------------
 -- Joe (2026-12-18): "the same as the game does to a player". The game's own bite can't

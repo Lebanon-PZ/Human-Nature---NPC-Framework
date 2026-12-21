@@ -4051,3 +4051,39 @@ It gives back two things: how close the noise must feel before they leave, and t
 **How the checks were proved.** All 21 new checks passed the first time, which proves nothing by itself: a check that can't fail also passes first time. So I broke the code nine ways on purpose (any noise counts as an alarm, a shout counts as gunfire, they walk toward it, and so on) and made sure every break turned at least one check red.
 
 **Try it.** Stand near a survivor standing still, K, Sound page, "Alarm test". A loud noise sounds six tiles in front of them for five seconds and they should walk away from it. It is a real noise, so zombies nearby will come too.
+
+## 156. Standing their ground: changing one number the old code already asked for (v0.2.12)
+
+**What we built.** A survivor with a weapon in hand no longer runs from one or two zombies that are coming for them. They stay where they are, turn to the nearest, and hit it when it comes within reach. For more than two, or when hurt, frightened, winded or freshly bitten, they leave as before. Stand test and Crowd test on the Fighting page.
+
+**The idea: a hook left open a long time ago.** The fleeing code is the biggest and most tested part of the mod, and the last thing to rewrite. Months of builds ago it was given one small opening: before each look, it asks "how far off must a zombie be for them to leave?" and lets something else answer.
+
+```lua
+radius = HN.tryOnce("flee.leave", Flee.leaveHook, body, rec, st, now, radius, ...) or radius
+```
+
+Standing your ground turns out to be just an answer to that question: "nearly touching".
+
+```lua
+if stand then
+    ...
+    return Fight.STAND_RADIUS   -- 0.01 of a tile
+end
+return nil                      -- no opinion: the ordinary rules
+```
+
+With that answer no zombie is ever "close enough to run from", so no flight starts. Nothing inside the fleeing code changed. And because the call goes through `HN.tryOnce`, if this new rule ever breaks, it is switched off with one console line and fleeing carries on exactly as it did before.
+
+**Returning several things at once.** The function that decides also explains itself:
+
+```lua
+return false, known, limit, why or (known .. " are too many"), bx, by
+```
+
+Yes or no, how many zombies they know of, how many they will face, why, and where the nearest is. The hook uses the first; the console line uses the reason; the tests print all of it, so a failed test in your game says what the survivor knew and why they did what they did.
+
+**Parking work.** This was first written the night before, when the weapon swing it leans on had not been tested in the game. Building on an untested layer means a failure could be in either layer, so it was put aside (a git "stash": changes saved outside the project's history) and only brought back once the Weapon test had passed. Bringing it back collided with the alarm work done in between; the fix was to take the newer files and re-apply the parked edits on top.
+
+**What went wrong.** One mutation was not caught: "dead zombies still count". The list of zombies is refreshed once a second and already leaves dead ones out, so my test, which refreshed the list after killing one, never reached the line under test. The line matters for a zombie that dies in the second between refreshes; the test now kills it without refreshing.
+
+**Try it.** Invisible on, stand near a survivor standing still, K, Fighting page. "Stand test": one zombie comes at them from five tiles; they should stay put and hit it. "Crowd test": five come; they should leave. If they have no weapon they are handed a bat.

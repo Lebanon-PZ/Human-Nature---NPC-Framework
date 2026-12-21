@@ -1450,7 +1450,7 @@ local function testBusy()
     return escape ~= nil or hide ~= nil or ally ~= nil or more.creep ~= nil or more.stay ~= nil
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
-        or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil
+        or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
 end
 
 local function hideEnd(h, text)
@@ -2567,6 +2567,179 @@ function RT.alarmTest(player)
         " s (a real noise: zombies near enough will come to it)")
     alarmStep()
 end
+
+-- Stand test and Crowd test (v0.2.12, combat-plan.md stage 8; one press each). The
+-- survivor nearest the player must stand with nothing to do. Turn Invisible on first.
+-- Unarmed, they are handed a baseball bat for it (and keep it). Zombies are made
+-- RT.STAND_DIST tiles in front of them, set after them as if they had just noticed
+-- them, and the survivor is turned to see them. Nothing is held: they are free.
+--  * Stand test, 1 zombie. PASS: they stayed where they were and hit it when it came
+--    within reach. FAIL: they ran, or it stood within reach and they never swung.
+--    NOT RUN: it never came within reach in RT.STAND_S s (press again).
+--  * Crowd test, 5 zombies. PASS: they left (they gave ground). FAIL: they were still
+--    standing there after RT.CROWD_S s.
+-- Each says what they knew: how many zombies, how many they will face, and why.
+-- The zombies are removed at the end.
+-- Call rate: on command only; one look every 1/4 s for at most RT.STAND_S s.
+RT.STAND_DIST = 5
+RT.STAND_S = 30
+RT.CROWD_S = 10
+RT.STAND_MOVED = 3
+
+local function standEnd(c, text)
+    local n = removeZombies(c.made)
+    more.stand = nil
+    RT.say(c.player, text)
+    HN.log(c.title .. ": removed " .. n .. " test zombie(s)")
+end
+
+local function standStep()
+    local c = more.stand
+    if c == nil then return end
+    local body, rec = RT.bodies[c.id], Store.get(c.id)
+    if body == nil or rec == nil then
+        standEnd(c, c.title .. " NOT RUN: " .. c.name .. " went away (if they died, the console says so)")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local now = HN.now()
+    local t = (getTimestampMs() - c.start) / 1000
+    local nearest = nil
+    for i = 1, #c.made do
+        local z = c.made[i]
+        if not z:isDead() and z:getCurrentSquare() ~= nil then
+            HN.tryOnce("rt.standSeat", function()
+                Chase.seat(z, rec, now, body:getX(), body:getY(), math.floor(body:getZ()))
+                if z:getTarget() ~= body then z:setTarget(body) end
+            end)
+            local d = math.sqrt(HN.dist2(body:getX(), body:getY(), z:getX(), z:getY()))
+            if nearest == nil or d < nearest then nearest = d end
+        end
+    end
+    if nearest ~= nil and (c.closest == nil or nearest < c.closest) then c.closest = nearest end
+    local moved = math.sqrt(HN.dist2(body:getX(), body:getY(), c.x, c.y))
+    local _, known, limit, why = Fight.stands(body, rec, st, now)
+    local knew = "they know of " .. tostring(known or 0) .. " zombie(s) within " .. Fight.STAND_R .. " tiles and will face " ..
+        tostring(limit or 0) .. (why ~= nil and (" (" .. why .. ")") or "")
+    if st.stand then c.stood = true end
+    local ran = st.fleeing == true or moved > RT.STAND_MOVED
+    if c.crowd then
+        if ran then
+            standEnd(c, "CROWD TEST PASS: " .. c.name .. " gave ground to " .. #c.made .. " zombies after " .. HN.round(t) .. " s (" .. knew .. ")")
+        elseif t >= RT.CROWD_S then
+            standEnd(c, "CROWD TEST FAIL: " .. c.name .. " was still standing there after " .. RT.CROWD_S .. " s (" .. knew .. ")")
+        else
+            RT.after(0.25, standStep)
+        end
+        return
+    end
+    local last = Fight.last
+    if last ~= nil and last ~= c.before and last.id == c.id and last.weapon ~= nil and last.hit then
+        standEnd(c, "STAND TEST PASS: " .. c.name .. " stood their ground and hit the zombie with " .. tostring(last.weapon) ..
+            " after " .. HN.round(t) .. " s (they moved " .. HN.round(moved * 10) / 10 .. " tiles)")
+        return
+    end
+    if ran then
+        standEnd(c, "STAND TEST FAIL: " .. c.name .. " ran instead of standing (" .. knew .. ")")
+        return
+    end
+    if t < RT.STAND_S then
+        RT.after(0.25, standStep)
+        return
+    end
+    local reach = Fight.REACH
+    local h = Fight.weapon(c.id, body)
+    if h ~= nil then reach = Fight.reach(rec, h) end
+    if (c.closest or 99) > reach then
+        standEnd(c, "STAND TEST NOT RUN: the zombie never came within reach in " .. RT.STAND_S .. " s (nearest " ..
+            HN.round((c.closest or 99) * 10) / 10 .. " tiles; " .. knew .. "). Press again")
+    else
+        standEnd(c, "STAND TEST FAIL: the zombie came within reach and " .. c.name .. " never hit it (" .. knew ..
+            "; stood their ground: " .. tostring(c.stood == true) .. ")")
+    end
+end
+
+local function standStart(player, crowd)
+    local title = crowd and "CROWD TEST" or "STAND TEST"
+    local nice = crowd and "Crowd test" or "Stand test"
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, nice .. ": a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, nice .. " NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.goal ~= nil or st.asleep or st.treat ~= nil or Goals.busy(st) then
+        RT.say(player, nice .. " NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    if not player:isInvisible() then
+        RT.say(player, nice .. " NOT RUN: turn Invisible on first (debug menu), or the zombies go for you")
+        return
+    end
+    if Fight.weapon(id, body) == nil then
+        HN.tryOnce("rt.standBat", function()
+            Carry.put(rec, Carry.read(instanceItem(RT.WEAPON_ITEM)))
+            Fight.arm(body, rec)
+        end)
+        if Fight.weapon(id, body) == nil then
+            RT.say(player, nice .. " NOT RUN: " .. name .. " could not be handed a bat")
+            return
+        end
+        HN.log(title .. ": " .. name .. " had no weapon and was handed a baseball bat")
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local fx = body:getDotWithForwardDirection(bx + 1, by)
+    local fy = body:getDotWithForwardDirection(bx, by + 1)
+    local len = math.sqrt(fx * fx + fy * fy)
+    if len < 0.01 then fx, fy, len = 0, 1, 1 end
+    fx, fy = fx / len, fy / len
+    local want = crowd and 5 or 1
+    local made = {}
+    local now = HN.now()
+    for i = 1, want do
+        -- side by side across their front, a tile apart
+        local off = i - (want + 1) / 2
+        local zx, zy = bx + fx * RT.STAND_DIST - fy * off, by + fy * RT.STAND_DIST + fx * off
+        local sq = getCell():getGridSquare(math.floor(zx), math.floor(zy), bz)
+        if sq ~= nil and sq:isFree(false) then
+            local z = HN.tryOnce("rt.standZombie", function() return createZombie(zx, zy, bz, nil, 0, IsoDirections.S) end)
+            if z ~= nil then
+                made[#made + 1] = z
+                HN.tryOnce("rt.standTurn", function()
+                    z:faceLocationF(bx, by)
+                    z:setTarget(body)
+                    Chase.seat(z, rec, now, bx, by, bz)
+                end)
+            end
+        end
+    end
+    if #made < want then
+        removeZombies(made)
+        RT.say(player, nice .. " NOT RUN: no free ground " .. RT.STAND_DIST .. " tiles in front of " .. name .. " for " .. want ..
+            " zombie(s). Turn them toward open ground first")
+        return
+    end
+    HN.tryOnce("rt.standFace", function() body:faceLocationF(bx + fx * RT.STAND_DIST, by + fy * RT.STAND_DIST) end)
+    st.zLookAt = now
+    more.stand = { id = id, name = name, player = player, made = made, start = getTimestampMs(), crowd = crowd, title = title,
+        x = bx, y = by, before = Fight.last }
+    RT.say(player, nice .. ": " .. want .. " zombie(s) " .. RT.STAND_DIST .. " tiles in front of " .. name .. "; the answer comes in under " ..
+        (crowd and RT.CROWD_S or RT.STAND_S) .. " s")
+    HN.log(title .. ": made " .. want .. " zombie(s) " .. RT.STAND_DIST .. " tiles in front of " .. name .. " and set them after them; nothing is held")
+    RT.after(0.25, standStep)
+end
+
+function RT.standTest(player) standStart(player, false) end
+function RT.crowdTest(player) standStart(player, true) end
 
 -- Carry test (v0.2.4, combat-plan.md stage 3; one press). The survivor nearest the
 -- player must stand with nothing to do. A hammer is put on the floor RT.CARRY_DIST
@@ -3867,6 +4040,8 @@ HN.biteTest = function() RT.biteTest(getSpecificPlayer(0)) end
 HN.turnTest = function() RT.turnTest(getSpecificPlayer(0)) end
 HN.bandageTest = function() RT.bandageTest(getSpecificPlayer(0)) end
 HN.weaponTest = function() RT.weaponTest(getSpecificPlayer(0)) end
+HN.standTest = function() RT.standTest(getSpecificPlayer(0)) end
+HN.crowdTest = function() RT.crowdTest(getSpecificPlayer(0)) end
 HN.alarmTest = function() RT.alarmTest(getSpecificPlayer(0)) end
 HN.carryList = function() RT.carryList(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
