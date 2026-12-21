@@ -3059,3 +3059,25 @@ If the game refuses, nothing is marked, and the Sleep test can't pass on a half 
 **What else is new.** Couches, chairs, tents and sleeping bags all carry the game's "bed" flag, each with its own quality. Chairs are a fallback: they note one and keep looking for a real bed, and sleep sitting if there's nothing better. Before sleeping they make the room safe: shut its doors and windows, draw the curtains, switch the lights off, and they won't settle with a zombie known within 20 tiles.
 
 **Try it.** Press "Sleep test" at night in a house with the lights on. Watch them shut the bedroom door, draw the curtains, switch off the light, then lie down. Try a house with only a couch or an armchair.
+
+## 121. Stuck on a chair (v0.1.116)
+
+**What you saw.** In the sleep test the survivor stood still for good, and the console filled with "is stuck, retry", "heads for the open window", "gave up walking", round and round.
+
+**What it really was.** Look at the first line: `body built at 10839,9801`. That's the chair from the test before. In v0.1.114, lying down crashed halfway: the body had already been moved onto the chair's square when the next command failed. The save kept that spot. Every load rebuilt the body on the chair's square. Furniture squares can't be stood on, so the game's route finder had nowhere to start from: every walk stalled at once, and our stuck-handling tried every door and window in turn, for ever.
+
+**The fix, twice over.**
+- A body is never built on a square nobody can stand on. If the saved spot is blocked, the body goes on the nearest free square, ring by ring, up to 4 tiles out.
+- A survivor who is stuck and finds they're standing on a blocked square steps off onto the nearest free one, then tries the walk again.
+
+```lua
+function Body.isStandable(sq)
+    return sq ~= nil and sq:isFree(false) and sq:TreatAsSolidFloor() and not sq:isWaterSquare()
+end
+```
+
+**Why both.** The first fixes your save (and any body that was saved lying on a bed). The second catches anything else that ever pushes a body onto furniture.
+
+**The lesson.** One crash can leave a mess that outlives the fix: the saved position. When a fix lands, ask what the bad build may have written into saves.
+
+**Try it.** Load your save from the sleep test. The console should say `square 10839,9801 can't be stood on (furniture?): body built at ...`, and the survivor should walk normally.

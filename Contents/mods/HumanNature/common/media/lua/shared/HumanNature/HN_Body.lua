@@ -84,12 +84,53 @@ function Body.setQuiet(body, on)
     body:setVariable(Body.SNEAK_VAR, on == true)
 end
 
+-- (v0.1.116, Joe's sleep test: a survivor stood still for good) A body must never
+-- be built on a square someone can't stand on (furniture, a wall). There the game's
+-- route finder has nowhere to start from: every walk stalls at once and the stuck
+-- handling loops for ever. The v0.1.114 lying-down crash had left one on a chair,
+-- and the save kept that spot. The nearest free square, ring by ring, up to
+-- Body.FREE_R tiles out: at most (2r+1)^2 square reads, only when the square is
+-- blocked (once per body built, or per stuck walk).
+Body.FREE_R = 4
+
+function Body.isStandable(sq)
+    return sq ~= nil and sq:isFree(false) and sq:TreatAsSolidFloor() and not sq:isWaterSquare()
+end
+
+function Body.freeNear(x, y, z, r)
+    local cell = getCell()
+    if cell == nil then return nil end
+    for d = 0, r or Body.FREE_R do
+        local best, best2 = nil, nil
+        for dx = -d, d do
+            for dy = -d, d do
+                if math.abs(dx) == d or math.abs(dy) == d then
+                    local sq = cell:getGridSquare(x + dx, y + dy, z)
+                    if Body.isStandable(sq) then
+                        local d2 = dx * dx + dy * dy
+                        if best2 == nil or d2 < best2 then best, best2 = sq, d2 end
+                    end
+                end
+            end
+        end
+        if best ~= nil then return best end
+    end
+    return nil
+end
+
 -- Returns body, or nil and a reason.
 function Body.create(x, y, z)
     local cell = getCell()
     if cell == nil then return nil, "no cell" end
     local sq = cell:getGridSquare(x, y, z)
     if sq == nil then return nil, "square " .. x .. "," .. y .. "," .. z .. " is not loaded" end
+    if not Body.isStandable(sq) then
+        local f = Body.freeNear(x, y, z)
+        if f ~= nil then
+            HN.log("square " .. x .. "," .. y .. " can't be stood on (furniture?): body built at " .. f:getX() .. "," .. f:getY())
+            x, y = f:getX(), f:getY()
+        end
+    end
     local body = HN.tryOnce("body.create", function()
         return createZombie(x + 0.5, y + 0.5, z, nil, 0, IsoDirections.S)
     end)

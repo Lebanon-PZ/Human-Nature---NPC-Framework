@@ -11548,4 +11548,46 @@ local ok54, err54 = pcall(section54)
 H.expect(ok54, "section 54 ran to the end (" .. tostring(err54) .. ")")
 end)()
 
+---------------------------------------------------------------------------
+-- 55. Never stuck on furniture (v0.1.116, Joe's sleep test: "kept looping, npc stood
+-- still"). The v0.1.114 crash had left a survivor on a chair; saved there, the body was
+-- rebuilt on the chair's square every time, and no walk could start from it.
+---------------------------------------------------------------------------
+;(function()
+local function section55()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(8010.5, 8010.5)
+    HN = startSession()
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 8000, 8000, 0 -- saved on a chair
+    rec.born = 7
+    HN.Store.add(rec)
+    solids[key(8000, 8000)] = true
+    H.clear()
+    local body = HN.RT.buildBody(rec, true)
+    H.expect(body ~= nil and H.logged("square 8000,8000 can't be stood on %(furniture%?%): body built at"),
+        "a body is not built on a square nobody can stand on")
+    H.expect(body ~= nil and not (math.floor(st(body).x) == 8000 and math.floor(st(body).y) == 8000)
+        and HN.dist2(st(body).x, st(body).y, 8000.5, 8000.5) <= 2.1, "but on the nearest free square, beside it")
+    -- already standing on one (pushed there, or an old body): a stuck walk steps off it
+    local who = HN.Store.fullName(rec)
+    seconds(2)
+    st(body).x, st(body).y = 8000.5, 8000.5
+    H.clear()
+    HN.walkTo(8006, 8000, 0)
+    for _ = 1, 20 do
+        if H.logged("steps off the blocked square") then break end
+        seconds(1)
+    end
+    H.expect(H.logged(who .. " steps off the blocked square at 8000,8000 onto"), "stuck on a blocked square: they step off it")
+    H.expect(not (math.floor(st(body).x) == 8000 and math.floor(st(body).y) == 8000), "and are on a free square now")
+    HN.removeAll()
+    solids[key(8000, 8000)] = nil
+end
+local ok55, err55 = pcall(section55)
+H.expect(ok55, "section 55 ran to the end (" .. tostring(err55) .. ")")
+end)()
+
 H.done()

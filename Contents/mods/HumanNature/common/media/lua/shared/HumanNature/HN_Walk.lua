@@ -71,6 +71,7 @@ local RouteMap = require "HumanNature/HN_RouteMap"
 local Sense = require "HumanNature/HN_Sense"
 local Know = require "HumanNature/HN_Know"
 local Outside = require "HumanNature/HN_Outside"
+local Body = require "HumanNature/HN_Body"
 
 local Walk = {}
 HN.Walk = Walk
@@ -1158,6 +1159,19 @@ function Walk.progress(body, rec, st)
     end
     HN.log(Store.fullName(rec) .. " is stuck, retry " .. st.retries .. " (" .. stuckInfo(body, rec) .. ")")
     Move.event(rec, st, "stuck")
+    -- (v0.1.116) standing on a square nobody can stand on (furniture): no route can
+    -- start there. Step onto the nearest free square, then go on.
+    local here = body:getCurrentSquare()
+    if here ~= nil and not Body.isStandable(here) then
+        local f = Body.freeNear(math.floor(x), math.floor(y), math.floor(body:getZ()), 2)
+        if f ~= nil then
+            body:setX(f:getX() + 0.5); body:setY(f:getY() + 0.5)
+            body:setLastX(f:getX() + 0.5); body:setLastY(f:getY() + 0.5)
+            HN.log(Store.fullName(rec) .. " steps off the blocked square at " .. here:getX() .. "," .. here:getY() .. " onto " .. f:getX() .. "," .. f:getY())
+            Walk.go(body, rec, st, rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, "off a blocked square")
+            return
+        end
+    end
     if st.detour ~= nil and st.detour.round then
         -- stuck on the way to a building's corner: no more corners on this walk
         st.noRound = true
