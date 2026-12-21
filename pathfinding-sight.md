@@ -247,6 +247,7 @@ Zombie sight does **not** use these. It has its own sums in `Chase.world`, becau
 | Picking a flee spot | when fleeing starts, then at most every 4 s (1 s when a sprint starts) | 16 spots x known zombies in plain math; a few free-square lookups; at most 4 line checks, plus at most 2 hiding checks |
 | Lost them? | every pass while fleeing | 6 numbers compared; 2 calls when it changes |
 | Which room they stand in (`Places.seeRoom`) | 1 game s per survivor with a body | 2 calls; 2 more when the room changes |
+| Shoving a zombie off (`Fight.react`, v0.2.1, the `fight.react` job) | every 250 ms of game time per survivor | one compare for a survivor who knows of no zombie; else plain math over the zombie scan, 3 reads per zombie within 2.5 tiles, one line check before a shove |
 | A swing in the air (`Fight.onTick`, v0.2.0, `HN_Fight.lua`) | every frame, but one compare unless a survivor is mid-shove; then a clock read and one or two animation-variable reads a frame for the second it lasts | the moment of impact is one frame of the move |
 | Easing off a sprint past a zombie (`Bump.carefulPace`, v0.1.122) | each flee pace pass (about 1 s) while a sprint is on or wanted | plain math over the known zombie spots |
 | Rooms seen while searching (`Know.seeRooms`) | once when a building search starts, then 1 game s while it goes on | table math, at most 16 then 4 line checks |

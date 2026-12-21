@@ -10678,7 +10678,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 23, "23 background jobs registered (v0.1.132: wounds and movement) (" .. #names .. ")")
+    H.expect(#names == 24, "24 background jobs registered (v0.2.0: shoving a zombie off) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -13278,6 +13278,7 @@ local function section65()
     H.expect(gained ~= nil and gained[1] == "Strength" and gained[2] == 2, "2 Strength XP for the one shoved, through the door that scales it like a player's")
     HN.Skills.gain = realGain
     H.expect(F.count == 1, "the swing lasts until the move ends")
+    sz.target = nil -- (hit, it turned on them: called off, so they don't shove again by themselves here)
     sb.vars.HNShove = false -- the rule's End event
     ticks(1)
     H.expect(F.count == 0 and sb.vars.HNShoveHit == false, "the move ends: the swing is over")
@@ -13293,6 +13294,7 @@ local function section65()
     H.expect(count("Hit") == n0 + 1 and F.last.byClock == true and sz.hits[1].crit == true and sz.knocked == true and F.last.behind == true
         and H.logged(who .. " shoves a zombie and knocks it down %(from behind%)"),
         "no hit event from the move: it lands on the clock; a knock-down roll sets the game's critical-hit flag for the hit")
+    sz.target = nil -- (hit, it turned on them: called off, so they don't shove again by themselves here)
     seconds(F.END_MS / 1000)
     H.expect(F.count == 0 and sb.vars.HNShove == false, "a move that never ends is ended after " .. F.END_MS .. " ms")
     -- the zombie is gone by the moment of impact
@@ -13362,6 +13364,98 @@ local function section65()
     H.expect(H.logged("HIT TEST FAIL: the zombie took neither the shove nor the blow") and H.logged("on the clock"),
         "a game hit that does nothing: FAIL, and with no hit event it says the move never played")
     H.expect(not HN.disabled["fight.tick"] and not HN.disabled["rt.timer"], "nothing failed along the way")
+    -- shoving by themselves (the second build): Fight.react
+    sb.vars.HNShove = false; ticks(2)
+    seconds(40)
+    for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+    RT.walk[rec.id] = nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    sb.x, sb.y, sb.state = 10224.5, 10220.5, nil
+    stt = RT.walkState(rec.id)
+    local z2 = createZombie(10224.5, 10221.5, 0)
+    local s2 = st(z2)
+    HN.Flee.scan()
+    local now = HN.now()
+    local g0 = count("dot") + count("CanSee")
+    stt.zAware = false
+    H.expect(F.react(body, rec, stt, now) == false and count("CanSee") + count("dot") == g0, "they know of no zombie: one compare, nothing asked of the game")
+    stt.zAware = true
+    H.expect(F.react(body, rec, stt, now) == false and F.count == 0, "a zombie in reach that is not after them is left alone")
+    s2.target = body
+    s2.onFloor = true
+    H.expect(F.react(body, rec, stt, now) == false, "one on the floor is not shoved")
+    s2.onFloor = false
+    sightBlocked = true
+    H.expect(F.react(body, rec, stt, now) == false, "something between them: no shove")
+    sightBlocked = false
+    s2.y = 10222.0
+    H.expect(F.react(body, rec, stt, now) == false, "after them but not yet in reach (1.5 tiles): not yet")
+    s2.y = 10221.5
+    H.expect(F.react(body, rec, stt, now) == true and F.count == 1 and sb.vars.HNShove == true, "after them and within arm's reach: they shove, by themselves")
+    sb.vars.HNShoveHit = true; ticks(1)
+    sb.vars.HNShove = false; ticks(1)
+    H.expect(F.count == 0 and s2.stagger == true, "the shove lands and ends")
+    H.expect(F.react(body, rec, stt, HN.now()) == false, "a short rest before the next shove")
+    H.expect(F.react(body, rec, stt, HN.now() + F.REST_MS + 1) == true, "then they can shove again")
+    sb.vars.HNShoveHit = true; ticks(1); sb.vars.HNShove = false; ticks(1)
+    -- in the chase list for them, with no target of its own: also "after them"
+    s2.target = nil
+    local realChasing = HN.Chase.chasing
+    HN.Chase.chasing = function(zz) if zz == z2 then return rec.id end return realChasing(zz) end
+    H.expect(F.after(z2, body, rec.id) == true, "a zombie in our chase list for them counts as after them")
+    HN.Chase.chasing = realChasing
+    H.expect(F.after(z2, body, rec.id) == false, "and one that is after nobody does not")
+    z2:removeFromSquare()
+    -- the one-press Shove test
+    seconds(40)
+    RT.walk[rec.id] = nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    sb.x, sb.y, sb.state = 10224.5, 10220.5, nil
+    sb.fwd = { 0, 1 }
+    H.clear()
+    zn = #zombieList
+    RT.shoveTest(H.player)
+    H.expect(H.logged("SHOVE TEST: made a zombie 1.6 tiles in front of") and #zombieList == zn + 1, "one zombie, 1.6 tiles in front, set on them")
+    tz = zombieList[#zombieList]
+    H.expect(st(tz).target == body and HN.Chase.holds(body) == false, "its target is the survivor; nobody is held still")
+    st(tz).x, st(tz).y = sb.x, sb.y + 1.0
+    local fired = false
+    for _ = 1, 600 do
+        ticks(1)
+        st(tz).x, st(tz).y = sb.x, sb.y + 1.0 -- it stays on them, wherever they go
+        if sb.vars.HNShove == true and not fired then fired = true; sb.vars.HNShoveHit = true end
+        if H.logged("SHOVE TEST") and (H.logged("SHOVE TEST PASS") or H.logged("SHOVE TEST FAIL") or H.logged("SHOVE TEST NOT RUN")) then break end
+    end
+    H.expect(H.logged("SHOVE TEST PASS: " .. who .. " shoved the zombie off by themselves, %d+ ms after it came within reach") and #zombieList == zn,
+        "PASS: they shoved it off by themselves; the zombie is removed")
+    -- it never comes within reach: NOT RUN
+    sb.vars.HNShove = false; ticks(2)
+    seconds(40)
+    RT.walk[rec.id] = nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    sb.x, sb.y, sb.state = 10224.5, 10220.5, nil
+    sb.fwd = { 0, 1 }
+    H.clear()
+    RT.shoveTest(H.player)
+    tz = zombieList[#zombieList]
+    st(tz).x, st(tz).y = 10224.5, 10240.5
+    seconds(10)
+    H.expect(H.logged("SHOVE TEST NOT RUN: the zombie never got within reach"), "it never reached them: NOT RUN, press again")
+    -- within reach and no shove (the rule switched off): FAIL
+    seconds(40)
+    RT.walk[rec.id] = nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    sb.x, sb.y, sb.state = 10224.5, 10220.5, nil
+    sb.fwd = { 0, 1 }
+    H.clear()
+    local realReact = F.react
+    F.react = function() return false end
+    RT.shoveTest(H.player)
+    tz = zombieList[#zombieList]
+    for _ = 1, 600 do ticks(1); if st(tz).inWorld then st(tz).x, st(tz).y = sb.x, sb.y + 1.0 end end
+    F.react = realReact
+    H.expect(H.logged("SHOVE TEST FAIL: the zombie stood within reach and " .. who .. " never shoved it"), "in reach and never shoved: FAIL, and it says what they knew")
+    H.expect(not HN.disabled["fight.react"] and not HN.disabled["fight.tick"], "nothing failed along the way")
     playerInvisible = false
     F.roll = function() return ZombRand(10000) / 10000 end
     HN.removeAll()

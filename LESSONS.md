@@ -3680,3 +3680,39 @@ Numbers go in, a table of numbers comes out (`L.width`, `L.listX`, `L.listH` and
 **What went wrong on the way.** One of my new checks said "the window built for the big screen is wider than the one for the small screen". It passed, then failed after an unrelated button was taken out: with shorter titles both windows came out the same width. The check was testing an accident, not the rule. I changed it to test the rule itself: "the window sits in the middle of the screen it was built for".
 
 **Try it.** In `HN_TestWindow.lua`, find `Win.ROWS` and add a page of your own at the end: `{ tab = "Mine", head = "My own buttons" },` followed by `{ "Say hello", "hello" },`, and add `hello = function() return "Hello!" end,` to `Win.ACTIONS`. Reload, press K: an eleventh tab appears, and the window made room for it by itself.
+
+## 145. Shoving by themselves: a cheap question asked often (v0.2.1)
+
+**What we built.** Last time a button made the survivor shove. Now they do it themselves. When a zombie that is after them gets within arm's reach, they shove it off, then carry on getting away.
+
+**The idea: order your checks from cheap to dear, and leave early.** This question is asked four times a second for every survivor, because a zombie crosses its last tile in about half a second. Asked that often, it has to cost almost nothing most of the time. So the function is a ladder of `return false` lines, cheapest first:
+
+```lua
+function Fight.react(body, rec, st, now)
+    if not st.zAware then return false end                                    -- 1. do they know of any zombie at all?
+    if st.fightRestAt ~= nil and now < st.fightRestAt then return false end   -- 2. still resting from the last shove?
+    if not Fight.free(body, st, rec.id) then return false end                 -- 3. is the body free to swing?
+    ...
+```
+
+Line 1 is one look at a value we already have. For a survivor with no zombies about, which is nearly all of them nearly all the time, the function ends there. Only someone who knows of a zombie pays for the next step, and so on down. Each rung is dearer than the one above, and fewer survivors reach it.
+
+**Old news first, fresh news only where it matters.** There is already one shared list of where every zombie is, made once a second. Reading it is plain math, no questions to the game. But it can be a second old, and a second is too stale to decide "is it in reach right now". So the old list is used to pick out the few zombies within 2.5 tiles, and only those few are asked where they stand *now*:
+
+```lua
+if zz[i] == z and HN.dist2(x, y, zx[i], zy[i]) <= look2 then   -- the old list: who is roughly near?
+    local zom = zo[i]
+    local d2 = HN.dist2(x, y, zom:getX(), zom:getY())            -- the game: where is this one right now?
+```
+
+A hundred zombies in town cost a hundred small sums. The three beside the survivor cost three real questions.
+
+**The dearest check goes last.** "Is there a wall between us?" is the costliest thing here, so it is asked once, about one zombie, only after everything else says "shove".
+
+**What counts as "after them".** A zombie they shove must be one that is coming for them: either the game itself has them as its target (this happens when they hit it), or it is on our own list of zombies following survivors. A zombie that hasn't noticed them is left alone even at arm's length. Shoving it would only wake it up.
+
+**A small rest.** After a shove ends, a time is written down (`st.fightRestAt`), and rung 2 of the ladder refuses until the clock passes it. Writing down "not before this time" and comparing is the simplest timer there is: nothing counts down, nothing runs in between.
+
+**What went wrong on the way.** Three older checks broke, and the cause was the new feature working. In those checks the test starts a shove by hand; the zombie that was hit turns on the survivor (as in the game), and now the survivor shoved it again by themselves while the check was still counting. The checks now call the zombie off first. A new rule can break old tests just by being right.
+
+**Try it.** Turn Invisible on, stand near a survivor who is standing still, press K, open the Fighting tab and press "Shove test". A zombie appears in front of them and goes for them. They should shove it and move off. The line over your head says how many milliseconds passed between the zombie coming within reach and the shove landing.

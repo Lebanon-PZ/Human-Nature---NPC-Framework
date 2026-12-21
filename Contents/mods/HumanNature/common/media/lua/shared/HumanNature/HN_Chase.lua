@@ -692,6 +692,11 @@ function Chase.update(now, bodies, states)
                 drop(s, "the zombie is gone")
             elseif body == nil or body:getCurrentSquare() == nil or Chase.holds(body) then
                 drop(s, "they are gone")
+            elseif zombie:getTarget() == body then
+                -- (v0.2.0) the game itself has it after its survivor: a zombie that is
+                -- hit turns on whoever hit it (IsoZombie.hitConsequences). The game
+                -- steers it; the seat is kept and its memory kept fresh.
+                cSeen[s] = clock
             elseif zombie:getTarget() ~= nil then
                 drop(s, "it went for a player")
             else

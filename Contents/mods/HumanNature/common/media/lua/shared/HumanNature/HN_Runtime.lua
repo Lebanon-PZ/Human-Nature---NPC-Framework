@@ -672,6 +672,15 @@ local function jobWalkStep(id, now)
     end
 end
 
+-- fight.react (v0.2.0, every 1/4 game s, per survivor): shove a zombie that is after
+-- them and within arm's reach. One compare for a survivor who knows of no zombie
+-- (see HN_Fight.lua). Not while a test holds them still.
+local function jobFight(id, now)
+    local body, rec, st = npc(id)
+    if body == nil or Chase.holds(body) then return end
+    Fight.react(body, rec, st, now)
+end
+
 -- goals (every game s per survivor, after the walk check, see HN_Goals.lua): the
 -- goal picker on news, and one pass of the goal in hand.
 local function jobGoals(id, now)
@@ -776,6 +785,7 @@ local function job(name, every, clock, perNpc, fn, why, extra)
 end
 
 job("walk.step", RT.STEP_MS, "game", true, jobWalkStep, "walking bodies open doors ahead and check arrival")
+job("fight.react", RT.STEP_MS, "game", true, jobFight, "shoves a zombie that is on them")
 job("routemap.update", RT.STEP_MS, "game", false, jobRouteMap, "builds waiting room-and-door maps, a few rooms at a time")
 job("players", RT.WATCH_MS, "game", false, jobPlayers, "where the players are; is any body out")
 job("move.minute", RT.WATCH_MS, "game", false, jobMoveMinute, "movement log line once a minute (debug)")
@@ -1341,7 +1351,7 @@ local more = {}
 local function testBusy()
     return escape ~= nil or hide ~= nil or ally ~= nil or more.creep ~= nil or more.stay ~= nil
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
-        or more.hit ~= nil
+        or more.hit ~= nil or more.shove ~= nil
 end
 
 local function hideEnd(h, text)
@@ -1849,6 +1859,129 @@ function RT.hitTest(player)
     HN.log("HIT TEST: made a zombie " .. RT.HIT_DIST .. " tiles in front of " .. name .. " (its health " ..
         HN.round(z:getHealth() * 100) .. " hundredths, state " .. zState(z) .. ")")
     RT.after(0.5, hitStep)
+end
+-- Shove test (v0.2.0, combat-plan.md stage 1; one press). Does a survivor shove a
+-- zombie off by themselves? The survivor nearest the player must stand with nothing
+-- to do. One real zombie is made RT.SHOVE_DIST tiles in front of them and set on them
+-- (its own target, as after a hit); the survivor is turned to it and looks now.
+-- Nothing is held: they are free to run, and the zombie is free to come.
+-- PASS: they shoved it and it took the push (how long after it came within reach is
+-- in the line). FAIL: it stood within reach and they never shoved, or the shove did
+-- nothing. NOT RUN: it never got within reach in RT.SHOVE_S s (they got away, which
+-- is right: press again). The zombie is removed at the end.
+-- Turn Invisible on first, or the zombie turns to you.
+-- Call rate: on command only; one look every RT.HIT_POLL_S for at most RT.SHOVE_S s.
+RT.SHOVE_DIST = 1.6
+RT.SHOVE_S = 8
+
+local function shoveEnd(h, text)
+    local n = removeZombies(h.made)
+    more.shove = nil
+    RT.say(h.player, text)
+    HN.log("shove test: removed " .. n .. " test zombie(s)")
+end
+
+local function shoveStep()
+    local h = more.shove
+    if h == nil then return end
+    local body = RT.bodies[h.id]
+    if body == nil then
+        shoveEnd(h, "SHOVE TEST NOT RUN: " .. h.name .. "'s body went away")
+        return
+    end
+    local z = h.made[1]
+    local t = (getTimestampMs() - h.start) / 1000
+    local gone = z:isDead() or z:getCurrentSquare() == nil
+    if not gone and h.reachAt == nil then
+        local reach = Fight.START_REACH
+        if HN.dist2(body:getX(), body:getY(), z:getX(), z:getY()) <= reach * reach then h.reachAt = getTimestampMs() end
+    end
+    local last = Fight.last
+    if h.landed == nil and last ~= nil and last ~= h.before and last.id == h.id then
+        h.landed = last
+        h.landedAt = getTimestampMs()
+    end
+    if h.landed ~= nil and h.landed.hit and not gone then
+        local s = zState(z)
+        if Fight.PUSHED[s] or z:isStaggerBack() or z:isKnockedDown() then
+            local wait = math.floor(h.landedAt - (h.reachAt or h.landedAt))
+            if wait < 0 then wait = 0 end
+            shoveEnd(h, "SHOVE TEST PASS: " .. h.name .. " shoved the zombie off by themselves, " .. wait ..
+                " ms after it came within reach" .. (h.landed.knock and ", and knocked it down" or ""))
+            return
+        end
+    end
+    if t < RT.SHOVE_S then
+        RT.after(RT.HIT_POLL_S, shoveStep)
+        return
+    end
+    local st = RT.walkState(h.id)
+    if h.landed ~= nil and h.landed.hit then
+        shoveEnd(h, "SHOVE TEST FAIL: " .. h.name .. " shoved, but the zombie did not take the push")
+    elseif h.landed ~= nil then
+        shoveEnd(h, "SHOVE TEST FAIL: " .. h.name .. "'s shove met nothing (" .. tostring(h.landed.why) .. ")")
+    elseif h.reachAt == nil then
+        shoveEnd(h, "SHOVE TEST NOT RUN: the zombie never got within reach of " .. h.name .. " (they got away). Press again")
+    else
+        shoveEnd(h, "SHOVE TEST FAIL: the zombie stood within reach and " .. h.name .. " never shoved it (they " ..
+            (st.zAware and "knew of it" or "did not know of it") .. "; it was after them: " ..
+            tostring(not gone and Fight.after(z, body, h.id)) .. ")")
+    end
+end
+
+function RT.shoveTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Shove test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Shove test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.fleeing or not Fight.free(body, st, id) then
+        RT.say(player, "Shove test NOT RUN: " .. name .. " is busy (walking, fleeing or down). Wait until they stand still")
+        return
+    end
+    if not player:isInvisible() then
+        RT.say(player, "Shove test NOT RUN: turn Invisible on first (debug menu), or the zombie goes for you")
+        return
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local fx = body:getDotWithForwardDirection(bx + 1, by)
+    local fy = body:getDotWithForwardDirection(bx, by + 1)
+    local len = math.sqrt(fx * fx + fy * fy)
+    if len < 0.01 then fx, fy, len = 0, 1, 1 end
+    fx, fy = fx / len, fy / len
+    local zx, zy = bx + fx * RT.SHOVE_DIST, by + fy * RT.SHOVE_DIST
+    local sq = getCell():getGridSquare(math.floor(zx), math.floor(zy), bz)
+    if sq == nil or not sq:isFree(false) then
+        RT.say(player, "Shove test NOT RUN: no free ground in front of " .. name .. ". Turn them toward open ground first")
+        return
+    end
+    local z = HN.tryOnce("rt.shoveZombie", function()
+        return createZombie(zx, zy, bz, nil, 0, IsoDirections.S)
+    end)
+    if z == nil then
+        RT.say(player, "Shove test NOT RUN: the zombie could not be made")
+        return
+    end
+    HN.tryOnce("rt.shoveTurn", function()
+        z:faceLocationF(bx, by)
+        z:setTarget(body)
+        body:faceLocationF(zx, zy)
+    end)
+    st.zLookAt = HN.now()
+    more.shove = { id = id, name = name, player = player, made = { z }, start = getTimestampMs(), before = Fight.last }
+    RT.say(player, "Shove test: a zombie set on " .. name .. "; the answer comes in under " .. RT.SHOVE_S .. " s")
+    HN.log("SHOVE TEST: made a zombie " .. RT.SHOVE_DIST .. " tiles in front of " .. name .. " and set it on them")
+    RT.after(RT.HIT_POLL_S, shoveStep)
 end
 -- the survivor of a running Hit test stands still, and no zombie is sent after them
 Chase.holdHook = function(body) return more.hit ~= nil and RT.bodies[more.hit.id] == body end
@@ -2860,6 +2993,7 @@ HN.stayTest = function() RT.stayTest(getSpecificPlayer(0)) end
 HN.backTest = function() RT.backTest(getSpecificPlayer(0)) end
 HN.outTest = function() RT.outTest(getSpecificPlayer(0)) end
 HN.hitTest = function() RT.hitTest(getSpecificPlayer(0)) end
+HN.shoveTest = function() RT.shoveTest(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.
 HN.drinkTest = function() RT.drinkTest(getSpecificPlayer(0)) end
