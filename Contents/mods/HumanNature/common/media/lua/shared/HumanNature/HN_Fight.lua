@@ -303,6 +303,7 @@ local function land(id, s, byClock)
     z:Hit(Fight.hands(), body, Fight.shoveDamage(rec), true, Fight.SHOVE_MOD)
     body:setCriticalHit(false)
     last.hit, last.knock, last.behind = true, knock, behind
+    if knock then HN.news(rec, st, "floored") end -- (v0.2.14: pressure)
     local _, each = Fight.shoveBreath(rec)
     Breath.set(rec, st, Breath.get(st) - each)
     Skills.gain(rec, "Strength", Fight.XP_SHOVE, "shoving")
@@ -615,8 +616,11 @@ landWeapon = function(id, s, byClock)
     if math.floor(Fight.roll() * 2) == 0 then Skills.gain(rec, "Maintenance", 2, "fighting") end
     HN.log(name .. " hits a zombie with " .. h.name .. (crit and " and knocks it down" or "") ..
         (behind and " (from behind)" or "") .. (last.dead and ": it is dead" or ""))
+    -- (v0.2.14: pressure) a kill, or one put on the floor
+    if last.dead then HN.news(rec, st, "kill") elseif crit then HN.news(rec, st, "floored") end
     local _, broke = Fight.wear(rec, h)
     last.broke = broke
+    if broke then HN.news(rec, st, "weaponBroke") end
 end
 
 -- Do they want this thing as a weapon? (HN_Carry's looking for things.) The hook for traits.
@@ -827,6 +831,7 @@ Fight.REAR_L = { { 0, 0 }, { -12, -12 }, { -35, -27 } }
 Fight.REAR_B = { { 0, 0 }, { -8, -3 }, { -25, -7 } }
 Fight.REROLL = { [2] = 70, [1] = 80, [0] = 90 } -- a head or neck pick stays up to this roll (front, side, behind)
 Fight.WOUND_WORDS = { sc = "scratched", cu = "cut", bi = "bitten" }
+Fight.WOUND_NEWS = { sc = "scratched", cu = "cut", bi = "bitten" } -- what HN.news is told (v0.2.14)
 Fight.PAIN_CLIP = { sc = "PainFromScratch", cu = "PainFromLacerate", bi = "PainFromBite" }
 
 local bites = {}   -- zombie -> { z, id, body, rec, st, t, hit, restAt }: in the air, then resting
@@ -981,6 +986,7 @@ local function biteLand(z, b, byClock)
     if pos == 2 and not crawler and n <= 3 and r100() < Fight.defendChance(rec, st, n, strength) then
         z:setStaggerBack(true)
         HN.log(name .. " beats a zombie off")
+        HN.news(rec, st, "beatenOff") -- (v0.2.14: pressure)
         return biteEnd(z, b, "beaten off", extra)
     end
     if crawler and r100() < 50 then return biteEnd(z, b, "missed", extra) end
@@ -1012,6 +1018,7 @@ local function biteLand(z, b, byClock)
     HN.tryOnce("fight.pain", Voice.say, body, rec, Fight.PAIN_CLIP[kind])
     HN.tryOnce("fight.flinch", Bump.flinch, body, rec, st, pos == 0)
     biteEnd(z, b, "wound", extra)
+    HN.news(rec, st, Fight.WOUND_NEWS[kind]) -- (v0.2.14: pressure)
     Health.checkDeath(rec)
 end
 

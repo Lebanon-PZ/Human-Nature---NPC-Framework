@@ -110,6 +110,7 @@ local Goals = require "HumanNature/HN_Goals"
 local Fight = require "HumanNature/HN_Fight" -- (v0.2.0: the shove, and the game's own hit)
 local Carry = require "HumanNature/HN_Carry" -- (v0.2.4: pockets and bags)
 local Treat = require "HumanNature/HN_Treat" -- (v0.2.9: bandaging their own wounds)
+local Pressure = require "HumanNature/HN_Pressure" -- (v0.2.14: how badly a fight is going for them)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
 -- since v0.1.70, breath. Both plain math on the pace that check already found.
@@ -353,6 +354,7 @@ function RT.buildBodyTimed(rec, isNew)
     local st = RT.walkState(rec.id)
     Sense.reset(st) -- a new body has not seen anyone yet
     Flee.reset(st)  -- and knows of no zombies
+    Pressure.reset(st) -- (v0.2.14) and is in no fight
     Sound.reset(st) -- and has made no noise
     HN.tryOnce("paper.arrive", Paper.arrive, rec) -- (v0.1.107) awake, and back from a search on paper
     if rec.goalX ~= nil then Walk.resume(body, rec, st) end
@@ -485,6 +487,9 @@ local function jobFlee(id, now)
     -- (v0.2.3) a zombie on them is shoved off before they turn to run (see HN_Fight.lua)
     HN.tryOnce("fight.first", Fight.react, body, rec, st, now)
     Flee.update(body, rec, st, now)
+    -- (v0.2.14) how badly the fight is going for them: six compares for anyone who has
+    -- seen no zombie in the last 20 s (see HN_Pressure.lua). Nothing reads it yet.
+    Sched:part("pressure", "flee.update", HN.tryOnce, "pressure.update", Pressure.update, body, rec, st, now)
 end
 
 -- do zombies notice them? (every 2 s per survivor, see HN_Chase.lua)
@@ -3692,6 +3697,10 @@ function RT.skillRows(player)
     if needs ~= nil then about[#about + 1] = needs .. ", " .. Panic.describe(RT.walkState(id)) .. ", " .. Panic.nerveText(rec) .. ", " .. Breath.describe(RT.walkState(id)) end
     local health = HN.tryOnce("health.describe", Health.describe, rec)
     if health ~= nil then about[#about + 1] = health end
+    -- (v0.2.14) their pressure now, and their own make-up
+    local pres = HN.tryOnce("pressure.describe", Pressure.describe, RT.walkState(id))
+    local make = HN.tryOnce("pressure.makeText", Pressure.makeText, rec)
+    if pres ~= nil and make ~= nil then about[#about + 1] = "In a fight: " .. pres .. "; " .. make end
     return Store.fullName(rec), Skills.rows(rec), about
 end
 
@@ -3994,6 +4003,19 @@ function RT.panicTest(player)
     RT.say(player, lines[#lines])
 end
 
+-- Pressure test (v0.2.14, on command only): see Pressure.selfTest. Plain sums on
+-- made-up numbers, then the nearest survivor's own make-up and what 1, 3 and 5
+-- zombies close would do to them. Nothing is made and nobody is changed.
+function RT.pressureTest(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local lines = HN.tryOnce("pressure.selfTest", Pressure.selfTest, RT.bodies[rec.id], rec, RT.walkState(rec.id))
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- Needs self-test (on command only): see Needs.selfTest.
 function RT.needsTest(player)
     local rec
@@ -4090,6 +4112,7 @@ HN.weaponTest = function() RT.weaponTest(getSpecificPlayer(0)) end
 HN.standTest = function() RT.standTest(getSpecificPlayer(0)) end
 HN.crowdTest = function() RT.crowdTest(getSpecificPlayer(0)) end
 HN.alarmTest = function() RT.alarmTest(getSpecificPlayer(0)) end
+HN.pressureTest = function() RT.pressureTest(getSpecificPlayer(0)) end
 HN.carryList = function() RT.carryList(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.

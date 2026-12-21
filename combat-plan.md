@@ -179,7 +179,7 @@ Read from the 42.23 jar before building; method names are in the header of `HN_C
 - **Not yet:** choosing what to pick up (one hook, used first by bandaging and weapons), taking from cupboards, the bag showing on their back, dropping and giving things, what is in bottles.
 - **What A-Life does** (read 2026-12-20, Joe: "a-life does this pretty well"; notes in `REFERENCE-NOTES.md`): the other way round. Real items in the body while it is loaded, and a small saved list when it unloads (only weapons and things marked as scavenged; no food age, no bag contents). Taken from it: wipe the body's death list before handing over, because the game reuses zombie objects. To take when their stage comes: its way of choosing what to loot (a score per kind, more for what they want right now, one thing per trip, a claim on the target so two don't go for one thing), searching a cupboard with a pose for a few seconds, showing a bag by adding it to the body's clothes, and ammo as a number that becomes real rounds only on the corpse.
 
-### 11. Pressure, and the fighting walk (Joe's idea, Dec 20: planned, not built)
+### 11. Pressure, and the fighting walk (Joe's idea, Dec 20; the number itself built in v0.2.14, the rest planned)
 
 Joe: "i want npc's to have a sort of pressure system when fighting. as they are fighting, pressure rises depending on the situation. more zombies after them, more pressure. they kill zombies, relieves some pressure. negative moodles adds pressure. being in a group slows pressure. they also backpedal as players do when fighting, real players typically walk backwards while in the aiming stance, swing, and keep walking back. only turning to get full walk speed when they are recouping stamina, or creating distance."
 
@@ -193,12 +193,24 @@ Once a second, for a survivor with a zombie after them:
 
 - **The weight on them:** each zombie they know of that is after them counts 1 within 3 tiles, a half out to 8 tiles. A zombie they know of nearby that has not noticed them counts a quarter. A sprinter counts half as much again; a crawler half.
 - **What they can carry:** bare hands half a zombie; a weapon in hand one and a half; a little more with skill in that weapon and with a long weapon (a spear keeps them further off).
-- **More weight than they can carry:** pressure rises, 6 a second for each zombie over. **Less:** it falls, 4 a second. So one zombie against an armed person eases off; two builds slowly (a minute, unless one dies); five close breaks them in a few seconds.
+- **More weight than they can carry:** pressure rises, 6 a second for each zombie over. **Less:** it falls, 4 a second. So one zombie against an armed person eases off; two close builds slowly (the first line in about 13 seconds, unless one dies: a kill takes 15 off); five close breaks them in about 3 seconds.
 - **Things that happen** move it in one go (the table below): a kill takes 15 off, a bite puts 30 on.
 - **How fast it builds** is then made quicker by bad moodles and slower by company, nerve and experience (the table below). Only the building is changed, never the falling.
 - **A thing that happens lands at once**, not at the next second: the number is changed, kept between 0 and 100, and the band looked at there and then, so a bite can break them in the same moment. Each thing is added in one place in the code, where it happens, so nothing is counted twice. Two bad things in one moment (bitten and dragged down) both count: that is the worst moment there is.
 
 Every number here is a starting guess and sits in one function a trait can change later.
+
+#### Their own make-up (Joe, Dec 21: "NPCs should have unique pressure signatures. Either having more or less, and/or losing or gaining at different rates")
+
+Built in v0.2.14. Every person has three hidden numbers of their own, rolled once when first needed and saved with them, most people near the middle:
+
+| | What it changes | From | To |
+| --- | --- | --- | --- |
+| **Takes** | Where their lines sit: how much pressure they can hold before they act on it | x0.7 (making distance at 28, broken at 49) | x1.3 (52 and 91) |
+| **Builds** | How fast it goes up for them: every second, and every thing that happens (a bite is 30 for most, 15 to 45 across people) | x0.5 | x1.5 |
+| **Sheds** | How fast it comes off them: every second, and every relief (a kill is 15 for most, 7 to 22) | x0.5 | x1.5 |
+
+So in the same fight, with the same traits and the same weapon, one person gives up in a few seconds and another stays four or five times as long. The three are apart from each other: someone can take a lot but shed slowly (holds long, then stays rattled), or build fast and shed fast (jumpy, but back at once). They are plain rolls for now, each the mean of two dice so the ends are rare; traits and personality do not lean them yet (nerve already counts, through panic). "Show them" and the Pressure test print a person's three numbers and their lines.
 
 #### What moves it (Joe: "extrapolate other situations")
 
@@ -294,7 +306,7 @@ What they know, by the sight rule: a wall or a table two steps behind is known (
 | # | Stage | You will see | One-press test | Can it be built before the Stand and Crowd tests? |
 | --- | --- | --- | --- | --- |
 | P0 | **Proof: a body walks backwards** | A survivor walks 3 tiles backwards, facing the way they came; and stands in the aiming stance with a weapon | "Backstep test", two halves reported apart. Alone: PASS when they covered the ground and never turned round; it prints tiles a second. Chased: a zombie is set after them first, so its lunge and our own chase and bump code are running; PASS when they still never turned round and it did not catch them | The first half yes: it rests only on walking and animation rules. The chased half uses the zombie-seating the Stand test proves, so its result counts only after that test |
-| P1 | **The number** | Nothing in play. "Show them" and the console show pressure and why it moved | "Pressure test": a scripted fight on a scratch copy (plain sums, like the panic self-test); and the live number with 1, 3 and 5 zombies | Yes: plain sums, changes nothing they do |
+| P1 | **The number** (built, v0.2.14) | Nothing in play. "Show them" and the console show pressure and why it moved | "Pressure test": ten plain sums on made-up numbers (like the panic self-test), then the nearest survivor's own make-up and what 1, 3 and 5 zombies close would do to them. It makes no zombies | Yes: plain sums, changes nothing they do |
 | P2 | **The fighting walk** | An armed survivor backs away from a zombie with the weapon up and hits it as it comes; stops short of a wall | "Kite test": one zombie, PASS when it is hit while she gave ground facing it and it never got within biting reach. "Wall test": a wall two squares behind, PASS when she never walks into it and goes sideways | No: needs P0 and standing their ground (v0.2.12) passed |
 | P3 | **Pressure makes the choice** | The three bands instead of the count table: she holds one, makes distance from three and comes back, gives up against five | Stand and Crowd tests, re-pointed at pressure; "Gap test": three zombies, PASS when she turns, opens 5 tiles and faces them again | No: needs P2 |
 | P4 | **Getting breath back** | Winded, she opens a gap and stands to rest, then fights on | "Winded test": breath set low mid-fight | No: needs P3 |
@@ -309,6 +321,9 @@ This piece takes the place of two things left over from stage 8: "stepping back 
 3. **After the fight:** gone in seconds, or does a bad fight leave them shaken for a while? Planned: gone; a hook left for "shaken" later.
 4. **Backing up blind:** may they know a wall behind them without having looked? Planned: yes for walls and furniture two steps back, no for zombies they have not seen.
 5. **The numbers** (lines at 40 and 70, a kill worth 15, a bite 30): fine as a start?
+6. **The make-up** (added Dec 21, built as planned here): plain rolls, with the ends rare and a spread of x0.5 to x1.5 for speed and x0.7 to x1.3 for the lines. Wide enough? And should traits or personality lean it (a hot temper holding longer, a careful person building faster), or stay plain rolls?
+
+The number was built (v0.2.14) on the "planned" answers to 2 and 5, since nothing a survivor does reads it yet; all six stay yours to change, and changing any is a number or a line, not a rebuild.
 
 ## Stages
 
@@ -354,6 +369,8 @@ v0.2.12 (2026-12-20): stage 8, first part: standing their ground (the "Stand or 
 
 v0.2.13 (2026-12-20): the right corpse gets up (Joe: "Fix it"). Everyone of ours who dies with a body is now remembered for a minute, not only the infected, and a new corpse goes to the death it fits best: the same floor, within 3 tiles, the same skin, then the right hair before the wrong hair, then the nearest spot. A corpse that is an uninfected one's uses up their entry and stays down. Two infected dying side by side each get their own corpse (before, the later death took the first corpse; both rose, so nobody saw it). Hair only tips the choice: a lone death with other hair on the corpse still matches, as in Joe's Turn test. No note is written on the body (the mod's rule: bodies carry no saved notes; the game does copy them to the corpse, and that would be the exact way if the rule is ever dropped). Test: the Turn test again; it should pass as before. Not proven in game: that the corpse's look still names their hair (if it does not, that one read switches itself off and the match is by place and skin as before).
 
+v0.2.14 (2026-12-21): piece 11, stage P1: the pressure number, and each person's own make-up (`HN_Pressure.lua`). Nothing a survivor does reads it yet; standing or running is still v0.2.12's count. Once a second, for a survivor who has seen a zombie in the last 20 s: the weight on them (zombies they know of within 8 tiles by how near and whether they are after them; sprinters and crawlers; their own health, bleeding, a fresh bite) against what they can carry (bare hands, a weapon, skill, a long weapon); over, it rises 6 a second for each zombie over, made faster by panic (x1.25 to x3) and by out of breath, Tired, Heavy Load, Hungry and Thirsty; else it falls 4 a second, 8 with a gap, 10 when they know of no live zombie. Things that happen are told once from where they happen and land at once: bitten 30, cut 20, scratched 12, a bite beaten off 5, the weapon breaking 20, knocked down 40 (only with zombies about); a kill 15 off, one put on the floor 6 off, a wound bandaged 5 off. The three bands are worked out with the gap between up and down, the 1.5 s hold on the way down, and "one who broke holds again only once calm". Each person's three numbers (takes, builds, sheds) are rolled once and saved. Test window, Fighting page: "Pressure test"; "Show them" has a line for it; it is in "Run all checks". **Not in it** (stage P5): zombies on two or three sides or behind, alarms and gunfire, the dark, lying on the floor, company, months survived, zombies killed in their life; Pain and Sick moodles are not built. Until P3 hands the choice over, an armed survivor with zombies within 8 tiles pays for both the old count and the new weighing each second.
+
 ## How often things run
 
 | What | How often | Why that rate |
@@ -371,8 +388,8 @@ v0.2.13 (2026-12-20): the right corpse gets up (Joe: "Fix it"). Everyone of ours
 | An alarm or gunfire | nothing of its own: one more compare inside the hearing they already do, when a noise is news | it is decided at the moment they hear it |
 | Stand or run | once a second per survivor, inside the look for zombies they already take: one table read when empty-handed or no zombies about; else plain math over the zombie list and one or two game calls for each within 8 tiles | a choice, not a motion; it rides the look they already take |
 | A new corpse: is it one of ours? | once per corpse the game makes: two compares unless one of ours died with a body in the last minute; then 5 reads of the corpse and a pass over those few deaths | the game tells us; nothing is searched |
-| Pressure (piece 11, planned) | once a second per survivor with a zombie after them, inside the look for zombies they already take: plain sums over the list that look made. Things that happen (a kill, a bite) add to it at that moment. Nobody near: one compare | it is a mood, not a motion; a second is fast enough for a number that takes seconds to cross a line |
-| Which band they are in (planned) | looked at when pressure is worked out (once a second), and when a move ends | lines with a gap between up and down, and a band is kept at least 1.5 s |
+| Pressure (piece 11, built v0.2.14) | once a second per survivor, straight after the look for zombies they already take. No pressure and no zombie seen in the last 20 s: six compares, no game calls. Else plain sums over the shared zombie list: 2 game calls for each zombie they know of within 20 tiles, 3 or 4 more for each within 8. Things that happen (a kill, a bite) add to it at that moment: a few compares each | it is a mood, not a motion; a second is fast enough for a number that takes seconds to cross a line |
+| Which band they are in (built v0.2.14; nothing acts on it yet) | looked at when pressure is worked out (once a second), and at the moment a thing happens | lines with a gap between up and down, and a band is kept at least 1.5 s |
 | A step back (planned) | decided in the 4-a-second fight pass they already have, only with a zombie within 3 tiles: 2 position reads and a compare. Each new step (at most about one a second) checks up to 3 ways back, 2 squares each, a few game calls a square | a zombie covers its reach in under half a second |
 | Walking backwards itself (planned) | no Lua: the game's path walker and one animation rule | |
 | With no zombie within reach of any survivor | nothing new at all | |

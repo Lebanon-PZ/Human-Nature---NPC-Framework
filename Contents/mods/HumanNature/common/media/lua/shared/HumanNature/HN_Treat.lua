@@ -138,6 +138,7 @@ local function finish(body, rec, st, now)
     if life > 0 then Skills.gain(rec, Treat.SKILL, Treat.XP, "bandaging") end
     HN.log(name .. " bandages their " .. part .. " with " .. tostring(t.e.d) ..
         (old ~= nil and " (the dirty one comes off)" or ""))
+    HN.news(rec, st, "bandaged") -- (v0.2.14: pressure)
     stop(body, st, true, nil)
     st.treatAt = nil -- (the next wound, if there is one, at the next look)
 end

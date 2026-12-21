@@ -31,6 +31,8 @@
 --      goals self-test       (Goals.selfTest, v0.1.106): the drink score, known places,
 --                            the hooks, and what the game says about water where
 --                            the survivor stands
+--      pressure self-test    (Pressure.selfTest, v0.2.14): the sums, the lines, and
+--                            people differing
 --  10. chase test, 12 s      (Chase.testStart), the survivor turned away from you so
 --                            the zombie starts on the far side
 --  11. noise test, 12 s      (Sound.testStart)
@@ -71,6 +73,7 @@ local Voice = require "HumanNature/HN_Voice"
 local RT = require "HumanNature/HN_Runtime"
 local Sched = require "HumanNature/HN_Sched"
 local Goals = require "HumanNature/HN_Goals"
+local Pressure = require "HumanNature/HN_Pressure"
 
 local Checks = {}
 HN.Checks = Checks
@@ -424,6 +427,7 @@ local function quick(r)
     selfTest(r, "voice self-test", "voice.selfTest", Voice.selfTest, body, rec, st)
     selfTest(r, "scheduler self-test", "sched.selfTest", Sched.selfTest)
     selfTest(r, "goals self-test", "goals.selfTest", Goals.selfTest, body, rec, st)
+    selfTest(r, "pressure self-test", "pressure.selfTest", Pressure.selfTest, body, rec, st)
     later(r, 1, chaseStart)
 end
 

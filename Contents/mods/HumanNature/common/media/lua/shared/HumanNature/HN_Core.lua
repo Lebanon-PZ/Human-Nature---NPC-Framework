@@ -5,7 +5,7 @@
 HumanNature = HumanNature or {}
 local HN = HumanNature
 
-HN.VERSION = "0.2.13"
+HN.VERSION = "0.2.14"
 HN.TAG = "[HumanNature]"
 
 -- Settings. Read at OnGameStart (sandbox values are fixed when the world is made).
@@ -96,6 +96,14 @@ function HN.try(id, fn, ...)
     HN.disabled[id] = true
     HN.log(id .. " failed, disabled for this session: " .. tostring(res))
     return nil, false
+end
+
+-- (v0.2.14) Things that happen to a survivor in a fight (bitten, a kill, knocked down)
+-- are told here, once, from the one place each happens; whoever keeps score listens
+-- (HN_Pressure.lua). One compare when nobody listens. Once per thing that happens.
+HN.fightNews = nil -- fn(rec, st, what)
+function HN.news(rec, st, what)
+    if HN.fightNews ~= nil then HN.tryOnce("fight.news", HN.fightNews, rec, st, what) end
 end
 
 -- Runs once at OnGameStart. Explicit nil checks: "x and y or z" would turn a false

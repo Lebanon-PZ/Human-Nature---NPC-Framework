@@ -4118,3 +4118,41 @@ Leave that line out and the mod would remove the wrong entry, or none.
 **What went wrong.** My first test for "nearest wins" passed even with that line broken. The list is walked from the end, and my test happened to send the corpse of the last one who died first, so "first found" and "nearest" gave the same answer. Sending the earlier death's corpse first made the broken version fail. That same test showed the old code had a second, invisible mix-up: two infected dying side by side swapped corpses. Both rose, so nobody could have seen it.
 
 **Try it.** Press the Turn test again (K, Fighting page). It should pass exactly as before. With the debug setting on, the console says when a corpse was passed over because it was someone else's.
+
+## 158. Pressure: a number that only listens, and three dice that make each person different (v0.2.14)
+
+**What we built.** Every survivor now has a pressure number, 0 to 100: how badly the fight is going for them. Once a second the mod weighs what is on them (zombies after them, by how near; their wounds) against what they can carry (bare hands half a zombie, a weapon one and a half). Too much on them and it rises, faster the more frightened they are. Things that happen land at once: a bite puts 30 on, a kill takes 15 off. Nothing they do reads the number yet. This build only keeps score, so you can watch it before anything depends on it.
+
+**Each person is different.** Your ask: unique pressure signatures. Each person gets three hidden numbers, rolled once and saved with them:
+
+```lua
+function Pressure.make(rec, r)
+    local m = rec.pr
+    if m ~= nil then return m end          -- rolled once, ever
+    r = r or ZombRand
+    m = { t = rollOne(r), b = rollOne(r), s = rollOne(r) }
+    rec.pr = m                             -- on the record, so it is saved with them
+    return m
+end
+```
+
+`t` is how much they take (it moves their lines), `b` how fast it builds, `s` how fast it comes off. The `if m ~= nil then return m end` line is the whole of "once per person": the first thing that asks rolls it, everything after gets the same table. This is the same idea as the personality numbers, done lazily, so people who existed before this build get theirs the first time they are in a fight.
+
+**Why the dice are passed in.** `r` is the dice. In the game it is `ZombRand`. In my checks I hand in a function that returns numbers from a list, so the test can say "these six rolls must give 20, 100 and 1" and be right every time. Any function that uses luck is easier to check if the luck comes in through the door.
+
+**One noticeboard instead of wires everywhere.** A bite happens in the fight code, a fall in the bump code, a bandage in the treatment code. Pressure needs to hear about all three, but those files must not depend on the pressure file (it depends on them). So the core file got a tiny noticeboard:
+
+```lua
+HN.fightNews = nil -- fn(rec, st, what)
+function HN.news(rec, st, what)
+    if HN.fightNews ~= nil then HN.tryOnce("fight.news", HN.fightNews, rec, st, what) end
+end
+```
+
+The fight code just says `HN.news(rec, st, "bitten")` at the one place a bite lands. Pressure puts its own function in `HN.fightNews`. Each thing is told from exactly one place, so nothing can be counted twice, and if the listener ever breaks it is switched off and the fight carries on.
+
+**Two lines instead of one.** They start "making distance" at 40 but only go back to "holding" under 30. With one line at 40, someone hovering at 39 to 41 would flip every second. The gap between the two lines is what stops that. Coming down, a band is also kept at least a second and a half; going up is never held back, so a bite can break someone in the same moment.
+
+**What went wrong.** Three things, all in my own checks. First, the new dice rolls shifted the test world's run of random numbers, and an old check that assumed "no hit has ever happened" started failing, because in an earlier scene a survivor now happened to shove a zombie. The check was fixed to count from where it starts. Second, the test file hit Lua's limit of 200 local names in one chunk when I added two more, so the new helper lives on a table instead. Third, I parked my changes for a moment with a git stash and it came back with Windows line endings on files that had not had them; I put them back as they were.
+
+**Try it.** K, Fighting page, "Pressure test". The console prints ten sums, then the nearest survivor's own three numbers and what 1, 3 and 5 zombies close would do to them. Press it next to two different survivors and compare. "Show them" (Skills page) has a new last line with the same numbers.

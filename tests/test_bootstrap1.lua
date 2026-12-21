@@ -403,6 +403,7 @@ local function makeZombie(x, y, z)
         clearItemsToSpawnAtDeath = function() s.atDeath = nil end,
         -- (v0.2.6) a zombie's bite at a survivor: the game's bump type starts the move
         isCrawling = function() return s.crawling == true end,
+        getSpeedType = function() return s.speedType or 3 end, -- (v0.2.14) 1 = a sprinter, 3 = a shambler
         setBumpType = function(_, v) s.bumpType = v end, getBumpType = function() return s.bumpType end,
         -- (v0.2.0) fighting: the flag that keeps the game's own bite off a body, the "critical hit"
         -- flag the game reads off the one who hits, and the game's own hit as far as HN_Fight asks:
@@ -750,6 +751,14 @@ end
 local MODS = { "HumanNature/HN_Core", "HumanNature/HN_Store", "HumanNature/HN_Look",
                "HumanNature/HN_Body", "HumanNature/HN_Move", "HumanNature/HN_RouteMap", "HumanNature/HN_Walk", "HumanNature/HN_Sense", "HumanNature/HN_Flee", "HumanNature/HN_Sound", "HumanNature/HN_Chase", "HumanNature/HN_Runtime",
                "HumanNature/HN_Tests" }
+-- (v0.2.14) every thing told through HN.news since the session began, in order (kept
+-- on H: the main chunk is at Lua's limit of 200 locals)
+H.news = {}
+function H.told(what)
+    local n = 0
+    for i = 1, #H.news do if H.news[i] == what then n = n + 1 end end
+    return n
+end
 local function startSession()
     for k in pairs(handlers) do handlers[k] = nil end
     for _, m in ipairs(MODS) do package.loaded[m] = nil end
@@ -775,8 +784,15 @@ local function startSession()
     package.loaded["HumanNature/HN_Carry"] = nil -- (v0.2.4: pockets and bags)
     package.loaded["HumanNature/HN_Treat"] = nil -- (v0.2.9: bandaging)
     package.loaded["HumanNature/HN_Health"] = nil -- (v0.1.127: health and body parts)
+    package.loaded["HumanNature/HN_Pressure"] = nil -- (v0.2.14: pressure)
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
+    H.news = {}
+    local realNews = HumanNature.fightNews
+    HumanNature.fightNews = function(rec, st, what)
+        H.news[#H.news + 1] = what
+        if realNews ~= nil then return realNews(rec, st, what) end
+    end
     fire("OnInitGlobalModData", false)
     fire("OnGameStart")
     return HumanNature
@@ -7094,7 +7110,7 @@ local function section27()
     H.expect(sp ~= nil and sp.prof ~= nil and sp.pe ~= nil, "who: a spawned survivor is a person")
     seconds(2)
     local nm, rows, about = HN.RT.skillRows(player)
-    H.expect(about ~= nil and #about == 6 and string.find(about[1], "^Profession: ") and string.find(about[3], "^Points: ")
+    H.expect(about ~= nil and #about == 7 and string.find(about[7], "^In a fight: pressure 0; takes x[%d%.]+, builds x[%d%.]+, sheds x[%d%.]+ %(lines at %d+ and %d+%)$") and string.find(about[1], "^Profession: ") and string.find(about[3], "^Points: ")
         and string.find(about[4], "^Personality: nerve %d+") and string.find(about[5], "^Hunger %d+"), "who: the test window gets who they are (and, v0.1.68, their hunger, thirst and tiredness)")
     H.expect(about ~= nil and about[6] == "Health 100, no injuries", "(v0.1.127) and their health, under the needs (" .. tostring(about and about[6]) .. ")")
     H.clear()
@@ -7887,7 +7903,7 @@ local function section33()
     H.expect(H.logged("no need called tiredness") and not HN.disabled["needs.raise"], "a wrong name from the console: said, and the buttons stay on")
     -- the window's about lines
     local _, _, about = HN.RT.skillRows(getSpecificPlayer(0))
-    H.expect(about ~= nil and string.find(about[#about - 1], "Hunger ", 1, true) == 1, "the window shows the three numbers under who they are")
+    H.expect(about ~= nil and string.find(about[#about - 2], "Hunger ", 1, true) == 1, "the window shows the three numbers under who they are")
     -- with no body, far away: still rising, worked out from the time
     local id = rec.id
     HN.RT.parkBody = HN.RT.parkBody
@@ -8044,7 +8060,7 @@ local function section34()
     HN.frighten()
     H.expect(HN.RT.walkState(rec.id).panic == 65 and H.logged("panic 65 %(Frightened%)"), "'Frighten': panic 65, Frightened")
     local _, _, about = HN.RT.skillRows(getSpecificPlayer(0))
-    H.expect(about ~= nil and string.find(about[#about - 1], ", panic %d+") ~= nil, "the window shows it after the needs")
+    H.expect(about ~= nil and string.find(about[#about - 2], ", panic %d+") ~= nil, "the window shows it after the needs")
     H.clear()
     HN.panicTest()
     H.expect(H.logged("PANIC TEST: 7 of 7 OK"), "panic self-test: 7 of 7 OK")
@@ -8190,8 +8206,8 @@ local function section35()
     HN.winded()
     H.expect(near(s.breath, 0.2) and H.logged("breath 20 %(Excessive Exertion%)"), "'Wind them': breath 20, Excessive Exertion")
     local _, _, about = HN.RT.skillRows(getSpecificPlayer(0))
-    H.expect(about ~= nil and string.find(about[#about - 1], ", breath 20 %(Excessive Exertion%)$") ~= nil, "the window shows breath after panic")
-    H.expect(about ~= nil and string.find(about[#about - 1], ", nerve %d+ %(panics x[%d%.]+%), breath") ~= nil, "and each survivor's nerve, so people can be told apart at a glance (v0.1.81)")
+    H.expect(about ~= nil and string.find(about[#about - 2], ", breath 20 %(Excessive Exertion%)$") ~= nil, "the window shows breath after panic")
+    H.expect(about ~= nil and string.find(about[#about - 2], ", nerve %d+ %(panics x[%d%.]+%), breath") ~= nil, "and each survivor's nerve, so people can be told apart at a glance (v0.1.81)")
     -- the self-test
     H.clear()
     HN.breathTest()
@@ -12691,7 +12707,7 @@ local function section59()
     local before = Hl.describe(rec)
     -- the test window and the console
     local _, _, about = HN.RT.skillRows(player)
-    H.expect(about ~= nil and about[#about] == before, "the test window shows their health (" .. tostring(about and about[#about]) .. ")")
+    H.expect(about ~= nil and about[#about - 1] == before, "the test window shows their health (" .. tostring(about and about[#about - 1]) .. ")")
     H.clear()
     HN.body()
     H.expect(H.logged("body of " .. who .. ": Health %d+") and H.logged("  head %d+")
@@ -13177,7 +13193,11 @@ local function section64()
     local x0 = step(10224.2, 10220.5)
     H.expect(x0 < 10224.0 and sb.solid ~= false, "standing: solid, a wall")
     local who = HN.Store.fullName(rec)
+    local down0 = H.told("down")
     Bp.fall(body, rec, stt, "trip", "trips")
+    H.expect(H.told("down") == down0 + 1, "(v0.2.14) going down is told once, for their pressure")
+    Bp.fall(body, rec, stt, "trip", "trips")
+    H.expect(H.told("down") == down0 + 1, "(v0.2.14) already down: not told again")
     H.expect(sb.solid ~= false and sb.knocked == true and sb.fallOnFront == true and sb.ragdoll == false
         and sb.hitReaction == "" and sb.stagger == false and sb.attackPos == "",
         "(v0.1.137) going down is the game's own knock-down: asked for, face down after a trip, no rag doll, nothing left of an earlier hit; the body stays solid")
@@ -13360,16 +13380,17 @@ local function section65()
     HN.Skills.gain = function(r, id, xp, why) if r == rec then gained = { id, xp } end return realGain(r, id, xp, why) end
     F.roll = function() return 0.99 end -- no knock-down
     sb.fwd = { 1, 0 }
+    local hit0 = count("Hit") -- (hits from earlier sections are not this one's)
     ok = F.shove(body, rec, stt, z)
     H.expect(ok == true and sb.vars.HNShove == true and sb.vars.HNShoveHit == false and F.count == 1 and math.abs(sb.fwd[2] - 1) < 1e-6,
         "a shove starts: they turn to the zombie and the move is asked for")
     H.expect(F.shove(body, rec, stt, z) == false, "no second swing while one is in the air")
     ticks(3)
-    H.expect(count("Hit") == 0, "nothing lands before the moment of impact")
+    H.expect(count("Hit") == hit0, "nothing lands before the moment of impact")
     sb.vars.HNShoveHit = true
     ticks(1)
     local h = sz.hits and sz.hits[1]
-    H.expect(count("Hit") == 1 and h ~= nil and h.wielder == body and h.ignore == true and h.mod == 1.5 and h.crit == false
+    H.expect(count("Hit") == hit0 + 1 and h ~= nil and h.wielder == body and h.ignore == true and h.mod == 1.5 and h.crit == false
         and math.abs(h.dmg - F.shoveDamage(rec, function() return 0.99 end)) < 1e-9,
         "the moment of impact: the game's own hit, with the body as the one who hit, push only, half again as hard")
     H.expect(sz.stagger == true and sb.crit == false and F.last.hit == true and F.last.byClock == false and H.logged(who .. " shoves a zombie back"),
@@ -13390,9 +13411,12 @@ local function section65()
     sz.fwd = { 0, 1 } -- its back to them
     ok = F.shove(body, rec, stt, z)
     local n0 = count("Hit")
+    local floored0 = H.told("floored")
+    H.expect(floored0 == 0, "(v0.2.14) a shove that only pushes one back is not told as putting it on the floor")
     seconds(F.HIT_MS / 1000 - 0.1)
     H.expect(count("Hit") == n0, "no event yet, clock not up: nothing lands")
     seconds(0.2)
+    H.expect(H.told("floored") == 1, "(v0.2.14) a shove that knocks one down is told once, for their pressure")
     H.expect(count("Hit") == n0 + 1 and F.last.byClock == true and sz.hits[1].crit == true and sz.knocked == true and F.last.behind == true
         and H.logged(who .. " shoves a zombie and knocks it down %(from behind%)"),
         "no hit event from the move: it lands on the clock; a knock-down roll sets the game's critical-hit flag for the hit")
@@ -13888,6 +13912,7 @@ local function section67()
     ticks(1)
     local p = rec.hp and rec.hp[3]
     H.expect(p ~= nil and p.sc ~= nil and p.sc.c == "a zombie" and p.bi == nil, "the moment of the bite: a scratch on the left forearm, and it remembers what did it")
+    H.expect(H.told("scratched") == 1 and H.told("bitten") == 0 and H.told("cut") == 0, "(v0.2.14) the scratch is told once, for their pressure")
     H.expect(math.abs(Hl.partHealth(rec, 3) - (100 - 0.505 * 15)) < 1e-6, "the part loses 0 to 1 x (10 to 19) of its health")
     H.expect(sb.defenseAsked == 2 and F.lastBite.what == "wound" and F.lastBite.byClock == false and F.lastBite.pos == 2 and F.lastBite.n == 1,
         "the clothes on that part were asked; the bite is noted with how it landed")
@@ -13905,6 +13930,7 @@ local function section67()
     dice({ 99, 50, 10, 90, 50, 0, 0, 10, 10 })
     H.clear()
     seconds(F.BITE_HIT_MS / 1000 + 0.1)
+    H.expect(H.told("bitten") == 1, "(v0.2.14) the bite is told once")
     H.expect(F.lastBite.byClock == true and rec.hp[1] ~= nil and rec.hp[1].bi ~= nil and rec.hp[1].bl ~= nil and H.logged(who .. " is bitten on the left hand by a zombie"),
         "no bite event from the move: it lands on the clock; a bite is a bite wound and bleeds")
     -- clothes stop it
@@ -13925,7 +13951,12 @@ local function section67()
     sb.defense = 0
     -- no wound; beaten off
     rec.hp = nil
+    local wounds0, off0 = H.told("scratched") + H.told("cut") + H.told("bitten"), H.told("beatenOff")
     H.expect(biteNow({ 99, 10 }).what == "no wound" and rec.hp == nil, "a roll not over the no-wound line: the skin is not broken")
+    H.expect(H.told("scratched") + H.told("cut") + H.told("bitten") == wounds0 and H.told("beatenOff") == off0, "(v0.2.14) no wound: nothing told")
+    sz.stagger = false
+    off0 = H.told("beatenOff")
+    H.expect(biteNow({ 14 }).what == "beaten off" and H.told("beatenOff") == off0 + 1, "(v0.2.14) a bite beaten off is told once")
     sz.stagger = false
     H.expect(biteNow({ 14 }).what == "beaten off" and sz.stagger == true and rec.hp == nil and H.logged(who .. " beats a zombie off"),
         "a roll under their chance (15): beaten off, the zombie staggers, nothing lands")
@@ -14535,6 +14566,7 @@ local function section69()
     local p = rec.hp[3]
     H.expect(stt.treat == nil and p.ba ~= nil and near(p.ba.l, 4.75) and p.ba.d == "Bandage" and C.count(rec, "Base.Bandage") == 0 and C.count(rec, "Base.Hammer") == 1,
         "after the game's 2.5 s the bandage is on (life 4 + 0.75) and gone from their pockets; nothing else is")
+    H.expect(H.told("bandaged") == 1, "(v0.2.14) the bandage going on is told once, for their pressure")
     H.expect(H.logged(who .. " bandages their left forearm with Bandage") and gained[1] == "Doctor:5" and sb.vars.HNBandage == "" and T.last.ok == true and T.last.played == true and T.last.part == 3,
         "one console line, 5 First Aid XP, the move is over, and it is noted")
     seconds(4)
@@ -14829,6 +14861,7 @@ local function section70()
     H.expect(sz.hits[1].crit == true and sz.knocked == true and F.last.crit == true and near(F.last.lost, dmg * del * 1.5 * 0.3 * 2 * 0.15) and near(F.last.lost, F.last.expect)
         and H.logged("hits a zombie with Baseball Bat and knocks it down") and sb.crit == false,
         "a roll under the critical chance: knocked down, twice the damage, and the flag is put back")
+    H.expect(H.told("floored") == 1 and H.told("kill") == 0 and H.told("weaponBroke") == 0, "(v0.2.14) one put on the floor by a blow is told once, for their pressure")
     sb.vars.HNSwing2H = false; ticks(1)
     -- no hit event: the clock lands it
     sz.stagger, sz.knocked, sz.state, sz.hits, sz.health, sz.target = false, false, nil, nil, 1.8, body
@@ -14861,11 +14894,13 @@ local function section70()
     stt.fightRestAt = nil
     HN.Flee.scan()
     H.clear()
+    local floored0 = H.told("floored")
     dice({ 99, 50, 99, 99 })
     react(body, rec, stt, HN.now())
     dice({ 99, 50, 99, 99 })
     sb.vars.HNSwingHit = true; ticks(1)
     H.expect(F.last.dead == true and H.logged("hits a zombie with Baseball Bat: it is dead"), "a blow that takes the last of its health: dead, and it says so")
+    H.expect(H.told("kill") == 1 and H.told("floored") == floored0, "(v0.2.14) a kill is told once, and not as one put on the floor as well")
     sb.vars.HNSwing2H = false; ticks(1)
     z:removeFromSquare()
     -- beating a bite off counts the weapon skill now
@@ -15447,6 +15482,409 @@ local function section72()
 end
 local ok72, err72 = pcall(section72)
 H.expect(ok72, "section 72 ran to the end (" .. tostring(err72) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 73. Pressure (v0.2.14, combat-plan.md piece 11, stage P1): the number alone. Each
+-- person's own make-up, the weight on them against what they can carry, panic as the
+-- strongest speed-up, the lines with a gap between up and down, the things that
+-- happen, and the Pressure test. Nothing they do reads it yet.
+;(function()
+local function section73()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    for k in pairs(squareItems) do squareItems[k] = nil end
+    placePlayer(10820.5, 10820.5)
+    playerInvisible = true
+    HN = startSession()
+    local RT, Hl, C, F, Fl, P = HN.RT, HN.Health, HN.Carry, HN.Fight, HN.Flee, HN.Pressure
+    C.look = function() return nil end
+    HN.Bump.fall = function() end -- (the body never moves in this little world: see section 70)
+    local function near(a, b) return math.abs(a - b) < 1e-6 end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 10840, 10820, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 10840.5, 10820.5, { 0, 1 }
+    rec.goalX = nil
+    local who = HN.Store.fullName(rec)
+    local function zombieAt(dy, dx)
+        local z = createZombie(10840.5 + (dx or 0), 10820.5 + dy, 0)
+        st(z).fwd = { 0, -1 }
+        return z, st(z)
+    end
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        Fl.scan()
+    end
+
+    -- their own make-up: three rolls, once, kept with them
+    H.expect(P ~= nil and stt.pr == 0 and stt.prBand == 0, "a new body starts with no pressure, holding")
+    H.expect(rec.pr == nil, "nobody's make-up is rolled until something asks for it")
+    local seq, k = { 10, 30, 100, 100, 0, 1 }, 0
+    local m = P.make(rec, function(n) k = k + 1; return seq[k] end)
+    H.expect(k == 6 and m.t == 20 and m.b == 100 and m.s == 1 and rec.pr == m, "three numbers, each the mean of two rolls of 0 to 100, written on the person")
+    H.expect(P.make(rec, function() k = k + 1; return 0 end) == m and k == 6, "rolled once, ever: asking again rolls nothing")
+    H.expect(near(P.takes(rec), 0.7 + 0.6 * 0.2) and near(P.builds(rec), 1.5) and near(P.sheds(rec), 0.51),
+        "what they become: lines at x0.7 to x1.3, building at x0.5 to x1.5, shedding at x0.5 to x1.5")
+    local other = {}
+    local om = P.make(other)
+    H.expect(om.t >= 0 and om.t <= 100 and om.b >= 0 and om.b <= 100 and om.s >= 0 and om.s <= 100 and math.floor(om.t) == om.t,
+        "with the game's own dice: whole numbers from 0 to 100")
+    rec.pr = { t = 50, b = 50, s = 50 }
+    H.expect(near(P.takes(rec), 1) and near(P.builds(rec), 1) and near(P.sheds(rec), 1), "the middle of each: the plain numbers")
+    local u1, u2, d1, d2 = P.lines(1)
+    H.expect(u1 == 40 and u2 == 70 and d1 == 30 and d2 == 50, "the lines: up at 40 and 70, back down at 30 and 50")
+    u1, u2, d1, d2 = P.lines(1.3)
+    H.expect(near(u1, 52) and near(u2, 91) and near(d1, 39) and near(d2, 65), "someone who takes a lot: every line 1.3 times as high")
+    u1, u2 = P.lines(2)
+    H.expect(u2 == P.TOP and u1 == 80, "no line sits above 95, or nothing could reach it")
+
+    -- the weight on them
+    local realKnows = Fl.knows
+    local knowAll = true
+    Fl.knows = function(...) if knowAll then return true end return false end
+    local now = HN.now()
+    local w, known, after, best, any = P.weigh(body, rec, stt, now)
+    H.expect(w == 0 and known == 0 and after == 0 and best == nil and any == false, "no zombies about: no weight")
+    local z1, s1 = zombieAt(5)
+    Fl.scan()
+    w, known, after, best, any = P.weigh(body, rec, stt, now)
+    H.expect(w == 0.25 and known == 1 and after == 0 and best == 25 and any == true, "one that has not noticed them, 5 tiles off: a quarter")
+    s1.target = body
+    w, known, after = P.weigh(body, rec, stt, now)
+    H.expect(w == 0.5 and after == 1, "after them, 5 tiles off: a half")
+    s1.y = 10823.5
+    Fl.scan()
+    H.expect(P.weigh(body, rec, stt, now) == 1, "after them within 3 tiles: one")
+    s1.speedType = 1
+    H.expect(P.weigh(body, rec, stt, now) == 1.5, "a sprinter: half as much again")
+    s1.speedType = nil; s1.crawling = true
+    H.expect(P.weigh(body, rec, stt, now) == 0.5, "a crawler: half")
+    s1.crawling = false
+    knowAll = false
+    w, known, after, best, any = P.weigh(body, rec, stt, now)
+    H.expect(w == 0 and known == 0 and best == nil and any == false, "one they don't know of counts for nothing")
+    knowAll = true
+    s1.y = 10830.5
+    Fl.scan()
+    w, known, after, best, any = P.weigh(body, rec, stt, now)
+    H.expect(w == 0 and known == 0 and best == 100 and any == true, "10 tiles off: no weight, but they still know of one")
+    s1.y = 10845.5
+    Fl.scan()
+    w, known, after, best, any = P.weigh(body, rec, stt, now)
+    H.expect(w == 0 and any == false, "25 tiles off: out of mind")
+    s1.y = 10823.5
+    Fl.scan()
+    s1.dead = true
+    w, known, after, best, any = P.weigh(body, rec, stt, now)
+    H.expect(w == 0 and known == 0 and any == false, "one that has died since the last look over the zombies is not counted")
+    s1.dead = false
+    local z2, s2 = zombieAt(2, 1)
+    local z3, s3 = zombieAt(6, -1)
+    s2.target, s3.target = body, body
+    Fl.scan()
+    w, known, after, best = P.weigh(body, rec, stt, now)
+    H.expect(w == 2.5 and known == 3 and after == 3 and best == 5, "three after them, two close and one further: two and a half, and the nearest is known")
+
+    -- what they can carry
+    local realLevel, realReach = F.weaponLevel, F.reach
+    H.expect(F.weapon(rec.id, body) == nil and P.carries(rec, body) == 0.5, "bare hands carry half a zombie")
+    C.put(rec, C.read(instanceItem("Base.BaseballBat")))
+    HN.tryOnce("t.arm", F.arm, body, rec)
+    F.weaponLevel = function() return 0 end
+    F.reach = function() return 1.25 end
+    H.expect(F.weapon(rec.id, body) ~= nil and P.carries(rec, body) == 1.5, "a weapon in hand: one and a half")
+    F.weaponLevel = function() return 4 end
+    H.expect(near(P.carries(rec, body), 1.7), "a little more with skill: 0.05 a weapon level")
+    F.weaponLevel = function() return 0 end
+    F.reach = function() return 1.5 end
+    H.expect(P.carries(rec, body) == 1.75, "and with a long weapon: a quarter more")
+    F.reach = function() return 1.25 end
+
+    -- their own state
+    local realOverall = Hl.overall
+    local health = 100
+    Hl.overall = function() return health end
+    rec.hp, rec.hpAt = nil, nil
+    H.expect(P.hurt(rec) == 0, "unhurt: nothing added")
+    health = 40
+    H.expect(P.hurt(rec) == 0.5, "health under half: a half more on them")
+    health = 100
+    rec.hp = { [3] = { bl = { at = 0, t = 5 } } }
+    H.expect(P.hurt(rec) == 0.25, "a wound that bleeds: a quarter")
+    rec.hp[3].ba = { l = 1 }
+    H.expect(P.hurt(rec) == 0, "bandaged, it does not count")
+    rec.hp = { [3] = { bi = { at = math.floor(Hl.now()) - 10, t = 50 } } }
+    H.expect(P.hurt(rec) == 1, "a fresh bite: a whole one")
+    rec.hp[3].bi.at = math.floor(Hl.now()) - 120
+    H.expect(P.hurt(rec) == 0, "a bite two hours old does not count")
+    rec.hp, rec.hpAt = nil, nil
+
+    -- how much faster it builds
+    local realPanic, realNeed, realLoad = HN.Panic.level, HN.Needs.level, C.level
+    local panic, need, load = 0, {}, 0
+    HN.Panic.level = function() return panic end
+    HN.Needs.level = function(r, kind) return need[kind] or 0 end
+    C.level = function() return load end
+    stt.breathLv = 0
+    H.expect(P.speed(rec, stt) == 1, "calm and fresh: no faster")
+    panic = 1; local k1 = P.speed(rec, stt)
+    panic = 2; local k2 = P.speed(rec, stt)
+    panic = 3; local k3 = P.speed(rec, stt)
+    panic = 4; local k4 = P.speed(rec, stt)
+    H.expect(k1 == 1.25 and k2 == 1.5 and k3 == 2 and k4 == 3, "panic, the strongest: Nervous x1.25, Alarmed x1.5, Frightened x2, Terrified x3")
+    panic = 0
+    stt.breathLv = 2; need.fatigue = 1; load = 1
+    H.expect(near(P.speed(rec, stt), 1.4), "out of breath, Tired, Heavy Load: a tenth faster a level")
+    need.hunger = 2; need.thirst = 1
+    H.expect(near(P.speed(rec, stt), 1.55), "Hungry and Thirsty: half that")
+    panic = 3
+    H.expect(near(P.speed(rec, stt), 3.1), "panic multiplies the lot")
+    panic = 0; stt.breathLv = 0; need = {}; load = 0
+
+    -- the number, a second at a time (two close and one further: 2.5 against 1.5)
+    clearZombies()
+    stt.zk = nil
+    P.reset(stt)
+    local zc = 0
+    local realZ = Fl.zombies
+    Fl.zombies = function() zc = zc + 1; return realZ() end
+    local t = HN.now()
+    P.update(body, rec, stt, t)
+    P.update(body, rec, stt, t + 1000)
+    H.expect(zc == 0 and stt.pr == 0, "no zombie seen in the last 20 s and no pressure: nothing is looked at")
+    Fl.zombies = realZ
+    z1, s1 = zombieAt(3); z2, s2 = zombieAt(2, 1); z3, s3 = zombieAt(6, -1)
+    s1.target, s2.target, s3.target = body, body, body
+    Fl.scan()
+    Fl.remember(stt, t, 10840.5, 10823.5)
+    P.update(body, rec, stt, t)
+    H.expect(stt.pr == 0 and stt.prKnown == 3 and stt.prAfter == 3 and stt.prW == 2.5 and stt.prC == 1.5, "the first look: no time has passed, but the weight is taken")
+    P.update(body, rec, stt, t + 1000)
+    H.expect(near(stt.pr, 6) and near(stt.prRate, 6), "one zombie more than they can carry: 6 a second")
+    panic = 4
+    P.update(body, rec, stt, t + 2000)
+    H.expect(near(stt.pr, 24) and stt.prK == 3, "Terrified: three times as fast")
+    panic = 0
+    rec.pr.b = 100
+    P.update(body, rec, stt, t + 3000)
+    H.expect(near(stt.pr, 33), "someone it builds fast on: half as fast again")
+    rec.pr.b = 0
+    P.update(body, rec, stt, t + 4000)
+    H.expect(near(stt.pr, 36), "someone it builds slowly on: half as fast")
+    rec.pr.b = 50
+    health = 40
+    P.update(body, rec, stt, t + 5000)
+    H.expect(near(stt.pr, 45) and stt.prW == 3, "hurt as well: their own state is on the scales")
+    health = 100
+    -- it falls: one close against a weapon
+    s2.dead, s3.dead = true, true
+    P.update(body, rec, stt, t + 6000)
+    H.expect(near(stt.pr, 41) and near(stt.prRate, -4) and stt.prK == 1, "one close against a weapon: it eases off, 4 a second")
+    panic = 4
+    P.update(body, rec, stt, t + 7000)
+    H.expect(near(stt.pr, 37), "falling is never changed by panic")
+    panic = 0
+    rec.pr.s = 100
+    P.update(body, rec, stt, t + 8000)
+    H.expect(near(stt.pr, 31), "someone it comes off fast: half as fast again")
+    rec.pr.s = 50
+    s1.y = 10827.5
+    Fl.scan()
+    P.update(body, rec, stt, t + 9000)
+    H.expect(near(stt.pr, 23), "a gap of 6 tiles or more: twice as fast")
+    knowAll = false
+    P.update(body, rec, stt, t + 10000)
+    H.expect(near(stt.pr, 13), "they know of no live zombie: 10 a second")
+    P.update(body, rec, stt, t + 12000)
+    H.expect(stt.pr == 0, "never under 0")
+    knowAll = true
+    -- a long gap between two looks (fast-forward) counts as 15 s; never over 100
+    s1.y = 10822.5; s2.dead, s3.dead = false, false
+    local z4, s4 = zombieAt(1, -1); local z5, s5 = zombieAt(2, -2)
+    s4.target, s5.target = body, body
+    Fl.scan()
+    P.reset(stt)
+    HN.debug = true
+    H.clear()
+    Fl.remember(stt, t + 20000, 10840.5, 10822.5) -- (seen just now)
+    P.update(body, rec, stt, t + 20000)
+    P.update(body, rec, stt, t + 21000)
+    H.expect(near(stt.pr, 18) and stt.prBand == 0 and stt.prW == 4.5, "five on them (four close, one further): three more than they can carry, 18 a second")
+    P.update(body, rec, stt, t + 23000)
+    H.expect(near(stt.pr, 54) and stt.prBand == 1 and H.logged(who .. "'s pressure is 54, past their line of 40: making distance %(5 zombie%(s%) known, 5 after them: weight 4%.5 against 1%.5, %+18 a second%)"),
+        "past 40: making distance, and the console says why")
+    P.update(body, rec, stt, t + 83000)
+    H.expect(stt.pr == 100 and stt.prBand == 2 and stt.prBroke == true and H.logged(who .. "'s pressure is 100, past their line of 70: broken"),
+        "a minute's gap counts as 15 s; it stops at 100; past 70 they are broken")
+    HN.debug = false
+    s2.dead, s3.dead, s4.dead, s5.dead = true, true, true, true
+    P.update(body, rec, stt, t + 143000)
+    H.expect(near(stt.pr, 40), "the same on the way down: a minute's gap with one close takes 15 s of easing off, 60")
+
+    -- the lines: a gap between up and down, and a band kept 1.5 s on the way down
+    clearZombies()
+    P.reset(stt)
+    stt.prAfter = 1
+    stt.pr = 39.9
+    P.add(rec, stt, "beatenOff", t)
+    H.expect(near(stt.pr, 44.9) and stt.prBand == 1, "a thing that happens lands at once, and the band is looked at there and then")
+    P.add(rec, stt, "floored", t + 5000)
+    H.expect(near(stt.pr, 38.9) and stt.prBand == 1, "back under 40 is not back to holding: the line down is 30")
+    P.add(rec, stt, "kill", t + 9000)
+    H.expect(near(stt.pr, 23.9) and stt.prBand == 0, "under 30: holding again")
+    stt.pr = 39.9
+    P.add(rec, stt, "beatenOff", t + 10000)
+    P.add(rec, stt, "kill", t + 10100); P.add(rec, stt, "kill", t + 10200)
+    H.expect(near(stt.pr, 14.9) and stt.prBand == 1, "coming down, a band is kept for a second and a half")
+    P.update(body, rec, stt, t + 11500)
+    H.expect(stt.prBand == 0, "then it is let go")
+    stt.pr = 45
+    P.add(rec, stt, "bitten", t + 12000)
+    H.expect(stt.pr == 75 and stt.prBand == 2 and stt.prBroke == true, "going up is never held back: a bite can break them in the same moment")
+    stt.pr = 51
+    stt.prAfter = 1
+    P.add(rec, stt, "floored", t + 20000)
+    H.expect(stt.pr == 45 and stt.prBand == 2, "broken, under 50, but one is still after them: still broken")
+    stt.prAfter = 0
+    P.add(rec, stt, "floored", t + 21000)
+    H.expect(stt.pr == 39 and stt.prBand == 1, "nothing after them: no longer broken")
+    stt.fleeing = true
+    P.add(rec, stt, "kill", t + 30000)
+    H.expect(stt.pr == 24 and stt.prBand == 1 and stt.prBroke == true, "someone who broke does not hold again while they are still running")
+    stt.fleeing = false
+    P.add(rec, stt, "floored", t + 31000)
+    H.expect(stt.pr == 18 and stt.prBand == 0 and stt.prBroke == nil, "calm again and under 30: holding")
+    -- pressure gone while a band is still kept: the band is still let go, zombies or none
+    stt.pr, stt.prBand, stt.prBandAt, stt.zk = 0, 1, t + 40000, nil
+    P.update(body, rec, stt, t + 40500)
+    H.expect(stt.prBand == 1, "(still kept)")
+    P.update(body, rec, stt, t + 42000)
+    H.expect(stt.prBand == 0, "pressure at 0 with nothing about: the band is not left hanging")
+    -- their make-up moves the lines
+    rec.pr.t = 0
+    P.reset(stt)
+    stt.pr = 20
+    P.add(rec, stt, "scratched", t)
+    H.expect(stt.pr == 32 and stt.prBand == 1, "someone who takes little is making distance at 28")
+    rec.pr.t = 100
+    P.reset(stt)
+    stt.pr = 35
+    P.add(rec, stt, "scratched", t)
+    H.expect(stt.pr == 47 and stt.prBand == 0, "someone who takes a lot is still holding at 47")
+    rec.pr.t = 50
+
+    -- things that happen: sizes, their make-up, and what does not count
+    P.reset(stt)
+    rec.pr.b, rec.pr.s = 100, 0
+    P.add(rec, stt, "cut", t)
+    H.expect(stt.pr == 30, "a cut is 20; half as much again on someone it builds fast on")
+    P.add(rec, stt, "kill", t)
+    H.expect(stt.pr == 22.5, "a kill takes 15 off; half that from someone it comes off slowly")
+    rec.pr.b, rec.pr.s = 50, 50
+    P.reset(stt)
+    P.add(rec, stt, "weaponBroke", t)
+    H.expect(stt.pr == 20, "the weapon breaks: 20")
+    P.add(rec, stt, "bandaged", t)
+    H.expect(stt.pr == 15, "a wound bandaged: 5 off")
+    P.add(rec, stt, "no such thing", t)
+    H.expect(stt.pr == 15, "a thing it has no number for changes nothing")
+    P.reset(stt)
+    stt.zk = nil
+    P.add(rec, stt, "down", t)
+    H.expect(stt.pr == 0, "knocked down with no zombie seen: that is not a fight")
+    Fl.remember(stt, t, 10840.5, 10823.5)
+    P.add(rec, stt, "down", t)
+    H.expect(stt.pr == 40, "knocked down with zombies about: 40")
+    P.reset(stt)
+    P.add(rec, stt, "kill", t)
+    H.expect(stt.pr == 0, "a kill with no pressure on them: still 0")
+    -- told from where it happens
+    HN.news(rec, stt, "bitten")
+    H.expect(stt.pr == 30, "what the fight code tells reaches the number")
+    -- a weapon that breaks on the blow: told once, with the one it floored
+    z1, s1 = zombieAt(1.1)
+    s1.target, s1.health = body, 5
+    Fl.scan()
+    local h = F.weapon(rec.id, body)
+    h.item:setCondition(1)
+    local realRoll = F.roll
+    F.roll = function() return 0 end
+    F.reach = realReach
+    -- (first a blow that knocks one down and kills it: a kill, and only a kill)
+    local kill0, floorK = H.told("kill"), H.told("floored")
+    s1.health = 0.001
+    h.item:setCondition(10)
+    local killed = F.swing(body, rec, stt, z1)
+    sb.vars.HNSwingHit = true; ticks(1)
+    H.expect(killed == true and F.last.dead == true and F.last.crit == true and H.told("kill") == kill0 + 1 and H.told("floored") == floorK,
+        "a blow that knocks one down and kills it is a kill, not one on the floor as well")
+    F.cancel(rec.id)
+    stt.fightRestAt = nil
+    z1:removeFromSquare()
+    z1, s1 = zombieAt(1.1)
+    s1.target, s1.health = body, 5
+    Fl.scan()
+    h = F.weapon(rec.id, body)
+    h.item:setCondition(1)
+    local broke0, floor0 = H.told("weaponBroke"), H.told("floored")
+    P.reset(stt)
+    stt.pr = 10
+    local swung, whyNot = F.swing(body, rec, stt, z1)
+    sb.vars.HNSwingHit = true; ticks(1)
+    H.expect(swung == true and H.told("weaponBroke") == broke0 + 1 and H.told("floored") == floor0 + 1 and F.weapon(rec.id, body) == nil,
+        "a weapon that breaks on the blow is told once, and so is the zombie it floored (" .. tostring(whyNot) .. ")")
+    H.expect(near(stt.pr, 24), "both land: 6 off for the one on the floor, 20 on for the weapon")
+    F.roll = realRoll
+    seconds(4)
+    -- a listener that breaks is switched off; the fight goes on
+    local keepNews = HN.fightNews
+    HN.fightNews = function() error("boom") end
+    local okNews = pcall(HN.news, rec, stt, "bitten")
+    H.expect(okNews and HN.disabled["fight.news"] == true, "a broken listener is switched off once, and whoever told it carries on")
+    HN.disabled["fight.news"] = nil
+    HN.fightNews = keepNews
+
+    -- in play: the number moves by itself, once a second, and a new body starts afresh
+    clearZombies()
+    z1, s1 = zombieAt(2); z2, s2 = zombieAt(2, 1)
+    s1.target, s2.target = body, body
+    Fl.scan()
+    P.reset(stt)
+    Fl.remember(stt, HN.now(), 10840.5, 10822.5)
+    seconds(4)
+    H.expect(stt.pr > 3 and stt.prKnown == 2 and not HN.disabled["pressure.update"], "in play: two close on empty hands, and it builds by itself (" .. tostring(stt.pr) .. ")")
+    clearZombies()
+    -- the Pressure test: the sums, and their own make-up
+    stt.pr = 12
+    H.clear()
+    RT.pressureTest(H.player)
+    H.expect(H.logged("PRESSURE TEST: 10 of 10 OK %(" .. who .. "%)") and not H.logged("pressure test %d+ FAIL") and not H.logged("pressure test %d+ ERROR"),
+        "the Pressure test: ten sums, all right")
+    H.expect(H.logged("pressure test 10 ok: " .. who .. "'s own make%-up and fights can be read %(pressure 12 now; takes x1, builds x1, sheds x1 %(lines at 40 and 70%); can carry 0%.5; 1 close: making distance in"),
+        "and it says what 1, 3 and 5 zombies would do to this very person")
+    H.expect(stt.pr == 12, "the test leaves their own pressure alone")
+    stt.pr = 0
+    local _, _, about = RT.skillRows(H.player)
+    H.expect(about ~= nil and about[#about] == "In a fight: pressure 0; takes x1, builds x1, sheds x1 (lines at 40 and 70)", "'Show them' shows their pressure and their make-up")
+    stt.pr, stt.prBand = 55, 1
+    H.expect(P.describe(stt) == "pressure 55 (making distance)", "and the band they are in")
+    H.expect(not HN.disabled["pressure.selfTest"] and not HN.disabled["pressure.describe"] and not HN.disabled["pressure.makeText"] and not HN.disabled["fight.news"],
+        "nothing failed along the way")
+    Fl.knows = realKnows
+    Hl.overall = realOverall
+    HN.Panic.level, HN.Needs.level, C.level = realPanic, realNeed, realLoad
+    F.weaponLevel, F.reach = realLevel, realReach
+    playerInvisible = false
+    HN.removeAll()
+end
+local ok73, err73 = pcall(section73)
+H.expect(ok73, "section 73 ran to the end (" .. tostring(err73) .. ")")
 end)()
 
 H.done()

@@ -199,6 +199,7 @@ local ON_BACK = { wall = true, knockback = true }
 function Bump.fall(body, rec, st, how, why, cause)
     if st.down ~= nil then return end
     st.down = { phase = "fall", at = HN.now(), how = how }
+    HN.news(rec, st, "down") -- (v0.2.14: pressure, only while they know of a zombie)
     st.shoulder = nil
     halt(body, rec, st)
     -- (v0.1.129) if the game's own bump is still playing on them (you sprinted into
