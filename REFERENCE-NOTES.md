@@ -43,3 +43,34 @@ Ideas kept for later: a ban that several survivors share (A-Life bans a window o
 - PS turns bodies non-solid (`setSolid(false)`) so the player can walk through them. Joe decided 2026-12-16: NPCs stay solid.
 - PS's own door pathfinding graph is large (thousands of lines). Our two-leg route is enough for Bootstrap 1; a real route planner belongs with the brain work.
 - A stuck "move to open square" rescue: worth adding in Stage 1, after the basics pass in game.
+
+## Fighting (read 2026-12-20, for combat-plan.md)
+What the other mods do, in our own words, and what we take as an idea (no code copied). Read: the main zombie-body raider mod and its first-week add-on, ProjectSurvivors, A-Life (its strike, zombie-attack, body-guard, slot and choice files; not its health, weapons or shove files), Superb Survivors and Knox Event Expanded briefly. The `Bridge` folder was left unread: it turned out to be the main Stay With Me mod, whose licence allows reading only to make a mod work with it.
+
+| Problem | What they do | What we plan |
+| --- | --- | --- |
+| Starting a swing | A player's attack clip played on the zombie body by the mod's own animation rule: either through the body's "bumped" state (a bump type per swing) or by a true/false variable on rules in the idle state | The variable way, as our window smash does. Rules in idle and pathfind so a swing can start from a walk |
+| The moment of impact | An animation event at 30 to 40% of the clip sets a variable that Lua watches. ProjectSurvivors also has a clock behind it (700 ms) and a hard end (2 s). A-Life uses a fixed 150 ms timer only | The event at the player's own point (25%; shove 15%, stomp 33%), a clock fallback and a hard end, in game time |
+| Hurting the zombie | Two call the game's own hit (one with the body as the one swinging, one with the game's spare "fake zombie") and get stagger, knock-down and death from it. A-Life writes health itself and had to rebuild stun, kill retries and dressing the corpse | The game's hit, with our body as the one swinging |
+| The zombie's reaction | A reaction name per swing clip, put in the swinger's `ZombieHitReaction` variable before the hit | The same variable, set by our animation rule at the point the player's clip sets it |
+| Damage numbers | Their own: max damage x a fixed factor; or a difficulty slider with an 85 to 100% hit roll | The game's sum for a player, no slider, no hit roll (melee has none) |
+| Weapon wear | One ignores it and instead has a 1 in 4 chance the weapon sticks in the zombie. ProjectSurvivors calls the item's own wear check per hit and falls back to the next weapon or bare hands | The game's wear odds per hit; broken means bare hands |
+| Zombies going for NPCs | Always home-made. Steer the real zombie (to a spot, to a "noise", or by setting its target), switch the game's own attack off, play a bite clip on the zombie, roll at the moment of the bite with reach, wall and facing checks | Our chase list already steers. Bite the same way |
+| The bite roll | Two use the game's own wound table (less safe per extra biter, worse from the side and behind). One does flat damage: 1 to 3 bites kill | The game's table, part choice and clothes check |
+| Infection | One follows the world's Transmission and Mortality settings and stores the turn time on the record. One has its own slow counter. One has none | The world's settings, worked out from time |
+| Pile-on | Caps: 6 zombies sent at one NPC and 3 biting; or 8. Drag-down from 3 or 4 attackers | The game's drag-down rule. The chase list's own caps stay (8 per survivor, 40 in all) |
+| Keeping the engine off the body | All three carry a watchdog: clear the zombie's own target on the body, force it out of lunge, clear leftover stagger and knock-down flags, get a stuck body up after 10 s. A-Life flags its bodies "zombies don't attack" and lifts it only for a bite | The "zombies don't attack" flag on our bodies always (the game's bite throws on a zombie body). Never start or land a swing while the game owns the body (stagger, fall, down, get-up, climb) |
+| Fight or run | ProjectSurvivors ties how many zombies it will face to health (5 always run; 3 under 60 health; 2 under 50; any under 30) and fights when it can't get away. A-Life: hold on home ground, lure 8 or more away, kite 4 or more when tired, flee when wounded. Superb Survivors: a courage number (weapon, friends, injuries) against the count near | A baseline table by what is in hand, health, panic and breath; every number a function for traits |
+| Footwork | Step back when the target is inside reach or 2 are close; sidestep when attackers are over 100 degrees apart; wait for a zombie that is coming. A-Life gives each attacker a place on a ring round the target | Wait for it, step back from two. Rings and flanks belong to the depth pass |
+| Target choice | One score: distance, less for one already biting me, more for each friend already on it, a margin before switching, an ignore list for ones not reached in 10 s | Nearest known, biter first, a margin. Spreading over friends waits for groups |
+| How often | ProjectSurvivors: decisions every half second from one shared zombie list; per frame only for a swing or bite in the air. The raider mod: everything per zombie per frame. A-Life: a 200 ms beat per zombie, with caps on path requests and sight checks | Decisions on news; 4 a second only while in reach; per frame only while a swing or bite is in the air |
+| You hitting an NPC | The raider mod lets the engine's zombie hit land on real zombie health. ProjectSurvivors makes bodies unhittable and does its own arc test. A-Life raises the body's health so the engine can't kill it, then writes its own | Built in v0.1.133: the body takes nothing, the record takes the player-vs-player wound |
+| Hitting you | Player wounds set by hand on a rolled part; or the game's `DamageFromWeapon` on the player | The game's own hit on a player, which runs `DamageFromWeapon` itself |
+
+Traps they hit, worth remembering:
+- Timers counted in frames (a bite landing "at count 14", sickness per update) run faster at high frame rates. Count game time.
+- A zombie object is reused for another zombie. All three check it is still the same body before writing health or state to it.
+- A swing or bite pose that never starts, or a body that never gets up: each needs a start deadline and a hard end.
+- One misspelled reaction name silently drops that reaction. Test every name in game.
+- The game's hit can throw on odd inputs (ProjectSurvivors guards it and logs); a kill can throw (A-Life retries). Guard ours and log once.
+- A swing landed during the body's own stagger or get-up does nothing, or cuts the other animation off.

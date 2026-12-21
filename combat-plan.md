@@ -1,0 +1,220 @@
+# Combat plan (0.2): survivors fight, and zombies hurt them
+
+Written 2026-12-20 at v0.1.137, the last 0.1 build. Design only, nothing built. Joe: "Now begins 0.2 versioning. we are starting with combat. plan and design it ... the aim is still vanilla when possible or IRL logic".
+
+The game's own rules and numbers are in `combat-facts.md` (read from the 42.23 jar). What the other NPC mods do is in `REFERENCE-NOTES.md`, "Fighting". This file is the design: what we build, in what order, and what is Joe's to decide.
+
+## In very simple words
+
+- **A survivor's swing uses the game's own hit.** We tell the game "this person hit that zombie with this weapon, this hard". The game then does what it does for a player's hit: the stagger, the knock-down, the blood, the death and the corpse.
+- **We work out the swing the way the game does for a player**: reach, how hard (weapon, skill, Strength, tiredness, breath, panic, pain), critical hits, what it costs in breath, wear on the weapon, and XP. The numbers come from the survivor's record, because that is where their skills live.
+- **A zombie's bite is ours**, with the game's own odds. The game's bite code only works on a player and breaks on anything else (checked), so we play the bite on the zombie and roll what the game would roll: nothing, a scratch, a cut or a bite, on the part the game would pick, stopped by clothes as the game would.
+- **Fight or run is a choice**, made from what they know: how many zombies, what is in their hands, how hurt, scared and out of breath they are. One ordinary careful person first; traits change it later.
+- **Bare hands first** (shove, stomp), because that is what a player with empty hands has. Then bites. Then weapons. Then people against people.
+- Nothing new runs every frame, except one small read while a swing or a bite is actually in the air.
+
+## Your calls so far that shape this (gathered from the notes)
+
+| Call | When | Where it lands |
+| --- | --- | --- |
+| A zombie's hit does to a survivor what it does to a player. A bite always infects, a scratch by chance | Dec 18 | Stage 3 and 4 |
+| An infected survivor who dies gets up as a zombie, by the world's own settings | Dec 18 | Stage 4 |
+| Zombies go for players and survivors alike. Never pull a zombie off a player | Dec 18 | Already so; kept |
+| Bites switch on only once survivors can fight back | Dec 18 | Shove and stomp are stage 1 and 2, bites stage 3 |
+| Survivors are as like players as they can be: the game's rules and numbers | Dec 18 | Everything here |
+| A baseline now, traits later: one small function per number a trait could change | Dec 18 | Every number below sits behind one |
+| They only know what they could have seen or heard | Dec 19 | They fight the zombies they know of. One they never noticed bites them from behind, at the game's worse odds |
+| Fighting is an option: when cornered, and before running when running costs more (one zombie, a weapon in hand, good health) | Dec 19 | Stage 6 |
+| No "down and bleeding out": at no health they die, as a player does | Dec 21 | Kept |
+| Your weapon hits wound them as one player's hit wounds another | Dec 21 | Built (v0.1.133). Stage 7 adds what they do about it |
+| Stood on while down: a strength contest once fighting exists | Dec 20 | Stage 7 |
+| Bodies stay solid | Dec 16 | Kept |
+| Each new thing gets a one-press test | Dec 19 | A button per stage |
+| Guns, ammo and reloading belong to Aftermath, not the core | Dec 16 | Not in this plan (call 1 below asks you to confirm) |
+| Group tactics (flanking, covering each other) come in the depth pass, after the core | Dec 18 | Not in this plan: one person fighting well comes first |
+
+One correction to a number you remembered: a scratch infects **7 times in 100**, not 12. A cut (laceration) 25 in 100. A bite always. That is the game's code, so that is what survivors get.
+
+## What the game gives us, and what it doesn't
+
+Checked in the 42.23 jar (details and method names in `combat-facts.md`).
+
+**It gives us:**
+
+- The game's "hit this zombie" accepts any character as the one swinging, not only a player. Given a weapon, our body and a damage number it takes the health off, pushes the zombie back, plays the right reaction, knocks it down on a critical hit, kills it, leaves the corpse, and counts the kill.
+- The reaction the zombie plays (head left, head top, uppercut, floor) is read from a variable on the one swinging, which the player's swing animations set. Our own animation rules can set the same variable, so the zombie reacts to the swing it was actually hit with.
+- A weapon can be put in a zombie body's hand, and the game then sets the body's weapon kind (one-handed, two-handed, heavy, knife, spear) by itself.
+- A melee swing never misses by chance. It is reach and angle only. So there is no hit roll to invent.
+
+**It doesn't:**
+
+- The game's bite on anything that is not a player throws errors (it asks the target for moodles and wounds a zombie body doesn't have). So the game's bite must never run against our bodies. One flag on our bodies, "zombies don't attack this one", stops it before it starts; the zombie can still come at them.
+- The player's whole swing (picking who is hit, the damage sums, breath, weapon wear, XP) is closed to mods and assumes a player. We do those parts ourselves, from the same sums.
+- A few bonuses in the hit are for players only (double push, half again from behind, five times on a floored zombie with a weapon), and the game reads skill and Strength off the body, where ours has none. We put those into the number we hand over, so the result matches a player's. The one-press test for stage 5 checks the health a zombie loses against the game's sum.
+- A zombie we hit turns on our body as its own target. That is fine with the flag above, and it gives us the game's own chase for free, but our chase list must count "it is after one of ours" as ours, not as "after a player".
+
+## What the other mods taught us (read only, nothing copied)
+
+Full notes in `REFERENCE-NOTES.md`. The short of it:
+
+- All of them play a swing as an animation of the player's on the zombie body, mark the moment of impact with an animation event, and the careful ones keep a clock as a fallback in case the event never comes. We already do this for smashing a window.
+- The ones that use the game's own hit get stagger, knock-down and death for free. The one that skipped it had to rebuild all of that by hand, with retries for when a kill fails.
+- All of them fake the zombie's bite in the same three steps: steer the real zombie, play a bite on it, roll at the moment of the bite. Two use the game's own wound odds. One has infection by the world's settings.
+- **Traps they hit:** the engine takes the body back (stagger, fall, get-up, lunge), so never start or land a swing in those states. Timers counted in frames run fast on fast PCs, so count game time. A swing or bite that never starts or never ends needs a deadline. A zombie object gets reused for another zombie, so check it is still the same one before writing to it.
+- **Where we differ on purpose:** their damage and health numbers are their own; ours are the game's. One makes fights easier or harder with a difficulty slider on hit chance; a player has none, so neither do survivors. One lets only three zombies bite at once; the game's own pile-on rule (dragged down by three) is what we use.
+
+## The pieces
+
+### 1. The swing engine (one for every kind of attack)
+
+A shove, a stomp and a weapon swing are the same four steps:
+
+1. **Start.** Only when the body is free: standing or walking, not staggering, falling, down, getting up or climbing. Face the target. Set the swing variable; our animation rule plays the player's own move for it.
+2. **The moment of impact.** The animation sets a "hit now" variable at the point the player's does (a shove at 15% of the move, a swing at 25%, a stomp at 33%). A clock stands behind it: if the event hasn't come by then, the hit is resolved on the clock, and a swing that never ends is ended.
+3. **Who is hit.** The game's test: within the weapon's reach, inside its angle, same floor, nothing in between. Up to the weapon's own count of targets, and only one when the world's "multi-hit" setting is off.
+4. **The hit.** The damage number by the game's sum, then the game's own hit call. Then the costs: breath, weapon wear, XP, noise.
+
+Rest between swings is the game's (a short wait set at the end of each move; longer for big weapons).
+
+### 2. Bare hands: shove and stomp
+
+- **Shove:** the game's bare-hands "weapon". Reach 1.1 tiles. No damage: a push back, and a knock-down by the game's odds (35 in 100, more with Strength, less when out of breath, loaded or panicked, a little more from behind). Up to 3 zombies at once with something in hand, 1 with empty hands, as for a player.
+- **Stomp:** on a zombie that is down, within reach. Damage by Strength and the shoes they are wearing (half barefoot), as the game sums it.
+- A survivor stomps only when no standing zombie is close (2.5 tiles). A person doesn't look at their feet with another one coming.
+
+### 3. Zombies hurt survivors
+
+- **Reach:** a zombie that is after a survivor bites at 0.72 tiles (1.3 for a crawler), the game's distance, and the bite only lands if it is still within 1 tile with nothing between at the moment of the bite.
+- **The bite itself** is the zombie's own animation, played on the real zombie by a rule of ours, with the moment of impact marked the same way as a swing.
+- **Beating it off** (the game's "defended" bite): only from the front and with 3 or fewer on them. The chance comes from weapon skill, Fitness and Strength, less for each attacker and for being out of breath, tired or loaded. A win pushes the zombie back and nothing lands. A bite is also cancelled by a shove or a swing already on its way at that zombie, as in the game.
+- **The roll** (the game's table): about 9 in 10 land on someone unarmed with one zombie in front. Of those roughly 6 in 10 are scratches, 3 cuts, 1 a bite. Each extra zombie, and being hit from the side or from behind (by the world's Rear Vulnerability setting), makes it worse. Thick Skinned and Thin Skinned count.
+- **Where:** hands, arms, torso, head and neck by the game's odds; from behind the neck is likely; a crawler goes for the legs and misses half the time.
+- **Clothes** on that part can stop it (the body's real clothes; the same check v0.1.133 uses).
+- **What it does:** the wound goes on the record (the health module already has scratches, cuts and bites, bleeding, healing and dying). They flinch and cry out with the player's own pain voice.
+- **Dragged down:** three zombies on them at once (two with strong zombies, six with weak, off if the world turns it off) and they are pulled down and killed, as a player is.
+- The body itself stays unbreakable to the game, as now. The record takes the hurt, so nothing else can kill them by accident.
+
+### 4. Infection and turning
+
+- A bite always infects. A cut 25 in 100, a scratch 7 in 100. The world's Transmission setting can turn the last two off, or all of it.
+- How long they have is the world's Mortality setting (instantly, up to one or two weeks; a few traits stretch or shorten it). Sickness caps their health lower and lower until it kills them. Worked out from time gone by, like the rest of health, so it is right far away and across saves.
+- Dead of it, they fall as a player does, and get up as a zombie after the world's Reanimate time, in their own clothes. The person is gone from the save; a zombie is left.
+- If the world has no infection, there is none.
+
+### 5. A weapon in hand
+
+- One weapon held, shown in the hand, saved on the record with its condition.
+- Swings use that weapon's own numbers: reach, damage, critical chance, speed, how many it can hit, how it wears.
+- **How hard** (the game's sum): the weapon's damage, times skill with that kind of weapon, times Strength; less when underweight; much less when out of breath or tired (half, a fifth, a tenth); less when panicked or with hurt arms; three times on the head of a floored zombie; half again from behind.
+- **Critical hits** by the game's chance (the weapon's own, plus skill, less for breath, load and panic), and a critical hit is what knocks a zombie down.
+- **Costs:** breath for every swing and more for every hit, by weight and Fitness. The weapon can lose condition on each hit (Maintenance and skill slow it) and break; then it is bare hands. XP for the weapon's skill, Strength, Fitness and Maintenance, as a player earns it. A hit is noise, and zombies come to noise.
+- Knife jaw-stabs and spear charges are special moves in the game. They come after the plain swing works.
+
+### 6. Fight or run
+
+Thinks only on news (a new zombie known, a hit taken, a kill, a level of panic or breath changing, cornered), plus the once-a-second look they already take while zombies are near. It is asked in the two places the flee code already keeps open for it: before running, and when cornered.
+
+The baseline, one ordinary careful person. Every number is a function a trait can change later:
+
+| Their state | They stand and fight when the zombies they know of within 8 tiles are at most |
+| --- | --- |
+| Empty hands | 0. They leave, as now. If one reaches them they shove it and go |
+| A weapon in hand | 2 |
+| Hurt (health under half), Frightened, or badly out of breath | one fewer |
+| Terrified, or a fresh bite | 0 |
+| Cornered, any state | They fight. There is nowhere to go |
+
+In the fight:
+
+- They wait for the zombie to come to them (saves breath, keeps their back clear), and swing when it is in reach.
+- The target is the nearest one they know of; one already biting them comes first. They don't change target for a small difference.
+- Two in reach at once: step back to face one at a time. Three: shove to make room, then leave.
+- A floored zombie is finished only when no standing one is close.
+- They stop and run when more arrive than the table allows, when they are hurt, when the weapon breaks, or when breath runs out.
+- A zombie that hasn't noticed them is left alone. Avoiding still comes first; killing is for when avoiding costs more.
+
+Loud noise and gunfire (brain review gap 7, still open) fits here: a fight makes noise, and "that will bring more" should weigh on staying.
+
+### 7. People against people
+
+Only self-defence in this plan. Who is an enemy, robbery and grudges belong to Interaction.
+
+- **You hit a survivor** (built: the wound). New: they choose. Fight back or run, by the same weighing plus their temper and nerve, and how the two of you compare (weapon, health). They remember who did it.
+- **A survivor hits you:** the game's own hit on a player, so you get exactly what another player's weapon would give you: a random part, your clothes can stop it, a scratch, cut or deep wound by the weapon, and a knock-down on a critical hit.
+- **A survivor hits a survivor:** the same wound rules on the record (already there for your hits).
+- **A shove between people:** a stagger, and a knock-down by the game's shove odds for people (20 in 100, more with Strength).
+- **Stood on while down** (your call): their Strength and health against yours. Strong and healthy, they throw you off and get up; weak or badly hurt, they stay pinned.
+- A swing only hits who it was aimed at. No accidents with bystanders in the baseline.
+
+### 8. What fighting does to them
+
+- Hurt arms hit softer and slower (the game's pain rule). This is the "worse aim from arm wounds" the health plan left for fighting.
+- Being bitten or hit is a fright (panic, by the game's figure where it has one).
+- A fight is remembered as a dangerous place, like any spot they fled from.
+
+## Stages
+
+One commit each, one test button each. Every stage touches the game (animations, hits), so none stacks on an untested one: each waits for your test.
+
+| # | Stage | You will see | One-press test |
+| --- | --- | --- | --- |
+| 1 | **The swing engine, and the shove** | A cornered survivor shoves the zombie back, sometimes onto the floor. Zombies still can't hurt them | "Shove test": a zombie is put on a survivor; PASS when it staggers or falls |
+| 2 | **Stomp** | A survivor stamps on a floored zombie until it is dead, if no other is near. The first kills | "Stomp test": a floored zombie; PASS when it dies and its health fell by the game's sum |
+| 3 | **Zombies hurt survivors** | Bites, scratches and cuts with the game's odds; clothes stop some; they flinch, cry out, bleed; three at once drag them down | "Bite test": a zombie bites until a wound lands; PASS with the part and wound named, then the survivor is healed |
+| 4 | **Infection and turning** | The bitten sicken and die on the world's clock, and get up as zombies | "Turn test": an infected survivor with the clock run forward; PASS when a zombie stands in their clothes and the person is gone from the list |
+| 5 | **A weapon in hand** | Survivors swing bats, axes and pans with the weapon's own reach, damage and wear | "Weapon test": armed survivor, one zombie; PASS when the health lost matches the game's sum and the costs were taken |
+| 6 | **Fight or run** | They stand against one or two when armed, back off from more, shove and leave with empty hands | "Stand test" (1 zombie: fights) and "Crowd test" (5: leaves) |
+| 7 | **People against people** | Hit one and they fight back or run; their hits wound you as a player's would; the pinned contest | "Self-defence test": a scripted hit; PASS on the choice and its reason |
+| 8 | **What fighting does to them, and wrap-up** | Hurt arms weaken swings; the module's self-test in "Run all checks"; the docs brought up to date | "Combat self-test" |
+
+Stage 1 opens with the one fact everything rests on, as the chase plan did: a tiny build whose only job is a button that has a survivor's body hit a zombie through the game's hit, and reports what the game did (health, stagger, what the zombie does next). If that fails in your game, the plan changes before anything is built on it.
+
+Versions: stage 1 is v0.2.0.
+
+## How often things run
+
+| What | How often | Why that rate |
+| --- | --- | --- |
+| Fight or run | on news only; otherwise it rides the look for zombies survivors already take (1 s with a zombie near) | a choice, not a motion |
+| A survivor in a fight (a target within 3 tiles) | each brain pass, about 4 a second, for that survivor only: 2 position reads, some math | a zombie covers its reach in under half a second; once a second would swing at where it was |
+| A swing in the air | 1 variable read a frame for that survivor, for the second or less it lasts | the moment of impact is one frame; the window smash already works this way |
+| A bite in the air | the same, for that zombie | the same |
+| Is a chasing zombie in biting reach | 4 a second, only for zombies already within 1.5 tiles of their survivor (from the chase list, at most 40) | a bite starts the moment it is in reach, as in the game |
+| The hit itself | once per hit: one game call and about 20 lines of math | |
+| Infection | never on a timer; worked out when health is asked | like the rest of health |
+| With no zombie within reach of any survivor | nothing new at all | |
+
+Timers are game time (the mod's clock), never counted frames.
+
+## Not in this plan
+
+- **Guns** for survivors (Aftermath, your Dec 16 call). Your own gunshots already wound them.
+- **Group tactics:** flanking, covering, formations (the depth pass).
+- **Enemies by choice:** robbers, grudges turning into attacks, raids (Interaction and groups).
+- **Fights far away:** survivors with no body don't fight and can't be bitten, as today. Sickness and wounds do carry on far away, because they are worked out from time.
+- **Sneak attacks, jaw-stabs, spear charges, thrown things:** after the plain swing.
+- **Zombies eating a dead survivor**, helmets knocked off, clothes torn by bites: small, later.
+
+## Joe's calls (open)
+
+My pick is given for each, but they are yours.
+
+1. **Guns.** Stay with your Dec 16 call (guns come with Aftermath), so 0.2 fighting is bare hands and melee? My pick: yes.
+2. **Where the first weapons come from.** (a) Some survivors start with one, by chance and by their job. (b) They pick one up when they see one. (c) Both. My pick: (a) for stage 5 so there is something to test, (b) when scavenging is built.
+3. **Carrying.** For now only what is in their hands (one weapon, saved), with pockets and backpacks left to the gear stage of the health plan? My pick: yes, hands only.
+4. **Bandaging.** Once bites land, an untreated deep wound can kill within a game day. Build treatment (health plan stage 5) straight after stage 4 here, before weapons? My pick: yes, straight after.
+5. **Do they ever attack you first?** My pick: not in this plan. Only hitting back, until Interaction gives them reasons.
+6. **Helping.** Should a survivor fight a zombie that is on you, or on another survivor? My pick: leave a hook now; it depends on how they feel about you, which is Interaction.
+7. **Turning.** Fall dead and rise after the world's Reanimate time, as a player does? Or turn on their feet? My pick: as a player.
+8. **The fight-or-run numbers** in piece 6 (two zombies when armed, none with empty hands, within 8 tiles): fine as a start?
+9. **Brain review gap 7** (run from alarms and close gunfire): build it with stage 6 here? My pick: yes.
+
+## Handover: for whoever builds this
+
+- Read first: `CLAUDE.md`, `KAHLUA-LUA51.md`, this file, `combat-facts.md`, `health-plan.md`, `pathfinding-sight.md` (the chase list and the flee hooks), then the headers of `HN_Health.lua`, `HN_Bump.lua`, `HN_Flee.lua`, `HN_Chase.lua`.
+- New file: `HN_Fight.lua` (the swing engine, the bite, fight or run). Wounds stay in `HN_Health.lua`; breath costs go in `HN_Breath.lua` and panic in `HN_Panic.lua`, as the systems guide in `needs-progression-plan.md` says.
+- Where it plugs in: `Flee.standHook` (cornered), `Flee.leaveHook` (before running), `Goals.add` (a fight is a goal that outranks needs), `RT.onWeaponHit` (hit by someone), `Chase` (a zombie whose target is one of our bodies is ours; reach check for bites), `Bump.hit` and `Bump.fall` (flinch, knock-down), `Voice` (pain and effort clips), `Sound` (hit noise), `Skills.gain` (XP).
+- Animation rules go beside the others in `AnimSets/zombie`, on our tag, above walking (priority 30 or more), using the player's own clips; clip and event names are in `combat-facts.md`.
+- Before the first commit of each stage: `javap` every new game call (`combat-facts.md` lists what was checked and what was not), and keep the harness fakes to methods the real classes have.
+- Things the facts file marks as not yet proven in game, to settle in stage 1's first build: that a held weapon shows on a zombie body; what a zombie does once its target is one of our bodies with "don't attack" set; clip lengths in seconds; that the body's stats and traits objects can be fed the record's numbers.
+- Never: the game's hit on a player with "push only" set and a zombie body swinging (it throws; shoving a player goes through the bump code we already have). Never let the game's own bite run against a body.

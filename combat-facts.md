@@ -1,0 +1,221 @@
+# Combat facts: the game's own rules (42.23.0)
+
+Reference for `combat-plan.md`. Read from `projectzomboid.jar` with `javap` (bytecode), the vanilla Lua, the AnimSets and actiongroups XML and the weapon scripts, 2026-12-20. Version confirmed in `zombie.core.Core` (`GameVersion(42, 23, 0)`). Each rule names the class and method it came from. Read it again after a game update: Build 42 changes these between versions.
+
+`Rand.Next(n)` is a whole number 0 to n-1. `Rand.NextBool(n)` is 1 in n.
+
+## 0. Three facts that shape everything
+
+- Only an `IsoPlayer` gets `bodyDamage`, `moodles` and `xp` (`IsoGameCharacter.<init>`). On an `IsoZombie` body `getBodyDamage()`, `getMoodles()` and `xp` are null. `stats` and `characterTraits` are made for every character, zombie bodies included.
+- `CombatManager` is not exposed to Lua, and its swing pipeline casts the attacker to `IsoLivingCharacter` / `IsoPlayer`. Only `CombatConfig`, `CombatConfigKey`, `CombatConfigCategory` and the global `getCombatConfig()` are exposed (every config number can be read).
+- `IsoZombie.Hit(...)` is the way in for an attacker that is not a player (section C).
+
+## A. A zombie attacking a player
+
+### A1. Flow, reach, timing
+- States (actiongroups/zombie): `walktoward -> lunge` on `bLunge`; `lunge -> attack` on `bAttack && isFacingTarget && !bClient`.
+- `bLunge`: a target, same floor, not in a vehicle, distance 3.5 or less, `PolygonalMap2.lineClearCollide` clear. `LungeState.enter` sets `lungeTimer = 180`.
+- `bAttack` = `IsoZombie.getShouldAttack`: the target is not `isZombiesDontAttack`, invisible, in a vehicle or climbing a wall; z difference under 0.2; nothing between the squares (`isSomethingTo`); distance 0.72 or less standing, under 1.3 for a crawler or fake-dead.
+- `getShouldAttack` drops the target (`setTarget(null)`) when the target `isOnFloor()` and is not in `BumpedState`.
+- Clips (`AnimSets/zombie/attack`): `Zombie_Bite_Start` (speed 1.04) fires `SetAttackOutcome` at End: `success` if `bAttack` is still true, else `fail`. `Zombie_Bite_Success` fires `SetVariable PlayerHitReaction=Bite` at Start and `AttackCollisionCheck` at 20%. Also `Zombie_Bite_Fail`, `Zombie_EndDeath`, `Zombie_Idle_Lunge` (grace while `targetSeenTime < 0.5`). All end with `SetVariable ZombieBiteDone=true`.
+- The damage frame (`AttackState.triggerPlayerReaction`) needs: distance 1.0 or less (crawler 1.3), z under 0.2, `LosUtil.lineClear` not blocked or through a closed door, `!isSomethingTo`, and the zombie not `isNoTeeth()` (a no-teeth zombie skips the whole block).
+- A bite is cancelled when the target faces the zombie, is not aiming at the floor and is mid-swing (a non-empty `AttackType`); or is shoving with the zombie in front (always) or at the side (24 in 100).
+- Beating it off (`IsoGameCharacter.testDefense`, once per attack, from `AttackState.execute`): only with the zombie in FRONT, not a crawler, and 3 or fewer attackers round the target. Chance in 100 = weapon level x 3 + Fitness x 2 + Strength x 2 - attackers x 5 - Endurance moodle x 2 - Heavy Load x 2 - Tired x 3 - Drunk x 2. Zombie Strength setting 1: -7; setting 3: +7. On success the player plays `BiteDefended` and the zombie gets the same reaction. Otherwise the player's bite reaction fires `PushAwayZombie` (about 47% in): zombie `setHitForce(0.03)`, `setStaggerBack(true)`.
+- Sprinters only: during the attack the target is slowed, +0.03 a frame up to 0.5.
+- "Attackers round the target" (`getSurroundingAttackingZombies`): zombies on the 3x3 squares that target this character, within 0.9 tiles, in an attack or lunge state.
+
+### A2. The wound roll: `BodyDamage.AddRandomDamageFromZombie`
+With n = attackers round the target, at least 1:
+
+| Threshold | Base | From behind (Rear Vulnerability 3 / 2 / 1) | From the side (3 / 2 / 1) | Other |
+| --- | --- | --- | --- | --- |
+| T, no wound | 15 + melee mod - 10(n-1) | -15 / -8 / 0 | -30 / -15 / 0 | Thick Skinned x1.3, Thin Skinned /1.3 (before position); inactive zombie +20 |
+| B, bite | 85 - 30(n-1) | -25 / -8 / 0, and -15 more if n > 2 | -7 / -3 / 0 | inactive +20 |
+| L, laceration | 65 - 15(n-1) | -35 / -12 / 0, and -15 more if n > 2 | -27 / -12 / 0 | inactive +20 |
+
+- Melee mod (`getMeleeCombatMod`) by weapon level 0 to 10: -5, -2, 0, +1, +2, +3, +4, +5, +5, +6, +7.
+- Weapon level quirk (`IsoGameCharacter.getWeaponLevel`): Axe gives the Axe level; every other kind gives skill - 1 (at least 0); unarmed gives 0.
+- A wound if `Rand.Next(100) > T`. Then laceration if `Rand.Next(100) > L`; bite if `Rand.Next(100) > B` and the zombie can bite (a bite wins over a laceration); otherwise a scratch. One zombie, in front, unarmed victim: about 89 in 100 wound; of those about 14 bites, 29 lacerations, 57 scratches.
+- No wound: pain only (14 x the part's pain weight) and maybe a hole in the clothes.
+- Part, standing zombie: 1 in 10 a random part from hands to groin, else hands to neck. From behind, `Rand.Next(100) < 10n + 5` makes it the neck. A head or neck pick is rolled again onto hands, arms or torso when `Rand.Next(100) >` 70 (front), 90 (behind), 80 (side).
+- Part, crawler: half the time nothing at all; else legs and feet (1 in 10 including groin).
+- Part order (0 to 16): hands L R, forearms, upper arms, upper torso, lower torso, head, neck, groin, thighs, shins, feet.
+- Clothes: scratch and laceration use scratch defence, a bite uses bite defence (`getBodyPartClothingDefense`). Stopped if `Rand.Next(100) < defence`: no wound, no pain.
+- Damage to the part: `Rand.Next(1000)/1000 x (10 + Rand.Next(10))`.
+- Pain: scratch and laceration 18 x the part's weight, bite 25 x.
+- Also: a helmet can be knocked off (head or neck); a spiked part hurts the zombie.
+
+### A3. Infection
+- Bite: always, unless Transmission is 4 (none). Laceration 25 in 100. Scratch 7 in 100. Wounds from weapons never roll.
+- Transmission 2 or 4: scratches and lacerations never infect. Mortality 7: any infection is a fake one.
+- Time to death (`BodyDamage.pickMortalityDuration`): Mortality 1 instant; 2: 0 to 30 s; 3: half to one minute; 4: 3 to 12 hours; 5: 2 to 3 days; 6: 1 to 2 weeks; 7 never. Resilient x1.25, Prone to Illness x0.75.
+- Progress p = time since infection / duration. Overall health is capped at (1 - p^4) x 100. At p = 1: dead.
+- Wound times x0.5 or x1.5 by Injury Severity 1 or 3.
+
+### A4. Drag-down, and targets on the floor
+- Drag-down (inside the wound roll): attackers at or over the threshold, `ZombiesDragDown` on, not god mode. Threshold 3; 2 with Strength setting 1; 6 with setting 3. Crawlers count only with `ZombiesCrawlersDragDown`. Effect: reaction `EndDeath`, the player's `Bob_EndDeath`, whose `Death` event kills.
+- A target on the floor is dropped as an attack target and becomes an eat-body target instead.
+- Fence lunge (`shouldDoFenceLunge`): `ZombiesFenceLunge` on, 2 in 3, same floor, within 3.9.
+
+### A5. Zombie strength and toughness
+- Strength setting moves only the drag-down threshold and the +-7 on beating a bite off. No bite-damage multiplier was found.
+- Toughness is health (`IsoZombie.resetForReuse`): setting 1: 3.5; 2: 1.8; 3: 0.5; each plus 0 to 0.3; 4: 0.5 to 3.5 plus 0 to 0.3. It also moves a player's critical chance: -6 at setting 1, +6 at 3.
+- Zombie clothing armour (`CombatManager.calculateTotalDefense`): (scratch defence x 0.5 + bite defence) x `ZombiesArmorFactor`, capped by `ZombiesMaxDefense`; damage x (1 - defence/100).
+
+### A6. A vanilla zombie attacking something that is not a player
+- The chase and the bite animation do play: `setTarget`, `bLunge` and `getShouldAttack` need only an `IsoGameCharacter`.
+- It is not safe: (1) `AttackState.execute` calls `target.testDefense`, which reaches `getMoodles()`, null on a zombie body: NullPointerException when the target faces the attacker with 3 or fewer attackers. (2) At the damage frame `triggerPlayerReaction` casts the target to `IsoPlayer` with no check: ClassCastException, nothing damaged.
+- `setZombiesDontAttack(true)` on the target makes `getShouldAttack` false, so the attack state is never entered. (`setNoTeeth(true)` on the attacker only skips step 2.)
+
+## B. A player's melee swing, shove and stomp
+
+### B1. Order of events
+- `CombatManager.pressedAttack`: picks the attack type, sets `AttackFromBehind`, rolls the critical hit once.
+- `SwipeStatePlayer.enter`: `calculateAttackVars`, event `OnWeaponSwing`.
+- Anim event `AttackCollisionCheck` -> `CombatManager.attackCollisionCheck`. Per swing: `OnWeaponSwingHitPoint`, the target list, `processWeaponEndurance`, muscle strain.
+- Per target: hit data -> hit damage -> world sounds -> `target.Hit(weapon, chr, damageSplit, ignoreDamage, rangeDel)` -> `applyMeleeEnduranceLoss` -> `OnWeaponHitXp` -> `processMaintenanceCheck`.
+- A target nearer than the weapon's `MinRange` becomes a close kill (knife, 1 or no chasing zombie) or else a shove. A target on the floor sets floor aim.
+- Who can be hit: within 3 tiles and half a floor (coarse); the dot between the weapon's `MinAngle` (/1.5 for floored targets) and `MaxAngle`; reach to the nearest bone at most `MaxRange x getRangeMod` (1.2 at Blunt, Axe or Spear 7+), +0.2 for a zombie lunging at you within 2 tiles; line of sight not blocked or through a closed door.
+- How many: the weapon's `MaxHitCount`; 1 if `MultiHitZombies` is off; a shove 3 with a weapon held, 1 unarmed.
+
+### B2. Miss and critical hits
+- No random miss in melee. A floor attack can miss by geometry (head, spine, calves, feet checks); a head hit and a leg hit are flagged.
+- Critical chance (`IsoPlayer.calculateCritChance`): the weapon's `CriticalChance` (x sharpness if it has one); 100 with `AlwaysKnockdown`; a third less for a two-handed weapon in one hand; a fifth less under 2 charge; + 3 x weapon skill; - 5 x Endurance moodle; - 5 x Heavy Load; - 1.3 x Panic; +-6 by zombie toughness; kept between 10 and 90. Then +5 from behind (`CombatManager.isCriticalHit`).
+- Knives crit only on a close kill, and not with more than one chasing zombie. Tag `NO_CRITICALS`: never.
+- Shove "crit" (a knock-down), same method: 35 (20 against players) - 5 x Endurance - 5 x Heavy Load - 1.3 x Panic + 2 x Strength, then +5 from behind.
+- Critical damage: x max(2, `CritDmgMultiplier`).
+
+### B3. Damage, in order
+`CombatManager.getDamage`:
+1. `Rand.Next(MinDamage, MaxDamage)` (sharpness narrows the top).
+2. x skill (`HandWeapon.getDamageMod`): Blunt, Axe, Spear 3 to 6: x1.1; 7+: x1.2; others x1.
+3. x Strength 0 to 10 (`getHittingMod`): 0.75, 0.8, 0.85, 0.9, 0.95, 1.0, 1.05, 1.1, 1.15, 1.2, 1.25.
+4. Two-handed weapon in one hand: minus MinDamage.
+5. Arm pain (legs for a stomp) over 10: / clamp(pain/10, 1, 30).
+6. Underweight x0.8, Very Underweight x0.6, Emaciated x0.4.
+
+`CombatManager.getHitDamage`:
+
+7. / ((hit index + 1) x 0.5): first target x2, second x1, third x0.67.
+8. Panic moodle over 1: -0.1 x level. Stress over 1: -0.1 x level. Never under 0.1.
+9. Endurance moodle 1 to 4: x0.5, 0.2, 0.1, 0.05. Tired: the same table.
+10. Floored target: head x3, legs x0.05. Then zombie clothing armour.
+
+`IsoGameCharacter.Hit`:
+
+11. A zombie's `hitTime` goes up 1 per melee hit; from the 4th hit damage x (hitTime - 2) x 1.5.
+
+`IsoGameCharacter.processHitDamage`:
+
+12. x rangeDel: (distance / MaxRange) x 2, or 1 if that is under 0.3.
+13. x1.5 if the wielder is an `IsoPlayer` and the target isn't facing them.
+14. x1.5 for targets that aren't players, x0.4 for players.
+15. x (0.3 + 0.1 x weapon level), read off the wielder.
+16. Weapon floor attack by an `IsoPlayer`: x max(5, CritDmgMult). Critical: x max(2, CritDmgMult).
+17. Two-handed in one hand: x0.5.
+
+`IsoGameCharacter.hitConsequences`:
+
+18. x0.15 (`GLOBAL_MELEE_DAMAGE_REDUCTION_MULTIPLIER`), then health minus that.
+
+### B4. What happens to the zombie
+- Hit force: min(1, damage x rangeDel (/2.7 for a shove) x the Strength table); Strong x1.4, Weak x0.6; less when the wielder's endurance stat is low; x2 if the wielder is an `IsoPlayer` and it isn't a shove.
+- Push direction: away from the attacker, by the weapon's `PushBackMod`.
+- Reaction (`CombatManager.processHit`): read from the **attacker's** variable `ZombieHitReaction`, which the swing clip sets: `HeadLeft`, `HeadRight`, `HeadTop`, `Uppercut`, `Floor`, `KnifeDeath`, `HitSpearDeath1/2`, `Chainsaw`, `Shot...`. Empty: a plain stagger back. (It casts the wielder to `IsoPlayer` only for `Shot`.)
+- Knock-down (`IsoZombie.hitConsequences`): `setKnockedDown(attacker.isCriticalHit() || isOnFloor() || isAlwaysKnockedDown())`. A critical hit is the knock-down rule. `KnockdownMod` in the weapon scripts was not found in use.
+- Stagger length: clamp(35 x hit force x stagger mod, 20, 30); stagger mod = `PushBackMod` x knock-back mod (2 for Axe 6+) x Strength table; small blades 0.
+- A real hit by an `IsoPlayer` on a standing zombie that is biting or lunging within 0.9: straight to a stagger. Players only.
+- Becoming a crawler: 1 in 30 per hit; a stomp 1 in 15, 1 in 7 on a leg hit.
+- Death: health 0 or less -> the attacker's kill count +1, `Kill(weapon, wielder)`, `OnZombieDead`.
+- The hit zombie turns on its attacker: `IsoZombie.hitConsequences` sets the wielder as its target, always in single player. (As a multiplayer client it keeps a different target that is within about 3.2 tiles of it.)
+- Instant kills: knife jaw-stab (close kill plus crit; the knife can stick); spear crit clips.
+
+### B5. Shove and stomp
+- Shove is the weapon `BareHands`: damage 0.2 to 0.4, MaxRange 1.1, MinAngle 0.5, PushBackMod 0.5, EnduranceMod 1.7, MaxHitCount 3, SwingAnim Shove.
+- A player's shove sets `ignoreDamage` and modDelta x1.5: no health loss, force /2.7, +2 Strength XP per target.
+- Who: living characters within reach and sight, no window between; standing ones for a shove, floored ones for a stomp.
+- Stomp damage: (0.7 to 1.0 + Strength x 0.2) x the shoes' `StompPower` (x0.5 barefoot), then steps 9 to 18 with weapon level 0. Shoes wear; the foot can be hurt.
+
+### B6. What it costs the attacker
+- Breath per swing (`processWeaponEndurance`): (max(weight, 1) x 0.18 x weapon mod x Fitness mod x `EnduranceMod` x 0.3 + two-hand penalty) x 0.04; Asthmatic x1.2. Weapon mod 0.8 at Blunt, Axe, Spear 8+. Fitness mod 0 to 10: 1, 0.95, 0.92, 0.89, 0.87, 0.85, 0.83, 0.81, 0.79, 0.77, 0.75.
+- Breath per target hit (`applyMeleeEnduranceLoss`): the same with 0.28 for 0.18; x2 for a stomp; x min(damage done / MaxDamage, 1); x0.2 on a close kill.
+- Swing speed (`calculateCombatSpeed`, the `CombatSpeed` anim scale): 0.8 x the weapon's `BaseSpeed`; two-handed without the second hand x0.77; - 0.07 x Endurance moodle; - 0.07 x Heavy Load; + 0.03 x weapon level; + 0.02 x Fitness; x 1.1 to 1.2 at random; x arm-injury and body-heat mods; kept between 0.8 and 1.6; heavy two-handed x1.2 after.
+- Rest between swings: anim event `SetMeleeDelay` at End: 12 (one-handed, two-handed, heavy), 8 (knife, spear, shove), 5 (stomp).
+- Weapon wear (`InventoryItem.damageCheck`), per target hit: 1 in (`ConditionLowerChance` + Maintenance + weapon level / 2).
+- XP per target (`XpUpdate.lua`, `onWeaponHitXp`): weapon skill + min(damage x 0.9, 3); Fitness +1 when not out of breath; Strength + targets hit; Strength +2 for a hit that doesn't kill with a knock-back weapon. Maintenance: half the hits, 2 XP.
+- Muscle strain (`addCombatMuscleStrain`): only with sandbox `MuscleStrainFactor` over 0.
+- Noise (`addWorldSoundUnlessInvisible(radius, volume)`): every `Hit`: 5; per target: 8; then 1 in 3 (always for a stomp): 10; otherwise 1 in 7: 16; a jaw stab 4.
+
+### B7. Moodles and fighting
+| Moodle | Effect |
+| --- | --- |
+| Panic | damage -0.1 x level (over 1); crit -1.3 x level |
+| Stress | damage -0.1 x level (over 1) |
+| Endurance | damage x0.5, 0.2, 0.1, 0.05; crit -5 x level; speed -0.07 x level; beating a bite off -2 x level |
+| Tired | damage x0.5, 0.2, 0.1, 0.05; beating a bite off -3 x level |
+| Heavy Load | crit -5 x level; speed -0.07 x level; beating a bite off -2 x level |
+| Pain (arms; legs for a stomp) | damage / clamp(sum/10, 1, 30) over 10; hurt arms swing slower |
+| Drunk | beating a bite off -2 x level |
+
+## C. Using the game's hit for an attacker that is not a player
+
+### C1. `Hit`
+- `IsoZombie.Hit(HandWeapon weapon, IsoGameCharacter wielder, float damageSplit, boolean ignoreDamage, float modDelta, boolean remote)`; the 5-argument form passes remote = false.
+  - `damageSplit`: the attacker's damage after steps 1 to 10 of B3.
+  - `ignoreDamage`: a push only, no health loss (a shove).
+  - `modDelta`: the range multiplier.
+  - `remote`: the damage is final; skips `processHitDamage` and the reaction.
+- What `IsoZombie.Hit` does: picks a part (upper or lower torso; 1 in 7 the head; on a crit 1 in 3 more the head); fires `OnHitZombie(zombie, wielder, part, weapon)`; `wielder.setLastHitCharacter`; the shared `Hit`.
+- The shared `Hit` returns 0 with a null weapon or wielder, or if the hook `WeaponHitCharacter` says so. Otherwise: events `OnWeaponHitCharacter` and `OnPlayerGetDamage`, a world sound of 5 at the wielder, the hit direction, `setAttackedBy`, `processHitDamage`, `hitConsequences`.
+- Read off the wielder: `getShovingMod()` (Strength level), traits Strong and Weak, the endurance stat, `getWeaponLevel()`, `isCriticalHit()`, `isItemInBothHands(weapon)`. `getPerkLevel` returns 0 for a character with no skill data, so a zombie body reads as level 0 everywhere.
+- Skipped when the wielder isn't an `IsoPlayer`: the x2 force, the x1.5 from behind, the x5 floor bonus, shove handling, the biter interrupt. Checked with `instanceof`, so nothing throws.
+- For free with a zombie-body wielder: health loss, death and corpse, kill count, blood, push, stagger or reaction clip (set `ZombieHitReaction` on the attacker first), knock-down (`setCriticalHit(true)` on the attacker first), the crawler roll.
+- Not provided: who is hit, hit sounds, steps 1 to 10, breath, wear, XP.
+- A player as the target (`IsoPlayer.hitConsequences`): a real hit runs `BodyDamage.DamageFromWeapon(weapon, -1)`, a knock-down on the wielder's crit. **With `ignoreDamage = true` it reads `wielder.xp` unchecked: NullPointerException with a zombie-body wielder.**
+
+### C2. A weapon in a zombie body's hand
+- `setPrimaryHandItem` / `setSecondaryHandItem` are on `IsoGameCharacter`. They fire `OnEquipPrimary` / `OnEquipSecondary`, call `resetEquippedHandsModels()`, and set the anim variable `Weapon`: `""`, `1handed`, `2handed`, `heavy`, `knife`, `spear`, `chainsaw`, `handgun`, `firearm`, `throwing` (from the script's `SwingAnim`: Stab, Heavy, Spear ...; else by `TwoHandWeapon`).
+- Nothing in `IsoZombie` calls them; `resetForReuse` clears attached items.
+
+### C3. Animations
+Player `AnimSets/player/melee`. Selectors: `Weapon`, `AimFloorAnim`, `CriticalHit`, `AttackType`, `AttackFromBehind`; speed `CombatSpeed`.
+
+| Weapon | Default | Crit | Overhead / uppercut | Floor |
+| --- | --- | --- | --- | --- |
+| 1handed | `Bob_Attack1Hand01_Hit`, `_HitB`, `_HitC` | `Bob_Attack1Hand01_CritHit` | `Bob_Attack1Hand02_Hit` / `03_Hit` | `Bob_AttackFloor1Hand` |
+| 2handed | `Bob_AttackBat01_Hit`, `_HitB` | `Bob_AttackBat01_CritHit` | `Bob_AttackBat02_Hit` / `03_Hit` | `Bob_AttackFloorBat` |
+| heavy | (open `HeavyDefault.xml`) | `Bob_Attack2H_Heavy01_CritHit` | `Bob_Attack2H_Heavy02_Hit` | `Bob_AttackFloor2H_Heavy` |
+| knife | `Bob_AttackKnife01_Hit` | `Bob_AttackKnife01_CritHit...` | | `Bob_AttackFloorStab` |
+| spear | (open `SpearDefault.xml`) | `Bob_AttackSpear02_CritHit` | `Bob_AttackSpear01_Hit` | `Bob_AttackFloorSpear` |
+
+- Events on the default clips: `SetVariable ZombieHitReaction=...` at 10% (HeadLeft default, HeadTop overhead, Uppercut, Floor); `AttackCollisionCheck` at 25% (floor 35 to 40%); `SetMeleeDelay` at End; `PlaySwingSound` and `PlayerVoiceSound` (`MeleeAttack`, `MeleeStab`) at Start.
+- Shove: `Bob_Shove` (speed 0.8), `Bob_Shove_Bat`, `Bob_Shove_2H_Heavy`; `AttackCollisionCheck` at 15%; `SetMeleeDelay` 8.
+- Stomp: `Bob_AttackFloorStamp` (speed 1.28), variants `_Bat`, `_2Hheavy`; `ZombieHitReaction=Floor` at 10%; `AttackCollisionCheck` at 33%; `SetMeleeDelay` 5.
+- A player being hit: `Bob_BiteReact_*`, `Bob_BiteReactBehind_*`, `Bob_BiteDefend*`, `Bob_BiteCrawlerReact`, `Bob_EndDeath`; from a person: `Bob_HitReact_01`, `Bob_HitReactBehind_01`, `Bob_HitReact2H_01`.
+- Zombie hit and fall clips: `Zombie_StaggerBack`, `Zombie_ShoveStagger_2m` (+ Left, Right, Small), `Zombie_PushedFwd_FromBehind`, `Zombie_HitReact_HeadLeft/HeadRight/HeadTop/Uppercut` (+ Behind), `Zombie_Bite_Defended`, `Zombie_HitDeath_*`, `Zombie_Death`, `Zombie_GetUp`, `Zombie_GetUpFront`.
+
+### C4. Settings that touch fighting
+- `SandboxOptions`: `MultiHitZombies`, `RearVulnerability`, `InjurySeverity`, `BoneFracture`, `MuscleStrainFactor`, `WoundInfectionFactor`, `AttackBlockMovements`, `EnduranceRegen`.
+- `ZombieLore`: `Speed`, `SprinterPercentage`, `Strength`, `Toughness`, `Transmission`, `Mortality`, `Reanimate`, `ZombiesDragDown`, `ZombiesCrawlersDragDown`, `ZombiesFenceLunge`, `ZombiesArmorFactor`, `ZombiesMaxDefense`.
+- Server: `PVP`, `PVPMeleeDamageModifier`, `PVPFirearmDamageModifier`, `KnockedDownAllowed`.
+
+## D. A player hit by a person's weapon (`BodyDamage.DamageFromWeapon(weapon, -1)`)
+Built in v0.1.133 for survivors (`Health.weaponWound`); confirmed again here.
+- Part: any of the 17, evenly.
+- Clothes: blunt uses scratch defence, other melee bite defence, firearms bullet defence. Stopped if `Rand.Next(100) < defence`.
+- Blade: 1 in 6 a deep wound, else 1 in 3 a laceration, else a scratch (pain 18 x the part's weight). Blunt: 1 in 4 a laceration, else a scratch (pain 14 x). Firearm: a lodged bullet (pain 25 x). Never the zombie infection.
+- Part damage: `Rand(MinDamage, MaxDamage) x 15`; head x4, neck x4, upper torso x2.
+- Knock-down: on the wielder's critical hit.
+- A shove on a player: no damage, force capped at 0.5, the `HitReaction` flinch.
+
+## Not yet proven (settle each when its stage is built)
+1. Clip lengths in seconds. Only the event points (percent of the clip) are confirmed.
+2. What a zombie does once its target is one of our bodies with `setZombiesDontAttack(true)`: does it stand and lunge quietly? One in-game test (the first build of stage 1).
+3. Whether a held weapon model shows on a zombie body and survives a model reset.
+4. Whether the body's `Stats` endurance and `CharacterTraits` can be set from Lua so the hit reads a survivor's real numbers, or whether we correct the number we pass instead.
+5. The names and defaults of the `RearVulnerability`, `Strength`, `Toughness`, `Transmission`, `Mortality` and `Reanimate` values (read the sandbox translation files).
+6. The +30 critical bonuses in `CombatManager.isCriticalHit` (from behind on a zombie with no target; a spear from over 1.25 tiles) read as applying only to an empty hand or a fake spear. That looks backwards; the game's combat debug log prints the chance and would settle it.
+7. Whether a swing that hits nothing makes any world noise.
+8. Whether zombies hurt a living player lying on the floor (`ZombieEatBodyState` was not read).
+9. How a dead body is made to rise after the Reanimate time (not read; needed for stage 4).
+10. Not read: `BodyPart.AddDamage` to overall health, `Thermoregulator.getCombatModifier`, `getArmsInjurySpeedModifier`, `helmetFall`, the multiplayer hit classes.
