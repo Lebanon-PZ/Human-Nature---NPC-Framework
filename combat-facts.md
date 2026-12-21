@@ -208,6 +208,15 @@ Built in v0.1.133 for survivors (`Health.weaponWound`); confirmed again here.
 - Knock-down: on the wielder's critical hit.
 - A shove on a player: no damage, force capped at 0.5, the `HitReaction` flinch.
 
+## E. Walking backwards (read 2026-12-20 for combat-plan.md piece 11; nothing built yet)
+
+- `IsoGameCharacter` has a private `isAnimatingBackwards`, with `isAnimatingBackwards()` and `setAnimatingBackwards(boolean)`, and it is registered as an animation variable of that name with a getter and a setter. An animation rule sets it for as long as the rule plays with the event `FlagWhileAlive`, time `Start`, parameter `isAnimatingBackwards`. The game's own use: the player's drag-a-body-backwards walk (`AnimSets/player/draggingBody-HeadEnd-onBack/GrappleBwdDragOnBackWalk.xml`, clip `Bob_WalkBwdDrag_Person`).
+- `PathFindBehavior2.update`, where it turns the walker: if `chr.isAiming()` it does not turn them at all; else if `chr.isAnimatingBackwards()` it sets the forward direction from (their place minus the next path point), so they face away from where they are going, and calls `AnimationPlayer.updateForwardDirection`; else `faceLocationF(pathNextX, pathNextY)`.
+- `PathFindBehavior2.moveToPoint` (the step mover a zombie body goes through): moves toward the point by the length of the animation's own motion (`getDeferredMovement`, then `moveUnmodded`), then returns early on a local flag (not read: what sets it), else `faceLocation` and `setForwardDirection` toward the point. **Not proven:** whether that second turn undoes the backwards facing for a zombie body. The Backstep test settles it.
+- The player's backwards aiming walks (`AnimSets/player/strafe`): `Bob_WalkBwdAim1Hand` (`strafeDefault.xml`), `Bob_WalkBwdAimBat` (`strafe2handed.xml`), `Bob_WalkBwdAim2H_Heavy` (`strafeHeavy.xml`), `Bob_WalkBwdAimSpear` (`strafeSpear.xml`), each with `_DiagL` and `_DiagR`; the knife's file was not read. Slow versions when `SlowingMovement` is set (`Bob_WalkBwdAim1HandSlow`). The node's speed is the variable `StrafeSpeed` times 0.80 a clip. Standing: `Bob_IdleAim1Hand`, `Bob_IdleAimBat`.
+- `IsoGameCharacter.calculateWalkSpeed` sets `StrafeSpeed` and `WalkSpeed`. Seen in it: `isAiming()` beside a 0.9, a term from a skill level over 10 capped at 1.5, a cap of 2.5 and a floor of 0.48, and `StrafeSpeed` given 0.8 in one branch. The whole sum was not worked through: read it properly before the fighting walk's pace is tuned.
+- A player's aiming walk uses `DeltaX` and `DeltaY` to blend eight directions. A body on a path only goes "forward" along the path, so we would use the straight-back clip and let the path walker turn the body.
+
 ## Not yet proven (settle each when its stage is built)
 1. Clip lengths in seconds. Only the event points (percent of the clip) are confirmed.
 2. What a zombie does once its target is one of our bodies with `setZombiesDontAttack(true)`: does it stand and lunge quietly? One in-game test (the first build of stage 1).
