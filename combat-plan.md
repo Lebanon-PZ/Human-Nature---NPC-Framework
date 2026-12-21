@@ -185,7 +185,7 @@ Joe: "i want npc's to have a sort of pressure system when fighting. as they are 
 
 **In very simple words.** Every survivor in a fight has one number, 0 to 100: how badly this fight is going for them right now. Low, they hold and fight, walking backwards with the weapon up, hitting what comes into reach. Higher, they turn round, open a gap at full walking speed, then turn and face them again. Too high, they give the fight up and leave by the ordinary rules. It takes over from the fixed "armed: at most 2 zombies" table of piece 6, with its starting numbers set so an ordinary armed person still comes out about there.
 
-**Pressure is not panic.** Panic is the game's own moodle (how frightened they are, built in v0.1.69, the game's numbers). Pressure is ours: a player has no such number, they decide for themselves. Panic is one of the things that feeds it. It lives only while there is a fight, falls away in seconds after, and is not saved.
+**Pressure is not panic.** Panic is the game's own moodle (how frightened they are, built in v0.1.69, the game's numbers). Pressure is ours: a player has no such number, they decide for themselves. Panic feeds it, harder than anything else that speeds it up: the more frightened they are, the faster pressure builds, so a panicked person reaches "leave" quickly while a calm one in the same fight holds. That takes the place of the old fixed rules ("Frightened: one fewer", "Terrified: none"); nothing says "a terrified person never fights", the speed does it. Brave, Cowardly and nerve already work through panic, so they count here without rules of their own. It lives only while there is a fight, falls away in seconds after, and is not saved.
 
 #### How it moves
 
@@ -232,15 +232,15 @@ Every number here is a starting guess and sits in one function a trait can chang
 | | A friend arriving: 10 off | Groups |
 | | Reloaded | Stage 10 |
 | **Builds slower** | Someone they trust in sight within 10 tiles: a quarter slower each, to half at most. Today nobody trusts anybody except through the Ally test; groups plug in here | Hook now, real with groups |
-| | Brave; high nerve (the hidden number panic already uses) | Now |
+| | Brave, high nerve, Desensitized: through panic only (they panic less or not at all, so they get less or none of panic's speed-up). No rule of their own, or they would count twice | Now |
 | | Months survived, as panic calms faster with them | Now |
 | | Skill with the weapon in hand | Now |
-| | Desensitized: half | Now |
 | | Zombies killed in their life (a count we would start keeping) | Now, small |
 | | A doorway, fence or window between them and the zombies, so only one comes at a time | Later (needs a read of the ground) |
 | | A gun in hand with rounds in it; thick clothes or armour | Stage 10; later |
-| **Builds faster** | Each level of a bad moodle, a tenth faster: Panic, out of breath, Pain, Tired, Heavy Load, Sick; Hungry and Thirsty count half | Now |
-| | Cowardly; low nerve | Now |
+| **Builds faster** | **Panic, the strongest of these** (Joe, Dec 20: "a panicked person gets pressure fast which makes them want to leave the fight"): Nervous a quarter faster, Alarmed half as fast again, Frightened twice as fast, Terrified three times | Now |
+| | Each level of another bad moodle, a tenth faster: out of breath, Pain, Tired, Heavy Load, Sick; Hungry and Thirsty count half | Now |
+| | Cowardly, low nerve: through panic only, as above | Now |
 | | Hurt arms (the swing is weaker) | Stage 11 |
 | | Afraid of blood, while bleeding or bloodied | When that trait is built |
 | | Alone at night | Now |
