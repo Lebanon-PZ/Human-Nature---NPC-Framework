@@ -8,8 +8,9 @@
 --
 -- The game's own rules, read from the 42.23 jar:
 --  * A player running into a character (IsoMovingObject.separate): only while
---    running (WalkSpeed over 0.2, running half a second), not within 1.5 s of the
---    last bump unless sprinting. bumpNbr goes up by one; n = 10 - 3 x bumpNbr +
+--    running (WalkSpeed over 0.2, running half a second), and (v0.1.123, read again)
+--    only when sprinting, or within 1.5 s of a bump already under way: a jog alone
+--    never starts one. (v0.1.120 read that test the wrong way round.) bumpNbr goes up by one; n = 10 - 3 x bumpNbr +
 --    Fitness + Strength - 2 x Drunk; Clumsy -5, Graceful +5, Very Underweight -8,
 --    Underweight -4, Obese -8, Overweight -4; lower back pain over 20 takes
 --    (pain - 20) / 20 more; n is kept between 1 and 80. They fall when sprinting, or
@@ -22,9 +23,15 @@
 --    only stops you.
 --
 -- What we do with them:
---  * You running into a standing survivor: HN_Block lets you close enough to touch
---    (Block.R_RUN), so the game's own bump runs for you, rule for rule. The survivor
---    you hit is shouldered too (Bump.hit).
+--  * You running into a survivor: HN_Block lets you close enough to touch
+--    (Block.R_RUN). v0.1.120 left your side to the game's own bump, but Joe's test
+--    (2026-12-20): "nah i still just run into them and glitch a bit, not colliding or
+--    having animations". The game never bumps a jogging player (above), so now we
+--    start it ourselves, by Joe's rule: jogging, a shoulder check or a trip at 1 in n;
+--    sprinting, a trip (Bump.playerRunInto, your own Fitness, Strength, drink and
+--    traits). It is the game's own bump we start (BumpType, BumpFall), so you get the
+--    player's own moves, sounds and getting up. If the game bumped you first (a
+--    sprint), we leave yours be. The survivor you hit is shouldered too (Bump.hit).
 --  * A survivor jogging or sprinting into another survivor: the same rule with the
 --    runner's own Fitness, Strength and traits (no drink or pain yet: 0). The one
 --    hit is shouldered; if both were running, both roll.
@@ -89,7 +96,7 @@ Bump.PASS = 1.5         -- ... and this close to the side of it is one they woul
 Bump.CHASED_R = 2       -- (v0.1.122) a zombie this close behind: keep sprinting
 Bump.WALK_N = 2         -- (v0.1.122) n this low: even a jog would likely trip them, so a walk
 Bump.carefulHook = nil  -- (v0.1.122) fn(rec, st, cap) -> the pace to use instead; traits later
-Bump.REPEAT_MS = 1500   -- the game's 1.5 s between bumps (not when sprinting)
+Bump.REPEAT_MS = 1500   -- a jog bumps at most this often (a sprint: no wait)
 Bump.CHAIN_MS = 3000    -- bumps closer together than this count up (bumpNbr)
 Bump.SHOULDER_MS = 800  -- a shoulder check lasts this long (game time)
 Bump.FALL_MS = 1200     -- the fall itself
@@ -103,8 +110,10 @@ local VARS = { "HNBumpL", "HNBumpR", "HNTrip", "HNWall", "HNDownFront", "HNDownB
 local busy = {}         -- id -> true while shouldering or down (so OnTick has work)
 local frame = 0
 
+local you = {}          -- (v0.1.123) player number -> { at, bumps } (see Bump.playerRunInto)
+
 function Bump.reset()
-    busy, frame = {}, 0
+    busy, frame, you = {}, 0, {}
 end
 
 local function name(rec) return Store.fullName(rec) end
@@ -200,6 +209,55 @@ function Bump.hit(body, rec, st, ox, oy, who)
     if st.down ~= nil or (st.shoulder ~= nil and HN.now() < st.shoulder) then return end
     Bump.shoulder(body, rec, st, Bump.side(body, ox, oy))
     HN.log(name(rec) .. " is shouldered by " .. who)
+end
+
+-- (v0.1.123) Your n: the game's rule (see the header) on your own numbers. Back pain
+-- is left out. If a number can't be read, the plain 10 - 3 x bumps.
+local function playerStats(p)
+    local n = p:getPerkLevel(Perks.Fitness) + p:getPerkLevel(Perks.Strength)
+        - 2 * p:getMoodles():getMoodleLevel(MoodleType.DRUNK)
+    if p:hasTrait(CharacterTrait.CLUMSY) then n = n - 5 end
+    if p:hasTrait(CharacterTrait.GRACEFUL) then n = n + 5 end
+    if p:hasTrait(CharacterTrait.VERY_UNDERWEIGHT) then n = n - 8 end
+    if p:hasTrait(CharacterTrait.UNDERWEIGHT) then n = n - 4 end
+    if p:hasTrait(CharacterTrait.OBESE) then n = n - 8 end
+    if p:hasTrait(CharacterTrait.OVERWEIGHT) then n = n - 4 end
+    return n
+end
+function Bump.playerN(p, bumps)
+    local ok, s = pcall(playerStats, p)
+    if not ok or type(s) ~= "number" then s = 0 end
+    local n = 10 - bumps * 3 + s
+    if n > 80 then n = 80 end
+    if n < 1 then n = 1 end
+    return n
+end
+
+-- (v0.1.123) You, running, touch a survivor's body: start the game's own bump on you
+-- (see the header). True if a bump was started. Once per contact: not while a bump
+-- is under way or you are down, and jogging not within Bump.REPEAT_MS of the last.
+function Bump.playerRunInto(p, body, sprinting, roll)
+    if p:isBumped() or p:isOnFloor() then return false end
+    local k = p:getPlayerNum()
+    local ps = you[k]
+    if ps == nil then
+        ps = { bumps = 0 }
+        you[k] = ps
+    end
+    local now = HN.now()
+    if not sprinting and ps.at ~= nil and now - ps.at < Bump.REPEAT_MS then return false end
+    if ps.at ~= nil and now - ps.at < Bump.CHAIN_MS then ps.bumps = ps.bumps + 1 else ps.bumps = 1 end
+    ps.at = now
+    local fall = sprinting or (roll or ZombRand)(Bump.playerN(p, ps.bumps)) == 0
+    p:setBumpedChr(body)
+    p:setLastBump(getTimestampMs())
+    if fall then
+        p:setVariable("BumpDone", true)
+        p:setBumpFall(true)
+        p:setVariable("TripObstacleType", "zombie") -- (the game's trip sound for a body)
+    end
+    p:setBumpType(p:getBumpedType(body))
+    return true
 end
 
 -- Head-on into a wall while sprinting (the game's checkHitWall)?

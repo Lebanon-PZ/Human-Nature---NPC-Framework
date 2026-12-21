@@ -3235,3 +3235,27 @@ It works exactly like being out of breath: a lower top speed, applied at once. W
 **Leaves room for later.** `Bump.carefulHook` is empty today. A reckless trait can keep sprinting, a careful one can ease off earlier.
 
 **Try it.** Put a zombie on a survivor's escape path and another behind them, then scare them. Watch the console for "eases off to a run to get past a zombie".
+
+## 128. Starting the game's own bump yourself (v0.1.123)
+
+**What went wrong.** Your test: "nah i still just run into them and glitch a bit, not colliding or having animations". The console showed v0.1.121 loaded and no errors, so the code ran. It just never got the signal it was waiting for.
+
+**Why.** v0.1.120 let you get close enough to touch a survivor and waited for the game to bump you, then shouldered the survivor too. I read the game's rule again, line by line: the game only starts a bump when you **sprint**. A jog never starts one; it only adds to a bump already going. In lesson 125 I had read that test the wrong way round. So jogging into a survivor gave nothing, and the "glitch" was the mod holding you back at arm's length while the game pushed them about.
+
+**The fix: pull the game's own lever.** The game decides "this player is bumped" from one thing: a bump type, "left" or "right". Set it, and the player's own animation, sound, fall and getting up all follow, exactly as with a zombie:
+
+```lua
+p:setBumpedChr(body)
+p:setLastBump(getTimestampMs())
+if fall then
+    p:setVariable("BumpDone", true)
+    p:setBumpFall(true)
+end
+p:setBumpType(p:getBumpedType(body))
+```
+
+Your rule now: jogging into a survivor, standing or walking, is a shoulder check with a 1-in-n chance to trip; sprinting is a trip. n is the game's own sum, now with *your* Fitness, Strength, drink and traits. One bump per 1.5 seconds while jogging. If the game bumped you first (a sprint), it is left alone.
+
+**The Lua idea: pcall for "might not be there".** Reading your traits needs game tables like `CharacterTrait.CLUMSY`. If one is ever missing, `pcall` catches it and the sum falls back to the plain 10 - 3 per bump, so a bump still happens.
+
+**Try it.** Jog into a standing survivor a few times: you should shoulder past most times and sometimes trip. Then sprint into one: you go down and get up.

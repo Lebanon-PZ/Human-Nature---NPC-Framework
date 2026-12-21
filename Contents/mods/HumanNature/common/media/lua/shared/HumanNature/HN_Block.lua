@@ -23,6 +23,8 @@
 -- notes those within Block.NEAR_R tiles on your floor (2 position reads each).
 -- Every other frame: plain math over that short list, usually empty; for each body
 -- in it 2 position reads. At most 2 position writes on a frame you walk into one.
+-- (v0.1.123) Running into one (closer than Block.TOUCH, and closing): 2 game reads,
+-- and on a bump started (at most one per 1.5 s jogging) about 6 game writes.
 -- Single player only for now (survivors run in single player).
 
 local HN = require "HumanNature/HN_Core"
@@ -33,6 +35,7 @@ HN.Block = Block
 
 Block.R = 0.6          -- you are kept this far (tiles) from a standing survivor's middle
 Block.R_RUN = 0.35     -- (v0.1.120) running, close enough to touch: the game's own bump runs
+Block.TOUCH = 0.54     -- (v0.1.123) running in this close = a bump: the game's touch (your width 0.24 + theirs 0.3)
 Block.NEAR_R = 3       -- bodies this near are checked every frame
 Block.REFRESH = 30     -- frames between looks for nearby bodies
 Block.on = true
@@ -89,7 +92,8 @@ function Block.onPlayerUpdate(p)
     if pv ~= nil and pv.z == z and list.n > 0 then
         -- (v0.1.120) running: let them touch, so the game's own shoulder check and trip
         -- roll happen for you (HN_Bump), and the survivor you hit is shouldered too
-        local running = p:IsRunning() == true or p:isSprinting() == true
+        local sprinting = p:isSprinting() == true
+        local running = sprinting or p:IsRunning() == true
         local r = Block.R
         if running then
             r = Block.R_RUN
@@ -108,11 +112,24 @@ function Block.onPlayerUpdate(p)
             end
         end
         local r2 = r * r
+        local t2 = Block.TOUCH * Block.TOUCH
         for i = 1, list.n do
             local body = list.bodies[i]
             if math.floor(body:getZ()) == z then
                 local bx, by = body:getX(), body:getY()
                 local d2 = HN.dist2(x, y, bx, by)
+                -- (v0.1.123) running into them, walking or standing: the bump starts on
+                -- you here (the game never starts one on a jog), and they are shouldered
+                if running and d2 < t2 and d2 < HN.dist2(pv.x, pv.y, bx, by) and HN.Bump ~= nil then
+                    local id = list.ids[i]
+                    local rec = Store.get(id)
+                    local st = Block.states(id)
+                    if rec ~= nil and (st == nil or st.down == nil)
+                        and HN.tryOnce("block.youBump", HN.Bump.playerRunInto, p, body, sprinting) == true then
+                        pv.bumpAt = p:getLastBump()
+                        HN.tryOnce("block.bump", HN.Bump.hit, body, rec, st, x, y, "you")
+                    end
+                end
                 -- only a step that takes you closer, into them
                 if d2 < r2 and d2 < HN.dist2(pv.x, pv.y, bx, by) and blocks(list.ids[i], p) then
                     if HN.dist2(x, pv.y, bx, by) >= r2 then

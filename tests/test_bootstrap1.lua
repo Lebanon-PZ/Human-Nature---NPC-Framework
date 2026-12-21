@@ -12014,27 +12014,128 @@ local function section58()
     st(ba).x, st(ba).y = 9640.5, 9640.5 -- (A out of the way)
     st(bb).x, st(bb).y = 9603.5, 9600.5
     rb.goalX = nil
-    local me = { x = 9601.5, y = 9600.5, run = true }
+    local me = { x = 9601.5, y = 9600.5, run = true, vars = {}, traits = {} }
     local P = H.java("IsoPlayer", {
         getX = function() return me.x end, getY = function() return me.y end, getZ = function() return 0 end,
         setX = function(_, v) me.x = v end, setY = function(_, v) me.y = v end,
         getVehicle = function() return nil end, getPlayerNum = function() return 0 end,
-        IsRunning = function() return me.run == true end, isSprinting = function() return false end,
+        IsRunning = function() return me.run == true end, isSprinting = function() return me.sprint == true end,
         getBumpedChr = function() return me.bumped end, getLastBump = function() return me.bumpAt or 0 end,
+        -- (v0.1.123) the game's bump, started by us
+        isBumped = function() return me.btype ~= nil and me.btype ~= "" end,
+        isOnFloor = function() return me.floor == true end,
+        setBumpedChr = function(_, c) me.bumped = c end, setLastBump = function(_, t) me.bumpAt = t end,
+        setVariable = function(_, k, v) me.vars[k] = v end, setBumpFall = function(_, v) me.fall = v end,
+        setBumpType = function(_, v) me.btype = v end,
+        getBumpedType = function(_, c) me.typeOf = c; return "right" end,
+        getPerkLevel = function(_, perk) return me.perk or 0 end,
+        getMoodles = function() return { getMoodleLevel = function(_, m) return me.drunk or 0 end } end,
+        hasTrait = function(_, t) return me.traits[t] == true end,
     })
     local function step(x, y) me.x, me.y = x, y; B.onPlayerUpdate(P); return me.x, me.y end
-    B.reset()
+    B.reset(); Bp.reset()
+    me.btype = "left" -- (a bump the game started is under way: ours waits)
     step(9601.5, 9600.5)
     step(9602.9, 9600.5)
     local xr = step(9603.05, 9600.5)
-    H.expect(math.abs(xr - 9603.05) < 0.001, "running: you get close enough to touch (the game's own bump can happen)")
+    H.expect(math.abs(xr - 9603.05) < 0.001, "running: you get close enough to touch")
     H.clear()
     me.bumped, me.bumpAt = bb, 12345
     step(9603.05, 9600.5)
-    H.expect(H.logged(wb .. " is shouldered by you"), "the game bumps you into them: they are shouldered")
+    H.expect(H.logged(wb .. " is shouldered by you"), "the game bumps you into them (a sprint): they are shouldered")
     H.clear()
     step(9603.05, 9600.5)
     H.expect(not H.logged("is shouldered by you"), "(once per bump)")
+    H.expect(me.vars.BumpDone == nil and me.fall == nil and me.btype == "left", "a bump the game started is left to the game")
+    -- (v0.1.123, Joe: "nah i still just run into them and glitch a bit, not colliding or
+    -- having animations") the game never starts a bump on a jog: we start it on you
+    do
+        local realCT, realMT, realPk = CharacterTrait, MoodleType, Perks
+        CharacterTrait = { CLUMSY = "clumsy", GRACEFUL = "graceful", VERY_UNDERWEIGHT = "vu", UNDERWEIGHT = "u", OBESE = "obese", OVERWEIGHT = "ow" }
+        MoodleType = { DRUNK = "drunk" }
+        Perks = { None = PERK_NONE, Fitness = "fit", Strength = "str" }
+        me.perk = 5
+        H.expect(Bp.playerN(P, 1) == 17, "your n: the game's sum on your own Fitness and Strength (" .. Bp.playerN(P, 1) .. ")")
+        me.traits.clumsy, me.drunk = true, 1
+        H.expect(Bp.playerN(P, 1) == 10, "clumsy and tipsy: lower (" .. Bp.playerN(P, 1) .. ")")
+        me.traits.clumsy, me.drunk, me.perk = nil, nil, 0
+        CharacterTrait = nil
+        H.expect(Bp.playerN(P, 2) == 4, "a number the game won't give: the plain sum, no failure (" .. Bp.playerN(P, 2) .. ")")
+        CharacterTrait, MoodleType, Perks = realCT, realMT, realPk
+    end
+    local function freshRun(x0)
+        me.btype, me.bumped, me.fall, me.vars, me.floor = nil, nil, nil, {}, nil
+        sb.shoulder, sb.down = nil, nil
+        st(bb).x, st(bb).y = 9603.5, 9600.5
+        step(x0, 9600.5)
+    end
+    ZombRand = function(n) return n - 1 end -- (no trip)
+    B.reset(); Bp.reset()
+    freshRun(9602.5)
+    H.clear()
+    step(9602.9, 9600.5) -- 0.6 away: not touching yet
+    H.expect(me.btype == nil, "not touching yet: no bump")
+    step(9603.05, 9600.5)
+    H.expect(me.btype == "right" and me.typeOf == bb and me.bumped == bb and me.fall == nil,
+        "jogging into a standing survivor: a shoulder check on you, the side by where they are (the game's own bump)")
+    H.expect(H.logged(wb .. " is shouldered by you"), "and they are shouldered")
+    H.clear()
+    step(9603.05, 9600.5)
+    H.expect(not H.logged("is shouldered by you"), "(once per bump)")
+    -- the bump ends (the game clears it); still jogging into them: not again within 1.5 s
+    me.btype, me.bumped = nil, nil
+    sb.shoulder = nil
+    step(9602.9, 9600.5)
+    step(9603.05, 9600.5)
+    H.expect(me.btype == nil, "jogging: not another bump within 1.5 s")
+    seconds(2)
+    sb.shoulder, sb.down = nil, nil
+    st(bb).x, st(bb).y = 9603.5, 9600.5
+    ZombRand = function(n) return 0 end -- (the trip roll)
+    step(9602.9, 9600.5)
+    step(9603.05, 9600.5)
+    H.expect(me.btype ~= nil and me.fall == true and me.vars.BumpDone == true and me.vars.TripObstacleType == "zombie",
+        "jogging in again, unlucky roll: you trip (the game's own fall and getting up)")
+    -- moving away from them: no bump
+    B.reset(); Bp.reset()
+    freshRun(9603.1)
+    step(9603.0, 9600.5)
+    H.expect(me.btype == nil, "moving away from them: no bump")
+    -- sprinting: always a trip, whatever the roll
+    ZombRand = function(n) return n - 1 end
+    B.reset(); Bp.reset()
+    freshRun(9602.5)
+    me.sprint = true
+    step(9602.9, 9600.5)
+    step(9603.05, 9600.5)
+    H.expect(me.fall == true and me.btype ~= nil, "sprinting into them: you trip")
+    me.sprint = nil
+    -- a walking survivor bumps too; one lying down does not
+    B.reset(); Bp.reset()
+    freshRun(9602.5)
+    rb.goalX, rb.goalY, rb.goalZ = 9610, 9600, 0
+    step(9602.9, 9600.5)
+    step(9603.05, 9600.5)
+    H.expect(me.btype ~= nil, "jogging into a walking survivor: a bump too")
+    rb.goalX, rb.goalY, rb.goalZ = nil, nil, nil
+    B.reset(); Bp.reset()
+    freshRun(9602.5)
+    sb.down = { phase = "down", at = HN.now(), how = "trip" }
+    step(9602.9, 9600.5)
+    step(9603.05, 9600.5)
+    H.expect(me.btype == nil, "one lying on the floor: no bump")
+    sb.down = nil
+    -- already on the floor yourself: no bump
+    B.reset(); Bp.reset()
+    freshRun(9602.5)
+    me.floor = true
+    step(9602.9, 9600.5)
+    step(9603.05, 9600.5)
+    H.expect(me.btype == nil, "you on the floor: no bump")
+    me.floor = nil
+    ZombRand = realRand
+    H.expect(not HN.disabled["block.youBump"] and not HN.disabled["block.bump"], "the bump did not fail")
+    me.btype, me.bumped, me.fall = nil, nil, nil
     me.run = false
     step(9602.0, 9600.5)
     local xw = step(9603.1, 9600.5)
