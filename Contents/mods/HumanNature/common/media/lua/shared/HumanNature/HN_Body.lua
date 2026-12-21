@@ -22,7 +22,8 @@
 --  * Tag: animation variable "HumanNature" = true (setVariable, like A-Life's
 --    "ALifeActor"). Not ModData, not saved; a recycled zombie object has its variables
 --    cleared (VirtualZombieManager reuse path), so the tag can't follow it.
---  * Bodies stay solid: never setSolid(false). Joe's call, 2026-12-16 (ProjectSurvivors
+--  * Bodies stay solid: never setSolid(false) (v0.1.134, Joe's one exception: while
+--    down on the floor after a fall, HN_Bump). Joe's call, 2026-12-16 (ProjectSurvivors
 --    makes its bodies walk-through; we don't).
 --  * Voice: a zombie's groan is the sound named <voice prefix> + "Voice" + A/B/C
 --    (IsoZombie.getVoiceSoundName); the prefix is MaleZombie/FemaleZombie, set again by

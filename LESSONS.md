@@ -3489,3 +3489,23 @@ Then everything built before takes over: the wound bleeds, they limp if it's a l
 **What went wrong on the way.** My first test of the odds couldn't tell "1 in 3" from "1 in 4": the dice I fed in gave the same wound either way. The break-it check showed that, so the test now records which dice the code asks for and checks those.
 
 **Try it.** Hit a survivor with your hammer a few times and check "Body parts (console)": scratches and lacerations on the parts you hit, each saying "from being hit by you with Hammer". Keep going and they die.
+
+## 139. Stepping over someone on the floor (v0.1.134)
+
+**Your call:** "when downed and laying down, an npc shouldnt have collision, but when they stand up they push you out of the way".
+
+**How the game decides who bumps whom.** Each character moves itself away from anyone it overlaps (`separate()`), but only if the other one is *solid*. A player lying on the floor isn't solid, which is why you can walk over a fallen player. Our survivors lie down with an animation only, so the game still treated them as standing and solid.
+
+**The fix: two switches, at the right moments.** When a survivor falls (a trip, a wall, a knockdown), their body is set not solid, and our own wall rule lets you through. When they start getting up, it's set solid again:
+
+```lua
+HN.tryOnce("bump.solid", function() body:setSolid(false) end)   -- going down
+...
+HN.tryOnce("bump.solid", function() body:setSolid(true) end)    -- getting up
+```
+
+Turning solid back on while you stand on them is what pushes you aside: the game moves a player standing still away from a solid body. A third switch, when they're fully up, makes sure no body is ever left not solid by mistake.
+
+**A rule with one exception.** Since 2026-12-16 your rule has been "bodies stay solid". This is the one exception, and it's written in the code where the rule lives, so the next person reading it knows why.
+
+**Try it.** Trip a survivor and walk over them while they lie there, then stand on them as they get up: you get pushed off.

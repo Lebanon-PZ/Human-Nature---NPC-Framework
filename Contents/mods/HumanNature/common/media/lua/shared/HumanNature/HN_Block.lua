@@ -63,6 +63,9 @@ end
 local function blocks(id, p)
     local rec = Store.get(id)
     if rec == nil or rec.goalX ~= nil then return false end
+    -- (v0.1.134) down on the floor: you can step over them; up again: a wall again
+    local st = Block.states ~= nil and Block.states(id) or nil
+    if st ~= nil and st.down ~= nil and st.down.phase ~= "up" then return false end
     if Block.hook ~= nil then
         local st = Block.states ~= nil and Block.states(id) or nil
         if HN.tryOnce("block.hook", Block.hook, rec, st, p) == false then return false end

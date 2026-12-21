@@ -264,6 +264,7 @@ local function makeZombie(x, y, z)
         hasModData = function() bump("BODY_MODDATA"); return false end,
         setUseless = function(_, v) s.useless = v end, isUseless = function() return s.useless end,
         Kill = function(_, by) bump("Kill"); s.killed = true end, -- (v0.1.132: dying of wounds)
+        setSolid = function(_, v) s.solid = v end, isSolid = function() return s.solid ~= false end, -- (v0.1.134)
         getBodyPartClothingDefense = function(_, i, bite, bullet) s.defenseAsked = i; return s.defense or 0 end, -- (v0.1.133)
         setHealth = function(_, v) s.health = v end,
         isBumped = function() return s.bumpType ~= nil and s.bumpType ~= "" end, -- (the game's bump on them)
@@ -12945,6 +12946,68 @@ local function section63()
 end
 local ok63, err63 = pcall(section63)
 H.expect(ok63, "section 63 ran to the end (" .. tostring(err63) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 64. Down on the floor: no collision; getting up: solid again (v0.1.134, Joe: "when
+-- downed and laying down, an npc shouldnt have collision, but when they stand up they
+-- push you out of the way").
+---------------------------------------------------------------------------
+;(function()
+local function section64()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(10220.5, 10220.5)
+    HN = startSession()
+    local Bp, B = HN.Bump, HN.Block
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 10224, 10220, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), HN.RT.walkState(rec.id)
+    sb.x, sb.y = 10224.5, 10220.5
+    rec.goalX = nil
+    local me = { x = 10222.5, y = 10220.5 }
+    local P = H.java("IsoPlayer", {
+        getX = function() return me.x end, getY = function() return me.y end, getZ = function() return 0 end,
+        setX = function(_, v) me.x = v end, setY = function(_, v) me.y = v end,
+        getVehicle = function() return nil end, getPlayerNum = function() return 0 end,
+        IsRunning = function() return false end, isSprinting = function() return false end,
+        getBumpedChr = function() return nil end, getLastBump = function() return 0 end,
+        isBumped = function() return false end,
+    })
+    local function step(x, y) me.x, me.y = x, y; B.onPlayerUpdate(P); return me.x, me.y end
+    B.reset()
+    step(10222.5, 10220.5)
+    step(10223.6, 10220.5)
+    local x0 = step(10224.2, 10220.5)
+    H.expect(x0 < 10224.0 and sb.solid ~= false, "standing: solid, a wall")
+    Bp.fall(body, rec, stt, "trip", "trips")
+    H.expect(sb.solid == false, "down: not solid (the game lets you through)")
+    B.reset()
+    step(10223.6, 10220.5)
+    local x1 = step(10224.4, 10220.5)
+    H.expect(math.abs(x1 - 10224.4) < 0.001, "down: you can step over them")
+    seconds((Bp.FALL_MS + Bp.DOWN_MS + 200) / 1000)
+    H.expect(stt.down ~= nil and stt.down.phase == "up" and sb.solid == true, "getting up: solid again (so they push you out of the way)")
+    B.reset()
+    step(10223.6, 10220.5)
+    local x2 = step(10224.2, 10220.5)
+    H.expect(x2 < 10224.0, "getting up: a wall again")
+    seconds((Bp.UP_MS + 500) / 1000)
+    H.expect(stt.down == nil and sb.solid == true, "up: solid")
+    -- a wall fall and a knockdown too
+    Bp.fall(body, rec, stt, "knockback", "is knocked down by you")
+    H.expect(sb.solid == false, "knocked down: not solid either")
+    seconds((Bp.FALL_MS + Bp.DOWN_MS + Bp.UP_MS + 500) / 1000)
+    H.expect(sb.solid == true and not HN.disabled["bump.solid"], "and solid once up; nothing failed")
+    HN.removeAll()
+end
+local ok64, err64 = pcall(section64)
+H.expect(ok64, "section 64 ran to the end (" .. tostring(err64) .. ")")
 end)()
 
 H.done()

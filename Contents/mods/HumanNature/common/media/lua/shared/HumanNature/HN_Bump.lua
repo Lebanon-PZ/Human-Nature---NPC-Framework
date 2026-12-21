@@ -187,6 +187,11 @@ function Bump.fall(body, rec, st, how, why, cause)
         end)
     end
     setOnly(body, ANIM[how] or "HNTrip")
+    -- (v0.1.134, Joe: "when downed and laying down, an npc shouldnt have collision, but
+    -- when they stand up they push you out of the way") down: not solid, you can step
+    -- over them (the game's separate() skips a body that isn't solid). The one place a
+    -- body is ever not solid (Joe's rule since 2026-12-16 is solid bodies).
+    HN.tryOnce("bump.solid", function() body:setSolid(false) end)
     busy[rec.id] = true
     HN.log(name(rec) .. " " .. why)
     -- (v0.1.127) a trip can hurt, as a player's does (HN_Health: a scratch, or a deep
@@ -423,6 +428,7 @@ local function upAgain(body, rec, st)
     local d = st.down
     st.down = nil
     setOnly(body, nil)
+    HN.tryOnce("bump.solid", function() body:setSolid(true) end) -- (v0.1.134: never left not solid)
     local g = d ~= nil and (d.order or d.goal) or nil
     if g ~= nil then
         Walk.go(body, rec, st, g[1], g[2], g[3], g[4], g[5], "after a fall")
@@ -439,6 +445,9 @@ local function advance(id, body, rec, st, now)
         elseif d.phase == "down" and now - d.at >= Bump.DOWN_MS then
             d.phase, d.at = "up", now
             if front then setOnly(body, "HNUpFront") else setOnly(body, "HNUpBack") end
+            -- (v0.1.134) getting up: solid again, so standing up pushes you out of the
+            -- way (the game moves a player standing still away from a solid body)
+            HN.tryOnce("bump.solid", function() body:setSolid(true) end)
         elseif d.phase == "up" and now - d.at >= Bump.UP_MS then
             HN.log(name(rec) .. " gets up")
             upAgain(body, rec, st)
