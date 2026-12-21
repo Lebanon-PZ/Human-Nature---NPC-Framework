@@ -24,7 +24,7 @@
 --
 -- What we do with them:
 --  * You running into a survivor: HN_Block lets you close enough to touch
---    (Block.R_RUN). v0.1.120 left your side to the game's own bump, but Joe's test
+--    (v0.1.124: no wall while you run). v0.1.120 left your side to the game's own bump, but Joe's test
 --    (2026-12-20): "nah i still just run into them and glitch a bit, not colliding or
 --    having animations". The game never bumps a jogging player (above), so now we
 --    start it ourselves, by Joe's rule: jogging, a shoulder check or a trip at 1 in n;

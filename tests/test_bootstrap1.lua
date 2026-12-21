@@ -11831,6 +11831,7 @@ local function section57()
         getVehicle = function() return me.veh end, getPlayerNum = function() return 0 end,
         IsRunning = function() return me.run == true end, isSprinting = function() return me.sprint == true end,
         getBumpedChr = function() return me.bumped end, getLastBump = function() return me.bumpAt or 0 end,
+        isBumped = function() return false end,
     })
     local function step(x, y)
         me.x, me.y = x, y
@@ -12082,6 +12083,17 @@ local function section58()
     H.clear()
     step(9603.05, 9600.5)
     H.expect(not H.logged("is shouldered by you"), "(once per bump)")
+    -- (v0.1.124, Joe: "animation plays but hes still a wall. normally you still slip
+    -- past and then fall, like a shoulder check") no wall while the bump plays out
+    me.run = false -- (in the bump you are no longer running)
+    local xs = step(9603.4, 9600.5)
+    H.expect(math.abs(xs - 9603.4) < 0.001, "in the bump: you carry on past them, no wall")
+    me.btype = nil
+    me.run = true
+    step(9602.9, 9600.5)
+    local xt = step(9603.45, 9600.5)
+    H.expect(math.abs(xt - 9603.45) < 0.001, "running (between bumps): no wall either, you slip past")
+    me.btype = "right"
     -- the bump ends (the game clears it); still jogging into them: not again within 1.5 s
     me.btype, me.bumped = nil, nil
     sb.shoulder = nil

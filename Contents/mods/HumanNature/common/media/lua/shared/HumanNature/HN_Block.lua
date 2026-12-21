@@ -25,6 +25,15 @@
 -- in it 2 position reads. At most 2 position writes on a frame you walk into one.
 -- (v0.1.123) Running into one (closer than Block.TOUCH, and closing): 2 game reads,
 -- and on a bump started (at most one per 1.5 s jogging) about 6 game writes.
+-- (v0.1.124) Joe's test of v0.1.123: "animation plays but hes still a wall. normally
+-- you still slip past and then fall, like a shoulder check". As with a zombie: the
+-- game never pushes a moving player, the one run into moves itself aside. So while
+-- you run, or a bump is under way on you, there is no wall: you carry on through and
+-- the game moves the survivor aside, and the bump (HN_Bump) decides a shoulder check
+-- or a fall. (v0.1.120 held a runner at 0.35 tiles, and once the bump began you were
+-- no longer "running", so the full wall came back: that was the wall Joe felt.)
+-- Walking into a standing survivor: still a wall. 1 more game read a frame while a
+-- survivor is near and you walk (isBumped).
 -- Single player only for now (survivors run in single player).
 
 local HN = require "HumanNature/HN_Core"
@@ -34,7 +43,6 @@ local Block = {}
 HN.Block = Block
 
 Block.R = 0.6          -- you are kept this far (tiles) from a standing survivor's middle
-Block.R_RUN = 0.35     -- (v0.1.120) running, close enough to touch: the game's own bump runs
 Block.TOUCH = 0.54     -- (v0.1.123) running in this close = a bump: the game's touch (your width 0.24 + theirs 0.3)
 Block.NEAR_R = 3       -- bodies this near are checked every frame
 Block.REFRESH = 30     -- frames between looks for nearby bodies
@@ -90,13 +98,13 @@ function Block.onPlayerUpdate(p)
     local pv = prev[n]
     local list = near[n]
     if pv ~= nil and pv.z == z and list.n > 0 then
-        -- (v0.1.120) running: let them touch, so the game's own shoulder check and trip
-        -- roll happen for you (HN_Bump), and the survivor you hit is shouldered too
+        -- (v0.1.120) running: the game's own shoulder check and trip roll for you
+        -- (HN_Bump), and the survivor you hit is shouldered too. (v0.1.124) Running, or
+        -- in a bump: no wall at all, you slip past them (see the header)
         local sprinting = p:isSprinting() == true
         local running = sprinting or p:IsRunning() == true
-        local r = Block.R
+        local pass = running or p:isBumped() == true
         if running then
-            r = Block.R_RUN
             local hit, at = p:getBumpedChr(), p:getLastBump()
             if hit ~= nil and at ~= pv.bumpAt then
                 pv.bumpAt = at
@@ -111,7 +119,7 @@ function Block.onPlayerUpdate(p)
                 end
             end
         end
-        local r2 = r * r
+        local r2 = Block.R * Block.R
         local t2 = Block.TOUCH * Block.TOUCH
         for i = 1, list.n do
             local body = list.bodies[i]
@@ -131,7 +139,7 @@ function Block.onPlayerUpdate(p)
                     end
                 end
                 -- only a step that takes you closer, into them
-                if d2 < r2 and d2 < HN.dist2(pv.x, pv.y, bx, by) and blocks(list.ids[i], p) then
+                if not pass and d2 < r2 and d2 < HN.dist2(pv.x, pv.y, bx, by) and blocks(list.ids[i], p) then
                     if HN.dist2(x, pv.y, bx, by) >= r2 then
                         y = pv.y -- slide along x
                     elseif HN.dist2(pv.x, y, bx, by) >= r2 then

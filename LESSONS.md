@@ -3259,3 +3259,23 @@ Your rule now: jogging into a survivor, standing or walking, is a shoulder check
 **The Lua idea: pcall for "might not be there".** Reading your traits needs game tables like `CharacterTrait.CLUMSY`. If one is ever missing, `pcall` catches it and the sum falls back to the plain 10 - 3 per bump, so a bump still happens.
 
 **Try it.** Jog into a standing survivor a few times: you should shoulder past most times and sometimes trip. Then sprint into one: you go down and get up.
+
+## 129. Slipping past instead of stopping (v0.1.124)
+
+**What went wrong.** Your test of v0.1.123: "animation plays but hes still a wall. normally you still slip past and then fall, like a shoulder check".
+
+**Why.** The wall code asked one question: "is the player running?" Running meant a small gap, walking meant the full wall. The moment the bump started, the game stopped calling you "running" (you are in the bump now, not jogging), so the full wall snapped back mid-stumble. In the game, a moving player is never pushed: whoever you run into moves themselves aside.
+
+**The fix.** No wall at all while you run, or while a bump is playing out on you:
+
+```lua
+local pass = running or p:isBumped() == true
+...
+if not pass and d2 < r2 and ... then
+```
+
+You carry on through, the game moves the survivor aside, and the bump decides: a shoulder check or a fall. Walking into a standing survivor is still a wall.
+
+**The Lua idea: one flag, many checks.** `pass` is worked out once per frame and read for every nearby survivor. A short name for "is the wall off right now?" keeps the rule readable and cheap.
+
+**Try it.** Jog into a standing survivor: you should brush past with a shoulder check. Walk into one: you should stop, as at a wall.
