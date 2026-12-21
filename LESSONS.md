@@ -3916,3 +3916,38 @@ The game's number is kept and the extra is named beside it, so whoever reads thi
 **Good news from the same log.** The survivor's own shove, set aside two steps ago because its test kept failing, worked five times in real play. The feature was fine; its test scene was the weak part. A test that fails is not always telling you about the thing under test.
 
 **Try it.** Bite test again. The console now lists each bite and how it ended.
+
+## 152. Infection: one start time, and the game's own switch for the dead (v0.2.8)
+
+**What we built.** A zombie's wound can infect a survivor: a bite always, a cut 25 times in 100, a scratch 7. The infected sicken on the world's own clock (the Mortality setting), die of it, and their corpse gets up as a zombie after the world's Reanimate time. Turn test on the Fighting page.
+
+**The idea: store when it started, not how far it has got.** The record keeps two numbers:
+
+```lua
+rec.inf = { at = math.floor(now), d = hours, c = cause }
+```
+
+`at` is the game minute they were infected, `d` is how many game hours they have. How sick they are right now is never stored. It is worked out when someone asks:
+
+```lua
+local p = ((now or Health.now()) - inf.at) / 60 / inf.d
+```
+
+Nothing has to tick. A survivor on the far side of the map, or one you come back to after a week, is exactly as sick as the clock says. This is the same trick hunger and wounds use.
+
+**The game's rule for health.** With `p` running from 0 to 1, health can be no more than `(1 - p*p*p*p) * 100`. The fourth power keeps it near 100 for a long time and then drops fast: at half way it is still 93, at nine tenths 34. That is why the infected look fine for days and then go quickly.
+
+**Getting up: we don't make the zombie, the game does.** The game already knows how to turn a corpse into a zombie in the same clothes: one call on the corpse, `reanimateLater()`. Our whole job is to find the right corpse. The game announces every new corpse with an event; we remember where one of ours just fell and what skin they had, and the corpse that turns up there with that skin is theirs:
+
+```lua
+elseif cz == e.z and HN.dist2(cx, cy, e.x, e.y) <= RT.RISE_R * RT.RISE_R then
+    if skin == e.skin then
+        ...
+        corpse:reanimateLater()
+```
+
+The skin is the check that matters. A zombie killed next to them leaves a corpse in the same place at the same moment, but with a rotted zombie skin, never a living person's.
+
+**What went wrong.** One new check expected "60 hours" and got 60.12: the scripted dice hand out the middle of each number, not the bottom. The code was right; the expected number was lazy.
+
+**Try it.** Invisible on, K, Fighting page, "Turn test". A new survivor appears near you, falls dead of the infection, and a few seconds later stands up as a zombie in the same clothes. Nobody you already had is touched.

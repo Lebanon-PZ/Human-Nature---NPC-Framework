@@ -555,11 +555,60 @@ end
 -- (v0.1.132, Joe: "just like vanilla") At 0 health they die, as a player does: the
 -- body is let go of and falls as a corpse (wearing what they wore); the record goes.
 -- Far away (no body), only the record goes.
+-- (v0.2.8, combat-plan.md stage 5; Joe: "die, then rise") The dead who get up. The game
+-- makes the corpse a few seconds after the body falls, and tells us (OnDeadBodySpawn).
+-- A corpse that appears where one of ours just died, with their skin, is theirs: the
+-- game's own IsoDeadBody.reanimateLater() then sets it to rise after the world's
+-- Reanimate time (at once, up to half a minute, up to a minute, up to 12 hours, 2 to 3
+-- days, 1 to 2 weeks), and the game does the rest: a zombie in their clothes, with
+-- what they carried. The corpse and its timer are the game's, saved by the game.
+-- Far away (no body) there is no corpse, so nothing rises: the person is only gone.
+-- Call rate: once per corpse the game makes (every dead zombie too): one compare
+-- unless one of ours died in the last RT.RISE_WAIT_MS; then 4 reads of the corpse.
+RT.rising = {}            -- { id, name, x, y, z, skin, outfitId, at }: died, corpse not seen yet
+RT.risen = nil            -- the last corpse set to rise, for the Turn test
+RT.riseNow = nil          -- record id: the Turn test's corpse gets up at once
+RT.RISE_WAIT_MS = 60000   -- (real time) a corpse later than this is not theirs
+RT.RISE_R = 3             -- tiles from where they died
+
+function RT.onCorpse(corpse)
+    local n = #RT.rising
+    if n == 0 or corpse == nil then return end
+    local now = getTimestampMs()
+    local cx, cy, cz = corpse:getX(), corpse:getY(), math.floor(corpse:getZ())
+    local hv = corpse:getHumanVisual()
+    local skin = hv ~= nil and hv:getSkinTexture() or nil
+    for i = n, 1, -1 do
+        local e = RT.rising[i]
+        if now - e.at > RT.RISE_WAIT_MS then
+            table.remove(RT.rising, i)
+        elseif cz == e.z and HN.dist2(cx, cy, e.x, e.y) <= RT.RISE_R * RT.RISE_R then
+            if skin == e.skin then
+                table.remove(RT.rising, i)
+                if RT.riseNow == e.id then corpse:reanimateNow() else corpse:reanimateLater() end
+                local hours = corpse:getReanimateTime() - getGameTime():getWorldAgeHours()
+                if hours < 0 then hours = 0 end
+                RT.risen = { id = e.id, name = e.name, corpse = corpse, hours = hours, x = cx, y = cy, z = cz, outfitId = e.outfitId }
+                HN.log(e.name .. "'s body will get up in about " .. HN.round(hours * 60) .. " game minutes")
+                return
+            end
+            HN.dlog("a corpse near where " .. e.name .. " died does not look like them (skin " .. tostring(skin) ..
+                ", theirs " .. tostring(e.skin) .. ")")
+        end
+    end
+end
+Events.OnDeadBodySpawn.Add(function(corpse) HN.tryOnce("rt.corpse", RT.onCorpse, corpse) end)
+
 function RT.die(rec, why)
     local id = rec.id
     local body = RT.bodies[id]
     HN.log(Store.fullName(rec) .. " dies " .. why)
     if body ~= nil then
+        -- (v0.2.8) the infected get up again: their corpse is watched for (RT.onCorpse)
+        if Health.rises(rec) then
+            RT.rising[#RT.rising + 1] = { id = id, name = Store.fullName(rec), x = body:getX(), y = body:getY(),
+                z = math.floor(body:getZ()), skin = rec.skin, outfitId = rec.outfitId, at = getTimestampMs() }
+        end
         RT.bodies[id] = nil
         Body.paces[body] = nil
         HN.tryOnce("rt.die", function()
@@ -1377,6 +1426,7 @@ local function testBusy()
     return escape ~= nil or hide ~= nil or ally ~= nil or more.creep ~= nil or more.stay ~= nil
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
+        or more.turn ~= nil
 end
 
 local function hideEnd(h, text)
@@ -1912,7 +1962,7 @@ local function biteEndTest(h, text)
     Fight.biteTest = nil
     local rec = Store.get(h.id)
     if rec ~= nil then
-        rec.hp, rec.hpAt = h.hp, h.hpAt -- (as they were)
+        rec.hp, rec.hpAt, rec.inf = h.hp, h.hpAt, h.inf -- (as they were)
     end
     RT.say(h.player, text)
     HN.log("bite test: removed " .. n .. " test zombie(s); " .. h.name .. "'s health is as it was")
@@ -2013,11 +2063,124 @@ function RT.biteTest(player)
         z:setTarget(body)
     end)
     more.bite = { id = id, name = name, player = player, made = { z }, start = getTimestampMs(), seen = Fight.lastBite,
-        tries = 0, lines = {}, hp = copyPlain(rec.hp), hpAt = rec.hpAt }
+        tries = 0, lines = {}, hp = copyPlain(rec.hp), hpAt = rec.hpAt, inf = copyPlain(rec.inf) }
     Fight.biteTest = id
     RT.say(player, "Bite test: a zombie on " .. name .. "; the answer comes in under " .. RT.BITE_S .. " s")
     HN.log("BITE TEST: made a zombie " .. RT.BITE_DIST .. " tiles in front of " .. name .. " and set it on them; they are held still")
     RT.after(RT.HIT_POLL_S, biteStep)
+end
+
+-- Turn test (v0.2.8, combat-plan.md stage 5; one press). Nobody you know is hurt: a
+-- NEW survivor is made RT.TURN_DIST tiles from you, infected, and the infection's clock
+-- is run to its end. They die of it and fall; when the game has made the corpse it is
+-- told to get up at once (in play it waits the world's Reanimate time).
+-- PASS: a zombie in their clothes stood up where they fell, and the person is gone
+-- from the list. FAIL says which step did not happen: they did not die, no corpse was
+-- matched (the console says what the nearby corpses looked like), or nothing got up.
+-- NOT RUN: the world has no infection (Transmission none or Mortality never), no free
+-- spot, or you are not invisible (the zombie would go for you).
+-- The zombie that gets up is removed at the end.
+-- Call rate: on command only; one look a second for at most RT.TURN_S s.
+RT.TURN_DIST = 3
+RT.TURN_S = 45
+
+local function turnEnd(h, text)
+    more.turn = nil
+    RT.riseNow = nil
+    RT.say(h.player, text)
+end
+
+local function turnStep()
+    local h = more.turn
+    if h == nil then return end
+    local t = (getTimestampMs() - h.start) / 1000
+    local risen = RT.risen
+    if risen ~= nil and risen.id == h.id then
+        if not h.corpseSeen then
+            h.corpseSeen = true
+            HN.log("TURN TEST: the corpse was found " .. HN.round(t) .. " s after they died, and told to get up")
+        end
+        -- the zombie the game makes from the corpse: in their clothes, where they fell
+        local found = nil
+        HN.tryOnce("rt.turnLook", function()
+            local list = getCell():getZombieList()
+            for i = 0, list:size() - 1 do
+                local z = list:get(i)
+                if z ~= nil and not z:isDead() and not Body.isNpcBody(z) and Look.sameOutfit(z:getPersistentOutfitID(), risen.outfitId)
+                    and HN.dist2(z:getX(), z:getY(), risen.x, risen.y) <= 9 then
+                    found = z
+                    break
+                end
+            end
+        end)
+        if found ~= nil then
+            local gone = Store.get(h.id) == nil
+            Body.remove(found)
+            if gone then
+                turnEnd(h, "TURN TEST PASS: " .. h.name .. " died of the infection and got up as a zombie in their own clothes (" ..
+                    HN.round(t) .. " s; the zombie is removed)")
+            else
+                turnEnd(h, "TURN TEST FAIL: a zombie got up, but " .. h.name .. " is still on the list")
+            end
+            return
+        end
+    end
+    if t < RT.TURN_S then
+        RT.after(1, turnStep)
+        return
+    end
+    if Store.get(h.id) ~= nil then
+        turnEnd(h, "TURN TEST FAIL: " .. h.name .. " did not die of the infection")
+    elseif not h.corpseSeen then
+        turnEnd(h, "TURN TEST FAIL: " .. h.name .. " died, but no corpse of theirs was found in " .. RT.TURN_S ..
+            " s (the console says what the corpses nearby looked like)")
+    else
+        turnEnd(h, "TURN TEST FAIL: the corpse was told to get up, but no zombie in their clothes stood up in " .. RT.TURN_S .. " s")
+    end
+end
+
+function RT.turnTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Turn test: a test is already running")
+        return
+    end
+    if Health.infectChance({ id = "turnProbe" }, "bi") <= 0 then
+        RT.say(player, "Turn test NOT RUN: this world has no infection (Transmission none, or Mortality never)")
+        return
+    end
+    if not player:isInvisible() then
+        RT.say(player, "Turn test NOT RUN: turn Invisible on first (debug menu), or the zombie that gets up goes for you")
+        return
+    end
+    if RT.settling() then
+        RT.say(player, "Turn test NOT RUN: the world is still settling. Try again in " .. RT.settleLeft() .. " s")
+        return
+    end
+    local x, y, z = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
+    local sq = Body.findFreeSquare(x, y, z, 2, RT.TURN_DIST)
+    if sq == nil then
+        RT.say(player, "Turn test NOT RUN: no free spot near you")
+        return
+    end
+    local rec, body = RT.newPerson(sq)
+    if rec == nil or body == nil then
+        RT.say(player, "Turn test NOT RUN: the new survivor could not be made")
+        return
+    end
+    local name = Store.fullName(rec)
+    more.turn = { id = rec.id, name = name, player = player, start = getTimestampMs() }
+    RT.riseNow = rec.id
+    RT.say(player, "Turn test: " .. name .. " is made, infected, and dies of it; the answer comes in under " .. RT.TURN_S .. " s")
+    -- a bite's infection, with its clock at the end
+    local now = Health.now()
+    Health.infect(rec, now, nil, "the Turn test")
+    if rec.inf ~= nil then rec.inf.at = now - (rec.inf.d + 1) * 60 end
+    HN.log("TURN TEST: made " .. name .. ", infected them and ran the infection's clock to its end")
+    if not rec.dead then Health.checkDeath(rec) end
+    RT.after(1, turnStep)
 end
 
 -- Carry test (v0.2.4, combat-plan.md stage 3; one press). The survivor nearest the
@@ -3315,6 +3478,7 @@ HN.hitTest = function() RT.hitTest(getSpecificPlayer(0)) end
 HN.shoveTest = function() RT.shoveTest(getSpecificPlayer(0)) end
 HN.carryTest = function() RT.carryTest(getSpecificPlayer(0)) end
 HN.biteTest = function() RT.biteTest(getSpecificPlayer(0)) end
+HN.turnTest = function() RT.turnTest(getSpecificPlayer(0)) end
 HN.carryList = function() RT.carryList(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.

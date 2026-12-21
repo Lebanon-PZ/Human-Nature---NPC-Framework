@@ -74,6 +74,29 @@
 --  * Worked out from time gone by, in steps of a game minute, when asked and once a
 --    game minute for the hurt (riding on the needs' minute walk). Pain and dying come next.
 --
+-- (v0.2.8, combat-plan.md stage 5; Joe, 2026-12-18: "a bite always infects, a scratch
+-- by chance", and 2026-12-20: "die, then rise") The zombie infection, by the game's
+-- rules (BodyDamage.AddRandomDamageFromZombie, Update, pickMortalityDuration;
+-- IsoGameCharacter.shouldBecomeZombieAfterDeath):
+--  * A zombie's bite always infects; its cut 25 times in 100; its scratch 7 in 100.
+--    The world's Transmission: 2 (saliva only) and a cut or scratch never infects;
+--    4 (none) and nothing does. Wounds from weapons and falls never do.
+--  * How long they have is picked once, when they are infected, from the world's
+--    Mortality: 1 at once; 2 up to 30 s; 3 half a minute to a minute; 4 3 to 12 hours;
+--    5 2 to 3 days; 6 1 to 2 weeks; 7 never (then there is no infection to speak of).
+--    Resilient x1.25, Prone to Illness x0.75.
+--  * With p = the share of that time gone by, overall health can be no more than
+--    (1 - p x p x p x p) x 100 (once that is 99 or less). At p = 1 they are dead.
+--  * Who gets up after death: with Transmission 1 or 2 the infected; with 3 (everyone
+--    is infected) everybody; with 4 nobody.
+--  Kept as rec.inf = { at = the game minute they were infected, d = game hours they
+--  have, c = what did it }. Worked out from the time gone by when their health is
+--  asked, so it is right far away and across saves. Not yet: feeling sick (the game's
+--  queasy moodle), and knowing they are infected.
+--  Call rate: nothing of its own. For the infected, each ask for overall health is one
+--  clock read and three multiplications more; the once-a-game-minute walk that moves
+--  wounds on also asks whether the infection has killed them.
+--
 -- Where it lives: on the survivor's saved record (rec.hp), not on the body, which is
 -- thrown away when you leave and doesn't exist far away. Only hurt parts are written
 -- down: rec.hp[i] = { h = part health (nil = 100), sc = scratch, dw = deep wound, ... },
@@ -184,17 +207,99 @@ function Health.partHealth(rec, i)
     return Health.part(rec, i).h or 100
 end
 
--- The game's sum (see the header).
-function Health.overall(rec)
+-- (v0.2.8) The zombie infection (see the header).
+Health.INFECT = { bi = 100, cu = 25, sc = 7 } -- chance in 100, by the wound a zombie gave
+-- game hours they have, { from, to }, by the world's Mortality (1 = at once, 7 = never)
+Health.MORTALITY = { [1] = { 0, 0 }, [2] = { 0, 30 / 3600 }, [3] = { 0.5 / 60, 1 / 60 }, [4] = { 3, 12 },
+    [5] = { 48, 72 }, [6] = { 168, 336 } }
+
+-- The world's settings the infection reads: Transmission (1 blood and saliva, 2 saliva
+-- only, 3 everyone is infected, 4 none) and Mortality (1 to 7). Plain table reads.
+function Health.lore()
+    local lore = (SandboxVars or {}).ZombieLore or {}
+    local tr, mo = lore.Transmission, lore.Mortality
+    if tr ~= 2 and tr ~= 3 and tr ~= 4 then tr = 1 end
+    if type(mo) ~= "number" or mo < 1 or mo > 7 then mo = 5 end
+    return tr, mo
+end
+
+-- The chance in 100 that this wound from a zombie infects. The one hook for traits.
+function Health.infectChance(rec, kind)
+    local tr, mo = Health.lore()
+    if tr == 4 or mo == 7 then return 0 end
+    if kind ~= "bi" and tr == 2 then return 0 end
+    return Health.INFECT[kind] or 0
+end
+
+-- Game hours an infection takes to kill this person, picked once. nil = never.
+function Health.mortalHours(rec, r)
+    local _, mo = Health.lore()
+    local range = Health.MORTALITY[mo]
+    if range == nil then return nil end
+    local h = rollFloat(range[1], range[2], r)
+    if Traits.has(rec, "base:resilient") then h = h * 1.25 end
+    if Traits.has(rec, "base:pronetoillness") then h = h * 0.75 end
+    return h
+end
+
+-- They are infected now (unless they already are, or the world's infection never
+-- kills). Returns true when this infected them.
+function Health.infect(rec, now, r, cause)
+    if rec.inf ~= nil then return false end
+    local h = Health.mortalHours(rec, r)
+    if h == nil then return false end
+    now = now or Health.now()
+    rec.inf = { at = math.floor(now), d = HN.round(h * 1000) / 1000, c = cause }
+    Health.checkDeath(rec) -- (Mortality "at once")
+    return true
+end
+
+-- A zombie just gave them this wound: does it infect? The game's roll.
+function Health.zombieWound(rec, kind, now, r)
+    local chance = Health.infectChance(rec, kind)
+    if chance <= 0 or rec.inf ~= nil then return false end
+    if chance < 100 and not ((r or roll)(100) < chance) then return false end
+    return Health.infect(rec, now, r, "a zombie")
+end
+
+-- How far along the infection is, 0 to 1. nil = not infected.
+function Health.sick(rec, now)
+    local inf = rec.inf
+    if inf == nil then return nil end
+    if inf.d <= 0 then return 1 end
+    local p = ((now or Health.now()) - inf.at) / 60 / inf.d
+    if p < 0 then p = 0 end
+    if p > 1 then p = 1 end
+    return p
+end
+
+-- Do they get up as a zombie when they die? (the game's rule, see the header)
+function Health.rises(rec)
+    local tr = Health.lore()
+    if tr == 4 then return false end
+    if tr == 3 then return true end
+    return rec.inf ~= nil
+end
+
+-- The game's sum (see the header). (v0.2.8) And no more than the infection leaves.
+function Health.overall(rec, now)
+    local v = 100
     local hp = rec.hp
-    if hp == nil then return 100 end
-    local lost = 0
-    for i = 1, Health.N do
-        local p = hp[i]
-        if p ~= nil and p.h ~= nil then lost = lost + (100 - p.h) * Health.PARTS[i].dmg end
+    if hp ~= nil then
+        local lost = 0
+        for i = 1, Health.N do
+            local p = hp[i]
+            if p ~= nil and p.h ~= nil then lost = lost + (100 - p.h) * Health.PARTS[i].dmg end
+        end
+        if lost > 100 then lost = 100 end
+        v = 100 - lost
     end
-    if lost > 100 then lost = 100 end
-    return 100 - lost
+    if rec.inf ~= nil then
+        local p = Health.sick(rec, now)
+        local cap = (1 - p * p * p * p) * 100
+        if cap <= 99 and cap < v then v = cap end
+    end
+    return v
 end
 
 -- A part's state to write to (made if need be).
@@ -335,6 +440,7 @@ end
 
 -- (v0.1.132) What killed them, in words that follow "dies".
 function Health.causeOfDeath(rec)
+    if rec.inf ~= nil and Health.sick(rec) >= 1 then return "of the zombie infection" end
     local hp = rec.hp or EMPTY
     for i = 1, Health.N do
         local p = hp[i]
@@ -348,6 +454,7 @@ Health.onZero = nil -- fn(rec, cause): set by HN_Runtime (the body falls, the re
 function Health.advance(rec, now)
     if rec.hp == nil then
         rec.hpAt = nil
+        if rec.inf ~= nil then Health.checkDeath(rec) end -- (v0.2.8: infected, no wound left)
         return
     end
     now = now or Health.now()
@@ -364,6 +471,7 @@ function Health.advance(rec, now)
     end
     if rec.hp == nil then
         rec.hpAt = nil
+        if rec.inf ~= nil then Health.checkDeath(rec) end
         return
     end
     Health.checkDeath(rec)
@@ -371,7 +479,7 @@ end
 
 -- (v0.1.132) at 0 they die, as a player does
 function Health.checkDeath(rec)
-    if not rec.dead and rec.hp ~= nil and Health.overall(rec) <= 0 then
+    if not rec.dead and (rec.hp ~= nil or rec.inf ~= nil) and Health.overall(rec) <= 0 then
         rec.dead = true
         if Health.onZero ~= nil then HN.tryOnce("health.onZero", Health.onZero, rec, Health.causeOfDeath(rec)) end
         return true
@@ -519,7 +627,10 @@ end
 function Health.describe(rec, now)
     now = now or Health.now()
     Health.advance(rec, now)
-    local text = "Health " .. HN.round(Health.overall(rec))
+    local text = "Health " .. HN.round(Health.overall(rec, now))
+    if rec.inf ~= nil then -- (v0.2.8)
+        text = text .. ", infected (" .. HN.round(Health.sick(rec, now) * 100) .. " in 100 of the way)"
+    end
     if rec.hp == nil then return text .. ", no injuries" end
     local hurt = {}
     for i = 1, Health.N do

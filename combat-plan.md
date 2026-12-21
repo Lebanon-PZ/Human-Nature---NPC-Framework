@@ -209,6 +209,8 @@ v0.2.4 (2026-12-20): stage 3, pockets and bags (`HN_Carry.lua`; the design is pi
 
 v0.2.6 (2026-12-20): stage 4, zombies hurt survivors (the second half of `HN_Fight.lua`, as piece 3 describes): reach, beating it off, the game's three lines, where it lands, clothes, the wound and the part's health, drag-down by the world's settings. A bite wound now has the game's healing time and bleeds. The zombie's bite move is `bumped/HN_ZombieBite.xml`, started with the game's bump; whether that plays in game is what the Bite test reports ("on the bite move's own moment" or "on the clock"). Not in it: infection (stage 5), a covered mouth, helmets, holes in clothes, panic from a bite, a sprinter slowing them. Test window, Fighting page: "Bite test". Joe's first run (v0.2.6): the Bite test failed (a lone zombie stood about 0.7 tiles off and never came within 0.72), but in ordinary play the same build worked: the survivor shoved zombies off by herself several times (so the self-shove shelved at stage 1 does work in real play: Joe, "push works, confirmed"), zombies went to bite her, and three of them dragged her down. v0.2.7 adds a little to the biting reach for the body's own width (0.80). Waiting on Joe's in-game Bite test.
 
+v0.2.8 (2026-12-20): stage 5, infection and turning (in `HN_Health.lua` and `HN_Runtime.lua`, as piece 4 describes). A zombie's bite always infects, its cut 25 in 100, its scratch 7 in 100, by the world's Transmission. The time they have is picked once from the world's Mortality (Resilient and Prone to Illness count), health is capped by the game's sum, and at the end they die of it. Who gets up is the game's rule: the infected, or everybody with "everyone is infected". The rise itself is the game's own: the corpse the game makes where they fell (found by place, time and their skin) is told to rise after the world's Reanimate time. Test window, Fighting page: "Turn test" (makes a new survivor for it). Not in it: feeling sick, knowing they are infected and acting on it, a zombie left behind for someone who dies far away (there is no corpse there), multiplayer servers (the game does not announce corpses there).
+
 ## How often things run
 
 | What | How often | Why that rate |
@@ -220,6 +222,7 @@ v0.2.6 (2026-12-20): stage 4, zombies hurt survivors (the second half of `HN_Fig
 | Is a chasing zombie in biting reach | 4 a second, only for zombies already within 1.5 tiles of their survivor (from the chase list, at most 40) | a bite starts the moment it is in reach, as in the game |
 | The hit itself | once per hit: one game call and about 20 lines of math | |
 | Infection | never on a timer; worked out when health is asked | like the rest of health |
+| A new corpse: is it one of ours? | once per corpse the game makes: one compare unless one of ours died in the last minute | the game tells us; nothing is searched |
 | With no zombie within reach of any survivor | nothing new at all | |
 
 Timers are game time (the mod's clock), never counted frames.

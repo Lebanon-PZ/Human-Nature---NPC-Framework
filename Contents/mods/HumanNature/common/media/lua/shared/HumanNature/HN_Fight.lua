@@ -347,7 +347,8 @@ end
 -- bumped/HN_ZombieBite.xml, started with the game's bump type; the moment of the bite
 -- is marked in it, with a clock behind it as for a shove), the survivor flinches as a
 -- player does when hit, and cries out with the player's own pain voice.
--- Left for later, each where its stage is: infection (stage 5), a zombie whose mouth
+-- (v0.2.8) A wound a zombie gives can infect: HN_Health has the rules.
+-- Left for later, each where its stage is: a zombie whose mouth
 -- is covered, a helmet knocked off, holes in the clothes, panic from being bitten.
 -- Call rate: Fight.bitten rides the "fight.react" job (every 250 ms of game time per
 -- survivor): with no zombies about one compare; else plain math over the shared scan,
@@ -545,6 +546,13 @@ local function biteLand(z, b, byClock)
     Health.wound(rec, i, kind, nil, nil, "a zombie")
     local dmg = (math.floor(Fight.roll() * 1000) / 1000) * (10 + math.floor(Fight.roll() * 10))
     Health.setPartHealth(rec, i, Health.partHealth(rec, i) - dmg)
+    -- (v0.2.8) the zombie infection, by the game's chances (HN_Health). Not from the Bite
+    -- test's zombie: that test puts their health back afterwards.
+    if Fight.biteTest ~= b.id and Health.zombieWound(rec, kind, nil, function(m) return math.floor(Fight.roll() * m) end) then
+        extra.infected = true
+        HN.dlog(name .. " is infected")
+    end
+    if Store.get(b.id) == nil then return biteEnd(z, b, "wound", extra) end -- (an infection that kills at once)
     HN.log(name .. " is " .. Fight.WOUND_WORDS[kind] .. " on the " .. part .. " by a zombie" ..
         (pos == 0 and " (from behind)" or "") .. (n > 1 and (" (" .. n .. " on them)") or ""))
     HN.tryOnce("fight.pain", Voice.say, body, rec, Fight.PAIN_CLIP[kind])

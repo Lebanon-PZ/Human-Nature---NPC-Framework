@@ -14011,4 +14011,254 @@ local ok67, err67 = pcall(section67)
 H.expect(ok67, "section 67 ran to the end (" .. tostring(err67) .. ")")
 end)()
 
+---------------------------------------------------------------------------
+-- 68. Infection and turning (v0.2.8, combat-plan.md stage 5): the game's chances and
+-- clock, health capped by the sickness, dying of it, the corpse that gets up, and the
+-- Turn test.
+;(function()
+-- a corpse the "game" makes: where, and with which skin
+local function makeCorpse(x, y, z, skin)
+    local c = { later = 0, now = 0, time = 0 }
+    c.obj = H.java("IsoDeadBody", {
+        getX = function() return x end, getY = function() return y end, getZ = function() return z end,
+        getHumanVisual = function() return H.java("HumanVisual", { getSkinTexture = function() return skin end }) end,
+        reanimateLater = function() c.later = c.later + 1; c.time = worldHours + 0.5 end,
+        reanimateNow = function() c.now = c.now + 1; c.time = worldHours end,
+        getReanimateTime = function() return c.time end,
+    })
+    return c
+end
+local function section68()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(10320.5, 10320.5)
+    HN = startSession()
+    local F, RT, Hl = HN.Fight, HN.RT, HN.Health
+    SandboxVars.ZombieLore = SandboxVars.ZombieLore or {}
+    local lore = SandboxVars.ZombieLore
+    local keepT, keepM = lore.Transmission, lore.Mortality
+    lore.Transmission, lore.Mortality = 1, 5
+    local realHas, realZero = HN.Traits.has, Hl.onZero
+    local trait = nil
+    HN.Traits.has = function(r, id) return id == trait end
+    local died = {}
+    Hl.onZero = function(rec, why) died[#died + 1] = why end
+    local nn = 0
+    local function person() nn = nn + 1; return { id = "inf" .. nn, first = "Ann", last = "Test" .. nn } end
+    local function fixed(v) return function(m) if v >= m then return m - 1 end return v end end
+    local T0 = Hl.now()
+    -- the chances
+    local a = person()
+    H.expect(Hl.infectChance(a, "bi") == 100 and Hl.infectChance(a, "cu") == 25 and Hl.infectChance(a, "sc") == 7 and Hl.infectChance(a, "dw") == 0,
+        "a zombie's bite always infects, its cut 25 in 100, its scratch 7 in 100; other wounds never")
+    lore.Transmission = 2
+    H.expect(Hl.infectChance(a, "bi") == 100 and Hl.infectChance(a, "cu") == 0 and Hl.infectChance(a, "sc") == 0, "Transmission saliva only: bites alone")
+    lore.Transmission = 4
+    H.expect(Hl.infectChance(a, "bi") == 0, "Transmission none: nothing infects")
+    lore.Transmission, lore.Mortality = 1, 7
+    H.expect(Hl.infectChance(a, "bi") == 0 and Hl.infect(a, T0) == false and a.inf == nil, "Mortality never: no infection to speak of")
+    lore.Mortality = 5
+    -- the roll
+    H.expect(Hl.zombieWound(person(), "sc", T0, fixed(7)) == false, "a scratch: a roll of 7 does not infect")
+    local b = person()
+    H.expect(Hl.zombieWound(b, "sc", T0, fixed(6)) == true and b.inf ~= nil and b.inf.c == "a zombie", "a roll of 6 does, and it remembers what did it")
+    H.expect(Hl.zombieWound(person(), "cu", T0, fixed(25)) == false and Hl.zombieWound(person(), "cu", T0, fixed(24)) == true, "a cut: under 25")
+    H.expect(Hl.zombieWound(person(), "bi", T0, fixed(99)) == true, "a bite: always")
+    -- how long they have
+    H.expect(Hl.mortalHours(a, fixed(0)) == 48 and math.abs(Hl.mortalHours(a, fixed(9999)) - 72) < 0.01, "Mortality 2 to 3 days: 48 to 72 game hours")
+    trait = "base:resilient"; H.expect(Hl.mortalHours(a, fixed(0)) == 60, "Resilient: a quarter longer")
+    trait = "base:pronetoillness"; H.expect(Hl.mortalHours(a, fixed(0)) == 36, "Prone to Illness: a quarter shorter")
+    trait = nil
+    lore.Mortality = 4; H.expect(Hl.mortalHours(a, fixed(0)) == 3, "Mortality 3 to 12 hours")
+    lore.Mortality = 6; H.expect(Hl.mortalHours(a, fixed(0)) == 168, "Mortality 1 to 2 weeks")
+    lore.Mortality = 7; H.expect(Hl.mortalHours(a, fixed(0)) == nil, "never")
+    lore.Mortality = 5
+    -- the clock and the cap
+    local c = person()
+    H.expect(Hl.sick(c, T0) == nil and Hl.overall(c, T0) == 100, "not infected: nothing")
+    H.expect(Hl.infect(c, T0, fixed(0), "a zombie") == true and c.inf.d == 48 and c.inf.at == math.floor(T0), "infected: when, and how long they have, are written down")
+    H.expect(Hl.infect(c, T0 + 600, fixed(9999)) == false and c.inf.d == 48, "infected once: a second bite changes nothing")
+    H.expect(Hl.sick(c, c.inf.at + 24 * 60) == 0.5, "half the time gone: half way")
+    H.expect(math.abs(Hl.overall(c, c.inf.at + 24 * 60) - 93.75) < 1e-9, "health can be no more than (1 - p^4) x 100: 93.75 at half way")
+    H.expect(Hl.overall(c, c.inf.at + 9.6 * 60) == 100, "early on (the cap still over 99) it does not show")
+    Hl.setPartHealth(c, 10, 80) -- (the neck at 80: overall 86)
+    H.expect(math.abs(Hl.overall(c, c.inf.at + 24 * 60) - 86) < 1e-9, "wounds that leave less than the cap: the wounds count")
+    H.expect(math.abs(Hl.overall(c, c.inf.at + 43.2 * 60) - (1 - 0.9 ^ 4) * 100) < 1e-6, "later the sickness is the lower")
+    c.hp = nil
+    H.expect(Hl.overall(c, c.inf.at + 48 * 60) == 0 and Hl.sick(c, c.inf.at + 99 * 60) == 1, "at the end: nothing left")
+    H.expect(string.find(Hl.describe(c, c.inf.at + 24 * 60), "infected %(50 in 100 of the way%)") ~= nil, "the health line says so")
+    -- dying of it: the once-a-game-minute walk notices, wounded or not
+    local keepHours = worldHours
+    H.expect(#died == 0, "nobody has died yet")
+    worldHours = (c.inf.at + 47 * 60) / 60
+    HN.Needs.minuteHook(c, Hl.now())
+    H.expect(#died == 0 and not c.dead, "an hour before the end: alive")
+    worldHours = (c.inf.at + 48 * 60 + 1) / 60
+    HN.Needs.minuteHook(c, Hl.now())
+    H.expect(#died == 1 and died[1] == "of the zombie infection" and c.dead == true, "at the end they die of the zombie infection")
+    HN.Needs.minuteHook(c, Hl.now())
+    H.expect(#died == 1, "once")
+    worldHours = keepHours
+    lore.Mortality = 1
+    local d1 = person()
+    Hl.infect(d1, Hl.now(), nil, "a zombie")
+    H.expect(#died == 2 and d1.dead == true, "Mortality at once: dead the moment they are infected")
+    lore.Mortality = 5
+    -- who gets up
+    local e1, e2 = person(), person()
+    Hl.infect(e1, T0, fixed(0))
+    H.expect(Hl.rises(e1) == true and Hl.rises(e2) == false, "the infected get up after death; the others do not")
+    lore.Transmission = 3; H.expect(Hl.rises(e2) == true, "Transmission everyone is infected: everybody gets up")
+    lore.Transmission = 4; H.expect(Hl.rises(e1) == false, "Transmission none: nobody")
+    lore.Transmission = 1
+    Hl.onZero = realZero
+    -- a zombie's bite infects (the real thing, on a body)
+    local function newBody(x)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z = x, 10320, 0
+        rec.born = 7
+        HN.Store.add(rec)
+        local body = RT.buildBody(rec, true)
+        seconds(2)
+        local sb = st(body)
+        sb.x, sb.y, sb.fwd = x + 0.5, 10320.5, { 0, 1 }
+        rec.goalX = nil
+        return rec, body, sb, RT.walkState(rec.id)
+    end
+    local rec, body, sb, stt = newBody(10324)
+    local who = HN.Store.fullName(rec)
+    local realReact, realLevel = F.react, HN.Skills.level
+    F.react = function() return false end
+    HN.Skills.level = function() return 0 end
+    local seq, at = {}, 0
+    F.roll = function() at = at + 1; return ((seq[at] or 0) + 0.5) / 100 end
+    local z = createZombie(10324.5, 10321.2, 0)
+    local sz = st(z)
+    sz.fwd, sz.target = { 0, -1 }, body
+    HN.Flee.scan()
+    local function biteNow(list)
+        F.resetBites()
+        seq, at = list, 0
+        H.clear()
+        F.bitten(body, rec, stt, HN.now())
+        seq, at = list, 0
+        sz.vars.HNBiteHit = true
+        ticks(1)
+        return F.lastBite
+    end
+    --    beat off? 99 no | wound 50 | cut? 10 | bite? 10 | part 50, 25 = left forearm | clothes 0 | damage 1, 1 | infected? 7 no
+    local lb = biteNow({ 99, 50, 10, 10, 50, 25, 0, 1, 1, 7 })
+    H.expect(lb.what == "wound" and lb.kind == "sc" and rec.inf == nil and lb.infected == nil, "a scratch from a zombie, the infection roll at 7: not infected")
+    lb = biteNow({ 99, 50, 10, 10, 50, 25, 0, 1, 1, 6, 50 })
+    H.expect(lb.what == "wound" and rec.inf ~= nil and rec.inf.c == "a zombie" and lb.infected == true and math.abs(rec.inf.d - 60.12) < 0.001, "the roll at 6: infected (and how long: half way between 2 and 3 days)")
+    rec.inf = nil
+    lb = biteNow({ 99, 50, 10, 90, 50, 0, 0, 1, 1, 0 })
+    H.expect(lb.kind == "bi" and rec.inf ~= nil, "a bite: infected, no roll for it (the next number is the time they have)")
+    rec.inf = nil
+    F.biteTest = rec.id
+    lb = biteNow({ 99, 50, 10, 90, 50, 0, 0, 1, 1, 0 })
+    H.expect(lb.kind == "bi" and rec.inf == nil, "the Bite test's own zombie does not infect (their health is put back after it)")
+    F.biteTest = nil
+    lore.Mortality = 1
+    H.clear()
+    lb = biteNow({ 99, 50, 10, 90, 50, 0, 0, 1, 1, 0 })
+    H.expect(HN.Store.get(rec.id) == nil and H.logged(who .. " dies of the zombie infection") and lb.what == "wound", "Mortality at once: the bite kills them there and then")
+    lore.Mortality = 5
+    z:removeFromSquare()
+    F.resetBites()
+    F.react, HN.Skills.level = realReact, realLevel
+    F.roll = function() return ZombRand(10000) / 10000 end
+    -- the corpse that gets up
+    H.expect(#RT.rising == 1 and RT.rising[1].skin == rec.skin and RT.rising[1].x == 10324.5, "they were infected: their corpse is watched for, where they fell")
+    H.clear()
+    local far = makeCorpse(10340.5, 10320.5, 0, rec.skin)
+    fire("OnDeadBodySpawn", far.obj)
+    H.expect(far.later == 0 and #RT.rising == 1, "a corpse somewhere else is not theirs")
+    local up = makeCorpse(10324.5, 10320.5, 1, rec.skin)
+    fire("OnDeadBodySpawn", up.obj)
+    H.expect(up.later == 0, "nor one on another floor")
+    local zed = makeCorpse(10325.0, 10320.5, 0, "M_ZedBody01_level1")
+    fire("OnDeadBodySpawn", zed.obj)
+    H.expect(zed.later == 0 and #RT.rising == 1 and H.logged("a corpse near where " .. who .. " died does not look like them"),
+        "a zombie's corpse beside them is not theirs (it has a zombie's skin), and the console says so")
+    local mine = makeCorpse(10325.2, 10320.9, 0, rec.skin)
+    fire("OnDeadBodySpawn", mine.obj)
+    H.expect(mine.later == 1 and mine.now == 0 and #RT.rising == 0 and H.logged(who .. "'s body will get up in about 30 game minutes"),
+        "their own corpse: set to rise after the world's Reanimate time, by the game's own call")
+    local again = makeCorpse(10325.2, 10320.9, 0, rec.skin)
+    fire("OnDeadBodySpawn", again.obj)
+    H.expect(again.later == 0, "one corpse per death")
+    -- not infected: no rising; everyone-infected: rising; too late: not theirs
+    local rec2, body2 = newBody(10326)
+    Hl.setPartHealth(rec2, 10, 0); Hl.setPartHealth(rec2, 9, 0)
+    Hl.checkDeath(rec2)
+    H.expect(HN.Store.get(rec2.id) == nil and #RT.rising == 0, "someone who dies of wounds with no infection is not watched for")
+    lore.Transmission = 3
+    local rec3 = newBody(10326)
+    Hl.setPartHealth(rec3, 10, 0); Hl.setPartHealth(rec3, 9, 0)
+    Hl.checkDeath(rec3)
+    H.expect(#RT.rising == 1, "Transmission everyone is infected: they are")
+    lore.Transmission = 1
+    seconds(RT.RISE_WAIT_MS / 1000 + 1)
+    local late = makeCorpse(10326.5, 10320.5, 0, rec3.skin)
+    fire("OnDeadBodySpawn", late.obj)
+    H.expect(late.later == 0 and #RT.rising == 0, "a corpse that appears a minute later is not theirs")
+    -- far away (no body): they are only gone
+    local rec4 = { id = HN.Store.newId(), first = "Far", last = "Away", x = 500, y = 500, z = 0 }
+    HN.Store.add(rec4)
+    Hl.infect(rec4, Hl.now() - 100 * 60, fixed(0))
+    Hl.checkDeath(rec4)
+    H.expect(HN.Store.get(rec4.id) == nil and #RT.rising == 0, "far away there is no corpse: the person is gone, nothing is watched for")
+    H.expect(not HN.disabled["rt.corpse"] and not HN.disabled["rt.die"] and not HN.disabled["health.onZero"], "nothing failed along the way")
+    -- the one-press Turn test
+    H.clear()
+    playerInvisible = false
+    RT.turnTest(H.player)
+    H.expect(H.logged("Turn test NOT RUN: turn Invisible on first"), "not invisible: not run, and says why")
+    playerInvisible = true
+    lore.Transmission = 4
+    H.clear()
+    RT.turnTest(H.player)
+    H.expect(H.logged("Turn test NOT RUN: this world has no infection"), "a world with no infection: not run")
+    lore.Transmission = 1
+    local people = HN.Store.count()
+    H.clear()
+    RT.turnTest(H.player)
+    H.expect(H.logged("TURN TEST: made ") and H.logged(" dies of the zombie infection") and HN.Store.count() == people and #RT.rising == 1,
+        "a new survivor is made, infected, and dies of it; nobody else is touched")
+    local e = RT.rising[1]
+    seconds(3)
+    local tc = makeCorpse(e.x, e.y, e.z, e.skin)
+    fire("OnDeadBodySpawn", tc.obj)
+    H.expect(tc.now == 1 and tc.later == 0, "the test's corpse is told to get up at once")
+    seconds(2)
+    H.expect(H.logged("TURN TEST: the corpse was found") and not H.logged("TURN TEST PASS"), "found; no zombie yet, so no answer yet")
+    local risen = createZombie(e.x, e.y, e.z)
+    st(risen).outfit = e.outfitId
+    seconds(2)
+    H.expect(H.logged("TURN TEST PASS: " .. e.name .. " died of the infection and got up as a zombie in their own clothes") and st(risen).inWorld == false,
+        "a zombie in their clothes stood up where they fell: PASS, and it is removed")
+    -- nothing gets up: FAIL, and it says which step
+    seconds(2)
+    H.clear()
+    RT.turnTest(H.player)
+    seconds(RT.TURN_S + 2)
+    H.expect(H.logged("TURN TEST FAIL: .* died, but no corpse of theirs was found in 45 s"), "no corpse of theirs: FAIL, and it says so")
+    H.clear()
+    RT.turnTest(H.player)
+    e = RT.rising[#RT.rising]
+    fire("OnDeadBodySpawn", makeCorpse(e.x, e.y, e.z, e.skin).obj)
+    seconds(RT.TURN_S + 2)
+    H.expect(H.logged("TURN TEST FAIL: the corpse was told to get up, but no zombie in their clothes stood up"), "a corpse but nothing got up: FAIL, and it says so")
+    H.expect(RT.riseNow == nil and not HN.disabled["rt.timer"] and not HN.disabled["rt.turnLook"], "the test lets go; nothing failed along the way")
+    playerInvisible = false
+    lore.Transmission, lore.Mortality = keepT, keepM
+    HN.Traits.has = realHas
+    HN.removeAll()
+end
+local ok68, err68 = pcall(section68)
+H.expect(ok68, "section 68 ran to the end (" .. tostring(err68) .. ")")
+end)()
+
 H.done()
