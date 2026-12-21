@@ -189,6 +189,7 @@ local function forWord(goal) return goal.forWord or goal.word end
 -- A reflex has them: the goal waits.
 function Goals.busy(st)
     return st.fleeing == true or st.shelter ~= nil or st.hAway ~= nil or st.hWaitAt ~= nil
+        or st.down ~= nil -- (v0.1.120: lying where they fell)
 end
 
 -- A zombie they know of within Goals.DANGER_R tiles.

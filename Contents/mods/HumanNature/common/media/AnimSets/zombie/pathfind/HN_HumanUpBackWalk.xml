@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.120, HN_Bump.lua): getting up from their back (the player's getup/onback.xml).
+     Plays while the body has HumanNature and HNUpBack set (walking state). Condition priority 40
+     puts it above every other rule of ours. -->
+<animNode>
+	<m_Name>HN_HumanUpBackWalk</m_Name>
+	<m_AnimName>Bob_GetUp_Back</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>40</m_ConditionPriority>
+	<m_Conditions x_name="aa91e23c-7916-48e5-92a8-4bb3077e0f0f">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="7ebaba5f-b34e-4caa-b602-01aa8e673971">
+		<m_Name>HNUpBack</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+</animNode>

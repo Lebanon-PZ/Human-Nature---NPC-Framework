@@ -100,6 +100,7 @@ local Breath = require "HumanNature/HN_Breath"
 local Voice = require "HumanNature/HN_Voice"
 local Paper = require "HumanNature/HN_Paper" -- (v0.1.107: far survivors on paper)
 local Block = require "HumanNature/HN_Block" -- (v0.1.119: standing survivors block you)
+local Bump = require "HumanNature/HN_Bump" -- (v0.1.120: running into people and walls)
 local Sched = require "HumanNature/HN_Sched"
 local Places = require "HumanNature/HN_Places"
 local Goals = require "HumanNature/HN_Goals"
@@ -132,6 +133,8 @@ Sound.bodies = RT.bodies  -- (the noise listener tells our bodies from real zomb
 Paper.bodies = RT.bodies  -- (v0.1.107: a survivor with a body lives in the world, not on paper)
 Block.bodies = RT.bodies  -- (v0.1.119: standing survivors block you like a wall)
 Block.states = function(id) return RT.walkState(id) end
+Bump.bodies = RT.bodies
+Bump.states = function(id) return RT.walkState(id) end
 RT.walk = {}              -- record id -> walk state (this session only)
 RT.tempBodies = {}        -- test bodies (HN_Tests): body -> true; the sweep skips them
 RT.builtAt = {}           -- record id -> ms the current body was built
@@ -677,6 +680,9 @@ Sched:onClock("hour", "paper.hour", function(id) Paper.onHour(id) end, true)
 -- cost). If the scheduler itself breaks (not a job: jobs are guarded one by one),
 -- the hook is taken off with one line.
 local function onTick()
+    -- (v0.1.120) runners bumping into people and walls: must be every frame to catch the
+    -- touch; next to nothing when nobody runs (see HN_Bump.lua)
+    HN.tryOnce("bump.tick", Bump.onTick)
     local ok, err = pcall(Sched.frame, Sched)
     if not ok then
         HN.disabled["rt.brain"] = true
@@ -740,6 +746,7 @@ local function onGameStart()
     Needs.reset()
     Goals.reset()
     Block.reset()
+    Bump.reset()
     HN.tryOnce("skills.readList", Skills.readList)
     HN.tryOnce("traits.readLists", Traits.readLists)
     -- survivors made before v0.1.58 have no profession yet: made once, now

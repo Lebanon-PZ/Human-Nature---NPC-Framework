@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.120, HN_Bump.lua): lying on their back after a fall (the player's onground/default.xml).
+     Plays while the body has HumanNature and HNDownBack set (standing state). Condition priority 40
+     puts it above every other rule of ours. -->
+<animNode>
+	<m_Name>HN_HumanDownBack</m_Name>
+	<m_AnimName>Zombie_Idle_FloorOnBack</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>40</m_ConditionPriority>
+	<m_Conditions x_name="4aa7a684-9d34-4417-8631-1c6067aa7199">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="e0a6094a-ad1e-43fc-8392-01bec0898af9">
+		<m_Name>HNDownBack</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+</animNode>

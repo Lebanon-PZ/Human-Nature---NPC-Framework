@@ -3156,3 +3156,37 @@ end
 **Room for later.** `Block.hook` is empty for now. Later, a survivor who likes you can answer "let them by", and one who doesn't can keep blocking.
 
 **Try it.** Walk straight into a survivor who's standing still: you stop. Walk at them at an angle: you slide past. Give them an order and walk into them while they walk: the game's own pushing, as before.
+
+## 125. Shoulder checks and trips (v0.1.120)
+
+**Your rules.** Running into someone means a shoulder check with a chance to trip, more when sprinting, "just like vanilla". Survivors sprinting into things fall, "just like a player does".
+
+**Reading the game's rule.** I read the bump code in the game jar, line by line. When a player runs into anyone:
+- `n = 10 - 3 × (bumps in a row) + Fitness + Strength - 2 × drunk`
+- Clumsy −5, Graceful +5, Very Underweight or Obese −8, Underweight or Overweight −4, and back pain lowers it
+- `n` is kept between 1 and 80
+- Sprinting: always a fall. Jogging: a fall when a roll of 0 to n−1 comes up 0.
+- Otherwise a shoulder check, left or right.
+
+A player sprinting head-on into a wall always falls ("Bob_SprintIntoWall"). Jogging into one only stops you.
+
+```lua
+function Bump.falls(rec, bumps, sprinting, roll)
+    if sprinting then return true end
+    local n = Bump.chanceN(rec, bumps)
+    return (roll or ZombRand)(n) == 0
+end
+```
+
+**The `roll` trick.** In the game, `roll` is left out and `ZombRand` does the rolling. In the tests we hand it a function that always returns 0, or always 3, so we can check both answers without luck. That's how you test something random.
+
+**Where each part lives.**
+- You running into a survivor: my wall from 124 now lets a running player get close enough to touch, so the game's own bump runs for you, rule for rule. The survivor you hit gets shouldered too.
+- Survivor into survivor: the same sum, with the runner's own Fitness, Strength and traits.
+- A fall has three steps: the fall, lying there, getting up, each with the player's own move. While down they can't walk: an order or a reason to flee is kept and carried out once they're up.
+
+**One per-frame hook.** A test reminded me the mod has a rule: only one thing runs every frame (the scheduler). So the bump check rides on that same hook instead of adding its own. When nobody is running it costs next to nothing, because body paces are kept in a plain Lua table that we read without asking the game.
+
+**Still open.** Your line "npcs dont collide with zombies": I've left survivors and zombies as they are until you say whether that's a rule or something you saw.
+
+**Try it.** Sprint into a standing survivor: you go down, as with a zombie. Jog into one: usually a shoulder check. Spawn two survivors and make one flee through the other, and watch the console for "shoulders past" or "trips".

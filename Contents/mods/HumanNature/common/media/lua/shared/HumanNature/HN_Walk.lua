@@ -284,7 +284,11 @@ end
 -- (v0.1.114) Walk.wakeHook (set by the goals): someone asleep who is given any walk
 -- (fleeing, stepping aside, an order) gets up off the bed first. One compare otherwise.
 Walk.wakeHook = nil
+-- (v0.1.120) Walk.downHook (set by HN_Bump): someone lying where they fell keeps the
+-- walk for when they are up. One compare otherwise.
+Walk.downHook = nil
 function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
+    if st.down ~= nil and Walk.downHook ~= nil and HN.tryOnce("walk.down", Walk.downHook, body, rec, st, x, y, z, viaX, viaY) == true then return end
     if st.asleep and Walk.wakeHook ~= nil then HN.tryOnce("walk.wake", Walk.wakeHook, body, rec, st) end
     cancelSmash(body, st)
     Walk.setGoal(rec, x, y, z, viaX, viaY)

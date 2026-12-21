@@ -323,9 +323,15 @@ local function makeZombie(x, y, z)
             return (dx * f[1] + dy * f[2]) / len
         end,
         CanSee = function() bump("CanSee"); return not sightBlocked end,
+        -- (v0.1.120) the game's collision flags for this frame, and the facing direction
+        isCollidedThisFrame = function() return s.hitThisFrame == true end,
+        isCollidedN = function() return s.hitN == true end, isCollidedS = function() return s.hitS == true end,
+        isCollidedE = function() return s.hitE == true end, isCollidedW = function() return s.hitW == true end,
+        getDir = function() return s.dir or "S" end,
         getPathFindBehavior2 = function()
             bump("getPathFindBehavior2")
             return H.java("PathFindBehavior2", {
+                cancel = function() bump("pathCancel"); s.path, s.tgt = nil, nil end, -- (v0.1.120)
                 getTargetX = function() return s.tgt and s.tgt[1] or s.x end,
                 getTargetY = function() return s.tgt and s.tgt[2] or s.y end,
                 getPathLength = function() if s.tgt then return math.sqrt((s.x - s.tgt[1]) ^ 2 + (s.y - s.tgt[2]) ^ 2) end return 0 end,
@@ -602,6 +608,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Goals"] = nil
     package.loaded["HumanNature/HN_Paper"] = nil -- (v0.1.107: life on paper)
     package.loaded["HumanNature/HN_Block"] = nil -- (v0.1.119: standing survivors block you)
+    package.loaded["HumanNature/HN_Bump"] = nil -- (v0.1.120: running into people and walls)
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     fire("OnInitGlobalModData", false)
@@ -2706,6 +2713,24 @@ do
         and n == 2 and string.find(t, "<m_Name>HumanNature</m_Name>", 1, true) ~= nil
         and string.find(t, "<m_Name>HNSleep</m_Name>", 1, true) ~= nil,
         "sleep rule idle/HN_HumanSleep.xml: Bob_Asleep, priority 30, HumanNature + HNSleep")
+end
+-- (v0.1.120) bumps, falls and getting up: the player's moves, priority 40, standing and walking
+for _, w in ipairs({ { "BumpL", "Bob_Run_BumpL", "HNBumpL" }, { "BumpR", "Bob_Run_BumpR", "HNBumpR" },
+        { "Trip", "Bob_RunStumble", "HNTrip" }, { "Wall", "Bob_SprintIntoWall", "HNWall" },
+        { "DownFront", "Zombie_Idle_FloorOnFront", "HNDownFront" }, { "DownBack", "Zombie_Idle_FloorOnBack", "HNDownBack" },
+        { "UpFront", "Bob_GetUp_Front", "HNUpFront" }, { "UpBack", "Bob_GetUp_Back", "HNUpBack" } }) do
+    for _, f in ipairs({ "idle/HN_Human" .. w[1] .. ".xml", "pathfind/HN_Human" .. w[1] .. "Walk.xml" }) do
+        local h = io.open(AS .. f, "r")
+        local t = h and h:read("*a") or ""
+        if h then h:close() end
+        local n = 0
+        for _ in string.gmatch(t, "<m_Conditions") do n = n + 1 end
+        H.expect(string.find(t, "<m_AnimName>" .. w[2] .. "</m_AnimName>", 1, true) ~= nil
+            and string.find(t, "<m_ConditionPriority>40</m_ConditionPriority>", 1, true) ~= nil
+            and n == 2 and string.find(t, "<m_Name>" .. w[3] .. "</m_Name>", 1, true) ~= nil
+            and string.find(t, "<m_EventName>OnFloor", 1, true) == nil,
+            "bump rule " .. f .. ": " .. w[2] .. ", priority 40, HumanNature + " .. w[3])
+    end
 end
 -- climb rules must hand the state its finish flag, and must never fire OnFloor (zombie flop)
 for _, f in ipairs({ "climbfence/HN_HumanClimbFenceStart.xml", "climbfence/HN_HumanClimbFenceEnd.xml",
@@ -11804,6 +11829,8 @@ local function section57()
         getX = function() return me.x end, getY = function() return me.y end, getZ = function() return 0 end,
         setX = function(_, v) me.x = v end, setY = function(_, v) me.y = v end,
         getVehicle = function() return me.veh end, getPlayerNum = function() return 0 end,
+        IsRunning = function() return me.run == true end, isSprinting = function() return me.sprint == true end,
+        getBumpedChr = function() return me.bumped end, getLastBump = function() return me.bumpAt or 0 end,
     })
     local function step(x, y)
         me.x, me.y = x, y
@@ -11860,6 +11887,163 @@ local function section57()
 end
 local ok57, err57 = pcall(section57)
 H.expect(ok57, "section 57 ran to the end (" .. tostring(err57) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 58. Running into people and walls (v0.1.120, Joe: "when either the npc or pc is
+-- running, and bumps into the npc or another npc, they shoulder check, and theres a
+-- chance to trip ... npcs should also, when sprinting, collide with objects").
+---------------------------------------------------------------------------
+;(function()
+local function section58()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(9620.5, 9620.5)
+    HN = startSession()
+    local Bp, Bd, B = HN.Bump, HN.Body, HN.Block
+    H.expect(Bp ~= nil and Bp.bodies ~= nil and HN.Walk.downHook ~= nil, "the bump module is loaded")
+    if Bp == nil then return end
+    -- the game's numbers, on a person with Fitness and Strength 5
+    local realLevel, realHas = HN.Skills.level, HN.Traits.has
+    HN.Skills.level = function(r, id) return (r.testSk or {})[id] or 0 end
+    HN.Traits.has = function(r, id) return (r.testTr or {})[id] == true end
+    local p5 = { id = "p5", testSk = { Fitness = 5, Strength = 5 }, testTr = {} }
+    local n1 = Bp.chanceN(p5, 1)
+    p5.testTr["base:clumsy"] = true
+    local n2 = Bp.chanceN(p5, 1)
+    p5.testTr = { ["base:graceful"] = true }
+    local n3 = Bp.chanceN(p5, 2)
+    local weak = { id = "w", testSk = {}, testTr = { ["base:obese"] = true, ["base:clumsy"] = true } }
+    local n4 = Bp.chanceN(weak, 3)
+    local strong = { id = "s", testSk = { Fitness = 10, Strength = 10 }, testTr = { ["base:graceful"] = true } }
+    H.expect(n1 == 17 and n2 == 12 and n3 == 19 and n4 == 1 and Bp.chanceN(strong, 1) == 32,
+        "the game's sum: 10 - 3 per bump in a row + Fitness + Strength, traits, 1 to 80 (" ..
+        n1 .. ", " .. n2 .. ", " .. n3 .. ", " .. n4 .. ")")
+    H.expect(Bp.falls(p5, 1, true, function() return 5 end) == true, "sprinting into someone: always a fall (the game's rule)")
+    H.expect(Bp.falls(p5, 1, false, function() return 0 end) == true and Bp.falls(p5, 1, false, function() return 3 end) == false,
+        "jogging: a fall on a 1-in-n roll")
+    HN.Skills.level, HN.Traits.has = realLevel, realHas
+
+    -- two survivors: A runs into B, who stands
+    local function person(x, y)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z = x, y, 0
+        rec.born = 7
+        HN.Store.add(rec)
+        local body = HN.RT.buildBody(rec, true)
+        return rec, body
+    end
+    local ra, ba = person(9600, 9600)
+    local rb, bb = person(9603, 9600)
+    seconds(2)
+    local sa, sb = HN.RT.walkState(ra.id), HN.RT.walkState(rb.id)
+    local wa, wb = HN.Store.fullName(ra), HN.Store.fullName(rb)
+    st(ba).x, st(ba).y = 9600.5, 9600.5
+    st(bb).x, st(bb).y = 9603.5, 9600.5
+    st(ba).fwd = { 1, 0 }
+    -- jogging, and the roll says no fall: a shoulder check
+    local realRand = ZombRand
+    ZombRand = function(n) return n - 1 end
+    HN.walkTo(9610, 9600, 0)
+    -- (walkTo moves the nearest; make sure it is A, then jog)
+    ra.goalX, ra.goalY, ra.goalZ = 9610, 9600, 0
+    rb.goalX = nil
+    Bd.setPace(ba, 1)
+    H.clear()
+    st(ba).x, st(ba).y = 9603.1, 9600.6
+    ticks(8)
+    H.expect(H.logged(wa .. " shoulders past " .. wb) and (st(ba).vars.HNBumpL == true or st(ba).vars.HNBumpR == true),
+        "jogging into someone standing: a shoulder check")
+    H.expect(H.logged(wb .. " is shouldered by " .. wa) and (st(bb).vars.HNBumpL == true or st(bb).vars.HNBumpR == true),
+        "and the one standing is shouldered too")
+    H.clear()
+    ticks(8)
+    H.expect(not H.logged("shoulders past"), "not again straight away (the game's 1.5 s between bumps)")
+    st(ba).x, st(ba).y = 9596.5, 9600.5 -- (past each other)
+    seconds(2)
+    H.expect(st(ba).vars.HNBumpL ~= true and st(ba).vars.HNBumpR ~= true, "the shoulder check is over after a moment")
+    -- sprinting: always a fall, then down, then up, then on with the walk
+    sa.bumpAt = nil
+    Bd.setPace(ba, 2)
+    st(ba).x, st(ba).y = 9603.2, 9600.5
+    ra.goalX, ra.goalY, ra.goalZ = 9610, 9600, 0
+    H.clear()
+    ticks(8)
+    H.expect(H.logged(wa .. " runs into " .. wb .. " sprinting and trips") and sa.down ~= nil and st(ba).vars.HNTrip == true
+        and ra.goalX == nil, "sprinting into someone: they trip and fall, and stop")
+    H.expect(HN.Goals.busy(sa), "while down, the goals wait")
+    HN.Walk.go(ba, ra, sa, 9590, 9600, 0, nil, nil, "test")
+    H.expect(ra.goalX == nil and sa.down.order ~= nil, "a walk given while down is kept for later")
+    st(bb).x, st(bb).y = 9650.5, 9650.5 -- (B walks off)
+    seconds(Bp.FALL_MS / 1000 + 0.5)
+    H.expect(st(ba).vars.HNDownFront == true and st(ba).vars.HNTrip ~= true, "then they lie there")
+    seconds(Bp.DOWN_MS / 1000 + 0.5)
+    H.expect(st(ba).vars.HNUpFront == true, "then get up")
+    seconds(Bp.UP_MS / 1000 + 0.5)
+    H.expect(H.logged(wa .. " gets up") and sa.down == nil and st(ba).vars.HNUpFront ~= true and ra.goalX == 9590,
+        "and carry on: the walk given while they were down")
+    ZombRand = realRand
+    -- sprinting head-on into a wall: a fall onto their back (not a fence they climb)
+    Bd.setPace(ba, 2)
+    st(bb).x, st(bb).y = 9650.5, 9650.5
+    ra.goalX, ra.goalY, ra.goalZ = 9600, 9590, 0
+    st(ba).dir, st(ba).hitThisFrame, st(ba).hitN = "N", true, true
+    st(ba).state = "ClimbOverFenceState"
+    H.clear()
+    ticks(2)
+    H.expect(not H.logged("sprints into a wall"), "climbing a fence at a sprint is not running into a wall")
+    st(ba).state = nil
+    ticks(2)
+    H.expect(H.logged(wa .. " sprints into a wall and falls") and st(ba).vars.HNWall == true, "sprinting head-on into a wall: they fall")
+    st(ba).hitThisFrame, st(ba).hitN = false, false
+    seconds((Bp.FALL_MS + Bp.DOWN_MS + Bp.UP_MS) / 1000 + 2)
+    H.expect(st(ba).vars.HNDownBack ~= true and sa.down == nil, "onto their back, then up again")
+    -- jogging into a wall: only stops them (the game's rule)
+    Bd.setPace(ba, 1)
+    ra.goalX, ra.goalY, ra.goalZ = 9600, 9590, 0
+    st(ba).hitThisFrame, st(ba).hitN = true, true
+    H.clear()
+    ticks(4)
+    H.expect(not H.logged("into a wall"), "jogging into a wall: no fall")
+    st(ba).hitThisFrame, st(ba).hitN = false, false
+    Bd.setPace(ba, 0)
+    ra.goalX = nil
+
+    -- you, running into a standing survivor: close enough to touch, and they are shouldered
+    st(ba).x, st(ba).y = 9640.5, 9640.5 -- (A out of the way)
+    st(bb).x, st(bb).y = 9603.5, 9600.5
+    rb.goalX = nil
+    local me = { x = 9601.5, y = 9600.5, run = true }
+    local P = H.java("IsoPlayer", {
+        getX = function() return me.x end, getY = function() return me.y end, getZ = function() return 0 end,
+        setX = function(_, v) me.x = v end, setY = function(_, v) me.y = v end,
+        getVehicle = function() return nil end, getPlayerNum = function() return 0 end,
+        IsRunning = function() return me.run == true end, isSprinting = function() return false end,
+        getBumpedChr = function() return me.bumped end, getLastBump = function() return me.bumpAt or 0 end,
+    })
+    local function step(x, y) me.x, me.y = x, y; B.onPlayerUpdate(P); return me.x, me.y end
+    B.reset()
+    step(9601.5, 9600.5)
+    step(9602.9, 9600.5)
+    local xr = step(9603.05, 9600.5)
+    H.expect(math.abs(xr - 9603.05) < 0.001, "running: you get close enough to touch (the game's own bump can happen)")
+    H.clear()
+    me.bumped, me.bumpAt = bb, 12345
+    step(9603.05, 9600.5)
+    H.expect(H.logged(wb .. " is shouldered by you"), "the game bumps you into them: they are shouldered")
+    H.clear()
+    step(9603.05, 9600.5)
+    H.expect(not H.logged("is shouldered by you"), "(once per bump)")
+    me.run = false
+    step(9602.0, 9600.5)
+    local xw = step(9603.1, 9600.5)
+    H.expect(xw < 9603.0, "walking: the wall again")
+    H.expect(not H.logged("bump.tick failed") and not H.logged("block.bump failed"), "nothing failed")
+    HN.removeAll()
+end
+local ok58, err58 = pcall(section58)
+H.expect(ok58, "section 58 ran to the end (" .. tostring(err58) .. ")")
 end)()
 
 H.done()

@@ -1,0 +1,283 @@
+-- Human Nature: running into people and walls (v0.1.120).
+--
+-- Joe (2026-12-20): "when either the npc or pc is running, and bumps into the npc or
+-- another npc, they shoulder check, and theres a chance to trip, depending on
+-- jog/sprint. just like vanilla game logic when referring to the player running into
+-- zombies. npcs should also, when sprinting, collide with objects if they dont stop
+-- running in time, potentially falling, just like a player does".
+--
+-- The game's own rules, read from the 42.23 jar:
+--  * A player running into a character (IsoMovingObject.separate): only while
+--    running (WalkSpeed over 0.2, running half a second), not within 1.5 s of the
+--    last bump unless sprinting. bumpNbr goes up by one; n = 10 - 3 x bumpNbr +
+--    Fitness + Strength - 2 x Drunk; Clumsy -5, Graceful +5, Very Underweight -8,
+--    Underweight -4, Obese -8, Overweight -4; lower back pain over 20 takes
+--    (pain - 20) / 20 more; n is kept between 1 and 80. They fall when sprinting, or
+--    on Rand.Next(n) == 0; otherwise a shoulder check, left or right by which side
+--    the other is on (getBumpedType). The player's moves: Bob_Run_BumpL / R,
+--    Bob_RunStumble (with the FallLight sound), then the floor and Bob_GetUp_Front.
+--  * A player sprinting head-on into a wall (IsoMovingObject.checkHitWall: collided
+--    on the side they face, not something they vault): always the "collide" state,
+--    Bob_SprintIntoWall, on their back, then Bob_GetUp_Back. Jogging into a wall
+--    only stops you.
+--
+-- What we do with them:
+--  * You running into a standing survivor: HN_Block lets you close enough to touch
+--    (Block.R_RUN), so the game's own bump runs for you, rule for rule. The survivor
+--    you hit is shouldered too (Bump.hit).
+--  * A survivor jogging or sprinting into another survivor: the same rule with the
+--    runner's own Fitness, Strength and traits (no drink or pain yet: 0). The one
+--    hit is shouldered; if both were running, both roll.
+--  * A survivor sprinting head-on into a wall: the same as a player.
+--  * Down: they lie a moment and get up (Bump.DOWN_MS, Bump.UP_MS). While down
+--    they can't walk: an order or a flight given meanwhile is kept and carried out
+--    when they are up (Walk.downHook); the goals wait (Goals.busy).
+--  * Survivors and zombies: left as the game has it (Joe's call pending).
+--
+-- Animations: our rule files (idle and pathfind) on the HNBumpL, HNBumpR, HNTrip,
+-- HNWall, HNDownFront, HNDownBack, HNUpFront and HNUpBack variables, priority 40,
+-- the player's own moves.
+--
+-- Call rate: every frame (from the mod's one OnTick hook, in HN_Runtime), but it does
+-- next to nothing unless a survivor is running,
+-- shouldering or down. Running survivors (Body.paces, plain Lua) are checked against
+-- the other bodies every Bump.EVERY frames (2 position reads per body pair on the
+-- same floor), and a sprinting one against walls every frame (5 game reads). A
+-- survivor down or shouldering: one clock compare a frame.
+
+local HN = require "HumanNature/HN_Core"
+local Store = require "HumanNature/HN_Store"
+local Body = require "HumanNature/HN_Body"
+local Skills = require "HumanNature/HN_Skills"
+local Traits = require "HumanNature/HN_Traits"
+local Walk = require "HumanNature/HN_Walk"
+
+local Bump = {}
+HN.Bump = Bump
+
+Bump.EVERY = 4          -- frames between checks of running survivors against others
+Bump.R = 0.5            -- two bodies this close (middle to middle, tiles) touch
+Bump.REPEAT_MS = 1500   -- the game's 1.5 s between bumps (not when sprinting)
+Bump.CHAIN_MS = 3000    -- bumps closer together than this count up (bumpNbr)
+Bump.SHOULDER_MS = 800  -- a shoulder check lasts this long (game time)
+Bump.FALL_MS = 1200     -- the fall itself
+Bump.DOWN_MS = 2000     -- lying there
+Bump.UP_MS = 1600       -- getting up
+Bump.bodies = nil       -- id -> body (set by HN_Runtime)
+Bump.states = nil       -- fn(id) -> walk state (set by HN_Runtime)
+Bump.on = true
+
+local VARS = { "HNBumpL", "HNBumpR", "HNTrip", "HNWall", "HNDownFront", "HNDownBack", "HNUpFront", "HNUpBack" }
+local busy = {}         -- id -> true while shouldering or down (so OnTick has work)
+local frame = 0
+
+function Bump.reset()
+    busy, frame = {}, 0
+end
+
+local function name(rec) return Store.fullName(rec) end
+
+-- The game's n (see the header): 1 to 80. bumps = this bump's number in a row.
+function Bump.chanceN(rec, bumps)
+    local n = 10 - bumps * 3 + (Skills.level(rec, "Fitness") or 0) + (Skills.level(rec, "Strength") or 0)
+    if Traits.has(rec, "base:clumsy") then n = n - 5 end
+    if Traits.has(rec, "base:graceful") then n = n + 5 end
+    if Traits.has(rec, "base:veryunderweight") then n = n - 8 end
+    if Traits.has(rec, "base:underweight") then n = n - 4 end
+    if Traits.has(rec, "base:obese") then n = n - 8 end
+    if Traits.has(rec, "base:overweight") then n = n - 4 end
+    if n > 80 then n = 80 end
+    if n < 1 then n = 1 end
+    return n
+end
+
+-- Do they fall? Sprinting: always (the game's rule). roll(n) = a whole number 0..n-1.
+function Bump.falls(rec, bumps, sprinting, roll)
+    if sprinting then return true end
+    local n = Bump.chanceN(rec, bumps)
+    return (roll or ZombRand)(n) == 0
+end
+
+local function setOnly(body, var)
+    for i = 1, #VARS do body:setVariable(VARS[i], VARS[i] == var) end
+end
+
+-- Stop where they are (the walk is kept to carry on later).
+local function halt(body, rec, st)
+    local d = st.down
+    if d ~= nil and d.goal == nil and rec.goalX ~= nil then
+        d.goal = { rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY }
+    end
+    rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+    HN.tryOnce("bump.halt", function()
+        body:getPathFindBehavior2():cancel()
+        body:setVariable("bPathfind", false)
+        body:setMoving(false)
+    end)
+end
+
+-- Down: how = "trip" (onto their front) or "wall" (onto their back).
+function Bump.fall(body, rec, st, how, why)
+    if st.down ~= nil then return end
+    st.down = { phase = "fall", at = HN.now(), how = how }
+    st.shoulder = nil
+    halt(body, rec, st)
+    if how == "wall" then setOnly(body, "HNWall") else setOnly(body, "HNTrip") end
+    busy[rec.id] = true
+    HN.log(name(rec) .. " " .. why)
+end
+
+-- A shoulder check: side = "left" or "right".
+function Bump.shoulder(body, rec, st, side)
+    if st.down ~= nil then return end
+    st.shoulder = HN.now() + Bump.SHOULDER_MS
+    if side == "left" then setOnly(body, "HNBumpL") else setOnly(body, "HNBumpR") end
+    busy[rec.id] = true
+end
+
+-- Which side of them the other is on (the game's getBumpedType, by facing).
+function Bump.side(body, ox, oy)
+    local x, y = body:getX(), body:getY()
+    local fx = body:getDotWithForwardDirection(x + 1, y)
+    local fy = body:getDotWithForwardDirection(x, y + 1)
+    local cross = fx * (oy - y) - fy * (ox - x)
+    if cross > 0 then return "right" end
+    return "left"
+end
+
+-- A runner (rec, body, st) hits someone at (ox, oy): count it, roll, and either fall
+-- or shoulder past. who = a few words for the console.
+function Bump.runInto(body, rec, st, ox, oy, sprinting, who, roll)
+    local now = HN.now()
+    if st.down ~= nil then return end
+    if not sprinting and st.bumpAt ~= nil and now - st.bumpAt < Bump.REPEAT_MS then return end
+    if st.bumpAt ~= nil and now - st.bumpAt < Bump.CHAIN_MS then st.bumps = (st.bumps or 0) + 1 else st.bumps = 1 end
+    st.bumpAt = now
+    if Bump.falls(rec, st.bumps, sprinting, roll) then
+        local pace = "jogging"
+        if sprinting then pace = "sprinting" end
+        Bump.fall(body, rec, st, "trip", "runs into " .. who .. " " .. pace .. " and trips")
+    else
+        Bump.shoulder(body, rec, st, Bump.side(body, ox, oy))
+        HN.log(name(rec) .. " shoulders past " .. who)
+    end
+end
+
+-- Someone ran into this survivor (who = a few words): shouldered aside.
+function Bump.hit(body, rec, st, ox, oy, who)
+    if st.down ~= nil or (st.shoulder ~= nil and HN.now() < st.shoulder) then return end
+    Bump.shoulder(body, rec, st, Bump.side(body, ox, oy))
+    HN.log(name(rec) .. " is shouldered by " .. who)
+end
+
+-- Head-on into a wall while sprinting (the game's checkHitWall)?
+local SIDE = { N = "isCollidedN", S = "isCollidedS", E = "isCollidedE", W = "isCollidedW" }
+function Bump.hitWall(body)
+    if not body:isCollidedThisFrame() then return false end
+    local state = tostring(body:getCurrentStateName())
+    if string.find(state, "Climb", 1, true) ~= nil then return false end -- (a fence or window they climb)
+    local m = SIDE[tostring(body:getDir())]
+    return m ~= nil and body[m](body) == true
+end
+
+-- Carry on after getting up: the walk they were on, or the one given while down.
+local function upAgain(body, rec, st)
+    local d = st.down
+    st.down = nil
+    setOnly(body, nil)
+    local g = d ~= nil and (d.order or d.goal) or nil
+    if g ~= nil then
+        Walk.go(body, rec, st, g[1], g[2], g[3], g[4], g[5], "after a fall")
+    end
+end
+
+local function advance(id, body, rec, st, now)
+    local d = st.down
+    if d ~= nil then
+        local front = d.how ~= "wall"
+        if d.phase == "fall" and now - d.at >= Bump.FALL_MS then
+            d.phase, d.at = "down", now
+            if front then setOnly(body, "HNDownFront") else setOnly(body, "HNDownBack") end
+        elseif d.phase == "down" and now - d.at >= Bump.DOWN_MS then
+            d.phase, d.at = "up", now
+            if front then setOnly(body, "HNUpFront") else setOnly(body, "HNUpBack") end
+        elseif d.phase == "up" and now - d.at >= Bump.UP_MS then
+            HN.log(name(rec) .. " gets up")
+            upAgain(body, rec, st)
+        end
+        return true
+    end
+    if st.shoulder ~= nil then
+        if now >= st.shoulder then
+            st.shoulder = nil
+            setOnly(body, nil)
+            return false
+        end
+        return true
+    end
+    return false
+end
+
+function Bump.onTick()
+    if not Bump.on or Bump.bodies == nil then return end
+    frame = frame + 1
+    local now = HN.now()
+    -- survivors down or shouldering: move them on
+    for id in pairs(busy) do
+        local body = Bump.bodies[id]
+        local rec = Store.get(id)
+        if body == nil or rec == nil then
+            busy[id] = nil
+        elseif not advance(id, body, rec, Bump.states(id), now) then
+            busy[id] = nil
+        end
+    end
+    -- running survivors
+    local check = HN.mod(frame, Bump.EVERY) == 0
+    for id, body in pairs(Bump.bodies) do
+        local pace = Body.paces[body]
+        if pace ~= nil and pace >= 1 then
+            local rec = Store.get(id)
+            local st = rec ~= nil and Bump.states(id) or nil
+            if st ~= nil and rec.goalX ~= nil and st.down == nil then
+                local sprinting = pace >= 2
+                if sprinting and HN.tryOnce("bump.wall", Bump.hitWall, body) == true then
+                    Bump.fall(body, rec, st, "wall", "sprints into a wall and falls")
+                elseif check then
+                    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+                    local r2 = Bump.R * Bump.R
+                    for oid, other in pairs(Bump.bodies) do
+                        if oid ~= id and math.floor(other:getZ()) == z then
+                            local ox, oy = other:getX(), other:getY()
+                            if HN.dist2(x, y, ox, oy) < r2 then
+                                local orec = Store.get(oid)
+                                if orec ~= nil then
+                                    Bump.runInto(body, rec, st, ox, oy, sprinting, Store.fullName(orec))
+                                    local ost = Bump.states(oid)
+                                    local opace = Body.paces[other]
+                                    if opace ~= nil and opace >= 1 and orec.goalX ~= nil then
+                                        Bump.runInto(other, orec, ost, x, y, opace >= 2, name(rec))
+                                    else
+                                        Bump.hit(other, orec, ost, x, y, name(rec))
+                                    end
+                                end
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- A walk given while they are down (fleeing, an order): kept for when they are up.
+Walk.downHook = function(body, rec, st, x, y, z, viaX, viaY)
+    if st.down == nil then return false end
+    st.down.order = { x, y, z, viaX, viaY }
+    return true
+end
+
+-- (Bump.onTick is called from the mod's one OnTick hook, in HN_Runtime.)
+
+return Bump

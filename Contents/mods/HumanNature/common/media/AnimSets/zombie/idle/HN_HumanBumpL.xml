@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.120, HN_Bump.lua): a shoulder check, to the left (the player's running bump, bumped/left.xml).
+     Plays while the body has HumanNature and HNBumpL set (standing state). Condition priority 40
+     puts it above every other rule of ours. -->
+<animNode>
+	<m_Name>HN_HumanBumpL</m_Name>
+	<m_AnimName>Bob_Run_BumpL</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>40</m_ConditionPriority>
+	<m_Conditions x_name="c6534443-5f4c-46b8-8018-c986d6afe651">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="2dbbb8d7-f1c1-49b9-a0d2-9555d310db25">
+		<m_Name>HNBumpL</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="ab50c3e0-6866-4569-a6ad-9d5b13aeaaab">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNBumpL=false</m_ParameterValue>
+	</m_Events>
+</animNode>

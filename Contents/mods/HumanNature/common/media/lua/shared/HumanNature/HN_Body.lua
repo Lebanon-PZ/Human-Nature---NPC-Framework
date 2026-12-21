@@ -70,7 +70,12 @@ end
 
 -- Pace: 0 walk, 1 run, 2 sprint. Sprint sets both flags, so the sprint rule (four
 -- conditions) outranks the run rule (three). 2 engine calls, only on a change of pace.
+-- (v0.1.120) each body's pace as last set (body -> 0 walk, 1 run, 2 sprint), plain Lua,
+-- so the bump check (HN_Bump) looks only at the runners. Cleared when a body goes.
+Body.paces = {}
+
 function Body.setPace(body, pace)
+    Body.paces[body] = pace
     body:setVariable(Body.RUN_VAR, pace >= 1)
     body:setVariable(Body.SPRINT_VAR, pace >= 2)
     -- running or sprinting is never quiet: the creep rule must not tie with the run rule
@@ -183,6 +188,7 @@ end
 
 function Body.remove(body)
     if body == nil then return end
+    Body.paces[body] = nil
     HN.tryOnce("body.remove", function()
         body:removeFromWorld()
         body:removeFromSquare()

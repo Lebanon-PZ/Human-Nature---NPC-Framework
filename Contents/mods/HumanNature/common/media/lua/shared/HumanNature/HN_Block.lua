@@ -32,6 +32,7 @@ local Block = {}
 HN.Block = Block
 
 Block.R = 0.6          -- you are kept this far (tiles) from a standing survivor's middle
+Block.R_RUN = 0.35     -- (v0.1.120) running, close enough to touch: the game's own bump runs
 Block.NEAR_R = 3       -- bodies this near are checked every frame
 Block.REFRESH = 30     -- frames between looks for nearby bodies
 Block.on = true
@@ -86,7 +87,27 @@ function Block.onPlayerUpdate(p)
     local pv = prev[n]
     local list = near[n]
     if pv ~= nil and pv.z == z and list.n > 0 then
-        local r2 = Block.R * Block.R
+        -- (v0.1.120) running: let them touch, so the game's own shoulder check and trip
+        -- roll happen for you (HN_Bump), and the survivor you hit is shouldered too
+        local running = p:IsRunning() == true or p:isSprinting() == true
+        local r = Block.R
+        if running then
+            r = Block.R_RUN
+            local hit, at = p:getBumpedChr(), p:getLastBump()
+            if hit ~= nil and at ~= pv.bumpAt then
+                pv.bumpAt = at
+                for i = 1, list.n do
+                    if list.bodies[i] == hit and HN.Bump ~= nil then
+                        local id = list.ids[i]
+                        local rec = Store.get(id)
+                        if rec ~= nil then
+                            HN.tryOnce("block.bump", HN.Bump.hit, hit, rec, Block.states(id), x, y, "you")
+                        end
+                    end
+                end
+            end
+        end
+        local r2 = r * r
         for i = 1, list.n do
             local body = list.bodies[i]
             if math.floor(body:getZ()) == z then
