@@ -11363,6 +11363,10 @@ local function section54()
     squareObjs[key(7000, 7000)] = { win.obj }
     squareObjs[key(7000, 7002)] = { curt.obj }
     squareObjs[key(7003, 7000)] = { lamp.obj }
+    -- (v0.1.118) a lamp on in the living room: the rest of the house, lights only, at night
+    local lamp2 = { on = true }
+    lamp2.obj = thing("IsoLightSwitch", lamp2, { isActivated = function() return lamp2.on end, toggle = function() lamp2.on = not lamp2.on end })
+    squareObjs[key(7005, 7000)] = { lamp2.obj }
 
     local rec = { id = HN.Store.newId() }
     HN.Look.newLook(rec); HN.Look.newName(rec)
@@ -11395,6 +11399,20 @@ local function section54()
         "before sleeping they make the room safe: door and window shut, curtains drawn, light off")
     H.expect(not door.open and not win.open and not curt.open and not lamp.on and other.open,
         "(all done in the world; a door not on this room's wall is left alone)")
+    H.expect(lamp2.on and not H.logged("turns off the light at 7005,7000"), "by day the lights in the rest of the house are left on")
+    -- (v0.1.118) at night the rest of the house's lights are on the list, after the room's own things
+    local function kinds(list)
+        local t = {}
+        for i = 1, #list do t[#t + 1] = list[i].kind .. "@" .. list[i].x .. "," .. list[i].y end
+        return table.concat(t, " ")
+    end
+    timeOfDay = 23
+    local nightList = G.chores(7001, 7001, 0)
+    timeOfDay = 12
+    local dayList = G.chores(7001, 7001, 0)
+    timeOfDay = nil
+    H.expect(string.find(kinds(nightList), "light@7005,7000", 1, true) ~= nil and string.find(kinds(dayList), "light@7005,7000", 1, true) == nil,
+        "at night the living room lamp is on the list, by day not (" .. kinds(nightList) .. ")")
     H.expect(H.logged(who .. " looks through the bedroom for a bed") and H.logged(who .. " finds a bed at 7001,7001"),
         "through the bedroom, and they find the bed")
     H.expect(H.logged(who .. " lies down on the bed to sleep %(Tired%)") and wst.asleep == true and N.asleep(rec),
@@ -11478,6 +11496,25 @@ local function section54()
     H.expect(wst.asleep == nil and not N.asleep(rec), "Parched: they wake up")
     N.set(rec, "thirst", 0)
 
+    -- (v0.1.118) never stuck seeing to things: past Goals.SECURE_MS they leave the rest;
+    -- and traits (later) can say a thing isn't worth it
+    H.clear()
+    local far = { obj = lamp2.obj, kind = "light", x = 7005, y = 7000, sx = 7005, sy = 7000 }
+    local g2 = { goal = G.byName.sleep, chores = { far }, ci = 1, place = { x = 7001, y = 7001, z = 0, sx = 7001, sy = 7000 },
+                 secureUntil = HN.now() - 1, stage = "secure" }
+    local realGoal = wst.goal
+    wst.goal = g2
+    G.secureStep(body, rec, wst, g2, HN.now(), P.now())
+    H.expect(H.logged(who .. " leaves the rest and goes to bed") and g2.ci == 2 and (g2.stage == "back" or g2.stage == "use"),
+        "time's up: the rest can wait, they go to bed")
+    local g3 = { goal = G.byName.sleep, chores = { far }, ci = 1, place = { x = 7001, y = 7001, z = 0, sx = 7001, sy = 7000 }, stage = "secure" }
+    wst.goal = g3
+    G.choreHook = function(r, s2, c) return false end
+    G.secureStep(body, rec, wst, g3, HN.now(), P.now())
+    G.choreHook = nil
+    H.expect(g3.ci == 2 and (g3.stage == "back" or g3.stage == "use") and lamp2.on, "a trait that says 'not worth it': the thing is left")
+    wst.goal = realGoal
+
     -- (v0.1.115) a chair: kept in mind, but a real bed elsewhere in the house wins
     local function chair(bedType)
         local props = H.java("PropertyContainer", {
@@ -11548,7 +11585,7 @@ local function section54()
 
     HN.removeAll()
     for _, k in ipairs({ key(7001, 7001), key(7001, 7002) }) do squareObjs[k], solids[k] = nil, nil end
-    for _, k in ipairs({ key(7002, 7004), key(7004, 7003), key(7000, 7000), key(7000, 7002), key(7003, 7000) }) do squareObjs[k] = nil end
+    for _, k in ipairs({ key(7002, 7004), key(7004, 7003), key(7000, 7000), key(7000, 7002), key(7003, 7000), key(7005, 7000) }) do squareObjs[k] = nil end
     for _, id in ipairs({ "goals.step", "flee.update", "walk.step" }) do
         H.expect(not HN.disabled[id] and HN.Sched:failCount(id) == 0, id .. " did not fail")
     end

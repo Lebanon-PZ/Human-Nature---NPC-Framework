@@ -96,6 +96,15 @@
 -- ISOpenCloseCurtain), its lights off (IsoLightSwitch:toggle, as ISToggleLightAction).
 -- Goals.chores lists them once per lying down (the room's squares and its south and
 -- east edge). The rest of the house, and locking up, come with a home (stage 7).
+-- v0.1.118 (Joe: "it doesnt have to shut every window and make sure things are always
+-- perfect, lights matter more for the house, and windows for the rooms, but even
+-- then, traits and the actual situation later will dictate"): the room they sleep in
+-- gets its door, windows, curtains and light seen to; the rest of the house only its
+-- lights, only at night (a lit window shows from the street; by day it doesn't), the
+-- Goals.HOUSE_LIGHTS nearest. At most Goals.MAX_CHORES things, nearest first. A
+-- thing they can't get to is skipped, and after Goals.SECURE_MS they leave the rest
+-- and lie down. Goals.choreHook (nil today, one compare) is where traits and the
+-- situation will decide what a person bothers with.
 --
 -- Session state: st.goal (the goal in hand), st.gThinkAt, st.gLast (the last goal's
 -- end, for the tests). Saved: rec.places, rec.searched (HN_Places) and rec.gNo (a
@@ -132,6 +141,10 @@ Goals.EAT_MS = 4000        -- one eating loop (the game's 232 action ticks)
 Goals.SLEEP_VAR = "HNSleep" -- animation variable: true = lying asleep (idle/HN_HumanSleep.xml)
 Goals.SIT_VAR = "HNSleepSit" -- (v0.1.115) true = asleep sitting in a chair (idle/HN_HumanSleepSit.xml)
 Goals.SAFE_R = 20          -- (v0.1.115) no going to sleep with a zombie known this near
+Goals.HOUSE_LIGHTS = 4     -- (v0.1.118) lights in the rest of the house switched off, at night, at most
+Goals.MAX_CHORES = 8       -- (v0.1.118) things seen to before sleeping, at most
+Goals.SECURE_MS = 90000    -- (v0.1.118) seeing to things takes at most this long (game time), then they lie down
+Goals.choreHook = nil      -- (v0.1.118) fn(rec, st, chore) -> false to leave it; traits and the situation, later
 Goals.SLEEP_CHECK_MS = 60000 -- asleep: rested or too hungry? once a game minute
 Goals.RESTED = 0.01        -- asleep: tiredness this low = rested (as on paper)
 Goals.WAKE_FELT = 10       -- asleep: a sound felt this near wakes them
@@ -385,6 +398,15 @@ end
 -- A walk that ended short of where it was going (the walk gave up).
 local function walkFailed(body, rec, st, g, nowMin)
     g.walking = false
+    if g.stage == "secure" then
+        -- (v0.1.118) a thing they can't get to before sleeping: leave it
+        g.ci = (g.ci or 1) + 1
+        return
+    end
+    if g.stage == "back" then
+        g.stage, g.useAt = "use", nil -- (lying down puts them on the bed from where they are)
+        return
+    end
     if g.stage == "room" then
         HN.log(name(rec) .. " can't get into the " .. tostring(g.room.name or "room"))
         return nextRoom(body, rec, st, g, nowMin)
@@ -838,6 +860,38 @@ function Goals.chores(x, y, z)
         end
     end
     table.sort(out, function(a, b) return a.d2 < b.d2 end)
+    -- (v0.1.118) at night, the lights in the rest of the house: a lit window shows
+    -- from the street. The nearest Goals.HOUSE_LIGHTS, after the room's own things.
+    if Goals.isNight() then
+        local def = Places.buildingOf(sq)
+        local mine = rd:getIDString()
+        local lights = {}
+        local all = def ~= nil and Places.roomList(def, z) or {}
+        for i = 1, #all do
+            local r2 = all[i]
+            if r2.id ~= mine then
+                for j = 1, #r2.rects do
+                    local r = r2.rects[j]
+                    for xx = r[1], r[1] + r[3] - 1 do
+                        for yy = r[2], r[2] + r[4] - 1 do
+                            local s2 = cell:getGridSquare(xx, yy, z)
+                            local objs = s2 ~= nil and s2:getObjects() or nil
+                            for k = 0, (objs ~= nil and objs:size() or 0) - 1 do
+                                local o = objs:get(k)
+                                if instanceof(o, "IsoLightSwitch") and o:isActivated() then
+                                    lights[#lights + 1] = { obj = o, kind = "light", x = xx, y = yy, sx = xx, sy = yy,
+                                                            d2 = HN.dist2(x, y, xx, yy) }
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        table.sort(lights, function(a, b) return a.d2 < b.d2 end)
+        for i = 1, math.min(#lights, Goals.HOUSE_LIGHTS) do out[#out + 1] = lights[i] end
+    end
+    while #out > Goals.MAX_CHORES do table.remove(out) end
     return out
 end
 
@@ -875,8 +929,20 @@ function Goals.secureStep(body, rec, st, g, now, nowMin)
         return
     end
     g.unsafeSaid = nil
+    g.secureUntil = g.secureUntil or (now + Goals.SECURE_MS)
     local c = g.chores[g.ci]
+    if c ~= nil and now >= g.secureUntil then
+        -- (v0.1.118) good enough: the rest can wait
+        HN.log(name(rec) .. " leaves the rest and goes to bed")
+        g.ci, c = #g.chores + 1, nil
+    end
+    -- (v0.1.118) traits and the situation may say it's not worth it
+    while c ~= nil and Goals.choreHook ~= nil and HN.tryOnce("goals.choreHook", Goals.choreHook, rec, st, c) == false do
+        g.ci = g.ci + 1
+        c = g.chores[g.ci]
+    end
     if c == nil then
+        g.secureUntil = nil
         local p = g.place
         g.stage = "back"
         if walk(body, rec, st, g, p.sx, p.sy, p.z) then arrived(body, rec, st, g, nowMin) end

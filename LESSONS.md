@@ -3106,3 +3106,27 @@ local nz = table.remove(g.floors, 1)
 **What went wrong.** The test file's fake squares didn't have the "items lying here" list that every real square has, so the first run switched the goal job off. Same lesson as 120: the fakes must have what the game has, no more and no less.
 
 **Try it.** Put a can of beans on the floor upstairs in an empty house, make a survivor hungry downstairs ("Eat test"), and watch them go up for it.
+
+## 123. Good enough beats perfect (v0.1.118)
+
+**Your call.** "It doesn't have to shut every window and make sure things are always perfect. Lights matter more for the house, and windows for the rooms, but even then, traits and the actual situation later will dictate."
+
+**What changed.**
+- The room they sleep in: door, windows, curtains, its own light, as before.
+- The rest of the house: only the lights, and only at night (a lit window shows from the street; by day it doesn't matter). The 4 nearest.
+- At most 8 things in all, nearest first.
+- A thing they can't get to is skipped, not fought over.
+- After 90 game seconds they leave whatever is left and go to bed: `leaves the rest and goes to bed`.
+
+**The idea: a time limit as a safety net.** Any list of jobs a survivor works through can get stuck on something we didn't foresee. One line stops that for good:
+
+```lua
+g.secureUntil = g.secureUntil or (now + Goals.SECURE_MS)
+if c ~= nil and now >= g.secureUntil then
+```
+
+The `or` sets the deadline only the first time. Later passes keep the one already set.
+
+**Room for traits.** `Goals.choreHook` is an empty slot, like `Flee.safeHook`. Later a careless trait can return `false` for curtains, and a paranoid one can add more. Today it costs one compare.
+
+**Try it.** At night, press "Sleep test" in a house with lights on in several rooms. They should turn off the bedroom's things and the nearest few lights, then lie down. By day, only the bedroom.
