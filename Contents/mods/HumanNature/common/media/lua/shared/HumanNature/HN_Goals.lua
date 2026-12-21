@@ -29,7 +29,12 @@
 --  2. Else, in a building: go through its rooms on their floor, looking at a few
 --     squares a second. Bathroom and kitchen first among the rooms they have been
 --     in; rooms they have not been in, nearest first (v0.1.111: they know a room's
---     name only once they have stood in it, HN_Places).
+--     name only once they have stood in it, HN_Places). v0.1.112: or seen it: as a
+--     search starts they look round, and while it goes on they glance ahead once a
+--     second (Know.seeRooms, their view cone and sight lines); a kitchen they see
+--     through a doorway is known, and if it suits better than the room they are
+--     heading for or going through, they go there instead ("sees a kitchen").
+--     After each room the next is picked again from where they stand.
 --  3. Else, outside or the building has none: the nearest building they have not
 --     found empty (one ring of squares a second, out to 40 tiles), and go through it.
 --     At most Goals.MAX_BUILDINGS buildings, then they rest Goals.REST_MIN game
@@ -73,6 +78,7 @@ local Chase = require "HumanNature/HN_Chase"
 local Needs = require "HumanNature/HN_Needs"
 local Moods = require "HumanNature/HN_Moods"
 local Places = require "HumanNature/HN_Places"
+local Know = require "HumanNature/HN_Know"
 
 local Goals = {}
 HN.Goals = Goals
@@ -210,24 +216,47 @@ local function goRoom(body, rec, st, g, nowMin)
             if walk(body, rec, st, g, x, y, g.z) then return arrived(body, rec, st, g, nowMin) end
             return
         end
+        g.done[room.id] = true
         g.ri = g.ri + 1
     end
 end
 
--- The rooms of building def (id b) on floor z, then the first of them.
-local function searchBuilding(body, rec, st, g, def, b, nowMin)
-    g.def, g.b, g.z = def, b, math.floor(body:getZ())
-    g.rooms = Places.rooms(def, g.z, g.goal.kind, body:getX(), body:getY(), rec)
+-- Going into building def (id b) on floor z, standing at (x, y): read its rooms once,
+-- look round (Know.seeRooms) if they are inside it, then the first room.
+local function enterBuilding(body, rec, st, g, def, b, z, x, y, nowMin)
+    g.def, g.b, g.z = def, b, z
+    g.all = Places.roomList(def, z)
+    g.done, g.roomsDone = {}, 0
+    if math.floor(body:getZ()) == z and Places.buildingOf(body:getCurrentSquare()) ~= nil then
+        Know.seeRooms(body, rec, st, g.all, z, false, Know.SEE_START)
+    end
+    g.rooms = Places.order(g.all, g.goal.kind, x, y, rec, g.done)
     g.ri = 1
     g.buildings = (g.buildings or 0) + 1
     return goRoom(body, rec, st, g, nowMin)
 end
 
--- Done with a room (or with the building: allDone).
+local function searchBuilding(body, rec, st, g, def, b, nowMin)
+    return enterBuilding(body, rec, st, g, def, b, math.floor(body:getZ()), body:getX(), body:getY(), nowMin)
+end
+
+-- The rooms still to go through, in order, from where they stand (Places.order:
+-- table work only).
+local function reorder(body, rec, g)
+    g.rooms = Places.order(g.all, g.goal.kind, body:getX(), body:getY(), rec, g.done)
+    g.ri = 1
+end
+
+-- Done with a room (or with the building: allDone). The next room is picked again from
+-- where they stand.
 nextRoom = function(body, rec, st, g, nowMin, allDone)
     if not allDone then
-        g.ri = g.ri + 1
-        if g.rooms[g.ri] ~= nil then return goRoom(body, rec, st, g, nowMin) end
+        if g.room ~= nil then g.done[g.room.id] = true end
+        g.roomsDone = (g.roomsDone or 0) + 1
+        if g.roomsDone < Places.MAX_ROOMS then
+            reorder(body, rec, g)
+            if g.rooms[1] ~= nil then return goRoom(body, rec, st, g, nowMin) end
+        end
     end
     Places.markSearched(rec, g.b, g.goal.kind, nowMin)
     HN.log(name(rec) .. " finds no " .. g.goal.word .. " in this building")
@@ -343,9 +372,39 @@ local function useStep(body, rec, st, g, now, nowMin)
     finish(rec, st, true, text)
 end
 
+-- (v0.1.112) Glancing ahead while going through a building: a room seen that suits
+-- (a kitchen, for food) and suits better than the room in hand takes over (a living
+-- room being gone through for food gives way to a kitchen; a kitchen to nothing). Once a game
+-- second, only while a building is being searched room by room. Returns true when
+-- they changed course.
+local function glance(body, rec, st, g, nowMin)
+    if g.all == nil or (g.stage ~= "room" and g.stage ~= "scan") then return false end
+    if math.floor(body:getZ()) ~= g.z then return false end
+    local seen = Know.seeRooms(body, rec, st, g.all, g.z, true, Know.SEE_GLANCE)
+    if seen == nil then return false end
+    local best, bd = nil, nil
+    local x, y = body:getX(), body:getY()
+    for i = 1, #seen do
+        local r = seen[i]
+        if not g.done[r.id] and Places.suits(r, g.goal.kind) then
+            local d = HN.dist2(x, y, r.cx, r.cy)
+            if best == nil or d < bd then best, bd = r, d end
+        end
+    end
+    if best == nil then return false end
+    -- the room in hand, if they know it suits as well or better, is kept
+    local cur = g.room
+    if cur ~= nil and Places.knowsRoom(rec, cur.id) and Places.rank(cur, g.goal.kind) <= Places.rank(best, g.goal.kind) then return false end
+    HN.log(name(rec) .. " sees a " .. tostring(best.name) .. " and goes there to look for " .. g.goal.word)
+    reorder(body, rec, g)
+    goRoom(body, rec, st, g, nowMin)
+    return true
+end
+
 -- One pass of the goal in hand.
 local function run(body, rec, st, g, now)
     local nowMin = Places.now()
+    if glance(body, rec, st, g, nowMin) then return end
     if g.walking then
         if rec.goalX == nil then
             if near(body, g.tx, g.ty, g.tz) then return arrived(body, rec, st, g, nowMin) end
@@ -384,12 +443,7 @@ local function run(body, rec, st, g, now)
         if sq ~= nil then
             local def, b = Places.buildingOf(sq)
             HN.log(name(rec) .. " heads for the building at " .. sq:getX() .. "," .. sq:getY() .. " to look for " .. g.goal.word)
-            g.z = math.floor(body:getZ())
-            g.def, g.b = def, b
-            g.rooms = Places.rooms(def, g.z, g.goal.kind, sq:getX(), sq:getY(), rec)
-            g.ri = 1
-            g.buildings = (g.buildings or 0) + 1
-            return goRoom(body, rec, st, g, nowMin)
+            return enterBuilding(body, rec, st, g, def, b, math.floor(body:getZ()), sq:getX(), sq:getY(), nowMin)
         end
         return
     end

@@ -17,6 +17,7 @@
 
 local HN = require "HumanNature/HN_Core"
 local Sense = require "HumanNature/HN_Sense"
+local Places = require "HumanNature/HN_Places"
 
 local Know = {}
 HN.Know = Know
@@ -238,6 +239,88 @@ local function lookOut(body, rec, st, m, cone, budget)
     st.lookI = i
     return learned, unknown > 0
 end
+-- Rooms they can see (v0.1.112, Joe's eat test: "his viewcone should've shown him the
+-- obvious kitchen in front of him before he checked bedrooms"). A room counts as seen,
+-- and so known (Places.knowRoom), when one of a few of its squares is in their view and
+-- in range, with a clear line to it (open doorways and arches let the eye through,
+-- walls and shut doors don't; the same line check as doors and windows above).
+--  * The squares tried in each room: per rect, the one nearest them and the middle one.
+--  * Range: their sight indoors (HN_Sense: 70 tiles in daylight, less in the dark),
+--    capped at Know.SEE_WAY, at least Know.SEE_MIN; half at the edge of their view.
+--  * cone true: only what is in front (a glance as they go; the same cone as for
+--    zombies and doors). cone false: every side (turning to look round as they start
+--    a search; standing survivors look all round every few seconds anyway).
+-- rooms = Places.roomList entries; st.seeI keeps the place so a small budget still
+-- reaches every room over a few passes. Returns the rooms newly seen (a list) or nil.
+-- Call rate: only during a search for food or water: once when it starts (budget
+-- Know.SEE_START line checks) and once a game second while it goes on (Know.SEE_GLANCE).
+-- Table math plus at most the budget in line checks; rooms they know cost a lookup.
+Know.SEE_START = 16
+Know.SEE_GLANCE = 4
+
+local function samples(room, x, y)
+    local out = {}
+    for i = 1, #room.rects do
+        local r = room.rects[i]
+        local nx = math.max(r[1], math.min(math.floor(x), r[1] + r[3] - 1))
+        local ny = math.max(r[2], math.min(math.floor(y), r[2] + r[4] - 1))
+        out[#out + 1] = nx
+        out[#out + 1] = ny
+        out[#out + 1] = r[1] + math.floor(r[3] / 2)
+        out[#out + 1] = r[2] + math.floor(r[4] / 2)
+    end
+    return out
+end
+
+function Know.seeRooms(body, rec, st, rooms, z, cone, budget)
+    local n = #rooms
+    if n == 0 then return nil end
+    local x, y = body:getX(), body:getY()
+    local range = Sense.RANGE * (Sense.lightIn or 1)
+    if range > Know.SEE_WAY then range = Know.SEE_WAY end
+    if range < Know.SEE_MIN then range = Know.SEE_MIN end
+    local fx, fy, Flee = nil, nil, nil
+    if cone then
+        Flee = require "HumanNature/HN_Flee" -- (HN_Flee requires this file: looked up at call time)
+        fx, fy = body:getDotWithForwardDirection(x + 1, y), body:getDotWithForwardDirection(x, y + 1)
+    end
+    local nowMin = Places.now()
+    local i, checks, seen = st.seeI or 0, 0, nil
+    if i >= n then i = 0 end
+    for _ = 1, n do
+        i = HN.mod(i, n) + 1
+        local room = rooms[i]
+        if not Places.knowsRoom(rec, room.id) then
+            local sq = samples(room, x, y)
+            for j = 1, #sq, 2 do
+                local sx, sy = sq[j], sq[j + 1]
+                local dx, dy = sx + 0.5 - x, sy + 0.5 - y
+                local r = range
+                local view = 2
+                if cone then
+                    view = Flee.inFront(dx, dy, fx, fy, Sense.eyeExtra)
+                    if view == 1 then r = r * Sense.SIDE end
+                end
+                if view > 0 and dx * dx + dy * dy <= r * r then
+                    if checks >= budget then
+                        st.seeI = i - 1 -- start here next time
+                        return seen
+                    end
+                    checks = checks + 1
+                    if lineOpen(x, y, z, sx, sy) then
+                        Places.knowRoom(rec, room.id, nowMin)
+                        seen = seen or {}
+                        seen[#seen + 1] = room
+                        break
+                    end
+                end
+            end
+        end
+    end
+    st.seeI = i
+    return seen
+end
+
 Know.lookOut = lookOut
 Know.edgeKey = edgeKey
 Know.linkKey = linkKey

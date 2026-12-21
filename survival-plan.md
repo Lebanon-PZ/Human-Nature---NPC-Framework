@@ -277,6 +277,8 @@ Room search for containers, choosing good food, taking it out, eating it.
 
 **v0.1.111 (Joe's eat test: "hows he know where the food and drink is? he has to find it. but he already knew"):** a survivor knows a room's name only once they have stood in it (`rec.rooms`, at most 60, saved). In a house they don't know they go through the room they are in and then the nearest rooms; kitchen-first (or bathroom-first) applies only to rooms they have been in, and a room they know isn't a place for it comes after the rooms they haven't seen. Still known without seeing: where a building's rooms lie, not what they are. Joe's plan for later (2026-12-20): survivors keep food and drink on them or at a base (stage 5 and the home stages).
 
+**v0.1.112 (Joe: "his viewcone should've shown him the obvious kitchen in front of him before he checked bedrooms"; and: the room search matters most in big buildings, where nothing is obvious):** a room they can see counts as known (`Know.seeRooms`: a few of its squares in view and range with a clear line, the same line check as doors and windows). As a search starts they look round (every side, up to 16 line checks); while it goes on, a glance ahead once a second (the view cone, up to 4). A suitable room seen mid-search takes over if it suits better than the room in hand (`sees a kitchen and goes there to look for food`); a kitchen being gone through is not left for a living room. After each room the next is picked again from where they stand. With nothing in view they still go room by room, nearest first, and container by container.
+
 ### Stage 4: looking further
 
 Picking a building, walking to it, searching it; the list of known places; giving-up rules.
@@ -316,6 +318,7 @@ No sprinting when badly off, the hooks checked one by one, a one-click "Survival
 ### Later, with other systems
 
 - Cans (need an opener), bottles and drink items, cooking.
+- Foraging (Joe, 2026-12-20: a player who finds nothing obvious searches rooms and containers, and forages too). Outdoors food from the game's foraging, as a player gets it; a goal of its own once eating from buildings is settled.
 - Rivers, rain barrels, getting ill from bad water.
 - Food going off in the pack.
 - Sharing places and food in a group; stock; stealing and what a group thinks of it.

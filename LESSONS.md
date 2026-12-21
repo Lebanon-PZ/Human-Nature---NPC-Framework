@@ -2965,3 +2965,29 @@ Three groups, sorted in order: 0 = rooms they've been in that suit the job (a ki
 **What went wrong.** The test script's fake rooms had no room id, so the first run broke. And the fake bodies don't really walk, so the tests had to move them along their route stop by stop. Several old tests assumed "bathroom first" for someone standing in the kitchen; now they look through the kitchen they're in first, which is what a person would do.
 
 **Try it.** Spawn a survivor in a house they've never walked through and press "Eat test". They should go through nearby rooms one by one. Press it again later: now they head for the kitchen they know.
+
+## 117. Seeing a room counts (v0.1.112)
+
+**What you spotted.** With v0.1.111 he had to find the kitchen, but he went through bedrooms first even though the kitchen was right in front of him through a doorway. A real person would see it and go there.
+
+**The fix.** A room he can see now counts as known, just like a room he's been in. "Can see" uses the same eyes as everything else: it has to be in range for the light, inside his view cone, and with a clear line to it (open doorways let the eye through, walls and shut doors don't).
+- When he starts looking, he looks round once (every side).
+- While he searches, he glances ahead once a second (the view cone only).
+- If a glance shows a room that suits better than the one he's in (a kitchen while checking a bedroom), he goes there instead: `sees a kitchen and goes there to look for food`.
+- If he's already going through the kitchen, a living room coming into view doesn't pull him out.
+- After each room, he picks the next one from where he's standing.
+
+**The idea: test a few points, not every square.** Checking a sight line to every square of every room would be slow. For each room we try two squares per rectangle: the one nearest him and the middle one. A budget caps the line checks (16 at the start, 4 a second after), and `st.seeI` remembers where the last glance stopped, so the next one carries on from there:
+
+```lua
+if checks >= budget then
+    st.seeI = i - 1 -- start here next time
+    return seen
+end
+```
+
+**Why it's cheap.** It only runs while someone is searching a building, and a room he already knows costs one table lookup.
+
+**What went wrong.** A break-it check (letting him leave a good room for a worse one) passed at first. The test reset his remembered rooms but not his "room I'm standing in" marker, so he never re-learned the kitchen and the test measured something else. Resetting both fixed it. Same lesson as before: a test that passes with the rule removed isn't testing the rule.
+
+**Try it.** Stand a survivor in a hallway with the kitchen door open in front of them and press "Eat test": straight to the kitchen. Close the door first: they search nearby rooms until they spot it or walk into it.

@@ -249,15 +249,9 @@ local function roomRank(name, words)
     return 1000
 end
 
--- The rooms of a building on floor z, in the order to go through them for kind k
--- (v0.1.111: by what survivor rec knows):
---  1. rooms they have been in whose name is in Places.ROOMS[k], in that order;
---  2. rooms they have not been in, nearest to (x, y) first;
---  3. rooms they have been in with another name, nearest first.
--- Each: { name, id, known, rects = { {x, y, w, h}, ... }, cx, cy }. At most
--- Places.MAX_ROOMS. rec nil: nothing is known.
-function Places.rooms(def, z, k, x, y, rec)
-    local words = Places.ROOMS[k] or {}
+-- The rooms of a building on floor z, as read from the game (once per building a
+-- search goes into): { name, id, rects = { {x, y, w, h}, ... }, cx, cy } each.
+function Places.roomList(def, z)
     local list = {}
     local rds = def:getRooms()
     for i = 0, rds:size() - 1 do
@@ -273,14 +267,39 @@ function Places.rooms(def, z, k, x, y, rec)
                 cx, cy, area = cx + (rx + rw / 2) * a, cy + (ry + rh / 2) * a, area + a
             end
             if area > 0 then
-                local name, id = rd:getName(), rd:getIDString()
-                local known = Places.knowsRoom(rec, id)
-                local rank = roomRank(name, words)
-                local group = 2
-                if not known then group, rank = 1, 0 elseif rank < 1000 then group = 0 end
-                list[#list + 1] = { name = name, id = id, known = known, rects = rects, cx = cx / area, cy = cy / area,
-                                    group = group, rank = rank, d2 = HN.dist2(x, y, cx / area, cy / area) }
+                list[#list + 1] = { name = rd:getName(), id = rd:getIDString(), rects = rects, cx = cx / area, cy = cy / area }
             end
+        end
+    end
+    return list
+end
+
+-- How well a room suits kind k: its place in Places.ROOMS[k] (1 best), or 1000.
+function Places.rank(room, k)
+    return roomRank(room.name, Places.ROOMS[k] or {})
+end
+function Places.suits(room, k) return Places.rank(room, k) < 1000 end
+
+-- The order to go through rooms (from Places.roomList) for kind k, by what survivor
+-- rec knows (v0.1.111), standing at (x, y):
+--  1. rooms they have been in or seen (v0.1.112) whose name is in Places.ROOMS[k],
+--     in that order;
+--  2. rooms they don't know, nearest first;
+--  3. rooms they know with another name, nearest first.
+-- skip[id] true: left out (already gone through). At most Places.MAX_ROOMS. Each
+-- room gets known, group and rank set. Table work only: no game calls.
+function Places.order(all, k, x, y, rec, skip)
+    local words = Places.ROOMS[k] or {}
+    local list = {}
+    for i = 1, #all do
+        local r = all[i]
+        if skip == nil or not skip[r.id] then
+            r.known = Places.knowsRoom(rec, r.id)
+            local rank = roomRank(r.name, words)
+            local group = 2
+            if not r.known then group, rank = 1, 0 elseif rank < 1000 then group = 0 end
+            r.group, r.rank, r.d2 = group, rank, HN.dist2(x, y, r.cx, r.cy)
+            list[#list + 1] = r
         end
     end
     table.sort(list, function(a, b)
@@ -290,6 +309,11 @@ function Places.rooms(def, z, k, x, y, rec)
     end)
     while #list > Places.MAX_ROOMS do table.remove(list) end
     return list
+end
+
+-- Both at once: the rooms of a building on floor z in the order to go through them.
+function Places.rooms(def, z, k, x, y, rec)
+    return Places.order(Places.roomList(def, z), k, x, y, rec)
 end
 
 -- A square to walk to in a room: free, nearest the room's middle. At most the room's
