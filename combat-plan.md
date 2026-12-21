@@ -10,7 +10,7 @@ The game's own rules and numbers are in `combat-facts.md` (read from the 42.23 j
 - **We work out the swing the way the game does for a player**: reach, how hard (weapon, skill, Strength, tiredness, breath, panic, pain), critical hits, what it costs in breath, wear on the weapon, and XP. The numbers come from the survivor's record, because that is where their skills live.
 - **A zombie's bite is ours**, with the game's own odds. The game's bite code only works on a player and breaks on anything else (checked), so we play the bite on the zombie and roll what the game would roll: nothing, a scratch, a cut or a bite, on the part the game would pick, stopped by clothes as the game would.
 - **Fight or run is a choice**, made from what they know: how many zombies, what is in their hands, how hurt, scared and out of breath they are. One ordinary careful person first; traits change it later.
-- **Bare hands first** (shove, stomp), because that is what a player with empty hands has. Then bites. Then weapons. Then people against people.
+- **Bare hands first** (shove, stomp), because that is what a player with empty hands has. Then pockets and bags, bites, bandaging, weapons they find, people against people, and guns last.
 - Nothing new runs every frame, except one small read while a swing or a bite is actually in the air.
 
 ## Your calls so far that shape this (gathered from the notes)
@@ -30,7 +30,7 @@ The game's own rules and numbers are in `combat-facts.md` (read from the 42.23 j
 | Stood on while down: a strength contest once fighting exists | Dec 20 | Stage 7 |
 | Bodies stay solid | Dec 16 | Kept |
 | Each new thing gets a one-press test | Dec 19 | A button per stage |
-| Guns, ammo and reloading belong to Aftermath, not the core | Dec 16 | Not in this plan (call 1 below asks you to confirm) |
+| Guns, ammo and reloading belong to Aftermath, not the core | Dec 16 | Changed on Dec 20: guns are in 0.2, as the last fighting stage (see "Joe's calls") |
 | Group tactics (flanking, covering each other) come in the depth pass, after the core | Dec 18 | Not in this plan: one person fighting well comes first |
 
 One correction to a number you remembered: a scratch infects **7 times in 100**, not 12. A cut (laceration) 25 in 100. A bite always. That is the game's code, so that is what survivors get.
@@ -103,7 +103,8 @@ Rest between swings is the game's (a short wait set at the end of each move; lon
 
 ### 5. A weapon in hand
 
-- One weapon held, shown in the hand, saved on the record with its condition.
+- **Nobody starts armed** (Joe, Dec 20: "only what they find"). A survivor picks a weapon up when they see one, as they find food: by looking, in places they could have seen. So this stage comes after pockets and bags, and it brings the first small piece of scavenging: "that would make a weapon, take it".
+- The weapon in hand is shown in the hand and saved on the record with its condition. Spares go in their pockets or bag.
 - Swings use that weapon's own numbers: reach, damage, critical chance, speed, how many it can hit, how it wears.
 - **How hard** (the game's sum): the weapon's damage, times skill with that kind of weapon, times Strength; less when underweight; much less when out of breath or tired (half, a fifth, a tenth); less when panicked or with hurt arms; three times on the head of a floored zombie; half again from behind.
 - **Critical hits** by the game's chance (the weapon's own, plus skill, less for breath, load and panic), and a critical hit is what knocks a zombie down.
@@ -133,11 +134,14 @@ In the fight:
 - They stop and run when more arrive than the table allows, when they are hurt, when the weapon breaks, or when breath runs out.
 - A zombie that hasn't noticed them is left alone. Avoiding still comes first; killing is for when avoiding costs more.
 
-Loud noise and gunfire (brain review gap 7, still open) fits here: a fight makes noise, and "that will bring more" should weigh on staying.
+Loud noise and gunfire (brain review gap 7; Joe, Dec 20: build it with this stage): a fight makes noise, and "that will bring more" weighs on staying. An alarm or close gunfire makes them leave, not only turn to look.
 
 ### 7. People against people
 
-Only self-defence in this plan. Who is an enemy, robbery and grudges belong to Interaction.
+Mostly self-defence. Robbery, grudges and groups at war belong to Interaction. One thing is in now (Joe, Dec 20: "some attack first"): a rare hostile nature.
+
+- **Who attacks on sight:** it comes from the hidden personality numbers every survivor already has. A hot temper together with little kindness makes a hostile one, about 1 in 10, and only when they have a weapon. Everyone else leaves you be. One function decides it, so Interaction can take it over later with real reasons.
+- A hostile one still weighs it up like anyone: they don't start on someone clearly stronger, and they break off when hurt.
 
 - **You hit a survivor** (built: the wound). New: they choose. Fight back or run, by the same weighing plus their temper and nerve, and how the two of you compare (weapon, health). They remember who did it.
 - **A survivor hits you:** the game's own hit on a player, so you get exactly what another player's weapon would give you: a random part, your clothes can stop it, a scratch, cut or deep wound by the weapon, and a knock-down on a critical hit.
@@ -152,20 +156,31 @@ Only self-defence in this plan. Who is an enemy, robbery and grudges belong to I
 - Being bitten or hit is a fright (panic, by the game's figure where it has one).
 - A fight is remembered as a dangerous place, like any spot they fled from.
 
+### 9. Pockets and bags, bandaging, guns (added by Joe's calls, Dec 20)
+
+Three stages joined this plan when Joe went over the calls. Each gets its own read of the game's rules before it is built, and its own short design section here at that time. What is settled now:
+
+- **Pockets and bags** (the carrying half of the health plan's gear stage). What a survivor carries is real items, saved with them, with the game's own weight limit and bag sizes. They pick things up that they have seen. It comes before bites, so bandages are already in their pockets when treatment is built.
+- **Bandaging** (the health plan's stage 5), straight after bites and turning: they bandage, disinfect and stitch themselves with what they carry, as a player does, and look for what they lack.
+- **Guns**, last. A change to the Dec 16 call that left them to Aftermath. The game does roll hit or miss for a shot (aim, distance, movement, light), which melee doesn't, so guns need their own facts read: aiming, the hit roll, ammo and reloading, jams, and how far a shot is heard. Guns are found, like any weapon.
+
 ## Stages
 
-One commit each, one test button each. Every stage touches the game (animations, hits), so none stacks on an untested one: each waits for your test.
+One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).
 
 | # | Stage | You will see | One-press test |
 | --- | --- | --- | --- |
 | 1 | **The swing engine, and the shove** | A cornered survivor shoves the zombie back, sometimes onto the floor. Zombies still can't hurt them | "Shove test": a zombie is put on a survivor; PASS when it staggers or falls |
 | 2 | **Stomp** | A survivor stamps on a floored zombie until it is dead, if no other is near. The first kills | "Stomp test": a floored zombie; PASS when it dies and its health fell by the game's sum |
-| 3 | **Zombies hurt survivors** | Bites, scratches and cuts with the game's odds; clothes stop some; they flinch, cry out, bleed; three at once drag them down | "Bite test": a zombie bites until a wound lands; PASS with the part and wound named, then the survivor is healed |
-| 4 | **Infection and turning** | The bitten sicken and die on the world's clock, and get up as zombies | "Turn test": an infected survivor with the clock run forward; PASS when a zombie stands in their clothes and the person is gone from the list |
-| 5 | **A weapon in hand** | Survivors swing bats, axes and pans with the weapon's own reach, damage and wear | "Weapon test": armed survivor, one zombie; PASS when the health lost matches the game's sum and the costs were taken |
-| 6 | **Fight or run** | They stand against one or two when armed, back off from more, shove and leave with empty hands | "Stand test" (1 zombie: fights) and "Crowd test" (5: leaves) |
-| 7 | **People against people** | Hit one and they fight back or run; their hits wound you as a player's would; the pinned contest | "Self-defence test": a scripted hit; PASS on the choice and its reason |
-| 8 | **What fighting does to them, and wrap-up** | Hurt arms weaken swings; the module's self-test in "Run all checks"; the docs brought up to date | "Combat self-test" |
+| 3 | **Pockets and bags** | Survivors carry real things, pick up what they have seen, and still have them after a reload | "Carry test": an item is put where they can see it; PASS when it is on them, and again after the body is rebuilt |
+| 4 | **Zombies hurt survivors** | Bites, scratches and cuts with the game's odds; clothes stop some; they flinch, cry out, bleed; three at once drag them down | "Bite test": a zombie bites until a wound lands; PASS with the part and wound named, then the survivor is healed |
+| 5 | **Infection and turning** | The bitten sicken and die on the world's clock, fall dead, and get up as zombies | "Turn test": an infected survivor with the clock run forward; PASS when a zombie stands in their clothes and the person is gone from the list |
+| 6 | **Bandaging** | A wounded survivor bandages the wound with what they carry | "Bandage test": a wound and a bandage; PASS when the wound is bandaged and the bandage is used up |
+| 7 | **A weapon in hand** | Survivors pick up a bat, an axe or a pan they have seen, and swing it with the weapon's own reach, damage and wear | "Weapon test": a weapon in sight and one zombie; PASS when they take it, and the health lost matches the game's sum |
+| 8 | **Fight or run, and loud noise** | They stand against one or two when armed, back off from more, shove and leave with empty hands; they get away from alarms and close gunfire | "Stand test" (1 zombie: fights), "Crowd test" (5: leaves), "Alarm test" |
+| 9 | **People against people** | Hit one and they fight back or run; their hits wound you as a player's would; the pinned contest; a rare hostile one attacks first | "Self-defence test" and "Hostile test": PASS on the choice and its reason |
+| 10 | **Guns** | Survivors who find a gun and ammo aim, shoot and reload by the game's rules | "Shot test" |
+| 11 | **What fighting does to them, and wrap-up** | Hurt arms weaken swings; the module's self-test in "Run all checks"; the docs brought up to date | "Combat self-test" |
 
 Stage 1 opens with the one fact everything rests on, as the chase plan did: a tiny build whose only job is a button that has a survivor's body hit a zombie through the game's hit, and reports what the game did (health, stagger, what the zombie does next). If that fails in your game, the plan changes before anything is built on it.
 
@@ -188,26 +203,29 @@ Timers are game time (the mod's clock), never counted frames.
 
 ## Not in this plan
 
-- **Guns** for survivors (Aftermath, your Dec 16 call). Your own gunshots already wound them.
 - **Group tactics:** flanking, covering, formations (the depth pass).
-- **Enemies by choice:** robbers, grudges turning into attacks, raids (Interaction and groups).
+- **Enemies for a reason:** robbers, grudges turning into attacks, raids (Interaction and groups). Only the rare hostile nature is in this plan.
+- **Helping** you or another survivor against a zombie: a hook is left; whether they do depends on how they feel about you (Interaction).
 - **Fights far away:** survivors with no body don't fight and can't be bitten, as today. Sickness and wounds do carry on far away, because they are worked out from time.
 - **Sneak attacks, jaw-stabs, spear charges, thrown things:** after the plain swing.
 - **Zombies eating a dead survivor**, helmets knocked off, clothes torn by bites: small, later.
 
-## Joe's calls (open)
+## Joe's calls (decided 2026-12-20)
 
-My pick is given for each, but they are yours.
+| # | Call | Joe's answer |
+| --- | --- | --- |
+| 1 | Guns: wait for Aftermath, or in 0.2? | **In 0.2 too**, after melee (stage 10). This changes the Dec 16 call |
+| 2 | Where first weapons come from | **Only what they find.** Nobody starts armed |
+| 3 | Carrying: hands only for now? | **No: build pockets and bags first** (stage 3) |
+| 4 | Bandaging | **Right after bites** (stage 6) |
+| 5 | Do they ever attack you first? | **Some do**, by their personality: hot temper and little kindness, about 1 in 10, armed only |
+| 6 | Helping you or others against a zombie | A hook now, the behaviour with Interaction |
+| 7 | Turning | **Die, then rise** after the world's Reanimate time, as a player |
+| 8 | Fight-or-run numbers (armed: up to 2 within 8 tiles; empty hands: shove and leave; cornered: fight) | Fine as a start |
+| 9 | Loud noise (brain review gap 7) | Built with fight-or-run (stage 8) |
+| 10 | The order of stages | Shove, stomp, pockets and bags, bites, turning, bandaging, melee weapons, fight-or-run, people, guns |
 
-1. **Guns.** Stay with your Dec 16 call (guns come with Aftermath), so 0.2 fighting is bare hands and melee? My pick: yes.
-2. **Where the first weapons come from.** (a) Some survivors start with one, by chance and by their job. (b) They pick one up when they see one. (c) Both. My pick: (a) for stage 5 so there is something to test, (b) when scavenging is built.
-3. **Carrying.** For now only what is in their hands (one weapon, saved), with pockets and backpacks left to the gear stage of the health plan? My pick: yes, hands only.
-4. **Bandaging.** Once bites land, an untreated deep wound can kill within a game day. Build treatment (health plan stage 5) straight after stage 4 here, before weapons? My pick: yes, straight after.
-5. **Do they ever attack you first?** My pick: not in this plan. Only hitting back, until Interaction gives them reasons.
-6. **Helping.** Should a survivor fight a zombie that is on you, or on another survivor? My pick: leave a hook now; it depends on how they feel about you, which is Interaction.
-7. **Turning.** Fall dead and rise after the world's Reanimate time, as a player does? Or turn on their feet? My pick: as a player.
-8. **The fight-or-run numbers** in piece 6 (two zombies when armed, none with empty hands, within 8 tiles): fine as a start?
-9. **Brain review gap 7** (run from alarms and close gunfire): build it with stage 6 here? My pick: yes.
+Still to settle when their stage comes, not before: how much a survivor can carry and what they bother to pick up (stage 3); which treatments they know (stage 6); how rare "1 in 10" really comes out from the personality numbers, and whether the world gets a setting for it (stage 9); everything about guns (stage 10).
 
 ## Handover: for whoever builds this
 

@@ -72,6 +72,8 @@ Read from the A-Life source in the reference folder (its health, wounds and inju
 5. **Treatment.** Survivors bandage, disinfect and stitch themselves and each other, as players do, with what they carry.
 6. **Gear.** Clothes on each part, giving the game's protection (this is the hook stage 1 leaves for falls); then weapons, tools and bags. Gear sits on the parts, so the parts come first.
 
+**Order (Joe, 2026-12-20):** the rest of stage 3 (zombie hits, infection), stage 5 (treatment) and the carrying half of stage 6 (pockets and bags) are now built as stages of `combat-plan.md`, in the order given there.
+
 ## Call rates
 
 - Stage 1: on a hurt (a fall), a few table writes. Asking for overall health: 17 multiplications. Nothing per frame, nothing per minute.
