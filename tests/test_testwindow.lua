@@ -33,6 +33,8 @@ function ISUIElement:setVisible(v) self.visible = v end
 function ISUIElement:getIsVisible() return self.visible == true end
 function ISUIElement:setWidth(w) self.width = w end
 function ISUIElement:setHeight(h) self.height = h end
+function ISUIElement:setX(x) self.x = x end
+function ISUIElement:setY(y) self.y = y end
 function ISUIElement:bringToTop() bump("bringToTop") end
 function ISUIElement:addToUIManager()
     uiManager[self] = true
@@ -55,6 +57,9 @@ function ISButton:new(x, y, w, h, title, target, onclick)
 end
 function ISButton:setEnable(v) self.enable = v end
 local function click(b) if b.enable then b.onclick(b.target, b) end end
+
+ISPanel = class("ISPanel", ISUIElement)
+function ISPanel:new(x, y, w, h) return setmetatable({ x = x, y = y, width = w, height = h }, self) end
 
 ISLabel = class("ISLabel", ISUIElement)
 function ISLabel:new(x, y, h, name) return setmetatable({ x = x, y = y, name = name }, self) end
@@ -87,7 +92,12 @@ end
 
 Keyboard = { KEY_K = 37, KEY_J = 36 }
 UIFont = { Small = "small" }
-function getTextManager() return H.java("TextManager", { getFontHeight = function() return 14 end }) end
+-- the screen and the font, changeable: the window sizes itself from these
+scrW, scrH, fontPx = 1920, 1080, 14
+function getTextManager() return H.java("TextManager", {
+    getFontHeight = function() return fontPx end,
+    MeasureStringX = function(_, font, text) return math.floor(#text * fontPx / 2) end }) end
+function getCore() return H.java("Core", { getScreenWidth = function() return scrW end, getScreenHeight = function() return scrH end }) end
 function getKeyName(k) if k == 37 then return "K" elseif k == 36 then return "J" end return "?" end
 local modOptionLoads = 0
 PZAPI = { ModOptions = {
@@ -108,7 +118,7 @@ isClient = function() return not single end
 local menu = {}
 ISContextMenu = { getNew = function() return { addOption = function(_, text, target, fn, arg) menu[#menu + 1] = { text = text, target = target, fn = fn, arg = arg } end } end }
 
-for _, m in ipairs({ "ISUI/ISCollapsableWindow", "ISUI/ISButton", "ISUI/ISLabel", "ISUI/ISScrollingListBox" }) do package.loaded[m] = true end
+for _, m in ipairs({ "ISUI/ISCollapsableWindow", "ISUI/ISButton", "ISUI/ISLabel", "ISUI/ISPanel", "ISUI/ISScrollingListBox" }) do package.loaded[m] = true end
 
 -- our own modules: the real core, stand-ins for what the buttons call
 local HN = require "HumanNature/HN_Core"
@@ -233,6 +243,98 @@ click(w.buttons.moveDetail)
 H.expect(HN.Move.detail == false and HN.Move.on == true, "and off again, leaving the log on")
 click(w.buttons.spawn)
 H.expect(w.status.name == "Last: Spawn a survivor near me", "the status line names the last button")
+
+-- tabs and fitting the screen (2026-12-20) ---------------------------------------------
+do
+    local nTabs = 0
+    for _, row in ipairs(Win.ROWS) do
+        if row.head ~= nil then
+            nTabs = nTabs + 1
+            H.expect(type(row.tab) == "string" and #row.tab > 0 and #row.tab <= 10, "page '" .. row.head .. "' has a short tab name")
+        end
+    end
+    H.expect(#w.tabButtons == nTabs and nTabs == 10, "one tab per page, 10 pages (" .. #w.tabButtons .. ")")
+    local function shown()
+        local n, tabs = 0, {}
+        for _, b in pairs(w.buttons) do if b:getIsVisible() then n = n + 1; tabs[b.tab] = true end end
+        local t = 0
+        for _ in pairs(tabs) do t = t + 1 end
+        return n, t
+    end
+    local n1, t1 = shown()
+    H.expect(w.tab == 1 and n1 == 6 and t1 == 1 and w.buttons.checkAll:getIsVisible(), "it opens on the first page: only its 6 buttons show (" .. n1 .. ")")
+    H.expect(w.pageHead.name == Win.ROWS[1].head, "with that page's heading above them")
+    click(w.buttons.pickZombie)
+    click(w.tabButtons[3])
+    local n3, t3 = shown()
+    H.expect(w.tab == 3 and t3 == 1 and n3 == 7 and w.buttons.escape:getIsVisible() and not w.buttons.checkAll:getIsVisible(),
+        "clicking a tab swaps the page (" .. n3 .. ")")
+    H.expect(w.pageHead.name == w.tabButtons[3].head and w.tabButtons[3].backgroundColor == Win.COLOR.tabOn
+        and w.tabButtons[1].backgroundColor == Win.COLOR.tab, "the heading follows and only the picked tab is lit")
+    H.expect(drag == nil, "changing page puts the tile cursor away")
+    H.fire("OnKeyPressed", 36)
+    H.fire("OnKeyPressed", 36)
+    H.expect(w.tab == 3 and w.buttons.escape:getIsVisible(), "closed and opened again: still on the same page")
+    -- no two buttons of one page on top of each other, none over the list or the tabs
+    local clash = nil
+    for ida, a in pairs(w.buttons) do
+        for idb, b in pairs(w.buttons) do
+            if ida ~= idb and a.tab == b.tab and a.x < b.x + b.width and b.x < a.x + a.width and a.y < b.y + b.height and b.y < a.y + a.height then
+                clash = ida .. "/" .. idb
+            end
+        end
+        if a.x < w.side.x + w.side.width or a.y + a.height > w.status.y then clash = ida .. " off the page" end
+        local l = w.skillList
+        if a.x < l.x + l.width and l.x < a.x + a.width and a.y < l.y + l.height and l.y < a.y + a.height then clash = ida .. " over the list" end
+    end
+    H.expect(clash == nil, "no button overlaps another, the tabs, the list or the status line (" .. tostring(clash) .. ")")
+    local lastTab = w.tabButtons[#w.tabButtons]
+    H.expect(lastTab.y + lastTab.height <= w.side.height and w.side.y + w.side.height <= w.status.y, "every tab sits inside its strip, above the status line")
+    H.expect(Win.isTest("Hit test: does a shove push a zombie?") and Win.isTest("Run all checks") and not Win.isTest("Spawn a survivor near me"),
+        "tests are told from the other buttons")
+    H.expect(w.buttons.hit.backgroundColor == Win.COLOR.test and w.buttons.spawn.backgroundColor == Win.COLOR.plain, "and coloured apart")
+    H.expect(w.x == math.floor((scrW - w.width) / 2) and w.y == math.floor((scrH - w.height) / 2), "a new window opens in the middle of the screen")
+
+    -- the same window on other screens and fonts: always inside the screen
+    local tabs, pageRows, sideW, colW = Win.measure()
+    local sizes = { { 1024, 768, 14 }, { 1280, 720, 14 }, { 1366, 768, 16 }, { 1920, 1080, 14 }, { 1920, 1080, 22 }, { 2560, 1440, 18 }, { 3840, 2160, 28 } }
+    for _, sz in ipairs(sizes) do
+        fontPx = sz[3]
+        local t2, r2, s2, c2 = Win.measure()
+        local L = Win.layout(sz[1], sz[2], sz[3], 16, s2, c2, t2, r2)
+        local tag = sz[1] .. "x" .. sz[2] .. " font " .. sz[3]
+        H.expect(L.width <= sz[1] and L.height <= sz[2] and L.x >= 0 and L.y >= 0 and L.x + L.width <= sz[1] and L.y + L.height <= sz[2],
+            tag .. ": the window is inside the screen (" .. L.width .. "x" .. L.height .. ")")
+        H.expect(L.listH >= Win.LIST_MIN_ROWS * L.rowH and L.listY + L.listH <= L.statusY and L.listX + L.listW <= L.width,
+            tag .. ": the list has room and sits inside")
+        H.expect(L.pageX + L.pageW <= L.width and (not L.wide or L.pageX + L.pageW <= L.listX), tag .. ": the buttons sit inside, clear of the list")
+    end
+    fontPx = 14
+    local big = Win.layout(1920, 1080, 14, 16, sideW, colW, tabs, pageRows)
+    local low = Win.layout(1920, 420, 14, 16, sideW, colW, tabs, pageRows)
+    local narrow = Win.layout(800, 1080, 14, 16, sideW, colW, tabs, pageRows)
+    H.expect(big.wide and big.listX > big.pageX and big.listH >= Win.LIST_ROWS * big.rowH - big.rowH, "wide screen: the list is beside the buttons, full height")
+    H.expect(low.wide and low.listH < big.listH and low.height <= 420, "low screen: the list gets shorter (" .. low.listH .. " < " .. big.listH .. ")")
+    H.expect(not narrow.wide and narrow.listX == narrow.pageX and narrow.listHeadY > narrow.top and narrow.width <= 800,
+        "narrow screen: the list moves under the buttons")
+    local tiny = Win.layout(640, 480, 14, 16, sideW, colW, tabs, pageRows)
+    H.expect(tiny.colW < colW and tiny.width <= 640, "very narrow screen: the buttons get narrower instead of leaving the screen")
+
+    -- the screen size changes: the old window is put away, the next one fits
+    click(w.tabButtons[1])
+    scrW, scrH = 1280, 720
+    H.fire("OnResolutionChange", 1920, 1080, 1280, 720)
+    H.expect(Win.instance == nil and not w:getIsVisible() and uiManager[w] == nil, "screen size changed: the old window is closed and dropped")
+    H.fire("OnResolutionChange", 1920, 1080, 1280, 720)
+    H.fire("OnKeyPressed", 36)
+    local w2 = Win.instance
+    H.expect(w2 ~= nil and w2 ~= w and w2.width <= 1280 and w2.height <= 720 and w2.x + w2.width <= 1280, "the next one is built for the new screen")
+    scrW, scrH = 1920, 1080
+    H.fire("OnResolutionChange", 1280, 720, 1920, 1080)
+    H.fire("OnKeyPressed", 36)
+    w = Win.instance
+    H.expect(w ~= nil and w ~= w2 and w:getIsVisible() and w.x == math.floor((1920 - w.width) / 2), "and again when it changes back")
+end
 
 -- skills ------------------------------------------------------------------------
 local list = w.skillList

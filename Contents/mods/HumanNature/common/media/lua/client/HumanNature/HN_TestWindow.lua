@@ -29,15 +29,26 @@
 -- v0.1.67: "Run all checks" at the top runs every self-test in a row on one survivor
 -- and prints one pass/fail list to the console (HN_Checks).
 --
+-- Tabs (2026-12-20). The buttons are sorted into pages; a column of tabs on the left picks
+-- the page, so only a handful of buttons show at once. The list and the status line
+-- are always in view. The window measures the screen and the font when it is built
+-- (Win.layout) and sizes itself to fit: the list beside the buttons on a wide screen,
+-- under them on a narrow one, and shorter on a low one. Green buttons are tests that
+-- answer for themselves; grey ones do or show something.
+--
 -- Call rate: OnKeyPressed fires once per key press and returns after one number
--- compare unless it is our key. A button runs once per click. The window is built
--- once per session, the first time it is opened; while open, the game draws it like
--- any other window and none of our code runs per frame.
+-- compare unless it is our key. A button or a tab runs once per click. The window is
+-- built once per session, the first time it is opened, and once more after the screen
+-- size changes (OnResolutionChange, which fires only then); while open, the game draws
+-- it like any other window and none of our code runs per frame.
 --
 -- Read from vanilla 42.23 Lua: ISCollapsableWindow (createChildren, close,
 -- titleBarHeight, setResizable), ISButton:new(x, y, w, h, title, target, onclick) and
 -- its click call onclick(target, button), ISScrollingListBox (new, setFont, clear,
--- addItem(text, item), selected, items[i].item), ISSelectCursor (calls ui:onSquareSelected
+-- addItem(text, item), selected, items[i].item), ISPanel (new, background colours),
+-- ISButton's backgroundColor / backgroundColorMouseOver / textColor tables,
+-- ISUIElement setX / setY / setVisible, getCore():getScreenWidth() / getScreenHeight(),
+-- getTextManager():MeasureStringX(font, text), ISSelectCursor (calls ui:onSquareSelected
 -- and needs ui.cursor set), PZAPI.ModOptions (create, addKeyBind, getValue, load).
 
 require "HumanNature/HN_Core"
@@ -47,6 +58,7 @@ require "HumanNature/HN_Checks"
 require "ISUI/ISCollapsableWindow"
 require "ISUI/ISButton"
 require "ISUI/ISLabel"
+require "ISUI/ISPanel"
 require "ISUI/ISScrollingListBox"
 
 local HN = HumanNature
@@ -55,9 +67,16 @@ local Win = ISCollapsableWindow:derive("HNTestWindow")
 HN.TestWindow = Win
 
 Win.DEFAULT_KEY = Keyboard.KEY_K
-Win.COL_W = 230
 Win.PAD = 10
-Win.SKILL_ROWS = 16      -- skill list height, in rows
+Win.GAP = 4              -- between two buttons
+Win.COLS = 2             -- buttons side by side on a page
+Win.LIST_ROWS = 18       -- list height in rows when the screen has room
+Win.LIST_ROWS_UNDER = 12 -- the same, when the list sits under the buttons
+Win.LIST_MIN_ROWS = 4
+Win.LIST_MIN_W = 300     -- list width, beside the buttons
+Win.LIST_MAX_W = 460
+Win.EDGE_W = 40          -- screen kept free left and right of the window
+Win.EDGE_H = 80          -- and above and below
 
 -- The changeable key. Shown in Options, Mods tab.
 local keyOption = nil
@@ -72,23 +91,24 @@ function Win.key()
     return Win.DEFAULT_KEY
 end
 
--- The rows: a heading, or a button { title, id }. sp = single player only, like the
--- old right-click menu. Two buttons sit side by side.
+-- The rows: a heading, or a button { title, id }. A heading starts a new page: tab is
+-- the short name on its tab, head the line shown above its buttons. sp = single player
+-- only, like the old right-click menu. Two buttons sit side by side.
 Win.ROWS = {
-    { head = "Everything at once (about a minute, list in the console)" },
+    { tab = "Start", head = "Run everything (about a minute), or set up a scene" },
     { "Run all checks", "checkAll", sp = true },
-    { head = "Survivors" },
     { "Spawn a survivor near me", "spawn", sp = true },
     { "Remove all survivors", "removeAll", sp = true },
     { "List survivors (console)", "list", sp = true },
-    { head = "Pick a tile: click the button, then the ground" },
-    { "Send nearest survivor to a tile", "pickWalk", sp = true },
-    { "Make zombies on tiles", "pickZombie", sp = true },
-    { head = "Zombies and sight" },
+    { "Send nearest survivor to a tile (click one)", "pickWalk", sp = true },
+    { "Make zombies on tiles (click them)", "pickZombie", sp = true },
+    { tab = "Sight", head = "Zombies and sight" },
     { "Zombie self-test", "zombieTest", sp = true },
     { "Sight self-test", "sightTest", sp = true },
     { "Sight check: why am I (not) seen?", "sightCheck", sp = true },
     { "Zombie by the nearest survivor", "flee", sp = true },
+    { "Chase test: does a zombie come?", "chase", sp = true },
+    { tab = "Behaviour", head = "What survivors do: the answer shows over your head" },
     { "Escape test: do they lose the zombies?", "escape", sp = true },
     { "Hide test: do they hide behind a door?", "hide", sp = true },
     { "Ally test: do they run to you?", "ally", sp = true },
@@ -96,22 +116,22 @@ Win.ROWS = {
     { "Indoors test: do they stay in?", "stay", sp = true },
     { "Way-back test: do they avoid the spot?", "back", sp = true },
     { "Come-out test: do they look out first?", "out", sp = true },
-    { "Chase test: does a zombie come?", "chase", sp = true },
+    { tab = "Sound", head = "Noise, hearing and voices" },
     { "Noise test: do zombies hear?", "noise", sp = true },
     { "Hearing self-test", "hearTest", sp = true },
     { "Voice self-test", "voiceTest", sp = true },
     { "Nearest survivor coughs", "cough", sp = true },
     { "Nearest survivor sneezes", "sneeze", sp = true },
-    { head = "Fighting" },
+    { tab = "Fighting", head = "Fighting" },
     { "Hit test: does a shove push a zombie?", "hit", sp = true },
-    { head = "Nearest survivor: who they are and skills (list below)" },
+    { tab = "Skills", head = "Nearest survivor: who they are, and skills" },
     { "Show them (and list in console)", "skills", sp = true },
     { "+1 level to the picked skill", "skillUp", sp = true },
     { "XP x100 on/off (learn fast)", "xp100", sp = true },
     { "Learning self-test", "learnTest", sp = true },
     { "Who they are self-test", "whoTest", sp = true },
     { "Ears and eyes self-test", "senseTest", sp = true },
-    { head = "Nearest survivor: hunger, thirst, tiredness (one moodle more), panic, breath" },
+    { tab = "Needs", head = "Nearest survivor: needs, panic and breath" },
     { "Hungrier", "hungry", sp = true },
     { "Thirstier", "thirsty", sp = true },
     { "More tired", "tired", sp = true },
@@ -124,24 +144,22 @@ Win.ROWS = {
     { "Eat test: do they find food?", "eat", sp = true },
     { "Sleep test: do they find a bed?", "sleep", sp = true },
     { "Goals self-test", "goalsTest", sp = true },
-    { head = "Nearest survivor: health and body parts" },
+    { tab = "Health", head = "Nearest survivor: health and body parts" },
     { "Body parts (console)", "body", sp = true },
     { "Trip them (the fall can hurt)", "trip", sp = true },
     { "Health self-test", "healthTest", sp = true },
-    { head = "Nearest survivor: routes" },
+    { tab = "Routes", head = "Nearest survivor: routes" },
     { "Over the nearest low fence", "fence", sp = true },
     { "Through the nearest window", "window", sp = true },
     { "Take the nearest stairs", "stairs", sp = true },
-    { head = "Background work (the scheduler)" },
+    { tab = "Tools", head = "Background work, logs (console) and old tests" },
     { "Scheduler self-test", "schedTest", sp = true },
     { "Show job timings (and console)", "schedReport", sp = true },
     { "Change the budget (ms a frame)", "schedBudget", sp = true },
-    { head = "Logs (console)" },
     { "Movement log on/off", "moveLog", sp = true },
     { "Movement detail on/off", "moveDetail", sp = true },
     { "Movement probe", "probe", sp = true },
     { "Room-and-door map here", "routeMap", sp = true },
-    { head = "Old tests" },
     { "Test B: population cap", "testB", sp = true },
 }
 
@@ -331,57 +349,213 @@ function Win:onSquareSelected(square)
     end
 end
 
-function Win:createChildren()
-    ISCollapsableWindow.createChildren(self)
-    local fontH = getTextManager():getFontHeight(UIFont.Small)
-    local btnH = fontH + 8
-    local pad = Win.PAD
-    local single = HN.isSinglePlayer()
-    local y = self:titleBarHeight() + pad
-    local col = 0
-    self.buttons = {}
+-- Where everything goes, for one screen and font. Plain numbers in, a table of plain
+-- numbers out; nothing here touches the game. Once per window build.
+--   sw, sh: screen size.  fontH: height of a line of small text.  titleH: title bar.
+--   sideW: width of the tab column.  colW: width one button wants.
+--   tabs: how many tabs.  pageRows: button rows on the fullest page.
+function Win.layout(sw, sh, fontH, titleH, sideW, colW, tabs, pageRows)
+    local pad, gap, cols = Win.PAD, Win.GAP, Win.COLS
+    local L = {}
+    L.btnH = fontH + 8
+    L.rowH = fontH + 4
+    L.headH = fontH + 6
+    local availW = math.max(320, sw - Win.EDGE_W)
+    local availH = math.max(240, sh - Win.EDGE_H)
+    local function pageWidth(cw) return cw * cols + gap * (cols - 1) end
+    local fixedW = pad + sideW + pad + pageWidth(colW) + pad
+    L.wide = fixedW + Win.LIST_MIN_W + pad <= availW
+    if not L.wide then
+        -- narrow screen: the buttons give up width before the window leaves the screen
+        local most = math.floor((availW - sideW - pad * 3 - gap * (cols - 1)) / cols)
+        if colW > most then colW = math.max(60, most) end
+    end
+    L.colW = colW
+    L.sideW = sideW
+    L.pageW = pageWidth(colW)
+    L.top = titleH + pad
+    L.sideX = pad
+    L.pageX = pad + sideW + pad
+    local sideH = tabs * (L.btnH + gap) - gap + 8
+    local pageH = L.headH + pageRows * (L.btnH + gap)
+    local statusH = fontH + pad
+    local mostBody = availH - L.top - pad - statusH
+    local rows
+    if L.wide then
+        L.listW = math.min(Win.LIST_MAX_W, availW - fixedW - pad)
+        L.listX = L.pageX + L.pageW + pad
+        L.listHeadY = L.top
+        rows = Win.LIST_ROWS
+        local need = math.max(sideH, pageH)
+        local body = math.max(need, L.headH + rows * L.rowH)
+        if body > mostBody then body = math.max(need, L.headH + Win.LIST_MIN_ROWS * L.rowH, mostBody) end
+        L.bodyH = body
+        L.listH = body - L.headH
+        L.width = L.listX + L.listW + pad
+    else
+        L.listW = L.pageW
+        L.listX = L.pageX
+        L.listHeadY = L.top + pageH + 2
+        rows = Win.LIST_ROWS_UNDER
+        local room = mostBody - pageH - 2 - L.headH
+        if rows * L.rowH > room then rows = math.max(Win.LIST_MIN_ROWS, math.floor(room / L.rowH)) end
+        L.listH = rows * L.rowH
+        L.bodyH = math.max(sideH, pageH + 2 + L.headH + L.listH)
+        L.width = L.pageX + L.pageW + pad
+    end
+    L.listY = L.listHeadY + L.headH
+    L.statusY = L.top + L.bodyH + 6
+    L.height = L.statusY + statusH
+    L.x = math.max(0, math.floor((sw - L.width) / 2))
+    L.y = math.max(0, math.floor((sh - L.height) / 2))
+    return L
+end
+
+-- What the rows need: how many tabs, the fullest page, and the widest texts on this
+-- font. Once per window build.
+function Win.measure()
+    local tm = getTextManager()
+    local tabs, onPage, most, sideW, colW, headW = 0, 0, 0, 0, 0, 0
     for _, row in ipairs(Win.ROWS) do
         if row.head ~= nil then
-            if col == 1 then y = y + btnH + 4; col = 0 end
-            y = y + 4
-            local label = ISLabel:new(pad, y, fontH, row.head, 0.7, 0.85, 1, 1, UIFont.Small, true)
-            label:initialise()
-            self:addChild(label)
-            y = y + fontH + 4
+            tabs = tabs + 1
+            onPage = 0
+            sideW = math.max(sideW, tm:MeasureStringX(UIFont.Small, row.tab))
+            headW = math.max(headW, tm:MeasureStringX(UIFont.Small, row.head))
         else
-            local x = pad + col * (Win.COL_W + pad)
-            local b = ISButton:new(x, y, Win.COL_W, btnH, row[1], self, Win.onButton)
+            onPage = onPage + 1
+            if onPage > most then most = onPage end
+            colW = math.max(colW, tm:MeasureStringX(UIFont.Small, row[1]))
+        end
+    end
+    colW = colW + 20
+    -- a page is at least as wide as its longest heading
+    local forHead = math.floor((headW - Win.GAP * (Win.COLS - 1)) / Win.COLS) + 1
+    if forHead > colW then colW = forHead end
+    return tabs, math.floor((most + Win.COLS - 1) / Win.COLS), sideW + 28, colW
+end
+
+-- Button colours. Tables made once, when this file loads; every button shares them.
+Win.COLOR = {
+    test = { r = 0.10, g = 0.24, b = 0.15, a = 0.9 },      -- answers PASS or FAIL itself
+    testOver = { r = 0.18, g = 0.42, b = 0.26, a = 1 },
+    plain = { r = 0.13, g = 0.13, b = 0.15, a = 0.9 },
+    plainOver = { r = 0.30, g = 0.30, b = 0.34, a = 1 },
+    border = { r = 1, g = 1, b = 1, a = 0.2 },
+    tab = { r = 0, g = 0, b = 0, a = 0 },
+    tabOn = { r = 0.20, g = 0.38, b = 0.60, a = 0.9 },
+    tabOver = { r = 0.26, g = 0.46, b = 0.70, a = 1 },
+    tabBorder = { r = 1, g = 1, b = 1, a = 0 },
+    tabBorderOn = { r = 0.6, g = 0.8, b = 1, a = 0.7 },
+    tabText = { r = 0.75, g = 0.75, b = 0.75, a = 1 },
+    tabTextOn = { r = 1, g = 1, b = 1, a = 1 },
+}
+
+-- Is this button a test (green)? By its title.
+function Win.isTest(title)
+    return string.find(title, "test", 1, true) ~= nil or string.find(title, "check", 1, true) ~= nil
+end
+
+-- Show one page: its buttons, its heading, its tab lit. Once per tab click.
+function Win:showTab(i)
+    local C = Win.COLOR
+    if self.tabButtons[i] == nil then i = 1 end
+    self.tab = i
+    for _, b in pairs(self.buttons) do b:setVisible(b.tab == i) end
+    for j, t in ipairs(self.tabButtons) do
+        local on = (j == i)
+        t.backgroundColor = on and C.tabOn or C.tab
+        t.borderColor = on and C.tabBorderOn or C.tabBorder
+        t.textColor = on and C.tabTextOn or C.tabText
+    end
+    self.pageHead:setName(self.tabButtons[i].head)
+end
+
+function Win:onTab(button)
+    self:stopPick()
+    self:showTab(button.tabIndex)
+end
+
+function Win:createChildren()
+    ISCollapsableWindow.createChildren(self)
+    local C = Win.COLOR
+    local fontH = getTextManager():getFontHeight(UIFont.Small)
+    local tabs, pageRows, sideW, colW = Win.measure()
+    local core = getCore()
+    local L = Win.layout(core:getScreenWidth(), core:getScreenHeight(), fontH, self:titleBarHeight(), sideW, colW, tabs, pageRows)
+    self.lay = L
+    local single = HN.isSinglePlayer()
+    local gap = Win.GAP
+
+    -- the tab column, on its own dark strip
+    local side = ISPanel:new(L.sideX, L.top, L.sideW, L.bodyH)
+    side:initialise()
+    side.backgroundColor = { r = 0, g = 0, b = 0, a = 0.35 }
+    side.borderColor = { r = 1, g = 1, b = 1, a = 0.12 }
+    self:addChild(side)
+    self.side = side
+
+    self.pageHead = ISLabel:new(L.pageX, L.top, fontH, "", 0.7, 0.85, 1, 1, UIFont.Small, true)
+    self.pageHead:initialise()
+    self:addChild(self.pageHead)
+
+    self.buttons = {}
+    self.tabButtons = {}
+    local tab, n = 0, 0
+    for _, row in ipairs(Win.ROWS) do
+        if row.head ~= nil then
+            tab = tab + 1
+            n = 0
+            local t = ISButton:new(4, 4 + (tab - 1) * (L.btnH + gap), L.sideW - 8, L.btnH, row.tab, self, Win.onTab)
+            t.tabIndex = tab
+            t.head = row.head
+            t:initialise()
+            t:instantiate()
+            t.backgroundColorMouseOver = C.tabOver
+            side:addChild(t)
+            self.tabButtons[tab] = t
+        else
+            local col = HN.mod(n, Win.COLS)
+            local line = math.floor(n / Win.COLS)
+            n = n + 1
+            local x = L.pageX + col * (L.colW + gap)
+            local y = L.top + L.headH + line * (L.btnH + gap)
+            local b = ISButton:new(x, y, L.colW, L.btnH, row[1], self, Win.onButton)
             b.internal = row[2]
+            b.tab = tab
             b:initialise()
             b:instantiate()
-            b.borderColor = { r = 1, g = 1, b = 1, a = 0.2 }
+            local test = Win.isTest(row[1])
+            b.backgroundColor = test and C.test or C.plain
+            b.backgroundColorMouseOver = test and C.testOver or C.plainOver
+            b.borderColor = C.border
             self:addChild(b)
             if row.sp and not single then b:setEnable(false) end
             self.buttons[row[2]] = b
-            if col == 0 then col = 1 else col = 0; y = y + btnH + 4 end
         end
     end
-    if col == 1 then y = y + btnH + 4 end
-    y = y + 6
-    -- the skill list
-    self.skillHead = ISLabel:new(pad, y, fontH, "Skills", 0.7, 0.85, 1, 1, UIFont.Small, true)
+
+    -- the list: who the nearest survivor is and their skills, or the job timings
+    self.skillHead = ISLabel:new(L.listX, L.listHeadY, fontH, "Skills", 0.7, 0.85, 1, 1, UIFont.Small, true)
     self.skillHead:initialise()
     self:addChild(self.skillHead)
-    y = y + fontH + 4
-    local list = ISScrollingListBox:new(pad, y, Win.COL_W * 2 + pad, (fontH + 4) * Win.SKILL_ROWS)
+    local list = ISScrollingListBox:new(L.listX, L.listY, L.listW, L.listH)
     list:initialise()
     list:instantiate()
     list:setFont(UIFont.Small, 2)
     list.drawBorder = true
     self:addChild(list)
     self.skillList = list
-    y = y + list.height + 6
-    self.status = ISLabel:new(pad, y, fontH, self.statusText or "", 1, 1, 0.6, 1, UIFont.Small, true)
+
+    self.status = ISLabel:new(Win.PAD, L.statusY, fontH, self.statusText or "", 1, 1, 0.6, 1, UIFont.Small, true)
     self.status:initialise()
     self:addChild(self.status)
-    y = y + fontH + pad
-    self:setWidth(pad * 3 + Win.COL_W * 2)
-    self:setHeight(y)
+
+    self:setWidth(L.width)
+    self:setHeight(L.height)
+    self:setX(L.x)
+    self:setY(L.y)
+    self:showTab(self.tab or 1)
 end
 
 function Win:close()
@@ -391,7 +565,7 @@ function Win:close()
 end
 
 function Win:new(x, y, character)
-    local o = ISCollapsableWindow.new(self, x, y, Win.PAD * 3 + Win.COL_W * 2, 400)
+    local o = ISCollapsableWindow.new(self, x, y, 600, 400) -- sized to the screen in createChildren
     o.chr = character
     o.title = "Human Nature tests"
     o.moveWithMouse = true
@@ -404,7 +578,8 @@ function Win.keyName()
     return HN.tryOnce("win.keyName", function() return getKeyName(Win.key()) end) or "the key"
 end
 
--- Open it, or close it if it is open. Built once per session; it keeps its place.
+-- Open it, or close it if it is open. Built once per session (and again after the
+-- screen size changes); it keeps its place and its tab.
 function Win.toggle(playerObj)
     if not HN.debug then return end
     playerObj = playerObj or getSpecificPlayer(0)
@@ -441,7 +616,17 @@ function Win.onGameStart()
     end
 end
 
+-- The screen size changed (the game fires this only then): the window was measured
+-- for the old screen, so put it away; the next key press builds one that fits.
+function Win.onResolutionChange()
+    local w = Win.instance
+    if w == nil then return end
+    Win.instance = nil
+    HN.tryOnce("win.resize", function() if w:getIsVisible() then w:close() end end)
+end
+
 Events.OnKeyPressed.Add(Win.onKeyPressed)
+Events.OnResolutionChange.Add(Win.onResolutionChange)
 Events.OnGameStart.Add(Win.onGameStart)
 
 return Win

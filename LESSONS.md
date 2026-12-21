@@ -3650,3 +3650,33 @@ The `true` or `false` is remembered, so the test can tell us which one happened.
 **What went wrong on the way.** Two of my new checks failed, and both times the code was right and the test was wrong. The test world only has three skills and Strength isn't one of them, so "did their Strength XP go up?" could never be true there. I changed the check to watch the call itself ("was 2 Strength XP asked for?"). And the test survivor was still running from an earlier test zombie, so the Hit test rightly said "busy". Worth remembering: when a test fails, read what it actually said before touching the code.
 
 **Try it.** Turn Invisible on (debug menu), stand near a survivor who is standing still, open the test window (K) and press "Hit test: does a shove push a zombie?". Watch the survivor shove. After 8 seconds the answer shows over your head, and the console has one long line starting `HIT TEST:` with everything the game did.
+
+---
+
+## 144. A test window with pages, that measures the screen first (2026-12-20)
+
+**What we built.** The test window had grown to 56 buttons in one long strip, taller than the screen. Now the buttons are sorted into ten pages. A column of tabs on the left picks the page, so you only ever see a handful. The list and the yellow status line stay in view on every page. Green buttons are tests that give their own answer; grey ones do or show something.
+
+**Idea 1: build everything once, then only show and hide.** Clicking a tab doesn't build or delete anything. All the buttons are made when the window is first opened. A tab click just walks through them and says "you show, you hide":
+
+```lua
+for _, b in pairs(self.buttons) do b:setVisible(b.tab == i) end
+```
+
+`b.tab == i` is either `true` or `false`, and that's handed straight to `setVisible`. Each button was given its page number (`b.tab`) when it was made. This runs once per click and never while the window just sits there.
+
+**Idea 2: do the sums in a function that knows nothing about the game.** Where does each thing go? That depends on the screen size and on how big the player's font is. All of that arithmetic lives in one function:
+
+```lua
+local L = Win.layout(screenWidth, screenHeight, fontH, titleH, sideW, colW, tabs, pageRows)
+```
+
+Numbers go in, a table of numbers comes out (`L.width`, `L.listX`, `L.listH` and so on). It never touches a window or a button. That's what makes it easy to check: the test file calls it with seven different screens and fonts, from 1024x768 up to 4K with a huge font, and checks the window always lands inside the screen. No game needed.
+
+**What the sums decide.** On a wide screen the list sits beside the buttons. If there isn't room, it moves under them. If the screen is low, the list gets fewer rows. If the screen is very narrow, the buttons themselves get narrower. Button width isn't a fixed number any more: the window asks the game how wide the longest button title is in the current font, so text can't spill out of a button whatever font size you play with.
+
+**One more event.** The window is measured for the screen it was built on. If you change resolution mid-game, the game fires `OnResolutionChange`. We use it to throw the old window away, so the next press of K builds one that fits. That event fires only when the resolution really changes.
+
+**What went wrong on the way.** One of my new checks said "the window built for the big screen is wider than the one for the small screen". It passed, then failed after an unrelated button was taken out: with shorter titles both windows came out the same width. The check was testing an accident, not the rule. I changed it to test the rule itself: "the window sits in the middle of the screen it was built for".
+
+**Try it.** In `HN_TestWindow.lua`, find `Win.ROWS` and add a page of your own at the end: `{ tab = "Mine", head = "My own buttons" },` followed by `{ "Say hello", "hello" },`, and add `hello = function() return "Hello!" end,` to `Win.ACTIONS`. Reload, press K: an eleventh tab appears, and the window made room for it by itself.
