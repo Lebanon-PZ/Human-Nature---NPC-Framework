@@ -98,6 +98,10 @@ local Flee = require "HumanNature/HN_Flee"
 local Voice = require "HumanNature/HN_Voice"
 local Chase = require "HumanNature/HN_Chase"
 local Walk = require "HumanNature/HN_Walk"
+local Health = require "HumanNature/HN_Health"
+local Needs = require "HumanNature/HN_Needs"
+local Bump = require "HumanNature/HN_Bump"
+local Carry = require "HumanNature/HN_Carry"
 
 local Fight = {}
 HN.Fight = Fight
@@ -299,10 +303,318 @@ Walk.swingHook = function(body, rec, st, x, y, z, viaX, viaY, why)
     return true
 end
 
+---------------------------------------------------------------------------
+-- Zombies hurt survivors (v0.2.6, combat-plan.md stage 4)
+---------------------------------------------------------------------------
+-- Joe (2026-12-18): "the same as the game does to a player". The game's own bite can't
+-- run against a body (it reads a player's moodles and wounds: see the top of this
+-- file), so the bite is ours, with the game's rules and odds, read from the 42.23 jar
+-- (combat-facts.md, section A):
+--  * Reach (IsoZombie.getShouldAttack): a zombie that is after them bites from 0.72
+--    tiles, a crawler from 1.3. At the moment of the bite it must still be within 1.0
+--    (1.3) on their floor with nothing between (AttackState.triggerPlayerReaction).
+--  * A bite is called off when they are in the middle of shoving that zombie
+--    (AttackState.animEvent), and a zombie that has been knocked back or down bites
+--    nobody.
+--  * Beating it off (IsoGameCharacter.testDefense): only from the front, not a crawler,
+--    with 3 or fewer on them. Chance in 100 = weapon level x 3 + Fitness x 2 +
+--    Strength x 2 - 5 a zombie on them - 2 x Endurance moodle - 2 x Heavy Load - 3 x
+--    Tired; - 7 with the world's strong zombies, + 7 with weak ones. A win staggers
+--    the zombie and nothing lands. (Weapon level is 0 until they hold weapons.)
+--  * Dragged down (BodyDamage.AddRandomDamageFromZombie): 3 on them at once (2 with
+--    strong zombies, 6 with weak; never when the world's ZombiesDragDown is off) and
+--    they are pulled down and killed.
+--  * The roll (the same method), with n = the zombies on them (at least 1):
+--      no wound up to  T = 15 + melee skill share - 10(n-1); x1.3 Thick Skinned, /1.3
+--                      Thin Skinned; from behind -15, from the side -30
+--      a cut over      L = 65 - 15(n-1); behind -35 (and -15 more if n > 2), side -27
+--      a bite over     B = 85 - 30(n-1); behind -25 (and -15 more if n > 2), side -7
+--    The behind and side numbers are for the world's Rear Vulnerability at High; at
+--    Medium they are -8, -15, -12, -12, -8, -3; at Low nothing. A wound if a roll of
+--    0 to 99 is over T; then a cut if a second roll is over L; a bite if a third is
+--    over B (a bite wins); else a scratch. The melee skill share is -5 with no weapon
+--    skill. A crawler's attack does nothing half the time.
+--  * Where (the same method): 1 time in 10 any part from the hands to the groin, else
+--    hands to neck; from behind the neck with a chance of 10n + 5 in 100; a head or
+--    neck pick is thrown again onto hands, arms or torso unless a roll is at most 70
+--    (front), 90 (behind) or 80 (side). A crawler: the legs and feet.
+--  * Clothes (IsoGameCharacter.getBodyPartClothingDefense): the scratch defence of
+--    what covers that part for a scratch or a cut, the bite defence for a bite; a roll
+--    under it and nothing gets through. Asked of the body's own clothes.
+--  * The hurt: the wound (HN_Health: a bite and a cut bleed), and the part loses
+--    0 to 1 x (10 to 19) of its health.
+-- What we add to make it visible: the zombie plays its own bite move (our rule
+-- bumped/HN_ZombieBite.xml, started with the game's bump type; the moment of the bite
+-- is marked in it, with a clock behind it as for a shove), the survivor flinches as a
+-- player does when hit, and cries out with the player's own pain voice.
+-- Left for later, each where its stage is: infection (stage 5), a zombie whose mouth
+-- is covered, a helmet knocked off, holes in the clothes, panic from being bitten.
+-- Call rate: Fight.bitten rides the "fight.react" job (every 250 ms of game time per
+-- survivor): with no zombies about one compare; else plain math over the shared scan,
+-- 3 reads per zombie within 2.5 tiles, and one line check per bite started. A bite in
+-- the air: one variable read a frame for that zombie (Fight.onTick), for about a
+-- second. The landing: a few dozen lines of math and 3 to 6 game calls, once.
+
+Fight.BITE_VAR = "HNBite"          -- the bump type that plays the bite (bumped/HN_ZombieBite.xml)
+Fight.BITE_HIT_VAR = "HNBiteHit"   -- set by the rule at the moment of the bite
+Fight.BITE_REACH = 0.72            -- a standing zombie bites from here
+Fight.CRAWL_REACH = 1.3            -- a crawler
+Fight.BITE_LAND = 1.0              -- still this near at the moment of the bite (a crawler: CRAWL_REACH)
+Fight.ON_THEM = 0.9                -- zombies this near, after them, count as "on them"
+Fight.BITE_HIT_MS = 900            -- no bite event by then: it lands on the clock
+Fight.BITE_END_MS = 2500           -- a bite never lasts longer than this
+Fight.BITE_REST_MS = 1500          -- between the end of one bite and that zombie's next (ours: the game's is its animation loop)
+Fight.BITE_LINES = 3               -- line checks spent on starting bites, per look
+Fight.DRAG = { 2, 3, 6 }           -- dragged down from this many, by the world's zombie Strength (1 strong, 2 normal, 3 weak)
+Fight.DEFEND_LORE = { -7, 0, 7 }   -- beating a bite off, by the same setting
+Fight.MELEE_SHARE = { [0] = -5, -2, 0, 1, 2, 3, 4, 5, 5, 6, 7 } -- by weapon level
+-- { from behind, from the side } by Rear Vulnerability 1 Low, 2 Medium, 3 High
+Fight.REAR_T = { { 0, 0 }, { -8, -15 }, { -15, -30 } }
+Fight.REAR_L = { { 0, 0 }, { -12, -12 }, { -35, -27 } }
+Fight.REAR_B = { { 0, 0 }, { -8, -3 }, { -25, -7 } }
+Fight.REROLL = { [2] = 70, [1] = 80, [0] = 90 } -- a head or neck pick stays up to this roll (front, side, behind)
+Fight.WOUND_WORDS = { sc = "scratched", cu = "cut", bi = "bitten" }
+Fight.PAIN_CLIP = { sc = "PainFromScratch", cu = "PainFromLacerate", bi = "PainFromBite" }
+
+local bites = {}   -- zombie -> { z, id, body, rec, st, t, hit, restAt }: in the air, then resting
+Fight.bites = bites
+Fight.lastBite = nil -- the last bite that ended, for tests: { id, what, part, kind, byClock, n, pos }
+Fight.biteTest = nil -- record id: bites go on for this one even while a test holds them still
+
+local function r100() return math.floor(Fight.roll() * 100) end
+
+-- The world's settings a bite reads: zombie Strength (1 to 3), Rear Vulnerability
+-- (1 to 3), drag-down on or off. Plain table reads.
+function Fight.lore()
+    local sv = SandboxVars or {}
+    local lore = sv.ZombieLore or {}
+    local s = lore.Strength
+    if s ~= 1 and s ~= 3 then s = 2 end
+    local rear = sv.RearVulnerability
+    if rear ~= 1 and rear ~= 2 then rear = 3 end
+    return s, rear, lore.ZombiesDragDown ~= false
+end
+
+-- The weapon level the game would read for them. 0 until they hold weapons (stage 7).
+-- The one hook for it.
+function Fight.weaponLevel(rec) return 0 end
+
+-- The chance in 100 that they beat a bite off (see above). The hook for traits.
+function Fight.defendChance(rec, st, n, strength)
+    return Fight.weaponLevel(rec) * 3 + Skills.level(rec, "Fitness") * 2 + Skills.level(rec, "Strength") * 2
+        - n * 5 - (st.breathLv or 0) * 2 - Carry.level(rec) * 2 - Needs.level(rec, "fatigue") * 3
+        + (Fight.DEFEND_LORE[strength] or 0)
+end
+
+-- The game's three lines for a bite: no wound up to T, a cut over L, a bite over B.
+-- pos = 2 in front of them, 1 at their side, 0 behind.
+function Fight.biteLines(rec, n, pos, rear)
+    if n < 1 then n = 1 end
+    local t = 15 + (Fight.MELEE_SHARE[Fight.weaponLevel(rec)] or -5) - 10 * (n - 1)
+    if Traits.has(rec, "base:thickskinned") then t = t * 1.3 end
+    if Traits.has(rec, "base:thinskinned") then t = t / 1.3 end
+    local l, b = 65 - 15 * (n - 1), 85 - 30 * (n - 1)
+    if pos ~= 2 then
+        local k = (pos == 0) and 1 or 2
+        t = t + Fight.REAR_T[rear][k]
+        l = l + Fight.REAR_L[rear][k]
+        b = b + Fight.REAR_B[rear][k]
+        if pos == 0 and n > 2 then l, b = l - 15, b - 15 end
+    end
+    return t, l, b
+end
+
+-- What a bite that got through does: nil (no wound), "sc", "cu" or "bi".
+function Fight.biteWound(rec, n, pos, rear, r)
+    r = r or r100
+    local t, l, b = Fight.biteLines(rec, n, pos, rear)
+    if not (r() > t) then return nil end
+    local kind = "sc"
+    if r() > l then kind = "cu" end
+    if r() > b then kind = "bi" end
+    return kind
+end
+
+-- Which part (1 to 17, HN_Health's order).
+function Fight.bitePart(n, pos, crawler, r)
+    r = r or r100
+    local function pick(lo, hi) return lo + math.floor(r() * (hi - lo + 1) / 100) end
+    if crawler then
+        if r() < 10 then return pick(11, 17) end
+        return pick(12, 17)
+    end
+    local i
+    if r() < 10 then i = pick(1, 11) else i = pick(1, 10) end
+    if pos == 0 and r() < 10 * n + 5 then i = 10 end
+    if (i == 9 or i == 10) and r() > (Fight.REROLL[pos] or 70) then i = pick(1, 8) end
+    return i
+end
+
+-- How many zombies are on them: after them, standing or crawling, within ON_THEM.
+function Fight.onThem(body, rec)
+    local n, zx, zy, zz, zo = Flee.zombies()
+    if n == nil or n == 0 then return 0 end
+    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local look2, on2, k = Fight.LOOK_R * Fight.LOOK_R, Fight.ON_THEM * Fight.ON_THEM, 0
+    for i = 1, n do
+        if zz[i] == z and HN.dist2(x, y, zx[i], zy[i]) <= look2 then
+            local zom = zo[i]
+            if not zom:isDead() and zom:getCurrentSquare() ~= nil
+                and HN.dist2(x, y, zom:getX(), zom:getY()) <= on2 and Fight.after(zom, body, rec.id) then
+                k = k + 1
+            end
+        end
+    end
+    return k
+end
+
+local function biteEnd(z, b, what, extra)
+    b.hit = true
+    b.endAt = HN.now()
+    local last = { id = b.id, what = what, byClock = b.byClock, ms = b.endAt - b.t }
+    if extra ~= nil then
+        for k, v in pairs(extra) do last[k] = v end
+    end
+    Fight.lastBite = last
+    return last
+end
+
+-- Set by HN_Runtime: fn(rec, why), they die of it ("dragged down by zombies").
+Fight.onKilled = nil
+
+-- The moment of the bite.
+local function biteLand(z, b, byClock)
+    b.byClock = byClock
+    local body, rec, st = b.body, b.rec, b.st
+    local name = Store.fullName(rec)
+    if body:getCurrentSquare() == nil or Store.get(b.id) == nil then return biteEnd(z, b, "gone") end
+    if z:isDead() or z:getCurrentSquare() == nil then return biteEnd(z, b, "gone") end
+    local state = tostring(z:getCurrentStateName())
+    if z:isStaggerBack() or z:isKnockedDown() or Fight.PUSHED[state] then return biteEnd(z, b, "knocked back") end
+    local crawler = z:isCrawling()
+    local land = crawler and Fight.CRAWL_REACH or Fight.BITE_LAND
+    local bx, by = body:getX(), body:getY()
+    local zx, zy = z:getX(), z:getY()
+    if math.floor(z:getZ()) ~= math.floor(body:getZ()) or HN.dist2(bx, by, zx, zy) > land * land or body:CanSee(z) ~= true then
+        HN.dlog("a zombie snaps at " .. name .. " and misses")
+        return biteEnd(z, b, "missed")
+    end
+    local s = swings[b.id]
+    if s ~= nil and s.target == z then
+        HN.dlog(name .. "'s shove stops a zombie's bite")
+        return biteEnd(z, b, "shoved off")
+    end
+    if st.down ~= nil then return biteEnd(z, b, "they are down") end
+    local strength, rear, drag = Fight.lore()
+    local n = Fight.onThem(body, rec)
+    if n < 1 then n = 1 end
+    local fx, fy = body:getDotWithForwardDirection(bx + 1, by), body:getDotWithForwardDirection(bx, by + 1)
+    local pos = Flee.inFront(zx - bx, zy - by, fx, fy)
+    local extra = { n = n, pos = pos }
+    if drag and n >= (Fight.DRAG[strength] or 3) then
+        HN.log(name .. " is dragged down by " .. n .. " zombies")
+        biteEnd(z, b, "dragged down", extra)
+        if Fight.onKilled ~= nil then HN.tryOnce("fight.killed", Fight.onKilled, rec, "dragged down by zombies") end
+        return
+    end
+    if pos == 2 and not crawler and n <= 3 and r100() < Fight.defendChance(rec, st, n, strength) then
+        z:setStaggerBack(true)
+        HN.log(name .. " beats a zombie off")
+        return biteEnd(z, b, "beaten off", extra)
+    end
+    if crawler and r100() < 50 then return biteEnd(z, b, "missed", extra) end
+    local kind = Fight.biteWound(rec, n, pos, rear)
+    local i = Fight.bitePart(n, pos, crawler)
+    extra.part, extra.kind = i, kind
+    local part = Health.PARTS[i].name
+    if kind == nil then
+        HN.dlog("a zombie claws at " .. name .. "'s " .. part .. " and does not break the skin")
+        return biteEnd(z, b, "no wound", extra)
+    end
+    local defense = body:getBodyPartClothingDefense(i - 1, kind == "bi", false)
+    if r100() < defense then
+        HN.log("a zombie goes for " .. name .. "'s " .. part .. ", but their clothes stop it")
+        return biteEnd(z, b, "clothes", extra)
+    end
+    Health.wound(rec, i, kind, nil, nil, "a zombie")
+    local dmg = (math.floor(Fight.roll() * 1000) / 1000) * (10 + math.floor(Fight.roll() * 10))
+    Health.setPartHealth(rec, i, Health.partHealth(rec, i) - dmg)
+    HN.log(name .. " is " .. Fight.WOUND_WORDS[kind] .. " on the " .. part .. " by a zombie" ..
+        (pos == 0 and " (from behind)" or "") .. (n > 1 and (" (" .. n .. " on them)") or ""))
+    HN.tryOnce("fight.pain", Voice.say, body, rec, Fight.PAIN_CLIP[kind])
+    HN.tryOnce("fight.flinch", Bump.flinch, body, rec, st, pos == 0)
+    biteEnd(z, b, "wound", extra)
+    Health.checkDeath(rec)
+end
+
+-- Four times a second per survivor, after Fight.react: zombies that are after them and
+-- within biting reach start a bite. Returns how many started.
+function Fight.bitten(body, rec, st, now)
+    local n, zx, zy, zz, zo = Flee.zombies()
+    if n == nil or n == 0 then return 0 end
+    if st.down ~= nil then return 0 end
+    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local look2, lines, started = Fight.LOOK_R * Fight.LOOK_R, Fight.BITE_LINES, 0
+    for i = 1, n do
+        if zz[i] == z and HN.dist2(x, y, zx[i], zy[i]) <= look2 then
+            local zom = zo[i]
+            local b = bites[zom]
+            if b ~= nil and b.hit and now >= b.restAt then
+                bites[zom] = nil
+                b = nil
+            end
+            if b == nil and lines > 0 and not zom:isDead() and zom:getCurrentSquare() ~= nil then
+                local reach = zom:isCrawling() and Fight.CRAWL_REACH or Fight.BITE_REACH
+                if HN.dist2(x, y, zom:getX(), zom:getY()) <= reach * reach and Fight.after(zom, body, rec.id)
+                    and not zom:isStaggerBack() and not zom:isKnockedDown()
+                    and Fight.PUSHED[tostring(zom:getCurrentStateName())] == nil then
+                    lines = lines - 1
+                    if body:CanSee(zom) == true then
+                        zom:setVariable(Fight.BITE_HIT_VAR, false)
+                        zom:setBumpType(Fight.BITE_VAR)
+                        bites[zom] = { z = zom, id = rec.id, body = body, rec = rec, st = st, t = now, hit = false, restAt = 0 }
+                        Fight.count = Fight.count + 1
+                        started = started + 1
+                        HN.dlog("a zombie goes to bite " .. Store.fullName(rec))
+                    end
+                end
+            end
+        end
+    end
+    return started
+end
+
+-- Bites in the air, every frame while there are any (from Fight.onTick).
+local function biteTick(now)
+    for z, b in pairs(bites) do
+        if not b.hit then
+            local gone = z:isDead() or z:getCurrentSquare() == nil
+            if gone or z:getVariableBoolean(Fight.BITE_HIT_VAR) then
+                biteLand(z, b, false)
+            elseif now - b.t >= Fight.BITE_HIT_MS then
+                biteLand(z, b, true)
+            end
+            if b.hit then
+                Fight.count = Fight.count - 1
+                b.restAt = HN.now() + Fight.BITE_REST_MS
+            end
+        end
+    end
+end
+
+-- Forget every bite (a new game, or the tests).
+function Fight.resetBites()
+    for z, b in pairs(bites) do
+        if not b.hit then Fight.count = Fight.count - 1 end
+        bites[z] = nil
+    end
+end
+
 -- Every frame, from the mod's one OnTick hook: one compare unless a swing is in the air.
 function Fight.onTick()
     if Fight.count <= 0 then return end
     local now = HN.now()
+    biteTick(now)
     for id, s in pairs(swings) do
         local body = s.body
         if body:getCurrentSquare() == nil then

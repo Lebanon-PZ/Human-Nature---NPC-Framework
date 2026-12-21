@@ -581,6 +581,13 @@ function RT.die(rec, why)
     RT.backoff[id] = nil
 end
 Health.onZero = function(rec, why) RT.die(rec, why) end
+-- (v0.2.6) dragged down by zombies (HN_Fight)
+Fight.onKilled = function(rec, why)
+    if not rec.dead then
+        rec.dead = true
+        RT.die(rec, why)
+    end
+end
 
 -- (v0.1.133) Someone hits a survivor with a weapon (the game's OnWeaponHitCharacter,
 -- which fires for every hit on every character): if the one hit is one of ours, the
@@ -683,8 +690,11 @@ end
 -- (see HN_Fight.lua). Not while a test holds them still.
 local function jobFight(id, now)
     local body, rec, st = npc(id)
-    if body == nil or Chase.holds(body) then return end
-    Fight.react(body, rec, st, now)
+    if body == nil then return end
+    local held = Chase.holds(body)
+    if not held then Fight.react(body, rec, st, now) end
+    -- (v0.2.6) zombies on them bite (not the survivor of some other test)
+    if not held or Fight.biteTest == id then Fight.bitten(body, rec, st, now) end
 end
 
 -- carry.step (v0.2.4, every game s per survivor): on their way to pick a thing up.
@@ -1366,7 +1376,7 @@ local more = {}
 local function testBusy()
     return escape ~= nil or hide ~= nil or ally ~= nil or more.creep ~= nil or more.stay ~= nil
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
-        or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil
+        or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
 end
 
 local function hideEnd(h, text)
@@ -1875,6 +1885,141 @@ function RT.hitTest(player)
         HN.round(z:getHealth() * 100) .. " hundredths, state " .. zState(z) .. ")")
     RT.after(0.5, hitStep)
 end
+-- Bite test (v0.2.6, combat-plan.md stage 4; one press). The survivor nearest the
+-- player must stand with nothing to do. One real zombie is made RT.BITE_DIST tiles in
+-- front of them and kept set on them; the survivor is held still (no running, no
+-- shoving) so the zombie can bite. Each bite's outcome goes in the console.
+-- PASS: a wound landed (which, where, and whether the zombie's bite move played or
+-- the clock landed it). NOT RUN: bites were tried in RT.BITE_S s but none got through
+-- (beaten off, clothes, no wound: all fair outcomes, press again), or they are busy,
+-- or you are not invisible. FAIL: no bite was ever tried.
+-- Afterwards their health is put back exactly as it was, and the zombie is removed.
+-- If the test's wound kills them (it can, on someone nearly dead), they stay dead.
+-- Call rate: on command only; one look every RT.HIT_POLL_S for at most RT.BITE_S s.
+RT.BITE_DIST = 0.6
+RT.BITE_S = 25
+
+local function copyPlain(t)
+    if type(t) ~= "table" then return t end
+    local c = {}
+    for k, v in pairs(t) do c[k] = copyPlain(v) end
+    return c
+end
+
+local function biteEndTest(h, text)
+    local n = removeZombies(h.made)
+    more.bite = nil
+    Fight.biteTest = nil
+    local rec = Store.get(h.id)
+    if rec ~= nil then
+        rec.hp, rec.hpAt = h.hp, h.hpAt -- (as they were)
+    end
+    RT.say(h.player, text)
+    HN.log("bite test: removed " .. n .. " test zombie(s); " .. h.name .. "'s health is as it was")
+end
+
+local function biteStep()
+    local h = more.bite
+    if h == nil then return end
+    local body = RT.bodies[h.id]
+    local rec = Store.get(h.id)
+    if body == nil or rec == nil then
+        biteEndTest(h, "BITE TEST NOT RUN: " .. h.name .. " went away (if a bite killed them, the console says so)")
+        return
+    end
+    local z = h.made[1]
+    local t = (getTimestampMs() - h.start) / 1000
+    if z:isDead() or z:getCurrentSquare() == nil then
+        biteEndTest(h, "BITE TEST NOT RUN: the zombie went away")
+        return
+    end
+    if z:getTarget() ~= body then HN.tryOnce("rt.biteTarget", function() z:setTarget(body) end) end
+    local last = Fight.lastBite
+    if last ~= nil and last ~= h.seen and last.id == h.id then
+        h.seen = last
+        h.tries = h.tries + 1
+        local how = last.byClock and "on the clock: the bite move did not play" or "on the bite move's own moment"
+        local line = "bite " .. h.tries .. ": " .. tostring(last.what) .. " (" .. how .. ", " .. math.floor(last.ms or 0) .. " ms"
+        if last.part ~= nil then line = line .. ", " .. Health.PARTS[last.part].name end
+        if last.n ~= nil then line = line .. ", " .. last.n .. " on them, from " .. (({ [0] = "behind", "the side", "the front" })[last.pos] or "?") end
+        line = line .. ")"
+        HN.log("BITE TEST: " .. line)
+        h.lines[#h.lines + 1] = tostring(last.what)
+        if last.what == "wound" then
+            local word = Fight.WOUND_WORDS[last.kind] or "hurt"
+            biteEndTest(h, "BITE TEST PASS: " .. h.name .. " was " .. word .. " on the " .. Health.PARTS[last.part].name ..
+                " (bite " .. h.tries .. "; " .. how .. ")")
+            return
+        end
+    end
+    if t < RT.BITE_S then
+        RT.after(RT.HIT_POLL_S, biteStep)
+        return
+    end
+    if h.tries == 0 then
+        local d = math.sqrt(HN.dist2(body:getX(), body:getY(), z:getX(), z:getY()))
+        biteEndTest(h, "BITE TEST FAIL: no bite was tried in " .. RT.BITE_S .. " s (the zombie is " .. HN.round(d * 10) / 10 ..
+            " tiles from them, in state " .. zState(z) .. ", after them: " .. tostring(Fight.after(z, body, h.id)) .. ")")
+    else
+        biteEndTest(h, "BITE TEST NOT RUN: " .. h.tries .. " bite(s), none got through (" .. table.concat(h.lines, ", ") .. "). Press again")
+    end
+end
+
+function RT.biteTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Bite test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Bite test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.fleeing or st.down ~= nil or st.fetch ~= nil then
+        RT.say(player, "Bite test NOT RUN: " .. name .. " is busy (walking, fleeing or down). Wait until they stand still")
+        return
+    end
+    if not player:isInvisible() then
+        RT.say(player, "Bite test NOT RUN: turn Invisible on first (debug menu), or the zombie goes for you")
+        return
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local fx = body:getDotWithForwardDirection(bx + 1, by)
+    local fy = body:getDotWithForwardDirection(bx, by + 1)
+    local len = math.sqrt(fx * fx + fy * fy)
+    if len < 0.01 then fx, fy, len = 0, 1, 1 end
+    fx, fy = fx / len, fy / len
+    local zx, zy = bx + fx * RT.BITE_DIST, by + fy * RT.BITE_DIST
+    local sq = getCell():getGridSquare(math.floor(zx), math.floor(zy), bz)
+    if sq == nil or not sq:isFree(false) then
+        RT.say(player, "Bite test NOT RUN: no free ground right in front of " .. name .. ". Turn them toward open ground first")
+        return
+    end
+    local z = HN.tryOnce("rt.biteZombie", function()
+        return createZombie(zx, zy, bz, nil, 0, IsoDirections.S)
+    end)
+    if z == nil then
+        RT.say(player, "Bite test NOT RUN: the zombie could not be made")
+        return
+    end
+    HN.tryOnce("rt.biteTurn", function()
+        z:faceLocationF(bx, by)
+        z:setTarget(body)
+    end)
+    more.bite = { id = id, name = name, player = player, made = { z }, start = getTimestampMs(), seen = Fight.lastBite,
+        tries = 0, lines = {}, hp = copyPlain(rec.hp), hpAt = rec.hpAt }
+    Fight.biteTest = id
+    RT.say(player, "Bite test: a zombie on " .. name .. "; the answer comes in under " .. RT.BITE_S .. " s")
+    HN.log("BITE TEST: made a zombie " .. RT.BITE_DIST .. " tiles in front of " .. name .. " and set it on them; they are held still")
+    RT.after(RT.HIT_POLL_S, biteStep)
+end
+
 -- Carry test (v0.2.4, combat-plan.md stage 3; one press). The survivor nearest the
 -- player must stand with nothing to do. A hammer is put on the floor RT.CARRY_DIST
 -- tiles in front of them and they are sent to pick it up.
@@ -2156,7 +2301,9 @@ function RT.shoveTest(player)
     RT.after(RT.HIT_POLL_S, shoveStep)
 end
 -- the survivor of a running Hit test stands still, and no zombie is sent after them
-Chase.holdHook = function(body) return more.hit ~= nil and RT.bodies[more.hit.id] == body end
+Chase.holdHook = function(body)
+    return (more.hit ~= nil and RT.bodies[more.hit.id] == body) or (more.bite ~= nil and RT.bodies[more.bite.id] == body)
+end
 
 -- Indoors test (v0.1.101, brain-review.md gap 3; one press). The survivor nearest the
 -- player must stand indoors with nothing to do, where they can see some ground
@@ -3167,6 +3314,7 @@ HN.outTest = function() RT.outTest(getSpecificPlayer(0)) end
 HN.hitTest = function() RT.hitTest(getSpecificPlayer(0)) end
 HN.shoveTest = function() RT.shoveTest(getSpecificPlayer(0)) end
 HN.carryTest = function() RT.carryTest(getSpecificPlayer(0)) end
+HN.biteTest = function() RT.biteTest(getSpecificPlayer(0)) end
 HN.carryList = function() RT.carryList(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.

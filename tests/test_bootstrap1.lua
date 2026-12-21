@@ -401,6 +401,9 @@ local function makeZombie(x, y, z)
         setNoTeeth = function(_, v) s.noTeeth = v end, isNoTeeth = function() return s.noTeeth == true end,
         addItemToSpawnAtDeath = function(_, item) s.atDeath = s.atDeath or {}; s.atDeath[#s.atDeath + 1] = item end, -- (v0.2.4)
         clearItemsToSpawnAtDeath = function() s.atDeath = nil end,
+        -- (v0.2.6) a zombie's bite at a survivor: the game's bump type starts the move
+        isCrawling = function() return s.crawling == true end,
+        setBumpType = function(_, v) s.bumpType = v end, getBumpType = function() return s.bumpType end,
         -- (v0.2.0) fighting: the flag that keeps the game's own bite off a body, the "critical hit"
         -- flag the game reads off the one who hits, and the game's own hit as far as HN_Fight asks:
         -- a push staggers (or knocks down on the wielder's critical hit), a real hit takes health,
@@ -13728,6 +13731,281 @@ local function section66()
 end
 local ok66, err66 = pcall(section66)
 H.expect(ok66, "section 66 ran to the end (" .. tostring(err66) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 67. Zombies hurt survivors (v0.2.6, combat-plan.md stage 4): the game's odds, where
+-- a bite lands, clothes, beating it off, being dragged down, and the Bite test.
+;(function()
+local function section67()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(10220.5, 10220.5)
+    HN = startSession()
+    local F, RT, Hl = HN.Fight, HN.RT, HN.Health
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 10224, 10220, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y = 10224.5, 10220.5
+    sb.fwd = { 0, 1 }
+    rec.goalX = nil
+    local who = HN.Store.fullName(rec)
+    SandboxVars.ZombieLore = SandboxVars.ZombieLore or {}
+    local lore = SandboxVars.ZombieLore
+    local keepStrength, keepDrag, keepRear = lore.Strength, lore.ZombiesDragDown, SandboxVars.RearVulnerability
+    lore.Strength, lore.ZombiesDragDown, SandboxVars.RearVulnerability = 2, true, 3
+    local realHas, realLevel = HN.Traits.has, HN.Skills.level
+    local trait, fit, str = nil, 0, 0
+    HN.Traits.has = function(r, id) return id == trait end
+    HN.Skills.level = function(r, id) if id == "Fitness" then return fit elseif id == "Strength" then return str end return 0 end
+    -- scripted dice: each call takes the next number (0 to 99), as a roll of that
+    -- (in these checks bites are started and shoves given by hand: their own shove rule is off)
+    local realReact = F.react
+    F.react = function() return false end
+    local seq, at = {}, 0
+    local function dice(list) seq, at = list, 0 end
+    F.roll = function() at = at + 1; return ((seq[at] or 0) + 0.5) / 100 end
+    local function lines(n, pos, rear) local t, l, b = F.biteLines(rec, n, pos, rear); return t .. "," .. l .. "," .. b end
+    -- the game's three lines
+    H.expect(lines(1, 2, 3) == "10,65,85", "one zombie in front, no weapon skill: no wound up to 10, a cut over 65, a bite over 85")
+    H.expect(lines(2, 2, 3) == "0,50,55", "two on them: 0, 50, 55")
+    H.expect(lines(1, 0, 3) == "-5,30,60", "from behind (Rear Vulnerability High): -5, 30, 60")
+    H.expect(lines(1, 1, 3) == "-20,38,78", "from the side: -20, 38, 78")
+    H.expect(lines(3, 0, 3) == "-25,-15,-15", "three on them, from behind: 15 more off the cut and the bite")
+    H.expect(lines(1, 0, 2) == "2,53,77" and lines(1, 1, 2) == "-5,53,82", "Rear Vulnerability Medium: the smaller numbers")
+    H.expect(lines(1, 0, 1) == "10,65,85", "Rear Vulnerability Low: behind is no worse than in front")
+    trait = "base:thickskinned"; H.expect(lines(1, 2, 3) == "13,65,85", "Thick Skinned: the no-wound line x1.3")
+    trait = "base:thinskinned"; H.expect(math.abs(F.biteLines(rec, 1, 2, 3) - 10 / 1.3) < 1e-9, "Thin Skinned: /1.3")
+    trait = nil
+    -- what gets through
+    local function wound(a, b, c) local q = { a, b, c }; local k = 0; return F.biteWound(rec, 1, 2, 3, function() k = k + 1; return q[k] end) end
+    H.expect(wound(10, 99, 99) == nil, "a roll of 10 (not over 10): no wound")
+    H.expect(wound(11, 65, 85) == "sc", "over 10 but not over 65 or 85: a scratch")
+    H.expect(wound(11, 66, 85) == "cu", "over 65: a cut")
+    H.expect(wound(11, 0, 86) == "bi" and wound(11, 99, 99) == "bi", "over 85: a bite, and a bite wins over a cut")
+    -- where
+    local function part(n, pos, crawler, list) local k = 0; return F.bitePart(n, pos, crawler, function() k = k + 1; return list[k] end) end
+    H.expect(part(1, 2, false, { 50, 0 }) == 1 and part(1, 2, false, { 50, 79 }) == 8, "nine times in ten a part from the hands to the neck: a hand, the lower torso")
+    H.expect(part(1, 2, false, { 5, 99 }) == 11, "one time in ten the groin is in it too")
+    H.expect(part(1, 2, false, { 50, 99, 70 }) == 10, "a neck pick from the front stays up to a roll of 70")
+    H.expect(part(1, 2, false, { 50, 99, 71, 0 }) == 1, "over 70 it is thrown again onto hands, arms or torso")
+    H.expect(part(1, 0, false, { 50, 0, 14, 90 }) == 10, "from behind: the neck with a chance of 15 in 100 for one zombie, and it stays up to 90")
+    H.expect(part(2, 0, false, { 50, 0, 24, 90 }) == 10 and part(1, 0, false, { 50, 0, 15 }) == 1, "25 in 100 with two on them; a roll of 15 misses it for one")
+    H.expect(part(1, 2, true, { 50, 0 }) == 12 and part(1, 2, true, { 50, 99 }) == 17 and part(1, 2, true, { 5, 0 }) == 11, "a crawler: thighs to feet, one time in ten the groin too")
+    -- beating it off
+    fit, str = 5, 5
+    stt.breathLv = 0
+    H.expect(F.defendChance(rec, stt, 1, 2) == 15, "Fitness 5 and Strength 5, one zombie, no weapon: 15 in 100")
+    H.expect(F.defendChance(rec, stt, 3, 2) == 5 and F.defendChance(rec, stt, 1, 1) == 8 and F.defendChance(rec, stt, 1, 3) == 22, "5 less a zombie on them; 7 less with strong zombies, 7 more with weak")
+    stt.breathLv = 2
+    H.expect(F.defendChance(rec, stt, 1, 2) == 11, "2 less for each level out of breath")
+    stt.breathLv = 0
+    -- when a bite starts
+    local now = HN.now()
+    H.expect(F.bitten(body, rec, stt, now) == 0 and F.count == 0, "no zombies about: nothing")
+    local z = createZombie(10224.5, 10221.2, 0)
+    local sz = st(z)
+    sz.fwd = { 0, -1 }
+    HN.Flee.scan()
+    H.expect(F.bitten(body, rec, stt, now) == 0, "a zombie in reach that is not after them does not bite")
+    sz.target = body
+    sz.y = 10221.3
+    H.expect(F.bitten(body, rec, stt, now) == 0, "after them at 0.8 tiles: not in biting reach yet")
+    sz.y = 10221.2; sz.stagger = true
+    H.expect(F.bitten(body, rec, stt, now) == 0, "a zombie that is staggering bites nobody")
+    sz.stagger = false; sightBlocked = true
+    H.expect(F.bitten(body, rec, stt, now) == 0, "something between them: no bite")
+    sightBlocked = false
+    H.expect(F.bitten(body, rec, stt, now) == 1 and sz.bumpType == "HNBite" and sz.vars.HNBiteHit == false and F.count == 1,
+        "after them within 0.72 tiles: the zombie's bite move is started with the game's bump")
+    H.expect(F.bitten(body, rec, stt, now) == 0, "one bite at a time per zombie")
+    -- the bite lands on the move's own moment: a scratch on the left forearm
+    rec.hp = nil
+    sb.defense = 0
+    sb.vars.HNHit = false
+    H.clear()
+    --    beat off? 99 no | wound 50 | cut? 10 no | bite? 10 no | part: 50, then 25 of 1..10 = 3 | clothes 0 | damage 50, 50
+    dice({ 99, 50, 10, 10, 50, 25, 0, 50, 50 })
+    ticks(2)
+    H.expect(rec.hp == nil, "nothing lands before the moment of the bite")
+    sz.vars.HNBiteHit = true
+    ticks(1)
+    local p = rec.hp and rec.hp[3]
+    H.expect(p ~= nil and p.sc ~= nil and p.sc.c == "a zombie" and p.bi == nil, "the moment of the bite: a scratch on the left forearm, and it remembers what did it")
+    H.expect(math.abs(Hl.partHealth(rec, 3) - (100 - 0.505 * 15)) < 1e-6, "the part loses 0 to 1 x (10 to 19) of its health")
+    H.expect(sb.defenseAsked == 2 and F.lastBite.what == "wound" and F.lastBite.byClock == false and F.lastBite.pos == 2 and F.lastBite.n == 1,
+        "the clothes on that part were asked; the bite is noted with how it landed")
+    H.expect(H.logged(who .. " is scratched on the left forearm by a zombie") and sb.vars.HNHit == true
+        and (count("sound:VoiceMalePainFromScratch") + count("sound:VoiceFemalePainFromScratch")) == 1,
+        "one console line, the flinch, and the player's own pain voice")
+    H.expect(F.count == 0, "the bite is over")
+    -- the same zombie rests before its next bite
+    H.expect(F.bitten(body, rec, stt, HN.now()) == 0, "that zombie rests a moment")
+    H.expect(F.bitten(body, rec, stt, HN.now() + F.BITE_REST_MS + 1) == 1, "then bites again")
+    F.resetBites()
+    F.bitten(body, rec, stt, HN.now())
+    -- no event: the clock lands it; this time a bite, which bleeds
+    --    beat off? 99 | wound 50 | cut 10 | bite 90 yes | part 50, 0 = 1 | clothes 0 | damage
+    dice({ 99, 50, 10, 90, 50, 0, 0, 10, 10 })
+    H.clear()
+    seconds(F.BITE_HIT_MS / 1000 + 0.1)
+    H.expect(F.lastBite.byClock == true and rec.hp[1] ~= nil and rec.hp[1].bi ~= nil and rec.hp[1].bl ~= nil and H.logged(who .. " is bitten on the left hand by a zombie"),
+        "no bite event from the move: it lands on the clock; a bite is a bite wound and bleeds")
+    -- clothes stop it
+    local function biteNow(list)
+        F.resetBites()
+        dice(list)
+        H.clear()
+        F.bitten(body, rec, stt, HN.now())
+        dice(list)
+        sz.vars.HNBiteHit = true
+        ticks(1)
+        return F.lastBite
+    end
+    rec.hp = nil
+    sb.defense = 60
+    H.expect(biteNow({ 99, 50, 10, 10, 50, 25, 59 }).what == "clothes" and rec.hp == nil and H.logged("but their clothes stop it"), "a roll under the clothes' defence: stopped, no wound")
+    H.expect(biteNow({ 99, 50, 10, 10, 50, 25, 60, 1, 1 }).what == "wound", "a roll at it or over: through")
+    sb.defense = 0
+    -- no wound; beaten off
+    rec.hp = nil
+    H.expect(biteNow({ 99, 10 }).what == "no wound" and rec.hp == nil, "a roll not over the no-wound line: the skin is not broken")
+    sz.stagger = false
+    H.expect(biteNow({ 14 }).what == "beaten off" and sz.stagger == true and rec.hp == nil and H.logged(who .. " beats a zombie off"),
+        "a roll under their chance (15): beaten off, the zombie staggers, nothing lands")
+    sz.stagger, sz.state = false, nil
+    -- from behind: no beating it off, and it says so
+    sb.fwd = { 0, -1 }
+    local lb = biteNow({ 50, 10, 10, 50, 0, 99, 0, 1, 1 })
+    H.expect(lb.what == "wound" and lb.pos == 0 and H.logged("by a zombie %(from behind%)"), "from behind there is no beating it off (the first roll is the wound's)")
+    sb.fwd = { 0, 1 }
+    -- called off: knocked back, out of reach, shoved
+    rec.hp = nil
+    F.resetBites()
+    F.bitten(body, rec, stt, HN.now())
+    sz.stagger = true; sz.vars.HNBiteHit = true; ticks(1)
+    H.expect(F.lastBite.what == "knocked back" and rec.hp == nil, "knocked back before the bite: nothing")
+    sz.stagger = false
+    F.resetBites()
+    F.bitten(body, rec, stt, HN.now())
+    sz.y = 10222.0; sz.vars.HNBiteHit = true; ticks(1)
+    H.expect(F.lastBite.what == "missed" and rec.hp == nil, "they got out of reach before the bite: it misses")
+    sz.y = 10221.2
+    F.resetBites()
+    stt.fightRestAt = nil
+    H.expect(F.shove(body, rec, stt, z) == true, "they shove that zombie")
+    F.bitten(body, rec, stt, HN.now())
+    sz.vars.HNBiteHit = true; ticks(1)
+    H.expect(F.lastBite.what == "shoved off" and rec.hp == nil, "a bite at someone in the middle of shoving that zombie is called off")
+    sb.vars.HNShoveHit = true; ticks(1); sb.vars.HNShove = false; ticks(1)
+    sz.stagger, sz.knocked, sz.state, sz.target = false, false, nil, body
+    -- a crawler: from further, the legs, and half the time nothing
+    sz.crawling = true; sz.y = 10221.7
+    H.expect(biteNow({ 49 }).what == "missed", "a crawler's bite does nothing half the time")
+    local lc = biteNow({ 50, 50, 10, 10, 50, 0, 0, 1, 1 })
+    H.expect(lc.what == "wound" and lc.part == 12, "a crawler bites from 1.3 tiles, and goes for the legs")
+    sz.crawling = false; sz.y = 10221.2
+    -- dragged down
+    rec.hp = nil
+    local z3, z4 = createZombie(10224.9, 10220.9, 0), createZombie(10224.1, 10220.9, 0)
+    st(z3).target, st(z4).target = body, body
+    HN.Flee.scan()
+    H.expect(F.onThem(body, rec) == 3, "three zombies after them within 0.9 tiles are on them")
+    lore.ZombiesDragDown = false
+    H.expect(biteNow({ 99, 99, 99, 99, 50, 0, 0, 1, 1 }).what ~= "dragged down" and HN.Store.get(rec.id) ~= nil, "the world's drag-down off: bitten, not dragged down")
+    lore.ZombiesDragDown = true
+    lore.Strength = 3
+    F.resetBites()
+    H.expect(biteNow({ 99, 99, 99, 99, 50, 0, 0, 1, 1 }).what ~= "dragged down", "weak zombies need six")
+    lore.Strength = 2
+    F.resetBites()
+    rec.hp = nil
+    H.clear()
+    F.bitten(body, rec, stt, HN.now())
+    for _, zz in ipairs({ z, z3, z4 }) do st(zz).vars.HNBiteHit = true end
+    ticks(1)
+    H.expect(H.logged(who .. " is dragged down by 3 zombies") and H.logged(who .. " dies dragged down by zombies") and HN.Store.get(rec.id) == nil,
+        "three on them at once: dragged down and killed")
+    H.expect(not HN.disabled["fight.tick"] and not HN.disabled["fight.react"] and not HN.disabled["fight.killed"], "nothing failed along the way")
+    -- the animation rule
+    local hh = io.open(AS .. "bumped/HN_ZombieBite.xml", "r"); local t = hh and hh:read("*a") or ""; if hh then hh:close() end
+    H.expect(string.find(t, "<m_AnimName>Zombie_Bite_Start</m_AnimName>", 1, true) and string.find(t, "<m_Name>BumpType</m_Name>", 1, true)
+        and string.find(t, "<m_Value>HNBite</m_Value>", 1, true) and string.find(t, "HNBiteHit=true", 1, true)
+        and string.find(t, "BumpAnimFinished=true", 1, true) and not string.find(t, "<m_Name>HumanNature</m_Name>", 1, true),
+        "the zombie's own bite move, on any zombie we start it on, with the bite's moment marked and the state's finish flag")
+    F.react = realReact
+    -- the one-press Bite test: a new person
+    for i = #zombieList, 1, -1 do zombieList[i]:removeFromSquare() end
+    F.resetBites()
+    local rec2 = { id = HN.Store.newId() }
+    HN.Look.newLook(rec2); HN.Look.newName(rec2)
+    rec2.x, rec2.y, rec2.z = 10224, 10220, 0
+    rec2.born = 7
+    HN.Store.add(rec2)
+    local body2 = RT.buildBody(rec2, true)
+    seconds(2)
+    local sb2 = st(body2)
+    sb2.x, sb2.y, sb2.fwd = 10224.5, 10220.5, { 0, 1 }
+    rec2.goalX = nil
+    local who2 = HN.Store.fullName(rec2)
+    Hl.wound(rec2, 5, "sc", nil, nil, "a fall") -- (a scratch they already had)
+    local before = rec2.hp[5].sc.at
+    H.clear()
+    playerInvisible = false
+    RT.biteTest(H.player)
+    H.expect(H.logged("Bite test NOT RUN: turn Invisible on first"), "not invisible: not run, and says why")
+    playerInvisible = true
+    H.clear()
+    dice({ 99, 50, 10, 10, 50, 25, 0, 50, 50 })
+    RT.biteTest(H.player)
+    H.expect(H.logged("BITE TEST: made a zombie 0.6 tiles in front of " .. who2) and HN.Chase.holds(body2) == true and F.biteTest == rec2.id,
+        "a zombie right on them, kept set on them; they are held still, and bites go on for them")
+    local tz = zombieList[#zombieList]
+    for _ = 1, 240 do
+        ticks(1)
+        if st(tz).bumpType == "HNBite" and st(tz).vars.HNBiteHit == false then dice({ 99, 50, 10, 10, 50, 25, 0, 50, 50 }); st(tz).vars.HNBiteHit = true end
+        if H.logged("BITE TEST PASS") then break end
+    end
+    H.expect(H.logged("BITE TEST: bite 1: wound %(on the bite move's own moment, %d+ ms, left forearm, 1 on them, from the front%)"), "each bite's outcome is in the console")
+    H.expect(H.logged("BITE TEST PASS: " .. who2 .. " was scratched on the left forearm"), "PASS, with the wound and the part")
+    H.expect(rec2.hp ~= nil and rec2.hp[3] == nil and rec2.hp[5] ~= nil and rec2.hp[5].sc.at == before and F.biteTest == nil and HN.Chase.holds(body2) == false,
+        "their health is put back as it was (the old scratch stays, the test's wound is gone); they are let go")
+    -- bites tried, none through: NOT RUN
+    seconds(40)
+    sb2.defense = 100
+    H.clear()
+    RT.biteTest(H.player)
+    tz = zombieList[#zombieList]
+    for _ = 1, 60 * 27 do
+        ticks(1)
+        if st(tz).inWorld and st(tz).bumpType == "HNBite" and st(tz).vars.HNBiteHit == false then dice({ 99, 50, 10, 10, 50, 25, 0 }); st(tz).vars.HNBiteHit = true end
+        if H.logged("BITE TEST NOT RUN") then break end
+    end
+    sb2.defense = 0
+    H.expect(H.logged("BITE TEST NOT RUN: %d+ bite%(s%), none got through %(clothes"), "bites tried, all stopped: NOT RUN, with what happened to each")
+    -- no bite ever tried: FAIL
+    seconds(40)
+    local realBitten = F.bitten
+    F.bitten = function() return 0 end
+    H.clear()
+    RT.biteTest(H.player)
+    seconds(27)
+    F.bitten = realBitten
+    H.expect(H.logged("BITE TEST FAIL: no bite was tried in 25 s"), "no bite was ever tried: FAIL, and it says where the zombie was")
+    H.expect(not HN.disabled["fight.tick"] and not HN.disabled["fight.react"] and not HN.disabled["rt.timer"], "nothing failed along the way")
+    playerInvisible = false
+    lore.Strength, lore.ZombiesDragDown, SandboxVars.RearVulnerability = keepStrength, keepDrag, keepRear
+    HN.Traits.has, HN.Skills.level = realHas, realLevel
+    F.roll = function() return ZombRand(10000) / 10000 end
+    HN.removeAll()
+end
+local ok67, err67 = pcall(section67)
+H.expect(ok67, "section 67 ran to the end (" .. tostring(err67) .. ")")
 end)()
 
 H.done()

@@ -137,6 +137,7 @@ Health.HEAL = {
     sc = { { 7, 15 }, { 4, 10 }, { 15, 25 } },
     dw = { { 15, 20 }, { 11, 15 }, { 20, 32 } },
     cu = { { 10, 20 }, { 5, 10 }, { 20, 30 } }, -- (v0.1.133)
+    bi = { { 50, 80 }, { 30, 50 }, { 80, 150 } }, -- (v0.2.6: a zombie's bite, BodyPart.SetBitten)
 }
 
 -- (v0.1.131) over time, per unit of the game's wound clock (see the header)
@@ -265,7 +266,7 @@ function Health.wound(rec, i, kind, now, r, cause)
     local time = 1
     if Health.HEAL[kind] ~= nil then time = HN.round(Health.healHours(rec, kind, r) * 10) / 10 end
     p[kind] = { at = math.floor(now), t = time, c = cause }
-    if kind == "dw" or kind == "cu" or kind == "bt" then
+    if kind == "dw" or kind == "cu" or kind == "bt" or kind == "bi" then -- (v0.2.6: a bite bleeds, SetBitten)
         p.bl = { at = math.floor(now), t = HN.round(Health.bleedTime(rec, i, r) * 10) / 10, c = cause }
     end
     if rec.hpAt == nil then rec.hpAt = now end

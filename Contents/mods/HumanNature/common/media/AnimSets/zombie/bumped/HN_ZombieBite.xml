@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.6, HN_Fight.lua): a zombie's bite at a survivor. The game's own bite can't run
+     against a survivor's body, so HN_Fight starts this with the game's bump (BumpType HNBite) on the
+     real zombie: the zombie's own bite move (Zombie_Bite_Start, speed 1.04 as in the game's attack rule).
+     At 80% it sets HNBiteHit, which tells HN_Fight.lua the bite lands now; at the end it hands the
+     bumped state its finish flag, as the game's own bumped rules do. -->
+<animNode>
+	<m_Name>HN_ZombieBite</m_Name>
+	<m_AnimName>Zombie_Bite_Start</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.10</m_BlendTime>
+	<m_SpeedScale>1.04</m_SpeedScale>
+	<m_Conditions x_name="2cbb931a-bd12-40ab-a068-b7e7bb5a5d1e">
+		<m_Name>BumpType</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>HNBite</m_Value>
+	</m_Conditions>
+	<m_Events x_name="5accdad5-38ed-4ef5-a9fc-7f5bc2418962">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.80</m_TimePc>
+		<m_ParameterValue>HNBiteHit=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="beaffcd9-972d-47e4-a12a-2654ce80e41b">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>BumpAnimFinished=true</m_ParameterValue>
+	</m_Events>
+</animNode>

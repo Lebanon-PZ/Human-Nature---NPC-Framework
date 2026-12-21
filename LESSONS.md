@@ -3850,3 +3850,48 @@ end
 **Why the harness missed it.** My pretend floor item was tidier than the real one: it answered "no square" once picked up. The real game doesn't, so 2404 checks passed on a wrong belief. The pretend item now behaves like the game's, and with that change the old code fails in the harness too. A fake is only worth as much as it copies the real thing's bad habits.
 
 **Try it.** Carry test again. Also look at the floor yourself: the hammer should be gone from it.
+
+## 150. Bites: copying the game's dice, and testing dice (v0.2.6)
+
+**What we built.** Zombies can hurt survivors now. A zombie that is after a survivor and gets within biting reach plays its bite, and what happens is rolled the way the game rolls it for you: beaten off, no wound, stopped by clothes, a scratch, a cut or a bite, on the part the game would pick. Three on them at once drag them down. Infection is the next step, not this one.
+
+**Why it can't be the game's own bite.** The game's bite code asks its target for a player's moodles and wounds. A survivor's body is a zombie body and has neither, so the game's code would throw errors. So we do the same sums ourselves, number for number.
+
+**The idea: three lines on a 0-to-99 roll.** The game doesn't roll "scratch 57%". It sets three lines and rolls against each:
+
+```lua
+local t = 15 + (Fight.MELEE_SHARE[Fight.weaponLevel(rec)] or -5) - 10 * (n - 1)
+local l, b = 65 - 15 * (n - 1), 85 - 30 * (n - 1)
+```
+
+`t` is the "no wound" line, `l` the cut line, `b` the bite line, and `n` is how many zombies are on them. Each extra zombie drags all three lines down, which makes everything worse at once. Then:
+
+```lua
+if not (r() > t) then return nil end   -- no wound
+local kind = "sc"                       -- a scratch, unless...
+if r() > l then kind = "cu" end         -- ...a cut
+if r() > b then kind = "bi" end         -- ...a bite, which wins
+```
+
+`r()` is one roll from 0 to 99. Copying the structure, not just the end percentages, matters: when the lines move (two zombies, from behind, Thick Skinned) our odds move exactly as the game's do.
+
+**Tables instead of a pile of ifs.** "From behind" and "from the side" change each line by an amount that depends on a world setting with three values. That could be eighteen `if` lines. It is three small tables:
+
+```lua
+Fight.REAR_T = { { 0, 0 }, { -8, -15 }, { -15, -30 } }
+```
+
+The outer position is the setting (Low, Medium, High); the inner one is behind or side. `Fight.REAR_T[rear][k]` reads the number straight out. When numbers come in a grid, put them in a grid.
+
+**How do you test dice?** A test that rolls real dice passes one day and fails the next. So the roll is one function, `Fight.roll`, and the test swaps in its own that hands out numbers from a list:
+
+```lua
+F.roll = function() at = at + 1; return ((seq[at] or 0) + 0.5) / 100 end
+dice({ 99, 50, 10, 10, 50, 25, 0, 50, 50 })
+```
+
+That list reads like a script: "not beaten off, a wound, not a cut, not a bite, this part, clothes don't stop it, this much damage". The test then says exactly what must come out: a scratch on the left forearm. Because every roll in the code goes through that one function, the test controls all of them.
+
+**What went wrong on the way.** Seven new checks failed at first, and none of them was a fault in the bite. The survivor in the test kept shoving the zombie by themselves, using up the scripted dice. And a zombie that had been knocked down in one check was still "knocked down" in the next, so it refused to bite. Tests share one little world; each check has to tidy up what the last one left.
+
+**Try it.** Invisible on, stand near a survivor standing still, K, Fighting page, "Bite test". The zombie stays on them until a wound lands or 25 seconds pass. Each bite is a console line. Their health is put back afterwards.
