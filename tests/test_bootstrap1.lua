@@ -74,6 +74,7 @@ end
 
 squareLight = 1 -- light on every fake square (0 dark .. 1 lit)
 squareObjs = {}  -- (v0.1.106) square key -> list of objects on it
+squareItems = {} -- (v0.1.117) square key -> list of items lying on it (IsoWorldInventoryObject)
 squarePower = {}
 local function square(x, y, z)
     z = z or 0
@@ -133,6 +134,15 @@ local function square(x, y, z)
         getObjects = function()
             local list = squareObjs[k] or {}
             return H.java("ArrayList", { size = function() return #list end, get = function(_, i) return list[i + 1] end })
+        end,
+        getWorldObjects = function()
+            local list = squareItems[k] or {}
+            return H.java("ArrayList", { size = function() return #list end, get = function(_, i) return list[i + 1] end })
+        end,
+        transmitRemoveItemFromSquare = function(_, o)
+            bump("transmitRemoveItemFromSquare")
+            local list = squareItems[k] or {}
+            for i = #list, 1, -1 do if list[i] == o then table.remove(list, i) end end
         end,
         RecalcAllWithNeighbours = function() bump("RecalcAllWithNeighbours") end,
         setSquareChanged = function() bump("setSquareChanged") end,
@@ -11588,6 +11598,144 @@ local function section55()
 end
 local ok55, err55 = pcall(section55)
 H.expect(ok55, "section 55 ran to the end (" .. tostring(err55) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 56. Food anywhere in a building (v0.1.117, Joe: "it is possible to find food in
+-- other places"): past 8 rooms, past 10 items in a cupboard, upstairs, and lying on
+-- the floor.
+---------------------------------------------------------------------------
+;(function()
+local function section56()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    sightBlocked, playerInvisible = false, false
+    worldHours = 7.5
+    placePlayer(9050.5, 9050.5)
+    HN = startSession()
+    local G, P, N = HN.Goals, HN.Places, HN.Needs
+    -- ten small rooms in a row on the ground floor (9000..9019 x 9000..9001), open
+    -- between; one room upstairs (9000..9003 x 9004..9007, floor 1)
+    local hRooms = {}
+    local hDef = H.java("BuildingDef", { getIDString = function() return "house9000" end, getRooms = function() return list(hRooms) end,
+        isUserDefined = function() return false end })
+    local hIso = H.java("IsoBuilding", { getDef = function() return hDef end })
+    local function room(rid, name, x, y, w, h, z)
+        local rect = H.java("RoomRect", { getX = function() return x end, getY = function() return y end,
+            getW = function() return w end, getH = function() return h end })
+        local rd = H.java("RoomDef", { getIDString = function() return tostring(rid) end, getName = function() return name end,
+            getZ = function() return z end, getRects = function() return list({ rect }) end })
+        local iso = H.java("IsoRoom", { getRoomDef = function() return rd end, getBuilding = function() return hIso end,
+            getName = function() return name end })
+        for xx = x, x + w - 1 do for yy = y, y + h - 1 do rooms[key(xx, yy, z)] = iso; buildings[key(xx, yy, z)] = hIso end end
+        return rd
+    end
+    for i = 0, 9 do
+        hRooms[#hRooms + 1] = room(9100 + i, "storage", 9000 + i * 2, 9000, 2, 2, 0)
+        if i > 0 then opening(9000 + i * 2 - 1, 9000, 9000 + i * 2, 9000); opening(9000 + i * 2 - 1, 9001, 9000 + i * 2, 9001) end
+    end
+    hRooms[#hRooms + 1] = room(9200, "bedroom", 9000, 9004, 4, 4, 1)
+    local function food(name, t)
+        local si = H.java("Item", { isCantEat = function() return false end })
+        return H.java("Food", {
+            getCategory = function() return "Food" end, getHungChange = function() return -(t.fill or 0.2) end,
+            isRotten = function() return false end, isFrozen = function() return t.frozen == true end,
+            isPoison = function() return false end, isSpice = function() return false end,
+            isAlcoholic = function() return false end, isbDangerousUncooked = function() return false end,
+            isCooked = function() return false end, getScriptItem = function() return si end,
+            getOffAgeMax = function() return 1000000000 end, getDisplayName = function() return name end,
+            getThirstChange = function() return 0 end, getCustomEatSound = function() return nil end,
+            setWorldItem = function() bump("setWorldItem") end,
+        })
+    end
+    -- the last room's shelf: 15 frozen dinners first, then one packet of crackers
+    local items = {}
+    for _ = 1, 15 do items[#items + 1] = food("Frozen Dinner", { frozen = true }) end
+    local crackers = food("Crackers", { fill = 0.2 })
+    items[#items + 1] = crackers
+    local shelf = H.java("ItemContainer", {
+        isExplored = function() return true end, setExplored = function() end,
+        getItemsFromCategory = function() return list(items) end,
+        contains = function(_, it) for i = 1, #items do if items[i] == it then return true end end return false end,
+        DoRemoveItem = function(_, it) for i = #items, 1, -1 do if items[i] == it then table.remove(items, i) end end end,
+        setDrawDirty = function() end,
+    })
+    local shelfObj = H.java("IsoObject", {
+        hasWater = function() return false end, isTaintedWater = function() return false end, getFluidAmount = function() return 0 end,
+        getContainerCount = function() return 1 end, getContainerByIndex = function() return shelf end,
+        getProperties = function() return H.java("PropertyContainer", { get = function(_, k2) if k2 == "CustomName" then return "Shelves" end return nil end }) end,
+    })
+    squareObjs[key(9019, 9001)] = { shelfObj }
+    solids[key(9019, 9001)] = true
+    local realPicker = ItemPicker
+    ItemPicker = { fillContainer = function() end, updateOverlaySprite = function() end }
+
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 9000, 9000, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    st(body).x, st(body).y = 9000.5, 9000.5
+    local who = HN.Store.fullName(rec)
+    local wst = HN.RT.walkState(rec.id)
+    local function follow(n)
+        for _ = 1, n do
+            local t, pth = st(body).tgt, st(body).path
+            if t ~= nil and rec.goalX ~= nil then
+                st(body).x, st(body).y = t[1], t[2]
+                if pth ~= nil and pth[3] ~= nil then st(body).z = pth[3] end
+            end
+            seconds(1)
+        end
+    end
+    losRule = function() return true end -- (walls: nothing seen ahead; room by room)
+    seconds(2)
+    H.clear()
+    N.set(rec, "hunger", 0.30)
+    for _ = 1, 80 do
+        follow(1)
+        if H.logged("eats ") then break end
+    end
+    H.expect(H.logged(who .. " looks through the storage for food") and H.count("looks through the storage for food") >= 10,
+        "they go on past 8 rooms (" .. H.count("looks through the storage for food") .. " rooms)")
+    H.expect(H.logged(who .. " finds food in the shelves at 9019,9001") and H.logged(who .. " eats Crackers from the shelves"),
+        "and find the crackers behind 15 frozen dinners in the tenth room's shelves")
+
+    -- nothing left on the ground floor: upstairs, food lying on the floor
+    local apple = food("Apple", { fill = 0.1 })
+    local appleObj
+    appleObj = H.java("IsoWorldInventoryObject", {
+        getItem = function() return apple end, getSquare = function() return square(9001, 9005, 1) end,
+        removeFromWorld = function() bump("removeFromWorld:apple") end, removeFromSquare = function() bump("removeFromSquare:apple") end,
+    })
+    squareItems[key(9001, 9005, 1)] = { appleObj }
+    N.set(rec, "hunger", 0)
+    seconds(2)
+    H.clear()
+    N.set(rec, "hunger", 0.30)
+    for _ = 1, 120 do
+        follow(1)
+        if H.logged("eats ") then break end
+    end
+    H.expect(H.logged(who .. " goes upstairs to look for food"), "the ground floor done: upstairs")
+    H.expect(H.logged(who .. " finds food on the floor at 9001,9005") and H.logged(who .. " eats Apple off the floor"),
+        "an apple lying on the floor is found and eaten")
+    H.expect(#(squareItems[key(9001, 9005, 1)] or {}) == 0 and count("removeFromWorld:apple") == 1 and count("setWorldItem") >= 1,
+        "and it is gone from the floor, picked up as the game picks things up")
+    H.expect(P.floors(hDef, 0)[1] == 1 and #P.floors(hDef, 1) == 1 and P.floors(hDef, 1)[1] == 0, "the floors of a building, nearest first")
+    losRule = nil
+    ItemPicker = realPicker
+    HN.removeAll()
+    squareObjs[key(9019, 9001)], solids[key(9019, 9001)] = nil, nil
+    squareItems[key(9001, 9005, 1)] = nil
+    for _, id in ipairs({ "goals.step", "flee.update", "walk.step" }) do
+        H.expect(not HN.disabled[id] and HN.Sched:failCount(id) == 0, id .. " did not fail")
+    end
+end
+local ok56, err56 = pcall(section56)
+H.expect(ok56, "section 56 ran to the end (" .. tostring(err56) .. ")")
 end)()
 
 H.done()

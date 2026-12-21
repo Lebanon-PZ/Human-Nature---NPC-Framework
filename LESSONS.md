@@ -3081,3 +3081,28 @@ end
 **The lesson.** One crash can leave a mess that outlives the fix: the saved position. When a fix lands, ask what the bad build may have written into saves.
 
 **Try it.** Load your save from the sleep test. The console should say `square 10839,9801 can't be stood on (furniture?): body built at ...`, and the survivor should walk normally.
+
+## 122. Food anywhere in the house (v0.1.117)
+
+**Your question.** "Do NPCs only check kitchens? It is possible to find food in other places." They already checked every room, kitchen-like ones first. But four limits meant real food could be missed:
+1. Only the floor they were standing on. Upstairs and the basement were never searched.
+2. At most 8 rooms per building. Big stores and flats were given up early.
+3. Only the first 10 food items in a container. Good food further in was missed.
+4. Food lying on the floor wasn't noticed at all.
+
+**What changed.**
+- Up to 30 rooms per building, across every floor. When a floor is done they go to the next one, nearest first, upstairs before the basement: `goes upstairs to look for food`.
+- Up to 40 food items per container. While they look through a room, they stop at the first good item, because they only need to know "there's food here". When they stand at the cupboard, they look at all 40 to pick the best.
+- Food on the floor counts, and it's picked up the same four steps the game uses when you pick something up.
+
+**The idea: a table as a to-do list.**
+
+```lua
+local nz = table.remove(g.floors, 1)
+```
+
+`Places.floors` makes a list of the building's other floors, nearest first. Each time a floor is done, `table.remove(list, 1)` takes the next one off the front. When the list is empty, the building is done. Water and beds get this for free, because they use the same search.
+
+**What went wrong.** The test file's fake squares didn't have the "items lying here" list that every real square has, so the first run switched the goal job off. Same lesson as 120: the fakes must have what the game has, no more and no less.
+
+**Try it.** Put a can of beans on the floor upstairs in an empty house, make a survivor hungry downstairs ("Eat test"), and watch them go up for it.

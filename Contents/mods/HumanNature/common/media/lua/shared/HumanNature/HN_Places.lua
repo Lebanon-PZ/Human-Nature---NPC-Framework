@@ -33,6 +33,10 @@
 --    isTaintedWater(), getFluidAmount(). Only clean water: a river or a rain barrel
 --    is tainted and left for later (survival-plan.md call 5).
 --  * A name for the console: the object's "CustomName" property ("Sink", "Toilet").
+--  * Food on the floor (v0.1.117): the square's world items (getWorldObjects, each an
+--    IsoWorldInventoryObject; getItem). Taken as the game's own pick-up does
+--    (ISGrabItemAction): transmitRemoveItemFromSquare, removeFromWorld,
+--    removeFromSquare, then the item's setWorldItem(nil).
 --  * Beds (v0.1.114), as the game's own sleep menu finds them
 --    (ISWorldObjectContextMenu): an object with a sprite whose properties have the
 --    "bed" flag (IsoFlagType.bed). A bed covers two squares, both flagged. Its
@@ -75,11 +79,12 @@ Places.SEARCHED_MAX = 6      -- buildings remembered as searched
 Places.NO_HOURS = 2          -- a place that failed is left alone this long
 Places.EMPTY_HOURS = 24      -- a building with none of a thing is not searched for it again this long
 Places.SQUARES_PER_PASS = 10 -- squares looked at per pass while going through a room
-Places.MAX_ROOMS = 8         -- rooms gone through in one building, at most
+Places.MAX_ROOMS = 30        -- rooms gone through in one building, every floor, at most
+                             -- (v0.1.117: was 8 and one floor; big stores and flats were given up early)
 Places.LOOK_R = 40           -- the nearest building is looked for this far out ...
 Places.LOOK_STEP = 4         -- ... on squares this far apart (one ring a pass)
 Places.KNOWN_R = 60          -- a known place further than this is not walked to
-Places.FOOD_LOOK = 10        -- food items looked at in one container, at most
+Places.FOOD_LOOK = 40        -- food items looked at in one container, at most (v0.1.117: was 10)
 Places.ROOMS_MAX = 60        -- rooms remembered as been in, per survivor (oldest quarter out)
 Places.KEEPS = 1000000000    -- getOffAgeMax of food that never goes off (the game's own number)
 
@@ -372,8 +377,10 @@ function Places.isWater(obj)
     return obj:hasWater() and not obj:isTaintedWater() and obj:getFluidAmount() > 0
 end
 
--- A plain word for a thing: "sink", "toilet" ... from its CustomName.
+-- A plain word for a thing: "sink", "toilet" ... from its CustomName; an item lying on
+-- the ground is "floor".
 function Places.word(obj, fallback)
+    if instanceof(obj, "IsoWorldInventoryObject") then return "floor" end
     local props = obj:getProperties()
     if props ~= nil then
         local name = props:get("CustomName")
@@ -420,9 +427,16 @@ function Places.explore(c)
     c:setExplored(true)
 end
 
--- The good food in an object's containers: { {item, c, fill, keeps}, ... } (at most
--- Places.FOOD_LOOK items per container), or nil when there is none.
-function Places.foodIn(obj)
+-- The good food in an object's containers, or the food item lying there (obj an
+-- IsoWorldInventoryObject, v0.1.117): { {item, c, wio, fill, keeps}, ... } (at most
+-- Places.FOOD_LOOK items per container), or nil when there is none. first: stop at the
+-- first good one (looking through a room only needs to know there is some).
+function Places.foodIn(obj, first)
+    if instanceof(obj, "IsoWorldInventoryObject") then
+        local it = obj:getItem()
+        if it == nil or not Places.goodFood(it) then return nil end
+        return { { item = it, wio = obj, fill = -it:getHungChange(), keeps = it:getOffAgeMax() >= Places.KEEPS } }
+    end
     local cs = Places.containers(obj)
     if cs == nil then return nil end
     local out = nil
@@ -437,6 +451,7 @@ function Places.foodIn(obj)
             if it ~= nil and Places.goodFood(it) then
                 out = out or {}
                 out[#out + 1] = { item = it, c = c, fill = -it:getHungChange(), keeps = it:getOffAgeMax() >= Places.KEEPS }
+                if first then return out end
             end
         end
     end
@@ -458,7 +473,7 @@ function Places.bestFood(list, hunger)
     return best
 end
 
-function Places.hasFood(obj) return Places.foodIn(obj) ~= nil end
+function Places.hasFood(obj) return Places.foodIn(obj, true) ~= nil end
 
 -- A bed (see the header): one sprite and one flag read.
 function Places.isBed(obj)
@@ -500,7 +515,35 @@ function Places.onSquare(sq, k)
         local o = objs:get(i)
         if o ~= nil and test(o) then return o end
     end
+    -- (v0.1.117) food lying on the floor
+    if k == "food" then
+        local w = sq:getWorldObjects()
+        for i = 0, (w ~= nil and w:size() or 0) - 1 do
+            local o = w:get(i)
+            if o ~= nil and Places.foodIn(o, true) ~= nil then return o end
+        end
+    end
     return nil
+end
+
+-- The floors of a building other than z, nearest first (v0.1.117: upstairs and the
+-- basement are gone through too). Table work on the room list, once per building.
+function Places.floors(def, z)
+    local seen, out = {}, {}
+    local rds = def:getRooms()
+    for i = 0, rds:size() - 1 do
+        local rz = rds:get(i):getZ()
+        if rz ~= z and not seen[rz] then
+            seen[rz] = true
+            out[#out + 1] = rz
+        end
+    end
+    table.sort(out, function(a, b)
+        local da, db = math.abs(a - z), math.abs(b - z)
+        if da ~= db then return da < db end
+        return a > b -- (upstairs before the basement)
+    end)
+    return out
 end
 
 -- Going through a room, a few squares at a time. scan = { room, z, i = next rect,

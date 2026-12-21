@@ -279,6 +279,8 @@ Room search for containers, choosing good food, taking it out, eating it.
 
 **v0.1.112 (Joe: "his viewcone should've shown him the obvious kitchen in front of him before he checked bedrooms"; and: the room search matters most in big buildings, where nothing is obvious):** a room they can see counts as known (`Know.seeRooms`: a few of its squares in view and range with a clear line, the same line check as doors and windows). As a search starts they look round (every side, up to 16 line checks); while it goes on, a glance ahead once a second (the view cone, up to 4). A suitable room seen mid-search takes over if it suits better than the room in hand (`sees a kitchen and goes there to look for food`); a kitchen being gone through is not left for a living room. After each room the next is picked again from where they stand. With nothing in view they still go room by room, nearest first, and container by container.
 
+**v0.1.117 (Joe: "do npc's only check kitchens? it is possible to find food in other places"):** every room is searched, kitchen-like ones first; four limits are lifted. Up to 30 rooms a building (was 8), on every floor, nearest floor first, upstairs before the basement (`Places.floors`; "goes upstairs to look for food"). Up to 40 food items looked at in one container (was 10; while going through a room they stop at the first good one). Food lying on the floor counts (`getWorldObjects`; taken as the game's own pick-up does): `finds food on the floor`, `eats Apple off the floor`. Water and beds get the other floors too.
+
 ### Stage 4: looking further
 
 Picking a building, walking to it, searching it; the list of known places; giving-up rules.

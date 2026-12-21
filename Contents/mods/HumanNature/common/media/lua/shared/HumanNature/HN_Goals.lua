@@ -280,6 +280,7 @@ local function enterBuilding(body, rec, st, g, def, b, z, x, y, nowMin)
     g.def, g.b, g.z = def, b, z
     g.all = Places.roomList(def, z)
     g.done, g.roomsDone = {}, 0
+    g.floors = Places.floors(def, z) -- (v0.1.117) the other floors, nearest first
     if math.floor(body:getZ()) == z and Places.buildingOf(body:getCurrentSquare()) ~= nil then
         Know.seeRooms(body, rec, st, g.all, z, false, Know.SEE_START)
     end
@@ -309,6 +310,21 @@ nextRoom = function(body, rec, st, g, nowMin, allDone)
         if g.roomsDone < Places.MAX_ROOMS then
             reorder(body, rec, g)
             if g.rooms[1] ~= nil then return goRoom(body, rec, st, g, nowMin) end
+        end
+    end
+    -- (v0.1.117) this floor done: the next floor, upstairs or down
+    while g.floors ~= nil and g.floors[1] ~= nil and (g.roomsDone or 0) < Places.MAX_ROOMS do
+        local nz = table.remove(g.floors, 1)
+        local all = Places.roomList(g.def, nz)
+        if #all > 0 then
+            local way = "up"
+            if nz < g.z then way = "down" end
+            g.z, g.all = nz, all
+            reorder(body, rec, g)
+            if g.rooms[1] ~= nil then
+                HN.log(name(rec) .. " goes " .. way .. "stairs to look for " .. forWord(g.goal))
+                return goRoom(body, rec, st, g, nowMin)
+            end
         end
     end
     local fb = g.fallback
@@ -658,12 +674,23 @@ end
 function Goals.eatAt(body, rec, g, obj, word)
     local f = g.food
     g.food, g.useFor = nil, nil
-    if f == nil or not f.c:contains(f.item) or not Places.goodFood(f.item) then return nil end
+    if f == nil or not Places.goodFood(f.item) then return nil end
     local item, c = f.item, f.c
     local label = item:getDisplayName()
-    c:DoRemoveItem(item)
-    c:setDrawDirty(true)
-    HN.tryOnce("goals.overlay", function() ItemPicker.updateOverlaySprite(obj) end)
+    if f.wio ~= nil then
+        -- (v0.1.117) off the floor, as the game's own pick-up does (ISGrabItemAction)
+        local sq = f.wio:getSquare()
+        if sq == nil or f.wio:getItem() ~= item then return nil end -- (someone took it)
+        sq:transmitRemoveItemFromSquare(f.wio)
+        f.wio:removeFromWorld()
+        f.wio:removeFromSquare()
+        item:setWorldItem(nil)
+    else
+        if not c:contains(item) then return nil end
+        c:DoRemoveItem(item)
+        c:setDrawDirty(true)
+        HN.tryOnce("goals.overlay", function() ItemPicker.updateOverlaySprite(obj) end)
+    end
     local nowN = Needs.now()
     local hunger = Needs.value(rec, "hunger", nowN)
     local after = hunger - f.fill
@@ -681,10 +708,18 @@ end
 
 Goals.add({
     name = "eat", kind = "food", need = "hunger", word = "food", resound = true,
-    found = function(word) return "food in the " .. word end,
+    found = function(word)
+        if word == "floor" then return "food on the floor" end
+        return "food in the " .. word
+    end,
     score = function(rec, st, nowMin, x, y) return Goals.needScore(Goals.byName.eat, rec, nowMin, x, y) end,
     prepare = Goals.pickFood,
-    use = function(body, rec, st, g, obj, nowMin) return Goals.eatAt(body, rec, g, obj, Places.word(obj, "cupboard")) end,
+    use = function(body, rec, st, g, obj, nowMin)
+        local word = Places.word(obj, "cupboard")
+        local text = Goals.eatAt(body, rec, g, obj, word)
+        if text ~= nil and word == "floor" then text = string.gsub(text, " from the floor ", " off the floor ", 1) end
+        return text
+    end,
 })
 
 ---------------------------------------------------------------------------
