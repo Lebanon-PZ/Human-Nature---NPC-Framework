@@ -247,6 +247,7 @@ Zombie sight does **not** use these. It has its own sums in `Chase.world`, becau
 | Picking a flee spot | when fleeing starts, then at most every 4 s (1 s when a sprint starts) | 16 spots x known zombies in plain math; a few free-square lookups; at most 4 line checks, plus at most 2 hiding checks |
 | Lost them? | every pass while fleeing | 6 numbers compared; 2 calls when it changes |
 | Which room they stand in (`Places.seeRoom`) | 1 game s per survivor with a body | 2 calls; 2 more when the room changes |
+| Easing off a sprint past a zombie (`Bump.carefulPace`, v0.1.122) | each flee pace pass (about 1 s) while a sprint is on or wanted | plain math over the known zombie spots |
 | Rooms seen while searching (`Know.seeRooms`) | once when a building search starts, then 1 game s while it goes on | table math, at most 16 then 4 line checks |
 
 With no zombie near any survivor: the scan and plain math only.

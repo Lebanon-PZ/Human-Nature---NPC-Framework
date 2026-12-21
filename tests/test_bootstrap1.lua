@@ -12083,7 +12083,48 @@ local function section58()
     H.expect(H.logged(wa .. " runs into a zombie sprinting and trips") and sa.down ~= nil, "sprinting into a zombie: a trip (the game's rule for a player)")
     ZombRand = realRand
     for i = #zombieList, 1, -1 do if zombieList[i] == zed then table.remove(zombieList, i) end end
-    H.expect(not H.logged("bump.tick failed") and not H.logged("block.bump failed"), "nothing failed")
+
+    -- (v0.1.122, Joe: "think before they sprint right past a zombie") what they know
+    -- of: a zombie close ahead on their way means a jog; right behind them, sprint on
+    local F = HN.Flee
+    H.expect(F.carefulHook == Bp.carefulPace, "the flee pace asks before sprinting past a zombie")
+    sa.down, sa.shoulder = nil, nil
+    st(ba).x, st(ba).y = 9660.5, 9660.5
+    ra.goalX, ra.goalY, ra.goalZ, ra.viaX, ra.viaY = 9670, 9660, 0, nil, nil
+    local function knows(...)
+        sa.zk = nil
+        local spots = { ... }
+        for i = 1, #spots, 2 do F.remember(sa, HN.now(), spots[i], spots[i + 1]) end
+    end
+    knows(9663.5, 9661.0)
+    H.expect(Bp.carefulPace(ba, ra, sa, HN.now()) == 1, "a zombie 3 tiles ahead, by the way: ease to a jog")
+    knows(9663.5, 9664.5)
+    H.expect(Bp.carefulPace(ba, ra, sa, HN.now()) == nil, "one off to the side: sprint on")
+    knows(9667.5, 9660.5)
+    H.expect(Bp.carefulPace(ba, ra, sa, HN.now()) == nil, "one far ahead (7 tiles): not yet")
+    knows(9663.5, 9661.0, 9659.0, 9660.5)
+    H.expect(Bp.carefulPace(ba, ra, sa, HN.now()) == nil, "one right behind as well: the better risk is to sprint on")
+    sa.zk = nil
+    H.expect(Bp.carefulPace(ba, ra, sa, HN.now()) == nil, "none they know of: sprint on (no hidden knowledge)")
+    -- someone a jog would likely trip (n of 2 or less): a walk
+    local realLevel, realHas = HN.Skills.level, HN.Traits.has
+    HN.Traits.has = function(r, id) return id == "base:clumsy" or id == "base:obese" end
+    HN.Skills.level = function() return 0 end
+    knows(9663.5, 9661.0)
+    H.expect(Bp.carefulPace(ba, ra, sa, HN.now()) == 0, "clumsy and heavy: a walk past it (a jog would likely trip them)")
+    HN.Skills.level, HN.Traits.has = realLevel, realHas
+    -- and the flee pace does it: from a sprint to a jog at once, said in the console
+    knows(9663.5, 9661.0)
+    sa.fleePace = 2
+    Bd.setPace(ba, 2)
+    H.clear()
+    F.pace(ba, ra, sa, HN.now(), 2)
+    H.expect(sa.fleePace == 1 and Bd.paces[ba] == 1 and H.logged(wa .. " eases off to a run to get past a zombie without running into it"),
+        "fleeing at a sprint: they ease off to a jog at once")
+    sa.zk = nil
+    F.pace(ba, ra, sa, HN.now(), 2)
+    H.expect(sa.fleePace == 2, "past it: sprinting again")
+    H.expect(not H.logged("bump.tick failed") and not H.logged("block.bump failed") and not H.logged("flee.careful failed"), "nothing failed")
     HN.removeAll()
 end
 local ok58, err58 = pcall(section58)

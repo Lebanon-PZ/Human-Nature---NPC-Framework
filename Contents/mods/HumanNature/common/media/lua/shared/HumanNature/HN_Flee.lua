@@ -728,19 +728,34 @@ function Flee.canSprint(body, rec, st)
     return Flee.maxPace(body, rec, st) >= 2
 end
 
+-- (v0.1.122) Flee.carefulHook (set by HN_Bump): fn(body, rec, st, now) -> the fastest
+-- pace that is wise past the zombies close ahead (1 a jog, 0 a walk), or nil. Asked
+-- only when a sprint is on or wanted: one compare otherwise.
+Flee.carefulHook = nil
+
 -- Set the pace. Up at once; down one step at a time, after PACE_DOWN_MS of the
 -- slower pace being right. Returns true when the pace just went up.
 local function pace(body, rec, st, now, want)
     local cur = st.fleePace or 0
     local max = Flee.maxPace(body, rec, st)
+    local careful = nil
+    if Flee.carefulHook ~= nil and max >= 2 and (want >= 2 or cur >= 2) then
+        careful = HN.tryOnce("flee.careful", Flee.carefulHook, body, rec, st, now)
+        if careful ~= nil and careful < max then max = careful else careful = nil end
+    end
     if want > max then want = max end
     if cur > max then
-        -- out of breath on the way: slower at once, not after PACE_DOWN_MS
+        -- out of breath on the way (or a zombie close ahead): slower at once, not
+        -- after PACE_DOWN_MS
         st.fleePace, st.paceDownAt = max, nil
         HN.tryOnce("flee.pace", Body.setPace, body, max)
         local how = "a walk"
         if max == 1 then how = "a run" end
-        HN.log(Store.fullName(rec) .. " is out of breath and slows to " .. how)
+        if careful ~= nil then
+            HN.log(Store.fullName(rec) .. " eases off to " .. how .. " to get past a zombie without running into it")
+        else
+            HN.log(Store.fullName(rec) .. " is out of breath and slows to " .. how)
+        end
         return false
     end
     if want > cur then
@@ -758,6 +773,8 @@ local function pace(body, rec, st, now, want)
     end
     return false
 end
+
+Flee.pace = pace -- (v0.1.122: for the tests)
 
 -- Fleeing but getting nowhere? One position compare per pass; 1 engine call every
 -- STUCK_MS to make sure they aren't in the middle of a climb.

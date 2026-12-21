@@ -44,6 +44,16 @@
 --    can be pushed, as a player standing still can. Running into a zombie: the
 --    player's rule above (a shoulder check or a trip; sprinting always trips).
 --    Grabs come with fighting.
+--  * (v0.1.122, Joe: "npc's should be aware of this, and think before they sprint
+--    right past a zombie. be smart about it") A sprint into a zombie is a sure fall,
+--    a jog only a chance (1 in n, as above), a walk none (it gives way). So while
+--    sprinting, a survivor who knows of a zombie close ahead on their way (within
+--    Bump.AHEAD tiles along it and Bump.PASS tiles to the side; what they have seen,
+--    heard or felt: Flee's known spots) eases to a jog to get past it, or to a walk
+--    if even a jog would likely trip them (their n is Bump.WALK_N or less: unfit,
+--    clumsy, heavy). The better risk wins: with a zombie right behind them (within
+--    Bump.CHASED_R) they keep sprinting. Bump.carefulHook (nil today) is where traits
+--    and skill will shape it later.
 --
 -- Animations: our rule files (idle and pathfind) on the HNBumpL, HNBumpR, HNTrip,
 -- HNWall, HNDownFront, HNDownBack, HNUpFront and HNUpBack variables, priority 40,
@@ -74,6 +84,11 @@ Bump.R = 0.5            -- two bodies this close (middle to middle, tiles) touch
 Bump.ZR = 0.55          -- (v0.1.121) a zombie touching a walking survivor is set aside to this
 Bump.ZNEAR_R = 3        -- (v0.1.121) zombies this near a walking survivor are watched ...
 Bump.ZNEAR_EVERY = 15   -- ... picked again from the zombie scan every this many frames
+Bump.AHEAD = 4          -- (v0.1.122) a zombie this far ahead along the way ...
+Bump.PASS = 1.5         -- ... and this close to the side of it is one they would brush past
+Bump.CHASED_R = 2       -- (v0.1.122) a zombie this close behind: keep sprinting
+Bump.WALK_N = 2         -- (v0.1.122) n this low: even a jog would likely trip them, so a walk
+Bump.carefulHook = nil  -- (v0.1.122) fn(rec, st, cap) -> the pace to use instead; traits later
 Bump.REPEAT_MS = 1500   -- the game's 1.5 s between bumps (not when sprinting)
 Bump.CHAIN_MS = 3000    -- bumps closer together than this count up (bumpNbr)
 Bump.SHOULDER_MS = 800  -- a shoulder check lasts this long (game time)
@@ -242,6 +257,40 @@ function Bump.giveWay(body, rec, st)
         end
     end
 end
+
+-- (v0.1.122) Sprinting: the fastest wise pace past the zombies they know of close
+-- ahead (see the header), or nil to sprint on. Once a second while a sprint is on
+-- (Flee's pace), plain math over their few known zombie spots.
+function Bump.carefulPace(body, rec, st, now)
+    local gx, gy = rec.viaX or rec.goalX, rec.viaY or rec.goalY
+    local k = st.zk
+    if gx == nil or k == nil then return nil end
+    local x, y = body:getX(), body:getY()
+    local vx, vy = gx + 0.5 - x, gy + 0.5 - y
+    local len = math.sqrt(vx * vx + vy * vy)
+    if len < 0.5 then return nil end
+    vx, vy = vx / len, vy / len
+    local ahead, chased = false, false
+    for s = 1, Flee.SPOTS do
+        local t = k.t[s]
+        if t ~= nil and now - t <= Flee.MEMORY_MS then
+            local dx, dy = k.x[s] - x, k.y[s] - y
+            local along = dx * vx + dy * vy
+            local side = math.abs(dx * vy - dy * vx)
+            if along < 0 and dx * dx + dy * dy <= Bump.CHASED_R * Bump.CHASED_R then chased = true end
+            if along >= -0.5 and along <= math.min(Bump.AHEAD, len) and side <= Bump.PASS then ahead = true end
+        end
+    end
+    if chased or not ahead then return nil end
+    local cap = 1
+    if Bump.chanceN(rec, 1) <= Bump.WALK_N then cap = 0 end
+    if Bump.carefulHook ~= nil then
+        local c = HN.tryOnce("bump.careful", Bump.carefulHook, rec, st, cap)
+        if c ~= nil then cap = c end
+    end
+    return cap
+end
+Flee.carefulHook = Bump.carefulPace
 
 -- Carry on after getting up: the walk they were on, or the one given while down.
 local function upAgain(body, rec, st)

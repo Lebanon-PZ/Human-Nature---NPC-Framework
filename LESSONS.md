@@ -3213,3 +3213,25 @@ zb:setX(nx); zb:setY(ny)
 **Cheap.** Which zombies are near is picked from the zombie scan the mod already does once a second, refreshed every 15 frames. Each frame it's only a couple of position reads for the few zombies within 3 tiles of a walking survivor.
 
 **Try it.** Spawn zombies around a survivor and send them walking through the crowd: they should push through, not get stuck. Make them sprint through: expect a trip.
+
+## 127. Thinking before sprinting past a zombie (v0.1.122)
+
+**Your call.** "NPCs should be aware of this, and think before they sprint right past a zombie. Be smart about it."
+
+**The sum they do.** From lesson 125: sprinting into a zombie is a sure fall, jogging into one only a chance, walking into one nothing (it steps aside). So while sprinting, once a second when the flee code picks their pace, a survivor looks at the zombies they *know* about (seen, heard or felt; nothing hidden):
+- One close ahead on their way (within 4 tiles along it and 1.5 to the side): ease to a jog to get past it.
+- If even a jog would likely trip them (clumsy, heavy, unfit: the game's n is 2 or less): a walk.
+- One right behind them (within 2 tiles): sprint on anyway. Slowing down there is the worse risk.
+
+**The idea: a cap, not a new pace.** The flee code already decides how fast to go. Rather than fight it, this gives it a ceiling for the moment:
+
+```lua
+careful = HN.tryOnce("flee.careful", Flee.carefulHook, body, rec, st, now)
+if careful ~= nil and careful < max then max = careful else careful = nil end
+```
+
+It works exactly like being out of breath: a lower top speed, applied at once. When the zombie is behind them, the ceiling goes and they sprint again.
+
+**Leaves room for later.** `Bump.carefulHook` is empty today. A reckless trait can keep sprinting, a careful one can ease off earlier.
+
+**Try it.** Put a zombie on a survivor's escape path and another behind them, then scare them. Watch the console for "eases off to a run to get past a zombie".
