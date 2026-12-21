@@ -3777,3 +3777,57 @@ A table is used as a note to self: `{ x, y, z, ... }` holds the order until `fin
 **How we found it.** Not by guessing. The test's own FAIL line said "they knew of it; it was after them: true", which ruled out two causes at once, and the frame numbers in the console showed the order things happened in. Log lines that say *when* are worth as much as ones that say *what*.
 
 **Try it.** Shove test again. She should shove first, and the sprint should start as the shove ends.
+
+## 148. Pockets and bags: a list of small notes instead of real things (v0.2.4)
+
+**What we built.** Survivors can carry things. They know how much they can carry (the game's own sum for a player), a bag on their back makes its load lighter, too much makes running cost more breath, they can walk to a thing on the floor and pick it up, and what they carried is on their body when they die. Nothing makes them pick things up by themselves yet; the Carry test does.
+
+**The idea: write down what you need to rebuild a thing, not the thing itself.** A real item in the game is a big object that only exists while the game is running, and a survivor's body is thrown away whenever you walk off. So a survivor's hammer is kept as a tiny table on their saved record:
+
+```lua
+local e = { t = item:getFullType(), d = item:getDisplayName(), w = item:getActualWeight() }
+local c, cmax = item:getCondition(), item:getConditionMax()
+if cmax ~= nil and cmax > 0 and c < cmax then e.c = c end
+```
+
+`t` is which item ("Base.Hammer"), `d` its name, `w` its weight, `c` its condition, and `c` is only written if the hammer is worn. A brand-new hammer is three short fields. That table is plain numbers and words, so the game can save it.
+
+When a real hammer is needed again (on the floor, on their corpse), it is made fresh and the notes are put back on it:
+
+```lua
+local item = instanceItem(e.t)
+if e.c ~= nil then item:setCondition(e.c) end
+```
+
+**A function that calls itself.** A bag has things in it, and one of those could be another bag. `Carry.read` handles that by calling `Carry.read` again for each thing inside:
+
+```lua
+e.n[#e.n + 1] = Carry.read(list:get(i), depth + 1)
+```
+
+That is recursion. The `depth` number counts how deep we are, and stops at 3, so a strange item can never send it round for ever.
+
+**Work it out once, keep the answer.** "How much are they carrying?" is asked often. Adding up every item each time is wasteful, so the answer is kept in a small table, and thrown away only when something they carry changes:
+
+```lua
+function Carry.touch(rec) loads[rec.id] = nil end
+```
+
+Every place that adds or removes a thing calls `Carry.touch`. Next time someone asks, the sum is done again and kept. This is called a cache, and the rule for one is always the same: know exactly what makes the kept answer wrong, and clear it there.
+
+**Wrapping a function.** Running already costs breath. Heavy Load should make it cost more. The breath code was not edited. The carrying code takes the old function, keeps it, and puts a new one in its place that calls the old one and multiplies:
+
+```lua
+local plainDrain = Breath.drain
+Breath.drain = function(rec, kind)
+    return plainDrain(rec, kind) * (Carry.BREATH[Carry.level(rec)] or 1)
+end
+```
+
+Everything that asked for the breath cost before still asks the same way, and now gets the loaded answer.
+
+**What we learned from A-Life.** Joe said A-Life does carrying well, so I read how. It works the other way round: real items in the body while it is loaded, and a short saved list when it unloads. It has good ideas for later (how its people choose what to loot, ammo kept as a number). One we took now: the game reuses zombie objects, and a reused one can still be holding the list of things its last owner was going to drop. So that list is wiped before a dying survivor's things are handed over.
+
+**What went wrong on the way.** Nothing broke this time, but one thing was nearly wrong. The obvious way to put things on a corpse is to put them in the body's inventory just before it dies. Reading the game's code showed it empties that inventory at death, before it puts the clothes in. The game has a separate list for "drop these when I die", and that is the one to use. Reading first saved a failed test.
+
+**Try it.** Press K, open the Carrying page, press "Carry test". A hammer appears three tiles in front of the nearest survivor; they walk over, stand a second, and pick it up. Then press "What they carry" and look in the console.

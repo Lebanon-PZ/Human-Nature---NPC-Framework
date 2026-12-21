@@ -190,6 +190,7 @@ local function forWord(goal) return goal.forWord or goal.word end
 function Goals.busy(st)
     return st.fleeing == true or st.shelter ~= nil or st.hAway ~= nil or st.hWaitAt ~= nil
         or st.down ~= nil -- (v0.1.120: lying where they fell)
+        or st.fetch ~= nil -- (v0.2.4: on their way to pick a thing up, HN_Carry)
 end
 
 -- A zombie they know of within Goals.DANGER_R tiles.

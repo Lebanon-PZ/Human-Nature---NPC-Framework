@@ -1,0 +1,433 @@
+-- Human Nature: pockets and bags (v0.2.4, combat-plan.md stage 3).
+--
+-- Joe (2026-12-20): nobody starts armed, survivors pick up what they find, and
+-- "build pockets and bags first". This is the carrying itself: what a survivor has on
+-- them, how much they can carry, picking a thing up, and what is on their body when
+-- they die. What they CHOOSE to pick up comes with the stages that need it (bandages,
+-- weapons, scavenging): Carry.wants is the hook, and says no to everything today.
+--
+-- Where it lives: on the survivor's saved record (rec.inv), like health. The body is
+-- thrown away when you leave and built again when you come back, and far away there
+-- is no body at all, so things kept in the body's own inventory would be lost. Each
+-- thing is one small entry; the real item is made again from it only when the game
+-- needs one (on the floor, on their corpse, later in their hand).
+--   entry = { t = full type ("Base.Hammer"), d = name on screen, w = weight,
+--             c = condition (only when worn down), u = uses left (things that run out),
+--             a = age and h = hunger it still fills (food),
+--             cap, wr = capacity and weight reduction (a bag), n = { entries in it },
+--             worn = true (the bag on their back) }
+-- Not kept (the item comes back as new in these ways): what is in a bottle, and
+-- anything another mod wrote on the item.
+--
+-- The game's rules for a player, read from the 42.23 jar:
+--  * How much they can carry (BodyDamage.UpdateStrength, IsoGameCharacter.getWeightMod):
+--    8 x the Strength share (Strength 0: 0.8, 1: 0.9, 2: 1.07, 3: 1.24, 4: 1.41,
+--    5: 1.58, 6: 1.75, 7: 1.92, 8: 2.09, 9: 2.26, 10: 2.5), rounded down; less 1 when
+--    Hungry or Thirsty (level 2) and 2 from level 3; then x 1.5 Strong, 1.25 Stout,
+--    0.9 Feeble, 0.75 Weak, rounded down. (The game also takes off for being sick,
+--    bleeding and injured, by moodles survivors don't have yet: Carry.limit is the
+--    one place for them.)
+--  * What they carry weighs (ItemContainer.getCapacityWeight, IsoGameCharacter
+--    .getInventoryWeight): each loose thing its weight, a bag with all that is in
+--    it. A bag that is worn (InventoryContainer.getEquippedWeight): 0.3 x the bag
+--    (defines.lua EquippedOrWornEncumbranceMultiplier) + what is in it x (1 - its
+--    weight reduction / 100).
+--  * A bag holds its capacity in weight (InventoryContainer.getCapacity; x 1.3
+--    Organized, x 0.7 Disorganized: ItemContainer.getEffectiveCapacity).
+--  * Heavy Load (MoodleStat.HEAVY_LOAD): the moodle's four levels start when the load
+--    is over 1, 1.25, 1.5 and 1.75 times what they can carry. It makes running cost
+--    more breath: x 1.5, 1.9, 2.3, 2.8 (the numbers HN_Breath left out until now).
+--  * Picking a thing up off the floor (ISGrabItemAction): it leaves the square
+--    (transmitRemoveItemFromSquare, removeFromWorld, removeFromSquare, setWorldItem
+--    (nil)), after standing by it about a second.
+--  * A dying zombie body drops what was handed to it with addItemToSpawnAtDeath
+--    (IsoZombie): Carry.onDeath hands it everything they carry, so their corpse has
+--    exactly that. (Putting things in the body's own inventory would not do:
+--    IsoZombie.DoZombieInventory empties it at death, before the clothes go in.)
+--
+-- Baseline (one ordinary careful person; each a function, for traits later):
+--  * They never take a thing that would put them over what they can carry
+--    (Carry.fits). A player may load up past that and suffer; that choice comes later.
+--  * A thing goes in the bag on their back if it fits there, else in their pockets.
+--  * The first bag they pick up that can be worn goes on their back.
+--
+-- An errand (Carry.fetch): walk to a thing on the floor, stand by it Carry.TAKE_MS,
+-- take it. A fright drops the errand. Today only the Carry test gives one.
+--
+-- Call rate: nothing on a timer but Carry.step, the "carry.step" job, once a game
+-- second per survivor with a body: one compare unless they are on an errand, then 3
+-- body reads, and the pick-up itself once (about 6 game calls). Carry.load is plain
+-- math over what they carry and is kept until it changes (Carry.touch).
+
+local HN = require "HumanNature/HN_Core"
+local Store = require "HumanNature/HN_Store"
+local Skills = require "HumanNature/HN_Skills"
+local Traits = require "HumanNature/HN_Traits"
+local Needs = require "HumanNature/HN_Needs"
+local Breath = require "HumanNature/HN_Breath"
+local Walk = require "HumanNature/HN_Walk"
+
+local Carry = {}
+HN.Carry = Carry
+
+Carry.BASE = 8
+Carry.STRENGTH = { [0] = 0.8, 0.9, 1.07, 1.24, 1.41, 1.58, 1.75, 1.92, 2.09, 2.26, 2.5 }
+Carry.NEED_COST = { [0] = 0, 0, 1, 2, 2 }   -- off the limit, by Hungry and by Thirst level
+Carry.BUILD = { { "base:strong", 1.5 }, { "base:stout", 1.25 }, { "base:feeble", 0.9 }, { "base:weak", 0.75 } }
+Carry.WORN = 0.3                            -- a worn bag weighs this share of itself
+Carry.HEAVY = { 1, 1.25, 1.5, 1.75 }        -- Heavy Load levels: the load over this x the limit
+Carry.BREATH = { [0] = 1, 1.5, 1.9, 2.3, 2.8 }
+Carry.HEAVY_EN = { "Heavy Load", "Very Heavy Load", "Extremely Heavy Load", "Terribly Heavy Load" }
+Carry.TAKE_MS = 1000                        -- standing by a thing before it is taken (game time)
+Carry.ARRIVE = 1.3                          -- tiles from a thing that count as beside it
+Carry.MAX_DEPTH = 3                         -- bags in bags, read this deep
+
+local loads = {} -- record id -> the load, until it changes
+
+-- Something they carry changed: the load is worked out again when next asked.
+function Carry.touch(rec) loads[rec.id] = nil end
+function Carry.forget(id) loads[id] = nil end
+
+---------------------------------------------------------------------------
+-- Entries and real items
+---------------------------------------------------------------------------
+
+-- A real item, read into an entry. A bag is read with what is in it.
+function Carry.read(item, depth)
+    depth = depth or 1
+    local e = { t = item:getFullType(), d = item:getDisplayName(), w = item:getActualWeight() }
+    local c, cmax = item:getCondition(), item:getConditionMax()
+    if cmax ~= nil and cmax > 0 and c < cmax then e.c = c end
+    if instanceof(item, "DrainableComboItem") then e.u = item:getCurrentUses() end
+    if instanceof(item, "Food") then
+        e.a = item:getAge()
+        e.h = item:getHungChange()
+    end
+    if instanceof(item, "InventoryContainer") then
+        e.cap, e.wr = item:getCapacity(), item:getWeightReduction()
+        e.wear = item:canBeEquipped() ~= nil
+        e.n = {}
+        if depth < Carry.MAX_DEPTH then
+            local list = item:getItemContainer():getItems()
+            for i = 0, list:size() - 1 do
+                e.n[#e.n + 1] = Carry.read(list:get(i), depth + 1)
+            end
+        end
+    end
+    return e
+end
+
+-- The real item again, from an entry. nil if the game no longer has that type.
+function Carry.make(e)
+    local item = instanceItem(e.t)
+    if item == nil then return nil end
+    if e.c ~= nil then item:setCondition(e.c) end
+    if e.u ~= nil then item:setCurrentUses(e.u) end
+    if e.a ~= nil then item:setAge(e.a) end
+    if e.h ~= nil then item:setHungChange(e.h) end
+    if e.n ~= nil then
+        local c = item:getItemContainer()
+        for i = 1, #e.n do
+            local inner = Carry.make(e.n[i])
+            if inner ~= nil then c:AddItem(inner) end
+        end
+    end
+    return item
+end
+
+-- What is in a bag weighs, in full.
+local function inside(e)
+    local w = 0
+    if e.n ~= nil then
+        for i = 1, #e.n do w = w + (e.n[i].w or 0) + inside(e.n[i]) end
+    end
+    return w
+end
+Carry.inside = inside
+
+-- What one entry adds to their load.
+function Carry.weight(e)
+    if e.worn then
+        local cut = 1
+        if (e.wr or 0) > 0 then cut = 1 - e.wr / 100 end
+        return (e.w or 0) * Carry.WORN + inside(e) * cut
+    end
+    return (e.w or 0) + inside(e)
+end
+
+---------------------------------------------------------------------------
+-- How much
+---------------------------------------------------------------------------
+
+-- Everything they carry, as the game weighs it. Plain math, kept until it changes.
+function Carry.load(rec)
+    local v = loads[rec.id]
+    if v ~= nil then return v end
+    v = 0
+    local inv = rec.inv
+    if inv ~= nil then
+        for i = 1, #inv do v = v + Carry.weight(inv[i]) end
+    end
+    loads[rec.id] = v
+    return v
+end
+
+-- How much they can carry (see the header). The one hook for every trait, need and
+-- wound that changes it.
+function Carry.limit(rec)
+    local lv = Skills.level(rec, "Strength") or 0
+    local v = math.floor(Carry.BASE * (Carry.STRENGTH[lv] or 0.8))
+    v = v - (Carry.NEED_COST[Needs.level(rec, "hunger")] or 0) - (Carry.NEED_COST[Needs.level(rec, "thirst")] or 0)
+    if v < 0 then v = 0 end
+    for i = 1, #Carry.BUILD do
+        if Traits.has(rec, Carry.BUILD[i][1]) then
+            v = math.floor(v * Carry.BUILD[i][2])
+            break
+        end
+    end
+    return v
+end
+
+-- The Heavy Load moodle, 0 to 4.
+function Carry.level(rec)
+    local load = Carry.load(rec)
+    if load <= 0 then return 0 end
+    local limit = Carry.limit(rec)
+    if limit <= 0 then return 4 end
+    local r, lv = load / limit, 0
+    for i = 1, 4 do
+        if r > Carry.HEAVY[i] then lv = i end
+    end
+    return lv
+end
+
+-- Would this thing still be within what they can carry? The baseline: a careful
+-- person takes nothing that puts them over. The hook for traits.
+function Carry.fits(rec, e)
+    return Carry.load(rec) + (e.w or 0) + inside(e) <= Carry.limit(rec)
+end
+
+-- Do they want this thing? Nothing decides yet (see the header): later stages and
+-- add-ons set Carry.wants = fn(rec, st, item) -> true.
+Carry.wants = nil
+
+-- The bag on their back, or nil.
+function Carry.bag(rec)
+    local inv = rec.inv
+    if inv == nil then return nil end
+    for i = 1, #inv do
+        if inv[i].worn then return inv[i] end
+    end
+    return nil
+end
+
+local function bagRoom(rec, bag, e)
+    local cap = bag.cap or 0
+    if Traits.has(rec, "base:organized") then cap = cap * 1.3 elseif Traits.has(rec, "base:disorganized") then cap = cap * 0.7 end
+    return inside(bag) + (e.w or 0) + inside(e) <= cap
+end
+
+-- Put an entry on them: in the worn bag if it fits there, else loose. A bag that can
+-- be worn goes on their back if nothing is there. Returns "bag", "back" or "pockets".
+function Carry.put(rec, e)
+    if rec.inv == nil then rec.inv = {} end
+    local where = "pockets"
+    local bag = Carry.bag(rec)
+    if e.cap ~= nil and e.wear and bag == nil then
+        e.worn = true
+        where = "back"
+        rec.inv[#rec.inv + 1] = e
+    elseif bag ~= nil and e.cap == nil and bagRoom(rec, bag, e) then
+        bag.n[#bag.n + 1] = e
+        where = "bag"
+    else
+        rec.inv[#rec.inv + 1] = e
+    end
+    Carry.touch(rec)
+    return where
+end
+
+-- Take the first entry of a type off them (pockets first, then the worn bag).
+-- Returns the entry, or nil.
+function Carry.remove(rec, fullType)
+    local inv = rec.inv
+    if inv == nil then return nil end
+    for i = 1, #inv do
+        if inv[i].t == fullType then
+            Carry.touch(rec)
+            return table.remove(inv, i)
+        end
+    end
+    local bag = Carry.bag(rec)
+    if bag ~= nil then
+        for i = 1, #bag.n do
+            if bag.n[i].t == fullType then
+                Carry.touch(rec)
+                return table.remove(bag.n, i)
+            end
+        end
+    end
+    return nil
+end
+
+-- How many of a type they carry (pockets and the worn bag).
+function Carry.count(rec, fullType)
+    local n = 0
+    local inv = rec.inv
+    if inv == nil then return 0 end
+    for i = 1, #inv do
+        if inv[i].t == fullType then n = n + 1 end
+        if inv[i].worn then
+            for j = 1, #inv[i].n do
+                if inv[i].n[j].t == fullType then n = n + 1 end
+            end
+        end
+    end
+    return n
+end
+
+---------------------------------------------------------------------------
+-- Taking and leaving
+---------------------------------------------------------------------------
+
+-- A whole number of tenths as "1.5" (string.format("%.1f") throws in Kahlua).
+local function tenths(v)
+    local t = math.floor(v * 10 + 0.5)
+    return math.floor(t / 10) .. "." .. HN.mod(t, 10)
+end
+Carry.tenths = tenths
+
+-- Take a thing off the floor (wio = its IsoWorldInventoryObject), as the game's own
+-- pick-up does. Returns the entry and where it went, or nil and why not.
+function Carry.take(body, rec, st, wio)
+    local item = wio:getItem()
+    local sq = wio:getSquare()
+    if item == nil or sq == nil then return nil, "it is gone" end
+    local e = Carry.read(item)
+    if not Carry.fits(rec, e) then return nil, "it is too much to carry" end
+    sq:transmitRemoveItemFromSquare(wio)
+    wio:removeFromWorld()
+    wio:removeFromSquare()
+    item:setWorldItem(nil)
+    local where = Carry.put(rec, e)
+    local how = "in their pockets"
+    if where == "bag" then how = "in their bag" elseif where == "back" then how = "on their back" end
+    HN.log(Store.fullName(rec) .. " picks up " .. tostring(e.d) .. " (" .. how .. "; carrying " ..
+        tenths(Carry.load(rec)) .. " of " .. Carry.limit(rec) .. ")")
+    Carry.mood(rec, st)
+    return e, where
+end
+
+-- The Heavy Load moodle: one console line when its level changes.
+function Carry.mood(rec, st)
+    local lv = Carry.level(rec)
+    local old = st.loadLv or 0
+    if lv == old then return lv end
+    st.loadLv = lv
+    if lv > 0 then
+        HN.log(Store.fullName(rec) .. " has a " .. Carry.HEAVY_EN[lv])
+    else
+        HN.log(Store.fullName(rec) .. " is no longer loaded down")
+    end
+    return lv
+end
+
+-- They die: everything they carry is handed to the body, so the corpse has it.
+function Carry.onDeath(body, rec)
+    -- the game reuses zombie objects: whatever an earlier owner of this one was to
+    -- drop must not land on this person's corpse (an idea from A-Life, which wipes
+    -- its bodies' death lists for the same reason)
+    body:clearItemsToSpawnAtDeath()
+    local inv = rec.inv
+    if inv == nil then return 0 end
+    local n = 0
+    for i = 1, #inv do
+        local item = Carry.make(inv[i])
+        if item ~= nil then
+            body:addItemToSpawnAtDeath(item)
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- What they carry, as lines for the console and the test window.
+function Carry.list(rec)
+    local lines = { Store.fullName(rec) .. " carries " .. tenths(Carry.load(rec)) .. " of " .. Carry.limit(rec) ..
+        " (Heavy Load level " .. Carry.level(rec) .. ")" }
+    local inv = rec.inv
+    if inv == nil or #inv == 0 then
+        lines[#lines + 1] = "  nothing"
+        return lines
+    end
+    for i = 1, #inv do
+        local e = inv[i]
+        local tag = e.worn and " (on their back)" or ""
+        lines[#lines + 1] = "  " .. tostring(e.d) .. ", " .. tenths(e.w or 0) .. tag
+        if e.n ~= nil then
+            for j = 1, #e.n do
+                lines[#lines + 1] = "    in it: " .. tostring(e.n[j].d) .. ", " .. tenths(e.n[j].w or 0)
+            end
+        end
+    end
+    return lines
+end
+
+---------------------------------------------------------------------------
+-- An errand: go and take a thing off the floor
+---------------------------------------------------------------------------
+
+-- Send them to take this thing. Returns true, or false and why not.
+function Carry.fetch(body, rec, st, wio)
+    local sq = wio:getSquare()
+    if sq == nil or wio:getItem() == nil then return false, "it is gone" end
+    st.fetchLast = nil
+    st.fetch = { wio = wio, x = sq:getX(), y = sq:getY(), z = sq:getZ(), name = wio:getItem():getDisplayName() }
+    Walk.go(body, rec, st, st.fetch.x, st.fetch.y, st.fetch.z, nil, nil, "fetch")
+    HN.dlog(Store.fullName(rec) .. " goes to pick up " .. tostring(st.fetch.name))
+    return true
+end
+
+local function endFetch(st, ok, why)
+    st.fetch = nil
+    st.fetchLast = { ok = ok, why = why, at = HN.now() }
+end
+
+-- Once a game second per survivor: one compare unless they are on an errand.
+function Carry.step(body, rec, st, now)
+    local f = st.fetch
+    if f == nil then return end
+    if st.fleeing or st.down ~= nil then
+        endFetch(st, false, "a fright came first")
+        return
+    end
+    if f.wio:getSquare() == nil then
+        endFetch(st, false, "it is gone")
+        return
+    end
+    local near = math.floor(body:getZ()) == f.z and
+        HN.dist2(body:getX(), body:getY(), f.x + 0.5, f.y + 0.5) <= Carry.ARRIVE * Carry.ARRIVE
+    if not near then
+        if rec.goalX == nil then
+            -- the walk ended somewhere else (no way there)
+            endFetch(st, false, "they could not get to it")
+        end
+        return
+    end
+    if f.at == nil then
+        f.at = now
+        body:faceLocationF(f.x + 0.5, f.y + 0.5)
+        return
+    end
+    if now - f.at < Carry.TAKE_MS then return end
+    local e, why = Carry.take(body, rec, st, f.wio)
+    endFetch(st, e ~= nil, why)
+end
+
+-- Heavy Load makes running cost more breath (see the header).
+local plainDrain = Breath.drain
+Breath.drain = function(rec, kind)
+    return plainDrain(rec, kind) * (Carry.BREATH[Carry.level(rec)] or 1)
+end
+
+return Carry

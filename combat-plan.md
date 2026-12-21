@@ -164,6 +164,21 @@ Three stages joined this plan when Joe went over the calls. Each gets its own re
 - **Bandaging** (the health plan's stage 5), straight after bites and turning: they bandage, disinfect and stitch themselves with what they carry, as a player does, and look for what they lack.
 - **Guns**, last. A change to the Dec 16 call that left them to Aftermath. The game does roll hit or miss for a shot (aim, distance, movement, light), which melee doesn't, so guns need their own facts read: aiming, the hit roll, ammo and reloading, jams, and how far a shot is heard. Guns are found, like any weapon.
 
+### 10. Pockets and bags: the design (stage 3, built in v0.2.4)
+
+Read from the 42.23 jar before building; method names are in the header of `HN_Carry.lua`.
+
+- **Where it lives:** on the survivor's saved record, like health. Each thing they carry is one small entry: what it is, its weight, how worn it is, uses left, and for food its age and how much is left. The real item is made again from the entry only when the game needs one: on the floor, on their corpse, later in their hand. The body is thrown away when you leave, so nothing can be kept in it.
+- **Not kept:** what is in a bottle, and anything another mod wrote on an item. Those come back as new.
+- **How much they can carry** is the game's sum for a player: 8 times a share by Strength (12 at Strength 5, 6 at 0, 20 at 10), less 1 or 2 when hungry or thirsty, then half again for Strong, a quarter more for Stout, less for Feeble and Weak.
+- **A bag on the back** counts as the game counts it: 0.3 of the bag itself, and what is in it less the bag's weight reduction. It holds its capacity (more for Organized, less for Disorganized). The first wearable bag they pick up goes on their back; after that, things go in the bag if they fit, else in their pockets.
+- **Heavy Load** is the game's moodle: over 1, 1.25, 1.5 and 1.75 times what they can carry. It makes running cost 1.5, 1.9, 2.3 and 2.8 times the breath.
+- **Baseline:** a careful person takes nothing that would put them over what they can carry.
+- **Picking up:** walk to the thing, stand by it a second, and it leaves the floor the way the game's own pick-up takes it. A fright drops the errand.
+- **Dying:** everything they carry is handed to the body, so the corpse has exactly that.
+- **Not yet:** choosing what to pick up (one hook, used first by bandaging and weapons), taking from cupboards, the bag showing on their back, dropping and giving things, what is in bottles.
+- **What A-Life does** (read 2026-12-20, Joe: "a-life does this pretty well"; notes in `REFERENCE-NOTES.md`): the other way round. Real items in the body while it is loaded, and a small saved list when it unloads (only weapons and things marked as scavenged; no food age, no bag contents). Taken from it: wipe the body's death list before handing over, because the game reuses zombie objects. To take when their stage comes: its way of choosing what to loot (a score per kind, more for what they want right now, one thing per trip, a claim on the target so two don't go for one thing), searching a cupboard with a pose for a few seconds, showing a bag by adding it to the body's clothes, and ammo as a number that becomes real rounds only on the corpse.
+
 ## Stages
 
 One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).
@@ -189,6 +204,8 @@ Versions: stage 1 is v0.2.0.
 **Built so far.** v0.2.0 (2026-12-20): the first half of stage 1, the proof. `HN_Fight.lua` holds the swing engine and the shove (the game's own hit, the knock-down roll, breath, Strength XP); every body is flagged so the game's own bite never starts on it; the test window has "Hit test" (a shove, then a plain blow, then what the zombie does next, all in one console line). Joe's Hit test passed in game (the shove landed on the move's own hit event at 126 ms, the zombie staggered, then stood at the survivor in its lunge state without biting: the "don't attack" flag holds).
 
 v0.2.1 (2026-12-20): the second half of stage 1. Survivors shove by themselves (`Fight.react`, 4 times a second per survivor): a zombie they know of, that is after them, standing, within arm's reach and with nothing between is shoved off, then a short rest. A zombie that hasn't noticed them is left alone. They still leave as before; the shove is how they break away, and it covers cornered. A zombie the game itself has set on a survivor keeps its place in the chase list. Test window: "Shove test". v0.2.2 and v0.2.3 (after Joe's two runs): the test zombie starts within arm's reach; the shove check runs before the look that orders a flight, and a walk order given mid-shove waits for the shove to end (in his run she was told to sprint in the same frame she felt the zombie, and was gone before the shove check came round). **Shelved by Joe, 2026-12-20** ("lets circle back to it when we have group fighting actually"): the Shove test still failed in his v0.2.3 run. The shove itself works in game (Hit test). The likely cause of the last fail, read from his console and not yet proven: the test only sets the zombie's own target on the survivor, and the game drops a target it has not just sensed, so by the time she felt it the zombie was "after" nobody and the rule rightly left it alone; our own chase list noticed her only later, 7 tiles off. When this is picked up again: have the test seat the zombie in the chase list (or hit it first), and add a console line saying which check turned a shove down. The code is left in.
+
+v0.2.4 (2026-12-20): stage 3, pockets and bags (`HN_Carry.lua`; the design is piece 10 above). Test window, Carrying page: "Carry test" and "What they carry". Waiting on Joe's in-game Carry test.
 
 ## How often things run
 

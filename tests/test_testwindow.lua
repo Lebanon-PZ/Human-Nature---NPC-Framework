@@ -128,7 +128,7 @@ HN.moveLog = function(v) bump("moveLog", v); HN.Move.on = (v ~= false); HN.Move.
 HN.moveProbe = function() bump("probe") end
 HN.routeMap = function() bump("routeMap") end
 HN.RT = {}
-for _, f in ipairs({ "spawnNear", "removeAll", "list", "zombieSelfTest", "sightSelfTest", "sightTest", "fleeTest", "escapeTest", "hideTest", "allyTest", "creepTest", "hitTest", "shoveTest", "stayTest", "backTest", "outTest", "drinkTest", "eatTest", "sleepTest", "goalsTest", "routeTest", "walkTo", "zombieHere", "chaseTest", "noiseTest", "hearSelfTest" }) do
+for _, f in ipairs({ "spawnNear", "removeAll", "list", "zombieSelfTest", "sightSelfTest", "sightTest", "fleeTest", "escapeTest", "hideTest", "allyTest", "creepTest", "hitTest", "shoveTest", "carryTest", "carryList", "stayTest", "backTest", "outTest", "drinkTest", "eatTest", "sleepTest", "goalsTest", "routeTest", "walkTo", "zombieHere", "chaseTest", "noiseTest", "hearSelfTest" }) do
     HN.RT[f] = function(...) bump(f, ...) end
 end
 -- the nearest survivor's skills, as HN_Runtime hands them over
@@ -211,7 +211,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 57, "57 buttons (v0.2.0: the Hit test and the Shove test) (" .. rows .. ")")
+H.expect(rows == 59, "59 buttons (v0.2.4: the Carry test and the list of what they carry) (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -219,7 +219,7 @@ end
 H.expect(okLayout, "every button sits inside the window")
 
 local simple = { spawn = "spawnNear", removeAll = "removeAll", list = "list", zombieTest = "zombieSelfTest",
-                 sightTest = "sightSelfTest", sightCheck = "sightTest", flee = "fleeTest", escape = "escapeTest", hide = "hideTest", ally = "allyTest", creep = "creepTest", hit = "hitTest", shove = "shoveTest", stay = "stayTest", back = "backTest", out = "outTest", drink = "drinkTest", eat = "eatTest", sleep = "sleepTest", goalsTest = "goalsTest", chase = "chaseTest", noise = "noiseTest", hearTest = "hearSelfTest", probe = "probe",
+                 sightTest = "sightSelfTest", sightCheck = "sightTest", flee = "fleeTest", escape = "escapeTest", hide = "hideTest", ally = "allyTest", creep = "creepTest", hit = "hitTest", shove = "shoveTest", carry = "carryTest", carryList = "carryList", stay = "stayTest", back = "backTest", out = "outTest", drink = "drinkTest", eat = "eatTest", sleep = "sleepTest", goalsTest = "goalsTest", chase = "chaseTest", noise = "noiseTest", hearTest = "hearSelfTest", probe = "probe",
                  routeMap = "routeMap", testB = "testB" }
 for id, fn in pairs(simple) do
     calls = {}
@@ -253,7 +253,7 @@ do
             H.expect(type(row.tab) == "string" and #row.tab > 0 and #row.tab <= 10, "page '" .. row.head .. "' has a short tab name")
         end
     end
-    H.expect(#w.tabButtons == nTabs and nTabs == 10, "one tab per page, 10 pages (" .. #w.tabButtons .. ")")
+    H.expect(#w.tabButtons == nTabs and nTabs == 11, "one tab per page, 11 pages (" .. #w.tabButtons .. ")")
     local function shown()
         local n, tabs = 0, {}
         for _, b in pairs(w.buttons) do if b:getIsVisible() then n = n + 1; tabs[b.tab] = true end end

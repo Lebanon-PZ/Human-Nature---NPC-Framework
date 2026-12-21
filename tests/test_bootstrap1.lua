@@ -144,6 +144,21 @@ local function square(x, y, z)
             local list = squareItems[k] or {}
             for i = #list, 1, -1 do if list[i] == o then table.remove(list, i) end end
         end,
+        -- (v0.2.4) a thing put on the floor: it becomes a world item on this square
+        AddWorldInventoryItem = function(_, item, ox, oy, oz)
+            bump("AddWorldInventoryItem")
+            local wio
+            wio = H.java("IsoWorldInventoryObject", {
+                getItem = function() return item end,
+                getSquare = function() for _, o in ipairs(squareItems[k] or {}) do if o == wio then return sq end end return nil end,
+                removeFromWorld = function() bump("wioRemoveFromWorld") end,
+                removeFromSquare = function() bump("wioRemoveFromSquare") end,
+            })
+            squareItems[k] = squareItems[k] or {}
+            table.insert(squareItems[k], wio)
+            item:setWorldItem(wio)
+            return item
+        end,
         RecalcAllWithNeighbours = function() bump("RecalcAllWithNeighbours") end,
         setSquareChanged = function() bump("setSquareChanged") end,
     })
@@ -383,6 +398,8 @@ local function makeZombie(x, y, z)
         isOutside = function() return rooms[key(math.floor(s.x), math.floor(s.y), math.floor(s.z))] == nil end,
         setDressInRandomOutfit = function(_, v) s.dressRandom = v end,
         setNoTeeth = function(_, v) s.noTeeth = v end, isNoTeeth = function() return s.noTeeth == true end,
+        addItemToSpawnAtDeath = function(_, item) s.atDeath = s.atDeath or {}; s.atDeath[#s.atDeath + 1] = item end, -- (v0.2.4)
+        clearItemsToSpawnAtDeath = function() s.atDeath = nil end,
         -- (v0.2.0) fighting: the flag that keeps the game's own bite off a body, the "critical hit"
         -- flag the game reads off the one who hits, and the game's own hit as far as HN_Fight asks:
         -- a push staggers (or knocks down on the wielder's critical hit), a real hit takes health,
@@ -430,8 +447,42 @@ function H.gameDownAndUp(s)
     H.gameDown(s, nil); ticks(4)
 end
 
--- (v0.2.0) the game's bare-hands "weapon"
-function instanceItem(name) bump("instanceItem:" .. tostring(name)); return H.java("HandWeapon", { getType = function() return "BareHands" end }) end
+-- (v0.2.0) the game's bare-hands "weapon"; (v0.2.4) and a few things to carry. itemDefs: full type ->
+-- { class, name, w = weight, cmax = top condition, cap / wr / wear (a bag), food = true }; a type
+-- the "game" doesn't have gives nil.
+itemDefs = {
+    ["Base.BareHands"] = { class = "HandWeapon", name = "Bare Hands", w = 1, cmax = 0 },
+    ["Base.Hammer"] = { class = "HandWeapon", name = "Hammer", w = 1.5, cmax = 10 },
+    ["Base.Bandage"] = { class = "InventoryItem", name = "Bandage", w = 0.1, cmax = 0 },
+    ["Base.Apple"] = { class = "Food", name = "Apple", w = 0.2, cmax = 0, food = true },
+    ["Base.Bag_Schoolbag"] = { class = "InventoryContainer", name = "School Bag", w = 1, cmax = 0, cap = 15, wr = 60, wear = true },
+    ["Base.Sledgehammer"] = { class = "HandWeapon", name = "Sledgehammer", w = 6, cmax = 10 },
+}
+function instanceItem(name)
+    bump("instanceItem:" .. tostring(name))
+    local d = itemDefs[name]
+    if d == nil then return nil end
+    local it = { cond = d.cmax, uses = 0, age = 0, hung = -0.15, inner = {} }
+    local box = H.java("ItemContainer", {
+        getItems = function() return H.java("ArrayList", { size = function() return #it.inner end, get = function(_, i) return it.inner[i + 1] end }) end,
+        AddItem = function(_, x) it.inner[#it.inner + 1] = x; return x end,
+    })
+    local item = H.java(d.class, {
+        getType = function() return (string.gsub(name, "^Base%.", "")) end,
+        getFullType = function() return name end, getDisplayName = function() return d.name end,
+        getActualWeight = function() return d.w end,
+        getCondition = function() return it.cond end, getConditionMax = function() return d.cmax end,
+        setCondition = function(_, v) it.cond = v end,
+        getCurrentUses = function() return it.uses end, setCurrentUses = function(_, v) it.uses = v end,
+        getAge = function() return it.age end, setAge = function(_, v) it.age = v end,
+        getHungChange = function() return it.hung end, setHungChange = function(_, v) it.hung = v end,
+        getCapacity = function() return d.cap end, getWeightReduction = function() return d.wr end,
+        canBeEquipped = function() if d.wear then return "Back" end return nil end,
+        getItemContainer = function() return box end,
+        setWorldItem = function(_, w) it.wio = w end, getWorldItem = function() return it.wio end,
+    })
+    return item
+end
 hitDead = false
 local zombiesDisabled = false
 function createZombie(x, y, z) bump("createZombie"); return makeZombie(x, y, z) end
@@ -674,6 +725,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Block"] = nil -- (v0.1.119: standing survivors block you)
     package.loaded["HumanNature/HN_Bump"] = nil -- (v0.1.120: running into people and walls)
     package.loaded["HumanNature/HN_Fight"] = nil -- (v0.2.0: the shove)
+    package.loaded["HumanNature/HN_Carry"] = nil -- (v0.2.4: pockets and bags)
     package.loaded["HumanNature/HN_Health"] = nil -- (v0.1.127: health and body parts)
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
@@ -10678,7 +10730,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 24, "24 background jobs registered (v0.2.0: shoving a zombie off) (" .. #names .. ")")
+    H.expect(#names == 25, "25 background jobs registered (v0.2.4: picking a thing up) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -12627,7 +12679,7 @@ local function section60()
     for _, f in ipairs({ "HN_Core", "HN_Store", "HN_Health", "HN_Bump", "HN_Block", "HN_Voice", "HN_Body", "HN_Runtime", "HN_Goals",
             "HN_Places", "HN_Needs", "HN_Breath", "HN_Panic", "HN_Sense", "HN_Sound", "HN_Flee", "HN_Walk", "HN_Know", "HN_Paper",
             "HN_RouteMap", "HN_Move", "HN_Chase", "HN_Sched", "HN_Skills", "HN_Traits", "HN_Learn", "HN_Look", "HN_Moods",
-            "HN_Checks", "HN_Dice", "HN_Outside", "HN_Tests", "HN_Fight" }) do
+            "HN_Checks", "HN_Dice", "HN_Outside", "HN_Tests", "HN_Fight", "HN_Carry" }) do
         local h = io.open(LUA .. "/shared/HumanNature/" .. f .. ".lua", "r")
         if h then
             for line in h:lines() do
@@ -13477,6 +13529,204 @@ local function section65()
 end
 local ok65, err65 = pcall(section65)
 H.expect(ok65, "section 65 ran to the end (" .. tostring(err65) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 66. Pockets and bags (v0.2.4, combat-plan.md stage 3): what they carry, how much,
+-- picking a thing up, what is on their corpse, and the one-press Carry test.
+;(function()
+local function section66()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(10220.5, 10220.5)
+    HN = startSession()
+    local C, RT = HN.Carry, HN.RT
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 10224, 10220, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y = 10224.5, 10220.5
+    rec.goalX = nil
+    local who = HN.Store.fullName(rec)
+    local function near(a, b) return math.abs(a - b) < 1e-6 end
+    -- how much they can carry: the game's sum
+    local realLevel, realNeed, realHas = HN.Skills.level, HN.Needs.level, HN.Traits.has
+    local str, hungry, thirsty, trait = 5, 0, 0, nil
+    HN.Skills.level = function(r, id) if id == "Strength" then return str end return realLevel(r, id) end
+    HN.Needs.level = function(r, kind) if kind == "hunger" then return hungry elseif kind == "thirst" then return thirsty end return 0 end
+    HN.Traits.has = function(r, id) return id == trait end
+    H.expect(C.limit(rec) == 12, "Strength 5: 8 x 1.58, rounded down, is 12")
+    str = 0; H.expect(C.limit(rec) == 6, "Strength 0: 6")
+    str = 10; H.expect(C.limit(rec) == 20, "Strength 10: 20")
+    str = 5; hungry, thirsty = 2, 3
+    H.expect(C.limit(rec) == 9, "Hungry costs 1 and Parched 2: 9")
+    hungry, thirsty = 0, 0
+    trait = "base:strong"; H.expect(C.limit(rec) == 18, "Strong: half again, 18")
+    trait = "base:weak"; H.expect(C.limit(rec) == 9, "Weak: three quarters, 9")
+    trait = nil
+    -- an item read into an entry and made again
+    local ham = instanceItem("Base.Hammer")
+    ham:setCondition(4)
+    local e = C.read(ham)
+    H.expect(e.t == "Base.Hammer" and e.d == "Hammer" and e.w == 1.5 and e.c == 4 and e.n == nil, "a worn hammer: type, name, weight and condition written down")
+    local again = C.make(e)
+    H.expect(again ~= nil and again ~= ham and again:getFullType() == "Base.Hammer" and again:getCondition() == 4, "and made again with the same wear")
+    H.expect(C.read(instanceItem("Base.Bandage")).c == nil, "nothing is written for a thing in full condition")
+    local apple = instanceItem("Base.Apple"); apple:setAge(3); apple:setHungChange(-0.07)
+    local ea = C.read(apple)
+    H.expect(ea.a == 3 and ea.h == -0.07 and C.make(ea):getAge() == 3 and C.make(ea):getHungChange() == -0.07, "food keeps its age and how much of it is left")
+    H.expect(C.make({ t = "Base.NoSuchThing" }) == nil, "a type the game no longer has: nothing made, no error")
+    local bagItem = instanceItem("Base.Bag_Schoolbag")
+    bagItem:getItemContainer():AddItem(instanceItem("Base.Bandage"))
+    local eb = C.read(bagItem)
+    H.expect(eb.cap == 15 and eb.wr == 60 and eb.wear == true and #eb.n == 1 and eb.n[1].t == "Base.Bandage", "a bag is read with what is in it")
+    local bagAgain = C.make(eb)
+    H.expect(bagAgain:getItemContainer():getItems():size() == 1, "and made again with it inside")
+    -- carrying: pockets first, then a bag on the back
+    rec.inv = nil
+    H.expect(C.load(rec) == 0 and C.level(rec) == 0 and C.list(rec)[2] == "  nothing", "empty-handed: no load")
+    H.expect(C.put(rec, C.read(instanceItem("Base.Hammer"))) == "pockets" and near(C.load(rec), 1.5), "a hammer in their pockets weighs its weight")
+    H.expect(C.put(rec, eb) == "back" and C.bag(rec) == eb, "the first bag they get goes on their back")
+    H.expect(near(C.load(rec), 1.5 + 1 * 0.3 + 0.1 * 0.4), "a worn bag: 0.3 of itself, and what is in it less its weight reduction")
+    H.expect(C.put(rec, C.read(instanceItem("Base.Apple"))) == "bag" and #eb.n == 2 and #rec.inv == 2, "the next thing goes in the bag")
+    local big = { t = "x", d = "Anvil", w = 14.8 }
+    H.expect(C.put(rec, big) == "pockets", "a thing too big for the bag stays loose")
+    H.expect(C.count(rec, "Base.Apple") == 1 and C.count(rec, "Base.Hammer") == 1 and C.count(rec, "Base.Sledgehammer") == 0, "counted wherever it is")
+    H.expect(C.remove(rec, "Base.Apple") ~= nil and #eb.n == 1 and C.count(rec, "Base.Apple") == 0, "and taken out of the bag again")
+    C.remove(rec, "x")
+    -- Heavy Load, and what it costs in breath
+    str = 0 -- they can carry 6
+    rec.inv = { { t = "a", d = "A", w = 6 } }; C.touch(rec)
+    H.expect(C.level(rec) == 0, "exactly what they can carry: no Heavy Load")
+    rec.inv[1].w = 6.1; C.touch(rec); H.expect(C.level(rec) == 1, "over it: Heavy Load")
+    rec.inv[1].w = 7.6; C.touch(rec); H.expect(C.level(rec) == 2, "over 1.25 times: level 2")
+    rec.inv[1].w = 9.1; C.touch(rec); H.expect(C.level(rec) == 3, "over 1.5 times: level 3")
+    rec.inv[1].w = 10.6; C.touch(rec); H.expect(C.level(rec) == 4, "over 1.75 times: level 4")
+    local heavy = HN.Breath.drain(rec, "run")
+    rec.inv = nil; C.touch(rec)
+    local light = HN.Breath.drain(rec, "run")
+    H.expect(near(heavy / light, 2.8) and light > 0, "the top Heavy Load makes running cost 2.8 times the breath")
+    rec.inv = { { t = "a", d = "A", w = 6.1 } }; C.touch(rec)
+    H.expect(near(HN.Breath.drain(rec, "sprint") / (function() local keep = rec.inv; rec.inv = nil; C.touch(rec); local v = HN.Breath.drain(rec, "sprint"); rec.inv = keep; C.touch(rec); return v end)(), 1.5),
+        "the first level, 1.5 times")
+    rec.inv = nil; C.touch(rec)
+    -- taking a thing off the floor
+    str = 0
+    local sq = square(10224, 10223, 0)
+    local sledge = sq:AddWorldInventoryItem(instanceItem("Base.Sledgehammer"), 0.5, 0.5, 0)
+    rec.inv = { { t = "a", d = "A", w = 1 } }; C.touch(rec)
+    local got, why = C.take(body, rec, stt, sledge:getWorldItem())
+    H.expect(got == nil and why == "it is too much to carry" and sledge:getWorldItem():getSquare() == sq, "a thing that would put them over is left on the floor")
+    rec.inv = nil; C.touch(rec)
+    H.clear()
+    got = C.take(body, rec, stt, sledge:getWorldItem())
+    H.expect(got ~= nil and got.t == "Base.Sledgehammer" and sledge:getWorldItem() == nil and #sq:getWorldObjects() == nil or sq:getWorldObjects():size() == 0,
+        "within what they can carry: it leaves the floor, as the game's own pick-up does")
+    H.expect(C.count(rec, "Base.Sledgehammer") == 1 and near(C.load(rec), 6) and H.logged(who .. " picks up Sledgehammer %(in their pockets; carrying 6%.0 of 6%)"),
+        "and is on them, with one console line")
+    -- an errand: go to it, stand by it, take it
+    rec.inv = nil; C.touch(rec)
+    local hsq = square(10224, 10223, 0)
+    local hitem = hsq:AddWorldInventoryItem(instanceItem("Base.Hammer"), 0.5, 0.5, 0)
+    local hw = hitem:getWorldItem()
+    H.expect(C.fetch(body, rec, stt, hw) == true and stt.fetch ~= nil and rec.goalX == 10224 and rec.goalY == 10223 and HN.Goals.busy(stt) == true,
+        "sent for it: they walk to its square, and the goals wait")
+    local t0 = HN.now()
+    C.step(body, rec, stt, t0)
+    H.expect(stt.fetch ~= nil and C.count(rec, "Base.Hammer") == 0, "not there yet: nothing taken")
+    sb.x, sb.y = 10224.5, 10222.6
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    C.step(body, rec, stt, t0)
+    H.expect(stt.fetch ~= nil and stt.fetch.at == t0 and C.count(rec, "Base.Hammer") == 0, "beside it: they turn to it and stand a moment")
+    C.step(body, rec, stt, t0 + C.TAKE_MS - 1)
+    H.expect(C.count(rec, "Base.Hammer") == 0, "not before the game's pick-up time is up")
+    C.step(body, rec, stt, t0 + C.TAKE_MS)
+    H.expect(stt.fetch == nil and stt.fetchLast.ok == true and C.count(rec, "Base.Hammer") == 1 and hw:getSquare() == nil, "then it is theirs, and off the floor")
+    -- a fright drops the errand; a thing someone else took ends it
+    local h2 = hsq:AddWorldInventoryItem(instanceItem("Base.Hammer"), 0.5, 0.5, 0):getWorldItem()
+    C.fetch(body, rec, stt, h2)
+    stt.fleeing = true
+    C.step(body, rec, stt, HN.now())
+    stt.fleeing = nil
+    H.expect(stt.fetch == nil and stt.fetchLast.ok == false and stt.fetchLast.why == "a fright came first" and h2:getSquare() == hsq, "a fright: the errand is dropped, the thing stays")
+    C.fetch(body, rec, stt, h2)
+    hsq:transmitRemoveItemFromSquare(h2)
+    C.step(body, rec, stt, HN.now())
+    H.expect(stt.fetch == nil and stt.fetchLast.why == "it is gone", "someone else took it: the errand ends")
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    -- nobody on an errand: nothing asked of the game
+    local d0 = count("dot") + count("faceF")
+    C.step(body, rec, stt, HN.now())
+    H.expect(count("dot") + count("faceF") == d0, "no errand: one compare, nothing asked of the game")
+    -- dying: what they carry is on the corpse
+    rec.inv = { C.read(instanceItem("Base.Hammer")), eb }; C.touch(rec)
+    sb.atDeath = { "left by whoever had this zombie object before" }
+    H.expect(C.onDeath(body, rec) == 2 and #sb.atDeath == 2 and sb.atDeath[1]:getFullType() == "Base.Hammer"
+        and sb.atDeath[2]:getItemContainer():getItems():size() == 1, "dying: each thing is made real and handed to the body, the bag with what is in it")
+    -- saved with them: plain values only
+    local okSave = true
+    local function plain(t) for k, v in pairs(t) do local ty = type(v); if ty == "table" then plain(v) elseif ty ~= "number" and ty ~= "string" and ty ~= "boolean" then okSave = false end end end
+    plain(rec.inv)
+    H.expect(okSave, "what is written down is plain numbers and words, so it saves")
+    -- the one-press Carry test
+    HN.Skills.level, HN.Needs.level, HN.Traits.has = realLevel, realNeed, realHas
+    rec.inv = nil; C.touch(rec)
+    RT.walk[rec.id] = nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    sb.x, sb.y, sb.state = 10224.5, 10220.5, nil
+    sb.fwd = { 0, 1 }
+    H.clear()
+    RT.carryTest(H.player)
+    RT.carryTest(H.player)
+    H.expect(H.logged("CARRY TEST: put a hammer at 10224,10223 and sent " .. who .. " for it") and H.logged("Carry test: a test is already running"),
+        "a hammer 3 tiles in front, and they are sent for it; a second press says it is already running")
+    seconds(2)
+    sb.x, sb.y = 10224.5, 10223.4
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    seconds(6)
+    H.expect(H.logged("CARRY TEST: it is off the floor, they have 1 more hammer%(s%), their load went up 1%.5 %(the hammer weighs 1%.5%), made again from the record: true"),
+        "the console line has every reading")
+    H.expect(H.logged("CARRY TEST PASS: " .. who .. " picked up the hammer and has it on them"), "PASS")
+    H.expect(HN.RT.carryList(H.player)[2] == "  Hammer, 1.5", "the list of what they carry names it")
+    -- a pick-up that writes it down but leaves it on the floor: FAIL, and it says so
+    seconds(40)
+    rec.inv = nil; C.touch(rec)
+    RT.walk[rec.id] = nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    sb.x, sb.y, sb.state = 10224.5, 10220.5, nil
+    sb.fwd = { 0, 1 }
+    H.clear()
+    local realTake = C.take
+    C.take = function(b, r, s2, wio) local en = C.read(wio:getItem()); C.put(r, en); return en, "pockets" end
+    RT.carryTest(H.player)
+    seconds(2)
+    sb.x, sb.y = 10224.5, 10223.4
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    seconds(6)
+    C.take = realTake
+    H.expect(H.logged("CARRY TEST FAIL: it is STILL on the floor"), "written down but still on the floor: FAIL, and it says which part")
+    H.expect(square(10224, 10223, 0):getWorldObjects():size() == 0, "the test takes its hammer off the floor again")
+    -- they never get there: FAIL after the time is up
+    seconds(40)
+    rec.inv = nil; C.touch(rec)
+    RT.walk[rec.id] = nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    sb.x, sb.y, sb.state = 10224.5, 10220.5, nil
+    H.clear()
+    RT.carryTest(H.player)
+    seconds(2)
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    seconds(3)
+    H.expect(H.logged("CARRY TEST FAIL: " .. who .. " did not pick it up %(they could not get to it%)"), "the walk ended somewhere else: FAIL, could not get to it")
+    H.expect(not HN.disabled["carry.step"] and not HN.disabled["rt.timer"] and not HN.disabled["carry.death"], "nothing failed along the way")
+    HN.removeAll()
+end
+local ok66, err66 = pcall(section66)
+H.expect(ok66, "section 66 ran to the end (" .. tostring(err66) .. ")")
 end)()
 
 H.done()

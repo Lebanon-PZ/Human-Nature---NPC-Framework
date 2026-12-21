@@ -106,6 +106,7 @@ local Sched = require "HumanNature/HN_Sched"
 local Places = require "HumanNature/HN_Places"
 local Goals = require "HumanNature/HN_Goals"
 local Fight = require "HumanNature/HN_Fight" -- (v0.2.0: the shove, and the game's own hit)
+local Carry = require "HumanNature/HN_Carry" -- (v0.2.4: pockets and bags)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
 -- since v0.1.70, breath. Both plain math on the pace that check already found.
@@ -566,6 +567,8 @@ function RT.die(rec, why)
             Voice.say(body, rec, "DeathAlone") -- (a player's death cry, their own voice)
             body:setInvulnerable(false)
             body:setHealth(0)
+            -- (v0.2.4) what they carried is on their corpse (HN_Carry)
+            HN.tryOnce("carry.death", Carry.onDeath, body, rec)
             body:Kill(nil) -- (IsoGameCharacter.die does the same: Kill, no one to blame)
         end)
     end
@@ -573,6 +576,7 @@ function RT.die(rec, why)
     RT.walk[id] = nil
     Skills.forget(id)
     Needs.forget(id)
+    Carry.forget(id)
     RT.retryAt[id] = nil
     RT.backoff[id] = nil
 end
@@ -681,6 +685,14 @@ local function jobFight(id, now)
     local body, rec, st = npc(id)
     if body == nil or Chase.holds(body) then return end
     Fight.react(body, rec, st, now)
+end
+
+-- carry.step (v0.2.4, every game s per survivor): on their way to pick a thing up.
+-- One compare for anyone who isn't (see HN_Carry.lua).
+local function jobCarry(id, now)
+    local body, rec, st = npc(id)
+    if body == nil or Chase.holds(body) then return end
+    Carry.step(body, rec, st, now)
 end
 
 -- goals (every game s per survivor, after the walk check, see HN_Goals.lua): the
@@ -806,6 +818,7 @@ job("health.move", RT.WATCH_MS, "game", true, jobMove, "wounds make them limp an
 job("sound.hear", RT.WATCH_MS, "game", true, jobHear, "hears noises")
 job("sense.update", RT.WATCH_MS, "game", true, jobSight, "sees players")
 job("walk.progress", RT.WATCH_MS, "game", true, jobWalkProgress, "walking progress and stuck checks")
+job("carry.step", RT.WATCH_MS, "game", true, jobCarry, "on their way to pick a thing up")
 job("goals.step", RT.WATCH_MS, "game", true, jobGoals, "what to do when nothing chases them: a drink, a meal, sleep")
 job("spawn", RT.WATCH_MS, "game", false, jobSpawn, "builds at most one body in range")
 job("rt.sweep", RT.SWEEP_MS, "game", false, jobSweep, "removes stray tagged bodies and dressed-up zombies",
@@ -1353,7 +1366,7 @@ local more = {}
 local function testBusy()
     return escape ~= nil or hide ~= nil or ally ~= nil or more.creep ~= nil or more.stay ~= nil
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
-        or more.hit ~= nil or more.shove ~= nil
+        or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil
 end
 
 local function hideEnd(h, text)
@@ -1862,6 +1875,159 @@ function RT.hitTest(player)
         HN.round(z:getHealth() * 100) .. " hundredths, state " .. zState(z) .. ")")
     RT.after(0.5, hitStep)
 end
+-- Carry test (v0.2.4, combat-plan.md stage 3; one press). The survivor nearest the
+-- player must stand with nothing to do. A hammer is put on the floor RT.CARRY_DIST
+-- tiles in front of them and they are sent to pick it up.
+-- PASS: it is off the floor and on them, their load went up by its weight, and the
+-- game can make the hammer again from what was written down (the way it comes back
+-- after a reload, or lands on their corpse). FAIL says which of those did not hold.
+-- NOT RUN: no survivor, busy, no free floor in front, or a fright came first.
+-- They keep the hammer. A hammer they never reached is taken off the floor again.
+-- Call rate: on command only; one look a second for at most RT.CARRY_S s.
+RT.CARRY_DIST = 3
+RT.CARRY_S = 25
+RT.CARRY_ITEM = "Base.Hammer"
+
+local function carryEnd(c, text)
+    more.carry = nil
+    HN.tryOnce("rt.carryClean", function()
+        local sq = c.wio:getSquare()
+        if sq ~= nil then
+            sq:transmitRemoveItemFromSquare(c.wio)
+            c.wio:removeFromWorld()
+            c.wio:removeFromSquare()
+        end
+    end)
+    RT.say(c.player, text)
+end
+
+local function carryStep()
+    local c = more.carry
+    if c == nil then return end
+    local body = RT.bodies[c.id]
+    local rec = Store.get(c.id)
+    if body == nil or rec == nil then
+        carryEnd(c, "CARRY TEST NOT RUN: " .. c.name .. "'s body went away")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local t = (getTimestampMs() - c.start) / 1000
+    if st.fetch == nil then
+        local last = st.fetchLast or {}
+        if not last.ok then
+            local why = tostring(last.why)
+            if why == "a fright came first" then
+                carryEnd(c, "CARRY TEST NOT RUN: a fright came first. Press again when it is quiet")
+            else
+                carryEnd(c, "CARRY TEST FAIL: " .. c.name .. " did not pick it up (" .. why .. ")")
+            end
+            return
+        end
+        local gone = c.wio:getSquare() == nil
+        local has = Carry.count(rec, RT.CARRY_ITEM) - c.had
+        local gain = Carry.load(rec) - c.load
+        local made = nil
+        HN.tryOnce("rt.carryMake", function()
+            local e = nil
+            for i = 1, #rec.inv do if rec.inv[i].t == RT.CARRY_ITEM then e = rec.inv[i] end end
+            local bag = Carry.bag(rec)
+            if e == nil and bag ~= nil then
+                for i = 1, #bag.n do if bag.n[i].t == RT.CARRY_ITEM then e = bag.n[i] end end
+            end
+            local item = e ~= nil and Carry.make(e) or nil
+            made = item ~= nil and item:getFullType() == RT.CARRY_ITEM
+        end)
+        local line = "it is " .. (gone and "off the floor" or "STILL on the floor") .. ", they have " .. has ..
+            " more hammer(s), their load went up " .. Carry.tenths(gain) .. " (the hammer weighs " .. Carry.tenths(c.w) ..
+            "), made again from the record: " .. tostring(made) .. "; carrying " .. Carry.tenths(Carry.load(rec)) ..
+            " of " .. Carry.limit(rec)
+        HN.log("CARRY TEST: " .. line)
+        if gone and has == 1 and gain > 0 and gain <= c.w + 0.001 and made == true then
+            carryEnd(c, "CARRY TEST PASS: " .. c.name .. " picked up the hammer and has it on them (carrying " ..
+                Carry.tenths(Carry.load(rec)) .. " of " .. Carry.limit(rec) .. ")")
+        else
+            carryEnd(c, "CARRY TEST FAIL: " .. line)
+        end
+        return
+    end
+    if t < RT.CARRY_S then
+        RT.after(1, carryStep)
+        return
+    end
+    st.fetch = nil
+    carryEnd(c, "CARRY TEST FAIL: " .. c.name .. " did not get to the hammer in " .. RT.CARRY_S .. " s")
+end
+
+function RT.carryTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Carry test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Carry test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.fleeing or st.down ~= nil or st.goal ~= nil or st.fetch ~= nil then
+        RT.say(player, "Carry test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local fx = body:getDotWithForwardDirection(bx + 1, by)
+    local fy = body:getDotWithForwardDirection(bx, by + 1)
+    local len = math.sqrt(fx * fx + fy * fy)
+    if len < 0.01 then fx, fy, len = 0, 1, 1 end
+    fx, fy = fx / len, fy / len
+    local cx, cy = math.floor(bx + fx * RT.CARRY_DIST), math.floor(by + fy * RT.CARRY_DIST)
+    local sq = getCell():getGridSquare(cx, cy, bz)
+    if sq == nil or not sq:isFree(false) then
+        RT.say(player, "Carry test NOT RUN: no free floor " .. RT.CARRY_DIST .. " tiles in front of " .. name .. ". Turn them toward open floor first")
+        return
+    end
+    local wio, w = nil, 0
+    HN.tryOnce("rt.carryItem", function()
+        local item = sq:AddWorldInventoryItem(instanceItem(RT.CARRY_ITEM), 0.5, 0.5, 0)
+        wio = item:getWorldItem()
+        w = item:getActualWeight()
+    end)
+    if wio == nil then
+        RT.say(player, "Carry test NOT RUN: the hammer could not be put on the floor")
+        return
+    end
+    more.carry = { id = id, name = name, player = player, wio = wio, w = w, start = getTimestampMs(),
+        had = Carry.count(rec, RT.CARRY_ITEM), load = Carry.load(rec) }
+    local ok, why = Carry.fetch(body, rec, st, wio)
+    if not ok then
+        carryEnd(more.carry, "CARRY TEST NOT RUN: " .. tostring(why))
+        return
+    end
+    RT.say(player, "Carry test: a hammer " .. RT.CARRY_DIST .. " tiles in front of " .. name .. "; the answer comes in under " .. RT.CARRY_S .. " s")
+    HN.log("CARRY TEST: put a hammer at " .. cx .. "," .. cy .. " and sent " .. name .. " for it")
+    RT.after(1, carryStep)
+end
+
+-- What the nearest survivor carries, in the console (and the first line over your head).
+function RT.carryList(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "No survivor nearby")
+        return
+    end
+    local lines = Carry.list(Store.get(id))
+    RT.say(player, lines[1])
+    for i = 2, #lines do HN.log(lines[i]) end
+    return lines
+end
+
 -- Shove test (v0.2.0, combat-plan.md stage 1; one press). Does a survivor shove a
 -- zombie off by themselves? The survivor nearest the player must stand with nothing
 -- to do. One real zombie is made RT.SHOVE_DIST tiles in front of them and set on them
@@ -3000,6 +3166,8 @@ HN.backTest = function() RT.backTest(getSpecificPlayer(0)) end
 HN.outTest = function() RT.outTest(getSpecificPlayer(0)) end
 HN.hitTest = function() RT.hitTest(getSpecificPlayer(0)) end
 HN.shoveTest = function() RT.shoveTest(getSpecificPlayer(0)) end
+HN.carryTest = function() RT.carryTest(getSpecificPlayer(0)) end
+HN.carryList = function() RT.carryList(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.
 HN.drinkTest = function() RT.drinkTest(getSpecificPlayer(0)) end

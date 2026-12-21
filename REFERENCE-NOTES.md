@@ -74,3 +74,20 @@ Traps they hit, worth remembering:
 - One misspelled reaction name silently drops that reaction. Test every name in game.
 - The game's hit can throw on odd inputs (ProjectSurvivors guards it and logs); a kill can throw (A-Life retries). Guard ours and log once.
 - A swing landed during the body's own stagger or get-up does nothing, or cuts the other animation off.
+
+## Carrying (read 2026-12-20, for combat-plan.md stage 3)
+A-Life only (its loot, scavenging, body-state, death-drop and companion-inventory files; not its robbery, trading or loot-rarity files). In our own words; no code copied.
+
+| Problem | What A-Life does | What we do |
+| --- | --- | --- |
+| Where things live | Real items in the zombie body's own inventory while it is loaded. When it unloads, a small saved list: up to 8 weapons (with parts, ammo, jam state) and up to 24 other things, only those flagged as scavenged. A rebuilt body is emptied, given its job's kit and seeded pocket loot again, then the saved list is replayed | Entries on the record always; the real item made only when the game needs one. Nothing depends on a flag, so nothing is lost by coming in another way |
+| What survives | Condition and uses. Not food age, fluids, or what is in a bag | Condition, uses, food age and how much is left, what is in a bag. Not fluids |
+| How much | No weight sum of its own: it asks the game whether the container has room, plus flat caps (companions stop at 15 weight and take nothing over 3) | The game's sum for a player (Strength, traits, hunger, thirst), and Heavy Load |
+| Bags | A back-slot clothing item; found again by the back slot, else the biggest worn container, else the biggest one in the inventory (the worn list is only filled on a client). Shown by adding the item's visual to the body's clothes | A worn bag entry with capacity and weight reduction. Showing it: not built; the clothes-visual way is the one to try |
+| Choosing what to take | A score per item by kind (weapons, then ammo, medical, food and water), +200 for what they want right now; at most 96 items looked at per container; one thing per trip; a 15 s claim so two NPCs don't go for one thing; at most 3 things from a corpse | Not built. Carry.wants is the hook |
+| Taking | From a cupboard: walk to it, a search pose for about 4 s, then remove and add with a check before and after and a roll-back. Off the floor (companions): at once, no delay | Off the floor: walk, stand a second, the game's own pick-up calls. Cupboards later |
+| Ammo | Mostly a number per gun, not items: scavengers used to hoard real rounds that all dropped at death. Turned into real magazines only on the corpse, capped at what was carried | Guns are the last stage; worth copying the idea then |
+| Death | The game's death list is rebuilt every time what they carry changes, and drops are rolled once per body (a keep chance per kind, wear applied). Food is held aside on a server and added back at death | Handed over once, at death, everything they have. The death list is wiped first |
+| Reused bodies | The game reuses zombie objects with the last owner's clothes visuals, inventory and death list still on them. A-Life scrubs all of it when it takes a body, and stamps issued items with the owner's id | The death list is wiped before the hand-over. Our bodies' own inventories hold nothing |
+
+Traps to remember: a list that only saves flagged items loses whatever arrives unflagged; equip events fire for zombie bodies and other mods react to them (A-Life filters them); food on the death list needs care in multiplayer.
