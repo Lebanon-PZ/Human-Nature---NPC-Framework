@@ -383,6 +383,24 @@ local function makeZombie(x, y, z)
         isOutside = function() return rooms[key(math.floor(s.x), math.floor(s.y), math.floor(s.z))] == nil end,
         setDressInRandomOutfit = function(_, v) s.dressRandom = v end,
         setNoTeeth = function(_, v) s.noTeeth = v end, isNoTeeth = function() return s.noTeeth == true end,
+        -- (v0.2.0) fighting: the flag that keeps the game's own bite off a body, the "critical hit"
+        -- flag the game reads off the one who hits, and the game's own hit as far as HN_Fight asks:
+        -- a push staggers (or knocks down on the wielder's critical hit), a real hit takes health,
+        -- and the one hit takes the wielder as its target. hitDead (set by a test) = the game's hit
+        -- that runs but does nothing.
+        setZombiesDontAttack = function(_, v) s.dontAttack = v end, isZombiesDontAttack = function() return s.dontAttack == true end,
+        setCriticalHit = function(_, v) s.crit = v end, isCriticalHit = function() return s.crit == true end,
+        getHealth = function() return s.health or 1.8 end,
+        Hit = function(_, weapon, wielder, dmg, ignore, mod)
+            bump("Hit")
+            s.hits = s.hits or {}
+            s.hits[#s.hits + 1] = { weapon = weapon, wielder = wielder, dmg = dmg, ignore = ignore, mod = mod, crit = wielder:isCriticalHit() }
+            if hitDead then return 0 end
+            s.target = wielder
+            if wielder:isCriticalHit() then s.knocked = true; s.state = "ZombieFallDownState" else s.stagger = true; s.state = "StaggerBackState" end
+            if not ignore then s.health = (s.health or 1.8) - dmg * 0.15 end
+            return dmg
+        end,
         setVariable = function(_, n, v) s.vars[n] = v end,
         getVariableBoolean = function(_, n) return s.vars[n] == true end,
     })
@@ -412,6 +430,9 @@ function H.gameDownAndUp(s)
     H.gameDown(s, nil); ticks(4)
 end
 
+-- (v0.2.0) the game's bare-hands "weapon"
+function instanceItem(name) bump("instanceItem:" .. tostring(name)); return H.java("HandWeapon", { getType = function() return "BareHands" end }) end
+hitDead = false
 local zombiesDisabled = false
 function createZombie(x, y, z) bump("createZombie"); return makeZombie(x, y, z) end
 function addZombiesInOutfit()
@@ -652,6 +673,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Paper"] = nil -- (v0.1.107: life on paper)
     package.loaded["HumanNature/HN_Block"] = nil -- (v0.1.119: standing survivors block you)
     package.loaded["HumanNature/HN_Bump"] = nil -- (v0.1.120: running into people and walls)
+    package.loaded["HumanNature/HN_Fight"] = nil -- (v0.2.0: the shove)
     package.loaded["HumanNature/HN_Health"] = nil -- (v0.1.127: health and body parts)
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
@@ -665,7 +687,7 @@ end
 ---------------------------------------------------------------------------
 placePlayer(10, 10)
 local HN = startSession()
-H.expect(H.logged("%[HumanNature%] loaded v0%.1"), "load line printed")
+H.expect(H.logged("%[HumanNature%] loaded v0%.2"), "load line printed")
 H.expect(H.logged("running %(single player"), "runtime starts in single player")
 H.expect(HN.Store.schema() == 1, "save root has schema 1")
 
@@ -12605,7 +12627,7 @@ local function section60()
     for _, f in ipairs({ "HN_Core", "HN_Store", "HN_Health", "HN_Bump", "HN_Block", "HN_Voice", "HN_Body", "HN_Runtime", "HN_Goals",
             "HN_Places", "HN_Needs", "HN_Breath", "HN_Panic", "HN_Sense", "HN_Sound", "HN_Flee", "HN_Walk", "HN_Know", "HN_Paper",
             "HN_RouteMap", "HN_Move", "HN_Chase", "HN_Sched", "HN_Skills", "HN_Traits", "HN_Learn", "HN_Look", "HN_Moods",
-            "HN_Checks", "HN_Dice", "HN_Outside", "HN_Tests" }) do
+            "HN_Checks", "HN_Dice", "HN_Outside", "HN_Tests", "HN_Fight" }) do
         local h = io.open(LUA .. "/shared/HumanNature/" .. f .. ".lua", "r")
         if h then
             for line in h:lines() do
@@ -13176,6 +13198,176 @@ local function section64()
 end
 local ok64, err64 = pcall(section64)
 H.expect(ok64, "section 64 ran to the end (" .. tostring(err64) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 65. Fighting, first build (v0.2.0, combat-plan.md stage 1): the shove through the
+-- game's own hit, and the one-press Hit test.
+;(function()
+local function section65()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(10220.5, 10220.5)
+    HN = startSession()
+    local F, RT = HN.Fight, HN.RT
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 10224, 10220, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y = 10224.5, 10220.5
+    rec.goalX = nil
+    local who = HN.Store.fullName(rec)
+    H.expect(sb.dontAttack == true, "every body is flagged: the game's own bite never starts on it")
+    local str = HN.Skills.level(rec, "Strength")
+    local share = F.STRENGTH[str]
+    -- the numbers
+    local d = F.shoveDamage(rec, function() return 0.5 end)
+    H.expect(math.abs(d - 0.3 * share * 2 * (share / 0.75) / 2.7) < 1e-9 and d > 0,
+        "the number handed to the game: bare hands 0.3 x Strength x 2, with the player-only /2.7 and the body's Strength 0 put right")
+    stt.breathLv, stt.panicLv = 0, 0
+    H.expect(F.knockChance(rec, stt, false) == 35 + 2 * str and F.knockChance(rec, stt, true) == 40 + 2 * str,
+        "knock-down chance: 35 + 2 x Strength, 5 more from behind")
+    stt.breathLv, stt.panicLv = 2, 3
+    H.expect(math.abs(F.knockChance(rec, stt, false) - (35 + 2 * str - 10 - 3.9)) < 1e-9, "less when out of breath (5 a level) and panicked (1.3 a level)")
+    stt.breathLv, stt.panicLv = 0, 0
+    -- nobody swinging: the every-frame check asks the game nothing
+    local c0 = count("stateName")
+    ticks(30)
+    H.expect(F.count == 0 and count("stateName") == c0, "nobody swinging: the every-frame check is one compare, no game calls")
+    -- refusals
+    local z = createZombie(10224.5, 10221.3, 0)
+    local sz = st(z)
+    sz.x = 10224.5; sz.y = 10223.5
+    local ok, why = F.shove(body, rec, stt, z)
+    H.expect(ok == false and why == "it is out of reach" and sb.vars.HNShove ~= true, "out of reach (over 1.1 tiles and a little): no shove")
+    sz.y = 10221.3; sz.onFloor = true
+    ok, why = F.shove(body, rec, stt, z)
+    H.expect(ok == false and why == "it is on the floor", "a zombie on the floor is not shoved (that is the stomp)")
+    sz.onFloor = false; sb.state = "ZombieGetUpState"
+    ok, why = F.shove(body, rec, stt, z)
+    H.expect(ok == false and why == "they are not free to", "the game has the body (getting up): no swing starts")
+    sb.state = nil
+    -- a shove, landed by the move's own hit event
+    HN.Breath.set(rec, stt, 1)
+    local gained = nil
+    local realGain = HN.Skills.gain
+    HN.Skills.gain = function(r, id, xp, why) if r == rec then gained = { id, xp } end return realGain(r, id, xp, why) end
+    F.roll = function() return 0.99 end -- no knock-down
+    sb.fwd = { 1, 0 }
+    ok = F.shove(body, rec, stt, z)
+    H.expect(ok == true and sb.vars.HNShove == true and sb.vars.HNShoveHit == false and F.count == 1 and math.abs(sb.fwd[2] - 1) < 1e-6,
+        "a shove starts: they turn to the zombie and the move is asked for")
+    H.expect(F.shove(body, rec, stt, z) == false, "no second swing while one is in the air")
+    ticks(3)
+    H.expect(count("Hit") == 0, "nothing lands before the moment of impact")
+    sb.vars.HNShoveHit = true
+    ticks(1)
+    local h = sz.hits and sz.hits[1]
+    H.expect(count("Hit") == 1 and h ~= nil and h.wielder == body and h.ignore == true and h.mod == 1.5 and h.crit == false
+        and math.abs(h.dmg - F.shoveDamage(rec, function() return 0.99 end)) < 1e-9,
+        "the moment of impact: the game's own hit, with the body as the one who hit, push only, half again as hard")
+    H.expect(sz.stagger == true and sb.crit == false and F.last.hit == true and F.last.byClock == false and H.logged(who .. " shoves a zombie back"),
+        "the zombie staggers; the critical-hit flag is put back; one console line")
+    local swing, each = F.shoveBreath(rec)
+    H.expect(math.abs(HN.Breath.get(stt) - (1 - swing - each)) < 1e-9 and swing > 0 and each > swing,
+        "breath: the swing and the one hit, the game's sums")
+    H.expect(gained ~= nil and gained[1] == "Strength" and gained[2] == 2, "2 Strength XP for the one shoved, through the door that scales it like a player's")
+    HN.Skills.gain = realGain
+    H.expect(F.count == 1, "the swing lasts until the move ends")
+    sb.vars.HNShove = false -- the rule's End event
+    ticks(1)
+    H.expect(F.count == 0 and sb.vars.HNShoveHit == false, "the move ends: the swing is over")
+    -- the hit event never comes: the clock lands it, and the swing still ends
+    sz.stagger, sz.state, sz.hits = false, nil, nil
+    F.roll = function() return 0 end -- knock-down
+    sz.fwd = { 0, 1 } -- its back to them
+    ok = F.shove(body, rec, stt, z)
+    local n0 = count("Hit")
+    seconds(F.HIT_MS / 1000 - 0.1)
+    H.expect(count("Hit") == n0, "no event yet, clock not up: nothing lands")
+    seconds(0.2)
+    H.expect(count("Hit") == n0 + 1 and F.last.byClock == true and sz.hits[1].crit == true and sz.knocked == true and F.last.behind == true
+        and H.logged(who .. " shoves a zombie and knocks it down %(from behind%)"),
+        "no hit event from the move: it lands on the clock; a knock-down roll sets the game's critical-hit flag for the hit")
+    seconds(F.END_MS / 1000)
+    H.expect(F.count == 0 and sb.vars.HNShove == false, "a move that never ends is ended after " .. F.END_MS .. " ms")
+    -- the zombie is gone by the moment of impact
+    sz.knocked, sz.state, sz.hits = false, nil, nil
+    ok = F.shove(body, rec, stt, z)
+    sz.y = 10226.5
+    n0 = count("Hit")
+    sb.vars.HNShoveHit = true
+    ticks(1)
+    H.expect(ok == true and count("Hit") == n0 and F.last.hit == false and F.last.why == "it is out of reach", "it stepped away before the impact: the shove meets nothing, no game call")
+    sb.vars.HNShove = false; ticks(1)
+    -- the body goes away mid-swing
+    sz.y = 10221.3
+    F.shove(body, rec, stt, z)
+    sb.inWorld = false; ticks(1); sb.inWorld = true
+    H.expect(F.count == 0, "the body went away mid-swing: the swing is dropped")
+    z:removeFromSquare()
+    -- the animation rules
+    local function read(f) local hh = io.open(AS .. f, "r"); local t = hh and hh:read("*a") or ""; if hh then hh:close() end; return t end
+    for _, f in ipairs({ "idle/HN_HumanShove.xml", "pathfind/HN_HumanShoveWalk.xml" }) do
+        local t = read(f)
+        H.expect(string.find(t, "<m_AnimName>Bob_Shove</m_AnimName>", 1, true) and string.find(t, "<m_Name>HumanNature</m_Name>", 1, true)
+            and string.find(t, "<m_Name>HNShove</m_Name>", 1, true) and string.find(t, "<m_TimePc>0.15</m_TimePc>", 1, true)
+            and string.find(t, "HNShoveHit=true", 1, true) and string.find(t, "HNShove=false", 1, true)
+            and string.find(t, "<m_ConditionPriority>30</m_ConditionPriority>", 1, true),
+            "the player's shove on a body: " .. f .. " (hit at 15%, cleared at the end)")
+    end
+    -- the one-press Hit test
+    F.roll = function() return 0.99 end
+    RT.walk[rec.id] = nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    sb.x, sb.y, sb.state = 10224.5, 10220.5, nil
+    sb.fwd = { 0, 1 }
+    H.clear()
+    playerInvisible = false
+    RT.hitTest(H.player)
+    H.expect(H.logged("Hit test NOT RUN: turn Invisible on first"), "not invisible: not run, and says why")
+    playerInvisible = true
+    rec.goalX, rec.goalY, rec.goalZ = 10224, 10240, 0
+    RT.hitTest(H.player)
+    H.expect(H.logged("Hit test NOT RUN: .* is busy"), "walking somewhere: not run")
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    H.clear()
+    local zn = #zombieList
+    RT.hitTest(H.player)
+    RT.hitTest(H.player)
+    H.expect(H.logged("HIT TEST: made a zombie 0.9 tiles in front of") and #zombieList == zn + 1 and H.logged("Hit test: a test is already running"),
+        "one zombie right in front of them; a second press says it is already running")
+    H.expect(HN.Chase.holds(body) == true, "the survivor is held still while it runs")
+    seconds(1)
+    local tz = zombieList[#zombieList]
+    st(tz).vars = st(tz).vars or {}
+    sb.vars.HNShoveHit = true
+    seconds(9)
+    H.expect(H.logged("HIT TEST: the shove landed after %d+ ms, on the move's hit event; the zombie took it %(StaggerBackState%); the blow: health 180 %-> 173")
+        and H.logged("it is after " .. who), "the console line has every reading: how the shove landed, the push, the health, who it is after")
+    H.expect(H.logged("HIT TEST PASS: " .. who .. "'s shove pushed the zombie and their blow hurt it") and #zombieList == zn and HN.Chase.holds(body) == false,
+        "PASS; the zombie is removed and the survivor let go")
+    -- the game's hit runs but does nothing: FAIL, and it says which half
+    sb.vars.HNShove = false; ticks(2)
+    seconds(40)
+    hitDead = true
+    H.clear()
+    RT.hitTest(H.player)
+    seconds(10)
+    hitDead = false
+    H.expect(H.logged("HIT TEST FAIL: the zombie took neither the shove nor the blow") and H.logged("on the clock"),
+        "a game hit that does nothing: FAIL, and with no hit event it says the move never played")
+    H.expect(not HN.disabled["fight.tick"] and not HN.disabled["rt.timer"], "nothing failed along the way")
+    playerInvisible = false
+    F.roll = function() return ZombRand(10000) / 10000 end
+    HN.removeAll()
+end
+local ok65, err65 = pcall(section65)
+H.expect(ok65, "section 65 ran to the end (" .. tostring(err65) .. ")")
 end)()
 
 H.done()

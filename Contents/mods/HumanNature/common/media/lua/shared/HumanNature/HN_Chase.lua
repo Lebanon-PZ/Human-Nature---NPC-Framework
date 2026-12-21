@@ -254,7 +254,10 @@ function Chase.holds(body)
     -- here, or its survivor stays frozen for the session. v0.1.51)
     if Chase.test ~= nil and HN.disabled["chase.test"] then Chase.test = nil end
     return (Chase.test ~= nil and Chase.test.body == body) or Sound.holds(body)
+        or (Chase.holdHook ~= nil and Chase.holdHook(body) == true)
 end
+-- (v0.2.0) fn(body) -> true: another test holds this body still (the Hit test, HN_Runtime)
+Chase.holdHook = nil
 
 local function testEnd(t, verdict)
     t.say(verdict) -- (say also writes the console line)

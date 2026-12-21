@@ -186,6 +186,8 @@ Stage 1 opens with the one fact everything rests on, as the chase plan did: a ti
 
 Versions: stage 1 is v0.2.0.
 
+**Built so far.** v0.2.0 (2026-12-20): the first half of stage 1, the proof. `HN_Fight.lua` holds the swing engine and the shove (the game's own hit, the knock-down roll, breath, Strength XP); every body is flagged so the game's own bite never starts on it; the test window has "Hit test" (a shove, then a plain blow, then what the zombie does next, all in one console line). Nothing decides to shove yet: the cornered shove is the next build, once the Hit test has passed in game.
+
 ## How often things run
 
 | What | How often | Why that rate |

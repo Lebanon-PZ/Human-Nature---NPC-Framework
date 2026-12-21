@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.0, HN_Fight.lua): a shove, with the player's own move (Bob_Shove, speed 0.8, as in
+     the player's shove/ShoveDefault.xml). Plays while the body has HumanNature and HNShove set (walking state).
+     Condition priority 30 puts it above our idle and walk rules (20). At 15% (the player's hit point) it
+     sets HNShoveHit, which tells HN_Fight.lua to land the push; at the end it clears HNShove so the body
+     goes back to its normal rules. -->
+<animNode>
+	<m_Name>HN_HumanShoveWalk</m_Name>
+	<m_AnimName>Bob_Shove</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="cca5bd02-d9da-45b0-8978-bdc20be91f5a">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="4bda3ea1-e00b-4c78-a6ae-d75738f0ac79">
+		<m_Name>HNShove</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="206f7767-8cb6-4451-994b-917be749711e">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.15</m_TimePc>
+		<m_ParameterValue>HNShoveHit=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="bf9e10ae-f42f-4c13-b20d-a13a18fc3077">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNShove=false</m_ParameterValue>
+	</m_Events>
+</animNode>

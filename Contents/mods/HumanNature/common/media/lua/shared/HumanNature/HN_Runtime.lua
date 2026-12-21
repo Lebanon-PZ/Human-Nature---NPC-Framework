@@ -105,6 +105,7 @@ local Bump = require "HumanNature/HN_Bump" -- (v0.1.120: running into people and
 local Sched = require "HumanNature/HN_Sched"
 local Places = require "HumanNature/HN_Places"
 local Goals = require "HumanNature/HN_Goals"
+local Fight = require "HumanNature/HN_Fight" -- (v0.2.0: the shove, and the game's own hit)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
 -- since v0.1.70, breath. Both plain math on the pace that check already found.
@@ -809,6 +810,9 @@ local function onTick()
     -- (v0.1.120) runners bumping into people and walls: must be every frame to catch the
     -- touch; next to nothing when nobody runs (see HN_Bump.lua)
     HN.tryOnce("bump.tick", Bump.onTick)
+    -- (v0.2.0) a swing in the air: its moment of impact is one frame of the move. One
+    -- compare when nobody is swinging (see HN_Fight.lua)
+    HN.tryOnce("fight.tick", Fight.onTick)
     local ok, err = pcall(Sched.frame, Sched)
     if not ok then
         HN.disabled["rt.brain"] = true
@@ -1337,6 +1341,7 @@ local more = {}
 local function testBusy()
     return escape ~= nil or hide ~= nil or ally ~= nil or more.creep ~= nil or more.stay ~= nil
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
+        or more.hit ~= nil
 end
 
 local function hideEnd(h, text)
@@ -1686,6 +1691,167 @@ function RT.creepTest(player)
         ", facing away; watching for at most " .. RT.CREEP_S .. " s")
     RT.after(1, creepStep)
 end
+
+-- Hit test (v0.2.0, combat-plan.md stage 1; one press). The one fact the fighting plan
+-- rests on: can a survivor's body hit a zombie through the game's own hit? The survivor
+-- nearest the player must stand with nothing to do. One real zombie is made
+-- RT.HIT_DIST tiles in front of them, and the survivor is held still. Then:
+--  1. they shove it (Fight.shove: the player's move, the game's push);
+--  2. RT.HIT_STRIKE_S s in, one plain blow through the same game call, this time with
+--     damage (RT.HIT_DAMAGE), to see the zombie's health fall;
+--  3. RT.HIT_S s in, what the zombie is doing now: who it is after, and in what state.
+-- PASS: the shove pushed it (a stagger, a hit reaction or a fall) AND the blow took
+-- health off it or killed it. FAIL names which did not happen. The long console line
+-- "HIT TEST: ..." has every reading, pass or fail. The zombie is removed at the end.
+-- Turn Invisible on first, or the zombie walks off after you.
+-- Call rate: on command only; one look every RT.HIT_POLL_S for RT.HIT_S s.
+RT.HIT_DIST = 0.9
+RT.HIT_STRIKE_S = 4
+RT.HIT_S = 8
+RT.HIT_POLL_S = 0.1
+RT.HIT_DAMAGE = 0.5
+
+local function hitEnd(h, text)
+    local n = removeZombies(h.made)
+    more.hit = nil
+    RT.say(h.player, text)
+    HN.log("hit test: removed " .. n .. " test zombie(s)")
+end
+
+local function zState(z) return tostring(z:getCurrentStateName()) end
+
+local function hitStep()
+    local h = more.hit
+    if h == nil then return end
+    local body = RT.bodies[h.id]
+    if body == nil then
+        hitEnd(h, "HIT TEST NOT RUN: " .. h.name .. "'s body went away")
+        return
+    end
+    local z = h.made[1]
+    local t = (getTimestampMs() - h.start) / 1000
+    -- 1. the shove: did it land, and did the zombie take it?
+    if not h.shoved then
+        local ok, why = Fight.shove(body, h.rec, RT.walkState(h.id), z)
+        if not ok then
+            hitEnd(h, "HIT TEST NOT RUN: " .. h.name .. " could not shove: " .. tostring(why))
+            return
+        end
+        h.shoved = true
+    elseif h.landed == nil then
+        local last = Fight.last
+        if last ~= nil and last.id == h.id and last ~= h.before then
+            h.landed = last
+        end
+    end
+    if h.landed ~= nil and h.pushed == nil and not z:isDead() then
+        local s = zState(z)
+        if Fight.PUSHED[s] or z:isStaggerBack() or z:isKnockedDown() then h.pushed = s end
+    end
+    -- 2. a plain blow with damage
+    if h.struck == nil and t >= RT.HIT_STRIKE_S then
+        h.struck = true
+        if z:isDead() then
+            h.h0, h.h1, h.dead = 0, 0, true
+        else
+            h.h0 = z:getHealth()
+            z:Hit(Fight.hands(), body, RT.HIT_DAMAGE, false, 1)
+            h.h1 = z:getHealth()
+            h.dead = z:isDead()
+        end
+    end
+    if t < RT.HIT_S then
+        RT.after(RT.HIT_POLL_S, hitStep)
+        return
+    end
+    -- 3. what is the zombie doing now
+    local after = "it is dead"
+    if not z:isDead() and z:getCurrentSquare() ~= nil then
+        local tg = z:getTarget()
+        local who = "nobody"
+        if tg == body then who = h.name elseif tg ~= nil then who = "someone else (you?)" end
+        after = "it is after " .. who .. ", in state " .. zState(z) .. ", " ..
+            HN.round(math.sqrt(HN.dist2(body:getX(), body:getY(), z:getX(), z:getY())) * 10) / 10 .. " tiles from them"
+    end
+    local land = "the shove never landed"
+    if h.landed ~= nil then
+        if not h.landed.hit then
+            land = "the shove met nothing (" .. tostring(h.landed.why) .. ")"
+        else
+            land = "the shove landed after " .. math.floor(h.landed.ms) .. " ms, " ..
+                (h.landed.byClock and "on the clock (the move's hit event never came)" or "on the move's hit event") ..
+                (h.landed.knock and ", rolled a knock-down" or "")
+        end
+    end
+    local pushed = h.pushed and ("the zombie took it (" .. h.pushed .. ")") or "the zombie did not react"
+    local hurt = (h.dead or (h.h0 or 0) > (h.h1 or 0))
+    local health = "the blow: health " .. HN.round((h.h0 or 0) * 100) .. " -> " .. HN.round((h.h1 or 0) * 100) ..
+        " (in hundredths)" .. (h.dead and ", dead" or "")
+    HN.log("HIT TEST: " .. land .. "; " .. pushed .. "; " .. health .. "; " .. RT.HIT_S .. " s in " .. after)
+    if h.pushed ~= nil and hurt then
+        hitEnd(h, "HIT TEST PASS: " .. h.name .. "'s shove pushed the zombie and their blow hurt it" ..
+            ((h.landed ~= nil and h.landed.byClock) and " (the shove move did not play: see the console)" or ""))
+    elseif h.pushed == nil and hurt then
+        hitEnd(h, "HIT TEST FAIL: the blow hurt the zombie, but the shove did not push it (" .. land .. ")")
+    elseif h.pushed ~= nil then
+        hitEnd(h, "HIT TEST FAIL: the shove pushed the zombie, but the blow took no health off it")
+    else
+        hitEnd(h, "HIT TEST FAIL: the zombie took neither the shove nor the blow (" .. land .. ")")
+    end
+end
+
+function RT.hitTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Hit test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Hit test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.fleeing or not Fight.free(body, st, id) then
+        RT.say(player, "Hit test NOT RUN: " .. name .. " is busy (walking, fleeing or down). Wait until they stand still")
+        return
+    end
+    if not player:isInvisible() then
+        RT.say(player, "Hit test NOT RUN: turn Invisible on first (debug menu), or the zombie goes for you")
+        return
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local fx = body:getDotWithForwardDirection(bx + 1, by)
+    local fy = body:getDotWithForwardDirection(bx, by + 1)
+    local len = math.sqrt(fx * fx + fy * fy)
+    if len < 0.01 then fx, fy, len = 0, 1, 1 end
+    fx, fy = fx / len, fy / len
+    local zx, zy = bx + fx * RT.HIT_DIST, by + fy * RT.HIT_DIST
+    local sq = getCell():getGridSquare(math.floor(zx), math.floor(zy), bz)
+    if sq == nil or not sq:isFree(false) then
+        RT.say(player, "Hit test NOT RUN: no free ground right in front of " .. name .. ". Turn them toward open ground first")
+        return
+    end
+    local z = HN.tryOnce("rt.hitZombie", function()
+        return createZombie(zx, zy, bz, nil, 0, IsoDirections.S)
+    end)
+    if z == nil then
+        RT.say(player, "Hit test NOT RUN: the zombie could not be made")
+        return
+    end
+    HN.tryOnce("rt.hitTurn", function() z:faceLocationF(bx, by) end)
+    more.hit = { id = id, rec = rec, name = name, player = player, made = { z }, start = getTimestampMs(), before = Fight.last }
+    RT.say(player, "Hit test: a zombie right in front of " .. name .. "; the answer comes in " .. RT.HIT_S .. " s")
+    HN.log("HIT TEST: made a zombie " .. RT.HIT_DIST .. " tiles in front of " .. name .. " (its health " ..
+        HN.round(z:getHealth() * 100) .. " hundredths, state " .. zState(z) .. ")")
+    RT.after(0.5, hitStep)
+end
+-- the survivor of a running Hit test stands still, and no zombie is sent after them
+Chase.holdHook = function(body) return more.hit ~= nil and RT.bodies[more.hit.id] == body end
 
 -- Indoors test (v0.1.101, brain-review.md gap 3; one press). The survivor nearest the
 -- player must stand indoors with nothing to do, where they can see some ground
@@ -2693,6 +2859,7 @@ HN.creepTest = function() RT.creepTest(getSpecificPlayer(0)) end
 HN.stayTest = function() RT.stayTest(getSpecificPlayer(0)) end
 HN.backTest = function() RT.backTest(getSpecificPlayer(0)) end
 HN.outTest = function() RT.outTest(getSpecificPlayer(0)) end
+HN.hitTest = function() RT.hitTest(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.
 HN.drinkTest = function() RT.drinkTest(getSpecificPlayer(0)) end

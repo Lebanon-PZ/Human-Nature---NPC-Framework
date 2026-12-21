@@ -164,6 +164,10 @@ function Body.quiet(body)
         body:setNoTeeth(true)
         body:setTarget(nil)
         body:setInvulnerable(true)
+        -- (v0.2.0) the game's own bite breaks on a zombie body (it reads a player's
+        -- moodles and wounds), and a zombie a survivor hits takes the body as its
+        -- target. With this flag IsoZombie.getShouldAttack never starts the attack.
+        body:setZombiesDontAttack(true)
         body:setVariable(Body.TAG_VAR, true)
     end)
 end

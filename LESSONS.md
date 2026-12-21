@@ -3606,3 +3606,47 @@ Sixteen old animation rule files are gone (the ones that played falling, lying a
 **What went wrong on the way.** The test file hit a Lua limit I hadn't met before: one function can hold at most 200 `local` names. Two new helper functions tipped it over. The fix was to hang them on a table that already existed (`H.gameDown`) instead of making new locals.
 
 **Try it.** Trip a survivor (test window) and walk back and forth over them. The console should say "is on the ground", then "gets up". Stomp them while they lie. Then shove a standing one: one clean stagger, no repeat.
+
+## 143. The first shove: letting the game do the hitting (v0.2.0)
+
+**What we built.** The first piece of fighting. A survivor can shove a zombie, and the push is the game's own. Nothing makes them shove by themselves yet. One button, "Hit test", makes it happen and tells us whether the game played along. The whole fighting plan rests on that answer, so it gets tested alone before anything is stacked on it.
+
+**The idea: call the game's function, don't copy what it does.** When you hit a zombie, the game runs one function that does everything: the push back, the stagger, the knock-down, the blood, the death. Reading the game's code showed that this function doesn't care *who* is hitting. It only wants "a character". Our survivor's body is a character. So:
+
+```lua
+body:setCriticalHit(knock)   -- the game knocks a zombie down when this is set on whoever hit it
+z:Hit(Fight.hands(), body, Fight.shoveDamage(rec), true, Fight.SHOVE_MOD)
+body:setCriticalHit(false)   -- put it back
+```
+
+`z` is the zombie, `body` is our survivor. The `true` means "push only, no damage", which is what a shove is. That one line replaces what would have been hundreds of ours.
+
+**A flag set, used, and put back.** Look at the first and third lines. The game decides "knock down or not" by looking at a flag on the attacker. We roll the game's own odds (35 in 100, more with Strength, less when out of breath or scared), set the flag, make the hit, and clear the flag straight after. Setting something only for the length of one call, then restoring it, is a pattern worth knowing: it keeps the flag from leaking into whatever happens next.
+
+**Where the survivor's own numbers come in.** The game reads Strength off whoever hits. A zombie body has no skills, so the game sees Strength 0. The survivor's real Strength lives on their record. So we work out what a player with that Strength would get, and fold the difference into the number we hand over:
+
+```lua
+return base * s * 2 * (s / Fight.BODY_STRENGTH) / Fight.SHOVE_DIV
+```
+
+`s` is the survivor's Strength share. Dividing by `BODY_STRENGTH` cancels the "Strength 0" the game is about to apply.
+
+**Timing: an event, with a clock behind it.** The push has to land at the right moment of the animation, as it does for you (15% of the way through the shove). The animation file sets a variable at that moment, and the code watches for it. But if the animation never plays, that variable never comes, and the shove would hang forever. So a clock stands behind it:
+
+```lua
+if body:getVariableBoolean(Fight.SHOVE_HIT_VAR) then
+    land(id, s, false)          -- the animation said "now"
+elseif now - s.t >= Fight.HIT_MS then
+    land(id, s, true)           -- it never said so: land it anyway
+end
+```
+
+The `true` or `false` is remembered, so the test can tell us which one happened.
+
+**Doing nothing, cheaply.** This check runs every frame, because "the moment of impact" is one single frame. That sounds dear, but the first line of the function is `if Fight.count <= 0 then return end`. `Fight.count` is how many swings are in the air. With nobody swinging, which is nearly always, the whole thing is one number compared with zero.
+
+**A protection that came with it.** The game's own zombie bite is written for players only. Pointed at one of our bodies it throws errors. And a zombie that gets hit turns on whoever hit it. So every body now carries the game's "zombies don't attack this one" flag. The zombie may come at them, but its bite never starts. Our own bite, with the game's odds, comes in a later step.
+
+**What went wrong on the way.** Two of my new checks failed, and both times the code was right and the test was wrong. The test world only has three skills and Strength isn't one of them, so "did their Strength XP go up?" could never be true there. I changed the check to watch the call itself ("was 2 Strength XP asked for?"). And the test survivor was still running from an earlier test zombie, so the Hit test rightly said "busy". Worth remembering: when a test fails, read what it actually said before touching the code.
+
+**Try it.** Turn Invisible on (debug menu), stand near a survivor who is standing still, open the test window (K) and press "Hit test: does a shove push a zombie?". Watch the survivor shove. After 8 seconds the answer shows over your head, and the console has one long line starting `HIT TEST:` with everything the game did.
