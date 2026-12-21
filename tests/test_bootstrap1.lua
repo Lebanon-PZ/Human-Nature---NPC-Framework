@@ -12039,6 +12039,50 @@ local function section58()
     step(9602.0, 9600.5)
     local xw = step(9603.1, 9600.5)
     H.expect(xw < 9603.0, "walking: the wall again")
+    -- (v0.1.121, Joe: "Rule, no collision" with zombies, as a vanilla player) a zombie
+    -- touching a walking survivor steps aside; the survivor is not held up
+    st(ba).x, st(ba).y = 9660.5, 9660.5
+    st(bb).x, st(bb).y = 9690.5, 9690.5
+    Bd.setPace(ba, 0)
+    ra.goalX, ra.goalY, ra.goalZ = 9670, 9660, 0
+    sa.down, sa.bumpAt = nil, nil
+    local zed = makeZombie(9660.8, 9660.5, 0)
+    seconds(2) -- (the zombie scan sees it)
+    st(ba).x, st(ba).y = 9660.5, 9660.5
+    ra.goalX, ra.goalY, ra.goalZ = 9670, 9660, 0
+    sa.down = nil
+    local zs = st(zed)
+    zs.x, zs.y = 9660.8, 9660.5
+    sa.zNear = Bp.zombiesNear(ba, nil)
+    H.expect(sa.zNear.n >= 1, "the zombie near them is watched (from the zombie scan)")
+    Bp.giveWay(ba, ra, sa)
+    H.expect(HN.dist2(zs.x, zs.y, 9660.5, 9660.5) >= Bp.ZR * Bp.ZR - 0.001 and st(ba).x == 9660.5 and st(ba).y == 9660.5,
+        "walking into a zombie: the zombie is set aside, the survivor goes on (as for a player)")
+    -- standing still: the game's own pushing, as for a player standing still
+    ra.goalX = nil
+    sa.down, sa.shoulder = nil, nil
+    sa.zNear = Bp.zombiesNear(ba, nil)
+    zs.x, zs.y = 9660.8, 9660.5
+    H.clear()
+    ticks(2)
+    H.expect(zs.x == 9660.8, "standing still: no giving way (a player standing still can be pushed too)")
+    -- running into a zombie: the player's rule
+    ZombRand = function(n) return n - 1 end
+    ra.goalX, ra.goalY, ra.goalZ = 9670, 9660, 0
+    Bd.setPace(ba, 1)
+    sa.down, sa.bumpAt, sa.shoulder = nil, nil, nil -- (fleeing it, they may have tripped on it already)
+    zs.x, zs.y = 9660.8, 9660.5
+    H.clear()
+    Bp.giveWay(ba, ra, sa)
+    H.expect(H.logged(wa .. " shoulders past a zombie"), "jogging into a zombie: a shoulder check")
+    Bd.setPace(ba, 2)
+    sa.bumpAt, sa.down = nil, nil
+    zs.x, zs.y = 9660.8, 9660.5
+    H.clear()
+    Bp.giveWay(ba, ra, sa)
+    H.expect(H.logged(wa .. " runs into a zombie sprinting and trips") and sa.down ~= nil, "sprinting into a zombie: a trip (the game's rule for a player)")
+    ZombRand = realRand
+    for i = #zombieList, 1, -1 do if zombieList[i] == zed then table.remove(zombieList, i) end end
     H.expect(not H.logged("bump.tick failed") and not H.logged("block.bump failed"), "nothing failed")
     HN.removeAll()
 end

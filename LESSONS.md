@@ -3190,3 +3190,26 @@ end
 **Still open.** Your line "npcs dont collide with zombies": I've left survivors and zombies as they are until you say whether that's a rule or something you saw.
 
 **Try it.** Sprint into a standing survivor: you go down, as with a zombie. Jog into one: usually a shoulder check. Spawn two survivors and make one flee through the other, and watch the console for "shoulders past" or "trips".
+
+## 126. Zombies give way to survivors, as to a player (v0.1.121)
+
+**Your rule.** "Rule, no collision ... in vanilla, players can't get body blocked by zombies, just grabbed or when sprinting, they collide."
+
+**What vanilla really does** (from the game code). You remembered it right, with one detail:
+- A player who is moving is never pushed. A zombie in the way moves *itself* aside, so you can't be body-blocked.
+- A player standing still *can* be pushed by zombies.
+- Jogging into a zombie is the shoulder check with a chance to trip (lesson 125). Sprinting into one always trips you.
+- Grabs are part of a zombie's attack. Survivors don't fight yet.
+
+**The problem.** Our survivors are zombie bodies, so the game has a survivor and a zombie push each other evenly, and a crowd can hold a survivor up. Lua can't change who the game pushes.
+
+**The trick: do the zombie's part first.** Each frame, for a survivor who is walking, any zombie touching them is set just outside touching distance. When the game's own pushing runs a moment later, they aren't touching any more, so it has nothing to do, and the survivor isn't pushed. It's the same result the game gives a player.
+
+```lua
+local nx, ny = x + dx / d * Bump.ZR, y + dy / d * Bump.ZR
+zb:setX(nx); zb:setY(ny)
+```
+
+**Cheap.** Which zombies are near is picked from the zombie scan the mod already does once a second, refreshed every 15 frames. Each frame it's only a couple of position reads for the few zombies within 3 tiles of a walking survivor.
+
+**Try it.** Spawn zombies around a survivor and send them walking through the crowd: they should push through, not get stuck. Make them sprint through: expect a trip.

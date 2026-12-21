@@ -32,14 +32,27 @@
 --  * Down: they lie a moment and get up (Bump.DOWN_MS, Bump.UP_MS). While down
 --    they can't walk: an order or a flight given meanwhile is kept and carried out
 --    when they are up (Walk.downHook); the goals wait (Goals.busy).
---  * Survivors and zombies: left as the game has it (Joe's call pending).
+--  * (v0.1.121) Survivors and zombies, as a player and zombies (Joe: "Rule, no
+--    collision ... players cant get body blocked by zombies, just grabbed or when
+--    sprinting, they collide"). What the game does, read from the jar: a moving
+--    player is never pushed (IsoPlayer.isPushedByForSeparate); a zombie in the way
+--    moves ITSELF aside (separate). Our survivors are zombie bodies, so the game has
+--    them and zombies push each other evenly, and a crowd could hold a survivor up.
+--    Lua can't change who the game pushes, so we do the zombie's part first: a
+--    zombie touching a walking survivor is set aside (out to Bump.ZR) before the
+--    game's own push, which then has nothing left to do. A survivor standing still
+--    can be pushed, as a player standing still can. Running into a zombie: the
+--    player's rule above (a shoulder check or a trip; sprinting always trips).
+--    Grabs come with fighting.
 --
 -- Animations: our rule files (idle and pathfind) on the HNBumpL, HNBumpR, HNTrip,
 -- HNWall, HNDownFront, HNDownBack, HNUpFront and HNUpBack variables, priority 40,
 -- the player's own moves.
 --
 -- Call rate: every frame (from the mod's one OnTick hook, in HN_Runtime), but it does
--- next to nothing unless a survivor is running,
+-- next to nothing unless a survivor is walking near a zombie (v0.1.121: the zombies
+-- within 3 tiles are picked from the shared scan every 15 frames, then 2 position
+-- reads each a frame; a zombie set aside costs 4 writes) or running,
 -- shouldering or down. Running survivors (Body.paces, plain Lua) are checked against
 -- the other bodies every Bump.EVERY frames (2 position reads per body pair on the
 -- same floor), and a sprinting one against walls every frame (5 game reads). A
@@ -51,12 +64,16 @@ local Body = require "HumanNature/HN_Body"
 local Skills = require "HumanNature/HN_Skills"
 local Traits = require "HumanNature/HN_Traits"
 local Walk = require "HumanNature/HN_Walk"
+local Flee = require "HumanNature/HN_Flee"
 
 local Bump = {}
 HN.Bump = Bump
 
 Bump.EVERY = 4          -- frames between checks of running survivors against others
 Bump.R = 0.5            -- two bodies this close (middle to middle, tiles) touch
+Bump.ZR = 0.55          -- (v0.1.121) a zombie touching a walking survivor is set aside to this
+Bump.ZNEAR_R = 3        -- (v0.1.121) zombies this near a walking survivor are watched ...
+Bump.ZNEAR_EVERY = 15   -- ... picked again from the zombie scan every this many frames
 Bump.REPEAT_MS = 1500   -- the game's 1.5 s between bumps (not when sprinting)
 Bump.CHAIN_MS = 3000    -- bumps closer together than this count up (bumpNbr)
 Bump.SHOULDER_MS = 800  -- a shoulder check lasts this long (game time)
@@ -180,6 +197,52 @@ function Bump.hitWall(body)
     return m ~= nil and body[m](body) == true
 end
 
+-- (v0.1.121) The zombies near a walking survivor, from the shared zombie scan (Flee,
+-- once a second): plain math on its numbers. list = the last list, reused.
+function Bump.zombiesNear(body, list)
+    list = list or { n = 0 }
+    local n, zx, zy, zz, zo = Flee.zombies()
+    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local r2, k = Bump.ZNEAR_R * Bump.ZNEAR_R, 0
+    for i = 1, n or 0 do
+        if zz[i] == z and HN.dist2(x, y, zx[i], zy[i]) <= r2 then
+            k = k + 1
+            list[k] = zo[i]
+        end
+    end
+    for i = k + 1, list.n do list[i] = nil end
+    list.n = k
+    return list
+end
+
+-- (v0.1.121) A zombie touching a walking survivor steps aside (see the header); a
+-- running survivor shoulders it or trips, by the player's rule.
+function Bump.giveWay(body, rec, st)
+    local x, y = body:getX(), body:getY()
+    local list = st.zNear
+    local r2 = Bump.ZR * Bump.ZR
+    for i = 1, list.n do
+        local zb = list[i]
+        if zb ~= nil and not zb:isDead() then
+            local zx, zy = zb:getX(), zb:getY()
+            local dx, dy = zx - x, zy - y
+            local d2 = dx * dx + dy * dy
+            if d2 < r2 then
+                local d = math.sqrt(d2)
+                if d < 0.01 then dx, dy, d = 1, 0, 1 end
+                local nx, ny = x + dx / d * Bump.ZR, y + dy / d * Bump.ZR
+                zb:setX(nx); zb:setY(ny)
+                zb:setLastX(nx); zb:setLastY(ny)
+                local pace = Body.paces[body]
+                if pace ~= nil and pace >= 1 then
+                    Bump.runInto(body, rec, st, zx, zy, pace >= 2, "a zombie")
+                    if st.down ~= nil then return end
+                end
+            end
+        end
+    end
+end
+
 -- Carry on after getting up: the walk they were on, or the one given while down.
 local function upAgain(body, rec, st)
     local d = st.down
@@ -230,6 +293,18 @@ function Bump.onTick()
             busy[id] = nil
         elseif not advance(id, body, rec, Bump.states(id), now) then
             busy[id] = nil
+        end
+    end
+    -- (v0.1.121) walking survivors and zombies: the zombie gives way, as to a player
+    local pick = HN.mod(frame, Bump.ZNEAR_EVERY) == 0
+    for id, body in pairs(Bump.bodies) do
+        local rec = Store.get(id)
+        if rec ~= nil and rec.goalX ~= nil then
+            local st = Bump.states(id)
+            if st ~= nil and st.down == nil then
+                if pick or st.zNear == nil then st.zNear = Bump.zombiesNear(body, st.zNear) end
+                if st.zNear.n > 0 then Bump.giveWay(body, rec, st) end
+            end
         end
     end
     -- running survivors
