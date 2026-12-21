@@ -189,6 +189,8 @@ end
 function Body.remove(body)
     if body == nil then return end
     Body.paces[body] = nil
+    -- (v0.1.130) its breathing and any other sound it plays stop with it
+    HN.tryOnce("body.quiet", function() body:getEmitter():stopAll() end)
     HN.tryOnce("body.remove", function()
         body:removeFromWorld()
         body:removeFromSquare()

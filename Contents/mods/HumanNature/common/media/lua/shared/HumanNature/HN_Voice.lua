@@ -8,6 +8,13 @@
 --     while fleeing. A full shout (30 tiles) waits for Joe's call.
 --   * Each survivor speaks at their own pitch (rec.vp, 0.92 to 1.08, saved), so a
 --     group doesn't sound like one person.
+-- (v0.1.130, Joe: "i cant hear npc breath") Breathing, as a player's: the game plays
+-- one looping voice sound per player (IsoPlayer.updateVocalProperties: "VoiceMale" or
+-- "VoiceFemale", restarted whenever it has stopped), and feeds it the player's moodles
+-- (ParameterMoodles: "MoodleEndurance", "MoodlePanic" ..., each the level / 4), so the
+-- breathing gets heavier when out of breath, scared or tired. Survivors now do the same
+-- from their own breath, panic, tiredness, hunger and thirst, at their own pitch, while
+-- a player is within Voice.BREATH_R tiles. Too far: stopped. A removed body stops it too.
 -- Not built: a scream when a zombie is on them. The game's player voices have no
 -- scream short of pain and death, and survivors can't be hurt yet: it waits for
 -- fighting.
@@ -51,6 +58,45 @@ function Voice.say(body, rec, clip)
     local id = em:playSound(name)
     if id ~= nil and id ~= 0 then em:setPitch(id, Voice.pitch(rec)) end
     return name
+end
+
+-- (v0.1.130) Breathing (see the header). near = a player is within Voice.BREATH_R;
+-- levels = { Endurance = 0 to 4, Panic = ..., Tired = ..., Hungry = ..., Thirst = ... }.
+-- Once a game second per survivor (the "voice.breath" job): one "still playing?" call,
+-- and a parameter call only for a level that changed. Returns true while breathing.
+Voice.BREATH_R = 20
+Voice.MOODLES = { "Endurance", "Panic", "Tired", "Hungry", "Thirst" }
+function Voice.breathName(rec)
+    if rec.female then return "VoiceFemale" end
+    return "VoiceMale"
+end
+function Voice.breathe(body, rec, st, near, levels)
+    local em = body:getEmitter()
+    local v = st.vocal
+    if not near then
+        if v ~= nil and v.body == body then em:stopSound(v.id) end
+        st.vocal = nil
+        return false
+    end
+    if v == nil or v.body ~= body or not em:isPlaying(v.id) then
+        local id = em:playSound(Voice.breathName(rec))
+        if id == nil or id == 0 then
+            st.vocal = nil
+            return false
+        end
+        em:setPitch(id, Voice.pitch(rec))
+        v = { body = body, id = id, last = {} }
+        st.vocal = v
+    end
+    for i = 1, #Voice.MOODLES do
+        local name = Voice.MOODLES[i]
+        local value = ((levels and levels[name]) or 0) / 4
+        if v.last[name] ~= value then
+            em:setParameterValueByName(v.id, "Moodle" .. name, value)
+            v.last[name] = value
+        end
+    end
+    return true
 end
 
 -- A climb has started (Walk.onClimb).

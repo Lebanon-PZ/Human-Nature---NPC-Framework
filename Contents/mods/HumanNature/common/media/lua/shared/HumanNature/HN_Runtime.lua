@@ -505,6 +505,28 @@ end
 
 -- a cough or sneeze now and then (one compare until a roll is due, once a minute;
 -- see HN_Sound.lua)
+-- (v0.1.130) breathing aloud, as a player does, while a player is near enough to hear
+-- (once a game s per survivor, see HN_Voice.lua): one distance sum per player, one
+-- "still playing?" call; a sound call only when a level changed.
+local breathLevels = {}
+local function jobBreath(id, now)
+    local body, rec, st = npc(id)
+    if body == nil then return end
+    freshPlayers()
+    local x, y = body:getX(), body:getY()
+    local r2 = Voice.BREATH_R * Voice.BREATH_R
+    local near = false
+    for i = 1, pCount do
+        if HN.dist2(x, y, px[i], py[i]) <= r2 then near = true break end
+    end
+    breathLevels.Endurance = st.breathLv or 0
+    breathLevels.Panic = Panic.level(st)
+    breathLevels.Tired = Needs.level(rec, "fatigue")
+    breathLevels.Hungry = Needs.level(rec, "hunger")
+    breathLevels.Thirst = Needs.level(rec, "thirst")
+    Voice.breathe(body, rec, st, near, breathLevels)
+end
+
 local function jobCough(id, now)
     local body, rec, st = npc(id)
     if body == nil or Chase.holds(body) then return end
@@ -665,6 +687,7 @@ job("chase.notice", RT.WATCH_MS, "game", true, jobChaseNotice, "do zombies notic
 job("sound.steps", RT.WATCH_MS, "game", true, jobSteps, "footstep noise; learning and breath ride on it")
 job("sound.zombies", RT.WATCH_MS, "game", true, jobHearZombies, "hears zombies it can't see")
 job("sound.cough", RT.WATCH_MS, "game", true, jobCough, "coughs and sneezes")
+job("voice.breath", RT.WATCH_MS, "game", true, jobBreath, "breathing aloud, heavier when out of breath, scared or tired")
 job("sound.hear", RT.WATCH_MS, "game", true, jobHear, "hears noises")
 job("sense.update", RT.WATCH_MS, "game", true, jobSight, "sees players")
 job("walk.progress", RT.WATCH_MS, "game", true, jobWalkProgress, "walking progress and stuck checks")

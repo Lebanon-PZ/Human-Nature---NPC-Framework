@@ -134,12 +134,19 @@ local function writable(rec, i)
     return p
 end
 
+-- Is the table empty? (Kahlua has no next(): v0.1.127 used it, and the game said
+-- "Object tried to call nil in tidy". A loop that stops at the first key.)
+local function isEmpty(t)
+    for _ in pairs(t) do return false end
+    return true
+end
+
 -- Nothing wrong left: not written down any more.
 local function tidy(rec, i)
     local p = rec.hp and rec.hp[i]
-    if p == nil or next(p) ~= nil then return end
+    if p == nil or not isEmpty(p) then return end
     rec.hp[i] = nil
-    if next(rec.hp) == nil then rec.hp = nil end
+    if isEmpty(rec.hp) then rec.hp = nil end
 end
 
 function Health.setPartHealth(rec, i, v)

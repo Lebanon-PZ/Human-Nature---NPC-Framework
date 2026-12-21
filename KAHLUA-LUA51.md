@@ -23,6 +23,7 @@ Facts date from game 42.19 to 42.23. Treat them as settled unless a newer log ov
 
 ### Language and libraries
 - No native `next()`. This broke work zones and wood stockpiling once. [brief]
+- Seen in game (42.23, 2026-12-21): Human Nature v0.1.127 called `next()` and the console said "Object tried to call nil in tidy". Use `for _ in pairs(t) do return false end`. The harness runs real Lua 5.1, which has `next`, so a test now reads the mod's files for it. [observed]
 - `string.format` has no precision: `%.0f`, `%.1f`, `%.2f` throw. Use whole numbers (`math.floor(x + 0.5)`), round by hand (`math.floor(v*100+0.5)/100`), or build the digits yourself. [skill, memory]
 - A back-reference inside a PATTERN (`"(%a)%1"`) always throws "invalid capture index" on 42.21 (StringLib.checkCapture assert is inverted). `%1` in a gsub replacement is fine. Plain lua5.1 does not catch this. Grep for `%[1-9]` in patterns before release. [memory]
 - The `%` operator gives a different answer for a negative left side. In the game, `(-1) % 8` came out negative (Java's rule, the sign of the left side); plain Lua 5.1 gives 7. A direction index became 0 and `DIRX[0] * ax` threw "__mul not defined" in game only (v0.1.95, Human Nature's fleeing). Human Nature uses `HN.mod(a, b)` (`a - math.floor(a / b) * b`) for every `%`, and the harness fails on any bare `%`. Plain lua5.1 does not catch this. [Human Nature, 2026-12-19]

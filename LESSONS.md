@@ -3385,3 +3385,33 @@ Adding a new kind of fall is one entry, not another `elseif`. And `ON_BACK[d.how
 **What went wrong.** Three paths lead to this rule: you sprint and the mod starts the bump, you sprint and the game starts it, and one survivor sprints into another. My first tests only covered calling the rule directly, so my break-it checks could remove any of the three paths without a test failing. I added a test for each path, and now all three are caught.
 
 **Try it.** Sprint into a survivor several times. Usually they flinch; sometimes they go down backwards (or forwards, if you came from behind) and get up again. Then press "Body parts (console)": a wound says "from being knocked down by you".
+
+## 135. Breathing aloud, and a function the game doesn't have (v0.1.130)
+
+**Your test:** "i cant hear npc breath, and check console for other errors".
+
+**Why there was no breathing.** In the game, a player's breathing isn't a separate sound. Each player plays one long voice sound ("VoiceMale" or "VoiceFemale") all the time, and the game feeds it the player's moodles: how out of breath, scared, tired, hungry, thirsty. The sound itself gets heavier as those rise. Our survivors never started that sound, so they were silent.
+
+**The fix.** Each survivor within 20 tiles of you now plays the same voice sound, at their own pitch, and it's fed their own breath, panic, tiredness, hunger and thirst. That's each level divided by 4, as the game does for you. Farther than 20 tiles, it stops. When a body is put away, its sounds stop with it.
+
+**Cost: only send what changed.** The check runs once a second per survivor, and it only tells the sound about a level that changed:
+
+```lua
+if v.last[name] ~= value then
+    em:setParameterValueByName(v.id, "Moodle" .. name, value)
+    v.last[name] = value
+end
+```
+
+Most seconds, nothing has changed, so there are no sound calls at all, just one "still playing?" check.
+
+**The console error: `next` doesn't exist in the game.** The health self-test showed 6 of 8, with "Object tried to call nil in tidy". My tidy-up step used `next(t)` to ask "is this table empty?". Real Lua has `next`; the game's Lua doesn't. Our test harness runs real Lua, so the tests passed and the game failed. The fix is a loop that stops at the first key:
+
+```lua
+for _ in pairs(t) do return false end
+return true
+```
+
+And a new test now reads the mod's own files and fails if `next(` ever shows up again. The other errors in your console come from other mods (the optimiser and the mod profiler), not from Human Nature.
+
+**Try it.** Stand next to a survivor and listen. Then press "Wind them" and "Frighten" in the test window: the breathing should get heavier.

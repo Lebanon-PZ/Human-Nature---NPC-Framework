@@ -354,7 +354,11 @@ local function makeZombie(x, y, z)
             end,
             stopOrTriggerSound = function(_, id) bump("soundStop"); if soundsOn then soundsOn[id] = nil end end,
             isPlaying = function(_, id) return soundsOn ~= nil and soundsOn[id] ~= nil end, -- (v0.1.110)
-            setPitch = function(_, id, p) bump("setPitch"); lastPitch = p end }) end,
+            setPitch = function(_, id, p) bump("setPitch"); lastPitch = p end,
+            -- (v0.1.130) breathing: the looping voice and its moodle parameters
+            setParameterValueByName = function(_, id, name, v) bump("param"); s.params = s.params or {}; s.params[name] = v; s.paramId = id end,
+            stopSound = function(_, id) bump("soundStop"); if soundsOn then soundsOn[id] = nil end; return 0 end,
+            stopAll = function() bump("stopAll"); s.stoppedAll = true end }) end,
         isFakeDead = function() return false end,
         addFootstepParametersIfNeeded = function() s.stepParams = (s.stepParams or 0) + 1 end,
         getID = function() bump("getID"); return s.id or 0 end,
@@ -10592,7 +10596,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 21, "21 background jobs registered (" .. #names .. ")")
+    H.expect(#names == 22, "22 background jobs registered (v0.1.130: breathing) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -12514,6 +12518,88 @@ local function section59()
 end
 local ok59, err59 = pcall(section59)
 H.expect(ok59, "section 59 ran to the end (" .. tostring(err59) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 60. Breathing aloud (v0.1.130, Joe: "i cant hear npc breath"), and no next() in
+-- the mod (Kahlua has none: v0.1.127's health used it, and the game said "Object
+-- tried to call nil in tidy").
+---------------------------------------------------------------------------
+;(function()
+local function section60()
+    -- no next( anywhere in the mod's code (outside comments)
+    local bad = {}
+    for _, f in ipairs({ "HN_Core", "HN_Store", "HN_Health", "HN_Bump", "HN_Block", "HN_Voice", "HN_Body", "HN_Runtime", "HN_Goals",
+            "HN_Places", "HN_Needs", "HN_Breath", "HN_Panic", "HN_Sense", "HN_Sound", "HN_Flee", "HN_Walk", "HN_Know", "HN_Paper",
+            "HN_RouteMap", "HN_Move", "HN_Chase", "HN_Sched", "HN_Skills", "HN_Traits", "HN_Learn", "HN_Look", "HN_Moods",
+            "HN_Checks", "HN_Dice", "HN_Outside", "HN_Tests" }) do
+        local h = io.open(LUA .. "/shared/HumanNature/" .. f .. ".lua", "r")
+        if h then
+            for line in h:lines() do
+                local code = string.gsub(line, "%-%-.*$", "")
+                if string.find(code, "%f[%w_]next%s*%(") then bad[#bad + 1] = f end
+            end
+            h:close()
+        end
+    end
+    H.expect(#bad == 0, "no next() in the mod: Kahlua has none (" .. table.concat(bad, ", ") .. ")")
+    -- the health tidy-up now works without it
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(9820.5, 9820.5)
+    HN = startSession()
+    local c = { id = "h60" }
+    HN.Health.setPartHealth(c, 10, 50)
+    HN.Health.setPartHealth(c, 10, 100)
+    H.expect(c.hp == nil, "healed: nothing left written down (without next())")
+
+    -- breathing
+    local V = HN.Voice
+    H.expect(V ~= nil and V.breathe ~= nil, "breathing is there")
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 9822, 9820, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(3)
+    local stt = HN.RT.walkState(rec.id)
+    local sb = st(body)
+    local voice = rec.female and "VoiceFemale" or "VoiceMale"
+    H.expect(stt.vocal ~= nil and soundsOn[stt.vocal.id] == voice, "a survivor near you breathes aloud: the player's own voice sound (" .. voice .. ")")
+    H.expect(sb.params ~= nil and sb.params.MoodleEndurance == 0 and sb.params.MoodlePanic == 0 and sb.paramId == stt.vocal.id,
+        "fed their moodles, as a player's is (all calm: 0)")
+    local first = stt.vocal.id
+    local before = count("param")
+    seconds(2)
+    H.expect(stt.vocal.id == first and count("param") == before, "nothing changed: no new sound, no sound calls")
+    HN.Breath.set(rec, stt, 0.2)
+    HN.Panic.set(rec, stt, 65)
+    seconds(1.5)
+    local en, pa = stt.breathLv or 0, stt.panicLv or 0
+    H.expect(en > 0 and pa > 0 and sb.params.MoodleEndurance == en / 4 and sb.params.MoodlePanic == pa / 4,
+        "out of breath and scared: heavier breathing (level / 4, as for a player: " .. tostring(sb.params.MoodleEndurance) .. ", " .. tostring(sb.params.MoodlePanic) .. ")")
+    -- the sound ended (the game stopped it): started again
+    soundsOn[first] = nil
+    seconds(1.5)
+    H.expect(stt.vocal ~= nil and stt.vocal.id ~= first and soundsOn[stt.vocal.id] == voice and sb.params.MoodleEndurance == (stt.breathLv or 0) / 4 and sb.paramId == stt.vocal.id,
+        "when the sound has stopped, it starts again with their levels")
+    -- far from you: quiet
+    local id2 = stt.vocal.id
+    placePlayer(9820.5 + V.BREATH_R + 5, 9820.5)
+    seconds(1.5)
+    H.expect(stt.vocal == nil and soundsOn[id2] == nil, "more than " .. V.BREATH_R .. " tiles from you: no breathing sound")
+    placePlayer(9820.5, 9820.5)
+    seconds(1.5)
+    H.expect(stt.vocal ~= nil, "back near: breathing again")
+    -- the body put away: its sounds stop
+    HN.Body.remove(body)
+    H.expect(sb.stoppedAll == true, "a body put away stops its sounds")
+    H.expect(not HN.disabled["body.quiet"] and not HN.disabled["voice.breath"], "nothing failed")
+    HN.removeAll()
+end
+local ok60, err60 = pcall(section60)
+H.expect(ok60, "section 60 ran to the end (" .. tostring(err60) .. ")")
 end)()
 
 H.done()
