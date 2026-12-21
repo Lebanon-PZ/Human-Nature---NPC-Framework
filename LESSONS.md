@@ -3734,3 +3734,46 @@ The zombie now starts already inside arm's reach. The moment she notices it, the
 **Why not hold her still instead?** Holding her would also switch off the part of her that notices zombies, and then the test would have to tell her "there is a zombie", which is the test doing the survivor's job. Moving the zombie keeps everything real.
 
 **Try it.** Same as before: Invisible on, Fighting page, "Shove test". This time she should shove first and run second.
+
+## 147. Two jobs racing: who goes first matters (v0.2.3)
+
+**What happened.** The Shove test failed in game. The zombie stood right on the survivor, she knew of it, it was after her, and she never shoved. The console showed why, in one frame number:
+
+```
+f:3058  Lindsey Money feels a zombie right beside them, 1 tiles away
+f:3058  Lindsey Money sprints from 1 zombie(s) toward 10831,9828
+```
+
+She noticed the zombie and was told to sprint in the *same frame*. The shove check runs on its own timer, a quarter second apart. By its next turn she was two tiles away.
+
+**The idea.** Two pieces of code that each work can still fail together if the order they run in is left to chance. Here "should I shove?" and "should I run?" were two separate jobs. Whichever came up first won, and running always wins a race against something that needs the zombie to still be there.
+
+**The fix has two halves.**
+
+1. Say the order out loud. The shove check now also runs right before the look for zombies, in the same job:
+
+```lua
+HN.tryOnce("fight.first", Fight.react, body, rec, st, now)
+Flee.update(body, rec, st, now)
+```
+
+Two lines, one after the other. No timers to line up: first shove, then decide about running.
+
+2. Don't let the second one undo the first. If she is told to walk while her arms are mid-shove, the order is put aside and started when the shove is done:
+
+```lua
+Walk.swingHook = function(body, rec, st, x, y, z, viaX, viaY, why)
+    local s = swings[rec.id]
+    if s == nil then st.swinging = nil return false end
+    s.order = { x, y, z, viaX, viaY, why }   -- remember it
+    return true                               -- "I've taken care of it"
+end
+```
+
+A table is used as a note to self: `{ x, y, z, ... }` holds the order until `finish` reads it back and calls `Walk.go` with the same values. The mod already does this for someone lying on the floor; this is the same trick for half a second of shoving.
+
+**One more change.** The check used to start with "do they know of any zombie?". But that is only written down by the look for zombies, which is the very thing we now run *after*. A zombie within arm's reach with nothing in between is one a person feels, so that is now the rule itself.
+
+**How we found it.** Not by guessing. The test's own FAIL line said "they knew of it; it was after them: true", which ruled out two causes at once, and the frame numbers in the console showed the order things happened in. Log lines that say *when* are worth as much as ones that say *what*.
+
+**Try it.** Shove test again. She should shove first, and the sprint should start as the shove ends.

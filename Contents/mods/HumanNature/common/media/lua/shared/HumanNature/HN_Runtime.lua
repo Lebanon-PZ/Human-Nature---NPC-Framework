@@ -478,6 +478,8 @@ local function jobFlee(id, now)
     local body, rec, st = npc(id)
     if body == nil or Chase.holds(body) then return end
     Flee.fresh(now) -- zombie positions under half a second old (see HN_Flee.lua)
+    -- (v0.2.3) a zombie on them is shoved off before they turn to run (see HN_Fight.lua)
+    HN.tryOnce("fight.first", Fight.react, body, rec, st, now)
     Flee.update(body, rec, st, now)
 end
 

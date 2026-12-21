@@ -13377,9 +13377,11 @@ local function section65()
     HN.Flee.scan()
     local now = HN.now()
     local g0 = count("dot") + count("CanSee")
-    stt.zAware = false
-    H.expect(F.react(body, rec, stt, now) == false and count("CanSee") + count("dot") == g0, "they know of no zombie: one compare, nothing asked of the game")
-    stt.zAware = true
+    s2.y = 10230.5
+    local a0 = count("stateName")
+    H.expect(F.react(body, rec, stt, now) == false and count("CanSee") + count("dot") == g0 and count("stateName") == a0,
+        "no zombie within 2.5 tiles: plain math, nothing asked of the game but their own place")
+    s2.y = 10221.5
     H.expect(F.react(body, rec, stt, now) == false and F.count == 0, "a zombie in reach that is not after them is left alone")
     s2.target = body
     s2.onFloor = true
@@ -13395,6 +13397,19 @@ local function section65()
     sb.vars.HNShoveHit = true; ticks(1)
     sb.vars.HNShove = false; ticks(1)
     H.expect(F.count == 0 and s2.stagger == true, "the shove lands and ends")
+    -- (v0.2.3) told to run in the middle of a shove: the walk waits for the shove
+    H.expect(F.react(body, rec, stt, HN.now() + F.REST_MS + 1) == true and stt.swinging == true, "shoving again")
+    HN.Walk.go(body, rec, stt, 10224, 10210, 0, nil, nil, "test")
+    H.expect(rec.goalX == nil, "a walk order in the middle of a shove is kept, not started")
+    sb.vars.HNShoveHit = true; ticks(1); sb.vars.HNShove = false; ticks(1)
+    H.expect(rec.goalX == 10224 and rec.goalY == 10210 and stt.swinging == nil, "the shove done: the walk they were given starts")
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    RT.walk[rec.id] = nil
+    stt = RT.walkState(rec.id)
+    sb.x, sb.y, sb.state = 10224.5, 10220.5, nil
+    s2.stagger = false
+    H.expect(F.react(body, rec, stt, HN.now() + F.REST_MS + 1) == true, "and again, for the checks below")
+    sb.vars.HNShoveHit = true; ticks(1); sb.vars.HNShove = false; ticks(1)
     H.expect(F.react(body, rec, stt, HN.now()) == false, "a short rest before the next shove")
     H.expect(F.react(body, rec, stt, HN.now() + F.REST_MS + 1) == true, "then they can shove again")
     sb.vars.HNShoveHit = true; ticks(1); sb.vars.HNShove = false; ticks(1)

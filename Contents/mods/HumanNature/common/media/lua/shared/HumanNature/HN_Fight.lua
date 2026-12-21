@@ -58,10 +58,17 @@
 --    still leave, as before. But a zombie that is after them and gets within arm's
 --    reach is shoved off, as a player does to get away. That covers cornered too:
 --    cornered is when the zombie reaches them.
---  * Only a zombie they know of (HN_Flee's st.zAware: seen, or felt close by), that is
---    after them (the game has them as its target, or it sits in our chase list for
---    them), standing, on their floor, within Fight.START_REACH, nothing between
---    (the game's line check, asked once, right before the shove).
+--  * Only a zombie that is after them (the game has them as its target, or it sits in
+--    our chase list for them), standing, on their floor, within Fight.START_REACH,
+--    nothing between (the game's line check, asked once, right before the shove).
+--    That is one they know of: a zombie that close with a clear line is felt, from
+--    any side (HN_Flee's felt range is 3.5 tiles).
+--  * (v0.2.3, Joe's Shove test: "ehh still didnt work". She felt the zombie and was
+--    given the order to sprint in the same moment; the shove check came a quarter
+--    second later and she was already out of reach.) The shove comes first: the check
+--    also runs right before each look for zombies (HN_Runtime's flee job), and a walk
+--    order given while a shove is in the air is kept and carried out when the shove
+--    is done (Walk.swingHook), as for someone who is down.
 --  * A zombie that hasn't noticed them is left alone, however close: a shove would
 --    only wake it.
 --  * After a shove they rest Fight.REST_MS before the next (the game's shove sets a
@@ -69,10 +76,10 @@
 --    ours until it is). Fight.rest is the hook for traits.
 --
 -- Call rate: Fight.react is the "fight.react" job, every 250 ms of game time per
--- survivor with a body, staggered with the others. A survivor who knows of no zombie:
--- one compare. One who does: plain math over the shared zombie scan (no game calls)
--- to find any within 2.5 tiles, then 3 reads per such zombie, and one line check
--- before a shove. 4 times a second because a zombie crosses its last tile in about
+-- survivor with a body, staggered with the others, and once more before each look for
+-- zombies (once a second). With no zombies about: one compare. Otherwise plain math
+-- over the shared zombie scan (no game calls, 3 reads of their own place) to find any
+-- within 2.5 tiles, then 3 reads per such zombie, and one line check before a shove. 4 times a second because a zombie crosses its last tile in about
 -- half a second: once a second would shove at where it was.
 -- Fight.onTick runs every frame from the mod's one OnTick hook, and is one
 -- compare (Fight.count) unless a swing is in the air. While one is (a second or so per
@@ -90,6 +97,7 @@ local Panic = require "HumanNature/HN_Panic"
 local Flee = require "HumanNature/HN_Flee"
 local Voice = require "HumanNature/HN_Voice"
 local Chase = require "HumanNature/HN_Chase"
+local Walk = require "HumanNature/HN_Walk"
 
 local Fight = {}
 HN.Fight = Fight
@@ -182,6 +190,7 @@ function Fight.shove(body, rec, st, z)
     body:setVariable(Fight.SHOVE_HIT_VAR, false)
     body:setVariable(Fight.SHOVE_VAR, true)
     swings[rec.id] = { body = body, rec = rec, st = st, target = z, t = HN.now(), hit = false }
+    st.swinging = true
     Fight.count = Fight.count + 1
     HN.tryOnce("fight.voice", Voice.say, body, rec, "MeleeShove")
     local swing = Fight.shoveBreath(rec)
@@ -201,11 +210,10 @@ end
 -- Four times a second per survivor (see the header): shove a zombie that is after
 -- them and within arm's reach. Returns true when a shove started.
 function Fight.react(body, rec, st, now)
-    if not st.zAware then return false end
-    if st.fightRestAt ~= nil and now < st.fightRestAt then return false end
-    if not Fight.free(body, st, rec.id) then return false end
     local n, zx, zy, zz, zo = Flee.zombies()
     if n == nil or n == 0 then return false end
+    if st.fightRestAt ~= nil and now < st.fightRestAt then return false end
+    if st.swinging or st.down ~= nil or st.asleep then return false end
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     local look2, reach2 = Fight.LOOK_R * Fight.LOOK_R, Fight.START_REACH * Fight.START_REACH
     local best, bestD = nil, nil
@@ -222,6 +230,7 @@ function Fight.react(body, rec, st, now)
         end
     end
     if best == nil then return false end
+    if not Fight.free(body, st, rec.id) then return false end
     if body:CanSee(best) ~= true then return false end
     st.fightSeenAt = now -- (for the Shove test: when it was first in reach)
     return Fight.shove(body, rec, st, best) == true
@@ -261,6 +270,13 @@ local function finish(id, s)
     swings[id] = nil
     Fight.count = Fight.count - 1
     s.st.fightRestAt = HN.now() + Fight.rest(s.rec)
+    s.st.swinging = nil
+    -- a walk they were given mid-shove (a flight, an order): now
+    local o = s.order
+    if o ~= nil and s.body:getCurrentSquare() ~= nil then
+        s.order = nil
+        Walk.go(s.body, s.rec, s.st, o[1], o[2], o[3], o[4], o[5], o[6])
+    end
     if s.body:getCurrentSquare() ~= nil then
         s.body:setVariable(Fight.SHOVE_VAR, false)
         s.body:setVariable(Fight.SHOVE_HIT_VAR, false)
@@ -274,6 +290,14 @@ function Fight.cancel(id)
 end
 
 function Fight.swinging(id) return swings[id] ~= nil end
+
+-- A walk order while a shove is in the air: kept, the last one wins (see the header).
+Walk.swingHook = function(body, rec, st, x, y, z, viaX, viaY, why)
+    local s = swings[rec.id]
+    if s == nil then st.swinging = nil return false end
+    s.order = { x, y, z, viaX, viaY, why }
+    return true
+end
 
 -- Every frame, from the mod's one OnTick hook: one compare unless a swing is in the air.
 function Fight.onTick()

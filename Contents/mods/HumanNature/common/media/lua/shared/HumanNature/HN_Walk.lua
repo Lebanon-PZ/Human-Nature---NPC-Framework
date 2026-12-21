@@ -287,7 +287,11 @@ Walk.wakeHook = nil
 -- (v0.1.120) Walk.downHook (set by HN_Bump): someone lying where they fell keeps the
 -- walk for when they are up. One compare otherwise.
 Walk.downHook = nil
+-- (v0.2.3) Walk.swingHook (set by HN_Fight): someone in the middle of a shove keeps
+-- the walk for when the shove is done. One compare otherwise.
+Walk.swingHook = nil
 function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
+    if st.swinging and Walk.swingHook ~= nil and HN.tryOnce("walk.swing", Walk.swingHook, body, rec, st, x, y, z, viaX, viaY, why) == true then return end
     if st.down ~= nil and Walk.downHook ~= nil and HN.tryOnce("walk.down", Walk.downHook, body, rec, st, x, y, z, viaX, viaY) == true then return end
     if st.asleep and Walk.wakeHook ~= nil then HN.tryOnce("walk.wake", Walk.wakeHook, body, rec, st) end
     cancelSmash(body, st)
