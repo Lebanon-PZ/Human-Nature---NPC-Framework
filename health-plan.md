@@ -28,6 +28,28 @@ Joe's call (2026-12-21): "lets do health, and body parts now". Before combat, su
 - **Falls** (`fallenOnKnees`, after a running trip): a 1 in (4 + Nimble) chance of an injury, on a random arm part, or half the time a random leg part. If that part is already scratched, it becomes a deep wound; otherwise it gets a scratch. Clothing on that part can stop it. A scratch heals in 7 to 15 game hours (4 to 10 for Fast Healer, 15 to 25 for Slow Healer); a deep wound in 15 to 20 (11 to 15, 20 to 32). Both are multiplied by the world's Injury Severity setting (low x0.5, high x1.5).
 - **Sprinting into a wall** hurts nothing in vanilla: you only fall and get up.
 
+## What A-Life does (read only, Joe's call 2026-12-21: "this is a good time to check a-life")
+
+Read from the A-Life source in the reference folder (its health, wounds and injury files), and from how Joe's own add-on uses it. Nothing copied.
+
+- **Where health lives:** on the zombie body's own single health number, scaled by sandbox settings (how much health NPCs have, how much damage they take, how fast they heal back) and by the kind of person (a civilian has less than a soldier).
+- **Body parts:** not the game's 17. Six rough zones: head, torso, each arm, each leg. Up to 8 wounds are kept in a list, each with a zone, a kind, a severity from 0 to 100, and the hour it happened. Past 8, the mildest is forgotten.
+- **Wound kinds and times:** its own, not the player's. A scratch heals in 48 hours, a fracture in 960, and there is a "bruise" the game doesn't have. Wounds can make them limp (leg), aim worse (arm), and bleed. Bleeding drains the single health number, checked about once a second per hurt NPC.
+- **Taking damage:** the game's own hit on the body is caught. A zone is rolled (a zombie hits arms and torso most), the wound is sorted by what did it (gun, blade, blunt, zombie, fall, fire), then added to the list. Low health means "down" and bleeding out, not dead at once; others can rescue them.
+- **Where it's kept:** on the body's ModData while in play, copied into the NPC's saved record so it survives.
+- **Joe's add-on** reads those wound lists and flags so NPCs can talk about their exact wounds, say last words when down, and remember who hurt them.
+
+**What works well, and we keep the idea:** wounds change behaviour (a limp, worse aim). Being down and bleeding out before dying gives room for rescue and drama. A record of what caused each wound lets people talk about it and remember who did it.
+
+**What to avoid, and why we differ:**
+- **Made-up numbers.** Joe's rule is that survivors follow a player's rules. A-Life's times and kinds are its own, so a survivor and a player heal on different clocks. We use the game's numbers.
+- **Six zones instead of 17 parts.** Clothes protect part by part in the game, so gear won't line up with six zones. We keep all 17.
+- **Health on the body.** Our rule is no ModData on bodies, and our bodies are thrown away when you leave. We keep health on the saved record, so nothing has to be copied back and forth.
+- **A per-second check per hurt NPC.** We work it out from time gone by, only when asked, so ten hurt people cost the same as none.
+- **Forgetting wounds past 8.** We store only hurt parts, so there's no need for a cap.
+
+**Folded in now (v0.1.128):** each wound also keeps what caused it (today: "fall"), so later stages and talk can say how they got hurt.
+
 ## The main design choice: where the health lives
 
 **On the survivor's saved record, not on the body.** Each survivor already has a saved record (name, skills, needs, traits). Health goes there as well.
@@ -44,7 +66,7 @@ Joe's call (2026-12-21): "lets do health, and body parts now". Before combat, su
 1. **Parts and overall health (built in v0.1.127).** All 17 parts with the game's weights; per part its health and its wounds; overall health from the game's sum; saved with the survivor. Shown in the test window and the console. Trips hurt as a player's do (scratch, or a deep wound on a scratched part). Call rate: only when someone is hurt or something asks; nothing on a timer.
 2. **Wounds over time.** Open wounds take part health while open (the game's amounts), heal when their time runs out, and deep wounds bleed. Worked out from time gone by, as above. Pain from wounds (the part's pain weight).
 3. **Zombie attacks.** A zombie's hit lands on a part (the game's chances by part), and becomes a scratch, a cut or a bite. Infection with the zombie virus, and dying of it.
-4. **Dying of wounds.** Overall health at 0: the survivor dies, and the body becomes a corpse.
+4. **Down, then dying of wounds.** Like A-Life's best idea: very low health first means down and bleeding out, with time for someone to help; at 0 the survivor dies, and the body becomes a corpse. Wounds change how they move (a leg wound: a limp) and fight (an arm wound: worse aim).
 5. **Treatment.** Survivors bandage, disinfect and stitch themselves and each other, as players do, with what they carry.
 6. **Gear.** Clothes on each part, giving the game's protection (this is the hook stage 1 leaves for falls); then weapons, tools and bags. Gear sits on the parts, so the parts come first.
 

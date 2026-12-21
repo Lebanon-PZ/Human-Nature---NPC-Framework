@@ -3344,3 +3344,23 @@ All 17 parts can always be asked about, but a crowd of healthy people costs noth
 **What went wrong.** Two of my test numbers were wrong. I added the 17 weights in my head and got 5.1; the right total is 5.05. And with every dice roll at 0, I expected a trip to hurt a hand, but the game's own order rolls "legs instead?" with that same 0, so it was the left thigh. The tests caught both. The code was right; my expectations weren't.
 
 **Try it.** In the test window, press "Trip them" a few times, then "Body parts (console)". About one trip in four leaves a scratch, and a second one on the same part turns it into a deep wound.
+
+## 133. Learning from A-Life without copying it (v0.1.128)
+
+**What we did.** You asked me to check how A-Life does health. I read its health and wound files (read only) and wrote what I found into health-plan.md: where it keeps health, how it hurts, what to keep, and what to avoid.
+
+**What A-Life does, in short.** One health number on the body, and a list of up to 8 wounds on six rough zones (head, torso, arms, legs) with its own healing times. Bleeding is checked every second for each hurt NPC. Low health means "down", not dead, so someone can come to help. Your add-on reads those wounds so NPCs can talk about them.
+
+**What we took: ideas, not code.** Three ideas: wounds should change behaviour (a limp, worse aim); "down" should come before dead; and each wound should remember what caused it. The last one was cheap, so it's in now. Each wound keeps a cause word:
+
+```lua
+p[kind] = { at = now, t = hours, c = cause }   -- c = "fall"
+```
+
+And it shows in words: "left thigh 100: scratch from a fall (heals in 9 h)". Later, when talk comes, a survivor can say how they got hurt.
+
+**The Lua idea: adding a field is free.** Old saves have wounds without `c`. Reading `w.c` on them gives `nil`, and the text just leaves the cause out. No upgrade step is needed. Lua tables don't have a fixed shape, so a new field only needs code that copes with it missing.
+
+**Why we didn't copy the rest.** A-Life's numbers are its own; yours must match a player's. Six zones won't line up with clothes, which protect part by part. And a check every second for each hurt person costs more than working it out only when asked.
+
+**Try it.** Trip a survivor until one gets hurt, then press "Body parts (console)". The wound says "from a fall".

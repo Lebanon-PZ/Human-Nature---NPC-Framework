@@ -26,7 +26,9 @@
 -- Where it lives: on the survivor's saved record (rec.hp), not on the body, which is
 -- thrown away when you leave and doesn't exist far away. Only hurt parts are written
 -- down: rec.hp[i] = { h = part health (nil = 100), sc = scratch, dw = deep wound, ... },
--- each wound { at = the game minute it happened, t = game hours to heal }. A survivor
+-- each wound { at = the game minute it happened, t = game hours to heal, c = what did
+-- it ("fall"; v0.1.128, after reading A-Life: so later they can say how they got hurt,
+-- and remember who did it) }. A survivor
 -- with nothing wrong has no rec.hp at all. All 17 parts can always be asked about.
 --
 -- Call rate: nothing on a timer, nothing per frame. A hurt (a trip): a few table
@@ -159,10 +161,11 @@ function Health.healHours(rec, kind, r)
     return rollFloat(range[1], range[2], r) * Health.severity()
 end
 
--- A new wound on part i (kind = "sc", "dw", ...): now = game minute.
-function Health.wound(rec, i, kind, now, r)
+-- A new wound on part i (kind = "sc", "dw", ...): now = game minute; cause = what did
+-- it, a word ("fall"), or nil.
+function Health.wound(rec, i, kind, now, r, cause)
     local p = writable(rec, i)
-    p[kind] = { at = math.floor(now or Health.now()), t = HN.round(Health.healHours(rec, kind, r) * 10) / 10 }
+    p[kind] = { at = math.floor(now or Health.now()), t = HN.round(Health.healHours(rec, kind, r) * 10) / 10, c = cause }
     return p[kind]
 end
 
@@ -180,7 +183,7 @@ function Health.fall(rec, now, r)
     if r(Health.TRIP_N + nimble) ~= 0 then return nil end
     local kind = "sc"
     if Health.has(rec, i, "sc") then kind = "dw" end
-    Health.wound(rec, i, kind, now, r)
+    Health.wound(rec, i, kind, now, r, "fall")
     return i, kind
 end
 
@@ -191,7 +194,7 @@ local function hoursLeft(w, now)
     return left
 end
 
--- One part in words: "left forearm 100: scratch (heals in 11 h)".
+-- One part in words: "left forearm 100: scratch from a fall (heals in 11 h)".
 function Health.partText(rec, i, now)
     now = now or Health.now()
     local p = Health.part(rec, i)
@@ -200,6 +203,7 @@ function Health.partText(rec, i, now)
         local w = p[Health.WOUNDS[k][1]]
         if w ~= nil then
             local b = Health.WOUNDS[k][2]
+            if type(w) == "table" and w.c ~= nil then b = b .. " from a " .. w.c end
             if type(w) == "table" and w.t ~= nil then b = b .. " (heals in " .. HN.round(hoursLeft(w, now)) .. " h)" end
             bits[#bits + 1] = b
         end
