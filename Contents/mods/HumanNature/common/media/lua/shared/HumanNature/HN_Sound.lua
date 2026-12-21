@@ -306,6 +306,12 @@ Sound.CLOSING_NERVE = 2     -- ... and then they go at this many times their ner
 Sound.EPISODE_MS = 6000     -- "lately": no zombie sound for this long starts the measuring afresh
 Sound.SAME = 3              -- a zombie sound within this of the last one is the same zombie (it moves ~1 tile a look)
 Sound.KNOCK_R = 10          -- banging this near, while they are indoors, is on their building
+-- (v0.2.11, brain-review.md gap 7; Joe, 2026-12-20: "loud noise yes") A loud noise
+-- brings zombies, so they get away from it. Ours, to tune in play:
+Sound.ALARM_R = 40          -- a thing's noise carrying this far is an alarm, or as bad (a smashed window carries about 20)
+Sound.SHOT_R = 40           -- a person's noise carrying this far is gunfire (a shout carries 30)
+Sound.LOUD_NEAR = 25        -- baseline: heard this close (as it feels), they leave
+Sound.LOUD_AWAY = 15        -- ... this many tiles the other way, each time
 Sound.DANGER = 1000000      -- added to a zombie noise's weight, so it beats any other noise heard with it
 Sound.AWAY = 5              -- ... this many tiles
 Sound.AWAY_MS = 4000        -- ... at most this often
@@ -715,6 +721,16 @@ function Sound.newOrder(body, st)
     Sound.quiet(body, st, false)
 end
 
+-- (v0.2.11) Is this a loud noise to get away from? Returns how close (as it feels) it
+-- makes them leave (0 = it doesn't), and the word for it. r = how far the noise
+-- carries. The one hook for traits (bold, careful, hard of hearing is already in "felt").
+function Sound.loud(body, rec, st, what, who, r)
+    if r == nil then return 0 end
+    if what == Sound.WHAT_PERSON and r >= Sound.SHOT_R then return Sound.LOUD_NEAR, "gunfire" end
+    if what == Sound.WHAT_THING and r >= Sound.ALARM_R then return Sound.LOUD_NEAR, "an alarm" end
+    return 0
+end
+
 -- What a survivor does about a sound (see "What they do" in the header). what =
 -- Sound.WHAT_*, felt = how far it feels, hx, hy, hz = roughly where, x, y, z = where
 -- they stand, who = who made it (nil for a zombie from the zombie list), wall = the
@@ -725,7 +741,7 @@ end
 -- (v0.1.114) Sound.wakeHook (set by the goals, HN_Goals): asleep, a sound near enough
 -- wakes them, and they then react as anyone would; one further off they sleep through.
 Sound.wakeHook = nil
-function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, wall, knows, sx, sy)
+function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, wall, knows, sx, sy, loud)
     if st.asleep then
         local woke = Sound.wakeHook ~= nil and HN.tryOnce("sound.wake", Sound.wakeHook, body, rec, st, now, felt, what) == true
         if not woke then return " but sleeps on" end
@@ -734,6 +750,26 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
     local still = false
     if what == Sound.WHAT_PERSON then
         st.hpX, st.hpY, st.hpZ, st.hpAt = hx, hy, hz, now -- where a person sounded (for later)
+    end
+    -- (v0.2.11) An alarm or gunfire close by: zombies will come to it, so they get away
+    -- from it, whatever they were doing (that is given up, not gone back to: it was
+    -- next to the noise). At a plain walk: nothing they do is heard over it. While it
+    -- keeps sounding close they keep going, a stretch at a time.
+    local loudNear, loudWord = Sound.loud(body, rec, st, what, who, loud)
+    if loudNear > 0 and felt <= loudNear then
+        st.hCloseAt = now
+        if st.smash ~= nil then return "" end -- mid-swing at a window: they finish the swing first
+        if now - (st.hAwayAt or -Sound.AWAY_MS) < Sound.AWAY_MS then return "" end
+        local ax, ay = x - (hx + 0.5), y - (hy + 0.5)
+        local len = math.sqrt(ax * ax + ay * ay)
+        if len < 0.1 then ax, ay, len = 1, 0, 1 end
+        local sq = Body.findFreeSquare(math.floor(x + ax / len * Sound.LOUD_AWAY), math.floor(y + ay / len * Sound.LOUD_AWAY), z, 0, 3)
+        if sq == nil then return " and finds no way to get away from it" end
+        st.hAway, st.hAwayAt, st.hWaitAt = true, now, nil
+        st.prevGoalX, st.prevGoalY, st.prevGoalZ = nil, nil, nil
+        Sound.quiet(body, st, false)
+        Walk.go(body, rec, st, sq:getX(), sq:getY(), z, nil, nil, "away from a loud noise")
+        return " and gets away from it: " .. loudWord .. " brings zombies"
     end
     -- a sound that would stop them, heard again while they wait: still not quiet
     local wary = Sound.wary(body, rec, st, what)
@@ -933,7 +969,7 @@ function Sound.hear(body, rec, st, now)
     -- banging close by while they are indoors: it is at their building, it knows
     -- (not when it sounds from inside another building: two walls)
     local knows = not isFaint and who == Sound.ZOMBIE and myRoom ~= nil and wall < Sound.WALL2 and bestD2 <= Sound.KNOCK_R * Sound.KNOCK_R
-    local how = Sound.react(body, rec, st, now, what, felt, hx, hy, nZ[best], x, y, z, who, wall, knows, nX[best], nY[best])
+    local how = Sound.react(body, rec, st, now, what, felt, hx, hy, nZ[best], x, y, z, who, wall, knows, nX[best], nY[best], nR[best])
     if st.hLogWhat ~= what or now - (st.hLogAt or 0) >= Sound.HEAR_LOG_MS then
         st.hLogWhat, st.hLogAt = what, now
         local name = "a noise"

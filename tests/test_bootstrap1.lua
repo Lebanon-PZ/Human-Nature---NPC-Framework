@@ -14986,4 +14986,137 @@ local ok70, err70 = pcall(section70)
 H.expect(ok70, "section 70 ran to the end (" .. tostring(err70) .. ")")
 end)()
 
+---------------------------------------------------------------------------
+-- 71. Loud noise (v0.2.11, brain-review.md gap 7): an alarm or gunfire close by brings
+-- zombies, so they get away from it; and the Alarm test.
+;(function()
+local function section71()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    for k in pairs(squareItems) do squareItems[k] = nil end
+    placePlayer(10620.5, 10620.5)
+    playerInvisible = true -- (they are not to stare at the player through all this)
+    HN = startSession()
+    local RT, S = HN.RT, HN.Sound
+    HN.Carry.look = function() return nil end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 10640, 10620, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 10640.5, 10620.5, { 0, 1 }
+    rec.goalX = nil
+    local who = HN.Store.fullName(rec)
+    seconds(2)
+    -- what counts as loud
+    H.expect(S.loud(body, rec, stt, S.WHAT_THING, S.THING, 45) == 25 and S.loud(body, rec, stt, S.WHAT_THING, S.THING, 20) == 0,
+        "a thing's noise carrying 40 tiles or more is an alarm (a smashed window, 20, is not)")
+    H.expect(S.loud(body, rec, stt, S.WHAT_PERSON, S.PLAYER, 60) == 25 and S.loud(body, rec, stt, S.WHAT_PERSON, S.PLAYER, 30) == 0,
+        "a person's noise carrying 40 or more is gunfire (a shout, 30, is not)")
+    H.expect(S.loud(body, rec, stt, S.WHAT_ZOMBIE, S.ZOMBIE, 60) == 0 and S.loud(body, rec, stt, S.WHAT_FAINT, S.THING, 60) == 0 and S.loud(body, rec, stt, S.WHAT_THING, S.THING, nil) == 0,
+        "banging, something barely heard, and a sound with no reach are not")
+    -- a small noise: they turn to look, as before
+    H.clear()
+    addSound(nil, 10640, 10626, 0, 15, 15)
+    seconds(2)
+    H.expect(rec.goalX == nil and H.logged(who .. " hears a noise, about 6 tiles away and turns toward it"), "an ordinary noise 6 tiles off: they turn to look, as before")
+    -- an alarm 6 tiles in front: they get away from it
+    seconds(12)
+    H.clear()
+    addSound(nil, 10640, 10626, 0, 60, 60)
+    seconds(2)
+    H.expect(rec.goalX ~= nil and rec.goalY <= 10620 - 15 + 3 and H.logged(who .. " hears a loud noise, about 6 tiles away and gets away from it: an alarm brings zombies"),
+        "an alarm 6 tiles off: they walk about 15 tiles the other way, and the console says why")
+    H.expect(stt.hAway == true and stt.prevGoalX == nil and stt.quiet ~= true, "at a plain walk, and with nothing to go back to")
+    -- it keeps sounding: not a new order every second, but a new stretch after a while
+    local gy = rec.goalY
+    addSound(nil, 10640, 10626, 0, 60, 60)
+    seconds(1)
+    H.expect(rec.goalY == gy, "it sounds again a second later: they are already going")
+    sb.x, sb.y = 10640.5, 10612.5
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    seconds(4)
+    addSound(nil, 10640, 10626, 0, 60, 60)
+    seconds(2)
+    H.expect(rec.goalX ~= nil and rec.goalY < 10612, "still within 25 tiles as it feels and it sounds again: another stretch away")
+    -- far enough: they only turn
+    sb.x, sb.y = 10640.5, 10596.5
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    stt.hAway, stt.hAwayAt = nil, nil
+    seconds(12)
+    H.clear()
+    addSound(nil, 10640, 10626, 0, 60, 60)
+    seconds(2)
+    H.expect(rec.goalX == nil and H.logged(who .. " hears a loud noise, about 30 tiles away and turns toward it"), "30 tiles off: heard, looked at, not run from")
+    -- gunfire close by, while walking somewhere: what they were doing is given up
+    sb.x, sb.y = 10640.5, 10620.5
+    seconds(12)
+    rec.goalX, rec.goalY, rec.goalZ = 10650, 10620, 0
+    stt.hAway, stt.hAwayAt = nil, nil
+    H.clear()
+    addSound(H.player or getSpecificPlayer(0), 10640, 10630, 0, 70, 70)
+    seconds(2)
+    H.expect(H.logged(who .. " hears a person, about 10 tiles away and gets away from it: gunfire brings zombies") and rec.goalX ~= 10650 and rec.goalY < 10620 and stt.prevGoalX == nil,
+        "a shot 10 tiles off while walking somewhere: they turn away from it, and where they were going is given up")
+    -- a shout is not gunfire
+    sb.x, sb.y = 10640.5, 10620.5
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    stt.hAway, stt.hAwayAt = nil, nil
+    seconds(12)
+    H.clear()
+    addSound(getSpecificPlayer(0), 10640, 10630, 0, 30, 30)
+    seconds(2)
+    H.expect(rec.goalX == nil and not H.logged("gets away from it"), "a shout 10 tiles off: not run from")
+    -- running from zombies they can see: sight owns them
+    seconds(12)
+    stt.fleeing = true
+    H.clear()
+    addSound(nil, 10640, 10626, 0, 60, 60)
+    seconds(2)
+    H.expect(rec.goalX == nil and not H.logged("gets away from it"), "already running from zombies: the alarm changes nothing")
+    stt.fleeing = false
+    H.expect(not HN.disabled["sound.hear"] and not HN.disabled["sound.listen"], "nothing failed along the way")
+    -- the one-press Alarm test
+    sb.x, sb.y, sb.fwd = 10640.5, 10620.5, { 0, 1 }
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    stt.hAway, stt.hAwayAt = nil, nil
+    seconds(12)
+    local before = #soundLog
+    H.clear()
+    RT.alarmTest(H.player)
+    H.expect(H.logged("ALARM TEST: a noise carrying 45 tiles at 10640,10626, once a second for 5 s") and #soundLog == before + 1 and soundLog[#soundLog].r == 45 and soundLog[#soundLog].src == nil,
+        "a real noise is made 6 tiles in front of them, as from a thing, and the console says it brings zombies")
+    seconds(2)
+    H.expect(rec.goalX ~= nil and rec.goalY < 10620, "they set off away from it")
+    sb.x, sb.y = 10640.5, 10614.0
+    seconds(2)
+    H.expect(H.logged("ALARM TEST PASS: " .. who .. " got away from the noise %(6 tiles from it, now 13, after %d+ s%)"), "further from it by 5 tiles or more: PASS, with the distances")
+    H.expect(#soundLog <= before + 5, "it rings at most five times")
+    -- they never move: FAIL, and it says what they made of it
+    sb.x, sb.y = 10640.5, 10620.5
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    stt.hAway, stt.hAwayAt = nil, nil
+    seconds(12)
+    local realLoud = S.loud
+    S.loud = function() return 0 end
+    H.clear()
+    RT.alarmTest(H.player)
+    seconds(RT.ALARM_S + 2)
+    S.loud = realLoud
+    H.expect(H.logged("ALARM TEST FAIL: " .. who .. " is 6 tiles from the noise, was 6 %(they heard it, about 6 tiles away, and stayed%)"), "they stayed: FAIL, and it says they heard it and stayed")
+    rec.goalX = 10650
+    H.clear()
+    RT.alarmTest(H.player)
+    H.expect(H.logged("Alarm test NOT RUN: " .. who .. " is busy"), "busy: not run")
+    H.expect(not HN.disabled["rt.timer"] and not HN.disabled["rt.alarmRing"], "nothing failed along the way")
+    playerInvisible = false
+    HN.removeAll()
+end
+local ok71, err71 = pcall(section71)
+H.expect(ok71, "section 71 ran to the end (" .. tostring(err71) .. ")")
+end)()
+
 H.done()

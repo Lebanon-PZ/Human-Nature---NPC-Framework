@@ -4019,3 +4019,35 @@ end
 The old function is kept and still called. Wrapping is safer than replacing: if the game changes what it does inside, ours still passes players through to it.
 
 **Try it.** Invisible on, no zombies about, stand near a survivor standing still, K, Fighting page, "Weapon test". A bat appears two tiles in front of them and nobody tells them. They should walk to it, take it in hand, and then hit the zombie that appears. The answer gives what the zombie lost and what the game's sum says it should lose.
+
+## 155. Loud noise: one more piece of information down an existing pipe (v0.2.11)
+
+**What we built.** A survivor who hears an alarm, or gunfire, close by now gets away from it, because zombies come to loud noise. Before, they only turned to look. Alarm test on the Sound page.
+
+**The idea: the code that decides did not know how loud the noise was.** Hearing was already built in two halves. One half (`Sound.hear`) works out which noise they heard and how far away it feels. The other (`Sound.react`) decides what they do about it. The first half knew how far each noise carries. It just never told the second half. So the whole feature is one extra value handed along:
+
+```lua
+local how = Sound.react(body, rec, st, now, what, felt, hx, hy, nZ[best], x, y, z,
+    who, wall, knows, nX[best], nY[best], nR[best])
+```
+
+`nR[best]` on the end is how far the noise carries. In Lua, a function called with fewer values than it has names simply gets `nil` for the rest, so the other place that calls `Sound.react` (listening for zombies) did not have to change at all.
+
+**One small function decides what "loud" means.**
+
+```lua
+function Sound.loud(body, rec, st, what, who, r)
+    if r == nil then return 0 end
+    if what == Sound.WHAT_PERSON and r >= Sound.SHOT_R then return Sound.LOUD_NEAR, "gunfire" end
+    if what == Sound.WHAT_THING and r >= Sound.ALARM_R then return Sound.LOUD_NEAR, "an alarm" end
+    return 0
+end
+```
+
+It gives back two things: how close the noise must feel before they leave, and the word for the console. A brave trait later only has to change this one function.
+
+**Why they don't go back.** After a quieter scare, a survivor goes back to what they were doing. After an alarm they don't: what they were doing was next to the alarm. One line forgets the old errand. Without it they would walk away, wait, walk back into the noise, and walk away again.
+
+**How the checks were proved.** All 21 new checks passed the first time, which proves nothing by itself: a check that can't fail also passes first time. So I broke the code nine ways on purpose (any noise counts as an alarm, a shout counts as gunfire, they walk toward it, and so on) and made sure every break turned at least one check red.
+
+**Try it.** Stand near a survivor standing still, K, Sound page, "Alarm test". A loud noise sounds six tiles in front of them for five seconds and they should walk away from it. It is a real noise, so zombies nearby will come too.

@@ -1450,7 +1450,7 @@ local function testBusy()
     return escape ~= nil or hide ~= nil or ally ~= nil or more.creep ~= nil or more.stay ~= nil
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
-        or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil
+        or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil
 end
 
 local function hideEnd(h, text)
@@ -2483,6 +2483,89 @@ function RT.weaponTest(player)
     more.weapon = c
     RT.say(player, "Weapon test: a bat near " .. name .. ", then a zombie; the answer comes in under " .. RT.WEAPON_S .. " s")
     RT.after(0.25, weaponStep)
+end
+
+-- Alarm test (v0.2.11, brain-review.md gap 7; one press). The survivor nearest the
+-- player must stand with nothing to do. A loud noise (as an alarm: it carries
+-- RT.ALARM_R tiles) is made RT.ALARM_DIST tiles in front of them, once a second for
+-- RT.ALARM_RINGS seconds. It is a real noise: zombies near enough will come to it.
+-- PASS: they got RT.ALARM_GOT tiles further from it than they were. FAIL: they
+-- stayed, and it says whether they heard it and what they made of it.
+-- Call rate: on command only; one look a second for at most RT.ALARM_S s.
+RT.ALARM_R = 45
+RT.ALARM_DIST = 6
+RT.ALARM_RINGS = 5
+RT.ALARM_GOT = 5
+RT.ALARM_S = 20
+
+local function alarmStep()
+    local c = more.alarm
+    if c == nil then return end
+    local body, rec = RT.bodies[c.id], Store.get(c.id)
+    if body == nil or rec == nil then
+        more.alarm = nil
+        RT.say(c.player, "ALARM TEST NOT RUN: " .. c.name .. " went away")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local t = (getTimestampMs() - c.start) / 1000
+    if c.rings < RT.ALARM_RINGS then
+        c.rings = c.rings + 1
+        HN.tryOnce("rt.alarmRing", function() addSound(nil, c.nx, c.ny, c.z, RT.ALARM_R, RT.ALARM_R) end)
+    end
+    local d = math.sqrt(HN.dist2(body:getX(), body:getY(), c.nx + 0.5, c.ny + 0.5))
+    if d >= c.d0 + RT.ALARM_GOT then
+        more.alarm = nil
+        RT.say(c.player, "ALARM TEST PASS: " .. c.name .. " got away from the noise (" .. HN.round(c.d0) .. " tiles from it, now " ..
+            HN.round(d) .. ", after " .. HN.round(t) .. " s)")
+        return
+    end
+    if t < RT.ALARM_S then
+        RT.after(1, alarmStep)
+        return
+    end
+    more.alarm = nil
+    local heard = st.hAt ~= nil and st.hAt >= c.now
+    local made = "they did not hear it"
+    if heard then
+        made = "they heard it, about " .. HN.round(st.hFelt or 0) .. " tiles away, and " ..
+            (st.fleeing and "were running from zombies" or (rec.goalX ~= nil and "were on their way somewhere" or "stayed"))
+    end
+    RT.say(c.player, "ALARM TEST FAIL: " .. c.name .. " is " .. HN.round(d) .. " tiles from the noise, was " .. HN.round(c.d0) .. " (" .. made .. ")")
+end
+
+function RT.alarmTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Alarm test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Alarm test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.asleep or Goals.busy(st) then
+        RT.say(player, "Alarm test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local fx = body:getDotWithForwardDirection(bx + 1, by)
+    local fy = body:getDotWithForwardDirection(bx, by + 1)
+    local len = math.sqrt(fx * fx + fy * fy)
+    if len < 0.01 then fx, fy, len = 0, 1, 1 end
+    local nx, ny = math.floor(bx + fx / len * RT.ALARM_DIST), math.floor(by + fy / len * RT.ALARM_DIST)
+    more.alarm = { id = id, name = name, player = player, start = getTimestampMs(), now = HN.now(), nx = nx, ny = ny, z = bz, rings = 0,
+        d0 = math.sqrt(HN.dist2(bx, by, nx + 0.5, ny + 0.5)) }
+    RT.say(player, "Alarm test: a loud noise " .. RT.ALARM_DIST .. " tiles in front of " .. name .. "; the answer comes in under " .. RT.ALARM_S .. " s")
+    HN.log("ALARM TEST: a noise carrying " .. RT.ALARM_R .. " tiles at " .. nx .. "," .. ny .. ", once a second for " .. RT.ALARM_RINGS ..
+        " s (a real noise: zombies near enough will come to it)")
+    alarmStep()
 end
 
 -- Carry test (v0.2.4, combat-plan.md stage 3; one press). The survivor nearest the
@@ -3784,6 +3867,7 @@ HN.biteTest = function() RT.biteTest(getSpecificPlayer(0)) end
 HN.turnTest = function() RT.turnTest(getSpecificPlayer(0)) end
 HN.bandageTest = function() RT.bandageTest(getSpecificPlayer(0)) end
 HN.weaponTest = function() RT.weaponTest(getSpecificPlayer(0)) end
+HN.alarmTest = function() RT.alarmTest(getSpecificPlayer(0)) end
 HN.carryList = function() RT.carryList(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.
