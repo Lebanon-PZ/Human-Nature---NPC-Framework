@@ -3831,3 +3831,22 @@ Everything that asked for the breath cost before still asks the same way, and no
 **What went wrong on the way.** Nothing broke this time, but one thing was nearly wrong. The obvious way to put things on a corpse is to put them in the body's inventory just before it dies. Reading the game's code showed it empties that inventory at death, before it puts the clothes in. The game has a separate list for "drop these when I die", and that is the one to use. Reading first saved a failed test.
 
 **Try it.** Press K, open the Carrying page, press "Carry test". A hammer appears three tiles in front of the nearest survivor; they walk over, stand a second, and pick it up. Then press "What they carry" and look in the console.
+
+## 149. Ask the right witness (v0.2.5)
+
+**What happened.** The Carry test failed in game with "it is STILL on the floor", in the same breath as "they have 1 more hammer". The line just above it said she had picked it up. Both could not be true.
+
+**The cause.** The test asked the hammer's floor object "which square are you on?" and took any answer to mean "still lying there". But in the game that object goes on naming the square it used to lie on after it has been picked up. It is like asking a letter for its address after it has been taken out of the letterbox: the address is still written on it.
+
+**The fix: ask the square, not the thing.** The square keeps the real list of what lies on it:
+
+```lua
+function Carry.onFloor(wio)
+    local sq = wio:getSquare()
+    return sq ~= nil and sq:getWorldObjects():contains(wio) == true
+end
+```
+
+**Why the harness missed it.** My pretend floor item was tidier than the real one: it answered "no square" once picked up. The real game doesn't, so 2404 checks passed on a wrong belief. The pretend item now behaves like the game's, and with that change the old code fails in the harness too. A fake is only worth as much as it copies the real thing's bad habits.
+
+**Try it.** Carry test again. Also look at the floor yourself: the hammer should be gone from it.

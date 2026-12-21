@@ -1891,8 +1891,8 @@ RT.CARRY_ITEM = "Base.Hammer"
 local function carryEnd(c, text)
     more.carry = nil
     HN.tryOnce("rt.carryClean", function()
-        local sq = c.wio:getSquare()
-        if sq ~= nil then
+        if Carry.onFloor(c.wio) then
+            local sq = c.wio:getSquare()
             sq:transmitRemoveItemFromSquare(c.wio)
             c.wio:removeFromWorld()
             c.wio:removeFromSquare()
@@ -1923,7 +1923,7 @@ local function carryStep()
             end
             return
         end
-        local gone = c.wio:getSquare() == nil
+        local gone = not Carry.onFloor(c.wio)
         local has = Carry.count(rec, RT.CARRY_ITEM) - c.had
         local gain = Carry.load(rec) - c.load
         local made = nil

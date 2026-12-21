@@ -137,7 +137,8 @@ local function square(x, y, z)
         end,
         getWorldObjects = function()
             local list = squareItems[k] or {}
-            return H.java("ArrayList", { size = function() return #list end, get = function(_, i) return list[i + 1] end })
+            return H.java("ArrayList", { size = function() return #list end, get = function(_, i) return list[i + 1] end,
+                contains = function(_, o) for _, x in ipairs(list) do if x == o then return true end end return false end })
         end,
         transmitRemoveItemFromSquare = function(_, o)
             bump("transmitRemoveItemFromSquare")
@@ -150,7 +151,7 @@ local function square(x, y, z)
             local wio
             wio = H.java("IsoWorldInventoryObject", {
                 getItem = function() return item end,
-                getSquare = function() for _, o in ipairs(squareItems[k] or {}) do if o == wio then return sq end end return nil end,
+                getSquare = function() return sq end, -- (as in the game: it still names its square after it is picked up)
                 removeFromWorld = function() bump("wioRemoveFromWorld") end,
                 removeFromSquare = function() bump("wioRemoveFromSquare") end,
             })
@@ -13645,7 +13646,7 @@ local function section66()
     C.step(body, rec, stt, t0 + C.TAKE_MS - 1)
     H.expect(C.count(rec, "Base.Hammer") == 0, "not before the game's pick-up time is up")
     C.step(body, rec, stt, t0 + C.TAKE_MS)
-    H.expect(stt.fetch == nil and stt.fetchLast.ok == true and C.count(rec, "Base.Hammer") == 1 and hw:getSquare() == nil, "then it is theirs, and off the floor")
+    H.expect(stt.fetch == nil and stt.fetchLast.ok == true and C.count(rec, "Base.Hammer") == 1 and not C.onFloor(hw) and hw:getSquare() ~= nil, "then it is theirs, and off the floor (though it still names the square it lay on)")
     -- a fright drops the errand; a thing someone else took ends it
     local h2 = hsq:AddWorldInventoryItem(instanceItem("Base.Hammer"), 0.5, 0.5, 0):getWorldItem()
     C.fetch(body, rec, stt, h2)

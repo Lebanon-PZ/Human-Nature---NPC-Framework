@@ -297,12 +297,21 @@ local function tenths(v)
 end
 Carry.tenths = tenths
 
+-- Is this thing still lying on the floor? (v0.2.5: asked of the square's own list. A
+-- world item that has been picked up still answers getSquare() with the square it
+-- lay on: Joe's first Carry test said "STILL on the floor" about a hammer that was
+-- already in her pockets.)
+function Carry.onFloor(wio)
+    local sq = wio:getSquare()
+    return sq ~= nil and sq:getWorldObjects():contains(wio) == true
+end
+
 -- Take a thing off the floor (wio = its IsoWorldInventoryObject), as the game's own
 -- pick-up does. Returns the entry and where it went, or nil and why not.
 function Carry.take(body, rec, st, wio)
     local item = wio:getItem()
     local sq = wio:getSquare()
-    if item == nil or sq == nil then return nil, "it is gone" end
+    if item == nil or not Carry.onFloor(wio) then return nil, "it is gone" end
     local e = Carry.read(item)
     if not Carry.fits(rec, e) then return nil, "it is too much to carry" end
     sq:transmitRemoveItemFromSquare(wio)
@@ -380,7 +389,7 @@ end
 -- Send them to take this thing. Returns true, or false and why not.
 function Carry.fetch(body, rec, st, wio)
     local sq = wio:getSquare()
-    if sq == nil or wio:getItem() == nil then return false, "it is gone" end
+    if wio:getItem() == nil or not Carry.onFloor(wio) then return false, "it is gone" end
     st.fetchLast = nil
     st.fetch = { wio = wio, x = sq:getX(), y = sq:getY(), z = sq:getZ(), name = wio:getItem():getDisplayName() }
     Walk.go(body, rec, st, st.fetch.x, st.fetch.y, st.fetch.z, nil, nil, "fetch")
@@ -401,7 +410,7 @@ function Carry.step(body, rec, st, now)
         endFetch(st, false, "a fright came first")
         return
     end
-    if f.wio:getSquare() == nil then
+    if not Carry.onFloor(f.wio) then
         endFetch(st, false, "it is gone")
         return
     end
