@@ -3130,3 +3130,29 @@ The `or` sets the deadline only the first time. Later passes keep the one alread
 **Room for traits.** `Goals.choreHook` is an empty slot, like `Flee.safeHook`. Later a careless trait can return `false` for curtains, and a paranoid one can add more. Today it costs one compare.
 
 **Try it.** At night, press "Sleep test" in a house with lights on in several rooms. They should turn off the bedroom's things and the nearest few lights, then lie down. By day, only the bedroom.
+
+## 124. Standing survivors block you (v0.1.119)
+
+**Why you could walk through them.** From the game files: the game keeps characters apart by having each one step *itself* away from whoever is too close, and a player who is moving is never the one who steps. So when you walk into anyone, they give way. A zombie standing still gets pushed aside, and our survivors are zombie bodies. When they walk, their own movement holds them in place, which is why that felt solid.
+
+**Your call.** "Both, depends on the NPC and how they feel about you. That's later. For now, just block like a wall."
+
+**How it works.** A new small file, `HN_Block.lua`. Every frame it remembers where you were. If your next step takes you closer than 0.6 tiles to a standing survivor, it undoes that step on the axis that took you in, so you slide along them like along a wall. Stepping away is never stopped.
+
+```lua
+if HN.dist2(x, pv.y, bx, by) >= r2 then
+    y = pv.y -- slide along x
+elseif HN.dist2(pv.x, y, bx, by) >= r2 then
+    x = pv.x -- slide along y
+else
+    x, y = pv.x, pv.y
+end
+```
+
+**Why it never pushes you into a wall.** It only ever puts you back where you already were, or halfway there. That spot was fine a frame ago.
+
+**Per frame, but cheap.** This one has to run every frame to feel solid; it's the first thing in the mod that does. To keep it tiny, every half second it notes which survivors are within 3 tiles of you. Each frame it only does a little math over that short list, which is usually empty.
+
+**Room for later.** `Block.hook` is empty for now. Later, a survivor who likes you can answer "let them by", and one who doesn't can keep blocking.
+
+**Try it.** Walk straight into a survivor who's standing still: you stop. Walk at them at an angle: you slide past. Give them an order and walk into them while they walk: the game's own pushing, as before.

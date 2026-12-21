@@ -601,6 +601,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Places"] = nil -- (v0.1.106: goals and the places they find)
     package.loaded["HumanNature/HN_Goals"] = nil
     package.loaded["HumanNature/HN_Paper"] = nil -- (v0.1.107: life on paper)
+    package.loaded["HumanNature/HN_Block"] = nil -- (v0.1.119: standing survivors block you)
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     fire("OnInitGlobalModData", false)
@@ -11773,6 +11774,92 @@ local function section56()
 end
 local ok56, err56 = pcall(section56)
 H.expect(ok56, "section 56 ran to the end (" .. tostring(err56) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 57. A standing survivor blocks you like a wall (v0.1.119, Joe: "they have no
+-- collision when not moving" ... "for now, just block like a wall").
+---------------------------------------------------------------------------
+;(function()
+local function section57()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(9520.5, 9520.5)
+    HN = startSession()
+    local B = HN.Block
+    H.expect(B ~= nil and B.bodies ~= nil, "the blocking module is loaded and knows the bodies")
+    if B == nil then return end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 9500, 9500, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    st(body).x, st(body).y = 9500.5, 9500.5
+    rec.goalX = nil
+    -- you, walking (a separate stand-in for the player, moved by hand)
+    local me = { x = 9498.5, y = 9500.5, veh = nil }
+    local P = H.java("IsoPlayer", {
+        getX = function() return me.x end, getY = function() return me.y end, getZ = function() return 0 end,
+        setX = function(_, v) me.x = v end, setY = function(_, v) me.y = v end,
+        getVehicle = function() return me.veh end, getPlayerNum = function() return 0 end,
+    })
+    local function step(x, y)
+        me.x, me.y = x, y
+        B.onPlayerUpdate(P)
+        return me.x, me.y
+    end
+    B.reset()
+    step(9498.5, 9500.5)
+    local x1 = step(9499.6, 9500.5)
+    H.expect(math.abs(x1 - 9499.6) < 0.001, "walking up to them is fine")
+    local x2, y2 = step(9500.1, 9500.5)
+    H.expect(math.abs(x2 - 9499.6) < 0.001 and math.abs(y2 - 9500.5) < 0.001, "walking straight into them: you stop, as at a wall")
+    step(9499.6, 9499.9)
+    local x3, y3 = step(9500.0, 9500.3)
+    H.expect(math.abs(x3 - 9500.0) < 0.001 and math.abs(y3 - 9499.9) < 0.001, "walking in at an angle: you slide along them")
+    -- already too close (they walked up to you): stepping away is never stopped
+    B.reset()
+    step(9500.5, 9500.2)
+    local x4, y4 = step(9500.5, 9500.0)
+    H.expect(math.abs(y4 - 9500.0) < 0.001, "stepping away is never stopped")
+    -- a walking survivor is left to the game
+    B.reset()
+    step(9499.6, 9500.5)
+    rec.goalX, rec.goalY, rec.goalZ = 9510, 9500, 0
+    local x5 = step(9500.1, 9500.5)
+    H.expect(math.abs(x5 - 9500.1) < 0.001, "a survivor who is walking: not blocked here (the game keeps you apart)")
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    -- later, how they feel about you: the hook can let you by
+    B.reset()
+    step(9499.6, 9500.5)
+    B.hook = function(r, s2, p) return false end
+    local x6 = step(9500.1, 9500.5)
+    B.hook = nil
+    H.expect(math.abs(x6 - 9500.1) < 0.001, "the hook (how they feel about you, later) can let you by")
+    -- in a car: nothing
+    B.reset()
+    me.veh = {}
+    step(9499.6, 9500.5)
+    local x7 = step(9500.1, 9500.5)
+    me.veh = nil
+    H.expect(math.abs(x7 - 9500.1) < 0.001, "in a car: not this rule's business")
+    -- a survivor out of range is not checked each frame: the near list fills every REFRESH frames
+    B.reset()
+    st(body).x, st(body).y = 9520.5, 9500.5
+    step(9499.6, 9500.5)
+    st(body).x, st(body).y = 9500.5, 9500.5
+    local x8 = step(9500.1, 9500.5)
+    H.expect(math.abs(x8 - 9500.1) < 0.001, "(a body that comes near is only checked from the next look round, every half second)")
+    for _ = 1, B.REFRESH do step(9499.6, 9500.5) end
+    local x9 = step(9500.1, 9500.5)
+    H.expect(math.abs(x9 - 9499.6) < 0.001, "and blocks you from then on")
+    H.expect(not H.logged("block.update failed") and not H.logged("block.hook failed"), "nothing failed")
+    HN.removeAll()
+end
+local ok57, err57 = pcall(section57)
+H.expect(ok57, "section 57 ran to the end (" .. tostring(err57) .. ")")
 end)()
 
 H.done()
