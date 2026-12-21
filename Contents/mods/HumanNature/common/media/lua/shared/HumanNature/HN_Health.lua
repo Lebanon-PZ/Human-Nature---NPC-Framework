@@ -1,4 +1,5 @@
--- Human Nature: health and body parts (v0.1.127, health-plan.md stage 1).
+-- Human Nature: health and body parts (v0.1.127, health-plan.md stage 1; v0.1.131
+-- stage 2: wounds over time).
 --
 -- Joe (2026-12-21): "lets do health, and body parts now". Survivors get the player's
 -- 17 body parts and the player's overall health, so that later they can be hurt part
@@ -15,31 +16,54 @@
 --    arm part (hands to upper arms), or half the time a random leg part (thighs to
 --    feet). Then a 1 in (4 + Nimble) chance of an injury: if that part is scratched
 --    already it gets a deep wound, otherwise a scratch. Clothing on the part can stop
---    it (gear comes later, so not yet). Scratch (BodyPart.setScratched): heals in 7 to
---    15 game hours, Fast Healer 4 to 10, Slow Healer 15 to 25. Deep wound
+--    it (gear comes later, so not yet). Scratch (BodyPart.setScratched): a wound time
+--    of 7 to 15, Fast Healer 4 to 10, Slow Healer 15 to 25. Deep wound
 --    (generateDeepWound): 15 to 20, 11 to 15, 20 to 32. Both x the world's Injury
---    Severity (low x0.5, normal x1, high x1.5).
---  * A wound takes part health over time while open (BodyPart.DamageUpdate), not at
---    once. That is stage 2: today a fresh scratch leaves health at 100, as it does for
---    a player in the first moment.
+--    Severity (low x0.5, normal x1, high x1.5). A deep wound also bleeds
+--    (generateBleeding: 0.7 to 1 x its time, plus 0.3 to 0.6 x a scratch's, x Injury
+--    Severity, x the part's bleeding weight).
+--
+-- Stage 2 (v0.1.131), wounds over time (BodyPart.DamageUpdate, BodyDamage.Update):
+--  * The game's clock for wounds is NOT game hours (v0.1.127 had that wrong). Each
+--    frame every number moves by a rate x GameTime.getMultiplier(), which is about 48
+--    a real second at normal speed, whatever the day length. In game time that is
+--    2 x the day length in real minutes per game minute (Health.units): with 1-hour
+--    days, 120 a game minute.
+--  * While open, each wound takes part health per unit: scratch 0.9375, cut 1.875,
+--    deep wound 3.125, bite 2.1875, burn 3.75, fracture 3.125, all x 0.0057142857
+--    (x5 on the neck). (Bandages, stitches and splints change these: treatment, later.)
+--  * Each wound's time goes down per unit: scratch 0.00001, cut 0.000001, deep wound
+--    0.000002, bite 0.000005, burn 0.000005, fracture 0.000005, bleeding 0.00002. At 0
+--    it has healed; a healed scratch or cut stops its bleeding.
+--  * Bleeding takes overall health: 0.2857143 x 0.0057142857 x (its time / 10) per
+--    unit, spread over all 17 parts (BodyDamage.ReduceGeneralHealth: each part loses
+--    the share / 17 / its damage weight).
+--  * Healing back (BodyDamage.Update, AddGeneralHealth): per unit 0.002, shared by the
+--    parts under 100. Hungry or thirsty at level 2: 0.0013; at 3: 0.0008; at 4: none.
+--    Asleep: 0.02 (none if starving or parched).
+--  * Worked out from time gone by, in steps of a game minute, when asked and once a
+--    game minute for the hurt (riding on the needs' minute walk). Pain and dying come next.
 --
 -- Where it lives: on the survivor's saved record (rec.hp), not on the body, which is
 -- thrown away when you leave and doesn't exist far away. Only hurt parts are written
 -- down: rec.hp[i] = { h = part health (nil = 100), sc = scratch, dw = deep wound, ... },
--- each wound { at = the game minute it happened, t = game hours to heal, c = what did
+-- each wound { at = the game minute it happened, t = the game's wound time left, c = what did
 -- it ("fall"; v0.1.128, after reading A-Life: so later they can say how they got hurt,
 -- and remember who did it) }. A survivor
 -- with nothing wrong has no rec.hp at all. All 17 parts can always be asked about.
 --
--- Call rate: nothing on a timer, nothing per frame. A hurt (a trip): a few table
--- writes. Asking for overall health: 17 multiplications. Describing: one pass over the
--- few hurt parts. Only when someone is hurt or something asks (the test window, the
--- console).
+-- Call rate: nothing per frame. A hurt (a trip): a few table writes. Asking for
+-- overall health: 17 multiplications. (v0.1.131) Once a game minute, survivors with
+-- something wrong (rec.hp) are moved on by one step each: a pass over their few hurt
+-- parts. Nobody hurt: one loop over the records that finds no rec.hp. Far away, the
+-- same: the record is all there is. A long gap (a reload after days) is done in at
+-- most Health.MAX_STEPS steps.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
 local Traits = require "HumanNature/HN_Traits"
 local Skills = require "HumanNature/HN_Skills"
+local Needs = require "HumanNature/HN_Needs"
 
 local Health = {}
 HN.Health = Health
@@ -78,11 +102,22 @@ Health.ARMS = { 1, 6 }   -- a trip hurts a random arm part (hands to upper arms)
 Health.LEGS = { 12, 17 } -- ... or, half the time, a random leg part (thighs to feet)
 Health.TRIP_N = 4        -- 1 in (this + Nimble): a trip injures
 Health.SEVERITY = { 0.5, 1.0, 1.5 } -- SandboxVars.InjurySeverity 1 to 3
--- game hours to heal: { plain, Fast Healer, Slow Healer }, each a { from, to }
+-- the game's wound time: { plain, Fast Healer, Slow Healer }, each a { from, to }
 Health.HEAL = {
     sc = { { 7, 15 }, { 4, 10 }, { 15, 25 } },
     dw = { { 15, 20 }, { 11, 15 }, { 20, 32 } },
 }
+
+-- (v0.1.131) over time, per unit of the game's wound clock (see the header)
+Health.SCALER = 0.0057142857
+Health.NECK = 10          -- the part whose damage is x5
+Health.HURT = { sc = 0.9375, cu = 1.875, dw = 3.125, bi = 2.1875, bu = 3.75, fr = 3.125 }
+Health.MEND = { sc = 0.00001, cu = 0.000001, dw = 0.000002, bi = 0.000005, bu = 0.000005, fr = 0.000005, bl = 0.00002 }
+Health.BLEED = 0.2857143
+Health.REGEN = { 0.002, 0.0013, 0.0008, 0 } -- by the worst of hunger and thirst: under 2, 2, 3, 4
+Health.REGEN_ASLEEP = 0.02
+Health.STEP_MIN = 1       -- game minutes a step
+Health.MAX_STEPS = 600    -- a longer gap is done in this many bigger steps
 
 local EMPTY = {}         -- what a part with nothing wrong reads as (never written to)
 
@@ -93,6 +128,13 @@ local function rollFloat(from, to, r)
 end
 
 function Health.now() return getGameTime():getWorldAgeHours() * 60 end
+
+-- Units of the game's wound clock per game minute: 2 x real minutes per game day.
+function Health.units()
+    local mpd = getGameTime():getMinutesPerDay()
+    if type(mpd) ~= "number" or mpd <= 0 then mpd = 60 end
+    return 2 * mpd
+end
 
 function Health.severity()
     local v = SandboxVars and SandboxVars.InjurySeverity
@@ -159,7 +201,7 @@ end
 
 function Health.has(rec, i, kind) return Health.part(rec, i)[kind] ~= nil end
 
--- Game hours a new wound of this kind takes to heal, for this person (see the header).
+-- The game's wound time for a new wound of this kind, for this person (see the header).
 function Health.healHours(rec, kind, r)
     local h = Health.HEAL[kind]
     local range = h[1]
@@ -168,13 +210,119 @@ function Health.healHours(rec, kind, r)
     return rollFloat(range[1], range[2], r) * Health.severity()
 end
 
+-- (v0.1.131) How long a part bleeds, from its wounds now (BodyPart.generateBleeding).
+function Health.bleedTime(rec, i, r)
+    local p = Health.part(rec, i)
+    local t = 0
+    if p.sc ~= nil then t = t + rollFloat(p.sc.t * 0.3, p.sc.t * 0.6, r) end
+    if p.cu ~= nil then t = t + rollFloat(p.cu.t * 0.7, p.cu.t, r) end
+    if p.bu ~= nil then t = t + rollFloat(p.bu.t * 0.3, p.bu.t * 0.6, r) end
+    if p.dw ~= nil then t = t + rollFloat(p.dw.t * 0.7, p.dw.t, r) end
+    if p.bi ~= nil then t = t + rollFloat(7.5, 15, r) end
+    return t * Health.severity() * Health.PARTS[i].bleed
+end
+
 -- A new wound on part i (kind = "sc", "dw", ...): now = game minute; cause = what did
 -- it, in words that follow "from" ("a fall", "being knocked down by you"), or nil.
+-- (v0.1.131) Time is moved on to now first, so the wound starts now; a deep wound
+-- bleeds, as in the game.
 function Health.wound(rec, i, kind, now, r, cause)
+    now = now or Health.now()
+    Health.advance(rec, now)
     local p = writable(rec, i)
-    p[kind] = { at = math.floor(now or Health.now()), t = HN.round(Health.healHours(rec, kind, r) * 10) / 10, c = cause }
+    p[kind] = { at = math.floor(now), t = HN.round(Health.healHours(rec, kind, r) * 10) / 10, c = cause }
+    if kind == "dw" then
+        p.bl = { at = math.floor(now), t = HN.round(Health.bleedTime(rec, i, r) * 10) / 10, c = cause }
+    end
+    if rec.hpAt == nil then rec.hpAt = now end
     return p[kind]
 end
+
+-- (v0.1.131) How fast this person heals back now, per unit (see the header).
+function Health.regenRate(rec)
+    local worst = math.max(Needs.level(rec, "hunger"), Needs.level(rec, "thirst"))
+    if Needs.asleep(rec) then
+        if worst >= 4 then return 0 end
+        return Health.REGEN_ASLEEP
+    end
+    if worst >= 4 then return Health.REGEN[4] end
+    if worst >= 3 then return Health.REGEN[3] end
+    if worst >= 2 then return Health.REGEN[2] end
+    return Health.REGEN[1]
+end
+
+local function scaler(i)
+    if i == Health.NECK then return Health.SCALER * 5 end
+    return Health.SCALER
+end
+
+-- One step of u units (see the header).
+local function step(rec, u)
+    local hp = rec.hp
+    local regen = Health.regenRate(rec) * u
+    local hurt, bleedLoss = 0, 0
+    for i = 1, Health.N do
+        local p = hp[i]
+        if p ~= nil then
+            if p.h ~= nil and p.h < 100 then hurt = hurt + 1 end
+            if p.bl ~= nil then bleedLoss = bleedLoss + Health.BLEED * scaler(i) * (p.bl.t / 10) * u end
+        end
+    end
+    local share = 0
+    if hurt > 0 then share = regen / hurt end
+    for i = 1, Health.N do
+        local p = hp[i]
+        if p == nil and bleedLoss > 0 then p = writable(rec, i) end
+        if p ~= nil then
+            local h = p.h or 100
+            local wasHurt = h < 100
+            for kind, rate in pairs(Health.HURT) do
+                if p[kind] ~= nil then h = h - rate * scaler(i) * u end
+            end
+            if bleedLoss > 0 then h = h - bleedLoss / Health.N / Health.PARTS[i].dmg end
+            if wasHurt then h = h + share end
+            for kind, rate in pairs(Health.MEND) do
+                local w = p[kind]
+                if w ~= nil then
+                    w.t = w.t - rate * u
+                    if w.t <= 0 then
+                        p[kind] = nil
+                        if kind == "sc" or kind == "cu" then p.bl = nil end
+                    end
+                end
+            end
+            if h >= 100 then p.h = nil elseif h <= 0 then p.h = 0 else p.h = h end
+            tidy(rec, i)
+            if rec.hp == nil then return end
+        end
+    end
+end
+
+-- (v0.1.131) Move their health on to game minute now (see the header).
+function Health.advance(rec, now)
+    if rec.hp == nil then
+        rec.hpAt = nil
+        return
+    end
+    now = now or Health.now()
+    local last = rec.hpAt
+    rec.hpAt = now
+    if last == nil or now <= last then return end
+    local minutes = now - last
+    local steps = math.ceil(minutes / Health.STEP_MIN)
+    if steps > Health.MAX_STEPS then steps = Health.MAX_STEPS end
+    local u = minutes * Health.units() / steps
+    for _ = 1, steps do
+        if rec.hp == nil then break end
+        step(rec, u)
+    end
+    if rec.hp == nil then rec.hpAt = nil end
+end
+
+-- (v0.1.131) Once a game minute, for everyone with something wrong: riding on the
+-- needs' own once-a-game-minute walk over the survivors (Needs.minuteHook), so no
+-- extra clock read and no extra walk.
+Needs.minuteHook = function(rec, now) Health.advance(rec, now) end
 
 -- A running trip (the game's fallenOnKnees, see the header). Returns the part hurt
 -- and the wound, or nil if they got away with it.
@@ -194,14 +342,16 @@ function Health.fall(rec, now, r, cause)
     return i, kind
 end
 
--- Game hours until a wound heals (0 if its time is up; stage 2 makes it heal then).
-local function hoursLeft(w, now)
-    local left = w.t - (now - w.at) / 60
+-- (v0.1.131) Game hours until a wound heals, at today's rate (no bandage).
+local function hoursLeft(w, kind)
+    local rate = Health.MEND[kind]
+    if rate == nil then return nil end
+    local left = w.t / (rate * Health.units() * 60)
     if left < 0 then left = 0 end
     return left
 end
 
--- One part in words: "left forearm 100: scratch from a fall (heals in 11 h)".
+-- One part in words: "left forearm 81: scratch from a fall (heals in about 139 h)".
 function Health.partText(rec, i, now)
     now = now or Health.now()
     local p = Health.part(rec, i)
@@ -211,7 +361,13 @@ function Health.partText(rec, i, now)
         if w ~= nil then
             local b = Health.WOUNDS[k][2]
             if type(w) == "table" and w.c ~= nil then b = b .. " from " .. w.c end
-            if type(w) == "table" and w.t ~= nil then b = b .. " (heals in " .. HN.round(hoursLeft(w, now)) .. " h)" end
+            local kind = Health.WOUNDS[k][1]
+            local left = type(w) == "table" and w.t ~= nil and hoursLeft(w, kind) or nil
+            if left ~= nil then
+                local verb = "heals"
+                if kind == "bl" then verb = "stops" end
+                b = b .. " (" .. verb .. " in about " .. HN.round(left) .. " h)"
+            end
             bits[#bits + 1] = b
         end
     end
@@ -220,9 +376,11 @@ function Health.partText(rec, i, now)
     return text
 end
 
--- One line: "Health 100" or "Health 98; left forearm: scratch (heals in 11 h)".
+-- One line: "Health 100" or "Health 98; left forearm 90: scratch (heals in about 139 h)".
+-- (v0.1.131) Moves their health on to now first.
 function Health.describe(rec, now)
     now = now or Health.now()
+    Health.advance(rec, now)
     local text = "Health " .. HN.round(Health.overall(rec))
     if rec.hp == nil then return text .. ", no injuries" end
     local hurt = {}
@@ -235,6 +393,7 @@ end
 -- All 17 parts, one line each (for the console).
 function Health.list(rec, now)
     now = now or Health.now()
+    Health.advance(rec, now)
     local out = {}
     for i = 1, Health.N do out[i] = Health.partText(rec, i, now) end
     return out

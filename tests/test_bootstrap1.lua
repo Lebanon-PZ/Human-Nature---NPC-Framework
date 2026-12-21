@@ -523,6 +523,7 @@ ImmutableColor = { new = function() return "color" end }
 gameSpeed, zInactive = 1, false -- fast-forward multiplier; zombies in their inactive time of day
 worldHours = 7.5 -- the world clock, in game hours (v0.1.68: needs read it)
 function getGameTime() return H.java("GameTime", { getWorldAgeHours = function() bump("worldAge"); return worldHours end,
+    getMinutesPerDay = function() return minutesPerDay or 60 end, -- (v0.1.131: the wound clock)
     getTrueMultiplier = function() bump("gameSpeed"); return gameSpeed end,
     getTimeOfDay = function() return timeOfDay or (worldHours - math.floor(worldHours / 24) * 24) end, -- (v0.1.107)
     isZombieInactivityPhase = function() return zInactive end }) end
@@ -12408,10 +12409,13 @@ local function section59()
     local w = { id = "h6" }
     Hl.wound(w, 4, "sc", 0, lo)
     Hl.setPartHealth(w, 4, 90)
-    H.expect(Hl.describe(w, 60) == "Health 98; right forearm 90: scratch (heals in 6 h)", "in words: " .. Hl.describe(w, 60))
+    -- (v0.1.131) an hour later (7200 units at 1-hour days): the scratch took 38.6, healing
+    -- back gave 14.4 (only this part is hurt): 90 -> 66; overall 100 - 34 x 0.2 = 93; its
+    -- time 7 -> 6.93, about 96 game hours left at 0.00001 a unit
+    H.expect(Hl.describe(w, 60) == "Health 93; right forearm 66: scratch (heals in about 96 h)", "in words: " .. Hl.describe(w, 60))
     H.expect(Hl.describe({ id = "h7" }) == "Health 100, no injuries", "unhurt, in words")
     local rows = Hl.list(w, 60)
-    H.expect(#rows == 17 and rows[1] == "left hand 100" and rows[4] == "right forearm 90: scratch (heals in 6 h)", "all 17 parts, one line each")
+    H.expect(#rows == 17 and rows[1] == "left hand 100" and rows[4] == "right forearm 66: scratch (heals in about 96 h)", "all 17 parts, one line each")
 
     -- a survivor: tripped, hurt, saved and loaded
     local rec = { id = HN.Store.newId() }
@@ -12499,7 +12503,9 @@ local function section59()
     H.expect(about ~= nil and about[#about] == before, "the test window shows their health (" .. tostring(about and about[#about]) .. ")")
     H.clear()
     HN.body()
-    H.expect(H.logged("body of " .. who .. ": Health 88") and H.logged("  head 80") and H.logged("  left thigh 100: deep wound from being knocked down by you %(heals in %d+ h%), scratch from a fall %(heals in"), "the console lists all 17 parts")
+    H.expect(H.logged("body of " .. who .. ": Health %d+") and H.logged("  head %d+")
+        and H.logged("  left thigh %d+: deep wound from being knocked down by you %(heals in about %d+ h%), scratch from a fall %(heals in about %d+ h%), bleeding from being knocked down by you %(stops in about %d+ h%)"),
+        "the console lists all 17 parts")
     H.clear()
     HN.healthTest()
     H.expect(H.logged("HEALTH TEST: 8 of 8 OK"), "the health self-test passes")
@@ -12600,6 +12606,125 @@ local function section60()
 end
 local ok60, err60 = pcall(section60)
 H.expect(ok60, "section 60 ran to the end (" .. tostring(err60) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 61. Wounds over time (v0.1.131, health-plan.md stage 2): the game's own wound clock,
+-- damage, bleeding, healing back, worked out from time gone by.
+---------------------------------------------------------------------------
+;(function()
+local function section61()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(9920.5, 9920.5)
+    HN = startSession()
+    local Hl, Nd = HN.Health, HN.Needs
+    local lo = function() return 0 end
+    local function near(a, b, tol) return math.abs(a - b) <= (tol or 0.01) end
+    -- the clock: 2 x real minutes per game day, per game minute
+    H.expect(Hl.units() == 120, "the wound clock: 120 units a game minute with 1-hour days")
+    minutesPerDay = 120
+    H.expect(Hl.units() == 240, "and 240 with 2-hour days (the same real time)")
+    minutesPerDay = nil
+    -- healing back, with nothing open: 0.002 a unit, shared by the hurt parts
+    local c = { id = "s61a" }
+    Hl.setPartHealth(c, 1, 50)
+    c.hpAt = 0
+    Hl.advance(c, 60)
+    H.expect(near(Hl.partHealth(c, 1), 64.4), "a hurt hand with no wound heals back 14.4 in a game hour (" .. Hl.partHealth(c, 1) .. ")")
+    local d = { id = "s61b" }
+    Hl.setPartHealth(d, 1, 50); Hl.setPartHealth(d, 2, 50)
+    d.hpAt = 0
+    Hl.advance(d, 60)
+    H.expect(near(Hl.partHealth(d, 1), 57.2) and near(Hl.partHealth(d, 2), 57.2), "two hurt parts share it: 7.2 each")
+    local e = { id = "s61c" }
+    Hl.setPartHealth(e, 1, 99)
+    e.hpAt = 0
+    Hl.advance(e, 60)
+    H.expect(e.hp == nil and e.hpAt == nil and Hl.overall(e) == 100, "healed to 100: nothing written down any more")
+    -- hunger, thirst and sleep change it
+    local realLevel, realAsleep = Nd.level, Nd.asleep
+    local lv, asleep = 0, false
+    Nd.level = function(r, kind) if kind == "hunger" then return lv end return 0 end
+    Nd.asleep = function() return asleep end
+    local function healed(level, sleeping)
+        lv, asleep = level, sleeping
+        local r = { id = "s61d" }
+        Hl.setPartHealth(r, 1, 50)
+        r.hpAt = 0
+        Hl.advance(r, 60)
+        return Hl.partHealth(r, 1) - 50
+    end
+    local h2, h3, h4, hs, hsStarving = healed(2, false), healed(3, false), healed(4, false), healed(0, true), healed(4, true)
+    Nd.level, Nd.asleep = realLevel, realAsleep
+    H.expect(near(h2, 9.36) and near(h3, 5.76) and h4 == 0, "hungry: slower (level 2: 9.36, 3: 5.76, 4: none) (" .. h2 .. ", " .. h3 .. ", " .. h4 .. ")")
+    H.expect(hs == 50 and hsStarving == 0, "asleep: ten times faster (to 100 here); starving: none (" .. hs .. ", " .. hsStarving .. ")")
+    -- the neck takes five times the damage
+    local n1, n2 = { id = "s61e" }, { id = "s61f" }
+    Hl.wound(n1, 10, "sc", 0, lo); Hl.wound(n2, 9, "sc", 0, lo)
+    Hl.advance(n1, 10); Hl.advance(n2, 10)
+    local lostNeck, lostHead = 100 - Hl.partHealth(n1, 10), 100 - Hl.partHealth(n2, 9)
+    -- (damage 0.9375 x 0.0057142857 a unit, 1200 units; healing back 0.24 a minute from
+    -- the second minute on, once the part is hurt)
+    H.expect(near(lostNeck, 0.9375 * 0.0057142857 * 5 * 1200 - 0.24 * 9, 0.01) and near(lostHead, 0.9375 * 0.0057142857 * 1200 - 0.24 * 9, 0.01),
+        "a scratch on the neck: 5 x the damage (" .. lostNeck .. " against " .. lostHead .. " on the head, in 10 game minutes)")
+    -- a deep wound bleeds; bleeding takes health from every part
+    local b = { id = "s61g" }
+    Hl.wound(b, 3, "dw", 0, lo, "a test")
+    H.expect(b.hp[3].dw.t == 15 and b.hp[3].bl ~= nil and near(b.hp[3].bl.t, 10.5 * 0.3, 0.06) and b.hp[3].bl.c == "a test",
+        "a deep wound bleeds: 0.7 x its time, x the forearm's bleeding weight 0.3 (" .. tostring(b.hp[3].bl and b.hp[3].bl.t) .. ")")
+    Hl.advance(b, 10)
+    -- (each part loses its share / 17 / its weight; the heavy ones heal it back as fast)
+    H.expect(Hl.partHealth(b, 1) < 100 and Hl.partHealth(b, 16) < 100 and Hl.partHealth(b, 2) < 100,
+        "bleeding takes from parts all over the body, not only the wounded one")
+    local hand, torso = 100 - Hl.partHealth(b, 1), 100 - Hl.partHealth(b, 7)
+    H.expect(hand > torso, "spread by weight: a hand loses more than the torso (" .. hand .. ", " .. torso .. ")")
+    -- untreated, a deep wound is deadly within the day (bleeding and the open wound)
+    local k = { id = "s61h" }
+    Hl.wound(k, 8, "dw", 0, lo)
+    Hl.advance(k, 6 * 60)
+    H.expect(Hl.overall(k) < 60, "an untreated deep wound: overall health falls fast (" .. HN.round(Hl.overall(k)) .. " after 6 game hours)")
+    -- a scratch heals when its time runs out, and its bleeding stops with it
+    local sct = { id = "s61i" }
+    Hl.wound(sct, 1, "sc", 0, lo)
+    sct.hp[1].bl = { at = 0, t = 50 }
+    sct.hp[1].sc.t = 0.001
+    Hl.advance(sct, 2)
+    H.expect(sct.hp == nil or (sct.hp[1] == nil or (sct.hp[1].sc == nil and sct.hp[1].bl == nil)), "a healed scratch stops its bleeding")
+    -- a new wound starts now: the time before it is worked out first
+    local late = { id = "s61k" }
+    Hl.wound(late, 1, "sc", 0, lo)
+    Hl.wound(late, 2, "sc", 600, lo)
+    Hl.advance(late, 600)
+    H.expect(Hl.partHealth(late, 2) == 100 and Hl.partHealth(late, 1) < 100, "a wound given later hurts only from then on (" .. Hl.partHealth(late, 2) .. ")")
+    -- a long gap (days off, on paper): done in at most MAX_STEPS steps
+    local g = { id = "s61j" }
+    Hl.wound(g, 1, "sc", 0, lo)
+    local t0 = g.hp[1].sc.t
+    local steps = 0
+    local realUnits = Hl.units
+    Hl.units = function() steps = steps + 1; return realUnits() end
+    Hl.advance(g, 10 * 24 * 60)
+    Hl.units = realUnits
+    H.expect(steps == 1 and (g.hp == nil or g.hp[1] == nil or g.hp[1].sc == nil or g.hp[1].sc.t < t0), "ten days at once: worked out in one call, the scratch nearly healed")
+    -- riding on the needs' minute walk: no extra clock read, and it moves them on
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 9922, 9920, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    Hl.wound(rec, 1, "sc", Hl.now(), lo)
+    local h0 = Hl.partHealth(rec, 1)
+    for _ = 1, 5 do
+        worldHours = worldHours + 1 / 60
+        seconds(1.5)
+    end
+    H.expect(Hl.partHealth(rec, 1) < h0 and rec.hpAt ~= nil and rec.hpAt > Hl.now() - 2, "once a game minute, with the needs: the scratch hurts as time goes by")
+    H.expect(not HN.disabled["needs.minuteHook"], "nothing failed")
+    HN.removeAll()
+end
+local ok61, err61 = pcall(section61)
+H.expect(ok61, "section 61 ran to the end (" .. tostring(err61) .. ")")
 end)()
 
 H.done()

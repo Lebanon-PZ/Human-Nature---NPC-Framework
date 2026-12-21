@@ -3415,3 +3415,24 @@ return true
 And a new test now reads the mod's own files and fails if `next(` ever shows up again. The other errors in your console come from other mods (the optimiser and the mod profiler), not from Human Nature.
 
 **Try it.** Stand next to a survivor and listen. Then press "Wind them" and "Frighten" in the test window: the breathing should get heavier.
+
+## 136. Wounds over time, worked out from the clock (v0.1.131)
+
+**What we built.** Health stage 2. Open wounds now hurt as time goes by, bleed, and heal, all by the game's own numbers. Parts heal back faster asleep and slower when hungry or thirsty. An untreated deep wound bleeds a survivor down hard within a game day, as it would you.
+
+**A mistake I found and fixed.** In stage 1 I called the wound times "game hours". They aren't. In the game, each wound's number counts down by a small amount every frame, times the game's speed multiplier. That multiplier is about 48 per real second at normal speed, whatever the day length. Changed into game time, that's 2 x (real minutes per game day) per game minute: 120 with 1-hour days. So the text now says "heals in about 139 h" for a scratch, not "9 h".
+
+**The Lua idea: stepping instead of ticking.** We don't run anything every frame. The record keeps "worked out up to minute M" (`rec.hpAt`). When asked, we take the minutes since then and walk through them in one-minute steps:
+
+```lua
+local steps = math.ceil(minutes / Health.STEP_MIN)
+if steps > Health.MAX_STEPS then steps = Health.MAX_STEPS end
+local u = minutes * Health.units() / steps
+for _ = 1, steps do step(rec, u) end
+```
+
+Why steps and not one big sum? Because things change on the way: a scratch heals, bleeding stops, parts reach 100. Small steps catch those changes. After a long time away, the steps just get bigger, so ten days still cost at most 600 steps.
+
+**Riding along.** Once a game minute, the hunger and thirst code already walks over every survivor. Health hooks onto that walk (`Needs.minuteHook`) instead of starting its own, so there's no extra clock reading and no extra loop. The tests that count clock reads caught my first try, which added a second loop.
+
+**Try it.** Trip a survivor until one gets hurt, then press "Body parts (console)" every few game minutes: the part's health goes down, and the "heals in about" hours go down too.

@@ -316,8 +316,11 @@ function Needs.minute()
         if rec.nd == nil then Needs.ensure(rec, now) end
         local s = state[id]
         if s == nil or now >= s.nextAt then Needs.update(rec, now) end
+        -- (v0.1.131) wounds over time ride on this once-a-game-minute walk (HN_Health)
+        if Needs.minuteHook ~= nil and rec.hp ~= nil then HN.tryOnce("needs.minuteHook", Needs.minuteHook, rec, now) end
     end
 end
+Needs.minuteHook = nil -- fn(rec, now): set by HN_Health
 
 -- Set one need (debug: the test window's buttons). The others keep their values.
 function Needs.set(rec, kind, v, now)
