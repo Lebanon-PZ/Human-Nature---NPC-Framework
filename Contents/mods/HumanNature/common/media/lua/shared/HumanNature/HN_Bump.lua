@@ -67,10 +67,14 @@
 -- the player's own moves.
 -- (v0.1.125, Joe: "they show zombie animations on collision") When you jog into a
 -- survivor the game also bumps their body (its BumpType), and the zombie "bumped" state
--- played a zombie's stagger. Our rules in bumped/ (HN_HumanBumpedL / R, priority 40)
--- play the player's shoulder check there, and hand the state its finish flag; our own
--- shoulder check is dropped while the game's plays (one body read a frame while
--- shouldering), so it is not played twice.
+-- played a zombie's stagger. Our rules in bumped/ play a person's reaction there, and
+-- hand the state its finish flag; our own is dropped while the game's plays (one body
+-- read a frame while shouldered), so it is not played twice.
+-- (v0.1.126, Joe: "they do a weird little half jog away") The one run into used the
+-- runner's bump, a jogging stride. Now they flinch as a player does when hit standing:
+-- Bob_HitReact_01, or Bob_HitReactBehind_01 from behind (HNHit / HNHitBehind in idle
+-- and pathfind, HN_HumanBumped / HN_HumanBumpedBehind in bumped, on the game's
+-- FromBehind). The runner keeps the running bump.
 --
 -- Call rate: every frame (from the mod's one OnTick hook, in HN_Runtime), but it does
 -- next to nothing unless a survivor is walking near a zombie (v0.1.121: the zombies
@@ -105,6 +109,7 @@ Bump.carefulHook = nil  -- (v0.1.122) fn(rec, st, cap) -> the pace to use instea
 Bump.REPEAT_MS = 1500   -- a jog bumps at most this often (a sprint: no wait)
 Bump.CHAIN_MS = 3000    -- bumps closer together than this count up (bumpNbr)
 Bump.SHOULDER_MS = 800  -- a shoulder check lasts this long (game time)
+Bump.HIT_MS = 1200      -- (v0.1.126) being shouldered: the flinch lasts at most this long
 Bump.FALL_MS = 1200     -- the fall itself
 Bump.DOWN_MS = 2000     -- lying there
 Bump.UP_MS = 1600       -- getting up
@@ -112,7 +117,7 @@ Bump.bodies = nil       -- id -> body (set by HN_Runtime)
 Bump.states = nil       -- fn(id) -> walk state (set by HN_Runtime)
 Bump.on = true
 
-local VARS = { "HNBumpL", "HNBumpR", "HNTrip", "HNWall", "HNDownFront", "HNDownBack", "HNUpFront", "HNUpBack" }
+local VARS = { "HNBumpL", "HNBumpR", "HNHit", "HNHitBehind", "HNTrip", "HNWall", "HNDownFront", "HNDownBack", "HNUpFront", "HNUpBack" }
 local busy = {}         -- id -> true while shouldering or down (so OnTick has work)
 local frame = 0
 
@@ -183,6 +188,25 @@ function Bump.shoulder(body, rec, st, side)
     busy[rec.id] = true
 end
 
+-- (v0.1.126) Shouldered by a runner: the player's own flinch when hit, standing
+-- (Bob_HitReact_01, or Bob_HitReactBehind_01 from behind), not the runner's jogging
+-- bump (Joe's test of v0.1.125: "they do a weird little half jog away").
+function Bump.flinch(body, rec, st, behind)
+    if st.down ~= nil then return end
+    st.shoulder = HN.now() + Bump.HIT_MS
+    st.gameBump = nil
+    if behind then setOnly(body, "HNHitBehind") else setOnly(body, "HNHit") end
+    busy[rec.id] = true
+end
+
+-- (v0.1.126) Is (ox, oy) behind them (by facing)?
+function Bump.behind(body, ox, oy)
+    local x, y = body:getX(), body:getY()
+    local fx = body:getDotWithForwardDirection(x + 1, y)
+    local fy = body:getDotWithForwardDirection(x, y + 1)
+    return fx * (ox - x) + fy * (oy - y) < 0
+end
+
 -- Which side of them the other is on (the game's getBumpedType, by facing).
 function Bump.side(body, ox, oy)
     local x, y = body:getX(), body:getY()
@@ -214,7 +238,7 @@ end
 -- Someone ran into this survivor (who = a few words): shouldered aside.
 function Bump.hit(body, rec, st, ox, oy, who)
     if st.down ~= nil or (st.shoulder ~= nil and HN.now() < st.shoulder) then return end
-    Bump.shoulder(body, rec, st, Bump.side(body, ox, oy))
+    Bump.flinch(body, rec, st, Bump.behind(body, ox, oy))
     HN.log(name(rec) .. " is shouldered by " .. who)
 end
 

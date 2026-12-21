@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.126, HN_Bump.lua): the game's own bump on a survivor's body (you jog into them).
+     Without this the zombie "bumped" state plays a zombie's stagger. This plays the
+     player's flinch when hit standing (Bob_HitReact_01) and hands the state its finish flag at the
+     end, as the game's own rule does. Priority 40 puts it above the game's rules.) -->
+<animNode>
+	<m_Name>HN_HumanBumped</m_Name>
+	<m_AnimName>Bob_HitReact_01</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.10</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>40</m_ConditionPriority>
+	<m_Conditions x_name="927d6069-f4e7-4fcf-905f-c0860be53286">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="a520eb8d-fd58-464b-8592-d944e21160bd">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>BumpAnimFinished=true</m_ParameterValue>
+	</m_Events>
+</animNode>

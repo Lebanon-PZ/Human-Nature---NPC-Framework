@@ -2719,7 +2719,9 @@ end
 for _, w in ipairs({ { "BumpL", "Bob_Run_BumpL", "HNBumpL" }, { "BumpR", "Bob_Run_BumpR", "HNBumpR" },
         { "Trip", "Bob_RunStumble", "HNTrip" }, { "Wall", "Bob_SprintIntoWall", "HNWall" },
         { "DownFront", "Zombie_Idle_FloorOnFront", "HNDownFront" }, { "DownBack", "Zombie_Idle_FloorOnBack", "HNDownBack" },
-        { "UpFront", "Bob_GetUp_Front", "HNUpFront" }, { "UpBack", "Bob_GetUp_Back", "HNUpBack" } }) do
+        { "UpFront", "Bob_GetUp_Front", "HNUpFront" }, { "UpBack", "Bob_GetUp_Back", "HNUpBack" },
+        -- (v0.1.126) shouldered by a runner: the player's flinch when hit standing
+        { "Hit", "Bob_HitReact_01", "HNHit" }, { "HitBehind", "Bob_HitReactBehind_01", "HNHitBehind" } }) do
     for _, f in ipairs({ "idle/HN_Human" .. w[1] .. ".xml", "pathfind/HN_Human" .. w[1] .. "Walk.xml" }) do
         local h = io.open(AS .. f, "r")
         local t = h and h:read("*a") or ""
@@ -2734,21 +2736,30 @@ for _, w in ipairs({ { "BumpL", "Bob_Run_BumpL", "HNBumpL" }, { "BumpR", "Bob_Ru
     end
 end
 -- (v0.1.125, Joe: "they show zombie animations on collision") the game's own bump on a
--- survivor's body: the player's shoulder check, not the zombie's stagger, and the state's finish flag
-for _, w in ipairs({ { "L", "left", "Bob_Run_BumpL" }, { "R", "right", "Bob_Run_BumpR" } }) do
+-- survivor's body: a person's reaction, not the zombie's stagger, and the state's finish
+-- flag. (v0.1.126, Joe: "a weird little half jog away") the flinch when hit standing,
+-- not the runner's jogging bump; from behind (the game's FromBehind) wins by priority
+for _, w in ipairs({ { "", "Bob_HitReact_01", 40, { "HumanNature" } },
+        { "Behind", "Bob_HitReactBehind_01", 41, { "HumanNature", "FromBehind" } } }) do
     local f = "bumped/HN_HumanBumped" .. w[1] .. ".xml"
     local h = io.open(AS .. f, "r")
     local t = h and h:read("*a") or ""
     if h then h:close() end
     local n = 0
     for _ in string.gmatch(t, "<m_Conditions") do n = n + 1 end
-    H.expect(string.find(t, "<m_AnimName>" .. w[3] .. "</m_AnimName>", 1, true) ~= nil
-        and string.find(t, "<m_ConditionPriority>40</m_ConditionPriority>", 1, true) ~= nil
-        and n == 2 and string.find(t, "<m_Name>HumanNature</m_Name>", 1, true) ~= nil
-        and string.find(t, "<m_Name>BumpType</m_Name>\n\t\t<m_Type>STRING</m_Type>\n\t\t<m_Value>" .. w[2] .. "</m_Value>", 1, true) ~= nil
+    local ok = string.find(t, "<m_AnimName>" .. w[2] .. "</m_AnimName>", 1, true) ~= nil
+        and string.find(t, "<m_ConditionPriority>" .. w[3] .. "</m_ConditionPriority>", 1, true) ~= nil
+        and n == #w[4]
         and string.find(t, "<m_Time>End</m_Time>\n\t\t<m_ParameterValue>BumpAnimFinished=true", 1, true) ~= nil
-        and string.find(t, "<m_EventName>OnFloor", 1, true) == nil,
-        "game-bump rule " .. f .. ": " .. w[3] .. ", priority 40, HumanNature + BumpType " .. w[2] .. ", finishes the state")
+        and string.find(t, "<m_EventName>OnFloor", 1, true) == nil
+        and string.find(t, "Bob_Run_Bump", 1, true) == nil
+    for _, c in ipairs(w[4]) do ok = ok and string.find(t, "<m_Name>" .. c .. "</m_Name>", 1, true) ~= nil end
+    H.expect(ok, "game-bump rule " .. f .. ": " .. w[2] .. ", priority " .. w[3] .. ", " .. table.concat(w[4], " + ") .. ", finishes the state")
+end
+do
+    local h = io.open(AS .. "bumped/HN_HumanBumpedL.xml", "r")
+    if h then h:close() end
+    H.expect(h == nil, "(the v0.1.125 jogging-bump rules are gone)")
 end
 -- climb rules must hand the state its finish flag, and must never fire OnFloor (zombie flop)
 for _, f in ipairs({ "climbfence/HN_HumanClimbFenceStart.xml", "climbfence/HN_HumanClimbFenceEnd.xml",
@@ -11974,8 +11985,9 @@ local function section58()
     ticks(8)
     H.expect(H.logged(wa .. " shoulders past " .. wb) and (st(ba).vars.HNBumpL == true or st(ba).vars.HNBumpR == true),
         "jogging into someone standing: a shoulder check")
-    H.expect(H.logged(wb .. " is shouldered by " .. wa) and (st(bb).vars.HNBumpL == true or st(bb).vars.HNBumpR == true),
-        "and the one standing is shouldered too")
+    H.expect(H.logged(wb .. " is shouldered by " .. wa) and (st(bb).vars.HNHit == true or st(bb).vars.HNHitBehind == true)
+        and st(bb).vars.HNBumpL ~= true and st(bb).vars.HNBumpR ~= true,
+        "and the one standing is shouldered too: a flinch, not the runner's jogging bump")
     H.clear()
     ticks(8)
     H.expect(not H.logged("shoulders past"), "not again straight away (the game's 1.5 s between bumps)")
@@ -12105,17 +12117,30 @@ local function section58()
     -- check (the anim rule above), so our own is dropped and not played twice
     do
         local vb = st(bb).vars
-        H.expect(vb.HNBumpL == true or vb.HNBumpR == true, "(our shoulder check is set)")
+        H.expect(vb.HNHit == true or vb.HNHitBehind == true, "(our flinch is set)")
         st(bb).bumpType = "left"
         ticks(2)
-        H.expect(vb.HNBumpL ~= true and vb.HNBumpR ~= true and sb.shoulder ~= nil,
+        H.expect(vb.HNHit ~= true and vb.HNHitBehind ~= true and sb.shoulder ~= nil,
             "the game bumped them too: our shoulder check is dropped, theirs plays (as a human)")
         st(bb).bumpType = nil
         ticks(2)
-        H.expect(vb.HNBumpL ~= true and vb.HNBumpR ~= true, "and ours does not come back when theirs ends")
-        seconds(Bp.SHOULDER_MS / 1000 + 0.5)
+        H.expect(vb.HNHit ~= true and vb.HNHitBehind ~= true, "and ours does not come back when theirs ends")
+        seconds(Bp.HIT_MS / 1000 + 0.5)
         H.expect(sb.shoulder == nil and sb.gameBump == nil, "the shoulder check is over")
         st(bb).x, st(bb).y = 9603.5, 9600.5
+    end
+    -- (v0.1.126) the flinch faces the right way: from the front, or from behind
+    do
+        local sbb = st(bb)
+        sb.shoulder, sb.down = nil, nil
+        sbb.fwd = { 1, 0 } -- (facing east)
+        Bp.hit(bb, rb, sb, sbb.x + 0.4, sbb.y, "you")
+        H.expect(sbb.vars.HNHit == true and sbb.vars.HNHitBehind ~= true, "shouldered from the front: the flinch")
+        sb.shoulder = nil
+        Bp.hit(bb, rb, sb, sbb.x - 0.4, sbb.y, "you")
+        H.expect(sbb.vars.HNHitBehind == true and sbb.vars.HNHit ~= true, "from behind: the flinch from behind")
+        sb.shoulder, sbb.fwd = nil, nil
+        sbb.vars.HNHitBehind = false
     end
     -- (v0.1.124, Joe: "animation plays but hes still a wall. normally you still slip
     -- past and then fall, like a shoulder check") no wall while the bump plays out

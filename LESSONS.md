@@ -3300,3 +3300,21 @@ Only bodies with the `HumanNature` flag match, so real zombies still stagger as 
 **One more thing.** The mod was also playing its own shoulder check on them. If both played, you'd see it twice, so ours now steps aside whenever the game's bump is already on them.
 
 **Try it.** Jog into a standing survivor. They should twist with a person's shoulder check, not jerk like a shot zombie.
+
+## 131. Picking the right clip (v0.1.126)
+
+**What went wrong.** Your test of v0.1.125: "almost, they do a weird little half jog away".
+
+**Why.** The survivor you ran into played `Bob_Run_BumpL`. That is the *runner's* bump: it is made from a jogging stride, so the legs jog even when the body stands still. It suits you, the one running. It doesn't suit the one standing there.
+
+**The fix: a clip made for standing.** The game already has the move a player makes when hit while standing: `Bob_HitReact_01`, and `Bob_HitReactBehind_01` for a hit from behind. That reads as a person being shouldered: a flinch where they stand, then back to standing. So the one you hit now plays that, and the runner keeps the running bump. No new animation was needed.
+
+**From the front or from behind.** For our own reaction, a little sum on which way they face:
+
+```lua
+return fx * (ox - x) + fy * (oy - y) < 0   -- below zero: you came from behind
+```
+
+For the game's own bump, the game already sets `FromBehind`. Our "behind" rule has priority 41, so it beats the front rule (40) only when that flag is on.
+
+**Try it.** Jog into a survivor from the front, then from behind. You should see a flinch each time, a different one from behind, and no jogging legs.

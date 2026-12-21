@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.126, HN_Bump.lua): shouldered by a runner, they flinch as a player does when hit
+     standing (Bob_HitReact_01), not the runner's jogging bump. Plays while the body has HumanNature
+     and HNHit set (standing state). Condition priority 40 puts it above every other rule of ours.) -->
+<animNode>
+	<m_Name>HN_HumanHit</m_Name>
+	<m_AnimName>Bob_HitReact_01</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.10</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>40</m_ConditionPriority>
+	<m_Conditions x_name="51a2b52f-5972-4a47-96c6-d1a2d7daa227">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="9ec6a54f-2b91-4e4f-992e-c108f74ff914">
+		<m_Name>HNHit</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="173560a1-46fd-4ffa-bf27-6b56207acfad">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNHit=false</m_ParameterValue>
+	</m_Events>
+</animNode>
