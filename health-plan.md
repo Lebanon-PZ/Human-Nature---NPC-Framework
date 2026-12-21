@@ -1,0 +1,54 @@
+# Health and body parts: plan
+
+Joe's call (2026-12-21): "lets do health, and body parts now". Before combat, survivors get the player's health and the player's body parts, so that later they can be hurt part by part, treated, and wear clothes, carry tools and backpacks, and hold weapons. Gear itself comes later; it sits on top of this.
+
+## What the game gives us (read from the 42.23 jar)
+
+- **A player** has a `BodyDamage` object with 17 `BodyPart`s. The game makes it in the character's constructor only for `IsoPlayer`s (and animals).
+- **A zombie body** (which is what our survivors are) gets **no** `BodyDamage`: only the single health number every character has. So the player's part system is not there for us to borrow. We keep our own copy, with the player's rules.
+- **The 17 parts**, in the game's order, with the weights the game gives each (pain, damage, bleeding):
+
+| # | Part | Pain | Damage | Bleeding |
+|---|------|------|--------|----------|
+| 1, 2 | Left and right hand | 0.5 | 0.1 | 0.2 |
+| 3, 4 | Left and right forearm | 0.6 | 0.2 | 0.3 |
+| 5, 6 | Left and right upper arm | 0.6 | 0.3 | 0.4 |
+| 7 | Upper torso | 0.7 | 0.35 | 0.5 |
+| 8 | Lower torso | 0.78 | 0.4 | 0.9 |
+| 9 | Head | 0.8 | 0.6 | 1.0 |
+| 10 | Neck | 0.8 | 0.7 | 1.5 |
+| 11 | Groin | 0.7 | 0.4 | 0.5 |
+| 12, 13 | Left and right thigh | 0.7 | 0.3 | 0.4 |
+| 14, 15 | Left and right shin | 0.6 | 0.2 | 0.3 |
+| 16, 17 | Left and right foot | 0.5 | 0.2 | 0.2 |
+
+- **Overall health** (`BodyDamage.calculateOverallHealth`): each part has its own health, 0 to 100. Overall = 100 minus the sum over parts of (100 - part health) x that part's damage weight, never below 0. So a hurt neck costs seven times what a hurt hand does.
+- **Wounds a part can have**: scratch, cut (laceration), deep wound, bite, burn, fracture, glass or a bullet stuck in it, and bleeding. Each is a time: how long it takes to heal. Bandages, stitches and splints change how fast. There is also pain, infection, and the zombie virus.
+- **How wounds hurt** (`BodyPart.DamageUpdate`): a wound doesn't take health at once. While it is open it takes a little part health every moment: scratch 0.94, cut 1.88, deep wound 3.13, bite 2.19, scaled by game speed. A bandage slows it down. Bleeding also takes overall health directly.
+- **Falls** (`fallenOnKnees`, after a running trip): a 1 in (4 + Nimble) chance of an injury, on a random arm part, or half the time a random leg part. If that part is already scratched, it becomes a deep wound; otherwise it gets a scratch. Clothing on that part can stop it. A scratch heals in 7 to 15 game hours (4 to 10 for Fast Healer, 15 to 25 for Slow Healer); a deep wound in 15 to 20 (11 to 15, 20 to 32). Both are multiplied by the world's Injury Severity setting (low x0.5, high x1.5).
+- **Sprinting into a wall** hurts nothing in vanilla: you only fall and get up.
+
+## The main design choice: where the health lives
+
+**On the survivor's saved record, not on the body.** Each survivor already has a saved record (name, skills, needs, traits). Health goes there as well.
+
+- **Why not on the body:** the body is a zombie that is built when you come near and thrown away when you leave. Anything kept on it is lost. And far away, "on paper", there is no body at all.
+- **The tradeoff:** we can't use the game's own health screen or its own wound code. We copy the rules ourselves, so every rule we want has to be read from the game and written again. In return the health survives saves, distance, and the body being rebuilt, and costs nothing while nothing happens.
+
+**Only hurt parts are written down.** A part with nothing wrong is not stored. A healthy survivor's record carries no health data at all, and a scratched one carries one small entry. All 17 parts are always there to ask about.
+
+**Worked out from time, never ticked.** As with hunger and thirst: a wound keeps "this happened at game minute M, heals in H hours". What it has done by now is worked out from the time gone by, only when something asks: the debug window, a fight, a check. So it is right far away, across saves, and at any game speed, and nothing runs every frame.
+
+## Stages
+
+1. **Parts and overall health (this build).** All 17 parts with the game's weights; per part its health and its wounds; overall health from the game's sum; saved with the survivor. Shown in the test window and the console. Trips hurt as a player's do (scratch, or a deep wound on a scratched part). Call rate: only when someone is hurt or something asks; nothing on a timer.
+2. **Wounds over time.** Open wounds take part health while open (the game's amounts), heal when their time runs out, and deep wounds bleed. Worked out from time gone by, as above. Pain from wounds (the part's pain weight).
+3. **Zombie attacks.** A zombie's hit lands on a part (the game's chances by part), and becomes a scratch, a cut or a bite. Infection with the zombie virus, and dying of it.
+4. **Dying of wounds.** Overall health at 0: the survivor dies, and the body becomes a corpse.
+5. **Treatment.** Survivors bandage, disinfect and stitch themselves and each other, as players do, with what they carry.
+6. **Gear.** Clothes on each part, giving the game's protection (this is the hook stage 1 leaves for falls); then weapons, tools and bags. Gear sits on the parts, so the parts come first.
+
+## Call rates
+
+- Stage 1: on a hurt (a fall), a few table writes. Asking for overall health: 17 multiplications. Nothing per frame, nothing per minute.
+- Later stages keep this: the math runs when someone asks, never on a timer.
