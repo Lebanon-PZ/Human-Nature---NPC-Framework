@@ -273,6 +273,8 @@ Sound.PLAYER, Sound.SURVIVOR, Sound.THING, Sound.ZOMBIE = 1, 2, 3, 4 -- who made
 -- what a sound tells the one who hears it (stage 4). Not the same numbers as "who".
 Sound.WHAT_STEPS, Sound.WHAT_ZOMBIE, Sound.WHAT_PERSON, Sound.WHAT_THING = 1, 2, 3, 4
 Sound.WHAT_FAINT = 5        -- barely heard: something, somewhere over there
+Sound.WHAT_ANIMAL = 6       -- (v0.1.115) a farm animal: a hen, a cow. To the game an animal is a
+                            -- player (IsoAnimal extends IsoPlayer, 42.23), so it is asked first
 Sound.FAINT = 1.5           -- a sound is barely heard up to this many times its clear distance
 Sound.FAINT_CHANCE = 50     -- ... this often, in 100
 Sound.WALL_THIN = 1.2       -- something solid between two spots with no room wall between (an outdoor wall, a tall fence)
@@ -545,7 +547,9 @@ local function listen(x, y, z, radius, volume, source)
         if makingSteps then return end
         who, id, what = Sound.SURVIVOR, making, Sound.WHAT_PERSON
     elseif source ~= nil then
-        if instanceof(source, "IsoPlayer") then
+        if instanceof(source, "IsoAnimal") then
+            who, what = Sound.THING, Sound.WHAT_ANIMAL
+        elseif instanceof(source, "IsoPlayer") then
             who, what = Sound.PLAYER, Sound.WHAT_STEPS
             if radius >= Sound.PERSON_R then what = Sound.WHAT_PERSON end
         elseif instanceof(source, "IsoZombie") then
@@ -937,6 +941,7 @@ function Sound.hear(body, rec, st, now)
         elseif what == Sound.WHAT_ZOMBIE then name = "banging"
         elseif what == Sound.WHAT_PERSON then name = "a person"
         elseif what == Sound.WHAT_FAINT then name = "something faint"
+        elseif what == Sound.WHAT_ANIMAL then name = "an animal"
         elseif nR[best] >= Sound.LOUD then name = "a loud noise" end
         HN.log(Store.fullName(rec) .. " hears " .. name .. howFar(felt, wall, floors) .. how)
     end

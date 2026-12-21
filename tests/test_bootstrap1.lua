@@ -272,7 +272,7 @@ local function makeZombie(x, y, z)
         getX = function() return s.x end, getY = function() return s.y end, getZ = function() return s.z end,
         -- (v0.1.114) put straight onto a square (lying down on a bed, getting up)
         setX = function(_, v) s.x = v end, setY = function(_, v) s.y = v end,
-        setLx = function() bump("setLx") end, setLy = function() end,
+        setLastX = function() bump("setLastX") end, setLastY = function() end,
         getCurrentSquare = function()
             if not s.inWorld then return nil end
             return square(math.floor(s.x), math.floor(s.y), math.floor(s.z))
@@ -11275,6 +11275,7 @@ end)()
 ---------------------------------------------------------------------------
 ;(function()
 local function section54()
+    local body, wst
     live = {}
     for i = #zombieList, 1, -1 do zombieList[i] = nil end
     sightBlocked, playerInvisible = false, false
@@ -11308,6 +11309,7 @@ local function section54()
             get = function(_, k2) if k2 == "BedType" then return bedType end if k2 == "CustomName" then return "Bed" end return nil end })
         return H.java("IsoObject", {
             getSprite = function() return H.java("IsoSprite", {}) end, getProperties = function() return props end,
+            getFacing = function() return "S" end,
             hasWater = function() return false end, isTaintedWater = function() return false end, getFluidAmount = function() return 0 end,
             getContainerCount = function() return 0 end,
         })
@@ -11315,17 +11317,53 @@ local function section54()
     squareObjs[key(7001, 7001)] = { bedHalf("goodBed") }
     squareObjs[key(7001, 7002)] = { bedHalf("goodBed") }
     solids[key(7001, 7001)], solids[key(7001, 7002)] = true, true
+    -- (v0.1.115) the room to make safe: an open door on its south wall, an open window
+    -- on its north wall, open curtains on its west wall, a light on; and an open door
+    -- on the east edge square that is not on this room's wall (left alone)
+    local function thing(cls, t, m)
+        m.getSprite = function() return nil end
+        m.getProperties = function() return nil end
+        m.isNorth = function() return t.north end
+        -- (what every object answers, so a search for water or food passes them by)
+        m.hasWater = function() return false end
+        m.isTaintedWater = function() return false end
+        m.getFluidAmount = function() return 0 end
+        m.getContainerCount = function() return 0 end
+        return H.java(cls, m)
+    end
+    local door = { open = true, north = true }
+    door.obj = thing("IsoDoor", door, { IsOpen = function() return door.open end, isObstructed = function() return false end,
+        isDestroyed = function() return false end, ToggleDoorSilent = function() door.open = not door.open end,
+        getSquare = function() return square(7002, 7004, 0) end, invalidateRenderChunkLevel = function() end,
+        getSoundPrefix = function() return "WoodDoor" end })
+    local other = { open = true, north = true }
+    other.obj = thing("IsoDoor", other, { IsOpen = function() return other.open end, isObstructed = function() return false end,
+        isDestroyed = function() return false end, ToggleDoorSilent = function() other.open = not other.open end,
+        getSquare = function() return square(7004, 7003, 0) end, invalidateRenderChunkLevel = function() end,
+        getSoundPrefix = function() return "WoodDoor" end })
+    local win = { open = true, north = true }
+    win.obj = thing("IsoWindow", win, { IsOpen = function() return win.open end, isSmashed = function() return false end,
+        isDestroyed = function() return false end, ToggleWindow = function() win.open = not win.open end })
+    local curt = { open = true, north = false }
+    curt.obj = thing("IsoCurtain", curt, { IsOpen = function() return curt.open end, ToggleDoor = function() curt.open = not curt.open end })
+    local lamp = { on = true }
+    lamp.obj = thing("IsoLightSwitch", lamp, { isActivated = function() return lamp.on end, toggle = function() lamp.on = not lamp.on end })
+    squareObjs[key(7002, 7004)] = { door.obj }
+    squareObjs[key(7004, 7003)] = { other.obj }
+    squareObjs[key(7000, 7000)] = { win.obj }
+    squareObjs[key(7000, 7002)] = { curt.obj }
+    squareObjs[key(7003, 7000)] = { lamp.obj }
 
     local rec = { id = HN.Store.newId() }
     HN.Look.newLook(rec); HN.Look.newName(rec)
     rec.x, rec.y, rec.z = 7005, 7001, 0
     rec.born = 7
     HN.Store.add(rec)
-    local body = HN.RT.buildBody(rec, true)
+    body = HN.RT.buildBody(rec, true)
     seconds(2)
     st(body).x, st(body).y = 7005.5, 7001.5
     local who = HN.Store.fullName(rec)
-    local wst = HN.RT.walkState(rec.id)
+    wst = HN.RT.walkState(rec.id)
     local function follow(n)
         for _ = 1, n do
             local t = st(body).tgt
@@ -11341,7 +11379,12 @@ local function section54()
     N.set(rec, "fatigue", 0.71)
     seconds(2)
     H.expect(H.logged(who .. " goes looking for a bed %(Tired%)"), "Tired: they go looking for a bed")
-    follow(8)
+    follow(24)
+    H.expect(H.logged(who .. " shuts the door at 7002,7004 before sleeping") and H.logged(who .. " shuts the window at 7000,7000 before sleeping")
+        and H.logged(who .. " draws the curtains at 7000,7002 before sleeping") and H.logged(who .. " turns off the light at 7003,7000 before sleeping"),
+        "before sleeping they make the room safe: door and window shut, curtains drawn, light off")
+    H.expect(not door.open and not win.open and not curt.open and not lamp.on and other.open,
+        "(all done in the world; a door not on this room's wall is left alone)")
     H.expect(H.logged(who .. " looks through the bedroom for a bed") and H.logged(who .. " finds a bed at 7001,7001"),
         "through the bedroom, and they find the bed")
     H.expect(H.logged(who .. " lies down on the bed to sleep %(Tired%)") and wst.asleep == true and N.asleep(rec),
@@ -11397,9 +11440,15 @@ local function section54()
         "your order: up, and the sleep is dropped")
     follow(3)
     seconds(3)
-    -- they go back to bed (still Tired), and wake rested once tiredness is gone
+    -- they go back to bed (still Tired), but not while a zombie is about
+    F.remember(wst, HN.now(), 7016.5, 7001.5)
+    H.clear()
+    follow(8)
+    H.expect((H.logged(who .. " won't sleep yet: a zombie is about") or H.logged(who .. " waits: a zombie is too near to sleep"))
+        and wst.asleep == nil, "a zombie known 15 tiles off: they won't go to sleep yet (" .. G.SAFE_R .. " tiles for sleep)")
+    seconds(F.MEMORY_MS / 1000 + 2)
     follow(6)
-    H.expect(wst.asleep == true, "still Tired: back to the bed they know")
+    H.expect(wst.asleep == true, "once it is out of mind: still Tired, back to the bed they know")
     H.clear()
     N.set(rec, "fatigue", 0.005)
     seconds(G.SLEEP_CHECK_MS / 1000 + 2)
@@ -11418,12 +11467,82 @@ local function section54()
     seconds(G.SLEEP_CHECK_MS / 1000 + 2)
     H.expect(wst.asleep == nil and not N.asleep(rec), "Parched: they wake up")
     N.set(rec, "thirst", 0)
+
+    -- (v0.1.115) a chair: kept in mind, but a real bed elsewhere in the house wins
+    local function chair(bedType)
+        local props = H.java("PropertyContainer", {
+            has = function(_, flag) return flag == IsoFlagType.bed end,
+            get = function(_, k2) if k2 == "BedType" then return bedType end if k2 == "CustomName" then return "Chair" end return nil end })
+        return H.java("IsoObject", {
+            getSprite = function() return H.java("IsoSprite", {}) end, getProperties = function() return props end,
+            getFacing = function() return "E" end,
+            hasWater = function() return false end, isTaintedWater = function() return false end, getFluidAmount = function() return 0 end,
+            getContainerCount = function() return 0 end,
+        })
+    end
+    -- (an order to stand in the bedroom: the goal in hand goes, and the slate is wiped)
+    N.set(rec, "fatigue", 0); N.set(rec, "hunger", 0); N.set(rec, "thirst", 0)
+    HN.walkTo(7001, 7000, 0)
+    follow(4)
+    for _, k in ipairs({ key(7001, 7001), key(7001, 7002) }) do squareObjs[k], solids[k] = nil, nil end
+    squareObjs[key(7000, 7003)] = { chair("badChair") }           -- in the bedroom
+    squareObjs[key(7006, 7000)] = { bedHalf(nil) }                -- a camp bed in the living room
+    solids[key(7000, 7003)], solids[key(7006, 7000)] = true, true
+    rec.places, rec.searched, rec.gNo, rec.rooms, rec.roomsN = nil, nil, nil, nil, nil
+    wst.pRoom = nil
+    seconds(2)
+    H.clear()
+    N.set(rec, "fatigue", 0.71)
+    follow(30)
+    H.expect(H.logged(who .. " notes a chair at 7000,7003 and looks on for a bed"), "a chair: noted, and they look on for a bed")
+    H.expect(H.logged(who .. " lies down on the bed to sleep") and not H.logged("sits down in the chair"),
+        "a bed in the living room wins over the chair (" .. tostring(wst.goal and wst.goal.stage) .. ")")
+    -- no bed anywhere: the chair, sitting
+    N.set(rec, "fatigue", 0)
+    HN.walkTo(7001, 7000, 0)
+    follow(4)
+    squareObjs[key(7006, 7000)], solids[key(7006, 7000)] = nil, nil
+    rec.places, rec.searched, rec.gNo = nil, nil, nil
+    seconds(2)
+    H.clear()
+    N.set(rec, "fatigue", 0.71)
+    follow(30)
+    H.expect(H.logged(who .. " finds no better and settles for the chair at 7000,7003"), "no bed in the house: they settle for the chair")
+    H.expect(H.logged(who .. " sits down in the chair to sleep %(Tired%)") and wst.asleep == true
+        and st(body).vars.HNSleepSit == true and st(body).vars.HNSleep ~= true,
+        "and sleep sitting in it (the seated pose, not lying)")
+    H.expect(math.abs(rec.nd.sl - 1) < 0.001, "a chair rests like an ordinary bed (the game's sum has no number for chairs)")
+    HN.walkTo(7005, 7001, 0)
+    H.expect(st(body).vars.HNSleepSit == false and wst.asleep == nil, "an order: up out of the chair")
+
+    -- (v0.1.115, Joe: chickens heard as people) an animal's noise is an animal's
+    N.set(rec, "fatigue", 0)
+    squareObjs[key(7000, 7003)], solids[key(7000, 7003)] = nil, nil
+    seconds(2)
+    H.clear()
+    local hen = H.java("IsoAnimal", {})
+    Snd.onWorldSound(7012, 7001, 0, 20, 20, hen)
+    seconds(3)
+    H.expect(H.logged(who .. " hears an animal") and not H.logged(who .. " hears a person"), "a hen clucking is heard as an animal, not a person")
+
+    -- (v0.1.115) the game refuses to put the body on the bed: no half sleep (v0.1.114
+    -- marked them asleep first, and the sleep test said PASS)
+    local bedObj = bedHalf("averageBed")
+    squareObjs[key(7001, 7001)] = { bedObj }
+    rawset(body, "setLastX", function() error("no such move") end)
+    local gx = { place = { x = 7001, y = 7001, z = 0, sx = 7001, sy = 7000 } }
+    local r = G.lieDown(body, rec, wst, gx, bedObj)
+    rawset(body, "setLastX", nil)
+    H.expect(r == nil and gx.lying == nil and gx.lieText == nil and wst.asleep ~= true and not N.asleep(rec),
+        "lying down failed: not asleep, nothing to pass a test on")
+
     HN.removeAll()
     for _, k in ipairs({ key(7001, 7001), key(7001, 7002) }) do squareObjs[k], solids[k] = nil, nil end
+    for _, k in ipairs({ key(7002, 7004), key(7004, 7003), key(7000, 7000), key(7000, 7002), key(7003, 7000) }) do squareObjs[k] = nil end
     for _, id in ipairs({ "goals.step", "flee.update", "walk.step" }) do
         H.expect(not HN.disabled[id] and HN.Sched:failCount(id) == 0, id .. " did not fail")
     end
-    H.expect(not H.logged("failed"), "no guarded call failed")
+    H.expect(H.count("failed") == 1 and H.logged("goals.lie failed"), "no guarded call failed (but the one refused on purpose)")
 end
 local ok54, err54 = pcall(section54)
 H.expect(ok54, "section 54 ran to the end (" .. tostring(err54) .. ")")

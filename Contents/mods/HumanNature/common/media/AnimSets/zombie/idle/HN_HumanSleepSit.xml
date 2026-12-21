@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature: asleep in a chair, sitting, with the player's own seated pose (Bob_SatChair,
+     from the player's sitonfurniture/idle rules). Plays while the body has HumanNature and
+     HNSleepSit set (HN_Goals.lua sets HNSleepSit when they settle in a chair to sleep and
+     clears it when they get up). Condition priority 30 puts it above our idle rule (20). -->
+<animNode>
+	<m_Name>HN_HumanSleepSit</m_Name>
+	<m_AnimName>Bob_SatChair</m_AnimName>
+	<m_BlendTime>0.50</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="7c2e9b14-3f6a-4d58-a1e0-9b7d2c4f8e36">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="e48a1f73-9c25-4b6d-8f0e-2a5c7d1b3e94">
+		<m_Name>HNSleepSit</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+</animNode>

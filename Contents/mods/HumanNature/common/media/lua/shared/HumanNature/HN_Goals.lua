@@ -81,6 +81,21 @@
 --  * once a game minute they check: rested (tiredness Goals.RESTED or less) or too
 --    hungry or thirsty: they wake and get up ("wakes up rested").
 -- Getting up puts them back on the square they lay down from.
+-- v0.1.115 (Joe's sleep test): the game's "bed" flag is also on couches, chairs,
+-- tents and sleeping bags, each with its own BedType (badChair, averageChair ...; the
+-- game's sleep sum treats any it doesn't name as an ordinary bed). A chair is a
+-- fallback (Goals.lesser): they go on looking through the building for a real bed
+-- and settle for the chair only if there is none. In a chair they sleep sitting
+-- (Bob_SatChair, Goals.SIT_VAR, idle/HN_HumanSleepSit.xml); on anything else, lying.
+-- Before lying down they make the room safe (Joe: "sleeping should be a safety
+-- check thing ... they shut blinds if they need, and turn off lights to avoid
+-- detection"): no sleep with a zombie known within Goals.SAFE_R tiles; then, one
+-- thing a second, walking to each: the room's open doors and windows shut (doors
+-- with the walking's own Walk.closeDoor, windows with ToggleWindow as for opening
+-- them), its curtains drawn (IsoCurtain:ToggleDoor, as the game's own
+-- ISOpenCloseCurtain), its lights off (IsoLightSwitch:toggle, as ISToggleLightAction).
+-- Goals.chores lists them once per lying down (the room's squares and its south and
+-- east edge). The rest of the house, and locking up, come with a home (stage 7).
 --
 -- Session state: st.goal (the goal in hand), st.gThinkAt, st.gLast (the last goal's
 -- end, for the tests). Saved: rec.places, rec.searched (HN_Places) and rec.gNo (a
@@ -115,6 +130,8 @@ Goals.REST_MIN = 60        -- after a search that found nothing: game minutes be
 Goals.USE_MS = { drink = 5000 } -- standing at the sink this long (game time)
 Goals.EAT_MS = 4000        -- one eating loop (the game's 232 action ticks)
 Goals.SLEEP_VAR = "HNSleep" -- animation variable: true = lying asleep (idle/HN_HumanSleep.xml)
+Goals.SIT_VAR = "HNSleepSit" -- (v0.1.115) true = asleep sitting in a chair (idle/HN_HumanSleepSit.xml)
+Goals.SAFE_R = 20          -- (v0.1.115) no going to sleep with a zombie known this near
 Goals.SLEEP_CHECK_MS = 60000 -- asleep: rested or too hungry? once a game minute
 Goals.RESTED = 0.01        -- asleep: tiredness this low = rested (as on paper)
 Goals.WAKE_FELT = 10       -- asleep: a sound felt this near wakes them
@@ -162,10 +179,11 @@ function Goals.busy(st)
 end
 
 -- A zombie they know of within Goals.DANGER_R tiles.
-function Goals.zombieNear(st, now, x, y)
+function Goals.zombieNear(st, now, x, y, r)
     local k = st.zk
     if k == nil then return false end
-    local r2 = Goals.DANGER_R * Goals.DANGER_R
+    r = r or Goals.DANGER_R
+    local r2 = r * r
     for s = 1, Flee.SPOTS do
         local t = k.t[s]
         if t ~= nil and now - t <= Flee.MEMORY_MS and HN.dist2(x, y, k.x[s], k.y[s]) <= r2 then return true end
@@ -293,6 +311,16 @@ nextRoom = function(body, rec, st, g, nowMin, allDone)
             if g.rooms[1] ~= nil then return goRoom(body, rec, st, g, nowMin) end
         end
     end
+    local fb = g.fallback
+    if fb ~= nil then
+        -- (v0.1.115) no real one here: the chair they noted
+        g.fallback = nil
+        local p = Places.remember(rec, g.goal.kind, fb.x, fb.y, fb.z, fb.sx, fb.sy, fb.b, nowMin)
+        g.stage, g.place, g.obj = "go", p, nil
+        HN.log(name(rec) .. " finds no better and settles for the " .. fb.word .. " at " .. fb.x .. "," .. fb.y)
+        if walk(body, rec, st, g, fb.sx, fb.sy, fb.z) then arrived(body, rec, st, g, nowMin) end
+        return
+    end
     Places.markSearched(rec, g.b, g.goal.kind, nowMin)
     HN.log(name(rec) .. " finds no " .. g.goal.word .. " in this building")
     if g.buildings >= Goals.MAX_BUILDINGS then return giveUp(rec, st, g, nowMin) end
@@ -327,6 +355,14 @@ arrived = function(body, rec, st, g, nowMin)
         HN.log(name(rec) .. " looks through the " .. tostring(g.room.name or "room") .. " for " .. forWord(g.goal))
     elseif g.stage == "go" then
         g.stage, g.useAt = "use", nil
+        if g.goal.secure ~= nil and g.place ~= nil then
+            -- (v0.1.115) make the room safe first
+            local p = g.place
+            g.chores = HN.tryOnce("goals.chores", g.goal.secure, p.x, p.y, p.z) or {}
+            g.ci, g.stage = 1, "secure"
+        end
+    elseif g.stage == "back" then
+        g.stage, g.useAt = "use", nil
     end
 end
 
@@ -354,7 +390,7 @@ end
 local function useStep(body, rec, st, g, now, nowMin)
     local p = g.place
     if g.notBefore ~= nil and now < g.notBefore then return end -- (v0.1.114: just woken by a noise)
-    if Goals.zombieNear(st, now, body:getX(), body:getY()) then
+    if Goals.zombieNear(st, now, body:getX(), body:getY(), g.goal.safeR) then
         Goals.stopUse(g)
         if not g.waitSaid then
             g.waitSaid = true
@@ -467,6 +503,14 @@ local function run(body, rec, st, g, now)
         if obj ~= nil then
             local sx, sy = Places.standBeside(fx, fy, g.z, body:getX(), body:getY())
             if sx == nil then return end -- nowhere to stand: keep looking
+            if g.goal.lesser ~= nil and g.goal.lesser(obj) then
+                -- (v0.1.115) a chair: kept in mind while they look for a real bed
+                if g.fallback == nil then
+                    g.fallback = { x = fx, y = fy, z = g.z, sx = sx, sy = sy, b = g.b, word = Places.word(obj, g.goal.word) }
+                    HN.log(name(rec) .. " notes a " .. g.fallback.word .. " at " .. fx .. "," .. fy .. " and looks on for " .. forWord(g.goal))
+                end
+                return
+            end
             local p = Places.remember(rec, g.goal.kind, fx, fy, g.z, sx, sy, g.b, nowMin)
             g.stage, g.place, g.obj = "go", p, obj
             local word = Places.word(obj, g.goal.word)
@@ -489,6 +533,7 @@ local function run(body, rec, st, g, now)
         end
         return
     end
+    if g.stage == "secure" then return Goals.secureStep(body, rec, st, g, now, nowMin) end
     if g.stage == "use" then return useStep(body, rec, st, g, now, nowMin) end
 end
 
@@ -654,34 +699,164 @@ end
 -- Put the body at (x, y) and keep it there: the walk is over, nothing pulls it on.
 local function place(body, x, y)
     body:setX(x); body:setY(y)
-    body:setLx(x); body:setLy(y)
+    body:setLastX(x); body:setLastY(y) -- (v0.1.115: setLx is not a body method in 42.23; v0.1.114 crashed here)
     body:setVariable("bPathfind", false)
 end
 
--- Lie down on the bed at the place in hand (obj is one half of it). Returns false (no
--- sound to play) once they lie, or nil when it is no bed any more.
+-- Which way a thing faces, as a step: its sprite's Facing (N, S, E, W), else south.
+local FACE = { N = { 0, -1 }, S = { 0, 1 }, E = { 1, 0 }, W = { -1, 0 } }
+local function facing(obj)
+    local d = HN.tryOnce("goals.facing", function() return tostring(obj:getFacing()) end)
+    local f = FACE[d or ""] or FACE.S
+    return f[1], f[2]
+end
+
+-- A chair (its BedType says so): a fallback, and slept in sitting.
+function Goals.isChair(obj)
+    return string.find(Places.bedType(obj), "Chair", 1, true) ~= nil
+end
+
+-- Lie down on the bed at the place in hand (obj is one half of it), or sit down in the
+-- chair. Returns false (no sound to play) once they are down, or nil when it is no
+-- bed any more or the body could not be put there (v0.1.115: g.lying is set only
+-- once that has worked, so a failure is a plain "not there", never a half sleep).
 function Goals.lieDown(body, rec, st, g, obj)
     local p = g.place
     if not Places.isBed(obj) then return nil end
-    local bx, by = p.x + 0.5, p.y + 0.5
-    local hx, hy = Places.bedHalf(p.x, p.y, p.z)
-    local ax, ay = 0, 1 -- along the bed (a one-square bed: as they face it)
-    if hx ~= nil then
-        bx, by = (p.x + hx) / 2 + 0.5, (p.y + hy) / 2 + 0.5
-        ax, ay = hx - p.x, hy - p.y
-    end
-    g.lying = { body = body, rec = rec, st = st, x = body:getX(), y = body:getY() }
-    place(body, bx, by)
-    HN.tryOnce("goals.lieFace", function() body:faceLocationF(bx + ax, by + ay) end)
-    body:setVariable(Goals.SLEEP_VAR, true)
-    st.asleep = true
     local kind = Places.bedType(obj)
+    local sit = Goals.isChair(obj)
+    local bx, by = p.x + 0.5, p.y + 0.5
+    local ax, ay = facing(obj)
+    if not sit then
+        local hx, hy = Places.bedHalf(p.x, p.y, p.z)
+        if hx ~= nil then
+            bx, by = (p.x + hx) / 2 + 0.5, (p.y + hy) / 2 + 0.5
+            ax, ay = hx - p.x, hy - p.y
+        end
+    end
+    local sx, sy = body:getX(), body:getY()
+    local var = Goals.SLEEP_VAR
+    if sit then var = Goals.SIT_VAR end
+    local ok = HN.tryOnce("goals.lie", function()
+        place(body, bx, by)
+        body:faceLocationF(bx + ax, by + ay)
+        body:setVariable(var, true)
+        return true
+    end)
+    if ok ~= true then return nil end
+    g.lying = { body = body, rec = rec, st = st, x = sx, y = sy }
+    st.asleep = true
     Needs.sleep(rec, Needs.BED[kind] or 1, Needs.now())
     g.useFor = Goals.SLEEP_CHECK_MS
     local lv = Needs.level(rec, "fatigue")
-    g.lieText = name(rec) .. " lies down on the " .. Places.word(obj, "bed") .. " to sleep (" .. Moods.name(Needs.MOODLE.fatigue, lv) .. ")"
+    local how = "lies down on the "
+    if sit then how = "sits down in the " end
+    g.lieText = name(rec) .. " " .. how .. Places.word(obj, "bed") .. " to sleep (" .. Moods.name(Needs.MOODLE.fatigue, lv) .. ")"
     HN.log(g.lieText)
     return false
+end
+
+-- The things to see to before sleeping in the room with the bed at (x, y, z): open
+-- doors and windows on its walls, open curtains, lights on. A list of
+-- { obj, kind, x, y, sx, sy } (sx, sy: a square in the room beside it), nearest the
+-- bed first. Game reads: the room's squares and its south and east edge, once.
+function Goals.chores(x, y, z)
+    local cell = getCell()
+    local sq = cell:getGridSquare(x, y, z)
+    local room = sq ~= nil and sq:getRoom() or nil
+    local rd = room ~= nil and room:getRoomDef() or nil
+    if rd == nil then return {} end
+    local out = {}
+    local rs = rd:getRects()
+    for i = 0, rs:size() - 1 do
+        local r = rs:get(i)
+        local rx, ry, rw, rh = r:getX(), r:getY(), r:getW(), r:getH()
+        for xx = rx, rx + rw do
+            for yy = ry, ry + rh do
+                local south, east = yy == ry + rh, xx == rx + rw
+                if not (south and east) then
+                    local s2 = cell:getGridSquare(xx, yy, z)
+                    local objs = s2 ~= nil and s2:getObjects() or nil
+                    for k = 0, (objs ~= nil and objs:size() or 0) - 1 do
+                        local o = objs:get(k)
+                        local kind, north = nil, nil
+                        if instanceof(o, "IsoDoor") or (instanceof(o, "IsoThumpable") and o:isDoor()) then
+                            if o:IsOpen() then kind, north = "door", o:isNorth() end
+                        elseif instanceof(o, "IsoWindow") then
+                            if o:IsOpen() and not o:isSmashed() and not o:isDestroyed() then kind, north = "window", o:isNorth() end
+                        elseif instanceof(o, "IsoCurtain") then
+                            if o:IsOpen() then kind, north = "curtain", o:isNorth() end
+                        elseif instanceof(o, "IsoLightSwitch") then
+                            if o:isActivated() and not south and not east then kind = "light" end
+                        end
+                        -- on the edge squares, only what sits on this room's wall
+                        if kind ~= nil and ((south and north ~= true) or (east and north ~= false)) then kind = nil end
+                        if kind ~= nil then
+                            local cx = math.max(rx, math.min(xx, rx + rw - 1))
+                            local cy = math.max(ry, math.min(yy, ry + rh - 1))
+                            out[#out + 1] = { obj = o, kind = kind, x = xx, y = yy, sx = cx, sy = cy,
+                                              d2 = HN.dist2(x, y, xx, yy) }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.d2 < b.d2 end)
+    return out
+end
+
+local CHORE_LINE = { door = "shuts the door", window = "shuts the window", curtain = "draws the curtains",
+                     light = "turns off the light" }
+
+-- One chore: shut it, draw it, switch it off. Returns true when it is done.
+function Goals.doChore(body, c)
+    local o = c.obj
+    if c.kind == "door" then return Walk.closeDoor(o, body) == true end
+    if c.kind == "window" then
+        if o:IsOpen() then o:ToggleWindow(body) end
+        return not o:IsOpen()
+    end
+    if c.kind == "curtain" then
+        if o:IsOpen() then o:ToggleDoor(body) end
+        return not o:IsOpen()
+    end
+    if c.kind == "light" then
+        if o:isActivated() then o:toggle() end
+        return not o:isActivated()
+    end
+    return false
+end
+
+-- (v0.1.115) Making the room safe before sleeping, one thing a pass (once a game
+-- second): a zombie known within Goals.SAFE_R: they wait. Then each chore: walk to it,
+-- face it, do it. Then back to the bed.
+function Goals.secureStep(body, rec, st, g, now, nowMin)
+    if Goals.zombieNear(st, now, body:getX(), body:getY(), Goals.SAFE_R) then
+        if not g.unsafeSaid then
+            g.unsafeSaid = true
+            HN.log(name(rec) .. " won't sleep yet: a zombie is about")
+        end
+        return
+    end
+    g.unsafeSaid = nil
+    local c = g.chores[g.ci]
+    if c == nil then
+        local p = g.place
+        g.stage = "back"
+        if walk(body, rec, st, g, p.sx, p.sy, p.z) then arrived(body, rec, st, g, nowMin) end
+        return
+    end
+    if not near(body, c.sx, c.sy, g.place.z) then
+        walk(body, rec, st, g, c.sx, c.sy, g.place.z)
+        return
+    end
+    HN.tryOnce("goals.choreFace", function() body:faceLocationF(c.x + 0.5, c.y + 0.5) end)
+    local ok = HN.tryOnce("goals.chore." .. c.kind, Goals.doChore, body, c)
+    if ok == true then
+        HN.log(name(rec) .. " " .. CHORE_LINE[c.kind] .. " at " .. c.x .. "," .. c.y .. " before sleeping")
+    end
+    g.ci = g.ci + 1
 end
 
 -- Get up (from Goals.stopUse): awake, off the bed, back on the square they lay down
@@ -691,6 +866,7 @@ function Goals.getUp(g)
     g.lying = nil
     if l == nil then return end
     l.body:setVariable(Goals.SLEEP_VAR, false)
+    l.body:setVariable(Goals.SIT_VAR, false)
     place(l.body, l.x, l.y)
     l.st.asleep = nil
     Needs.wake(l.rec, Needs.now())
@@ -727,6 +903,9 @@ Goals.add({
     score = Goals.sleepScore,
     prepare = Goals.lieDown,
     use = Goals.sleepCheck,
+    lesser = Goals.isChair,
+    secure = Goals.chores,
+    safeR = Goals.SAFE_R,
 })
 
 ---------------------------------------------------------------------------

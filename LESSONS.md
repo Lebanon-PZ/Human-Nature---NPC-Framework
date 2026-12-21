@@ -3032,3 +3032,30 @@ That covers every way a sleeper can be interrupted, including ones added later.
 **What we can't check here.** Whether `Bob_Asleep` looks right on a zombie body lying on a bed, and which way round they lie. That's your test. If it looks wrong, the spot or the direction is one line each in `Goals.lieDown`.
 
 **Try it.** Spawn a survivor in a house with a bed, press "Sleep test". They should go to the bed and lie down. Fire a gun nearby: they wake up. Walk up and give them an order: they get up and go.
+
+## 120. The fake said yes, the game said no (v0.1.115)
+
+**What happened in your test.** The survivor found "a chair" and tried to lie down. The game threw an error: `setLx` doesn't exist on a body. After three errors in a row, our scheduler switched the whole goal system off for the session (that's its safety rule), so they never slept. The Sleep test still said PASS with no details, because I had marked them "lying down" before the move that crashed.
+
+**Why the tests didn't catch it.** Our test file fakes the game. I added `setLx` to the fake body because I *thought* the game had it. The fake said yes, so every test passed. The real names, read from the game jar with `javap`, are `setLastX` and `setLastY`. The rule from now on: every new game call gets checked against the jar before I trust it. Doing that this time also caught a second one before you ever saw it: doors and windows have `isNorth()`, not `getNorth()`.
+
+**Do the risky part first, then say it worked.**
+
+```lua
+local ok = HN.tryOnce("goals.lie", function()
+    place(body, bx, by)
+    body:faceLocationF(bx + ax, by + ay)
+    body:setVariable(var, true)
+    return true
+end)
+if ok ~= true then return nil end
+g.lying = { ... }   -- only now
+```
+
+If the game refuses, nothing is marked, and the Sleep test can't pass on a half sleep.
+
+**Chickens as people.** In Build 42 an animal is a kind of player to the game (`IsoAnimal extends IsoPlayer`). We asked "is the sound's source a player?" first, so a hen got the answer "yes, a person". Asking "is it an animal?" first fixes it. Order matters when one kind is a special case of another.
+
+**What else is new.** Couches, chairs, tents and sleeping bags all carry the game's "bed" flag, each with its own quality. Chairs are a fallback: they note one and keep looking for a real bed, and sleep sitting if there's nothing better. Before sleeping they make the room safe: shut its doors and windows, draw the curtains, switch the lights off, and they won't settle with a zombie known within 20 tiles.
+
+**Try it.** Press "Sleep test" at night in a house with the lights on. Watch them shut the bedroom door, draw the curtains, switch off the light, then lie down. Try a house with only a couch or an armchair.
