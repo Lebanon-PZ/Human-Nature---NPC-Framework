@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.135, Joe: "they use a little zombie animations still"): hit from behind: the player's flinch from behind (priority 41, above the front one) -->
+<animNode>
+	<m_Name>HN_HumanHitReactionBehind</m_Name>
+	<m_AnimName>Bob_HitReactBehind_01</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>41</m_ConditionPriority>
+	<m_Conditions x_name="d6a1a1aa-eb95-469f-b969-cf925e735691">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="9b0737af-a777-4e8d-bc84-74bfec433cc6">
+		<m_Name>FromBehind</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="8f1105c3-5316-4ac0-94b7-91f5106f4bbd">
+		<m_EventName>FallOnFront</m_EventName>
+		<m_Time>Start</m_Time>
+		<m_ParameterValue>false</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="95426011-69da-4173-a17e-78742a6478c6">
+		<m_EventName>CancelKnockDown</m_EventName>
+		<m_Time>Start</m_Time>
+		<m_ParameterValue>true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="62fc93d4-f86a-4483-bc76-50683477c826">
+		<m_EventName>SetState</m_EventName>
+		<m_Time>Start</m_Time>
+		<m_ParameterValue></m_ParameterValue>
+	</m_Events>
+</animNode>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.135, Joe: "they use a little zombie animations still"): a survivor getting up from their front, with the player's own get-up (as getup-fromOnBack) -->
+<animNode>
+	<m_Name>HN_HumanGetUpFront</m_Name>
+	<m_AnimName>Bob_GetUp_Front</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>40</m_ConditionPriority>
+	<m_Conditions x_name="f1dedbd9-aff5-47de-bc24-73c30af7c391">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="efe2c1f7-c5e2-4d75-b222-3f813cb19f4c">
+		<m_EventName>IsAlmostUp</m_EventName>
+		<m_TimePc>0.7</m_TimePc>
+		<m_ParameterValue></m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="4716be2a-d728-43df-b7e4-73b8c542ba3f">
+		<m_EventName>SetOnFloor</m_EventName>
+		<m_TimePc>0.5</m_TimePc>
+		<m_ParameterValue>false</m_ParameterValue>
+	</m_Events>
+</animNode>

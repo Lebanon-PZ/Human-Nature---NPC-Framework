@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.135, Joe: "they use a little zombie animations still"): shoved from behind: the player pushed from behind (player bumped/bumpStaggerBehind.xml) -->
+<animNode>
+	<m_Name>HN_HumanStaggerBehind</m_Name>
+	<m_AnimName>Bob_StaggerForward</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>41</m_ConditionPriority>
+	<m_Conditions x_name="ff151a80-3c76-4579-b62d-f2976af75584">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="fce1d0d5-fc01-4e1f-89bb-874a34f7e382">
+		<m_Name>playerattackposition</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>BEHIND</m_Value>
+	</m_Conditions>
+	<m_Events x_name="73617417-b872-4c7f-a4d8-ec07811029b6">
+		<m_EventName>SetState</m_EventName>
+		<m_Time>Start</m_Time>
+		<m_ParameterValue></m_ParameterValue>
+	</m_Events>
+</animNode>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.135, Joe: "they use a little zombie animations still"): a survivor getting up from their back, with the player's own get-up. The zombie body's get-up
+     state plays it (the survivor was on the floor, HN_Bump); its two events, as in the game's own
+     rule, take them off the floor half-way, so standing up pushes you aside. Priority 40: above the
+     zombie's rule -->
+<animNode>
+	<m_Name>HN_HumanGetUpBack</m_Name>
+	<m_AnimName>Bob_GetUp_Back</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>40</m_ConditionPriority>
+	<m_Conditions x_name="4a83c38c-ad0d-4a70-9066-c9a8740b6eb5">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="459e8121-91af-4982-95e3-c32fe0f640cb">
+		<m_EventName>IsAlmostUp</m_EventName>
+		<m_TimePc>0.5</m_TimePc>
+		<m_ParameterValue></m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="99a6467e-2fcd-4837-9740-6523852932d5">
+		<m_EventName>SetOnFloor</m_EventName>
+		<m_TimePc>0.5</m_TimePc>
+		<m_ParameterValue>false</m_ParameterValue>
+	</m_Events>
+</animNode>

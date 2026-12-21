@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.135, Joe: "they use a little zombie animations still"): hit by a weapon, a survivor flinches as a player does when hit (the player's
+     hitreaction rule), not a zombie's reaction. The three start events are the ones the zombie's
+     own rules hand this state. Priority 40: above every zombie rule here -->
+<animNode>
+	<m_Name>HN_HumanHitReaction</m_Name>
+	<m_AnimName>Bob_HitReact_01</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>40</m_ConditionPriority>
+	<m_Conditions x_name="ac91831b-568e-4402-a07b-16901379de86">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="be68a65f-b91f-419a-87a3-24e3fa281b8e">
+		<m_EventName>FallOnFront</m_EventName>
+		<m_Time>Start</m_Time>
+		<m_ParameterValue>false</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="d6f288d6-7d40-45ca-8e50-1f252ff35037">
+		<m_EventName>CancelKnockDown</m_EventName>
+		<m_Time>Start</m_Time>
+		<m_ParameterValue>true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="6ff02ee6-889b-4a6d-9433-5d3b5bc68f22">
+		<m_EventName>SetState</m_EventName>
+		<m_Time>Start</m_Time>
+		<m_ParameterValue></m_ParameterValue>
+	</m_Events>
+</animNode>

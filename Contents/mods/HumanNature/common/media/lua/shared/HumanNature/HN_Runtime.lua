@@ -592,6 +592,17 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
     local who = "someone"
     if wielder ~= nil and instanceof(wielder, "IsoPlayer") then who = "you" end
     if who == "you" and wielder:isDoShove() then
+        -- (v0.1.135, Joe: "i cant stomp them while on the ground") a stomp on someone
+        -- down: the game's own stomp damage (your Strength and shoes: the event's
+        -- damage) as a blunt blow on a random part. A shove on someone standing: a flinch.
+        if st.down ~= nil and target:isOnFloor() then
+            local i = Health.hitPart()
+            local w = Health.weaponWound(rec, i, "blunt", damage or 0, damage or 0, 0, nil, nil, "being stomped by " .. who)
+            if w ~= nil then
+                HN.log(Store.fullName(rec) .. " is stomped on the " .. Health.PARTS[i].name .. " by " .. who .. ": " .. Health.WOUND_WORDS[w])
+            end
+            return
+        end
         HN.tryOnce("bump.hit", Bump.hit, target, rec, st, wielder:getX(), wielder:getY(), who, false)
         return
     end

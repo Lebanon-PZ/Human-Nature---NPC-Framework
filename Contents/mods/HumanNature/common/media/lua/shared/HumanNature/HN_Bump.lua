@@ -114,6 +114,7 @@ Bump.HIT_MS = 1200      -- (v0.1.126) being shouldered: the flinch lasts at most
 Bump.FALL_MS = 1200     -- the fall itself
 Bump.DOWN_MS = 2000     -- lying there
 Bump.UP_MS = 1600       -- getting up
+Bump.HOLD_DOWN = 100000 -- (v0.1.135) the zombie body's own get-up timer, held while they lie
 Bump.bodies = nil       -- id -> body (set by HN_Runtime)
 Bump.states = nil       -- fn(id) -> walk state (set by HN_Runtime)
 Bump.on = true
@@ -428,7 +429,10 @@ local function upAgain(body, rec, st)
     local d = st.down
     st.down = nil
     setOnly(body, nil)
-    HN.tryOnce("bump.solid", function() body:setSolid(true) end) -- (v0.1.134: never left not solid)
+    HN.tryOnce("bump.solid", function() -- (v0.1.134: never left not solid, v0.1.135: nor on the floor)
+        body:setSolid(true)
+        if body:isOnFloor() then body:setOnFloor(false) end
+    end)
     local g = d ~= nil and (d.order or d.goal) or nil
     if g ~= nil then
         Walk.go(body, rec, st, g[1], g[2], g[3], g[4], g[5], "after a fall")
@@ -442,12 +446,29 @@ local function advance(id, body, rec, st, now)
         if d.phase == "fall" and now - d.at >= Bump.FALL_MS then
             d.phase, d.at = "down", now
             if front then setOnly(body, "HNDownFront") else setOnly(body, "HNDownBack") end
+            -- (v0.1.135, Joe: "collision still janky" ... "i cant stomp them while on the
+            -- ground") down for the game too: on the floor, as a player lying there. You
+            -- walk over them, and can stomp them (the game only stomps a body on the
+            -- floor). The zombie body's own "get up" timer is held, so they stay down
+            -- until we say; solid again (the floor is what lets you through now).
+            HN.tryOnce("bump.floor", function()
+                body:setFallOnFront(front)
+                body:setReanimateTimer(Bump.HOLD_DOWN)
+                body:setOnFloor(true)
+                body:setSolid(true)
+            end)
         elseif d.phase == "down" and now - d.at >= Bump.DOWN_MS then
             d.phase, d.at = "up", now
             if front then setOnly(body, "HNUpFront") else setOnly(body, "HNUpBack") end
             -- (v0.1.134) getting up: solid again, so standing up pushes you out of the
-            -- way (the game moves a player standing still away from a solid body)
-            HN.tryOnce("bump.solid", function() body:setSolid(true) end)
+            -- way (the game moves a player standing still away from a solid body).
+            -- (v0.1.135) The body's own get-up starts now (its timer let go): the
+            -- player's get-up moves (AnimSets getup-fromOnBack / -fromOnFront), which
+            -- take them off the floor half-way, as the game's own do.
+            HN.tryOnce("bump.solid", function()
+                body:setSolid(true)
+                body:setReanimateTimer(0)
+            end)
         elseif d.phase == "up" and now - d.at >= Bump.UP_MS then
             HN.log(name(rec) .. " gets up")
             upAgain(body, rec, st)

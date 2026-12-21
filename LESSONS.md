@@ -3509,3 +3509,31 @@ Turning solid back on while you stand on them is what pushes you aside: the game
 **A rule with one exception.** Since 2026-12-16 your rule has been "bodies stay solid". This is the one exception, and it's written in the code where the rule lives, so the next person reading it knows why.
 
 **Try it.** Trip a survivor and walk over them while they lie there, then stand on them as they get up: you get pushed off.
+
+## 140. Lying down for real, and a person's moves in the zombie's states (v0.1.135)
+
+**Your test:** "collision still janky, and they use a little zombie animations still" (the janky part: while down and getting up), and "i cant stomp them while on the ground".
+
+**Why.** Our survivors only *looked* like they were lying down: an animation played, but the game still thought they were standing. The game decides three things from one flag, "on the floor": whether you can walk over someone, whether your shove becomes a stomp, and when they get up. We never set it.
+
+**The fix: use the game's own flag.** When the fall ends, the body is put on the floor for real:
+
+```lua
+body:setFallOnFront(front)
+body:setReanimateTimer(Bump.HOLD_DOWN)  -- hold the body's own "get up" clock
+body:setOnFloor(true)
+```
+
+Now you walk over them, and a shove at them is a stomp. When it's time, we let go of the get-up clock, and the game runs its own get-up, which takes them off the floor half-way through. That half-way point is what pushes you aside.
+
+**Stomps** use the game's own stomp damage, which already counts your Strength and your shoes. It lands as a blunt blow on a random part, by the same rules as the hammer.
+
+**The zombie animations.** A zombie body moves through more states than we had covered: hit, a moment after a hit, shoved, getting up. Each state picks its animation from a folder of rules. We added our own rule to each one, for our bodies only, with the player's move:
+
+- hit: the player's flinch (and the flinch from behind);
+- shoved: the player's stagger when pushed;
+- getting up: the player's get-up from the back or the front.
+
+Each rule also hands the state the same signals the zombie's own rule does (like "off the floor now"), so the state still finishes properly.
+
+**Try it.** Trip a survivor, walk over them, stomp them, then stand on them as they get up. Hit one with the hammer and shove one: each move should look like a person.

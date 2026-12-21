@@ -265,6 +265,9 @@ local function makeZombie(x, y, z)
         setUseless = function(_, v) s.useless = v end, isUseless = function() return s.useless end,
         Kill = function(_, by) bump("Kill"); s.killed = true end, -- (v0.1.132: dying of wounds)
         setSolid = function(_, v) s.solid = v end, isSolid = function() return s.solid ~= false end, -- (v0.1.134)
+        setOnFloor = function(_, v) s.onFloor = v end, isOnFloor = function() return s.onFloor == true end, -- (v0.1.135)
+        setFallOnFront = function(_, v) s.fallOnFront = v end,
+        setReanimateTimer = function(_, v) s.reanimate = v end,
         getBodyPartClothingDefense = function(_, i, bite, bullet) s.defenseAsked = i; return s.defense or 0 end, -- (v0.1.133)
         setHealth = function(_, v) s.health = v end,
         isBumped = function() return s.bumpType ~= nil and s.bumpType ~= "" end, -- (the game's bump on them)
@@ -448,6 +451,7 @@ local function placePlayer(x, y, z)
         isSprinting = function() return false end,
         isLocalPlayer = function() return true end,
         isDoShove = function() return playerShove == true end, -- (v0.1.133: a shove, not a swing)
+        isAimAtFloor = function() return playerShove == true end, -- (v0.1.135: a stomp, when they are down)
         getForwardDirection = function()
             return H.java("Vector2", { getX = function() return playerFwd[1] end, getY = function() return playerFwd[2] end })
         end,
@@ -12991,19 +12995,51 @@ local function section64()
     step(10223.6, 10220.5)
     local x1 = step(10224.4, 10220.5)
     H.expect(math.abs(x1 - 10224.4) < 0.001, "down: you can step over them")
-    seconds((Bp.FALL_MS + Bp.DOWN_MS + 200) / 1000)
-    H.expect(stt.down ~= nil and stt.down.phase == "up" and sb.solid == true, "getting up: solid again (so they push you out of the way)")
+    seconds((Bp.FALL_MS + 200) / 1000)
+    H.expect(stt.down.phase == "down" and sb.onFloor == true and sb.fallOnFront == true and sb.reanimate == Bp.HOLD_DOWN,
+        "(v0.1.135) lying: on the floor for the game too (walk over, stomp), face down after a trip, its own get-up held")
+    B.reset()
+    step(10223.6, 10220.5)
+    local x1b = step(10224.4, 10220.5)
+    H.expect(math.abs(x1b - 10224.4) < 0.001, "lying: you can step over them")
+    seconds((Bp.DOWN_MS + 100) / 1000)
+    H.expect(stt.down ~= nil and stt.down.phase == "up" and sb.solid == true and sb.reanimate == 0,
+        "getting up: solid again, and the body's own get-up let go (the player's get-up moves)")
     B.reset()
     step(10223.6, 10220.5)
     local x2 = step(10224.2, 10220.5)
     H.expect(x2 < 10224.0, "getting up: a wall again")
     seconds((Bp.UP_MS + 500) / 1000)
-    H.expect(stt.down == nil and sb.solid == true, "up: solid")
+    H.expect(stt.down == nil and sb.solid == true and sb.onFloor == false, "up: solid, off the floor")
     -- a wall fall and a knockdown too
     Bp.fall(body, rec, stt, "knockback", "is knocked down by you")
     H.expect(sb.solid == false, "knocked down: not solid either")
+    seconds((Bp.FALL_MS + 200) / 1000)
+    H.expect(sb.onFloor == true and sb.fallOnFront == false, "knocked down from the front: on the floor, on their back")
+    -- (v0.1.135, Joe: "i cant stomp them while on the ground") a stomp on someone down
+    local who = HN.Store.fullName(rec)
+    playerShove = true
+    H.clear()
+    fire("OnWeaponHitCharacter", player, body, H.java("HandWeapon", { getType = function() return "BareHands" end }), 0.8)
+    playerShove = nil
+    H.expect(H.logged(who .. " is stomped on the ") and rec.hp ~= nil, "stomped while down: a blow by the game's stomp damage")
     seconds((Bp.FALL_MS + Bp.DOWN_MS + Bp.UP_MS + 500) / 1000)
-    H.expect(sb.solid == true and not HN.disabled["bump.solid"], "and solid once up; nothing failed")
+    H.expect(sb.solid == true and sb.onFloor == false and not HN.disabled["bump.solid"] and not HN.disabled["bump.floor"] and not HN.disabled["rt.weaponHit"],
+        "and solid once up; nothing failed")
+    -- the animation rules: the player's get-up, hit reactions and stagger in the zombie body's states
+    local function read(f) local h = io.open(AS .. f, "r"); local t = h and h:read("*a") or ""; if h then h:close() end; return t end
+    for _, w in ipairs({ { "getup-fromOnBack/HN_HumanGetUpBack.xml", "Bob_GetUp_Back", "SetOnFloor" },
+            { "getup-fromOnFront/HN_HumanGetUpFront.xml", "Bob_GetUp_Front", "SetOnFloor" },
+            { "hitreaction/HN_HumanHitReaction.xml", "Bob_HitReact_01", "CancelKnockDown" },
+            { "hitreaction/HN_HumanHitReactionBehind.xml", "Bob_HitReactBehind_01", "CancelKnockDown" },
+            { "hitreaction-hit/HN_HumanHitIdle.xml", "Bob_Idle", "HumanNature" },
+            { "staggerback/HN_HumanStagger.xml", "Bob_StaggerBack_3m", "SetState" },
+            { "staggerback/HN_HumanStaggerBehind.xml", "Bob_StaggerForward", "BEHIND" } }) do
+        local t = read(w[1])
+        H.expect(string.find(t, "<m_AnimName>" .. w[2] .. "</m_AnimName>", 1, true) and string.find(t, "<m_Name>HumanNature</m_Name>", 1, true)
+            and string.find(t, w[3], 1, true) and string.find(t, "<m_ConditionPriority>4[01]</m_ConditionPriority>"),
+            "a person's move in the zombie body's state: " .. w[1] .. " plays " .. w[2])
+    end
     HN.removeAll()
 end
 local ok64, err64 = pcall(section64)
