@@ -26,8 +26,10 @@
 --
 -- Drinking (survival-plan.md "Eating, drinking, sleeping", the game's own rule):
 --  1. A clean water place they know (rec.places, HN_Places) within reach: go there.
---  2. Else, in a building: go through its rooms on their floor, bathroom and kitchen
---     first, looking at a few squares a second.
+--  2. Else, in a building: go through its rooms on their floor, looking at a few
+--     squares a second. Bathroom and kitchen first among the rooms they have been
+--     in; rooms they have not been in, nearest first (v0.1.111: they know a room's
+--     name only once they have stood in it, HN_Places).
 --  3. Else, outside or the building has none: the nearest building they have not
 --     found empty (one ring of squares a second, out to 40 tiles), and go through it.
 --     At most Goals.MAX_BUILDINGS buildings, then they rest Goals.REST_MIN game
@@ -215,7 +217,7 @@ end
 -- The rooms of building def (id b) on floor z, then the first of them.
 local function searchBuilding(body, rec, st, g, def, b, nowMin)
     g.def, g.b, g.z = def, b, math.floor(body:getZ())
-    g.rooms = Places.rooms(def, g.z, g.goal.kind, body:getX(), body:getY())
+    g.rooms = Places.rooms(def, g.z, g.goal.kind, body:getX(), body:getY(), rec)
     g.ri = 1
     g.buildings = (g.buildings or 0) + 1
     return goRoom(body, rec, st, g, nowMin)
@@ -384,7 +386,7 @@ local function run(body, rec, st, g, now)
             HN.log(name(rec) .. " heads for the building at " .. sq:getX() .. "," .. sq:getY() .. " to look for " .. g.goal.word)
             g.z = math.floor(body:getZ())
             g.def, g.b = def, b
-            g.rooms = Places.rooms(def, g.z, g.goal.kind, sq:getX(), sq:getY())
+            g.rooms = Places.rooms(def, g.z, g.goal.kind, sq:getX(), sq:getY(), rec)
             g.ri = 1
             g.buildings = (g.buildings or 0) + 1
             return goRoom(body, rec, st, g, nowMin)
@@ -436,6 +438,9 @@ end
 
 -- The "goals.step" job: once a game second per survivor with a body.
 function Goals.step(body, rec, st, now)
+    -- (v0.1.111) the room they stand in is known from now on (Places.seeRoom: one
+    -- square and one room read, more only when the room changes)
+    Places.seeRoom(rec, st, body:getCurrentSquare())
     if Chase.holds(body) then return end
     local g = st.goal
     if Goals.busy(st) then
@@ -684,9 +689,13 @@ function Goals.selfTest(body, rec, st)
         local def, b = Places.buildingOf(sq)
         local where = "outside"
         if def ~= nil then
-            local rooms = Places.rooms(def, z, "water", x, y)
+            local rooms = Places.rooms(def, z, "water", x, y, rec)
             local names = {}
-            for i = 1, #rooms do names[#names + 1] = tostring(rooms[i].name) end
+            for i = 1, #rooms do
+                local nm = tostring(rooms[i].name)
+                if not rooms[i].known then nm = nm .. " (not been in)" end
+                names[#names + 1] = nm
+            end
             where = "in building " .. tostring(b) .. ", rooms on this floor: " .. table.concat(names, ", ")
         end
         local found, looked, boxes = 0, 0, 0

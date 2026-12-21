@@ -2940,3 +2940,28 @@ Goals.add({
 **What went wrong.** The test said the survivor ate the Chips and then "did nothing" when I expected them to find the fridge. They had already done it: after the Chips they were still Peckish, so they carried on to the fridge by themselves. The code was right; my test's order was wrong. Also, one break-it check (living room before kitchen) wasn't caught at first: the survivor stood in the living room, glanced through it in under a second and went to the kitchen anyway. The test now also checks that the living room isn't looked through first.
 
 **Try it.** Spawn a survivor in a house with food, open the test window (K) and press "Eat test". Watch the console for what they ate, then open that cupboard: the item is gone.
+
+## 116. Knowing a room only after being in it (v0.1.111)
+
+**What you spotted.** Your eat test passed, but Edith walked straight through two doors to the storage room as if she knew it was there. She did look through the shelves square by square before finding the noodles. But choosing *which room* to look in was a cheat: the game knows every room's name ("kitchen", "grocerystorage"), and the mod was reading those names for rooms she had never set foot in.
+
+**The fix.** A survivor now remembers each room they stand in, in their own saved record. Only those rooms count as "known". In a house they don't know, they look through the room they're in, then the nearest room, then the next. Kitchen-first only applies to kitchens they have actually been in.
+
+```lua
+local known = Places.knowsRoom(rec, id)
+local rank = roomRank(name, words)
+local group = 2
+if not known then group, rank = 1, 0 elseif rank < 1000 then group = 0 end
+```
+
+Three groups, sorted in order: 0 = rooms they've been in that suit the job (a kitchen, for food); 1 = rooms they haven't been in, nearest first; 2 = rooms they've been in that don't suit it (a bedroom, for food).
+
+**The idea: a table as a memory.** `rec.rooms` is just a Lua table, room id to the game minute they were last there. Because it lives in the record, it is saved with them, so they still know the house after you load the game. It's capped at 60 rooms: when it gets too full, the oldest quarter is forgotten.
+
+**Why it's cheap.** Every second, each survivor reads which room they're standing in. If it's the same room object as last time, that's it: one compare. Only a new room costs the two extra reads to learn its id.
+
+**What we still allow.** They know *where* the rooms of a building are (like seeing doors and hallways), just not what they are. That's the small bit of god's-eye we agreed on for walking.
+
+**What went wrong.** The test script's fake rooms had no room id, so the first run broke. And the fake bodies don't really walk, so the tests had to move them along their route stop by stop. Several old tests assumed "bathroom first" for someone standing in the kitchen; now they look through the kitchen they're in first, which is what a person would do.
+
+**Try it.** Spawn a survivor in a house they've never walked through and press "Eat test". They should go through nearby rooms one by one. Press it again later: now they head for the kitchen they know.

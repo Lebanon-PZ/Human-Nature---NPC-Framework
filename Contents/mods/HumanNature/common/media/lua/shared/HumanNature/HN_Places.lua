@@ -14,6 +14,12 @@
 --  * The one bit of god's eye: from outside they can tell where the nearest
 --    building is (a house can be seen from the street). Its rooms and what is in
 --    them they have to walk in and look at.
+--  * (v0.1.111, Joe's eat test: "hows he know where the food is? he has to find it")
+--    A room's name (kitchen, bathroom) is known only once they have stood in it
+--    (rec.rooms, Places.seeRoom). In a house they don't know, they go through the
+--    rooms nearest first; the kitchen-first order is used only for rooms they have
+--    been in. Still known without seeing: where the rooms of a building they are in
+--    lie (the way a person sees doors and hallways), not what they are.
 --
 -- Read from the 42.23 jar and the game's own Lua:
 --  * IsoGridSquare:getBuilding():getDef() -> BuildingDef: getIDString() (the exact id,
@@ -47,6 +53,9 @@
 --    square reads a pass, about 10 passes, once when a search starts outside.
 --  * Everything else (known places, the room list of a building) is table work or a
 --    few calls, once per search.
+--  * Places.seeRoom: once a game second per survivor with a body (from the goals
+--    job): one square read and one room read; two more reads only when the room they
+--    stand in has changed.
 --  * Food: per container on a square looked at, one getItemsFromCategory and at most
 --    Places.FOOD_LOOK items, about 10 calls each. Only while going through a room.
 
@@ -65,6 +74,7 @@ Places.LOOK_R = 40           -- the nearest building is looked for this far out 
 Places.LOOK_STEP = 4         -- ... on squares this far apart (one ring a pass)
 Places.KNOWN_R = 60          -- a known place further than this is not walked to
 Places.FOOD_LOOK = 10        -- food items looked at in one container, at most
+Places.ROOMS_MAX = 60        -- rooms remembered as been in, per survivor (oldest quarter out)
 Places.KEEPS = 1000000000    -- getOffAgeMax of food that never goes off (the game's own number)
 
 -- Rooms to look in first, by what is wanted. A room whose name holds one of these
@@ -189,6 +199,48 @@ function Places.buildingOf(sq)
     return def, def:getIDString()
 end
 
+---------------------------------------------------------------------------
+-- Rooms they have been in (in the record, saved): room id (the game's exact id
+-- text) -> game minute last there. rec.roomsN counts them.
+---------------------------------------------------------------------------
+
+function Places.knowRoom(rec, id, now)
+    if id == nil then return end
+    local m = rec.rooms
+    if m == nil then
+        m = {}
+        rec.rooms, rec.roomsN = m, 0
+    end
+    if m[id] == nil then rec.roomsN = (rec.roomsN or 0) + 1 end
+    m[id] = now
+    if rec.roomsN > Places.ROOMS_MAX then
+        -- too many: let go of the oldest quarter
+        local list = {}
+        for k, t in pairs(m) do list[#list + 1] = { k = k, t = t } end
+        table.sort(list, function(a, b) return a.t < b.t end)
+        for i = 1, math.floor(Places.ROOMS_MAX / 4) do
+            if list[i].k ~= id then m[list[i].k] = nil; rec.roomsN = rec.roomsN - 1 end
+        end
+    end
+end
+
+function Places.knowsRoom(rec, id)
+    return id ~= nil and rec ~= nil and rec.rooms ~= nil and rec.rooms[id] ~= nil
+end
+
+-- Where they stand now: the room is known from here on. st.pRoom keeps the room
+-- object last seen, so nothing more is read while they stay in one room.
+function Places.seeRoom(rec, st, sq)
+    if sq == nil then return end
+    local room = sq:getRoom()
+    if room == st.pRoom then return end
+    st.pRoom = room
+    if room == nil then return end
+    local rd = room:getRoomDef()
+    if rd == nil then return end
+    Places.knowRoom(rec, rd:getIDString(), Places.now())
+end
+
 local function roomRank(name, words)
     if name == nil then return 1000 end
     for i = 1, #words do
@@ -197,10 +249,14 @@ local function roomRank(name, words)
     return 1000
 end
 
--- The rooms of a building on floor z, in the order to go through them for kind k:
--- the rooms named in Places.ROOMS first, then the rest (nearest to x, y first).
--- Each: { name, rects = { {x, y, w, h}, ... }, cx, cy }. At most Places.MAX_ROOMS.
-function Places.rooms(def, z, k, x, y)
+-- The rooms of a building on floor z, in the order to go through them for kind k
+-- (v0.1.111: by what survivor rec knows):
+--  1. rooms they have been in whose name is in Places.ROOMS[k], in that order;
+--  2. rooms they have not been in, nearest to (x, y) first;
+--  3. rooms they have been in with another name, nearest first.
+-- Each: { name, id, known, rects = { {x, y, w, h}, ... }, cx, cy }. At most
+-- Places.MAX_ROOMS. rec nil: nothing is known.
+function Places.rooms(def, z, k, x, y, rec)
     local words = Places.ROOMS[k] or {}
     local list = {}
     local rds = def:getRooms()
@@ -217,13 +273,18 @@ function Places.rooms(def, z, k, x, y)
                 cx, cy, area = cx + (rx + rw / 2) * a, cy + (ry + rh / 2) * a, area + a
             end
             if area > 0 then
-                local name = rd:getName()
-                list[#list + 1] = { name = name, rects = rects, cx = cx / area, cy = cy / area,
-                                    rank = roomRank(name, words), d2 = HN.dist2(x, y, cx / area, cy / area) }
+                local name, id = rd:getName(), rd:getIDString()
+                local known = Places.knowsRoom(rec, id)
+                local rank = roomRank(name, words)
+                local group = 2
+                if not known then group, rank = 1, 0 elseif rank < 1000 then group = 0 end
+                list[#list + 1] = { name = name, id = id, known = known, rects = rects, cx = cx / area, cy = cy / area,
+                                    group = group, rank = rank, d2 = HN.dist2(x, y, cx / area, cy / area) }
             end
         end
     end
     table.sort(list, function(a, b)
+        if a.group ~= b.group then return a.group < b.group end
         if a.rank ~= b.rank then return a.rank < b.rank end
         return a.d2 < b.d2
     end)

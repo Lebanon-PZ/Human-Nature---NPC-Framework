@@ -65,7 +65,9 @@ function roomObj(r)
     if roomObjs[r] == nil then
         local building = "house"
         if string.sub(r, 1, 3) == "far" then building = "house-" .. r end
-        roomObjs[r] = H.java("IsoRoom", { getBuilding = function() return building end, getName = function() return r end })
+        local rd = H.java("RoomDef", { getIDString = function() return r end, getName = function() return r end })
+        roomObjs[r] = H.java("IsoRoom", { getBuilding = function() return building end, getName = function() return r end,
+            getRoomDef = function() return rd end })
     end
     return roomObjs[r]
 end
@@ -10641,10 +10643,16 @@ local function section51()
     local hDef = H.java("BuildingDef", { getIDString = function() return "house5000" end, getRooms = function() return list(hRooms) end,
         isUserDefined = function() return false end })
     local hIso = H.java("IsoBuilding", { getDef = function() return hDef end })
-    hRooms[1] = makeRoomDef(5001, "kitchen", 5000, 5000, 4, 4)
-    hRooms[2] = makeRoomDef(5002, "bathroom", 5004, 5000, 3, 3)
-    for x = 5000, 5003 do for y = 5000, 5003 do rooms[key(x, y)] = "hn51kitchen"; buildings[key(x, y)] = hIso end end
-    for x = 5004, 5006 do for y = 5000, 5002 do rooms[key(x, y)] = "hn51bath"; buildings[key(x, y)] = hIso end end
+    local function room(rid, name, x, y, w, h)
+        local rd = makeRoomDef(rid, name, x, y, w, h)
+        return rd, H.java("IsoRoom", { getRoomDef = function() return rd end, getBuilding = function() return hIso end,
+            getName = function() return name end })
+    end
+    local rdK, isoK = room(5001, "kitchen", 5000, 5000, 4, 4)
+    local rdB, isoB = room(5002, "bathroom", 5004, 5000, 3, 3)
+    hRooms[1], hRooms[2] = rdK, rdB
+    for x = 5000, 5003 do for y = 5000, 5003 do rooms[key(x, y)] = isoK; buildings[key(x, y)] = hIso end end
+    for x = 5004, 5006 do for y = 5000, 5002 do rooms[key(x, y)] = isoB; buildings[key(x, y)] = hIso end end
     for y = 5000, 5002 do opening(5003, y, 5004, y) end
     -- the sink, on a counter square in the bathroom's corner; a plain object next to it
     local sink = { water = 3, tainted = false }
@@ -10671,19 +10679,28 @@ local function section51()
     local wst = HN.RT.walkState(rec.id)
     seconds(2)
     H.expect(wst.goal == nil and rec.goalX == nil, "not thirsty: no goal, standing still")
-    -- Thirsty: through the bathroom first
+    -- (the fake body does not walk: put it where its route goes, stop by stop)
+    local function follow(n)
+        for _ = 1, n do
+            local t = st(body).tgt
+            if t ~= nil then st(body).x, st(body).y = t[1], t[2] end
+            seconds(1)
+        end
+    end
+    H.expect(P.knowsRoom(rec, "5001") and not P.knowsRoom(rec, "5002"),
+        "(v0.1.111) the kitchen they stand in is known; the bathroom they have not been in is not")
+    -- Thirsty: the kitchen they are in is a place water can be; the bathroom is just a
+    -- room they have not been in yet
     H.clear()
     N.set(rec, "thirst", 0.26)
-    seconds(2)
+    seconds(4)
     H.expect(H.logged(who .. " goes looking for water %(Thirsty%)"), "Thirsty: they go looking for water")
-    H.expect(wst.goal ~= nil and wst.goal.stage == "room" and rec.goalX == 5005 and rec.goalY == 5001,
-        "bathroom first: they walk to its middle (" .. tostring(rec.goalX) .. "," .. tostring(rec.goalY) .. ")")
-    st(body).x, st(body).y = 5005.5, 5001.5
-    seconds(2)
-    H.expect(H.logged(who .. " looks through the bathroom for water") and not H.logged("looks through the kitchen"),
-        "in the bathroom, they look through it (the kitchen they stood in is not looked at first)")
+    H.expect(H.logged(who .. " looks through the kitchen for water") and wst.goal ~= nil and wst.goal.stage == "room" and rec.goalX == 5005,
+        "they look through the kitchen they are in, find nothing, then go to the next room (" .. tostring(rec.goalX) .. "," .. tostring(rec.goalY) .. ")")
     local faced = count("faceF")
-    seconds(2)
+    follow(3)
+    H.expect(H.logged(who .. " looks through the bathroom for water"), "in the bathroom, they look through it")
+    H.expect(P.knowsRoom(rec, "5002"), "and now know it is a bathroom")
     H.expect(H.logged(who .. " finds a sink at 5006,5002"), "and find the sink, by its own name")
     local p1 = rec.places and rec.places[1]
     H.expect(p1 ~= nil and p1.k == "water" and p1.x == 5006 and p1.y == 5002 and p1.sx == 5006 and p1.sy == 5001 and p1.b == "house5000",
@@ -10732,9 +10749,9 @@ local function section51()
     seconds(2)
     H.expect(rec.goalX == 5006 and rec.goalY == 5001 and wst.goal.paused == false, "and they set off for the sink again")
     -- a zombie near the sink: they wait, then drink once it is gone from their mind
-    st(body).x, st(body).y = 5006.5, 5001.5
     F.remember(wst, HN.now(), 5010.5, 5001.5)
-    seconds(8)
+    follow(4)
+    seconds(4)
     H.expect(H.logged("waits: a zombie is too near to drink") and N.value(rec, "thirst", N.now()) > 0.25,
         "a zombie they know of 4 tiles off: they wait, no drinking")
     seconds(F.MEMORY_MS / 1000 + 8)
@@ -10776,19 +10793,14 @@ local function section51()
     H.expect(wst.goal == nil and wst.gLast ~= nil and wst.gLast.text == "an order came", "a walk order drops the goal")
     seconds(2)
     H.expect(rec.goalX == 5002 and wst.goal == nil, "and the order is kept: no goal while it is walked")
-    st(body).x, st(body).y = 5002.5, 5002.5
-    seconds(3)
+    follow(3)
     H.expect(wst.goal ~= nil and wst.goal.name == "drink", "once there, they think again: still thirsty, they go for a drink")
     -- the sink runs dry; no other building near: a dry house, then they give up for an hour
     sink.water = 0
-    st(body).x, st(body).y = 5006.5, 5001.5
-    seconds(4)
+    follow(4)
     H.expect(H.logged("finds no water any more at 5006,5002") and (rec.places == nil or #rec.places == 0),
         "the sink is dry: they know it no more")
-    st(body).x, st(body).y = 5005.5, 5001.5
-    seconds(4)
-    st(body).x, st(body).y = 5001.5, 5001.5
-    seconds(6)
+    follow(10)
     H.expect(H.logged(who .. " finds no water in this building") and P.searched(rec, "house5000", "water", P.now()),
         "both rooms looked through: none in this building, and it is remembered so")
     seconds(14)
@@ -11063,14 +11075,17 @@ local function section53()
     seconds(2)
     H.expect(wst.goal == nil, "not hungry: no goal")
 
-    -- Hungry: to the kitchen first, though they stand in the living room
+    -- Hungry, in a house they don't know (v0.1.111, Joe: "he has to find it"): they
+    -- can't know where the kitchen is, so they look through the living room they
+    -- stand in, then the nearest room they have not been in
+    H.expect(P.knowsRoom(rec, "6002") and not P.knowsRoom(rec, "6001"), "they know the living room they stand in, not the kitchen")
     H.clear()
     N.set(rec, "hunger", 0.30)
     seconds(2)
     H.expect(H.logged(who .. " goes looking for food %(Hungry%)"), "Hungry: they go looking for food")
-    H.expect(wst.goal ~= nil and wst.goal.name == "eat" and wst.goal.stage == "room" and rec.goalX ~= nil and rec.goalX <= 6003
-        and not H.logged("looks through the livingroom"),
-        "kitchen first, though they stand in the living room: they walk into it (" .. tostring(rec.goalX) .. "," .. tostring(rec.goalY) .. ")")
+    H.expect(H.logged(who .. " looks through the livingroom for food") and wst.goal ~= nil and wst.goal.name == "eat"
+        and wst.goal.stage == "room" and rec.goalX ~= nil and rec.goalX <= 6003,
+        "the room they are in first, then the next room, which turns out to be the kitchen (" .. tostring(rec.goalX) .. "," .. tostring(rec.goalY) .. ")")
     follow(4)
     H.expect(H.logged(who .. " looks through the kitchen for food"), "in the kitchen, they look through it")
     for _ = 1, 8 do
@@ -11127,6 +11142,22 @@ local function section53()
     H.expect(H.logged(who .. " finds no food in this building") and count("fillContainer") == 1,
         "nothing left in the house: they say so (and nothing is filled a second time)")
 
+    -- a house they know: the kitchen first now, even from the living room; a stranger
+    -- in the same spot goes by what is nearest
+    local mine = P.rooms(hDef, 0, "food", 6005.5, 6001.5, rec)
+    local stranger = P.rooms(hDef, 0, "food", 6005.5, 6001.5, { id = "x" })
+    H.expect(mine[1] ~= nil and mine[1].name == "kitchen" and mine[1].known and stranger[1].name == "livingroom" and not stranger[1].known,
+        "once they have been in the kitchen it comes first; someone who hasn't goes nearest first")
+    local inLiving = { id = "y" }
+    P.knowRoom(inLiving, "6002", 1)
+    local bed = P.rooms(hDef, 0, "water", 6001.5, 6001.5, inLiving)
+    H.expect(bed[1].name == "kitchen" and not bed[1].known and bed[2].name == "livingroom",
+        "a room they know is not a place for it comes after the rooms they have not seen")
+    -- they remember at most Places.ROOMS_MAX rooms; the oldest go first
+    local many = { id = "z" }
+    for i = 1, P.ROOMS_MAX + 1 do P.knowRoom(many, "r" .. i, i) end
+    H.expect(many.roomsN <= P.ROOMS_MAX and not P.knowsRoom(many, "r1") and P.knowsRoom(many, "r" .. (P.ROOMS_MAX + 1)),
+        "rooms remembered: at most " .. P.ROOMS_MAX .. ", the oldest let go")
     -- a player takes the food between picking it and eating it: nothing is eaten
     local g = { food = { item = chips, c = counter.obj, fill = 0.15 } }
     H.expect(G.eatAt(body, rec, g, counterObj, "counter") == nil, "food a player took meanwhile is not eaten")
