@@ -2722,7 +2722,9 @@ for _, w in ipairs({ { "BumpL", "Bob_Run_BumpL", "HNBumpL" }, { "BumpR", "Bob_Ru
         { "DownFront", "Zombie_Idle_FloorOnFront", "HNDownFront" }, { "DownBack", "Zombie_Idle_FloorOnBack", "HNDownBack" },
         { "UpFront", "Bob_GetUp_Front", "HNUpFront" }, { "UpBack", "Bob_GetUp_Back", "HNUpBack" },
         -- (v0.1.126) shouldered by a runner: the player's flinch when hit standing
-        { "Hit", "Bob_HitReact_01", "HNHit" }, { "HitBehind", "Bob_HitReactBehind_01", "HNHitBehind" } }) do
+        { "Hit", "Bob_HitReact_01", "HNHit" }, { "HitBehind", "Bob_HitReactBehind_01", "HNHitBehind" },
+        -- (v0.1.129) knocked down by a sprinter: the player's pushed falls
+        { "KnockBack", "Bob_StumbleBackFall", "HNKnockBack" }, { "KnockFront", "Bob_WalkStumble", "HNKnockFront" } }) do
     for _, f in ipairs({ "idle/HN_Human" .. w[1] .. ".xml", "pathfind/HN_Human" .. w[1] .. "Walk.xml" }) do
         local h = io.open(AS .. f, "r")
         local t = h and h:read("*a") or ""
@@ -12002,9 +12004,12 @@ local function section58()
     st(ba).x, st(ba).y = 9603.2, 9600.5
     ra.goalX, ra.goalY, ra.goalZ = 9610, 9600, 0
     H.clear()
+    ZombRand = function(n) return 0 end -- (v0.1.129: an unlucky roll for the one hit too)
     ticks(8)
+    ZombRand = function(n) return n - 1 end
     H.expect(H.logged(wa .. " runs into " .. wb .. " sprinting and trips") and sa.down ~= nil and st(ba).vars.HNTrip == true
         and ra.goalX == nil, "sprinting into someone: they trip and fall, and stop")
+    H.expect(H.logged(wb .. " is knocked down by " .. wa) and sb.down ~= nil, "(v0.1.129) and the one sprinted into can be knocked down too")
     H.expect(HN.Goals.busy(sa), "while down, the goals wait")
     HN.Walk.go(ba, ra, sa, 9590, 9600, 0, nil, nil, "test")
     H.expect(ra.goalX == nil and sa.down.order ~= nil, "a walk given while down is kept for later")
@@ -12182,6 +12187,26 @@ local function section58()
     step(9602.9, 9600.5)
     step(9603.05, 9600.5)
     H.expect(me.fall == true and me.btype ~= nil, "sprinting into them: you trip")
+    H.expect(sb.down == nil, "(a lucky roll for them: they stay up)")
+    -- (v0.1.129, Joe: "they cant fall if i sprint into them") an unlucky roll for them:
+    -- knocked down too, whether we start the bump or the game does
+    ZombRand = function(n) return 0 end
+    B.reset(); Bp.reset()
+    freshRun(9602.5)
+    H.clear()
+    step(9602.9, 9600.5)
+    step(9603.05, 9600.5)
+    H.expect(sb.down ~= nil and H.logged(wb .. " is knocked down by you"), "sprinting into them, unlucky roll for them: they are knocked down too")
+    B.reset(); Bp.reset()
+    freshRun(9602.5)
+    me.btype = "left" -- (the game's own bump, so ours waits)
+    step(9602.9, 9600.5)
+    step(9603.05, 9600.5)
+    H.clear()
+    me.bumped, me.bumpAt = bb, 777
+    step(9603.05, 9600.5)
+    H.expect(sb.down ~= nil and H.logged(wb .. " is knocked down by you"), "the game's own sprint bump: the same")
+    ZombRand = function(n) return n - 1 end
     me.sprint = nil
     -- a walking survivor bumps too; one lying down does not
     B.reset(); Bp.reset()
@@ -12343,7 +12368,7 @@ local function section59()
     local seen = {}
     local i, kind = Hl.fall(t, 600, seq({ 2, 1, 0, 0 }, seen))
     H.expect(i == 3 and kind == "sc" and Hl.has(t, 3, "sc") and t.hp[3].sc.at == 600, "a trip: a scratch on an arm part (here the left forearm)")
-    H.expect(t.hp[3].sc.c == "fall", "(v0.1.128) the wound keeps what caused it: a fall")
+    H.expect(t.hp[3].sc.c == "a fall", "(v0.1.128) the wound keeps what caused it: a fall")
     H.expect(seen[1] == 6 and seen[2] == 2 and seen[3] == 4, "the game's rolls: one of 6 arm parts, half the time legs, then 1 in 4 + Nimble (" ..
         tostring(seen[1]) .. ", " .. tostring(seen[2]) .. ", " .. tostring(seen[3]) .. ")")
     local j, kind2 = Hl.fall(t, 600, seq({ 2, 1, 0, 0 }))
@@ -12409,6 +12434,59 @@ local function section59()
     HN.Bump.fall(body, rec, stt, "trip", "trips")
     H.expect(not H.logged("in the fall"), "a lucky trip: no harm")
     stt.down = nil
+    -- (v0.1.129, Joe: "they cant fall if i sprint into them, which i forgot to add")
+    -- sprinted into: knocked down on a 1-in-n roll on their own numbers
+    do
+        local Bp = HN.Bump
+        local sb = st(body)
+        local bx, by = sb.x, sb.y
+        sb.fwd = { 1, 0 } -- (facing east)
+        local vars = sb.vars
+        ZombRand = function(n) return 0 end
+        H.clear()
+        Bp.hit(body, rec, stt, bx - 0.4, by, "you", false)
+        H.expect(stt.down == nil and (vars.HNHit == true or vars.HNHitBehind == true) and H.logged(who .. " is shouldered by you"),
+            "jogged into: a flinch, never a fall (whatever the roll)")
+        stt.shoulder = nil
+        H.clear()
+        Bp.hit(body, rec, stt, bx + 0.4, by, "you", true)
+        H.expect(stt.down ~= nil and stt.down.how == "knockback" and vars.HNKnockBack == true and H.logged(who .. " is knocked down by you"),
+            "sprinted into from the front, unlucky roll: knocked down onto their back (the player's pushed fall)")
+        H.expect(H.logged(who .. " hurts their left thigh in the fall: a deep wound"), "and it can hurt, as a trip does (every roll 0: the scratched left thigh, now a deep wound)")
+        local found = false
+        for i = 1, Hl.N do
+            local pp = rec.hp and rec.hp[i]
+            if pp ~= nil and ((pp.sc and pp.sc.c == "being knocked down by you") or (pp.dw and pp.dw.c == "being knocked down by you")) then found = true end
+        end
+        H.expect(found, "the wound says who knocked them down")
+        seconds((Bp.FALL_MS + 100) / 1000)
+        H.expect(vars.HNDownBack == true, "then lying on their back")
+        seconds((Bp.DOWN_MS + Bp.UP_MS + 500) / 1000)
+        H.expect(stt.down == nil and vars.HNKnockBack ~= true and vars.HNDownBack ~= true and vars.HNUpBack ~= true, "and up again")
+        H.clear()
+        Bp.hit(body, rec, stt, bx - 0.4, by, "you", true)
+        H.expect(stt.down ~= nil and stt.down.how == "knockfront" and vars.HNKnockFront == true, "from behind: onto their front")
+        seconds((Bp.FALL_MS + 100) / 1000)
+        H.expect(vars.HNDownFront == true, "(lying on their front)")
+        seconds((Bp.DOWN_MS + Bp.UP_MS + 500) / 1000)
+        local seen = nil
+        ZombRand = function(n) seen = n; return n - 1 end
+        H.clear()
+        stt.shoulder = nil
+        Bp.hit(body, rec, stt, bx + 0.4, by, "you", true)
+        H.expect(stt.down == nil and H.logged("is shouldered by you") and seen == Bp.chanceN(rec, 1),
+            "a lucky roll: only a flinch; the odds are 1 in their own n (" .. tostring(seen) .. ")")
+        stt.shoulder = nil
+        -- the game's own bump still playing on them: ended, so the fall plays at once
+        sb.bumpType = "left"
+        sb.vars.BumpAnimFinished = nil
+        ZombRand = function(n) return 0 end
+        Bp.hit(body, rec, stt, bx + 0.4, by, "you", true)
+        H.expect(sb.vars.BumpAnimFinished == true, "the game's own bump on them is ended, so the fall shows at once")
+        sb.bumpType = nil
+        seconds((Bp.FALL_MS + Bp.DOWN_MS + Bp.UP_MS + 500) / 1000)
+        sb.fwd = nil
+    end
     ZombRand = realRand
     Hl.setPartHealth(rec, 9, 80)
     local before = Hl.describe(rec)
@@ -12417,7 +12495,7 @@ local function section59()
     H.expect(about ~= nil and about[#about] == before, "the test window shows their health (" .. tostring(about and about[#about]) .. ")")
     H.clear()
     HN.body()
-    H.expect(H.logged("body of " .. who .. ": Health 88") and H.logged("  head 80") and H.logged("  left thigh 100: scratch from a fall %(heals in"), "the console lists all 17 parts")
+    H.expect(H.logged("body of " .. who .. ": Health 88") and H.logged("  head 80") and H.logged("  left thigh 100: deep wound from being knocked down by you %(heals in %d+ h%), scratch from a fall %(heals in"), "the console lists all 17 parts")
     H.clear()
     HN.healthTest()
     H.expect(H.logged("HEALTH TEST: 8 of 8 OK"), "the health self-test passes")

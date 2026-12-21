@@ -162,7 +162,7 @@ function Health.healHours(rec, kind, r)
 end
 
 -- A new wound on part i (kind = "sc", "dw", ...): now = game minute; cause = what did
--- it, a word ("fall"), or nil.
+-- it, in words that follow "from" ("a fall", "being knocked down by you"), or nil.
 function Health.wound(rec, i, kind, now, r, cause)
     local p = writable(rec, i)
     p[kind] = { at = math.floor(now or Health.now()), t = HN.round(Health.healHours(rec, kind, r) * 10) / 10, c = cause }
@@ -171,7 +171,7 @@ end
 
 -- A running trip (the game's fallenOnKnees, see the header). Returns the part hurt
 -- and the wound, or nil if they got away with it.
-function Health.fall(rec, now, r)
+function Health.fall(rec, now, r, cause)
     r = r or roll
     local range = Health.ARMS
     local i = range[1] + r(range[2] - range[1] + 1)
@@ -183,7 +183,7 @@ function Health.fall(rec, now, r)
     if r(Health.TRIP_N + nimble) ~= 0 then return nil end
     local kind = "sc"
     if Health.has(rec, i, "sc") then kind = "dw" end
-    Health.wound(rec, i, kind, now, r, "fall")
+    Health.wound(rec, i, kind, now, r, cause or "a fall")
     return i, kind
 end
 
@@ -203,7 +203,7 @@ function Health.partText(rec, i, now)
         local w = p[Health.WOUNDS[k][1]]
         if w ~= nil then
             local b = Health.WOUNDS[k][2]
-            if type(w) == "table" and w.c ~= nil then b = b .. " from a " .. w.c end
+            if type(w) == "table" and w.c ~= nil then b = b .. " from " .. w.c end
             if type(w) == "table" and w.t ~= nil then b = b .. " (heals in " .. HN.round(hoursLeft(w, now)) .. " h)" end
             bits[#bits + 1] = b
         end

@@ -113,7 +113,7 @@ function Block.onPlayerUpdate(p)
                         local id = list.ids[i]
                         local rec = Store.get(id)
                         if rec ~= nil then
-                            HN.tryOnce("block.bump", HN.Bump.hit, hit, rec, Block.states(id), x, y, "you")
+                            HN.tryOnce("block.bump", HN.Bump.hit, hit, rec, Block.states(id), x, y, "you", sprinting)
                         end
                     end
                 end
@@ -135,7 +135,7 @@ function Block.onPlayerUpdate(p)
                     if rec ~= nil and (st == nil or st.down == nil)
                         and HN.tryOnce("block.youBump", HN.Bump.playerRunInto, p, body, sprinting) == true then
                         pv.bumpAt = p:getLastBump()
-                        HN.tryOnce("block.bump", HN.Bump.hit, body, rec, st, x, y, "you")
+                        HN.tryOnce("block.bump", HN.Bump.hit, body, rec, st, x, y, "you", sprinting)
                     end
                 end
                 -- only a step that takes you closer, into them

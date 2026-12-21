@@ -3364,3 +3364,24 @@ And it shows in words: "left thigh 100: scratch from a fall (heals in 9 h)". Lat
 **Why we didn't copy the rest.** A-Life's numbers are its own; yours must match a player's. Six zones won't line up with clothes, which protect part by part. And a check every second for each hurt person costs more than working it out only when asked.
 
 **Try it.** Trip a survivor until one gets hurt, then press "Body parts (console)". The wound says "from a fall".
+
+## 134. Knocked down when sprinted into (v0.1.129)
+
+**Your rule:** "they cant fall if i sprint into them, which i forgot to add".
+
+**What the game does.** I checked: when a sprinting player runs into a zombie, the zombie only staggers. It's never knocked down, so the game has no odds of its own for this. The closest rule it has is the trip odds a runner uses: 1 in n, where n comes from Fitness, Strength and traits. So the one you sprint into now rolls those odds on their *own* numbers. A fit, strong survivor rarely goes down; a clumsy, heavy one goes down more often.
+
+**Which way they fall.** The player has two "pushed" falls: pushed from the front, you stumble back and land on your back; pushed from behind, you stumble forward onto your front. Survivors now use those two, then lie there and get up like after a trip. Jogging into them still only makes them flinch.
+
+**The Lua idea: a lookup table instead of if-chains.** Each fall picks its move from a table:
+
+```lua
+local ANIM = { trip = "HNTrip", wall = "HNWall", knockback = "HNKnockBack", knockfront = "HNKnockFront" }
+local ON_BACK = { wall = true, knockback = true }
+```
+
+Adding a new kind of fall is one entry, not another `elseif`. And `ON_BACK[d.how]` answers "do they land on their back?" for every kind at once.
+
+**What went wrong.** Three paths lead to this rule: you sprint and the mod starts the bump, you sprint and the game starts it, and one survivor sprints into another. My first tests only covered calling the rule directly, so my break-it checks could remove any of the three paths without a test failing. I added a test for each path, and now all three are caught.
+
+**Try it.** Sprint into a survivor several times. Usually they flinch; sometimes they go down backwards (or forwards, if you came from behind) and get up again. Then press "Body parts (console)": a wound says "from being knocked down by you".

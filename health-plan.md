@@ -27,6 +27,7 @@ Joe's call (2026-12-21): "lets do health, and body parts now". Before combat, su
 - **How wounds hurt** (`BodyPart.DamageUpdate`): a wound doesn't take health at once. While it is open it takes a little part health every moment: scratch 0.94, cut 1.88, deep wound 3.13, bite 2.19, scaled by game speed. A bandage slows it down. Bleeding also takes overall health directly.
 - **Falls** (`fallenOnKnees`, after a running trip): a 1 in (4 + Nimble) chance of an injury, on a random arm part, or half the time a random leg part. If that part is already scratched, it becomes a deep wound; otherwise it gets a scratch. Clothing on that part can stop it. A scratch heals in 7 to 15 game hours (4 to 10 for Fast Healer, 15 to 25 for Slow Healer); a deep wound in 15 to 20 (11 to 15, 20 to 32). Both are multiplied by the world's Injury Severity setting (low x0.5, high x1.5).
 - **Sprinting into a wall** hurts nothing in vanilla: you only fall and get up.
+- **A sprinting player running into a zombie** only staggers the zombie; it is never knocked down. So the game has no odds for knocking down the one who is hit. For survivors (Joe, v0.1.129: "they cant fall if i sprint into them") we use the game's own trip odds on the one hit: 1 in n, from their own Fitness, Strength and traits. Falling hurts them the same way a trip does.
 
 ## What A-Life does (read only, Joe's call 2026-12-21: "this is a good time to check a-life")
 

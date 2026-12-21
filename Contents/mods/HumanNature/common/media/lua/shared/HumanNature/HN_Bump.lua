@@ -118,7 +118,7 @@ Bump.bodies = nil       -- id -> body (set by HN_Runtime)
 Bump.states = nil       -- fn(id) -> walk state (set by HN_Runtime)
 Bump.on = true
 
-local VARS = { "HNBumpL", "HNBumpR", "HNHit", "HNHitBehind", "HNTrip", "HNWall", "HNDownFront", "HNDownBack", "HNUpFront", "HNUpBack" }
+local VARS = { "HNBumpL", "HNBumpR", "HNHit", "HNHitBehind", "HNTrip", "HNWall", "HNKnockBack", "HNKnockFront", "HNDownFront", "HNDownBack", "HNUpFront", "HNUpBack" }
 local busy = {}         -- id -> true while shouldering or down (so OnTick has work)
 local frame = 0
 
@@ -169,19 +169,31 @@ local function halt(body, rec, st)
     end)
 end
 
--- Down: how = "trip" (onto their front) or "wall" (onto their back).
-function Bump.fall(body, rec, st, how, why)
+-- Down: how = "trip" (onto their front), "wall" (onto their back), or (v0.1.129)
+-- "knockback" (knocked down from the front: onto their back) or "knockfront" (from
+-- behind: onto their front). cause = what hurt them, for their wounds (nil: a fall).
+local ANIM = { trip = "HNTrip", wall = "HNWall", knockback = "HNKnockBack", knockfront = "HNKnockFront" }
+local ON_BACK = { wall = true, knockback = true }
+function Bump.fall(body, rec, st, how, why, cause)
     if st.down ~= nil then return end
     st.down = { phase = "fall", at = HN.now(), how = how }
     st.shoulder = nil
     halt(body, rec, st)
-    if how == "wall" then setOnly(body, "HNWall") else setOnly(body, "HNTrip") end
+    -- (v0.1.129) if the game's own bump is still playing on them (you sprinted into
+    -- them), end it now, so the fall plays at once
+    if how == "knockback" or how == "knockfront" then
+        HN.tryOnce("bump.endGameBump", function()
+            if body:isBumped() then body:setVariable("BumpAnimFinished", true) end
+        end)
+    end
+    setOnly(body, ANIM[how] or "HNTrip")
     busy[rec.id] = true
     HN.log(name(rec) .. " " .. why)
     -- (v0.1.127) a trip can hurt, as a player's does (HN_Health: a scratch, or a deep
-    -- wound on a part already scratched). A wall doesn't, as for a player.
+    -- wound on a part already scratched). A wall doesn't, as for a player. (v0.1.129)
+    -- Being knocked down hurts the same way.
     if how ~= "wall" then
-        local i, kind = HN.tryOnce("bump.hurt", Health.fall, rec)
+        local i, kind = HN.tryOnce("bump.hurt", Health.fall, rec, nil, nil, cause)
         if i ~= nil then
             HN.log(name(rec) .. " hurts their " .. Health.PARTS[i].name .. " in the fall: " .. (kind == "dw" and "a deep wound" or "a scratch"))
         end
@@ -244,9 +256,25 @@ function Bump.runInto(body, rec, st, ox, oy, sprinting, who, roll)
     end
 end
 
--- Someone ran into this survivor (who = a few words): shouldered aside.
-function Bump.hit(body, rec, st, ox, oy, who)
-    if st.down ~= nil or (st.shoulder ~= nil and HN.now() < st.shoulder) then return end
+-- Someone ran into this survivor (who = a few words): shouldered aside. (v0.1.129,
+-- Joe: "they cant fall if i sprint into them, which i forgot to add") Sprinted into,
+-- they can be knocked down: 1 in n, the game's trip sum on their OWN numbers (Fitness,
+-- Strength, traits; Bump.chanceN). The game itself only staggers a zombie a sprinter
+-- runs into, so it has no number of its own for this; the trip sum is the closest it
+-- has. From the front they fall back (the player's Bob_StumbleBackFall, as when a
+-- player is pushed from the front), from behind forward (Bob_WalkStumble).
+function Bump.knockedDown(rec, roll)
+    return (roll or ZombRand)(Bump.chanceN(rec, 1)) == 0
+end
+function Bump.hit(body, rec, st, ox, oy, who, sprinting, roll)
+    if st.down ~= nil then return end
+    if sprinting and Bump.knockedDown(rec, roll) then
+        local how = "knockback"
+        if Bump.behind(body, ox, oy) then how = "knockfront" end
+        Bump.fall(body, rec, st, how, "is knocked down by " .. who, "being knocked down by " .. who)
+        return
+    end
+    if st.shoulder ~= nil and HN.now() < st.shoulder then return end
     Bump.flinch(body, rec, st, Bump.behind(body, ox, oy))
     HN.log(name(rec) .. " is shouldered by " .. who)
 end
@@ -404,7 +432,7 @@ end
 local function advance(id, body, rec, st, now)
     local d = st.down
     if d ~= nil then
-        local front = d.how ~= "wall"
+        local front = not ON_BACK[d.how]
         if d.phase == "fall" and now - d.at >= Bump.FALL_MS then
             d.phase, d.at = "down", now
             if front then setOnly(body, "HNDownFront") else setOnly(body, "HNDownBack") end
@@ -488,7 +516,7 @@ function Bump.onTick()
                                     if opace ~= nil and opace >= 1 and orec.goalX ~= nil then
                                         Bump.runInto(other, orec, ost, x, y, opace >= 2, name(rec))
                                     else
-                                        Bump.hit(other, orec, ost, x, y, name(rec))
+                                        Bump.hit(other, orec, ost, x, y, name(rec), sprinting)
                                     end
                                 end
                                 break

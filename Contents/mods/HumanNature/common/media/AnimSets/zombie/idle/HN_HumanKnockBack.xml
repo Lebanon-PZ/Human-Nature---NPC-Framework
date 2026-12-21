@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.129, HN_Bump.lua): knocked down from the front by someone sprinting into them, onto their back
+     (the player's bumped/walkBumpFallFront.xml, pushed from the front).
+     Plays while the body has HumanNature and HNKnockBack set (standing state). Condition priority 40
+     puts it above every other rule of ours. No fall event: the floor and getting up are ours) -->
+<animNode>
+	<m_Name>HN_HumanKnockBack</m_Name>
+	<m_AnimName>Bob_StumbleBackFall</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>40</m_ConditionPriority>
+	<m_Conditions x_name="4b376e3f-9c52-4b67-ab82-7a2120aa886c">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="b6fb1d6d-24b8-4038-96e3-cd8574c1d205">
+		<m_Name>HNKnockBack</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="8a3353b9-3a65-4b2d-a166-b9241baa161d">
+		<m_EventName>PlaySound</m_EventName>
+		<m_TimePc>0.4</m_TimePc>
+		<m_ParameterValue>FallLight</m_ParameterValue>
+	</m_Events>
+</animNode>
