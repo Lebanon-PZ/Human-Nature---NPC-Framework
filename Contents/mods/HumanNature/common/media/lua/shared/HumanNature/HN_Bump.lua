@@ -36,7 +36,7 @@
 --    runner's own Fitness, Strength and traits (no drink or pain yet: 0). The one
 --    hit is shouldered; if both were running, both roll.
 --  * A survivor sprinting head-on into a wall: the same as a player.
---  * Down: they lie a moment and get up (Bump.DOWN_MS, Bump.UP_MS). While down
+--  * Down: they lie a moment and get up (v0.1.137: the game's own knock-down, below). While down
 --    they can't walk: an order or a flight given meanwhile is kept and carried out
 --    when they are up (Walk.downHook); the goals wait (Goals.busy).
 --  * (v0.1.121) Survivors and zombies, as a player and zombies (Joe: "Rule, no
@@ -62,9 +62,28 @@
 --    Bump.CHASED_R) they keep sprinting. Bump.carefulHook (nil today) is where traits
 --    and skill will shape it later.
 --
--- Animations: our rule files (idle and pathfind) on the HNBumpL, HNBumpR, HNTrip,
--- HNWall, HNDownFront, HNDownBack, HNUpFront and HNUpBack variables, priority 40,
--- the player's own moves.
+-- Animations: our rule files (idle and pathfind) on the HNBumpL, HNBumpR, HNHit and
+-- HNHitBehind variables, priority 40, the player's own moves. Falls: see below.
+--
+-- (v0.1.137, Joe: "i still cant walk over them when downed") Going down is the game's
+-- own knock-down now, not ours. Until now the fall, the lying and the getting up were
+-- our own animations played on a body the game still held to be standing (its idle
+-- state), and that state takes a zombie body off the floor again EVERY frame
+-- (ZombieIdleState.execute: setOnFloor(false) unless it crawls), so "on the floor"
+-- never took: the console check said "on the floor false, state ZombieIdleState" the
+-- whole time they lay there, and a standing zombie body is one the game pushes you
+-- off. So now we only ask for the fall (setKnockedDown, as the game does to a zombie
+-- it knocks down) and the game's own states do the rest: fall down, on the ground,
+-- get up. In those three states the game never pushes anyone off the body
+-- (IsoZombie.isSolidForSeparate), it is on the floor (walk over it, stomp it), and it
+-- gets up by itself. Our part: which fall to play (the HNTrip, HNWall, HNKnockBack and
+-- HNKnockFront variables pick the player's own move in AnimSets falldown/, priority 41),
+-- the side they land on (setFallOnFront: the game's lying and get-up rules go by it; the
+-- get-up moves are the player's, AnimSets getup-fromOnBack/ and getup-fromOnFront/),
+-- how long they lie (the body's own timer, Bump.DOWN_UNITS), and watching which of the
+-- three states the body is in (Bump.EVERY frames, one read) to know when they are up.
+-- The game's rule that comes with it: a body someone stands on does not get up
+-- (ZombieOnGroundState: isBeingSteppedOn starts its timer again).
 -- (v0.1.125, Joe: "they show zombie animations on collision") When you jog into a
 -- survivor the game also bumps their body (its BumpType), and the zombie "bumped" state
 -- played a zombie's stagger. Our rules in bumped/ play a person's reaction there, and
@@ -83,7 +102,9 @@
 -- shouldering or down. Running survivors (Body.paces, plain Lua) are checked against
 -- the other bodies every Bump.EVERY frames (2 position reads per body pair on the
 -- same floor), and a sprinting one against walls every frame (5 game reads). A
--- survivor down or shouldering: one clock compare a frame.
+-- survivor shouldering: a clock compare and 3 body reads a frame for the second or so
+-- it lasts (is the game reacting too?). A survivor down (v0.1.137): one body read
+-- (its state) every Bump.EVERY frames; the game does the rest.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
@@ -111,15 +132,15 @@ Bump.REPEAT_MS = 1500   -- a jog bumps at most this often (a sprint: no wait)
 Bump.CHAIN_MS = 3000    -- bumps closer together than this count up (bumpNbr)
 Bump.SHOULDER_MS = 800  -- a shoulder check lasts this long (game time)
 Bump.HIT_MS = 1200      -- (v0.1.126) being shouldered: the flinch lasts at most this long
-Bump.FALL_MS = 1200     -- the fall itself
-Bump.DOWN_MS = 2000     -- lying there
-Bump.UP_MS = 1600       -- getting up
-Bump.HOLD_DOWN = 100000 -- (v0.1.135) the zombie body's own get-up timer, held while they lie
+Bump.FALL_WAIT_MS = 3000 -- (v0.1.137) the game hasn't taken them down by then: they keep their feet
+Bump.DOWN_UNITS = 60    -- (v0.1.137) lying there: the body's own get-up timer (30 a second: 2 s)
+Bump.STAGGER_UNITS = 58 -- (v0.1.137) shoved: the whole stagger (the game's own time cuts it at half) ...
+Bump.STAGGER_BEHIND_UNITS = 52 -- ... and from behind (the two clips' lengths, 30 a second)
 Bump.bodies = nil       -- id -> body (set by HN_Runtime)
 Bump.states = nil       -- fn(id) -> walk state (set by HN_Runtime)
 Bump.on = true
 
-local VARS = { "HNBumpL", "HNBumpR", "HNHit", "HNHitBehind", "HNTrip", "HNWall", "HNKnockBack", "HNKnockFront", "HNDownFront", "HNDownBack", "HNUpFront", "HNUpBack" }
+local VARS = { "HNBumpL", "HNBumpR", "HNHit", "HNHitBehind", "HNTrip", "HNWall", "HNKnockBack", "HNKnockFront" }
 local busy = {}         -- id -> true while shouldering or down (so OnTick has work)
 local frame = 0
 
@@ -188,11 +209,19 @@ function Bump.fall(body, rec, st, how, why, cause)
         end)
     end
     setOnly(body, ANIM[how] or "HNTrip")
-    -- (v0.1.134, Joe: "when downed and laying down, an npc shouldnt have collision, but
-    -- when they stand up they push you out of the way") down: not solid, you can step
-    -- over them (the game's separate() skips a body that isn't solid). The one place a
-    -- body is ever not solid (Joe's rule since 2026-12-16 is solid bodies).
-    HN.tryOnce("bump.solid", function() body:setSolid(false) end)
+    -- (v0.1.137) ask the game for its own knock-down (see the header): the side they
+    -- land on, no rag doll (ours is the player's move), nothing left of an earlier hit
+    -- that would send them another way (a hit reaction, a stagger, the side the last
+    -- blow came from), then knocked down. The body stays solid: the game's own states
+    -- are what let you over it.
+    HN.tryOnce("bump.knock", function()
+        body:setFallOnFront(not ON_BACK[how])
+        body:setUsePhysicHitReaction(false)
+        body:setHitReaction("")
+        body:setStaggerBack(false)
+        body:setPlayerAttackPosition("")
+        body:setKnockedDown(true)
+    end)
     busy[rec.id] = true
     HN.log(name(rec) .. " " .. why)
     -- (v0.1.127) a trip can hurt, as a player's does (HN_Health: a scratch, or a deep
@@ -221,7 +250,7 @@ end
 function Bump.flinch(body, rec, st, behind)
     if st.down ~= nil then return end
     st.shoulder = HN.now() + Bump.HIT_MS
-    st.gameBump = nil
+    st.gameBump, st.staggerSet = nil, nil
     if behind then setOnly(body, "HNHitBehind") else setOnly(body, "HNHit") end
     busy[rec.id] = true
 end
@@ -429,48 +458,42 @@ local function upAgain(body, rec, st)
     local d = st.down
     st.down = nil
     setOnly(body, nil)
-    HN.tryOnce("bump.solid", function() -- (v0.1.134: never left not solid, v0.1.135: nor on the floor)
-        body:setSolid(true)
-        if body:isOnFloor() then body:setOnFloor(false) end
-    end)
     local g = d ~= nil and (d.order or d.goal) or nil
     if g ~= nil then
         Walk.go(body, rec, st, g[1], g[2], g[3], g[4], g[5], "after a fall")
     end
 end
 
-local function advance(id, body, rec, st, now)
+-- (v0.1.137) Which part of the game's own knock-down a body is in, by its state.
+local PHASE = { ZombieFallDownState = "fall", ZombieOnGroundState = "down", ZombieGetUpState = "up" }
+local function gameState(body) return tostring(body:getCurrentStateName()) end
+local function onFloor(body) return body:isOnFloor() end
+
+local function advance(id, body, rec, st, now, check)
     local d = st.down
     if d ~= nil then
-        local front = not ON_BACK[d.how]
-        if d.phase == "fall" and now - d.at >= Bump.FALL_MS then
-            d.phase, d.at = "down", now
-            if front then setOnly(body, "HNDownFront") else setOnly(body, "HNDownBack") end
-            -- (v0.1.135, Joe: "collision still janky" ... "i cant stomp them while on the
-            -- ground") down for the game too: on the floor, as a player lying there. You
-            -- walk over them, and can stomp them (the game only stomps a body on the
-            -- floor). The zombie body's own "get up" timer is held, so they stay down
-            -- until we say; solid again (the floor is what lets you through now).
-            HN.tryOnce("bump.floor", function()
-                body:setFallOnFront(front)
-                body:setReanimateTimer(Bump.HOLD_DOWN)
-                body:setOnFloor(true)
-                body:setSolid(true)
-            end)
-        elseif d.phase == "down" and now - d.at >= Bump.DOWN_MS then
-            d.phase, d.at = "up", now
-            if front then setOnly(body, "HNUpFront") else setOnly(body, "HNUpBack") end
-            -- (v0.1.134) getting up: solid again, so standing up pushes you out of the
-            -- way (the game moves a player standing still away from a solid body).
-            -- (v0.1.135) The body's own get-up starts now (its timer let go): the
-            -- player's get-up moves (AnimSets getup-fromOnBack / -fromOnFront), which
-            -- take them off the floor half-way, as the game's own do.
-            HN.tryOnce("bump.solid", function()
-                body:setSolid(true)
-                body:setReanimateTimer(0)
-            end)
-        elseif d.phase == "up" and now - d.at >= Bump.UP_MS then
-            HN.log(name(rec) .. " gets up")
+        if not check then return true end
+        local ph = PHASE[HN.tryOnce("bump.state", gameState, body) or ""]
+        if ph ~= nil then
+            if ph ~= d.phase or not d.seen then
+                d.seen, d.phase, d.at = true, ph, now
+                -- lying: how long is ours to say (the game's own is 1 to 3 s at random)
+                if ph == "down" then
+                    HN.tryOnce("bump.lie", function() body:setReanimateTimer(Bump.DOWN_UNITS) end)
+                    HN.log(name(rec) .. " is on the ground")
+                end
+            end
+        elseif d.seen then
+            -- out of the three states: up, unless they are still on the floor (stomped
+            -- while lying: the game's hit reaction on the floor, then lying again)
+            if HN.tryOnce("bump.onFloor", onFloor, body) ~= true then
+                HN.log(name(rec) .. " gets up")
+                upAgain(body, rec, st)
+            end
+        elseif now - d.at >= Bump.FALL_WAIT_MS then
+            -- the game never took them down (mid-climb, say): they keep their feet
+            HN.tryOnce("bump.unknock", function() body:setKnockedDown(false) end)
+            HN.log(name(rec) .. " keeps their feet")
             upAgain(body, rec, st)
         end
         return true
@@ -479,12 +502,25 @@ local function advance(id, body, rec, st, now)
         -- (v0.1.125) the game bumped them too (you jogged into them): its bump state
         -- plays the shoulder check (AnimSets bumped/HN_HumanBumped*), so ours is dropped,
         -- or it would play a second time afterwards
-        if not st.gameBump and body:isBumped() then
+        -- (v0.1.137, Joe: "they play the animation, then it glitches out and repeats
+        -- again but only the last part") the same for a shove or a weapon blow: the game
+        -- staggers the body or has it flinch in a state of its own (AnimSets staggerback/,
+        -- hitreaction/), and ours played again after it. And the game's stagger state
+        -- lasts under a second, half the player's stagger move, so it was cut short:
+        -- its timer is set to the move's own length, once, when the state is seen.
+        if not st.gameBump and (body:isBumped() or body:isStaggerBack() or body:hasHitReaction()) then
             st.gameBump = true
             setOnly(body, nil)
         end
+        if st.gameBump and not st.staggerSet and body:isStaggerBack() and gameState(body) == "StaggerBackState" then
+            st.staggerSet = true
+            local units = Bump.STAGGER_UNITS
+            if body:getPlayerAttackPosition() == "BEHIND" then units = Bump.STAGGER_BEHIND_UNITS end
+            body:setStateEventDelayTimer(units)
+        end
         if now >= st.shoulder then
             st.gameBump = nil
+            st.staggerSet = nil
             st.shoulder = nil
             setOnly(body, nil)
             return false
@@ -498,13 +534,14 @@ function Bump.onTick()
     if not Bump.on or Bump.bodies == nil then return end
     frame = frame + 1
     local now = HN.now()
+    local check = HN.mod(frame, Bump.EVERY) == 0
     -- survivors down or shouldering: move them on
     for id in pairs(busy) do
         local body = Bump.bodies[id]
         local rec = Store.get(id)
         if body == nil or rec == nil then
             busy[id] = nil
-        elseif not advance(id, body, rec, Bump.states(id), now) then
+        elseif not advance(id, body, rec, Bump.states(id), now, check) then
             busy[id] = nil
         end
     end
@@ -521,7 +558,6 @@ function Bump.onTick()
         end
     end
     -- running survivors
-    local check = HN.mod(frame, Bump.EVERY) == 0
     for id, body in pairs(Bump.bodies) do
         local pace = Body.paces[body]
         if pace ~= nil and pace >= 1 then

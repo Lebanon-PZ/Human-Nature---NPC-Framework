@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.137, HN_Bump.lua; Joe: "i still cant walk over them when downed"): tripping while running, onto their front (the player's bumped/bumpFall.xml, with its FallLight sound).
+     In the zombie body's own fall-down state now (the game's knock-down, which HN_Bump asks for), not
+     its standing state: in this state and the two after it (on the ground, getting up) the game lets
+     you walk over the body. Plays while the body has HumanNature and HNTrip set. Condition priority 41:
+     above the death fall (HN_HumanDeath, 40) and the zombie's own rules. The FallOnFront event is the
+     one the game's own fall rules hand this state: the lying pose and the get-up go by it. When the
+     move ends the game lays them on the ground -->
+<animNode>
+	<m_Name>HN_HumanFallTrip</m_Name>
+	<m_AnimName>Bob_RunStumble</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>41</m_ConditionPriority>
+	<m_Conditions x_name="2571d0a2-1b6f-4a0c-9c7f-1e6fb8bdc61a">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="c9a310e7-c952-43f4-a82d-d25d6feaabc9">
+		<m_Name>HNTrip</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="7b18dd49-3ca7-4a0a-8ea9-0b4c0f4529e8">
+		<m_EventName>FallOnFront</m_EventName>
+		<m_TimePc>0.1</m_TimePc>
+		<m_ParameterValue>true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="063c96f6-f46a-4649-a6c5-622ce458fe0d">
+		<m_EventName>PlaySound</m_EventName>
+		<m_TimePc>0.23</m_TimePc>
+		<m_ParameterValue>FallLight</m_ParameterValue>
+	</m_Events>
+</animNode>

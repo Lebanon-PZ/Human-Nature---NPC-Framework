@@ -3557,3 +3557,52 @@ It shows what the game says about them (on the floor? which state? solid?) and w
 **What went wrong on the way.** My first try at the check line used `"%.2f"` to round numbers. The game's Lua can't do that, and a test caught it. A new test now searches the mod's files for `"%.2f"` the same way it searches for `next(`.
 
 **Try it.** Trip a survivor, stand on them for a few seconds while they lie there and while they get up, then send me the console.
+
+## 142. Let the game knock them down (v0.1.137)
+
+**Your test:** "i still cant walk over them when downed. and when pushing them, they play the animation, then it glitches out and repeats again but only the last part of the animation".
+
+**What the check line said.** Every line, the whole time they lay there:
+
+```
+check: standing on Fallon McIntosh (down): on the floor false, state ZombieIdleState, solid true
+```
+
+So the game never believed they were down. It thought they were standing still ("idle"), and a standing body is one it pushes you off.
+
+**Why our "on the floor" never took.** I read the game's idle state. Every single frame, it does this to a zombie body:
+
+```
+if it crawls: on the floor = true
+otherwise:    on the floor = false
+```
+
+We set "on the floor" once. One frame later the game had set it back. Our survivor was only *playing* a lying-down animation while the game held them to be standing.
+
+**The idea: don't fake a thing the game already does.** The game has its own knock-down for zombies. It runs through three states: fall down, on the ground, get up. In all three it lets you walk over the body, and on the ground a shove is a stomp. That is the smooth walk-over you get with a knocked-down zombie. So now we only *ask* for it:
+
+```lua
+body:setFallOnFront(not ON_BACK[how])  -- which side they land on
+body:setUsePhysicHitReaction(false)    -- no rag doll: we play a person's fall
+body:setKnockedDown(true)              -- the game takes it from here
+```
+
+The game does the rest. Our part is small: pick which fall plays (a trip, a wall, knocked back, knocked forward: the player's own moves, now in the game's fall-down state), say how long they lie (the body's own get-up clock, 2 seconds), and look at the body's state a few times a second to know when they are up again:
+
+```lua
+local PHASE = { ZombieFallDownState = "fall", ZombieOnGroundState = "down", ZombieGetUpState = "up" }
+```
+
+That table is a lookup: the game's state name goes in, our word for it comes out. Anything else (nil) means "not down".
+
+Sixteen old animation rule files are gone (the ones that played falling, lying and getting up while "standing"), and four new ones took their place.
+
+**One rule comes with it.** The game won't let a body get up while someone stands on it. So if you stand on a survivor, they stay down until you step off. That is the game's rule for zombies; say if you'd rather they shove you off.
+
+**The shove.** Two things were wrong. First, the game staggers a shoved body by itself, and we *also* started our own flinch; when the game's stagger ended, ours was still switched on and played: that was the "repeats again". Now ours is dropped the moment the game reacts. Second, the game's stagger lasts under a second, but the player's stagger move is two seconds long, so it was cut off half-way: the "glitches out". I measured the two moves in the game's animation files and set the game's stagger clock to their real length.
+
+**A safety net.** If the game never takes them down (say they were half-way over a fence), after 3 seconds the survivor "keeps their feet" and carries on, instead of waiting forever for a fall that isn't coming.
+
+**What went wrong on the way.** The test file hit a Lua limit I hadn't met before: one function can hold at most 200 `local` names. Two new helper functions tipped it over. The fix was to hang them on a table that already existed (`H.gameDown`) instead of making new locals.
+
+**Try it.** Trip a survivor (test window) and walk back and forth over them. The console should say "is on the ground", then "gets up". Stomp them while they lie. Then shove a standing one: one clean stagger, no repeat.

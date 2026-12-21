@@ -65,8 +65,9 @@ local function blocks(id, p)
     if rec == nil or rec.goalX ~= nil then return false end
     -- (v0.1.134) down on the floor: you can step over them; up again: a wall again.
     -- (v0.1.136, Joe: "i still cant walk on top of them when they are down", jitter)
-    -- not a wall until they are fully up: while getting up, the game's own push moves
-    -- you, and a wall at the same time made you bounce.
+    -- not a wall until they are fully up. (v0.1.137) Down is the game's own knock-down
+    -- now (HN_Bump): in its fall-down, on-the-ground and get-up states the game pushes
+    -- no one off the body, so ours must not either.
     local st = Block.states ~= nil and Block.states(id) or nil
     if st ~= nil and st.down ~= nil then return false end
     if Block.hook ~= nil then

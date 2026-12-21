@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.137, HN_Bump.lua; Joe: "i still cant walk over them when downed"): sprinting into a wall, onto their back (the player's collide/wall.xml, with its BodyHitGround sound).
+     In the zombie body's own fall-down state now (the game's knock-down, which HN_Bump asks for), not
+     its standing state: in this state and the two after it (on the ground, getting up) the game lets
+     you walk over the body. Plays while the body has HumanNature and HNWall set. Condition priority 41:
+     above the death fall (HN_HumanDeath, 40) and the zombie's own rules. The FallOnFront event is the
+     one the game's own fall rules hand this state: the lying pose and the get-up go by it. When the
+     move ends the game lays them on the ground -->
+<animNode>
+	<m_Name>HN_HumanFallWall</m_Name>
+	<m_AnimName>Bob_SprintIntoWall</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>41</m_ConditionPriority>
+	<m_Conditions x_name="28ba66f9-eeeb-427f-9f39-ecd2ff152f75">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="051dc2ae-ebf6-436b-a76a-1c13178baffe">
+		<m_Name>HNWall</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="2072c164-4b8a-4ebf-9e54-dd893843c5cc">
+		<m_EventName>FallOnFront</m_EventName>
+		<m_TimePc>0.1</m_TimePc>
+		<m_ParameterValue>false</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="c4880a08-24d5-41fb-acc8-29f52ccbc55b">
+		<m_EventName>PlaySound</m_EventName>
+		<m_TimePc>0.5</m_TimePc>
+		<m_ParameterValue>BodyHitGround</m_ParameterValue>
+	</m_Events>
+</animNode>

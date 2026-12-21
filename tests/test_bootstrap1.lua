@@ -268,6 +268,14 @@ local function makeZombie(x, y, z)
         setOnFloor = function(_, v) s.onFloor = v end, isOnFloor = function() return s.onFloor == true end, -- (v0.1.135)
         setFallOnFront = function(_, v) s.fallOnFront = v end,
         setReanimateTimer = function(_, v) s.reanimate = v end,
+        -- (v0.1.137) the game's own knock-down, stagger and hit reaction, as far as HN_Bump asks
+        setKnockedDown = function(_, v) s.knocked = v end, isKnockedDown = function() return s.knocked == true end,
+        setUsePhysicHitReaction = function(_, v) s.ragdoll = v end,
+        setHitReaction = function(_, v) s.hitReaction = v end,
+        hasHitReaction = function() return s.hitReaction ~= nil and s.hitReaction ~= "" end,
+        setStaggerBack = function(_, v) s.stagger = v end, isStaggerBack = function() return s.stagger == true end,
+        setPlayerAttackPosition = function(_, v) s.attackPos = v end, getPlayerAttackPosition = function() return s.attackPos end,
+        setStateEventDelayTimer = function(_, v) s.stateTimer = v end,
         getBodyPartClothingDefense = function(_, i, bite, bullet) s.defenseAsked = i; return s.defense or 0 end, -- (v0.1.133)
         setHealth = function(_, v) s.health = v end,
         isBumped = function() return s.bumpType ~= nil and s.bumpType ~= "" end, -- (the game's bump on them)
@@ -311,6 +319,7 @@ local function makeZombie(x, y, z)
         getOwner = function() return nil end,
         getOnlineID = function() return -1 end,
         getCurrentStateName = function()
+            bump("stateName")
             if s.state then return s.state end
             if s.path then return "PathFindState" end return "ZombieIdleState" end,
         getVariableString = function(_, n) return s.vars[n] end,
@@ -383,6 +392,25 @@ local function makeZombie(x, y, z)
     return zb
 end
 local function st(z) return rawget(z, "__state") end
+-- (v0.1.137) The game's own knock-down on a fake body, a step at a time: "fall" (only if it
+-- was asked for: knocked down), "down" (on the floor, knocked down done, the game's own
+-- get-up timer started), "up", nil (standing again, which takes a body off the floor).
+function H.gameDown(s, phase)
+    if phase == "fall" then
+        if s.knocked ~= true then return false end
+        s.state = "ZombieFallDownState"
+    elseif phase == "down" then s.state, s.onFloor, s.knocked, s.reanimate = "ZombieOnGroundState", true, false, 45
+    elseif phase == "up" then s.state = "ZombieGetUpState"
+    else s.state, s.onFloor = nil, false end
+    return true
+end
+-- the whole of it, with time for HN_Bump to look at each step (it looks every 4 frames)
+function H.gameDownAndUp(s)
+    H.gameDown(s, "fall"); ticks(4)
+    H.gameDown(s, "down"); ticks(4)
+    H.gameDown(s, "up"); ticks(4)
+    H.gameDown(s, nil); ticks(4)
+end
 
 local zombiesDisabled = false
 function createZombie(x, y, z) bump("createZombie"); return makeZombie(x, y, z) end
@@ -2730,15 +2758,37 @@ do
         and string.find(t, "<m_Name>HNSleep</m_Name>", 1, true) ~= nil,
         "sleep rule idle/HN_HumanSleep.xml: Bob_Asleep, priority 30, HumanNature + HNSleep")
 end
--- (v0.1.120) bumps, falls and getting up: the player's moves, priority 40, standing and walking
+-- (v0.1.137, Joe: "i still cant walk over them when downed") falls: the player's moves in
+-- the zombie body's own fall-down state (the game's knock-down), each with the event that
+-- tells the game which side they land on; the old rules that played a fall, the lying and
+-- the getting up in the standing and walking states are gone (the game held a body playing
+-- those to be standing, and pushed you off it)
+for _, w in ipairs({ { "Trip", "Bob_RunStumble", "HNTrip", "true" }, { "Wall", "Bob_SprintIntoWall", "HNWall", "false" },
+        { "KnockBack", "Bob_StumbleBackFall", "HNKnockBack", "false" }, { "KnockFront", "Bob_WalkStumble", "HNKnockFront", "true" } }) do
+    local f = "falldown/HN_HumanFall" .. w[1] .. ".xml"
+    local h = io.open(AS .. f, "r")
+    local t = h and h:read("*a") or ""
+    if h then h:close() end
+    local n = 0
+    for _ in string.gmatch(t, "<m_Conditions") do n = n + 1 end
+    H.expect(string.find(t, "<m_AnimName>" .. w[2] .. "</m_AnimName>", 1, true) ~= nil
+        and string.find(t, "<m_ConditionPriority>41</m_ConditionPriority>", 1, true) ~= nil
+        and string.find(t, "<m_Looped>false</m_Looped>", 1, true) ~= nil
+        and n == 2 and string.find(t, "<m_Name>HumanNature</m_Name>", 1, true) ~= nil and string.find(t, "<m_Name>" .. w[3] .. "</m_Name>", 1, true) ~= nil
+        and string.find(t, "FallOnFront</m_EventName>%s*<m_TimePc>0.1</m_TimePc>%s*<m_ParameterValue>" .. w[4] .. "<") ~= nil,
+        "fall rule " .. f .. ": " .. w[2] .. " in the fall-down state, priority 41 (above the death fall), HumanNature + " .. w[3] .. ", lands front " .. w[4])
+end
+for _, old in ipairs({ "Trip", "Wall", "KnockBack", "KnockFront", "DownFront", "DownBack", "UpFront", "UpBack" }) do
+    local h1 = io.open(AS .. "idle/HN_Human" .. old .. ".xml", "r")
+    local h2 = io.open(AS .. "pathfind/HN_Human" .. old .. "Walk.xml", "r")
+    if h1 then h1:close() end
+    if h2 then h2:close() end
+    H.expect(h1 == nil and h2 == nil, "no fall, lying or get-up rule left in the standing or walking state: " .. old)
+end
+-- (v0.1.120) bumps: the player's moves, priority 40, standing and walking
 for _, w in ipairs({ { "BumpL", "Bob_Run_BumpL", "HNBumpL" }, { "BumpR", "Bob_Run_BumpR", "HNBumpR" },
-        { "Trip", "Bob_RunStumble", "HNTrip" }, { "Wall", "Bob_SprintIntoWall", "HNWall" },
-        { "DownFront", "Zombie_Idle_FloorOnFront", "HNDownFront" }, { "DownBack", "Zombie_Idle_FloorOnBack", "HNDownBack" },
-        { "UpFront", "Bob_GetUp_Front", "HNUpFront" }, { "UpBack", "Bob_GetUp_Back", "HNUpBack" },
         -- (v0.1.126) shouldered by a runner: the player's flinch when hit standing
-        { "Hit", "Bob_HitReact_01", "HNHit" }, { "HitBehind", "Bob_HitReactBehind_01", "HNHitBehind" },
-        -- (v0.1.129) knocked down by a sprinter: the player's pushed falls
-        { "KnockBack", "Bob_StumbleBackFall", "HNKnockBack" }, { "KnockFront", "Bob_WalkStumble", "HNKnockFront" } }) do
+        { "Hit", "Bob_HitReact_01", "HNHit" }, { "HitBehind", "Bob_HitReactBehind_01", "HNHitBehind" } }) do
     for _, f in ipairs({ "idle/HN_Human" .. w[1] .. ".xml", "pathfind/HN_Human" .. w[1] .. "Walk.xml" }) do
         local h = io.open(AS .. f, "r")
         local t = h and h:read("*a") or ""
@@ -12023,17 +12073,21 @@ local function section58()
     ZombRand = function(n) return n - 1 end
     H.expect(H.logged(wa .. " runs into " .. wb .. " sprinting and trips") and sa.down ~= nil and st(ba).vars.HNTrip == true
         and ra.goalX == nil, "sprinting into someone: they trip and fall, and stop")
+    H.expect(st(ba).knocked == true and st(ba).fallOnFront == true and st(ba).ragdoll == false and st(ba).solid ~= false,
+        "(v0.1.137) the fall is the game's own knock-down: asked for, face down after a trip, no rag doll, the body still solid")
     H.expect(H.logged(wb .. " is knocked down by " .. wa) and sb.down ~= nil, "(v0.1.129) and the one sprinted into can be knocked down too")
     H.expect(HN.Goals.busy(sa), "while down, the goals wait")
     HN.Walk.go(ba, ra, sa, 9590, 9600, 0, nil, nil, "test")
     H.expect(ra.goalX == nil and sa.down.order ~= nil, "a walk given while down is kept for later")
     st(bb).x, st(bb).y = 9650.5, 9650.5 -- (B walks off)
-    seconds(Bp.FALL_MS / 1000 + 0.5)
-    H.expect(st(ba).vars.HNDownFront == true and st(ba).vars.HNTrip ~= true, "then they lie there")
-    seconds(Bp.DOWN_MS / 1000 + 0.5)
-    H.expect(st(ba).vars.HNUpFront == true, "then get up")
-    seconds(Bp.UP_MS / 1000 + 0.5)
-    H.expect(H.logged(wa .. " gets up") and sa.down == nil and st(ba).vars.HNUpFront ~= true and ra.goalX == 9590,
+    H.gameDown(st(ba), "fall"); ticks(Bp.EVERY)
+    H.expect(sa.down.phase == "fall" and sa.down.seen == true and st(ba).vars.HNTrip == true, "the game takes them down: its fall-down state plays the trip")
+    H.gameDown(st(ba), "down"); ticks(Bp.EVERY)
+    H.expect(sa.down.phase == "down" and st(ba).reanimate == Bp.DOWN_UNITS, "then they lie there (the game's on-the-ground state): how long is ours, by the body's own timer")
+    H.gameDown(st(ba), "up"); ticks(Bp.EVERY)
+    H.expect(sa.down ~= nil and sa.down.phase == "up" and not H.logged(wa .. " gets up"), "then get up (the game's own get-up state)")
+    H.gameDown(st(ba), nil); ticks(Bp.EVERY)
+    H.expect(H.logged(wa .. " gets up") and sa.down == nil and st(ba).vars.HNTrip ~= true and ra.goalX == 9590,
         "and carry on: the walk given while they were down")
     ZombRand = realRand
     -- sprinting head-on into a wall: a fall onto their back (not a fence they climb)
@@ -12047,10 +12101,17 @@ local function section58()
     H.expect(not H.logged("sprints into a wall"), "climbing a fence at a sprint is not running into a wall")
     st(ba).state = nil
     ticks(2)
-    H.expect(H.logged(wa .. " sprints into a wall and falls") and st(ba).vars.HNWall == true, "sprinting head-on into a wall: they fall")
+    H.expect(H.logged(wa .. " sprints into a wall and falls") and st(ba).vars.HNWall == true and st(ba).fallOnFront == false and st(ba).knocked == true,
+        "sprinting head-on into a wall: they fall, onto their back")
     st(ba).hitThisFrame, st(ba).hitN = false, false
-    seconds((Bp.FALL_MS + Bp.DOWN_MS + Bp.UP_MS) / 1000 + 2)
-    H.expect(st(ba).vars.HNDownBack ~= true and sa.down == nil, "onto their back, then up again")
+    -- (v0.1.137) the game never takes them down (the fake body just stands there): no
+    -- survivor is left waiting for a fall that isn't coming
+    H.clear()
+    seconds(Bp.FALL_WAIT_MS / 1000 - 0.5)
+    H.expect(sa.down ~= nil and not H.logged("keeps their feet"), "the game hasn't taken them down yet: wait a moment")
+    seconds(1)
+    H.expect(H.logged(wa .. " keeps their feet") and sa.down == nil and st(ba).knocked == false and st(ba).vars.HNWall ~= true,
+        "the game never took them down: they keep their feet, with nothing left over")
     -- jogging into a wall: only stops them (the game's rule)
     Bd.setPace(ba, 1)
     ra.goalX, ra.goalY, ra.goalZ = 9600, 9590, 0
@@ -12476,16 +12537,13 @@ local function section59()
             if pp ~= nil and ((pp.sc and pp.sc.c == "being knocked down by you") or (pp.dw and pp.dw.c == "being knocked down by you")) then found = true end
         end
         H.expect(found, "the wound says who knocked them down")
-        seconds((Bp.FALL_MS + 100) / 1000)
-        H.expect(vars.HNDownBack == true, "then lying on their back")
-        seconds((Bp.DOWN_MS + Bp.UP_MS + 500) / 1000)
-        H.expect(stt.down == nil and vars.HNKnockBack ~= true and vars.HNDownBack ~= true and vars.HNUpBack ~= true, "and up again")
+        H.expect(sb.knocked == true and sb.fallOnFront == false, "(v0.1.137) onto their back: the game's own knock-down, asked for")
+        H.gameDownAndUp(sb)
+        H.expect(stt.down == nil and vars.HNKnockBack ~= true, "and up again")
         H.clear()
         Bp.hit(body, rec, stt, bx - 0.4, by, "you", true)
-        H.expect(stt.down ~= nil and stt.down.how == "knockfront" and vars.HNKnockFront == true, "from behind: onto their front")
-        seconds((Bp.FALL_MS + 100) / 1000)
-        H.expect(vars.HNDownFront == true, "(lying on their front)")
-        seconds((Bp.DOWN_MS + Bp.UP_MS + 500) / 1000)
+        H.expect(stt.down ~= nil and stt.down.how == "knockfront" and vars.HNKnockFront == true and sb.fallOnFront == true, "from behind: onto their front")
+        H.gameDownAndUp(sb)
         local seen = nil
         ZombRand = function(n) seen = n; return n - 1 end
         H.clear()
@@ -12501,7 +12559,7 @@ local function section59()
         Bp.hit(body, rec, stt, bx + 0.4, by, "you", true)
         H.expect(sb.vars.BumpAnimFinished == true, "the game's own bump on them is ended, so the fall shows at once")
         sb.bumpType = nil
-        seconds((Bp.FALL_MS + Bp.DOWN_MS + Bp.UP_MS + 500) / 1000)
+        H.gameDownAndUp(sb)
         sb.fwd = nil
     end
     ZombRand = realRand
@@ -12958,6 +13016,9 @@ end)()
 -- 64. Down on the floor: no collision; getting up: solid again (v0.1.134, Joe: "when
 -- downed and laying down, an npc shouldnt have collision, but when they stand up they
 -- push you out of the way").
+-- (v0.1.137, Joe: "i still cant walk over them when downed") Down is the game's own
+-- knock-down now (fall down, on the ground, get up), which HN_Bump asks for and watches;
+-- the fake body is walked through those states by hand (gameDown).
 ---------------------------------------------------------------------------
 ;(function()
 local function section64()
@@ -12991,53 +13052,112 @@ local function section64()
     step(10223.6, 10220.5)
     local x0 = step(10224.2, 10220.5)
     H.expect(x0 < 10224.0 and sb.solid ~= false, "standing: solid, a wall")
+    local who = HN.Store.fullName(rec)
     Bp.fall(body, rec, stt, "trip", "trips")
-    H.expect(sb.solid == false, "down: not solid (the game lets you through)")
+    H.expect(sb.solid ~= false and sb.knocked == true and sb.fallOnFront == true and sb.ragdoll == false
+        and sb.hitReaction == "" and sb.stagger == false and sb.attackPos == "",
+        "(v0.1.137) going down is the game's own knock-down: asked for, face down after a trip, no rag doll, nothing left of an earlier hit; the body stays solid")
     B.reset()
     step(10223.6, 10220.5)
     local x1 = step(10224.4, 10220.5)
-    H.expect(math.abs(x1 - 10224.4) < 0.001, "down: you can step over them")
-    seconds((Bp.FALL_MS + 200) / 1000)
-    H.expect(stt.down.phase == "down" and sb.onFloor == true and sb.fallOnFront == true and sb.reanimate == Bp.HOLD_DOWN,
-        "(v0.1.135) lying: on the floor for the game too (walk over, stomp), face down after a trip, its own get-up held")
+    H.expect(math.abs(x1 - 10224.4) < 0.001, "falling: no wall of ours, you can step over them")
+    H.gameDown(sb, "fall"); ticks(Bp.EVERY)
+    H.expect(stt.down.phase == "fall" and stt.down.seen == true, "the game's fall-down state: seen")
+    H.gameDown(sb, "down"); ticks(Bp.EVERY)
+    H.expect(stt.down.phase == "down" and sb.onFloor == true and sb.reanimate == Bp.DOWN_UNITS and H.logged(who .. " is on the ground"),
+        "lying (the game's on-the-ground state: walk over, stomp): how long is ours, by the body's own timer")
+    sb.reanimate = 7
+    local c0 = count("stateName")
+    ticks(Bp.EVERY * 5)
+    H.expect(sb.reanimate == 7 and count("stateName") - c0 == 5,
+        "set once, then the game counts it down; while they lie, one look at the body every " .. Bp.EVERY .. " frames, no more")
     B.reset()
     step(10223.6, 10220.5)
     local x1b = step(10224.4, 10220.5)
     H.expect(math.abs(x1b - 10224.4) < 0.001, "lying: you can step over them")
-    seconds((Bp.DOWN_MS + 100) / 1000)
-    H.expect(stt.down ~= nil and stt.down.phase == "up" and sb.solid == true and sb.reanimate == 0,
-        "getting up: solid again, and the body's own get-up let go (the player's get-up moves)")
-    B.reset()
-    step(10223.6, 10220.5)
-    local x2 = step(10224.2, 10220.5)
-    H.expect(math.abs(x2 - 10224.2) < 0.001, "(v0.1.136) getting up: no wall yet (the game's own push moves you; a wall too made you bounce)")
-    seconds((Bp.UP_MS + 500) / 1000)
-    H.expect(stt.down == nil and sb.solid == true and sb.onFloor == false, "up: solid, off the floor")
-    B.reset()
-    step(10223.6, 10220.5)
-    local x3 = step(10224.2, 10220.5)
-    H.expect(x3 < 10224.0, "fully up: a wall again")
-    -- a wall fall and a knockdown too
-    Bp.fall(body, rec, stt, "knockback", "is knocked down by you")
-    H.expect(sb.solid == false, "knocked down: not solid either")
-    -- (v0.1.136) standing on someone down: a check line in the console now and then
-    B.reset()
-    H.clear()
-    for _ = 1, B.REFRESH * 2 + 2 do step(10224.5, 10220.6) end
-    H.expect(H.logged("check: standing on " .. HN.Store.fullName(rec) .. " %(fall%): on the floor ") and H.logged("they moved 0, you moved 0"),
-        "standing on a downed survivor: a console check line (what the game says, who moved)")
-    seconds((Bp.FALL_MS + 200) / 1000)
-    H.expect(sb.onFloor == true and sb.fallOnFront == false, "knocked down from the front: on the floor, on their back")
     -- (v0.1.135, Joe: "i cant stomp them while on the ground") a stomp on someone down
-    local who = HN.Store.fullName(rec)
     playerShove = true
     H.clear()
     fire("OnWeaponHitCharacter", player, body, H.java("HandWeapon", { getType = function() return "BareHands" end }), 0.8)
     playerShove = nil
-    H.expect(H.logged(who .. " is stomped on the ") and rec.hp ~= nil, "stomped while down: a blow by the game's stomp damage")
-    seconds((Bp.FALL_MS + Bp.DOWN_MS + Bp.UP_MS + 500) / 1000)
-    H.expect(sb.solid == true and sb.onFloor == false and not HN.disabled["bump.solid"] and not HN.disabled["bump.floor"] and not HN.disabled["rt.weaponHit"],
-        "and solid once up; nothing failed")
+    H.expect(H.logged(who .. " is stomped on the ") and rec.hp ~= nil and stt.shoulder == nil, "stomped while down: a blow by the game's stomp damage")
+    -- the game's own reaction to it, still on the floor, then lying again: still down
+    sb.state = "ZombieHitReactionState"
+    ticks(Bp.EVERY * 2)
+    H.expect(stt.down ~= nil and not H.logged(who .. " gets up"), "the game's reaction to a stomp (another state, still on the floor): still down")
+    H.gameDown(sb, "down"); ticks(Bp.EVERY)
+    H.expect(sb.reanimate == 45, "lying again after it: the game's own time, not ours a second time")
+    H.gameDown(sb, "up"); ticks(Bp.EVERY)
+    H.expect(stt.down ~= nil and stt.down.phase == "up", "getting up: the game's own get-up state (the player's get-up moves)")
+    B.reset()
+    step(10223.6, 10220.5)
+    local x2 = step(10224.2, 10220.5)
+    H.expect(math.abs(x2 - 10224.2) < 0.001, "(v0.1.136) getting up: no wall yet")
+    H.clear()
+    H.gameDown(sb, nil); ticks(Bp.EVERY)
+    H.expect(stt.down == nil and H.logged(who .. " gets up") and sb.solid ~= false, "standing again: up")
+    B.reset()
+    step(10223.6, 10220.5)
+    local x3 = step(10224.2, 10220.5)
+    H.expect(x3 < 10224.0, "fully up: a wall again")
+    -- a knockdown too
+    Bp.fall(body, rec, stt, "knockback", "is knocked down by you")
+    H.expect(sb.knocked == true and sb.fallOnFront == false, "knocked down from the front: the same, onto their back")
+    -- (v0.1.136) standing on someone down: a check line in the console now and then
+    B.reset()
+    H.clear()
+    for _ = 1, B.REFRESH * 2 + 2 do step(10224.5, 10220.6) end
+    H.expect(H.logged("check: standing on " .. who .. " %(fall%): on the floor ") and H.logged("they moved 0, you moved 0"),
+        "standing on a downed survivor: a console check line (what the game says, who moved)")
+    H.gameDownAndUp(sb)
+    H.expect(stt.down == nil and not HN.disabled["bump.knock"] and not HN.disabled["bump.state"] and not HN.disabled["bump.lie"]
+        and not HN.disabled["bump.onFloor"] and not HN.disabled["rt.weaponHit"], "and up again; nothing failed")
+    -- (v0.1.137, Joe: "when pushing them, they play the animation, then it glitches out and
+    -- repeats again but only the last part") shoved while standing: the game staggers the
+    -- body itself. Ours is dropped (it played after the game's), and the game's stagger is
+    -- given the whole move's time (its own cuts the move at half)
+    local function flinching() return sb.vars.HNHit == true or sb.vars.HNHitBehind == true end
+    local function shove()
+        playerShove = true
+        fire("OnWeaponHitCharacter", player, body, H.java("HandWeapon", { getType = function() return "BareHands" end }), 0.8)
+        playerShove = nil
+    end
+    shove()
+    H.expect(stt.shoulder ~= nil and flinching(), "shoved while standing: a flinch of ours, until the game reacts")
+    sb.stagger = true -- (the game's shove)
+    ticks(1)
+    H.expect(not flinching() and sb.stateTimer == nil, "the game staggers them: ours is dropped; its time is left alone until the stagger state is in (entering it sets its own)")
+    sb.state = "StaggerBackState"
+    ticks(1)
+    H.expect(sb.stateTimer == Bp.STAGGER_UNITS, "in the game's stagger state: it lasts the whole move")
+    sb.stateTimer = 3
+    ticks(3)
+    H.expect(sb.stateTimer == 3, "set once, then the game counts it down")
+    sb.stagger, sb.state = false, nil
+    seconds(Bp.HIT_MS / 1000 + 0.2)
+    H.expect(stt.shoulder == nil and stt.staggerSet == nil and not flinching(), "over: nothing left")
+    sb.attackPos = "BEHIND"
+    shove()
+    sb.attackPos = "BEHIND" -- (the game's: which side the shove came from)
+    sb.stagger, sb.state, sb.stateTimer = true, "StaggerBackState", nil
+    ticks(2)
+    H.expect(sb.stateTimer == Bp.STAGGER_BEHIND_UNITS, "shoved from behind: the forward stagger's own length")
+    sb.stagger, sb.state, sb.attackPos = false, nil, nil
+    seconds(Bp.HIT_MS / 1000 + 0.2)
+    -- a weapon blow: the game's own hit reaction plays (a person's, by our rule), so ours is dropped too
+    Bp.flinch(body, rec, stt, false)
+    sb.hitReaction = "HitReaction"
+    ticks(1)
+    H.expect(not flinching(), "hit with a weapon: the game's hit reaction plays, ours is dropped")
+    sb.hitReaction = ""
+    seconds(Bp.HIT_MS / 1000 + 0.2)
+    -- nothing from the game (shouldered by a runner): ours plays
+    Bp.flinch(body, rec, stt, false)
+    sb.stateTimer = nil
+    ticks(6)
+    H.expect(flinching() and sb.stateTimer == nil, "shouldered by a runner, nothing from the game: our flinch plays on")
+    seconds(Bp.HIT_MS / 1000 + 0.2)
+    H.expect(not flinching() and not HN.disabled["rt.weaponHit"], "and ends; nothing failed")
     -- the animation rules: the player's get-up, hit reactions and stagger in the zombie body's states
     local function read(f) local h = io.open(AS .. f, "r"); local t = h and h:read("*a") or ""; if h then h:close() end; return t end
     for _, w in ipairs({ { "getup-fromOnBack/HN_HumanGetUpBack.xml", "Bob_GetUp_Back", "SetOnFloor" },
