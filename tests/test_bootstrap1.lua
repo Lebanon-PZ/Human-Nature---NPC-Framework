@@ -13415,7 +13415,7 @@ local function section65()
     H.clear()
     zn = #zombieList
     RT.shoveTest(H.player)
-    H.expect(H.logged("SHOVE TEST: made a zombie 1.6 tiles in front of") and #zombieList == zn + 1, "one zombie, 1.6 tiles in front, set on them")
+    H.expect(H.logged("SHOVE TEST: made a zombie 0.9 tiles in front of") and #zombieList == zn + 1, "one zombie, within arm's reach in front, set on them")
     tz = zombieList[#zombieList]
     H.expect(st(tz).target == body and HN.Chase.holds(body) == false, "its target is the survivor; nobody is held still")
     st(tz).x, st(tz).y = sb.x, sb.y + 1.0
@@ -13440,7 +13440,7 @@ local function section65()
     tz = zombieList[#zombieList]
     st(tz).x, st(tz).y = 10224.5, 10240.5
     seconds(10)
-    H.expect(H.logged("SHOVE TEST NOT RUN: the zombie never got within reach"), "it never reached them: NOT RUN, press again")
+    H.expect(H.logged("SHOVE TEST NOT RUN: the zombie was never within reach"), "it was never in reach: NOT RUN, press again")
     -- within reach and no shove (the rule switched off): FAIL
     seconds(40)
     RT.walk[rec.id] = nil

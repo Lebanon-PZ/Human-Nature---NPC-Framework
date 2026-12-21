@@ -3716,3 +3716,21 @@ A hundred zombies in town cost a hundred small sums. The three beside the surviv
 **What went wrong on the way.** Three older checks broke, and the cause was the new feature working. In those checks the test starts a shove by hand; the zombie that was hit turns on the survivor (as in the game), and now the survivor shoved it again by themselves while the check was still counting. The checks now call the zombie off first. A new rule can break old tests just by being right.
 
 **Try it.** Turn Invisible on, stand near a survivor who is standing still, press K, open the Fighting tab and press "Shove test". A zombie appears in front of them and goes for them. They should shove it and move off. The line over your head says how many milliseconds passed between the zombie coming within reach and the shove landing.
+
+## 146. A test has to corner the thing it tests (v0.2.2)
+
+**What happened.** The first Shove test put a zombie 1.6 tiles in front of a survivor. She felt it, sprinted off, and it never reached her. The test said NOT RUN. Joe: "technically he fled first".
+
+**The idea.** She did the right thing, and that was the problem. A test for "what do they do when a zombie is on them" must make sure a zombie really is on them. If the scene leaves a better choice open (run), a sensible survivor takes it and the rule under test never gets its turn.
+
+**The fix is one number:**
+
+```lua
+RT.SHOVE_DIST = 0.9
+```
+
+The zombie now starts already inside arm's reach. The moment she notices it, the shove is the only thing that fits. After that she is free to run, as before.
+
+**Why not hold her still instead?** Holding her would also switch off the part of her that notices zombies, and then the test would have to tell her "there is a zombie", which is the test doing the survivor's job. Moving the zombie keeps everything real.
+
+**Try it.** Same as before: Invisible on, Fighting page, "Shove test". This time she should shove first and run second.

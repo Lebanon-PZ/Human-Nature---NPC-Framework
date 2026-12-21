@@ -1871,7 +1871,11 @@ end
 -- is right: press again). The zombie is removed at the end.
 -- Turn Invisible on first, or the zombie turns to you.
 -- Call rate: on command only; one look every RT.HIT_POLL_S for at most RT.SHOVE_S s.
-RT.SHOVE_DIST = 1.6
+-- (v0.2.2) Joe's first run: "technically he fled first". At 1.6 tiles she felt it, sprinted
+-- and it never reached her: right for her, but then nothing is tested. So the zombie now
+-- starts already within arm's reach (0.9 tiles): the moment they notice it they must
+-- shove, and then they are free to run.
+RT.SHOVE_DIST = 0.9
 RT.SHOVE_S = 8
 
 local function shoveEnd(h, text)
@@ -1921,7 +1925,7 @@ local function shoveStep()
     elseif h.landed ~= nil then
         shoveEnd(h, "SHOVE TEST FAIL: " .. h.name .. "'s shove met nothing (" .. tostring(h.landed.why) .. ")")
     elseif h.reachAt == nil then
-        shoveEnd(h, "SHOVE TEST NOT RUN: the zombie never got within reach of " .. h.name .. " (they got away). Press again")
+        shoveEnd(h, "SHOVE TEST NOT RUN: the zombie was never within reach of " .. h.name .. ". Press again")
     else
         shoveEnd(h, "SHOVE TEST FAIL: the zombie stood within reach and " .. h.name .. " never shoved it (they " ..
             (st.zAware and "knew of it" or "did not know of it") .. "; it was after them: " ..
@@ -1979,7 +1983,7 @@ function RT.shoveTest(player)
     end)
     st.zLookAt = HN.now()
     more.shove = { id = id, name = name, player = player, made = { z }, start = getTimestampMs(), before = Fight.last }
-    RT.say(player, "Shove test: a zombie set on " .. name .. "; the answer comes in under " .. RT.SHOVE_S .. " s")
+    RT.say(player, "Shove test: a zombie right on " .. name .. "; the answer comes in under " .. RT.SHOVE_S .. " s")
     HN.log("SHOVE TEST: made a zombie " .. RT.SHOVE_DIST .. " tiles in front of " .. name .. " and set it on them")
     RT.after(RT.HIT_POLL_S, shoveStep)
 end
