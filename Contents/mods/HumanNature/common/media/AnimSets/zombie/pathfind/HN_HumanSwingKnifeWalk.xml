@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.10, HN_Fight.lua): a swing of a knife, with the player's own move (Bob_AttackKnife01_Hit,
+     speed 0.8, as in the player's melee/1handed/KnifeDefault.xml). Plays while the body has HumanNature and HNSwingKnife set
+     (walking state). Condition priority 30 puts it above our idle and walk rules (20). At 10% it sets
+     ZombieHitReaction, which the game reads off the one who swings to pick the zombie's reaction, as the
+     player's move does; at 25% (the player's hit point) it sets HNSwingHit, which tells HN_Fight.lua to
+     land the blow; at the end it clears HNSwingKnife so the body goes back to its normal rules. -->
+<animNode>
+	<m_Name>HN_HumanSwingKnifeWalk</m_Name>
+	<m_AnimName>Bob_AttackKnife01_Hit</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="2e7491f8-c07e-4adf-9255-833258f55da3">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="3690376e-2d91-4418-97b1-d1f5988b6669">
+		<m_Name>HNSwingKnife</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="a40be502-0001-424e-afe8-810eaa84f51d">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.10</m_TimePc>
+		<m_ParameterValue>ZombieHitReaction=Uppercut</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="4dbfe921-2820-42ad-ad4d-25e15feacb3b">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNSwingHit=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="072babd9-3aeb-4810-955f-c387a95e5351">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNSwingKnife=false</m_ParameterValue>
+	</m_Events>
+</animNode>

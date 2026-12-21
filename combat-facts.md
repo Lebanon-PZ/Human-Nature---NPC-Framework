@@ -211,7 +211,7 @@ Built in v0.1.133 for survivors (`Health.weaponWound`); confirmed again here.
 ## Not yet proven (settle each when its stage is built)
 1. Clip lengths in seconds. Only the event points (percent of the clip) are confirmed.
 2. What a zombie does once its target is one of our bodies with `setZombiesDontAttack(true)`: does it stand and lunge quietly? One in-game test (the first build of stage 1).
-3. Whether a held weapon model shows on a zombie body and survives a model reset.
+3. Whether a held weapon model shows on a zombie body and survives a model reset. (v0.2.10 sets it; Joe's Weapon test will show. Found while building it: `setPrimaryHandItem` fires `OnEquipPrimary` with the body, and the game's `Fishing.Handler.onEquipPrimary` calls `player:isLocal()`, which a zombie body lacks. That listener is wrapped in `HN_Fight.lua`.)
 4. Whether the body's `Stats` endurance and `CharacterTraits` can be set from Lua so the hit reads a survivor's real numbers, or whether we correct the number we pass instead.
 5. The names and defaults of the `RearVulnerability`, `Strength`, `Toughness`, `Transmission`, `Mortality` and `Reanimate` values (read the sandbox translation files).
 6. The +30 critical bonuses in `CombatManager.isCriticalHit` (from behind on a zombie with no target; a spear from over 1.25 tiles) read as applying only to an empty hand or a fake spear. That looks backwards; the game's combat debug log prints the chance and would settle it.

@@ -3983,3 +3983,39 @@ and the treatment file, which is loaded later and knows both, fills it in. The l
 **What went wrong.** Two of my own mutation checks came back "not caught": I had broken the code on purpose and the tests still passed. One was a rule that a dirty bandage is not swapped for another dirty one. The test wound did not bleed, and a different rule already refuses dirty bandages on dry wounds, so the rule under test was never reached. Making the test wound bleed fixed the test. A rule hidden behind another rule needs a test that gets past the first one.
 
 **Try it.** No zombies about, stand near a survivor standing still, K, Fighting page, "Bandage test". They get a scratch and a bandage and should bind their left forearm within a few seconds. The answer says whether the move played. Their health is put back afterwards.
+
+## 154. A weapon in hand: one engine for two kinds of swing, and a name that was already taken (v0.2.10)
+
+**What we built.** Survivors look over the floor round them when they have nothing else to do, and pick up a weapon (or a clean bandage) they can see. The best weapon they carry goes in their hand. A zombie that comes at them is hit with it, by the game's own sums for damage, critical hits, breath, wear and XP. Weapon test on the Fighting page.
+
+**The idea: make the engine ask the swing, not know the swing.** The shove engine had the shove's own names written into it: "is `HNShoveHit` set yet?", "has 600 ms gone by?". A weapon swing needs the same two questions with different names and numbers. So each swing now carries its own:
+
+```lua
+swings[rec.id] = { ..., onVar = var, hitVar = Fight.SWING_HIT_VAR,
+    hitMs = Fight.SWING_HIT_MS, endMs = Fight.SWING_END_MS }
+```
+
+and the every-frame code reads them off the swing:
+
+```lua
+if body:getVariableBoolean(s.hitVar) then land(id, s, false)
+elseif now - s.t >= s.hitMs then land(id, s, true)
+```
+
+One loop now runs a shove, a bat, a knife or a spear. The next kind of attack is a new table, not a new loop.
+
+**Checking our sums against the game.** We hand the game one damage number; the game multiplies it a few more times before taking health off the zombie. The test works out what the game *should* take (`last.expect`) and compares it with what it *did* take (`last.lost`). If the two differ in your game, the test fails and prints both, which tells us exactly which multiplier we have wrong. A test that can say "you are off by this much" is worth more than one that only says "wrong".
+
+**What went wrong, 1: a name that was already taken.** The new "look for things" code kept its place in `st.lookX` and `st.lookY`. Eight old checks failed, in a part of the mod I had not touched: survivors turning to look at you. That code already used `st.lookX` and `st.lookY`, for where it last saw you. Two features were writing over each other's notes. They are `st.scanX` and `st.scanY` now. All of a survivor's short-term notes live in one table, so before adding a field, search the code for the name.
+
+**What went wrong, 2: the game's own listener.** Putting a thing in a hand fires a game event, and the game's fishing code listens to it and asks "is this player local?". A survivor's body is not a player and has no answer, which would have put an error in your console every time a survivor took a weapon in hand. I found it by reading who listens to that event before using it. The fix wraps that one listener so it is only asked about players:
+
+```lua
+local wrapped = function(player, item)
+    if player ~= nil and instanceof(player, "IsoPlayer") then return old(player, item) end
+end
+```
+
+The old function is kept and still called. Wrapping is safer than replacing: if the game changes what it does inside, ours still passes players through to it.
+
+**Try it.** Invisible on, no zombies about, stand near a survivor standing still, K, Fighting page, "Weapon test". A bat appears two tiles in front of them and nobody tells them. They should walk to it, take it in hand, and then hit the zombie that appears. The answer gives what the zombie lost and what the game's sum says it should lose.

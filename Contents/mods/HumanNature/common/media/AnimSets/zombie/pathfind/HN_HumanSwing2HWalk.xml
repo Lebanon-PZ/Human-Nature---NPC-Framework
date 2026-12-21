@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.10, HN_Fight.lua): a swing of a two-handed weapon, with the player's own move (Bob_AttackBat01_Hit,
+     speed 0.8, as in the player's melee/2handed/2HDefault.xml). Plays while the body has HumanNature and HNSwing2H set
+     (walking state). Condition priority 30 puts it above our idle and walk rules (20). At 10% it sets
+     ZombieHitReaction, which the game reads off the one who swings to pick the zombie's reaction, as the
+     player's move does; at 25% (the player's hit point) it sets HNSwingHit, which tells HN_Fight.lua to
+     land the blow; at the end it clears HNSwing2H so the body goes back to its normal rules. -->
+<animNode>
+	<m_Name>HN_HumanSwing2HWalk</m_Name>
+	<m_AnimName>Bob_AttackBat01_Hit</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="a1829316-8822-4822-8245-9fde28cd1b13">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="01b185ae-62f1-49c5-bf6b-ad7238fa06bd">
+		<m_Name>HNSwing2H</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="42515acf-162d-4f02-b347-843a29bfec28">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.10</m_TimePc>
+		<m_ParameterValue>ZombieHitReaction=HeadLeft</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="57a26ed8-ca24-47e8-8ef4-b101923ad519">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNSwingHit=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="c3eff412-1420-4fce-98e2-64419201e1d7">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNSwing2H=false</m_ParameterValue>
+	</m_Events>
+</animNode>

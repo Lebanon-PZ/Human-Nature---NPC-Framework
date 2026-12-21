@@ -629,6 +629,7 @@ function RT.die(rec, why)
     Skills.forget(id)
     Needs.forget(id)
     Carry.forget(id)
+    Fight.forgetHeld(id)
     RT.retryAt[id] = nil
     RT.backoff[id] = nil
 end
@@ -753,8 +754,19 @@ end
 -- One compare for anyone who isn't (see HN_Carry.lua).
 local function jobCarry(id, now)
     local body, rec, st = npc(id)
-    if body == nil or Chase.holds(body) then return end
+    if body == nil then return end
+    -- (v0.2.10) the best weapon they carry is in their hand: two compares unless what
+    -- they carry changed (see HN_Fight.lua)
+    HN.tryOnce("fight.arm", Fight.arm, body, rec)
+    if Chase.holds(body) then return end
     Carry.step(body, rec, st, now)
+    -- (v0.2.10) with nothing else to do they look over the floor round them for things
+    -- they want: one compare for anyone walking, busy or asleep (see HN_Carry.lua)
+    if st.fetch == nil and rec.goalX == nil and st.goal == nil and not st.asleep and st.treat == nil and not Goals.busy(st)
+        and (st.scanAt == nil or now >= st.scanAt) then
+        local free = not Goals.zombieNear(st, now, body:getX(), body:getY())
+        HN.tryOnce("carry.look", Carry.look, body, rec, st, now, free)
+    end
 end
 
 -- treat.step (v0.2.9, every 1/4 game s per survivor): bandaging a wound. One or two
@@ -1438,7 +1450,7 @@ local function testBusy()
     return escape ~= nil or hide ~= nil or ally ~= nil or more.creep ~= nil or more.stay ~= nil
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
-        or more.turn ~= nil or more.bandage ~= nil
+        or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil
 end
 
 local function hideEnd(h, text)
@@ -2294,6 +2306,185 @@ function RT.bandageTest(player)
     RT.after(0.25, bandageStep)
 end
 
+-- Weapon test (v0.2.10, combat-plan.md stage 7; one press). The survivor nearest the
+-- player must stand with nothing to do, and no zombie about. Turn Invisible on first.
+--  1. A baseball bat is put on the floor RT.WEAPON_DIST tiles in front of them. Nobody
+--     tells them: they must see it, fetch it and take it in hand by themselves. (If
+--     they already hold a weapon as good, this step is skipped and it says so.)
+--  2. One zombie is made in front of them, within the weapon's reach. They are held
+--     where they stand and made to swing at it once. The zombie's health before and
+--     after is compared with the game's own sum for that blow.
+-- PASS: they took it in hand, the blow landed, and the health lost is the game's sum
+-- (within RT.WEAPON_TOL, or the blow killed it). The line gives both numbers, whether
+-- the swing's own moment or the clock landed it, and what the zombie did.
+-- FAIL says which step did not happen. NOT RUN: no survivor, busy, no free floor.
+-- They keep the bat. The zombie is removed.
+-- Call rate: on command only; one look every 1/4 s for at most RT.WEAPON_S s.
+RT.WEAPON_ITEM = "Base.BaseballBat"
+RT.WEAPON_DIST = 2
+RT.WEAPON_FETCH_S = 30
+RT.WEAPON_S = 45
+RT.WEAPON_ZDIST = 1.0
+RT.WEAPON_TOL = 0.2
+
+local function thousandths(v) return HN.round(v * 1000) / 1000 end
+
+local function weaponEnd(c, text)
+    local n = removeZombies(c.made)
+    more.weapon = nil
+    HN.tryOnce("rt.weaponClean", function()
+        if c.wio ~= nil and Carry.onFloor(c.wio) then
+            local sq = c.wio:getSquare()
+            sq:transmitRemoveItemFromSquare(c.wio)
+            c.wio:removeFromWorld()
+            c.wio:removeFromSquare()
+        end
+    end)
+    RT.say(c.player, text)
+end
+
+local function weaponStep()
+    local c = more.weapon
+    if c == nil then return end
+    local body, rec = RT.bodies[c.id], Store.get(c.id)
+    if body == nil or rec == nil then
+        weaponEnd(c, "WEAPON TEST NOT RUN: " .. c.name .. " went away")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local t = (getTimestampMs() - c.start) / 1000
+    local h = Fight.weapon(c.id, body)
+    if c.phase == 1 then
+        if h ~= nil and st.fetch == nil and rec.goalX == nil then
+            HN.log("WEAPON TEST: " .. c.name .. " has " .. h.name .. " in hand after " .. HN.round(t) .. " s (the swing for it: " ..
+                tostring(h.kind) .. "; the game says they hold: " .. tostring(body:getPrimaryHandItem() ~= nil) .. ")")
+            -- step 2: a zombie within the weapon's reach, and one swing
+            local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+            local fx = body:getDotWithForwardDirection(bx + 1, by)
+            local fy = body:getDotWithForwardDirection(bx, by + 1)
+            local len = math.sqrt(fx * fx + fy * fy)
+            if len < 0.01 then fx, fy, len = 0, 1, 1 end
+            fx, fy = fx / len, fy / len
+            local zx, zy = bx + fx * RT.WEAPON_ZDIST, by + fy * RT.WEAPON_ZDIST
+            local z = HN.tryOnce("rt.weaponZombie", function() return createZombie(zx, zy, bz, nil, 0, IsoDirections.S) end)
+            if z == nil then
+                weaponEnd(c, "WEAPON TEST NOT RUN: the zombie could not be made")
+                return
+            end
+            HN.tryOnce("rt.weaponTurn", function() z:faceLocationF(bx, by) end)
+            c.made[1] = z
+            c.phase, c.held, c.phaseAt, c.before = 2, true, getTimestampMs(), Fight.last
+            RT.after(0.25, weaponStep)
+            return
+        end
+        if t >= RT.WEAPON_FETCH_S then
+            local why = "they never noticed it"
+            if st.fetch ~= nil then why = "they were still on their way to it"
+            elseif Carry.count(rec, RT.WEAPON_ITEM) > c.had then why = "they picked it up but did not take it in hand"
+            elseif st.fetchLast ~= nil and not st.fetchLast.ok then why = "they went for it and " .. tostring(st.fetchLast.why) end
+            weaponEnd(c, "WEAPON TEST FAIL: " .. c.name .. " did not take the bat in hand in " .. RT.WEAPON_FETCH_S .. " s (" .. why .. ")")
+            return
+        end
+        RT.after(0.25, weaponStep)
+        return
+    end
+    -- step 2
+    local z = c.made[1]
+    local last = Fight.last
+    if last ~= nil and last ~= c.before and last.id == c.id and last.weapon ~= nil then
+        local how = last.byClock and "on the clock: the swing's move did not play" or "on the swing's own moment"
+        if not last.hit then
+            weaponEnd(c, "WEAPON TEST FAIL: the swing met nothing (" .. tostring(last.why) .. "; " .. how .. ")")
+            return
+        end
+        local line = "a blow with " .. tostring(last.weapon) .. " (" .. how .. ", " .. math.floor(last.ms or 0) .. " ms" ..
+            (last.crit and ", a critical hit" or "") .. "): the zombie had " .. thousandths(last.before) .. ", lost " ..
+            thousandths(last.lost) .. ", the game's sum says " .. thousandths(last.expect) .. "; it is now " ..
+            (last.dead and "dead" or zState(z))
+        HN.log("WEAPON TEST: " .. line)
+        local okSum = math.abs(last.lost - last.expect) <= last.expect * RT.WEAPON_TOL + 0.005
+            or (last.dead and last.expect >= last.before - 0.005)
+        if okSum then
+            weaponEnd(c, "WEAPON TEST PASS: " .. c.name .. " " .. (c.skipped and "held " or "picked up ") .. tostring(last.weapon) ..
+                " and hit a zombie with it: it lost " .. thousandths(last.lost) .. ", the game's sum is " .. thousandths(last.expect) ..
+                " (" .. how .. ")")
+        else
+            weaponEnd(c, "WEAPON TEST FAIL: " .. line)
+        end
+        return
+    end
+    if not c.swung and not z:isDead() and z:getCurrentSquare() ~= nil then
+        local ok, why = Fight.swing(body, rec, st, z)
+        if ok then c.swung = true else c.why = why end
+    end
+    if (getTimestampMs() - c.phaseAt) / 1000 >= 8 then
+        weaponEnd(c, "WEAPON TEST FAIL: " .. c.name .. " never landed a swing in 8 s (" .. tostring(c.swung and "the swing never ended" or c.why) .. ")")
+        return
+    end
+    RT.after(0.25, weaponStep)
+end
+
+function RT.weaponTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Weapon test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Weapon test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.goal ~= nil or st.asleep or st.treat ~= nil or Goals.busy(st) then
+        RT.say(player, "Weapon test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    if not player:isInvisible() then
+        RT.say(player, "Weapon test NOT RUN: turn Invisible on first (debug menu), or the zombie goes for you")
+        return
+    end
+    local c = { id = id, name = name, player = player, made = {}, start = getTimestampMs(), phase = 1,
+        had = Carry.count(rec, RT.WEAPON_ITEM) }
+    local h = Fight.weapon(id, body)
+    local top = 0
+    HN.tryOnce("rt.weaponTop", function() top = instanceItem(RT.WEAPON_ITEM):getMaxDamage() end)
+    if h ~= nil and (h.e.wd or 0) * Fight.BETTER >= top then
+        c.skipped = true
+        HN.log("WEAPON TEST: " .. name .. " already holds " .. h.name .. ", as good as a bat: the picking up is skipped")
+    else
+        local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+        local fx = body:getDotWithForwardDirection(bx + 1, by)
+        local fy = body:getDotWithForwardDirection(bx, by + 1)
+        local len = math.sqrt(fx * fx + fy * fy)
+        if len < 0.01 then fx, fy, len = 0, 1, 1 end
+        fx, fy = fx / len, fy / len
+        local cx, cy = math.floor(bx + fx * RT.WEAPON_DIST), math.floor(by + fy * RT.WEAPON_DIST)
+        local sq = getCell():getGridSquare(cx, cy, bz)
+        if sq == nil or not sq:isFree(false) then
+            RT.say(player, "Weapon test NOT RUN: no free floor " .. RT.WEAPON_DIST .. " tiles in front of " .. name .. ". Turn them toward open floor first")
+            return
+        end
+        HN.tryOnce("rt.weaponItem", function()
+            local item = sq:AddWorldInventoryItem(instanceItem(RT.WEAPON_ITEM), 0.5, 0.5, 0)
+            c.wio = item:getWorldItem()
+        end)
+        if c.wio == nil then
+            RT.say(player, "Weapon test NOT RUN: the bat could not be put on the floor")
+            return
+        end
+        st.scanAt = nil
+        HN.log("WEAPON TEST: put a baseball bat at " .. cx .. "," .. cy .. ", " .. RT.WEAPON_DIST .. " tiles in front of " .. name .. "; nobody tells them")
+    end
+    more.weapon = c
+    RT.say(player, "Weapon test: a bat near " .. name .. ", then a zombie; the answer comes in under " .. RT.WEAPON_S .. " s")
+    RT.after(0.25, weaponStep)
+end
+
 -- Carry test (v0.2.4, combat-plan.md stage 3; one press). The survivor nearest the
 -- player must stand with nothing to do. A hammer is put on the floor RT.CARRY_DIST
 -- tiles in front of them and they are sent to pick it up.
@@ -2577,6 +2768,7 @@ end
 -- the survivor of a running Hit test stands still, and no zombie is sent after them
 Chase.holdHook = function(body)
     return (more.hit ~= nil and RT.bodies[more.hit.id] == body) or (more.bite ~= nil and RT.bodies[more.bite.id] == body)
+        or (more.weapon ~= nil and more.weapon.held == true and RT.bodies[more.weapon.id] == body)
 end
 
 -- Indoors test (v0.1.101, brain-review.md gap 3; one press). The survivor nearest the
@@ -3591,6 +3783,7 @@ HN.carryTest = function() RT.carryTest(getSpecificPlayer(0)) end
 HN.biteTest = function() RT.biteTest(getSpecificPlayer(0)) end
 HN.turnTest = function() RT.turnTest(getSpecificPlayer(0)) end
 HN.bandageTest = function() RT.bandageTest(getSpecificPlayer(0)) end
+HN.weaponTest = function() RT.weaponTest(getSpecificPlayer(0)) end
 HN.carryList = function() RT.carryList(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.

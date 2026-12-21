@@ -129,6 +129,23 @@ Fight.FREE = { ZombieIdleState = true, WalkTowardState = true, PathFindState = t
 Fight.PUSHED = { StaggerBackState = true, ZombieFallDownState = true, ZombieOnGroundState = true,
                  ZombieHitReactionState = true, ZombieGetUpState = true }
 
+-- (v0.2.10) a weapon in hand: see "A weapon in hand" further down
+Fight.REACTION_VAR = "ZombieHitReaction" -- the game reads the hit zombie's reaction off the one who swings
+Fight.SWING_VARS = { ["1handed"] = "HNSwing1H", ["2handed"] = "HNSwing2H", heavy = "HNSwingHeavy",
+    knife = "HNSwingKnife", spear = "HNSwingSpear" } -- true = that swing plays (our rules HN_HumanSwing*.xml)
+Fight.SWING_HIT_VAR = "HNSwingHit" -- set by the rule at the moment of impact (25% of the move)
+Fight.SWING_HIT_MS = 700           -- no hit event by then: the blow lands on the clock
+Fight.SWING_END_MS = 3000          -- a swing never lasts longer than this
+Fight.REST_BIG_MS = 525            -- after a one-handed, two-handed or heavy swing (the game's 12 for a shove's 8)
+Fight.SKILL_DMG = { Blunt = true, Axe = true, Spear = true } -- skills that add damage and reach
+Fight.TIRED = { [0] = 1, 0.5, 0.2, 0.1, 0.05 } -- damage by Endurance moodle, and again by Tired
+Fight.BODY_LEVEL = 0.3             -- the game multiplies a hit by 0.3 + 0.1 x weapon level, read off the body: 0.3
+Fight.NOT_PLAYER = 1.5             -- ... by this for a target that is not a player
+Fight.GLOBAL = 0.15                -- ... and all melee damage by this
+Fight.KEEP = 2                     -- weapons a careful person carries at most
+Fight.BETTER = 1.25                -- a second one is worth taking if its top damage is this much more
+Fight.WORTH = 0.6                  -- top damage under this is not a weapon worth picking up (a fork, a pen)
+
 Fight.count = 0   -- swings in the air (the every-frame check is this one compare)
 local swings = {} -- record id -> the swing: { body, rec, st, target, t, hit, ... }
 Fight.swings = swings
@@ -176,11 +193,11 @@ function Fight.free(body, st, id)
 end
 
 -- Is this zombie still one to hit, and in reach? Returns true, or false and why.
-function Fight.inReach(body, z)
+function Fight.inReach(body, z, weaponReach)
     if z == nil or z:isDead() or z:getCurrentSquare() == nil then return false, "it is gone" end
     if z:isOnFloor() then return false, "it is on the floor" end
     if math.floor(z:getZ()) ~= math.floor(body:getZ()) then return false, "it is on another floor" end
-    local reach = Fight.REACH + Fight.REACH_SLACK
+    local reach = (weaponReach or Fight.REACH) + Fight.REACH_SLACK
     if HN.dist2(body:getX(), body:getY(), z:getX(), z:getY()) > reach * reach then return false, "it is out of reach" end
     return true
 end
@@ -191,9 +208,11 @@ function Fight.shove(body, rec, st, z)
     local ok, why = Fight.inReach(body, z)
     if not ok then return false, why end
     body:faceLocationF(z:getX(), z:getY())
+    body:setVariable(Fight.REACTION_VAR, "") -- (v0.2.10: a weapon swing before this one left its own)
     body:setVariable(Fight.SHOVE_HIT_VAR, false)
     body:setVariable(Fight.SHOVE_VAR, true)
-    swings[rec.id] = { body = body, rec = rec, st = st, target = z, t = HN.now(), hit = false }
+    swings[rec.id] = { body = body, rec = rec, st = st, target = z, t = HN.now(), hit = false,
+        onVar = Fight.SHOVE_VAR, hitVar = Fight.SHOVE_HIT_VAR, hitMs = Fight.HIT_MS, endMs = Fight.END_MS }
     st.swinging = true
     Fight.count = Fight.count + 1
     HN.tryOnce("fight.voice", Voice.say, body, rec, "MeleeShove")
@@ -203,8 +222,13 @@ function Fight.shove(body, rec, st, z)
     return true
 end
 
--- How long they rest after a shove (game ms). The one hook for traits.
-function Fight.rest(rec) return Fight.REST_MS end
+-- How long they rest after a swing (game ms): the game's own delay is 8 after a shove,
+-- a knife or a spear and 12 after the bigger swings. The one hook for traits.
+function Fight.rest(rec, s)
+    local kind = s ~= nil and s.w ~= nil and s.w.kind or nil
+    if kind == "1handed" or kind == "2handed" or kind == "heavy" then return Fight.REST_BIG_MS end
+    return Fight.REST_MS
+end
 
 -- Is this zombie after this survivor? The game's own target, or our chase list.
 function Fight.after(z, body, id)
@@ -220,6 +244,12 @@ function Fight.react(body, rec, st, now)
     if st.swinging or st.down ~= nil or st.asleep then return false end
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     local look2, reach2 = Fight.LOOK_R * Fight.LOOK_R, Fight.START_REACH * Fight.START_REACH
+    -- (v0.2.10) with a weapon in hand they hit it from the weapon's reach
+    local h = Fight.weapon(rec.id, body)
+    if h ~= nil then
+        local wr = Fight.reach(rec, h)
+        if wr * wr > reach2 then reach2 = wr * wr end
+    end
     local best, bestD = nil, nil
     for i = 1, n do
         if zz[i] == z and HN.dist2(x, y, zx[i], zy[i]) <= look2 then
@@ -237,11 +267,21 @@ function Fight.react(body, rec, st, now)
     if not Fight.free(body, st, rec.id) then return false end
     if body:CanSee(best) ~= true then return false end
     st.fightSeenAt = now -- (for the Shove test: when it was first in reach)
+    -- (v0.2.10) the weapon, unless the zombie is nearer than its shortest reach: then a
+    -- shove, as for a player
+    if h ~= nil then
+        local minR = h.item:getMinRange()
+        if bestD >= minR * minR then return Fight.swing(body, rec, st, best) == true end
+    end
+    if bestD > Fight.START_REACH * Fight.START_REACH then return false end
     return Fight.shove(body, rec, st, best) == true
 end
 
+local landWeapon -- (v0.2.10, further down)
+
 -- The moment of impact.
 local function land(id, s, byClock)
+    if s.w ~= nil then return landWeapon(id, s, byClock) end
     s.hit = true
     s.hitAt = HN.now()
     local body, rec, st, z = s.body, s.rec, s.st, s.target
@@ -273,7 +313,7 @@ end
 local function finish(id, s)
     swings[id] = nil
     Fight.count = Fight.count - 1
-    s.st.fightRestAt = HN.now() + Fight.rest(s.rec)
+    s.st.fightRestAt = HN.now() + Fight.rest(s.rec, s)
     s.st.swinging = nil
     -- a walk they were given mid-shove (a flight, an order): now
     local o = s.order
@@ -282,8 +322,8 @@ local function finish(id, s)
         Walk.go(s.body, s.rec, s.st, o[1], o[2], o[3], o[4], o[5], o[6])
     end
     if s.body:getCurrentSquare() ~= nil then
-        s.body:setVariable(Fight.SHOVE_VAR, false)
-        s.body:setVariable(Fight.SHOVE_HIT_VAR, false)
+        s.body:setVariable(s.onVar, false)
+        s.body:setVariable(s.hitVar, false)
     end
 end
 
@@ -302,6 +342,301 @@ Walk.swingHook = function(body, rec, st, x, y, z, viaX, viaY, why)
     s.order = { x, y, z, viaX, viaY, why }
     return true
 end
+
+---------------------------------------------------------------------------
+-- A weapon in hand (v0.2.10, combat-plan.md stage 7)
+---------------------------------------------------------------------------
+-- Joe (2026-12-20): "only what they find". The best melee weapon they carry is in
+-- their hand, and a zombie that comes at them is hit with it instead of shoved. They
+-- still leave afterwards: standing to fight is the next stage.
+-- The game's rules for a player, read from the 42.23 jar (combat-facts.md, section B):
+--  * In hand: IsoGameCharacter.setPrimaryHandItem (and setSecondaryHandItem for a
+--    two-handed weapon). The game then sets the body's "Weapon" variable itself
+--    (1handed, 2handed, heavy, knife, spear), which picks the swing.
+--  * The swing: the player's own move for that kind (Bob_Attack1Hand01_Hit,
+--    Bob_AttackBat01_Hit, Bob_Attack2H_Heavy01_Hit, Bob_AttackKnife01_Hit,
+--    Bob_AttackSpear02_Hit), the hit at 25% of it. Each sets "ZombieHitReaction" at
+--    10%, which the game reads off the one who swings to pick the zombie's reaction.
+--  * Reach: the weapon's MaxRange, x 1.2 at Blunt, Axe or Spear 7 and up. Nearer than
+--    its MinRange is a shove.
+--  * Damage (CombatManager.getDamage, getHitDamage): a roll between the weapon's
+--    smallest and largest; x 1.1 at Blunt, Axe or Spear 3 to 6, x 1.2 from 7; x the
+--    Strength share; x 0.8 Underweight, 0.6 Very Underweight, 0.4 Emaciated; x 2 for
+--    the first one hit; less 0.1 x the Panic moodle over 1 (never under 0.1); then
+--    x 0.5, 0.2, 0.1, 0.05 by the Endurance moodle, and again by Tired.
+--  * Then the game's own hit (IsoZombie.Hit), which multiplies by: the range share
+--    (distance / MaxRange x 2, or 1 when that is under 0.3), 1.5 for a target that is
+--    not a player, 0.3 + 0.1 x weapon level, max(2, the weapon's critical multiplier)
+--    on a critical hit, and 0.15. Two of the game's sums are for players only or read
+--    a skill the body doesn't have, so they go into the number we hand over: the
+--    weapon level (ours over the body's 0.3), and x 1.5 on a zombie facing away.
+--  * Critical hit (IsoPlayer.calculateCritChance): the weapon's chance (100 with
+--    AlwaysKnockdown) + 3 x weapon level - 5 x Endurance moodle - 5 x Heavy Load
+--    - 1.3 x Panic moodle, - 6 with tough zombies, + 6 with fragile, kept between 10
+--    and 90, + 5 from behind. A knife never (its critical hit is the jaw stab, not
+--    built). A critical hit knocks the zombie down.
+--  * Breath: the swing costs max(weight, 1) x 0.18 x Fitness share x the weapon's
+--    EnduranceMod x 0.3 x 0.04 (x 0.8 at Blunt, Axe or Spear 8 and up; x 1.2
+--    Asthmatic); each one hit the same with 0.28, x the damage's share of the
+--    weapon's largest.
+--  * Wear (InventoryItem.damageCheck): per hit, 1 in (the weapon's ConditionLowerChance
+--    + Maintenance + half the weapon level) it loses a point. At 0 it is broken, and
+--    it is bare hands again (or the next weapon they carry).
+--  * XP (XpUpdate.lua): the weapon's skill + the damage x 0.9 (at most 3); Strength
+--    + 1; Fitness + 1 when not out of breath; Maintenance + 2 on half the hits.
+-- Baseline, one ordinary careful person (each a function, for traits later):
+--  * They pick up a weapon they see when they have none, or a clearly better one
+--    (top damage a quarter more), and carry two at most (Fight.wants). Things that
+--    hardly hurt (top damage under 0.6: a fork, a pen) are left.
+--  * In hand: the one with the most top damage (Fight.arm).
+--  * One zombie per swing, the one they aimed at (the game's default too, unless the
+--    world's multi-hit setting is on: not built).
+-- Not yet: hitting a zombie on the floor, the jaw stab and the spear charge, the
+-- swing's speed changing with skill and tiredness, hurt arms, zombies' own clothes
+-- stopping some of a blow, the extra noise of a hit, guns.
+-- Call rate: Fight.arm rides the "carry.step" job (once a game second per survivor):
+-- two compares unless what they carry changed; then a look over their things and 2 to
+-- 4 body calls. A swing: as a shove (one or two variable reads a frame while it is in
+-- the air), and at the hit about 12 reads of the weapon and one game call.
+
+local held = {} -- record id -> { body, ver, e, item, two, kind, perk, name }: what is in their hand (this session)
+Fight.held = held
+
+-- The weapon in their hand, or nil.
+function Fight.weapon(id, body)
+    local h = held[id]
+    if h == nil or h.item == nil or (body ~= nil and h.body ~= body) then return nil end
+    return h
+end
+function Fight.forgetHeld(id) held[id] = nil end
+
+-- Which of the player's swings this weapon uses: the game's own answer when it gives
+-- one (the "Weapon" variable it sets on the body), else from the weapon's script.
+function Fight.swingKind(body, item, two)
+    local v = tostring(body:getVariableString("Weapon"))
+    if Fight.SWING_VARS[v] ~= nil then return v end
+    local anim = tostring(item:getSwingAnim())
+    if anim == "Stab" then return "knife" end
+    if anim == "Heavy" then return "heavy" end
+    if anim == "Spear" then return "spear" end
+    if two then return "2handed" end
+    return "1handed"
+end
+
+-- The game's own fishing code listens for "something was put in a hand"
+-- (Fishing.Handler.onEquipPrimary, client/Fishing/FishingHandler.lua) and asks the one
+-- holding it player:isLocal(), which only a player has. A survivor's body can't answer:
+-- an error in the console for every weapon a survivor takes in hand. So that one
+-- listener is wrapped, once: still called for a player, skipped for anyone else.
+-- Other mods' listeners are theirs; this is the only one in the game's own files that
+-- trips (ISRadioWindow.onEquip compares with the player first).
+function Fight.guardEquip()
+    if Fight.equipGuarded then return true end
+    if Fishing == nil or Fishing.Handler == nil or Fishing.Handler.onEquipPrimary == nil then return false end
+    local old = Fishing.Handler.onEquipPrimary
+    local wrapped = function(player, item)
+        if player ~= nil and instanceof(player, "IsoPlayer") then return old(player, item) end
+    end
+    Events.OnEquipPrimary.Remove(old)
+    Events.OnEquipPrimary.Add(wrapped)
+    Fishing.Handler.onEquipPrimary = wrapped
+    Fight.equipGuarded = true
+    HN.log("the game's fishing listener is now asked only about players (a survivor taking a weapon in hand made it log an error)")
+    return true
+end
+
+-- Put the best weapon they carry in their hand (or empty their hands). Once a game
+-- second per survivor: two compares unless what they carry changed.
+function Fight.arm(body, rec)
+    local h = held[rec.id]
+    local ver = Carry.version(rec)
+    if h ~= nil and h.body == body and h.ver == ver then return h end
+    local e = Carry.best(rec, function(x) return x.wd end)
+    if h ~= nil and h.body == body and h.e == e then
+        h.ver = ver
+        return h
+    end
+    local item = nil
+    if e ~= nil then item = Carry.make(e) end
+    if item == nil then e = nil end
+    if not Fight.equipGuarded then HN.tryOnce("fight.guardEquip", Fight.guardEquip) end
+    body:setPrimaryHandItem(item)
+    local two = item ~= nil and item:isTwoHandWeapon() == true
+    if two then body:setSecondaryHandItem(item) else body:setSecondaryHandItem(nil) end
+    local had = h ~= nil and h.item ~= nil
+    h = { body = body, ver = ver, e = e, item = item, two = two }
+    held[rec.id] = h
+    if item ~= nil then
+        h.kind = Fight.swingKind(body, item, two)
+        local p = item:getPerk()
+        if p ~= nil then h.perk = tostring(p:getId()) end
+        h.name = tostring(e.d)
+        HN.log(Store.fullName(rec) .. " has " .. h.name .. " in hand")
+    elseif had then
+        HN.log(Store.fullName(rec) .. " has empty hands")
+    end
+    return h
+end
+
+-- How far this weapon reaches for them (tiles). The hook for traits.
+function Fight.reach(rec, h)
+    local r = h.item:getMaxRange()
+    if Fight.SKILL_DMG[h.perk] and (Skills.level(rec, h.perk) or 0) >= 7 then r = r * 1.2 end
+    return r
+end
+
+-- The damage number handed to the game for a blow with the weapon in hand (see above).
+-- Returns it, and the damage before the two things put in for the body.
+function Fight.weaponDamage(rec, st, h, behind, r)
+    local item = h.item
+    local lo, hi = item:getMinDamage(), item:getMaxDamage()
+    local d = lo + (hi - lo) * (r or Fight.roll)()
+    local lv = h.perk ~= nil and Skills.level(rec, h.perk) or 0
+    if Fight.SKILL_DMG[h.perk] then
+        if lv >= 7 then d = d * 1.2 elseif lv >= 3 then d = d * 1.1 end
+    end
+    d = d * strengthShare(rec)
+    if Traits.has(rec, "base:emaciated") then d = d * 0.4
+    elseif Traits.has(rec, "base:veryunderweight") then d = d * 0.6
+    elseif Traits.has(rec, "base:underweight") then d = d * 0.8 end
+    d = d * 2
+    local panic = Panic.level(st)
+    if panic > 1 then d = d - 0.1 * panic end
+    if d < 0.1 then d = 0.1 end
+    d = d * (Fight.TIRED[st.breathLv or 0] or 1) * (Fight.TIRED[Needs.level(rec, "fatigue")] or 1)
+    local base = d
+    d = d * (Fight.BODY_LEVEL + 0.1 * Fight.weaponLevel(rec)) / Fight.BODY_LEVEL
+    if behind then d = d * 1.5 end
+    return d, base
+end
+
+-- The chance in 100 of a critical hit with the weapon in hand. The hook for traits.
+function Fight.critChance(rec, st, h, behind)
+    if h.kind == "knife" then return 0 end
+    local c = h.item:getCriticalChance()
+    if h.item:isAlwaysKnockdown() then c = 100 end
+    c = c + 3 * Fight.weaponLevel(rec) - 5 * (st.breathLv or 0) - 5 * Carry.level(rec) - 1.3 * Panic.level(st)
+    local tough = ((SandboxVars or {}).ZombieLore or {}).Toughness
+    if tough == 1 then c = c - 6 elseif tough == 3 then c = c + 6 end
+    if c < 10 then c = 10 end
+    if c > 90 then c = 90 end
+    if behind then c = c + 5 end
+    return c
+end
+
+-- What a swing of this weapon costs in breath: (the swing, each one hit at full damage).
+function Fight.swingBreath(rec, h)
+    local w = h.item:getActualWeight()
+    if w < 1 then w = 1 end
+    local f = (Fight.FITNESS[Skills.level(rec, "Fitness")] or 1) * h.item:getEnduranceMod() * 0.3 * 0.04
+    if Fight.SKILL_DMG[h.perk] and (Skills.level(rec, h.perk) or 0) >= 8 then f = f * 0.8 end
+    if Traits.has(rec, "base:asthmatic") then f = f * 1.2 end
+    return w * 0.18 * f, w * 0.28 * f
+end
+
+-- Start a swing of the weapon in hand at this zombie. Returns true, or false and why.
+function Fight.swing(body, rec, st, z)
+    local h = Fight.weapon(rec.id, body)
+    if h == nil then return false, "they hold no weapon" end
+    if not Fight.free(body, st, rec.id) then return false, "they are not free to" end
+    local reach = Fight.reach(rec, h)
+    local ok, why = Fight.inReach(body, z, reach)
+    if not ok then return false, why end
+    local var = Fight.SWING_VARS[h.kind] or Fight.SWING_VARS["1handed"]
+    body:faceLocationF(z:getX(), z:getY())
+    body:setVariable(Fight.SWING_HIT_VAR, false)
+    body:setVariable(var, true)
+    swings[rec.id] = { body = body, rec = rec, st = st, target = z, t = HN.now(), hit = false, w = h, reach = reach,
+        onVar = var, hitVar = Fight.SWING_HIT_VAR, hitMs = Fight.SWING_HIT_MS, endMs = Fight.SWING_END_MS }
+    st.swinging = true
+    Fight.count = Fight.count + 1
+    HN.tryOnce("fight.voice", Voice.say, body, rec, "MeleeAttack")
+    local cost = Fight.swingBreath(rec, h)
+    Breath.set(rec, st, Breath.get(st) - cost)
+    HN.dlog(Store.fullName(rec) .. " swings " .. h.name .. " at a zombie")
+    return true
+end
+
+-- The weapon wears: the game's chance, a point of condition, and broken at 0.
+-- Returns true when it wore, and true again when it broke.
+function Fight.wear(rec, h)
+    local n = h.item:getConditionLowerChance() + (Skills.level(rec, "Maintenance") or 0) + math.floor(Fight.weaponLevel(rec) / 2)
+    if n < 1 then n = 1 end
+    if math.floor(Fight.roll() * n) ~= 0 then return false, false end
+    local c = h.item:getCondition() - 1
+    h.item:setCondition(c)
+    h.e.c = c
+    if c > 0 then return true, false end
+    Carry.drop(rec, h.e)
+    HN.log(Store.fullName(rec) .. "'s " .. h.name .. " breaks")
+    if h.body:getCurrentSquare() ~= nil then Fight.arm(h.body, rec) end
+    return true, true
+end
+
+-- The moment of impact of a weapon swing.
+landWeapon = function(id, s, byClock)
+    s.hit = true
+    s.hitAt = HN.now()
+    local body, rec, st, z, h = s.body, s.rec, s.st, s.target, s.w
+    local item = h.item
+    local name = Store.fullName(rec)
+    local last = { id = id, hit = false, byClock = byClock, ms = s.hitAt - s.t, weapon = h.name }
+    Fight.last = last
+    local ok, why = Fight.inReach(body, z, s.reach)
+    if not ok then
+        last.why = why
+        HN.dlog(name .. "'s swing meets nothing: " .. why)
+        return
+    end
+    local zx, zy = z:getX(), z:getY()
+    local fx, fy = z:getDotWithForwardDirection(zx + 1, zy), z:getDotWithForwardDirection(zx, zy + 1)
+    local behind = Flee.inFront(body:getX() - zx, body:getY() - zy, fx, fy) == 0
+    local crit = Fight.roll() * 100 < Fight.critChance(rec, st, h, behind)
+    local dmg, base = Fight.weaponDamage(rec, st, h, behind)
+    local del = math.sqrt(HN.dist2(body:getX(), body:getY(), zx, zy)) / item:getMaxRange() * 2
+    if del < 0.3 then del = 1 end
+    local before = z:getHealth()
+    body:setCriticalHit(crit)
+    z:Hit(item, body, dmg, false, del)
+    body:setCriticalHit(false)
+    local mult = 1
+    if crit then mult = math.max(2, item:getCriticalDamageMultiplier()) end
+    last.hit, last.crit, last.behind, last.dmg, last.del = true, crit, behind, dmg, del
+    last.before, last.lost = before, before - z:getHealth()
+    last.expect = dmg * del * Fight.NOT_PLAYER * Fight.BODY_LEVEL * mult * Fight.GLOBAL
+    last.dead = z:isDead() == true
+    local _, each = Fight.swingBreath(rec, h)
+    local share = base / item:getMaxDamage()
+    if share > 1 then share = 1 end
+    Breath.set(rec, st, Breath.get(st) - each * share)
+    if h.perk ~= nil then Skills.gain(rec, h.perk, math.min(base * 0.9, 3), "fighting") end
+    Skills.gain(rec, "Strength", 1, "fighting")
+    if (st.breathLv or 0) == 0 then Skills.gain(rec, "Fitness", 1, "fighting") end
+    if math.floor(Fight.roll() * 2) == 0 then Skills.gain(rec, "Maintenance", 2, "fighting") end
+    HN.log(name .. " hits a zombie with " .. h.name .. (crit and " and knocks it down" or "") ..
+        (behind and " (from behind)" or "") .. (last.dead and ": it is dead" or ""))
+    local _, broke = Fight.wear(rec, h)
+    last.broke = broke
+end
+
+-- Do they want this thing as a weapon? (HN_Carry's looking for things.) The hook for traits.
+function Fight.wants(rec, st, item)
+    if not instanceof(item, "HandWeapon") or item:isRanged() or item:isBroken() then return false end
+    local top = item:getMaxDamage()
+    if top < Fight.WORTH then return false end
+    local best, n = nil, 0
+    Carry.best(rec, function(e)
+        if e.wd ~= nil then
+            n = n + 1
+            if best == nil or e.wd > best then best = e.wd end
+        end
+        return nil
+    end)
+    if n == 0 then return true end
+    if n >= Fight.KEEP then return false end
+    return top > best * Fight.BETTER
+end
+Carry.wantHooks[#Carry.wantHooks + 1] = function(rec, st, item) return Fight.wants(rec, st, item) end
 
 ---------------------------------------------------------------------------
 -- Zombies hurt survivors (v0.2.6, combat-plan.md stage 4)
@@ -402,9 +737,17 @@ function Fight.lore()
     return s, rear, lore.ZombiesDragDown ~= false
 end
 
--- The weapon level the game would read for them. 0 until they hold weapons (stage 7).
--- The one hook for it.
-function Fight.weaponLevel(rec) return 0 end
+-- The weapon level the game would read for them (IsoGameCharacter.getWeaponLevel): 0
+-- with empty hands; an axe gives the Axe skill; any other weapon its skill less 1.
+-- (v0.2.10: from the weapon in their hand.) The one hook for it.
+function Fight.weaponLevel(rec)
+    local h = Fight.held[rec.id]
+    if h == nil or h.item == nil or h.perk == nil then return 0 end
+    local lv = Skills.level(rec, h.perk) or 0
+    if h.perk == "Axe" then return lv end
+    if lv < 1 then return 0 end
+    return lv - 1
+end
 
 -- The chance in 100 that they beat a bite off (see above). The hook for traits.
 function Fight.defendChance(rec, st, n, strength)
@@ -634,12 +977,12 @@ function Fight.onTick()
         if body:getCurrentSquare() == nil then
             finish(id, s) -- the body went away mid-swing
         elseif not s.hit then
-            if body:getVariableBoolean(Fight.SHOVE_HIT_VAR) then
+            if body:getVariableBoolean(s.hitVar) then
                 land(id, s, false)
-            elseif now - s.t >= Fight.HIT_MS then
+            elseif now - s.t >= s.hitMs then
                 land(id, s, true)
             end
-        elseif not body:getVariableBoolean(Fight.SHOVE_VAR) or now - s.t >= Fight.END_MS then
+        elseif not body:getVariableBoolean(s.onVar) or now - s.t >= s.endMs then
             finish(id, s)
         end
     end

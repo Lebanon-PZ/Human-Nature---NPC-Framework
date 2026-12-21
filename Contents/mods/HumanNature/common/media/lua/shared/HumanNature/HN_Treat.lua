@@ -27,7 +27,9 @@
 --    used up, and they start again later.
 -- Not yet: disinfecting, stitching, splints, taking a bullet or glass out, wounds
 -- going bad under a dirty bandage, bandaging someone else, doing it far away (on
--- paper), and looking for a bandage they don't have.
+-- paper).
+-- (v0.2.10) A clean bandage they see lying about is picked up, until they carry two
+-- (Treat.wants, through HN_Carry's looking for things).
 --
 -- Call rate: Treat.step is the "treat.step" job, every 250 ms of game time per survivor
 -- with a body (the bandaging takes 1.7 to 2.5 s, so a look once a second would end it
@@ -185,6 +187,20 @@ Health.onBandageOff = function(rec, i, ba)
     if ba.l <= 0 or ba.t == nil then return end
     Carry.put(rec, { t = ba.t, d = ba.d, w = ba.w, bp = ba.bp, al = ba.al })
 end
+
+-- (v0.2.10) They pick up a clean bandage they see, until they carry Treat.KEEP of them
+-- (HN_Carry's looking for things). The hook for traits.
+Treat.KEEP = 2
+function Treat.wants(rec, st, item)
+    if not item:isCanBandage() or string.find(item:getFullType(), "Dirty", 1, true) ~= nil then return false end
+    local n = 0
+    Carry.best(rec, function(e)
+        if e.bp ~= nil and not isDirty(e) then n = n + 1 end
+        return nil
+    end)
+    return n < Treat.KEEP
+end
+Carry.wantHooks[#Carry.wantHooks + 1] = function(rec, st, item) return Treat.wants(rec, st, item) end
 
 -- Forget a bandaging in the air (the body is rebuilt or removed).
 function Treat.cancel(body, st)

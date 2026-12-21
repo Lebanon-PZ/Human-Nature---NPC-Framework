@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.10, HN_Fight.lua): a swing of a spear, with the player's own move (Bob_AttackSpear02_Hit,
+     speed 0.8, as in the player's melee/2handed/SpearDefault.xml). Plays while the body has HumanNature and HNSwingSpear set
+     (standing state). Condition priority 30 puts it above our idle and walk rules (20). At 10% it sets
+     ZombieHitReaction, which the game reads off the one who swings to pick the zombie's reaction, as the
+     player's move does; at 25% (the player's hit point) it sets HNSwingHit, which tells HN_Fight.lua to
+     land the blow; at the end it clears HNSwingSpear so the body goes back to its normal rules. -->
+<animNode>
+	<m_Name>HN_HumanSwingSpear</m_Name>
+	<m_AnimName>Bob_AttackSpear02_Hit</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="7bc10158-cc44-469b-b9a2-65709c312830">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="ec6474d9-9297-4993-9263-4446daef3008">
+		<m_Name>HNSwingSpear</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="6aa369ed-f594-423e-92fb-819b849d4ed7">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.10</m_TimePc>
+		<m_ParameterValue>ZombieHitReaction=HeadRight</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="e4dff1f7-4832-4bc2-81ce-4450dc353d61">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNSwingHit=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="a438e257-c7ec-4b66-a766-135074edcbb9">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNSwingSpear=false</m_ParameterValue>
+	</m_Events>
+</animNode>

@@ -4,7 +4,7 @@
 -- "build pockets and bags first". This is the carrying itself: what a survivor has on
 -- them, how much they can carry, picking a thing up, and what is on their body when
 -- they die. What they CHOOSE to pick up comes with the stages that need it (bandages,
--- weapons, scavenging): Carry.wants is the hook, and says no to everything today.
+-- weapons, scavenging): Carry.wantHooks is where each adds its own test (v0.2.10).
 --
 -- Where it lives: on the survivor's saved record (rec.inv), like health. The body is
 -- thrown away when you leave and built again when you come back, and far away there
@@ -15,6 +15,7 @@
 --             c = condition (only when worn down), u = uses left (things that run out),
 --             a = age and h = hunger it still fills (food),
 --             bp = bandage power and al = soaked in alcohol (things to bandage with),
+--             wd = top damage (a melee weapon),
 --             cap, wr = capacity and weight reduction (a bag), n = { entries in it },
 --             worn = true (the bag on their back) }
 -- Not kept (the item comes back as new in these ways): what is in a bottle, and
@@ -55,10 +56,26 @@
 -- An errand (Carry.fetch): walk to a thing on the floor, stand by it Carry.TAKE_MS,
 -- take it. A fright drops the errand. Today only the Carry test gives one.
 --
+-- (v0.2.10, combat-plan.md stage 7) Looking for things. Joe (2026-12-20): "only what
+-- they find", and knowledge from sight. A survivor with nothing else to do looks over
+-- the floor around them for things they want (Carry.wantHooks: a weapon, HN_Fight; a
+-- bandage, HN_Treat) and goes to pick one up.
+--  * Where: squares within Carry.LOOK_R tiles on their floor, nearest first, a few
+--    (Carry.LOOK_SQ) each look, so a full look round takes a few looks.
+--  * Sight: a thing counts only if the game's own line check from where they stand to
+--    its square is clear (asked once, for a square that holds a wanted thing).
+--  * One person per thing: the one who goes for it claims it until the errand ends.
+--  Not yet: things in cupboards, on tables too high to see, or dropped where they
+--  can't walk.
+--
 -- Call rate: nothing on a timer but Carry.step, the "carry.step" job, once a game
 -- second per survivor with a body: one compare unless they are on an errand, then 3
 -- body reads, and the pick-up itself once (about 6 game calls). Carry.load is plain
 -- math over what they carry and is kept until it changes (Carry.touch).
+-- (v0.2.10) Carry.look rides the same job, for a survivor with nothing else to do, at
+-- most every Carry.LOOK_MS: Carry.LOOK_SQ squares a look, 2 game calls a square (the
+-- square, its list of things), and for the rare square with things on it one call per
+-- thing and one line check. Walking, running, asleep or busy: one compare.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
@@ -82,12 +99,25 @@ Carry.HEAVY_EN = { "Heavy Load", "Very Heavy Load", "Extremely Heavy Load", "Ter
 Carry.TAKE_MS = 1000                        -- standing by a thing before it is taken (game time)
 Carry.ARRIVE = 1.3                          -- tiles from a thing that count as beside it
 Carry.MAX_DEPTH = 3                         -- bags in bags, read this deep
+Carry.LOOK_MS = 2000                        -- a look for things on the floor, this often (game time)
+Carry.LOOK_R = 6                            -- tiles
+Carry.LOOK_SQ = 30                          -- squares a look
 
 local loads = {} -- record id -> the load, until it changes
 
+local vers = {}  -- record id -> a number that goes up each time what they carry changes
+local claims = {} -- (v0.2.10) world item -> record id of the one who is going for it
+Carry.claims = claims
+
 -- Something they carry changed: the load is worked out again when next asked.
-function Carry.touch(rec) loads[rec.id] = nil end
-function Carry.forget(id) loads[id] = nil end
+function Carry.touch(rec)
+    loads[rec.id] = nil
+    vers[rec.id] = (vers[rec.id] or 0) + 1
+end
+function Carry.forget(id) loads[id] = nil; vers[id] = nil end
+-- (v0.2.10) Has what they carry changed since? (a number to compare; HN_Fight uses it
+-- to know when to look again at what is in their hand)
+function Carry.version(rec) return vers[rec.id] or 0 end
 
 ---------------------------------------------------------------------------
 -- Entries and real items
@@ -103,6 +133,10 @@ function Carry.read(item, depth)
     if instanceof(item, "Food") then
         e.a = item:getAge()
         e.h = item:getHungChange()
+    end
+    -- (v0.2.10) a melee weapon: its top damage, to tell which of two is the better
+    if instanceof(item, "HandWeapon") and not item:isRanged() and item:getMaxDamage() > 0 and not item:isBroken() then
+        e.wd = item:getMaxDamage()
     end
     -- (v0.2.9) something to bandage with: its power, and whether it is soaked in alcohol
     if item:isCanBandage() then
@@ -213,9 +247,16 @@ function Carry.fits(rec, e)
     return Carry.load(rec) + (e.w or 0) + inside(e) <= Carry.limit(rec)
 end
 
--- Do they want this thing? Nothing decides yet (see the header): later stages and
--- add-ons set Carry.wants = fn(rec, st, item) -> true.
-Carry.wants = nil
+-- Do they want this thing? Each stage that needs things adds its own test here:
+-- Carry.wantHooks[#Carry.wantHooks + 1] = fn(rec, st, item) -> true (HN_Fight: a
+-- weapon; HN_Treat: a bandage). Add-ons can add theirs the same way.
+Carry.wantHooks = {}
+function Carry.wants(rec, st, item)
+    for i = 1, #Carry.wantHooks do
+        if Carry.wantHooks[i](rec, st, item) == true then return true end
+    end
+    return false
+end
 
 -- The bag on their back, or nil.
 function Carry.bag(rec)
@@ -435,12 +476,14 @@ function Carry.fetch(body, rec, st, wio)
     if wio:getItem() == nil or not Carry.onFloor(wio) then return false, "it is gone" end
     st.fetchLast = nil
     st.fetch = { wio = wio, x = sq:getX(), y = sq:getY(), z = sq:getZ(), name = wio:getItem():getDisplayName() }
+    claims[wio] = rec.id -- (v0.2.10: nobody else goes for it meanwhile)
     Walk.go(body, rec, st, st.fetch.x, st.fetch.y, st.fetch.z, nil, nil, "fetch")
     HN.dlog(Store.fullName(rec) .. " goes to pick up " .. tostring(st.fetch.name))
     return true
 end
 
 local function endFetch(st, ok, why)
+    if st.fetch ~= nil then claims[st.fetch.wio] = nil end
     st.fetch = nil
     st.fetchLast = { ok = ok, why = why, at = HN.now() }
 end
@@ -474,6 +517,72 @@ function Carry.step(body, rec, st, now)
     if now - f.at < Carry.TAKE_MS then return end
     local e, why = Carry.take(body, rec, st, f.wio)
     endFetch(st, e ~= nil, why)
+end
+
+---------------------------------------------------------------------------
+-- Looking for things (v0.2.10, see the header)
+---------------------------------------------------------------------------
+
+-- The squares round them, nearest first: { dx, dy } pairs, made once.
+local ring = nil
+local function squaresRound()
+    if ring ~= nil then return ring end
+    ring = {}
+    local r = Carry.LOOK_R
+    for dx = -r, r do
+        for dy = -r, r do
+            if dx * dx + dy * dy <= r * r then ring[#ring + 1] = { dx, dy, dx * dx + dy * dy } end
+        end
+    end
+    table.sort(ring, function(a, b) return a[3] < b[3] end)
+    return ring
+end
+Carry.squaresRound = squaresRound
+
+-- Is something else going for this thing?
+function Carry.claimed(wio, id)
+    local c = claims[wio]
+    return c ~= nil and c ~= id
+end
+
+-- One look (see the header). free = they have nothing else to do (HN_Runtime decides).
+-- Returns the thing they set off for, or nil.
+function Carry.look(body, rec, st, now, free)
+    if not free or st.fetch ~= nil then return nil end
+    if st.scanAt ~= nil and now < st.scanAt then return nil end
+    st.scanAt = now + Carry.LOOK_MS
+    local list = squaresRound()
+    local bx, by, bz = math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ())
+    -- they moved: start again from the nearest square
+    if st.scanX ~= bx or st.scanY ~= by or st.scanZ ~= bz then
+        st.scanX, st.scanY, st.scanZ, st.scanK = bx, by, bz, 0
+    end
+    local cell = getCell()
+    local k = st.scanK or 0
+    for _ = 1, Carry.LOOK_SQ do
+        k = k + 1
+        if k > #list then k = 1 end
+        local o = list[k]
+        local sq = cell:getGridSquare(bx + o[1], by + o[2], bz)
+        if sq ~= nil then
+            local things = sq:getWorldObjects()
+            local n = things:size()
+            for i = 0, n - 1 do
+                local wio = things:get(i)
+                local item = wio:getItem()
+                if item ~= nil and not Carry.claimed(wio, rec.id) and Carry.wants(rec, st, item) and Carry.fits(rec, Carry.read(item))
+                    and tostring(LosUtil.lineClear(cell, bx, by, bz, bx + o[1], by + o[2], bz, false)) ~= "Blocked" then
+                    st.scanK = k
+                    if Carry.fetch(body, rec, st, wio) then
+                        HN.log(Store.fullName(rec) .. " sees " .. tostring(item:getDisplayName()) .. " and goes to pick it up")
+                        return wio
+                    end
+                end
+            end
+        end
+    end
+    st.scanK = k
+    return nil
 end
 
 -- Heavy Load makes running cost more breath (see the header).

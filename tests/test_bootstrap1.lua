@@ -411,6 +411,9 @@ local function makeZombie(x, y, z)
         -- that runs but does nothing.
         setZombiesDontAttack = function(_, v) s.dontAttack = v end, isZombiesDontAttack = function() return s.dontAttack == true end,
         setCriticalHit = function(_, v) s.crit = v end, isCriticalHit = function() return s.crit == true end,
+        -- (v0.2.10) a weapon in hand
+        setPrimaryHandItem = function(_, item) s.hand = item end, getPrimaryHandItem = function() return s.hand end,
+        setSecondaryHandItem = function(_, item) s.hand2 = item end, getSecondaryHandItem = function() return s.hand2 end,
         getHealth = function() return s.health or 1.8 end,
         Hit = function(_, weapon, wielder, dmg, ignore, mod)
             bump("Hit")
@@ -419,7 +422,15 @@ local function makeZombie(x, y, z)
             if hitDead then return 0 end
             s.target = wielder
             if wielder:isCriticalHit() then s.knocked = true; s.state = "ZombieFallDownState" else s.stagger = true; s.state = "StaggerBackState" end
-            if not ignore then s.health = (s.health or 1.8) - dmg * 0.15 end
+            -- (v0.2.10) the game's own sum for a real hit by a body: x the range share, x 1.5 (the one hit
+            -- is not a player), x 0.3 (the body's weapon level 0), x the weapon's critical multiplier
+            -- (at least 2) on a critical hit, x 0.15
+            if not ignore then
+                local mult = 1
+                if wielder:isCriticalHit() then mult = math.max(2, weapon:getCriticalDamageMultiplier()) end
+                s.health = (s.health or 1.8) - dmg * (mod or 1) * 1.5 * 0.3 * mult * 0.15
+                if s.health <= 0 then s.dead = true end
+            end
             return dmg
         end,
         setVariable = function(_, n, v) s.vars[n] = v end,
@@ -455,15 +466,20 @@ end
 -- { class, name, w = weight, cmax = top condition, cap / wr / wear (a bag), food = true }; a type
 -- the "game" doesn't have gives nil.
 itemDefs = {
-    ["Base.BareHands"] = { class = "HandWeapon", name = "Bare Hands", w = 1, cmax = 0 },
-    ["Base.Hammer"] = { class = "HandWeapon", name = "Hammer", w = 1.5, cmax = 10 },
+    ["Base.BareHands"] = { class = "HandWeapon", name = "Bare Hands", w = 1, cmax = 0, critMul = 2 },
+    ["Base.Hammer"] = { class = "HandWeapon", name = "Hammer", w = 1.5, cmax = 10, minD = 0.5, maxD = 1.0, range = 1.1, crit = 20, critMul = 3, perk = "SmallBlunt", lower = 30 },
+    ["Base.BaseballBat"] = { class = "HandWeapon", name = "Baseball Bat", w = 2, cmax = 15, minD = 0.8, maxD = 1.1, range = 1.25, crit = 40, critMul = 2, perk = "Blunt", two = true, lower = 20 },
+    ["Base.Axe"] = { class = "HandWeapon", name = "Axe", w = 3, cmax = 13, minD = 0.8, maxD = 2.0, range = 1.2, crit = 20, critMul = 5, perk = "Axe", two = true, lower = 35 },
+    ["Base.KitchenKnife"] = { class = "HandWeapon", name = "Kitchen Knife", w = 0.3, cmax = 10, minD = 0.4, maxD = 0.8, range = 0.9, crit = 50, critMul = 3, perk = "SmallBlade", swing = "Stab", lower = 2 },
+    ["Base.Fork"] = { class = "HandWeapon", name = "Fork", w = 0.1, cmax = 3, minD = 0.1, maxD = 0.1, range = 0.8, crit = 5, critMul = 10, perk = "SmallBlade", swing = "Stab", lower = 1 },
+    ["Base.Pistol"] = { class = "HandWeapon", name = "Pistol", w = 1.5, cmax = 10, minD = 0.6, maxD = 1.2, range = 15, ranged = true, lower = 60 },
     ["Base.Bandage"] = { class = "InventoryItem", name = "Bandage", w = 0.1, cmax = 0, bp = 4 },
     ["Base.BandageDirty"] = { class = "InventoryItem", name = "Dirty Bandage", w = 0.1, cmax = 0, bp = 0.5 },
     ["Base.RippedSheets"] = { class = "InventoryItem", name = "Ripped Sheets", w = 0.05, cmax = 0, bp = 2 },
     ["Base.AlcoholBandage"] = { class = "InventoryItem", name = "Sterilized Bandage", w = 0.1, cmax = 0, bp = 4, al = true },
     ["Base.Apple"] = { class = "Food", name = "Apple", w = 0.2, cmax = 0, food = true },
     ["Base.Bag_Schoolbag"] = { class = "InventoryContainer", name = "School Bag", w = 1, cmax = 0, cap = 15, wr = 60, wear = true },
-    ["Base.Sledgehammer"] = { class = "HandWeapon", name = "Sledgehammer", w = 6, cmax = 10 },
+    ["Base.Sledgehammer"] = { class = "HandWeapon", name = "Sledgehammer", w = 6, cmax = 10, minD = 2, maxD = 4, range = 1.4, crit = 30, critMul = 3, perk = "Blunt", two = true, swing = "Heavy", lower = 40 },
 }
 function instanceItem(name)
     bump("instanceItem:" .. tostring(name))
@@ -474,7 +490,7 @@ function instanceItem(name)
         getItems = function() return H.java("ArrayList", { size = function() return #it.inner end, get = function(_, i) return it.inner[i + 1] end }) end,
         AddItem = function(_, x) it.inner[#it.inner + 1] = x; return x end,
     })
-    local item = H.java(d.class, {
+    local methods = {
         getType = function() return (string.gsub(name, "^Base%.", "")) end,
         getFullType = function() return name end, getDisplayName = function() return d.name end,
         getActualWeight = function() return d.w end,
@@ -490,7 +506,28 @@ function instanceItem(name)
         -- (v0.2.9) things to bandage with
         isCanBandage = function() return d.bp ~= nil end, getBandagePower = function() return d.bp or 0 end,
         isAlcoholic = function() return d.al == true end,
-    })
+        isBroken = function() return d.cmax > 0 and it.cond <= 0 end,
+        isTwoHandWeapon = function() return d.two == true end,
+        getSwingAnim = function() return d.swing or "Bat" end,
+    }
+    -- (v0.2.10) a weapon's own numbers, as the game's HandWeapon gives them
+    if d.class == "HandWeapon" then
+        methods.isRanged = function() return d.ranged == true end
+        methods.getMinDamage = function() return d.minD or 0 end
+        methods.getMaxDamage = function() return d.maxD or 0 end
+        methods.getMaxRange = function() return d.range or 1 end
+        methods.getMinRange = function() return d.minR or 0.61 end
+        methods.getCriticalChance = function() return d.crit or 0 end
+        methods.getCriticalDamageMultiplier = function() return d.critMul or 2 end
+        methods.isAlwaysKnockdown = function() return d.always == true end
+        methods.getConditionLowerChance = function() return d.lower or 10 end
+        methods.getEnduranceMod = function() return d.endMod or 1 end
+        methods.getPerk = function()
+            if d.perk == nil then return nil end
+            return H.java("PerkFactory$Perk", { getId = function() return d.perk end })
+        end
+    end
+    local item = H.java(d.class, methods)
     return item
 end
 hitDead = false
@@ -13412,7 +13449,7 @@ local function section65()
     st(tz).vars = st(tz).vars or {}
     sb.vars.HNShoveHit = true
     seconds(9)
-    H.expect(H.logged("HIT TEST: the shove landed after %d+ ms, on the move's hit event; the zombie took it %(StaggerBackState%); the blow: health 180 %-> 173")
+    H.expect(H.logged("HIT TEST: the shove landed after %d+ ms, on the move's hit event; the zombie took it %(StaggerBackState%); the blow: health 180 %-> 177")
         and H.logged("it is after " .. who), "the console line has every reading: how the shove landed, the push, the health, who it is after")
     H.expect(H.logged("HIT TEST PASS: " .. who .. "'s shove pushed the zombie and their blow hurt it") and #zombieList == zn and HN.Chase.holds(body) == false,
         "PASS; the zombie is removed and the survivor let go")
@@ -13552,6 +13589,7 @@ local function section66()
     placePlayer(10220.5, 10220.5)
     HN = startSession()
     local C, RT = HN.Carry, HN.RT
+    C.look = function() return nil end -- (v0.2.10: looking for things by themselves has its own section, 70)
     local rec = { id = HN.Store.newId() }
     HN.Look.newLook(rec); HN.Look.newName(rec)
     rec.x, rec.y, rec.z = 10224, 10220, 0
@@ -13750,6 +13788,7 @@ local function section67()
     placePlayer(10220.5, 10220.5)
     HN = startSession()
     local F, RT, Hl = HN.Fight, HN.RT, HN.Health
+    HN.Carry.look = function() return nil end -- (v0.2.10: things left on this floor by section 66 are not this section's business)
     local rec = { id = HN.Store.newId() }
     HN.Look.newLook(rec); HN.Look.newName(rec)
     rec.x, rec.y, rec.z = 10224, 10220, 0
@@ -14515,6 +14554,436 @@ local function section69()
 end
 local ok69, err69 = pcall(section69)
 H.expect(ok69, "section 69 ran to the end (" .. tostring(err69) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 70. A weapon in hand (v0.2.10, combat-plan.md stage 7): what counts as a weapon, which
+-- they want and hold, the game's sums for a blow, the swing, wear, looking for things on
+-- the floor, and the Weapon test.
+;(function()
+local function section70()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    for k in pairs(squareItems) do squareItems[k] = nil end
+    placePlayer(10520.5, 10520.5)
+    HN = startSession()
+    local RT, Hl, T, C, F = HN.RT, HN.Health, HN.Treat, HN.Carry, HN.Fight
+    local function near(a, b, tol) return math.abs(a - b) <= (tol or 1e-6) end
+    local function thing(t) return C.read(instanceItem(t)) end
+    local realLevel, realGain, realHas = HN.Skills.level, HN.Skills.gain, HN.Traits.has
+    local lv, gained, trait = {}, {}, nil
+    HN.Skills.level = function(r, id) return lv[id] or 0 end
+    HN.Skills.gain = function(r, id, xp, why) gained[#gained + 1] = id .. ":" .. xp; return 0 end
+    HN.Traits.has = function(r, id) return id == trait end
+    lv.Strength = 5
+    -- what counts as a weapon
+    local broken = instanceItem("Base.Hammer"); broken:setCondition(0)
+    H.expect(thing("Base.Hammer").wd == 1.0 and thing("Base.Axe").wd == 2.0 and thing("Base.Pistol").wd == nil and thing("Base.Bandage").wd == nil
+        and C.read(broken).wd == nil, "a melee weapon is written down with its top damage; a gun, a bandage and a broken weapon are not")
+    -- which they want
+    local nn = 0
+    local function person() nn = nn + 1; return { id = "w" .. nn, first = "Wes", last = "Test" .. nn } end
+    local a = person()
+    H.expect(F.wants(a, nil, instanceItem("Base.Hammer")) == true and F.wants(a, nil, instanceItem("Base.Fork")) == false
+        and F.wants(a, nil, instanceItem("Base.Pistol")) == false and F.wants(a, nil, broken) == false and F.wants(a, nil, instanceItem("Base.Apple")) == false,
+        "empty hands: a hammer is wanted; a fork, a gun, a broken hammer and an apple are not")
+    C.put(a, thing("Base.Hammer"))
+    H.expect(F.wants(a, nil, instanceItem("Base.BaseballBat")) == false and F.wants(a, nil, instanceItem("Base.Axe")) == true,
+        "with a hammer: a bat is not enough better (1.1 against 1.0), an axe is")
+    C.put(a, thing("Base.Axe"))
+    H.expect(F.wants(a, nil, instanceItem("Base.Sledgehammer")) == false, "two weapons is all a careful person carries")
+    H.expect(C.wants(a, nil, instanceItem("Base.Bandage")) == true and C.wants(a, nil, instanceItem("Base.BandageDirty")) == false, "a clean bandage is wanted too; a dirty one is not")
+    C.put(a, thing("Base.Bandage")); C.put(a, thing("Base.RippedSheets"))
+    H.expect(C.wants(a, nil, instanceItem("Base.Bandage")) == false, "two clean bandages is enough")
+    -- a body
+    local function newBody(x)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z = x, 10520, 0
+        rec.born = 7
+        HN.Store.add(rec)
+        local body = RT.buildBody(rec, true)
+        seconds(2)
+        local sb = st(body)
+        sb.x, sb.y, sb.fwd = x + 0.5, 10520.5, { 0, 1 }
+        rec.goalX = nil
+        return rec, body, sb, RT.walkState(rec.id)
+    end
+    local rec, body, sb, stt = newBody(10524)
+    local who = HN.Store.fullName(rec)
+    local realLook = C.look
+    C.look = function() return nil end -- (looking has its own checks below)
+    -- (in this little world the body never moves, so someone who runs from a zombie "trips" on the
+    -- spot: falling has its own sections, and is off here)
+    HN.Bump.fall = function() end
+    -- in hand
+    seconds(2)
+    H.expect(sb.hand == nil and F.weapon(rec.id, body) == nil and F.weaponLevel(rec) == 0, "carrying nothing: empty hands")
+    -- the game's fishing listener asks a player-only question of whoever takes a thing in hand
+    local asked = {}
+    Fishing = { Handler = { onEquipPrimary = function(pl, item) asked[#asked + 1] = pl; return pl:isLocal() end } }
+    Events.OnEquipPrimary.Add(Fishing.Handler.onEquipPrimary)
+    C.put(rec, thing("Base.Hammer"))
+    H.clear()
+    seconds(2)
+    fire("OnEquipPrimary", body, sb.hand)
+    H.expect(F.equipGuarded == true and #asked == 0 and H.count("fishing listener is now asked only about players") == 1,
+        "before the first weapon goes in a hand, the game's fishing listener is wrapped: a survivor's body is no longer put to it")
+    local pl = H.java("IsoPlayer", { isLocal = function() return true end })
+    fire("OnEquipPrimary", pl, nil)
+    H.expect(#asked == 1 and asked[1] == pl, "a player still is, once")
+    Fishing = nil
+    local h = F.weapon(rec.id, body)
+    H.expect(h ~= nil and sb.hand ~= nil and sb.hand:getFullType() == "Base.Hammer" and sb.hand2 == nil and h.kind == "1handed" and h.perk == "SmallBlunt"
+        and H.count(who .. " has Hammer in hand") == 1, "a hammer in their pockets is in their hand within a second: one hand, one console line")
+    local same = sb.hand
+    local realBest, bests = C.best, 0
+    C.best = function(...) bests = bests + 1; return realBest(...) end
+    seconds(3)
+    C.best = realBest
+    H.expect(sb.hand == same and H.count(" has Hammer in hand") == 1 and bests == 0, "nothing changes: nothing is done again, and their things are not even looked through")
+    C.put(rec, thing("Base.Axe"))
+    seconds(2)
+    h = F.weapon(rec.id, body)
+    H.expect(sb.hand:getFullType() == "Base.Axe" and sb.hand2 == sb.hand and h.kind == "2handed" and h.perk == "Axe", "a better weapon takes its place: an axe, in both hands")
+    lv.Axe = 4
+    H.expect(F.weaponLevel(rec) == 4, "the weapon level the game would read: an axe gives the Axe skill")
+    C.drop(rec, h.e)
+    seconds(2)
+    lv.SmallBlunt = 4
+    H.expect(sb.hand:getFullType() == "Base.Hammer" and sb.hand2 == nil and F.weaponLevel(rec) == 3, "the axe gone: the hammer again; any other weapon gives its skill less 1")
+    lv.SmallBlunt = 0
+    H.expect(F.weaponLevel(rec) == 0, "never under 0")
+    -- the game's own word for the swing, else the weapon's script
+    H.expect(F.swingKind(body, instanceItem("Base.KitchenKnife"), false) == "knife" and F.swingKind(body, instanceItem("Base.Sledgehammer"), true) == "heavy"
+        and F.swingKind(body, instanceItem("Base.BaseballBat"), true) == "2handed", "a stabbing weapon swings as a knife, a heavy one as heavy, a bat two-handed")
+    sb.vars.Weapon = "spear"
+    H.expect(F.swingKind(body, instanceItem("Base.Hammer"), false) == "spear", "when the game itself names the kind on the body, that is used")
+    sb.vars.Weapon = nil
+    -- a bat for the sums
+    C.drop(rec, F.weapon(rec.id, body).e)
+    C.put(rec, thing("Base.BaseballBat"))
+    seconds(2)
+    h = F.weapon(rec.id, body)
+    H.expect(h.name == "Baseball Bat" and h.perk == "Blunt" and h.two == true, "a bat in hand")
+    local half = function() return 0.5 end
+    stt.breathLv = 0
+    local d0, b0 = F.weaponDamage(rec, stt, h, false, half)
+    H.expect(near(d0, 0.95 * 2) and near(b0, d0), "a bat, Strength 5, no skill: a roll between 0.8 and 1.1, x 2 for the first one hit")
+    lv.Strength = 0; H.expect(near(F.weaponDamage(rec, stt, h, false, half), 0.95 * 0.75 * 2), "x the Strength share (0.75 at Strength 0)")
+    lv.Strength = 5
+    lv.Blunt = 4
+    local d4, b4 = F.weaponDamage(rec, stt, h, false, half)
+    H.expect(near(b4, 0.95 * 1.1 * 2) and near(d4, b4 * 0.6 / 0.3), "Blunt 4: x 1.1, and the weapon level (3) the game can't read off a body is put in: 0.6 for 0.3")
+    lv.Blunt = 7; H.expect(near(select(2, F.weaponDamage(rec, stt, h, false, half)), 0.95 * 1.2 * 2) and near(F.reach(rec, h), 1.5), "Blunt 7: x 1.2, and the reach x 1.2")
+    lv.Blunt = 0
+    H.expect(near(F.reach(rec, h), 1.25), "the weapon's own reach otherwise")
+    H.expect(near(F.weaponDamage(rec, stt, h, true, half), d0 * 1.5), "on a zombie facing away: half again")
+    stt.breathLv = 2; H.expect(near(F.weaponDamage(rec, stt, h, false, half), d0 * 0.2), "out of breath (level 2): a fifth")
+    stt.breathLv = 0
+    trait = "base:underweight"; H.expect(near(F.weaponDamage(rec, stt, h, false, half), d0 * 0.8), "Underweight: x 0.8")
+    trait = nil
+    local realPanic = HN.Panic.level
+    HN.Panic.level = function() return 2 end
+    H.expect(near(F.weaponDamage(rec, stt, h, false, half), d0 - 0.2), "Panic level 2: 0.2 less")
+    H.expect(near(F.critChance(rec, stt, h, false), 40 - 2.6), "a critical hit: the bat's 40 in 100, less 1.3 a level of Panic")
+    HN.Panic.level = realPanic
+    -- critical hits
+    SandboxVars.ZombieLore = SandboxVars.ZombieLore or {}
+    local keepTough = SandboxVars.ZombieLore.Toughness
+    SandboxVars.ZombieLore.Toughness = 2
+    H.expect(F.critChance(rec, stt, h, false) == 40 and F.critChance(rec, stt, h, true) == 45, "40 in 100; 5 more from behind")
+    lv.Blunt = 4; stt.breathLv = 1
+    H.expect(F.critChance(rec, stt, h, false) == 40 + 9 - 5, "3 more a weapon level, 5 less a level out of breath")
+    lv.Blunt = 0; stt.breathLv = 4
+    H.expect(F.critChance(rec, stt, h, false) == 20, "less 20, worn out")
+    stt.breathLv = 0
+    SandboxVars.ZombieLore.Toughness = 1; H.expect(F.critChance(rec, stt, h, false) == 34, "tough zombies: 6 less")
+    SandboxVars.ZombieLore.Toughness = 2
+    H.expect(F.critChance(rec, stt, { kind = "knife", item = instanceItem("Base.KitchenKnife") }, false) == 0, "a knife never (its critical hit is the jaw stab)")
+    -- breath
+    local sw, each = F.swingBreath(rec, h)
+    H.expect(near(sw, 2 * 0.18 * 0.3 * 0.04) and near(each, 2 * 0.28 * 0.3 * 0.04), "breath: the bat's weight x 0.18 for the swing, x 0.28 for a hit")
+    -- the swing, on the body: a zombie that is after them, 1.2 tiles off
+    local seq, at = {}, 0
+    local function dice(list) seq, at = list, 0 end
+    F.roll = function() at = at + 1; return ((seq[at] or 0) + 0.5) / 100 end
+    -- (their own rule is called by hand in these checks: the background job's copy is off)
+    local react = F.react
+    F.react = function() return false end
+    local z = createZombie(10524.5, 10521.7, 0)
+    local sz = st(z)
+    sz.fwd, sz.target = { 0, -1 }, body
+    HN.Flee.scan()
+    stt.fightRestAt = nil
+    HN.Breath.set(rec, stt, 1)
+    local now = HN.now()
+    H.clear()
+    dice({ 99, 50, 99, 99 }) -- no critical hit | the damage roll | no Maintenance XP | no wear
+    H.expect(react(body, rec, stt, now) == true and sb.vars.HNSwing2H == true and sb.vars.HNSwingHit == false and sb.vars.HNShove ~= true
+        and stt.swinging == true and F.count == 1 and near(HN.Breath.get(stt), 1 - sw),
+        "a zombie after them inside the bat's reach: they swing it (the two-handed move), not shove; the swing costs breath")
+    H.expect(count("sound:VoiceMaleMeleeAttack") + count("sound:VoiceFemaleMeleeAttack") == 1, "with the player's own effort voice")
+    ticks(2)
+    H.expect(sz.hits == nil, "nothing lands before the moment of impact")
+    gained = {}
+    dice({ 99, 50, 99, 99 })
+    sb.vars.HNSwingHit = true
+    ticks(1)
+    local hit = sz.hits and sz.hits[1]
+    local del = 1.2 / 1.25 * 2
+    local dmg = (0.8 + 0.3 * 0.505) * 2
+    H.expect(hit ~= nil and hit.weapon == sb.hand and hit.wielder == body and hit.ignore == false and near(hit.dmg, dmg) and near(hit.mod, del) and hit.crit == false,
+        "the moment of impact: the game's own hit, with the bat itself, the damage by the game's sum and the range share")
+    local L = F.last
+    H.expect(L.hit == true and L.weapon == "Baseball Bat" and L.byClock == false and near(L.lost, dmg * del * 1.5 * 0.3 * 0.15) and near(L.lost, L.expect) and L.dead == false,
+        "what the zombie lost is the game's sum for that blow, and it is noted")
+    H.expect(H.logged(who .. " hits a zombie with Baseball Bat") and sz.stagger == true and sz.knocked ~= true, "one console line; the zombie staggers")
+    H.expect(near(HN.Breath.get(stt), 1 - sw - each * (dmg / 1.1 > 1 and 1 or dmg / 1.1)), "the hit costs breath too, by the damage's share of the bat's largest")
+    table.sort(gained)
+    H.expect(#gained == 3 and gained[1] == "Blunt:" .. math.min(dmg * 0.9, 3) and gained[2] == "Fitness:1" and gained[3] == "Strength:1",
+        "XP as a player earns it: the weapon's skill, Strength, and Fitness when not out of breath")
+    H.expect(stt.swinging == true, "the swing is still in the air until the move ends")
+    sb.vars.HNSwing2H = false
+    ticks(1)
+    H.expect(stt.swinging == nil and F.count == 0 and near(stt.fightRestAt - HN.now(), F.REST_BIG_MS, 20), "the move over: they rest the longer rest of a big swing")
+    -- a critical hit knocks it down, and counts the weapon's multiplier
+    sz.stagger, sz.knocked, sz.state, sz.hits, sz.health, sz.target = false, false, nil, nil, 1.8, body
+    stt.fightRestAt = nil
+    dice({ 0, 50, 99, 99 })
+    react(body, rec, stt, HN.now())
+    dice({ 0, 50, 99, 99 })
+    sb.vars.HNSwingHit = true; ticks(1)
+    H.expect(sz.hits[1].crit == true and sz.knocked == true and F.last.crit == true and near(F.last.lost, dmg * del * 1.5 * 0.3 * 2 * 0.15) and near(F.last.lost, F.last.expect)
+        and H.logged("hits a zombie with Baseball Bat and knocks it down") and sb.crit == false,
+        "a roll under the critical chance: knocked down, twice the damage, and the flag is put back")
+    sb.vars.HNSwing2H = false; ticks(1)
+    -- no hit event: the clock lands it
+    sz.stagger, sz.knocked, sz.state, sz.hits, sz.health, sz.target = false, false, nil, nil, 1.8, body
+    stt.fightRestAt = nil
+    dice({ 99, 50, 99, 99 })
+    react(body, rec, stt, HN.now())
+    dice({ 99, 50, 99, 99 })
+    seconds(F.SWING_HIT_MS / 1000 + 0.1)
+    H.expect(sz.hits ~= nil and F.last.byClock == true, "no hit event from the move: the blow lands on the clock")
+    seconds(F.SWING_END_MS / 1000)
+    H.expect(stt.swinging == nil and sb.vars.HNSwing2H == false, "and a swing that never ends is ended")
+    -- out of reach at the moment of impact
+    sz.stagger, sz.knocked, sz.state, sz.hits, sz.health, sz.target = false, false, nil, nil, 1.8, body
+    stt.fightRestAt = nil
+    react(body, rec, stt, HN.now())
+    sz.y = 10523.5
+    sb.vars.HNSwingHit = true; ticks(1)
+    H.expect(sz.hits == nil and F.last.hit == false and F.last.why == "it is out of reach", "it got out of reach before the blow: the swing meets nothing")
+    sb.vars.HNSwing2H = false; ticks(1)
+    -- nearer than the weapon's shortest reach: a shove, as for a player
+    sz.y = 10521.0
+    stt.fightRestAt = nil
+    HN.Flee.scan()
+    H.expect(react(body, rec, stt, HN.now()) == true and sb.vars.HNShove == true and sb.vars.HNSwing2H ~= true, "a zombie nearer than the weapon's shortest reach (0.61) is shoved")
+    sb.vars.HNShoveHit = true; ticks(1); sb.vars.HNShove = false; ticks(1)
+    sz.stagger, sz.knocked, sz.state, sz.hits, sz.health, sz.target = false, false, nil, nil, 1.8, body
+    -- a blow that kills
+    sz.y = 10521.7
+    sz.health = 0.05
+    stt.fightRestAt = nil
+    HN.Flee.scan()
+    H.clear()
+    dice({ 99, 50, 99, 99 })
+    react(body, rec, stt, HN.now())
+    dice({ 99, 50, 99, 99 })
+    sb.vars.HNSwingHit = true; ticks(1)
+    H.expect(F.last.dead == true and H.logged("hits a zombie with Baseball Bat: it is dead"), "a blow that takes the last of its health: dead, and it says so")
+    sb.vars.HNSwing2H = false; ticks(1)
+    z:removeFromSquare()
+    -- beating a bite off counts the weapon skill now
+    lv.Blunt = 5; lv.Fitness = 0; lv.Strength = 0
+    H.expect(F.defendChance(rec, stt, 1, 2) == 4 * 3 - 5, "beating a bite off: 3 a weapon level (Blunt 5 reads as 4), less 5 for the zombie")
+    lv.Blunt = 0; lv.Strength = 5
+    -- wear, and breaking
+    h = F.weapon(rec.id, body)
+    lv.Maintenance = 2
+    dice({ 4 }) -- (of 0 to 99, as a roll of 20 + 2: floor(0.045 x 22) = 0: it wears)
+    local wore, broke = F.wear(rec, h)
+    H.expect(wore == true and broke == false and h.item:getCondition() == 14 and h.e.c == 14, "wear: 1 in (the bat's 20 + Maintenance): a point of condition, written down")
+    dice({ 5 }) -- (floor(0.055 x 22) = 1: no wear)
+    H.expect(F.wear(rec, h) == false and h.item:getCondition() == 14, "any other roll: no wear")
+    C.put(rec, thing("Base.Hammer"))
+    seconds(2)
+    h = F.weapon(rec.id, body)
+    H.expect(h.name == "Baseball Bat", "the bat is still the better of the two")
+    h.item:setCondition(1)
+    H.clear()
+    dice({ 0 })
+    wore, broke = F.wear(rec, h)
+    H.expect(broke == true and C.count(rec, "Base.BaseballBat") == 0 and H.logged(who .. "'s Baseball Bat breaks") and F.weapon(rec.id, body).name == "Hammer"
+        and sb.hand:getFullType() == "Base.Hammer" and sb.hand2 == nil,
+        "at 0 it breaks: gone from their things, and the next weapon they carry is in their hand at once")
+    C.drop(rec, F.weapon(rec.id, body).e)
+    H.clear()
+    seconds(2)
+    H.expect(sb.hand == nil and F.weapon(rec.id, body) == nil and H.logged(who .. " has empty hands"), "nothing left: empty hands, and it says so once")
+    -- the body is rebuilt (they left and came back): what they carry is in the new hand
+    C.put(rec, thing("Base.Hammer"))
+    seconds(2)
+    sb.hand = nil -- (as on a new body)
+    F.held[rec.id].body = {} -- (not this body)
+    seconds(2)
+    H.expect(sb.hand ~= nil and sb.hand:getFullType() == "Base.Hammer", "a rebuilt body gets the weapon in hand again")
+    H.expect(not HN.disabled["fight.arm"] and not HN.disabled["fight.tick"] and not HN.disabled["fight.react"], "nothing failed along the way")
+    F.roll = function() return ZombRand(10000) / 10000 end
+    F.react = react
+    -- looking for things on the floor
+    C.look = realLook
+    C.drop(rec, F.weapon(rec.id, body).e)
+    seconds(2)
+    local function drop(t, x, y)
+        local item = square(x, y, 0):AddWorldInventoryItem(instanceItem(t), 0.5, 0.5, 0)
+        return item:getWorldItem()
+    end
+    stt.scanAt, stt.scanK = nil, 0
+    H.expect(C.look(body, rec, stt, HN.now(), true) == nil and stt.scanK == C.LOOK_SQ, "nothing lying about: one look goes over 30 squares and finds nothing")
+    H.expect(C.look(body, rec, stt, HN.now() + 1, true) == nil and stt.scanK == C.LOOK_SQ, "a look only every 2 s")
+    local fork = drop("Base.Fork", 10524, 10522)
+    local bat = drop("Base.BaseballBat", 10524, 10523)
+    stt.scanAt, stt.scanK = nil, 0
+    losBlocked = true
+    H.expect(C.look(body, rec, stt, HN.now(), true) == nil and stt.fetch == nil, "a bat 3 tiles off behind a wall: not seen, not fetched")
+    losBlocked = false
+    stt.scanAt, stt.scanK = nil, 0
+    H.expect(C.look(body, rec, stt, HN.now(), false) == nil, "not free (a zombie close, or busy): no look")
+    stt.scanAt, stt.scanK = nil, 0
+    H.clear()
+    local got = C.look(body, rec, stt, HN.now(), true)
+    H.expect(got == bat and stt.fetch ~= nil and stt.fetch.wio == bat and rec.goalX == 10524 and rec.goalY == 10523 and H.logged(who .. " sees Baseball Bat and goes to pick it up"),
+        "in plain sight: they see the bat (not the fork beside it) and go to pick it up")
+    H.expect(C.claimed(bat, "someone else") == true and C.claimed(bat, rec.id) == false, "it is theirs to fetch: nobody else goes for it")
+    sb.x, sb.y = 10524.5, 10522.6
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    seconds(4)
+    H.expect(C.count(rec, "Base.BaseballBat") == 1 and sb.hand ~= nil and sb.hand:getFullType() == "Base.BaseballBat" and C.claimed(bat, "someone else") == false,
+        "they pick it up, and it is in their hand a moment later; the claim is let go")
+    stt.scanAt, stt.scanK = nil, 0
+    seconds(6)
+    H.expect(stt.fetch == nil and C.onFloor(fork) == true, "armed: the fork is left where it lies")
+    -- a thing at the edge of their look is found after a few looks (nearest squares first)
+    local sheets = drop("Base.Bandage", 10524 + 5, 10522 - 3)
+    local looks = 0
+    stt.scanAt, stt.scanK, stt.scanX = nil, 0, nil
+    local C2look = C.look
+    while looks < 10 and stt.fetch == nil do
+        looks = looks + 1
+        stt.scanAt = nil
+        C2look(body, rec, stt, HN.now(), true)
+    end
+    H.expect(stt.fetch ~= nil and stt.fetch.wio == sheets and looks > 1 and looks <= 5, "a bandage 6 tiles off is found after a few looks, not the first (" .. looks .. ")")
+    stt.fetch = nil; C.claims[sheets] = nil
+    rec.goalX = nil
+    for k in pairs(squareItems) do squareItems[k] = nil end
+    -- the swing rules: the player's own move for each kind, standing and walking
+    local kinds = { { "1H", "HNSwing1H", "Bob_Attack1Hand01_Hit" }, { "2H", "HNSwing2H", "Bob_AttackBat01_Hit" }, { "Heavy", "HNSwingHeavy", "Bob_Attack2H_Heavy01_Hit" },
+        { "Knife", "HNSwingKnife", "Bob_AttackKnife01_Hit" }, { "Spear", "HNSwingSpear", "Bob_AttackSpear02_Hit" } }
+    for _, k in ipairs(kinds) do
+        for _, f in ipairs({ "idle/HN_HumanSwing" .. k[1] .. ".xml", "pathfind/HN_HumanSwing" .. k[1] .. "Walk.xml" }) do
+            local hx = io.open(AS .. f, "r"); local t = hx and hx:read("*a") or ""; if hx then hx:close() end
+            H.expect(string.find(t, "<m_AnimName>" .. k[3] .. "</m_AnimName>", 1, true) and string.find(t, "<m_Name>HumanNature</m_Name>", 1, true)
+                and string.find(t, "<m_Name>" .. k[2] .. "</m_Name>", 1, true) and string.find(t, "<m_ConditionPriority>30</m_ConditionPriority>", 1, true)
+                and string.find(t, "<m_TimePc>0.25</m_TimePc>", 1, true) and string.find(t, "HNSwingHit=true", 1, true)
+                and string.find(t, "ZombieHitReaction=", 1, true) and string.find(t, k[2] .. "=false", 1, true),
+                "swing rule " .. f .. ": the player's move, the hit at 25%, the zombie's reaction named, cleared at the end")
+        end
+    end
+    local nk = 0
+    for kind, var in pairs(F.SWING_VARS) do
+        nk = nk + 1
+        local found = false
+        for _, k in ipairs(kinds) do if k[2] == var then found = true end end
+        H.expect(found, "the swing for a " .. kind .. " weapon has its rule")
+    end
+    H.expect(nk == 5, "five kinds of swing")
+    -- the one-press Weapon test
+    C.drop(rec, F.weapon(rec.id, body).e)
+    seconds(2)
+    H.expect(sb.hand == nil, "(empty hands for the test)")
+    sb.x, sb.y, sb.fwd = 10524.5, 10520.5, { 0, 1 }
+    playerInvisible = false
+    H.clear()
+    RT.weaponTest(H.player)
+    H.expect(H.logged("Weapon test NOT RUN: turn Invisible on first"), "not invisible: not run, and says why")
+    playerInvisible = true
+    H.clear()
+    RT.weaponTest(H.player)
+    H.expect(H.logged("WEAPON TEST: put a baseball bat at 10524,10522, 2 tiles in front of " .. who .. "; nobody tells them"), "a bat is put in front of them, and nobody tells them")
+    seconds(3)
+    H.expect(H.logged(who .. " sees Baseball Bat and goes to pick it up") and stt.fetch ~= nil, "they see it by themselves and go for it")
+    sb.x, sb.y = 10524.5, 10521.6
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    for _ = 1, 300 do
+        ticks(1)
+        if H.logged("WEAPON TEST: " .. who .. " has Baseball Bat in hand") then break end
+    end
+    H.expect(H.logged("WEAPON TEST: " .. who .. " has Baseball Bat in hand after %d+ s %(the swing for it: 2handed; the game says they hold: true%)"), "in hand: the console says so, and what the game says")
+    local tz = zombieList[#zombieList]
+    H.expect(tz ~= body and near(st(tz).y - sb.y, RT.WEAPON_ZDIST) and HN.Chase.holds(body) == true, "a zombie is made within the bat's reach; they are held where they stand")
+    for _ = 1, 120 do
+        ticks(1)
+        if sb.vars.HNSwing2H == true and sb.vars.HNSwingHit == false then sb.vars.HNSwingHit = true end
+        if H.logged("WEAPON TEST PASS") or H.logged("WEAPON TEST FAIL") then break end
+    end
+    H.expect(H.logged("WEAPON TEST: a blow with Baseball Bat %(on the swing's own moment, %d+ ms.*%): the zombie had 1.8, lost 0.%d+, the game's sum says 0.%d+; it is now "),
+        "the console has every reading: the blow, the health before, what it lost, the game's sum, what the zombie did")
+    H.expect(H.logged("WEAPON TEST PASS: " .. who .. " picked up Baseball Bat and hit a zombie with it: it lost 0.%d+, the game's sum is 0.%d+ %(on the swing's own moment%)"), "PASS")
+    H.expect(st(tz).inWorld == false and HN.Chase.holds(body) == false and C.count(rec, "Base.BaseballBat") == 1, "the zombie is removed, they are let go, and they keep the bat")
+    sb.vars.HNSwing2H = false; ticks(2)
+    -- armed already: the picking up is skipped
+    seconds(2)
+    H.clear()
+    RT.weaponTest(H.player)
+    H.expect(H.logged("WEAPON TEST: " .. who .. " already holds Baseball Bat, as good as a bat: the picking up is skipped"), "already armed: that step is skipped, and it says so")
+    for _ = 1, 240 do
+        ticks(1)
+        if sb.vars.HNSwing2H == true and sb.vars.HNSwingHit == false then sb.vars.HNSwingHit = true end
+        if H.logged("WEAPON TEST PASS") or H.logged("WEAPON TEST FAIL") then break end
+    end
+    H.expect(H.logged("WEAPON TEST PASS: " .. who .. " held Baseball Bat and hit a zombie with it"), "and the blow is still tested")
+    sb.vars.HNSwing2H = false; ticks(2)
+    -- the game's hit does nothing: FAIL with both numbers
+    seconds(2)
+    hitDead = true
+    H.clear()
+    RT.weaponTest(H.player)
+    for _ = 1, 240 do
+        ticks(1)
+        if sb.vars.HNSwing2H == true and sb.vars.HNSwingHit == false then sb.vars.HNSwingHit = true end
+        if H.logged("WEAPON TEST PASS") or H.logged("WEAPON TEST FAIL") then break end
+    end
+    hitDead = false
+    H.expect(H.logged("WEAPON TEST FAIL: a blow with Baseball Bat .* lost 0, the game's sum says 0.%d+"), "a game hit that takes nothing: FAIL, with what it lost and what the sum says")
+    sb.vars.HNSwing2H = false; ticks(2)
+    -- never noticed: FAIL, and it says so
+    C.drop(rec, F.weapon(rec.id, body).e)
+    seconds(2)
+    C.look = function() return nil end
+    H.clear()
+    RT.weaponTest(H.player)
+    seconds(RT.WEAPON_FETCH_S + 1)
+    H.expect(H.logged("WEAPON TEST FAIL: " .. who .. " did not take the bat in hand in 30 s %(they never noticed it%)") and square(10524, 10522, 0):getWorldObjects():size() == 0,
+        "they never notice it: FAIL, it says so, and the bat is taken off the floor again")
+    C.look = realLook
+    H.expect(not HN.disabled["rt.timer"] and not HN.disabled["carry.look"] and not HN.disabled["fight.arm"] and not HN.disabled["fight.tick"], "nothing failed along the way")
+    -- dying: what is in their hand is forgotten
+    C.put(rec, thing("Base.Hammer"))
+    seconds(2)
+    Hl.setPartHealth(rec, 10, 0); Hl.setPartHealth(rec, 9, 0)
+    Hl.checkDeath(rec)
+    H.expect(HN.Store.get(rec.id) == nil and F.held[rec.id] == nil, "they die: nothing is kept about their hand")
+    playerInvisible = false
+    SandboxVars.ZombieLore.Toughness = keepTough
+    HN.Skills.level, HN.Skills.gain, HN.Traits.has = realLevel, realGain, realHas
+    HN.removeAll()
+end
+local ok70, err70 = pcall(section70)
+H.expect(ok70, "section 70 ran to the end (" .. tostring(err70) .. ")")
 end)()
 
 H.done()
