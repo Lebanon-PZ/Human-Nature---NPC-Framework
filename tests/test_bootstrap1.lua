@@ -12553,11 +12553,13 @@ local function section60()
             for line in h:lines() do
                 local code = string.gsub(line, "%-%-.*$", "")
                 if string.find(code, "%f[%w_]next%s*%(") then bad[#bad + 1] = f end
+                -- (v0.1.136) nor a precision in string.format: Kahlua throws on "%.2f"
+                if string.find(code, "string%.format%(.*%%%.%d") then bad[#bad + 1] = f .. " (%.Nf)" end
             end
             h:close()
         end
     end
-    H.expect(#bad == 0, "no next() in the mod: Kahlua has none (" .. table.concat(bad, ", ") .. ")")
+    H.expect(#bad == 0, "no next() and no \"%.2f\" in the mod: Kahlua has neither (" .. table.concat(bad, ", ") .. ")")
     -- the health tidy-up now works without it
     live = {}
     for i = #zombieList, 1, -1 do zombieList[i] = nil end
@@ -13008,12 +13010,22 @@ local function section64()
     B.reset()
     step(10223.6, 10220.5)
     local x2 = step(10224.2, 10220.5)
-    H.expect(x2 < 10224.0, "getting up: a wall again")
+    H.expect(math.abs(x2 - 10224.2) < 0.001, "(v0.1.136) getting up: no wall yet (the game's own push moves you; a wall too made you bounce)")
     seconds((Bp.UP_MS + 500) / 1000)
     H.expect(stt.down == nil and sb.solid == true and sb.onFloor == false, "up: solid, off the floor")
+    B.reset()
+    step(10223.6, 10220.5)
+    local x3 = step(10224.2, 10220.5)
+    H.expect(x3 < 10224.0, "fully up: a wall again")
     -- a wall fall and a knockdown too
     Bp.fall(body, rec, stt, "knockback", "is knocked down by you")
     H.expect(sb.solid == false, "knocked down: not solid either")
+    -- (v0.1.136) standing on someone down: a check line in the console now and then
+    B.reset()
+    H.clear()
+    for _ = 1, B.REFRESH * 2 + 2 do step(10224.5, 10220.6) end
+    H.expect(H.logged("check: standing on " .. HN.Store.fullName(rec) .. " %(fall%): on the floor ") and H.logged("they moved 0, you moved 0"),
+        "standing on a downed survivor: a console check line (what the game says, who moved)")
     seconds((Bp.FALL_MS + 200) / 1000)
     H.expect(sb.onFloor == true and sb.fallOnFront == false, "knocked down from the front: on the floor, on their back")
     -- (v0.1.135, Joe: "i cant stomp them while on the ground") a stomp on someone down

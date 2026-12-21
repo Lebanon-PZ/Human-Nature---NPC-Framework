@@ -63,9 +63,12 @@ end
 local function blocks(id, p)
     local rec = Store.get(id)
     if rec == nil or rec.goalX ~= nil then return false end
-    -- (v0.1.134) down on the floor: you can step over them; up again: a wall again
+    -- (v0.1.134) down on the floor: you can step over them; up again: a wall again.
+    -- (v0.1.136, Joe: "i still cant walk on top of them when they are down", jitter)
+    -- not a wall until they are fully up: while getting up, the game's own push moves
+    -- you, and a wall at the same time made you bounce.
     local st = Block.states ~= nil and Block.states(id) or nil
-    if st ~= nil and st.down ~= nil and st.down.phase ~= "up" then return false end
+    if st ~= nil and st.down ~= nil then return false end
     if Block.hook ~= nil then
         local st = Block.states ~= nil and Block.states(id) or nil
         if HN.tryOnce("block.hook", Block.hook, rec, st, p) == false then return false end
@@ -141,6 +144,15 @@ function Block.onPlayerUpdate(p)
                         HN.tryOnce("block.bump", HN.Bump.hit, body, rec, st, x, y, "you", sprinting)
                     end
                 end
+                -- (v0.1.136, a check for Joe's jitter: remove once found) standing on a
+                -- survivor who is down: once every Block.REFRESH frames, a console line
+                -- with what the game says about them, and how far each of you moved.
+                if d2 < 0.36 and HN.mod(frame, Block.REFRESH) == 0 then
+                    local dst = Block.states ~= nil and Block.states(list.ids[i]) or nil
+                    if dst ~= nil and dst.down ~= nil then
+                        HN.tryOnce("block.check", Block.downCheck, p, body, list.ids[i], dst, x, y, bx, by)
+                    end
+                end
                 -- only a step that takes you closer, into them
                 if not pass and d2 < r2 and d2 < HN.dist2(pv.x, pv.y, bx, by) and blocks(list.ids[i], p) then
                     if HN.dist2(x, pv.y, bx, by) >= r2 then
@@ -161,6 +173,22 @@ function Block.onPlayerUpdate(p)
         prev[n] = pv
     end
     pv.x, pv.y, pv.z = x, y, z
+end
+
+-- (v0.1.136) see the check above. Call rate: twice a second at most, only while you
+-- stand on someone who is down.
+local lastSeen = {}
+function Block.downCheck(p, body, id, st, x, y, bx, by)
+    local was = lastSeen[id]
+    local moved, pmoved = "", ""
+    if was ~= nil then
+        -- (no "%.2f": Kahlua's string.format has no precision; hundredths by hand)
+        moved = ", they moved " .. HN.round(math.sqrt(HN.dist2(bx, by, was[1], was[2])) * 100) / 100
+        pmoved = ", you moved " .. HN.round(math.sqrt(HN.dist2(x, y, was[3], was[4])) * 100) / 100
+    end
+    lastSeen[id] = { bx, by, x, y }
+    HN.log("check: standing on " .. Store.fullName(Store.get(id) or { id = id }) .. " (" .. st.down.phase .. "): on the floor "
+        .. tostring(body:isOnFloor()) .. ", state " .. tostring(body:getCurrentStateName()) .. ", solid " .. tostring(body:isSolid()) .. moved .. pmoved)
 end
 
 Events.OnPlayerUpdate.Add(function(p) HN.tryOnce("block.update", Block.onPlayerUpdate, p) end)

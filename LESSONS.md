@@ -3537,3 +3537,23 @@ Now you walk over them, and a shove at them is a stomp. When it's time, we let g
 Each rule also hands the state the same signals the zombie's own rule does (like "off the floor now"), so the state still finishes properly.
 
 **Try it.** Trip a survivor, walk over them, stomp them, then stand on them as they get up. Hit one with the hammer and shove one: each move should look like a person.
+
+## 141. Asking the game what it thinks (v0.1.136)
+
+**Your test:** "i still cant walk on top of them when they are down". You get a jitter or bounce, and a knocked-down zombie lets you walk over it smoothly.
+
+**What I found in the game's code.** Every frame, a zombie body sets itself back to solid. So the `setSolid(false)` from v0.1.134 never stayed off for more than a moment. And a zombie the game knocks down goes into the game's own "on the ground" behaviour, which our bodies may not be reaching: our body sits on the floor, but the game may still treat it as standing.
+
+**One change:** our own wall now stays off until a survivor is fully up. While they get up, the game itself pushes you off them. Our wall pushing at the same moment could only make you bounce.
+
+**And a check, so we stop guessing.** While you stand on a survivor who is down, the console now prints a line twice a second:
+
+```
+check: standing on Fallon McIntosh (down): on the floor true, state ZombieOnGroundState, solid true, they moved 0, you moved 0.04
+```
+
+It shows what the game says about them (on the floor? which state? solid?) and who is being pushed. One test with that line tells us exactly what's fighting you. It comes out once we know.
+
+**What went wrong on the way.** My first try at the check line used `"%.2f"` to round numbers. The game's Lua can't do that, and a test caught it. A new test now searches the mod's files for `"%.2f"` the same way it searches for `next(`.
+
+**Try it.** Trip a survivor, stand on them for a few seconds while they lie there and while they get up, then send me the console.
