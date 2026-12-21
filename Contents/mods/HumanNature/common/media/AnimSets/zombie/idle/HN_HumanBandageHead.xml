@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature: bandaging a wound on themselves, with the player's own move for this part
+     (Bob_BandageHead, speed 0.8, as in the player's actions/BandageHead.xml). Plays while the
+     body has HumanNature set and HNBandage is "Head" (HN_Treat.lua sets it when a bandaging
+     starts, and clears it when the game's own time for a bandage is up). Looped, because the
+     time is the game's, not the clip's. Condition priority 30 puts it above our idle rule
+     (20). Half way through it sets HNBandagePlayed, so the Bandage test can say the move played. -->
+<animNode>
+	<m_Name>HN_HumanBandageHead</m_Name>
+	<m_AnimName>Bob_BandageHead</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="c98d40dc-e6e9-473e-88c0-adedfc7eeb57">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="3b8bd276-a363-416d-851a-9df00c93f514">
+		<m_Name>HNBandage</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>Head</m_Value>
+	</m_Conditions>
+	<m_Events x_name="3226f3c1-acfb-48ee-930c-f7a4277597c2">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.50</m_TimePc>
+		<m_ParameterValue>HNBandagePlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

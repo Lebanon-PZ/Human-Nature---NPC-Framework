@@ -97,6 +97,29 @@
 --  clock read and three multiplications more; the once-a-game-minute walk that moves
 --  wounds on also asks whether the infection has killed them.
 --
+-- (v0.2.9, combat-plan.md stage 6: bandaging) A bandage on a part, by the game's rules
+-- (BodyPart.DamageUpdate; ISApplyBandage.lua):
+--  * While a part is bandaged its scratch, cut, bite and burn take no health, its
+--    bleeding takes none, and a deep wound or a bullet takes half (1.5625 for 3.125).
+--  * Wounds heal faster under it, per unit: scratch 0.00015 (for 0.00001), cut 0.00005
+--    (0.000001), deep wound 0.00002 (0.000002), bite and burn 0.0001 (0.000005),
+--    bleeding 0.0002 (0.00002).
+--  * The bandage wears, per unit, for each wound under it: scratch 0.00008, cut
+--    0.00001, deep wound, bite and burn 0.0001, bleeding 0.0003 (0.005 over a deep
+--    wound). At 0 it is dirty. A dirty one still covers the wound (the game's rules
+--    above ask only "bandaged?"); what it risks is a wound going bad, which is not
+--    built yet.
+--  * A deep wound with no bandage never closes: its time stops at 3.
+--  * A new bandage's life: its Bandage Power (a bandage 4, ripped sheets 2, a plaster
+--    1.5, anything dirty 0.5) + a roll between half and all of (First Aid + 1). One
+--    whose name says Dirty starts at 0.
+--  Kept on the part: p.ba = { l = life left, t = the item's type, d = its name, w = its
+--  weight, bp = its power, al = true when soaked in alcohol }. When nothing is left
+--  under it the bandage comes off by itself: a clean one goes back in their pockets
+--  (Health.onBandageOff, set by HN_Treat), a dirty one is thrown away.
+--  Putting one on is HN_Treat.lua. Call rate: nothing of its own; it rides the same
+--  once-a-game-minute step as the wounds.
+--
 -- Where it lives: on the survivor's saved record (rec.hp), not on the body, which is
 -- thrown away when you leave and doesn't exist far away. Only hurt parts are written
 -- down: rec.hp[i] = { h = part health (nil = 100), sc = scratch, dw = deep wound, ... },
@@ -169,6 +192,14 @@ Health.NECK = 10          -- the part whose damage is x5
 Health.HURT = { sc = 0.9375, cu = 1.875, dw = 3.125, bi = 2.1875, bu = 3.75, fr = 3.125, bt = 3.125 }
 Health.MEND = { sc = 0.00001, cu = 0.000001, dw = 0.000002, bi = 0.000005, bu = 0.000005, fr = 0.000005, bl = 0.00002 }
 Health.BLEED = 0.2857143
+-- (v0.2.9) under a bandage: what a wound still takes, how fast it heals, how it wears the bandage
+Health.HURT_BANDAGED = { dw = 1.5625, bt = 1.5625 }
+Health.MEND_BANDAGED = { sc = 0.00015, cu = 0.00005, dw = 0.00002, bi = 0.0001, bu = 0.0001, fr = 0.000005, bl = 0.0002 }
+Health.WEAR = { sc = 0.00008, cu = 0.00001, dw = 0.0001, bi = 0.0001, bu = 0.0001, bl = 0.0003 }
+Health.WEAR_BLEED_DEEP = 0.005
+Health.DEEP_OPEN = 3      -- an unbandaged deep wound's time never goes under this
+-- every kind of wound a bandage goes over, the worst first (which to bandage first)
+Health.BANDAGE_FOR = { "bl", "dw", "bi", "bt", "cu", "bu", "sc" }
 Health.REGEN = { 0.002, 0.0013, 0.0008, 0 } -- by the worst of hunger and thirst: under 2, 2, 3, 4
 Health.REGEN_ASLEEP = 0.02
 Health.STEP_MIN = 1       -- game minutes a step
@@ -405,7 +436,8 @@ local function step(rec, u)
         local p = hp[i]
         if p ~= nil then
             if p.h ~= nil and p.h < 100 then hurt = hurt + 1 end
-            if p.bl ~= nil then bleedLoss = bleedLoss + Health.BLEED * scaler(i) * (p.bl.t / 10) * u end
+            -- (v0.2.9) a bandaged part's bleeding takes nothing
+            if p.bl ~= nil and p.ba == nil then bleedLoss = bleedLoss + Health.BLEED * scaler(i) * (p.bl.t / 10) * u end
         end
     end
     local share = 0
@@ -416,19 +448,38 @@ local function step(rec, u)
         if p ~= nil then
             local h = p.h or 100
             local wasHurt = h < 100
+            local ba = p.ba -- (v0.2.9)
             for kind, rate in pairs(Health.HURT) do
-                if p[kind] ~= nil then h = h - rate * scaler(i) * u end
+                if p[kind] ~= nil then
+                    if ba ~= nil then rate = Health.HURT_BANDAGED[kind] or 0 end
+                    h = h - rate * scaler(i) * u
+                end
             end
             if bleedLoss > 0 then h = h - bleedLoss / Health.N / Health.PARTS[i].dmg end
             if wasHurt then h = h + share end
+            local deep = p.dw ~= nil
             for kind, rate in pairs(Health.MEND) do
                 local w = p[kind]
                 if w ~= nil then
+                    if ba ~= nil then
+                        rate = Health.MEND_BANDAGED[kind] or rate
+                        local wear = Health.WEAR[kind] or 0
+                        if kind == "bl" and deep then wear = Health.WEAR_BLEED_DEEP end
+                        ba.l = ba.l - wear * u
+                    end
                     w.t = w.t - rate * u
+                    if kind == "dw" and ba == nil and w.t < Health.DEEP_OPEN then w.t = Health.DEEP_OPEN end
                     if w.t <= 0 then
                         p[kind] = nil
                         if kind == "sc" or kind == "cu" then p.bl = nil end
                     end
+                end
+            end
+            if ba ~= nil then
+                if ba.l < 0 then ba.l = 0 end
+                if not Health.open(p) then -- nothing left under it: it comes off
+                    p.ba = nil
+                    if Health.onBandageOff ~= nil then Health.onBandageOff(rec, i, ba) end
                 end
             end
             if h >= 100 then p.h = nil elseif h <= 0 then p.h = 0 else p.h = h end
@@ -436,6 +487,61 @@ local function step(rec, u)
             if rec.hp == nil then return end
         end
     end
+end
+
+-- (v0.2.9) Bandages (see the header).
+-- Has this part a wound a bandage goes over? Returns the worst kind, or nil.
+function Health.open(p)
+    for k = 1, #Health.BANDAGE_FOR do
+        if p[Health.BANDAGE_FOR[k]] ~= nil then return Health.BANDAGE_FOR[k], k end
+    end
+    return nil
+end
+Health.onBandageOff = nil -- fn(rec, i, ba): a bandage came off by itself (set by HN_Treat)
+
+-- The part that most needs a bandage now: an open wound with none on it, or with a
+-- dirty one; the worst wound first, then the part where bleeding costs most.
+-- dirtyToo = false: parts with a dirty bandage are left as they are.
+-- Returns the part (1 to 17) and its worst wound, or nil.
+function Health.wantsBandage(rec, dirtyToo)
+    local hp = rec.hp
+    if hp == nil then return nil end
+    local best, bestRank, bestKind = nil, nil, nil
+    for i = 1, Health.N do
+        local p = hp[i]
+        if p ~= nil and (p.ba == nil or (dirtyToo ~= false and p.ba.l <= 0)) then
+            local kind, k = Health.open(p)
+            if kind ~= nil then
+                local rank = k * 10 - Health.PARTS[i].bleed
+                if p.ba ~= nil then rank = rank + 100 end -- (a dirty one comes after every bare wound)
+                if bestRank == nil or rank < bestRank then best, bestRank, bestKind = i, rank, kind end
+            end
+        end
+    end
+    return best, bestKind
+end
+
+-- Put a bandage on part i. e = what is known of the item (t, d, w, bp, al). Returns the
+-- bandage that was on it before, or nil.
+function Health.bandage(rec, i, life, e, now)
+    now = now or Health.now()
+    Health.advance(rec, now)
+    local p = writable(rec, i)
+    local old = p.ba
+    if life < 0 then life = 0 end
+    p.ba = { l = HN.round(life * 1000) / 1000, t = e.t, d = e.d, w = e.w, bp = e.bp, al = e.al, at = math.floor(now) }
+    if rec.hpAt == nil then rec.hpAt = now end
+    return old
+end
+
+-- Take the bandage off part i. Returns it, or nil.
+function Health.unbandage(rec, i)
+    local p = rec.hp and rec.hp[i]
+    if p == nil or p.ba == nil then return nil end
+    local old = p.ba
+    p.ba = nil
+    tidy(rec, i)
+    return old
 end
 
 -- (v0.1.132) What killed them, in words that follow "dies".
@@ -616,6 +722,9 @@ function Health.partText(rec, i, now)
             end
             bits[#bits + 1] = b
         end
+    end
+    if p.ba ~= nil then -- (v0.2.9)
+        bits[#bits + 1] = (p.ba.l <= 0 and "a dirty " or "bandaged with ") .. tostring(p.ba.d)
     end
     local text = Health.PARTS[i].name .. " " .. HN.round(Health.partHealth(rec, i))
     if #bits > 0 then text = text .. ": " .. table.concat(bits, ", ") end

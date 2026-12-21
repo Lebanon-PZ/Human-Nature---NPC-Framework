@@ -14,6 +14,7 @@
 --   entry = { t = full type ("Base.Hammer"), d = name on screen, w = weight,
 --             c = condition (only when worn down), u = uses left (things that run out),
 --             a = age and h = hunger it still fills (food),
+--             bp = bandage power and al = soaked in alcohol (things to bandage with),
 --             cap, wr = capacity and weight reduction (a bag), n = { entries in it },
 --             worn = true (the bag on their back) }
 -- Not kept (the item comes back as new in these ways): what is in a bottle, and
@@ -102,6 +103,11 @@ function Carry.read(item, depth)
     if instanceof(item, "Food") then
         e.a = item:getAge()
         e.h = item:getHungChange()
+    end
+    -- (v0.2.9) something to bandage with: its power, and whether it is soaked in alcohol
+    if item:isCanBandage() then
+        e.bp = item:getBandagePower()
+        if item:isAlcoholic() then e.al = true end
     end
     if instanceof(item, "InventoryContainer") then
         e.cap, e.wr = item:getCapacity(), item:getWeightReduction()
@@ -268,6 +274,43 @@ function Carry.remove(rec, fullType)
         end
     end
     return nil
+end
+
+-- (v0.2.9) The first entry that passes a test (pockets first, then the worn bag), or
+-- the best one when score(e) gives a number (highest wins, nil = not this one).
+function Carry.best(rec, score)
+    local inv = rec.inv
+    if inv == nil then return nil end
+    local best, bestS = nil, nil
+    local function look(list)
+        for i = 1, #list do
+            local s = score(list[i])
+            if s ~= nil and (bestS == nil or s > bestS) then best, bestS = list[i], s end
+        end
+    end
+    look(inv)
+    local bag = Carry.bag(rec)
+    if bag ~= nil then look(bag.n) end
+    return best, bestS
+end
+
+-- Take this very entry off them. Returns true when it was there.
+function Carry.drop(rec, e)
+    local inv = rec.inv
+    if inv == nil then return false end
+    local function from(list)
+        for i = 1, #list do
+            if list[i] == e then
+                table.remove(list, i)
+                Carry.touch(rec)
+                return true
+            end
+        end
+        return false
+    end
+    if from(inv) then return true end
+    local bag = Carry.bag(rec)
+    return bag ~= nil and from(bag.n)
 end
 
 -- How many of a type they carry (pockets and the worn bag).

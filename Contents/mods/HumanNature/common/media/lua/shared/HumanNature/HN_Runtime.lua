@@ -6,6 +6,8 @@
 --    Sched.frame every frame; with nothing due that is one clock read and ~20
 --    compares. Jobs share a 2 ms budget a frame. The jobs, their rates and why
 --    (registered at the end of the loop section, "Jobs"):
+--      treat.step       every 1/4 game s, per survivor (v0.2.9, HN_Treat.lua): bandaging
+--                       a wound. One or two compares for anyone unhurt.
 --      walk.step        every 1/4 game s, per survivor (staggered): walking bodies
 --                       open doors ahead and check arrival. The slowest rate that
 --                       still opens a door before a walking body reaches it.
@@ -107,6 +109,7 @@ local Places = require "HumanNature/HN_Places"
 local Goals = require "HumanNature/HN_Goals"
 local Fight = require "HumanNature/HN_Fight" -- (v0.2.0: the shove, and the game's own hit)
 local Carry = require "HumanNature/HN_Carry" -- (v0.2.4: pockets and bags)
+local Treat = require "HumanNature/HN_Treat" -- (v0.2.9: bandaging their own wounds)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
 -- since v0.1.70, breath. Both plain math on the pace that check already found.
@@ -754,6 +757,14 @@ local function jobCarry(id, now)
     Carry.step(body, rec, st, now)
 end
 
+-- treat.step (v0.2.9, every 1/4 game s per survivor): bandaging a wound. One or two
+-- compares for anyone unhurt or with nothing to bandage with (see HN_Treat.lua).
+local function jobTreat(id, now)
+    local body, rec, st = npc(id)
+    if body == nil or Chase.holds(body) then return end
+    Treat.step(body, rec, st, now)
+end
+
 -- goals (every game s per survivor, after the walk check, see HN_Goals.lua): the
 -- goal picker on news, and one pass of the goal in hand.
 local function jobGoals(id, now)
@@ -859,6 +870,7 @@ end
 
 job("walk.step", RT.STEP_MS, "game", true, jobWalkStep, "walking bodies open doors ahead and check arrival")
 job("fight.react", RT.STEP_MS, "game", true, jobFight, "shoves a zombie that is on them")
+job("treat.step", RT.STEP_MS, "game", true, jobTreat, "bandages a wound with what they carry")
 job("routemap.update", RT.STEP_MS, "game", false, jobRouteMap, "builds waiting room-and-door maps, a few rooms at a time")
 job("players", RT.WATCH_MS, "game", false, jobPlayers, "where the players are; is any body out")
 job("move.minute", RT.WATCH_MS, "game", false, jobMoveMinute, "movement log line once a minute (debug)")
@@ -1426,7 +1438,7 @@ local function testBusy()
     return escape ~= nil or hide ~= nil or ally ~= nil or more.creep ~= nil or more.stay ~= nil
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
-        or more.turn ~= nil
+        or more.turn ~= nil or more.bandage ~= nil
 end
 
 local function hideEnd(h, text)
@@ -2181,6 +2193,105 @@ function RT.turnTest(player)
     HN.log("TURN TEST: made " .. name .. ", infected them and ran the infection's clock to its end")
     if not rec.dead then Health.checkDeath(rec) end
     RT.after(1, turnStep)
+end
+
+-- Bandage test (v0.2.9, combat-plan.md stage 6; one press). The survivor nearest the
+-- player must stand with nothing to do, and no zombie about. They are given a scratch
+-- on the left forearm and one bandage in their pockets, and left to it.
+-- PASS: the wound is bandaged and the bandage is gone from their pockets; the line
+-- says how long it took, the bandage's life, and whether the bandaging move played.
+-- FAIL: RT.BANDAGE_S s went by without it, and it says what held them back.
+-- NOT RUN: no survivor, or they are busy.
+-- Afterwards their health is put back exactly as it was (the test's scratch and its
+-- bandage are gone), and a bandage they never used is taken back.
+-- Call rate: on command only; one look every 1/4 s for at most RT.BANDAGE_S s.
+RT.BANDAGE_S = 12
+RT.BANDAGE_ITEM = "Base.Bandage"
+RT.BANDAGE_PART = 3
+
+local function bandageEnd(c, text)
+    more.bandage = nil
+    local rec = Store.get(c.id)
+    if rec ~= nil then
+        rec.hp, rec.hpAt = c.hp, c.hpAt -- (as they were)
+        if c.entry ~= nil then Carry.drop(rec, c.entry) end -- (a bandage they never used)
+        local st = RT.walk[c.id]
+        local body = RT.bodies[c.id]
+        if st ~= nil and body ~= nil then Treat.cancel(body, st) end
+    end
+    RT.say(c.player, text)
+end
+
+local function bandageStep()
+    local c = more.bandage
+    if c == nil then return end
+    local body, rec = RT.bodies[c.id], Store.get(c.id)
+    if body == nil or rec == nil then
+        bandageEnd(c, "BANDAGE TEST NOT RUN: " .. c.name .. " went away")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local t = (getTimestampMs() - c.start) / 1000
+    local p = rec.hp and rec.hp[RT.BANDAGE_PART]
+    if p ~= nil and p.ba ~= nil then
+        local last = Treat.last or {}
+        local left = Carry.count(rec, RT.BANDAGE_ITEM) - c.had
+        local line = "it took " .. HN.round((last.ms or 0) / 100) / 10 .. " s, the bandage's life is " .. HN.round(p.ba.l * 10) / 10 ..
+            ", the bandaging move " .. (last.played and "played" or "did NOT play (they stood still for it)") ..
+            ", bandages left over from the test: " .. left
+        HN.log("BANDAGE TEST: " .. line)
+        c.entry = nil
+        if left == 0 then
+            bandageEnd(c, "BANDAGE TEST PASS: " .. c.name .. " bandaged their " .. Health.PARTS[RT.BANDAGE_PART].name ..
+                " and the bandage is used up (" .. (last.played and "the move played" or "the move did NOT play") .. ")")
+        else
+            bandageEnd(c, "BANDAGE TEST FAIL: the wound is bandaged but the bandage is still in their pockets")
+        end
+        return
+    end
+    if t < RT.BANDAGE_S then
+        RT.after(0.25, bandageStep)
+        return
+    end
+    local why = st.treat ~= nil and "they were still at it" or tostring(st.treatWhy or (Treat.last and Treat.last.why) or "they never started")
+    bandageEnd(c, "BANDAGE TEST FAIL: " .. c.name .. " did not bandage the wound in " .. RT.BANDAGE_S .. " s (" .. why .. ")")
+end
+
+function RT.bandageTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Bandage test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Bandage test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    local ok, why = Treat.free(body, rec, st, HN.now())
+    if not ok or st.treat ~= nil then
+        RT.say(player, "Bandage test NOT RUN: " .. name .. " is busy (" .. tostring(why or "bandaging already") .. "). Wait until they stand still")
+        return
+    end
+    local entry = nil
+    HN.tryOnce("rt.bandageItem", function() entry = Carry.read(instanceItem(RT.BANDAGE_ITEM)) end)
+    if entry == nil then
+        RT.say(player, "Bandage test NOT RUN: the bandage could not be made")
+        return
+    end
+    more.bandage = { id = id, name = name, player = player, start = getTimestampMs(), hp = copyPlain(rec.hp), hpAt = rec.hpAt,
+        had = Carry.count(rec, RT.BANDAGE_ITEM), entry = entry }
+    Health.wound(rec, RT.BANDAGE_PART, "sc", nil, nil, "the Bandage test")
+    Carry.put(rec, entry)
+    st.treatAt = nil
+    RT.say(player, "Bandage test: " .. name .. " has a scratch and a bandage; the answer comes in under " .. RT.BANDAGE_S .. " s")
+    HN.log("BANDAGE TEST: gave " .. name .. " a scratch on the " .. Health.PARTS[RT.BANDAGE_PART].name .. " and a bandage")
+    RT.after(0.25, bandageStep)
 end
 
 -- Carry test (v0.2.4, combat-plan.md stage 3; one press). The survivor nearest the
@@ -3479,6 +3590,7 @@ HN.shoveTest = function() RT.shoveTest(getSpecificPlayer(0)) end
 HN.carryTest = function() RT.carryTest(getSpecificPlayer(0)) end
 HN.biteTest = function() RT.biteTest(getSpecificPlayer(0)) end
 HN.turnTest = function() RT.turnTest(getSpecificPlayer(0)) end
+HN.bandageTest = function() RT.bandageTest(getSpecificPlayer(0)) end
 HN.carryList = function() RT.carryList(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.

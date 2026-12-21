@@ -457,7 +457,10 @@ end
 itemDefs = {
     ["Base.BareHands"] = { class = "HandWeapon", name = "Bare Hands", w = 1, cmax = 0 },
     ["Base.Hammer"] = { class = "HandWeapon", name = "Hammer", w = 1.5, cmax = 10 },
-    ["Base.Bandage"] = { class = "InventoryItem", name = "Bandage", w = 0.1, cmax = 0 },
+    ["Base.Bandage"] = { class = "InventoryItem", name = "Bandage", w = 0.1, cmax = 0, bp = 4 },
+    ["Base.BandageDirty"] = { class = "InventoryItem", name = "Dirty Bandage", w = 0.1, cmax = 0, bp = 0.5 },
+    ["Base.RippedSheets"] = { class = "InventoryItem", name = "Ripped Sheets", w = 0.05, cmax = 0, bp = 2 },
+    ["Base.AlcoholBandage"] = { class = "InventoryItem", name = "Sterilized Bandage", w = 0.1, cmax = 0, bp = 4, al = true },
     ["Base.Apple"] = { class = "Food", name = "Apple", w = 0.2, cmax = 0, food = true },
     ["Base.Bag_Schoolbag"] = { class = "InventoryContainer", name = "School Bag", w = 1, cmax = 0, cap = 15, wr = 60, wear = true },
     ["Base.Sledgehammer"] = { class = "HandWeapon", name = "Sledgehammer", w = 6, cmax = 10 },
@@ -484,6 +487,9 @@ function instanceItem(name)
         canBeEquipped = function() if d.wear then return "Back" end return nil end,
         getItemContainer = function() return box end,
         setWorldItem = function(_, w) it.wio = w end, getWorldItem = function() return it.wio end,
+        -- (v0.2.9) things to bandage with
+        isCanBandage = function() return d.bp ~= nil end, getBandagePower = function() return d.bp or 0 end,
+        isAlcoholic = function() return d.al == true end,
     })
     return item
 end
@@ -730,6 +736,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Bump"] = nil -- (v0.1.120: running into people and walls)
     package.loaded["HumanNature/HN_Fight"] = nil -- (v0.2.0: the shove)
     package.loaded["HumanNature/HN_Carry"] = nil -- (v0.2.4: pockets and bags)
+    package.loaded["HumanNature/HN_Treat"] = nil -- (v0.2.9: bandaging)
     package.loaded["HumanNature/HN_Health"] = nil -- (v0.1.127: health and body parts)
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
@@ -10734,7 +10741,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 25, "25 background jobs registered (v0.2.4: picking a thing up) (" .. #names .. ")")
+    H.expect(#names == 26, "26 background jobs registered (v0.2.9: bandaging) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -14259,6 +14266,255 @@ local function section68()
 end
 local ok68, err68 = pcall(section68)
 H.expect(ok68, "section 68 ran to the end (" .. tostring(err68) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 69. Bandaging (v0.2.9, combat-plan.md stage 6): what a bandage does to a wound (the
+-- game's numbers), which wound and which bandage, the doing of it, and the Bandage test.
+;(function()
+local function section69()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(10420.5, 10420.5)
+    HN = startSession()
+    local RT, Hl, T, C = HN.RT, HN.Health, HN.Treat, HN.Carry
+    local lo = function() return 0 end
+    local function near(a, b, tol) return math.abs(a - b) <= (tol or 0.001) end
+    local band = { t = "Base.Bandage", d = "Bandage", w = 0.1, bp = 4 }
+    local nn = 0
+    local function person() nn = nn + 1; return { id = "ba" .. nn } end
+    -- a bandaged scratch: no health lost, heals 15 times as fast, and wears the bandage
+    local a, b = person(), person()
+    Hl.wound(a, 3, "sc", 0, lo); Hl.wound(b, 3, "sc", 0, lo)
+    H.expect(Hl.bandage(a, 3, 4, band, 0) == nil and a.hp[3].ba.l == 4 and a.hp[3].ba.t == "Base.Bandage", "a bandage goes on a part, with its life and what it is")
+    Hl.advance(a, 10); Hl.advance(b, 10)
+    H.expect(Hl.partHealth(a, 3) == 100 and Hl.partHealth(b, 3) < 97, "under a bandage a scratch takes no health; a bare one does")
+    H.expect(near(7 - a.hp[3].sc.t, 0.00015 * 1200) and near(7 - b.hp[3].sc.t, 0.00001 * 1200, 0.0001), "it heals at 0.00015 a unit under a bandage, 0.00001 bare")
+    H.expect(near(4 - a.hp[3].ba.l, 0.00008 * 1200), "and wears the bandage 0.00008 a unit")
+    -- a cut bleeds: a bandage stops the loss everywhere
+    local c, d = person(), person()
+    Hl.wound(c, 8, "cu", 0, lo); Hl.wound(d, 8, "cu", 0, lo)
+    Hl.bandage(c, 8, 4, band, 0)
+    Hl.advance(c, 10); Hl.advance(d, 10)
+    H.expect(Hl.overall(c) == 100 and Hl.overall(d) < 99 and d.hp[1] ~= nil and c.hp[1] == nil, "bandaged bleeding takes nothing; bare, every part loses to it")
+    H.expect(near(c.hp[8].ba.l, 4 - (0.00001 + 0.0003) * 1200) and near(10 - c.hp[8].cu.t, 0.00005 * 1200), "a cut wears it 0.00001 and its bleeding 0.0003; the cut heals at 0.00005")
+    -- a deep wound: half the hurt, and the bleeding eats the bandage
+    local f, g = person(), person()
+    Hl.wound(f, 3, "dw", 0, lo); Hl.wound(g, 3, "dw", 0, lo)
+    Hl.bandage(f, 3, 6, band, 0)
+    Hl.advance(f, 1); Hl.advance(g, 1)
+    local lostF, lostG = 100 - Hl.partHealth(f, 3), 100 - Hl.partHealth(g, 3)
+    H.expect(near(lostF, 1.5625 * 0.0057142857 * 120, 0.01) and lostG > lostF * 2, "a bandaged deep wound takes half (1.5625 for 3.125), and none of the bleeding")
+    H.expect(near(6 - f.hp[3].ba.l, (0.0001 + 0.005) * 120), "bleeding over a deep wound wears a bandage fast: 0.005 a unit")
+    Hl.advance(f, 12)
+    H.expect(f.hp[3].ba ~= nil and f.hp[3].ba.l == 0, "worn out it is a dirty bandage, and stays on")
+    local lostBefore = 100 - Hl.partHealth(f, 3)
+    Hl.advance(f, 13)
+    H.expect(near((100 - Hl.partHealth(f, 3)) - lostBefore, 1.5625 * 0.0057142857 * 120 - 0.24, 0.02), "a dirty one still covers the wound")
+    H.expect(string.find(Hl.partText(f, 3, 13), "a dirty Bandage", 1, true) ~= nil, "the health line says so")
+    -- an unbandaged deep wound never closes
+    local dd = person()
+    dd.hp = { [3] = { dw = { at = 0, t = 3.0001 } } }; dd.hpAt = 0
+    Hl.advance(dd, 600)
+    H.expect(dd.hp ~= nil and dd.hp[3].dw ~= nil and dd.hp[3].dw.t == 3, "a deep wound with no bandage stops at 3 and never closes")
+    Hl.bandage(dd, 3, 50, band, 600)
+    Hl.advance(dd, 600 + 1300)
+    H.expect(dd.hp == nil or dd.hp[3] == nil or dd.hp[3].dw == nil, "bandaged, it closes")
+    -- a healed wound: the bandage comes off by itself; a clean one goes back in their pockets
+    local hh = person()
+    hh.hp = { [3] = { sc = { at = 0, t = 0.1 } } }; hh.hpAt = 0
+    Hl.bandage(hh, 3, 4, band, 0)
+    Hl.advance(hh, 10)
+    H.expect(hh.hp == nil and C.count(hh, "Base.Bandage") == 1 and hh.inv[1].bp == 4, "the wound heals: the bandage comes off and, still clean, is back in their pockets")
+    local h2 = person()
+    h2.hp = { [3] = { sc = { at = 0, t = 0.1 } } }; h2.hpAt = 0
+    Hl.bandage(h2, 3, 0, band, 0)
+    Hl.advance(h2, 10)
+    H.expect(h2.hp == nil and h2.inv == nil, "a dirty one that comes off is thrown away")
+    -- which wound
+    local w = person()
+    H.expect(Hl.wantsBandage(w) == nil, "unhurt: nothing to bandage")
+    Hl.wound(w, 1, "sc", 0, lo); Hl.wound(w, 16, "sc", 0, lo)
+    H.expect(Hl.wantsBandage(w) == 1, "two scratches alike: either (the first)")
+    Hl.wound(w, 14, "cu", 0, lo)
+    local wi, wk = Hl.wantsBandage(w)
+    H.expect(wi == 14 and wk == "bl", "a cut bleeds: bleeding comes first")
+    Hl.wound(w, 10, "cu", 0, lo)
+    H.expect(Hl.wantsBandage(w) == 10, "of two that bleed, the part where bleeding costs most (the neck)")
+    Hl.bandage(w, 10, 4, band, 0); Hl.bandage(w, 14, 4, band, 0)
+    H.expect(Hl.wantsBandage(w) == 1, "bandaged parts are done: the next bare wound")
+    Hl.bandage(w, 1, 4, band, 0); Hl.bandage(w, 16, 0, band, 0)
+    H.expect(Hl.wantsBandage(w) == 16 and Hl.wantsBandage(w, false) == nil, "a dirty bandage wants changing, after every bare wound")
+    -- reading a bandage off an item; which they pick
+    local e1 = C.read(instanceItem("Base.Bandage"))
+    local e2 = C.read(instanceItem("Base.AlcoholBandage"))
+    H.expect(e1.bp == 4 and e1.al == nil and e2.al == true and C.read(instanceItem("Base.Hammer")).bp == nil, "a thing to bandage with is written down with its power (and alcohol)")
+    local pk = person()
+    H.expect(T.pick(pk, true) == nil, "nothing carried: nothing")
+    C.put(pk, C.read(instanceItem("Base.Hammer")))
+    C.put(pk, C.read(instanceItem("Base.BandageDirty")))
+    H.expect(T.pick(pk, false) == nil and T.pick(pk, true).t == "Base.BandageDirty", "only a dirty one: used on a wound that bleeds, not on one that doesn't")
+    C.put(pk, C.read(instanceItem("Base.RippedSheets")))
+    C.put(pk, C.read(instanceItem("Base.Bandage")))
+    H.expect(T.pick(pk, true).t == "Base.Bandage" and T.pick(pk, false).t == "Base.Bandage", "the clean one with the most power")
+    -- how long, and the bandage's life
+    local realLevel = HN.Skills.level
+    local doc = 0
+    HN.Skills.level = function(r, id) if id == "Doctor" then return doc end return 0 end
+    H.expect(near(T.time(pk), 2500) and near(T.life(pk, e1, function() return 0 end), 4.5) and near(T.life(pk, e1, function() return 1 end), 5),
+        "unskilled: 2.5 s (120 of the game's action clock), and a life of the bandage's 4 + a half to 1")
+    doc = 10
+    H.expect(near(T.time(pk), 80 / 48 * 1000) and near(T.life(pk, e1, function() return 0 end), 9.5), "First Aid 10: 1.67 s, and 4 + 5.5 to 11")
+    H.expect(T.life(pk, C.read(instanceItem("Base.BandageDirty")), function() return 1 end) == 0, "a dirty one starts at 0")
+    doc = 0
+    -- the doing of it, on a body
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 10424, 10420, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y = 10424.5, 10420.5
+    rec.goalX = nil
+    local who = HN.Store.fullName(rec)
+    T.roll = function() return 0.5 end
+    local gained = {}
+    local realGain = HN.Skills.gain
+    HN.Skills.gain = function(r, id, xp, why) gained[#gained + 1] = id .. ":" .. xp; return 0 end
+    seconds(1)
+    H.expect(stt.treat == nil, "unhurt: nothing happens")
+    Hl.wound(rec, 3, "sc", nil, lo, "a test")
+    seconds(3)
+    H.expect(stt.treat == nil and stt.treatWhy == nil, "hurt but carrying nothing at all: one compare, nothing")
+    C.put(rec, C.read(instanceItem("Base.Hammer")))
+    stt.treatAt = nil
+    seconds(1)
+    H.expect(stt.treat == nil and stt.treatWhy == "they have nothing to bandage with", "nothing to bandage with: they don't, and it says why")
+    C.put(rec, C.read(instanceItem("Base.Bandage")))
+    -- not while a zombie they know of is close
+    local realNear = HN.Goals.zombieNear
+    HN.Goals.zombieNear = function() return true end
+    stt.treatAt = nil
+    seconds(1)
+    H.expect(stt.treat == nil and stt.treatWhy == "a zombie they know of is close", "a zombie they know of close by: not now")
+    HN.Goals.zombieNear = realNear
+    stt.treatAt = nil
+    H.clear()
+    local sounds0 = count("sound:FirstAidApplyBandage")
+    ticks(16)
+    H.expect(stt.treat ~= nil and stt.treat.i == 3 and sb.vars.HNBandage == "LeftArm" and sb.vars.HNBandagePlayed == false
+        and count("sound:FirstAidApplyBandage") == sounds0 + 1 and HN.Goals.busy(stt) == true,
+        "standing free with a wound and a bandage: they start, with the player's move for that part and its sound; they are busy")
+    H.expect(rec.hp[3].ba == nil and C.count(rec, "Base.Bandage") == 1, "nothing is used up yet")
+    -- a fright in the middle: stopped, nothing used
+    stt.fleeing = true
+    ticks(16)
+    H.expect(stt.treat == nil and sb.vars.HNBandage == "" and rec.hp[3].ba == nil and C.count(rec, "Base.Bandage") == 1 and T.last.ok == false and T.last.why == "a fright came first",
+        "a fright in the middle: they stop, the bandage is still in their pockets")
+    stt.fleeing = false
+    stt.treatAt = nil
+    ticks(16)
+    H.expect(stt.treat ~= nil, "calm again: they start over")
+    seconds(1)
+    H.expect(stt.treat ~= nil and rec.hp[3].ba == nil and C.count(rec, "Base.Bandage") == 1, "a second in: still at it, nothing on yet")
+    sb.vars.HNBandagePlayed = true
+    seconds(1.6)
+    local p = rec.hp[3]
+    H.expect(stt.treat == nil and p.ba ~= nil and near(p.ba.l, 4.75) and p.ba.d == "Bandage" and C.count(rec, "Base.Bandage") == 0 and C.count(rec, "Base.Hammer") == 1,
+        "after the game's 2.5 s the bandage is on (life 4 + 0.75) and gone from their pockets; nothing else is")
+    H.expect(H.logged(who .. " bandages their left forearm with Bandage") and gained[1] == "Doctor:5" and sb.vars.HNBandage == "" and T.last.ok == true and T.last.played == true and T.last.part == 3,
+        "one console line, 5 First Aid XP, the move is over, and it is noted")
+    seconds(4)
+    H.expect(stt.treat == nil and #gained == 1, "bandaged: nothing more to do")
+    -- walking somewhere: not now; and a walk order stops one in the middle
+    Hl.wound(rec, 12, "sc", nil, lo, "a test")
+    C.put(rec, C.read(instanceItem("Base.RippedSheets")))
+    rec.goalX, rec.goalY, rec.goalZ = 10430, 10420, 0
+    stt.treatAt = nil
+    seconds(1)
+    H.expect(stt.treat == nil and stt.treatWhy == "they are walking somewhere", "walking somewhere: not now")
+    rec.goalX = nil
+    stt.treatAt = nil
+    ticks(16)
+    H.expect(stt.treat ~= nil and sb.vars.HNBandage == "LeftLeg", "standing again: the thigh, with the leg move")
+    rec.goalX = 10430
+    ticks(16)
+    H.expect(stt.treat == nil and T.last.why == "they were sent walking" and C.count(rec, "Base.RippedSheets") == 1, "sent walking in the middle: stopped, nothing used")
+    rec.goalX = nil
+    -- a dirty bandage is changed for a clean one
+    stt.treatAt = nil
+    seconds(4)
+    H.expect(rec.hp[12].ba ~= nil and rec.hp[12].ba.t == "Base.RippedSheets", "the thigh is bandaged with the sheets")
+    rec.hp[3].ba.l = 0
+    stt.treatAt = nil
+    seconds(4)
+    H.expect(rec.hp[3].ba.l == 0, "a dirty bandage and nothing clean to change it with: it stays")
+    C.put(rec, C.read(instanceItem("Base.BandageDirty")))
+    rec.hp[3].bl = { at = 0, t = 5 } -- (it bleeds under the dirty one: a dirty bandage would do for a BARE bleeding wound)
+    stt.treatAt = nil
+    seconds(4)
+    H.expect(rec.hp[3].ba.l == 0 and C.count(rec, "Base.BandageDirty") == 1, "a dirty one is not changed for another dirty one")
+    C.put(rec, C.read(instanceItem("Base.Bandage")))
+    stt.treatAt = nil
+    H.clear()
+    seconds(4)
+    H.expect(rec.hp[3].ba.l > 0 and C.count(rec, "Base.Bandage") == 0 and H.logged("%(the dirty one comes off%)"), "with a clean one in their pockets, the dirty one is changed")
+    H.expect(not HN.disabled["treat.step"] and not HN.disabled["treat.sound"], "nothing failed along the way")
+    -- the animation rules: the player's own move for each part
+    for _, m in ipairs({ "LeftArm", "RightArm", "Head", "UpperBody", "LowerBody", "LeftLeg", "RightLeg" }) do
+        local hx = io.open(AS .. "idle/HN_HumanBandage" .. m .. ".xml", "r"); local t = hx and hx:read("*a") or ""; if hx then hx:close() end
+        H.expect(string.find(t, "<m_AnimName>Bob_Bandage" .. m .. "</m_AnimName>", 1, true) and string.find(t, "<m_Name>HumanNature</m_Name>", 1, true)
+            and string.find(t, "<m_Name>HNBandage</m_Name>", 1, true) and string.find(t, "<m_Value>" .. m .. "</m_Value>", 1, true)
+            and string.find(t, "<m_ConditionPriority>30</m_ConditionPriority>", 1, true) and string.find(t, "HNBandagePlayed=true", 1, true)
+            and string.find(t, "<m_Looped>true</m_Looped>", 1, true),
+            "bandage rule " .. m .. ": the player's move, on our bodies only, above the idle rule, and it marks that it played")
+    end
+    local used = {}
+    for i = 1, 17 do used[T.MOVE[i]] = true end
+    local nm = 0
+    for _ in pairs(used) do nm = nm + 1 end
+    H.expect(#T.MOVE == 17 and nm == 7 and T.MOVE[10] == "Head" and T.MOVE[11] == "LowerBody" and T.MOVE[17] == "RightLeg", "every one of the 17 parts has one of the 7 moves")
+    -- the one-press Bandage test: their health and pockets are as before afterwards
+    HN.Skills.gain = realGain
+    seconds(3)
+    local hpBefore, bandagesBefore = Hl.describe(rec), C.count(rec, "Base.Bandage")
+    rec.hp[3] = nil -- (the test's scratch goes on the left forearm: free it)
+    hpBefore = Hl.describe(rec)
+    H.clear()
+    RT.bandageTest(H.player)
+    H.expect(H.logged("BANDAGE TEST: gave " .. who .. " a scratch on the left forearm and a bandage") and rec.hp[3] ~= nil and C.count(rec, "Base.Bandage") == bandagesBefore + 1,
+        "they are given a scratch and a bandage")
+    for _ = 1, 60 * 5 do
+        ticks(1)
+        if sb.vars.HNBandage == "LeftArm" then sb.vars.HNBandagePlayed = true end
+        if H.logged("BANDAGE TEST PASS") then break end
+    end
+    H.expect(H.logged("BANDAGE TEST: it took 2.%d s, the bandage's life is 4.8, the bandaging move played, bandages left over from the test: 0"), "the console says how it went")
+    H.expect(H.logged("BANDAGE TEST PASS: " .. who .. " bandaged their left forearm and the bandage is used up %(the move played%)"), "PASS")
+    H.expect(Hl.describe(rec) == hpBefore and C.count(rec, "Base.Bandage") == bandagesBefore, "afterwards their health is as it was, and so are their pockets")
+    -- busy: NOT RUN; held back: FAIL with the reason, and the bandage is taken back
+    rec.goalX = 10430
+    H.clear()
+    RT.bandageTest(H.player)
+    H.expect(H.logged("Bandage test NOT RUN: " .. who .. " is busy %(they are walking somewhere%)"), "busy: not run, and says why")
+    rec.goalX = nil
+    local realStart = T.start
+    T.start = function() return false end
+    H.clear()
+    RT.bandageTest(H.player)
+    seconds(RT.BANDAGE_S + 1)
+    T.start = realStart
+    H.expect(H.logged("BANDAGE TEST FAIL: " .. who .. " did not bandage the wound in 12 s"), "never bandaged: FAIL")
+    H.expect(Hl.describe(rec) == hpBefore and C.count(rec, "Base.Bandage") == bandagesBefore, "and the test's scratch and bandage are taken back")
+    H.expect(not HN.disabled["rt.timer"] and not HN.disabled["treat.step"], "nothing failed along the way")
+    HN.Skills.level = realLevel
+    T.roll = function() return ZombRand(10000) / 10000 end
+    HN.removeAll()
+end
+local ok69, err69 = pcall(section69)
+H.expect(ok69, "section 69 ran to the end (" .. tostring(err69) .. ")")
 end)()
 
 H.done()

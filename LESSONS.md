@@ -3951,3 +3951,35 @@ The skin is the check that matters. A zombie killed next to them leaves a corpse
 **What went wrong.** One new check expected "60 hours" and got 60.12: the scripted dice hand out the middle of each number, not the bottom. The code was right; the expected number was lazy.
 
 **Try it.** Invisible on, K, Fighting page, "Turn test". A new survivor appears near you, falls dead of the infection, and a few seconds later stands up as a zombie in the same clothes. Nobody you already had is touched.
+
+## 153. Bandaging: a thing that takes time, and a hook that points the other way (v0.2.9)
+
+**What we built.** A wounded survivor with a bandage in their pockets stops and bandages the wound, with the player's own move for that part of the body. It takes the game's time (2.5 seconds, less with First Aid). Under the bandage the wound stops costing health, stops bleeding and heals much faster, and the bandage slowly gets dirty: all the game's numbers. Bandage test on the Fighting page.
+
+**The idea: something that takes time is a small note with a start time.** Nothing "runs" for 2.5 seconds. Starting writes a note:
+
+```lua
+st.treat = { id = rec.id, i = i, e = e, at = now, ms = Treat.time(rec) }
+```
+
+Then a job that looks four times a second asks one question: has enough time passed?
+
+```lua
+if now - t.at >= t.ms then finish(body, rec, st, now) end
+```
+
+Before that question it asks whether anything has gone wrong (a fright, a blow, an order to walk). If so the note is thrown away and nothing was used up, because the bandage only leaves their pockets in `finish`. Doing the costly part last is what makes "interrupted" free.
+
+**A hook that points the other way.** The health file knows when a wound has healed, so it knows when a bandage should come off. But a clean bandage should go back into their pockets, and pockets are another file that already depends on health. If health also depended on pockets, the two files would each need the other loaded first. So health just leaves an empty slot:
+
+```lua
+Health.onBandageOff = nil -- fn(rec, i, ba)
+```
+
+and the treatment file, which is loaded later and knows both, fills it in. The low-level file says "something happened"; the higher one decides what to do about it.
+
+**One rule file per body part.** The player has seven bandaging moves (each arm, each leg, head, chest, belly). Our seven rule files are identical but for one word, so a few lines of script wrote them. A table maps each of the 17 parts to its move: `Treat.MOVE[10]` (the neck) is `"Head"`.
+
+**What went wrong.** Two of my own mutation checks came back "not caught": I had broken the code on purpose and the tests still passed. One was a rule that a dirty bandage is not swapped for another dirty one. The test wound did not bleed, and a different rule already refuses dirty bandages on dry wounds, so the rule under test was never reached. Making the test wound bleed fixed the test. A rule hidden behind another rule needs a test that gets past the first one.
+
+**Try it.** No zombies about, stand near a survivor standing still, K, Fighting page, "Bandage test". They get a scratch and a bandage and should bind their left forearm within a few seconds. The answer says whether the move played. Their health is put back afterwards.
