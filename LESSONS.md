@@ -3279,3 +3279,24 @@ You carry on through, the game moves the survivor aside, and the bump decides: a
 **The Lua idea: one flag, many checks.** `pass` is worked out once per frame and read for every nearby survivor. A short name for "is the wall off right now?" keeps the rule readable and cheap.
 
 **Try it.** Jog into a standing survivor: you should brush past with a shoulder check. Walk into one: you should stop, as at a wall.
+
+## 130. Human moves in a zombie's state (v0.1.125)
+
+**What went wrong.** Your test of v0.1.124: "works but they show zombie animations on collision".
+
+**Why.** When you jog into anyone, the game bumps *both* of you: it gives you a bump, and it gives the one you hit a bump too (its "bump type", left or right). Our survivors are zombie bodies, so that sent them into the zombie's "bumped" state, which plays a zombie's stagger (shot in the shoulder). Our human moves lived only in the standing and walking folders, so they never got a say in that state.
+
+**The fix: add our rule to that state's folder.** The game picks an animation for a state from the files in a folder of the same name. Adding a file to `AnimSets/zombie/bumped/` lets us join in:
+
+```xml
+<m_AnimName>Bob_Run_BumpL</m_AnimName>
+<m_ConditionPriority>40</m_ConditionPriority>
+... HumanNature = true, BumpType = left ...
+<m_ParameterValue>BumpAnimFinished=true</m_ParameterValue>
+```
+
+Only bodies with the `HumanNature` flag match, so real zombies still stagger as before. The last line matters: the state waits for `BumpAnimFinished` before it lets go. Leave it out and the survivor would be stuck.
+
+**One more thing.** The mod was also playing its own shoulder check on them. If both played, you'd see it twice, so ours now steps aside whenever the game's bump is already on them.
+
+**Try it.** Jog into a standing survivor. They should twist with a person's shoulder check, not jerk like a shot zombie.

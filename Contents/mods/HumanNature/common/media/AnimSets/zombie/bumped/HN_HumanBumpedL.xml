@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.1.125, HN_Bump.lua): the game's own bump on a survivor's body (you
+     jog into them and the game sets their BumpType to "left"). Without this the zombie
+     "bumped" state plays a zombie's stagger (Zombie_ShotShoulder). This plays the
+     player's shoulder check instead, from the front or behind alike, and hands the state
+     its finish flag at the end, as the game's own rule does. Condition priority 40 puts
+     it above the game's rules. -->
+<animNode>
+	<m_Name>HN_HumanBumpedL</m_Name>
+	<m_AnimName>Bob_Run_BumpL</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.10</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>40</m_ConditionPriority>
+	<m_Conditions x_name="5d1e7a52-7c3b-4f0e-9a61-0c4e2b8d1f31">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="8a2f4c61-3e9d-4b7a-b0c5-71d6e9f2a441">
+		<m_Name>BumpType</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>left</m_Value>
+	</m_Conditions>
+	<m_Events x_name="c3b7e1d9-6f2a-4e85-9d10-2a8f5c7b3e51">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>BumpAnimFinished=true</m_ParameterValue>
+	</m_Events>
+</animNode>

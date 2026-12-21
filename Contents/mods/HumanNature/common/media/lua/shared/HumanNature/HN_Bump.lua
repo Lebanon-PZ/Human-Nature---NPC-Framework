@@ -65,6 +65,12 @@
 -- Animations: our rule files (idle and pathfind) on the HNBumpL, HNBumpR, HNTrip,
 -- HNWall, HNDownFront, HNDownBack, HNUpFront and HNUpBack variables, priority 40,
 -- the player's own moves.
+-- (v0.1.125, Joe: "they show zombie animations on collision") When you jog into a
+-- survivor the game also bumps their body (its BumpType), and the zombie "bumped" state
+-- played a zombie's stagger. Our rules in bumped/ (HN_HumanBumpedL / R, priority 40)
+-- play the player's shoulder check there, and hand the state its finish flag; our own
+-- shoulder check is dropped while the game's plays (one body read a frame while
+-- shouldering), so it is not played twice.
 --
 -- Call rate: every frame (from the mod's one OnTick hook, in HN_Runtime), but it does
 -- next to nothing unless a survivor is walking near a zombie (v0.1.121: the zombies
@@ -172,6 +178,7 @@ end
 function Bump.shoulder(body, rec, st, side)
     if st.down ~= nil then return end
     st.shoulder = HN.now() + Bump.SHOULDER_MS
+    st.gameBump = nil
     if side == "left" then setOnly(body, "HNBumpL") else setOnly(body, "HNBumpR") end
     busy[rec.id] = true
 end
@@ -378,7 +385,15 @@ local function advance(id, body, rec, st, now)
         return true
     end
     if st.shoulder ~= nil then
+        -- (v0.1.125) the game bumped them too (you jogged into them): its bump state
+        -- plays the shoulder check (AnimSets bumped/HN_HumanBumped*), so ours is dropped,
+        -- or it would play a second time afterwards
+        if not st.gameBump and body:isBumped() then
+            st.gameBump = true
+            setOnly(body, nil)
+        end
         if now >= st.shoulder then
+            st.gameBump = nil
             st.shoulder = nil
             setOnly(body, nil)
             return false
