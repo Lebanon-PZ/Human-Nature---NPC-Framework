@@ -11214,6 +11214,20 @@ local function section53()
     H.expect(H.logged(who .. " eats Crackers from the fridge"), "and find the food in the kitchen after all")
     losRule = nil
     losRule = nil
+    -- (Joe: "some doors allow sight through them") the game's own sight line answers
+    -- for each door: a glass door shut is "ClearThroughClosedDoor", a solid one
+    -- "Blocked". Only "Blocked" hides a room
+    local K = HN.Know
+    local realLine = LosUtil.lineClear
+    local function seesWith(answer)
+        LosUtil.lineClear = function() return answer end
+        local who2 = { id = "glass" }
+        local seen = K.seeRooms(body, who2, {}, P.roomList(hDef, 0), 0, false, 16)
+        LosUtil.lineClear = realLine
+        return seen ~= nil and P.knowsRoom(who2, "6001")
+    end
+    H.expect(seesWith("ClearThroughClosedDoor") and seesWith("ClearThroughWindow") and seesWith("ClearThroughOpenDoor")
+        and not seesWith("Blocked"), "a glass door, a window or an open door shows the room behind; a solid shut door does not")
     -- they remember at most Places.ROOMS_MAX rooms; the oldest go first
     local many = { id = "z" }
     for i = 1, P.ROOMS_MAX + 1 do P.knowRoom(many, "r" .. i, i) end

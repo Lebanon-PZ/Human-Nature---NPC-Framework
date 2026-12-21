@@ -2991,3 +2991,19 @@ end
 **What went wrong.** A break-it check (letting him leave a good room for a worse one) passed at first. The test reset his remembered rooms but not his "room I'm standing in" marker, so he never re-learned the kitchen and the test measured something else. Resetting both fixed it. Same lesson as before: a test that passes with the rule removed isn't testing the rule.
 
 **Try it.** Stand a survivor in a hallway with the kitchen door open in front of them and press "Eat test": straight to the kitchen. Close the door first: they search nearby rooms until they spot it or walk into it.
+
+## 118. Glass doors (v0.1.113, a test, no change in play)
+
+**Your question.** "Some doors allow sight through them." True, and it was already working. We just hadn't checked it.
+
+**How the game decides.** We don't work out sight ourselves. We ask the game's own sight line (`LosUtil.lineClear`), and it asks every door and window on the way. Each one answers for itself. The answer comes back as one of five words: `Clear`, `ClearThroughOpenDoor`, `ClearThroughClosedDoor` (a shut glass door), `ClearThroughWindow`, or `Blocked`. Our code only treats `Blocked` as "can't see":
+
+```lua
+return tostring(LosUtil.lineClear(getCell(), ...)) ~= "Blocked"
+```
+
+**Why this is the right way round.** If we had written `== "Clear"`, glass doors, windows and open doorways would all count as walls. Checking for the one word that means "no" lets every kind of "yes" through, including any the game adds later.
+
+**What we added.** A test that tries all five answers, and a break-it check: changing the line to `== "Clear"` makes the test fail.
+
+**Try it.** In game, stand a survivor in front of a shut glass door with a kitchen behind it and press "Eat test". They should go for that kitchen.
