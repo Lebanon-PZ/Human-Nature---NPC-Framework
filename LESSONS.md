@@ -4087,3 +4087,34 @@ Yes or no, how many zombies they know of, how many they will face, why, and wher
 **What went wrong.** One mutation was not caught: "dead zombies still count". The list of zombies is refreshed once a second and already leaves dead ones out, so my test, which refreshed the list after killing one, never reached the line under test. The line matters for a zombie that dies in the second between refreshes; the test now kills it without refreshing.
 
 **Try it.** Invisible on, stand near a survivor standing still, K, Fighting page. "Stand test": one zombie comes at them from five tiles; they should stay put and hit it. "Crowd test": five come; they should leave. If they have no weapon they are handed a bat.
+
+## 157. The right corpse gets up: remember what you would otherwise have to guess (v0.2.13)
+
+**What we built.** When an infected survivor dies, the game makes a corpse a second or two later and tells the mod "a corpse appeared". The mod then has to work out whose corpse it is, because the game does not say. Until now it remembered only the infected, so any corpse with the right skin near the spot was taken to be theirs. If a second survivor with the same skin died beside them without being infected, that one's corpse could be told to get up instead. Now every death with a body is remembered for a minute, and a corpse goes to the death it fits best.
+
+**The idea: a list of candidates and a score.** Instead of "the first entry that passes the checks wins", each entry that passes gets a number, and the lowest number wins:
+
+```lua
+local sc = d2                                  -- how far the corpse is from where they died (squared)
+if hair ~= nil and e.hair ~= nil and hair ~= e.hair then sc = sc + RT.RISE_HAIR end
+if bestS == nil or sc < bestS then best, bestS = i, sc end
+```
+
+Wrong hair does not rule an entry out; it only makes it count as much further away. So with two candidates the one with the right hair wins, and with one candidate it still wins whatever the hair. That matters because the hair read is new and not proven in your game: if it turned out wrong, a hard rule would stop everyone rising, while a nudge leaves things as they were in your Turn test.
+
+**Two lists, one function.** The infected go on `RT.rising`, the others on `RT.fell`. One small function scores a corpse against a list, and is called once for each. If the best fit is on the "stays down" list, that entry is used up and nothing else happens.
+
+**Taking things out of a list while walking it.** Old entries are dropped during the same walk. The walk goes from the end to the start, and `table.remove` slides everything after the removed entry down by one. So if the best entry so far sits later in the list than the one just removed, its position has moved:
+
+```lua
+table.remove(list, i)
+if best ~= nil then best = best - 1 end
+```
+
+Leave that line out and the mod would remove the wrong entry, or none.
+
+**A rule that changed the fix.** The exact way would be to write the person's id on the body as it dies: the game copies a body's notes onto its corpse (read from the game's code). But this mod has a rule that bodies carry no saved notes, because the game reuses zombie objects and a note could follow one. So the fix stays inside what the mod already reads off a corpse. The exact way is written down in the plan in case the rule is ever dropped.
+
+**What went wrong.** My first test for "nearest wins" passed even with that line broken. The list is walked from the end, and my test happened to send the corpse of the last one who died first, so "first found" and "nearest" gave the same answer. Sending the earlier death's corpse first made the broken version fail. That same test showed the old code had a second, invisible mix-up: two infected dying side by side swapped corpses. Both rose, so nobody could have seen it.
+
+**Try it.** Press the Turn test again (K, Fighting page). It should pass exactly as before. With the debug setting on, the console says when a corpse was passed over because it was someone else's.

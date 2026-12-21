@@ -14065,11 +14065,14 @@ end)()
 -- Turn test.
 ;(function()
 -- a corpse the "game" makes: where, and with which skin
-local function makeCorpse(x, y, z, skin)
+-- hair: the corpse's hair model ("Bob" when not given); false = a visual with no hair call
+local function makeCorpse(x, y, z, skin, hair)
     local c = { later = 0, now = 0, time = 0 }
+    local hvm = { getSkinTexture = function() return skin end }
+    if hair ~= false then hvm.getHairModel = function() return hair or "Bob" end end
     c.obj = H.java("IsoDeadBody", {
         getX = function() return x end, getY = function() return y end, getZ = function() return z end,
-        getHumanVisual = function() return H.java("HumanVisual", { getSkinTexture = function() return skin end }) end,
+        getHumanVisual = function() return H.java("HumanVisual", hvm) end,
         reanimateLater = function() c.later = c.later + 1; c.time = worldHours + 0.5 end,
         reanimateNow = function() c.now = c.now + 1; c.time = worldHours end,
         getReanimateTime = function() return c.time end,
@@ -14237,11 +14240,71 @@ local function section68()
     local again = makeCorpse(10325.2, 10320.9, 0, rec.skin)
     fire("OnDeadBodySpawn", again.obj)
     H.expect(again.later == 0, "one corpse per death")
+    -- (v0.2.13) two die side by side with the same skin, one infected and one not
+    local function dieAt(x, infected, hair)
+        local r = newBody(x)
+        r.skin, r.hair = "FemaleBody01", hair
+        if infected then Hl.infect(r, Hl.now(), fixed(0)) end
+        Hl.setPartHealth(r, 10, 0); Hl.setPartHealth(r, 9, 0)
+        Hl.checkDeath(r)
+        return r
+    end
+    H.clear()
+    local sickA = dieAt(10330, true, "Bob")
+    local wellB = dieAt(10331, false, "Bob")
+    H.expect(#RT.rising == 1 and #RT.fell == 1 and RT.fell[1].id == wellB.id and RT.rising[1].id == sickA.id,
+        "two deaths a tile apart: the infected one is watched for, and the other is remembered as staying down")
+    local cb = makeCorpse(10331.5, 10320.5, 0, "FemaleBody01", "Bob")
+    fire("OnDeadBodySpawn", cb.obj)
+    H.expect(cb.later == 0 and cb.now == 0, "the uninfected one's corpse comes first, same skin, a tile from the infected one: it is NOT told to get up")
+    H.expect(#RT.rising == 1 and #RT.fell == 0 and H.logged("is " .. HN.Store.fullName(wellB) .. "'s, who was not infected"),
+        "it used up their own entry; the infected one is still watched for, and the console says whose it was")
+    local ca = makeCorpse(10330.5, 10320.5, 0, "FemaleBody01", "Bob")
+    fire("OnDeadBodySpawn", ca.obj)
+    H.expect(ca.later == 1 and #RT.rising == 0 and RT.risen.id == sickA.id, "then the infected one's own corpse: that one gets up")
+    -- the hair tells two apart when the place does not
+    local sickC = dieAt(10334, true, "Long")
+    local wellD = dieAt(10335, false, "Short")
+    local cd = makeCorpse(10334.7, 10320.5, 0, "FemaleBody01", "Short")
+    fire("OnDeadBodySpawn", cd.obj)
+    H.expect(cd.later == 0 and #RT.rising == 1 and #RT.fell == 0,
+        "a corpse lying nearer the infected one's spot but with the other's hair is the other's: not told to get up")
+    local cc = makeCorpse(10335.4, 10320.5, 0, "FemaleBody01", "Long")
+    fire("OnDeadBodySpawn", cc.obj)
+    H.expect(cc.later == 1 and #RT.rising == 0 and RT.risen.id == sickC.id, "and the infected one's corpse still gets up, wherever of the two spots it lies")
+    -- hair is a preference, not a must
+    local sickE = dieAt(10338, true, "Long")
+    local ce = makeCorpse(10338.5, 10320.5, 0, "FemaleBody01", "Bald")
+    fire("OnDeadBodySpawn", ce.obj)
+    H.expect(ce.later == 1 and #RT.rising == 0, "the only one who died there, with other hair on the corpse (a hat, a haircut by the game): still theirs")
+    -- two infected side by side: each corpse to its own
+    local sickG = dieAt(10342, true, "Bob")
+    local sickH = dieAt(10343, true, "Bob")
+    local cg = makeCorpse(10342.5, 10320.5, 0, "FemaleBody01", "Bob")
+    fire("OnDeadBodySpawn", cg.obj)
+    H.expect(cg.later == 1 and #RT.rising == 1 and RT.rising[1].id == sickH.id and RT.risen.id == sickG.id, "two infected a tile apart: the corpse goes to the nearer death, not the last in the list")
+    local chh = makeCorpse(10343.5, 10320.5, 0, "FemaleBody01", "Bob")
+    fire("OnDeadBodySpawn", chh.obj)
+    H.expect(chh.later == 1 and #RT.rising == 0 and RT.risen.id == sickH.id, "and the other corpse to the other")
+    -- one who was not infected, alone: their corpse uses up their entry and stays down
+    dieAt(10350, false, "Bob")
+    local ck = makeCorpse(10350.5, 10320.5, 0, "FemaleBody01", "Bob")
+    fire("OnDeadBodySpawn", ck.obj)
+    H.expect(ck.later == 0 and ck.now == 0 and #RT.fell == 0 and #RT.rising == 0, "an uninfected one alone: the corpse is theirs, stays down, and nothing is left on the lists")
+    -- an old death still on the list when a new one's corpse comes
+    dieAt(10354, true, "Bob")
+    seconds(RT.RISE_WAIT_MS / 1000 + 1)
+    local sickM = dieAt(10355, true, "Bob")
+    local cm = makeCorpse(10355.5, 10320.5, 0, "FemaleBody01", "Bob")
+    fire("OnDeadBodySpawn", cm.obj)
+    H.expect(cm.later == 1 and #RT.rising == 0 and RT.risen.id == sickM.id and not HN.disabled["rt.corpse"],
+        "a death over a minute old is dropped on the way, and the new one's corpse still goes to the new one")
+    H.expect(not HN.disabled["rt.corpseHair"] and not HN.disabled["rt.corpse"], "the hair was read without a failure")
     -- not infected: no rising; everyone-infected: rising; too late: not theirs
     local rec2, body2 = newBody(10326)
     Hl.setPartHealth(rec2, 10, 0); Hl.setPartHealth(rec2, 9, 0)
     Hl.checkDeath(rec2)
-    H.expect(HN.Store.get(rec2.id) == nil and #RT.rising == 0, "someone who dies of wounds with no infection is not watched for")
+    H.expect(HN.Store.get(rec2.id) == nil and #RT.rising == 0 and #RT.fell == 1, "someone who dies of wounds with no infection is not watched for, only remembered as staying down")
     lore.Transmission = 3
     local rec3 = newBody(10326)
     Hl.setPartHealth(rec3, 10, 0); Hl.setPartHealth(rec3, 9, 0)
@@ -14251,13 +14314,20 @@ local function section68()
     seconds(RT.RISE_WAIT_MS / 1000 + 1)
     local late = makeCorpse(10326.5, 10320.5, 0, rec3.skin)
     fire("OnDeadBodySpawn", late.obj)
-    H.expect(late.later == 0 and #RT.rising == 0, "a corpse that appears a minute later is not theirs")
+    H.expect(late.later == 0 and #RT.rising == 0 and #RT.fell == 0, "a corpse that appears a minute later is not theirs, and both lists are cleared of the old deaths")
+    -- a game with no hair call on a corpse's look: that read switches itself off, the rest goes on
+    local sickF = dieAt(10346, true, "Long")
+    local cf = makeCorpse(10346.5, 10320.5, 0, "FemaleBody01", false)
+    fire("OnDeadBodySpawn", cf.obj)
+    H.expect(cf.later == 1 and #RT.rising == 0 and HN.disabled["rt.corpseHair"] and not HN.disabled["rt.corpse"],
+        "no hair call on the corpse: only the hair read is switched off; the corpse is still matched and gets up")
+    HN.disabled["rt.corpseHair"] = nil
     -- far away (no body): they are only gone
     local rec4 = { id = HN.Store.newId(), first = "Far", last = "Away", x = 500, y = 500, z = 0 }
     HN.Store.add(rec4)
     Hl.infect(rec4, Hl.now() - 100 * 60, fixed(0))
     Hl.checkDeath(rec4)
-    H.expect(HN.Store.get(rec4.id) == nil and #RT.rising == 0, "far away there is no corpse: the person is gone, nothing is watched for")
+    H.expect(HN.Store.get(rec4.id) == nil and #RT.rising == 0 and #RT.fell == 0, "far away there is no corpse: the person is gone, nothing is watched for")
     H.expect(not HN.disabled["rt.corpse"] and not HN.disabled["rt.die"] and not HN.disabled["health.onZero"], "nothing failed along the way")
     -- the one-press Turn test
     H.clear()

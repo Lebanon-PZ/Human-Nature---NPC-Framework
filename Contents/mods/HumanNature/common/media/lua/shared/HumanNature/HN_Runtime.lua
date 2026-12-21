@@ -566,38 +566,83 @@ end
 -- days, 1 to 2 weeks), and the game does the rest: a zombie in their clothes, with
 -- what they carried. The corpse and its timer are the game's, saved by the game.
 -- Far away (no body) there is no corpse, so nothing rises: the person is only gone.
--- Call rate: once per corpse the game makes (every dead zombie too): one compare
--- unless one of ours died in the last RT.RISE_WAIT_MS; then 4 reads of the corpse.
-RT.rising = {}            -- { id, name, x, y, z, skin, outfitId, at }: died, corpse not seen yet
+-- (v0.2.13) Whose corpse is it? Before, only the infected were remembered, so when an
+-- infected survivor and one who was not, with the same skin, died within RT.RISE_R
+-- tiles in the same minute, the wrong one's corpse could be taken for the infected
+-- one's and told to get up. Now everyone of ours who dies with a body is remembered
+-- for that minute (RT.fell: those who will not rise), and a corpse goes to the one it
+-- fits best: the same floor, within RT.RISE_R tiles, the same skin, then the right
+-- hair before the wrong hair, then the nearest spot. A corpse that is the uninfected
+-- one's uses up their entry and nothing is told to rise. Hair is a preference and not
+-- a must: with one candidate a corpse still matches as it did in Joe's Turn test.
+-- (No note is written on the body for this: bodies carry no ModData, see HN_Body.lua.)
+-- Call rate: once per corpse the game makes (every dead zombie too): two compares
+-- unless one of ours died with a body in the last RT.RISE_WAIT_MS; then 5 reads of the
+-- corpse and a pass over those few entries.
+RT.rising = {}            -- { id, name, x, y, z, skin, hair, outfitId, at }: died infected, corpse not seen yet
+RT.fell = {}              -- the same, for those who died and will not get up
 RT.risen = nil            -- the last corpse set to rise, for the Turn test
 RT.riseNow = nil          -- record id: the Turn test's corpse gets up at once
 RT.RISE_WAIT_MS = 60000   -- (real time) a corpse later than this is not theirs
 RT.RISE_R = 3             -- tiles from where they died
+RT.RISE_HAIR = 100        -- the wrong hair counts as this much further off (tiles, squared)
+
+-- The entry of this list the corpse fits best: index and score (lower is better), or
+-- nil. Entries past their minute are dropped on the way. other = the skin of an entry
+-- near enough whose skin did not match (for the console).
+local function corpseFit(list, now, cx, cy, cz, skin, hair)
+    local best, bestS, other = nil, nil, nil
+    for i = #list, 1, -1 do
+        local e = list[i]
+        if now - e.at > RT.RISE_WAIT_MS then
+            table.remove(list, i)
+            if best ~= nil then best = best - 1 end
+        elseif cz == e.z then
+            local d2 = HN.dist2(cx, cy, e.x, e.y)
+            if d2 <= RT.RISE_R * RT.RISE_R then
+                if skin == e.skin then
+                    local sc = d2
+                    if hair ~= nil and e.hair ~= nil and hair ~= e.hair then sc = sc + RT.RISE_HAIR end
+                    if bestS == nil or sc < bestS then best, bestS = i, sc end
+                else
+                    other = e
+                end
+            end
+        end
+    end
+    return best, bestS, other
+end
 
 function RT.onCorpse(corpse)
-    local n = #RT.rising
-    if n == 0 or corpse == nil then return end
+    if (#RT.rising == 0 and #RT.fell == 0) or corpse == nil then return end
     local now = getTimestampMs()
     local cx, cy, cz = corpse:getX(), corpse:getY(), math.floor(corpse:getZ())
     local hv = corpse:getHumanVisual()
     local skin = hv ~= nil and hv:getSkinTexture() or nil
-    for i = n, 1, -1 do
-        local e = RT.rising[i]
-        if now - e.at > RT.RISE_WAIT_MS then
-            table.remove(RT.rising, i)
-        elseif cz == e.z and HN.dist2(cx, cy, e.x, e.y) <= RT.RISE_R * RT.RISE_R then
-            if skin == e.skin then
-                table.remove(RT.rising, i)
-                if RT.riseNow == e.id then corpse:reanimateNow() else corpse:reanimateLater() end
-                local hours = corpse:getReanimateTime() - getGameTime():getWorldAgeHours()
-                if hours < 0 then hours = 0 end
-                RT.risen = { id = e.id, name = e.name, corpse = corpse, hours = hours, x = cx, y = cy, z = cz, outfitId = e.outfitId }
-                HN.log(e.name .. "'s body will get up in about " .. HN.round(hours * 60) .. " game minutes")
-                return
-            end
-            HN.dlog("a corpse near where " .. e.name .. " died does not look like them (skin " .. tostring(skin) ..
-                ", theirs " .. tostring(e.skin) .. ")")
+    local hair = nil
+    if hv ~= nil then hair = HN.tryOnce("rt.corpseHair", function() return hv:getHairModel() end) end
+    local ri, rs, other = corpseFit(RT.rising, now, cx, cy, cz, skin, hair)
+    local fi, fs = corpseFit(RT.fell, now, cx, cy, cz, skin, hair)
+    if fi ~= nil and (ri == nil or fs < rs) then
+        -- it is the corpse of one who was not infected: theirs, and it stays down
+        local e = table.remove(RT.fell, fi)
+        if ri ~= nil then
+            HN.dlog("a corpse near where " .. RT.rising[ri].name .. " died is " .. e.name .. "'s, who was not infected")
         end
+        return
+    end
+    if ri ~= nil then
+        local e = table.remove(RT.rising, ri)
+        if RT.riseNow == e.id then corpse:reanimateNow() else corpse:reanimateLater() end
+        local hours = corpse:getReanimateTime() - getGameTime():getWorldAgeHours()
+        if hours < 0 then hours = 0 end
+        RT.risen = { id = e.id, name = e.name, corpse = corpse, hours = hours, x = cx, y = cy, z = cz, outfitId = e.outfitId }
+        HN.log(e.name .. "'s body will get up in about " .. HN.round(hours * 60) .. " game minutes")
+        return
+    end
+    if other ~= nil then
+        HN.dlog("a corpse near where " .. other.name .. " died does not look like them (skin " .. tostring(skin) ..
+            ", theirs " .. tostring(other.skin) .. ")")
     end
 end
 Events.OnDeadBodySpawn.Add(function(corpse) HN.tryOnce("rt.corpse", RT.onCorpse, corpse) end)
@@ -608,10 +653,12 @@ function RT.die(rec, why)
     HN.log(Store.fullName(rec) .. " dies " .. why)
     if body ~= nil then
         -- (v0.2.8) the infected get up again: their corpse is watched for (RT.onCorpse)
-        if Health.rises(rec) then
-            RT.rising[#RT.rising + 1] = { id = id, name = Store.fullName(rec), x = body:getX(), y = body:getY(),
-                z = math.floor(body:getZ()), skin = rec.skin, outfitId = rec.outfitId, at = getTimestampMs() }
-        end
+        -- (v0.2.13) and those who stay down are remembered for the same minute, so
+        -- their corpse is never taken for an infected one's
+        local list = RT.fell
+        if Health.rises(rec) then list = RT.rising end
+        list[#list + 1] = { id = id, name = Store.fullName(rec), x = body:getX(), y = body:getY(),
+            z = math.floor(body:getZ()), skin = rec.skin, hair = rec.hair, outfitId = rec.outfitId, at = getTimestampMs() }
         RT.bodies[id] = nil
         Body.paces[body] = nil
         HN.tryOnce("rt.die", function()
