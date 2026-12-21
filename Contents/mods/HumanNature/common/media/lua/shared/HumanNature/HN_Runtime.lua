@@ -575,6 +575,48 @@ function RT.die(rec, why)
 end
 Health.onZero = function(rec, why) RT.die(rec, why) end
 
+-- (v0.1.133) Someone hits a survivor with a weapon (the game's OnWeaponHitCharacter,
+-- which fires for every hit on every character): if the one hit is one of ours, the
+-- game's player-vs-player wound (Health.weaponWound), the flinch, and maybe death.
+-- The body itself takes nothing (it is set to take no damage): the record does.
+-- Call rate: once per weapon hit, a look through the few bodies out.
+function RT.onWeaponHit(wielder, target, weapon, damage)
+    if target == nil or weapon == nil then return end
+    local id = nil
+    for bid, b in pairs(RT.bodies) do
+        if b == target then id = bid break end
+    end
+    if id == nil then return end
+    local rec, st = Store.get(id), RT.walkState(id)
+    if rec == nil or st == nil then return end
+    local who = "someone"
+    if wielder ~= nil and instanceof(wielder, "IsoPlayer") then who = "you" end
+    if who == "you" and wielder:isDoShove() then
+        HN.tryOnce("bump.hit", Bump.hit, target, rec, st, wielder:getX(), wielder:getY(), who, false)
+        return
+    end
+    if weapon:getType() == "BareHands" then return end
+    local kind = "blade"
+    if weapon:isAimedFirearm() then kind = "bullet"
+    elseif weapon:isOfWeaponCategory(WeaponCategory.BLUNT) or weapon:isOfWeaponCategory(WeaponCategory.SMALL_BLUNT) then kind = "blunt" end
+    local i = Health.hitPart()
+    local defense = target:getBodyPartClothingDefense(i - 1, kind == "blade", kind == "bullet")
+    local name = weapon:getDisplayName() or "a weapon"
+    local w = Health.weaponWound(rec, i, kind, weapon:getMinDamage(), weapon:getMaxDamage(), defense, nil, nil, "being hit by " .. who .. " with " .. name)
+    local part = Health.PARTS[i].name
+    if w == nil then
+        HN.log(Store.fullName(rec) .. " is hit in the " .. part .. " by " .. who .. ", but their clothes stop it")
+    else
+        HN.log(Store.fullName(rec) .. " is hit in the " .. part .. " by " .. who .. " with " .. name .. ": " .. Health.WOUND_WORDS[w])
+    end
+    if Store.get(id) ~= nil and wielder ~= nil then
+        HN.tryOnce("bump.hit", Bump.hit, target, rec, st, wielder:getX(), wielder:getY(), who, false)
+    end
+end
+Events.OnWeaponHitCharacter.Add(function(wielder, target, weapon, damage)
+    HN.tryOnce("rt.weaponHit", RT.onWeaponHit, wielder, target, weapon, damage)
+end)
+
 local function jobCough(id, now)
     local body, rec, st = npc(id)
     if body == nil or Chase.holds(body) then return end

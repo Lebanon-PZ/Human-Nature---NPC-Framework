@@ -58,6 +58,19 @@
 --    lower torso, head or neck takes 0.1 off the walk (of 0.8), and the limp takes
 --    |WalkInjury| / 1.5 off the run. Scaled so an unhurt survivor walks and runs as
 --    before (the animation's "WalkSpeed", 1 = full pace).
+--
+-- (v0.1.133, Joe: "im bashing a npc with a hammer and they dont die or take damage")
+-- Weapon hits, by the game's rules for one player hitting another
+-- (BodyDamage.DamageFromWeapon, called with no part, as for players):
+--  * A random part of the 17. The clothing on it may stop the hit: under its defense
+--    on 100 (IsoGameCharacter.getBodyPartClothingDefense, the body's own clothes).
+--  * Blades and other sharp weapons: a deep wound 1 in 6, else a cut 1 in 3, else a
+--    scratch. Blunt ones: a cut 1 in 4, else a scratch. Firearms: a bullet in it.
+--  * And the part takes the hit at once: the weapon's damage (between its smallest and
+--    largest) x 15, x4 on the head or neck, x2 on the upper torso.
+--  * A cut (BodyPart.setCut): a wound time of 10 to 20 (Fast Healer 5 to 10, Slow
+--    Healer 20 to 30), x Injury Severity, and it bleeds. A bullet stays in and hurts
+--    (3.125 a unit) until taken out (treatment, later).
 --  * Worked out from time gone by, in steps of a game minute, when asked and once a
 --    game minute for the hurt (riding on the needs' minute walk). Pain and dying come next.
 --
@@ -123,12 +136,13 @@ Health.SEVERITY = { 0.5, 1.0, 1.5 } -- SandboxVars.InjurySeverity 1 to 3
 Health.HEAL = {
     sc = { { 7, 15 }, { 4, 10 }, { 15, 25 } },
     dw = { { 15, 20 }, { 11, 15 }, { 20, 32 } },
+    cu = { { 10, 20 }, { 5, 10 }, { 20, 30 } }, -- (v0.1.133)
 }
 
 -- (v0.1.131) over time, per unit of the game's wound clock (see the header)
 Health.SCALER = 0.0057142857
 Health.NECK = 10          -- the part whose damage is x5
-Health.HURT = { sc = 0.9375, cu = 1.875, dw = 3.125, bi = 2.1875, bu = 3.75, fr = 3.125 }
+Health.HURT = { sc = 0.9375, cu = 1.875, dw = 3.125, bi = 2.1875, bu = 3.75, fr = 3.125, bt = 3.125 }
 Health.MEND = { sc = 0.00001, cu = 0.000001, dw = 0.000002, bi = 0.000005, bu = 0.000005, fr = 0.000005, bl = 0.00002 }
 Health.BLEED = 0.2857143
 Health.REGEN = { 0.002, 0.0013, 0.0008, 0 } -- by the worst of hunger and thirst: under 2, 2, 3, 4
@@ -235,6 +249,7 @@ function Health.bleedTime(rec, i, r)
     if p.cu ~= nil then t = t + rollFloat(p.cu.t * 0.7, p.cu.t, r) end
     if p.bu ~= nil then t = t + rollFloat(p.bu.t * 0.3, p.bu.t * 0.6, r) end
     if p.dw ~= nil then t = t + rollFloat(p.dw.t * 0.7, p.dw.t, r) end
+    if p.bt ~= nil then t = t + rollFloat(5, 10, r) end
     if p.bi ~= nil then t = t + rollFloat(7.5, 15, r) end
     return t * Health.severity() * Health.PARTS[i].bleed
 end
@@ -247,8 +262,10 @@ function Health.wound(rec, i, kind, now, r, cause)
     now = now or Health.now()
     Health.advance(rec, now)
     local p = writable(rec, i)
-    p[kind] = { at = math.floor(now), t = HN.round(Health.healHours(rec, kind, r) * 10) / 10, c = cause }
-    if kind == "dw" then
+    local time = 1
+    if Health.HEAL[kind] ~= nil then time = HN.round(Health.healHours(rec, kind, r) * 10) / 10 end
+    p[kind] = { at = math.floor(now), t = time, c = cause }
+    if kind == "dw" or kind == "cu" or kind == "bt" then
         p.bl = { at = math.floor(now), t = HN.round(Health.bleedTime(rec, i, r) * 10) / 10, c = cause }
     end
     if rec.hpAt == nil then rec.hpAt = now end
@@ -348,11 +365,44 @@ function Health.advance(rec, now)
         rec.hpAt = nil
         return
     end
-    -- (v0.1.132) at 0 they die, as a player does
-    if not rec.dead and Health.overall(rec) <= 0 then
+    Health.checkDeath(rec)
+end
+
+-- (v0.1.132) at 0 they die, as a player does
+function Health.checkDeath(rec)
+    if not rec.dead and rec.hp ~= nil and Health.overall(rec) <= 0 then
         rec.dead = true
         if Health.onZero ~= nil then HN.tryOnce("health.onZero", Health.onZero, rec, Health.causeOfDeath(rec)) end
+        return true
     end
+    return false
+end
+
+-- (v0.1.133) Weapon hits (see the header). The part first (the caller then reads the
+-- clothing on it), then the wound.
+function Health.hitPart(r) return 1 + (r or roll)(Health.N) end
+Health.WOUND_WORDS = { sc = "a scratch", cu = "a cut", dw = "a deep wound", bt = "a bullet" }
+-- kind = "blade", "blunt" or "bullet"; defense = the clothing on that part, 0 to 100.
+-- Returns the wound given, or nil when the clothes stopped it.
+function Health.weaponWound(rec, i, kind, minD, maxD, defense, now, r, cause)
+    r = r or roll
+    if r(100) < (defense or 0) then return nil end
+    local w = "sc"
+    if kind == "blade" then
+        if r(6) == 0 then w = "dw" elseif r(3) == 0 then w = "cu" end
+    elseif kind == "blunt" then
+        if r(4) == 0 then w = "cu" end
+    else
+        w = "bt"
+    end
+    now = now or Health.now()
+    Health.wound(rec, i, w, now, r, cause)
+    local dmg = rollFloat(minD or 0, maxD or 0, r) * 15
+    if i == 9 or i == 10 then dmg = dmg * 4 elseif i == 7 then dmg = dmg * 2 end
+    Health.setPartHealth(rec, i, Health.partHealth(rec, i) - dmg)
+    if rec.hp ~= nil and rec.hpAt == nil then rec.hpAt = now end
+    Health.checkDeath(rec)
+    return w, dmg
 end
 
 -- (v0.1.132) The limp (see the header). Wound weights for scratch, cut, burn, deep wound.

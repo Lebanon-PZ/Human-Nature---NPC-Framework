@@ -264,6 +264,7 @@ local function makeZombie(x, y, z)
         hasModData = function() bump("BODY_MODDATA"); return false end,
         setUseless = function(_, v) s.useless = v end, isUseless = function() return s.useless end,
         Kill = function(_, by) bump("Kill"); s.killed = true end, -- (v0.1.132: dying of wounds)
+        getBodyPartClothingDefense = function(_, i, bite, bullet) s.defenseAsked = i; return s.defense or 0 end, -- (v0.1.133)
         setHealth = function(_, v) s.health = v end,
         isBumped = function() return s.bumpType ~= nil and s.bumpType ~= "" end, -- (the game's bump on them)
         setTarget = function(_, t) s.target = t end, getTarget = function() return s.target end,
@@ -445,6 +446,7 @@ local function placePlayer(x, y, z)
         isRunning = function() return playerMove == "run" end,
         isSprinting = function() return false end,
         isLocalPlayer = function() return true end,
+        isDoShove = function() return playerShove == true end, -- (v0.1.133: a shove, not a swing)
         getForwardDirection = function()
             return H.java("Vector2", { getX = function() return playerFwd[1] end, getY = function() return playerFwd[2] end })
         end,
@@ -12823,6 +12825,126 @@ local function section62()
 end
 local ok62, err62 = pcall(section62)
 H.expect(ok62, "section 62 ran to the end (" .. tostring(err62) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 63. Weapon hits (v0.1.133, Joe: "im bashing a npc with a hammer and they dont die
+-- or take damage" ... "cuts, lacerations, etc, just like vanilla"): the game's rules
+-- for a player hit by another player's weapon.
+---------------------------------------------------------------------------
+;(function()
+local function section63()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(10120.5, 10120.5)
+    HN = startSession()
+    local Hl = HN.Health
+    local function seq(list)
+        local k = 0
+        return function(m) k = k + 1; local v = list[k] or 0; if v >= m then v = m - 1 end; return v end
+    end
+    local function near(a, b, tol) return math.abs(a - b) <= (tol or 0.01) end
+    H.expect(Hl.hitPart(function(n) return n - 1 end) == 17 and Hl.hitPart(function() return 0 end) == 1, "any of the 17 parts")
+    -- the wound, by weapon: (clothing roll, wound rolls..., then the wound's own rolls)
+    local function hit(kind, rolls, i, defense, minD, maxD)
+        local r = { id = "s63" .. kind .. table.concat(rolls, "") .. (i or 3) }
+        local w, dmg = Hl.weaponWound(r, i or 3, kind, minD or 1, maxD or 1, defense or 0, 0, seq(rolls), "a test")
+        return w, r, dmg
+    end
+    H.expect(hit("blade", { 50, 0 }) == "dw", "a blade: a deep wound, 1 in 6")
+    H.expect(hit("blade", { 50, 1, 0 }) == "cu", "else a cut (laceration), 1 in 3")
+    H.expect(hit("blade", { 50, 1, 1 }) == "sc", "else a scratch")
+    H.expect(hit("blunt", { 50, 0 }) == "cu" and hit("blunt", { 50, 1 }) == "sc", "a blunt weapon: a cut 1 in 4, else a scratch")
+    H.expect(hit("bullet", { 50 }) == "bt", "a firearm: a bullet in it")
+    -- the odds: the dice each roll is asked for
+    local function asked(kind, rolls)
+        local seen = {}
+        local k = 0
+        Hl.weaponWound({ id = "s63o" }, 3, kind, 0, 0, 0, 0, function(m) k = k + 1; seen[k] = m; local v = rolls[k] or 0; if v >= m then v = m - 1 end; return v end)
+        return seen
+    end
+    local sb6, sb3, su4 = asked("blade", { 50, 1, 1 }), nil, asked("blunt", { 50, 1 })
+    H.expect(sb6[1] == 100 and sb6[2] == 6 and sb6[3] == 3 and su4[2] == 4,
+        "the odds: clothes on 100, a blade 1 in 6 then 1 in 3, blunt 1 in 4 (" .. tostring(sb6[2]) .. ", " .. tostring(sb6[3]) .. ", " .. tostring(su4[2]) .. ")")
+    H.expect(hit("blade", { 10, 0 }, 3, 40) == nil, "the clothes on the part stop it under their defense (roll 10 of 100, defense 40)")
+    H.expect(hit("blade", { 50, 0 }, 3, 40) == "dw", "(and don't, above it)")
+    -- the hit itself: the weapon's damage x 15, x4 head or neck, x2 upper torso
+    local _, r1 = hit("blunt", { 50, 1 }, 3, 0, 1, 1)
+    local _, r2 = hit("blunt", { 50, 1 }, 9, 0, 1, 1)
+    local _, r3 = hit("blunt", { 50, 1 }, 7, 0, 1, 1)
+    H.expect(near(Hl.partHealth(r1, 3), 85) and near(Hl.partHealth(r2, 9), 40) and near(Hl.partHealth(r3, 7), 70),
+        "the part takes the hit at once: 15, x4 on the head, x2 on the upper torso")
+    -- a cut bleeds, and heals on the game's cut time
+    local _, rc = hit("blunt", { 50, 0 }, 3, 0, 0, 0)
+    H.expect(rc.hp[3].cu ~= nil and rc.hp[3].cu.t >= 10 and rc.hp[3].cu.t <= 20 and rc.hp[3].bl ~= nil and rc.hp[3].cu.c == "a test",
+        "a cut: a wound time of 10 to 20, and it bleeds (" .. tostring(rc.hp[3].cu and rc.hp[3].cu.t) .. ")")
+    local _, rb = hit("bullet", { 50 }, 3, 0, 0, 0)
+    Hl.advance(rb, 600)
+    H.expect(rb.hp[3].bt ~= nil and Hl.partHealth(rb, 3) < Hl.partHealth(rb, 4) - 10,
+        "a bullet stays in and hurts its part, more than the bleeding takes elsewhere (" .. Hl.partHealth(rb, 3) .. ", " .. Hl.partHealth(rb, 4) .. ")")
+
+    -- in play: the game's hit event on one of our bodies
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 10122, 10120, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = HN.RT.buildBody(rec, true)
+    seconds(2)
+    local sb = st(body)
+    local who = HN.Store.fullName(rec)
+    WeaponCategory = WeaponCategory or { BLUNT = "BLUNT", SMALL_BLUNT = "SMALL_BLUNT" }
+    local function weapon(typ, cats, minD, maxD, firearm)
+        return H.java("HandWeapon", {
+            getType = function() return typ end, getDisplayName = function() return typ end,
+            isAimedFirearm = function() return firearm == true end,
+            isOfWeaponCategory = function(_, c) return cats[c] == true end,
+            getMinDamage = function() return minD end, getMaxDamage = function() return maxD end })
+    end
+    local hammer = weapon("Hammer", { [WeaponCategory.BLUNT] = true }, 0.5, 0.5)
+    local realRand = ZombRand
+    ZombRand = function(n) return n - 1 end -- (the right foot; no cut: a scratch)
+    H.clear()
+    fire("OnWeaponHitCharacter", player, body, hammer, 1)
+    H.expect(H.logged(who .. " is hit in the right foot by you with Hammer: a scratch") and rec.hp ~= nil and rec.hp[17].sc ~= nil
+        and near(Hl.partHealth(rec, 17), 100 - 7.5) and rec.hp[17].sc.c == "being hit by you with Hammer",
+        "hit with a hammer: a scratch on the part hit, its damage at once, and who did it")
+    H.expect(sb.vars.HNHit == true or sb.vars.HNHitBehind == true, "and they flinch, as when shouldered")
+    H.expect(sb.defenseAsked == 16, "their own clothes on that part are asked (the game's part number)")
+    -- clothing stops it
+    sb.defense = 100
+    H.clear()
+    fire("OnWeaponHitCharacter", player, body, hammer, 1)
+    H.expect(H.logged("but their clothes stop it"), "clothes that cover the part can stop the hit")
+    sb.defense = nil
+    -- a shove: a flinch, no wound; bare hands: nothing; someone else's target: nothing
+    local before = HN.Health.describe(rec)
+    playerShove = true
+    sb.vars.HNHit, sb.vars.HNHitBehind = nil, nil
+    HN.RT.walkState(rec.id).shoulder = nil
+    fire("OnWeaponHitCharacter", player, body, hammer, 0)
+    playerShove = nil
+    H.expect(HN.Health.describe(rec) == before and (sb.vars.HNHit == true or sb.vars.HNHitBehind == true), "a shove: a flinch, no wound")
+    fire("OnWeaponHitCharacter", player, body, weapon("BareHands", {}, 0.1, 0.1), 0)
+    H.expect(HN.Health.describe(rec) == before, "bare hands: no wound (yet)")
+    local z = makeZombie(10125, 10120, 0)
+    fire("OnWeaponHitCharacter", player, z, hammer, 1)
+    H.expect(HN.Health.describe(rec) == before, "hitting a zombie: not our business")
+    -- enough hits and they die, as a player would
+    local k = 0
+    ZombRand = function(n) if n == 17 then k = k + 1; return k % 17 end return n - 1 end -- (part after part; past the clothes; a scratch)
+    local big = weapon("Sledgehammer", { [WeaponCategory.BLUNT] = true }, 3, 3)
+    H.clear()
+    for _ = 1, 40 do
+        if HN.Store.get(rec.id) ~= nil then fire("OnWeaponHitCharacter", player, body, big, 3) end
+    end
+    ZombRand = realRand
+    H.expect(H.logged(who .. " dies of ") and HN.Store.get(rec.id) == nil and sb.killed == true, "beaten to death: they die, the body falls")
+    H.expect(not HN.disabled["rt.weaponHit"], "nothing failed")
+    HN.removeAll()
+end
+local ok63, err63 = pcall(section63)
+H.expect(ok63, "section 63 ran to the end (" .. tostring(err63) .. ")")
 end)()
 
 H.done()

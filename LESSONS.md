@@ -3462,3 +3462,30 @@ end
 Most seconds nothing changes, so there's no call to the game at all.
 
 **Try it.** Trip a survivor until a leg or foot gets hurt, then send them walking: they should limp. Leave a deep wound untreated and they'll die within the game day.
+
+## 138. Catching the game's hit event (v0.1.133)
+
+**Your test:** "im bashing a npc with a hammer and they dont die or take damage". Then: "cuts, lacerations, etc, just like vanilla".
+
+**Why nothing happened.** Survivors are zombie bodies set to take no damage, so the game's own damage to them goes nowhere. And nothing yet turned a hit into a wound on our records. It was simply never built.
+
+**The fix: listen for the hit.** Every time any character is hit by a weapon, the game fires an event, `OnWeaponHitCharacter(wielder, target, weapon, damage)`. It fires before the game checks whether the target can take damage, so we hear about hits on our bodies too:
+
+```lua
+Events.OnWeaponHitCharacter.Add(function(wielder, target, weapon, damage)
+    HN.tryOnce("rt.weaponHit", RT.onWeaponHit, wielder, target, weapon, damage)
+end)
+```
+
+`RT.onWeaponHit` checks whether the target is one of our bodies, then applies the game's rules for a player hit by another player:
+
+- A random part of the 17.
+- The clothes the survivor is wearing on that part can stop it. We ask the body itself (`getBodyPartClothingDefense`), so their real outfit counts.
+- Blades: a deep wound 1 in 6, else a laceration 1 in 3, else a scratch. Blunt weapons like your hammer: a laceration 1 in 4, else a scratch. Firearms: a bullet that stays in.
+- The part also takes the weapon's damage at once, x15, and x4 on the head or neck.
+
+Then everything built before takes over: the wound bleeds, they limp if it's a leg, and enough of it kills them. A shove only makes them flinch.
+
+**What went wrong on the way.** My first test of the odds couldn't tell "1 in 3" from "1 in 4": the dice I fed in gave the same wound either way. The break-it check showed that, so the test now records which dice the code asks for and checks those.
+
+**Try it.** Hit a survivor with your hammer a few times and check "Body parts (console)": scratches and lacerations on the parts you hit, each saying "from being hit by you with Hammer". Keep going and they die.
