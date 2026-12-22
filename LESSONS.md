@@ -4405,3 +4405,21 @@ function Body.release(body)
 **What went wrong.** A comment in our own code said a recycled zombie is wiped clean. That was true for our name tag, and we took it to be true for everything. The numbers gave it away: the test said the zombie was 0.6 tiles off and that she knew of 0 zombies.
 
 **Try it.** Teleport far away and back, then run the "Kite test". Before this fix, that was the way to get a dud.
+
+## 169. A test that is too easy (v0.2.24)
+
+**What we fixed.** The Kite test asks one question: do they step back from a zombie that is still on its feet? The survivor kept knocking the zombie down and stamping it dead first, so the question never came up.
+
+**The idea: hold everything still except the thing you are asking about.** In that test, and only there, the zombie can't be knocked over:
+
+```lua
+local crit = Fight.roll() * 100 < Fight.critChance(rec, st, h, behind) and z ~= Fight.noKnock
+```
+
+**Why it works.** `Fight.noKnock` is normally empty (`nil`). No zombie is ever equal to nothing, so `z ~= Fight.noKnock` is always true and the line does what it always did. While the test runs it holds that one zombie, and only that one can't be floored. When the test ends it is emptied again.
+
+**What else the log showed.** Two tests had something to say that wasn't in the answer line.
+- One Wall test said PASS, but "facing it: 42 of 100" was low. Her step back was aimed at a spot inside a house, so she went for the window.
+- The Down test said no bite was tried. She fell a little out of the zombie's reach, and we only ever told zombies which *tile* to go to. A tile is a metre wide, so it stood on the right one and was still too far off to bite.
+
+**Try it.** After a test, read the numbers as well as the word PASS. A pass with one odd number is often the next bug.

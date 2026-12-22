@@ -450,6 +450,10 @@ v0.2.22 (2026-12-21): three fixes. Just up from a fall they run into nobody for 
 
 v0.2.23 (2026-12-21): `Body.release` takes our switches back; the Stand, Crowd, Kite and Wall tests choose the direction (`standWay`); turning is kept only for what is near or is a zombie (`Sound.turnTo`, `Sense.TURN_R`). **To test:** Kite test, Wall test beside any wall or fence, Down test. Try one of them after teleporting away and back.
 
+**Joe's tests, 2026-12-21, at v0.2.23** ("2 test passed, but the kite test isn't passing because we made everything else so good"). Wall test PASSED twice (first: 1 blow, a step back and to the left, facing it 98 of 100). Zombies bite and are fought again. Kite test NOT RUN: the zombie was knocked down by the second blow and stamped dead. The second Wall pass faced it only 42 of 100: the step back was sent to a spot inside a house and became a walk to a window. Down test FAILED: no bite. They fall about 0.9 tiles away from the zombie and it was never sent that last bit.
+
+v0.2.24 (2026-12-21): in the Kite and Wall tests the zombie is not knocked down (`Fight.noKnock`) and is kept in good health; a step back never aims past a wall behind the second square (`Fight.backSpot`); a chasing zombie almost in reach is walked right up to them (`Chase.close`), in the Down test too (`Chase.steerId`). **To test:** Kite test in the open, Down test, Wall test beside a house wall.
+
 ## How often things run
 
 | What | How often | Why that rate |

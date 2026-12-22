@@ -160,6 +160,14 @@
 --    tests) is pointed too. The game only steers toward a player (spottedNew never
 --    looks at a survivor), so it used to walk to where they had been and stand there.
 --
+-- v0.2.24, the last step. Joe's Down test: no bite at someone lying 0.9 tiles away. A
+-- zombie was left alone once within Chase.REACH (1 tile), and sent only to the tile,
+-- not the spot (the game's straight walk ends as soon as it is on that tile). Biting
+-- reach is 0.8 (HN_Fight). So a zombie that senses its survivor and stands between
+-- Chase.TOUCH and Chase.LAST tiles off is walked right up to them by the route finder,
+-- which goes to an exact point. Looked at on the same 2 s turn as before: 4 engine
+-- calls in place of the pointing's.
+--
 -- Call rate (step 1): everything rides on the watchdog's one pass a second and the
 -- zombie list HN_Flee already scanned. No new loop.
 --  * Notice: per survivor every 2 s (zombies are slow to notice), half the survivors
@@ -205,6 +213,8 @@ Chase.PER_PASS = 20         -- notice line checks per watchdog pass, everyone to
 Chase.PUSH_MOVE = 0.3       -- moved less than this since the last pointing ...
 Chase.PUSH_DIST = 2         -- ... and still this far off: push it into the route finder
 Chase.REACH = 1             -- this close it has arrived: not pointed
+Chase.TOUCH = 0.75          -- (v0.2.24) near enough to bite (HN_Fight: 0.8): left alone
+Chase.LAST = 1.5            -- (v0.2.24) from here in, sent to where they are, not to their tile
 Chase.EATING = 0.5          -- a zombie eating a body sees this share as far (the game's own number)
 Chase.INACTIVE_CHANCE = 25  -- (before v0.1.64: an inactive zombie's look worked this often, in 100)
 Chase.TICKS_PER_S = 48      -- the game's spotting ticks per game second (v0.1.64)
@@ -236,6 +246,18 @@ function Chase.point(zombie, x, y, z, push)
         zombie:setMoving(false)
     end
 end
+
+-- (v0.2.24) The last step: right up to (x, y), by the route finder. moving = it is
+-- walking in the route finder already (then its legs keep going).
+function Chase.close(zombie, x, y, z, moving)
+    zombie:getPathFindBehavior2():pathToLocationF(x, y, z)
+    zombie:setVariable("bPathfind", true)
+    zombie:setMoving(moving == true)
+end
+
+-- (v0.2.24) The Down test (HN_Runtime): zombies after this record id are steered though
+-- the survivor is held still for a test, and know where they are.
+Chase.steerId = nil
 
 -- Start the test. say(text) shows a line to the player. Returns true when started.
 function Chase.testStart(body, rec, now, say)
@@ -717,7 +739,7 @@ function Chase.update(now, bodies, states)
             local body = bodies[cId[s]]
             if zombie:isDead() or zombie:getCurrentSquare() == nil then
                 drop(s, "the zombie is gone")
-            elseif body == nil or body:getCurrentSquare() == nil or Chase.holds(body) then
+            elseif body == nil or body:getCurrentSquare() == nil or (Chase.holds(body) and Chase.steerId ~= cId[s]) then
                 drop(s, "they are gone")
             elseif zombie:getTarget() ~= nil and zombie:getTarget() ~= body then
                 drop(s, "it went for a player")
@@ -728,7 +750,8 @@ function Chase.update(now, bodies, states)
                 -- turns on whoever hit it (IsoZombie.hitConsequences). It knows where they
                 -- are and its memory is kept fresh, but the game does not steer it to them
                 -- (v0.2.21, see the header): it is pointed like the others.
-                local fixed = zombie:getTarget() == body
+                local fixed = zombie:getTarget() == body or Chase.steerId == cId[s]
+                local sensed = fixed
                 if fixed then
                     cSeen[s], cLook[s] = clock, now
                     cLX[s], cLY[s], cLZ[s] = bx, by, body:getZ()
@@ -754,6 +777,7 @@ function Chase.update(now, bodies, states)
                     end
                     cLook[s] = now
                     if ok and body:CanSee(zombie) == true then
+                        sensed = true
                         cSeen[s] = clock
                         cLX[s], cLY[s], cLZ[s] = bx, by, body:getZ()
                     end
@@ -766,9 +790,17 @@ function Chase.update(now, bodies, states)
                     -- head for where it last sensed them (while it senses them: where they are)
                     local tx, ty = cLX[s], cLY[s]
                     local d2 = HN.dist2(zx, zy, tx, ty)
-                    if d2 > reach2 then
+                    local state = nil
+                    if sensed and gap2 > Chase.TOUCH * Chase.TOUCH and gap2 <= Chase.LAST * Chase.LAST then
+                        -- (v0.2.24) it sees them, almost in reach: the last step
+                        state = zombie:getCurrentStateName()
+                        cX[s] = nil
+                        if state == "ZombieIdleState" or state == "WalkTowardState" or state == "PathFindState" then
+                            Chase.close(zombie, bx, by, body:getZ(), state == "PathFindState")
+                        end
+                    elseif d2 > reach2 then
                         -- a zombie climbing, thumping a door, eating or on the ground is left alone
-                        local state = zombie:getCurrentStateName()
+                        state = zombie:getCurrentStateName()
                         if state == "ZombieIdleState" or state == "WalkTowardState" or state == "PathFindState" then
                             -- the push only for one that stood still since the last pointing
                             -- (its own steps are measured, not the gap: the survivor moves too)
@@ -802,6 +834,7 @@ end
 -- A new game: no test and no chase carries over.
 function Chase.reset()
     Chase.test = nil
+    Chase.steerId = nil
     for s = 1, Chase.MAX do cZ[s], cId[s], cName[s] = nil, nil, nil end
     slotOf = {}
     total = 0

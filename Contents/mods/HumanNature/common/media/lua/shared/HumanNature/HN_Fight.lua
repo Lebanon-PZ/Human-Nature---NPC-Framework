@@ -346,6 +346,9 @@ function Fight.react(body, rec, st, now)
     return Fight.shove(body, rec, st, best) == true
 end
 
+-- (v0.2.24) For the Kite and Wall tests only: this zombie is hit but never knocked down.
+Fight.noKnock = nil
+
 local landWeapon -- (v0.2.10, further down)
 local landStomp  -- (v0.2.17, further down)
 
@@ -369,7 +372,7 @@ local function land(id, s, byClock)
     local zx, zy = z:getX(), z:getY()
     local fx, fy = z:getDotWithForwardDirection(zx + 1, zy), z:getDotWithForwardDirection(zx, zy + 1)
     local behind = Flee.inFront(body:getX() - zx, body:getY() - zy, fx, fy) == 0
-    local knock = Fight.roll() * 100 < Fight.knockChance(rec, st, behind)
+    local knock = Fight.roll() * 100 < Fight.knockChance(rec, st, behind) and z ~= Fight.noKnock
     body:setCriticalHit(knock)
     z:Hit(Fight.hands(), body, Fight.shoveDamage(rec), true, Fight.SHOVE_MOD)
     body:setCriticalHit(false)
@@ -674,7 +677,7 @@ landWeapon = function(id, s, byClock)
     local zx, zy = z:getX(), z:getY()
     local fx, fy = z:getDotWithForwardDirection(zx + 1, zy), z:getDotWithForwardDirection(zx, zy + 1)
     local behind = Flee.inFront(body:getX() - zx, body:getY() - zy, fx, fy) == 0
-    local crit = Fight.roll() * 100 < Fight.critChance(rec, st, h, behind)
+    local crit = Fight.roll() * 100 < Fight.critChance(rec, st, h, behind) and z ~= Fight.noKnock
     local dmg, base = Fight.weaponDamage(rec, st, h, behind)
     local del = math.sqrt(HN.dist2(body:getX(), body:getY(), zx, zy)) / item:getMaxRange() * 2
     if del < 0.3 then del = 1 end
@@ -1103,7 +1106,16 @@ function Fight.backSpot(body, st, zx, zy, now, skip)
                     if (ox ~= 0 or oy ~= 0) and stepOk(cell, s2, x2 + ox, y2 + oy, z) ~= nil then room = room + 1 end
                 end
             end
-            if room >= Fight.BACK_ROOM then return x + ux * Fight.BACK_STEP, y + uy * Fight.BACK_STEP, ways[w][3] end
+            if room >= Fight.BACK_ROOM then
+                -- (v0.2.24) the walk order goes a little past the second square. When that
+                -- is a third one and it is shut off, stop at the second: in Joe's Wall test
+                -- the spot lay inside a house, and the step back became a walk in by the
+                -- window.
+                local x3, y3 = math.floor(x + ux * Fight.BACK_STEP), math.floor(y + uy * Fight.BACK_STEP)
+                local r = Fight.BACK_STEP
+                if (x3 ~= x2 or y3 ~= y2) and stepOk(cell, s2, x3, y3, z) == nil then r = 2 end
+                return x + ux * r, y + uy * r, ways[w][3]
+            end
         end
     end
     return nil

@@ -380,6 +380,11 @@ local function makeZombie(x, y, z)
                 isMovingUsingPathFind = function() return s.path ~= nil end,
                 getIsCancelled = function() return false end,
                 isGoalNone = function() return s.tgt == nil end,
+                -- (v0.2.24) to an exact spot: only the goal is set
+                pathToLocationF = function(_, x, y, z)
+                    bump("pathToLocationF"); s.exact = { x, y, z }
+                    s.sound = { math.floor(x), math.floor(y), math.floor(z) }
+                end,
             })
         end,
         getEmitter = function() return H.java("CharacterSoundEmitter", {
@@ -4307,7 +4312,7 @@ end)();
     zw = zed(0, -1.5)
     pass(due(), T)
     C.update(T + 1000, bodies)
-    H.expect(st(zw).vars.bPathfind ~= true, "an idle zombie within 2 tiles is not pushed")
+    H.expect(count("pathToSound") == 0 and st(zw).exact ~= nil and st(zw).vars.bPathfind == true, "(v0.2.24) an idle zombie within 1.5 tiles goes right up to them")
 
     -- following: pointed at where the survivor is now, every 2 s
     fresh()
@@ -4579,13 +4584,14 @@ end)();
     z = zed(0, -1.2)
     pass(due(), T)
     C.update(T + 1000, bodies)
-    H.expect(count("pathToSound") == 1, "(pointed from 1.2 tiles)")
+    H.expect(st(z).exact ~= nil, "(sent right up to them from 1.2 tiles)")
+    st(z).vars.bPathfind = false
     st(z).y = 49.55; st(body).y = 62.5; sightBlocked = true
     C.update(T + 3000, bodies)
     sightBlocked = false
     st(z).state = "WalkTowardState" -- (v0.2.21: one standing idle that far off is always pushed)
     C.update(T + 5000, bodies)
-    H.expect(count("pathToSound") == 2 and st(z).sound[2] == 62 and st(z).vars.bPathfind ~= true,
+    H.expect(count("pathToSound") == 1 and st(z).sound[2] == 62 and st(z).vars.bPathfind ~= true,
         "a zombie that waited at the last spot and then sees them again is pointed plainly, not pushed")
 
     -- (v0.2.21, Joe: "zombies are walking, stopping, walking, stopping") pointed while in the route finder
@@ -4636,6 +4642,51 @@ end)();
     st(z).target = player
     C.update(T + 45000, bodies)
     H.expect(C.total() == 0, "it goes for a player: let go, as before")
+    -- (v0.2.24, Joe's Down test: no bite at someone 0.9 tiles away) the last step
+    local function last(d, state)
+        fresh()
+        z = zed(0, -d)
+        st(z).fwd = { 0, 1 }
+        C.seat(z, rec, T, 50.5, 50.5, 0)
+        st(z).state, st(z).vars.bPathfind, st(z).moving = state, false, false
+        calls.pathToLocationF, calls.pathToSound = 0, 0
+        C.update(T + 1000, bodies)
+        return st(z), count("pathToLocationF"), count("pathToSound")
+    end
+    local lz, n1, n2 = last(0.9, "ZombieIdleState")
+    H.expect(n1 == 1 and n2 == 0 and lz.exact[1] == 50.5 and lz.exact[2] == 50.5 and lz.vars.bPathfind == true and lz.moving == false, "standing 0.9 tiles off, just out of reach: walked right up to them, to the spot and not the tile")
+    lz, n1 = last(1.4, "PathFindState")
+    H.expect(n1 == 1 and lz.moving == true and lz.vars.bPathfind == true, "1.4 tiles off and walking: the same, its legs kept moving")
+    lz, n1, n2 = last(0.74, "ZombieIdleState")
+    H.expect(n1 == 0 and n2 == 0, "near enough to bite: left alone")
+    lz, n1, n2 = last(1.6, "ZombieIdleState")
+    H.expect(n1 == 0 and n2 == 1, "further off: sent to their tile, as before")
+    lz, n1, n2 = last(0.9, "ClimbOverFenceState")
+    H.expect(n1 == 0 and n2 == 0, "climbing: left alone")
+    -- out of its sight: it waits at the last spot, and is not sent to where they really are
+    fresh()
+    z = zed(0, -0.9)
+    C.seat(z, rec, T, 50.5, 50.5, 0)
+    st(z).fwd, sightBlocked = { 0, 1 }, true
+    calls.pathToLocationF, calls.pathToSound = 0, 0
+    C.update(T + 1000, bodies)
+    C.update(T + 3000, bodies)
+    H.expect(count("pathToLocationF") == 0 and count("pathToSound") == 0, "something between them: it stays at the last spot")
+    sightBlocked = false
+    -- held still for a test: let go, but not for the Down test
+    local realHolds = C.holds
+    C.holds = function() return true end
+    fresh()
+    z = zed(0, -0.9); st(z).fwd = { 0, -1 }
+    C.seat(z, rec, T, 50.5, 50.5, 0)
+    C.steerId = rec.id
+    calls.pathToLocationF = 0
+    C.update(T + 1000, bodies)
+    H.expect(C.total() == 1 and count("pathToLocationF") == 1, "the Down test: steered though they are held, whichever way it faces")
+    C.steerId = nil
+    C.update(T + 3000, bodies)
+    H.expect(C.total() == 0, "any other test that holds them: let go, as before")
+    C.holds = realHolds
     -- a whole chase on open ground, with the game's own switches between standing, walking
     -- straight and walking a route (actiongroups/zombie; PathFindState.exit and
     -- WalkTowardState.exit switch "moving" off)
@@ -17031,6 +17082,16 @@ local function section76()
     walls[edge] = true
     H.expect(wayNow() ~= "back", "a wall between the first and the second square behind: not straight back")
     walls[edge] = nil
+    -- (v0.2.24) standing in the far half of their tile, the order reaches a third square
+    sb.y = 11120.2
+    local ex, ey, ew = F.backSpot(body, stt, 11140.5, 11121.2, HN.now())
+    H.expect(ew == "back" and math.abs(ey - 11117.7) < 0.01, "(open: 2.5 tiles straight back, onto a third square)")
+    edge = key(11140, 11118, 0) .. ">" .. key(11140, 11117, 0)
+    walls[edge] = true
+    ex, ey, ew = F.backSpot(body, stt, 11140.5, 11121.2, HN.now())
+    H.expect(ew == "back" and math.floor(ey) == 11118, "a house wall behind the second square: they are sent to the second, not through it")
+    walls[edge] = nil
+    sb.y = 11120.5
     zb = zombieAt(-0.9); Fl.scan()
     H.expect(wayNow() ~= "back", "a zombie by the first square only: not straight back")
     fresh()
@@ -17206,6 +17267,37 @@ local function section76()
     H.expect(H.logged("KITE TEST PASS: " .. who .. " hit the zombie and gave ground facing it, and it never touched them %(blows landed: %d+; steps back: %d+, 0 of them to one side; back to the wall: false; facing it while stepping back: 100 of 100 at the worst"),
         "KITE TEST PASS: a blow, a step back facing it, never touched; with the numbers")
     H.expect(H.logged("KITE TEST: removed 1 test zombie"), "the test zombie is removed")
+    H.expect(F.noKnock == nil, "(the test over: zombies can be knocked down again)")
+    -- (v0.2.24) every roll a knock-down: not in this test, and it does not wear down
+    fresh()
+    stt = RT.walkState(rec.id)
+    H.clear()
+    local realRoll = F.roll
+    F.roll = function() return 0 end
+    F.react = function() return false end
+    RT.kiteTest(H.player)
+    zt = zombieList[#zombieList]; sz = st(zt)
+    H.expect(F.noKnock == zt, "Kite test: its zombie is the one that is not knocked down")
+    sz.x, sz.y, sz.health = 11140.5, 11121.5, 0.5
+    seconds(0.3)
+    H.expect(sz.health == RT.KITE_HEALTH, "... and it is kept in good health")
+    Fl.scan()
+    stt.stand, stt.fightRestAt = true, nil
+    react(body, rec, stt, HN.now())
+    sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNSwing2H = false; ticks(1)
+    H.expect(F.last.hit == true and F.last.crit == false and stt.floored == nil, "a blow that would have floored any other zombie: hit, still standing")
+    sz.x, sz.y = 11140.5, 11121.2
+    stt.fightRestAt = nil
+    F.shove(body, rec, stt, zt)
+    sb.vars.HNShoveHit = true; ticks(1); sb.vars.HNShove = false; ticks(1)
+    H.expect(F.last.hit == true and F.last.knock == false, "a shove: the same")
+    stt.stand = nil
+    stt.walled = true
+    seconds(0.6)
+    stt.walled = nil
+    seconds(RT.KITE_S + 1)
+    H.expect(H.logged("KITE TEST NOT RUN: " .. who .. " had something at their back every time"), "their back against something the whole time: NOT RUN, not a FAIL")
+    F.roll, F.react = realRoll, react
     -- wounded: a FAIL
     fresh()
     stt = RT.walkState(rec.id)
@@ -17372,6 +17464,7 @@ local function section77()
     end
     local hp0 = rec.hp
     press()
+    H.expect(HN.Chase.steerId == rec.id and HN.Chase.chasing(z) == rec.id, "Down test: the zombie is after them, and steered")
     H.expect(stt.down ~= nil and z ~= body and stt.down.order ~= nil, "Down test: they are knocked down, a zombie on them, with somewhere to run to")
     H.gameDown(sb, "fall"); ticks(4); H.gameDown(sb, "down"); ticks(4)
     Fl.scan()
@@ -17381,7 +17474,7 @@ local function section77()
     sb.x, sb.y = 11237.5, 11217.5 -- (away: the fake body does not walk by itself)
     seconds(RT.DOWN_RUN_S + 1)
     H.expect(H.logged("DOWN TEST PASS: the zombie went for " .. who .. " on the ground") and H.logged("bites tried on the ground: [1-9]"), "Down test PASS: bitten at on the ground, then up and away")
-    H.expect(rec.goalX == nil and HN.Body.paces[body] == 0 and rec.hp == hp0 and #zombieList == 1, "... and everything is put back")
+    H.expect(HN.Chase.steerId == nil and rec.goalX == nil and HN.Body.paces[body] == 0 and rec.hp == hp0 and #zombieList == 1, "... and everything is put back")
     press()
     sz.x = 11244.5
     H.gameDown(sb, "fall"); ticks(4); H.gameDown(sb, "down"); seconds(0.5)

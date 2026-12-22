@@ -2039,6 +2039,7 @@ local function biteEndTest(h, text)
     local n = removeZombies(h.made)
     more.bite = nil
     Fight.biteTest = nil
+    Chase.steerId = nil
     local rec = Store.get(h.id)
     if rec ~= nil then
         rec.hp, rec.hpAt, rec.inf = h.hp, h.hpAt, h.inf -- (as they were)
@@ -2273,7 +2274,13 @@ function RT.downTest(player)
     more.bite = { id = id, name = name, player = player, made = { z }, start = getTimestampMs(), seen = Fight.lastBite,
         tries = 0, lines = {}, hp = copyPlain(rec.hp), hpAt = rec.hpAt, inf = copyPlain(rec.inf), gx = gx, gy = gy }
     Fight.biteTest = id
-    HN.tryOnce("rt.downTarget", function() z:setTarget(body) end)
+    -- (v0.2.24) it comes after them as in play: they fall away from under it, and in
+    -- Joe's first run it was never sent the last tile
+    Chase.steerId = id
+    HN.tryOnce("rt.downTarget", function()
+        z:setTarget(body)
+        Chase.seat(z, rec, HN.now(), bx, by, bz)
+    end)
     Bump.fall(body, rec, st, "knockback", "is knocked down for the Down test")
     -- they get up running, as someone in flight does
     Body.setPace(body, 2)
@@ -2778,6 +2785,7 @@ RT.STAND_MOVED = 3
 local function standEnd(c, text)
     local n = removeZombies(c.made)
     more.stand = nil
+    Fight.noKnock = nil
     RT.say(c.player, text)
     if (c.wLooks or 0) > 0 then
         -- (v0.2.21) does it come on steadily? Counted while it is over 2 tiles off.
@@ -2849,6 +2857,10 @@ local function standStep()
         end
         local z = c.made[1]
         local alive = z ~= nil and not z:isDead() and z:getCurrentSquare() ~= nil
+        -- (v0.2.24, Joe: "the kite test isn't passing because we made everything else so
+        -- good") they knocked it down and stamped it dead before a step back was ever
+        -- needed. This one stays on its feet and does not wear down.
+        if alive then HN.tryOnce("rt.kiteHealth", function() z:setHealth(RT.KITE_HEALTH) end) end
         if st.backing ~= nil and alive and not st.swinging then
             local dot = body:getDotWithForwardDirection(z:getX(), z:getY())
             if c.face == nil or dot < c.face then c.face = dot end
@@ -2878,6 +2890,8 @@ local function standStep()
         elseif t >= RT.KITE_S then
             if (c.closest or 99) > Fight.STOMP_CLEAR then
                 standEnd(c, c.title .. " NOT RUN: the zombie never came close in " .. RT.KITE_S .. " s" .. detail .. ". Press again")
+            elseif c.kite == "kite" and steps == 0 and c.walled then
+                standEnd(c, "KITE TEST NOT RUN: " .. c.name .. " had something at their back every time" .. detail .. ". Stand them in more open ground")
             else
                 standEnd(c, c.title .. " FAIL: no answer in " .. RT.KITE_S .. " s" .. detail)
             end
@@ -3016,13 +3030,18 @@ local function standStart(player, crowd, kite)
                     z:setTarget(body)
                     Chase.seat(z, rec, now, bx, by, bz)
                     -- (the Kite and Wall tests: it must outlast the first blows, or there is nothing to step back from)
-                    if kite ~= nil then z:setHealth(RT.KITE_HEALTH) end
+                    -- (v0.2.24: and is never knocked down, see standStep)
+                    if kite ~= nil then
+                        z:setHealth(RT.KITE_HEALTH)
+                        Fight.noKnock = z
+                    end
                 end)
             end
         end
     end
     if #made < want then
         removeZombies(made)
+        Fight.noKnock = nil
         RT.say(player, nice .. " NOT RUN: no free ground " .. RT.STAND_DIST .. " tiles in front of " .. name .. " for " .. want ..
             " zombie(s). Turn them toward open ground first")
         return
