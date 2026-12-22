@@ -15,10 +15,21 @@
 -- IT MAKES THE CHOICE (v0.2.26, stage P3). For someone armed, Pressure.judge answers
 -- "do they stand their ground" in place of the count rule of v0.2.12 (which is still
 -- there, and used if this ever fails):
---  * Before it starts they size it up: every zombie after them within 8 tiles, against
---    what they can carry and Pressure.DARE more (their own "takes" moves it). Too many:
---    they leave by the ordinary rules, and never stand. Six shamblers, most people
---    will try (v0.2.27; four before); ten, nobody.
+--  * Before it starts they weigh it (v0.2.28, Joe: "there shouldn't be a max limit. it
+--    should be a balance of how much do i need to fight them to be safe and get my
+--    needs met"). There is no highest number of zombies.
+--      What it could cost: every zombie after them within 8 tiles, what is around them
+--      and how hurt they are, less what they can carry.
+--      What they need from it (Pressure.need): their own nerve (Pressure.DARE, x their
+--      "takes", less when shaken: a zombie that follows you is only gone when it is
+--      dead); and on top of that, few ways out or none; no outrunning them (hurt legs,
+--      out of breath, runners); water, food or a bed they are badly in need of, most
+--      when the zombies stand between; something they were picking up; people they
+--      trust beside them.
+--    More need than cost: they stand. Else they leave by the ordinary rules. In the
+--    open with nothing at stake most people try about six; dying of thirst with ten
+--    between them and the only sink, they go for it.
+--  * The more they need it, the further their lines move up: they hold on longer too.
 --  * Holding: they stand, whatever the count is by now. Pressure watches from here on.
 --  * Making distance: they turn and go, at a walk or a run by how close it is, until
 --    the nearest one after them is Pressure.GAP tiles off; then they turn, weapon up,
@@ -100,6 +111,9 @@
 --    8 tiles 4 or 5 more (is it after them, a crawler, on the floor, a sprinter). Then
 --    which way they face, the light where they stand, their weapon's reach and wear,
 --    and their health: 7 game calls at most.
+-- Pressure.need: at most every 2 s, only with zombies after them within 8 tiles: up to 40
+-- squares read (is it free, is the way there open) and plain math. A way out does not
+-- come and go faster than that.
 -- Pressure.judge rides the look Fight.stands already takes, once a second for someone
 -- armed with zombies after them: a few compares; the weighing above once more only in
 -- the seconds before they first stand.
@@ -171,8 +185,20 @@ Pressure.SHAKE_FADE = 2    -- a game hour
 Pressure.SHAKE_ROOM = 2    -- kept this far under the line back to holding
 Pressure.SHAKE_DARE = 0.08 -- zombies fewer they take on, for each point
 -- (v0.2.26) the choice (Pressure.judge)
-Pressure.DARE = 5          -- they take on this many zombies more than they can carry (x takes)
-                           -- (v0.2.27: 2.5 before; Joe: "4 seems low tbh". Six for most people)
+Pressure.DARE = 5          -- their nerve, in zombies: what they need no other reason for (x takes)
+-- (v0.2.28) reasons to fight, in zombies (Pressure.need)
+Pressure.NEED_MS = 2000    -- weighed again this often
+Pressure.WAYS = { [0] = 8, 4, 2 } -- by how many of the 8 ways out are open (3 or more: nothing)
+Pressure.WAY_TILES = 5     -- a way out is this many open squares in a row
+Pressure.WAY_COS = 0.7     -- a zombie within this of it (about 45 degrees) shuts it
+Pressure.STUCK = 2         -- each reason they could not outrun them
+Pressure.WANT = { 1, 2, 5, 10 } -- by moodle level of thirst, hunger, tiredness
+Pressure.WANT_OFF = 0.5    -- they are after it, but the zombies are not in the way
+Pressure.WANT_LATER = 0.25 -- they will need it soon, but are not after it now
+Pressure.WANT_THING = 1    -- something they were on their way to pick up
+Pressure.WANT_NEAR = 4     -- a zombie this near the place is in the way
+Pressure.WITH = 1.5        -- each person they trust close by
+Pressure.STAKE = 0.04      -- each point of these moves their lines up this share
 Pressure.GAP_IN = 4.5      -- a gap once made is held until one after them is this near
 Pressure.RISE = 6          -- a second, for each zombie over
 Pressure.FALL = 4          -- a second
@@ -311,10 +337,11 @@ end
 -- (nil: none within KNOWN_R), and whether they know of any live one at all.
 -- (v0.2.26) What else the same look shows is left in Pressure.seen: full = those after
 -- them within FAR, all counted as if close; close = within arm's reach; sides; behind.
-Pressure.seen = { full = 0, close = 0, sides = 0, behind = false }
+-- (v0.2.28) fast = one of them is a runner; n, x, y = where those after them stand.
+Pressure.seen = { full = 0, close = 0, sides = 0, behind = false, fast = false, n = 0, x = {}, y = {} }
 function Pressure.weigh(body, rec, st, now)
     local seen = Pressure.seen
-    seen.full, seen.close, seen.sides, seen.behind = 0, 0, 0, false
+    seen.full, seen.close, seen.sides, seen.behind, seen.fast, seen.n = 0, 0, 0, false, false, 0
     local n, zx, zy, zz, zo = Flee.zombies()
     if n == nil or n == 0 then return 0, 0, 0, nil, false end
     local close2, fx, fy = Pressure.CLOSE_R * Pressure.CLOSE_R, nil, nil
@@ -342,6 +369,9 @@ function Pressure.weigh(body, rec, st, now)
                         w = w + one * kind
                         if one ~= Pressure.W_UNAWARE and kind ~= Pressure.FLOORED then
                             seen.full = seen.full + kind
+                            if kind == Pressure.SPRINTER then seen.fast = true end
+                            seen.n = seen.n + 1
+                            seen.x[seen.n], seen.y[seen.n] = zx[i], zy[i]
                             if d2 <= close2 then seen.close = seen.close + 1 end
                             local dx, dy = zx[i] - x, zy[i] - y
                             if dx * dx >= dy * dy then
@@ -471,10 +501,110 @@ function Pressure.floor(rec)
     return math.max(0, math.min(v, down - Pressure.SHAKE_ROOM))
 end
 
--- (v0.2.26) How many zombies they will take on, sizing a fight up. The hook for traits.
-function Pressure.faces(rec, body)
-    if Fight.weapon(rec.id, body) == nil then return 0 end
-    return Pressure.carries(rec, body) + Pressure.DARE * Pressure.takes(rec) - Pressure.shaken(rec) * Pressure.SHAKE_DARE
+---------------------------------------------------------------------------
+-- How much they need this fight (v0.2.28, see the header)
+---------------------------------------------------------------------------
+
+-- How many of the 8 ways out are open: Pressure.WAY_TILES free squares in a row (a fence
+-- they can climb is open), and none of the zombies after them that way. Indoors there is
+-- always at least one, the way they came in. After Pressure.weigh.
+function Pressure.ways(body)
+    local here = body:getCurrentSquare()
+    if here == nil then return 8 end
+    local x, y, z = body:getX(), body:getY(), here:getZ()
+    local seen, cell, open = Pressure.seen, getCell(), 0
+    for dx = -1, 1 do
+        for dy = -1, 1 do
+            if dx ~= 0 or dy ~= 0 then
+                local len = math.sqrt(dx * dx + dy * dy)
+                local ok = true
+                for i = 1, seen.n do
+                    local zx, zy = seen.x[i] - x, seen.y[i] - y
+                    if (zx * dx + zy * dy) / len > Pressure.WAY_COS * math.sqrt(zx * zx + zy * zy) then ok = false end
+                end
+                local from = here
+                for i = 1, ok and Pressure.WAY_TILES or 0 do
+                    local sq = cell:getGridSquare(here:getX() + dx * i, here:getY() + dy * i, z)
+                    if sq == nil or not sq:isFree(false) or (from:isBlockedTo(sq) and not from:isHoppableTo(sq)) then
+                        ok = false
+                        break
+                    end
+                    from = sq
+                end
+                if ok then open = open + 1 end
+            end
+        end
+    end
+    if open == 0 and here:getRoom() ~= nil then open = 1 end
+    return open
+end
+
+-- Do the zombies after them stand in the way of this place? Plain math.
+function Pressure.inTheWay(body, tx, ty)
+    local seen, x, y = Pressure.seen, body:getX(), body:getY()
+    local gx, gy = tx + 0.5 - x, ty + 0.5 - y
+    local g = math.sqrt(gx * gx + gy * gy)
+    for i = 1, seen.n do
+        local zx, zy = seen.x[i] - x, seen.y[i] - y
+        local d = math.sqrt(zx * zx + zy * zy)
+        if HN.dist2(seen.x[i], seen.y[i], tx + 0.5, ty + 0.5) <= Pressure.WANT_NEAR * Pressure.WANT_NEAR then return true end
+        if d <= g and zx * gx + zy * gy >= Pressure.WAY_COS * d * g then return true end
+    end
+    return false
+end
+
+-- The reasons beyond their own nerve. Returns the sum; the names go in st.prFor. The
+-- hook for traits (kindness: people; ambition: the thing; caution: less of all).
+function Pressure.reasons(body, rec, st, now)
+    local why, n = st.prFor, 0
+    if why == nil then why = {} st.prFor = why end
+    for i = #why, 1, -1 do why[i] = nil end
+    local function on(amount, word)
+        n = n + amount
+        why[#why + 1] = word
+    end
+    st.prWays = Pressure.ways(body)
+    if Pressure.WAYS[st.prWays] ~= nil then
+        on(Pressure.WAYS[st.prWays], st.prWays == 0 and "no way out" or ("only " .. st.prWays .. (st.prWays == 1 and " way out" or " ways out")))
+    end
+    local _, legs = Pressure.limbs(rec)
+    if legs > 0 then on(Pressure.STUCK, "hurt legs, no running") end
+    if (st.breathLv or 0) >= 3 then on(Pressure.STUCK, "too winded to run") end
+    if Pressure.seen.fast then on(Pressure.STUCK, "they are faster") end
+    for i = 1, #Pressure.WANTS do
+        local w = Pressure.WANTS[i]
+        local pts = Pressure.WANT[Needs.level(rec, w.need)]
+        if pts ~= nil then
+            local g = st.goal
+            if g == nil or g.goal == nil or g.goal.need ~= w.need then
+                on(pts * Pressure.WANT_LATER, w.word .. " soon")
+            elseif g.tx ~= nil and Pressure.inTheWay(body, g.tx, g.ty) then
+                on(pts, w.word .. " beyond them")
+            else
+                on(pts * Pressure.WANT_OFF, w.word)
+            end
+        end
+    end
+    if st.fetch ~= nil then on(Pressure.WANT_THING, "a thing they want") end
+    local _, with = Pressure.company(rec, st, body, now)
+    if with > 0 then on(Pressure.WITH * with, "not alone") end
+    return n
+end
+Pressure.WANTS = { { need = "thirst", word = "water" }, { need = "hunger", word = "food" }, { need = "fatigue", word = "a place to sleep" } }
+
+-- How much they need this fight, in zombies. Weighed at most every Pressure.NEED_MS.
+function Pressure.need(body, rec, st, now)
+    if st.prNeed ~= nil and now - st.prNeedAt < Pressure.NEED_MS then return st.prNeed end
+    local more = Pressure.reasons(body, rec, st, now)
+    st.prNeedAt, st.prStake = now, 1 + more * Pressure.STAKE
+    st.prNeed = Pressure.DARE * Pressure.takes(rec) - Pressure.shaken(rec) * Pressure.SHAKE_DARE + more
+    return st.prNeed
+end
+
+-- What this fight could cost them, in zombies more than they can carry. After
+-- Pressure.weigh; every zombie after them counted as if it were close already.
+function Pressure.cost(body, rec, st, now)
+    return Pressure.seen.full + Pressure.hurt(rec) + Pressure.around(body, rec, st, now) - Pressure.carries(rec, body)
 end
 
 -- Who stands with them (v0.2.26): slower for each person they trust close by, where they
@@ -485,25 +615,25 @@ local function addFriend(x, y)
     if HN.dist2(fromX, fromY, x, y) <= Pressure.FRIEND_R * Pressure.FRIEND_R then friends = friends + 1 end
 end
 function Pressure.company(rec, st, body, now)
-    if body == nil then return 1 end
+    if body == nil then return 1, 0 end
     friends, fromX, fromY = 0, body:getX(), body:getY()
     if Flee.trustPlayer[rec.id] and st.seesPlayer and st.seenX ~= nil then addFriend(st.seenX, st.seenY) end
     if Flee.alliesHook ~= nil then HN.tryOnce("pressure.allies", Flee.alliesHook, rec, st, now, addFriend) end
-    return math.max(1 - friends * Pressure.FRIEND, Pressure.FRIEND_MIN)
+    return math.max(1 - friends * Pressure.FRIEND, Pressure.FRIEND_MIN), friends
 end
 
 -- (v0.2.26) Hurt arms (a weaker swing) and hurt legs (no getting away): 0, 1 or 2.
 -- Parts 1 to 6 are the hands and arms, 12 to 17 the legs and feet (HN_Health).
 function Pressure.limbs(rec)
     local hp, arms, legs = rec.hp, 0, 0
-    if hp == nil then return 0 end
+    if hp == nil then return 0, 0 end
     for i = 1, Health.N do
         local p = hp[i]
         if p ~= nil and (p.h or 100) < Pressure.LIMB_AT then
             if i <= 6 then arms = 1 elseif i >= 12 then legs = 1 end
         end
     end
-    return arms + legs
+    return arms + legs, legs
 end
 
 -- How much faster it builds for them now.
@@ -512,7 +642,7 @@ function Pressure.speed(rec, st, body, now)
     local half = Needs.level(rec, "hunger") + Needs.level(rec, "thirst")
     local company = Pressure.company(rec, st, body, now)
     local k = Pressure.speedOf(Panic.level(st), moods, half, company)
-    k = k * (1 + Pressure.limbs(rec) * Pressure.LIMB) * (1 - math.min(st.panicMonths or 0, Pressure.MONTHS_MAX) * Pressure.MONTH)
+    k = k * (1 + (Pressure.limbs(rec)) * Pressure.LIMB) * (1 - math.min(st.panicMonths or 0, Pressure.MONTHS_MAX) * Pressure.MONTH)
     if st.prDark and company >= 1 then k = k * Pressure.NIGHT_ALONE end
     if k > Pressure.SPEED_TOP then k = Pressure.SPEED_TOP end
     return k
@@ -527,6 +657,7 @@ function Pressure.reset(st)
     st.prW, st.prC, st.prK, st.prRate, st.prAfter, st.prKnown = nil, nil, nil, nil, nil, nil
     st.prWhy, st.prDark, st.prGap, st.gapping, st.loudAt = nil, nil, nil, nil, nil
     st.prPeak, st.prPeakBroke = nil, nil
+    st.prNeed, st.prNeedAt, st.prStake, st.prFor, st.prWays, st.prCost = nil, nil, nil, nil, nil, nil
 end
 
 function Pressure.value(st) return st.pr or 0 end
@@ -538,12 +669,13 @@ local function setBand(rec, st, now)
     local band = st.prBand or 0
     local held = Pressure.HOLD_MS
     if st.prBandAt ~= nil then held = now - st.prBandAt end
-    local nb = Pressure.bandFor(st.pr or 0, band, Pressure.takes(rec), held, st.prAfter or 0, not st.fleeing, st.prBroke == true)
+    local takes = Pressure.takes(rec) * (st.prStake or 1) -- (v0.2.28: they hold on longer for what they need)
+    local nb = Pressure.bandFor(st.pr or 0, band, takes, held, st.prAfter or 0, not st.fleeing, st.prBroke == true)
     if nb == band then return end
     st.prBand, st.prBandAt = nb, now
     if nb == 2 then st.prBroke, st.prPeakBroke = true, true elseif nb == 0 then st.prBroke = nil end
     if Pressure.quiet then return end
-    local up1, up2 = Pressure.lines(Pressure.takes(rec))
+    local up1, up2 = Pressure.lines(takes)
     local name = Store.fullName(rec)
     if nb > band then
         local line = up1
@@ -562,7 +694,7 @@ function Pressure.update(body, rec, st, now)
         if st.prPeak ~= nil then settle(rec, st) end -- (v0.2.27) the fight is over
         local last = Flee.newestSpot(st, now)
         if last == 0 or now - last > Flee.MEMORY_MS then
-            st.prAt = nil
+            st.prAt, st.prNeed, st.prStake = nil, nil, nil
             return
         end
     end
@@ -576,6 +708,7 @@ function Pressure.update(body, rec, st, now)
         w = w + Pressure.hurt(rec) + Pressure.around(body, rec, st, now)
         carry = Pressure.carries(rec, body)
         if w > carry then speed = Pressure.speed(rec, st, body, now) end
+        if after > 0 then Pressure.need(body, rec, st, now) end
     elseif st.prWhy ~= nil then
         for i = #st.prWhy, 1, -1 do st.prWhy[i] = nil end
     end
@@ -624,12 +757,19 @@ end
 -- The choice (v0.2.26, stage P3): see the header
 ---------------------------------------------------------------------------
 
+-- "needs it 9 (only 1 way out, water beyond them) against a cost of 4.5"
+function Pressure.worthText(st)
+    local t = "needs it " .. HN.round((st.prNeed or 0) * 10) / 10
+    if st.prFor ~= nil and #st.prFor > 0 then t = t .. " (" .. table.concat(st.prFor, ", ") .. ")" end
+    return t .. " against a cost of " .. HN.round((st.prCost or 0) * 10) / 10
+end
+
 -- Do they stand their ground? after = zombies after them within 8 tiles, aft2 = squared
--- distance to the nearest of those (nil: none). Returns true or false; how many they
--- will take on; why not; and, while making distance, how far off to get.
+-- distance to the nearest of those (nil: none). Returns true or false; how many it
+-- would be worth to them; why not; and, while making distance, how far off to get.
 function Pressure.judge(body, rec, st, now, after, aft2)
-    local faces = Pressure.faces(rec, body)
-    local many = math.floor(faces)
+    -- (how many plain zombies it would be worth, for the console and the tests)
+    local many = math.floor(Pressure.carries(rec, body) + (st.prNeed or Pressure.DARE * Pressure.takes(rec)))
     if after == 0 then return false, many, "none of them is after them" end
     local band = st.prBand or 0
     if band == 2 or st.prBroke then
@@ -644,8 +784,12 @@ function Pressure.judge(body, rec, st, now, after, aft2)
     end
     st.prGap = nil
     if st.stand then return true, many end
+    -- (v0.2.28) is it worth it to them?
     Pressure.weigh(body, rec, st, now)
-    if Pressure.seen.full > faces then return false, many, after .. " coming are more than they will take on" end
+    local need, cost = Pressure.need(body, rec, st, now), Pressure.cost(body, rec, st, now)
+    st.prCost = cost
+    many = math.floor(Pressure.carries(rec, body) + need)
+    if cost > need then return false, many, "not worth it: " .. Pressure.worthText(st) end
     return true, many
 end
 Fight.judge = Pressure.judge

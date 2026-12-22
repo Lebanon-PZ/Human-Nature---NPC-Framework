@@ -4490,3 +4490,26 @@ local v = s.v - (Flee.worldMinutes() - s.at) / 60 * Pressure.SHAKE_FADE * Pressu
 **What to watch for.** Pressure is not allowed to fall under how shaken they are. But to go back to holding, it has to fall under 30. If being shaken could reach 30, they would be stuck, backing away forever. So it is always kept a little under that line. When you add a "never less than", check what is waiting for it to get lower.
 
 **Try it.** `Pressure.SHAKE_FADE = 2` is points per game hour. At 1 they stay shaken twice as long.
+
+## 173. Don't set a limit, weigh it (v0.2.28)
+
+**What we changed.** Survivors used to take on "about six" zombies. You said there should be no maximum, only a balance: how much do I need this fight, to be safe and get what I need? So the number is gone.
+
+**The idea: compare two sums instead of checking against a number.**
+
+```lua
+local need, cost = Pressure.need(body, rec, st, now), Pressure.cost(body, rec, st, now)
+if cost > need then return false, many, "not worth it: " .. Pressure.worthText(st) end
+return true, many
+```
+
+**Why it works.** A limit is an answer someone wrote down in advance. Two sums give a different answer in every situation. Twelve zombies in an open field, nothing at stake: need 5, cost 10.5, they leave. The same twelve, dying of thirst, with the water behind them: need 15, cost 10.5, they fight. Nobody wrote a rule about twelve zombies and thirst.
+
+It only works if both sums count the same thing. Here everything is measured "in zombies": a wall behind you is worth half a zombie, dying of thirst is worth ten.
+
+**What went wrong.** Three things.
+- One survivor ran so fast that between two looks he went from 5 tiles away to 11. The code only looked 8 tiles out, saw nobody, and forgot he was making distance.
+- I replaced a block of text by looking for a word that also appears in the notes at the top of the file, and the file came out doubled. The syntax check caught it.
+- One function used a `local` that is written further down in the file. Lua reads from top to bottom, so up there it did not exist yet.
+
+**Try it.** Make a survivor very thirsty, put a few zombies by the sink, and read "needs it ... against a cost of ..." in console.txt.

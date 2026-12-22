@@ -72,6 +72,7 @@ function roomObj(r)
     return roomObjs[r]
 end
 
+hoppable = {}    -- a low fence on the edge between two squares (one way each)
 squareGone = {}  -- squares the game has not loaded: getGridSquare gives nil
 squareLight = 1 -- light on every fake square (0 dark .. 1 lit)
 squareObjs = {}  -- (v0.1.106) square key -> list of objects on it
@@ -130,7 +131,7 @@ local function square(x, y, z)
         isInARoom = function() bump("isInARoom"); return rooms[k] ~= nil end, -- (v0.1.69: panic)
         getRoomSize = function() return roomSize or 100 end,
         isSolidTrans = function() return false end,
-        isHoppableTo = function() return false end,
+        isHoppableTo = function(_, other) return hoppable[k .. ">" .. key(other:getX(), other:getY(), other:getZ())] == true end,
         -- (v0.1.106: goals) the things on a square: sinks, cupboards (squareObjs[k])
         getObjects = function()
             local list = squareObjs[k] or {}
@@ -15694,6 +15695,7 @@ local function section73()
     C.look = function() return nil end
     HN.Bump.fall = function() end -- (the body never moves in this little world: see section 70)
     P.around = function() return 0 end -- (v0.2.26: what is around them has its own section, 79)
+    P.need = function() return 5 end -- (v0.2.28: and so has how much they need it)
     local function near(a, b) return math.abs(a - b) < 1e-6 end
     local rec = { id = HN.Store.newId() }
     HN.Look.newLook(rec); HN.Look.newName(rec)
@@ -17644,6 +17646,31 @@ local function section78()
     RT.standTest(H.player)
     H.expect(H.logged("Stand test NOT RUN: no open ground"), "a fence all round them: not run either")
     for x = -1, 1 do for y = -1, 1 do walls[key(11340, 11320, 0) .. ">" .. key(11340 + x, 11320 + y, 0)] = nil end end
+    -- (v0.2.28) room for the whole crowd, not only for the first
+    clean()
+    solids[key(11342, 11325, 0)] = true -- (where the last of the front row would go, facing south)
+    RT.crowdTest(H.player)
+    H.expect(#zombieList == 11 and sb.fwd[2] < 0.99, "Crowd test, one square taken in front: turned another way, where all ten fit")
+    stop(); clean()
+    for x = -8, 8 do for y = -8, 8 do if x * x + y * y > 30 then solids[key(11340 + x, 11320 + y, 0)] = true end end end
+    RT.crowdTest(H.player)
+    H.expect(H.logged("Crowd test NOT RUN: no open ground for 5 tiles any way from .* with room for 10 zombies") and #zombieList == 1, "room for a few only: not run, and no zombie is made")
+    for x = -8, 8 do for y = -8, 8 do solids[key(11340 + x, 11320 + y, 0)] = nil end end
+    -- a pause does not use up a test's time
+    clean()
+    RT.standTest(H.player)
+    seconds(1)
+    nowMs = nowMs + 60000
+    seconds(1)
+    H.expect(not H.logged("STAND TEST [PFN]"), "the game paused for a minute: the test goes on")
+    seconds(RT.STAND_S)
+    H.expect(H.logged("STAND TEST NOT RUN"), "... and ends in its own time")
+    clean()
+    RT.standTest(H.player)
+    H.expect((Fl.zombies()) == 1, "the test's zombie is in the shared list at once, to be seen at the first look")
+    seconds(RT.STAND_S + 1)
+    H.expect(H.logged("STAND TEST NOT RUN"), "the next test, after a pause: its own time again")
+    stop(); clean()
     -- bodies let go of
     sb.aiming = true
     HN.Body.setPace(body, 2)
@@ -17903,6 +17930,138 @@ local function section79()
     for i = 1, 8 do zombieAt(-4 + i, 6) end
     H.expect(Fl.leaveHook(body, rec, stt, HN.now(), 7, true) == F.STAND_RADIUS and stt.stand == true, "nine by now, but they are already in it: pressure decides from here, not the count")
 
+    -- how much they need it (v0.2.28, Joe: "there shouldn't be a max limit. it should be a
+    -- balance of how much do i need to fight them to be safe and get my needs met")
+    local lvs = {}
+    local needLevel = HN.Needs.level
+    HN.Needs.level = function(r, kind) return lvs[kind] or 0 end
+    local function needs()
+        stt.prNeed = nil
+        P.weigh(body, rec, stt, now)
+        return P.need(body, rec, stt, now), table.concat(stt.prFor, "|")
+    end
+    fresh()
+    zombieAt(0, 5)
+    local n, forWhat = needs()
+    H.expect(near(n, 5) and forWhat == "" and stt.prWays == 5 and near(stt.prStake, 1), "open ground, nothing at stake: only their own nerve (" .. tostring(stt.prWays) .. " ways out)")
+    zombieAt(5, 0); zombieAt(-5, 0)
+    n, forWhat = needs()
+    H.expect(near(n, 9) and forWhat == "only 1 way out" and near(stt.prStake, 1.16), "zombies on three sides: one way out, and more reason to fight")
+    zombieAt(0, -5)
+    n, forWhat = needs()
+    H.expect(near(n, 13) and forWhat == "no way out", "all round: no way out")
+    fresh()
+    zombieAt(0, 5)
+    for x = -3, 3 do solids[key(11440 + x, 11417, 0)] = true end
+    n, forWhat = needs()
+    H.expect(stt.prWays == 2 and near(n, 7) and forWhat == "only 2 ways out", "a wall three tiles behind: two ways out")
+    solids[key(11443, 11420, 0)], solids[key(11437, 11420, 0)] = true, true
+    H.expect(near(needs(), 13), "a corner: none")
+    solids[key(11443, 11420, 0)] = nil
+    walls[key(11441, 11420, 0) .. ">" .. key(11442, 11420, 0)] = true
+    H.expect(near(needs(), 13), "a wall in the way of one: still none")
+    hoppable[key(11441, 11420, 0) .. ">" .. key(11442, 11420, 0)] = true
+    H.expect(near(needs(), 9), "a fence there instead, that they can climb: one way out")
+    walls[key(11441, 11420, 0) .. ">" .. key(11442, 11420, 0)], hoppable[key(11441, 11420, 0) .. ">" .. key(11442, 11420, 0)] = nil, nil
+    solids[key(11443, 11420, 0)] = true
+    rooms[key(11440, 11420, 0)] = "den"
+    n, forWhat = needs()
+    H.expect(near(n, 9), "indoors there is always the way they came in")
+    rooms[key(11440, 11420, 0)] = nil
+    for x = -3, 3 do solids[key(11440 + x, 11417, 0)] = nil end
+    solids[key(11443, 11420, 0)], solids[key(11437, 11420, 0)] = nil, nil
+    -- no outrunning them
+    fresh()
+    local _, zr = zombieAt(0, 5)
+    zr.speedType = 1
+    n, forWhat = needs()
+    H.expect(near(n, 7) and forWhat == "they are faster", "a runner: no use in running")
+    zr.speedType = nil
+    stt.breathLv, rec.hp = 3, { [13] = { h = 20 } }
+    n, forWhat = needs()
+    H.expect(near(n, 9) and forWhat == "hurt legs, no running|too winded to run", "hurt legs, out of breath: two each")
+    stt.breathLv, rec.hp = 0, { [3] = { h = 20 } }
+    H.expect(near(needs(), 5), "(a hurt arm does not stop them running)")
+    rec.hp = nil
+    -- what they need
+    lvs.thirst = 4
+    n, forWhat = needs()
+    H.expect(near(n, 7.5) and forWhat == "water soon", "dying of thirst, but not on the way to any: a quarter of it")
+    stt.goal = { name = "drink", goal = { need = "thirst" }, tx = 11440, ty = 11440, tz = 0 }
+    n, forWhat = needs()
+    H.expect(near(n, 15) and forWhat == "water beyond them", "water, and they stand in the way: all of it")
+    stt.goal.ty = 11400
+    n, forWhat = needs()
+    H.expect(near(n, 10) and forWhat == "water", "the water is the other way: half")
+    stt.goal.ty = 11421
+    zr.y = 11427.5; Fl.scan()
+    n, forWhat = needs()
+    H.expect(forWhat == "water", "a zombie well past the water is not in the way of it")
+    stt.goal.tx, stt.goal.ty = 11443, 11424
+    zr.x, zr.y = 11441.5, 11427.0; Fl.scan()
+    n, forWhat = needs()
+    H.expect(forWhat == "water beyond them", "one standing right by it is in the way as well")
+    zr.x, zr.y = 11440.5, 11425.5; Fl.scan()
+    stt.goal.tx, stt.goal.ty = nil, nil
+    lvs.thirst = 1
+    H.expect(near(needs(), 5.5), "still looking for where, and only a little thirsty: a half")
+    stt.goal, lvs.thirst = nil, 0
+    lvs.hunger, lvs.fatigue = 3, 2
+    n, forWhat = needs()
+    H.expect(near(n, 5 + 1.25 + 0.5) and forWhat == "food soon|a place to sleep soon", "hunger and tiredness count the same way, together")
+    lvs = {}
+    stt.fetch = { x = 1, y = 1 }
+    Fl.alliesHook = function(r, s, t, add) add(11441, 11420, 0, "a"); add(11441, 11421, 0, "b") end
+    n, forWhat = needs()
+    H.expect(near(n, 9) and forWhat == "a thing they want|not alone", "a thing they were going for; two people they trust beside them")
+    stt.fetch, Fl.alliesHook = nil, nil
+    -- weighed now and then, not every second
+    stt.prNeed, stt.prNeedAt = 42, now
+    H.expect(P.need(body, rec, stt, now + 1999) == 42 and P.need(body, rec, stt, now + 2000) == 5, "weighed again after two seconds")
+    -- the balance: no highest number
+    fresh()
+    for i = 1, 12 do zombieAt(-3 + i * 0.5, 5) end
+    H.clear()
+    H.expect(Fl.leaveHook(body, rec, stt, HN.now(), 7, true) == nil and stt.stand == nil, "twelve coming, open ground, nothing at stake: they leave")
+    H.expect(select(4, F.stands(body, rec, stt, HN.now())) == "not worth it: needs it 5 against a cost of 10.5", "and it can say why")
+    lvs.thirst = 4
+    stt.prNeed = nil
+    stt.goal = { name = "drink", goal = { need = "thirst" }, tx = 11440, ty = 11440, tz = 0 }
+    H.expect(Fl.leaveHook(body, rec, stt, HN.now(), 7, true) == F.STAND_RADIUS and stt.stand == true
+        and H.logged(who .. " stands their ground, .* %(12 zombie%(s%) coming; needs it 15 %(water beyond them%) against a cost of 10.5%)"),
+        "the same twelve, dying of thirst with the water behind them: they fight")
+    -- ... and hold on longer
+    H.expect(near(stt.prStake, 1.4), "(ten more reason)")
+    stt.pr, stt.prBand = 45, 0
+    P.add(rec, stt, "beatenOff", HN.now())
+    H.expect(stt.pr == 50 and stt.prBand == 0, "50: past the line they would have back off at, but not with this at stake")
+    P.add(rec, stt, "beatenOff", HN.now()); P.add(rec, stt, "beatenOff", HN.now())
+    H.expect(stt.pr == 60 and stt.prBand == 1, "at 56 even so")
+    -- danger is on the other side of the scale
+    fresh()
+    lvs = {}
+    for i = 1, 6 do zombieAt(-2.5 + i, 5) end
+    stt.walled = true
+    rec.hp = { [9] = { bi = { at = math.floor(Hl.now()) - 5, t = 50 } } }
+    H.expect(Fl.leaveHook(body, rec, stt, HN.now(), 7, true) == nil and stt.stand == nil and near(stt.prCost, 6), "six, freshly bitten and against a wall: no longer worth it")
+    -- the fight over: weighed afresh next time
+    fresh()
+    zombieAt(0, 5)
+    Fl.remember(stt, now, 11440.5, 11425.5)
+    P.update(body, rec, stt, now)
+    H.expect(stt.prNeed == 5, "(weighed while something is after them)")
+    for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+    Fl.scan(); stt.pr = 0
+    P.update(body, rec, stt, now + 1000)
+    H.expect(stt.prNeed == 5 and stt.prNeedAt == now, "(no pressure, but it is fresh in their mind: kept, not weighed again)")
+    P.update(body, rec, stt, now + 30000)
+    H.expect(stt.prNeed == nil and stt.prStake == nil, "the fight long over: put away")
+    HN.Needs.level = needLevel
+    fresh()
+    zombieAt(0, 5)
+    Fl.leaveHook(body, rec, stt, HN.now(), 7, true)
+    for i = 1, 8 do zombieAt(-4 + i, 6) end
+
     -- making distance
     stt.pr, stt.prBand, stt.prBandAt = 50, 1, HN.now()
     H.clear()
@@ -17932,8 +18091,22 @@ local function section79()
     rec.goalX = 11440
     r = Fl.leaveHook(body, rec, stt, HN.now(), 5, false)
     H.expect(stt.stand == true and rec.goalX == nil, "it has eased off on the way: they stop and hold")
+    -- (v0.2.28, Joe's Gap test: "went, and never stopped to face them") so fast that no zombie is within 8 any more
+    stt.stand, stt.gapping, stt.fleeing = nil, true, true
+    stt.pr, stt.prBand = 45, 1
+    rec.goalX = 11440
+    sb.y = 11409.5
+    r = Fl.leaveHook(body, rec, stt, HN.now(), 5, false)
+    H.expect(r == F.STAND_RADIUS and stt.stand == true and rec.goalX == nil and stt.fleeing == false, "sixteen tiles clear in one go: they still stop and turn")
+    H.expect(Fl.leaveHook(body, rec, stt, HN.now(), 5, false) == F.STAND_RADIUS and stt.stand == true, "... and hold the gap, watching them come")
+    sb.y = 11400
+    H.expect(Fl.leaveHook(body, rec, stt, HN.now(), 5, false) == nil, "more than 20: out of the fight")
+    stt.prGap, stt.gapping = nil, nil
+    sb.y = 11409.5
+    H.expect(select(2, F.stands(body, rec, stt, HN.now())) == 0, "(making no distance, only the ones within 8 tiles count, as before)")
+    sb.y = 11421.2
     -- broken
-    stt.pr, stt.prBand, stt.prBroke, stt.gapping = 80, 2, true, true
+    stt.pr, stt.prBand, stt.prBroke, stt.gapping, stt.stand = 80, 2, true, true, true
     H.clear()
     r = Fl.leaveHook(body, rec, stt, HN.now(), 5, false)
     H.expect(r == nil and stt.stand == nil and stt.gapping == nil and H.logged("gives ground: it is too much for them %(pressure 80%)"), "broken: they leave, by the ordinary rules")
@@ -18010,7 +18183,8 @@ local function section79()
     H.expect(stt.pr == 25 and stt.prBand == 0 and string.find(P.whyText(stt), "still shaken", 1, true) ~= nil, "the next fight starts at 25, not 0")
     P.update(body, rec, stt, seenNow + 5000)
     H.expect(stt.pr == 25, "and does not ease off under that while one is near")
-    H.expect(near(P.faces(rec, body), 4.5), "they take on two zombies fewer")
+    stt.prNeed = nil
+    H.expect(near(P.need(body, rec, stt, seenNow), 3), "they need more of a reason: two zombies' worth")
     rec.pr.t = 0
     H.expect(near(P.floor(rec), 19), "someone with low lines: kept under the one back to holding, or they would never settle")
     rec.pr.t = 50
@@ -18040,6 +18214,24 @@ local function section79()
     H.expect(rec.shk ~= nil and rec.shk.v == 23.5, "and it leaves them shaken when it is over")
     rec.shk = nil
 
+    -- the Crowd test and someone with good reason (v0.2.28)
+    fresh()
+    RT.crowdTest(H.player)
+    stt = RT.walkState(rec.id)
+    H.clear()
+    local realNeed2 = P.need
+    P.need = function() return 13 end
+    stt.stand, stt.prNeed, stt.prCost, stt.prFor = true, 13, 8.5, { "no way out" }
+    Fl.remember(stt, HN.now() + 5000, 11440.5, 11425.5)
+    seconds(RT.CROWD_S + 1)
+    H.expect(H.logged("CROWD TEST NOT RUN: " .. who .. " has reason to fight 10: needs it 13 %(no way out%) against a cost of 8%.5"), "Crowd test: they stand, and have a reason: not a FAIL")
+    P.need = realNeed2
+    fresh()
+    RT.crowdTest(H.player)
+    stt = RT.walkState(rec.id)
+    stt.stand, stt.prNeed, stt.prCost, stt.prFor = true, 5, 8.5, {}
+    seconds(RT.CROWD_S + 1)
+    H.expect(H.logged("CROWD TEST FAIL: " .. who), "they stand for nothing: a FAIL")
     -- the Gap test
     local function press()
         fresh()

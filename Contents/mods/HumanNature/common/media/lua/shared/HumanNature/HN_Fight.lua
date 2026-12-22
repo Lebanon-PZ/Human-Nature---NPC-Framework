@@ -1225,6 +1225,7 @@ end
 -- plain math over the shared zombie scan, a memory check for each within 8 tiles, and
 -- one or two game calls for each of those (is it after them), and one call to turn.
 Fight.STAND_R = 8          -- zombies they know of this near are counted
+Fight.GAP_LOOK_R = 20      -- (v0.2.28) ... and this near while they make distance
 Fight.STAND_MAX = 2        -- armed, they face this many
 Fight.STAND_RADIUS = 0.01  -- while standing their ground, a zombie must be this near for them to leave
 Fight.BITE_FRESH_MIN = 60  -- a bite this new (game minutes) and they don't stand
@@ -1270,7 +1271,12 @@ function Fight.stands(body, rec, st, now)
     local n, zx, zy, zz, zo = Flee.zombies()
     if n == nil or n == 0 then return false end
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
-    local r2 = Fight.STAND_R * Fight.STAND_R
+    -- (v0.2.28) making distance, or holding a gap they made: they look further. In Joe's
+    -- first Gap test she ran from 5 tiles to past 8 between two looks, nobody was "within
+    -- 8 tiles" any more, and she kept running as if she had given up.
+    local r = Fight.STAND_R
+    if st.gapping or st.prGap then r = Fight.GAP_LOOK_R end
+    local r2 = r * r
     local known, after, bestD, bx, by = 0, 0, nil, nil, nil
     local aft2 = nil
     for i = 1, n do
@@ -1319,7 +1325,8 @@ Flee.leaveHook = function(body, rec, st, now, radius, standing)
         end
         if not st.stand then
             st.stand = true
-            HN.log(Store.fullName(rec) .. " stands their ground, " .. Fight.weapon(rec.id).name .. " in hand (" .. known .. " zombie(s) coming)")
+            HN.log(Store.fullName(rec) .. " stands their ground, " .. Fight.weapon(rec.id).name .. " in hand (" .. known .. " zombie(s) coming" ..
+                (st.prCost ~= nil and HN.Pressure ~= nil and ("; " .. HN.Pressure.worthText(st)) or "") .. ")")
         end
         -- (v0.2.22) they ran, and have stopped to fight: the flight is over
         if st.fleeing and rec.goalX == nil and st.shelter == nil and st.down == nil then Flee.standDown(body, st, now) end

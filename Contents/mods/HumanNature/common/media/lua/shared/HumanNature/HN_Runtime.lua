@@ -2784,7 +2784,7 @@ end
 RT.STAND_DIST = 5
 RT.STAND_S = 30
 RT.CROWD_S = 10
-RT.CROWD_N = 10            -- (v0.2.27: 5 before) more than anyone will take on
+RT.CROWD_N = 10            -- (v0.2.27: 5 before) more than anyone takes on with nothing at stake
 RT.STAND_MOVED = 3
 
 local function standEnd(c, text)
@@ -2820,7 +2820,7 @@ local function standStep()
     end
     local st = RT.walkState(c.id)
     local now = HN.now()
-    local t = (getTimestampMs() - c.start) / 1000
+    local t = (now - c.start) / 1000 -- (v0.2.28: the mod's clock, which stands still while the game is paused)
     local nearest = nil
     for i = 1, #c.made do
         local z = c.made[i]
@@ -2871,6 +2871,10 @@ local function standStep()
     if c.crowd then
         if ran then
             standEnd(c, "CROWD TEST PASS: " .. c.name .. " gave ground to " .. #c.made .. " zombies after " .. HN.round(t) .. " s (" .. knew .. ")")
+        elseif t >= RT.CROWD_S and st.stand and st.prFor ~= nil and #st.prFor > 0 and st.prCost ~= nil and st.prCost <= (st.prNeed or 0) then
+            -- (v0.2.28) there is no highest number any more: they may have good reason
+            standEnd(c, "CROWD TEST NOT RUN: " .. c.name .. " has reason to fight " .. #c.made .. ": " .. Pressure.worthText(st) ..
+                ". Stand them in open ground, fed and rested")
         elseif t >= RT.CROWD_S then
             standEnd(c, "CROWD TEST FAIL: " .. c.name .. " was still standing there after " .. RT.CROWD_S .. " s (" .. knew .. ")")
         else
@@ -2994,12 +2998,21 @@ local function standStep()
 end
 
 -- (v0.2.23, Joe: "the wall test is too sensitive to which way they are facing") Which
--- way to turn them for the test: the way they face if that will do, else the first of
+-- way to turn them for the test (v0.2.28: with room for every zombie of it): the way they face if that will do, else the first of
 -- the 8 compass ways that does. The ground ahead must be open for RT.STAND_DIST tiles;
 -- for the Wall test straight back must be shut (a wall, fence or furniture within two
 -- steps), for the Kite test it must be open. Returns the direction, or nil.
 -- On command only: at most 9 ways x (5 squares + one look behind).
-local function standWay(body, st, fx, fy, kite, now)
+-- Where the i-th of 'want' zombies goes, facing (ux, uy): side by side across their
+-- front, a tile apart (v0.2.27: in rows of five, one behind the other).
+local function standSpot(i, want, bx, by, ux, uy)
+    local row = math.min(want, 5)
+    local off = HN.mod(i - 1, row) + 1 - (row + 1) / 2
+    local far = RT.STAND_DIST + math.floor((i - 1) / row)
+    return bx + ux * far - uy * off, by + uy * far + ux * off
+end
+
+local function standWay(body, st, fx, fy, kite, now, want)
     local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
     local ways = { { fx, fy } }
     for dx = -1, 1 do
@@ -3014,6 +3027,14 @@ local function standWay(body, st, fx, fy, kite, now)
         for i = 1, RT.STAND_DIST do
             local sq = open and getCell():getGridSquare(math.floor(bx + ux * i), math.floor(by + uy * i), bz) or nil
             if sq == nil or not sq:isFree(false) or (sq ~= from and from:isBlockedTo(sq)) then open = false else from = sq end
+        end
+        for i = 1, open and want or 0 do
+            local zx, zy = standSpot(i, want, bx, by, ux, uy)
+            local sq = getCell():getGridSquare(math.floor(zx), math.floor(zy), bz)
+            if sq == nil or not sq:isFree(false) then
+                open = false
+                break
+            end
         end
         if open and kite ~= nil then
             local _, _, way = Fight.backSpot(body, st, bx + ux * RT.STAND_DIST, by + uy * RT.STAND_DIST, now)
@@ -3072,9 +3093,10 @@ local function standStart(player, crowd, kite)
     local want = crowd and RT.CROWD_N or (kite == "gap" and 3 or 1)
     local made = {}
     local now = HN.now()
-    local ux, uy = standWay(body, st, fx, fy, kite, now)
+    local ux, uy = standWay(body, st, fx, fy, kite, now, want)
     if ux == nil then
-        local why = "no open ground for " .. RT.STAND_DIST .. " tiles any way from " .. name
+        local why = "no open ground for " .. RT.STAND_DIST .. " tiles any way from " .. name ..
+            (want > 1 and (" with room for " .. want .. " zombies") or "")
         if kite == "wall" then
             why = name .. " has no wall or fence within two steps with " .. RT.STAND_DIST .. " tiles of open ground the other way. Stand them next to one"
         elseif kite ~= nil then
@@ -3085,12 +3107,7 @@ local function standStart(player, crowd, kite)
     end
     fx, fy = ux, uy
     for i = 1, want do
-        -- side by side across their front, a tile apart
-        -- (v0.2.27: a crowd in rows of five, one behind the other)
-        local row = math.min(want, 5)
-        local off = HN.mod(i - 1, row) + 1 - (row + 1) / 2
-        local far = RT.STAND_DIST + math.floor((i - 1) / row)
-        local zx, zy = bx + fx * far - fy * off, by + fy * far + fx * off
+        local zx, zy = standSpot(i, want, bx, by, fx, fy)
         local sq = getCell():getGridSquare(math.floor(zx), math.floor(zy), bz)
         if sq ~= nil and sq:isFree(false) then
             local z = HN.tryOnce("rt.standZombie", function() return createZombie(zx, zy, bz, nil, 0, IsoDirections.S) end)
@@ -3117,8 +3134,11 @@ local function standStart(player, crowd, kite)
         return
     end
     HN.tryOnce("rt.standFace", function() body:faceLocationF(bx + fx * RT.STAND_DIST, by + fy * RT.STAND_DIST) end)
-    st.zLookAt = now
-    more.stand = { id = id, name = name, player = player, made = made, start = getTimestampMs(), crowd = crowd, title = title,
+    -- (v0.2.28) the new zombies go into the shared list now, and they look once they have
+    -- turned: before, the first look missed them and the next came 2 s later
+    HN.tryOnce("flee.scan", Flee.scan)
+    st.zLookAt = now + 300
+    more.stand = { id = id, name = name, player = player, made = made, start = HN.now(), crowd = crowd, title = title,
         x = bx, y = by, before = Fight.last, kite = kite, seen = Fight.last, hits = 0,
         steps0 = st.backSteps or 0, side0 = st.backSide or 0, wound0 = st.woundAt }
     if kite == "gap" then
