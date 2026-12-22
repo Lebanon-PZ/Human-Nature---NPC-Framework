@@ -3,10 +3,10 @@ rem Opens Project Zomboid through Steam, so the launch options saved there are u
 rem (debug mode and ZombieBuddy). Double-click it. "test-game.bat check" only looks.
 setlocal
 set "VER="
-for /f "tokens=2 delims==" %%v in ('findstr /b /c:"modversion=" "%~dp0Contents\mods\HumanNature\42\mod.info"') do set "VER=%%v"
+for /f "tokens=2 delims==" %%v in ('%SystemRoot%\System32\findstr.exe /b /c:"modversion=" "%~dp0Contents\mods\HumanNature\42\mod.info"') do set "VER=%%v"
 echo Human Nature v%VER%
 
-tasklist /fi "imagename eq ProjectZomboid64.exe" /nh 2>nul | find /i "ProjectZomboid64.exe" >nul
+"%SystemRoot%\System32\tasklist.exe" /fi "imagename eq ProjectZomboid64.exe" /nh 2>nul | "%SystemRoot%\System32\find.exe" /i "ProjectZomboid64.exe" >nul
 if not errorlevel 1 (
     echo.
     echo Zomboid is already open. Close it first, or it keeps running the old version.
