@@ -204,6 +204,11 @@ Pressure.WITH = 1.5        -- each person they trust close by
 Pressure.STAKE = 0.04      -- each point of these moves their lines up this share
 Pressure.GAP_TO = 8        -- (v0.2.30) how far they get
 Pressure.GAP_IN = 4.5      -- a gap once made is held until one after them is this near
+-- (v0.2.32, stage P4) getting their breath back
+Pressure.REST_LV = 2       -- this out of breath (the game's High Exertion: a player's blows are down to a fifth) ...
+Pressure.REST_TO = 10      -- ... they get this far from the nearest one after them, and stand
+Pressure.REST_IN = 3       -- one this near before their breath is back: that rest is over
+Pressure.REST_TRIES = 2    -- rests cut short before they stop trying (and fight on, or break)
 Pressure.RISE = 6          -- a second, for each zombie over
 Pressure.FALL = 4          -- a second
 Pressure.GAP = 6           -- the nearest one they know of this far off: it falls faster
@@ -221,12 +226,12 @@ Pressure.BANDS = { [0] = "holding", "making distance", "broken" }
 
 -- Things that happen, in one go (HN.news tells them; see the header).
 Pressure.EVENTS = { bitten = 30, cut = 20, scratched = 12, beatenOff = 5, weaponBroke = 20, down = 40,
-    surprised = 10, behind = 10, cornered = 10, shot = 10,
+    surprised = 10, behind = 10, cornered = 10, shot = 10, norest = 15,
     kill = -15, floored = -6, bandaged = -5 }
 Pressure.WORDS = { bitten = "bitten", cut = "cut", scratched = "scratched", beatenOff = "beat a bite off",
     weaponBroke = "their weapon broke", down = "knocked down", kill = "a kill", floored = "put one on the floor",
     bandaged = "a wound bandaged", surprised = "one right beside them, unseen", behind = "hurt from behind",
-    cornered = "their back to the wall", shot = "a gunshot" }
+    cornered = "their back to the wall", shot = "a gunshot", norest = "no time to get their breath back" }
 -- These count only while they know of a zombie (being tripped up alone is not a fight).
 Pressure.FIGHT_ONLY = { down = true, shot = true }
 
@@ -674,6 +679,7 @@ function Pressure.reset(st)
     st.pr, st.prAt, st.prBand, st.prBandAt, st.prBroke = 0, nil, 0, nil, nil
     st.prW, st.prC, st.prK, st.prRate, st.prAfter, st.prKnown = nil, nil, nil, nil, nil, nil
     st.prWhy, st.prDark, st.prGap, st.gapping, st.loudAt = nil, nil, nil, nil, nil
+    st.prRest, st.prRestN, st.prRestOff = nil, nil, nil
     st.prPeak, st.prPeakBroke = nil, nil
     st.prNeed, st.prNeedAt, st.prStake, st.prFor, st.prWays, st.prCost = nil, nil, nil, nil, nil, nil
 end
@@ -717,6 +723,7 @@ function Pressure.update(body, rec, st, now)
         local last = Flee.newestSpot(st, now)
         if last == 0 or now - last > Flee.MEMORY_MS then
             st.prAt, st.prNeed, st.prStake = nil, nil, nil
+            st.prRest, st.prRestN, st.prRestOff = nil, nil, nil -- (v0.2.32) the fight is long over
             return
         end
     end
@@ -786,6 +793,72 @@ function Pressure.worthText(st)
     return t .. " against a cost of " .. HN.round((st.prCost or 0) * 10) / 10
 end
 
+-- (v0.2.32, stage P4, combat-plan.md piece 11: "Out of breath") Winded in a fight, they
+-- stop fighting to get their breath back: turn, get Pressure.REST_TO tiles from the
+-- nearest one after them, turn back and stand still. By the game's rule breath comes
+-- back standing; walking still costs a little at that level. It ends when their breath
+-- is back above the first line (no moodle), not sooner, so there is no turn, three
+-- steps, one swing, winded again. One after them within Pressure.REST_IN tiles before
+-- that (Pressure.GAP_IN when they are also making distance): that rest did nothing.
+-- It puts "norest" on their pressure and they make room again; after
+-- Pressure.restTries of those they stop trying, and the ordinary choice is theirs
+-- again: fight on winded or, more likely by then, break and leave.
+-- Returns true (stand and rest), false and how far to get (make room), or nil (not
+-- resting: the ordinary choice). Plain compares; asked inside Pressure.judge, so once a
+-- second and only armed with a zombie after them.
+-- The three hooks for traits: when they are winded enough, when they have rested
+-- enough, and how often they try.
+function Pressure.winded(rec, st) return (st.breathLv or 0) >= Pressure.REST_LV end
+function Pressure.rested(rec, st) return (st.breathLv or 0) < 1 end
+function Pressure.restTries(rec, st) return Pressure.REST_TRIES end
+
+local function restSay(rec, text)
+    if not Pressure.quiet then HN.log(Store.fullName(rec) .. text) end
+end
+
+function Pressure.rest(body, rec, st, now, aft2)
+    if Pressure.rested(rec, st) then
+        if st.prRest ~= nil then restSay(rec, " has their breath back and is ready to fight") end
+        st.prRest, st.prRestN, st.prRestOff = nil, nil, nil
+        return nil
+    end
+    if (st.prBand or 0) == 2 or st.prBroke then -- it broke them: they are leaving for good
+        st.prRest = nil
+        return nil
+    end
+    if st.prRestOff then return nil end
+    if st.prRest == nil then
+        if not Pressure.winded(rec, st) then return nil end
+        st.prRest = "go"
+        restSay(rec, " is too out of breath to fight and backs off to get it back")
+    end
+    if st.prRest == "stand" then
+        local inR = Pressure.REST_IN
+        if (st.prBand or 0) == 1 and Pressure.GAP_IN > inR then inR = Pressure.GAP_IN end
+        if aft2 >= inR * inR then return true end
+        -- they are on them again, and the breath is not back
+        st.prRestN = (st.prRestN or 0) + 1
+        Pressure.add(rec, st, "norest", now)
+        if (st.prBand or 0) == 2 then
+            st.prRest = nil
+            return nil
+        end
+        if st.prRestN >= Pressure.restTries(rec, st) then
+            st.prRest, st.prRestOff = nil, true
+            restSay(rec, " gets no time to rest and stops trying")
+            return nil
+        end
+        st.prRest = "go"
+        restSay(rec, " has to make room again before their breath is back")
+    end
+    if aft2 >= Pressure.REST_TO * Pressure.REST_TO then
+        st.prRest = "stand"
+        restSay(rec, " stops to get their breath back, " .. HN.round(math.sqrt(aft2)) .. " tiles from the nearest one")
+        return true
+    end
+    return false, Pressure.REST_TO + 0.5
+end
+
 -- Do they stand their ground? after = zombies after them within 8 tiles, aft2 = squared
 -- distance to the nearest of those (nil: none). Returns true or false; how many it
 -- would be worth to them; why not; and, while making distance, how far off to get.
@@ -793,6 +866,10 @@ function Pressure.judge(body, rec, st, now, after, aft2)
     -- (how many plain zombies it would be worth, for the console and the tests)
     local many = math.floor(Pressure.carries(rec, body) + (st.prNeed or Pressure.DARE * Pressure.takes(rec)))
     if after == 0 then return false, many, "none of them is after them" end
+    -- (v0.2.32) out of breath comes first, whatever the pressure (unless it broke them)
+    local resting, room = Pressure.rest(body, rec, st, now, aft2)
+    if resting == true then return true, many end
+    if resting == false then return false, many, "out of breath: making room to rest", room end
     local band = st.prBand or 0
     if band == 2 or st.prBroke then
         st.prGap = nil

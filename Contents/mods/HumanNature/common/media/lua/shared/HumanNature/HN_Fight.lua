@@ -1278,7 +1278,9 @@ function Fight.stands(body, rec, st, now)
     -- first Gap test she ran from 5 tiles to past 8 between two looks, nobody was "within
     -- 8 tiles" any more, and she kept running as if she had given up.
     local r = Fight.STAND_R
-    if st.gapping or st.prGap then r = Fight.GAP_LOOK_R end
+    -- (v0.2.32) and so does someone resting 10 tiles off: or the one they are resting
+    -- from would be "nobody" until it was back within 8
+    if st.gapping or st.prGap or st.prRest ~= nil then r = Fight.GAP_LOOK_R end
     local r2 = r * r
     local known, after, bestD, bx, by = 0, 0, nil, nil, nil
     local aft2 = nil

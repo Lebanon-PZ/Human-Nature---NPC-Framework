@@ -18527,4 +18527,214 @@ local ok80, err80 = pcall(section80)
 H.expect(ok80, "section 80 ran to the end (" .. tostring(err80) .. ")")
 end)()
 
+---------------------------------------------------------------------------
+-- 81. Getting their breath back (v0.2.32, combat-plan.md piece 11, stage P4): winded in
+-- a fight they make room, stand and rest; a rest cut short costs them; after two they
+-- stop trying. And the one-press Winded test.
+;(function()
+local function section81()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(11620.5, 11620.5)
+    playerInvisible = true
+    HN = startSession()
+    local RT, F, Fl, P, C, Br = HN.RT, HN.Fight, HN.Flee, HN.Pressure, HN.Carry, HN.Breath
+    F.judge = H.judge
+    C.look = function() return nil end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 11640, 11620, 0
+    rec.born = 7
+    rec.pr = { t = 50, b = 50, s = 50 }
+    HN.Store.add(rec)
+    local realUpdate, realKnows, realReact, realBitten = Fl.update, Fl.knows, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    Fl.knows = function() return true end
+    local realNeed, realCost = P.need, P.cost
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, who = st(body), HN.Store.fullName(rec)
+    local stt = RT.walkState(rec.id)
+    C.put(rec, C.read(instanceItem("Base.BaseballBat")))
+    F.arm(body, rec)
+    local now = HN.now()
+    H.expect(P.REST_LV == 2 and P.REST_TO == 10 and P.REST_IN == 3 and P.REST_TRIES == 2 and P.EVENTS.norest == 15, "getting-breath-back numbers match the plan")
+    local function fresh(breath)
+        RT.walk[rec.id] = nil
+        stt = RT.walkState(rec.id)
+        P.reset(stt)
+        stt.breath, stt.breathLv = breath, Br.level(breath)
+        H.clear()
+    end
+    -- the rule by itself: aft2 = squared distance to the nearest one after them
+    fresh(0.9)
+    H.expect(P.rest(body, rec, stt, now, 9) == nil and stt.prRest == nil, "breath fine: the ordinary choice")
+    fresh(0.6)
+    H.expect(P.rest(body, rec, stt, now, 9) == nil and stt.prRest == nil, "Out of Breath (the first level): not enough to stop a fight for")
+    fresh(0.4)
+    local r, room = P.rest(body, rec, stt, now, 9)
+    H.expect(r == false and room == 10.5 and stt.prRest == "go", "High Exertion, one 3 tiles off: make room, 10 tiles of it")
+    H.expect(H.count(who .. " is too out of breath to fight and backs off to get it back") == 1, "and it says so")
+    r, room = P.rest(body, rec, stt, now + 1000, 64)
+    H.expect(r == false and room == 10.5 and H.count("too out of breath") == 1, "8 tiles off: not yet, and not said again")
+    r = P.rest(body, rec, stt, now + 2000, 100)
+    H.expect(r == true and stt.prRest == "stand" and H.logged(who .. " stops to get their breath back, 10 tiles from the nearest one"), "10 tiles off: they stop, and stand")
+    H.expect(P.rest(body, rec, stt, now + 3000, 25) == true and stt.prRestN == nil, "it comes on, 5 tiles off: they stand and rest still")
+    stt.breath, stt.breathLv = 0.6, 1
+    H.expect(P.rest(body, rec, stt, now + 3500, 25) == true, "back to Out of Breath is not rested: the rest goes on until the moodle is gone")
+    -- a rest cut short
+    local p0 = stt.pr or 0
+    r, room = P.rest(body, rec, stt, now + 4000, 8.9)
+    H.expect(r == false and room == 10.5 and stt.prRest == "go" and stt.prRestN == 1, "under 3 tiles and no breath back: that rest is over, make room again")
+    H.expect((stt.pr or 0) == p0 + 15 and H.logged(who .. " has to make room again before their breath is back"), "and it costs them: 15 on their pressure")
+    P.rest(body, rec, stt, now + 5000, 100)
+    H.expect(stt.prRest == "stand", "(room again, resting again)")
+    r = P.rest(body, rec, stt, now + 6000, 8.9)
+    H.expect(r == nil and stt.prRest == nil and stt.prRestOff == true and stt.prRestN == 2 and (stt.pr or 0) == p0 + 30, "cut short a second time: they stop trying, and the ordinary choice is theirs again")
+    H.expect(H.logged(who .. " gets no time to rest and stops trying"), "and it says so")
+    H.expect(P.rest(body, rec, stt, now + 7000, 100) == nil and stt.prRest == nil, "they do not start again while they are still winded")
+    stt.breath, stt.breathLv = 0.8, 0
+    H.expect(P.rest(body, rec, stt, now + 8000, 9) == nil and stt.prRestOff == nil and stt.prRestN == nil, "breath back above the first line: all forgotten")
+    -- the rest that works
+    fresh(0.4)
+    P.rest(body, rec, stt, now, 9); P.rest(body, rec, stt, now, 100)
+    stt.breath, stt.breathLv = 0.76, 0
+    H.clear()
+    H.expect(P.rest(body, rec, stt, now, 49) == nil and stt.prRest == nil and H.logged(who .. " has their breath back and is ready to fight"), "the moodle gone while resting: the rest is over, and they fight")
+    -- also making distance: the wider of the two lines ends a rest
+    fresh(0.4)
+    P.rest(body, rec, stt, now, 9); P.rest(body, rec, stt, now, 100)
+    stt.prBand = 1
+    H.expect(P.rest(body, rec, stt, now, 25) == true, "pressured too, one 5 tiles off: still resting")
+    H.expect(P.rest(body, rec, stt, now, 16) == false and stt.prRestN == 1, "4 tiles off (inside the line they hold a gap to): that rest is over")
+    -- broken: no resting, they are leaving
+    fresh(0.4)
+    stt.prBand = 2
+    H.expect(P.rest(body, rec, stt, now, 9) == nil and stt.prRest == nil, "it broke them: no stopping to rest")
+    fresh(0.4)
+    P.rest(body, rec, stt, now, 9); P.rest(body, rec, stt, now, 100)
+    stt.pr, stt.prBand, stt.prBandAt = 69, 1, now - 60000
+    rec.pr.t = 50
+    H.expect(P.rest(body, rec, stt, now, 4) == nil and stt.prBand == 2 and stt.prRest == nil, "the rest cut short is the last straw: it breaks them, and they leave")
+    -- the hooks
+    fresh(0.6)
+    local realWinded, realTries = P.winded, P.restTries
+    P.winded = function() return true end
+    H.expect(P.rest(body, rec, stt, now, 9) == false, "the hook for traits: someone who stops sooner")
+    P.winded = realWinded
+    fresh(0.4)
+    P.restTries = function() return 1 end
+    P.rest(body, rec, stt, now, 9); P.rest(body, rec, stt, now, 100)
+    H.expect(P.rest(body, rec, stt, now, 4) == nil and stt.prRestOff == true, "... and someone who tries once")
+    P.restTries = realTries
+
+    -- inside the choice: it comes before the bands, and the fight is told how far
+    local function zombieAt(dy)
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        local z = createZombie(11640.5, 11620.5 + dy, 0)
+        st(z).target = body
+        Fl.scan()
+        return z
+    end
+    fresh(0.4)
+    sb.x, sb.y, sb.fwd = 11640.5, 11620.5, { 0, 1 }
+    zombieAt(3)
+    local yes, known, many, why, bx, by, far = F.stands(body, rec, stt, now)
+    H.expect(yes == false and far == 10.5 and tostring(why) == "out of breath: making room to rest", "one zombie, a bat, pressure at nothing, but winded: they do not stand, they make room")
+    zombieAt(10.2)
+    stt.gapping = true
+    yes = F.stands(body, rec, stt, now)
+    H.expect(yes == true and stt.prRest == "stand", "10 tiles of room: they stand")
+    stt.gapping = nil
+    zombieAt(12)
+    yes, known = F.stands(body, rec, stt, now)
+    H.expect(yes == true and known == 1, "resting, they still know of the one 12 tiles off (past the 8 the choice looks at otherwise)")
+    fresh(0.9)
+    zombieAt(3)
+    P.need = function() return 9 end
+    P.cost = function() return 1 end
+    yes, known, many, why, bx, by, far = F.stands(body, rec, stt, now)
+    H.expect(yes == true and far == nil and stt.prRest == nil, "(breath fine: they stand as ever)")
+    P.need, P.cost = realNeed, realCost
+    -- long after: nothing left over
+    fresh(0.4)
+    P.rest(body, rec, stt, now, 9)
+    for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+    Fl.scan()
+    stt.pr, stt.prBand = 0, 0
+    P.update(body, rec, stt, now + 60000)
+    H.expect(stt.prRest == nil and stt.prRestN == nil and stt.prRestOff == nil, "no zombie seen for 20 s and no pressure: no rest left half done")
+
+    -- the one-press Winded test
+    local function press()
+        fresh(0.95)
+        sb.x, sb.y, sb.fwd, sb.state = 11640.5, 11620.5, { 0, 1 }, nil
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        RT.windedTest(H.player)
+        stt = RT.walkState(rec.id)
+        Fl.remember(stt, HN.now() + 60000, 11640.5, 11625.5) -- (they have seen it: Flee.update is switched off here)
+    end
+    local function put(d) for i = 1, #zombieList do local z = zombieList[i] if z ~= body then st(z).x, st(z).y = 11640.5, 11620.5 + d end end end
+    press()
+    H.expect(#zombieList == 2 and stt.breath == 0.4 and stt.breathLv == 2 and H.logged("WINDED TEST: " .. who .. "'s breath is set to 40 %(it was 95, and is put back after%)"),
+        "Winded test: one zombie, and their breath set to High Exertion")
+    H.expect(HN.Chase.chasing(zombieList[2]) == rec.id and F.noKnock == nil, "(set after them; nothing else is changed)")
+    H.clear()
+    seconds(0.6)
+    H.expect(not H.logged("WINDED TEST [PFN]"), "no answer before they have gone")
+    stt.gapping, stt.prRest = true, "go"
+    seconds(0.6)
+    H.expect(not H.logged("WINDED TEST [PFN]"), "on their way: no answer yet")
+    put(10.2); stt.gapping, stt.stand, stt.prRest = nil, true, "stand"
+    seconds(0.6)
+    H.expect(H.logged("WINDED TEST PASS: " .. who .. " backed off .* and stood facing it to get their breath back") and #zombieList == 1, "room made, standing, facing it: PASS")
+    H.expect(H.logged("WINDED TEST PASS: .*on the way they walked in %d+ look%(s%), ran in 0, sprinted in 0; breath %d+ %(High Exertion%); rests cut short 0"), "with how they went, their breath and the rests cut short")
+    H.expect(stt.breath == 0.95 and stt.breathLv == 0 and stt.prRest == nil, "their breath is put back, and no rest is left half done")
+    press()
+    stt.gapping, stt.prRest = true, "go"; seconds(0.6)
+    put(6); stt.gapping, stt.stand, stt.prRest = nil, true, "stand"; seconds(0.6)
+    H.expect(H.logged("WINDED TEST FAIL: " .. who .. " stopped to rest with it too near"), "stopped 6 tiles off: a FAIL")
+    press()
+    stt.gapping, stt.prRest, stt.quiet = true, "go", true; seconds(0.6)
+    put(10.2); stt.gapping, stt.stand, stt.prRest, stt.quiet = nil, true, "stand", nil; seconds(0.6)
+    H.expect(H.logged("WINDED TEST FAIL: " .. who .. " crept away from a zombie that was coming for them"), "crept on the way: a FAIL")
+    press()
+    stt.gapping, stt.prRest = true, "go"; seconds(0.6)
+    put(10.2); stt.gapping, stt.stand, stt.prRest, sb.fwd = nil, true, "stand", { 0, -1 }
+    seconds(1)
+    H.expect(not H.logged("WINDED TEST [PFN]"), "(a moment to turn)")
+    seconds(2.5)
+    H.expect(H.logged("WINDED TEST FAIL: " .. who .. " stopped to rest but did not turn to face it"), "their back to it: a FAIL")
+    press()
+    stt.stand = true
+    seconds(RT.WIND_S + 1)
+    H.expect(H.logged("WINDED TEST FAIL: " .. who .. " never backed off in 40 s"), "never went: a FAIL")
+    press()
+    stt.gapping, stt.prRest = true, "go"
+    seconds(RT.WIND_S + 1)
+    H.expect(H.logged("WINDED TEST FAIL: " .. who .. " backed off, and never stopped to rest"), "never stopped: a FAIL")
+    press()
+    stt.woundAt = HN.now(); seconds(0.6)
+    H.expect(H.logged("WINDED TEST FAIL: a zombie got its teeth or nails into " .. who), "wounded: a FAIL")
+    press()
+    stt.prBroke = true; seconds(0.6)
+    H.expect(H.logged("WINDED TEST NOT RUN: it broke " .. who), "broken: NOT RUN")
+    press()
+    stt.breath, stt.breathLv = 0.8, 0; seconds(0.6)
+    H.expect(H.logged("WINDED TEST NOT RUN: " .. who .. " got their breath back before they had to choose"), "breath back before they went: NOT RUN")
+    press()
+    for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+    seconds(0.6)
+    H.expect(H.logged("WINDED TEST NOT RUN: the zombie was dead or gone"), "the zombie gone: NOT RUN")
+    H.expect(not HN.disabled["pressure.judge"] and not HN.disabled["pressure.update"] and not HN.disabled["rt.windReset"] and not HN.disabled["rt.timer"], "nothing failed along the way")
+    Fl.update, Fl.knows, F.react, F.bitten = realUpdate, realKnows, realReact, realBitten
+    HN.removeAll()
+end
+local ok81, err81 = pcall(section81)
+H.expect(ok81, "section 81 ran to the end (" .. tostring(err81) .. ")")
+end)()
+
 H.done()

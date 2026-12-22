@@ -1,4 +1,4 @@
-# Human Nature (v0.2.31)
+# Human Nature (v0.2.32)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -41,7 +41,9 @@ Testing faster (v0.2.29, debug mode): "Reload the world" on the test window's fi
 
 How they get away (v0.2.31): a creep only while no zombie has noticed them; an ordinary walk once one is coming; one pace faster when 3 s of that has not opened the gap; a run inside 4.5 tiles; a sprint only inside 2. Making room in a fight, they finish making it. They turn twice as fast. The Gap test now says how they went and fails on a creep. In game (Dec 21): Gap test PASS, walked the whole way, no creep, no sprint.
 
-Loaded line: `[HumanNature] loaded v0.2.31`.
+Getting their breath back (v0.2.32): an armed survivor who is badly out of breath (the game's High Exertion) stops fighting, gets 10 tiles from the nearest zombie after them, turns and stands to rest until the breath moodle is gone. A zombie within 3 tiles before that ends the rest and adds to their pressure; after two such rests they stop trying. One press: "Winded test" (Fighting page). Not verified in game yet.
+
+Loaded line: `[HumanNature] loaded v0.2.32`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

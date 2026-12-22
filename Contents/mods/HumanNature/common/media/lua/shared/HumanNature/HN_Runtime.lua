@@ -2808,6 +2808,14 @@ local function standEnd(c, text)
     HN.log(c.title .. ": removed " .. n .. " test zombie(s)")
     -- (v0.2.27) the Gap test sets their pressure itself: that must not leave them shaken
     if c.kite == "gap" then HN.tryOnce("rt.gapReset", Pressure.reset, RT.walkState(c.id)) end
+    -- (v0.2.32) the Winded test set their breath: it is put back, and no rest is left half done
+    if c.kite == "winded" then
+        HN.tryOnce("rt.windReset", function()
+            local st, rec = RT.walkState(c.id), Store.get(c.id)
+            Pressure.reset(st)
+            if rec ~= nil and c.breath0 ~= nil then Breath.set(rec, st, c.breath0) end
+        end)
+    end
 end
 
 local function standStep()
@@ -2928,6 +2936,54 @@ local function standStep()
         elseif t >= RT.GAP_S then
             standEnd(c, "GAP TEST FAIL: " .. (c.went and (c.name .. " went, and never stopped to face them") or (c.name .. " never made distance")) ..
                 " in " .. RT.GAP_S .. " s" .. detail)
+        else
+            RT.after(0.25, standStep)
+        end
+        return
+    end
+    if c.kite == "winded" then
+        -- Winded test (v0.2.32): see above RT.windedTest
+        if st.gapping then
+            c.went = true
+            local p = (st.fleePace or 0) + 1
+            if c.paces == nil then c.paces = { 0, 0, 0 } end
+            c.paces[p] = (c.paces[p] or 0) + 1
+            if st.quiet == true or body:getVariableBoolean(Body.SNEAK_VAR) == true then c.crept = true end
+        end
+        local how = ""
+        if c.paces ~= nil then
+            how = "; on the way they walked in " .. c.paces[1] .. " look(s), ran in " .. c.paces[2] .. ", sprinted in " .. c.paces[3]
+        end
+        local detail = " (nearest now " .. HN.round((nearest or 99) * 10) / 10 .. " tiles, nearest it came " ..
+            HN.round((c.closest or 99) * 10) / 10 .. how .. "; " .. Breath.describe(st) .. "; rests cut short " .. (st.prRestN or 0) ..
+            "; " .. Pressure.describe(st) .. ")"
+        if st.woundAt ~= c.wound0 then
+            standEnd(c, "WINDED TEST FAIL: a zombie got its teeth or nails into " .. c.name .. detail)
+        elseif nearest == nil then
+            standEnd(c, "WINDED TEST NOT RUN: the zombie was dead or gone before the test had its answer" .. detail .. ". Press again")
+        elseif st.prBroke then
+            standEnd(c, "WINDED TEST NOT RUN: it broke " .. c.name .. " and they left for good" .. detail .. ". Press again")
+        elseif (st.breathLv or 0) < Pressure.REST_LV and not c.went then
+            standEnd(c, "WINDED TEST NOT RUN: " .. c.name .. " got their breath back before they had to choose" .. detail .. ". Press again")
+        elseif c.went and st.prRest == "stand" and st.stand and not st.gapping then
+            local z = c.made[1]
+            local dot = body:getDotWithForwardDirection(z:getX(), z:getY())
+            if c.crept then
+                standEnd(c, "WINDED TEST FAIL: " .. c.name .. " crept away from a zombie that was coming for them" .. detail)
+            elseif nearest < RT.WIND_NEED then
+                standEnd(c, "WINDED TEST FAIL: " .. c.name .. " stopped to rest with it too near" .. detail)
+            elseif dot >= RT.KITE_FACING then
+                standEnd(c, "WINDED TEST PASS: " .. c.name .. " backed off " .. HN.round(moved * 10) / 10 ..
+                    " tiles and stood facing it to get their breath back, after " .. HN.round(t) .. " s" .. detail)
+            elseif c.turnAt ~= nil and t - c.turnAt > 2 then
+                standEnd(c, "WINDED TEST FAIL: " .. c.name .. " stopped to rest but did not turn to face it" .. detail)
+            else
+                c.turnAt = c.turnAt or t
+                RT.after(0.25, standStep)
+            end
+        elseif t >= RT.WIND_S then
+            standEnd(c, "WINDED TEST FAIL: " .. (c.went and (c.name .. " backed off, and never stopped to rest") or (c.name .. " never backed off")) ..
+                " in " .. RT.WIND_S .. " s" .. detail)
         else
             RT.after(0.25, standStep)
         end
@@ -3063,7 +3119,8 @@ local function standStart(player, crowd, kite)
     local title = crowd and "CROWD TEST" or "STAND TEST"
     local nice = crowd and "Crowd test" or "Stand test"
     if kite == "kite" then title, nice = "KITE TEST", "Kite test" elseif kite == "wall" then title, nice = "WALL TEST", "Wall test"
-    elseif kite == "gap" then title, nice = "GAP TEST", "Gap test" end
+    elseif kite == "gap" then title, nice = "GAP TEST", "Gap test"
+    elseif kite == "winded" then title, nice = "WINDED TEST", "Winded test" end
     if not needActive() then return end
     player = player or getSpecificPlayer(0)
     if player == nil then return end
@@ -3134,7 +3191,7 @@ local function standStart(player, crowd, kite)
                     -- (v0.2.24: and is never knocked down, see standStep)
                     if kite ~= nil then
                         z:setHealth(RT.KITE_HEALTH)
-                        if kite ~= "gap" then Fight.noKnock = z end
+                        if kite ~= "gap" and kite ~= "winded" then Fight.noKnock = z end
                     end
                 end)
             end
@@ -3160,9 +3217,16 @@ local function standStart(player, crowd, kite)
         local up1, up2 = Pressure.lines(Pressure.takes(rec))
         st.pr, st.prBand, st.prBandAt, st.prBroke, st.prAfter, st.prGap = (up1 + up2) / 2, 1, now, nil, want, nil
         HN.log("GAP TEST: " .. name .. "'s pressure is set to " .. HN.round(st.pr) .. ", past their first line")
+    elseif kite == "winded" then
+        -- (v0.2.32) their breath is what is tested: set under the game's second line, and put back after
+        more.stand.breath0 = Breath.get(st)
+        Pressure.reset(st)
+        Breath.set(rec, st, RT.WIND_BREATH)
+        HN.log("WINDED TEST: " .. name .. "'s breath is set to " .. HN.round(RT.WIND_BREATH * 100) .. " (it was " ..
+            HN.round(more.stand.breath0 * 100) .. ", and is put back after)")
     end
     RT.say(player, nice .. ": " .. want .. " zombie(s) " .. RT.STAND_DIST .. " tiles in front of " .. name .. "; the answer comes in under " ..
-        (kite == "gap" and RT.GAP_S or kite ~= nil and RT.KITE_S or (crowd and RT.CROWD_S or RT.STAND_S)) .. " s")
+        (kite == "gap" and RT.GAP_S or kite == "winded" and RT.WIND_S or kite ~= nil and RT.KITE_S or (crowd and RT.CROWD_S or RT.STAND_S)) .. " s")
     HN.log(title .. ": made " .. want .. " zombie(s) " .. RT.STAND_DIST .. " tiles in front of " .. name .. " and set them after them; nothing is held")
     RT.after(0.25, standStep)
 end
@@ -3199,6 +3263,19 @@ function RT.wallTest(player) standStart(player, false, "wall") end
 RT.GAP_S = 30
 RT.GAP_NEED = 6             -- (v0.2.30: they aim for 8)
 function RT.gapTest(player) standStart(player, false, "gap") end
+
+-- Winded test (v0.2.32, combat-plan.md piece 11, stage P4; one press). The Stand test's
+-- scene in open ground: one zombie 5 tiles in front, set after them, and their breath
+-- set to RT.WIND_BREATH (the game's High Exertion). Nothing is held.
+--  * PASS: they backed off, stopped with it RT.WIND_NEED tiles off or more, and stood
+--    facing it to rest. FAIL: wounded, never backed off, never stopped, stopped too
+--    near, did not turn, or crept. NOT RUN: it broke them, or their breath came back.
+--  It does not wait for the rest to end: that takes minutes. Their breath is put back.
+-- Call rate: on command only; one look every 1/4 s for at most RT.WIND_S s.
+RT.WIND_S = 40
+RT.WIND_NEED = 8
+RT.WIND_BREATH = 0.4
+function RT.windedTest(player) standStart(player, false, "winded") end
 
 -- Stomp test (v0.2.17, combat-plan.md stage 2; one press). The survivor nearest the
 -- player must stand with nothing to do, and you must be invisible. One zombie is made

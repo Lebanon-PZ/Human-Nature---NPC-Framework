@@ -4578,3 +4578,27 @@ st.gainAt, st.gainD = now, d
 **What helped.** Changing a number broke two old tests for a reason that had nothing to do with the number: the test body can't move, so it looked "cornered" and another rule slowed it. When a test fails after a change, print what the rule saw before deciding the rule is wrong.
 
 **Try it.** Run the Gap test and read the new part of the answer: "on the way they walked in N look(s), ran in N, sprinted in N".
+
+## 177. A little machine with two states (v0.2.32)
+
+**What we built.** A survivor who is badly out of breath stops fighting, backs off ten tiles, turns and stands until their breath is back.
+
+**The idea: write down which step you are on.** "Back off, then rest" is two steps, and the code that decides is asked fresh every second with no memory of last time. So the survivor carries one word, `st.prRest`: `"go"` while making room, `"stand"` while resting, nothing when not resting at all.
+
+```lua
+if aft2 >= Pressure.REST_TO * Pressure.REST_TO then
+    st.prRest = "stand"
+    return true
+end
+return false, Pressure.REST_TO + 0.5
+```
+
+`aft2` is the distance to the nearest zombie after them, squared. Far enough: the word changes to `"stand"` and the answer is "stand your ground". Not yet: the answer is "no, and get 10.5 tiles away".
+
+**Why squared?** Comparing `distance * distance` with `10 * 10` gives the same answer as comparing the distance with 10, without working out a square root. The mod does this everywhere.
+
+**Why it works.** Each second the code reads the word, looks at one number, and either keeps the word or changes it. Nothing else has to remember anything. The rest of the mod already knew how to "make room" and how to "stand", so this piece only chooses between them.
+
+**What went wrong.** The first test said the rest ended by itself. Standing ten tiles away, the survivor stopped counting the zombie at all, because the choice only looked eight tiles out. With no zombie to think about, a clean-up rule wiped the word. The fix was to look further while resting, the same as when holding a gap.
+
+**Try it.** Fighting page, "Winded test". Then press "Show them" and watch the breath number climb while they stand.
