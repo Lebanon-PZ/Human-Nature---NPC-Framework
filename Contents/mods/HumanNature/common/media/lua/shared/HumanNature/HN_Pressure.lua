@@ -715,6 +715,14 @@ local function setBand(rec, st, now)
     end
 end
 
+-- (v0.2.33, stage P5: "a door shut between them: falls 10 a second") Are they behind a
+-- door they shut, or indoors with every outside door near them shut (what the hiding
+-- rules in HN_Flee already keep: st.shelter)? Two table reads. The hook for traits.
+function Pressure.shut(rec, st)
+    local sh = st.shelter
+    return sh ~= nil and sh.stage ~= "going" and (sh.shut == true or sh.inside == true)
+end
+
 -- Once a game second per survivor with a body (see the header).
 function Pressure.update(body, rec, st, now)
     local p = st.pr or 0
@@ -740,6 +748,13 @@ function Pressure.update(body, rec, st, now)
         if after > 0 then Pressure.need(body, rec, st, now) end
     elseif st.prWhy ~= nil then
         for i = #st.prWhy, 1, -1 do st.prWhy[i] = nil end
+    end
+    -- (v0.2.33) a door shut between them and the zombies: nothing is on them, and it comes
+    -- off as fast as when none is left. Not with one within 3 tiles: that one is in with
+    -- them, or at the window.
+    if (best == nil or best > Pressure.NEAR * Pressure.NEAR) and Pressure.shut(rec, st) then
+        w, any = 0, false
+        if st.prWhy ~= nil and known > 0 then st.prWhy[#st.prWhy + 1] = "a door shut between them" end
     end
     local rate = Pressure.rate(w - carry, known, best, any, speed, Pressure.builds(rec), Pressure.sheds(rec))
     p = p + rate * dt

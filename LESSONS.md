@@ -4602,3 +4602,29 @@ return false, Pressure.REST_TO + 0.5
 **What went wrong.** The first test said the rest ended by itself. Standing ten tiles away, the survivor stopped counting the zombie at all, because the choice only looked eight tiles out. With no zombie to think about, a clean-up rule wiped the word. The fix was to look further while resting, the same as when holding a gap.
 
 **Try it.** Fighting page, "Winded test". Then press "Show them" and watch the breath number climb while they stand.
+
+## 178. Borrow, measure, give back (v0.2.33)
+
+**What we built.** The Company test: it tells you how much slower a survivor's pressure builds with you beside them. And a survivor behind a shut door now calms down fast.
+
+**The idea: a test that changes something must put it back, even if it breaks half way.** To measure "alone" and "beside you", the test has to switch their trust in you off, then on. If the sums crashed between the two, the survivor would be left trusting you for the rest of the session.
+
+```lua
+local had = Flee.trustPlayer[rec.id]
+local ok, alone, with, friends = pcall(function()
+    Flee.trustPlayer[rec.id] = nil
+    local a = Pressure.speed(rec, st, body, now)
+    Flee.trustPlayer[rec.id] = true
+    local w = Pressure.speed(rec, st, body, now)
+    ...
+end)
+Flee.trustPlayer[rec.id] = had -- whatever they thought of you before
+```
+
+`had` remembers the old value. `pcall` runs the risky part and catches a crash instead of letting it stop everything. The line after it runs either way.
+
+**Why it works.** The put-back is outside the part that can fail. One of our checks breaks the sums on purpose and then looks: the trust is still what it was.
+
+**The shut door** needed no new looking at the world. The hiding code already writes down "I ran in and shut the door". Pressure just reads that note. When one part of the mod already knows a fact, ask it; don't work it out twice.
+
+**Try it.** Turn Invisible off, stand in front of a survivor, press "Company test" on the Fighting page. Then walk 12 tiles away and press it again.

@@ -18737,4 +18737,117 @@ local ok81, err81 = pcall(section81)
 H.expect(ok81, "section 81 ran to the end (" .. tostring(err81) .. ")")
 end)()
 
+---------------------------------------------------------------------------
+-- 82. Company, and a door shut between (v0.2.33, combat-plan.md piece 11, stage P5):
+-- behind a door they shut nothing weighs on them; and the one-press Company test.
+;(function()
+local function section82()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(11720.5, 11720.5)
+    playerInvisible = true
+    HN = startSession()
+    local RT, F, Fl, P, C = HN.RT, HN.Fight, HN.Flee, HN.Pressure, HN.Carry
+    C.look = function() return nil end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 11740, 11720, 0
+    rec.born = 7
+    rec.pr = { t = 50, b = 50, s = 50 }
+    HN.Store.add(rec)
+    local realUpdate, realKnows, realReact = Fl.update, Fl.knows, F.react
+    Fl.update = function() end
+    F.react = function() return false end
+    Fl.knows = function() return true end
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, who = st(body), HN.Store.fullName(rec)
+    local stt = RT.walkState(rec.id)
+    local now = HN.now()
+    -- a door shut between
+    H.expect(P.shut(rec, {}) == false and P.shut(rec, { shelter = { stage = "going", shut = true } }) == false, "no hiding place, or still on the way to one: no door between")
+    H.expect(P.shut(rec, { shelter = { stage = "hide", shut = true } }) == true and P.shut(rec, { shelter = { stage = "peek", inside = true } }) == true
+        and P.shut(rec, { shelter = { stage = "hide" } }) == false, "ran in and shut it, or stayed in with the doors shut: a door between; ran in and it would not shut: none")
+    local zs = {}
+    for i = 1, 4 do
+        zs[i] = createZombie(11739.0 + i * 0.5, 11725.5, 0)
+        st(zs[i]).target = body
+    end
+    Fl.scan()
+    local function run(shelter, pr)
+        P.reset(stt)
+        stt.shelter = shelter
+        stt.pr, stt.prAt = pr, now
+        P.update(body, rec, stt, now + 1000)
+        return stt.pr, stt.prRate
+    end
+    local p1, r1 = run(nil, 20)
+    H.expect(p1 > 20 and r1 > 0, "four after them 5 tiles off, bare hands, in the open: it builds (" .. HN.round(r1 * 10) / 10 .. " a second)")
+    local p2, r2 = run({ stage = "hide", shut = true }, 20)
+    H.expect(p2 < 20 and math.abs(r2 + P.CLEAR * P.sheds(rec)) < 1e-6, "the same four with a door shut between: it falls, as fast as with none left (" .. HN.round(r2 * 10) / 10 .. ")")
+    H.expect(table.concat(stt.prWhy or {}, "|"):find("a door shut between them", 1, true) ~= nil, "and the console says why")
+    local p3, r3 = run({ stage = "going", shut = true }, 20)
+    H.expect(r3 > 0, "still running for the door: no relief yet")
+    for i = 1, 4 do st(zs[i]).y = 11722.5 end
+    Fl.scan()
+    local p4, r4 = run({ stage = "hide", shut = true }, 20)
+    H.expect(r4 > 0, "one within 3 tiles all the same (it is in with them, or at the window): no relief")
+    -- the hook for traits: someone a door does not calm
+    for i = 1, 4 do st(zs[i]).y = 11725.5 end
+    Fl.scan()
+    local realShut = P.shut
+    P.shut = function() return false end
+    local p5, r5 = run({ stage = "hide", shut = true }, 20)
+    H.expect(r5 > 0, "the hook for traits: someone a shut door does not calm")
+    P.shut = realShut
+    stt.shelter = nil
+    for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+    Fl.scan()
+
+    -- the Company test
+    H.clear()
+    stt.seesPlayer, stt.seenX, stt.seenY = false, nil, nil
+    RT.companyTest(H.player)
+    H.expect(H.logged("Company test NOT RUN: " .. who .. " does not see you"), "they do not see you: NOT RUN, and it says what to do")
+    stt.seesPlayer, stt.seenX, stt.seenY = true, 11740.5, 11735.5
+    H.clear()
+    RT.companyTest(H.player)
+    H.expect(H.logged("Company test NOT RUN: " .. who .. " sees you 15 tiles off. Stand within 10"), "too far off: NOT RUN")
+    stt.seenX, stt.seenY = 11740.5, 11724.5
+    Fl.trustPlayer[rec.id] = nil
+    H.clear()
+    RT.companyTest(H.player)
+    H.expect(H.logged("COMPANY TEST PASS: beside you " .. who .. "'s pressure builds slower"), "4 tiles off and in sight: PASS")
+    H.expect(H.logged("COMPANY TEST PASS: .*3 zombies close by would bring them to their first line in [%d%.]+ s alone and [%d%.]+ s beside you; it builds x1 alone, x0%.75 beside you; people they trust within 10 tiles: 1%)"),
+        "with the seconds either way and the two speeds")
+    local a, b = H.log[#H.log]:match("in ([%d%.]+) s alone and ([%d%.]+) s beside you")
+    H.expect(tonumber(a) ~= nil and tonumber(b) ~= nil and tonumber(b) > tonumber(a), "beside you it takes longer to reach their line (" .. tostring(a) .. " s, " .. tostring(b) .. " s)")
+    H.expect(Fl.trustPlayer[rec.id] == nil, "the test leaves what they think of you as it was: not trusted")
+    Fl.trustPlayer[rec.id] = true
+    RT.companyTest(H.player)
+    H.expect(Fl.trustPlayer[rec.id] == true, "... or trusted, if they were")
+    Fl.trustPlayer[rec.id] = nil
+    local realCompany = P.company
+    P.company = function() return 1, 0 end
+    H.clear()
+    RT.companyTest(H.player)
+    H.expect(H.logged("COMPANY TEST FAIL: " .. who .. " sees you 4 tiles off, but you do not count as company"), "you do not count: a FAIL")
+    P.company = function() return 1, 1 end
+    H.clear()
+    RT.companyTest(H.player)
+    H.expect(H.logged("COMPANY TEST FAIL: beside you " .. who .. "'s pressure builds no slower"), "counted, but no slower: a FAIL")
+    P.company = realCompany
+    local realSpeed = P.speed
+    P.speed = function() error("broken sums") end
+    H.clear()
+    RT.companyTest(H.player)
+    H.expect(H.logged("Company test NOT RUN: the sums failed") and Fl.trustPlayer[rec.id] == nil, "the sums failing: NOT RUN, and nothing is left changed")
+    P.speed = realSpeed
+    Fl.update, Fl.knows, F.react = realUpdate, realKnows, realReact
+    HN.removeAll()
+end
+local ok82, err82 = pcall(section82)
+H.expect(ok82, "section 82 ran to the end (" .. tostring(err82) .. ")")
+end)()
+
 H.done()

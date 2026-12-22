@@ -1,4 +1,4 @@
-# Human Nature (v0.2.32)
+# Human Nature (v0.2.33)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -43,7 +43,9 @@ How they get away (v0.2.31): a creep only while no zombie has noticed them; an o
 
 Getting their breath back (v0.2.32): an armed survivor who is badly out of breath (the game's High Exertion) stops fighting, gets 10 tiles from the nearest zombie after them, turns and stands to rest until the breath moodle is gone. A zombie within 3 tiles before that ends the rest and adds to their pressure; after two such rests they stop trying. One press: "Winded test" (Fighting page). Not verified in game yet.
 
-Loaded line: `[HumanNature] loaded v0.2.32`.
+Company and doors (v0.2.33): behind a door they shut (or indoors with the outside doors shut) nothing weighs on a survivor and their pressure comes off at its fastest, unless a zombie is within 3 tiles. One press: "Company test" (Fighting page; Invisible off, stand in front of them within 10 tiles) works out how fast their pressure builds alone and beside you, and makes no zombies. Not verified in game yet.
+
+Loaded line: `[HumanNature] loaded v0.2.33`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

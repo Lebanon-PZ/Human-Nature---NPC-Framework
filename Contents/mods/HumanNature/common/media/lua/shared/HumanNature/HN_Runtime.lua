@@ -4853,6 +4853,72 @@ function RT.pressureTest(player)
     RT.say(player, lines[#lines])
 end
 
+-- Company test (v0.2.33, combat-plan.md piece 11, stage P5; one press; it makes no
+-- zombies and changes nothing). "The same fight alone and beside a trusted person":
+-- the survivor nearest you must see you within Pressure.FRIEND_R tiles (Invisible off).
+-- How fast their pressure builds is worked out twice from their own state right now,
+-- once trusting nobody and once trusting you, and each is turned into the seconds
+-- three zombies close by would take to bring them to their first line.
+--  * PASS: you count as company, and beside you it builds slower.
+--  * FAIL: you do not count, or it is no slower.
+--  * NOT RUN: no body, they do not see you, or you are too far off.
+-- Call rate: on command only; plain sums and the reads Pressure.speed already makes.
+RT.COMPANY_ZOMBIES = 3
+function RT.companyTest(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local body, st = RT.bodies[rec.id], RT.walkState(rec.id)
+    local name = Store.fullName(rec)
+    if body == nil then
+        RT.say(player, "Company test NOT RUN: " .. name .. " has no body")
+        return
+    end
+    if not st.seesPlayer or st.seenX == nil then
+        RT.say(player, "Company test NOT RUN: " .. name .. " does not see you. Turn Invisible off and stand in front of them, within " ..
+            Pressure.FRIEND_R .. " tiles")
+        return
+    end
+    local d = math.sqrt(HN.dist2(body:getX(), body:getY(), st.seenX, st.seenY))
+    if d > Pressure.FRIEND_R then
+        RT.say(player, "Company test NOT RUN: " .. name .. " sees you " .. HN.round(d) .. " tiles off. Stand within " .. Pressure.FRIEND_R)
+        return
+    end
+    local now = HN.now()
+    local had = Flee.trustPlayer[rec.id]
+    local ok, alone, with, friends = pcall(function()
+        Flee.trustPlayer[rec.id] = nil
+        local a = Pressure.speed(rec, st, body, now)
+        Flee.trustPlayer[rec.id] = true
+        local w = Pressure.speed(rec, st, body, now)
+        local _, n = Pressure.company(rec, st, body, now)
+        return a, w, n
+    end)
+    Flee.trustPlayer[rec.id] = had -- whatever they thought of you before
+    if not ok then
+        RT.say(player, "Company test NOT RUN: the sums failed (" .. tostring(alone) .. ")")
+        return
+    end
+    local over = RT.COMPANY_ZOMBIES * Pressure.W_NEAR - Pressure.carries(rec, body)
+    if over < 0.5 then over = 0.5 end
+    local up1 = Pressure.lines(Pressure.takes(rec))
+    local builds, sheds = Pressure.builds(rec), Pressure.sheds(rec)
+    local function secs(k)
+        local t = Pressure.timeTo(up1, Pressure.rate(over, RT.COMPANY_ZOMBIES, 4, true, k, builds, sheds))
+        return t ~= nil and (HN.round(t * 10) / 10) or "never"
+    end
+    local detail = " (" .. RT.COMPANY_ZOMBIES .. " zombies close by would bring them to their first line in " .. tostring(secs(alone)) ..
+        " s alone and " .. tostring(secs(with)) .. " s beside you; it builds x" .. HN.round(alone * 100) / 100 .. " alone, x" ..
+        HN.round(with * 100) / 100 .. " beside you; people they trust within " .. Pressure.FRIEND_R .. " tiles: " .. tostring(friends) .. ")"
+    if friends < 1 then
+        RT.say(player, "COMPANY TEST FAIL: " .. name .. " sees you " .. HN.round(d) .. " tiles off, but you do not count as company" .. detail)
+    elseif with < alone then
+        RT.say(player, "COMPANY TEST PASS: beside you " .. name .. "'s pressure builds slower" .. detail)
+    else
+        RT.say(player, "COMPANY TEST FAIL: beside you " .. name .. "'s pressure builds no slower" .. detail)
+    end
+end
+
 -- Needs self-test (on command only): see Needs.selfTest.
 function RT.needsTest(player)
     local rec
