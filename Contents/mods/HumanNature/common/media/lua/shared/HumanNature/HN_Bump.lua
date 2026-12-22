@@ -95,6 +95,14 @@
 -- and pathfind, HN_HumanBumped / HN_HumanBumpedBehind in bumped, on the game's
 -- FromBehind). The runner keeps the running bump.
 --
+-- (v0.2.22, Joe: "if a zombie stands on top of the npc, they stand up and then trip")
+-- Getting up, they carried on with their flight at the sprint they fell in, and the
+-- zombie over them was "run into" in that same frame, before they had taken a step:
+-- four falls in a row in his console. The game asks that a player be moving and have
+-- been running before a bump counts (IsoMovingObject.separate: WalkSpeed over 0.2 and a
+-- runningTime, both nothing after a fall), so for Bump.UP_MS after getting up they run
+-- into nobody. The zombie still steps aside for them.
+--
 -- Call rate: every frame (from the mod's one OnTick hook, in HN_Runtime), but it does
 -- next to nothing unless a survivor is walking near a zombie (v0.1.121: the zombies
 -- within 3 tiles are picked from the shared scan every 15 frames, then 2 position
@@ -133,6 +141,7 @@ Bump.CHAIN_MS = 3000    -- bumps closer together than this count up (bumpNbr)
 Bump.SHOULDER_MS = 800  -- a shoulder check lasts this long (game time)
 Bump.HIT_MS = 1200      -- (v0.1.126) being shouldered: the flinch lasts at most this long
 Bump.FALL_WAIT_MS = 3000 -- (v0.1.137) the game hasn't taken them down by then: they keep their feet
+Bump.UP_MS = 1000       -- (v0.2.22) just up from a fall: this long before they can run into anyone (ours: the time to get going)
 Bump.DOWN_UNITS = 60    -- (v0.1.137) lying there: the body's own get-up timer (30 a second: 2 s)
 Bump.STAGGER_UNITS = 58 -- (v0.1.137) shoved: the whole stagger (the game's own time cuts it at half) ...
 Bump.STAGGER_BEHIND_UNITS = 52 -- ... and from behind (the two clips' lengths, 30 a second)
@@ -274,11 +283,14 @@ function Bump.side(body, ox, oy)
     return "left"
 end
 
+-- (v0.2.22) Only just up from a fall, not running yet (see the header)?
+function Bump.justUp(st, now) return st.upAt ~= nil and now - st.upAt < Bump.UP_MS end
+
 -- A runner (rec, body, st) hits someone at (ox, oy): count it, roll, and either fall
 -- or shoulder past. who = a few words for the console.
 function Bump.runInto(body, rec, st, ox, oy, sprinting, who, roll)
     local now = HN.now()
-    if st.down ~= nil then return end
+    if st.down ~= nil or Bump.justUp(st, now) then return end
     if not sprinting and st.bumpAt ~= nil and now - st.bumpAt < Bump.REPEAT_MS then return end
     if st.bumpAt ~= nil and now - st.bumpAt < Bump.CHAIN_MS then st.bumps = (st.bumps or 0) + 1 else st.bumps = 1 end
     st.bumpAt = now
@@ -458,6 +470,7 @@ Flee.carefulHook = Bump.carefulPace
 local function upAgain(body, rec, st)
     local d = st.down
     st.down = nil
+    st.upAt = HN.now()
     setOnly(body, nil)
     local g = d ~= nil and (d.order or d.goal) or nil
     if g ~= nil then
@@ -566,7 +579,7 @@ function Bump.onTick()
             local st = rec ~= nil and Bump.states(id) or nil
             if st ~= nil and rec.goalX ~= nil and st.down == nil then
                 local sprinting = pace >= 2
-                if sprinting and HN.tryOnce("bump.wall", Bump.hitWall, body) == true then
+                if sprinting and not Bump.justUp(st, now) and HN.tryOnce("bump.wall", Bump.hitWall, body) == true then
                     Bump.fall(body, rec, st, "wall", "sprints into a wall and falls")
                 elseif check then
                     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())

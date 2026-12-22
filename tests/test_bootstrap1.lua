@@ -12341,6 +12341,7 @@ local function section58()
     H.expect(H.logged(wa .. " gets up") and sa.down == nil and st(ba).vars.HNTrip ~= true and ra.goalX == 9590,
         "and carry on: the walk given while they were down")
     ZombRand = realRand
+    sa.upAt = HN.now() - Bp.UP_MS -- (v0.2.22: up and running for a while)
     -- sprinting head-on into a wall: a fall onto their back (not a fence they climb)
     Bd.setPace(ba, 2)
     st(bb).x, st(bb).y = 9650.5, 9650.5
@@ -17225,6 +17226,191 @@ local function section76()
 end
 local ok76, err76 = pcall(section76)
 H.expect(ok76, "section 76 ran to the end (" .. tostring(err76) .. ")")
+end)()
+
+-- 77. Down with a zombie on them (v0.2.22, Joe: "if a zombie stands on top of the npc,
+-- they stand up and then trip. and a zombie cant attack them while on the ground").
+;(function()
+local function section77()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    for k in pairs(squareItems) do squareItems[k] = nil end
+    placePlayer(11220.5, 11220.5)
+    playerInvisible = true
+    HN = startSession()
+    local RT, C, F, Fl, Bp = HN.RT, HN.Carry, HN.Fight, HN.Flee, HN.Bump
+    C.look = function() return nil end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 11240, 11220, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, who = st(body), HN.Store.fullName(rec)
+    local stt = RT.walkState(rec.id)
+    local realUpdate, react, realKnows = Fl.update, F.react, Fl.knows
+    Fl.update = function() end
+    F.react = function() return false end
+    Fl.knows = function() return true end
+    F.roll = function() return 0.05 end -- (no bite gets through)
+    HN.Health.fall = function() return nil end
+    local z, sz
+    local function fresh()
+        RT.walk[rec.id] = nil
+        stt = RT.walkState(rec.id)
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        sb.x, sb.y, sb.state, sb.fwd, sb.onFloor, sb.knocked = 11240.5, 11220.5, nil, { 0, 1 }, false, false
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        F.resetBites()
+        HN.Body.setPace(body, 0)
+        Fl.scan(); H.clear()
+    end
+    local function onTop()
+        z = createZombie(11240.5, 11220.7, 0); sz = st(z)
+        sz.target = body
+        Fl.scan()
+    end
+    -- up from a fall at a sprint, with the zombie still over them
+    fresh(); onTop()
+    Bp.fall(body, rec, stt, "trip", "trips")
+    HN.Body.setPace(body, 2)
+    HN.Walk.go(body, rec, stt, 11250, 11220, 0, nil, nil, "flee")
+    H.gameDownAndUp(sb)
+    H.expect(H.logged(who .. " gets up") and rec.goalX == 11250, "(up, and off at the sprint they fell in)")
+    sz.x, sz.y = 11240.5, 11220.7
+    ticks(30)
+    H.expect(stt.down == nil and not H.logged("runs into a zombie"), "a zombie right over them as they get up: they do not trip over it in their first steps")
+    H.expect(HN.dist2(sz.x, sz.y, sb.x, sb.y) > 0.5 * 0.5, "... it steps aside for them, as before")
+    stt.upAt = HN.now() - Bp.UP_MS + 200
+    sz.x, sz.y = 11240.5, 11220.7
+    ticks(4)
+    H.expect(stt.down == nil, "a little under a second after: still not")
+    stt.upAt = HN.now() - Bp.UP_MS
+    sz.x, sz.y = 11240.5, 11220.7
+    ticks(4)
+    H.expect(stt.down ~= nil and H.logged(who .. " runs into a zombie sprinting and trips"), "running again for a second: a sprint into a zombie is a fall, as before")
+    fresh()
+    HN.Body.setPace(body, 2)
+    rec.goalX, rec.goalY, rec.goalZ = 11240, 11210, 0
+    sb.dir, sb.hitThisFrame, sb.hitN = "N", true, true
+    stt.upAt = HN.now()
+    ticks(4)
+    H.expect(stt.down == nil, "just up, against a wall: no fall either")
+    stt.upAt = HN.now() - Bp.UP_MS
+    ticks(4)
+    H.expect(stt.down ~= nil and H.logged("sprints into a wall"), "(a second later it is one)")
+    sb.hitThisFrame, sb.hitN = false, false
+    -- a bite on someone who is down
+    for _, ph in ipairs({ "fall", "down", "up" }) do
+        fresh(); onTop()
+        Bp.fall(body, rec, stt, "trip", "trips")
+        H.gameDown(sb, "fall"); ticks(4)
+        if ph ~= "fall" then H.gameDown(sb, "down"); ticks(4) end
+        if ph == "up" then H.gameDown(sb, "up"); ticks(4) end
+        F.resetBites(); F.lastBite = nil
+        sz.x, sz.y = 11240.5, 11220.7
+        H.expect(stt.down ~= nil and stt.down.phase == ph and F.bitten(body, rec, stt, HN.now()) == 1, "down (" .. ph .. "): the zombie over them goes to bite")
+        sz.vars.HNBiteHit = true; ticks(1)
+        H.expect(F.lastBite ~= nil and F.lastBite.what ~= "gone" and F.lastBite.what ~= "missed" and F.lastBite.down == true, "... and the bite is rolled like any other (" .. tostring(F.lastBite and F.lastBite.what) .. ")")
+    end
+    -- they ran, then stood their ground: the flight is over
+    local function ran()
+        fresh()
+        C.put(rec, C.read(instanceItem("Base.BaseballBat"))); F.arm(body, rec)
+        z = createZombie(11240.5, 11224.5, 0); sz = st(z)
+        sz.target = body
+        Fl.scan()
+        stt.fleeing, stt.fleePace, stt.quiet = true, 2, true
+        stt.prevGoalX, stt.prevGoalY, stt.prevGoalZ = 11200, 11200, 0
+        HN.Body.setPace(body, 2)
+    end
+    ran()
+    rec.goalX, rec.goalY, rec.goalZ = 11245, 11220, 0
+    Fl.leaveHook(body, rec, stt, HN.now(), 7, false)
+    H.expect(stt.fleeing == true and HN.Body.paces[body] == 2, "still on the run: the flight goes on")
+    rec.goalX = nil
+    Fl.leaveHook(body, rec, stt, HN.now(), 7, false)
+    H.expect(stt.stand == true and stt.fleeing == false and stt.fleePace == 0 and HN.Body.paces[body] == 0 and stt.quiet == nil,
+        "they stop and stand their ground: no longer fleeing, no longer at a sprint or creeping")
+    H.expect(sb.vars.HNAim == "2h", "... and the weapon comes up in that same look")
+    H.expect(stt.bkX == 11200 and stt.bkY == 11200 and stt.prevGoalX == nil, "... what they were doing is kept, to go back to")
+    Fl.update = realUpdate
+    stt.bkAt = 0
+    stt.zLookAt = HN.now() + 100000
+    Fl.update(body, rec, stt, HN.now())
+    H.expect(rec.goalX == nil and stt.bkX == 11200, "but not in the middle of the fight")
+    sz.dead = true; Fl.scan()
+    stt.stand = nil
+    Fl.update(body, rec, stt, HN.now())
+    H.expect(rec.goalX == 11200, "the fight over: back to it")
+    Fl.update = function() end
+    for _, k in ipairs({ "down", "shelter" }) do
+        ran()
+        stt[k] = { phase = "down", stage = "hide" }
+        Fl.leaveHook(body, rec, stt, HN.now(), 7, false)
+        H.expect(stt.fleeing == true, (k == "down" and "down on the ground" or "in hiding") .. ": the flight is not called off")
+        stt[k] = nil
+    end
+    -- the Down test
+    local function press()
+        fresh()
+        stt = RT.walkState(rec.id)
+        RT.downTest(H.player)
+        z = zombieList[#zombieList]; sz = st(z)
+    end
+    local hp0 = rec.hp
+    press()
+    H.expect(stt.down ~= nil and z ~= body and stt.down.order ~= nil, "Down test: they are knocked down, a zombie on them, with somewhere to run to")
+    H.gameDown(sb, "fall"); ticks(4); H.gameDown(sb, "down"); ticks(4)
+    Fl.scan()
+    seconds(3)
+    H.expect(not H.logged("DOWN TEST [PFN]"), "(no answer while they lie there)")
+    H.gameDown(sb, "up"); ticks(4); H.gameDown(sb, nil); ticks(4)
+    sb.x, sb.y = 11237.5, 11217.5 -- (away: the fake body does not walk by itself)
+    seconds(RT.DOWN_RUN_S + 1)
+    H.expect(H.logged("DOWN TEST PASS: the zombie went for " .. who .. " on the ground") and H.logged("bites tried on the ground: [1-9]"), "Down test PASS: bitten at on the ground, then up and away")
+    H.expect(rec.goalX == nil and HN.Body.paces[body] == 0 and rec.hp == hp0 and #zombieList == 1, "... and everything is put back")
+    press()
+    sz.x = 11244.5
+    H.gameDown(sb, "fall"); ticks(4); H.gameDown(sb, "down"); seconds(0.5)
+    H.gameDown(sb, "up"); ticks(4); H.gameDown(sb, nil); ticks(4)
+    seconds(RT.DOWN_RUN_S + 1)
+    H.expect(H.logged("DOWN TEST FAIL: no bite was tried"), "Down test: no bite on the ground: a FAIL")
+    press()
+    H.gameDownAndUp(sb)
+    seconds(0.6)
+    Bp.fall(body, rec, stt, "trip", "trips")
+    seconds(0.6)
+    H.expect(H.logged("DOWN TEST FAIL: " .. who .. " got up and went straight down again"), "Down test: down again: a FAIL")
+    press()
+    sz.x = 11244.5
+    seconds(Bp.FALL_WAIT_MS / 1000 + RT.DOWN_RUN_S + 1)
+    H.expect(H.logged("DOWN TEST NOT RUN: " .. who .. " never went down"), "Down test: the game never took them down: NOT RUN")
+    press()
+    H.gameDown(sb, "fall"); ticks(4); H.gameDown(sb, "down"); ticks(4)
+    seconds(RT.DOWN_S + 1)
+    H.expect(H.logged("DOWN TEST FAIL: " .. who .. " was still down"), "Down test: never gets up: a FAIL")
+    H.gameDown(sb, nil); ticks(4)
+    press()
+    z:removeFromSquare()
+    seconds(0.6)
+    H.expect(H.logged("DOWN TEST NOT RUN: the zombie went away"), "Down test: the zombie gone: NOT RUN")
+    fresh()
+    for dx = -1, 1 do for dy = -1, 1 do if dx ~= 0 or dy ~= 0 then solids[key(11240 + dx * 5, 11220 + dy * 5, 0)] = true end end end
+    RT.downTest(H.player)
+    H.expect(H.logged("Down test NOT RUN: no open ground") and stt.down == nil, "Down test: nowhere to run to: NOT RUN, nobody knocked down")
+    for dx = -1, 1 do for dy = -1, 1 do solids[key(11240 + dx * 5, 11220 + dy * 5, 0)] = nil end end
+    H.clear()
+    for dx = -1, 1 do for dy = -1, 1 do if dx ~= 0 or dy ~= 0 then walls[key(11240, 11220, 0) .. ">" .. key(11240 + dx, 11220 + dy, 0)] = true end end end
+    RT.downTest(H.player)
+    H.expect(H.logged("Down test NOT RUN: no open ground") and stt.down == nil, "Down test: fenced in all round: NOT RUN too")
+    for dx = -1, 1 do for dy = -1, 1 do walls[key(11240, 11220, 0) .. ">" .. key(11240 + dx, 11220 + dy, 0)] = nil end end
+    Fl.update, F.react, Fl.knows = realUpdate, react, realKnows
+    HN.removeAll()
+end
+local ok77, err77 = pcall(section77)
+H.expect(ok77, "section 77 ran to the end (" .. tostring(err77) .. ")")
 end)()
 
 H.done()

@@ -4364,3 +4364,21 @@ if push == "keep" then
 **What went wrong.** Our pretend zombie only wrote down the order it was given. It never flipped the switches the way the real one does, so every check passed while the real one stumbled. Now it does, and one check plays a whole 30 second chase: with the old code the zombie stood still for 56 looks of 120, with the new code for none.
 
 **Try it.** Run the "Stand test" and look in console.txt for "on its way over". It says how many times the zombie stopped.
+
+## 167. A note left switched on (v0.2.22)
+
+**What we fixed.** A survivor with a zombie standing over them got up and tripped again, four times in a row. Zombies also ignored anyone lying on the ground.
+
+**The idea: old notes keep working after the moment has passed.** Each survivor carries a pace note: 0 walking, 1 running, 2 sprinting. Sprinting into a zombie is always a fall. She fell while sprinting, and the note still said 2 when she stood up. The zombie was touching her, so the rule said "ran into a zombie at a sprint" before she had moved a step.
+
+The fix writes down when they got up, and asks how long ago that was:
+
+```lua
+function Bump.justUp(st, now) return st.upAt ~= nil and now - st.upAt < Bump.UP_MS end
+```
+
+**Why it works.** `st.upAt` is empty (`nil`) for someone who has never fallen, so the first half answers "no" and Lua skips the rest. That matters: taking `nil` away from a number is an error. For the others it is one subtraction. After a second the answer is "no" again by itself, with nothing to switch off.
+
+**What went wrong.** The console showed a second old note behind the first fall. She had stopped to fight, but her "running away" note was still on, so her careful step back was done at a sprint. Standing to fight now ends the flight.
+
+**Try it.** Press "Down test" beside a survivor in the open. Then open console.txt and count the lines between "gets up" and anything that says "trips".

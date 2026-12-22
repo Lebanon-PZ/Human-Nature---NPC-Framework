@@ -54,7 +54,8 @@ With n = attackers round the target, at least 1:
 
 ### A4. Drag-down, and targets on the floor
 - Drag-down (inside the wound roll): attackers at or over the threshold, `ZombiesDragDown` on, not god mode. Threshold 3; 2 with Strength setting 1; 6 with setting 3. Crawlers count only with `ZombiesCrawlersDragDown`. Effect: reaction `EndDeath`, the player's `Bob_EndDeath`, whose `Death` event kills.
-- A target on the floor is dropped as an attack target and becomes an eat-body target instead.
+- A target on the floor is dropped as an attack target and becomes an eat-body target instead, **except while it is in `BumpedState`** (`getShouldAttack`, read again 2026-12-21): a player who has tripped or been knocked over is in that state for the fall, the lying and the getting up, and can be bitten all through it.
+- Running into someone (`IsoMovingObject.separate`) needs `WalkSpeed` over 0.2 and a `runningTime`, which is 0 for anyone who has just got up.
 - Fence lunge (`shouldDoFenceLunge`): `ZombiesFenceLunge` on, 2 in 3, same floor, within 3.9.
 
 ### A5. Zombie strength and toughness

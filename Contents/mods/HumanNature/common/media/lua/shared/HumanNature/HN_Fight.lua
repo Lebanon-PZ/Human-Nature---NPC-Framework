@@ -1286,6 +1286,8 @@ Flee.leaveHook = function(body, rec, st, now, radius, standing)
             st.stand = true
             HN.log(Store.fullName(rec) .. " stands their ground, " .. Fight.weapon(rec.id).name .. " in hand (" .. known .. " zombie(s) coming)")
         end
+        -- (v0.2.22) they ran, and have stopped to fight: the flight is over
+        if st.fleeing and rec.goalX == nil and st.shelter == nil and st.down == nil then Flee.standDown(body, st, now) end
         if rec.goalX == nil and not st.swinging and st.down == nil and bx ~= nil then body:faceLocationF(bx, by) end
         if st.pose == nil then HN.tryOnce("fight.walk", Fight.walkStep, body, rec, st, now) end -- (v0.2.20: weapon up at once)
         return Fight.STAND_RADIUS
@@ -1310,6 +1312,11 @@ end
 --  * Reach (IsoZombie.getShouldAttack): a zombie that is after them bites from 0.72
 --    tiles, a crawler from 1.3. At the moment of the bite it must still be within 1.0
 --    (1.3) on their floor with nothing between (AttackState.triggerPlayerReaction).
+--  * On the ground too (v0.2.22, Joe: "a zombie cant attack them while on the ground").
+--    getShouldAttack lets go of a target that is on the floor, except one in
+--    BumpedState, and that state is a player's whole trip: the fall, the lying and the
+--    getting up. A survivor only ever goes down that way, so all of it can be bitten,
+--    by the same rules. (Before, no bite started and one in the air was called off.)
 --  * A bite is called off when they are in the middle of shoving that zombie
 --    (AttackState.animEvent), and a zombie that has been knocked back or down bites
 --    nobody.
@@ -1517,13 +1524,12 @@ local function biteLand(z, b, byClock)
         HN.dlog(name .. "'s shove stops a zombie's bite")
         return biteEnd(z, b, "shoved off")
     end
-    if st.down ~= nil then return biteEnd(z, b, "they are down") end
     local strength, rear, drag = Fight.lore()
     local n = Fight.onThem(body, rec)
     if n < 1 then n = 1 end
     local fx, fy = body:getDotWithForwardDirection(bx + 1, by), body:getDotWithForwardDirection(bx, by + 1)
     local pos = Flee.inFront(zx - bx, zy - by, fx, fy)
-    local extra = { n = n, pos = pos }
+    local extra = { n = n, pos = pos, down = st.down ~= nil }
     if drag and n >= (Fight.DRAG[strength] or 3) then
         HN.log(name .. " is dragged down by " .. n .. " zombies")
         biteEnd(z, b, "dragged down", extra)
@@ -1575,7 +1581,6 @@ end
 function Fight.bitten(body, rec, st, now)
     local n, zx, zy, zz, zo = Flee.zombies()
     if n == nil or n == 0 then return 0 end
-    if st.down ~= nil then return 0 end
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     local look2, lines, started = Fight.LOOK_R * Fight.LOOK_R, Fight.BITE_LINES, 0
     for i = 1, n do

@@ -2148,6 +2148,140 @@ function RT.biteTest(player)
     RT.after(RT.HIT_POLL_S, biteStep)
 end
 
+-- Down test (v0.2.22; one press). The survivor nearest the player is knocked onto their
+-- back with a zombie on top of them, and held from fighting. Two things are watched: is
+-- a bite tried while they are on the ground, and do they get up and run from under it
+-- without tripping over it again.
+-- PASS: both. FAIL: no bite was tried while they were down, or they went down again
+-- within RT.DOWN_RUN_S of getting up. NOT RUN: busy, no free ground, not invisible,
+-- they or the zombie went away, or they never went down.
+-- Their health is put back as it was and the zombie is removed, as in the Bite test.
+-- Call rate: on command only; one look every RT.HIT_POLL_S for at most RT.DOWN_S s.
+RT.DOWN_S = 25
+RT.DOWN_RUN_S = 2
+
+local function downStep()
+    local h = more.bite
+    if h == nil then return end
+    local body, rec = RT.bodies[h.id], Store.get(h.id)
+    if body == nil or rec == nil then
+        biteEndTest(h, "DOWN TEST NOT RUN: " .. h.name .. " went away (if a bite killed them, the console says so)")
+        return
+    end
+    local st = RT.walkState(h.id)
+    local z = h.made[1]
+    local now = getTimestampMs()
+    local bites = "bites tried on the ground: " .. h.tries .. (h.tries > 0 and (" (" .. table.concat(h.lines, ", ") .. ")") or "")
+    local function done(text)
+        HN.tryOnce("rt.downStop", function()
+            Body.setPace(body, st.fleePace or 0)
+            if st.down ~= nil then
+                st.down.order, st.down.goal = nil, nil
+            elseif h.upAt ~= nil and rec.goalX == h.gx and rec.goalY == h.gy then
+                rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+                body:getPathFindBehavior2():cancel()
+                body:setVariable("bPathfind", false)
+                body:setMoving(false)
+            end
+        end)
+        biteEndTest(h, text .. "; " .. bites)
+    end
+    if z:isDead() or z:getCurrentSquare() == nil then
+        done("DOWN TEST NOT RUN: the zombie went away")
+        return
+    end
+    if h.upAt == nil then
+        if z:getTarget() ~= body then HN.tryOnce("rt.downTarget", function() z:setTarget(body) end) end
+        local last = Fight.lastBite
+        if last ~= nil and last ~= h.seen and last.id == h.id then
+            h.seen = last
+            if last.down then
+                h.tries = h.tries + 1
+                h.lines[#h.lines + 1] = tostring(last.what) .. (last.byClock and " on the clock" or "")
+            end
+        end
+        if st.down == nil then
+            h.upAt = now
+            HN.log("DOWN TEST: " .. h.name .. " is up again after " .. HN.round((now - h.start) / 1000) .. " s, and is sent off at a sprint")
+        elseif st.down.phase ~= "fall" then
+            h.lay = true
+        end
+    elseif st.down ~= nil then
+        done("DOWN TEST FAIL: " .. h.name .. " got up and went straight down again")
+        return
+    elseif now - h.upAt >= RT.DOWN_RUN_S * 1000 then
+        if not h.lay then done("DOWN TEST NOT RUN: " .. h.name .. " never went down")
+        elseif h.tries == 0 then done("DOWN TEST FAIL: no bite was tried while " .. h.name .. " was on the ground")
+        else done("DOWN TEST PASS: the zombie went for " .. h.name .. " on the ground, and they got up and away without tripping over it") end
+        return
+    end
+    if now - h.start >= RT.DOWN_S * 1000 then
+        done("DOWN TEST FAIL: " .. h.name .. " was still down after " .. RT.DOWN_S .. " s")
+        return
+    end
+    RT.after(RT.HIT_POLL_S, downStep)
+end
+
+function RT.downTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Down test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Down test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name, st = Store.fullName(rec), RT.walkState(id)
+    if rec.goalX ~= nil or st.fleeing or st.down ~= nil or st.asleep or st.swinging or Goals.busy(st) then
+        RT.say(player, "Down test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    if not player:isInvisible() then
+        RT.say(player, "Down test NOT RUN: turn Invisible on first (debug menu), or the zombie goes for you")
+        return
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    -- open ground to run to: the first of 8 ways with 5 free squares in a row
+    local gx, gy = nil, nil
+    for dx = -1, 1 do
+        for dy = -1, 1 do
+            if gx == nil and (dx ~= 0 or dy ~= 0) then
+                local from, open = body:getCurrentSquare(), true
+                for i = 1, 5 do
+                    local sq = open and getCell():getGridSquare(math.floor(bx) + dx * i, math.floor(by) + dy * i, bz) or nil
+                    if sq == nil or not sq:isFree(false) or from:isBlockedTo(sq) then open = false else from = sq end
+                end
+                if open then gx, gy = math.floor(bx) + dx * 5, math.floor(by) + dy * 5 end
+            end
+        end
+    end
+    if gx == nil then
+        RT.say(player, "Down test NOT RUN: no open ground around " .. name .. " to run to")
+        return
+    end
+    local z = HN.tryOnce("rt.downZombie", function() return createZombie(bx, by, bz, nil, 0, IsoDirections.S) end)
+    if z == nil then
+        RT.say(player, "Down test NOT RUN: the zombie could not be made")
+        return
+    end
+    more.bite = { id = id, name = name, player = player, made = { z }, start = getTimestampMs(), seen = Fight.lastBite,
+        tries = 0, lines = {}, hp = copyPlain(rec.hp), hpAt = rec.hpAt, inf = copyPlain(rec.inf), gx = gx, gy = gy }
+    Fight.biteTest = id
+    HN.tryOnce("rt.downTarget", function() z:setTarget(body) end)
+    Bump.fall(body, rec, st, "knockback", "is knocked down for the Down test")
+    -- they get up running, as someone in flight does
+    Body.setPace(body, 2)
+    Walk.go(body, rec, st, gx, gy, bz, nil, nil, "down test")
+    RT.say(player, "Down test: " .. name .. " is down with a zombie on them; the answer comes in under " .. RT.DOWN_S .. " s")
+    HN.log("DOWN TEST: made a zombie on top of " .. name .. "; they will run to " .. gx .. "," .. gy .. " when they get up")
+    RT.after(RT.HIT_POLL_S, downStep)
+end
+
 -- Turn test (v0.2.8, combat-plan.md stage 5; one press). Nobody you know is hurt: a
 -- NEW survivor is made RT.TURN_DIST tiles from you, infected, and the infection's clock
 -- is run to its end. They die of it and fall; when the game has made the corpse it is
@@ -4557,6 +4691,7 @@ HN.hitTest = function() RT.hitTest(getSpecificPlayer(0)) end
 HN.shoveTest = function() RT.shoveTest(getSpecificPlayer(0)) end
 HN.carryTest = function() RT.carryTest(getSpecificPlayer(0)) end
 HN.biteTest = function() RT.biteTest(getSpecificPlayer(0)) end
+HN.downTest = function() RT.downTest(getSpecificPlayer(0)) end -- (v0.2.22)
 HN.turnTest = function() RT.turnTest(getSpecificPlayer(0)) end
 HN.bandageTest = function() RT.bandageTest(getSpecificPlayer(0)) end
 HN.weaponTest = function() RT.weaponTest(getSpecificPlayer(0)) end

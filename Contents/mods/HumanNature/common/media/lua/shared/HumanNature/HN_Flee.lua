@@ -1580,6 +1580,31 @@ function Flee.reset(st)
     end
 end
 
+-- (v0.2.22) They have run far enough and turn to fight (Flee.leaveHook, HN_Fight): the
+-- flight is over. Until now it went on under the fight: still "fleeing" and still at a
+-- sprint, so the weapon never came up, and their step back was a sprint into the zombie.
+-- What they were doing before is kept, to go back to when it is over. One engine call or
+-- two, once per flight.
+function Flee.standDown(body, st, now)
+    st.fleeing = false
+    st.calmSince, st.zFaced = nil, nil
+    st.fleePace, st.paceDownAt = 0, nil
+    st.fleeBlock, st.fleeDir, st.fleePAt, st.fleeLost, st.fleeAlly = nil, nil, nil, nil, nil
+    st.fzObj, st.fzX, st.fzY, st.fzAt, st.followedAt = nil, nil, nil, nil, nil
+    st.fleeFrom, st.fleeN = nil, nil
+    if st.quiet then
+        st.quiet, st.quietUntil = nil, nil
+        HN.tryOnce("flee.quiet", Body.setQuiet, body, false)
+    end
+    HN.tryOnce("flee.pace", Body.setPace, body, 0)
+    if st.prevGoalX ~= nil then
+        if st.bkX ~= st.prevGoalX or st.bkY ~= st.prevGoalY or st.bkZ ~= st.prevGoalZ then st.bkTries, st.bkRounds = 0, 0 end
+        st.bkX, st.bkY, st.bkZ = st.prevGoalX, st.prevGoalY, st.prevGoalZ
+        st.bkWait, st.bkRound, st.bkAt = true, nil, now + Flee.BACK_CHECK_MS
+        st.prevGoalX, st.prevGoalY, st.prevGoalZ = nil, nil, nil
+    end
+end
+
 -- Once per watchdog pass for each NPC with a body.
 function Flee.update(body, rec, st, now)
     Sense.setEyes(rec) -- (v0.1.65: Eagle Eyed, Night Vision)
@@ -1741,7 +1766,8 @@ function Flee.update(body, rec, st, now)
         -- as when fleeing ends, or they would sprint to every later goal
         if (st.fleePace or 0) > 0 then pace(body, rec, st, now, want) end
         -- (v0.1.102) waiting to go back, or on the way round where the zombies were
-        if st.bkX ~= nil then HN.tryOnce("flee.backStep", backStep, body, rec, st, now, x, y, z) end
+        -- (v0.2.22: not in the middle of a fight)
+        if st.bkX ~= nil and not st.stand then HN.tryOnce("flee.backStep", backStep, body, rec, st, now, x, y, z) end
         return
     end
     if rec.goalX == nil and not st.zFaced then lookBack(body, st, now, x, y) end

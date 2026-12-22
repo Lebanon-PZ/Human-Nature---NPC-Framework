@@ -442,6 +442,10 @@ v0.2.20 (2026-12-21): piece 11, stage P2, the fighting walk ("The fighting walk"
 
 v0.2.21 (2026-12-21): Joe: "zombies are walking, stopping, walking, stopping, when chasing npc" (seen with the Wall test at v0.2.20). The mod's own pointing stopped them every other time; how and why is in `pathfinding-sight.md` 5.5. **To test:** any of Stand, Kite or Wall test, and watch the zombie come. The console line "on its way over the zombie was standing still in N of M looks" should be 0 or close to it after it sets off.
 
+**Joe, 2026-12-21, at v0.2.21:** "call it good" (the zombies come on steadily). And: "if a zombie stands on top of the npc, they stand up and then trip. and a zombie cant attack them while on the ground". His console had four falls in a row, each in the same frame as getting up. The first of them came from the fighting walk: she had run, stopped and stood her ground, but was still counted as fleeing at a sprint, so her step back was a sprint into the zombie.
+
+v0.2.22 (2026-12-21): three fixes. Just up from a fall they run into nobody for a second (`Bump.UP_MS`). Someone down can be bitten, as a tripped player can (`Fight.bitten`, `biteLand`). Someone who has run and then stands their ground is no longer in flight (`Flee.standDown`): walking pace, weapon up, and what they were doing before is kept to go back to after the fight. No new timers: a compare or two inside checks that ran already. **To test:** Invisible on, a survivor standing in the open, "Down test"; then the Kite and Wall tests, which this changes.
+
 ## How often things run
 
 | What | How often | Why that rate |
