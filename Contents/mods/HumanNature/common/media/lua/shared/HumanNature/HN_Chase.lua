@@ -142,6 +142,24 @@
 --   chasing zombie); per zombie tried, 2 more calls for the light on the survivor's
 --   square (once per check, shared by all zombies tried) and a few table reads.
 --
+-- v0.2.21, Joe: "zombies are walking, stopping, walking, stopping, when chasing npc".
+-- The pointing itself stopped them. Read in the 42.23 jar and the zombie action groups:
+--  * The noise call ends in pathToAux. With a clear line that switches the route finder
+--    off (bPathfind = false) and "moving" on, to change to the straight-line walk. For
+--    a zombie already in the route finder the change goes through PathFindState.exit,
+--    which switches "moving" off again: it ends up standing idle. 2 s later it had not
+--    moved, so it got the push, back into the route finder, and 2 s after that it was
+--    pointed plainly and stopped again. Every chase began with the push (v0.1.46), so
+--    nearly every chase on open ground did this.
+--  * So now one that is walking in the route finder STAYS in it ("keep"): bPathfind is
+--    put straight back on in the same breath, and "moving" is left on. The game walks
+--    it along its old route until the new one is ready.
+--  * One already walking to the very tile it would be sent to is not pointed at all.
+--  * One found standing idle over 2 tiles off is always pushed, not only the first time.
+--  * A zombie that has its survivor as the game's own target (after a blow, or in the
+--    tests) is pointed too. The game only steers toward a player (spottedNew never
+--    looks at a survivor), so it used to walk to where they had been and stand there.
+--
 -- Call rate (step 1): everything rides on the watchdog's one pass a second and the
 -- zombie list HN_Flee already scanned. No new loop.
 --  * Notice: per survivor every 2 s (zombies are slow to notice), half the survivors
@@ -152,7 +170,7 @@
 --  * Light, weather and the Sight setting: read once every 10 s for everyone
 --    (4 engine calls). They change slowly.
 --  * Follow: per chasing zombie every 2 s (a survivor moves 2 to 12 tiles in that
---    time; the zombie corrects as it goes): about 9 engine calls, one of them a line
+--    time; the zombie corrects as it goes): about 11 engine calls, one of them a line
 --    check (skipped when the survivor is past its senses or behind its back). 40 chasing at most, so about 20 zombies handled a second in the worst case.
 --  * With no zombie near any survivor: the per-survivor math only. No allocation
 --    after load.
@@ -207,9 +225,13 @@ Chase.test = nil            -- the running test, or nil
 -- Point a zombie at a spot, as if it heard something there. 1 engine call.
 -- push = also put it in the game's route finder (2 more calls), for a zombie that
 -- stands idle on open ground after the plain call.
+-- push = "keep" (v0.2.21): it is walking in the route finder now; leave it walking there.
 function Chase.point(zombie, x, y, z, push)
     zombie:pathToSound(math.floor(x), math.floor(y), math.floor(z))
-    if push then
+    if push == "keep" then
+        zombie:setVariable("bPathfind", true)
+        zombie:setMoving(true)
+    elseif push then
         zombie:setVariable("bPathfind", true)
         zombie:setMoving(false)
     end
@@ -331,7 +353,6 @@ local cAt, cSeen = {}, {}           -- next pointing time; last time it sensed i
 local cKind, cMem = {}, {}          -- its sight (1 Eagle, 2 Normal, 3 Poor); its memory in ms
 local cLX, cLY, cLZ = {}, {}, {}    -- the spot where it last sensed its survivor
 local cX, cY = {}, {}               -- where the zombie stood at the last pointing
-local cNew = {}                     -- noticed, not pointed yet
 local cLook = {}                    -- when it last looked for its survivor (v0.1.64)
 local slotOf = {}                   -- zombie -> its slot (so "already chasing?" is one lookup)
 local total = 0
@@ -544,7 +565,6 @@ local function add(zombie, rec, now, d2, x, y, z, kind)
         if cZ[s] == nil then
             cZ[s], cId[s], cName[s] = zombie, rec.id, Store.fullName(rec)
             cAt[s], cSeen[s], cX[s], cY[s] = now, clock, nil, nil -- pointed on the next pass
-            cNew[s] = true -- its first pointing is still to come
             cLook[s] = now
             cKind[s], cMem[s] = kind or Chase.sightOf(zombie), Chase.memoryMs(Chase.memoryOf(zombie))
             cLX[s], cLY[s], cLZ[s] = x, y, z
@@ -699,16 +719,20 @@ function Chase.update(now, bodies, states)
                 drop(s, "the zombie is gone")
             elseif body == nil or body:getCurrentSquare() == nil or Chase.holds(body) then
                 drop(s, "they are gone")
-            elseif zombie:getTarget() == body then
-                -- (v0.2.0) the game itself has it after its survivor: a zombie that is
-                -- hit turns on whoever hit it (IsoZombie.hitConsequences). The game
-                -- steers it; the seat is kept and its memory kept fresh.
-                cSeen[s] = clock
-            elseif zombie:getTarget() ~= nil then
+            elseif zombie:getTarget() ~= nil and zombie:getTarget() ~= body then
                 drop(s, "it went for a player")
             else
                 local zx, zy = zombie:getX(), zombie:getY()
                 local bx, by = body:getX(), body:getY()
+                -- (v0.2.0) the game itself has it after its survivor: a zombie that is hit
+                -- turns on whoever hit it (IsoZombie.hitConsequences). It knows where they
+                -- are and its memory is kept fresh, but the game does not steer it to them
+                -- (v0.2.21, see the header): it is pointed like the others.
+                local fixed = zombie:getTarget() == body
+                if fixed then
+                    cSeen[s], cLook[s] = clock, now
+                    cLX[s], cLY[s], cLZ[s] = bx, by, body:getZ()
+                end
                 -- does it still sense them? Within its own sight, then the line check.
                 -- Past that: no call spent.
                 local st = nil
@@ -717,7 +741,7 @@ function Chase.update(now, bodies, states)
                 local share = Chase.stealth(body, Store.get(cId[s]), st)
                 local sense = sightR[kind] * share
                 local gap2 = HN.dist2(zx, zy, bx, by)
-                if gap2 <= sense * sense then
+                if not fixed and gap2 <= sense * sense then
                     -- the same rule as for noticing (v0.1.64: the game's chance roll)
                     local eating = zombie:getEatBodyTarget() ~= nil
                     local eat = sightEat[kind] * share
@@ -749,15 +773,20 @@ function Chase.update(now, bodies, states)
                             -- the push only for one that stood still since the last pointing
                             -- (its own steps are measured, not the gap: the survivor moves too)
                             local push = cX[s] ~= nil and d2 > pushD2 and HN.dist2(zx, zy, cX[s], cY[s]) < pushM2
-                            -- Its very first pointing, standing idle: push it at once
-                            -- (v0.1.46). Plain pointing often leaves an idle zombie
-                            -- standing, and the push used to come only 2 s later: 3 s
-                            -- of standing there after noticing (Joe's test: "the
-                            -- zombie reacted slowly").
-                            if cNew[s] and state == "ZombieIdleState" and d2 > pushD2 then push = true end
-                            cNew[s] = nil
+                            local walking = state ~= "ZombieIdleState" and not push
+                            -- Standing idle: push it at once (v0.1.46 for its first
+                            -- pointing, v0.2.21 for all). Plain pointing often leaves an
+                            -- idle zombie standing, and the push used to come only 2 s
+                            -- later (Joe's test: "the zombie reacted slowly").
+                            if state == "ZombieIdleState" and d2 > pushD2 then push = true end
                             cX[s], cY[s] = zx, zy
-                            Chase.point(zombie, tx, ty, cLZ[s], push)
+                            -- (v0.2.21) walking to that very tile already: leave it be.
+                            -- In the route finder: keep it there, or it stops (header).
+                            if not (walking and zombie:getPathTargetX() == math.floor(tx) and zombie:getPathTargetY() == math.floor(ty)
+                                    and zombie:getPathTargetZ() == math.floor(cLZ[s])) then
+                                if walking and state == "PathFindState" then push = "keep" end
+                                Chase.point(zombie, tx, ty, cLZ[s], push)
+                            end
                         else
                             cX[s] = nil
                         end

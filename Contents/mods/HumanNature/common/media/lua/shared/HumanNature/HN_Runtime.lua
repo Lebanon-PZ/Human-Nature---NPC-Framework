@@ -2644,6 +2644,11 @@ local function standEnd(c, text)
     local n = removeZombies(c.made)
     more.stand = nil
     RT.say(c.player, text)
+    if (c.wLooks or 0) > 0 then
+        -- (v0.2.21) does it come on steadily? Counted while it is over 2 tiles off.
+        HN.log(c.title .. ": on its way over the zombie was standing still in " .. c.wStill .. " of " .. c.wLooks ..
+            " looks (4 a second), and stopped " .. c.wStops .. " time(s) after setting off")
+    end
     HN.log(c.title .. ": removed " .. n .. " test zombie(s)")
 end
 
@@ -2668,6 +2673,19 @@ local function standStep()
             end)
             local d = math.sqrt(HN.dist2(body:getX(), body:getY(), z:getX(), z:getY()))
             if nearest == nil or d < nearest then nearest = d end
+            if i == 1 and d > 2 and not z:isOnFloor() then
+                -- (v0.2.21) is the first one walking or standing? (0.02 tiles in 1/4 s is
+                -- slower than any shambler walks)
+                local zx, zy = z:getX(), z:getY()
+                if c.wX ~= nil then
+                    local still = HN.dist2(zx, zy, c.wX, c.wY) < 0.02 * 0.02
+                    c.wLooks = (c.wLooks or 0) + 1
+                    c.wStill, c.wStops = (c.wStill or 0) + (still and 1 or 0), c.wStops or 0
+                    if still and c.wWent then c.wStops, c.wWent = c.wStops + 1, false end
+                    if not still then c.wWent = true end
+                end
+                c.wX, c.wY = zx, zy
+            end
         end
     end
     if nearest ~= nil and (c.closest == nil or nearest < c.closest) then c.closest = nearest end

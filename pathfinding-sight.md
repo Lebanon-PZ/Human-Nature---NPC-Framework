@@ -170,7 +170,10 @@ We never move a zombie. We tell it where to go and the game walks it there, fenc
 - It is pointed at the **last sensed spot**, not at the survivor. While it senses them these are the same. Out of its senses it goes to the corner they went round and waits.
 - Only pointed while in `ZombieIdleState`, `WalkTowardState` or `PathFindState`. Climbing, thumping, eating or on the ground: left alone, seat kept.
 - Within 1 tile of the spot (`REACH`): not pointed.
-- **The push** (`setVariable("bPathfind", true)`, `setMoving(false)`): if it moved under 0.3 tiles since the last pointing and is still over 2 tiles off; and, since v0.1.46, with the very first pointing of a zombie that stands idle over 2 tiles off (it used to stand there 2 s more before the push came). Plain pointing was enough in every game test so far. The stale position is wiped while it waits or is busy, so a wait is never read as "stuck".
+- **The push** (`setVariable("bPathfind", true)`, `setMoving(false)`): if it moved under 0.3 tiles since the last pointing and is still over 2 tiles off; and whenever it is found standing idle over 2 tiles off (v0.1.46: only with its very first pointing; v0.2.21: always). The stale position is wiped while it waits or is busy, so a wait is never read as "stuck".
+- **Kept in the route finder** (v0.2.21, `push = "keep"`): a zombie walking in `PathFindState` gets `bPathfind` put straight back on after `pathToSound`, and its moving flag left on. Without that a clear line swapped it to the straight walk, `PathFindState.exit` switched moving off, and it stood until the next push: 2 s walking, 2 s standing, for the whole chase.
+- **Left alone** (v0.2.21): one that is walking and already heading for that very tile (`getPathTargetX/Y/Z`).
+- **Its target is the survivor** (v0.2.21; after a blow, or in the tests): it knows where they are and does not forget, and it is pointed like the others. Before, it was left to the game, which never steers a zombie after a survivor.
 
 ## 6. Survivors sense zombies (`HN_Flee.lua`)
 
@@ -240,7 +243,7 @@ Zombie sight does **not** use these. It has its own sums in `Chase.world`, becau
 | Zombie scan | once a second, if any body is out; plus a re-read before a survivor's look when the scan is over half a second old (at most 2 a second) | about 5 game calls per zombie |
 | Survivor looks for zombies | 1 s with a zombie within 12 tiles, else 2 s | math, 2 facing calls, up to 4 line checks |
 | Do zombies notice this survivor | 2 s | math, then 1 to 5 calls for each of the nearest 3 |
-| Each chasing zombie | 2 s | about 9 to 12 calls, one a line check |
+| Each chasing zombie | 2 s | about 9 to 15 calls, one a line check (v0.2.21: up to 3 more to ask where it is heading, and no new route when it is already heading there) |
 | Zombie sight sums, settings, inactive | 10 s, for everyone | 6 calls |
 | Game speed for the memory clock | once a pass, only while a zombie is chasing | 2 calls |
 | Survivor looks for a player | 1, 2 or 4 s by distance | see `HN_Sense.lua` |
@@ -276,7 +279,8 @@ With no zombie near any survivor: the scan and plain math only.
 - `IsoZombie.updateActiveState` calls `makeInactive(GameTime.isZombieInactivityPhase())`: one answer for all zombies.
 - `GameTime.getTrueMultiplier()` is the speed setting: 1, 5, 20 or 40.
 - `OnTick` is not fired while paused (there is a separate `OnTickEvenPaused`).
-- Callable from Lua and used here on a zombie: `getTarget`, `getID`, `getEatBodyTarget`, `getCurrentStateName`, `getDotWithForwardDirection`, `isDead`, `getCurrentSquare`, `pathToSound`, `setVariable`, `setMoving`.
+- Callable from Lua and used here on a zombie: `getTarget`, `getID`, `getEatBodyTarget`, `getCurrentStateName`, `getDotWithForwardDirection`, `isDead`, `getCurrentSquare`, `pathToSound`, `setVariable`, `setMoving`, `getPathTargetX/Y/Z`.
+- Switching between walks (`actiongroups/zombie`, read 2026-12-21): `PathFindState.exit` and `WalkTowardState.exit` both set `bMoving` false, so a direct change from the route finder to the straight walk ends in `ZombieIdleState`. While a new route is worked out a body keeps walking toward its old next step (`updateWhileRunningPathfind`).
 
 ## 11. Left out on purpose (Joe's calls, 2026-12-18)
 

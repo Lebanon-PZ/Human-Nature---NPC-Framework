@@ -4343,3 +4343,24 @@ F.BACK_ROOM = realRoom
 **What went wrong.** A few of the new checks failed at first, and the mod was not at fault: they looked for the answer a moment before it was due.
 
 **Try it.** Next time you change a number in a mod to test something, write down the old value first and restore from that, not from memory.
+
+## 166. The helping hand that trips you (v0.2.21)
+
+**What we fixed.** Zombies coming after a survivor walked, stopped, walked, stopped. The mod was doing it.
+
+**The idea: know what else a call does.** A zombie doesn't go after survivors by itself, so every 2 seconds the mod tells it "walk there". The game has two ways to walk: straight ahead, or along a worked-out route. Our order picked the straight walk whenever the ground was open. But a zombie leaving the *route* walk has its "moving" switch turned off on the way out, so it stood still. Two seconds later the mod saw it hadn't moved, gave it a shove back into the route walk, and two seconds after that tripped it again.
+
+The fix keeps a walking zombie in the walk it is already in:
+
+```lua
+zombie:pathToSound(math.floor(x), math.floor(y), math.floor(z))
+if push == "keep" then
+    zombie:setVariable("bPathfind", true)
+    zombie:setMoving(true)
+```
+
+**Why it works.** The game only looks at those switches after our code is done. The order flips them, we flip them back in the same breath, and the game never sees the change. It just gets a new place to go.
+
+**What went wrong.** Our pretend zombie only wrote down the order it was given. It never flipped the switches the way the real one does, so every check passed while the real one stumbled. Now it does, and one check plays a whole 30 second chase: with the old code the zombie stood still for 56 looks of 120, with the new code for none.
+
+**Try it.** Run the "Stand test" and look in console.txt for "on its way over". It says how many times the zombie stopped.

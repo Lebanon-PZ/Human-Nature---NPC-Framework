@@ -403,7 +403,14 @@ local function makeZombie(x, y, z)
         addFootstepParametersIfNeeded = function() s.stepParams = (s.stepParams or 0) + 1 end,
         getID = function() bump("getID"); return s.id or 0 end,
         getEatBodyTarget = function() bump("eatAsk"); return s.eating end,
-        pathToSound = function(_, sx, sy, sz) bump("pathToSound"); s.sound = { sx, sy, sz } end,
+        -- like the game: a clear line picks the straight-line walk (v0.2.21)
+        pathToSound = function(_, sx, sy, sz)
+            bump("pathToSound"); s.sound = { sx, sy, sz }
+            s.vars.bPathfind = false; s.moving = true
+        end,
+        getPathTargetX = function() return s.sound and s.sound[1] or 0 end,
+        getPathTargetY = function() return s.sound and s.sound[2] or 0 end,
+        getPathTargetZ = function() return s.sound and s.sound[3] or 0 end,
         isOutside = function() return rooms[key(math.floor(s.x), math.floor(s.y), math.floor(s.z))] == nil end,
         setDressInRandomOutfit = function(_, v) s.dressRandom = v end,
         setNoTeeth = function(_, v) s.noTeeth = v end, isNoTeeth = function() return s.noTeeth == true end,
@@ -4306,6 +4313,7 @@ end)();
     C.update(T + 2000, bodies)
     H.expect(count("pathToSound") == 1, "not pointed again a second later")
     st(z).y = 44.5; st(body).x = 55.5
+    st(z).state = "WalkTowardState"
     C.update(T + 3000, bodies)
     H.expect(count("pathToSound") == 2 and st(z).sound[1] == 55 and st(z).sound[2] == 50, "after 2 s: pointed at where the survivor has moved to")
     H.expect(st(z).vars.bPathfind ~= true, "a zombie that walked 2 tiles is not pushed")
@@ -4317,11 +4325,13 @@ end)();
     st(z).state = "ClimbOverFenceState"; st(z).vars.bPathfind = false
     C.update(T + 7000, bodies)
     H.expect(count("pathToSound") == 3 and C.total() == 1, "a climbing zombie is left alone, and keeps its place")
-    st(z).state = nil
+    st(z).state = "WalkTowardState"
+    st(body).x = 56.5
     C.update(T + 9000, bodies)
     H.expect(count("pathToSound") == 4 and st(z).vars.bPathfind ~= true, "back on its feet: pointed again, no push judged across the climb")
     -- arrived: not pointed
-    st(z).x, st(z).y = 55.5, 51.3
+    st(z).state = nil
+    st(z).x, st(z).y = 56.5, 51.3
     st(z).fwd = { 0, -1 } -- (it faces the way it walked: toward them; v0.1.64 sight has no "any side")
     C.update(T + 11000, bodies)
     H.expect(count("pathToSound") == 4 and C.total() == 1, "within a tile of the survivor: not pointed, still chasing")
@@ -4330,7 +4340,7 @@ end)();
     st(body).x = 60.5 -- the survivor slips away behind the wall
     for t = 13000, 27000, 2000 do C.update(T + t, bodies) end
     H.expect(C.total() == 1 and count("pathToSound") == 12, "16 s out of sight: still after them, still pointed")
-    H.expect(st(z).sound[1] == 55 and st(z).sound[2] == 50, "but at the spot where it last saw them, not where they are now")
+    H.expect(st(z).sound[1] == 56 and st(z).sound[2] == 50, "but at the spot where it last saw them, not where they are now")
     C.update(T + 29000, bodies)
     H.expect(C.total() == 0 and not C.isChasing(z) and H.count("a zombie loses " .. name .. " %(it forgot them%)") == 1,
         "18 s out of sight, Normal memory: it forgets them, said once")
@@ -4563,9 +4573,85 @@ end)();
     st(z).y = 49.55; st(body).y = 62.5; sightBlocked = true
     C.update(T + 3000, bodies)
     sightBlocked = false
+    st(z).state = "WalkTowardState" -- (v0.2.21: one standing idle that far off is always pushed)
     C.update(T + 5000, bodies)
     H.expect(count("pathToSound") == 2 and st(z).sound[2] == 62 and st(z).vars.bPathfind ~= true,
         "a zombie that waited at the last spot and then sees them again is pointed plainly, not pushed")
+
+    -- (v0.2.21, Joe: "zombies are walking, stopping, walking, stopping") pointed while in the route finder
+    fresh()
+    z = zed(0, -8)
+    pass(due(), T)
+    C.update(T + 1000, bodies)
+    H.expect(st(z).vars.bPathfind == true and st(z).moving == false, "(pushed off, as before)")
+    st(z).state, st(z).moving, st(z).y = "PathFindState", true, 44.5
+    st(body).x = 53.5
+    C.update(T + 3000, bodies)
+    H.expect(count("pathToSound") == 2 and st(z).sound[1] == 53 and st(z).vars.bPathfind == true and st(z).moving == true,
+        "walking in the route finder: sent to the new spot, and kept in the route finder with its legs moving")
+    st(z).y = 46.5
+    C.update(T + 5000, bodies)
+    H.expect(count("pathToSound") == 2, "already walking to that very tile: left alone")
+    st(z).sound = { 90, 50, 0 }; st(z).y = 47.5
+    C.update(T + 7000, bodies)
+    H.expect(count("pathToSound") == 3 and st(z).sound[1] == 53, "the game sent it somewhere else (a noise): sent back after them")
+    C.update(T + 9000, bodies)
+    H.expect(count("pathToSound") == 4 and st(z).vars.bPathfind == true and st(z).moving == false, "to the right tile, but stuck for 2 s: the full push")
+    st(z).state, st(z).y, st(z).vars.bPathfind = "ZombieIdleState", 48.0, false
+    C.update(T + 11000, bodies)
+    H.expect(count("pathToSound") == 5 and st(z).vars.bPathfind == true, "it walked and then stopped, still over 2 tiles off: pushed at once, not 2 s later")
+    for _, o in ipairs({ { 54, 50, 0 }, { 53, 51, 0 }, { 53, 50, 1 } }) do
+        fresh()
+        z = zed(0, -8)
+        st(body).x = 53.5
+        pass(due(), T); C.update(T + 1000, bodies)
+        st(z).state, st(z).y, st(z).sound = "WalkTowardState", 44.5, o
+        C.update(T + 3000, bodies)
+        H.expect(count("pathToSound") == 2, "walking to a tile next to it, or the same one a floor up: pointed")
+    end
+    -- the game's own target is a survivor: the game doesn't steer it, so we do
+    fresh()
+    z = zed(0, -8)
+    pass(due(), T)
+    st(z).target = body
+    st(z).fwd = { 0, -1 } -- (turned away: it knows all the same)
+    C.update(T + 1000, bodies)
+    H.expect(count("pathToSound") == 1 and st(z).vars.bPathfind == true, "a zombie with the survivor as its target (they hit it) is pointed after them too")
+    st(z).state, st(z).y, st(body).x = "PathFindState", 44.5, 55.5
+    for t2 = 3000, 41000, 2000 do st(z).y = st(z).y + (HN.mod(t2, 4000) == 3000 and 0.5 or -0.5); C.update(T + t2, bodies) end
+    H.expect(C.total() == 1 and st(z).sound ~= nil and st(z).sound[1] == 55 and count("CanSee") == 1, "... to where they are now, never forgetting them, and no look spent on it")
+    st(z).fwd = { 0, 1 }
+    C.update(T + 42900, bodies)
+    H.expect(count("CanSee") == 1, "... not even when it faces them")
+    st(z).target = player
+    C.update(T + 45000, bodies)
+    H.expect(C.total() == 0, "it goes for a player: let go, as before")
+    -- a whole chase on open ground, with the game's own switches between standing, walking
+    -- straight and walking a route (actiongroups/zombie; PathFindState.exit and
+    -- WalkTowardState.exit switch "moving" off)
+    fresh()
+    z = zed(0, -12)
+    pass(due(), T)
+    local sz = st(z)
+    sz.state = "ZombieIdleState"
+    local stood, went = 0, false
+    for i = 1, 120 do
+        if HN.mod(i, 4) == 0 then C.update(T + i * 250, bodies) end
+        for _ = 1, 2 do
+            if sz.state == "PathFindState" and sz.vars.bPathfind ~= true then
+                sz.state, sz.moving = sz.moving and "WalkTowardState" or "ZombieIdleState", false
+            elseif sz.state == "WalkTowardState" and not sz.moving then sz.state = "ZombieIdleState"
+            elseif sz.state == "ZombieIdleState" then
+                if sz.vars.bPathfind == true then sz.state, sz.moving = "PathFindState", true
+                elseif sz.moving then sz.state = "WalkTowardState" end
+            end
+        end
+        st(body).y = st(body).y + 0.15
+        if sz.state ~= "ZombieIdleState" then sz.y, went = sz.y + 0.15, true
+        elseif went then stood = stood + 1 end
+        sz.fwd = { 0, 1 }
+    end
+    H.expect(went and stood == 0 and sz.y > 38.5 + 15, "30 s after a survivor walking away: it never once stands still (stood " .. stood .. " of 120)")
 
     -- a zombie eating a body sees half as far (v0.1.37): only Eagle ends up different
     sky(1)
@@ -17055,6 +17141,14 @@ local function section76()
     press("kiteTest")
     seconds(RT.KITE_S + 1)
     H.expect(H.logged("KITE TEST NOT RUN: the zombie never came close"), "Kite test: it never came near: NOT RUN")
+    press("kiteTest")
+    seconds(0.75) -- (not set off yet: standing, but not a stop)
+    for i = 1, 8 do if i ~= 4 then s1.y = s1.y - 0.1 end; seconds(0.25) end
+    s1.y = 11121.5
+    seconds(3) -- (near them: not on its way any more)
+    s1.dead = true
+    seconds(0.6)
+    H.expect(H.logged("KITE TEST: on its way over the zombie was standing still in [2-6] of %d+ looks %(4 a second%), and stopped 1 time"), "(v0.2.21) the tests count how often the zombie stops on its way over")
     press("kiteTest")
     s1.y = 11121.5
     seconds(RT.KITE_S + 1)
