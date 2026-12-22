@@ -446,6 +446,10 @@ v0.2.21 (2026-12-21): Joe: "zombies are walking, stopping, walking, stopping, wh
 
 v0.2.22 (2026-12-21): three fixes. Just up from a fall they run into nobody for a second (`Bump.UP_MS`). Someone down can be bitten, as a tripped player can (`Fight.bitten`, `biteLand`). Someone who has run and then stands their ground is no longer in flight (`Flee.standDown`): walking pace, weapon up, and what they were doing before is kept to go back to after the fight. No new timers: a compare or two inside checks that ran already. **To test:** Invisible on, a survivor standing in the open, "Down test"; then the Kite and Wall tests, which this changes.
 
+**Joe, 2026-12-21, at v0.2.22:** "the wall test is too sensitive to which way they are facing, zombies stopped attacking and vice versa, and we also need to remove the whole turn to noise / turn to what they see thing as that was more of a debug thing. If we should keep it, keep it". His Kite test ran 45 s with the zombie 0.6 tiles away, no bite and no blow, and the survivor "knows of 0 zombies": the zombie object had been a survivor's body before (three were taken by the game when he teleported) and was still marked useless.
+
+v0.2.23 (2026-12-21): `Body.release` takes our switches back; the Stand, Crowd, Kite and Wall tests choose the direction (`standWay`); turning is kept only for what is near or is a zombie (`Sound.turnTo`, `Sense.TURN_R`). **To test:** Kite test, Wall test beside any wall or fence, Down test. Try one of them after teleporting away and back.
+
 ## How often things run
 
 | What | How often | Why that rate |

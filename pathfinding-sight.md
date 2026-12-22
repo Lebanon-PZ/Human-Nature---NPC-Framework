@@ -53,7 +53,7 @@ Since v0.1.105 these are scheduler jobs (`HN_Sched.lua`, registered at the end o
    - `Sound.steps`: footstep noise zombies can hear (every 2 s; see `sound-plan.md`). Since v0.1.62 it also tells `HN_Learn` what they did these 2 s, for XP (running, creeping past zombies it reads from the shared scan; a zombie in a chase seat for them, `Chase.chasing`, doesn't count)
    - `Sound.zombies`: do I hear a zombie I can't see (every 1 or 2 s; not while fleeing, except, since v0.1.103, while hiding). May turn them or walk them a few tiles away
    - `Sound.cough`: a cough or sneeze now and then (one roll a minute)
-   - `Sound.hear`: did I hear a new noise (one compare when nothing is new); a standing survivor turns toward it
+   - `Sound.hear`: did I hear a new noise (one compare when nothing is new); a standing survivor turns toward it if it is a zombie or feels within 8 tiles (`Sound.turnTo`, v0.2.23: not for faint sounds or animals, not while standing their ground)
    - `Sense.update`: do I see a player
    - walking upkeep
 
@@ -278,6 +278,7 @@ With no zombie near any survivor: the scan and plain math only.
 - `IsoZombie.spottedNew`: past the vision radius the chance to spot is zero. Inside it there is a chance roll, changed by sight kind (Eagle x 2.5, Poor x 0.45), inactive (x 0.25), sneaking, running, traits and low obstacles (`getObstacleMod`). Since v0.1.64 we roll it too (all but low obstacles, hats and vehicles); see 5.1.
 - `IsoZombie.updateActiveState` calls `makeInactive(GameTime.isZombieInactivityPhase())`: one answer for all zombies.
 - `GameTime.getTrueMultiplier()` is the speed setting: 1, 5, 20 or 40.
+- `VirtualZombieManager` keeps zombie objects and hands them out again. `IsoZombie.resetForReuse` and `clearVariables` wipe most of one, but **not** `useless`, the "zombies don't attack" cheat or `isAiming` (read 2026-12-21). So `Body.release` must run for every body we let go of. The shared scan (`Flee.zombies`) leaves out useless zombies.
 - `OnTick` is not fired while paused (there is a separate `OnTickEvenPaused`).
 - Callable from Lua and used here on a zombie: `getTarget`, `getID`, `getEatBodyTarget`, `getCurrentStateName`, `getDotWithForwardDirection`, `isDead`, `getCurrentSquare`, `pathToSound`, `setVariable`, `setMoving`, `getPathTargetX/Y/Z`.
 - Switching between walks (`actiongroups/zombie`, read 2026-12-21): `PathFindState.exit` and `WalkTowardState.exit` both set `bMoving` false, so a direct change from the route finder to the straight walk ends in `ZombieIdleState`. While a new route is worked out a body keeps walking toward its old next step (`updateWhileRunningPathfind`).

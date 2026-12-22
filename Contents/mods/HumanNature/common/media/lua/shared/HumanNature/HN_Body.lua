@@ -22,6 +22,13 @@
 --  * Tag: animation variable "HumanNature" = true (setVariable, like A-Life's
 --    "ALifeActor"). Not ModData, not saved; a recycled zombie object has its variables
 --    cleared (VirtualZombieManager reuse path), so the tag can't follow it.
+--  * (v0.2.23, Joe: "zombies stopped attacking and vice versa") The switches are not
+--    all cleared. IsoZombie.resetForReuse takes back "invulnerable" and "no teeth",
+--    but leaves useless, "zombies don't attack" and aiming as they were. The game keeps
+--    old zombie objects and hands them out again, so a body we let go of came back
+--    later as an ordinary-looking zombie that bit nobody, and that our survivors
+--    skipped (the shared scan leaves out useless ones). Body.release takes them back,
+--    every time a body is let go of: put away, dead, or taken by the game.
 --  * Bodies stay solid: never setSolid(false). Joe's call, 2026-12-16 (ProjectSurvivors
 --    makes its bodies walk-through; we don't). (v0.1.134 made one exception, while
 --    down after a fall; v0.1.137 took it out again: the game sets a zombie body solid
@@ -222,9 +229,23 @@ function Body.isNpcBody(z)
     return z:getVariableBoolean(Body.TAG_VAR) == true
 end
 
+-- (v0.2.23) This zombie object is not one of our bodies any more: take back what
+-- Body.quiet and the fighting walk set on it and the game would leave on (see the
+-- header). 5 engine calls, once per body let go of.
+function Body.release(body)
+    Body.paces[body] = nil
+    HN.tryOnce("body.release", function()
+        body:setUseless(false)
+        body:setNoTeeth(false)
+        body:setInvulnerable(false)
+        body:setZombiesDontAttack(false)
+        body:setIsAiming(false)
+    end)
+end
+
 function Body.remove(body)
     if body == nil then return end
-    Body.paces[body] = nil
+    Body.release(body)
     -- (v0.1.130) its breathing and any other sound it plays stop with it
     HN.tryOnce("body.quiet", function() body:getEmitter():stopAll() end)
     HN.tryOnce("body.remove", function()

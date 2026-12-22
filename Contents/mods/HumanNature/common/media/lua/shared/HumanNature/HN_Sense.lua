@@ -157,6 +157,10 @@ Sense.VFAR = 40           -- beyond this, an unseen player is checked rarely
 Sense.VFAR_MS = 4000      -- unseen player beyond VFAR tiles, or nobody in range
 Sense.SEEN_MS = 2000      -- seen player: "still there?"
 Sense.FORGET_MS = 5000    -- unseen this long = lost sight
+-- (v0.2.23, Joe: turning to what they see "was more of a debug thing") They turn to a
+-- player only this near, or when that player's light is on them. Further off they
+-- notice, and stay as they are. Not while they stand their ground against a zombie.
+Sense.TURN_R = 5
 Sense.TURN_MOVE = 0.5     -- turn again only when the player moved this many tiles
 Sense.DARK_MIN = 10 / 70  -- sight at full night, as a share of daytime sight (10 tiles)
 Sense.FOG_CUT = 0.75      -- thickest fog takes this share of sight (17 tiles left)
@@ -693,7 +697,7 @@ function Sense.update(body, rec, st, now, P)
         local turned = false
         if not standing then
             st.lookX, st.lookY = nil, nil -- look again once it stops
-        elseif seenD2 > 0.25 then
+        elseif seenD2 > 0.25 and not st.stand and (byBeam or seenD2 <= Sense.TURN_R * Sense.TURN_R) then
             local tx, ty = P.x[seen], P.y[seen]
             if st.lookX == nil or HN.dist2(tx, ty, st.lookX, st.lookY) > Sense.TURN_MOVE * Sense.TURN_MOVE then
                 body:faceLocationF(tx, ty)
@@ -719,15 +723,10 @@ function Sense.update(body, rec, st, now, P)
     end
 
     if lightX ~= nil and not st.seesPlayer then
-        -- a light, not a person: look at it and remember the spot
+        -- a light, not a person: remember the spot (v0.2.23: they no longer turn to it)
         st.spillAt = now + Sense.SPILL_MS
         st.seenX, st.seenY, st.seenZ = lightX, lightY, bz
-        local how = ""
-        if rec.goalX == nil and not st.fleeing then
-            body:faceLocationF(lightX, lightY)
-            how = " and turns to look"
-        end
-        note(P.obj[1], Store.fullName(rec) .. " notices a light, " .. HN.round(math.sqrt(lightD2)) .. " tiles away" .. how)
+        note(P.obj[1], Store.fullName(rec) .. " notices a light, " .. HN.round(math.sqrt(lightD2)) .. " tiles away")
     end
 
     if st.seesPlayer and now - (st.seenAt or 0) >= Sense.FORGET_MS then
@@ -736,10 +735,6 @@ function Sense.update(body, rec, st, now, P)
         local where = ""
         if st.seenX ~= nil then
             where = ", last seen at " .. math.floor(st.seenX) .. "," .. math.floor(st.seenY)
-            -- a standing survivor looks at the spot where you were
-            if rec.goalX == nil and not st.fleeing and HN.dist2(bx, by, st.seenX, st.seenY) > 0.25 then
-                body:faceLocationF(st.seenX, st.seenY)
-            end
         end
         note(P.obj[1], Store.fullName(rec) .. " loses sight of you" .. where)
     end

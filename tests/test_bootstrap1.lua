@@ -827,6 +827,11 @@ local function startSession()
     end
     fire("OnInitGlobalModData", false)
     fire("OnGameStart")
+    -- (v0.2.23) they turn only to what is near. The rules before that were checked by
+    -- watching them turn, at all distances: those checks keep the old reach. Section 78
+    -- has the real one (H.turns).
+    H.turns = { HumanNature.Sense.TURN_R, HumanNature.Sound.TURN_R }
+    HumanNature.Sense.TURN_R, HumanNature.Sound.TURN_R = 1000, 1000
     return HumanNature
 end
 
@@ -1141,10 +1146,12 @@ seconds(2)
 ---------------------------------------------------------------------------
 local b3 = HN.RT.bodies[id]
 st(b3).outfit = 4242 -- recycled into a plain zombie
+st(b3).aiming = true
 local removedBefore = count("removeFromWorld")
 seconds(1)
+H.expect(st(b3).useless == false and st(b3).dontAttack == false and st(b3).aiming == false, "(v0.2.23) our switches are taken back: it is an ordinary zombie, that bites and can be fought")
 H.expect(HN.RT.bodies[id] ~= b3, "recycled body is dropped")
-H.expect(count("removeFromWorld") == removedBefore, "recycled zombie is not removed or touched")
+H.expect(count("removeFromWorld") == removedBefore, "recycled zombie is not removed")
 
 ---------------------------------------------------------------------------
 -- 6b. Lost body: one detailed line; back within a second or two the first time
@@ -1159,6 +1166,7 @@ st(b4).inWorld = false -- the game took it (square gone)
 seconds(1)
 H.expect(H.logged("body was taken by the game %d+ s after it was built, %d+ s after the world loaded %(square none, dead false, in zombie list %a+, useless true, same outfit true, state %a+, %d+ tiles from the loaded edge%)"), "loss line names square, death and list state")
 H.expect(H.logged("next body in 1 s"), "the first loss is made good at once")
+H.expect(st(b4).useless == false and st(b4).dontAttack == false, "(v0.2.23) a body the game took: our switches are off before it is used again")
 H.expect(count("createZombie") == 0, "(not in the same pass)")
 seconds(2)
 H.expect(count("createZombie") == 1 and HN.RT.bodies[id] ~= nil, "a new body within 2 s of the first loss")
@@ -3255,7 +3263,9 @@ do
     H.expect(ws.seesPlayer == false, "(night, 8 tiles behind, no light: not noticed)")
     playerTorch, playerFwd = 0.8, { 0, 1 } -- beam on, pointing south at the survivor
     S.resetLight()
+    S.TURN_R = H.turns[1] -- (v0.2.23: past the reach they turn to a player at; a light on them always turns them)
     seconds(3)
+    S.TURN_R = 1000
     H.expect(H.count("notices your light on them, 8 tiles away and turns to look") == 1, "flashlight beam on their back: noticed, and they turn round")
     H.expect(st(HN.RT.bodies[rec.id]).fwd[2] < -0.99, "(they face the player now)")
     playerFwd = { 1, 0 } -- beam on but pointing east, away from the survivor
@@ -3346,7 +3356,7 @@ do
     st(HN.RT.bodies[rec.id]).fwd = { 0, 1 }
     seconds(9)
     H.expect(H.count("loses sight of you, last seen at 56,52") == 1, "lost sight: the line says where you were last seen")
-    H.expect(st(HN.RT.bodies[rec.id]).fwd[1] > 0.9, "and the standing survivor faces that spot")
+    H.expect(st(HN.RT.bodies[rec.id]).fwd[2] > 0.9, "(v0.2.23) and they do not turn to it")
     H.expect(H.count("sense%.world failed") == 0, "no light or weather error")
     placePlayer(50.5, 55.5)
     seconds(3)
@@ -3456,7 +3466,7 @@ do
     fresh(44.5, 56.5, 0)
     calls.lineClear = 0
     seconds(20)
-    H.expect(H.count("notices a light, 6 tiles away and turns to look") == 1, "hidden player's flashlight pool in view: notices a light, once")
+    H.expect(H.count("notices a light, 6 tiles away") == 1 and not H.logged("notices a light.*turns"), "hidden player's flashlight pool in view: notices a light, once")
     H.expect(ws.seesPlayer == false and ws.seenX == 50.5 and ws.seenY == 56.5, "they have not seen you, but remember where the light was")
     H.expect(st(HN.RT.bodies[rec.id]).fwd[2] > 0.99, "and face the light")
     H.expect(count("lineClear") == 2, "two line checks, then quiet for 30 s (" .. count("lineClear") .. ")")
@@ -16659,8 +16669,9 @@ local function section75()
     fresh()
     stt.stand = true
     said = hear()
-    H.expect(walked == 1 and stt.hAway == nil and said == " and turns toward it" and stt.hzX == 11040, "standing their ground: they do not walk off, but turn to it and note where it sounded")
+    H.expect(walked == 1 and stt.hAway == nil and said == "" and sb.fwd[1] == 1 and stt.hzX == 11040, "standing their ground: they do not walk off or (v0.2.23) turn from the fight, but note where it sounded")
     fresh()
+    sb.fwd = { 0, 1 }
     Sd.walkAway = realAway
     -- the one-press Stomp test (their own fight check runs again: nobody tells them anything)
     F.react, Fl.update, F.bitten = react, realUpdate, realBitten
@@ -17174,7 +17185,7 @@ local function section76()
     F.react, Fl.update, F.bitten = react, realUpdate, realBitten
     H.clear()
     RT.wallTest(H.player)
-    H.expect(H.logged("Wall test NOT RUN: the ground straight behind " .. who .. " is open") and #zombieList == 1, "Wall test with open ground behind: not run, no zombie made")
+    H.expect(H.logged("Wall test NOT RUN: " .. who .. " has no wall or fence within two steps") and #zombieList == 1, "Wall test with no wall anywhere near: not run, no zombie made")
     H.clear()
     RT.kiteTest(H.player)
     local zt = zombieList[#zombieList]
@@ -17411,6 +17422,120 @@ local function section77()
 end
 local ok77, err77 = pcall(section77)
 H.expect(ok77, "section 77 ran to the end (" .. tostring(err77) .. ")")
+end)()
+
+-- 78. v0.2.23: bodies let go of, what they turn to, and the tests that turn them.
+;(function()
+local function section78()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    for k in pairs(squareItems) do squareItems[k] = nil end
+    placePlayer(11320.5, 11320.5)
+    playerInvisible = true
+    HN = startSession()
+    local RT, F, Fl, S, Sn = HN.RT, HN.Fight, HN.Flee, HN.Sound, HN.Sense
+    Sn.TURN_R, S.TURN_R = H.turns[1], H.turns[2]
+    HN.Carry.look = function() return nil end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 11340, 11320, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, who = st(body), HN.Store.fullName(rec)
+    local realUpdate, react = Fl.update, F.react
+    Fl.update = function() end
+    F.react = function() return false end
+    -- what they turn to
+    H.expect(Sn.TURN_R == 5 and S.TURN_R == 8, "the shipped numbers: a player within 5 tiles, a sound that feels within 8")
+    local function hears(what, felt, stand)
+        local m = { stand = stand }
+        sb.fwd = { 0, 1 }
+        local how = S.react(body, rec, m, HN.now(), what, felt, 11345, 11320, 0, 11340.5, 11320.5, 0, S.THING, 2, false)
+        return sb.fwd[1] > 0.9, how, m
+    end
+    H.expect(hears(S.WHAT_THING, 8) == true and hears(S.WHAT_STEPS, 3) == true and hears(S.WHAT_PERSON, 8) == true, "a noise, footsteps or a voice near them: they look round")
+    H.expect(hears(S.WHAT_THING, 8.1) == false and hears(S.WHAT_STEPS, 9) == false and hears(S.WHAT_PERSON, 16) == false, "further off: heard, and that is all")
+    H.expect(hears(S.WHAT_FAINT, 3) == false and hears(S.WHAT_ANIMAL, 3) == false, "something faint, or an animal: they do not turn, however near")
+    H.expect(hears(S.WHAT_ZOMBIE, 12) == true, "a zombie for sure: they look round at any distance they can hear it")
+    H.expect(hears(S.WHAT_ZOMBIE, 3, true) == false and hears(S.WHAT_THING, 3, true) == false, "standing their ground: nothing they hear turns them from the fight")
+    local function sees(dist, stand, stt)
+        stt = stt or { senseAt = 0, stand = stand }
+        sb.fwd = { 0.6, 0.8 }
+        playerInvisible = false
+        H.clear()
+        placePlayer(11340.5, 11320.5 + dist)
+        Sn.update(body, rec, stt, HN.now() + (stt.seesPlayer and 10000 or 0), { n = 1, x = { 11340.5 }, y = { 11320.5 + dist }, z = { 0 }, obj = { player } })
+        playerInvisible = true
+        return sb.fwd[2] > 0.99, H.logged("notices you")
+    end
+    local t, n = sees(4)
+    H.expect(t and n and H.logged("and turns to look"), "a player 4 tiles off: noticed, and they turn")
+    t, n = sees(7)
+    H.expect(not t and n and not H.logged("turns to look"), "7 tiles off: noticed, but they stay as they are")
+    t, n = sees(4, true)
+    H.expect(not t and n, "standing their ground: they do not turn from the zombie to you")
+    placePlayer(11320.5, 11320.5)
+    -- the tests choose the way themselves
+    local function clean()
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        RT.walk[rec.id] = nil
+        rec.goalX = nil
+        sb.x, sb.y, sb.fwd = 11340.5, 11320.5, { 0, 1 }
+        Fl.scan(); H.clear()
+    end
+    local function wallAt(on) for d = -3, 3 do solids[key(11340 + d, 11322, 0)] = on end end
+    local function wherez() local z = zombieList[#zombieList]; if z == body then return nil end return st(z).x - 11340.5, st(z).y - 11320.5 end
+    local function stop() for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end seconds(46) end
+    clean(); wallAt(true) -- (a wall two tiles in FRONT of them)
+    RT.wallTest(H.player)
+    local dx, dy = wherez()
+    H.expect(dx ~= nil and dy < -3 and sb.fwd[2] < -0.6, "Wall test, facing the wall: they are turned round, back to it, and the zombie comes from the open side")
+    stop(); clean()
+    RT.standTest(H.player)
+    dx, dy = wherez()
+    H.expect(dx ~= nil and dy <= 0.01, "Stand test, facing the wall: the zombie goes where there is open ground")
+    stop(); clean()
+    RT.kiteTest(H.player)
+    dx, dy = wherez()
+    local bk = dx ~= nil and select(3, F.backSpot(body, RT.walkState(rec.id), 11340.5 + dx, 11320.5 + dy, HN.now(), zombieList[#zombieList])) or nil
+    H.expect(bk == "back" and dy < 1, "Kite test, facing the wall: turned so that it is open in front and straight behind (" .. tostring(bk) .. ")")
+    stop(); clean(); wallAt(nil)
+    sb.fwd = { 0.6, 0.8 }
+    RT.kiteTest(H.player)
+    dx, dy = wherez()
+    H.expect(dx ~= nil and math.abs(dx - 3) < 0.01 and math.abs(dy - 4) < 0.01, "open all round: the way they already face")
+    stop(); clean()
+    local near = {}
+    for x = -1, 1 do for y = -1, 1 do if x ~= 0 or y ~= 0 then near[#near + 1] = key(11340 + x * 3, 11320 + y * 3, 0); near[#near + 1] = key(11340 + x * 2, 11320 + y * 2, 0) end end end
+    for _, k in ipairs(near) do solids[k] = true end
+    RT.standTest(H.player)
+    H.expect(H.logged("Stand test NOT RUN: no open ground for 5 tiles any way") and wherez() == nil, "shut in all round: Stand test not run")
+    RT.kiteTest(H.player)
+    H.expect(H.logged("Kite test NOT RUN: no open ground both in front of and behind"), "... nor the Kite test")
+    for _, k in ipairs(near) do solids[k] = nil end
+    clean()
+    for x = -1, 1 do for y = -1, 1 do walls[key(11340, 11320, 0) .. ">" .. key(11340 + x, 11320 + y, 0)] = true end end
+    RT.standTest(H.player)
+    H.expect(H.logged("Stand test NOT RUN: no open ground"), "a fence all round them: not run either")
+    for x = -1, 1 do for y = -1, 1 do walls[key(11340, 11320, 0) .. ">" .. key(11340 + x, 11320 + y, 0)] = nil end end
+    -- bodies let go of
+    sb.aiming = true
+    HN.Body.setPace(body, 2)
+    HN.Body.remove(body)
+    H.expect(sb.useless == false and sb.dontAttack == false and sb.aiming == false and sb.noTeeth ~= true and sb.god == false and HN.Body.paces[body] == nil,
+        "a body put away is an ordinary zombie again for whoever the game hands it to")
+    RT.bodies[rec.id] = nil
+    local b2 = RT.buildBody(rec, false)
+    H.expect(st(b2).useless == true and st(b2).dontAttack == true, "(a new body has them on)")
+    RT.die(rec, "of the test")
+    H.expect(st(b2).useless == false and st(b2).dontAttack == false, "one who died: the same")
+    Fl.update, F.react = realUpdate, react
+    HN.removeAll()
+end
+local ok78, err78 = pcall(section78)
+H.expect(ok78, "section 78 ran to the end (" .. tostring(err78) .. ")")
 end)()
 
 H.done()

@@ -303,8 +303,10 @@ local function onLost(id, rec, body, what)
     RT.backoff[id] = nextWait
     RT.bodies[id] = nil
     RT.builtAt[id] = nil
+    local lost = RT.describeLoss(body, rec) -- (read before the switches are taken back)
+    Body.release(body) -- (v0.2.23) it is, or will be, somebody else's zombie
     HN.log(Store.fullName(rec) .. "'s body " .. what .. " " .. age .. " s after it was built, " ..
-        RT.sessionSeconds() .. " s after the world loaded (" .. RT.describeLoss(body, rec) ..
+        RT.sessionSeconds() .. " s after the world loaded (" .. lost ..
         "); next body in " .. wait .. " s")
 end
 
@@ -460,7 +462,7 @@ local function jobBody(id, now)
         return Sched.SKIP
     end
     if not Look.isOurs(body, rec) then
-        -- Recycled for a plain zombie. Do not touch it.
+        -- Recycled for a plain zombie: only our own switches are taken back (onLost).
         onLost(id, rec, body, "object was reused by the game")
         return Sched.SKIP
     end
@@ -665,11 +667,10 @@ function RT.die(rec, why)
         list[#list + 1] = { id = id, name = Store.fullName(rec), x = body:getX(), y = body:getY(),
             z = math.floor(body:getZ()), skin = rec.skin, hair = rec.hair, outfitId = rec.outfitId, at = getTimestampMs() }
         RT.bodies[id] = nil
-        Body.paces[body] = nil
+        Body.release(body) -- (v0.2.23: the game uses the object again once the corpse is made)
         HN.tryOnce("rt.die", function()
             body:getEmitter():stopAll()
             Voice.say(body, rec, "DeathAlone") -- (a player's death cry, their own voice)
-            body:setInvulnerable(false)
             body:setHealth(0)
             -- (v0.2.4) what they carried is on their corpse (HN_Carry)
             HN.tryOnce("carry.death", Carry.onDeath, body, rec)
@@ -2911,6 +2912,37 @@ local function standStep()
     end
 end
 
+-- (v0.2.23, Joe: "the wall test is too sensitive to which way they are facing") Which
+-- way to turn them for the test: the way they face if that will do, else the first of
+-- the 8 compass ways that does. The ground ahead must be open for RT.STAND_DIST tiles;
+-- for the Wall test straight back must be shut (a wall, fence or furniture within two
+-- steps), for the Kite test it must be open. Returns the direction, or nil.
+-- On command only: at most 9 ways x (5 squares + one look behind).
+local function standWay(body, st, fx, fy, kite, now)
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local ways = { { fx, fy } }
+    for dx = -1, 1 do
+        for dy = -1, 1 do
+            local len = math.sqrt(dx * dx + dy * dy)
+            if len > 0 then ways[#ways + 1] = { dx / len, dy / len } end
+        end
+    end
+    for w = 1, #ways do
+        local ux, uy = ways[w][1], ways[w][2]
+        local from, open = body:getCurrentSquare(), true
+        for i = 1, RT.STAND_DIST do
+            local sq = open and getCell():getGridSquare(math.floor(bx + ux * i), math.floor(by + uy * i), bz) or nil
+            if sq == nil or not sq:isFree(false) or (sq ~= from and from:isBlockedTo(sq)) then open = false else from = sq end
+        end
+        if open and kite ~= nil then
+            local _, _, way = Fight.backSpot(body, st, bx + ux * RT.STAND_DIST, by + uy * RT.STAND_DIST, now)
+            open = (way == "back") == (kite == "kite")
+        end
+        if open then return ux, uy end
+    end
+    return nil
+end
+
 local function standStart(player, crowd, kite)
     local title = crowd and "CROWD TEST" or "STAND TEST"
     local nice = crowd and "Crowd test" or "Stand test"
@@ -2958,14 +2990,18 @@ local function standStart(player, crowd, kite)
     local want = crowd and 5 or 1
     local made = {}
     local now = HN.now()
-    if kite == "wall" then
-        -- it only means something with their back to something: straight back must be shut
-        local _, _, way = Fight.backSpot(body, st, bx + fx * RT.STAND_DIST, by + fy * RT.STAND_DIST, now)
-        if way == "back" then
-            RT.say(player, "Wall test NOT RUN: the ground straight behind " .. name .. " is open. Stand them with their back a step or two from a wall or fence, facing open ground")
-            return
+    local ux, uy = standWay(body, st, fx, fy, kite, now)
+    if ux == nil then
+        local why = "no open ground for " .. RT.STAND_DIST .. " tiles any way from " .. name
+        if kite == "wall" then
+            why = name .. " has no wall or fence within two steps with " .. RT.STAND_DIST .. " tiles of open ground the other way. Stand them next to one"
+        elseif kite == "kite" then
+            why = "no open ground both in front of and behind " .. name .. ". Stand them further from walls"
         end
+        RT.say(player, nice .. " NOT RUN: " .. why)
+        return
     end
+    fx, fy = ux, uy
     for i = 1, want do
         -- side by side across their front, a tile apart
         local off = i - (want + 1) / 2

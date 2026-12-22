@@ -186,6 +186,13 @@
 --  * The player hears it: the game's male or female cough or sneeze, played from
 --    the body. No animation (a zombie body has none for it).
 --
+-- v0.2.23, Joe: "remove the whole turn to noise thing, as that was more of a debug
+-- thing. If we should keep it, keep it". Kept only where a careful person would really
+-- look round (Sound.turnTo): a zombie for sure, or footsteps, a voice or a noise that
+-- feels within Sound.TURN_R tiles. No longer for something faint, an animal, or
+-- anything far off (those are still heard and remembered), and never while they stand
+-- their ground: it turned them away from the zombie they were fighting.
+--
 -- The noise test (debug command only, never by itself): in a normal game you can't
 -- tell hearing from sight, because the survivor sees the zombie and flees, and the
 -- zombie follows either way. So the test holds the nearest survivor still (no
@@ -272,6 +279,7 @@ Sound.HEAR_LOG_MS = 10000   -- the console line for the same kind of maker, at m
 Sound.PLAYER, Sound.SURVIVOR, Sound.THING, Sound.ZOMBIE = 1, 2, 3, 4 -- who made a noise
 -- what a sound tells the one who hears it (stage 4). Not the same numbers as "who".
 Sound.WHAT_STEPS, Sound.WHAT_ZOMBIE, Sound.WHAT_PERSON, Sound.WHAT_THING = 1, 2, 3, 4
+Sound.TURN_R = 8            -- (v0.2.23) a sound that feels this near is worth looking round for
 Sound.WHAT_FAINT = 5        -- barely heard: something, somewhere over there
 Sound.WHAT_ANIMAL = 6       -- (v0.1.115) a farm animal: a hen, a cow. To the game an animal is a
                             -- player (IsoAnimal extends IsoPlayer, 42.23), so it is asked first
@@ -731,6 +739,12 @@ function Sound.loud(body, rec, st, what, who, r)
     return 0
 end
 
+-- (v0.2.23) Do they look round for this sound (see the header)? The hook for traits.
+function Sound.turnTo(body, rec, st, what, felt)
+    if st.stand or what == Sound.WHAT_FAINT or what == Sound.WHAT_ANIMAL then return false end
+    return what == Sound.WHAT_ZOMBIE or felt <= Sound.TURN_R
+end
+
 -- What a survivor does about a sound (see "What they do" in the header). what =
 -- Sound.WHAT_*, felt = how far it feels, hx, hy, hz = roughly where, x, y, z = where
 -- they stand, who = who made it (nil for a zombie from the zombie list), wall = the
@@ -820,7 +834,7 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
         end
         -- (v0.2.18) standing their ground (HN_Fight): they have chosen to face what is
         -- coming, so hearing it does not walk them off. Where it sounded is still noted
-        -- above, and they still turn to it below.
+        -- above. (v0.2.23: nor do they turn to it: the one they are fighting comes first.)
         if go and st.stand then go = false end
         if go then
             st.hCloseAt = now
@@ -862,9 +876,9 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
         Sound.halt(body, rec, st, x, y, z)
         return " and stops: it is on their way"
     end
-    -- standing about: turn toward it and look at once. Not when they are already
-    -- watching the player who made it.
-    if rec.goalX == nil and not (who == Sound.PLAYER and st.seesPlayer == true)
+    -- standing about: turn toward it and look at once, if it is worth it. Not when they
+    -- are already watching the player who made it.
+    if rec.goalX == nil and Sound.turnTo(body, rec, st, what, felt) and not (who == Sound.PLAYER and st.seesPlayer == true)
             and HN.dist2(x, y, hx + 0.5, hy + 0.5) > 0.25 then
         body:faceLocationF(hx + 0.5, hy + 0.5)
         st.senseAt = now
@@ -1272,10 +1286,10 @@ function Sound.selfTest(body, rec, st)
         local s1, w1, how = hearWalking({}, now, Z, 6, -4, Sound.WALL1)
         return not s1 and not w1, "stopped " .. tostring(s1) .. ", walked away " .. tostring(w1) .. "; '" .. how .. "'"
     end)
-    step("something faint: they turn, they never go or stop", function()
+    step("something faint: they don't turn, go or stop", function()
         local w, how = hear({}, now, Sound.WHAT_FAINT, 3, 3, 0, 1, false, nil)
         local s1, w1 = hearWalking({}, now, Sound.WHAT_FAINT, 3, 3, 1)
-        return not w and not s1 and not w1 and how == " and turns toward it", "walked away " .. tostring(w) .. ", stopped " .. tostring(s1) .. "; '" .. how .. "'"
+        return not w and not s1 and not w1 and how == "", "walked away " .. tostring(w) .. ", stopped " .. tostring(s1) .. "; '" .. how .. "'"
     end)
     step("the creeping walk can be switched on and off", function()
         local was = body:getVariableBoolean(Body.SNEAK_VAR) == true

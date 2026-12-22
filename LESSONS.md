@@ -4382,3 +4382,26 @@ function Bump.justUp(st, now) return st.upAt ~= nil and now - st.upAt < Bump.UP_
 **What went wrong.** The console showed a second old note behind the first fall. She had stopped to fight, but her "running away" note was still on, so her careful step back was done at a sprint. Standing to fight now ends the flight.
 
 **Try it.** Press "Down test" beside a survivor in the open. Then open console.txt and count the lines between "gets up" and anything that says "trips".
+
+## 168. Second-hand zombies (v0.2.23)
+
+**What we fixed.** A zombie walked up to a survivor and just stood there. It never bit, and she never swung. Both ignored each other for 45 seconds.
+
+**The idea: give things back the way you found them.** Making a new zombie is slow, so the game keeps old ones in a box and hands them out again. Our survivors are built on zombies, and when we make one we flip some switches: harmless, can't be attacked, and so on. When a survivor's body went away, it went back in the box. The game wipes most of an old zombie, but not those switches. Later it came out as a "new" zombie that was still harmless.
+
+```lua
+function Body.release(body)
+    Body.paces[body] = nil
+    HN.tryOnce("body.release", function()
+        body:setUseless(false)
+        body:setZombiesDontAttack(false)
+        body:setIsAiming(false)
+```
+
+**Why it works.** There are only three ways to lose a body: we put it away, the person dies, or the game takes it. All three now go through this one function. One place to give things back is easier to get right than three.
+
+**Why the survivor ignored it too.** Survivors share one list of zombies, and harmless ones are left out, so that survivors aren't afraid of each other. To her, that zombie was not there.
+
+**What went wrong.** A comment in our own code said a recycled zombie is wiped clean. That was true for our name tag, and we took it to be true for everything. The numbers gave it away: the test said the zombie was 0.6 tiles off and that she knew of 0 zombies.
+
+**Try it.** Teleport far away and back, then run the "Kite test". Before this fix, that was the way to get a dud.
