@@ -90,14 +90,24 @@ function Body.setPace(body, pace)
 end
 
 -- (v0.2.15, combat-plan.md piece 11, stage P0) Walking backwards with the weapon up:
--- kind = "1h" or "2h", or nil to stop. While the rule plays, the game's own "walking
--- backwards" flag is on and the game's path walker faces the body away from its next
--- step: an ordinary walk order to a spot behind them is then a walk backwards. At a
--- walk only (the run rules sit under it). 1 engine call, only when it changes.
--- Whoever sets it must clear it: a body left with it set walks everywhere backwards.
+-- kind = "1h" or "2h", or nil to stop. An ordinary walk order to a spot behind them is
+-- then a walk backwards. At a walk only (the run rules sit under it).
+-- (v0.2.16) What keeps them facing the same way is the game's own "aiming" switch, set
+-- here. v0.2.15 leaned only on the rule switching the game's "walking backwards" flag
+-- on, and in game that failed two walks in three: the flag comes on only once the rule
+-- has started playing, and until then the game's path walker turns the body to face
+-- its next step. An aiming character it does not turn at all (PathFindBehavior2.update:
+-- isAiming() skips every turn; for a zombie body isAiming() is this one field, and
+-- nothing else that reads it applies to a melee zombie body). It is what a player is
+-- doing when they walk backwards with a weapon up. The rule still sets the flag.
+-- While it is on, nobody but our own code turns them: whoever sets it faces them, and
+-- must clear it, or a body left with it set walks everywhere backwards.
+-- 2 engine calls, only when it changes.
 function Body.setBack(body, kind)
     body:setVariable(Body.BACK_VAR, kind or "")
+    HN.tryOnce("body.hold", Body.hold, body, kind ~= nil)
 end
+function Body.hold(body, on) body:setIsAiming(on) end
 
 -- (v0.2.15) Standing with the weapon up: kind = "1h" or "2h", or nil to stop.
 function Body.setAim(body, kind)

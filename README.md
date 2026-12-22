@@ -1,4 +1,4 @@
-# Human Nature (v0.2.15)
+# Human Nature (v0.2.16)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -13,18 +13,18 @@ Checked in game:
 - **Bandaging** (v0.2.9): a wounded survivor bandages the worst wound with what they carry.
 - **A weapon in hand** (v0.2.10): survivors pick up a melee weapon they have seen and swing it with the weapon's own reach, damage and wear.
 - **Loud noise** (v0.2.11): they get away from alarms and close gunfire.
+- **Standing their ground** (v0.2.12): armed, they face one or two zombies and leave for more. "Stand test", "Crowd test".
+- **Pressure** (v0.2.14, `HN_Pressure.lua`): every survivor keeps a number from 0 to 100 for how badly a fight is going. It rises with more zombies after them than they can handle, faster when frightened, tired or loaded down, and jumps when they are bitten or their weapon breaks; it falls with a kill or when they get clear. Each survivor has their own make-up, rolled once and saved: how much they can take, how fast it builds, how fast it comes off. Nothing they do reads the number yet. "Pressure test"; "Show them" has a line for it.
 
 Built, not verified in game yet:
-- **Standing their ground** (v0.2.12): armed, they face one or two zombies and leave for more. "Stand test", "Crowd test".
 - **The right corpse gets up** (v0.2.13): when two survivors die side by side, each corpse is matched to its own death. "Turn test".
-- **Pressure** (v0.2.14, `HN_Pressure.lua`): every survivor keeps a number from 0 to 100 for how badly a fight is going. It rises with more zombies after them than they can handle, faster when frightened, tired or loaded down, and jumps when they are bitten or their weapon breaks; it falls with a kill or when they get clear. Each survivor has their own make-up, rolled once and saved: how much they can take, how fast it builds, how fast it comes off. Nothing they do reads the number yet. "Pressure test"; "Show them" has a line for it.
-- **Walking backwards** (v0.2.15): a proof only. The player's backwards aiming walk and weapon-up stance on a survivor's body, for the fighting walk to come. Nothing in play uses them. "Backstep test".
+- **Walking backwards** (v0.2.15, v0.2.16): a proof only. The player's backwards aiming walk and weapon-up stance on a survivor's body, for the fighting walk to come. Nothing in play uses them. In game the stance played every time, and the walk covered the ground at about 1.2 tiles a second, but in two walks out of three the survivor turned round or side-on. v0.2.16 holds their facing a different way; that is the part still to check. "Backstep test".
 
 Not built yet: stamping on a floored zombie, the fighting walk, pressure deciding when they back off or give up, people against people, guns.
 
 Call rates for all of this are in `combat-plan.md` under "How often things run". Nothing runs per frame except a swing or bite in the air (one variable read a frame for the second it lasts).
 
-Loaded line: `[HumanNature] loaded v0.2.15`.
+Loaded line: `[HumanNature] loaded v0.2.16`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

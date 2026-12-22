@@ -2799,10 +2799,15 @@ function RT.crowdTest(player) standStart(player, true) end
 -- with nothing to do, with RT.BSTEP_DIST free tiles straight behind them. They are told
 -- to walk to the spot behind them with the walking-backwards rule switched on.
 --  * BACKSTEP TEST PASS: they covered the ground and never turned round to face the way
---    they were going. It prints tiles a second, how many looks found the game's own
---    walking-backwards flag on, and whether the move played.
---  * FAIL: they turned round (the flag and the move say which part let go), or did not
---    cover the ground. NOT RUN: busy, no free ground behind, or a zombie cut in.
+--    they were going. It prints tiles a second, how many looks found their facing held
+--    (v0.2.16) and the game's own walking-backwards flag on, and whether the move played.
+--  * FAIL: they turned round (which look, and the held count, the flag and the move say
+--    which part let go), or did not cover the ground. NOT RUN: busy, no free ground
+--    behind, or a zombie cut in.
+--  * (v0.2.16) One more line, "BACKSTEP TEST looks", lists every look: the second it
+--    was taken and how far they still faced as at the start (100 = the same way, 0 =
+--    side-on, -100 = turned right round). v0.2.15 failed two walks in three in game and
+--    its one line could not say when in the walk they had turned.
 -- Then they stand with the weapon up for RT.BSTEP_AIM_S s (handed a bat if unarmed):
 -- STANCE PASS when the aiming stance's own marker was set.
 -- The chased half of this test (a zombie set after them first) is not built yet: it
@@ -2855,8 +2860,10 @@ local function bstepStep()
             local fx, fy = bstepFacing(body)
             local dot = fx * c.fx + fy * c.fy -- 1 = still facing as at the start
             c.looks = c.looks + 1
-            if c.worst == nil or dot < c.worst then c.worst = dot end
+            if c.worst == nil or dot < c.worst then c.worst, c.worstAt = dot, c.looks end
             if HN.tryOnce("rt.bstepFlag", function() return body:isAnimatingBackwards() end) == true then c.flag = c.flag + 1 end
+            if HN.tryOnce("rt.bstepHeld", function() return body:isAiming() end) == true then c.held = c.held + 1 end
+            c.trail = c.trail .. (c.looks > 1 and ", " or "") .. HN.round(t * 10) / 10 .. " s: " .. HN.round(dot * 100)
             if c.t0 == nil then c.t0, c.m0 = t, moved end
             c.t1, c.m1 = t, moved
         end
@@ -2865,17 +2872,18 @@ local function bstepStep()
             RT.after(0.25, bstepStep)
             return
         end
-        -- the walk is over: now the stance
+        -- the walk is over: now the stance. They are stopped where they are first, as a
+        -- fall stops them (v0.2.16: on arriving too, not only out of time. Our walk calls
+        -- it arrived a little short of the spot and the game walks the last of it; with
+        -- the backwards walk switched off they would turn round for that last step).
         c.moved, c.walkT = moved, t
+        rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+        HN.tryOnce("rt.bstepHalt", function()
+            body:getPathFindBehavior2():cancel()
+            body:setVariable("bPathfind", false)
+            body:setMoving(false)
+        end)
         Body.setBack(body, nil)
-        if rec.goalX ~= nil then -- (out of time: stop where they are, as a fall does)
-            rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
-            HN.tryOnce("rt.bstepHalt", function()
-                body:getPathFindBehavior2():cancel()
-                body:setVariable("bPathfind", false)
-                body:setMoving(false)
-            end)
-        end
         body:setVariable(Body.AIM_PLAYED_VAR, false)
         Body.setAim(body, c.kind)
         c.phase = "aim"
@@ -2886,8 +2894,8 @@ local function bstepStep()
     bstepClear(c)
     local speed = "no pace measured"
     if c.t0 ~= nil and c.t1 > c.t0 then speed = HN.round((c.m1 - c.m0) / (c.t1 - c.t0) * 100) / 100 .. " tiles a second" end
-    local detail = "(the game's walking-backwards flag: on in " .. c.flag .. " of " .. c.looks .. " looks; the move played: " ..
-        tostring(c.played == true) .. ")"
+    local detail = "(their facing was held in " .. c.held .. " of " .. c.looks .. " looks; the game's walking-backwards flag: on in " ..
+        c.flag .. " of " .. c.looks .. " looks; the move played: " .. tostring(c.played == true) .. ")"
     local tiles = HN.round(c.moved * 10) / 10
     local walk
     if c.moved < RT.BSTEP_MIN then
@@ -2895,6 +2903,7 @@ local function bstepStep()
     elseif c.worst == nil or c.worst < RT.BSTEP_FACING then
         local how = "turned round to face the way they were going"
         if c.worst ~= nil and c.worst >= 0 then how = "turned side-on" end
+        if c.worstAt ~= nil then how = how .. " at look " .. c.worstAt .. " of " .. c.looks end
         walk = "BACKSTEP TEST FAIL: " .. c.name .. " walked " .. tiles .. " tiles but " .. how .. " " .. detail
     else
         walk = "BACKSTEP TEST PASS: " .. c.name .. " walked " .. tiles .. " tiles backwards (" .. speed .. ") and never turned round " .. detail
@@ -2903,6 +2912,7 @@ local function bstepStep()
     if aimed then stance = "STANCE PASS: the aiming stance played" end
     RT.say(c.player, stance)
     RT.say(c.player, walk)
+    if c.looks > 0 then HN.log("BACKSTEP TEST looks (the second, then how far they still faced as at the start: 100 the same way, 0 side-on, -100 right round): " .. c.trail) end
 end
 
 function RT.backstepTest(player)
@@ -2949,7 +2959,7 @@ function RT.backstepTest(player)
     Body.setBack(body, kind)
     Walk.go(body, rec, st, bx - fx * RT.BSTEP_DIST, by - fy * RT.BSTEP_DIST, bz, nil, nil, "backstep test")
     more.bstep = { id = id, name = name, player = player, start = getTimestampMs(), phase = "walk", kind = kind,
-        x = bx, y = by, fx = fx, fy = fy, looks = 0, flag = 0 }
+        x = bx, y = by, fx = fx, fy = fy, looks = 0, flag = 0, held = 0, trail = "" }
     RT.say(player, "Backstep test: " .. name .. " walks " .. RT.BSTEP_DIST .. " tiles backwards; the answer comes in under " .. (RT.BSTEP_S + 2) .. " s")
     RT.after(0.25, bstepStep)
 end

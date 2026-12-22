@@ -4188,3 +4188,29 @@ end
 **What went wrong.** I named the new test's settings `RT.BACK_S` and `RT.BACK_DIST`, and an older test (the "come back" test) already had `RT.BACK_S = 80`. In Lua, setting a table field twice is not an error: the later line silently wins. The new test announced "the answer comes in under 82 s", which is how I saw it. The new ones are now `RT.BSTEP_...`. When adding a setting to a shared table, search for the name first.
 
 **Try it.** K, Fighting page. Stand a survivor somewhere open with at least three free tiles behind them, press "Backstep test", and watch: do they walk backwards, and do they then stand with the bat up? Two lines come back, one for the walk and one for the stance.
+
+## 160. "It works one time in three": a gap at the start (v0.2.16)
+
+**What happened.** Your Backstep test passed once and failed twice with the same survivor on the same ground. A test that passes sometimes is the most useful kind of failure: the parts all work (the clip played, the game's flag came on, she covered the ground), so what is wrong is *when* something happens, not *whether*.
+
+**The idea: who switches it on, and how late.** In v0.2.15 the animation rule switched the game's "walking backwards" flag on. But a rule can only do that once it has started playing, and it starts a moment after the walk does. In that moment the game's path walker asks "is she walking backwards?", hears "no", and turns her to face where she is going. Then the flag comes on and she has to turn all the way back. How far round she got by the time the test looked was luck.
+
+The fix is to stop depending on that timing. The game has another switch, "aiming", and its path walker does not turn an aiming character at all. We set it ourselves, before the walk order is given:
+
+```lua
+function Body.setBack(body, kind)
+    body:setVariable(Body.BACK_VAR, kind or "")
+    HN.tryOnce("body.hold", Body.hold, body, kind ~= nil)
+end
+function Body.hold(body, on) body:setIsAiming(on) end
+```
+
+`kind ~= nil` is a small trick worth knowing: it is not an `if`, it is a value. It is `true` when a kind was given and `false` when it was not, so one line both switches the hold on and switches it off.
+
+`HN.tryOnce` is the mod's safety net: it runs the function, and if the game ever throws an error there, it logs one line and never calls that one thing again this session. The backwards rule above it still runs.
+
+**Why it should work.** Something we set ourselves, before the walk starts, has no gap. It is also what a player is doing when they back away with a weapon up, and it means our own code decides which way they face, which the fighting walk needs anyway (face the zombie, step any way).
+
+**What went wrong on my side.** The v0.2.15 test kept only the *worst* facing it saw, so its line could say "turned round" but not *when*. I had to work the cause out from the game's code instead of reading it off your console, and I cannot be fully sure of it. The test now prints every look: `0.3 s: 100, 0.5 s: 100, 0.8 s: -100` (100 = still facing as at the start, -100 = right round). When you build a test, keep the trail, not only the verdict.
+
+**Try it.** K, Fighting page, "Backstep test", three or four times in a row. Each should say PASS, with "their facing was held in N of N looks". The line under it lists the looks; they should all be near 100.
