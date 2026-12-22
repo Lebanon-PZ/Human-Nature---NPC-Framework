@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.17, HN_Fight.lua): a stomp on a floored zombie, with the player's own move (Bob_AttackFloorStamp,
+     speed 1.28, as in the player's stomp/Stomp*.xml), with empty hands or a one-handed weapon. Plays while the body has
+     HumanNature and HNStomp set (standing state). Condition priority 30 puts it above our idle and walk
+     rules (20). At 10% it sets ZombieHitReaction=Floor, which the game reads off the one who stamps, as
+     the player's move does; at 33% (the player's hit point) it sets HNStompHit, which tells HN_Fight.lua to
+     land the stomp; at the end it clears HNStomp so the body goes back to its normal rules. -->
+<animNode>
+	<m_Name>HN_HumanStomp</m_Name>
+	<m_AnimName>Bob_AttackFloorStamp</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>1.28</m_SpeedScale>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="1cb14c5f-d096-429e-aee1-73755ac5a957">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="79739e45-3a07-4d32-9f12-217ec628317e">
+		<m_Name>HNStomp</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="1b0193e7-1e7f-49fe-ba6d-ea03ad1c8534">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.10</m_TimePc>
+		<m_ParameterValue>ZombieHitReaction=Floor</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="08906712-9194-483d-aa17-1192469c6d85">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.33</m_TimePc>
+		<m_ParameterValue>HNStompHit=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="b8fb74b7-9294-40b4-a779-2f3e5cf62a89">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNStomp=false</m_ParameterValue>
+	</m_Events>
+</animNode>

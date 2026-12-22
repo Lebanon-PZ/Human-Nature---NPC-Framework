@@ -682,6 +682,7 @@ function RT.die(rec, why)
     Needs.forget(id)
     Carry.forget(id)
     Fight.forgetHeld(id)
+    Fight.forgetShoes(id)
     RT.retryAt[id] = nil
     RT.backoff[id] = nil
 end
@@ -1503,7 +1504,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil
 end
 
 local function hideEnd(h, text)
@@ -2793,6 +2794,172 @@ end
 
 function RT.standTest(player) standStart(player, false) end
 function RT.crowdTest(player) standStart(player, true) end
+
+-- Stomp test (v0.2.17, combat-plan.md stage 2; one press). The survivor nearest the
+-- player must stand with nothing to do, and you must be invisible. One zombie is made
+-- RT.STOMP_DIST tiles in front of them, set after them (the game's target and our
+-- chase list, as the Stand test does) and knocked down with the game's own call
+-- (IsoZombie.knockDown), and noted as the one they knocked down, as their own shove
+-- would. Nothing is held and nobody is told to do anything: the survivor should walk
+-- up and stamp on it until it is dead.
+--  * STOMP TEST PASS: it died under their foot, and after every stomp its health had
+--    fallen by what the game's sum says. It prints how many stomps, how many on the
+--    head, the first one's numbers, their shoes, and whether the stomp landed on the
+--    move's own moment or on the clock.
+--  * FAIL: the sum was off; or it was never stamped on (with why they did not go:
+--    how many others on their feet they know of, and how many they would face); or
+--    it got back up first.
+--  * NOT RUN: busy, no free ground, not invisible, or the zombie would not go down.
+-- Call rate: on command only; one look every 1/4 s for at most RT.STOMP_S s.
+RT.STOMP_DIST = 2
+RT.STOMP_S = 25
+RT.STOMP_DOWN_S = 4 -- the zombie must be on the floor by then
+RT.STOMP_TOL = 0.005
+
+local function stompEnd(c, text)
+    local n = removeZombies(c.made)
+    more.stomp = nil
+    RT.say(c.player, text)
+    HN.log("STOMP TEST: removed " .. n .. " test zombie(s)")
+end
+
+local function r3(v) return HN.round(v * 1000) / 1000 end
+
+local function stompStep()
+    local c = more.stomp
+    if c == nil then return end
+    local body, rec = RT.bodies[c.id], Store.get(c.id)
+    if body == nil or rec == nil then
+        stompEnd(c, "STOMP TEST NOT RUN: " .. c.name .. " went away (if they died, the console says so)")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local t = (getTimestampMs() - c.start) / 1000
+    local z = c.z
+    -- every stomp that has landed since the last look (one a look at most: they take about a second each)
+    local last = Fight.last
+    if last ~= nil and last ~= c.seen and last.id == c.id and last.stomp then
+        c.seen = last
+        if last.hit then
+            c.n = c.n + 1
+            if last.head then c.heads = c.heads + 1 end
+            if c.first == nil then c.first = last end
+            -- the last one can only take what health was left
+            local off = math.abs(last.lost - last.expect)
+            if last.dead then off = last.lost > last.expect + RT.STOMP_TOL and (last.lost - last.expect) or 0 end
+            if off > RT.STOMP_TOL + 0.02 * last.expect and c.bad == nil then c.bad = last end
+        else
+            c.missed = (c.missed or 0) + 1
+            c.missWhy = last.why
+        end
+    end
+    local gone = z:isDead() or z:getCurrentSquare() == nil
+    if not gone and z:isOnFloor() then c.down = true end
+    if st.finishing then c.went = true end
+    local f = c.first
+    local detail = ""
+    if f ~= nil then
+        local sh = "barefoot"
+        local power, shoeName = Fight.shoes(body, c.id)
+        if power ~= nil then sh = tostring(shoeName) .. ", stomp power " .. HN.round(power * 100) / 100 end
+        detail = " (the first: it lost " .. r3(f.lost) .. ", the game's sum says " .. r3(f.expect) .. "; " ..
+            (f.byClock and "landed on the clock, the move's own moment never came" or ("landed on the move's own moment at " .. f.ms .. " ms")) ..
+            "; shoes: " .. sh .. ")"
+    end
+    if gone then
+        if c.n == 0 then
+            stompEnd(c, "STOMP TEST NOT RUN: the zombie was gone before " .. c.name .. " stamped on it")
+        elseif c.bad ~= nil then
+            stompEnd(c, "STOMP TEST FAIL: it died after " .. c.n .. " stomp(s), but one took " .. r3(c.bad.lost) ..
+                " where the game's sum says " .. r3(c.bad.expect) .. detail)
+        else
+            stompEnd(c, "STOMP TEST PASS: " .. c.name .. " stamped on the zombie " .. c.n .. " time(s), " .. c.heads ..
+                " on the head, and it died after " .. HN.round(t) .. " s; each took what the game's sum says" .. detail)
+        end
+        return
+    end
+    if not c.down and t >= RT.STOMP_DOWN_S then
+        stompEnd(c, "STOMP TEST NOT RUN: the zombie would not go down in " .. RT.STOMP_DOWN_S .. " s. Press again")
+        return
+    end
+    if c.down and not z:isOnFloor() and c.n == 0 then
+        stompEnd(c, "STOMP TEST FAIL: the zombie got back up after " .. HN.round(t) .. " s before " .. c.name ..
+            " stamped on it (they went to it: " .. tostring(c.went == true) .. ")")
+        return
+    end
+    if t < RT.STOMP_S then
+        RT.after(0.25, stompStep)
+        return
+    end
+    if c.n > 0 then
+        stompEnd(c, "STOMP TEST FAIL: " .. c.n .. " stomp(s) in " .. RT.STOMP_S .. " s and the zombie is still alive (health " ..
+            r3(z:getHealth()) .. ")" .. detail)
+    elseif c.went then
+        stompEnd(c, "STOMP TEST FAIL: " .. c.name .. " went to the zombie but never stamped on it" ..
+            (c.missed ~= nil and (" (" .. c.missed .. " stomp(s) met nothing: " .. tostring(c.missWhy) .. ")") or ""))
+    else
+        local limit, why = Fight.standLimit(rec, st)
+        stompEnd(c, "STOMP TEST FAIL: " .. c.name .. " never went to the zombie on the floor (others on their feet that they know of: " ..
+            tostring(st.finishUp or "not counted") .. "; they would face " .. limit .. (why ~= nil and (", " .. why) or "") .. ")")
+    end
+end
+
+function RT.stompTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Stomp test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Stomp test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.goal ~= nil or st.asleep or st.treat ~= nil or st.fleeing or st.down ~= nil or st.swinging or Goals.busy(st) then
+        RT.say(player, "Stomp test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    if not player:isInvisible() then
+        RT.say(player, "Stomp test NOT RUN: turn Invisible on first (debug menu), or the zombie goes for you")
+        return
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local fx = body:getDotWithForwardDirection(bx + 1, by)
+    local fy = body:getDotWithForwardDirection(bx, by + 1)
+    local len = math.sqrt(fx * fx + fy * fy)
+    if len < 0.01 then fx, fy, len = 0, 1, 1 end
+    fx, fy = fx / len, fy / len
+    local zx, zy = bx + fx * RT.STOMP_DIST, by + fy * RT.STOMP_DIST
+    local sq = getCell():getGridSquare(math.floor(zx), math.floor(zy), bz)
+    local z = nil
+    if sq ~= nil and sq:isFree(false) then
+        z = HN.tryOnce("rt.stompZombie", function() return createZombie(zx, zy, bz, nil, 0, IsoDirections.S) end)
+    end
+    if z == nil then
+        RT.say(player, "Stomp test NOT RUN: no free ground " .. RT.STOMP_DIST .. " tiles in front of " .. name .. ". Turn them toward open ground first")
+        return
+    end
+    local now = HN.now()
+    HN.tryOnce("rt.stompSet", function()
+        z:faceLocationF(bx, by)
+        z:setTarget(body)
+        Chase.seat(z, rec, now, bx, by, bz)
+        z:knockDown(false)
+    end)
+    -- as after their own shove: it is theirs to finish from the moment it starts to go down
+    -- (without this an unarmed survivor is off and away before it has hit the floor)
+    st.floored = { z = z, at = now }
+    st.zLookAt = now
+    more.stomp = { id = id, name = name, player = player, made = { z }, z = z, start = getTimestampMs(), seen = Fight.last, n = 0, heads = 0 }
+    RT.say(player, "Stomp test: a zombie knocked down " .. RT.STOMP_DIST .. " tiles in front of " .. name .. "; the answer comes in under " .. RT.STOMP_S .. " s")
+    HN.log("STOMP TEST: made a zombie " .. RT.STOMP_DIST .. " tiles in front of " .. name .. ", set it after them and knocked it down; nothing is held")
+    RT.after(0.25, stompStep)
+end
 
 -- Backstep test (v0.2.15, combat-plan.md piece 11, stage P0; one press): the proof the
 -- fighting walk rests on, and nothing else. The survivor nearest the player must stand
@@ -4285,6 +4452,7 @@ HN.crowdTest = function() RT.crowdTest(getSpecificPlayer(0)) end
 HN.alarmTest = function() RT.alarmTest(getSpecificPlayer(0)) end
 HN.pressureTest = function() RT.pressureTest(getSpecificPlayer(0)) end
 HN.backstepTest = function() RT.backstepTest(getSpecificPlayer(0)) end
+HN.stompTest = function() RT.stompTest(getSpecificPlayer(0)) end -- (v0.2.17)
 HN.carryList = function() RT.carryList(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.

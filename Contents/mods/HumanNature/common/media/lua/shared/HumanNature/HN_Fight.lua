@@ -146,6 +146,24 @@ Fight.KEEP = 2                     -- weapons a careful person carries at most
 Fight.BETTER = 1.25                -- a second one is worth taking if its top damage is this much more
 Fight.WORTH = 0.6                  -- top damage under this is not a weapon worth picking up (a fork, a pen)
 
+-- (v0.2.17) the stomp: see "The stomp" further down
+Fight.STOMP_VAR = "HNStomp"        -- true = the stomp plays (our rules HN_HumanStomp*.xml)
+Fight.STOMP_HIT_VAR = "HNStompHit" -- set by the rule at the moment of impact (33% of the move)
+Fight.STOMP_HIT_MS = 700           -- no hit event by then: the stomp lands on the clock
+Fight.STOMP_END_MS = 2500          -- a stomp never lasts longer than this
+Fight.STOMP_REST_MS = 220          -- after a stomp (the game's 5 for a shove's 8)
+Fight.STOMP_MIN, Fight.STOMP_MAX = 0.7, 1.0 -- the game's roll for a stomp
+Fight.STOMP_STRENGTH = 0.2         -- ... plus this for each level of Strength
+Fight.STOMP_BAREFOOT = 0.5         -- ... times this with no shoes on (else the shoes' own stomp power)
+Fight.STOMP_HEAD_IN = 2            -- the game's own rule for a character that is not a player: 1 in 2 lands on the head
+Fight.STOMP_HEAD = 3               -- ... and a head hit on a floored zombie counts three times
+Fight.STOMP_START = 1.0            -- a stomp starts when the floored zombie's middle is this near
+Fight.STOMP_CLEAR = 2.5            -- no zombie on its feet this near, or they do not look at their feet
+Fight.FLOORED_MS = 8000            -- how long "the one I knocked down" is remembered while it is not on the floor
+Fight.FINISH_HOLD_MS = 1500        -- finishing one off holds a flight back this long after the last look
+Fight.FINISH_ASK_MS = 1000         -- "may I finish it?" is asked afresh this often
+Fight.FINISH_GO_MS = 1000          -- one walk order toward it this often at most
+
 Fight.count = 0   -- swings in the air (the every-frame check is this one compare)
 local swings = {} -- record id -> the swing: { body, rec, st, target, t, hit, ... }
 Fight.swings = swings
@@ -225,6 +243,7 @@ end
 -- How long they rest after a swing (game ms): the game's own delay is 8 after a shove,
 -- a knife or a spear and 12 after the bigger swings. The one hook for traits.
 function Fight.rest(rec, s)
+    if s ~= nil and s.stomp then return Fight.STOMP_REST_MS end
     local kind = s ~= nil and s.w ~= nil and s.w.kind or nil
     if kind == "1handed" or kind == "2handed" or kind == "heavy" then return Fight.REST_BIG_MS end
     return Fight.REST_MS
@@ -238,6 +257,8 @@ end
 -- Four times a second per survivor (see the header): shove a zombie that is after
 -- them and within arm's reach. Returns true when a shove started.
 function Fight.react(body, rec, st, now)
+    -- (v0.2.17) done finishing one off: one compare for everyone else
+    if st.finishing and not st.swinging and now >= (st.finishUntil or 0) then Fight.finishEnd(body, rec, st) end
     local n, zx, zy, zz, zo = Flee.zombies()
     if n == nil or n == 0 then return false end
     if st.fightRestAt ~= nil and now < st.fightRestAt then return false end
@@ -251,19 +272,36 @@ function Fight.react(body, rec, st, now)
         if wr * wr > reach2 then reach2 = wr * wr end
     end
     local best, bestD = nil, nil
+    -- (v0.2.17) one on the floor that is theirs to finish, and is any other on its feet close by
+    local floorZ, floorD, clear, mine = nil, nil, true, st.floored
+    if mine ~= nil and not st.finishing and now - mine.at > Fight.FLOORED_MS then
+        st.floored, mine = nil, nil -- it got up long ago: no longer "the one I knocked down"
+    end
+    local clear2 = Fight.STOMP_CLEAR * Fight.STOMP_CLEAR
     for i = 1, n do
         if zz[i] == z and HN.dist2(x, y, zx[i], zy[i]) <= look2 then
             local zom = zo[i]
             -- the scan can be a second old: where is it now, and is it still one to shove
             if not zom:isDead() and zom:getCurrentSquare() ~= nil then
                 local d2 = HN.dist2(x, y, zom:getX(), zom:getY())
-                if d2 <= reach2 and (bestD == nil or d2 < bestD) and not zom:isOnFloor() and Fight.after(zom, body, rec.id) then
-                    best, bestD = zom, d2
+                -- (the one they knocked down counts as down while it is still falling)
+                if zom:isOnFloor() or (mine ~= nil and mine.z == zom and zom:isKnockedDown()) then
+                    if d2 <= look2 and (floorD == nil or d2 < floorD) and ((mine ~= nil and mine.z == zom) or Fight.after(zom, body, rec.id)) then
+                        floorZ, floorD = zom, d2
+                    end
+                else
+                    if d2 <= clear2 then clear = false end
+                    if d2 <= reach2 and (bestD == nil or d2 < bestD) and Fight.after(zom, body, rec.id) then
+                        best, bestD = zom, d2
+                    end
                 end
             end
         end
     end
-    if best == nil then return false end
+    if best == nil then
+        if floorZ ~= nil and clear then return Fight.finishOff(body, rec, st, floorZ, floorD, now) end
+        return false
+    end
     if not Fight.free(body, st, rec.id) then return false end
     if body:CanSee(best) ~= true then return false end
     st.fightSeenAt = now -- (for the Shove test: when it was first in reach)
@@ -278,9 +316,11 @@ function Fight.react(body, rec, st, now)
 end
 
 local landWeapon -- (v0.2.10, further down)
+local landStomp  -- (v0.2.17, further down)
 
 -- The moment of impact.
 local function land(id, s, byClock)
+    if s.stomp then return landStomp(id, s, byClock) end
     if s.w ~= nil then return landWeapon(id, s, byClock) end
     s.hit = true
     s.hitAt = HN.now()
@@ -303,7 +343,10 @@ local function land(id, s, byClock)
     z:Hit(Fight.hands(), body, Fight.shoveDamage(rec), true, Fight.SHOVE_MOD)
     body:setCriticalHit(false)
     last.hit, last.knock, last.behind = true, knock, behind
-    if knock then HN.news(rec, st, "floored") end -- (v0.2.14: pressure)
+    if knock then
+        HN.news(rec, st, "floored") -- (v0.2.14: pressure)
+        st.floored = { z = z, at = s.hitAt } -- (v0.2.17: theirs to finish)
+    end
     local _, each = Fight.shoveBreath(rec)
     Breath.set(rec, st, Breath.get(st) - each)
     Skills.gain(rec, "Strength", Fight.XP_SHOVE, "shoving")
@@ -605,6 +648,7 @@ landWeapon = function(id, s, byClock)
     local del = math.sqrt(HN.dist2(body:getX(), body:getY(), zx, zy)) / item:getMaxRange() * 2
     if del < 0.3 then del = 1 end
     local before = z:getHealth()
+    local times = HN.tryOnce("fight.hitTimes", Fight.hitTimes, z) or 1 -- (v0.2.17: the game's own count of hits, for the sum below)
     body:setCriticalHit(crit)
     z:Hit(item, body, dmg, false, del)
     body:setCriticalHit(false)
@@ -612,8 +656,9 @@ landWeapon = function(id, s, byClock)
     if crit then mult = math.max(2, item:getCriticalDamageMultiplier()) end
     last.hit, last.crit, last.behind, last.dmg, last.del = true, crit, behind, dmg, del
     last.before, last.lost = before, before - z:getHealth()
-    last.expect = dmg * del * Fight.NOT_PLAYER * Fight.BODY_LEVEL * mult * Fight.GLOBAL
+    last.expect = dmg * times * del * Fight.NOT_PLAYER * Fight.BODY_LEVEL * mult * Fight.GLOBAL
     last.dead = z:isDead() == true
+    if crit and not last.dead then st.floored = { z = z, at = s.hitAt } end -- (v0.2.17: theirs to finish)
     local _, each = Fight.swingBreath(rec, h)
     local share = base / item:getMaxDamage()
     if share > 1 then share = 1 end
@@ -651,6 +696,262 @@ end
 Carry.wantHooks[#Carry.wantHooks + 1] = function(rec, st, item) return Fight.wants(rec, st, item) end
 
 ---------------------------------------------------------------------------
+-- The stomp (v0.2.17, combat-plan.md stage 2)
+---------------------------------------------------------------------------
+-- A zombie on the floor that is theirs to deal with is stamped on until it is dead,
+-- when no other zombie on its feet is close. The first way a survivor kills with
+-- empty hands. The game's rules for a player, read from the 42.23 jar:
+--  * A stomp is the bare-hands "weapon" aimed at the floor. The move:
+--    Bob_AttackFloorStamp at speed 1.28 (player/stomp/StompDefault.xml; a two-handed
+--    weapon or a spear in hand: Bob_AttackFloorStamp_Bat; a heavy one:
+--    ..._2Hheavy), the hit at 33% of it, "ZombieHitReaction=Floor" at 10%, the voice
+--    clip "MeleeStomp", and a rest of 5 after it (a shove's is 8).
+--  * Damage (CombatManager.getHitDamage, the stomp branch, which throws away the
+--    weapon's own roll): a roll from 0.7 to 1.0, plus 0.2 x Strength level; x 0.5
+--    barefoot, else x the shoes' StompPower (0.8 for slippers to 2.5 for boots);
+--    then x 0.5, 0.2, 0.1, 0.05 by the Endurance moodle and again by Tired.
+--  * Where it lands: for a player the game tests the foot against the zombie's head,
+--    spine and legs. For a character that is not a player it has its own short rule
+--    (CombatManager.calculateHitData, the isNpc branch): 1 in 2 the head, never the
+--    legs, never a miss. A head hit on a floored zombie counts x 3. We use that rule.
+--  * Then the game's own hit (IsoZombie.Hit), which multiplies as for a weapon: the
+--    range share (distance / 1.1 x 2, or 1 under 0.3), x 1.5 for a target that is not
+--    a player, x (0.3 + 0.1 x the level of the weapon IN THE HAND, so a bat-holder's
+--    stomp is harder), x 0.15. And one thing more, for every melee hit on a zombie
+--    (IsoGameCharacter.Hit): the zombie counts the hits it has taken, and from its
+--    4th each counts x (hits - 2) x 1.5: x 3, x 4.5, x 6 ... So a floored zombie goes
+--    in a handful of stomps. The game does that itself; Fight.hitTimes only reads it
+--    so a test can check the sum.
+--  * Breath: the swing as a shove's; the hit twice a shove's (x 2 for a stomp).
+--  * XP: Strength + 1, Fitness + 1 when not out of breath. No weapon skill.
+--  * A zombie body has no worn things the game can ask for (its clothes are only
+--    looks until it dies), so the shoes are read off the body's looks, once per body
+--    (Fight.shoes).
+-- Baseline, one ordinary careful person (each a function, for traits later):
+--  * Whose: a zombie on the floor that is after them, or that they knocked down
+--    themselves (a shove's knock-down, a critical hit). One that has not noticed them
+--    is left alone, as ever.
+--  * When (combat-plan.md piece 2: "a person doesn't look at their feet with another
+--    one coming"): no zombie on its feet within 2.5 tiles of them, and no more
+--    zombies on their feet that they know of within 8 tiles than they would stand
+--    against (Fight.standLimit: 2 armed, fewer when hurt, scared or winded, none
+--    with empty hands). So someone unarmed stamps only when it is the only one about.
+--  * They step up to it (an ordinary walk to where it lies), stop, and stamp while
+--    it is within a tile. A flight that was under way is held back for as long as
+--    they are at it (Flee.leaveHook, as for standing their ground); what they were
+--    walking to is taken up again after.
+--  * Armed or not, it is a stomp. Hitting a floored zombie with the weapon (the
+--    game's floor swings) is not built.
+-- Not yet: the extra noise of a stomp, shoes wearing out, a hurt foot, hurt legs
+-- weakening it, the zombie's clothes stopping some, a floor swing with the weapon.
+-- Call rate: nothing new on a timer. Inside Fight.react (4 a second per survivor, and
+-- only past its first compare, with zombies about): one more game call for each
+-- zombie within 2.5 tiles (is it on the floor). With one of theirs on the floor: the
+-- "may I" count (plain math over the shared scan and a memory check for each zombie
+-- within 8 tiles, at most once a second), and at most one walk order a second. A
+-- stomp in the air: as a shove (one or two variable reads a frame, about a second).
+-- The shoes: read once per body.
+
+local shoes = {} -- record id -> { body, power, name }: read once per body (this session)
+Fight.shoesOf = shoes
+
+local function readShoes(body)
+    local iv = body:getItemVisuals()
+    if iv == nil then return nil end
+    for i = 0, iv:size() - 1 do
+        local v = iv:get(i)
+        local si = v ~= nil and v:getScriptItem() or nil
+        if si ~= nil and si:isBodyLocation(ItemBodyLocation.SHOES) then
+            local item = v:getInventoryItem() or instanceItem(v:getItemType())
+            if item ~= nil and instanceof(item, "Clothing") then return item:getStompPower(), tostring(item:getDisplayName()) end
+        end
+    end
+    return nil
+end
+
+-- The stomp power of the shoes on this body, and their name; nil when barefoot.
+-- (If the game cannot be asked, that read is switched off and shoes count as plain: 1.)
+function Fight.shoes(body, id)
+    local s = shoes[id]
+    if s == nil or s.body ~= body then
+        s = { body = body }
+        s.power, s.name = HN.tryOnce("fight.shoes", readShoes, body)
+        if s.power == nil and HN.disabled["fight.shoes"] then s.power, s.name = 1, "shoes" end
+        shoes[id] = s
+    end
+    return s.power, s.name
+end
+function Fight.forgetShoes(id) shoes[id] = nil end
+
+-- What the game will multiply this zombie's next melee hit by: it counts the hits it
+-- has taken, and from the 4th each counts (hits - 2) x 1.5.
+function Fight.hitTimes(z)
+    local n = (z:getHitTime() or 0) + 1
+    if n >= 4 then return (n - 2) * 1.5 end
+    return 1
+end
+
+-- The damage number handed to the game for a stomp (see above). Returns it, the
+-- damage before the two things put in for the body, and the shoes' power (nil barefoot).
+-- The one hook for traits.
+function Fight.stompDamage(rec, st, body, head, behind, r)
+    local d = Fight.STOMP_MIN + (Fight.STOMP_MAX - Fight.STOMP_MIN) * (r or Fight.roll)()
+    d = d + Fight.STOMP_STRENGTH * (Skills.level(rec, "Strength") or 0)
+    local power = Fight.shoes(body, rec.id)
+    d = d * (power or Fight.STOMP_BAREFOOT)
+    d = d * (Fight.TIRED[st.breathLv or 0] or 1) * (Fight.TIRED[Needs.level(rec, "fatigue")] or 1)
+    if head then d = d * Fight.STOMP_HEAD end
+    local base = d
+    d = d * (Fight.BODY_LEVEL + 0.1 * Fight.weaponLevel(rec)) / Fight.BODY_LEVEL
+    if behind then d = d * 1.5 end
+    return d, base, power
+end
+
+-- Is this zombie still one to stamp on, and in reach? Returns true, or false and why.
+function Fight.onFloor(body, z)
+    if z == nil or z:isDead() or z:getCurrentSquare() == nil then return false, "it is gone" end
+    if not z:isOnFloor() then return false, "it is on its feet" end
+    if math.floor(z:getZ()) ~= math.floor(body:getZ()) then return false, "it is on another floor" end
+    local reach = Fight.REACH + Fight.REACH_SLACK
+    if HN.dist2(body:getX(), body:getY(), z:getX(), z:getY()) > reach * reach then return false, "it is out of reach" end
+    return true
+end
+
+-- Stop walking where they are (to stamp), as a fall stops them.
+local function halt(body, rec)
+    rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+    body:getPathFindBehavior2():cancel()
+    body:setVariable("bPathfind", false)
+    body:setMoving(false)
+end
+
+-- Start a stomp on this floored zombie. Returns true, or false and why not.
+function Fight.stomp(body, rec, st, z)
+    if not Fight.free(body, st, rec.id) then return false, "they are not free to" end
+    local ok, why = Fight.onFloor(body, z)
+    if not ok then return false, why end
+    if rec.goalX ~= nil then HN.tryOnce("fight.halt", halt, body, rec) end
+    body:faceLocationF(z:getX(), z:getY())
+    body:setVariable(Fight.REACTION_VAR, "Floor") -- (the rule sets it too, at 10%, as the player's does)
+    body:setVariable(Fight.STOMP_HIT_VAR, false)
+    body:setVariable(Fight.STOMP_VAR, true)
+    swings[rec.id] = { body = body, rec = rec, st = st, target = z, t = HN.now(), hit = false, stomp = true,
+        onVar = Fight.STOMP_VAR, hitVar = Fight.STOMP_HIT_VAR, hitMs = Fight.STOMP_HIT_MS, endMs = Fight.STOMP_END_MS }
+    st.swinging = true
+    Fight.count = Fight.count + 1
+    HN.tryOnce("fight.voice", Voice.say, body, rec, "MeleeStomp")
+    local swing = Fight.shoveBreath(rec)
+    Breath.set(rec, st, Breath.get(st) - swing)
+    HN.dlog(Store.fullName(rec) .. " stamps at a zombie on the floor")
+    return true
+end
+
+-- The moment of impact of a stomp.
+landStomp = function(id, s, byClock)
+    s.hit = true
+    s.hitAt = HN.now()
+    local body, rec, st, z = s.body, s.rec, s.st, s.target
+    local name = Store.fullName(rec)
+    local last = { id = id, hit = false, byClock = byClock, ms = s.hitAt - s.t, stomp = true }
+    Fight.last = last
+    local ok, why = Fight.onFloor(body, z)
+    if not ok then
+        last.why = why
+        HN.dlog(name .. "'s stomp meets nothing: " .. why)
+        return
+    end
+    local zx, zy = z:getX(), z:getY()
+    local fx, fy = z:getDotWithForwardDirection(zx + 1, zy), z:getDotWithForwardDirection(zx, zy + 1)
+    local behind = Flee.inFront(body:getX() - zx, body:getY() - zy, fx, fy) == 0
+    local head = math.floor(Fight.roll() * Fight.STOMP_HEAD_IN) == 0
+    local dmg, base, power = Fight.stompDamage(rec, st, body, head, behind)
+    local del = math.sqrt(HN.dist2(body:getX(), body:getY(), zx, zy)) / Fight.REACH * 2
+    if del < 0.3 then del = 1 end
+    local before = z:getHealth()
+    local times = HN.tryOnce("fight.hitTimes", Fight.hitTimes, z) or 1
+    body:setCriticalHit(false)
+    z:Hit(Fight.hands(), body, dmg, false, del)
+    last.hit, last.head, last.behind, last.dmg, last.del, last.times, last.shoes = true, head, behind, dmg, del, times, power
+    last.before, last.lost = before, before - z:getHealth()
+    last.expect = dmg * times * del * Fight.NOT_PLAYER * Fight.BODY_LEVEL * Fight.GLOBAL
+    last.dead = z:isDead() == true
+    local _, each = Fight.shoveBreath(rec)
+    Breath.set(rec, st, Breath.get(st) - each * 2)
+    Skills.gain(rec, "Strength", 1, "fighting")
+    if (st.breathLv or 0) == 0 then Skills.gain(rec, "Fitness", 1, "fighting") end
+    HN.log(name .. " stamps on a zombie" .. (head and "'s head" or "") .. (last.dead and ": it is dead" or ""))
+    if last.dead then
+        HN.news(rec, st, "kill") -- (pressure)
+        if st.floored ~= nil and st.floored.z == z then st.floored = nil end
+    end
+end
+
+-- May they stop to finish one off? No more zombies on their feet that they know of
+-- within Fight.STAND_R tiles than they would stand against (none, with empty hands).
+-- Asked afresh at most once a second. The one hook for traits.
+function Fight.finishOk(body, rec, st, now)
+    if st.finishAskAt ~= nil and now - st.finishAskAt < Fight.FINISH_ASK_MS then return st.finishAsk == true end
+    local up = 0
+    local n, zx, zy, zz, zo = Flee.zombies()
+    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local r2 = Fight.STAND_R * Fight.STAND_R
+    for i = 1, n or 0 do
+        if zz[i] == z then
+            local d2 = HN.dist2(x, y, zx[i], zy[i])
+            if d2 <= r2 and Flee.knows(st, now, zx[i], zy[i], d2, Flee.MEMORY_MS) then
+                local zom = zo[i]
+                if not zom:isDead() and zom:getCurrentSquare() ~= nil and not zom:isOnFloor()
+                        and not (st.floored ~= nil and st.floored.z == zom) then
+                    up = up + 1
+                end
+            end
+        end
+    end
+    st.finishAskAt, st.finishAsk, st.finishUp = now, up <= Fight.standLimit(rec, st), up
+    return st.finishAsk
+end
+
+-- One of theirs is on the floor (or going down) and nothing on its feet is close:
+-- step up to it and stamp. From Fight.react. Returns true when a stomp started.
+function Fight.finishOff(body, rec, st, z, d2, now)
+    if not Fight.finishOk(body, rec, st, now) then return false end
+    if not Fight.free(body, st, rec.id) then return false end
+    st.finishUntil = now + Fight.FINISH_HOLD_MS
+    if not st.finishing then
+        st.finishing = true
+        -- what they were walking to (not a flight: that is the flee code's to end)
+        if rec.goalX ~= nil and not st.fleeing then st.finishBack = { rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY } end
+        HN.log(Store.fullName(rec) .. " goes to finish the zombie on the floor")
+    end
+    if d2 <= Fight.STOMP_START * Fight.STOMP_START then
+        -- (one still going down is waited for: Fight.stomp turns it down until it is on the floor)
+        if body:CanSee(z) ~= true then return false end
+        return Fight.stomp(body, rec, st, z) == true
+    end
+    if st.finishZ ~= z or st.finishGoAt == nil or now - st.finishGoAt >= Fight.FINISH_GO_MS then
+        st.finishZ, st.finishGoAt = z, now
+        Walk.go(body, rec, st, z:getX(), z:getY(), math.floor(z:getZ()), nil, nil, "finish")
+    end
+    return false
+end
+
+-- Finishing is over (it is dead, it got up, others came, or they were called away).
+function Fight.finishEnd(body, rec, st)
+    st.finishing, st.finishUntil, st.finishZ, st.finishGoAt, st.finishAskAt = nil, nil, nil, nil, nil
+    local f = st.floored
+    if f ~= nil and (f.z:isDead() or f.z:getCurrentSquare() == nil or HN.now() - f.at > Fight.FLOORED_MS) then st.floored = nil end
+    local b = st.finishBack
+    st.finishBack = nil
+    if not st.fleeing and st.down == nil then
+        if b ~= nil then
+            Walk.go(body, rec, st, b[1], b[2], b[3], b[4], b[5], "back from a stomp")
+        elseif rec.goalX ~= nil then
+            HN.tryOnce("fight.halt", halt, body, rec) -- (the walk to where it lay)
+        end
+    end
+end
+
+---------------------------------------------------------------------------
 -- Stand or run (v0.2.12, combat-plan.md stage 8, first part)
 ---------------------------------------------------------------------------
 -- Joe (2026-12-19): "fighting is an option: when cornered, and before running when
@@ -669,9 +970,9 @@ Carry.wantHooks[#Carry.wantHooks + 1] = function(rec, st, item) return Fight.wan
 -- How: HN_Flee asks, before each look, how far off a zombie must be for them to leave
 -- (Flee.leaveHook). While they stand their ground the answer is "nearly touching", so
 -- no flight starts. Nothing else in the flee code is changed.
--- Not yet: stamping on a floored zombie, stepping back to face one at a time, shoving
--- to make room before leaving, a fight being remembered as a dangerous place, and
--- getting away from alarms and gunfire.
+-- Not yet: stepping back to face one at a time, shoving to make room before leaving,
+-- a fight being remembered as a dangerous place. (Stamping on a floored zombie:
+-- v0.2.17, above. Alarms and gunfire: v0.2.11, HN_Sound.)
 -- Call rate: once a game second per survivor, inside the look for zombies they
 -- already take: one table read for anyone empty-handed or with no zombies about; else
 -- plain math over the shared zombie scan, a memory check for each within 8 tiles, and
@@ -741,6 +1042,8 @@ end
 
 -- HN_Flee asks this before each look (see above).
 Flee.leaveHook = function(body, rec, st, now, radius, standing)
+    -- (v0.2.17) at a zombie on the floor: no flight starts while they are finishing it
+    if st.finishing and now < (st.finishUntil or 0) then return Fight.STAND_RADIUS end
     if Fight.weapon(rec.id, body) == nil then
         st.stand = nil
         return nil

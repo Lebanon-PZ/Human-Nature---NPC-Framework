@@ -4214,3 +4214,26 @@ function Body.hold(body, on) body:setIsAiming(on) end
 **What went wrong on my side.** The v0.2.15 test kept only the *worst* facing it saw, so its line could say "turned round" but not *when*. I had to work the cause out from the game's code instead of reading it off your console, and I cannot be fully sure of it. The test now prints every look: `0.3 s: 100, 0.5 s: 100, 0.8 s: -100` (100 = still facing as at the start, -100 = right round). When you build a test, keep the trail, not only the verdict.
 
 **Try it.** K, Fighting page, "Backstep test", three or four times in a row. Each should say PASS, with "their facing was held in N of N looks". The line under it lists the looks; they should all be near 100.
+
+## 161. One engine, three attacks: the stomp (v0.2.17)
+
+**What we built.** A survivor who has knocked a zombie down (or has one on the floor coming for them) walks up and stamps on it until it is dead. It is the first way they can kill with empty hands.
+
+**The idea: write the engine once, give it different parts.** A shove, a weapon swing and a stomp all go the same way: start the move, wait for the moment of impact, land the hit, end. That loop was written once, for the shove, and it runs off a small table describing the swing:
+
+```lua
+swings[rec.id] = { body = body, rec = rec, st = st, target = z, t = HN.now(), hit = false, stomp = true,
+    onVar = Fight.STOMP_VAR, hitVar = Fight.STOMP_HIT_VAR, hitMs = Fight.STOMP_HIT_MS, endMs = Fight.STOMP_END_MS }
+```
+
+The loop never asks "is this a stomp?". It only reads `onVar`, `hitVar`, `hitMs` and `endMs` from whatever table it is given. So the stomp needed no new loop: one table with different names in it, and one new function for what happens at the hit. When you find yourself copying a loop to change two words in it, put the two words in a table instead.
+
+**Read the game before guessing.** I expected to have to invent a rule for where a stomp lands. The game already had one, for characters that are not players: one in two on the head. I expected the shoes to be easy to ask for. They were not: a zombie body's clothes are only "looks" until it dies, so the game's own "what shoes are you wearing" answers nothing. And I found something nobody would guess: every hit a zombie takes after its third counts more (three times, then four and a half, then six). That is why a floored zombie dies in a handful of stomps and not twenty. All three came from reading the game's code first.
+
+**Why they do not always do it.** "A person doesn't look at their feet with another one coming." So no stomp with a zombie on its feet within 2.5 tiles, and none if they know of more zombies about than they would stand against. For someone with empty hands that number is zero, so they stamp only when that zombie is the only one around.
+
+**What went wrong.** My first test scenes kept failing for reasons that had nothing to do with the stomp. The pretend world in the tests is alive: while my scene "waited two seconds", the survivor's own flight code saw a zombie and ran, and a zombie lying on the floor was treated as a crawler and bit her. The older fight tests had already solved this: they switch the survivor's own reflexes off and call the one thing under test by hand. I had not copied that. Lesson: when a test waits, everything else in the world gets a turn too.
+
+Checking my own tests also found three places where I could break the code and no test noticed. One was real: the rule "not with another one close" was only tested on an unarmed person, who refuses for a different reason anyway. Each got a test.
+
+**Try it.** Turn Invisible on. K, Fighting page, "Stomp test", next to a survivor facing open ground. A zombie appears two tiles in front and falls over. Watch whether they walk to it and stamp, and read the line: how many stomps, how many on the head, and what shoes it found on them.

@@ -308,7 +308,11 @@ local function makeZombie(x, y, z)
         dressInPersistentOutfitID = function(_, id) bump("dressByID"); s.outfit = id end,
         getPersistentOutfitID = function() return s.outfit end,
         getHumanVisual = function() return hv end,
-        getItemVisuals = function() return H.java("ItemVisuals", { size = function() return 0 end }) end,
+        -- (v0.2.17: s.visuals, set by a test, is what the body is dressed in; none by default)
+        getItemVisuals = function()
+            local v = s.visuals or {}
+            return H.java("ItemVisuals", { size = function() return #v end, get = function(_, i) return v[i + 1] end })
+        end,
         clearAttachedItems = function() end,
         resetModelNextFrame = function() end,
         getX = function() return s.x end, getY = function() return s.y end, getZ = function() return s.z end,
@@ -419,13 +423,23 @@ local function makeZombie(x, y, z)
         setPrimaryHandItem = function(_, item) s.hand = item end, getPrimaryHandItem = function() return s.hand end,
         setSecondaryHandItem = function(_, item) s.hand2 = item end, getSecondaryHandItem = function() return s.hand2 end,
         getHealth = function() return s.health or 1.8 end,
+        -- (v0.2.17) the game's knock-down flag and its own "knock it down" call; and the count of
+        -- melee hits a zombie has taken (from the 4th, the game counts each (hits - 2) x 1.5)
+        isKnockedDown = function() return s.knocked == true end,
+        knockDown = function(_, behind) bump("knockDown"); s.knocked = true; s.state = "ZombieFallDownState" end,
+        getHitTime = function() return s.hitTime or 0 end,
         Hit = function(_, weapon, wielder, dmg, ignore, mod)
             bump("Hit")
             s.hits = s.hits or {}
             s.hits[#s.hits + 1] = { weapon = weapon, wielder = wielder, dmg = dmg, ignore = ignore, mod = mod, crit = wielder:isCriticalHit() }
             if hitDead then return 0 end
             s.target = wielder
-            if wielder:isCriticalHit() then s.knocked = true; s.state = "ZombieFallDownState" else s.stagger = true; s.state = "StaggerBackState" end
+            if s.onFloor then s.knocked = true -- (one already on the floor stays there)
+            elseif wielder:isCriticalHit() then s.knocked = true; s.state = "ZombieFallDownState" else s.stagger = true; s.state = "StaggerBackState" end
+            if not ignore then
+                s.hitTime = (s.hitTime or 0) + 1
+                if s.hitTime >= 4 then dmg = dmg * (s.hitTime - 2) * 1.5 end
+            end
             -- (v0.2.10) the game's own sum for a real hit by a body: x the range share, x 1.5 (the one hit
             -- is not a player), x 0.3 (the body's weapon level 0), x the weapon's critical multiplier
             -- (at least 2) on a critical hit, x 0.15
@@ -482,6 +496,7 @@ itemDefs = {
     ["Base.RippedSheets"] = { class = "InventoryItem", name = "Ripped Sheets", w = 0.05, cmax = 0, bp = 2 },
     ["Base.AlcoholBandage"] = { class = "InventoryItem", name = "Sterilized Bandage", w = 0.1, cmax = 0, bp = 4, al = true },
     ["Base.Apple"] = { class = "Food", name = "Apple", w = 0.2, cmax = 0, food = true },
+    ["Base.Shoes_Black"] = { class = "Clothing", name = "Black Shoes", w = 1, cmax = 0, stomp = 2.1 },
     ["Base.Bag_Schoolbag"] = { class = "InventoryContainer", name = "School Bag", w = 1, cmax = 0, cap = 15, wr = 60, wear = true },
     ["Base.Sledgehammer"] = { class = "HandWeapon", name = "Sledgehammer", w = 6, cmax = 10, minD = 2, maxD = 4, range = 1.4, crit = 30, critMul = 3, perk = "Blunt", two = true, swing = "Heavy", lower = 40 },
 }
@@ -514,6 +529,7 @@ function instanceItem(name)
         isTwoHandWeapon = function() return d.two == true end,
         getSwingAnim = function() return d.swing or "Bat" end,
     }
+    if d.class == "Clothing" then methods.getStompPower = function() return d.stomp or 1 end end -- (v0.2.17)
     -- (v0.2.10) a weapon's own numbers, as the game's HandWeapon gives them
     if d.class == "HandWeapon" then
         methods.isRanged = function() return d.ranged == true end
@@ -535,6 +551,8 @@ function instanceItem(name)
     return item
 end
 hitDead = false
+-- (v0.2.17) the game's names for where a thing is worn; only the one HN_Fight asks about
+ItemBodyLocation = { SHOES = H.java("ItemBodyLocation", {}) }
 local zombiesDisabled = false
 function createZombie(x, y, z) bump("createZombie"); return makeZombie(x, y, z) end
 function addZombiesInOutfit()
@@ -13512,10 +13530,11 @@ local function section65()
         "no zombie within 2.5 tiles: plain math, nothing asked of the game but their own place")
     s2.y = 10221.5
     H.expect(F.react(body, rec, stt, now) == false and F.count == 0, "a zombie in reach that is not after them is left alone")
-    s2.target = body
     s2.onFloor = true
-    H.expect(F.react(body, rec, stt, now) == false, "one on the floor is not shoved")
+    H.expect(F.react(body, rec, stt, now) == false and F.count == 0 and rec.goalX == nil,
+        "one on the floor that is not after them is left alone: not shoved, and (v0.2.17) not stamped on")
     s2.onFloor = false
+    s2.target = body
     sightBlocked = true
     H.expect(F.react(body, rec, stt, now) == false, "something between them: no shove")
     sightBlocked = false
@@ -16082,6 +16101,499 @@ local function section74()
 end
 local ok74, err74 = pcall(section74)
 H.expect(ok74, "section 74 ran to the end (" .. tostring(err74) .. ")")
+end)()
+
+-- 75. The stomp (v0.2.17, combat-plan.md stage 2): the eight rules, the shoes, the
+-- game's sum, whose zombie it is and when they stop to finish it, the walk to it, the
+-- hold on a flight, and the one-press Stomp test.
+;(function()
+local function section75()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    for k in pairs(squareItems) do squareItems[k] = nil end
+    placePlayer(11020.5, 11020.5)
+    playerInvisible = true
+    HN = startSession()
+    local RT, C, F, Fl = HN.RT, HN.Carry, HN.Fight, HN.Flee
+    C.look = function() return nil end
+    HN.Bump.fall = function() end
+    local function near(a, b, tol) return math.abs(a - b) <= (tol or 1e-6) end
+    local function read(f) local h = io.open(AS .. f, "r"); local t = h and h:read("*a") or ""; if h then h:close() end; return t end
+    local function conds(t) local n = 0; for _ in string.gmatch(t, "<m_Conditions") do n = n + 1 end return n end
+    -- the rules: the player's stomp, and its three variants by what is in the hand
+    for _, folder in ipairs({ { "idle/", "" }, { "pathfind/", "Walk" } }) do
+        for _, w in ipairs({ { "HN_HumanStomp", "Bob_AttackFloorStamp", nil }, { "HN_HumanStomp2H", "Bob_AttackFloorStamp_Bat", "2handed" },
+                { "HN_HumanStompHeavy", "Bob_AttackFloorStamp_2Hheavy", "heavy" }, { "HN_HumanStompSpear", "Bob_AttackFloorStamp_Bat", "spear" } }) do
+            local f = folder[1] .. w[1] .. folder[2] .. ".xml"
+            local t = read(f)
+            local prio, n = 30, 2
+            if w[3] ~= nil then prio, n = 31, 3 end
+            H.expect(string.find(t, "<m_AnimName>" .. w[2] .. "</m_AnimName>", 1, true) ~= nil and string.find(t, "<m_Name>" .. w[1] .. folder[2] .. "</m_Name>", 1, true) ~= nil
+                and string.find(t, "<m_SpeedScale>1.28</m_SpeedScale>", 1, true) ~= nil and string.find(t, "<m_Looped>false</m_Looped>", 1, true) ~= nil
+                and string.find(t, "<m_ConditionPriority>" .. prio .. "</m_ConditionPriority>", 1, true) ~= nil and conds(t) == n
+                and string.find(t, "<m_Name>HumanNature</m_Name>", 1, true) ~= nil and string.find(t, "<m_Name>HNStomp</m_Name>\n\t\t<m_Type>BOOL</m_Type>\n\t\t<m_Value>true</m_Value>", 1, true) ~= nil,
+                "the stomp, rule " .. f .. ": the player's " .. w[2] .. " at its speed (1.28), only for our bodies with HNStomp, priority " .. prio)
+            H.expect(w[3] == nil or string.find(t, "<m_Name>Weapon</m_Name>\n\t\t<m_Type>STRING</m_Type>\n\t\t<m_Value>" .. w[3] .. "</m_Value>", 1, true) ~= nil,
+                "... and only with a " .. tostring(w[3]) .. " weapon in hand (the plain one has no such condition)")
+            H.expect(string.find(t, "<m_TimePc>0.10</m_TimePc>\n\t\t<m_ParameterValue>ZombieHitReaction=Floor", 1, true) ~= nil
+                and string.find(t, "<m_TimePc>0.33</m_TimePc>\n\t\t<m_ParameterValue>HNStompHit=true", 1, true) ~= nil
+                and string.find(t, "<m_Time>End</m_Time>\n\t\t<m_ParameterValue>HNStomp=false", 1, true) ~= nil,
+                "... the floor reaction at 10%, the hit at 33% (the player's), and it clears itself at the end")
+        end
+    end
+    -- a survivor, standing with nothing to do
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 11040, 11020, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 11040.5, 11020.5, { 0, 1 }
+    rec.goalX = nil
+    local who = HN.Store.fullName(rec)
+    local realKnows = Fl.knows
+    local asks = 0
+    Fl.knows = function() asks = asks + 1; return true end
+    -- (their levels, set by hand; the real answer is still asked for, so its own notes are kept)
+    local skill, realLevel = {}, HN.Skills.level
+    HN.Skills.level = function(r, k) local real = realLevel(r, k); return skill[k] or real end
+    local function setSkill(k, lv) skill[k] = lv end
+    -- (the survivor's own 4-a-second fight check is kept out of the way: each scene calls it by hand)
+    local react = F.react
+    F.react = function() return false end
+    -- ... and so are their flight and the zombies' bites: this part is about the stomp alone
+    local realUpdate, realBitten = Fl.update, F.bitten
+    Fl.update = function() end
+    F.bitten = function() return false end
+    -- (a zombie on the floor, as the game has it: in its on-the-ground state)
+    local function floor(s) H.gameDown(s, "down") end
+    -- (the dice: a list a scene sets; past its end every roll is 0.9: not the head, no knock-down)
+    local rolls, at = {}, 0
+    F.roll = function() at = at + 1; return rolls[at] or 0.9 end
+    local function dice(list) rolls, at = list, 0 end
+    local function zombieAt(dy, dx)
+        local z = createZombie(11040.5 + (dx or 0), 11020.5 + dy, 0)
+        st(z).fwd = { 0, -1 }
+        return z, st(z)
+    end
+    local function fresh()
+        RT.walk[rec.id] = nil
+        stt = RT.walkState(rec.id)
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        sb.x, sb.y, sb.state, sb.vars.HNStomp, sb.vars.HNStompHit = 11040.5, 11020.5, nil, false, false
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        Fl.scan()
+    end
+    -- the shoes: read off what the body is dressed in, once
+    H.expect(F.shoes(body, rec.id) == nil, "nothing on their feet: barefoot")
+    local asked = 0
+    local function visual(shoe, kind)
+        return H.java("ItemVisual", {
+            getScriptItem = function() asked = asked + 1; return H.java("Item", { isBodyLocation = function(_, loc) return shoe and loc == ItemBodyLocation.SHOES end }) end,
+            getInventoryItem = function() return nil end,
+            getItemType = function() return kind end,
+        })
+    end
+    sb.visuals = { visual(false, "Base.Apple"), visual(true, "Base.Shoes_Black") }
+    H.expect(F.shoes(body, rec.id) == nil, "(what was read is kept: the body is not asked again)")
+    F.forgetShoes(rec.id)
+    local power, shoeName = F.shoes(body, rec.id)
+    H.expect(power == 2.1 and shoeName == "Black Shoes", "shoes on: the stomp power the game gives them (2.1), and their name")
+    local a0 = asked
+    F.shoes(body, rec.id)
+    H.expect(asked == a0, "read once per body")
+    -- the damage number: the game's sum
+    stt.breathLv = 0
+    local d, base, p = F.stompDamage(rec, stt, body, false, false, function() return 0 end)
+    H.expect(near(d, 0.7 * 2.1) and near(base, d) and p == 2.1, "the least: 0.7, times the shoes")
+    d = F.stompDamage(rec, stt, body, false, false, function() return 1 end)
+    H.expect(near(d, 1.0 * 2.1), "the most: 1.0, times the shoes")
+    setSkill("Strength", 5)
+    d = F.stompDamage(rec, stt, body, false, false, function() return 0 end)
+    H.expect(near(d, (0.7 + 5 * 0.2) * 2.1), "Strength adds 0.2 a level (not the weapon's Strength share)")
+    setSkill("Strength", 0)
+    d = F.stompDamage(rec, stt, body, true, false, function() return 0 end)
+    H.expect(near(d, 0.7 * 2.1 * 3), "on the head: three times")
+    d = F.stompDamage(rec, stt, body, false, true, function() return 0 end)
+    H.expect(near(d, 0.7 * 2.1 * 1.5), "on one facing away: half as much again, as for a player")
+    stt.breathLv = 2
+    d = F.stompDamage(rec, stt, body, false, false, function() return 0 end)
+    H.expect(near(d, 0.7 * 2.1 * 0.2), "out of breath (the second level): a fifth")
+    stt.breathLv = 0
+    sb.visuals = nil; F.forgetShoes(rec.id)
+    d, base, p = F.stompDamage(rec, stt, body, false, false, function() return 0 end)
+    H.expect(near(d, 0.7 * 0.5) and p == nil, "barefoot: half")
+    sb.visuals = { visual(true, "Base.Shoes_Black") }; F.forgetShoes(rec.id)
+    -- the game's count of hits
+    local zc, sc = zombieAt(3)
+    H.expect(F.hitTimes(zc) == 1, "a zombie's first three hits count once")
+    sc.hitTime = 2; H.expect(F.hitTimes(zc) == 1, "(the third)")
+    sc.hitTime = 3; H.expect(F.hitTimes(zc) == 3, "its fourth counts three times")
+    sc.hitTime = 4; H.expect(F.hitTimes(zc) == 4.5, "its fifth four and a half")
+    fresh()
+
+    -- whose it is: one on the floor that is after them, alone with them
+    local z1, s1 = zombieAt(0.8)
+    Fl.scan()
+    floor(s1)
+    local now = HN.now()
+    H.expect(react(body, rec, stt, now) == false and F.count == 0, "one on the floor that has not noticed them, and that they did not knock down: left alone")
+    s1.target = body
+    H.clear()
+    dice({ 0.9, 0 }) -- (the head roll: not the head; the damage roll: the least)
+    H.expect(react(body, rec, stt, now) == true and F.count == 1 and sb.vars.HNStomp == true and stt.swinging == true and stt.finishing == true
+        and sb.vars.ZombieHitReaction == "Floor" and sb.vars.HNShove ~= true,
+        "after them, on the floor within a tile, nobody else about: they stamp, with empty hands, by themselves")
+    H.expect(H.logged(who .. " goes to finish the zombie on the floor"), "and the console says so")
+    H.expect(Fl.leaveHook(body, rec, stt, now, 7, true) == F.STAND_RADIUS, "while they are at it no flight starts (the distance at which they leave is nearly nothing)")
+    local b0 = HN.Breath.get(stt)
+    dice({ 0.9, 0 })
+    sb.vars.HNStompHit = true; ticks(1)
+    local hit = s1.hits and s1.hits[1]
+    local del = 0.8 / 1.1 * 2
+    H.expect(hit ~= nil and hit.ignore == false and hit.crit == false and near(hit.dmg, 0.7 * 2.1) and near(hit.mod, del),
+        "the stomp lands through the game's own hit: a real hit with bare hands, the game's sum, the range share, no critical flag")
+    H.expect(F.last.stomp == true and F.last.hit == true and F.last.head == false and near(F.last.lost, 0.7 * 2.1 * del * 1.5 * 0.3 * 0.15) and near(F.last.lost, F.last.expect)
+        and F.last.shoes == 2.1, "and the health it took is what the game's sum says")
+    local _, each = F.shoveBreath(rec)
+    H.expect(near(b0 - HN.Breath.get(stt), each * 2), "breath for the hit: twice a shove's")
+    H.expect(H.logged(who .. " stamps on a zombie$") and H.told("kill") == 0, "said in the console; nothing told for their pressure yet")
+    sb.vars.HNStomp = false; ticks(1)
+    H.expect(F.count == 0 and stt.swinging == nil and stt.fightRestAt ~= nil and near(stt.fightRestAt - HN.now(), F.STOMP_REST_MS, 20), "the stomp ends, and the rest after it is the short one (the game's 5 for a shove's 8)")
+    H.expect(react(body, rec, stt, HN.now()) == false, "a short rest before the next stomp")
+    -- on the head
+    dice({ 0.1, 0 })
+    H.expect(react(body, rec, stt, HN.now() + F.STOMP_REST_MS + 1) == true, "then again")
+    dice({ 0.1, 0 })
+    sb.vars.HNStompHit = true; ticks(1)
+    H.expect(F.last.head == true and near(s1.hits[2].dmg, 0.7 * 2.1 * 3) and H.logged(who .. " stamps on a zombie's head"), "one in two lands on the head (the game's own rule for a character that is not a player): three times the damage")
+    sb.vars.HNStomp = false; ticks(1)
+    -- the fourth hit counts three times, and the sum the test checks says so
+    s1.hitTime, s1.health = 3, 1.8
+    stt.fightRestAt = nil
+    dice({ 0.9, 0 })
+    react(body, rec, stt, HN.now())
+    dice({ 0.9, 0 })
+    sb.vars.HNStompHit = true; ticks(1)
+    H.expect(F.last.times == 3 and near(F.last.lost, 0.7 * 2.1 * del * 1.5 * 0.3 * 0.15 * 3) and near(F.last.lost, F.last.expect), "its fourth hit: the game counts it three times, and so does the sum")
+    sb.vars.HNStomp = false; ticks(1)
+    -- no hit event: the clock lands it; and a stomp that never ends is ended
+    stt.fightRestAt = nil
+    react(body, rec, stt, HN.now())
+    seconds(F.STOMP_HIT_MS / 1000 + 0.1)
+    H.expect(F.last.byClock == true and F.last.hit == true, "no hit event from the move: the stomp lands on the clock")
+    seconds(1.0)
+    react(body, rec, stt, HN.now())
+    H.expect(stt.swinging == true and stt.finishing == true and Fl.leaveHook(body, rec, stt, HN.now() - 1000, 7, true) == F.STAND_RADIUS,
+        "a stomp that drags on past the hold: they are still at it, finishing is not called off under their foot")
+    seconds(F.STOMP_END_MS / 1000)
+    H.expect(stt.swinging == nil and sb.vars.HNStomp == false, "and a stomp that never ends is ended")
+    -- it got up before the foot came down
+    stt.fightRestAt = nil
+    local hits0 = #s1.hits
+    react(body, rec, stt, HN.now())
+    H.gameDown(s1, nil)
+    sb.vars.HNStompHit = true; ticks(1)
+    H.expect(#s1.hits == hits0 and F.last.hit == false and F.last.why == "it is on its feet", "it got up before the foot came down: the stomp meets nothing")
+    sb.vars.HNStomp = false; ticks(1)
+    floor(s1)
+    -- the kill
+    s1.health = 0.01
+    stt.fightRestAt = nil
+    H.clear()
+    local k0 = H.told("kill")
+    react(body, rec, stt, HN.now())
+    sb.vars.HNStompHit = true; ticks(1)
+    H.expect(s1.dead == true and F.last.dead == true and H.logged(": it is dead") and H.told("kill") == k0 + 1, "the last stomp: it is dead, and the kill is told once for their pressure")
+    sb.vars.HNStomp = false; ticks(1)
+    seconds(F.FINISH_HOLD_MS / 1000 + 0.5)
+    react(body, rec, stt, HN.now())
+    H.expect(stt.finishing == nil and stt.finishUntil == nil and Fl.leaveHook(body, rec, stt, HN.now(), 7, true) == nil, "a moment after, finishing is over and the flight rules are theirs again")
+    fresh()
+
+    -- one on its feet close by: they do not look at their feet
+    z1, s1 = zombieAt(0.8)
+    floor(s1); s1.target = body
+    local z2, s2 = zombieAt(2.2, 1)
+    Fl.scan()
+    H.expect(react(body, rec, stt, HN.now()) == false and F.count == 0 and stt.finishing == nil, "another on its feet within 2.5 tiles: no stomp")
+    s2.y = 11020.5 + 4
+    Fl.scan()
+    H.expect(react(body, rec, stt, HN.now()) == false and stt.finishUp == 1 and stt.finishing == nil,
+        "another on its feet 4 tiles off that they know of, and empty hands: still no stomp (unarmed, only when it is the only one about)")
+    local a1 = asks
+    react(body, rec, stt, HN.now())
+    H.expect(asks == a1, "the question is asked afresh once a second at most: the second look within it counts nothing")
+    -- ... armed, they would stand against two, so one more about does not stop them
+    C.put(rec, C.read(instanceItem("Base.BaseballBat")))
+    F.arm(body, rec)
+    H.expect(F.weapon(rec.id, body) ~= nil, "(a bat in hand)")
+    s2.y = 11020.5 + 2.2
+    Fl.scan()
+    H.expect(react(body, rec, stt, HN.now() + F.FINISH_ASK_MS + 1) == false and F.count == 0 and stt.finishing == nil,
+        "armed, and the other one is on its feet 2.4 tiles off: one they would face, but too close to look at their feet")
+    s2.y = 11020.5 + 4
+    Fl.scan()
+    dice({ 0.9, 0 })
+    H.expect(react(body, rec, stt, HN.now() + F.FINISH_ASK_MS + 1) == true and sb.vars.HNStomp == true, "a bat in hand: they would face two, so with one more about they stamp")
+    dice({ 0.9, 0 })
+    sb.vars.HNStompHit = true; ticks(1)
+    H.expect(near(s1.hits[1].dmg, 0.7 * 2.1), "armed, it is still a stomp with the foot: bare hands, no weapon damage (Blunt 0: the weapon level adds nothing)")
+    setSkill("Blunt", 4)
+    sb.vars.HNStomp = false; ticks(1)
+    stt.fightRestAt = nil
+    dice({ 0.9, 0 })
+    react(body, rec, stt, HN.now())
+    dice({ 0.9, 0 })
+    sb.vars.HNStompHit = true; ticks(1)
+    H.expect(near(s1.hits[2].dmg, 0.7 * 2.1 * (0.3 + 0.1 * 3) / 0.3), "Blunt 4 with the bat in hand: the game reads the level of the weapon in the hand for a stomp too")
+    setSkill("Blunt", 0)
+    sb.vars.HNStomp = false; ticks(1)
+    -- two more about: too many
+    local z3, s3 = zombieAt(5, -1)
+    Fl.scan()
+    stt.fightRestAt, stt.finishAskAt = nil, nil
+    dice({ 0.9, 0 })
+    H.expect(react(body, rec, stt, HN.now()) == true and stt.finishUp == 2, "two on their feet: as many as they would face, so still they stamp")
+    sb.vars.HNStompHit = true; ticks(1); sb.vars.HNStomp = false; ticks(1)
+    local z4, s4 = zombieAt(6, 2)
+    Fl.scan()
+    stt.fightRestAt = nil
+    H.expect(react(body, rec, stt, HN.now() + 5000) == false and stt.finishUp == 3 and stt.finishing == nil and F.count == 0, "three on their feet: too many, the one on the floor is left, and finishing is over")
+    -- (the same count goes into the sum for a blow with the weapon)
+    for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+    local zw, sw = zombieAt(1.0)
+    sw.target, sw.hitTime = body, 3
+    Fl.scan()
+    stt.fightRestAt = nil
+    dice({ 0.99, 0.5 })
+    H.expect(react(body, rec, stt, HN.now() + 5000) == true and sb.vars.HNSwing2H == true, "(a zombie on its feet in reach: the bat)")
+    dice({ 0.99, 0.5 })
+    sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNSwing2H = false; ticks(1)
+    H.expect(F.last.weapon ~= nil and F.last.hit == true and F.last.lost > 0.3 and near(F.last.lost, F.last.expect), "a blow that is the zombie's fourth hit: the sum counts it three times, as the game does")
+    -- ... and one a blow knocks down is theirs to finish, as after a shove
+    sw.hitTime, sw.health, sw.stagger, sw.state = 0, 1.8, false, nil
+    stt.fightRestAt, stt.floored = nil, nil
+    dice({ 0, 0.5 })
+    react(body, rec, stt, HN.now() + 5000)
+    dice({ 0, 0.5 })
+    sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNSwing2H = false; ticks(1)
+    H.expect(F.last.crit == true and sw.dead ~= true and stt.floored ~= nil and stt.floored.z == zw, "a critical hit that knocks one down and does not kill it: it is theirs to finish")
+    C.drop(rec, F.weapon(rec.id, body).e)
+    F.arm(body, rec)
+    H.expect(F.weapon(rec.id, body) == nil, "(empty hands again)")
+    fresh()
+
+    -- further off: they walk to it, stop, and stamp; what they were walking to is taken up again
+    z1, s1 = zombieAt(2.0)
+    floor(s1); s1.target = body
+    Fl.scan()
+    rec.goalX, rec.goalY, rec.goalZ = 11060, 11020, 0
+    H.clear()
+    H.expect(react(body, rec, stt, HN.now()) == false and F.count == 0 and stt.finishing == true and rec.goalX == 11040 and rec.goalY == 11022
+        and stt.finishBack ~= nil and stt.finishBack[1] == 11060, "two tiles off: a walk order to where it lies, and where they were going is kept")
+    local p0 = count("pathToLocation")
+    react(body, rec, stt, HN.now())
+    H.expect(count("pathToLocation") == p0, "one walk order a second at most")
+    H.expect(HN.Goals.busy(stt) == true, "their goals wait while they are at it")
+    sb.y = 11021.6; sb.state = "PathFindState"; sb.vars.bPathfind = true
+    dice({ 0.9, 0 })
+    H.expect(react(body, rec, stt, HN.now()) == true and sb.vars.HNStomp == true and rec.goalX == nil and sb.vars.bPathfind == false,
+        "within a tile of it: they stop walking and stamp")
+    s1.health = 0.01
+    sb.vars.HNStompHit = true; ticks(1); sb.vars.HNStomp = false; ticks(1)
+    sb.state = nil
+    seconds(F.FINISH_HOLD_MS / 1000 + 0.5)
+    react(body, rec, stt, HN.now())
+    H.expect(s1.dead == true and stt.finishing == nil and rec.goalX == 11060 and rec.goalY == 11020, "it is dead: they go on to where they were walking")
+    fresh()
+
+    -- the one they knocked down themselves: theirs even with no target, and while it is still falling
+    z1, s1 = zombieAt(0.9)
+    s1.target = body
+    Fl.scan()
+    dice({ 0.01, 0 }) -- (the knock-down roll)
+    H.expect(react(body, rec, stt, HN.now()) == true and sb.vars.HNShove == true, "(a zombie on its feet in reach: shoved)")
+    dice({ 0.01, 0 })
+    sb.vars.HNShoveHit = true; ticks(1); sb.vars.HNShove = false; ticks(1)
+    H.expect(s1.knocked == true and stt.floored ~= nil and stt.floored.z == z1, "a shove that knocks it down: it is theirs to finish")
+    s1.target = nil
+    s1.y = 11020.5 + 1.8 -- (pushed back as it goes down)
+    stt.fightRestAt = nil
+    H.expect(react(body, rec, stt, HN.now()) == false and stt.finishing == true and rec.goalY == 11022, "still falling: they already go to it (so a flight does not carry them off first)")
+    sb.y = 11021.5
+    H.expect(react(body, rec, stt, HN.now()) == false and F.count == 0, "beside it, and it is not on the floor yet: they wait for it")
+    H.gameDown(s1, "down")
+    dice({ 0.9, 0 })
+    H.expect(react(body, rec, stt, HN.now()) == true and sb.vars.HNStomp == true, "on the floor: the stomp")
+    sb.vars.HNStompHit = true; ticks(1); sb.vars.HNStomp = false; ticks(1)
+    -- it gets up: it is a zombie on its feet again, and "the one I knocked down" is forgotten after a while
+    H.gameDown(s1, nil)
+    s1.knocked = false
+    seconds(F.FINISH_HOLD_MS / 1000 + 0.5)
+    react(body, rec, stt, HN.now() )
+    H.expect(stt.finishing == nil, "it got up: finishing is over")
+    seconds(F.FLOORED_MS / 1000)
+    stt.fightRestAt = HN.now() - 1
+    s1.target = nil; floor(s1)
+    Fl.scan()
+    react(body, rec, stt, HN.now())
+    H.expect(stt.floored == nil and stt.finishing == nil, "long after, down again by something else and not after them: it is no longer theirs")
+    fresh()
+
+    -- a flight under way is not theirs to end; the walk to it is dropped when finishing ends with no kill
+    z1, s1 = zombieAt(2.0)
+    floor(s1); s1.target = body
+    Fl.scan()
+    stt.fleeing = true
+    rec.goalX, rec.goalY, rec.goalZ = 11040, 11000, 0
+    H.expect(react(body, rec, stt, HN.now()) == false and stt.finishing == true and stt.finishBack == nil and rec.goalY == 11022, "fleeing: they turn back to it, and the flight's own goal is not kept (the flee code ends a flight)")
+    stt.fleeing = false
+    H.gameDown(s1, nil)
+    seconds(F.FINISH_HOLD_MS / 1000 + 0.5)
+    sb.vars.bPathfind = true
+    react(body, rec, stt, HN.now())
+    H.expect(stt.finishing == nil and rec.goalX == nil and sb.vars.bPathfind == false, "it got up and they had nowhere else to be: the walk to where it lay is dropped")
+    fresh()
+
+    -- the game cannot be asked
+    z1, s1 = zombieAt(0.8)
+    floor(s1); s1.target = body
+    Fl.scan()
+    rawset(z1, "getHitTime", function() error("no such method: getHitTime") end)
+    dice({ 0.9, 0 })
+    react(body, rec, stt, HN.now())
+    dice({ 0.9, 0 })
+    sb.vars.HNStompHit = true; ticks(1); sb.vars.HNStomp = false; ticks(1)
+    rawset(z1, "getHitTime", nil)
+    H.expect(HN.disabled["fight.hitTimes"] == true and F.last.hit == true and F.last.times == 1, "the hit count cannot be read: only that read is switched off, the stomp still lands")
+    HN.disabled["fight.hitTimes"] = nil
+    F.forgetShoes(rec.id)
+    rawset(body, "getItemVisuals", function() error("no such method: getItemVisuals") end)
+    local pw = F.shoes(body, rec.id)
+    rawset(body, "getItemVisuals", nil)
+    H.expect(HN.disabled["fight.shoes"] == true and pw == 1, "the body's clothes cannot be read: that read is switched off and shoes count as plain (1), not as bare feet")
+    HN.disabled["fight.shoes"] = nil
+    F.forgetShoes(rec.id)
+    fresh()
+
+    -- the one-press Stomp test (their own fight check runs again: nobody tells them anything)
+    F.react, Fl.update, F.bitten = react, realUpdate, realBitten
+    sb.visuals = { visual(true, "Base.Shoes_Black") }
+    playerInvisible = false
+    H.clear()
+    RT.stompTest(H.player)
+    H.expect(H.logged("Stomp test NOT RUN: turn Invisible on first"), "not invisible: not run")
+    playerInvisible = true
+    rec.goalX, rec.goalY, rec.goalZ = 11060, 11020, 0
+    H.clear()
+    RT.stompTest(H.player)
+    H.expect(H.logged("Stomp test NOT RUN: " .. who .. " is busy"), "walking somewhere: not run")
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    solids[key(11040, 11022, 0)] = true
+    H.clear()
+    RT.stompTest(H.player)
+    H.expect(H.logged("Stomp test NOT RUN: no free ground 2 tiles in front of " .. who) and #zombieList == 1, "a wall where the zombie would go: not run, and no zombie is made")
+    solids[key(11040, 11022, 0)] = nil
+    -- a pass: it goes down, they walk to it and stamp until it is dead
+    H.clear()
+    local k0 = count("knockDown")
+    RT.stompTest(H.player)
+    local zt = zombieList[#zombieList]
+    local stz = st(zt)
+    H.expect(H.logged("STOMP TEST: made a zombie 2 tiles in front of " .. who .. ", set it after them and knocked it down; nothing is held")
+        and count("knockDown") == k0 + 1 and stz.target == body and stz.knocked == true and near(stz.y, 11022.5), "it starts: a zombie two tiles in front, after them, knocked down with the game's own call")
+    H.expect(stt.floored ~= nil and stt.floored.z == zt, "... and noted as the one they knocked down, as their own shove would")
+    RT.stompTest(H.player)
+    H.expect(H.logged("Stomp test: a test is already running"), "one at a time")
+    Fl.scan()
+    seconds(0.3)
+    H.expect(stt.finishing == true and stt.fleeing ~= true, "still going down and already theirs: they go to it, and do not run off first")
+    H.gameDown(stz, "down")
+    Fl.scan()
+    stz.health = 0.2
+    dice({ 0.9, 0 })
+    seconds(0.5)
+    H.expect(stt.finishing == true and rec.goalY == 11022, "(nobody told them: they go to it by themselves)")
+    sb.y = 11021.7
+    for _ = 1, 12 do
+        if stz.dead then break end
+        dice({ 0.9, 0 })
+        seconds(0.3)
+        if sb.vars.HNStomp == true then
+            dice({ 0.9, 0 })
+            sb.vars.HNStompHit = true; ticks(1); sb.vars.HNStomp = false; ticks(1)
+        end
+        seconds(0.3)
+    end
+    seconds(0.5)
+    H.expect(stz.dead == true and H.logged("STOMP TEST PASS: " .. who .. " stamped on the zombie (%d+) time%(s%), 0 on the head, and it died after %d+ s; each took what the game's sum says %(the first: it lost [%d%.]+, the game's sum says [%d%.]+; landed on the move's own moment at %d+ ms; shoes: Black Shoes, stomp power 2.1%)"),
+        "PASS: stamped dead, every stomp took what the game's sum says, with the first one's numbers, the moment and the shoes")
+    H.expect(H.logged("STOMP TEST: removed 0 test zombie%(s%)"), "(the dead one is not removed)")
+    fresh()
+    -- a fail: the game's hit takes something else than the sum says
+    H.clear()
+    RT.stompTest(H.player)
+    zt = zombieList[#zombieList]; stz = st(zt)
+    H.gameDown(stz, "down")
+    Fl.scan()
+    sb.y = 11021.7
+    local realHit = zt.Hit
+    rawset(zt, "Hit", function(self, w, wielder, dmg, ignore, mod) return realHit(self, w, wielder, dmg * 2, ignore, mod) end)
+    stz.health = 0.2
+    for _ = 1, 12 do
+        if stz.dead then break end
+        dice({ 0.9, 0 })
+        seconds(0.3)
+        if sb.vars.HNStomp == true then
+            dice({ 0.9, 0 })
+            sb.vars.HNStompHit = true; ticks(1); sb.vars.HNStomp = false; ticks(1)
+        end
+        seconds(0.3)
+    end
+    seconds(0.5)
+    H.expect(H.logged("STOMP TEST FAIL: it died after %d+ stomp%(s%), but one took [%d%.]+ where the game's sum says [%d%.]+"), "FAIL: the health it lost is not what the sum says")
+    fresh()
+    -- a fail: it gets back up before they reach it
+    H.clear()
+    RT.stompTest(H.player)
+    zt = zombieList[#zombieList]; stz = st(zt)
+    H.gameDown(stz, "down")
+    Fl.scan() -- (the shared look over the zombies is up to a second old: here it is fresh)
+    seconds(0.5)
+    H.gameDown(stz, nil); stz.knocked = false
+    seconds(0.5)
+    H.expect(H.logged("STOMP TEST FAIL: the zombie got back up after %d+ s before " .. who .. " stamped on it %(they went to it: true%)") and H.logged("STOMP TEST: removed 1 test zombie"),
+        "FAIL: it got back up first; the test zombie is removed")
+    fresh()
+    -- not run: it never goes down
+    H.clear()
+    RT.stompTest(H.player)
+    zt = zombieList[#zombieList]; stz = st(zt)
+    stz.knocked = false
+    seconds(RT.STOMP_DOWN_S + 0.5)
+    H.expect(H.logged("STOMP TEST NOT RUN: the zombie would not go down in 4 s"), "NOT RUN: the zombie would not go down")
+    fresh()
+    -- a fail: they never go to it, and it says why
+    H.clear()
+    RT.stompTest(H.player)
+    zt = zombieList[#zombieList]; stz = st(zt)
+    H.gameDown(stz, "down")
+    local z9 = zombieAt(5, 2)
+    Fl.scan()
+    seconds(RT.STOMP_S + 1)
+    H.expect(H.logged("STOMP TEST FAIL: " .. who .. " never went to the zombie on the floor %(others on their feet that they know of: 1; they would face 0, their hands are empty%)"),
+        "FAIL: they never went, with how many others they know of and how many they would face")
+    H.expect(not HN.disabled["rt.timer"] and not HN.disabled["rt.stompZombie"] and not HN.disabled["rt.stompSet"] and not HN.disabled["fight.halt"]
+        and not HN.disabled["fight.shoes"] and not HN.disabled["fight.hitTimes"], "nothing failed along the way")
+    Fl.knows = realKnows
+    HN.Skills.level = realLevel
+    HN.removeAll()
+end
+local ok75, err75 = pcall(section75)
+H.expect(ok75, "section 75 ran to the end (" .. tostring(err75) .. ")")
 end)()
 
 H.done()

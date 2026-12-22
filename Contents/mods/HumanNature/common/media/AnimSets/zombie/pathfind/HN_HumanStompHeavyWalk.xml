@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.17, HN_Fight.lua): a stomp on a floored zombie, with the player's own move (Bob_AttackFloorStamp_2Hheavy,
+     speed 1.28, as in the player's stomp/Stomp*.xml), with a heavy weapon in hand (the game sets Weapon itself; priority 31, above the plain stomp). Plays while the body has
+     HumanNature and HNStomp set (walking state). Condition priority 31 puts it above our idle and walk
+     rules (20). At 10% it sets ZombieHitReaction=Floor, which the game reads off the one who stamps, as
+     the player's move does; at 33% (the player's hit point) it sets HNStompHit, which tells HN_Fight.lua to
+     land the stomp; at the end it clears HNStomp so the body goes back to its normal rules. -->
+<animNode>
+	<m_Name>HN_HumanStompHeavyWalk</m_Name>
+	<m_AnimName>Bob_AttackFloorStamp_2Hheavy</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>1.28</m_SpeedScale>
+	<m_ConditionPriority>31</m_ConditionPriority>
+	<m_Conditions x_name="2d1ec995-3b2b-4b2c-8d7f-64c1005e0d96">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="140cbaf1-6159-4ff3-9131-217f6e39b436">
+		<m_Name>HNStomp</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="38133cdf-e2e1-4c18-bab2-de77f391b239">
+		<m_Name>Weapon</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>heavy</m_Value>
+	</m_Conditions>
+	<m_Events x_name="36627289-e3d9-41fa-80f6-db9cc99ff241">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.10</m_TimePc>
+		<m_ParameterValue>ZombieHitReaction=Floor</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="40a5e897-d9cb-48e7-bd1f-19e499837f5e">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.33</m_TimePc>
+		<m_ParameterValue>HNStompHit=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="425b0e90-2811-410c-9c2d-48f3a983b705">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNStomp=false</m_ParameterValue>
+	</m_Events>
+</animNode>
