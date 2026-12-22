@@ -944,7 +944,10 @@ function Fight.finishOk(body, rec, st, now)
             end
         end
     end
-    st.finishAskAt, st.finishAsk, st.finishUp = now, up <= Fight.standLimit(rec, st), up
+    local may = up <= Fight.standLimit(rec, st)
+    -- (v0.2.26) under pressure, only the last one; broken, none
+    if (st.prBand or 0) > 0 and (up > 0 or st.prBroke) then may = false end
+    st.finishAskAt, st.finishAsk, st.finishUp = now, may, up
     return st.finishAsk
 end
 
@@ -1135,6 +1138,7 @@ function Fight.backOff(body, rec, st, z, d2, now, h)
         if not st.walled then
             st.walled = true
             HN.log(Store.fullName(rec) .. " has their back to the wall: nowhere to step back to")
+            HN.news(rec, st, "cornered") -- (v0.2.26: pressure)
         end
         return false
     end
@@ -1253,16 +1257,22 @@ function Fight.standLimit(rec, st)
     return lim, nil
 end
 
+-- (v0.2.26) Set by HN_Pressure: fn(body, rec, st, now, after, aft2) -> do they stand,
+-- how many they will take on, why not, how far to get (making distance). When it is
+-- not there, or has failed, the count rule above decides.
+Fight.judge = nil
+
 -- Do they stand their ground now? Returns true or false, then how many zombies they
 -- know of within reach of the rule, how many they will face, what cut that down, and
--- where the nearest one is (x, y).
+-- where the nearest one is (x, y); and, while they are only making distance, how far.
 function Fight.stands(body, rec, st, now)
     if Fight.weapon(rec.id, body) == nil then return false end
     local n, zx, zy, zz, zo = Flee.zombies()
     if n == nil or n == 0 then return false end
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     local r2 = Fight.STAND_R * Fight.STAND_R
-    local known, after, bestD, bx, by = 0, false, nil, nil, nil
+    local known, after, bestD, bx, by = 0, 0, nil, nil, nil
+    local aft2 = nil
     for i = 1, n do
         if zz[i] == z then
             local d2 = HN.dist2(x, y, zx[i], zy[i])
@@ -1271,14 +1281,21 @@ function Fight.stands(body, rec, st, now)
                 if not zom:isDead() and zom:getCurrentSquare() ~= nil then
                     known = known + 1
                     if bestD == nil or d2 < bestD then bestD, bx, by = d2, zx[i], zy[i] end
-                    if not after and Fight.after(zom, body, rec.id) then after = true end
+                    if Fight.after(zom, body, rec.id) then
+                        after = after + 1
+                        if aft2 == nil or d2 < aft2 then aft2 = d2 end
+                    end
                 end
             end
         end
     end
     if known == 0 then return false, 0 end
+    if Fight.judge ~= nil then
+        local yes, many, no, far = HN.tryOnce("pressure.judge", Fight.judge, body, rec, st, now, after, aft2)
+        if yes ~= nil then return yes, known, many, no, bx, by, far end
+    end
     local limit, why = Fight.standLimit(rec, st)
-    if not after then return false, known, limit, "none of them is after them", bx, by end
+    if after == 0 then return false, known, limit, "none of them is after them", bx, by end
     if known > limit then return false, known, limit, why or (known .. " are too many"), bx, by end
     return true, known, limit, nil, bx, by
 end
@@ -1288,12 +1305,18 @@ Flee.leaveHook = function(body, rec, st, now, radius, standing)
     -- (v0.2.17) at a zombie on the floor: no flight starts while they are finishing it
     if st.finishing and now < (st.finishUntil or 0) then return Fight.STAND_RADIUS end
     if Fight.weapon(rec.id, body) == nil then
-        st.stand = nil
+        st.stand, st.gapping = nil, nil
         if st.pose ~= nil then HN.tryOnce("fight.walk", Fight.walkStep, body, rec, st, now) end
         return nil
     end
-    local stand, known, limit, why, bx, by = Fight.stands(body, rec, st, now)
+    local stand, known, limit, why, bx, by, far = Fight.stands(body, rec, st, now)
     if stand then
+        if st.gapping then
+            -- (v0.2.26) far enough, or it has eased off: stop here and turn round
+            st.gapping = nil
+            if rec.goalX ~= nil and st.down == nil and st.shelter == nil then HN.tryOnce("fight.halt", halt, body, rec) end
+            HN.dlog(Store.fullName(rec) .. " has made some distance and turns to face them")
+        end
         if not st.stand then
             st.stand = true
             HN.log(Store.fullName(rec) .. " stands their ground, " .. Fight.weapon(rec.id).name .. " in hand (" .. known .. " zombie(s) coming)")
@@ -1311,6 +1334,12 @@ Flee.leaveHook = function(body, rec, st, now, radius, standing)
         -- this look must not be walked backwards
         if st.pose ~= nil then HN.tryOnce("fight.walk", Fight.walkStep, body, rec, st, now) end
     end
+    if far ~= nil then
+        -- (v0.2.26) making distance: the ordinary way out, but only until they have it
+        st.gapping = true
+        return math.max(radius, far)
+    end
+    st.gapping = nil
     return nil
 end
 
@@ -1585,6 +1614,7 @@ local function biteLand(z, b, byClock)
     HN.tryOnce("fight.flinch", Bump.flinch, body, rec, st, pos == 0)
     biteEnd(z, b, "wound", extra)
     HN.news(rec, st, Fight.WOUND_NEWS[kind]) -- (v0.2.14: pressure)
+    if pos == 0 then HN.news(rec, st, "behind") end -- (v0.2.26)
     st.woundAt = HN.now() -- (v0.2.20: for the Kite test)
     Health.checkDeath(rec)
 end

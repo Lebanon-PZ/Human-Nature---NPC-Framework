@@ -181,7 +181,7 @@ Read from the 42.23 jar before building; method names are in the header of `HN_C
 - **Not yet:** choosing what to pick up (one hook, used first by bandaging and weapons), taking from cupboards, the bag showing on their back, dropping and giving things, what is in bottles.
 - **What A-Life does** (read 2026-12-20, Joe: "a-life does this pretty well"; notes in `REFERENCE-NOTES.md`): the other way round. Real items in the body while it is loaded, and a small saved list when it unloads (only weapons and things marked as scavenged; no food age, no bag contents). Taken from it: wipe the body's death list before handing over, because the game reuses zombie objects. To take when their stage comes: its way of choosing what to loot (a score per kind, more for what they want right now, one thing per trip, a claim on the target so two don't go for one thing), searching a cupboard with a pose for a few seconds, showing a bag by adding it to the body's clothes, and ammo as a number that becomes real rounds only on the corpse.
 
-### 11. Pressure, and the fighting walk (Joe's idea, Dec 20; the number built in v0.2.14, the fighting walk in v0.2.20, pressure making the choice still planned)
+### 11. Pressure, and the fighting walk (Joe's idea, Dec 20; the number built in v0.2.14, the fighting walk in v0.2.20, pressure making the choice in v0.2.26)
 
 Joe: "i want npc's to have a sort of pressure system when fighting. as they are fighting, pressure rises depending on the situation. more zombies after them, more pressure. they kill zombies, relieves some pressure. negative moodles adds pressure. being in a group slows pressure. they also backpedal as players do when fighting, real players typically walk backwards while in the aiming stance, swing, and keep walking back. only turning to get full walk speed when they are recouping stamina, or creating distance."
 
@@ -260,6 +260,62 @@ So in the same fight, with the same traits and the same weapon, one person gives
 | | Afraid of blood, while bleeding or bloodied | When that trait is built |
 | | Alone at night | Now |
 
+#### The brainstorm (Joe, Dec 21: "brainstorm all the ways pressure can be affected. it can be any combination of things")
+
+How they combine: everything that is **around them** is added up on one side of a scale, everything they can **carry** is on the other. The difference sets which way pressure moves; **how fast** is multiplied by their state; **shocks and reliefs** land on top at once. So nothing needs a rule of its own for "both at once": one zombie eases off, the same one in the dark with a wall at their back builds. Sizes are in zombies (weight), times (speed) or points (at once). All are starting guesses.
+
+| | What | How much | State |
+| --- | --- | --- | --- |
+| **The zombies** | After them within 3 tiles / out to 8 / not noticed them | 1 / 0.5 / 0.25 | In |
+| | Sprinter / crawler / lying on the floor | x1.5 / x0.5 / 0.25 | In (the floor: v0.2.26) |
+| | From two sides / three or more | 0.5 / 1 | In, v0.2.26 |
+| | Each one after the first within arm's reach | 0.5 | In, v0.2.26 |
+| | One of them behind them | 0.25 | In, v0.2.26 |
+| | Several heard and not seen / many | 0.25 / 0.5 | In, v0.2.26 |
+| | One that does not go down after many blows; one much bigger or stranger; a fast one seen moving | up to 2 | Piece 12 |
+| | One they knew when it was alive; a child; one wearing a friend's clothes | a shock, 15 to 30 | Idea |
+| | One on fire coming at them | 1 | When fire is built |
+| **The place** | Back to the wall / on the ground | 0.5 / 1 | In, v0.2.26 |
+| | Too dark to see well | 0.25 | In, v0.2.26 |
+| | An alarm or gunfire in the last 10 s | 0.5 | In, v0.2.26 |
+| | A doorway, window or fence between: one at a time | half the weight | Idea, wants a read of the ground |
+| | A way out they know of right behind them; a car with the key in it | 0.25 less | Idea |
+| | Indoors in a small room; thick trees; fog; heavy rain | 0.25 | Idea |
+| | High ground, stairs, a roof only reached by a rope | 0.5 less | Idea |
+| | Their own home behind them; a place they know well | they hold longer: lines x1.1 | When homes are built |
+| | A place where somebody died in front of them | 0.25 | Idea |
+| **Their body** | Health under half / bleeding / a fresh bite | 0.5 / 0.25 / 1 | In |
+| | Hurt arms, hurt legs | a tenth faster each | In, v0.2.26 |
+| | Out of breath, tired, heavy load; hungry and thirsty half | a tenth faster a level | In |
+| | Pain, sick, drunk (drunk: slower to build, and it should be), wet and cold, painkillers | a tenth a level either way | When those moodles are built |
+| | Knows they are infected: nothing left to lose, or falling apart | by nerve | Idea, a good one for personality |
+| **Their gear** | Weapon in hand / bare hands / long / skill with it | 1.5 / 0.5 / +0.25 / +0.05 a level | In |
+| | A weapon about to break | 0.25 less | In, v0.2.26 |
+| | A spare weapon on their belt; thick clothes or a helmet | +0.1 to +0.25 | Idea |
+| | A gun with rounds / the last magazine / a jam | +1 / a shock 10 / 20 | Stage 10 |
+| | A light in hand in the dark | takes the dark away | Idea |
+| **Their head** | Panic: Nervous to Terrified | x1.25 to x3 | In |
+| | Their own make-up: takes, builds, sheds | x0.5 to x1.5 | In |
+| | Zombies killed in their life | up to +0.25 | In, v0.2.26 |
+| | Months survived | up to a quarter slower | In, v0.2.26 |
+| | Alone in the dark | a tenth faster | In, v0.2.26 |
+| | Shaken from the last bad fight; a run of wins today | starts at 10 to 20; lines x1.1 | Idea (Joe's call 3) |
+| | Depressed, bored, stressed for days; no sleep; a smoker with none | a tenth faster | When mood is built |
+| | Temper, caution, kindness (stays for someone), ambition | leans the make-up | Joe's call 6 |
+| **People** | Someone they trust within 10 tiles | a quarter slower each, half at most | In, v0.2.26 (only the Ally test makes trust today) |
+| | A friend bitten, down, turned, or running away and leaving them | a shock, 15 to 30 | Groups |
+| | A friend's kill; a friend coming to help | 5 to 10 off | Groups |
+| | Someone weaker to protect: a child, a hurt friend behind them | does not break, but builds faster | Groups, a good one for kindness |
+| | A leader calling "hold" or "run" | moves their lines for a moment | Groups |
+| | A stranger watching; an enemy near; a gun pointed at them | 0.5; 1; 3 | Stages 9 and 10 |
+| **Shocks** | Bitten / cut / scratched / a bite beaten off | 30 / 20 / 12 / 5 | In |
+| | Knocked down / the weapon breaks | 40 / 20 | In |
+| | Hurt from behind / one right beside them, unseen / back suddenly to the wall / a gunshot | 10 each | In, v0.2.26 |
+| | A swing that misses three times running; a zombie that gets back up | 5 | Idea |
+| **Reliefs** | A kill / one put on the floor / a wound bandaged | 15 / 6 / 5 off | In |
+| | A gap of 6 tiles / nothing left that they know of | twice as fast / 10 a second | In |
+| | The last of a crowd down; a door shut between them; the sun coming up; reloaded | 10 to 20 off | Idea |
+
 #### What pressure makes them do
 
 Three bands. The line going up is higher than the line coming back down, so nobody flickers between two of them (Joe's ask).
@@ -312,7 +368,7 @@ What they know, by the sight rule: a wall or a table two steps behind is known (
 | P0 | **Proof: a body walks backwards** (the alone half built, v0.2.15; it turned two walks in three in game; v0.2.16 holds their facing, and that passed in game on 2026-12-21: three walks, never turned) | A survivor walks 3 tiles backwards, facing the way they came; and stands in the aiming stance with a weapon | "Backstep test", reported in two lines. Walk: PASS when they covered the ground and never turned round; it prints tiles a second, how often their facing was held and the game's own walking-backwards flag was on, and whether the move played; a third line lists every look. Stance: PASS when the weapon-up stance played (it did, three times in three, in Joe's v0.2.15 test). **Still to build, after the Stand test:** the chased half, a zombie set after them first, so its lunge and our own chase and bump code are running; PASS when they still never turned round and it did not catch them | The alone half yes: it rests only on walking and animation rules. The chased half uses the zombie-seating the Stand test proves, so it is built after that test |
 | P1 | **The number** (built, v0.2.14) | Nothing in play. "Show them" and the console show pressure and why it moved | "Pressure test": ten plain sums on made-up numbers (like the panic self-test), then the nearest survivor's own make-up and what 1, 3 and 5 zombies close would do to them. It makes no zombies | Yes: plain sums, changes nothing they do |
 | P2 | **The fighting walk** (built, v0.2.20) | An armed survivor backs away from a zombie with the weapon up and hits it as it comes; stops short of a wall | Both need Invisible on, and the test zombie is given extra health so it outlasts the first blows. "Kite test": one zombie, PASS when a blow landed, she stepped back from it facing it at least once, and it never wounded her. "Wall test": stand her with her back a step or two from a wall or fence (it says NOT RUN if the ground straight behind is open); PASS when a blow landed and she either stepped back to one side or stood with her back to the wall; FAIL on a step straight back | No: needs P0 and standing their ground (v0.2.12) passed |
-| P3 | **Pressure makes the choice** | The three bands instead of the count table: she holds one, makes distance from three and comes back, gives up against five | Stand and Crowd tests, re-pointed at pressure; "Gap test": three zombies, PASS when she turns, opens 5 tiles and faces them again | No: needs P2 |
+| P3 | **Pressure makes the choice** (built, v0.2.26) | The three bands instead of the count table: she holds one, makes distance from three and comes back, gives up against five | Stand and Crowd tests, re-pointed at pressure; "Gap test": three zombies, PASS when she turns, opens 5 tiles and faces them again | No: needs P2 |
 | P4 | **Getting breath back** | Winded, she opens a gap and stands to rest, then fights on | "Winded test": breath set low mid-fight | No: needs P3 |
 | P5 | **Company, and the smaller things** | Pressure builds slower beside someone she trusts; the rest of the "Now" rows not yet in | "Company test": the same fight alone and beside a trusted person; PASS when the second builds slower | No: needs P3 |
 
@@ -458,6 +514,8 @@ v0.2.24 (2026-12-21): in the Kite and Wall tests the zombie is not knocked down 
 
 v0.2.25 (2026-12-21): the bite at someone lying down is the zombie's own drop to its knees (`HN_ZombieBiteLow.xml`, `Fight.biteMove`). The tests no longer force the zombie's target (see `combat-facts.md` A4); they use the chase list, as in play. The Stand, Crowd, Kite and Wall tests also say how far the zombie walked for the distance there was, how long it took and what it was doing. **To test:** Down test (watch the bite), Kite test in the open two or three times (watch the walk; the console line "it walked N tiles to cover 5" should be near 5). If a zombie still loops with these, it is not the test, and that line will show it. **P3 (pressure makes the choice) is unblocked.**
 
+v0.2.26 (2026-12-21): piece 11, stage P3: pressure makes the choice (`Pressure.judge`, asked by `Fight.stands`). Joe: "yes" to building it, which settles his call 1 (it takes over the "at most 2" table); the other calls stay open, on their planned answers. Before a fight they size it up: what is after them within 8 tiles against what they can carry plus 2.5 (x their "takes"): most armed people try up to four, nobody five. Once in it only pressure counts. Holding: as before. Past the first line: weapon down, off by the ordinary way out until the nearest one after them is 6 tiles off, then stop, turn, weapon up; the gap is held until one is within 4.5. Past the second: they leave and do not turn back until calm. The old count rule stays as the fallback. The v0.2.26 rows of the brainstorm above are in, all of them parts of the once-a-second sum that already ran. Not in: getting their breath back (P4). **To test:** "Gap test" in the open, "Crowd test", then stand near a survivor with a weapon and let two or three zombies come by themselves; the console says "pressure is N, past their line of M ... ; from 2 sides, in the dark" and so on.
+
 ## How often things run
 
 | What | How often | Why that rate |
@@ -477,6 +535,7 @@ v0.2.25 (2026-12-21): the bite at someone lying down is the zombie's own drop to
 | A new corpse: is it one of ours? | once per corpse the game makes: two compares unless one of ours died with a body in the last minute; then 5 reads of the corpse and a pass over those few deaths | the game tells us; nothing is searched |
 | Finishing a floored zombie (built v0.2.17) | nothing of its own: inside the 4-a-second fight pass, and only past its first compare (zombies about). One more game call for each zombie within 2.5 tiles (is it on the floor). With one of theirs on the floor: the "may I" count at most once a second (plain math over the shared zombie list, a memory check for each within 8 tiles), and at most one walk order a second; is anything between them (v0.2.19): up to 5 square reads, once a second. The shoes: read once per body | the pass they already have is fast enough; a floored zombie is up again in a few seconds, so a second's wait would lose it |
 | Pressure (piece 11, built v0.2.14) | once a second per survivor, straight after the look for zombies they already take. No pressure and no zombie seen in the last 20 s: six compares, no game calls. Else plain sums over the shared zombie list: 2 game calls for each zombie they know of within 20 tiles, 3 or 4 more for each within 8. Things that happen (a kill, a bite) add to it at that moment: a few compares each | it is a mood, not a motion; a second is fast enough for a number that takes seconds to cross a line |
+| Pressure making the choice (built v0.2.26) | nothing of its own: inside the look they already take once a second, only when armed with a zombie after them within 8 tiles | a few compares; the zombies weighed once more only in the seconds before they first stand; in the sum itself up to 5 more game calls (which way they face, the light, the weapon's wear) and one a zombie (is it on the floor) |
 | Which band they are in (built v0.2.14; nothing acts on it yet) | looked at when pressure is worked out (once a second), and at the moment a thing happens | lines with a gap between up and down, and a band is kept at least 1.5 s |
 | A step back (built v0.2.20) | nothing of its own: decided inside the 4-a-second fight pass. Two compares for anyone not standing their ground. Standing: 2 or 3 variable calls only when the stance changes. At most one look behind per blow (the rest after a swing is about half a second): up to 3 ways x 2 squares, a few game calls a square, plus 8 square reads for the dead-end check on the way that is taken. While backing up, one call each pass to face the zombie | a zombie covers its reach in under half a second; and the game turns a walking body for a few frames when it is given a new route, so they are faced at it again each pass |
 | Walking backwards itself (built v0.2.20; the switches built v0.2.15 and v0.2.16) | no Lua while they walk: the game's path walker, one animation rule, and two engine calls when it is switched on or off | |

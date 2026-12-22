@@ -279,6 +279,7 @@ Sound.HEAR_LOG_MS = 10000   -- the console line for the same kind of maker, at m
 Sound.PLAYER, Sound.SURVIVOR, Sound.THING, Sound.ZOMBIE = 1, 2, 3, 4 -- who made a noise
 -- what a sound tells the one who hears it (stage 4). Not the same numbers as "who".
 Sound.WHAT_STEPS, Sound.WHAT_ZOMBIE, Sound.WHAT_PERSON, Sound.WHAT_THING = 1, 2, 3, 4
+Sound.JOLT_MS = 5000        -- (v0.2.26) gunfire going on is one shock, not one a shot
 Sound.TURN_R = 8            -- (v0.2.23) a sound that feels this near is worth looking round for
 Sound.WHAT_FAINT = 5        -- barely heard: something, somewhere over there
 Sound.WHAT_ANIMAL = 6       -- (v0.1.115) a farm animal: a hen, a cow. To the game an animal is a
@@ -759,6 +760,13 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
     if st.asleep then
         local woke = Sound.wakeHook ~= nil and HN.tryOnce("sound.wake", Sound.wakeHook, body, rec, st, now, felt, what) == true
         if not woke then return " but sleeps on" end
+    end
+    -- (v0.2.26: pressure) an alarm or gunfire close by weighs on a fight, whatever they do
+    -- about it; a shot jolts them, once in Sound.JOLT_MS however many are fired
+    local din, dinWord = Sound.loud(body, rec, st, what, who, loud)
+    if din > 0 and felt <= din then
+        if dinWord == "gunfire" and (st.loudAt == nil or now - st.loudAt >= Sound.JOLT_MS) then HN.news(rec, st, "shot") end
+        st.loudAt = now
     end
     if st.fleeing then return "" end -- running from zombies they can see: sight owns them
     local still = false

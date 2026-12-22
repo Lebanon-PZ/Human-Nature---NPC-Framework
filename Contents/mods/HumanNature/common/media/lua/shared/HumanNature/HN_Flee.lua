@@ -633,6 +633,7 @@ local function look(body, rec, st, now, x, y, z)
     -- log only on a change
     if feltD2 ~= nil and seen == 0 and not st.zAware then
         st.zAware = true
+        HN.news(rec, st, "surprised") -- (v0.2.26: pressure)
         HN.log(Store.fullName(rec) .. " feels a zombie right beside them, " .. HN.round(math.sqrt(feltD2)) .. " tiles away")
     elseif seen > 0 and not st.zAware then
         st.zAware = true

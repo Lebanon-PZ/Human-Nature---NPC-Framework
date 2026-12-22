@@ -4445,3 +4445,26 @@ end
 **What went wrong.** The wandering zombie was our test's doing. Four times a second it told the zombie "this is your target". The game didn't believe it, dropped the target, and each time the zombie broke off its walk. In normal play we never do that.
 
 **Try it.** Run the Kite test and find "it walked" in console.txt. If it says 5 tiles to cover 5, it came straight.
+
+## 171. One scale instead of a hundred rules (v0.2.26)
+
+**What we built.** Pressure now decides whether an armed survivor holds, makes some distance, or leaves. And many more things feed it: zombies on two sides, the dark, a wall behind them, hurt arms, a weapon about to break.
+
+**The idea: add things up, don't write a rule for each mix.** With ten things that can be true or not, there are 1024 mixes. Nobody can write 1024 rules. So each thing only knows how to put its own weight on the scale:
+
+```lua
+local function on(amount, word)
+    w = w + amount
+    why[#why + 1] = word
+end
+if st.walled then on(Pressure.WALLED, "back to the wall") end
+if st.prDark then on(Pressure.DARK, "in the dark") end
+```
+
+**Why it works.** One zombie weighs 1 and a bat carries 1.5, so it eases off. The same zombie in the dark (0.25) with a wall behind (0.5) weighs 1.75, and now it builds. No line of code says "dark and wall together are bad". It comes out of the sum. And because each one also writes its name in a list, the console can tell you *why* someone broke.
+
+`on` is a small function written inside another one. It can change `w` and `why` directly because it lives in the same place they do. In Lua that is called a closure.
+
+**What went wrong.** Nothing yet, and that is a warning: it has only been in our pretend world. We broke the new code on purpose in 24 ways, and five got past the checks at first. Three were shocks (hurt from behind, cornered, surprised) that we had checked the size of, but not that anyone ever reports them.
+
+**Try it.** In `HN_Pressure.lua` find `Pressure.DARE = 2.5`. That is how brave people are before a fight. At 0 they only take on what they can surely carry.

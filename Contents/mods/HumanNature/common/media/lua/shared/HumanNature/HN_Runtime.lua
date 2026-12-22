@@ -490,7 +490,8 @@ local function jobFlee(id, now)
     HN.tryOnce("fight.first", Fight.react, body, rec, st, now)
     Flee.update(body, rec, st, now)
     -- (v0.2.14) how badly the fight is going for them: six compares for anyone who has
-    -- seen no zombie in the last 20 s (see HN_Pressure.lua). Nothing reads it yet.
+    -- seen no zombie in the last 20 s (see HN_Pressure.lua). It decides at the next look
+    -- whether they stand, make distance or leave (v0.2.26).
     Sched:part("pressure", "flee.update", HN.tryOnce, "pressure.update", Pressure.update, body, rec, st, now)
 end
 
@@ -2873,6 +2874,43 @@ local function standStep()
         end
         return
     end
+    if c.kite == "gap" then
+        -- Gap test (v0.2.26): see above RT.gapTest
+        local detail = " (nearest now " .. HN.round((nearest or 99) * 10) / 10 .. " tiles, nearest it came " ..
+            HN.round((c.closest or 99) * 10) / 10 .. "; " .. Pressure.describe(st) .. "; " .. Pressure.whyText(st) .. ")"
+        if st.gapping then c.went = true end
+        if st.woundAt ~= c.wound0 then
+            standEnd(c, "GAP TEST FAIL: a zombie got its teeth or nails into " .. c.name .. detail)
+        elseif nearest == nil then
+            standEnd(c, "GAP TEST NOT RUN: the zombies were dead or gone before the test had its answer" .. detail .. ". Press again")
+        elseif st.prBroke then
+            standEnd(c, "GAP TEST NOT RUN: it broke " .. c.name .. " and they left for good" .. detail .. ". Press again")
+        elseif c.went and st.stand and not st.gapping then
+            local bz = nil
+            for i = 1, #c.made do
+                local z = c.made[i]
+                if bz == nil and math.sqrt(HN.dist2(body:getX(), body:getY(), z:getX(), z:getY())) <= nearest + 0.01 then bz = z end
+            end
+            local dot = bz ~= nil and body:getDotWithForwardDirection(bz:getX(), bz:getY()) or 0
+            if nearest < RT.GAP_NEED then
+                standEnd(c, "GAP TEST FAIL: " .. c.name .. " turned back before there was a gap" .. detail)
+            elseif dot >= RT.KITE_FACING then
+                standEnd(c, "GAP TEST PASS: " .. c.name .. " got away from " .. #c.made .. " zombies, " .. HN.round(moved * 10) / 10 ..
+                    " tiles, and turned to face them again after " .. HN.round(t) .. " s" .. detail)
+            elseif c.turnAt ~= nil and t - c.turnAt > 2 then
+                standEnd(c, "GAP TEST FAIL: " .. c.name .. " stopped but did not turn to face them" .. detail)
+            else
+                c.turnAt = c.turnAt or t
+                RT.after(0.25, standStep)
+            end
+        elseif t >= RT.GAP_S then
+            standEnd(c, "GAP TEST FAIL: " .. (c.went and (c.name .. " went, and never stopped to face them") or (c.name .. " never made distance")) ..
+                " in " .. RT.GAP_S .. " s" .. detail)
+        else
+            RT.after(0.25, standStep)
+        end
+        return
+    end
     if c.kite ~= nil then
         -- Kite test and Wall test (v0.2.20): see above RT.kiteTest
         local last = Fight.last
@@ -2975,7 +3013,7 @@ local function standWay(body, st, fx, fy, kite, now)
         end
         if open and kite ~= nil then
             local _, _, way = Fight.backSpot(body, st, bx + ux * RT.STAND_DIST, by + uy * RT.STAND_DIST, now)
-            open = (way == "back") == (kite == "kite")
+            open = (way == "back") == (kite ~= "wall")
         end
         if open then return ux, uy end
     end
@@ -2985,7 +3023,8 @@ end
 local function standStart(player, crowd, kite)
     local title = crowd and "CROWD TEST" or "STAND TEST"
     local nice = crowd and "Crowd test" or "Stand test"
-    if kite == "kite" then title, nice = "KITE TEST", "Kite test" elseif kite == "wall" then title, nice = "WALL TEST", "Wall test" end
+    if kite == "kite" then title, nice = "KITE TEST", "Kite test" elseif kite == "wall" then title, nice = "WALL TEST", "Wall test"
+    elseif kite == "gap" then title, nice = "GAP TEST", "Gap test" end
     if not needActive() then return end
     player = player or getSpecificPlayer(0)
     if player == nil then return end
@@ -3026,7 +3065,7 @@ local function standStart(player, crowd, kite)
     local len = math.sqrt(fx * fx + fy * fy)
     if len < 0.01 then fx, fy, len = 0, 1, 1 end
     fx, fy = fx / len, fy / len
-    local want = crowd and 5 or 1
+    local want = crowd and 5 or (kite == "gap" and 3 or 1)
     local made = {}
     local now = HN.now()
     local ux, uy = standWay(body, st, fx, fy, kite, now)
@@ -3034,7 +3073,7 @@ local function standStart(player, crowd, kite)
         local why = "no open ground for " .. RT.STAND_DIST .. " tiles any way from " .. name
         if kite == "wall" then
             why = name .. " has no wall or fence within two steps with " .. RT.STAND_DIST .. " tiles of open ground the other way. Stand them next to one"
-        elseif kite == "kite" then
+        elseif kite ~= nil then
             why = "no open ground both in front of and behind " .. name .. ". Stand them further from walls"
         end
         RT.say(player, nice .. " NOT RUN: " .. why)
@@ -3057,7 +3096,7 @@ local function standStart(player, crowd, kite)
                     -- (v0.2.24: and is never knocked down, see standStep)
                     if kite ~= nil then
                         z:setHealth(RT.KITE_HEALTH)
-                        Fight.noKnock = z
+                        if kite ~= "gap" then Fight.noKnock = z end
                     end
                 end)
             end
@@ -3075,8 +3114,14 @@ local function standStart(player, crowd, kite)
     more.stand = { id = id, name = name, player = player, made = made, start = getTimestampMs(), crowd = crowd, title = title,
         x = bx, y = by, before = Fight.last, kite = kite, seen = Fight.last, hits = 0,
         steps0 = st.backSteps or 0, side0 = st.backSide or 0, wound0 = st.woundAt }
+    if kite == "gap" then
+        -- the choice is what is tested, not how fast it gets there: half way between their lines
+        local up1, up2 = Pressure.lines(Pressure.takes(rec))
+        st.pr, st.prBand, st.prBandAt, st.prBroke, st.prAfter, st.prGap = (up1 + up2) / 2, 1, now, nil, want, nil
+        HN.log("GAP TEST: " .. name .. "'s pressure is set to " .. HN.round(st.pr) .. ", past their first line")
+    end
     RT.say(player, nice .. ": " .. want .. " zombie(s) " .. RT.STAND_DIST .. " tiles in front of " .. name .. "; the answer comes in under " ..
-        (kite ~= nil and RT.KITE_S or (crowd and RT.CROWD_S or RT.STAND_S)) .. " s")
+        (kite == "gap" and RT.GAP_S or kite ~= nil and RT.KITE_S or (crowd and RT.CROWD_S or RT.STAND_S)) .. " s")
     HN.log(title .. ": made " .. want .. " zombie(s) " .. RT.STAND_DIST .. " tiles in front of " .. name .. " and set them after them; nothing is held")
     RT.after(0.25, standStep)
 end
@@ -3103,6 +3148,16 @@ RT.KITE_HEALTH = 6
 RT.KITE_FACING = 0.5
 function RT.kiteTest(player) standStart(player, false, "kite") end
 function RT.wallTest(player) standStart(player, false, "wall") end
+
+-- Gap test (v0.2.26, combat-plan.md piece 11, stage P3; one press). The same scene in
+-- open ground with three zombies, and their pressure set past their first line.
+--  * PASS: they went, got the nearest one RT.GAP_NEED tiles off or more, stopped and
+--    turned to face them. FAIL: wounded, never went, never stopped, turned too soon or
+--    did not turn. NOT RUN: it broke them on the way (some people are like that).
+-- Call rate: on command only; one look every 1/4 s for at most RT.GAP_S s.
+RT.GAP_S = 30
+RT.GAP_NEED = 5
+function RT.gapTest(player) standStart(player, false, "gap") end
 
 -- Stomp test (v0.2.17, combat-plan.md stage 2; one press). The survivor nearest the
 -- player must stand with nothing to do, and you must be invisible. One zombie is made
@@ -4782,6 +4837,7 @@ HN.backstepTest = function() RT.backstepTest(getSpecificPlayer(0)) end
 HN.stompTest = function() RT.stompTest(getSpecificPlayer(0)) end -- (v0.2.17)
 HN.kiteTest = function() RT.kiteTest(getSpecificPlayer(0)) end -- (v0.2.20)
 HN.wallTest = function() RT.wallTest(getSpecificPlayer(0)) end
+HN.gapTest = function() RT.gapTest(getSpecificPlayer(0)) end -- (v0.2.26)
 HN.carryList = function() RT.carryList(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.
