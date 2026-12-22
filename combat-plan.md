@@ -266,11 +266,11 @@ How they combine: everything that is **around them** is added up on one side of 
 
 | | What | How much | State |
 | --- | --- | --- | --- |
-| **The zombies** | After them within 3 tiles / out to 8 / not noticed them | 1 / 0.5 / 0.25 | In |
+| **The zombies** | After them within 3 tiles / out to 6.5 / out to 8 / not noticed them | 1 / 0.5 / 0.25 / 0.25 | In |
 | | Sprinter / crawler / lying on the floor | x1.5 / x0.5 / 0.25 | In (the floor: v0.2.26) |
 | | From two sides / three or more | 0.5 / 1 | In, v0.2.26 |
 | | Each one after the first within arm's reach | 0.5 | In, v0.2.26 |
-| | One of them behind them | 0.25 | In, v0.2.26 |
+| | One of them behind them while others are in front | 0.25 | In, v0.2.26 |
 | | Several heard and not seen / many | 0.25 / 0.5 | In, v0.2.26 |
 | | One that does not go down after many blows; one much bigger or stranger; a fast one seen moving | up to 2 | Piece 12 |
 | | One they knew when it was alive; a child; one wearing a friend's clothes | a shock, 15 to 30 | Idea |
@@ -562,6 +562,10 @@ v0.2.28 (2026-12-21): **need against cost** instead of a number (`Pressure.need`
 | | Something they were going to pick up 1; each person they trust close by 1.5 |
 
 More need than cost: they stand. Each point of need beyond nerve also moves their lines up 4 in 100, so they hold on longer for what they need. Later, when they are built: see "What people fight for" below. Also: making distance looks 20 tiles around, so running fast does not lose the fight; the Stand, Crowd, Kite, Wall and Gap tests run on the mod's clock (a pause does not count), find room for all their zombies, and are seen at once. **To test:** Gap test two or three times, Crowd test in open ground; then a thirsty survivor ("needUp") with a few zombies near the sink. The console says "stands their ground ... needs it 15 (water beyond them) against a cost of 10.5".
+
+**Joe's tests, 2026-12-21, at v0.2.29:** "Reload the world" worked. Crowd test PASSED (ten coming, Terrified, broken within a second). Gap test PASSED once (6.7 tiles, 4 s) and FAILED once: he stopped at "6 tiles" by a zombie list up to a second old, and by the time he had turned the nearest was 5 off; and pressure went up, not down, because three zombies at a half each were already all he could carry and one counted as "behind him" while he was turning.
+
+v0.2.30 (2026-12-21): a gap is 8 tiles now (`Pressure.GAP_TO`; held until one is within 4.5, as before), measured from the zombies themselves; past 6.5 tiles one that is after them counts a quarter, not a half, so a gap is a relief however many are coming; and "one behind them" only counts when others are in front. **To test:** Gap test two or three times.
 
 ## How often things run
 

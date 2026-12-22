@@ -17765,6 +17765,17 @@ local function section79()
     w, why = around()
     H.expect(w == 1.25 and why == "from 4 sides|one behind them", "all round, one of them behind: a quarter more")
     fresh()
+    zombieAt(0, -3); zombieAt(0.5, -4)
+    w, why = around()
+    H.expect(w == 0 and why == "", "(v0.2.30) all of them behind: only someone walking away, no weight for that")
+    -- a gap is a relief
+    fresh()
+    for i = 1, 5 do zombieAt(-1.5 + i * 0.5, 7) end
+    H.expect(P.weigh(body, rec, stt, now) == 1.25 and P.seen.full == 5, "five after them, 7 tiles off: a quarter each (it eases off), though all five still count when they weigh a fight")
+    fresh()
+    for i = 1, 5 do zombieAt(-1.5 + i * 0.5, 6) end
+    H.expect(P.weigh(body, rec, stt, now) == 2.5, "6 tiles: a half each")
+    fresh()
     zombieAt(0, -3, true)
     w, why = around()
     H.expect(w == 0, "one behind them that has not noticed them does not count here")
@@ -18073,25 +18084,32 @@ local function section79()
     stt.pr, stt.prBand, stt.prBandAt = 50, 1, HN.now()
     H.clear()
     r = Fl.leaveHook(body, rec, stt, HN.now(), 5, false)
-    H.expect(r == P.GAP + 0.5 and stt.stand == nil and stt.gapping == true and sb.vars.HNAim == "" and H.logged(who .. " gives ground: making distance %(pressure 50%)"),
-        "past the first line: weapon down, and off until nothing is within 6.5 tiles")
+    H.expect(r == P.GAP_TO + 0.5 and r == 8.5 and stt.stand == nil and stt.gapping == true and sb.vars.HNAim == "" and H.logged(who .. " gives ground: making distance %(pressure 50%)"),
+        "past the first line: weapon down, and off until nothing is within 8.5 tiles")
     H.expect(Fl.leaveHook(body, rec, stt, HN.now(), 9, false) == 9, "(someone who would leave sooner anyway still does)")
     stt.fleeing, stt.fleePace = true, 1
     HN.Body.setPace(body, 1)
     rec.goalX, rec.goalY, rec.goalZ = 11440, 11400, 0
-    sb.y = 11420.5 - 0.9 -- (nearest: 5.9 tiles)
+    sb.y = 11420.5 - 2.9 -- (nearest: 7.9 tiles)
     r = Fl.leaveHook(body, rec, stt, HN.now(), 5, false)
-    H.expect(r == 6.5 and rec.goalX == 11440, "5.9 tiles: not yet")
-    sb.y, sb.fwd = 11420.5 - 1.1, { 0, -1 }
+    H.expect(r == 8.5 and rec.goalX == 11440, "7.9 tiles: not yet")
+    -- (v0.2.30, Joe's Gap test: they stopped "6 tiles off" and it was 5) asked of the zombie, not of a list a second old
+    sb.y = 11420.5 - 3.6
+    local come = {}
+    for i = 1, #zombieList do if zombieList[i] ~= body then come[#come + 1] = st(zombieList[i]); come[#come].y = come[#come].y - 1 end end
+    r = Fl.leaveHook(body, rec, stt, HN.now(), 5, false)
+    H.expect(r == 8.5 and stt.stand == nil, "8 by a list a second old, but they have come a tile closer since: not yet")
+    for i = 1, #come do come[i].y = come[i].y + 1 end
+    sb.y, sb.fwd = 11420.5 - 3.1, { 0, -1 }
     r = Fl.leaveHook(body, rec, stt, HN.now(), 5, false)
     H.expect(r == F.STAND_RADIUS and stt.stand == true and stt.gapping == nil and rec.goalX == nil and stt.fleeing == false and HN.Body.paces[body] == 0
-        and sb.fwd[2] > 0.9 and sb.vars.HNAim == "2h", "six tiles clear: they stop, turn, and the weapon comes up")
+        and sb.fwd[2] > 0.9 and sb.vars.HNAim == "2h", "eight tiles clear: they stop, turn, and the weapon comes up")
     sb.y = 11420.5
     r = Fl.leaveHook(body, rec, stt, HN.now(), 5, false)
     H.expect(r == F.STAND_RADIUS and stt.stand == true, "it comes on to 5 tiles: the gap is held, no running at every step")
     sb.y = 11421.2
     r = Fl.leaveHook(body, rec, stt, HN.now(), 5, false)
-    H.expect(r == 6.5 and stt.stand == nil and stt.gapping == true, "under 4.5 with the pressure still up: off again")
+    H.expect(r == 8.5 and stt.stand == nil and stt.gapping == true, "under 4.5 with the pressure still up: off again")
     stt.pr, stt.prBand = 20, 0
     for i = #zombieList, 3, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
     Fl.scan()
@@ -18129,9 +18147,9 @@ local function section79()
     stt.zLookAt = HN.now() + 1000000
     Fl.update(body, rec, stt, HN.now())
     H.expect(stt.fleeing == true and stt.gapping == true and rec.goalX ~= nil and rec.goalY < 11420, "with the real flight code: they go, and away from them")
-    sb.y = 11419
+    sb.y = 11417
     Fl.update(body, rec, stt, HN.now() + 1000)
-    H.expect(stt.fleeing == false and stt.stand == true and rec.goalX == nil, "a gap of 6: stopped, and standing")
+    H.expect(stt.fleeing == false and stt.stand == true and rec.goalX == nil, "a gap of 8: stopped, and standing")
     P.update(body, rec, stt, HN.now()); P.update(body, rec, stt, HN.now() + 3000)
     H.expect(stt.prBand == 0 and stt.pr < 30, "with a gap it comes off fast: holding again after 3 s (" .. tostring(stt.pr) .. ")")
     Fl.update = function() end

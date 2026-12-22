@@ -23,7 +23,8 @@ if /i "%~1"=="check" (
 )
 
 if /i not "%~1"=="menu" (
-    if exist "%USERPROFILE%\Zomboid\Lua\" >"%USERPROFILE%\Zomboid\Lua\HumanNature_reload.txt" echo start
+    if not exist "%USERPROFILE%\Zomboid\mod_storage\humannature\" mkdir "%USERPROFILE%\Zomboid\mod_storage\humannature"
+    >"%USERPROFILE%\Zomboid\mod_storage\humannature\HumanNature_reload.txt" echo start
 )
 
 echo Opening Zomboid...

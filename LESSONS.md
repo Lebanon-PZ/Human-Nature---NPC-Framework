@@ -4539,3 +4539,19 @@ end
 **What helped.** The game already had everything: when you continue a save that uses other mods, it reads all the files again. It just doesn't do so when the list of mods is the same. We only press a button it already had.
 
 **Try it.** Change `Pressure.DARE` in a file while the game is open, press "Reload the world", and look at the number in the Pressure test.
+
+## 175. How old is what you know? (v0.2.30)
+
+**What we fixed.** A survivor making distance stopped "6 tiles away" and turned round. The nearest zombie was 5 tiles away.
+
+**The idea: a number you looked up a moment ago is a memory, not a fact.** Asking the game where every zombie is costs time, so all survivors share one list, made once a second. For most things that is fine. But a zombie and a survivor can close a whole tile in a second. So for this one question, and only while someone is making distance, we ask the zombie itself:
+
+```lua
+if st.gapping then d2 = HN.dist2(x, y, zom:getX(), zom:getY()) end
+```
+
+**Why it works.** The list still does the heavy part: it says which zombies are worth asking about. Then it is two extra calls for each of those few, for the second or two that it matters. Cheap when you don't care, exact when you do.
+
+**What went wrong.** The same mistake twice, in different clothes. The shortcut left its note in a folder where mods used to keep files. In this version of the game every mod has its own folder, so nobody ever read it. The game had said so in console.txt, in a line that began with "use ... instead". When the game bothers to tell you something is old, look it up.
+
+**Try it.** Run the Gap test and watch "nearest now". It should be over 6 when they turn.

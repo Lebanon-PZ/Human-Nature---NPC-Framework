@@ -12,7 +12,8 @@
 -- much the files have changed.
 --
 -- What has to survive leaving the world and the Lua reset is one word in a small file,
--- Zomboid/Lua/HumanNature_reload.txt:
+-- Zomboid/mod_storage/humannature/HumanNature_reload.txt (42.23 gives each mod a folder of
+-- its own there; v0.2.29's shortcut left it in Zomboid/Lua, where nobody looked):
 --    reload   left by the button: read the files again, then continue the last save
 --    start    left by test-game.bat: the game has only just read them; just continue
 -- The word is wiped before anything is done about it, so whatever goes wrong next, it
@@ -34,14 +35,14 @@ Reload.FILE = "HumanNature_reload.txt"
 Reload.GIVE_UP = 1800
 
 function Reload.leave(word)
-    local w = getFileWriter(Reload.FILE, true, false)
+    local w = getModStorage():writer(Reload.FILE)
     w:write(word)
     w:close()
 end
 
 -- The word that was left, wiped as it is read; or nil.
 function Reload.take()
-    local r = getFileReader(Reload.FILE, false)
+    local r = getModStorage():reader(Reload.FILE)
     if r == nil then return nil end
     local word = r:readLine()
     r:close()

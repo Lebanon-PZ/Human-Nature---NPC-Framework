@@ -1289,6 +1289,9 @@ function Fight.stands(body, rec, st, now)
                     if bestD == nil or d2 < bestD then bestD, bx, by = d2, zx[i], zy[i] end
                     if Fight.after(zom, body, rec.id) then
                         after = after + 1
+                        -- (v0.2.30) making distance, "how far off is it" is asked of the
+                        -- zombie: the shared list can be a second old, and a second is a tile
+                        if st.gapping then d2 = HN.dist2(x, y, zom:getX(), zom:getY()) end
                         if aft2 == nil or d2 < aft2 then aft2 = d2 end
                     end
                 end

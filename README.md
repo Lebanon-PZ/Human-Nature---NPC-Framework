@@ -1,4 +1,4 @@
-# Human Nature (v0.2.29)
+# Human Nature (v0.2.30)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -22,7 +22,7 @@ Checked in game:
 - **Down with a zombie on them** (v0.2.22): someone on the ground can be bitten, by the same rules as a player who has tripped. Getting up, they no longer trip over that same zombie before they have taken a step. Someone who stops running to fight stops being "in flight", so the weapon comes up and they step back at a walk. "Down test".
 - **The last step** (v0.2.24): a zombie that has nearly reached a survivor walks right up to them. Before, it could stop just short of biting reach, mostly beside someone lying down. "Down test".
 - **The fighting walk** (v0.2.20): a survivor standing their ground with a weapon holds it up while the zombie comes, hits it when it is in reach, and between blows steps back from it, still facing it. Before each step they check the ground behind: straight back, then back and to either side. A wall, fence, shut door, window, another zombie they know of, or a dead end shuts a way. With no way open they have their back to the wall and fight where they stand. When there are too many zombies they lower the weapon, turn and leave as before. Their other plans wait while they stand their ground. Not in it yet: pressure deciding when they hold, make distance or give up, and slipping out sideways when walled in. "Kite test", "Wall test" (both need Invisible on; for the Wall test stand the survivor with their back a step or two from a wall or fence).
-- **Pressure decides** (v0.2.26): in a fight, armed, they hold while pressure is low; when it climbs they turn, get about 6 tiles away, and face the zombies again; when it is too much they leave for good. What is around them all counts together: zombies on several sides, one behind them, the dark, a wall at their back, gunfire, hurt arms, a failing weapon, friends, experience. "Gap test".
+- **Pressure decides** (v0.2.26): in a fight, armed, they hold while pressure is low; when it climbs they turn, get about 8 tiles away, and face the zombies again; when it is too much they leave for good. What is around them all counts together: zombies on several sides, one behind them, the dark, a wall at their back, gunfire, hurt arms, a failing weapon, friends, experience. "Gap test".
 
 Built, not verified in game yet:
 - **Is it worth it?** (v0.2.28): there is no highest number of zombies any more. Before a fight they weigh how much they need it (few ways out, no outrunning them, water or food or a bed on the other side, people with them, their own nerve) against what it could cost. With nothing at stake most leave a big crowd alone; desperate, they go through it. What they need also makes them hold on longer.
@@ -37,9 +37,9 @@ Not built yet: hitting a floored zombie with the weapon, getting their breath ba
 
 Call rates for all of this are in `combat-plan.md` under "How often things run". Nothing runs per frame except a swing or bite in the air (one variable read a frame for the second it lasts).
 
-Testing faster (v0.2.29, debug mode, not verified in game yet): "Reload the world" on the test window's first page saves, has the game read all mod files again and goes back into the same save, without closing the game. `test-game.bat` opens the game and goes straight into the last save (`test-game.bat menu` stops at the main menu). How it works is at the top of `HN_Reload.lua`. ZombieBuddy's Java mods still need a restart.
+Testing faster (v0.2.29, debug mode): "Reload the world" on the test window's first page saves, has the game read all mod files again and goes back into the same save, without closing the game. `test-game.bat` opens the game and goes straight into the last save (from v0.2.30, not verified in game yet; `test-game.bat menu` stops at the main menu). How it works is at the top of `HN_Reload.lua`. ZombieBuddy's Java mods still need a restart.
 
-Loaded line: `[HumanNature] loaded v0.2.29`.
+Loaded line: `[HumanNature] loaded v0.2.30`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

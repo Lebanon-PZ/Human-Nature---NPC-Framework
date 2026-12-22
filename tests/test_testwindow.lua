@@ -503,14 +503,15 @@ H.expect(#menu == 0, "debug tools off: no menu")
 -- Reload the world (v0.2.29, HN_Reload.lua)
 ;(function()
     local file, writes = {}, 0
-    getFileWriter = function(name, create, append)
-        H.expect(create == true and append == false, "(the word replaces what was there)")
+    local function writer(_, name)
         return H.java("LuaFileWriter", { write = function(_, t) writes = writes + 1; file[name] = t end, close = function() end })
     end
-    getFileReader = function(name, create)
+    local function reader(_, name)
         if file[name] == nil then return nil end
         return H.java("BufferedReader", { readLine = function() if file[name] == "" then return nil end return file[name] end, close = function() end })
     end
+    getModStorage = function() return H.java("ModStorage", { writer = writer, reader = reader }) end
+    getFileWriter, getFileReader = nil, nil -- (42.23: the old calls end up in the same place, with a warning each time)
     local fns = {}
     Events.OnMainMenuEnter = { Add = function(f) fns.menu = f end }
     Events.OnFETick = { Add = function(f) fns.tick = f; bump("feAdd") end, Remove = function(f) if fns.tick == f then fns.tick = nil end bump("feRemove") end }
@@ -534,6 +535,8 @@ H.expect(#menu == 0, "debug tools off: no menu")
     package.loaded["HumanNature/HN_Reload"] = nil
     require "HumanNature/HN_Reload"
     local R, F = HN.Reload, "HumanNature_reload.txt"
+    local bat = io.open("test-game.bat", "r"); local bt = bat:read("*a"); bat:close()
+    H.expect(string.find(bt, "mod_storage\\humannature\\" .. R.FILE, 1, true) ~= nil, "the shortcut leaves its word where the mod reads it")
     H.expect(fns.menu ~= nil and fns.tick == nil, "it waits for the main menu, and does nothing else")
 
     -- the button

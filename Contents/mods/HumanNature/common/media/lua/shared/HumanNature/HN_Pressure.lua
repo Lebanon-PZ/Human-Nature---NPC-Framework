@@ -32,8 +32,9 @@
 --  * The more they need it, the further their lines move up: they hold on longer too.
 --  * Holding: they stand, whatever the count is by now. Pressure watches from here on.
 --  * Making distance: they turn and go, at a walk or a run by how close it is, until
---    the nearest one after them is Pressure.GAP tiles off; then they turn, weapon up,
---    and face them again. If pressure is still up when one is within Pressure.GAP_IN,
+--    the nearest one after them is Pressure.GAP_TO tiles off (v0.2.30: 8; it was 6, and
+--    by the time they had turned it was 5); then they turn, weapon up, and face them
+--    again. If pressure is still up when one is within Pressure.GAP_IN,
 --    they go again.
 --  * Broken: they leave by the ordinary rules and do not turn back to fight until they
 --    are calm.
@@ -138,6 +139,8 @@ Pressure.FAR = 8           -- ... and out to here, a half
 Pressure.KNOWN_R = 20      -- "do they know of any live zombie at all" looks this far
 Pressure.W_NEAR = 1
 Pressure.W_FAR = 0.5
+Pressure.MID = 6.5         -- (v0.2.30) further off than this it counts for only ...
+Pressure.W_OFF = 0.25      -- ... this: a gap is a relief, however many are coming
 Pressure.W_UNAWARE = 0.25  -- one that has not noticed them
 Pressure.SPRINTER = 1.5
 Pressure.CRAWLER = 0.5
@@ -199,6 +202,7 @@ Pressure.WANT_THING = 1    -- something they were on their way to pick up
 Pressure.WANT_NEAR = 4     -- a zombie this near the place is in the way
 Pressure.WITH = 1.5        -- each person they trust close by
 Pressure.STAKE = 0.04      -- each point of these moves their lines up this share
+Pressure.GAP_TO = 8        -- (v0.2.30) how far they get
 Pressure.GAP_IN = 4.5      -- a gap once made is held until one after them is this near
 Pressure.RISE = 6          -- a second, for each zombie over
 Pressure.FALL = 4          -- a second
@@ -345,6 +349,7 @@ function Pressure.weigh(body, rec, st, now)
     local n, zx, zy, zz, zo = Flee.zombies()
     if n == nil or n == 0 then return 0, 0, 0, nil, false end
     local close2, fx, fy = Pressure.CLOSE_R * Pressure.CLOSE_R, nil, nil
+    local mid2, front, back = Pressure.MID * Pressure.MID, false, false
     local qe, qw, qs, qn = 0, 0, 0, 0
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     local near2, far2, all2 = Pressure.NEAR * Pressure.NEAR, Pressure.FAR * Pressure.FAR, Pressure.KNOWN_R * Pressure.KNOWN_R
@@ -359,15 +364,16 @@ function Pressure.weigh(body, rec, st, now)
                     if best == nil or d2 < best then best = d2 end
                     if d2 <= far2 then
                         known = known + 1
-                        local one = Pressure.W_UNAWARE
+                        local one, mine = Pressure.W_UNAWARE, false
                         if Fight.after(zom, body, rec.id) then
                             after = after + 1
                             one = Pressure.W_FAR
-                            if d2 <= near2 then one = Pressure.W_NEAR end
+                            if d2 <= near2 then one = Pressure.W_NEAR elseif d2 > mid2 then one = Pressure.W_OFF end
+                            mine = true
                         end
                         local kind = Pressure.kind(zom)
                         w = w + one * kind
-                        if one ~= Pressure.W_UNAWARE and kind ~= Pressure.FLOORED then
+                        if mine and kind ~= Pressure.FLOORED then
                             seen.full = seen.full + kind
                             if kind == Pressure.SPRINTER then seen.fast = true end
                             seen.n = seen.n + 1
@@ -380,7 +386,7 @@ function Pressure.weigh(body, rec, st, now)
                             if fx == nil then
                                 fx, fy = body:getDotWithForwardDirection(x + 1, y), body:getDotWithForwardDirection(x, y + 1)
                             end
-                            if dx * fx + dy * fy < 0 then seen.behind = true end
+                            if dx * fx + dy * fy < 0 then back = true else front = true end
                         end
                     end
                 end
@@ -388,6 +394,9 @@ function Pressure.weigh(body, rec, st, now)
         end
     end
     seen.sides = qe + qw + qs + qn
+    -- (v0.2.30) behind them while others are in front: between two lots. All of them behind
+    -- is only somebody walking away, and it used to weigh on them for that.
+    seen.behind = back and front
     return w, known, after, best, any
 end
 
@@ -786,10 +795,10 @@ function Pressure.judge(body, rec, st, now, after, aft2)
         return false, many, "it is too much for them (pressure " .. HN.round(st.pr or 0) .. ")"
     end
     if band == 1 then
-        if aft2 >= Pressure.GAP * Pressure.GAP then st.prGap = true
+        if aft2 >= Pressure.GAP_TO * Pressure.GAP_TO then st.prGap = true
         elseif aft2 < Pressure.GAP_IN * Pressure.GAP_IN then st.prGap = nil end
         if st.prGap then return true, many end
-        return false, many, "making distance (pressure " .. HN.round(st.pr or 0) .. ")", Pressure.GAP + 0.5
+        return false, many, "making distance (pressure " .. HN.round(st.pr or 0) .. ")", Pressure.GAP_TO + 0.5
     end
     st.prGap = nil
     if st.stand then return true, many end

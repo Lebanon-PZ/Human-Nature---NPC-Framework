@@ -3183,7 +3183,7 @@ function RT.wallTest(player) standStart(player, false, "wall") end
 --    did not turn. NOT RUN: it broke them on the way (some people are like that).
 -- Call rate: on command only; one look every 1/4 s for at most RT.GAP_S s.
 RT.GAP_S = 30
-RT.GAP_NEED = 5
+RT.GAP_NEED = 6             -- (v0.2.30: they aim for 8)
 function RT.gapTest(player) standStart(player, false, "gap") end
 
 -- Stomp test (v0.2.17, combat-plan.md stage 2; one press). The survivor nearest the
