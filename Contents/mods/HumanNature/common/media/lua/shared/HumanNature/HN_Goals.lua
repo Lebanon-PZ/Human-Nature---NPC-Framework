@@ -193,6 +193,7 @@ function Goals.busy(st)
         or st.fetch ~= nil -- (v0.2.4: on their way to pick a thing up, HN_Carry)
         or st.treat ~= nil -- (v0.2.9: bandaging a wound, HN_Treat)
         or st.finishing == true -- (v0.2.17: at a zombie on the floor, HN_Fight)
+        or st.stand == true -- (v0.2.20: standing their ground against a zombie, HN_Fight)
 end
 
 -- A zombie they know of within Goals.DANGER_R tiles.

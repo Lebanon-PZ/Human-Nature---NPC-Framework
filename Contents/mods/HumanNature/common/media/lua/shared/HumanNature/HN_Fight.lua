@@ -102,6 +102,7 @@ local Health = require "HumanNature/HN_Health"
 local Needs = require "HumanNature/HN_Needs"
 local Bump = require "HumanNature/HN_Bump"
 local Carry = require "HumanNature/HN_Carry"
+local Body = require "HumanNature/HN_Body"
 
 local Fight = {}
 HN.Fight = Fight
@@ -165,6 +166,11 @@ Fight.FINISH_ASK_MS = 1000         -- "may I finish it?" is asked afresh this of
 Fight.FINISH_GO_MS = 1000          -- one walk order toward it this often at most
 Fight.FINISH_R = 4                 -- the one they knocked down themselves is gone to from this far (a shove sends it 2 to 3 tiles)
 Fight.WAY_MS = 1000                -- "is anything between us" is asked afresh this often
+
+-- (v0.2.20) the fighting walk: see "The fighting walk" further down
+Fight.BACK_GAP = 0.8               -- after a blow they step back if it is within the weapon's reach plus this
+Fight.BACK_STEP = 2.5              -- the walk order is to a spot this far behind them (our walk calls it arrived within a tile of it)
+Fight.BACK_ROOM = 4                -- ways on from the spot they would end on (of 8): fewer is a corner or a dead end
 
 Fight.count = 0   -- swings in the air (the every-frame check is this one compare)
 local swings = {} -- record id -> the swing: { body, rec, st, target, t, hit, ... }
@@ -261,9 +267,14 @@ end
 function Fight.react(body, rec, st, now)
     -- (v0.2.17) done finishing one off: one compare for everyone else
     if st.finishing and not st.swinging and now >= (st.finishUntil or 0) then Fight.finishEnd(body, rec, st) end
+    -- (v0.2.20) the fighting walk: their stance, and a step back that has arrived. Two
+    -- compares for anyone not in a fight.
+    if st.stand or st.pose ~= nil then HN.tryOnce("fight.walk", Fight.walkStep, body, rec, st, now) end
     local n, zx, zy, zz, zo = Flee.zombies()
     if n == nil or n == 0 then return false end
-    if st.fightRestAt ~= nil and now < st.fightRestAt then return false end
+    -- (v0.2.20) between blows someone standing their ground may step back; nobody else does anything
+    local resting = st.fightRestAt ~= nil and now < st.fightRestAt
+    if resting and not st.stand then return false end
     if st.swinging or st.down ~= nil or st.asleep then return false end
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     local look2, reach2 = Fight.LOOK_R * Fight.LOOK_R, Fight.START_REACH * Fight.START_REACH
@@ -280,6 +291,7 @@ function Fight.react(body, rec, st, now)
         st.floored, mine = nil, nil -- it got up long ago: no longer "the one I knocked down"
     end
     local clear2 = Fight.STOMP_CLEAR * Fight.STOMP_CLEAR
+    local nearZ, nearD = nil, nil -- (v0.2.20) the nearest one on its feet that is after them
     for i = 1, n do
         if zz[i] == z and HN.dist2(x, y, zx[i], zy[i]) <= look2 then
             local zom = zo[i]
@@ -293,12 +305,18 @@ function Fight.react(body, rec, st, now)
                     end
                 else
                     if d2 <= clear2 then clear = false end
-                    if d2 <= reach2 and (bestD == nil or d2 < bestD) and Fight.after(zom, body, rec.id) then
-                        best, bestD = zom, d2
+                    if (d2 <= reach2 or st.stand) and Fight.after(zom, body, rec.id) then
+                        if d2 <= reach2 and (bestD == nil or d2 < bestD) then best, bestD = zom, d2 end
+                        if nearD == nil or d2 < nearD then nearZ, nearD = zom, d2 end
                     end
                 end
             end
         end
+    end
+    if resting then
+        -- between blows: a step back from the one that is coming, weapon up
+        if nearZ ~= nil then Fight.backOff(body, rec, st, nearZ, nearD, now, h) end
+        return false
     end
     if best == nil then
         -- (v0.2.19) the one they knocked down may lie further off than the 2.5 tiles looked
@@ -1000,6 +1018,171 @@ function Fight.finishEnd(body, rec, st)
 end
 
 ---------------------------------------------------------------------------
+-- The fighting walk (v0.2.20, combat-plan.md piece 11, stage P2)
+---------------------------------------------------------------------------
+-- Joe (2026-12-20): "they also backpedal as players do when fighting, real players
+-- typically walk backwards while in the aiming stance, swing, and keep walking back";
+-- "make sure the backpedal checks behind the survivor".
+-- Someone standing their ground (the rule above decides who) now does it as a player
+-- does:
+--  * Waiting for it, they hold the weapon up (the aiming stance, Body.setAim).
+--  * They hit it when it comes within the weapon's reach, as before.
+--  * Between blows (the rest after a swing), if it is still on its feet and within
+--    the weapon's reach plus Fight.BACK_GAP, they step back from it, facing it, with
+--    the backwards walk (Body.setBack, which also holds their facing: v0.2.16). A blow
+--    may land in the middle of a step; the step goes on after.
+--  * Before every step the ground behind is looked at (Fight.backSpot): straight back
+--    first, then back-left and back-right. A way is open when its two squares are
+--    there, free, with no wall, fence, shut door or window on the edges crossed, no
+--    zombie they know of within a tile of either, and the square they would end on has
+--    Fight.BACK_ROOM ways on from it (not a dead end). None open: their back is to the
+--    wall, said once in the console, and they fight where they stand.
+--  * What is behind them they know without turning (Joe's open call 4, the planned
+--    answer: walls and furniture two steps back yes, zombies only if they know of
+--    them).
+-- Not yet (stage P3): pressure choosing between holding, making distance and giving
+-- up; facing one of several; a sideways escape when their back is to the wall.
+-- A thing to know (combat-facts.md, E): while the game works out a new route for a
+-- body that is already walking, its path walker turns the body toward its old next
+-- step for a few frames, aiming or not. So they are faced at the zombie again on every
+-- pass while they back up.
+-- Call rate: nothing on a timer of its own. Inside Fight.react (4 a second per
+-- survivor): two compares for anyone not standing their ground. Standing: 2 or 3
+-- variable calls only when the stance changes; while backing up, one call to face the
+-- zombie each pass. A step back: at most once per blow (the rest after a swing is
+-- about half a second), up to 3 ways x 2 squares, a few game calls a square, plus 8
+-- square reads for the dead-end check on the way that is taken.
+
+-- A square they could step onto from this one.
+local function stepOk(cell, from, x, y, z)
+    local sq = cell:getGridSquare(x, y, z)
+    if sq == nil or not sq:isFree(false) or from:isBlockedTo(sq) then return nil end
+    return sq
+end
+
+-- Is a zombie they know of within a tile of this spot? Plain math over the shared scan.
+-- skip = the one they are stepping away from: it is in front of them, wherever the
+-- scan (up to a second old) last had it.
+local function zombieAt(st, now, x, y, z, px, py, skip)
+    local n, zx, zy, zz, zo = Flee.zombies()
+    for i = 1, n or 0 do
+        if zz[i] == z and zo[i] ~= skip and HN.dist2(x, y, zx[i], zy[i]) <= 1 then
+            if Flee.knows(st, now, zx[i], zy[i], HN.dist2(px, py, zx[i], zy[i]), Flee.MEMORY_MS) then return true end
+        end
+    end
+    return false
+end
+
+-- Where to step back to, away from (zx, zy). Returns the spot (x, y) and which way
+-- ("back", "left", "right"), or nil when every way is shut. The one hook for traits.
+function Fight.backSpot(body, st, zx, zy, now, skip)
+    local here = body:getCurrentSquare()
+    if here == nil then return nil end
+    local x, y, z = body:getX(), body:getY(), here:getZ()
+    local dx, dy = x - zx, y - zy
+    local len = math.sqrt(dx * dx + dy * dy)
+    if len < 0.05 then return nil end
+    dx, dy = dx / len, dy / len
+    local cell = getCell()
+    local k = 0.70710678
+    local ways = { { dx, dy, "back" }, { (dx - dy) * k, (dx + dy) * k, "left" }, { (dx + dy) * k, (dy - dx) * k, "right" } }
+    for w = 1, 3 do
+        local ux, uy = ways[w][1], ways[w][2]
+        local x1, y1 = math.floor(x + ux), math.floor(y + uy)
+        local x2, y2 = math.floor(x + ux * 2), math.floor(y + uy * 2)
+        local s1 = here
+        if x1 ~= here:getX() or y1 ~= here:getY() then s1 = stepOk(cell, here, x1, y1, z) end
+        local s2 = s1
+        if s1 ~= nil and (x2 ~= x1 or y2 ~= y1) then s2 = stepOk(cell, s1, x2, y2, z) end
+        if s1 ~= nil and s2 ~= nil and s2 ~= here
+                and not zombieAt(st, now, x1 + 0.5, y1 + 0.5, z, x, y, skip) and not zombieAt(st, now, x2 + 0.5, y2 + 0.5, z, x, y, skip) then
+            -- not into a corner: ways on from where they would end
+            local room = 0
+            for ox = -1, 1 do
+                for oy = -1, 1 do
+                    if (ox ~= 0 or oy ~= 0) and stepOk(cell, s2, x2 + ox, y2 + oy, z) ~= nil then room = room + 1 end
+                end
+            end
+            if room >= Fight.BACK_ROOM then return x + ux * Fight.BACK_STEP, y + uy * Fight.BACK_STEP, ways[w][3] end
+        end
+    end
+    return nil
+end
+
+-- Between blows: step back from this zombie if it is close. From Fight.react.
+function Fight.backOff(body, rec, st, z, d2, now, h)
+    if h == nil or st.backing ~= nil or st.finishing or rec.goalX ~= nil then return false end
+    if st.backTried == st.fightRestAt then return false end -- one look behind per blow
+    local reach = Fight.reach(rec, h) + Fight.BACK_GAP
+    if d2 > reach * reach then return false end
+    if not Fight.free(body, st, rec.id) then return false end
+    st.backTried = st.fightRestAt
+    local zx, zy = z:getX(), z:getY()
+    local bx, by, way = Fight.backSpot(body, st, zx, zy, now, z)
+    if bx == nil then
+        if not st.walled then
+            st.walled = true
+            HN.log(Store.fullName(rec) .. " has their back to the wall: nowhere to step back to")
+        end
+        return false
+    end
+    st.walled = nil
+    st.backing = { z = z, way = way, at = now }
+    st.backSteps = (st.backSteps or 0) + 1
+    if way ~= "back" then st.backSide = (st.backSide or 0) + 1 end
+    Fight.pose(body, rec, st)
+    body:faceLocationF(zx, zy)
+    Walk.go(body, rec, st, bx, by, math.floor(body:getZ()), nil, nil, "backstep")
+    body:faceLocationF(zx, zy)
+    HN.dlog(Store.fullName(rec) .. " steps " .. (way == "back" and "back" or ("back and to the " .. way)) .. " from a zombie, weapon up")
+    return true
+end
+
+-- Their stance for the moment: weapon up while they stand their ground, the backwards
+-- walk while they step back, neither otherwise. Engine calls only when it changes.
+function Fight.pose(body, rec, st)
+    local want, kind = nil, nil
+    if st.stand and st.down == nil and not st.asleep and not st.fleeing then
+        local h = Fight.weapon(rec.id, body)
+        if h ~= nil then
+            kind = Fight.stance(h)
+            want = st.backing ~= nil and "back" or "aim"
+        end
+    end
+    local key = want and (want .. kind) or nil
+    if st.pose == key and st.poseBody == body then return end
+    if body:getCurrentSquare() == nil then return end -- (a body the game has taken away: nothing to set, nothing noted)
+    Body.setBack(body, want == "back" and kind or nil)
+    Body.setAim(body, want == "aim" and kind or nil)
+    st.pose, st.poseBody = key, body
+    if key == nil then st.poseBody = nil end
+end
+
+-- Four times a second for someone in a fight (see above): a step back that has
+-- arrived is ended, the stance is kept right, and while backing up they are faced at it.
+function Fight.walkStep(body, rec, st, now)
+    local b = st.backing
+    if b ~= nil then
+        local over = rec.goalX == nil or not st.stand or st.down ~= nil or st.fleeing
+        if over then
+            st.backing = nil
+            -- (our walk calls it arrived a little short and the game walks the rest: stop here,
+            -- or with the backwards walk off they would turn round for a last step)
+            if st.stand and st.down == nil and not st.fleeing then
+                rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+                body:getPathFindBehavior2():cancel()
+                body:setVariable("bPathfind", false)
+                body:setMoving(false)
+            end
+        elseif not st.swinging and not b.z:isDead() and b.z:getCurrentSquare() ~= nil then
+            body:faceLocationF(b.z:getX(), b.z:getY())
+        end
+    end
+    if not st.stand then st.walled = nil end
+    Fight.pose(body, rec, st)
+end
+
+---------------------------------------------------------------------------
 -- Stand or run (v0.2.12, combat-plan.md stage 8, first part)
 ---------------------------------------------------------------------------
 -- Joe (2026-12-19): "fighting is an option: when cornered, and before running when
@@ -1094,6 +1277,7 @@ Flee.leaveHook = function(body, rec, st, now, radius, standing)
     if st.finishing and now < (st.finishUntil or 0) then return Fight.STAND_RADIUS end
     if Fight.weapon(rec.id, body) == nil then
         st.stand = nil
+        if st.pose ~= nil then HN.tryOnce("fight.walk", Fight.walkStep, body, rec, st, now) end
         return nil
     end
     local stand, known, limit, why, bx, by = Fight.stands(body, rec, st, now)
@@ -1103,11 +1287,15 @@ Flee.leaveHook = function(body, rec, st, now, radius, standing)
             HN.log(Store.fullName(rec) .. " stands their ground, " .. Fight.weapon(rec.id).name .. " in hand (" .. known .. " zombie(s) coming)")
         end
         if rec.goalX == nil and not st.swinging and st.down == nil and bx ~= nil then body:faceLocationF(bx, by) end
+        if st.pose == nil then HN.tryOnce("fight.walk", Fight.walkStep, body, rec, st, now) end -- (v0.2.20: weapon up at once)
         return Fight.STAND_RADIUS
     end
     if st.stand then
         st.stand = nil
         if (known or 0) > 0 then HN.log(Store.fullName(rec) .. " gives ground: " .. tostring(why)) end
+        -- (v0.2.20) weapon down and the backwards walk off NOW: the flight that follows
+        -- this look must not be walked backwards
+        if st.pose ~= nil then HN.tryOnce("fight.walk", Fight.walkStep, body, rec, st, now) end
     end
     return nil
 end
@@ -1378,6 +1566,7 @@ local function biteLand(z, b, byClock)
     HN.tryOnce("fight.flinch", Bump.flinch, body, rec, st, pos == 0)
     biteEnd(z, b, "wound", extra)
     HN.news(rec, st, Fight.WOUND_NEWS[kind]) -- (v0.2.14: pressure)
+    st.woundAt = HN.now() -- (v0.2.20: for the Kite test)
     Health.checkDeath(rec)
 end
 

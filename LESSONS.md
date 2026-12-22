@@ -4289,3 +4289,30 @@ The same function now does two jobs: the survivor uses it to decide ("not mine t
 **Why it matters.** A test builds a little scene and then judges what happens in it. If the scene is wrong, the verdict is about the scene, not the feature. Each time a test fails, ask first: was the set-up fair?
 
 **Try it.** Stand a survivor facing a low fence and press "Stomp test": it should say NOT RUN and tell you why. Then turn them to open ground and press it a few times.
+
+## 164. One word for what they are doing: the fighting walk (v0.2.20)
+
+**What we built.** A survivor who stands their ground with a weapon now fights the way a player does. They hold the weapon up while the zombie comes, hit it when it is in reach, and between blows step back from it, still facing it. Before each step they check the ground behind them: straight back, then back and to either side. If every way is shut they have their back to the wall and fight where they stand.
+
+**The idea: keep one small word, and only talk to the game when it changes.** Each survivor has a little table of notes, `st`. One note is new: `st.pose`, a word for their stance right now. `"aim2h"` means weapon up, two hands. `"back2h"` means walking backwards, two hands. Nothing (`nil`) means neither. Four times a second the code works out which word they *should* have, and then does this:
+
+```lua
+local key = want and (want .. kind) or nil
+if st.pose == key and st.poseBody == body then return end
+```
+
+`..` glues two pieces of text together, so `"aim" .. "2h"` is `"aim2h"`. The second line says: if the word I want is the word they already have, stop here. Only when the word is different does the code go on and tell the game to raise or lower the weapon, and then it writes the new word down.
+
+**Why it works.** Telling the game something costs far more than comparing two words. A fight is looked at four times a second, but the stance changes maybe once every few seconds. So nearly every look ends at that `return`, having cost one compare. It also means there is one place that decides the stance. Nobody else raises or lowers the weapon, so two parts of the code can never disagree about it. (`st.poseBody` is there because a survivor's body can be taken away and built again. A new body has no stance, whatever the old note says, so the word only counts for the body it was set on.)
+
+**Why the weapon must come down at once.** The backwards walk has a catch we found in v0.2.16: while it is on, the game never turns them. That is what keeps them facing the zombie. But if they decide to run and the switch is still on, they would run away backwards. The fight is looked at four times a second and the choice to run is made in a different look, once a second, so waiting for "the next fight look" would leave a gap. So the moment they give ground, the same code that decides it also puts the stance right:
+
+```lua
+if st.pose ~= nil then HN.tryOnce("fight.walk", Fight.walkStep, body, rec, st, now) end
+```
+
+When one switch changes how everything else behaves, turn it off in the same place and the same moment you stop needing it. Not "soon after".
+
+**What went wrong.** This part is written before your test, so it only has what the pretend-world tests found; I will add to it after your Kite and Wall tests. What is not proven yet: that the stance and the backwards walk look right in a real fight, that a blow landing in the middle of a step plays, that the step is long enough to keep a shambler off, and that they keep facing the zombie when a new step is ordered while they are still walking.
+
+**Try it.** Turn Invisible on. K, Fighting page, "Kite test", beside a survivor standing in the open. Watch for the weapon coming up, a blow, and a step back with their face still to the zombie. Then stand one with their back a step or two from a wall or fence and press "Wall test": they should never back into it. Each answer ends with the numbers: blows, steps back, how well they faced it, and how near it came.

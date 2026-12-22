@@ -2687,6 +2687,52 @@ local function standStep()
         end
         return
     end
+    if c.kite ~= nil then
+        -- Kite test and Wall test (v0.2.20): see above RT.kiteTest
+        local last = Fight.last
+        if last ~= nil and last ~= c.seen and last.id == c.id and last.weapon ~= nil then
+            c.seen = last
+            if last.hit then c.hits = c.hits + 1 end
+        end
+        local z = c.made[1]
+        local alive = z ~= nil and not z:isDead() and z:getCurrentSquare() ~= nil
+        if st.backing ~= nil and alive and not st.swinging then
+            local dot = body:getDotWithForwardDirection(z:getX(), z:getY())
+            if c.face == nil or dot < c.face then c.face = dot end
+        end
+        if st.walled then c.walled = true end
+        local steps, side = (st.backSteps or 0) - c.steps0, (st.backSide or 0) - c.side0
+        local facing = c.face ~= nil and (HN.round(c.face * 100) .. " of 100 at the worst") or "not measured"
+        local detail = " (blows landed: " .. c.hits .. "; steps back: " .. steps .. ", " .. side .. " of them to one side; back to the wall: " ..
+            tostring(c.walled == true) .. "; facing it while stepping back: " .. facing .. "; nearest it came: " ..
+            HN.round((c.closest or 99) * 10) / 10 .. " tiles; " .. knew .. ")"
+        if st.woundAt ~= c.wound0 then
+            standEnd(c, c.title .. " FAIL: the zombie got its teeth or nails into " .. c.name .. detail)
+        elseif ran then
+            standEnd(c, c.title .. " FAIL: " .. c.name .. " ran instead of holding" .. detail)
+        elseif c.kite == "kite" and c.hits >= 1 and steps >= 1 and st.backing == nil then
+            if c.face ~= nil and c.face < RT.KITE_FACING then
+                standEnd(c, "KITE TEST FAIL: " .. c.name .. " stepped back but turned away from the zombie" .. detail)
+            else
+                standEnd(c, "KITE TEST PASS: " .. c.name .. " hit the zombie and gave ground facing it, and it never touched them" .. detail)
+            end
+        elseif c.kite == "wall" and steps > side then
+            standEnd(c, "WALL TEST FAIL: " .. c.name .. " stepped straight back toward the wall" .. detail)
+        elseif c.kite == "wall" and c.hits >= 1 and (c.walled or side >= 1) and st.backing == nil then
+            standEnd(c, "WALL TEST PASS: " .. c.name .. " hit the zombie and did not back into the wall" .. detail)
+        elseif not alive then
+            standEnd(c, c.title .. " NOT RUN: the zombie was dead or gone before the test had its answer" .. detail .. ". Press again")
+        elseif t >= RT.KITE_S then
+            if (c.closest or 99) > Fight.STOMP_CLEAR then
+                standEnd(c, c.title .. " NOT RUN: the zombie never came close in " .. RT.KITE_S .. " s" .. detail .. ". Press again")
+            else
+                standEnd(c, c.title .. " FAIL: no answer in " .. RT.KITE_S .. " s" .. detail)
+            end
+        else
+            RT.after(0.25, standStep)
+        end
+        return
+    end
     local last = Fight.last
     if last ~= nil and last ~= c.before and last.id == c.id and last.weapon ~= nil and last.hit then
         standEnd(c, "STAND TEST PASS: " .. c.name .. " stood their ground and hit the zombie with " .. tostring(last.weapon) ..
@@ -2713,9 +2759,10 @@ local function standStep()
     end
 end
 
-local function standStart(player, crowd)
+local function standStart(player, crowd, kite)
     local title = crowd and "CROWD TEST" or "STAND TEST"
     local nice = crowd and "Crowd test" or "Stand test"
+    if kite == "kite" then title, nice = "KITE TEST", "Kite test" elseif kite == "wall" then title, nice = "WALL TEST", "Wall test" end
     if not needActive() then return end
     player = player or getSpecificPlayer(0)
     if player == nil then return end
@@ -2759,6 +2806,14 @@ local function standStart(player, crowd)
     local want = crowd and 5 or 1
     local made = {}
     local now = HN.now()
+    if kite == "wall" then
+        -- it only means something with their back to something: straight back must be shut
+        local _, _, way = Fight.backSpot(body, st, bx + fx * RT.STAND_DIST, by + fy * RT.STAND_DIST, now)
+        if way == "back" then
+            RT.say(player, "Wall test NOT RUN: the ground straight behind " .. name .. " is open. Stand them with their back a step or two from a wall or fence, facing open ground")
+            return
+        end
+    end
     for i = 1, want do
         -- side by side across their front, a tile apart
         local off = i - (want + 1) / 2
@@ -2772,6 +2827,8 @@ local function standStart(player, crowd)
                     z:faceLocationF(bx, by)
                     z:setTarget(body)
                     Chase.seat(z, rec, now, bx, by, bz)
+                    -- (the Kite and Wall tests: it must outlast the first blows, or there is nothing to step back from)
+                    if kite ~= nil then z:setHealth(RT.KITE_HEALTH) end
                 end)
             end
         end
@@ -2785,15 +2842,36 @@ local function standStart(player, crowd)
     HN.tryOnce("rt.standFace", function() body:faceLocationF(bx + fx * RT.STAND_DIST, by + fy * RT.STAND_DIST) end)
     st.zLookAt = now
     more.stand = { id = id, name = name, player = player, made = made, start = getTimestampMs(), crowd = crowd, title = title,
-        x = bx, y = by, before = Fight.last }
+        x = bx, y = by, before = Fight.last, kite = kite, seen = Fight.last, hits = 0,
+        steps0 = st.backSteps or 0, side0 = st.backSide or 0, wound0 = st.woundAt }
     RT.say(player, nice .. ": " .. want .. " zombie(s) " .. RT.STAND_DIST .. " tiles in front of " .. name .. "; the answer comes in under " ..
-        (crowd and RT.CROWD_S or RT.STAND_S) .. " s")
+        (kite ~= nil and RT.KITE_S or (crowd and RT.CROWD_S or RT.STAND_S)) .. " s")
     HN.log(title .. ": made " .. want .. " zombie(s) " .. RT.STAND_DIST .. " tiles in front of " .. name .. " and set them after them; nothing is held")
     RT.after(0.25, standStep)
 end
 
 function RT.standTest(player) standStart(player, false) end
 function RT.crowdTest(player) standStart(player, true) end
+
+-- Kite test and Wall test (v0.2.20, combat-plan.md piece 11, stage P2; one press each).
+-- The Stand test's scene: the survivor nearest the player, standing with nothing to
+-- do, you invisible, a bat handed over if they have no weapon, one zombie 5 tiles in
+-- front set after them. The zombie is given RT.KITE_HEALTH health so it outlasts the
+-- first blows. Nothing is held and nobody is told what to do.
+--  * KITE TEST PASS: a blow landed, they stepped back from it at least once and the
+--    step ended, they faced it while stepping (never under RT.KITE_FACING), and it
+--    never wounded them. FAIL: wounded, ran, or turned away while stepping back.
+--  * WALL TEST (stand them with their back a step or two from a wall or fence): NOT
+--    RUN unless straight back is shut. PASS: a blow landed and they either stepped
+--    back to one side or stood with their back to the wall. FAIL: a step straight
+--    back, wounded, or ran.
+--  Every line ends with the numbers: blows, steps, facing, how near it came.
+-- Call rate: on command only; one look every 1/4 s for at most RT.KITE_S s.
+RT.KITE_S = 45
+RT.KITE_HEALTH = 6
+RT.KITE_FACING = 0.5
+function RT.kiteTest(player) standStart(player, false, "kite") end
+function RT.wallTest(player) standStart(player, false, "wall") end
 
 -- Stomp test (v0.2.17, combat-plan.md stage 2; one press). The survivor nearest the
 -- player must stand with nothing to do, and you must be invisible. One zombie is made
@@ -4470,6 +4548,8 @@ HN.alarmTest = function() RT.alarmTest(getSpecificPlayer(0)) end
 HN.pressureTest = function() RT.pressureTest(getSpecificPlayer(0)) end
 HN.backstepTest = function() RT.backstepTest(getSpecificPlayer(0)) end
 HN.stompTest = function() RT.stompTest(getSpecificPlayer(0)) end -- (v0.2.17)
+HN.kiteTest = function() RT.kiteTest(getSpecificPlayer(0)) end -- (v0.2.20)
+HN.wallTest = function() RT.wallTest(getSpecificPlayer(0)) end
 HN.carryList = function() RT.carryList(getSpecificPlayer(0)) end
 -- Goals: HumanNature.drinkTest() makes the nearest survivor Thirsty and watches them
 -- find a drink; HumanNature.goalsTest() runs the goals self-test.
