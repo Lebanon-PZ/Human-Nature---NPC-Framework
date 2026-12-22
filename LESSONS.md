@@ -4513,3 +4513,29 @@ It only works if both sums count the same thing. Here everything is measured "in
 - One function used a `local` that is written further down in the file. Lua reads from top to bottom, so up there it did not exist yet.
 
 **Try it.** Make a survivor very thirsty, put a few zombies by the sink, and read "needs it ... against a cost of ..." in console.txt.
+
+## 174. A note to yourself (v0.2.29)
+
+**What we built.** A "Reload the world" button. It saves, makes the game read every mod file again, and puts you back in the same save. No restart, no main menu.
+
+**The idea: when everything you know is about to be wiped, leave a note outside.** To read new files the game throws away all its Lua: every variable, every function, ours too. Whatever we remember is gone. But a file on disk stays. So the button writes one word, and the main menu looks for it:
+
+```lua
+function Reload.take()
+    local r = getFileReader(Reload.FILE, false)
+    if r == nil then return nil end
+    local word = r:readLine()
+    r:close()
+    if word == nil or word == "" then return nil end
+    Reload.leave("")
+    return string.match(word, "%a+")
+end
+```
+
+**Why it works, and why it is safe.** Look at the order: read the word, wipe it, and only then give it back to be acted on. If we wiped it afterwards and something broke in between, the word would still be there at the next menu, and the game would load, break and load again, forever. Wipe first and it can go wrong once at most.
+
+`"%a+"` means "letters only". `test-game.bat` writes the word too, and Windows adds an invisible line end to it. This leaves that behind.
+
+**What helped.** The game already had everything: when you continue a save that uses other mods, it reads all the files again. It just doesn't do so when the list of mods is the same. We only press a button it already had.
+
+**Try it.** Change `Pressure.DARE` in a file while the game is open, press "Reload the world", and look at the number in the Pressure test.

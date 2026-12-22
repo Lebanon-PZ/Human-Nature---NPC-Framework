@@ -1,6 +1,9 @@
 @echo off
 rem Opens Project Zomboid through Steam, so the launch options saved there are used
-rem (debug mode and ZombieBuddy). Double-click it. "test-game.bat check" only looks.
+rem (debug mode and ZombieBuddy), and goes straight into your last save (Human Nature's
+rem HN_Reload.lua reads the word left below). Double-click it.
+rem   test-game.bat menu    stops at the main menu instead
+rem   test-game.bat check   only looks
 setlocal
 set "VER="
 for /f "tokens=2 delims==" %%v in ('%SystemRoot%\System32\findstr.exe /b /c:"modversion=" "%~dp0Contents\mods\HumanNature\42\mod.info"') do set "VER=%%v"
@@ -17,6 +20,10 @@ if not errorlevel 1 (
 if /i "%~1"=="check" (
     echo Ready: Zomboid is not running.
     exit /b 0
+)
+
+if /i not "%~1"=="menu" (
+    if exist "%USERPROFILE%\Zomboid\Lua\" >"%USERPROFILE%\Zomboid\Lua\HumanNature_reload.txt" echo start
 )
 
 echo Opening Zomboid...

@@ -97,6 +97,7 @@ end
 Win.ROWS = {
     { tab = "Start", head = "Run everything (about a minute), or set up a scene" },
     { "Run all checks", "checkAll", sp = true },
+    { "Reload the world (reads new mod files)", "reload", sp = true },
     { "Spawn a survivor near me", "spawn", sp = true },
     { "Remove all survivors", "removeAll", sp = true },
     { "List survivors (console)", "list", sp = true },
@@ -184,6 +185,7 @@ Win.ROWS = {
 -- What each button does. Runs once per click. Returns the status line, or nil.
 Win.ACTIONS = {
     checkAll = function(win, p) return HN.Checks.start(p) end,
+    reload = function() return HN.Reload.now() end, -- (v0.2.29, HN_Reload.lua)
     spawn = function(win, p) HN.RT.spawnNear(p) end,
     removeAll = function() HN.RT.removeAll() end,
     list = function() HN.RT.list() return "Survivor list is in the console" end,

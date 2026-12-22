@@ -211,7 +211,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 73, "73 buttons (v0.2.26: the Gap test) (" .. rows .. ")")
+H.expect(rows == 74, "74 buttons (v0.2.29: Reload the world) (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -262,7 +262,7 @@ do
         return n, t
     end
     local n1, t1 = shown()
-    H.expect(w.tab == 1 and n1 == 6 and t1 == 1 and w.buttons.checkAll:getIsVisible(), "it opens on the first page: only its 6 buttons show (" .. n1 .. ")")
+    H.expect(w.tab == 1 and n1 == 7 and t1 == 1 and w.buttons.checkAll:getIsVisible(), "it opens on the first page: only its 7 buttons show (" .. n1 .. ")")
     H.expect(w.pageHead.name == Win.ROWS[1].head, "with that page's heading above them")
     click(w.buttons.pickZombie)
     click(w.tabButtons[3])
@@ -499,5 +499,111 @@ HN.debug = false
 menu = {}
 H.fire("OnFillWorldObjectContextMenu", 0, ctx, { sqObj }, false)
 H.expect(#menu == 0, "debug tools off: no menu")
+
+-- Reload the world (v0.2.29, HN_Reload.lua)
+;(function()
+    local file, writes = {}, 0
+    getFileWriter = function(name, create, append)
+        H.expect(create == true and append == false, "(the word replaces what was there)")
+        return H.java("LuaFileWriter", { write = function(_, t) writes = writes + 1; file[name] = t end, close = function() end })
+    end
+    getFileReader = function(name, create)
+        if file[name] == nil then return nil end
+        return H.java("BufferedReader", { readLine = function() if file[name] == "" then return nil end return file[name] end, close = function() end })
+    end
+    local fns = {}
+    Events.OnMainMenuEnter = { Add = function(f) fns.menu = f end }
+    Events.OnFETick = { Add = function(f) fns.tick = f; bump("feAdd") end, Remove = function(f) if fns.tick == f then fns.tick = nil end bump("feRemove") end }
+    local debugOn, cooldown, client = true, false, false
+    isDebugEnabled = function() return debugOn end
+    isQuitCooldown = function() return cooldown end
+    isClient = function() return client end
+    setGameSpeed = function(v) bump("speed", v) end
+    pauseSoundAndMusic = function() bump("hush") end
+    setShowPausedMessage = function(v) bump("paused", v) end
+    getCore = function() return H.java("Core", { quit = function() bump("quit") end, DelayResetLua = function(_, a, b) bump("reset", a, b) end }) end
+    local latest = { "2026-12-15_22-14-28", "Sandbox" }
+    getLatestSave = function() return latest end
+    GameMode = { SANDBOX = "SANDBOX!" }
+    getWorld = function() return H.java("IsoWorld", { setGameMode = function(_, m) bump("mode", m) end, setWorld = function(_, w) bump("world", w) end }) end
+    local info = { activeMods = "the save's mods" }
+    getSaveInfo = function(w) bump("info", w); return info end
+    ActiveMods = { getById = function(id) if id == "default" then return "the default mods" end return H.java("ActiveMods", { copyFrom = function(_, m) bump("mods", id, m) end }) end }
+    ChallengeList = { { gameMode = "The Studio" } }
+    MainScreen = { continueLatestSave = function(m, w) bump("continue", m, w) end }
+    package.loaded["HumanNature/HN_Reload"] = nil
+    require "HumanNature/HN_Reload"
+    local R, F = HN.Reload, "HumanNature_reload.txt"
+    H.expect(fns.menu ~= nil and fns.tick == nil, "it waits for the main menu, and does nothing else")
+
+    -- the button
+    calls = {}
+    local said = Win.ACTIONS.reload(nil, nil)
+    H.expect(said == "Reloading the world" and file[F] == "reload" and called("quit") == 1 and called("hush") == 1 and called("paused") == 1, "Reload: the word is left, and the world is left as Quit does it")
+    calls, file[F] = {}, nil
+    cooldown = true
+    H.expect(string.find(R.now(), "can't be left just now", 1, true) ~= nil and called("quit") == 0 and file[F] == nil, "not while the game won't let you quit")
+    cooldown, client = false, true
+    H.expect(string.find(R.now(), "multiplayer", 1, true) ~= nil and called("quit") == 0, "not in multiplayer")
+    client, debugOn = false, false
+    H.expect(string.find(R.now(), "debug", 1, true) ~= nil and called("quit") == 0 and file[F] == nil, "not without debug mode")
+    debugOn = true
+
+    -- the main menu
+    fns.menu()
+    H.expect(fns.tick == nil, "no word: the main menu is left alone")
+    file[F] = "reload"
+    fns.menu()
+    H.expect(file[F] == "" and fns.tick ~= nil, "a word: wiped at once, before anything is done about it")
+    fns.tick(); fns.tick()
+    H.expect(called("reset") == 0, "the menu is not there yet: wait")
+    MainScreen.instance = { delay = 200 }
+    fns.tick()
+    H.expect(called("reset") == 0, "nor ready: wait")
+    MainScreen.instance.delay = 0
+    calls = {}
+    fns.tick()
+    local n, c = called("reset")
+    H.expect(n == 1 and c[2] == "currentGame" and c[3] == "continueSave" and fns.tick == nil, "ready: the game's own reset of all mod files, for continuing a save")
+    local _, md = called("mode"); local _, wd = called("world"); local _, ms = called("mods")
+    H.expect(md[2] == "SANDBOX!" and wd[2] == "2026-12-15_22-14-28" and ms[2] == "currentGame" and ms[3] == "the save's mods", "for the last save, with that save's own mods")
+    H.expect(called("continue") == 0, "(the game continues it by itself after the reset)")
+    fns.menu()
+    H.expect(fns.tick == nil, "the menu opens again after the reset: no going round in circles")
+    -- an old save without a list of mods
+    info.activeMods = nil
+    file[F], calls = "reload", {}
+    fns.menu(); fns.tick()
+    _, ms = called("mods")
+    H.expect(ms[3] == "the default mods", "a save with no list of its own: the default mods")
+    -- the shortcut (the word comes from a batch file, with a line end)
+    file[F], calls = "start\r", {}
+    fns.menu(); fns.tick()
+    n, c = called("continue")
+    H.expect(n == 1 and c[2] == "Sandbox" and c[3] == "2026-12-15_22-14-28" and called("reset") == 0, "from the shortcut: just Continue, nothing read twice")
+    -- where there is nothing to go back to
+    for _, l in ipairs({ { "x", "Multiplayer" }, { "x", "The Studio" }, {} }) do
+        latest = l
+        file[F], calls = "reload", {}
+        fns.menu(); fns.tick()
+        H.expect(called("reset") == 0 and called("continue") == 0 and fns.tick == nil, "last save " .. tostring(l[2]) .. ": the menu is left to you")
+    end
+    latest = { "w", "Apocalypse" }
+    file[F], calls = "reload", {}
+    fns.menu(); fns.tick()
+    _, md = called("mode")
+    H.expect(md[2] == "Apocalypse" and called("reset") == 1, "another game mode: by its name")
+    -- the menu never gets ready
+    MainScreen.instance = nil
+    file[F], calls = "reload", {}
+    fns.menu()
+    for _ = 1, R.GIVE_UP do if fns.tick then fns.tick() end end
+    H.expect(fns.tick == nil and called("reset") == 0 and H.logged("the main menu was not ready"), "it gives up and says so")
+    debugOn = false
+    file[F] = "start"
+    fns.menu()
+    H.expect(fns.tick == nil and file[F] == "", "without debug mode the word is wiped and nothing happens")
+    H.expect(not HN.disabled["reload.go"] and not HN.disabled["reload.menu"], "nothing failed along the way")
+end)()
 
 H.done()
