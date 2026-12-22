@@ -588,9 +588,18 @@ function Pressure.reasons(body, rec, st, now)
     if st.fetch ~= nil then on(Pressure.WANT_THING, "a thing they want") end
     local _, with = Pressure.company(rec, st, body, now)
     if with > 0 then on(Pressure.WITH * with, "not alone") end
+    for i = 1, #Pressure.more do HN.tryOnce("pressure.more" .. i, Pressure.more[i], body, rec, st, now, on) end
     return n
 end
 Pressure.WANTS = { { need = "thirst", word = "water" }, { need = "hunger", word = "food" }, { need = "fatigue", word = "a place to sleep" } }
+
+-- Reasons that come with later systems (Joe, 2026-12-21: "eventually it's going to be
+-- other things. like pressure from other npcs, or needing shelter, or trying to keep
+-- their base clear of zombies, you know shit people do irl"). Each system adds its own:
+-- fn(body, rec, st, now, on), calling on(zombies, "words for the console") for what is
+-- true now; a minus is a reason not to. One that fails is switched off by itself. Asked
+-- at most every Pressure.NEED_MS, like the rest. The list is in combat-plan.md, piece 11.
+Pressure.more = {}
 
 -- How much they need this fight, in zombies. Weighed at most every Pressure.NEED_MS.
 function Pressure.need(body, rec, st, now)

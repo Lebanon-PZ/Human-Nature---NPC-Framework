@@ -18015,6 +18015,13 @@ local function section79()
     n, forWhat = needs()
     H.expect(near(n, 9) and forWhat == "a thing they want|not alone", "a thing they were going for; two people they trust beside them")
     stt.fetch, Fl.alliesHook = nil, nil
+    -- reasons later systems bring
+    P.more[1] = function(b, r, s, t, on) if b == body and r == rec and s == stt then on(3, "their home") end end
+    P.more[2] = function() error("boom") end
+    P.more[3] = function(b, r, s, t, on) on(-1, "nobody would blame them") end
+    n, forWhat = needs()
+    H.expect(near(n, 7) and forWhat == "their home|nobody would blame them", "a later system's reasons go on the same scale, for or against; one that breaks does not take the others with it")
+    P.more, HN.disabled["pressure.more2"] = {}, nil
     -- weighed now and then, not every second
     stt.prNeed, stt.prNeedAt = 42, now
     H.expect(P.need(body, rec, stt, now + 1999) == 42 and P.need(body, rec, stt, now + 2000) == 5, "weighed again after two seconds")

@@ -317,6 +317,36 @@ How they combine: everything that is **around them** is added up on one side of 
 | | A gap of 6 tiles / nothing left that they know of | twice as fast / 10 a second | In |
 | | The last of a crowd down; a door shut between them; the sun coming up; reloaded | 10 to 20 off | Idea |
 
+#### What people fight for (Joe, Dec 21: "eventually it's going to be other things. like pressure from other npcs, or needing shelter, or trying to keep their base clear of zombies, you know shit people do irl")
+
+All of these go on the same scale as thirst and the ways out (`Pressure.more`: each system adds its own when it is built, for or against). Sizes are guesses, in zombies.
+
+| | What | For or against | Comes with |
+| --- | --- | --- | --- |
+| **Home** | Zombies at their own base; more the more is stored there, and if someone is asleep inside | +3 to +8 | Homes and storage |
+| | Keeping the ground round it clear before there is a crowd: going out to it on purpose, a few at a time, by day, rested and armed. This one is a **goal**, not only a reason: today they only ever fight what is already after them | a goal of its own | Homes; needs a "go and clear" goal |
+| | Leading them away from home instead of fighting at the door | a third choice beside holding and leaving | Homes |
+| | A place that is not worth it any more: too many, too often. They give it up and move | -; ends in moving out | Homes |
+| **Shelter** | Night coming, rain, cold, or hurt and in need of rest, with the only shelter they know behind the zombies | +2 to +5 | Partly now (they know buildings); fully with weather and warmth |
+| **Other people: pushed into it** | Others are fighting and watching: nobody wants to be the one who ran | +1 each, by ambition and temper | Groups |
+| | A leader says hold, or go; how much depends on trust in them | +/- 3 | Groups |
+| | It is their turn: guard duty, a job they agreed to | +2 | Groups |
+| | Their name: they ran last time and people said so; or they are known as the one who doesn't | +/- 1 | Groups, memory of events |
+| | Showing off to someone they like | +1 | Relationships |
+| **Other people: for their sake** | A child, or someone hurt, behind them | +5 and more, by kindness | Groups |
+| | Someone they love, or a friend, is down or cut off | +3 to +8, by trust | Groups |
+| | Buying time for others to get out | +4, and they choose when to go | Groups |
+| | Everyone else has left: why am I still here | -3 | Groups |
+| **Things** | Food for a hungry group, medicine for someone sick, a car, a gun they can see | +1 to +5, by how badly it is wanted | Trading, groups, sickness |
+| | Their own bag, dropped or on the body of a friend | +2 | Memory of things |
+| **Feelings** | It was somebody they knew: they can't, or they feel they have to | +/- 3 | Memory of people |
+| | Payback after losing someone; nothing left to live for | +3; takes the cost off the scale | Grief |
+| | Just not today: worn out, down, had enough | -2 | Mood |
+| **Sense** | Noise now brings more later; the weapon is their last; nobody to bandage them | -1 each | Partly now |
+| | They will only get more if it is left | +1 | Homes |
+
+What has to stay true whatever is added: a reason only counts if they could know it, it is one entry in one place, and pressure can still break anyone.
+
 #### What pressure makes them do
 
 Three bands. The line going up is higher than the line coming back down, so nobody flickers between two of them (Joe's ask).
@@ -531,7 +561,7 @@ v0.2.28 (2026-12-21): **need against cost** instead of a number (`Pressure.need`
 | | Thirst, hunger, tiredness: 1, 2, 5, 10 by level when the zombies stand between them and it; half when it lies the other way; a quarter when they are not after it yet |
 | | Something they were going to pick up 1; each person they trust close by 1.5 |
 
-More need than cost: they stand. Each point of need beyond nerve also moves their lines up 4 in 100, so they hold on longer for what they need. Later, when they are built: home and what is stored there, someone weaker to protect, a friend who is down, a grudge. Also: making distance looks 20 tiles around, so running fast does not lose the fight; the Stand, Crowd, Kite, Wall and Gap tests run on the mod's clock (a pause does not count), find room for all their zombies, and are seen at once. **To test:** Gap test two or three times, Crowd test in open ground; then a thirsty survivor ("needUp") with a few zombies near the sink. The console says "stands their ground ... needs it 15 (water beyond them) against a cost of 10.5".
+More need than cost: they stand. Each point of need beyond nerve also moves their lines up 4 in 100, so they hold on longer for what they need. Later, when they are built: see "What people fight for" below. Also: making distance looks 20 tiles around, so running fast does not lose the fight; the Stand, Crowd, Kite, Wall and Gap tests run on the mod's clock (a pause does not count), find room for all their zombies, and are seen at once. **To test:** Gap test two or three times, Crowd test in open ground; then a thirsty survivor ("needUp") with a few zombies near the sink. The console says "stands their ground ... needs it 15 (water beyond them) against a cost of 10.5".
 
 ## How often things run
 
