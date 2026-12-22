@@ -4628,3 +4628,28 @@ Flee.trustPlayer[rec.id] = had -- whatever they thought of you before
 **The shut door** needed no new looking at the world. The hiding code already writes down "I ran in and shut the door". Pressure just reads that note. When one part of the mod already knows a fact, ask it; don't work it out twice.
 
 **Try it.** Turn Invisible off, stand in front of a survivor, press "Company test" on the Fighting page. Then walk 12 tiles away and press it again.
+
+## 179. Compare it with something real (v0.2.34)
+
+**What we changed.** A winded survivor whose rest is cut short used to try twice and stop. Now they ask what the rest was worth.
+
+**The idea: a ratio needs no made-up limit.** "Two tries" is a number somebody picked. Instead we divide what they got by what they could have got:
+
+```lua
+function Pressure.restShare(rec, st, now)
+    local secs = (now - (st.prRestT or now)) / 1000
+    local quiet = Breath.perSecond(rec, st, nil, now)
+    if secs <= 0 or quiet <= 0 then return 0 end
+    return ((st.breath or 1) - (st.prRestB or 1)) / (quiet * secs)
+end
+```
+
+The top is the breath gained since they set off (`st.prRestB` is what they had then). The bottom is what the same seconds of standing in peace would have given this person. The answer is a share: 1 means as good as a quiet rest, 0.4 means four tenths of one.
+
+**Why it works.** The number adjusts itself. A fit survivor recovers faster, so the bottom is bigger and the same gain counts for less. A crawling zombie gives them a long stand, so the share is high and they keep doing it. Nobody had to write a rule for crawlers.
+
+**Mind the zero.** `if secs <= 0 or quiet <= 0 then return 0 end` is there because dividing by zero gives nonsense. Check the bottom of every division.
+
+**What went wrong.** A test said "five rests in a row" and got four. Each rest cut short adds 15 pressure, and in the test nothing ever took it off again, so the fifth one broke them. In play, pressure falls while they stand ten tiles away. The test had to do the same.
+
+**Try it.** Run the Winded test, let the zombie reach them, and read the console line "that rest was worth N in 100 of a quiet one".

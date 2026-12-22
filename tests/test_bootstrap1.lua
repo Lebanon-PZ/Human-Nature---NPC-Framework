@@ -18560,7 +18560,7 @@ local function section81()
     C.put(rec, C.read(instanceItem("Base.BaseballBat")))
     F.arm(body, rec)
     local now = HN.now()
-    H.expect(P.REST_LV == 2 and P.REST_TO == 10 and P.REST_IN == 3 and P.REST_TRIES == 2 and P.EVENTS.norest == 15, "getting-breath-back numbers match the plan")
+    H.expect(P.REST_LV == 2 and P.REST_TO == 10 and P.REST_IN == 3 and P.REST_WORTH == 0.5 and P.REST_TRIES == nil and P.EVENTS.norest == 15, "getting-breath-back numbers match the plan")
     local function fresh(breath)
         RT.walk[rec.id] = nil
         stt = RT.walkState(rec.id)
@@ -18587,13 +18587,13 @@ local function section81()
     -- a rest cut short
     local p0 = stt.pr or 0
     r, room = P.rest(body, rec, stt, now + 4000, 8.9)
-    H.expect(r == false and room == 10.5 and stt.prRest == "go" and stt.prRestN == 1, "under 3 tiles and no breath back: that rest is over, make room again")
+    H.expect(r == false and room == 10.5 and stt.prRest == "go" and stt.prRestN == 1, "under 3 tiles and the moodle not gone: that rest is over; it gave them a lot (40 to 60 in 4 s), so they make room again")
     H.expect((stt.pr or 0) == p0 + 15 and H.logged(who .. " has to make room again before their breath is back"), "and it costs them: 15 on their pressure")
     P.rest(body, rec, stt, now + 5000, 100)
     H.expect(stt.prRest == "stand", "(room again, resting again)")
     r = P.rest(body, rec, stt, now + 6000, 8.9)
-    H.expect(r == nil and stt.prRest == nil and stt.prRestOff == true and stt.prRestN == 2 and (stt.pr or 0) == p0 + 30, "cut short a second time: they stop trying, and the ordinary choice is theirs again")
-    H.expect(H.logged(who .. " gets no time to rest and stops trying"), "and it says so")
+    H.expect(r == nil and stt.prRest == nil and stt.prRestOff == true and stt.prRestN == 2 and (stt.pr or 0) == p0 + 30, "cut short again, and that one gave them nothing: they stop trying, and the ordinary choice is theirs again")
+    H.expect(H.logged(who .. " gets too little breath back for the trouble %(0 in 100 of a quiet rest%) and stops trying"), "and it says so, with what the rest was worth")
     H.expect(P.rest(body, rec, stt, now + 7000, 100) == nil and stt.prRest == nil, "they do not start again while they are still winded")
     stt.breath, stt.breathLv = 0.8, 0
     H.expect(P.rest(body, rec, stt, now + 8000, 9) == nil and stt.prRestOff == nil and stt.prRestN == nil, "breath back above the first line: all forgotten")
@@ -18608,7 +18608,8 @@ local function section81()
     P.rest(body, rec, stt, now, 9); P.rest(body, rec, stt, now, 100)
     stt.prBand = 1
     H.expect(P.rest(body, rec, stt, now, 25) == true, "pressured too, one 5 tiles off: still resting")
-    H.expect(P.rest(body, rec, stt, now, 16) == false and stt.prRestN == 1, "4 tiles off (inside the line they hold a gap to): that rest is over")
+    stt.breath = 0.45
+    H.expect(P.rest(body, rec, stt, now + 5000, 16) == false and stt.prRestN == 1, "4 tiles off (inside the line they hold a gap to): that rest is over")
     -- broken: no resting, they are leaving
     fresh(0.4)
     stt.prBand = 2
@@ -18620,15 +18621,49 @@ local function section81()
     H.expect(P.rest(body, rec, stt, now, 4) == nil and stt.prBand == 2 and stt.prRest == nil, "the rest cut short is the last straw: it breaks them, and they leave")
     -- the hooks
     fresh(0.6)
-    local realWinded, realTries = P.winded, P.restTries
+    local realWinded, realWorth = P.winded, P.restWorth
     P.winded = function() return true end
     H.expect(P.rest(body, rec, stt, now, 9) == false, "the hook for traits: someone who stops sooner")
     P.winded = realWinded
     fresh(0.4)
-    P.restTries = function() return 1 end
+    local gotShare = nil
+    P.restWorth = function(_, _, share) gotShare = share; return true end
     P.rest(body, rec, stt, now, 9); P.rest(body, rec, stt, now, 100)
-    H.expect(P.rest(body, rec, stt, now, 4) == nil and stt.prRestOff == true, "... and someone who tries once")
-    P.restTries = realTries
+    H.expect(P.rest(body, rec, stt, now + 5000, 4) == false and stt.prRestOff == nil and gotShare == 0, "... and someone stubborn, who tries again whatever the rest gave (here: nothing)")
+    P.restWorth = realWorth
+
+    -- (v0.2.34, Joe: "Weigh it") what a rest was worth: the breath it gave, making room and
+    -- all, against the same seconds standing in peace
+    local quiet = Br.perSecond(rec, stt, nil, now)
+    H.expect(quiet > 0, "(standing in peace gives this survivor " .. HN.round(quiet * 100000) / 1000 .. " in 100 a second)")
+    local function share(b0, b1, secs) return P.restShare(rec, { prRestB = b0, prRestT = now, breath = b1, breathLv = 2 }, now + secs * 1000) end
+    H.expect(math.abs(share(0.4, 0.4 + quiet * 10, 10) - 1) < 1e-9, "ten seconds that gave what ten quiet seconds give: all of it")
+    H.expect(math.abs(share(0.4, 0.4 + quiet * 4, 10) - 0.4) < 1e-9, "a walk there and a short stand, 4 quiet seconds' worth in 10: four tenths")
+    H.expect(share(0.4, 0.39, 10) < 0 and share(0.4, 0.5, 0) == 0, "worse off than when they set off: less than nothing; no time at all: nothing")
+    H.expect(P.restWorth(rec, stt, 0.5) == true and P.restWorth(rec, stt, 0.49) == false, "half of a quiet rest or more is worth doing again")
+    -- a shambler: back on them in eight seconds after a seven-second walk. Not worth it: once
+    fresh(0.4)
+    P.rest(body, rec, stt, now, 9)
+    P.rest(body, rec, stt, now + 7000, 100)
+    stt.breath = 0.4 + quiet * 15 * 0.4
+    H.clear()
+    H.expect(P.rest(body, rec, stt, now + 15000, 8.9) == nil and stt.prRestOff == true and stt.prRestN == 1, "a rest worth four tenths of a quiet one: once, and they stop trying")
+    H.expect(H.logged(who .. " gets too little breath back for the trouble %(40 in 100 of a quiet rest%) and stops trying"), "and it says what it was worth")
+    -- a slow one: half a minute's stand each time. Worth it: as often as it goes on working
+    fresh(0.4)
+    P.rest(body, rec, stt, now, 9)
+    local t, b = now, 0.4
+    local again = 0
+    for i = 1, 5 do
+        P.rest(body, rec, stt, t + 7000, 100)
+        t = t + 37000
+        b = b + quiet * 37 * 0.8
+        stt.breath = b
+        stt.pr, stt.prBand = 0, 0 -- (half a minute ten tiles off: what the last one put on them has come off)
+        if P.rest(body, rec, stt, t, 8.9) == false then again = again + 1 end
+    end
+    H.expect(again == 5 and stt.prRestN == 5 and stt.prRestOff == nil, "a rest worth eight tenths: five times running they make room again (no count stops them)")
+    H.expect(H.logged(who .. " has to make room again before their breath is back %(that rest was worth 80 in 100 of a quiet one%)"), "and it says what each was worth")
 
     -- inside the choice: it comes before the bands, and the fight is told how far
     local function zombieAt(dy)

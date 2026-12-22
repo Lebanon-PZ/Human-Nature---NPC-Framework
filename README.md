@@ -1,4 +1,4 @@
-# Human Nature (v0.2.33)
+# Human Nature (v0.2.34)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -41,11 +41,11 @@ Testing faster (v0.2.29, debug mode): "Reload the world" on the test window's fi
 
 How they get away (v0.2.31): a creep only while no zombie has noticed them; an ordinary walk once one is coming; one pace faster when 3 s of that has not opened the gap; a run inside 4.5 tiles; a sprint only inside 2. Making room in a fight, they finish making it. They turn twice as fast. The Gap test now says how they went and fails on a creep. In game (Dec 21): Gap test PASS, walked the whole way, no creep, no sprint.
 
-Getting their breath back (v0.2.32): an armed survivor who is badly out of breath (the game's High Exertion) stops fighting, gets 10 tiles from the nearest zombie after them, turns and stands to rest until the breath moodle is gone. A zombie within 3 tiles before that ends the rest and adds to their pressure; after two such rests they stop trying. One press: "Winded test" (Fighting page). Not verified in game yet.
+Getting their breath back (v0.2.32): an armed survivor who is badly out of breath (the game's High Exertion) stops fighting, gets 10 tiles from the nearest zombie after them, turns and stands to rest until the breath moodle is gone. A zombie within 3 tiles before that ends the rest and adds to their pressure; then they weigh it (v0.2.34): if that rest, making room and all, gave at least half the breath the same time standing in peace would have, they make room again, as often as that goes on working; if not, they stop trying. One press: "Winded test" (Fighting page). In game (Dec 21, v0.2.33): Winded test PASS; the weighing of v0.2.34 not yet.
 
-Company and doors (v0.2.33): behind a door they shut (or indoors with the outside doors shut) nothing weighs on a survivor and their pressure comes off at its fastest, unless a zombie is within 3 tiles. One press: "Company test" (Fighting page; Invisible off, stand in front of them within 10 tiles) works out how fast their pressure builds alone and beside you, and makes no zombies. Not verified in game yet.
+Company and doors (v0.2.33): behind a door they shut (or indoors with the outside doors shut) nothing weighs on a survivor and their pressure comes off at its fastest, unless a zombie is within 3 tiles. One press: "Company test" (Fighting page; Invisible off, stand in front of them within 10 tiles) works out how fast their pressure builds alone and beside you, and makes no zombies. In game (Dec 21): Company test PASS, 4.7 s alone and 6.3 s beside you.
 
-Loaded line: `[HumanNature] loaded v0.2.33`.
+Loaded line: `[HumanNature] loaded v0.2.34`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

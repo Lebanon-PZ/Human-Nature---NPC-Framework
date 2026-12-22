@@ -130,6 +130,7 @@ local Carry = require "HumanNature/HN_Carry"
 local Flee = require "HumanNature/HN_Flee"
 local Fight = require "HumanNature/HN_Fight"
 local Traits = require "HumanNature/HN_Traits"
+local Breath = require "HumanNature/HN_Breath"
 
 local Pressure = {}
 HN.Pressure = Pressure
@@ -208,7 +209,7 @@ Pressure.GAP_IN = 4.5      -- a gap once made is held until one after them is th
 Pressure.REST_LV = 2       -- this out of breath (the game's High Exertion: a player's blows are down to a fifth) ...
 Pressure.REST_TO = 10      -- ... they get this far from the nearest one after them, and stand
 Pressure.REST_IN = 3       -- one this near before their breath is back: that rest is over
-Pressure.REST_TRIES = 2    -- rests cut short before they stop trying (and fight on, or break)
+Pressure.REST_WORTH = 0.5  -- (v0.2.34) a rest cut short was worth it if, making room and all, it gave this share of what standing in peace would have
 Pressure.RISE = 6          -- a second, for each zombie over
 Pressure.FALL = 4          -- a second
 Pressure.GAP = 6           -- the nearest one they know of this far off: it falls faster
@@ -679,7 +680,7 @@ function Pressure.reset(st)
     st.pr, st.prAt, st.prBand, st.prBandAt, st.prBroke = 0, nil, 0, nil, nil
     st.prW, st.prC, st.prK, st.prRate, st.prAfter, st.prKnown = nil, nil, nil, nil, nil, nil
     st.prWhy, st.prDark, st.prGap, st.gapping, st.loudAt = nil, nil, nil, nil, nil
-    st.prRest, st.prRestN, st.prRestOff = nil, nil, nil
+    st.prRest, st.prRestN, st.prRestOff, st.prRestB, st.prRestT = nil, nil, nil, nil, nil
     st.prPeak, st.prPeakBroke = nil, nil
     st.prNeed, st.prNeedAt, st.prStake, st.prFor, st.prWays, st.prCost = nil, nil, nil, nil, nil, nil
 end
@@ -815,17 +816,32 @@ end
 -- is back above the first line (no moodle), not sooner, so there is no turn, three
 -- steps, one swing, winded again. One after them within Pressure.REST_IN tiles before
 -- that (Pressure.GAP_IN when they are also making distance): that rest did nothing.
--- It puts "norest" on their pressure and they make room again; after
--- Pressure.restTries of those they stop trying, and the ordinary choice is theirs
--- again: fight on winded or, more likely by then, break and leave.
+-- It puts "norest" on their pressure, and they weigh it (v0.2.34, Joe: "Weigh it";
+-- v0.2.32 counted to two and stopped): how much breath did that rest give them, making
+-- room and all, against what the same seconds standing in peace would have given
+-- (their own recovery, Breath.perSecond)? Pressure.REST_WORTH of it or more (a slow
+-- one, a crawler, plenty of room): it is working, they make room again, as often as it
+-- goes on working. Less (a shambler is back on them in eight seconds, and the walk
+-- there cost breath too): they stop trying, and the ordinary choice is theirs again:
+-- fight on winded if they need this fight, or leave and rest where nothing follows.
 -- Returns true (stand and rest), false and how far to get (make room), or nil (not
 -- resting: the ordinary choice). Plain compares; asked inside Pressure.judge, so once a
 -- second and only armed with a zombie after them.
 -- The three hooks for traits: when they are winded enough, when they have rested
--- enough, and how often they try.
+-- enough, and whether a rest that gave this share of a quiet one is worth another.
 function Pressure.winded(rec, st) return (st.breathLv or 0) >= Pressure.REST_LV end
 function Pressure.rested(rec, st) return (st.breathLv or 0) < 1 end
-function Pressure.restTries(rec, st) return Pressure.REST_TRIES end
+function Pressure.restWorth(rec, st, share) return share >= Pressure.REST_WORTH end
+
+-- What the rest just cut short gave them, as a share of what the same time standing in
+-- peace would have: from when they set off to make room (st.prRestB, st.prRestT) to
+-- now. 0 or less: they are worse off than when they started. Plain math.
+function Pressure.restShare(rec, st, now)
+    local secs = (now - (st.prRestT or now)) / 1000
+    local quiet = Breath.perSecond(rec, st, nil, now)
+    if secs <= 0 or quiet <= 0 then return 0 end
+    return ((st.breath or 1) - (st.prRestB or 1)) / (quiet * secs)
+end
 
 local function restSay(rec, text)
     if not Pressure.quiet then HN.log(Store.fullName(rec) .. text) end
@@ -834,7 +850,7 @@ end
 function Pressure.rest(body, rec, st, now, aft2)
     if Pressure.rested(rec, st) then
         if st.prRest ~= nil then restSay(rec, " has their breath back and is ready to fight") end
-        st.prRest, st.prRestN, st.prRestOff = nil, nil, nil
+        st.prRest, st.prRestN, st.prRestOff, st.prRestB, st.prRestT = nil, nil, nil, nil, nil
         return nil
     end
     if (st.prBand or 0) == 2 or st.prBroke then -- it broke them: they are leaving for good
@@ -844,7 +860,7 @@ function Pressure.rest(body, rec, st, now, aft2)
     if st.prRestOff then return nil end
     if st.prRest == nil then
         if not Pressure.winded(rec, st) then return nil end
-        st.prRest = "go"
+        st.prRest, st.prRestB, st.prRestT = "go", st.breath or 1, now
         restSay(rec, " is too out of breath to fight and backs off to get it back")
     end
     if st.prRest == "stand" then
@@ -858,13 +874,16 @@ function Pressure.rest(body, rec, st, now, aft2)
             st.prRest = nil
             return nil
         end
-        if st.prRestN >= Pressure.restTries(rec, st) then
+        local share = Pressure.restShare(rec, st, now)
+        local pct = HN.round(share * 100)
+        if pct < 0 then pct = 0 end
+        if not Pressure.restWorth(rec, st, share) then
             st.prRest, st.prRestOff = nil, true
-            restSay(rec, " gets no time to rest and stops trying")
+            restSay(rec, " gets too little breath back for the trouble (" .. pct .. " in 100 of a quiet rest) and stops trying")
             return nil
         end
-        st.prRest = "go"
-        restSay(rec, " has to make room again before their breath is back")
+        st.prRest, st.prRestB, st.prRestT = "go", st.breath or 1, now
+        restSay(rec, " has to make room again before their breath is back (that rest was worth " .. pct .. " in 100 of a quiet one)")
     end
     if aft2 >= Pressure.REST_TO * Pressure.REST_TO then
         st.prRest = "stand"
