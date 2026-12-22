@@ -20,7 +20,7 @@ Built, not verified in game yet:
 - **The right corpse gets up** (v0.2.13): when two survivors die side by side, each corpse is matched to its own death. "Turn test".
 - **Walking backwards** (v0.2.15, v0.2.16): a proof only. The player's backwards aiming walk and weapon-up stance on a survivor's body, for the fighting walk to come. Nothing in play uses them. In game the stance played every time, and the walk covered the ground at about 1.2 tiles a second, but in two walks out of three the survivor turned round or side-on. v0.2.16 holds their facing a different way; that is the part still to check. "Backstep test".
 
-Not built yet: stamping on a floored zombie, the fighting walk, pressure deciding when they back off or give up, people against people, guns.
+Not built yet: stamping on a floored zombie, the fighting walk, pressure deciding when they back off or give up, sizing up stronger zombies (runners, tough ones, other mods' zombies), people against people, guns.
 
 Call rates for all of this are in `combat-plan.md` under "How often things run". Nothing runs per frame except a swing or bite in the air (one variable read a frame for the second it lasts).
 

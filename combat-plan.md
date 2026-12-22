@@ -327,6 +327,52 @@ This piece takes the place of two things left over from stage 8: "stepping back 
 
 The number was built (v0.2.14) on the "planned" answers to 2 and 5, since nothing a survivor does reads it yet; all six stay yours to change, and changing any is a number or a line, not a rebuild.
 
+### 12. Stronger zombies: runners, tough ones, other mods' zombies (Joe, Dec 21; planned, nothing built)
+
+Joe: "somewhere in the combat phase, we need to add something to have the npc's better handle stronger zombies, either sprinters, tough sprinters, or modded zombies".
+
+**In very simple words.** Today every zombie is the same to a survivor, except that a runner weighs half as much again in pressure. The plan: a survivor sizes up each zombie from what they can see and what the fight teaches them, and deals with it differently. Nobody is told anything by the world's settings or by another mod's code. They watch, they get hurt, they remember. That is also what makes it work with a zombie mod we have never heard of.
+
+**Sizing one up.** Each zombie a survivor knows of gets a threat number of that survivor's own; 1 is an ordinary shambler.
+
+| What | How they come to know it |
+| --- | --- |
+| **Fast** | Its real pace, measured from where it was and where it is while it is after someone (the chase list already holds both). It does not matter what made it fast |
+| **Tough** | Learned in the fight: every blow of theirs it took and stayed up. It cannot be seen by looking |
+| **Strong** | Learned the hard way: a hit that cuts deep or puts them on the floor, a shove that does not move it |
+| **A crawler** | Seen. Counts less, as now |
+| **"That kind"** | What it looks like (how it is dressed). One that proved fast, tough or strong is remembered by its look, so the next one dressed the same starts with that weight. This is what catches a mod's special zombies |
+
+**What they do about it.**
+
+- **A fast one:** they do not turn their back and walk off in the open, because it catches them. They put something between (a door shut behind them, a fence, a window: the flee code already weighs ways out and shuts doors), or stand with their back covered and fight it. A shove comes first, to put it on the floor, and it is hit or stamped on there. Once they know runners are about they keep a wider berth and go quieter.
+- **A tough one:** knock it down first and hit it on the floor. Blows are counted: so many with no kill, and they stop spending breath on it and leave. They do not pick that fight if it can be walked round.
+- **A strong one:** a shut door holds for less, so they do not hole up behind one; they keep going. A long weapon is worth more against it.
+- **A mixed crowd:** the fast one is dealt with first, it arrives first.
+- **Pressure:** a zombie's weight is times its threat. That takes the place of today's fixed "a sprinter counts half as much again".
+
+**What they know of the world** is each person's own. The first runner they see teaches them that some of them run, and they are careful from then on. Telling each other belongs to Interaction, later.
+
+**To read in the game before any of it is built** (not read yet): a runner's real speed against a person walking, running and sprinting; how the world's Speed, Strength and Toughness settings land on one zombie and what can be read off it; how strength changes doors, windows and fences; what the zombie mods Joe plays with actually change.
+
+**Stages for this piece.** It leans on the stomp (stage 2) and on pressure making the choice (P3), so it comes after both.
+
+| # | Stage | You will see | One-press test |
+| --- | --- | --- | --- |
+| Z1 | **Sizing them up** | Nothing in play. "Show them" and the console say what a survivor makes of each zombie near them, and why | "Size-up test": a shambler, a runner and a tough one are made in front of a survivor and each takes a blow; PASS when the three come out different, and for the right reasons |
+| Z2 | **It counts in pressure** | The same crowd breaks them sooner when runners are in it | The Pressure test's sums, with a runner and a tough one added |
+| Z3 | **A fast one** | They do not walk away from a runner in the open: a door, a fence, or their back to a wall and a shove first | "Runner test": one runner; PASS when it never bit them from behind |
+| Z4 | **A tough one** | They floor it and hit it there; they give it up after so many blows | "Tough test": one zombie with several times the health; PASS when they left it and were not bitten, or killed it on the floor |
+| Z5 | **Remembered by its look** | The second one dressed like the first is treated as dangerous at once | "Kind test": two zombies in the same odd clothes, one after the other |
+
+**Joe's calls for this piece (not settled).**
+
+1. **Only what they have seen, or may they read it off the game** (the game does know which zombie is a sprinter)? Planned: only what they have seen, with pace measured; it is the sight rule, and it is what covers other mods.
+2. **Do people who have lived for months already know this world's zombies?** Planned: yes, a survivor made with months behind them starts out knowing what is common here; a fresh one learns.
+3. **Remembering a kind by how it is dressed:** wanted? Planned: yes.
+4. **Where it goes in the order.** Planned: after the stomp and after pressure makes the choice, before people against people.
+5. **Which zombie mods should it be tried against first?**
+
 ## Stages
 
 One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).
@@ -341,6 +387,7 @@ One commit each, one test button each. Every stage touches the game (animations,
 | 6 | **Bandaging** | A wounded survivor bandages the wound with what they carry | "Bandage test": a wound and a bandage; PASS when the wound is bandaged and the bandage is used up |
 | 7 | **A weapon in hand** | Survivors pick up a bat, an axe or a pan they have seen, and swing it with the weapon's own reach, damage and wear | "Weapon test": a weapon in sight and one zombie; PASS when they take it, and the health lost matches the game's sum |
 | 8 | **Fight or run, and loud noise** | They stand against one or two when armed, back off from more, shove and leave with empty hands; they get away from alarms and close gunfire | "Stand test" (1 zombie: fights), "Crowd test" (5: leaves), "Alarm test" |
+| 8b | **Stronger zombies** (piece 12, Joe's ask of Dec 21; where it sits is his call) | They size up runners, tough ones and other mods' zombies from what they see and what the fight teaches them, and deal with each differently | The five tests in piece 12 |
 | 9 | **People against people** | Hit one and they fight back or run; their hits wound you as a player's would; the pinned contest; a rare hostile one attacks first | "Self-defence test" and "Hostile test": PASS on the choice and its reason |
 | 10 | **Guns** | Survivors who find a gun and ammo aim, shoot and reload by the game's rules | "Shot test" |
 | 11 | **What fighting does to them, and wrap-up** | Hurt arms weaken swings; the module's self-test in "Run all checks"; the docs brought up to date | "Combat self-test" |
@@ -400,6 +447,7 @@ v0.2.16 (2026-12-21): the backwards walk holds their facing. While `Body.setBack
 | Which band they are in (built v0.2.14; nothing acts on it yet) | looked at when pressure is worked out (once a second), and at the moment a thing happens | lines with a gap between up and down, and a band is kept at least 1.5 s |
 | A step back (planned) | decided in the 4-a-second fight pass they already have, only with a zombie within 3 tiles: 2 position reads and a compare. Each new step (at most about one a second) checks up to 3 ways back, 2 squares each, a few game calls a square | a zombie covers its reach in under half a second |
 | Walking backwards itself (planned; the switches built v0.2.15 and v0.2.16) | no Lua while they walk: the game's path walker, one animation rule, and two engine calls when it is switched on or off | |
+| Sizing up a zombie (piece 12, planned) | pace: inside the once-a-second look for zombies near, two subtractions for each zombie already in the list. What the fight teaches: at the moment of a blow or a hit. Its look: one table read when a zombie first becomes known | nothing new on a timer |
 | With no zombie within reach of any survivor | nothing new at all | |
 
 Timers are game time (the mod's clock), never counted frames.
@@ -428,7 +476,7 @@ Timers are game time (the mod's clock), never counted frames.
 | 9 | Loud noise (brain review gap 7) | Built with fight-or-run (stage 8) |
 | 10 | The order of stages | Shove, stomp, pockets and bags, bites, turning, bandaging, melee weapons, fight-or-run, people, guns |
 
-Still to settle when their stage comes, not before: how much a survivor can carry and what they bother to pick up (stage 3); which treatments they know (stage 6); how rare "1 in 10" really comes out from the personality numbers, and whether the world gets a setting for it (stage 9); everything about guns (stage 10); the six calls at the end of piece 11 (pressure and the fighting walk).
+Still to settle when their stage comes, not before: how much a survivor can carry and what they bother to pick up (stage 3); which treatments they know (stage 6); how rare "1 in 10" really comes out from the personality numbers, and whether the world gets a setting for it (stage 9); everything about guns (stage 10); the six calls at the end of piece 11 (pressure and the fighting walk); the five at the end of piece 12 (stronger zombies).
 
 ## Handover: for whoever builds this
 
