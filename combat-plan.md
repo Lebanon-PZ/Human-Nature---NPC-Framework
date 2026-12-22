@@ -416,7 +416,7 @@ This piece takes the place of two things left over from stage 8: "stepping back 
 | The FAIL: he turned round 5.7 tiles off | on the way his pressure eased under his line, and "eased off" ended the making of room | once they have set off to make room they finish making it (8 tiles), unless nothing is after them any more |
 | Slow to turn | a body turned at the game's rate for a walking character, 1 | 2, the game's own rate for a player walked along a route at a run: an about-turn in about half a second. `Body.turnRate` is the hook for traits |
 
-The Gap test now says how they went ("walked in 9 looks, ran in 6, sprinted in 0") and a creep on the way is a FAIL. Not looked at: how they should deal with runners beyond "the run is not working, sprint" (piece 12, Joe's calls there).
+The Gap test now says how they went ("walked in 9 looks, ran in 6, sprinted in 0") and a creep on the way is a FAIL. **In game, Dec 21 (Joe: "passed. lets move on"):** GAP TEST PASS at v0.2.31, walked in 6 looks, ran in 0, sprinted in 0, turned to face them 7.3 tiles off after 6 s. Stage P3 is tested; P4 is next. Not looked at: how they should deal with runners beyond "the run is not working, sprint" (piece 12, Joe's calls there).
 
 #### Joe's calls for this piece (not settled)
 

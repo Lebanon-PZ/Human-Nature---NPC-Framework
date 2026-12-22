@@ -39,7 +39,7 @@ Call rates for all of this are in `combat-plan.md` under "How often things run".
 
 Testing faster (v0.2.29, debug mode): "Reload the world" on the test window's first page saves, has the game read all mod files again and goes back into the same save, without closing the game. `test-game.bat` opens the game and goes straight into the last save (from v0.2.30, not verified in game yet; `test-game.bat menu` stops at the main menu). How it works is at the top of `HN_Reload.lua`. ZombieBuddy's Java mods still need a restart.
 
-How they get away (v0.2.31): a creep only while no zombie has noticed them; an ordinary walk once one is coming; one pace faster when 3 s of that has not opened the gap; a run inside 4.5 tiles; a sprint only inside 2. Making room in a fight, they finish making it. They turn twice as fast. The Gap test now says how they went and fails on a creep. Not verified in game yet.
+How they get away (v0.2.31): a creep only while no zombie has noticed them; an ordinary walk once one is coming; one pace faster when 3 s of that has not opened the gap; a run inside 4.5 tiles; a sprint only inside 2. Making room in a fight, they finish making it. They turn twice as fast. The Gap test now says how they went and fails on a creep. In game (Dec 21): Gap test PASS, walked the whole way, no creep, no sprint.
 
 Loaded line: `[HumanNature] loaded v0.2.31`.
 
