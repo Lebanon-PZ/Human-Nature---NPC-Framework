@@ -1,0 +1,24 @@
+@echo off
+rem Opens Project Zomboid through Steam, so the launch options saved there are used
+rem (debug mode and ZombieBuddy). Double-click it. "test-game.bat check" only looks.
+setlocal
+set "VER="
+for /f "tokens=2 delims==" %%v in ('findstr /b /c:"modversion=" "%~dp0Contents\mods\HumanNature\42\mod.info"') do set "VER=%%v"
+echo Human Nature v%VER%
+
+tasklist /fi "imagename eq ProjectZomboid64.exe" /nh 2>nul | find /i "ProjectZomboid64.exe" >nul
+if not errorlevel 1 (
+    echo.
+    echo Zomboid is already open. Close it first, or it keeps running the old version.
+    if /i not "%~1"=="check" pause
+    exit /b 1
+)
+
+if /i "%~1"=="check" (
+    echo Ready: Zomboid is not running.
+    exit /b 0
+)
+
+echo Opening Zomboid...
+start "" "steam://rungameid/108600"
+exit /b 0
