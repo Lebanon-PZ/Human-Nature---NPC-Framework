@@ -16056,7 +16056,37 @@ local function section74()
     seconds(RT.BSTEP_S + 1)
     H.expect(rec.goalX == nil and sb.vars.HNBack == "" and sb.aiming == false, "out of time: the walk is called off and the backwards walk switched off")
     seconds(RT.BSTEP_AIM_S + 0.5)
-    H.expect(H.logged("BACKSTEP TEST FAIL: " .. who .. " covered only 0 of 3 tiles in 12 s"), "FAIL: they did not cover the ground")
+    H.expect(H.logged("BACKSTEP TEST FAIL: " .. who .. " covered only 0 of 3 tiles in 12 s and never got there"), "FAIL: they did not cover the ground")
+    -- (v0.2.18) the walk calls it arrived a tile short of the middle of the goal's tile: 1.9 tiles is a good walk
+    home()
+    H.clear()
+    RT.backstepTest(H.player)
+    sb.backFlag = true
+    sb.y = 10919.5; seconds(0.5)
+    sb.vars.HNBackPlayed = true
+    sb.y = 10918.6
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    seconds(0.5)
+    sb.vars.HNAimPlayed = true
+    seconds(RT.BSTEP_AIM_S + 0.5)
+    H.expect(H.logged("BACKSTEP TEST PASS: " .. who .. " walked 1.9 tiles backwards"), "arrived after 1.9 tiles, never turned: a PASS (v0.2.17 called this a FAIL by the tile count alone)")
+    -- ... but one that is called arrived after hardly moving is not
+    home()
+    H.clear()
+    RT.backstepTest(H.player)
+    sb.y = 10919.6
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    seconds(0.5)
+    seconds(RT.BSTEP_AIM_S + 0.5)
+    H.expect(H.logged("BACKSTEP TEST FAIL: " .. who .. " covered only 0.9 of 3 tiles in %d+ s %("), "under 1.2 tiles is still a FAIL, without \"never got there\"")
+    -- ... and time running out part of the way is a FAIL however far they got
+    home()
+    H.clear()
+    RT.backstepTest(H.player)
+    sb.y = 10918.5
+    seconds(RT.BSTEP_S + 1)
+    seconds(RT.BSTEP_AIM_S + 0.5)
+    H.expect(H.logged("BACKSTEP TEST FAIL: " .. who .. " covered only 2 of 3 tiles in 12 s and never got there"), "two tiles and then stuck until time ran out: a FAIL")
     -- a zombie cuts in: not run, and the switch is off
     home()
     H.clear()
@@ -16479,6 +16509,30 @@ local function section75()
     F.forgetShoes(rec.id)
     fresh()
 
+    -- (v0.2.18) hearing a zombie while in a fight: the fight owns them
+    local Sd = HN.Sound
+    local walked = 0
+    local realAway = Sd.walkAway
+    Sd.walkAway = function() walked = walked + 1 end
+    local function hear() return Sd.react(body, rec, stt, HN.now(), Sd.WHAT_ZOMBIE, 2, 11040, 11022, 0, sb.x, sb.y, 0, nil, 0, false, 11040.5, 11022.5, nil) end
+    local said = hear()
+    H.expect(said == " and walks away from it" and walked == 1 and stt.hAway == true, "(someone standing about who hears a zombie two tiles off walks away from it, as ever)")
+    fresh()
+    stt.finishing, stt.finishUntil = true, HN.now() + 1000
+    rec.goalX, rec.goalY, rec.goalZ = 11040, 11022, 0
+    sb.fwd = { 1, 0 }
+    said = hear()
+    H.expect(said == "" and walked == 1 and stt.hAway == nil and rec.goalY == 11022 and sb.fwd[1] == 1,
+        "on their way to finish one on the floor: hearing it does not walk them off, stop them or turn them")
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    said = hear()
+    H.expect(said == "" and sb.fwd[1] == 1, "standing over it: they do not turn from it either")
+    fresh()
+    stt.stand = true
+    said = hear()
+    H.expect(walked == 1 and stt.hAway == nil and said == " and turns toward it" and stt.hzX == 11040, "standing their ground: they do not walk off, but turn to it and note where it sounded")
+    fresh()
+    Sd.walkAway = realAway
     -- the one-press Stomp test (their own fight check runs again: nobody tells them anything)
     F.react, Fl.update, F.bitten = react, realUpdate, realBitten
     sb.visuals = { visual(true, "Base.Shoes_Black") }

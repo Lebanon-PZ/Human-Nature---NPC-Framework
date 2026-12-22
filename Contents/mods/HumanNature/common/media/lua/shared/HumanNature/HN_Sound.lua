@@ -771,6 +771,13 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
         Walk.go(body, rec, st, sq:getX(), sq:getY(), z, nil, nil, "away from a loud noise")
         return " and gets away from it: " .. loudWord .. " brings zombies"
     end
+    -- (v0.2.18) At a zombie on the floor (HN_Fight, finishing it off): the fight owns them,
+    -- as sight owns one who is running. In Joe's first Stomp test (v0.2.17) she had
+    -- started toward the floored zombie, heard it groan two tiles off, and walked away
+    -- from the sound; it got up. A zombie heard is no news to someone standing over one:
+    -- they do not step away, stop, or turn from what they are doing. (An alarm or
+    -- gunfire, above, still gets them out.) One compare for everyone else.
+    if st.finishing then return "" end
     -- a sound that would stop them, heard again while they wait: still not quiet
     local wary = Sound.wary(body, rec, st, what)
     if st.hWaitAt ~= nil and felt <= wary then st.hCloseAt = now end
@@ -811,6 +818,10 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
         elseif felt <= nerve then
             still = true -- close, but behind something: keep still
         end
+        -- (v0.2.18) standing their ground (HN_Fight): they have chosen to face what is
+        -- coming, so hearing it does not walk them off. Where it sounded is still noted
+        -- above, and they still turn to it below.
+        if go and st.stand then go = false end
         if go then
             st.hCloseAt = now
             if st.smash ~= nil then

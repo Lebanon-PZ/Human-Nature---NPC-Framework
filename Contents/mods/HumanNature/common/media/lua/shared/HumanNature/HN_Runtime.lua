@@ -2983,7 +2983,10 @@ end
 RT.BSTEP_DIST = 3
 RT.BSTEP_S = 12
 RT.BSTEP_AIM_S = 1.5
-RT.BSTEP_MIN = 2          -- tiles: less than this is "did not cover the ground"
+RT.BSTEP_MIN = 1.2        -- tiles: less than this is "did not cover the ground". (v0.2.18: was 2. Our walk
+                          -- calls it arrived within a tile of the middle of the goal's tile, and since v0.2.16
+                          -- the test stops them there, so a good walk covers 1.3 to 2.7 tiles. In Joe's
+                          -- v0.2.17 run a clean walk of 1.9 was called a FAIL by this number alone.)
 RT.BSTEP_FACING = 0.5     -- facing still within 60 degrees of where they faced at the start
 
 local function bstepFacing(body)
@@ -3044,6 +3047,7 @@ local function bstepStep()
         -- it arrived a little short of the spot and the game walks the last of it; with
         -- the backwards walk switched off they would turn round for that last step).
         c.moved, c.walkT = moved, t
+        c.arrived = rec.goalX == nil -- (the walk ended by itself; not: time ran out)
         rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
         HN.tryOnce("rt.bstepHalt", function()
             body:getPathFindBehavior2():cancel()
@@ -3065,8 +3069,9 @@ local function bstepStep()
         c.flag .. " of " .. c.looks .. " looks; the move played: " .. tostring(c.played == true) .. ")"
     local tiles = HN.round(c.moved * 10) / 10
     local walk
-    if c.moved < RT.BSTEP_MIN then
-        walk = "BACKSTEP TEST FAIL: " .. c.name .. " covered only " .. tiles .. " of " .. RT.BSTEP_DIST .. " tiles in " .. HN.round(c.walkT) .. " s " .. detail
+    if not c.arrived or c.moved < RT.BSTEP_MIN then
+        walk = "BACKSTEP TEST FAIL: " .. c.name .. " covered only " .. tiles .. " of " .. RT.BSTEP_DIST .. " tiles in " .. HN.round(c.walkT) .. " s" ..
+            (c.arrived and "" or " and never got there") .. " " .. detail
     elseif c.worst == nil or c.worst < RT.BSTEP_FACING then
         local how = "turned round to face the way they were going"
         if c.worst ~= nil and c.worst >= 0 then how = "turned side-on" end

@@ -4237,3 +4237,25 @@ The loop never asks "is this a stomp?". It only reads `onVar`, `hitVar`, `hitMs`
 Checking my own tests also found three places where I could break the code and no test noticed. One was real: the rule "not with another one close" was only tested on an unarmed person, who refuses for a different reason anyway. Each got a test.
 
 **Try it.** Turn Invisible on. K, Fighting page, "Stomp test", next to a survivor facing open ground. A zombie appears two tiles in front and falls over. Watch whether they walk to it and stamp, and read the line: how many stomps, how many on the head, and what shoes it found on them.
+
+## 162. Two reflexes, one body (v0.2.18)
+
+**What happened.** Your Stomp test passed once and failed once. The pass was clean: three stomps, two on the head, and the health lost matched the game's own sum to three decimals. In the fail she set off to finish the zombie, and then this came up in the console: "hears a zombie, about 2 tiles away and walks away from it". She walked off. The zombie got up.
+
+**The idea: reflexes need a pecking order.** A survivor has several small rules that can each give a walk order: run from what you see, step away from what you hear, go and finish what is on the floor. Each is right on its own. The trouble comes when two fire in the same second, and the last one to speak wins. The hearing rule already knew to stay out of the way of one other rule:
+
+```lua
+if st.fleeing then return "" end -- running from zombies they can see: sight owns them
+```
+
+It now has the same line for the new one:
+
+```lua
+if st.finishing then return "" end
+```
+
+`st.finishing` is a flag the fight code sets while they are at a floored zombie. One compare, and the hearing rule steps aside. Whenever you add something that gives orders, ask what else gives orders and who should win.
+
+**A wrong ruler.** The Backstep test called one perfect walk a FAIL: she covered 1.9 tiles and the test wanted 2. Nothing was wrong with her. Two builds ago I had changed the test to stop her on arriving, and "arrived" means within a tile of the spot, so a good walk can be as short as 1.3 tiles. I changed how far she walks and forgot the number that judges it. The test now asks the honest question: did the walk end by arriving, and did she cover real ground. When you change what something does, look for every number that was measured against the old behaviour.
+
+**Try it.** Turn Invisible on, press "Stomp test" three or four times beside a survivor. If the zombie groans while she walks to it, she should keep going.
