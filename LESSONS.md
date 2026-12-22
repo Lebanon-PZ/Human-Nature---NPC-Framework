@@ -4555,3 +4555,26 @@ if st.gapping then d2 = HN.dist2(x, y, zom:getX(), zom:getY()) end
 **What went wrong.** The same mistake twice, in different clothes. The shortcut left its note in a folder where mods used to keep files. In this version of the game every mod has its own folder, so nobody ever read it. The game had said so in console.txt, in a line that began with "use ... instead". When the game bothers to tell you something is old, look it up.
 
 **Try it.** Run the Gap test and watch "nearest now". It should be over 6 when they turn.
+
+## 176. The slowest thing that works (v0.2.31)
+
+**What we built.** Survivors getting away from zombies used to creep, then sprint. Now they walk, and go faster only when walking is not getting them away. They also turn twice as fast.
+
+**The idea: measure the result, don't guess the cause.** The old rule guessed: "a zombie is following, so run". To know what pace is needed you would have to know how fast every kind of zombie is, including ones other mods add. The new rule doesn't care what the zombie is. It writes down how far away the nearest one is, waits three seconds, and looks again:
+
+```lua
+if d - st.gainD < Flee.GAIN and cur < 2 and (st.paceMin or 0) <= cur then
+    st.paceMin = cur + 1
+end
+st.gainAt, st.gainD = now, d
+```
+
+`d` is the distance now, `st.gainD` the distance three seconds ago. If the gap has not grown by `Flee.GAIN` (0.75 tiles), `st.paceMin` goes up one: walk to run, or run to sprint. Two numbers kept on the survivor, one subtraction.
+
+**Why it works.** A slow zombie falls behind a walk, so the walk stays. A quick one keeps up, so they run. A runner keeps up with that too, so they sprint. Nobody wrote a rule for any of the three.
+
+**What went wrong.** Three things in the log, none of them the pace numbers. They crept because leaving at a walk always meant creeping, even with zombies already coming. The "I'm being followed" check watched the nearest zombie and started over whenever a different one became nearest, so with three in a row it never finished. And one test failed because calming down half way made them stop making room. The turning was the simplest: every body turned at the game's setting for a walking character, and the game has a faster one for a player being walked along a route.
+
+**What helped.** Changing a number broke two old tests for a reason that had nothing to do with the number: the test body can't move, so it looked "cornered" and another rule slowed it. When a test fails after a change, print what the rule saw before deciding the rule is wrong.
+
+**Try it.** Run the Gap test and read the new part of the answer: "on the way they walked in N look(s), ran in N, sprinted in N".

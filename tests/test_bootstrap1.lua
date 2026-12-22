@@ -432,6 +432,8 @@ local function makeZombie(x, y, z)
         -- and the one hit takes the wielder as its target. hitDead (set by a test) = the game's hit
         -- that runs but does nothing.
         setZombiesDontAttack = function(_, v) s.dontAttack = v end, isZombiesDontAttack = function() return s.dontAttack == true end,
+        -- (v0.2.31) how fast it turns: the game gives every zombie 1
+        setTurnDelta = function(_, v) bump("setTurnDelta"); s.turn = v end, getTurnDelta = function() return s.turn or 1 end,
         setCriticalHit = function(_, v) s.crit = v end, isCriticalHit = function() return s.crit == true end,
         -- (v0.2.10) a weapon in hand
         setPrimaryHandItem = function(_, item) s.hand = item end, getPrimaryHandItem = function() return s.hand end,
@@ -1358,10 +1360,10 @@ for i = #zombieList, 1, -1 do
     local zz = zombieList[i]
     if not st(zz).vars.HumanNature then st(zz).inWorld = false; table.remove(zombieList, i) end
 end
-local zomb = makeZombie(bx0 - 2.5, by0 + 0.5, 0)
+local zomb = makeZombie(bx0 - 1.5, by0 + 0.5, 0)
 H.clear()
 seconds(2)
-H.expect(H.logged("sprints from 1 zombie%(s%)"), "NPC sprints from a zombie 3 tiles away")
+H.expect(H.logged("sprints from 1 zombie%(s%)"), "NPC sprints from a zombie 2 tiles away")
 H.expect(recM.goalX ~= nil and recM.goalX > bx0 + 5, "flee spot is away from the zombie")
 H.expect(st(bM).vars.HNRun == true, "fleeing body runs (run animation on)")
 st(zomb).inWorld = false
@@ -3638,13 +3640,13 @@ end
     H.expect(F.SEE == 30 and F.FELT == 3 and F.CLUMP == 4 and F.MEMORY_MS == 20000, "zombie sight numbers match the plan (30, 3, 4, 20 s)")
     H.expect(F.PER_LOOK == 4 and F.PER_PASS == 40, "line check caps match the plan (4 per look, 40 per pass)")
     H.expect(F.RADIUS == 5 and F.IDLE_RADIUS == 7 and F.SIDE_RADIUS == 6, "leave numbers match the plan")
-    H.expect(F.SPRINT_DIST == 3 and F.SPRINT_OUT == 6.5 and F.RUN_DIST == 4.5 and F.RUN_OUT == 9 and F.RUN_SIDES == 2 and F.SPRINT_SIDES == 3,
-        "pace numbers match the plan (sprint 3 to 6.5, run 4.5 to 9, sides 2 and 3)")
+    H.expect(F.SPRINT_DIST == 2 and F.SPRINT_OUT == 4 and F.RUN_DIST == 4.5 and F.RUN_OUT == 9 and F.RUN_SIDES == 2 and F.SPRINT_SIDES == 3,
+        "pace numbers match the plan (v0.2.31: sprint 2 to 4, run 4.5 to 9, sides 2 and 3)")
     -- the pace rule by itself: 0 walk, 1 run, 2 sprint
     H.expect(F.paceFor(nil, 0, 2) == 0, "no known zombie: walk")
-    H.expect(F.paceFor(36, 1, 0) == 0 and F.paceFor(16, 1, 0) == 1 and F.paceFor(9, 1, 0) == 2, "6 tiles walk, 4 run, 3 sprint")
-    H.expect(F.paceFor(9.61, 1, 0) == 1 and F.paceFor(9.61, 1, 2) == 2, "3.1 tiles: a run if they were slower, but a sprint is held (no flicker at the edge)")
-    H.expect(F.paceFor(36, 1, 2) == 2 and F.paceFor(49, 1, 2) == 1, "a sprint is held to 6.5 tiles, then eases to a run, not a walk")
+    H.expect(F.paceFor(36, 1, 0) == 0 and F.paceFor(16, 1, 0) == 1 and F.paceFor(9, 1, 0) == 1 and F.paceFor(4, 1, 0) == 2, "6 tiles walk, 4 run, 3 still a run (v0.2.31), 2 sprint")
+    H.expect(F.paceFor(4.41, 1, 0) == 1 and F.paceFor(4.41, 1, 2) == 2, "2.1 tiles: a run if they were slower, but a sprint is held (no flicker at the edge)")
+    H.expect(F.paceFor(15.21, 1, 2) == 2 and F.paceFor(16, 1, 2) == 1, "a sprint is held to 4 tiles, then eases to a run, not a walk")
     H.expect(F.paceFor(64, 1, 1) == 1 and F.paceFor(100, 1, 1) == 0, "a run is held to 9 tiles, then eases to a walk")
     H.expect(F.paceFor(36, 2, 0) == 1 and F.paceFor(36, 3, 0) == 2, "zombies on two sides: run; on three: sprint")
 
@@ -3789,25 +3791,30 @@ end
     seconds(4)
     H.expect(H.count(name .. " is cornered and tries another way") >= 1 and rec.goalX ~= nil and rec.goalX > 55,
         "zombie close and no ground gained in 3 s: cornered, tries to one side")
-    st(zw).y = 53.5
+    st(zw).y = 52.5
     seconds(2)
-    H.expect(V.HNRun == true and V.HNSprint == true, "zombie within 3 tiles: sprints at once")
+    H.expect(V.HNRun == true and V.HNSprint == true, "zombie within 2 tiles: sprints at once")
     -- far enough is further than close enough: no flicker
-    st(zw).y = 55.5
+    -- (v0.2.31: the pace rule alone. The test body can't move, so it is "cornered" and
+    -- picks a way past the zombie, and the rule about sprinting past one would ease it off)
+    local realCareful = F.carefulHook
+    F.carefulHook = nil
+    st(zw).y = 54.0
     seconds(4)
-    H.expect(V.HNSprint == true, "zombie back at 5 tiles: still sprinting 4 s later")
-    st(zw).y = 57.5
+    H.expect(V.HNSprint == true, "zombie back at 3.5 tiles: still sprinting 4 s later")
+    st(zw).y = 55.5
     seconds(1)
-    H.expect(V.HNSprint == true, "zombie at 7 tiles: not eased off within the first second")
+    H.expect(V.HNSprint == true, "zombie at 5 tiles: not eased off within the first second")
     seconds(3)
-    H.expect(V.HNSprint == false and V.HNRun == true, "after 2 s at 7 tiles: eases to a run, not a walk")
+    H.expect(V.HNSprint == false and V.HNRun == true, "after 2 s at 5 tiles: eases to a run, not a walk")
+    F.carefulHook = realCareful
     st(zw).y = 60.5
     seconds(4)
     H.expect(V.HNRun == false and V.HNSprint == false, "zombie at 10 tiles: eases to a walk")
     -- the breath hook (v0.1.70): a survivor who may not sprint runs instead
     local realMax = F.maxPace
     F.maxPace = function() return 1 end
-    st(zw).y = 53.5
+    st(zw).y = 52.5
     seconds(2)
     H.expect(V.HNRun == true and V.HNSprint ~= true, "may not sprint (out of breath): runs instead")
     F.maxPace = realMax
@@ -3835,7 +3842,9 @@ end
     rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
     makeZombie(50.5, 53.0, 0); makeZombie(50.5, 48.0, 0); makeZombie(48.0, 50.5, 0)
     H.clear()
+    F.carefulHook = nil -- (v0.2.31: 2.5 tiles is no longer a sprint by itself; this is the three-sides rule alone)
     seconds(2)
+    F.carefulHook = realCareful
     H.expect(H.logged(name .. " sprints from 3 zombie%(s%)") and rec.goalX ~= nil and rec.goalX > 56, "zombies close on three sides: sprints for the open side")
     clearZombies()
     H.clear()
@@ -8971,17 +8980,103 @@ local function section40()
     pass(f, Fo, T + 301000, { { 50.5, 44.5 } })
     pass(f, Fo, T + 302000, { { 50.5, 44.5 } })
     H.expect(f.followedAt == nil and (f.fleePace or 0) == 0, "it stands still: still a walk")
+    H.expect(f.quiet == true and V[HN.Body.SNEAK_VAR] == true, "(nobody has noticed them: that walk is a creep)")
     st(zf).y = 45.2
     pass(f, Fo, T + 303000, { { 50.5, 45.2 } })
-    H.expect(f.followedAt ~= nil and f.fleePace == 1 and V.HNRun == true, "it came 0.7 tiles their way in a second: following, they run")
-    H.expect(H.count("Fay Followed sees the zombies following and runs") == 1, "said once")
+    -- (v0.2.31, Joe: "walking should be the default") seen coming, they stop creeping
+    -- and walk; they run only when the walk is not getting them away
+    H.expect(f.followedAt ~= nil and (f.fleePace or 0) == 0, "it came 0.7 tiles their way in a second: coming for them, and still a walk")
+    H.expect(f.quiet ~= true and V[HN.Body.SNEAK_VAR] == false, "but an ordinary walk now, not a creep: being quiet is for not being noticed")
+    H.expect(H.count("Fay Followed sees the zombies coming after them") == 1, "said once")
+    st(zf).y = 45.7
+    pass(f, Fo, T + 304000, { { 50.5, 45.7 } })
+    H.expect(H.count("sees the zombies coming") == 1 and (f.fleePace or 0) == 0, "still coming: not said again, still a walk")
+    pass(f, Fo, T + 305000, { { 50.5, 45.7 } })
+    H.expect((f.fleePace or 0) == 0 and f.paceMin == nil, "2 s of it: they have not asked yet")
+    pass(f, Fo, T + 306000, { { 50.5, 45.7 } })
+    H.expect(f.paceMin == 1 and f.fleePace == 1 and V.HNRun == true and V.HNSprint ~= true, "3 s, and it is nearer, not further: the walk is not getting them away, they run")
+    H.expect(H.count("Fay Followed is not getting away from them at a walk and breaks into a run") == 1, "and it says so")
+    -- and if the run does not do it either (a runner): a sprint
     st(zf).y = 45.9
-    pass(f, Fo, T + 304000, { { 50.5, 45.9 } })
-    H.expect(H.count("sees the zombies following") == 1, "still following: not said again")
-    -- it stops coming (and stands 10 tiles off): the run lasts 4 s more, then eases off
+    pass(f, Fo, T + 307000, { { 50.5, 45.9 } })
+    pass(f, Fo, T + 308000, { { 50.5, 45.9 } })
+    H.expect(f.fleePace == 1, "(a run for now)")
+    st(zf).y = 46.0
+    f.followedAt = T + 308000 -- (still coming)
+    pass(f, Fo, T + 309000, { { 50.5, 46.0 } })
+    H.expect(f.paceMin == 2 and f.fleePace == 2 and V.HNSprint == true, "3 s at a run and it is no further off: they sprint")
+    H.expect(H.count("Fay Followed is not getting away from them at a run and sprints") == 1, "and it says so")
+    f.followedAt = T + 311000
+    pass(f, Fo, T + 312000, { { 50.5, 46.0 } })
+    H.expect(H.count("is not getting away") == 2, "at a sprint there is no faster: nothing more is said")
+    -- it stops coming (and stands 10 tiles off): they are clear, and ease off step by step
     st(zf).y = 40.5
-    for i = 1, 8 do pass(f, Fo, T + 304000 + i * 1000, { { 50.5, 40.5 } }) end
-    H.expect(f.fleePace == 0, "it stopped following: back to a walk after a while")
+    for i = 1, 8 do pass(f, Fo, T + 312000 + i * 1000, { { 50.5, 40.5 } }) end
+    H.expect(f.fleePace == 0 and f.paceMin == nil, "10 tiles off: clear of it, back to a walk after a while")
+    -- a walk that IS opening the gap stays a walk (a shambler)
+    local w2 = { zRoundAt = math.huge }
+    local Wk = { id = "w2", first = "Wim", last = "Walks" }
+    st(zf).y = 44.0
+    pass(w2, Wk, T + 700000, { { 50.5, 44.0 } })
+    pass(w2, Wk, T + 701000, { { 50.5, 44.0 } })
+    st(zf).y = 44.6
+    pass(w2, Wk, T + 702000, { { 50.5, 44.6 } })
+    H.expect(w2.followedAt ~= nil and w2.gainD ~= nil, "(seen coming, 5.9 tiles off)")
+    st(zf).y = 43.5
+    pass(w2, Wk, T + 703000, { { 50.5, 43.5 } })
+    pass(w2, Wk, T + 704000, { { 50.5, 43.5 } })
+    pass(w2, Wk, T + 705100, { { 50.5, 43.5 } })
+    H.expect((w2.fleePace or 0) == 0 and w2.paceMin == nil and not H.logged("Wim Walks is not getting away"), "3 s later it is over a tile further off: the walk works, they keep walking")
+    -- out of breath: no faster, and it is not said over and over
+    local realMaxF = F.maxPace
+    F.maxPace = function() return 0 end
+    local o2 = { zRoundAt = math.huge }
+    local Ob = { id = "o2", first = "Ole", last = "Winded" }
+    st(zf).y = 44.5
+    pass(o2, Ob, T + 800000, { { 50.5, 44.5 } })
+    pass(o2, Ob, T + 801000, { { 50.5, 44.5 } })
+    st(zf).y = 45.2
+    pass(o2, Ob, T + 802000, { { 50.5, 45.2 } })
+    for i = 3, 12 do
+        st(zf).y = 45.2 + (i - 2) * 0.01
+        o2.followedAt = T + 800000 + i * 1000
+        pass(o2, Ob, T + 800000 + i * 1000, { { 50.5, st(zf).y } })
+    end
+    F.maxPace = realMaxF
+    H.expect((o2.fleePace or 0) == 0 and H.count("Ole Winded is not getting away") == 1, "no breath for a run: they walk on, and it is said once")
+    -- (v0.2.31) the fight knows at once that one is after them: no second of watching,
+    -- and it does not start again when another zombie becomes the nearest
+    local realAfter = F.afterHook
+    H.expect(realAfter == HN.Fight.after and realAfter ~= nil, "leaving, they ask the fight which zombies are after them")
+    local askedOf = {}
+    F.afterHook = function(z, b, id) askedOf[#askedOf + 1] = z; return z == zf and b == body and id == "k2" end
+    local k2 = { zRoundAt = math.huge }
+    local Kn = { id = "k2", first = "Kit", last = "Knows" }
+    st(zf).y = 44.5
+    local zOther = makeZombie(51.5, 44.0, 0)
+    H.clear()
+    pass(k2, Kn, T + 900000, { { 50.5, 44.5 }, { 51.5, 44.0 } })
+    H.expect(k2.fleeing == true and k2.followedAt == T + 900000 and H.count("Kit Knows sees the zombies coming after them") == 1, "one of the two they know of is after them: they know it in the first look")
+    H.expect(k2.quiet ~= true and V[HN.Body.SNEAK_VAR] == false and (k2.fleePace or 0) == 0, "so they leave at an ordinary walk, not a creep")
+    H.expect(#askedOf >= 1 and #askedOf <= 2, "asked of the zombies they know of (" .. #askedOf .. ")")
+    askedOf = {}
+    F.afterHook = function(z) askedOf[#askedOf + 1] = z; return true end
+    local k4 = { zRoundAt = math.huge }
+    pass(k4, { id = "k4", first = "Kay", last = "Quick" }, T + 920000, { { 50.5, 44.5 }, { 51.5, 44.0 } })
+    H.expect(#askedOf == 1 and k4.followedAt == T + 920000, "and no further once one says yes (" .. #askedOf .. " asked of 2)")
+    pass(k4, { id = "k4", first = "Kay", last = "Quick" }, T + 921000, { { 50.5, 44.5 }, { 51.5, 44.0 } })
+    H.expect(#askedOf == 2 and k4.followedAt == T + 921000, "asked again each pass while they are leaving: still coming")
+    F.afterHook = function() error("the fight is broken") end
+    local k3 = { zRoundAt = math.huge }
+    pass(k3, { id = "k3", first = "Kat", last = "Alone" }, T + 950000, { { 50.5, 44.5 }, { 51.5, 44.0 } })
+    H.expect(k3.fleeing == true and k3.followedAt == nil and k3.quiet == true, "the question failing: they still leave, creeping as before")
+    HN.disabled["flee.after"] = nil
+    F.afterHook = realAfter
+    st(zOther).inWorld = false
+    for i = #zombieList, 1, -1 do if zombieList[i] == zOther then table.remove(zombieList, i) end end
+    H.expect(F.GAIN_MS == 3000 and F.GAIN == 0.75, "is-the-gap-opening numbers match the plan")
+    H.expect(F.chased({ gapping = true }, 0) == true and F.chased({}, 0) == false and F.chased({ followedAt = 1000 }, 5000) == true and F.chased({ followedAt = 1000 }, 5001) == false,
+        "they know one is coming: making room in a fight, or one seen coming in the last 4 s")
     -- small steps add up: 0.3 tiles each half second is 0.6 over a second
     local h2 = { zRoundAt = math.huge }
     local Hs = { id = "h2", first = "Hy", last = "Slow" }
@@ -9021,10 +9116,11 @@ local function section40()
     pass(f, Fo, T + 320000, { { 50.5, 41 } })
     st(zf).y = 42
     pass(f, Fo, T + 321100, { { 50.5, 42 } })
+    f.paceMin = 1 -- (v0.2.31) and they had picked up the pace to shake it off
     sightBlocked = true
     for i = 1, 4 do pass(f, Fo, T + 321100 + i * 1000, {}) end
     sightBlocked = false
-    H.expect(f.fleeLost ~= nil and f.fleePace == 0 and f.quiet == true, "out of sight: a quiet walk, even just after being followed")
+    H.expect(f.fleeLost ~= nil and f.fleePace == 0 and f.quiet == true and f.paceMin == nil, "out of sight: a quiet walk, even just after being followed")
     -- calm again: nothing left over
     clearZombies()
     sightBlocked = true
@@ -18278,6 +18374,14 @@ local function section79()
     put(6.2); stt.gapping, stt.stand = nil, true
     seconds(0.6)
     H.expect(H.logged("GAP TEST PASS: " .. who .. " got away from 3 zombies") and #zombieList == 1, "a gap, and facing them: PASS")
+    H.expect(H.logged("GAP TEST PASS: .*; on the way they walked in %d+ look%(s%), ran in 0, sprinted in 0; pressure"), "(v0.2.31) and it says how they went, look by look")
+    -- (v0.2.31, Joe: "npc sneaks away, which is slow") a creep on the way is a FAIL
+    press()
+    stt.gapping, stt.fleePace, stt.quiet = true, 1, true
+    seconds(0.6)
+    put(6.2); stt.gapping, stt.stand, stt.quiet = nil, true, nil
+    seconds(0.6)
+    H.expect(H.logged("GAP TEST FAIL: " .. who .. " crept away from zombies that were coming for them .*ran in %d+, sprinted in 0"), "they crept on the way: a FAIL, however far they got")
     seconds(3)
     H.expect(stt.pr == 0 and stt.prPeak == nil and rec.shk == nil, "the test's own pressure is taken back: it leaves nobody shaken")
     press()
@@ -18317,6 +18421,110 @@ local function section79()
 end
 local ok79, err79 = pcall(section79)
 H.expect(ok79, "section 79 ran to the end (" .. tostring(err79) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 80. v0.2.31 (Joe's Gap tests: "npc sneaks away, which is slow. sometimes he sprints.
+-- walking should be the default ... npcs also turn slowly"): how fast a body turns, and
+-- making room is finished once it is started. (The pace and the creep are with the
+-- other flee checks, above.)
+;(function()
+local function section80()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(11520.5, 11520.5)
+    playerInvisible = true
+    HN = startSession()
+    local RT, B, F, Fl, P, C = HN.RT, HN.Body, HN.Fight, HN.Flee, HN.Pressure, HN.Carry
+    F.judge = H.judge
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 11540, 11520, 0
+    rec.born = 7
+    rec.pr = { t = 50, b = 50, s = 50 }
+    HN.Store.add(rec)
+    local realUpdate, realKnows, realReact = Fl.update, Fl.knows, F.react
+    Fl.update = function() end
+    F.react = function() return false end
+    local t0 = count("setTurnDelta")
+    local body = RT.buildBody(rec, true)
+    local sb = st(body)
+    -- turning
+    H.expect(B.TURN == 2 and B.TURN_ZOMBIE == 1 and B.turnRate(body) == 2, "a survivor turns at 2, twice what the game gives a zombie")
+    H.expect(sb.turn == 2 and count("setTurnDelta") == t0 + 1, "a new body is set to it, once")
+    seconds(5)
+    H.expect(count("setTurnDelta") == t0 + 1, "and it is not set again on every pass (one read a pass)")
+    sb.turn = 1 -- the game set it again
+    seconds(2)
+    H.expect(sb.turn == 2 and count("setTurnDelta") == t0 + 2, "the game put it back to 1: the next pass sets it again")
+    local realRate = B.turnRate
+    B.turnRate = function() return 1.5 end
+    seconds(2)
+    H.expect(sb.turn == 1.5, "the hook for traits: a stiff survivor turns at what it says")
+    B.turnRate = realRate
+    seconds(2)
+    -- a game without the call: bodies are still built and looked after
+    rawset(body, "getTurnDelta", function() error("no such method: getTurnDelta") end)
+    sb.useless = false
+    seconds(2)
+    H.expect(HN.disabled["body.turn"] ~= nil and sb.useless == true, "the game lacks the turning call: it is given up on, and the rest of the pass still runs")
+    rawset(body, "getTurnDelta", nil)
+    HN.disabled["body.turn"] = nil
+    -- let go of: an ordinary zombie again
+    local z = createZombie(11545.5, 11520.5, 0)
+    st(z).turn = 2
+    B.release(z)
+    H.expect(st(z).turn == 1 and st(z).useless == false, "a body let go of turns like a zombie again (the game reuses the object)")
+    z:removeFromSquare()
+
+    -- making room is finished once it is started
+    local stt = RT.walkState(rec.id)
+    Fl.knows = function() return true end
+    C.put(rec, C.read(instanceItem("Base.BaseballBat")))
+    F.arm(body, rec)
+    local zs = {}
+    for i = 1, 2 do
+        zs[i] = createZombie(11540.0 + i * 0.5, 11526.0, 0)
+        st(zs[i]).target = body
+    end
+    Fl.scan()
+    local now = HN.now()
+    local up1, up2, down1 = P.lines(P.takes(rec))
+    P.reset(stt)
+    stt.pr, stt.prBand, stt.prBandAt, stt.prAt = down1 - 5, 1, now - 60000, now
+    stt.gapping = true
+    P.update(body, rec, stt, now + 1000)
+    H.expect(stt.prBand == 1 and stt.pr < down1, "on their way to make room and it eases under their line: they are still making room (" .. HN.round(stt.pr) .. ")")
+    H.expect(select(4, F.stands(body, rec, stt, now + 1000)) ~= nil and select(1, F.stands(body, rec, stt, now + 1000)) == false, "so they do not turn round 5.5 tiles off")
+    -- far enough: they have their room, and may stand
+    for i = 1, 2 do st(zs[i]).y = 11529.5 end
+    Fl.scan()
+    H.expect(F.stands(body, rec, stt, now + 2000) == true and stt.prGap == true, "9 tiles off: the room is made, they stand")
+    P.update(body, rec, stt, now + 2000)
+    H.expect(stt.prBand == 0, "and with the room made, it has eased off")
+    -- not making room (the fight came to them and went): it eases off as before
+    P.reset(stt)
+    for i = 1, 2 do st(zs[i]).y = 11526.0 end
+    Fl.scan()
+    stt.pr, stt.prBand, stt.prBandAt, stt.prAt = down1 - 5, 1, now - 60000, now
+    P.update(body, rec, stt, now + 1000)
+    H.expect(stt.prBand == 0, "not on their way anywhere: under the line is under the line")
+    -- nobody is after them any more: the room is not needed
+    P.reset(stt)
+    for i = 1, 2 do st(zs[i]).target = nil end
+    stt.pr, stt.prBand, stt.prBandAt, stt.prAt = down1 - 5, 1, now - 60000, now
+    stt.gapping = true
+    local yes, _, _, why, _, _, far = F.stands(body, rec, stt, now + 1000)
+    H.expect(yes == false and far == nil and tostring(why):find("none of them is after them") ~= nil, "none of them is after them: no room to make")
+    -- the fight is asked the cheap way first
+    st(zs[1]).target = body
+    H.expect(F.after(zs[1], body, rec.id) == true and F.after(zs[2], body, rec.id) == false and Fl.afterHook == F.after, "a zombie whose target they are is after them; one with no target is not")
+    H.expect(not HN.disabled["pressure.update"] and not HN.disabled["pressure.judge"] and not HN.disabled["body.turn"] and not HN.disabled["body.unturn"], "nothing failed along the way")
+    Fl.update, Fl.knows, F.react = realUpdate, realKnows, realReact
+    HN.removeAll()
+end
+local ok80, err80 = pcall(section80)
+H.expect(ok80, "section 80 ran to the end (" .. tostring(err80) .. ")")
 end)()
 
 H.done()

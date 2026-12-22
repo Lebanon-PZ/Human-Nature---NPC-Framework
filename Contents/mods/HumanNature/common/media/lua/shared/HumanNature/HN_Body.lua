@@ -71,12 +71,22 @@ Body.BACK_VAR = "HNBack"     -- "1h" / "2h" = walking backwards with the weapon 
 Body.BACK_PLAYED_VAR = "HNBackPlayed" -- set by those rules half way through, so a test can tell the move played
 Body.AIM_VAR = "HNAim"       -- "1h" / "2h" = standing with the weapon up (HN_HumanAim1H.xml, ...2H.xml); "" = not
 Body.AIM_PLAYED_VAR = "HNAimPlayed"
+-- (v0.2.31, Joe: "npcs also turn slowly") How fast a body turns. The game gives every
+-- character 1 at a walk (a zombie body too), and 2 to a player who is walked along a
+-- route at a run and to anyone turning to get round something in their way
+-- (IsoGameCharacter.applyDeltas). A survivor is always walked along a route, so they
+-- get the 2: an about-turn in about half a second where it took a whole one.
+Body.TURN = 2
+Body.TURN_ZOMBIE = 1 -- what the game gives a zombie: put back when a body is let go of
 
 -- Mute the zombie voice. Call after anything that calls setFemaleEtc (dressing does).
 function Body.silence(body)
     local d = body:getDescriptor()
     if d ~= nil and d:getVoicePrefix() ~= Body.VOICE then d:setVoicePrefix(Body.VOICE) end
 end
+
+-- The hook for traits (a stiff back, a bad leg): how fast this body turns.
+function Body.turnRate(body) return Body.TURN end
 
 function Body.setRunning(body, on)
     body:setVariable(Body.RUN_VAR, on == true)
@@ -206,6 +216,14 @@ function Body.quiet(body)
         body:setZombiesDontAttack(true)
         body:setVariable(Body.TAG_VAR, true)
     end)
+    HN.tryOnce("body.turn", Body.turn, body)
+end
+
+-- (v0.2.31) Their turning speed (see Body.TURN). 1 engine read; 1 call more only when
+-- it is not what it should be (a new body, or the game set it again).
+function Body.turn(body)
+    local want = Body.turnRate(body)
+    if body:getTurnDelta() ~= want then body:setTurnDelta(want) end
 end
 
 -- Cheap re-check, run by the watchdog: if anything gave the body a target, clear it.
@@ -219,6 +237,7 @@ function Body.keepQuiet(body)
     if not body:isNoTeeth() then
         body:setNoTeeth(true)
     end
+    HN.tryOnce("body.turn", Body.turn, body) -- (v0.2.31: a body from a save, or one the game set again)
     Body.silence(body)
 end
 
@@ -231,7 +250,7 @@ end
 
 -- (v0.2.23) This zombie object is not one of our bodies any more: take back what
 -- Body.quiet and the fighting walk set on it and the game would leave on (see the
--- header). 5 engine calls, once per body let go of.
+-- header). 6 engine calls, once per body let go of.
 function Body.release(body)
     Body.paces[body] = nil
     HN.tryOnce("body.release", function()
@@ -241,6 +260,8 @@ function Body.release(body)
         body:setZombiesDontAttack(false)
         body:setIsAiming(false)
     end)
+    -- (v0.2.31) on its own, so that a failure here can't stop the five above
+    HN.tryOnce("body.unturn", function() body:setTurnDelta(Body.TURN_ZOMBIE) end)
 end
 
 function Body.remove(body)

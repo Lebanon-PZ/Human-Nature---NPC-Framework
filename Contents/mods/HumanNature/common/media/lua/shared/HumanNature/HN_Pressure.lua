@@ -689,6 +689,10 @@ local function setBand(rec, st, now)
     if st.prBandAt ~= nil then held = now - st.prBandAt end
     local takes = Pressure.takes(rec) * (st.prStake or 1) -- (v0.2.28: they hold on longer for what they need)
     local nb = Pressure.bandFor(st.pr or 0, band, takes, held, st.prAfter or 0, not st.fleeing, st.prBroke == true)
+    -- (v0.2.31) on their way to make room, they finish making it: it easing off half way
+    -- there is the room working, not a reason to stop short. In Joe's fourth Gap test at
+    -- v0.2.30 it eased under the line at 5.7 tiles, and he turned round there.
+    if band == 1 and nb == 0 and st.gapping and not st.prGap then return end
     if nb == band then return end
     st.prBand, st.prBandAt = nb, now
     if nb == 2 then st.prBroke, st.prPeakBroke = true, true elseif nb == 0 then st.prBroke = nil end

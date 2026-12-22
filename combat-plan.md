@@ -405,6 +405,19 @@ What they know, by the sight rule: a wall or a table two steps behind is known (
 
 This piece takes the place of two things left over from stage 8: "stepping back to face one at a time" and "shove to make room, then leave". The stomp, the dangerous place and the cornered rule stay as they were.
 
+**v0.2.31, Dec 21 (Joe's Gap tests at v0.2.30: three PASS, one FAIL; "npc sneaks away, which is slow. sometimes he sprints. walking should be the default but it should vary depending on the situation. npcs also turn slowly"; and "if you see anything that needs fixed or logic fixed, do it").** What the log showed, and what changed:
+
+| What happened | Why | Now |
+| --- | --- | --- |
+| He crept away from three zombies walking at him | leaving at a walk was always a creep, whoever was coming | a creep is for not being noticed. Once they know one is coming they walk upright |
+| Ten seconds of creeping and no "they are following" | the watch for that started again each time another of the three became the nearest | the fight is asked which zombies are after them; it knows at once |
+| Then a sprint | scared, a sprint started 4 tiles off (3 when calm) and was held to 6.5 | a sprint only inside 2 tiles (2.7 scared) or with zombies on three sides, held to 4 |
+| "Followed" meant a run straight away | the old answer to being caught up with at every stop | they walk; every 3 s they ask if the nearest has dropped back 0.75 tiles; if not, one pace faster, kept until they are 9 tiles clear. A shambler is walked away from, a quick one run from, a runner sprinted from, with no rule about kinds of zombie (piece 12 can still add what they learn about a kind) |
+| The FAIL: he turned round 5.7 tiles off | on the way his pressure eased under his line, and "eased off" ended the making of room | once they have set off to make room they finish making it (8 tiles), unless nothing is after them any more |
+| Slow to turn | a body turned at the game's rate for a walking character, 1 | 2, the game's own rate for a player walked along a route at a run: an about-turn in about half a second. `Body.turnRate` is the hook for traits |
+
+The Gap test now says how they went ("walked in 9 looks, ran in 6, sprinted in 0") and a creep on the way is a FAIL. Not looked at: how they should deal with runners beyond "the run is not working, sprint" (piece 12, Joe's calls there).
+
 #### Joe's calls for this piece (not settled)
 
 1. **Does pressure take over the "at most 2" table**, or sit beside it? Planned: take over, tuned to match it for an ordinary person.
@@ -592,6 +605,8 @@ v0.2.30 (2026-12-21): a gap is 8 tiles now (`Pressure.GAP_TO`; held until one is
 | A step back (built v0.2.20) | nothing of its own: decided inside the 4-a-second fight pass. Two compares for anyone not standing their ground. Standing: 2 or 3 variable calls only when the stance changes. At most one look behind per blow (the rest after a swing is about half a second): up to 3 ways x 2 squares, a few game calls a square, plus 8 square reads for the dead-end check on the way that is taken. While backing up, one call each pass to face the zombie | a zombie covers its reach in under half a second; and the game turns a walking body for a few frames when it is given a new route, so they are faced at it again each pass |
 | Walking backwards itself (built v0.2.20; the switches built v0.2.15 and v0.2.16) | no Lua while they walk: the game's path walker, one animation rule, and two engine calls when it is switched on or off | |
 | Sizing up a zombie (piece 12, planned) | pace: inside the once-a-second look for zombies near, two subtractions for each zombie already in the list. What the fight teaches: at the moment of a blow or a hit. Its look: one table read when a zombie first becomes known | nothing new on a timer |
+| Getting away at the right pace (built v0.2.31) | nothing of its own: inside the look for zombies they already take once a second, only while leaving. One table read per zombie they know of (one game call for those not chasing anyone), until one is after them; one square root; every 3 s one compare on whether the gap opened | a choice, not a motion; a pace kept for seconds does not need asking more often |
+| How fast they turn (built v0.2.31) | set once per body; one game read a pass to see it is still set | the game does the turning |
 | With no zombie within reach of any survivor | nothing new at all | |
 
 Timers are game time (the mod's clock), never counted frames.

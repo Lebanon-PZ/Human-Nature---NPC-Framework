@@ -2884,9 +2884,21 @@ local function standStep()
     end
     if c.kite == "gap" then
         -- Gap test (v0.2.26): see above RT.gapTest
+        -- (v0.2.31, Joe: "npc sneaks away, which is slow. sometimes he sprints") how they
+        -- went, look by look: the answer says it, and a creep is a FAIL. 1 engine call a look.
+        if st.gapping then
+            c.went = true
+            local p = (st.fleePace or 0) + 1
+            if c.paces == nil then c.paces = { 0, 0, 0 } end
+            c.paces[p] = (c.paces[p] or 0) + 1
+            if st.quiet == true or body:getVariableBoolean(Body.SNEAK_VAR) == true then c.crept = true end
+        end
+        local how = ""
+        if c.paces ~= nil then
+            how = "; on the way they walked in " .. c.paces[1] .. " look(s), ran in " .. c.paces[2] .. ", sprinted in " .. c.paces[3]
+        end
         local detail = " (nearest now " .. HN.round((nearest or 99) * 10) / 10 .. " tiles, nearest it came " ..
-            HN.round((c.closest or 99) * 10) / 10 .. "; " .. Pressure.describe(st) .. "; " .. Pressure.whyText(st) .. ")"
-        if st.gapping then c.went = true end
+            HN.round((c.closest or 99) * 10) / 10 .. how .. "; " .. Pressure.describe(st) .. "; " .. Pressure.whyText(st) .. ")"
         if st.woundAt ~= c.wound0 then
             standEnd(c, "GAP TEST FAIL: a zombie got its teeth or nails into " .. c.name .. detail)
         elseif nearest == nil then
@@ -2900,7 +2912,9 @@ local function standStep()
                 if bz == nil and math.sqrt(HN.dist2(body:getX(), body:getY(), z:getX(), z:getY())) <= nearest + 0.01 then bz = z end
             end
             local dot = bz ~= nil and body:getDotWithForwardDirection(bz:getX(), bz:getY()) or 0
-            if nearest < RT.GAP_NEED then
+            if c.crept then
+                standEnd(c, "GAP TEST FAIL: " .. c.name .. " crept away from zombies that were coming for them" .. detail)
+            elseif nearest < RT.GAP_NEED then
                 standEnd(c, "GAP TEST FAIL: " .. c.name .. " turned back before there was a gap" .. detail)
             elseif dot >= RT.KITE_FACING then
                 standEnd(c, "GAP TEST PASS: " .. c.name .. " got away from " .. #c.made .. " zombies, " .. HN.round(moved * 10) / 10 ..

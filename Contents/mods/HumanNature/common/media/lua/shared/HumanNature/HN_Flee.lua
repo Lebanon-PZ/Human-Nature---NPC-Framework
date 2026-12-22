@@ -38,11 +38,21 @@
 --    (v0.1.27, Joe's test: 10 and 6 were too jumpy, and so was running at 5.)
 --  * Pace (v0.1.28): walk, run or sprint, from how close the nearest known zombie is
 --    and on how many sides (of 4) known zombies stand within 6 tiles:
---        sprint: within 3 tiles, or zombies on three sides
+--        sprint: within 2 tiles, or zombies on three sides
 --        run:    within 4.5 tiles, or zombies on two sides
 --        walk:   otherwise
 --    Up at once. Down one step at a time, and only once it is far enough: a sprint
---    is held until the nearest is 6.5 tiles off, a run until 9, and then 2 s more.
+--    is held until the nearest is 4 tiles off, a run until 9, and then 2 s more.
+--    (v0.2.31, Joe's Gap tests: "npc sneaks away, which is slow. sometimes he sprints.
+--    walking should be the default but it should vary depending on the situation".
+--    Before: a sprint within 3 tiles, held to 6.5. A sprint is for the moment before
+--    they are grabbed: it empties their breath and a sprint into a zombie is a fall.)
+--    The slowest pace that does the job, like a player:
+--        nobody has noticed them        a creep (quiet, see below)
+--        zombies coming, not close      an ordinary walk: a walk keeps ahead of a shambler
+--        the walk is not opening a gap  one pace faster, kept until they are clear
+--        close, or on two sides         a run
+--        about to be grabbed            a sprint
 --    So sprint always eases to a run first, never straight to a walk, and a zombie
 --    hovering at the edge of a band can't make the pace flicker.
 --    The whole choice is two small functions, Flee.paceFor (which pace the situation
@@ -53,10 +63,15 @@
 --    creep (the quiet walk). An ordinary walk carries 7 tiles and they leave at 7, so
 --    the leaving itself called the zombie over. They can't know if it has noticed
 --    them; "followed" above is how they find out, and then they run. Not on the way
---    to a door or to a person (there they walk: getting there matters more). One
+--    to a door or to a person (there they walk: getting there matters more).
+--    (v0.2.31) And not once they know a zombie is coming for them (Flee.chased): being
+--    quiet is for not being noticed. In Joe's Gap tests a survivor with three zombies
+--    walking at them crept away, slower than the zombies, until they were near enough
+--    for a sprint. Noticed, they walk upright. One
 --    compare a pass while fleeing; 1 engine call when it changes. A creeping survivor
 --    is slow, so "cornered" asks less of them: Flee.STUCK_MOVE_QUIET tiles in 3 s.
---  * Jumped from behind: a zombie first felt within 3 tiles means a sprint at once.
+--  * Jumped from behind: a zombie first felt within 2 tiles means a sprint at once
+--    (v0.2.31: was 3; felt between 2 and 3 it is a run).
 --  * Sprinting starts a new flee spot at once if the last one is over a second old,
 --    so they don't keep heading for a spot the zombie has cut off.
 --  * Where to (v0.1.88, flee-plan.md stage 1, Joe's call "avoid other zombies"): not
@@ -84,6 +99,19 @@
 --    more their way over a second or more, it is following them, and for the next
 --    Flee.FOLLOW_MS they go at least at a run, to get out of its sight. Breath still
 --    caps the pace. Losing them ends the run.
+--    (v0.2.31) Two things changed. How they find out: the watch above started again
+--    every time another zombie became the nearest, so with three walking at them in a
+--    row it never finished (Joe's Gap test: ten seconds of creeping and no "following"
+--    line). Now a zombie they know of that is after them (Flee.afterHook, set by
+--    HN_Fight: the same question the fight asks) counts at once; the watch stays for
+--    zombies that are only walking their way. And what they do about it: not a run
+--    straight off. They stop creeping and walk, and every Flee.GAIN_MS they ask whether
+--    the nearest one has dropped back Flee.GAIN tiles. If not, the walk is not getting
+--    them away: one pace faster (st.paceMin), kept until the nearest is Flee.RUN_OUT off
+--    or nothing is coming any more. So a shambler is walked away from, a quick one is
+--    run from, and a runner is sprinted from, with no rule about kinds of zombie.
+--    Plain Lua; the question to the fight is one table read per known zombie (and one
+--    engine call for those not on the chase list), once a pass, only while leaving.
 --  * Behind a door (v0.1.93, flee-plan.md stage 3; Joe: "shut it, lock it from inside
 --    without a key"). Fleeing outdoors, the outside doors they know (HN_Know: seen,
 --    used or stood beside) of buildings whose map is built, within Flee.SHELTER_R,
@@ -240,8 +268,8 @@ Flee.LOOK_NEAR_MS = 1000
 Flee.LOOK_FAR_MS = 2000
 Flee.PER_LOOK = 4         -- line checks per survivor per look
 Flee.PER_PASS = 40        -- line checks per watchdog pass, everyone together
-Flee.SPRINT_DIST = 3      -- nearest known zombie within this: sprint
-Flee.SPRINT_OUT = 6.5     -- ... and keep sprinting until it is this far off
+Flee.SPRINT_DIST = 2      -- nearest known zombie within this: sprint (v0.2.31: was 3)
+Flee.SPRINT_OUT = 4       -- ... and keep sprinting until it is this far off (v0.2.31: was 6.5)
 Flee.RUN_DIST = 4.5       -- nearest known zombie within this: run
 Flee.RUN_OUT = 9          -- ... and keep running until it is this far off
 Flee.RUN_SIDES = 2        -- known zombies on this many sides (of 4): run
@@ -271,6 +299,8 @@ Flee.FOLLOW_STEP = 0.5    -- the nearest zombie, in sight, came this many tiles 
 Flee.FOLLOW_GAP_MS = 1000 -- ... measured over at least this long: it is following them
 Flee.FOLLOW_MS = 4000     -- followed this recently: at least a run (until they lose it)
 Flee.SEEN_MS = 1500       -- "in sight": seen or felt this recently
+Flee.GAIN_MS = 3000       -- (v0.2.31) coming for them: "is the gap opening?" is asked this often ...
+Flee.GAIN = 0.75          -- ... and it must have grown this many tiles, or they go one pace faster
 -- Behind a door (v0.1.93, flee-plan.md stage 3). Ours.
 Flee.SHELTER_R = 15       -- known outside doors this close are weighed
 Flee.SHELTER_BONUS = 6    -- a door they can shut behind them is worth this over open ground
@@ -350,6 +380,7 @@ local lookTurn = 0        -- hands out odd and even starts (staggering)
 local candI, candD, candE = {}, {}, {}
 local openX, openY = 0, 0 -- from the last threat check: toward the sides with no zombie
 local bestI = nil         -- from the last threat check: the nearest known zombie's place in the scan
+local kI, kN = {}, 0      -- (v0.2.31) ... and the places of all the known ones it looked at
 Flee.count = function() return zn end
 -- The last scan, for HN_Chase: how many, then x, y, floor and the zombie itself.
 -- Read only, and only until the next scan.
@@ -670,13 +701,15 @@ local function threats(st, now, x, y, z, radius)
     local lim2 = calm2 -- how far out zombies are looked at: the larger of the two radii
     if r2 > lim2 then lim2 = r2 end
     local n, ax, ay, near, best = 0, 0, 0, 0, nil
-    bestI = nil
+    bestI, kN = nil, 0
     local qe, qw, qs, qn = 0, 0, 0, 0
     for i = 1, zn do
         if zz[i] == z then
             local dx, dy = x - zx[i], y - zy[i]
             local d2 = dx * dx + dy * dy
             if d2 <= lim2 and Flee.knows(st, now, zx[i], zy[i], d2, Flee.MEMORY_MS) then
+                kN = kN + 1
+                kI[kN] = i
                 if d2 <= calm2 then near = near + 1 end
                 if best == nil or d2 < best then best, bestI = d2, i end
                 if d2 <= side2 then
@@ -796,12 +829,32 @@ local function cornered(body, st, now, x, y)
     return state == "PathFindState" or state == "ZombieIdleState"
 end
 
+-- (v0.2.31) Do they know a zombie is coming for them? Making distance in a fight, or
+-- one seen coming in the last Flee.FOLLOW_MS. Plain compares. The hook for traits.
+function Flee.chased(st, now)
+    return st.gapping == true or (st.followedAt ~= nil and now - st.followedAt <= Flee.FOLLOW_MS)
+end
+
+-- (v0.2.31) Flee.afterHook (set by HN_Fight): fn(zombie, body, id) -> true when that
+-- zombie is after this survivor. nil: only the watch in Flee.update tells them.
+Flee.afterHook = nil
+
+-- They have just seen one coming. Said once per chase.
+local function seenComing(rec, st, now)
+    if st.followedAt == nil or now - st.followedAt > Flee.FOLLOW_MS then
+        HN.log(Store.fullName(rec) .. " sees the zombies coming after them")
+    end
+    st.followedAt = now
+end
+
 -- (v0.1.100) Fleeing at a walk, they creep; at a run or a sprint they don't. Not on
 -- the way to a door or to a person. Call it after the pace is set. Plain compares;
 -- 1 engine call only when it changes.
-local function creep(body, st)
+-- (v0.2.31) And not when they know one is coming for them, unless they have lost it.
+local function creep(body, st, now)
     local on = st.fleeing == true and (st.fleePace or 0) == 0 and st.fleeAlly == nil
         and not (st.shelter ~= nil and st.shelter.stage == "going")
+        and (st.fleeLost ~= nil or not Flee.chased(st, now))
     if on == (st.quiet == true) then return end
     if on then st.quiet = true else st.quiet = nil end
     st.quietUntil = nil
@@ -1572,6 +1625,7 @@ function Flee.reset(st)
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeBlock, st.fleeDir, st.fleePAt, st.fleeLost = nil, nil, nil, nil
     st.fzObj, st.fzX, st.fzY, st.fzAt, st.followedAt = nil, nil, nil, nil, nil
+    st.gainAt, st.gainD, st.paceMin = nil, nil, nil
     st.shelter, st.fleeAlly = nil, nil
     Panic.reset(st)
     Breath.reset(st)
@@ -1592,6 +1646,7 @@ function Flee.standDown(body, st, now)
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeBlock, st.fleeDir, st.fleePAt, st.fleeLost, st.fleeAlly = nil, nil, nil, nil, nil
     st.fzObj, st.fzX, st.fzY, st.fzAt, st.followedAt = nil, nil, nil, nil, nil
+    st.gainAt, st.gainD, st.paceMin = nil, nil, nil
     st.fleeFrom, st.fleeN = nil, nil
     if st.quiet then
         st.quiet, st.quietUntil = nil, nil
@@ -1653,18 +1708,52 @@ function Flee.update(body, rec, st, now)
             local tx, ty = x - fx0, y - fy0
             local len = math.sqrt(tx * tx + ty * ty)
             if len > 0.1 and ((fx0 - st.fzX) * tx + (fy0 - st.fzY) * ty) / len >= Flee.FOLLOW_STEP then
-                if st.followedAt == nil or now - st.followedAt > Flee.FOLLOW_MS then
-                    HN.log(Store.fullName(rec) .. " sees the zombies following and runs")
-                end
-                st.followedAt = now
+                seenComing(rec, st, now)
             end
             st.fzX, st.fzY, st.fzAt = fx0, fy0, now
         end
     end
-    if st.fleeing and st.followedAt ~= nil and now - st.followedAt <= Flee.FOLLOW_MS and want < 1 then want = 1 end
+    -- (v0.2.31) ... or one they know of is after them: asked of the fight, which knows
+    -- it at once (the watch above starts again whenever another becomes the nearest)
+    if (st.fleeing or n > 0) and Flee.afterHook ~= nil and st.followedAt ~= now then
+        for k = 1, kN do
+            if HN.tryOnce("flee.after", Flee.afterHook, zo[kI[k]], body, rec.id) == true then
+                seenComing(rec, st, now)
+                break
+            end
+        end
+    end
+    -- (v0.2.31) coming for them: is the walk (or the run) getting them away? Not a run
+    -- straight off, as before: one pace faster only when the gap is not opening.
+    local chased = st.fleeing and st.followedAt ~= nil and now - st.followedAt <= Flee.FOLLOW_MS
+    if chased and best ~= nil and rec.goalX ~= nil then
+        local d = math.sqrt(best)
+        if st.gainAt == nil then
+            st.gainAt, st.gainD = now, d
+        elseif now - st.gainAt >= Flee.GAIN_MS then
+            local cur = st.fleePace or 0
+            if d - st.gainD < Flee.GAIN and cur < 2 and (st.paceMin or 0) <= cur then
+                st.paceMin = cur + 1
+                local how = "at a walk and breaks into a run"
+                if cur == 1 then how = "at a run and sprints" end
+                HN.log(Store.fullName(rec) .. " is not getting away from them " .. how)
+            end
+            st.gainAt, st.gainD = now, d
+        end
+    elseif not chased then
+        st.gainAt, st.gainD = nil, nil
+    end
+    if st.paceMin ~= nil then
+        if not chased or best == nil or best >= Flee.RUN_OUT * Flee.RUN_OUT then
+            st.paceMin = nil -- clear of them, or nothing is coming any more
+        elseif want < st.paceMin then
+            want = st.paceMin
+        end
+    end
     if st.fleeing and now - lastSeen >= Flee.LOST_MS
             and (spot2 == nil or spot2 >= Flee.LOST_FAR * Flee.LOST_FAR) then
         want = 0
+        st.paceMin, st.gainAt, st.gainD = nil, nil, nil -- (v0.2.31) nothing left to get away from
         if st.fleeLost == nil then
             st.fleeLost = now
             if (st.fleePace or 0) > 0 then
@@ -1693,7 +1782,7 @@ function Flee.update(body, rec, st, now)
     if n > 0 then
         st.calmSince = nil
         local up = pace(body, rec, st, now, want)
-        creep(body, st)
+        creep(body, st, now)
         if hiding then return end
         if st.fleeing and rec.goalX ~= nil then
             local age = now - (st.fleeAt or 0)
@@ -1758,7 +1847,7 @@ function Flee.update(body, rec, st, now)
         st.fleeing = true
         st.fleeAt = now
         st.zFaced = nil
-        creep(body, st) -- (v0.1.100) leaving at a walk: quietly
+        creep(body, st, now) -- (v0.1.100) leaving at a walk: quietly
         Walk.go(body, rec, st, fx, fy, z, nil, nil, "flee")
         return
     end
@@ -1773,7 +1862,7 @@ function Flee.update(body, rec, st, now)
     end
     if rec.goalX == nil and not st.zFaced then lookBack(body, st, now, x, y) end
     pace(body, rec, st, now, want) -- eases off step by step as they get clear
-    creep(body, st)
+    creep(body, st, now)
     if near > 0 then
         st.calmSince = nil
         return
@@ -1818,6 +1907,7 @@ function Flee.update(body, rec, st, now)
     st.fleePace, st.paceDownAt = 0, nil
     st.fleeBlock, st.fleeDir, st.fleePAt, st.fleeLost = nil, nil, nil, nil
     st.fzObj, st.fzX, st.fzY, st.fzAt, st.followedAt = nil, nil, nil, nil, nil
+    st.gainAt, st.gainD, st.paceMin = nil, nil, nil
     if st.shelter ~= nil and st.shelter.stage ~= "going" and not st.shelter.inside then
         local how = ""
         if st.shelter.stage == "peek" and st.shelter.peekAt ~= nil then how = " after a look out of the window" end
@@ -1939,9 +2029,9 @@ function Flee.selfTest(body, rec, st)
             "8 tiles: " .. a .. "; 4 tiles: " .. b .. "; 2 tiles: " .. c .. "; two sides: " .. d .. " (0 walk, 1 run, 2 sprint)"
     end)
     step("a sprint is held until far enough, then eases to a run, not a walk", function()
-        local a, b, c = Flee.paceFor(25, 1, 2), Flee.paceFor(49, 1, 2), Flee.paceFor(100, 1, 1)
+        local a, b, c = Flee.paceFor(9, 1, 2), Flee.paceFor(25, 1, 2), Flee.paceFor(100, 1, 1)
         return a == 2 and b == 1 and c == 0,
-            "sprinting, zombie at 5 tiles: " .. a .. "; at 7: " .. b .. "; running, at 10: " .. c
+            "sprinting, zombie at 3 tiles: " .. a .. "; at 5: " .. b .. "; running, at 10: " .. c
     end)
     step("the sprint animation can be switched on and off", function()
         Body.setPace(body, 2)

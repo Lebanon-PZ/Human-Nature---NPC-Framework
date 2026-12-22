@@ -259,8 +259,11 @@ end
 
 -- Is this zombie after this survivor? The game's own target, or our chase list.
 function Fight.after(z, body, id)
-    return z:getTarget() == body or Chase.chasing(z) == id
+    -- (v0.2.31) the list first: a table read, and the answer for nearly all of them
+    return Chase.chasing(z) == id or z:getTarget() == body
 end
+-- (v0.2.31) leaving, they ask this of the zombies they know of (see HN_Flee: followed)
+Flee.afterHook = Fight.after
 
 -- Four times a second per survivor (see the header): shove a zombie that is after
 -- them and within arm's reach. Returns true when a shove started.
