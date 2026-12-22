@@ -72,6 +72,7 @@ function roomObj(r)
     return roomObjs[r]
 end
 
+squareGone = {}  -- squares the game has not loaded: getGridSquare gives nil
 squareLight = 1 -- light on every fake square (0 dark .. 1 lit)
 squareObjs = {}  -- (v0.1.106) square key -> list of objects on it
 squareItems = {} -- (v0.1.117) square key -> list of items lying on it (IsoWorldInventoryObject)
@@ -575,7 +576,10 @@ function getCell()
                 getWorldXMinTiles = function() return b[1] end, getWorldXMaxTiles = function() return b[2] end,
                 getWorldYMinTiles = function() return b[3] end, getWorldYMaxTiles = function() return b[4] end })
         end,
-        getGridSquare = function(_, x, y, z) return square(math.floor(x), math.floor(y), math.floor(z or 0)) end,
+        getGridSquare = function(_, x, y, z)
+            if squareGone[key(math.floor(x), math.floor(y), math.floor(z or 0))] then return nil end
+            return square(math.floor(x), math.floor(y), math.floor(z or 0))
+        end,
         getLamppostPositions = function()
             bump("lampList")
             return H.java("Stack", { size = function() return #lampList end,
@@ -13969,7 +13973,9 @@ local function section67()
     rec.hp = nil
     sb.defense = 60
     H.expect(biteNow({ 99, 50, 10, 10, 50, 25, 59 }).what == "clothes" and rec.hp == nil and H.logged("but their clothes stop it"), "a roll under the clothes' defence: stopped, no wound")
+    stt.woundAt = nil
     H.expect(biteNow({ 99, 50, 10, 10, 50, 25, 60, 1, 1 }).what == "wound", "a roll at it or over: through")
+    H.expect(stt.woundAt ~= nil and HN.now() - stt.woundAt < 100, "(v0.2.20) when they were last wounded is noted (the Kite and Wall tests read it)")
     sb.defense = 0
     -- no wound; beaten off
     rec.hp = nil
@@ -16845,10 +16851,11 @@ local function section76()
     for _, o in ipairs({ { -1, 11117 }, { 0, 11117 }, { 1, 11117 }, { -1, 11118 }, { 1, 11118 } }) do solids[key(11140 + o[1], o[2], 0)] = true end
     bx, by, way = F.backSpot(body, stt, 11140.5, 11121.5, HN.now())
     H.expect(way ~= "back", "the square two back is shut in on five sides of eight: a corner, not backed into")
+    local realRoom = F.BACK_ROOM
     F.BACK_ROOM = 0
     bx, by, way = F.backSpot(body, stt, 11140.5, 11121.5, HN.now())
     H.expect(way == "back", "(with the dead-end rule off it would have been straight back)")
-    F.BACK_ROOM = 4
+    F.BACK_ROOM = realRoom
     -- every way shut: back to the wall
     for _, o in ipairs({ { -1, 11119 }, { 0, 11119 }, { 1, 11119 } }) do solids[key(11140 + o[1], o[2], 0)] = true end
     H.expect(F.backSpot(body, stt, 11140.5, 11121.5, HN.now()) == nil, "all three ways shut: nowhere to step back to")
@@ -16894,6 +16901,179 @@ local function section76()
     Fl.leaveHook(body, rec, stt, HN.now(), 7, true)
     H.expect(stt.stand == nil and sb.vars.HNAim == "" and stt.pose == nil, "the weapon gone: no stance")
     C.put(rec, C.read(instanceItem("Base.BaseballBat"))); F.arm(body, rec)
+    -- which zombie, and how near
+    fresh()
+    z1, s1 = zombieAt(1.0)
+    local z2 = zombieAt(0, 1.7)
+    Fl.scan()
+    stt.stand = true
+    blow()
+    react(body, rec, stt, HN.now())
+    H.expect(stt.backing ~= nil and stt.backing.z == z1, "two after them: they step back from the nearer one")
+    fresh()
+    z1, s1 = zombieAt(1.0)
+    Fl.scan()
+    stt.stand = true
+    local far = F.reach(rec, F.weapon(rec.id, body)) + 0.5
+    blow()
+    s1.y = 11120.5 + far
+    stt.fightRestAt = nil
+    H.expect(react(body, rec, stt, HN.now()) == false and sb.vars.HNSwing2H ~= true and stt.swinging == nil, "half a tile past the weapon's reach: no blow")
+    stt.fightRestAt = HN.now() + 300
+    react(body, rec, stt, HN.now())
+    H.expect(stt.backing ~= nil, "... but near enough to step back from between blows")
+    -- the ground behind, one thing at a time
+    local function wayNow() local _, _, w = F.backSpot(body, stt, 11140.5, 11121.5, HN.now()); return w end
+    fresh()
+    H.expect(wayNow() == "back", "(open ground: straight back)")
+    squareGone[key(11140, 11118, 0)] = true
+    H.expect(wayNow() ~= "back", "the second square behind is not loaded: not that way, and no error")
+    squareGone[key(11140, 11118, 0)] = nil
+    edge = key(11140, 11119, 0) .. ">" .. key(11140, 11118, 0)
+    walls[edge] = true
+    H.expect(wayNow() ~= "back", "a wall between the first and the second square behind: not straight back")
+    walls[edge] = nil
+    zb = zombieAt(-0.9); Fl.scan()
+    H.expect(wayNow() ~= "back", "a zombie by the first square only: not straight back")
+    fresh()
+    zb = zombieAt(-2.9); Fl.scan()
+    H.expect(wayNow() ~= "back", "a zombie by the second square only: not straight back")
+    fresh()
+    createZombie(11140.5, 11118.5, 1); Fl.scan()
+    H.expect(wayNow() == "back", "a zombie there but a floor up: no matter")
+    fresh()
+    local shut = { key(11139, 11117, 0), key(11140, 11117, 0), key(11141, 11117, 0), key(11139, 11118, 0) }
+    for _, k in ipairs(shut) do solids[k] = true end
+    H.expect(wayNow() == "back", "four ways on of eight is enough")
+    for _, k in ipairs(shut) do solids[k] = nil end
+    -- when they do not step
+    local function standing()
+        fresh()
+        z1, s1 = zombieAt(1.0)
+        Fl.scan()
+        stt.stand = true
+        blow()
+    end
+    standing()
+    rec.goalX, rec.goalY, rec.goalZ = 11150, 11120, 0
+    react(body, rec, stt, HN.now())
+    H.expect(stt.backing == nil and rec.goalX == 11150, "already walking somewhere: no step back, and the walk is kept")
+    standing()
+    stt.finishing, stt.finishUntil = true, HN.now() + 5000
+    react(body, rec, stt, HN.now())
+    H.expect(stt.backing == nil, "finishing one on the floor: no step back")
+    standing()
+    sb.state = "StaggerBackState"
+    react(body, rec, stt, HN.now())
+    H.expect(stt.backing == nil, "staggering: no step back")
+    sb.state = nil
+    react(body, rec, stt, HN.now())
+    H.expect(stt.backing ~= nil, "... and the look was not used up: steady again in the same rest, they step")
+    -- the facing around the walk order
+    standing()
+    local realGo, faceAtGo = HN.Walk.go, nil
+    HN.Walk.go = function(...) faceAtGo = sb.fwd[2]; local r = realGo(...); sb.fwd = { 0, -1 }; return r end
+    sb.fwd = { 1, 0 }
+    react(body, rec, stt, HN.now())
+    HN.Walk.go = realGo
+    H.expect(stt.backing ~= nil and faceAtGo ~= nil and faceAtGo > 0.99 and sb.fwd[2] > 0.99, "turned to the zombie before the walk order, and again after it if the order turned them")
+    -- "back to the wall" is forgotten when it is no longer so
+    standing()
+    stt.walled = true
+    react(body, rec, stt, HN.now())
+    H.expect(stt.backing ~= nil and stt.walled == nil, "a step back: their back is not to the wall any more")
+    fresh()
+    stt.walled = true
+    F.walkStep(body, rec, stt, HN.now())
+    H.expect(stt.walled == nil, "not standing their ground any more: the same")
+    -- no stance while down, asleep or running
+    for _, k in ipairs({ "down", "asleep", "fleeing" }) do
+        fresh()
+        stt.stand = true
+        stt[k] = true
+        F.walkStep(body, rec, stt, HN.now())
+        H.expect(sb.vars.HNAim == "" and stt.pose == nil, "no weapon-up stance while " .. k)
+    end
+    -- a step cut short by a fall or a flight
+    for _, k in ipairs({ "down", "fleeing" }) do
+        standing()
+        react(body, rec, stt, HN.now())
+        stt[k] = true
+        F.walkStep(body, rec, stt, HN.now())
+        H.expect(stt.backing == nil and sb.vars.HNBack == "" and rec.goalX ~= nil, k .. " in the middle of a step: the step is over, the walk order left to what comes next")
+    end
+    -- a new body in the same stance
+    fresh()
+    stt.stand = true
+    F.walkStep(body, rec, stt, HN.now())
+    sb.vars.HNAim, stt.poseBody = "", {}
+    F.walkStep(body, rec, stt, HN.now())
+    H.expect(sb.vars.HNAim == "2h" and stt.poseBody == body, "a new body: the stance is set on it too")
+    -- faced at it again only when there is something to face, and not in the middle of a blow
+    for _, k in ipairs({ "swinging", "dead", "gone" }) do
+        standing()
+        react(body, rec, stt, HN.now())
+        H.expect(stt.backing ~= nil, "(stepping back)")
+        if k == "swinging" then stt.swinging = true elseif k == "dead" then s1.dead = true else z1:removeFromSquare() end
+        sb.fwd = { 1, 0 }
+        F.walkStep(body, rec, stt, HN.now())
+        H.expect(sb.fwd[1] == 1, "stepping back, " .. k .. ": not turned")
+        stt.swinging = nil
+    end
+    -- the Kite and Wall tests' answers, one at a time, the world held still
+    local function press(which)
+        fresh()
+        H.clear()
+        RT[which](H.player)
+        stt = RT.walkState(rec.id)
+        z1 = zombieList[#zombieList]; s1 = st(z1)
+    end
+    local function landed() F.last = { id = rec.id, hit = true, weapon = "Baseball Bat" } end
+    press("kiteTest")
+    stt.fleeing = true
+    seconds(0.6)
+    H.expect(H.logged("KITE TEST FAIL: " .. who .. " ran instead of holding"), "Kite test: they run: a FAIL")
+    press("kiteTest")
+    s1.y = 11121.5
+    stt.backSteps = 1
+    seconds(0.6)
+    H.expect(not H.logged("KITE TEST [PFN]"), "Kite test: a step and no blow landed: no answer yet")
+    landed()
+    stt.backing = { z = z1, way = "back", at = HN.now() }
+    sb.fwd = { 0, 1 }
+    seconds(0.6)
+    H.expect(not H.logged("KITE TEST [PFN]"), "Kite test: still in the middle of the step: no answer yet")
+    sb.fwd = { 0, -1 }
+    seconds(0.6)
+    stt.backing = nil
+    seconds(0.6)
+    H.expect(H.logged("KITE TEST FAIL: " .. who .. " stepped back but turned away from the zombie"), "Kite test: turned away while stepping: a FAIL")
+    press("kiteTest")
+    z1:removeFromSquare()
+    seconds(0.6)
+    H.expect(H.logged("KITE TEST NOT RUN: the zombie was dead or gone"), "Kite test: the zombie gone before the answer: NOT RUN")
+    press("kiteTest")
+    seconds(RT.KITE_S + 1)
+    H.expect(H.logged("KITE TEST NOT RUN: the zombie never came close"), "Kite test: it never came near: NOT RUN")
+    press("kiteTest")
+    s1.y = 11121.5
+    seconds(RT.KITE_S + 1)
+    H.expect(H.logged("KITE TEST FAIL: no answer in"), "Kite test: near and nothing done about it: a FAIL")
+    for _, o in ipairs({ -1, 0, 1 }) do solids[key(11140 + o, 11119, 0)] = true end
+    press("wallTest")
+    stt.backSteps = 1
+    seconds(0.6)
+    H.expect(H.logged("WALL TEST FAIL: " .. who .. " stepped straight back toward the wall"), "Wall test: a step straight back: a FAIL")
+    press("wallTest")
+    landed()
+    stt.backSteps, stt.backSide = 1, 1
+    stt.backing = { z = z1, way = "left", at = HN.now() }
+    seconds(0.6)
+    H.expect(not H.logged("WALL TEST [PFN]"), "Wall test: still in the middle of a step to one side: no answer yet")
+    stt.backing = nil
+    seconds(0.6)
+    H.expect(H.logged("WALL TEST PASS"), "Wall test: a blow and a step to one side: a PASS")
+    for _, o in ipairs({ -1, 0, 1 }) do solids[key(11140 + o, 11119, 0)] = nil end
     -- the Kite test and the Wall test
     fresh()
     F.react, Fl.update, F.bitten = react, realUpdate, realBitten

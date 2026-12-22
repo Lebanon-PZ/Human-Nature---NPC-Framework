@@ -4316,3 +4316,30 @@ When one switch changes how everything else behaves, turn it off in the same pla
 **What went wrong.** This part is written before your test, so it only has what the pretend-world tests found; I will add to it after your Kite and Wall tests. What is not proven yet: that the stance and the backwards walk look right in a real fight, that a blow landing in the middle of a step plays, that the step is long enough to keep a shambler off, and that they keep facing the zombie when a new step is ordered while they are still walking.
 
 **Try it.** Turn Invisible on. K, Fighting page, "Kite test", beside a survivor standing in the open. Watch for the weapon coming up, a blow, and a step back with their face still to the zombie. Then stand one with their back a step or two from a wall or fence and press "Wall test": they should never back into it. Each answer ends with the numbers: blows, steps back, how well they faced it, and how near it came.
+
+## 165. Break it on purpose (more checks for v0.2.20)
+
+**What we did.** The fighting walk passed all its checks. Then we broke the code on purpose, one small change at a time, and ran the checks after each break. Many of the breaks went unnoticed. So we wrote checks for those: the nearer of two zombies, a zombie beside only one of the two squares behind, a wall one step further back, a fall in the middle of a step. Nothing was wrong in the fighting walk itself, and nothing in the game changed.
+
+**The idea: a check is only worth something if it can fail.** One of the old checks was hiding a break by itself. It switched the dead-end rule off, then put it back by typing the number again:
+
+```lua
+F.BACK_ROOM = 0
+-- ... check something ...
+F.BACK_ROOM = 4
+```
+
+So whatever number the mod really had, the checks after that line were always run with 4. The cure is to remember the real value and put that back:
+
+```lua
+local realRoom = F.BACK_ROOM
+F.BACK_ROOM = 0
+-- ... check something ...
+F.BACK_ROOM = realRoom
+```
+
+**Why it works.** `local realRoom = F.BACK_ROOM` copies the number into a name of its own, so changing the setting later doesn't touch the copy.
+
+**What went wrong.** A few of the new checks failed at first, and the mod was not at fault: they looked for the answer a moment before it was due.
+
+**Try it.** Next time you change a number in a mod to test something, write down the old value first and restore from that, not from memory.
