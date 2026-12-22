@@ -14196,6 +14196,11 @@ local function section67()
         and string.find(t, "<m_Value>HNBite</m_Value>", 1, true) and string.find(t, "HNBiteHit=true", 1, true)
         and string.find(t, "BumpAnimFinished=true", 1, true) and not string.find(t, "<m_Name>HumanNature</m_Name>", 1, true),
         "the zombie's own bite move, on any zombie we start it on, with the bite's moment marked and the state's finish flag")
+    hh = io.open(AS .. "bumped/HN_ZombieBiteLow.xml", "r"); t = hh and hh:read("*a") or ""; if hh then hh:close() end
+    H.expect(string.find(t, "<m_AnimName>Zombie_IdleTo_OnKnees</m_AnimName>", 1, true) and string.find(t, "<m_Name>BumpType</m_Name>", 1, true)
+        and string.find(t, "<m_Value>HNBiteLow</m_Value>", 1, true) and string.find(t, "HNBiteHit=true", 1, true)
+        and string.find(t, "BumpAnimFinished=true", 1, true) and not string.find(t, "<m_Name>HumanNature</m_Name>", 1, true),
+        "(v0.2.25) the bite at someone on the ground: down on its knees, marked the same way")
     F.react = realReact
     -- the one-press Bite test: a new person
     for i = #zombieList, 1, -1 do zombieList[i]:removeFromSquare() end
@@ -17222,6 +17227,14 @@ local function section76()
     s1.dead = true
     seconds(0.6)
     H.expect(H.logged("KITE TEST: on its way over the zombie was standing still in [2-6] of %d+ looks %(4 a second%), and stopped 1 time"), "(v0.2.21) the tests count how often the zombie stops on its way over")
+    H.expect(H.logged("KITE TEST: it walked [%d.]+ tiles to cover 5, and was on them after %d+ s %(looks in each state: ZombieIdleState %d+%)"), "(v0.2.25) ... and how far it walked to get there")
+    press("kiteTest")
+    seconds(0.6)
+    for _, p in ipairs({ { 11143.5, 11124.5 }, { 11143.5, 11121.5 }, { 11140.5, 11121.4 } }) do s1.x, s1.y = p[1], p[2]; seconds(0.6) end
+    s1.x = 11141.4; seconds(0.6)
+    s1.dead = true
+    seconds(0.6)
+    H.expect(H.logged("KITE TEST: it walked 9%.%d tiles to cover 5, and was"), "a zombie that goes round: the line shows it, up to where it reached them")
     press("kiteTest")
     s1.y = 11121.5
     seconds(RT.KITE_S + 1)
@@ -17251,7 +17264,7 @@ local function section76()
     RT.kiteTest(H.player)
     local zt = zombieList[#zombieList]
     local sz = st(zt)
-    H.expect(H.logged("Kite test: 1 zombie%(s%) 5 tiles in front of " .. who .. "; the answer comes in under 45 s") and sz.health == RT.KITE_HEALTH and sz.target == body,
+    H.expect(H.logged("Kite test: 1 zombie%(s%) 5 tiles in front of " .. who .. "; the answer comes in under 45 s") and sz.health == RT.KITE_HEALTH and sz.target == nil and HN.Chase.chasing(zt) == rec.id,
         "Kite test: it starts as the Stand test does, with a zombie that will outlast the first blows")
     sz.x, sz.y = 11140.5, 11121.5
     Fl.scan()
@@ -17279,7 +17292,7 @@ local function section76()
     zt = zombieList[#zombieList]; sz = st(zt)
     H.expect(F.noKnock == zt, "Kite test: its zombie is the one that is not knocked down")
     sz.x, sz.y, sz.health = 11140.5, 11121.5, 0.5
-    seconds(0.3)
+    seconds(0.6)
     H.expect(sz.health == RT.KITE_HEALTH, "... and it is kept in good health")
     Fl.scan()
     stt.stand, stt.fightRestAt = true, nil
@@ -17414,9 +17427,11 @@ local function section77()
         F.resetBites(); F.lastBite = nil
         sz.x, sz.y = 11240.5, 11220.7
         H.expect(stt.down ~= nil and stt.down.phase == ph and F.bitten(body, rec, stt, HN.now()) == 1, "down (" .. ph .. "): the zombie over them goes to bite")
+        H.expect(sz.bumpType == (ph == "fall" and "HNBite" or "HNBiteLow"), "(v0.2.25) ... " .. (ph == "fall" and "standing, while they are still falling" or "down on its knees"))
         sz.vars.HNBiteHit = true; ticks(1)
         H.expect(F.lastBite ~= nil and F.lastBite.what ~= "gone" and F.lastBite.what ~= "missed" and F.lastBite.down == true, "... and the bite is rolled like any other (" .. tostring(F.lastBite and F.lastBite.what) .. ")")
     end
+    H.expect(F.biteMove({}, false) == "HNBite" and F.biteMove({ down = { phase = "down" } }, true) == "HNBite", "someone on their feet, or a crawler biting: the move it had")
     -- they ran, then stood their ground: the flight is over
     local function ran()
         fresh()
@@ -17464,7 +17479,7 @@ local function section77()
     end
     local hp0 = rec.hp
     press()
-    H.expect(HN.Chase.steerId == rec.id and HN.Chase.chasing(z) == rec.id, "Down test: the zombie is after them, and steered")
+    H.expect(sz.target == nil and HN.Chase.steerId == rec.id and HN.Chase.chasing(z) == rec.id, "Down test: the zombie is after them, and steered")
     H.expect(stt.down ~= nil and z ~= body and stt.down.order ~= nil, "Down test: they are knocked down, a zombie on them, with somewhere to run to")
     H.gameDown(sb, "fall"); ticks(4); H.gameDown(sb, "down"); ticks(4)
     Fl.scan()

@@ -1,4 +1,4 @@
-# Human Nature (v0.2.24)
+# Human Nature (v0.2.25)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -19,21 +19,22 @@ Checked in game:
 - **Zombies come on steadily** (v0.2.21): a zombie following a survivor no longer stops every couple of seconds. The Stand, Kite and Wall tests write in the console how often it stopped on its way over.
 - **Zombies that would not fight** (v0.2.23): the game reuses old zombie objects, and one that had been a survivor's body kept our "harmless" switch, so it bit nobody and survivors ignored it. The switches are taken back whenever a body is let go of.
 - **The Stand, Crowd, Kite and Wall tests turn the survivor themselves** (v0.2.23): just be near one; for the Wall test, near one who stands beside a wall or fence.
+- **Down with a zombie on them** (v0.2.22): someone on the ground can be bitten, by the same rules as a player who has tripped. Getting up, they no longer trip over that same zombie before they have taken a step. Someone who stops running to fight stops being "in flight", so the weapon comes up and they step back at a walk. "Down test".
+- **The last step** (v0.2.24): a zombie that has nearly reached a survivor walks right up to them. Before, it could stop just short of biting reach, mostly beside someone lying down. "Down test".
+- **The fighting walk** (v0.2.20): a survivor standing their ground with a weapon holds it up while the zombie comes, hits it when it is in reach, and between blows steps back from it, still facing it. Before each step they check the ground behind: straight back, then back and to either side. A wall, fence, shut door, window, another zombie they know of, or a dead end shuts a way. With no way open they have their back to the wall and fight where they stand. When there are too many zombies they lower the weapon, turn and leave as before. Their other plans wait while they stand their ground. Not in it yet: pressure deciding when they hold, make distance or give up, and slipping out sideways when walled in. "Kite test", "Wall test" (both need Invisible on; for the Wall test stand the survivor with their back a step or two from a wall or fence).
 
 Built, not verified in game yet:
-- **The last step** (v0.2.24): a zombie that has nearly reached a survivor walks right up to them. Before, it could stop just short of biting reach, mostly beside someone lying down. "Down test".
+- **The bite at someone on the ground** (v0.2.25): the zombie drops to its knees and bites there, instead of biting the air above them. "Down test".
 - **A step back stays on open ground** (v0.2.24): it could be sent to a spot behind a house wall, and became a walk in through the window. "Wall test".
 - **Turning** (v0.2.23): survivors look round only for a zombie, for a noise or voice that feels within 8 tiles, for a player within 5 tiles, or for a light on them. Not for faint or far-off sounds or animals, and never away from a zombie they are fighting.
-- **Down with a zombie on them** (v0.2.22): someone on the ground can be bitten, by the same rules as a player who has tripped. Getting up, they no longer trip over that same zombie before they have taken a step. Someone who stops running to fight stops being "in flight", so the weapon comes up and they step back at a walk. "Down test".
 - **The right corpse gets up** (v0.2.13): when two survivors die side by side, each corpse is matched to its own death. "Turn test".
 - **Stomp** (v0.2.17, v0.2.18): a zombie on the floor that is after a survivor, or that they knocked down, is walked up to and stamped on until it is dead, when no other zombie on its feet is close. The game's own stomp: harder with Strength and good boots, weaker barefoot, and one in two lands on the head. Someone with empty hands only does it when that zombie is the only one about. In game it works most of the time (three clean kills in five tries at v0.2.18). The two misses were a zombie lying beyond a low fence, and one lying a little too far off to be noticed; v0.2.19 covers both, and that is the part still to check. "Stomp test".
-- **The fighting walk** (v0.2.20): a survivor standing their ground with a weapon holds it up while the zombie comes, hits it when it is in reach, and between blows steps back from it, still facing it. Before each step they check the ground behind: straight back, then back and to either side. A wall, fence, shut door, window, another zombie they know of, or a dead end shuts a way. With no way open they have their back to the wall and fight where they stand. When there are too many zombies they lower the weapon, turn and leave as before. Their other plans wait while they stand their ground. Not in it yet: pressure deciding when they hold, make distance or give up, and slipping out sideways when walled in. "Kite test", "Wall test" (both need Invisible on; for the Wall test stand the survivor with their back a step or two from a wall or fence).
 
 Not built yet: hitting a floored zombie with the weapon, pressure deciding when they back off or give up, sizing up stronger zombies (runners, tough ones, other mods' zombies), people against people, guns.
 
 Call rates for all of this are in `combat-plan.md` under "How often things run". Nothing runs per frame except a swing or bite in the air (one variable read a frame for the second it lasts).
 
-Loaded line: `[HumanNature] loaded v0.2.24`.
+Loaded line: `[HumanNature] loaded v0.2.25`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

@@ -2063,7 +2063,6 @@ local function biteStep()
         biteEndTest(h, "BITE TEST NOT RUN: the zombie went away")
         return
     end
-    if z:getTarget() ~= body then HN.tryOnce("rt.biteTarget", function() z:setTarget(body) end) end
     local last = Fight.lastBite
     if last ~= nil and last ~= h.seen and last.id == h.id then
         h.seen = last
@@ -2138,9 +2137,14 @@ function RT.biteTest(player)
         RT.say(player, "Bite test NOT RUN: the zombie could not be made")
         return
     end
+    -- (v0.2.25) set on them the way zombies are in play, by the chase list. Until now the
+    -- test made them the game's own target, over and over, and the game took it back each
+    -- frame (it has never "seen" them): every time it broke off its walk for a lunge that
+    -- ended at once. See the Stand test.
+    Chase.steerId = id
     HN.tryOnce("rt.biteTurn", function()
         z:faceLocationF(bx, by)
-        z:setTarget(body)
+        Chase.seat(z, rec, HN.now(), bx, by, bz)
     end)
     more.bite = { id = id, name = name, player = player, made = { z }, start = getTimestampMs(), seen = Fight.lastBite,
         tries = 0, lines = {}, hp = copyPlain(rec.hp), hpAt = rec.hpAt, inf = copyPlain(rec.inf) }
@@ -2193,7 +2197,6 @@ local function downStep()
         return
     end
     if h.upAt == nil then
-        if z:getTarget() ~= body then HN.tryOnce("rt.downTarget", function() z:setTarget(body) end) end
         local last = Fight.lastBite
         if last ~= nil and last ~= h.seen and last.id == h.id then
             h.seen = last
@@ -2278,7 +2281,6 @@ function RT.downTest(player)
     -- Joe's first run it was never sent the last tile
     Chase.steerId = id
     HN.tryOnce("rt.downTarget", function()
-        z:setTarget(body)
         Chase.seat(z, rec, HN.now(), bx, by, bz)
     end)
     Bump.fall(body, rec, st, "knockback", "is knocked down for the Down test")
@@ -2792,6 +2794,14 @@ local function standEnd(c, text)
         HN.log(c.title .. ": on its way over the zombie was standing still in " .. c.wStill .. " of " .. c.wLooks ..
             " looks (4 a second), and stopped " .. c.wStops .. " time(s) after setting off")
     end
+    if c.gap0 ~= nil then
+        local names = {}
+        for s, k in pairs(c.states) do names[#names + 1] = s .. " " .. k end
+        table.sort(names)
+        HN.log(c.title .. ": it walked " .. HN.round((c.walked or 0) * 10) / 10 .. " tiles to cover " .. HN.round(c.gap0 * 10) / 10 ..
+            (c.cameAt ~= nil and (", and was on them after " .. HN.round(c.cameAt) .. " s") or ", and never got to them") ..
+            " (looks in each state: " .. table.concat(names, ", ") .. ")")
+    end
     HN.log(c.title .. ": removed " .. n .. " test zombie(s)")
 end
 
@@ -2811,11 +2821,26 @@ local function standStep()
         local z = c.made[i]
         if not z:isDead() and z:getCurrentSquare() ~= nil then
             HN.tryOnce("rt.standSeat", function()
+                -- (v0.2.25, Joe: "a zombie did a weird pathfinding loop during one of the
+                -- tests") only the chase list, as in play. The test also made them the
+                -- zombie's own target 4 times a second; the game drops such a target the
+                -- next frame, and within 3.5 tiles each one threw the zombie off its route
+                -- into a lunge and then standing idle, free to wander.
                 Chase.seat(z, rec, now, body:getX(), body:getY(), math.floor(body:getZ()))
-                if z:getTarget() ~= body then z:setTarget(body) end
             end)
             local d = math.sqrt(HN.dist2(body:getX(), body:getY(), z:getX(), z:getY()))
             if nearest == nil or d < nearest then nearest = d end
+            if i == 1 and c.cameAt == nil then
+                -- (v0.2.25) how it came: the way it walked against the way there was
+                local zx, zy = z:getX(), z:getY()
+                if c.pX ~= nil then c.walked = (c.walked or 0) + math.sqrt(HN.dist2(zx, zy, c.pX, c.pY)) end
+                c.pX, c.pY = zx, zy
+                if c.gap0 == nil then c.gap0 = d end
+                local s = HN.tryOnce("rt.standState", zState, z) or "?"
+                c.states = c.states or {}
+                c.states[s] = (c.states[s] or 0) + 1
+                if d <= 1 then c.cameAt = t end
+            end
             if i == 1 and d > 2 and not z:isOnFloor() then
                 -- (v0.2.21) is the first one walking or standing? (0.02 tiles in 1/4 s is
                 -- slower than any shambler walks)
@@ -3027,7 +3052,6 @@ local function standStart(player, crowd, kite)
                 made[#made + 1] = z
                 HN.tryOnce("rt.standTurn", function()
                     z:faceLocationF(bx, by)
-                    z:setTarget(body)
                     Chase.seat(z, rec, now, bx, by, bz)
                     -- (the Kite and Wall tests: it must outlast the first blows, or there is nothing to step back from)
                     -- (v0.2.24: and is never knocked down, see standStep)

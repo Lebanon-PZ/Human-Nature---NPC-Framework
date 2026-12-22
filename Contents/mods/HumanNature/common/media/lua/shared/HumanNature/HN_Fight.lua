@@ -1373,6 +1373,7 @@ end
 -- second. The landing: a few dozen lines of math and 3 to 6 game calls, once.
 
 Fight.BITE_VAR = "HNBite"          -- the bump type that plays the bite (bumped/HN_ZombieBite.xml)
+Fight.BITE_LOW_VAR = "HNBiteLow"   -- (v0.2.25) the same for someone on the ground: down on its knees (bumped/HN_ZombieBiteLow.xml)
 Fight.BITE_HIT_VAR = "HNBiteHit"   -- set by the rule at the moment of the bite
 -- (v0.2.7) The game's 0.72 is from a zombie to a PLAYER. A survivor's body is a zombie
 -- body, and the game keeps two of those a little further apart than a zombie and a
@@ -1611,7 +1612,7 @@ function Fight.bitten(body, rec, st, now)
                     lines = lines - 1
                     if body:CanSee(zom) == true then
                         zom:setVariable(Fight.BITE_HIT_VAR, false)
-                        zom:setBumpType(Fight.BITE_VAR)
+                        zom:setBumpType(Fight.biteMove(st, zom:isCrawling()))
                         bites[zom] = { z = zom, id = rec.id, body = body, rec = rec, st = st, t = now, hit = false, restAt = 0 }
                         Fight.count = Fight.count + 1
                         started = started + 1
@@ -1622,6 +1623,16 @@ function Fight.bitten(body, rec, st, now)
         end
     end
     return started
+end
+
+-- (v0.2.25, Joe: "zombies play the wrong animation when attacking an npc on the ground")
+-- Which bite move: down on its knees for someone lying there or only just getting up,
+-- else the standing one (still falling, they are not down there yet). A crawler has its
+-- own animations: as before.
+function Fight.biteMove(st, crawler)
+    local d = st.down
+    if d ~= nil and d.phase ~= "fall" and not crawler then return Fight.BITE_LOW_VAR end
+    return Fight.BITE_VAR
 end
 
 -- Bites in the air, every frame while there are any (from Fight.onTick).

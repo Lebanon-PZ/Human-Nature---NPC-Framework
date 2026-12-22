@@ -58,6 +58,9 @@ With n = attackers round the target, at least 1:
 - Running into someone (`IsoMovingObject.separate`) needs `WalkSpeed` over 0.2 and a `runningTime`, which is 0 for anyone who has just got up.
 - Fence lunge (`shouldDoFenceLunge`): `ZombiesFenceLunge` on, 2 in 3, same floor, within 3.9.
 
+- (Measured from the clips, 2026-12-21; head height as a share of the model, standing = 0.81.) `Zombie_Bite_Start` keeps the head at 0.82. `Zombie_BiteLow_Start`/`_Success` (in the files, used by no zombie rule; meant for someone sitting) go down to 0.64 and 0.44. `Zombie_IdleToEating` 0.38. `Zombie_IdleTo_OnKnees` (1.03 s) 0.19 at 60% and 0.14 at the end, hands on the floor: ours for someone lying down.
+- A zombie given a target it has not "seen" loses it the next frame (`updateInternal`: `timeSinceSeenFlesh` over `memory`). Within 3.5 tiles even that one frame starts a lunge (`bLunge`), which breaks off a route; with no target the lunge ends and it is left idle. So never `setTarget` on a chasing zombie: use the chase list.
+
 ### A5. Zombie strength and toughness
 - Strength setting moves only the drag-down threshold and the +-7 on beating a bite off. No bite-damage multiplier was found.
 - Toughness is health (`IsoZombie.resetForReuse`): setting 1: 3.5; 2: 1.8; 3: 0.5; each plus 0 to 0.3; 4: 0.5 to 3.5 plus 0 to 0.3. It also moves a player's critical chance: -6 at setting 1, +6 at 3.

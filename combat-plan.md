@@ -454,6 +454,10 @@ v0.2.23 (2026-12-21): `Body.release` takes our switches back; the Stand, Crowd, 
 
 v0.2.24 (2026-12-21): in the Kite and Wall tests the zombie is not knocked down (`Fight.noKnock`) and is kept in good health; a step back never aims past a wall behind the second square (`Fight.backSpot`); a chasing zombie almost in reach is walked right up to them (`Chase.close`), in the Down test too (`Chase.steerId`). **To test:** Kite test in the open, Down test, Wall test beside a house wall.
 
+**Joe's tests, 2026-12-21, at v0.2.24:** Kite PASS (1 blow, 1 step straight back), Down PASS (four bites tried on the ground, up and away without tripping), Wall PASS. "zombies play the wrong animation when attacking an npc on the ground", and "a zombie did a weird pathfinding loop during one of the tests": the Kite test's zombie was within 2 tiles after about 7 s and took about 7 s more to reach him.
+
+v0.2.25 (2026-12-21): the bite at someone lying down is the zombie's own drop to its knees (`HN_ZombieBiteLow.xml`, `Fight.biteMove`). The tests no longer force the zombie's target (see `combat-facts.md` A4); they use the chase list, as in play. The Stand, Crowd, Kite and Wall tests also say how far the zombie walked for the distance there was, how long it took and what it was doing. **To test:** Down test (watch the bite), Kite test in the open two or three times (watch the walk; the console line "it walked N tiles to cover 5" should be near 5). If a zombie still loops with these, it is not the test, and that line will show it. **P3 (pressure makes the choice) is unblocked.**
+
 ## How often things run
 
 | What | How often | Why that rate |

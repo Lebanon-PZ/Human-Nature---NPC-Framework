@@ -4423,3 +4423,25 @@ local crit = Fight.roll() * 100 < Fight.critChance(rec, st, h, behind) and z ~= 
 - The Down test said no bite was tried. She fell a little out of the zombie's reach, and we only ever told zombies which *tile* to go to. A tile is a metre wide, so it stood on the right one and was still too far off to bite.
 
 **Try it.** After a test, read the numbers as well as the word PASS. A pass with one odd number is often the next bug.
+
+## 170. Measure it, don't guess (v0.2.25)
+
+**What we fixed.** Zombies bit the air above someone lying on the ground. And in one test a zombie wandered about close to the survivor before it got to him.
+
+**The idea: let the numbers choose.** The game has dozens of zombie moves, and their names don't say how low they go. An animation file is a list of numbers: how each bone is turned at each moment. So we added those up and got the height of the head. Standing is 0.81. The normal bite stays at 0.82. A move called "BiteLow" sounded right, but it stops at 0.44, about chest height on a kneeling person. The one zombies use to get down to a body goes to 0.14, with its hands on the floor. That is the one.
+
+Choosing between them in the mod is short:
+
+```lua
+function Fight.biteMove(st, crawler)
+    local d = st.down
+    if d ~= nil and d.phase ~= "fall" and not crawler then return Fight.BITE_LOW_VAR end
+    return Fight.BITE_VAR
+end
+```
+
+**Why it works.** `st.down` only exists while someone is down, and `phase` says which part: falling, lying, getting up. The first check, `d ~= nil`, has to come first. If `d` were empty, asking for `d.phase` would be an error, but Lua stops reading an `and` line at the first "no".
+
+**What went wrong.** The wandering zombie was our test's doing. Four times a second it told the zombie "this is your target". The game didn't believe it, dropped the target, and each time the zombie broke off its walk. In normal play we never do that.
+
+**Try it.** Run the Kite test and find "it walked" in console.txt. If it says 5 tiles to cover 5, it came straight.
