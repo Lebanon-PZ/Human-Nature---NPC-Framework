@@ -4468,3 +4468,25 @@ if st.prDark then on(Pressure.DARK, "in the dark") end
 **What went wrong.** Nothing yet, and that is a warning: it has only been in our pretend world. We broke the new code on purpose in 24 ways, and five got past the checks at first. Three were shocks (hurt from behind, cornered, surprised) that we had checked the size of, but not that anyone ever reports them.
 
 **Try it.** In `HN_Pressure.lua` find `Pressure.DARE = 2.5`. That is how brave people are before a fight. At 0 they only take on what they can surely carry.
+
+## 172. Let time do the work (v0.2.27)
+
+**What we built.** A bad fight leaves a survivor shaken for some game hours. Next time they start out closer to backing off, and take on fewer zombies.
+
+**The idea: write down when, not how much is left.** The obvious way is a timer that takes a little off every second, for everybody, forever. Instead we write two numbers once, when the fight ends: how shaken, and the time.
+
+```lua
+rec.shk = { v = 18.3, at = Flee.worldMinutes() }
+```
+
+When someone needs to know, we work out what is left:
+
+```lua
+local v = s.v - (Flee.worldMinutes() - s.at) / 60 * Pressure.SHAKE_FADE * Pressure.sheds(rec)
+```
+
+**Why it works.** Nothing runs in between. It fades while they sleep, while you are far away, and across a save, because the only thing that matters is what the clock says when we look. When it gets under 1 the note is thrown away, and `rec.shk` is `nil` again.
+
+**What to watch for.** Pressure is not allowed to fall under how shaken they are. But to go back to holding, it has to fall under 30. If being shaken could reach 30, they would be stuck, backing away forever. So it is always kept a little under that line. When you add a "never less than", check what is waiting for it to get lower.
+
+**Try it.** `Pressure.SHAKE_FADE = 2` is points per game hour. At 1 they stay shaken twice as long.

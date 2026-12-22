@@ -15640,16 +15640,21 @@ local function section72()
     rec2.goalX, rec2.goalY, rec2.goalZ = nil, nil, nil
     st2.fleeing, st2.stand = false, nil
     seconds(40)
-    -- the Crowd test: five, and they leave
+    -- the Crowd test: ten (v0.2.27; five before), and they leave
     st2.fleeing, st2.stand = false, nil
     rec2.goalX = nil
     H.clear()
     RT.crowdTest(H.player)
-    H.expect(H.logged("CROWD TEST: made 5 zombie%(s%) 5 tiles in front of " .. who2), "five zombies side by side in front of them")
+    H.expect(H.logged("CROWD TEST: made 10 zombie%(s%) 5 tiles in front of " .. who2), "ten zombies in front of them")
+    local deep = {}
+    for i = 1, #zombieList do local d = math.floor(st(zombieList[i]).y); deep[d] = (deep[d] or 0) + 1 end
+    local rows5 = 0
+    for _, k in pairs(deep) do if k == 5 then rows5 = rows5 + 1 end end
+    H.expect(rows5 == 2, "in two rows of five")
     seconds(4)
-    H.expect(H.logged("CROWD TEST PASS: " .. who2 .. " gave ground to 5 zombies after %d+ s %(they know of 5 zombie%(s%) within 8 tiles and will face 2"),
+    H.expect(H.logged("CROWD TEST PASS: " .. who2 .. " gave ground to 10 zombies after %d+ s %(they know of 10 zombie%(s%) within 8 tiles and will face 2"),
         "they leave: PASS, with what they knew")
-    H.expect(H.logged("CROWD TEST: removed 5 test zombie"), "all five are removed")
+    H.expect(H.logged("CROWD TEST: removed 10 test zombie"), "all ten are removed")
     rec2.goalX, rec2.goalY, rec2.goalZ = nil, nil, nil
     st2.fleeing, st2.stand = false, nil
     seconds(40)
@@ -16053,9 +16058,9 @@ local function section73()
     stt.pr = 12
     H.clear()
     RT.pressureTest(H.player)
-    H.expect(H.logged("PRESSURE TEST: 10 of 10 OK %(" .. who .. "%)") and not H.logged("pressure test %d+ FAIL") and not H.logged("pressure test %d+ ERROR"),
-        "the Pressure test: ten sums, all right")
-    H.expect(H.logged("pressure test 10 ok: " .. who .. "'s own make%-up and fights can be read %(pressure 12 now; takes x1, builds x1, sheds x1 %(lines at 40 and 70%); can carry 0%.5; 1 close: making distance in"),
+    H.expect(H.logged("PRESSURE TEST: 11 of 11 OK %(" .. who .. "%)") and not H.logged("pressure test %d+ FAIL") and not H.logged("pressure test %d+ ERROR"),
+        "the Pressure test: eleven sums, all right")
+    H.expect(H.logged("pressure test 11 ok: " .. who .. "'s own make%-up and fights can be read %(pressure 12 now; takes x1, builds x1, sheds x1 %(lines at 40 and 70%); can carry 0%.5; 1 close: making distance in"),
         "and it says what 1, 3 and 5 zombies would do to this very person")
     H.expect(stt.pr == 12, "the test leaves their own pressure alone")
     stt.pr = 0
@@ -17496,7 +17501,9 @@ local function section77()
     H.expect(not H.logged("DOWN TEST [PFN]"), "(no answer while they lie there)")
     H.gameDown(sb, "up"); ticks(4); H.gameDown(sb, nil); ticks(4)
     sb.x, sb.y = 11237.5, 11217.5 -- (away: the fake body does not walk by itself)
+    stt.pr, stt.prPeak = 95, 95
     seconds(RT.DOWN_RUN_S + 1)
+    H.expect(stt.pr == 0 and rec.shk == nil, "(v0.2.27) being knocked down for a test leaves nobody shaken")
     H.expect(H.logged("DOWN TEST PASS: the zombie went for " .. who .. " on the ground") and H.logged("bites tried on the ground: [1-9]"), "Down test PASS: bitten at on the ground, then up and away")
     H.expect(HN.Chase.steerId == nil and rec.goalX == nil and HN.Body.paces[body] == 0 and rec.hp == hp0 and #zombieList == 1, "... and everything is put back")
     press()
@@ -17875,21 +17882,26 @@ local function section79()
         local r = Fl.leaveHook(body, rec, stt, HN.now(), 7, true)
         return stt.stand == true, r
     end
-    H.expect(ask(1) == true and ask(3) == true and ask(4) == true, "armed, one to four coming: most people will try")
-    local stands, r = ask(5)
-    H.expect(stands == false and r == nil, "five: they leave by the ordinary rules")
+    H.expect(ask(1) == true and ask(4) == true and ask(6) == true, "armed, one to six coming: most people will try (Joe: four was low)")
+    local stands, r = ask(7)
+    H.expect(stands == false and r == nil, "seven: they leave by the ordinary rules")
     rec.pr.t = 0
     fresh(); rec.pr.t = 0
-    for i = 1, 4 do zombieAt(-2.5 + i, 5) end
-    H.expect(Fl.leaveHook(body, rec, stt, HN.now(), 7, true) == nil and stt.stand == nil, "someone who takes little: four are too many")
+    for i = 1, 6 do zombieAt(-2.5 + i, 5) end
+    H.expect(Fl.leaveHook(body, rec, stt, HN.now(), 7, true) == nil and stt.stand == nil, "someone who takes little: six are too many")
+    fresh(); rec.pr.t, rec.kills = 100, 100
+    for i = 1, 8 do zombieAt(-4.5 + i, 5) end
+    Fl.leaveHook(body, rec, stt, HN.now(), 7, true)
+    H.expect(stt.stand == true, "a bold one who has killed a hundred: eight")
+    H.expect(RT.CROWD_N > 1.5 + 0.5 + 0.25 + 0.25 + P.DARE * 1.3, "the Crowd test's crowd is more than the boldest will take on")
     fresh()
     zombieAt(0, 5, true)
     H.expect(Fl.leaveHook(body, rec, stt, HN.now(), 7, true) == nil and stt.stand == nil, "one that has not noticed them: left alone, as before")
     fresh()
     zombieAt(0, 5)
     Fl.leaveHook(body, rec, stt, HN.now(), 7, true)
-    for i = 1, 5 do zombieAt(-2.5 + i, 6) end
-    H.expect(Fl.leaveHook(body, rec, stt, HN.now(), 7, true) == F.STAND_RADIUS and stt.stand == true, "six by now, but they are already in it: pressure decides from here, not the count")
+    for i = 1, 8 do zombieAt(-4 + i, 6) end
+    H.expect(Fl.leaveHook(body, rec, stt, HN.now(), 7, true) == F.STAND_RADIUS and stt.stand == true, "nine by now, but they are already in it: pressure decides from here, not the count")
 
     -- making distance
     stt.pr, stt.prBand, stt.prBandAt = 50, 1, HN.now()
@@ -17961,6 +17973,73 @@ local function section79()
     HN.disabled["pressure.judge"] = nil
     F.judge = H.judge
 
+    -- shaken after a bad fight (v0.2.27, Joe: "Yes, shaken")
+    local hours0 = worldHours
+    local function after(peak, broke)
+        fresh()
+        rec.shk = nil
+        stt.pr, stt.prPeakBroke = peak, broke
+        P.add(rec, stt, "floored", HN.now()) -- (the worst is noted when the number is looked at)
+        stt.prPeak = peak
+        stt.pr, stt.prBand, stt.prBroke = 0, 0, nil
+        P.update(body, rec, stt, HN.now())
+        return rec.shk and rec.shk.v
+    end
+    H.expect(after(39) == nil and after(48) == nil, "a fight that stayed under their first line, or barely crossed it: nothing left")
+    H.expect(after(60) == 7, "20 past the line: 7")
+    H.clear()
+    H.expect(after(75, true) == 18.3 and stt.prPeak == nil and H.logged(who .. " is shaken by a bad fight %(18 of 25, gone in about 9 game hours%)"), "one that broke them at 75: 18, and the console says so")
+    H.expect(after(100, true) == 25, "the worst there is: 25, never more")
+    rec.pr.b = 0; fresh(); rec.pr.b = 0; rec.shk = nil; stt.prPeak = 60
+    P.update(body, rec, stt, HN.now())
+    H.expect(rec.shk.v == 3.5, "someone it builds slowly on: half as shaken")
+    local realHas = HN.Traits.has
+    HN.Traits.has = function(r, t) if t == "base:desensitized" then return true end return realHas(r, t) end
+    H.expect(after(100, true) == nil, "Desensitized: never")
+    HN.Traits.has = realHas
+    after(60)
+    stt.prPeak = 60
+    P.update(body, rec, stt, HN.now())
+    H.expect(rec.shk.v == 14, "a second bad fight on top of the first")
+    -- what it does
+    after(100, true)
+    local seenNow = HN.now()
+    zombieAt(0, 6)
+    Fl.remember(stt, seenNow, 11440.5, 11426.5)
+    P.update(body, rec, stt, seenNow)
+    H.expect(stt.pr == 25 and stt.prBand == 0 and string.find(P.whyText(stt), "still shaken", 1, true) ~= nil, "the next fight starts at 25, not 0")
+    P.update(body, rec, stt, seenNow + 5000)
+    H.expect(stt.pr == 25, "and does not ease off under that while one is near")
+    H.expect(near(P.faces(rec, body), 4.5), "they take on two zombies fewer")
+    rec.pr.t = 0
+    H.expect(near(P.floor(rec), 19), "someone with low lines: kept under the one back to holding, or they would never settle")
+    rec.pr.t = 50
+    for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+    Fl.scan()
+    P.update(body, rec, stt, seenNow + 8000)
+    H.expect(stt.pr == 0, "no zombie left: the number itself is gone as before")
+    P.update(body, rec, stt, seenNow + 9000)
+    H.expect(rec.shk.v == 25, "a small fight adds nothing to it")
+    -- it fades with game time
+    worldHours = worldHours + 5
+    H.expect(near(P.shaken(rec), 15), "five game hours: 10 less")
+    rec.pr.s = 100
+    H.expect(near(P.shaken(rec), 10), "someone it comes off fast: 15 less")
+    rec.pr.s = 50
+    H.expect(string.find(P.makeText(rec), "; shaken by a bad fight (15 of 25, gone in about 8 game hours)", 1, true) ~= nil, "'Show them' says so")
+    worldHours = worldHours + 8
+    H.expect(P.shaken(rec) == 0 and rec.shk == nil and P.shakenText(rec) == nil and string.find(P.makeText(rec), "shaken", 1, true) == nil, "gone in time, and nothing is kept")
+    worldHours = hours0
+    -- in one go, from a real blow
+    fresh()
+    stt.pr = 60
+    P.add(rec, stt, "bitten", HN.now())
+    H.expect(stt.prPeak == 90 and stt.prPeakBroke == true, "the worst of a fight, and that it broke them, are noted as it happens")
+    stt.pr, stt.prBand, stt.prBroke = 0, 0, nil
+    P.update(body, rec, stt, HN.now())
+    H.expect(rec.shk ~= nil and rec.shk.v == 23.5, "and it leaves them shaken when it is over")
+    rec.shk = nil
+
     -- the Gap test
     local function press()
         fresh()
@@ -17982,6 +18061,8 @@ local function section79()
     put(6.2); stt.gapping, stt.stand = nil, true
     seconds(0.6)
     H.expect(H.logged("GAP TEST PASS: " .. who .. " got away from 3 zombies") and #zombieList == 1, "a gap, and facing them: PASS")
+    seconds(3)
+    H.expect(stt.pr == 0 and stt.prPeak == nil and rec.shk == nil, "the test's own pressure is taken back: it leaves nobody shaken")
     press()
     stt.gapping = true; seconds(0.6)
     put(4.5); stt.gapping, stt.stand = nil, true; seconds(0.6)

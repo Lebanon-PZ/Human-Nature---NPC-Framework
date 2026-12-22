@@ -2044,6 +2044,7 @@ local function biteEndTest(h, text)
     local rec = Store.get(h.id)
     if rec ~= nil then
         rec.hp, rec.hpAt, rec.inf = h.hp, h.hpAt, h.inf -- (as they were)
+        HN.tryOnce("rt.biteReset", Pressure.reset, RT.walkState(h.id)) -- (v0.2.27: nor are they shaken by a test)
     end
     RT.say(h.player, text)
     HN.log("bite test: removed " .. n .. " test zombie(s); " .. h.name .. "'s health is as it was")
@@ -2775,7 +2776,7 @@ end
 --  * Stand test, 1 zombie. PASS: they stayed where they were and hit it when it came
 --    within reach. FAIL: they ran, or it stood within reach and they never swung.
 --    NOT RUN: it never came within reach in RT.STAND_S s (press again).
---  * Crowd test, 5 zombies. PASS: they left (they gave ground). FAIL: they were still
+--  * Crowd test, RT.CROWD_N zombies. PASS: they left (they gave ground). FAIL: they were still
 --    standing there after RT.CROWD_S s.
 -- Each says what they knew: how many zombies, how many they will face, and why.
 -- The zombies are removed at the end.
@@ -2783,6 +2784,7 @@ end
 RT.STAND_DIST = 5
 RT.STAND_S = 30
 RT.CROWD_S = 10
+RT.CROWD_N = 10            -- (v0.2.27: 5 before) more than anyone will take on
 RT.STAND_MOVED = 3
 
 local function standEnd(c, text)
@@ -2804,6 +2806,8 @@ local function standEnd(c, text)
             " (looks in each state: " .. table.concat(names, ", ") .. ")")
     end
     HN.log(c.title .. ": removed " .. n .. " test zombie(s)")
+    -- (v0.2.27) the Gap test sets their pressure itself: that must not leave them shaken
+    if c.kite == "gap" then HN.tryOnce("rt.gapReset", Pressure.reset, RT.walkState(c.id)) end
 end
 
 local function standStep()
@@ -3065,7 +3069,7 @@ local function standStart(player, crowd, kite)
     local len = math.sqrt(fx * fx + fy * fy)
     if len < 0.01 then fx, fy, len = 0, 1, 1 end
     fx, fy = fx / len, fy / len
-    local want = crowd and 5 or (kite == "gap" and 3 or 1)
+    local want = crowd and RT.CROWD_N or (kite == "gap" and 3 or 1)
     local made = {}
     local now = HN.now()
     local ux, uy = standWay(body, st, fx, fy, kite, now)
@@ -3082,8 +3086,11 @@ local function standStart(player, crowd, kite)
     fx, fy = ux, uy
     for i = 1, want do
         -- side by side across their front, a tile apart
-        local off = i - (want + 1) / 2
-        local zx, zy = bx + fx * RT.STAND_DIST - fy * off, by + fy * RT.STAND_DIST + fx * off
+        -- (v0.2.27: a crowd in rows of five, one behind the other)
+        local row = math.min(want, 5)
+        local off = HN.mod(i - 1, row) + 1 - (row + 1) / 2
+        local far = RT.STAND_DIST + math.floor((i - 1) / row)
+        local zx, zy = bx + fx * far - fy * off, by + fy * far + fx * off
         local sq = getCell():getGridSquare(math.floor(zx), math.floor(zy), bz)
         if sq ~= nil and sq:isFree(false) then
             local z = HN.tryOnce("rt.standZombie", function() return createZombie(zx, zy, bz, nil, 0, IsoDirections.S) end)

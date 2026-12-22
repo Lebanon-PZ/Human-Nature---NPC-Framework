@@ -17,8 +17,8 @@
 -- there, and used if this ever fails):
 --  * Before it starts they size it up: every zombie after them within 8 tiles, against
 --    what they can carry and Pressure.DARE more (their own "takes" moves it). Too many:
---    they leave by the ordinary rules, and never stand. Three shamblers, most people
---    will try; five, nobody.
+--    they leave by the ordinary rules, and never stand. Six shamblers, most people
+--    will try (v0.2.27; four before); ten, nobody.
 --  * Holding: they stand, whatever the count is by now. Pressure watches from here on.
 --  * Making distance: they turn and go, at a walk or a run by how close it is, until
 --    the nearest one after them is Pressure.GAP tiles off; then they turn, weapon up,
@@ -63,7 +63,19 @@
 --  back. Someone who broke does not come back to holding until the flee rules also
 --  call them calm.
 --
--- Not saved (the make-up is): it changes in seconds and is 0 again by the time anyone
+-- Shaken (v0.2.27, Joe: "yes, shaken"). A bad fight leaves something behind. When it is
+-- over, how far it went past their first line, and whether it broke them, is written on
+-- the person (rec.shk: up to Pressure.SHAKE_MAX, and the game minute). Until it has
+-- faded, at Pressure.SHAKE_FADE a game hour:
+--  * their pressure in a fight never sits under it, so they are nearer their lines from
+--    the first second. (Kept a little under the line back to holding, or they could
+--    never settle again.)
+--  * they take on fewer zombies, sizing a fight up.
+--  Someone it builds fast on is shaken more, someone it comes off fast gets over it
+--  sooner. A second bad fight adds to the first. A fight that stayed under their first
+--  line leaves nothing; nor does any fight on someone Desensitized.
+--
+-- The number itself is not saved (the make-up and being shaken are): it changes in seconds and is 0 again by the time anyone
 -- loads.
 --
 -- What else is on the scales (v0.2.26, Joe: "brainstorm all the ways pressure can be
@@ -102,6 +114,7 @@ local Needs = require "HumanNature/HN_Needs"
 local Carry = require "HumanNature/HN_Carry"
 local Flee = require "HumanNature/HN_Flee"
 local Fight = require "HumanNature/HN_Fight"
+local Traits = require "HumanNature/HN_Traits"
 
 local Pressure = {}
 HN.Pressure = Pressure
@@ -149,8 +162,17 @@ Pressure.FRIEND = 0.25     -- slower for each person they trust within ...
 Pressure.FRIEND_R = 10
 Pressure.FRIEND_MIN = 0.5  -- ... to this at most
 Pressure.SPEED_TOP = 5     -- never faster than this, whatever comes together
+-- (v0.2.27) shaken after a bad fight
+Pressure.SHAKE = 0.35      -- for each point the fight went past their first line
+Pressure.SHAKE_BROKE = 6   -- and this if it broke them
+Pressure.SHAKE_MIN = 3     -- less than this is nothing
+Pressure.SHAKE_MAX = 25
+Pressure.SHAKE_FADE = 2    -- a game hour
+Pressure.SHAKE_ROOM = 2    -- kept this far under the line back to holding
+Pressure.SHAKE_DARE = 0.08 -- zombies fewer they take on, for each point
 -- (v0.2.26) the choice (Pressure.judge)
-Pressure.DARE = 2.5        -- they take on this many zombies more than they can carry (x takes)
+Pressure.DARE = 5          -- they take on this many zombies more than they can carry (x takes)
+                           -- (v0.2.27: 2.5 before; Joe: "4 seems low tbh". Six for most people)
 Pressure.GAP_IN = 4.5      -- a gap once made is held until one after them is this near
 Pressure.RISE = 6          -- a second, for each zombie over
 Pressure.FALL = 4          -- a second
@@ -399,10 +421,60 @@ function Pressure.carries(rec, body)
     return c
 end
 
+---------------------------------------------------------------------------
+-- Shaken (v0.2.27, see the header)
+---------------------------------------------------------------------------
+
+-- How shaken they are now: 0 (not) to SHAKE_MAX. 1 game call, only for someone who is.
+function Pressure.shaken(rec)
+    local s = rec.shk
+    if s == nil then return 0 end
+    local v = s.v - (Flee.worldMinutes() - s.at) / 60 * Pressure.SHAKE_FADE * Pressure.sheds(rec)
+    if v < 1 then
+        rec.shk = nil
+        return 0
+    end
+    return math.min(v, Pressure.SHAKE_MAX)
+end
+
+-- What a fight that went as high as peak leaves. The hook for traits.
+function Pressure.shakeFrom(rec, peak, broke)
+    if Traits.has(rec, "base:desensitized") then return 0 end
+    local past = peak - (Pressure.lines(Pressure.takes(rec)))
+    if past <= 0 then return 0 end
+    return (past * Pressure.SHAKE + (broke and Pressure.SHAKE_BROKE or 0)) * Pressure.builds(rec)
+end
+
+-- The fight is over (pressure back at nothing): once per fight.
+local function settle(rec, st)
+    local left = Pressure.shakeFrom(rec, st.prPeak, st.prPeakBroke)
+    st.prPeak, st.prPeakBroke = nil, nil
+    if left < Pressure.SHAKE_MIN then return end
+    local v = math.min(Pressure.shaken(rec) + left, Pressure.SHAKE_MAX)
+    rec.shk = { v = HN.round(v * 10) / 10, at = Flee.worldMinutes() }
+    if not Pressure.quiet then HN.log(Store.fullName(rec) .. " is " .. Pressure.shakenText(rec)) end
+end
+
+-- "shaken by the last fight (18 of 25, about 9 game hours)", or nil.
+function Pressure.shakenText(rec)
+    local v = Pressure.shaken(rec)
+    if v <= 0 then return nil end
+    return "shaken by a bad fight (" .. HN.round(v) .. " of " .. Pressure.SHAKE_MAX .. ", gone in about " ..
+        HN.round(v / (Pressure.SHAKE_FADE * Pressure.sheds(rec))) .. " game hours)"
+end
+
+-- Under what their pressure does not fall while a zombie is near.
+function Pressure.floor(rec)
+    local v = Pressure.shaken(rec)
+    if v <= 0 then return 0 end
+    local _, _, down = Pressure.lines(Pressure.takes(rec))
+    return math.max(0, math.min(v, down - Pressure.SHAKE_ROOM))
+end
+
 -- (v0.2.26) How many zombies they will take on, sizing a fight up. The hook for traits.
 function Pressure.faces(rec, body)
     if Fight.weapon(rec.id, body) == nil then return 0 end
-    return Pressure.carries(rec, body) + Pressure.DARE * Pressure.takes(rec)
+    return Pressure.carries(rec, body) + Pressure.DARE * Pressure.takes(rec) - Pressure.shaken(rec) * Pressure.SHAKE_DARE
 end
 
 -- Who stands with them (v0.2.26): slower for each person they trust close by, where they
@@ -454,6 +526,7 @@ function Pressure.reset(st)
     st.pr, st.prAt, st.prBand, st.prBandAt, st.prBroke = 0, nil, 0, nil, nil
     st.prW, st.prC, st.prK, st.prRate, st.prAfter, st.prKnown = nil, nil, nil, nil, nil, nil
     st.prWhy, st.prDark, st.prGap, st.gapping, st.loudAt = nil, nil, nil, nil, nil
+    st.prPeak, st.prPeakBroke = nil, nil
 end
 
 function Pressure.value(st) return st.pr or 0 end
@@ -461,13 +534,14 @@ function Pressure.band(st) return st.prBand or 0 end
 
 -- Look at the band again; a console line (debug) when it changes.
 local function setBand(rec, st, now)
+    if (st.pr or 0) > (st.prPeak or 0) then st.prPeak = st.pr end -- (v0.2.27: the worst of this fight)
     local band = st.prBand or 0
     local held = Pressure.HOLD_MS
     if st.prBandAt ~= nil then held = now - st.prBandAt end
     local nb = Pressure.bandFor(st.pr or 0, band, Pressure.takes(rec), held, st.prAfter or 0, not st.fleeing, st.prBroke == true)
     if nb == band then return end
     st.prBand, st.prBandAt = nb, now
-    if nb == 2 then st.prBroke = true elseif nb == 0 then st.prBroke = nil end
+    if nb == 2 then st.prBroke, st.prPeakBroke = true, true elseif nb == 0 then st.prBroke = nil end
     if Pressure.quiet then return end
     local up1, up2 = Pressure.lines(Pressure.takes(rec))
     local name = Store.fullName(rec)
@@ -485,6 +559,7 @@ end
 function Pressure.update(body, rec, st, now)
     local p = st.pr or 0
     if p <= 0 and (st.prBand or 0) == 0 then
+        if st.prPeak ~= nil then settle(rec, st) end -- (v0.2.27) the fight is over
         local last = Flee.newestSpot(st, now)
         if last == 0 or now - last > Flee.MEMORY_MS then
             st.prAt = nil
@@ -507,6 +582,11 @@ function Pressure.update(body, rec, st, now)
     local rate = Pressure.rate(w - carry, known, best, any, speed, Pressure.builds(rec), Pressure.sheds(rec))
     p = p + rate * dt
     if p < 0 then p = 0 elseif p > 100 then p = 100 end
+    if known > 0 and rec.shk ~= nil then -- (v0.2.27) still shaken from the last one
+        local low = Pressure.floor(rec)
+        if low > 0 and st.prWhy ~= nil then st.prWhy[#st.prWhy + 1] = "still shaken" end
+        if p < low then p = low end
+    end
     st.pr, st.prW, st.prC, st.prK, st.prRate, st.prAfter, st.prKnown = p, w, carry, speed, rate, after, known
     setBand(rec, st, now)
 end
@@ -590,7 +670,8 @@ function Pressure.makeText(rec)
     local takes = Pressure.takes(rec)
     local up1, up2 = Pressure.lines(takes)
     return "takes x" .. two(takes) .. ", builds x" .. two(Pressure.builds(rec)) .. ", sheds x" .. two(Pressure.sheds(rec)) ..
-        " (lines at " .. HN.round(up1) .. " and " .. HN.round(up2) .. ")"
+        " (lines at " .. HN.round(up1) .. " and " .. HN.round(up2) .. ")" ..
+        (rec.shk ~= nil and Pressure.shakenText(rec) ~= nil and ("; " .. Pressure.shakenText(rec)) or "")
 end
 
 -- Why it last moved: "3 zombie(s) known, 2 after them: weight 2.5 against 1.5, x2 faster, +12 a second"
@@ -706,6 +787,26 @@ function Pressure.selfTest(body, rec, st)
         Pressure.add(steady, a, "bitten", now); Pressure.add(jumpy, b, "bitten", now)
         if not near(a.pr, 15) or not near(b.pr, 45) then return a.pr .. ", " .. b.pr end
         return true, "three close: one breaks in " .. one(tJ) .. " s, the other in " .. one(tS) .. " s"
+    end)
+    step("a bad fight leaves them shaken: nearer their lines next time, and it fades", function()
+        local c, s = copy(), {}
+        Pressure.reset(s)
+        s.pr = 60
+        Pressure.add(c, s, "bitten", now) -- (90: broken)
+        s.pr, s.prBand, s.prBroke = 0, 0, nil
+        Pressure.update(body, c, s, now)
+        local v = Pressure.shaken(c)
+        if not near(v, 23.5) or not near(Pressure.floor(c), 23.5) then return "left " .. v end
+        c.shk.at = c.shk.at - 5 * 60
+        local later = Pressure.shaken(c)
+        c.shk.at = c.shk.at - 10 * 60
+        if not near(later, 13.5) or Pressure.shaken(c) ~= 0 then return "after 5 hours " .. later end
+        local d, u = copy(), {}
+        Pressure.reset(u)
+        u.prPeak = 39
+        Pressure.update(body, d, u, now)
+        if d.shk ~= nil then return "a small fight left something" end
+        return true, "broken at 90: " .. v .. ", 5 hours later " .. later
     end)
     step(Store.fullName(rec) .. "'s own make-up and fights can be read", function()
         local takes, builds = Pressure.takes(rec), Pressure.builds(rec)

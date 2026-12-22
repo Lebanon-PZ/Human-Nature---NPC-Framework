@@ -299,7 +299,8 @@ How they combine: everything that is **around them** is added up on one side of 
 | | Zombies killed in their life | up to +0.25 | In, v0.2.26 |
 | | Months survived | up to a quarter slower | In, v0.2.26 |
 | | Alone in the dark | a tenth faster | In, v0.2.26 |
-| | Shaken from the last bad fight; a run of wins today | starts at 10 to 20; lines x1.1 | Idea (Joe's call 3) |
+| | Shaken from the last bad fight | pressure starts at, and stays over, up to 25; takes on up to two fewer | In, v0.2.27 |
+| | A run of wins today | lines x1.1 | Idea |
 | | Depressed, bored, stressed for days; no sleep; a smoker with none | a tenth faster | When mood is built |
 | | Temper, caution, kindness (stays for someone), ambition | leans the make-up | Joe's call 6 |
 | **People** | Someone they trust within 10 tiles | a quarter slower each, half at most | In, v0.2.26 (only the Ally test makes trust today) |
@@ -378,7 +379,7 @@ This piece takes the place of two things left over from stage 8: "stepping back 
 
 1. **Does pressure take over the "at most 2" table**, or sit beside it? Planned: take over, tuned to match it for an ordinary person.
 2. **Is it hidden?** Planned: only in the console and "Show them", like nerve. No moodle.
-3. **After the fight:** gone in seconds, or does a bad fight leave them shaken for a while? Planned: gone; a hook left for "shaken" later.
+3. **After the fight:** gone in seconds, or does a bad fight leave them shaken for a while? Planned: gone; a hook left for "shaken" later. **Settled, Dec 21: "Yes, shaken" (built v0.2.27).**
 4. **Backing up blind:** may they know a wall behind them without having looked? Planned: yes for walls and furniture two steps back, no for zombies they have not seen.
 5. **The numbers** (lines at 40 and 70, a kill worth 15, a bite 30): fine as a start?
 6. **The make-up** (added Dec 21, built as planned here): plain rolls, with the ends rare and a spread of x0.5 to x1.5 for speed and x0.7 to x1.3 for the lines. Wide enough? And should traits or personality lean it (a hot temper holding longer, a careful person building faster), or stay plain rolls?
@@ -515,6 +516,8 @@ v0.2.24 (2026-12-21): in the Kite and Wall tests the zombie is not knocked down 
 v0.2.25 (2026-12-21): the bite at someone lying down is the zombie's own drop to its knees (`HN_ZombieBiteLow.xml`, `Fight.biteMove`). The tests no longer force the zombie's target (see `combat-facts.md` A4); they use the chase list, as in play. The Stand, Crowd, Kite and Wall tests also say how far the zombie walked for the distance there was, how long it took and what it was doing. **To test:** Down test (watch the bite), Kite test in the open two or three times (watch the walk; the console line "it walked N tiles to cover 5" should be near 5). If a zombie still loops with these, it is not the test, and that line will show it. **P3 (pressure makes the choice) is unblocked.**
 
 v0.2.26 (2026-12-21): piece 11, stage P3: pressure makes the choice (`Pressure.judge`, asked by `Fight.stands`). Joe: "yes" to building it, which settles his call 1 (it takes over the "at most 2" table); the other calls stay open, on their planned answers. Before a fight they size it up: what is after them within 8 tiles against what they can carry plus 2.5 (x their "takes"): most armed people try up to four, nobody five. Once in it only pressure counts. Holding: as before. Past the first line: weapon down, off by the ordinary way out until the nearest one after them is 6 tiles off, then stop, turn, weapon up; the gap is held until one is within 4.5. Past the second: they leave and do not turn back until calm. The old count rule stays as the fallback. The v0.2.26 rows of the brainstorm above are in, all of them parts of the once-a-second sum that already ran. Not in: getting their breath back (P4). **To test:** "Gap test" in the open, "Crowd test", then stand near a survivor with a weapon and let two or three zombies come by themselves; the console says "pressure is N, past their line of M ... ; from 2 sides, in the dark" and so on.
+
+v0.2.27 (2026-12-21): **shaken** (Joe: "Yes, shaken"). When a fight is over, 0.35 for each point it went past their first line, and 6 more if it broke them, times how fast it builds on them, up to 25, is written on the person and saved. It fades 2 a game hour (times how fast it comes off them), so the worst fight is gone in about half a day. Meanwhile pressure in a fight never sits under it (kept 2 under the line back to holding, so they can still settle), and they take on up to two zombies fewer. Under 3 is nothing; Desensitized people never are. **And bolder** (Joe on the four zombies of v0.2.26: "4 seems low tbh"): sizing a fight up they take on what they can carry plus 5 (x their "takes"): six for most, five to eight or so across people. Pressure itself is unchanged, so six coming on together make them back off within seconds; if that looks timid in game, what a weapon lets them carry (1.5) is the number to raise. The Crowd test is ten zombies now, in two rows. **To test:** Pressure test, Gap test, Crowd test; after a fight that broke someone, "Show them".
 
 ## How often things run
 
