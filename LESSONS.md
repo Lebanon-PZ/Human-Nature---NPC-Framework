@@ -4259,3 +4259,33 @@ if st.finishing then return "" end
 **A wrong ruler.** The Backstep test called one perfect walk a FAIL: she covered 1.9 tiles and the test wanted 2. Nothing was wrong with her. Two builds ago I had changed the test to stop her on arriving, and "arrived" means within a tile of the spot, so a good walk can be as short as 1.3 tiles. I changed how far she walks and forgot the number that judges it. The test now asks the honest question: did the walk end by arriving, and did she cover real ground. When you change what something does, look for every number that was measured against the old behaviour.
 
 **Try it.** Turn Invisible on, press "Stomp test" three or four times beside a survivor. If the zombie groans while she walks to it, she should keep going.
+
+## 163. The test scene can be the bug (v0.2.19)
+
+**What happened.** Five Stomp tests: three clean kills, two fails. Neither fail was the stomp itself.
+
+In the last one, the console had this line in the middle: "walks round the fence". The test puts its zombie two tiles in front of the survivor, and it only checked that the spot was free ground. It never asked whether a fence stood between. She did the sensible thing, went round and climbed over, and the zombie was up by then.
+
+In the other, the zombie was noted as "3 tiles away" when it was made. The code only looked for a floored zombie within 2.5 tiles. A real shove sends a zombie back two or three tiles, so the same miss would have happened in real play.
+
+**The idea: walk the squares.** To ask "is anything between us" the code steps from her square to the zombie's, one square at a time, and asks the game about each edge it crosses:
+
+```lua
+for _ = 1, 5 do
+    if x == tx and y == ty then return true end
+    local nx, ny = x, y
+    if tx > x then nx = x + 1 elseif tx < x then nx = x - 1 end
+    if ty > y then ny = y + 1 elseif ty < y then ny = y - 1 end
+    local n = cell:getGridSquare(nx, ny, zf)
+    if n == nil or a:isBlockedTo(n) then return false end
+    a, x, y = n, nx, ny
+end
+```
+
+`for _ = 1, 5` is a loop with a hard stop: whatever happens, it gives up after five squares. A loop that walks toward a target should always have a limit like that, so a mistake can never make it run forever.
+
+The same function now does two jobs: the survivor uses it to decide ("not mine to finish, there is a fence"), and the test uses it to refuse a bad scene ("NOT RUN: a fence stands between").
+
+**Why it matters.** A test builds a little scene and then judges what happens in it. If the scene is wrong, the verdict is about the scene, not the feature. Each time a test fails, ask first: was the set-up fair?
+
+**Try it.** Stand a survivor facing a low fence and press "Stomp test": it should say NOT RUN and tell you why. Then turn them to open ground and press it a few times.

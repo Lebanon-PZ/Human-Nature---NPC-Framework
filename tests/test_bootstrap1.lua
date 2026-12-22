@@ -16509,6 +16509,42 @@ local function section75()
     F.forgetShoes(rec.id)
     fresh()
 
+    -- (v0.2.19) one beyond a fence or wall is not theirs to finish
+    z1, s1 = zombieAt(2.0)
+    floor(s1); s1.target = body
+    Fl.scan()
+    local edge = key(11040, 11020, 0) .. ">" .. key(11040, 11021, 0)
+    walls[edge] = true
+    H.expect(F.wayClear(body, z1) == false and react(body, rec, stt, HN.now()) == false and stt.finishing == nil and rec.goalX == nil and stt.wayOk == false,
+        "a fence on the edge between them: the way is not open, and they do not go round to it")
+    local wayAsks, realWay = 0, F.wayClear
+    F.wayClear = function(...) wayAsks = wayAsks + 1; return realWay(...) end
+    react(body, rec, stt, HN.now())
+    H.expect(wayAsks == 0, "the way is asked about once a second at most")
+    react(body, rec, stt, HN.now() + F.WAY_MS + 1)
+    H.expect(wayAsks == 1, "... and again after that")
+    F.wayClear = realWay
+    walls[edge] = nil
+    H.expect(F.wayClear(body, z1) == true and react(body, rec, stt, HN.now() + 2 * F.WAY_MS + 2) == false and stt.finishing == true and rec.goalY == 11022, "the fence gone: they go to it")
+    fresh()
+    -- (v0.2.19) the one they knocked down is gone to from further off than any other
+    z1, s1 = zombieAt(3.5)
+    floor(s1); s1.target = body
+    Fl.scan()
+    H.expect(react(body, rec, stt, HN.now()) == false and stt.finishing == nil, "one on the floor 3.5 tiles off that they did not knock down: too far, left")
+    stt.floored = { z = z1, at = HN.now() }
+    H.expect(react(body, rec, stt, HN.now()) == false and stt.finishing == true and rec.goalY == 11024, "the one they knocked down, 3.5 tiles off (a shove sends it that far): they go to it")
+    fresh()
+    z1, s1 = zombieAt(4.5)
+    floor(s1); s1.target = body
+    Fl.scan()
+    stt.floored = { z = z1, at = HN.now() }
+    H.expect(react(body, rec, stt, HN.now()) == false and stt.finishing == nil, "4.5 tiles off: too far even for that one")
+    s1.y = 11020.5 + 3.5
+    local z5, s5 = zombieAt(2.0, 1)
+    Fl.scan()
+    H.expect(react(body, rec, stt, HN.now()) == false and stt.finishing == nil, "back at 3.5, but another on its feet within 2.5 tiles of them: not now")
+    fresh()
     -- (v0.2.18) hearing a zombie while in a fight: the fight owns them
     local Sd = HN.Sound
     local walked = 0
@@ -16551,6 +16587,12 @@ local function section75()
     RT.stompTest(H.player)
     H.expect(H.logged("Stomp test NOT RUN: no free ground 2 tiles in front of " .. who) and #zombieList == 1, "a wall where the zombie would go: not run, and no zombie is made")
     solids[key(11040, 11022, 0)] = nil
+    walls[key(11040, 11021, 0) .. ">" .. key(11040, 11022, 0)] = true
+    H.clear()
+    RT.stompTest(H.player)
+    H.expect(H.logged("Stomp test NOT RUN: a fence or wall stands between " .. who .. " and the spot 2 tiles in front") and #zombieList == 1 and more == nil,
+        "(v0.2.19) a fence between them and the spot: not run, and the zombie made for it is taken away again")
+    walls[key(11040, 11021, 0) .. ">" .. key(11040, 11022, 0)] = nil
     -- a pass: it goes down, they walk to it and stamp until it is dead
     H.clear()
     local k0 = count("knockDown")
@@ -16619,7 +16661,7 @@ local function section75()
     seconds(0.5)
     H.gameDown(stz, nil); stz.knocked = false
     seconds(0.5)
-    H.expect(H.logged("STOMP TEST FAIL: the zombie got back up after %d+ s before " .. who .. " stamped on it %(they went to it: true%)") and H.logged("STOMP TEST: removed 1 test zombie"),
+    H.expect(H.logged("STOMP TEST FAIL: the zombie got back up after %d+ s before " .. who .. " stamped on it %(they went to it: true; the way to it open: true; it lay 2 tiles off at the furthest%)") and H.logged("STOMP TEST: removed 1 test zombie"),
         "FAIL: it got back up first; the test zombie is removed")
     fresh()
     -- not run: it never goes down
@@ -16638,7 +16680,7 @@ local function section75()
     local z9 = zombieAt(5, 2)
     Fl.scan()
     seconds(RT.STOMP_S + 1)
-    H.expect(H.logged("STOMP TEST FAIL: " .. who .. " never went to the zombie on the floor %(others on their feet that they know of: 1; they would face 0, their hands are empty%)"),
+    H.expect(H.logged("STOMP TEST FAIL: " .. who .. " never went to the zombie on the floor %(others on their feet that they know of: 1; they would face 0, their hands are empty; the way to it open: nil; it lay 2 tiles off%)"),
         "FAIL: they never went, with how many others they know of and how many they would face")
     H.expect(not HN.disabled["rt.timer"] and not HN.disabled["rt.stompZombie"] and not HN.disabled["rt.stompSet"] and not HN.disabled["fight.halt"]
         and not HN.disabled["fight.shoes"] and not HN.disabled["fight.hitTimes"], "nothing failed along the way")

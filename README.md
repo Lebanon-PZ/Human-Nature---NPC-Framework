@@ -1,4 +1,4 @@
-# Human Nature (v0.2.18)
+# Human Nature (v0.2.19)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -19,13 +19,13 @@ Checked in game:
 
 Built, not verified in game yet:
 - **The right corpse gets up** (v0.2.13): when two survivors die side by side, each corpse is matched to its own death. "Turn test".
-- **Stomp** (v0.2.17, v0.2.18): a zombie on the floor that is after a survivor, or that they knocked down, is walked up to and stamped on until it is dead, when no other zombie on its feet is close. The game's own stomp: harder with Strength and good boots, weaker barefoot, and one in two lands on the head. Someone with empty hands only does it when that zombie is the only one about. In game it worked once (three stomps, two on the head, dead in five seconds) and failed once, when she heard the zombie groan and walked away from the sound; v0.2.18 stops that, and that is the part still to check. "Stomp test".
+- **Stomp** (v0.2.17, v0.2.18): a zombie on the floor that is after a survivor, or that they knocked down, is walked up to and stamped on until it is dead, when no other zombie on its feet is close. The game's own stomp: harder with Strength and good boots, weaker barefoot, and one in two lands on the head. Someone with empty hands only does it when that zombie is the only one about. In game it works most of the time (three clean kills in five tries at v0.2.18). The two misses were a zombie lying beyond a low fence, and one lying a little too far off to be noticed; v0.2.19 covers both, and that is the part still to check. "Stomp test".
 
 Not built yet: hitting a floored zombie with the weapon, the fighting walk, pressure deciding when they back off or give up, sizing up stronger zombies (runners, tough ones, other mods' zombies), people against people, guns.
 
 Call rates for all of this are in `combat-plan.md` under "How often things run". Nothing runs per frame except a swing or bite in the air (one variable read a frame for the second it lasts).
 
-Loaded line: `[HumanNature] loaded v0.2.18`.
+Loaded line: `[HumanNature] loaded v0.2.19`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

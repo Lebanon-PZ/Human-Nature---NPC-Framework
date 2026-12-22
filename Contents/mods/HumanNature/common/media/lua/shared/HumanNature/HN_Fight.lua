@@ -163,6 +163,8 @@ Fight.FLOORED_MS = 8000            -- how long "the one I knocked down" is remem
 Fight.FINISH_HOLD_MS = 1500        -- finishing one off holds a flight back this long after the last look
 Fight.FINISH_ASK_MS = 1000         -- "may I finish it?" is asked afresh this often
 Fight.FINISH_GO_MS = 1000          -- one walk order toward it this often at most
+Fight.FINISH_R = 4                 -- the one they knocked down themselves is gone to from this far (a shove sends it 2 to 3 tiles)
+Fight.WAY_MS = 1000                -- "is anything between us" is asked afresh this often
 
 Fight.count = 0   -- swings in the air (the every-frame check is this one compare)
 local swings = {} -- record id -> the swing: { body, rec, st, target, t, hit, ... }
@@ -299,6 +301,17 @@ function Fight.react(body, rec, st, now)
         end
     end
     if best == nil then
+        -- (v0.2.19) the one they knocked down may lie further off than the 2.5 tiles looked
+        -- over above: a shove sends it back 2 to 3 tiles. Only for someone with such a
+        -- zombie: 3 or 4 game calls.
+        if floorZ == nil and mine ~= nil and clear then
+            local zom = mine.z
+            if not zom:isDead() and zom:getCurrentSquare() ~= nil and math.floor(zom:getZ()) == z
+                    and (zom:isOnFloor() or zom:isKnockedDown()) then
+                local d2 = HN.dist2(x, y, zom:getX(), zom:getY())
+                if d2 <= Fight.FINISH_R * Fight.FINISH_R then floorZ, floorD = zom, d2 end
+            end
+        end
         if floorZ ~= nil and clear then return Fight.finishOff(body, rec, st, floorZ, floorD, now) end
         return false
     end
@@ -736,6 +749,9 @@ Carry.wantHooks[#Carry.wantHooks + 1] = function(rec, st, item) return Fight.wan
 --    zombies on their feet that they know of within 8 tiles than they would stand
 --    against (Fight.standLimit: 2 armed, fewer when hurt, scared or winded, none
 --    with empty hands). So someone unarmed stamps only when it is the only one about.
+--  * (v0.2.19) Not one beyond a wall, fence, shut door or window (Fight.wayClear). And
+--    the one they knocked down themselves is gone to from up to 4 tiles, since a shove
+--    sends it 2 to 3 tiles back; any other only from within 2.5.
 --  * They step up to it (an ordinary walk to where it lies), stop, and stamp while
 --    it is within a tile. A flight that was under way is held back for as long as
 --    they are at it (Flee.leaveHook, as for standing their ground); what they were
@@ -911,10 +927,41 @@ function Fight.finishOk(body, rec, st, now)
     return st.finishAsk
 end
 
+-- Is the way from them to this zombie open, square by square: no wall, fence, shut door
+-- or window on any edge between (IsoGridSquare.isBlockedTo, the game's own test between
+-- neighbouring squares)? At most 5 squares.
+-- (v0.2.19; Joe's Stomp test at v0.2.18: the zombie lay beyond a low fence. She went
+-- round, climbed it, and it was up before she got there. One beyond a fence is not
+-- theirs to finish: it cannot be stamped on across it, and by the time they are over
+-- it is on its feet.)
+function Fight.wayClear(body, z)
+    local a, b = body:getCurrentSquare(), z:getCurrentSquare()
+    if a == nil or b == nil then return false end
+    local cell = getCell()
+    local x, y, zf = a:getX(), a:getY(), a:getZ()
+    local tx, ty = b:getX(), b:getY()
+    for _ = 1, 5 do
+        if x == tx and y == ty then return true end
+        local nx, ny = x, y
+        if tx > x then nx = x + 1 elseif tx < x then nx = x - 1 end
+        if ty > y then ny = y + 1 elseif ty < y then ny = y - 1 end
+        local n = cell:getGridSquare(nx, ny, zf)
+        if n == nil or a:isBlockedTo(n) then return false end
+        a, x, y = n, nx, ny
+    end
+    return x == tx and y == ty
+end
+
 -- One of theirs is on the floor (or going down) and nothing on its feet is close:
 -- step up to it and stamp. From Fight.react. Returns true when a stomp started.
 function Fight.finishOff(body, rec, st, z, d2, now)
     if not Fight.finishOk(body, rec, st, now) then return false end
+    -- anything between them: asked afresh at most once a second for the same zombie
+    if st.wayZ ~= z or st.wayAt == nil or now - st.wayAt >= Fight.WAY_MS then
+        st.wayZ, st.wayAt = z, now
+        st.wayOk = HN.tryOnce("fight.way", Fight.wayClear, body, z) == true
+    end
+    if not st.wayOk then return false end
     if not Fight.free(body, st, rec.id) then return false end
     st.finishUntil = now + Fight.FINISH_HOLD_MS
     if not st.finishing then
@@ -938,6 +985,7 @@ end
 -- Finishing is over (it is dead, it got up, others came, or they were called away).
 function Fight.finishEnd(body, rec, st)
     st.finishing, st.finishUntil, st.finishZ, st.finishGoAt, st.finishAskAt = nil, nil, nil, nil, nil
+    st.wayZ, st.wayAt, st.wayOk = nil, nil, nil
     local f = st.floored
     if f ~= nil and (f.z:isDead() or f.z:getCurrentSquare() == nil or HN.now() - f.at > Fight.FLOORED_MS) then st.floored = nil end
     local b = st.finishBack

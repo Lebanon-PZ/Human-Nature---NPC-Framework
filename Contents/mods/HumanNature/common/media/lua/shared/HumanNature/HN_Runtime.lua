@@ -2855,6 +2855,10 @@ local function stompStep()
     end
     local gone = z:isDead() or z:getCurrentSquare() == nil
     if not gone and z:isOnFloor() then c.down = true end
+    if not gone then
+        local d = math.sqrt(HN.dist2(body:getX(), body:getY(), z:getX(), z:getY()))
+        if c.far == nil or d > c.far then c.far = d end
+    end
     if st.finishing then c.went = true end
     local f = c.first
     local detail = ""
@@ -2884,7 +2888,8 @@ local function stompStep()
     end
     if c.down and not z:isOnFloor() and c.n == 0 then
         stompEnd(c, "STOMP TEST FAIL: the zombie got back up after " .. HN.round(t) .. " s before " .. c.name ..
-            " stamped on it (they went to it: " .. tostring(c.went == true) .. ")")
+            " stamped on it (they went to it: " .. tostring(c.went == true) .. "; the way to it open: " .. tostring(st.wayOk) ..
+            "; it lay " .. HN.round((c.far or 0) * 10) / 10 .. " tiles off at the furthest)")
         return
     end
     if t < RT.STOMP_S then
@@ -2900,7 +2905,8 @@ local function stompStep()
     else
         local limit, why = Fight.standLimit(rec, st)
         stompEnd(c, "STOMP TEST FAIL: " .. c.name .. " never went to the zombie on the floor (others on their feet that they know of: " ..
-            tostring(st.finishUp or "not counted") .. "; they would face " .. limit .. (why ~= nil and (", " .. why) or "") .. ")")
+            tostring(st.finishUp or "not counted") .. "; they would face " .. limit .. (why ~= nil and (", " .. why) or "") ..
+            "; the way to it open: " .. tostring(st.wayOk) .. "; it lay " .. HN.round(math.sqrt(HN.dist2(body:getX(), body:getY(), z:getX(), z:getY())) * 10) / 10 .. " tiles off)")
     end
 end
 
@@ -2942,6 +2948,12 @@ function RT.stompTest(player)
     end
     if z == nil then
         RT.say(player, "Stomp test NOT RUN: no free ground " .. RT.STOMP_DIST .. " tiles in front of " .. name .. ". Turn them toward open ground first")
+        return
+    end
+    -- (v0.2.19: at v0.2.18 one run put the zombie beyond a low fence, and the test failed on the walk round it)
+    if HN.tryOnce("rt.stompWay", Fight.wayClear, body, z) ~= true then
+        removeZombies({ z })
+        RT.say(player, "Stomp test NOT RUN: a fence or wall stands between " .. name .. " and the spot " .. RT.STOMP_DIST .. " tiles in front. Turn them toward open ground first")
         return
     end
     local now = HN.now()
