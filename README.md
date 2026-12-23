@@ -1,4 +1,4 @@
-# Human Nature (v0.2.35)
+# Human Nature (v0.2.36)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -47,7 +47,9 @@ Company and doors (v0.2.33): behind a door they shut (or indoors with the outsid
 
 Sizing zombies up (v0.2.35, the first part of "stronger zombies"; nothing in play changes yet): each survivor now forms their own opinion of each zombie. They see how fast it really moves while it is after someone, they learn from their own blows how much it takes, and they remember a kind by how it is dressed, so the second odd-looking one is treated as dangerous at once. Nobody is told by the world's settings, so it also covers zombies another mod adds. People made in a world that is already a month old know what is common there; new people start out thinking all zombies are slow and ordinary, and learn. The numbers are not used for anything yet: that is the next build. "Size-up test" on the Fighting page makes a shambler, a runner and a tough one and says whether the nearest survivor tells them apart; "Show them" lists what a survivor makes of zombies. Cost: two table reads per zombie a survivor is already weighing, and one square root per chasing zombie every 2 s.
 
-Loaded line: `[HumanNature] loaded v0.2.35`.
+Dangerous zombies weigh more (v0.2.36): in a fight, each zombie now counts for what that survivor makes of it. One they have seen run counts half as much again, and so does one that has taken twice what puts most down; one that is both counts two and a quarter. So the same crowd pushes them to back off, or breaks them, sooner when dangerous ones are in it. A zombie the game itself calls a sprinter counts as any other until they have seen it run. The Pressure test has a twelfth sum for this. Tests that make unnatural zombies (several times the health, a made runner) no longer leave their survivor believing zombies are like that. Cost: none added; the weighing was already there.
+
+Loaded line: `[HumanNature] loaded v0.2.36`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

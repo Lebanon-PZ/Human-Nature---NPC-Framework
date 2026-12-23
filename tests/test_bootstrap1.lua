@@ -15871,10 +15871,20 @@ local function section73()
     s1.y = 10823.5
     Fl.scan()
     H.expect(P.weigh(body, rec, stt, now) == 1, "after them within 3 tiles: one")
+    -- (v0.2.36) not by the game's label any more: by what they have seen and learned of it
     s1.speedType = 1
-    H.expect(P.weigh(body, rec, stt, now) == 1.5, "a sprinter: half as much again")
-    s1.speedType = nil; s1.crawling = true
-    H.expect(P.weigh(body, rec, stt, now) == 0.5, "a crawler: half")
+    H.expect(P.weigh(body, rec, stt, now) == 1 and P.seen.fast == false, "the game calls it a sprinter, but they have not seen it run: it counts as any other")
+    s1.speedType = nil
+    HN.SizeUp.slow(rec, stt, z1, 2, 6, now)
+    H.expect(P.weigh(body, rec, stt, now) == 1.5 and P.seen.fast == true, "they ran and it kept up: a runner, half as much again")
+    stt.sz, rec.zw, rec.zk, rec.zkHot = nil, nil, nil, nil
+    HN.SizeUp.blow(rec, stt, z1, 1.95 * 2, false, now)
+    H.expect(math.abs(P.weigh(body, rec, stt, now) - 1.5) < 0.001 and P.seen.fast == false, "it has taken twice what puts most down: half as much again too, and no runner")
+    HN.SizeUp.slow(rec, stt, z1, 2, 6, now)
+    H.expect(math.abs(P.weigh(body, rec, stt, now) - 2.25) < 0.001, "both: they multiply")
+    s1.crawling = true
+    H.expect(P.weigh(body, rec, stt, now) == 0.5, "a crawler: half, whatever else it is")
+    stt.sz, rec.zw, rec.zk, rec.zkHot = nil, nil, nil, nil
     s1.crawling = false
     knowAll = false
     w, known, after, best, any = P.weigh(body, rec, stt, now)
@@ -16174,9 +16184,11 @@ local function section73()
     stt.pr = 12
     H.clear()
     RT.pressureTest(H.player)
-    H.expect(H.logged("PRESSURE TEST: 11 of 11 OK %(" .. who .. "%)") and not H.logged("pressure test %d+ FAIL") and not H.logged("pressure test %d+ ERROR"),
-        "the Pressure test: eleven sums, all right")
-    H.expect(H.logged("pressure test 11 ok: " .. who .. "'s own make%-up and fights can be read %(pressure 12 now; takes x1, builds x1, sheds x1 %(lines at 40 and 70%); can carry 0%.5; 1 close: making distance in"),
+    H.expect(H.logged("PRESSURE TEST: 12 of 12 OK %(" .. who .. "%)") and not H.logged("pressure test %d+ FAIL") and not H.logged("pressure test %d+ ERROR"),
+        "the Pressure test: twelve sums, all right")
+    H.expect(H.logged("pressure test 11 ok: a runner and a tough one in the crowd weigh more: the same three bring them to their line sooner %(three ordinary ones: the first line in 4.4 s; one of them a runner and one tough: 2.7 s%)"),
+        "(v0.2.36) with a runner and a tough one among three, the line comes sooner")
+    H.expect(H.logged("pressure test 12 ok: " .. who .. "'s own make%-up and fights can be read %(pressure 12 now; takes x1, builds x1, sheds x1 %(lines at 40 and 70%); can carry 0%.5; 1 close: making distance in"),
         "and it says what 1, 3 and 5 zombies would do to this very person")
     H.expect(stt.pr == 12, "the test leaves their own pressure alone")
     stt.pr = 0
@@ -18101,11 +18113,15 @@ local function section79()
     solids[key(11443, 11420, 0)], solids[key(11437, 11420, 0)] = nil, nil
     -- no outrunning them
     fresh()
-    local _, zr = zombieAt(0, 5)
+    local zrun, zr = zombieAt(0, 5)
     zr.speedType = 1
     n, forWhat = needs()
-    H.expect(near(n, 7) and forWhat == "they are faster", "a runner: no use in running")
+    H.expect(forWhat ~= "they are faster", "(v0.2.36) the game's label alone tells them nothing")
     zr.speedType = nil
+    HN.SizeUp.slow(rec, stt, zrun, 2, 6, HN.now())
+    n, forWhat = needs()
+    H.expect(near(n, 7) and forWhat == "they are faster", "a runner: no use in running")
+    stt.sz, rec.zw, rec.zk, rec.zkHot = nil, nil, nil, nil
     stt.breathLv, rec.hp = 3, { [13] = { h = 20 } }
     n, forWhat = needs()
     H.expect(near(n, 9) and forWhat == "hurt legs, no running|too winded to run", "hurt legs, out of breath: two each")

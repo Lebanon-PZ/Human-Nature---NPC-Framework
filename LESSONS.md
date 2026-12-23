@@ -4677,3 +4677,37 @@ w[i + 1] = w[i + 1] + v - old   -- the total: take the old value out, put the ne
 - A pace of 2.2 came out of the sums as 2.1999999999998. `math.floor` turned that into level 1, and the console said "as fast as a person walks". Numbers with decimals are almost never exact. We now add a hair (0.05) before rounding down.
 
 **Try it.** Press "Size-up test" on the Fighting page with Invisible on, then "Show them" and read the survivor's line about zombies in the console.
+
+## 181. What one test teaches, the next test inherits (v0.2.36)
+
+**What we changed.** A zombie now weighs on a survivor by what they make of it: a runner half as much again, a tough one too.
+
+**The idea: a function can hand back two answers.** Pressure needs to know how much a zombie counts and whether it is a runner. One function gives both:
+
+```lua
+function Pressure.kind(zom, rec, st, now)
+    if zom:isCrawling() then return Pressure.CRAWLER, 0 end
+    if zom:isOnFloor() then return Pressure.FLOORED, 0 end
+    local w, f = SizeUp.of(rec, st, zom, now)
+    return w, f
+end
+
+local kind, fast = Pressure.kind(zom, rec, st, now)
+```
+
+`return a, b` sends two values; `local x, y = ...` catches them. If you only write `local x = ...`, the second is dropped, which is why old code that wanted just the weight kept working.
+
+**What went wrong.** Two Gap test checks failed that had nothing to do with this change. The cause was three tests earlier: those tests make zombies with three times the health so the fight lasts. The survivor hit one, and, now that they learn, concluded "zombies are tough". Every later crowd weighed more, and the Gap test broke them.
+
+**The lesson.** Once something remembers, every test that touches it leaves a mark. The fix is the borrow-and-give-back from lesson 178, with a twist: we hand them a copy to learn on and keep the real one safe.
+
+```lua
+local keep = { zk = rec.zk, zw = rec.zw, hot = rec.zkHot }
+rec.zw = { keep.zw[1], keep.zw[2], keep.zw[3], keep.zw[4] }   -- a copy to scribble on
+-- ... the test runs ...
+rec.zk, rec.zw, rec.zkHot = keep.zk, keep.zw, keep.hot          -- the real one back
+```
+
+**Why a copy?** `rec.zw = keep.zw` would not copy anything. Both names would point at the same table, and scribbling on one scribbles on the other.
+
+**Try it.** Press "Pressure test" and read sum 11 in the console: three ordinary zombies against the same three with a runner and a tough one.

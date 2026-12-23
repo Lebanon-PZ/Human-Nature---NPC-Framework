@@ -42,7 +42,9 @@
 -- How it moves, once a second for a survivor who knows of a zombie:
 --  * The weight on them: each zombie they know of within Pressure.FAR tiles that is
 --    after them counts 1 within Pressure.NEAR tiles and a half further off; one that
---    has not noticed them a quarter. A sprinter counts half as much again, a crawler
+--    has not noticed them a quarter. (v0.2.36) Each one times what this survivor makes of
+--    it (HN_SizeUp: a runner half as much again, one that takes twice the killing too, by
+--    what they have seen and learned, never by the game's own label). A crawler
 --    half. Their own state weighs too: health under half, bleeding, a fresh bite.
 --  * What they can carry: bare hands half a zombie, a weapon in hand one and a half,
 --    a little more with skill in it and with a long one.
@@ -109,7 +111,8 @@
 --    calls. That is nearly everybody, nearly always.
 --  * Otherwise: plain math over the shared zombie scan; for each zombie they know of
 --    within 20 tiles 2 game calls (is it dead, is it in the world), and for each within
---    8 tiles 4 or 5 more (is it after them, a crawler, on the floor, a sprinter). Then
+--    8 tiles 3 or 4 more (is it after them, a crawler, on the floor) and what they make
+--    of it (HN_SizeUp.of: two table reads for most). Then
 --    which way they face, the light where they stand, their weapon's reach and wear,
 --    and their health: 7 game calls at most.
 -- Pressure.need: at most every 2 s, only with zombies after them within 8 tiles: up to 40
@@ -144,9 +147,7 @@ Pressure.W_FAR = 0.5
 Pressure.MID = 6.5         -- (v0.2.30) further off than this it counts for only ...
 Pressure.W_OFF = 0.25      -- ... this: a gap is a relief, however many are coming
 Pressure.W_UNAWARE = 0.25  -- one that has not noticed them
-Pressure.SPRINTER = 1.5
 Pressure.CRAWLER = 0.5
-Pressure.SPEED_SPRINTER = 1 -- the game's own number for a sprinter (IsoZombie.SPEED_SPRINTER)
 Pressure.HURT = 0.5        -- health under half
 Pressure.BLEED = 0.25      -- a wound that bleeds
 Pressure.BITE = 1          -- a fresh bite (Fight.BITE_FRESH_MIN)
@@ -335,12 +336,14 @@ end
 -- Reading the survivor and the world
 ---------------------------------------------------------------------------
 
--- How much one zombie counts for what it is. The hook for traits.
-function Pressure.kind(zom)
-    if zom:isCrawling() then return Pressure.CRAWLER end
-    if zom:isOnFloor() then return Pressure.FLOORED end
-    if zom:getSpeedType() == Pressure.SPEED_SPRINTER then return Pressure.SPRINTER end
-    return 1
+-- How much one zombie counts for what it is, and how fast they hold it to be (a level,
+-- HN_SizeUp). The hook for traits. (v0.2.36) One on its feet counts what this survivor
+-- makes of it: nobody reads the game's own "sprinter" label any more.
+function Pressure.kind(zom, rec, st, now)
+    if zom:isCrawling() then return Pressure.CRAWLER, 0 end
+    if zom:isOnFloor() then return Pressure.FLOORED, 0 end
+    local w, f = SizeUp.of(rec, st, zom, now)
+    return w, f
 end
 
 -- The zombies on them. Returns the weight, how many they know of within FAR, how many
@@ -378,11 +381,12 @@ function Pressure.weigh(body, rec, st, now)
                             if d2 <= near2 then one = Pressure.W_NEAR elseif d2 > mid2 then one = Pressure.W_OFF end
                             mine = true
                         end
-                        local kind = Pressure.kind(zom)
+                        local kind, fast = Pressure.kind(zom, rec, st, now)
                         w = w + one * kind
                         if mine and kind ~= Pressure.FLOORED then
                             seen.full = seen.full + kind
-                            if kind == Pressure.SPRINTER then seen.fast = true end
+                            -- (v0.2.36) a runner: as fast as a person runs, by what they have seen of it
+                            if fast >= SizeUp.RUNNER - SizeUp.HAIR then seen.fast = true end
                             seen.n = seen.n + 1
                             seen.x[seen.n], seen.y[seen.n] = zx[i], zy[i]
                             if d2 <= close2 then seen.close = seen.close + 1 end
@@ -1087,6 +1091,15 @@ function Pressure.selfTest(body, rec, st)
         Pressure.update(body, d, u, now)
         if d.shk ~= nil then return "a small fight left something" end
         return true, "broken at 90: " .. v .. ", 5 hours later " .. later
+    end)
+    step("a runner and a tough one in the crowd weigh more: the same three bring them to their line sooner", function()
+        local T = SizeUp.threat
+        local runner, tough = T(SizeUp.RUNNER, 1), T(0, 2)
+        if not near(T(0, 1), 1) or not near(runner, 1.5) or not near(tough, 1.5) or not near(T(SizeUp.RUNNER, 2), 2.25) then return runner .. ", " .. tough end
+        local plain = Pressure.timeTo(Pressure.UP[1], Pressure.rate(3 - armed, 3, 1, true, 1, 1, 1))
+        local mixed = Pressure.timeTo(Pressure.UP[1], Pressure.rate(1 + runner + tough - armed, 3, 1, true, 1, 1, 1))
+        if not near(plain, 40 / 9) or not near(mixed, 40 / 15) then return plain .. ", " .. mixed end
+        return true, "three ordinary ones: the first line in " .. one(plain) .. " s; one of them a runner and one tough: " .. one(mixed) .. " s"
     end)
     step(Store.fullName(rec) .. "'s own make-up and fights can be read", function()
         local takes, builds = Pressure.takes(rec), Pressure.builds(rec)

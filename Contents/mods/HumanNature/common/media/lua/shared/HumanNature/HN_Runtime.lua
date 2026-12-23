@@ -2788,7 +2788,37 @@ RT.CROWD_S = 10
 RT.CROWD_N = 10            -- (v0.2.27: 5 before) more than anyone takes on with nothing at stake
 RT.STAND_MOVED = 3
 
+-- (v0.2.36) A test whose zombies are not what this world's zombies are (several times
+-- the health, a made runner) must not teach its survivor anything about zombies. sizeHold
+-- gives them a copy of what they know to learn on (or, blank = true, a new person's
+-- picture); sizeBack puts the real thing back and forgets the test's zombies.
+local function sizeHold(rec, blank)
+    local keep = { zk = rec.zk, zw = rec.zw, hot = rec.zkHot }
+    if blank then
+        rec.zk, rec.zw, rec.zkHot = nil, SizeUp.blank(), nil
+        return keep
+    end
+    if keep.zk ~= nil then
+        local zk = {}
+        for kind, k in pairs(keep.zk) do zk[kind] = { k[1], k[2], k[3], k[4] } end
+        rec.zk = zk
+    end
+    if keep.zw ~= nil then rec.zw = { keep.zw[1], keep.zw[2], keep.zw[3], keep.zw[4] } end
+    return keep
+end
+local function sizeBack(id, keep, zombies)
+    if keep == nil then return end
+    HN.tryOnce("rt.sizeBack", function()
+        local rec, st = Store.get(id), RT.walkState(id)
+        if rec ~= nil then rec.zk, rec.zw, rec.zkHot = keep.zk, keep.zw, keep.hot end
+        if st ~= nil and zombies ~= nil then
+            for i = 1, #zombies do SizeUp.forget(st, zombies[i]) end
+        end
+    end)
+end
+
 local function standEnd(c, text)
+    sizeBack(c.id, c.sizeKeep, c.zs) -- (before the zombies are taken away: the list is emptied there)
     local n = removeZombies(c.made)
     more.stand = nil
     Fight.noKnock = nil
@@ -3210,7 +3240,13 @@ local function standStart(player, crowd, kite)
     -- turned: before, the first look missed them and the next came 2 s later
     HN.tryOnce("flee.scan", Flee.scan)
     st.zLookAt = now + 300
-    more.stand = { id = id, name = name, player = player, made = made, start = HN.now(), crowd = crowd, title = title,
+    -- (v0.2.36) a zombie given several times the health teaches them nothing about zombies
+    local sizeKeep, zs = nil, nil
+    if kite ~= nil then
+        sizeKeep, zs = sizeHold(rec), {}
+        for i = 1, #made do zs[i] = made[i] end
+    end
+    more.stand = { id = id, name = name, player = player, made = made, start = HN.now(), crowd = crowd, title = title, sizeKeep = sizeKeep, zs = zs,
         x = bx, y = by, before = Fight.last, kite = kite, seen = Fight.last, hits = 0,
         steps0 = st.backSteps or 0, side0 = st.backSide or 0, wound0 = st.woundAt }
     if kite == "gap" then
@@ -4953,13 +4989,7 @@ RT.SIZE_NAMES = { "the shambler", "the runner", "the tough one" }
 local function sizeEnd(c, text)
     local n = removeZombies(c.made)
     more.size = nil
-    HN.tryOnce("rt.sizeBack", function()
-        local rec, st = Store.get(c.id), RT.walkState(c.id)
-        if rec ~= nil then rec.zk, rec.zw, rec.zkHot = c.keep.zk, c.keep.zw, c.keep.hot end
-        if st ~= nil then
-            for i = 1, 3 do SizeUp.forget(st, c.zs[i]) end
-        end
-    end)
+    sizeBack(c.id, c.keep, c.zs)
     RT.say(c.player, text)
     HN.log("SIZE-UP TEST: removed " .. n .. " test zombie(s); what " .. c.name .. " learned from them is taken back")
 end
@@ -5107,8 +5137,7 @@ function RT.sizeTest(player)
         return
     end
     -- for the test they start as someone who knows nothing of zombies; what they knew is put back after
-    local keep = { zk = rec.zk, zw = rec.zw, hot = rec.zkHot }
-    rec.zk, rec.zw, rec.zkHot = nil, SizeUp.blank(), nil
+    local keep = sizeHold(rec, true)
     local now = HN.now()
     local made, zs = {}, {}
     for i = 1, 3 do

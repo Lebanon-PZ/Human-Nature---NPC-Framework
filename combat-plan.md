@@ -193,7 +193,7 @@ Joe: "i want npc's to have a sort of pressure system when fighting. as they are 
 
 Once a second, for a survivor with a zombie after them:
 
-- **The weight on them:** each zombie they know of that is after them counts 1 within 3 tiles, a half out to 8 tiles. A zombie they know of nearby that has not noticed them counts a quarter. A sprinter counts half as much again; a crawler half.
+- **The weight on them:** each zombie they know of that is after them counts 1 within 3 tiles, a half out to 8 tiles. A zombie they know of nearby that has not noticed them counts a quarter. (Since v0.2.36 each also counts times what they make of it, piece 12.) A sprinter counts half as much again; a crawler half.
 - **What they can carry:** bare hands half a zombie; a weapon in hand one and a half; a little more with skill in that weapon and with a long weapon (a spear keeps them further off).
 - **More weight than they can carry:** pressure rises, 6 a second for each zombie over. **Less:** it falls, 4 a second. So one zombie against an armed person eases off; two close builds slowly (the first line in about 13 seconds, unless one dies: a kill takes 15 off); five close breaks them in about 3 seconds.
 - **Things that happen** move it in one go (the table below): a kill takes 15 off, a bite puts 30 on.
@@ -470,7 +470,7 @@ Joe: "somewhere in the combat phase, we need to add something to have the npc's 
 | # | Stage | You will see | One-press test |
 | --- | --- | --- | --- |
 | Z1 | **Sizing them up** (built, v0.2.35) | Nothing in play. "Show them" and the console say what a survivor makes of each zombie near them, and why | "Size-up test": a shambler, a runner and a tough one are made in front of a survivor and each takes a blow; PASS when the three come out different, and for the right reasons |
-| Z2 | **It counts in pressure** | The same crowd breaks them sooner when runners are in it | The Pressure test's sums, with a runner and a tough one added |
+| Z2 | **It counts in pressure** (built, v0.2.36) | The same crowd breaks them sooner when runners are in it | The Pressure test's sums, with a runner and a tough one added |
 | Z3 | **A fast one** | They do not walk away from a runner in the open: a door, a fence, or their back to a wall and a shove first | "Runner test": one runner; PASS when it never bit them from behind |
 | Z4 | **A tough one** | They floor it and hit it there; they give it up after so many blows | "Tough test": one zombie with several times the health; PASS when they left it and were not bitten, or killed it on the floor |
 | Z5 | **Remembered by its look** | The second one dressed like the first is treated as dangerous at once | "Kind test": two zombies in the same odd clothes, one after the other |
@@ -499,6 +499,12 @@ Joe: "somewhere in the combat phase, we need to add something to have the npc's 
 "Size-up test" (Fighting page): a shambler, a runner and one with three times the health are made 12 tiles off and set after the nearest survivor, who for the test knows nothing of zombies. It watches until both paces are measured, then hits the shambler and the tough one with the game's own hit, a blow a second, telling the survivor as the fight would. PASS when the runner is held half a level or more faster, the shambler went down like an ordinary one and the tough one counts for more. The answer prints every pace: **those numbers set the walk, run and sprint lines above.** Test zombies are taken away before they reach anyone, and what was learned from them is taken back. "Show them" lists what a survivor makes of zombies and the kinds they would know again.
 
 Not in this build: the number counting in pressure (Z2, next), and anything they do differently (Z3 to Z5, each after Joe's test of the one before; Z3 needs the paces the Size-up test prints).
+
+**v0.2.36, Dec 22: stage Z2, it counts in pressure** (`Pressure.kind`, inside `Pressure.weigh`). A zombie on its feet counts its place (1, a half, a quarter) times what this survivor makes of it (`SizeUp.of`). Crawlers and floored ones count as before. The game's own "sprinter" label is no longer read: one counts as any other until its pace has been seen or felt. "They are faster" (a reason to fight, since running is no use) now means one after them at level 2 or more. The Pressure test has a twelfth sum: three ordinary ones bring an armed person to their first line in 4.4 s, the same three with a runner and a tough one among them in 2.7 s.
+
+Found on the way: the Kite, Wall, Gap and Winded tests give their zombies three times the health, and a survivor who hit one learned that zombies are tough, which then weighed on every later test and on play. Those tests, and the Size-up test, now let the survivor learn on a copy and put the real thing back.
+
+**What Joe's Size-up test settles.** The paces it prints for the shambler and the runner set the four lines (0.5, 1.1, 2.2, 3.3 tiles a second). If an ordinary shambler measures well over 0.5, every zombie counts for a little too much until the first line is raised. Z3 (a fast one) waits for that test.
 
 ## Stages
 
