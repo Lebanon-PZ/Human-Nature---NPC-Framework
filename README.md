@@ -1,4 +1,4 @@
-# Human Nature (v0.2.65)
+# Human Nature (v0.2.66)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -139,7 +139,9 @@ v0.2.64: the Shove-me test no longer stops half way when the first shove carries
 
 The fight has give and take (v0.2.65): one who turned on you now looks four times a second instead of once, so the first swing comes sooner; between blows they may step back from you with the weapon up, as they do from a zombie (likelier when hurt); and when their health has fallen ten points since they last weighed it they weigh it again and may break off, without having to be hit again. The Duel test checks all three.
 
-Loaded line: `[HumanNature] loaded v0.2.65`.
+Getting away properly (v0.2.66): one getting away from you no longer runs in a straight line. Five ways are weighed each leg: how nearly away from you, whether a wall would hide them from you there, and whether the straight way is walled off. So they make for corners and doorways. They shut doors behind them. Out of your sight for 4 seconds and 6 tiles off is far enough; in the open it is still 14 tiles. Hunger, thirst, sleep, picking things up and bandaging wait while they get away from, fight or warn a person. Test: "Get-away test" on the People page (best beside a building).
+
+Loaded line: `[HumanNature] loaded v0.2.66`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

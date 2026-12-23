@@ -5569,3 +5569,41 @@ end
 **What went wrong in my own checks.** I assumed "every body part at 95" meant "health 95". It does not: the total is worked out differently. The check now reads the real total and sets the mark from that, instead of guessing the sum.
 
 **Try it.** Press "Duel test" on the People page and watch for the step back after their first blow.
+
+## 210. Scoring a handful of choices (v0.2.66)
+
+**What we built.** A survivor getting away from you now makes for a corner or a doorway instead of running in a straight line, shuts doors behind them, and stops once they are out of your sight.
+
+**The idea: give every option a score, take the highest.**
+
+```lua
+local best, bestScore = nil, nil
+for i = 1, #TURNS do
+    ... find a free spot that way ...
+    local score = c * Defend.AWAY_W                    -- how nearly "away from you"
+    if seen == 2 then score = score + Defend.HID_W end -- a wall hides them from you there
+    if way == 2 then score = score - Defend.SHUT_W end -- the straight way there is walled off
+    if bestScore == nil or score > bestScore then best, bestScore = sq, score end
+end
+```
+
+- `c` is the cosine of the turn: 1 for straight away, about 0.76 for 40 degrees off, 0.17 for 80. It is a ready-made number for "how much of this direction is the one I wanted".
+- Each thing that matters adds or takes off a named amount. To make cover matter more, raise `Defend.HID_W`.
+- The loop keeps the best so far in two variables. No list is built, nothing is sorted.
+
+**Asking the game is the expensive part.** "Is there a wall between these two spots" is a real question to the game. Here it is asked at most ten times, once per leg of the escape, only for someone who is getting away from a player. The comment above the function says so, as every part of this mod must.
+
+**When the question itself fails.** The line check is wrapped so a failure counts as "open":
+
+```lua
+local ok, seen = pcall(Outside.line, z, ...)
+if ok and seen == 2 then ...
+```
+
+The escape still works without it; it just loses its eye for cover.
+
+**An honest shortfall.** The plan said this would reuse the escape-from-zombies code. That code is built around the list of zombies and could not be given "a player" without taking apart the most tested piece of the mod. So this is a smaller version of the same idea, and the plan now says exactly what it lacks.
+
+**A test that depended on luck without knowing.** An old check started failing though its code had not changed. The test rig's dice count up one each roll, and the new code rolled a few more times earlier on, so a later roll came out different. The old check now fixes its own dice. Any test that involves a roll should say what the roll is.
+
+**Try it.** Beside a building, press "Get-away test" and watch which way they go.

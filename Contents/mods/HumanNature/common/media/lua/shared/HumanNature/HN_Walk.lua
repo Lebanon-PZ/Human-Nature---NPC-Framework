@@ -947,6 +947,7 @@ local function doorWatch(body, rec, st)
     local goingIn = near:getRoom() == nil and far:getRoom() ~= nil
     local why = nil
     if st.fleeing then why = "fleeing"
+    elseif st.away ~= nil then why = "getting away from someone" -- (v0.2.66: HN_Defend)
     elseif goingIn then why = "going inside"
     elseif st.lastOpened == door then why = "as they found it" end
     if why == nil then return end
@@ -959,7 +960,7 @@ local function doorWatch(body, rec, st)
         Walk.lastShut = door
         st.shutDoor, st.shutAt, st.shutX, st.shutY = door, HN.now(), far:getX(), far:getY()
         local line = Store.fullName(rec) .. " shuts the door at " .. far:getX() .. "," .. far:getY() .. " behind them (" .. why .. ")"
-        if st.fleeing then HN.log(line) else HN.dlog(line) end
+        if st.fleeing or st.away ~= nil then HN.log(line) else HN.dlog(line) end
     end
 end
 Walk.doorWatch = doorWatch

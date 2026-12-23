@@ -13712,7 +13712,11 @@ local function section64()
     local function flinching() return sb.vars.HNHit == true or sb.vars.HNHitBehind == true end
     local function shove()
         playerShove = true
+        -- (v0.2.66: the dice are fixed for this push, so it is a stagger whatever was rolled before it)
+        local realRand2 = ZombRand
+        ZombRand = function(n) return n - 1 end
         fire("OnWeaponHitCharacter", player, body, H.java("HandWeapon", { getType = function() return "BareHands" end }), 0.8)
+        ZombRand = realRand2
         playerShove = nil
     end
     shove()
@@ -22739,6 +22743,152 @@ local function section99()
     HN.removeAll()
 end
 
+---------------------------------------------------------------------------
+-- 100. Getting away properly (v0.2.66, combat-plan.md piece 14, stage G2): the ways
+-- are weighed (away from you, out of your sight, not walled off), out of sight is far
+-- enough, doors are shut behind, other needs wait; the one-press Get-away test.
+---------------------------------------------------------------------------
+local function section100()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerCrit, playerHand, playerDown = false, false, false, nil, nil
+    playerFwd = { 0, -1 }
+    placePlayer(13480.5, 13461.5)
+    HN = startSession()
+    local RT, G, D, Fl, O = HN.RT, HN.Grudge, HN.Defend, HN.Flee, HN.Outside
+    HN.Carry.look = function() return nil end
+    local realUpdate = Fl.update
+    Fl.update = function() end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 13480, 13460, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y = 13480.5, 13460.5
+    local who = HN.Store.fullName(rec)
+    local you = getSpecificPlayer(0)
+    local me = G.key(you)
+    local realRand = ZombRand
+    ZombRand = function(n) if n == 5 then return 2 end return n - 1 end
+    HN.Grey.exact = true
+    local realLine = O.line
+    local asked = 0
+    local realGo = HN.Walk.go
+    local function go()
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        stt.away = { who = me, at = HN.now(), legAt = 0 }
+        asked = 0
+        -- (the walk's own planning asks lines too: only the choosing is counted here)
+        HN.Walk.go = function(b, r, s, x, y, z) r.goalX, r.goalY, r.goalZ = x, y, z end
+        local ok = D.startAway(body, rec, stt, 13480.5, 13461.5, HN.now(), 1)
+        HN.Walk.go = realGo
+        return ok
+    end
+    -- open ground: straight away from you (you are south: north)
+    O.line = function() asked = asked + 1; return 0 end
+    H.expect(go() == true and rec.goalX == 13480 and rec.goalY == 13450 and stt.away.hid == false and asked == 10,
+        "open ground: straight away from you; two line checks for each of the five ways, no more")
+    -- a wall to one side hides them from you: that way wins over straight ahead
+    O.line = function(z, ax, ay, bx, by) if ay == 13461 and bx > 13484 then return 2 end return 0 end -- (from you, anything well to the east is behind a wall)
+    H.expect(go() == true and rec.goalX > 13484 and stt.away.hid == true, "cover to one side: they head for where you cannot see them, not straight ahead (" .. tostring(rec.goalX) .. "," .. tostring(rec.goalY) .. ")")
+    -- straight ahead is walled off from where they stand: a way round
+    O.line = function(z, ax, ay, bx, by) if ay == 13460 and bx == 13480 then return 2 end return 0 end
+    H.expect(go() == true and rec.goalX ~= 13480, "the straight way is walled off: they take a side (" .. tostring(rec.goalX) .. "," .. tostring(rec.goalY) .. ")")
+    -- the line check breaks: they still go
+    O.line = function() error("boom") end
+    H.expect(go() == true and rec.goalX == 13480 and rec.goalY == 13450, "the line check fails: straight away, as before")
+    O.line = function() return 0 end
+    -- out of your sight for 4 s and 6 tiles off: far enough
+    stt.away = { who = me, at = HN.now(), legAt = HN.now() }
+    rec.gr = { [me] = { h = 20, at = G.now(), n = 1, k = "struck", what = "a test" } }
+    stt.seesPlayer, stt.seenAt, stt.seenX, stt.seenY = false, HN.now() - 3000, 13480.5, 13461.5
+    sb.y = 13461.5 - 7
+    local realSense = HN.Sense.update
+    HN.Sense.update = function() end
+    H.clear()
+    seconds(0.5)
+    H.expect(stt.away ~= nil, "out of your sight for 3 s: not yet")
+    seconds(1.5)
+    H.expect(stt.away == nil and stt.awayHow == "out of your sight" and rec.gr[me].shy == true and H.logged(who .. " has got out of your sight, 7 tiles off"),
+        "out of your sight for 4 s, 7 tiles from where they last saw you: far enough, they stop")
+    -- the same with a door shut behind them on the way
+    stt.away = { who = me, at = HN.now() - 5000, legAt = HN.now() }
+    stt.shutDoor, stt.shutAt = {}, HN.now() - 1000
+    stt.seenAt = HN.now() - 5000
+    H.clear()
+    seconds(1)
+    H.expect(stt.away == nil and stt.awayHow == "behind a shut door" and H.logged(who .. " has got behind a shut door"), "having shut a door behind them on the way: it says so")
+    stt.shutDoor, stt.shutAt = nil, nil
+    -- too near still: they keep going though unseen
+    stt.away = { who = me, at = HN.now(), legAt = HN.now() }
+    stt.seenAt = HN.now() - 5000
+    sb.y = 13461.5 - 4
+    seconds(1)
+    H.expect(stt.away ~= nil, "unseen but only 4 tiles off: not far enough yet")
+    -- in the open: by distance, as before
+    stt.seesPlayer, stt.seenAt = true, HN.now()
+    sb.y = 13461.5 - 15
+    seconds(1)
+    H.expect(stt.away == nil and stt.awayHow == "by distance", "in the open, 14 tiles off: by distance")
+    HN.Sense.update = realSense
+    -- other needs wait while getting away from, fighting or warning a person
+    stt.away = { who = me, at = HN.now(), legAt = HN.now() }
+    H.expect(HN.Goals.busy(stt) == true, "getting away: hunger, thirst and sleep wait")
+    stt.away, stt.foe = nil, { who = me, at = HN.now() }
+    H.expect(HN.Goals.busy(stt) == true, "fighting you: the same")
+    stt.foe, stt.warn = nil, { who = me, at = HN.now() }
+    H.expect(HN.Goals.busy(stt) == true, "warning you: the same")
+    stt.warn = nil
+    H.expect(HN.Goals.busy(stt) == false, "none of those: free again")
+    H.expect(not HN.disabled["defend.update"] and not HN.disabled["defend.pace"], "nothing failed")
+
+    -- the one-press Get-away test
+    hitEvents = true
+    rec.gr = { [me] = { h = 7, at = G.now(), n = 1, k = "struck", what = "an old thing" } }
+    sb.x, sb.y = 13480.5, 13460.5
+    rec.goalX, rec.goalY = nil, nil
+    stt.seesPlayer, stt.seenAt, stt.shoulder = true, HN.now(), nil
+    O.line = function(z, ax, ay, bx, by) if ay == 13461 and bx > 13484 then return 2 end return 0 end
+    H.clear()
+    RT.getAwayTest(nil)
+    H.expect(H.logged("GET%-AWAY TEST: " .. who .. " is made weak and struck") and stt.away ~= nil and stt.away.hid == true, "Get-away test: struck, they head for cover")
+    HN.Sense.update = function() end
+    stt.seesPlayer, stt.seenAt = false, HN.now() - 4500
+    stt.seenX, stt.seenY = 13480.5, 13461.5
+    sb.x, sb.y = 13488.5, 13456.5
+    seconds(1.5)
+    H.expect(H.logged("GET%-AWAY TEST PASS: " .. who .. " got out of your sight %("), "PASS: they ended out of your sight")
+    H.expect(rec.gr[me].h == 7 and stt.away == nil and D.testInputs == nil, "what they thought of you is put back")
+    -- in the open: not proven
+    HN.Sense.update = realSense
+    sb.x, sb.y = 13480.5, 13460.5
+    rec.goalX, rec.goalY = nil, nil
+    stt.seesPlayer, stt.seenAt, stt.shoulder = true, HN.now(), nil
+    O.line = function() return 0 end
+    H.clear()
+    RT.getAwayTest(nil)
+    sb.y = 13461.5 - 15
+    seconds(1.5)
+    H.expect(H.logged("GET%-AWAY TEST NOT PROVEN: " .. who .. " got clear by distance alone"), "open ground, by distance only: NOT PROVEN, try beside a building")
+    -- they never start
+    local realChoose = D.choose
+    D.choose = function() return "fight", "a test", 1 end
+    sb.y = 13460.5
+    stt.shoulder = nil
+    H.clear()
+    RT.getAwayTest(nil)
+    D.choose = realChoose
+    H.expect(H.logged("GET%-AWAY TEST FAIL: made weak and struck, " .. who .. " did not start to get away"), "they do not start: FAIL")
+    O.line = realLine
+    ZombRand = realRand
+    hitEvents = nil
+    Fl.update = realUpdate
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -22748,6 +22898,10 @@ local ok99, err99 = pcall(section99)
 playerBump = { vars = {} }
 if HN.Defend ~= nil then HN.Defend.testInputs, HN.Defend.testHurt = nil, nil end
 H.expect(ok99, "section 99 ran to the end (" .. tostring(err99) .. ")")
+local ok100, err100 = pcall(section100)
+hitEvents = nil
+if HN.Defend ~= nil then HN.Defend.testInputs = nil end
+H.expect(ok100, "section 100 ran to the end (" .. tostring(err100) .. ")")
 end)()
 
 H.done()

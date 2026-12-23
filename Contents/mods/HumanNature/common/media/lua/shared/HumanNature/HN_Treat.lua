@@ -148,7 +148,7 @@ function Treat.step(body, rec, st, now)
     local t = st.treat
     if t ~= nil then
         local ok, why = true, nil
-        if st.fleeing or st.down ~= nil or st.asleep or st.swinging then ok, why = false, "a fright came first"
+        if st.fleeing or st.down ~= nil or st.asleep or st.swinging or st.away ~= nil or st.foe ~= nil then ok, why = false, "a fright came first"
         elseif rec.goalX ~= nil then ok, why = false, "they were sent walking"
         elseif tostring(body:getCurrentStateName()) ~= "ZombieIdleState" then ok, why = false, "they were knocked about" end
         if not ok then

@@ -748,7 +748,7 @@ Stage 9 works and is tested, but it is the plain version of each thing. This pie
 | # | Stage | You will see | One-press test | Leans on |
 | --- | --- | --- | --- | --- |
 | G1 | **The fight has give and take** (built, v0.2.65) | One who turned on you looks four times a second instead of once (only while turned on you), steps back when you crowd them or after a blow, as they do against a zombie, and breaks off on their own when badly hurt or bleeding, without having to be hit again | "Duel test", longer: PASS when they landed a blow, gave ground at least once, and broke off when the test makes them badly hurt | H5 (tested) |
-| G2 | **Getting away properly** | One getting away from you heads for a corner or a door and shuts it behind them, as they do from zombies, instead of a straight line; hunger, thirst and sleep wait until they are clear | "Get-away test": PASS when they end out of your sight or behind a shut door, not merely 14 tiles off | H4 (tested) |
+| G2 | **Getting away properly** (built, v0.2.66) | One getting away from you heads for a corner or a door and shuts it behind them, as they do from zombies, instead of a straight line; hunger, thirst and sleep wait until they are clear | "Get-away test": PASS when they end out of your sight or behind a shut door, not merely 14 tiles off | H4 (tested) |
 | G3 | **Witnesses do something** | Someone who sees you strike a person acts on it, by their nature and by how bad it was (your call 1 below) | "Witness test": two stand-in natures beside the nearest survivor; PASS when each does what their nature says | H3, H4, H8 (tested) |
 | G4 | **A grudge can be mended** | What you do for someone takes some of it off: killing a zombie that is after them, treating their wound (your call 2) | "Amends test": PASS when the grudge is lower after the deed, and not below nothing | H3 (tested) |
 | G5 | **Hits look like what they were** | A different flinch for head, body, arm and leg; a reaction when hit on the ground; needs clips of our own (your call 3) | "Flinch test": each clip in turn on the nearest survivor; you judge by eye, the test only says which played | The clips existing |
@@ -788,6 +788,14 @@ Stage 9 works and is tested, but it is the plain version of each thing. This pie
 - **Breaking off.** Each look their health is compared with what it was when they last weighed it. Ten points down: the same weighing as when struck; if it now says go, they break off and get away, as when their weapon is lost. Bleeding does this by itself.
 - The Duel test now waits for a blow, then a step back (8 s), then makes them badly hurt and waits for them to break off (3 s).
 - Not checked in game: how the step back looks against a person (it is the move they use against zombies, which Joe has seen), and whether four looks a second feels right or twitchy.
+
+**v0.2.66, Dec 23: G2, getting away properly** (`Defend.startAway`, `Defend.update`, `RT.getAwayTest`).
+- **Where to.** Each leg weighs five ways (straight away, 40 and 80 degrees either side) at 10 tiles: the cosine of the turn, + 0.8 when the game's line check says a wall stands between you and that spot, - 0.5 when the straight way there from where they stand is walled off. Ten line checks a leg at most; a leg every few seconds, only for someone getting away from a player. If a line check fails it counts as open.
+- **Far enough.** Out of your sight for 4 s and at least 6 tiles from where they last saw you: they stop ("out of your sight", or "behind a shut door" when they shut one on the way). In the open it is still 14 tiles, or 15 s unseen.
+- **Doors.** The walk already shuts a door behind someone fleeing zombies; the same now for someone getting away from a person (`HN_Walk`'s door watch reads `st.away`).
+- **Other needs wait.** `Goals.busy` is true while getting away from, fighting or warning a person; picking things up and bandaging stop for it too.
+- **Not done, and said plainly:** the plan said this would reuse the zombie flight's scoring. It does not. That code is written round the shared zombie scan and could not take "a player" as the threat without being taken apart, and it is the most tested part of the mod. So this is a smaller weighing of its own, by the same idea. What is missing against the zombie flight: running to a known outside door and hiding in the furthest room, locking it, and peeking out before coming back. Those wait until the flight is given a threat list of people, which survivor against survivor needs anyway.
+- The Get-away test: made weak and struck; PASS when it ends out of your sight or behind a shut door with other needs held; NOT PROVEN when it ends by distance alone (open ground).
 
 ## Stages
 

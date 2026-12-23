@@ -99,6 +99,7 @@ local Grudge = require "HumanNature/HN_Grudge"
 local Fight = require "HumanNature/HN_Fight"
 local Flee = require "HumanNature/HN_Flee"
 local Dice = require "HumanNature/HN_Dice"
+local Outside = require "HumanNature/HN_Outside"
 
 local Defend = {}
 HN.Defend = Defend
@@ -122,6 +123,8 @@ Defend.KEEP_R = 7       -- afterwards they keep this far from you while they hol
 Defend.NEAR = 4         -- you this near while they keep clear: they run, not walk
 Defend.LEG_MS = 4000    -- a leg not finished in this long is planned again
 Defend.LOST_MS = 15000  -- not seen you for this long: they stop running
+Defend.HID_MS = 4000    -- (v0.2.66) out of your sight this long ...
+Defend.HID_R = 6        -- ... and at least this far from where they last saw you: far enough
 Defend.BACK_R = 6       -- (v0.2.60) you this far off ...
 Defend.BACK_MS = 3000   -- ... or out of sight, for this long: you have backed off
 Defend.CLOSE_RUN = 4    -- further than this, they come at you at a run
@@ -238,8 +241,21 @@ function Defend.choose(body, rec, st, player, now)
     return fight and "fight" or "away", why, score
 end
 
--- One leg of getting away: a free spot about Defend.STEP tiles further from (px, py),
--- straight away first, then to either side. True when a walk was started.
+-- One leg of getting away: a free spot about Defend.STEP tiles off, away from (px, py).
+-- (v0.2.66, combat-plan.md piece 14, stage G2) It was the first free spot straight away
+-- from you, so they ran in a line across open ground. Now five ways are weighed
+-- (straight away, and 40 and 80 degrees to either side), as their flight from zombies
+-- weighs its ways:
+--   + how nearly it is "away from you" (the cosine of the turn, x Defend.AWAY_W);
+--   + Defend.HID_W when a wall stands between you and that spot (out of your sight);
+--   - Defend.SHUT_W when the straight way there from where they stand is walled off
+--     (the walk would have to go round).
+-- So a corner or a doorway to the side beats open ground straight ahead. The game is
+-- asked two line checks per way, ten a leg at most, and a leg is planned every few
+-- seconds only by someone getting away from a player. True when a walk was started.
+Defend.AWAY_W = 1
+Defend.HID_W = 0.8
+Defend.SHUT_W = 0.5
 local TURNS = { 0, 0.7, -0.7, 1.4, -1.4 }
 function Defend.startAway(body, rec, st, px, py, now, pace)
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
@@ -247,18 +263,31 @@ function Defend.startAway(body, rec, st, px, py, now, pace)
     local d = math.sqrt(dx * dx + dy * dy)
     if d < 0.01 then dx, dy, d = 1, 0, 1 end
     dx, dy = dx / d, dy / d
+    local best, bestScore, bestHid = nil, nil, false
     for i = 1, #TURNS do
         local c, s = math.cos(TURNS[i]), math.sin(TURNS[i])
         local tx, ty = x + (dx * c - dy * s) * Defend.STEP, y + (dx * s + dy * c) * Defend.STEP
         local sq = Body.findFreeSquare(math.floor(tx), math.floor(ty), z, 0, 2) or Body.findFreeSquare(math.floor(tx), math.floor(ty), z, 0, 4)
         if sq ~= nil then
-            Walk.go(body, rec, st, sq:getX(), sq:getY(), z, nil, nil, "away from you")
-            HN.tryOnce("defend.pace", Body.setPace, body, pace or 1)
-            if st.away ~= nil then st.away.legAt = now end
-            return true
+            local score, hid = c * Defend.AWAY_W, false
+            local ok, seen = pcall(Outside.line, z, math.floor(px), math.floor(py), sq:getX(), sq:getY())
+            if ok and seen == 2 then
+                hid = true
+                score = score + Defend.HID_W
+            end
+            local ok2, way = pcall(Outside.line, z, math.floor(x), math.floor(y), sq:getX(), sq:getY())
+            if ok2 and way == 2 then score = score - Defend.SHUT_W end
+            if bestScore == nil or score > bestScore then best, bestScore, bestHid = sq, score, hid end
         end
     end
-    return false
+    if best == nil then return false end
+    Walk.go(body, rec, st, best:getX(), best:getY(), z, nil, nil, "away from you")
+    HN.tryOnce("defend.pace", Body.setPace, body, pace or 1)
+    if st.away ~= nil then
+        st.away.legAt = now
+        st.away.hid = bestHid
+    end
+    return true
 end
 
 local function stopAway(body, rec, st, who, why)
@@ -311,7 +340,14 @@ function Defend.update(body, rec, st, now)
             return
         end
         local d2 = HN.dist2(body:getX(), body:getY(), px, py)
-        if d2 >= Defend.RUN_R * Defend.RUN_R or (not st.seesPlayer and now - (st.seenAt or 0) > Defend.LOST_MS) then
+        local unseen = now - (st.seenAt or 0)
+        if not st.seesPlayer and unseen > Defend.HID_MS and d2 >= Defend.HID_R * Defend.HID_R then
+            -- (v0.2.66) round a corner or behind a door, and a little way off: enough
+            a.how = (st.shutDoor ~= nil and (st.shutAt or 0) >= a.at) and "behind a shut door" or "out of your sight"
+            st.awayHow = a.how
+            stopAway(body, rec, st, who, "has got " .. a.how .. ", " .. HN.round(math.sqrt(d2)) .. " tiles off")
+        elseif d2 >= Defend.RUN_R * Defend.RUN_R or (not st.seesPlayer and unseen > Defend.LOST_MS) then
+            st.awayHow = "by distance"
             stopAway(body, rec, st, who, "has got away from you")
         elseif rec.goalX == nil or now - (a.legAt or 0) > Defend.LEG_MS then
             if not Defend.startAway(body, rec, st, px, py, now, 1) then a.legAt = now end

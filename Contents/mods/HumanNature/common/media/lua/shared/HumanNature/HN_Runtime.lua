@@ -1731,7 +1731,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -7287,6 +7287,133 @@ function RT.hostileTest(player)
     RT.say(player, "Hostile test: " .. name .. " is treated as hostile. Stand still; the answer comes in under " .. RT.HOSTILE_S .. " s")
     HN.log("HOSTILE TEST: " .. name .. " is treated as hostile by nature: first weak against you, then strong")
     RT.after(0.5, hostileStep)
+end
+
+-- (v0.2.66, combat-plan.md piece 14, stage G2) The one-press Get-away test. The
+-- nearest survivor (who must see you) is made weak and struck once the way your own
+-- swing strikes them, so they get away. The test then watches how the getting away
+-- ends. Stand still. Best run beside a building or a corner.
+--  * PASS: they ended out of your sight or behind a shut door, and their other needs
+--    waited meanwhile.
+--  * NOT PROVEN: they got clear by distance alone (open ground, no cover near).
+--  * FAIL: still getting away after RT.GETAWAY_S s (it says what they were doing), or
+--    they never started.
+-- What they thought of you before is put back. They are really hurt by one blow.
+-- Call rate: on command only; one look every half second for at most RT.GETAWAY_S s.
+RT.GETAWAY_S = 30
+
+local function getawayEnd(c, text)
+    more.getaway = nil
+    Defend.testInputs = nil
+    RT.zombieRightThere = c.realNear
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if rec ~= nil then
+        rec.gr = c.keep
+        Flee.trustPlayer[c.id] = c.keepTrust
+    end
+    if st ~= nil then
+        st.away, st.foe = nil, nil
+        if body ~= nil then HN.tryOnce("rt.getawayStop", Body.setPace, body, 0) end
+    end
+    RT.say(c.player, text)
+end
+
+local function getawayStep()
+    local c = more.getaway
+    if c == nil then return end
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body == nil or rec == nil or st == nil then
+        getawayEnd(c, "GET-AWAY TEST NOT PROVEN: " .. c.name .. " died or went out of range")
+        return
+    end
+    local d = math.sqrt(HN.dist2(body:getX(), body:getY(), c.player:getX(), c.player:getY()))
+    if st.away ~= nil then
+        c.legs = c.legs + ((st.away.legAt ~= c.legAt) and 1 or 0)
+        c.legAt = st.away.legAt
+        if st.away.hid then c.hidLegs = c.hidLegs + 1 end
+        if not Goals.busy(st) then c.needsRan = true end
+        if (HN.now() - c.start) / 1000 >= RT.GETAWAY_S then
+            getawayEnd(c, "GET-AWAY TEST FAIL: " .. c.name .. " was still getting away after " .. RT.GETAWAY_S .. " s (" .. HN.round(d * 10) / 10 ..
+                " tiles from you" .. (st.seesPlayer and ", still seeing you" or ", not seeing you") .. (rec.goalX ~= nil and ", walking" or ", standing") .. ")")
+            return
+        end
+        RT.after(0.5, getawayStep)
+        return
+    end
+    local how = tostring(st.awayHow)
+    local tail = " (" .. HN.round(d * 10) / 10 .. " tiles from you, " .. c.legs .. " leg(s)). What they thought of you before is put back. They are really hurt"
+    if c.needsRan then
+        getawayEnd(c, "GET-AWAY TEST FAIL: while getting away their other needs were not held" .. tail)
+    elseif how == "behind a shut door" or how == "out of your sight" then
+        getawayEnd(c, "GET-AWAY TEST PASS: " .. c.name .. " got " .. how .. tail)
+    else
+        getawayEnd(c, "GET-AWAY TEST NOT PROVEN: " .. c.name .. " got clear by distance alone; no cover was used. Try it beside a building or a corner" .. tail)
+    end
+end
+
+function RT.getAwayTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Get-away test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Get-away test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if st.down ~= nil or st.asleep or st.fleeing or st.swinging then
+        RT.say(player, "Get-away test NOT RUN: " .. name .. " is down, asleep, mid-swing or running from zombies. Wait until they stand")
+        return
+    end
+    if not st.seesPlayer then
+        RT.say(player, "Get-away test NOT RUN: " .. name .. " does not see you. Stand in front of them, Invisible off")
+        return
+    end
+    local item = nil
+    pcall(function()
+        local h = player:getPrimaryHandItem()
+        if h ~= nil and instanceof(h, "HandWeapon") and not h:isRanged() and h:getType() ~= "BareHands" then item = h end
+    end)
+    if item == nil then item = HN.tryOnce("rt.getawayBat", instanceItem, RT.WEAPON_ITEM) end
+    if item == nil then
+        RT.say(player, "Get-away test NOT RUN: no weapon could be made for the test")
+        return
+    end
+    local c = { id = id, name = name, player = player, keep = rec.gr, keepTrust = Flee.trustPlayer[id], realNear = RT.zombieRightThere,
+        start = HN.now(), legs = 0, hidLegs = 0 }
+    more.getaway = c
+    rec.gr = nil
+    st.awayHow = nil
+    RT.zombieRightThere = function() return false end
+    Defend.testInputs = RT.DEFEND_WEAK
+    st.shoulder = nil
+    RT.noTrace = true
+    local ok, err = pcall(function()
+        player:setCriticalHit(false)
+        body:Hit(item, player, 1, false, 1)
+    end)
+    RT.noTrace = nil
+    if Store.get(id) == nil then
+        getawayEnd(c, "GET-AWAY TEST NOT PROVEN: " .. name .. " died of it. Try on someone healthy")
+        return
+    end
+    if not ok then
+        getawayEnd(c, "GET-AWAY TEST FAIL: the game's hit threw (" .. tostring(err) .. ")")
+        return
+    end
+    if st.away == nil then
+        getawayEnd(c, "GET-AWAY TEST FAIL: made weak and struck, " .. name .. " did not start to get away")
+        return
+    end
+    RT.say(player, "Get-away test: " .. name .. " is struck and should get away. Stand still; the answer comes in under " .. RT.GETAWAY_S .. " s")
+    HN.log("GET-AWAY TEST: " .. name .. " is made weak and struck")
+    RT.after(0.5, getawayStep)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.

@@ -492,7 +492,7 @@ end
 function Carry.step(body, rec, st, now)
     local f = st.fetch
     if f == nil then return end
-    if st.fleeing or st.down ~= nil then
+    if st.fleeing or st.down ~= nil or st.away ~= nil or st.foe ~= nil then
         endFetch(st, false, "a fright came first")
         return
     end
