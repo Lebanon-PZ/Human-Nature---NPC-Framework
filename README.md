@@ -1,4 +1,4 @@
-# Human Nature (v0.2.84)
+# Human Nature (v0.2.85)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -175,7 +175,9 @@ Survivors read a weapon pointed at them (v0.2.83): hold your aim on a survivor w
 
 Loading at a walk (v0.2.84): a survivor can reload while walking, as a player can: their hands work the gun while their legs keep walking. At a run the reload is dropped, as a player's is, and started again when they slow down. The hands' moves are upper-body-only copies of the game's reload clips, made on your own PC from your own game files by `python tools/make_upper_clips.py` (they are not kept in the source repository; run it once after cloning, and again after a game update that changes those clips).
 
-Loaded line: `[HumanNature] loaded v0.2.84`.
+Test fixes (v0.2.85): the Coming test's zombies are now always the slow kind, so a save with runners no longer spoils it, and tests can be run at midday whatever the save's clock says. Nothing changes in play.
+
+Loaded line: `[HumanNature] loaded v0.2.85`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

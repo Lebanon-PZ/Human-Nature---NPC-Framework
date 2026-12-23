@@ -935,6 +935,12 @@ Not judged yet (Joe's eyes): how it looks when they stop walking to shoot; wheth
 
 **Planned, not built: saying things without words** (Joe, 2026-12-24: "i do plan to have custom npc animations for them to communicate without words. like a wave, a back off, a throat slit, a surrender, etc. like an emote wheel. player will have them too"). Belongs with Interaction. What it needs, when its turn comes: the list of signs and what each means to someone who sees it (by nature and by what they know of the signer); a way for the player to pick one (a wheel); survivors choosing to sign instead of acting (the hostile warning of stage 9 is the first user: "back off" before coming at you); and the clips. The game has a set of emote clips for players (its own emote wheel) to look at first, as with the reload.
 
+**v0.2.85, Dec 24: the first self-run of v0.2.80 to v0.2.84, and two test fixes.** In game, hands off, no errors: Combat self-test 12 of 12, Gun (held low), Reload (10.7 s against the game's 8.6), Shot, Swap (1 s out, 1.2 s away), Gunfight, Threat (backed away) and Coming (gun up at 6.9 tiles, first shot from 6.1) all PASS.
+- The Coming test failed once: the save has runners and one of its four was on the survivor before the gun was out (she shoved it down and shot it). The test's zombies are now made shamblers (`doShambler`).
+- New self-run step `hour:<n>` (`GameTime.setTimeOfDay`): at night the survivor did not see the player and two tests would not start.
+- Shoot-me was not re-run on these builds: three tries, and each time the nearest survivor could not see the player or stood too close. It last passed on v0.2.79; it needs him to stand 3 to 8 tiles from one, or a self-run step that places a survivor.
+- Not seen by anyone yet: how any of it looks, and whether the legs keep walking under a reload.
+
 ## Stages
 
 One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).

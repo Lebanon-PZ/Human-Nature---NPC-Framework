@@ -8138,6 +8138,7 @@ local function gunfightZombie(c, rec, i, now)
     if z == nil then return false end
     c.made[#c.made + 1] = z
     HN.tryOnce("rt.gunfightTurn", function()
+        z:doShambler() -- (v0.2.85: a save with runners gave the Coming test one that was on them before the gun was out)
         z:faceLocationF(c.bx, c.by)
         Chase.seat(z, rec, now, c.bx, c.by, c.bz)
     end)

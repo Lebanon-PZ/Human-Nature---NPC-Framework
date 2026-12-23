@@ -6210,3 +6210,21 @@ That is the heart of a small Python tool. It reads one of the game's clips, keep
 **Still unknown.** Reading could not settle one thing: whether the game really leaves the legs to the walk when the top clip says nothing about them. Only your eyes in the game can.
 
 **Try it.** Hand a survivor a pistol, let them empty it at zombies, and watch as they walk off: the magazine should come out and go in while their legs keep going.
+
+## 229. A test must own its scene (v0.2.85)
+
+**What happened.** The Coming test passed twice, then failed. Nothing in the gun code had changed its answer. The save had changed: it had runners in it, and one of the test's four zombies was a runner. It was on the survivor before the gun was out. She shoved it down and shot it on the floor, which is sensible, but the test called that a fail.
+
+**The idea.** A test should set up everything its answer depends on. This one made its zombies but left their speed to the save's settings, so its answer hung on a dice roll. One line fixes it:
+
+```lua
+z:doShambler()
+```
+
+Now every zombie the test makes is the slow kind, whatever the save says.
+
+**The same fault twice.** Two other tests would not start because it was night in the save and the survivor could not see the player. So the self-run got a new step, `hour:12`, that puts the clock to midday first.
+
+**How we found it.** Not by reading the gun code. By reading the game's log from the failed run, line by line, in order. One line said the survivor "sees that one of them is as fast as a person walks". That was the whole answer.
+
+**Try it.** Open console.txt after any test and search for the test's name. Read the lines between its start and its verdict: they tell the story in order.

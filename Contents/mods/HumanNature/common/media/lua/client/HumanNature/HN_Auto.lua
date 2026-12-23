@@ -22,6 +22,7 @@
 --    do:<button>        pressed, not waited on (do:spawn, do:givePistol)
 --    wait:<seconds>
 --    invisible:on|off   god:on|off   heal      the debug cheats the tests ask for
+--    hour:<0-23>        the clock is put to this hour (GameTime.setTimeOfDay(float))
 --    face               the nearest survivor is turned to face the player: several tests
 --                       want to be seen first ("stand in front of them"). Follow it with
 --                       a wait: of a few seconds, for their eyes to catch up
@@ -151,6 +152,10 @@ function Auto.begin(step, now, player)
     elseif key == "invisible" or key == "god" then
         local on = arg == "on"
         if key == "invisible" then player:setInvisible(on) else player:setGodMod(on) end
+        c.kind, c.verdict = "set", "SET"
+    elseif key == "hour" then
+        -- (v0.2.85) the clock put to this hour: tests that need to be seen fail in the dark
+        getGameTime():setTimeOfDay(tonumber(arg) or 12)
         c.kind, c.verdict = "set", "SET"
     elseif step == "heal" then
         player:getBodyDamage():RestoreToFullHealth()
