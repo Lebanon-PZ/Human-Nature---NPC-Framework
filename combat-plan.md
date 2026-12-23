@@ -242,6 +242,8 @@ Each stage touches the game, so each waits for the test of the one before. H1 co
 - Tests: Shove-me (odds fixed at none, then certain), Hostile (treated as hostile; weak: nothing; strong: warning, then they come; called off before a blow).
 - Taken as ours, his to change: 7 tiles, 5 s, a day, kindness 25, the shape of the roll. Not in: a spoken warning (voices are few; that is Interaction), survivors hostile to each other (his call 4), a hostile one remembering you got away.
 
+**Joe's tests at v0.2.63.** Hostile PASS (weak: left alone; strong: warned, came at him 5.9 s later, called off). Shove-me: the first shove worked in game ("shoves you back", from 0.9 tiles), then NOT RUN: the stagger had carried him out of reach and the second shove could not start. A fault in the test, not the shove. **v0.2.64:** for the second shove the survivor walks up to you first, and the test allows 25 s.
+
 **Stage 9 (people against people) is built end to end, H1 to H8.** Left in the combat plan: stage 10 guns, stage 11 the wrap-up. Open from this stage, his call: custom clips (one flinch per held weapon, nothing when hit on the ground), giving ground mid-fight, witnesses acting on what they saw.
 
 **Joe's calls for this stage (settled Dec 22).** Already his from Dec 20: some attack first, by personality, about 1 in 10, armed only; guns come after this.

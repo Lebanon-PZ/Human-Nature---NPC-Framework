@@ -7004,7 +7004,7 @@ end
 --  2. A certain floor: you are knocked down.
 -- No wound either time. PASS, FAIL (which part) or NOT RUN. Call rate: on command
 -- only; one look every quarter second for at most RT.SHOVEME_S s.
-RT.SHOVEME_S = 15
+RT.SHOVEME_S = 25
 
 local function shovemeEnd(c, text)
     more.shoveme = nil
@@ -7045,13 +7045,32 @@ local function shovemeStep()
         local reeling = true
         pcall(function() reeling = p:isBumped() or p:isOnFloor() end)
         if not reeling and not st.swinging and (st.fightRestAt == nil or HN.now() >= st.fightRestAt) then
-            Fight.shovePersonChance = function() return 100 end
-            local ok, why = Fight.shoveAt(body, rec, st, p)
-            if ok ~= true then
-                shovemeEnd(c, "SHOVE-ME TEST NOT RUN: the second shove could not start (" .. tostring(why) .. "). Stay right in front of them")
-                return
+            -- (v0.2.64, Joe's first run: the stagger carried him out of reach, and the
+            -- second shove could not start) they step up to you first
+            local d2 = HN.dist2(body:getX(), body:getY(), p:getX(), p:getY())
+            if d2 > Fight.REACH * Fight.REACH then
+                if c.walkAt == nil or HN.now() - c.walkAt >= 1000 then
+                    c.walkAt = HN.now()
+                    Walk.go(body, rec, st, math.floor(p:getX()), math.floor(p:getY()), math.floor(body:getZ()), nil, nil, "Shove-me test")
+                end
+            else
+                if rec.goalX ~= nil then
+                    HN.tryOnce("rt.shovemeHalt", function()
+                        rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+                        body:getPathFindBehavior2():cancel()
+                        body:setVariable("bPathfind", false)
+                        body:setMoving(false)
+                    end)
+                end
+                Fight.shovePersonChance = function() return 100 end
+                local ok, why = Fight.shoveAt(body, rec, st, p)
+                if ok == true then
+                    c.phase = 3
+                elseif why ~= "they are not free to" then
+                    shovemeEnd(c, "SHOVE-ME TEST NOT RUN: the second shove could not start (" .. tostring(why) .. ")")
+                    return
+                end
             end
-            c.phase = 3
         end
     elseif c.phase == 3 then
         if landed then

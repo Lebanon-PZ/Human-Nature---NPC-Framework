@@ -1,4 +1,4 @@
-# Human Nature (v0.2.63)
+# Human Nature (v0.2.64)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -135,7 +135,9 @@ Pinned (v0.2.62): a survivor lying on the ground under you can throw you off. Ev
 
 Survivors shove you, and the hostile few (v0.2.63). One who turned on you with empty hands fights with shoves, and an armed one shoves you off when you are right on top of them: you stagger back, sometimes you are knocked down (the game's rule for a shove on a person, their build against yours), never a wound. About 1 survivor in 10 is hostile by nature, likelier the hotter their temper and the less their kindness: armed, seeing you within 7 tiles, with no zombie near and you not clearly the stronger, they square up and warn you off (it shows over your head). Leave within 5 seconds and they let you go; stay and they come at you. A hostile one follows you while they can see you, and the cruelest do not stop when you are down. Not again for a game day. Tests: "Shove-me test" and "Hostile test" on the People page.
 
-Loaded line: `[HumanNature] loaded v0.2.63`.
+v0.2.64: the Shove-me test no longer stops half way when the first shove carries you out of reach; the survivor steps up to you for the second.
+
+Loaded line: `[HumanNature] loaded v0.2.64`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

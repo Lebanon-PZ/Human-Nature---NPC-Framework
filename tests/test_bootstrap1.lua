@@ -22575,19 +22575,27 @@ local function section98()
     H.clear()
     RT.shoveMeTest(nil)
     H.expect(H.logged("SHOVE%-ME TEST: " .. n4 .. " shoves you from 1 tiles") and st4.swinging == true, "Shove-me test: they shove you")
-    local staggered = nil
-    for i = 1, 60 do
+    local staggered, walked = nil, false
+    for i = 1, 100 do
         seconds(0.25)
         if st4.swinging then
             s4.vars.HNShoveHit = true; ticks(1)
             s4.vars.HNShove = false; ticks(1)
         end
-        if staggered == nil and playerBump.kind == "stagger" then staggered = i end
+        if staggered == nil and playerBump.kind == "stagger" then
+            staggered = i
+            s4.y = 13258.5 -- (v0.2.64: the stagger carries you out of their reach: they must step up)
+        end
+        if staggered ~= nil and r4.goalX ~= nil then
+            walked = true
+            s4.y = 13260.5 -- (they have walked up to you)
+        end
         if staggered ~= nil and i >= staggered + 4 and playerBump.kind == "stagger" then playerBump = { vars = {} } end -- (your stagger plays out)
         if H.logged("SHOVE%-ME TEST PASS") or H.logged("SHOVE%-ME TEST FAIL") or H.logged("SHOVE%-ME TEST NOT RUN") then break end
     end
     H.expect(H.logged("SHOVE%-ME TEST PASS: with no chance of a fall " .. n4 .. " shoved you back %(a stagger%); with a certain one you were knocked down"),
         "PASS: no chance, a stagger; certain, a knock-down")
+    H.expect(walked and r4.goalX == nil, "(v0.2.64) staggered out of their reach, they stepped up to you before the second shove, and stopped there")
     H.expect(F.shovePersonChance(r4, st4, you, false) == 20, "the test's fixed odds are taken off again")
     placePlayer(13280.5, 13264.5)
     H.clear()

@@ -5504,3 +5504,28 @@ end
 **Reuse.** The shove at you uses the stagger proven by the Pinned test and the knock-down proven by the Hit-me test. The hostile fight is the Duel fight with two rules changed. Almost nothing here was new machinery.
 
 **Try it.** Press "Hostile test" on the People page and stand still. Then press "Show them" on a few survivors and look for "Hostile by nature".
+
+## 208. A test has to live with what the thing it tests does (v0.2.64)
+
+**What we fixed.** The Shove-me test gave up half way. The first shove worked: it staggered you back. That put you out of arm's reach, so the second shove had nobody to shove, and the test said NOT RUN.
+
+**The mistake.** The test was written as if you would still be standing where you started. But the very thing it tests moves you. A test's later steps must start from where the earlier steps really leave things.
+
+**The fix.** Before the second shove the survivor is told to walk up to you, once a second until in reach:
+
+```lua
+if d2 > Fight.REACH * Fight.REACH then
+    if c.walkAt == nil or HN.now() - c.walkAt >= 1000 then
+        c.walkAt = HN.now()
+        Walk.go(body, rec, st, math.floor(p:getX()), math.floor(p:getY()), ...)
+    end
+else
+    ... stop walking, then shove ...
+end
+```
+
+**Not every "no" is a failure.** The shove can also be refused because they are not free yet (still finishing a move). That used to end the test. Now only a real reason ends it; "not free to" just means try again at the next look.
+
+**In my own test rig** the fake player never moved, which is why this passed there. The rig now moves you out of reach after the first shove, so the same mistake cannot come back unnoticed.
+
+**Try it.** Press "Shove-me test" again and watch them step towards you for the second shove.
