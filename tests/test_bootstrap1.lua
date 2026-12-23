@@ -17387,6 +17387,28 @@ local function section76()
     stt.fleeing = true
     seconds(0.6)
     H.expect(H.logged("KITE TEST FAIL: " .. who .. " ran instead of holding"), "Kite test: they run: a FAIL")
+    -- (v0.2.47, Joe's Kite test of Dec 22) giving ground is not running, and a step that has ended has ended
+    press("kiteTest")
+    landed()
+    stt.backSteps = (stt.backSteps or 0) + 1
+    stt.backing = { z = z1, way = "back", at = HN.now() }
+    sb.y = sb.y - 4
+    seconds(0.6)
+    H.expect(not H.logged("KITE TEST [PFN]"), "one blow, one step back still being taken, 4 tiles from where they started: no answer yet, and that is not 'ran'")
+    stt.backSteps = stt.backSteps + 1
+    seconds(0.6)
+    H.expect(H.logged("KITE TEST PASS: " .. who .. " hit the zombie and gave ground facing it") and H.logged("steps back: 2,"),
+        "a second step back has begun, so the first one ended: PASS, though no look fell in the moment between")
+    stt.backing = nil
+    -- the test's looks go by the game's clock: on fast-forward they keep up
+    local fired = 0
+    RT.after(10, function() fired = fired + 1 end)
+    seconds(1)
+    H.expect(fired == 0, "(a test timer of 10 s has not run after 1)")
+    HN.offset = HN.offset + 8500 -- (the game ran fast: 8.5 more game seconds went by)
+    seconds(1)
+    H.expect(fired == 1, "the game ran on fast-forward meanwhile: 10 game seconds are up, and it runs")
+    HN.offset = HN.offset - 8500
     press("kiteTest")
     s1.y = 11121.5
     stt.backSteps = 1

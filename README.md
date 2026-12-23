@@ -1,4 +1,4 @@
-# Human Nature (v0.2.46)
+# Human Nature (v0.2.47)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -101,7 +101,9 @@ Shelved (v0.2.45, Joe: "shelve it for now lets move on"): timing the blow to a r
 
 Kind test (v0.2.46): a new button on the Fighting page, for the remembering built in v0.2.35. A runner in a hazard suit comes at the nearest survivor and is taken away once they have seen how fast it is. Then two shamblers are stood 8 tiles off, one in a hazard suit and one in ordinary clothes. PASS when the survivor counts the one in the hazard suit for more, at first sight, before either has moved. Nothing in play changes. With this, every stage of "stronger zombies" has a test.
 
-Loaded line: `[HumanNature] loaded v0.2.46`.
+The Kite test's own faults (v0.2.47), nothing changes in play. In Joe's failed run the survivor did what the test asks (four blows, three steps back, always facing it) and was still failed. Three things in the test were wrong. Its looks ran on real time while everything else runs on the game's clock, so with the game on fast-forward it looked 7 times in 15 game seconds and missed the moments she stood between steps. It only passed if a look happened to land in such a moment. And it called being 3 tiles from the start "ran", which two honest steps back are. Now every one-press test's timer goes by the game's clock, a first step counts as ended once a second has begun, and only real flight is "ran".
+
+Loaded line: `[HumanNature] loaded v0.2.47`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

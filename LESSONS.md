@@ -4977,3 +4977,33 @@ Each look, the test asks. Not dressed yet and under 3 seconds: come back in a qu
 **Why not just wait 3 seconds every time?** Because it is nearly always ready at once. Asking again costs nothing and the test goes on the moment the game is ready.
 
 **Try it.** Press "Kind test" on open ground with Invisible on, and read the two "counts" numbers in the answer.
+
+## 191. Two clocks (v0.2.47)
+
+**What happened.** Your Kite test failed with "ran instead of holding". The console showed she had done everything right: four blows, three steps back, always facing the zombie.
+
+**The clue.** The test prints its own tally: "it walked 5.8 tiles ... and was on them after 15 s", with 7 looks counted. The test is supposed to look 4 times a second. Seven looks in 15 seconds is one every two seconds.
+
+**The cause: two clocks.** The mod keeps its own clock that follows the game: faster on fast-forward, stopped in a pause.
+
+```lua
+function HN.now()
+    return getTimestampMs() + HN.offset
+end
+```
+
+`getTimestampMs()` is the real clock on your wall. `HN.offset` is how far game time has run ahead of it. Everything a survivor does uses `HN.now()`. But the test's timer used the bare real clock:
+
+```lua
+timers[timerCount] = { at = getTimestampMs() + seconds * 1000, fn = fn }
+```
+
+At normal speed the two agree and nobody notices. On fast-forward the survivor lives several seconds for each quarter second of the test's clock. The test was looking through a keyhole once every two seconds and missed her standing still between steps, which was the one thing it needed to see.
+
+**The fix** is one word in two places: `HN.now()` in place of `getTimestampMs()`.
+
+**The lesson.** When two parts of a program each keep time, make sure it is the same time. And when a result looks wrong, read the numbers the test itself prints before blaming the thing under test.
+
+**A second lesson, about me.** Two builds ago I read "19 frames" off your console and called it a third of a second. I do not know your frame rate or game speed in that run, so that was a guess dressed as a measurement. Frames are frames.
+
+**Try it.** Run the Kite test at normal speed and again on fast-forward. Both should now give the same answer.

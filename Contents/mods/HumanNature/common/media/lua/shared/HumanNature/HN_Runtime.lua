@@ -859,8 +859,12 @@ local function jobSpawn(now)
     end
 end
 
+-- (v0.2.47) by the mod's own clock (HN.now), which runs with the game: faster on
+-- fast-forward, standing still in a pause. They ran on real time, so on fast-forward a
+-- test that says "one look every 1/4 s" looked once in a second or two of game time and
+-- missed what happened between (Joe's Kite test, Dec 22: 7 looks in 15 game seconds).
 local function runTimers()
-    local now = getTimestampMs()
+    local now = HN.now()
     for i = timerCount, 1, -1 do
         local t = timers[i]
         if now >= t.at then
@@ -871,10 +875,11 @@ local function runTimers()
     end
 end
 
--- Real-time delay for tests. Allocates one small table per call (tests only).
+-- A delay for tests, in game seconds (v0.2.47: the mod's clock; see runTimers).
+-- Allocates one small table per call (tests only).
 function RT.after(seconds, fn)
     timerCount = timerCount + 1
-    timers[timerCount] = { at = getTimestampMs() + seconds * 1000, fn = fn }
+    timers[timerCount] = { at = HN.now() + seconds * 1000, fn = fn }
 end
 
 -- The rest of the jobs (once for all). Each returns at once when no player is in
@@ -3049,9 +3054,13 @@ local function standStep()
             HN.round((c.closest or 99) * 10) / 10 .. " tiles; " .. knew .. ")"
         if st.woundAt ~= c.wound0 then
             standEnd(c, c.title .. " FAIL: the zombie got its teeth or nails into " .. c.name .. detail)
-        elseif ran then
+        -- (v0.2.47) Giving ground a step at a time is what this test asks for: only real
+        -- flight is "ran". (It also counted being 3 tiles from where they started, which
+        -- two honest steps back are.) And a first step has ended once it is over OR a
+        -- second has begun: the look need not land in the moment between.
+        elseif st.fleeing == true then
             standEnd(c, c.title .. " FAIL: " .. c.name .. " ran instead of holding" .. detail)
-        elseif c.kite == "kite" and c.hits >= 1 and steps >= 1 and st.backing == nil then
+        elseif c.kite == "kite" and c.hits >= 1 and (steps >= 2 or (steps >= 1 and st.backing == nil)) then
             if c.face ~= nil and c.face < RT.KITE_FACING then
                 standEnd(c, "KITE TEST FAIL: " .. c.name .. " stepped back but turned away from the zombie" .. detail)
             else
