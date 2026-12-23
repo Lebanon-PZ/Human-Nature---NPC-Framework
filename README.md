@@ -1,4 +1,4 @@
-# Human Nature (v0.2.78)
+# Human Nature (v0.2.79)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -163,7 +163,9 @@ Shot zombies react (v0.2.76): a zombie shot by a survivor now staggers the way t
 
 Tests that run themselves (v0.2.77, for development): with the game's debug mode on, a list of test-window buttons left in a small file is pressed one after another in the world, each test's own answer is written to a second file, and the game can be told to reload the mod or close. `tools/autotest.sh "god:on invisible:on do:spawn wait:8 combat gun quit"` does the whole round from outside: it opens the game into a test-only copy of the last save, clicks once at "Click to start", waits, and prints the answers. Without that order file nothing is different: one "is the file there?" as the world opens. v0.2.78: while a list waits, the debugger's "Break On Error" is switched off as the main menu opens (the game turns it on at start-up), so a run needs nobody at the keyboard; a `face` step turns the nearest survivor to the player.
 
-Loaded line: `[HumanNature] loaded v0.2.78`.
+Gun, quiet weapon, or leave (v0.2.79): a survivor with a gun now weighs three things against each other and does the cheapest. The quiet weapon costs whatever it cannot handle. The gun costs its noise and its rounds: the noise is dearer for every zombie they know of nearby that is not after them yet, and rounds are dearer the fewer they have left. Leaving costs whatever they needed the fight for. They also count the ones coming from further off, so a good shot starts shooting while there is still distance, and a poor shot waits until they are nearer. Someone walking somewhere stops to shoot. New test: "Coming test" on the Guns page.
+
+Loaded line: `[HumanNature] loaded v0.2.79`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

@@ -36,29 +36,45 @@
 --    the game's reload speed (0.8 + 0.1 a level of Reloading - 0.05 a level of panic).
 --    Magazine guns: eject, fill an empty magazine round by round if no loaded one is
 --    carried, insert. Others: round by round. Then rack if the chamber is empty.
---  * When to use it (v0.2.71, stage U4: Gun.weigh, Gun.think). Joe's assumed answer 4:
---    "a shot is heard by zombies exactly as far as yours is, and survivors know it:
---    they keep to the quiet weapon unless pressed". Weighed, in the same unit HN_Pressure
---    uses (zombies):
---      short = what is on them (the ones after them, being hurt, hemmed in, in the dark:
---              HN_Pressure's own sum) less what the weapon in the other hand carries
---              (a fifth of it when they are out of breath), less Gun.NERVE of their
---              own nerve (HN_Pressure: about 5 zombies' worth, by the person, less
---              when shaken). Over 0: it will not do. An ordinary person with a bat
---              thinks of the gun at four; a timid one at three, a bold one at five;
---              with empty hands one sooner; hurt or hemmed in, sooner.
---      gain  = what the gun carries, less its noise, less what that weapon carries.
---              The gun carries: rounds ready (those in their pockets count half) x the
---              chance to hit at that distance / the hits they reckon one takes. Its
---              noise costs Gun.NOISE zombies for each 100 tiles it is heard (half
---              indoors, as it is heard half as far; half again when it is already loud).
---    They draw when both are over 0, by their own line (HN_Grey), and put it away when
---    nothing has been after them for Gun.CALM_MS or it is out of rounds. With the gun
---    up, HN_Pressure counts what the gun carries (noise and all) in "is this fight
---    worth it", so someone who would have left may stand and shoot.
+--  * When to use it (v0.2.71, stage U4: Gun.weigh, Gun.think; the choice rebuilt in
+--    v0.2.79, Joe's call 2026-12-24: "build it" to "decide when they first see the group
+--    coming; weigh shooting from range, fighting quiet and leaving together; price the
+--    noise by the zombies they know of nearby; make each round dearer as the stock runs
+--    low"). Joe's assumed answer 4 still holds: a shot is heard by zombies exactly as
+--    far as yours is, and survivors know it.
+--    Three things they can do, each with a cost in the unit HN_Pressure uses (zombies):
+--      the quiet weapon: what is on them (every one after them that they know of, out
+--              to as far as the gun reaches or Gun.LOOK_R, whichever is nearer; being
+--              hurt, hemmed in, in the dark: HN_Pressure's own sum) less what the weapon
+--              in the other hand carries (a fifth of it when out of breath). Under 0 is
+--              0: it will do, and costs nothing. A bolder person than most shrugs off a
+--              little more by hand, a timid one a little less (Gun.NERVE of how far
+--              their nerve is from an ordinary person's).
+--      the gun: what is on them that the gun cannot carry, plus its noise, plus the
+--              rounds. It carries: rounds ready (those in their pockets count half) x
+--              the chance to hit at the nearest one's distance / the hits they reckon
+--              one takes. So a poor shot waits until they are nearer, and a good one
+--              starts far off.
+--              Noise: what they cannot know (Gun.NOISE for each 100 tiles it is heard;
+--              half indoors, as it is heard half as far), plus Gun.HEARD for every
+--              zombie they know of that is not after them yet and would hear it, and
+--              for each of a crowd they can hear. Half of all that when it is already
+--              loud (the harm is done).
+--              Rounds: Gun.ROUND x ln((stock + 1) / (stock left after this + 1)), on
+--              the rounds they reckon this lot will take. A dozen out of sixty is next
+--              to nothing; the last three cost more than a zombie.
+--      leaving: what they need this fight for (HN_Pressure's "need": their nerve and
+--              every reason of the moment: no way out, hurt legs, food beyond them).
+--    The gun comes up when it is the cheapest of the three, by their own line
+--    (HN_Grey), and goes away when it no longer is, when nothing has been after them
+--    for Gun.CALM_MS, or when it is out of rounds. Nothing is capped: every number
+--    above is a price, and each is one line to change (the hooks for traits).
+--    With the gun up, HN_Pressure counts what the gun carries (noise, rounds and all)
+--    in "is this fight worth it", so someone who would have left may stand and shoot.
 --    Shooting: standing still, at the nearest one after them that they know of, in
---    range and in sight; they wait for their aim while the shot would be much better
---    for it (Gun.PATIENCE) unless it is close (Gun.HURRY_R).
+--    range and in sight; someone walking somewhere stops to shoot (not someone
+--    getting away); they wait for their aim while the shot would be much better for
+--    it (Gun.PATIENCE) unless it is close (Gun.HURRY_R).
 --  * A person who has turned on you (v0.2.72, stage U5: Gun.atPerson, from HN_Defend's
 --    fight). With a gun and rounds for it they draw it on you and shoot from where they
 --    stand, by the same roll, when they see you, you are in range and the line is clear
@@ -79,7 +95,10 @@
 -- someone with no gun one table read and a compare; with a gun and no zombie about,
 -- two more compares. The weighing (Gun.weigh) at most once a second, only for a gun
 -- carrier with zombies about: HN_Pressure's look over the shared zombie list (plain
--- math, a few game calls per zombie they know of within 8 tiles) and one sum. With
+-- math, a few game calls per zombie they know of within 8 tiles), one more pass of
+-- our own over the same list for those further off (two game calls for each one they
+-- know of within Gun.LOOK_R), HN_Pressure's "need" (which it keeps for 2 s: a look at
+-- the ways out), and one sum. With
 -- the gun up and ready: one pass over the shared list for a target, four times a second.
 -- Gun.chance and the line test once per shot (the window walk only when
 -- the line says a window). Gun.reloadStep rides on the fight job, four times a second,
@@ -929,18 +948,22 @@ Gun.THINK_MS = 1000   -- the choice is weighed afresh this often
 Gun.CALM_MS = 6000    -- nothing after them for this long: the gun is put away
 Gun.HITS_EACH = 2     -- the hits they reckon one zombie takes
 Gun.SPARE = 0.5       -- a round in the pocket counts this much of one in the gun
-Gun.NOISE = 1.5       -- a shot heard 100 tiles off costs this, in zombies it may bring
-Gun.LOUD = 0.5        -- ... this share of it when it is already loud (the harm is done)
+Gun.NOISE = 1.5       -- what they cannot know: a shot heard 100 tiles off costs this, in zombies it may bring
+Gun.HEARD = 0.5       -- (v0.2.79) and this for each zombie they know of that is not after them yet and would hear it
+Gun.LOUD = 0.5        -- ... this share of the noise when it is already loud (the harm is done)
+Gun.ROUND = 1         -- (v0.2.79) rounds: this x ln((stock + 1) / (stock left + 1))
+Gun.LOOK_R = 20       -- (v0.2.79) those after them are counted this far off (never further than the gun reaches)
+Gun.DRAW_MAX = 12     -- Gun.drawAt looks no further than this many
 Gun.LOUD_MS = 30000   -- their own last shot counts as "already loud" this long
 Gun.WINDED = 0.2      -- out of breath, the other weapon carries this share (a player's blows are down to a fifth)
-Gun.NERVE = 0.4       -- this share of their own nerve is spent on the quiet weapon before the gun is thought of
+Gun.NERVE = 0.4       -- (v0.2.79) this share of how far their nerve is from an ordinary person's: bolder, more by hand
 Gun.DRAW_GREY = 0.75  -- "is it worth the noise": this many zombies' worth either side
 Gun.EASE = 1          -- once up, it stays up until the other weapon would do by this much
 Gun.AIM_AT = 6        -- the distance they reckon the chance at when there is none to measure
 Gun.PATIENCE = 0.8    -- they wait for their aim until the chance is this share of what it will be ...
 Gun.HURRY_R = 3       -- ... unless it is this near
-Gun.net = {}          -- survivor id -> what their gun carries, noise and all (the last weighing)
-Gun.choice = {}       -- survivor id -> the last weighing: { at, use, why, after, short, gain }
+Gun.net = {}          -- survivor id -> what their gun carries, noise, rounds and all (the last weighing)
+Gun.choice = {}       -- survivor id -> the last weighing: { at, use, why, after, cq, cg, dist }
 Gun.holdHook = nil    -- fn(id) -> true: a one-press test works this one's gun by hand
 
 -- Do they carry a gun at all? The pocket entry or nil. One table read and a compare
@@ -963,7 +986,7 @@ local specs = {}
 function Gun.spec(t)
     local s = specs[t]
     if s ~= nil then return s end
-    s = { hit = 50, perkMod = 0, minSight = 2, maxSight = 6, radius = 100, name = tostring(t) }
+    s = { hit = 50, perkMod = 0, minSight = 2, maxSight = 6, radius = 100, range = 10, rangeMod = 0, name = tostring(t) }
     local item = instanceItem(t)
     if item ~= nil then
         pcall(function() s.hit = item:getHitChance() end)
@@ -971,6 +994,8 @@ function Gun.spec(t)
         pcall(function() s.minSight = item:getMinSightRange() end)
         pcall(function() s.maxSight = item:getMaxSightRange() end)
         pcall(function() s.radius = item:getSoundRadius() end)
+        pcall(function() s.range = item:getMaxRange() end)
+        pcall(function() s.rangeMod = item:getAimingPerkRangeModifier() end)
         pcall(function() s.name = item:getDisplayName() end)
     end
     specs[t] = s
@@ -991,20 +1016,60 @@ function Gun.stock(rec, e)
     return ready, spare
 end
 
--- What a gun carries, in zombies, noise and all: plain numbers. Returns the net, what
--- it carries, and what its noise costs. The hook for traits.
+-- What a gun carries, in zombies, and what its noise costs when nothing is known of
+-- who would hear: plain numbers. Returns the net, what it carries, and that noise.
 function Gun.worthOf(ready, spare, chance, radius, loud)
     local carry = (ready + spare * Gun.SPARE) * chance / 100 / Gun.HITS_EACH
     local noise = Gun.NOISE * radius / 100 * (loud and Gun.LOUD or 1)
     return carry - noise, carry, noise
 end
 
--- The choice from plain numbers: short and gain as in the header; up = the gun is up
--- already. Returns how far past "use it" they are (over 0 was yes).
-function Gun.past(short, gain, up)
-    local x = math.min(short, gain)
-    if up then x = x + Gun.EASE end
-    return x
+-- What spending these rounds costs, in zombies: next to nothing out of plenty, dear
+-- out of a few. use = the rounds they reckon it takes (no more than they have).
+function Gun.roundsCost(stock, use)
+    if stock <= 0 or use <= 0 then return 0 end
+    if use > stock then use = stock end
+    return Gun.ROUND * math.log((stock + 1) / (stock - use + 1))
+end
+
+-- The choice from plain numbers (v0.2.79; the header says what each is). The hook for
+-- traits. q holds: heavy (what is on them), zombies (the part of it that is zombies),
+-- quiet (what the other weapon carries now), lean, ready, spare, chance, radius, loud,
+-- idle (those who would hear and are not after them yet), need, up.
+-- Fills q.cq (the quiet weapon's cost), q.cg (the gun's), q.carry, q.noise, q.rounds,
+-- q.spend (rounds they reckon on), q.net. Returns how far past "the gun" they are:
+-- over 0, the gun is the cheapest of the three.
+function Gun.choose(q)
+    q.cq = math.max(0, q.heavy - q.quiet - q.lean)
+    local _, carry = Gun.worthOf(q.ready, q.spare, q.chance, q.radius, q.loud)
+    local stock = q.ready + q.spare
+    local spend = q.zombies * Gun.HITS_EACH * 100 / math.max(q.chance, 1)
+    if spend > stock then spend = stock end
+    q.carry, q.spend = carry, spend
+    q.rounds = Gun.roundsCost(stock, spend)
+    q.noise = (Gun.NOISE * q.radius / 100 + Gun.HEARD * q.idle) * (q.loud and Gun.LOUD or 1)
+    q.net = carry - q.noise - q.rounds
+    q.cg = math.max(0, q.heavy - carry) + q.noise + q.rounds
+    local past = math.min(q.cq - q.cg, q.need - q.cg)
+    if q.up then past = past + Gun.EASE end
+    return past
+end
+
+-- How many plain zombies after them it takes before the gun is the cheapest, with
+-- these numbers (q as for Gun.choose, with q.other = what else is on them); or nil when
+-- no number up to Gun.DRAW_MAX does it. For the tests and the console.
+function Gun.drawAt(q)
+    local heavy0, zombies0 = q.heavy, q.zombies
+    local at = nil
+    for n = 1, Gun.DRAW_MAX do
+        q.heavy, q.zombies = n + (q.other or 0), n
+        if Gun.choose(q) > 0 then
+            at = n
+            break
+        end
+    end
+    q.heavy, q.zombies = heavy0, zombies0
+    return at
 end
 
 local function r1(v) return tostring(HN.round(v * 10) / 10) end
@@ -1015,18 +1080,45 @@ function Gun.nerve(rec)
     return Pressure.DARE * Pressure.takes(rec) - Pressure.shaken(rec) * Pressure.SHAKE_DARE
 end
 
--- Weigh it now. Returns use (true or false), why in words, and the numbers:
--- { after, short, gain, chance, ready, spare, radius, quiet, quietName }.
-function Gun.weigh(body, rec, st, now)
-    local e = Gun.has(rec)
-    if e == nil then return false, "they carry no gun" end
-    local up = Gun.out[rec.id] == true
-    local _, _, after, best = Pressure.weigh(body, rec, st, now)
-    local r = { after = after }
-    if after == 0 then
-        Gun.net[rec.id] = nil
-        return false, "none of them is after them", r
+-- Those further off than HN_Pressure counts (Pressure.FAR), out to r tiles: one pass
+-- over the shared list. Returns the weight of those after them out there, how many
+-- they are, the squared distance to the nearest one after them at any distance, and how
+-- many they know of within r that are not after them and stand within earshot.
+-- Call rate: from Gun.weigh and Gun.inputs only (once a second at most, for a gun
+-- carrier with zombies about): plain math, and two game calls for each zombie they know
+-- of within r.
+function Gun.look(body, rec, st, now, r, earshot)
+    local n, zx, zy, zz, zo = Flee.zombies()
+    if n == nil or n == 0 then return 0, 0, nil, 0 end
+    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local r2, far2, ear2 = r * r, Pressure.FAR * Pressure.FAR, earshot * earshot
+    local coming, comingN, best, idle = 0, 0, nil, 0
+    for i = 1, n do
+        if zz[i] == z then
+            local d2 = HN.dist2(x, y, zx[i], zy[i])
+            if d2 <= r2 and Flee.knows(st, now, zx[i], zy[i], d2, Flee.MEMORY_MS) then
+                local zom = zo[i]
+                if not zom:isDead() and zom:getCurrentSquare() ~= nil then
+                    if Fight.after(zom, body, rec.id) then
+                        if best == nil or d2 < best then best = d2 end
+                        if d2 > far2 then
+                            local kind = Pressure.kind(zom, rec, st, now)
+                            coming, comingN = coming + kind, comingN + 1
+                        end
+                    elseif d2 <= ear2 then
+                        idle = idle + 1
+                    end
+                end
+            end
+        end
     end
+    return coming, comingN, best, idle
+end
+
+-- Their numbers for the choice, all but the zombies after them: the other weapon, the
+-- gun, the prices. dist = how far off the shot is reckoned at; idle as Gun.look gives it.
+function Gun.inputs(body, rec, st, now, e, dist, idle, up)
+    local q = { up = up, idle = idle or 0 }
     -- the weapon in the other hand
     local quiet, quietName = st.gunQuiet, st.gunQuietName
     if not up or quiet == nil then
@@ -1035,40 +1127,83 @@ function Gun.weigh(body, rec, st, now)
         quiet = h ~= nil and Pressure.carries(rec, body) or Pressure.HANDS
         quietName = h ~= nil and tostring(h.name) or "bare hands"
     end
-    r.quiet, r.quietName = quiet, quietName
-    local eff = quiet
-    local winded = Pressure.winded(rec, st)
-    if winded then eff = eff * Gun.WINDED end
-    local heavy = Pressure.seen.full + Pressure.hurt(rec) + Pressure.around(body, rec, st, now) + Pressure.futile(rec, st)
-    local short = heavy - eff - Gun.nerve(rec) * Gun.NERVE
+    q.quietFull, q.quietName = quiet, quietName
+    q.winded = Pressure.winded(rec, st)
+    q.quiet = q.winded and quiet * Gun.WINDED or quiet
+    q.lean = Gun.NERVE * (Gun.nerve(rec) - Pressure.DARE)
     -- the gun
     local spec = Gun.spec(e.t)
-    local dist = best ~= nil and math.sqrt(best) or Gun.AIM_AT
-    local chance = Gun.chance({ dist = dist, delay = 0, aiming = Skills.level(rec, "Aiming") or 0, hit = spec.hit, perkMod = spec.perkMod,
+    q.dist = dist
+    q.chance = Gun.chance({ dist = dist, delay = 0, aiming = Skills.level(rec, "Aiming") or 0, hit = spec.hit, perkMod = spec.perkMod,
         minSight = spec.minSight, maxSight = spec.maxSight, panic = Panic.level(st), tired = Needs.level(rec, "fatigue") or 0, breath = st.breathLv or 0 })
     local radius = spec.radius * (tonumber(SandboxVars ~= nil and SandboxVars.FirearmNoiseMultiplier) or 1)
     local outside = true
     pcall(function() outside = body:getCurrentSquare():isOutside() == true end)
     if not outside then radius = radius * 0.5 end
-    local loud = (st.loudAt ~= nil and now - st.loudAt < Pressure.LOUD_MS) or (st.shotAt ~= nil and now - st.shotAt < Gun.LOUD_MS)
-    local ready, spare = Gun.stock(rec, e)
-    local net, carry, noise = Gun.worthOf(ready, spare, chance, radius, loud)
-    Gun.net[rec.id] = net
-    local gain = net - eff
-    r.short, r.gain, r.chance, r.ready, r.spare, r.radius, r.net = short, gain, chance, ready, spare, math.floor(radius), net
-    local use = Grey.over(rec, st, "gun.draw", Gun.past(short, gain, up), Gun.DRAW_GREY, now)
-    local odds = chance .. " in 100 at " .. r1(dist) .. " tiles, " .. ready .. " round(s) ready and " .. spare .. " more, heard to " .. r.radius .. " tiles" ..
-        (loud and ", and it is loud already" or "")
+    q.radius = radius
+    q.loud = (st.loudAt ~= nil and now - st.loudAt < Pressure.LOUD_MS) or (st.shotAt ~= nil and now - st.shotAt < Gun.LOUD_MS)
+    if (st.hCrowd or 0) > 0 and st.hAt ~= nil and now - st.hAt < Pressure.LOUD_MS then q.idle = q.idle + st.hCrowd end
+    q.ready, q.spare = Gun.stock(rec, e)
+    q.need = Pressure.need(body, rec, st, now)
+    return q
+end
+
+-- How far the gun's own look goes: as far as it reaches in their hands, Gun.LOOK_R at most.
+function Gun.reach(rec, e)
+    local spec = Gun.spec(e.t)
+    local r = spec.range + spec.rangeMod * (Skills.level(rec, "Aiming") or 0) / 2
+    if r > Gun.LOOK_R then r = Gun.LOOK_R end
+    if r < Pressure.FAR then r = Pressure.FAR end
+    return r
+end
+
+-- The words for a choice.
+local function priceText(q)
+    local s = "noise " .. r1(q.noise) .. " (heard to " .. math.floor(q.radius) .. " tiles"
+    if q.idle > 0 then s = s .. ", " .. q.idle .. " more they know of would come" end
+    if q.loud then s = s .. ", and it is loud already" end
+    return s .. "), rounds " .. r1(q.rounds) .. " (about " .. math.floor(q.spend + 0.5) .. " of " .. (q.ready + q.spare) .. ")"
+end
+
+-- Weigh it now. Returns use (true or false), why in words, and the numbers (q as
+-- Gun.choose fills it, with after = how many are after them, near and far).
+function Gun.weigh(body, rec, st, now)
+    local e = Gun.has(rec)
+    if e == nil then return false, "they carry no gun" end
+    local up = Gun.out[rec.id] == true
+    local _, _, afterNear = Pressure.weigh(body, rec, st, now)
+    local spec = Gun.spec(e.t)
+    local earshot = spec.radius * (tonumber(SandboxVars ~= nil and SandboxVars.FirearmNoiseMultiplier) or 1)
+    local coming, comingN, best, idle = Gun.look(body, rec, st, now, Gun.reach(rec, e), earshot)
+    local after = afterNear + comingN
+    if after == 0 then
+        Gun.net[rec.id] = nil
+        return false, "none of them is after them", { after = 0 }
+    end
+    local dist = best ~= nil and math.sqrt(best) or Gun.AIM_AT
+    local q = Gun.inputs(body, rec, st, now, e, dist, idle, up)
+    q.after = after
+    q.zombies = Pressure.seen.full + coming
+    q.heavy = q.zombies + Pressure.hurt(rec) + Pressure.around(body, rec, st, now) + Pressure.futile(rec, st)
+    local past = Gun.choose(q)
+    Gun.net[rec.id] = q.net
+    local use = Grey.over(rec, st, "gun.draw", past, Gun.DRAW_GREY, now)
+    local odds = q.chance .. " in 100 at " .. r1(dist) .. " tiles, " .. q.ready .. " round(s) ready and " .. q.spare .. " more"
+    local quietWord = q.quietName .. (q.winded and " out of breath" or "")
     local why
     if use then
-        why = after .. " after them is more than " .. quietName .. " and their nerve carry" .. (winded and " out of breath" or "") .. " (short by " .. r1(short) ..
-            "); the gun is worth " .. r1(gain) .. " more, noise and all (" .. odds .. ")"
-    elseif gain <= short then
-        why = "the gun would not help enough for its noise (" .. r1(gain) .. " over " .. quietName .. "; " .. odds .. ")"
+        why = after .. " after them: " .. quietWord .. " falls " .. r1(q.cq) .. " short; the gun costs " .. r1(q.cg) .. ": " .. priceText(q) .. " (" .. odds .. ")"
+    elseif q.cq <= q.cg then
+        if q.cq <= 0 then
+            why = quietWord .. " will do for " .. after .. ": no call for a noise heard to " .. math.floor(q.radius) .. " tiles"
+        else
+            why = quietWord .. " falls " .. r1(q.cq) .. " short for " .. after .. ", and the gun would cost more (" .. r1(q.cg) .. ": " .. priceText(q) .. "; " .. odds .. ")"
+        end
     else
-        why = quietName .. " will do for " .. after .. " (" .. r1(-short) .. " to spare): not worth a noise heard to " .. r.radius .. " tiles"
+        why = "gun or no gun, " .. after .. " are not worth staying for: the gun would cost " .. r1(q.cg) .. " against the " .. r1(q.need) .. " they need this fight (" ..
+            priceText(q) .. "; " .. odds .. ")"
     end
-    return use, why, r
+    return use, why, q
 end
 
 -- With the gun up, HN_Pressure counts what it carries, noise and all (the last weighing).
@@ -1096,6 +1231,16 @@ function Gun.target(body, rec, st, now, h)
     end
     if best ~= nil and body:CanSee(best) ~= true then return nil end
     return best, bestD
+end
+
+-- They stop where they are (to shoot).
+local function stop(body, rec)
+    if rec.goalX == nil then return end
+    rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+    body:getPathFindBehavior2():cancel()
+    body:setVariable("bPathfind", false)
+    body:setMoving(false)
+    HN.tryOnce("gun.pace", Body.setPace, body, 0)
 end
 
 local function away(body, rec, st, why)
@@ -1133,10 +1278,10 @@ function Gun.think(body, rec, st, now)
             Gun.choice[rec.id] = c
         end
         c.at, c.use, c.why, c.after = now, use, why, r ~= nil and r.after or 0
-        c.short, c.gain = r ~= nil and r.short or nil, r ~= nil and r.gain or nil
+        c.cq, c.cg, c.dist = r ~= nil and r.cq or nil, r ~= nil and r.cg or nil, r ~= nil and r.dist or nil
         if c.after > 0 then st.gunBusyAt = now end
         if use and not up then
-            st.gunQuiet, st.gunQuietName = r.quiet, r.quietName
+            st.gunQuiet, st.gunQuietName = r.quietFull, r.quietName
             local h = Gun.draw(body, rec, st)
             if h ~= nil then
                 up = true
@@ -1155,7 +1300,16 @@ function Gun.think(body, rec, st, now)
     if not up then return end
     local h = Fight.held[rec.id]
     if h == nil or not h.gun or st.gun ~= nil or st.swinging then return end
-    if rec.goalX ~= nil then return end -- (no shot from the walk)
+    if rec.goalX ~= nil then
+        -- (no shot from the walk. v0.2.79: someone walking somewhere stops to shoot when
+        -- there is one to shoot at; someone getting away, making room or heading for
+        -- shelter does not)
+        if st.fleeing or st.gapping or st.shelter ~= nil or st.prRest ~= nil or not Gun.canFire(h.item) then return end
+        if Gun.target(body, rec, st, now, h) == nil then return end
+        stop(body, rec)
+        HN.log(Store.fullName(rec) .. " stops to shoot")
+        return
+    end
     if Gun.wants(rec, h) ~= nil then
         Gun.reload(body, rec, st, now)
         return
@@ -1180,14 +1334,6 @@ end
 ---------------------------------------------------------------------------
 -- A person who has turned on you (v0.2.72, stage U5; see the header)
 ---------------------------------------------------------------------------
-local function stop(body, rec)
-    if rec.goalX == nil then return end
-    rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
-    body:getPathFindBehavior2():cancel()
-    body:setVariable("bPathfind", false)
-    body:setMoving(false)
-    HN.tryOnce("gun.pace", Body.setPace, body, 0)
-end
 
 -- One look of the fight with you, for someone with a gun. f = their fight (st.foe),
 -- d2 = how far off they know you to be, squared. True when this look was the gun's:
@@ -1338,9 +1484,20 @@ function Gun.selfTest(body, rec, st)
         if not near(Gun.worthOf(16, 0, 50, 100, true), 3.25) then return "already loud: " .. two(Gun.worthOf(16, 0, 50, 100, true)) end
         return true, "16 rounds at an even chance carry 4 zombies; a shot heard 100 tiles off costs 1.5"
     end)
-    step("gun or quiet weapon: both 'the quiet one falls short' and 'the gun adds' must hold", function()
-        if Gun.past(1, 2, false) ~= 1 or Gun.past(-0.5, 2, false) ~= -0.5 or Gun.past(2, -1, false) ~= -1 or Gun.past(-0.5, 2, true) ~= 0.5 then return "the sum is off" end
-        return true
+    step("gun, quiet weapon or leave: the cheapest of the three", function()
+        local function q(heavy, idle, ready, spare, need)
+            return { heavy = heavy, zombies = heavy, quiet = 1.75, lean = 0, ready = ready, spare = spare, chance = 80, radius = 100, loud = false, idle = idle, need = need, up = false }
+        end
+        local one, five, town, last, hope = q(1, 0, 16, 14, 5), q(5, 0, 16, 14, 5), q(5, 6, 16, 14, 5), q(5, 0, 3, 0, 5), q(9, 6, 16, 14, 5)
+        local a, b, c, d, e2 = Gun.choose(one), Gun.choose(five), Gun.choose(town), Gun.choose(last), Gun.choose(hope)
+        if not (a < 0 and one.cq == 0) then return "one zombie and a bat: the gun at " .. two(a) end
+        if not (b > 0 and near(five.cq, 3.25)) then return "five and a bat: " .. two(b) end
+        if not (c < 0 and near(town.noise, 4.5)) then return "five, with six more in earshot: " .. two(c) .. ", noise " .. two(town.noise) end
+        if not (d < 0 and near(last.rounds, math.log(4))) then return "five, three rounds left: " .. two(d) .. ", rounds " .. two(last.rounds) end
+        if not (e2 < 0 and hope.cq > hope.need and hope.cg > hope.need) then return "nine in a town: " .. two(e2) end
+        if not (near(Gun.roundsCost(60, 12), math.log(61 / 49)) and Gun.roundsCost(60, 12) < 0.25) then return "a dozen of sixty: " .. two(Gun.roundsCost(60, 12)) end
+        return true, "bat for one; gun for five (the bat is " .. two(five.cq) .. " short, the gun costs " .. two(five.cg) .. "); not with six more in earshot (noise " ..
+            two(town.noise) .. "); not on the last three rounds (" .. two(last.rounds) .. "); nine in a town: leave"
     end)
     step("pain of a part: a cut, a bandage over it, a bite, a bullet", function()
         local a = Health.partPain(hurt({ [4] = { cu = { t = 10 } } }), 4)
@@ -1430,14 +1587,19 @@ function Gun.selfTest(body, rec, st)
     step(Store.fullName(rec) .. "'s own arms, gun and nerve can be read", function()
         local ap, lp = Health.armPain(rec), Health.legPain(rec)
         local e = Gun.has(rec)
-        local gunText = "no gun"
+        local gunText, drawText = "no gun", ""
         if e ~= nil then
             local ready, spare = Gun.stock(rec, e)
             gunText = tostring(e.d) .. " with " .. ready .. " round(s) ready and " .. spare .. " more"
+            local q = Gun.inputs(body, rec, st, HN.now(), e, Gun.AIM_AT, 0, false)
+            q.other = Pressure.hurt(rec)
+            local at = Gun.drawAt(q)
+            drawText = at ~= nil and (", so here and now, with " .. q.quietName .. ", the gun comes out at about " .. at .. " after them")
+                or (", and here and now no number up to " .. Gun.DRAW_MAX .. " would bring the gun out")
         end
         return true, "arm pain " .. two(ap) .. ": blows at " .. two(Health.painFactor(ap)) .. " of their strength, swings at " .. two(Health.armSpeed(rec)) ..
             " of their speed; leg pain " .. two(lp) .. ": stomps at " .. two(Health.painFactor(lp)) .. "; " .. gunText .. "; nerve " .. two(Gun.nerve(rec)) ..
-            " zombies' worth, so with a bat the gun is thought of at about " .. (math.floor(Pressure.ARMED + Gun.nerve(rec) * Gun.NERVE) + 1)
+            " zombies' worth" .. drawText
     end)
     lines[#lines + 1] = "COMBAT TEST: " .. ok .. " of " .. n .. " OK (" .. Store.fullName(rec) .. ")"
     return lines

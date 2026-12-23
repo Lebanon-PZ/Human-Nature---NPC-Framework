@@ -8126,7 +8126,7 @@ local function gunfightEnd(c, text)
         HN.tryOnce("rt.gunfightHolster", Gun.holster, body, rec, st)
     end
     RT.say(c.player, text)
-    HN.log("GUNFIGHT TEST: removed " .. tostring(n) .. " test zombie(s)")
+    HN.log(c.tag .. ": removed " .. tostring(n) .. " test zombie(s)")
 end
 
 local function gunfightZombie(c, rec, i, now)
@@ -8146,7 +8146,7 @@ local function gunfightStep()
     if c == nil then return end
     local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
     if body == nil or rec == nil or st == nil then
-        gunfightEnd(c, "GUNFIGHT TEST NOT RUN: " .. c.name .. " went away")
+        gunfightEnd(c, c.tag .. " NOT RUN: " .. c.name .. " went away")
         return
     end
     local now = HN.now()
@@ -8156,7 +8156,7 @@ local function gunfightStep()
     local since = (now - c.phaseAt) / 1000
     if c.phase == 1 then
         if Gun.out[c.id] then
-            gunfightEnd(c, "GUNFIGHT TEST FAIL: " .. c.name .. " drew the gun for one zombie (" .. why .. ")")
+            gunfightEnd(c, c.tag .. " FAIL: " .. c.name .. " drew the gun for one zombie (" .. why .. ")")
             return
         end
         if fresh and ch.after >= 1 then
@@ -8166,75 +8166,103 @@ local function gunfightStep()
                 if i ~= c.first then ok = gunfightZombie(c, rec, i, now) and ok end
             end
             if not ok then
-                gunfightEnd(c, "GUNFIGHT TEST NOT RUN: the further zombies could not be made")
+                gunfightEnd(c, c.tag .. " NOT RUN: the further zombies could not be made")
                 return
             end
             HN.tryOnce("flee.scan", Flee.scan)
             st.zLookAt = now + 300
             c.phase, c.phaseAt, c.mark = 2, now, now
-            HN.log("GUNFIGHT TEST: one zombie, and " .. c.name .. " keeps to the quiet weapon (" .. why .. "). " .. (c.want - 1) .. " more are made beside it")
+            HN.log(c.tag .. ": one zombie, and " .. c.name .. " keeps to the quiet weapon (" .. why .. "). " .. (c.want - 1) .. " more are made beside it")
         elseif since >= RT.GUNFIGHT_ONE_S then
-            gunfightEnd(c, "GUNFIGHT TEST NOT RUN: the zombie was never known to be after " .. c.name .. " in " .. RT.GUNFIGHT_ONE_S .. " s (" .. why .. "). Press again")
+            gunfightEnd(c, c.tag .. " NOT RUN: the zombie was never known to be after " .. c.name .. " in " .. RT.GUNFIGHT_ONE_S .. " s (" .. why .. "). Press again")
             return
         end
     elseif c.phase == 2 then
         if Gun.out[c.id] then
-            c.drawWhy = why
+            c.drawWhy, c.drawDist = why, ch ~= nil and ch.dist or nil
             c.phase, c.phaseAt, c.seen = 3, now, Gun.last
-        elseif since >= RT.GUNFIGHT_DRAW_S then
+        elseif since >= c.drawS then
             if fresh and ch.after >= c.want then
-                gunfightEnd(c, "GUNFIGHT TEST FAIL: with " .. ch.after .. " after them " .. c.name .. " never drew the gun (" .. why .. ")")
+                gunfightEnd(c, c.tag .. " FAIL: with " .. ch.after .. " after them " .. c.name .. " never drew the gun (" .. why .. ")")
             else
-                gunfightEnd(c, "GUNFIGHT TEST NOT PROVEN: all " .. c.want .. " were never after " .. c.name .. " at once (" .. why .. "). Press again")
+                gunfightEnd(c, c.tag .. " NOT PROVEN: all " .. c.want .. " were never after " .. c.name .. " at once (" .. why .. "). Press again")
             end
             return
         end
     else
         local last = Gun.last
+        if last ~= nil and last ~= c.seen and last.id == c.id and c.far then
+            local from = HN.round((last.dist or 0) * 10) / 10
+            local shot = (last.hit and "a hit" or tostring(last.why)) .. " (" .. tostring(last.chance) .. " in 100)"
+            local drew = "drew the gun with the nearest " .. tostring(HN.round((c.drawDist or 0) * 10) / 10) .. " tiles off (" .. tostring(c.drawWhy) .. ")"
+            if (last.dist or 0) <= Pressure.NEAR then
+                gunfightEnd(c, c.tag .. " FAIL: " .. c.name .. " " .. drew .. ", but the first shot only went with one " .. from .. " tiles off: " .. shot)
+            else
+                gunfightEnd(c, c.tag .. " PASS: " .. c.name .. " saw " .. c.want .. " coming from " .. c.far .. " tiles off, " .. drew .. ", and fired from " .. from .. " tiles: " .. shot)
+            end
+            return
+        end
         if last ~= nil and last ~= c.seen and last.id == c.id then
-            gunfightEnd(c, "GUNFIGHT TEST PASS: " .. c.name .. " kept to the quiet weapon for one zombie (" .. tostring(c.quietWhy) .. "), drew the gun for " .. c.want .. " (" ..
-                tostring(c.drawWhy) .. "), and fired: " .. (last.hit and "a hit" or tostring(last.why)) .. " (" .. tostring(last.chance) .. " in 100)")
+            gunfightEnd(c, c.tag .. " PASS: " .. c.name .. " kept to the quiet weapon for one zombie (" .. tostring(c.quietWhy) .. "), drew the gun for " .. c.want .. " (" ..
+                tostring(c.drawWhy) .. "), and fired from " .. tostring(HN.round((last.dist or 0) * 10) / 10) .. " tiles: " .. (last.hit and "a hit" or tostring(last.why)) ..
+                " (" .. tostring(last.chance) .. " in 100)")
             return
         end
         if not Gun.out[c.id] then
-            gunfightEnd(c, "GUNFIGHT TEST FAIL: " .. c.name .. " drew the gun and put it away again without a shot (" .. why .. ")")
+            gunfightEnd(c, c.tag .. " FAIL: " .. c.name .. " drew the gun and put it away again without a shot (" .. why .. ")")
             return
         end
         if since >= RT.GUNFIGHT_FIRE_S then
-            gunfightEnd(c, "GUNFIGHT TEST FAIL: " .. c.name .. " drew the gun but never fired in " .. RT.GUNFIGHT_FIRE_S .. " s (walking: " .. tostring(rec.goalX ~= nil) ..
+            gunfightEnd(c, c.tag .. " FAIL: " .. c.name .. " drew the gun but never fired in " .. RT.GUNFIGHT_FIRE_S .. " s (walking: " .. tostring(rec.goalX ~= nil) ..
                 ", standing their ground: " .. tostring(st.stand == true) .. ", busy with the gun: " .. tostring(st.gun ~= nil and st.gun.doing or "no") .. ")")
             return
         end
     end
-    if (now - c.start) / 1000 >= RT.GUNFIGHT_S then
-        gunfightEnd(c, "GUNFIGHT TEST FAIL: no answer in " .. RT.GUNFIGHT_S .. " s (" .. why .. ")")
+    if (now - c.start) / 1000 >= c.totalS then
+        gunfightEnd(c, c.tag .. " FAIL: no answer in " .. c.totalS .. " s (" .. why .. ")")
         return
     end
     RT.after(0.25, gunfightStep)
 end
 
-function RT.gunfightTest(player)
+-- Coming test (v0.2.79). All the Gunfight test's zombies at once, RT.COMING_DIST tiles
+-- off instead of RT.STAND_DIST, and no single zombie first: do they see the lot coming
+-- and shoot before it arrives?
+--  * PASS: they drew and fired with the nearest still further off than Pressure.NEAR.
+--    It says how far off the nearest was when the gun came up and when the shot went.
+--    A poor shot is right to wait until they are nearer, so there is longer to draw
+--    (RT.COMING_DRAW_S).
+--  * FAIL: no gun; or the first shot only when one was on top of them.
+-- (As first built it made one zombie, waited, then the rest: the one walked up to them
+-- meanwhile, and the "PASS" was a shot from half a tile. Seen in the first self-run.)
+RT.COMING_DIST, RT.COMING_DRAW_S, RT.COMING_S = 14, 30, 70
+function RT.comingTest(player) return RT.gunfightTest(player, RT.COMING_DIST) end
+
+function RT.gunfightTest(player, dist)
     if not needActive() then return end
     player = player or getSpecificPlayer(0)
     if player == nil then return end
+    local far = dist ~= nil and dist ~= RT.STAND_DIST
+    dist = dist or RT.STAND_DIST
+    local Name, tag = far and "Coming test" or "Gunfight test", far and "COMING TEST" or "GUNFIGHT TEST"
     if testBusy() then
-        RT.say(player, "Gunfight test: a test is already running")
+        RT.say(player, Name .. ": a test is already running")
         return
     end
     local id = RT.nearestRecordWithBody(player:getX(), player:getY())
     if id == nil then
-        RT.say(player, "Gunfight test NOT RUN: no survivor nearby")
+        RT.say(player, Name .. " NOT RUN: no survivor nearby")
         return
     end
     local body, rec = RT.bodies[id], Store.get(id)
     local name = Store.fullName(rec)
     local st = RT.walkState(id)
     if rec.goalX ~= nil or st.goal ~= nil or st.asleep or st.treat ~= nil or Goals.busy(st) then
-        RT.say(player, "Gunfight test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        RT.say(player, Name .. " NOT RUN: " .. name .. " is busy. Wait until they stand still")
         return
     end
     if not player:isInvisible() then
-        RT.say(player, "Gunfight test NOT RUN: turn Invisible on first (debug menu), or the zombies go for you")
+        RT.say(player, Name .. " NOT RUN: turn Invisible on first (debug menu), or the zombies go for you")
         return
     end
     if Gun.out[id] then HN.tryOnce("rt.gunfightHolster", Gun.holster, body, rec, st) end
@@ -8244,19 +8272,19 @@ function RT.gunfightTest(player)
             Fight.arm(body, rec)
         end)
         if Fight.weapon(id, body) == nil then
-            RT.say(player, "Gunfight test NOT RUN: " .. name .. " could not be handed a bat")
+            RT.say(player, Name .. " NOT RUN: " .. name .. " could not be handed a bat")
             return
         end
-        HN.log("GUNFIGHT TEST: " .. name .. " had no weapon and was handed a baseball bat")
+        HN.log(tag .. ": " .. name .. " had no weapon and was handed a baseball bat")
     end
     local e = Gun.has(rec)
     if e == nil then
         e = gunKit(rec, 15, 0, 15)
         if e == nil then
-            RT.say(player, "Gunfight test NOT RUN: " .. name .. " could not be handed a pistol")
+            RT.say(player, Name .. " NOT RUN: " .. name .. " could not be handed a pistol")
             return
         end
-        HN.log("GUNFIGHT TEST: " .. name .. " had no gun and was handed a loaded pistol and a spare magazine")
+        HN.log(tag .. ": " .. name .. " had no gun and was handed a loaded pistol and a spare magazine")
     elseif (e.am or 0) < 10 then
         e.am = 10 -- (their own gun, loaded for the test)
         Carry.touch(rec)
@@ -8267,32 +8295,64 @@ function RT.gunfightTest(player)
     local fy = body:getDotWithForwardDirection(bx, by + 1)
     local len = math.sqrt(fx * fx + fy * fy)
     if len < 0.01 then fx, fy, len = 0, 1, 1 end
-    -- how many it takes to be over what their weapon and their nerve carry, and one more
-    local want = math.floor(Pressure.carries(rec, body) + Gun.nerve(rec) * Gun.NERVE - Pressure.hurt(rec)) + 2
+    -- (v0.2.79) how many it takes before the gun is the cheapest thing to do, by this
+    -- person's own numbers here and now, and one more
+    Pressure.weigh(body, rec, st, now)
+    local q = Gun.inputs(body, rec, st, now, Gun.has(rec), RT.STAND_DIST, 0, false) -- (close up, also for the Coming test: that is where a poor shot will draw)
+    q.other = Pressure.hurt(rec)
+    local want = Gun.drawAt(q)
+    if want == nil then
+        RT.say(player, Name .. " NOT RUN: with their numbers here and now " .. name .. " would not bring the gun out for any number up to " .. Gun.DRAW_MAX ..
+            " (" .. q.ready .. " round(s) ready and " .. q.spare .. " more, " .. q.chance .. " in 100 at " .. RT.STAND_DIST .. " tiles, heard to " .. math.floor(q.radius) .. " tiles)")
+        return
+    end
+    want = want + 1
     if want < 2 then want = 2 end
+    -- (the two helpers measure by RT.STAND_DIST: it is this test's distance while they run)
+    local keepDist = RT.STAND_DIST
+    RT.STAND_DIST = dist
     local ux, uy = standWay(body, st, fx / len, fy / len, nil, now, want)
-    if ux == nil then
-        RT.say(player, "Gunfight test NOT RUN: no open ground for " .. RT.STAND_DIST .. " tiles any way from " .. name .. " with room for " .. want .. " zombies")
-        return
-    end
     local c = { id = id, name = name, player = player, made = {}, start = now, phaseAt = now, mark = now, phase = 1, bx = bx, by = by, bz = bz, spots = {},
-        want = want, first = math.floor((math.min(want, 5) + 1) / 2) }
-    for i = 1, want do
-        local zx, zy = standSpot(i, want, bx, by, ux, uy)
-        c.spots[i] = { zx, zy }
+        want = want, first = math.floor((math.min(want, 5) + 1) / 2), tag = tag, drawS = far and RT.COMING_DRAW_S or RT.GUNFIGHT_DRAW_S,
+        totalS = far and RT.COMING_S or RT.GUNFIGHT_S, far = far and dist or nil }
+    if ux ~= nil then
+        for i = 1, want do
+            local zx, zy = standSpot(i, want, bx, by, ux, uy)
+            c.spots[i] = { zx, zy }
+        end
     end
-    if not gunfightZombie(c, rec, c.first, now) then
-        RT.say(player, "Gunfight test NOT RUN: the zombie could not be made")
+    RT.STAND_DIST = keepDist
+    if ux == nil then
+        RT.say(player, Name .. " NOT RUN: no open ground for " .. dist .. " tiles any way from " .. name .. " with room for " .. want .. " zombies")
         return
     end
-    HN.tryOnce("rt.standFace", function() body:faceLocationF(bx + ux * RT.STAND_DIST, by + uy * RT.STAND_DIST) end)
+    if far then
+        -- the whole lot at once: no single zombie first
+        local ok = true
+        for i = 1, want do ok = gunfightZombie(c, rec, i, now) and ok end
+        if not ok then
+            removeZombies(c.made)
+            RT.say(player, Name .. " NOT RUN: the zombies could not be made")
+            return
+        end
+        c.phase = 2
+    elseif not gunfightZombie(c, rec, c.first, now) then
+        RT.say(player, Name .. " NOT RUN: the zombie could not be made")
+        return
+    end
+    HN.tryOnce("rt.standFace", function() body:faceLocationF(bx + ux * dist, by + uy * dist) end)
     HN.tryOnce("flee.scan", Flee.scan)
     st.zLookAt = now + 300
     st.gunAt = nil
     Gun.choice[id] = nil
     more.gunfight = c
-    RT.say(player, "Gunfight test: one zombie " .. RT.STAND_DIST .. " tiles in front of " .. name .. ", then " .. (want - 1) .. " more; the answer comes in under " .. RT.GUNFIGHT_S .. " s")
-    HN.log("GUNFIGHT TEST: made one zombie " .. RT.STAND_DIST .. " tiles in front of " .. name .. " and set it after them; nothing is held")
+    if far then
+        RT.say(player, Name .. ": " .. want .. " zombies " .. dist .. " tiles in front of " .. name .. "; the answer comes in under " .. c.totalS .. " s")
+        HN.log(tag .. ": made " .. want .. " zombies " .. dist .. " tiles in front of " .. name .. " and set them after them; nothing is held")
+    else
+        RT.say(player, Name .. ": one zombie " .. dist .. " tiles in front of " .. name .. ", then " .. (want - 1) .. " more; the answer comes in under " .. c.totalS .. " s")
+        HN.log(tag .. ": made one zombie " .. dist .. " tiles in front of " .. name .. " and set it after them; nothing is held")
+    end
     RT.after(0.25, gunfightStep)
 end
 

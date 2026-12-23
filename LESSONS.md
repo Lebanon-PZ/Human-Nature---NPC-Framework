@@ -6014,3 +6014,35 @@ Events.OnMainMenuEnter.Add(function() HN.tryOnce("auto.quiet", Order.quiet) end)
 **The general lesson.** When you set something and it does not stay set, look for who else sets it, and when. Search for every writer, not only the one you know.
 
 **Try it.** Run `tools/autotest.sh "god:on do:spawn wait:8 combat quit"` and keep your hands off. The game should be in the world in about a minute and closed again in about two.
+
+## 223. Price every choice in the same money (v0.2.79)
+
+**What we built.** A new way for a survivor to decide between the gun, the quiet weapon, and leaving.
+
+**The old way.** Two yes-or-no questions: "is the bat falling short?" and "does the gun add anything?" Both yes: draw. It worked, but the questions could not see some things. A shot cost the same in an empty field as in a town. The last three rounds were spent as freely as the first thirty. And leaving was decided somewhere else.
+
+**The new way: one unit, three prices.** Everything is counted in the same unit, "zombies' worth of trouble". Then each thing they could do gets a price, and they do the cheapest.
+
+```lua
+q.cq = math.max(0, q.heavy - q.quiet - q.lean)
+q.cg = math.max(0, q.heavy - carry) + q.noise + q.rounds
+local past = math.min(q.cq - q.cg, q.need - q.cg)
+```
+
+- `q.cq` is the bat's price: whatever it cannot handle. `math.max(0, ...)` means "never less than nothing": a bat that is enough costs nothing, it does not earn a bonus.
+- `q.cg` is the gun's price: what it cannot handle, plus the noise, plus the rounds.
+- `past` is how much cheaper the gun is than the better of the other two. `math.min(a, b)` picks the smaller, so the gun has to beat both the bat and leaving.
+
+**Why this is better than rules.** Nobody wrote "never shoot in a town". The noise simply costs more for every zombie they know of nearby, so in a town the gun loses by itself. Nobody wrote "save your last bullets". The rounds price climbs as the stock falls:
+
+```lua
+return Gun.ROUND * math.log((stock + 1) / (stock - use + 1))
+```
+
+`math.log` is the natural logarithm. All you need to know is its shape: it grows slowly at first and faster near the end. Twelve rounds out of sixty cost about 0.2. Three out of three cost about 1.4.
+
+**A table as a bundle of numbers.** `q` is one table holding every number the choice needs. Passing one table is easier than passing twelve values, and the function can write its working back into it (`q.noise`, `q.rounds`) for the console to print.
+
+**What went wrong.** A check failed because it ran after another check had taken the spare magazines away, so the gun really was the dearer choice there. The code was right; the check was in the wrong place. Order matters when checks share one survivor.
+
+**Try it.** Guns page, Invisible on: "Gunfight test", then read the console line. It names the bat's shortfall, the gun's price, and how that price splits into noise and rounds.
