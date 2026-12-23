@@ -16,6 +16,8 @@
 -- its own there; v0.2.29's shortcut left it in Zomboid/Lua, where nobody looked):
 --    reload   left by the button: read the files again, then continue the last save
 --    start    left by test-game.bat: the game has only just read them; just continue
+--    exit     left by the self-running tests' "quit" step (v0.2.77, HN_Auto.lua): the
+--             world is saved and left; from the menu, close the game
 -- The word is wiped before anything is done about it, so whatever goes wrong next, it
 -- can happen once and never in a circle.
 --
@@ -67,6 +69,11 @@ end
 
 -- In the main menu, ready to go. The last save, as the menu's own Continue finds it.
 function Reload.go(word)
+    if word == "exit" then
+        HN.log("reload: closing the game (the self-running tests asked)")
+        getCore():quitToDesktop()
+        return
+    end
     local last = getLatestSave()
     local world, mode = last[1], last[2]
     if world == nil or mode == nil or mode == "Multiplayer" then

@@ -5,7 +5,7 @@
 HumanNature = HumanNature or {}
 local HN = HumanNature
 
-HN.VERSION = "0.2.76"
+HN.VERSION = "0.2.77"
 HN.TAG = "[HumanNature]"
 
 -- Settings. Read at OnGameStart (sandbox values are fixed when the world is made).
@@ -17,8 +17,11 @@ HN.debug = false
 -- spam the console every pass. This stops that after the first failure.
 HN.disabled = HN.disabled or {}
 
+-- (v0.2.77) HN.logHook: the self-running tests (HN_Auto.lua) listen here while a run is
+-- on, and only then. One compare with nil per log line otherwise.
 function HN.log(msg)
     print(HN.TAG .. " " .. msg)
+    if HN.logHook ~= nil then HN.logHook(msg) end
 end
 
 function HN.dlog(msg)

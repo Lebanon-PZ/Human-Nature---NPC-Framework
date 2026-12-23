@@ -607,6 +607,223 @@ H.expect(#menu == 0, "debug tools off: no menu")
     fns.menu()
     H.expect(fns.tick == nil and file[F] == "", "without debug mode the word is wiped and nothing happens")
     H.expect(not HN.disabled["reload.go"] and not HN.disabled["reload.menu"], "nothing failed along the way")
+
+    -- (v0.2.77) the self-running tests' "quit" leaves the word "exit": from the menu, close the game
+    local quits = 0
+    getCore = function() return H.java("Core", { quit = function() bump("quit") end, quitToDesktop = function() quits = quits + 1 end,
+        DelayResetLua = function(_, a, b) bump("reset", a, b) end }) end
+    debugOn, calls = true, {}
+    MainScreen.instance = { delay = 0 }
+    file[F] = "exit"
+    fns.menu()
+    fns.tick()
+    H.expect(quits == 1 and called("continue") == 0 and called("reset") == 0 and file[F] == "" and fns.tick == nil, "the word 'exit' in the menu closes the game, and continues nothing")
+end)()
+
+-- Tests that run themselves (v0.2.77, HN_Auto.lua)
+;(function()
+    local files = {}
+    local function lines(name)
+        local out = {}
+        for l in string.gmatch(files[name] or "", "[^\n]+") do out[#out + 1] = l end
+        return out
+    end
+    local store = H.java("ModStorage", {
+        exists = function(_, name) return files[name] ~= nil end,
+        writer = function(_, name) return H.java("LuaFileWriter", { write = function(_, s) files[name] = s end, close = function() end }) end,
+        appender = function(_, name) return H.java("LuaFileWriter", { write = function(_, s) files[name] = (files[name] or "") .. s end, close = function() end }) end,
+        reader = function(_, name)
+            if files[name] == nil then return nil end
+            local ls, i = lines(name), 0
+            return H.java("BufferedReader", { readLine = function() i = i + 1; return ls[i] end, close = function() end })
+        end,
+    })
+    getModStorage = function() return store end
+    local fns = {}
+    Events.OnGameStart = { Add = function(f) fns.start = f end }
+    Events.EveryOneMinute = { Add = function(f) fns.minute = f; bump("minuteAdd") end }
+    local debugOn, client = true, false
+    isDebugEnabled = function() return debugOn end
+    isClient = function() return client end
+    isQuitCooldown = function() return false end
+    setGameSpeed = function() end
+    pauseSoundAndMusic = function() end
+    setShowPausedMessage = function() end
+    local quits, errs = 0, 0
+    getCore = function() return H.java("Core", { quit = function() quits = quits + 1 end }) end
+    getLuaDebuggerErrorCount = function() return errs end
+    local cheats, healed = {}, 0
+    local P = H.java("IsoPlayer", { getPlayerNum = function() return 0 end,
+        setInvisible = function(_, v) cheats.invisible = v end, setGodMod = function(_, v) cheats.god = v end,
+        getBodyDamage = function() return H.java("BodyDamage", { RestoreToFullHealth = function() healed = healed + 1 end }) end })
+    getSpecificPlayer = function() return P end
+    -- the clock and the mod's timers
+    local clock, timers = 100000, {}
+    local realNow = HN.now
+    HN.now = function() return clock end
+    HN.RT.after = function(s, f) timers[#timers + 1] = { at = clock + s * 1000, fn = f } end
+    local function advance(secs)
+        for _ = 1, math.floor(secs * 4 + 0.5) do
+            clock = clock + 250
+            local due = {}
+            for i = #timers, 1, -1 do
+                if timers[i].at <= clock then due[#due + 1] = table.remove(timers, i) end
+            end
+            for i = 1, #due do due[i].fn() end
+        end
+    end
+    local busy = false
+    HN.RT.testBusy = function() return busy end
+    HN.RT.active = true
+    HN.RT.spawnNear = function(p) bump("spawnNear", p) end -- (a check above left it throwing)
+    local breaks = {}
+    UIManager = { setShowLuaDebuggerOnError = function(v) breaks[#breaks + 1] = v end }
+    package.loaded["HumanNature/HN_Auto"], package.loaded["HumanNature/HN_AutoOrder"] = nil, nil
+    local A = require "HumanNature/HN_Auto"
+    local CMD, OUT, STATE, WORD = A.CMD, A.OUT, A.STATE, "HumanNature_reload.txt"
+
+    H.expect(#breaks == 0, "no order: the debugger's break on error is left alone as the file loads")
+    -- reading the order, and the words
+    local id, steps = A.parse("31 combat  gun quit")
+    H.expect(id == "31" and #steps == 3 and steps[1] == "combat" and steps[3] == "quit", "an order: a run number, then the steps")
+    H.expect(A.parse(nil) == nil and A.parse("") == nil and A.parse("combat gun") == nil and A.parse("31") == nil, "no number or no steps: no order")
+    H.expect(A.verdict("GUN TEST PASS: x") == "PASS" and A.verdict("RELOAD TEST FAIL: y") == "FAIL" and A.verdict("Shot test NOT RUN: z") == "NOT RUN"
+        and A.verdict("GUNFIGHT TEST NOT PROVEN: w") == "NOT PROVEN" and A.verdict("Hand a gun NOT DONE: v") == "NOT DONE"
+        and A.verdict("COMBAT TEST: 12 of 12 OK (Mara)") == "PASS" and A.verdict("COMBAT TEST: 11 of 12 OK (Mara)") == "FAIL"
+        and A.verdict("Reload test: a test is already running") == "NOT RUN" and A.verdict("Mara plans a way with 2 stops") == nil,
+        "the words a test ends on are read off its line; '11 of 12 OK' is a FAIL; other lines carry none")
+
+    -- nobody left an order: nothing at all
+    fns.start()
+    H.expect(fns.minute == nil and files[OUT] == nil and A.armed == false, "no order file: one look as the world opens, and nothing after")
+    files[CMD] = "7 god:on invisible:off heal do:spawn wait:2 gun shot nope boom quit"
+    debugOn = false
+    fns.start()
+    H.expect(fns.minute == nil and files[OUT] == nil, "not without debug mode")
+    debugOn, client = true, true
+    fns.start()
+    H.expect(fns.minute == nil and files[OUT] == nil, "not in multiplayer")
+    client = false
+
+    -- an order
+    Win.instance = nil
+    local pressed = {}
+    local realGun, realShot = Win.ACTIONS.gun, Win.ACTIONS.shot
+    Win.ACTIONS.gun = function(win, p)
+        pressed[#pressed + 1] = { "gun", win, p }
+        busy = true
+        HN.RT.after(4, function() errs = errs + 1; busy = false; HN.log("GUN TEST PASS: Mara Hale carries a pistol") end)
+        return "Gun test: the answer shows over your head"
+    end
+    Win.ACTIONS.shot = function(win, p) HN.log("Shot test NOT RUN: turn Invisible on first") end
+    Win.ACTIONS.boom = function() error("the button broke") end
+    calls = {}
+    fns.start()
+    H.expect(fns.minute ~= nil and A.armed == true and files[OUT] == "WORLD UP\n" and H.logged("self%-running tests: watching for an order"), "an order file: 'WORLD UP' is written, and it watches once a game minute")
+    advance(5); fns.minute()
+    H.expect(A.run == nil and #lines(OUT) == 1, "the world has only just opened: not yet")
+    advance(6); fns.minute()
+    H.expect(A.run ~= nil and A.run.id == "7" and lines(OUT)[2] == "RUN 7: 10 steps, from step 1, Human Nature v" .. HN.VERSION and HN.logHook ~= nil, "after " .. A.START_S .. " s the run starts, and says so")
+    H.expect(cheats.god == true and files[STATE] == "7 2" and lines(OUT)[3] == "STEP 1/10 | god:on | SET | 0 s | errors +0", "god:on sets the cheat, is written down, and the place is kept")
+    advance(5)
+    H.expect(cheats.invisible == false and healed == 1 and called("spawn") == 0 and called("spawnNear") == 1, "invisible:off, heal, and do:spawn presses the Spawn button")
+    H.expect(lines(OUT)[4] == "STEP 2/10 | invisible:off | SET | 0 s | errors +0" and lines(OUT)[5] == "STEP 3/10 | heal | SET | 0 s | errors +0"
+        and lines(OUT)[6] == "STEP 4/10 | do:spawn | DONE | 1.5 s | errors +0", "each on its own line; a do: step is not waited on (" .. tostring(lines(OUT)[6]) .. ")")
+    H.expect(#pressed == 0, "wait:2 waits")
+    advance(2)
+    H.expect(lines(OUT)[7] == "STEP 5/10 | wait:2 | WAITED | 2 s | errors +0" and #pressed == 1 and pressed[1][3] == P and pressed[1][2].chr == P and busy == true,
+        "then the Gun test's button is pressed, with the player, as a click would (" .. tostring(lines(OUT)[7]) .. ")")
+    advance(3.5)
+    H.expect(busy == false and #lines(OUT) == 7, "the answer has come, but it waits " .. A.QUIET_S .. " s of quiet before moving on")
+    advance(3)
+    H.expect(lines(OUT)[8] == "STEP 6/10 | gun | PASS | 7 s | errors +1" and lines(OUT)[9] == "    GUN TEST PASS: Mara Hale carries a pistol",
+        "the test's own word, how long, the Lua errors the game counted meanwhile, and the line itself (" .. tostring(lines(OUT)[8]) .. ")")
+    advance(4)
+    H.expect(lines(OUT)[10] == "STEP 7/10 | shot | NOT RUN | 3 s | errors +0" and lines(OUT)[11] == "    Shot test NOT RUN: turn Invisible on first", "a test that will not run says why")
+    H.expect(lines(OUT)[12] == "STEP 8/10 | nope | NO SUCH BUTTON | 0 s | errors +0", "a step that is no button: said, and the run goes on")
+    H.expect(lines(OUT)[13] == "STEP 9/10 | boom | ERROR | 0 s | errors +0" and string.find(lines(OUT)[14], "the button broke", 1, true) ~= nil, "a button that throws: ERROR, with what it threw")
+    advance(1)
+    H.expect(#breaks == 1 and breaks[1] == false, "an order found with the world already up: break on error goes off")
+    H.expect(lines(OUT)[15] == "STEP 10/10 | quit | LEAVING" and files[STATE] == "7 11" and files[WORD] == "exit" and quits == 1 and A.run == nil and HN.logHook == nil,
+        "quit: the place is kept first, the word 'exit' is left for the menu, and the world is left as Quit does it")
+    local n0 = #timers
+    advance(5)
+    H.expect(#lines(OUT) == 15, "nothing more happens after leaving")
+
+    -- the game opened again on a finished order: nothing; a new order is seen while the world is up
+    fns.start()
+    advance(11); fns.minute()
+    H.expect(A.run == nil and lines(OUT)[16] == "WORLD UP" and #lines(OUT) == 16 and called("minuteAdd") == 1, "a finished order is not run again; the minute watch is added once")
+    files[CMD], files[WORD], quits = "8 reload gun", nil, 0
+    fns.minute()
+    H.expect(lines(OUT)[17] == "RUN 8: 2 steps, from step 1, Human Nature v" .. HN.VERSION and lines(OUT)[18] == "STEP 1/2 | reload | LEAVING" and lines(OUT)[19] == "    Reloading the world"
+        and files[STATE] == "8 2" and files[WORD] == "reload" and quits == 1 and A.run == nil, "reload: the place is kept, then the world is reloaded as the button does it")
+    fns.start()
+    advance(11); fns.minute()
+    H.expect(lines(OUT)[20] == "WORLD UP" and lines(OUT)[21] == "RUN 8: 2 steps, from step 2, Human Nature v" .. HN.VERSION and #pressed == 2, "back in the world, the run carries on at the next step")
+    advance(7.25)
+    H.expect(lines(OUT)[22] == "STEP 2/2 | gun | PASS | 7 s | errors +1" and A.run ~= nil, "which answers")
+    advance(1)
+    H.expect(lines(OUT)[24] == "DONE 8: 1 passed, 0 failed, 0 without a clear answer, 1 Lua errors (since the last reload)" and files[STATE] == "8 3" and A.run == nil and HN.logHook == nil,
+        "the end: DONE with the tally, and it stops listening (" .. tostring(lines(OUT)[24]) .. ")")
+    H.expect(breaks[#breaks] == true, "and break on error is switched back on")
+
+    -- the worst word stands; a self-test's count; a test that never answers
+    Win.ACTIONS.gun = function()
+        HN.log("voice test 3 FAIL: the game lacks a clip")
+        HN.RT.after(1, function() HN.log("voice test 4 PASS: the next clip is there"); HN.log("VOICE TEST: 5 of 6 OK") end)
+    end
+    Win.ACTIONS.shot = function() return "SCHEDULER TEST: 9 of 9 OK" end
+    Win.ACTIONS.boom = function() busy = true end
+    files[CMD], files[OUT] = "9 gun shot boom boom", nil
+    fns.minute()
+    advance(5)
+    H.expect(lines(OUT)[2] == "STEP 1/4 | gun | FAIL | 4 s | errors +0" and lines(OUT)[3] == "    voice test 3 FAIL: the game lacks a clip" and lines(OUT)[4] == "    voice test 4 PASS: the next clip is there" and lines(OUT)[5] == "    VOICE TEST: 5 of 6 OK",
+        "a self-test: each line with a word is kept, and the worst word stands (" .. tostring(lines(OUT)[2]) .. ")")
+    advance(4)
+    H.expect(lines(OUT)[6] == "STEP 2/4 | shot | PASS | 3 s | errors +0" and lines(OUT)[7] == "    SCHEDULER TEST: 9 of 9 OK", "a self-test that hands its last line back: read as well")
+    advance(A.TIMEOUT_S - 2)
+    H.expect(#lines(OUT) == 7, "a test still running is waited on")
+    advance(3)
+    H.expect(lines(OUT)[8] == "STEP 3/4 | boom | NO ANSWER | " .. A.TIMEOUT_S .. " s | errors +0" and lines(OUT)[9] == "    (still running after " .. A.TIMEOUT_S .. " s)",
+        "but not for ever: NO ANSWER after " .. A.TIMEOUT_S .. " s, and it says the test was still going (" .. tostring(lines(OUT)[8]) .. ")")
+    busy = false
+    Win.ACTIONS.boom = function() end
+    advance(A.SILENT_S + 1)
+    H.expect(lines(OUT)[10] == "STEP 4/4 | boom | NO ANSWER | " .. A.SILENT_S .. " s | errors +0", "a button that runs nothing and says nothing: NO ANSWER after " .. A.SILENT_S .. " s (" .. tostring(lines(OUT)[10]) .. ")")
+    advance(1)
+    H.expect(lines(OUT)[11] == "DONE 9: 1 passed, 1 failed, 2 without a clear answer, 0 Lua errors (since the last reload)", "the tally counts each kind (" .. tostring(lines(OUT)[11]) .. ")")
+
+    -- the mod is off in this world
+    HN.RT.active = false
+    files[CMD], files[OUT] = "10 gun", nil
+    fns.minute()
+    H.expect(lines(OUT)[2] == "DONE 10: NOT RUN, Human Nature is not running in this world" and A.run == nil and files[STATE] == "10 2", "the mod off in this world: said once, and the order is finished")
+    HN.RT.active = true
+    -- as the mod's first (shared) file loads: an order that waits switches break on error off, before
+    -- every mod's client files and the game's boot events
+    local function load()
+        breaks = {}
+        package.loaded["HumanNature/HN_AutoOrder"] = nil
+        require "HumanNature/HN_AutoOrder"
+    end
+    files[CMD], files[STATE] = "11 gun quit", "10 2"
+    H.clear()
+    load()
+    H.expect(#breaks == 1 and breaks[1] == false and H.logged("an order waits, so errors are logged but do not stop the game"), "an order waits as the files load: break on error is switched off, and it says so")
+    files[STATE] = "11 2"
+    load()
+    H.expect(#breaks == 1 and breaks[1] == false, "half way through an order (after a reload): the same")
+    files[STATE] = "11 3"
+    load()
+    H.expect(#breaks == 0, "a finished order: the box is not touched")
+    files[STATE], debugOn = "10 2", false
+    load()
+    H.expect(#breaks == 0, "not without debug mode")
+    debugOn = true
+    H.expect(not HN.disabled["auto.check"] and not HN.disabled["auto.start"] and not HN.disabled["auto.quiet"], "nothing failed along the way")
+    Win.ACTIONS.gun, Win.ACTIONS.shot, Win.ACTIONS.boom = realGun, realShot, nil
+    HN.now = realNow
 end)()
 
 H.done()

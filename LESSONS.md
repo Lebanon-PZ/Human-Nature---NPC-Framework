@@ -5953,3 +5953,36 @@ target:Hit(item, body, dmg, false, del)
 **A Lua limit met on the way.** A second fix added one more `local function` to a big file and Lua refused to load it: "main function has more than 200 local variables". One file may hold at most 200 locals at its top level. The cure is to hang the function on a table instead (`function RT.reloadAside(x)`), which costs no local at all.
 
 **Try it.** Guns page, Invisible on: press "Shot test" and watch the zombie when the hit lands. Then open console.txt and search for "Exception": there should be none from Human Nature.
+
+## 221. Let the game press its own buttons (v0.2.77)
+
+**What we built.** A way to run the test window's buttons with nobody at the keyboard. A list of button names goes in a small file; the mod presses them one by one in the world and writes each answer to another file.
+
+**The idea: a table of functions.** The test window never had the tests inside it. It has a table that maps a button's name to the function a click runs:
+
+```lua
+local fn = HN.TestWindow.ACTIONS[id]
+local ok, said = pcall(fn, windowFor(player), player)
+```
+
+`ACTIONS.gunfight` is a function. A click calls it; so can anything else. The runner looks the name up and calls the very same function, so there is no second copy of any test to keep in step.
+
+**How it knows a test is over.** Every test already ends on a line with PASS, FAIL or NOT RUN in it. So the runner does not need to know any test. It listens to the mod's own log lines while a step runs and keeps the ones with those words:
+
+```lua
+function HN.log(msg)
+    print(HN.TAG .. " " .. msg)
+    if HN.logHook ~= nil then HN.logHook(msg) end
+end
+```
+
+`HN.logHook` is a slot that is normally empty (`nil`). While a run is on, the runner puts its listener there; when the run ends it empties the slot again. One "is it nil?" per log line is all it costs the rest of the time. This is called a hook: a place where other code may plug in.
+
+**Remembering across a restart.** "Reload" throws away everything Lua has in memory. So the runner writes "run 31, next step 6" to a file after every step. When the world comes back it reads that file and carries on. Anything that must survive a restart has to live outside memory.
+
+**What went wrong.**
+- The game's loading screen ends on a real mouse click and nothing else. No Lua can press it. A tiny outside script clicks once in the game window, and only when the game is the window in front.
+- In debug mode the game stops at every error until someone presses Resume. With nobody there, that is the end. The mod now switches that off while a list waits, as its very first file loads, and back on when the list is done.
+- Lua refused a file with more than 200 `local` names at the top (lesson 220), so the new code went in files of its own.
+
+**Try it.** Open a Git Bash window in the mod's folder and run `tools/autotest.sh "god:on invisible:on do:spawn wait:8 combat quit"`. The game opens, runs the Combat self-test on a fresh survivor, and closes. The answer is printed in the window.

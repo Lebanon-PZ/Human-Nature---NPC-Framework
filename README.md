@@ -1,4 +1,4 @@
-# Human Nature (v0.2.76)
+# Human Nature (v0.2.77)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -161,7 +161,9 @@ Hand them a gun (v0.2.75): three buttons on the Guns page of the test window giv
 
 Shot zombies react (v0.2.76): a zombie shot by a survivor now staggers the way the game shows a gunshot: the belly or the head from the front or behind, the chest, shoulder or leg from a side. Before, every such shot raised an error in the console and the zombie showed nothing. The Reload test now works on a survivor who already carries a gun: their own gun, magazines and rounds are set aside until the answer.
 
-Loaded line: `[HumanNature] loaded v0.2.76`.
+Tests that run themselves (v0.2.77, for development): with the game's debug mode on, a list of test-window buttons left in a small file is pressed one after another in the world, each test's own answer is written to a second file, and the game can be told to reload the mod or close. `tools/autotest.sh "god:on invisible:on do:spawn wait:8 combat gun quit"` does the whole round from outside: it opens the game into a test-only copy of the last save, clicks once at "Click to start", waits, and prints the answers. Without that order file nothing is different: one "is the file there?" as the world opens.
+
+Loaded line: `[HumanNature] loaded v0.2.77`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

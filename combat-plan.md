@@ -880,6 +880,8 @@ The game facts are in `combat-facts.md` section G, what other mods do in `REFERE
 - *Reload test on someone already armed.* Their own gun went back in their pockets once the test's was drawn; part way through the hand was picked again and the fuller gun came up. Now any gun, and any magazine or loose round of the test's kind, waits outside their pockets until the answer.
 - Still to test: Shot (Invisible on), Reload again, Gunfight again (read the console for errors), the three hand-a-gun buttons.
 
+**v0.2.77, Dec 24: tests that run themselves** (`HN_Auto.lua`, `HN_AutoOrder.lua`, `tools/autotest.sh`, `tools/click-game.ps1`). First run from outside, on v0.2.77 in a copy of the test save (`Saves/Sandbox/HN_AutoTest`): Combat self-test 12 of 12, Gun PASS, Reload PASS (the v0.2.76 fix), Shot PASS (first time run; no error on the shot at a zombie, the other v0.2.76 fix), Gunfight PASS with no errors. Shoot-me NOT RUN: the survivor had not yet seen the player a moment after Invisible went off; the order needs a `wait:` there. Open: whether the boot gets past the debugger's break on error with nobody there. The switch now goes off as our first shared file loads, but errors thrown by loose files in the game's own folder come before any mod; if those still stop it, it is Joe's call what to do about those files.
+
 ## Stages
 
 One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).

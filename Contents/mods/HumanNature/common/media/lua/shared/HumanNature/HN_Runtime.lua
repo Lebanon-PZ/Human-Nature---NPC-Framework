@@ -1781,6 +1781,7 @@ end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
 Grey.testHook = testBusy
+RT.testBusy = testBusy -- (v0.2.77: the self-running tests wait on it, HN_Auto.lua)
 
 local function hideEnd(h, text)
     local n = removeZombies(h.made)
