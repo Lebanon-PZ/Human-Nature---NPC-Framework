@@ -6143,3 +6143,37 @@ Defend.gunThreat = nil  -- fn(body, rec, st, on)
 The gun code fills the slot. When a warning starts, the warning code calls whatever is in it. That keeps "should I warn?" and "what does a warning with a gun look like?" in separate files.
 
 **Try it.** Hand a survivor a pistol, make zombies far enough off that none is after them, and watch: gun low. Bring one close: up it comes.
+
+## 227. Reuse the judgement, change the consequence (v0.2.83)
+
+**What we built.** A survivor who sees your weapon held on them now reacts: backs away, or tells you to lower it.
+
+**The shortcut that was already there.** When you strike a survivor, the mod already works out "would this person fight me or get away?" from their temper, nerve, weapons and health. Being threatened asks the very same question. So no new judgement was written. The new code calls the old one and only changes what follows:
+
+```lua
+local did, why, score = Defend.choose(body, rec, st, player, now, inp)
+if did == "fight" then
+    st.warn = { who = who, at = now, threat = true }   -- not a fight: a warning
+else
+    st.away = { who = who, at = now, legAt = now }
+end
+```
+
+A blow turns "fight" into a fight. A threat turns "fight" into a warning. One judgement, two consequences.
+
+**An extra argument with a fallback.** `Defend.choose` used to read the numbers itself. Now it accepts them as an optional last argument:
+
+```lua
+function Defend.choose(body, rec, st, player, now, inp)
+    local score, parts = Defend.weigh(inp or Defend.read(body, rec, st, player))
+```
+
+`inp or Defend.read(...)` means "use what I was given, or read them myself". Every old caller, which passes nothing, works exactly as before. That is how you add a feature to a function without breaking who already uses it.
+
+**Why hand the numbers in at all?** Because of one honest detail. The reader counts your gun as dangerous only if it is loaded. But a survivor looking down your barrel cannot know that. So the threat code reads the numbers, raises "your weapon" to a loaded gun's worth, and hands that in.
+
+**"It has to stay on them."** One look is not enough to call it a threat; your aim sweeps past people all the time. So the first look only writes down the time. A later look that finds it still on them, a second on, acts. Writing down "when did this start" and comparing later is the standard way to ask "has this lasted long enough?".
+
+**What went wrong.** Adding these checks to the front of the test file made five older checks fail. Nothing was broken: the older checks build a random person, and running new code first shifted the dice, so they got a different person. The new checks now run last. A test that depends on the dice before it is fragile; that is worth fixing properly another day.
+
+**Try it.** Stand in front of a survivor with a bat in hand, two tiles off, and hold the right mouse button on them. Read the console.

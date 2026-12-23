@@ -1776,7 +1776,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -8226,6 +8226,109 @@ local function gunfightStep()
         return
     end
     RT.after(0.25, gunfightStep)
+end
+
+-- Threat test (v0.2.83). Invisible off; stand in front of the nearest survivor, within
+-- RT.THREAT_R tiles, so they see you. The test stands in for your aim: for them it is
+-- as if you held a gun on them (it cannot hold your mouse button; everything after
+-- that is their own doing, by their own nature).
+--  * PASS, one of two ways: they backed away from you; or they warned you to lower it
+--    (their own gun pointed at you if they carry one), the test lowered it, and they
+--    stood easy. Which, and why, is printed.
+--  * FAIL: nothing in RT.THREAT_REACT_S s; or still warning you, or come at you, after
+--    it was lowered.
+--  * NOT RUN: nobody near, busy, or they do not see you.
+-- To try the real thing by hand: hold your aim on a survivor with a weapon in hand and
+-- read the console for "backs away from you" or "warns you to lower it".
+-- Call rate: on command only; one look every quarter second for at most RT.THREAT_S s.
+RT.THREAT_S, RT.THREAT_REACT_S, RT.THREAT_R = 16, 6, 6
+function RT.threatEnd(c, text)
+    more.threat = nil
+    Defend.testAim = nil
+    RT.say(c.player, text)
+end
+function RT.threatStep()
+    local c = more.threat
+    if c == nil then return end
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body == nil or rec == nil or st == nil then
+        RT.threatEnd(c, "THREAT TEST NOT RUN: " .. c.name .. " went away")
+        return
+    end
+    local now = HN.now()
+    local last = Defend.lastThreat
+    if c.phase == 1 then
+        if last ~= nil and last ~= c.seen and last.id == c.id then
+            if last.did == "away" then
+                RT.threatEnd(c, "THREAT TEST PASS: " .. c.name .. " took the gun on them as meant and backed away from you (" .. tostring(last.why) .. ")")
+                return
+            end
+            c.why, c.gun = last.why, Gun.out[c.id] == true
+            c.phase, c.at = 2, now
+            Defend.testAim = nil
+            HN.log("THREAT TEST: " .. c.name .. " warned you to lower it (" .. tostring(last.why) .. ")" .. (c.gun and ", their own gun pointed at you" or "") .. ". The test lowers it")
+        elseif (now - c.at) / 1000 >= RT.THREAT_REACT_S then
+            RT.threatEnd(c, "THREAT TEST FAIL: " .. c.name .. " did nothing in " .. RT.THREAT_REACT_S .. " s with a gun on them (they see you: " .. tostring(st.seesPlayer == true) ..
+                "; getting away already: " .. tostring(st.away ~= nil) .. "; in a fight with you: " .. tostring(st.foe ~= nil) .. "; warning you: " .. tostring(st.warn ~= nil) .. ")")
+            return
+        end
+    else
+        local told = c.name .. " warned you to lower it (" .. tostring(c.why) .. ")" .. (c.gun and ", their own gun pointed at you" or "")
+        if st.foe ~= nil then
+            RT.threatEnd(c, "THREAT TEST FAIL: " .. told .. ", and came at you though it was lowered")
+            return
+        end
+        if st.warn == nil then
+            if Gun.out[c.id] then
+                RT.threatEnd(c, "THREAT TEST FAIL: " .. told .. "; it was lowered and they stood easy, but their gun is still out")
+            else
+                RT.threatEnd(c, "THREAT TEST PASS: " .. told .. "; it was lowered and they stood easy")
+            end
+            return
+        end
+        if (now - c.at) / 1000 >= RT.THREAT_REACT_S then
+            RT.threatEnd(c, "THREAT TEST FAIL: " .. told .. ", and is still warning you " .. RT.THREAT_REACT_S .. " s after it was lowered")
+            return
+        end
+    end
+    if (now - c.start) / 1000 >= RT.THREAT_S then
+        RT.threatEnd(c, "THREAT TEST FAIL: no answer in " .. RT.THREAT_S .. " s")
+        return
+    end
+    RT.after(0.25, RT.threatStep)
+end
+function RT.threatTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Threat test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Threat test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.asleep or st.fleeing or st.down ~= nil or st.swinging or st.foe ~= nil or st.away ~= nil or st.warn ~= nil then
+        RT.say(player, "Threat test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    local d = math.sqrt(HN.dist2(body:getX(), body:getY(), player:getX(), player:getY()))
+    if not st.seesPlayer or d > RT.THREAT_R then
+        RT.say(player, "Threat test NOT RUN: " .. name .. " must see you, within " .. RT.THREAT_R .. " tiles (you are " .. HN.round(d * 10) / 10 ..
+            " away" .. (st.seesPlayer and "" or ", and they do not see you") .. "). Invisible off")
+        return
+    end
+    local now = HN.now()
+    st.threat, st.threatEnd = nil, nil
+    more.threat = { id = id, name = name, player = player, start = now, at = now, phase = 1, seen = Defend.lastThreat }
+    Defend.testAim = "gun"
+    RT.say(player, "Threat test: for " .. name .. " it is as if you held a gun on them; the answer comes in under " .. RT.THREAT_S .. " s")
+    RT.after(0.25, RT.threatStep)
 end
 
 -- Swap test (v0.2.81). The nearest survivor, standing still, is handed a bat and a

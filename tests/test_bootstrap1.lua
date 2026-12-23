@@ -764,6 +764,7 @@ local function placePlayer(x, y, z)
             return playerStrength or 5
         end,
         getPrimaryHandItem = function() return playerHand end,
+        isAiming = function() return playerAiming == true end, -- (v0.2.83: the fighting stance, right mouse held)
         setHitFromBehind = function(_, v) playerHit.behind = v end,
         getHitReaction = function() return playerHit.reaction or "" end,
         -- (v0.2.50) like the game: the flinch only starts when the switch "hitpvp" is
@@ -24353,6 +24354,236 @@ local function section104()
 end
 
 ---------------------------------------------------------------------------
+-- 108. A weapon of yours pointed at a survivor (v0.2.83): when they take it as pointed
+-- at them (sight, your stance, your aim, its reach), that it must stay on them, what
+-- they do by their nature (back away, or warn you to lower it, their own gun up),
+-- lowering it, keeping it on them, when nothing is taken up, and the one-press test.
+---------------------------------------------------------------------------
+local function section108()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerCrit, playerHand, playerDown, playerAiming = false, false, false, nil, nil, nil
+    playerFwd = { 1, 0 }
+    placePlayer(13580.5, 13560.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, G, D, Fl, F, Gn, C = HN.RT, HN.Grudge, HN.Defend, HN.Flee, HN.Fight, HN.Gun, HN.Carry
+    C.look = function() return nil end
+    local realUpdate, realReact, realBitten = Fl.update, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    local p = { id = HN.Store.newId() }
+    HN.Look.newLook(p); HN.Look.newName(p)
+    p.x, p.y, p.z = 13584, 13560, 0
+    p.born = 7
+    HN.Store.add(p)
+    local b = RT.buildBody(p, true)
+    C.put(p, C.read(instanceItem(RT.WEAPON_ITEM)))
+    F.arm(b, p)
+    seconds(2)
+    local sb, stp = st(b), RT.walkState(p.id)
+    sb.x, sb.y = 13584.5, 13560.5
+    p.goalX, p.goalY = nil, nil
+    stp.seesPlayer, stp.seenAt = true, HN.now()
+    local name = HN.Store.fullName(p)
+    local you = getSpecificPlayer(0)
+    local pistol, bat = instanceItem("Base.Pistol"), instanceItem("Base.BaseballBat")
+
+    -- when it counts as pointed at them
+    playerAiming, playerHand = true, pistol
+    H.expect(D.aimedAt(b, stp, you) == "gun", "you in the fighting stance, a gun in hand, they 4 tiles off where you point, and they see you: a gun on them")
+    stp.seesPlayer = false
+    H.expect(D.aimedAt(b, stp, you) == nil, "they do not see you: they know nothing of it")
+    stp.seesPlayer = true
+    playerAiming = false
+    H.expect(D.aimedAt(b, stp, you) == nil, "not in the fighting stance: a gun in the hand is not a gun on them")
+    playerAiming, playerHand = true, nil
+    H.expect(D.aimedAt(b, stp, you) == nil, "empty hands: nothing")
+    playerHand = pistol
+    playerFwd = { 0.8, 0.6 }
+    H.expect(D.aimedAt(b, stp, you) == nil, "pointing well to one side of them: not at them")
+    playerFwd = { 0.98, 0.199 }
+    H.expect(D.aimedAt(b, stp, you) == "gun", "a little to one side: still at them")
+    playerFwd = { 1, 0 }
+    sb.x = 13580.5 + 20
+    H.expect(D.aimedAt(b, stp, you) == nil, "further off than the gun reaches: nothing")
+    sb.x = 13584.5
+    playerHand = bat
+    H.expect(D.aimedAt(b, stp, you) == nil, "a bat raised 4 tiles off: too far to be a threat")
+    sb.x = 13582.5
+    H.expect(D.aimedAt(b, stp, you) == "melee", "a bat raised 2 tiles off: a weapon raised at them")
+    sb.x = 13584.5
+    playerHand = pistol
+
+    local function fresh()
+        p.gr = nil
+        stp.away, stp.foe, stp.warn, stp.threat, stp.threatEnd = nil, nil, nil, nil, nil
+        p.goalX, p.goalY, p.goalZ = nil, nil, nil
+        stp.seesPlayer, stp.seenAt = true, HN.now()
+        if Gn.out[p.id] then Gn.holster(b, p, stp) end
+        D.lastThreat = nil
+        H.clear()
+    end
+    local weak = { temper = 10, nerve = 10, kindness = 50, armed = true, theirWd = 1, yourWd = 3, theirHp = 30, yourHp = 100, theirBody = 2, yourBody = 14, anger = 0, scared = false }
+    local strong = { temper = 90, nerve = 90, kindness = 50, armed = true, theirWd = 3, yourWd = 1, theirHp = 100, yourHp = 30, theirBody = 14, yourBody = 2, anger = 0, scared = false }
+
+    -- it has to stay on them
+    fresh()
+    D.testInputs = weak
+    D.update(b, p, stp, HN.now())
+    H.expect(stp.threat ~= nil and stp.threat.kind == "gun" and stp.away == nil and D.lastThreat == nil, "the first look: noted, nothing done yet")
+    seconds(0.5)
+    D.update(b, p, stp, HN.now())
+    H.expect(stp.away == nil and D.lastThreat == nil, "half a second on them: not yet taken as meant")
+    playerAiming = false
+    seconds(1.2)
+    D.update(b, p, stp, HN.now())
+    seconds(1.2)
+    D.update(b, p, stp, HN.now())
+    H.expect(stp.threat == nil and stp.threatEnd ~= nil and stp.away == nil and D.lastThreat == nil, "a sweep past them: over, and nothing came of it")
+    playerAiming = true
+    D.update(b, p, stp, HN.now())
+    H.expect(stp.threat == nil, "and the next one is not taken up at once")
+
+    -- a timid one backs away
+    fresh()
+    D.update(b, p, stp, HN.now())
+    seconds(1.1)
+    D.update(b, p, stp, HN.now())
+    H.expect(stp.away ~= nil and stp.warn == nil and stp.foe == nil and D.lastThreat ~= nil and D.lastThreat.id == p.id and D.lastThreat.did == "away" and D.lastThreat.kind == "gun"
+        and H.logged(name .. " backs away from you: a gun pointed at them, and "), "a second on a timid one: they back away from you, and it says why")
+    H.expect(p.gr == nil, "no grudge is held for it")
+    D.update(b, p, stp, HN.now())
+    H.expect(D.lastThreat.did == "away" and not H.logged(" warns you to lower it"), "it is taken up once, not every look")
+
+    -- a bold one warns you to lower it; lower it, and they stand easy
+    fresh()
+    D.testInputs = strong
+    D.update(b, p, stp, HN.now())
+    seconds(1.1)
+    D.update(b, p, stp, HN.now())
+    H.expect(stp.warn ~= nil and stp.warn.threat == true and stp.away == nil and stp.foe == nil and D.lastThreat.did == "warned"
+        and H.logged(name .. " warns you to lower it: a gun pointed at them, and "), "a second on a bold one: they warn you to lower it")
+    seconds(1)
+    D.update(b, p, stp, HN.now())
+    H.expect(stp.warn ~= nil, "while it stays on them the warning stands")
+    playerAiming = false
+    D.update(b, p, stp, HN.now())
+    H.expect(stp.warn ~= nil, "lowered this very look: they wait a moment to be sure")
+    seconds(1.1)
+    D.update(b, p, stp, HN.now())
+    H.expect(stp.warn == nil and stp.foe == nil and H.logged(name .. " stands easy: you lowered it"), "lowered for a second: they stand easy")
+    -- keep it on them: they come at you
+    fresh()
+    playerAiming = true
+    D.update(b, p, stp, HN.now())
+    seconds(1.1)
+    D.update(b, p, stp, HN.now())
+    H.expect(stp.warn ~= nil and stp.warn.threat == true, "(warned again)")
+    stp.warn.at = HN.now() - D.WARN_MS - 100 -- (five seconds on)
+    stp.seesPlayer = true
+    D.update(b, p, stp, HN.now())
+    H.expect(stp.warn == nil and stp.foe ~= nil and stp.foe.threat == true and H.logged(name .. " comes at you: you kept it on them when warned"), "kept on them five seconds: they come at you")
+    -- out of their sight: over
+    fresh()
+    D.update(b, p, stp, HN.now())
+    seconds(1.1)
+    D.update(b, p, stp, HN.now())
+    stp.seesPlayer = false
+    D.update(b, p, stp, HN.now())
+    H.expect(stp.warn == nil and stp.foe == nil and H.logged(name .. " stands easy: you are out of their sight"), "you step out of their sight: it is over")
+
+    -- with a gun of their own: it comes out, pointed at you, and goes away again
+    fresh()
+    local g = instanceItem("Base.Pistol")
+    g:setCurrentAmmoCount(15); g:setContainsClip(true); g:setRoundChambered(true)
+    C.put(p, C.read(g))
+    F.arm(b, p)
+    D.testInputs = strong
+    D.update(b, p, stp, HN.now())
+    seconds(1.1)
+    D.update(b, p, stp, HN.now())
+    H.expect(stp.warn ~= nil and Gn.out[p.id] == true and sb.vars.HNAim == "handgun" and H.logged(name .. " draws their M9 Pistol and points it at you"),
+        "a bold one with a gun of their own: it comes out, pointed at you")
+    playerAiming = false
+    D.update(b, p, stp, HN.now())
+    seconds(1.1)
+    D.update(b, p, stp, HN.now())
+    H.expect(stp.warn == nil and Gn.out[p.id] ~= true and sb.vars.HNAim == "", "you lower yours: they lower theirs and put it away")
+
+    -- an empty gun in your hand is still a gun to them
+    fresh()
+    D.testInputs = nil
+    playerAiming = true
+    local seen = nil
+    local realChoose = D.choose
+    D.choose = function(b2, r2, s2, pl, now2, inp) seen = inp; return realChoose(b2, r2, s2, pl, now2, inp) end
+    pistol:setCurrentAmmoCount(0); pistol:setRoundChambered(false)
+    D.update(b, p, stp, HN.now())
+    seconds(1.1)
+    D.update(b, p, stp, HN.now())
+    D.choose = realChoose
+    H.expect(seen ~= nil and seen.yourWd >= D.GUN_WD, "an empty gun pointed at them weighs as a loaded one: they cannot know")
+    -- a raised bat close by
+    fresh()
+    D.testInputs = weak
+    playerHand = bat
+    sb.x = 13582.5
+    D.update(b, p, stp, HN.now())
+    seconds(1.1)
+    D.update(b, p, stp, HN.now())
+    H.expect(D.lastThreat ~= nil and D.lastThreat.kind == "melee" and H.logged(name .. " backs away from you: a weapon raised at them, and "), "a bat raised two tiles off, the same way: 'a weapon raised at them'")
+    sb.x = 13584.5
+    playerHand = pistol
+    -- already dealing with you, or with zombies: nothing new
+    fresh()
+    stp.foe = { who = G.key(you), at = HN.now(), armed = true }
+    stp.threat = { at = HN.now() - 1500, kind = "gun" } -- (on them a second and a half already)
+    H.expect(D.threatened(b, p, stp, you, HN.now()) == false and D.lastThreat == nil and stp.threat.done == true, "already in a fight with you: nothing new")
+    fresh()
+    stp.fleeing = true
+    stp.threat = { at = HN.now() - 1500, kind = "gun" }
+    D.update(b, p, stp, HN.now())
+    stp.fleeing = nil
+    H.expect(D.lastThreat == nil and stp.away == nil and stp.warn == nil, "running from zombies: that comes first")
+    H.expect(not HN.disabled["defend.gunThreat"] and not HN.disabled["defend.face"], "nothing failed along the way")
+
+    -- the one-press Threat test, everything running as in play
+    Fl.update, F.react, F.bitten = realUpdate, realReact, realBitten
+    playerAiming, playerHand = nil, nil
+    local function run()
+        H.clear()
+        RT.threatTest(nil)
+        for _ = 1, 100 do
+            seconds(0.25)
+            stp.seesPlayer, stp.seenAt = true, HN.now()
+            if H.logged("THREAT TEST PASS") or H.logged("THREAT TEST FAIL") or H.logged("Threat test NOT RUN") then break end
+        end
+    end
+    fresh()
+    D.testInputs = strong
+    run()
+    H.expect(H.logged("Threat test: for " .. name .. " it is as if you held a gun on them") and H.logged("THREAT TEST: " .. name .. " warned you to lower it %(.*%), their own gun pointed at you%. The test lowers it"),
+        "Threat test: a bold one with a gun warns you, gun up; the test lowers it")
+    H.expect(H.logged("THREAT TEST PASS: " .. name .. " warned you to lower it %(.*%), their own gun pointed at you; it was lowered and they stood easy") and D.testAim == nil and Gn.out[p.id] ~= true,
+        "Threat test PASS: warned, lowered, stood easy, and the stand-in aim is taken away")
+    fresh()
+    D.testInputs = weak
+    seconds(D.THREAT_COOL_MS / 1000 + 1)
+    stp.seesPlayer, stp.seenAt = true, HN.now()
+    run()
+    H.expect(H.logged("THREAT TEST PASS: " .. name .. " took the gun on them as meant and backed away from you %("), "Threat test PASS the other way: a timid one backs away")
+    fresh()
+    stp.seesPlayer = false
+    H.clear()
+    RT.threatTest(nil)
+    H.expect(H.logged("Threat test NOT RUN: " .. name .. " must see you, within 6 tiles"), "they do not see you: NOT RUN")
+    D.testInputs = nil
+    HN.removeAll()
+end
+
+---------------------------------------------------------------------------
 -- 107. A change of weapon, shown (v0.2.81): where a weapon is carried (asked of the
 -- game's own table, with a fallback), the two moves and what the hands hold through
 -- them, by the clock and by the clips' own events, when nothing is shown, a swap cut
@@ -25057,6 +25288,10 @@ local ok103, err103 = pcall(section103)
 losAnswer, hitDead = nil, nil
 playerInvisible = false
 H.expect(ok103, "section 103 ran to the end (" .. tostring(err103) .. ")")
+-- (last, so that the people the older sections make are the same people as before)
+local ok108, err108 = pcall(section108)
+playerAiming, playerHand = nil, nil
+H.expect(ok108, "section 108 ran to the end (" .. tostring(err108) .. ")")
 end)()
 
 H.done()

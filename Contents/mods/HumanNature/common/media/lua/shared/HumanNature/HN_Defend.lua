@@ -166,6 +166,29 @@ Defend.LEAVE_BAR = 10   -- leaving has to weigh more than this
 Defend.GUARD_MS = 10000 -- one who stepped in stands guard this long with no new blow
 
 Defend.testInputs = nil -- the Self-defence test's stand-in numbers (a table of fields)
+-- (v0.2.83) A weapon of yours pointed at them. Joe, 2026-12-24: "an npc should also see
+-- a weapon being pointed at them as a threat or warning. a melee when close enough".
+-- They take it as pointed at them when they can see you (knowledge from sight), you
+-- are in the fighting stance with a weapon in hand, they stand inside where you point
+-- (Defend.AIM_COS), and they are in its reach: a gun's own range, or Defend.MELEE_R
+-- tiles for anything else. They cannot know whether a gun is loaded, so any gun counts
+-- as one that is. A sweep past them is nothing: it has to stay on them Defend.THREAT_MS.
+-- What they do is weighed as a blow is (Defend.choose: temper, nerve, the weapons,
+-- health, build, any grudge), but nobody has been hurt, so the answers are milder:
+--    they would get away  ->  they back away from you, using cover, as after a blow;
+--    they would fight     ->  they warn you to lower it, with their own gun up if they
+--                             carry one (Defend.gunThreat). Lower it or leave and they
+--                             stand easy; keep it on them Defend.WARN_MS and they come
+--                             at you.
+-- No grudge is added for it (Joe's call to make). All the numbers are his to change.
+-- Call rate: Defend.update's (the flee job), and only for someone who sees you: two
+-- game calls a look while you are not in the fighting stance, about eight while you are.
+Defend.AIM_COS = 0.94        -- inside about 20 degrees of where you point
+Defend.MELEE_R = 2.5         -- a hand weapon raised this near is a threat
+Defend.THREAT_MS = 1000      -- on them this long before it is taken as meant; off them this long before it is over
+Defend.THREAT_COOL_MS = 8000 -- after one is over, the next is not taken up sooner than this
+Defend.testAim = nil         -- a test's stand-in: "gun" or "melee" = you are pointing one at them
+Defend.lastThreat = nil      -- the last one taken up, for tests: { id, kind, did, why }
 -- (v0.2.72, combat-plan.md piece 15, stage U5) guns in a fight with a person. HN_Gun sets
 -- the three hooks; with none set everything is as it was.
 Defend.GUN_WD = 3       -- a gun with rounds for it counts as a weapon of this top damage (a bat is 1.1), theirs or yours
@@ -275,8 +298,8 @@ local function isHostile(rec, st)
 end
 
 -- Fight back or get away? Returns "fight" or "away", the reason, the score.
-function Defend.choose(body, rec, st, player, now)
-    local score, parts = Defend.weigh(Defend.read(body, rec, st, player))
+function Defend.choose(body, rec, st, player, now, inp)
+    local score, parts = Defend.weigh(inp or Defend.read(body, rec, st, player))
     local fight = Grey.over(rec, st, "defend.fight", score, Defend.GREY, now)
     local why = Defend.reason(parts, fight)
     if Grey.close(score, Defend.GREY) then why = why .. "; a close call" end
@@ -439,12 +462,83 @@ local function yourSpot(st, player)
     return st.seenX, st.seenY
 end
 
--- Rides on the flee job. Returns at once for anyone with nothing against anybody.
+-- Is a weapon of yours pointed at them, as far as they can tell? "gun", "melee" or nil.
+function Defend.aimedAt(body, st, player)
+    if not st.seesPlayer then return nil end
+    if Defend.testAim ~= nil then return Defend.testAim end
+    -- (no pcall, so nothing is made for it each look: every call here is in the 42.23 jar)
+    if not player:isAiming() then return nil end
+    local w = player:getPrimaryHandItem()
+    if w == nil or not instanceof(w, "HandWeapon") or w:getType() == "BareHands" then return nil end
+    local bx, by = body:getX(), body:getY()
+    if player:getDotWithForwardDirection(bx, by) < Defend.AIM_COS then return nil end
+    local d2 = HN.dist2(bx, by, player:getX(), player:getY())
+    if w:isRanged() then
+        local r = w:getMaxRange()
+        if d2 <= r * r then return "gun" end
+        return nil
+    end
+    if d2 <= Defend.MELEE_R * Defend.MELEE_R then return "melee" end
+    return nil
+end
+
+-- (v0.2.83) A weapon pointed at them: is it meant, and what do they do? True when
+-- they took it up in this look.
+function Defend.threatened(body, rec, st, player, now)
+    local kind = Defend.aimedAt(body, st, player)
+    local t = st.threat
+    if kind == nil then
+        if t ~= nil then
+            t.offAt = t.offAt or now
+            if now - t.offAt >= Defend.THREAT_MS then
+                st.threat = nil
+                st.threatEnd = now
+            end
+        end
+        return false
+    end
+    if t == nil then
+        if st.threatEnd ~= nil and now - st.threatEnd < Defend.THREAT_COOL_MS then return false end
+        st.threat = { at = now, kind = kind }
+        return false
+    end
+    t.offAt, t.kind = nil, kind
+    if t.done or now - t.at < Defend.THREAT_MS then return false end
+    t.done = true
+    if st.foe ~= nil or st.away ~= nil or st.warn ~= nil then return false end -- (already dealing with you)
+    local who = Grudge.key(player)
+    local name = Store.fullName(rec)
+    local inp = Defend.read(body, rec, st, player)
+    if kind == "gun" and Defend.testInputs == nil and inp.yourWd < Defend.GUN_WD then inp.yourWd = Defend.GUN_WD end -- (they cannot know it is empty)
+    local did, why, score = Defend.choose(body, rec, st, player, now, inp)
+    local what = kind == "gun" and "a gun pointed at them" or "a weapon raised at them"
+    if did == "fight" then
+        st.warn = { who = who, at = now, threat = true }
+        HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+        if Defend.gunThreat ~= nil then HN.tryOnce("defend.gunThreat", Defend.gunThreat, body, rec, st, true) end
+        local text = name .. ": lower it."
+        if HaloTextHelper ~= nil then HN.tryOnce("defend.warnText", function() HaloTextHelper.addText(player, text) end) end
+        HN.log(name .. " warns you to lower it: " .. what .. ", and " .. why .. " (" .. HN.round(score) .. ")")
+    else
+        st.away = { who = who, at = now, legAt = now }
+        Defend.startAway(body, rec, st, player:getX(), player:getY(), now, 1)
+        HN.log(name .. " backs away from you: " .. what .. ", and " .. why .. " (" .. HN.round(score) .. ")")
+    end
+    Defend.lastThreat = { id = rec.id, kind = kind, did = did == "fight" and "warned" or "away", why = why }
+    return true
+end
+
+-- Rides on the flee job. Returns at once for anyone with nothing against anybody who
+-- does not see you either.
 function Defend.update(body, rec, st, now)
-    if st.away == nil and st.foe == nil and st.warn == nil and rec.gr == nil and not (st.seesPlayer and isHostile(rec, st)) then return end
+    local busy = st.away ~= nil or st.foe ~= nil or st.warn ~= nil or rec.gr ~= nil or (st.seesPlayer and isHostile(rec, st))
+    if not busy and not st.seesPlayer and st.threat == nil then return end
     if st.fleeing or st.down ~= nil or st.asleep then return end -- (zombies, the floor and sleep come first)
     local player = getSpecificPlayer(0)
     if player == nil then return end
+    -- (v0.2.83) a weapon of yours pointed at them
+    if Defend.threatened(body, rec, st, player, now) then return end
+    if not busy and st.warn == nil and st.away == nil then return end
     local who = Grudge.key(player)
     local px, py = yourSpot(st, player)
     local a = st.away
@@ -682,6 +776,25 @@ function Defend.hostility(body, rec, st, player, who, px, py, now)
     if w ~= nil and w.guard then return guarding(body, rec, st, player, who, px, py, now) end -- (v0.2.67: one who stepped in)
     local d2 = nil
     if px ~= nil then d2 = HN.dist2(body:getX(), body:getY(), px, py) end
+    if w ~= nil and w.threat then
+        -- (v0.2.83) warned to lower a weapon: over when it is off them, or you are gone
+        local on = Defend.aimedAt(body, st, player) ~= nil
+        if on then w.offAt = nil else w.offAt = w.offAt or now end
+        local gone = not st.seesPlayer
+        if gone or (w.offAt ~= nil and now - w.offAt >= Defend.THREAT_MS) then
+            st.warn = nil
+            if Defend.gunThreat ~= nil then HN.tryOnce("defend.gunThreat", Defend.gunThreat, body, rec, st, false) end
+            HN.log(Store.fullName(rec) .. " stands easy: " .. (gone and "you are out of their sight" or "you lowered it"))
+            return true
+        end
+        HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+        if on and now - w.at >= Defend.WARN_MS then
+            st.warn = nil
+            st.foe = { who = who, at = now, armed = Fight.weapon(rec.id, body) ~= nil, threat = true }
+            HN.log(Store.fullName(rec) .. " comes at you: you kept it on them when warned")
+        end
+        return true
+    end
     if w ~= nil then
         if not st.seesPlayer or d2 == nil or d2 > Defend.HOSTILE_R * Defend.HOSTILE_R then
             st.warn = nil
@@ -743,6 +856,6 @@ function Defend.describeNature(rec, st)
     return t
 end
 
-function Defend.reset(st) st.away, st.foe, st.warn, st.hos = nil, nil, nil, nil end
+function Defend.reset(st) st.away, st.foe, st.warn, st.hos, st.threat, st.threatEnd = nil, nil, nil, nil, nil, nil end
 
 return Defend

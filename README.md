@@ -1,4 +1,4 @@
-# Human Nature (v0.2.82)
+# Human Nature (v0.2.83)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -171,7 +171,9 @@ Changing weapons is shown (v0.2.81): when a survivor goes from the quiet weapon 
 
 A gun is only pointed when it means something (v0.2.82): a survivor with a gun out holds it low, and brings it up only when there is someone to shoot at, or to threaten. One who warns you off and carries a loaded gun draws it and points it at you for as long as the warning stands; leave, and it is lowered and put away.
 
-Loaded line: `[HumanNature] loaded v0.2.82`.
+Survivors read a weapon pointed at them (v0.2.83): hold your aim on a survivor who can see you, with a gun in range or a hand weapon within a couple of tiles, and after a second they take it as meant. By their nature they either back away from you, using cover, or warn you to lower it, with their own gun up if they carry one. Lower it and they stand easy; keep it on them and they come at you. They cannot tell an empty gun from a loaded one. New test: "Threat test" on the People page.
+
+Loaded line: `[HumanNature] loaded v0.2.83`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 
