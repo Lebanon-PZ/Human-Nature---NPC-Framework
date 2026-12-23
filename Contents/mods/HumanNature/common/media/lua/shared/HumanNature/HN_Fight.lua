@@ -315,6 +315,11 @@ Flee.afterHook = Fight.after
 -- and that look reaches Fight.LEAD_R tiles (2.5 otherwise). Being set: 4 game calls, a
 -- square root and a compare a frame, for one survivor and one zombie, for at most Fight.LEAD_ARM_MS plus
 -- a margin: it has to be per frame, a look every quarter second is a runner's tile.
+-- SHELVED (Joe, Dec 22, after v0.2.43 failed his Runner test and before v0.2.44 was
+-- tried: "shelve it for now lets move on"). Switched off: with this false nothing below
+-- runs and a blow starts only with the zombie in reach, as up to v0.2.42. The code and
+-- its checks stay. Do not switch it on or work on it again unless he asks.
+Fight.LEAD_ON = false
 Fight.LEAD_R = 4.5
 Fight.LEAD_MIN = 1
 Fight.LEAD_MAX = 8
@@ -382,7 +387,7 @@ function Fight.react(body, rec, st, now)
     local nextZ, nextD, afterN = nil, nil, 0 -- (v0.2.40) the next nearest in reach; how many are after them
     -- (v0.2.43) standing their ground they watch one coming from a little further off
     local scan2 = look2
-    if st.stand and Fight.LEAD_R * Fight.LEAD_R > scan2 then scan2 = Fight.LEAD_R * Fight.LEAD_R end
+    if Fight.LEAD_ON and st.stand and Fight.LEAD_R * Fight.LEAD_R > scan2 then scan2 = Fight.LEAD_R * Fight.LEAD_R end
     for i = 1, n do
         if zz[i] == z and HN.dist2(x, y, zx[i], zy[i]) <= scan2 then
             local zom = zo[i]
@@ -415,7 +420,7 @@ function Fight.react(body, rec, st, now)
     -- (v0.2.43) how fast the nearest one after them is closing, tiles a second (0: not
     -- worth leading, or nothing to go by)
     local closing = 0
-    if st.stand and nearZ ~= nil then
+    if Fight.LEAD_ON and st.stand and nearZ ~= nil then
         local d = math.sqrt(nearD)
         if st.clZ == nearZ and st.clAt ~= nil and now > st.clAt and now - st.clAt <= Fight.LEAD_OLD_MS then
             local c = (st.clD - d) * 1000 / (now - st.clAt)

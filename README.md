@@ -1,4 +1,4 @@
-# Human Nature (v0.2.44)
+# Human Nature (v0.2.45)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -97,7 +97,9 @@ In game, Dec 22 at v0.2.43 (Joe: "doesnt really work that well"): RUNNER TEST FA
 
 Timing the blow, done properly (v0.2.44): the time each kind of blow takes to land is now the measured one (0.32 s for a shove, 0.14 s for a swing) and corrects itself from every blow that lands. Standing their ground, a survivor works out how far off a fast one must be for a blow started then to land at their reach. If that moment falls between two looks, they are set for it and the zombie's distance is read every frame until it comes, for a third of a second at most. No speed is assumed (Joe: "its because your assuming a certian speed, shouldnt"): the zombie's pace is measured from where it really was and is, and measured again from the frames once they are set, so one that slows is waited for and one that stops is not swung at. Shamblers are untouched. Cost: per frame only for that fraction of a second, one survivor and one zombie.
 
-Loaded line: `[HumanNature] loaded v0.2.44`.
+Shelved (v0.2.45, Joe: "shelve it for now lets move on"): timing the blow to a runner is switched off. Survivors again start a blow only once a zombie is in reach, as up to v0.2.42, so a runner can still run into them before the blow lands. The code of v0.2.44 stays in, off.
+
+Loaded line: `[HumanNature] loaded v0.2.45`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

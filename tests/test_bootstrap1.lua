@@ -20431,6 +20431,13 @@ local function section87()
     local function put(to) st(z).y = 12160.5 + to end
     local function swinging() return sb.vars.HNSwing2H == true end
     local function shoving() return sb.vars.HNShove == true end
+    -- (v0.2.45) shelved by Joe's call: switched off in play; these checks switch it on for themselves
+    H.expect(F.LEAD_ON == false, "timing the blow is shelved: off unless someone turns it on")
+    H.expect(start(r + 1.3, true) == false and look(r + 0.4, 250) == false and not swinging() and F.arms[rec.id] == nil and stt.clZ == nil,
+        "off: a runner coming is not led, nobody is set for it, and nothing is even measured; the blow starts when it is in reach, as before")
+    H.expect(look(r - 0.1, 500) == true and swinging(), "(in reach: the bat)")
+    F.cancel(rec.id)
+    F.LEAD_ON = true
     H.expect(F.leadMs.swing == 140 and F.leadMs.shove == 320 and F.LEAD_ARM_MS == 300, "a swing takes about a seventh of a second to land, a shove a third (as measured in game)")
     -- a runner: 0.9 tiles between two looks a quarter second apart is 3.6 tiles a second.
     -- A swing must leave with it at reach + 3.6 x 0.14 = reach + 0.5 tiles.
