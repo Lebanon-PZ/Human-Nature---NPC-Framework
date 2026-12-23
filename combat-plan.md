@@ -815,6 +815,33 @@ Stage 9 works and is tested, but it is the plain version of each thing. This pie
 
 **Joe's tests at v0.2.68, Dec 23: all four pass in game.** Duel PASS (a blow after 2.2 s, gave ground, broke off when made badly hurt). Get-away: twice NOT PROVEN in the open (clear by distance, 15 tiles; one of them shut a door behind them on the way, "getting away from someone"), then PASS beside cover ("got out of your sight"). Witness PASS (left at once; kept clear; stepped in, then came at him). Amends PASS (20 to 10 to nothing; 80 not below 20; unseen not counted). G1 to G4 work in game. The one error in that log is another mod's at game start, not ours.
 
+### 15. Guns: the design for stage 10 (Dec 23; Joe: "Go ahead and build as much as you can with guns ... I'm going to bed. I want to test a shit ton of stuff")
+
+The game facts are in `combat-facts.md` section G, what other mods do in `REFERENCE-NOTES.md` under "Guns".
+
+**In very simple words.** Today survivors ignore guns. After this stage they pick up a gun and the right ammunition, carry real rounds and magazines, and shoot by the same sum the game uses for your own shot: the gun's hit chance, their Aiming skill, how long they have aimed, distance, moving, the dark, panic. They reload and rack with the game's timings, guns jam and wear as yours do, the shot is heard as far as yours is, and one who has turned on you can shoot you.
+
+**The one thing everything rests on.** The game's shooting code cannot be called from Lua at all. So the shot is ours: our roll by the game's formula, then the game's own hit on the target, which H1 and stage 1 already proved from a body.
+
+| # | Stage | You will see | One-press test | Leans on |
+| --- | --- | --- | --- | --- |
+| U1 | **A gun in their pockets** | Survivors want a gun and the ammunition that fits a gun they have; the gun keeps its rounds, chambered round, jam and magazine through a save | "Gun test": handed a loaded pistol and spare rounds; PASS when all of it is still right after the body is rebuilt | Pockets (tested) |
+| U2 | **The shot** | A survivor aims and fires: hit or miss by the game's sum, the zombie hurt by the game's hit, the gun's own bang, a flash of light, zombies hearing it, one round less | "Shot test": a zombie 6 tiles off; PASS when a shot hit and its health fell, the rounds went down, and the noise was made; it prints the chance | U1 |
+| U3 | **Reloading, racking, jams, wear** | They reload from their pockets with the game's timings, rack pump and bolt guns after each shot, clear jams by racking, and the gun wears | "Reload test": an empty gun and rounds; PASS when it is loaded again in about the game's time and the rounds left the pocket | U2 |
+| U4 | **When to use it** | Against zombies the gun is weighed against the weapon in the other hand: the noise it makes, the rounds left, the chance to hit, how pressed they are | "Gunfight test": PASS on the choice and its reason, both ways | U2, U3 |
+| U5 | **Shot at by a survivor** | One who turned on you and has a loaded gun shoots from where they stand instead of walking up to you; friends in the line stop the shot | "Shoot-me test" (you get shot): PASS when a round hit you through the game's own hit and the wound is named | U2, H5 (tested) |
+
+**Taken as the answers until Joe says otherwise (his calls; he was asleep when this was built, and said to go ahead).**
+1. The hit roll is the game's own, on the survivor's numbers (NPCs like players). Not a simpler curve of our own.
+2. Ammunition is real: rounds and magazines in their pockets, used up. Nothing is free.
+3. Guns jam and wear by the game's rules.
+4. A shot is heard by zombies exactly as far as yours is, and survivors know it: they keep to the quiet weapon unless pressed.
+5. A survivor's bullet wounds you by the game's own rules, and can kill.
+6. A friend in the line of fire: they hold fire.
+7. A closed window on the line is broken by the shot, as the game does.
+
+**Not in this stage:** tracers and the gun's own flash picture (the game does not let Lua reach them; a flash of light is made instead), shotgun pellets as separate rolls (one roll, the game's shotgun hit chance), bullets going through one target into the next, shooting between floors, suppressors, aimed walking, bursts and full auto, survivors shooting each other.
+
 ## Stages
 
 One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).
