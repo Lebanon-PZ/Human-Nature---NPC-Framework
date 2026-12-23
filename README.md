@@ -1,4 +1,4 @@
-# Human Nature (v0.2.45)
+# Human Nature (v0.2.46)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -99,7 +99,9 @@ Timing the blow, done properly (v0.2.44): the time each kind of blow takes to la
 
 Shelved (v0.2.45, Joe: "shelve it for now lets move on"): timing the blow to a runner is switched off. Survivors again start a blow only once a zombie is in reach, as up to v0.2.42, so a runner can still run into them before the blow lands. The code of v0.2.44 stays in, off.
 
-Loaded line: `[HumanNature] loaded v0.2.45`.
+Kind test (v0.2.46): a new button on the Fighting page, for the remembering built in v0.2.35. A runner in a hazard suit comes at the nearest survivor and is taken away once they have seen how fast it is. Then two shamblers are stood 8 tiles off, one in a hazard suit and one in ordinary clothes. PASS when the survivor counts the one in the hazard suit for more, at first sight, before either has moved. Nothing in play changes. With this, every stage of "stronger zombies" has a test.
+
+Loaded line: `[HumanNature] loaded v0.2.46`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

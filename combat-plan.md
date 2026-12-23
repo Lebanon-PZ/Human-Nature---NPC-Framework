@@ -473,7 +473,7 @@ Joe: "somewhere in the combat phase, we need to add something to have the npc's 
 | Z2 | **It counts in pressure** (built, v0.2.36) | The same crowd breaks them sooner when runners are in it | The Pressure test's sums, with a runner and a tough one added |
 | Z3 | **A fast one** (built, v0.2.38; the wider berth is not) | They do not walk away from a runner in the open: a door, a fence, or their back to a wall and a shove first | "Runner test": one runner; PASS when it never bit them from behind |
 | Z4 | **A tough one** (built, v0.2.42) | They floor it and hit it there; they give it up after so many blows | "Tough test": one zombie with several times the health; PASS when they left it and were not bitten, or killed it on the floor |
-| Z5 | **Remembered by its look** | The second one dressed like the first is treated as dangerous at once | "Kind test": two zombies in the same odd clothes, one after the other |
+| Z5 | **Remembered by its look** (the remembering built v0.2.35; the test v0.2.46) | The second one dressed like the first is treated as dangerous at once | "Kind test": two zombies in the same odd clothes, one after the other |
 
 **Joe's calls for this piece (settled Dec 22, all as planned).**
 
@@ -547,7 +547,7 @@ To watch for in Joe's tests: the Size-up test's new runner pace (if it is well o
 
 **v0.2.45, Dec 22: timing the blow is SHELVED** (Joe: "shelve it for now lets move on"). `Fight.LEAD_ON = false`: nothing of it runs, and a blow starts with the zombie in reach as up to v0.2.42. v0.2.44 was never tried in game. Not to be switched on or worked on again unless he asks. What stays true and unsolved: a runner reaches a standing survivor before their blow lands.
 
-Next for this piece: Z5, the Kind test (two zombies in the same odd clothes, one after the other). The remembering is built (v0.2.35); only the test button is missing.
+**v0.2.46, Dec 22: stage Z5, the Kind test** (`RT.kindTest`, Fighting page). The survivor knows nothing of zombies for the test. A runner dressed as `HazardSuit` (the game's own `dressInNamedOutfit`, which may dress it a moment later: the test waits up to 3 s and is NOT RUN if the outfit never reads back) comes from 16 tiles and is taken away once its pace has been seen. Two shamblers are then stood 8 tiles off, neither after them: one dressed the same, one as the game dresses it. PASS when, before either has moved, the one dressed the same counts for more (expected about 1.23 against 1.09). Piece 12 is now built end to end: Z1, Z2, Z3 passed in game; Z4 passed twice by a kill, the giving-up not yet seen; Z5 untried. Left out of it by choice or by Joe's call: the wider berth once runners are known, walking round a kind known to be tough, strength (waits for doors), and timing the blow at a runner (shelved).
 
 **What Joe's Size-up test settles.** The paces it prints for the shambler and the runner set the four lines (0.5, 1.1, 2.2, 3.3 tiles a second). If an ordinary shambler measures well over 0.5, every zombie counts for a little too much until the first line is raised. Z3 (a fast one) waits for that test.
 

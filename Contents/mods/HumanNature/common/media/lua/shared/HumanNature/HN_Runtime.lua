@@ -1508,7 +1508,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -5682,6 +5682,193 @@ function RT.toughTest(player)
     HN.log("TOUGH TEST: made a shambler with " .. RT.TOUGH_X .. " times an ordinary one's health " .. RT.STAND_DIST .. " tiles from " .. name ..
         " and set it after them; nothing is held")
     RT.after(0.25, toughStep)
+end
+
+-- Kind test (v0.2.46, combat-plan.md piece 12, stage Z5; one press). Do they know a
+-- dangerous kind again by its clothes? For the test the survivor nearest you knows
+-- nothing of zombies. First a runner dressed in RT.KIND_OUTFIT is made RT.KIND_RUN tiles
+-- off, down a straight row of open ground, and set after them; it is taken away once
+-- they have seen how fast it is (or before it reaches them). Then two shamblers are
+-- stood RT.KIND_STAND tiles off, neither moving and neither after them: one in the same
+-- outfit, one as the game dresses it.
+--  * PASS: at first sight, before either has moved, they count the one in the same
+--    outfit for more than the other.
+--  * FAIL: they do not.
+--  * NOT RUN: no survivor, busy, Invisible off, no open ground, the game did not dress a
+--    zombie as asked, or the runner's pace was never seen.
+-- What they learn is taken back afterwards.
+-- Call rate: on command only; one look every 1/4 s for at most RT.KIND_S s.
+RT.KIND_OUTFIT = "HazardSuit"
+RT.KIND_RUN = 16
+RT.KIND_STAND = 8
+RT.KIND_S = 30
+RT.KIND_DRESS_S = 3
+
+local function kindEnd(c, text)
+    sizeBack(c.id, c.keep, c.all)
+    local n = removeZombies(c.made)
+    more.kind = nil
+    RT.say(c.player, text)
+    HN.log("KIND TEST: removed " .. n .. " test zombie(s); what " .. c.name .. " learned from them is taken back")
+end
+
+local function kindStep()
+    local c = more.kind
+    if c == nil then return end
+    local body, rec = RT.bodies[c.id], Store.get(c.id)
+    if body == nil or rec == nil then
+        kindEnd(c, "KIND TEST NOT RUN: " .. c.name .. " went away (if they died, the console says so)")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local now = HN.now()
+    local t = (now - c.start) / 1000
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local function num(v) return tostring(HN.round((v or 0) * 100) / 100) end
+    if c.phase == 1 then
+        local z = c.z1
+        if z:isDead() or z:getCurrentSquare() == nil then
+            kindEnd(c, "KIND TEST NOT RUN: the runner went away before they had seen how fast it is. Press again")
+            return
+        end
+        local dressed = z:getOutfitName()
+        if dressed ~= RT.KIND_OUTFIT then
+            if t >= RT.KIND_DRESS_S then
+                kindEnd(c, "KIND TEST NOT RUN: the game did not dress the runner as " .. RT.KIND_OUTFIT .. " (it is dressed as " .. tostring(dressed) .. ")")
+                return
+            end
+            RT.after(0.25, kindStep)
+            return
+        end
+        local f = 0
+        HN.tryOnce("rt.kindLook", function()
+            Chase.seat(z, rec, now, bx, by, bz)
+            local _, lv = SizeUp.of(rec, st, z, now)
+            f = lv
+        end)
+        c.p1 = Chase.pace(z) or c.p1
+        local near = HN.dist2(bx, by, z:getX(), z:getY()) <= RT.SIZE_NEAR * RT.SIZE_NEAR
+        if c.p1 ~= nil and (f >= 0.75 or near) then
+            c.f1 = f
+            HN.tryOnce("rt.kindAway", function()
+                z:removeFromWorld()
+                z:removeFromSquare()
+            end)
+            -- the two that stand still
+            local made = 0
+            for i = 1, 2 do
+                local zx, zy = bx + c.ux * RT.KIND_STAND - c.uy * (i * 2 - 3), by + c.uy * RT.KIND_STAND + c.ux * (i * 2 - 3)
+                local zz = HN.tryOnce("rt.kindZombie", function() return createZombie(zx, zy, bz, nil, 0, IsoDirections.S) end)
+                if zz ~= nil then
+                    made = made + 1
+                    c.made[#c.made + 1], c.all[#c.all + 1] = zz, zz
+                    if i == 1 then c.z2 = zz else c.z3 = zz end
+                    HN.tryOnce("rt.kindStand" .. i, function()
+                        zz:doShambler()
+                        if i == 1 then zz:dressInNamedOutfit(RT.KIND_OUTFIT) end
+                        zz:faceLocationF(bx, by)
+                    end)
+                end
+            end
+            if made < 2 then
+                kindEnd(c, "KIND TEST NOT RUN: no free ground " .. RT.KIND_STAND .. " tiles from " .. c.name .. " for the two that stand")
+                return
+            end
+            c.phase, c.at2 = 2, now
+            HN.log("KIND TEST: " .. c.name .. " saw the one dressed as " .. RT.KIND_OUTFIT .. " run at " .. num(c.p1) ..
+                " tiles a second (fast level " .. num(f) .. "); it is taken away, and two shamblers stand " .. RT.KIND_STAND .. " tiles off")
+        elseif near or t >= RT.KIND_S then
+            kindEnd(c, "KIND TEST NOT RUN: the runner's pace was never seen" .. (near and " before it reached them" or (" in " .. RT.KIND_S .. " s")) .. ". Try on open ground")
+            return
+        end
+        RT.after(0.25, kindStep)
+        return
+    end
+    -- phase 2: at first sight
+    local z2, z3 = c.z2, c.z3
+    if z2:isDead() or z2:getCurrentSquare() == nil or z3:isDead() or z3:getCurrentSquare() == nil then
+        kindEnd(c, "KIND TEST NOT RUN: one of the two went away. Press again")
+        return
+    end
+    local k2, k3 = z2:getOutfitName(), z3:getOutfitName()
+    if k2 ~= RT.KIND_OUTFIT then
+        if (now - c.at2) / 1000 >= RT.KIND_DRESS_S then
+            kindEnd(c, "KIND TEST NOT RUN: the game did not dress the second one as " .. RT.KIND_OUTFIT .. " (it is dressed as " .. tostring(k2) .. ")")
+            return
+        end
+        RT.after(0.25, kindStep)
+        return
+    end
+    if k3 == RT.KIND_OUTFIT then
+        kindEnd(c, "KIND TEST NOT RUN: the game happened to dress the other one as " .. RT.KIND_OUTFIT .. " too. Press again")
+        return
+    end
+    local w2, f2 = SizeUp.of(rec, st, z2, now)
+    local w3, f3 = SizeUp.of(rec, st, z3, now)
+    local detail = " (the first one dressed as " .. RT.KIND_OUTFIT .. " ran at " .. num(c.p1) .. " tiles a second, fast level " .. num(c.f1) ..
+        "; standing still, the next one dressed as " .. RT.KIND_OUTFIT .. " counts " .. num(w2) .. " ordinary ones (fast level " .. num(f2) ..
+        "), the one dressed as " .. tostring(k3) .. " counts " .. num(w3) .. " (" .. num(f3) .. "))"
+    if Chase.pace(z2) ~= nil or Chase.pace(z3) ~= nil then
+        kindEnd(c, "KIND TEST NOT RUN: one of the two was already moving, so this was not a first sight" .. detail .. ". Press again")
+    elseif w2 > w3 + 0.05 then
+        kindEnd(c, "KIND TEST PASS: " .. c.name .. " knows that kind again by its clothes, before it has moved" .. detail)
+    else
+        kindEnd(c, "KIND TEST FAIL: " .. c.name .. " takes the second one for no more than any other" .. detail)
+    end
+end
+
+function RT.kindTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Kind test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Kind test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.goal ~= nil or st.asleep or st.treat ~= nil or st.fleeing or st.down ~= nil or Goals.busy(st) then
+        RT.say(player, "Kind test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    if not player:isInvisible() then
+        RT.say(player, "Kind test NOT RUN: turn Invisible on first (debug menu), or the zombies go for you")
+        return
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local ux, uy = straightWay(body, RT.KIND_RUN)
+    if ux == nil then
+        RT.say(player, "Kind test NOT RUN: no " .. RT.KIND_RUN .. " free tiles in a straight line from " .. name .. ". Try on open ground")
+        return
+    end
+    local zx, zy = bx + ux * RT.KIND_RUN, by + uy * RT.KIND_RUN
+    local z = HN.tryOnce("rt.kindRunner", function() return createZombie(zx, zy, bz, nil, 0, IsoDirections.S) end)
+    if z == nil then
+        RT.say(player, "Kind test NOT RUN: the zombie could not be made")
+        return
+    end
+    local now = HN.now()
+    local keep = sizeHold(rec, true)
+    HN.tryOnce("rt.kindMake", function()
+        z:dressInNamedOutfit(RT.KIND_OUTFIT)
+        z:doSprinter()
+        z:faceLocationF(bx, by)
+        Chase.seat(z, rec, now, bx, by, bz)
+    end)
+    HN.tryOnce("flee.scan", Flee.scan)
+    st.zLookAt = now + 300
+    more.kind = { id = id, name = name, player = player, made = { z }, all = { z }, z1 = z, start = now, keep = keep, phase = 1, ux = ux, uy = uy }
+    RT.say(player, "Kind test: a runner dressed as " .. RT.KIND_OUTFIT .. " " .. RT.KIND_RUN .. " tiles from " .. name ..
+        ", then two that stand still; the answer comes in under " .. RT.KIND_S .. " s")
+    HN.log("KIND TEST: made a runner dressed as " .. RT.KIND_OUTFIT .. " " .. RT.KIND_RUN .. " tiles from " .. name ..
+        " and set it after them; for the test they know nothing of zombies")
+    RT.after(0.25, kindStep)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.

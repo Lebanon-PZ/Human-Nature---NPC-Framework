@@ -4949,3 +4949,31 @@ Seven tenths of what we believed, three tenths of what just happened. One odd bl
 **The lesson.** A number already sitting in the code is not a measurement. Before timing something, find out how long it really takes. The console's frame numbers were enough.
 
 **Try it.** Run the Runner test and compare the frame numbers of "shoves a zombie" and the line after it.
+
+## 190. Waiting for the game to catch up (v0.2.46)
+
+**What we built.** The Kind test: a survivor sees a runner in a hazard suit, and the test checks whether the next zombie in a hazard suit is treated as dangerous on sight.
+
+**The catch.** We ask the game to dress a zombie: `z:dressInNamedOutfit("HazardSuit")`. Reading the game's own code showed that if that outfit's clothes are not loaded yet, the game makes a note and dresses the zombie a little later. So straight after the call, "what are you wearing?" may still answer "nothing".
+
+**The idea: ask again, but not for ever.**
+
+```lua
+local dressed = z:getOutfitName()
+if dressed ~= RT.KIND_OUTFIT then
+    if t >= RT.KIND_DRESS_S then
+        kindEnd(c, "KIND TEST NOT RUN: the game did not dress the runner as " .. RT.KIND_OUTFIT .. " ...")
+        return
+    end
+    RT.after(0.25, kindStep)   -- look again in a quarter of a second
+    return
+end
+```
+
+Each look, the test asks. Not dressed yet and under 3 seconds: come back in a quarter of a second. Not dressed after 3 seconds: stop and say so plainly.
+
+**Why "NOT RUN" and not "FAIL".** The survivor did nothing wrong; the test could not set its scene. A test has three honest answers: it worked, it did not work, or I could not tell. Mixing the last two sends you hunting for a bug that is not there.
+
+**Why not just wait 3 seconds every time?** Because it is nearly always ready at once. Asking again costs nothing and the test goes on the moment the game is ready.
+
+**Try it.** Press "Kind test" on open ground with Invisible on, and read the two "counts" numbers in the answer.

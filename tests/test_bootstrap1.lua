@@ -429,6 +429,8 @@ local function makeZombie(x, y, z)
         getOutfitName = function() bump("outfitName"); return s.outfitName end,
         doSprinter = function() bump("doSprinter"); s.speedType = 1 end,
         doShambler = function() bump("doShambler"); s.speedType = 3 end,
+        -- (v0.2.46) the game's own "dress it in this outfit"; dressLate (set by a test) = the game puts it off
+        dressInNamedOutfit = function(_, n) bump("dressNamed"); if not dressLate then s.outfitName = n end end,
         setBumpType = function(_, v) s.bumpType = v end, getBumpType = function() return s.bumpType end,
         -- (v0.2.0) fighting: the flag that keeps the game's own bite off a body, the "critical hit"
         -- flag the game reads off the one who hits, and the game's own hit as far as HN_Fight asks:
@@ -20526,6 +20528,118 @@ local function section87()
 end
 local ok87, err87 = pcall(section87)
 H.expect(ok87, "section 87 ran to the end (" .. tostring(err87) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 88. The one-press Kind test (v0.2.46, combat-plan.md piece 12, stage Z5): having seen
+-- one in an odd outfit run, do they take the next one dressed the same for more than
+-- another, at first sight?
+;(function()
+local function section88()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(12260.5, 12260.5)
+    playerInvisible = true
+    SandboxVars.ZombieLore, SandboxVars.TimeSinceApo = nil, nil
+    HN = startSession()
+    local RT, F, Fl, S, Ch = HN.RT, HN.Fight, HN.Flee, HN.SizeUp, HN.Chase
+    HN.Carry.look = function() return nil end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 12280, 12260, 0
+    rec.born = 7
+    rec.pr = { t = 50, b = 50, s = 50 }
+    HN.Store.add(rec)
+    local realUpdate, realKnows, realReact, realBitten = Fl.update, Fl.knows, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    Fl.knows = function() return true end
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, who = st(body), HN.Store.fullName(rec)
+    local stt = RT.walkState(rec.id)
+    local zw
+    local function press()
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        sb.x, sb.y, sb.fwd, sb.state = 12280.5, 12260.5, { 0, 1 }, nil
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        stt.fleeing, stt.stand, stt.sz = nil, nil, nil
+        Ch.reset()
+        zw = S.world(rec)
+        H.clear()
+        RT.kindTest(H.player)
+        stt = RT.walkState(rec.id)
+        return zombieList[2]
+    end
+    -- the runner comes on at 3.2 tiles a second until the test has seen it
+    local function run(z, speed)
+        for _ = 1, 20 do
+            if st(z).inWorld == false then return end
+            st(z).y = st(z).y - speed / 2
+            seconds(0.5)
+            if H.logged("KIND TEST: .* saw the one") or H.logged("KIND TEST NOT RUN") then return end
+        end
+    end
+    local z1 = press()
+    H.expect(#zombieList == 2 and st(z1).outfitName == "HazardSuit" and st(z1).speedType == 1 and math.abs(st(z1).y - 12276.5) < 0.001 and Ch.chasing(z1) == rec.id
+        and H.logged("KIND TEST: made a runner dressed as HazardSuit 16 tiles from " .. who), "Kind test: a runner in a hazard suit, 16 tiles down open ground, set after them")
+    H.expect(rec.zw ~= zw and rec.zk == nil and rec.zw[1] == 3, "for the test they are as someone new to all this")
+    run(z1, 3.2)
+    H.expect(H.logged("KIND TEST: " .. who .. " saw the one dressed as HazardSuit run at 3%.%d+ tiles a second %(fast level 1%.%d+%); it is taken away, and two shamblers stand 8 tiles off"),
+        "once they have seen how fast it is, it is taken away and two shamblers are stood 8 tiles off")
+    seconds(0.5)
+    H.expect(count("dressNamed") >= 2 and count("doShambler") >= 2, "(one of the two is dressed the same; both are shamblers)")
+    H.expect(H.logged("KIND TEST PASS: " .. who .. " knows that kind again by its clothes, before it has moved %(the first one dressed as HazardSuit ran at 3%.%d+ tiles a second, fast level 1%.%d+; standing still, the next one dressed as HazardSuit counts 1%.[12]%d* ordinary ones"),
+        "PASS: the one in the hazard suit counts for more at first sight, with the numbers")
+    H.expect(H.logged("the one dressed as nil counts 1%.0%d+") and #zombieList == 1 and rec.zw == zw, "the other counts only what any zombie now does to them; all are taken away and what they learned is taken back")
+    -- they do not remember kinds: FAIL
+    local realExpect = S.expect
+    S.expect = function(r, kind) return realExpect(r, nil) end
+    z1 = press()
+    run(z1, 3.2)
+    seconds(0.5)
+    H.expect(H.logged("KIND TEST FAIL: " .. who .. " takes the second one for no more than any other"), "someone who made nothing of its clothes: FAIL")
+    S.expect = realExpect
+    -- the game puts the dressing off: wait, then NOT RUN
+    dressLate = true
+    z1 = press()
+    seconds(1)
+    H.expect(not H.logged("KIND TEST NOT RUN"), "the game has not dressed the runner yet: the test waits a moment")
+    seconds(RT.KIND_DRESS_S)
+    H.expect(H.logged("KIND TEST NOT RUN: the game did not dress the runner as HazardSuit %(it is dressed as nil%)") and #zombieList == 1, "still not dressed after 3 s: NOT RUN")
+    dressLate = nil
+    -- the runner never moves: NOT RUN
+    z1 = press()
+    seconds(RT.KIND_S + 1)
+    H.expect(H.logged("KIND TEST NOT RUN: the runner's pace was never seen in 30 s"), "the runner stood where it was: NOT RUN")
+    -- the game dresses the other one the same by chance: NOT RUN
+    z1 = press()
+    local realCreate = createZombie
+    createZombie = function(...)
+        local zn = realCreate(...)
+        st(zn).outfitName = "HazardSuit"
+        return zn
+    end
+    run(z1, 3.2)
+    seconds(0.5)
+    createZombie = realCreate
+    H.expect(H.logged("KIND TEST NOT RUN: the game happened to dress the other one as HazardSuit too"), "both in hazard suits by chance: NOT RUN")
+    press()
+    H.clear()
+    RT.kindTest(H.player)
+    H.expect(H.logged("Kind test: a test is already running"), "one at a time")
+    seconds(RT.KIND_S + 1)
+    playerInvisible = false
+    press()
+    H.expect(H.logged("Kind test NOT RUN: turn Invisible on first") and #zombieList == 1, "Invisible off: NOT RUN")
+    playerInvisible = true
+    H.expect(not HN.disabled["rt.kindLook"] and not HN.disabled["rt.kindMake"] and not HN.disabled["rt.kindAway"] and not HN.disabled["rt.sizeBack"], "nothing failed along the way")
+    Fl.update, Fl.knows, F.react, F.bitten = realUpdate, realKnows, realReact, realBitten
+    HN.removeAll()
+end
+local ok88, err88 = pcall(section88)
+H.expect(ok88, "section 88 ran to the end (" .. tostring(err88) .. ")")
 end)()
 
 H.done()
