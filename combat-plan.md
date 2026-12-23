@@ -152,6 +152,39 @@ Mostly self-defence. Robbery, grudges and groups at war belong to Interaction. O
 - **Stood on while down** (your call): their Strength and health against yours. Strong and healthy, they throw you off and get up; weak or badly hurt, they stay pinned.
 - A swing only hits who it was aimed at. No accidents with bystanders in the baseline. (Checked in the code, 2026-12-20: our blow is the game's hit called on the one target, after that target is checked again at the moment of impact. The game's own swing, which is what gathers several targets when the world's multi-hit setting is on, is never run for a body, so that setting cannot reach a bystander.)
 
+**The plan for this stage (Dec 22, after the study; nothing built).** The game facts are in `combat-facts.md` section F, what the other mods do in `REFERENCE-NOTES.md` under "People against people".
+
+**In very simple words.** Today you can wound a survivor, and that is all: they flinch, forget it, and can never touch you. After this stage they remember who hurt them, choose between fighting back and getting away, and their blows wound you by the same rules another player's weapon would. A rare few start it themselves.
+
+**What the study settled.**
+- A survivor's blow on you can be the game's own hit, called with the survivor's body as the one who swings: the game then rolls the wound exactly as for a player's weapon, makes you flinch, and knocks you down on a critical hit. No setting blocks it in single player. No other mod does it this way from a zombie body (two call only the wound roll), so it gets a proof button before anything is built on it.
+- That flinch is harder on you than a player's would be: about a second and a half with no movement. To be seen in game before deciding whether it stays.
+- Your hit on a survivor: the game's part of it can be stopped from inside the hit event. Worth doing, because today the game still rolls 1 in 30 for the body to become a crawler when you hit it.
+- Survivors do not notice each other at all yet, only you. Survivor against survivor needs that first.
+- Nobody else has anyone pinned on the ground: the strength contest is ours to invent.
+
+| # | Stage | You will see | One-press test |
+| --- | --- | --- | --- |
+| H1 | **Proof: a survivor's blow lands on you** | Nothing in play. A button has the nearest survivor swing at you once | "Hit-me test": stand in front of one, Invisible off. PASS when the game wounded you (or your clothes stopped it) and you flinched; it names the part and the wound. Falls back to the wound roll alone if the full hit misbehaves, and says which it used |
+| H2 | **Your hit, handled by us** | Hitting a survivor no longer lets the game play its zombie reaction on them: our flinch, stagger or fall, with a pause before they can be staggered again so nobody is stun-locked | "Struck test": the test strikes the nearest survivor as you would; PASS when they are wounded by the record, react once, and the body is neither a crawler nor after you as a zombie |
+| H3 | **They remember** | "Show them" says who hurt them, how badly and how long ago. Others who saw it remember too. An accident is told from an attack | "Grudge test": PASS when the one struck, and one who watched, hold it against you, and one who could not see does not |
+| H4 | **Get away, or fight back** | Struck, they weigh it: you against them (weapons, health), their temper and nerve. Some run from you and keep clear of you afterwards; some turn on you | "Self-defence test": PASS on the choice and its reason, both ways (the test makes them weak, then strong) |
+| H5 | **Fighting a person** | One who chose to fight comes at you, swings when in reach, gives ground like against a zombie, and stops by the rule in your call 3 | "Duel test": PASS when they landed a blow on you and broke off as the rule says |
+| H6 | **Shoves** | You shove one over by the game's odds for people; one right on top of you, or with empty hands, shoves you (a stagger, sometimes a fall, no wound) | "Shove-me test" |
+| H7 | **Pinned** | Standing on someone who is down: their strength and health against yours | "Pinned test" |
+| H8 | **A hostile nature** | A rare one (hot temper, little kindness, armed) starts it, after a warning, and not against someone clearly stronger | "Hostile test" |
+
+Each stage touches the game, so each waits for the test of the one before. H1 comes first because everything after H4 rests on it.
+
+**Joe's calls for this stage (settled Dec 22).** Already his from Dec 20: some attack first, by personality, about 1 in 10, armed only; guns come after this.
+
+1. **One hit:** accidents are forgiven. If a zombie was right there when you swung, they let it go; otherwise one hit is an attack.
+2. **Grudges fade with time:** over about two weeks of game time, slower the worse the wound; a really bad one never fully goes.
+3. **Someone only defending themselves stops when you back off or go down.** They defend, they do not finish you. A hostile one is different and may keep going.
+4. **Survivor against survivor is later, with Interaction.** This stage is you and them (others who saw it still remember, H3).
+
+Taken as the plan had them, unless he says otherwise: they can kill you, by the game's own wound rules, with no mercy rule; a hostile one gives a warning first.
+
 ### 8. What fighting does to them
 
 - Hurt arms hit softer and slower (the game's pain rule). This is the "worse aim from arm wounds" the health plan left for fighting.

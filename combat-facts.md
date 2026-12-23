@@ -236,6 +236,42 @@ Built in v0.1.133 for survivors (`Health.weaponWound`); confirmed again here.
 - `IsoGameCharacter.calculateWalkSpeed` sets `StrafeSpeed` and `WalkSpeed`. Seen in it: `isAiming()` beside a 0.9, a term from a skill level over 10 capped at 1.5, a cap of 2.5 and a floor of 0.48, and `StrafeSpeed` given 0.8 in one branch. The whole sum was not worked through: read it properly before the fighting walk's pace is tuned.
 - A player's aiming walk uses `DeltaX` and `DeltaY` to blend eight directions. A body on a path only goes "forward" along the path, so we would use the straight-back clip and let the path walker turn the body.
 
+## F. People against people (read in the 42.23 jar 2026-12-22, for stage 9; nothing of it run in game yet)
+
+### F1. A body hits the player
+- **The call:** `player:Hit(weapon, body, damage, false, modDelta)`, the same 5-argument call a player's own swing ends in. `IsoPlayer` overrides only `hitConsequences`.
+- **What the damage number does on a player: nothing to their health.** `IsoPlayer.hitConsequences` never reads it. Everything comes from the wound roll, `BodyDamage.DamageFromWeapon(weapon, -1)` (section D). The number only feeds the two events and the return value.
+- Order inside `Hit`: events `OnWeaponHitCharacter` and `OnPlayerGetDamage`; the target's `avoidDamage` (returns 0) and `noDamage` (push only) flags; a world sound of 5 from the wielder; `setAttackedBy(wielder)`; then the consequences.
+- Consequences with a zombie body as wielder: `setKnockedDown(wielder.isCriticalHit())`; the wound roll; then, if not knocked down, `setHitReaction("HitReaction")`.
+- **The flinch is harsher than in PvP.** A player wielder gives an upper-body overlay you can still move in; any other wielder gives the full `hitreaction` state: movement off, the timed action stopped, aiming off, for a clip of about 1.5 s (1.7 s from behind; set `player:setHitFromBehind(...)` first, the game does not on this path).
+- Knock-down: about 3 s without control (a fall of 0.9 to 1.3 s, then a get-up of 2.1 to 2.3 s). No damage from the fall itself.
+- **No PVP, safehouse, ghost or sandbox setting is read on this path** in single player. God mode: the player is wounded, then healed on the next update.
+- Nothing the path reads off the wielder is missing on a zombie body, with one exception below. `setZombiesDontAttack` is not read here.
+- **Would break:** (1) `ignoreDamage = true`, or `player:setNoDamage(true)` armed beforehand: the shove branch gives the wielder Strength XP with no null check, and a zombie has no XP: an exception. (2) The body's `ZombieHitReaction` set to `"Bite"`: the player plays the bite clips, whose events stagger or kill whoever is in `attackedBy`. (3) Anything added to the hook `WeaponHitCharacter`: every hit in the game then returns 0.
+- Other entries: `player:hitConsequences(weapon, body, false, 0, false)` (the same without events, sound and `attackedBy`); `player:getBodyDamage():DamageFromWeapon(weapon, -1)` (the wound alone, what two other mods use).
+
+### F2. Making the player flinch, stagger or fall without a wound (a shove from a person)
+- Flinch: `player:setHitReaction("HitReaction")`. Fall: `player:setKnockedDown(true)`.
+- Stagger: `setBumpType("stagger")`, variables `BumpDone` false, `BumpFall` false, `BumpFallType` `"pushedFront"` or `"pushedBehind"` (the game's own recipe): a clip of 1.5 to 1.7 s, movement back at three quarters of it.
+- `BumpFall` true is NOT harmless: at its end the game may knock the helmet off, drop what is in the hands and scratch a random part.
+
+### F3. The player hits a body
+- `OnHitZombie` fires first, then inside the same call `OnWeaponHitCharacter`, both before any health loss, stagger, target change or death.
+- **Lua can stop the game's part from inside `OnWeaponHitCharacter`:** `target:setAvoidDamage(true)` makes that same hit return 0 a few instructions later (no health loss, stagger, reaction, target, knock-down or crawler roll) and clears itself. `target:setNoDamage(true)` turns it into a push only.
+- If not stopped, on a body that takes no damage the game still: plays its hit reaction, makes the player the body's target, knocks it down on the player's critical hit, and **rolls 1 in 30 for the body to become a crawler** (1 in 15 on a stomp, 1 in 7 on a leg). That roll has no check for bodies that take no damage.
+- A shove is the same event with bare hands. A stomp is a real hit.
+- Still done even when stopped: the hit sound, the vanilla wound texture and clothing holes for slashing weapons, the knife jaw-stab flags.
+
+### F4. Other attackers the game already has
+- Animals call `player.hitConsequences(null, animal, false, damage, false)` at their attack's clip event, after skipping invisible and ghost players: the game's own example of something that is neither player nor zombie hitting a player.
+- Firearms end in the same `Hit` call; on a player the wound roll takes the bullet branch. Hit chance and ballistics would be ours.
+
+### F5. Not confirmed
+- All of F in game.
+- A PvP-style light flinch from Lua (the states exist; the timing was not traced).
+- What a jaw-stab's flags do to a body that takes no damage.
+- The player's death flow when `attackedBy` is a body, and the game's "dragged down" death picking any standing zombie nearby as the eater (it could pick a body).
+
 ## Not yet proven (settle each when its stage is built)
 1. Clip lengths in seconds. Only the event points (percent of the clip) are confirmed.
 2. What a zombie does once its target is one of our bodies with `setZombiesDontAttack(true)`: does it stand and lunge quietly? One in-game test (the first build of stage 1).

@@ -91,3 +91,28 @@ A-Life only (its loot, scavenging, body-state, death-drop and companion-inventor
 | Reused bodies | The game reuses zombie objects with the last owner's clothes visuals, inventory and death list still on them. A-Life scrubs all of it when it takes a body, and stamps issued items with the owner's id | The death list is wiped before the hand-over. Our bodies' own inventories hold nothing |
 
 Traps to remember: a list that only saves flagged items loses whatever arrives unflagged; equip events fire for zombie bodies and other mods react to them (A-Life filters them); food on the death list needs care in multiplayer.
+
+## People against people (read 2026-12-22, for combat-plan.md stage 9)
+
+Read: Bandits and its Week One add-on, ProjectSurvivors, A-Life and its Jimmy add-on, Superb Survivors (an older build where the people are real player objects), and the Lua part of Knox Event Expanded (its fighting is not in Lua). Stay With Me was left unread. Nothing copied; what follows is what they do, in our words.
+
+| Question | What they do | What we take from it |
+| --- | --- | --- |
+| A person's blow landing on the player | Three ways. Bandits keeps its own wound model: health off, then a scratch, cut or deep wound by how big the blow was, no clothing roll for melee. ProjectSurvivors and A-Life call the game's own wound function for a weapon on the player. Superb calls the game's full hit, but its attackers are player objects | The game's wound function is the proven one from a zombie body. The game's full hit from a zombie body is proven by nobody: check it in the jar before leaning on it |
+| Guards round that call | A-Life found it can throw (a player with no visual, a bad part number), that blunt weapons and fists opened cuts and deep wounds, that it tears too many clothes and tears them even in god mode, and that a weapon with zero damage does nothing. It tests first, tries again with "any part", and falls back to a plain wound. ProjectSurvivors wraps it and checks god mode first | Wrap it, check god mode, fall back, and say so once in the console. Decide whether a blunt blow may cut |
+| The player's reaction | Weak everywhere: Bandits fakes a stagger or fall only if you were running; ProjectSurvivors sets one flinch; A-Life nothing | Ours to do properly: a flinch always, a knock-down by the game's own rule |
+| A person hits a person | Always a separate, simpler health number for the people, never the player's rules | We already wound survivors by the player's rules: keep it |
+| Who is whose enemy | Flags per side or clan (Bandits), group states calm / warned / attack (ProjectSurvivors), layers from faction down to a memory per person, written only to those who saw it (A-Life), a liking number per pair with memories of violence that fade over two or three weeks (Knox) | A memory per person of who hurt them and how badly, given only to witnesses, fading for a reason. Sides and factions are Interaction's |
+| Noticing the player's hit | The game's "a zombie was hit" event, which comes before the game takes the health off; then they clear what the game leaves on the body for about half a second (flinch, stagger, knocked down, the lunge) | We listen to the weapon-hit event today and the body takes no damage: check which event is right for ours, and whether leftovers need clearing |
+| Accidents | Forgive one or two blows per person in a window; never count a shove that wakes someone; not when a zombie was the nearer thing on the line of the swing | A hit while a zombie stood between is an accident; one blow from someone trusted is forgiven |
+| Attacking first | Set at spawn everywhere. A-Life adds fairness: it must have been in your view 2.5 s and shouts 1.5 s before its first blow. ProjectSurvivors has a warning, a demand for goods, then the attack | Ours comes from who the person is (temper, kindness), and a warning fits real life |
+| Stopping | Health lines with a gap (stop at 20, fight again at 35), a morale number moved by a mate's death, numbers, being cornered. Fights end by death, distance or a timer; nobody backs down | Our pressure number already does this for zombies: people go in the same scale |
+| A swing | One named target, checked again at the moment of the blow: still the same body, still an enemy, in reach, the attacker not staggering or getting up. No arcs | As ours already is |
+| Stun-lock | Reactions get cooldowns (a flinch under a second, a stagger a few, a knock-down six, protected for some seconds after getting up) | Needed before a player can beat a survivor down |
+| Shoves | Bandits shoves a player who is right on them (a stagger, a fall one time in three, no damage). A-Life never lets a person shove a player. Nobody grapples, and nobody has anyone standing over or pinning someone down | The pinned contest is new ground |
+| Guns (later) | Nobody uses the game's own shooting: a hit chance is rolled from weapon, aim, range and cover, then damage is applied as for melee | Stage 10 |
+
+Traps they hit: other mods' hit handlers get a zombie body where they expect a player; a player's kill of a person counts as a zombie kill; "who attacked last" with no time on it blames the wrong one for a death by bleeding or fire; a hand-copied wound roll that could never give a deep wound; the player asleep or on fast-forward when hit; the game treating people near the player as zombies for sleep and fast-forward.
+
+What none of them solved: a believable reaction of the player, the same wound rules for people and player, grudges that fade for real-life reasons, a fight that stops because one side backs down, and anything with someone on the ground.
+
