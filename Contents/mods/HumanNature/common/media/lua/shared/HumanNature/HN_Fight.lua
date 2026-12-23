@@ -803,6 +803,74 @@ function Fight.swingBreath(rec, h)
     return w * 0.18 * f, w * 0.28 * f
 end
 
+-- (v0.2.49, Joe: "sounds dont line up with what they are hitting me with") The weapon's
+-- own sounds, the way the game plays them for a player: its swing sound from the one who
+-- swings as the swing starts (IsoLivingCharacter: emitter.playSound(getSwingSound)), and
+-- at the hit the swing sound cut short and the weapon's hit sound in its place
+-- (CombatManager.playHitSound: stopSoundByName, playSoundImpl(getZombieHitSound)). The
+-- game makes these on the attacker's side, and a zombie body is never the game's
+-- attacker, so until now a survivor's weapon was silent.
+-- Call rate: once as a swing starts and once as it lands. Sound only: zombies hear the
+-- noise the game's own hit already makes, not this.
+function Fight.swingSound(body, item)
+    HN.tryOnce("fight.swingSound", function()
+        local n = item:getSwingSound()
+        if n ~= nil and n ~= "" then body:getEmitter():playSound(n) end
+    end)
+end
+function Fight.hitSound(body, item)
+    HN.tryOnce("fight.hitSound", function()
+        local em = body:getEmitter()
+        local sw = item:getSwingSound()
+        if sw ~= nil and sw ~= "" then em:stopSoundByName(sw) end
+        local n = item:getZombieHitSound()
+        if n ~= nil and n ~= "" then em:playSoundImpl(n, nil) end
+    end)
+end
+
+-- (v0.2.49) The skin under a blunt blow at a person. The game's wound roll gives every
+-- blunt weapon a cut or a scratch; Health.breaksSkin says whether this one should
+-- (HN_Health: smooth, slight, edged, spiked). When it should not, the game's hit still runs
+-- (the hurt part, the pain, the flinch, clothes stopping it), and the cut or scratch it
+-- left is taken off again: what stays is a bruise.
+-- skinRead: each part's skin before the blow. skinMend: take off what was not there.
+-- Call rate: once each per smooth or lucky blunt blow at a person; 17 parts.
+local function isBlunt(item)
+    return item:isOfWeaponCategory(WeaponCategory.BLUNT) or item:isOfWeaponCategory(WeaponCategory.SMALL_BLUNT)
+end
+local function skinRead(p)
+    local parts = p:getBodyDamage():getBodyParts()
+    local t = {}
+    for i = 0, parts:size() - 1 do
+        local q = parts:get(i)
+        t[i + 1] = { sc = q:scratched(), cu = q:isCut(), bl = q:bleeding(), bt = q:getBleedingTime() }
+    end
+    return t
+end
+local function skinMend(p, before)
+    local parts = p:getBodyDamage():getBodyParts()
+    local n = 0
+    for i = 0, parts:size() - 1 do
+        local q, b = parts:get(i), before[i + 1]
+        if b ~= nil then
+            local mended = false
+            if q:isCut() and not b.cu then
+                q:setCut(false); q:setCutTime(0); mended = true
+            end
+            if q:scratched() and not b.sc then
+                q:setScratched(false, false); q:setScratchTime(0); mended = true
+            end
+            if mended then
+                -- clearing a wound stops the part's bleeding: put back what bled before
+                q:setBleeding(b.bl == true)
+                q:setBleedingTime(b.bt or 0)
+                n = n + 1
+            end
+        end
+    end
+    return n
+end
+
 -- Start a swing of the weapon in hand at this zombie. Returns true, or false and why.
 function Fight.swing(body, rec, st, z, led)
     local h = Fight.weapon(rec.id, body)
@@ -820,6 +888,7 @@ function Fight.swing(body, rec, st, z, led)
     st.swinging = true
     Fight.count = Fight.count + 1
     HN.tryOnce("fight.voice", Voice.say, body, rec, "MeleeAttack")
+    Fight.swingSound(body, h.item) -- (v0.2.49)
     local cost = Fight.swingBreath(rec, h)
     Breath.set(rec, st, Breath.get(st) - cost)
     HN.dlog(Store.fullName(rec) .. " swings " .. h.name .. " at a zombie")
@@ -870,6 +939,7 @@ landWeapon = function(id, s, byClock)
     body:setCriticalHit(crit)
     z:Hit(item, body, dmg, false, del)
     body:setCriticalHit(false)
+    Fight.hitSound(body, item) -- (v0.2.49)
     local mult = 1
     if crit then mult = math.max(2, item:getCriticalDamageMultiplier()) end
     last.hit, last.crit, last.behind, last.dmg, last.del = true, crit, behind, dmg, del
@@ -936,6 +1006,7 @@ function Fight.strike(body, rec, st, target)
     st.swinging = true
     Fight.count = Fight.count + 1
     HN.tryOnce("fight.voice", Voice.say, body, rec, "MeleeAttack")
+    Fight.swingSound(body, h.item) -- (v0.2.49)
     local cost = Fight.swingBreath(rec, h)
     Breath.set(rec, st, Breath.get(st) - cost)
     HN.dlog(Store.fullName(rec) .. " swings " .. h.name .. " at a person")
@@ -971,6 +1042,12 @@ landPerson = function(id, s, byClock)
     local crit = Fight.roll() * 100 < Fight.critChance(rec, st, h, behind)
     local dmg, base = Fight.weaponDamage(rec, st, h, behind)
     if body:getVariableString(Fight.REACTION_VAR) == "Bite" then body:setVariable(Fight.REACTION_VAR, "") end
+    -- (v0.2.49) a blunt weapon: does this one break the skin? If not, read the skin now
+    local skinWas = nil
+    if HN.tryOnce("fight.blunt", isBlunt, item) == true then
+        last.skin = Health.bluntKind(item:getType())
+        if not Health.breaksSkin(item:getType()) then skinWas = HN.tryOnce("fight.skinRead", skinRead, p) end
+    end
     p:setHitFromBehind(behind)
     body:setCriticalHit(crit)
     local ok, err = pcall(function() p:Hit(item, body, dmg, false, 1) end)
@@ -989,6 +1066,11 @@ landPerson = function(id, s, byClock)
         HN.log(name .. "'s blow at a person: the game's own hit failed (" .. last.err .. "); used " .. last.how)
     end
     last.hit = last.how ~= "nothing"
+    if skinWas ~= nil then
+        last.mended = HN.tryOnce("fight.skinMend", skinMend, p, skinWas)
+        last.bruise = last.mended ~= nil
+    end
+    if last.hit then Fight.hitSound(body, item) end
     last.crit, last.behind, last.dmg = crit, behind, dmg
     last.reaction, last.down = tostring(p:getHitReaction()), p:isKnockedDown() == true
     local _, each = Fight.swingBreath(rec, h)

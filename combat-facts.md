@@ -250,6 +250,12 @@ Built in v0.1.133 for survivors (`Health.weaponWound`); confirmed again here.
 - **Would break:** (1) `ignoreDamage = true`, or `player:setNoDamage(true)` armed beforehand: the shove branch gives the wielder Strength XP with no null check, and a zombie has no XP: an exception. (2) The body's `ZombieHitReaction` set to `"Bite"`: the player plays the bite clips, whose events stagger or kill whoever is in `attackedBy`. (3) Anything added to the hook `WeaponHitCharacter`: every hit in the game then returns 0.
 - Other entries: `player:hitConsequences(weapon, body, false, 0, false)` (the same without events, sound and `attackedBy`); `player:getBodyDamage():DamageFromWeapon(weapon, -1)` (the wound alone, what two other mods use).
 
+**Proven in game, Dec 22 (v0.2.48):** `player:Hit(weapon, body, damage, false, 1)` from a zombie body works: wound, flinch ("HitReaction"), and a knock-down on the body's critical hit.
+
+**The wound roll by weapon** (`BodyDamage.DamageFromWeapon`): blunt or small blunt: a cut 1 in 4, else a scratch (no bruise exists). Anything else not an aimed firearm: a deep wound 1 in 6, else a cut 1 in 3, else a scratch. Clothing defence on the part can stop it. Damage = a roll between the weapon's min and max x 15 (more on head and neck). `BodyPart.setCut(false)` and `setScratched(false, x)` clear the flag and stop the part's bleeding, nothing else. `applyDamageFromWeapon(part, damage, type, pain)` with a type outside 1 to 6 gives damage and pain with no wound (not used yet).
+
+**Weapon sounds** are made by the attacker's side only: `IsoLivingCharacter` plays `weapon.getSwingSound()` from the attacker's emitter at the start of a swing; `CombatManager.playHitSound` stops it by name and plays `weapon.getZombieHitSound()` (the script's HitSound, the same for a hit on a person) with `playSoundImpl(name, null)`. `IsoZombie.Hit` and `IsoPlayer.Hit` play neither. The player's side plays a sound only when armour stops the blow.
+
 ### F2. Making the player flinch, stagger or fall without a wound (a shove from a person)
 - Flinch: `player:setHitReaction("HitReaction")`. Fall: `player:setKnockedDown(true)`.
 - Stagger: `setBumpType("stagger")`, variables `BumpDone` false, `BumpFall` false, `BumpFallType` `"pushedFront"` or `"pushedBehind"` (the game's own recipe): a clip of 1.5 to 1.7 s, movement back at three quarters of it.

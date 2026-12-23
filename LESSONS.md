@@ -5038,3 +5038,41 @@ end
 **Three rules came from reading, not guessing.** The game's code showed three ways this call goes wrong with a survivor's body, and each became one line: never pass "ignore damage", never leave the body's reaction set to "Bite", and tell the game yourself when the blow came from behind.
 
 **Try it.** God mode off, stand in front of a survivor, press "Hit-me test". Then heal yourself from the debug menu.
+
+## 193. A rule per thing: an exceptions table, then words in the name (v0.2.49)
+
+**What we built.** A baseball bat no longer cuts you. Each blunt weapon now has its own answer for "does this break the skin?", and survivors' weapons make their own swing and hit sounds.
+
+**The problem.** The game has one rule for every blunt weapon: a cut 1 time in 4, otherwise a scratch. A bat, a crowbar and a bat full of nails all get the same roll. There are 190 blunt weapons, and other mods add more.
+
+**The idea: look-up first, pattern second, a safe default last.**
+
+```lua
+Health.SKIN_CHANCE = { smooth = 0, slight = 0.2, edged = 0.35, spiked = 0.8 }
+
+function Health.bluntKind(typeName)
+    local k = Health.SKIN[typeName]          -- 1. named one by one
+    if k ~= nil then return k end
+    local low = string.lower(typeName)
+    for i = 1, #Health.SKIN_WORDS do         -- 2. a word in the name
+        local w = Health.SKIN_WORDS[i]
+        if string.find(low, w[1], 1, true) ~= nil then return w[2] end
+    end
+    return "smooth"                          -- 3. unknown: a bruise
+end
+```
+
+- Most weapons say what they are in their name: `BaseballBat_Nails`, `Broom_BarbedWire`, `Plank_Broken`. One word rule covers dozens of items, and a mod's `Something_Nails` too.
+- A few names lie. `RailroadSpikePuller` has "spike" in it but is a claw. Those go in the exceptions table, which is checked first.
+- The fourth argument `true` in `string.find` means "plain text": without it, characters like `_` and `.` could be read as pattern symbols.
+- The list is ordered: "nails" is checked before "_broken", so a broken bat with nails counts as spiked.
+
+**Not yes or no.** The answer is a chance, not a switch: a crowbar breaks the skin about 1 time in 3, nails 4 in 5. One number per kind, in one table, so it is easy to tune.
+
+**Undoing instead of replacing.** We still let the game do its whole hit on you (the hurt, the pain, the flinch, your clothes). Then, if the skin should have held, we take off the cut it added. To know what it added, we write down every part before the blow and compare after, the same trick as lesson 192.
+
+**What went wrong.** Clearing a cut also stops that part's bleeding, even bleeding from an older wound. A test with an old bleeding wound on the same arm caught it, so the old bleeding is put back.
+
+**The sounds.** There were none: the game plays a weapon's sounds for "the attacker", and a survivor's body is never that to the game. Two lines fixed it, asking the weapon itself for its sound names, so every weapon sounds like itself with no list to keep.
+
+**Try it.** In `HN_Health.lua`, find `Health.SKIN` and add `BaseballBat = "spiked",`. Run the Hit-me test a few times: the bat cuts again. Take the line out after.

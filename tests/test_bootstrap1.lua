@@ -404,6 +404,7 @@ local function makeZombie(x, y, z)
             -- (v0.1.130) breathing: the looping voice and its moodle parameters
             setParameterValueByName = function(_, id, name, v) bump("param"); s.params = s.params or {}; s.params[name] = v; s.paramId = id end,
             stopSound = function(_, id) bump("soundStop"); if soundsOn then soundsOn[id] = nil end; return 0 end,
+            stopSoundByName = function(_, name) bump("soundStopName:" .. name); return 0 end, -- (v0.2.49)
             stopAll = function() bump("stopAll"); s.stoppedAll = true end }) end,
         isFakeDead = function() return false end,
         addFootstepParametersIfNeeded = function() s.stepParams = (s.stepParams or 0) + 1 end,
@@ -561,6 +562,12 @@ function instanceItem(name)
         methods.getMinRange = function() return d.minR or 0.61 end
         methods.getCriticalChance = function() return d.crit or 0 end
         methods.getCriticalDamageMultiplier = function() return d.critMul or 2 end
+        -- (v0.2.49) its sounds and its category, as the game has them
+        methods.getSwingSound = function() return d.swingSound or ((string.gsub(name, "^Base%.", "")) .. "Swing") end
+        methods.getZombieHitSound = function() return d.hitSound or ((string.gsub(name, "^Base%.", "")) .. "Hit") end
+        methods.isOfWeaponCategory = function(_, c)
+            return (c == WeaponCategory.BLUNT and d.perk == "Blunt") or (c == WeaponCategory.SMALL_BLUNT and d.perk == "SmallBlunt")
+        end
         methods.isAlwaysKnockdown = function() return d.always == true end
         methods.getConditionLowerChance = function() return d.lower or 10 end
         methods.getEnduranceMod = function() return d.endMod or 1 end
@@ -680,7 +687,12 @@ local function placePlayer(x, y, z)
                 get = function(_, i)
                     local q = playerHit.parts[i + 1]
                     return H.java("BodyPart", { scratched = function() return q.sc == true end, isCut = function() return q.cu == true end,
-                        isDeepWounded = function() return q.de == true end, getHealth = function() return q.h end })
+                        isDeepWounded = function() return q.de == true end, getHealth = function() return q.h end,
+                        -- (v0.2.49) like the game: clearing a wound stops the part's bleeding
+                        bleeding = function() return q.bl == true end, getBleedingTime = function() return q.bt or 0 end,
+                        setBleeding = function(_, v) q.bl = v end, setBleedingTime = function(_, v) q.bt = v end,
+                        setCut = function(_, v) q.cu = v; if not v then q.bl = false end end, setCutTime = function(_, v) q.cut = v end,
+                        setScratched = function(_, v) q.sc = v; if not v then q.bl = false end end, setScratchTime = function(_, v) q.sct = v end })
                 end }) end,
             DamageFromWeapon = function(_, weapon, part)
                 bump("woundRoll")
@@ -700,6 +712,7 @@ local function placePlayer(x, y, z)
 end
 playerOutside, playerSneaking = true, false
 playerGod = false
+WeaponCategory = { BLUNT = "BLUNT", SMALL_BLUNT = "SMALL_BLUNT" } -- (v0.2.49: the game's own, for every section)
 playerHit = nil -- (v0.2.48) see the fake player's Hit
 function resetPlayerHit()
     playerHit = { calls = {}, parts = {}, wound = nil }
@@ -13486,9 +13499,22 @@ local function section63()
     ZombRand = function(n) return n - 1 end -- (the right foot; no cut: a scratch)
     H.clear()
     fire("OnWeaponHitCharacter", player, body, hammer, 1)
-    H.expect(H.logged(who .. " is hit in the right foot by you with Hammer: a scratch") and rec.hp ~= nil and rec.hp[17].sc ~= nil
-        and near(Hl.partHealth(rec, 17), 100 - 7.5) and rec.hp[17].sc.c == "being hit by you with Hammer",
-        "hit with a hammer: a scratch on the part hit, its damage at once, and who did it")
+    -- (v0.2.49) a hammer is smooth: a bruise, the part hurt and the skin whole
+    H.expect(H.logged(who .. " is hit in the right foot by you with Hammer: a bruise") and rec.hp ~= nil and rec.hp[17].sc == nil and rec.hp[17].cu == nil
+        and near(Hl.partHealth(rec, 17), 100 - 7.5),
+        "hit with a hammer: a bruise on the part hit, its damage at once, no open wound")
+    local nails = weapon("BaseballBat_Nails", { [WeaponCategory.BLUNT] = true }, 0.5, 0.5)
+    H.clear()
+    ZombRand = function(n) if n == 100 then return 0 end return n - 1 end -- (the skin breaks; the right foot; a scratch)
+    fire("OnWeaponHitCharacter", player, body, nails, 1)
+    ZombRand = function(n) return n - 1 end
+    H.expect(H.logged(who .. " is hit in the right foot by you with BaseballBat_Nails: a scratch") and rec.hp[17].sc ~= nil
+        and near(Hl.partHealth(rec, 17), 100 - 15) and rec.hp[17].sc.c == "being hit by you with BaseballBat_Nails",
+        "hit with a bat with nails in it: a scratch on the part hit, its damage at once, and who did it")
+    sb.vars.HNHit, sb.vars.HNHitBehind = nil, nil
+    HN.RT.walkState(rec.id).shoulder = nil
+    H.clear()
+    fire("OnWeaponHitCharacter", player, body, hammer, 1)
     H.expect(sb.vars.HNHit == true or sb.vars.HNHitBehind == true, "and they flinch, as when shouldered")
     H.expect(sb.defenseAsked == 16, "their own clothes on that part are asked (the game's part number)")
     -- clothing stops it
@@ -20829,15 +20855,15 @@ local function section89()
     press()
     H.expect(H.logged("Hit%-me test: " .. who .. " swings at you") and #playerHit.calls == 0, "Hit-me test: they swing at you")
     answer()
-    H.expect(H.logged("HIT%-ME TEST PASS: a laceration on the left forearm %(its health 100 to 85%) %(" .. who .. " swung Baseball Bat; through the game's own hit; you flinched %(HitReaction%)%)"),
-        "PASS: the wound the game gave you, the part, and that you flinched")
+    H.expect(H.logged("HIT%-ME TEST PASS: hurt on the left forearm %(its health 100 to 85%) %(" .. who .. " swung Baseball Bat, a smooth blunt weapon, so the skin held; through the game's own hit; you flinched %(HitReaction%)%)"),
+        "PASS: what the blow did to you, the part, and that you flinched (v0.2.49: a bat bruises)")
     resetPlayerHit()
     press(); answer()
     H.expect(H.logged("HIT%-ME TEST NOT PROVEN: the blow landed and left no wound this time"), "landed and flinched, but no wound: not proven yet, press again")
     resetPlayerHit()
     playerHit.throws, playerHit.wound = true, { 5, "sc" }
     press(); answer()
-    H.expect(H.logged("HIT%-ME TEST FAIL: the game's own hit did not work from a survivor's body: a scratch on the .* through the wound roll alone; the game's own hit said: .*the game's hit threw"),
+    H.expect(H.logged("HIT%-ME TEST FAIL: the game's own hit did not work from a survivor's body: hurt on the .* through the wound roll alone; the game's own hit said: .*the game's hit threw"),
         "the game's own hit threw: FAIL, with what the wound roll alone did and the game's error")
     resetPlayerHit()
     playerGod = true
@@ -20860,6 +20886,177 @@ local function section89()
 end
 local ok89, err89 = pcall(section89)
 H.expect(ok89, "section 89 ran to the end (" .. tostring(err89) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 90. What a blunt weapon does to skin, and a weapon's own sounds (v0.2.49, Joe after
+-- the Hit-me test: "sounds dont line up with what they are hitting me with, and i took
+-- a laceration from a baseball bat ... a regular baseball bat shouldnt cut you. but a
+-- spiked one, or a crowbar, etc can ... assign a rule for each").
+---------------------------------------------------------------------------
+;(function()
+local function section90()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = false, false
+    playerFwd = { 0, -1 }
+    placePlayer(12480.5, 12461.5)
+    SandboxVars.ZombieLore, SandboxVars.TimeSinceApo = nil, nil
+    HN = startSession()
+    local RT, F, Fl, Hl = HN.RT, HN.Fight, HN.Flee, HN.Health
+    HN.Carry.look = function() return nil end
+    local function near(x, y) return math.abs(x - y) < 0.001 end
+    -- each weapon's rule
+    local want = {
+        BaseballBat = "smooth", BaseballBat_Metal = "smooth", LeadPipe = "smooth", Sledgehammer = "smooth", Golfclub = "smooth", Wrench = "smooth",
+        Nightstick = "smooth", Pan = "smooth", Plank = "smooth", LongHandle = "smooth", DumbBell = "smooth", RollingPin = "smooth",
+        Hammer = "slight", HammerForged = "slight", PipeWrench = "slight",
+        BaseballBat_Nails = "spiked", BaseballBat_Spiked = "spiked", BaseballBat_Broken_Nails = "spiked", Cudgel_Railspike = "spiked",
+        Broom_BarbedWire = "spiked", LargeHook = "spiked", Gaffhook = "spiked", Rake = "spiked", Plank_Saw = "spiked",
+        BaseballBat_Metal_Bolts = "spiked", JawboneBovide_Morningstar = "spiked", ShortBat_RakeHead = "spiked", Cudgel_GardenForkHead = "spiked",
+        Crowbar = "edged", CrowbarForged = "edged", RailroadSpikePuller = "edged", Shovel = "edged", SpadeForged = "edged",
+        BaseballBat_Broken = "edged", BaseballBat_Can = "edged", TireIron = "edged", GardenHoe = "edged", Mace = "edged",
+        MasonsChisel = "edged", Cudgel_ScrapSheet = "edged", LongHandle_Brake = "edged", TableLeg_Chain = "edged", LeafRake = "edged",
+        SomeoneElsesClub_Nails = "spiked", SomethingNew = "smooth",
+    }
+    local wrong = nil
+    for k, v in pairs(want) do
+        if Hl.bluntKind(k) ~= v then wrong = (wrong or "") .. " " .. k .. "=" .. tostring(Hl.bluntKind(k)) end
+    end
+    H.expect(wrong == nil and Hl.bluntKind(nil) == "smooth", "each blunt weapon's rule: smooth, slight, edged or spiked (" .. tostring(wrong) .. ")")
+    H.expect(Hl.skinChance("BaseballBat") == 0 and Hl.skinChance("PipeWrench") == 0.2 and Hl.skinChance("Crowbar") == 0.35 and Hl.skinChance("BaseballBat_Nails") == 0.8,
+        "the chance the skin breaks is a number per kind: 0, 1 in 5, about 1 in 3, 4 in 5")
+    local realRand = ZombRand
+    local asked = 0
+    ZombRand = function(n) asked = asked + 1; return 0 end
+    H.expect(Hl.breaksSkin("BaseballBat") == false and asked == 0, "a smooth one never breaks the skin, and never rolls")
+    H.expect(Hl.breaksSkin("Crowbar") == true and Hl.breaksSkin("BaseballBat_Nails") == true and asked == 2, "the others roll: a low roll, the skin breaks")
+    ZombRand = function(n) return 34 end
+    H.expect(Hl.breaksSkin("Crowbar") == true and Hl.breaksSkin("PipeWrench") == false, "34 in 100: a crowbar breaks it, a pipe wrench does not")
+    ZombRand = function(n) return 35 end
+    H.expect(Hl.breaksSkin("Crowbar") == false and Hl.breaksSkin("BaseballBat_Nails") == true, "35: the crowbar's line; nails still do")
+    ZombRand = function(n) return 80 end
+    H.expect(Hl.breaksSkin("BaseballBat_Nails") == false, "and from 80 up even nails leave only a bruise")
+    ZombRand = realRand
+    local r2 = { id = HN.Store.newId() }
+    HN.Look.newLook(r2); HN.Look.newName(r2)
+    r2.born = 7
+    HN.Store.add(r2)
+    local w, dmg = Hl.weaponWound(r2, 3, "bruise", 1, 1, 0, nil, function(n) return n - 1 end, "a test")
+    H.expect(w == "br" and near(dmg, 15) and near(Hl.partHealth(r2, 3), 85) and r2.hp[3].sc == nil and r2.hp[3].cu == nil and Hl.WOUND_WORDS.br == "a bruise",
+        "a bruise on a survivor: the part is hurt, no wound is put on it")
+    H.expect(Hl.weaponWound(r2, 3, "bruise", 1, 1, 100, nil, function(n) return 0 end, "a test") == nil, "and clothes can stop a bruise like any blow")
+    HN.Store.remove(r2.id)
+
+    -- a blow at you
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 12480, 12460, 0
+    rec.born = 7
+    rec.pr = { t = 50, b = 50, s = 50 }
+    HN.Store.add(rec)
+    local realUpdate, realReact, realBitten = Fl.update, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, who = st(body), HN.Store.fullName(rec)
+    local stt = RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 12480.5, 12460.5, { 0, 1 }
+    local you = getSpecificPlayer(0)
+    HN.Carry.put(rec, HN.Carry.read(instanceItem(RT.WEAPON_ITEM)))
+    F.arm(body, rec)
+    local function strike()
+        F.cancel(rec.id)
+        stt.fightRestAt, stt.swinging = nil, nil
+        sb.vars.HNSwing2H, sb.vars.HNSwingHit = nil, nil
+        return F.strike(body, rec, stt, you)
+    end
+    local function lands()
+        sb.vars.HNSwingHit = true; ticks(1)
+        sb.vars.HNSwing2H = false; ticks(1)
+        return F.lastStrike
+    end
+    local realRoll = F.roll
+    F.roll = function() return 0.99 end
+    -- the sounds
+    resetPlayerHit()
+    local sw0, st0, hi0 = count("sound:BaseballBatSwing"), count("soundStopName:BaseballBatSwing"), count("sound:BaseballBatHit")
+    strike()
+    H.expect(count("sound:BaseballBatSwing") == sw0 + 1 and count("sound:BaseballBatHit") == hi0, "the swing starts: the weapon's own swing sound, from them; no hit sound yet")
+    local last = lands()
+    H.expect(count("soundStopName:BaseballBatSwing") == st0 + 1 and count("sound:BaseballBatHit") == hi0 + 1 and count("sound:BaseballBatSwing") == sw0 + 1,
+        "the blow lands: the swing sound is cut short and the weapon's own hit sound plays, once")
+    strike()
+    sb.y = 12455.5
+    lands()
+    sb.y = 12460.5
+    H.expect(count("sound:BaseballBatSwing") == sw0 + 2 and count("sound:BaseballBatHit") == hi0 + 1, "a swing that meets nothing: its swing sound, and no hit sound")
+    -- a bat: the cut the game rolled is taken off again; what bled before still bleeds
+    resetPlayerHit()
+    playerHit.wound = { 3, "cu" }
+    playerHit.parts[3].bl, playerHit.parts[3].bt = true, 5
+    playerHit.parts[8].sc = true
+    strike(); last = lands()
+    local q = playerHit.parts[3]
+    H.expect(#playerHit.calls == 1 and q.cu == false and q.cut == 0 and near(q.h, 85) and last.skin == "smooth" and last.bruise == true and last.mended == 1,
+        "a baseball bat: the game's own hit runs and the part is hurt, but the cut it left is taken off: a bruise")
+    H.expect(q.bl == true and q.bt == 5 and playerHit.parts[8].sc == true, "what bled there before still bleeds, and an old scratch elsewhere is left alone")
+    resetPlayerHit()
+    playerHit.wound = { 5, "sc" }
+    strike(); last = lands()
+    H.expect(playerHit.parts[5].sc == false and playerHit.parts[5].sct == 0 and playerHit.parts[5].bl == false and last.mended == 1, "a scratch from a bat goes the same way")
+    resetPlayerHit()
+    strike(); last = lands()
+    H.expect(last.bruise == true and last.mended == 0 and last.hit == true, "a blow the clothes stopped: nothing to take off")
+    -- a spiked or an edged one: the game's wound stands
+    local realChance = Hl.skinChance
+    Hl.skinChance = function() return 1 end
+    resetPlayerHit()
+    playerHit.wound = { 3, "cu" }
+    strike(); last = lands()
+    H.expect(playerHit.parts[3].cu == true and last.bruise == nil and last.mended == nil, "a weapon that breaks the skin: the cut the game gave stays")
+    Hl.skinChance = function() return 0.5 end
+    ZombRand = function(n) return 10 end
+    resetPlayerHit()
+    playerHit.wound = { 3, "cu" }
+    strike(); last = lands()
+    H.expect(playerHit.parts[3].cu == true and last.bruise == nil, "an edged one, the roll under half: the cut stays")
+    ZombRand = function(n) return n - 1 end
+    resetPlayerHit()
+    playerHit.wound = { 3, "cu" }
+    strike(); last = lands()
+    H.expect(playerHit.parts[3].cu == false and last.bruise == true, "an edged one, the roll over half: a bruise")
+    ZombRand = realRand
+    Hl.skinChance = realChance
+    -- the game's hit throws: the wound roll alone is mended the same way
+    resetPlayerHit()
+    playerHit.throws, playerHit.wound = true, { 4, "sc" }
+    strike(); last = lands()
+    H.expect(last.how == "the wound roll alone" and playerHit.parts[4].sc == false and last.bruise == true, "the wound roll alone, from a bat: a bruise too")
+    -- a swing at a zombie makes the same sounds
+    resetPlayerHit()
+    local z = makeZombie(12480.5, 12461.3, 0)
+    seconds(1)
+    F.cancel(rec.id)
+    stt.fightRestAt, stt.swinging = nil, nil
+    sb.vars.HNSwing2H, sb.vars.HNSwingHit = nil, nil
+    sw0, st0, hi0 = count("sound:BaseballBatSwing"), count("soundStopName:BaseballBatSwing"), count("sound:BaseballBatHit")
+    local started, why = F.swing(body, rec, stt, z)
+    H.expect(started == true and count("sound:BaseballBatSwing") == sw0 + 1, "a swing at a zombie: the weapon's swing sound (" .. tostring(why) .. ")")
+    sb.vars.HNSwingHit = true; ticks(1)
+    sb.vars.HNSwing2H = false; ticks(1)
+    H.expect(F.last ~= nil and F.last.hit == true and count("sound:BaseballBatHit") == hi0 + 1 and count("soundStopName:BaseballBatSwing") == st0 + 1,
+        "and as it lands on the zombie, the weapon's hit sound")
+    F.roll = realRoll
+    H.expect(not HN.disabled["fight.swingSound"] and not HN.disabled["fight.hitSound"] and not HN.disabled["fight.blunt"]
+        and not HN.disabled["fight.skinRead"] and not HN.disabled["fight.skinMend"], "nothing failed along the way")
+    Fl.update, F.react, F.bitten = realUpdate, realReact, realBitten
+    HN.removeAll()
+end
+local ok90, err90 = pcall(section90)
+H.expect(ok90, "section 90 ran to the end (" .. tostring(err90) .. ")")
 end)()
 
 H.done()

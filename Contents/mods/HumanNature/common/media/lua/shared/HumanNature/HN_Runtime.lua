@@ -733,7 +733,11 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
     if weapon:getType() == "BareHands" then return end
     local kind = "blade"
     if weapon:isAimedFirearm() then kind = "bullet"
-    elseif weapon:isOfWeaponCategory(WeaponCategory.BLUNT) or weapon:isOfWeaponCategory(WeaponCategory.SMALL_BLUNT) then kind = "blunt" end
+    elseif weapon:isOfWeaponCategory(WeaponCategory.BLUNT) or weapon:isOfWeaponCategory(WeaponCategory.SMALL_BLUNT) then
+        kind = "blunt"
+        -- (v0.2.49) a smooth one bruises; an edged or spiked one can break the skin
+        if not Health.breaksSkin(weapon:getType()) then kind = "bruise" end
+    end
     local i = Health.hitPart()
     local defense = target:getBodyPartClothingDefense(i - 1, kind == "blade", kind == "bullet")
     local name = weapon:getDisplayName() or "a weapon"
@@ -5953,7 +5957,8 @@ local function hitmeStep()
     end)
     local react = "you did not react"
     if last.down then react = "you were knocked down" elseif last.reaction ~= "" and last.reaction ~= "nil" then react = "you flinched (" .. last.reaction .. ")" end
-    local detail = " (" .. c.name .. " swung " .. tostring(last.weapon) .. (last.behind and " from behind" or "") .. (last.crit and ", a critical hit" or "") ..
+    local detail = " (" .. c.name .. " swung " .. tostring(last.weapon) .. (last.skin ~= nil and (", a " .. last.skin .. " blunt weapon") or "") ..
+        (last.bruise and ", so the skin held" or "") .. (last.behind and " from behind" or "") .. (last.crit and ", a critical hit" or "") ..
         "; through " .. tostring(last.how) .. (last.err ~= nil and ("; the game's own hit said: " .. last.err) or "") ..
         (last.err2 ~= nil and ("; the wound roll said: " .. last.err2) or "") .. "; " .. react ..
         (ok and "" or "; your wounds could not be read") .. ")"

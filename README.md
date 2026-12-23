@@ -1,4 +1,4 @@
-# Human Nature (v0.2.48)
+# Human Nature (v0.2.49)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -105,7 +105,9 @@ The Kite test's own faults (v0.2.47), nothing changes in play. In Joe's failed r
 
 People against people begins (v0.2.48): a proof only, nothing in play uses it yet. The plan is in `combat-plan.md` (eight steps, H1 to H8). This is H1: can a survivor's blow land on you through the game's own hit, so that you are wounded exactly as by another player's weapon? "Hit-me test" on the Fighting page: stand right in front of a survivor with god mode off; they swing at you once (a bat is handed to them if they have none). PASS names the wound and the part and says whether you flinched or went down. If the game's own hit will not take a survivor's body as the one who swings, the wound roll alone is used and the test says FAIL with the game's error, so we know before building on it. You are really wounded by it: heal from the debug menu.
 
-Loaded line: `[HumanNature] loaded v0.2.48`.
+Blunt weapons and skin (v0.2.49): a smooth blunt weapon (a bat, a pipe, a pan) bruises and no longer cuts; one with a sharp side can (claw hammer and pipe wrench 1 in 5, crowbar, shovel or a splintered end about 1 in 3); nails, spikes, wire and hooks usually do (4 in 5). The same rule for a survivor's blow at you and yours at them. A survivor's weapon now makes its own swing and hit sounds.
+
+Loaded line: `[HumanNature] loaded v0.2.49`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

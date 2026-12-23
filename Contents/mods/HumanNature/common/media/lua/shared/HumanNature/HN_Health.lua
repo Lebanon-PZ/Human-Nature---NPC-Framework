@@ -596,9 +596,69 @@ end
 -- (v0.1.133) Weapon hits (see the header). The part first (the caller then reads the
 -- clothing on it), then the wound.
 function Health.hitPart(r) return 1 + (r or roll)(Health.N) end
-Health.WOUND_WORDS = { sc = "a scratch", cu = "a cut", dw = "a deep wound", bt = "a bullet" }
--- kind = "blade", "blunt" or "bullet"; defense = the clothing on that part, 0 to 100.
--- Returns the wound given, or nil when the clothes stopped it.
+Health.WOUND_WORDS = { sc = "a scratch", cu = "a cut", dw = "a deep wound", bt = "a bullet", br = "a bruise" }
+
+-- (v0.2.49, Joe: "a regular baseball bat shouldnt cut you. but a spiked one, or a crowbar,
+-- etc can because of how it can hit you. look at the different items and assign a rule
+-- for each") What a blunt weapon does to skin. The game gives every blunt weapon the
+-- same roll (a cut 1 in 4, else a scratch). Ours, by what the thing is made of:
+--   smooth  wood, pipe, a pan, a sledgehammer's head: a bruise. The part is hurt, the
+--           skin holds.
+--   slight  mostly smooth with one sharp side (a claw hammer, a pipe wrench's jaw):
+--           the skin breaks 1 time in 5.
+--   edged   a corner, a claw, a blade's edge, a splintered end, rough stone: about 1
+--           in 3.
+--   spiked  nails, spikes, wire, tines, hooks: 4 in 5.
+-- When the skin breaks, the game's own roll stands (a cut 1 in 4, else a scratch).
+-- The chances are a number per kind and not yes or no (Joe's notes, 2026-12-22: "don't
+-- make it binary": bat 0, pipe wrench 0.2, crowbar 0.35, nailed bat 0.8).
+-- Every blunt weapon in the game (190 of them, 42.23) was looked at. Most are told by a
+-- word in their name, which also sorts another mod's "Something_Nails"; the rest are
+-- named one by one. Anything unknown is smooth.
+-- Call rate: once per blow that lands, a table look-up and a few plain string finds.
+Health.SKIN_CHANCE = { smooth = 0, slight = 0.2, edged = 0.35, spiked = 0.8 }
+Health.SKIN = {
+    -- named one by one (the words below would get these wrong, or say nothing)
+    RailroadSpikePuller = "edged", RailroadSpikePullerOld = "edged", -- a claw, not a spike
+    TireIron = "edged", BoltCutters = "edged", SheetMetalSnips = "edged", File = "edged",
+    FireplacePoker = "edged", MetalworkingPunch = "edged", LeafRake = "edged",
+    HammerStone = "edged", BrassNameplate = "edged",
+    Hammer = "slight", HammerForged = "slight", PipeWrench = "slight",
+    Rake = "spiked",
+}
+Health.SKIN_WORDS = {
+    { "nails", "spiked" }, { "spike", "spiked" }, { "barbedwire", "spiked" }, { "rakehead", "spiked" },
+    { "gardenforkhead", "spiked" }, { "bolts", "spiked" }, { "morningstar", "spiked" }, { "_saw", "spiked" },
+    { "hook", "spiked" },
+    { "_broken", "edged" }, { "_can", "edged" }, { "scrapsheet", "edged" }, { "chisel", "edged" },
+    { "crowbar", "edged" }, { "shovel", "edged" }, { "spade", "edged" }, { "gardenhoe", "edged" },
+    { "mace", "edged" }, { "jawbone", "edged" }, { "_brake", "edged" }, { "_chain", "edged" },
+}
+-- "smooth", "slight", "edged" or "spiked", from the item's type name (no "Base.")
+function Health.bluntKind(typeName)
+    if typeName == nil then return "smooth" end
+    local k = Health.SKIN[typeName]
+    if k ~= nil then return k end
+    local low = string.lower(typeName)
+    for i = 1, #Health.SKIN_WORDS do
+        local w = Health.SKIN_WORDS[i]
+        if string.find(low, w[1], 1, true) ~= nil then return w[2] end
+    end
+    return "smooth"
+end
+-- The chance this blunt weapon breaks the skin, 0 to 1. The hook for anything later.
+function Health.skinChance(typeName) return Health.SKIN_CHANCE[Health.bluntKind(typeName)] or 0 end
+-- Does this blow break the skin? Rolls only when it could go either way.
+function Health.breaksSkin(typeName, r)
+    local c = Health.skinChance(typeName)
+    if c <= 0 then return false end
+    if c >= 1 then return true end
+    return (r or roll)(100) < c * 100
+end
+
+-- kind = "blade", "blunt", "bruise" (a blunt blow that leaves the skin whole) or "bullet";
+-- defense = the clothing on that part, 0 to 100.
+-- Returns the wound given ("br" for a bruise), or nil when the clothes stopped it.
 function Health.weaponWound(rec, i, kind, minD, maxD, defense, now, r, cause)
     r = r or roll
     if r(100) < (defense or 0) then return nil end
@@ -607,11 +667,13 @@ function Health.weaponWound(rec, i, kind, minD, maxD, defense, now, r, cause)
         if r(6) == 0 then w = "dw" elseif r(3) == 0 then w = "cu" end
     elseif kind == "blunt" then
         if r(4) == 0 then w = "cu" end
+    elseif kind == "bruise" then
+        w = "br"
     else
         w = "bt"
     end
     now = now or Health.now()
-    Health.wound(rec, i, w, now, r, cause)
+    if w ~= "br" then Health.wound(rec, i, w, now, r, cause) end
     local dmg = rollFloat(minD or 0, maxD or 0, r) * 15
     if i == 9 or i == 10 then dmg = dmg * 4 elseif i == 7 then dmg = dmg * 2 end
     Health.setPartHealth(rec, i, Health.partHealth(rec, i) - dmg)
