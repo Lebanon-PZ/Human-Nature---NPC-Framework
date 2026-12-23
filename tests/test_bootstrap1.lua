@@ -536,7 +536,7 @@ itemDefs = {
     ["Base.BareHands"] = { class = "HandWeapon", name = "Bare Hands", w = 1, cmax = 0, critMul = 2 },
     ["Base.Hammer"] = { class = "HandWeapon", name = "Hammer", w = 1.5, cmax = 10, minD = 0.5, maxD = 1.0, range = 1.1, crit = 20, critMul = 3, perk = "SmallBlunt", lower = 30 },
     -- (v0.2.70) guns, their rounds and magazines, with the game's own numbers
-    ["Base.Pistol"] = { class = "HandWeapon", name = "M9 Pistol", w = 1.5, cmax = 10, minD = 0.6, maxD = 1.0, range = 15, ranged = true, swing = "Handgun",
+    ["Base.Pistol"] = { class = "HandWeapon", name = "M9 Pistol", w = 1.5, cmax = 10, minD = 0.6, maxD = 1.0, range = 15, ranged = true, swing = "Handgun", attach = "Holster",
         hit = 50, perkMod = 4, aimTime = 25, recoil = 12, maxAmmo = 15, mag = "Base.9mmClip", ammoKey = "Base.Bullets9mm", jam = 1, soundR = 100, soundV = 30, lower = 200, reloadType = "handgun" },
     ["Base.Shotgun"] = { class = "HandWeapon", name = "JS-2000 Shotgun", w = 4, cmax = 10, minD = 2, maxD = 2.7, range = 12, ranged = true, swing = "Rifle", two = true,
         hit = 70, perkMod = 4, aimTime = 40, recoil = 20, maxAmmo = 6, ammoKey = "Base.ShotgunShells", jam = 1, soundR = 200, soundV = 200, lower = 200, reloadType = "shotgun", rackAfter = true },
@@ -546,7 +546,7 @@ itemDefs = {
     ["Base.ShotgunShells"] = { class = "InventoryItem", name = "Shotgun Shell", w = 0.02, cmax = 0 },
     ["Base.Bullets38"] = { class = "InventoryItem", name = ".38 Round", w = 0.01, cmax = 0 },
     ["Base.9mmClip"] = { class = "InventoryItem", name = "9mm Magazine", w = 0.2, cmax = 0, maxAmmo = 15 },
-    ["Base.BaseballBat"] = { class = "HandWeapon", name = "Baseball Bat", w = 2, cmax = 15, minD = 0.8, maxD = 1.1, range = 1.25, crit = 40, critMul = 2, perk = "Blunt", two = true, lower = 20 },
+    ["Base.BaseballBat"] = { class = "HandWeapon", name = "Baseball Bat", w = 2, cmax = 15, minD = 0.8, maxD = 1.1, range = 1.25, crit = 40, critMul = 2, perk = "Blunt", two = true, lower = 20, attach = "BigWeapon" },
     ["Base.Axe"] = { class = "HandWeapon", name = "Axe", w = 3, cmax = 13, minD = 0.8, maxD = 2.0, range = 1.2, crit = 20, critMul = 5, perk = "Axe", two = true, lower = 35 },
     ["Base.KitchenKnife"] = { class = "HandWeapon", name = "Kitchen Knife", w = 0.3, cmax = 10, minD = 0.4, maxD = 0.8, range = 0.9, crit = 50, critMul = 3, perk = "SmallBlade", swing = "Stab", lower = 2 },
     ["Base.Fork"] = { class = "HandWeapon", name = "Fork", w = 0.1, cmax = 3, minD = 0.1, maxD = 0.1, range = 0.8, crit = 5, critMul = 10, perk = "SmallBlade", swing = "Stab", lower = 1 },
@@ -587,6 +587,7 @@ function instanceItem(name)
         isBroken = function() return d.cmax > 0 and it.cond <= 0 end,
         isTwoHandWeapon = function() return d.two == true end,
         getSwingAnim = function() return d.swing or "Bat" end,
+        getAttachmentType = function() return d.attach end, -- (v0.2.81: where the game's hotbar would carry it)
         -- (v0.2.70) rounds in a gun or a magazine
         getMaxAmmo = function() return d.maxAmmo or 0 end,
         getCurrentAmmoCount = function() return it.ammo or 0 end, setCurrentAmmoCount = function(_, v) it.ammo = v end,
@@ -1033,6 +1034,7 @@ local function startSession()
     -- fallback, and the sections written for it check it: section 79 has pressure's.
     H.judge = HumanNature.Fight.judge
     HumanNature.Fight.judge = nil
+    HumanNature.Fight.SWAP_ON = false -- (v0.2.81: the shown change of weapon takes a second; the older sections change weapons at once. Section 107 turns it on)
     return HumanNature
 end
 
@@ -24285,6 +24287,211 @@ local function section104()
 end
 
 ---------------------------------------------------------------------------
+-- 107. A change of weapon, shown (v0.2.81): where a weapon is carried (asked of the
+-- game's own table, with a fallback), the two moves and what the hands hold through
+-- them, by the clock and by the clips' own events, when nothing is shown, a swap cut
+-- short, the gun's own draw and put-away, and the one-press Swap test.
+---------------------------------------------------------------------------
+local function section107()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    playerFwd = { 0, -1 }
+    placePlayer(13770.5, 13760.5)
+    losAnswer, losBlocked, losRule = nil, false, nil
+    -- the game's table of carrying places, cut down
+    ISHotbarAttachDefinition = { replacements = {},
+        { type = "SmallBeltLeft", animset = "belt left", attachments = { Knife = "Belt Left Upside", Hammer = "Belt Left" } },
+        { type = "SmallBeltRight", animset = "belt right", attachments = { Knife = "Belt Right Upside" } },
+        { type = "HolsterRight", animset = "holster right", attachments = { Holster = "Holster Right" } },
+        { type = "Back", animset = "back", attachments = { BigWeapon = "Big Weapon On Back", Rifle = "Rifle On Back" } },
+        { type = "Odd", animset = "somewhere new", attachments = { Lasso = "Lasso" } } }
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, Gn, C, F, Fl = HN.RT, HN.Gun, HN.Carry, HN.Fight, HN.Flee
+    F.SWAP_ON = true
+    C.look = function() return nil end
+    local realUpdate, realReact, realBitten, realKnows = Fl.update, F.react, F.bitten, Fl.knows
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    Fl.knows = function() return true end
+    local realHold = Gn.holdHook
+    Gn.holdHook = function() return true end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 13780, 13760, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 13780.5, 13760.5, { 0, 1 }
+    rec.goalX, rec.goalY = nil, nil
+    local who = HN.Store.fullName(rec)
+    C.put(rec, C.read(instanceItem("Base.BaseballBat")))
+    local bat = F.arm(body, rec)
+    local g = instanceItem("Base.Pistol")
+    g:setCurrentAmmoCount(15); g:setContainsClip(true); g:setRoundChambered(true)
+    C.put(rec, C.read(g))
+    bat = F.arm(body, rec)
+
+    -- where a weapon is carried
+    local function like(attach, o)
+        o = o or {}
+        o.item = H.java("HandWeapon", { getAttachmentType = function() return attach end })
+        return o
+    end
+    H.expect(F.place(bat) == "back" and F.place(like("Holster")) == "holsterright" and F.place(like("Knife")) == "beltleft" and F.place(like("Rifle", { gun = true, kind = "rifle" })) == "back",
+        "where a weapon is carried is asked of the game: the weapon names its kind, the game's table of carrying places says where that kind goes (the first place that takes it)")
+    H.expect(F.place(like(nil, { gun = true, kind = "handgun" })) == "holsterright" and F.place(like(nil, { gun = true, kind = "rifle" })) == "back"
+        and F.place(like("SomeModsOwn", { two = true })) == "back" and F.place(like("SomeModsOwn")) == "beltleft" and F.place(like("Lasso")) == "beltleft",
+        "one that names nothing we can place: a handgun to the holster, a long gun or anything two-handed to the back, the rest to the belt")
+
+    -- the swap shown: bat away, gun out
+    local dones = 0
+    local old = F.held[rec.id]
+    local h = Gn.draw(body, rec, stt)
+    H.expect(h ~= nil and h.gun == true and sb.hand == h.item, "the gun is theirs to use at once, as before")
+    local started = F.showSwap(body, rec, stt, old, function() dones = dones + 1 end)
+    H.expect(started == true and stt.swinging == true and sb.vars.HNSwap == true and sb.vars.HNSwapDo == "awayback" and sb.hand == old.item and sb.hand2 == old.item
+        and F.held[rec.id] == h and dones == 0,
+        "shown: first the bat is put away, on the back, and it is the bat the hands show meanwhile; no blow or shot while it runs")
+    H.expect(Gn.fire(body, rec, stt, body) == false, "no shot while they change weapons")
+    seconds(0.3)
+    H.expect(sb.hand == nil and sb.hand2 == nil and sb.vars.HNSwapDo == "awayback" and stt.swinging == true, "half way through that move the hands let go: empty")
+    seconds(0.3)
+    H.expect(sb.vars.HNSwapDo == "outholsterright" and sb.vars.HNSwap == true and sb.hand == nil and stt.swinging == true and dones == 0, "then the gun comes out of the holster: the second move, hands still empty")
+    seconds(0.3)
+    H.expect(sb.hand == h.item and sb.hand2 == nil and stt.swinging == true, "half way through it the gun is in the hand")
+    seconds(0.3)
+    H.expect(stt.swinging ~= true and sb.vars.HNSwap == false and dones == 1 and sb.hand == h.item and F.lastSwap.id == rec.id and F.lastSwap.away == "awayback" and F.lastSwap.out == "outholsterright",
+        "a second in all, and it is over: they are free again, and whoever asked is told once")
+    H.expect((stt.fightRestAt or 0) <= HN.now(), "no rest is owed for it")
+    -- and back, on the clips' own events this time
+    local gun = F.held[rec.id]
+    Gn.holster(body, rec, stt)
+    local back = F.held[rec.id]
+    H.expect(F.showSwap(body, rec, stt, gun) == true and sb.vars.HNSwapDo == "awayholsterright" and sb.hand == gun.item, "back again: the gun goes to the holster first")
+    sb.vars.HNSwapHit = true; ticks(1)
+    H.expect(sb.hand == nil, "the clip says 'half way': the hand lets go then, not on the clock")
+    sb.vars.HNSwap = false; ticks(1)
+    H.expect(sb.vars.HNSwapDo == "outback" and sb.vars.HNSwap == true and sb.vars.HNSwapHit == false, "the clip says 'over': the bat comes off the back")
+    sb.vars.HNSwapHit = true; ticks(1)
+    H.expect(sb.hand == back.item and sb.hand2 == back.item, "half way: the bat in both hands")
+    sb.vars.HNSwap = false; ticks(1)
+    H.expect(stt.swinging ~= true and F.lastSwap.away == "awayholsterright" and F.lastSwap.out == "outback", "and done")
+
+    -- when nothing is shown: walking, getting away, the same weapon, switched off
+    local function try(setup, undo)
+        setup()
+        local d0 = dones
+        local o2 = F.held[rec.id]
+        local h2 = Gn.draw(body, rec, stt)
+        local did = F.showSwap(body, rec, stt, o2, function() dones = dones + 1 end)
+        local ok = did == false and dones == d0 + 1 and sb.hand == h2.item and stt.swinging ~= true
+        undo()
+        Gn.holster(body, rec, stt)
+        return ok
+    end
+    H.expect(try(function() rec.goalX, rec.goalY, rec.goalZ = 13790, 13760, 0 end, function() rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil end),
+        "walking somewhere: the weapons change at once, as before, and whoever asked is told at once")
+    H.expect(try(function() stt.fleeing = true end, function() stt.fleeing = nil end), "getting away: at once")
+    H.expect(try(function() F.SWAP_ON = false end, function() F.SWAP_ON = true end), "switched off: at once")
+    H.expect(try(function() stt.down = { at = HN.now() } end, function() stt.down = nil end), "on the ground: at once")
+    local same = F.held[rec.id]
+    H.expect(F.showSwap(body, rec, stt, same) == false and F.showSwap(body, rec, stt, nil) == true, "the same weapon as before: nothing to show; none before: only the taking out")
+    H.expect(sb.vars.HNSwapDo == "outback" and sb.hand == nil and F.lastSwap.away == nil, "(from empty hands: straight to the second move)")
+    seconds(0.6)
+    H.expect(stt.swinging ~= true and sb.hand == same.item, "and it ends with the weapon in hand")
+
+    -- a walk order half way through: the rest is dropped, and the walk is not kept waiting
+    old = F.held[rec.id]
+    h = Gn.draw(body, rec, stt)
+    dones = 0
+    F.showSwap(body, rec, stt, old, function() dones = dones + 1 end)
+    local kept = HN.Walk.swingHook(body, rec, stt, 13790, 13760, 0, nil, nil, "test")
+    H.expect(kept == false and stt.swinging ~= true and sb.hand == h.item and dones == 1 and sb.vars.HNSwap == false and F.lastSwap.out == nil,
+        "a walk order half way through: the rest of the swap is dropped, the gun is in the hand, and the walk goes at once")
+    -- the body is rebuilt half way through: the same
+    Gn.holster(body, rec, stt)
+    old = F.held[rec.id]
+    h = Gn.draw(body, rec, stt)
+    F.showSwap(body, rec, stt, old)
+    F.cancel(rec.id)
+    H.expect(stt.swinging ~= true and sb.hand == h.item and F.lastSwap.out == nil, "cut short from outside: no second half, the weapon they hold is in the hand")
+    Gn.holster(body, rec, stt)
+
+    -- the gun's own choice shows it, and the aiming time starts when the gun is out
+    Gn.holdHook = nil
+    local m = instanceItem("Base.9mmClip"); m:setCurrentAmmoCount(15)
+    C.put(rec, C.read(m))
+    F.arm(body, rec)
+    for i = 1, 6 do
+        local z = makeZombie(13780.5 + (i - 3.5), 13765.5, 0)
+        HN.Chase.seat(z, rec, HN.now(), sb.x, sb.y, 0)
+        st(z).target = body
+    end
+    Fl.scan()
+    stt.gunAt = nil
+    H.clear()
+    local t0 = HN.now()
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(Gn.out[rec.id] == true and stt.swinging == true and sb.vars.HNSwapDo == "awayback" and H.logged(who .. " draws their M9 Pistol"), "six after them: they draw, and it is shown")
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(sb.vars.HNFireHandgun ~= true, "no shot until the gun is out")
+    seconds(1.2)
+    H.expect(stt.swinging ~= true and stt.aimAt ~= nil and stt.aimAt >= t0 + 900, "the aiming time starts when the gun is out, not when they reached for it")
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    Fl.scan()
+    stt.gunBusyAt, stt.gunAt = HN.now() - Gn.CALM_MS - 1, nil
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(Gn.out[rec.id] ~= true and stt.swinging == true and sb.vars.HNSwapDo == "awayholsterright", "nothing after them for a while: the gun is put away, and that is shown too")
+    seconds(1.2)
+    H.expect(stt.swinging ~= true and sb.hand == F.held[rec.id].item and F.held[rec.id].name == "Baseball Bat", "and the bat is back in their hands")
+    H.expect(not HN.disabled["fight.moveLand"] and not HN.disabled["fight.moveEnd"] and not HN.disabled["fight.carryPlaces"] and not HN.disabled["gun.think"], "nothing failed along the way")
+    HN.removeAll()
+
+    -- the one-press Swap test
+    Fl.update, F.react, F.bitten, Fl.knows = realUpdate, realReact, realBitten, realKnows
+    Gn.holdHook = realHold
+    local p = { id = HN.Store.newId() }
+    HN.Look.newLook(p); HN.Look.newName(p)
+    p.x, p.y, p.z = 13780, 13760, 0
+    p.born = 7
+    HN.Store.add(p)
+    local b = RT.buildBody(p, true)
+    seconds(2)
+    st(b).x, st(b).y, st(b).fwd = 13780.5, 13760.5, { 0, 1 }
+    p.goalX, p.goalY = nil, nil
+    local name = HN.Store.fullName(p)
+    local function run()
+        H.clear()
+        RT.swapTest(nil)
+        for _ = 1, 120 do
+            seconds(0.1)
+            if H.logged("SWAP TEST PASS") or H.logged("SWAP TEST FAIL") or H.logged("Swap test NOT RUN") then break end
+        end
+    end
+    run()
+    H.expect(H.logged("Swap test: " .. name .. " puts away Baseball Bat and draws M9 Pistol, then back"), "Swap test: handed a bat and a pistol, and it starts")
+    H.expect(H.logged("SWAP TEST PASS: " .. name .. " drawing: awayback then outholsterright, the hands held old, empty, new, in [%d%.]+ s; putting it away: awayholsterright then outback, the hands held old, empty, new, in [%d%.]+ s%. Baseball Bat is back in hand"),
+        "Swap test PASS: both ways, old weapon, empty hands, new weapon, with the moves for where each is carried")
+    H.expect(Gn.out[p.id] ~= true and F.held[p.id].name == "Baseball Bat" and RT.walkState(p.id).swinging ~= true, "and they end as they began")
+    p.goalX, p.goalY, p.goalZ = 13790, 13760, 0
+    run()
+    p.goalX, p.goalY, p.goalZ = nil, nil, nil
+    H.expect(H.logged("Swap test NOT RUN: " .. name .. " is busy"), "walking: NOT RUN")
+    -- the hands never empty in between: FAIL, and it says what they held
+    local realArm = F.SWAP_MS
+    F.SWAP_ON = false
+    run()
+    F.SWAP_ON = true
+    H.expect(H.logged("Swap test NOT RUN: " .. name .. " is not free to change weapons where they stand") and Gn.out[p.id] ~= true, "the swap is not shown: NOT RUN, and the gun is put back")
+    HN.removeAll()
+end
+
+---------------------------------------------------------------------------
 -- 105. Guns, a person who has turned on you (v0.2.72, combat-plan.md piece 15, stage
 -- U5): a gun counts in fight-or-get-away, they draw on you and shoot from where they
 -- stand, your wound is named, what stops the shot, out of rounds, the fight's end, and
@@ -24767,6 +24974,9 @@ if HN.Defend ~= nil then HN.Defend.testInputs = nil end
 H.expect(ok101, "section 101 ran to the end (" .. tostring(err101) .. ")")
 local ok102, err102 = pcall(section102)
 H.expect(ok102, "section 102 ran to the end (" .. tostring(err102) .. ")")
+local ok107, err107 = pcall(section107)
+ISHotbarAttachDefinition = nil
+H.expect(ok107, "section 107 ran to the end (" .. tostring(err107) .. ")")
 local ok106, err106 = pcall(section106)
 H.expect(ok106, "section 106 ran to the end (" .. tostring(err106) .. ")")
 local ok105, err105 = pcall(section105)

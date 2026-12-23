@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.81, HN_Fight.lua "Putting a weapon away and taking one out"): taking a weapon from where it is carried on the back, with the player's own move for it
+     (Bob_Equip_Rifle_Back_Out, half a second; the game's AttachItem and DetachItem rules for a player).
+     Plays once while the body has HumanNature and HNSwap set and HNSwapDo is "outback" (standing state). Priority 30: over the
+     aiming stance (25). Half way through it sets HNSwapHit, which tells the mod that the hand has let go or taken hold (the
+     weapon in the hand is changed then, as the game does for a player at the same point); at the end it clears HNSwap. -->
+<animNode>
+	<m_Name>HN_HumanSwapOutBack</m_Name>
+	<m_AnimName>Bob_Equip_Rifle_Back_Out</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.10</m_BlendTime>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="8689e443-cfee-4dc0-9893-106dcd46c4e9">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="04c66693-657f-4ab6-b3b5-b1737a030a57">
+		<m_Name>HNSwap</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="4297a0e3-3423-417e-9cd6-9c673f4a7c5f">
+		<m_Name>HNSwapDo</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>outback</m_Value>
+	</m_Conditions>
+	<m_Events x_name="194c0b3b-4fa1-452b-8ca1-5ef2a812e662">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.5</m_TimePc>
+		<m_ParameterValue>HNSwapHit=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="78d0700e-af9b-4296-bb80-6ec48557c0bf">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNSwap=false</m_ParameterValue>
+	</m_Events>
+</animNode>

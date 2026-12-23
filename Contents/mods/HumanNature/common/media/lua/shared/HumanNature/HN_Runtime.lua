@@ -1776,7 +1776,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -7647,7 +7647,9 @@ end
 ---------------------------------------------------------------------------
 Gun.others = function() return RT.bodies end
 -- (v0.2.71) the Shot and Reload tests work the gun by hand: no choosing of their own meanwhile
-Gun.holdHook = function(id) return (more.shot ~= nil and more.shot.id == id) or (more.reload ~= nil and more.reload.id == id) end
+Gun.holdHook = function(id)
+    return (more.shot ~= nil and more.shot.id == id) or (more.reload ~= nil and more.reload.id == id) or (more.swap ~= nil and more.swap.id == id)
+end
 RT.GUN_ITEM, RT.GUN_ROUND, RT.GUN_MAG = "Base.Pistol", "Base.Bullets9mm", "Base.9mmClip"
 
 -- Hand the survivor a pistol with n rounds in its magazine and one chambered, loose
@@ -8223,6 +8225,138 @@ local function gunfightStep()
         return
     end
     RT.after(0.25, gunfightStep)
+end
+
+-- Swap test (v0.2.81). The nearest survivor, standing still, is handed a bat and a
+-- loaded pistol if they have none. The gun is drawn, then put away again, each shown as
+-- two moves (the weapon in hand put away, the other taken out).
+--  * PASS: both ways, what the body holds went old weapon, empty hands, new weapon, in
+--    that order; the moves named were the ones for where each weapon is carried; and
+--    each way took about a second. All of it is printed.
+--  * FAIL: a step missing, or the wrong weapon in hand at the end, and which.
+--  * NOT RUN: nobody near, busy, or not standing still.
+-- Call rate: on command only; one look every tenth of a second for at most RT.SWAP_S s.
+RT.SWAP_S = 8
+function RT.swapEnd(c, text)
+    more.swap = nil
+    RT.say(c.player, text)
+end
+-- What the body holds now, as a word: "old", "empty", "new" or "other".
+function RT.swapSeen(c, body)
+    local it = body:getPrimaryHandItem()
+    if it == nil then return "empty" end
+    if c.old ~= nil and it == c.old.item then return "old" end
+    local h = Fight.held[c.id]
+    if h ~= nil and it == h.item then return "new" end
+    return "other"
+end
+function RT.swapStep()
+    local c = more.swap
+    if c == nil then return end
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body == nil or rec == nil or st == nil then
+        RT.swapEnd(c, "SWAP TEST NOT RUN: " .. c.name .. " went away")
+        return
+    end
+    local now = HN.now()
+    local saw = RT.swapSeen(c, body)
+    if c.seen[#c.seen] ~= saw then c.seen[#c.seen + 1] = saw end
+    if not st.swinging and now - c.at >= 300 then
+        -- this way is over
+        local order = table.concat(c.seen, ", ")
+        local last = Fight.lastSwap or {}
+        local secs = HN.round((now - c.at) / 100) / 10
+        local h = Fight.held[c.id]
+        local want = c.way == 1 and "old, empty, new" or "old, empty, new"
+        local line = (c.way == 1 and "drawing" or "putting it away") .. ": " .. tostring(last.away) .. " then " .. tostring(last.out) .. ", the hands held " .. order .. ", in " .. secs .. " s"
+        if order ~= want then
+            RT.swapEnd(c, "SWAP TEST FAIL: " .. c.name .. " " .. line .. " (wanted " .. want .. ")")
+            return
+        end
+        if last.away ~= "away" .. Fight.place(c.old) or h == nil or last.out ~= "out" .. Fight.place(h) then
+            RT.swapEnd(c, "SWAP TEST FAIL: " .. c.name .. " " .. line .. ": not the moves for where those weapons are carried")
+            return
+        end
+        if c.way == 1 then
+            if not h.gun then
+                RT.swapEnd(c, "SWAP TEST FAIL: " .. c.name .. " " .. line .. ", but it is not the gun they hold")
+                return
+            end
+            c.line1 = line
+            -- and back
+            c.way, c.at, c.seen, c.old = 2, now, {}, h
+            Gun.holster(body, rec, st)
+            if not Fight.showSwap(body, rec, st, h) then
+                RT.swapEnd(c, "SWAP TEST FAIL: " .. c.name .. " " .. line .. "; putting it away again was not shown")
+                return
+            end
+            c.seen[1] = RT.swapSeen(c, body) -- (what the hands show as it starts)
+        else
+            if h.gun then
+                RT.swapEnd(c, "SWAP TEST FAIL: " .. c.name .. " " .. line .. ", but they still hold the gun")
+                return
+            end
+            RT.swapEnd(c, "SWAP TEST PASS: " .. c.name .. " " .. c.line1 .. "; " .. line .. ". " .. tostring(h.name) .. " is back in hand")
+            return
+        end
+    end
+    if (now - c.start) / 1000 >= RT.SWAP_S then
+        RT.swapEnd(c, "SWAP TEST FAIL: no answer in " .. RT.SWAP_S .. " s (the hands held " .. table.concat(c.seen, ", ") .. ")")
+        return
+    end
+    RT.after(0.1, RT.swapStep)
+end
+function RT.swapTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Swap test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Swap test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.fleeing or st.down ~= nil or st.asleep or st.swinging or st.gun ~= nil or st.foe ~= nil then
+        RT.say(player, "Swap test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    if Gun.out[id] then HN.tryOnce("rt.swapHolster", Gun.holster, body, rec, st) end
+    if Fight.weapon(id, body) == nil then
+        HN.tryOnce("rt.standBat", function()
+            Carry.put(rec, Carry.read(instanceItem(RT.WEAPON_ITEM)))
+            Fight.arm(body, rec)
+        end)
+    end
+    if Gun.has(rec) == nil and gunKit(rec, 10, 0, nil) == nil then
+        RT.say(player, "Swap test NOT RUN: " .. name .. " could not be handed a pistol")
+        return
+    end
+    local old = Fight.held[id]
+    if old == nil or old.item == nil then
+        RT.say(player, "Swap test NOT RUN: " .. name .. " has no weapon in hand to put away")
+        return
+    end
+    local now = HN.now()
+    local h = Gun.draw(body, rec, st)
+    if h == nil or not h.gun then
+        RT.say(player, "Swap test NOT RUN: the gun would not come to " .. name .. "'s hand")
+        return
+    end
+    if not Fight.showSwap(body, rec, st, old) then
+        HN.tryOnce("rt.swapHolster", Gun.holster, body, rec, st)
+        RT.say(player, "Swap test NOT RUN: " .. name .. " is not free to change weapons where they stand (walking, or in the middle of something)")
+        return
+    end
+    more.swap = { id = id, name = name, player = player, start = now, at = now, way = 1, old = old, seen = {} }
+    more.swap.seen[1] = RT.swapSeen(more.swap, body) -- (what the hands show as it starts)
+    RT.say(player, "Swap test: " .. name .. " puts away " .. tostring(old.name) .. " and draws " .. tostring(h.name) .. ", then back; the answer comes in under " .. RT.SWAP_S .. " s")
+    RT.after(0.05, RT.swapStep)
 end
 
 -- Coming test (v0.2.79). All the Gunfight test's zombies at once, RT.COMING_DIST tiles

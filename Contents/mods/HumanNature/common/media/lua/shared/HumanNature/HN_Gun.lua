@@ -1312,6 +1312,7 @@ local function away(body, rec, st, why)
     local h = Fight.held[rec.id]
     local name = h ~= nil and h.gun and tostring(h.name) or "gun"
     Gun.holster(body, rec, st)
+    Fight.showSwap(body, rec, st, h) -- (v0.2.81: the gun goes away and the other weapon comes out, shown)
     st.gunQuiet, st.gunQuietName, st.gunBusyAt = nil, nil, nil
     HN.log(Store.fullName(rec) .. " puts their " .. name .. " away: " .. why)
 end
@@ -1347,8 +1348,11 @@ function Gun.think(body, rec, st, now)
         if c.after > 0 then st.gunBusyAt = now end
         if use and not up then
             st.gunQuiet, st.gunQuietName = r.quietFull, r.quietName
+            local old = Fight.held[rec.id]
             local h = Gun.draw(body, rec, st)
             if h ~= nil then
+                -- (v0.2.81) the bat goes away and the gun comes out, shown; the aiming time starts when it is out
+                Fight.showSwap(body, rec, st, old, function() if Gun.out[rec.id] then st.aimAt = HN.now() end end)
                 up = true
                 HN.log(Store.fullName(rec) .. " draws their " .. tostring(h.name) .. ": " .. why)
             end
@@ -1416,8 +1420,11 @@ function Gun.atPerson(body, rec, st, player, f, d2, now)
         if f.gunDone or st.swinging then return false end
         local ready, spare = Gun.stock(rec, e)
         if ready + spare <= 0 then return false end -- (an empty gun: by hand)
+        local old = h
         h = Gun.draw(body, rec, st)
         if h == nil or not h.gun then return false end
+        -- (v0.2.81) shown, when they are standing still; the aiming time starts when it is out
+        Fight.showSwap(body, rec, st, old, function() if Gun.out[rec.id] then st.aimAt = HN.now() end end)
         f.armed = true
         HN.log(Store.fullName(rec) .. " draws their " .. tostring(h.name) .. " on you")
     end
@@ -1435,6 +1442,7 @@ function Gun.atPerson(body, rec, st, player, f, d2, now)
         f.gunDone = true
         local name = tostring(h.name)
         Gun.holster(body, rec, st)
+        Fight.showSwap(body, rec, st, h) -- (v0.2.81)
         HN.log(Store.fullName(rec) .. " puts their " .. name .. " away: it is out of rounds")
         return false
     end

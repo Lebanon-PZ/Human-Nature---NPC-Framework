@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.81, HN_Fight.lua "Putting a weapon away and taking one out"): putting a weapon away in a holster on the left, with the player's own move for it
+     (Bob_Equip_HolsterLeft, half a second; the game's AttachItem and DetachItem rules for a player).
+     Plays once while the body has HumanNature and HNSwap set and HNSwapDo is "awayholsterleft" (standing state). Priority 30: over the
+     aiming stance (25). Half way through it sets HNSwapHit, which tells the mod that the hand has let go or taken hold (the
+     weapon in the hand is changed then, as the game does for a player at the same point); at the end it clears HNSwap. -->
+<animNode>
+	<m_Name>HN_HumanSwapAwayHolsterLeft</m_Name>
+	<m_AnimName>Bob_Equip_HolsterLeft</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.10</m_BlendTime>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="ce488415-ffa1-43a4-9239-d5a25e965bc3">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="2491a466-84e0-423f-838a-a6b40e45fbc9">
+		<m_Name>HNSwap</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="ee388b3e-dce1-4591-9a7d-6805923981e3">
+		<m_Name>HNSwapDo</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>awayholsterleft</m_Value>
+	</m_Conditions>
+	<m_Events x_name="f391e91e-76e2-42c5-b51b-423532e15c4d">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.5</m_TimePc>
+		<m_ParameterValue>HNSwapHit=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="d84e6021-416c-42d8-a960-cb3de3b3256b">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNSwap=false</m_ParameterValue>
+	</m_Events>
+</animNode>

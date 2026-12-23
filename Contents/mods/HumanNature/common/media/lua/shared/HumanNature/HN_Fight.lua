@@ -540,6 +540,13 @@ local landShovePerson -- (v0.2.63, further down)
 
 -- The moment of impact.
 local function land(id, s, byClock)
+    if s.onLand ~= nil then
+        -- (v0.2.81) a move with its own middle (a weapon put away or taken out)
+        s.hit = true
+        s.hitAt = HN.now()
+        HN.tryOnce("fight.moveLand", s.onLand, id, s, byClock)
+        return
+    end
     if s.shot then
         -- (v0.2.70) a shot: HN_Gun's to work out (Fight.onShot)
         s.hit = true
@@ -600,6 +607,8 @@ local function finish(id, s)
         s.body:setVariable(s.onVar, false)
         s.body:setVariable(s.hitVar, false)
     end
+    -- (v0.2.81) a move with something to do when it is over (the other half of a swap)
+    if s.onEnd ~= nil then HN.tryOnce("fight.moveEnd", s.onEnd, id, s) end
 end
 
 -- Drop a swing in the air (the body is rebuilt or removed).
@@ -622,7 +631,10 @@ end
 function Fight.cancel(id)
     disarm(id) -- (v0.2.44)
     local s = swings[id]
-    if s ~= nil then finish(id, s) end
+    if s ~= nil then
+        s.cut = true -- (v0.2.81: a swap cut short does not go on to its other half)
+        finish(id, s)
+    end
 end
 
 function Fight.swinging(id) return swings[id] ~= nil end
@@ -631,6 +643,13 @@ function Fight.swinging(id) return swings[id] ~= nil end
 Walk.swingHook = function(body, rec, st, x, y, z, viaX, viaY, why)
     local s = swings[rec.id]
     if s == nil then st.swinging = nil return false end
+    if s.swap then
+        -- (v0.2.81) putting a weapon away is dropped the moment they have to go: the
+        -- walk is not kept waiting for it, and what they hold is in their hand at once
+        s.cut = true
+        finish(rec.id, s)
+        return false
+    end
     s.order = { x, y, z, viaX, viaY, why }
     return true
 end
@@ -783,6 +802,110 @@ function Fight.arm(body, rec)
         HN.log(Store.fullName(rec) .. " has empty hands")
     end
     return h
+end
+
+---------------------------------------------------------------------------
+-- Putting a weapon away and taking one out (v0.2.81)
+---------------------------------------------------------------------------
+-- Joe (2026-12-24): "and weapon swap animations too if arent already done". Until now
+-- the bat and the gun changed places in the hand between two frames.
+-- What they hold is settled at once, as before (Fight.arm: every rule goes by that).
+-- What is shown follows over two half-second moves, the ones the game plays for a
+-- player (AnimSets/player/actions AttachItem_* and DetachItem_*): the old weapon goes
+-- where it is carried (it leaves the hand half way through the move, as the game's own
+-- event does for a player), then the new one comes out (in the hand half way through).
+-- Where a weapon is carried is asked of the game: the weapon names its attachment
+-- type ("Holster", "Rifle", "BigWeapon", "Knife" ...) and the game's own table of
+-- carrying places (ISHotbarAttachDefinition) says which place takes that type and
+-- which move goes with the place. So a weapon from another mod goes where its maker
+-- said. One that names nothing we can place: a handgun to the holster, anything held
+-- in two hands or any other gun to the back, the rest to the belt.
+-- Nothing is shown on the body while it is put away (no bat on the back yet).
+-- While the two moves run they cannot swing or shoot (they ride the swing engine, as a
+-- shot does), which is what a player's hands are like while they change weapons. It is
+-- only shown for someone standing still: anyone walking or getting away changes weapons
+-- at once as before, and a walk order that comes half way through drops the rest.
+-- Call rate: on a change of weapon only; two timed moves on the swing engine, which
+-- looks at them once a tick while they run and not at all otherwise.
+Fight.SWAP_ON = true
+Fight.SWAP_MS = 500 -- each half: the game's clips for it are half a second long
+Fight.SWAP_VAR, Fight.SWAP_HIT_VAR, Fight.SWAP_DO = "HNSwap", "HNSwapHit", "HNSwapDo"
+Fight.PLACES = { ["back"] = "back", ["holster right"] = "holsterright", ["holster left"] = "holsterleft", ["belt left"] = "beltleft", ["belt right"] = "beltright" }
+Fight.lastSwap = nil -- the last swap shown, for tests: { id, away, out }
+
+-- attachment type -> the game's name for the move of the place that takes it (read once)
+local carried = nil
+local function carryPlaces()
+    carried = {}
+    local defs = ISHotbarAttachDefinition
+    if defs == nil then return end
+    for i = 1, #defs do
+        local d = defs[i]
+        if d ~= nil and d.attachments ~= nil and d.animset ~= nil then
+            for kind in pairs(d.attachments) do
+                if carried[kind] == nil then carried[kind] = d.animset end
+            end
+        end
+    end
+end
+-- Where a held weapon is carried: "back", "holsterright", "holsterleft", "beltleft" or "beltright".
+function Fight.place(h)
+    if carried == nil then HN.tryOnce("fight.carryPlaces", carryPlaces) end
+    local kind = nil
+    pcall(function() kind = h.item:getAttachmentType() end)
+    local p = kind ~= nil and carried ~= nil and Fight.PLACES[carried[kind]] or nil
+    if p ~= nil then return p end
+    if h.gun then return h.kind == "handgun" and "holsterright" or "back" end
+    return h.two and "back" or "beltleft"
+end
+
+-- What the body shows in its hands (h: a held weapon, or nil for empty hands).
+local function showHands(body, h)
+    if body:getCurrentSquare() == nil then return end
+    local item = h ~= nil and h.item or nil
+    body:setPrimaryHandItem(item)
+    body:setSecondaryHandItem(item ~= nil and h.two and item or nil)
+end
+
+-- Show a change of weapon: old = what they held (or nil), and what they hold now is in
+-- their hand already (Fight.arm). done(), if given, is called when it is over, or at
+-- once when nothing is shown. Returns true when the moves were started.
+function Fight.showSwap(body, rec, st, old, done)
+    local id = rec.id
+    local new = held[id]
+    local hadOld, hasNew = old ~= nil and old.item ~= nil, new ~= nil and new.item ~= nil
+    if not Fight.SWAP_ON or (not hadOld and not hasNew) or (hadOld and hasNew and old.e == new.e)
+            or rec.goalX ~= nil or st.fleeing or not Fight.free(body, st, id) then
+        if done ~= nil then done() end
+        return false
+    end
+    local last = { id = id }
+    Fight.lastSwap = last
+    local function half(way, h, onLand, onEnd)
+        local pose = way .. Fight.place(h)
+        last[way] = pose
+        body:setVariable(Fight.SWAP_DO, pose)
+        local ok = Fight.startMove(body, rec, st, { swap = true, onVar = Fight.SWAP_VAR, hitVar = Fight.SWAP_HIT_VAR,
+            hitMs = Fight.SWAP_MS / 2, endMs = Fight.SWAP_MS, restMs = 0, onLand = onLand, onEnd = onEnd })
+        return ok
+    end
+    local function over()
+        showHands(body, held[id])
+        if done ~= nil then done() end
+    end
+    local function out()
+        local now = held[id]
+        if now == nil or now.item == nil then return over() end
+        showHands(body, nil)
+        if not half("out", now, function() showHands(body, held[id]) end, over) then over() end
+    end
+    if hadOld then
+        showHands(body, old) -- (the one they are putting away is in the hand while they do it)
+        if not half("away", old, function() showHands(body, nil) end, function(_, s) if s.cut then over() else out() end end) then over() end
+    else
+        out()
+    end
+    return true
 end
 
 -- How far this weapon reaches for them (tiles). The hook for traits.

@@ -902,6 +902,18 @@ Not judged yet (Joe's eyes): how it looks when they stop walking to shoot; wheth
 - *Judgement call, Joe's to overrule:* he asked for custom animations. The game already has a clip for each of the three things he listed, made for exactly this, so these are our own rules over the game's clips, not hand-made clips. If one still looks wrong to him, a hand-made clip for that one step is the next thing; the game's clips are plain text files, so it can be done, but it is a much bigger job and the result would be built from the game's own animation data.
 - *Modded guns.* Nothing names a gun. The steps come from the gun itself (magazine or not, one action loads it full). The moves come from its reload type: all eight the game has are placed (Guns of Marz uses only those). A gun with a reload type of its own (some gun frameworks let mods add them) is placed by what it is: held like a handgun it reloads like one, like a revolver if it takes no magazine; anything else like a rifle.
 
+**v0.2.81, Dec 24: changing weapons is shown** (Joe: "and weapon swap animations too if arent already done"). Until now the bat and the gun changed places between two frames.
+- What they hold is still settled at once (every rule goes by that). What is *shown* follows over two half-second moves on the swing engine: the old weapon goes where it is carried, then the new one comes out; the weapon in the hand changes half way through each, as the game does for a player. They cannot swing or shoot meanwhile; the aiming time starts when the gun is out.
+- The moves are the game's own for a player (`AttachItem_*` / `DetachItem_*`): back, holster right or left, belt left or right. Ten rule files, `HN_HumanSwap*.xml`.
+- Where a weapon is carried is asked of the game: the weapon's attachment type looked up in the game's own table of carrying places (`ISHotbarAttachDefinition`), so modded weapons go where their makers said. Fallback: a handgun to the holster, a long gun or anything two-handed to the back, the rest to the belt.
+- Only for someone standing still. Walking or getting away: at once, as before. A walk order half way through drops the rest at once.
+- Used where a survivor chooses the gun or puts it away, and when one who has turned on you draws while standing.
+- Not built: the put-away weapon is not shown on the body (no bat on the back). The game can show attached weapons on a body; that is a build of its own.
+- New one-press Swap test (Guns page). Harness only so far: the game was in Joe's hands when this was built.
+- For Joe's eyes: whether a second with no blow is too long when a zombie is close; whether the clips look right on a body.
+
+**Planned, not built: saying things without words** (Joe, 2026-12-24: "i do plan to have custom npc animations for them to communicate without words. like a wave, a back off, a throat slit, a surrender, etc. like an emote wheel. player will have them too"). Belongs with Interaction. What it needs, when its turn comes: the list of signs and what each means to someone who sees it (by nature and by what they know of the signer); a way for the player to pick one (a wheel); survivors choosing to sign instead of acting (the hostile warning of stage 9 is the first user: "back off" before coming at you); and the clips. The game has a set of emote clips for players (its own emote wheel) to look at first, as with the reload.
+
 ## Stages
 
 One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).

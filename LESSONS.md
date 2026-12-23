@@ -6086,3 +6086,31 @@ return p[what] or p.insert
 **What went wrong.** Nothing broke, but there was a choice to own up to: you asked for custom animations and got the game's own. That is in the plan as your call to overrule.
 
 **Try it.** Guns page: "Reload test", and watch the hands. Magazine out, six small presses with the magazine held in front, magazine in, rack.
+
+## 225. Two truths: what is so, and what is shown (v0.2.81)
+
+**What we built.** When a survivor changes from the bat to the gun, you now see the bat go on their back and the gun come out of the holster.
+
+**The trap.** The simple way is to make the change itself take a second: no weapon for half of it. But dozens of rules ask "what are they holding?" and expect an answer at once. Slowing the change would have meant touching all of them.
+
+**What we did.** We kept two separate things:
+- *What is so:* `Fight.held[id]` says what they hold. It changes at once, as before.
+- *What is shown:* the body's hands. They follow over a second.
+
+```lua
+showHands(body, old)            -- the old one is in the hand while it is put away
+...
+onLand = function() showHands(body, nil) end   -- half way: the hands let go
+```
+
+Nothing that reasons about the fight had to change. Only the picture lags, and while it lags they are marked as mid-move, which every rule already respects.
+
+**Functions that remember: closures.** `function() showHands(body, nil) end` is a small function made on the spot. It remembers `body` from where it was made, even though it runs a quarter of a second later, called by different code. That is a closure. It is how "do this when the move reaches half way" is handed to the engine that times moves.
+
+**One engine, new use.** The timing engine was built for a swing: start a move, tell me at the moment of impact, tell me at the end. A shot reused it (lesson 214). A swap is two more moves on the same engine, chained: the end of "put away" starts "take out". The engine learned two small words (`onLand`, `onEnd`) and nothing else.
+
+**Asking the game where things go.** Where does a bat go? The game already knows: each weapon names a kind ("BigWeapon", "Holster", "Knife"), and the game keeps a table saying which carrying place takes which kind. We read that table once. A weapon from another mod answers the same way.
+
+**What went wrong.** The Swap test failed in our checks on the way back: it looked at the hands a tenth of a second after starting, and in the check world that tick came late, after the hands had already let go. The code was right; the test was looking too late. It now looks the instant the move starts.
+
+**Try it.** Guns page: "Swap test". Watch the bat go to the back and the pistol come from the hip, then the other way round.
