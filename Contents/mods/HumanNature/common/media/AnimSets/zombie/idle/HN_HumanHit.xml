@@ -6,7 +6,8 @@
 	<m_Name>HN_HumanHit</m_Name>
 	<m_AnimName>Bob_HitReact_01</m_AnimName>
 	<m_Looped>false</m_Looped>
-	<m_BlendTime>0.10</m_BlendTime>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_BlendOutTime>0.20</m_BlendOutTime>
 	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
 	<m_ConditionPriority>40</m_ConditionPriority>
 	<m_Conditions x_name="51a2b52f-5972-4a47-96c6-d1a2d7daa227">

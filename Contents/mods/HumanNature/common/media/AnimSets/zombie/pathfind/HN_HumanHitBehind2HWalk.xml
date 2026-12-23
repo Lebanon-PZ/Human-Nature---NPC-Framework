@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.53, Joe: the flinch is "same every time" and "jerky or stiff"): hit while holding a two-handed weapon,
+     they flinch as a player holding one does (Bob_HitReactBehind2H_01), not with the empty-handed flinch. Plays while the body has
+     HumanNature, HNHitBehind and HNHold = 2handed (walking state). Priority 42: above the plain flinch (40). -->
+<animNode>
+	<m_Name>HN_HumanHitBehind2HWalk</m_Name>
+	<m_AnimName>Bob_HitReactBehind2H_01</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_BlendOutTime>0.20</m_BlendOutTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>42</m_ConditionPriority>
+	<m_Conditions x_name="7974130e-a9ac-4c19-b108-7e55df512a52">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="dae016d2-2e79-488a-b4df-89a3c4e0531c">
+		<m_Name>HNHitBehind</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="fa88a7ed-a0ba-490b-9b61-53e9d48b080c">
+		<m_Name>HNHold</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>2handed</m_Value>
+	</m_Conditions>
+	<m_Events x_name="0f805b78-923c-440e-88bd-b348e5418c99">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNHitBehind=false</m_ParameterValue>
+	</m_Events>
+</animNode>

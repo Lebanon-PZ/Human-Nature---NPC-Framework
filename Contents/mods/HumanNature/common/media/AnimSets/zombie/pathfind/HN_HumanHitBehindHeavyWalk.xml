@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.53, Joe: the flinch is "same every time" and "jerky or stiff"): hit while holding a heavy weapon,
+     they flinch as a player holding one does (Bob_HitReactBehind2H_Heavy_01), not with the empty-handed flinch. Plays while the body has
+     HumanNature, HNHitBehind and HNHold = heavy (walking state). Priority 42: above the plain flinch (40). -->
+<animNode>
+	<m_Name>HN_HumanHitBehindHeavyWalk</m_Name>
+	<m_AnimName>Bob_HitReactBehind2H_Heavy_01</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_BlendOutTime>0.20</m_BlendOutTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>42</m_ConditionPriority>
+	<m_Conditions x_name="d352c1c5-1531-44fa-abb7-72b820ba0a46">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="56bf9675-e413-4638-88c1-b670d5dafd90">
+		<m_Name>HNHitBehind</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="ec932a39-18d7-43c2-ac4c-009c6ab69310">
+		<m_Name>HNHold</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>heavy</m_Value>
+	</m_Conditions>
+	<m_Events x_name="aa31ad5f-2e90-4243-a422-6f8855d1e5c8">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNHitBehind=false</m_ParameterValue>
+	</m_Events>
+</animNode>

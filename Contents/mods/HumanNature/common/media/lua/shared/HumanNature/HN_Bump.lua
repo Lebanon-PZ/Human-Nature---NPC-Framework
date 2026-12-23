@@ -257,10 +257,21 @@ end
 -- (v0.1.126) Shouldered by a runner: the player's own flinch when hit, standing
 -- (Bob_HitReact_01, or Bob_HitReactBehind_01 from behind), not the runner's jogging
 -- bump (Joe's test of v0.1.125: "they do a weird little half jog away").
+-- (v0.2.53) The flinch goes with what they hold: the game has the player's flinch for
+-- empty or one-handed hands, for a two-handed weapon and for a heavy one, and playing the
+-- empty-handed one on someone holding a bat looked stiff. Bump.holdHook (set by HN_Fight)
+-- says what they hold: "2handed", "heavy", or anything else for the plain flinch. Our
+-- rules HN_HumanHit*2H / *Heavy read it from the body's HNHold.
+Bump.holdHook = nil -- fn(rec, body) -> the kind of weapon in hand, or nil
+Bump.HOLDS = { ["2handed"] = true, heavy = true }
 function Bump.flinch(body, rec, st, behind)
     if st.down ~= nil then return end
     st.shoulder = HN.now() + Bump.HIT_MS
     st.gameBump, st.staggerSet = nil, nil
+    local hold = nil
+    if Bump.holdHook ~= nil then hold = HN.tryOnce("bump.hold", Bump.holdHook, rec, body) end
+    if not Bump.HOLDS[hold] then hold = "" end
+    body:setVariable("HNHold", hold)
     if behind then setOnly(body, "HNHitBehind") else setOnly(body, "HNHit") end
     busy[rec.id] = true
 end

@@ -5156,3 +5156,37 @@ We read what was there before wiping it, and print it. That line in the console 
 **One exception, on purpose.** A shove keeps the game's stagger, because we already have a human stagger animation that plays there.
 
 **Try it.** Hit a survivor a few times, then search console.txt for "zombie reaction was taken off". The word after the colon is what the game wanted them to do.
+
+## 197. Read the log before trusting the fix (v0.2.53)
+
+**What we built.** A survivor's flinch now matches what they are holding, and eases back to standing instead of snapping.
+
+**First, the last fix was wrong.** v0.2.52 cleared a "zombie reaction" the game was supposed to be leaving on the body. That version also printed a line whenever it found one. After your hits there were no such lines. So the game was not leaving anything: it only does that for guns. The line we added to the console is what told us, within a minute, that the guess had missed.
+
+**The habit.** When a fix is a guess, make it report whether the thing it fixes was really there. If it never reports, the cause is somewhere else.
+
+**The real answer was plainer.** What you saw was our own flinch: one clip, always the same, played on someone holding a bat as if their hands were empty, with no easing at the end.
+
+**An animation rule is a small list of conditions.**
+
+```xml
+<m_AnimName>Bob_HitReact2H_01</m_AnimName>
+<m_BlendOutTime>0.20</m_BlendOutTime>
+<m_ConditionPriority>42</m_ConditionPriority>
+<m_Conditions> HumanNature = true </m_Conditions>
+<m_Conditions> HNHit = true </m_Conditions>
+<m_Conditions> HNHold = 2handed </m_Conditions>
+```
+
+The game plays the rule whose conditions all hold, and when several do, the one with the highest priority. Lua only sets the variables:
+
+```lua
+body:setVariable("HNHold", hold)
+```
+
+- `BlendOutTime` is the easing: 0.2 seconds to melt back into standing. Ours had none.
+- Priority 42 beats the plain flinch at 40, so holding a bat picks the two-handed clip.
+
+**The limit.** The game has one human flinch per kind of held weapon. It has nothing for "hit in the head" against "hit in the leg". No rule can pick a clip that does not exist.
+
+**Try it.** In `HN_HumanHit.xml`, change `0.20` to `1.00` and hit a survivor: the return to standing becomes slow and floaty. Put it back after.

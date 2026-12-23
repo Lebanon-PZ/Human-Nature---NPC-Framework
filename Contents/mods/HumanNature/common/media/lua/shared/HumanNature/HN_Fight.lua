@@ -803,6 +803,12 @@ function Fight.swingBreath(rec, h)
     return w * 0.18 * f, w * 0.28 * f
 end
 
+-- (v0.2.53) what they hold, for the flinch that goes with it (HN_Bump)
+Bump.holdHook = function(rec, body)
+    local h = Fight.weapon(rec.id, body)
+    return h ~= nil and h.kind or nil
+end
+
 -- (v0.2.49, Joe: "sounds dont line up with what they are hitting me with") The weapon's
 -- own sounds, the way the game plays them for a player: its swing sound from the one who
 -- swings as the swing starts (IsoLivingCharacter: emitter.playSound(getSwingSound)), and

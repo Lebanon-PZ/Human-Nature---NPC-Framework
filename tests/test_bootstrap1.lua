@@ -21239,4 +21239,73 @@ hitEvents, hitCrawler = nil, nil
 H.expect(ok91, "section 91 ran to the end (" .. tostring(err91) .. ")")
 end)()
 
+---------------------------------------------------------------------------
+-- 92. The flinch goes with what they hold, and blends out (v0.2.53, Joe on the hit
+-- reaction: "same every time" and "jerky or stiff")
+---------------------------------------------------------------------------
+;(function()
+local function section92()
+    local function read(f)
+        local h = io.open(AS .. f, "r")
+        local t = h and h:read("*a") or ""
+        if h then h:close() end
+        return t
+    end
+    for _, f in ipairs({ "idle/HN_HumanHit.xml", "idle/HN_HumanHitBehind.xml", "pathfind/HN_HumanHitWalk.xml", "pathfind/HN_HumanHitBehindWalk.xml" }) do
+        local t = read(f)
+        H.expect(string.find(t, "<m_BlendOutTime>0.20</m_BlendOutTime>", 1, true) ~= nil and string.find(t, "<m_ConditionPriority>40</m_ConditionPriority>", 1, true) ~= nil,
+            "flinch rule " .. f .. ": blends out, as the player's own flinch does")
+    end
+    for _, w in ipairs({ { "Hit2H", "Bob_HitReact2H_01", "HNHit", "2handed" }, { "HitBehind2H", "Bob_HitReactBehind2H_01", "HNHitBehind", "2handed" },
+            { "HitHeavy", "Bob_HitReact2H_Heavy_01", "HNHit", "heavy" }, { "HitBehindHeavy", "Bob_HitReactBehind2H_Heavy_01", "HNHitBehind", "heavy" } }) do
+        for _, f in ipairs({ "idle/HN_Human" .. w[1] .. ".xml", "pathfind/HN_Human" .. w[1] .. "Walk.xml" }) do
+            local t = read(f)
+            local n = 0
+            for _ in string.gmatch(t, "<m_Conditions") do n = n + 1 end
+            H.expect(string.find(t, "<m_AnimName>" .. w[2] .. "</m_AnimName>", 1, true) ~= nil
+                and string.find(t, "<m_ConditionPriority>42</m_ConditionPriority>", 1, true) ~= nil and n == 3
+                and string.find(t, "<m_Name>HumanNature</m_Name>", 1, true) ~= nil and string.find(t, "<m_Name>" .. w[3] .. "</m_Name>", 1, true) ~= nil
+                and string.find(t, "<m_Name>HNHold</m_Name>%s*<m_Type>STRING</m_Type>%s*<m_Value>" .. w[4] .. "</m_Value>") ~= nil
+                and string.find(t, "<m_ParameterValue>" .. w[3] .. "=false</m_ParameterValue>", 1, true) ~= nil
+                and string.find(t, "<m_BlendOutTime>0.20</m_BlendOutTime>", 1, true) ~= nil,
+                "flinch rule " .. f .. ": " .. w[2] .. ", priority 42 (above the plain flinch), HumanNature + " .. w[3] .. " + holding " .. w[4])
+        end
+    end
+    live = {}
+    placePlayer(12680.5, 12661.5)
+    HN = startSession()
+    local RT, B = HN.RT, HN.Bump
+    HN.Carry.look = function() return nil end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 12680, 12660, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    B.flinch(body, rec, stt, false)
+    H.expect(sb.vars.HNHit == true and sb.vars.HNHold == "", "empty hands: the plain flinch")
+    HN.Carry.put(rec, HN.Carry.read(instanceItem("Base.BaseballBat")))
+    HN.Fight.arm(body, rec)
+    stt.shoulder = nil
+    B.flinch(body, rec, stt, true)
+    H.expect(sb.vars.HNHitBehind == true and sb.vars.HNHold == "2handed", "holding a bat in two hands: the two-handed flinch")
+    local real = B.holdHook
+    B.holdHook = function() return "heavy" end
+    B.flinch(body, rec, stt, false)
+    H.expect(sb.vars.HNHold == "heavy", "a heavy weapon: the heavy flinch")
+    B.holdHook = function() return "knife" end
+    B.flinch(body, rec, stt, false)
+    H.expect(sb.vars.HNHold == "", "any other kind: the plain flinch")
+    B.holdHook = function() error("boom") end
+    B.flinch(body, rec, stt, false)
+    H.expect(sb.vars.HNHold == "" and sb.vars.HNHit == true, "the look-up fails: the plain flinch still plays")
+    B.holdHook = real
+    HN.removeAll()
+end
+local ok92, err92 = pcall(section92)
+H.expect(ok92, "section 92 ran to the end (" .. tostring(err92) .. ")")
+end)()
+
 H.done()
