@@ -316,12 +316,18 @@ end
 -- or weaker always gives ground; only someone stronger than you can stand theirs and
 -- just flinch, likelier the stronger they are (Bump.pushChance: the force over the even
 -- mark). The hook for traits and for their state (hurt, tired, braced).
+-- (v0.2.58, Joe: "fitness should be a modifer too") Fitness counts as well, at half the
+-- weight of Strength: Strength is what you put into the push, Fitness is how well you
+-- drive it and how well they keep their feet. Each level of Fitness between you moves
+-- it 0.05.
 Bump.PUSH_EVEN = 0.5
 Bump.PUSH_STEP = 0.1
+Bump.PUSH_FIT_STEP = 0.05
 Bump.PUSH_MIN = 0.05
-function Bump.pushForce(rec, st, strength)
+function Bump.pushForce(rec, st, strength, fitness)
     local theirs = Skills.level(rec, "Strength") or 5
-    local f = Bump.PUSH_EVEN + ((strength or 5) - theirs) * Bump.PUSH_STEP
+    local theirFit = Skills.level(rec, "Fitness") or 5
+    local f = Bump.PUSH_EVEN + ((strength or 5) - theirs) * Bump.PUSH_STEP + ((fitness or 5) - theirFit) * Bump.PUSH_FIT_STEP
     if f < Bump.PUSH_MIN then f = Bump.PUSH_MIN end
     if f > 1 then f = 1 end
     return f
@@ -331,10 +337,16 @@ function Bump.pushChance(force)
     if force >= Bump.PUSH_EVEN then return 1 end
     return force / Bump.PUSH_EVEN
 end
--- A player's Strength level (5 if it cannot be read).
+-- A player's Strength and Fitness levels (5 for one that cannot be read).
 function Bump.strengthOf(p)
     local v = nil
     pcall(function() v = p:getPerkLevel(Perks.Strength) end)
+    if type(v) ~= "number" then return 5 end
+    return v
+end
+function Bump.fitnessOf(p)
+    local v = nil
+    pcall(function() v = p:getPerkLevel(Perks.Fitness) end)
     if type(v) ~= "number" then return 5 end
     return v
 end

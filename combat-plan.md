@@ -207,6 +207,8 @@ Each stage touches the game, so each waits for the test of the one before. H1 co
 
 **Joe at v0.2.56: "i pushed him,. barely moveed. hit him with a hammer, he flew back".** The log: both pushes rolled "stands their ground (50 in 100)" and flinched; both hammer blows staggered for about 2 s, the whole move. **v0.2.57:** the distance of a stagger is how long the game's stagger state lasts (it moves the body by the move's own steps; `StaggerBackState`, 30 units a second, the game's own 20 to 30). We had given every stagger the full 58 units, about three tiles. Now 10 + 30 x force units (`Bump.staggerUnits`): even strength or a bat 25, full force 40, and they have their feet again 0.3 s after. And a push always moves an equal or weaker one; only someone stronger than you can stand their ground (`Bump.pushChance` = force / 0.5 below even). Not confirmed in game: that the move's steps are even along its length (if the first part barely travels, the short ones will look like a rock on the spot).
 
+**v0.2.58: Fitness in a push** (Joe: "fitness should be a modifer too"). `Bump.pushForce` adds 0.05 for each level of Fitness you have over them (or under), half what a level of Strength counts. The half is ours, his to change (`Bump.PUSH_FIT_STEP`).
+
 **Joe's calls for this stage (settled Dec 22).** Already his from Dec 20: some attack first, by personality, about 1 in 10, armed only; guns come after this.
 
 1. **One hit:** accidents are forgiven. If a zombie was right there when you swung, they let it go; otherwise one hit is an attack.

@@ -5324,3 +5324,21 @@ A straight line from "least" to "most": start at 10, add up to 30 more as the fo
 **The lesson.** A number being passed to the game does not mean the game uses it the way its name suggests. Read what it does with it.
 
 **Try it.** In `HN_Bump.lua` change `Bump.FAR_UNITS = 30` to `48` and push someone much weaker: they go the whole way again. Put it back after.
+
+## 202. Adding a second thing to weigh (v0.2.58)
+
+**What we built.** Fitness now counts in a push as well as Strength, at half the weight.
+
+**Because the sum lives in one function, this was one line.**
+
+```lua
+local f = Bump.PUSH_EVEN
+    + ((strength or 5) - theirs) * Bump.PUSH_STEP
+    + ((fitness or 5) - theirFit) * Bump.PUSH_FIT_STEP
+```
+
+Each thing being weighed is one more `+ (yours - theirs) * weight`. The weight says how much that thing matters: Strength 0.1 a level, Fitness 0.05. Nothing that calls `Bump.pushForce` had to know.
+
+**Weights as names, not bare numbers.** `Bump.PUSH_FIT_STEP = 0.05` sits at the top with a comment. To make Fitness count as much as Strength, change that one number.
+
+**Try it.** Set `Bump.PUSH_FIT_STEP = 0.1` and push someone with the same Strength as you but less Fitness. The console line shows the new odds.

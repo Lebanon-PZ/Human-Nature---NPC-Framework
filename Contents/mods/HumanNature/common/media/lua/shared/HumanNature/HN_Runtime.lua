@@ -874,12 +874,12 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
         -- (v0.2.55) a push sends them back a step. (v0.2.56) Your Strength against
         -- theirs says how likely and how far (Bump.pushForce); otherwise they stand
         -- their ground and only flinch.
-        local force = Bump.pushForce(rec, st, Bump.strengthOf(wielder))
+        local force = Bump.pushForce(rec, st, Bump.strengthOf(wielder), Bump.fitnessOf(wielder))
         local sent = false
         local chance = Bump.pushChance(force)
         if chance >= 1 or ZombRand(100) < chance * 100 then
             sent = HN.tryOnce("bump.pushed", Bump.stagger, target, rec, st, wielder:getX(), wielder:getY(), force,
-                "is pushed back by " .. who .. " (your strength against theirs: " .. HN.round(force * 100) .. " in 100)") == true
+                "is pushed back by " .. who .. " (your strength and fitness against theirs: " .. HN.round(force * 100) .. " in 100)") == true
         end
         if not sent then
             if st.shoulder == nil or HN.now() >= st.shoulder then HN.log(Store.fullName(rec) .. " stands their ground against your push (they are the stronger: " .. HN.round(chance * 100) .. " in 100 to move them)") end

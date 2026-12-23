@@ -2,6 +2,6 @@ name=Human Nature
 id=HumanNature
 poster=poster.png
 author=Lebanon
-modversion=0.2.57
+modversion=0.2.58
 versionMin=42.23.0
 description=Survivors who live in the world with you. Early build (Bootstrap 2): test survivors who walk, open doors and windows, climb fences, take stairs and keep away from zombies. Single player only. Start a new game.
