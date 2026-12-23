@@ -5412,3 +5412,30 @@ One number and a subtraction. This "remember when it started" pattern is how to 
 **A gap the checks found.** One of my deliberate breakages ("skip the rest between swings") was not caught by any test. The code was right, but nothing proved it, so a test was added that makes them rest and checks no swing happens.
 
 **Try it.** Press "Duel test" on the People page and stand still. Then, in real play, hit an armed survivor and walk six tiles away: they should stop.
+
+## 205. Borrow the game's rule, change one thing, say which (v0.2.61)
+
+**What we built.** A push can now put a survivor on the floor.
+
+**Start from the game's own numbers.** The game already has a rule for one person shoving another: 20 in 100, more if you are strong, less if you are out of breath, carrying too much or panicking, a little more from behind. We read it out of the game's code and wrote the same sum:
+
+```lua
+local c = Bump.SHOVE_DOWN
+    + 2 * ((strength or 5) - (Skills.level(rec, "Strength") or 5))
+    + 1 * ((fitness or 5) - (Skills.level(rec, "Fitness") or 5))
+    - 5 * (moods.endurance or 0) - 5 * (moods.load or 0) - 1.3 * (moods.panic or 0)
+if behind then c = c + 5 end
+```
+
+**The one change.** The game counts only the pusher's Strength. You asked for pushes to depend on the difference, and for Fitness to count, so here it is yours minus theirs. Between equals the answer is still the game's plain 20. The comment above the function says exactly what was changed and why, so nobody later mistakes it for the game's rule.
+
+**Reading something that might not be there.** A moodle level can fail to read. Each read is wrapped on its own, so one failing does not lose the others:
+
+```lua
+pcall(function() m.endurance = p:getMoodles():getMoodleLevel(MoodleType.ENDURANCE) end)
+pcall(function() m.load = p:getMoodles():getMoodleLevel(MoodleType.HEAVY_LOAD) end)
+```
+
+**A test that fixes the dice.** A 20 in 100 event cannot be tested by trying once. The test replaces the chance with 0, then with 100, shoves each time, and puts the real function back. It also tells you your real odds on that person.
+
+**Try it.** Press "Shove-over test" on the People page and read "Your real chance on them". Then get out of breath and press it again.

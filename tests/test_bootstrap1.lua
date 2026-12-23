@@ -669,6 +669,8 @@ local function placePlayer(x, y, z)
         isSprinting = function() return false end,
         isLocalPlayer = function() return true end,
         isDoShove = function() return playerShove == true end, -- (v0.1.133: a shove, not a swing)
+        setDoShove = function(_, v) playerShove = v or nil end, -- (v0.2.61: the Shove-over test)
+        getMoodles = function() return { getMoodleLevel = function(_, m) return (playerMoods or {})[m] or 0 end } end,
         isAimAtFloor = function() return playerShove == true end, -- (v0.1.135: a stomp, when they are down)
         getForwardDirection = function()
             return H.java("Vector2", { getX = function() return playerFwd[1] end, getY = function() return playerFwd[2] end })
@@ -22013,6 +22015,143 @@ local ok95, err95 = pcall(section95)
 hitEvents = nil
 playerDown = nil
 H.expect(ok95, "section 95 ran to the end (" .. tostring(err95) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 96. A push can put them on the floor (v0.2.61, combat-plan.md piece 7, stage H6,
+-- first half): the game's rule for a shove on a person, with your build weighed
+-- against theirs; held against you; the one-press Shove-over test.
+---------------------------------------------------------------------------
+;(function()
+local function section96()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerCrit, playerHand, playerDown, playerShove, playerMoods = false, false, false, nil, nil, nil, nil
+    playerFwd = { 0, -1 }
+    placePlayer(13080.5, 13061.5)
+    HN = startSession()
+    local RT, G, B, Fl = HN.RT, HN.Grudge, HN.Bump, HN.Flee
+    HN.Carry.look = function() return nil end
+    MoodleType = MoodleType or {}
+    MoodleType.ENDURANCE, MoodleType.HEAVY_LOAD, MoodleType.PANIC = MoodleType.ENDURANCE or "endurance", MoodleType.HEAVY_LOAD or "load", MoodleType.PANIC or "panic"
+    Perks = Perks or {}
+    Perks.Strength, Perks.Fitness = Perks.Strength or "str", Perks.Fitness or "fit"
+    local realUpdate = Fl.update
+    Fl.update = function() end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 13080, 13060, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 13080.5, 13060.5, { 0, 1 }
+    local who = HN.Store.fullName(rec)
+    local you = getSpecificPlayer(0)
+    local me = G.key(you)
+    local realLevel = HN.Skills.level
+    HN.Skills.level = function(r, id) if id == "Strength" or id == "Fitness" then return 5 end return realLevel(r, id) end
+    -- the sum
+    H.expect(B.shoveDownChance(rec, stt, 5, 5, nil, false) == 20 and B.shoveDownChance(rec, stt, 8, 5, nil, false) == 26 and B.shoveDownChance(rec, stt, 5, 9, nil, false) == 24
+        and B.shoveDownChance(rec, stt, 5, 5, nil, true) == 25 and B.shoveDownChance(rec, stt, 2, 2, nil, false) == 11,
+        "the chance of flooring them: the game's 20 in 100 at even build, 2 a level of Strength and 1 of Fitness between you, 5 more from behind")
+    H.expect(B.shoveDownChance(rec, stt, 5, 5, { endurance = 2, load = 1, panic = 0 }, false) == 5 and math.abs(B.shoveDownChance(rec, stt, 5, 5, { panic = 4 }, false) - 14.8) < 0.001
+        and B.shoveDownChance(rec, stt, 0, 0, { endurance = 4 }, false) == 0,
+        "less when you are out of breath, loaded or panicked (the game's numbers); never under nothing")
+    playerMoods = { endurance = 2, load = 1, panic = 3 }
+    local m = B.moodsOf(you)
+    H.expect(m.endurance == 2 and m.load == 1 and m.panic == 3, "your own moodles are read for it")
+    playerMoods = nil
+    -- in play
+    hitEvents = true
+    local hands = H.java("HandWeapon", { getType = function() return "BareHands" end })
+    local realRand = ZombRand
+    local function shove(roll)
+        ZombRand = function(n) if n == 100 then return roll end return n - 1 end
+        playerShove = true
+        stt.shoulder = nil
+        H.clear()
+        body:Hit(hands, you, 1, false, 1)
+        playerShove = nil
+    end
+    shove(20)
+    H.expect(stt.down == nil and sb.stagger == true and rec.gr == nil, "the roll at the chance (20): not floored, pushed back as before, and nothing is held against you")
+    sb.stagger = false
+    shove(19)
+    H.expect(stt.down ~= nil and stt.down.how == "knockback" and H.logged(who .. " is shoved over by you %(20 in 100%)"), "the roll under it: shoved over, onto their back from the front")
+    H.expect(G.holds(rec, me) and rec.gr[me].what == "a shove that put them on the floor" and math.abs(G.level(rec, me) - 8) < 0.001 and rec.gr[me].did ~= nil,
+        "being shoved over is held against you (8), and they choose what to do about it")
+    H.expect(not HN.disabled["bump.shovedOver"] and not HN.disabled["rt.struckBy"] and not HN.disabled["rt.weaponHit"], "nothing failed")
+    -- from behind: forward
+    HN.removeAll()
+    local r2 = { id = HN.Store.newId() }
+    HN.Look.newLook(r2); HN.Look.newName(r2)
+    r2.x, r2.y, r2.z = 13080, 13060, 0
+    r2.born = 7
+    HN.Store.add(r2)
+    local b2 = RT.buildBody(r2, true)
+    seconds(2)
+    local s2, st2 = st(b2), RT.walkState(r2.id)
+    s2.x, s2.y, s2.fwd = 13080.5, 13060.5, { 0, -1 } -- (their back to you)
+    body, rec, sb, stt = b2, r2, s2, st2
+    shove(24)
+    H.expect(stt.down ~= nil and stt.down.how == "knockfront", "from behind the chance is 25: floored at 24, falling forward")
+    -- someone still staggering is not floored by the next push
+    HN.removeAll()
+    local r3 = { id = HN.Store.newId() }
+    HN.Look.newLook(r3); HN.Look.newName(r3)
+    r3.x, r3.y, r3.z = 13080, 13060, 0
+    r3.born = 7
+    HN.Store.add(r3)
+    local b3 = RT.buildBody(r3, true)
+    seconds(2)
+    local s3, st3 = st(b3), RT.walkState(r3.id)
+    s3.x, s3.y, s3.fwd = 13080.5, 13060.5, { 0, 1 }
+    ZombRand = function(n) if n == 100 then return 0 end return n - 1 end
+    st3.shoulder = HN.now() + 1000
+    playerShove = true
+    b3:Hit(hands, you, 1, false, 1)
+    playerShove = nil
+    H.expect(st3.down == nil, "still reacting to the last one: not floored by this one (nobody is locked in place)")
+    -- the one-press Shove-over test
+    st3.shoulder = nil
+    local n3 = HN.Store.fullName(r3)
+    r3.gr = { [me] = { h = 7, at = G.now(), n = 1, k = "struck", what = "an old thing" } }
+    ZombRand = function(n) return n - 1 end
+    H.clear()
+    RT.shoveOverTest(nil)
+    H.expect(H.logged("SHOVE%-OVER TEST PASS: with no chance " .. n3 .. " kept their feet and held nothing against you; with a certain floor they went down and held it against you%. Your real chance on them from the front: 20 in 100"),
+        "PASS: no chance, they keep their feet; certain, they go down and hold it against you; your real odds are given")
+    H.expect(r3.gr[me].h == 7 and st3.down ~= nil and B.shoveDownChance(r3, st3, 5, 5, nil, false) == 20 and playerShove == nil and st3.away == nil and st3.foe == nil,
+        "what they thought of you is put back, and the test's switches are off")
+    H.clear()
+    RT.shoveOverTest(nil)
+    H.expect(H.logged("Shove%-over test NOT RUN: " .. n3 .. " is down or asleep"), "down: NOT RUN")
+    -- broken: a shove never floors anyone
+    HN.removeAll()
+    local r4 = { id = HN.Store.newId() }
+    HN.Look.newLook(r4); HN.Look.newName(r4)
+    r4.x, r4.y, r4.z = 13080, 13060, 0
+    r4.born = 7
+    HN.Store.add(r4)
+    local b4 = RT.buildBody(r4, true)
+    seconds(2)
+    local realFall = B.fall
+    B.fall = function() end
+    H.clear()
+    RT.shoveOverTest(nil)
+    B.fall = realFall
+    H.expect(H.logged("SHOVE%-OVER TEST FAIL: with a certain floor, they stayed up; being shoved over is not held against you"), "they never go down: FAIL")
+    HN.Skills.level = realLevel
+    ZombRand = realRand
+    hitEvents = nil
+    Fl.update = realUpdate
+    HN.removeAll()
+end
+local ok96, err96 = pcall(section96)
+hitEvents, playerShove, playerMoods = nil, nil, nil
+H.expect(ok96, "section 96 ran to the end (" .. tostring(err96) .. ")")
 end)()
 
 H.done()

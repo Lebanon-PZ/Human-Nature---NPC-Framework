@@ -170,7 +170,7 @@ Mostly self-defence. Robbery, grudges and groups at war belong to Interaction. O
 | H3 | **They remember** (built, v0.2.54) | "Show them" says who hurt them, how badly and how long ago. Others who saw it remember too. An accident is told from an attack | "Grudge test": PASS when the one struck, and one who watched, hold it against you, and one who could not see does not |
 | H4 | **Get away, or fight back** (built, v0.2.59) | Struck, they weigh it: you against them (weapons, health), their temper and nerve. Some run from you and keep clear of you afterwards; some turn on you | "Self-defence test": PASS on the choice and its reason, both ways (the test makes them weak, then strong) |
 | H5 | **Fighting a person** (built, v0.2.60) | One who chose to fight comes at you, swings when in reach, gives ground like against a zombie, and stops by the rule in your call 3 | "Duel test": PASS when they landed a blow on you and broke off as the rule says |
-| H6 | **Shoves** | You shove one over by the game's odds for people; one right on top of you, or with empty hands, shoves you (a stagger, sometimes a fall, no wound) | "Shove-me test" |
+| H6 | **Shoves** (first half built, v0.2.61: your shove can floor them) | You shove one over by the game's odds for people; one right on top of you, or with empty hands, shoves you (a stagger, sometimes a fall, no wound) | "Shove-me test" |
 | H7 | **Pinned** | Standing on someone who is down: their strength and health against yours | "Pinned test" |
 | H8 | **A hostile nature** | A rare one (hot temper, little kindness, armed) starts it, after a warning, and not against someone clearly stronger | "Hostile test" |
 
@@ -229,6 +229,8 @@ Each stage touches the game, so each waits for the test of the one before. H1 co
 - Struck again mid-fight they weigh it again like anyone struck, so a fight can turn into flight.
 - Not in: giving ground mid-fight as they do against a zombie; fists (H6); one look a second means up to a second before the first swing.
 - The Duel test makes the nearest survivor (who must see you) strong, hands them a bat if needed, strikes them once, waits for a blow of theirs to land on you, then tells them you have backed off and waits for them to stand down.
+
+**v0.2.61, Dec 22: H6, first half: your push can floor them** (`Bump.shoveDownChance`, `RT.shoveOverTest`). Stacked behind H5 while Joe was away; it does not lean on H5. The game's rule for a shove on a person: 20 in 100, + 2 a level of the pusher's Strength, - 5 a level of the pusher's Endurance moodle and of Heavy Load, - 1.3 a level of Panic, + 5 from behind. Ours differs in one thing, from his calls on pushes: the Strength is yours over theirs (2 a level) and Fitness the same at half (1 a level), so even build is the game's plain 20. Rolled before the push-back; not on someone still reacting to the last push. Onto the back from the front, forward from behind. Being shoved over is held against you (8) and they choose what to do about it; a push that only moves them is still not held. The Shove-over test fixes the odds at none, then certain. **Second half, not built (it leans on H5, untested):** a survivor shoving you (right on top of you, or with empty hands): a stagger, sometimes a fall, no wound.
 
 **Joe's calls for this stage (settled Dec 22).** Already his from Dec 20: some attack first, by personality, about 1 in 10, armed only; guns come after this.
 

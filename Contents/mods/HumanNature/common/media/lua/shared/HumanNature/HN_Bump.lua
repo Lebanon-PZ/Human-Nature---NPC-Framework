@@ -332,6 +332,36 @@ function Bump.pushForce(rec, st, strength, fitness)
     if f > 1 then f = 1 end
     return f
 end
+-- (v0.2.61, combat-plan.md piece 7, stage H6, first half) A push can put them on the
+-- floor. The game's own rule for a shove on a person (CombatManager, the shove's
+-- "critical" chance): 20 in 100, + 2 for each level of the pusher's Strength, - 5 for
+-- each level of the pusher's Endurance moodle and of Heavy Load, - 1.3 for each level
+-- of Panic, + 5 from behind. Ours differs in one thing, by Joe's call on pushes ("should
+-- be a strength difference", "fitness should be a modifer too"): the Strength counted
+-- is the pusher's over theirs (2 a level), and Fitness the same at half (1 a level), so
+-- at even build it is the game's plain 20. Never under 0.
+-- moods = { endurance = , load = , panic = } the pusher's moodle levels (0 when unread).
+-- The hook for traits and for their state.
+Bump.SHOVE_DOWN = 20
+function Bump.shoveDownChance(rec, st, strength, fitness, moods, behind)
+    moods = moods or {}
+    local c = Bump.SHOVE_DOWN
+        + 2 * ((strength or 5) - (Skills.level(rec, "Strength") or 5))
+        + 1 * ((fitness or 5) - (Skills.level(rec, "Fitness") or 5))
+        - 5 * (moods.endurance or 0) - 5 * (moods.load or 0) - 1.3 * (moods.panic or 0)
+    if behind then c = c + 5 end
+    if c < 0 then c = 0 end
+    return c
+end
+-- A player's moodle levels for the rule above (0 for one that cannot be read).
+function Bump.moodsOf(p)
+    local m = { endurance = 0, load = 0, panic = 0 }
+    pcall(function() m.endurance = p:getMoodles():getMoodleLevel(MoodleType.ENDURANCE) end)
+    pcall(function() m.load = p:getMoodles():getMoodleLevel(MoodleType.HEAVY_LOAD) end)
+    pcall(function() m.panic = p:getMoodles():getMoodleLevel(MoodleType.PANIC) end)
+    return m
+end
+
 -- The chance a push of this force moves them at all.
 function Bump.pushChance(force)
     if force >= Bump.PUSH_EVEN then return 1 end

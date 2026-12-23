@@ -724,12 +724,12 @@ end
 -- RT.grudgeExtra: stand-ins the Grudge test adds, { { rec = , st = }, ... }.
 -- Call rate: once per hit of yours that lands on a survivor; one pass over the bodies out.
 RT.grudgeExtra = nil
-function RT.struckBy(id, rec, body, wielder, w, dmg, part, fell, killed)
+function RT.struckBy(id, rec, body, wielder, w, dmg, part, fell, killed, words)
     if wielder == nil or not instanceof(wielder, "IsoPlayer") then return end
     local who, now = Grudge.key(wielder), Grudge.now()
     local near = RT.zombieRightThere(body)
     local victim = Store.fullName(rec)
-    local what = "a blow their clothes stopped"
+    local what = words or "a blow their clothes stopped"
     if w ~= nil then what = tostring(Health.WOUND_WORDS[w]) .. " on the " .. tostring(part) end
     local harm = Grudge.harm(w, dmg, fell)
     local function tell(r, k, amount, words) -- (true when it is held against you, false when let go)
@@ -884,7 +884,23 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
         -- (v0.2.55) a push sends them back a step. (v0.2.56) Your Strength against
         -- theirs says how likely and how far (Bump.pushForce); otherwise they stand
         -- their ground and only flinch.
-        local force = Bump.pushForce(rec, st, Bump.strengthOf(wielder), Bump.fitnessOf(wielder))
+        local strength, fitness = Bump.strengthOf(wielder), Bump.fitnessOf(wielder)
+        -- (v0.2.61, stage H6) a push can put them on the floor: the game's rule for a
+        -- shove on a person, with your build weighed against theirs (Bump.shoveDownChance).
+        -- That is an attack, and is held against you; a push that only moves them is not.
+        local fresh = st.shoulder == nil or HN.now() >= st.shoulder
+        local behind = Bump.behind(target, wielder:getX(), wielder:getY())
+        local floorIt = Bump.shoveDownChance(rec, st, strength, fitness, Bump.moodsOf(wielder), behind)
+        if fresh and ZombRand(100) < floorIt then
+            local how = "knockback"
+            if behind then how = "knockfront" end
+            HN.tryOnce("bump.shovedOver", Bump.fall, target, rec, st, how, "is shoved over by " .. who .. " (" .. HN.round(floorIt) .. " in 100)", "being shoved over by " .. who)
+            if st.down ~= nil then
+                HN.tryOnce("rt.struckBy", RT.struckBy, id, rec, target, wielder, nil, 0, nil, true, Store.get(id) == nil, "a shove that put them on the floor")
+                return
+            end
+        end
+        local force = Bump.pushForce(rec, st, strength, fitness)
         local sent = false
         local chance = Bump.pushChance(force)
         if chance >= 1 or ZombRand(100) < chance * 100 then
@@ -6792,6 +6808,89 @@ function RT.duelTest(player)
     RT.say(player, "Duel test: " .. name .. " is struck and should come at you. Stand still; the answer comes in under " .. RT.DUEL_S .. " s")
     HN.log("DUEL TEST: " .. name .. " is made strong and struck; they turned on you (" .. tostring(c.why) .. ")")
     RT.after(0.5, duelStep)
+end
+
+-- (v0.2.61, combat-plan.md piece 7, stage H6, first half) The one-press Shove-over
+-- test. The nearest survivor is shoved twice the way your own shove lands on them; the
+-- test fixes the odds, so both answers are seen at once.
+--  1. No chance of flooring them: they stay on their feet (pushed back or standing
+--     their ground), and nothing is held against you.
+--  2. A certain floor: they go down, and that is held against you.
+-- What they thought of you before is put back; they get up by themselves. PASS, FAIL
+-- (which part) or NOT RUN. Call rate: on command only.
+function RT.shoveOverTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Shove-over test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Shove-over test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if st.down ~= nil or st.asleep then
+        RT.say(player, "Shove-over test NOT RUN: " .. name .. " is down or asleep. Wait until they stand")
+        return
+    end
+    local hands = HN.tryOnce("rt.shoveHands", instanceItem, "Base.BareHands")
+    if hands == nil then
+        RT.say(player, "Shove-over test NOT RUN: the game's bare hands could not be made")
+        return
+    end
+    local who = Grudge.key(player)
+    local keep, keepTrust, realNear, realChance = rec.gr, Flee.trustPlayer[id], RT.zombieRightThere, Bump.shoveDownChance
+    local bad, err = {}, nil
+    local function no(t) bad[#bad + 1] = t end
+    local function shove()
+        RT.noTrace = true
+        local ok, e2 = pcall(function()
+            player:setDoShove(true)
+            body:Hit(hands, player, 1, false, 1)
+        end)
+        pcall(function() player:setDoShove(false) end)
+        RT.noTrace = nil
+        if not ok and err == nil then err = tostring(e2) end
+    end
+    local ok, e3 = pcall(function()
+        rec.gr = nil
+        RT.zombieRightThere = function() return false end
+        -- 1. no chance
+        Bump.shoveDownChance = function() return 0 end
+        st.shoulder = nil
+        shove()
+        if st.down ~= nil then no("with no chance of it, they went down") end
+        if Grudge.holds(rec, who) then no("a push that left them standing is held against you") end
+        -- 2. certain
+        Bump.shoveDownChance = function() return 100 end
+        st.shoulder = nil
+        if st.down == nil then
+            shove()
+            if st.down == nil then no("with a certain floor, they stayed up") end
+            if not Grudge.holds(rec, who) then no("being shoved over is not held against you") end
+        end
+    end)
+    Bump.shoveDownChance, RT.zombieRightThere = realChance, realNear
+    if Store.get(id) ~= nil then
+        rec.gr = keep
+        Flee.trustPlayer[id] = keepTrust
+        local st2 = RT.walkState(id)
+        if st2 ~= nil then st2.away, st2.foe = nil, nil end
+    end
+    if not ok then no("the test itself failed (" .. tostring(e3) .. ")") end
+    if err ~= nil then no("the game's hit threw (" .. err .. ")") end
+    if #bad == 0 then
+        local real = HN.round(Bump.shoveDownChance(rec, st, Bump.strengthOf(player), Bump.fitnessOf(player), Bump.moodsOf(player), false))
+        RT.say(player, "SHOVE-OVER TEST PASS: with no chance " .. name .. " kept their feet and held nothing against you; with a certain floor they went down and held it against you." ..
+            " Your real chance on them from the front: " .. real .. " in 100. What they thought of you before is put back")
+    else
+        RT.say(player, "SHOVE-OVER TEST FAIL: " .. table.concat(bad, "; "))
+    end
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.
