@@ -1,4 +1,4 @@
-# Human Nature (v0.2.40)
+# Human Nature (v0.2.41)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -80,7 +80,9 @@ Grey in the fighting itself (v0.2.40):
 - "Their lines right now" also says what the survivor tends to do after a blow, as odds, and which side they step to.
 - Cost: per blow, up to three seeded rolls and two square roots; nothing between blows.
 
-Loaded line: `[HumanNature] loaded v0.2.40`.
+A tidy-up (v0.2.41), nothing changes in play: two numbers in the flight code shared one name, and the second quietly replaced the first. Each has its own name now, at the value that was really in force. Looked at for a saving in sight checks and found none to take: every look has to check the zombies in view again, or "is it still in sight" goes wrong, and the cost is already capped (4 line checks a look per survivor, 40 a pass for everyone).
+
+Loaded line: `[HumanNature] loaded v0.2.41`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

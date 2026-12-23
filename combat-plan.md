@@ -593,7 +593,7 @@ Leaving (`HN_Flee`):
 9. Coming out of hiding: 30 s, 4 s at the window, back in at 10 tiles.
 10. Going back to what they were doing: 8 tiles, 2 tries, 10 or 60 minutes at 5 zombies.
 
-**Found on the way, not fixed yet:** in the flight code one number has two meanings (how recently a zombie was checked: 2 s, and how fresh the shared scan must be: half a second) and the second overwrites the first, so every zombie in view is line-checked again on every look. That costs line checks in a crowd.
+**Found on the way, settled in v0.2.41:** in the flight code one name had two meanings (how recently a zombie was checked, written as 2 s, and how fresh the shared scan must be, half a second) and the second overwrote the first. Looked at as a possible saving and it is not one: the half second is what every flight rule since was built and tested on. "In sight" is seen within 1.5 s (the followed watch) and "lost them" is unseen for 3 s; at 2 s a zombie in plain view would count as out of sight two looks in three. So each meaning got its own name (`Flee.FRESH_MS`, `Flee.SCAN_FRESH_MS`), both at 500, and nothing changes in play. The cost was already capped at 4 line checks a look per survivor and 40 a pass.
 
 ## Stages
 

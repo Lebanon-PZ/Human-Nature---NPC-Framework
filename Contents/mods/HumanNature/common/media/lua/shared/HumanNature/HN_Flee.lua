@@ -262,7 +262,16 @@ Flee.ROUND_MS = 6000      -- standing about: a look all round (facing ignored) t
 Flee.ROOM_RADIUS = 15     -- standing about: a seen zombie in their own room this close makes them leave
 Flee.CLUMP = 4            -- a zombie this near a known spot is known with it
 Flee.MEMORY_MS = 20000    -- a known spot lasts this long unseen
-Flee.FRESH_MS = 2000      -- a zombie known this recently is not checked again
+-- A zombie known this recently is not checked again. (v0.2.41) This read 2000, but one
+-- name had two meanings: further down the same name was set to 500 for how fresh the
+-- shared scan must be, and that one won. So 500 is what has been in force all along, and
+-- it has to stay: looks come about a second apart, so every look checks the zombies in
+-- view again, and the rules built since need that ("in sight" is seen within 1.5 s, the
+-- followed watch reads it; "lost them" is unseen for 3 s). At 2000 a zombie in plain
+-- view would count as out of sight two looks in three. What is left for this number: one
+-- seen a moment ago in the same look stands for the clump beside it. The cost is capped
+-- elsewhere: 4 line checks a look per survivor, 40 a pass for everyone.
+Flee.FRESH_MS = 500
 Flee.SPOTS = 6            -- known spots kept per survivor
 Flee.LOOK_NEAR = 12       -- a zombie within this: look every pass
 Flee.LOOK_NEAR_MS = 1000
@@ -406,12 +415,13 @@ end
 
 -- (v0.1.105) Survivors now think one at a time across the second (HN_Sched), so
 -- the shared scan can be up to a second old when a survivor's turn comes. Before
--- looking, a survivor whose scan is older than FRESH_MS of game time re-reads the
+-- looking, a survivor whose scan is older than SCAN_FRESH_MS of game time re-reads the
 -- positions (Flee.fresh). The line-check budget is not renewed there: that stays
--- once a second, in Flee.scan. Re-reads: at most one per FRESH_MS of game time and
+-- once a second, in Flee.scan. Re-reads: at most one per SCAN_FRESH_MS of game time and
 -- FRESH_REAL_MS of real time, so at most 2 scans a second at normal speed (one
 -- with 1 or 2 survivors out), and no more than before on fast-forward.
-Flee.FRESH_MS = 500
+-- (v0.2.41: a name of its own; it shared one with the number above)
+Flee.SCAN_FRESH_MS = 500
 Flee.FRESH_REAL_MS = 100
 local scanAt, scanReal = nil, nil
 
@@ -440,11 +450,11 @@ function Flee.scan()
     readZombies()
 end
 
--- Before a survivor's look: re-read the positions if the scan is old (see FRESH_MS).
+-- Before a survivor's look: re-read the positions if the scan is old (see SCAN_FRESH_MS).
 -- Returns true if it re-read.
 function Flee.fresh(now)
     if scanAt == nil then return false end -- no scan yet this session: Flee.scan gives the first
-    if now >= scanAt and now - scanAt <= Flee.FRESH_MS then return false end
+    if now >= scanAt and now - scanAt <= Flee.SCAN_FRESH_MS then return false end
     if getTimestampMs() - scanReal < Flee.FRESH_REAL_MS then return false end
     readZombies()
     return true

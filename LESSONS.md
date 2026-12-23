@@ -4828,3 +4828,32 @@ One subtraction, then two checks. A lot over the line: the full step. A little o
 **How the helpers were used.** Two helpers each worked in their own copy of the project, on parts that do not touch mine, and I checked and brought in their changes. Work can only be split like that when the pieces do not overlap.
 
 **Try it.** Press "Their lines right now" and read the line that starts "after a blow at one zombie".
+
+
+## 186. One name, one meaning (v0.2.41)
+
+**What we found.** In the flight code the same name was given a value twice:
+
+```lua
+Flee.FRESH_MS = 2000   -- a zombie known this recently is not checked again
+-- ... 150 lines later ...
+Flee.FRESH_MS = 500    -- how fresh the shared scan must be
+```
+
+Lua does not complain. The second line simply replaces the first, for the whole file. So the first meaning had been running on 500, not 2000, for a long time.
+
+**The trap.** It looked like a bug worth fixing: "put 2000 back and save sight checks". But everything built since was tested with 500 in force. One rule says a zombie is "in sight" if it was seen in the last 1.5 seconds. With 2000, a zombie standing in plain view would only be checked every third look, and would count as out of sight most of the time. Putting the "right" number back would have broken things that work.
+
+**What we did.** Gave each meaning its own name, both at 500, and wrote down why. Nothing changes in play.
+
+**The lesson.** When code that works turns out to be doing something other than its comment says, the behaviour is the truth and the comment is the bug. Check what depends on it before "fixing" it.
+
+**A test for an order.** The new check does not test a value so much as a relationship: this number must stay smaller than that one.
+
+```lua
+Fl.FRESH_MS < Fl.LOOK_NEAR_MS and Fl.LOOK_NEAR_MS + Fl.FRESH_MS <= Fl.SEEN_MS and Fl.SEEN_MS < Fl.LOST_MS
+```
+
+If someone later changes one of the four without the others, this fails and says why.
+
+**Try it.** Open the flight file, search for `FRESH_MS`, and read the comment above the first one.

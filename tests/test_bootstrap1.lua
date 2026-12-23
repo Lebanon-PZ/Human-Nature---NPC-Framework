@@ -20152,6 +20152,10 @@ local function section85()
     G.once, G.own = realOnce, realOwn
     HN.Walk.go = realGo
     H.expect(not HN.disabled["fight.walk"] and not HN.disabled["fight.onBlow"], "nothing failed along the way")
+    -- (v0.2.41) two numbers that shared one name: each has its own now, at the value that was in force
+    H.expect(Fl.FRESH_MS == 500 and Fl.SCAN_FRESH_MS == 500, "a zombie known within half a second is not checked again; the shared scan is re-read when older than half a second")
+    H.expect(Fl.FRESH_MS < Fl.LOOK_NEAR_MS and Fl.LOOK_NEAR_MS + Fl.FRESH_MS <= Fl.SEEN_MS and Fl.SEEN_MS < Fl.LOST_MS,
+        "and they keep their order: every look checks the zombies in view again, so one in plain view stays 'in sight' (1.5 s) from one look to the next, and is never 'lost' (3 s)")
     Fl.update, Fl.knows, F.react, F.bitten = realUpdate, realKnows, realReact, realBitten
     HN.removeAll()
 end
