@@ -23450,8 +23450,8 @@ local function section103()
     -- melee still what they hold until the gun is drawn
     H.expect(F.arm(body, rec) == nil or F.arm(body, rec).gun ~= true, "the gun is not in hand until it is drawn")
     local h = Gn.draw(body, rec, stt)
-    H.expect(h ~= nil and h.gun == true and h.kind == "handgun" and sb.vars.HNAim == "handgun" and sb.hand ~= nil and sb.hand:getFullType() == "Base.Pistol" and stt.aimFrom == 25,
-        "drawn: the pistol in hand, the handgun stance, and the aiming time starts")
+    H.expect(h ~= nil and h.gun == true and h.kind == "handgun" and sb.vars.HNHold == "handgun" and sb.vars.HNAim == "" and sb.hand ~= nil and sb.hand:getFullType() == "Base.Pistol" and stt.aimFrom == 25,
+        "drawn: the pistol in hand, held low (v0.2.82: not pointed with nobody to aim at), and the aiming time starts")
     H.expect(F.swing(body, rec, stt, makeZombie(13780.5, 13761.5, 0)) == false, "a gun in hand is not swung like a club")
     for i = #zombieList, 1, -1 do zombieList[i] = nil end
     -- the aiming time comes off with time, faster with skill
@@ -23632,7 +23632,7 @@ local function section103()
     local sg = instanceItem("Base.Shotgun"); sg:setCurrentAmmoCount(3); sg:setRoundChambered(true)
     C.put(r2, C.read(sg))
     local h2 = Gn.draw(b2, r2, st2)
-    H.expect(h2 ~= nil and h2.kind == "rifle" and s2.vars.HNAim == "rifle", "a shotgun: the rifle stance")
+    H.expect(h2 ~= nil and h2.kind == "rifle" and s2.vars.HNHold == "rifle" and s2.vars.HNAim == "", "a shotgun: the long gun's held-low stance")
     local z2 = makeZombie(13780.5, 13765.5, 0)
     st2.aimAt = HN.now() - 5000
     rolls = { 0, 99 }
@@ -24139,9 +24139,75 @@ local function section104()
     -- the stance with a gun up
     stt.stand = true
     stt.pose = nil
+    stt.pose, sb.vars.HNBack = "aim2h", "2h"
     F.pose(body, rec, stt)
-    H.expect(sb.vars.HNAim == "handgun", "standing their ground with the gun up: the handgun stance, not the bat's")
+    H.expect(sb.vars.HNAim == "handgun" and sb.vars.HNBack == "" and stt.pose == nil, "standing their ground with a gun: the stance is the gun's own (still up: one is in sight), and nothing of the bat's is left on")
     stt.stand = nil
+    -- (v0.2.82) the threat: one who warns you off with a gun in their pockets points it at you; leave, and it goes away
+    do
+        local D = HN.Defend
+        Gn.holster(body, rec, stt)
+        local zk = {}
+        for i = 1, #zombieList do zk[i] = zombieList[i] end
+        for i = #zombieList, 1, -1 do zombieList[i] = nil end
+        Fl.scan()
+        stt.warn = { who = "you", at = HN.now() }
+        H.clear()
+        D.gunThreat(body, rec, stt, true)
+        H.expect(Gn.out[rec.id] == true and sb.vars.HNAim == "handgun" and sb.vars.HNHold == "handgun" and H.logged(who .. " draws their M9 Pistol and points it at you"),
+            "warning you off with a gun in their pockets: out it comes, pointed at you")
+        stt.gunAt, stt.gunBusyAt = nil, nil
+        Gn.think(body, rec, stt, HN.now())
+        H.expect(Gn.out[rec.id] == true and sb.vars.HNAim == "handgun", "while the warning stands the gun stays up: its own thinking leaves it alone")
+        stt.warn = nil
+        D.gunThreat(body, rec, stt, false)
+        H.expect(Gn.out[rec.id] ~= true and sb.vars.HNAim == "" and sb.vars.HNHold == "" and F.held[rec.id].name == "Baseball Bat", "you left: it is lowered and put away")
+        stt.warn = { who = "you", at = HN.now() }
+        D.gunThreat(body, rec, stt, true)
+        stt.warn, stt.foe = nil, { who = "you", at = HN.now() }
+        D.gunThreat(body, rec, stt, false)
+        H.expect(Gn.out[rec.id] == true, "the warning ended in a fight: the gun stays in their hand")
+        stt.foe = nil
+        local e9 = Gn.has(rec)
+        local am9, ch9 = e9.am, e9.ch
+        Gn.holster(body, rec, stt)
+        local kept = {}
+        while true do
+            local x = C.best(rec, function(x) if x.t == "Base.9mmClip" or x.t == "Base.Bullets9mm" then return 1 end return nil end)
+            if x == nil then break end
+            C.drop(rec, x)
+            kept[#kept + 1] = x
+        end
+        e9.am, e9.ch = 0, nil
+        C.touch(rec)
+        D.gunThreat(body, rec, stt, true)
+        H.expect(Gn.out[rec.id] ~= true and sb.vars.HNAim ~= "handgun", "an empty gun and nothing to load it with: no threat with it")
+        e9.am, e9.ch = am9, ch9
+        for i = 1, #kept do C.put(rec, kept[i]) end
+        F.arm(body, rec)
+        for i = 1, #zk do zombieList[i] = zk[i] end
+        Fl.scan()
+        stt.gunAt = nil
+        Gn.think(body, rec, stt, HN.now())
+        H.expect(Gn.out[rec.id] == true, "(the gun is up again for what follows)")
+    end
+    -- (v0.2.82) up for someone to aim at, low for nobody, low while loading
+    local zKeep = {}
+    for i = 1, #zombieList do zKeep[i] = zombieList[i] end
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    Fl.scan()
+    stt.gunAt = HN.now()
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(Gn.out[rec.id] == true and sb.vars.HNAim == "" and sb.vars.HNHold == "handgun", "the gun out and nobody to aim at: held low")
+    for i = 1, #zKeep do zombieList[i] = zKeep[i] end
+    Fl.scan()
+    stt.fightRestAt = HN.now() + 5000
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(sb.vars.HNAim == "handgun" and sb.vars.HNHold == "handgun" and stt.swinging ~= true, "one after them in range and in sight: up it comes, before any shot")
+    stt.gun = { doing = "fill", untilAt = HN.now() + 5000 }
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(sb.vars.HNAim == "", "their hands busy loading: not pointed")
+    stt.gun, stt.fightRestAt = nil, nil
     -- winded with a gun up: no backing off to rest
     stt.breathLv, stt.prRest = 3, nil
     H.expect(P.rest(body, rec, stt, HN.now(), 4) == nil and stt.prRest == nil, "winded with a gun up: no backing off to get their breath (a shot costs none)")

@@ -6114,3 +6114,32 @@ Nothing that reasons about the fight had to change. Only the picture lags, and w
 **What went wrong.** The Swap test failed in our checks on the way back: it looked at the hands a tenth of a second after starting, and in the check world that tick came late, after the hands had already let go. The code was right; the test was looking too late. It now looks the instant the move starts.
 
 **Try it.** Guns page: "Swap test". Watch the bat go to the back and the pistol come from the hip, then the other way round.
+
+## 226. Two switches are better than one overloaded switch (v0.2.82)
+
+**What we built.** A survivor with a gun out now holds it low, and only points it when there is someone to shoot at or to threaten.
+
+**What was wrong.** There was one switch, `HNAim`. Drawing the gun turned it on. So "the gun is out" and "the gun is pointed" were the same thing, and a survivor with nobody near stood pointing at nothing.
+
+**The fix: one switch for each fact.**
+
+```lua
+Body.setHold(body, h.kind)   -- a gun is out
+Body.setAim(body, up and h.kind or nil)   -- and it is pointed, or not
+```
+
+Two animation rules listen. The "held low" rule plays whenever `HNHold` is set. The "aiming" rule plays when `HNAim` is set, and it has the higher priority, so it wins when both are true. Priority is how the game picks between rules that all match: the highest number plays.
+
+**`up and h.kind or nil`.** Lua's short way to say "if up then h.kind else nil". It reads left to right: `up and h.kind` gives `h.kind` when `up` is true, and `false` otherwise; `or nil` then turns that `false` into `nil`.
+
+**One owner for one thing.** Two parts of the mod were both setting the aim: the fight code (for bats and guns alike) and the gun code. Two writers of one switch fight each other. The fight code now steps aside when the weapon is a gun and says so in a comment. Lesson 222 was the same trap from the other side: there, the game was the second writer.
+
+**A hook for the threat.** The warning code (who is hostile, when they warn you) knows nothing about guns, and should not. It only has an empty slot:
+
+```lua
+Defend.gunThreat = nil  -- fn(body, rec, st, on)
+```
+
+The gun code fills the slot. When a warning starts, the warning code calls whatever is in it. That keeps "should I warn?" and "what does a warning with a gun look like?" in separate files.
+
+**Try it.** Hand a survivor a pistol, make zombies far enough off that none is after them, and watch: gun low. Bring one close: up it comes.

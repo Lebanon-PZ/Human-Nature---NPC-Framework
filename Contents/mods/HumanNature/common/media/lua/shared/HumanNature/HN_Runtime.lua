@@ -7797,18 +7797,19 @@ function RT.gunTest(player)
             no("drawn, the gun is not in their hand")
         else
             if h.kind ~= "handgun" then no("the pistol was taken for a " .. tostring(h.kind)) end
-            if body:getVariableString(Body.AIM_VAR) ~= "handgun" then no("the handgun stance was not set") end
+            if body:getVariableString(Body.HOLD_VAR) ~= "handgun" then no("the handgun's held-low stance was not set") end
+            if body:getVariableString(Body.AIM_VAR) == "handgun" then no("just drawn, with nobody to aim at, it is pointed") end
             local can, why = Gun.canFire(h.item)
             if not can then no("loaded and chambered, it cannot fire (" .. tostring(why) .. ")") end
         end
         local back = Gun.holster(body, rec, st)
         if back ~= nil and back.gun then no("put away, the gun is still in their hand") end
-        if body:getVariableString(Body.AIM_VAR) == "handgun" then no("put away, the stance is still on") end
+        if body:getVariableString(Body.HOLD_VAR) == "handgun" or body:getVariableString(Body.AIM_VAR) == "handgun" then no("put away, the stance is still on") end
     end)
     if not ok then no("the test itself failed (" .. tostring(err) .. ")") end
     if #bad == 0 then
         RT.say(player, "GUN TEST PASS: " .. name .. " carries a pistol (" .. tostring(e.am) .. " in it, one chambered, magazine in), " .. Carry.count(rec, RT.GUN_ROUND) ..
-            " loose rounds and a spare magazine; made again from what is saved it is the same; drawn it is in hand with the handgun stance, and put away again. They keep it")
+            " loose rounds and a spare magazine; made again from what is saved it is the same; drawn it is in hand, held low, and put away again. They keep it")
     else
         RT.say(player, "GUN TEST FAIL: " .. table.concat(bad, "; "))
     end

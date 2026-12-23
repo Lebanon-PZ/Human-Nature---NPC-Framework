@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.82, HN_Gun.lua "The stance"): standing with a gun out and nobody to aim at: a handgun held low at the side, the player's own
+     stance for it (Bob_IdleHandgun; the game's AnimSets/player/idle).
+     Plays, looped, while the body has HumanNature set and HNHold is "handgun" (standing state). Condition priority 22: above our
+     idle rule (20), under the aiming stance (25: HNAim, set when there is someone to aim at) and the firing, reloading and
+     weapon-change rules (30). -->
+<animNode>
+	<m_Name>HN_HumanHoldHandgun</m_Name>
+	<m_AnimName>Bob_IdleHandgun</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_ConditionPriority>22</m_ConditionPriority>
+	<m_Conditions x_name="e5f9f656-87b1-4a01-a8c2-5c19940e820f">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="8d14a0f9-a994-4052-99c4-c4f648592f2e">
+		<m_Name>HNHold</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>handgun</m_Value>
+	</m_Conditions>
+</animNode>

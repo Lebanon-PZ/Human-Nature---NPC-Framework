@@ -71,6 +71,7 @@ Body.BACK_VAR = "HNBack"     -- "1h" / "2h" = walking backwards with the weapon 
 Body.BACK_PLAYED_VAR = "HNBackPlayed" -- set by those rules half way through, so a test can tell the move played
 Body.AIM_VAR = "HNAim"       -- "1h" / "2h" = standing with the weapon up (HN_HumanAim1H.xml, ...2H.xml); "" = not
 Body.AIM_PLAYED_VAR = "HNAimPlayed"
+Body.HOLD_VAR = "HNHold"     -- (v0.2.82) "handgun" / "rifle" = a gun is out, held low unless HNAim says up (HN_HumanHoldHandgun.xml, ...Rifle.xml); "" = no gun out
 -- (v0.2.31, Joe: "npcs also turn slowly") How fast a body turns. The game gives every
 -- character 1 at a walk (a zombie body too), and 2 to a player who is walked along a
 -- route at a run and to anyone turning to get round something in their way
@@ -129,6 +130,10 @@ function Body.hold(body, on) body:setIsAiming(on) end
 -- (v0.2.15) Standing with the weapon up: kind = "1h" or "2h", or nil to stop.
 function Body.setAim(body, kind)
     body:setVariable(Body.AIM_VAR, kind or "")
+end
+-- (v0.2.82) A gun is out ("handgun" or "rifle"), or not (nil). 1 engine call.
+function Body.setHold(body, kind)
+    body:setVariable(Body.HOLD_VAR, kind or "")
 end
 
 -- Creeping (v0.1.52): the quiet walk a survivor uses to get away from a sound or past

@@ -1,4 +1,4 @@
-# Human Nature (v0.2.81)
+# Human Nature (v0.2.82)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -169,7 +169,9 @@ A reload that looks like one (v0.2.80): a survivor reloading no longer reaches i
 
 Changing weapons is shown (v0.2.81): when a survivor goes from the quiet weapon to the gun or back, the one in hand is put away and the other taken out, each with the move the game shows for a player: to and from the back, a holster or the belt, by where that weapon is carried. It takes about a second, and they cannot strike or shoot meanwhile. Someone walking or getting away still changes at once. New test: "Swap test" on the Guns page.
 
-Loaded line: `[HumanNature] loaded v0.2.81`.
+A gun is only pointed when it means something (v0.2.82): a survivor with a gun out holds it low, and brings it up only when there is someone to shoot at, or to threaten. One who warns you off and carries a loaded gun draws it and points it at you for as long as the warning stands; leave, and it is lowered and put away.
+
+Loaded line: `[HumanNature] loaded v0.2.82`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

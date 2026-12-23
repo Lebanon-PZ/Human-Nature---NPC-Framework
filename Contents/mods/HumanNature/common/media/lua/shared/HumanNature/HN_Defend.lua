@@ -172,6 +172,7 @@ Defend.GUN_WD = 3       -- a gun with rounds for it counts as a weapon of this t
 Defend.gunArms = nil    -- fn(rec) -> that number when they carry a gun with rounds for it, else nil
 Defend.gunHook = nil    -- fn(body, rec, st, player, f, d2, now) -> true: this look of the fight was the gun's
 Defend.gunEnd = nil     -- fn(body, rec, st): the fight is over, the gun goes away
+Defend.gunThreat = nil  -- (v0.2.82) fn(body, rec, st, on): a warning starts (the gun comes out and is pointed at you) or ends with no fight (it goes away)
 
 local function clamp(v, lo, hi)
     if v < lo then return lo end
@@ -388,6 +389,7 @@ function Defend.witness(body, rec, st, player, now, harm, killed)
         st.warn = { who = who, at = now, guard = true }
         if body ~= nil then
             HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+            if Defend.gunThreat ~= nil then HN.tryOnce("defend.gunThreat", Defend.gunThreat, body, rec, st, true) end
             local text = Store.fullName(rec) .. " steps in. Leave them alone."
             if HaloTextHelper ~= nil then HN.tryOnce("defend.warnText", function() HaloTextHelper.addText(player, text) end) end
         end
@@ -423,6 +425,7 @@ local function guarding(body, rec, st, player, who, px, py, now)
         st.warn = nil
         local g = rec.gr ~= nil and rec.gr[who] or nil
         if g ~= nil then g.shy = true end
+        if Defend.gunThreat ~= nil then HN.tryOnce("defend.gunThreat", Defend.gunThreat, body, rec, st, false) end
         HN.log(Store.fullName(rec) .. " stands easy: " .. (gone and "you left" or "you struck nobody else"))
         return true
     end
@@ -683,6 +686,7 @@ function Defend.hostility(body, rec, st, player, who, px, py, now)
         if not st.seesPlayer or d2 == nil or d2 > Defend.HOSTILE_R * Defend.HOSTILE_R then
             st.warn = nil
             rec.hosAt = Grudge.now()
+            if Defend.gunThreat ~= nil then HN.tryOnce("defend.gunThreat", Defend.gunThreat, body, rec, st, false) end
             HN.log(Store.fullName(rec) .. " lets you go: you left when warned")
             return true
         end
@@ -707,6 +711,7 @@ function Defend.hostility(body, rec, st, player, who, px, py, now)
     if not Grey.over(rec, st, "defend.hostile", score, Defend.GREY, now) then return false end
     st.warn = { who = who, at = now }
     HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+    if Defend.gunThreat ~= nil then HN.tryOnce("defend.gunThreat", Defend.gunThreat, body, rec, st, true) end
     local text = Store.fullName(rec) .. " squares up to you. Back off."
     if HaloTextHelper ~= nil then HN.tryOnce("defend.warnText", function() HaloTextHelper.addText(player, text) end) end
     HN.log(Store.fullName(rec) .. " warns you off: hostile by nature, and " .. Defend.reason(parts, true) .. " (" .. HN.round(score) .. ")")

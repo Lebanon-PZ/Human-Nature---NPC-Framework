@@ -1839,7 +1839,15 @@ function Fight.pose(body, rec, st)
         if h ~= nil then
             kind = Fight.stance(h)
             want = st.backing ~= nil and "back" or "aim"
-            if h.gun and want == "aim" then kind = h.kind end -- (v0.2.71) a gun up: its own stance
+            if h.gun and want == "aim" then
+                -- (v0.2.82) a gun's stance is HN_Gun's to set (low, or up when there is
+                -- someone to aim at): nothing of ours is switched on or off for it
+                if st.pose ~= nil then
+                    if body:getCurrentSquare() ~= nil then Body.setBack(body, nil) end
+                    st.pose, st.poseBody = nil, nil
+                end
+                return
+            end
         end
     end
     local key = want and (want .. kind) or nil

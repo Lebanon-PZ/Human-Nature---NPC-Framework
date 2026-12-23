@@ -217,8 +217,21 @@ function Gun.draw(body, rec, st)
         return nil
     end
     st.aimAt, st.aimFrom = HN.now(), h.item:getAimingTime()
-    HN.tryOnce("gun.aimPose", Body.setAim, body, h.kind)
+    -- (v0.2.82) out, and held low: it comes up when there is someone to aim at (Gun.stance)
+    HN.tryOnce("gun.holdPose", Body.setHold, body, h.kind)
+    HN.tryOnce("gun.aimPose", Body.setAim, body, nil)
     return h
+end
+-- The stance (v0.2.82; Joe, 2026-12-24: "and stance animations for guns"). Until now a
+-- gun that was out was always pointed, target or no target. A player holds a gun low
+-- and brings it up to aim, and the game has a stance for each, for a handgun and for a
+-- long gun. So: out and nobody to aim at, held low (HNHold); someone to aim at (one
+-- after them in range and in sight, or you, for one who has turned on you and sees
+-- you), up (HNAim); a shot brings it up too.
+-- Call rate: one engine call a look (four a second) for someone whose gun is out.
+function Gun.stance(body, h, up)
+    if body:getCurrentSquare() == nil then return end
+    Body.setAim(body, up and h.kind or nil)
 end
 function Gun.holster(body, rec, st)
     local h = Fight.held[rec.id]
@@ -226,6 +239,7 @@ function Gun.holster(body, rec, st)
     Gun.out[rec.id] = nil
     st.aimAt, st.aimFrom, st.gun = nil, nil, nil
     HN.tryOnce("gun.aimPose", Body.setAim, body, nil)
+    HN.tryOnce("gun.holdPose", Body.setHold, body, nil)
     HN.tryOnce("gun.doPose", function() body:setVariable("HNGunDo", "") end)
     Fight.forgetHeld(rec.id)
     return Fight.arm(body, rec)
@@ -592,6 +606,7 @@ function Gun.fire(body, rec, st, target)
         local aim, str = Skills.level(rec, "Aiming") or 0, Skills.level(rec, "Strength") or 5
         rest = math.max(0, h.item:getRecoilDelay() * (1 - aim / 40) * (1 - (str * 2 - 10) / 40)) * Gun.UNIT_MS
     end)
+    HN.tryOnce("gun.stance", Gun.stance, body, h, true) -- (v0.2.82: a shot is fired with the gun up)
     local started, why2 = Fight.startMove(body, rec, st, { target = target, shot = true, w = h, onVar = var, hitVar = Fight.SWING_HIT_VAR,
         hitMs = Gun.FIRE_HIT_MS, endMs = Gun.FIRE_END_MS, restMs = rest })
     if not started then return false, why2 end
@@ -1326,6 +1341,7 @@ function Gun.think(body, rec, st, now)
         return
     end
     if st.foe ~= nil then return end -- (a fight with a person is HN_Defend's: Gun.atPerson)
+    if st.warn ~= nil then return end -- (v0.2.82: warning someone off, gun pointed or not: HN_Defend's, Defend.gunThreat)
     if st.away ~= nil then
         if up then Gun.holster(body, rec, st) end -- (getting away from a person: both hands free)
         return
@@ -1368,13 +1384,19 @@ function Gun.think(body, rec, st, now)
     end
     if not up then return end
     local h = Fight.held[rec.id]
-    if h == nil or not h.gun or st.gun ~= nil or st.swinging then return end
+    if h == nil or not h.gun then return end
+    -- (v0.2.82) the one to shoot at, if any; and the stance: up for one, low for none
+    -- (and low while their hands are busy loading)
+    local z, d2 = nil, nil
+    if st.gun == nil then z, d2 = Gun.target(body, rec, st, now, h) end
+    HN.tryOnce("gun.stance", Gun.stance, body, h, z ~= nil)
+    if st.gun ~= nil or st.swinging then return end
     if rec.goalX ~= nil then
         -- (no shot from the walk. v0.2.79: someone walking somewhere stops to shoot when
         -- there is one to shoot at; someone getting away, making room or heading for
         -- shelter does not)
         if st.fleeing or st.gapping or st.shelter ~= nil or st.prRest ~= nil or not Gun.canFire(h.item) then return end
-        if Gun.target(body, rec, st, now, h) == nil then return end
+        if z == nil then return end
         stop(body, rec)
         HN.log(Store.fullName(rec) .. " stops to shoot")
         return
@@ -1388,7 +1410,6 @@ function Gun.think(body, rec, st, now)
         return
     end
     if st.fightRestAt ~= nil and now < st.fightRestAt then return end
-    local z, d2 = Gun.target(body, rec, st, now, h)
     if z == nil then return end
     -- wait for the aim, unless it is close
     if d2 > Gun.HURRY_R * Gun.HURRY_R then
@@ -1428,6 +1449,8 @@ function Gun.atPerson(body, rec, st, player, f, d2, now)
         f.armed = true
         HN.log(Store.fullName(rec) .. " draws their " .. tostring(h.name) .. " on you")
     end
+    -- (v0.2.82) the stance: up while they see you, low while they do not or are loading
+    HN.tryOnce("gun.stance", Gun.stance, body, h, st.seesPlayer == true and st.gun == nil)
     if d2 < Defend.CROWD * Defend.CROWD then return false end -- (right on top of them: a shove, HN_Defend's)
     if st.gun ~= nil then -- (reloading or racking: where they stand)
         stop(body, rec)
@@ -1480,6 +1503,32 @@ Defend.gunArms = function(rec)
 end
 Defend.gunEnd = function(body, rec, st)
     if Gun.out[rec.id] then Gun.holster(body, rec, st) end
+end
+-- (v0.2.82) The threat. Joe, 2026-12-24: "players should only see an npc aim when they
+-- are about to use or threatening to use the weapon". One who warns you off (hostile by
+-- nature, or stepping in for someone you struck) and carries a gun with rounds for it
+-- brings it out and points it at you for as long as the warning stands: that is the
+-- threat. Leave, and it is lowered and put away. Stay, and the fight that follows
+-- finds it already in their hand.
+Defend.gunThreat = function(body, rec, st, on)
+    if not on then
+        if Gun.out[rec.id] and st.foe == nil then
+            local h = Fight.held[rec.id]
+            Gun.holster(body, rec, st)
+            Fight.showSwap(body, rec, st, h)
+        end
+        return
+    end
+    if Defend.gunArms(rec) == nil then return end
+    local old = Fight.held[rec.id]
+    local h = old
+    if not (Gun.out[rec.id] and old ~= nil and old.gun) then
+        h = Gun.draw(body, rec, st)
+        if h == nil or not h.gun then return end
+        Fight.showSwap(body, rec, st, old, function() if Gun.out[rec.id] then st.aimAt = HN.now() end end)
+        HN.log(Store.fullName(rec) .. " draws their " .. tostring(h.name) .. " and points it at you")
+    end
+    Gun.stance(body, h, true)
 end
 
 ---------------------------------------------------------------------------

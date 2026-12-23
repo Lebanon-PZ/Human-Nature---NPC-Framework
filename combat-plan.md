@@ -912,6 +912,14 @@ Not judged yet (Joe's eyes): how it looks when they stop walking to shoot; wheth
 - New one-press Swap test (Guns page). Harness only so far: the game was in Joe's hands when this was built.
 - For Joe's eyes: whether a second with no blow is too long when a zombie is close; whether the clips look right on a body.
 
+**v0.2.82, Dec 24: a gun is pointed only when it means something** (Joe: "and stance animations for guns"; "players should only see an npc aim when they are about to use or threatening to use the weapon").
+- Until now a gun that was out was always pointed. Now: out and nobody to aim at, held low (`HNHold`, the game's own low stance for a handgun and for a long gun, two rule files); someone to aim at, up (`HNAim`, as before); a shot brings it up; loading, low. HN_Fight leaves a gun's stance to HN_Gun.
+- The threat: one who warns you off (hostile by nature, or stepping in for someone you struck) and carries a gun with rounds draws it and points it at you while the warning stands (`Defend.gunThreat`). Leave: lowered and put away. Stay: the fight finds it in their hand.
+- Not built: walking, running and sprinting with a gun still use the ordinary walk. The game has clips for each (and limping ones for a long gun); they sit in blended rule files, which need the game to check, so that is the next build once the game is free.
+- Harness only so far (the game was in Joe's hands).
+
+**Next, asked for and not built: a survivor reads a weapon pointed at them** (Joe, 2026-12-24: "an npc should also see a weapon being pointed at them as a threat or warning. a melee when close enough"). The mirror of v0.2.82. To build: knowing they are aimed at (you are aiming, they are inside your aim and your reach, and they can see you: knowledge from sight); then what they do, by their nature, as when struck but with no harm done: get away, or warn you back (with their own gun up if they have one) and come at you if you keep it on them.
+
 **Planned, not built: saying things without words** (Joe, 2026-12-24: "i do plan to have custom npc animations for them to communicate without words. like a wave, a back off, a throat slit, a surrender, etc. like an emote wheel. player will have them too"). Belongs with Interaction. What it needs, when its turn comes: the list of signs and what each means to someone who sees it (by nature and by what they know of the signer); a way for the player to pick one (a wheel); survivors choosing to sign instead of acting (the hostile warning of stage 9 is the first user: "back off" before coming at you); and the clips. The game has a set of emote clips for players (its own emote wheel) to look at first, as with the reload.
 
 ## Stages
