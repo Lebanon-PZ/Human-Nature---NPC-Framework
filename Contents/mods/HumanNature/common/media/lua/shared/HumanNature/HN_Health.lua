@@ -120,6 +120,16 @@
 --  Putting one on is HN_Treat.lua. Call rate: nothing of its own; it rides the same
 --  once-a-game-minute step as the wounds.
 --
+-- (v0.2.91, living-plan.md L2) Hunger and thirst, by the game's rule (BodyDamage.Update,
+-- ReduceGeneralHealth): only the last level of each takes health, 0.0165 / 50 a unit
+-- Starving and 0.0165 / 10 a unit Dying of Thirst, off overall health, spread over the 17
+-- parts as bleeding is. Nothing heals back meanwhile (above). With one-hour days that is
+-- 42 game hours of starving, or 8.4 of dying of thirst, from full health to none, and at
+-- none they die like anyone (Joe's call 1 of living-plan.md). A line in the console as
+-- their health goes under 75, 50 and 25. Eating or drinking stops it at once.
+-- Call rate: nothing of its own: the same once-a-game-minute step, now also for someone
+-- unhurt who is at the last level.
+--
 -- Where it lives: on the survivor's saved record (rec.hp), not on the body, which is
 -- thrown away when you leave and doesn't exist far away. Only hurt parts are written
 -- down: rec.hp[i] = { h = part health (nil = 100), sc = scratch, dw = deep wound, ... },
@@ -202,6 +212,9 @@ Health.DEEP_OPEN = 3      -- an unbandaged deep wound's time never goes under th
 Health.BANDAGE_FOR = { "bl", "dw", "bi", "bt", "cu", "bu", "sc" }
 Health.REGEN = { 0.002, 0.0013, 0.0008, 0 } -- by the worst of hunger and thirst: under 2, 2, 3, 4
 Health.REGEN_ASLEEP = 0.02
+Health.STARVE = 0.0165 / 50 -- (v0.2.91) overall health a unit takes at the last level of hunger ...
+Health.PARCH = 0.0165 / 10  -- ... and of thirst
+Health.WARN = { 75, 50, 25 } -- a console line as their health goes under each of these
 Health.STEP_MIN = 1       -- game minutes a step
 Health.MAX_STEPS = 600    -- a longer gap is done in this many bigger steps
 
@@ -427,11 +440,13 @@ local function scaler(i)
     return Health.SCALER
 end
 
--- One step of u units (see the header).
-local function step(rec, u)
+-- One step of u units (see the header). drain (v0.2.91): overall health hunger and
+-- thirst take in it.
+local function step(rec, u, drain)
     local hp = rec.hp
     local regen = Health.regenRate(rec) * u
-    local hurt, bleedLoss = 0, 0
+    if drain > 0 then regen = 0 end
+    local hurt, bleedLoss = 0, drain
     for i = 1, Health.N do
         local p = hp[i]
         if p ~= nil then
@@ -545,9 +560,17 @@ function Health.unbandage(rec, i)
 end
 
 -- (v0.1.132) What killed them, in words that follow "dies".
-function Health.causeOfDeath(rec)
+function Health.causeOfDeath(rec, now)
     if rec.inf ~= nil and Health.sick(rec) >= 1 then return "of the zombie infection" end
     local hp = rec.hp or EMPTY
+    -- (v0.2.91) an open wound still bleeding; else what they went without; else as before
+    for i = 1, Health.N do
+        local p = hp[i]
+        if p ~= nil and p.bl ~= nil and p.ba == nil then return "of blood loss" end
+    end
+    now = now or Health.now()
+    if Needs.over(rec, "thirst", now) > 0 then return "of thirst" end
+    if Needs.over(rec, "hunger", now) > 0 then return "of hunger" end
     for i = 1, Health.N do
         local p = hp[i]
         if p ~= nil and p.bl ~= nil then return "of blood loss" end
@@ -556,38 +579,73 @@ function Health.causeOfDeath(rec)
 end
 Health.onZero = nil -- fn(rec, cause): set by HN_Runtime (the body falls, the record goes)
 
+-- (v0.2.91) The console says it before it happens: once each time their health goes under
+-- one of Health.WARN while hunger or thirst is taking it.
+local warned = {} -- record id -> the lowest line said (this session)
+local function warn(rec, what)
+    local v = Health.overall(rec)
+    for i = #Health.WARN, 1, -1 do
+        local line = Health.WARN[i]
+        if v < line then
+            if warned[rec.id] == nil or line < warned[rec.id] then
+                warned[rec.id] = line
+                HN.log(Store.fullName(rec) .. " is dying of " .. what .. ": health " .. HN.round(v) .. " of 100")
+            end
+            return
+        end
+    end
+end
+
 -- (v0.1.131) Move their health on to game minute now (see the header).
 function Health.advance(rec, now)
-    if rec.hp == nil then
+    now = now or Health.now()
+    local dry, starved = Needs.over(rec, "thirst", now), Needs.over(rec, "hunger", now) -- (v0.2.91)
+    local short = dry > 0 or starved > 0
+    if not short then warned[rec.id or ""] = nil end
+    if rec.hp == nil and not short then
         rec.hpAt = nil
         if rec.inf ~= nil then Health.checkDeath(rec) end -- (v0.2.8: infected, no wound left)
         return
     end
-    now = now or Health.now()
     local last = rec.hpAt
     rec.hpAt = now
+    -- (v0.2.91) unhurt until now: it starts from when the last level did, a minute ago at most
+    if last == nil and rec.hp == nil then last = now - math.min(Health.STEP_MIN, math.max(dry, starved)) end
     if last == nil or now <= last then return end
     local minutes = now - last
     local steps = math.ceil(minutes / Health.STEP_MIN)
     if steps > Health.MAX_STEPS then steps = Health.MAX_STEPS end
-    local u = minutes * Health.units() / steps
-    for _ = 1, steps do
-        if rec.hp == nil then break end
-        step(rec, u)
+    local units = Health.units()
+    local each = minutes / steps
+    local u = each * units
+    if short then rec.hp = rec.hp or {} end
+    for k = 1, steps do
+        if rec.hp == nil and not short then break end
+        local drain = 0
+        if short then
+            -- how much of this step they were at the last level: it runs up to now
+            local left = (steps - k) * each -- (minutes from this step's end to now)
+            rec.hp = rec.hp or {}
+            drain = (math.max(0, math.min(each, dry - left)) * Health.PARCH + math.max(0, math.min(each, starved - left)) * Health.STARVE) * units
+        end
+        step(rec, u, drain)
     end
     if rec.hp == nil then
         rec.hpAt = nil
         if rec.inf ~= nil then Health.checkDeath(rec) end
         return
     end
-    Health.checkDeath(rec)
+    if not Health.checkDeath(rec, now) and short and not Health.quiet then
+        warn(rec, dry > 0 and "thirst" or "hunger")
+    end
 end
+Health.quiet = nil -- a test works on scratch people: no console lines
 
 -- (v0.1.132) at 0 they die, as a player does
-function Health.checkDeath(rec)
+function Health.checkDeath(rec, now)
     if not rec.dead and (rec.hp ~= nil or rec.inf ~= nil) and Health.overall(rec) <= 0 then
         rec.dead = true
-        if Health.onZero ~= nil then HN.tryOnce("health.onZero", Health.onZero, rec, Health.causeOfDeath(rec)) end
+        if Health.onZero ~= nil then HN.tryOnce("health.onZero", Health.onZero, rec, Health.causeOfDeath(rec, now)) end
         return true
     end
     return false
@@ -805,15 +863,18 @@ Health.BASE = 0.8
 local function injured(p)
     return p ~= nil and (p.sc ~= nil or p.cu ~= nil or p.dw ~= nil or p.bi ~= nil or p.bu ~= nil or p.fr ~= nil or p.bl ~= nil or p.gl ~= nil or p.bt ~= nil)
 end
-function Health.walkPace(rec)
+-- lift (v0.2.91): what a fright adds for some people (Panic.rush). It makes up for hurts;
+-- it takes nobody past a full walk, which is as fast as our walk goes.
+function Health.walkPace(rec, lift)
     local hp = rec.hp
     if hp == nil then return 1 end
-    local v = Health.BASE
+    local v = Health.BASE + (lift or 0)
     for k = 1, #Health.TORSO do
         if injured(hp[Health.TORSO[k]]) then v = v - 0.1 end
     end
     v = v / Health.BASE
     if v < 0 then v = 0 end
+    if v > 1 then v = 1 end
     return v
 end
 function Health.runPace(rec)

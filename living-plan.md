@@ -1,6 +1,6 @@
 # Living: needs, health and survival as one module
 
-Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Section 4 says which stages are built (L1, v0.2.90).
+Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Section 4 says which stages are built (L1, v0.2.90; L2, v0.2.91).
 
 Joe, 2026-12-24, on the three standing plans: "those feel connected". They are one thing seen from three sides:
 
@@ -113,7 +113,7 @@ The order puts the cheap, pure-logic stages first, then the ones that give survi
 | Athletic, Asthmatic, Brave, Cowardly, Desensitized, Agoraphobic, Claustrophobic, Conspicuous, Inconspicuous, Deaf, Hard of Hearing, Keen Hearing, Graceful, Clumsy, Night Vision, Night Owl, Insomniac, Needs Less Sleep, Needs More Sleep, Hearty Appetite, Light Eater, High Thirst, Low Thirst, Thick Skinned, Thin Skinned, Fast Healer, Slow Healer, Resilient, Prone to Illness, Organized, Disorganized, Fast Learner, Slow Learner, Pacifist, Crafty | Counted already. Resilient and Prone to Illness also bear on colds: L7. Clumsy and Graceful also on falling after a fence: with other floors |
 | Fit, Out of Shape, Unfit, Strong, Stout, Feeble, Weak | Count through the Fitness and Strength levels they follow. Strong and Weak also change how far a blow pushes (x1.4, x0.6): inside the game's own hit, not reachable for a body |
 | Artisan, Baseball Player, Blacksmith, Brawler, Cook, First Aid, Fishing, Gardener, Gymnast, Handy, Herbalist, Hiker, Hunter, Jogger, Mason, Mechanics, Nutritionist, Tailor, Target Shooter, Tinkerer, Whittler, Former Scout, Wilderness Knowledge | Their skill boosts count from birth. What else they do (recipes, fires, climbing, building speed) waits for making things |
-| Adrenaline Junkie | L2: faster when badly frightened (from panic level 3, + (level + 1) / 20 of the pace). L2 is where paces are touched |
+| Adrenaline Junkie | **Wired in L2**: badly frightened, a hurt walk is made up for, to a full walk at most |
 | Iron Gut, Weak Stomach | L7: food poisoning and bad water |
 | Smoker | L7 for the cough; the rest with mood |
 | Short Sighted | With gear. A player who picks it starts with glasses on, which cancel it, so a survivor is taken to have theirs. It matters once glasses can be lost |
@@ -127,7 +127,16 @@ The order puts the cheap, pure-logic stages first, then the ones that give survi
 
 ### L2. The extremes
 
-- **Read ahead (2026-12-23, `BodyDamage.Update`, `ReduceGeneralHealth`)**: health goes only at the very last level (4) of each. Dying of Thirst takes 0.0165 / 10 a unit, Starving 0.0165 / 50, both off overall health one for one. With one-hour days (120 units a game minute) that is all of it in about 8 game hours of thirst, or about 42 of hunger, counted from when the last level starts. Units follow the day length (`Health.units`), so longer days kill in fewer game hours. The limits on running and carrying are still to be read.
+**Built, v0.2.91.** What was read from the game (42.23), and what we do with it.
+
+- **Health** (`BodyDamage.Update`, `ReduceGeneralHealth`): only the last level of each takes any. Dying of Thirst 0.0165 / 10 a unit, Starving 0.0165 / 50, off overall health, spread over the 17 parts, and nothing heals meanwhile. With one-hour days: 8.4 game hours from full health to none for thirst, 42.1 for hunger, counted from when the last level starts. Units follow the day length (`Health.units`), so longer days kill in fewer game hours, as they do for a player. In `HN_Health.lua`, worked out from time gone by (`Needs.over`), near or far.
+- **Dying of it**: yes, by that rule. This is the suggested answer to Joe's call 1, built when he said to go ahead with this stage. His to change: `Health.PARCH` and `Health.STARVE` set to 0 turn it off. The console says so as health goes under 75, 50 and 25.
+- **Running**: the plan guessed that a starving person cannot sprint. The game has no such rule (`IsoGameCharacter.canSprint` asks only breath and what is in the hands), so a survivor has none either. What hunger and thirst do take before the last level is carrying and healing, and both were built already.
+- **Tiredness**: it narrows the view (72 degrees of it at the most tired, 36 more right at the top; `LightingJNI.calculateVisionCone`) and brings in what is felt close by, by up to a tile (`getDetectionRange`). Both now count for survivors, all day long, a little at a time. Weaker blows, worse aim and slower breath were built already.
+- **Dead tired** (Ridiculously Tired): a bed they know comes first, then the building they are in; failing both they lie down where they stand, once it is calm, at the game's pace for a floor. They get up once they are under the Drowsy line, and look for a bed from there. Ours, not the game's: a player chooses for themselves.
+- **Adrenaline Junkie**: a fright makes up for hurts that slow the walk, up to a full walk. An unhurt survivor already walks at the top of what our walk can show, so there is nothing to add for them.
+- Tests: "Starve test" and "Dead tired test" on the Needs page.
+
 - Read from the jar what hunger and thirst do to a player at each moodle level: the limits on running and sprinting, carrying, healing, and the health lost when Starving or Dying of Thirst (and how fast). Tiredness too: what Ridiculously Tired does.
 - **Sprinting and running**: `Flee.maxPace` is the one hook (today it asks only their breath). Add the game's limits there.
 - **Health**: starving and dying of thirst take health by the game's rule, worked out from time gone by like every other wound cost. `HN_Health.lua` already slows healing when hungry or thirsty.
@@ -249,7 +258,7 @@ None of these is settled. Each has a suggestion; they are his.
 
 | # | Call | Suggestion |
 | --- | --- | --- |
-| 1 | Can a survivor die of hunger or thirst now that health exists (L2)? | Yes, by the game's own rule and speed, with the console saying so well before |
+| 1 | Can a survivor die of hunger or thirst now that health exists (L2)? | Yes, by the game's own rule and speed, with the console saying so well before. **Built this way in v0.2.91 when he said to go ahead with L2; still his to change** |
 | 2 | The order of the stages | As listed: L1 and L2 first because they are small and need little watching |
 | 3 | How much a survivor carries and keeps (L3, L4) | No number: weighed against weight, distance and danger; a cautious person keeps more |
 | 4 | Will they take from your things? | Never from rooms a player built, as today, until groups exist |

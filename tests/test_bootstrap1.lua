@@ -25418,6 +25418,239 @@ local function section114()
 end
 
 ---------------------------------------------------------------------------
+-- 115. Living, stage 2 (v0.2.91): what the last level of hunger and thirst takes, dying
+-- of it, the warnings, what stops it; tiredness narrowing their view; the adrenaline
+-- junkie; dead tired, they sleep where they are; the two one-press tests.
+---------------------------------------------------------------------------
+local function section115()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    placePlayer(9700.5, 9700.5)
+    minutesPerDay = 60
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, Hl, N, G, F, Se, Pn, C = HN.RT, HN.Health, HN.Needs, HN.Goals, HN.Flee, HN.Sense, HN.Panic, HN.Carry
+    C.look = function() return nil end
+    local function near(a, b, tol) return a ~= nil and math.abs(a - b) <= (tol or 0.001) end
+    local base = N.now()
+    local nn = 0
+    local function who(nd, tr)
+        nn = nn + 1
+        nd.at, nd.h, nd.t, nd.f = nd.at or base, nd.h or 0, nd.t or 0, nd.f or 0
+        return { id = "ex" .. nn, first = "Ex", last = "Treme" .. nn, tr = tr or {}, nd = nd }
+    end
+    local dead = {}
+    local realZero = Hl.onZero
+    Hl.onZero = function(r, why) dead[r.id] = why end
+
+    -- how long the last level has gone on
+    local dryLine, hungryLine = HN.Moods.line("Thirst", 4), HN.Moods.line("Hungry", 4)
+    local perMin = N.rate({ id = "x", tr = {} }, "thirst")
+    H.expect(N.over(who({ t = dryLine }), "thirst", base + 7) == 7, "at the line already: every minute since counts")
+    H.expect(near(N.over(who({ t = dryLine - perMin * 100 }), "thirst", base + 130), 30, 0.01), "100 minutes short of it, 130 gone by: 30 of them")
+    H.expect(N.over(who({ t = dryLine - perMin * 100 }), "thirst", base + 90) == 0 and N.over({ id = "none" }, "thirst", base) == 0, "not there yet, or no needs at all: none")
+    -- what it takes
+    local a = who({ t = dryLine })
+    N.level(a, "thirst", base)
+    Hl.advance(a, base + 10)
+    Hl.advance(a, base + 20)
+    local unit = Hl.units()
+    H.expect(near(100 - Hl.overall(a), 0.00165 * unit * 11, 0.001), "dying of thirst: a tenth of 0.0165 a unit, off overall health (" .. (100 - Hl.overall(a)) .. " in 11 minutes: the first look starts a minute back)")
+    local b = who({ h = hungryLine })
+    N.level(b, "hunger", base)
+    Hl.advance(b, base + 1); Hl.advance(b, base + 101)
+    H.expect(near(100 - Hl.overall(b), 0.00033 * unit * 101, 0.001), "starving: a fiftieth")
+    local c = who({ h = hungryLine - 0.01, t = dryLine - 0.05 })
+    N.level(c, "hunger", base)
+    Hl.advance(c, base + 1); Hl.advance(c, base + 2)
+    H.expect(c.hp == nil and c.hpAt == nil, "a level short of either: nothing at all")
+    local both = who({ h = hungryLine, t = dryLine })
+    N.level(both, "hunger", base)
+    Hl.advance(both, base + 1); Hl.advance(both, base + 11)
+    H.expect(near(100 - Hl.overall(both), (0.00165 + 0.00033) * unit * 11, 0.001), "both at once: both")
+    -- a long gap: only the part past the line
+    local gap = who({ t = dryLine - perMin * 60 })
+    Hl.wound(gap, 3, "sc", base, function() return 0 end)
+    gap.hp[3].sc.t, gap.hp[3].h = 0.0001, nil
+    N.level(gap, "thirst", base)
+    Hl.advance(gap, base + 100)
+    H.expect(near(100 - Hl.overall(gap), 0.00165 * unit * 40, 0.01), "100 minutes at one go, thirsty to death for the last 40: 40 minutes' worth (" .. (100 - Hl.overall(gap)) .. ")")
+    -- dying of it, with the console saying so well before
+    H.clear()
+    local d = who({ t = dryLine })
+    N.level(d, "thirst", base)
+    local m = 0
+    while not d.dead and m < 2000 do m = m + 1; Hl.advance(d, base + m) end
+    H.expect(near(m / 60, 100 / (0.00165 * unit) / 60, 0.05) and near(m / 60, 8.42, 0.05), "with one-hour days that is 8.4 game hours (" .. m / 60 .. ")")
+    H.expect(H.count("is dying of thirst: health") == 3 and H.logged("Ex Treme%d+ is dying of thirst: health 75 of 100") and H.logged("health 50 of 100") and H.logged("health 25 of 100"),
+        "it was said three times on the way: under 75, 50 and 25")
+    Hl.onZero = realZero
+    local said
+    Hl.onZero = function(_, why) said = why end
+    d.dead = nil
+    Hl.checkDeath(d, base + m)
+    H.expect(said == "of thirst", "and what they died of is thirst (" .. tostring(said) .. ")")
+    local bled = who({ t = dryLine })
+    bled.hp = { [3] = { bl = { at = base, t = 5 }, sc = { at = base, t = 5 } } }
+    H.expect(Hl.causeOfDeath(bled, base + 5) == "of blood loss", "an open wound still bleeding: blood loss")
+    bled.hp[3].ba = { l = 1 }
+    H.expect(Hl.causeOfDeath(bled, base + 5) == "of thirst", "the same wound bound: thirst")
+    -- a drink stops it, and then they heal
+    local e2 = who({ t = dryLine })
+    N.level(e2, "thirst", base)
+    Hl.advance(e2, base + 60)
+    Hl.advance(e2, base + 120)
+    local low = Hl.overall(e2)
+    N.set(e2, "thirst", 0, base + 120)
+    Hl.advance(e2, base + 130)
+    H.expect(low < 90 and Hl.overall(e2) > low, "a drink stops it at once, and health comes back (" .. low .. " to " .. Hl.overall(e2) .. ")")
+
+    -- in the world: far away and unhurt, the minute walk finds them by itself
+    Hl.onZero = function(r, why) dead[r.id] = why end
+    local far = { id = HN.Store.newId() }
+    HN.Look.newLook(far); HN.Look.newName(far)
+    far.x, far.y, far.z, far.born, far.prof, far.tr = 2000, 2000, 0, 7, "none", {}
+    HN.Store.add(far)
+    seconds(1.5)
+    H.expect(far.hp == nil, "(unhurt)")
+    N.set(far, "thirst", dryLine + 0.01)
+    for _ = 1, 5 do worldHours = worldHours + 1 / 60; seconds(1.5) end
+    H.expect(far.hp ~= nil and Hl.overall(far) < 100 and Hl.overall(far) > 98, "someone unhurt who is dying of thirst: the once-a-minute walk takes it, body or no body")
+    H.expect(F.maxPace(nil, far, {}) == 2, "and they can still sprint, as a player can (their breath decides)")
+    Hl.onZero = realZero
+    HN.removeAll()
+
+    -- tiredness: the view narrows, by the game's 72 degrees
+    local nowM = N.now()
+    local fresh, half, spent = who({ at = nowM }), who({ at = nowM, f = 0.5 }), who({ at = nowM, f = 1 })
+    seconds(1.5)
+    Se.day = 1
+    Se.setEyes(fresh)
+    local e0 = Se.eyeExtra
+    Se.setEyes(half)
+    local e5 = Se.eyeExtra
+    Se.setEyes(spent)
+    local e10 = Se.eyeExtra
+    H.expect(near(e0, 0, 0.001) and near(e5, -math.sin(math.rad(18)), 0.001) and near(e10, -math.sin(math.rad(54)), 0.001), "half tired: 18 degrees less each side; at the very top 54 less (" .. e5 .. ", " .. e10 .. ")")
+    half.tr = { "base:eagleeyed" }
+    Se.setEyes(half)
+    H.expect(near(Se.eyeExtra, 0, 0.001), "Eagle Eyed makes up for being half tired")
+    local ox, oy = math.cos(math.rad(80)), math.sin(math.rad(80))
+    H.expect(F.inFront(ox, oy, 1, 0, 0) == 1 and F.inFront(ox, oy, 1, 0, e5) == 0 and F.inFront(1, 0, 1, 0, e10) == 2,
+        "80 degrees off: seen at the edge when rested, not when half tired; straight ahead is always seen")
+    H.expect(near(F.feltRange(spent), 2.5) and near(F.feltRange(fresh), 3.5, 0.001), "and what they feel close by comes in by a tile")
+
+    -- the adrenaline junkie: a fright makes up for hurts, no more
+    local junk = { tr = { "base:adrenalinejunkie" } }
+    H.expect(Pn.rush(junk, { panicLv = 2 }) == 0 and near(Pn.rush(junk, { panicLv = 3 }), 0.2) and near(Pn.rush(junk, { panicLv = 4 }), 0.25) and Pn.rush({ tr = {} }, { panicLv = 4 }) == 0,
+        "Adrenaline Junkie: from Frightened on, a fifth and a quarter; nobody else")
+    local hurt = { hp = { [7] = { sc = { t = 5 } }, [8] = { sc = { t = 5 } } } }
+    H.expect(near(Hl.walkPace(hurt), 0.75) and near(Hl.walkPace(hurt, 0.2), 1) and near(Hl.walkPace({ hp = { [7] = { sc = { t = 5 } } } }, 0.25), 1), "a hurt chest and belly walk at three quarters; the rush makes it up, never past a full walk")
+
+    -- dead tired: they sleep where they are
+    local function person(f)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = 9720, 9720, 0, 7, "none", {}
+        HN.Store.add(rec)
+        local body = RT.buildBody(rec, true)
+        seconds(2)
+        st(body).x, st(body).y = 9720.5, 9720.5
+        N.set(rec, "fatigue", f)
+        return rec, body, RT.walkState(rec.id)
+    end
+    H.clear()
+    local rec, body, stt = person(0.95)
+    seconds(4)
+    local name = HN.Store.fullName(rec)
+    H.expect(stt.asleep == true and N.asleep(rec) and rec.nd.sl == N.BED.floor and stt.goal ~= nil and stt.goal.floor == true and st(body).vars.HNSleep == true
+        and near(st(body).x, 9720.5) and near(st(body).y, 9720.5), "Ridiculously Tired in the open: down where they stand, asleep, at the floor's pace")
+    H.expect(H.logged(name .. " can't go on and lies down where they are, at 9720,9720 %(Ridiculously Tired%)"), "and it says so")
+    -- not until morning: only until they can go on
+    N.set(rec, "fatigue", 0.61)
+    seconds(62)
+    H.expect(stt.asleep == true, "still over the Drowsy line: they sleep on")
+    N.set(rec, "fatigue", 0.59)
+    seconds(62)
+    H.expect(stt.asleep ~= true and not N.asleep(rec) and st(body).vars.HNSleep == false and H.logged(name .. " has slept enough on the ground to go on"), "under it: up again")
+    HN.removeAll()
+    -- a zombie about: not here
+    rec, body, stt = person(0.5)
+    local realNear = G.zombieNear
+    local radius
+    G.zombieNear = function(_, _, _, _, r) radius = r; return true end
+    N.set(rec, "fatigue", 0.95)
+    seconds(5)
+    H.expect(stt.asleep ~= true and stt.goal ~= nil and stt.goal.stage == "floor" and radius == G.SAFE_R and H.count("won't lie down: a zombie is about") == 1, "a zombie about: they stay on their feet, and say why once")
+    G.zombieNear = realNear
+    seconds(3)
+    H.expect(stt.asleep == true, "gone: down they go")
+    -- woken by a noise they stay up a while, then lie down again
+    H.expect(HN.Sound.wakeHook(body, rec, stt, HN.now(), 3, "a shot") == true and stt.asleep ~= true, "a noise close by wakes them, as in a bed")
+    seconds(5)
+    H.expect(stt.asleep ~= true and stt.goal ~= nil, "they stay up for a while")
+    seconds(G.WAKE_STAY_MS / 1000)
+    H.expect(stt.asleep == true, "and lie down again")
+    HN.removeAll()
+    -- only that tired: a level less and they go looking for a house
+    rec, body, stt = person(0.85)
+    seconds(3)
+    H.expect(stt.asleep ~= true and (stt.goal == nil or stt.goal.stage ~= "floor"), "Very Tired: they go looking for a bed, as before")
+    -- it gets that bad on the way
+    N.set(rec, "fatigue", 0.95)
+    seconds(5)
+    H.expect(stt.asleep == true and stt.goal.floor == true, "it gets that bad on the way: they stop looking and lie down")
+    HN.removeAll()
+    -- an hour's rest after a search that found nothing does not hold for them
+    local tired4, tired3 = who({ at = N.now(), f = 0.95 }), who({ at = N.now(), f = 0.85 })
+    local soon = HN.Places.now() + 30
+    tired4.gNo, tired3.gNo = { sleep = soon }, { sleep = soon }
+    H.expect(G.sleepScore(tired3, {}, HN.Places.now(), 0, 0) == 0 and G.sleepScore(tired4, {}, HN.Places.now(), 0, 0) == 97, "a search found nothing: Very Tired waits an hour, dead tired does not")
+    -- a bed they know comes first
+    rec, body, stt = person(0.3)
+    HN.Places.remember(rec, "bed", 9726, 9720, 0, 9725, 9720, nil, HN.Places.now())
+    N.set(rec, "fatigue", 0.95)
+    seconds(3)
+    H.expect(stt.asleep ~= true and stt.goal ~= nil and stt.goal.place ~= nil and stt.goal.stage == "go", "a bed they know close by: they drag themselves there")
+    HN.removeAll()
+
+    -- the one-press tests
+    rec, body, stt = person(0.1)
+    placePlayer(9722.5, 9720.5)
+    H.clear()
+    HN.floorTest()
+    seconds(6)
+    H.expect(H.logged("DEAD TIRED TEST PASS: .* lies down where they are") and stt.asleep == true and stt.sleepHere == nil and not RT.testBusy(), "Dead tired test: PASS")
+    HN.removeAll()
+    rec, body, stt = person(0.1)
+    N.set(rec, "thirst", 0.05)
+    H.clear()
+    HN.starveTest()
+    H.expect(RT.testBusy(), "Starve test: running, and no other test starts meanwhile")
+    for _ = 1, 8 do worldHours = worldHours + 0.5 / 60; seconds(1) end
+    H.expect(H.logged("STARVE TEST PASS: .* lost [%d%.]+ health in [%d%.]+ game minutes of dying of thirst .*thirst kills in 8%.4%d* game hours here and hunger in 42%.%d+"), "Starve test: PASS, with the hours")
+    H.expect(rec.hp == nil and N.value(rec, "thirst", N.now()) < 0.06 and not RT.testBusy() and HN.Health.quiet == nil, "and they are as they were")
+    -- it can fail: a sum that is off
+    local keepParch = Hl.PARCH
+    H.clear()
+    HN.starveTest()
+    Hl.PARCH = keepParch * 2
+    for _ = 1, 3 do worldHours = worldHours + 0.5 / 60; seconds(1) end
+    Hl.PARCH = keepParch
+    for _ = 1, 5 do worldHours = worldHours + 0.5 / 60; seconds(1) end
+    H.expect(H.logged("STARVE TEST FAIL: "), "health that goes faster than the sum: FAIL")
+    -- hurt already: not run
+    Hl.wound(rec, 1, "sc", N.now(), function() return 0 end)
+    H.clear()
+    HN.starveTest()
+    H.expect(H.logged("Starve test NOT RUN: .* is hurt already"), "a hurt survivor: NOT RUN, and why")
+    HN.removeAll()
+    H.expect(not HN.disabled["needs.minuteHook"] and not HN.disabled["goals.lie"] and not HN.disabled["health.onZero"] and not HN.disabled["goals.step"], "nothing failed along the way")
+    Hl.onZero = realZero
+end
+
+---------------------------------------------------------------------------
 -- 107. A change of weapon, shown (v0.2.81): where a weapon is carried (asked of the
 -- game's own table, with a fallback), the two moves and what the hands hold through
 -- them, by the clock and by the clips' own events, when nothing is shown, a swap cut
@@ -26138,6 +26371,8 @@ local ok113, err113 = pcall(section113)
 H.expect(ok113, "section 113 ran to the end (" .. tostring(err113) .. ")")
 local ok114, err114 = pcall(section114)
 H.expect(ok114, "section 114 ran to the end (" .. tostring(err114) .. ")")
+local ok115, err115 = pcall(section115)
+H.expect(ok115, "section 115 ran to the end (" .. tostring(err115) .. ")")
 end)()
 
 H.done()

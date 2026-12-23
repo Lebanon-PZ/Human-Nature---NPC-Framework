@@ -107,6 +107,15 @@ end
 function Panic.level(st) return st.panicLv or 0 end
 function Panic.scared(st) return (st.panicLv or 0) >= Panic.SCARED end
 
+-- (v0.2.91) Adrenaline Junkie: badly frightened, they walk faster (the game's own
+-- calculateBaseSpeed: from level 3, a twentieth for each level and one more, on a pace
+-- of 0.8). 0 for everyone else.
+function Panic.rush(rec, st)
+    local lv = Panic.level(st)
+    if lv < 3 or not Traits.has(rec, "base:adrenalinejunkie") then return 0 end
+    return (lv + 1) / 20
+end
+
 -- Once per Flee pass. known = zombies they know of within 10 tiles now.
 function Panic.update(body, rec, st, now, known)
     local p = st.panic or 0

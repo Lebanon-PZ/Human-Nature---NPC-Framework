@@ -1,4 +1,4 @@
-# Human Nature (v0.2.90)
+# Human Nature (v0.2.91)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -187,7 +187,9 @@ Getting away in a crowd (v0.2.89): a survivor running from zombies slows for a s
 
 Practice with guns, and more traits (v0.2.90): a survivor who hits what they shoot at gets better at Aiming, and one who loads a gun or a magazine gets better at Reloading, at a player's rate. A miss teaches nothing. Dextrous and All Thumbs settle a gun faster or slower and clear jams more or less easily, Eagle Eyed shoots better at a distance, lumberjacks swing an axe faster, and someone Hemophobic panics when they bind a bleeding wound. "Learning self-test". Cost: a few table reads as each shot or round happens; nothing on a timer.
 
-Loaded line: `[HumanNature] loaded v0.2.90`.
+Going without (v0.2.91): hunger and thirst can now kill a survivor, by a player's rule. Only the very last stage takes health: with one-hour days, about 8 game hours of dying of thirst or 42 of starving. The console says so as their health goes under 75, 50 and 25, and a drink or a meal stops it at once. The more tired they are, the narrower their view, as for a player. Someone dead tired who knows no bed and is in no house with one lies down where they stand once it is calm, and gets up when they can go on. "Starve test", "Dead tired test". Cost: nothing new runs on its own; it rides the once-a-game-minute look at wounds.
+
+Loaded line: `[HumanNature] loaded v0.2.91`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

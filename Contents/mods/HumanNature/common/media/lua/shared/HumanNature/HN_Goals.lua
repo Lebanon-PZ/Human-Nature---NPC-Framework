@@ -106,6 +106,15 @@
 -- and lie down. Goals.choreHook (nil today, one compare) is where traits and the
 -- situation will decide what a person bothers with.
 --
+-- (v0.2.91, living-plan.md L2) Dead tired (Ridiculously Tired): they still go to a bed
+-- they know, and look through the building they are in, but they set out for no other
+-- house. With no bed there they lie down where they stand, once no zombie they know of is
+-- within Goals.SAFE_R (Goals.floorStep), and rest at the game's pace for the floor
+-- (Needs.BED.floor, 0.6 of a bed). Asleep there they wake as in a bed (a noise, a
+-- zombie, hunger), or once they are no longer even Drowsy-tired (Goals.FLOOR_ENOUGH):
+-- then a real bed is worth looking for. An hour's rest after a search that found
+-- nothing does not hold for someone this tired.
+--
 -- Session state: st.goal (the goal in hand), st.gThinkAt, st.gLast (the last goal's
 -- end, for the tests). Saved: rec.places, rec.searched (HN_Places) and rec.gNo (a
 -- goal resting after a search found nothing, until a game minute).
@@ -146,6 +155,8 @@ Goals.MAX_CHORES = 8       -- (v0.1.118) things seen to before sleeping, at most
 Goals.SECURE_MS = 90000    -- (v0.1.118) seeing to things takes at most this long (game time), then they lie down
 Goals.choreHook = nil      -- (v0.1.118) fn(rec, st, chore) -> false to leave it; traits and the situation, later
 Goals.SLEEP_CHECK_MS = 60000 -- asleep: rested or too hungry? once a game minute
+Goals.DEAD_TIRED = 4       -- (v0.2.91) from this level of tiredness they sleep where they are
+Goals.FLOOR_ENOUGH = 0.6   -- (v0.2.91) asleep on the floor: up again once tiredness is under this (the Drowsy line)
 Goals.RESTED = 0.01        -- asleep: tiredness this low = rested (as on paper)
 Goals.WAKE_FELT = 10       -- asleep: a sound felt this near wakes them
 Goals.WAKE_STAY_MS = 120000 -- woken by a sound: up this long before lying down again
@@ -358,6 +369,7 @@ nextRoom = function(body, rec, st, g, nowMin, allDone)
     end
     Places.markSearched(rec, g.b, g.goal.kind, nowMin)
     HN.log(name(rec) .. " finds no " .. g.goal.word .. " in this building")
+    if Goals.floorNow(rec, g) then g.stage = "floor" return end -- (v0.2.91)
     if g.buildings >= Goals.MAX_BUILDINGS then return giveUp(rec, st, g, nowMin) end
     g.stage = "look"
     g.look = Places.lookStart(body:getX(), body:getY(), math.floor(body:getZ()))
@@ -366,6 +378,7 @@ end
 -- Where to look first: a known place, the building they are in, or the nearest.
 search = function(body, rec, st, g, nowMin)
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    if st.sleepHere and g.name == "sleep" then g.stage = "floor" return end -- (a test asks for it)
     local p = Places.known(rec, g.goal.kind, nowMin, x, y)
     if p ~= nil then
         g.stage, g.place, g.obj = "go", p, nil
@@ -377,6 +390,7 @@ search = function(body, rec, st, g, nowMin)
     if def ~= nil and not Places.searched(rec, b, g.goal.kind, nowMin) then
         return searchBuilding(body, rec, st, g, def, b, nowMin)
     end
+    if Goals.floorNow(rec, g) then g.stage = "floor" return end -- (v0.2.91)
     g.stage = "look"
     g.look = Places.lookStart(x, y, z)
 end
@@ -565,6 +579,8 @@ local function run(body, rec, st, g, now)
         end
         return
     end
+    if g.stage == "floor" then return Goals.floorStep(body, rec, st, g, now, nowMin, search, finish) end
+    if g.stage == "look" and Goals.floorNow(rec, g) then g.stage = "floor" return end -- (v0.2.91: it got that bad on the way)
     if g.stage == "look" then
         local wnow = Flee.worldMinutes()
         local function risky(x, y) return Flee.dangerOn(rec, st, wnow, g.look.z, x, y, x, y, Flee.DANGER_R) ~= nil end
@@ -991,6 +1007,53 @@ function Goals.sleepCheck(body, rec, st, g, obj, nowMin)
     return false
 end
 
+-- (v0.2.91) Too tired to go looking any further? (only for the sleep goal)
+function Goals.floorNow(rec, g)
+    return g.name == "sleep" and Needs.level(rec, "fatigue") >= Goals.DEAD_TIRED
+end
+
+-- (v0.2.91) Asleep where they dropped, once a game second (see the header): wait for it
+-- to be calm, lie down, and once a game minute ask whether that is enough.
+function Goals.floorStep(body, rec, st, g, now, nowMin, search, finish)
+    if g.notBefore ~= nil and now < g.notBefore then return end -- (just woken by a noise)
+    if Goals.zombieNear(st, now, body:getX(), body:getY(), Goals.SAFE_R) then
+        Goals.stopUse(g)
+        if not g.waitSaid then
+            g.waitSaid = true
+            HN.log(name(rec) .. " is dead on their feet, but won't lie down: a zombie is about")
+        end
+        return
+    end
+    if g.lying == nil then
+        if not st.sleepHere and not Goals.floorNow(rec, g) then return search(body, rec, st, g, nowMin) end -- (slept some already: a bed, then)
+        local x, y = body:getX(), body:getY()
+        local ok = HN.tryOnce("goals.lie", function()
+            place(body, x, y)
+            body:setVariable(Goals.SLEEP_VAR, true)
+            return true
+        end)
+        if ok ~= true then return finish(rec, st, false, name(rec) .. " could not lie down") end
+        g.lying = { body = body, rec = rec, st = st, x = x, y = y }
+        g.floor, g.floorAt = true, now + Goals.SLEEP_CHECK_MS
+        st.asleep, st.sleepHere = true, nil
+        local lv = Needs.level(rec, "fatigue")
+        Needs.sleep(rec, Needs.BED.floor, Needs.now())
+        g.lieText = name(rec) .. " can't go on and lies down where they are, at " .. math.floor(x) .. "," .. math.floor(y) ..
+            " (" .. Moods.name(Needs.MOODLE.fatigue, lv) .. ")"
+        HN.log(g.lieText)
+        return
+    end
+    if now < g.floorAt then return end
+    g.floorAt = now + Goals.SLEEP_CHECK_MS
+    local text = Goals.sleepCheck(body, rec, st, g, nil, nowMin)
+    if text == false and Needs.value(rec, "fatigue", Needs.now()) < Goals.FLOOR_ENOUGH then
+        text = name(rec) .. " has slept enough on the ground to go on"
+    end
+    if text == false then return end
+    HN.log(text)
+    finish(rec, st, true, text)
+end
+
 -- How much they want to sleep (see the header).
 function Goals.sleepScore(rec, st, nowMin, x, y)
     local goal = Goals.byName.sleep
@@ -999,7 +1062,7 @@ function Goals.sleepScore(rec, st, nowMin, x, y)
     if lv == 1 and Goals.isNight() then s = Goals.NIGHT_DROWSY end
     if st ~= nil and st.asleep then return s + Goals.ASLEEP_KEEP end
     if s <= 0 then return 0 end
-    if rec.gNo ~= nil and rec.gNo.sleep ~= nil and nowMin < rec.gNo.sleep then return 0 end
+    if lv < Goals.DEAD_TIRED and rec.gNo ~= nil and rec.gNo.sleep ~= nil and nowMin < rec.gNo.sleep then return 0 end
     if Places.known(rec, goal.kind, nowMin, x, y) ~= nil then s = s + Goals.KNOWN end
     return s
 end

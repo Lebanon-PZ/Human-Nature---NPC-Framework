@@ -184,6 +184,7 @@ Sense.MIN_RANGE = 3       -- sight never drops under this many tiles
 --  and Sense update, once a pass); it sets Sense.eyeNV and Sense.eyeExtra, read by
 --  spotRange, limits and inFront. A short trait loop, no game call.
 Sense.NV_FLOOR = 0.2
+Sense.WEARY = 36           -- (v0.2.91) degrees each side tiredness takes, at its most: half of the game's 72
 Sense.CONE_WIDEN = 18      -- degrees each side: half of the game's 36
 Sense.eyeNV, Sense.eyeExtra = false, 0
 Sense.day = 1              -- last read daylight (0..1), for the cone
@@ -592,7 +593,14 @@ function Sense.setEyes(rec)
         Sense.eyeNV = true
         w = w + Sense.CONE_WIDEN * (1 - Sense.day)
     end
-    if w > 0 then Sense.eyeExtra = math.sin(w * math.pi / 180) end
+    -- (v0.2.91) tiredness narrows it (LightingJNI.calculateVisionCone): half of 72
+    -- degrees at the most tired they can be, each side, and 18 more right at the top
+    if HN.Needs ~= nil then
+        local f = HN.Needs.weary(rec)
+        w = w - Sense.WEARY * f
+        if f >= 1 then w = w - Sense.CONE_WIDEN end
+    end
+    if w ~= 0 then Sense.eyeExtra = math.sin(w * math.pi / 180) end
 end
 
 function Sense.spotRange(obj, x, y, z, now)

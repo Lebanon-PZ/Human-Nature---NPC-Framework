@@ -469,6 +469,7 @@ end
 -- 0 = behind, 1 = at the edge of their view, 2 = in front. Plain math.
 -- extra (v0.1.65): how far past the front half they still see at the edge, as the
 -- sine of the extra angle (Eagle Eyed, Night Vision: Sense.eyeExtra). nil = none.
+-- (v0.2.91) Below 0 (tired): how much of the front half they no longer take in.
 function Flee.inFront(dx, dy, fx, fy, extra)
     local along = dx * fx + dy * fy
     if along < 0 then
@@ -477,6 +478,7 @@ function Flee.inFront(dx, dy, fx, fy, extra)
     end
     local side = Sense.SIDE_DOT
     if along * along >= side * side * (dx * dx + dy * dy) then return 2 end
+    if extra ~= nil and extra < 0 and along * along < extra * extra * (dx * dx + dy * dy) then return 0 end
     return 1
 end
 
@@ -580,6 +582,8 @@ function Flee.feltRange(rec)
         if T.has(rec, "base:hardofhearing") then r = r - 1 end
     end
     if r < 2 then r = 2 end
+    -- (v0.2.91) tired, they notice less beside them too (getDetectionRange: less their tiredness)
+    if HN.Needs ~= nil then r = r - HN.Needs.weary(rec) end
     return r
 end
 

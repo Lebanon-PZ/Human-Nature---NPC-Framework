@@ -6337,3 +6337,37 @@ The game's name has a space in it: `base:very underweight`. Lua does not complai
 **How we stop it happening again.** A check now reads our own files, picks out every trait name we ask for, and looks each one up in the game's list of 97. Putting the old spelling back makes it fail.
 
 **Try it.** Stand near a survivor with a gun and press "XP x100" in the test window, then let them shoot a few zombies. Watch console.txt for "is now Aiming 1".
+
+## 234. How long has this been going on? (v0.2.91)
+
+**What we built.** A survivor at the last stage of thirst or hunger loses health, and dies of it in the end. A dead tired one sleeps where they are.
+
+**The idea: ask the past, don't count.** Nothing ticks a "minutes without water" counter. We already keep "thirst was this much at that minute", and thirst climbs in a straight line. So we can work out when it crossed the last line, and how long ago that was:
+
+```lua
+function Needs.over(rec, kind, now)
+    local nd = rec.nd
+    if nd == nil then return 0 end
+    local line = Moods.line(Needs.MOODLE[kind], 4)
+    if Needs.value(rec, kind, now) < line then return 0 end
+    local since = nd.at or now
+    local m = Needs.minutesTo(rec, kind, line, since)
+    ...
+```
+
+`since` is when the number was written down. `m` is how long after that it reached the line. Everything after that counts. It gives the same answer whether the game asks every minute or once after ten hours.
+
+**What went wrong, three times.**
+
+1. *Smeared.* Asked once after 100 minutes, the first version spread the last 40 minutes of damage over all 100. In between, the body healed. The total came out a third too small. Now each step asks how much of itself lies past the line.
+2. *The wrong clock.* The death said "of their wounds", not "of thirst". The code that names the cause read the clock again by itself, and got a different "now" from the code that did the sum. Now "now" is handed along:
+
+```lua
+Health.checkDeath(rec, now)
+```
+
+3. *The wrong race.* The test starved a copy to time it, and the copy died of thirst after 31 hours. Of course it did: nobody had given it water. The test holds its thirst at zero now.
+
+**A guess the game corrected.** The plan said a starving person cannot sprint. We read the game's own rule for sprinting before writing ours: it asks about breath and what is in your hands, and nothing about food. So starving survivors can run, like you.
+
+**Try it.** Stand by a survivor and press "Thirstier" until it says Dying of Thirst. Watch console.txt for "is dying of thirst: health 75 of 100". Then lead them to a tap.

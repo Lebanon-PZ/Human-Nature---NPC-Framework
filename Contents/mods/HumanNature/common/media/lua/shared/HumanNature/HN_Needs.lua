@@ -46,6 +46,13 @@
 --              takes 2.9 game hours and 0.3 to 0 another 7: about 10 hours.
 --   (The game's delay before sleep really starts is left out.)
 --
+-- (v0.2.91, living-plan.md L2) What the numbers do: the last level of hunger or thirst
+-- takes health (HN_Health, from Needs.over); tiredness narrows their view and dulls
+-- what they feel beside them (HN_Sense, HN_Flee, from Needs.weary); hunger and thirst
+-- take off what they can carry (HN_Carry) and slow healing (HN_Health). Neither stops
+-- anyone running: it doesn't stop a player (IsoGameCharacter.canSprint asks only their
+-- breath and their hands).
+--
 -- Call rate: once per game second the watchdog asks the world clock for the game
 -- minute (one game call) and returns unless it changed. Once a game minute: one
 -- compare per survivor, "has the next moodle line been reached?" (each survivor
@@ -229,6 +236,28 @@ function Needs.minutesTo(rec, kind, target, now)
     return (target - v) / r
 end
 
+-- (v0.2.91) How many game minutes a need has been at its last level (0: it is not).
+-- Table math; only what has built up since the numbers were last written down counts.
+function Needs.over(rec, kind, now)
+    local nd = rec.nd
+    if nd == nil then return 0 end
+    local line = Moods.line(Needs.MOODLE[kind], 4)
+    if Needs.value(rec, kind, now) < line then return 0 end
+    local since = nd.at or now
+    local m = Needs.minutesTo(rec, kind, line, since)
+    if m == nil then return 0 end
+    m = now - since - m
+    if m < 0 then return 0 end
+    return m
+end
+
+-- (v0.2.91) Tiredness now, 0 to 1, by the game minute the watchdog last read: no game
+-- call, for the sight checks.
+function Needs.weary(rec)
+    if rec == nil or rec.nd == nil or lastMinute == nil then return 0 end
+    return Needs.value(rec, "fatigue", lastMinute)
+end
+
 -- Asleep only: game minutes until tiredness falls below `target` (0 when it is
 -- already, nil when awake).
 function Needs.minutesDown(rec, target, now)
@@ -316,8 +345,11 @@ function Needs.minute()
         if rec.nd == nil then Needs.ensure(rec, now) end
         local s = state[id]
         if s == nil or now >= s.nextAt then Needs.update(rec, now) end
-        -- (v0.1.131) wounds over time ride on this once-a-game-minute walk (HN_Health)
-        if Needs.minuteHook ~= nil and rec.hp ~= nil then HN.tryOnce("needs.minuteHook", Needs.minuteHook, rec, now) end
+        -- (v0.1.131) wounds over time ride on this once-a-game-minute walk (HN_Health);
+        -- (v0.2.91) so does what starving and dying of thirst take
+        s = state[id]
+        local last = s ~= nil and (s.lv.hunger == 4 or s.lv.thirst == 4)
+        if Needs.minuteHook ~= nil and (rec.hp ~= nil or last) then HN.tryOnce("needs.minuteHook", Needs.minuteHook, rec, now) end
     end
 end
 Needs.minuteHook = nil -- fn(rec, now): set by HN_Health

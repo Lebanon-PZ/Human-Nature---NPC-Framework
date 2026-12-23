@@ -562,7 +562,7 @@ local function jobMove(id, now)
     local inj = HN.round(Health.walkInjury(rec) * 100) / 100
     local pace = Body.paces[body]
     local speed
-    if pace ~= nil and pace >= 1 then speed = Health.runPace(rec) else speed = Health.walkPace(rec) end
+    if pace ~= nil and pace >= 1 then speed = Health.runPace(rec) else speed = Health.walkPace(rec, Panic.rush(rec, st)) end
     speed = HN.round(speed * 100) / 100
     if st.walkInjury ~= inj then
         body:setVariable("WalkInjury", inj)
@@ -1809,7 +1809,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -4635,6 +4635,9 @@ local GOAL_TESTS = {
     -- (v0.1.114) a pass is lying down on a bed (a night's sleep is too long to wait for)
     sleep = { key = "sleep", title = "Sleep", TITLE = "SLEEP", need = "fatigue", value = 0.71, made = "Tired", noun = "bed",
               lying = true },
+    -- (v0.2.91) dead tired: a pass is lying down where they stand
+    floor = { key = "sleep", title = "Dead tired", TITLE = "DEAD TIRED", need = "fatigue", value = 0.95, made = "Ridiculously Tired",
+              noun = "lying down", lying = true, here = true },
 }
 
 local function goalTestEnd(c, text)
@@ -4651,7 +4654,7 @@ local function goalTestWatch(key)
         return
     end
     local st = RT.walkState(c.id)
-    if t.lying and st.goal ~= nil and st.goal.name == t.key and st.goal.lying ~= nil then
+    if t.lying and st.goal ~= nil and st.goal.name == t.key and st.goal.lying ~= nil and (not t.here or st.goal.floor) then
         goalTestEnd(c, t.TITLE .. " TEST PASS: " .. tostring(st.goal.lieText))
         return
     end
@@ -4696,6 +4699,10 @@ local function goalTest(t, secs, player)
     if rec.gNo ~= nil then rec.gNo[t.key] = nil end -- (a rest from an earlier search does not count)
     local nowN = Needs.now()
     if Needs.value(rec, t.need, nowN) < t.value then Needs.set(rec, t.need, t.value, nowN) end
+    if t.here then
+        Goals.drop(st, "a test")
+        st.sleepHere = true -- (HN_Goals: no bed is looked for)
+    end
     Goals.news(id)
     st.gThinkAt = nil
     more[t.key] = { t = t, secs = secs, id = id, name = name, player = player, start = getTimestampMs(), startGame = HN.now() }
@@ -4714,6 +4721,109 @@ function RT.eatTest(player) goalTest(GOAL_TESTS.eat, RT.EAT_S, player) end
 -- Sleep test (v0.1.114): the nearest survivor is made Tired. PASS: they lie down on a
 -- bed (where, and how tired). They then sleep on; fire a shot or walk up to wake them.
 function RT.sleepTest(player) goalTest(GOAL_TESTS.sleep, RT.SLEEP_S, player) end
+
+-- Dead tired test (v0.2.91, living-plan.md L2): the nearest survivor is made Ridiculously
+-- Tired and is to have no bed in reach. PASS: they lie down on the spot. They sleep on.
+RT.FLOOR_S = 30
+function RT.floorTest(player) goalTest(GOAL_TESTS.floor, RT.FLOOR_S, player) end
+
+-- Starve test (v0.2.91, living-plan.md L2; one press). What the last level of hunger and
+-- of thirst does to a body.
+--  * On a scratch copy, at once: the clock is run on until it dies, once of thirst and
+--    once of hunger. Each must take the hours the game's own sum gives for this world.
+--  * On the survivor nearest you, for RT.STARVE_MIN game minutes: they are made to be
+--    dying of thirst, and what they lose is weighed against the sum. Then thirst and
+--    health are put back as they were.
+-- PASS: all three agree. NOT RUN: nobody near, or the nearest one is hurt already.
+-- Call rate: on command only; one look a second while it runs.
+RT.STARVE_MIN = 3
+RT.STARVE_S = 60
+function RT.starveScratch(kind)
+    local now = Needs.now()
+    local s = { id = "starveTest", first = "Test", last = "Copy", tr = {}, nd = { at = now, h = -100, t = -100, f = 0 } }
+    -- (the other one starts far below nothing, so it stays at 0: starving takes longer than going without water, and would lose the race)
+    s.nd[Needs.FIELD[kind]] = Moods.line(Needs.MOODLE[kind], 4)
+    Needs.forget(s.id)
+    local keep, why, at = Health.onZero, nil, nil
+    Health.onZero = function(_, w) why = w end
+    Health.quiet = true
+    local ok, err = pcall(function()
+        for m = 1, 60 * 24 * 14 do -- (a game minute at a time, as the game runs it)
+            Health.advance(s, now + m)
+            if s.dead then at = m / 60 break end
+        end
+    end)
+    Health.onZero, Health.quiet = keep, nil
+    Needs.forget(s.id)
+    if not ok then return nil, tostring(err) end
+    return at, why
+end
+function RT.starveSum(kind)
+    local rate = kind == "thirst" and Health.PARCH or Health.STARVE
+    return 100 / (rate * Health.units()) / 60
+end
+function RT.starveWatch()
+    local c = more.starve
+    if c == nil then return end
+    local rec = Store.get(c.id)
+    local function stop(text)
+        more.starve = nil
+        if rec ~= nil then
+            local now = Needs.now()
+            Needs.set(rec, "thirst", c.thirst, now)
+            for i = 1, Health.N do Health.setPartHealth(rec, i, 100) end
+        end
+        RT.say(c.player, text)
+    end
+    if rec == nil or RT.bodies[c.id] == nil then return stop("STARVE TEST NOT RUN: " .. c.name .. " is gone") end
+    local now = Needs.now()
+    local mins = now - c.at
+    if mins >= RT.STARVE_MIN then
+        if Needs.over(rec, "thirst", now) <= 0 then return stop("STARVE TEST NOT RUN: " .. c.name .. " found a drink meanwhile. Try away from a tap") end
+        for i = 1, Health.N do
+            if Health.open(Health.part(rec, i)) ~= nil then return stop("STARVE TEST NOT RUN: " .. c.name .. " was hurt meanwhile") end
+        end
+        Health.advance(rec, now)
+        local lost, want = 100 - Health.overall(rec), mins * Health.units() * Health.PARCH
+        local function two(v) return tostring(HN.round(v * 100) / 100) end
+        local said = c.name .. " lost " .. two(lost) .. " health in " .. two(mins) .. " game minutes of dying of thirst (the game's sum: " .. two(want) .. ")"
+        if math.abs(lost - want) > want * 0.1 then return stop("STARVE TEST FAIL: " .. said) end
+        return stop("STARVE TEST PASS: " .. said .. ". From full health, thirst kills in " .. two(c.dry) .. " game hours here and hunger in " .. two(c.hungry) ..
+            ". " .. c.name .. " is as they were")
+    end
+    if (getTimestampMs() - c.start) / 1000 > RT.STARVE_S then
+        return stop("STARVE TEST NOT RUN: " .. RT.STARVE_MIN .. " game minutes did not go by in " .. RT.STARVE_S .. " s")
+    end
+    RT.after(1, RT.starveWatch)
+end
+function RT.starveTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then return RT.say(player, "Starve test: a test is already running") end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then return RT.say(player, "Starve test NOT RUN: no survivor nearby") end
+    local rec = Store.get(id)
+    local name = Store.fullName(rec)
+    if rec.hp ~= nil then return RT.say(player, "Starve test NOT RUN: " .. name .. " is hurt already, which would blur the sum. Try an unhurt one") end
+    local hours = {}
+    for _, kind in ipairs({ "thirst", "hunger" }) do
+        local h, why = RT.starveScratch(kind)
+        local want = RT.starveSum(kind)
+        if h == nil then return RT.say(player, "STARVE TEST FAIL: nobody died of " .. kind .. " in two weeks" .. (why ~= nil and (" (" .. why .. ")") or "")) end
+        if math.abs(h - want) > want * 0.02 + 0.05 or why ~= "of " .. kind then
+            return RT.say(player, "STARVE TEST FAIL: a copy died " .. tostring(why) .. " after " .. HN.round(h * 10) / 10 .. " game hours of " .. kind ..
+                "; the game's sum is " .. HN.round(want * 10) / 10)
+        end
+        hours[kind] = h
+    end
+    local now = Needs.now()
+    more.starve = { id = id, name = name, player = player, at = now, start = getTimestampMs(), thirst = Needs.value(rec, "thirst", now),
+        dry = hours.thirst, hungry = hours.hunger }
+    Needs.set(rec, "thirst", Moods.line("Thirst", 4) + 0.02, now)
+    RT.say(player, "Starve test: " .. name .. " is dying of thirst for " .. RT.STARVE_MIN .. " game minutes; the answer comes by itself")
+    RT.after(1, RT.starveWatch)
+end
 
 -- Make one real, hostile zombie on a chosen tile (on command only; for testing what
 -- survivors see). Works with no survivor about.
@@ -5037,8 +5147,9 @@ function RT.senseSelfTest(body, rec, st)
     local own = {}
     local ears = Sound.ears(rec)
     if ears == 0 then own[#own + 1] = "deaf" elseif ears < 1 then own[#own + 1] = "hears 1/4.5 as far" end
-    own[#own + 1] = "senses close zombies at " .. Flee.feltRange(rec) .. " tiles"
+    own[#own + 1] = "senses close zombies at " .. HN.round(Flee.feltRange(rec) * 10) / 10 .. " tiles"
     if Sense.eyeExtra > 0 then own[#own + 1] = "sees " .. HN.round(math.asin(Sense.eyeExtra) * 180 / math.pi) .. " degrees further round each side now" end
+    if Sense.eyeExtra < -0.01 then own[#own + 1] = "sees " .. HN.round(-math.asin(Sense.eyeExtra) * 180 / math.pi) .. " degrees less to each side now (tired)" end
     own[#own + 1] = "sees an unlit zombie at " .. HN.round(Sense.spotRange(body, x, y, z, now)) .. " tiles here now (Night Vision: " ..
         HN.round(nvR) .. ", without: " .. HN.round(plainR) .. ")"
     lines[#lines + 1] = Store.fullName(rec) .. " (" .. Traits.traitNames(rec) .. "): " .. table.concat(own, "; ")
@@ -9033,6 +9144,8 @@ HN.carryList = function() RT.carryList(getSpecificPlayer(0)) end
 HN.drinkTest = function() RT.drinkTest(getSpecificPlayer(0)) end
 HN.eatTest = function() RT.eatTest(getSpecificPlayer(0)) end
 HN.sleepTest = function() RT.sleepTest(getSpecificPlayer(0)) end
+HN.floorTest = function() RT.floorTest(getSpecificPlayer(0)) end
+HN.starveTest = function() RT.starveTest(getSpecificPlayer(0)) end
 HN.goalsTest = function() RT.goalsTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end
