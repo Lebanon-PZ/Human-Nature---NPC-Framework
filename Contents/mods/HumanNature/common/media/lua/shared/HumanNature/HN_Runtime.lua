@@ -1021,6 +1021,8 @@ local function jobFight(id, now)
     if not held then Fight.react(body, rec, st, now) end
     -- (v0.2.6) zombies on them bite (not the survivor of some other test)
     if not held or Fight.biteTest == id then Fight.bitten(body, rec, st, now) end
+    -- (v0.2.65, piece 14, stage G1) the fight with a player: its own look at this rate
+    if st.foe ~= nil then HN.tryOnce("defend.fightStep", Defend.fightStep, body, rec, st, now) end
 end
 
 -- carry.step (v0.2.4, every game s per survivor): on their way to pick a thing up.
@@ -6661,18 +6663,21 @@ end
 -- (v0.2.60, combat-plan.md piece 7, stage H5) The one-press Duel test. The nearest
 -- survivor (who must see you) is made strong, handed a bat if their hands are empty,
 -- and struck once the way your own swing strikes them. They should turn on you, come at
--- you and land a blow; then the test tells them you have backed off, and they should
--- stand down. Stand still. You are really hit (god mode on or off, as you like).
---  * PASS: a blow of theirs landed on you, and they stood down when you "backed off".
+-- you and land a blow. (v0.2.65, piece 14, stage G1) Then they should give ground at
+-- least once (a step back from you, weapon up), and when the test makes them badly
+-- hurt they should break off and get away. Stand still. You are really hit (god mode
+-- on or off, as you like).
+--  * PASS: a blow of theirs landed on you, they gave ground, and they broke off when
+--    made badly hurt.
 --  * FAIL: they did not turn on you, never landed a blow in RT.DUEL_S s (it says what
---    they were doing), or did not stand down.
+--    they were doing), never gave ground, or did not break off.
 -- What they thought of you before is put back. Call rate: on command only; one look
 -- every half second for at most RT.DUEL_S s.
 RT.DUEL_S = 25
 
 local function duelEnd(c, text)
     more.duel = nil
-    Defend.testInputs, Defend.testBackedOff = nil, nil
+    Defend.testInputs, Defend.testBackedOff, Defend.testHurt = nil, nil, nil
     RT.zombieRightThere = c.realNear
     local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
     if rec ~= nil then
@@ -6683,6 +6688,7 @@ local function duelEnd(c, text)
         st.away, st.foe = nil, nil
         if body ~= nil then
             HN.tryOnce("rt.duelStop", function()
+                Body.setBack(body, nil)
                 Body.setPace(body, 0)
                 rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
                 body:getPathFindBehavior2():cancel()
@@ -6711,9 +6717,8 @@ local function duelStep()
         if last ~= nil and last ~= c.seen and last.id == c.id and last.person and last.hit then
             c.landedAt = secs
             c.blow = tostring(last.weapon) .. (last.crit and ", a critical hit" or "") .. ", through " .. tostring(last.how)
-            Defend.testBackedOff = true
-            c.backAt = now
-            HN.log("DUEL TEST: " .. c.name .. " landed a blow on you after " .. HN.round(secs * 10) / 10 .. " s; now told you have backed off")
+            c.landAt = now
+            HN.log("DUEL TEST: " .. c.name .. " landed a blow on you after " .. HN.round(secs * 10) / 10 .. " s; now watching for a step back")
         elseif st.foe == nil then
             duelEnd(c, "DUEL TEST FAIL: " .. c.name .. " stopped before landing a blow (" .. doing .. ")")
             return
@@ -6721,13 +6726,29 @@ local function duelStep()
             duelEnd(c, "DUEL TEST FAIL: " .. c.name .. " never landed a blow on you in " .. RT.DUEL_S .. " s (" .. doing .. ")")
             return
         end
-    else
+    elseif c.hurtAt == nil then
+        -- gave ground yet? (their own count of steps back from you)
+        local backs = st.foe ~= nil and st.foe.backs or 0
         if st.foe == nil then
-            duelEnd(c, "DUEL TEST PASS: " .. c.name .. " turned on you (" .. tostring(c.why) .. "), landed a blow after " .. HN.round(c.landedAt * 10) / 10 .. " s (" .. c.blow ..
-                "), and stood down " .. HN.round((now - c.backAt) / 100) / 10 .. " s after you backed off. What they thought of you before is put back. You are really hit")
+            duelEnd(c, "DUEL TEST FAIL: " .. c.name .. " landed a blow, then stopped before the test was done (" .. doing .. "). Were you knocked down?")
             return
-        elseif now - c.backAt > Defend.BACK_MS + 4000 then
-            duelEnd(c, "DUEL TEST FAIL: " .. c.name .. " landed a blow but did not stand down when you backed off (" .. doing .. ")")
+        elseif backs >= 1 then
+            c.backs = backs
+            Defend.testInputs = RT.DEFEND_WEAK
+            Defend.testHurt = true
+            c.hurtAt = now
+            HN.log("DUEL TEST: " .. c.name .. " gave ground; now made badly hurt")
+        elseif now - c.landAt > 8000 then
+            duelEnd(c, "DUEL TEST FAIL: " .. c.name .. " landed a blow but never gave ground in 8 s (" .. doing .. ")")
+            return
+        end
+    else
+        if st.foe == nil and st.away ~= nil then
+            duelEnd(c, "DUEL TEST PASS: " .. c.name .. " turned on you (" .. tostring(c.why) .. "), landed a blow after " .. HN.round(c.landedAt * 10) / 10 .. " s (" .. c.blow ..
+                "), gave ground, and broke off to get away when made badly hurt. What they thought of you before is put back. You are really hit")
+            return
+        elseif now - c.hurtAt > 3000 then
+            duelEnd(c, "DUEL TEST FAIL: " .. c.name .. " landed a blow and gave ground but did not break off when made badly hurt (" .. doing .. ")")
             return
         end
     end

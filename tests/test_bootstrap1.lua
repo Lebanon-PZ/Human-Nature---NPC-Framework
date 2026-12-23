@@ -21984,9 +21984,9 @@ local function section95()
         end
         if H.logged("DUEL TEST PASS") or H.logged("DUEL TEST FAIL") then break end
     end
-    H.expect(H.logged("DUEL TEST PASS: " .. n2 .. " turned on you %(.*%), landed a blow after [%d%.]+ s %(Baseball Bat, through the game's own hit%), and stood down [%d%.]+ s after you backed off"),
-        "PASS: they landed a blow on you, and stood down when told you had backed off")
-    H.expect(r2.gr[me].h == 7 and st2.foe == nil and st2.away == nil and D.testInputs == nil and D.testBackedOff == nil and #playerHit.calls >= 1,
+    H.expect(H.logged("DUEL TEST PASS: " .. n2 .. " turned on you %(.*%), landed a blow after [%d%.]+ s %(Baseball Bat, through the game's own hit%), gave ground, and broke off to get away when made badly hurt"),
+        "PASS: they landed a blow on you, gave ground, and broke off when made badly hurt (v0.2.65)")
+    H.expect(r2.gr[me].h == 7 and st2.foe == nil and st2.away == nil and D.testInputs == nil and D.testBackedOff == nil and D.testHurt == nil and #playerHit.calls >= 1,
         "what they thought of you is put back, and the test's switches are off")
     -- they never land a blow
     local realStrike = F.strike
@@ -22607,11 +22607,147 @@ local function section98()
     Fl.update, F.react, F.bitten = realUpdate, realReact, realBitten
     HN.removeAll()
 end
+---------------------------------------------------------------------------
+-- 99. The fight has give and take (v0.2.65, combat-plan.md piece 14, stage G1): four
+-- looks a second, giving ground between blows, breaking off when badly hurt.
+---------------------------------------------------------------------------
+local function section99()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerCrit, playerHand, playerDown = false, false, false, nil, nil
+    playerBump = { vars = {} }
+    playerFwd = { 0, -1 }
+    placePlayer(13380.5, 13361.5)
+    HN = startSession()
+    local RT, G, D, Fl, F, Hl = HN.RT, HN.Grudge, HN.Defend, HN.Flee, HN.Fight, HN.Health
+    HN.Carry.look = function() return nil end
+    local realUpdate, realReact, realBitten = Fl.update, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 13380, 13360, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    HN.Carry.put(rec, HN.Carry.read(instanceItem(RT.WEAPON_ITEM)))
+    F.arm(body, rec)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    local who = HN.Store.fullName(rec)
+    local you = getSpecificPlayer(0)
+    local me = G.key(you)
+    local realRand = ZombRand
+    ZombRand = function(n) if n == 5 then return 2 end return n - 1 end
+    HN.Grey.exact = true
+    local realRoll = F.roll
+    F.roll = function() return 0.99 end
+    local function turned()
+        rec.gr = { [me] = { h = 30, at = G.now(), n = 1, k = "struck", what = "a test", did = "fight", why = "a test" } }
+        stt.away, stt.foe = nil, { who = me, at = HN.now(), armed = true }
+        stt.seesPlayer, stt.seenAt = true, HN.now()
+        stt.fightRestAt, stt.swinging = nil, nil
+        F.cancel(rec.id)
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        sb.vars.HNSwing2H, sb.vars.HNSwingHit = nil, nil
+        sb.x, sb.y, sb.fwd = 13380.5, 13360.5, { 0, 1 }
+        resetPlayerHit()
+        H.clear()
+    end
+    local function land()
+        sb.vars.HNSwingHit = true; ticks(1)
+        sb.vars.HNSwing2H = false; ticks(1)
+    end
+    -- four looks a second
+    turned()
+    seconds(0.3)
+    H.expect(stt.swinging == true, "in reach: the swing starts within a third of a second, not up to a second later")
+    -- after the blow: they give ground, weapon up, away from you
+    land()
+    seconds(0.3)
+    H.expect(stt.foe.backing == true and stt.foe.backs == 1 and rec.goalX ~= nil and rec.goalY <= 13358 and sb.vars[HN.Body.BACK_VAR] == "2h" and stt.swinging ~= true,
+        "after their blow: a step back from you (you are south: north), with the backwards walk and the weapon up")
+    -- arrived: the pose is dropped, and they come back at you
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    sb.y = 13358.5
+    seconds(0.3)
+    H.expect(stt.foe.backing == nil and sb.vars[HN.Body.BACK_VAR] == "" and rec.goalX ~= nil, "the step done: the backwards walk ends and they come at you again")
+    -- one look per blow: no second step back without another blow
+    H.expect(stt.foe.backs == 1, "asked once per blow")
+    -- a bold moment: they hold their feet
+    turned()
+    local realOnce = HN.Grey.once
+    HN.Grey.once = function() return 5 end
+    seconds(0.3); land(); seconds(0.3)
+    HN.Grey.once = realOnce
+    H.expect(stt.foe.backing ~= true and (stt.foe.backs or 0) == 0, "their line for it high this time: they hold their feet")
+    -- hurt, they want more room
+    turned()
+    for i = 1, 17 do Hl.setPartHealth(rec, i, 50) end
+    stt.foe.hpAsk = Hl.overall(rec)
+    HN.Grey.once = function() return 0.7 end -- (over the plain 0.5 they would want unhurt)
+    D.testInputs = RT.DEFEND_STRONG
+    seconds(0.3); land(); seconds(0.3)
+    HN.Grey.once = realOnce
+    H.expect(stt.foe ~= nil and stt.foe.backs == 1, "badly hurt, they give ground where an unhurt one would have held (the room wanted grows with the hurt)")
+    rec.hp = nil
+    -- empty hands: no backwards walk
+    turned()
+    stt.foe.armed = false
+    local realWeapon = F.weapon
+    F.weapon = function() return nil end
+    sb.vars.HNShove, sb.vars.HNShoveHit = nil, nil
+    seconds(0.3)
+    sb.vars.HNShoveHit = true; ticks(1); sb.vars.HNShove = false; ticks(1)
+    playerBump = { vars = {} }
+    seconds(0.3)
+    F.weapon = realWeapon
+    H.expect(stt.foe ~= nil and stt.foe.backing ~= true, "fighting with empty hands: no step back with a weapon up")
+    -- breaking off: health down 10 since they last weighed it
+    turned()
+    D.testInputs = RT.DEFEND_WEAK
+    stt.fightRestAt = HN.now() + 60000
+    stt.foe.backTried = stt.fightRestAt -- (no step back in this part)
+    for i = 1, 17 do Hl.setPartHealth(rec, i, 95) end
+    stt.foe.hpAsk = Hl.overall(rec) + 5
+    seconds(0.3)
+    H.expect(stt.foe ~= nil, "health down 5 since they last weighed it: not asked again yet")
+    stt.foe.hpAsk = Hl.overall(rec) + 15
+    H.clear()
+    seconds(0.3)
+    H.expect(stt.foe == nil and stt.away ~= nil and rec.gr[me].did == "away" and H.logged(who .. " breaks off and gets away from you: "),
+        "health down 15 since they last weighed it, and the weighing now says go: they break off without being struck")
+    -- the same drop, but they would still fight: they stay, and are not asked again until it falls further
+    turned()
+    D.testInputs = RT.DEFEND_STRONG
+    stt.foe.hpAsk = Hl.overall(rec) + 15
+    stt.fightRestAt = HN.now() + 60000
+    stt.foe.backTried = stt.fightRestAt
+    seconds(0.3)
+    H.expect(stt.foe ~= nil and stt.away == nil and math.abs(stt.foe.hpAsk - Hl.overall(rec)) < 0.001, "still for fighting: they stay, and that health is the new mark")
+    D.testInputs = nil
+    rec.hp = nil
+    -- no foe: the fight job's extra look is one nil check
+    stt.foe = nil
+    H.clear()
+    seconds(1)
+    H.expect(not HN.disabled["defend.fightStep"] and not HN.disabled["defend.backPose"] and not HN.disabled["defend.backEnd"], "nothing failed")
+    F.roll = realRoll
+    ZombRand = realRand
+    Fl.update, F.react, F.bitten = realUpdate, realReact, realBitten
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
 if HN.Defend ~= nil then HN.Defend.testHostile, HN.Defend.testInputs = nil, nil end
 H.expect(ok98, "section 98 ran to the end (" .. tostring(err98) .. ")")
+local ok99, err99 = pcall(section99)
+playerBump = { vars = {} }
+if HN.Defend ~= nil then HN.Defend.testInputs, HN.Defend.testHurt = nil, nil end
+H.expect(ok99, "section 99 ran to the end (" .. tostring(err99) .. ")")
 end)()
 
 H.done()

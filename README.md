@@ -1,4 +1,4 @@
-# Human Nature (v0.2.64)
+# Human Nature (v0.2.65)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -137,7 +137,9 @@ Survivors shove you, and the hostile few (v0.2.63). One who turned on you with e
 
 v0.2.64: the Shove-me test no longer stops half way when the first shove carries you out of reach; the survivor steps up to you for the second.
 
-Loaded line: `[HumanNature] loaded v0.2.64`.
+The fight has give and take (v0.2.65): one who turned on you now looks four times a second instead of once, so the first swing comes sooner; between blows they may step back from you with the weapon up, as they do from a zombie (likelier when hurt); and when their health has fallen ten points since they last weighed it they weigh it again and may break off, without having to be hit again. The Duel test checks all three.
+
+Loaded line: `[HumanNature] loaded v0.2.65`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

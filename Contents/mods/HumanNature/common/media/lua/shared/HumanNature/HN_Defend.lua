@@ -36,8 +36,20 @@
 --     proven in H1), resting between swings as after any swing;
 --   * no weapon left in hand: they think again (Defend.choose), which with empty hands
 --     nearly always means getting away.
--- Struck again while fighting, they weigh it again like anyone struck. Not in yet:
--- giving ground mid-fight.
+-- Struck again while fighting, they weigh it again like anyone struck.
+--
+-- Give and take (v0.2.65, combat-plan.md piece 14, stage G1).
+--   * Faster: the fight's look is Defend.fightStep, four times a second (the fight job,
+--     the rate their zombie fight already has), and only for someone with st.foe set.
+--     It was once a second, which left up to a second before the first swing.
+--   * Giving ground: once per blow of theirs, the room they want (HN_Fight's own sum
+--     for it, plus Defend.BACK_HURT for each 10 points of health they are down) is held
+--     against a line of their own for that blow (HN_Grey). Over it, and you within
+--     reach, they step back from you with the weapon up, as from a zombie:
+--     Defend.BACK_STEP tiles, a short step when it was close. Armed only.
+--   * Breaking off: when their health has fallen Defend.HURT_ASK points since they last
+--     weighed it (bleeding does that too), they weigh it again without waiting to be
+--     struck, and may get away.
 --
 -- Shoves (v0.2.63, stage H6, second half). One who turned on you with empty hands
 -- fights with shoves (HN_Fight's shove at a person: a stagger, sometimes a fall, no
@@ -114,6 +126,10 @@ Defend.BACK_R = 6       -- (v0.2.60) you this far off ...
 Defend.BACK_MS = 3000   -- ... or out of sight, for this long: you have backed off
 Defend.CLOSE_RUN = 4    -- further than this, they come at you at a run
 Defend.testBackedOff = nil -- the Duel test: true = read you as far off
+Defend.BACK_HURT = 0.1  -- (v0.2.65) room wanted: this much more for each 10 points of health down
+Defend.BACK_STEP = 2.5  -- a step back is this far (a short one 1.5)
+Defend.HURT_ASK = 10    -- health down this much since they last weighed it: they weigh it again
+Defend.testHurt = nil   -- the Duel test: true = weigh it again now, as if badly hurt
 Defend.CROWD = 0.7      -- (v0.2.63) you this near an armed one: a shove, not a swing
 Defend.HOSTILE = 0.10   -- about this share of people are hostile by nature
 Defend.HOSTILE_R = 7    -- they start when they see you this near
@@ -303,10 +319,7 @@ function Defend.update(body, rec, st, now)
         return
     end
     local g = rec.gr ~= nil and rec.gr[who] or nil
-    if st.foe ~= nil then
-        Defend.fight(body, rec, st, player, who, g, px, py, now)
-        return
-    end
+    if st.foe ~= nil then return end -- (v0.2.65: the fight has its own, faster look: Defend.fightStep)
     if st.warn ~= nil or (st.seesPlayer and isHostile(rec, st)) then
         if Defend.hostility(body, rec, st, player, who, px, py, now) then return end
     end
@@ -333,6 +346,7 @@ end
 -- They stop fighting you, and why.
 local function standDown(body, rec, st, why)
     if st.foe ~= nil and st.foe.hostile then rec.hosAt = Grudge.now() end
+    if st.foe ~= nil and st.foe.backing then HN.tryOnce("defend.backEnd", Body.setBack, body, nil) end
     st.foe = nil
     HN.tryOnce("defend.pace", Body.setPace, body, 0)
     if rec.goalX ~= nil and st.swinging ~= true then
@@ -346,8 +360,32 @@ local function standDown(body, rec, st, why)
     HN.log(Store.fullName(rec) .. " stands down: " .. why)
 end
 
+-- (v0.2.65, stage G1) The fight's own look. Call rate: four times a second per survivor
+-- (the fight job), one nil check for anyone who has not turned on a player.
+function Defend.fightStep(body, rec, st, now)
+    if st.foe == nil then return end
+    if st.fleeing or st.down ~= nil or st.asleep then return end
+    local player = getSpecificPlayer(0)
+    if player == nil then return end
+    local who = Grudge.key(player)
+    local px, py = yourSpot(st, player)
+    Defend.fight(body, rec, st, player, who, rec.gr ~= nil and rec.gr[who] or nil, px, py, now)
+end
+
+-- They break off the fight and get away (their weapon gone, or badly hurt).
+local function breakOff(body, rec, st, who, g, px, py, now, why)
+    local f = st.foe
+    if f ~= nil and f.hostile then rec.hosAt = Grudge.now() end
+    if f ~= nil and f.backing then HN.tryOnce("defend.backEnd", Body.setBack, body, nil) end
+    st.foe = nil
+    st.away = { who = who, at = now, legAt = now }
+    if g ~= nil then g.did, g.why = "away", why end
+    if px ~= nil then Defend.startAway(body, rec, st, px, py, now, 1) end
+    HN.log(Store.fullName(rec) .. " breaks off and gets away from you: " .. why)
+end
+
 -- (v0.2.60, stage H5) One look of the fight with you. px, py = where they know you to be.
--- Call rate: the flee job's, only for someone who has turned on you.
+-- Call rate: Defend.fightStep's, only for someone who has turned on you.
 function Defend.fight(body, rec, st, player, who, g, px, py, now)
     local f = st.foe
     if not f.hostile and (g == nil or not Grudge.holds(rec, who)) then
@@ -385,20 +423,33 @@ function Defend.fight(body, rec, st, player, who, g, px, py, now)
         f.farAt = nil
     end
     if st.swinging then return end
+    -- (v0.2.65) a step back under way: weapon up, facing you, until they are there
+    if f.backing then
+        if rec.goalX ~= nil and now - f.backAt < 3000 then
+            HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+            return
+        end
+        f.backing = nil
+        HN.tryOnce("defend.backEnd", Body.setBack, body, nil)
+    end
     local h = Fight.weapon(rec.id, body)
     if h == nil and f.armed ~= false then
         -- nothing in hand any more: think again
         f.armed = false
         local did, why = Defend.choose(body, rec, st, player, now)
-        if did ~= "fight" then
-            if f.hostile then rec.hosAt = Grudge.now() end
-            st.foe = nil
-            st.away = { who = who, at = now, legAt = now }
-            if g ~= nil then g.did, g.why = "away", why end
-            if px ~= nil then Defend.startAway(body, rec, st, px, py, now, 1) end
-            HN.log(Store.fullName(rec) .. " breaks off and gets away from you: " .. why)
-        end
+        if did ~= "fight" then breakOff(body, rec, st, who, g, px, py, now, why) end
         return
+    end
+    -- (v0.2.65) badly hurt since they last weighed it: they weigh it again
+    local hp = Health.overall(rec)
+    if f.hpAsk == nil then f.hpAsk = hp end
+    if Defend.testHurt == true or f.hpAsk - hp >= Defend.HURT_ASK then
+        f.hpAsk = hp
+        local did, why = Defend.choose(body, rec, st, player, now)
+        if did ~= "fight" then
+            breakOff(body, rec, st, who, g, px, py, now, why)
+            return
+        end
     end
     if d2 == nil or math.floor(player:getZ()) ~= math.floor(body:getZ()) then return end
     -- (v0.2.63) empty hands, or you right on top of them: a shove, not a swing
@@ -415,6 +466,33 @@ function Defend.fight(body, rec, st, player, who, g, px, py, now)
                 body:setMoving(false)
             end)
             HN.tryOnce("defend.pace", Body.setPace, body, 0)
+        end
+        -- (v0.2.65) between blows: do they give ground? Asked once per blow of theirs.
+        if h ~= nil and st.fightRestAt ~= nil and f.backTried ~= st.fightRestAt and st.seesPlayer then
+            f.backTried = st.fightRestAt
+            f.backAsk = (f.backAsk or 0) + 1
+            local want = Fight.roomWanted(rec, st, 0) + Defend.BACK_HURT * (100 - hp) / 10
+            local over = want - Grey.once(rec, st, "defend.back", Fight.BACK_GREY, f.backAsk)
+            if over > 0 then
+                local step = Defend.BACK_STEP
+                if over < Fight.BACK_SHORT then step = Fight.BACK_SHORT_STEP end
+                local dx, dy = x - px, y - py
+                local d = math.sqrt(d2)
+                if d < 0.01 then dx, dy, d = 1, 0, 1 end
+                local tx, ty = math.floor(x + dx / d * step), math.floor(y + dy / d * step)
+                local sq = getCell():getGridSquare(tx, ty, math.floor(body:getZ()))
+                if sq == nil or not sq:isFree(false) then sq = Body.findFreeSquare(tx, ty, math.floor(body:getZ()), 0, 1) end
+                if sq ~= nil and HN.dist2(sq:getX() + 0.5, sq:getY() + 0.5, px, py) > d2 then
+                    f.backing, f.backAt = true, now
+                    f.backs = (f.backs or 0) + 1
+                    HN.tryOnce("defend.backPose", Body.setBack, body, Fight.stance(h))
+                    HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+                    Walk.go(body, rec, st, sq:getX(), sq:getY(), math.floor(body:getZ()), nil, nil, "backstep from you")
+                    HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+                    HN.dlog(Store.fullName(rec) .. " gives ground to you, weapon up")
+                    return
+                end
+            end
         end
         if st.fightRestAt ~= nil and now < st.fightRestAt then
             HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)

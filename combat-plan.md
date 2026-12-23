@@ -747,7 +747,7 @@ Stage 9 works and is tested, but it is the plain version of each thing. This pie
 
 | # | Stage | You will see | One-press test | Leans on |
 | --- | --- | --- | --- | --- |
-| G1 | **The fight has give and take** | One who turned on you looks four times a second instead of once (only while turned on you), steps back when you crowd them or after a blow, as they do against a zombie, and breaks off on their own when badly hurt or bleeding, without having to be hit again | "Duel test", longer: PASS when they landed a blow, gave ground at least once, and broke off when the test makes them badly hurt | H5 (tested) |
+| G1 | **The fight has give and take** (built, v0.2.65) | One who turned on you looks four times a second instead of once (only while turned on you), steps back when you crowd them or after a blow, as they do against a zombie, and breaks off on their own when badly hurt or bleeding, without having to be hit again | "Duel test", longer: PASS when they landed a blow, gave ground at least once, and broke off when the test makes them badly hurt | H5 (tested) |
 | G2 | **Getting away properly** | One getting away from you heads for a corner or a door and shuts it behind them, as they do from zombies, instead of a straight line; hunger, thirst and sleep wait until they are clear | "Get-away test": PASS when they end out of your sight or behind a shut door, not merely 14 tiles off | H4 (tested) |
 | G3 | **Witnesses do something** | Someone who sees you strike a person acts on it, by their nature and by how bad it was (your call 1 below) | "Witness test": two stand-in natures beside the nearest survivor; PASS when each does what their nature says | H3, H4, H8 (tested) |
 | G4 | **A grudge can be mended** | What you do for someone takes some of it off: killing a zombie that is after them, treating their wound (your call 2) | "Amends test": PASS when the grudge is lower after the deed, and not below nothing | H3 (tested) |
@@ -781,6 +781,13 @@ Stage 9 works and is tested, but it is the plain version of each thing. This pie
 2. **A grudge can be mended by deeds, for now:** killing a zombie that is after them, treating their wound; only deeds they could see. Talking and gifts come with Interaction.
 3. **Custom clips after guns.** G5 waits until then.
 4. **The plan's order:** G1 the fight, G2 getting away, G3 witnesses.
+
+**v0.2.65, Dec 23: G1, the fight has give and take** (`Defend.fightStep`, `Defend.fight`, `RT.duelTest`).
+- **Faster.** The fight's look moved from the once-a-second flee job to the fight job: four times a second, and one nil check for anyone not turned on a player. `Defend.update` no longer runs the fight.
+- **Giving ground.** Once per blow of theirs (keyed on the rest that follows it): the room wanted is `Fight.roomWanted` (0.5, more out of breath or under pressure) plus 0.1 for each 10 points of health they are down, held against a line of their own for that blow (`Grey.once`, "defend.back", 0.75 either way). Over it: a step back of 2.5 tiles straight away from you (1.5 when it was close), to a free square that really is further from you, with the backwards walk and the weapon up; faced at you until they arrive or 3 s pass. Armed only. Nothing else is done while the step is under way.
+- **Breaking off.** Each look their health is compared with what it was when they last weighed it. Ten points down: the same weighing as when struck; if it now says go, they break off and get away, as when their weapon is lost. Bleeding does this by itself.
+- The Duel test now waits for a blow, then a step back (8 s), then makes them badly hurt and waits for them to break off (3 s).
+- Not checked in game: how the step back looks against a person (it is the move they use against zombies, which Joe has seen), and whether four looks a second feels right or twitchy.
 
 ## Stages
 

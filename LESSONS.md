@@ -5529,3 +5529,43 @@ end
 **In my own test rig** the fake player never moved, which is why this passed there. The rig now moves you out of reach after the first shove, so the same mistake cannot come back unnoticed.
 
 **Try it.** Press "Shove-me test" again and watch them step towards you for the second shove.
+
+## 209. Run the costly thing only for the few who need it (v0.2.65)
+
+**What we built.** A survivor fighting you now reacts four times a second instead of once, may step back between blows, and breaks off by themselves when badly hurt.
+
+**The worry.** Four looks a second for every survivor would be a lot of work for nothing: almost nobody is fighting you at any moment.
+
+**The idea: one cheap question first.**
+
+```lua
+-- in the job that already runs four times a second per survivor:
+if st.foe ~= nil then HN.tryOnce("defend.fightStep", Defend.fightStep, body, rec, st, now) end
+```
+
+`st.foe ~= nil` is a single look at one field. For everyone who has not turned on you, that is all that happens. The real work runs only for the one or two who have. This is how a mod stays light on a weak PC: not by doing things slowly, but by asking "does this even apply?" before doing anything.
+
+**"Since they last weighed it."** To notice that someone has become badly hurt without checking a list of wounds, we keep one number, their health at the last weighing, and compare:
+
+```lua
+if f.hpAsk == nil then f.hpAsk = hp end
+if f.hpAsk - hp >= Defend.HURT_ASK then
+    f.hpAsk = hp
+    ... weigh it again ...
+end
+```
+
+Moving the mark each time means they are asked again only when it falls another ten points, not on every look.
+
+**Once per blow.** A step back should be considered once after each blow, not four times a second. The time their rest ends is different for every blow, so it works as that blow's name:
+
+```lua
+if f.backTried ~= st.fightRestAt then
+    f.backTried = st.fightRestAt
+    ...
+end
+```
+
+**What went wrong in my own checks.** I assumed "every body part at 95" meant "health 95". It does not: the total is worked out differently. The check now reads the real total and sets the mark from that, instead of guessing the sum.
+
+**Try it.** Press "Duel test" on the People page and watch for the step back after their first blow.
