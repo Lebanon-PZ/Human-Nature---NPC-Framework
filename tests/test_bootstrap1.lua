@@ -24422,6 +24422,35 @@ local function section106()
         C.drop(rec, Gn.carried(rec))
         C.drop(rec, C.best(rec, function(x) if x.t == "Base.9mmClip" then return 1 end return nil end))
     end
+    -- (v0.2.75) the hand-a-gun tool: full, chambered, with the rounds the gun itself asks for
+    do
+        H.clear()
+        RT.giveGun(nil, "Base.Pistol")
+        local e1 = Gn.has(rec)
+        local r1, s1 = Gn.stock(rec, e1)
+        H.expect(e1 ~= nil and e1.t == "Base.Pistol" and e1.am == 15 and e1.ch == true and e1.cl == true and r1 == 16 and s1 == 12 + 15
+            and H.logged(name .. " now carries M9 Pistol: 16 round%(s%) ready and 27 more %(Base.Bullets9mm, magazine Base.9mmClip; reloads as \"handgun\"%)"),
+            "(v0.2.75) hand them a pistol: full and chambered, 12 loose rounds and a full spare magazine, and it says so")
+        H.clear()
+        RT.giveGun(nil, "Base.Shotgun")
+        local e2 = Gn.has(rec)
+        local r2, s2 = Gn.stock(rec, e2)
+        H.expect(e2.t == "Base.Shotgun" and e2.am == 6 and e2.ch == true and e2.cl == nil and r2 == 7 and s2 == 12 and C.count(rec, "Base.ShotgunShells") == 12
+            and H.logged(name .. " now carries JS%-2000 Shotgun: 7 round%(s%) ready and 12 more %(Base.ShotgunShells, no magazine; reloads as \"shotgun\"%); the gun they had was taken away"),
+            "(v0.2.75) hand them a shotgun: the pistol goes, the shotgun comes with shells, no magazine")
+        H.clear()
+        RT.giveGun(nil, "Base.Revolver")
+        local e3 = Gn.has(rec)
+        H.expect(e3.t == "Base.Revolver" and e3.am == 5 and e3.ch == nil and C.count(rec, "Base.Bullets38") == 12, "(v0.2.75) hand them a revolver: full, no chamber to fill, its own rounds")
+        H.clear()
+        RT.giveGun(nil, "Base.BaseballBat")
+        H.expect(H.logged("Hand a gun NOT DONE: the game has no gun called Base.BaseballBat") and Gn.has(rec).t == "Base.Revolver", "(v0.2.75) not a gun: NOT DONE, and what they had is left alone")
+        -- (put back as it was for what follows)
+        while Gn.carried(rec) ~= nil do C.drop(rec, Gn.carried(rec)) end
+        for _, t in ipairs({ "Base.Bullets9mm", "Base.ShotgunShells", "Base.Bullets38", "Base.9mmClip" }) do
+            while C.count(rec, t) > 0 do C.remove(rec, t) end
+        end
+    end
     -- the one-press Combat self-test
     H.clear()
     RT.combatTest(nil)

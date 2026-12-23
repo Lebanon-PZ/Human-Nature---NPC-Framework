@@ -1,4 +1,4 @@
-# Human Nature (v0.2.74)
+# Human Nature (v0.2.75)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -157,7 +157,9 @@ Hurt arms and legs (v0.2.73). Wounds now give pain by the game's own rule for ea
 
 A bandaged leg limps less (v0.2.74): under a bandage a leg or foot wound slows a survivor half as much, the game's own rule, which the limp had left out. And the list of what a survivor carries now says what a gun holds (rounds in it, a round chambered, jammed, magazine in or out) and how many rounds are in a magazine.
 
-Loaded line: `[HumanNature] loaded v0.2.74`.
+Hand them a gun (v0.2.75): three buttons on the Guns page of the test window give the nearest survivor a loaded pistol, shotgun or revolver, with the rounds that gun takes and a spare magazine if it uses one. For watching guns in free play.
+
+Loaded line: `[HumanNature] loaded v0.2.75`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

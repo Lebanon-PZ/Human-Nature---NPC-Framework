@@ -128,7 +128,7 @@ HN.moveLog = function(v) bump("moveLog", v); HN.Move.on = (v ~= false); HN.Move.
 HN.moveProbe = function() bump("probe") end
 HN.routeMap = function() bump("routeMap") end
 HN.RT = {}
-for _, f in ipairs({ "spawnNear", "removeAll", "list", "zombieSelfTest", "sightSelfTest", "sightTest", "fleeTest", "escapeTest", "hideTest", "allyTest", "creepTest", "hitTest", "shoveTest", "biteTest", "turnTest", "bandageTest", "weaponTest", "standTest", "crowdTest", "pressureTest", "backstepTest", "stompTest", "downTest", "kiteTest", "wallTest", "gapTest", "windedTest", "companyTest", "sizeTest", "paceTest", "runnerTest", "toughTest", "kindTest", "greyList", "hitMeTest", "struckTest", "grudgeTest", "defendTest", "duelTest", "getAwayTest", "gunTest", "shotTest", "reloadTest", "gunfightTest", "shootMeTest", "combatTest", "witnessTest", "amendsTest", "shoveOverTest", "pinTest", "shoveMeTest", "hostileTest", "alarmTest", "carryTest", "carryList", "stayTest", "backTest", "outTest", "drinkTest", "eatTest", "sleepTest", "goalsTest", "routeTest", "walkTo", "zombieHere", "chaseTest", "noiseTest", "hearSelfTest" }) do
+for _, f in ipairs({ "spawnNear", "removeAll", "list", "zombieSelfTest", "sightSelfTest", "sightTest", "fleeTest", "escapeTest", "hideTest", "allyTest", "creepTest", "hitTest", "shoveTest", "biteTest", "turnTest", "bandageTest", "weaponTest", "standTest", "crowdTest", "pressureTest", "backstepTest", "stompTest", "downTest", "kiteTest", "wallTest", "gapTest", "windedTest", "companyTest", "sizeTest", "paceTest", "runnerTest", "toughTest", "kindTest", "greyList", "hitMeTest", "struckTest", "grudgeTest", "defendTest", "duelTest", "getAwayTest", "gunTest", "shotTest", "reloadTest", "gunfightTest", "shootMeTest", "combatTest", "giveGun", "witnessTest", "amendsTest", "shoveOverTest", "pinTest", "shoveMeTest", "hostileTest", "alarmTest", "carryTest", "carryList", "stayTest", "backTest", "outTest", "drinkTest", "eatTest", "sleepTest", "goalsTest", "routeTest", "walkTo", "zombieHere", "chaseTest", "noiseTest", "hearSelfTest" }) do
     HN.RT[f] = function(...) bump(f, ...) end
 end
 -- the nearest survivor's skills, as HN_Runtime hands them over
@@ -211,7 +211,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 100, "100 buttons (v0.2.73: Combat self-test) (" .. rows .. ")")
+H.expect(rows == 103, "103 buttons (v0.2.75: hand them a pistol, a shotgun, a revolver) (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end

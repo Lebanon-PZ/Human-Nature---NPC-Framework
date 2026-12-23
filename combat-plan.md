@@ -871,6 +871,8 @@ The game facts are in `combat-facts.md` section G, what other mods do in `REFERE
 
 **v0.2.74, Dec 23: two small things found on the way.** Reading the game's injury-speed rule for the arms showed the limp (v0.1.132) had left out one line of it: under a bandage a part slows them half as much (a bandaged foot counts 0.7 first). Now in `Health.partLimp`. And `Carry.list` (the "what they carry" button) says what a gun and a magazine hold. Pure sums and text.
 
+**v0.2.75, Dec 23: hand them a gun** (`RT.giveGun`, three buttons on the Guns page). A test tool. The gun is full and chambered; the rounds and the magazine are whatever the gun itself says it takes, so nothing but the gun's name is ours. Why: no one-press test shows the rifle stance, a pump worked after each shot, or loading round by round; with a shotgun in a survivor's pockets and a few zombies made by hand, they can be watched. Found while writing it, from the game's own files: the revolver takes .357 in this version, a gun's reload type comes back as an object whose text is "handgun", "shotgun", "revolver" (the game's own Lua turns it to text the same way we do), and a round's item name comes back as plain text.
+
 ## Stages
 
 One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).

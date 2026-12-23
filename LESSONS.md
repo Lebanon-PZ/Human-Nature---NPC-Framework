@@ -5903,3 +5903,27 @@ It returns an empty string for anything that is not a gun or a magazine, so the 
 **What went wrong.** The first check written for the list had a long chain of `and` and `or` that could never fail, whatever the list said. A check that cannot fail checks nothing. It was cut down to the two things that matter, and then the code was broken on purpose to see the check go red.
 
 **Try it.** Press "Gun test", then "What they carry" on the Carrying page, and read the console.
+
+## 219. Ask the thing itself, do not write its answer down (v0.2.75)
+
+**What we built.** Three buttons that hand the nearest survivor a loaded pistol, shotgun or revolver.
+
+**The tempting way.** Write a little table: pistol takes 9mm and a 9mm magazine, shotgun takes shells, revolver takes .38.
+
+**Why that is wrong.** The game's own files say the revolver takes .357 in this version. A table written from memory would have handed over a revolver and a pocket full of rounds that do not fit it. Nothing would crash. It would just never reload, and it would look like the reload code was broken.
+
+**The better way.** Ask the gun.
+
+```lua
+local max, at, mt = g:getMaxAmmo(), g:getAmmoType():getItemKey(), g:getMagazineType()
+```
+
+Three answers from the gun itself: how many it holds, what round it takes, what magazine it takes (or nothing). The code then makes those rounds and that magazine. It works for any gun in the game, and for a gun added by another mod, and it stays right when the game changes a number.
+
+**Several values at once.** `local a, b, c = x(), y(), z()` sets three names in one line. Lua lets a line give several values to several names; it is only a shorter way of writing three lines.
+
+**`pcall` around the lot.** Everything that touches the game sits inside one `pcall(function() ... end)`. If the game does not have a gun by that name, `error("...", 0)` stops it and the message is shown over your head as "NOT DONE", with the survivor's old gun still in their pocket because nothing had been taken yet.
+
+**What went wrong.** Nothing broke this time, because the names were checked in the game's files before a line was written. That check is what turned up the .357.
+
+**Try it.** Guns page: hand a survivor a shotgun, make four or five zombies near them, and watch: the gun should come up, fire, be pumped, and be loaded shell by shell when empty.

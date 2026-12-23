@@ -7669,6 +7669,72 @@ local function gunKit(rec, n, loose, k)
     return Gun.carried(rec)
 end
 
+-- Hand the nearest survivor a loaded gun (v0.2.75; a test tool, on command only). Any
+-- gun they carry is taken away first, so the one handed over is the one they use. The
+-- gun is full, with a round chambered if it has a chamber; with it go RT.GIVE_LOOSE
+-- loose rounds of the kind the gun itself says it takes, and a full spare magazine if
+-- it takes one. Nothing is hard-coded but the gun's name: the rounds and the magazine
+-- are asked of the gun. For watching, in free play, what no one-press test shows: the
+-- rifle stance, a pump worked after every shot, loading round by round.
+RT.GIVE_LOOSE = 12
+function RT.giveGun(player, fullType)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Hand a gun NOT DONE: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if testBusy() or st.swinging or st.gun ~= nil or Gun.out[id] then
+        RT.say(player, "Hand a gun NOT DONE: a test is running, or " .. name .. " is busy with a gun or mid-swing")
+        return
+    end
+    local text = nil
+    local ok, err = pcall(function()
+        local g = instanceItem(fullType)
+        if g == nil or not g:isRanged() then error("the game has no gun called " .. tostring(fullType), 0) end
+        local took = 0
+        while true do
+            local old = Gun.carried(rec)
+            if old == nil then break end
+            Carry.drop(rec, old)
+            took = took + 1
+        end
+        local max, at, mt = g:getMaxAmmo(), g:getAmmoType():getItemKey(), g:getMagazineType()
+        local hasMag = mt ~= nil and mt ~= ""
+        g:setCurrentAmmoCount(max)
+        if hasMag then g:setContainsClip(true) end
+        if g:haveChamber() then g:setRoundChambered(true) end
+        g:setJammed(false)
+        Carry.put(rec, Carry.read(g))
+        for _ = 1, RT.GIVE_LOOSE do
+            local r = instanceItem(at)
+            if r ~= nil then Carry.put(rec, Carry.read(r)) end
+        end
+        if hasMag then
+            local m = instanceItem(mt)
+            if m ~= nil then
+                m:setCurrentAmmoCount(max)
+                Carry.put(rec, Carry.read(m))
+            end
+        end
+        local e = Gun.has(rec)
+        local ready, spare = Gun.stock(rec, e)
+        text = name .. " now carries " .. tostring(e.d) .. ": " .. ready .. " round(s) ready and " .. spare .. " more (" .. tostring(at) ..
+            (hasMag and (", magazine " .. tostring(mt)) or ", no magazine") .. "; reloads as \"" .. Gun.reloadType(g) .. "\")" ..
+            (took > 0 and ("; the gun they had was taken away") or "")
+    end)
+    if not ok then
+        RT.say(player, "Hand a gun NOT DONE: " .. tostring(err))
+        return
+    end
+    RT.say(player, text)
+end
+
 -- Gun test (stage U1). The nearest survivor is handed a pistol (10 in the magazine,
 -- one chambered), 5 loose rounds and a spare magazine of 7.
 --  * PASS: their pockets hold all of it with the right numbers; the gun made again
