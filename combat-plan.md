@@ -18,7 +18,7 @@ The plan below is kept as it was written, with dated notes under each piece. Thi
 | 10+ | Reload shown step by step, weapon swap shown, gun held low, reacting to a weapon held on them, reload at a walk (v0.2.80 to v0.2.84) | Built. Tests passed in game by self-run. Nobody has yet looked at how they look |
 | 11 | Hurt arms and legs, the Combat self-test, the gun's effect on their nerve (v0.2.87), these docs | Built. Self-test 12 of 12 in game |
 
-**Combat's function is complete.** What follows is the function and stress test, then custom animations once more of the mod is built (Joe, 2026-12-24).
+**Combat's function is complete**, and the function and stress tests are done (v0.2.89). Everything not built is planned in piece 16, "What combat still owes": small fixes that wait for nothing, the looks round that waits for Joe, and the parts that wait for Interaction.
 
 **Waiting for Joe's eyes** (the tests pass; only a person can judge these):
 - How a reload, a weapon swap and the gun stances look.
@@ -988,6 +988,71 @@ Not judged yet (Joe's eyes): how it looks when they stop walking to shoot; wheth
 - Their own gunfire: `Pressure.around` counts `st.shotAt` within `Pressure.LOUD_MS` as `Pressure.LOUD`, "their own gunfire", and not on top of another loud noise. A survivor does not "hear" their own shot (HN_Sound), so until now only other people's gunfire weighed on them.
 - Call rate: the happenings land on the event (a shot, a reload's end, a gun put away). The gunfire weight is one compare in a sum that already ran.
 - Harness section 110. Pure sums on top of gun steps already passed in game, so nothing new to watch in play.
+
+### 16. What combat still owes: the plan for the parked work (2026-12-24; Joe: "plan what isnt built so we ccan start moving on with other modules")
+
+Nothing here is built. It is written down so combat can be left and picked up again without anything being lost. Each part says what it is, how it would be built, what it waits for, how it is tested and how big it is. Sizes: small is one build, medium two or three, large a stage of its own.
+
+**In short: three rounds, each waiting for something else.**
+
+| Round | What | Waits for |
+| --- | --- | --- |
+| A. Small fixes | One behaviour gap and one grudge | Nothing. Can be done any day |
+| B. The looks round | Everything about how fighting looks | Joe's word that it is time for custom animations ("once more of the mod is built") |
+| C. Other people | Survivor against survivor, witnesses helping, signs | The Interaction module: survivors noticing each other, and groups |
+
+#### Round A: small fixes (no waiting)
+
+| # | What | How | Test | Size |
+| --- | --- | --- | --- | --- |
+| A1 | **An empty gun is loaded before it is put away** | Today a survivor whose fight ends with an empty gun holsters it empty, and loads it at the start of the next fight. When nothing is after them and they carry rounds for it, the reload runs first and the gun goes away after. One check where the gun is put away for "nothing is after them any more" | Reload test, extended: ends calm with the gun loaded and put away | Small |
+| A2 | **A weapon held on them is remembered** | Today a survivor you point a gun at backs off or warns you, and forgets it. A grudge like the one for a blow, smaller, through the grudge memory that already exists. Mended by a deed like any other | Threat test, extended: afterwards the Grudge list names you | Small. **Joe's call first**: is a threat worth a grudge at all, and how big next to a blow |
+| A3 | **The numbers** | The gun-choice prices (noise 1.5, a round's worth, nerve 0.4) and the gun's four happenings (dry 8, jam 10, no rounds 15, reloaded -8) are starting guesses | Coming and Gunfight tests print the sums; change a number and press again | Joe's, whenever he has watched enough fights to have an opinion |
+
+#### Round B: the looks round (waits for Joe)
+
+The order is by how much each shows in ordinary play.
+
+| # | What | How | Test | Size |
+| --- | --- | --- | --- | --- |
+| B1 | **Moving with a gun out** | The game has clips for standing, walking, running and sprinting with a handgun and with a rifle, and limping walks for a rifle. Our walk rules pick a clip by pace and limp; a gun in hand adds one more choice (the variable the stances already use). The game's own rules for these are blended (several clips mixed by speed), so each is checked in game before the next is written | "Carry walk test": a survivor handed each kind of gun walks, runs and sprints a set path; judged by eye, the test says which rule played | Medium |
+| B2 | **The put-away weapon shown on the body** | Every character in the game has a list of attached items (a bat on the back, a pistol in a holster), and zombies use it already. Where a weapon goes is known (the swap shown in v0.2.81 asks the game's own table). So: attach on put-away, detach on draw, at the moment the swap move reaches the body | Swap test, extended: the game is asked what is attached before and after | Small to medium. One unknown to settle first in game: whether an item attached to a zombie body draws in the right place |
+| B3 | **Hits look like what they were** (G5 of piece 14) | A different reaction for head, body, arm and leg, and two for the ground. The part hit is already known at the blow. Needs clips of our own | "Flinch test": each clip in turn, judged by eye | Medium, plus the clips |
+| B4 | **Reloads, swaps and stances made by hand** | Today these are the game's own clips, and for reload at a walk a cut-down copy of them. Clips of our own would let a reload differ by mood (calm, hurried, panicked) and by cover, and would end the copy of the game's files | Reload and Swap tests still pass; judged by eye | Large. The clip work is the size, not the code |
+| B5 | **Upper-body copies kept or replaced** | If B4 is done, the generated copies go. If not, Joe's open call stands: whether they belong in the GitHub repo | none | His call |
+
+How clips would be made (for B3 and B4): in Blender on the game's skeleton, exported as the game's text clip format, one rule file each. The tool that cuts a clip down to chosen bones already exists and proves the format can be written.
+
+#### Round C: other people (waits for Interaction)
+
+| # | What | How | Waits for | Size |
+| --- | --- | --- | --- | --- |
+| C1 | **Signs without words: the emote wheel** | The game has player emotes already (wave goodbye, come here, follow me, freeze, cease fire, insult, shrug, shout), each with one-handed, two-handed and rifle versions. Three parts: (a) a survivor plays one, with our rule files on those clips; (b) a survivor reads one, yours or another survivor's, if they saw it, and weighs it by their nature and what they know of the signer; (c) a wheel for the player. The first user is already built: the hostile warning ("back off") before they come at you, and the gun held on you. Joe's own list adds throat slit and surrender, which the game lacks: clips of our own | (b) needs survivors to notice each other for survivor-to-survivor signs. Player-to-survivor signs need nothing new | Large. (a) and (c) are small; (b) is the real work |
+| C2 | **Survivor against survivor** | Outlined in piece 14 as S1 to S4: they notice each other (cost first: it rides the zombie scan and looks only a few tiles), grudges between them (the memory already takes any name), the fight on a body (our wound rules, which your hits on them already use), and sides | Interaction: noticing, then groups | Large |
+| C3 | **Witnesses do more than keep clear** | Treating the one struck, standing over them, warning others, remembering that you backed down. Each is one more choice in the witness weighing that exists | C2's first step (they must see each other) | Medium |
+| C4 | **Moving as a group** | Found by the Stress test: a crowd keeps its direction and runs with the people in sight (v0.2.89), but nobody waits for anyone or follows anyone | Groups and trust | With groups |
+| C5 | **More than one player** (G6) | One helper, "which player is this about", wherever the first player is taken today | Multiplayer work | Small, harness only until then |
+
+#### Not planned, on purpose
+
+- **A faster "reflex" brain** (discussed Dec 22): his call, no plan until he asks.
+- **Blow timing at runners, and breathing**: shelved by him, code left in.
+- **The noise of blows drawing zombies, as a weight on their nerve**: left out (see "Where combat stands").
+- **Steering round moving people**: the game's pathfinder ignores them. The slowing rule of v0.2.89 covers most of it. Reopen only if a later Stress test says so.
+- **The launch that froze once** (2026-12-24, before the world loaded; its log was overwritten): not seen again in the launches since. If it returns, the test script now keeps the first log.
+
+#### Joe's calls, gathered
+
+| Call | My suggestion, his to change |
+| --- | --- |
+| Is a threat worth a grudge (A2)? | Yes, about half a blow's |
+| The gun and nerve numbers (A3) | Leave them until he has watched fights |
+| When the looks round starts (B) | After the next module, as he said |
+| The upper-body copies in GitHub (B5) | Keep them out |
+| Which signs, and what each means to whom (C1) | Start from the game's eight, add his four |
+| The reflex brain | No plan until asked |
+
+**Suggested order from here.** Leave combat. A1 can ride along with any day's work. The next module is his to name; the standing plans are `needs-progression-plan.md`, `survival-plan.md` and `health-plan.md`.
 
 ## Stages
 
