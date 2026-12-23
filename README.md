@@ -1,4 +1,4 @@
-# Human Nature (v0.2.49)
+# Human Nature (v0.2.50)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -107,7 +107,9 @@ People against people begins (v0.2.48): a proof only, nothing in play uses it ye
 
 Blunt weapons and skin (v0.2.49): a smooth blunt weapon (a bat, a pipe, a pan) bruises and no longer cuts; one with a sharp side can (claw hammer and pipe wrench 1 in 5, crowbar, shovel or a splintered end about 1 in 3); nails, spikes, wire and hooks usually do (4 in 5). The same rule for a survivor's blow at you and yours at them. A survivor's weapon now makes its own swing and hit sounds.
 
-Loaded line: `[HumanNature] loaded v0.2.49`.
+You flinch when a survivor hits you (v0.2.50): the blow landed before, but your character stood still through it. The Hit-me test now checks that the flinch really played.
+
+Loaded line: `[HumanNature] loaded v0.2.50`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

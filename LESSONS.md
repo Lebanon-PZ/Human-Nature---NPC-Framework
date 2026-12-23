@@ -5076,3 +5076,31 @@ end
 **The sounds.** There were none: the game plays a weapon's sounds for "the attacker", and a survivor's body is never that to the game. Two lines fixed it, asking the weapon itself for its sound names, so every weapon sounds like itself with no list to keep.
 
 **Try it.** In `HN_Health.lua`, find `Health.SKIN` and add `BaseballBat = "spiked",`. Run the Hit-me test a few times: the bat cuts again. Take the line out after.
+
+## 194. "Not set" is not "false" (v0.2.50)
+
+**What we built.** You now flinch when a survivor hits you. Before, the wound landed and your character stood there.
+
+**The bug.** The game starts your flinch only if two things hold: "a flinch is waiting" and "the switch `hitpvp` is false". We never touched `hitpvp`. It had never been set at all, and to the game an unset switch is neither true nor false, so the check "is it false?" failed.
+
+**The same trap in Lua.** A variable that was never set is `nil`, and `nil` is not `false`:
+
+```lua
+local t = {}
+print(t.hitpvp == false)   -- false!  it is nil, not false
+print(not t.hitpvp)        -- true    "not" treats nil and false alike
+```
+
+So `x == false` and `not x` are different questions. The game was asking the first kind.
+
+**The fix is one line**, copied from what the game itself does when a zombie attacks you:
+
+```lua
+HN.tryOnce("fight.hitpvp", function() p:setVariable("hitpvp", false) end)
+```
+
+**Why the test missed it.** The test asked the game "is a flinch set?" and got yes. But set is not played. Now it waits a quarter of a second and asks a different question: "what is the player doing right now?" If the answer is not a flinch or a fall, it fails and prints what you were doing.
+
+**The habit.** Test what the player would see, not what the code asked for. Lessons 192 and 193 did this for wounds (compare before and after); this one does it for animation.
+
+**Try it.** In the Lua console in game: `print(getPlayer():getCurrentActionContextStateName())`. Stand still, walk, aim, and watch the name change.

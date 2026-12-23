@@ -5935,6 +5935,20 @@ local function hitmeStep()
         hitmeEnd(c, "HIT-ME TEST NOT RUN: " .. c.name .. "'s swing met nothing: " .. last.why .. ". Stand still, right in front of them")
         return
     end
+    -- (v0.2.50) one more look later: the game starts your flinch on its next frame, and
+    -- "the flinch was set" is not "the flinch played". What you are doing is asked then.
+    if c.landed == nil then
+        c.landed = true
+        RT.after(0.25, hitmeStep)
+        return
+    end
+    local doing = nil
+    pcall(function() doing = c.player:getCurrentActionContextStateName() end)
+    doing = tostring(doing)
+    local low = string.lower(doing)
+    local flinching = string.find(low, "hitreaction", 1, true) ~= nil
+    local floored = string.find(low, "falldown", 1, true) ~= nil or string.find(low, "knockeddown", 1, true) ~= nil
+        or string.find(low, "onground", 1, true) ~= nil or string.find(low, "getup", 1, true) ~= nil
     -- what the game did to you: each part against how it was before
     local found = nil
     local ok = pcall(function()
@@ -5956,7 +5970,9 @@ local function hitmeStep()
         end
     end)
     local react = "you did not react"
+    local shown = flinching or floored
     if last.down then react = "you were knocked down" elseif last.reaction ~= "" and last.reaction ~= "nil" then react = "you flinched (" .. last.reaction .. ")" end
+    if not shown then react = "the game was told you " .. (last.down and "went down" or "flinched") .. ", but it never showed: you were doing \"" .. doing .. "\"" end
     local detail = " (" .. c.name .. " swung " .. tostring(last.weapon) .. (last.skin ~= nil and (", a " .. last.skin .. " blunt weapon") or "") ..
         (last.bruise and ", so the skin held" or "") .. (last.behind and " from behind" or "") .. (last.crit and ", a critical hit" or "") ..
         "; through " .. tostring(last.how) .. (last.err ~= nil and ("; the game's own hit said: " .. last.err) or "") ..
@@ -5964,7 +5980,7 @@ local function hitmeStep()
         (ok and "" or "; your wounds could not be read") .. ")"
     if last.how ~= "the game's own hit" then
         hitmeEnd(c, "HIT-ME TEST FAIL: the game's own hit did not work from a survivor's body" .. (found ~= nil and (": " .. found) or "") .. detail)
-    elseif not last.down and (last.reaction == "" or last.reaction == "nil") then
+    elseif not shown or (not last.down and (last.reaction == "" or last.reaction == "nil")) then
         hitmeEnd(c, "HIT-ME TEST FAIL: the blow went through but you did not react" .. (found ~= nil and (": " .. found) or "") .. detail)
     elseif found ~= nil then
         hitmeEnd(c, "HIT-ME TEST PASS: " .. found .. detail .. ". You are really wounded: heal from the debug menu")

@@ -1049,6 +1049,13 @@ landPerson = function(id, s, byClock)
         if not Health.breaksSkin(item:getType()) then skinWas = HN.tryOnce("fight.skinRead", skinRead, p) end
     end
     p:setHitFromBehind(behind)
+    -- (v0.2.50, Joe: "works, but i dont take flinches animations") A standing player only
+    -- goes into the flinch when the switch "hitpvp" is false, and a switch that was
+    -- never set counts as neither true nor false (CharacterVariableCondition.passes: a
+    -- missing value fails the check). The game sets it false itself on a zombie's
+    -- attack (BodyDamage) and true on a player's; on this path it sets nothing. So we
+    -- do what the zombie's attack does.
+    HN.tryOnce("fight.hitpvp", function() p:setVariable("hitpvp", false) end)
     body:setCriticalHit(crit)
     local ok, err = pcall(function() p:Hit(item, body, dmg, false, 1) end)
     body:setCriticalHit(false)

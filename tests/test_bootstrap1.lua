@@ -669,7 +669,14 @@ local function placePlayer(x, y, z)
         isGodMod = function() return playerGod == true end,
         setHitFromBehind = function(_, v) playerHit.behind = v end,
         getHitReaction = function() return playerHit.reaction or "" end,
-        setHitReaction = function(_, v) playerHit.reaction = v end,
+        -- (v0.2.50) like the game: the flinch only starts when the switch "hitpvp" is
+        -- false; never set, it is neither, and you stay as you were
+        setVariable = function(_, k, v) playerHit.vars[k] = v end,
+        getCurrentActionContextStateName = function() return playerHit.state end,
+        setHitReaction = function(_, v)
+            playerHit.reaction = v
+            if v ~= "" and playerHit.vars.hitpvp == false then playerHit.state = "hitreaction" end
+        end,
         isKnockedDown = function() return playerHit.down == true end,
         Hit = function(_, weapon, wielder, dmg, ignore, mod)
             bump("playerHit")
@@ -677,7 +684,11 @@ local function placePlayer(x, y, z)
                 crit = wielder:isCriticalHit(), behind = playerHit.behind, reactionVar = wielder:getVariableString("ZombieHitReaction") }
             if playerHit.throws then error("the game's hit threw") end
             if ignore then error("NullPointerException: wielder.xp") end -- (the shove branch: a zombie has no XP)
-            if wielder:isCriticalHit() then playerHit.down = true else playerHit.reaction = "HitReaction" end
+            if wielder:isCriticalHit() then playerHit.down = true; playerHit.state = "falldown"
+            else
+                playerHit.reaction = "HitReaction"
+                if playerHit.vars.hitpvp == false and not playerHit.stuck then playerHit.state = "hitreaction" end
+            end
             playerHit.roll()
             return dmg
         end,
@@ -715,7 +726,7 @@ playerGod = false
 WeaponCategory = { BLUNT = "BLUNT", SMALL_BLUNT = "SMALL_BLUNT" } -- (v0.2.49: the game's own, for every section)
 playerHit = nil -- (v0.2.48) see the fake player's Hit
 function resetPlayerHit()
-    playerHit = { calls = {}, parts = {}, wound = nil }
+    playerHit = { calls = {}, parts = {}, wound = nil, vars = {}, state = "idle" }
     for i = 1, 17 do playerHit.parts[i] = { h = 100 } end
     playerHit.roll = function()
         local w = playerHit.wound
@@ -20795,6 +20806,8 @@ local function section89()
     H.expect(c.behind == false and c.crit == false and last.hit == true and last.how == "the game's own hit" and last.reaction == "HitReaction" and last.down == false and last.behind == false,
         "you were facing them: not from behind; no critical hit: you flinch")
     H.expect(H.logged(who .. " hits a person with Baseball Bat$") and HN.Breath.get(stt) < b0 and sb.crit == false, "said in the console; it cost them breath like any swing")
+    H.expect(playerHit.vars.hitpvp == false and playerHit.state == "hitreaction" and not HN.disabled["fight.hitpvp"],
+        "(v0.2.50) the game's flinch switch is set false before the blow, as a zombie's attack sets it: the flinch starts")
     -- from behind, and a critical hit
     playerFwd = { 0, 1 }
     F.roll = function() return 0 end
@@ -20860,6 +20873,12 @@ local function section89()
     resetPlayerHit()
     press(); answer()
     H.expect(H.logged("HIT%-ME TEST NOT PROVEN: the blow landed and left no wound this time"), "landed and flinched, but no wound: not proven yet, press again")
+    -- (v0.2.50) the flinch was set but never played: that is a FAIL now, with what you were doing
+    resetPlayerHit()
+    playerHit.wound, playerHit.stuck = { 3, "cu" }, true
+    press(); answer()
+    H.expect(H.logged("HIT%-ME TEST FAIL: the blow went through but you did not react: hurt on the left forearm .*the game was told you flinched, but it never showed: you were doing \"idle\""),
+        "the game was told you flinched and nothing played: FAIL, and it says what you were doing instead")
     resetPlayerHit()
     playerHit.throws, playerHit.wound = true, { 5, "sc" }
     press(); answer()
