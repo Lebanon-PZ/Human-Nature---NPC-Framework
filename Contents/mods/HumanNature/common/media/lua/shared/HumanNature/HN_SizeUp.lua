@@ -58,6 +58,7 @@ local Store = require "HumanNature/HN_Store"
 local Chase = require "HumanNature/HN_Chase"
 local Flee = require "HumanNature/HN_Flee"
 local Fight = require "HumanNature/HN_Fight"
+local Grey = require "HumanNature/HN_Grey" -- (v0.2.39: blurred lines)
 
 local SizeUp = {}
 HN.SizeUp = SizeUp
@@ -71,6 +72,7 @@ SizeUp.SPRINTER_PACE = 3.44 -- the game's own sprinter, as measured over its fir
 SizeUp.FAST = 0.25         -- each level of fast adds this to what it counts
 SizeUp.RUNNER = 2          -- from this level only a sprint gets away from it ("a runner")
 SizeUp.MARGIN = 0.25       -- a pace gets them away only if it is this much of a level faster
+SizeUp.MARGIN_GREY = 0.2   -- (v0.2.39) ... give or take this, by their own line: "can I outrun that?" is a judgement
 SizeUp.TAKES = 1.95        -- what an ordinary one takes: the game's Normal toughness (1.8 to 2.1)
 SizeUp.TOUGH = 0.5         -- each ordinary zombie's worth it takes beyond the first adds this
 SizeUp.KIND_DOUBT = 1      -- "what zombies are like" counts as this many meetings with a kind
@@ -119,12 +121,18 @@ end
 -- (v0.2.38, stage Z3) The slowest pace that gets someone away from a zombie of this fast
 -- level: 0 a walk, 1 a run, 2 a sprint, 3 none does. The hook for traits (a bad leg, a
 -- heavy pack: slower gaits).
-function SizeUp.paceFor(level)
-    local m = SizeUp.MARGIN
+function SizeUp.paceFor(level, m)
+    m = m or SizeUp.MARGIN
     if level < 1 - m then return 0 end
     if level < 2 - m then return 1 end
     if level < 3 - m then return 2 end
     return 3
+end
+
+-- (v0.2.39) The margin this person wants right now before they trust a pace to get them
+-- away: one line of their own for the flight, the fight and "they are faster".
+function SizeUp.margin(rec, st, now)
+    return SizeUp.MARGIN + Grey.line(rec, st, "flee.fast", SizeUp.MARGIN_GREY, now)
 end
 
 -- What this world's settings make common: the fast level and the toughness of the
@@ -334,7 +342,7 @@ Flee.slowHook = SizeUp.slow
 -- none after them, or nothing known. One compare.
 Flee.fastHook = function(rec, st, now)
     if st.zFast == nil then return nil end
-    return SizeUp.paceFor(st.zFast)
+    return SizeUp.paceFor(st.zFast, SizeUp.margin(rec, st, now))
 end
 
 -- (v0.2.38, stage Z3) Fighting: is this one fast enough that it should be put on the
@@ -342,7 +350,7 @@ end
 -- that zombie within a shove's reach.
 Fight.shoveFirst = function(rec, st, zom, now)
     local _, f = SizeUp.of(rec, st, zom, now)
-    return SizeUp.paceFor(f) >= 1
+    return SizeUp.paceFor(f, SizeUp.margin(rec, st, now)) >= 1
 end
 
 -- For tests and the console: what they know of this one zombie itself. Its best pace

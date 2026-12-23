@@ -135,6 +135,7 @@ local Fight = require "HumanNature/HN_Fight"
 local Traits = require "HumanNature/HN_Traits"
 local Breath = require "HumanNature/HN_Breath"
 local SizeUp = require "HumanNature/HN_SizeUp" -- (v0.2.35: what they make of one zombie)
+local Grey = require "HumanNature/HN_Grey" -- (v0.2.39: blurred lines)
 
 local Pressure = {}
 HN.Pressure = Pressure
@@ -212,6 +213,13 @@ Pressure.REST_LV = 2       -- this out of breath (the game's High Exertion: a pl
 Pressure.REST_TO = 10      -- ... they get this far from the nearest one after them, and stand
 Pressure.REST_IN = 3       -- one this near before their breath is back: that rest is over
 Pressure.REST_WORTH = 0.5  -- (v0.2.34) a rest cut short was worth it if, making room and all, it gave this share of what standing in peace would have
+-- (v0.2.39) the grey either side of each line a choice turns on (HN_Grey): each person's
+-- own line sits somewhere inside it, and moves from time to time
+Pressure.STAND_GREY = 0.75 -- "is this fight worth it": this many zombies' worth
+Pressure.GAP_GREY = 1      -- how far they get before turning: tiles
+Pressure.REST_TO_GREY = 1.5 -- how far they get before stopping to rest: tiles
+Pressure.REST_GREY = 0.15  -- "was that rest worth it": a share of a quiet rest
+Pressure.LINES_GREY = 0.1  -- where their two lines sit: a share of them
 Pressure.RISE = 6          -- a second, for each zombie over
 Pressure.FALL = 4          -- a second
 Pressure.GAP = 6           -- the nearest one they know of this far off: it falls faster
@@ -416,7 +424,7 @@ function Pressure.weigh(body, rec, st, now)
     if seen.fastMax > 0 then
         local keep = Breath.maxPace(st)
         if keep > 1 then keep = 1 end
-        seen.fast = SizeUp.paceFor(seen.fastMax) > keep
+        seen.fast = SizeUp.paceFor(seen.fastMax, SizeUp.margin(rec, st, now)) > keep
     end
     return w, known, after, best, any
 end
@@ -710,6 +718,10 @@ local function setBand(rec, st, now)
     local held = Pressure.HOLD_MS
     if st.prBandAt ~= nil then held = now - st.prBandAt end
     local takes = Pressure.takes(rec) * (st.prStake or 1) -- (v0.2.28: they hold on longer for what they need)
+    -- (v0.2.39) their lines sit a little higher or lower from one time to the next. The
+    -- gap between going up and coming down (10 points and more) is wider than this moves
+    -- them, so nobody flickers.
+    takes = takes * (1 + Grey.line(rec, st, "fight.lines", Pressure.LINES_GREY, now))
     local nb = Pressure.bandFor(st.pr or 0, band, takes, held, st.prAfter or 0, not st.fleeing, st.prBroke == true)
     -- (v0.2.31) on their way to make room, they finish making it: it easing off half way
     -- there is the room working, not a reason to stop short. In Joe's fourth Gap test at
@@ -852,7 +864,10 @@ end
 -- enough, and whether a rest that gave this share of a quiet one is worth another.
 function Pressure.winded(rec, st) return (st.breathLv or 0) >= Pressure.REST_LV end
 function Pressure.rested(rec, st) return (st.breathLv or 0) < 1 end
-function Pressure.restWorth(rec, st, share) return share >= Pressure.REST_WORTH end
+-- (v0.2.39) a line of their own: what one calls worth it another does not, quite
+function Pressure.restWorth(rec, st, share, now)
+    return share >= Pressure.REST_WORTH + Grey.line(rec, st, "fight.rest", Pressure.REST_GREY, now or HN.now())
+end
 
 -- What the rest just cut short gave them, as a share of what the same time standing in
 -- peace would have: from when they set off to make room (st.prRestB, st.prRestT) to
@@ -898,7 +913,7 @@ function Pressure.rest(body, rec, st, now, aft2)
         local share = Pressure.restShare(rec, st, now)
         local pct = HN.round(share * 100)
         if pct < 0 then pct = 0 end
-        if not Pressure.restWorth(rec, st, share) then
+        if not Pressure.restWorth(rec, st, share, now) then
             st.prRest, st.prRestOff = nil, true
             restSay(rec, " gets too little breath back for the trouble (" .. pct .. " in 100 of a quiet rest) and stops trying")
             return nil
@@ -906,12 +921,14 @@ function Pressure.rest(body, rec, st, now, aft2)
         st.prRest, st.prRestB, st.prRestT = "go", st.breath or 1, now
         restSay(rec, " has to make room again before their breath is back (that rest was worth " .. pct .. " in 100 of a quiet one)")
     end
-    if aft2 >= Pressure.REST_TO * Pressure.REST_TO then
+    -- (v0.2.39) how far is far enough to stop: about REST_TO, by their own line
+    local to = Pressure.REST_TO + Grey.line(rec, st, "fight.restTo", Pressure.REST_TO_GREY, now)
+    if aft2 >= to * to then
         st.prRest = "stand"
         restSay(rec, " stops to get their breath back, " .. HN.round(math.sqrt(aft2)) .. " tiles from the nearest one")
         return true
     end
-    return false, Pressure.REST_TO + 0.5
+    return false, to + 0.5
 end
 
 -- Do they stand their ground? after = zombies after them within 8 tiles, aft2 = squared
@@ -931,10 +948,12 @@ function Pressure.judge(body, rec, st, now, after, aft2)
         return false, many, "it is too much for them (pressure " .. HN.round(st.pr or 0) .. ")"
     end
     if band == 1 then
-        if aft2 >= Pressure.GAP_TO * Pressure.GAP_TO then st.prGap = true
+        -- (v0.2.39) how far is far enough to turn: about GAP_TO, by their own line
+        local to = Pressure.GAP_TO + Grey.line(rec, st, "fight.gap", Pressure.GAP_GREY, now)
+        if aft2 >= to * to then st.prGap = true
         elseif aft2 < Pressure.GAP_IN * Pressure.GAP_IN then st.prGap = nil end
         if st.prGap then return true, many end
-        return false, many, "making distance (pressure " .. HN.round(st.pr or 0) .. ")", Pressure.GAP_TO + 0.5
+        return false, many, "making distance (pressure " .. HN.round(st.pr or 0) .. ")", to + 0.5
     end
     st.prGap = nil
     if st.stand then return true, many end
@@ -943,7 +962,13 @@ function Pressure.judge(body, rec, st, now, after, aft2)
     local need, cost = Pressure.need(body, rec, st, now), Pressure.cost(body, rec, st, now)
     st.prCost = cost
     many = math.floor(Pressure.carries(rec, body) + need)
-    if cost > need then return false, many, "not worth it: " .. Pressure.worthText(st) end
+    -- (v0.2.39) near the line it is a close call: one person takes the fight another
+    -- leaves, and the same person may choose differently another day
+    local close = Grey.close(need - cost, Pressure.STAND_GREY) and not Grey.exact
+    st.prClose = close or nil
+    if Grey.under(rec, st, "fight.stand", need - cost, Pressure.STAND_GREY, now) then
+        return false, many, "not worth it" .. (close and ", a close call: " or ": ") .. Pressure.worthText(st)
+    end
     return true, many
 end
 Fight.judge = Pressure.judge

@@ -241,6 +241,7 @@ local Breath = require "HumanNature/HN_Breath"
 local Outside = require "HumanNature/HN_Outside"
 local Know = require "HumanNature/HN_Know"
 local RouteMap = require "HumanNature/HN_RouteMap"
+local Grey = require "HumanNature/HN_Grey" -- (v0.2.39: blurred lines)
 
 local Flee = {}
 HN.Flee = Flee
@@ -367,6 +368,10 @@ Flee.leaveHook = nil
 -- Panic (v0.1.69, HN_Panic): from Alarmed up they leave this much sooner, run and
 -- sprint this much sooner, and take this much longer to feel safe. Ours, not the game's.
 Flee.PANIC_LEAVE = 1.5
+-- (v0.2.39) the grey either side of two lines (HN_Grey): each person's own line sits
+-- somewhere inside it, and moves from time to time
+Flee.LEAVE_GREY = 0.2     -- how near a zombie may come before they leave: this share of the distance
+Flee.PACE_GREY = 0.25     -- how near before they run, and sprint: this share of those distances
 Flee.PANIC_PACE = 4 / 3     -- run at 6 tiles, not 4.5; sprint at 4, not 3
 Flee.PANIC_CALM = 2
 local SLACK = 100         -- ms; so "every 2 s" lands on every 2nd watchdog pass
@@ -1691,6 +1696,9 @@ function Flee.update(body, rec, st, now)
     -- (v0.1.69) scared from the last pass: they leave sooner and run sooner
     local scared = Panic.scared(st)
     if scared then radius = radius * Flee.PANIC_LEAVE end
+    -- (v0.2.39) one person lets them come a little nearer than another, and not always the
+    -- same. Asked only with a zombie in the scan: nothing for everybody else.
+    if zn > 0 then radius = radius * (1 + Grey.line(rec, st, "flee.leave", Flee.LEAVE_GREY, now)) end
     if Flee.leaveHook ~= nil then -- (v0.1.104, gap 5: nil today, one compare)
         radius = HN.tryOnce("flee.leave", Flee.leaveHook, body, rec, st, now, radius, rec.goalX == nil and not st.fleeing) or radius
     end
@@ -1700,6 +1708,8 @@ function Flee.update(body, rec, st, now)
     Sched:part("panic", "flee.update", HN.tryOnce, "panic.update", Panic.update, body, rec, st, now, near)
     local paceK = 1
     if scared then paceK = Flee.PANIC_PACE end
+    -- (v0.2.39) nor does everybody break into a run, or a sprint, at the same distance
+    if st.fleeing then paceK = paceK * (1 + Grey.line(rec, st, "flee.pace", Flee.PACE_GREY, now)) end
     local want = Flee.paceFor(best, sides, st.fleePace or 0, paceK)
     -- (v0.1.89) lost them: no zombie seen or felt for a while. Quiet, at a walk.
     local lastSeen, spot2 = 0, nil

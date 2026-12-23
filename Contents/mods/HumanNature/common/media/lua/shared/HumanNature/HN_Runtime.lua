@@ -112,6 +112,7 @@ local Carry = require "HumanNature/HN_Carry" -- (v0.2.4: pockets and bags)
 local Treat = require "HumanNature/HN_Treat" -- (v0.2.9: bandaging their own wounds)
 local Pressure = require "HumanNature/HN_Pressure" -- (v0.2.14: how badly a fight is going for them)
 local SizeUp = require "HumanNature/HN_SizeUp" -- (v0.2.35: what they make of one zombie)
+local Grey = require "HumanNature/HN_Grey" -- (v0.2.39: blurred lines)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
 -- since v0.1.70, breath. Both plain math on the pace that check already found.
@@ -1509,6 +1510,9 @@ local function testBusy()
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
         or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil
 end
+-- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
+-- nobody's line is blurred
+Grey.testHook = testBusy
 
 local function hideEnd(h, text)
     local n = removeZombies(h.made)
@@ -5466,6 +5470,57 @@ function RT.runnerTest(player)
         (armed and "armed" or "empty hands") .. "); the answer comes in under " .. RT.RUNNER_S .. " s")
     HN.log("RUNNER TEST: made a runner " .. RT.RUNNER_DIST .. " tiles from " .. name .. " and set it after them; nothing is held")
     RT.after(0.25, runnerStep)
+end
+
+-- (v0.2.39) Where the nearest survivor's own lines sit right now, to the console: each
+-- choice that has a grey, the number in the code, and where this person's line is at the
+-- moment. Nothing is changed (a line that had not been asked for yet is placed, as it
+-- would have been the first time they needed it). On command only.
+function RT.greyList(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return nil end
+    local st = RT.walkState(rec.id)
+    if st == nil then return nil end
+    local now = HN.now()
+    local name = Store.fullName(rec)
+    local function r(v) return tostring(HN.round(v * 100) / 100) end
+    local function at(key, width) return Grey.line(rec, st, key, width, now) end
+    local lines, off = {}, 0
+    local function add(text, u, width)
+        lines[#lines + 1] = "  " .. text
+        if width > 0 and math.abs(u) > width * 0.02 then off = off + 1 end
+    end
+    local u = at("flee.leave", Flee.LEAVE_GREY)
+    add("leaves when a zombie comes within " .. r(Flee.IDLE_RADIUS * (1 + u)) .. " tiles standing about, " .. r(Flee.RADIUS * (1 + u)) ..
+        " walking (the numbers: " .. Flee.IDLE_RADIUS .. " and " .. Flee.RADIUS .. ")", u, Flee.LEAVE_GREY)
+    u = at("flee.pace", Flee.PACE_GREY)
+    add("leaving, runs with one within " .. r(Flee.RUN_DIST * (1 + u)) .. " tiles and sprints within " .. r(Flee.SPRINT_DIST * (1 + u)) ..
+        " (" .. Flee.RUN_DIST .. " and " .. Flee.SPRINT_DIST .. ")", u, Flee.PACE_GREY)
+    u = at("flee.fast", SizeUp.MARGIN_GREY)
+    add("trusts a pace to get them away if it is " .. r(SizeUp.MARGIN + u) .. " of a level faster than the zombie (" .. SizeUp.MARGIN .. ")", u, SizeUp.MARGIN_GREY)
+    u = at("fight.stand", Pressure.STAND_GREY)
+    add("takes a fight that is worth " .. (u <= 0 and (r(-u) .. " zombies less than it costs, or better") or (r(u) .. " zombies more than it costs, or better")) ..
+        " (0: worth what it costs)", u, Pressure.STAND_GREY)
+    u = at("fight.lines", Pressure.LINES_GREY)
+    local up1, up2 = Pressure.lines(Pressure.takes(rec) * (1 + u))
+    local p1, p2 = Pressure.lines(Pressure.takes(rec))
+    add("makes distance at pressure " .. r(up1) .. " and breaks at " .. r(up2) .. " (their own lines: " .. r(p1) .. " and " .. r(p2) .. ")", u, Pressure.LINES_GREY)
+    u = at("fight.gap", Pressure.GAP_GREY)
+    add("making distance, turns to face them " .. r(Pressure.GAP_TO + u) .. " tiles off (" .. Pressure.GAP_TO .. ")", u, Pressure.GAP_GREY)
+    u = at("fight.restTo", Pressure.REST_TO_GREY)
+    add("out of breath, stops to rest " .. r(Pressure.REST_TO + u) .. " tiles off (" .. Pressure.REST_TO .. ")", u, Pressure.REST_TO_GREY)
+    u = at("fight.rest", Pressure.REST_GREY)
+    add("goes back for another rest if the last was worth " .. r((Pressure.REST_WORTH + u) * 100) .. " in 100 of a quiet one (" ..
+        r(Pressure.REST_WORTH * 100) .. ")", u, Pressure.REST_GREY)
+    u = at("fight.floor", Fight.FLOOR_GREY)
+    add("shoves a fast one down first if a shove's chance beats their weapon's by more than " .. r(u) .. " in 100 (0)", u, Fight.FLOOR_GREY)
+    HN.log(name .. "'s own lines right now (each sits still for about " .. HN.round(Grey.PERIOD_MS / 1000) .. " s of game time, then moves):")
+    for i = 1, #lines do HN.log(lines[i]) end
+    local text = name .. ": " .. off .. " of " .. #lines .. " lines sit off their number right now (the list is in the console)"
+    if Grey.exact then text = name .. ": every line is held on its number (exact mode)" end
+    RT.say(player, text)
+    return off, #lines
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.

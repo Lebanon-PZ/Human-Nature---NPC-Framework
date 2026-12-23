@@ -830,8 +830,13 @@ local function startSession()
     package.loaded["HumanNature/HN_Health"] = nil -- (v0.1.127: health and body parts)
     package.loaded["HumanNature/HN_Pressure"] = nil -- (v0.2.14: pressure)
     package.loaded["HumanNature/HN_SizeUp"] = nil -- (v0.2.35: sizing a zombie up)
+    package.loaded["HumanNature/HN_Grey"] = nil -- (v0.2.39: blurred lines)
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
+    -- (v0.2.39) every line a survivor's choice turns on is blurred in play. The sections
+    -- written before that check the numbers themselves: for them every line sits exactly
+    -- on its number. Section 84 has the blur.
+    if HumanNature.Grey ~= nil then HumanNature.Grey.exact = true end
     H.news = {}
     local realNews = HumanNature.fightNews
     HumanNature.fightNews = function(rec, st, what)
@@ -19494,6 +19499,281 @@ local function section83()
 end
 local ok83, err83 = pcall(section83)
 H.expect(ok83, "section 83 ran to the end (" .. tostring(err83) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 84. Grey (v0.2.39, Joe: "a lot of black and white, and no grey ... a situation should
+-- never be clear cut"): the line a choice turns on is blurred. Each person's own line
+-- sits somewhere inside the grey, half by who they are and half by the moment; then
+-- each choice that was given one.
+;(function()
+local function section84()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(11920.5, 11920.5)
+    playerInvisible = true
+    SandboxVars.ZombieLore, SandboxVars.TimeSinceApo = nil, nil
+    HN = startSession()
+    local G, RT, F, Fl, P, S, Ch = HN.Grey, HN.RT, HN.Fight, HN.Flee, HN.Pressure, HN.SizeUp, HN.Chase
+    HN.Carry.look = function() return nil end
+    local function close(a, b) return a ~= nil and math.abs(a - b) < 0.001 end
+    H.expect(G ~= nil and G.exact == true, "(this harness keeps every line exact for the older sections)")
+    local a, b = { id = "grey-a" }, { id = "grey-b" }
+    local sa = {}
+    local T = 5000000
+    H.expect(G.line(a, sa, "test.choice", 2, T) == 0 and sa.grey == nil, "exact: every line on its number, and nothing kept")
+    G.exact = false
+
+    -- the line itself
+    local la = G.line(a, sa, "test.choice", 2, T)
+    local e = sa.grey["test.choice"]
+    H.expect(la ~= 0 and la >= -2 and la <= 2 and e ~= nil and e.own >= -1 and e.own <= 1, "a line of their own, somewhere inside the grey")
+    local start = (e.n * G.PERIOD_MS) - e.off -- when this place for it began
+    H.expect(G.line(a, sa, "test.choice", 2, start) == la and G.line(a, sa, "test.choice", 2, start + G.PERIOD_MS - 1) == la,
+        "it sits still: asked at any moment of those 40 s it is where it was (so a choice at the edge is made once, not thrown again every second)")
+    H.expect(G.line(a, sa, "test.choice", 2, start + G.PERIOD_MS) ~= la, "then it moves")
+    H.expect(G.line(a, {}, "test.choice", 2, T) == la, "the same person, nothing remembered: the same place (it comes from who they are and when, so a reload changes nothing)")
+    H.expect(G.line(b, {}, "test.choice", 2, T) ~= la, "another person: another place")
+    H.expect(G.line(a, sa, "other.choice", 2, T) ~= la, "another kind of choice: a line of its own")
+    H.expect(close(G.line(a, {}, "test.choice", 4, T), la * 2), "the grey is as wide as the choice says: twice the width, twice as far")
+    H.expect(G.line(a, {}, "test.choice", 0, T) == 0 and G.line(a, {}, "test.choice", nil, T) == 0, "no width: no blur")
+    -- over many moments: always inside the grey, nearly always somewhere new, and on average where this person leans
+    local lo, hi, sum, moved, last, n = 9, -9, 0, 0, nil, 300
+    for i = 0, n - 1 do
+        local v = G.line(a, sa, "test.choice", 2, T + i * G.PERIOD_MS)
+        if v < lo then lo = v end
+        if v > hi then hi = v end
+        sum = sum + v
+        if last ~= nil and v ~= last then moved = moved + 1 end
+        last = v
+    end
+    H.expect(lo >= -2 and hi <= 2 and hi - lo > 1.5 and moved == n - 1, "300 moments: never outside the grey, a new place each time, spread over more than a third of it")
+    H.expect(math.abs(sum / n - e.own * G.OWN * 2) < 0.2, "and on average it sits where this person leans: half of it is who they are (" .. tostring(sum / n) .. " against " .. tostring(e.own * G.OWN * 2) .. ")")
+    -- across people: both sides, most near the middle, the ends rare
+    local up, far = 0, 0
+    for i = 1, 400 do
+        local v = G.line({ id = "p" .. i }, {}, "test.choice", 1, T)
+        if v > 0 then up = up + 1 end
+        if v > 0.5 or v < -0.5 then far = far + 1 end
+    end
+    H.expect(up > 160 and up < 240, "400 people: about half lean each way (" .. up .. ")")
+    H.expect(far > 60 and far < 140, "and about a quarter sit in the outer half of the grey: most are near the number in the code (" .. far .. ")")
+    -- the three questions
+    local realLine = G.line
+    G.line = function() return 0.5 end
+    H.expect(G.over(a, sa, "k", 0.6, 1, T) == true and G.over(a, sa, "k", 0.5, 1, T) == false and G.under(a, sa, "k", 0.4, 1, T) == true and G.under(a, sa, "k", 0.5, 1, T) == false,
+        "past the line, short of the line: against where it sits now")
+    G.line = realLine
+    H.expect(G.close(0.7, 0.75) == true and G.close(-0.75, 0.75) == true and G.close(0.8, 0.75) == false and G.close(-2, 0.75) == false and G.close(0, nil) == false, "a close call: inside the grey either way")
+    -- the hook for traits
+    local realWidth = G.width
+    G.width = function(rec, key, w) return w / 2 end
+    H.expect(close(G.line(a, {}, "test.choice", 2, T), la / 2), "someone steadier: a narrower grey")
+    G.width = realWidth
+
+    -- each choice that has one. The line is put where the check wants it: lean -1, 0 or 1 of its width.
+    local lean, asked = 0, {}
+    G.line = function(rec, st, key, width) asked[key] = width return lean * width end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 11940, 11920, 0
+    rec.born = 7
+    rec.pr = { t = 50, b = 50, s = 50 }
+    HN.Store.add(rec)
+    local realUpdate, realKnows, realReact, realBitten = Fl.update, Fl.knows, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    Fl.knows = function() return true end
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, who = st(body), HN.Store.fullName(rec)
+    local stt = RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 11940.5, 11920.5, { 0, 1 }
+    local now = HN.now()
+
+    -- is this fight worth it (Pressure.judge)
+    local realNeed, realCost = P.need, P.cost
+    local needs, costs = 5, 5
+    P.need = function() return needs end
+    P.cost = function() return costs end
+    local function judge(l, n, c)
+        lean, needs, costs = l, n, c
+        P.reset(stt)
+        stt.stand = nil
+        local yes, _, why = P.judge(body, rec, stt, now, 1, 9)
+        return yes, why
+    end
+    local yes, why = judge(0, 5, 5.5)
+    H.expect(yes == false and tostring(why):find("^not worth it, a close call: ") ~= nil and asked["fight.stand"] == 0.75 and stt.prClose == true,
+        "a fight that costs a little more than it is worth: with their line on the number they leave, and it is called a close call")
+    yes = judge(-1, 5, 5.5)
+    H.expect(yes == true, "someone whose line sits lower takes that same fight")
+    yes = judge(0, 5.5, 5)
+    H.expect(yes == true and stt.prClose == true, "worth a little more than it costs: they stand (still a close call)")
+    yes, why = judge(1, 5.5, 5)
+    H.expect(yes == false and tostring(why):find("a close call") ~= nil, "someone whose line sits higher leaves that one")
+    yes, why = judge(-1, 5, 7)
+    H.expect(yes == false and tostring(why):find("^not worth it: ") ~= nil and stt.prClose == nil, "far too much: nobody takes it, and nobody calls it close")
+    yes = judge(1, 7, 5)
+    H.expect(yes == true and stt.prClose == nil, "well worth it: everybody takes it")
+    P.need, P.cost = realNeed, realCost
+
+    -- how far is far enough to turn (band 1)
+    local function gap(l, d)
+        lean = l
+        P.reset(stt)
+        stt.pr, stt.prBand, stt.stand = 50, 1, nil
+        local y, _, _, far = P.judge(body, rec, stt, now, 1, d * d)
+        return y, far
+    end
+    local far
+    yes, far = gap(0, 7.5)
+    H.expect(yes == false and far == 8.5 and asked["fight.gap"] == 1, "making distance, 7.5 tiles made: not enough for someone whose line is at 8")
+    yes = gap(-1, 7.5)
+    H.expect(yes == true and stt.prGap == true, "enough for someone who turns at 7")
+    yes, far = gap(1, 8.5)
+    H.expect(yes == false and far == 9.5, "and at 8.5 another is still going, for 9")
+    yes = gap(1, 9.2)
+    H.expect(yes == true, "past the far end of the grey everybody has turned")
+
+    -- resting when out of breath: how far, and was it worth it
+    local function rest(l, d)
+        lean = l
+        P.reset(stt)
+        stt.breath, stt.breathLv, stt.prRest, stt.prRestB, stt.prRestT = 0.4, 2, "go", 0.4, now
+        return P.rest(body, rec, stt, now, d * d)
+    end
+    yes, far = rest(0, 9)
+    H.expect(yes == false and far == 10.5 and asked["fight.restTo"] == 1.5, "winded, 9 tiles made: someone whose line is at 10 goes on")
+    H.clear()
+    yes = rest(-1, 9)
+    H.expect(yes == true and stt.prRest == "stand" and H.logged(who .. " stops to get their breath back, 9 tiles"), "someone whose line is at 8.5 stops there")
+    lean = 0
+    H.expect(P.restWorth(rec, stt, 0.45, now) == false and P.restWorth(rec, stt, 0.5, now) == true and asked["fight.rest"] == 0.15, "a rest worth 45 in 100: not enough, with the line at 50")
+    lean = -1
+    H.expect(P.restWorth(rec, stt, 0.45, now) == true and P.restWorth(rec, stt, 0.3, now) == false, "enough for someone easier to please; 30 is enough for nobody")
+    lean = 1
+    H.expect(P.restWorth(rec, stt, 0.6, now) == false and P.restWorth(rec, stt, 0.7, now) == true, "and 60 is not enough for someone harder to please")
+    stt.breath, stt.breathLv = 1, 0
+
+    -- where their lines sit
+    local function band(l)
+        lean = l
+        P.reset(stt)
+        stt.pr = 33
+        P.add(rec, stt, "beatenOff", now) -- (+5: 38, with their first line at 40)
+        return stt.prBand or 0, stt.pr
+    end
+    local bd, pr = band(0)
+    H.expect(pr == 38 and bd == 0 and asked["fight.lines"] == 0.1, "pressure 38, the first line at 40: holding")
+    bd = band(-1)
+    H.expect(bd == 1, "on a day their lines sit a tenth lower (36): making distance")
+    bd = band(1)
+    H.expect(bd == 0, "(and a tenth higher: holding, of course)")
+    P.reset(stt)
+
+    -- can I get away from that (one line for the flight, the fight and "they are faster")
+    lean = 0
+    H.expect(close(S.margin(rec, stt, now), 0.25) and asked["flee.fast"] == 0.2, "the margin they want before trusting a pace: a quarter of a level, give or take a fifth")
+    stt.zFast = 0.6
+    H.expect(Fl.fastHook(rec, stt, now) == 0, "one a bit slower than their walk (level 0.6): a walk will do")
+    lean = 1
+    H.expect(close(S.margin(rec, stt, now), 0.45) and Fl.fastHook(rec, stt, now) == 1, "someone more careful runs from that one")
+    stt.zFast, lean = 0.9, -1
+    H.expect(close(S.margin(rec, stt, now), 0.05) and Fl.fastHook(rec, stt, now) == 0, "and someone bolder walks away from one nearly as fast as they walk")
+    lean = 0
+    H.expect(Fl.fastHook(rec, stt, now) == 1 and S.paceFor(0.9) == 1 and S.paceFor(0.9, 0.05) == 0, "(with the line on its number: a run)")
+    stt.zFast = nil
+
+    -- a shove first, or the weapon
+    HN.Carry.put(rec, HN.Carry.read(instanceItem(RT.WEAPON_ITEM)))
+    F.arm(body, rec)
+    local zc = createZombie(11940.5, 11921.5, 0)
+    st(zc).target, st(zc).fwd = body, { 0, -1 }
+    Ch.seat(zc, rec, HN.now(), sb.x, sb.y, 0)
+    Fl.scan()
+    Fl.remember(stt, HN.now() + 60000, 11940.5, 11921.5)
+    S.slow(rec, stt, zc, 2, 6, HN.now())
+    local function reacts(l)
+        lean = l
+        F.cancel(rec.id)
+        stt.fightRestAt, stt.swinging, stt.stand = nil, nil, nil
+        sb.vars.HNShove, sb.vars.HNSwing2H = nil, nil
+        local started = realReact(body, rec, stt, HN.now())
+        return started, sb.vars.HNShove == true, sb.vars.HNSwing2H == true
+    end
+    H.expect(F.knockChance(rec, stt, false) == 35 and F.critChance(rec, stt, F.weapon(rec.id, body), false) == 40, "(a shove floors it 35 times in 100, their bat 40: five apart)")
+    local started, shove, swing = reacts(0)
+    H.expect(started == true and swing and not shove and asked["fight.floor"] == 8, "with the line on its number: the bat, it is the likelier")
+    started, shove, swing = reacts(-1)
+    H.expect(started == true and shove and not swing, "five in a hundred apart is inside the grey: someone else shoves it first")
+    local realKnock = F.knockChance
+    F.knockChance = function() return 20 end
+    started, shove, swing = reacts(-1)
+    H.expect(started == true and swing and not shove, "twenty apart is not: everybody uses the bat")
+    F.knockChance = realKnock
+    F.cancel(rec.id)
+    stt.fightRestAt, stt.swinging, stt.sz = nil, nil, nil
+
+    -- how near they let one come, and when they break into a run
+    for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+    Fl.scan()
+    local realLeave, realPace = Fl.leaveHook, Fl.paceFor
+    local gotR, gotK = nil, nil
+    Fl.leaveHook = function(bd2, r, s, t, radius) gotR = radius return radius end
+    Fl.paceFor = function(best2, sides, cur, k) gotK = k return 0 end
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    stt.fleeing = false
+    asked, lean = {}, 1
+    realUpdate(body, rec, stt, HN.now())
+    H.expect(gotR == Fl.IDLE_RADIUS and asked["flee.leave"] == nil and asked["flee.pace"] == nil and gotK == 1, "no zombie anywhere: nobody's line is asked for, and nothing is rolled")
+    local zl = createZombie(11940.5, 11928.5, 0)
+    Fl.scan()
+    realUpdate(body, rec, stt, HN.now() + 1000)
+    H.expect(close(gotR, Fl.IDLE_RADIUS * 1.2) and asked["flee.leave"] == 0.2, "a zombie about: someone more careful leaves from a fifth further off (8.4 tiles, not 7)")
+    lean = -1
+    stt.fleeing = false
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil -- (that look sent them off: standing about again)
+    realUpdate(body, rec, stt, HN.now() + 2000)
+    H.expect(close(gotR, Fl.IDLE_RADIUS * 0.8), "and someone bolder lets it come to 5.6")
+    stt.fleeing, lean, gotK = true, 1, nil
+    realUpdate(body, rec, stt, HN.now() + 3000)
+    H.expect(close(gotK, 1.25) and asked["flee.pace"] == 0.25, "leaving: someone more careful breaks into a run, and a sprint, from a quarter further off")
+    lean = -1
+    realUpdate(body, rec, stt, HN.now() + 4000)
+    H.expect(close(gotK, 0.75), "someone bolder only when it is a quarter nearer")
+    Fl.leaveHook, Fl.paceFor = realLeave, realPace
+    G.line = realLine
+
+    -- the console list, and no blur while a one-press test runs
+    for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+    sb.x, sb.y = 11940.5, 11920.5
+    placePlayer(11941.5, 11920.5)
+    H.clear()
+    local off, all = RT.greyList(H.player)
+    H.expect(all == 9 and off >= 6 and H.logged(who .. "'s own lines right now") and H.count("^.*%[HumanNature%]   ") >= 9, "their lines, to the console: nine choices, nearly all off their number (" .. tostring(off) .. " of " .. tostring(all) .. ")")
+    H.expect(H.logged("leaves when a zombie comes within [5-8]%.?%d* tiles standing about, [3-6]%.?%d* walking %(the numbers: 7 and 5%)")
+        and H.logged("making distance, turns to face them [7-9]%.?%d* tiles off %(8%)"), "each with the number in the code beside it")
+    H.expect(G.testHook ~= nil and G.testHook() == false, "(no test running)")
+    local here = G.line(rec, stt, "flee.leave", 0.2, HN.now())
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    stt.fleeing, stt.stand = nil, nil
+    RT.paceTest(H.player)
+    H.expect(G.testHook() == true and G.line(rec, stt, "flee.leave", 0.2, HN.now()) == 0 and here ~= 0, "while a one-press test runs, every line sits on its number: those tests answer against the numbers")
+    seconds(RT.PACE_LEG_S + 2)
+    H.expect(G.testHook() == false and G.line(rec, stt, "flee.leave", 0.2, HN.now()) ~= 0, "and afterwards they are blurred again")
+    G.exact = true
+    H.clear()
+    RT.greyList(H.player)
+    H.expect(H.logged(who .. ": every line is held on its number"), "(exact mode says so)")
+    G.exact = false
+    H.expect(not HN.disabled["flee.leave"] and not HN.disabled["fight.shoveFirst"] and not HN.disabled["pressure.update"], "nothing failed along the way")
+    Fl.update, Fl.knows, F.react, F.bitten = realUpdate, realKnows, realReact, realBitten
+    HN.removeAll()
+end
+local ok84, err84 = pcall(section84)
+H.expect(ok84, "section 84 ran to the end (" .. tostring(err84) .. ")")
 end)()
 
 H.done()

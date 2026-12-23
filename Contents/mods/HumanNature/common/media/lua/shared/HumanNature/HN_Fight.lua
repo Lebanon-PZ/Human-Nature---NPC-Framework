@@ -97,6 +97,7 @@ local Panic = require "HumanNature/HN_Panic"
 local Flee = require "HumanNature/HN_Flee"
 local Voice = require "HumanNature/HN_Voice"
 local Chase = require "HumanNature/HN_Chase"
+local Grey = require "HumanNature/HN_Grey" -- (v0.2.39: blurred lines)
 local Walk = require "HumanNature/HN_Walk"
 local Health = require "HumanNature/HN_Health"
 local Needs = require "HumanNature/HN_Needs"
@@ -347,7 +348,7 @@ function Fight.react(body, rec, st, now)
         -- stamped on, if a shove is likelier to put it there than this weapon is
         local floorIt = Fight.shoveFirst ~= nil and bestD <= Fight.START_REACH * Fight.START_REACH
             and HN.tryOnce("fight.shoveFirst", Fight.shoveFirst, rec, st, best, now) == true
-            and Fight.knockChance(rec, st, false) > Fight.critChance(rec, st, h, false)
+            and Grey.over(rec, st, "fight.floor", Fight.knockChance(rec, st, false) - Fight.critChance(rec, st, h, false), Fight.FLOOR_GREY, now)
         if bestD >= minR * minR and not floorIt then return Fight.swing(body, rec, st, best) == true end
     end
     if bestD > Fight.START_REACH * Fight.START_REACH then return false end
@@ -364,6 +365,7 @@ Fight.onBlow = nil
 -- fast enough that it should be put on the floor first. Then, armed, they shove it
 -- instead of swinging, if a shove is the likelier of the two to put it down.
 Fight.shoveFirst = nil
+Fight.FLOOR_GREY = 8 -- (v0.2.39) "is a shove likelier to floor it than my weapon": chances in 100 either side
 local function blowTold(rec, st, z, last, now)
     if Fight.onBlow == nil then return end
     local lost = last.lost

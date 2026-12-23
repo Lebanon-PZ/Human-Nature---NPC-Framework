@@ -4767,3 +4767,33 @@ local pain0 = count("sound:VoiceMalePainFromScratch") + count("sound:VoiceFemale
 Count what your own step added, never the total.
 
 **Try it.** Press "Runner test" with Invisible on, once with a survivor holding a weapon and once with empty hands, and read what each did.
+
+## 184. Blur the line, not the answer (v0.2.39)
+
+**What you spotted.** Every choice in the fighting code was "is this number past that number". Three helpers read all of it and agreed: not one roll in any choice. So every survivor left at exactly 7 tiles, every time.
+
+**The obvious fix, and why it is wrong.** Throw a dice: "near the line, 50 in 100 they stay". But the check runs every second. A survivor at the edge would leave, stay, leave, stay. Worse, where "yes" sticks and "no" is asked again, they would always end up at "yes".
+
+**The idea: move the line.** Each person gets a line of their own, a little either side of the number, and it sits still for a while.
+
+```lua
+local n = math.floor((now + e.off) / Grey.PERIOD_MS)
+if n ~= e.n then
+    e.n = n
+    e.u = Grey.OWN * e.own + (1 - Grey.OWN) * (2 * Dice.for01(rec, key, n) - 1)
+end
+return e.u * Grey.width(rec, key, width)
+```
+
+- `n` is "which 40 seconds are we in". It only changes every 40 seconds, so the roll inside the `if` happens that rarely. The rest of the time this is two table reads.
+- `e.own` is the person's own lean, worked out once from their id. It never changes: this one always leaves early.
+- `Dice.for01(rec, key, n)` is the moment: the same answer for the same person, choice and 40 seconds, however often you ask.
+- `2 * roll - 1` turns a roll from 0..1 into -1..1, so it can go either side.
+
+**Using it is one line.** Where the code said `if cost > need`, it now asks whether `need - cost` is short of their line.
+
+**Why remember instead of re-roll.** `e` is kept in a table (`st.grey`). Asking twice gives the same answer. That is what "making up their mind" looks like in code.
+
+**Tests still need exact numbers.** A test that says "they leave at 7 tiles" cannot pass if the line wanders. So one switch (`Grey.exact`) puts every line back on its number for the old tests, and the in-game test buttons do the same while they run.
+
+**Try it.** Press "Their lines right now" on the Fighting page for two different survivors and compare the two lists in the console. Wait a minute and press it again.

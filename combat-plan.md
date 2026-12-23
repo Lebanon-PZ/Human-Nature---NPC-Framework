@@ -527,6 +527,63 @@ To watch for in Joe's tests: the Size-up test's new runner pace (if it is well o
 
 **What Joe's Size-up test settles.** The paces it prints for the shambler and the runner set the four lines (0.5, 1.1, 2.2, 3.3 tiles a second). If an ordinary shambler measures well over 0.5, every zombie counts for a little too much until the first line is raised. Z3 (a fast one) waits for that test.
 
+### 13. Grey: no choice on a fixed number (Joe, Dec 22; first part built v0.2.39)
+
+Joe: "i'm seeing a lot of black and white, and no grey, when it comes to checks. correct me if im wrong ... a situation should never be clear cut".
+
+**He is right.** Three helpers read every line of the fight, pressure, sizing-up and flight code on Dec 22. There is not one dice roll in a survivor's choice anywhere: every roll is the game's own (does the blow knock it down, where does the bite land). What softness there was: each person's three pressure rolls (where their lines sit, how fast it builds and sheds), gaps between "start" and "stop" numbers, and hold times. Everything else was "is this number past that number", the same for everyone, every time.
+
+**The fix: blur the line, not the answer** (`HN_Grey.lua`). Each person has a line of their own for each kind of choice, within a named width either side of the number in the code. Half of its place is the person (from their id: the same every time, the same after a reload), half is the moment (a new place about every 40 s of game time, staggered per person). A coin thrown every second would make someone at the edge leave, stay, leave, stay; and a "no" that is asked again every second would always end in "yes". A line that sits still is crossed once. `Grey.line`, `Grey.over`, `Grey.under`, `Grey.close`; `Grey.width` is the hook for traits (steady people: narrower). One-press tests hold every line on its number while they run (`Grey.testHook`); the harness does the same for the sections written before this.
+
+**Blurred in v0.2.39**
+
+| Choice | Number | Grey | Key |
+| --- | --- | --- | --- |
+| How near a zombie comes before they leave | 5 walking, 7 standing, 15 in their room | a fifth either way | `flee.leave` |
+| Run, and sprint, by distance | 4.5 and 2 tiles | a quarter either way | `flee.pace` |
+| Will this pace get me away (flight, "they are faster", shove first) | a quarter of a level | a fifth of a level | `flee.fast` |
+| Is this fight worth it | need against cost | 0.75 zombies | `fight.stand` |
+| Where their two lines sit | 40 and 70 x their own | a tenth | `fight.lines` |
+| Making distance: far enough to turn | 8 tiles | 1 tile | `fight.gap` |
+| Out of breath: far enough to stop | 10 tiles | 1.5 tiles | `fight.restTo` |
+| Was that rest worth going back for | half a quiet one | 0.15 | `fight.rest` |
+| Shove it down first or use the weapon | the two chances equal | 8 in 100 | `fight.floor` |
+
+**Still black and white (the helpers' lists, most visible first). Each is its own small build.**
+
+Fighting (`HN_Fight`):
+1. A step back after every single blow, always 2.5 tiles, always straight back, then left, then right.
+2. The same pause between blows for everyone (350, 525 or 220 ms), however winded.
+3. Always the strictly nearest zombie; nothing for the one just hit, one behind, a known runner.
+4. A swing starts at exactly the weapon's reach.
+5. Stomping only with nothing standing within exactly 2.5 tiles; their own floored one is forgotten at exactly 8 s.
+6. The stand-count ladder (health under 50, panic 3 or 4, breath 3, a bite under 60 minutes): each worth exactly one zombie, never adding up.
+7. A zombie that has not noticed them is never touched, even with its back turned in reach.
+8. Empty hands never stand, though pressure has a weight for bare hands.
+9. Picking weapons up: worth 0.6, keep 2 (a cap: "weigh, don't cap" applies), better by 1.25; the one in hand is always the top-damage one.
+
+Pressure (`HN_Pressure`): the weights that jump in steps and could be slopes at no extra cost (plain math on values already read):
+1. Distance of one after them: 1 within 3 tiles, a half to 6.5, a quarter to 8.
+2. Ways out: 8, 4, 2, 0 (the largest step in the file).
+3. Sides (hard quarters), "within reach" at 1.5, one behind, dark at light 0.25, health under 50, a bite under 60 minutes, hurt limbs under 60, a worn weapon at 20 in 100, a long weapon at reach 1.3, a friend within 10 tiles, a loud noise for exactly 10 s.
+4. Winded at exactly breath level 2; a rest broken at exactly 3 tiles; "broken" held while any one zombie at all is after them.
+5. Panic and need steps by moodle level (a slope needs the raw numbers from the panic and needs code).
+6. Once standing they never weigh the fight again until pressure reaches their line.
+
+Leaving (`HN_Flee`):
+1. Feels safe after exactly 10 s with none within 10 tiles (30 s hiding).
+2. The gap watch: every 3.0 s, 0.75 tiles; the faster pace let go at exactly 9 tiles (the helper found a run, walk, run cycle there).
+3. Staying indoors is all or nothing; bolting from hiding at exactly 4 tiles.
+4. Panic is used as on/off at "Alarmed" (leave x1.5, pace x4/3, calm x2) though the panic number is smooth.
+5. Lost them: 3 s unseen and 6 tiles, then an instant creep.
+6. Hemmed in: 2 sides run, 3 sides sprint, within exactly 6 tiles.
+7. Creep or walk: everyone unnoticed creeps, everyone followed walks.
+8. Which way: the strictly best of 16 spots, so two side by side pick the same one.
+9. Coming out of hiding: 30 s, 4 s at the window, back in at 10 tiles.
+10. Going back to what they were doing: 8 tiles, 2 tries, 10 or 60 minutes at 5 zombies.
+
+**Found on the way, not fixed yet:** in the flight code one number has two meanings (how recently a zombie was checked: 2 s, and how fresh the shared scan must be: half a second) and the second overwrites the first, so every zombie in view is line-checked again on every look. That costs line checks in a crowd.
+
 ## Stages
 
 One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).

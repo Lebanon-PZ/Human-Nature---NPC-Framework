@@ -1,4 +1,4 @@
-# Human Nature (v0.2.38)
+# Human Nature (v0.2.39)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -63,7 +63,16 @@ A fast one (v0.2.38): the speed lines are now the measured ones, and survivors a
 - Not built: keeping a wider berth and going quieter once they know runners are about.
 - Cost: one compare a second while leaving and followed; one small lookup per fight look for someone armed with a zombie in reach.
 
-Loaded line: `[HumanNature] loaded v0.2.38`.
+In game, Dec 22 at v0.2.38: RUNNER TEST PASS (an armed survivor saw the runner at 3.53 tiles a second, stood, shoved it twice, floored it and stamped it dead; never hurt) and SIZE-UP TEST PASS with the longer run-up (runner 3.67).
+
+Grey (v0.2.39): choices are no longer made on a fixed number. For each kind of choice every survivor has a line of their own, a little either side of the number in the code. Half of where it sits is the person (the same way every time), half is the moment (it moves about every 40 seconds of game time). Well away from the line everybody still does the obvious thing; near it, it depends on who and when, and they do not dither, because the line sits still while they are choosing. Blurred so far:
+- how near they let a zombie come before leaving (a fifth either way), and when they break into a run or a sprint (a quarter either way);
+- whether a fight is worth it (three quarters of a zombie's worth either way; the console calls it "a close call");
+- where their two pressure lines sit (a tenth either way), how far they get before turning to face them (a tile) or stopping to rest (a tile and a half), and whether a rest was worth going back for;
+- whether a pace will get them away from a fast one, and whether to shove it down first or use the weapon.
+"Their lines right now" on the Fighting page lists where the nearest survivor's lines sit. While a one-press test runs, every line is held on its number, so the tests still answer against the numbers. Cost: two table reads per choice asked; a line is re-placed at most once per person per kind of choice per 40 s, and only for choices that are really being asked.
+
+Loaded line: `[HumanNature] loaded v0.2.39`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 
