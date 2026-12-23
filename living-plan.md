@@ -1,0 +1,227 @@
+# Living: needs, health and survival as one module
+
+Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Design and stock-take only: nothing here is built yet.
+
+Joe, 2026-12-24, on the three standing plans: "those feel connected". They are one thing seen from three sides:
+
+- **Needs and progression** is the state a survivor is in: hungry, tired, scared, how good they are at things.
+- **Health** is what is wrong with their body: wounds, pain, infection.
+- **Survival** is what they do about both: find food, water, a bed and a home, treat a wound.
+
+The first two are gauges. Survival is the part that acts on them. This file merges what is left of all three into one list and one order. The old plans stay as they are, as the record of what was built and why: `needs-progression-plan.md`, `health-plan.md`, `survival-plan.md`.
+
+This file is also a **handover**: Joe asked for it to be written so another session can pick it up cold. Section 6 is for whoever that is.
+
+## 1. In very simple words
+
+- Survivors already get hungry, thirsty and tired, and already drink from taps, eat from cupboards and sleep in beds. They already get hurt part by part, bleed, limp, bandage themselves, turn if bitten, and die.
+- What they do not do is **look after themselves ahead of time**. They carry no food or water. They have no home. With no need pressing, they stand still. Nothing bad happens to someone who never eats. A wound gets a bandage and nothing more.
+- So the module left to build is: **the extremes** (what hunger and thirst do to a body), **a pack** (food and water carried), **stocking up** (something to do when nothing presses), **a home**, **proper treatment**, and **being ill**. Then life far away, on paper, catches up with all of it.
+
+## 2. Stock-take: what is built (read from the code, 2026-12-24)
+
+| Area | Built | Where |
+| --- | --- | --- |
+| Skills | Every skill the game has, mod skills too; XP by a player's rules; levels saved | `HN_Skills.lua` |
+| Who they are | Profession, traits bought with points, six personality numbers | `HN_Traits.lua` |
+| Learning by doing | Fitness and Sprinting from running; Sneaking and Lightfooted from creeping; weapon skill, Strength, Fitness and Maintenance from fighting; Strength from shoving; First Aid from bandaging | `HN_Learn.lua`, `HN_Fight.lua`, `HN_Treat.lua` |
+| The slow needs | Hunger, thirst, tiredness at a player's rates, worked out from time gone by, with or without a body | `HN_Needs.lua` |
+| The fast needs | Breath (sprint limit by Fitness), panic | `HN_Breath.lua`, `HN_Panic.lua` |
+| Moodles | Hungry, Thirsty, Tired, Endurance, Panic, Heavy Load; news when a level changes | `HN_Moods.lua`, `HN_Carry.lua` |
+| The goal picker | Scores each thing they could do, thinks only on news | `HN_Goals.lua` |
+| Drinking | From a tap or sink, by searching rooms they know or can see, then the nearest buildings | `HN_Goals.lua`, `HN_Places.lua` |
+| Eating | From cupboards and fridges, real items taken out for good, every room searched | same |
+| Sleeping | A real bed (a chair as a fallback), the room made safe first, woken by noise or danger | same |
+| Knowing places | Rooms they have stood in or seen; known water, food and beds; buildings found empty | `HN_Places.lua`, `HN_Know.lua` |
+| Far away, on paper | Once a game hour: look for water or food by dice, sleep | `HN_Paper.lua` |
+| Body | 17 parts with the game's weights; wounds over time; bleeding; pain by part; limp and slow walk; death at no health | `HN_Health.lua` |
+| Zombie infection | Bite, cut, scratch by the world's settings; sickening; death; getting up as a zombie | `HN_Health.lua`, `HN_Fight.lua` |
+| Clothes | The body's own clothes stop bites and blows by the game's sum | `HN_Health.lua` |
+| Treatment | Bandaging their own wounds with what they carry; picking up a clean bandage they see | `HN_Treat.lua` |
+| Pockets and bags | Real items, weight, a bag's room, kept across reloads; a corpse has what they carried | `HN_Carry.lua` |
+| Picking things up | Only what something asks for: a weapon, a gun and its rounds, a bandage | `Carry.wantHooks` |
+
+In game: drink, eat and sleep each passed with Joe at the keyboard (2026-12-20). The needs, panic, breath, goals and health self-tests all passed by self-run on v0.2.87.
+
+## 3. Stock-take: what is not built
+
+Gathered from the three plans' "later" lists, the notes in the code headers, and `brain-review.md`.
+
+| # | Gap | From | Lands in stage |
+| --- | --- | --- | --- |
+| 1 | Shooting and reloading teach nothing (no Aiming or Reloading XP) | needs plan, "later through the same door"; found by reading `HN_Gun.lua` | L1 |
+| 2 | Many traits are held but change nothing. About 30 are read by code today; the game has far more | needs plan, "a trait gets its effect when its system exists" | L1 |
+| 3 | Four of six personality numbers are read by nothing (caution, trust, temper, ambition) | needs plan guide | L1 notes them; used where each stage weighs something |
+| 4 | Nothing bad happens at the extremes. Starving and parched people sprint as well as anyone. Nobody weakens or dies of hunger or thirst | survival stage 9; Joe's call 2 ("not yet": health did not exist then) | L2 |
+| 5 | They carry no food and no water. Each meal is a fresh search | survival stage 5 | L3 |
+| 6 | With no need pressing they stand where they are | brain review gap 1; `Goals.CARRY_ON` | L4 |
+| 7 | No home. Each night is a new bed | survival stage 7 | L5 |
+| 8 | A wound gets a bandage and nothing else: no disinfecting, stitching, splints, taking a bullet or glass out; a dirty bandage does no harm | health stage 5; `HN_Treat.lua` "Not yet" | L6 |
+| 9 | Nobody gets ill: not from bad food, bad water, a wound going bad, or a cold | needs plan moodle table; survival "later" | L7 |
+| 10 | On paper they have no pack, no home, no wounds healing or being treated, and the dice never get harder | `HN_Paper.lua` "Not built" | L8 |
+| 11 | Weather does nothing: wet, cold, heat, wanting shelter from rain | needs and survival "later" | Later (section 5) |
+| 12 | Cans and openers, cooking, foraging, fishing, trapping, farming, rivers and rain barrels | survival "later" | Later |
+| 13 | Books, being taught, Fitness and Strength fading | needs "later" | Later |
+| 14 | Wearing clothes and armour they find | health stage 6 | Later, with gear |
+| 15 | Bandaging someone else; sharing places and food; mood (stress, bored, unhappy) | several | Interaction and groups |
+| 16 | An info window for the player (their traits and moodles) | needs "later" | Later |
+| 17 | Zombies on other floors are not seen, and a flee spot is always on their own floor | brain review gap 9 | Later, with stairs work |
+| 18 | Small: window-smash choice counts unseen zombies; no reaction to fire or cars; a window climbed through is left open | brain review C | Any day |
+
+## 4. The stages
+
+One commit each, one test button each, a lesson each, as always. Sizes: small is one build, medium two or three, large a stage of its own. **Each stage starts by reading the game's own rule from the jar** and writing what was found into this file under the stage, as the older plans did.
+
+The order puts the cheap, pure-logic stages first, then the ones that give survivors something to do, then the ones that need the most watching.
+
+| # | Stage | You will see | One-press test | Size |
+| --- | --- | --- | --- | --- |
+| L1 | **Catching up who they are** | A survivor who shoots and reloads gets better at it. Traits whose system now exists start to count | "Learn test", extended | Small |
+| L2 | **The extremes** | A starving or parched survivor cannot sprint, weakens, and (Joe's call) can die of it, with warning. Someone dead tired sleeps where they are | "Starve test" | Small to medium |
+| L3 | **A pack** | After a meal they take food along. They fill a bottle at a tap. Hungry in a field, they eat from their pocket | "Pack test" | Medium |
+| L4 | **Stocking up** | With nothing pressing, a survivor goes looking for what they are short of: food, water, a bandage, a weapon. They stop when they have enough for now | "Stock test" | Medium |
+| L5 | **A home** | They pick a house, come back to it at dusk, shut it up, sleep there, keep spare things there, and leave it if it goes bad | "Home test" | Large |
+| L6 | **Proper treatment** | Deep wounds stitched, wounds cleaned, a bullet or glass taken out, a break splinted. A dirty bandage left on is a risk | "Treat test" | Medium |
+| L7 | **Being ill** | Bad food and bad water make them sick. A wound can go bad. They rest when ill | "Ill test" | Medium |
+| L8 | **Paper life catches up** | People far away carry a pack, go home, heal and treat wounds, and find less as the world empties | "Paper test", extended | Medium |
+| L9 | **Self-test, stress run and review** | Nothing new. A "Living self-test" in Run all checks; the Stress test run over a game day; the docs brought up to date | "Living self-test" | Small |
+
+### L1. Catching up who they are
+
+- **Shooting and loading teach.** Read from the jar what a player earns: Aiming XP for a shot that hits (and whether a miss earns any), Reloading XP for a loaded round or magazine. Hand it in through `Skills.gain` at the moment the shot lands and the reload ends. Both moments already exist as code paths (`Gun.onShot`, the end of a reload run).
+- **The trait audit.** List every trait the game's own list holds (as `HN_Traits.lua` reads it) against the ones code asks about with `Traits.has`. For each unread trait, one of three: wire it now (its system exists: one line in that system's hook, with the game's own figure read from the jar), mark it for a named later stage, or mark it "needs a system we do not have". Write the table into this file. Do not invent effects: a trait does what the game makes it do for a player.
+- **Personality.** No new behaviour in this stage. Note in the table which later stage each unread number belongs to (caution: stocking up and leaving a home; trust and kindness: Interaction; temper: already in people against people through nature; ambition: groups).
+- Call rate: on the event only (a shot, a reload). Nothing on a timer.
+- Pure logic on steps already passed in game: it can stack.
+
+### L2. The extremes
+
+- Read from the jar what hunger and thirst do to a player at each moodle level: the limits on running and sprinting, carrying, healing, and the health lost when Starving or Dying of Thirst (and how fast). Tiredness too: what Ridiculously Tired does.
+- **Sprinting and running**: `Flee.maxPace` is the one hook (today it asks only their breath). Add the game's limits there.
+- **Health**: starving and dying of thirst take health by the game's rule, worked out from time gone by like every other wound cost. `HN_Health.lua` already slows healing when hungry or thirsty.
+- **Dead tired**: they sleep where they stand if it is calm (the survival plan's rule).
+- **Joe's call, before building**: can a survivor now die of hunger or thirst? The old answer was "not yet, death comes with health and wounds". Health and wounds exist now. See section 7.
+- Test: the nearest survivor's hunger is set to the top and the clock run forward; PASS when the pace limit, the health lost and (if he says yes) the death match the game's sums.
+
+### L3. A pack
+
+- **Food**: after eating, and when passing food they know of, they take some along. How much is weighed, never capped: what the next day or two will need against what it weighs (`Carry.fits`, Heavy Load) and how soon it goes off. A new want hook in `Carry.wantHooks`, and taking from a container at the cupboard they are already standing at.
+- **Eating from the pack first**: the eat goal looks in their pockets before it searches a room. A carried item already keeps its age and what it fills (`HN_Carry.lua`).
+- **Water**: read the game's fluid container rules from the jar (filling a bottle at a tap, drinking from it, how much it holds). They pick up an empty bottle they see, fill it when they drink at a tap, and drink from it when thirsty away from one.
+- **Cans**: a can needs an opener for a player. Read the game's rule; a survivor follows it (and so wants an opener).
+- Test: fed at a cupboard with more food in it, then walked to a field and made hungry; PASS when they ate from their pockets, and the pack is the same after the body is rebuilt.
+
+### L4. Stocking up
+
+This is the answer to "what does a survivor do all day". It is the first goal that looks ahead.
+
+- A goal in the picker, scoring low (above doing nothing, below every pressing need): **what am I short of?** Food and water for the days ahead, something to bind a wound, a weapon, rounds for a gun they carry.
+- **Weigh, do not cap**: each thing's want falls as they hold more of it, and is set against what going for it costs: how far, how heavy they already are, how dangerous the way is by what they know (`Flee.dangerOn`), the hour of the day. No "carry 3 days of food" rule.
+- The search is the one that exists (rooms they know, then the nearest buildings not found empty), asked for a different kind of thing. `HN_Places.lua` remembers what they saw on the way: food left in a cupboard is already a known place.
+- **Caution** (the personality number) plugs in here: a cautious person stocks more and goes less far for it.
+- Other people's things: food in a player's own building is left alone today. That rule stays (Joe's call 4 in the survival plan).
+- Test: a fed, rested survivor with empty pockets near houses; PASS when they set off unasked, come back carrying food and water, and then stop looking.
+- Watch the Stress test after this stage: twenty people all stocking up in the same street is exactly the kind of thing it was built to show.
+
+### L5. A home
+
+The survival plan's stage 7, unchanged in idea: `rec.home` is a building and a spot in it, one at a time.
+
+- **Picking one**: after a night somewhere that went well, or when stocking up finds a good place. Scored from what they know: doors that shut, few ways in, a bed, water, how many zombies they have seen near it.
+- **Coming back**: wanting shelter grows with the hour (nothing at noon, a pull at dusk, strong at night). A goal in the picker.
+- **Shutting it up**: the room-safe chores that sleeping already does, widened to the house (`Goals.chores`, and its header says where the house-wide part was left).
+- **Feeling safe** is worked out, not stored: inside home, no zombie known or heard for a while, the door they came in by shut. `Flee.safeHook` is the hook.
+- **Spare things kept there**: what they carry beyond what they want on them is put down at home, in a container. That gives stocking up somewhere to bring things back to.
+- **Leaving it**: zombies inside, or the danger memory of the place staying high, and they find another.
+- Test: a survivor near houses for a game day; PASS when they go in at dusk, shut the door, sleep, and come back to the same house the next evening; zombies put in it, they pick another.
+- This is the largest stage. It can be cut in two: home and coming back first, the stash second.
+
+### L6. Proper treatment
+
+- Read `ISHealthPanel` and the game's first-aid actions for each: disinfect, stitch, remove a bullet, remove glass, splint, clean a burn. For each: what it needs, how long it takes, what it does to the wound, the First Aid XP, the pain.
+- **Wounds going bad**: read the game's rule for a wound's own infection (not the zombie one): the chance, what a dirty bandage does, what disinfecting does. Worked out from time gone by.
+- `HN_Treat.lua` already picks the worst wound and the best bandage. Each new treatment is one more thing it can choose, when they carry what it needs. The want hook grows to match (a needle and thread, disinfectant, tweezers).
+- Bandaging someone else waits for survivors noticing each other (Interaction).
+- Test: a survivor given a deep wound and a needle and thread; PASS when it is stitched and bandaged in the game's order and time.
+
+### L7. Being ill
+
+- Read the game's rules for: food poisoning (rotten and raw food, the Sick moodle's levels and what they do), tainted water, a cold (the coughs and sneezes are already built, with nothing driving them), and a fever from a wound gone bad.
+- Sickness as a need like the others: a number worked out from time gone by, a moodle read off it, news to the goal picker. Resting when ill is a goal.
+- Food going off in the pack: carried food already has an age.
+- **Joe's call**: bad water (a river, a rain barrel). The survival plan's pick was "only when badly thirsty, and no illness until health exists".
+- Test: a survivor fed something rotten; PASS when the Sick moodle rises by the game's sum, they rest, and it passes.
+
+### L8. Paper life catches up
+
+`HN_Paper.lua` gives each far survivor one look a game hour. It should use what the stages above built, at the same cost:
+
+- A pack: eaten from first, filled when a search finds something.
+- A home: gone back to at night, with its stash.
+- Wounds: healing by time already works anywhere (health is worked out from time gone by). Treatment on paper: if they carry what it needs, it is done.
+- The dice: the chance a search finds something falls as the world empties. A starting rule is needed (by days since the start); it is Joe's to set.
+- Test: three survivors left for two game days; PASS when each one's record shows what they ate, where they slept and what they carry, and none is at the top of a need.
+
+### L9. Self-test, stress run and review
+
+- A "Living self-test" added to `Checks.STAGES`, covering each stage's sums.
+- The Stress test run over a longer stretch (a game day on fast forward) to see twenty people eat, stock up, go home and sleep at once. Count what the log says, as in `pathfinding-sight.md` section 14.
+- A read-through of the whole module as a stranger. `session-notes/living.md` written, in the shape of `session-notes/combat.md`.
+
+## 5. Later, each with its own plan when its turn comes
+
+- **Weather**: wet, cold and heat, clothes for warmth, shelter from rain. The game's body temperature code is written for a player and needs a careful read first. Best done with gear.
+- **Making food**: cooking, foraging, fishing, trapping, farming. Each hands XP in through `Skills.gain`.
+- **Gear**: wearing clothes and armour they find.
+- **Books, teaching, and Fitness and Strength fading.**
+- **The player's view**: an info window with the game's own trait and moodle icons.
+- **With Interaction and groups**: treating someone else, sharing places and food, a group's stock, stealing, mood.
+- **Other floors** (brain review gap 9), with the stairs work.
+
+## 6. Handover: for whoever builds this
+
+Read `CLAUDE.md` first; it is the law here and it is short. Then `KAHLUA-LUA51.md`. Then this file, and the header comment of any module before changing it: the headers are kept up to date and say what each module does, what it reads from the game, and how often it runs.
+
+**How Joe works.** He is at his PC about two hours a day and is not a reader. No narration between steps. Report when done, stuck, or when he must decide: under about 100 plain words, no code names, what changed, what he tests, any question. He tests by eye in game; his words on what he saw are the real test. Do not settle his open calls yourself: build to the suggested answer only if he has said go, and say plainly that it is his to change.
+
+**The rules that shape every build** (each is one of his calls):
+- Survivors follow a player's rules and numbers wherever the game has them. Read the rule from the jar before writing ours.
+- Baseline now, traits later: one small function per number a trait could change.
+- Knowledge from sight: a survivor uses only what they could have seen or heard.
+- Weigh, do not cap: every choice is a cost against a need, never a fixed maximum.
+- Grey, not black and white: no choice on a hard line; use `HN_Grey.lua`.
+- State how often every new thing runs and why. Nothing every frame unless it truly must.
+- One test-window button per feature that sets up its own scene and prints PASS, FAIL or NOT RUN.
+
+**How things are put together.**
+- A survivor is a record in one saved table (`Store.records()`, `rec`). The body is a zombie that is removed and rebuilt often: nothing is ever stored on it. Session-only state is `st = RT.walkState(rec.id)`.
+- Slow things are worked out from time gone by when asked, never counted up on a timer (needs, wounds).
+- Modules talk through hooks and news: `Moods.listen`, `HN.news`, `Carry.wantHooks`, `Goals.add`, `Flee.safeHook`. Add to those; do not reach into another module.
+- `HN_Runtime.lua` is at Lua's limit of 200 top-level locals. New helpers there go on `RT.`, never `local function`.
+- Every new game call is checked in the jar first: `javap -cp C:\Steam\steamapps\common\ProjectZomboid\projectzomboid.jar -p <class>`. The harness fakes accept anything; the game does not. The game's own Lua is in its `media\lua` folder.
+
+**Checking your work**, from the project folder, with `PZ_SKILL=C:/Users/josep/.claude/skills/pz`:
+- `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (4565 pass at v0.2.89) and `tests/test_testwindow.lua` (374 pass). Both green before every commit, and `luac5.1 -p` clean on each changed file.
+- New harness sections go at the end of `test_bootstrap1.lua` and are called last. The harness's random numbers are a counter, so a section added earlier changes the people every later section makes.
+- Prove each new check catches a mistake: `tools/mutate.sh NAME FILE 'old' 'new' [test file]` makes one change in a throwaway copy and runs the harness against it. `tools/ed.py` is a small helper for exact, line-ending-safe edits.
+- In game, without Joe: `bash tools/autotest.sh "<steps>" [seconds]`. It opens the game into a test copy of the save, presses the buttons, prints each verdict and closes the game. It refuses to run while a game is open, because that game may be his: never close a game you did not start. Useful steps: `hour:12`, `place:4` (a fresh survivor in front of the player, used by the tests that follow), `god:on`, `invisible:on`, `stress`. Details in `session-notes/combat.md`, section 5.
+- Never edit animation rule files while his game is open: the game reloads them into his session at once.
+
+**Git.** One local commit per finished step, staged by exact path. `CLAUDE.md` has edits that are not ours, and `art/` is not ours: never stage them. The first line of a commit is the version and what a player notices; the body is a few plain lines, like a patch note. No file names, function names, his name, or other mods. Bump the version in `HN_Core.lua` and `42/mod.info` together, and the README's title and "Loaded line". Add a lesson to `LESSONS.md` with each step. Push only when he says so.
+
+**Where things stand.** v0.2.89 is pushed. Combat is done; what it still owes is planned in `combat-plan.md`, piece 16, and waits. Fresh saves only.
+
+## 7. Joe's calls, gathered
+
+None of these is settled. Each has a suggestion; they are his.
+
+| # | Call | Suggestion |
+| --- | --- | --- |
+| 1 | Can a survivor die of hunger or thirst now that health exists (L2)? | Yes, by the game's own rule and speed, with the console saying so well before |
+| 2 | The order of the stages | As listed: L1 and L2 first because they are small and need little watching |
+| 3 | How much a survivor carries and keeps (L3, L4) | No number: weighed against weight, distance and danger; a cautious person keeps more |
+| 4 | Will they take from your things? | Never from rooms a player built, as today, until groups exist |
+| 5 | A home: can it be a house you live in? Do they lock doors? | Not a player's building. Shut, not locked, until keys and locks are looked at |
+| 6 | Bad water and illness (L7) | Only when badly thirsty; it can make them ill once L7 is built |
+| 7 | How fast the world empties on paper (L8) | A slow fall by days survived, his to set after watching |
+| 8 | Weather: after this module, or with gear? | With gear |
