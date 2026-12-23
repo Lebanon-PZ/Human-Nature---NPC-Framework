@@ -1776,7 +1776,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -8201,6 +8201,188 @@ function RT.gunfightTest(player)
     RT.say(player, "Gunfight test: one zombie " .. RT.STAND_DIST .. " tiles in front of " .. name .. ", then " .. (want - 1) .. " more; the answer comes in under " .. RT.GUNFIGHT_S .. " s")
     HN.log("GUNFIGHT TEST: made one zombie " .. RT.STAND_DIST .. " tiles in front of " .. name .. " and set it after them; nothing is held")
     RT.after(0.25, gunfightStep)
+end
+
+-- Shoot-me test (v0.2.72, stage U5). God mode off, Invisible off. Stand 3 to 8 tiles
+-- from a survivor who can see you, with nothing between you. They are handed a loaded
+-- pistol if they carry no gun, made sure of themselves, and struck (as the Duel test
+-- does), so they turn on you. They should draw the gun on you and shoot from where
+-- they stand. The test ends at the first round that hits you.
+--  * PASS: they drew on you, a round hit you through the game's own hit, and the
+--    wound is named. It says how far they moved first and the odds of each shot.
+--  * NOT PROVEN: every shot missed by the roll (RT.SHOOTME_SHOTS at most), or a round
+--    hit and your clothes stopped it. Press again.
+--  * FAIL: they did not turn on you, never drew, never fired (it says what they were
+--    doing), or the game's own hit threw with a gun (it says what the game said).
+-- You are really shot: heal from the debug menu. What they thought of you before is
+-- put back. Call rate: on command only; one look every quarter second for at most
+-- RT.SHOOTME_S s.
+RT.SHOOTME_S, RT.SHOOTME_SHOTS = 30, 8
+
+local function shootmeEnd(c, text)
+    more.shootme = nil
+    Defend.testInputs = nil
+    RT.zombieRightThere = c.realNear
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if rec ~= nil then
+        rec.gr = c.keep
+        Flee.trustPlayer[c.id] = c.keepTrust
+    end
+    if st ~= nil then
+        st.away, st.foe = nil, nil
+        if body ~= nil then
+            Fight.cancel(c.id)
+            HN.tryOnce("rt.shootmeStop", function()
+                if Gun.out[c.id] then Gun.holster(body, rec, st) end
+                Body.setPace(body, 0)
+                rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+                body:getPathFindBehavior2():cancel()
+                body:setVariable("bPathfind", false)
+            end)
+        end
+    end
+    RT.say(c.player, text)
+end
+
+local function shootmeStep()
+    local c = more.shootme
+    if c == nil then return end
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body == nil or rec == nil or st == nil then
+        shootmeEnd(c, "SHOOT-ME TEST NOT PROVEN: " .. c.name .. " died or went away")
+        return
+    end
+    local now = HN.now()
+    local secs = (now - c.start) / 1000
+    local d = math.sqrt(HN.dist2(body:getX(), body:getY(), c.player:getX(), c.player:getY()))
+    local moved = math.sqrt(HN.dist2(body:getX(), body:getY(), c.x0, c.y0))
+    if Gun.out[c.id] and c.drewAt == nil then c.drewAt = secs end
+    local doing = HN.round(d * 10) / 10 .. " tiles from you, gun " .. (Gun.out[c.id] and "up" or "not up") .. (st.swinging and ", firing" or "") ..
+        (rec.goalX ~= nil and ", walking" or ", standing") .. (st.gun ~= nil and (", busy with the gun: " .. tostring(st.gun.doing)) or "") ..
+        (st.foe == nil and ", no longer turned on you" or "") .. (st.away ~= nil and ", getting away" or "") ..
+        (st.foe ~= nil and st.foe.gunBlock ~= nil and (", holding fire: " .. tostring(st.foe.gunBlock)) or "") .. (st.seesPlayer and "" or ", not seeing you")
+    local last = Gun.last
+    if last ~= nil and last ~= c.seen and last.id == c.id and last.atPlayer then
+        c.seen = last
+        c.shots = c.shots + 1
+        c.odds = (c.odds ~= nil and (c.odds .. ", ") or "") .. tostring(last.chance)
+        if c.movedFirst == nil then c.movedFirst = moved end
+        if last.hit then
+            local tail = " (shot " .. c.shots .. ", odds " .. c.odds .. " in 100, from " .. HN.round((last.dist or d) * 10) / 10 .. " tiles; they had moved " ..
+                HN.round(c.movedFirst * 10) / 10 .. " tiles; " .. tostring(last.weapon) .. (last.crit and ", a critical hit" or "") .. "; through " .. tostring(last.how) ..
+                (last.err ~= nil and ("; the game's own hit said: " .. last.err) or "") .. (last.err2 ~= nil and ("; the wound roll said: " .. last.err2) or "") ..
+                "; " .. (last.down and "you were knocked down" or ("your reaction: " .. tostring(last.reaction))) .. ")"
+            if last.how ~= "the game's own hit" then
+                shootmeEnd(c, "SHOOT-ME TEST FAIL: the game's own hit did not work with a gun from a survivor's body" .. (last.wound ~= nil and (": " .. last.wound) or "") .. tail)
+            elseif last.wound ~= nil then
+                shootmeEnd(c, "SHOOT-ME TEST PASS: " .. c.name .. " drew on you and shot you: " .. last.wound .. tail .. ". You are really wounded: heal from the debug menu")
+            else
+                shootmeEnd(c, "SHOOT-ME TEST NOT PROVEN: the round hit and left no wound (clothes can stop a bullet)" .. tail .. ". Press again")
+            end
+            return
+        end
+        if c.shots >= RT.SHOOTME_SHOTS then
+            shootmeEnd(c, "SHOOT-ME TEST NOT PROVEN: " .. c.shots .. " shots and every one missed by the roll (odds " .. c.odds .. " in 100). Press again, nearer")
+            return
+        end
+    end
+    if st.foe == nil then
+        shootmeEnd(c, "SHOOT-ME TEST FAIL: " .. c.name .. " stopped before a round hit you (" .. doing .. "). Were you knocked down?")
+        return
+    end
+    if secs >= RT.SHOOTME_S then
+        if c.shots > 0 then
+            shootmeEnd(c, "SHOOT-ME TEST NOT PROVEN: " .. c.shots .. " shot(s) in " .. RT.SHOOTME_S .. " s and none hit (odds " .. c.odds .. " in 100; " .. doing .. "). Press again, nearer")
+        elseif c.drewAt == nil then
+            shootmeEnd(c, "SHOOT-ME TEST FAIL: " .. c.name .. " turned on you but never drew the gun in " .. RT.SHOOTME_S .. " s (" .. doing .. ")")
+        else
+            shootmeEnd(c, "SHOOT-ME TEST FAIL: " .. c.name .. " drew the gun but never fired in " .. RT.SHOOTME_S .. " s (" .. doing .. ")")
+        end
+        return
+    end
+    RT.after(0.25, shootmeStep)
+end
+
+function RT.shootMeTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Shoot-me test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Shoot-me test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if st.down ~= nil or st.asleep or st.fleeing or st.swinging or st.gun ~= nil then
+        RT.say(player, "Shoot-me test NOT RUN: " .. name .. " is down, asleep, busy or running from zombies. Wait until they stand")
+        return
+    end
+    if player:isGodMod() then
+        RT.say(player, "Shoot-me test NOT RUN: turn god mode off first, or the game will not wound you")
+        return
+    end
+    if not st.seesPlayer then
+        RT.say(player, "Shoot-me test NOT RUN: " .. name .. " does not see you. Stand in front of them, Invisible off")
+        return
+    end
+    local d = math.sqrt(HN.dist2(body:getX(), body:getY(), player:getX(), player:getY()))
+    if d < 2 or d > 10 then
+        RT.say(player, "Shoot-me test NOT RUN: stand 3 to 8 tiles from " .. name .. " (you are " .. HN.round(d * 10) / 10 .. ")")
+        return
+    end
+    local e = Gun.has(rec)
+    if e == nil then
+        e = gunKit(rec, 14, 0, nil)
+        if e == nil then
+            RT.say(player, "Shoot-me test NOT RUN: " .. name .. " could not be handed a pistol")
+            return
+        end
+        HN.log("SHOOT-ME TEST: " .. name .. " had no gun and was handed a loaded pistol")
+    elseif (e.am or 0) < 8 then
+        e.am = 8 -- (their own gun, loaded for the test)
+        Carry.touch(rec)
+    end
+    local item = HN.tryOnce("rt.shootmeWeapon", instanceItem, RT.WEAPON_ITEM)
+    if item == nil then
+        RT.say(player, "Shoot-me test NOT RUN: no weapon could be made for the test")
+        return
+    end
+    local who = Grudge.key(player)
+    local c = { id = id, name = name, player = player, keep = rec.gr, keepTrust = Flee.trustPlayer[id], realNear = RT.zombieRightThere,
+        seen = Gun.last, start = HN.now(), shots = 0, x0 = body:getX(), y0 = body:getY() }
+    more.shootme = c
+    rec.gr = nil
+    RT.zombieRightThere = function() return false end
+    Defend.testInputs = RT.DEFEND_STRONG
+    st.shoulder = nil
+    RT.noTrace = true
+    local ok, err = pcall(function()
+        player:setCriticalHit(false)
+        body:Hit(item, player, 1, false, 1)
+    end)
+    RT.noTrace = nil
+    if Store.get(id) == nil then
+        shootmeEnd(c, "SHOOT-ME TEST NOT PROVEN: " .. name .. " died of the test's blow. Try on someone healthy")
+        return
+    end
+    if not ok then
+        shootmeEnd(c, "SHOOT-ME TEST FAIL: the game's hit threw (" .. tostring(err) .. ")")
+        return
+    end
+    if st.foe == nil then
+        local g = rec.gr ~= nil and rec.gr[who] or nil
+        shootmeEnd(c, "SHOOT-ME TEST FAIL: made sure of themselves and struck, " .. name .. " did not turn on you (" .. tostring(g ~= nil and g.did or "no choice made") .. ": " .. tostring(g ~= nil and g.why or "") .. ")")
+        return
+    end
+    RT.say(player, "Shoot-me test: " .. name .. " is struck and should shoot you from where they stand. Stand still; the answer comes in under " .. RT.SHOOTME_S .. " s")
+    HN.log("SHOOT-ME TEST: " .. name .. " is made sure of themselves and struck; they turned on you (" .. tostring(rec.gr[who].why) .. "), " .. HN.round(d * 10) / 10 .. " tiles off")
+    RT.after(0.25, shootmeStep)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.

@@ -166,6 +166,12 @@ Defend.LEAVE_BAR = 10   -- leaving has to weigh more than this
 Defend.GUARD_MS = 10000 -- one who stepped in stands guard this long with no new blow
 
 Defend.testInputs = nil -- the Self-defence test's stand-in numbers (a table of fields)
+-- (v0.2.72, combat-plan.md piece 15, stage U5) guns in a fight with a person. HN_Gun sets
+-- the three hooks; with none set everything is as it was.
+Defend.GUN_WD = 3       -- a gun with rounds for it counts as a weapon of this top damage (a bat is 1.1), theirs or yours
+Defend.gunArms = nil    -- fn(rec) -> that number when they carry a gun with rounds for it, else nil
+Defend.gunHook = nil    -- fn(body, rec, st, player, f, d2, now) -> true: this look of the fight was the gun's
+Defend.gunEnd = nil     -- fn(body, rec, st): the fight is over, the gun goes away
 
 local function clamp(v, lo, hi)
     if v < lo then return lo end
@@ -191,7 +197,18 @@ function Defend.read(body, rec, st, player)
     pcall(function()
         local w = player:getPrimaryHandItem()
         if w ~= nil and instanceof(w, "HandWeapon") and w:getType() ~= "BareHands" then inp.yourWd = w:getMaxDamage() end
+        -- (v0.2.72) a gun in your hand with a round in it
+        if w ~= nil and instanceof(w, "HandWeapon") and w:isRanged() then
+            local n = w:getCurrentAmmoCount()
+            if w:haveChamber() and w:isRoundChambered() then n = n + 1 end
+            if n > 0 and inp.yourWd < Defend.GUN_WD then inp.yourWd = Defend.GUN_WD end
+        end
     end)
+    -- (v0.2.72) and a gun of theirs with rounds for it, in hand or not
+    if Defend.gunArms ~= nil then
+        local wd = HN.tryOnce("defend.gunArms", Defend.gunArms, rec)
+        if wd ~= nil and wd > inp.theirWd then inp.armed, inp.theirWd = true, wd end
+    end
     pcall(function() inp.yourHp = player:getBodyDamage():getOverallBodyHealth() end)
     pcall(function() inp.yourBody = player:getPerkLevel(Perks.Strength) + player:getPerkLevel(Perks.Fitness) / 2 end)
     local t = Defend.testInputs
@@ -475,6 +492,7 @@ end
 
 -- They stop fighting you, and why.
 local function standDown(body, rec, st, why)
+    if Defend.gunEnd ~= nil then HN.tryOnce("defend.gunEnd", Defend.gunEnd, body, rec, st) end -- (v0.2.72)
     if st.foe ~= nil and st.foe.hostile then rec.hosAt = Grudge.now() end
     if st.foe ~= nil and st.foe.backing then HN.tryOnce("defend.backEnd", Body.setBack, body, nil) end
     st.foe = nil
@@ -504,6 +522,7 @@ end
 
 -- They break off the fight and get away (their weapon gone, or badly hurt).
 local function breakOff(body, rec, st, who, g, px, py, now, why)
+    if Defend.gunEnd ~= nil then HN.tryOnce("defend.gunEnd", Defend.gunEnd, body, rec, st) end -- (v0.2.72)
     local f = st.foe
     if f ~= nil and f.hostile then rec.hosAt = Grudge.now() end
     if f ~= nil and f.backing then HN.tryOnce("defend.backEnd", Body.setBack, body, nil) end
@@ -582,10 +601,18 @@ function Defend.fight(body, rec, st, player, who, g, px, py, now)
         end
     end
     if d2 == nil or math.floor(player:getZ()) ~= math.floor(body:getZ()) then return end
+    -- (v0.2.72, piece 15, stage U5) with a gun and rounds for it they shoot from where
+    -- they stand: this look is the gun's when it says so (HN_Gun.atPerson)
+    if Defend.gunHook ~= nil then
+        if HN.tryOnce("defend.gun", Defend.gunHook, body, rec, st, player, f, d2, now) == true then return end
+        h = Fight.weapon(rec.id, body) -- (it may have come up, or gone away)
+    end
+    local gunUp = h ~= nil and h.gun == true
     -- (v0.2.63) empty hands, or you right on top of them: a shove, not a swing
-    local shove = h == nil or d2 < Defend.CROWD * Defend.CROWD
+    -- (v0.2.72: and with a gun up and no shot to be had from here)
+    local shove = h == nil or gunUp or d2 < Defend.CROWD * Defend.CROWD
     local reach = Fight.REACH
-    if h ~= nil then reach = math.max(Fight.REACH, Fight.reach(rec, h)) end
+    if h ~= nil and not gunUp then reach = math.max(Fight.REACH, Fight.reach(rec, h)) end
     if d2 <= reach * reach then
         -- in reach: stand, face, swing
         if rec.goalX ~= nil then
@@ -598,7 +625,7 @@ function Defend.fight(body, rec, st, player, who, g, px, py, now)
             HN.tryOnce("defend.pace", Body.setPace, body, 0)
         end
         -- (v0.2.65) between blows: do they give ground? Asked once per blow of theirs.
-        if h ~= nil and st.fightRestAt ~= nil and f.backTried ~= st.fightRestAt and st.seesPlayer then
+        if h ~= nil and not gunUp and st.fightRestAt ~= nil and f.backTried ~= st.fightRestAt and st.seesPlayer then
             f.backTried = st.fightRestAt
             f.backAsk = (f.backAsk or 0) + 1
             local want = Fight.roomWanted(rec, st, 0) + Defend.BACK_HURT * (100 - hp) / 10

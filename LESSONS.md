@@ -5784,3 +5784,46 @@ Pressure.carryHook = function(rec, body, h) return Gun.net[rec.id] end
 Then the new "put the gun away when nothing is after them" rule broke yesterday's checks, which work the gun by hand. The fix was a small switch the tests can set (`Gun.holdHook`), not a change to the rule.
 
 **Try it.** In the game, "Gunfight test" on the Guns page (Invisible on). It prints their reason for the bat, then their reason for the gun.
+
+## 216. Look before, look after, and say what changed (v0.2.72)
+
+**What we built.** A survivor who has turned on you now shoots you. The game decides the wound, and the console names it.
+
+**The problem.** The game's own "you were hit" call does everything by itself: picks a body part, checks your clothes, lodges the bullet. It does not hand back what it did. We still want to print "a bullet lodged in the left forearm".
+
+**The idea: a snapshot and a comparison.** Read every body part just before the call, read them again just after, and report what is new.
+
+```lua
+function Gun.partsRead(p)
+    local parts = p:getBodyDamage():getBodyParts()
+    local t = {}
+    for i = 0, parts:size() - 1 do
+        local q = parts:get(i)
+        t[i + 1] = { bu = q:haveBullet() == true, de = q:isDeepWounded() == true, h = q:getHealth() }
+    end
+    return t
+end
+```
+
+Two things to notice:
+
+- The game's list counts from 0 and Lua tables count from 1, so the loop runs `0` to `size() - 1` and stores at `i + 1`. Mixing these up is the classic mistake.
+- `== true` turns "whatever the game returned" into a plain Lua true or false, so the later comparison is always between the same kind of thing.
+
+Afterwards `Gun.partsNew` walks the same list and says, for each part: a bullet that was not there before, or health lower than before. If nothing is new, your clothes stopped it, and it says that instead of pretending.
+
+**Plugging one file into another.** The fight-with-you code lives in one file and guns in another. The fight file does not know guns exist. It only has three empty slots:
+
+```lua
+Defend.gunArms = nil
+Defend.gunHook = nil
+Defend.gunEnd = nil
+```
+
+The gun file fills them in. Take the gun file away and the fight works exactly as before, because every slot is checked for `nil` before it is used.
+
+**What went wrong.** Three break-it checks slipped past the first set of tests: an empty gun being drawn, the gun not being put away at the end of a fight, and no shove when there is no shot at arm's length. In each case the code was right but nothing would have noticed if it stopped being right. Each got a check of its own.
+
+Also: the first test run had every shot land as a critical hit, which knocks you down, which ends the fight. The test dice gave the same number for "did it hit" and "was it critical". Two different questions need two different dice.
+
+**Try it.** "Shoot-me test" on the Guns page. God mode off, stand 3 to 8 tiles from a survivor who can see you. You really get shot: heal from the debug menu after.

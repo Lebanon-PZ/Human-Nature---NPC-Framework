@@ -59,6 +59,16 @@
 --    Shooting: standing still, at the nearest one after them that they know of, in
 --    range and in sight; they wait for their aim while the shot would be much better
 --    for it (Gun.PATIENCE) unless it is close (Gun.HURRY_R).
+--  * A person who has turned on you (v0.2.72, stage U5: Gun.atPerson, from HN_Defend's
+--    fight). With a gun and rounds for it they draw it on you and shoot from where they
+--    stand, by the same roll, when they see you, you are in range and the line is clear
+--    (a wall, a shut door, or a friend within Gun.FRIEND_R of it: they hold fire and
+--    move for a clear line instead). Right on top of them: a shove, as before. Out of
+--    rounds with nothing to load: the gun goes away and the fight goes on by hand.
+--    Your wound is the game's own for a bullet (a random part; clothes may stop it; a
+--    lodged bullet): read off you before and after, so the console can name it.
+--    In the choice to fight or get away, a gun with rounds counts as a strong weapon,
+--    theirs or yours (Defend.GUN_WD).
 --
 -- Where a gun's state lives: on the real item while it is in their hand (Fight.held),
 -- and on its pocket entry (HN_Carry: e.g = a gun, e.am rounds in it, e.ch a round
@@ -88,6 +98,8 @@ local Fight = require "HumanNature/HN_Fight"
 local Flee = require "HumanNature/HN_Flee"
 local Grey = require "HumanNature/HN_Grey"
 local Pressure = require "HumanNature/HN_Pressure"
+local Health = require "HumanNature/HN_Health"
+local Defend = require "HumanNature/HN_Defend"
 
 local Gun = {}
 HN.Gun = Gun
@@ -572,7 +584,7 @@ function Gun.onShot(id, s, byClock)
     local item = h.item
     local now = HN.now()
     local name = Store.fullName(rec)
-    local last = { id = id, hit = false, byClock = byClock, weapon = h.name, gun = true }
+    local last = { id = id, hit = false, byClock = byClock, weapon = h.name, gun = true, atPlayer = instanceof(target, "IsoPlayer") == true }
     Gun.last = last
     -- the bang, the flash, the noise
     Fight.swingSound(body, item)
@@ -611,22 +623,28 @@ function Gun.onShot(id, s, byClock)
         local del = 1
         pcall(function() if item:isRangeFalloff() then del = 2 end end)
         last.before = nil
-        pcall(function() last.before = target:getHealth() end)
+        if not last.atPlayer then pcall(function() last.before = target:getHealth() end) end
         body:setCriticalHit(crit)
         if instanceof(target, "IsoPlayer") then
             HN.tryOnce("gun.hitpvp", function() target:setVariable("hitpvp", false) end)
             if body:getVariableString(Fight.REACTION_VAR) == "Bite" then body:setVariable(Fight.REACTION_VAR, "Shot") end
+            local was = HN.tryOnce("gun.partsRead", Gun.partsRead, target) -- (v0.2.72: to name the wound)
             local ok, err = pcall(function() target:Hit(item, body, dmg, false, del) end)
+            last.how = "the game's own hit"
             if not ok then
                 last.err = tostring(err)
-                pcall(function() target:getBodyDamage():DamageFromWeapon(item, -1) end)
+                last.how = "the wound roll alone"
+                local ok2, err2 = pcall(function() target:getBodyDamage():DamageFromWeapon(item, -1) end)
+                if not ok2 then last.how, last.err2 = "nothing", tostring(err2) end
             end
+            if was ~= nil then last.wound = HN.tryOnce("gun.partsNew", Gun.partsNew, target, was) end
+            pcall(function() last.reaction, last.down = tostring(target:getHitReaction()), target:isKnockedDown() == true end)
         else
             target:Hit(item, body, dmg, false, del)
         end
         body:setCriticalHit(false)
         last.hit, last.crit, last.dmg = true, crit, dmg
-        pcall(function() last.after = target:getHealth() end)
+        if not last.atPlayer then pcall(function() last.after = target:getHealth() end) end
         pcall(function() last.dead = target:isDead() end)
     end
     -- the round, the casing, the aiming time
@@ -646,9 +664,41 @@ function Gun.onShot(id, s, byClock)
     st.aimAt, st.aimFrom = now, clamp(left + rec2 * 0.25 + at * 0.05, 0, at)
     HN.log(name .. " fires " .. tostring(h.name) .. " at " .. (instanceof(target, "IsoPlayer") and "you" or "a zombie") .. " from " ..
         HN.round(inp.dist * 10) / 10 .. " tiles: " .. (last.hit and ("a hit" .. (last.crit and ", critical" or "")) or tostring(last.why)) ..
+        (last.atPlayer and last.hit and (": " .. (last.wound or "it left no wound (clothes can stop a bullet)")) or "") ..
         " (" .. last.chance .. " in 100; " .. last.left .. " left" .. (last.jammed and "; jammed" or "") .. ")")
 end
 Fight.onShot = Gun.onShot
+
+-- (v0.2.72) Your body parts before a shot, and what is new on them after: to name the
+-- wound the game gave. 17 parts, 4 reads each, once per round that hits a player.
+function Gun.partsRead(p)
+    local parts = p:getBodyDamage():getBodyParts()
+    local t = {}
+    for i = 0, parts:size() - 1 do
+        local q = parts:get(i)
+        t[i + 1] = { bu = q:haveBullet() == true, de = q:isDeepWounded() == true, bl = q:bleeding() == true, h = q:getHealth() }
+    end
+    return t
+end
+function Gun.partsNew(p, was)
+    local parts = p:getBodyDamage():getBodyParts()
+    local found = nil
+    for i = 0, parts:size() - 1 do
+        local q, a = parts:get(i), was[i + 1]
+        if a ~= nil then
+            local what = nil
+            if q:haveBullet() == true and not a.bu then what = "a bullet lodged"
+            elseif q:isDeepWounded() == true and not a.de then what = "a deep wound"
+            elseif q:getHealth() < a.h - 0.01 then what = "hurt" end
+            if what ~= nil then
+                local part = Health.PARTS[i + 1] ~= nil and Health.PARTS[i + 1].name or ("part " .. (i + 1))
+                local text = what .. " in the " .. part .. " (its health " .. HN.round(a.h) .. " to " .. HN.round(q:getHealth()) .. ")"
+                found = found ~= nil and (found .. ", " .. text) or text
+            end
+        end
+    end
+    return found
+end
 
 ---------------------------------------------------------------------------
 -- Reloading and racking, from their pockets
@@ -1032,7 +1082,11 @@ function Gun.think(body, rec, st, now)
         if up then Gun.holster(body, rec, st) end
         return
     end
-    if st.foe ~= nil or st.away ~= nil then return end -- (a fight with a person is HN_Defend's)
+    if st.foe ~= nil then return end -- (a fight with a person is HN_Defend's: Gun.atPerson)
+    if st.away ~= nil then
+        if up then Gun.holster(body, rec, st) end -- (getting away from a person: both hands free)
+        return
+    end
     if Gun.holdHook ~= nil and Gun.holdHook(rec.id) then return end
     if st.down ~= nil or st.asleep then return end
     local n = Flee.zombies()
@@ -1089,6 +1143,92 @@ function Gun.think(body, rec, st, now)
         if nowC < Gun.chance(inp) * Gun.PATIENCE then return end
     end
     Gun.fire(body, rec, st, z)
+end
+
+---------------------------------------------------------------------------
+-- A person who has turned on you (v0.2.72, stage U5; see the header)
+---------------------------------------------------------------------------
+local function stop(body, rec)
+    if rec.goalX == nil then return end
+    rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+    body:getPathFindBehavior2():cancel()
+    body:setVariable("bPathfind", false)
+    body:setMoving(false)
+    HN.tryOnce("gun.pace", Body.setPace, body, 0)
+end
+
+-- One look of the fight with you, for someone with a gun. f = their fight (st.foe),
+-- d2 = how far off they know you to be, squared. True when this look was the gun's:
+-- HN_Defend then does nothing more with it. False: HN_Defend goes on as before (comes
+-- nearer, shoves, or fights by hand).
+-- Call rate: HN_Defend's fight look, four times a second, only for someone who has
+-- turned on you: one table read and a compare when they carry no gun. With the gun up:
+-- the line test and the hit sum once per look while they wait to fire.
+function Gun.atPerson(body, rec, st, player, f, d2, now)
+    local e = Gun.has(rec)
+    if e == nil then return false end
+    local h = Fight.held[rec.id]
+    local up = Gun.out[rec.id] == true and h ~= nil and h.gun == true
+    if not up then
+        if f.gunDone or st.swinging then return false end
+        local ready, spare = Gun.stock(rec, e)
+        if ready + spare <= 0 then return false end -- (an empty gun: by hand)
+        h = Gun.draw(body, rec, st)
+        if h == nil or not h.gun then return false end
+        f.armed = true
+        HN.log(Store.fullName(rec) .. " draws their " .. tostring(h.name) .. " on you")
+    end
+    if d2 < Defend.CROWD * Defend.CROWD then return false end -- (right on top of them: a shove, HN_Defend's)
+    if st.gun ~= nil then -- (reloading or racking: where they stand)
+        stop(body, rec)
+        return true
+    end
+    if Gun.wants(rec, h) ~= nil then
+        stop(body, rec)
+        Gun.reload(body, rec, st, now)
+        return true
+    end
+    if not Gun.canFire(h.item) then
+        f.gunDone = true
+        local name = tostring(h.name)
+        Gun.holster(body, rec, st)
+        HN.log(Store.fullName(rec) .. " puts their " .. name .. " away: it is out of rounds")
+        return false
+    end
+    if not st.seesPlayer then return false end -- (they go to where they last saw you, gun up)
+    local far = Gun.range(rec, h.item)
+    if d2 > far * far then return false end -- (they come nearer)
+    local clear, why = Gun.line(body, player, false)
+    if not clear then
+        if why ~= f.gunBlock then
+            f.gunBlock = why
+            HN.log(Store.fullName(rec) .. " holds fire: " .. tostring(why))
+        end
+        return false -- (they move for a clear line)
+    end
+    f.gunBlock = nil
+    stop(body, rec)
+    HN.tryOnce("gun.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+    if st.swinging or (st.fightRestAt ~= nil and now < st.fightRestAt) then return true end
+    if d2 > Gun.HURRY_R * Gun.HURRY_R then
+        local inp = Gun.read(body, rec, st, h.item, player, now)
+        local nowC = Gun.chance(inp)
+        inp.delay = 0
+        if nowC < Gun.chance(inp) * Gun.PATIENCE then return true end
+    end
+    Gun.fire(body, rec, st, player)
+    return true
+end
+Defend.gunHook = Gun.atPerson
+Defend.gunArms = function(rec)
+    local e = Gun.has(rec)
+    if e == nil then return nil end
+    local ready, spare = Gun.stock(rec, e)
+    if ready + spare <= 0 then return nil end
+    return Defend.GUN_WD
+end
+Defend.gunEnd = function(body, rec, st)
+    if Gun.out[rec.id] then Gun.holster(body, rec, st) end
 end
 
 function Gun.reset(st)

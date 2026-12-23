@@ -1,4 +1,4 @@
-# Human Nature (v0.2.71)
+# Human Nature (v0.2.72)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -151,7 +151,9 @@ Guns, the first three steps (v0.2.70). Survivors want a gun when they have none,
 
 When they use the gun (v0.2.71). A survivor keeps to the quiet weapon until more is after them than that weapon and their own nerve can carry: an ordinary person with a bat thinks of the gun at about four zombies, a timid one at three, a bold one at five; with empty hands, hurt, hemmed in or out of breath, sooner. Then the gun has to be worth its noise: rounds ready (those in the pocket count half), the chance to hit at that distance, against how far the shot is heard (half indoors, and half again when it is already loud). With the gun up they stand and shoot the nearest one after them, waiting for their aim unless it is close, shove one that gets in arm's reach, reload when empty, and put the gun away when nothing has been after them for a few seconds or the rounds are gone. Test: "Gunfight test" on the Guns page.
 
-Loaded line: `[HumanNature] loaded v0.2.71`.
+Shot at by a survivor (v0.2.72). One who has turned on you and carries a gun with rounds for it draws it on you and shoots from where they stand, by the same roll as any shot: they must see you, you must be in range, and the line must be clear. Behind a wall or a shut door, or with another survivor in the line, they hold fire and move for a clear line. Right on top of them you are shoved, as before. Out of rounds with nothing to load, the gun goes away and the fight goes on by hand; when the fight ends the gun is put away. The wound is the game's own for a bullet: a random part, clothes may stop it, otherwise a lodged bullet; the console names it. In their choice to fight or get away, a loaded gun counts as a strong weapon, theirs or yours. Test: "Shoot-me test" on the Guns page (god mode off; you are really shot).
+
+Loaded line: `[HumanNature] loaded v0.2.72`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

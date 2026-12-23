@@ -783,6 +783,7 @@ local function placePlayer(x, y, z)
                     local q = playerHit.parts[i + 1]
                     return H.java("BodyPart", { scratched = function() return q.sc == true end, isCut = function() return q.cu == true end,
                         isDeepWounded = function() return q.de == true end, getHealth = function() return q.h end,
+                        haveBullet = function() return q.bu == true end, -- (v0.2.72: a lodged bullet)
                         -- (v0.2.49) like the game: clearing a wound stops the part's bleeding
                         bleeding = function() return q.bl == true end, getBleedingTime = function() return q.bt or 0 end,
                         setBleeding = function(_, v) q.bl = v end, setBleedingTime = function(_, v) q.bt = v end,
@@ -24012,6 +24013,315 @@ local function section104()
     HN.removeAll()
 end
 
+---------------------------------------------------------------------------
+-- 105. Guns, a person who has turned on you (v0.2.72, combat-plan.md piece 15, stage
+-- U5): a gun counts in fight-or-get-away, they draw on you and shoot from where they
+-- stand, your wound is named, what stops the shot, out of rounds, the fight's end, and
+-- the one-press Shoot-me test.
+---------------------------------------------------------------------------
+local function section105()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerCrit, playerHand, playerDown = false, false, false, nil, nil
+    playerFwd = { 0, -1 }
+    playerMove = "still"
+    placePlayer(12980.5, 12961.5)
+    losAnswer, losBlocked, losRule = nil, false, nil
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, G, D, Fl, F, Gn, C = HN.RT, HN.Grudge, HN.Defend, HN.Flee, HN.Fight, HN.Gun, HN.Carry
+    C.look = function() return nil end
+    local realUpdate, realReact, realBitten = Fl.update, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    local realPanic, realLevel = HN.Panic.level, HN.Skills.level
+    HN.Panic.level = function() return 0 end
+    HN.Skills.level = function(r, id) if id == "Aiming" then return 0 end if id == "Strength" or id == "Fitness" then return 5 end return realLevel(r, id) end
+    local realSense = HN.Sense.update
+    HN.Sense.update = function() end -- (what they see of you is set by hand here)
+    local realCritChance, light0 = Gn.critChance, playerLight
+    Gn.critChance = function() return 0 end -- (no critical hits: they would knock you down and end the fight)
+    playerLight = 1 -- (daylight where you stand)
+    local function person(x, y)
+        local p = { id = HN.Store.newId() }
+        HN.Look.newLook(p); HN.Look.newName(p)
+        p.x, p.y, p.z = x, y, 0
+        p.born = 7
+        HN.Store.add(p)
+        local b = RT.buildBody(p, true)
+        C.put(p, C.read(instanceItem(RT.WEAPON_ITEM)))
+        F.arm(b, p)
+        return p, b
+    end
+    local rec, body = person(12980, 12956)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 12980.5, 12956.5, { 0, 1 }
+    local who = HN.Store.fullName(rec)
+    local you = getSpecificPlayer(0)
+    local me = G.key(you)
+    local realRand, realRoll = ZombRand, F.roll
+    local hitRoll = 0
+    ZombRand = function(n) if n == 100 then return hitRoll end if n == 5 then return 2 end if n == 10000 then return 9999 end return n - 1 end
+    F.roll = function() return 0.5 end
+    -- a gun counts in "fight or get away"
+    local inp = D.read(body, rec, stt, you)
+    H.expect(inp.armed == true and math.abs(inp.theirWd - 1.1) < 0.001 and inp.yourWd == 0, "a bat against your empty hands: as before")
+    local g = instanceItem("Base.Pistol")
+    g:setCurrentAmmoCount(0); g:setContainsClip(true); g:setRoundChambered(false)
+    C.put(rec, C.read(g))
+    H.expect(math.abs(D.read(body, rec, stt, you).theirWd - 1.1) < 0.001, "an empty gun with nothing to load it: it counts for nothing")
+    local e = Gn.has(rec)
+    e.am, e.ch = 15, true
+    inp = D.read(body, rec, stt, you)
+    H.expect(inp.armed == true and inp.theirWd == D.GUN_WD, "a loaded gun in their pocket counts as a strong weapon")
+    local yours = instanceItem("Base.Pistol")
+    yours:setCurrentAmmoCount(3); yours:setRoundChambered(true)
+    playerHand = yours
+    H.expect(D.read(body, rec, stt, you).yourWd == D.GUN_WD, "and so does a loaded gun in your hand")
+    yours:setCurrentAmmoCount(0); yours:setRoundChambered(false)
+    H.expect(D.read(body, rec, stt, you).yourWd < D.GUN_WD, "an empty one in your hand does not")
+    playerHand = nil
+
+    local function turned()
+        rec.gr = { [me] = { h = 30, at = G.now(), n = 1, k = "struck", what = "a test", did = "fight", why = "a test" } }
+        stt.away, stt.foe = nil, { who = me, at = HN.now() }
+        stt.seesPlayer, stt.seenAt, stt.seenX, stt.seenY = true, HN.now(), 12980.5, 12961.5
+        stt.fightRestAt, stt.swinging, stt.gun = nil, nil, nil
+        F.cancel(rec.id)
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        sb.vars.HNFireHandgun, sb.vars.HNSwingHit, sb.vars.HNSwing2H = nil, nil, nil
+        resetPlayerHit()
+        H.clear()
+    end
+    local function shotLands()
+        for _ = 1, 40 do
+            ticks(15)
+            stt.seenAt = HN.now()
+            if stt.swinging and sb.vars.HNFireHandgun == true then
+                sb.vars.HNSwingHit = true; ticks(1)
+                sb.vars.HNFireHandgun = false; ticks(1)
+                return true
+            end
+        end
+        return false
+    end
+    -- turned on you, 5 tiles off, a loaded gun: they draw it and shoot from where they stand
+    turned()
+    seconds(0.5)
+    H.expect(Gn.out[rec.id] == true and F.held[rec.id].gun == true and H.logged(who .. " draws their M9 Pistol on you") and rec.goalX == nil and stt.foe.armed == true,
+        "turned on you with a loaded gun: they draw it on you, and do not walk up")
+    playerHit.wound = { 3, "bu" }
+    hitRoll = 0
+    local seenBefore = Gn.last
+    H.expect(shotLands() == true and Gn.last ~= seenBefore and Gn.last.atPlayer == true and Gn.last.hit == true and rec.goalX == nil and math.abs(sb.y - 12956.5) < 0.01,
+        "they fire from where they stand")
+    local call = playerHit.calls[1]
+    H.expect(#playerHit.calls == 1 and call.weapon == sb.hand and call.wielder == body and call.ignore == false and playerHit.vars.hitpvp == false and call.reactionVar ~= "Bite",
+        "the round lands through the game's own hit on you, with the gun, and you flinch as from any hit")
+    H.expect(Gn.last.how == "the game's own hit" and Gn.last.wound ~= nil and string.find(Gn.last.wound, "a bullet lodged in the .+ %(its health 100 to 85%)") ~= nil
+        and H.logged(who .. " fires M9 Pistol at you from 5 tiles: a hit: a bullet lodged in the "),
+        "the wound the game gave is read off you and named: a lodged bullet (" .. tostring(Gn.last.wound) .. ")")
+    H.expect(F.held[rec.id].item:getCurrentAmmoCount() == 14, "one round less")
+    -- clothes stop it
+    stt.fightRestAt, stt.aimAt = nil, HN.now() - 5000
+    playerHit.wound = nil
+    H.clear()
+    H.expect(shotLands() == true and Gn.last.hit == true and Gn.last.wound == nil and H.logged("a hit: it left no wound %(clothes can stop a bullet%)"), "a hit that leaves no wound: said so")
+    -- a miss by the roll
+    stt.fightRestAt, stt.aimAt = nil, HN.now() - 5000
+    hitRoll = 99
+    local n0 = #playerHit.calls
+    H.expect(shotLands() == true and Gn.last.hit == false and Gn.last.why == "a miss" and #playerHit.calls == n0, "the roll over the chance: a miss, and nothing lands on you")
+    hitRoll = 0
+    -- the game's own hit throws: the wound roll alone, and it says so
+    stt.fightRestAt, stt.aimAt = nil, HN.now() - 5000
+    playerHit.throws = true
+    playerHit.wound = { 5, "bu" }
+    H.expect(shotLands() == true and Gn.last.how == "the wound roll alone" and Gn.last.err ~= nil and Gn.last.wound ~= nil, "the game's own hit throws: the wound roll alone is used, and it is known")
+    playerHit.throws = nil
+    -- a wall between: they hold fire and come for a clear line
+    turned()
+    stt.aimAt = HN.now() - 5000
+    losAnswer = "Blocked"
+    seconds(0.5)
+    H.expect(stt.swinging ~= true and H.logged(who .. " holds fire: a wall is in the way") and rec.goalX == 12980 and rec.goalY == 12961, "a wall between you: they hold fire, and move for a clear line")
+    losAnswer = nil
+    seconds(0.5)
+    H.expect(rec.goalX == nil and (stt.swinging == true or stt.foe.gunBlock == nil), "the line clears: they stop where they are")
+    if stt.swinging then sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNFireHandgun = false; ticks(1) end
+    -- a friend in the line
+    turned()
+    stt.aimAt = HN.now() - 5000
+    local fr, fb = person(12980, 12959)
+    st(fb).x, st(fb).y = 12980.6, 12959.5
+    seconds(0.5)
+    H.expect(stt.swinging ~= true and H.logged(who .. " holds fire: a friend is in the line of fire"), "another survivor in the line: they hold fire")
+    st(fb).x, st(fb).y = 12990.5, 12990.5
+    -- they do not see you: no shot
+    turned()
+    stt.aimAt = HN.now() - 5000
+    stt.seesPlayer = false
+    seconds(0.5)
+    H.expect(stt.swinging ~= true and Gn.out[rec.id] == true, "they do not see you: no shot, gun still up")
+    -- right on top of them: a shove, gun and all
+    turned()
+    placePlayer(12980.5, 12957.0)
+    stt.seenX, stt.seenY = 12980.5, 12957.0
+    seconds(0.5)
+    H.expect(sb.vars[F.SHOVE_VAR] == true and sb.vars.HNFireHandgun ~= true, "you right on top of them: a shove, not a shot")
+    sb.vars[F.SHOVE_HIT_VAR] = true; ticks(1); sb.vars[F.SHOVE_VAR] = false; ticks(1)
+    placePlayer(12980.5, 12961.5)
+    -- empty with a magazine in the pocket: they reload where they stand
+    turned()
+    local m = instanceItem("Base.9mmClip"); m:setCurrentAmmoCount(5)
+    C.put(rec, C.read(m))
+    local h = Gn.keepArmed(rec, body)
+    h.item:setCurrentAmmoCount(0); h.item:setRoundChambered(false); Gn.sync(h)
+    seconds(0.5)
+    H.expect(stt.gun ~= nil and stt.gun.doing == "eject" and rec.goalX == nil, "empty, a magazine in the pocket: they reload where they stand")
+    for _ = 1, 40 do seconds(0.25); stt.seenAt = HN.now(); if stt.gun == nil and Gn.canFire(F.held[rec.id].item) then break end end
+    H.expect(Gn.canFire(F.held[rec.id].item) == true and F.held[rec.id].item:getCurrentAmmoCount() == 4, "and it is loaded again: 4 in it and one chambered")
+    -- out of rounds, nothing to load: the gun goes away and the fight goes on by hand
+    turned()
+    h = F.held[rec.id]
+    h.item:setCurrentAmmoCount(0); h.item:setRoundChambered(false); Gn.sync(h)
+    while true do
+        local x = C.best(rec, function(x) if x.t == "Base.9mmClip" or x.t == "Base.Bullets9mm" then return 1 end return nil end)
+        if x == nil then break end
+        C.drop(rec, x)
+    end
+    h = Gn.keepArmed(rec, body)
+    h.item:setCurrentAmmoCount(0); h.item:setRoundChambered(false); h.item:setContainsClip(true); Gn.sync(h)
+    H.clear()
+    seconds(1)
+    H.expect(Gn.out[rec.id] ~= true and stt.foe ~= nil and stt.foe.gunDone == true and H.logged(who .. " puts their M9 Pistol away: it is out of rounds")
+        and F.held[rec.id].name == "Baseball Bat" and rec.goalX == 12980 and rec.goalY == 12961,
+        "out of rounds: the gun goes away, and they come at you with the bat")
+    -- a new fight, the gun still empty with nothing to load: it is never drawn
+    turned()
+    seconds(0.5)
+    H.expect(Gn.out[rec.id] ~= true and not H.logged(" draws their ") and not H.logged(" away"), "an empty gun with nothing to load is not drawn on you at all")
+    -- the fight ends: the gun goes away
+    Gn.has(rec).am, Gn.has(rec).ch = 10, true
+    turned()
+    seconds(0.5)
+    H.expect(Gn.out[rec.id] == true, "(loaded again and turned on you: up it comes)")
+    -- no shot to be had and you at arm's length: a shove, gun in hand
+    stt.fightRestAt, stt.swinging = nil, nil
+    F.cancel(rec.id)
+    sb.vars.HNFireHandgun = false
+    losAnswer = "Blocked"
+    placePlayer(12980.5, 12957.5)
+    stt.seenX, stt.seenY, stt.seenAt = 12980.5, 12957.5, HN.now()
+    seconds(0.5)
+    H.expect(sb.vars[F.SHOVE_VAR] == true and sb.vars.HNSwing2H ~= true, "no shot to be had and you at arm's length: a shove, gun in hand")
+    sb.vars[F.SHOVE_HIT_VAR] = true; ticks(1); sb.vars[F.SHOVE_VAR] = false; ticks(1)
+    losAnswer = nil
+    placePlayer(12980.5, 12961.5)
+    stt.seenX, stt.seenY, stt.seenAt = 12980.5, 12961.5, HN.now()
+    stt.fightRestAt = HN.now() + 60000
+    H.clear()
+    rec.gr[me].at = G.now() - 400 * 24 * 60
+    seconds(1)
+    H.expect(stt.foe == nil and Gn.out[rec.id] ~= true and F.held[rec.id].name == "Baseball Bat" and not H.logged("puts their M9 Pistol away"),
+        "they stand down: the gun is put away with the fight, at once")
+    H.expect(not HN.disabled["defend.gun"] and not HN.disabled["defend.gunArms"] and not HN.disabled["defend.gunEnd"] and not HN.disabled["gun.partsRead"] and not HN.disabled["gun.partsNew"]
+        and not HN.disabled["fight.onShot"], "nothing failed along the way")
+
+    -- the one-press Shoot-me test
+    HN.removeAll()
+    hitEvents = true
+    local r2, b2 = person(12980, 12956)
+    seconds(2)
+    local s2, st2 = st(b2), RT.walkState(r2.id)
+    s2.x, s2.y, s2.fwd = 12980.5, 12956.5, { 0, 1 }
+    local n2 = HN.Store.fullName(r2)
+    r2.gr = { [me] = { h = 7, at = G.now(), n = 1, k = "struck", what = "an old thing" } }
+    st2.seesPlayer, st2.seenAt, st2.seenX, st2.seenY = true, HN.now(), 12980.5, 12961.5
+    playerGod = true
+    H.clear()
+    RT.shootMeTest(nil)
+    H.expect(H.logged("Shoot%-me test NOT RUN: turn god mode off first"), "god mode on: NOT RUN")
+    playerGod = false
+    placePlayer(12980.5, 12957.5)
+    H.clear()
+    RT.shootMeTest(nil)
+    H.expect(H.logged("Shoot%-me test NOT RUN: stand 3 to 8 tiles from " .. n2), "one tile off: NOT RUN")
+    placePlayer(12980.5, 12961.5)
+    local function run(wound, throws)
+        resetPlayerHit()
+        playerHit.wound, playerHit.throws = wound, throws
+        st2.seesPlayer, st2.seenAt, st2.seenX, st2.seenY = true, HN.now(), 12980.5, 12961.5
+        H.clear()
+        RT.shootMeTest(nil)
+        for _ = 1, 160 do
+            seconds(0.25)
+            st2.seenAt = HN.now()
+            if st2.swinging and s2.vars.HNFireHandgun == true then
+                playerHit.throws = throws
+                s2.vars.HNSwingHit = true; ticks(1)
+                s2.vars.HNFireHandgun = false; ticks(1)
+            end
+            if H.logged("SHOOT%-ME TEST PASS") or H.logged("SHOOT%-ME TEST FAIL") or H.logged("SHOOT%-ME TEST NOT") then break end
+        end
+    end
+    run({ 4, "bu" }, nil)
+    H.expect(H.logged("SHOOT%-ME TEST: " .. n2 .. " had no gun and was handed a loaded pistol") and H.logged("SHOOT%-ME TEST: " .. n2 .. " is made sure of themselves and struck; they turned on you"),
+        "Shoot-me test: handed a loaded pistol, made sure of themselves, struck: they turn on you")
+    H.expect(H.logged("SHOOT%-ME TEST PASS: " .. n2 .. " drew on you and shot you: a bullet lodged in the .+ %(its health 100 to 85%) %(shot 1, odds %d+ in 100, from 5 tiles; they had moved 0 tiles; M9 Pistol; through the game's own hit"),
+        "PASS: drew on you, shot from where they stood, and the wound is named")
+    H.expect(r2.gr[me].h == 7 and st2.foe == nil and st2.away == nil and D.testInputs == nil and Gn.out[r2.id] ~= true, "what they thought of you is put back, the gun is put away, the switches are off")
+    run(nil, nil)
+    H.expect(H.logged("SHOOT%-ME TEST NOT PROVEN: the round hit and left no wound %(clothes can stop a bullet%)"), "a hit with no wound: NOT PROVEN")
+    hitRoll = 99
+    run({ 4, "bu" }, nil)
+    H.expect(H.logged("SHOOT%-ME TEST NOT PROVEN: 8 shots and every one missed by the roll"), "eight misses by the roll: NOT PROVEN")
+    hitRoll = 0
+    -- (the test's own blow is the game's hit on a body, not on you: only the shot throws)
+    resetPlayerHit()
+    playerHit.wound = { 4, "bu" }
+    st2.seesPlayer, st2.seenAt = true, HN.now()
+    H.clear()
+    RT.shootMeTest(nil)
+    for _ = 1, 160 do
+        seconds(0.25)
+        st2.seenAt = HN.now()
+        if st2.swinging and s2.vars.HNFireHandgun == true then
+            playerHit.throws = true
+            s2.vars.HNSwingHit = true; ticks(1)
+            s2.vars.HNFireHandgun = false; ticks(1)
+        end
+        if H.logged("SHOOT%-ME TEST PASS") or H.logged("SHOOT%-ME TEST FAIL") or H.logged("SHOOT%-ME TEST NOT") then break end
+    end
+    H.expect(H.logged("SHOOT%-ME TEST FAIL: the game's own hit did not work with a gun from a survivor's body: a bullet lodged in the .* through the wound roll alone; the game's own hit said: "),
+        "the game's own hit throws: FAIL, with what the game said")
+    playerHit.throws = nil
+    -- never fires
+    local realAt = Gn.atPerson
+    D.gunHook = function() return false end
+    resetPlayerHit()
+    st2.seesPlayer, st2.seenAt = true, HN.now()
+    H.clear()
+    RT.shootMeTest(nil)
+    for _ = 1, 160 do
+        seconds(0.25)
+        st2.seenAt = HN.now()
+        if st2.swinging then s2.vars.HNSwingHit = true; ticks(1); s2.vars.HNSwing2H = false; s2.vars.HNSwing1H = false; ticks(1) end
+        if H.logged("SHOOT%-ME TEST PASS") or H.logged("SHOOT%-ME TEST FAIL") or H.logged("SHOOT%-ME TEST NOT") then break end
+    end
+    D.gunHook = realAt
+    H.expect(H.logged("SHOOT%-ME TEST FAIL: " .. n2 .. " turned on you but never drew the gun in 30 s"), "they never draw: FAIL, with what they were doing")
+    hitEvents = nil
+    HN.Sense.update = realSense
+    Gn.critChance, playerLight = realCritChance, light0
+    HN.Panic.level, HN.Skills.level = realPanic, realLevel
+    ZombRand, F.roll = realRand, realRoll
+    Fl.update, F.react, F.bitten = realUpdate, realReact, realBitten
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -24031,6 +24341,11 @@ if HN.Defend ~= nil then HN.Defend.testInputs = nil end
 H.expect(ok101, "section 101 ran to the end (" .. tostring(err101) .. ")")
 local ok102, err102 = pcall(section102)
 H.expect(ok102, "section 102 ran to the end (" .. tostring(err102) .. ")")
+local ok105, err105 = pcall(section105)
+losAnswer, hitDead, hitEvents, playerHand = nil, nil, nil, nil
+resetPlayerHit()
+placePlayer(13780.5, 13775.5)
+H.expect(ok105, "section 105 ran to the end (" .. tostring(err105) .. ")")
 local ok104, err104 = pcall(section104)
 losAnswer, hitDead = nil, nil
 H.expect(ok104, "section 104 ran to the end (" .. tostring(err104) .. ")")
