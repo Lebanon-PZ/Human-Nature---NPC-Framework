@@ -5870,3 +5870,36 @@ Each of the 45 things the gun code asks of a gun is asked once, wrapped in `pcal
 **What went wrong.** A check expected a shot's chance to drop from 50 to exactly 47. It dropped to 48. The chance is rounded down at the very end, and the number before rounding was a little over 50. The check now accepts a drop of 2 or 3. When a result is rounded, test the size of the change, not one exact figure.
 
 **Try it.** "Combat self-test" on the Fighting page. The line over your head should say 12 of 12. If it says 11, the console names what the game is missing.
+
+## 218. Reading the source twice finds what the first reading missed (v0.2.74)
+
+**What we built.** A bandaged leg now limps half as much. And the "what they carry" list shows the rounds in a gun and in a magazine.
+
+**How it was found.** The limp was built weeks ago from the game's own rule. To build "hurt arms slow the swing" the same rule had to be read again, because the arms use it too. This time one more line stood out: under a bandage the slow-down is halved. The limp code had everything else and not that.
+
+```lua
+v = v + t(p.bi) / 20
+if p.ba ~= nil then v = v / 2 end
+```
+
+One line. `p.ba` is the bandage on that body part; `nil` means there is none.
+
+**The lesson is about method, not Lua.** When a rule is copied from somewhere, go back to the source whenever you touch it again, and compare line by line. The second reading is cheap, and you now know more than you did the first time, so you notice more.
+
+**A small helper for text.**
+
+```lua
+local function rounds(e)
+    if e.g then
+        return " (" .. (e.am or 0) .. " round(s) in it" .. (e.ch and ", one chambered" or "") .. ...
+    end
+    if e.am ~= nil then return " (" .. e.am .. " round(s))" end
+    return ""
+end
+```
+
+It returns an empty string for anything that is not a gun or a magazine, so the caller can always glue its answer on with `..` and never has to ask "is this a gun?" first. `x and "a" or "b"` is Lua's short way to pick one of two strings.
+
+**What went wrong.** The first check written for the list had a long chain of `and` and `or` that could never fail, whatever the list said. A check that cannot fail checks nothing. It was cut down to the two things that matter, and then the code was broken on purpose to see the check go red.
+
+**Try it.** Press "Gun test", then "What they carry" on the Carrying page, and read the console.

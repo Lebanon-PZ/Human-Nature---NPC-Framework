@@ -1,4 +1,4 @@
-# Human Nature (v0.2.73)
+# Human Nature (v0.2.74)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -155,7 +155,9 @@ Shot at by a survivor (v0.2.72). One who has turned on you and carries a gun wit
 
 Hurt arms and legs (v0.2.73). Wounds now give pain by the game's own rule for each kind of wound, less under a bandage. Pain in the arms over a small amount divides the damage of a blow or a shove, as it does for you; pain in the legs does the same to a stomp; a shot loses a little of its chance to hit. A wounded right arm also lengthens the pause between blows, by a quarter at most. New button on the Fighting page: "Combat self-test", which checks the shooting, gun-or-quiet-weapon and pain sums and asks the game for every call the gun code makes; it also runs in "Run all checks".
 
-Loaded line: `[HumanNature] loaded v0.2.73`.
+A bandaged leg limps less (v0.2.74): under a bandage a leg or foot wound slows a survivor half as much, the game's own rule, which the limp had left out. And the list of what a survivor carries now says what a gun holds (rounds in it, a round chambered, jammed, magazine in or out) and how many rounds are in a magazine.
+
+Loaded line: `[HumanNature] loaded v0.2.74`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

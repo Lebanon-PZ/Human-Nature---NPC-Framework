@@ -13561,6 +13561,13 @@ local function section62()
     local foot = { id = "f" }
     foot.hp = { [16] = { dw = { at = 0, t = 15 } } }
     H.expect(near(math.abs(Hl.walkInjury(foot)), 1 + 15 / 15), "a deep wound in the foot: a heavy limp (1 + time / 15)")
+    -- (v0.2.74) under a bandage: half, the game's rule
+    local wrapped = scratched(12, 9)
+    wrapped.hp[12].ba = { l = 3 }
+    H.expect(near(Hl.walkInjury(wrapped), 9 / 45 / 2, 0.0001), "(v0.2.74) the same scratched thigh under a bandage: half the limp")
+    foot.hp[16].ba = { l = 3 }
+    H.expect(near(math.abs(Hl.walkInjury(foot)), (0.7 + 15 / 15) / 2, 0.0001), "(v0.2.74) the foot under a bandage: 0.7 for the foot, then half of the lot")
+    foot.hp[16].ba = nil
     -- the pace
     local torso = { id = "t" }
     torso.hp = { [7] = { sc = { at = 0, t = 9 } } }
@@ -24401,6 +24408,20 @@ local function section106()
     rec.hp = nil
     for i = #zombieList, 1, -1 do zombieList[i] = nil end
 
+    -- (v0.2.74) the pocket list says what a gun and a magazine hold
+    do
+        local g2 = instanceItem("Base.Pistol")
+        g2:setCurrentAmmoCount(9); g2:setContainsClip(true); g2:setRoundChambered(true); g2:setJammed(true)
+        C.put(rec, C.read(g2))
+        local m2 = instanceItem("Base.9mmClip"); m2:setCurrentAmmoCount(7)
+        C.put(rec, C.read(m2))
+        local text = table.concat(C.list(rec), " | ")
+        H.expect(string.find(text, "M9 Pistol, [%d%.]+ %(9 round%(s%) in it, one chambered, jammed, magazine in%)") ~= nil and string.find(text, "9mm Magazine, [%d%.]+ %(7 round%(s%)%)") ~= nil,
+            "(v0.2.74) the pocket list: a gun's rounds, chamber, jam and magazine; a magazine's rounds (" .. text .. ")")
+        H.expect(string.find(text, "Baseball Bat, [%d%.]+ %(") == nil, "(v0.2.74) and nothing extra after a bat")
+        C.drop(rec, Gn.carried(rec))
+        C.drop(rec, C.best(rec, function(x) if x.t == "Base.9mmClip" then return 1 end return nil end))
+    end
     -- the one-press Combat self-test
     H.clear()
     RT.combatTest(nil)

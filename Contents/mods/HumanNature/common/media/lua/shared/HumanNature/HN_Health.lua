@@ -690,11 +690,17 @@ function Health.partLimp(rec, i)
     local p = Health.part(rec, i)
     local m = Health.LIMP[i]
     local v = 0
-    if (i == 16 or i == 17) and (t(p.bu) > 5 or p.bi ~= nil or p.dw ~= nil or p.fr ~= nil or p.gl ~= nil) then v = 1 end
+    if (i == 16 or i == 17) and (t(p.bu) > 5 or p.bi ~= nil or p.dw ~= nil or p.fr ~= nil or p.gl ~= nil) then
+        v = 1
+        if p.ba ~= nil then v = v * 0.7 end -- (v0.2.74: a bandaged foot, the game's number)
+    end
     if p.bt ~= nil then return 1 end
     if t(p.sc) > 2 or t(p.cu) > 5 or t(p.bu) > 0 or t(p.dw) > 0 or t(p.fr) > 0 or t(p.bi) > 0 then
         v = v + t(p.sc) / m[1] + t(p.cu) / m[2] + t(p.bu) / m[3] + t(p.dw) / m[4]
         v = v + t(p.bi) / 20
+        -- (v0.2.74) under a bandage a part slows them half as much (the game's own rule,
+        -- IsoGameCharacter.calculateInjurySpeed: left out when the limp was built)
+        if p.ba ~= nil then v = v / 2 end
     end
     return v
 end

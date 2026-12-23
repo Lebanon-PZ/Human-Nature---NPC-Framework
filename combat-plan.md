@@ -869,6 +869,8 @@ The game facts are in `combat-facts.md` section G, what other mods do in `REFERE
 - **Combat self-test**: 12 checks. Eleven are sums. The twelfth-but-one asks the game for all 45 calls the gun code makes on a gun, on a scratch pistol, and names any the game does not have. Press it first: it is the quickest way to know the gun steps can work at all.
 - Stage 11's last part, bringing the docs up to date, is not done.
 
+**v0.2.74, Dec 23: two small things found on the way.** Reading the game's injury-speed rule for the arms showed the limp (v0.1.132) had left out one line of it: under a bandage a part slows them half as much (a bandaged foot counts 0.7 first). Now in `Health.partLimp`. And `Carry.list` (the "what they carry" button) says what a gun and a magazine hold. Pure sums and text.
+
 ## Stages
 
 One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).

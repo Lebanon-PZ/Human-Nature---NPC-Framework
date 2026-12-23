@@ -474,6 +474,15 @@ function Carry.onDeath(body, rec)
 end
 
 -- What they carry, as lines for the console and the test window.
+-- (v0.2.74) What a gun or a magazine holds, for the list: "" for anything else.
+local function rounds(e)
+    if e.g then
+        return " (" .. (e.am or 0) .. " round(s) in it" .. (e.ch and ", one chambered" or "") .. (e.jm and ", jammed" or "") ..
+            (e.mt ~= nil and (e.cl and ", magazine in" or ", no magazine in it") or "") .. ")"
+    end
+    if e.am ~= nil then return " (" .. e.am .. " round(s))" end
+    return ""
+end
 function Carry.list(rec)
     local lines = { Store.fullName(rec) .. " carries " .. tenths(Carry.load(rec)) .. " of " .. Carry.limit(rec) ..
         " (Heavy Load level " .. Carry.level(rec) .. ")" }
@@ -485,10 +494,10 @@ function Carry.list(rec)
     for i = 1, #inv do
         local e = inv[i]
         local tag = e.worn and " (on their back)" or ""
-        lines[#lines + 1] = "  " .. tostring(e.d) .. ", " .. tenths(e.w or 0) .. tag
+        lines[#lines + 1] = "  " .. tostring(e.d) .. ", " .. tenths(e.w or 0) .. tag .. rounds(e)
         if e.n ~= nil then
             for j = 1, #e.n do
-                lines[#lines + 1] = "    in it: " .. tostring(e.n[j].d) .. ", " .. tenths(e.n[j].w or 0)
+                lines[#lines + 1] = "    in it: " .. tostring(e.n[j].d) .. ", " .. tenths(e.n[j].w or 0) .. rounds(e.n[j])
             end
         end
     end
