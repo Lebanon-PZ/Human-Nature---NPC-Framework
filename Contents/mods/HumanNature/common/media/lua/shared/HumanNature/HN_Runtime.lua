@@ -876,12 +876,13 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
         -- their ground and only flinch.
         local force = Bump.pushForce(rec, st, Bump.strengthOf(wielder))
         local sent = false
-        if ZombRand(100) < force * 100 then
+        local chance = Bump.pushChance(force)
+        if chance >= 1 or ZombRand(100) < chance * 100 then
             sent = HN.tryOnce("bump.pushed", Bump.stagger, target, rec, st, wielder:getX(), wielder:getY(), force,
-                "is pushed back by " .. who .. " (" .. HN.round(force * 100) .. " in 100, and that far)") == true
+                "is pushed back by " .. who .. " (your strength against theirs: " .. HN.round(force * 100) .. " in 100)") == true
         end
         if not sent then
-            if st.shoulder == nil or HN.now() >= st.shoulder then HN.log(Store.fullName(rec) .. " stands their ground against your push (" .. HN.round(force * 100) .. " in 100)") end
+            if st.shoulder == nil or HN.now() >= st.shoulder then HN.log(Store.fullName(rec) .. " stands their ground against your push (they are the stronger: " .. HN.round(chance * 100) .. " in 100 to move them)") end
             HN.tryOnce("bump.hit", Bump.hit, target, rec, st, wielder:getX(), wielder:getY(), who, false)
         end
         return

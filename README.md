@@ -1,4 +1,4 @@
-# Human Nature (v0.2.56)
+# Human Nature (v0.2.57)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -121,7 +121,9 @@ v0.2.55: a push sends a survivor back a step again (it had become a flinch on th
 
 v0.2.56: a push weighs your Strength against theirs. Even strength: half the time they give a half step, half the time they stand their ground and flinch. Each level of difference moves both the chance and the distance by a tenth.
 
-Loaded line: `[HumanNature] loaded v0.2.56`.
+v0.2.57: how far a push or a heavy blow carries a survivor now follows how hard it was (it had been the whole three-tile stagger every time), and someone your equal or weaker always gives ground to a push; only someone stronger can stand theirs.
+
+Loaded line: `[HumanNature] loaded v0.2.57`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

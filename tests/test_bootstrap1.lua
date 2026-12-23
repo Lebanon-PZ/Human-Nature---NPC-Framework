@@ -13706,7 +13706,11 @@ local function section64()
     H.expect(not flinching() and sb.stateTimer == nil, "the game staggers them: ours is dropped; its time is left alone until the stagger state is in (entering it sets its own)")
     sb.state = "StaggerBackState"
     ticks(1)
-    H.expect(sb.stateTimer == Bp.STAGGER_UNITS, "in the game's stagger state: it lasts the whole move")
+    H.expect(sb.stateTimer == stt.staggerUnits and stt.staggerUnits <= 40 and stt.staggerUnits >= 10, "in the game's stagger state: it lasts as long as the push was hard (v0.2.57), never the whole three-tile move")
+    stt.staggerUnits = nil
+    sb.stateTimer, stt.staggerSet = nil, nil
+    ticks(1)
+    H.expect(sb.stateTimer == Bp.STAGGER_UNITS, "a stagger the game started itself: the whole move, as before")
     sb.stateTimer = 3
     ticks(3)
     H.expect(sb.stateTimer == 3, "set once, then the game counts it down")
@@ -13717,8 +13721,9 @@ local function section64()
     shove()
     sb.attackPos = "BEHIND" -- (the game's: which side the shove came from)
     sb.stagger, sb.state, sb.stateTimer = true, "StaggerBackState", nil
+    stt.staggerUnits = nil
     ticks(2)
-    H.expect(sb.stateTimer == Bp.STAGGER_BEHIND_UNITS, "shoved from behind: the forward stagger's own length")
+    H.expect(sb.stateTimer == Bp.STAGGER_BEHIND_UNITS, "from behind, started by the game: the forward stagger's own length")
     sb.stagger, sb.state, sb.attackPos = false, nil, nil
     seconds(Bp.STAGGER_MS / 1000 + 0.2)
     -- a weapon blow: the game's own hit reaction plays (a person's, by our rule), so ours is dropped too
@@ -21161,20 +21166,31 @@ local function section91()
     H.clear()
     body:Hit(bat, you, 0, false, 1)
     H.expect(sb.stagger == true and sb.avoid == false and math.abs(sb.hitForce - 0.8) < 0.001 and sb.attackPos == "FRONT" and math.abs(sb.hitDir[1]) < 0.001 and math.abs(sb.hitDir[2] + 1) < 0.001
-        and sb.vars.HNHit ~= true and stt.shoulder ~= nil and H.logged(who .. " is pushed back by you %(80 in 100"),
-        "a push by someone 3 levels stronger: sent back (80 in 100), away from you, 0.8 of the way, from the front; no flinch on top")
+        and sb.vars.HNHit ~= true and stt.shoulder ~= nil and H.logged(who .. " is pushed back by you %(your strength against theirs: 80 in 100"),
+        "a push by someone 3 levels stronger: always sent back (whatever the roll), away from you, from the front; no flinch on top")
+    H.expect(math.abs(stt.staggerUnits - 34) < 0.001 and math.abs(Bp2.staggerUnits(0.5) - 25) < 0.001 and Bp2.staggerUnits(1) == 40 and Bp2.staggerUnits(0) == 10 and Bp2.staggerUnits(5) == 40,
+        "how far: 10 units of the stagger move at the least, 40 at full force; 34 here, 25 at even strength (the whole move is 58)")
+    H.expect(Bp2.pushChance(0.5) == 1 and Bp2.pushChance(0.9) == 1 and math.abs(Bp2.pushChance(0.25) - 0.5) < 0.001 and math.abs(Bp2.pushChance(0.05) - 0.1) < 0.001,
+        "an equal or weaker one always gives ground; a stronger one stands theirs, likelier the stronger")
     sb.stagger = false
     stt.shoulder = nil
-    ZombRand = function(n) if n == 100 then return 80 end return n - 1 end
+    playerStrength = 5
+    ZombRand = function(n) if n == 100 then return 99 end return n - 1 end
+    body:Hit(bat, you, 0, false, 1)
+    H.expect(sb.stagger == true and math.abs(stt.staggerUnits - 25) < 0.001, "even strength: they always give ground, 25 units of it")
+    sb.stagger = false
+    stt.shoulder = nil
+    playerStrength = 3 -- (two levels weaker: force 0.3, 60 in 100 to move them)
+    ZombRand = function(n) if n == 100 then return 60 end return n - 1 end
     H.clear()
     body:Hit(bat, you, 0, false, 1)
-    H.expect(sb.stagger == false and sb.vars.HNHit == true and H.logged(who .. " stands their ground against your push %(80 in 100%)"), "the roll over it: they stand their ground and only flinch")
+    H.expect(sb.stagger == false and sb.vars.HNHit == true and H.logged(who .. " stands their ground against your push %(they are the stronger: 60 in 100 to move them%)"),
+        "you the weaker, the roll over it: they stand their ground and only flinch")
     sb.vars.HNHit = nil
     stt.shoulder = nil
-    playerStrength = 1
-    ZombRand = function(n) if n == 100 then return 9 end return n - 1 end
+    ZombRand = function(n) if n == 100 then return 59 end return n - 1 end
     body:Hit(bat, you, 0, false, 1)
-    H.expect(sb.stagger == true and math.abs(sb.hitForce - 0.1) < 0.001, "a push by someone 4 levels weaker: 1 time in 10, and a tenth of the way")
+    H.expect(sb.stagger == true and math.abs(sb.hitForce - 0.3) < 0.001 and math.abs(stt.staggerUnits - 19) < 0.001, "the roll under it: moved, a short way (19 units)")
     playerShove, playerStrength = nil, nil
     HN.Skills.level = realLevel
     ZombRand = function(n) return n - 1 end
@@ -21190,8 +21206,9 @@ local function section91()
     ZombRand = function(n) if n == 100 then return 49 end return n - 1 end
     H.clear()
     body:Hit(bat, you, 1, false, 1)
-    H.expect(sb.stagger == true and sb.hitForce == 0.5 and sb.vars.HNHit ~= true and H.logged(who .. " is rocked back by a blow from you"),
-        "a bat (push-back 0.5), the roll under it: rocked back a step, by that much")
+    H.expect(sb.stagger == true and sb.hitForce == 0.5 and math.abs(stt.staggerUnits - 25) < 0.001 and sb.vars.HNHit ~= true and H.logged(who .. " is rocked back by a blow from you"),
+        "a bat (push-back 0.5), the roll under it: rocked back, 25 units of the move (not the whole 58)")
+    H.expect(stt.shoulder - HN.now() < 1200, "and they have their feet again soon after the short stagger, not after the whole move's time")
     sb.stagger = false
     stt.shoulder = nil
     ZombRand = function(n) if n == 100 then return 50 end return n - 1 end

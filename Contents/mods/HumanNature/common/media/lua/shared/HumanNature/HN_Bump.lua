@@ -291,15 +291,31 @@ end
 -- reacting to the last one (nobody is locked in place).
 -- Call rate: once per push or heavy blow that lands.
 Bump.STAGGER_MS = 2000 -- the human stagger move is just under 2 s
+-- (v0.2.57, Joe: "i pushed him, barely moveed. hit him with a hammer, he flew back")
+-- How far a stagger carries them is how much of the stagger move plays: the game moves
+-- the body by the move's own steps for as long as its stagger state lasts
+-- (StaggerBackState: the state's timer, 30 units a second; the game's own is 20 to 30
+-- units, and the force does nothing else). We had been giving every stagger the whole
+-- move, 58 units, about three tiles: so a hammer tap threw them across the room. Now
+-- the time is by the force: Bump.STEP_UNITS for the least, Bump.FAR_UNITS more at full
+-- force. Even strength or a bat (0.5) is 25 units, under half the move.
+Bump.STEP_UNITS = 10
+Bump.FAR_UNITS = 30
+Bump.STAGGER_PAD_MS = 300 -- they have their feet again this long after the state ends
+function Bump.staggerUnits(force)
+    local f = force or 0.5
+    if f < 0 then f = 0 end
+    if f > 1 then f = 1 end
+    return Bump.STEP_UNITS + Bump.FAR_UNITS * f
+end
 
 -- (v0.2.56, Joe: "pushing shouldnt always push them soo far back. shoould be a strength
 -- difference") How hard a push lands: the pusher's Strength against theirs. Even
 -- strength is 0.5; each level of difference moves it 0.1; never quite nothing and never
--- more than 1. The one number is used twice, as a weapon's push-back is: it is the
--- chance they are sent back at all (otherwise they stand their ground and only flinch)
--- and how far they go. So someone much stronger than you mostly just flinches, and
--- when they do give way it is half a step; someone much weaker goes back every time,
--- the whole way. The hook for traits and for their state (hurt, tired, braced).
+-- more than 1. It is how far they go (Bump.staggerUnits). (v0.2.57) Someone your equal
+-- or weaker always gives ground; only someone stronger than you can stand theirs and
+-- just flinch, likelier the stronger they are (Bump.pushChance: the force over the even
+-- mark). The hook for traits and for their state (hurt, tired, braced).
 Bump.PUSH_EVEN = 0.5
 Bump.PUSH_STEP = 0.1
 Bump.PUSH_MIN = 0.05
@@ -309,6 +325,11 @@ function Bump.pushForce(rec, st, strength)
     if f < Bump.PUSH_MIN then f = Bump.PUSH_MIN end
     if f > 1 then f = 1 end
     return f
+end
+-- The chance a push of this force moves them at all.
+function Bump.pushChance(force)
+    if force >= Bump.PUSH_EVEN then return 1 end
+    return force / Bump.PUSH_EVEN
 end
 -- A player's Strength level (5 if it cannot be read).
 function Bump.strengthOf(p)
@@ -324,8 +345,10 @@ function Bump.stagger(body, rec, st, ox, oy, force, why)
     local d = math.sqrt(dx * dx + dy * dy)
     if d < 0.01 then dx, dy, d = 1, 0, 1 end
     local behind = Bump.behind(body, ox, oy)
-    st.shoulder = HN.now() + Bump.STAGGER_MS
+    local units = Bump.staggerUnits(force)
+    st.shoulder = HN.now() + units / 30 * 1000 + Bump.STAGGER_PAD_MS
     st.gameBump, st.staggerSet = nil, nil
+    st.staggerUnits = units -- (Bump.update gives the game's stagger state this long)
     setOnly(body, nil)
     busy[rec.id] = true
     HN.tryOnce("bump.stagger", function()
@@ -604,11 +627,13 @@ local function advance(id, body, rec, st, now, check)
             st.staggerSet = true
             local units = Bump.STAGGER_UNITS
             if body:getPlayerAttackPosition() == "BEHIND" then units = Bump.STAGGER_BEHIND_UNITS end
+            if st.staggerUnits ~= nil and st.staggerUnits < units then units = st.staggerUnits end -- (v0.2.57: by the force)
             body:setStateEventDelayTimer(units)
         end
         if now >= st.shoulder then
             st.gameBump = nil
             st.staggerSet = nil
+            st.staggerUnits = nil
             st.shoulder = nil
             setOnly(body, nil)
             return false

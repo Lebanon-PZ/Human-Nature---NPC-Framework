@@ -5297,3 +5297,30 @@ A weak push is both less likely to move them and moves them less. One number to 
 **Why a function of its own.** Later, being hurt, tired or braced should change this. All of that will go inside `Bump.pushForce`, and nothing that calls it has to change.
 
 **Try it.** Push the same survivor ten times and read the console: each line says the odds, like "(50 in 100)". Raise your Strength in the debug menu and push again.
+
+## 201. Find the knob the game really uses (v0.2.57)
+
+**What we built.** A hammer tap no longer throws a survivor across the room, and a push between equals always moves them a step.
+
+**What the log said.** Your two pushes both printed "stands their ground (50 in 100)": a coin toss, lost twice, so only a flinch. The hammer blows each staggered for two full seconds.
+
+**The wrong knob.** We had been passing the game a "force" and expecting a harder push to go further. Reading the game's stagger code showed force is used for one thing only: how long the stagger lasts. The body moves by the animation's own steps for as long as that timer runs. And an older fix of ours was overwriting that timer with the full length of the clip, every time. So every stagger was the whole three tiles.
+
+**The right knob: the timer.**
+
+```lua
+function Bump.staggerUnits(force)
+    local f = force or 0.5
+    if f < 0 then f = 0 end
+    if f > 1 then f = 1 end
+    return Bump.STEP_UNITS + Bump.FAR_UNITS * f   -- 10 to 40, of a 58-unit move
+end
+```
+
+A straight line from "least" to "most": start at 10, add up to 30 more as the force goes from 0 to 1. This pattern (a base plus a share of a range) turns any 0-to-1 number into any other range.
+
+**The second change.** A 50 in 100 chance sounded fair but felt wrong: pushing your equal and seeing nothing happen. Now the chance only matters when they are stronger than you.
+
+**The lesson.** A number being passed to the game does not mean the game uses it the way its name suggests. Read what it does with it.
+
+**Try it.** In `HN_Bump.lua` change `Bump.FAR_UNITS = 30` to `48` and push someone much weaker: they go the whole way again. Put it back after.
