@@ -172,7 +172,7 @@ function Bump.chanceN(rec, bumps)
     local n = 10 - bumps * 3 + (Skills.level(rec, "Fitness") or 0) + (Skills.level(rec, "Strength") or 0)
     if Traits.has(rec, "base:clumsy") then n = n - 5 end
     if Traits.has(rec, "base:graceful") then n = n + 5 end
-    if Traits.has(rec, "base:veryunderweight") then n = n - 8 end
+    if Traits.has(rec, "base:very underweight") then n = n - 8 end
     if Traits.has(rec, "base:underweight") then n = n - 4 end
     if Traits.has(rec, "base:obese") then n = n - 8 end
     if Traits.has(rec, "base:overweight") then n = n - 4 end

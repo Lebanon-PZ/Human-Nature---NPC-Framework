@@ -259,6 +259,7 @@ end
 -- sleepy. Someone with their breath rests exactly what they always did, the same as
 -- everyone else. The swing itself is not slowed for being out of breath (see "Not yet"
 -- further down), so this is counted once.
+Fight.AXEMAN = 0.8                  -- (v0.2.90) an axe man's pause between blows with an axe
 Fight.REST_BREATH = 0.15           -- the pause is this much longer for each level out of breath
 
 -- How long they rest after a swing (game ms): the game's own delay is 8 after a shove,
@@ -276,6 +277,9 @@ function Fight.rest(rec, s, st)
         if kind == "1handed" or kind == "2handed" or kind == "heavy" then ms = Fight.REST_BIG_MS end
         -- (v0.2.73) hurt arms swing slower (HN_Health: the game's rule): a longer pause
         ms = ms / Health.armSpeed(rec)
+        -- (v0.2.90) an axe man (lumberjacks) swings an axe a quarter faster than anyone
+        -- else does (IsoGameCharacter.getChopTreeSpeed, in the game's swing speed)
+        if s ~= nil and s.w ~= nil and s.w.perk == "Axe" and Traits.has(rec, "base:axeman") then ms = ms * Fight.AXEMAN end
     end
     if st == nil then return ms end
     return ms * (1 + Fight.REST_BREATH * (st.breathLv or 0))
@@ -928,7 +932,7 @@ function Fight.weaponDamage(rec, st, h, behind, r)
     d = d * strengthShare(rec)
     d = d * Health.painFactor(Health.armPain(rec)) -- (v0.2.73: arm pain over 10 divides it, the game's rule)
     if Traits.has(rec, "base:emaciated") then d = d * 0.4
-    elseif Traits.has(rec, "base:veryunderweight") then d = d * 0.6
+    elseif Traits.has(rec, "base:very underweight") then d = d * 0.6
     elseif Traits.has(rec, "base:underweight") then d = d * 0.8 end
     d = d * 2
     local panic = Panic.level(st)

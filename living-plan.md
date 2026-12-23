@@ -1,6 +1,6 @@
 # Living: needs, health and survival as one module
 
-Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Design and stock-take only: nothing here is built yet.
+Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Section 4 says which stages are built (L1, v0.2.90).
 
 Joe, 2026-12-24, on the three standing plans: "those feel connected". They are one thing seen from three sides:
 
@@ -94,8 +94,40 @@ The order puts the cheap, pure-logic stages first, then the ones that give survi
 - Call rate: on the event only (a shot, a reload). Nothing on a timer.
 - Pure logic on steps already passed in game: it can stack.
 
+**Built, v0.2.90.** What was read from the game (42.23), and the trait table.
+
+- **Shooting** (`XpUpdate.onWeaponHitXp`, told by `CombatManager` for a target that was not missed): 1 Aiming XP a hit, x2.7 below Aiming 5. A miss earns nothing. A gun gives no Strength or Fitness.
+- **Loading** (`ISInsertMagazine`, `ISReloadWeaponAction`, `ISLoadBulletsInMagazine`): a magazine in, or a round into the gun, 4 Reloading XP; from Reloading 5 on, 1 XP one time in 3. A round into a magazine: 4 XP one time in 2; from 5 on, 1 XP one time in 5. Racking and ejecting: nothing. We add the average, as for running.
+- Where: `Learn.shot` and `Learn.load` in `HN_Learn.lua`, told by `HN_Gun.lua` as each happens. On the event only.
+- **Found on the way**: "Very Underweight" was misspelt in two places (`HN_Bump`, `HN_Fight`), so it would never have counted. Nobody can have it yet, so nobody was affected. A check now compares every trait name the code asks for with the game's list.
+
+**Traits, all 97 of the game's.** "Counts" means it does for a survivor what it does for a player.
+
+| Traits | State |
+| --- | --- |
+| Dextrous, All Thumbs | **Wired in L1**: a gun settles on a target in x0.8 or x1.2 of the time; clearing a jam 2 in 100 more or less likely. Taking things from a container x0.5 or x2 (`ISInventoryTransferAction`): L3 |
+| Eagle Eyed | **Wired in L1**: x1.2 as far over a gun's sights. The wider view cone counted already |
+| Axeman (lumberjacks) | **Wired in L1**: a quarter faster with an axe. Felling trees: later, with making things |
+| Hemophobic | **Wired in L1**: binding a bleeding part adds 50 panic. Stitching and taking out glass or a bullet: L6. Bleeding itself frightens every player (and them twice as much): not built for anyone, L6 |
+| Marksman | **Wired in L1**: +20 to hit, +10 critical, settles a tenth faster. No job in the game gives it today; a mod's might |
+| Athletic, Asthmatic, Brave, Cowardly, Desensitized, Agoraphobic, Claustrophobic, Conspicuous, Inconspicuous, Deaf, Hard of Hearing, Keen Hearing, Graceful, Clumsy, Night Vision, Night Owl, Insomniac, Needs Less Sleep, Needs More Sleep, Hearty Appetite, Light Eater, High Thirst, Low Thirst, Thick Skinned, Thin Skinned, Fast Healer, Slow Healer, Resilient, Prone to Illness, Organized, Disorganized, Fast Learner, Slow Learner, Pacifist, Crafty | Counted already. Resilient and Prone to Illness also bear on colds: L7. Clumsy and Graceful also on falling after a fence: with other floors |
+| Fit, Out of Shape, Unfit, Strong, Stout, Feeble, Weak | Count through the Fitness and Strength levels they follow. Strong and Weak also change how far a blow pushes (x1.4, x0.6): inside the game's own hit, not reachable for a body |
+| Artisan, Baseball Player, Blacksmith, Brawler, Cook, First Aid, Fishing, Gardener, Gymnast, Handy, Herbalist, Hiker, Hunter, Jogger, Mason, Mechanics, Nutritionist, Tailor, Target Shooter, Tinkerer, Whittler, Former Scout, Wilderness Knowledge | Their skill boosts count from birth. What else they do (recipes, fires, climbing, building speed) waits for making things |
+| Adrenaline Junkie | L2: faster when badly frightened (from panic level 3, + (level + 1) / 20 of the pace). L2 is where paces are touched |
+| Iron Gut, Weak Stomach | L7: food poisoning and bad water |
+| Smoker | L7 for the cough; the rest with mood |
+| Short Sighted | With gear. A player who picks it starts with glasses on, which cancel it, so a survivor is taken to have theirs. It matters once glasses can be lost |
+| Outdoorsman | With weather (and scratches from bushes) |
+| Burglar | With breaking into places (forcing doors and windows) |
+| Obese, Overweight, Underweight, Very Underweight, Emaciated, Weight Gain, Weight Loss | Need a system we do not have: body weight. Written where they matter, but nobody can be drawn with the first five |
+| Fast Reader, Slow Reader, Illiterate, Inventive | Need books |
+| Speed Demon, Sunday Driver | Need driving |
+
+**Personality numbers not read yet**: caution: stocking up (L4) and leaving a home (L5). Trust: Interaction. Ambition: groups. Temper, kindness and nerve are read already (people against people, panic, guns).
+
 ### L2. The extremes
 
+- **Read ahead (2026-12-23, `BodyDamage.Update`, `ReduceGeneralHealth`)**: health goes only at the very last level (4) of each. Dying of Thirst takes 0.0165 / 10 a unit, Starving 0.0165 / 50, both off overall health one for one. With one-hour days (120 units a game minute) that is all of it in about 8 game hours of thirst, or about 42 of hunger, counted from when the last level starts. Units follow the day length (`Health.units`), so longer days kill in fewer game hours. The limits on running and carrying are still to be read.
 - Read from the jar what hunger and thirst do to a player at each moodle level: the limits on running and sprinting, carrying, healing, and the health lost when Starving or Dying of Thirst (and how fast). Tiredness too: what Ridiculously Tired does.
 - **Sprinting and running**: `Flee.maxPace` is the one hook (today it asks only their breath). Add the game's limits there.
 - **Health**: starving and dying of thirst take health by the game's rule, worked out from time gone by like every other wound cost. `HN_Health.lua` already slows healing when hungry or thirsty.

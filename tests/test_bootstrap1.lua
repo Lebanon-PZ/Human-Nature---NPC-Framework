@@ -7656,6 +7656,8 @@ local function section28()
     addPerk("Sneak", "Sneaking", headPassive, 75)
     addPerk("Lightfoot", "Lightfooted", headPassive, 75)
     addPerk("Strength", "Strength", headPassive, 1000)
+    addPerk("Aiming", "Aiming", headPassive, 75) -- (v0.2.90)
+    addPerk("Reloading", "Reloading", headPassive, 75)
     -- the traits learning and the Fitness / Strength rule read (game ids, lower case)
     local function jtype(name) return setmetatable({}, { __tostring = function() return name end }) end
     local function jint(n) return H.java("Integer", { intValue = function() return n end }) end
@@ -7822,7 +7824,7 @@ local function section28()
     H.clear()
     placePlayer(st(body).x, st(body).y + 2)
     HN.learnTest()
-    H.expect(H.logged("LEARN TEST: 6 of 6 OK"), "learn: the self-test passes")
+    H.expect(H.logged("LEARN TEST: 8 of 8 OK"), "learn: the self-test passes")
 
     HN.removeAll()
     traitDefs, profDefs = {}, {}
@@ -8200,7 +8202,7 @@ local function section32()
     H.expect(H.logged("PASS     sight self%-test: SIGHT TEST: 14 of 14 OK"), "sight: the survivor was turned to face you and it passes")
     H.expect(H.logged("PASS     zombie self%-test: ZOMBIE TEST: 12 of 12 OK"), "zombie self-test: PASS")
     H.expect(H.logged("PASS     hearing self%-test: HEARING TEST: 16 of 16 OK"), "hearing self-test: PASS")
-    H.expect(H.logged("FAIL     learning self%-test: LEARN TEST: 4 of 6 OK"), "learning: 4 of 6 is a FAIL (no Sprinting skill in this world)")
+    H.expect(H.logged("FAIL     learning self%-test: LEARN TEST: 5 of 8 OK"), "learning: 5 of 8 is a FAIL (no Sprinting, Aiming or Reloading skill in this world)")
     H.expect(H.logged("PASS     ears and eyes self%-test: SENSES TEST: 5 of 5 OK"), "ears and eyes: PASS")
     H.expect(H.logged("PASS     chase test: CHASE TEST OK"), "chase test: PASS when its zombie walked to them")
     H.expect(H.logged("PASS     noise test: NOISE TEST OK: 2 of 2"), "noise test: PASS when the zombies came")
@@ -25208,6 +25210,214 @@ local function section113()
 end
 
 ---------------------------------------------------------------------------
+-- 114. Living, stage 1 (v0.2.90): shooting and loading teach, by a player's figures; the
+-- traits that now count (hands, eyes, the axe, blood); every trait the code asks about is
+-- one the game has.
+---------------------------------------------------------------------------
+local function section114()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    playerFwd = { 0, -1 }
+    placePlayer(13770.5, 13760.5)
+    losAnswer, losBlocked, losRule = nil, false, nil
+    local savedPerks = perkList
+    perkList = {}
+    for _, p in ipairs(savedPerks) do perkList[#perkList + 1] = p end
+    for _, id in ipairs({ "Aiming", "Reloading", "Doctor" }) do perkList[#perkList + 1] = makeTestPerk(id, id, testHeadCraft, CARP) end
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, Gn, C, F, Fl, Sk, Ln, T, Tr = HN.RT, HN.Gun, HN.Carry, HN.Fight, HN.Flee, HN.Skills, HN.Learn, HN.Traits, HN.Treat
+    C.look = function() return nil end
+    local function near(x, y) return math.abs(x - y) < 0.0001 end
+    local realUpdate, realReact, realBitten, realHold, realRand, realRoll = Fl.update, F.react, F.bitten, Gn.holdHook, ZombRand, F.roll
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    Gn.holdHook = function() return true end
+    local function person(tr)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z = 13780, 13760, 0
+        rec.born = 7
+        rec.prof, rec.tr, rec.kn, rec.sk = "none", tr, { Aiming = 1, Reloading = 1 }, {}
+        HN.Store.add(rec)
+        local body = RT.buildBody(rec, true)
+        seconds(2)
+        local s = st(body)
+        s.x, s.y, s.fwd = 13780.5, 13760.5, { 0, 1 }
+        return rec, body, RT.walkState(rec.id), s
+    end
+    -- the figures, below level 5 and from it on
+    local function gained(id, level, fn)
+        local r = { id = "l1" .. id .. level, tr = {}, kn = { Aiming = 1, Reloading = 1 }, sk = {} }
+        r.sk[id] = level > 0 and Sk.costs(id)[level] or nil
+        local before = Sk.xp(r, id)
+        fn(r)
+        return Sk.xp(r, id) - before
+    end
+    H.expect(near(gained("Aiming", 0, Ln.shot), 2.7) and near(gained("Aiming", 4, Ln.shot), 2.7) and near(gained("Aiming", 5, Ln.shot), 1), "a hit: 2.7 Aiming XP below level 5, 1 from level 5 on")
+    local function load(what) return function(r) Ln.load(r, what) end end
+    H.expect(near(gained("Reloading", 0, load("insert")), 4) and near(gained("Reloading", 5, load("insert")), 1 / 3) and near(gained("Reloading", 4, load("round")), 4)
+        and near(gained("Reloading", 5, load("round")), 1 / 3) and near(gained("Reloading", 0, load("fill")), 2) and near(gained("Reloading", 5, load("fill")), 0.2),
+        "loading: a magazine or a round 4 (a third from level 5), a round into a magazine 2 (a fifth): the game's rolls, averaged")
+    H.expect(gained("Reloading", 0, load("rack")) == 0 and gained("Reloading", 0, load("eject")) == 0, "racking and taking a magazine out teach nothing")
+
+    -- a real shot: a hit teaches, a miss does not
+    local rec, body, stt, sb = person({})
+    local g = instanceItem("Base.Pistol")
+    g:setCurrentAmmoCount(10); g:setContainsClip(true); g:setRoundChambered(true)
+    C.put(rec, C.read(g))
+    Gn.draw(body, rec, stt)
+    H.expect(stt.aimFrom == 25, "ordinary hands: the pistol's own aiming time")
+    local z = makeZombie(13780.5, 13766.5, 0)
+    st(z).health = 100
+    local roll = 0
+    ZombRand = function(n) if n == 100 then return roll end return n - 1 end
+    F.roll = function() return 0.5 end
+    local function shoot()
+        stt.fightRestAt, stt.aimAt = nil, HN.now() - 5000
+        Gn.fire(body, rec, stt, z); sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNFireHandgun = false; ticks(1)
+        return Gn.last.hit
+    end
+    roll = 99
+    H.expect(shoot() == false and rec.sk.Aiming == nil, "a miss teaches nothing")
+    roll = 0
+    H.expect(shoot() == true and near(rec.sk.Aiming or 0, 2.7) and rec.sk.Reloading == nil, "a hit teaches Aiming, once")
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    -- a real reload: three rounds into an empty magazine, the magazine in, the rack
+    local h = F.held[rec.id]
+    h.item:setCurrentAmmoCount(0); h.item:setRoundChambered(false); h.item:setContainsClip(false)
+    Gn.sync(h)
+    C.put(rec, C.read(instanceItem("Base.9mmClip")))
+    for _ = 1, 3 do C.put(rec, C.read(instanceItem("Base.Bullets9mm"))) end
+    Gn.keepArmed(rec, body)
+    stt.fightRestAt = nil
+    H.expect(Gn.reload(body, rec, stt, HN.now()) == true and stt.gun.doing == "fill", "(the set-up: an empty magazine and three loose rounds: they start to fill it)")
+    for _ = 1, 80 do seconds(0.25); if stt.gun == nil then break end end
+    H.expect(Gn.canFire(F.held[rec.id].item) == true and near(rec.sk.Reloading or 0, 3 * 2 + 4), "the whole reload teaches 10: three rounds into the magazine and the magazine in, nothing for the rack (" .. tostring(rec.sk.Reloading) .. ")")
+    HN.removeAll()
+    -- a revolver: a round at a time
+    rec, body, stt, sb = person({})
+    C.put(rec, C.read(instanceItem("Base.Revolver")))
+    Gn.draw(body, rec, stt)
+    local at = Gn.ammoType(F.held[rec.id].item)
+    for _ = 1, 2 do C.put(rec, C.read(instanceItem(at))) end
+    Gn.keepArmed(rec, body)
+    H.expect(Gn.reload(body, rec, stt, HN.now()) == true and stt.gun.doing == "round", "(the set-up: an empty revolver and two rounds)")
+    for _ = 1, 80 do seconds(0.25); if stt.gun == nil then break end end
+    H.expect(F.held[rec.id].item:getCurrentAmmoCount() == 2 and near(rec.sk.Reloading or 0, 8), "two rounds by hand: 4 each (" .. tostring(rec.sk.Reloading) .. ")")
+    HN.removeAll()
+
+    -- hands: the aiming time when a gun comes up, and a jam
+    for _, t in ipairs({ { "base:dextrous", 20, -2 }, { "base:allthumbs", 30, 2 } }) do
+        rec, body, stt, sb = person({ t[1] })
+        local p = instanceItem("Base.Pistol")
+        p:setCurrentAmmoCount(5); p:setRoundChambered(true)
+        C.put(rec, C.read(p))
+        local hh = Gn.draw(body, rec, stt)
+        H.expect(near(stt.aimFrom, t[2]) and Gn.hands(rec) == t[3], t[1] .. ": the pistol settles from " .. t[2] .. ", not 25")
+        local seen
+        local realUn = Gn.unjamChance
+        Gn.unjamChance = function(a, b, c, d, e2) seen = realUn(a, b, c, d, e2) return seen end
+        hh.item:setJammed(true)
+        Gn.rack(rec, stt, hh)
+        Gn.unjamChance = realUn
+        H.expect(near(seen, realUn(0, 0, 10, 10) - t[3] / 100), t[1] .. ": 2 in 100 " .. (t[3] < 0 and "more" or "less") .. " likely to clear a jam with a rack (" .. tostring(seen) .. ")")
+        HN.removeAll()
+    end
+    -- eyes and training, on the shot and on the choice to use the gun
+    rec, body, stt, sb = person({})
+    C.put(rec, C.read(instanceItem("Base.Pistol")))
+    local e = Gn.has(rec)
+    z = makeZombie(13780.5, 13772.5, 0)
+    local item = instanceItem("Base.Pistol")
+    local function odds(tr)
+        rec.tr = tr
+        stt.aimAt = nil
+        return Gn.chance(Gn.read(body, rec, stt, item, z, HN.now())), Gn.inputs(body, rec, stt, HN.now(), e, 12, 0, false).chance, Gn.critChance(Gn.read(body, rec, stt, item, z, HN.now()))
+    end
+    local a1, a2 = odds({})
+    local b1, b2 = odds({ "base:eagleeyed" })
+    local c1, c2, c3 = odds({ "base:marksman" })
+    H.expect(a1 == 15 and a2 == 15 and b1 > a1 and b2 == b1, "Eagle Eyed: the sights reach further, so better odds at 12 tiles (" .. b1 .. " for " .. a1 .. "), and they know it when they choose")
+    H.expect(c1 == a1 + 20 and c2 == c1, "Marksman: 20 in 100 more")
+    local crit = { dist = 6, delay = 0, aiming = 0, crit = 20, critMod = 10, minSight = 2, maxSight = 6 }
+    local k1 = Gn.critChance(crit)
+    crit.marksman = true
+    H.expect(k1 == 20 and Gn.critChance(crit) == 30, "and 10 more critical")
+    stt.aimAt, stt.aimFrom = HN.now() - 400, 25
+    rec.tr = { "base:marksman" }
+    H.expect(near(Gn.delay(rec, stt, HN.now()), 25 - 0.4 * 37.5 * 1.1), "and settles a tenth faster")
+    rec.tr = { "base:shortsighted" }
+    stt.aimAt = nil
+    H.expect(Gn.chance(Gn.read(body, rec, stt, item, z, HN.now())) == a1, "Short Sighted: their glasses are on (a player who picks it starts with them), so nothing is lost")
+    HN.removeAll()
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    -- the axe man: an axe and nothing else
+    local man, other = { id = "ax1", tr = { "base:axeman" } }, { id = "ax2", tr = {} }
+    local axe, bat = { w = { kind = "2handed", perk = "Axe" } }, { w = { kind = "2handed", perk = "Blunt" } }
+    H.expect(near(F.rest(man, axe, nil), F.REST_BIG_MS * 0.8) and near(F.rest(other, axe, nil), F.REST_BIG_MS) and near(F.rest(man, bat, nil), F.REST_BIG_MS)
+        and near(F.rest(man, { stomp = true, w = axe.w }, nil), F.STOMP_REST_MS), "the axe man is a quarter quicker with an axe, not with a bat or a boot")
+    -- blood: binding a part that bleeds
+    local function bind(tr, kind)
+        local r, b, s = person(tr)
+        r.hp, r.hpAt = nil, nil
+        HN.Health.wound(r, 3, kind, HN.Needs.now(), function() return 0 end)
+        C.put(r, { t = "Base.Bandage", d = "Bandage", w = 0.1, bp = 4 })
+        s.panic, s.panicLv = 0, 0
+        local ent = C.best(r, function(x) if x.t == "Base.Bandage" then return 1 end return nil end)
+        Tr.start(b, r, s, 3, ent, HN.now() - 60000)
+        Tr.step(b, r, s, HN.now())
+        local p, done, lv = s.panic, Tr.last ~= nil and Tr.last.id == r.id and Tr.last.ok, HN.Panic.level(s)
+        HN.removeAll()
+        return p, done, lv
+    end
+    local p1, d1, lv1 = bind({ "base:hemophobic" }, "cu")
+    local p2, d2 = bind({}, "cu")
+    H.expect(d1 == true and p1 == 50 and lv1 >= 1, "Hemophobic: binding a bleeding cut adds 50 panic (" .. tostring(p1) .. ")")
+    H.expect(d2 == true and p2 == 0, "anyone else: nothing")
+    local rNo, bNo, sNo = person({ "base:hemophobic" })
+    rNo.hp, rNo.hpAt = { [3] = { sc = { at = HN.Needs.now(), t = 5 } } }, HN.Needs.now()
+    C.put(rNo, { t = "Base.Bandage", d = "Bandage", w = 0.1, bp = 4 })
+    sNo.panic, sNo.panicLv = 0, 0
+    Tr.start(bNo, rNo, sNo, 3, C.best(rNo, function(x) if x.t == "Base.Bandage" then return 1 end return nil end), HN.now() - 60000)
+    Tr.step(bNo, rNo, sNo, HN.now())
+    H.expect(Tr.last.id == rNo.id and Tr.last.ok == true and sNo.panic == 0, "nor for a part that no longer bleeds")
+    HN.removeAll()
+
+    -- every trait the code asks about is one the game has (42.23 character_traits.txt)
+    local known = {}
+    for _, id in ipairs({
+        "adrenalinejunkie", "agoraphobic", "allthumbs", "artisan", "asthmatic", "athletic", "axeman", "baseballplayer", "blacksmith", "blacksmith2",
+        "brave", "brawler", "burglar", "claustrophobic", "clumsy", "conspicuous", "cook", "cook2", "cowardly", "crafty", "deaf", "desensitized",
+        "dextrous", "disorganized", "eagleeyed", "emaciated", "fasthealer", "fastlearner", "fastreader", "feeble", "firstaid", "fishing", "fit",
+        "gardener", "graceful", "gymnast", "handy", "hardofhearing", "heartyappetite", "hemophobic", "herbalist", "herbalist_prof", "hiker",
+        "highthirst", "hunter", "tinkerer", "target_shooter", "illiterate", "inconspicuous", "inventive", "inventive_prof", "irongut", "insomniac",
+        "jogger", "keenhearing", "lighteater", "lowthirst", "marksman", "mason", "mechanics", "mechanics2", "needslesssleep", "needsmoresleep",
+        "nightowl", "nightvision", "nutritionist", "nutritionist2", "obese", "organized", "outdoorsman", "out of shape", "overweight", "pacifist",
+        "pronetoillness", "resilient", "formerscout", "shortsighted", "slowhealer", "slowreader", "slowlearner", "smoker", "speeddemon", "stout",
+        "strong", "sundaydriver", "tailor", "thickskinned", "thinskinned", "underweight", "unfit", "very underweight", "weak", "weakstomach",
+        "weightgain", "weightloss", "whittler", "wildernessknowledge",
+    }) do known["base:" .. id] = true end
+    local wrong, asked = {}, 0
+    for _, m in ipairs({ "Breath", "Bump", "Carry", "Chase", "Defend", "Fight", "Flee", "Goals", "Gun", "Health", "Learn", "Needs", "Panic", "Pressure", "Sense", "Skills", "Sound", "Traits", "Treat" }) do
+        local f = assert(io.open(LUA .. "/shared/HumanNature/HN_" .. m .. ".lua"))
+        for line in f:lines() do
+            for id in string.gmatch(line, 'has%([%w_%.]+, "(base:[^"]+)"%)') do
+                asked = asked + 1
+                if not known[id] then wrong[#wrong + 1] = "HN_" .. m .. " " .. id end
+            end
+        end
+        f:close()
+    end
+    H.expect(asked >= 60 and #wrong == 0, "all " .. asked .. " questions about a trait use a name the game has (" .. table.concat(wrong, ", ") .. ")")
+    H.expect(not HN.disabled["gun.learnShot"] and not HN.disabled["gun.learnLoad"] and not HN.disabled["fight.onShot"] and not HN.disabled["gun.reloadStep"], "nothing failed along the way")
+    ZombRand, F.roll, Gn.holdHook, Fl.update, F.react, F.bitten = realRand, realRoll, realHold, realUpdate, realReact, realBitten
+    perkList = savedPerks
+end
+
+---------------------------------------------------------------------------
 -- 107. A change of weapon, shown (v0.2.81): where a weapon is carried (asked of the
 -- game's own table, with a fallback), the two moves and what the hands hold through
 -- them, by the clock and by the clips' own events, when nothing is shown, a swap cut
@@ -25926,6 +26136,8 @@ local ok112, err112 = pcall(section112)
 H.expect(ok112, "section 112 ran to the end (" .. tostring(err112) .. ")")
 local ok113, err113 = pcall(section113)
 H.expect(ok113, "section 113 ran to the end (" .. tostring(err113) .. ")")
+local ok114, err114 = pcall(section114)
+H.expect(ok114, "section 114 ran to the end (" .. tostring(err114) .. ")")
 end)()
 
 H.done()

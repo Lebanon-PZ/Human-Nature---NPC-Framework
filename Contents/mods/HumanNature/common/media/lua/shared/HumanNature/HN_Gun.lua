@@ -32,6 +32,15 @@
 --  * Rounds, the chamber, racking, jams, wear (Gun.spend, Gun.rack, Gun.jamChance,
 --    Gun.unjamChance): the game's rules from vanilla Lua and HandWeapon, written out,
 --    because the game's own calls for them want a player.
+--  * Traits (v0.2.90), by the game's own figures: Eagle Eyed sees x1.2 as far over the
+--    sights (HandWeapon.getMaxSightRange); Dextrous settles on a target in x0.8 of the
+--    time and All Thumbs in x1.2 (resetAimingDelay), and clears a jam 2 in 100 more or
+--    less often (checkUnJam); Marksman +20 to hit, +10 critical, and settles faster
+--    (calculateHitChanceData, calculateCritChance, updateAimingDelay). Short Sighted
+--    waits for gear: a player who picks it starts with glasses on, which cancel it.
+--    Each is a short trait loop, once a shot or once a weighing.
+--  * Learning (v0.2.90): a shot that hits teaches Aiming, loading teaches Reloading
+--    (HN_Learn has the figures), told as each happens.
 --  * Reloading (Gun.reloadStep): from their pockets, with the game's timings divided by
 --    the game's reload speed (0.8 + 0.1 a level of Reloading - 0.05 a level of panic).
 --    Magazine guns: eject, fill an empty magazine round by round if no loaded one is
@@ -119,6 +128,8 @@ local Grey = require "HumanNature/HN_Grey"
 local Pressure = require "HumanNature/HN_Pressure"
 local Health = require "HumanNature/HN_Health"
 local Defend = require "HumanNature/HN_Defend"
+local Traits = require "HumanNature/HN_Traits"
+local Learn = require "HumanNature/HN_Learn"
 
 local Gun = {}
 HN.Gun = Gun
@@ -205,6 +216,25 @@ function Gun.rounds(rec, ammoType)
     return Carry.count(rec, ammoType)
 end
 
+-- How long the gun takes to settle, for these hands (a = the gun's own aiming time).
+function Gun.aimTime(rec, a)
+    if Traits.has(rec, "base:dextrous") then return a * 0.8 end
+    if Traits.has(rec, "base:allthumbs") then return a * 1.2 end
+    return a
+end
+-- What their eyes and training add to a shot, written into inp (see Gun.terms).
+function Gun.eyes(rec, inp)
+    if Traits.has(rec, "base:eagleeyed") then inp.sightMul = 1.2 end
+    if Traits.has(rec, "base:marksman") then inp.marksman = true end
+    return inp
+end
+-- How their hands do with a jam: points off or on the trouble (see Gun.unjamChance).
+function Gun.hands(rec)
+    if Traits.has(rec, "base:dextrous") then return -2 end
+    if Traits.has(rec, "base:allthumbs") then return 2 end
+    return 0
+end
+
 -- The gun comes up, or goes away. The weapon in hand is HN_Fight's to set
 -- (Fight.pickHook, below): this says which they want and starts the aiming time.
 function Gun.draw(body, rec, st)
@@ -216,7 +246,7 @@ function Gun.draw(body, rec, st)
         Gun.out[rec.id] = nil
         return nil
     end
-    st.aimAt, st.aimFrom = HN.now(), h.item:getAimingTime()
+    st.aimAt, st.aimFrom = HN.now(), Gun.aimTime(rec, h.item:getAimingTime())
     -- (v0.2.82) out, and held low: it comes up when there is someone to aim at (Gun.stance)
     HN.tryOnce("gun.holdPose", Body.setHold, body, h.kind)
     HN.tryOnce("gun.aimPose", Body.setAim, body, nil)
@@ -320,12 +350,14 @@ end
 -- inp: dist, delay (aiming delay left), minSight, maxSight (the gun's, before skill),
 -- aiming, nimble (levels), prone (target lying), moving (0 to 70), armPain, panic,
 -- tired, breath (levels 0 to 4), light (0 to 1 at the target; nil = lit), lowLight (the
--- gun's bonus), targetMove ("sprint" | "run" | "move" | nil; a player target only).
+-- gun's bonus), targetMove ("sprint" | "run" | "move" | nil; a player target only),
+-- sightMul (their eyes over the sights; nil = 1), marksman (true, for Gun.chance and
+-- Gun.critChance).
 function Gun.terms(inp)
     local d = inp.dist
     local aim = inp.aiming or 0
     local lo = (inp.minSight or 2) * (1 - aim / 30)
-    local hi = (inp.maxSight or 6) * (1 + aim / 30)
+    local hi = (inp.maxSight or 6) * (1 + aim / 30) * (inp.sightMul or 1)
     local D = inp.delay or 0
     if D < 0 then D = 0 end
     local bonus = math.max(sightless(d, inp.prone) - sightlessDelay(D, d), sighted(d, lo, hi) - sightedDelay(D, d, lo, hi))
@@ -345,6 +377,7 @@ end
 function Gun.chance(inp)
     local bonus, pen = Gun.terms(inp)
     local c = math.min(inp.hit or 50, 95) + (inp.perkMod or 0) * (inp.aiming or 0) + bonus
+    if inp.marksman then c = c + 20 end
     local d = inp.dist
     if d < Gun.PB then
         local f = d / Gun.PB
@@ -357,13 +390,16 @@ end
 -- The chance in 100 of a critical hit: crit (the gun's), critMod (its per-level one).
 function Gun.critChance(inp)
     local bonus, pen = Gun.terms(inp)
+    if inp.marksman then bonus = bonus + 10 end
     return clamp(math.floor((inp.crit or 0) + (inp.critMod or 0) * (inp.aiming or 0) + bonus - pen), 10, 90)
 end
 
 -- The aiming delay left now.
 function Gun.delay(rec, st, now)
     if st.aimAt == nil then return 0 end
-    local left = (st.aimFrom or 0) - (now - st.aimAt) / 1000 * Gun.AIM_PER_S * (1 + 0.05 * (Skills.level(rec, "Aiming") or 0))
+    local fast = 1 + 0.05 * (Skills.level(rec, "Aiming") or 0)
+    if Traits.has(rec, "base:marksman") then fast = fast + 0.1 end
+    local left = (st.aimFrom or 0) - (now - st.aimAt) / 1000 * Gun.AIM_PER_S * fast
     if left < 0 then return 0 end
     return left
 end
@@ -375,10 +411,11 @@ function Gun.jamChance(base, cond, condMax, clumsy)
     local k = 8 * cond / condMax
     return (base + (clumsy and 0.5 or 0) + (condMax - cond) / k) * 0.01
 end
-function Gun.unjamChance(aiming, panic, cond, condMax)
+-- hands: Gun.hands (nil = 0).
+function Gun.unjamChance(aiming, panic, cond, condMax, hands)
     if cond <= 0 then return 0 end
     local k = 8 * cond / condMax
-    local d = math.max(1, 8 - 0.5 * (aiming or 0) + 3 * (panic or 0))
+    local d = math.max(1, 8 - 0.5 * (aiming or 0) + 3 * (panic or 0) + (hands or 0))
     return clamp(1 - (d + (condMax - cond) / k) * 0.01, 0, 1)
 end
 function Gun.reloadSpeed(rec, st, racking)
@@ -412,6 +449,7 @@ function Gun.read(body, rec, st, item, target, now)
     pcall(function() inp.minSight = item:getMinSightRange() end)
     pcall(function() inp.maxSight = item:getMaxSightRange() end)
     pcall(function() inp.lowLight = item:getLowLightBonus() end)
+    Gun.eyes(rec, inp)
     pcall(function() inp.prone = target:isOnFloor() == true end)
     pcall(function() inp.light = target:getCurrentSquare():getLightLevel(0) end)
     if instanceof(target, "IsoPlayer") then
@@ -544,7 +582,7 @@ function Gun.rack(rec, st, h, roll)
     local out = "empty"
     if item:haveChamber() then
         if item:isJammed() then
-            local c = Gun.unjamChance(Skills.level(rec, "Aiming") or 0, Panic.level(st), item:getCondition(), item:getConditionMax())
+            local c = Gun.unjamChance(Skills.level(rec, "Aiming") or 0, Panic.level(st), item:getCondition(), item:getConditionMax(), Gun.hands(rec))
             if (roll or ZombRand)(10000) >= c * 10000 then
                 Gun.sync(h)
                 return "still jammed"
@@ -714,6 +752,7 @@ function Gun.onShot(id, s, byClock)
         end
         body:setCriticalHit(false)
         last.hit, last.crit, last.dmg = true, crit, dmg
+        HN.tryOnce("gun.learnShot", Learn.shot, rec) -- (v0.2.90)
         if not last.atPlayer then pcall(function() last.after = target:getHealth() end) end
         pcall(function() last.dead = target:isDead() end)
     end
@@ -998,6 +1037,7 @@ local function reloadLook(body, rec, st, now)
         if mag ~= nil and (mag.am or 0) < size and Gun.rounds(rec, at) > 0 and Carry.remove(rec, at) then
             mag.am = (mag.am or 0) + 1
             Carry.touch(rec)
+            HN.tryOnce("gun.learnLoad", Learn.load, rec, what) -- (v0.2.90)
         end
         Gun.keepArmed(rec, body)
     elseif what == "insert" then
@@ -1011,6 +1051,7 @@ local function reloadLook(body, rec, st, now)
             item:setCurrentAmmoCount(n)
             item:setContainsClip(true)
             Gun.sync(h)
+            HN.tryOnce("gun.learnLoad", Learn.load, rec, what)
             HN.log(Store.fullName(rec) .. " puts a magazine of " .. n .. " in their " .. tostring(h.name))
         end
     elseif what == "round" then
@@ -1028,6 +1069,7 @@ local function reloadLook(body, rec, st, now)
             put = put + 1
         end
         Gun.sync(h)
+        if put > 0 then HN.tryOnce("gun.learnLoad", Learn.load, rec, what) end
     end
     -- more to do?
     h = Fight.held[rec.id]
@@ -1281,8 +1323,8 @@ function Gun.inputs(body, rec, st, now, e, dist, idle, up)
     -- the gun
     local spec = Gun.spec(e.t)
     q.dist = dist
-    q.chance = Gun.chance({ dist = dist, delay = 0, aiming = Skills.level(rec, "Aiming") or 0, hit = spec.hit, perkMod = spec.perkMod,
-        minSight = spec.minSight, maxSight = spec.maxSight, panic = Panic.level(st), tired = Needs.level(rec, "fatigue") or 0, breath = st.breathLv or 0 })
+    q.chance = Gun.chance(Gun.eyes(rec, { dist = dist, delay = 0, aiming = Skills.level(rec, "Aiming") or 0, hit = spec.hit, perkMod = spec.perkMod,
+        minSight = spec.minSight, maxSight = spec.maxSight, panic = Panic.level(st), tired = Needs.level(rec, "fatigue") or 0, breath = st.breathLv or 0 }))
     local radius = spec.radius * (tonumber(SandboxVars ~= nil and SandboxVars.FirearmNoiseMultiplier) or 1)
     local outside = true
     pcall(function() outside = body:getCurrentSquare():isOutside() == true end)

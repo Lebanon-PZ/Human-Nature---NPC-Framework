@@ -6306,3 +6306,34 @@ The first favours the way they are already going. The second favours the way the
 **Why a first fix that fails is still useful.** It ruled a cause out, and the same test showed it at once.
 
 **Try it.** Press the Stress test (Invisible and god mode on), then in `HN_Flee.lua` set `Flee.KEEP_W = 0` and press it again. Count "picks the way out" lines in console.txt for each.
+
+## 233. A name that is nearly right (v0.2.90)
+
+**What we built.** Survivors now learn from shooting and loading. And six traits that did nothing (Dextrous, All Thumbs, Eagle Eyed, the axe man, Hemophobic, Marksman) now do what they do for a player.
+
+**The idea: a table with two prices.** The game teaches a beginner much more than an old hand, and changes over at level 5. So each lesson is a pair, and one small function picks:
+
+```lua
+Learn.LOAD_XP = { insert = { 4, 1 / 3 }, round = { 4, 1 / 3 }, fill = { 2, 1 / 5 } }
+
+local function byLevel(rec, id, two)
+    if (Skills.level(rec, id) or 0) < Learn.GOOD_AT then return two[1] end
+    return two[2]
+end
+```
+
+`two[1]` is the first thing in the pair, `two[2]` the second. Racking a gun is not in the table, so it teaches nothing, and no code has to say so.
+
+**Dice or average?** The game rolls: a round into a magazine teaches 4, one time in two. We add 2 every time. Over a hundred rounds it is the same, and it needs no dice.
+
+**What went wrong.** Going through every trait, we found this in two older files:
+
+```lua
+if Traits.has(rec, "base:veryunderweight") then d = d * 0.6
+```
+
+The game's name has a space in it: `base:very underweight`. Lua does not complain. It looks for a trait nobody has, finds nothing, and says "no", every time. A misspelt name in quotes is never an error. It is just a rule that never happens.
+
+**How we stop it happening again.** A check now reads our own files, picks out every trait name we ask for, and looks each one up in the game's list of 97. Putting the old spelling back makes it fail.
+
+**Try it.** Stand near a survivor with a gun and press "XP x100" in the test window, then let them shoot a few zombies. Watch console.txt for "is now Aiming 1".

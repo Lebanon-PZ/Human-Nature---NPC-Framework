@@ -1,4 +1,4 @@
-# Human Nature (v0.2.89)
+# Human Nature (v0.2.90)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -185,7 +185,9 @@ Stress test (v0.2.88): a test-window button makes 20 survivors and 40 zombies ar
 
 Getting away in a crowd (v0.2.89): a survivor running from zombies slows for a slower person in their way, and for one coming toward them or cutting across, instead of running into them. Only the one behind can run into the one in front. Someone already going one way keeps to it unless another way is clearly better, so a crowd no longer zigzags. And the way the people they can see are running counts when they pick a way out. Zombies in the way still outweigh all of it.
 
-Loaded line: `[HumanNature] loaded v0.2.89`.
+Practice with guns, and more traits (v0.2.90): a survivor who hits what they shoot at gets better at Aiming, and one who loads a gun or a magazine gets better at Reloading, at a player's rate. A miss teaches nothing. Dextrous and All Thumbs settle a gun faster or slower and clear jams more or less easily, Eagle Eyed shoots better at a distance, lumberjacks swing an axe faster, and someone Hemophobic panics when they bind a bleeding wound. "Learning self-test". Cost: a few table reads as each shot or round happens; nothing on a timer.
+
+Loaded line: `[HumanNature] loaded v0.2.90`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

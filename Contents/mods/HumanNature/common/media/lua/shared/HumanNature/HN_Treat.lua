@@ -10,6 +10,8 @@
 --  * The bandage's life: its Bandage Power + a roll between half and all of
 --    (First Aid + 1). One whose name says Dirty starts at 0.
 --  * 5 First Aid XP for a bandage that is not dirty from the start.
+--  * Hemophobic (v0.2.90): binding a part that bleeds adds 50 panic, as the bandage
+--    goes on.
 --  * The player's own move (Bob_BandageLeftArm, RightArm, Head, UpperBody, LowerBody,
 --    LeftLeg, RightLeg, by the part; ISHealthPanel.getBandageType) and the sound
 --    "FirstAidApplyBandage". The bandage leaves their pockets.
@@ -46,6 +48,8 @@ local Needs = require "HumanNature/HN_Needs"
 local Health = require "HumanNature/HN_Health"
 local Carry = require "HumanNature/HN_Carry"
 local Goals = require "HumanNature/HN_Goals"
+local Panic = require "HumanNature/HN_Panic"
+local Traits = require "HumanNature/HN_Traits"
 
 local Treat = {}
 HN.Treat = Treat
@@ -58,6 +62,7 @@ Treat.TICKS_PER_S = 48             -- the game's action clock, a second at norma
 Treat.LOOK_MS = 2000               -- hurt, but nothing to do about it: look again this much later
 Treat.XP = 5                       -- First Aid XP for a bandage
 Treat.SOUND = "FirstAidApplyBandage"
+Treat.BLOOD_PANIC = 50             -- (v0.2.90) what a bleeding wound does to someone Hemophobic
 Treat.SKILL = "Doctor"             -- the game's name for First Aid
 -- the player's bandaging move for each part (1 to 17, HN_Health's order)
 Treat.MOVE = { "LeftArm", "RightArm", "LeftArm", "RightArm", "LeftArm", "RightArm", "UpperBody", "LowerBody",
@@ -132,6 +137,9 @@ local function finish(body, rec, st, now)
     local p = rec.hp and rec.hp[t.i]
     if p == nil or Health.open(p) == nil then return stop(body, st, false, "the wound closed first") end
     if not Carry.drop(rec, t.e) then return stop(body, st, false, "the bandage is gone") end
+    if p.bl ~= nil and Traits.has(rec, "base:hemophobic") then
+        Panic.set(rec, st, math.min(100, (st.panic or 0) + Treat.BLOOD_PANIC))
+    end
     local life = Treat.life(rec, t.e)
     t.life = life
     local old = Health.bandage(rec, t.i, life, t.e)

@@ -20,6 +20,14 @@
 --    4 counted at most, while they creep and move. Per GAME second, as in the game.
 --  * Nimble (moving while aiming) and Strength (walking loaded, hitting) wait for
 --    fighting and carrying.
+--  * Shooting (v0.2.90; XpUpdate.onWeaponHitXp, told by CombatManager for a target that
+--    was not missed): 1 Aiming XP for each one hit, x2.7 below Aiming 5. A miss earns
+--    nothing. A gun gives no Strength or Fitness.
+--  * Loading (v0.2.90): 4 Reloading XP for a magazine put in or a round put in the gun
+--    (ISInsertMagazine, ISReloadWeaponAction); from Reloading 5 on, 1 XP one time in 3.
+--    A round pushed into a magazine (ISLoadBulletsInMagazine): 4 XP one time in 2, and
+--    from Reloading 5 on 1 XP one time in 5. Racking and taking a magazine out: nothing.
+--    We add the average instead of rolling, as for running.
 --  * Traits that follow Fitness and Strength: on a level change in either, the
 --    game's rule (Traits.follow): Weak, Feeble, Stout, Strong; Unfit, Out of Shape,
 --    Fit, Athletic. One console line when a trait comes or goes.
@@ -30,6 +38,8 @@
 --    compare; Skills.gain twice when running; when creeping, one pass over the
 --    shared zombie scan (math only, stops after 4 found) and Skills.gain twice.
 --    No game call except the real clock (getTimestampMs).
+--  * Learn.shot, Learn.load: once per shot that hits, once per round or magazine put
+--    in (HN_Gun tells them). Table math.
 --  * Learn.onLevel: on a level-up, which is rare. A short table walk.
 --  * Learn.selfTest: on command only.
 
@@ -49,6 +59,27 @@ Learn.SNEAK_XP = 48 / 1100     -- XP per game second per unaware zombie, in Snea
 Learn.SNEAK_RANGE = 15         -- tiles: zombies this near count
 Learn.SNEAK_MAX = 4            -- zombies counted at most
 Learn.GAP_CAP_MS = 4000        -- longest gap one check may count (a pause, a skipped check)
+
+-- (v0.2.90) What a shot that hits, and each step of loading, teaches: below level 5,
+-- and from level 5 on.
+Learn.GOOD_AT = 5
+Learn.SHOT_XP = { 2.7, 1 }
+Learn.LOAD_XP = { insert = { 4, 1 / 3 }, round = { 4, 1 / 3 }, fill = { 2, 1 / 5 } }
+
+local function byLevel(rec, id, two)
+    if (Skills.level(rec, id) or 0) < Learn.GOOD_AT then return two[1] end
+    return two[2]
+end
+function Learn.shot(rec)
+    return Skills.gain(rec, "Aiming", byLevel(rec, "Aiming", Learn.SHOT_XP), "shooting")
+end
+-- what: "insert" (a magazine into the gun), "round" (a round into the gun) or "fill" (a
+-- round into a magazine). Anything else teaches nothing.
+function Learn.load(rec, what)
+    local two = Learn.LOAD_XP[what]
+    if two == nil then return 0 end
+    return Skills.gain(rec, "Reloading", byLevel(rec, "Reloading", two), "loading")
+end
 
 -- How many zombies within SNEAK_RANGE on this floor are not following this survivor.
 -- Plain math over the shared scan (HN_Flee). Stops at SNEAK_MAX.
@@ -188,6 +219,35 @@ function Learn.selfTest(body, rec, st)
         if not Traits.has(s, "base:athletic") or not Traits.has(s, "base:weak") then return "traits: " .. table.concat(s.tr, ", ") end
         Traits.follow(s, "Fitness", 5)
         if Traits.has(s, "base:athletic") then return "Athletic kept at Fitness 5" end
+        return true
+    end)
+    step("a shot that hits and loading a gun teach; a rack and an eject do not", function()
+        local s = { id = "learnShot", sk = {}, kn = { Aiming = 1, Reloading = 1 }, tr = {} }
+        local wa, wr = Skills.worldMult("Aiming"), Skills.worldMult("Reloading")
+        Learn.shot(s)
+        if math.abs(Skills.xp(s, "Aiming") - 2.7 * wa) > 1e-4 then return "a hit gave " .. Skills.xp(s, "Aiming") .. " Aiming" end
+        Learn.load(s, "rack")
+        Learn.load(s, "eject")
+        if s.sk.Reloading ~= nil then return "racking taught them" end
+        Learn.load(s, "insert")
+        Learn.load(s, "round")
+        Learn.load(s, "fill")
+        if math.abs(Skills.xp(s, "Reloading") - 10 * wr) > 1e-4 then return "loading gave " .. Skills.xp(s, "Reloading") .. " Reloading" end
+        return true
+    end)
+    step("quick and clumsy hands, sharp eyes and the axe man count", function()
+        local G, F = HN.Gun, HN.Fight
+        local function who(t) return { id = "learnHands", sk = {}, kn = {}, tr = { t } } end
+        local none, quick, slow = who("base:none"), who("base:dextrous"), who("base:allthumbs")
+        if G.aimTime(quick, 25) ~= 20 or G.aimTime(slow, 25) ~= 30 or G.aimTime(none, 25) ~= 25 then
+            return "aiming time " .. G.aimTime(quick, 25) .. ", " .. G.aimTime(none, 25) .. ", " .. G.aimTime(slow, 25)
+        end
+        local far = { dist = 12, delay = 0, aiming = 0, hit = 50, perkMod = 4, minSight = 2, maxSight = 6 }
+        local plain = G.chance(far)
+        G.eyes(who("base:eagleeyed"), far)
+        if G.chance(far) <= plain then return "Eagle Eyed shoots no better far off" end
+        local axe = { w = { kind = "2handed", perk = "Axe" } }
+        if F.rest(who("base:axeman"), axe, nil) >= F.rest(none, axe, nil) then return "the axe man swings no faster" end
         return true
     end)
     Skills.debugMult = mult
