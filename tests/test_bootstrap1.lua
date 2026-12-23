@@ -24584,6 +24584,204 @@ local function section108()
 end
 
 ---------------------------------------------------------------------------
+-- 109. Loading at a walk (v0.2.84): the upper-body-only clips, the two rules that play
+-- together (hands and legs), and the reload itself: started and carried on at a walk,
+-- dropped at a run, shown with the right move standing and walking, and the switch.
+---------------------------------------------------------------------------
+local function section109()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    placePlayer(13770.5, 13760.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, Gn, C, F, Fl, B = HN.RT, HN.Gun, HN.Carry, HN.Fight, HN.Flee, HN.Body
+    C.look = function() return nil end
+    local function read(path)
+        local f = io.open(path, "r")
+        if f == nil then return nil end
+        local t = f:read("*a")
+        f:close()
+        return (string.gsub(t, "\r\n", "\n"))
+    end
+    local function count(t, what)
+        local n, from = 0, 1
+        while true do
+            local i, j = string.find(t, what, from, true)
+            if i == nil then return n end
+            n, from = n + 1, j + 1
+        end
+    end
+    local media = "Contents/mods/HumanNature/common/media/"
+    local clipOf = { ejecthandgun = "Reload_Handgun_Load", loadhandgun = "Reload_Handgun_Load", ejectrifle = "Reload_Rifle_Load", loadrifle = "Reload_Rifle_Load",
+        fillmag = "IdleLoadMagazine", loadrevolver = "Reload_Revolver_Load", loadshotgun = "Reload_Shotgun_Load", loaddbshotgun = "Reload_DBShotgun_Load",
+        loadlever = "Reload_Lever_Load", rackhandgun = "Reload_Handgun_Rack", rackrevolver = "Reload_Revolver_Rack", rackshotgun = "Reload_Shotgun_Rack",
+        rackdouble = "Reload_DBShotgun_Rack", racklever = "Reload_Lever_Rack", rackrifle = "Reload_Bolt_Rack" }
+    -- the clips: the hands and the upper spine, and nothing for the legs
+    local badClip, badRule, n = {}, {}, 0
+    for pose in pairs(Gn.CLIP_S) do
+        n = n + 1
+        local clip = clipOf[pose]
+        local t = clip ~= nil and read(media .. "anims_X/HN_Upper_" .. clip .. ".x") or nil
+        if t == nil or count(t, "AnimationSet HN_Upper_" .. clip .. " {") ~= 1 or count(t, "AnimTicksPerSecond") < 2
+            or count(t, "{ Bip01_Spine1 }") ~= 1 or count(t, "{ Bip01_R_Hand }") ~= 1 or count(t, "{ Bip01_L_Hand }") ~= 1 or count(t, "{ Bip01_Prop1 }") ~= 1
+            or count(t, "{ Bip01_L_Thigh }") ~= 0 or count(t, "{ Bip01_R_Foot }") ~= 0 or count(t, "{ Bip01_Pelvis }") ~= 0 or count(t, "{ Bip01 }") ~= 0
+            or count(t, "{ Bip01_Spine }") ~= 0 or count(t, "{ Translation_Data }") ~= 0 or count(t, "Frame Bip01_L_Thigh {") ~= 1 then
+            badClip[#badClip + 1] = pose
+        end
+        -- the hands' rule for it
+        local x = read(media .. "AnimSets/zombie/pathfind/HN_HumanGunWalk" .. string.upper(string.sub(pose, 1, 1)) .. string.sub(pose, 2) .. ".xml")
+        local idle = read(media .. "AnimSets/zombie/idle/HN_HumanGun" .. string.upper(string.sub(pose, 1, 1)) .. string.sub(pose, 2) .. ".xml")
+        if x == nil or idle == nil or count(x, "<m_AnimName>HN_Upper_" .. tostring(clip) .. "</m_AnimName>") ~= 1 or count(x, "<m_Priority>10</m_Priority>") ~= 1
+            or count(x, "<m_ConditionPriority>21</m_ConditionPriority>") ~= 1 or count(x, "<m_Conditions ") ~= 2 or count(x, "<m_SpeedScale>HNGunSpeed</m_SpeedScale>") ~= 1
+            or count(x, "<m_Name>HNGunWalk</m_Name>\n\t\t<m_Type>STRING</m_Type>\n\t\t<m_Value>" .. pose .. "</m_Value>") ~= 1
+            or count(x, "<m_Looped>true</m_Looped>") ~= count(idle, "<m_Looped>true</m_Looped>") or count(x, "<m_AnimReverse>true</m_AnimReverse>") ~= count(idle, "<m_AnimReverse>true</m_AnimReverse>") then
+            badRule[#badRule + 1] = pose
+        end
+    end
+    H.expect(n == 15 and #badClip == 0, "every reload move has an upper-body-only clip: the upper spine, arms, hands and weapon bones, and no movement at all for the hips, legs or feet (" ..
+        table.concat(badClip, ", ") .. "). Missing: run python tools/make_upper_clips.py")
+    H.expect(#badRule == 0, "and a walking rule for the hands with that clip: on top (10), condition priority 21, two conditions, once or looped and forwards or backwards exactly as standing (" ..
+        table.concat(badRule, ", ") .. ")")
+    -- the legs' rule: our walk, word for word
+    local legs, walk = read(media .. "AnimSets/zombie/pathfind/HN_HumanGunWalkLegs.xml"), read(media .. "AnimSets/zombie/pathfind/HN_HumanWalk.xml")
+    local function bodyOf(t) return string.sub(t, (string.find(t, "<animNode>", 1, true))) end
+    local same = legs ~= nil and walk ~= nil
+    if same then
+        local l = bodyOf(legs)
+        l = string.gsub(l, "<m_Name>HN_HumanGunWalkLegs</m_Name>", "<m_Name>HN_HumanWalk</m_Name>")
+        l = string.gsub(l, "<m_ConditionPriority>21</m_ConditionPriority>", "<m_ConditionPriority>20</m_ConditionPriority>")
+        l = string.gsub(l, "\n\t<m_Conditions x_name=\"[%w%-]+\">\n\t\t<m_Name>HNGunLegs</m_Name>\n\t\t<m_Type>BOOL</m_Type>\n\t\t<m_Value>true</m_Value>\n\t</m_Conditions>", "")
+        same = l == bodyOf(walk)
+    end
+    H.expect(same and count(legs, "<m_Conditions ") == 2 and count(legs, "<m_ConditionPriority>21</m_ConditionPriority>") == 1 and count(legs, "<m_Priority>") == 0,
+        "the legs' rule is our walk rule word for word (pace, limps, footsteps), under a second condition and at priority 21: two conditions, as the hands' rules have, so the game plays both")
+
+    -- the reload itself
+    local realUpdate, realReact, realBitten, realKnows = Fl.update, F.react, F.bitten, Fl.knows
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    Fl.knows = function() return true end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 13780, 13760, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 13780.5, 13760.5, { 0, 1 }
+    rec.goalX, rec.goalY = nil, nil
+    local who = HN.Store.fullName(rec)
+    local g = instanceItem("Base.Pistol")
+    g:setCurrentAmmoCount(0); g:setContainsClip(true); g:setRoundChambered(false)
+    C.put(rec, C.read(g))
+    local m = instanceItem("Base.9mmClip"); m:setCurrentAmmoCount(7)
+    C.put(rec, C.read(m))
+    local function setup()
+        stt.gun, stt.gunAt, stt.fleeing, stt.swinging = nil, HN.now(), nil, nil
+        if Gn.out[rec.id] then Gn.holster(body, rec, stt) end
+        local e = Gn.has(rec)
+        e.am, e.ch, e.cl = 0, nil, true
+        -- (a loaded magazine in the pocket each time: the last reload used one up)
+        local full = C.best(rec, function(x) if x.t == "Base.9mmClip" and (x.am or 0) > 0 then return 1 end return nil end)
+        if full == nil then
+            local m2 = instanceItem("Base.9mmClip"); m2:setCurrentAmmoCount(7)
+            C.put(rec, C.read(m2))
+        end
+        C.touch(rec)
+        local h = Gn.draw(body, rec, stt)
+        B.setPace(body, 0)
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        return h
+    end
+    local holdKeep = Gn.holdHook
+    Gn.holdHook = nil
+    -- at a walk: it starts, and the hands and the legs each get their rule
+    local h = setup()
+    rec.goalX, rec.goalY, rec.goalZ = 13790, 13760, 0
+    H.expect(Gn.canLoadNow(body, rec, stt) == true, "at a walk their hands are free to load")
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(stt.gun ~= nil and stt.gun.doing == "eject" and stt.gun.pose == "ejecthandgun" and rec.goalX == 13790, "an empty gun at a walk: the reload starts, and they keep walking")
+    H.expect(sb.vars.HNGunWalk == "ejecthandgun" and sb.vars.HNGunLegs == true, "and the walking rules are on from the first moment")
+    Gn.reloadStep(body, rec, stt, HN.now())
+    H.expect(sb.vars.HNGunWalk == "ejecthandgun" and sb.vars.HNGunLegs == true and sb.vars.HNGunDo == "ejecthandgun" and sb.vars.HNGunSpeed ~= nil,
+        "walking: the hands' rule for the step and the legs' rule are both switched on")
+    -- they stop walking mid-step: the whole-body move takes over
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    Gn.reloadStep(body, rec, stt, HN.now())
+    H.expect(stt.gun ~= nil and sb.vars.HNGunWalk == "" and sb.vars.HNGunLegs == false and sb.vars.HNGunDo == "ejecthandgun", "they arrive mid-step: the walking rules go off and the standing move carries on")
+    rec.goalX, rec.goalY, rec.goalZ = 13790, 13760, 0
+    Gn.reloadStep(body, rec, stt, HN.now())
+    H.expect(sb.vars.HNGunWalk == "ejecthandgun" and sb.vars.HNGunLegs == true, "and off they go again: back on")
+    -- the whole reload at a walk (the gun's own thinking is kept out of it: with nothing
+    -- after them it would put the gun away)
+    Gn.holdHook = function() return true end
+    H.clear()
+    local shown = {}
+    for _ = 1, 80 do
+        seconds(0.25)
+        rec.goalX, rec.goalY, rec.goalZ = 13790, 13760, 0
+        Gn.reloadStep(body, rec, stt, HN.now())
+        local p = sb.vars.HNGunWalk
+        if p ~= nil and p ~= "" and shown[#shown] ~= p then shown[#shown + 1] = p end
+        if stt.gun == nil then break end
+    end
+    H.expect(H.logged(who .. " puts a magazine of 7 in their M9 Pistol") and H.logged(who .. " racks their M9 Pistol") and table.concat(shown, " ") == "ejecthandgun loadhandgun rackhandgun" and rec.goalX == 13790,
+        "the whole reload at a walk: magazine out, magazine in, rack, each with its walking move, and never a stop (" .. table.concat(shown, " ") .. ")")
+    H.expect(sb.vars.HNGunWalk == "" and sb.vars.HNGunLegs == false and stt.gun == nil and Gn.canFire(F.held[rec.id].item) == true, "done: the walking rules are off and the gun can fire")
+    Gn.holdHook = nil
+    -- at a run: not started, and one under way is dropped
+    h = setup()
+    rec.goalX, rec.goalY, rec.goalZ = 13790, 13760, 0
+    B.setPace(body, 1)
+    H.expect(Gn.canLoadNow(body, rec, stt) == false, "at a run their hands are not free")
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(stt.gun == nil, "an empty gun at a run: no reload is started")
+    B.setPace(body, 0)
+    Gn.think(body, rec, stt, HN.now())
+    Gn.reloadStep(body, rec, stt, HN.now())
+    H.expect(stt.gun ~= nil and sb.vars.HNGunLegs == true, "(back to a walk: it starts)")
+    B.setPace(body, 1)
+    Gn.reloadStep(body, rec, stt, HN.now())
+    H.expect(stt.gun == nil and sb.vars.HNGunWalk == "" and sb.vars.HNGunLegs == false and sb.vars.HNGunDo == "", "they break into a run: the reload is dropped, as a player's is")
+    -- getting away at a walk no longer drops it
+    h = setup()
+    rec.goalX, rec.goalY, rec.goalZ = 13790, 13760, 0
+    Gn.think(body, rec, stt, HN.now())
+    stt.fleeing = true
+    Gn.reloadStep(body, rec, stt, HN.now())
+    H.expect(stt.gun ~= nil and sb.vars.HNGunLegs == true, "getting away at a walk: they load as they go")
+    stt.fleeing = nil
+    -- put away mid-step: the switches go off
+    Gn.holster(body, rec, stt)
+    H.expect(sb.vars.HNGunWalk == "" and sb.vars.HNGunLegs == false and stt.gunWalk == nil, "the gun put away half way: nothing is left switched on")
+    -- the switch off: as before
+    Gn.WALK_RELOAD = false
+    h = setup()
+    rec.goalX, rec.goalY, rec.goalZ = 13790, 13760, 0
+    H.expect(Gn.canLoadNow(body, rec, stt) == false, "switched off: no loading on the move")
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(stt.gun == nil, "... none is started at a walk")
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(stt.gun ~= nil, "... standing it starts, as before")
+    rec.goalX, rec.goalY, rec.goalZ = 13790, 13760, 0
+    Gn.reloadStep(body, rec, stt, HN.now())
+    H.expect(stt.gun ~= nil and sb.vars.HNGunLegs ~= true, "... a walk does not drop it, and no walking rule is used")
+    stt.fleeing = true
+    Gn.reloadStep(body, rec, stt, HN.now())
+    H.expect(stt.gun == nil, "... getting away drops it, as before")
+    stt.fleeing = nil
+    Gn.WALK_RELOAD = true
+    Gn.holdHook = holdKeep
+    H.expect(not HN.disabled["gun.walkPose"] and not HN.disabled["gun.doPose"] and not HN.disabled["gun.think"], "nothing failed along the way")
+    Fl.update, F.react, F.bitten, Fl.knows = realUpdate, realReact, realBitten, realKnows
+    HN.removeAll()
+end
+
+---------------------------------------------------------------------------
 -- 107. A change of weapon, shown (v0.2.81): where a weapon is carried (asked of the
 -- game's own table, with a fallback), the two moves and what the hands hold through
 -- them, by the clock and by the clips' own events, when nothing is shown, a swap cut
@@ -25292,6 +25490,8 @@ H.expect(ok103, "section 103 ran to the end (" .. tostring(err103) .. ")")
 local ok108, err108 = pcall(section108)
 playerAiming, playerHand = nil, nil
 H.expect(ok108, "section 108 ran to the end (" .. tostring(err108) .. ")")
+local ok109, err109 = pcall(section109)
+H.expect(ok109, "section 109 ran to the end (" .. tostring(err109) .. ")")
 end)()
 
 H.done()

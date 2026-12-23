@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.84, HN_Gun.lua "Loading at a walk"): the hands' half of a reload step at a walk ("loadrevolver"), with an
+     upper-body-only copy of the game's clip for that step (HN_Upper_Reload_Revolver_Load, made by tools/make_upper_clips.py: it has no
+     movement for the legs, so the legs are left to the walk).
+     Plays in the walking state together with HN_HumanGunWalkLegs: the two rules share one condition priority (21, above
+     every other walk rule) and have two conditions each, which is what makes the game play both at once. m_Priority puts
+     this one on top where both have something to say. HNGunSpeed fits the clip to the step, as standing. -->
+<animNode>
+	<m_Name>HN_HumanGunWalkLoadrevolver</m_Name>
+	<m_AnimName>HN_Upper_Reload_Revolver_Load</m_AnimName>
+	<m_Priority>10</m_Priority>
+	<m_Looped>true</m_Looped>
+	<m_SpeedScale>HNGunSpeed</m_SpeedScale>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_ConditionPriority>21</m_ConditionPriority>
+	<m_Conditions x_name="9b9759ac-5bf6-4ac4-b6f1-35f68752ab2e">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="3231215e-e7c0-4265-ad1e-8c39de39e48a">
+		<m_Name>HNGunWalk</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>loadrevolver</m_Value>
+	</m_Conditions>
+</animNode>

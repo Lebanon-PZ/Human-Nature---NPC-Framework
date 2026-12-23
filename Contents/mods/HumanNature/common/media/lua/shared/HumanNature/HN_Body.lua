@@ -131,6 +131,14 @@ function Body.hold(body, on) body:setIsAiming(on) end
 function Body.setAim(body, kind)
     body:setVariable(Body.AIM_VAR, kind or "")
 end
+-- (v0.2.84) Loading a gun at a walk: pose = the reload step's move for the hands
+-- (HN_HumanGunWalk*.xml) with the legs left to the walk (HN_HumanGunWalkLegs.xml), or
+-- nil for neither. 2 engine calls, only when it changes (the caller remembers).
+Body.GUNWALK_VAR, Body.GUNLEGS_VAR = "HNGunWalk", "HNGunLegs"
+function Body.setGunWalk(body, pose)
+    body:setVariable(Body.GUNWALK_VAR, pose or "")
+    body:setVariable(Body.GUNLEGS_VAR, pose ~= nil)
+end
 -- (v0.2.82) A gun is out ("handgun" or "rifle"), or not (nil). 1 engine call.
 function Body.setHold(body, kind)
     body:setVariable(Body.HOLD_VAR, kind or "")

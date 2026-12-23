@@ -925,6 +925,14 @@ Not judged yet (Joe's eyes): how it looks when they stop walking to shoot; wheth
 - New one-press Threat test (People page). It stands in for your aim, since a button cannot hold your mouse; to try the real thing, hold your aim on someone and read the console.
 - Harness only so far (the game was in Joe's hands).
 
+**v0.2.84, Dec 24: loading at a walk** (Joe: "do the upper body trick so they can reload while walking").
+- *Rule, as a player:* the game's reload actions go on at a walk and stop at a run. A survivor walking somewhere, or getting away at a walk, now loads as they go (before: no reload was started on the move, and getting away dropped one). At a run it is dropped and started again when they slow. `Gun.WALK_RELOAD` off gives the old behaviour.
+- *Why not the game's own way.* For a player the game layers a reload over the walk with a rule that names the bones it drives. Read from the jar: those bone weights are applied only in a sub-layer; sub-layers come from the game's state files; and those are read from the game's own folder only, so a mod cannot add one for a zombie body.
+- *What we do instead:* a clip with no movement in it for the legs. `tools/make_upper_clips.py` copies each of the game's 13 reload clips keeping only the upper spine and what hangs from it, plus the two weapon bones (24 bones kept, 21 left out). In the walking state two rules tie for first place and both play: the legs' (our walk rule word for word) and the hands' (the upper clip, on top).
+- *Not proven:* nothing but the game can say whether a bone the top clip has no movement for is left to the walk underneath. Another mod ships clips of this shape, which is the reason to think so. If the legs freeze or slide in game, that is the answer, and the switch goes off.
+- *Joe's call:* the upper clips are made from the game's animation files. They sit in the mod folder (the game needs them, and the Workshop upload would carry them), but they are kept out of the GitHub repository by `.gitignore`: only the tool that makes them is in it. Say if you want them in.
+- Harness only so far (the game was in Joe's hands).
+
 **Planned, not built: saying things without words** (Joe, 2026-12-24: "i do plan to have custom npc animations for them to communicate without words. like a wave, a back off, a throat slit, a surrender, etc. like an emote wheel. player will have them too"). Belongs with Interaction. What it needs, when its turn comes: the list of signs and what each means to someone who sees it (by nature and by what they know of the signer); a way for the player to pick one (a wheel); survivors choosing to sign instead of acting (the hostile warning of stage 9 is the first user: "back off" before coming at you); and the clips. The game has a set of emote clips for players (its own emote wheel) to look at first, as with the reload.
 
 ## Stages

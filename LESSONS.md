@@ -6177,3 +6177,36 @@ function Defend.choose(body, rec, st, player, now, inp)
 **What went wrong.** Adding these checks to the front of the test file made five older checks fail. Nothing was broken: the older checks build a random person, and running new code first shifted the dice, so they got a different person. The new checks now run last. A test that depends on the dice before it is fragile; that is worth fixing properly another day.
 
 **Try it.** Stand in front of a survivor with a bat in hand, two tiles off, and hold the right mouse button on them. Read the console.
+
+## 228. When the door is locked, read the lock (v0.2.84)
+
+**What we built.** A survivor can now reload while walking: hands on the gun, legs still walking.
+
+**The plan that did not work.** The game already does this for a player. A player's reload rule says "I only drive these bones" and the walk carries on underneath. The obvious plan was to write the same kind of rule for our survivors.
+
+**Reading before building.** Instead of trying it and wondering why nothing happened, we read the game's code for where those "only these bones" lists are used. Three facts came out, each one closing a door:
+1. The list is only obeyed inside a "sub-layer". Anywhere else the game throws it away.
+2. A sub-layer only exists when one of the game's state files asks for it.
+3. Those state files are read from the game's own folder, never from a mod.
+
+So a mod cannot give a survivor's body a sub-layer, and the obvious plan could never have worked. An hour of reading saved a day of guessing.
+
+**The way round.** If we cannot tell the game "ignore the legs", we can hand it a clip that has nothing in it for the legs. A clip is one block of movement per bone. Leave the leg blocks out and there is nothing to play for them:
+
+```python
+bone = re.search(r"\{\s*(\w+)\s*\}", blk).group(1)
+if bone in keep:
+    out.append(blk)
+```
+
+That is the heart of a small Python tool. It reads one of the game's clips, keeps the blocks for the upper spine and everything hanging from it, and writes a new clip.
+
+**Two rules at once.** The game plays every rule that ties for first place. So in the walking state there are two rules with the same priority and the same number of conditions: one is our ordinary walk, the other is the hands' clip. Both play. A third number says which is on top where they overlap.
+
+**Python next to Lua.** The mod is Lua, because that is what the game runs. The tool is Python, because it runs on your PC, not in the game. Use the language that fits where the code runs.
+
+**What went wrong.** The first check of a whole reload stalled after one step. The survivor's own thinking had put the gun away, because in the check there were no zombies about. The check was fighting the very behaviour it sat on top of. It now tells that thinking to stand aside while it watches the reload.
+
+**Still unknown.** Reading could not settle one thing: whether the game really leaves the legs to the walk when the top clip says nothing about them. Only your eyes in the game can.
+
+**Try it.** Hand a survivor a pistol, let them empty it at zombies, and watch as they walk off: the magazine should come out and go in while their legs keep going.

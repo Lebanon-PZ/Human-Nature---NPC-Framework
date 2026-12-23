@@ -1,4 +1,4 @@
-# Human Nature (v0.2.83)
+# Human Nature (v0.2.84)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -173,7 +173,9 @@ A gun is only pointed when it means something (v0.2.82): a survivor with a gun o
 
 Survivors read a weapon pointed at them (v0.2.83): hold your aim on a survivor who can see you, with a gun in range or a hand weapon within a couple of tiles, and after a second they take it as meant. By their nature they either back away from you, using cover, or warn you to lower it, with their own gun up if they carry one. Lower it and they stand easy; keep it on them and they come at you. They cannot tell an empty gun from a loaded one. New test: "Threat test" on the People page.
 
-Loaded line: `[HumanNature] loaded v0.2.83`.
+Loading at a walk (v0.2.84): a survivor can reload while walking, as a player can: their hands work the gun while their legs keep walking. At a run the reload is dropped, as a player's is, and started again when they slow down. The hands' moves are upper-body-only copies of the game's reload clips, made on your own PC from your own game files by `python tools/make_upper_clips.py` (they are not kept in the source repository; run it once after cloning, and again after a game update that changes those clips).
+
+Loaded line: `[HumanNature] loaded v0.2.84`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

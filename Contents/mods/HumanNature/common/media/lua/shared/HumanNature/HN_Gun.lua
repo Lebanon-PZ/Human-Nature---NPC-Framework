@@ -240,6 +240,10 @@ function Gun.holster(body, rec, st)
     st.aimAt, st.aimFrom, st.gun = nil, nil, nil
     HN.tryOnce("gun.aimPose", Body.setAim, body, nil)
     HN.tryOnce("gun.holdPose", Body.setHold, body, nil)
+    if st.gunWalk ~= nil then
+        st.gunWalk = nil
+        HN.tryOnce("gun.walkPose", Body.setGunWalk, body, nil)
+    end
     HN.tryOnce("gun.doPose", function() body:setVariable("HNGunDo", "") end)
     Fight.forgetHeld(rec.id)
     return Fight.arm(body, rec)
@@ -838,10 +842,45 @@ function Gun.poseSpeed(pose, ms)
     return len * 1000 / ms
 end
 
+-- Loading at a walk (v0.2.84; Joe, 2026-12-24: "do the upper body trick so they can
+-- reload while walking"). A player's reload goes on at a walk and stops at a run (the
+-- game's reload actions: stopOnWalk false, stopOnRun true). So does a survivor's now:
+-- one walking somewhere, or getting away at a walk, loads as they go; one who breaks
+-- into a run drops it and starts again when they can.
+-- How it is shown. The game's own way (a rule that names the bones it drives) works
+-- only in a layered state, and a mod cannot give a zombie body one: the game applies a
+-- rule's bone weights only in a sub-layer (AnimationPlayer.startTrack), and sub-layers
+-- come from the game's own state files, which are read from the game's folder alone.
+-- What does work on any body is a clip with no movement in it for the legs. So each
+-- reload move has an upper-body-only copy (HN_Upper_*, made from the game's clips by
+-- tools/make_upper_clips.py), played together with the walk: two rules tied for first
+-- place, the hands' rule on top (Body.setGunWalk).
+-- Gun.WALK_RELOAD off: as before v0.2.84 (no loading on the move, and getting away
+-- drops a reload).
+Gun.WALK_RELOAD = true
+-- May they load as they go? At a walk, yes; at a run or a sprint, no.
+function Gun.onTheMove(body, rec)
+    return rec.goalX ~= nil
+end
+function Gun.canLoadNow(body, rec, st)
+    if not Gun.onTheMove(body, rec) then return true end
+    return Gun.WALK_RELOAD and (Body.paces[body] or 0) < 1
+end
+-- The move shown for the step in hand: standing, the whole body's; at a walk, the hands'.
+local function showStep(body, rec, st, pose)
+    local walking = pose ~= nil and Gun.WALK_RELOAD and Gun.onTheMove(body, rec)
+    local want = walking and pose or nil
+    if st.gunWalk ~= want then
+        st.gunWalk = want
+        Body.setGunWalk(body, want)
+    end
+end
+
 local function doing(body, st, what, ms, now)
     st.gun = { doing = what, untilAt = now + ms }
     HN.tryOnce("gun.doPose", function()
         local pose = Gun.pose(st.gunFamily, what)
+        st.gun.pose = pose
         body:setVariable("HNGunSpeed", Gun.poseSpeed(pose, ms))
         body:setVariable("HNGunDo", pose)
     end)
@@ -905,20 +944,29 @@ function Gun.reload(body, rec, st, now)
         playSound(body, item:getInsertAmmoSound())
     end
     HN.dlog(Store.fullName(rec) .. " starts to " .. st.gun.doing .. " their " .. tostring(h.name))
+    HN.tryOnce("gun.walkPose", showStep, body, rec, st, st.gun.pose) -- (v0.2.84: at a walk, the hands' rule from the first moment)
     return true
 end
 
 -- One look at a reload or rack under way. Rides on the fight job; one nil check for
 -- anyone not at it.
-function Gun.reloadStep(body, rec, st, now)
+local function reloadLook(body, rec, st, now)
     local g = st.gun
     if g == nil then return end
     local h = Fight.held[rec.id]
-    if h == nil or not h.gun or st.down ~= nil or st.fleeing or st.asleep then
+    -- (v0.2.84) dropped: no gun in hand, down, asleep, or moving faster than a walk
+    -- (before: whenever they were getting away from zombies, at any pace)
+    local drop = h == nil or not h.gun or st.down ~= nil or st.asleep
+    if not drop then
+        if Gun.WALK_RELOAD then drop = not Gun.canLoadNow(body, rec, st) else drop = st.fleeing == true end
+    end
+    if drop then
         st.gun = nil
         HN.tryOnce("gun.doPose", function() body:setVariable("HNGunDo", "") end)
+        HN.tryOnce("gun.walkPose", showStep, body, rec, st, nil)
         return
     end
+    HN.tryOnce("gun.walkPose", showStep, body, rec, st, g.pose) -- (standing or walking: it may change mid-step)
     if now < g.untilAt then return end
     local item = h.item
     local what = g.doing
@@ -1010,6 +1058,14 @@ function Gun.reloadStep(body, rec, st, now)
                 (h.item:getCurrentAmmoCount() + ((h.item:haveChamber() and h.item:isRoundChambered()) and 1 or 0)) .. " ready)")
         end
     end
+end
+
+function Gun.reloadStep(body, rec, st, now)
+    if st.gun == nil then return end
+    reloadLook(body, rec, st, now)
+    -- (v0.2.84) whatever came of that look, the walking rules say the same: the next
+    -- step's move, or nothing when it is all done
+    HN.tryOnce("gun.walkPose", showStep, body, rec, st, st.gun ~= nil and st.gun.pose or nil)
 end
 
 -- Taking a round out of the pocket changes what they carry, which makes HN_Fight look
@@ -1392,6 +1448,11 @@ function Gun.think(body, rec, st, now)
     HN.tryOnce("gun.stance", Gun.stance, body, h, z ~= nil)
     if st.gun ~= nil or st.swinging then return end
     if rec.goalX ~= nil then
+        -- (v0.2.84) at a walk their hands are free to load, as a player's are
+        if Gun.WALK_RELOAD and Gun.canLoadNow(body, rec, st) and Gun.wants(rec, h) ~= nil then
+            Gun.reload(body, rec, st, now)
+            return
+        end
         -- (no shot from the walk. v0.2.79: someone walking somewhere stops to shoot when
         -- there is one to shoot at; someone getting away, making room or heading for
         -- shelter does not)
@@ -1730,6 +1791,7 @@ end
 function Gun.reset(st)
     st.gun, st.aimAt, st.aimFrom, st.needRack, st.clickAt = nil, nil, nil, nil, nil
     st.gunAt, st.gunQuiet, st.gunQuietName, st.gunBusyAt, st.shotAt = nil, nil, nil, nil, nil
+    st.gunWalk = nil -- (v0.2.84: a new body has none of the old one's switches)
 end
 
 return Gun
