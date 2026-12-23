@@ -22889,6 +22889,174 @@ local function section100()
     HN.removeAll()
 end
 
+---------------------------------------------------------------------------
+-- 101. Witnesses do something (v0.2.67, combat-plan.md piece 14, stage G3): step in,
+-- leave at once, or keep clear, by their nature; the one-press Witness test.
+---------------------------------------------------------------------------
+local function section101()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerCrit, playerHand, playerDown = false, false, false, nil, nil
+    playerFwd = { 0, -1 }
+    placePlayer(13580.5, 13561.5)
+    HN = startSession()
+    local RT, G, D, Fl, F = HN.RT, HN.Grudge, HN.Defend, HN.Flee, HN.Fight
+    HN.Carry.look = function() return nil end
+    local realUpdate, realReact, realBitten = Fl.update, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    local function person(x, y, armed)
+        local p = { id = HN.Store.newId() }
+        HN.Look.newLook(p); HN.Look.newName(p)
+        p.x, p.y, p.z = x, y, 0
+        p.born = 7
+        HN.Store.add(p)
+        local b = RT.buildBody(p, true)
+        if armed then
+            HN.Carry.put(p, HN.Carry.read(instanceItem(RT.WEAPON_ITEM)))
+            F.arm(b, p)
+        end
+        return p, b
+    end
+    local realRand = ZombRand
+    ZombRand = function(n) if n == 5 then return 2 end return n - 1 end
+    HN.Grey.exact = true
+    local vic, vb = person(13580, 13560, false)
+    local wit, wb = person(13583, 13560, true)
+    seconds(2)
+    st(vb).x, st(vb).y, st(vb).fwd = 13580.5, 13560.5, { 0, 1 }
+    local sw, stw = st(wb), RT.walkState(wit.id)
+    sw.x, sw.y = 13583.5, 13560.5
+    stw.seesPlayer, stw.seenAt = true, HN.now()
+    local who, wn = HN.Store.fullName(vic), HN.Store.fullName(wit)
+    local you = getSpecificPlayer(0)
+    local me = G.key(you)
+    local bat = instanceItem("Base.BaseballBat")
+    hitEvents = true
+    local even = { temper = 50, nerve = 50, kindness = 50, armed = false, theirWd = 0, yourWd = 1, theirHp = 100, yourHp = 100, theirBody = 7.5, yourBody = 7.5, anger = 0, scared = false }
+    local function with(t) local o = {}; for k, v in pairs(even) do o[k] = v end; for k, v in pairs(t) do o[k] = v end; return o end
+    local function fresh()
+        wit.gr = nil
+        stw.away, stw.foe, stw.warn = nil, nil, nil
+        wit.goalX, wit.goalY, wit.goalZ = nil, nil, nil
+        RT.walkState(vic.id).shoulder = nil
+        RT.walkState(vic.id).away, RT.walkState(vic.id).foe = nil, nil
+        vic.gr = nil
+        stw.seesPlayer, stw.seenAt = true, HN.now()
+        H.clear()
+    end
+    -- an ordinary witness: keeps clear, nothing more
+    fresh()
+    D.testInputs = with({})
+    vb:Hit(bat, you, 1, false, 1)
+    H.expect(G.holds(wit, me) and wit.gr[me].shy == true and wit.gr[me].did == "clear" and stw.away == nil and stw.warn == nil and stw.foe == nil
+        and H.logged(wn .. " will keep clear of you"), "an ordinary person sees you strike someone: they will keep clear of you, and that is all")
+    sw.y = 13561.5 - 5
+    seconds(1)
+    H.expect(stw.away ~= nil and stw.away.keep == true, "and they do: you within 7 tiles, they move off")
+    -- a timid one leaves at once
+    fresh()
+    sw.x, sw.y = 13583.5, 13560.5
+    D.testInputs = with({ nerve = 15 })
+    vb:Hit(bat, you, 1, false, 1)
+    H.expect(stw.away ~= nil and stw.away.keep == nil and wit.gr[me].did == "left" and wit.goalX ~= nil and H.logged(wn .. " leaves at once: little nerve %(15%)"),
+        "a timid one: leaves at once")
+    -- a steady, kind, armed one steps in: a warning, no attack
+    fresh()
+    D.testInputs = with({ nerve = 90, kindness = 90, armed = true, theirWd = 3, theirBody = 10 })
+    vb:Hit(bat, you, 1, false, 1)
+    H.expect(stw.warn ~= nil and stw.warn.guard == true and stw.foe == nil and stw.away == nil and wit.gr[me].did == "stepped in" and H.logged(wn .. " steps in: "),
+        "a steady, kind, armed one: steps in with a warning, and does not attack")
+    local nm, rows, about = RT.skillRows(nil)
+    -- (the nearest to you is the victim; ask for the witness's line directly)
+    local line = D.describe(wit, stw, me)
+    H.expect(string.find(tostring(line), "When they saw you strike someone they stepped in: ", 1, true) ~= nil and string.find(line, "standing guard now", 1, true) ~= nil, "Show them says so (" .. tostring(line) .. ")")
+    -- the same steady, armed one with no more kindness than most: not their fight
+    fresh()
+    D.testInputs = with({ nerve = 70, kindness = 40, armed = true, theirWd = 1.2 })
+    vb:Hit(bat, you, 1, false, 1)
+    H.expect(stw.warn == nil and wit.gr[me].did == "clear", "armed and steady but no kinder than most: it is not their fight, they keep clear")
+    -- stepping in needs a weapon
+    fresh()
+    D.testInputs = with({ nerve = 90, kindness = 100, armed = false, temper = 100, theirBody = 14 })
+    vb:Hit(bat, you, 1, false, 1)
+    H.expect(stw.warn == nil, "kind, steady and strong but empty-handed: they do not step in")
+    -- you strike again while they stand guard: they come at you
+    fresh()
+    D.testInputs = with({ nerve = 90, kindness = 90, armed = true, theirWd = 3, theirBody = 10 })
+    vb:Hit(bat, you, 1, false, 1)
+    RT.walkState(vic.id).shoulder = nil
+    H.clear()
+    vb:Hit(bat, you, 1, false, 1)
+    H.expect(stw.foe ~= nil and stw.foe.guard == true and stw.warn == nil and wit.gr[me].did == "came at you" and H.logged(wn .. " comes at you: you struck again after they stepped in"),
+        "you strike again while they stand guard: they come at you")
+    F.cancel(wit.id)
+    -- standing guard ends: nothing more in 10 s, or you leave
+    fresh()
+    vb:Hit(bat, you, 1, false, 1)
+    seconds(5)
+    stw.seenAt = HN.now()
+    H.expect(stw.warn ~= nil, "5 s on, no new blow: still standing guard")
+    seconds(6)
+    H.expect(stw.warn == nil and stw.foe == nil and wit.gr[me].shy == true and H.logged(wn .. " stands easy: you struck nobody else"), "10 s with no new blow: they stand easy, and keep clear from then on")
+    fresh()
+    vb:Hit(bat, you, 1, false, 1)
+    sw.y = 13561.5 - 9
+    H.clear()
+    seconds(1)
+    sw.y = 13560.5
+    H.expect(stw.warn == nil and H.logged(wn .. " stands easy: you left"), "you go 9 tiles off: they stand easy")
+    -- a killing: even a steady one leaves, unless they step in
+    fresh()
+    D.testInputs = with({ nerve = 70 })
+    H.expect(D.witness(wb, wit, stw, you, HN.now(), 60, true) == "left" and H.logged(wn .. " leaves at once: they saw a killing"), "a killing seen: an ordinary, even steady, unarmed one leaves at once")
+    -- busy with what comes first: nothing
+    fresh()
+    stw.fleeing = true
+    H.expect(D.witness(wb, wit, stw, you, HN.now(), 8, false) == nil, "running from zombies: that comes first")
+    stw.fleeing = false
+    -- a stand-in on paper: the choice only
+    local paper = { first = "On", last = "Paper", id = "paper1" }
+    local pst = { seesPlayer = true }
+    D.testInputs = with({ nerve = 15 })
+    H.expect(D.witness(nil, paper, pst, you, HN.now(), 8, false) == "left" and pst.away ~= nil, "a stand-in with no body: the choice is still made")
+    D.testInputs = nil
+    H.expect(not HN.disabled["defend.witness"] and not HN.disabled["rt.struckBy"] and not HN.disabled["defend.update"], "nothing failed")
+
+    -- the one-press Witness test (the nearest survivor is the witness; nobody is hurt)
+    HN.removeAll()
+    local r2, b2 = person(13580, 13560, false)
+    seconds(2)
+    local st2 = RT.walkState(r2.id)
+    local n2 = HN.Store.fullName(r2)
+    r2.goalX, r2.goalY = nil, nil
+    st2.seesPlayer = false
+    H.clear()
+    RT.witnessTest(nil)
+    H.expect(H.logged("Witness test NOT RUN: " .. n2 .. " does not see you"), "they do not see you: NOT RUN")
+    st2.seesPlayer, st2.seenAt = true, HN.now()
+    r2.gr = { [me] = { h = 7, at = G.now(), n = 1, k = "struck", what = "an old thing" } }
+    HN.Grey.exact = false
+    H.clear()
+    RT.witnessTest(nil)
+    HN.Grey.exact = true
+    H.expect(H.logged("WITNESS TEST PASS: seeing you strike someone, " .. n2 .. " as a timid one left at once; as a steady unarmed one only kept clear; as a steady, kind, armed one stepped in with a warning, and came at you when you struck again"),
+        "PASS: timid leaves, steady keeps clear, steady kind armed steps in then comes at you")
+    H.expect(r2.gr[me].h == 7 and st2.away == nil and st2.foe == nil and st2.warn == nil and D.testInputs == nil and r2.goalX == nil and HN.Health.overall(r2) == 100,
+        "all called off and put back, and nobody was hurt")
+    local realWitness = D.witness
+    D.witness = function() return "clear" end
+    H.clear()
+    RT.witnessTest(nil)
+    D.witness = realWitness
+    H.expect(H.logged("WITNESS TEST FAIL: timid, they should have left at once %(clear%); steady, unarmed"), "everyone only keeps clear: FAIL, and which")
+    ZombRand = realRand
+    hitEvents = nil
+    Fl.update, F.react, F.bitten = realUpdate, realReact, realBitten
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -22902,6 +23070,10 @@ local ok100, err100 = pcall(section100)
 hitEvents = nil
 if HN.Defend ~= nil then HN.Defend.testInputs = nil end
 H.expect(ok100, "section 100 ran to the end (" .. tostring(err100) .. ")")
+local ok101, err101 = pcall(section101)
+hitEvents = nil
+if HN.Defend ~= nil then HN.Defend.testInputs = nil end
+H.expect(ok101, "section 101 ran to the end (" .. tostring(err101) .. ")")
 end)()
 
 H.done()

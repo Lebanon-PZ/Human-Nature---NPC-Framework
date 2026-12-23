@@ -1,4 +1,4 @@
-# Human Nature (v0.2.66)
+# Human Nature (v0.2.67)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -141,7 +141,9 @@ The fight has give and take (v0.2.65): one who turned on you now looks four time
 
 Getting away properly (v0.2.66): one getting away from you no longer runs in a straight line. Five ways are weighed each leg: how nearly away from you, whether a wall would hide them from you there, and whether the straight way is walled off. So they make for corners and doorways. They shut doors behind them. Out of your sight for 4 seconds and 6 tiles off is far enough; in the open it is still 14 tiles. Hunger, thirst, sleep, picking things up and bandaging wait while they get away from, fight or warn a person. Test: "Get-away test" on the People page (best beside a building).
 
-Loaded line: `[HumanNature] loaded v0.2.66`.
+Witnesses do something (v0.2.67): someone who sees you strike a person now acts on it, by their nature. Most keep clear of you from then on. The timid, and nearly anyone who sees a killing, leave at once. A steady, kind, armed one steps in: they face you and it shows over your head; strike anyone again while they watch and they come at you (and stop when you back off or go down); do nothing more for ten seconds, or leave, and they stand easy. "Show them" says what a witness did. Test: "Witness test" on the People page (nobody is hurt).
+
+Loaded line: `[HumanNature] loaded v0.2.67`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

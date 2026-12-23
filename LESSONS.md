@@ -5607,3 +5607,39 @@ The escape still works without it; it just loses its eye for cover.
 **A test that depended on luck without knowing.** An old check started failing though its code had not changed. The test rig's dice count up one each roll, and the new code rolled a few more times earlier on, so a later roll came out different. The old check now fixes its own dice. Any test that involves a roll should say what the roll is.
 
 **Try it.** Beside a building, press "Get-away test" and watch which way they go.
+
+## 211. One function, three outcomes, asked in order (v0.2.67)
+
+**What we built.** Someone who sees you strike a person now does something: steps in, leaves at once, or keeps clear of you.
+
+**The idea: ask the rarest thing first.**
+
+```lua
+if inp.armed and Grey.over(rec, st, "defend.stepIn", step, Defend.GREY, now) then
+    ... steps in ...
+    return "stepped in"
+end
+...
+if Grey.over(rec, st, "defend.leave", leave, Defend.GREY, now) then
+    ... leaves at once ...
+    return "left"
+end
+... keeps clear ...
+return "clear"
+```
+
+Each `return` ends the function, so the order is the rule: stepping in is tried first, leaving second, and "keep clear" is what is left when neither applies. No tangle of `if ... elseif ... else`: read it top to bottom and you have the rule.
+
+**Building on a sum that already exists.** Stepping in reuses the "fight back or get away" sum from lesson 203 and changes it in two places:
+
+```lua
+local step = score + (inp.kindness - 50) * Defend.KIND - Defend.NOT_MINE
+```
+
+Kindness is added (a kind person is likelier to step in) and a fixed amount is taken off, because it is not their fight. One line, and both changes have names.
+
+**Returning what happened.** The function hands back a word: "stepped in", "left", "clear". The test reads that word instead of poking around inside. A function that says what it did is easy to check.
+
+**A test that hurts nobody.** The Witness test never swings at anyone. It calls this one function three times with the person's nature set by the test, and reads the three answers. Testing the decision and testing the blow are different jobs; the blow was already proven.
+
+**Try it.** With two survivors near, hit one while the other watches, then press "Show them" beside the watcher.

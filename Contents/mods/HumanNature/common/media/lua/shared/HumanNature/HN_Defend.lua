@@ -77,6 +77,22 @@
 -- Data: st.warn = { who, at }; st.foe.hostile = true; rec.hosAt = game minutes when it
 -- last ended; st.hos = the cached answer to Defend.hostile.
 --
+-- Witnesses (v0.2.67, combat-plan.md piece 14, stage G3). Joe's call (2026-12-23): "by
+-- their nature": most keep clear of you, the timid leave at once, a steady kind armed
+-- one steps in with a warning and fights if you strike again. One who sees you strike
+-- a person (and so holds a share of it, HN_Grudge) now does one of three things,
+-- weighed, in this order:
+--   * steps in: armed, and the fighting-back weighing plus their kindness, less
+--     Defend.NOT_MINE because it is not their fight, comes out over their line. They
+--     face you and it is said over your head. Strike anyone again while they see you
+--     and they come at you (a defender's fight: it ends when you back off or go down).
+--     Nothing more in Defend.GUARD_MS, or you leave: it ends and they keep clear.
+--   * leaves at once: little nerve, a bad thing seen (a killing most of all), already
+--     frightened, against Defend.LEAVE_BAR. They get away as one struck does.
+--   * keeps clear: everyone else. From now on they keep Defend.KEEP_R tiles from you
+--     when they see you nearer, for as long as they hold it.
+-- Call rate: once per blow of yours, per person who saw it.
+--
 -- Data: st.away = { who, at, legAt } while getting away; st.foe = { who, at, farAt = when
 -- you were first seen backed off, gx / gy = where they last headed for you } after
 -- turning on you; on the record with the grudge: rec.gr[who].did = "away" | "fight",
@@ -141,6 +157,13 @@ Defend.WARN_MS = 5000   -- the warning lasts this long
 Defend.COOL_MIN = 24 * 60 -- game minutes before they start again
 Defend.KIND_STOP = 25   -- kindness under this: they do not stop when you go down
 Defend.testHostile = nil -- the Hostile test: true = this is a hostile one
+Defend.KIND = 0.4       -- (v0.2.67) stepping in: per point of kindness over 50
+Defend.NOT_MINE = 15    -- stepping in is this much harder than fighting back: it is not their fight
+Defend.SEEN_HARM = 0.5  -- leaving: per point of what they saw, as held against you ...
+Defend.SEEN_MOST = 15   -- ... this much at most
+Defend.SEEN_KILL = 20   -- leaving: it was a killing
+Defend.LEAVE_BAR = 10   -- leaving has to weigh more than this
+Defend.GUARD_MS = 10000 -- one who stepped in stands guard this long with no new blow
 
 Defend.testInputs = nil -- the Self-defence test's stand-in numbers (a table of fields)
 
@@ -155,6 +178,7 @@ end
 function Defend.read(body, rec, st, player)
     local inp = {
         temper = Traits.personality(rec, "temper"), nerve = Traits.personality(rec, "nerve"),
+        kindness = Traits.personality(rec, "kindness"),
         armed = false, theirWd = 0, yourWd = 0, theirHp = Health.overall(rec), yourHp = 100,
         theirBody = (Skills.level(rec, "Strength") or 5) + (Skills.level(rec, "Fitness") or 5) / 2, yourBody = 7.5,
         anger = Grudge.level(rec, Grudge.key(player)), scared = Panic.scared(st),
@@ -317,6 +341,76 @@ function Defend.struck(body, rec, st, player, now)
         HN.log(Store.fullName(rec) .. " gets away from you: " .. why .. " (" .. HN.round(score) .. ")")
     end
     return did, why
+end
+
+-- (v0.2.67, stage G3) One who saw you strike a person, and holds a share of it: what
+-- do they do? body may be nil (a stand-in on paper): then only the choice is made.
+-- harm = what they hold for this blow; killed = it was a killing.
+-- Returns "stepped in", "came at you", "left", "clear" or nil (busy with something that
+-- comes first).
+function Defend.witness(body, rec, st, player, now, harm, killed)
+    if st.away ~= nil or st.foe ~= nil or st.fleeing or st.down ~= nil or st.asleep then return nil end
+    local who = Grudge.key(player)
+    local g = rec.gr ~= nil and rec.gr[who] or nil
+    -- already stood in once, and you struck again: they come at you
+    if st.warn ~= nil and st.warn.guard then
+        st.warn = nil
+        st.foe = { who = who, at = now, armed = true, guard = true }
+        if g ~= nil then g.did, g.why = "came at you", "you struck again after they stepped in" end
+        HN.log(Store.fullName(rec) .. " comes at you: you struck again after they stepped in")
+        return "came at you"
+    end
+    if st.warn ~= nil then return nil end -- (a hostile one already warning you)
+    local inp = Defend.read(body, rec, st, player)
+    local score, parts = Defend.weigh(inp)
+    parts[#parts + 1] = { v = (inp.kindness - 50) * Defend.KIND, fight = "a kind heart (" .. HN.round(inp.kindness) .. ")", away = "" }
+    local step = score + (inp.kindness - 50) * Defend.KIND - Defend.NOT_MINE
+    if inp.armed and Grey.over(rec, st, "defend.stepIn", step, Defend.GREY, now) then
+        local why = Defend.reason(parts, true)
+        if g ~= nil then g.did, g.why = "stepped in", why end
+        st.warn = { who = who, at = now, guard = true }
+        if body ~= nil then
+            HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+            local text = Store.fullName(rec) .. " steps in. Leave them alone."
+            if HaloTextHelper ~= nil then HN.tryOnce("defend.warnText", function() HaloTextHelper.addText(player, text) end) end
+        end
+        HN.log(Store.fullName(rec) .. " steps in: " .. why .. " (" .. HN.round(step) .. ")")
+        return "stepped in"
+    end
+    local seen = (harm or 0) * Defend.SEEN_HARM
+    if seen > Defend.SEEN_MOST then seen = Defend.SEEN_MOST end
+    local leave = (50 - inp.nerve) * Defend.NERVE + seen + (killed and Defend.SEEN_KILL or 0) + (inp.scared and -Defend.FEAR or 0) - Defend.LEAVE_BAR
+    if Grey.over(rec, st, "defend.leave", leave, Defend.GREY, now) then
+        local why = killed and "they saw a killing" or (inp.nerve < 50 and ("little nerve (" .. HN.round(inp.nerve) .. ")") or "what they saw")
+        if g ~= nil then g.did, g.why = "left", why end
+        st.away = { who = who, at = now, legAt = now }
+        if body ~= nil then Defend.startAway(body, rec, st, player:getX(), player:getY(), now, 1) end
+        HN.log(Store.fullName(rec) .. " leaves at once: " .. why .. " (" .. HN.round(leave) .. ")")
+        return "left"
+    end
+    if g ~= nil then
+        g.shy = true
+        if g.did == nil then g.did, g.why = "clear", "not their fight" end
+    end
+    HN.log(Store.fullName(rec) .. " will keep clear of you")
+    return "clear"
+end
+
+-- One who stepped in, standing guard. True when it used this look.
+local function guarding(body, rec, st, player, who, px, py, now)
+    local w = st.warn
+    local d2 = nil
+    if px ~= nil then d2 = HN.dist2(body:getX(), body:getY(), px, py) end
+    local gone = not st.seesPlayer or d2 == nil or d2 > Defend.HOSTILE_R * Defend.HOSTILE_R
+    if gone or now - w.at >= Defend.GUARD_MS then
+        st.warn = nil
+        local g = rec.gr ~= nil and rec.gr[who] or nil
+        if g ~= nil then g.shy = true end
+        HN.log(Store.fullName(rec) .. " stands easy: " .. (gone and "you left" or "you struck nobody else"))
+        return true
+    end
+    HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+    return true
 end
 
 -- Where you are as far as they know: where they see you now, else where they last did.
@@ -555,6 +649,7 @@ end
 -- job's, only for a hostile one who sees you, or one already warning you.
 function Defend.hostility(body, rec, st, player, who, px, py, now)
     local w = st.warn
+    if w ~= nil and w.guard then return guarding(body, rec, st, player, who, px, py, now) end -- (v0.2.67: one who stepped in)
     local d2 = nil
     if px ~= nil then d2 = HN.dist2(body:getX(), body:getY(), px, py) end
     if w ~= nil then
@@ -597,7 +692,13 @@ function Defend.describe(rec, st, who)
     if g == nil or g.did == nil then return nil end
     local now = ""
     if st ~= nil and st.away ~= nil then now = "; getting away from you now" elseif st ~= nil and st.foe ~= nil then now = "; turned on you now"
+    elseif st ~= nil and st.warn ~= nil and st.warn.guard then now = "; standing guard now"
     elseif g.shy then now = "; keeps clear of you" end
+    -- (v0.2.67) one who saw it
+    if g.did == "stepped in" then return "When they saw you strike someone they stepped in: " .. tostring(g.why) .. now end
+    if g.did == "came at you" then return "They stepped in, and came at you: " .. tostring(g.why) .. now end
+    if g.did == "left" then return "When they saw you strike someone they left at once: " .. tostring(g.why) .. now end
+    if g.did == "clear" then return "They saw you strike someone" .. now end
     if g.did == "fight" then return "When you struck them they turned on you: " .. tostring(g.why) .. now end
     return "When you struck them they got away from you: " .. tostring(g.why) .. now
 end

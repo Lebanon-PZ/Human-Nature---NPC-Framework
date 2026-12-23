@@ -753,7 +753,12 @@ function RT.struckBy(id, rec, body, wielder, w, dmg, part, fell, killed, words)
     for oid, _ in pairs(RT.bodies) do
         if oid ~= id then
             local orec, ost = Store.get(oid), RT.walkState(oid)
-            if orec ~= nil and ost ~= nil and ost.seesPlayer == true and not ost.asleep then tell(orec, "saw", seenHarm, seenWords) end
+            if orec ~= nil and ost ~= nil and ost.seesPlayer == true and not ost.asleep then
+                -- (v0.2.67, piece 14, stage G3) and, holding it against you, they act on it
+                if tell(orec, "saw", seenHarm, seenWords) then
+                    HN.tryOnce("defend.witness", Defend.witness, RT.bodies[oid], orec, ost, wielder, HN.now(), seenHarm, killed)
+                end
+            end
         end
     end
     local extra = RT.grudgeExtra
@@ -1731,7 +1736,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -7414,6 +7419,95 @@ function RT.getAwayTest(player)
     RT.say(player, "Get-away test: " .. name .. " is struck and should get away. Stand still; the answer comes in under " .. RT.GETAWAY_S .. " s")
     HN.log("GET-AWAY TEST: " .. name .. " is made weak and struck")
     RT.after(0.5, getawayStep)
+end
+
+-- (v0.2.67, combat-plan.md piece 14, stage G3) The one-press Witness test. The nearest
+-- survivor (who must see you) is treated as having just seen you strike someone, three
+-- times over, with their nature fixed by the test each time. Nobody is hurt.
+--  1. Timid: they must leave at once.
+--  2. Steady but unarmed and no kinder than most: they must only keep clear.
+--  3. Steady, kind and armed (handed a bat if need be): they must step in with a
+--     warning; and when "you strike again", come at you.
+-- Then it is all called off and put back. PASS, FAIL (which part) or NOT RUN.
+-- Call rate: on command only.
+function RT.witnessTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Witness test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Witness test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if st.down ~= nil or st.asleep or st.fleeing or st.swinging or st.away ~= nil or st.foe ~= nil or st.warn ~= nil then
+        RT.say(player, "Witness test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    if not st.seesPlayer then
+        RT.say(player, "Witness test NOT RUN: " .. name .. " does not see you. Stand in front of them, Invisible off")
+        return
+    end
+    if Fight.weapon(id, body) == nil then
+        HN.tryOnce("rt.witnessBat", function()
+            Carry.put(rec, Carry.read(instanceItem(RT.WEAPON_ITEM)))
+            Fight.arm(body, rec)
+        end)
+    end
+    local who, now = Grudge.key(player), HN.now()
+    local keep, keepTrust = rec.gr, Flee.trustPlayer[id]
+    local bad = {}
+    local function no(t) bad[#bad + 1] = t end
+    local function calm()
+        st.away, st.foe, st.warn = nil, nil, nil
+        rec.gr = { [who] = { h = 8, at = Grudge.now(), n = 1, k = "saw", what = "a test" } }
+        HN.tryOnce("rt.witnessStop", function()
+            Body.setPace(body, 0)
+            rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+            body:getPathFindBehavior2():cancel()
+            body:setVariable("bPathfind", false)
+        end)
+    end
+    more.witness = true -- (their lines sit exactly on the numbers while a test runs)
+    local r1, r2, r3, r4 = nil, nil, nil, nil
+    local ok, err = pcall(function()
+        calm()
+        Defend.testInputs = { temper = 50, nerve = 10, kindness = 50, armed = false, theirWd = 0, yourWd = 1, theirHp = 100, yourHp = 100, theirBody = 7.5, yourBody = 7.5, anger = 0, scared = false }
+        r1 = Defend.witness(body, rec, st, player, now, 30, false)
+        if r1 ~= "left" or st.away == nil then no("timid, they should have left at once (" .. tostring(r1) .. ")") end
+        calm()
+        Defend.testInputs = { temper = 50, nerve = 70, kindness = 50, armed = false, theirWd = 0, yourWd = 1, theirHp = 100, yourHp = 100, theirBody = 7.5, yourBody = 7.5, anger = 0, scared = false }
+        r2 = Defend.witness(body, rec, st, player, now, 8, false)
+        if r2 ~= "clear" or st.away ~= nil or st.warn ~= nil or rec.gr[who].shy ~= true then no("steady, unarmed and no kinder than most, they should only have kept clear (" .. tostring(r2) .. ")") end
+        calm()
+        Defend.testInputs = { temper = 50, nerve = 90, kindness = 90, armed = true, theirWd = 3, yourWd = 1, theirHp = 100, yourHp = 100, theirBody = 10, yourBody = 7.5, anger = 0, scared = false }
+        r3 = Defend.witness(body, rec, st, player, now, 8, false)
+        if r3 ~= "stepped in" or st.warn == nil or not st.warn.guard or st.foe ~= nil then no("steady, kind and armed, they should have stepped in with a warning (" .. tostring(r3) .. ")") end
+        if r3 == "stepped in" then
+            r4 = Defend.witness(body, rec, st, player, now, 8, false)
+            if r4 ~= "came at you" or st.foe == nil or st.warn ~= nil then no("you struck again after they stepped in, and they did not come at you (" .. tostring(r4) .. ")") end
+        end
+    end)
+    more.witness = nil
+    Defend.testInputs = nil
+    calm()
+    if Store.get(id) ~= nil then
+        rec.gr = keep
+        Flee.trustPlayer[id] = keepTrust
+    end
+    if not ok then no("the test itself failed (" .. tostring(err) .. ")") end
+    if #bad == 0 then
+        RT.say(player, "WITNESS TEST PASS: seeing you strike someone, " .. name .. " as a timid one left at once; as a steady unarmed one only kept clear; as a steady, kind, armed one" ..
+            " stepped in with a warning, and came at you when you struck again. Called off and put back; nobody was hurt")
+    else
+        RT.say(player, "WITNESS TEST FAIL: " .. table.concat(bad, "; "))
+    end
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.
