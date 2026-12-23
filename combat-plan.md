@@ -549,12 +549,23 @@ Joe: "i'm seeing a lot of black and white, and no grey, when it comes to checks.
 | Was that rest worth going back for | half a quiet one | 0.15 | `fight.rest` |
 | Shove it down first or use the weapon | the two chances equal | 8 in 100 | `fight.floor` |
 
+**v0.2.40, Dec 22: grey in the fighting itself** (Joe: "do the first 2 then we go to 3").
+
+| Choice | Before | Now |
+| --- | --- | --- |
+| A step back after a blow (`Fight.backOff`, `Fight.roomWanted`) | always, 2.5 tiles | the room they want (0.5 for one zombie; +0.5 for a second one after them; +0.25 a breath level; + pressure / 40) against a line of their own, 0.75 either way, a new moment each blow (`Grey.once`). At or under the line: they hold their feet. Over it by less than 0.25: a short step, 1.5 tiles. Else the full step |
+| Which side when straight back is shut | left, then right | the person's habit (`Grey.own`, "fight.backSide") |
+| Which of two in reach (`Fight.pick`) | the nearer, by however little | the one they hit last counts 0.25 tiles nearer; within their line of each other (0.35 tiles either way, per blow) the other may be taken |
+| The pause between blows (`Fight.rest`) | 350, 525 or 220 ms for everyone | x (1 + 0.15 a breath level). Nothing else: Joe's call, Dec 22, "no dont vary the blows only when exhausted shiould iy slow down". So no line of their own for it and no tiredness term |
+
+`Grey.once(rec, st, key, width, n)` is for a choice made once and acted on at once: the moment is the n-th such choice, not the time. `Grey.own` is the person's half alone. With every line on its number the old behaviour comes out exactly (the older test sections and the one-press tests rely on that), with one exception: a last-hit zombie up to a quarter of a tile further off is now preferred.
+
 **Still black and white (the helpers' lists, most visible first). Each is its own small build.**
 
 Fighting (`HN_Fight`):
-1. A step back after every single blow, always 2.5 tiles, always straight back, then left, then right.
-2. The same pause between blows for everyone (350, 525 or 220 ms), however winded.
-3. Always the strictly nearest zombie; nothing for the one just hit, one behind, a known runner.
+1. (done, v0.2.40) A step back after every single blow.
+2. (settled, v0.2.40) The pause between blows: the same for everyone by Joe's call; it only grows with being out of breath.
+3. (partly done, v0.2.40) Always the nearest zombie: the one just hit now counts; nothing yet for one behind them or a known runner.
 4. A swing starts at exactly the weapon's reach.
 5. Stomping only with nothing standing within exactly 2.5 tiles; their own floored one is forgotten at exactly 8 s.
 6. The stand-count ladder (health under 50, panic 3 or 4, breath 3, a bite under 60 minutes): each worth exactly one zombie, never adding up.

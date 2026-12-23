@@ -1,4 +1,4 @@
-# Human Nature (v0.2.39)
+# Human Nature (v0.2.40)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -72,7 +72,15 @@ Grey (v0.2.39): choices are no longer made on a fixed number. For each kind of c
 - whether a pace will get them away from a fast one, and whether to shove it down first or use the weapon.
 "Their lines right now" on the Fighting page lists where the nearest survivor's lines sit. While a one-press test runs, every line is held on its number, so the tests still answer against the numbers. Cost: two table reads per choice asked; a line is re-placed at most once per person per kind of choice per 40 s, and only for choices that are really being asked.
 
-Loaded line: `[HumanNature] loaded v0.2.39`.
+Grey in the fighting itself (v0.2.40):
+- **After a blow** they used to step back 2.5 tiles every single time. Now they weigh the room they want against a line of their own, afresh each blow. Against one zombie, calm and fresh, most still step back, some take a short step (1.5 tiles), and a bold person now and then holds their feet and hits again. With a second one coming, out of breath or under pressure, everybody still gives ground.
+- **Which side** they step to when straight back is shut is a habit of the person (it was always the left).
+- **Which zombie:** of two in reach it was always the nearer by however little. Now the one they hit last counts a quarter of a tile nearer (they finish what they started), and two within about a third of a tile of each other may go either way.
+- **The pause between blows** stays the same for everyone (0.35 or 0.53 s, 0.22 after a stomp), and now grows only as they get out of breath: 15 in 100 longer for each level. It is not varied by person or moment (Joe: "dont vary the blows; only when exhausted should it slow down").
+- "Their lines right now" also says what the survivor tends to do after a blow, as odds, and which side they step to.
+- Cost: per blow, up to three seeded rolls and two square roots; nothing between blows.
+
+Loaded line: `[HumanNature] loaded v0.2.40`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

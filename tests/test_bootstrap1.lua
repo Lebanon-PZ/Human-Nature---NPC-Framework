@@ -19502,6 +19502,197 @@ H.expect(ok83, "section 83 ran to the end (" .. tostring(err83) .. ")")
 end)()
 
 ---------------------------------------------------------------------------
+-- 83b. The pause between blows grows when they are out of breath (after v0.2.39, Joe:
+-- "dont vary the blows; only when exhausted should it slow down"): the fixed pause (350
+-- after a shove, a knife or a spear, 525 after the bigger swings, 220 after a stomp),
+-- 15 in 100 longer for each level out of breath. With their breath it is exactly the
+-- old numbers, for everybody: no line of their own, and being sleepy changes nothing.
+;(function()
+local function section83b()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(11870.5, 11870.5)
+    playerInvisible = true
+    SandboxVars.ZombieLore, SandboxVars.TimeSinceApo = nil, nil
+    HN = startSession()
+    local G, RT, F, Fl, C = HN.Grey, HN.RT, HN.Fight, HN.Flee, HN.Carry
+    C.look = function() return nil end
+    HN.Bump.fall = function() end
+    local function close(a, b, tol) return a ~= nil and math.abs(a - b) < (tol or 0.001) end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 11885, 11870, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    -- (their own fight check is called by hand; their flight and the zombies' bites are kept out of the way)
+    local realUpdate, realKnows, realReact, realBitten = Fl.update, Fl.knows, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    Fl.knows = function() return true end
+    F.roll = function() return 0.9 end -- (no knock-down, no critical hit, not the head)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 11885.5, 11870.5, { 0, 1 }
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    -- (how tired they are, set by hand, and how often it is asked)
+    local realNeed, tired, needAsks = HN.Needs.level, 0, 0
+    HN.Needs.level = function(r, kind) needAsks = needAsks + 1; if kind == "fatigue" then return tired end return 0 end
+    -- the swing that ended, as the fight keeps it
+    local SHOVE, KNIFE, SPEAR = {}, { w = { kind = "knife" } }, { w = { kind = "spear" } }
+    local ONE, TWO, HEAVY, STOMP = { w = { kind = "1handed" } }, { w = { kind = "2handed" } }, { w = { kind = "heavy" } }, { stomp = true }
+    local function pauses(r, s) return F.rest(r or rec, SHOVE, s or stt), F.rest(r or rec, TWO, s or stt), F.rest(r or rec, STOMP, s or stt) end
+
+    -- with their breath: exactly what it always was
+    H.expect(F.REST_MS == 350 and F.REST_BIG_MS == 525 and F.STOMP_REST_MS == 220 and F.REST_BREATH == 0.15,
+        "the numbers: 350, 525 and 220 ms, and 0.15 for each level out of breath")
+    H.expect(F.REST_GREY == nil and F.REST_TIRED == nil, "(nothing for who they are, nothing for being tired)")
+    H.expect(G.exact == true and (stt.breathLv or 0) == 0, "(this harness keeps every line exact; they have their breath)")
+    local a, b, c = pauses()
+    H.expect(a == 350 and b == 525 and c == 220, "with their breath: exactly 350 after a shove, 525 after a bat, 220 after a stomp")
+    H.expect(F.rest(rec, KNIFE, stt) == 350 and F.rest(rec, SPEAR, stt) == 350 and F.rest(rec, nil, stt) == 350
+        and F.rest(rec, ONE, stt) == 525 and F.rest(rec, HEAVY, stt) == 525, "a knife and a spear as a shove; one-handed and heavy as the bat")
+
+    -- no line of their own: the blurred lines are on, and the pause never asks for one
+    G.exact = false
+    local realLine = G.line
+    local lean, keys = 1, {}
+    G.line = function(r, s, key, width) keys[#keys + 1] = key return lean * width end
+    a, b, c = pauses()
+    H.expect(a == 350 and b == 525 and c == 220 and #keys == 0, "blurred lines on, every line a whole width up: still exactly 350, 525, 220, and no line was asked for")
+    lean = -1
+    a, b, c = pauses()
+    H.expect(a == 350 and b == 525 and c == 220 and #keys == 0, "every line a whole width down: the same")
+    G.line = realLine
+    local same = true
+    for i = 1, 60 do
+        local s = {}
+        local x, y, z = pauses({ id = "pause-" .. i }, s)
+        if x ~= 350 or y ~= 525 or z ~= 220 or s.grey ~= nil then same = false end
+    end
+    H.expect(same and stt.grey == nil, "60 people with the real lines: every one rests exactly 350, 525, 220, and nothing was rolled for any of them")
+    G.line = function(r, s, key, width) keys[#keys + 1] = key return 0 end
+
+    -- tiredness changes nothing
+    needAsks = 0
+    for lv = 1, 4 do
+        tired = lv
+        a, b, c = pauses()
+        if a ~= 350 or b ~= 525 or c ~= 220 then same = false end
+    end
+    H.expect(same and needAsks == 0, "drowsy to as tired as can be: still exactly 350, 525, 220 (the tiredness moodle is not even asked)")
+
+    -- out of breath: 15 in 100 longer a level, tired or not, whatever the lines say
+    local wantS, wantB, wantT = { 402.5, 455, 507.5, 560 }, { 603.75, 682.5, 761.25, 840 }, { 253, 286, 319, 352 }
+    for lv = 1, 4 do
+        stt.breathLv, tired = lv, 0
+        a, b, c = pauses()
+        H.expect(close(a, wantS[lv]) and close(b, wantB[lv]) and close(c, wantT[lv]),
+            "out of breath, level " .. lv .. ": " .. wantS[lv] .. " ms after a shove, " .. wantB[lv] .. " after a bat, " .. wantT[lv] .. " after a stomp")
+        H.expect(close(F.rest(rec, KNIFE, stt), wantS[lv]) and close(F.rest(rec, ONE, stt), wantB[lv]) and close(F.rest(rec, HEAVY, stt), wantB[lv]), "... and the other weapons the same way")
+        tired = 4
+        local a2, b2, c2 = pauses()
+        H.expect(a2 == a and b2 == b and c2 == c, "... and no longer for being tired as well")
+    end
+    H.expect(#keys == 0 and needAsks == 0, "(out of breath: still no line asked for, and the tiredness moodle not asked)")
+    -- asked without their state: the plain pause
+    H.expect(F.rest(rec, SHOVE) == 350 and F.rest(rec, TWO) == 525 and F.rest(rec, STOMP) == 220, "(asked with no state: the plain pause)")
+    stt.breathLv, tired = 0, 0
+
+    -- on the body: the pause a real blow leaves behind
+    local function fresh()
+        F.cancel(rec.id)
+        RT.walk[rec.id] = nil
+        stt = RT.walkState(rec.id)
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        sb.x, sb.y, sb.state, sb.fwd = 11885.5, 11870.5, nil, { 0, 1 }
+        sb.vars.HNShove, sb.vars.HNShoveHit, sb.vars.HNStomp, sb.vars.HNStompHit, sb.vars.HNSwing2H, sb.vars.HNSwingHit = false, false, false, false, false, false
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+    end
+    local function zombieAt(dy, down)
+        local z = createZombie(11885.5, 11870.5 + dy, 0)
+        local sz = st(z)
+        sz.fwd, sz.target = { 0, -1 }, body
+        if down then H.gameDown(sz, "down") end
+        Fl.scan()
+        return z, sz
+    end
+    -- (one blow from start to end: the move starts, its hit lands, the move ends. Returns the
+    -- pause left, and how many lines were asked for in the frame it ended.)
+    local function blow(onVar, hitVar)
+        if realReact(body, rec, stt, HN.now()) ~= true or sb.vars[onVar] ~= true or stt.swinging ~= true then return nil end
+        sb.vars[hitVar] = true; ticks(1)
+        keys = {}
+        sb.vars[onVar] = false; ticks(1)
+        if stt.swinging ~= nil or F.count ~= 0 or stt.fightRestAt == nil then return nil end
+        return stt.fightRestAt - HN.now(), #keys
+    end
+    local p, k
+    -- a shove
+    fresh()
+    local z1, s1 = zombieAt(1.0)
+    p, k = blow("HNShove", "HNShoveHit")
+    H.expect(p ~= nil and s1.hits ~= nil and close(p, 350, 0.5) and k == 0, "a shove lands and ends, with their breath: they rest 350 ms, as before (" .. tostring(p) .. ")")
+    H.expect(realReact(body, rec, stt, HN.now() + 349) == false and F.count == 0, "(and do nothing until it is over)")
+    fresh()
+    z1, s1 = zombieAt(1.0)
+    HN.Breath.set(rec, stt, 0.4)
+    tired = 4
+    p, k = blow("HNShove", "HNShoveHit")
+    H.expect(stt.breathLv == 2 and p ~= nil and close(p, 455, 0.5) and k == 0, "the same shove, winded (level 2) and very tired: 350 x 1.3 = 455 ms (" .. tostring(p) .. ")")
+    H.expect(realReact(body, rec, stt, HN.now() + 400) == false and F.count == 0, "400 ms on they are still getting their arms up (it was 350)")
+    H.expect(realReact(body, rec, stt, HN.now() + 456) == true and F.count == 1, "after 455 ms they shove again")
+    tired = 0
+    -- a stomp
+    fresh()
+    z1, s1 = zombieAt(0.8, true)
+    p, k = blow("HNStomp", "HNStompHit")
+    H.expect(p ~= nil and s1.hits ~= nil and close(p, 220, 0.5) and k == 0, "a stomp, with their breath: 220 ms, as before (" .. tostring(p) .. ")")
+    fresh()
+    z1, s1 = zombieAt(0.8, true)
+    HN.Breath.set(rec, stt, 0.6)
+    p, k = blow("HNStomp", "HNStompHit")
+    H.expect(stt.breathLv == 1 and p ~= nil and close(p, 253, 0.5) and k == 0, "a stomp, out of breath (level 1): 220 x 1.15 = 253 ms (" .. tostring(p) .. ")")
+    -- a bat
+    fresh()
+    C.put(rec, C.read(instanceItem(RT.WEAPON_ITEM)))
+    F.arm(body, rec)
+    z1, s1 = zombieAt(1.2)
+    p, k = blow("HNSwing2H", "HNSwingHit")
+    H.expect(p ~= nil and s1.hits ~= nil and close(p, 525, 0.5) and k == 0, "a bat swung, with their breath: 525 ms, as before (" .. tostring(p) .. ")")
+    fresh()
+    z1, s1 = zombieAt(1.2)
+    HN.Breath.set(rec, stt, 0.2)
+    tired = 4
+    p, k = blow("HNSwing2H", "HNSwingHit")
+    H.expect(stt.breathLv == 3 and p ~= nil and close(p, 761.25, 0.5) and k == 0, "a bat swung, badly winded (level 3) and very tired: 525 x 1.45 = 761 ms (" .. tostring(p) .. ")")
+    tired = 0
+    fresh()
+    z1, s1 = zombieAt(1.2)
+    HN.Breath.set(rec, stt, 0.05)
+    p, k = blow("HNSwing2H", "HNSwingHit")
+    H.expect(stt.breathLv == 4 and p ~= nil and close(p, 840, 0.5) and k == 0, "worn out (level 4): 525 x 1.6 = 840 ms (" .. tostring(p) .. ")")
+    -- a swing dropped mid-air (the body rebuilt): the same pause
+    fresh()
+    z1, s1 = zombieAt(1.2)
+    HN.Breath.set(rec, stt, 0.6)
+    H.expect(realReact(body, rec, stt, HN.now()) == true and stt.swinging == true, "(a swing in the air)")
+    F.cancel(rec.id)
+    H.expect(stt.swinging == nil and stt.breathLv == 1 and close(stt.fightRestAt - HN.now(), 603.75, 0.5), "a swing cut short leaves the same pause (out of breath, level 1: 604 ms)")
+    H.expect(not HN.disabled["fight.tick"] and not HN.disabled["fight.voice"] and not HN.disabled["fight.way"] and not HN.disabled["fight.walk"], "nothing failed along the way")
+    fresh()
+    G.line = realLine
+    G.exact = true
+    HN.Needs.level = realNeed
+    Fl.update, Fl.knows, F.react, F.bitten = realUpdate, realKnows, realReact, realBitten
+    HN.removeAll()
+end
+local ok83b, err83b = pcall(section83b)
+H.expect(ok83b, "section 83b ran to the end (" .. tostring(err83b) .. ")")
+end)()
+
+---------------------------------------------------------------------------
 -- 84. Grey (v0.2.39, Joe: "a lot of black and white, and no grey ... a situation should
 -- never be clear cut"): the line a choice turns on is blurred. Each person's own line
 -- sits somewhere inside the grey, half by who they are and half by the moment; then
@@ -19752,7 +19943,9 @@ local function section84()
     placePlayer(11941.5, 11920.5)
     H.clear()
     local off, all = RT.greyList(H.player)
-    H.expect(all == 9 and off >= 6 and H.logged(who .. "'s own lines right now") and H.count("^.*%[HumanNature%]   ") >= 9, "their lines, to the console: nine choices, nearly all off their number (" .. tostring(off) .. " of " .. tostring(all) .. ")")
+    H.expect(all == 10 and off >= 6 and H.logged(who .. "'s own lines right now") and H.count("^.*%[HumanNature%]   ") >= 10, "their lines, to the console: ten choices, nearly all off their number (" .. tostring(off) .. " of " .. tostring(all) .. ")")
+    H.expect(H.logged("after a blow at one zombie, calm and fresh: holds their feet about %d+%.?%d* times in 100, takes a short step %d+%.?%d*, a full step back the rest; steps to the %a+ first"),
+        "(v0.2.40) and what they do after a blow, as odds")
     H.expect(H.logged("leaves when a zombie comes within [5-8]%.?%d* tiles standing about, [3-6]%.?%d* walking %(the numbers: 7 and 5%)")
         and H.logged("making distance, turns to face them [7-9]%.?%d* tiles off %(8%)"), "each with the number in the code beside it")
     H.expect(G.testHook ~= nil and G.testHook() == false, "(no test running)")
@@ -19774,6 +19967,196 @@ local function section84()
 end
 local ok84, err84 = pcall(section84)
 H.expect(ok84, "section 84 ran to the end (" .. tostring(err84) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 85. Grey in the fighting itself (v0.2.40, combat-plan.md piece 13): after a blow they
+-- weigh the room they want against a line of their own (a full step back, a short one,
+-- or their feet held), which side they step to is the person's habit, and of two in
+-- reach it is not always the nearer.
+;(function()
+local function section85()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(11980.5, 11980.5)
+    playerInvisible = true
+    SandboxVars.ZombieLore, SandboxVars.TimeSinceApo = nil, nil
+    HN = startSession()
+    local G, RT, F, Fl, Ch = HN.Grey, HN.RT, HN.Fight, HN.Flee, HN.Chase
+    HN.Carry.look = function() return nil end
+    local function close(a, b) return a ~= nil and math.abs(a - b) < 0.001 end
+    local a = { id = "grey-a" }
+    local sa = {}
+    H.expect(G.once(a, sa, "test.once", 2, 1) == 0 and G.own(a, sa, "test.once") == 0 and sa.grey == nil, "exact: a choice made once sits on its number too, and so does a habit")
+    G.exact = false
+    -- one moment per choice
+    local o1, o2 = G.once(a, sa, "test.once", 2, 1), G.once(a, sa, "test.once", 2, 2)
+    local own = G.own(a, sa, "test.once")
+    H.expect(o1 ~= o2 and o1 >= -2 and o1 <= 2 and o2 >= -2 and o2 <= 2, "the first such choice and the second: two moments, both inside the grey")
+    H.expect(G.once(a, {}, "test.once", 2, 1) == o1, "the same person's first choice again: the same (it comes from who they are and which choice it is)")
+    H.expect(own >= -1 and own <= 1 and own == sa.grey["test.once"].own and G.own(a, {}, "test.once") == own, "their habit: the person's half alone, the same for life")
+    local sum, n = 0, 400
+    for i = 1, n do sum = sum + G.once(a, sa, "test.once", 2, i) end
+    H.expect(math.abs(sum / n - own * G.OWN * 2) < 0.15, "over 400 such choices it averages where this person leans")
+    local busy = true
+    local realHook = G.testHook
+    G.testHook = function() return busy end
+    H.expect(G.once(a, sa, "test.once", 2, 1) == 0 and G.own(a, sa, "test.once") == 0, "while a one-press test runs: on the number")
+    G.testHook = realHook
+
+    -- the room they want after a blow
+    local nobody = { id = "r1" }
+    H.expect(F.roomWanted(nobody, {}, 0) == 0.5 and F.roomWanted(nobody, {}, 1) == 1 and F.roomWanted(nobody, {}, 3) == 1, "one zombie, calm and fresh: a half; a second one after them: one (more than two changes nothing more)")
+    H.expect(close(F.roomWanted(nobody, { breathLv = 2 }, 0), 1) and close(F.roomWanted(nobody, { pr = 20 }, 0), 1) and close(F.roomWanted(nobody, { pr = 40, breathLv = 1 }, 1), 2.25),
+        "more with each level out of breath, more as pressure builds, and it all adds up")
+
+    -- a body with a bat and a zombie in front
+    local lean, ownLean, asked, askedN = {}, 0, {}, {}
+    local realOnce, realOwn = G.once, G.own
+    G.once = function(rec, st, key, width, k) asked[key] = width askedN[key] = k return (lean[key] or 0) * width end
+    G.own = function(rec, st, key) return ownLean end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 12000, 11980, 0
+    rec.born = 7
+    rec.pr = { t = 50, b = 50, s = 50 }
+    HN.Store.add(rec)
+    local realUpdate, realKnows, realReact, realBitten = Fl.update, Fl.knows, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    Fl.knows = function() return true end
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, who = st(body), HN.Store.fullName(rec)
+    local stt = RT.walkState(rec.id)
+    HN.Carry.put(rec, HN.Carry.read(instanceItem(RT.WEAPON_ITEM)))
+    F.arm(body, rec)
+    local h = F.weapon(rec.id, body)
+    H.expect(h ~= nil, "(a bat in hand)")
+    local realGo = HN.Walk.go
+    local went = nil
+    HN.Walk.go = function(b, r, s, x, y, z, vx, vy, why) went = { x = x, y = y, why = why } return true end
+    local function scene(...)
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        sb.x, sb.y, sb.fwd, sb.state = 12000.5, 11980.5, { 0, 1 }, nil
+        local made = {}
+        for i = 1, select("#", ...) do
+            local z = createZombie(12000.5, 11980.5 + select(i, ...), 0)
+            st(z).target, st(z).fwd = body, { 0, -1 }
+            Ch.seat(z, rec, HN.now(), sb.x, sb.y, 0)
+            made[i] = z
+        end
+        Fl.scan()
+        return made[1], made[2]
+    end
+    local blow = 0
+    local function back(z, others)
+        blow = blow + 1
+        F.cancel(rec.id)
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        stt.backing, stt.finishing, stt.swinging, stt.backTried, stt.walled = nil, nil, nil, nil, nil
+        stt.fightRestAt = HN.now() + 1000 + blow
+        went = nil
+        H.clear()
+        local d2 = (st(z).y - sb.y) ^ 2
+        return F.backOff(body, rec, stt, z, d2, HN.now(), h, others)
+    end
+    local z1 = scene(1)
+    local steps0 = stt.backSteps or 0
+    lean = {}
+    H.expect(back(z1, 0) == true and went ~= nil and went.why == "backstep" and close(went.x, 12000.5) and close(went.y, 11978) and asked["fight.back"] == 0.75
+        and stt.backSteps == steps0 + 1 and stt.backShort == nil and H.logged(who .. " takes a step back from a zombie, weapon up"),
+        "one zombie, their line on its number: a full step back, 2.5 tiles, as it always was")
+    local n1 = askedN["fight.back"]
+    back(z1, 0)
+    H.expect(askedN["fight.back"] == n1 + 1, "each blow is its own moment")
+    lean = { ["fight.back"] = 1 }
+    H.expect(back(z1, 0) == false and went == nil and stt.backHeld == 1 and stt.backing == nil and H.logged(who .. " holds their feet for the next blow"),
+        "someone bold, on a bold moment: they hold their feet and hit again")
+    H.expect(back(z1, 0) == false and went == nil, "(asked once per blow: the same blow is not asked twice)" ) 
+    lean = { ["fight.back"] = 0.5 }
+    H.expect(back(z1, 0) == true and close(went.y, 11979) and stt.backShort == 1 and H.logged(who .. " takes a short step back from a zombie"), "wanting room only a little: a short step, 1.5 tiles")
+    lean = { ["fight.back"] = 1 }
+    H.expect(back(z1, 1) == true and close(went.y, 11978), "a second one after them: even the boldest gives ground, a full step")
+    stt.breathLv = 2
+    H.expect(back(z1, 0) == true and close(went.y, 11978), "badly out of breath: the same")
+    stt.breathLv = 0
+    stt.pr = 30
+    H.expect(back(z1, 0) == true and close(went.y, 11978), "pressure building: the same")
+    stt.pr = 0
+    -- which side first: a habit
+    lean = {}
+    solids[key(12000, 11979, 0)] = true
+    ownLean = 0
+    H.expect(back(z1, 0) == true and stt.backing.way == "left" and went.x > 12000.5, "straight back is shut: to the left first, as it always was")
+    ownLean = 0.4
+    H.expect(back(z1, 0) == true and stt.backing.way == "right" and went.x < 12000.5, "someone whose habit is the other side: to the right first")
+    ownLean = -0.4
+    H.expect(back(z1, 0) == true and stt.backing.way == "left", "(and the left-first kind)")
+    solids[key(12000, 11979, 0)] = nil
+    ownLean = 0
+
+    -- of two in reach, which one
+    local za, zb = {}, {}
+    local sp = {}
+    lean = {}
+    local t, t2 = F.pick(rec, sp, za, 1, zb, 1.44)
+    H.expect(t == za and t2 == 1 and asked["fight.pick"] == 0.35 and sp.pickN == 1, "two in reach, 1 and 1.2 tiles off, their line on its number: the nearer")
+    lean = { ["fight.pick"] = 1 }
+    t, t2 = F.pick(rec, sp, za, 1, zb, 1.44)
+    H.expect(t == zb and t2 == 1.44 and sp.pickN == 2, "a fifth of a tile apart is inside the grey: on another moment, the other one")
+    t = F.pick(rec, sp, za, 1, zb, 2.25)
+    H.expect(t == za, "half a tile apart is not: always the nearer")
+    lean = {}
+    sp.lastHit = zb
+    t = F.pick(rec, sp, za, 1, zb, 1.44)
+    H.expect(t == zb, "the one they hit last counts a quarter of a tile nearer: they finish what they started")
+    t = F.pick(rec, sp, za, 1, zb, 1.69)
+    H.expect(t == za, "(but not from 0.3 tiles further off)")
+    sp.lastHit = za
+    lean = { ["fight.pick"] = 1 }
+    t = F.pick(rec, sp, za, 1, zb, 1.44)
+    H.expect(t == za, "and the nearer one, if it is the one they hit last, is kept even on a wandering moment")
+
+    -- in the fight itself: who is counted, who is picked, who was hit last
+    local zn, zf = scene(1, 1.15)
+    stt.sz = nil
+    local realPick, realBack = F.pick, F.backOff
+    local got = nil
+    F.backOff = function(b, r, s, z, d2, now, hh, others) got = { z = z, others = others } return false end
+    F.cancel(rec.id)
+    stt.stand, stt.swinging, stt.fightRestAt = true, nil, HN.now() + 5000
+    realReact(body, rec, stt, HN.now())
+    H.expect(got ~= nil and got.z == zn and got.others == 1, "between blows with two after them: the step back is asked about the nearest, and told there is one more")
+    F.backOff = realBack
+    local picked = nil
+    F.pick = function(r, s, x, x2, y, y2) picked = { x, y } return y, y2 end
+    stt.fightRestAt = nil
+    sb.vars.HNSwing2H = nil
+    H.expect(realReact(body, rec, stt, HN.now()) == true and picked ~= nil and picked[1] == zn and picked[2] == zf and sb.vars.HNSwing2H == true,
+        "two in reach: the choice is asked, nearest first, and a swing starts")
+    sb.vars.HNSwingHit = true; ticks(1)
+    H.expect(st(zf).hits ~= nil and st(zn).hits == nil and (stt.lastHit == zf or st(zf).dead), "the blow lands on the one chosen, not the nearest; and that is the one they hit last")
+    sb.vars.HNSwing2H = false; ticks(1)
+    F.pick = realPick
+    local zs = scene(1)
+    picked = nil
+    F.pick = function(r, s, x, x2, y, y2) picked = true return x, x2 end
+    F.cancel(rec.id)
+    stt.fightRestAt, stt.swinging = nil, nil
+    realReact(body, rec, stt, HN.now())
+    H.expect(picked == nil, "one in reach: nothing to choose, nothing asked")
+    F.pick = realPick
+    F.cancel(rec.id)
+    G.once, G.own = realOnce, realOwn
+    HN.Walk.go = realGo
+    H.expect(not HN.disabled["fight.walk"] and not HN.disabled["fight.onBlow"], "nothing failed along the way")
+    Fl.update, Fl.knows, F.react, F.bitten = realUpdate, realKnows, realReact, realBitten
+    HN.removeAll()
+end
+local ok85, err85 = pcall(section85)
+H.expect(ok85, "section 85 ran to the end (" .. tostring(err85) .. ")")
 end)()
 
 H.done()

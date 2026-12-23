@@ -26,6 +26,12 @@
 --                                          line the situation is; over 0 was "yes")
 --   Grey.under(rec, st, key, x, width, now) -> is x short of it (under 0 was "no")
 --   Grey.close(x, width) -> was it a close call (x inside the grey)? For the console.
+--   Grey.once(rec, st, key, width, n) -> the same, for a choice made once and acted on
+--                                          at once (this blow, this step): the moment is
+--                                          the n-th such choice, not the time. One seeded
+--                                          roll (a short string) per call.
+--   Grey.own(rec, st, key) -> only the person's half, -1 to 1: a habit that never
+--                                          changes (which side they step to).
 --
 -- key names the kind of choice ("flee.leave", "fight.stand"). width is in the units of
 -- that comparison (tiles, zombies, points), a named number next to the line it blurs.
@@ -61,10 +67,8 @@ function Grey.width(rec, key, width)
     return width
 end
 
--- Where this person's line for this kind of choice sits now: -width to +width.
-function Grey.line(rec, st, key, width, now)
-    if Grey.exact or width == nil or width == 0 then return 0 end
-    if Grey.testHook ~= nil and Grey.testHook() == true then return 0 end
+-- What is kept per person and kind of choice (made the first time it is asked for).
+local function entry(rec, st, key)
     local g = st.grey
     if g == nil then
         g = {}
@@ -77,6 +81,30 @@ function Grey.line(rec, st, key, width, now)
               off = math.floor(Dice.for01(rec, key, "when") * Grey.PERIOD_MS), n = nil, u = 0 }
         g[key] = e
     end
+    return e
+end
+
+-- (v0.2.40) For a choice made once and acted on at once: where their line sits for the
+-- n-th such choice. Nothing to hold still, so each one is its own moment.
+function Grey.once(rec, st, key, width, n)
+    if Grey.exact or width == nil or width == 0 then return 0 end
+    if Grey.testHook ~= nil and Grey.testHook() == true then return 0 end
+    local e = entry(rec, st, key)
+    return (Grey.OWN * e.own + (1 - Grey.OWN) * (2 * Dice.for01(rec, key, "#" .. tostring(n)) - 1)) * Grey.width(rec, key, width)
+end
+
+-- (v0.2.40) Only the person's half: a habit, the same for life. -1 to 1.
+function Grey.own(rec, st, key)
+    if Grey.exact then return 0 end
+    if Grey.testHook ~= nil and Grey.testHook() == true then return 0 end
+    return entry(rec, st, key).own
+end
+
+-- Where this person's line for this kind of choice sits now: -width to +width.
+function Grey.line(rec, st, key, width, now)
+    if Grey.exact or width == nil or width == 0 then return 0 end
+    if Grey.testHook ~= nil and Grey.testHook() == true then return 0 end
+    local e = entry(rec, st, key)
     local n = math.floor((now + e.off) / Grey.PERIOD_MS)
     if n ~= e.n then
         e.n = n

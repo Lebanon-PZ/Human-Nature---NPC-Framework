@@ -4797,3 +4797,34 @@ return e.u * Grey.width(rec, key, width)
 **Tests still need exact numbers.** A test that says "they leave at 7 tiles" cannot pass if the line wanders. So one switch (`Grey.exact`) puts every line back on its number for the old tests, and the in-game test buttons do the same while they run.
 
 **Try it.** Press "Their lines right now" on the Fighting page for two different survivors and compare the two lists in the console. Wait a minute and press it again.
+
+## 185. A new argument that old callers can leave out (v0.2.40)
+
+**What we changed.** After a blow a survivor used to step back 2.5 tiles, every time. Now they weigh it: a full step, a short step, or they hold their feet and hit again.
+
+**The idea: `x = x or default`.** The function that finds the spot to step to needed to know how long the step is. But other code already calls it without that. In Lua a missing argument is simply `nil`, and one line fills it in:
+
+```lua
+function Fight.backSpot(body, st, zx, zy, now, skip, step, rightFirst)
+    step = step or Fight.BACK_STEP
+```
+
+Old callers send six things and get the usual 2.5. The new caller sends a seventh when it wants a short step. Nobody had to be rewritten.
+
+**Three answers from one number.** We work out how much room they want (more with a second zombie, when winded, under pressure) and take away their own line for this blow:
+
+```lua
+local over = Fight.roomWanted(rec, st, others) - Grey.once(rec, st, "fight.back", Fight.BACK_GREY, st.backAsk)
+if over <= 0 then return false end                                    -- holds their feet
+if over < Fight.BACK_SHORT then step = Fight.BACK_SHORT_STEP end      -- a short step
+```
+
+One subtraction, then two checks. A lot over the line: the full step. A little over: a short one. Not over: they stay.
+
+**Why `Grey.once` here and not `Grey.line`.** Last lesson's line sits still for 40 seconds so nobody dithers. A step back is different: it is decided once per blow and done. There is nothing to dither over, so each blow gets its own moment (`st.backAsk` counts them).
+
+**A habit is half a line.** Which side they step to uses only the person's half, which never changes. Some people are left-steppers for life.
+
+**How the helpers were used.** Two helpers each worked in their own copy of the project, on parts that do not touch mine, and I checked and brought in their changes. Work can only be split like that when the pieces do not overlap.
+
+**Try it.** Press "Their lines right now" and read the line that starts "after a blow at one zombie".

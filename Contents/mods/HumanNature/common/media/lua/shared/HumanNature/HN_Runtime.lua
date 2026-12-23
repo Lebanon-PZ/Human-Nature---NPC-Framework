@@ -5515,6 +5515,18 @@ function RT.greyList(player)
         r(Pressure.REST_WORTH * 100) .. ")", u, Pressure.REST_GREY)
     u = at("fight.floor", Fight.FLOOR_GREY)
     add("shoves a fast one down first if a shove's chance beats their weapon's by more than " .. r(u) .. " in 100 (0)", u, Fight.FLOOR_GREY)
+    -- (v0.2.40) after a blow: their habit, as odds (each blow is its own moment)
+    local own = Grey.own(rec, st, "fight.back")
+    local function odds(x) -- of 100 blows, how many find their line at x or over
+        local t = 2 * x / Fight.BACK_GREY - own
+        local p = (1 - t) / 2
+        if p < 0 then p = 0 elseif p > 1 then p = 1 end
+        return p
+    end
+    local hold, short = odds(Fight.BACK_ONE), odds(Fight.BACK_ONE - Fight.BACK_SHORT)
+    add("after a blow at one zombie, calm and fresh: holds their feet about " .. r(hold * 100) .. " times in 100, takes a short step " ..
+        r((short - hold) * 100) .. ", a full step back the rest; steps to the " ..
+        (Grey.own(rec, st, "fight.backSide") > 0 and "right" or "left") .. " first when straight back is shut", own, 1)
     HN.log(name .. "'s own lines right now (each sits still for about " .. HN.round(Grey.PERIOD_MS / 1000) .. " s of game time, then moves):")
     for i = 1, #lines do HN.log(lines[i]) end
     local text = name .. ": " .. off .. " of " .. #lines .. " lines sit off their number right now (the list is in the console)"

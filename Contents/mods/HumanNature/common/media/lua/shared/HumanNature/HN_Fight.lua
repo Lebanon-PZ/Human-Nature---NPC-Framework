@@ -249,13 +249,31 @@ function Fight.shove(body, rec, st, z)
     return true
 end
 
+-- (after v0.2.39, Joe, Dec 22: "dont vary the blows; only when exhausted should it slow
+-- down") The pause between blows was one fixed number however out of breath they
+-- were. Now it is longer for each level out of breath (0 to 4): worn out, 1.6 times
+-- the pause. Nothing else changes it: not who they are, not the moment, not being
+-- sleepy. Someone with their breath rests exactly what they always did, the same as
+-- everyone else. The swing itself is not slowed for being out of breath (see "Not yet"
+-- further down), so this is counted once.
+Fight.REST_BREATH = 0.15           -- the pause is this much longer for each level out of breath
+
 -- How long they rest after a swing (game ms): the game's own delay is 8 after a shove,
--- a knife or a spear and 12 after the bigger swings. The one hook for traits.
-function Fight.rest(rec, s)
-    if s ~= nil and s.stomp then return Fight.STOMP_REST_MS end
-    local kind = s ~= nil and s.w ~= nil and s.w.kind or nil
-    if kind == "1handed" or kind == "2handed" or kind == "heavy" then return Fight.REST_BIG_MS end
-    return Fight.REST_MS
+-- a knife or a spear, 12 after the bigger swings and 5 after a stomp; longer when out
+-- of breath (above). The one hook for traits.
+-- s = the swing that ended. st = their walk state; without it the plain pause is given.
+-- Call rate: once per blow, when it ends: one table read and one multiplication; no
+-- game calls.
+function Fight.rest(rec, s, st)
+    local ms = Fight.REST_MS
+    if s ~= nil and s.stomp then
+        ms = Fight.STOMP_REST_MS
+    else
+        local kind = s ~= nil and s.w ~= nil and s.w.kind or nil
+        if kind == "1handed" or kind == "2handed" or kind == "heavy" then ms = Fight.REST_BIG_MS end
+    end
+    if st == nil then return ms end
+    return ms * (1 + Fight.REST_BREATH * (st.breathLv or 0))
 end
 
 -- Is this zombie after this survivor? The game's own target, or our chase list.
@@ -296,6 +314,7 @@ function Fight.react(body, rec, st, now)
     end
     local clear2 = Fight.STOMP_CLEAR * Fight.STOMP_CLEAR
     local nearZ, nearD = nil, nil -- (v0.2.20) the nearest one on its feet that is after them
+    local nextZ, nextD, afterN = nil, nil, 0 -- (v0.2.40) the next nearest in reach; how many are after them
     for i = 1, n do
         if zz[i] == z and HN.dist2(x, y, zx[i], zy[i]) <= look2 then
             local zom = zo[i]
@@ -310,7 +329,15 @@ function Fight.react(body, rec, st, now)
                 else
                     if d2 <= clear2 then clear = false end
                     if (d2 <= reach2 or st.stand) and Fight.after(zom, body, rec.id) then
-                        if d2 <= reach2 and (bestD == nil or d2 < bestD) then best, bestD = zom, d2 end
+                        afterN = afterN + 1
+                        if d2 <= reach2 then
+                            if bestD == nil or d2 < bestD then
+                                nextZ, nextD = best, bestD
+                                best, bestD = zom, d2
+                            elseif nextD == nil or d2 < nextD then
+                                nextZ, nextD = zom, d2
+                            end
+                        end
                         if nearD == nil or d2 < nearD then nearZ, nearD = zom, d2 end
                     end
                 end
@@ -319,7 +346,7 @@ function Fight.react(body, rec, st, now)
     end
     if resting then
         -- between blows: a step back from the one that is coming, weapon up
-        if nearZ ~= nil then Fight.backOff(body, rec, st, nearZ, nearD, now, h) end
+        if nearZ ~= nil then Fight.backOff(body, rec, st, nearZ, nearD, now, h, afterN - 1) end
         return false
     end
     if best == nil then
@@ -338,6 +365,8 @@ function Fight.react(body, rec, st, now)
         return false
     end
     if not Fight.free(body, st, rec.id) then return false end
+    -- (v0.2.40) two in reach: not always the nearer one
+    if nextZ ~= nil then best, bestD = Fight.pick(rec, st, best, bestD, nextZ, nextD) end
     if body:CanSee(best) ~= true then return false end
     st.fightSeenAt = now -- (for the Shove test: when it was first in reach)
     -- (v0.2.10) the weapon, unless the zombie is nearer than its shortest reach: then a
@@ -355,6 +384,23 @@ function Fight.react(body, rec, st, now)
     return Fight.shove(body, rec, st, best) == true
 end
 
+-- (v0.2.40, grey) Which of two zombies in reach they go for. It was always the nearer by
+-- however little. Now the one they hit last counts as Fight.PICK_SAME tiles nearer (they
+-- finish what they started), and two that are within their own line of each other
+-- (Fight.PICK_GREY tiles either way, a new moment each blow) may go either way.
+-- a, b = the nearest and the next (a2, b2 their squared distances). The hook for traits.
+-- Call rate: once per blow, only with two or more in reach: two square roots and one
+-- seeded roll.
+Fight.PICK_GREY = 0.35
+Fight.PICK_SAME = 0.25
+function Fight.pick(rec, st, a, a2, b, b2)
+    local da, db = math.sqrt(a2), math.sqrt(b2)
+    if st.lastHit == a then da = da - Fight.PICK_SAME elseif st.lastHit == b then db = db - Fight.PICK_SAME end
+    st.pickN = (st.pickN or 0) + 1
+    if db - da < Grey.once(rec, st, "fight.pick", Fight.PICK_GREY, st.pickN) then return b, b2 end
+    return a, a2
+end
+
 -- (v0.2.24) For the Kite and Wall tests only: this zombie is hit but never knocked down.
 Fight.noKnock = nil
 
@@ -367,6 +413,8 @@ Fight.onBlow = nil
 Fight.shoveFirst = nil
 Fight.FLOOR_GREY = 8 -- (v0.2.39) "is a shove likelier to floor it than my weapon": chances in 100 either side
 local function blowTold(rec, st, z, last, now)
+    st.lastHit = nil -- (v0.2.40) the one they hit last, while it lives: see Fight.pick
+    if not last.dead then st.lastHit = z end
     if Fight.onBlow == nil then return end
     local lost = last.lost
     if last.dead then lost = last.before end
@@ -401,6 +449,7 @@ local function land(id, s, byClock)
     z:Hit(Fight.hands(), body, Fight.shoveDamage(rec), true, Fight.SHOVE_MOD)
     body:setCriticalHit(false)
     last.hit, last.knock, last.behind = true, knock, behind
+    st.lastHit = z -- (v0.2.40)
     if knock then
         HN.news(rec, st, "floored") -- (v0.2.14: pressure)
         st.floored = { z = z, at = s.hitAt } -- (v0.2.17: theirs to finish)
@@ -415,7 +464,7 @@ end
 local function finish(id, s)
     swings[id] = nil
     Fight.count = Fight.count - 1
-    s.st.fightRestAt = HN.now() + Fight.rest(s.rec, s)
+    s.st.fightRestAt = HN.now() + Fight.rest(s.rec, s, s.st)
     s.st.swinging = nil
     -- a walk they were given mid-shove (a flight, an order): now
     local o = s.order
@@ -1107,7 +1156,10 @@ end
 
 -- Where to step back to, away from (zx, zy). Returns the spot (x, y) and which way
 -- ("back", "left", "right"), or nil when every way is shut. The one hook for traits.
-function Fight.backSpot(body, st, zx, zy, now, skip)
+-- (v0.2.40) step = how far (nil: Fight.BACK_STEP); rightFirst = try back-right before
+-- back-left (a person's own habit).
+function Fight.backSpot(body, st, zx, zy, now, skip, step, rightFirst)
+    step = step or Fight.BACK_STEP
     local here = body:getCurrentSquare()
     if here == nil then return nil end
     local x, y, z = body:getX(), body:getY(), here:getZ()
@@ -1118,6 +1170,7 @@ function Fight.backSpot(body, st, zx, zy, now, skip)
     local cell = getCell()
     local k = 0.70710678
     local ways = { { dx, dy, "back" }, { (dx - dy) * k, (dx + dy) * k, "left" }, { (dx + dy) * k, (dy - dx) * k, "right" } }
+    if rightFirst then ways[2], ways[3] = ways[3], ways[2] end
     for w = 1, 3 do
         local ux, uy = ways[w][1], ways[w][2]
         local x1, y1 = math.floor(x + ux), math.floor(y + uy)
@@ -1140,9 +1193,10 @@ function Fight.backSpot(body, st, zx, zy, now, skip)
                 -- is a third one and it is shut off, stop at the second: in Joe's Wall test
                 -- the spot lay inside a house, and the step back became a walk in by the
                 -- window.
-                local x3, y3 = math.floor(x + ux * Fight.BACK_STEP), math.floor(y + uy * Fight.BACK_STEP)
-                local r = Fight.BACK_STEP
+                local x3, y3 = math.floor(x + ux * step), math.floor(y + uy * step)
+                local r = step
                 if (x3 ~= x2 or y3 ~= y2) and stepOk(cell, s2, x3, y3, z) == nil then r = 2 end
+                if r > step then r = step end -- (a short step stays short)
                 return x + ux * r, y + uy * r, ways[w][3]
             end
         end
@@ -1150,16 +1204,48 @@ function Fight.backSpot(body, st, zx, zy, now, skip)
     return nil
 end
 
+-- (v0.2.40, grey) How much room they want after a blow: Fight.BACK_ONE for one zombie
+-- alone, more with a second one after them, with each level out of breath, and as
+-- pressure builds (all of it at an ordinary person's first line). The hook for traits.
+Fight.BACK_ONE = 0.5
+Fight.BACK_MORE = 0.5
+Fight.BACK_BREATH = 0.25
+Fight.BACK_PR = 40
+Fight.BACK_GREY = 0.75   -- their own line for it, a new moment each blow
+Fight.BACK_SHORT = 0.25  -- wanting it by less than this over their line: a short step
+Fight.BACK_SHORT_STEP = 1.5
+function Fight.roomWanted(rec, st, others)
+    local w = Fight.BACK_ONE + Fight.BACK_BREATH * (st.breathLv or 0) + (st.pr or 0) / Fight.BACK_PR
+    if (others or 0) > 0 then w = w + Fight.BACK_MORE end
+    return w
+end
+
 -- Between blows: step back from this zombie if it is close. From Fight.react.
-function Fight.backOff(body, rec, st, z, d2, now, h)
+-- (v0.2.40) It was a step back of 2.5 tiles after every single blow, always trying the
+-- left before the right. Now it is weighed, once per blow: the room they want against a
+-- line of their own. One zombie, calm and fresh: most step back as before, some take a
+-- short step, and a bold person now and then holds their feet and hits again. Pressed,
+-- winded or with a second one coming, everybody still gives ground. Which side they
+-- step to first is a habit of the person. others = how many more are after them.
+-- Call rate: once per blow (st.backTried): two seeded rolls, no game calls of its own.
+function Fight.backOff(body, rec, st, z, d2, now, h, others)
     if h == nil or st.backing ~= nil or st.finishing or rec.goalX ~= nil then return false end
     if st.backTried == st.fightRestAt then return false end -- one look behind per blow
     local reach = Fight.reach(rec, h) + Fight.BACK_GAP
     if d2 > reach * reach then return false end
     if not Fight.free(body, st, rec.id) then return false end
     st.backTried = st.fightRestAt
+    st.backAsk = (st.backAsk or 0) + 1
+    local over = Fight.roomWanted(rec, st, others) - Grey.once(rec, st, "fight.back", Fight.BACK_GREY, st.backAsk)
+    if over <= 0 then
+        st.backHeld = (st.backHeld or 0) + 1
+        HN.dlog(Store.fullName(rec) .. " holds their feet for the next blow")
+        return false
+    end
+    local step = nil
+    if over < Fight.BACK_SHORT then step = Fight.BACK_SHORT_STEP end
     local zx, zy = z:getX(), z:getY()
-    local bx, by, way = Fight.backSpot(body, st, zx, zy, now, z)
+    local bx, by, way = Fight.backSpot(body, st, zx, zy, now, z, step, Grey.own(rec, st, "fight.backSide") > 0)
     if bx == nil then
         if not st.walled then
             st.walled = true
@@ -1172,11 +1258,12 @@ function Fight.backOff(body, rec, st, z, d2, now, h)
     st.backing = { z = z, way = way, at = now }
     st.backSteps = (st.backSteps or 0) + 1
     if way ~= "back" then st.backSide = (st.backSide or 0) + 1 end
+    if step ~= nil then st.backShort = (st.backShort or 0) + 1 end
     Fight.pose(body, rec, st)
     body:faceLocationF(zx, zy)
     Walk.go(body, rec, st, bx, by, math.floor(body:getZ()), nil, nil, "backstep")
     body:faceLocationF(zx, zy)
-    HN.dlog(Store.fullName(rec) .. " steps " .. (way == "back" and "back" or ("back and to the " .. way)) .. " from a zombie, weapon up")
+    HN.dlog(Store.fullName(rec) .. " takes " .. (step ~= nil and "a short step " or "a step ") .. (way == "back" and "back" or ("back and to the " .. way)) .. " from a zombie, weapon up")
     return true
 end
 
