@@ -5342,3 +5342,35 @@ Each thing being weighed is one more `+ (yours - theirs) * weight`. The weight s
 **Weights as names, not bare numbers.** `Bump.PUSH_FIT_STEP = 0.05` sits at the top with a comment. To make Fitness count as much as Strength, change that one number.
 
 **Try it.** Set `Bump.PUSH_FIT_STEP = 0.1` and push someone with the same Strength as you but less Fitness. The console line shows the new odds.
+
+## 203. A choice as a sum with reasons (v0.2.59)
+
+**What we built.** A survivor you strike now decides: get away from you, or turn on you. And they can say why.
+
+**The idea: every reason is a number, and the numbers are added.** Things that push towards fighting are positive, things that push towards running are negative:
+
+```lua
+add((inp.temper - 50) * Defend.TEMPER, "a hot temper (...)", "a mild temper (...)")
+add((inp.nerve - 50) * Defend.NERVE, "steady nerve (...)", "little nerve (...)")
+...
+local score = 0
+for i = 1, #parts do score = score + parts[i].v end
+```
+
+Above the line they fight; below it they go. Nothing is a hard rule: a timid person with a far better weapon may still fight, and a hot-head who is badly hurt may still run.
+
+**Keeping the words with the numbers.** Each part is stored with its value and two phrases, one for each direction. To explain the choice we pick the two parts that pulled hardest the way it went:
+
+```lua
+if a == nil or v > a.v then b = a; a = { v = v, w = words } ...
+```
+
+That is "keep the biggest two while walking a list once". It is why the console can say "gets away from you: empty hands, hurt worse than you" without a separate table of excuses.
+
+**Reading everything in one place.** `Defend.read` gathers every input into one plain table. The test swaps a few of those numbers ("make them weak", "make them strong") and the real sum runs unchanged. A test that replaces the inputs tests the real thing; a test that replaces the sum tests nothing.
+
+**The blurred line.** The line is not exactly 0 for everyone: each person's sits a little either side (lesson on HN_Grey). Two people in the same spot need not choose alike, and inside the blur the console adds "a close call".
+
+**What went wrong.** In my test rig the "find a free spot" search never found one, because the rig's dice always rolled the highest number, which lands on a corner the search rejects. Real dice would be fine, but it showed there was no second try, so the search now widens once before giving up.
+
+**Try it.** Press "Self-defence test" on the People page, then read the two reasons in the answer. Then hit a survivor yourself and press "Show them".

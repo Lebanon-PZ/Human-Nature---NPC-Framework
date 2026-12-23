@@ -114,6 +114,7 @@ local Pressure = require "HumanNature/HN_Pressure" -- (v0.2.14: how badly a figh
 local SizeUp = require "HumanNature/HN_SizeUp" -- (v0.2.35: what they make of one zombie)
 local Grey = require "HumanNature/HN_Grey" -- (v0.2.39: blurred lines)
 local Grudge = require "HumanNature/HN_Grudge" -- (v0.2.54: who hurt them)
+local Defend = require "HumanNature/HN_Defend" -- (v0.2.59: get away, or fight back)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
 -- since v0.1.70, breath. Both plain math on the pace that check already found.
@@ -359,6 +360,7 @@ function RT.buildBodyTimed(rec, isNew)
     local st = RT.walkState(rec.id)
     Sense.reset(st) -- a new body has not seen anyone yet
     Flee.reset(st)  -- and knows of no zombies
+    Defend.reset(st) -- (v0.2.59) and is not running from, or turned on, anyone
     Pressure.reset(st) -- (v0.2.14) and is in no fight
     Sound.reset(st) -- and has made no noise
     HN.tryOnce("paper.arrive", Paper.arrive, rec) -- (v0.1.107) awake, and back from a search on paper
@@ -492,6 +494,9 @@ local function jobFlee(id, now)
     -- (v0.2.3) a zombie on them is shoved off before they turn to run (see HN_Fight.lua)
     HN.tryOnce("fight.first", Fight.react, body, rec, st, now)
     Flee.update(body, rec, st, now)
+    -- (v0.2.59) getting away from you, or keeping clear of you (returns at once for
+    -- anyone who holds nothing against anybody: see HN_Defend.lua)
+    HN.tryOnce("defend.update", Defend.update, body, rec, st, now)
     -- (v0.2.14) how badly the fight is going for them: six compares for anyone who has
     -- seen no zombie in the last 20 s (see HN_Pressure.lua). It decides at the next look
     -- whether they stand, make distance or leave (v0.2.26).
@@ -727,17 +732,22 @@ function RT.struckBy(id, rec, body, wielder, w, dmg, part, fell, killed)
     local what = "a blow their clothes stopped"
     if w ~= nil then what = tostring(Health.WOUND_WORDS[w]) .. " on the " .. tostring(part) end
     local harm = Grudge.harm(w, dmg, fell)
-    local function tell(r, k, amount, words)
+    local function tell(r, k, amount, words) -- (true when it is held against you, false when let go)
         if near and Grudge.accident(r, who, now) then
             HN.log(Store.fullName(r) .. " lets it go: a zombie was right there")
-            return
+            return false
         end
         local v = Grudge.add(r, who, amount, now, { k = k, what = words })
         if r.id ~= nil then Flee.trustPlayer[r.id] = nil end -- (whatever trust the tests gave you)
         HN.log(Store.fullName(r) .. (k == "saw" and " saw it and" or "") .. " holds it against you: " .. Grudge.word(v) .. " (" .. HN.round(v) .. ")" ..
             (near and "; a zombie was right there, but that was said too lately to be believed again" or ""))
+        return true
     end
-    if not killed then tell(rec, "struck", harm, what) end
+    if not killed and tell(rec, "struck", harm, what) then
+        -- (v0.2.59, stage H4) held against you: they get away from you, or turn on you
+        local st = RT.walkState(id)
+        if st ~= nil then HN.tryOnce("defend.struck", Defend.struck, body, rec, st, wielder, HN.now()) end
+    end
     local seenHarm, seenWords = harm * Grudge.WITNESS, victim .. ", " .. what
     if killed then seenHarm, seenWords = Grudge.KILL, "killing " .. victim end
     for oid, _ in pairs(RT.bodies) do
@@ -1703,7 +1713,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -4783,6 +4793,8 @@ function RT.skillRows(player)
     if held ~= nil then
         for i = 1, #held do about[#about + 1] = held[i] end
     end
+    local did = HN.tryOnce("defend.describe", Defend.describe, rec, RT.walkState(id), Grudge.key(player))
+    if did ~= nil then about[#about + 1] = did end
     return Store.fullName(rec), Skills.rows(rec), about
 end
 
@@ -4808,6 +4820,8 @@ function RT.skillsList(player)
     if held ~= nil then
         for i = 1, #held do about[#about + 1] = held[i] end
     end
+    local did = HN.tryOnce("defend.describe", Defend.describe, rec, RT.walkState(rec.id), Grudge.key(player))
+    if did ~= nil then about[#about + 1] = did end
     HN.log(Store.fullName(rec) .. ":")
     for i = 1, #about do HN.log("  " .. about[i]) end
     HN.log("skills of " .. Store.fullName(rec) .. " (" .. #rows .. "):")
@@ -6259,6 +6273,17 @@ RT.STRUCK_DRY = 30
 
 local function struckEnd(c, text)
     more.struck = nil
+    -- (v0.2.59) what they thought of you before the test is put back, and they do not
+    -- act on the test's blows
+    local rec, st, body = Store.get(c.id), RT.walkState(c.id), RT.bodies[c.id]
+    if rec ~= nil then
+        rec.gr = c.keep
+        Flee.trustPlayer[c.id] = c.keepTrust
+    end
+    if st ~= nil then
+        if st.away ~= nil and body ~= nil then HN.tryOnce("rt.struckStop", Body.setPace, body, 0) end
+        st.away, st.foe = nil, nil
+    end
     RT.say(c.player, text)
 end
 
@@ -6324,7 +6349,7 @@ function RT.struckTest(player)
         RT.say(player, "Struck test NOT RUN: no weapon could be made for the test")
         return
     end
-    local c = { id = id, name = name, player = player, blows = 0, weapon = tostring(item:getDisplayName()) }
+    local c = { id = id, name = name, player = player, blows = 0, weapon = tostring(item:getDisplayName()), keep = rec.gr, keepTrust = Flee.trustPlayer[id] }
     local ok, err = pcall(function() c.health = body:getHealth() end)
     if not ok then
         RT.say(player, "Struck test NOT RUN: the body could not be read (" .. tostring(err) .. ")")
@@ -6461,6 +6486,12 @@ function RT.grudgeTest(player)
     if Store.get(id) ~= nil then
         rec.gr = keep
         Flee.trustPlayer[id] = keepTrust
+        -- (v0.2.59) and they do not act on the test's blows
+        local st2 = RT.walkState(id)
+        if st2 ~= nil then
+            if st2.away ~= nil then HN.tryOnce("rt.grudgeStop", Body.setPace, body, 0) end
+            st2.away, st2.foe = nil, nil
+        end
     end
     if not ok then no("the test itself failed (" .. tostring(e3) .. ")") end
     if err ~= nil then no("the game's hit threw (" .. err .. ")") end
@@ -6473,6 +6504,140 @@ function RT.grudgeTest(player)
     else
         RT.say(player, "GRUDGE TEST FAIL: " .. table.concat(bad, "; "))
     end
+end
+
+-- (v0.2.59, combat-plan.md piece 7, stage H4) The one-press Self-defence test. The
+-- nearest survivor is struck twice the way your own swing strikes them; the test says
+-- what kind of person they are for each blow, so both answers are seen.
+--  1. Made weak (timid, empty hands, badly hurt, the weaker): struck, they must choose
+--     to get away, with a reason, and be further from you RT.DEFEND_S seconds later.
+--  2. Made strong (hot-tempered, steady, well armed, healthy, the stronger): struck,
+--     they must turn on you, with a reason, and not run.
+-- What they thought of you before the test is put back, and they stop. They are really
+-- hurt by two blows. PASS, FAIL (which part) or NOT RUN. Call rate: on command only;
+-- one look after RT.DEFEND_S s.
+RT.DEFEND_S = 4
+RT.DEFEND_WEAK = { temper = 10, nerve = 10, armed = false, theirWd = 0, theirHp = 30, theirBody = 2, scared = false, anger = 0 }
+RT.DEFEND_STRONG = { temper = 90, nerve = 90, armed = true, theirWd = 3, theirHp = 100, theirBody = 14, scared = false, anger = 0 }
+
+local function defendEnd(c, text)
+    more.defend = nil
+    Defend.testInputs = nil
+    RT.zombieRightThere = c.realNear
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if rec ~= nil then
+        rec.gr = c.keep
+        Flee.trustPlayer[c.id] = c.keepTrust
+    end
+    if st ~= nil then
+        st.away, st.foe = nil, nil
+        if body ~= nil then
+            HN.tryOnce("rt.defendStop", function()
+                Body.setPace(body, 0)
+                rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+                body:getPathFindBehavior2():cancel()
+                body:setVariable("bPathfind", false)
+            end)
+        end
+    end
+    RT.say(c.player, text)
+end
+
+local function defendBlow(c, body)
+    RT.noTrace = true
+    local ok, err = pcall(function()
+        c.player:setCriticalHit(false)
+        body:Hit(c.item, c.player, 1, false, 1)
+    end)
+    RT.noTrace = nil
+    if not ok and c.err == nil then c.err = tostring(err) end
+end
+
+local function defendStep()
+    local c = more.defend
+    if c == nil then return end
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body == nil or rec == nil or st == nil then
+        defendEnd(c, "SELF-DEFENCE TEST NOT PROVEN: " .. c.name .. " died of it or went away. Try on someone healthy")
+        return
+    end
+    local who = Grudge.key(c.player)
+    local bad = {}
+    local function no(t) bad[#bad + 1] = t end
+    -- 1. were they getting away, and are they further off?
+    local d1 = math.sqrt(HN.dist2(body:getX(), body:getY(), c.player:getX(), c.player:getY()))
+    if c.did1 ~= "away" then no("made weak, they chose to " .. tostring(c.did1) .. " (" .. tostring(c.why1) .. ")") end
+    if st.down == nil and d1 < c.d0 + 1 then no("made weak, they did not get further from you (" .. HN.round(c.d0 * 10) / 10 .. " tiles, then " .. HN.round(d1 * 10) / 10 .. ")") end
+    -- 2. made strong, struck again
+    st.away, st.foe = nil, nil
+    rec.gr = nil
+    Defend.testInputs = RT.DEFEND_STRONG
+    st.shoulder = nil
+    defendBlow(c, body)
+    local did2, why2 = nil, nil
+    if Store.get(c.id) ~= nil and rec.gr ~= nil and rec.gr[who] ~= nil then did2, why2 = rec.gr[who].did, rec.gr[who].why end
+    if Store.get(c.id) == nil then
+        defendEnd(c, "SELF-DEFENCE TEST NOT PROVEN: " .. c.name .. " died of it. Try on someone healthy")
+        return
+    end
+    if did2 ~= "fight" then no("made strong, they chose to " .. tostring(did2) .. " (" .. tostring(why2) .. ")") end
+    if did2 == "fight" and (st.foe == nil or st.away ~= nil) then no("made strong, they chose to fight but are not turned on you") end
+    if c.err ~= nil then no("the game's hit threw (" .. c.err .. ")") end
+    if #bad == 0 then
+        defendEnd(c, "SELF-DEFENCE TEST PASS: made weak, " .. c.name .. " got away from you (" .. tostring(c.why1) .. "; " .. HN.round(c.d0 * 10) / 10 .. " tiles, then " ..
+            HN.round(d1 * 10) / 10 .. "); made strong, they turned on you (" .. tostring(why2) .. "). What they thought of you before is put back. They are really hurt")
+    else
+        defendEnd(c, "SELF-DEFENCE TEST FAIL: " .. table.concat(bad, "; "))
+    end
+end
+
+function RT.defendTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Self-defence test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Self-defence test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if st.down ~= nil or st.asleep or st.fleeing then
+        RT.say(player, "Self-defence test NOT RUN: " .. name .. " is down, asleep or running from zombies. Wait until they stand")
+        return
+    end
+    local item = nil
+    pcall(function()
+        local h = player:getPrimaryHandItem()
+        if h ~= nil and instanceof(h, "HandWeapon") and not h:isRanged() and h:getType() ~= "BareHands" then item = h end
+    end)
+    if item == nil then item = HN.tryOnce("rt.defendBat", instanceItem, RT.WEAPON_ITEM) end
+    if item == nil then
+        RT.say(player, "Self-defence test NOT RUN: no weapon could be made for the test")
+        return
+    end
+    local who = Grudge.key(player)
+    local c = { id = id, name = name, player = player, item = item, keep = rec.gr, keepTrust = Flee.trustPlayer[id], realNear = RT.zombieRightThere,
+        d0 = math.sqrt(HN.dist2(body:getX(), body:getY(), player:getX(), player:getY())) }
+    more.defend = c
+    rec.gr = nil
+    RT.zombieRightThere = function() return false end
+    Defend.testInputs = RT.DEFEND_WEAK
+    st.shoulder = nil
+    defendBlow(c, body)
+    if Store.get(id) == nil then
+        defendEnd(c, "SELF-DEFENCE TEST NOT PROVEN: " .. name .. " died of it. Try on someone healthy")
+        return
+    end
+    if rec.gr ~= nil and rec.gr[who] ~= nil then c.did1, c.why1 = rec.gr[who].did, rec.gr[who].why end
+    RT.say(player, "Self-defence test: " .. name .. " is struck as someone weak; the answer comes in " .. RT.DEFEND_S .. " s")
+    HN.log("SELF-DEFENCE TEST: " .. name .. " is struck as someone weak, then as someone strong")
+    RT.after(RT.DEFEND_S, defendStep)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.

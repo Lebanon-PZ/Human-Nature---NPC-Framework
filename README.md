@@ -1,4 +1,4 @@
-# Human Nature (v0.2.58)
+# Human Nature (v0.2.59)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -125,7 +125,9 @@ v0.2.57: how far a push or a heavy blow carries a survivor now follows how hard 
 
 v0.2.58: Fitness counts in a push as well as Strength, at half the weight.
 
-Loaded line: `[HumanNature] loaded v0.2.58`.
+Get away, or fight back (v0.2.59): a survivor you strike weighs it (their temper and nerve, their weapon against yours, their health and build against yours, how angry they already are, whether they are frightened) and either gets away from you or turns on you. One who gets away runs until about 14 tiles off or out of your sight, and keeps 7 tiles clear of you afterwards for as long as they hold it against you. One who turns on you faces you; the fight itself is the next step. "Show them" says what they did and why. Test: "Self-defence test" on the People page.
+
+Loaded line: `[HumanNature] loaded v0.2.59`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

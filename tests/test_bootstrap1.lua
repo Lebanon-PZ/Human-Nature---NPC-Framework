@@ -927,6 +927,7 @@ local function startSession()
     package.loaded["HumanNature/HN_SizeUp"] = nil -- (v0.2.35: sizing a zombie up)
     package.loaded["HumanNature/HN_Grey"] = nil -- (v0.2.39: blurred lines)
     package.loaded["HumanNature/HN_Grudge"] = nil -- (v0.2.54: who hurt them)
+    package.loaded["HumanNature/HN_Defend"] = nil -- (v0.2.59: get away, or fight back)
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     -- (v0.2.39) every line a survivor's choice turns on is blurred in play. The sections
@@ -21606,6 +21607,204 @@ end
 local ok93, err93 = pcall(section93)
 hitEvents = nil
 H.expect(ok93, "section 93 ran to the end (" .. tostring(err93) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 94. Get away, or fight back (v0.2.59, combat-plan.md piece 7, stage H4): the
+-- weighing and its reason, getting away from you, keeping clear, turning on you, and
+-- the one-press Self-defence test.
+---------------------------------------------------------------------------
+;(function()
+local function section94()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerCrit, playerHand = false, false, false, nil
+    playerFwd = { 0, -1 }
+    placePlayer(12880.5, 12861.5)
+    HN = startSession()
+    local RT, G, D, Fl = HN.RT, HN.Grudge, HN.Defend, HN.Flee
+    HN.Carry.look = function() return nil end
+    local function near(x, y) return math.abs(x - y) < 0.001 end
+    -- the weighing
+    local even = { temper = 50, nerve = 50, armed = true, theirWd = 1, yourWd = 1, theirHp = 100, yourHp = 100, theirBody = 7.5, yourBody = 7.5, anger = 0, scared = false }
+    local function with(t) local o = {}; for k, v in pairs(even) do o[k] = v end; for k, v in pairs(t) do o[k] = v end; return o end
+    local s, parts = D.weigh(even)
+    H.expect(s == 0 and D.reason(parts, true) == "it could have gone either way", "all even: nothing either way")
+    H.expect(near(D.weigh(with({ temper = 80 })), 12) and near(D.weigh(with({ nerve = 20 })), -12), "temper and nerve: 0.4 a point from the middle")
+    H.expect(near(D.weigh(with({ theirWd = 1.5 })), 7.5) and near(D.weigh(with({ theirWd = 4 })), 20) and near(D.weigh(with({ yourWd = 4 })), -20),
+        "arms: their weapon's top damage against yours, 20 at most either way")
+    H.expect(near(D.weigh(with({ armed = false, theirWd = 0 })), -30), "empty hands count heavily against fighting")
+    H.expect(near(D.weigh(with({ theirHp = 40 })), -18) and near(D.weigh(with({ theirBody = 10.5 })), 9), "health and body against yours")
+    H.expect(near(D.weigh(with({ anger = 30 })), 6) and near(D.weigh(with({ anger = 500 })), 15) and near(D.weigh(with({ scared = true })), -15), "anger adds (15 at most), fear takes off")
+    s, parts = D.weigh(with({ temper = 90, theirBody = 12, nerve = 60 }))
+    H.expect(D.reason(parts, true) == "a hot temper (90), the stronger of you two", "the reason: the two things that weighed most their way (" .. D.reason(parts, true) .. ")")
+    s, parts = D.weigh(with({ armed = false, theirHp = 30, nerve = 45 }))
+    H.expect(D.reason(parts, false) == "empty hands, hurt worse than you (30 against 100)", "and for getting away (" .. D.reason(parts, false) .. ")")
+
+    local function person(x, y)
+        local p = { id = HN.Store.newId() }
+        HN.Look.newLook(p); HN.Look.newName(p)
+        p.x, p.y, p.z = x, y, 0
+        p.born = 7
+        HN.Store.add(p)
+        local b = RT.buildBody(p, true)
+        return p, b
+    end
+    local realUpdate = Fl.update
+    Fl.update = function() end
+    local rec, body = person(12880, 12860)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 12880.5, 12860.5, { 0, -1 }
+    local who = HN.Store.fullName(rec)
+    local you = getSpecificPlayer(0)
+    local me = G.key(you)
+    local bat = instanceItem("Base.BaseballBat")
+    local realRand = ZombRand
+    ZombRand = function(n) if n == 5 then return 2 end return n - 1 end -- (5: the free-spot search, dead on the spot asked for)
+    hitEvents = true
+    HN.Grey.exact = true
+    -- made weak: they get away
+    D.testInputs = RT.DEFEND_WEAK
+    stt.seesPlayer, stt.seenAt = true, HN.now()
+    H.clear()
+    body:Hit(bat, you, 1, false, 1)
+    H.expect(stt.away ~= nil and stt.foe == nil and rec.gr[me].did == "away" and string.find(rec.gr[me].why, "empty hands", 1, true) ~= nil
+        and H.logged(who .. " gets away from you: empty hands"), "struck, weak and empty-handed: they choose to get away, and say why")
+    H.expect(rec.goalX ~= nil and rec.goalY < 12860 - 5 and HN.Body.paces[body] == 1, "they run for a spot further from you (you are south of them: north)")
+    -- a leg done: the next one, still away
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    sb.y = 12853.5
+    seconds(1)
+    H.expect(rec.goalX ~= nil and rec.goalY < 12853 - 5 and stt.away ~= nil, "at the end of a leg and still too near: another leg, further off")
+    -- far enough: they stop, and keep clear from now on
+    sb.y = 12861.5 - 15
+    H.clear()
+    seconds(1)
+    H.expect(stt.away == nil and HN.Body.paces[body] == 0 and rec.gr[me].shy == true and H.logged(who .. " has got away from you"), "14 tiles off: they stop running; from now on they keep clear of you")
+    -- you come near again
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    sb.y = 12861.5 - 6
+    stt.seenAt = HN.now()
+    H.clear()
+    seconds(1)
+    H.expect(stt.away ~= nil and stt.away.keep == true and rec.goalX ~= nil and HN.Body.paces[body] == 0 and H.logged(who .. " keeps clear of you"), "you within 7 tiles, seen: they move off again, at a walk")
+    stt.away = nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    sb.y = 12861.5 - 3
+    seconds(1)
+    H.expect(stt.away ~= nil and HN.Body.paces[body] == 1, "you right up to them: at a run")
+    -- not seen: nothing; the grudge gone: nothing, and no longer shy
+    stt.away = nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    HN.Body.setPace(body, 0)
+    stt.seesPlayer = false
+    seconds(1)
+    H.expect(stt.away == nil, "they do not see you: nothing to keep clear of")
+    stt.seesPlayer, stt.seenAt = true, HN.now()
+    rec.gr[me].at = G.now() - 400 * 24 * 60
+    seconds(1)
+    H.expect(stt.away == nil and rec.gr[me].shy == nil, "the grudge has faded: they no longer keep clear")
+    -- running from zombies comes first
+    rec.gr[me].at, rec.gr[me].shy = G.now(), true
+    stt.fleeing = true
+    seconds(1)
+    H.expect(stt.away == nil, "running from zombies: that comes first")
+    stt.fleeing = false
+    -- lost sight of you for long enough: they stop
+    stt.away = { who = me, at = HN.now(), legAt = HN.now() }
+    stt.seesPlayer, stt.seenAt = false, HN.now() - 16000
+    stt.seenX, stt.seenY = 12880.5, 12861.5
+    sb.y = 12861.5 - 9
+    seconds(1)
+    H.expect(stt.away == nil, "not seen you for 15 s: they stop running")
+    -- made strong: they turn on you
+    rec.gr = nil
+    stt.shoulder = nil
+    sb.x, sb.y, sb.fwd = 12880.5, 12860.5, { 0, -1 }
+    stt.seesPlayer, stt.seenAt = true, HN.now()
+    D.testInputs = RT.DEFEND_STRONG
+    sb.faced = nil
+    H.clear()
+    body:Hit(bat, you, 1, false, 1)
+    H.expect(stt.foe ~= nil and stt.foe.who == me and stt.away == nil and rec.gr[me].did == "fight" and H.logged(who .. " turns on you: "),
+        "struck, strong and well armed: they turn on you, and say why")
+    seconds(1)
+    H.expect(stt.foe ~= nil and stt.away == nil, "and they do not run")
+    local nm, rows, about = RT.skillRows(nil)
+    local found = false
+    for i = 1, #(about or {}) do if string.find(about[i], "When you struck them they turned on you: ", 1, true) ~= nil and string.find(about[i], "turned on you now", 1, true) ~= nil then found = true end end
+    H.expect(found, "Show them says what they did about it")
+    rec.gr[me].at = G.now() - 400 * 24 * 60
+    seconds(1)
+    H.expect(stt.foe == nil, "once nothing is held against you, they are no longer turned on you")
+    -- an accident: no choice is made
+    rec.gr = nil
+    stt.shoulder = nil
+    local realNear = RT.zombieRightThere
+    RT.zombieRightThere = function() return true end
+    body:Hit(bat, you, 1, false, 1)
+    RT.zombieRightThere = realNear
+    H.expect(stt.foe == nil and stt.away == nil and rec.gr[me].did == nil, "let go as an accident: nothing to do about it")
+    -- a close call says so; the blurred line can go either way
+    D.testInputs = { temper = 50, nerve = 50, armed = true, theirWd = 1, yourWd = 1, theirHp = 100, yourHp = 100, theirBody = 7.5, yourBody = 7.5, anger = 0, scared = false }
+    local did, why = D.choose(body, rec, stt, you, HN.now())
+    H.expect(did == "away" and string.find(why, "a close call", 1, true) ~= nil, "dead even: a close call, and at the plain line they do not fight (" .. tostring(why) .. ")")
+    D.testInputs = nil
+    H.expect(not HN.disabled["defend.struck"] and not HN.disabled["defend.update"] and not HN.disabled["defend.pace"] and not HN.disabled["rt.weaponHit"], "nothing failed")
+
+    -- the one-press Self-defence test
+    HN.removeAll()
+    local r2, b2 = person(12880, 12860)
+    seconds(2)
+    local s2, st2 = st(b2), RT.walkState(r2.id)
+    s2.x, s2.y = 12880.5, 12860.5
+    st2.seesPlayer, st2.seenAt = true, HN.now()
+    r2.gr = { [me] = { h = 7, at = G.now(), n = 1, k = "struck", what = "an old thing" } }
+    local n2 = HN.Store.fullName(r2)
+    H.clear()
+    RT.defendTest(nil)
+    H.expect(H.logged("Self%-defence test: " .. n2 .. " is struck as someone weak") and st2.away ~= nil, "Self-defence test: struck as someone weak, they start to get away")
+    seconds(2)
+    s2.y = 12860.5 - 6 -- (they have run north)
+    seconds(3)
+    H.expect(H.logged("SELF%-DEFENCE TEST PASS: made weak, " .. n2 .. " got away from you %(empty hands.*made strong, they turned on you %("),
+        "PASS: weak, they got away and are further off; strong, they turned on you; both with reasons")
+    H.expect(r2.gr[me].h == 7 and r2.gr[me].what == "an old thing" and st2.away == nil and st2.foe == nil and D.testInputs == nil and r2.goalX == nil and HN.Body.paces[b2] == 0,
+        "what they thought of you is put back, and they stop")
+    -- they did not get further off
+    s2.y = 12860.5
+    st2.shoulder = nil
+    H.clear()
+    RT.defendTest(nil)
+    local realStart = D.startAway
+    seconds(5)
+    H.expect(H.logged("SELF%-DEFENCE TEST FAIL: made weak, they did not get further from you"), "they chose to get away but did not move: FAIL")
+    -- the choice is wrong both ways
+    local realChoose = D.choose
+    D.choose = function() return "fight", "a test", 1 end
+    st2.shoulder = nil
+    H.clear()
+    RT.defendTest(nil); seconds(2); s2.y = 12860.5 - 6; seconds(3)
+    H.expect(H.logged("SELF%-DEFENCE TEST FAIL: made weak, they chose to fight %(a test%)"), "made weak and they fight: FAIL")
+    D.choose = function() return "away", "a test", -1 end
+    s2.y = 12860.5
+    st2.shoulder = nil
+    H.clear()
+    RT.defendTest(nil); seconds(2); s2.y = 12860.5 - 6; seconds(3)
+    H.expect(H.logged("SELF%-DEFENCE TEST FAIL: made strong, they chose to away %(a test%)"), "made strong and they run: FAIL")
+    D.choose = realChoose
+    HN.removeAll()
+    H.clear()
+    RT.defendTest(nil)
+    H.expect(H.logged("Self%-defence test NOT RUN: no survivor nearby"), "nobody there: NOT RUN")
+    ZombRand = realRand
+    hitEvents = nil
+    Fl.update = realUpdate
+end
+local ok94, err94 = pcall(section94)
+hitEvents = nil
+H.expect(ok94, "section 94 ran to the end (" .. tostring(err94) .. ")")
 end)()
 
 H.done()
