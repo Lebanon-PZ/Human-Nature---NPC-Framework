@@ -6046,3 +6046,43 @@ return Gun.ROUND * math.log((stock + 1) / (stock - use + 1))
 **What went wrong.** A check failed because it ran after another check had taken the spare magazines away, so the gun really was the dearer choice there. The code was right; the check was in the wrong place. Order matters when checks share one survivor.
 
 **Try it.** Guns page, Invisible on: "Gunfight test", then read the console line. It names the bat's shortfall, the gun's price, and how that price splits into noise and rounds.
+
+## 224. Look up what the game does before making your own (v0.2.80)
+
+**What we built.** A reload where each step has its own move, instead of one move on a loop.
+
+**What was wrong.** One line said: for a handgun, show "loadhandgun" for every step that is not racking. That clip is "take a magazine from the pocket and put it in the gun". Looped through "magazine out, six rounds pressed in, magazine in", it reached for the pocket again and again.
+
+**The tempting fix.** Make new animation clips by hand.
+
+**What we did first.** We read how the game itself shows a player doing each thing. Its rule files are plain text you can open:
+
+```
+media/AnimSets/player/actions/InsertBullets.xml   ->  Bob_IdleLoadMagazine
+media/AnimSets/player/actions/LoadHandgun.xml     ->  Bob_Reload_Handgun_Load, once
+media/AnimSets/player/actions/UnloadHandgun.xml   ->  the same clip, played backwards
+```
+
+The game already had a clip for pressing rounds into a magazine held in the hands. And "magazine out" is not its own clip at all: it is "magazine in" run backwards. We would not have guessed either.
+
+**A table instead of a chain of ifs.** The old code was `if handgun ... if revolver ... if shotgun`. The new one is a table of tables:
+
+```lua
+Gun.POSES = {
+    handgun = { eject = "ejecthandgun", insert = "loadhandgun", round = "loadrevolver", rack = "rackhandgun" },
+    rifle   = { eject = "ejectrifle",   insert = "loadrifle",   round = "loadshotgun",  rack = "rackrifle" },
+    ...
+}
+local p = Gun.POSES[family] or Gun.POSES.rifle
+return p[what] or p.insert
+```
+
+`Gun.POSES[family]` picks the row, `p[what]` picks the cell. `or Gun.POSES.rifle` is the fallback: if the row is missing (`nil`), use the rifle's. A new kind of gun is one new line, not a new branch.
+
+**Asking the gun, not knowing the gun.** No gun is named anywhere. The code asks each gun two things: do you take a magazine, and what is your reload type? A gun from another mod answers the same questions, so it works without anyone adding it. If its reload type is a word we have never seen, we fall back on how it is held.
+
+**Fitting a clip to a time.** The reload runs on our clock (so many milliseconds a step). A clip has its own length. `speed = clip length / step time` makes them match: a half-second clip in a quarter-second step plays at 2.
+
+**What went wrong.** Nothing broke, but there was a choice to own up to: you asked for custom animations and got the game's own. That is in the plan as your call to overrule.
+
+**Try it.** Guns page: "Reload test", and watch the hands. Magazine out, six small presses with the magazine held in front, magazine in, rack.

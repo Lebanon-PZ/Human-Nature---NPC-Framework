@@ -23743,16 +23743,83 @@ local function section103()
     H.expect(H.logged("SHOT TEST FAIL: a shot hit but the zombie lost no health"), "a hit that takes no health: FAIL")
     HN.removeAll()
 
+    -- (v0.2.80) which move shows which step, by the kind of gun; and the rule files for them
+    H.expect(Gn.pose("handgun", "eject") == "ejecthandgun" and Gn.pose("handgun", "fill") == "fillmag" and Gn.pose("handgun", "insert") == "loadhandgun" and Gn.pose("handgun", "rack") == "rackhandgun",
+        "a handgun: magazine out, rounds into the magazine, magazine in, rack: four moves")
+    H.expect(Gn.pose("revolver", "round") == "loadrevolver" and Gn.pose("revolver", "rack") == "rackrevolver" and Gn.pose("shotgun", "round") == "loadshotgun" and Gn.pose("shotgun", "rack") == "rackshotgun"
+        and Gn.pose("double", "round") == "loaddbshotgun" and Gn.pose("double", "rack") == "rackdouble" and Gn.pose("lever", "round") == "loadlever" and Gn.pose("lever", "rack") == "racklever",
+        "a revolver, a shotgun, a double barrel and a lever-action are loaded straight into the gun, each with its own moves")
+    H.expect(Gn.pose("rifle", "eject") == "ejectrifle" and Gn.pose("rifle", "fill") == "fillmag" and Gn.pose("rifle", "insert") == "loadrifle" and Gn.pose("rifle", "rack") == "rackrifle"
+        and Gn.pose("rifle", "round") == "loadshotgun", "a rifle with a magazine as a handgun; one without is loaded like a shotgun, as the game does")
+    H.expect(Gn.pose("shotgun", "eject") == "ejectrifle" and Gn.pose("shotgun", "insert") == "loadrifle" and Gn.pose("handgun", "round") == "loadrevolver"
+        and Gn.pose("something else", "eject") == "ejectrifle" and Gn.pose(nil, "rack") == "rackrifle" and Gn.pose("rifle", "whatever") == "loadrifle",
+        "a gun that breaks the pattern still has a move for what it does: a magazine-fed shotgun, a pistol loaded round by round, an unknown family, an unknown step")
+    -- (v0.2.80) guns from other mods: placed by their reload type; one with a type of its own, by what it is
+    local function gunLike(reloadType, swing, mag)
+        return H.java("HandWeapon", { getWeaponReloadType = function() return reloadType end, getSwingAnim = function() return swing end,
+            getMagazineType = function() return mag end, getAmmoType = function() return nil end })
+    end
+    local fam = {}
+    for _, t2 in ipairs({ "handgun", "revolver", "shotgun", "doublebarrelshotgun", "doublebarrelshotgunsawn", "leveraction", "boltaction", "boltactionnomag" }) do
+        fam[#fam + 1] = Gn.family(gunLike(t2, "Rifle", nil))
+    end
+    H.expect(table.concat(fam, " ") == "handgun revolver shotgun double double lever rifle rifle", "every reload type the game has is placed (" .. table.concat(fam, " ") .. ")")
+    H.expect(Gn.family(gunLike("breakaction_hb", "Handgun", "Base.9mmClip")) == "handgun" and Gn.family(gunLike("breakaction_hb", "Handgun", nil)) == "revolver"
+        and Gn.family(gunLike("breakaction_hb", "Rifle", nil)) == "rifle" and Gn.family(gunLike(nil, "Rifle", "Base.556Clip")) == "handgun",
+        "a mod's own reload type: held like a handgun it reloads like one (like a revolver with no magazine), anything else like a rifle; none at all: the game's default")
+    H.expect(near(Gn.poseSpeed("fillmag", 500), 1) and near(Gn.poseSpeed("fillmag", 250), 2) and near(Gn.poseSpeed("ejecthandgun", 1200), 1.25) and near(Gn.poseSpeed("loadshotgun", 833), 0.7 * 1000 / 833)
+        and Gn.poseSpeed("nothing", 500) == 1 and Gn.poseSpeed("fillmag", 0) == 1, "a clip's speed is its length over the step's time; an unknown one plays as it is")
+    do
+        local dir = "Contents/mods/HumanNature/common/media/AnimSets/zombie/idle/HN_HumanGun"
+        local want = { ejecthandgun = { "Bob_Reload_Handgun_Load", false, true }, loadhandgun = { "Bob_Reload_Handgun_Load", false, false }, ejectrifle = { "Bob_Reload_Rifle_Load", false, true },
+            loadrifle = { "Bob_Reload_Rifle_Load", false, false }, fillmag = { "Bob_IdleLoadMagazine", true, false }, loadrevolver = { "Bob_Reload_Revolver_Load", true, false },
+            loadshotgun = { "Bob_Reload_Shotgun_Load", true, false }, loaddbshotgun = { "Bob_Reload_DBShotgun_Load", false, false }, rackhandgun = { "Bob_Reload_Handgun_Rack", false, false },
+            rackshotgun = { "Bob_Reload_Shotgun_Rack", false, false }, rackrifle = { "Bob_Reload_Bolt_Rack", false, false }, rackrevolver = { "Bob_Reload_Revolver_Rack", false, false },
+            rackdouble = { "Bob_Reload_DBShotgun_Rack", false, false }, loadlever = { "Bob_Reload_Lever_Load", true, false }, racklever = { "Bob_Reload_Lever_Rack", false, false } }
+        local bad, n = {}, 0
+        for pose, len in pairs(Gn.CLIP_S) do
+            n = n + 1
+            local w = want[pose]
+            local f = io.open(dir .. string.upper(string.sub(pose, 1, 1)) .. string.sub(pose, 2) .. ".xml", "r")
+            local x = f ~= nil and f:read("*a") or ""
+            if f ~= nil then f:close() end
+            if w == nil or len <= 0 or string.find(x, "<m_AnimName>" .. (w and w[1] or "?") .. "</m_AnimName>", 1, true) == nil
+                or string.find(x, "<m_Looped>" .. tostring(w and w[2]) .. "</m_Looped>", 1, true) == nil
+                or (string.find(x, "<m_AnimReverse>true</m_AnimReverse>", 1, true) ~= nil) ~= (w and w[3])
+                or string.find(x, "<m_SpeedScale>HNGunSpeed</m_SpeedScale>", 1, true) == nil
+                or string.find(x, "<m_Name>HNGunDo</m_Name>\n\t\t<m_Type>STRING</m_Type>\n\t\t<m_Value>" .. pose .. "</m_Value>", 1, true) == nil
+                or string.find(x, "<m_Name>HumanNature</m_Name>", 1, true) == nil then
+                bad[#bad + 1] = pose
+            end
+        end
+        H.expect(n == 15 and #bad == 0, "every reload move has its rule file: the game's own clip for that step, once or looped, backwards for 'magazine out', at the mod's speed (" .. table.concat(bad, ", ") .. ")")
+    end
+
     -- the one-press Reload test
     local p6, b6, n6 = person()
     ZombRand = function(n) if n == 10000 then return 5000 end return n - 1 end
     H.clear()
     RT.reloadTest(nil)
     H.expect(H.logged("RELOAD TEST: " .. n6 .. " holds an empty pistol") and F.held[p6.id] ~= nil and F.held[p6.id].gun == true, "Reload test: an empty pistol in hand, 6 loose rounds")
+    -- (v0.2.80) which move shows each step, and how fast its clip plays
+    local shown, speeds, fills = {}, {}, 0
     for _ = 1, 140 do
         seconds(0.25)
+        local pose = st(b6).vars.HNGunDo
+        if pose ~= nil and pose ~= "" then
+            if shown[#shown] ~= pose then shown[#shown + 1] = pose end
+            speeds[pose] = st(b6).vars.HNGunSpeed
+            if pose == "fillmag" then fills = fills + 1 end
+        end
         if H.logged("RELOAD TEST PASS") or H.logged("RELOAD TEST FAIL") then break end
     end
+    local rs, rr = Gn.reloadSpeed(p6, RT.walkState(p6.id), false), Gn.reloadSpeed(p6, RT.walkState(p6.id), true)
+    H.expect(table.concat(shown, " ") == "ejecthandgun fillmag loadhandgun rackhandgun",
+        "each step of a magazine reload shows its own move: magazine out, rounds pressed into it, magazine in, rack (" .. table.concat(shown, " ") .. ")")
+    H.expect(fills >= 8, "the rounds are pressed in with the magazine-loading move the whole while, not a reach to the pocket for each (" .. fills .. " looks)")
+    H.expect(near(speeds.ejecthandgun, 1.5 * 1000 / (Gn.TIMES.eject / rs)) and near(speeds.fillmag, 0.5 * 1000 / (Gn.TIMES.fill / rs))
+        and near(speeds.loadhandgun, 1.5 * 1000 / (Gn.TIMES.insert / rs)) and near(speeds.rackhandgun, 1.3333 * 1000 / (Gn.TIMES.rack / rr)),
+        "each clip is played at the speed that fits its step: one loop of the magazine-loading move for each round")
     H.expect(H.logged("RELOAD TEST PASS: " .. n6 .. " ejected the empty magazine, filled one with 6 rounds, put it in and racked: 5 in the magazine and one chambered, in [%d%.]+ s"),
         "Reload test PASS: ejected, filled, inserted, racked, in about the game's time")
     H.expect(C.count(p6, "Base.Bullets9mm") == 0 and Gn.carried(p6).am == 5 and Gn.carried(p6).ch == true and Gn.carried(p6).cl == true, "the six rounds are in the gun, none loose, and it is saved that way")

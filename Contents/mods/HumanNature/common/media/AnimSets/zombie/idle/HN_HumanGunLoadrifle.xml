@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Human Nature (v0.2.70, HN_Gun.lua, combat-plan.md piece 15): loading a rifle, with the player's own move (Bob_Reload_Rifle_Load).
-     Plays, looped, while the body has HumanNature set and HNGunDo is "loadrifle" (standing state); the mod's own clock
-     says how long, by the game's timings. Priority 30. -->
+<!-- Human Nature (HN_Gun.lua, combat-plan.md piece 15; v0.2.80: one rule a step, each with the clip the game plays for a player
+     at that step): putting a magazine into a rifle: the player's own move, once (Bob_Reload_Rifle_Load).
+     Plays while the body has HumanNature set and HNGunDo is "loadrifle" (standing state). HNGunSpeed, set by the mod for
+     each step, is the clip's length over the step's time: a clip played once fills its step exactly, and a looped one goes
+     round once for each round put in. Priority 30. -->
 <animNode>
 	<m_Name>HN_HumanGunLoadrifle</m_Name>
 	<m_AnimName>Bob_Reload_Rifle_Load</m_AnimName>
-	<m_Looped>true</m_Looped>
+	<m_Looped>false</m_Looped>
+	<m_SpeedScale>HNGunSpeed</m_SpeedScale>
 	<m_BlendTime>0.15</m_BlendTime>
 	<m_ConditionPriority>30</m_ConditionPriority>
-	<m_Conditions x_name="e9bb0193-3def-41e8-9cae-af5121493ffe">
+	<m_Conditions x_name="ae30f72d-2ab6-4080-b0ce-157121a8a5f2">
 		<m_Name>HumanNature</m_Name>
 		<m_Type>BOOL</m_Type>
 		<m_Value>true</m_Value>
 	</m_Conditions>
-	<m_Conditions x_name="a5c12888-12e3-49cf-ac4c-92d010fb0b7f">
+	<m_Conditions x_name="f017cd04-88ef-4fc6-b9b4-b80e5db31886">
 		<m_Name>HNGunDo</m_Name>
 		<m_Type>STRING</m_Type>
 		<m_Value>loadrifle</m_Value>

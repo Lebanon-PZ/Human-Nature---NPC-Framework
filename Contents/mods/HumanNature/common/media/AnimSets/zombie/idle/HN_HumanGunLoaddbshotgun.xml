@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (HN_Gun.lua, combat-plan.md piece 15; v0.2.80: one rule a step, each with the clip the game plays for a player
+     at that step): loading a double-barrelled shotgun, both shells in one go: the player's own move, once (Bob_Reload_DBShotgun_Load).
+     Plays while the body has HumanNature set and HNGunDo is "loaddbshotgun" (standing state). HNGunSpeed, set by the mod for
+     each step, is the clip's length over the step's time: a clip played once fills its step exactly, and a looped one goes
+     round once for each round put in. Priority 30. -->
+<animNode>
+	<m_Name>HN_HumanGunLoaddbshotgun</m_Name>
+	<m_AnimName>Bob_Reload_DBShotgun_Load</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_SpeedScale>HNGunSpeed</m_SpeedScale>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="e6069b90-7c5b-4236-a577-70cb6e0077c7">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="c052291b-840b-411a-b084-f3eb85c171a2">
+		<m_Name>HNGunDo</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>loaddbshotgun</m_Value>
+	</m_Conditions>
+</animNode>

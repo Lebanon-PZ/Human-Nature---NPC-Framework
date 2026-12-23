@@ -8285,9 +8285,18 @@ function RT.gunfightTest(player, dist)
             return
         end
         HN.log(tag .. ": " .. name .. " had no gun and was handed a loaded pistol and a spare magazine")
-    elseif (e.am or 0) < 10 then
-        e.am = 10 -- (their own gun, loaded for the test)
-        Carry.touch(rec)
+    else
+        -- their own gun, loaded for the test: to ten, or as many as it holds (v0.2.80: a
+        -- shotgun or a revolver was being given ten)
+        local full = 10
+        pcall(function() full = math.min(10, instanceItem(e.t):getMaxAmmo()) end)
+        if (e.am or 0) < full then
+            e.am = full
+            Carry.touch(rec)
+        elseif (e.am or 0) > full then
+            e.am = full
+            Carry.touch(rec)
+        end
     end
     local now = HN.now()
     local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())

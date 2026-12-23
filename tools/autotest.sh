@@ -11,7 +11,10 @@
 #      start" (tools/click-game.ps1: only when the game is the window in front);
 #   5. waits for the answers, then prints them with every error the game logged
 #      against Human Nature in this session.
-# If the game is already open it is used as it is: the order runs in the world that is up.
+# If the game is already open this script stops and touches nothing: it may be open
+# because someone is playing, and an order left lying would run in their world the next
+# time it is reloaded (it nearly did, 2026-12-24). To use an open game on purpose, one
+# this script opened and a "quit" step did not close: HN_USE_OPEN=1 tools/autotest.sh "...".
 set -u
 STEPS="${1:?the steps, in quotes}"
 WAIT="${2:-900}"
@@ -27,6 +30,10 @@ mkdir -p "$S"
 running() { tasklist //fi "imagename eq ProjectZomboid64.exe" //nh 2>/dev/null | grep -qi ProjectZomboid64; }
 
 LAUNCHED=0
+if running && [ "${HN_USE_OPEN:-0}" != 1 ]; then
+    echo "autotest: Zomboid is already open. Not touching it: close it first (or HN_USE_OPEN=1 to use it as it is)"
+    exit 2
+fi
 if ! running; then
     if [ ! -d "$Z/Saves/$MODE/$SAVE" ]; then
         SRC="$(sed -n '1p' "$Z/latestSave.ini" | tr -d '\r')"

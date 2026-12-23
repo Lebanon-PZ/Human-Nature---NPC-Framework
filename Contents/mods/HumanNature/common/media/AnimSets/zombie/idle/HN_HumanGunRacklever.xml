@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (HN_Gun.lua, combat-plan.md piece 15; v0.2.80: one rule a step, each with the clip the game plays for a player
+     at that step): working a lever-action's lever: the player's own move, once (Bob_Reload_Lever_Rack).
+     Plays while the body has HumanNature set and HNGunDo is "racklever" (standing state). HNGunSpeed, set by the mod for
+     each step, is the clip's length over the step's time: a clip played once fills its step exactly, and a looped one goes
+     round once for each round put in. Priority 30. -->
+<animNode>
+	<m_Name>HN_HumanGunRacklever</m_Name>
+	<m_AnimName>Bob_Reload_Lever_Rack</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_SpeedScale>HNGunSpeed</m_SpeedScale>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="b9173201-068a-49e8-974a-82efdaccae6e">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="8214fc11-6f42-47df-9e81-010a8766fdab">
+		<m_Name>HNGunDo</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>racklever</m_Value>
+	</m_Conditions>
+</animNode>

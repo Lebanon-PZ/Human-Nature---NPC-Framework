@@ -131,7 +131,7 @@ Gun.FIRE_HIT_MS = 200   -- no "shot gone" from the move by then: it goes on the 
 Gun.FIRE_END_MS = 1500  -- the firing move never lasts longer than this
 Gun.UNIT_MS = 1000 / 30 -- one unit of the game's recoil delay, in ms
 Gun.TIMES = { insert = 1500, eject = 1200, fill = 500, rack = 1200, rackShotgun = 600,
-    round = { shotgun = 833, revolver = 950, boltactionnomag = 590, doublebarrelshotgun = 2500 }, roundElse = 1000 }
+    round = { shotgun = 833, revolver = 950, boltactionnomag = 590, doublebarrelshotgun = 2500, doublebarrelshotgunsawn = 2500 }, roundElse = 1000 }
 Gun.out = {}            -- survivor id -> true: the gun is what they have in hand
 Gun.others = nil        -- fn() -> the bodies out (id -> body), set by HN_Runtime, for friends in the line
 Gun.last = nil          -- the last shot, for tests
@@ -755,17 +755,81 @@ end
 -- Reloading and racking, from their pockets
 ---------------------------------------------------------------------------
 
+-- (v0.2.80; Joe, 2026-12-24: "reload animation is weird. its like he has to reach into
+-- his pockeet for every shell, like a shotgun".) Until now every step of a magazine
+-- reload (out, each round pressed in, in) showed the one "magazine in" clip on a loop,
+-- so the hand went to the pocket again and again. A player's reload is three different
+-- things, and each step now has its own rule with the clip the game plays for a
+-- player at that step (read from the game's AnimSets/player/actions):
+--    magazine out   the "magazine in" clip played backwards, once (UnloadHandgun.xml)
+--    rounds into a magazine   Bob_IdleLoadMagazine, the magazine held in the hands,
+--                   one loop a round (InsertBullets.xml)
+--    magazine in    Bob_Reload_Handgun_Load forwards, once (LoadHandgun.xml)
+--    shells or rounds straight into the gun   the gun's own load clip, one loop each
+--                   (LoadShotgun.xml, LoadRevolver.xml; a rifle with no magazine uses
+--                   the shotgun's, as LoadRifleNoMag.xml does)
+--    rack           the gun's own rack clip, once
+-- The game ties a player's reload to the clip (an event in the clip puts the round in).
+-- Ours runs on the mod's clock, so the clip is fitted to the step instead: HNGunSpeed
+-- = the clip's length / the step's time. Gun.CLIP_S holds the lengths, in seconds,
+-- measured from the game's own clip files (42.23: the last key time / 4800 ticks a
+-- second); if an update changes a clip, only the fit is a little off.
+Gun.CLIP_S = { ejecthandgun = 1.5, loadhandgun = 1.5, ejectrifle = 1.7333, loadrifle = 1.7333, fillmag = 0.5,
+    loadrevolver = 0.7667, loadshotgun = 0.7, loaddbshotgun = 2.1333, loadlever = 0.7,
+    rackhandgun = 1.3333, rackrevolver = 1.2, rackshotgun = 1.4, rackdouble = 1.2, racklever = 1.1333, rackrifle = 1.7667 }
+
+-- Guns from other mods (Joe, 2026-12-24: "keep into coinsideration modded guns too, like
+-- brita, guns of marz, etc"). Nothing here names a gun. Which steps a reload has comes
+-- from the gun itself (does it take a magazine; does one action load it full), and so
+-- do its rounds, its magazine and its sounds. Which moves show them comes from the
+-- gun's reload type, the word the game's own animation rules go by:
+--    handgun; revolver; shotgun; doublebarrelshotgun and its sawn-off; leveraction;
+--    boltaction and boltactionnomag (which the game, and Guns of Marz, also use for
+--    every rifle and carbine fed from a magazine).
+-- A mod may give a gun a reload type of its own, with its own moves for the player
+-- (some gun frameworks do). We cannot show those, so such a gun is placed by what it
+-- is: held like a handgun, it reloads like one (like a revolver if it takes no
+-- magazine); anything else, like a rifle. It always loads and fires right; only the
+-- move shown is the nearest we have.
+Gun.FAMILY = { handgun = "handgun", revolver = "revolver", shotgun = "shotgun", doublebarrelshotgun = "double",
+    doublebarrelshotgunsawn = "double", leveraction = "lever", boltaction = "rifle", boltactionnomag = "rifle" }
+function Gun.family(item)
+    local f = Gun.FAMILY[Gun.reloadType(item)]
+    if f ~= nil then return f end
+    if Gun.kind(item) == "handgun" then return Gun.magType(item) ~= nil and "handgun" or "revolver" end
+    return "rifle"
+end
+-- Which move shows each step, by family. Every family has every step, so a gun that
+-- breaks the pattern (a shotgun fed from a magazine, a pistol loaded round by round)
+-- still has a move for what it does.
+Gun.POSES = {
+    handgun = { eject = "ejecthandgun", insert = "loadhandgun", round = "loadrevolver", rack = "rackhandgun" },
+    revolver = { eject = "ejecthandgun", insert = "loadhandgun", round = "loadrevolver", rack = "rackrevolver" },
+    shotgun = { eject = "ejectrifle", insert = "loadrifle", round = "loadshotgun", rack = "rackshotgun" },
+    double = { eject = "ejectrifle", insert = "loadrifle", round = "loaddbshotgun", rack = "rackdouble" },
+    lever = { eject = "ejectrifle", insert = "loadrifle", round = "loadlever", rack = "racklever" },
+    rifle = { eject = "ejectrifle", insert = "loadrifle", round = "loadshotgun", rack = "rackrifle" }, -- (round: as the game's LoadRifleNoMag)
+}
+-- The move for a step ("eject", "fill", "insert", "round" or "rack") of a gun of this family.
+function Gun.pose(family, what)
+    if what == "fill" then return "fillmag" end
+    local p = Gun.POSES[family] or Gun.POSES.rifle
+    return p[what] or p.insert
+end
+-- How fast its clip plays so that it fits a step of ms.
+function Gun.poseSpeed(pose, ms)
+    local len = Gun.CLIP_S[pose]
+    if len == nil or ms <= 0 then return 1 end
+    return len * 1000 / ms
+end
+
 local function doing(body, st, what, ms, now)
     st.gun = { doing = what, untilAt = now + ms }
-    HN.tryOnce("gun.doPose", function() body:setVariable("HNGunDo", Gun.pose(st.gunItemType, what)) end)
-end
--- Which move shows it: "load..." or "rack..." by the kind of gun.
-function Gun.pose(reloadType, what)
-    local rack = what == "rack"
-    if reloadType == "handgun" then return rack and "rackhandgun" or "loadhandgun" end
-    if reloadType == "revolver" then return rack and "rackhandgun" or "loadrevolver" end
-    if reloadType == "shotgun" or reloadType == "doublebarrelshotgun" then return rack and "rackshotgun" or "loadshotgun" end
-    return rack and "rackrifle" or "loadrifle"
+    HN.tryOnce("gun.doPose", function()
+        local pose = Gun.pose(st.gunFamily, what)
+        body:setVariable("HNGunSpeed", Gun.poseSpeed(pose, ms))
+        body:setVariable("HNGunDo", pose)
+    end)
 end
 local function playSound(body, name)
     if name ~= nil and name ~= "" then HN.tryOnce("gun.sound", function() body:getEmitter():playSound(name) end) end
@@ -799,6 +863,7 @@ function Gun.reload(body, rec, st, now)
     if want == nil then return false end
     local item = h.item
     st.gunItemType = Gun.reloadType(item)
+    st.gunFamily = Gun.family(item)
     if want == "rack" then
         local ms = (st.gunItemType == "shotgun" and Gun.TIMES.rackShotgun or Gun.TIMES.rack) / Gun.reloadSpeed(rec, st, true)
         doing(body, st, "rack", ms, now)

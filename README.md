@@ -1,4 +1,4 @@
-# Human Nature (v0.2.79)
+# Human Nature (v0.2.80)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -165,7 +165,9 @@ Tests that run themselves (v0.2.77, for development): with the game's debug mode
 
 Gun, quiet weapon, or leave (v0.2.79): a survivor with a gun now weighs three things against each other and does the cheapest. The quiet weapon costs whatever it cannot handle. The gun costs its noise and its rounds: the noise is dearer for every zombie they know of nearby that is not after them yet, and rounds are dearer the fewer they have left. Leaving costs whatever they needed the fight for. They also count the ones coming from further off, so a good shot starts shooting while there is still distance, and a poor shot waits until they are nearer. Someone walking somewhere stops to shoot. New test: "Coming test" on the Guns page.
 
-Loaded line: `[HumanNature] loaded v0.2.79`.
+A reload that looks like one (v0.2.80): a survivor reloading no longer reaches into a pocket over and over. Taking a magazine out, pressing rounds into a magazine held in the hands, putting a magazine in, feeding shells or rounds straight into the gun, and racking each have their own move, the one the game shows for a player doing the same, played once or once a round as fits. Guns from other mods are placed by what they say about themselves (magazine or not, their reload type), so none has to be named.
+
+Loaded line: `[HumanNature] loaded v0.2.80`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

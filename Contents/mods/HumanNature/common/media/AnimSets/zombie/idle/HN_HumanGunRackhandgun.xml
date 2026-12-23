@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Human Nature (v0.2.70, HN_Gun.lua, combat-plan.md piece 15): racking a handgun, with the player's own move (Bob_Reload_Handgun_Rack).
-     Plays, looped, while the body has HumanNature set and HNGunDo is "rackhandgun" (standing state); the mod's own clock
-     says how long, by the game's timings. Priority 30. -->
+<!-- Human Nature (HN_Gun.lua, combat-plan.md piece 15; v0.2.80: one rule a step, each with the clip the game plays for a player
+     at that step): racking a handgun: the player's own move, once (Bob_Reload_Handgun_Rack).
+     Plays while the body has HumanNature set and HNGunDo is "rackhandgun" (standing state). HNGunSpeed, set by the mod for
+     each step, is the clip's length over the step's time: a clip played once fills its step exactly, and a looped one goes
+     round once for each round put in. Priority 30. -->
 <animNode>
 	<m_Name>HN_HumanGunRackhandgun</m_Name>
 	<m_AnimName>Bob_Reload_Handgun_Rack</m_AnimName>
-	<m_Looped>true</m_Looped>
+	<m_Looped>false</m_Looped>
+	<m_SpeedScale>HNGunSpeed</m_SpeedScale>
 	<m_BlendTime>0.15</m_BlendTime>
 	<m_ConditionPriority>30</m_ConditionPriority>
-	<m_Conditions x_name="afaa2d6f-efc9-4649-8347-dc2b6f6a4be9">
+	<m_Conditions x_name="a55c700e-e092-4d4d-90b5-2b3f3bebea85">
 		<m_Name>HumanNature</m_Name>
 		<m_Type>BOOL</m_Type>
 		<m_Value>true</m_Value>
 	</m_Conditions>
-	<m_Conditions x_name="b3f13555-bfcd-4004-87af-86cd1dab4405">
+	<m_Conditions x_name="c8fb9826-0822-42cc-aaeb-77a5dbca5b39">
 		<m_Name>HNGunDo</m_Name>
 		<m_Type>STRING</m_Type>
 		<m_Value>rackhandgun</m_Value>

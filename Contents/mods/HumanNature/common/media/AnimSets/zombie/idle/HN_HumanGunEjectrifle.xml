@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (HN_Gun.lua, combat-plan.md piece 15; v0.2.80: one rule a step, each with the clip the game plays for a player
+     at that step): taking the magazine out of a rifle: the player's loading move played backwards, once (Bob_Reload_Rifle_Load).
+     Plays while the body has HumanNature set and HNGunDo is "ejectrifle" (standing state). HNGunSpeed, set by the mod for
+     each step, is the clip's length over the step's time: a clip played once fills its step exactly, and a looped one goes
+     round once for each round put in. Priority 30. -->
+<animNode>
+	<m_Name>HN_HumanGunEjectrifle</m_Name>
+	<m_AnimName>Bob_Reload_Rifle_Load</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_AnimReverse>true</m_AnimReverse>
+	<m_SpeedScale>HNGunSpeed</m_SpeedScale>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="e283aa13-7eb0-48fe-b8d0-5504439b22be">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="508288b0-fd39-49b0-a2d8-16858c8d2d80">
+		<m_Name>HNGunDo</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>ejectrifle</m_Value>
+	</m_Conditions>
+</animNode>
