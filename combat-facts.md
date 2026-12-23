@@ -283,6 +283,79 @@ Built in v0.1.133 for survivors (`Health.weaponWound`); confirmed again here.
 - What a jaw-stab's flags do to a body that takes no damage.
 - The player's death flow when `attackedBy` is a body, and the game's "dragged down" death picking any standing zombie nearby as the eater (it could pick a body).
 
+## G. Guns (read from the jar and vanilla Lua, 2026-12-23, game 42.23; "read" unless marked)
+
+Dumps: scratch `jpg/` (SwipeStatePlayer, BallisticsController, CombatConfigKey, WorldSoundManager and others; `exposed.lst` = every class Lua can reach).
+
+### G0. What Lua can and cannot reach
+- NOT exposed to Lua: `CombatManager`, `BallisticsController`, `BallisticsTarget`, `HitInfo`, `EffectsManager`, `IsoBulletTracerEffects`. So the game's hit chance, damage and bullet physics cannot be called. Their constants can be read with `getCombatConfig():get(CombatConfigKey.X)`.
+- Exposed: `HandWeapon`, `LosUtil`, `WorldSoundManager`, `IsoLightSource`, `IsoCell`, `IsoWindow`, `AmmoType`.
+- Ballistics is not needed for a hit: `Hit` and `hitConsequences` never touch it. Lua can roll and call `target:Hit(...)`.
+
+### G1. The hit roll (`CombatManager.calculateHitChanceData`, one roll per target: `Rand.Next(100) <= chance`)
+- chance = min(weapon HitChance, 95) + AimingPerkHitChanceModifier x Aiming level + bonus - penalties; Marksman +20; kept between 5 and 100.
+- bonus = the larger of (sightless distance term - sightless aim-delay term) and (sighted distance term - sighted aim-delay term). PB = 3.5 tiles (point blank), D = aiming delay left (0 or more).
+  - sightless distance: beyond PB: -(d-PB) x (15 + 0.7 x (d-PB)); inside PB: (PB-d)/PB x 40 (x2 if the target is prone).
+  - sightless delay: inside PB: D x d/PB; beyond: D x (1 + d - PB x 0.1) as the bytecode has it.
+  - sighted distance (min/max = the weapon's sight range for this shooter): under min and beyond PB: -(min-d) x (4 + 0.3 x (min-d)); beyond max: -(d-max) x (4 + 0.3 x (d-max)); inside: 15 x exp(-(d-mid)^2 / (2 x (max-min)/7)^2).
+  - sighted delay: inside the sight range: D x (1 - 0.25 x (1 - |d-mid|/half)); beyond max: D x (1 + 0.1 x (d-max)); then x d/PB inside PB.
+- Sight range: min = script MinSightRange x (1 - Aiming/30); max = MaxSightRange x (1 + Aiming/30) (x1.2 Eagle Eyed). Max range = MaxRange + AimingPerkRangeModifier x Aiming/2.
+- Penalties (summed): moving: beenMovingFor (0 to 70) x (1 - (Aiming+Nimble)/40) x (d/10 under 10 tiles, else 1 + 0.07 x (d-10)); arm pain: the pain of hands to upper arms x 0.1; moodles: (Panic x (4 + 0.5d) + Stress x (4 + 0.5d) + Tired x 2.5 + Endurance x 2.5 + Drunk x (4 + 0.5d)) x the sandbox moodle multiplier; weather, outdoors only: wind x (6 - 0.2 x Aiming) x d + rain x d x 0.5, + fog x 10 x d, x min(d/3.5, 1); darkness, anywhere: if the TARGET's square light is under 0.75: + 50 x (1 - light/0.75) - the weapon's low-light bonus.
+- Inside PB: penalties x (d/3.5)/5, and chance / ((d/3.5) x 1.1).
+- The target's movement counts only when the target is a player: sprinting -25, running -15, moving -5. A zombie target never costs anything for moving.
+- Aiming delay: starts at the weapon's AimingTime (x0.8 Dextrous, x1.2 All Thumbs); while aiming it falls 0.625 x the game-time multiplier x (1 + 0.05 x Aiming) each update; after each shot + RecoilDelay x 0.25 + AimingTime x 0.05, never over AimingTime.
+- Who can be a target: shootable, alive, in range, within 3.3 floors... and `LosUtil.lineClear` neither "Blocked" nor "ClearThroughClosedDoor". Open doors and windows pass.
+- Shotguns (RangeFalloff, ProjectileCount 9, MaxHitCount 9, HitChance 65 to 70): each pellet that strikes is its own roll and its own damage roll; range share 2.0 where other guns have 1.0. Pistols and rifles: HitChance 50, MaxHitCount 1. Piercing rifles: later targets within 1 degree of the first, at a fifth of the damage.
+
+### G2. Damage to a zombie
+- A roll between MinDamage and MaxDamage. For a firearm none of the melee scaling applies (strength, tiredness, panic, the 0.15 reduction).
+- Where it lands: head x3; arm or leg x0.05; then less the clothing's bullet defence. `IsoZombie.Hit` picks its own part: 1 in 7 the head, 1 in 3 on a critical hit.
+- Inside `Hit`: x1.5 for a non-player target (x0.4 for a player); x (0.3 + 0.1 x the wielder's weapon level); x max(2, the weapon's critical multiplier) if the wielder's critical flag is set. **A body has no perk levels, so the game takes x0.3: the same thing we already put right for melee.**
+- Critical chance (player-only method): CriticalChance + AimingPerkCritModifier x Aiming + the same distance and aim bonus as the hit roll - the same penalties; between 10 and 90. Nothing sets it for a body unless Lua does.
+- The Aiming skill touches hit chance, critical chance, ranges, recoil and aim recovery. Not the damage roll.
+
+### G3. What stops a bullet
+- The game's own test is `LosUtil.lineClear(cell, x0,y0,z0, x1,y1,z1, false)` between the two squares. We already read its answer with `tostring`.
+- A closed, intact window on the line is smashed (`IsoWindow:smashWindow()`), and the shot carries on. A barricade that cannot be bypassed takes the hit (`IsoBarricade:WeaponHit(chr, weapon)`) and the shot stops.
+- Other people in the way are only known to the bullet physics, which we cannot reach.
+
+### G4. Ammo, reloading, jams, wear
+- On the item, callable from Lua: `getCurrentAmmoCount` / `setCurrentAmmoCount`, `getMaxAmmo`, `getAmmoType():getItemKey()`, `getMagazineType`, `isContainsClip` / `setContainsClip`, `haveChamber`, `isRoundChambered` / `setRoundChambered`, `isSpentRoundChambered` / `setSpentRoundChambered`, `getAmmoPerShoot`, `isRackAfterShoot`, `isJammed` / `setJammed`, `getJamGunChance`, `getWeaponReloadType`, `isInsertAllBulletsReload`, `getClipSize`, `getAimingTime`, `getRecoilDelay`, and every sound getter. `checkJam` and `checkUnJam` want an IsoPlayer.
+- Can it fire: not jammed, and a round chambered (guns with a chamber) or ammo above 0 (revolvers, double barrels).
+- Per shot: the chambered round is spent; unless the gun needs racking after each shot, the next round chambers and ammo falls by AmmoPerShoot, the shell-fall sound plays, and the jam check runs. Pump, bolt and lever guns must be racked before the next shot.
+- Racking: clears a jam (if the unjam check passes), puts a live chambered round back in the pocket, chambers the next.
+- Reloading. Magazine guns: eject the magazine, insert the best one carried; an empty magazine is filled round by round first. Others: one round per loop of the load move (all at once for double barrels), then rack if the chamber is empty.
+- Times, each divided by ReloadSpeed: insert magazine 1500 ms; eject 1200; one loose round: shotgun 833, revolver 950, bolt rifle without magazine 590, double barrel 2500, others 1000; rack 600 (shotgun) or 1200; filling a magazine 500 ms a round. ReloadSpeed = 0.8 + 0.10 x Reloading - 0.05 x Panic level; racking 0.8 + 0.04 x Reloading.
+- Jam on a shot: chance = (JamGunChance x the sandbox jam multiplier + 0.5 if clumsy + (conditionMax - condition)/k) / 100, k = 8 x condition/conditionMax; clumsy = (Aiming under 3 and Strength under 5) or (Aiming under 5 and Strength under 3), never for revolvers. JamGunChance is 1 or 2; 0 for revolvers and double barrels.
+- Unjam on racking: d = max(1, 8 - 0.5 x Aiming + 3 x (Panic + Stress + Drunk levels)); chance = 1 - (d + (conditionMax - condition)/k)/100.
+- Wear: every real shot, 1 in ConditionLowerChance (200) the condition falls by 1 of 10.
+
+### G5. Noise
+- Made in vanilla Lua, not Java: radius = the weapon's SoundRadius x the sandbox firearm-noise multiplier, x0.5 when the shooter is not outside; volume = SoundVolume. The call: `getWorldSoundManager():addSound(source, x, y, z, radius, volume, true)`.
+- A sound whose source is a zombie attracts no zombies (already in session-notes/sound.md): pass nil as the source for a survivor's shot.
+- Radius / volume: pistols 70 to 120 / 30 to 75; revolvers 60 to 120; shotguns 200 / 200; hunting rifle 170 / 200; assault rifles 150 to 170 / 30 to 35. No suppressors in vanilla.
+
+### G6. How a shot looks and sounds, from a body
+- Shot: `weapon:getSwingSound()` on the body's emitter (the call we already use for melee swings). Dry: `getClickSound()`. Casing: `getShellFallSound()`. Rack: `getRackSound()`. Reload: `getInsertAmmoSound()`, `getEjectAmmoSound()` and their start and stop sounds.
+- Flash: the character flash is not reachable. A light is: `IsoLightSource.new(x, y, z, r, g, b, 18, 6)` then `getCell():addLamppost(light)`; the game's own colour is 0.8, 0.8, 0.6 of a brightness that is higher in the dark.
+- Tracers: not reachable for certain. Not planned.
+
+### G7. Clips (`AnimSets/player`; the variable `Weapon` is "handgun" or "firearm")
+- Aim: `Bob_IdleAimHandgun`, `Bob_IdleAimRifle`. Aimed walk: `Bob_WalkAimHandgun`, `Bob_WalkBwdAimHandgun`, `Bob_WalkAimRifle`, `Bob_WalkBwdAimRifle`.
+- Fire: `Bob_AttackHandgun`, `Bob_AttackRifle` (shotguns use the rifle's). The player's rule fires the shot at 0.001 of the clip and marks it done at 0.9.
+- Reload: `Bob_Reload_Handgun_Load`, `Bob_Reload_Revolver_Load`, `Bob_Reload_Shotgun_Load`, `Bob_Reload_Rifle_Load`, `Bob_Reload_Lever_Load`, `Bob_Reload_DBShotgun_Load`. Rack: `Bob_Reload_Handgun_Rack`, `Bob_Reload_Revolver_Rack`, `Bob_Reload_Shotgun_Rack`, `Bob_Reload_Bolt_Rack`.
+
+### G8. A bullet on the player, and your bullet on a body
+- On the player (`BodyDamage.DamageFromWeapon`, the bullet branch for an aimed firearm): a random part; clothing bullet defence can stop it outright; otherwise a lodged bullet, pain, and damage = a roll between Min and MaxDamage x 15, x4 head and neck, x2 upper torso. The number passed to `Hit` is not what wounds a player. Knock-down on the wielder's critical flag.
+- Your bullet on a body, before our hit event: the game has already chosen a shot reaction ("ShotBelly", "ShotChestL" ...) or a stagger and put it on the body, set the physics-reaction flag, added blood, maybe knocked a hat off and broken a window. v0.2.52 already takes the reaction and stagger off. Not yet taken off: the physics-reaction flag (`setUsePhysicHitReaction`).
+- The body must be `isShootable()` for your gun to pick it at all.
+
+### G9. Trip hazards
+- Passing a body where the game wants an IsoPlayer (`checkJam`, `checkUnJam`, `syncHandWeaponFields`): expect an error. The sums are rewritten in Lua instead.
+- Weapon getters that take a character (`getMaxRange(chr)`, `getRecoilDelay(chr)`, sight ranges) read perks and traits off it: use the no-argument forms and add the skill terms ourselves.
+- Setting a body's use-weapon to a firearm together with the game's own aiming flag may start the game's bullet physics for it every update: not confirmed either way. We already set that flag for the melee stance.
+- No XP, kill counts or shot statistics come from a Lua roll and a hit.
+
 ## Not yet proven (settle each when its stage is built)
 1. Clip lengths in seconds. Only the event points (percent of the clip) are confirmed.
 2. What a zombie does once its target is one of our bodies with `setZombiesDontAttack(true)`: does it stand and lunge quietly? One in-game test (the first build of stage 1).
