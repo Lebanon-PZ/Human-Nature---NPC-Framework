@@ -5007,3 +5007,34 @@ At normal speed the two agree and nobody notices. On fast-forward the survivor l
 **A second lesson, about me.** Two builds ago I read "19 frames" off your console and called it a third of a second. I do not know your frame rate or game speed in that run, so that was a guess dressed as a measurement. Frames are frames.
 
 **Try it.** Run the Kite test at normal speed and again on fast-forward. Both should now give the same answer.
+
+## 192. Try, and have a second way ready (v0.2.48)
+
+**What we built.** The first step of people against people: a button that has a survivor swing at you, to find out whether the game will accept a survivor as the one who hit you.
+
+**Why a proof first.** Everything later (fighting back, hostile ones) rests on one call to the game. Reading the game's code says it should work. No other mod does it this way. So before building anything on it, we ask the game.
+
+**The idea: `pcall`.** Some game calls can blow up. `pcall` runs a function and, instead of crashing, tells you whether it worked:
+
+```lua
+local ok, err = pcall(function() p:Hit(item, body, dmg, false, 1) end)
+if not ok then
+    local ok2, err2 = pcall(function()
+        p:getBodyDamage():DamageFromWeapon(item, -1)
+        p:setHitReaction("HitReaction")
+    end)
+    ...
+end
+```
+
+- `ok` is true if it ran, false if it threw. `err` is the game's complaint.
+- If the full hit fails, we try the smaller thing two other mods use: just the wound roll, and a flinch set by hand.
+- If that fails too, we keep both complaints and report them.
+
+**Why keep the error text.** "It did not work" is useless tomorrow. The exact words of the error are what lets the next fix be made without another test.
+
+**Before and after.** To say what the game did to you, the test writes down all 17 body parts before the blow and compares after. It does not trust what it meant to do; it looks at what happened.
+
+**Three rules came from reading, not guessing.** The game's code showed three ways this call goes wrong with a survivor's body, and each became one line: never pass "ignore damage", never leave the body's reaction set to "Bite", and tell the game yourself when the blow came from behind.
+
+**Try it.** God mode off, stand in front of a survivor, press "Hit-me test". Then heal yourself from the debug menu.

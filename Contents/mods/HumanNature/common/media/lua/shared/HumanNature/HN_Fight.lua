@@ -529,9 +529,11 @@ end
 
 local landWeapon -- (v0.2.10, further down)
 local landStomp  -- (v0.2.17, further down)
+local landPerson -- (v0.2.48, further down)
 
 -- The moment of impact.
 local function land(id, s, byClock)
+    if s.person then return landPerson(id, s, byClock) end
     if s.stomp then return landStomp(id, s, byClock) end
     if s.w ~= nil then return landWeapon(id, s, byClock) end
     s.hit = true
@@ -891,6 +893,111 @@ landWeapon = function(id, s, byClock)
     local _, broke = Fight.wear(rec, h)
     last.broke = broke
     if broke then HN.news(rec, st, "weaponBroke") end
+end
+
+---------------------------------------------------------------------------
+-- (v0.2.48, combat-plan.md piece 7, stage H1) A blow at a person
+---------------------------------------------------------------------------
+-- The proof this stage rests on: a survivor's weapon swing aimed at a player lands
+-- through the game's own hit, player:Hit(weapon, body, damage, false, 1), the same call
+-- a player's own swing ends in (combat-facts.md F1). The game then rolls the wound as
+-- for another player's weapon (a random part; clothes may stop it; a scratch, a
+-- laceration or a deep wound by the weapon), makes them flinch, and knocks them down on
+-- the body's critical hit. The damage number does nothing to a player's health: the
+-- wound roll is everything.
+-- What the jar says must be kept to:
+--  * never with "ignore damage" on: that branch gives the one who swings Strength XP,
+--    and a zombie body has none (an exception);
+--  * the body's hit-reaction name must not be "Bite": the player would play the bite
+--    clips, whose events stagger or kill the one who "bit";
+--  * the game does not say on this path whether the blow came from behind: we do.
+-- If the game's hit throws all the same, the wound roll alone is used (what two other
+-- mods use), with the flinch set by hand, and the console says which it was.
+-- Nothing in play calls this yet: only the Hit-me test.
+-- Call rate: on demand; the swing is timed by Fight.onTick like any other.
+Fight.lastStrike = nil -- the last blow at a person that landed or missed, for tests
+
+-- Start a weapon swing at this person. Returns true, or false and why not.
+function Fight.strike(body, rec, st, target)
+    local h = Fight.weapon(rec.id, body)
+    if h == nil then return false, "they hold no weapon" end
+    if not Fight.free(body, st, rec.id) then return false, "they are not free to" end
+    if target == nil or target:isDead() or target:getCurrentSquare() == nil then return false, "they are gone" end
+    if math.floor(target:getZ()) ~= math.floor(body:getZ()) then return false, "they are on another floor" end
+    local reach = Fight.reach(rec, h)
+    local r = reach + Fight.REACH_SLACK
+    if HN.dist2(body:getX(), body:getY(), target:getX(), target:getY()) > r * r then return false, "they are out of reach" end
+    local var = Fight.SWING_VARS[h.kind] or Fight.SWING_VARS["1handed"]
+    body:faceLocationF(target:getX(), target:getY())
+    body:setVariable(Fight.SWING_HIT_VAR, false)
+    body:setVariable(var, true)
+    swings[rec.id] = { body = body, rec = rec, st = st, target = target, person = true, t = HN.now(), hit = false, w = h, reach = reach,
+        onVar = var, hitVar = Fight.SWING_HIT_VAR, hitMs = Fight.SWING_HIT_MS, endMs = Fight.SWING_END_MS }
+    st.swinging = true
+    Fight.count = Fight.count + 1
+    HN.tryOnce("fight.voice", Voice.say, body, rec, "MeleeAttack")
+    local cost = Fight.swingBreath(rec, h)
+    Breath.set(rec, st, Breath.get(st) - cost)
+    HN.dlog(Store.fullName(rec) .. " swings " .. h.name .. " at a person")
+    return true
+end
+
+-- The moment of impact of a swing at a person.
+landPerson = function(id, s, byClock)
+    s.hit = true
+    s.hitAt = HN.now()
+    local body, rec, st, p, h = s.body, s.rec, s.st, s.target, s.w
+    local item = h.item
+    local name = Store.fullName(rec)
+    local last = { id = id, hit = false, byClock = byClock, ms = s.hitAt - s.t, weapon = h.name, person = true }
+    Fight.lastStrike = last
+    -- still there, and still in reach?
+    if p:isDead() or p:getCurrentSquare() == nil then
+        last.why = "they are gone"
+    elseif math.floor(p:getZ()) ~= math.floor(body:getZ()) then
+        last.why = "they are on another floor"
+    else
+        local r = s.reach + Fight.REACH_SLACK
+        if HN.dist2(body:getX(), body:getY(), p:getX(), p:getY()) > r * r then last.why = "they are out of reach" end
+    end
+    if last.why ~= nil then
+        HN.dlog(name .. "'s swing at a person meets nothing: " .. last.why)
+        return
+    end
+    -- from behind: the one hit has their back to them
+    local px, py = p:getX(), p:getY()
+    local fx, fy = p:getDotWithForwardDirection(px + 1, py), p:getDotWithForwardDirection(px, py + 1)
+    local behind = Flee.inFront(body:getX() - px, body:getY() - py, fx, fy) == 0
+    local crit = Fight.roll() * 100 < Fight.critChance(rec, st, h, behind)
+    local dmg, base = Fight.weaponDamage(rec, st, h, behind)
+    if body:getVariableString(Fight.REACTION_VAR) == "Bite" then body:setVariable(Fight.REACTION_VAR, "") end
+    p:setHitFromBehind(behind)
+    body:setCriticalHit(crit)
+    local ok, err = pcall(function() p:Hit(item, body, dmg, false, 1) end)
+    body:setCriticalHit(false)
+    last.how = "the game's own hit"
+    if not ok then
+        last.err = tostring(err)
+        local ok2, err2 = pcall(function()
+            p:getBodyDamage():DamageFromWeapon(item, -1)
+            p:setHitReaction("HitReaction")
+        end)
+        last.how = "the wound roll alone"
+        if not ok2 then
+            last.how, last.err2 = "nothing", tostring(err2)
+        end
+        HN.log(name .. "'s blow at a person: the game's own hit failed (" .. last.err .. "); used " .. last.how)
+    end
+    last.hit = last.how ~= "nothing"
+    last.crit, last.behind, last.dmg = crit, behind, dmg
+    last.reaction, last.down = tostring(p:getHitReaction()), p:isKnockedDown() == true
+    local _, each = Fight.swingBreath(rec, h)
+    local share = base / item:getMaxDamage()
+    if share > 1 then share = 1 end
+    Breath.set(rec, st, Breath.get(st) - each * share)
+    HN.log(name .. " hits a person with " .. h.name .. (crit and " and knocks them down" or "") .. (behind and " (from behind)" or ""))
+    local _, broke = Fight.wear(rec, h)
+    last.broke = broke
 end
 
 -- Do they want this thing as a weapon? (HN_Carry's looking for things.) The hook for traits.

@@ -165,7 +165,7 @@ Mostly self-defence. Robbery, grudges and groups at war belong to Interaction. O
 
 | # | Stage | You will see | One-press test |
 | --- | --- | --- | --- |
-| H1 | **Proof: a survivor's blow lands on you** | Nothing in play. A button has the nearest survivor swing at you once | "Hit-me test": stand in front of one, Invisible off. PASS when the game wounded you (or your clothes stopped it) and you flinched; it names the part and the wound. Falls back to the wound roll alone if the full hit misbehaves, and says which it used |
+| H1 | **Proof: a survivor's blow lands on you** (built, v0.2.48) | Nothing in play. A button has the nearest survivor swing at you once | "Hit-me test": stand in front of one, Invisible off. PASS when the game wounded you (or your clothes stopped it) and you flinched; it names the part and the wound. Falls back to the wound roll alone if the full hit misbehaves, and says which it used |
 | H2 | **Your hit, handled by us** | Hitting a survivor no longer lets the game play its zombie reaction on them: our flinch, stagger or fall, with a pause before they can be staggered again so nobody is stun-locked | "Struck test": the test strikes the nearest survivor as you would; PASS when they are wounded by the record, react once, and the body is neither a crawler nor after you as a zombie |
 | H3 | **They remember** | "Show them" says who hurt them, how badly and how long ago. Others who saw it remember too. An accident is told from an attack | "Grudge test": PASS when the one struck, and one who watched, hold it against you, and one who could not see does not |
 | H4 | **Get away, or fight back** | Struck, they weigh it: you against them (weapons, health), their temper and nerve. Some run from you and keep clear of you afterwards; some turn on you | "Self-defence test": PASS on the choice and its reason, both ways (the test makes them weak, then strong) |
@@ -184,6 +184,8 @@ Each stage touches the game, so each waits for the test of the one before. H1 co
 4. **Survivor against survivor is later, with Interaction.** This stage is you and them (others who saw it still remember, H3).
 
 Taken as the plan had them, unless he says otherwise: they can kill you, by the game's own wound rules, with no mercy rule; a hostile one gives a warning first.
+
+**v0.2.48, Dec 22: H1, the proof** (`Fight.strike`, `landPerson`, `RT.hitMeTest`). A weapon swing aimed at a person runs on the same swing engine as any other; at the moment of the blow, after reach is checked again, it calls `player:Hit(weapon, body, damage, false, 1)`. Kept to, from the jar: never "ignore damage" (that branch throws for a body); the body's reaction name cleared if it is "Bite"; "from behind" told to the game by us (it does not work it out on this path); the critical flag set for the call and taken off after. If the call throws: the wound roll alone and a flinch set by hand, and the console says so. The test reads all 17 of the player's parts before and after and names what changed. Nothing in play calls it. What the test will tell us: whether the full hit works from a body at all, how the long flinch feels (about a second and a half with no movement, harder than player against player), and whether a blunt weapon cuts.
 
 ### 8. What fighting does to them
 

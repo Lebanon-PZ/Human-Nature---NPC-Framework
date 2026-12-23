@@ -1513,7 +1513,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -5878,6 +5878,154 @@ function RT.kindTest(player)
     HN.log("KIND TEST: made a runner dressed as " .. RT.KIND_OUTFIT .. " " .. RT.KIND_RUN .. " tiles from " .. name ..
         " and set it after them; for the test they know nothing of zombies")
     RT.after(0.25, kindStep)
+end
+
+-- Hit-me test (v0.2.48, combat-plan.md piece 7, stage H1; one press). The proof people
+-- against people rests on: does a survivor's blow land on YOU through the game's own
+-- hit? Stand right in front of the survivor nearest you, within their weapon's reach
+-- (they are handed a bat if they have none), with god mode off. They swing at you once.
+--  * PASS: the game wounded you (the part and the wound are named) and you flinched or
+--    went down.
+--  * NOT PROVEN: the blow landed and you reacted, but it left no wound this time (your
+--    clothes can stop it, and not every blow wounds). Press again.
+--  * FAIL: the game's own hit threw and the wound roll alone had to be used, or nothing
+--    worked, or you did not react. The answer says which, with the game's error.
+--  * NOT RUN: no survivor, busy, too far, god mode on.
+-- You are really wounded: heal yourself from the debug menu afterwards.
+-- Call rate: on command only; one look every 1/4 s for at most RT.HITME_S s.
+RT.HITME_S = 6
+
+local function hitmeParts(p)
+    local out = {}
+    local parts = p:getBodyDamage():getBodyParts()
+    for i = 0, parts:size() - 1 do
+        local bp = parts:get(i)
+        out[i + 1] = { sc = bp:scratched() == true, cu = bp:isCut() == true, de = bp:isDeepWounded() == true, h = bp:getHealth() }
+    end
+    return out
+end
+
+local function hitmeEnd(c, text)
+    more.hitme = nil
+    RT.say(c.player, text)
+end
+
+local function hitmeStep()
+    local c = more.hitme
+    if c == nil then return end
+    local body, rec = RT.bodies[c.id], Store.get(c.id)
+    if body == nil or rec == nil then
+        hitmeEnd(c, "HIT-ME TEST NOT RUN: " .. c.name .. " went away")
+        return
+    end
+    local last = Fight.lastStrike
+    if last == nil or last == c.seen or last.id ~= c.id then
+        if (HN.now() - c.start) / 1000 >= RT.HITME_S then
+            hitmeEnd(c, "HIT-ME TEST FAIL: " .. c.name .. "'s swing never landed or missed in " .. RT.HITME_S .. " s")
+        else
+            RT.after(0.25, hitmeStep)
+        end
+        return
+    end
+    if not last.hit and last.why ~= nil then
+        hitmeEnd(c, "HIT-ME TEST NOT RUN: " .. c.name .. "'s swing met nothing: " .. last.why .. ". Stand still, right in front of them")
+        return
+    end
+    -- what the game did to you: each part against how it was before
+    local found = nil
+    local ok = pcall(function()
+        local now = hitmeParts(c.player)
+        for i = 1, #now do
+            local a, b = c.parts[i], now[i]
+            if a ~= nil then
+                local what = nil
+                if b.de and not a.de then what = "a deep wound"
+                elseif b.cu and not a.cu then what = "a laceration"
+                elseif b.sc and not a.sc then what = "a scratch"
+                elseif b.h < a.h - 0.01 then what = "hurt" end
+                if what ~= nil then
+                    local part = Health.PARTS[i] ~= nil and Health.PARTS[i].name or ("part " .. i)
+                    found = (found ~= nil and (found .. ", ") or "") .. what .. " on the " .. part ..
+                        " (its health " .. HN.round(a.h) .. " to " .. HN.round(b.h) .. ")"
+                end
+            end
+        end
+    end)
+    local react = "you did not react"
+    if last.down then react = "you were knocked down" elseif last.reaction ~= "" and last.reaction ~= "nil" then react = "you flinched (" .. last.reaction .. ")" end
+    local detail = " (" .. c.name .. " swung " .. tostring(last.weapon) .. (last.behind and " from behind" or "") .. (last.crit and ", a critical hit" or "") ..
+        "; through " .. tostring(last.how) .. (last.err ~= nil and ("; the game's own hit said: " .. last.err) or "") ..
+        (last.err2 ~= nil and ("; the wound roll said: " .. last.err2) or "") .. "; " .. react ..
+        (ok and "" or "; your wounds could not be read") .. ")"
+    if last.how ~= "the game's own hit" then
+        hitmeEnd(c, "HIT-ME TEST FAIL: the game's own hit did not work from a survivor's body" .. (found ~= nil and (": " .. found) or "") .. detail)
+    elseif not last.down and (last.reaction == "" or last.reaction == "nil") then
+        hitmeEnd(c, "HIT-ME TEST FAIL: the blow went through but you did not react" .. (found ~= nil and (": " .. found) or "") .. detail)
+    elseif found ~= nil then
+        hitmeEnd(c, "HIT-ME TEST PASS: " .. found .. detail .. ". You are really wounded: heal from the debug menu")
+    else
+        hitmeEnd(c, "HIT-ME TEST NOT PROVEN: the blow landed and left no wound this time (clothes can stop it)" .. detail .. ". Press again")
+    end
+end
+
+function RT.hitMeTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Hit-me test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Hit-me test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.goal ~= nil or st.asleep or st.treat ~= nil or st.fleeing or st.down ~= nil or st.swinging or Goals.busy(st) then
+        RT.say(player, "Hit-me test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    if player:isGodMod() then
+        RT.say(player, "Hit-me test NOT RUN: god mode is on, so the game heals you at once. Turn it off for this test")
+        return
+    end
+    if Fight.weapon(id, body) == nil then
+        HN.tryOnce("rt.hitmeBat", function()
+            Carry.put(rec, Carry.read(instanceItem(RT.WEAPON_ITEM)))
+            Fight.arm(body, rec)
+        end)
+        if Fight.weapon(id, body) == nil then
+            RT.say(player, "Hit-me test NOT RUN: " .. name .. " could not be handed a bat")
+            return
+        end
+        HN.log("HIT-ME TEST: " .. name .. " had no weapon and was handed a baseball bat")
+    end
+    local reach = Fight.reach(rec, Fight.weapon(id, body))
+    local d = math.sqrt(HN.dist2(body:getX(), body:getY(), player:getX(), player:getY()))
+    if d > reach or math.floor(body:getZ()) ~= math.floor(player:getZ()) then
+        RT.say(player, "Hit-me test NOT RUN: you are " .. HN.round(d * 10) / 10 .. " tiles from " .. name .. ". Stand within " ..
+            HN.round(reach * 10) / 10 .. " tiles, right in front of them")
+        return
+    end
+    local parts = nil
+    local ok, err = pcall(function() parts = hitmeParts(player) end)
+    if not ok or parts == nil then
+        RT.say(player, "Hit-me test NOT RUN: your wounds could not be read (" .. tostring(err) .. ")")
+        return
+    end
+    local seen = Fight.lastStrike
+    local started, why = Fight.strike(body, rec, st, player)
+    if started ~= true then
+        RT.say(player, "Hit-me test NOT RUN: " .. name .. " could not swing at you (" .. tostring(why) .. ")")
+        return
+    end
+    more.hitme = { id = id, name = name, player = player, parts = parts, seen = seen, start = HN.now() }
+    RT.say(player, "Hit-me test: " .. name .. " swings at you. Stand still; the answer comes in a moment")
+    HN.log("HIT-ME TEST: " .. name .. " swings at you from " .. HN.round(d * 10) / 10 .. " tiles")
+    RT.after(0.25, hitmeStep)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.

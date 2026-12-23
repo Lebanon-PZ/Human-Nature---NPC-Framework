@@ -656,6 +656,37 @@ local function placePlayer(x, y, z)
             return (dx * playerFwd[1] + dy * playerFwd[2]) / len
         end,
         getPlayerNum = function() return 0 end,
+        -- (v0.2.48) being hit by a person: the game's own hit on a player, as far as HN_Fight
+        -- asks. playerHit.wound = { part (1 to 17), "sc" | "cu" | "de" }: what the roll gives;
+        -- playerHit.throws / rollThrows: the game's hit / the wound roll alone throws.
+        isGodMod = function() return playerGod == true end,
+        setHitFromBehind = function(_, v) playerHit.behind = v end,
+        getHitReaction = function() return playerHit.reaction or "" end,
+        setHitReaction = function(_, v) playerHit.reaction = v end,
+        isKnockedDown = function() return playerHit.down == true end,
+        Hit = function(_, weapon, wielder, dmg, ignore, mod)
+            bump("playerHit")
+            playerHit.calls[#playerHit.calls + 1] = { weapon = weapon, wielder = wielder, dmg = dmg, ignore = ignore, mod = mod,
+                crit = wielder:isCriticalHit(), behind = playerHit.behind, reactionVar = wielder:getVariableString("ZombieHitReaction") }
+            if playerHit.throws then error("the game's hit threw") end
+            if ignore then error("NullPointerException: wielder.xp") end -- (the shove branch: a zombie has no XP)
+            if wielder:isCriticalHit() then playerHit.down = true else playerHit.reaction = "HitReaction" end
+            playerHit.roll()
+            return dmg
+        end,
+        getBodyDamage = function() return H.java("BodyDamage", {
+            getBodyParts = function() return H.java("ArrayList", {
+                size = function() return 17 end,
+                get = function(_, i)
+                    local q = playerHit.parts[i + 1]
+                    return H.java("BodyPart", { scratched = function() return q.sc == true end, isCut = function() return q.cu == true end,
+                        isDeepWounded = function() return q.de == true end, getHealth = function() return q.h end })
+                end }) end,
+            DamageFromWeapon = function(_, weapon, part)
+                bump("woundRoll")
+                if playerHit.rollThrows then error("the wound roll threw") end
+                playerHit.roll()
+            end }) end,
         getCurrentSquare = function()
             return H.java("IsoGridSquare", {
                 getLightLevel = function() bump("sqLight"); return playerLight end,
@@ -668,6 +699,20 @@ local function placePlayer(x, y, z)
     })
 end
 playerOutside, playerSneaking = true, false
+playerGod = false
+playerHit = nil -- (v0.2.48) see the fake player's Hit
+function resetPlayerHit()
+    playerHit = { calls = {}, parts = {}, wound = nil }
+    for i = 1, 17 do playerHit.parts[i] = { h = 100 } end
+    playerHit.roll = function()
+        local w = playerHit.wound
+        if w ~= nil then
+            playerHit.parts[w[1]][w[2]] = true
+            playerHit.parts[w[1]].h = playerHit.parts[w[1]].h - 15
+        end
+    end
+end
+resetPlayerHit()
 playerTorch, playerLight = 0, 0 -- held light strength, light level on the player's square
 playerMove = "walk" -- "still", "walk" or "run"
 moonVal = 0         -- 0 new moon .. 1 full
@@ -20662,6 +20707,159 @@ local function section88()
 end
 local ok88, err88 = pcall(section88)
 H.expect(ok88, "section 88 ran to the end (" .. tostring(err88) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 89. A blow at a person (v0.2.48, combat-plan.md piece 7, stage H1): a survivor's swing
+-- lands on the player through the game's own hit, with what the jar says kept to; the
+-- wound roll alone if that throws; and the one-press Hit-me test.
+;(function()
+local function section89()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = false, false
+    playerFwd = { 0, -1 }
+    placePlayer(12380.5, 12361.5)
+    SandboxVars.ZombieLore, SandboxVars.TimeSinceApo = nil, nil
+    HN = startSession()
+    local RT, F, Fl = HN.RT, HN.Fight, HN.Flee
+    HN.Carry.look = function() return nil end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 12380, 12360, 0
+    rec.born = 7
+    rec.pr = { t = 50, b = 50, s = 50 }
+    HN.Store.add(rec)
+    local realUpdate, realKnows, realReact, realBitten = Fl.update, Fl.knows, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, who = st(body), HN.Store.fullName(rec)
+    local stt = RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 12380.5, 12360.5, { 0, 1 }
+    local you = getSpecificPlayer(0)
+    resetPlayerHit()
+    H.expect(F.strike(body, rec, stt, you) == false, "empty hands: no swing at a person")
+    HN.Carry.put(rec, HN.Carry.read(instanceItem(RT.WEAPON_ITEM)))
+    F.arm(body, rec)
+    local function strike()
+        F.cancel(rec.id)
+        stt.fightRestAt, stt.swinging = nil, nil
+        sb.vars.HNSwing2H, sb.vars.HNSwingHit = nil, nil
+        return F.strike(body, rec, stt, you)
+    end
+    local function lands()
+        sb.vars.HNSwingHit = true; ticks(1)
+        sb.vars.HNSwing2H = false; ticks(1)
+        return F.lastStrike
+    end
+    -- the blow, through the game's own hit
+    local realRoll = F.roll
+    F.roll = function() return 0.99 end
+    H.clear()
+    local b0 = HN.Breath.get(stt)
+    H.expect(strike() == true and sb.vars.HNSwing2H == true and stt.swinging == true and #playerHit.calls == 0 and H.logged(who .. " swings Baseball Bat at a person"),
+        "armed, you a tile in front: the swing starts, and nothing has landed yet")
+    local last = lands()
+    local c = playerHit.calls[1]
+    H.expect(#playerHit.calls == 1 and c.weapon == sb.hand and c.wielder == body and c.ignore == false and c.mod == 1 and c.dmg > 0,
+        "at the moment of the blow: the game's own hit on you, with their weapon, their body as the one who swings, a real hit")
+    H.expect(c.behind == false and c.crit == false and last.hit == true and last.how == "the game's own hit" and last.reaction == "HitReaction" and last.down == false and last.behind == false,
+        "you were facing them: not from behind; no critical hit: you flinch")
+    H.expect(H.logged(who .. " hits a person with Baseball Bat$") and HN.Breath.get(stt) < b0 and sb.crit == false, "said in the console; it cost them breath like any swing")
+    -- from behind, and a critical hit
+    playerFwd = { 0, 1 }
+    F.roll = function() return 0 end
+    resetPlayerHit()
+    strike(); last = lands()
+    c = playerHit.calls[1]
+    H.expect(c.behind == true and c.crit == true and last.down == true and last.behind == true and last.crit == true and sb.crit == false,
+        "your back to them, and a critical hit: the game is told it came from behind, you go down, and their critical flag is taken off again")
+    H.expect(H.logged(who .. " hits a person with Baseball Bat and knocks them down %(from behind%)"), "and it says so")
+    playerFwd = { 0, -1 }
+    F.roll = function() return 0.99 end
+    -- the body's reaction name must never be "Bite"
+    resetPlayerHit()
+    sb.vars.ZombieHitReaction = "Bite"
+    strike(); lands()
+    H.expect(playerHit.calls[1].reactionVar ~= "Bite", "a body left with the bite reaction on it: cleared before the blow (the game would play the bite on you)")
+    -- the game's hit throws: the wound roll alone
+    resetPlayerHit()
+    playerHit.throws = true
+    H.clear()
+    strike(); last = lands()
+    H.expect(last.hit == true and last.how == "the wound roll alone" and count("woundRoll") >= 1 and last.reaction == "HitReaction" and tostring(last.err):find("the game's hit threw") ~= nil,
+        "the game's own hit throws: the wound roll alone is used, and the flinch is set by hand")
+    H.expect(H.logged(who .. "'s blow at a person: the game's own hit failed %(.*the game's hit threw%); used the wound roll alone"), "and the console says which it was")
+    playerHit.rollThrows = true
+    strike(); last = lands()
+    H.expect(last.hit == false and last.how == "nothing" and tostring(last.err2):find("the wound roll threw") ~= nil, "both throw: nothing landed, and both errors are kept")
+    -- reach, at the start and at the blow
+    resetPlayerHit()
+    placePlayer(12380.5, 12365.5)
+    you = getSpecificPlayer(0)
+    local started, why = strike()
+    H.expect(started == false and why == "they are out of reach", "five tiles off: no swing")
+    placePlayer(12380.5, 12361.5)
+    you = getSpecificPlayer(0)
+    strike()
+    sb.y = 12355.5 -- (they are dragged off before the blow lands)
+    last = lands()
+    H.expect(#playerHit.calls == 0 and last.hit == false and last.why == "they are out of reach", "in reach when the swing began, out of it when it lands: it meets nothing, and the game's hit is never called")
+    sb.y = 12360.5
+
+    -- the one-press Hit-me test
+    local function press()
+        F.cancel(rec.id)
+        stt.fightRestAt, stt.swinging, stt.fleeing = nil, nil, nil
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        sb.x, sb.y = 12380.5, 12360.5
+        H.clear()
+        RT.hitMeTest(nil)
+    end
+    local function answer()
+        seconds(0.3)
+        sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNSwing2H = false; ticks(1)
+        seconds(0.6)
+    end
+    resetPlayerHit()
+    playerHit.wound = { 3, "cu" }
+    press()
+    H.expect(H.logged("Hit%-me test: " .. who .. " swings at you") and #playerHit.calls == 0, "Hit-me test: they swing at you")
+    answer()
+    H.expect(H.logged("HIT%-ME TEST PASS: a laceration on the left forearm %(its health 100 to 85%) %(" .. who .. " swung Baseball Bat; through the game's own hit; you flinched %(HitReaction%)%)"),
+        "PASS: the wound the game gave you, the part, and that you flinched")
+    resetPlayerHit()
+    press(); answer()
+    H.expect(H.logged("HIT%-ME TEST NOT PROVEN: the blow landed and left no wound this time"), "landed and flinched, but no wound: not proven yet, press again")
+    resetPlayerHit()
+    playerHit.throws, playerHit.wound = true, { 5, "sc" }
+    press(); answer()
+    H.expect(H.logged("HIT%-ME TEST FAIL: the game's own hit did not work from a survivor's body: a scratch on the .* through the wound roll alone; the game's own hit said: .*the game's hit threw"),
+        "the game's own hit threw: FAIL, with what the wound roll alone did and the game's error")
+    resetPlayerHit()
+    playerGod = true
+    press()
+    H.expect(H.logged("Hit%-me test NOT RUN: god mode is on") and #playerHit.calls == 0, "god mode on: NOT RUN")
+    playerGod = false
+    placePlayer(12380.5, 12364.5)
+    press()
+    H.expect(H.logged("Hit%-me test NOT RUN: you are 4 tiles from " .. who .. ". Stand within"), "too far: NOT RUN, with how near to stand")
+    placePlayer(12380.5, 12361.5)
+    rec.goalX = 12390
+    H.clear()
+    RT.hitMeTest(nil)
+    H.expect(H.logged("Hit%-me test NOT RUN: " .. who .. " is busy"), "busy: NOT RUN")
+    rec.goalX = nil
+    F.roll = realRoll
+    H.expect(not HN.disabled["rt.hitmeBat"] and not HN.disabled["rt.timer"] and not HN.disabled["fight.voice"], "nothing failed along the way")
+    Fl.update, Fl.knows, F.react, F.bitten = realUpdate, realKnows, realReact, realBitten
+    HN.removeAll()
+end
+local ok89, err89 = pcall(section89)
+H.expect(ok89, "section 89 ran to the end (" .. tostring(err89) .. ")")
 end)()
 
 H.done()

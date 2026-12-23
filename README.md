@@ -1,4 +1,4 @@
-# Human Nature (v0.2.47)
+# Human Nature (v0.2.48)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -103,7 +103,9 @@ Kind test (v0.2.46): a new button on the Fighting page, for the remembering buil
 
 The Kite test's own faults (v0.2.47), nothing changes in play. In Joe's failed run the survivor did what the test asks (four blows, three steps back, always facing it) and was still failed. Three things in the test were wrong. Its looks ran on real time while everything else runs on the game's clock, so with the game on fast-forward it looked 7 times in 15 game seconds and missed the moments she stood between steps. It only passed if a look happened to land in such a moment. And it called being 3 tiles from the start "ran", which two honest steps back are. Now every one-press test's timer goes by the game's clock, a first step counts as ended once a second has begun, and only real flight is "ran".
 
-Loaded line: `[HumanNature] loaded v0.2.47`.
+People against people begins (v0.2.48): a proof only, nothing in play uses it yet. The plan is in `combat-plan.md` (eight steps, H1 to H8). This is H1: can a survivor's blow land on you through the game's own hit, so that you are wounded exactly as by another player's weapon? "Hit-me test" on the Fighting page: stand right in front of a survivor with god mode off; they swing at you once (a bat is handed to them if they have none). PASS names the wound and the part and says whether you flinched or went down. If the game's own hit will not take a survivor's body as the one who swings, the wound roll alone is used and the test says FAIL with the game's error, so we know before building on it. You are really wounded by it: heal from the debug menu.
+
+Loaded line: `[HumanNature] loaded v0.2.48`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 
