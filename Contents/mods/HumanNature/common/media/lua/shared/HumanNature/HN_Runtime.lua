@@ -115,6 +115,7 @@ local SizeUp = require "HumanNature/HN_SizeUp" -- (v0.2.35: what they make of on
 local Grey = require "HumanNature/HN_Grey" -- (v0.2.39: blurred lines)
 local Grudge = require "HumanNature/HN_Grudge" -- (v0.2.54: who hurt them)
 local Defend = require "HumanNature/HN_Defend" -- (v0.2.59: get away, or fight back)
+local Gun = require "HumanNature/HN_Gun" -- (v0.2.70: guns)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
 -- since v0.1.70, breath. Both plain math on the pace that check already found.
@@ -361,6 +362,8 @@ function RT.buildBodyTimed(rec, isNew)
     Sense.reset(st) -- a new body has not seen anyone yet
     Flee.reset(st)  -- and knows of no zombies
     Defend.reset(st) -- (v0.2.59) and is not running from, or turned on, anyone
+    Gun.reset(st)    -- (v0.2.70) and is not half way through a reload
+    Gun.out[rec.id] = nil
     Pressure.reset(st) -- (v0.2.14) and is in no fight
     Sound.reset(st) -- and has made no noise
     HN.tryOnce("paper.arrive", Paper.arrive, rec) -- (v0.1.107) awake, and back from a search on paper
@@ -1060,6 +1063,8 @@ local function jobFight(id, now)
     if not held or Fight.biteTest == id then Fight.bitten(body, rec, st, now) end
     -- (v0.2.65, piece 14, stage G1) the fight with a player: its own look at this rate
     if st.foe ~= nil then HN.tryOnce("defend.fightStep", Defend.fightStep, body, rec, st, now) end
+    -- (v0.2.70, piece 15) a reload or a rack under way
+    if st.gun ~= nil then HN.tryOnce("gun.reloadStep", Gun.reloadStep, body, rec, st, now) end
 end
 
 -- carry.step (v0.2.4, every game s per survivor): on their way to pick a thing up.
@@ -1768,7 +1773,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -4218,6 +4223,7 @@ end
 -- the survivor of a running Hit test stands still, and no zombie is sent after them
 Chase.holdHook = function(body)
     return (more.hit ~= nil and RT.bodies[more.hit.id] == body) or (more.bite ~= nil and RT.bodies[more.bite.id] == body)
+        or (more.shot ~= nil and RT.bodies[more.shot.id] == body) -- (v0.2.70: the Shot test)
         or (more.weapon ~= nil and more.weapon.held == true and RT.bodies[more.weapon.id] == body)
 end
 
@@ -7617,6 +7623,383 @@ function RT.amendsTest(player)
     else
         RT.say(player, "AMENDS TEST FAIL: " .. table.concat(bad, "; "))
     end
+end
+
+---------------------------------------------------------------------------
+-- Guns (v0.2.70, combat-plan.md piece 15): the one-press tests
+---------------------------------------------------------------------------
+Gun.others = function() return RT.bodies end
+RT.GUN_ITEM, RT.GUN_ROUND, RT.GUN_MAG = "Base.Pistol", "Base.Bullets9mm", "Base.9mmClip"
+
+-- Hand the survivor a pistol with n rounds in its magazine and one chambered, loose
+-- rounds, and a spare magazine of k. Returns the gun's pocket entry, or nil.
+local function gunKit(rec, n, loose, k)
+    local ok = pcall(function()
+        local g = instanceItem(RT.GUN_ITEM)
+        g:setCurrentAmmoCount(n)
+        g:setContainsClip(true)
+        g:setRoundChambered(n >= 0 and true or false)
+        Carry.put(rec, Carry.read(g))
+        for _ = 1, loose do Carry.put(rec, Carry.read(instanceItem(RT.GUN_ROUND))) end
+        if k ~= nil then
+            local m = instanceItem(RT.GUN_MAG)
+            m:setCurrentAmmoCount(k)
+            Carry.put(rec, Carry.read(m))
+        end
+    end)
+    if not ok then return nil end
+    return Gun.carried(rec)
+end
+
+-- Gun test (stage U1). The nearest survivor is handed a pistol (10 in the magazine,
+-- one chambered), 5 loose rounds and a spare magazine of 7.
+--  * PASS: their pockets hold all of it with the right numbers; the gun made again
+--    from what is saved has the same rounds, chambered round and magazine; drawn, it
+--    is in their hand with the handgun stance; put away, their hands are as before.
+--  * FAIL: which of those went wrong. They keep the gun and the rounds afterwards.
+-- Call rate: on command only.
+function RT.gunTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Gun test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Gun test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if st.down ~= nil or st.asleep or st.swinging then
+        RT.say(player, "Gun test NOT RUN: " .. name .. " is down, asleep or mid-swing")
+        return
+    end
+    local bad = {}
+    local function no(t) bad[#bad + 1] = t end
+    local e = nil
+    local ok, err = pcall(function()
+        local had = Gun.carried(rec)
+        e = gunKit(rec, 10, 5, 7)
+        if e == nil then
+            no("the pistol could not be made or put in their pockets")
+            return
+        end
+        if had ~= nil then e = Gun.carried(rec) end
+        if not e.g or e.am == nil then no("the gun was not read as a gun with rounds in it") end
+        if Carry.count(rec, RT.GUN_ROUND) < 5 then no("the loose rounds are not in their pockets (" .. Carry.count(rec, RT.GUN_ROUND) .. ")") end
+        local mag = Carry.best(rec, function(x) if x.t == RT.GUN_MAG then return x.am or 0 end return nil end)
+        if mag == nil or (mag.am or 0) < 7 then no("the spare magazine did not keep its 7 rounds (" .. tostring(mag ~= nil and mag.am or "none") .. ")") end
+        if e.at ~= RT.GUN_ROUND then no("the round it takes was read as " .. tostring(e.at) .. ", not " .. RT.GUN_ROUND) end
+        if e.mt ~= RT.GUN_MAG then no("the magazine it takes was read as " .. tostring(e.mt) .. ", not " .. RT.GUN_MAG) end
+        -- made again from what is saved
+        local again = Carry.make(e)
+        if again == nil then
+            no("the gun could not be made again from what is saved")
+        else
+            if again:getCurrentAmmoCount() ~= e.am then no("made again, it has " .. tostring(again:getCurrentAmmoCount()) .. " rounds, not " .. tostring(e.am)) end
+            if again:isRoundChambered() ~= (e.ch == true) then no("made again, its chambered round is wrong") end
+            if again:isContainsClip() ~= (e.cl == true) then no("made again, its magazine is wrong") end
+        end
+        -- drawn, and put away
+        local h = Gun.draw(body, rec, st)
+        if h == nil or not h.gun then
+            no("drawn, the gun is not in their hand")
+        else
+            if h.kind ~= "handgun" then no("the pistol was taken for a " .. tostring(h.kind)) end
+            if body:getVariableString(Body.AIM_VAR) ~= "handgun" then no("the handgun stance was not set") end
+            local can, why = Gun.canFire(h.item)
+            if not can then no("loaded and chambered, it cannot fire (" .. tostring(why) .. ")") end
+        end
+        local back = Gun.holster(body, rec, st)
+        if back ~= nil and back.gun then no("put away, the gun is still in their hand") end
+        if body:getVariableString(Body.AIM_VAR) == "handgun" then no("put away, the stance is still on") end
+    end)
+    if not ok then no("the test itself failed (" .. tostring(err) .. ")") end
+    if #bad == 0 then
+        RT.say(player, "GUN TEST PASS: " .. name .. " carries a pistol (" .. tostring(e.am) .. " in it, one chambered, magazine in), " .. Carry.count(rec, RT.GUN_ROUND) ..
+            " loose rounds and a spare magazine; made again from what is saved it is the same; drawn it is in hand with the handgun stance, and put away again. They keep it")
+    else
+        RT.say(player, "GUN TEST FAIL: " .. table.concat(bad, "; "))
+    end
+end
+
+-- Shot test (stage U2). Turn Invisible on. The nearest survivor (handed a loaded pistol
+-- if they carry no gun) draws it; a zombie is made RT.SHOT_DIST tiles off on clear
+-- ground and they fire until one shot hits, at most RT.SHOT_MAX shots.
+--  * PASS: a shot hit by the roll, the zombie's health fell (or it died), a round went,
+--    and the noise was made at the gun's radius. The chance of each shot is printed.
+--  * NOT PROVEN: every shot missed by the roll (it says the odds). Press again.
+--  * FAIL: no shot at all in RT.SHOT_S s (it says why not), a hit that took no health,
+--    no round used, or no noise.
+-- The zombie is removed after. Call rate: on command only; one look every quarter
+-- second for at most RT.SHOT_S s.
+RT.SHOT_DIST, RT.SHOT_MAX, RT.SHOT_S = 6, 8, 25
+
+local function shotEnd(c, text)
+    more.shot = nil
+    removeZombies(c.made)
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body ~= nil and rec ~= nil and st ~= nil then
+        Fight.cancel(c.id)
+        HN.tryOnce("rt.shotHolster", Gun.holster, body, rec, st)
+    end
+    RT.say(c.player, text)
+end
+
+local function shotStep()
+    local c = more.shot
+    if c == nil then return end
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body == nil or rec == nil or st == nil then
+        shotEnd(c, "SHOT TEST NOT RUN: " .. c.name .. " went away")
+        return
+    end
+    local now = HN.now()
+    local z = c.z
+    local last = Gun.last
+    if last ~= nil and last ~= c.seen and last.id == c.id then
+        c.seen = last
+        c.shots = c.shots + 1
+        c.odds = (c.odds ~= nil and (c.odds .. ", ") or "") .. tostring(last.chance)
+        if last.radius ~= nil then c.radius = last.radius end
+        if last.hit then
+            c.hits = c.hits + 1
+            c.hurt = c.hurt or last.dead == true or (last.before ~= nil and last.after ~= nil and last.after < last.before - 0.0001)
+            c.health = (last.before ~= nil and last.after ~= nil) and (HN.round(last.before * 100) .. " to " .. HN.round(last.after * 100) .. " hundredths") or "unknown"
+        elseif last.why ~= "a miss" then
+            c.blocked = tostring(last.why)
+        end
+    end
+    local h = Fight.held[c.id]
+    local left = (h ~= nil and h.gun) and (h.item:getCurrentAmmoCount() + ((h.item:haveChamber() and h.item:isRoundChambered()) and 1 or 0)) or 0
+    local gone = z:isDead() or z:getCurrentSquare() == nil
+    if c.hits > 0 or gone or c.shots >= RT.SHOT_MAX or (now - c.start) / 1000 >= RT.SHOT_S then
+        if st.swinging then
+            RT.after(0.25, shotStep) -- (let the move finish before judging)
+            if (now - c.start) / 1000 < RT.SHOT_S + 3 then return end
+        end
+        local used = c.rounds0 - left
+        local noise = Sound.lastShot ~= nil and Sound.lastShot ~= c.noise0 and Sound.lastShot.id == c.id
+        local tail = " (" .. c.shots .. " shot(s), odds " .. tostring(c.odds) .. " in 100; " .. used .. " round(s) used; heard to " .. tostring(c.radius) .. " tiles)"
+        if c.shots == 0 then
+            shotEnd(c, "SHOT TEST FAIL: " .. c.name .. " never fired in " .. RT.SHOT_S .. " s (" .. tostring(c.whyNot) .. ")")
+        elseif c.hits == 0 then
+            shotEnd(c, "SHOT TEST NOT PROVEN: every shot missed" .. (c.blocked ~= nil and (" or was stopped: " .. c.blocked) or " by the roll") .. tail .. ". Press again")
+        elseif not c.hurt then
+            shotEnd(c, "SHOT TEST FAIL: a shot hit but the zombie lost no health (" .. tostring(c.health) .. ")" .. tail)
+        elseif used < c.shots then
+            shotEnd(c, "SHOT TEST FAIL: " .. c.shots .. " shots but only " .. used .. " round(s) left the gun" .. tail)
+        elseif not noise then
+            shotEnd(c, "SHOT TEST FAIL: the shot made no noise for zombies to hear" .. tail)
+        else
+            shotEnd(c, "SHOT TEST PASS: " .. c.name .. " hit the zombie with a " .. tostring(c.gunName) .. " from " .. RT.SHOT_DIST .. " tiles; its health " .. tostring(c.health) .. tail)
+        end
+        return
+    end
+    -- fire when they can; rack when the gun wants it
+    if not st.swinging and st.gun == nil and (st.fightRestAt == nil or now >= st.fightRestAt) then
+        if h == nil or not h.gun then
+            h = Gun.draw(body, rec, st)
+        end
+        if h ~= nil and h.gun then
+            local ok, why = Gun.fire(body, rec, st, z)
+            if not ok then
+                c.whyNot = tostring(why)
+                if not Gun.reload(body, rec, st, now) and why ~= "they are not free to" then c.stuck = (c.stuck or 0) + 1 end
+            end
+        else
+            c.whyNot = "the gun would not come to hand"
+        end
+    end
+    RT.after(0.25, shotStep)
+end
+
+function RT.shotTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Shot test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Shot test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.fleeing or not Fight.free(body, st, id) then
+        RT.say(player, "Shot test NOT RUN: " .. name .. " is busy (walking, fleeing or down). Wait until they stand still")
+        return
+    end
+    if not player:isInvisible() then
+        RT.say(player, "Shot test NOT RUN: turn Invisible on first (debug menu), or the zombie goes for you")
+        return
+    end
+    local ux, uy = straightWay(body, RT.SHOT_DIST)
+    if ux == nil then
+        RT.say(player, "Shot test NOT RUN: no " .. RT.SHOT_DIST .. " free tiles in a straight line from " .. name .. ". Try on open ground")
+        return
+    end
+    if Gun.carried(rec) == nil and gunKit(rec, 14, 0, nil) == nil then
+        RT.say(player, "Shot test NOT RUN: " .. name .. " could not be handed a pistol")
+        return
+    end
+    local h = Gun.draw(body, rec, st)
+    if h == nil then
+        RT.say(player, "Shot test NOT RUN: the gun would not come to " .. name .. "'s hand")
+        return
+    end
+    if not Gun.canFire(h.item) then
+        -- an unloaded gun of their own: load it for the test
+        pcall(function()
+            h.item:setCurrentAmmoCount(math.max(h.item:getCurrentAmmoCount(), 5))
+            h.item:setJammed(false)
+            if h.item:haveChamber() then h.item:setRoundChambered(true) end
+            Gun.sync(h)
+        end)
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local z = HN.tryOnce("rt.shotZombie", function() return createZombie(bx + ux * RT.SHOT_DIST, by + uy * RT.SHOT_DIST, bz, nil, 0, IsoDirections.S) end)
+    if z == nil then
+        Gun.holster(body, rec, st)
+        RT.say(player, "Shot test NOT RUN: the zombie could not be made")
+        return
+    end
+    more.shot = { id = id, name = name, player = player, z = z, made = { z }, start = HN.now(), seen = Gun.last, shots = 0, hits = 0,
+        noise0 = Sound.lastShot, gunName = h.name,
+        rounds0 = h.item:getCurrentAmmoCount() + ((h.item:haveChamber() and h.item:isRoundChambered()) and 1 or 0) }
+    RT.say(player, "Shot test: a zombie " .. RT.SHOT_DIST .. " tiles from " .. name .. "; they fire until one hits. The answer comes in under " .. RT.SHOT_S .. " s")
+    HN.log("SHOT TEST: made a zombie " .. RT.SHOT_DIST .. " tiles from " .. name .. ", who holds " .. tostring(h.name) .. " with " .. more.shot.rounds0 .. " round(s) ready")
+    RT.after(0.5, shotStep)
+end
+
+-- Reload test (stage U3). The nearest survivor is handed a pistol that is empty (the
+-- magazine in it has no rounds, nothing chambered), a spare magazine with no rounds,
+-- and 6 loose rounds. They should eject, fill a magazine round by round, insert it,
+-- and rack.
+--  * PASS: the gun can fire again, 6 rounds are in it (5 in the magazine, one
+--    chambered), none are left loose, and it took about the game's time for those
+--    steps at their Reloading level. The time is printed.
+--  * FAIL: not ready in RT.RELOAD_S s, or the rounds do not add up.
+-- Call rate: on command only; one look every quarter second for at most RT.RELOAD_S s.
+RT.RELOAD_S = 30
+
+local function reloadEnd(c, text)
+    more.reload = nil
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body ~= nil and rec ~= nil and st ~= nil then HN.tryOnce("rt.reloadHolster", Gun.holster, body, rec, st) end
+    RT.say(c.player, text)
+end
+
+local function reloadStep()
+    local c = more.reload
+    if c == nil then return end
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body == nil or rec == nil or st == nil then
+        reloadEnd(c, "RELOAD TEST NOT RUN: " .. c.name .. " went away")
+        return
+    end
+    local now = HN.now()
+    local h = Fight.held[c.id]
+    if h == nil or not h.gun then
+        reloadEnd(c, "RELOAD TEST FAIL: the gun left their hand half way (" .. tostring(st.gun ~= nil and st.gun.doing or "idle") .. ")")
+        return
+    end
+    if st.gun == nil then
+        local can = Gun.canFire(h.item)
+        if can then
+            local secs = (now - c.start) / 1000
+            local ready = h.item:getCurrentAmmoCount() + 1
+            local loose = Carry.count(rec, RT.GUN_ROUND) - c.loose0
+            if ready ~= 6 then
+                reloadEnd(c, "RELOAD TEST FAIL: it can fire, but holds " .. ready .. " rounds where 6 went in (" .. loose .. " of the test's rounds still loose)")
+            elseif loose ~= 0 then
+                reloadEnd(c, "RELOAD TEST FAIL: it holds 6 but " .. loose .. " of the test's rounds are unaccounted for in their pockets")
+            elseif secs < c.want * 0.6 or secs > c.want * 1.6 + 2 then
+                reloadEnd(c, "RELOAD TEST FAIL: it took " .. HN.round(secs * 10) / 10 .. " s where the game's timings come to about " .. HN.round(c.want * 10) / 10 .. " s")
+            else
+                reloadEnd(c, "RELOAD TEST PASS: " .. c.name .. " ejected the empty magazine, filled one with 6 rounds, put it in and racked: 5 in the magazine and one chambered, in " ..
+                    HN.round(secs * 10) / 10 .. " s (the game's timings: about " .. HN.round(c.want * 10) / 10 .. " s at their Reloading level)")
+            end
+            return
+        end
+        if not Gun.reload(body, rec, st, now) then
+            local _, why = Gun.wants(rec, h)
+            reloadEnd(c, "RELOAD TEST FAIL: the reload stopped before the gun could fire (" .. tostring(why) .. ")")
+            return
+        end
+    end
+    if (now - c.start) / 1000 >= RT.RELOAD_S then
+        reloadEnd(c, "RELOAD TEST FAIL: not ready in " .. RT.RELOAD_S .. " s (doing: " .. tostring(st.gun ~= nil and st.gun.doing or "nothing") .. ")")
+        return
+    end
+    RT.after(0.25, reloadStep)
+end
+
+function RT.reloadTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Reload test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Reload test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.fleeing or st.down ~= nil or st.asleep or st.swinging or st.gun ~= nil then
+        RT.say(player, "Reload test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    -- the test's own pistol: any gun they already carry is set aside for the test
+    local keep = {}
+    while true do
+        local g = Gun.carried(rec)
+        if g == nil then break end
+        Carry.drop(rec, g)
+        keep[#keep + 1] = g
+    end
+    local loose0 = Carry.count(rec, RT.GUN_ROUND)
+    local e = nil
+    pcall(function()
+        local g = instanceItem(RT.GUN_ITEM)
+        g:setCurrentAmmoCount(0)
+        g:setContainsClip(true)
+        g:setRoundChambered(false)
+        e = Carry.read(g)
+        Carry.put(rec, e)
+        for _ = 1, 6 do Carry.put(rec, Carry.read(instanceItem(RT.GUN_ROUND))) end
+    end)
+    for i = 1, #keep do Carry.put(rec, keep[i]) end -- (theirs go back; the test's has the fewest rounds, so it is not the one drawn...)
+    if e == nil then
+        RT.say(player, "Reload test NOT RUN: the pistol could not be made")
+        return
+    end
+    for i = 1, #keep do Carry.drop(rec, keep[i]) end -- (... so theirs wait outside their pockets until the test ends)
+    local h = Gun.draw(body, rec, st)
+    for i = 1, #keep do Carry.put(rec, keep[i]) end
+    if h == nil or not h.gun then
+        RT.say(player, "Reload test NOT RUN: the gun would not come to " .. name .. "'s hand")
+        return
+    end
+    local speed, rack = Gun.reloadSpeed(rec, st, false), Gun.reloadSpeed(rec, st, true)
+    local want = (Gun.TIMES.eject + 6 * Gun.TIMES.fill + Gun.TIMES.insert) / speed / 1000 + Gun.TIMES.rack / rack / 1000
+    more.reload = { id = id, name = name, player = player, start = HN.now(), want = want, loose0 = loose0 }
+    RT.say(player, "Reload test: " .. name .. " has an empty pistol and 6 loose rounds; the answer comes in under " .. RT.RELOAD_S .. " s")
+    HN.log("RELOAD TEST: " .. name .. " holds an empty pistol; 6 loose rounds in their pockets; the game's timings come to about " .. HN.round(want * 10) / 10 .. " s")
+    RT.after(0.25, reloadStep)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.

@@ -534,6 +534,13 @@ local landShovePerson -- (v0.2.63, further down)
 
 -- The moment of impact.
 local function land(id, s, byClock)
+    if s.shot then
+        -- (v0.2.70) a shot: HN_Gun's to work out (Fight.onShot)
+        s.hit = true
+        s.hitAt = HN.now()
+        if Fight.onShot ~= nil then HN.tryOnce("fight.onShot", Fight.onShot, id, s, byClock) end
+        return
+    end
     if s.personShove then return landShovePerson(id, s, byClock) end
     if s.person then return landPerson(id, s, byClock) end
     if s.stomp then return landStomp(id, s, byClock) end
@@ -575,7 +582,7 @@ end
 local function finish(id, s)
     swings[id] = nil
     Fight.count = Fight.count - 1
-    s.st.fightRestAt = HN.now() + Fight.rest(s.rec, s, s.st)
+    s.st.fightRestAt = HN.now() + (s.restMs or Fight.rest(s.rec, s, s.st))
     s.st.swinging = nil
     -- a walk they were given mid-shove (a flight, an order): now
     local o = s.order
@@ -590,6 +597,22 @@ local function finish(id, s)
 end
 
 -- Drop a swing in the air (the body is rebuilt or removed).
+-- (v0.2.70) A timed move of someone else's making on the swing engine (HN_Gun: a
+-- shot). o = { target, onVar, hitVar, hitMs, endMs, restMs, shot = true, w = held }.
+-- Returns true, or false and why not.
+Fight.onShot = nil -- fn(id, s, byClock): the moment the shot goes
+Fight.pickHook = nil -- fn(rec, body) -> the pocket entry to have in hand, or nil for the best melee weapon
+function Fight.startMove(body, rec, st, o)
+    if not Fight.free(body, st, rec.id) then return false, "they are not free to" end
+    body:setVariable(o.hitVar, false)
+    body:setVariable(o.onVar, true)
+    o.body, o.rec, o.st, o.t, o.hit = body, rec, st, HN.now(), false
+    swings[rec.id] = o
+    st.swinging = true
+    Fight.count = Fight.count + 1
+    return true
+end
+
 function Fight.cancel(id)
     disarm(id) -- (v0.2.44)
     local s = swings[id]
@@ -722,7 +745,9 @@ function Fight.arm(body, rec)
     local h = held[rec.id]
     local ver = Carry.version(rec)
     if h ~= nil and h.body == body and h.ver == ver then return h end
-    local e = Carry.best(rec, function(x) return x.wd end)
+    -- (v0.2.70) HN_Gun says when the gun is what they want in hand (Fight.pickHook)
+    local e = Fight.pickHook ~= nil and HN.tryOnce("fight.pick", Fight.pickHook, rec, body) or nil
+    if e == nil then e = Carry.best(rec, function(x) return x.wd end) end
     if h ~= nil and h.body == body and h.e == e then
         h.ver = ver
         return h
@@ -739,6 +764,11 @@ function Fight.arm(body, rec)
     held[rec.id] = h
     if item ~= nil then
         h.kind = Fight.swingKind(body, item, two)
+        if item:isRanged() then
+            -- (v0.2.70) a gun: no swing of its own; "handgun" or "rifle" for its moves
+            h.gun = true
+            h.kind = tostring(item:getSwingAnim()) == "Handgun" and "handgun" or "rifle"
+        end
         local p = item:getPerk()
         if p ~= nil then h.perk = tostring(p:getId()) end
         h.name = tostring(e.d)
@@ -883,6 +913,7 @@ end
 function Fight.swing(body, rec, st, z, led)
     local h = Fight.weapon(rec.id, body)
     if h == nil then return false, "they hold no weapon" end
+    if h.gun then return false, "they hold a gun" end -- (v0.2.70: a gun is fired, by HN_Gun, not swung)
     if not Fight.free(body, st, rec.id) then return false, "they are not free to" end
     local reach = Fight.reach(rec, h)
     local ok, why = Fight.inReach(body, z, reach + (led or 0)) -- (v0.2.43: see Fight.shove)
@@ -999,6 +1030,7 @@ Fight.lastStrike = nil -- the last blow at a person that landed or missed, for t
 function Fight.strike(body, rec, st, target)
     local h = Fight.weapon(rec.id, body)
     if h == nil then return false, "they hold no weapon" end
+    if h.gun then return false, "they hold a gun" end
     if not Fight.free(body, st, rec.id) then return false, "they are not free to" end
     if target == nil or target:isDead() or target:getCurrentSquare() == nil then return false, "they are gone" end
     if math.floor(target:getZ()) ~= math.floor(body:getZ()) then return false, "they are on another floor" end

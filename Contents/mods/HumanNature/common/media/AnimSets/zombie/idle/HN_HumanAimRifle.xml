@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.70, HN_Gun.lua, combat-plan.md piece 15): standing with a rifle or shotgun up, with the player's own aiming
+     stance (Bob_IdleAimRifle). Plays while the body has HumanNature set and HNAim is "rifle" (idle state). Condition priority
+     25: above our idle rule (20), under the firing and reloading rules (30). -->
+<animNode>
+	<m_Name>HN_HumanAimRifle</m_Name>
+	<m_AnimName>Bob_IdleAimRifle</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_ConditionPriority>25</m_ConditionPriority>
+	<m_Conditions x_name="3b7c30da-ee64-4788-aa47-820723bb5f27">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="9ea53814-0986-40f5-85c4-5176f6d228f2">
+		<m_Name>HNAim</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>rifle</m_Value>
+	</m_Conditions>
+</animNode>

@@ -138,6 +138,26 @@ function Carry.read(item, depth)
     if instanceof(item, "HandWeapon") and not item:isRanged() and item:getMaxDamage() > 0 and not item:isBroken() then
         e.wd = item:getMaxDamage()
     end
+    -- (v0.2.70, combat-plan.md piece 15) a gun: the rounds in it, a round chambered, a
+    -- jam, a magazine in it. A magazine: the rounds in it. Kept, so they are saved.
+    if instanceof(item, "HandWeapon") and item:isRanged() then
+        e.g = true
+        pcall(function()
+            e.am = item:getCurrentAmmoCount()
+            if item:haveChamber() and item:isRoundChambered() then e.ch = true end
+            if item:isJammed() then e.jm = true end
+            local mt = item:getMagazineType()
+            if mt ~= nil and mt ~= "" then
+                e.mt = tostring(mt) -- (the magazine it takes, so they know one when they see it)
+                if item:isContainsClip() then e.cl = true end
+            end
+        end)
+        pcall(function() e.at = item:getAmmoType():getItemKey() end) -- (the round it takes)
+    else
+        pcall(function()
+            if item:getMaxAmmo() > 0 then e.am = item:getCurrentAmmoCount() end
+        end)
+    end
     -- (v0.2.9) something to bandage with: its power, and whether it is soaked in alcohol
     if item:isCanBandage() then
         e.bp = item:getBandagePower()
@@ -165,6 +185,15 @@ function Carry.make(e)
     if e.u ~= nil then item:setCurrentUses(e.u) end
     if e.a ~= nil then item:setAge(e.a) end
     if e.h ~= nil then item:setHungChange(e.h) end
+    -- (v0.2.70) a gun's or a magazine's rounds, chamber, jam and magazine
+    if e.am ~= nil then pcall(function() item:setCurrentAmmoCount(e.am) end) end
+    if e.g then
+        pcall(function()
+            item:setRoundChambered(e.ch == true)
+            item:setJammed(e.jm == true)
+            item:setContainsClip(e.cl == true)
+        end)
+    end
     if e.n ~= nil then
         local c = item:getItemContainer()
         for i = 1, #e.n do

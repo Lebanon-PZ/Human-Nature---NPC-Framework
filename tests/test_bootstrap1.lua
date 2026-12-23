@@ -522,11 +522,21 @@ end
 itemDefs = {
     ["Base.BareHands"] = { class = "HandWeapon", name = "Bare Hands", w = 1, cmax = 0, critMul = 2 },
     ["Base.Hammer"] = { class = "HandWeapon", name = "Hammer", w = 1.5, cmax = 10, minD = 0.5, maxD = 1.0, range = 1.1, crit = 20, critMul = 3, perk = "SmallBlunt", lower = 30 },
+    -- (v0.2.70) guns, their rounds and magazines, with the game's own numbers
+    ["Base.Pistol"] = { class = "HandWeapon", name = "M9 Pistol", w = 1.5, cmax = 10, minD = 0.6, maxD = 1.0, range = 15, ranged = true, swing = "Handgun",
+        hit = 50, perkMod = 4, aimTime = 25, recoil = 12, maxAmmo = 15, mag = "Base.9mmClip", ammoKey = "Base.Bullets9mm", jam = 1, soundR = 100, soundV = 30, lower = 200, reloadType = "handgun" },
+    ["Base.Shotgun"] = { class = "HandWeapon", name = "JS-2000 Shotgun", w = 4, cmax = 10, minD = 2, maxD = 2.7, range = 12, ranged = true, swing = "Rifle", two = true,
+        hit = 70, perkMod = 4, aimTime = 40, recoil = 20, maxAmmo = 6, ammoKey = "Base.ShotgunShells", jam = 1, soundR = 200, soundV = 200, lower = 200, reloadType = "shotgun", rackAfter = true },
+    ["Base.Revolver"] = { class = "HandWeapon", name = "M36 Revolver", w = 1.2, cmax = 10, minD = 0.8, maxD = 1.4, range = 12, ranged = true, swing = "Handgun",
+        hit = 50, perkMod = 4, aimTime = 25, recoil = 20, maxAmmo = 5, ammoKey = "Base.Bullets38", jam = 0, soundR = 100, soundV = 65, lower = 200, reloadType = "revolver", chamber = false },
+    ["Base.Bullets9mm"] = { class = "InventoryItem", name = "9mm Round", w = 0.01, cmax = 0 },
+    ["Base.ShotgunShells"] = { class = "InventoryItem", name = "Shotgun Shell", w = 0.02, cmax = 0 },
+    ["Base.Bullets38"] = { class = "InventoryItem", name = ".38 Round", w = 0.01, cmax = 0 },
+    ["Base.9mmClip"] = { class = "InventoryItem", name = "9mm Magazine", w = 0.2, cmax = 0, maxAmmo = 15 },
     ["Base.BaseballBat"] = { class = "HandWeapon", name = "Baseball Bat", w = 2, cmax = 15, minD = 0.8, maxD = 1.1, range = 1.25, crit = 40, critMul = 2, perk = "Blunt", two = true, lower = 20 },
     ["Base.Axe"] = { class = "HandWeapon", name = "Axe", w = 3, cmax = 13, minD = 0.8, maxD = 2.0, range = 1.2, crit = 20, critMul = 5, perk = "Axe", two = true, lower = 35 },
     ["Base.KitchenKnife"] = { class = "HandWeapon", name = "Kitchen Knife", w = 0.3, cmax = 10, minD = 0.4, maxD = 0.8, range = 0.9, crit = 50, critMul = 3, perk = "SmallBlade", swing = "Stab", lower = 2 },
     ["Base.Fork"] = { class = "HandWeapon", name = "Fork", w = 0.1, cmax = 3, minD = 0.1, maxD = 0.1, range = 0.8, crit = 5, critMul = 10, perk = "SmallBlade", swing = "Stab", lower = 1 },
-    ["Base.Pistol"] = { class = "HandWeapon", name = "Pistol", w = 1.5, cmax = 10, minD = 0.6, maxD = 1.2, range = 15, ranged = true, lower = 60 },
     ["Base.Bandage"] = { class = "InventoryItem", name = "Bandage", w = 0.1, cmax = 0, bp = 4 },
     ["Base.BandageDirty"] = { class = "InventoryItem", name = "Dirty Bandage", w = 0.1, cmax = 0, bp = 0.5 },
     ["Base.RippedSheets"] = { class = "InventoryItem", name = "Ripped Sheets", w = 0.05, cmax = 0, bp = 2 },
@@ -564,12 +574,50 @@ function instanceItem(name)
         isBroken = function() return d.cmax > 0 and it.cond <= 0 end,
         isTwoHandWeapon = function() return d.two == true end,
         getSwingAnim = function() return d.swing or "Bat" end,
+        -- (v0.2.70) rounds in a gun or a magazine
+        getMaxAmmo = function() return d.maxAmmo or 0 end,
+        getCurrentAmmoCount = function() return it.ammo or 0 end, setCurrentAmmoCount = function(_, v) it.ammo = v end,
     }
     if d.class == "Clothing" then methods.getStompPower = function() return d.stomp or 1 end end -- (v0.2.17)
     -- (v0.2.10) a weapon's own numbers, as the game's HandWeapon gives them
     if d.class == "HandWeapon" then
         methods.isRanged = function() return d.ranged == true end
         methods.isAimedFirearm = function() return d.ranged == true end
+        -- (v0.2.70) a gun's chamber, jam, magazine, sounds and aiming numbers, as the game's HandWeapon has them
+        methods.haveChamber = function() return d.chamber ~= false end
+        methods.isRoundChambered = function() return it.ch == true end
+        methods.setRoundChambered = function(_, v) it.ch = v end
+        methods.isSpentRoundChambered = function() return it.spent == true end
+        methods.setSpentRoundChambered = function(_, v) it.spent = v end
+        methods.isJammed = function() return it.jam == true end
+        methods.setJammed = function(_, v) it.jam = v end
+        methods.getMagazineType = function() return d.mag end
+        methods.isContainsClip = function() return it.clip == true end
+        methods.setContainsClip = function(_, v) it.clip = v end
+        methods.getAmmoType = function() return H.java("AmmoType", { getItemKey = function() return d.ammoKey end }) end
+        methods.getAmmoPerShoot = function() return 1 end
+        methods.isRackAfterShoot = function() return d.rackAfter == true end
+        methods.getJamGunChance = function() return d.jam or 0 end
+        methods.getWeaponReloadType = function() return d.reloadType or "handgun" end
+        methods.isInsertAllBulletsReload = function() return false end
+        methods.getAimingTime = function() return d.aimTime or 25 end
+        methods.getRecoilDelay = function() return d.recoil or 12 end
+        methods.getHitChance = function() return d.hit or 50 end
+        methods.getAimingPerkHitChanceModifier = function() return d.perkMod or 0 end
+        methods.getAimingPerkCritModifier = function() return d.critMod or 0 end
+        methods.getAimingPerkRangeModifier = function() return 0 end
+        methods.getMinSightRange = function() return d.minSight or 2 end
+        methods.getMaxSightRange = function() return d.maxSight or 6 end
+        methods.getLowLightBonus = function() return 0 end
+        methods.getSoundRadius = function() return d.soundR or 0 end
+        methods.getSoundVolume = function() return d.soundV or 0 end
+        methods.isRangeFalloff = function() return d.reloadType == "shotgun" end
+        local nm = (string.gsub(name, "^Base%.", ""))
+        methods.getClickSound = function() return nm .. "Click" end
+        methods.getRackSound = function() return nm .. "Rack" end
+        methods.getInsertAmmoSound = function() return nm .. "Insert" end
+        methods.getEjectAmmoSound = function() return nm .. "Eject" end
+        methods.getShellFallSound = function() return nm .. "Shell" end
         methods.isKnockBackOnNoDeath = function() return d.knockBack ~= false end -- (v0.2.55)
         methods.getPushBackMod = function() return d.push or 0.5 end
         methods.getMinDamage = function() return d.minD or 0 end
@@ -607,8 +655,11 @@ function addZombiesInOutfit()
 end
 -- Loaded area: 19x19 chunks (152 tiles) centred on the player unless a test sets it.
 chunkBounds = nil
+IsoLightSource = IsoLightSource or {}
+IsoLightSource.new = function(x, y, z, r, g, b, radius, life) flashes = (flashes or 0) + 1; return { x = x, y = y, radius = radius, life = life } end
 function getCell()
     return H.java("IsoCell", {
+        addLamppost = function(_, l) lampposts = (lampposts or 0) + 1 end, -- (v0.2.70: a shot's flash of light)
         getChunkMap = function()
             local b = chunkBounds
             if b == nil then
@@ -777,8 +828,13 @@ moonVal = 0         -- 0 new moon .. 1 full
 function getClimateMoon() return H.java("ClimateMoon", { getMoonFloat = function() return moonVal end }) end
 losBlocked = false  -- LosUtil.lineClear (used for the flashlight's pool of light)
 losRule = nil       -- when set: losRule(x0, y0, x1, y1) true = something is in the way (v0.1.84)
+losAnswer = nil     -- (v0.2.70) when set: the game's answer in so many words ("ClearThroughWindow", ...)
+function getWorldSoundManager()
+    return H.java("WorldSoundManager", { addSound = function(_, src, x, y, z, radius, volume) worldSounds = (worldSounds or 0) + 1; lastWorldSound = { radius, volume, src }; addSound(src, x, y, z, radius, volume) end })
+end
 LosUtil = { lineClear = function(_, x0, y0, _, x1, y1)
     bump("lineClear")
+    if losAnswer ~= nil then return losAnswer end
     if losBlocked then return "Blocked" end
     if losRule ~= nil and x0 ~= nil and losRule(x0, y0, x1, y1) then return "Blocked" end
     return "Clear"
@@ -938,6 +994,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Grey"] = nil -- (v0.2.39: blurred lines)
     package.loaded["HumanNature/HN_Grudge"] = nil -- (v0.2.54: who hurt them)
     package.loaded["HumanNature/HN_Defend"] = nil -- (v0.2.59: get away, or fight back)
+    package.loaded["HumanNature/HN_Gun"] = nil -- (v0.2.70: guns)
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     -- (v0.2.39) every line a survivor's choice turns on is blurred in play. The sections
@@ -23293,6 +23350,367 @@ local function section102()
     HN.removeAll()
 end
 
+---------------------------------------------------------------------------
+-- 103. Guns (v0.2.70, combat-plan.md piece 15, stages U1 to U3): the game's sums, a gun
+-- in their pockets, the shot, rounds and the chamber, racking, jams, reloading, and
+-- the one-press Gun, Shot and Reload tests.
+---------------------------------------------------------------------------
+local function section103()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    playerFwd = { 0, -1 }
+    placePlayer(13780.5, 13775.5)
+    losAnswer, losBlocked, losRule = nil, false, nil
+    HN = startSession()
+    local RT, Gn, C, F, Fl, Sn = HN.RT, HN.Gun, HN.Carry, HN.Fight, HN.Flee, HN.Sound
+    C.look = function() return nil end
+    local function near(x, y) return math.abs(x - y) < 0.0001 end
+    -- the game's hit roll, on plain numbers (a pistol: hit 50, 4 a level, sights 2 to 6)
+    local function ch(t)
+        local inp = { dist = 6, delay = 0, aiming = 0, hit = 50, perkMod = 4, minSight = 2, maxSight = 6 }
+        for k, v in pairs(t) do inp[k] = v end
+        return Gn.chance(inp)
+    end
+    H.expect(ch({}) == 50 and ch({ aiming = 5 }) == 74 and ch({ dist = 12 }) == 15 and ch({ dist = 12, aiming = 10 }) == 69,
+        "the hit roll: a pistol at 6 tiles is 50 in 100 unskilled and 74 at Aiming 5; at 12 tiles 15, or 69 at Aiming 10 (" .. ch({}) .. ", " .. ch({ aiming = 5 }) .. ", " .. ch({ dist = 12 }) .. ", " .. ch({ dist = 12, aiming = 10 }) .. ")")
+    H.expect(ch({ dist = 1.75 }) == 100 and ch({ dist = 3.5 }) == 62 and ch({ dist = 1, prone = true }) == 100, "point blank (under 3.5 tiles) is the game's own rule: close is all but certain")
+    H.expect(ch({ delay = 25 }) == 25 and ch({ delay = 0 }) == 50, "not yet settled on the target (the full aiming time still to go): half the chance")
+    H.expect(ch({ panic = 2 }) == 36 and ch({ tired = 2, breath = 1 }) == 43 and ch({ moving = 40 }) == 26, "panic, tiredness, being out of breath and moving all take off what the game takes")
+    H.expect(ch({ light = 0 }) == 5 and ch({ light = 0.8 }) == 50 and ch({ targetMove = "sprint" }) == 25, "the dark at the target, and a player target who is sprinting; never under 5 in 100")
+    H.expect(Gn.critChance({ dist = 6, delay = 0, aiming = 0, crit = 20, critMod = 10, minSight = 2, maxSight = 6 }) == 20
+        and Gn.critChance({ dist = 6, delay = 0, aiming = 5, crit = 20, critMod = 10, minSight = 2, maxSight = 6 }) == 74
+        and Gn.critChance({ dist = 20, delay = 0, aiming = 0, crit = 20, critMod = 10, minSight = 2, maxSight = 6 }) == 10, "the critical roll the same way, between 10 and 90")
+    H.expect(near(Gn.jamChance(1, 10, 10, false), 0.01) and near(Gn.jamChance(1, 10, 10, true), 0.015) and near(Gn.jamChance(1, 5, 10, false), 0.0225)
+        and Gn.jamChance(0, 10, 10, true) == 0, "a jam: 1 in 100 for a pistol in good order, more for the clumsy and for a worn gun, never for a gun that cannot jam")
+    H.expect(near(Gn.unjamChance(0, 0, 10, 10), 0.92) and near(Gn.unjamChance(10, 0, 10, 10), 0.97) and near(Gn.unjamChance(0, 4, 10, 10), 0.80), "clearing one by racking: 92 in 100, better with Aiming, worse in a panic")
+
+    local realUpdate, realReact, realBitten = Fl.update, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 13780, 13760, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 13780.5, 13760.5, { 0, 1 }
+    local who = HN.Store.fullName(rec)
+    local realLevel = HN.Skills.level
+    local aimLv = 0
+    HN.Skills.level = function(r, id) if id == "Aiming" then return aimLv end if id == "Reloading" then return 2 end if id == "Strength" or id == "Fitness" then return 5 end return realLevel(r, id) end
+    -- wanting: a gun when they have none; then what fits it
+    H.expect(Gn.wantsItem(rec, stt, instanceItem("Base.Pistol")) == true and Gn.wantsItem(rec, stt, instanceItem("Base.Bullets9mm")) == false,
+        "no gun: they want one, and rounds are nothing to them yet")
+    -- a gun in their pockets keeps its state
+    local g = instanceItem("Base.Pistol")
+    g:setCurrentAmmoCount(10); g:setContainsClip(true); g:setRoundChambered(true)
+    C.put(rec, C.read(g))
+    local e = Gn.carried(rec)
+    H.expect(e ~= nil and e.g == true and e.am == 10 and e.ch == true and e.cl == true and e.jm == nil and e.at == "Base.Bullets9mm" and e.mt == "Base.9mmClip",
+        "a pistol in their pockets: the rounds in it, the chambered round, the magazine in it, and what it takes, all read")
+    local again = C.make(e)
+    H.expect(again:getCurrentAmmoCount() == 10 and again:isRoundChambered() == true and again:isContainsClip() == true and again:isJammed() == false,
+        "made again from what is saved: the same gun")
+    local m = instanceItem("Base.9mmClip"); m:setCurrentAmmoCount(7)
+    H.expect(C.read(m).am == 7 and C.make(C.read(m)):getCurrentAmmoCount() == 7, "a magazine keeps its rounds the same way")
+    H.expect(Gn.wantsItem(rec, stt, instanceItem("Base.Pistol")) == false and Gn.wantsItem(rec, stt, instanceItem("Base.Bullets9mm")) == true
+        and Gn.wantsItem(rec, stt, instanceItem("Base.9mmClip")) == true and Gn.wantsItem(rec, stt, instanceItem("Base.ShotgunShells")) == false,
+        "with a pistol: no second gun; its rounds and its magazine are wanted; another gun's rounds are not")
+    -- melee still what they hold until the gun is drawn
+    H.expect(F.arm(body, rec) == nil or F.arm(body, rec).gun ~= true, "the gun is not in hand until it is drawn")
+    local h = Gn.draw(body, rec, stt)
+    H.expect(h ~= nil and h.gun == true and h.kind == "handgun" and sb.vars.HNAim == "handgun" and sb.hand ~= nil and sb.hand:getFullType() == "Base.Pistol" and stt.aimFrom == 25,
+        "drawn: the pistol in hand, the handgun stance, and the aiming time starts")
+    H.expect(F.swing(body, rec, stt, makeZombie(13780.5, 13761.5, 0)) == false, "a gun in hand is not swung like a club")
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    -- the aiming time comes off with time, faster with skill
+    stt.aimAt = HN.now() - 400
+    H.expect(near(Gn.delay(rec, stt, HN.now()), 10), "0.4 s of aiming takes 15 of the pistol's 25 off")
+    aimLv = 10
+    H.expect(near(Gn.delay(rec, stt, HN.now()), 2.5), "at Aiming 10 half as fast again")
+    aimLv = 0
+    -- a shot that hits
+    local z = makeZombie(13780.5, 13766.5, 0)
+    local zs = st(z)
+    zs.health = 1.8
+    local realRand = ZombRand
+    local rolls = {}
+    ZombRand = function(n) if n == 100 then return table.remove(rolls, 1) or 0 end return n - 1 end
+    local realRoll = F.roll
+    F.roll = function() return 0.5 end
+    stt.aimAt = HN.now() - 5000
+    local sh0, ws0, fl0 = count("sound:PistolSwing"), worldSounds or 0, flashes or 0
+    rolls = { 50, 99 } -- (the hit roll just makes it: 50 in 100; then no critical)
+    H.clear()
+    local ok, why = Gn.fire(body, rec, stt, z)
+    H.expect(ok == true and sb.vars.HNFireHandgun == true and stt.swinging == true and h.item:getCurrentAmmoCount() == 10, "the shot starts: the firing move, and nothing spent yet (" .. tostring(why) .. ")")
+    sb.vars.HNSwingHit = true; ticks(1)
+    local last = Gn.last
+    H.expect(last ~= nil and last.hit == true and last.chance == 50 and last.crit == false and #zs.hits == 1 and zs.hits[1].wielder == body and zs.hits[1].weapon == sb.hand
+        and near(zs.hits[1].dmg, 0.8) and zs.health < 1.8,
+        "the roll at the chance is a hit: the game's own hit on the zombie, a damage roll between the gun's least and most (0.8 here)")
+    H.expect(count("sound:PistolSwing") == sh0 + 1 and (worldSounds or 0) == ws0 + 1 and lastWorldSound[1] == 100 and lastWorldSound[2] == 30 and lastWorldSound[3] == nil
+        and (flashes or 0) == fl0 + 1 and count("sound:PistolShell") >= 1,
+        "the gun's own bang, a flash of light, a casing, and the noise zombies hear: the gun's radius and volume, with no source")
+    H.expect(h.item:getCurrentAmmoCount() == 9 and h.item:isRoundChambered() == true and e.am == 9 and e.ch == true and last.left == 10 and stt.needRack == nil,
+        "the round is spent and the next one chambers; the pocket entry is kept right")
+    H.expect(H.logged(who .. " fires M9 Pistol at a zombie from 6 tiles: a hit %(50 in 100; 10 left%)"), "and it says so, with the odds")
+    sb.vars.HNFireHandgun = false; ticks(1)
+    H.expect(stt.swinging ~= true and stt.fightRestAt ~= nil and stt.fightRestAt - HN.now() > 300 and stt.fightRestAt - HN.now() < 520 and stt.aimFrom > 0 and stt.aimFrom <= 25,
+        "the move over: a rest the length of the gun's recoil, and a little aiming time to make up again")
+    -- skill is put right in the damage, as for melee
+    aimLv = 5
+    stt.fightRestAt, stt.aimAt = nil, HN.now() - 5000
+    rolls = { 0, 99 }
+    Gn.fire(body, rec, stt, z); sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNFireHandgun = false; ticks(1)
+    H.expect(near(zs.hits[#zs.hits].dmg, 0.8 * 0.8 / 0.3) and Gn.last.chance == 74, "at Aiming 5 the game's x0.3 for a wielder with no skill is put right to x0.8, and the odds are a skilled one's")
+    aimLv = 0
+    -- a critical: the flag is set for the call and taken off
+    stt.fightRestAt, stt.aimAt = nil, HN.now() - 5000
+    h.item:setCurrentAmmoCount(9)
+    local realCrit = Gn.critChance
+    Gn.critChance = function() return 90 end
+    rolls = { 0, 0 }
+    Gn.fire(body, rec, stt, z); sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNFireHandgun = false; ticks(1)
+    Gn.critChance = realCrit
+    H.expect(zs.hits[#zs.hits].crit == true and Gn.last.crit == true and sb.crit == false, "a critical hit: the flag is set for the game's hit and taken off again")
+    -- a miss: no hit, but the round, the bang and the noise all the same
+    stt.fightRestAt, stt.aimAt = nil, HN.now() - 5000
+    local n0, a0, w0 = #zs.hits, h.item:getCurrentAmmoCount(), worldSounds
+    rolls = { 51 }
+    H.clear()
+    Gn.fire(body, rec, stt, z); sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNFireHandgun = false; ticks(1)
+    H.expect(Gn.last.hit == false and Gn.last.why == "a miss" and #zs.hits == n0 and h.item:getCurrentAmmoCount() == a0 - 1 and worldSounds == w0 + 1
+        and H.logged("at a zombie from 6 tiles: a miss %(50 in 100"), "the roll over the chance: a miss; the round, the bang and the noise all the same")
+    -- indoors it is heard half as far
+    stt.fightRestAt, stt.aimAt = nil, HN.now() - 5000
+    rooms[key(13780, 13760, 0)] = {}
+    rolls = { 99 }
+    Gn.fire(body, rec, stt, z); sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNFireHandgun = false; ticks(1)
+    rooms[key(13780, 13760, 0)] = nil
+    H.expect(lastWorldSound[1] == 50, "fired from indoors: heard half as far")
+    -- what stops a shot before it starts
+    stt.fightRestAt, stt.aimAt = nil, HN.now() - 5000
+    losAnswer = "Blocked"
+    ok, why = Gn.fire(body, rec, stt, z)
+    H.expect(ok == false and why == "a wall is in the way", "a wall between: no shot")
+    losAnswer = "ClearThroughClosedDoor"
+    ok, why = Gn.fire(body, rec, stt, z)
+    H.expect(ok == false and why == "a shut door is in the way", "a shut door between: no shot (the game's line test says 'clear through a closed door')")
+    losAnswer = nil
+    zs.x, zs.y = 13780.5, 13760.5 + 17
+    ok, why = Gn.fire(body, rec, stt, z)
+    H.expect(ok == false and why == "out of range", "17 tiles off with a pistol: out of range")
+    zs.y = 13766.5
+    -- a friend in the line of fire
+    local friend = { id = HN.Store.newId() }
+    HN.Look.newLook(friend); HN.Look.newName(friend)
+    friend.x, friend.y, friend.z = 13780, 13763, 0
+    friend.born = 7
+    HN.Store.add(friend)
+    local fb = RT.buildBody(friend, true)
+    st(fb).x, st(fb).y = 13780.9, 13763.5
+    ok, why = Gn.fire(body, rec, stt, z)
+    H.expect(ok == false and why == "a friend is in the line of fire", "another survivor 0.4 of a tile from the line, between them: they hold fire")
+    st(fb).x = 13782.5
+    H.expect(Gn.line(body, z, false) == true, "two tiles to the side: clear")
+    st(fb).x, st(fb).y = 13780.5, 13769.5
+    H.expect(Gn.line(body, z, false) == true, "beyond the target: clear")
+    st(fb).x, st(fb).y = 13790.5, 13790.5
+    placePlayer(13780.6, 13763.5)
+    H.expect(select(2, Gn.line(body, z, false)) == "you are in the line of fire", "you, standing between them and a zombie: they hold fire")
+    placePlayer(13780.5, 13775.5)
+    -- a closed window on the way is broken by the shot
+    local smashed = 0
+    local realCell = getCell
+    local win = H.java("IsoWindow", { IsOpen = function() return false end, isSmashed = function() return smashed > 0 end, smashWindow = function() smashed = smashed + 1 end })
+    getCell = function()
+        local c = realCell()
+        return setmetatable({}, { __index = function(_, k)
+            if k == "getGridSquare" then
+                return function(_, x, y, zz)
+                    return { x = x, y = y, getWindowTo = function(self, other) if self.y == 13762 and other.y == 13763 then return win end return nil end }
+                end
+            end
+            return function(_, ...) return c[k](c, ...) end
+        end })
+    end
+    H.expect(Gn.breakGlass(13780.5, 13760.5, 13780.5, 13766.5, 0) == 1 and smashed == 1, "a closed window on the line: broken by the shot, once")
+    getCell = realCell
+    -- empty: a click, no shot
+    h.item:setCurrentAmmoCount(0); h.item:setRoundChambered(false)
+    stt.fightRestAt, stt.clickAt = nil, nil
+    local c0 = count("sound:PistolClick")
+    ok, why = Gn.fire(body, rec, stt, z)
+    H.expect(ok == false and why == "no round is chambered" and count("sound:PistolClick") == c0 + 1, "nothing chambered: a click, no shot")
+    Gn.fire(body, rec, stt, z)
+    H.expect(count("sound:PistolClick") == c0 + 1, "(the click is not repeated on every look)")
+    -- a jam on a shot, and racking it clear
+    h.item:setCurrentAmmoCount(5); h.item:setRoundChambered(true)
+    stt.fightRestAt, stt.aimAt = nil, HN.now() - 5000
+    ZombRand = function(n) if n == 100 then return 99 end if n == 10000 then return 0 end return n - 1 end
+    H.clear()
+    Gn.fire(body, rec, stt, z); sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNFireHandgun = false; ticks(1)
+    H.expect(h.item:isJammed() == true and e.jm == true and H.logged(who .. "'s M9 Pistol jams") and Gn.canFire(h.item) == false and select(1, Gn.wants(rec, h)) == "rack",
+        "the jam roll comes up: it jams, cannot fire, and wants racking")
+    ZombRand = function(n) if n == 10000 then return 9999 end return n - 1 end
+    H.expect(Gn.rack(rec, stt, h) == "still jammed" and h.item:isJammed() == true, "a bad roll on the rack: still jammed")
+    ZombRand = function(n) if n == 10000 then return 0 end return n - 1 end
+    local loose0 = C.count(rec, "Base.Bullets9mm")
+    H.expect(Gn.rack(rec, stt, h) == "cleared" and h.item:isJammed() == false and h.item:isRoundChambered() == true and C.count(rec, "Base.Bullets9mm") == loose0 + 1,
+        "a good one: cleared; the live round that was chambered comes out into the pocket and the next goes in")
+    ZombRand = function(n) if n == 100 then return table.remove(rolls, 1) or 0 end return n - 1 end
+    HN.removeAll()
+
+    -- a pump shotgun must be racked after every shot
+    local r2 = { id = HN.Store.newId() }
+    HN.Look.newLook(r2); HN.Look.newName(r2)
+    r2.x, r2.y, r2.z = 13780, 13760, 0
+    r2.born = 7
+    HN.Store.add(r2)
+    local b2 = RT.buildBody(r2, true)
+    seconds(2)
+    local s2, st2 = st(b2), RT.walkState(r2.id)
+    s2.x, s2.y, s2.fwd = 13780.5, 13760.5, { 0, 1 }
+    local sg = instanceItem("Base.Shotgun"); sg:setCurrentAmmoCount(3); sg:setRoundChambered(true)
+    C.put(r2, C.read(sg))
+    local h2 = Gn.draw(b2, r2, st2)
+    H.expect(h2 ~= nil and h2.kind == "rifle" and s2.vars.HNAim == "rifle", "a shotgun: the rifle stance")
+    local z2 = makeZombie(13780.5, 13765.5, 0)
+    st2.aimAt = HN.now() - 5000
+    rolls = { 0, 99 }
+    Gn.fire(b2, r2, st2, z2); s2.vars.HNSwingHit = true; ticks(1); s2.vars.HNFireRifle = false; ticks(1)
+    H.expect(st(z2).hits[1].mod == 2 and st2.needRack == true and h2.item:isRoundChambered() == false and h2.item:getCurrentAmmoCount() == 3 and Gn.canFire(h2.item) == false,
+        "fired: the game's doubled range share for a shotgun; the spent shell stays in until it is racked")
+    st2.fightRestAt = nil
+    H.expect(Gn.reload(b2, r2, st2, HN.now()) == true and st2.gun.doing == "rack" and s2.vars.HNGunDo == "rackshotgun" and count("sound:ShotgunRack") >= 1, "they rack it: the pump move and its sound")
+    seconds(1.5)
+    H.expect(st2.gun == nil and h2.item:isRoundChambered() == true and h2.item:getCurrentAmmoCount() == 2 and s2.vars.HNGunDo == "" and Gn.canFire(h2.item) == true,
+        "racked (0.6 s at the game's speed): the next shell is in and it can fire")
+    -- loading it round by round
+    h2.item:setCurrentAmmoCount(0); h2.item:setRoundChambered(false)
+    for _ = 1, 4 do C.put(r2, C.read(instanceItem("Base.ShotgunShells"))) end
+    h2 = Gn.keepArmed(r2, b2)
+    local t0 = HN.now()
+    H.expect(select(1, Gn.wants(r2, h2)) == "reload" and Gn.reload(b2, r2, st2, HN.now()) == true and st2.gun.doing == "round" and s2.vars.HNGunDo == "loadshotgun", "empty, with shells in the pocket: they load, one shell at a time")
+    for _ = 1, 60 do seconds(0.25); if st2.gun == nil then break end end
+    h2 = F.held[r2.id]
+    local took = (HN.now() - t0) / 1000
+    H.expect(h2.gun == true and h2.item:getCurrentAmmoCount() == 3 and h2.item:isRoundChambered() == true and C.count(r2, "Base.ShotgunShells") == 0 and took > 3.5 and took < 5.5,
+        "4 shells: 0.83 s each at the game's speed for Reloading 2, then racked: 3 in the tube and one chambered (" .. HN.round(took * 10) / 10 .. " s)")
+    HN.removeAll()
+
+    -- a revolver has no chamber and never jams
+    local r3 = { id = HN.Store.newId() }
+    HN.Look.newLook(r3); HN.Look.newName(r3)
+    r3.x, r3.y, r3.z = 13780, 13760, 0
+    r3.born = 7
+    HN.Store.add(r3)
+    local b3 = RT.buildBody(r3, true)
+    seconds(2)
+    local s3, st3 = st(b3), RT.walkState(r3.id)
+    s3.x, s3.y, s3.fwd = 13780.5, 13760.5, { 0, 1 }
+    local rv = instanceItem("Base.Revolver"); rv:setCurrentAmmoCount(2)
+    C.put(r3, C.read(rv))
+    local h3 = Gn.draw(b3, r3, st3)
+    local z3 = makeZombie(13780.5, 13765.5, 0)
+    st3.aimAt = HN.now() - 5000
+    ZombRand = function(n) if n == 100 then return 0 end if n == 10000 then return 0 end return n - 1 end
+    Gn.fire(b3, r3, st3, z3); s3.vars.HNSwingHit = true; ticks(1); s3.vars.HNFireHandgun = false; ticks(1)
+    H.expect(h3.item:getCurrentAmmoCount() == 1 and h3.item:isJammed() == false and Gn.canFire(h3.item) == true and st3.needRack == nil, "a revolver: one round less, no chamber to work, and it does not jam")
+    ZombRand = function(n) if n == 100 then return table.remove(rolls, 1) or 0 end return n - 1 end
+    HN.removeAll()
+    H.expect(not HN.disabled["gun.noise"] and not HN.disabled["gun.flash"] and not HN.disabled["fight.onShot"] and not HN.disabled["gun.reloadStep"] and not HN.disabled["gun.casing"]
+        and not HN.disabled["gun.aimPose"] and not HN.disabled["gun.doPose"] and not HN.disabled["fight.pick"], "nothing failed along the way")
+
+    -- the one-press Gun test
+    local function person()
+        local p = { id = HN.Store.newId() }
+        HN.Look.newLook(p); HN.Look.newName(p)
+        p.x, p.y, p.z = 13780, 13760, 0
+        p.born = 7
+        HN.Store.add(p)
+        local b = RT.buildBody(p, true)
+        seconds(2)
+        st(b).x, st(b).y, st(b).fwd = 13780.5, 13760.5, { 0, 1 }
+        p.goalX, p.goalY = nil, nil
+        return p, b, HN.Store.fullName(p)
+    end
+    local p4, b4, n4 = person()
+    H.clear()
+    RT.gunTest(nil)
+    H.expect(H.logged("GUN TEST PASS: " .. n4 .. " carries a pistol %(10 in it, one chambered, magazine in%), 5 loose rounds and a spare magazine"), "Gun test PASS: all of it in their pockets, the same when made again, drawn and put away")
+    H.expect(C.count(p4, "Base.Bullets9mm") == 5 and Gn.carried(p4) ~= nil and (F.held[p4.id] == nil or F.held[p4.id].gun ~= true), "they keep the gun and the rounds, and their hands are as before")
+    local realMake = C.make
+    C.make = function(en) local it = realMake(en); if en.g then it:setCurrentAmmoCount(0) end return it end
+    H.clear()
+    RT.gunTest(nil)
+    C.make = realMake
+    H.expect(H.logged("GUN TEST FAIL: .*made again, it has 0 rounds, not 10"), "the rounds are lost when the gun is made again: FAIL, and which")
+    HN.removeAll()
+
+    -- the one-press Shot test
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    local p5, b5, n5 = person()
+    playerInvisible = false
+    H.clear()
+    RT.shotTest(nil)
+    H.expect(H.logged("Shot test NOT RUN: turn Invisible on first"), "Invisible off: NOT RUN")
+    playerInvisible = true
+    local function run(setRolls)
+        H.clear()
+        RT.shotTest(nil)
+        local s5 = st(b5)
+        for _ = 1, 140 do
+            seconds(0.25)
+            if RT.walkState(p5.id).swinging then
+                s5.vars.HNSwingHit = true; ticks(1)
+                s5.vars.HNFireHandgun = false; ticks(1)
+            end
+            if H.logged("SHOT TEST PASS") or H.logged("SHOT TEST FAIL") or H.logged("SHOT TEST NOT PROVEN") then break end
+        end
+    end
+    ZombRand = function(n) if n == 100 then return 0 end if n == 10000 then return 9999 end return n - 1 end
+    local rm0 = count("removeFromWorld")
+    run()
+    H.expect(H.logged("SHOT TEST PASS: " .. n5 .. " hit the zombie with a M9 Pistol from 6 tiles; its health %d+ to %d+ hundredths %(1 shot%(s%), odds %d+ in 100; 1 round%(s%) used; heard to 100 tiles%)"),
+        "Shot test PASS: a hit, health down, one round used, heard to the gun's radius")
+    H.expect(count("removeFromWorld") > rm0 and (F.held[p5.id] == nil or F.held[p5.id].gun ~= true), "the test zombie is removed and the gun put away")
+    ZombRand = function(n) if n == 100 then return 99 end if n == 10000 then return 9999 end return n - 1 end
+    run()
+    H.expect(H.logged("SHOT TEST NOT PROVEN: every shot missed by the roll %(8 shot%(s%)"), "every shot misses by the roll: NOT PROVEN, with the odds")
+    local realHit = nil
+    ZombRand = function(n) if n == 100 then return 0 end if n == 10000 then return 9999 end return n - 1 end
+    hitDead = true -- (the fake zombie's hit does nothing)
+    run()
+    hitDead = nil
+    H.expect(H.logged("SHOT TEST FAIL: a shot hit but the zombie lost no health"), "a hit that takes no health: FAIL")
+    HN.removeAll()
+
+    -- the one-press Reload test
+    local p6, b6, n6 = person()
+    ZombRand = function(n) if n == 10000 then return 5000 end return n - 1 end
+    H.clear()
+    RT.reloadTest(nil)
+    H.expect(H.logged("RELOAD TEST: " .. n6 .. " holds an empty pistol") and F.held[p6.id] ~= nil and F.held[p6.id].gun == true, "Reload test: an empty pistol in hand, 6 loose rounds")
+    for _ = 1, 140 do
+        seconds(0.25)
+        if H.logged("RELOAD TEST PASS") or H.logged("RELOAD TEST FAIL") then break end
+    end
+    H.expect(H.logged("RELOAD TEST PASS: " .. n6 .. " ejected the empty magazine, filled one with 6 rounds, put it in and racked: 5 in the magazine and one chambered, in [%d%.]+ s"),
+        "Reload test PASS: ejected, filled, inserted, racked, in about the game's time")
+    H.expect(C.count(p6, "Base.Bullets9mm") == 0 and Gn.carried(p6).am == 5 and Gn.carried(p6).ch == true and Gn.carried(p6).cl == true, "the six rounds are in the gun, none loose, and it is saved that way")
+    HN.Skills.level = realLevel
+    F.roll = realRoll
+    ZombRand = realRand
+    Fl.update, F.react, F.bitten = realUpdate, realReact, realBitten
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -23312,6 +23730,10 @@ if HN.Defend ~= nil then HN.Defend.testInputs = nil end
 H.expect(ok101, "section 101 ran to the end (" .. tostring(err101) .. ")")
 local ok102, err102 = pcall(section102)
 H.expect(ok102, "section 102 ran to the end (" .. tostring(err102) .. ")")
+local ok103, err103 = pcall(section103)
+losAnswer, hitDead = nil, nil
+playerInvisible = false
+H.expect(ok103, "section 103 ran to the end (" .. tostring(err103) .. ")")
 end)()
 
 H.done()

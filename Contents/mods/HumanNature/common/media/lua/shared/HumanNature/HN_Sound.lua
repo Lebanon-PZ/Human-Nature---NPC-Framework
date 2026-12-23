@@ -481,6 +481,23 @@ function Sound.make(body, rec, st, kind, now, x, y, z, shared)
     return radius
 end
 
+-- (v0.2.70, combat-plan.md piece 15) A survivor's gunshot: the game's noise call with no
+-- source (a noise whose source is a zombie body draws no zombies), at the gun's own
+-- radius and volume, and marked as this survivor's so our own listeners know whose it
+-- was (to everyone else it is gunfire, as a player's is). Call rate: once per shot.
+function Sound.shot(body, rec, st, radius, volume)
+    if radius == nil or radius <= 0 then return nil end
+    making, makingSteps = rec.id, false
+    local ok, err = pcall(function()
+        getWorldSoundManager():addSound(nil, math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ()), radius, volume or radius, true)
+    end)
+    making = nil
+    if not ok then error(err, 0) end
+    Sound.sent = Sound.sent + 1
+    Sound.lastShot = { id = rec.id, radius = radius, volume = volume }
+    return radius
+end
+
 -- Footstep noise. Once per watchdog pass for each survivor with a body; the real
 -- work runs every STEP_MS (see "Call rate" in the header).
 function Sound.steps(body, rec, st, now)

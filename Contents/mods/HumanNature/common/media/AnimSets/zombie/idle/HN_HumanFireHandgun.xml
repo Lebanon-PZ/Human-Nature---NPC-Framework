@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.70, HN_Gun.lua, combat-plan.md piece 15): firing a handgun, with the player's own move
+     (Bob_AttackHandgun). Plays while the body has HumanNature and HNFireHandgun set (standing state). Priority 30, as our swings.
+     At 1% it sets ZombieHitReaction to Shot, which the game reads off the one who fires, as the player's rule does;
+     at 2% it sets HNSwingHit, which tells the mod the shot has gone; at the end it clears HNFireHandgun. -->
+<animNode>
+	<m_Name>HN_HumanFireHandgun</m_Name>
+	<m_AnimName>Bob_AttackHandgun</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.05</m_BlendTime>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="3b377e65-5da0-4a52-9ee3-a099b4bc3aaa">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="aea8430c-03e6-480e-b285-6ed6c800545a">
+		<m_Name>HNFireHandgun</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="baedd4ba-e2de-448e-a284-a7890861cb5f">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.01</m_TimePc>
+		<m_ParameterValue>ZombieHitReaction=Shot</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="a8f10548-2258-463a-a659-22e88ad7189d">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.02</m_TimePc>
+		<m_ParameterValue>HNSwingHit=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="6bedc957-8d79-4488-a869-7185bec4446a">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNFireHandgun=false</m_ParameterValue>
+	</m_Events>
+</animNode>

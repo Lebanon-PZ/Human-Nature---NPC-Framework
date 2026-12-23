@@ -5702,3 +5702,48 @@ From there on the plan works with `tx, ty` and does not care whether that is the
 **How we found it.** The stuck square and the stairs' squares were in the log; a small script that reads the game's map file showed what stands on each: the office walls, its one door on the east side, the window she stood at, and the stairs outside.
 
 **Try it.** Take a survivor into that motel office (or any room with the stairs in another room) and send them to a spot upstairs. The console should say `heads for the stairs`, then `plans a way with 1 stop: door ...`, and they should leave by the door.
+
+## 214. When the game will not let you call it, write its sum out (v0.2.70)
+
+**What we built.** The first three steps of guns: a gun and its rounds in a survivor's pockets, a shot, and reloading.
+
+**The wall we hit.** The game works out your own shot inside a part of itself that Lua is not allowed to call. Reading the game's code told us that early, before any building. It also told us exactly what the sum is.
+
+**So the sum is written out, with the game's own numbers.**
+
+```lua
+function Gun.chance(inp)
+    local bonus, pen = Gun.terms(inp)
+    local c = math.min(inp.hit or 50, 95) + (inp.perkMod or 0) * (inp.aiming or 0) + bonus
+    local d = inp.dist
+    if d < Gun.PB then
+        local f = d / Gun.PB
+        ...
+        pen = pen * f / 5
+        c = c / (f * 1.1)
+    end
+    return clamp(math.floor(c - pen), 5, 100)
+end
+```
+
+It takes a plain table of numbers and gives back a number. It touches nothing in the game. That makes it easy to check: the tests hand it a pistol's numbers and expect 50 in 100 at six tiles, 74 at Aiming 5, 15 at twelve tiles. Those answers were first worked out by hand, apart from the code, so the test is not just the code agreeing with itself.
+
+**Two halves.** "What is true right now" is gathered in one function (`Gun.read`), "what follows from it" is worked out in another (`Gun.chance`). The first asks the game things; the second is arithmetic. Keeping them apart is what lets the arithmetic be tested without a game.
+
+**Reusing what is proven.** A shot does not get its own timing code. It rides the same engine a bat swing uses, with one new kind of "landing":
+
+```lua
+if s.shot then
+    s.hit = true
+    if Fight.onShot ~= nil then HN.tryOnce("fight.onShot", Fight.onShot, id, s, byClock) end
+    return
+end
+```
+
+The gun file sets `Fight.onShot`. The fight file never needs to know about guns: it just calls whatever was plugged in. That is a hook.
+
+**Saved state.** A gun in a pocket is a small table. Six short keys remember its rounds, its chambered round, a jam, its magazine and what it takes. When the gun is needed, a real one is made and those are put back on it.
+
+**What went wrong.** The test rig already had a fake "pistol" further down a list, and a later entry with the same name silently replaces an earlier one. Half the new checks failed until the old one was found. In Lua, writing the same key twice in a table is not an error: the last one wins.
+
+**Try it.** On the Guns page press "Gun test", then "Shot test" with Invisible on, then "Reload test". The Shot test prints the odds of every shot.

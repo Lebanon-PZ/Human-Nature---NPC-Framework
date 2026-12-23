@@ -1,4 +1,4 @@
-# Human Nature (v0.2.69)
+# Human Nature (v0.2.70)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -147,7 +147,9 @@ A grudge can be mended by a deed (v0.2.68): kill a zombie that is after a surviv
 
 The way to the stairs is planned (v0.2.69): a survivor sent to another floor used to walk straight at the stairs, and stood at a wall or a shut window when they were in another room or outside (a motel office, with the stairs round the corner). The stairs are now reached like any other place: by the doors they know, and round the building outside. Console: `heads for the stairs at x,y first`, then `plans a way with 1 stop: door x,y`.
 
-Loaded line: `[HumanNature] loaded v0.2.69`.
+Guns, the first three steps (v0.2.70). Survivors want a gun when they have none, and the rounds and magazine that fit one they carry; a gun keeps its rounds, chambered round, jam and magazine through a save. A shot is worked out by the game's own sum for a player's shot (the gun's hit chance, Aiming, how long they have aimed, distance, moving, panic, tiredness, the dark) and then lands through the game's own hit; it makes the gun's own bang, a flash of light and the noise zombies hear, at the gun's radius, halved indoors. A wall or a shut door stops it, a closed window is broken, and they hold fire with a friend in the line. Rounds are real: pump and bolt guns are racked after each shot, guns jam and wear by the game's rules, and reloading is done from their pockets with the game's timings. Nothing in play draws a gun yet: only the three tests on the new Guns page of the test window ("Gun test", "Shot test", "Reload test").
+
+Loaded line: `[HumanNature] loaded v0.2.70`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

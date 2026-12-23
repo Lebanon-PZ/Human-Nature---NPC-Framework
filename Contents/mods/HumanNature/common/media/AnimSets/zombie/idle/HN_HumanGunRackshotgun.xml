@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.70, HN_Gun.lua, combat-plan.md piece 15): racking a shotgun, with the player's own move (Bob_Reload_Shotgun_Rack).
+     Plays, looped, while the body has HumanNature set and HNGunDo is "rackshotgun" (standing state); the mod's own clock
+     says how long, by the game's timings. Priority 30. -->
+<animNode>
+	<m_Name>HN_HumanGunRackshotgun</m_Name>
+	<m_AnimName>Bob_Reload_Shotgun_Rack</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="29cd18b6-f6ee-4e28-8929-bf122e8d8f13">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="ccfc01cc-41c8-4473-871e-4a1478f69407">
+		<m_Name>HNGunDo</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>rackshotgun</m_Value>
+	</m_Conditions>
+</animNode>
