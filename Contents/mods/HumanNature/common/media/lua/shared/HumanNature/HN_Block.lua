@@ -152,6 +152,9 @@ function Block.onPlayerUpdate(p)
                     local dst = Block.states ~= nil and Block.states(list.ids[i]) or nil
                     if dst ~= nil and dst.down ~= nil then
                         HN.tryOnce("block.check", Block.downCheck, p, body, list.ids[i], dst, x, y, bx, by)
+                        -- (v0.2.62, stage H7) pinned: can they throw you off? (HN_Bump)
+                        local prec = Store.get(list.ids[i])
+                        if prec ~= nil and HN.Bump ~= nil then HN.tryOnce("block.pin", HN.Bump.stoodOn, p, body, prec, dst, HN.now()) end
                     end
                 end
                 -- only a step that takes you closer, into them

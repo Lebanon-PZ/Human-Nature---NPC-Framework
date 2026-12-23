@@ -5439,3 +5439,40 @@ pcall(function() m.load = p:getMoodles():getMoodleLevel(MoodleType.HEAVY_LOAD) e
 **A test that fixes the dice.** A 20 in 100 event cannot be tested by trying once. The test replaces the chance with 0, then with 100, shoves each time, and puts the real function back. It also tells you your real odds on that person.
 
 **Try it.** Press "Shove-over test" on the People page and read "Your real chance on them". Then get out of breath and press it again.
+
+## 206. Hooking onto a check that already runs (v0.2.62)
+
+**What we built.** A survivor lying under you can now throw you off, if they are strong and healthy enough. A weak or badly hurt one stays pinned.
+
+**No new watching was needed.** The mod already noticed, about twice a second, when you stand on someone who is down (an old check left in from hunting a jitter). The new feature is one call added inside that check:
+
+```lua
+if dst ~= nil and dst.down ~= nil then
+    ...
+    local prec = Store.get(list.ids[i])
+    if prec ~= nil and HN.Bump ~= nil then HN.tryOnce("block.pin", HN.Bump.stoodOn, p, body, prec, dst, HN.now()) end
+end
+```
+
+Before adding something that runs often, look for something that already runs at that moment. It costs nothing extra.
+
+**"Once every two seconds" inside something called twice a second.**
+
+```lua
+if d.pinAt ~= nil and now - d.pinAt < Bump.PIN_TRY_MS then return false end
+d.pinAt = now
+```
+
+Remember when you last did it, and leave early if that was too recent. The caller can call as often as it likes.
+
+**Multiplying by a share.** Their strength counts for less when they are hurt:
+
+```lua
+local theirs = (strength + fitness / 2) * Health.overall(rec) / 100
+```
+
+Health 100 keeps all of it, health 40 keeps 40 hundredths. Multiplying by a number between 0 and 1 is the simple way to say "this much of it".
+
+**A roll that can be handed in.** `Bump.stoodOn(p, body, rec, st, now, roll)` uses the game's dice unless a `roll` function is given. Tests hand in `function() return 0 end` to make the outcome certain, with no global dice to put back afterwards.
+
+**Try it.** Knock a survivor down, stand on them, and read the console: "is pinned under you, and struggles (N in 100 a try)". Lower your Strength in the debug menu and try again.

@@ -670,6 +670,11 @@ local function placePlayer(x, y, z)
         isLocalPlayer = function() return true end,
         isDoShove = function() return playerShove == true end, -- (v0.1.133: a shove, not a swing)
         setDoShove = function(_, v) playerShove = v or nil end, -- (v0.2.61: the Shove-over test)
+        -- (v0.2.62) the game's stagger on you, as far as being thrown off asks
+        setBumpedChr = function(_, v) playerBump.chr = v end, setLastBump = function(_, v) playerBump.at = v end,
+        setBumpFall = function(_, v) playerBump.fall = v end, setBumpFallType = function(_, v) playerBump.fallType = v end,
+        setBumpType = function(_, v) playerBump.kind = v end, getBumpType = function() return playerBump.kind end,
+        isBumped = function() return playerBump.kind ~= nil and playerBump.kind ~= "" end,
         getMoodles = function() return { getMoodleLevel = function(_, m) return (playerMoods or {})[m] or 0 end } end,
         isAimAtFloor = function() return playerShove == true end, -- (v0.1.135: a stomp, when they are down)
         getForwardDirection = function()
@@ -698,7 +703,7 @@ local function placePlayer(x, y, z)
         getHitReaction = function() return playerHit.reaction or "" end,
         -- (v0.2.50) like the game: the flinch only starts when the switch "hitpvp" is
         -- false; never set, it is neither, and you stay as you were
-        setVariable = function(_, k, v) playerHit.vars[k] = v end,
+        setVariable = function(_, k, v) playerBump.vars[k] = v; if playerHit ~= nil then playerHit.vars[k] = v end end,
         getCurrentActionContextStateName = function() return playerHit.state end,
         setHitReaction = function(_, v)
             playerHit.reaction = v
@@ -752,6 +757,7 @@ playerOutside, playerSneaking = true, false
 playerGod = false
 WeaponCategory = { BLUNT = "BLUNT", SMALL_BLUNT = "SMALL_BLUNT" } -- (v0.2.49: the game's own, for every section)
 playerHit = nil -- (v0.2.48) see the fake player's Hit
+playerBump = { vars = {} } -- (v0.2.62) the game's bump on you
 function resetPlayerHit()
     playerHit = { calls = {}, parts = {}, wound = nil, vars = {}, state = "idle" }
     for i = 1, 17 do playerHit.parts[i] = { h = 100 } end
@@ -22152,6 +22158,132 @@ end
 local ok96, err96 = pcall(section96)
 hitEvents, playerShove, playerMoods = nil, nil, nil
 H.expect(ok96, "section 96 ran to the end (" .. tostring(err96) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 97. Pinned (v0.2.62, combat-plan.md piece 7, stage H7): a survivor you stand on can
+-- throw you off, their build and health against yours; the one-press Pinned test.
+---------------------------------------------------------------------------
+;(function()
+local function section97()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown, playerStrength, playerFitness = false, false, nil, nil, nil
+    playerBump = { vars = {} }
+    playerFwd = { 0, -1 }
+    placePlayer(13180.5, 13161.5)
+    HN = startSession()
+    local RT, B, Fl, Hl = HN.RT, HN.Bump, HN.Flee, HN.Health
+    HN.Carry.look = function() return nil end
+    Perks = Perks or {}
+    Perks.Strength, Perks.Fitness = Perks.Strength or "str", Perks.Fitness or "fit"
+    getTimestampMs = getTimestampMs or function() return 0 end
+    local realUpdate = Fl.update
+    Fl.update = function() end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 13180, 13160, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y = 13180.5, 13160.5
+    local who = HN.Store.fullName(rec)
+    local you = getSpecificPlayer(0)
+    local realLevel = HN.Skills.level
+    HN.Skills.level = function(r, id) if id == "Strength" or id == "Fitness" then return 5 end return realLevel(r, id) end
+    local function near(x, y) return math.abs(x - y) < 0.001 end
+    -- the sum
+    H.expect(B.pinChance(rec, stt, 5, 5, 100) == 0.5 and near(B.pinChance(rec, stt, 3, 5, 100), 0.7) and near(B.pinChance(rec, stt, 8, 5, 100), 0.2)
+        and near(B.pinChance(rec, stt, 5, 5, 60), 0.8) and B.pinChance(rec, stt, 10, 10, 100) == 0 and B.pinChance(rec, stt, 0, 0, 100) == 1,
+        "the chance a try throws you off: even is 50 in 100, their build and health against yours; nothing when far the weaker, certain when far the stronger")
+    for i = 1, 17 do Hl.setPartHealth(rec, i, 40) end
+    H.expect(B.pinChance(rec, stt, 5, 5, 100) < 0.11, "badly hurt themselves: all but pinned (" .. tostring(B.pinChance(rec, stt, 5, 5, 100)) .. ")")
+    rec.hp = nil
+    -- not down, or still falling: nothing
+    H.expect(B.stoodOn(you, body, rec, stt, HN.now(), function() return 0 end) == false and playerBump.kind == nil, "not down: nothing to throw off")
+    stt.down = { phase = "fall", at = HN.now(), how = "knockback" }
+    H.expect(B.stoodOn(you, body, rec, stt, HN.now(), function() return 0 end) == false, "still falling: not yet")
+    -- lying there, the roll over the chance: pinned, said once
+    stt.down.phase = "down"
+    H.clear()
+    H.expect(B.stoodOn(you, body, rec, stt, HN.now(), function() return 50 end) == false and playerBump.kind == nil
+        and H.logged(who .. " is pinned under you, and struggles %(50 in 100 a try%)"), "the roll at the chance: pinned, and it says so")
+    H.expect(B.stoodOn(you, body, rec, stt, HN.now() + 500, function() return 0 end) == false, "one try every 2 s: not again half a second later")
+    H.clear()
+    B.stoodOn(you, body, rec, stt, HN.now() + 2100, function() return 99 end)
+    H.expect(H.count("is pinned under you") == 0, "said once, not on every try")
+    -- the roll under it: you are staggered off, and they get up
+    sb.reanimate = nil
+    H.clear()
+    H.expect(B.stoodOn(you, body, rec, stt, HN.now() + 4200, function() return 49 end) == true and playerBump.kind == "stagger" and playerBump.fall == false
+        and playerBump.vars.BumpDone == false and playerBump.fallType == "pushedFront" and playerBump.chr == body
+        and H.logged(who .. " throws you off and gets up %(50 in 100 a try%)"),
+        "the roll under it: the game's stagger starts on you (no fall), away from them (they are in front of you: back), and it says so")
+    H.expect(sb.reanimateTimer == 0 or sb.reanimate == 0, "their lying time is ended: they get up")
+    -- while you are staggering: no second throw
+    H.expect(B.stoodOn(you, body, rec, stt, HN.now() + 6400, function() return 0 end) == false, "you are already staggering: nothing more")
+    playerBump = { vars = {} }
+    -- your back to them: thrown forward
+    playerFwd = { 0, -1 }
+    placePlayer(13180.5, 13159.5)
+    you = getSpecificPlayer(0)
+    stt.down.pinAt = nil
+    B.stoodOn(you, body, rec, stt, HN.now(), function() return 0 end)
+    H.expect(playerBump.fallType == "pushedBehind", "they are behind you: thrown forward")
+    playerBump = { vars = {} }
+    -- far the weaker: no chance, and it says why
+    stt.down.pinAt, stt.down.pinSaid = nil, nil
+    playerStrength, playerFitness = 10, 10
+    H.clear()
+    H.expect(B.stoodOn(you, body, rec, stt, HN.now(), function() return 0 end) == false and H.logged(who .. " is pinned under you: too weak or too hurt to throw you off"),
+        "you far the stronger: pinned for good, and it says why")
+    playerStrength, playerFitness = nil, nil
+    H.expect(not HN.disabled["bump.throwOff"] and not HN.disabled["bump.rise"], "nothing failed")
+    stt.down = nil
+
+    -- the one-press Pinned test
+    HN.removeAll()
+    playerFwd = { 0, -1 }
+    placePlayer(13180.5, 13161.5)
+    local r2 = { id = HN.Store.newId() }
+    HN.Look.newLook(r2); HN.Look.newName(r2)
+    r2.x, r2.y, r2.z = 13180, 13160, 0
+    r2.born = 7
+    HN.Store.add(r2)
+    local b2 = RT.buildBody(r2, true)
+    seconds(2)
+    local st2 = RT.walkState(r2.id)
+    local n2 = HN.Store.fullName(r2)
+    H.clear()
+    RT.pinTest(nil)
+    H.expect(st2.down ~= nil and H.logged("PINNED TEST: " .. n2 .. " is put on the ground"), "Pinned test: they are put on the ground")
+    st(b2).state = "ZombieOnGroundState" -- (the game has them lying there)
+    seconds(1)
+    H.expect(H.logged("PINNED TEST PASS: with no chance " .. n2 .. " stayed pinned; with a certain throw you were staggered off and they get up%. Their real chance against you: 50 in 100 a try"),
+        "PASS: no chance, they stay pinned; certain, you are staggered; their real odds are given")
+    H.expect(B.pinChance(r2, st2, 5, 5, 100) == 0.5 and playerBump.kind == "stagger", "the test's fixed odds are taken off again; you really were staggered")
+    -- broken: the stagger never starts
+    playerBump = { vars = {} }
+    st2.down = { phase = "down", at = HN.now(), how = "knockback", seen = true }
+    st(b2).state = "ZombieOnGroundState"
+    local realThrow = B.throwOff
+    B.throwOff = function() end
+    H.clear()
+    RT.pinTest(nil); seconds(1)
+    B.throwOff = realThrow
+    H.expect(H.logged("PINNED TEST FAIL: they threw you off but the game's stagger did not start on you"), "the stagger never starts on you: FAIL")
+    HN.removeAll()
+    H.clear()
+    RT.pinTest(nil)
+    H.expect(H.logged("Pinned test NOT RUN: no survivor nearby"), "nobody there: NOT RUN")
+    HN.Skills.level = realLevel
+    Fl.update = realUpdate
+end
+local ok97, err97 = pcall(section97)
+playerBump = { vars = {} }
+H.expect(ok97, "section 97 ran to the end (" .. tostring(err97) .. ")")
 end)()
 
 H.done()

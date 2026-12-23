@@ -1,4 +1,4 @@
-# Human Nature (v0.2.61)
+# Human Nature (v0.2.62)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -131,7 +131,9 @@ Fighting a person (v0.2.60): a survivor who turned on you now comes at you and s
 
 v0.2.61: a push can put a survivor on the floor, by the game's own rule for a shove on a person (20 in 100; less when you are out of breath, loaded or panicked; more from behind), with your Strength and Fitness weighed against theirs. Being shoved over is held against you; a push that only moves them is not. Test: "Shove-over test" on the People page.
 
-Loaded line: `[HumanNature] loaded v0.2.61`.
+Pinned (v0.2.62): a survivor lying on the ground under you can throw you off. Every two seconds they try: their Strength, Fitness and health against yours. Even is 50 in 100 a try; one much weaker or badly hurt stays pinned. Thrown off, you stagger (no fall, no wound) and they get up. Test: "Pinned test" on the People page.
+
+Loaded line: `[HumanNature] loaded v0.2.62`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

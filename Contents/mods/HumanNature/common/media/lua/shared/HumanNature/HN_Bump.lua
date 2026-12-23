@@ -362,6 +362,68 @@ function Bump.moodsOf(p)
     return m
 end
 
+-- (v0.2.62, combat-plan.md piece 7, stage H7) Pinned. A survivor who is down cannot get
+-- up while you stand on them: that is the game's own rule for a body on the ground,
+-- and until now that was the end of it. Joe's call (2026-12-20): "their Strength and
+-- health against yours. Strong and healthy, they throw you off and get up; weak or
+-- badly hurt, they stay pinned."
+-- While you stand on one who is lying there, every Bump.PIN_TRY_MS they try. Their
+-- build (Strength plus half Fitness) times their health share, against yours times
+-- yours: even is 50 in 100 a try, each point of difference 10 in 100, nothing at 5
+-- points under and certain at 5 over (Bump.pinChance, the hook for traits). When it
+-- works, you are staggered off them (the game's own stagger on a player: the bump
+-- type "stagger", back if they are in front of you, forward if behind; no fall, no
+-- wound) and their lying time is ended, so they get up.
+-- Call rate: Bump.stoodOn is called about twice a second, only while a player stands
+-- on someone who is down; it does its sum once per PIN_TRY_MS.
+Bump.PIN_TRY_MS = 2000
+Bump.PIN_EVEN = 0.5
+Bump.PIN_STEP = 0.1
+function Bump.pinChance(rec, st, strength, fitness, yourHealth)
+    local theirs = ((Skills.level(rec, "Strength") or 5) + (Skills.level(rec, "Fitness") or 5) / 2) * Health.overall(rec) / 100
+    local yours = ((strength or 5) + (fitness or 5) / 2) * (yourHealth or 100) / 100
+    local c = Bump.PIN_EVEN + (theirs - yours) * Bump.PIN_STEP
+    if c < 0 then c = 0 end
+    if c > 1 then c = 1 end
+    return c
+end
+-- You are staggered away from this body (the game's stagger on a player).
+function Bump.throwOff(p, body)
+    local px, py = p:getX(), p:getY()
+    local fx, fy = p:getDotWithForwardDirection(px + 1, py), p:getDotWithForwardDirection(px, py + 1)
+    local front = fx * (body:getX() - px) + fy * (body:getY() - py) >= 0
+    p:setBumpedChr(body)
+    p:setLastBump(getTimestampMs())
+    p:setVariable("BumpDone", false)
+    p:setBumpFall(false)
+    p:setBumpFallType(front and "pushedFront" or "pushedBehind")
+    p:setBumpType("stagger")
+end
+-- A player stands on this survivor, who is down. True when they threw the player off.
+function Bump.stoodOn(p, body, rec, st, now, roll)
+    local d = st.down
+    if d == nil or d.phase ~= "down" then return false end
+    if d.pinAt ~= nil and now - d.pinAt < Bump.PIN_TRY_MS then return false end
+    d.pinAt = now
+    if p:isBumped() or p:isOnFloor() then return false end
+    local hp = 100
+    pcall(function() hp = p:getBodyDamage():getOverallBodyHealth() end)
+    local c = Bump.pinChance(rec, st, Bump.strengthOf(p), Bump.fitnessOf(p), hp)
+    if c > 0 and (roll or ZombRand)(100) < c * 100 then
+        HN.tryOnce("bump.throwOff", Bump.throwOff, p, body)
+        HN.tryOnce("bump.rise", function() body:setReanimateTimer(0) end)
+        d.pinSaid = nil
+        HN.log(name(rec) .. " throws you off and gets up (" .. HN.round(c * 100) .. " in 100 a try)")
+        return true
+    end
+    if not d.pinSaid then
+        d.pinSaid = true
+        if c <= 0 then HN.log(name(rec) .. " is pinned under you: too weak or too hurt to throw you off")
+        else HN.log(name(rec) .. " is pinned under you, and struggles (" .. HN.round(c * 100) .. " in 100 a try)") end
+    end
+    return false
+end
+
 -- The chance a push of this force moves them at all.
 function Bump.pushChance(force)
     if force >= Bump.PUSH_EVEN then return 1 end

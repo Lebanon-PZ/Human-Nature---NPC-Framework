@@ -1729,7 +1729,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -6891,6 +6891,108 @@ function RT.shoveOverTest(player)
     else
         RT.say(player, "SHOVE-OVER TEST FAIL: " .. table.concat(bad, "; "))
     end
+end
+
+-- (v0.2.62, combat-plan.md piece 7, stage H7) The one-press Pinned test. The nearest
+-- survivor is knocked down (no wound), and once they lie there the test acts as if you
+-- stood on them, with the odds fixed, so both answers are seen:
+--  1. No chance: they stay down, and nothing happens to you.
+--  2. Certain: you are staggered (the game's own stagger starts on you), wherever you
+--     are standing.
+-- Stand clear of walls. PASS, FAIL (which part) or NOT RUN. Call rate: on command
+-- only; one look every quarter second for at most RT.PIN_S s.
+RT.PIN_S = 8
+
+local function pinEnd(c, text)
+    more.pin = nil
+    Bump.pinChance = c.realChance
+    RT.say(c.player, text)
+end
+
+local function pinStep()
+    local c = more.pin
+    if c == nil then return end
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body == nil or rec == nil or st == nil then
+        pinEnd(c, "PINNED TEST NOT RUN: " .. c.name .. " went away")
+        return
+    end
+    local d = st.down
+    if d == nil or d.phase ~= "down" then
+        if (HN.now() - c.start) / 1000 >= RT.PIN_S or (d == nil and c.wasDown) then
+            pinEnd(c, "PINNED TEST NOT RUN: " .. c.name .. " was never lying on the ground long enough (" .. tostring(d ~= nil and d.phase or "up") .. ")")
+        else
+            if d ~= nil then c.wasDown = true end
+            RT.after(0.25, pinStep)
+        end
+        return
+    end
+    local p = c.player
+    local bad = {}
+    local function no(t) bad[#bad + 1] = t end
+    if p:isBumped() or p:isOnFloor() then
+        pinEnd(c, "PINNED TEST NOT RUN: you are staggering or down yourself. Stand still and press again")
+        return
+    end
+    -- 1. no chance
+    Bump.pinChance = function() return 0 end
+    d.pinAt, d.pinSaid = nil, nil
+    local threw = Bump.stoodOn(p, body, rec, st, HN.now())
+    if threw or p:isBumped() then no("with no chance of it, they threw you off") end
+    if st.down == nil then no("with no chance of it, they got up") end
+    -- 2. certain
+    Bump.pinChance = function() return 1 end
+    if st.down ~= nil then
+        st.down.pinAt = nil
+        threw = Bump.stoodOn(p, body, rec, st, HN.now())
+        local kind = nil
+        pcall(function() kind = p:getBumpType() end)
+        if not threw then no("with a certain throw, they did not throw you off") end
+        if threw and kind ~= "stagger" then no("they threw you off but the game's stagger did not start on you (bump type " .. tostring(kind) .. ")") end
+    end
+    Bump.pinChance = c.realChance
+    if #bad == 0 then
+        local hp = 100
+        pcall(function() hp = p:getBodyDamage():getOverallBodyHealth() end)
+        local real = HN.round(Bump.pinChance(rec, st, Bump.strengthOf(p), Bump.fitnessOf(p), hp) * 100)
+        pinEnd(c, "PINNED TEST PASS: with no chance " .. c.name .. " stayed pinned; with a certain throw you were staggered off and they get up. Their real chance against you: " ..
+            real .. " in 100 a try, one try every " .. Bump.PIN_TRY_MS / 1000 .. " s")
+    else
+        pinEnd(c, "PINNED TEST FAIL: " .. table.concat(bad, "; "))
+    end
+end
+
+function RT.pinTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Pinned test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Pinned test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if st.asleep or st.swinging then
+        RT.say(player, "Pinned test NOT RUN: " .. name .. " is asleep or mid-swing")
+        return
+    end
+    if st.down == nil then
+        HN.tryOnce("rt.pinFall", Bump.fall, body, rec, st, "knockback", "is put on the ground for the Pinned test", nil)
+        if st.down == nil then
+            RT.say(player, "Pinned test NOT RUN: " .. name .. " could not be put on the ground")
+            return
+        end
+    end
+    more.pin = { id = id, name = name, player = player, start = HN.now(), realChance = Bump.pinChance }
+    RT.say(player, "Pinned test: " .. name .. " is put on the ground; the answer comes when they lie there")
+    HN.log("PINNED TEST: " .. name .. " is put on the ground")
+    RT.after(0.25, pinStep)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.
