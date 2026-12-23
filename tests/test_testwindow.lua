@@ -769,6 +769,20 @@ end)()
         "the end: DONE with the tally, and it stops listening (" .. tostring(lines(OUT)[24]) .. ")")
     H.expect(breaks[#breaks] == true, "and break on error is switched back on")
 
+    -- (v0.2.85, v0.2.86) the clock, and a survivor placed in sight
+    local hourSet, placed = nil, {}
+    local realGT = getGameTime
+    getGameTime = function() return H.java("GameTime", { setTimeOfDay = function(_, v) hourSet = v end }) end
+    HN.RT.spawnInSight = function(p, d) placed[#placed + 1] = d; if d > 8 then placed.pick = HN.RT.testPick; return nil end; return { id = "x" } end
+    files[CMD], files[OUT] = "85 hour:12 place:4 place:9", nil
+    fns.minute()
+    advance(3)
+    H.expect(hourSet == 12 and lines(OUT)[2] == "STEP 1/3 | hour:12 | SET | 0 s | errors +0", "hour:12 puts the clock to midday (" .. tostring(lines(OUT)[2]) .. ")")
+    H.expect(placed[1] == 4 and placed[2] == 9 and lines(OUT)[3] == "STEP 2/3 | place:4 | SET | 0 s | errors +0" and lines(OUT)[4] == "STEP 3/3 | place:9 | NO OPEN GROUND | 0 s | errors +0",
+        "place:4 asks for a survivor 4 tiles off; with no open row it says so (" .. tostring(lines(OUT)[4]) .. ")")
+    H.expect(placed.pick == "x" and HN.RT.testPick == nil, "the placed one is the tests' survivor from then on, until the run ends")
+    getGameTime = realGT
+
     -- the worst word stands; a self-test's count; a test that never answers
     Win.ACTIONS.gun = function()
         HN.log("voice test 3 FAIL: the game lacks a clip")

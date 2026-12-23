@@ -23,6 +23,7 @@
 --    wait:<seconds>
 --    invisible:on|off   god:on|off   heal      the debug cheats the tests ask for
 --    hour:<0-23>        the clock is put to this hour (GameTime.setTimeOfDay(float))
+--    place:<tiles>      a new survivor that far off down open ground, facing the player
 --    face               the nearest survivor is turned to face the player: several tests
 --                       want to be seen first ("stand in front of them"). Follow it with
 --                       a wait: of a few seconds, for their eyes to catch up
@@ -157,6 +158,12 @@ function Auto.begin(step, now, player)
         -- (v0.2.85) the clock put to this hour: tests that need to be seen fail in the dark
         getGameTime():setTimeOfDay(tonumber(arg) or 12)
         c.kind, c.verdict = "set", "SET"
+    elseif key == "place" then
+        -- (v0.2.86) a new survivor this many tiles off down open ground, facing the player
+        -- and the tests that follow take this one, not whoever stands nearest
+        local made = RT.spawnInSight(player, tonumber(arg) or 5)
+        RT.testPick = made ~= nil and made.id or nil
+        c.kind, c.verdict = "set", made ~= nil and "SET" or "NO OPEN GROUND"
     elseif step == "heal" then
         player:getBodyDamage():RestoreToFullHealth()
         c.kind, c.verdict = "set", "SET"
@@ -246,6 +253,7 @@ local function finish(run, text)
     put(Auto.STATE, run.id .. " " .. (#run.steps + 1))
     Auto.run, Auto.cur = nil, nil
     HN.logHook = nil
+    RT.testPick = nil
     UIManager.setShowLuaDebuggerOnError(true) -- (the order is done: errors stop in the debugger again)
 end
 

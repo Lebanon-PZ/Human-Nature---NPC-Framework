@@ -1365,6 +1365,37 @@ function RT.newPerson(sq)
     return rec, body
 end
 
+-- (v0.2.86) A new survivor dist tiles from the player down a straight row of open
+-- ground (the eight ways are tried in turn), turned to face the player, and sent
+-- nowhere: for the self-run, whose tests need a survivor who sees the player from a
+-- set distance. Returns rec, or nil with no open row. On command only.
+function RT.spawnInSight(player, dist)
+    if not needActive() then return nil end
+    player = player or getSpecificPlayer(0)
+    if player == nil or RT.settling() then return nil end
+    local px, py, pz = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
+    for dx = -1, 1 do
+        for dy = -1, 1 do
+            if dx ~= 0 or dy ~= 0 then
+                local from, open = player:getCurrentSquare(), true
+                for i = 1, dist do
+                    local sq = open and getCell():getGridSquare(px + dx * i, py + dy * i, pz) or nil
+                    if sq == nil or not sq:isFree(false) or from:isBlockedTo(sq) then open = false else from = sq end
+                end
+                if open then
+                    local rec, body = RT.newPerson(from)
+                    if rec == nil then return nil end
+                    if body ~= nil then HN.tryOnce("rt.sightFace", function() body:faceLocationF(player:getX(), player:getY()) end) end
+                    RT.say(player, "Spawned " .. Store.fullName(rec) .. " " .. dist .. " tiles off, facing you")
+                    return rec
+                end
+            end
+        end
+    end
+    RT.say(player, "Human Nature: no open row of " .. dist .. " tiles any way from you")
+    return nil
+end
+
 -- Spawn one survivor 2-4 tiles from the player and send them through the nearest
 -- closed door within 8 tiles, or to a spot 4-6 tiles away if there is no door.
 function RT.spawnNear(player)
@@ -1417,7 +1448,9 @@ function RT.spawnNear(player)
     return rec
 end
 
+RT.testPick = nil -- (v0.2.86) the self-run's placed survivor: the tests take this one while their body stands
 function RT.nearestRecordWithBody(x, y)
+    if RT.testPick ~= nil and RT.bodies[RT.testPick] ~= nil and Body.isAlive(RT.bodies[RT.testPick]) then return RT.testPick end
     local best, bestD2 = nil, nil
     for id, body in pairs(RT.bodies) do
         if Body.isAlive(body) then

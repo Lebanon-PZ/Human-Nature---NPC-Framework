@@ -1,4 +1,4 @@
-# Human Nature (v0.2.85)
+# Human Nature (v0.2.86)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -177,7 +177,9 @@ Loading at a walk (v0.2.84): a survivor can reload while walking, as a player ca
 
 Test fixes (v0.2.85): the Coming test's zombies are now always the slow kind, so a save with runners no longer spoils it, and tests can be run at midday whatever the save's clock says. Nothing changes in play.
 
-Loaded line: `[HumanNature] loaded v0.2.85`.
+Test tools (v0.2.86): a hands-off test run can now put a fresh survivor a set distance in front of you, facing you, and the tests that follow use that survivor. Nothing changes in play.
+
+Loaded line: `[HumanNature] loaded v0.2.86`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

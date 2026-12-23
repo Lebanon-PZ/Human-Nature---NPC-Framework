@@ -6228,3 +6228,26 @@ Now every zombie the test makes is the slow kind, whatever the save says.
 **How we found it.** Not by reading the gun code. By reading the game's log from the failed run, line by line, in order. One line said the survivor "sees that one of them is as fast as a person walks". That was the whole answer.
 
 **Try it.** Open console.txt after any test and search for the test's name. Read the lines between its start and its verdict: they tell the story in order.
+
+## 230. "Nearest" is a guess; a handle is a fact (v0.2.86)
+
+**What happened.** The Shoot-me test would not start, five times running. Each time it picked "the survivor nearest you", and each time that was the wrong one: one who could not see the player, then one standing right beside them. The test save keeps every survivor from every earlier run, so "nearest" was a lottery.
+
+**The idea.** When code makes a thing, it should keep hold of it instead of looking for it again later. The self-run now makes its own survivor and remembers who:
+
+```lua
+local made = RT.spawnInSight(player, tonumber(arg) or 5)
+RT.testPick = made ~= nil and made.id or nil
+```
+
+And the one function every test uses to find its survivor checks that first:
+
+```lua
+if RT.testPick ~= nil and RT.bodies[RT.testPick] ~= nil then return RT.testPick end
+```
+
+One line in one shared function, and over a hundred tests follow it. That is the pay-off for having had every test ask the same function in the first place.
+
+**Cleaning up.** The handle is cleared when the run ends. A leftover handle would quietly change which survivor your own button presses use.
+
+**Try it.** In console.txt, search for "Shoot-me". You will see the five NOT RUN lines, each with a different reason, and then the PASS.

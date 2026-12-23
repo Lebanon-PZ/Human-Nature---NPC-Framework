@@ -938,7 +938,7 @@ Not judged yet (Joe's eyes): how it looks when they stop walking to shoot; wheth
 **v0.2.85, Dec 24: the first self-run of v0.2.80 to v0.2.84, and two test fixes.** In game, hands off, no errors: Combat self-test 12 of 12, Gun (held low), Reload (10.7 s against the game's 8.6), Shot, Swap (1 s out, 1.2 s away), Gunfight, Threat (backed away) and Coming (gun up at 6.9 tiles, first shot from 6.1) all PASS.
 - The Coming test failed once: the save has runners and one of its four was on the survivor before the gun was out (she shoved it down and shot it). The test's zombies are now made shamblers (`doShambler`).
 - New self-run step `hour:<n>` (`GameTime.setTimeOfDay`): at night the survivor did not see the player and two tests would not start.
-- Shoot-me was not re-run on these builds: three tries, and each time the nearest survivor could not see the player or stood too close. It last passed on v0.2.79; it needs him to stand 3 to 8 tiles from one, or a self-run step that places a survivor.
+- Shoot-me would not start five times: the nearest survivor could not see the player or stood beside them (the test save keeps everyone from earlier runs). **v0.2.86**: self-run step `place:<tiles>` (`RT.spawnInSight`: a new survivor down a straight open row, facing the player) and `RT.testPick`, which `RT.nearestRecordWithBody` returns while that body stands; cleared when the run ends. With it Shoot-me PASS in game on v0.2.86: drew, shot from 7.5 tiles, a bullet in the left upper arm, no errors. All nine gun and combat tests have now passed in game on the v0.2.80 to v0.2.84 work.
 - Not seen by anyone yet: how any of it looks, and whether the legs keep walking under a reload.
 
 ## Stages
