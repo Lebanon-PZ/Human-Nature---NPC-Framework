@@ -685,7 +685,7 @@ local function placePlayer(x, y, z)
         isGodMod = function() return playerGod == true end,
         -- (v0.2.51) your own swing, as far as the Struck test asks
         setCriticalHit = function(_, v) playerCrit = v end, isCriticalHit = function() return playerCrit == true end,
-        getShovingMod = function() return playerShoveMod or 1 end, -- (v0.2.55)
+        getPerkLevel = function() return playerStrength or 5 end, -- (v0.2.56: your Strength, for a push)
         getPrimaryHandItem = function() return playerHand end,
         setHitFromBehind = function(_, v) playerHit.behind = v end,
         getHitReaction = function() return playerHit.reaction or "" end,
@@ -21147,16 +21147,42 @@ local function section91()
     sb.hitReaction, sb.stagger = "", false
     stt.shoulder = nil
     sb.vars.HNHit, sb.vars.HNHitBehind = nil, nil
-    playerShove, playerShoveMod = true, 0.8
+    -- (v0.2.56) your Strength against theirs: the chance and how far
+    local Bp2 = HN.Bump
+    local realLevel = HN.Skills.level
+    HN.Skills.level = function(r, id) if id == "Strength" then return 5 end return realLevel(r, id) end
+    H.expect(Bp2.pushForce(rec, stt, 5) == 0.5 and math.abs(Bp2.pushForce(rec, stt, 8) - 0.8) < 0.001 and math.abs(Bp2.pushForce(rec, stt, 2) - 0.2) < 0.001
+        and Bp2.pushForce(rec, stt, 10) == 1 and Bp2.pushForce(rec, stt, 0) == 0.05 and Bp2.pushForce(rec, stt, nil) == 0.5,
+        "how hard a push lands: 0.5 at even strength, 0.1 a level either way, never quite nothing, 1 at most")
+    Perks = Perks or {}
+    Perks.Strength = Perks.Strength or "str"
+    playerShove, playerStrength = true, 8
+    ZombRand = function(n) if n == 100 then return 79 end return n - 1 end
     H.clear()
     body:Hit(bat, you, 0, false, 1)
-    playerShove, playerShoveMod = nil, nil
-    H.expect(sb.stagger == true and sb.avoid == false and sb.hitForce == 0.8 and sb.attackPos == "FRONT" and math.abs(sb.hitDir[1]) < 0.001 and math.abs(sb.hitDir[2] + 1) < 0.001
-        and sb.vars.HNHit ~= true and stt.shoulder ~= nil and H.logged(who .. " is pushed back by you"),
-        "a push: the game's own stagger, started by us: away from you, by your shoving strength, from the front; no flinch on top")
+    H.expect(sb.stagger == true and sb.avoid == false and math.abs(sb.hitForce - 0.8) < 0.001 and sb.attackPos == "FRONT" and math.abs(sb.hitDir[1]) < 0.001 and math.abs(sb.hitDir[2] + 1) < 0.001
+        and sb.vars.HNHit ~= true and stt.shoulder ~= nil and H.logged(who .. " is pushed back by you %(80 in 100"),
+        "a push by someone 3 levels stronger: sent back (80 in 100), away from you, 0.8 of the way, from the front; no flinch on top")
+    sb.stagger = false
+    stt.shoulder = nil
+    ZombRand = function(n) if n == 100 then return 80 end return n - 1 end
+    H.clear()
+    body:Hit(bat, you, 0, false, 1)
+    H.expect(sb.stagger == false and sb.vars.HNHit == true and H.logged(who .. " stands their ground against your push %(80 in 100%)"), "the roll over it: they stand their ground and only flinch")
+    sb.vars.HNHit = nil
+    stt.shoulder = nil
+    playerStrength = 1
+    ZombRand = function(n) if n == 100 then return 9 end return n - 1 end
+    body:Hit(bat, you, 0, false, 1)
+    H.expect(sb.stagger == true and math.abs(sb.hitForce - 0.1) < 0.001, "a push by someone 4 levels weaker: 1 time in 10, and a tenth of the way")
+    playerShove, playerStrength = nil, nil
+    HN.Skills.level = realLevel
+    ZombRand = function(n) return n - 1 end
     sb.stagger = false
     playerShove = true
+    ZombRand = function(n) if n == 100 then return 0 end return n - 1 end
     body:Hit(bat, you, 0, false, 1)
+    ZombRand = function(n) return n - 1 end
     playerShove = nil
     H.expect(sb.stagger == false, "pushed again while still staggering: no second stagger (nobody is locked in place)")
     -- a blow with weight behind it rocks them back; a light one makes them flinch

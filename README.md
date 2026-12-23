@@ -1,4 +1,4 @@
-# Human Nature (v0.2.55)
+# Human Nature (v0.2.56)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -119,7 +119,9 @@ They remember who hurt them (v0.2.54): a survivor you hit holds it against you, 
 
 v0.2.55: a push sends a survivor back a step again (it had become a flinch on the spot), and a weapon with weight behind it can rock them back too: by the weapon's own push-back number (a knife never, a bat or hammer half the time, a sledgehammer always). A light blow is a flinch, your critical hit a knock-down.
 
-Loaded line: `[HumanNature] loaded v0.2.55`.
+v0.2.56: a push weighs your Strength against theirs. Even strength: half the time they give a half step, half the time they stand their ground and flinch. Each level of difference moves both the chance and the distance by a tenth.
+
+Loaded line: `[HumanNature] loaded v0.2.56`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

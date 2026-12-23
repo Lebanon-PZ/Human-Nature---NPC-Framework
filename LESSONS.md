@@ -5262,3 +5262,38 @@ if back and push > 0 and ZombRand(100) < push * 100 then
 **The lesson.** When you take over something from the game, list everything it was doing for you, not only the parts you disliked.
 
 **Try it.** Push a survivor, then search console.txt for "HIT TRACE". You should now see "staggerback" in the lines.
+
+## 200. One number, two jobs (v0.2.56)
+
+**What we built.** A push now depends on who is stronger. Against someone your own strength, half the time they give a half step and half the time they stand their ground. Against someone much weaker they go back every time, the whole way.
+
+**The idea: turn a difference into a number between 0 and 1.**
+
+```lua
+function Bump.pushForce(rec, st, strength)
+    local theirs = Skills.level(rec, "Strength") or 5
+    local f = Bump.PUSH_EVEN + ((strength or 5) - theirs) * Bump.PUSH_STEP
+    if f < Bump.PUSH_MIN then f = Bump.PUSH_MIN end
+    if f > 1 then f = 1 end
+    return f
+end
+```
+
+- Start in the middle (0.5) when you are equal.
+- Add 0.1 for each level you have over them; take 0.1 off for each they have over you.
+- Keep it inside sensible ends. This is called clamping.
+
+**Two jobs.** The same number is the chance and the distance:
+
+```lua
+if ZombRand(100) < force * 100 then   -- the chance
+    Bump.stagger(..., force, ...)     -- how far
+```
+
+A weak push is both less likely to move them and moves them less. One number to tune, and the two can never disagree.
+
+**`or 5`.** `strength or 5` means "use strength, but if it is missing use 5". It keeps the sum working when a value could not be read.
+
+**Why a function of its own.** Later, being hurt, tired or braced should change this. All of that will go inside `Bump.pushForce`, and nothing that calls it has to change.
+
+**Try it.** Push the same survivor ten times and read the console: each line says the odds, like "(50 in 100)". Raise your Strength in the debug menu and push again.

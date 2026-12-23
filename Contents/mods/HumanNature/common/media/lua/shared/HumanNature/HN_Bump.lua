@@ -291,6 +291,32 @@ end
 -- reacting to the last one (nobody is locked in place).
 -- Call rate: once per push or heavy blow that lands.
 Bump.STAGGER_MS = 2000 -- the human stagger move is just under 2 s
+
+-- (v0.2.56, Joe: "pushing shouldnt always push them soo far back. shoould be a strength
+-- difference") How hard a push lands: the pusher's Strength against theirs. Even
+-- strength is 0.5; each level of difference moves it 0.1; never quite nothing and never
+-- more than 1. The one number is used twice, as a weapon's push-back is: it is the
+-- chance they are sent back at all (otherwise they stand their ground and only flinch)
+-- and how far they go. So someone much stronger than you mostly just flinches, and
+-- when they do give way it is half a step; someone much weaker goes back every time,
+-- the whole way. The hook for traits and for their state (hurt, tired, braced).
+Bump.PUSH_EVEN = 0.5
+Bump.PUSH_STEP = 0.1
+Bump.PUSH_MIN = 0.05
+function Bump.pushForce(rec, st, strength)
+    local theirs = Skills.level(rec, "Strength") or 5
+    local f = Bump.PUSH_EVEN + ((strength or 5) - theirs) * Bump.PUSH_STEP
+    if f < Bump.PUSH_MIN then f = Bump.PUSH_MIN end
+    if f > 1 then f = 1 end
+    return f
+end
+-- A player's Strength level (5 if it cannot be read).
+function Bump.strengthOf(p)
+    local v = nil
+    pcall(function() v = p:getPerkLevel(Perks.Strength) end)
+    if type(v) ~= "number" then return 5 end
+    return v
+end
 function Bump.stagger(body, rec, st, ox, oy, force, why)
     if st.down ~= nil then return false end
     if st.shoulder ~= nil and HN.now() < st.shoulder then return false end

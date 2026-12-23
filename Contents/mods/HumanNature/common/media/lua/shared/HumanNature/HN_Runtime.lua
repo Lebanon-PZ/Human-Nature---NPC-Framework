@@ -871,11 +871,19 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
             HN.tryOnce("rt.struckBy", RT.struckBy, id, rec, target, wielder, w, sd, Health.PARTS[i].name, false, Store.get(id) == nil)
             return
         end
-        -- (v0.2.55) a push sends them back a step, by your own shoving strength (the
-        -- game's number for it, 1 at most)
-        local force = 1
-        pcall(function() force = math.min(1, wielder:getShovingMod()) end)
-        HN.tryOnce("bump.pushed", Bump.stagger, target, rec, st, wielder:getX(), wielder:getY(), force, "is pushed back by " .. who)
+        -- (v0.2.55) a push sends them back a step. (v0.2.56) Your Strength against
+        -- theirs says how likely and how far (Bump.pushForce); otherwise they stand
+        -- their ground and only flinch.
+        local force = Bump.pushForce(rec, st, Bump.strengthOf(wielder))
+        local sent = false
+        if ZombRand(100) < force * 100 then
+            sent = HN.tryOnce("bump.pushed", Bump.stagger, target, rec, st, wielder:getX(), wielder:getY(), force,
+                "is pushed back by " .. who .. " (" .. HN.round(force * 100) .. " in 100, and that far)") == true
+        end
+        if not sent then
+            if st.shoulder == nil or HN.now() >= st.shoulder then HN.log(Store.fullName(rec) .. " stands their ground against your push (" .. HN.round(force * 100) .. " in 100)") end
+            HN.tryOnce("bump.hit", Bump.hit, target, rec, st, wielder:getX(), wielder:getY(), who, false)
+        end
         return
     end
     if weapon:getType() == "BareHands" then return end
