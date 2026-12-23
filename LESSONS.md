@@ -5643,3 +5643,33 @@ Kindness is added (a kind person is likelier to step in) and a fixed amount is t
 **A test that hurts nobody.** The Witness test never swings at anyone. It calls this one function three times with the person's nature set by the test, and reads the three answers. Testing the decision and testing the blow are different jobs; the blow was already proven.
 
 **Try it.** With two survivors near, hit one while the other watches, then press "Show them" beside the watcher.
+
+## 212. Keep the new number apart from the old one (v0.2.68)
+
+**What we built.** A good deed now takes some of a grudge off: kill a zombie that is after a survivor, where they can see you.
+
+**The tempting way, and why not.** A grudge is "how strong, since when". To mend it we could just lower "how strong". But the fading is worked out from that same number: lower it, and the grudge also starts fading on a different schedule, and the part of a really bad one that "never goes" could quietly disappear.
+
+**The idea: a second number beside it.**
+
+```lua
+local v = keep + (g.h - keep) * f - (g.m or 0)   -- faded amount, less what deeds mended
+if v < keep then v = keep end                    -- never below what never goes
+if v < Grudge.MIN then return 0 end
+```
+
+`g.h` and its clock are untouched. `g.m` is only "how much has been mended". Each rule stays simple because neither number is doing two jobs.
+
+**Listening to the game.** The game announces when a zombie dies:
+
+```lua
+Events.OnZombieDead.Add(function(z) HN.tryOnce("rt.zombieDead", RT.onZombieDead, z) end)
+```
+
+and can say who struck it last (`z:getAttackedBy()`). We only have to ask two things of our own: was it after one of ours, and can they see you.
+
+**Our own bodies are zombies to the game.** A survivor dying also fires that event. The first thing the handler does is check "is this one of ours?" and leave.
+
+**Something I could not explain.** During this work an old check failed once and then passed every time, and the count of checks moved by one between runs. Nothing in the mod looked wrong, so it is written down in the plan as a loose end in the test rig rather than hidden.
+
+**Try it.** Hit a survivor, then kill a zombie that is chasing them while they can see you, and press "Show them": the line now ends "Mended by 1 deed of yours".

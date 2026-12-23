@@ -1,4 +1,4 @@
-# Human Nature (v0.2.67)
+# Human Nature (v0.2.68)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -143,7 +143,9 @@ Getting away properly (v0.2.66): one getting away from you no longer runs in a s
 
 Witnesses do something (v0.2.67): someone who sees you strike a person now acts on it, by their nature. Most keep clear of you from then on. The timid, and nearly anyone who sees a killing, leave at once. A steady, kind, armed one steps in: they face you and it shows over your head; strike anyone again while they watch and they come at you (and stop when you back off or go down); do nothing more for ten seconds, or leave, and they stand easy. "Show them" says what a witness did. Test: "Witness test" on the People page (nobody is hurt).
 
-Loaded line: `[HumanNature] loaded v0.2.67`.
+A grudge can be mended by a deed (v0.2.68): kill a zombie that is after a survivor, where they can see you, and 10 comes off what they hold against you. Never below nothing, and never below the part of a really bad one that never goes. "Show them" says when a grudge has been mended. Treating their wounds will count too once you can tend a survivor. Test: "Amends test" on the People page (nobody is hurt).
+
+Loaded line: `[HumanNature] loaded v0.2.68`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

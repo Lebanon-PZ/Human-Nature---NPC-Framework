@@ -2604,6 +2604,99 @@ do
     st(bM).x, st(bM).y = 601.5, 602.5
     placePlayer(601, 601)
 end
+-- The way to the stairs is planned too (v0.2.67). Joe's log: a survivor in a motel
+-- office, sent upstairs, stood at a shut window until she gave up, room after room.
+-- The stairs were outside, round the corner from the office door. An office
+-- 1900..1903 x 1900..1906, one room: a door and a window in its east wall, both shut.
+-- Outside stairs along its south wall, at 1900..1902,1907. She stands in the office
+-- and is sent to a room upstairs.
+do
+    local W = HN.Walk
+    local hRooms = {}
+    local hDef = H.java("BuildingDef", { getIDString = function() return "office1900" end, getRooms = function() return list(hRooms) end,
+        getX = function() return 1900 end, getY = function() return 1900 end, getX2 = function() return 1904 end, getY2 = function() return 1907 end })
+    local hIso = H.java("IsoBuilding", { getDef = function() return hDef end })
+    local rd1, iso1 = makeRoomDef(1901, "office", 1900, 1900, 4, 7)
+    hRooms[1] = rd1
+    for x = 1900, 1903 do for y = 1900, 1906 do rooms[key(x, y)] = iso1; buildings[key(x, y)] = hIso end end
+    local eastD = makeDoor(1903, 1903, 1904, 1903, false)
+    local eastW = makeWindow(1903, 1905, 1904, 1905, false)
+    for x = 1900, 1902 do stairs[key(x, 1907, 0)] = true end
+    local function inOffice(mapped)
+        placePlayer(1910, 1920)
+        HN.RT.walk[id] = nil
+        recM.shut, recM.ways, recM.waysN = nil, nil, nil
+        eastD.open, eastW.open = false, false
+        st(bM).x, st(bM).y = 1902.5, 1905.5
+        RM.reset()
+        if mapped then RM.request(square(1901, 1901)); ticks(60) end
+        H.clear()
+        W.go(bM, recM, HN.RT.walkState(id), 1900, 1903, 1)
+        return HN.RT.walkState(id)
+    end
+    local stW = inOffice(true)
+    H.expect(H.logged("heads for the stairs at 1901,1907 first"), "sent upstairs from the office: the stairs outside are found")
+    H.expect(H.logged("plans a way with 1 stop: door 1903,1903") and recM.viaX == 1903 and recM.viaY == 1903 and recM.viaZ == 0
+        and stW.cross ~= nil and stW.cross.kind == "door",
+        "and the way to them is planned: the office door first, not a straight line at the wall")
+    H.expect(st(bM).path[1] == 1903 and st(bM).path[2] == 1903 and st(bM).path[3] == 0, "the walk order goes to the door")
+    st(bM).x, st(bM).y = 1903.5, 1903.5; ticks(15)
+    H.expect(H.logged("opened a door at 1904,1903") and recM.viaX == 1904 and recM.viaY == 1903, "she opens the door and steps out")
+    st(bM).x, st(bM).y = 1904.5, 1903.5; ticks(15)
+    -- outside: round the corner of the office to the stairs (by its corner, or straight to them)
+    for _ = 1, 4 do
+        if recM.viaX == nil or (recM.viaX == 1901 and recM.viaY == 1907) then break end
+        st(bM).x, st(bM).y = recM.viaX + 0.5, recM.viaY + 0.5; ticks(15)
+    end
+    H.expect(recM.viaX == 1901 and recM.viaY == 1907 and recM.viaZ == 0 and stW.cross == nil,
+        "outside, with no door left between her and the stairs: the stairs are the next stop")
+    H.expect(not H.logged("is stuck") and not H.logged("plans a way with 1 stop: window"), "nothing on the way stopped her, and no window was needed")
+    -- held up out here (someone in the way): the stairs stay the next stop
+    H.clear()
+    seconds(5)
+    H.expect(H.logged("is stuck, retry 1") and recM.viaX == 1901 and recM.viaY == 1907 and not H.logged("looked within")
+        and not H.logged("finds no other door") and not H.logged("heads for the"),
+        "stuck in the open on the way to the stairs: the same stop again, and no hunting for a door toward a goal on another floor")
+    st(bM).x, st(bM).y = 1901.5, 1907.5; ticks(15)
+    H.expect(recM.viaX == nil and stW.stairs ~= nil and stW.stairs.done == true and st(bM).path[1] == 1900 and st(bM).path[2] == 1903 and st(bM).path[3] == 1,
+        "at the stairs: on up to the goal, and she is not sent back to the foot of them")
+    -- the door won't open at all: the window, as from any other room
+    stW = inOffice(true)
+    W.remember(recM, 1903, 1903, 1904, 1903, 0, true)
+    H.clear()
+    W.go(bM, recM, stW, 1900, 1903, 1)
+    H.expect(H.logged("plans a way with 1 stop: window 1903,1905") and recM.viaX == 1903 and recM.viaY == 1905,
+        "the door known not to open: she plans to climb out of the window she used to stand at")
+    recM.shut = nil
+    -- the building's rooms not read yet: she waits for that, then plans the same way
+    stW = inOffice(false)
+    H.expect(stW.planWait ~= nil and not H.logged("plans a way"), "(set-up: the office's rooms and doors are not known yet)")
+    ticks(90)
+    H.expect(H.logged("plans a way with 1 stop: door 1903,1903") and recM.viaX == 1903 and recM.viaY == 1903,
+        "once they are read, the way to the stairs is planned")
+    -- stuck on the way to the stairs with no plan (as she was at the window): planned now
+    stW = inOffice(true)
+    recM.viaX, recM.viaY, recM.viaZ = 1901, 1907, 0
+    stW.cross, stW.route, stW.planned = nil, nil, nil
+    stW.used, stW.lastCross = nil, nil -- (as if no plan had been made for this walk at all)
+    H.clear()
+    seconds(5)
+    H.expect(H.logged("is stuck, retry 1") and H.logged("plans a way with 1 stop: door 1903,1903") and recM.viaX == 1903 and recM.viaY == 1903,
+        "standing stuck on the way to the stairs: the way is planned there and then (it used to be the same walk order again, then giving up)")
+    H.expect(not H.logged("looked within"), "and the look-around for a goal on this floor is not asked")
+    -- a goal on the same floor is planned as before, and the stairs are forgotten
+    W.go(bM, recM, stW, 1906, 1903, 0)
+    H.expect(stW.stairs == nil and H.logged("plans a way with 1 stop: door 1903,1903"), "a walk on one floor: no stairs kept, the plan as it always was")
+    W.go(bM, recM, stW, 1902, 1905, 0) -- (stop)
+    for x = 1900, 1902 do stairs[key(x, 1907, 0)] = nil end
+    unset(1903, 1903, 1904, 1903); unset(1903, 1905, 1904, 1905)
+    for x = 1900, 1903 do for y = 1900, 1906 do rooms[key(x, y)] = nil; buildings[key(x, y)] = nil end end
+    recM.shut, recM.ways, recM.waysN = nil, nil, nil
+    RM.reset()
+    HN.RT.walk[id] = nil
+    st(bM).x, st(bM).y = 601.5, 602.5
+    placePlayer(601, 601)
+end
 -- Break a window, or keep looking? (v0.1.110) Joe's test: a grocery store with its
 -- front door locked and the windows beside it fixed shut. With no zombies about he
 -- walked three sides of the store before he found the back door. Joe: "realistically,
@@ -23057,6 +23150,145 @@ local function section101()
     HN.removeAll()
 end
 
+---------------------------------------------------------------------------
+-- 102. A grudge can be mended (v0.2.68, combat-plan.md piece 14, stage G4): a deed
+-- takes some off, never below nothing or below what never goes; the deed is killing a
+-- zombie that was after them, in their sight; the one-press Amends test.
+---------------------------------------------------------------------------
+local function section102()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = false, false
+    playerFwd = { 0, -1 }
+    placePlayer(13680.5, 13661.5)
+    HN = startSession()
+    local RT, G, Fl, F = HN.RT, HN.Grudge, HN.Flee, HN.Fight
+    HN.Carry.look = function() return nil end
+    local function near(x, y) return math.abs(x - y) < 0.001 end
+    local D = 24 * 60
+    -- the sums
+    local r = {}
+    G.add(r, "you", 20, 0, { what = "a cut" })
+    local left, off = G.mend(r, "you", 10, 0)
+    H.expect(near(left, 10) and near(off, 10) and near(G.level(r, "you", 0), 10) and r.gr.you.mn == 1, "a deed takes its amount off what is held")
+    H.expect(near(G.level(r, "you", 7 * D), 0) and G.level(r, "you", 3.5 * D) > 0, "the rest still fades with time (10 held of 20 at the start, 5 after a quarter of the time, none at half)")
+    left, off = G.mend(r, "you", 30, 0)
+    H.expect(left == 0 and near(off, 10) and G.level(r, "you", 0) == 0, "never below nothing: only what was left comes off")
+    left, off = G.mend(r, "you", 10, 0)
+    H.expect(left == 0 and off == 0, "nothing held: a deed changes nothing")
+    H.expect(G.mend({}, "you", 10, 0) == 0, "no grudge at all: nothing")
+    local r2 = {}
+    G.add(r2, "you", 80, 0, { what = "a deep wound" })
+    for _ = 1, 10 do G.mend(r2, "you", 10, 0) end
+    H.expect(near(G.level(r2, "you", 0), 20) and near(G.level(r2, "you", 900 * D), 20), "a really bad one: deeds cannot take it below the share that never goes")
+    -- a new harm starts from what is left, mending included
+    local r3 = {}
+    G.add(r3, "you", 20, 0, {})
+    G.mend(r3, "you", 10, 0)
+    local v = G.add(r3, "you", 6, 0, {})
+    H.expect(near(v, 16) and r3.gr.you.m == nil and near(G.level(r3, "you", 0), 16), "struck again after mending: the new harm is added to what was left")
+    local lines = G.describe(r, "you", 0)
+    G.add(r, "you", 20, 0, { what = "a cut" }); G.mend(r, "you", 5, 0)
+    lines = G.describe(r, "you", 0)
+    H.expect(#lines == 1 and string.find(lines[1], "Mended by 3 deeds of yours", 1, true) ~= nil, "Show them says it has been mended, and by how many deeds in all (" .. tostring(lines[1]) .. ")")
+
+    -- in play: the game says a zombie died, struck last by you
+    local realUpdate = Fl.update
+    Fl.update = function() end
+    local function person(x, y)
+        local p = { id = HN.Store.newId() }
+        HN.Look.newLook(p); HN.Look.newName(p)
+        p.x, p.y, p.z = x, y, 0
+        p.born = 7
+        HN.Store.add(p)
+        return p, RT.buildBody(p, true)
+    end
+    local rec, body = person(13680, 13660)
+    local other, ob = person(13684, 13660)
+    seconds(2)
+    local stt, sto = RT.walkState(rec.id), RT.walkState(other.id)
+    local who = HN.Store.fullName(rec)
+    local you = getSpecificPlayer(0)
+    local me = G.key(you)
+    local function grudges()
+        rec.gr = { [me] = { h = 20, at = G.now(), n = 1, k = "struck", what = "a test" } }
+        other.gr = { [me] = { h = 20, at = G.now(), n = 1, k = "saw", what = "a test" } }
+        stt.seesPlayer, sto.seesPlayer = true, true
+        H.clear()
+    end
+    local z = makeZombie(13681.5, 13660.5, 0)
+    st(z).target = body
+    st(z).attackedBy = you
+    local zobj = setmetatable({}, { __index = function(_, k)
+        if k == "getAttackedBy" then return function() return st(z).attackedBy end end
+        if k == "getTarget" then return function() return st(z).target end end
+        return function(_, ...) return z[k](z, ...) end
+    end })
+    grudges()
+    fire("OnZombieDead", zobj)
+    H.expect(near(G.level(rec, me), 10) and near(G.level(other, me), 20) and H.logged(who .. " thinks a little better of you: you killed a zombie that was after them %(somewhat held against you still, 10%)"),
+        "you kill a zombie that was after them, in their sight: 10 comes off; the one it was not after is unmoved")
+    fire("OnZombieDead", zobj)
+    H.expect(G.level(rec, me) == 0 and H.logged("nothing held against you now"), "again: nothing left, and it says so")
+    -- they could not see you
+    grudges()
+    stt.seesPlayer = false
+    fire("OnZombieDead", zobj)
+    H.expect(near(G.level(rec, me), 20), "they do not see you: the deed is not counted")
+    -- someone else's kill, or nobody's
+    grudges()
+    st(z).attackedBy = body
+    fire("OnZombieDead", zobj)
+    st(z).attackedBy = nil
+    fire("OnZombieDead", zobj)
+    H.expect(near(G.level(rec, me), 20), "not struck last by a player: not your deed")
+    st(z).attackedBy = you
+    -- it was not after them
+    grudges()
+    st(z).target = nil
+    fire("OnZombieDead", zobj)
+    H.expect(near(G.level(rec, me), 20), "a zombie that was not after them: no deed for them")
+    -- one of our own bodies dying is not a zombie killed for anyone
+    grudges()
+    local bobj = setmetatable({}, { __index = function(_, k)
+        if k == "getAttackedBy" then return function() return you end end
+        if k == "getTarget" then return function() return body end end -- (as if it had been after them: only being one of ours rules it out)
+        return function(_, ...) return ob[k](ob, ...) end
+    end })
+    local realBodies = RT.bodies[other.id]
+    RT.bodies[other.id] = bobj
+    fire("OnZombieDead", bobj)
+    RT.bodies[other.id] = realBodies
+    H.expect(near(G.level(rec, me), 20), "a survivor's own body dying is not a zombie killed for anyone")
+    H.expect(not HN.disabled["rt.zombieDead"], "nothing failed")
+
+    -- the one-press Amends test
+    HN.removeAll()
+    local r5, b5 = person(13680, 13660)
+    seconds(2)
+    local st5 = RT.walkState(r5.id)
+    local n5 = HN.Store.fullName(r5)
+    st5.seesPlayer = false
+    H.clear()
+    RT.amendsTest(nil)
+    H.expect(H.logged("Amends test NOT RUN: " .. n5 .. " does not see you"), "they do not see you: NOT RUN")
+    st5.seesPlayer = true
+    r5.gr = { [me] = { h = 7, at = G.now(), n = 1, k = "struck", what = "an old thing" } }
+    H.clear()
+    RT.amendsTest(nil)
+    H.expect(H.logged("AMENDS TEST PASS: for " .. n5 .. ", killing a zombie that was after them took 10 off a grudge of 20, two more left nothing %(never less%); a really bad one %(80%) could not be mended below the 20 that never goes; a deed they could not see was not counted"),
+        "PASS: 10 off, never below nothing, never below what never goes, and not when unseen")
+    H.expect(r5.gr[me].h == 7 and r5.gr[me].m == nil and st5.seesPlayer == true and F.after ~= nil, "what they thought of you is put back")
+    local realMend = G.mend
+    G.mend = function() return 0, 0 end
+    H.clear()
+    RT.amendsTest(nil)
+    G.mend = realMend
+    H.expect(H.logged("AMENDS TEST FAIL: one deed should leave 10 of 20, and left 20"), "deeds mend nothing: FAIL")
+    Fl.update = realUpdate
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -23074,6 +23306,8 @@ local ok101, err101 = pcall(section101)
 hitEvents = nil
 if HN.Defend ~= nil then HN.Defend.testInputs = nil end
 H.expect(ok101, "section 101 ran to the end (" .. tostring(err101) .. ")")
+local ok102, err102 = pcall(section102)
+H.expect(ok102, "section 102 ran to the end (" .. tostring(err102) .. ")")
 end)()
 
 H.done()

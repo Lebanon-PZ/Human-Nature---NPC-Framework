@@ -770,6 +770,38 @@ function RT.struckBy(id, rec, body, wielder, w, dmg, part, fell, killed, words)
     end
 end
 
+-- (v0.2.68, combat-plan.md piece 14, stage G4) A deed that mends: you killed a zombie
+-- that was after them, and they can see you. The game says when a zombie dies and who
+-- struck it last (OnZombieDead, getAttackedBy).
+-- Call rate: once per zombie death: one pass over the bodies out, and for those who
+-- hold something against the killer and see them, one question ("was it after them").
+function RT.deedSaved(id, rec, st, player)
+    local who = Grudge.key(player)
+    local left, off = Grudge.mend(rec, who, Grudge.DEED_SAVE)
+    if off <= 0 then return false end
+    HN.log(Store.fullName(rec) .. " thinks a little better of you: you killed a zombie that was after them (" ..
+        (left > 0 and (Grudge.word(left) .. " held against you still, " .. HN.round(left)) or "nothing held against you now") .. ")")
+    return true
+end
+function RT.onZombieDead(z)
+    if z == nil then return end
+    local killer = z:getAttackedBy()
+    if killer == nil or not instanceof(killer, "IsoPlayer") then return end
+    local who = Grudge.key(killer)
+    for id, body in pairs(RT.bodies) do
+        if body == z then return end -- (one of ours: not a zombie killed for anyone)
+    end
+    for id, body in pairs(RT.bodies) do
+        local rec, st = Store.get(id), RT.walkState(id)
+        if rec ~= nil and st ~= nil and rec.gr ~= nil and rec.gr[who] ~= nil and st.seesPlayer == true and not st.asleep then
+            local after = false
+            pcall(function() after = Fight.after(z, body, id) end)
+            if after then RT.deedSaved(id, rec, st, killer) end
+        end
+    end
+end
+Events.OnZombieDead.Add(function(z) HN.tryOnce("rt.zombieDead", RT.onZombieDead, z) end)
+
 -- (v0.2.54) Hit trace: for RT.TRACE_MS after a blow or push of yours lands on a
 -- survivor, the console gets a line each time what their body is doing changes (the
 -- game's animation state and its own state, its hit reaction, stagger, knock-down and
@@ -7507,6 +7539,83 @@ function RT.witnessTest(player)
             " stepped in with a warning, and came at you when you struck again. Called off and put back; nobody was hurt")
     else
         RT.say(player, "WITNESS TEST FAIL: " .. table.concat(bad, "; "))
+    end
+end
+
+-- (v0.2.68, combat-plan.md piece 14, stage G4) The one-press Amends test. For the
+-- nearest survivor (who must see you) the test sets what they hold against you, then
+-- counts the deed "you killed a zombie that was after them" by hand. Nobody is hurt
+-- and no zombie is needed.
+--  1. A middling grudge (20): one deed takes 10 off; two more leave nothing, never
+--     less than nothing.
+--  2. A really bad one (80): deeds never take it below the share that never goes.
+--  3. They do not see you: the deed is not counted (asked through the same door the
+--     game's zombie deaths come through).
+-- What they thought of you before is put back. PASS, FAIL (which part) or NOT RUN.
+-- Call rate: on command only.
+function RT.amendsTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Amends test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Amends test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if not st.seesPlayer then
+        RT.say(player, "Amends test NOT RUN: " .. name .. " does not see you. Stand in front of them, Invisible off")
+        return
+    end
+    local who, now = Grudge.key(player), Grudge.now()
+    local keep = rec.gr
+    local bad = {}
+    local function no(t) bad[#bad + 1] = t end
+    local a1, a2, a3, b1 = nil, nil, nil, nil
+    local ok, err = pcall(function()
+        rec.gr = { [who] = { h = 20, at = now, n = 1, k = "struck", what = "a test" } }
+        RT.deedSaved(id, rec, st, player)
+        a1 = Grudge.level(rec, who, now)
+        RT.deedSaved(id, rec, st, player)
+        a2 = Grudge.level(rec, who, now)
+        local again = RT.deedSaved(id, rec, st, player)
+        a3 = Grudge.level(rec, who, now)
+        if math.abs(a1 - 10) > 0.01 then no("one deed should leave 10 of 20, and left " .. HN.round(a1)) end
+        if a2 ~= 0 then no("two deeds should leave nothing of 20, and left " .. HN.round(a2)) end
+        if a3 ~= 0 or again then no("a third deed changed something when nothing was held") end
+        rec.gr = { [who] = { h = 80, at = now, n = 1, k = "struck", what = "a test" } }
+        for _ = 1, 10 do RT.deedSaved(id, rec, st, player) end
+        b1 = Grudge.level(rec, who, now)
+        if math.abs(b1 - 20) > 0.01 then no("ten deeds should leave the 20 of 80 that never goes, and left " .. HN.round(b1)) end
+        -- unseen: through the door the game's zombie deaths come through
+        rec.gr = { [who] = { h = 20, at = now, n = 1, k = "struck", what = "a test" } }
+        local realAfter = Fight.after
+        Fight.after = function() return true end
+        local was = st.seesPlayer
+        st.seesPlayer = false
+        local stand = { getAttackedBy = function() return player end }
+        pcall(RT.onZombieDead, stand)
+        local unseen = Grudge.level(rec, who, now)
+        st.seesPlayer = was
+        pcall(RT.onZombieDead, stand)
+        local seen = Grudge.level(rec, who, now)
+        Fight.after = realAfter
+        if math.abs(unseen - 20) > 0.01 then no("a deed they could not see was counted") end
+        if math.abs(seen - 10) > 0.01 then no("a deed they could see, of a zombie after them, was not counted (" .. HN.round(seen) .. ")") end
+    end)
+    if Store.get(id) ~= nil then rec.gr = keep end
+    if not ok then no("the test itself failed (" .. tostring(err) .. ")") end
+    if #bad == 0 then
+        RT.say(player, "AMENDS TEST PASS: for " .. name .. ", killing a zombie that was after them took 10 off a grudge of 20, two more left nothing (never less);" ..
+            " a really bad one (80) could not be mended below the 20 that never goes; a deed they could not see was not counted. Put back as it was")
+    else
+        RT.say(player, "AMENDS TEST FAIL: " .. table.concat(bad, "; "))
     end
 end
 
