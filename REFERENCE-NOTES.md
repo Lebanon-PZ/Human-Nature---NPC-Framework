@@ -116,3 +116,43 @@ Traps they hit: other mods' hit handlers get a zombie body where they expect a p
 
 What none of them solved: a believable reaction of the player, the same wound rules for people and player, grudges that fade for real-life reasons, a fight that stops because one side backs down, and anything with someone on the ground.
 
+
+## Guns (read 2026-12-23, for combat-plan.md stage 10)
+
+What the other NPC mods do with firearms, in our own words. Nothing is copied. Stay With Me was left unread.
+
+**What they agree on**
+- Every mod that builds its people on zombie bodies rolls its own hit chance in Lua, one roll per round or per body in the bullet's path, with distance as the main input. Only the mods whose people are real player-type characters can lean on the game's own aiming.
+- None of the zombie-body mods uses the game's bullet physics. Each walks the line of fire itself, tile by tile.
+- Each ships its own animation rules that play the player's gun clips on the body (aim, fire, rack, load, unload, per kind of gun).
+- The shot sound is always the gun's own, played from the shooter. The radius and volume for zombies hearing it come from the gun.
+- The muzzle flash on a character is not available to them in Build 42, so they draw their own flash and tracer and add a short light.
+- Out of ammo means melee. Shooters stand still or walk, never run. Nobody wears the gun out by firing it.
+- Wounding the player is never left to the game's plain hit: either the game's wound roll alone, or a model of their own. (We proved the game's own hit works from a body, in H1. That is worth trying first for bullets too.)
+
+**Where they differ**
+- Accuracy inputs: one uses distance only (a smooth curve, about 9 in 10 point blank, half at 18 tiles, never under 1 in 8). One starts from the gun's own hit chance and scales it by how much of the gun's range is used. One adds skill, cover on the tiles between, and distance. The richest adds skill, bursts, walking, a hurt arm, cold, being shot at, time settled on the same target, and the target's speed. Nobody puts light into the roll; one uses light only to decide whether a target is noticed at all.
+- Hitting zombies: the game's own hit (most), or taking health off directly and killing at zero (one, which found the game's kill call can throw).
+- Ammo: real items and the game's own reload actions (the player-body mods); a real gun plus one number for spare rounds; plain counters turned back into loot on death; or a free refill after a timed reload.
+- Jams: none; cleared at once; a flat 1 in 100; or a chance that climbs with each shot in a fight and locks the gun for 20 s.
+- A friend in the line: hold fire and step aside when anyone is within about three quarters of a tile of the line (two mods); a check that was written and then switched off, with rounds passing through friends (one); nothing (one).
+- Windows: smashed by the round; passed untouched unless fully boarded; or counted as cover only. Closed doors: block, or mostly block and take damage.
+- Zombies hearing shots: a world sound with the shooter as its source; a world sound with no source (which could not later be told from anyone else's noise); or no sound at all, with nearby idle zombies simply pointed at the shooter every few seconds.
+- Shotguns: several victim slots along one line; a few extras in a narrow cone at lower odds; or the pellet count as how many bodies one shot can touch.
+- Rate of fire: from the gun's own recoil delay, or fixed timings per kind of gun with bursts.
+- When to shoot: all keep a standoff band (shoot beyond melee distance, step back when something gets close, melee when it is on them). One holds fire entirely when a very large horde is near. One weighs starting a zombie fight with low ammo against it.
+
+**Traps they hit**
+- A line-of-sight answer of "clear through a closed door" has to count as blocked, or people shoot through shut doors.
+- Shooting between floors needed special rules twice.
+- The player's own bullets treat a survivor's body as a zombie. One mod makes bodies unshootable while the player aims; another lets the hit land and corrects it after. (We already take the hit over inside the hit event.)
+- Cheap checks pile up with many shooters: line checks cached for a third of a second, a cap on shooters per second, the zombie alert at most once every few seconds.
+- Guns from other mods return odd numbers (bad ranges, no shot sound): guard and fall back.
+- Ammo kept as counters has to be saved, restored, and turned back into items on death by hand.
+- Code left switched off in them marks trouble met in play: the friend-in-the-line check, looting ammo, random damage.
+- One found the game's bullet damage on its people too low and bolted a wound model on top.
+
+**What none of them does**
+- Use the game's own hit roll and its own numbers for a shot from a zombie body (the player's rules for the shooter: skill, aiming time, movement, light, panic).
+- Real magazines and rounds in a zombie-body survivor's pockets, reloaded the way a player reloads.
+- Any of it weighed rather than switched: they use fixed range bands and fixed counts.
