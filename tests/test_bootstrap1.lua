@@ -24322,6 +24322,118 @@ local function section105()
     HN.removeAll()
 end
 
+---------------------------------------------------------------------------
+-- 106. What fighting does to them (v0.2.73, combat-plan.md stage 11): the game's pain
+-- of a part, arm pain dividing a blow, leg pain a stomp, hurt arms slowing the swing,
+-- a shot's chance, and the one-press Combat self-test.
+---------------------------------------------------------------------------
+local function section106()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    placePlayer(13770.5, 13760.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, Gn, C, F, He = HN.RT, HN.Gun, HN.Carry, HN.Fight, HN.Health
+    C.look = function() return nil end
+    local function near(x, y) return math.abs(x - y) < 0.0001 end
+    local function who(hp) return { id = "painTest", hp = hp } end
+    -- the pain of a part, by the game's rule
+    H.expect(He.partPain(who(nil), 4) == 0 and He.armPain(who(nil)) == 0 and He.legPain(who(nil)) == 0 and He.armSpeed(who(nil)) == 1, "unhurt: no pain, full speed")
+    H.expect(near(He.partPain(who({ [4] = { sc = { t = 10 } } }), 4), 17) and near(He.partPain(who({ [4] = { cu = { t = 10 } } }), 4), 25)
+        and near(He.partPain(who({ [4] = { dw = { t = 10 } } }), 4), 37), "a scratch, a cut and a deep wound with 10 of their time left: 17, 25 and 37")
+    H.expect(near(He.partPain(who({ [4] = { bi = { t = 60 } } }), 4), 50) and near(He.partPain(who({ [4] = { bi = { t = 60 }, ba = { l = 1 } } }), 4), 20),
+        "a bite: 50; under a bandage 30, and all of it over 1.5: 20")
+    H.expect(near(He.partPain(who({ [4] = { bt = { t = 1 } } }), 4), 50) and near(He.partPain(who({ [4] = { gl = { t = 1 } } }), 4), 10)
+        and near(He.partPain(who({ [4] = { bu = { t = 12 } } }), 4), 12) and near(He.partPain(who({ [4] = { fr = { t = 30 } } }), 4), 30),
+        "a bullet 50, glass 10, a burn and a fracture their own time")
+    H.expect(near(He.partPain(who({ [4] = { sc = { t = 10 }, cu = { t = 10 }, ba = { l = 1 } } }), 4), 42 / 1.5), "wounds add up; a bandage takes a third off the lot")
+    -- arms and legs
+    local both = who({ [1] = { sc = { t = 10 } }, [6] = { cu = { t = 10 } }, [7] = { cu = { t = 10 } }, [12] = { sc = { t = 10 } }, [17] = { dw = { t = 10 } } })
+    H.expect(near(He.armPain(both), 42) and near(He.legPain(both), 54), "arm pain is hands to upper arms, both sides; leg pain is thighs to feet; the torso is neither")
+    H.expect(He.legPain(who({ [11] = { cu = { t = 10 } } })) == 0 and He.armPain(who({ [11] = { cu = { t = 10 } } })) == 0, "a wound in the groin is neither arm nor leg pain (the game's stomp rule starts at the thigh)")
+    H.expect(He.painFactor(0) == 1 and He.painFactor(10) == 1 and near(He.painFactor(20), 0.5) and near(He.painFactor(25), 0.4) and near(He.painFactor(300), 1 / 30) and near(He.painFactor(900), 1 / 30),
+        "pain up to 10 changes nothing; over it the blow is divided by a tenth of it, by 30 at most")
+    -- swing speed: the right arm
+    H.expect(near(He.partSlow(who({ [2] = { sc = { t = 4 } } }), 2), 4 / 85) and He.partSlow(who({ [2] = { sc = { t = 2 } } }), 2) == 0,
+        "a scratched right hand slows the swing by its time over 85; one all but healed (2 left) not at all")
+    H.expect(near(He.partSlow(who({ [6] = { cu = { t = 6 } } }), 6), 6 / 75) and near(He.partSlow(who({ [6] = { cu = { t = 6 }, ba = { l = 1 } } }), 6), 3 / 75),
+        "an upper arm has its own numbers (a cut over 75); half under a bandage")
+    H.expect(near(He.partSlow(who({ [4] = { cu = { t = 10 } } }), 4), 10 / 95 + 2.5), "pain over 20 in the part adds a tenth of itself")
+    H.expect(He.partSlow(who({ [4] = { bt = { t = 1 } } }), 4) == 1 and He.partSlow(who({ [3] = { cu = { t = 10 } } }), 3) == 0, "a bullet in it: all of it; the left arm is not asked")
+    H.expect(near(He.armSpeed(who({ [2] = { sc = { t = 4 } } })), 1 - 4 / 85) and He.armSpeed(who({ [4] = { cu = { t = 10 } } })) == He.ARM_FLOOR
+        and He.armSpeed(who({ [3] = { cu = { t = 10 } } })) == 1, "their swing speed: 1 less the right arm's share, never under 0.8; a hurt left arm leaves it alone")
+
+    -- a real survivor: blows, shoves, stomps, the pause, a shot
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 13780, 13760, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local stt = RT.walkState(rec.id)
+    local name = HN.Store.fullName(rec)
+    C.put(rec, C.read(instanceItem("Base.BaseballBat")))
+    local h = F.arm(body, rec)
+    local half = function() return 0.5 end
+    local d0, s0, st0 = F.weaponDamage(rec, stt, h, false, half), F.shoveDamage(rec, half), F.stompDamage(rec, stt, body, false, false, half)
+    local r0, rs0 = F.rest(rec, { w = h }, stt), F.rest(rec, { stomp = true }, stt)
+    rec.hp = { [4] = { cu = { at = 0, t = 10 } } }
+    H.expect(near(F.weaponDamage(rec, stt, h, false, half) / d0, 0.4) and near(F.shoveDamage(rec, half) / s0, 0.4), "a cut right forearm (pain 25): a bat blow and a shove land at two fifths")
+    H.expect(near(F.stompDamage(rec, stt, body, false, false, half), st0), "a stomp is not weaker for it: that is the legs")
+    H.expect(near(F.rest(rec, { w = h }, stt), r0 / He.ARM_FLOOR) and near(F.rest(rec, { stomp = true }, stt), rs0), "and the pause between their blows is a quarter longer; a stomp's is not")
+    rec.hp = { [14] = { cu = { at = 0, t = 10 } } }
+    H.expect(near(F.stompDamage(rec, stt, body, false, false, half) / st0, 0.4) and near(F.weaponDamage(rec, stt, h, false, half), d0) and near(F.rest(rec, { w = h }, stt), r0),
+        "a cut shin: the stomp at two fifths, the bat as ever")
+    rec.hp = { [3] = { sc = { at = 0, t = 5 } } }
+    H.expect(near(F.weaponDamage(rec, stt, h, false, half), d0) and near(F.rest(rec, { w = h }, stt), r0), "a scratched left forearm (pain 8.5): nothing changes")
+    -- a shot
+    local g = instanceItem("Base.Pistol")
+    g:setCurrentAmmoCount(10); g:setContainsClip(true); g:setRoundChambered(true)
+    local z = makeZombie(13780.5, 13766.5, 0)
+    st(body).x, st(body).y = 13780.5, 13760.5
+    rec.hp = nil
+    local c0 = Gn.chance(Gn.read(body, rec, stt, g, z, HN.now()))
+    rec.hp = { [4] = { cu = { at = 0, t = 10 } } }
+    local inp = Gn.read(body, rec, stt, g, z, HN.now())
+    H.expect(near(inp.armPain, 25) and Gn.chance(inp) == c0 - 3 or Gn.chance(inp) == c0 - 2, "and a shot loses a tenth of the arm pain from its chance (" .. c0 .. " to " .. Gn.chance(inp) .. ")")
+    rec.hp = nil
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+
+    -- the one-press Combat self-test
+    H.clear()
+    RT.combatTest(nil)
+    local bad = ""
+    for _, l in ipairs(H.log) do if string.find(l, "combat test %d+ FAIL") or string.find(l, "combat test %d+ ERROR") then bad = bad .. " | " .. string.sub(l, 1, 220) end end
+    H.expect(H.logged("COMBAT TEST: 12 of 12 OK %(" .. name .. "%)"), "Combat self-test: 12 of 12" .. bad)
+    H.expect(H.logged("combat test 1 ok: the hit roll") and H.logged("combat test 9 ok: a cut right forearm: a bat blow and a shove at two fifths, a shot 2 or 3 in 100 worse %(a bat [%d%.]+ to [%d%.]+, a shot 50 to 4[78] in 100%)")
+        and H.logged("combat test 11 ok: every call made on a gun exists in this game %(asked of a scratch pistol%) %(45 calls; this pistol: hit chance 50, heard to 100 tiles, takes Base.Bullets9mm in Base.9mmClip %(15%), reloads as \"handgun\"")
+        and H.logged("combat test 12 ok: " .. name .. "'s own arms, gun and nerve can be read %(arm pain 0: blows at 1 of their strength, swings at 1 of their speed"),
+        "it says what it checked, the pistol's own numbers, and their own arms")
+    H.expect(rec.hp == nil and Gn.out[rec.id] ~= true and #zombieList == 0, "nobody is changed and nothing is made")
+    -- a call the game does not have is named
+    local realInstance = instanceItem
+    instanceItem = function(t)
+        local it = realInstance(t)
+        if t == "Base.Pistol" and it ~= nil then
+            return setmetatable({}, { __index = function(_, k)
+                if k == "getRecoilDelay" then return nil end
+                local f = it[k]
+                if type(f) ~= "function" then return f end
+                return function(_, ...) return f(it, ...) end
+            end })
+        end
+        return it
+    end
+    H.clear()
+    RT.combatTest(nil)
+    instanceItem = realInstance
+    H.expect(H.logged("combat test 11 FAIL: every call made on a gun exists in this game %(asked of a scratch pistol%) %(the game does not have: getRecoilDelay%)") and H.logged("COMBAT TEST: 11 of 12 OK"),
+        "a call the game does not have is named, and the total says 11 of 12")
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -24341,6 +24453,8 @@ if HN.Defend ~= nil then HN.Defend.testInputs = nil end
 H.expect(ok101, "section 101 ran to the end (" .. tostring(err101) .. ")")
 local ok102, err102 = pcall(section102)
 H.expect(ok102, "section 102 ran to the end (" .. tostring(err102) .. ")")
+local ok106, err106 = pcall(section106)
+H.expect(ok106, "section 106 ran to the end (" .. tostring(err106) .. ")")
 local ok105, err105 = pcall(section105)
 losAnswer, hitDead, hitEvents, playerHand = nil, nil, nil, nil
 resetPlayerHit()

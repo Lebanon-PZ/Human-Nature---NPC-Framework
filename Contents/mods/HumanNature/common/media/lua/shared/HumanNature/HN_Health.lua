@@ -710,6 +710,89 @@ function Health.walkInjury(rec)
     return a + b
 end
 
+-- (v0.2.73, combat-plan.md stage 11) Pain, and what hurt arms and legs do to a blow.
+-- The game's rules for a player, read from the 42.23 jar:
+--  * A part's pain (BodyPart.getPain): 1.7 for each unit of scratch time left, 2.5 of
+--    cut time, 3.7 of deep-wound time; a bite 50 (30 under a bandage); a lodged bullet
+--    50; glass 10; burn and fracture time as they stand; all of it / 1.5 under a
+--    bandage. (Stitches and wound infection add to it in the game: not built here.)
+--  * A blow's damage (CombatManager.getDamage): the pain of both hands, forearms and
+--    upper arms is summed; over 10, the damage is divided by a tenth of it, by 30 at
+--    most. A stomp uses both thighs, shins and feet the same way. A shot loses a tenth
+--    of the arm pain from its chance to hit.
+--  * Swing speed (IsoGameCharacter.getArmsInjurySpeedModifier): 1 less what the right
+--    hand, forearm and upper arm take off. Each takes off: 1 with a bullet in it; else
+--    its scratch, cut, burn and deep-wound times over that part's own numbers (85, 95,
+--    45, 60 for a hand or forearm; 65, 75, 35, 40 for an upper arm) plus a twentieth of
+--    its bite time, halved under a bandage; plus a tenth of its pain when that is over
+--    20. The game then keeps the whole swing speed at 0.8 or more: here the arm share
+--    is kept at Health.ARM_FLOOR, and it lengthens the pause between their blows (our
+--    swing moves play at a fixed speed).
+-- Call rate: asked once per blow, shot or stomp. Unhurt (no rec.hp): one compare.
+Health.PAIN_SC, Health.PAIN_CU, Health.PAIN_DW = 1.7, 2.5, 3.7
+Health.PAIN_BITE, Health.PAIN_BITE_BA, Health.PAIN_BULLET, Health.PAIN_GLASS = 50, 30, 50, 10
+Health.PAIN_BA = 1.5
+Health.PAIN_OVER, Health.PAIN_MOST = 10, 30
+Health.ARM_SLOW = { [2] = { 85, 95, 45, 60 }, [4] = { 85, 95, 45, 60 }, [6] = { 65, 75, 35, 40 } }
+Health.ARM_FLOOR = 0.8
+function Health.partPain(rec, i)
+    local p = rec.hp ~= nil and rec.hp[i] or nil
+    if p == nil then return 0 end
+    local v = t(p.sc) * Health.PAIN_SC + t(p.cu) * Health.PAIN_CU + t(p.dw) * Health.PAIN_DW
+    if t(p.bi) > 0 then v = v + (p.ba ~= nil and Health.PAIN_BITE_BA or Health.PAIN_BITE) end
+    v = v + t(p.fr) + t(p.bu)
+    if p.bt ~= nil then v = v + Health.PAIN_BULLET end
+    if p.gl ~= nil then v = v + Health.PAIN_GLASS end
+    if p.ba ~= nil then v = v / Health.PAIN_BA end
+    return v
+end
+-- The pain of both arms (parts 1 to 6), and of both legs (parts 12 to 17).
+function Health.armPain(rec)
+    if rec.hp == nil then return 0 end
+    local v = 0
+    for i = 1, 6 do v = v + Health.partPain(rec, i) end
+    return v
+end
+function Health.legPain(rec)
+    if rec.hp == nil then return 0 end
+    local v = 0
+    for i = 12, 17 do v = v + Health.partPain(rec, i) end
+    return v
+end
+-- The share of a blow's damage that is left at this much pain. The hook for traits.
+function Health.painFactor(pain)
+    if pain <= Health.PAIN_OVER then return 1 end
+    local f = pain / 10
+    if f > Health.PAIN_MOST then f = Health.PAIN_MOST end
+    return 1 / f
+end
+-- What one part of the right arm takes off their swing speed (2, 4 or 6).
+function Health.partSlow(rec, i)
+    local p = rec.hp ~= nil and rec.hp[i] or nil
+    local m = Health.ARM_SLOW[i]
+    if p == nil or m == nil then return 0 end
+    if p.bt ~= nil then return 1 end
+    local v = 0
+    if t(p.sc) > 2 or t(p.cu) > 5 or t(p.bu) > 0 or t(p.dw) > 0 or t(p.fr) > 0 or t(p.bi) > 0 then
+        v = t(p.sc) / m[1] + t(p.cu) / m[2] + t(p.bu) / m[3] + t(p.dw) / m[4] + t(p.bi) / 20
+        if p.ba ~= nil then v = v / 2 end
+    end
+    local pain = Health.partPain(rec, i)
+    if pain > 20 then v = v + pain / 10 end
+    return v
+end
+-- Their swing speed for hurt arms: 1 unhurt, down to Health.ARM_FLOOR. The hook for traits.
+function Health.armSpeed(rec)
+    if rec.hp == nil then return 1 end
+    local v = 1
+    for i = 2, 6, 2 do
+        local s = Health.partSlow(rec, i)
+        if s > 0 then v = v - s end
+    end
+    if v < Health.ARM_FLOOR then v = Health.ARM_FLOOR end
+    return v
+end
+
 -- (v0.1.132) Walk and run pace, 0 to 1 (1 = an unhurt survivor's), see the header.
 Health.TORSO = { 7, 8, 9, 10 }
 Health.BASE = 0.8

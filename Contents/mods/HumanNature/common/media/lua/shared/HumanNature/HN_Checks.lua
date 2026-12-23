@@ -31,6 +31,8 @@
 --      goals self-test       (Goals.selfTest, v0.1.106): the drink score, known places,
 --                            the hooks, and what the game says about water where
 --                            the survivor stands
+--      combat self-test      (Gun.selfTest, v0.2.73): shooting, gun or quiet weapon,
+--                            pain, and every call made on a gun
 --      pressure self-test    (Pressure.selfTest, v0.2.14): the sums, the lines, and
 --                            people differing
 --  10. chase test, 12 s      (Chase.testStart), the survivor turned away from you so
@@ -74,6 +76,7 @@ local RT = require "HumanNature/HN_Runtime"
 local Sched = require "HumanNature/HN_Sched"
 local Goals = require "HumanNature/HN_Goals"
 local Pressure = require "HumanNature/HN_Pressure"
+local Gun = require "HumanNature/HN_Gun" -- (v0.2.73: the combat self-test)
 
 local Checks = {}
 HN.Checks = Checks
@@ -428,6 +431,7 @@ local function quick(r)
     selfTest(r, "scheduler self-test", "sched.selfTest", Sched.selfTest)
     selfTest(r, "goals self-test", "goals.selfTest", Goals.selfTest, body, rec, st)
     selfTest(r, "pressure self-test", "pressure.selfTest", Pressure.selfTest, body, rec, st)
+    selfTest(r, "combat self-test", "gun.selfTest", Gun.selfTest, body, rec, st) -- (v0.2.73)
     later(r, 1, chaseStart)
 end
 

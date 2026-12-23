@@ -5827,3 +5827,46 @@ The gun file fills them in. Take the gun file away and the fight works exactly a
 Also: the first test run had every shot land as a critical hit, which knocks you down, which ends the fight. The test dice gave the same number for "did it hit" and "was it critical". Two different questions need two different dice.
 
 **Try it.** "Shoot-me test" on the Guns page. God mode off, stand 3 to 8 tiles from a survivor who can see you. You really get shot: heal from the debug menu after.
+
+## 217. Ask the game "do you have this?" before the fight does (v0.2.73)
+
+**What we built.** Wounds now hurt: pain in the arms weakens a blow and slows the swing, by the game's own numbers. And a "Combat self-test" button.
+
+**The rule, in one small function.**
+
+```lua
+function Health.painFactor(pain)
+    if pain <= Health.PAIN_OVER then return 1 end
+    local f = pain / 10
+    if f > Health.PAIN_MOST then f = Health.PAIN_MOST end
+    return 1 / f
+end
+```
+
+Pain of 10 or less: nothing. Pain of 25: the blow is divided by 2.5. Never by more than 30. The function knows nothing about survivors, weapons or wounds. It takes a number and gives back a share. That makes it easy to check, and it can be used for arms (a blow) and legs (a stomp) alike.
+
+**Scratch copies.** The self-test wants to ask "what would a cut on the right forearm do to this person?" without cutting them:
+
+```lua
+local function hurt(hp)
+    local c = {}
+    for k, v in pairs(rec) do c[k] = v end
+    c.hp = hp
+    return c
+end
+```
+
+It makes a new table, copies every field across, then swaps in pretend wounds. The copy is "shallow": the fields point at the same skills and traits as the real person, which is fine because nothing writes to them. The real person's `hp` is never touched.
+
+**The useful trick.** Our test rig is not the game. It has a pretend pistol that answers whatever we taught it to answer. So a call the real game does not have would pass every check here and then fail in a fight. The self-test's eleventh step closes that gap from inside the game:
+
+```lua
+local good, v = pcall(calls[i][2])
+if good then got[calls[i][1]] = v else missing[#missing + 1] = calls[i][1] end
+```
+
+Each of the 45 things the gun code asks of a gun is asked once, wrapped in `pcall` so one failure does not stop the rest. Anything missing is listed by name. One press, before any zombie is involved.
+
+**What went wrong.** A check expected a shot's chance to drop from 50 to exactly 47. It dropped to 48. The chance is rounded down at the very end, and the number before rounding was a little over 50. The check now accepts a drop of 2 or 3. When a result is rounded, test the size of the change, not one exact figure.
+
+**Try it.** "Combat self-test" on the Fighting page. The line over your head should say 12 of 12. If it says 11, the console names what the game is missing.

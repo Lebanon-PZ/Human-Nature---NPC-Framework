@@ -1,4 +1,4 @@
-# Human Nature (v0.2.72)
+# Human Nature (v0.2.73)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -153,7 +153,9 @@ When they use the gun (v0.2.71). A survivor keeps to the quiet weapon until more
 
 Shot at by a survivor (v0.2.72). One who has turned on you and carries a gun with rounds for it draws it on you and shoots from where they stand, by the same roll as any shot: they must see you, you must be in range, and the line must be clear. Behind a wall or a shut door, or with another survivor in the line, they hold fire and move for a clear line. Right on top of them you are shoved, as before. Out of rounds with nothing to load, the gun goes away and the fight goes on by hand; when the fight ends the gun is put away. The wound is the game's own for a bullet: a random part, clothes may stop it, otherwise a lodged bullet; the console names it. In their choice to fight or get away, a loaded gun counts as a strong weapon, theirs or yours. Test: "Shoot-me test" on the Guns page (god mode off; you are really shot).
 
-Loaded line: `[HumanNature] loaded v0.2.72`.
+Hurt arms and legs (v0.2.73). Wounds now give pain by the game's own rule for each kind of wound, less under a bandage. Pain in the arms over a small amount divides the damage of a blow or a shove, as it does for you; pain in the legs does the same to a stomp; a shot loses a little of its chance to hit. A wounded right arm also lengthens the pause between blows, by a quarter at most. New button on the Fighting page: "Combat self-test", which checks the shooting, gun-or-quiet-weapon and pain sums and asks the game for every call the gun code makes; it also runs in "Run all checks".
+
+Loaded line: `[HumanNature] loaded v0.2.73`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

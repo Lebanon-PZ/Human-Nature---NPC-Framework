@@ -5187,6 +5187,19 @@ function RT.pressureTest(player)
     RT.say(player, lines[#lines])
 end
 
+-- Combat self-test (v0.2.73, combat-plan.md stage 11; on command only): see Gun.selfTest.
+-- The sums of shooting, of gun-or-quiet-weapon and of pain, and every call made on a
+-- gun asked once of a scratch pistol. Nothing is made and nobody is changed.
+function RT.combatTest(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local lines = HN.tryOnce("gun.selfTest", Gun.selfTest, RT.bodies[rec.id], rec, RT.walkState(rec.id))
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- Company test (v0.2.33, combat-plan.md piece 11, stage P5; one press; it makes no
 -- zombies and changes nothing). "The same fight alone and beside a trusted person":
 -- the survivor nearest you must see you within Pressure.FRIEND_R tiles (Invisible off).

@@ -862,6 +862,13 @@ The game facts are in `combat-facts.md` section G, what other mods do in `REFERE
 - **Left out, said plainly**: no warning shot, no threat with the gun up before firing (a hostile one's warning is still words), no taking cover, no shooting at a player on another floor, survivors still never shoot each other.
 - **Test order for the five gun tests**: Gun, Shot, Reload first (they stand alone); then Gunfight (leans on Shot and Reload); then Shoot-me (leans on Shot and on the Duel test's start).
 
+**v0.2.73, Dec 23: stage 11, what fighting does to them** (`Health.partPain`, `armPain`, `legPain`, `painFactor`, `partSlow`, `armSpeed`; `Gun.selfTest`; test `RT.combatTest`, also in "Run all checks"). Pure sums: nothing new to watch in play, so it does not lean on any untested step.
+- **Pain** is the game's own per part (`BodyPart.getPain`): 1.7, 2.5 and 3.7 a unit of scratch, cut and deep-wound time left; a bite 50 (30 bandaged); a bullet 50; glass 10; burn and fracture time; all over 1.5 under a bandage. Stitches and wound infection add to it in the game and are not built.
+- **A blow** (`CombatManager.getDamage`): arm pain (both hands, forearms, upper arms) over 10 divides the damage by a tenth of it, by 30 at most. Applied to a weapon blow and a shove. A stomp uses leg pain (thighs to feet). A shot loses a tenth of the arm pain from its chance.
+- **Swing speed** (`getArmsInjurySpeedModifier`): the right arm's wounds over the part's own numbers, plus a tenth of a part's pain over 20. The game folds this into its swing speed and keeps that at 0.8 or more; our swing moves play at a fixed speed, so here it lengthens the pause between blows instead, by a quarter at most (`Health.ARM_FLOOR`). Said plainly: that is our stand-in, not the game's exact effect.
+- **Combat self-test**: 12 checks. Eleven are sums. The twelfth-but-one asks the game for all 45 calls the gun code makes on a gun, on a scratch pistol, and names any the game does not have. Press it first: it is the quickest way to know the gun steps can work at all.
+- Stage 11's last part, bringing the docs up to date, is not done.
+
 ## Stages
 
 One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).
@@ -879,7 +886,7 @@ One commit each, one test button each. Every stage touches the game (animations,
 | 8b | **Stronger zombies** (piece 12, Joe's ask of Dec 21; where it sits is his call) | They size up runners, tough ones and other mods' zombies from what they see and what the fight teaches them, and deal with each differently | The five tests in piece 12 |
 | 9 | **People against people** | Hit one and they fight back or run; their hits wound you as a player's would; the pinned contest; a rare hostile one attacks first | "Self-defence test" and "Hostile test": PASS on the choice and its reason |
 | 10 | **Guns** | Survivors who find a gun and ammo aim, shoot and reload by the game's rules | "Shot test" |
-| 11 | **What fighting does to them, and wrap-up** | Hurt arms weaken swings; the module's self-test in "Run all checks"; the docs brought up to date | "Combat self-test" |
+| 11 | **What fighting does to them, and wrap-up** (hurt arms and the self-test built, v0.2.73) | Hurt arms weaken swings; the module's self-test in "Run all checks"; the docs brought up to date | "Combat self-test" |
 
 Stage 1 opens with the one fact everything rests on, as the chase plan did: a tiny build whose only job is a button that has a survivor's body hit a zombie through the game's hit, and reports what the game did (health, stagger, what the zombie does next). If that fails in your game, the plan changes before anything is built on it.
 

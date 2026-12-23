@@ -364,6 +364,7 @@ function Gun.read(body, rec, st, item, target, now)
         delay = Gun.delay(rec, st, now),
         aiming = Skills.level(rec, "Aiming") or 0, nimble = Skills.level(rec, "Nimble") or 0,
         moving = rec.goalX ~= nil and Gun.MOVING or 0,
+        armPain = Health.armPain(rec), -- (v0.2.73: a tenth of it comes off the chance)
         panic = Panic.level(st), tired = Needs.level(rec, "fatigue") or 0, breath = st.breathLv or 0,
         hit = 50, perkMod = 0, crit = 0, critMod = 0, minSight = 2, maxSight = 6, lowLight = 0,
     }
@@ -1229,6 +1230,186 @@ Defend.gunArms = function(rec)
 end
 Defend.gunEnd = function(body, rec, st)
     if Gun.out[rec.id] then Gun.holster(body, rec, st) end
+end
+
+---------------------------------------------------------------------------
+-- Combat self-test (v0.2.73, combat-plan.md stage 11; on command only, and in "Run all
+-- checks"). The sums of shooting, of the gun-or-quiet-weapon choice and of pain, on
+-- made-up numbers and on scratch copies of the survivor: nobody is changed, nothing is
+-- made in the world. Then every call this file makes on a gun is made once on a
+-- scratch pistol, so a call the game does not have is named here and not in a fight.
+-- Returns lines; the last is the summary.
+---------------------------------------------------------------------------
+Gun.TEST_GUN, Gun.TEST_BAT = "Base.Pistol", "Base.BaseballBat"
+function Gun.selfTest(body, rec, st)
+    local lines, ok, n = {}, 0, 0
+    local function step(what, fn)
+        n = n + 1
+        local good, res, detail = pcall(fn)
+        local tail = ""
+        if detail ~= nil then tail = " (" .. tostring(detail) .. ")" end
+        if good and res == true then
+            ok = ok + 1
+            lines[#lines + 1] = "combat test " .. n .. " ok: " .. what .. tail
+        elseif good then
+            lines[#lines + 1] = "combat test " .. n .. " FAIL: " .. what .. " (" .. tostring(res) .. ")"
+        else
+            lines[#lines + 1] = "combat test " .. n .. " ERROR: " .. what .. " (" .. tostring(res) .. ")"
+        end
+    end
+    local function near(a, b) return math.abs(a - b) < 0.001 end
+    local function two(v) return tostring(HN.round(v * 100) / 100) end
+    local function pistol(t)
+        local inp = { dist = 6, delay = 0, aiming = 0, hit = 50, perkMod = 4, minSight = 2, maxSight = 6 }
+        for k, v in pairs(t) do inp[k] = v end
+        return Gun.chance(inp)
+    end
+    -- a copy of them with these wounds and no others (their skills and traits are theirs)
+    local function hurt(hp)
+        local c = {}
+        for k, v in pairs(rec) do c[k] = v end
+        c.hp = hp
+        return c
+    end
+    step("the hit roll: a pistol at 6 tiles 50 in 100, 74 at Aiming 5, 15 at 12 tiles, 100 at arm's length", function()
+        local a, b, c, d = pistol({}), pistol({ aiming = 5 }), pistol({ dist = 12 }), pistol({ dist = 1.75 })
+        if a ~= 50 or b ~= 74 or c ~= 15 or d ~= 100 then return a .. ", " .. b .. ", " .. c .. ", " .. d end
+        return true
+    end)
+    step("not yet aimed: half the chance; panic, tiredness, moving and the dark all take off", function()
+        local a, b, c, d, e2 = pistol({ delay = 25 }), pistol({ panic = 2 }), pistol({ tired = 2, breath = 1 }), pistol({ moving = 40 }), pistol({ light = 0 })
+        if a ~= 25 or b ~= 36 or c ~= 43 or d ~= 26 or e2 ~= 5 then return a .. ", " .. b .. ", " .. c .. ", " .. d .. ", " .. e2 end
+        return true, "25, 36, 43, 26, 5"
+    end)
+    step("the critical roll, kept between 10 and 90", function()
+        local base = { dist = 6, delay = 0, aiming = 0, crit = 20, critMod = 10, minSight = 2, maxSight = 6 }
+        local a = Gun.critChance(base)
+        base.aiming = 5
+        local b = Gun.critChance(base)
+        base.aiming, base.dist = 0, 20
+        local c = Gun.critChance(base)
+        if a ~= 20 or b ~= 74 or c ~= 10 then return a .. ", " .. b .. ", " .. c end
+        return true
+    end)
+    step("a jam, and clearing one by racking", function()
+        local a, b, c = Gun.jamChance(1, 10, 10, false), Gun.jamChance(1, 10, 10, true), Gun.jamChance(1, 5, 10, false)
+        local d, e2, f = Gun.unjamChance(0, 0, 10, 10), Gun.unjamChance(10, 0, 10, 10), Gun.unjamChance(0, 4, 10, 10)
+        if not (near(a, 0.01) and near(b, 0.015) and near(c, 0.0225) and near(d, 0.92) and near(e2, 0.97) and near(f, 0.80)) then
+            return two(a * 100) .. ", " .. two(b * 100) .. ", " .. two(c * 100) .. " in 100; " .. two(d) .. ", " .. two(e2) .. ", " .. two(f)
+        end
+        return true, "1, 1.5 and 2.25 in 100 to jam; 92, 97 and 80 in 100 to clear"
+    end)
+    step("what a gun carries against its noise", function()
+        local net, carry, noise = Gun.worthOf(16, 0, 50, 100, false)
+        if not (near(carry, 4) and near(noise, 1.5) and near(net, 2.5)) then return two(carry) .. " less " .. two(noise) end
+        if not near(Gun.worthOf(16, 15, 50, 100, false), 4.375) then return "pocket rounds: " .. two(Gun.worthOf(16, 15, 50, 100, false)) end
+        if Gun.worthOf(4, 0, 50, 100, false) >= 0 then return "four rounds were worth the noise" end
+        if not near(Gun.worthOf(16, 0, 50, 100, true), 3.25) then return "already loud: " .. two(Gun.worthOf(16, 0, 50, 100, true)) end
+        return true, "16 rounds at an even chance carry 4 zombies; a shot heard 100 tiles off costs 1.5"
+    end)
+    step("gun or quiet weapon: both 'the quiet one falls short' and 'the gun adds' must hold", function()
+        if Gun.past(1, 2, false) ~= 1 or Gun.past(-0.5, 2, false) ~= -0.5 or Gun.past(2, -1, false) ~= -1 or Gun.past(-0.5, 2, true) ~= 0.5 then return "the sum is off" end
+        return true
+    end)
+    step("pain of a part: a cut, a bandage over it, a bite, a bullet", function()
+        local a = Health.partPain(hurt({ [4] = { cu = { t = 10 } } }), 4)
+        local b = Health.partPain(hurt({ [4] = { cu = { t = 10 }, ba = { l = 1 } } }), 4)
+        local c = Health.partPain(hurt({ [2] = { bi = { t = 60 } } }), 2)
+        local d = Health.partPain(hurt({ [2] = { bi = { t = 60 }, ba = { l = 1 } } }), 2)
+        local e2 = Health.partPain(hurt({ [6] = { bt = { t = 1 } } }), 6)
+        if not (near(a, 25) and near(b, 25 / 1.5) and near(c, 50) and near(d, 20) and near(e2, 50)) then
+            return two(a) .. ", " .. two(b) .. ", " .. two(c) .. ", " .. two(d) .. ", " .. two(e2)
+        end
+        return true, "25, 16.67, 50, 20, 50"
+    end)
+    step("arm pain over 10 divides a blow by a tenth of it, by 30 at most", function()
+        if not (Health.painFactor(5) == 1 and Health.painFactor(10) == 1 and near(Health.painFactor(25), 0.4) and near(Health.painFactor(400), 1 / 30)) then
+            return two(Health.painFactor(5)) .. ", " .. two(Health.painFactor(25)) .. ", " .. two(Health.painFactor(400))
+        end
+        local c = hurt({ [3] = { cu = { t = 10 } } })
+        if not (near(Health.armPain(c), 25) and Health.legPain(c) == 0) then return "a cut left forearm: arm pain " .. two(Health.armPain(c)) end
+        c = hurt({ [14] = { cu = { t = 10 } } })
+        if not (near(Health.legPain(c), 25) and Health.armPain(c) == 0) then return "a cut shin: leg pain " .. two(Health.legPain(c)) end
+        return true
+    end)
+    step("a cut right forearm: a bat blow and a shove at two fifths, a shot 2 or 3 in 100 worse", function()
+        local bat = instanceItem(Gun.TEST_BAT)
+        if bat == nil then return "no bat could be made" end
+        local h = { item = bat, perk = "Blunt" }
+        local half = function() return 0.5 end
+        local well, bad = hurt(nil), hurt({ [4] = { cu = { t = 10 } } })
+        local a, b = Fight.weaponDamage(well, {}, h, false, half), Fight.weaponDamage(bad, {}, h, false, half)
+        local s1, s2 = Fight.shoveDamage(well, half), Fight.shoveDamage(bad, half)
+        local c1, c2 = pistol({}), pistol({ armPain = Health.armPain(bad) })
+        if not (near(b / a, 0.4) and near(s2 / s1, 0.4) and c1 == 50 and (c1 - c2 == 2 or c1 - c2 == 3)) then
+            return "blow " .. two(b / a) .. ", shove " .. two(s2 / s1) .. ", shot " .. c1 .. " to " .. c2
+        end
+        return true, "a bat " .. two(a) .. " to " .. two(b) .. ", a shot " .. c1 .. " to " .. c2 .. " in 100"
+    end)
+    step("hurt arms swing slower (the right arm only), never under 0.8", function()
+        local a = Health.armSpeed(hurt({ [2] = { sc = { t = 4 } } }))
+        local b = Health.armSpeed(hurt({ [6] = { bt = { t = 1 } } }))
+        local c = Health.armSpeed(hurt({ [3] = { cu = { t = 10 } } }))
+        local d = Health.armSpeed(hurt(nil))
+        if not (near(a, 1 - 4 / 85) and b == Health.ARM_FLOOR and c == 1 and d == 1) then return two(a) .. ", " .. two(b) .. ", " .. two(c) .. ", " .. two(d) end
+        local r1, r2 = Fight.rest(hurt(nil), { w = { kind = "2handed" } }, nil), Fight.rest(hurt({ [6] = { bt = { t = 1 } } }), { w = { kind = "2handed" } }, nil)
+        if not (near(r1, Fight.REST_BIG_MS) and near(r2, Fight.REST_BIG_MS / Health.ARM_FLOOR)) then return "the pause " .. two(r1) .. " to " .. two(r2) end
+        return true, "a scratched right hand 0.95; a bullet in the right upper arm 0.8, so " .. HN.round(r1) .. " ms between blows becomes " .. HN.round(r2)
+    end)
+    step("every call made on a gun exists in this game (asked of a scratch pistol)", function()
+        local g = instanceItem(Gun.TEST_GUN)
+        if g == nil then return "no pistol could be made" end
+        local calls = {
+            { "isRanged", function() return g:isRanged() end }, { "getSwingAnim", function() return g:getSwingAnim() end },
+            { "getHitChance", function() return g:getHitChance() end }, { "getAimingPerkHitChanceModifier", function() return g:getAimingPerkHitChanceModifier() end },
+            { "getCriticalChance", function() return g:getCriticalChance() end }, { "getAimingPerkCritModifier", function() return g:getAimingPerkCritModifier() end },
+            { "getAimingPerkRangeModifier", function() return g:getAimingPerkRangeModifier() end }, { "getMinSightRange", function() return g:getMinSightRange() end },
+            { "getMaxSightRange", function() return g:getMaxSightRange() end }, { "getLowLightBonus", function() return g:getLowLightBonus() end },
+            { "getMaxRange", function() return g:getMaxRange() end }, { "getMinDamage", function() return g:getMinDamage() end },
+            { "getMaxDamage", function() return g:getMaxDamage() end }, { "isRangeFalloff", function() return g:isRangeFalloff() end },
+            { "getAimingTime", function() return g:getAimingTime() end }, { "getRecoilDelay", function() return g:getRecoilDelay() end },
+            { "getSoundRadius", function() return g:getSoundRadius() end }, { "getSoundVolume", function() return g:getSoundVolume() end },
+            { "getSwingSound", function() return g:getSwingSound() end }, { "getClickSound", function() return g:getClickSound() end },
+            { "getRackSound", function() return g:getRackSound() end }, { "getInsertAmmoSound", function() return g:getInsertAmmoSound() end },
+            { "getEjectAmmoSound", function() return g:getEjectAmmoSound() end }, { "getShellFallSound", function() return g:getShellFallSound() end },
+            { "getMaxAmmo", function() return g:getMaxAmmo() end }, { "getCurrentAmmoCount", function() return g:getCurrentAmmoCount() end },
+            { "setCurrentAmmoCount", function() g:setCurrentAmmoCount(3) return g:getCurrentAmmoCount() end },
+            { "haveChamber", function() return g:haveChamber() end }, { "isRoundChambered", function() return g:isRoundChambered() end },
+            { "setRoundChambered", function() g:setRoundChambered(true) return g:isRoundChambered() end },
+            { "setSpentRoundChambered", function() g:setSpentRoundChambered(false) return true end },
+            { "isJammed", function() return g:isJammed() end }, { "setJammed", function() g:setJammed(false) return true end },
+            { "getMagazineType", function() return g:getMagazineType() end }, { "isContainsClip", function() return g:isContainsClip() end },
+            { "setContainsClip", function() g:setContainsClip(true) return g:isContainsClip() end },
+            { "getAmmoType():getItemKey", function() return g:getAmmoType():getItemKey() end }, { "getAmmoPerShoot", function() return g:getAmmoPerShoot() end },
+            { "isRackAfterShoot", function() return g:isRackAfterShoot() end }, { "getJamGunChance", function() return g:getJamGunChance() end },
+            { "getWeaponReloadType", function() return g:getWeaponReloadType() end }, { "isInsertAllBulletsReload", function() return g:isInsertAllBulletsReload() end },
+            { "getConditionLowerChance", function() return g:getConditionLowerChance() end }, { "getCondition", function() return g:getCondition() end },
+            { "getConditionMax", function() return g:getConditionMax() end },
+        }
+        local missing, got = {}, {}
+        for i = 1, #calls do
+            local good, v = pcall(calls[i][2])
+            if good then got[calls[i][1]] = v else missing[#missing + 1] = calls[i][1] end
+        end
+        if #missing > 0 then return "the game does not have: " .. table.concat(missing, ", ") end
+        return true, #calls .. " calls; this pistol: hit chance " .. tostring(got.getHitChance) .. ", heard to " .. tostring(got.getSoundRadius) .. " tiles, takes " ..
+            tostring(got["getAmmoType():getItemKey"]) .. " in " .. tostring(got.getMagazineType) .. " (" .. tostring(got.getMaxAmmo) .. "), reloads as \"" ..
+            tostring(got.getWeaponReloadType) .. "\", aiming time " .. tostring(got.getAimingTime) .. ", recoil " .. tostring(got.getRecoilDelay)
+    end)
+    step(Store.fullName(rec) .. "'s own arms, gun and nerve can be read", function()
+        local ap, lp = Health.armPain(rec), Health.legPain(rec)
+        local e = Gun.has(rec)
+        local gunText = "no gun"
+        if e ~= nil then
+            local ready, spare = Gun.stock(rec, e)
+            gunText = tostring(e.d) .. " with " .. ready .. " round(s) ready and " .. spare .. " more"
+        end
+        return true, "arm pain " .. two(ap) .. ": blows at " .. two(Health.painFactor(ap)) .. " of their strength, swings at " .. two(Health.armSpeed(rec)) ..
+            " of their speed; leg pain " .. two(lp) .. ": stomps at " .. two(Health.painFactor(lp)) .. "; " .. gunText .. "; nerve " .. two(Gun.nerve(rec)) ..
+            " zombies' worth, so with a bat the gun is thought of at about " .. (math.floor(Pressure.ARMED + Gun.nerve(rec) * Gun.NERVE) + 1)
+    end)
+    lines[#lines + 1] = "COMBAT TEST: " .. ok .. " of " .. n .. " OK (" .. Store.fullName(rec) .. ")"
+    return lines
 end
 
 function Gun.reset(st)

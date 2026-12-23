@@ -196,7 +196,8 @@ end
 function Fight.shoveDamage(rec, r)
     local s = strengthShare(rec)
     local base = Fight.SHOVE_MIN + (Fight.SHOVE_MAX - Fight.SHOVE_MIN) * (r or Fight.roll)()
-    return base * s * 2 * (s / Fight.BODY_STRENGTH) / Fight.SHOVE_DIV
+    -- (v0.2.73) arm pain weakens it, as any blow (HN_Health: the game's rule)
+    return base * s * 2 * (s / Fight.BODY_STRENGTH) / Fight.SHOVE_DIV * Health.painFactor(Health.armPain(rec))
 end
 
 -- The chance in 100 that a shove knocks the zombie down. The one hook for traits.
@@ -273,6 +274,8 @@ function Fight.rest(rec, s, st)
     else
         local kind = s ~= nil and s.w ~= nil and s.w.kind or nil
         if kind == "1handed" or kind == "2handed" or kind == "heavy" then ms = Fight.REST_BIG_MS end
+        -- (v0.2.73) hurt arms swing slower (HN_Health: the game's rule): a longer pause
+        ms = ms / Health.armSpeed(rec)
     end
     if st == nil then return ms end
     return ms * (1 + Fight.REST_BREATH * (st.breathLv or 0))
@@ -800,6 +803,7 @@ function Fight.weaponDamage(rec, st, h, behind, r)
         if lv >= 7 then d = d * 1.2 elseif lv >= 3 then d = d * 1.1 end
     end
     d = d * strengthShare(rec)
+    d = d * Health.painFactor(Health.armPain(rec)) -- (v0.2.73: arm pain over 10 divides it, the game's rule)
     if Traits.has(rec, "base:emaciated") then d = d * 0.4
     elseif Traits.has(rec, "base:veryunderweight") then d = d * 0.6
     elseif Traits.has(rec, "base:underweight") then d = d * 0.8 end
@@ -1345,6 +1349,7 @@ function Fight.stompDamage(rec, st, body, head, behind, r)
     d = d + Fight.STOMP_STRENGTH * (Skills.level(rec, "Strength") or 0)
     local power = Fight.shoes(body, rec.id)
     d = d * (power or Fight.STOMP_BAREFOOT)
+    d = d * Health.painFactor(Health.legPain(rec)) -- (v0.2.73: for a stomp it is the legs' pain)
     d = d * (Fight.TIRED[st.breathLv or 0] or 1) * (Fight.TIRED[Needs.level(rec, "fatigue")] or 1)
     if head then d = d * Fight.STOMP_HEAD end
     local base = d
