@@ -2604,7 +2604,7 @@ do
     st(bM).x, st(bM).y = 601.5, 602.5
     placePlayer(601, 601)
 end
--- The way to the stairs is planned too (v0.2.67). Joe's log: a survivor in a motel
+-- The way to the stairs is planned too (v0.2.69). Joe's log: a survivor in a motel
 -- office, sent upstairs, stood at a shut window until she gave up, room after room.
 -- The stairs were outside, round the corner from the office door. An office
 -- 1900..1903 x 1900..1906, one room: a door and a window in its east wall, both shut.
@@ -2643,6 +2643,10 @@ do
     st(bM).x, st(bM).y = 1903.5, 1903.5; ticks(15)
     H.expect(H.logged("opened a door at 1904,1903") and recM.viaX == 1904 and recM.viaY == 1903, "she opens the door and steps out")
     st(bM).x, st(bM).y = 1904.5, 1903.5; ticks(15)
+    H.expect(H.logged("goes round the building by 1904,1907") and recM.viaX == 1904 and recM.viaY == 1907,
+        "outside, the office stands between her and the stairs: round its corner")
+    H.expect(eastD.open == false and not H.logged("opened a door at 1903,1903"),
+        "and the door she shut behind her stays shut (ahead is toward her next stop, not toward the spot under the goal)")
     -- outside: round the corner of the office to the stairs (by its corner, or straight to them)
     for _ = 1, 4 do
         if recM.viaX == nil or (recM.viaX == 1901 and recM.viaY == 1907) then break end

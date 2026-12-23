@@ -1,4 +1,4 @@
-# Human Nature (v0.2.68)
+# Human Nature (v0.2.69)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -145,7 +145,9 @@ Witnesses do something (v0.2.67): someone who sees you strike a person now acts 
 
 A grudge can be mended by a deed (v0.2.68): kill a zombie that is after a survivor, where they can see you, and 10 comes off what they hold against you. Never below nothing, and never below the part of a really bad one that never goes. "Show them" says when a grudge has been mended. Treating their wounds will count too once you can tend a survivor. Test: "Amends test" on the People page (nobody is hurt).
 
-Loaded line: `[HumanNature] loaded v0.2.68`.
+The way to the stairs is planned (v0.2.69): a survivor sent to another floor used to walk straight at the stairs, and stood at a wall or a shut window when they were in another room or outside (a motel office, with the stairs round the corner). The stairs are now reached like any other place: by the doors they know, and round the building outside. Console: `heads for the stairs at x,y first`, then `plans a way with 1 stop: door x,y`.
+
+Loaded line: `[HumanNature] loaded v0.2.69`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

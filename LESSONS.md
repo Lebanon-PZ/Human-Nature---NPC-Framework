@@ -5673,3 +5673,32 @@ and can say who struck it last (`z:getAttackedBy()`). We only have to ask two th
 **Something I could not explain.** During this work an old check failed once and then passed every time, and the count of checks moved by one between runs. Nothing in the mod looked wrong, so it is written down in the plan as a loose end in the test rig rather than hidden.
 
 **Try it.** Hit a survivor, then kill a zombie that is chasing them while they can see you, and press "Show them": the line now ends "Mended by 1 deed of yours".
+
+## 213. One rule for every walk (the way to the stairs, v0.2.69)
+
+**What you saw.** A survivor searching a motel for food finished the ground floor, was sent upstairs, and stood still in the office until she gave up. Then the same for the next room upstairs, and the next: nine times.
+
+**What the log and the map said.** Each time the log said `heads for the stairs at 10910,9750 first`, then `is stuck` at the same square, 10913,9748. The game's map file shows that square is inside the office, right at its east window. The stairs are outside, along the south wall, round the corner from the office door.
+
+**The idea: a special case that skipped the rule.** Every walk on one floor is planned first: which room am I in, which doors do I know, which one leads toward the goal. But a goal on another floor took a shortcut written long ago: "walk to the stairs". No plan. So the body was left to the game's own route, and for a zombie body that route goes through anything a zombie could bang on, here a shut window. She walked to the window and stood there.
+
+The fix keeps the stairs as a note for the walk, and lets the ordinary plan aim at them:
+
+```lua
+local tx, ty = rec.goalX, rec.goalY
+if rec.goalZ ~= z then
+    local s = st.stairs
+    if s == nil or s.z ~= z or s.done then return false end
+    tx, ty = s.x, s.y
+end
+```
+
+From there on the plan works with `tx, ty` and does not care whether that is the goal or the stairs.
+
+**Why it works.** Nothing new had to be invented. Doors she knows, walking round a building, waiting for a building's rooms to be read, planning again when stuck: all of that already worked for a goal on the same floor. The stairs are now just one more place to get to. When no door is left between her and the stairs, they become the next stop, as before, and once she stands at them they are ticked off (`s.done`) so she is never sent back to the foot of them.
+
+**A second small thing found on the way.** In the test scene she stepped out, shut the door behind her, and opened it again. The "open the door ahead of me" check was aiming at the spot under the upstairs goal, which lay back through that door. With the goal on another floor it now aims at her next stop.
+
+**How we found it.** The stuck square and the stairs' squares were in the log; a small script that reads the game's map file showed what stands on each: the office walls, its one door on the east side, the window she stood at, and the stairs outside.
+
+**Try it.** Take a survivor into that motel office (or any room with the stairs in another room) and send them to a spot upstairs. The console should say `heads for the stairs`, then `plans a way with 1 stop: door ...`, and they should leave by the door.

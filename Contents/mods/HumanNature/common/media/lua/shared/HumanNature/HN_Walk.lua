@@ -257,15 +257,39 @@ local roundVia -- defined with the round-a-building code, above Walk.planHop
 local crossingOpen -- defined above the stuck info
 
 -- Goal on another floor and no via point yet: head for the stairs first.
-local function addStairsVia(body, rec)
-    if rec.viaX ~= nil or rec.goalZ == math.floor(body:getZ()) then return end
+-- (v0.2.69, Joe's log: a survivor in a motel office, sent upstairs, stood at a shut
+-- window until she gave up, nine rooms in a row. The stairs were outside, round the
+-- corner from the office door.) The stairs were handed over as the next stop and that
+-- was all: the walk to them was never planned over rooms and doors, so it was left to
+-- the game's route for a zombie body, which goes through anything a zombie can bang
+-- on. Now the stairs found for this floor are kept for the walk (st.stairs: x, y, z,
+-- and done once she stands at them), and Walk.planHop plans the way to them as it
+-- plans the way to any goal: by the doors she knows, round the building outside.
+-- Call rate: as before (a walk order to another floor, or stuck with no stop set);
+-- the search for stairs is now made once per floor of a walk, not again when stuck.
+local function addStairsVia(body, rec, st)
+    local z = math.floor(body:getZ())
+    if rec.viaX ~= nil or rec.goalZ == z then return end
+    local s = st ~= nil and st.stairs or nil
+    if s ~= nil and s.z == z and not s.done then
+        rec.viaX, rec.viaY, rec.viaZ = s.x, s.y, z
+        return
+    end
     local vx, vy = Walk.findStairsVia(body, rec.goalX, rec.goalY, rec.goalZ, 15)
     if vx ~= nil then
-        rec.viaX, rec.viaY, rec.viaZ = vx, vy, math.floor(body:getZ())
+        rec.viaX, rec.viaY, rec.viaZ = vx, vy, z
+        if st ~= nil then st.stairs = { x = vx, y = vy, z = z } end
         HN.log(Store.fullName(rec) .. " heads for the stairs at " .. vx .. "," .. vy .. " first")
     else
+        if st ~= nil then st.stairs = nil end
         HN.log(Store.fullName(rec) .. " found no stairs to floor " .. rec.goalZ .. " within 15 tiles")
     end
+end
+
+-- Is the next stop the stairs themselves (and not a door on the way to them)?
+local function stairsNext(rec, st)
+    local s = st.stairs
+    return s ~= nil and rec.viaX == s.x and rec.viaY == s.y and rec.viaZ == s.z
 end
 
 -- why: what the order is for, for the movement log ("send here", "flee", ...).
@@ -274,7 +298,8 @@ end
 -- and no walk order should be given yet.
 local function planFirst(body, rec, st, hold)
     st.planWait = nil
-    if rec.viaX ~= nil then return false end -- stairs, or the caller's own way through
+    -- (the caller's own way through is left alone; the way to the stairs is planned)
+    if rec.viaX ~= nil and not stairsNext(rec, st) then return false end
     if HN.tryOnce("walk.plan", Walk.planHop, body, rec, st, true) ~= "wait" then return false end
     st.planWait = HN.now()
     st.planHold = hold
@@ -316,7 +341,8 @@ function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
     st.out, st.outNo, st.lapGo = nil, nil, nil
     st.lastX = body:getX()
     st.lastY = body:getY()
-    HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
+    st.stairs = nil
+    HN.tryOnce("walk.stairsVia", addStairsVia, body, rec, st)
     if planFirst(body, rec, st, why ~= "flee") then return end
     HN.tryOnce("walk.path", issuePath, body, rec, st)
 end
@@ -708,6 +734,10 @@ local function openDoorsAhead(body, rec, st)
     local cell = getCell()
     local cx, cy, cz = cur:getX(), cur:getY(), cur:getZ()
     local gx, gy = rec.goalX, rec.goalY
+    -- (v0.2.69) a goal on another floor: "ahead" is toward the next stop on this one
+    -- (a door, a corner, the stairs), not toward the spot under the goal: out of the
+    -- office and on her way round it, she opened the door she had just shut behind her
+    if rec.goalZ ~= cz and rec.viaX ~= nil and (rec.viaZ or cz) == cz then gx, gy = rec.viaX, rec.viaY end
     local here = HN.dist2(cx, cy, gx, gy)
     -- 4 neighbors
     local nb = cell:getGridSquare(cx + 1, cy, cz)
@@ -1021,6 +1051,7 @@ function Walk.step(body, rec, st)
         end
         if there and math.floor(body:getZ()) == (rec.viaZ or rec.goalZ) then
             HN.dlog(Store.fullName(rec) .. " reached the way through at " .. rec.viaX .. "," .. rec.viaY)
+            if stairsNext(rec, st) then st.stairs.done = true end -- (at the stairs: on to the goal)
             st.nearX, st.nearY = nil, nil
             local vx, vy, vz = rec.viaX, rec.viaY, rec.viaZ or rec.goalZ
             rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil
@@ -1177,7 +1208,9 @@ function Walk.progress(body, rec, st)
             body:setX(f:getX() + 0.5); body:setY(f:getY() + 0.5)
             body:setLastX(f:getX() + 0.5); body:setLastY(f:getY() + 0.5)
             HN.log(Store.fullName(rec) .. " steps off the blocked square at " .. here:getX() .. "," .. here:getY() .. " onto " .. f:getX() .. "," .. f:getY())
-            Walk.go(body, rec, st, rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, "off a blocked square")
+            local vx, vy = rec.viaX, rec.viaY
+            if stairsNext(rec, st) then vx, vy = nil, nil end -- (found and planned afresh)
+            Walk.go(body, rec, st, rec.goalX, rec.goalY, rec.goalZ, vx, vy, "off a blocked square")
             return
         end
     end
@@ -1195,7 +1228,11 @@ function Walk.progress(body, rec, st)
     -- the walk order; the way through is given up on at the second stall. Costs one
     -- more second in the real "can't reach" case, and no extra work: it rides on this
     -- stuck event.
-    if rec.viaX ~= nil and st.cross ~= nil and st.again ~= st.cross.obj and rec.goalZ == math.floor(body:getZ()) then
+    -- (v0.2.69) on the goal's floor, or on the way to the stairs kept for this floor:
+    -- the stuck walk is planned again over rooms and doors
+    local bz = math.floor(body:getZ())
+    local plannable = rec.goalZ == bz or (st.stairs ~= nil and st.stairs.z == bz and not st.stairs.done)
+    if rec.viaX ~= nil and st.cross ~= nil and st.again ~= st.cross.obj and plannable then
         st.again = st.cross.obj
         st.retries = st.retries - 1
         HN.log(Store.fullName(rec) .. " stalled on the way to the " .. st.cross.kind .. " at " .. st.cross.x .. "," .. st.cross.y .. "; trying once more")
@@ -1203,9 +1240,9 @@ function Walk.progress(body, rec, st)
         return
     end
     HN.tryOnce("walk.doors", openDoorsAhead, body, rec, st)
-    if rec.viaX == nil and rec.goalZ ~= math.floor(body:getZ()) then
-        HN.tryOnce("walk.stairsVia", addStairsVia, body, rec)
-    elseif rec.goalZ == math.floor(body:getZ()) then
+    if not plannable then
+        if rec.viaX == nil then HN.tryOnce("walk.stairsVia", addStairsVia, body, rec, st) end
+    else
         if rec.viaX ~= nil then
             if st.cross ~= nil then
                 -- the way through we picked can't be reached: never pick it again on this walk
@@ -1650,8 +1687,8 @@ local function roundCorner(body, rec, st, gx, gy)
 end
 
 -- Both ends outside and the goal itself is the target: the corner becomes the next stop.
-function Walk.planRound(body, rec, st)
-    local cx, cy, z = roundCorner(body, rec, st, rec.goalX, rec.goalY)
+function Walk.planRound(body, rec, st, tx, ty)
+    local cx, cy, z = roundCorner(body, rec, st, tx or rec.goalX, ty or rec.goalY)
     if cx == nil then return false end
     rec.viaX, rec.viaY, rec.viaZ = cx, cy, z
     st.cross = nil
@@ -1867,21 +1904,29 @@ local function breakInCost(steps, sx, sy, m, rec)
     return nil
 end
 
-function Walk.planHop(body, rec, st, queue)
+local function planOnFloor(body, rec, st, queue)
     if rec.goalX == nil then return false end
     st.rec = rec -- (whose memory of doors the plan reads; this session only)
     st.explore = nil
     local bsq = body:getCurrentSquare()
     local z = math.floor(body:getZ())
-    if bsq == nil or rec.goalZ ~= z then return false end
-    local gsq = getCell():getGridSquare(rec.goalX, rec.goalY, z)
+    if bsq == nil then return false end
+    -- (v0.2.69) where this plan leads: the goal, or, with the goal on another floor,
+    -- the stairs kept for this floor (addStairsVia)
+    local tx, ty = rec.goalX, rec.goalY
+    if rec.goalZ ~= z then
+        local s = st.stairs
+        if s == nil or s.z ~= z or s.done then return false end
+        tx, ty = s.x, s.y
+    end
+    local gsq = getCell():getGridSquare(tx, ty, z)
     if gsq == nil then return false end
     local m1, w1 = RouteMap.mapFor(bsq, false)
     local m2, w2 = RouteMap.mapFor(gsq, false)
     if m1 == nil and m2 == nil and not w1 and not w2 then
         -- open ground at both ends: is a building in the way? (v0.1.78, above)
         st.round = nil
-        return HN.tryOnce("walk.round", Walk.planRound, body, rec, st) == true
+        return HN.tryOnce("walk.round", Walk.planRound, body, rec, st, tx, ty) == true
     end
     st.round = nil
     -- same place: a walk inside one room asks for no map
@@ -1910,7 +1955,7 @@ function Walk.planHop(body, rec, st, queue)
     -- building whose map was dropped as changed (HN_RouteMap) means a fresh plan.
     local l, side, hops, text, steps
     local p = st.route
-    if p ~= nil and p.gx == rec.goalX and p.gy == rec.goalY and p.z == z and p.i <= #p.steps
+    if p ~= nil and p.gx == tx and p.gy == ty and p.z == z and p.i <= #p.steps
             and sameMaps(p, m1, m2) then
         local s = p.steps[p.i]
         local near = s.l.a
@@ -1940,7 +1985,7 @@ function Walk.planHop(body, rec, st, queue)
         -- smashing is the last resort (plan): only when there is no chain without one
         local smash, any = false, false
         local function plan(allowSmash)
-            return RouteMap.plan(m1, m2, startRoom, goalRoom, bx, by, rec.goalX, rec.goalY, z, linkCost, st, allowSmash)
+            return RouteMap.plan(m1, m2, startRoom, goalRoom, bx, by, tx, ty, z, linkCost, st, allowSmash)
         end
         -- (v0.1.84) In order: 1 the ways they know, nothing broken. 2 standing
         -- outside: walk round the building to look, if that is less trouble than
@@ -1983,7 +2028,7 @@ function Walk.planHop(body, rec, st, queue)
             st.route = nil
             return false
         end
-        st.route = { steps = steps, i = 2, gx = rec.goalX, gy = rec.goalY, z = z, smash = smash, m1 = m1, m2 = m2, any = any }
+        st.route = { steps = steps, i = 2, gx = tx, gy = ty, z = z, smash = smash, m1 = m1, m2 = m2, any = any }
     end
     local nx, ny, fx, fy = l.ax, l.ay, l.bx, l.by
     if side == 1 then nx, ny, fx, fy = l.bx, l.by, l.ax, l.ay end
@@ -2029,6 +2074,27 @@ function Walk.planHop(body, rec, st, queue)
     return true
 end
 
+-- (v0.2.69) The plan for this floor, and what is left when there is none to make on
+-- the way to another floor: no door between her and the stairs (the same room, open
+-- ground all the way, or no way known), so the stairs are the next stop, as they
+-- always were. Standing at them, they are done with, and the walk goes on to the goal.
+function Walk.planHop(body, rec, st, queue)
+    local r = planOnFloor(body, rec, st, queue)
+    local s = st.stairs
+    if r == false and s ~= nil and not s.done and rec.goalX ~= nil and rec.viaX == nil then
+        local z = math.floor(body:getZ())
+        if s.z == z and rec.goalZ ~= z then
+            if HN.dist2(body:getX(), body:getY(), s.x + 0.5, s.y + 0.5) <= Walk.ARRIVE_D2 then
+                s.done = true
+            else
+                rec.viaX, rec.viaY, rec.viaZ = s.x, s.y, z
+                st.cross, st.farLeg = nil, nil
+            end
+        end
+    end
+    return r
+end
+
 -- Stuck: walk to the near side of another way through first. Returns true if found.
 function Walk.pickWayThrough(body, rec, st)
     st.picks = (st.picks or 0) + 1
@@ -2053,6 +2119,9 @@ function Walk.pickWayThrough(body, rec, st)
         return false
     end
     if planned then return true end
+    -- (v0.2.69) on the way to the stairs with no plan to make: the look-around below
+    -- weighs doors by the goal, which is on another floor, so it is not asked
+    if rec.goalZ ~= math.floor(body:getZ()) then return false end
     local seen = nil
     if HN.debug then seen = {} end
     local nx, ny, fx, fy, kind, obj, cost, zeds, open = Walk.findWayThrough(body, rec, st, Walk.WAY_RADIUS, seen)
