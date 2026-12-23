@@ -813,6 +813,8 @@ Stage 9 works and is tested, but it is the plain version of each thing. This pie
 - Taken as ours, his to change: 10 a deed. Not in: a deed mending what a witness holds (it does, the same way, when the zombie was after that witness); saving them from a person.
 - **A note on the checks.** While this was built one older check (a walk stuck on the way to the stairs) failed once and passed on every rerun, and the total number of checks run moved by one between runs. Something in the test rig is not the same every time. Not chased down yet.
 
+**Joe's tests at v0.2.68, Dec 23: all four pass in game.** Duel PASS (a blow after 2.2 s, gave ground, broke off when made badly hurt). Get-away: twice NOT PROVEN in the open (clear by distance, 15 tiles; one of them shut a door behind them on the way, "getting away from someone"), then PASS beside cover ("got out of your sight"). Witness PASS (left at once; kept clear; stepped in, then came at him). Amends PASS (20 to 10 to nothing; 80 not below 20; unseen not counted). G1 to G4 work in game. The one error in that log is another mod's at game start, not ours.
+
 ## Stages
 
 One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).
