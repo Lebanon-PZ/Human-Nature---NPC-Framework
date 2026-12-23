@@ -276,6 +276,43 @@ function Bump.flinch(body, rec, st, behind)
     busy[rec.id] = true
 end
 
+-- (v0.2.55, Joe after pushing and hitting one: "neither seem right for animations") A
+-- push, or a blow with weight behind it, rocks them back a step. Until v0.2.51 the
+-- game did this to the body itself, inside the part of its hit we now stop
+-- (IsoZombie.hitConsequences -> CombatManager.processHit: a stagger, or a zombie's hit
+-- reaction); since then a push only made them flinch on the spot, and the hit trace
+-- showed exactly that ("idle ... our flinch"). So we start the stagger ourselves, the
+-- way the game does: the direction away from the one who did it, the force, which side
+-- it came from, and the game's stagger flag. The body then goes into the game's stagger
+-- state, where our human stagger rules play (AnimSets staggerback/HN_HumanStagger*),
+-- and the timer code in Bump.update lets the whole move play.
+-- force: 0 to 1, how far it sends them (the game's own: a push by the pusher's
+-- strength, a weapon by its push-back number). False when they are down or still
+-- reacting to the last one (nobody is locked in place).
+-- Call rate: once per push or heavy blow that lands.
+Bump.STAGGER_MS = 2000 -- the human stagger move is just under 2 s
+function Bump.stagger(body, rec, st, ox, oy, force, why)
+    if st.down ~= nil then return false end
+    if st.shoulder ~= nil and HN.now() < st.shoulder then return false end
+    local dx, dy = body:getX() - ox, body:getY() - oy
+    local d = math.sqrt(dx * dx + dy * dy)
+    if d < 0.01 then dx, dy, d = 1, 0, 1 end
+    local behind = Bump.behind(body, ox, oy)
+    st.shoulder = HN.now() + Bump.STAGGER_MS
+    st.gameBump, st.staggerSet = nil, nil
+    setOnly(body, nil)
+    busy[rec.id] = true
+    HN.tryOnce("bump.stagger", function()
+        body:getHitDir():set(dx / d, dy / d)
+        body:setHitForce(force or 0.5)
+        body:setPlayerAttackPosition(behind and "BEHIND" or "FRONT")
+        body:setHitReaction("")
+        body:setStaggerBack(true)
+    end)
+    HN.log(name(rec) .. " " .. tostring(why))
+    return true
+end
+
 -- (v0.1.126) Is (ox, oy) behind them (by facing)?
 function Bump.behind(body, ox, oy)
     local x, y = body:getX(), body:getY()

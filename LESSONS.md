@@ -5226,3 +5226,39 @@ end
 **Also new: asking the game what it is doing.** You reported zombie moves on a push, and reading the game's code did not find them. So for 2.5 seconds after your hit, the console now prints a line each time their body changes state. The next push will name the culprit.
 
 **Try it.** Hit a survivor, press "Show them", and read the line that starts "Holds it against you". Then do it with a zombie next to them.
+
+## 199. Let the log find it (v0.2.55)
+
+**What we built.** A push sends a survivor back a step again, and a heavy weapon can rock them back.
+
+**How it was found.** Two guesses in a row had been wrong. So last time we added a "hit trace": a few lines in the console saying what the body does after each hit. Your next push printed:
+
+```
+HIT TRACE Nellie Rosado: a push of yours. Before: idle / ZombieIdleState
+HIT TRACE Nellie Rosado +191 ms: idle / ZombieIdleState; our flinch
+```
+
+No zombie state anywhere. She only flinched on the spot. That turned the question round: not "what wrong thing is playing?" but "what right thing is missing?". The answer: the stagger used to come from the game, from inside the very part of the hit we switched off two versions ago.
+
+**The fix: do the game's steps ourselves.**
+
+```lua
+body:getHitDir():set(dx / d, dy / d)   -- which way: away from you
+body:setHitForce(force)                -- how far
+body:setPlayerAttackPosition(behind and "BEHIND" or "FRONT")
+body:setStaggerBack(true)              -- go
+```
+
+`dx / d, dy / d` is a direction of length 1: the gap between you and them, divided by its own length. That is how you say "that way" without saying "how far".
+
+**Using the game's own numbers.** Every weapon already has a push-back number. We use it twice: as the chance of rocking them back, and as how far. A knife (0.01) never does; a bat (0.5) half the time; a sledgehammer (1) always.
+
+```lua
+if back and push > 0 and ZombRand(100) < push * 100 then
+```
+
+`ZombRand(100)` gives 0 to 99. It is below 50 half the time: that is a 50 in 100 chance.
+
+**The lesson.** When you take over something from the game, list everything it was doing for you, not only the parts you disliked.
+
+**Try it.** Push a survivor, then search console.txt for "HIT TRACE". You should now see "staggerback" in the lines.

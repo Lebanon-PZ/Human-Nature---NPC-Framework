@@ -836,13 +836,13 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
     -- (CombatManager.getHitDamage -> processHit -> setHitReaction("HeadLeft", ...), or a
     -- stagger when it finds no reaction), and that sends the body into the zombie's own
     -- hit states. Stopping the hit does not take it off. So a weapon's blow has it taken
-    -- off here, and the reaction further down is ours alone. A shove keeps the game's
-    -- stagger: our human stagger rule plays in that state (until shoves get their own
-    -- stage, H6).
+    -- off here, and the reaction further down is ours alone. (v0.2.55: for a melee hit
+    -- the game does this later, inside the part we stop, so there is nothing to take
+    -- off; it stays for firearms. A push gets its stagger from us: Bump.stagger.)
     local shoved = false
     pcall(function() shoved = instanceof(wielder, "IsoPlayer") and wielder:isDoShove() == true end)
     local took = nil -- what the game had put on them, for the console
-    if not shoved then
+    do
         HN.tryOnce("rt.clearHit", function()
             local r = target:getHitReaction()
             if r ~= nil and r ~= "" then took = tostring(r) elseif target:isStaggerBack() then took = "a stagger" end
@@ -871,7 +871,11 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
             HN.tryOnce("rt.struckBy", RT.struckBy, id, rec, target, wielder, w, sd, Health.PARTS[i].name, false, Store.get(id) == nil)
             return
         end
-        HN.tryOnce("bump.hit", Bump.hit, target, rec, st, wielder:getX(), wielder:getY(), who, false)
+        -- (v0.2.55) a push sends them back a step, by your own shoving strength (the
+        -- game's number for it, 1 at most)
+        local force = 1
+        pcall(function() force = math.min(1, wielder:getShovingMod()) end)
+        HN.tryOnce("bump.pushed", Bump.stagger, target, rec, st, wielder:getX(), wielder:getY(), force, "is pushed back by " .. who)
         return
     end
     if weapon:getType() == "BareHands" then return end
@@ -906,7 +910,20 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
             if Bump.behind(target, wielder:getX(), wielder:getY()) then how = "knockfront" end
             HN.tryOnce("bump.struckFall", Bump.fall, target, rec, st, how, "is knocked down by a blow from " .. who, "being knocked down by " .. who)
         else
-            HN.tryOnce("bump.hit", Bump.hit, target, rec, st, wielder:getX(), wielder:getY(), who, false)
+            -- (v0.2.55) a blow with weight behind it rocks them back a step; a light
+            -- one makes them flinch. The game's own numbers for the weapon: whether it
+            -- knocks back at all, and its push-back (a knife 0.01, a bat or hammer 0.5,
+            -- a sledgehammer 1), used as the chance and as how far.
+            local back, push = false, 0
+            pcall(function()
+                back = weapon:isKnockBackOnNoDeath() == true
+                push = weapon:getPushBackMod()
+            end)
+            local rocked = false
+            if back and push > 0 and ZombRand(100) < push * 100 then
+                rocked = HN.tryOnce("bump.rocked", Bump.stagger, target, rec, st, wielder:getX(), wielder:getY(), math.min(1, push), "is rocked back by a blow from " .. who) == true
+            end
+            if not rocked then HN.tryOnce("bump.hit", Bump.hit, target, rec, st, wielder:getX(), wielder:getY(), who, false) end
         end
     end
     -- (v0.2.54) they, and whoever saw it, remember

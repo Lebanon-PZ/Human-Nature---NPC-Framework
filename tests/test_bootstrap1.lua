@@ -484,6 +484,9 @@ local function makeZombie(x, y, z)
         setVariable = function(_, n, v) s.vars[n] = v end,
         getVariableBoolean = function(_, n) return s.vars[n] == true end,
         setAvoidDamage = function(_, v) s.avoid = v end, -- (v0.2.51)
+        -- (v0.2.55) what a stagger of ours sets
+        getHitDir = function() return H.java("Vector2", { set = function(_, x, y) s.hitDir = { x, y } end }) end,
+        setHitForce = function(_, v) s.hitForce = v end,
         getCurrentActionContextStateName = function() return s.action or "idle" end, -- (v0.2.54: the hit trace)
         isBecomeCrawler = function() return s.becomeCrawler == true end,
     })
@@ -567,6 +570,8 @@ function instanceItem(name)
     if d.class == "HandWeapon" then
         methods.isRanged = function() return d.ranged == true end
         methods.isAimedFirearm = function() return d.ranged == true end
+        methods.isKnockBackOnNoDeath = function() return d.knockBack ~= false end -- (v0.2.55)
+        methods.getPushBackMod = function() return d.push or 0.5 end
         methods.getMinDamage = function() return d.minD or 0 end
         methods.getMaxDamage = function() return d.maxD or 0 end
         methods.getMaxRange = function() return d.range or 1 end
@@ -680,6 +685,7 @@ local function placePlayer(x, y, z)
         isGodMod = function() return playerGod == true end,
         -- (v0.2.51) your own swing, as far as the Struck test asks
         setCriticalHit = function(_, v) playerCrit = v end, isCriticalHit = function() return playerCrit == true end,
+        getShovingMod = function() return playerShoveMod or 1 end, -- (v0.2.55)
         getPrimaryHandItem = function() return playerHand end,
         setHitFromBehind = function(_, v) playerHit.behind = v end,
         getHitReaction = function() return playerHit.reaction or "" end,
@@ -13556,7 +13562,8 @@ local function section63()
     HN.RT.walkState(rec.id).shoulder = nil
     fire("OnWeaponHitCharacter", player, body, hammer, 0)
     playerShove = nil
-    H.expect(HN.Health.describe(rec) == before and (sb.vars.HNHit == true or sb.vars.HNHitBehind == true), "a shove: a flinch, no wound")
+    H.expect(HN.Health.describe(rec) == before and sb.stagger == true, "a shove: pushed back a step (v0.2.55: our own stagger), no wound")
+    sb.stagger = false
     fire("OnWeaponHitCharacter", player, body, weapon("BareHands", {}, 0.1, 0.1), 0)
     H.expect(HN.Health.describe(rec) == before, "bare hands: no wound (yet)")
     local z = makeZombie(10125, 10120, 0)
@@ -13694,8 +13701,7 @@ local function section64()
         playerShove = nil
     end
     shove()
-    H.expect(stt.shoulder ~= nil and flinching(), "shoved while standing: a flinch of ours, until the game reacts")
-    sb.stagger = true -- (the game's shove)
+    H.expect(stt.shoulder ~= nil and sb.stagger == true and not flinching(), "shoved while standing: a stagger, started by us (v0.2.55), in the game's stagger state")
     ticks(1)
     H.expect(not flinching() and sb.stateTimer == nil, "the game staggers them: ours is dropped; its time is left alone until the stagger state is in (entering it sets its own)")
     sb.state = "StaggerBackState"
@@ -13705,7 +13711,7 @@ local function section64()
     ticks(3)
     H.expect(sb.stateTimer == 3, "set once, then the game counts it down")
     sb.stagger, sb.state = false, nil
-    seconds(Bp.HIT_MS / 1000 + 0.2)
+    seconds(Bp.STAGGER_MS / 1000 + 0.2)
     H.expect(stt.shoulder == nil and stt.staggerSet == nil and not flinching(), "over: nothing left")
     sb.attackPos = "BEHIND"
     shove()
@@ -13714,7 +13720,7 @@ local function section64()
     ticks(2)
     H.expect(sb.stateTimer == Bp.STAGGER_BEHIND_UNITS, "shoved from behind: the forward stagger's own length")
     sb.stagger, sb.state, sb.attackPos = false, nil, nil
-    seconds(Bp.HIT_MS / 1000 + 0.2)
+    seconds(Bp.STAGGER_MS / 1000 + 0.2)
     -- a weapon blow: the game's own hit reaction plays (a person's, by our rule), so ours is dropped too
     Bp.flinch(body, rec, stt, false)
     sb.hitReaction = "HitReaction"
@@ -21137,12 +21143,36 @@ local function section91()
     sb.hitReaction, sb.stagger = "HeadLeft", true
     body:Hit(bat, you, 1, false, 1)
     H.expect(sb.hitReaction == "" and sb.stagger == false, "a weapon's blow: the zombie reaction and stagger the game put on the body are taken off")
-    sb.hitReaction, sb.stagger = "", true
+    -- (v0.2.55) a push: sent back a step by us, away from you, by your shoving strength
+    sb.hitReaction, sb.stagger = "", false
+    stt.shoulder = nil
+    sb.vars.HNHit, sb.vars.HNHitBehind = nil, nil
+    playerShove, playerShoveMod = true, 0.8
+    H.clear()
+    body:Hit(bat, you, 0, false, 1)
+    playerShove, playerShoveMod = nil, nil
+    H.expect(sb.stagger == true and sb.avoid == false and sb.hitForce == 0.8 and sb.attackPos == "FRONT" and math.abs(sb.hitDir[1]) < 0.001 and math.abs(sb.hitDir[2] + 1) < 0.001
+        and sb.vars.HNHit ~= true and stt.shoulder ~= nil and H.logged(who .. " is pushed back by you"),
+        "a push: the game's own stagger, started by us: away from you, by your shoving strength, from the front; no flinch on top")
+    sb.stagger = false
     playerShove = true
     body:Hit(bat, you, 0, false, 1)
     playerShove = nil
-    H.expect(sb.stagger == true and sb.avoid == false, "a shove: the game's stagger is kept (our human stagger plays in it)")
+    H.expect(sb.stagger == false, "pushed again while still staggering: no second stagger (nobody is locked in place)")
+    -- a blow with weight behind it rocks them back; a light one makes them flinch
+    stt.shoulder = nil
+    ZombRand = function(n) if n == 100 then return 49 end return n - 1 end
+    H.clear()
+    body:Hit(bat, you, 1, false, 1)
+    H.expect(sb.stagger == true and sb.hitForce == 0.5 and sb.vars.HNHit ~= true and H.logged(who .. " is rocked back by a blow from you"),
+        "a bat (push-back 0.5), the roll under it: rocked back a step, by that much")
     sb.stagger = false
+    stt.shoulder = nil
+    ZombRand = function(n) if n == 100 then return 50 end return n - 1 end
+    body:Hit(bat, you, 1, false, 1)
+    H.expect(sb.stagger == false and sb.vars.HNHit == true, "the roll over it: a flinch")
+    ZombRand = function(n) return n - 1 end
+    sb.vars.HNHit = nil
     stt.shoulder = HN.now() + 1200
     -- a second blow inside the flinch: hurt again, no second flinch
     local was, sh = Hl.partHealth(rec, 17), stt.shoulder

@@ -1,4 +1,4 @@
-# Human Nature (v0.2.54)
+# Human Nature (v0.2.55)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -117,7 +117,9 @@ v0.2.53: a survivor's flinch goes with what they hold (two-handed or heavy weapo
 
 They remember who hurt them (v0.2.54): a survivor you hit holds it against you, by how bad it was; anyone who sees you do it holds a share; with a zombie right there it is let go as an accident (once). It fades over about two weeks, slower the worse it was, and a really bad one never fully goes. "Show them" lists it. Nothing acts on it yet. Test: "Grudge test" on the People page. For about 2.5 s after you hit or push a survivor the console also gets "HIT TRACE" lines saying what their body is doing.
 
-Loaded line: `[HumanNature] loaded v0.2.54`.
+v0.2.55: a push sends a survivor back a step again (it had become a flinch on the spot), and a weapon with weight behind it can rock them back too: by the weapon's own push-back number (a knife never, a bat or hammer half the time, a sledgehammer always). A light blow is a flinch, your critical hit a knock-down.
+
+Loaded line: `[HumanNature] loaded v0.2.55`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 
