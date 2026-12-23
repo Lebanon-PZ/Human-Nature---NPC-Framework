@@ -776,11 +776,11 @@ Stage 9 works and is tested, but it is the plain version of each thing. This pie
 
 **Suggested order.** G1, G2, G3, then G7 by hand whenever you like, G4, G5 when the clips exist, G6 with multiplayer. Then stage 10, guns.
 
-**Joe's calls for this piece (open, Dec 23).**
-1. What does someone do who sees you strike a person? Planned answer: by their nature, as above (most keep clear, the timid leave, a steady kind armed one steps in with a warning).
-2. Can a grudge be mended before Interaction is built? Planned answer: by deeds only, for now.
-3. Custom clips: now, after guns, or not at all?
-4. The order above, or another.
+**Joe's calls for this piece (settled Dec 23).**
+1. **Witnesses act by their nature:** most keep clear of you, the timid leave at once, a steady kind armed one steps in with a warning and fights if you strike again.
+2. **A grudge can be mended by deeds, for now:** killing a zombie that is after them, treating their wound; only deeds they could see. Talking and gifts come with Interaction.
+3. **Custom clips after guns.** G5 waits until then.
+4. **The plan's order:** G1 the fight, G2 getting away, G3 witnesses.
 
 ## Stages
 
