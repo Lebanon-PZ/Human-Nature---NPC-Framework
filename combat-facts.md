@@ -64,6 +64,9 @@ With n = attackers round the target, at least 1:
 ### A5. Zombie strength and toughness
 - Strength setting moves only the drag-down threshold and the +-7 on beating a bite off. No bite-damage multiplier was found.
 - Toughness is health (`IsoZombie.resetForReuse`): setting 1: 3.5; 2: 1.8; 3: 0.5; each plus 0 to 0.3; 4: 0.5 to 3.5 plus 0 to 0.3. It also moves a player's critical chance: -6 at setting 1, +6 at 3.
+- Speed (`IsoZombie.doZombieSpeedInternal`, read 2026-12-22): the Speed setting is 1 sprinters, 2 fast shamblers, 3 shamblers, 4 random (`SprinterPercentage` in 100 are sprinters, the rest fast shamblers or shamblers evenly). In a shamblers world everything is a shambler. Otherwise two in three are "fake shamblers" (animation speed 0.55, walk `ZombieWalk1`) that still get the setting's walk type; the third is a fast shambler or a sprinter (animation speed 0.85). `speedType` 1 = sprinter, 2 = fast shambler, 3 = shambler. Walk types: `slow1` to `slow3` for shamblers, `sprint1` to `sprint5` for sprinters (the animation variable `zombiewalktype`). How far a zombie gets in a second is in the animation, not in the code: it has to be measured.
+- Public and callable from Lua: `doSprinter()`, `doShambler()`, `doFastShambler()`, `doZombieSpeed(int)`, `setWalkType(String)`, `setSpeedTypeFromWalkType()`, `getSpeedType()`. `doSprinter()` and `doShambler()` do not ask the world's setting.
+- How it is dressed: `getOutfitName()` (the outfit's name, or null; two field reads). `getPersistentOutfitID()` packs the outfit's index (bits 16 to 30), a female bit (31), a "hat fell off" bit (15) and a seed; male and female lists have separate indexes, so the name is the better key.
 - Zombie clothing armour (`CombatManager.calculateTotalDefense`): (scratch defence x 0.5 + bite defence) x `ZombiesArmorFactor`, capped by `ZombiesMaxDefense`; damage x (1 - defence/100).
 
 ### A6. A vanilla zombie attacking something that is not a player

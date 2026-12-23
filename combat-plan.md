@@ -437,7 +437,7 @@ The Gap test now says how they went ("walked in 9 looks, ran in 6, sprinted in 0
 
 The number was built (v0.2.14) on the "planned" answers to 2 and 5, since nothing a survivor does reads it yet; all six stay yours to change, and changing any is a number or a line, not a rebuild.
 
-### 12. Stronger zombies: runners, tough ones, other mods' zombies (Joe, Dec 21; planned, nothing built)
+### 12. Stronger zombies: runners, tough ones, other mods' zombies (Joe, Dec 21; calls settled Dec 22; Z1 built v0.2.35)
 
 Joe: "somewhere in the combat phase, we need to add something to have the npc's better handle stronger zombies, either sprinters, tough sprinters, or modded zombies".
 
@@ -463,25 +463,42 @@ Joe: "somewhere in the combat phase, we need to add something to have the npc's 
 
 **What they know of the world** is each person's own. The first runner they see teaches them that some of them run, and they are careful from then on. Telling each other belongs to Interaction, later.
 
-**To read in the game before any of it is built** (not read yet): a runner's real speed against a person walking, running and sprinting; how the world's Speed, Strength and Toughness settings land on one zombie and what can be read off it; how strength changes doors, windows and fences; what the zombie mods Joe plays with actually change.
+**Read in the game, Dec 22** (`combat-facts.md` A5): how the Speed and Toughness settings land on one zombie, and how to make one a runner or a shambler for a test. **Still not read:** a runner's real pace in tiles a second (the game moves a zombie by its animation, so no number is in the code: the Size-up test prints it), how strength changes doors, windows and fences, and what any zombie mod changes (Joe: the game's own settings first).
 
 **Stages for this piece.** It leans on the stomp (stage 2, built in v0.2.17) and on pressure making the choice (P3), so it comes after both.
 
 | # | Stage | You will see | One-press test |
 | --- | --- | --- | --- |
-| Z1 | **Sizing them up** | Nothing in play. "Show them" and the console say what a survivor makes of each zombie near them, and why | "Size-up test": a shambler, a runner and a tough one are made in front of a survivor and each takes a blow; PASS when the three come out different, and for the right reasons |
+| Z1 | **Sizing them up** (built, v0.2.35) | Nothing in play. "Show them" and the console say what a survivor makes of each zombie near them, and why | "Size-up test": a shambler, a runner and a tough one are made in front of a survivor and each takes a blow; PASS when the three come out different, and for the right reasons |
 | Z2 | **It counts in pressure** | The same crowd breaks them sooner when runners are in it | The Pressure test's sums, with a runner and a tough one added |
 | Z3 | **A fast one** | They do not walk away from a runner in the open: a door, a fence, or their back to a wall and a shove first | "Runner test": one runner; PASS when it never bit them from behind |
 | Z4 | **A tough one** | They floor it and hit it there; they give it up after so many blows | "Tough test": one zombie with several times the health; PASS when they left it and were not bitten, or killed it on the floor |
 | Z5 | **Remembered by its look** | The second one dressed like the first is treated as dangerous at once | "Kind test": two zombies in the same odd clothes, one after the other |
 
-**Joe's calls for this piece (not settled).**
+**Joe's calls for this piece (settled Dec 22, all as planned).**
 
-1. **Only what they have seen, or may they read it off the game** (the game does know which zombie is a sprinter)? Planned: only what they have seen, with pace measured; it is the sight rule, and it is what covers other mods.
-2. **Do people who have lived for months already know this world's zombies?** Planned: yes, a survivor made with months behind them starts out knowing what is common here; a fresh one learns.
-3. **Remembering a kind by how it is dressed:** wanted? Planned: yes.
-4. **Where it goes in the order.** Planned: after the stomp and after pressure makes the choice, before people against people.
-5. **Which zombie mods should it be tried against first?**
+1. **Only what they have seen**, with pace measured. Nothing is read off the game about a single zombie.
+2. **People who have lived for months know this world's zombies:** yes. A survivor made with months behind them starts out knowing what is common here; a new one learns.
+3. **A kind is remembered by how it is dressed:** yes.
+4. **Where it goes:** now, before people against people (Joe: "Stronger zombies").
+5. **Tried against the game's own settings first** (sprinters, tough ones); zombie mods after that works.
+
+**v0.2.35, Dec 22: stage Z1, sizing them up** (`HN_SizeUp.lua`; hooks in `HN_Chase`, `HN_Flee`, `HN_Fight`). Nothing in play reads the number yet.
+
+| What | How it is built |
+| --- | --- |
+| Pace, seen | The chase list keeps the best pace seen of each chasing zombie: the ground between two pointings 1 to 5 s apart while it was walking at both, in tiles a second (`Chase.pace`). Standing still is not a pace. Anyone looking at it sees that |
+| Pace, felt | Leaving and followed, the gap did not open in 3 s though they covered 2 tiles or more: the nearest one is at least as fast as the pace they were going (walk 1, run 2, sprint 3) |
+| The level | `SizeUp.fastOf`: 0 at 0.5 tiles a second (a shamble), 1 at 1.1 (a person's walk, measured), 2 at 2.2 (run) and 3 at 3.3 (sprint), both first numbers; a straight line between and on past the top |
+| Tough | The health their own blows took off it, over 1.95 (what the game's Normal zombie has). Counted once it has taken more than that and is still up, and when it dies |
+| The number | (1 + 0.25 x level) x (1 + 0.5 x (takes - 1)): a runner 1.5, one that takes twice the killing 1.5, both 2.25, a frail one less than 1 |
+| A kind | The outfit's name. Per person: for each kind and for zombies in general, how many were met and the sum of what they showed (four numbers each). One never met before starts from its kind's average, leaning on the general one as if that were one more meeting |
+| Old hands | Made when the world was a month old or more (or "months since the apocalypse" set): their general picture starts from the world's Speed, Sprinter share and Toughness, as from 10 meetings. New people: slow and ordinary, as from 3 |
+| Strong | Not built: in the game's own fights strength only moves the odds of beating a bite off and the drag-down count. It comes with doors |
+
+"Size-up test" (Fighting page): a shambler, a runner and one with three times the health are made 12 tiles off and set after the nearest survivor, who for the test knows nothing of zombies. It watches until both paces are measured, then hits the shambler and the tough one with the game's own hit, a blow a second, telling the survivor as the fight would. PASS when the runner is held half a level or more faster, the shambler went down like an ordinary one and the tough one counts for more. The answer prints every pace: **those numbers set the walk, run and sprint lines above.** Test zombies are taken away before they reach anyone, and what was learned from them is taken back. "Show them" lists what a survivor makes of zombies and the kinds they would know again.
+
+Not in this build: the number counting in pressure (Z2, next), and anything they do differently (Z3 to Z5, each after Joe's test of the one before; Z3 needs the paces the Size-up test prints).
 
 ## Stages
 
@@ -612,7 +629,7 @@ v0.2.30 (2026-12-21): a gap is 8 tiles now (`Pressure.GAP_TO`; held until one is
 | Which band they are in (built v0.2.14; nothing acts on it yet) | looked at when pressure is worked out (once a second), and at the moment a thing happens | lines with a gap between up and down, and a band is kept at least 1.5 s |
 | A step back (built v0.2.20) | nothing of its own: decided inside the 4-a-second fight pass. Two compares for anyone not standing their ground. Standing: 2 or 3 variable calls only when the stance changes. At most one look behind per blow (the rest after a swing is about half a second): up to 3 ways x 2 squares, a few game calls a square, plus 8 square reads for the dead-end check on the way that is taken. While backing up, one call each pass to face the zombie | a zombie covers its reach in under half a second; and the game turns a walking body for a few frames when it is given a new route, so they are faced at it again each pass |
 | Walking backwards itself (built v0.2.20; the switches built v0.2.15 and v0.2.16) | no Lua while they walk: the game's path walker, one animation rule, and two engine calls when it is switched on or off | |
-| Sizing up a zombie (piece 12, planned) | pace: inside the once-a-second look for zombies near, two subtractions for each zombie already in the list. What the fight teaches: at the moment of a blow or a hit. Its look: one table read when a zombie first becomes known | nothing new on a timer |
+| Sizing up a zombie (piece 12, Z1 built v0.2.35) | pace: one square root per chasing zombie at each pointing (every 2 s). What the fight teaches: at the moment a blow of theirs lands. What leaving teaches: at most every 3 s while followed. Its look: one game call (a field read) when a zombie is first sized up, and per unknown zombie for someone who has met a kind worth remembering. Forgetting: one compare a second, a sweep every 10 s | nothing new on a timer; nobody asks for the number in play until Z2 |
 | Getting away at the right pace (built v0.2.31) | nothing of its own: inside the look for zombies they already take once a second, only while leaving. One table read per zombie they know of (one game call for those not chasing anyone), until one is after them; one square root; every 3 s one compare on whether the gap opened | a choice, not a motion; a pace kept for seconds does not need asking more often |
 | A door shut between (built v0.2.33) | two table reads inside the pressure sum, once a second, only for someone with pressure or a zombie seen in the last 20 s | |
 | Getting their breath back (built v0.2.32) | nothing of its own: a few compares inside the choice they already make once a second, only armed with a zombie after them | a rest lasts seconds to minutes |

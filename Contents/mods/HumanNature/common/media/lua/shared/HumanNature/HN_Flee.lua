@@ -838,6 +838,10 @@ end
 -- (v0.2.31) Flee.afterHook (set by HN_Fight): fn(zombie, body, id) -> true when that
 -- zombie is after this survivor. nil: only the watch in Flee.update tells them.
 Flee.afterHook = nil
+-- (v0.2.35) Flee.slowHook (set by HN_SizeUp): fn(rec, st, zombie, level, moved, now), told
+-- when the gap to the nearest one did not open at the pace they were going (level 1 a
+-- walk, 2 a run, 3 a sprint) over the tiles they covered meanwhile. nil: nobody is told.
+Flee.slowHook = nil
 
 -- They have just seen one coming. Said once per chase.
 local function seenComing(rec, st, now)
@@ -1729,16 +1733,21 @@ function Flee.update(body, rec, st, now)
     if chased and best ~= nil and rec.goalX ~= nil then
         local d = math.sqrt(best)
         if st.gainAt == nil then
-            st.gainAt, st.gainD = now, d
+            st.gainAt, st.gainD, st.gainX, st.gainY = now, d, x, y
         elseif now - st.gainAt >= Flee.GAIN_MS then
             local cur = st.fleePace or 0
+            -- (v0.2.35) that is how fast this one is, at least: they remember it of it
+            if d - st.gainD < Flee.GAIN and Flee.slowHook ~= nil and bestI ~= nil and st.gainX ~= nil then
+                HN.tryOnce("flee.slow", Flee.slowHook, rec, st, zo[bestI], cur + 1,
+                    math.sqrt(HN.dist2(x, y, st.gainX, st.gainY)), now)
+            end
             if d - st.gainD < Flee.GAIN and cur < 2 and (st.paceMin or 0) <= cur then
                 st.paceMin = cur + 1
                 local how = "at a walk and breaks into a run"
                 if cur == 1 then how = "at a run and sprints" end
                 HN.log(Store.fullName(rec) .. " is not getting away from them " .. how)
             end
-            st.gainAt, st.gainD = now, d
+            st.gainAt, st.gainD, st.gainX, st.gainY = now, d, x, y
         end
     elseif not chased then
         st.gainAt, st.gainD = nil, nil

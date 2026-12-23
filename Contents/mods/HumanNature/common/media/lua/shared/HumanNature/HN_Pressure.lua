@@ -131,6 +131,7 @@ local Flee = require "HumanNature/HN_Flee"
 local Fight = require "HumanNature/HN_Fight"
 local Traits = require "HumanNature/HN_Traits"
 local Breath = require "HumanNature/HN_Breath"
+local SizeUp = require "HumanNature/HN_SizeUp" -- (v0.2.35: what they make of one zombie)
 
 local Pressure = {}
 HN.Pressure = Pressure
@@ -726,6 +727,8 @@ end
 
 -- Once a game second per survivor with a body (see the header).
 function Pressure.update(body, rec, st, now)
+    -- (v0.2.35) zombies they sized up and that are gone: one compare for nearly everybody
+    if st.sz ~= nil then HN.tryOnce("sizeup.sweep", SizeUp.sweep, st, now) end
     local p = st.pr or 0
     if p <= 0 and (st.prBand or 0) == 0 then
         if st.prPeak ~= nil then settle(rec, st) end -- (v0.2.27) the fight is over

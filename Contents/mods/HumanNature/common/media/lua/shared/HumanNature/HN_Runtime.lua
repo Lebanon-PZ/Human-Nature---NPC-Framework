@@ -111,6 +111,7 @@ local Fight = require "HumanNature/HN_Fight" -- (v0.2.0: the shove, and the game
 local Carry = require "HumanNature/HN_Carry" -- (v0.2.4: pockets and bags)
 local Treat = require "HumanNature/HN_Treat" -- (v0.2.9: bandaging their own wounds)
 local Pressure = require "HumanNature/HN_Pressure" -- (v0.2.14: how badly a fight is going for them)
+local SizeUp = require "HumanNature/HN_SizeUp" -- (v0.2.35: what they make of one zombie)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
 -- since v0.1.70, breath. Both plain math on the pace that check already found.
@@ -1506,7 +1507,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil
 end
 
 local function hideEnd(h, text)
@@ -4554,6 +4555,11 @@ function RT.skillsList(player)
     local about = Traits.describe(rec)
     local needs = HN.tryOnce("needs.describe", Needs.describe, rec)
     if needs ~= nil then about[#about + 1] = needs end
+    -- (v0.2.35) what they make of zombies, and the kinds they would know again
+    local sized = HN.tryOnce("sizeup.describe", SizeUp.describe, rec)
+    if sized ~= nil then
+        for i = 1, #sized do about[#about + 1] = sized[i] end
+    end
     HN.log(Store.fullName(rec) .. ":")
     for i = 1, #about do HN.log("  " .. about[i]) end
     HN.log("skills of " .. Store.fullName(rec) .. " (" .. #rows .. "):")
@@ -4917,6 +4923,222 @@ function RT.companyTest(player)
     else
         RT.say(player, "COMPANY TEST FAIL: beside you " .. name .. "'s pressure builds no slower" .. detail)
     end
+end
+
+-- Size-up test (v0.2.35, combat-plan.md piece 12, stage Z1; one press). Three zombies are
+-- made RT.SIZE_DIST tiles from the survivor nearest you and set after them: a shambler, a
+-- runner, and a shambler with RT.SIZE_TOUGH times an ordinary one's health. Nothing is
+-- held. First the test only watches, until the chase list has measured the pace of the
+-- shambler and the runner. Then it deals the shambler and the tough one a blow a second
+-- with the game's own hit, and tells the survivor of each as the fight would
+-- (Fight.onBlow), until the tough one has taken RT.SIZE_NEED times what puts most down.
+-- Any test zombie that comes within RT.SIZE_NEAR tiles of them is taken away.
+--  * PASS: they hold the runner faster than the shambler by half a level or more, the
+--    shambler went down like an ordinary one, and the tough one counts for more than it.
+--  * FAIL: one of those is not so. Every pace and number is in the answer.
+--  * NOT RUN: no survivor, busy, Invisible off, no free ground, or the pace of one of
+--    them could not be measured (it never walked two pointings in a row).
+-- What they learn from the test zombies is taken back afterwards.
+-- Call rate: on command only; one look every 1/4 s for at most RT.SIZE_S s.
+RT.SIZE_S = 40
+RT.SIZE_DIST = 12
+RT.SIZE_WATCH_S = 14
+RT.SIZE_TOUGH = 3
+RT.SIZE_NEED = 1.5
+RT.SIZE_BLOW = 15         -- the damage asked of the game's hit: about 1 health a blow (HN_Fight's sum)
+RT.SIZE_BLOWS = 14
+RT.SIZE_NEAR = 2.5
+RT.SIZE_NAMES = { "the shambler", "the runner", "the tough one" }
+
+local function sizeEnd(c, text)
+    local n = removeZombies(c.made)
+    more.size = nil
+    HN.tryOnce("rt.sizeBack", function()
+        local rec, st = Store.get(c.id), RT.walkState(c.id)
+        if rec ~= nil then rec.zk, rec.zw, rec.zkHot = c.keep.zk, c.keep.zw, c.keep.hot end
+        if st ~= nil then
+            for i = 1, 3 do SizeUp.forget(st, c.zs[i]) end
+        end
+    end)
+    RT.say(c.player, text)
+    HN.log("SIZE-UP TEST: removed " .. n .. " test zombie(s); what " .. c.name .. " learned from them is taken back")
+end
+
+local function sizeNum(v) return tostring(HN.round((v or 0) * 100) / 100) end
+
+local function sizeStep()
+    local c = more.size
+    if c == nil then return end
+    local body, rec = RT.bodies[c.id], Store.get(c.id)
+    if body == nil or rec == nil then
+        sizeEnd(c, "SIZE-UP TEST NOT RUN: " .. c.name .. " went away (if they died, the console says so)")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local now = HN.now()
+    local t = (now - c.start) / 1000
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local blow = c.blowing and now >= c.blowAt
+    if blow then c.blowAt, c.blows = now + 1000, c.blows + 1 end
+    for i = 1, 3 do
+        local z = c.zs[i]
+        if not c.out[i] then
+            if z:isDead() or z:getCurrentSquare() == nil then
+                c.out[i] = true
+            else
+                HN.tryOnce("rt.sizeLook", function()
+                    Chase.seat(z, rec, now, bx, by, bz)
+                    local w, f, tk = SizeUp.of(rec, st, z, now)
+                    c.w[i], c.f[i], c.t[i] = w, f, tk
+                    c.p[i] = Chase.pace(z) or c.p[i]
+                    if blow and i ~= 2 then
+                        local before = z:getHealth()
+                        z:Hit(Fight.hands(), body, RT.SIZE_BLOW, false, 1)
+                        local dead = z:isDead() == true
+                        local lost = before - z:getHealth()
+                        if dead then lost = before end
+                        local took = Fight.onBlow ~= nil and Fight.onBlow(rec, st, z, lost, dead, now) or nil
+                        c.took[i] = took or c.took[i]
+                        c.hits[i] = (c.hits[i] or 0) + 1
+                        if dead then
+                            c.out[i], c.died[i] = true, true
+                        else
+                            w, f, tk = SizeUp.of(rec, st, z, now)
+                            c.w[i], c.t[i] = w, tk
+                        end
+                    end
+                    -- never left to reach them: the answer does not need it
+                    if not c.out[i] and HN.dist2(bx, by, z:getX(), z:getY()) <= RT.SIZE_NEAR * RT.SIZE_NEAR
+                            and (i ~= 2 or c.p[2] ~= nil) then
+                        z:removeFromWorld()
+                        z:removeFromSquare()
+                        c.out[i] = true
+                    end
+                end)
+            end
+        end
+    end
+    if not c.blowing and ((c.p[1] ~= nil and c.p[2] ~= nil) or t >= RT.SIZE_WATCH_S or c.out[1] or c.out[2]) then
+        if c.p[1] == nil or c.p[2] == nil then
+            sizeEnd(c, "SIZE-UP TEST NOT RUN: the pace of " .. (c.p[2] == nil and "the runner" or "the shambler") ..
+                " could not be measured in " .. RT.SIZE_WATCH_S .. " s (it never walked two pointings in a row). Try on open ground")
+            return
+        end
+        c.blowing, c.blowAt = true, now
+        HN.log("SIZE-UP TEST: seen moving, the shambler at " .. sizeNum(c.p[1]) .. " and the runner at " .. sizeNum(c.p[2]) ..
+            " tiles a second; now the shambler and the tough one are hit")
+    end
+    local done = c.blowing and ((c.took[3] or 0) >= RT.SIZE_NEED or c.out[3] or c.blows >= RT.SIZE_BLOWS)
+    if not done and t < RT.SIZE_S then
+        RT.after(0.25, sizeStep)
+        return
+    end
+    local detail = " (seen moving: the shambler " .. sizeNum(c.p[1]) .. ", the runner " .. sizeNum(c.p[2]) .. ", the tough one " ..
+        (c.p[3] ~= nil and sizeNum(c.p[3]) or "not measured") .. " tiles a second; fast levels " .. sizeNum(c.f[1]) .. ", " .. sizeNum(c.f[2]) ..
+        ", " .. sizeNum(c.f[3]) .. "; the shambler took x" .. sizeNum(c.took[1]) .. " of an ordinary one in " .. (c.hits[1] or 0) ..
+        " blow(s)" .. (c.died[1] and " and died" or "") .. ", the tough one x" .. sizeNum(c.took[3]) .. " in " .. (c.hits[3] or 0) ..
+        (c.died[3] and " and died" or " and is still up") .. "; " .. c.name .. " counts them " .. sizeNum(c.w[1]) .. ", " ..
+        sizeNum(c.w[2]) .. " and " .. sizeNum(c.w[3]) .. ")"
+    if not c.blowing then
+        sizeEnd(c, "SIZE-UP TEST FAIL: no answer in " .. RT.SIZE_S .. " s" .. detail)
+    elseif (c.f[2] or 0) < (c.f[1] or 0) + 0.5 then
+        sizeEnd(c, "SIZE-UP TEST FAIL: " .. c.name .. " does not hold the runner faster than the shambler" .. detail)
+    elseif (c.took[3] or 0) < RT.SIZE_NEED or c.died[3] then
+        sizeEnd(c, "SIZE-UP TEST FAIL: the tough one was not learned to be tough" .. detail)
+    elseif (c.took[1] or 0) >= RT.SIZE_NEED then
+        sizeEnd(c, "SIZE-UP TEST FAIL: the shambler came out as tough as the tough one" .. detail)
+    elseif not ((c.w[2] or 0) > (c.w[1] or 0) and (c.w[3] or 0) > (c.w[1] or 0)) then
+        sizeEnd(c, "SIZE-UP TEST FAIL: the runner and the tough one do not both count for more than the shambler" .. detail)
+    else
+        sizeEnd(c, "SIZE-UP TEST PASS: " .. c.name .. " tells the three apart: the runner by its pace, the tough one by the blows it took" .. detail)
+    end
+end
+
+function RT.sizeTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Size-up test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Size-up test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.goal ~= nil or st.asleep or st.treat ~= nil or Goals.busy(st) then
+        RT.say(player, "Size-up test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    if not player:isInvisible() then
+        RT.say(player, "Size-up test NOT RUN: turn Invisible on first (debug menu), or the zombies go for you")
+        return
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local fx = body:getDotWithForwardDirection(bx + 1, by)
+    local fy = body:getDotWithForwardDirection(bx, by + 1)
+    local len = math.sqrt(fx * fx + fy * fy)
+    if len < 0.01 then fx, fy, len = 0, 1, 1 end
+    fx, fy = fx / len, fy / len
+    -- three free squares side by side, RT.SIZE_DIST tiles off: the way they face first, then round
+    local cell, spots = getCell(), nil
+    for turn = 0, 7 do
+        local a = turn * math.pi / 4
+        local ux, uy = fx * math.cos(a) - fy * math.sin(a), fx * math.sin(a) + fy * math.cos(a)
+        local found = {}
+        for i = 1, 3 do
+            local off = (i - 2) * 2
+            local zx, zy = bx + ux * RT.SIZE_DIST - uy * off, by + uy * RT.SIZE_DIST + ux * off
+            local sq = cell:getGridSquare(math.floor(zx), math.floor(zy), bz)
+            if sq == nil or not sq:isFree(false) then break end
+            found[i] = { zx, zy }
+        end
+        if #found == 3 then
+            spots = found
+            break
+        end
+    end
+    if spots == nil then
+        RT.say(player, "Size-up test NOT RUN: no free ground " .. RT.SIZE_DIST .. " tiles from " .. name .. " for three zombies. Try on open ground")
+        return
+    end
+    -- for the test they start as someone who knows nothing of zombies; what they knew is put back after
+    local keep = { zk = rec.zk, zw = rec.zw, hot = rec.zkHot }
+    rec.zk, rec.zw, rec.zkHot = nil, SizeUp.blank(), nil
+    local now = HN.now()
+    local made, zs = {}, {}
+    for i = 1, 3 do
+        local z = HN.tryOnce("rt.sizeZombie", function() return createZombie(spots[i][1], spots[i][2], bz, nil, 0, IsoDirections.S) end)
+        if z ~= nil then
+            made[#made + 1] = z
+            zs[i] = z
+            HN.tryOnce("rt.sizeMake" .. i, function()
+                if i == 2 then z:doSprinter() else z:doShambler() end
+                z:setHealth(SizeUp.TAKES * (i == 3 and RT.SIZE_TOUGH or 1))
+                z:faceLocationF(bx, by)
+                Chase.seat(z, rec, now, bx, by, bz)
+            end)
+        end
+    end
+    if #made < 3 then
+        removeZombies(made)
+        rec.zk, rec.zw, rec.zkHot = keep.zk, keep.zw, keep.hot
+        RT.say(player, "Size-up test NOT RUN: the three zombies could not be made")
+        return
+    end
+    HN.tryOnce("flee.scan", Flee.scan)
+    st.zLookAt = now + 300
+    more.size = { id = id, name = name, player = player, made = made, zs = zs, start = now, keep = keep, blows = 0,
+        out = {}, died = {}, p = {}, f = {}, t = {}, w = {}, took = {}, hits = {} }
+    RT.say(player, "Size-up test: a shambler, a runner and a tough one " .. RT.SIZE_DIST .. " tiles from " .. name ..
+        "; the answer comes in under " .. RT.SIZE_S .. " s")
+    HN.log("SIZE-UP TEST: made a shambler, a runner and a tough one (x" .. RT.SIZE_TOUGH .. " health) " .. RT.SIZE_DIST ..
+        " tiles from " .. name .. " and set them after them; nothing is held")
+    RT.after(0.25, sizeStep)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.

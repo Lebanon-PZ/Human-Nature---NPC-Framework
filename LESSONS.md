@@ -4653,3 +4653,27 @@ The top is the breath gained since they set off (`st.prRestB` is what they had t
 **What went wrong.** A test said "five rests in a row" and got four. Each rest cut short adds 15 pressure, and in the test nothing ever took it off again, so the fifth one broke them. In play, pressure falls while they stand ten tiles away. The test had to do the same.
 
 **Try it.** Run the Winded test, let the zombie reach them, and read the console line "that rest was worth N in 100 of a quiet one".
+
+## 180. A count and a sum instead of a list (v0.2.35)
+
+**What we built.** Survivors now size zombies up. They see how fast one really moves, learn from their own blows how much it takes, and remember a kind by its clothes. Nothing uses the number yet.
+
+**The idea: a running average.** To know "how fast are policemen, on average?" you could keep a list of every policeman they met. That list grows for ever and has to be saved. Instead keep two numbers: how many, and the total. The average is total divided by how many.
+
+```lua
+if old == nil then
+    w[i] = w[i] + 1          -- one more meeting
+    old = 0
+end
+w[i + 1] = w[i + 1] + v - old   -- the total: take the old value out, put the new one in
+```
+
+**Why `v - old`?** They may get a better look at the same zombie later (it speeds up, it takes another blow). That is not a new meeting. So we remember what we counted for it last time (`old`), take that out of the total and put the new value in. The count only goes up the first time.
+
+**Starting numbers are fake meetings.** A new survivor starts with "3 meetings, all slow". An old hand starts with "10 meetings" filled in from the world's settings. That is all a belief is here: meetings they never really had. The more of them, the longer real experience takes to change their mind.
+
+**What went wrong, twice.**
+- With no starting numbers, someone whose first zombie was a runner believed every zombie was a runner. One out of one is 100 percent. The three fake slow ones fixed it: one out of four.
+- A pace of 2.2 came out of the sums as 2.1999999999998. `math.floor` turned that into level 1, and the console said "as fast as a person walks". Numbers with decimals are almost never exact. We now add a hair (0.05) before rounding down.
+
+**Try it.** Press "Size-up test" on the Fighting page with Invisible on, then "Show them" and read the survivor's line about zombies in the console.

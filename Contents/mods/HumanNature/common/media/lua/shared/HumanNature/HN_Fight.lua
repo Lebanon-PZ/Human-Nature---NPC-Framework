@@ -352,6 +352,16 @@ end
 -- (v0.2.24) For the Kite and Wall tests only: this zombie is hit but never knocked down.
 Fight.noKnock = nil
 
+-- (v0.2.35) Set by HN_SizeUp: fn(rec, st, zombie, lost, dead, now), told at the moment a
+-- weapon blow or a stomp of theirs lands: the health it took off, and whether it killed.
+Fight.onBlow = nil
+local function blowTold(rec, st, z, last, now)
+    if Fight.onBlow == nil then return end
+    local lost = last.lost
+    if last.dead then lost = last.before end
+    HN.tryOnce("fight.onBlow", Fight.onBlow, rec, st, z, lost, last.dead, now)
+end
+
 local landWeapon -- (v0.2.10, further down)
 local landStomp  -- (v0.2.17, further down)
 
@@ -695,6 +705,7 @@ landWeapon = function(id, s, byClock)
     last.before, last.lost = before, before - z:getHealth()
     last.expect = dmg * times * del * Fight.NOT_PLAYER * Fight.BODY_LEVEL * mult * Fight.GLOBAL
     last.dead = z:isDead() == true
+    blowTold(rec, st, z, last, s.hitAt)
     if crit and not last.dead then st.floored = { z = z, at = s.hitAt } end -- (v0.2.17: theirs to finish)
     local _, each = Fight.swingBreath(rec, h)
     local share = base / item:getMaxDamage()
@@ -915,6 +926,7 @@ landStomp = function(id, s, byClock)
     last.before, last.lost = before, before - z:getHealth()
     last.expect = dmg * times * del * Fight.NOT_PLAYER * Fight.BODY_LEVEL * Fight.GLOBAL
     last.dead = z:isDead() == true
+    blowTold(rec, st, z, last, s.hitAt)
     local _, each = Fight.shoveBreath(rec)
     Breath.set(rec, st, Breath.get(st) - each * 2)
     Skills.gain(rec, "Strength", 1, "fighting")

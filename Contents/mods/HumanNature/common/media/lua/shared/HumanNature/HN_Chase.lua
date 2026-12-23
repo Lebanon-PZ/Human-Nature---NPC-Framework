@@ -208,6 +208,9 @@ Chase.PER_SURVIVOR = 8      -- zombies after one survivor, at most
 Chase.MAX = 40              -- zombies chasing in all, at most
 Chase.NOTICE_MS = 2000      -- each survivor is checked this often
 Chase.POINT_MS = 2000       -- each chasing zombie is pointed again this often
+Chase.PACE_MIN_MS = 1000    -- (v0.2.35) its pace is taken over a stretch at least this long ...
+Chase.PACE_MAX_MS = 5000    -- ... and at most this (a longer one had a stop in it)
+Chase.PACE_MOVING = 0.1     -- ... and only if it covered ground: tiles a second
 Chase.PER_NOTICE = 3        -- zombies tried per survivor per check, nearest first
 Chase.PER_PASS = 20         -- notice line checks per watchdog pass, everyone together
 Chase.PUSH_MOVE = 0.3       -- moved less than this since the last pointing ...
@@ -376,6 +379,7 @@ local cKind, cMem = {}, {}          -- its sight (1 Eagle, 2 Normal, 3 Poor); it
 local cLX, cLY, cLZ = {}, {}, {}    -- the spot where it last sensed its survivor
 local cX, cY = {}, {}               -- where the zombie stood at the last pointing
 local cLook = {}                    -- when it last looked for its survivor (v0.1.64)
+local cT, cPace = {}, {}            -- (v0.2.35) when it stood at cX, cY; the best pace seen of it, tiles a second
 local slotOf = {}                   -- zombie -> its slot (so "already chasing?" is one lookup)
 local total = 0
 local budget = 0                    -- notice line checks left this pass
@@ -387,6 +391,14 @@ local nI, nD = {}, {}               -- reused: the nearest few zombies for one n
 function Chase.total() return total end
 function Chase.isChasing(zombie) return slotOf[zombie] ~= nil end
 -- The record id of the survivor this zombie is following, or nil (v0.1.62, for HN_Learn).
+-- (v0.2.35) The best pace seen of this zombie while it has been after someone, in tiles
+-- a second (nil: not chasing, or not yet watched for two pointings). A table read.
+function Chase.pace(zombie)
+    local s = slotOf[zombie]
+    if s == nil then return nil end
+    return cPace[s]
+end
+
 function Chase.chasing(zombie)
     local s = slotOf[zombie]
     if s == nil then return nil end
@@ -587,6 +599,7 @@ local function add(zombie, rec, now, d2, x, y, z, kind)
         if cZ[s] == nil then
             cZ[s], cId[s], cName[s] = zombie, rec.id, Store.fullName(rec)
             cAt[s], cSeen[s], cX[s], cY[s] = now, clock, nil, nil -- pointed on the next pass
+            cT[s], cPace[s] = nil, nil
             cLook[s] = now
             cKind[s], cMem[s] = kind or Chase.sightOf(zombie), Chase.memoryMs(Chase.memoryOf(zombie))
             cLX[s], cLY[s], cLZ[s] = x, y, z
@@ -811,7 +824,18 @@ function Chase.update(now, bodies, states)
                             -- idle zombie standing, and the push used to come only 2 s
                             -- later (Joe's test: "the zombie reacted slowly").
                             if state == "ZombieIdleState" and d2 > pushD2 then push = true end
-                            cX[s], cY[s] = zx, zy
+                            -- (v0.2.35) its pace: it was walking at the last pointing and is walking
+                            -- now, so the ground between is its own. The best one seen is kept
+                            -- (a turn or a stumble only makes one look slower than it is).
+                            if cX[s] ~= nil and cT[s] ~= nil then
+                                local ms = now - cT[s]
+                                if ms >= Chase.PACE_MIN_MS and ms <= Chase.PACE_MAX_MS then
+                                    local v = math.sqrt(HN.dist2(zx, zy, cX[s], cY[s])) * 1000 / ms
+                                    -- (one that stood where it was, blocked, shows nobody how fast it is)
+                                    if v >= Chase.PACE_MOVING and (cPace[s] == nil or v > cPace[s]) then cPace[s] = v end
+                                end
+                            end
+                            cX[s], cY[s], cT[s] = zx, zy, now
                             -- (v0.2.21) walking to that very tile already: leave it be.
                             -- In the route finder: keep it there, or it stops (header).
                             if not (walking and zombie:getPathTargetX() == math.floor(tx) and zombie:getPathTargetY() == math.floor(ty)

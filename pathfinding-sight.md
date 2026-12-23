@@ -160,6 +160,8 @@ There is no distance rule in the game, and none here except the 80-tile net. A s
 | `cX`, `cY` | where the zombie stood at the last pointing (for the push) |
 | `slotOf[zombie]` | its seat number: "already chasing?" in one lookup |
 
+**Pace (v0.2.35, for `HN_SizeUp.lua`).** `cT[s]` is when the zombie stood at `cX, cY`, and `cPace[s]` the best pace seen of it, in tiles a second. At each pointing where it is walking and was walking at the one before (1 to 5 s apart, `Chase.PACE_MIN_MS`, `Chase.PACE_MAX_MS`), the ground between is divided by the time; under 0.1 tiles a second (`Chase.PACE_MOVING`) is not a pace. `Chase.pace(zombie)` is a table read; nil for one not chasing or not yet watched for two pointings. The last step (inside `Chase.LAST`) clears `cX`, so a lunge at arm's length is never measured.
+
 Only `add()` and `drop()` change `cZ` and `slotOf`, always together. `Chase.reset()` empties everything at game start.
 
 ### 5.5 Steering the zombie (the pathfinding part)
@@ -267,6 +269,8 @@ Zombie sight does **not** use these. It has its own sums in `Chase.world`, becau
 | Easing off a sprint past a zombie (`Bump.carefulPace`, v0.1.122) | each flee pace pass (about 1 s) while a sprint is on or wanted | plain math over the known zombie spots |
 | Is one coming for them (`Flee.afterHook`, v0.2.31, inside `Flee.update`) | once a pass (about 1 s), only while leaving or with a known zombie inside their leaving distance | one table read per known zombie the threat check looked at, and one game call for those not on the chase list; stops at the first yes |
 | Is the gap opening (`st.gainAt`, v0.2.31, inside `Flee.update`) | compared once a pass while one is coming; acted on every 3 s | one square root and two compares |
+| A chasing zombie's pace (`Chase.pace`, v0.2.35, inside `Chase.update`) | at each pointing, every 2 s per chasing zombie | one square root and a compare |
+| The gap watch tells the sizing-up (`Flee.slowHook`, v0.2.35) | at most every 3 s per survivor, only leaving and followed with the gap not opening | one square root and a few sums |
 | A body's turning speed (`Body.turn`, v0.2.31, inside `Body.keepQuiet`) | once a watchdog pass per body | one game read; one game call only when the game has set it back |
 | Rooms seen while searching (`Know.seeRooms`) | once when a building search starts, then 1 game s while it goes on | table math, at most 16 then 4 line checks |
 

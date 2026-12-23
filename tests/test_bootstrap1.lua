@@ -425,6 +425,10 @@ local function makeZombie(x, y, z)
         -- (v0.2.6) a zombie's bite at a survivor: the game's bump type starts the move
         isCrawling = function() return s.crawling == true end,
         getSpeedType = function() return s.speedType or 3 end, -- (v0.2.14) 1 = a sprinter, 3 = a shambler
+        -- (v0.2.35) how it is dressed, and the game's own "make it a runner" and "make it a shambler"
+        getOutfitName = function() bump("outfitName"); return s.outfitName end,
+        doSprinter = function() bump("doSprinter"); s.speedType = 1 end,
+        doShambler = function() bump("doShambler"); s.speedType = 3 end,
         setBumpType = function(_, v) s.bumpType = v end, getBumpType = function() return s.bumpType end,
         -- (v0.2.0) fighting: the flag that keeps the game's own bite off a body, the "critical hit"
         -- flag the game reads off the one who hits, and the game's own hit as far as HN_Fight asks:
@@ -825,6 +829,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Treat"] = nil -- (v0.2.9: bandaging)
     package.loaded["HumanNature/HN_Health"] = nil -- (v0.1.127: health and body parts)
     package.loaded["HumanNature/HN_Pressure"] = nil -- (v0.2.14: pressure)
+    package.loaded["HumanNature/HN_SizeUp"] = nil -- (v0.2.35: sizing a zombie up)
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     H.news = {}
@@ -8993,7 +8998,12 @@ local function section40()
     H.expect(H.count("sees the zombies coming") == 1 and (f.fleePace or 0) == 0, "still coming: not said again, still a walk")
     pass(f, Fo, T + 305000, { { 50.5, 45.7 } })
     H.expect((f.fleePace or 0) == 0 and f.paceMin == nil, "2 s of it: they have not asked yet")
+    -- (v0.2.35) and the sizing-up is told which one it was, at what pace, over how much ground
+    local realSlow, slowGot = F.slowHook, {}
+    F.slowHook = function(rec, stf, zom, level, moved, at) slowGot[#slowGot + 1] = { rec, stf, zom, level, moved, at } end
     pass(f, Fo, T + 306000, { { 50.5, 45.7 } })
+    H.expect(#slowGot == 1 and slowGot[1][1] == Fo and slowGot[1][2] == f and slowGot[1][3] == zf and slowGot[1][4] == 1 and slowGot[1][5] == 0
+        and slowGot[1][6] == T + 306000, "(v0.2.35) the gap did not open at a walk: the sizing-up is told of that zombie, level 1, and the ground they covered (none: this body cannot move)")
     H.expect(f.paceMin == 1 and f.fleePace == 1 and V.HNRun == true and V.HNSprint ~= true, "3 s, and it is nearer, not further: the walk is not getting them away, they run")
     H.expect(H.count("Fay Followed is not getting away from them at a walk and breaks into a run") == 1, "and it says so")
     -- and if the run does not do it either (a runner): a sprint
@@ -9005,10 +9015,13 @@ local function section40()
     f.followedAt = T + 308000 -- (still coming)
     pass(f, Fo, T + 309000, { { 50.5, 46.0 } })
     H.expect(f.paceMin == 2 and f.fleePace == 2 and V.HNSprint == true, "3 s at a run and it is no further off: they sprint")
+    H.expect(#slowGot == 2 and slowGot[2][4] == 2, "(v0.2.35) told again: at a run, level 2")
     H.expect(H.count("Fay Followed is not getting away from them at a run and sprints") == 1, "and it says so")
     f.followedAt = T + 311000
     pass(f, Fo, T + 312000, { { 50.5, 46.0 } })
     H.expect(H.count("is not getting away") == 2, "at a sprint there is no faster: nothing more is said")
+    H.expect(#slowGot == 3 and slowGot[3][4] == 3, "(v0.2.35) but the sizing-up is told: not even a sprint opens the gap, level 3")
+    F.slowHook = realSlow
     -- it stops coming (and stands 10 tiles off): they are clear, and ease off step by step
     st(zf).y = 40.5
     for i = 1, 8 do pass(f, Fo, T + 312000 + i * 1000, { { 50.5, 40.5 } }) end
@@ -15663,6 +15676,11 @@ local function section72()
     H.expect(sb.vars.HNSwing2H == true and rec.goalX == nil, "it comes within the bat's reach: they swing, still where they stood")
     sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNSwing2H = false; ticks(1)
     H.expect(sa.hits ~= nil and sa.hits[1].weapon == sb.hand, "and the blow lands")
+    do -- (v0.2.35) and they have learned what it did to that zombie
+        local _, _, soaked = HN.SizeUp.known(stt, za)
+        H.expect((sa.dead and rec.zw ~= nil and rec.zw[3] == 1) or (not sa.dead and soaked > 0 and math.abs(soaked - F.last.lost) < 0.001),
+            "(v0.2.35) the sizing-up was told of the blow: the health it took off is what they know that zombie has taken")
+    end
     clearZombies()
     seconds(15)
     -- three coming: they leave
@@ -16560,6 +16578,10 @@ local function section75()
     local _, each = F.shoveBreath(rec)
     H.expect(near(b0 - HN.Breath.get(stt), each * 2), "breath for the hit: twice a shove's")
     H.expect(H.logged(who .. " stamps on a zombie$") and H.told("kill") == 0, "said in the console; nothing told for their pressure yet")
+    do -- (v0.2.35) a stomp is a blow of theirs too
+        local _, _, soaked = HN.SizeUp.known(stt, z1)
+        H.expect(soaked > 0 and near(soaked, F.last.lost), "(v0.2.35) the sizing-up was told of the stomp")
+    end
     sb.vars.HNStomp = false; ticks(1)
     H.expect(F.count == 0 and stt.swinging == nil and stt.fightRestAt ~= nil and near(stt.fightRestAt - HN.now(), F.STOMP_REST_MS, 20), "the stomp ends, and the rest after it is the short one (the game's 5 for a shove's 8)")
     H.expect(react(body, rec, stt, HN.now()) == false, "a short rest before the next stomp")
@@ -18883,6 +18905,304 @@ local function section82()
 end
 local ok82, err82 = pcall(section82)
 H.expect(ok82, "section 82 ran to the end (" .. tostring(err82) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 83. Sizing a zombie up (v0.2.35, combat-plan.md piece 12, stage Z1): its pace seen, its
+-- toughness learned from their own blows, its kind remembered by how it is dressed; old
+-- hands know what is common; and the one-press Size-up test.
+;(function()
+local function section83()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(11820.5, 11820.5)
+    playerInvisible = true
+    SandboxVars.ZombieLore, SandboxVars.TimeSinceApo = nil, nil
+    HN = startSession()
+    local RT, F, Fl, P, S, Ch = HN.RT, HN.Fight, HN.Flee, HN.Pressure, HN.SizeUp, HN.Chase
+    HN.Carry.look = function() return nil end
+    local function close(a, b) return a ~= nil and math.abs(a - b) < 0.001 end
+    H.expect(S ~= nil and F.onBlow == S.blow and Fl.slowHook == S.slow, "the sizing-up is loaded, and the fight and the flight tell it")
+
+    -- the sums
+    H.expect(S.fastOf(nil) == 0 and S.fastOf(0.3) == 0 and S.fastOf(0.5) == 0, "an ordinary shamble, or slower, or not seen moving: level 0")
+    H.expect(close(S.fastOf(1.1), 1) and close(S.fastOf(2.2), 2) and close(S.fastOf(3.3), 3), "a person's walk, run and sprint: levels 1, 2, 3")
+    H.expect(close(S.fastOf(0.8), 0.5) and close(S.fastOf(1.65), 1.5) and close(S.fastOf(4.4), 4), "between them a straight line, and on past a sprint: no top")
+    H.expect(S.threat(0, 1) == 1 and close(S.threat(2, 1), 1.5) and close(S.threat(0, 2), 1.5) and close(S.threat(2, 2), 2.25) and close(S.threat(0, 0.5), 0.75),
+        "what one counts: 1 for an ordinary one, half as much again for a runner or for one that takes twice the killing, both together multiply, a frail one less")
+
+    -- old hands and new people
+    local new = { id = "n1", first = "Ned", last = "New", born = 7 }
+    local f, t = S.expect(new, nil)
+    H.expect(f == 0 and t == 1 and new.zw[1] == 3 and new.zw[2] == 0 and new.zw[3] == 3 and new.zw[4] == 3 and new.zkHot == nil and S.livedMonths(new) == 0, "new to all this: an unknown zombie is slow and ordinary, held as firmly as three meetings")
+    SandboxVars.ZombieLore = { Speed = 1, Toughness = 1 }
+    local old = { id = "o1", first = "Olga", last = "Old", born = 24 * 30 * 2 + 5 }
+    f, t = S.expect(old, nil)
+    H.expect(S.livedMonths(old) == 2 and close(f, 2) and close(t, 3.65 / 1.95) and old.zw[1] == 10 and old.zw[3] == 10 and old.zkHot == true,
+        "made in a world two months old, where they all run and are tough: she expects a tough runner, as from ten meetings")
+    H.expect(close(S.threat(f, t), 1.5 * (1 + 0.5 * (3.65 / 1.95 - 1))), "... which counts about 2.2 ordinary ones")
+    SandboxVars.ZombieLore = { Speed = 4, SprinterPercentage = 50, Toughness = 3 }
+    local old2 = { id = "o2", first = "Otto", last = "Old", born = 24 * 30 }
+    f, t = S.expect(old2, nil)
+    H.expect(close(f, 1) and close(t, 0.65 / 1.95), "half of them runners, all of them frail: half a runner's level, a third of the killing")
+    SandboxVars.ZombieLore = { Speed = 2, Toughness = 2 }
+    local old3 = { id = "o3", first = "Oda", last = "Old", born = 24 * 30 }
+    f, t = S.expect(old3, nil)
+    H.expect(f == 0 and t == 1 and old3.zkHot == nil, "the game's own default world: an old hand expects ordinary ones")
+    SandboxVars.ZombieLore = { Speed = 1 }
+    SandboxVars.TimeSinceApo = 4
+    local late = { id = "l1", first = "Lia", last = "Late", born = 3 }
+    f = S.expect(late, nil)
+    H.expect(S.livedMonths(late) == 3 and close(f, 2), "a world set three months into it: everyone in it is an old hand from the first day")
+    SandboxVars.TimeSinceApo = nil
+    f = S.expect(new, nil)
+    H.expect(f == 0, "(what someone made of the world is made once: Ned still knows nothing)")
+    SandboxVars.ZombieLore = nil
+
+    -- learned in the fight: how much it takes
+    local sn = {}
+    local z1 = createZombie(11830.5, 11830.5, 0)
+    st(z1).outfitName = "Police"
+    H.clear()
+    local outfits = count("outfitName")
+    H.expect(close(S.blow(new, sn, z1, 1.0, false, 1000), 1 / 1.95) and new.zw[3] == 3 and new.zk == nil, "one blow it took like any other: nothing learned yet")
+    H.expect(count("outfitName") == outfits + 1, "how it is dressed is looked at once, when there is first something to know of it")
+    local p0, felt0, d0 = S.known(sn, z1)
+    H.expect(p0 == nil and felt0 == nil and d0 == 1.0, "what it has taken is kept")
+    S.blow(new, sn, z1, 1.5, false, 2000)
+    H.expect(new.zw[3] == 4 and close(new.zw[4], 3 + 2.5 / 1.95) and new.zk.Police[3] == 1 and close(new.zk.Police[4], 2.5 / 1.95) and new.zkHot == true,
+        "more than puts most down, and still up: that is one meeting, with that kind and with zombies")
+    H.expect(H.count("Ned New has given one of them 1.3 times what puts most down, and it is still up %(dressed as Police%)") == 1, "and it says so")
+    H.expect(count("outfitName") == outfits + 1, "(not asked again)")
+    local w
+    w, f, t = S.of(new, sn, z1, 2500)
+    H.expect(f == 0 and close(t, 2.5 / 1.95) and close(w, 1 + 0.5 * (2.5 / 1.95 - 1)), "it counts for more than an ordinary one now")
+    S.blow(new, sn, z1, 0.3, false, 2600)
+    H.expect(H.count("has given one of them") == 1 and new.zw[3] == 4 and close(new.zw[4], 3 + 2.8 / 1.95), "another blow: the same meeting, a better look; nothing said again so soon")
+    S.blow(new, sn, z1, 1.7, false, 3000)
+    H.expect(H.count("has given one of them 2.3 times") == 1, "twice what puts most down: said again")
+    H.expect(close(S.blow(new, sn, z1, 1.0, true, 4000), 5.5 / 1.95) and new.zw[3] == 4 and close(new.zw[4], 3 + 5.5 / 1.95) and S.known(sn, z1) == nil and sn.sz[z1] == nil,
+        "it dies: now they know what it took in all, and that zombie itself is forgotten")
+    -- three ordinary ones killed after it
+    for i = 1, 3 do
+        local zg = createZombie(11830.5 + i, 11832.5, 0)
+        st(zg).outfitName = "Generic01"
+        S.blow(new, sn, zg, 1.95, true, 5000 + i)
+    end
+    H.expect(new.zw[3] == 7 and new.zk.Generic01[3] == 3 and close(new.zk.Generic01[4], 3), "three ordinary ones killed: three meetings with their kind")
+    local wt = (3 + 5.5 / 1.95 + 3) / 7
+    f, t = S.expect(new, "Police")
+    H.expect(f == 0 and close(t, (5.5 / 1.95 + wt) / 2), "the next policeman: taken for tough at once (one meeting, leaning half on what zombies are like)")
+    f, t = S.expect(new, "Generic01")
+    H.expect(close(t, (3 + wt) / 4), "one in plain clothes: close to ordinary")
+    f, t = S.expect(new, "Nurse")
+    H.expect(close(t, wt), "a kind never met: what zombies are like")
+    f, t = S.expect(new, nil)
+    H.expect(close(t, wt), "one with no outfit at all: the same")
+    local zp = createZombie(11835.5, 11830.5, 0)
+    st(zp).outfitName = "Police"
+    outfits = count("outfitName")
+    w, f, t = S.of(new, sn, zp, 6000)
+    H.expect(close(t, (5.5 / 1.95 + wt) / 2) and w > 1.3 and count("outfitName") == outfits + 1 and S.known(sn, zp) == nil,
+        "a policeman they have never touched: one look at its clothes, and it counts for more; nothing is kept of it")
+    local plain = { id = "p1", first = "Pia", last = "Plain", born = 7 }
+    outfits = count("outfitName")
+    w = S.of(plain, {}, zp, 6000)
+    H.expect(w == 1 and count("outfitName") == outfits, "someone who has met nothing worth remembering does not even look at its clothes")
+    -- a frail one
+    local zf = createZombie(11836.5, 11830.5, 0)
+    st(zf).outfitName = "Hospital"
+    for i = 1, 2 do S.blow(plain, {}, zf, 0.65, true, 7000) end
+    f, t = S.expect(plain, "Hospital")
+    H.expect(t < 0.5 and S.threat(f, t) < 0.75 and plain.zkHot == true, "two that went down at a touch: that kind counts for less")
+    -- a blow that took nothing (the game's hit ran and did nothing)
+    local zn = createZombie(11837.5, 11830.5, 0)
+    H.expect(S.blow(plain, {}, zn, nil, false, 7100) == 0 and S.blow(plain, {}, zn, -1, false, 7100) == 0, "a blow that took nothing teaches nothing, and breaks nothing")
+
+    -- felt, leaving
+    local sf = {}
+    local zs = createZombie(11838.5, 11830.5, 0)
+    st(zs).outfitName = "Tracksuit"
+    local feel = { id = "f1", first = "Finn", last = "Feel", born = 7 }
+    H.clear()
+    H.expect(S.slow(feel, sf, zs, 1, 0.4, 8000) == false and sf.sz == nil, "the gap did not open, but they hardly moved (cornered, stuck): that says nothing about the zombie")
+    H.expect(S.slow(feel, sf, nil, 1, 3.0, 8000) == false, "(no zombie: nothing)")
+    H.expect(S.slow(feel, sf, zs, 2, 5.5, 9000) == true, "5 tiles at a run and it is no further off: it is at least that fast")
+    w, f, t = S.of(feel, sf, zs, 9100)
+    H.expect(f == 2 and close(w, 1.5) and feel.zw[1] == 4 and feel.zw[2] == 2 and feel.zk.Tracksuit[2] == 2, "level 2, one meeting")
+    f = S.expect(feel, nil)
+    H.expect(close(f, 0.5), "and from then on they are a little careful of every zombie: one runner against the three slow ones everybody assumes")
+    H.expect(H.count("Finn Feel finds that one of them is as fast as a person runs, dressed as Tracksuit") == 1, "and it says so")
+    H.expect(S.slow(feel, sf, zs, 1, 5.5, 9500) == false and select(2, S.known(sf, zs)) == 2, "told less of it later: what they know stands")
+    H.expect(S.slow(feel, sf, zs, 3, 9, 9900) == true and feel.zw[1] == 4 and feel.zw[2] == 3, "not even a sprint: level 3, the same meeting")
+
+    -- seen: its pace, from the chase list
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 11840, 11820, 0
+    rec.born = 7
+    rec.pr = { t = 50, b = 50, s = 50 }
+    HN.Store.add(rec)
+    local realUpdate, realKnows, realReact, realBitten = Fl.update, Fl.knows, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    Fl.knows = function() return true end
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, who = st(body), HN.Store.fullName(rec)
+    local stt = RT.walkState(rec.id)
+    sb.x, sb.y = 11840.5, 11820.5
+    local bodies = { [rec.id] = body }
+    local T0 = HN.now()
+    local function chaser(dy, outfit)
+        local z = createZombie(11840.5, 11820.5 + dy, 0)
+        st(z).outfitName = outfit
+        Ch.seat(z, rec, T0, sb.x, sb.y, 0)
+        return z
+    end
+    local zr, zw = chaser(14, "Tracksuit"), chaser(-14, "Generic01")
+    Ch.update(T0 + 10, bodies)
+    H.expect(Ch.pace(zr) == nil and Ch.pace(zw) == nil and Ch.pace(zp) == nil, "just set off, or not chasing at all: no pace yet")
+    H.clear()
+    w, f = S.of(rec, stt, zr, T0 + 20)
+    H.expect(w == 1 and f == 0 and stt.sz == nil, "not seen moving yet: an ordinary one, and nothing kept")
+    st(zr).y = st(zr).y - 4.4
+    st(zw).y = st(zw).y + 0.8
+    Ch.update(T0 + 2010, bodies)
+    H.expect(close(Ch.pace(zr), 2.2) and close(Ch.pace(zw), 0.4), "2 s later: 4.4 tiles is 2.2 tiles a second, 0.8 tiles is 0.4")
+    w, f = S.of(rec, stt, zw, T0 + 2020)
+    H.expect(w == 1 and f == 0 and rec.zw[1] == 4 and rec.zw[2] == 0 and rec.zkHot == nil and not H.logged("sees that one of them"), "the shambler: seen moving, an ordinary one; a meeting all the same")
+    w, f = S.of(rec, stt, zr, T0 + 2020)
+    H.expect(close(f, 2) and close(w, 1.5) and rec.zw[1] == 5 and close(rec.zw[2], 2) and close(rec.zk.Tracksuit[2], 2) and rec.zkHot == true, "the runner: level 2, it counts half as much again")
+    H.expect(H.count(who .. " sees that one of them is as fast as a person runs %(2.2 tiles a second%), dressed as Tracksuit") == 1, "and it says so, once")
+    S.of(rec, stt, zr, T0 + 2500)
+    H.expect(rec.zw[1] == 5 and H.count("sees that one of them") == 1, "looked at again: no new meeting, nothing said")
+    Ch.update(T0 + 4010, bodies)
+    H.expect(close(Ch.pace(zr), 2.2), "it stood still for the next 2 s: the best pace seen of it is kept")
+    st(zr).y = st(zr).y - 6.6
+    Ch.update(T0 + 6010, bodies)
+    w, f = S.of(rec, stt, zr, T0 + 6020)
+    H.expect(close(Ch.pace(zr), 3.3) and close(f, 3) and rec.zw[1] == 5 and close(rec.zw[2], 3), "faster still: a better look at the same one")
+    H.expect(H.count("sees that one of them is as fast as a person sprints %(3.3 tiles a second%)") == 1, "said as it crosses the next level")
+    local zt = createZombie(11845.5, 11820.5, 0)
+    st(zt).outfitName = "Tracksuit"
+    w, f = S.of(rec, stt, zt, T0 + 6030)
+    H.expect(close(f, (3 + 0.6) / 2) and w > 1.4, "another in a tracksuit, standing still: taken for fast at once")
+    -- a stretch too long to be one walk is not a pace
+    local zl = chaser(20, "Generic02")
+    Ch.update(T0 + 6020, bodies)
+    st(zl).y = st(zl).y - 6
+    T0 = T0 + 6020
+    Ch.update(T0 + 6000, bodies)
+    H.expect(Ch.pace(zl) == nil, "6 s between two looks at it: no pace taken from that")
+
+    -- forgetting single zombies, never their kinds
+    local kept = 0
+    for _ in pairs(stt.sz) do kept = kept + 1 end
+    H.expect(kept == 2, "(two zombies they know something of)")
+    st(zw).dead = true
+    stt.szAt = 0
+    S.sweep(stt, T0 + 7000)
+    H.expect(stt.sz[zw] == nil and stt.sz[zr] ~= nil, "a dead one is forgotten at the next sweep")
+    S.sweep(stt, T0 + 7001)
+    stt.sz[zr].at = T0 - S.FORGET_MS
+    S.sweep(stt, T0 + 7002)
+    H.expect(stt.sz ~= nil and stt.sz[zr] ~= nil, "(a sweep every 10 s, not every time)")
+    S.sweep(stt, T0 + 7000 + S.SWEEP_MS)
+    H.expect(stt.sz == nil and rec.zk.Tracksuit ~= nil and rec.zw[1] == 5, "not looked at for two minutes: forgotten; its kind and their picture of zombies stay")
+    local lines = S.describe(rec)
+    H.expect(#lines == 2 and lines[1]:find(who .. " %(new to all this%) takes an unknown zombie for 1.15 ordinary ones: fast level 0.6 from 5 meetings, takes x1 from 3") ~= nil
+        and lines[2]:find("dressed as Tracksuit: counts 1.45") ~= nil, "what they make of zombies, for the console: the general picture, and each kind worth knowing again (" .. tostring(lines[1]) .. " / " .. tostring(lines[2]) .. ")")
+    -- pressure runs the sweep
+    stt.sz = { [zl] = { at = HN.now() - S.FORGET_MS - 1, d = 0, kind = false } }
+    stt.szAt = 0
+    P.update(body, rec, stt, HN.now())
+    H.expect(stt.sz == nil, "the once-a-second pressure look runs the sweep")
+
+    -- the one-press Size-up test
+    for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+    Ch.reset()
+    local zk0, zw0 = rec.zk, rec.zw
+    local function press()
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        sb.x, sb.y, sb.fwd, sb.state = 11840.5, 11820.5, { 0, 1 }, nil
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        H.clear()
+        RT.sizeTest(H.player)
+        stt = RT.walkState(rec.id)
+    end
+    local function walk(i, tiles) -- test zombie i comes that much nearer
+        local z = zombieList[i + 1]
+        if z ~= nil and z ~= body then st(z).y = st(z).y - tiles end
+    end
+    press()
+    H.expect(#zombieList == 4 and H.logged("SIZE%-UP TEST: made a shambler, a runner and a tough one %(x3 health%) 12 tiles from " .. who), "Size-up test: three zombies 12 tiles off")
+    local s1, s2, s3 = st(zombieList[2]), st(zombieList[3]), st(zombieList[4])
+    H.expect(s1.speedType == 3 and s2.speedType == 1 and s3.speedType == 3 and close(s1.health, 1.95) and close(s2.health, 1.95) and close(s3.health, 5.85),
+        "a shambler, a runner, and a shambler with three times the health")
+    H.expect(Ch.chasing(zombieList[2]) == rec.id and Ch.chasing(zombieList[3]) == rec.id and Ch.chasing(zombieList[4]) == rec.id, "all three set after them")
+    H.expect(rec.zk == nil and rec.zw ~= zw0 and rec.zw[1] == 3 and rec.zw[2] == 0, "for the test they are as someone new to all this")
+    -- they come on: the shambler and the tough one at 0.4, the runner at 2.4 tiles a second
+    for _ = 1, 12 do
+        walk(1, 0.2); walk(2, 1.2); walk(3, 0.2)
+        seconds(0.5)
+        if H.logged("SIZE%-UP TEST: seen moving") then break end
+    end
+    H.expect(H.logged("SIZE%-UP TEST: seen moving, the shambler at 0.%d+ and the runner at [12].%d+ tiles a second; now the shambler and the tough one are hit"),
+        "once both paces are measured the blows begin")
+    seconds(6)
+    H.expect(H.logged("SIZE%-UP TEST PASS: " .. who .. " tells the three apart: the runner by its pace, the tough one by the blows it took"), "PASS")
+    H.expect(H.logged("SIZE%-UP TEST PASS: .*the shambler took x1 of an ordinary one in 2 blow%(s%) and died, the tough one x1.5%d* in 3 and is still up"),
+        "the answer has what each took (the game's own hit: 15 asked is about 1 health a blow)")
+    H.expect(#zombieList == 2 and st(zombieList[2]).dead == true and rec.zk == zk0 and rec.zw == zw0 and rec.zkHot == true and stt.sz == nil,
+        "the two left alive are taken away (the dead shambler lies where it fell), and what they learned from them is taken back")
+    H.expect(HN.RT.sizeTest ~= nil and not HN.disabled["rt.sizeLook"] and not HN.disabled["rt.sizeBack"] and not HN.disabled["rt.timer"], "nothing failed along the way")
+    -- the runner no faster than the shambler: a FAIL, with the numbers
+    press()
+    for _ = 1, 12 do
+        walk(1, 0.2); walk(2, 0.2); walk(3, 0.2)
+        seconds(0.5)
+        if H.logged("SIZE%-UP TEST: seen moving") then break end
+    end
+    seconds(6)
+    H.expect(H.logged("SIZE%-UP TEST FAIL: " .. who .. " does not hold the runner faster than the shambler %(seen moving: the shambler 0.%d+, the runner 0.%d+"), "a runner that only shambles: FAIL, with every pace")
+    -- nothing ever walks: NOT RUN
+    press()
+    seconds(RT.SIZE_WATCH_S + 1)
+    H.expect(H.logged("SIZE%-UP TEST NOT RUN: the pace of the runner could not be measured in 14 s") and #zombieList == 1, "nothing moved: NOT RUN")
+    -- the tough one is not tough: a FAIL
+    press()
+    st(zombieList[4]).health = 1.95
+    local unTough = zombieList[4]
+    unTough.setHealth = nil
+    for _ = 1, 12 do
+        walk(1, 0.2); walk(2, 1.2); walk(3, 0.2)
+        seconds(0.5)
+        if H.logged("SIZE%-UP TEST: seen moving") then break end
+    end
+    seconds(6)
+    H.expect(H.logged("SIZE%-UP TEST FAIL: the tough one was not learned to be tough"), "a tough one that dies like the rest: FAIL")
+    -- the usual reasons not to run
+    press()
+    H.clear()
+    RT.sizeTest(H.player)
+    H.expect(H.logged("Size%-up test: a test is already running"), "one at a time")
+    seconds(RT.SIZE_S + 2)
+    playerInvisible = false
+    press()
+    H.expect(H.logged("Size%-up test NOT RUN: turn Invisible on first") and #zombieList == 1, "Invisible off: NOT RUN")
+    playerInvisible = true
+    rec.goalX, rec.goalY, rec.goalZ = 11850, 11820, 0
+    H.clear()
+    RT.sizeTest(H.player)
+    H.expect(H.logged("Size%-up test NOT RUN: " .. who .. " is busy"), "busy: NOT RUN")
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    Fl.update, Fl.knows, F.react, F.bitten = realUpdate, realKnows, realReact, realBitten
+    HN.removeAll()
+end
+local ok83, err83 = pcall(section83)
+H.expect(ok83, "section 83 ran to the end (" .. tostring(err83) .. ")")
 end)()
 
 H.done()

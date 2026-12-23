@@ -1,4 +1,4 @@
-# Human Nature (v0.2.34)
+# Human Nature (v0.2.35)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -45,7 +45,9 @@ Getting their breath back (v0.2.32): an armed survivor who is badly out of breat
 
 Company and doors (v0.2.33): behind a door they shut (or indoors with the outside doors shut) nothing weighs on a survivor and their pressure comes off at its fastest, unless a zombie is within 3 tiles. One press: "Company test" (Fighting page; Invisible off, stand in front of them within 10 tiles) works out how fast their pressure builds alone and beside you, and makes no zombies. In game (Dec 21): Company test PASS, 4.7 s alone and 6.3 s beside you.
 
-Loaded line: `[HumanNature] loaded v0.2.34`.
+Sizing zombies up (v0.2.35, the first part of "stronger zombies"; nothing in play changes yet): each survivor now forms their own opinion of each zombie. They see how fast it really moves while it is after someone, they learn from their own blows how much it takes, and they remember a kind by how it is dressed, so the second odd-looking one is treated as dangerous at once. Nobody is told by the world's settings, so it also covers zombies another mod adds. People made in a world that is already a month old know what is common there; new people start out thinking all zombies are slow and ordinary, and learn. The numbers are not used for anything yet: that is the next build. "Size-up test" on the Fighting page makes a shambler, a runner and a tough one and says whether the nearest survivor tells them apart; "Show them" lists what a survivor makes of zombies. Cost: two table reads per zombie a survivor is already weighing, and one square root per chasing zombie every 2 s.
+
+Loaded line: `[HumanNature] loaded v0.2.35`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 
