@@ -1508,7 +1508,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -5533,6 +5533,152 @@ function RT.greyList(player)
     if Grey.exact then text = name .. ": every line is held on its number (exact mode)" end
     RT.say(player, text)
     return off, #lines
+end
+
+-- Tough test (v0.2.42, combat-plan.md piece 12, stage Z4; one press). One shambler with
+-- RT.TOUGH_X times an ordinary one's health is made RT.STAND_DIST tiles in front of the
+-- survivor nearest you and set after them. They are handed a bat if they have no
+-- weapon; nothing is held. With every blow it takes and stays up for, they ask again
+-- whether the fight is worth it.
+--  * PASS: they gave it up (no longer standing their ground, RT.TOUGH_LEFT tiles or more
+--    from it, after landing a blow) and it never hurt them; or they killed it.
+--  * FAIL: it wounded them, or they were still at it after RT.TOUGH_S s.
+--  * NOT RUN: no survivor, busy, Invisible off, no open ground, no weapon to hand.
+-- The answer says how many blows landed, what it had taken, and how often it was put on
+-- the floor. What they learn from it is taken back afterwards.
+-- Call rate: on command only; one look every 1/4 s for at most RT.TOUGH_S s.
+RT.TOUGH_X = 6
+RT.TOUGH_S = 150
+RT.TOUGH_LEFT = 4
+
+local function toughEnd(c, text)
+    sizeBack(c.id, c.keep, c.made)
+    local n = removeZombies(c.made)
+    more.tough = nil
+    RT.say(c.player, text)
+    HN.log("TOUGH TEST: removed " .. n .. " test zombie(s); what " .. c.name .. " learned from it is taken back")
+end
+
+local function toughStep()
+    local c = more.tough
+    if c == nil then return end
+    local body, rec = RT.bodies[c.id], Store.get(c.id)
+    if body == nil or rec == nil then
+        toughEnd(c, "TOUGH TEST NOT RUN: " .. c.name .. " went away (if they died, the console says so)")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local now = HN.now()
+    local t = (now - c.start) / 1000
+    local z = c.z
+    local alive = not z:isDead() and z:getCurrentSquare() ~= nil
+    local d = nil
+    if alive then
+        HN.tryOnce("rt.toughLook", function()
+            Chase.seat(z, rec, now, body:getX(), body:getY(), math.floor(body:getZ()))
+            local _, _, soaked = SizeUp.known(st, z)
+            if soaked / SizeUp.TAKES > c.took then c.took = soaked / SizeUp.TAKES end
+        end)
+        d = math.sqrt(HN.dist2(body:getX(), body:getY(), z:getX(), z:getY()))
+    end
+    local last = Fight.last
+    if last ~= nil and last ~= c.seen and last.id == c.id then
+        c.seen = last
+        if last.hit then
+            if last.stomp then c.stomps = c.stomps + 1 elseif last.weapon ~= nil then c.swings = c.swings + 1 else c.shoves = c.shoves + 1 end
+            if last.knock or last.crit then c.floored = c.floored + 1 end
+        end
+    end
+    local bite = Fight.lastBite
+    if bite ~= nil and bite ~= c.bite and bite.id == c.id then
+        c.bite = bite
+        if bite.what == "wound" then c.wounds = c.wounds + 1 end
+    end
+    if st.stand then c.stood = true end
+    local blows = c.swings + c.stomps
+    local detail = " (" .. c.swings .. " swing(s), " .. c.shoves .. " shove(s), " .. c.stomps .. " stomp(s); on the floor " .. c.floored ..
+        " time(s); it had taken " .. tostring(HN.round(c.took * 10) / 10) .. " times what puts most down, of " .. RT.TOUGH_X ..
+        "; after " .. HN.round(t) .. " s" .. (d ~= nil and (", " .. tostring(HN.round(d * 10) / 10) .. " tiles from it") or "") .. ")"
+    if c.wounds > 0 then
+        toughEnd(c, "TOUGH TEST FAIL: the tough one got its teeth or nails into " .. c.name .. detail)
+    elseif not alive and z:isDead() then
+        toughEnd(c, "TOUGH TEST PASS: " .. c.name .. " killed the tough one" .. detail)
+    elseif not alive then
+        toughEnd(c, "TOUGH TEST NOT RUN: the zombie went away before the test had its answer" .. detail .. ". Press again")
+    elseif blows + c.shoves > 0 and c.stood and not st.stand and d >= RT.TOUGH_LEFT then
+        toughEnd(c, "TOUGH TEST PASS: " .. c.name .. " gave the tough one up and left it, unhurt" .. detail)
+    elseif t >= RT.TOUGH_S then
+        toughEnd(c, "TOUGH TEST FAIL: " .. c.name .. (c.stood and " was still at it" or " never stood up to it") .. " after " .. RT.TOUGH_S .. " s" .. detail)
+    else
+        RT.after(0.25, toughStep)
+    end
+end
+
+function RT.toughTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Tough test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Tough test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.goal ~= nil or st.asleep or st.treat ~= nil or st.fleeing or st.down ~= nil or Goals.busy(st) then
+        RT.say(player, "Tough test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    if not player:isInvisible() then
+        RT.say(player, "Tough test NOT RUN: turn Invisible on first (debug menu), or the zombie goes for you")
+        return
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local ux, uy = straightWay(body, RT.STAND_DIST + 1)
+    if ux == nil then
+        RT.say(player, "Tough test NOT RUN: no " .. (RT.STAND_DIST + 1) .. " free tiles in a straight line from " .. name .. ". Try on open ground")
+        return
+    end
+    if Fight.weapon(id, body) == nil then
+        HN.tryOnce("rt.toughBat", function()
+            Carry.put(rec, Carry.read(instanceItem(RT.WEAPON_ITEM)))
+            Fight.arm(body, rec)
+        end)
+        if Fight.weapon(id, body) == nil then
+            RT.say(player, "Tough test NOT RUN: " .. name .. " could not be handed a bat")
+            return
+        end
+        HN.log("TOUGH TEST: " .. name .. " had no weapon and was handed a baseball bat")
+    end
+    local zx, zy = bx + ux * RT.STAND_DIST, by + uy * RT.STAND_DIST
+    local z = HN.tryOnce("rt.toughZombie", function() return createZombie(zx, zy, bz, nil, 0, IsoDirections.S) end)
+    if z == nil then
+        RT.say(player, "Tough test NOT RUN: the zombie could not be made")
+        return
+    end
+    local now = HN.now()
+    local keep = sizeHold(rec)
+    HN.tryOnce("rt.toughMake", function()
+        z:doShambler()
+        z:setHealth(SizeUp.TAKES * RT.TOUGH_X)
+        z:faceLocationF(bx, by)
+        Chase.seat(z, rec, now, bx, by, bz)
+        body:faceLocationF(zx, zy)
+    end)
+    HN.tryOnce("flee.scan", Flee.scan)
+    st.zLookAt = now + 300
+    more.tough = { id = id, name = name, player = player, made = { z }, z = z, start = now, keep = keep, took = 0,
+        swings = 0, shoves = 0, stomps = 0, floored = 0, wounds = 0, seen = Fight.last, bite = Fight.lastBite }
+    RT.say(player, "Tough test: a zombie with " .. RT.TOUGH_X .. " times the health " .. RT.STAND_DIST .. " tiles in front of " .. name ..
+        "; the answer comes in under " .. RT.TOUGH_S .. " s")
+    HN.log("TOUGH TEST: made a shambler with " .. RT.TOUGH_X .. " times an ordinary one's health " .. RT.STAND_DIST .. " tiles from " .. name ..
+        " and set it after them; nothing is held")
+    RT.after(0.25, toughStep)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.

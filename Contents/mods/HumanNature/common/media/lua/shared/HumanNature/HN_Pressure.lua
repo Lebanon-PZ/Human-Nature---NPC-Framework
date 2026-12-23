@@ -199,6 +199,7 @@ Pressure.WAYS = { [0] = 8, 4, 2 } -- by how many of the 8 ways out are open (3 o
 Pressure.WAY_TILES = 5     -- a way out is this many open squares in a row
 Pressure.WAY_COS = 0.7     -- a zombie within this of it (about 45 degrees) shuts it
 Pressure.STUCK = 2         -- each reason they could not outrun them
+Pressure.FUTILE = 2        -- (v0.2.42) the cost of one that will not go down, for each ordinary one's worth it takes beyond the first
 Pressure.WANT = { 1, 2, 5, 10 } -- by moodle level of thirst, hunger, tiredness
 Pressure.WANT_OFF = 0.5    -- they are after it, but the zombies are not in the way
 Pressure.WANT_LATER = 0.25 -- they will need it soon, but are not after it now
@@ -350,8 +351,8 @@ end
 function Pressure.kind(zom, rec, st, now)
     if zom:isCrawling() then return Pressure.CRAWLER, 0 end
     if zom:isOnFloor() then return Pressure.FLOORED, 0 end
-    local w, f = SizeUp.of(rec, st, zom, now)
-    return w, f
+    local w, f, t = SizeUp.of(rec, st, zom, now)
+    return w, f, t
 end
 
 -- The zombies on them. Returns the weight, how many they know of within FAR, how many
@@ -362,11 +363,13 @@ end
 -- (v0.2.28) fast = one of them is a runner; n, x, y = where those after them stand.
 -- (v0.2.38) fastMax = the fast level of the fastest one after them (0: none, or all slow);
 -- fast = no pace they can keep up gets them away from that one.
-Pressure.seen = { full = 0, close = 0, sides = 0, behind = false, fast = false, fastMax = 0, n = 0, x = {}, y = {} }
+-- (v0.2.42) toughMax = what the toughest one on its feet after them takes, as they hold
+-- it (1: an ordinary one).
+Pressure.seen = { full = 0, close = 0, sides = 0, behind = false, fast = false, fastMax = 0, toughMax = 1, n = 0, x = {}, y = {} }
 function Pressure.weigh(body, rec, st, now)
     local seen = Pressure.seen
     seen.full, seen.close, seen.sides, seen.behind, seen.fast, seen.n = 0, 0, 0, false, false, 0
-    seen.fastMax = 0
+    seen.fastMax, seen.toughMax = 0, 1
     local n, zx, zy, zz, zo = Flee.zombies()
     if n == nil or n == 0 then return 0, 0, 0, nil, false end
     local close2, fx, fy = Pressure.CLOSE_R * Pressure.CLOSE_R, nil, nil
@@ -392,11 +395,12 @@ function Pressure.weigh(body, rec, st, now)
                             if d2 <= near2 then one = Pressure.W_NEAR elseif d2 > mid2 then one = Pressure.W_OFF end
                             mine = true
                         end
-                        local kind, fast = Pressure.kind(zom, rec, st, now)
+                        local kind, fast, tough = Pressure.kind(zom, rec, st, now)
                         w = w + one * kind
                         if mine and kind ~= Pressure.FLOORED then
                             seen.full = seen.full + kind
                             if fast > seen.fastMax then seen.fastMax = fast end
+                            if tough ~= nil and tough > seen.toughMax then seen.toughMax = tough end
                             seen.n = seen.n + 1
                             seen.x[seen.n], seen.y[seen.n] = zx[i], zy[i]
                             if d2 <= close2 then seen.close = seen.close + 1 end
@@ -650,8 +654,21 @@ end
 
 -- What this fight could cost them, in zombies more than they can carry. After
 -- Pressure.weigh; every zombie after them counted as if it were close already.
+-- (v0.2.42, piece 12 stage Z4) One that will not go down costs more than its weight: every
+-- blow at it is breath spent for nothing. Pressure.FUTILE for each ordinary zombie's
+-- worth the toughest one after them takes beyond the first, as they hold it (learned
+-- from their own blows, or expected of its kind). An ordinary person with a bat and no
+-- other reason to fight gives one up at a little over three times what puts most down;
+-- someone cornered or starving goes on. The hook for traits.
+function Pressure.futile(rec, st)
+    local t = Pressure.seen.toughMax
+    if t <= 1 then return 0 end
+    return Pressure.FUTILE * (t - 1)
+end
+
 function Pressure.cost(body, rec, st, now)
     return Pressure.seen.full + Pressure.hurt(rec) + Pressure.around(body, rec, st, now) - Pressure.carries(rec, body)
+        + Pressure.futile(rec, st)
 end
 
 -- Who stands with them (v0.2.26): slower for each person they trust close by, where they
@@ -956,7 +973,11 @@ function Pressure.judge(body, rec, st, now, after, aft2)
         return false, many, "making distance (pressure " .. HN.round(st.pr or 0) .. ")", to + 0.5
     end
     st.prGap = nil
-    if st.stand then return true, many end
+    -- (v0.2.42) standing, they do not weigh the fight again every second; but a blow that
+    -- one of them took and stayed up for (HN_SizeUp sets st.prAgain) is a reason to look
+    -- again: is this still worth it?
+    if st.stand and not st.prAgain then return true, many end
+    st.prAgain = nil
     -- (v0.2.28) is it worth it to them?
     Pressure.weigh(body, rec, st, now)
     local need, cost = Pressure.need(body, rec, st, now), Pressure.cost(body, rec, st, now)
@@ -967,7 +988,11 @@ function Pressure.judge(body, rec, st, now, after, aft2)
     local close = Grey.close(need - cost, Pressure.STAND_GREY) and not Grey.exact
     st.prClose = close or nil
     if Grey.under(rec, st, "fight.stand", need - cost, Pressure.STAND_GREY, now) then
-        return false, many, "not worth it" .. (close and ", a close call: " or ": ") .. Pressure.worthText(st)
+        local wont = ""
+        if Pressure.seen.toughMax >= 1 + SizeUp.NOTABLE then
+            wont = " (one of them takes " .. HN.round(Pressure.seen.toughMax * 10) / 10 .. " times what puts most down)"
+        end
+        return false, many, "not worth it" .. (close and ", a close call: " or ": ") .. Pressure.worthText(st) .. wont
     end
     return true, many
 end

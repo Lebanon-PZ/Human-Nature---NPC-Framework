@@ -472,7 +472,7 @@ Joe: "somewhere in the combat phase, we need to add something to have the npc's 
 | Z1 | **Sizing them up** (built, v0.2.35) | Nothing in play. "Show them" and the console say what a survivor makes of each zombie near them, and why | "Size-up test": a shambler, a runner and a tough one are made in front of a survivor and each takes a blow; PASS when the three come out different, and for the right reasons |
 | Z2 | **It counts in pressure** (built, v0.2.36) | The same crowd breaks them sooner when runners are in it | The Pressure test's sums, with a runner and a tough one added |
 | Z3 | **A fast one** (built, v0.2.38; the wider berth is not) | They do not walk away from a runner in the open: a door, a fence, or their back to a wall and a shove first | "Runner test": one runner; PASS when it never bit them from behind |
-| Z4 | **A tough one** | They floor it and hit it there; they give it up after so many blows | "Tough test": one zombie with several times the health; PASS when they left it and were not bitten, or killed it on the floor |
+| Z4 | **A tough one** (built, v0.2.42) | They floor it and hit it there; they give it up after so many blows | "Tough test": one zombie with several times the health; PASS when they left it and were not bitten, or killed it on the floor |
 | Z5 | **Remembered by its look** | The second one dressed like the first is treated as dangerous at once | "Kind test": two zombies in the same odd clothes, one after the other |
 
 **Joe's calls for this piece (settled Dec 22, all as planned).**
@@ -524,6 +524,20 @@ Found on the way: the Kite, Wall, Gap and Winded tests give their zombies three 
 "Runner test" (Fighting page): one runner made 20 tiles down a straight row of open ground and set after the nearest survivor, who is taken as they are (armed or not) and learns on a copy. PASS after 30 s, or once it is dead, if it never wounded them from behind; the answer says what they did and how fast they held it to be. The Size-up test now starts its runner 24 tiles off when that ground is free: at 12 it was taken away after one look, still getting up to speed, so 3.44 is "at least".
 
 To watch for in Joe's tests: the Size-up test's new runner pace (if it is well over 3.44, `SizeUp.SPRINTER_PACE` goes up; over 4.2 it becomes "sprint from it"); whether an unarmed survivor really opens a gap on the runner at a run.
+
+**v0.2.42, Dec 22: stage Z4, a tough one.**
+
+| What | How it is built |
+| --- | --- |
+| The cost of one that will not go down | `Pressure.futile`: `Pressure.FUTILE` 2 for each ordinary one's worth the toughest one on its feet after them takes beyond the first, as they hold it (their own blows, or its kind). Added to the cost side of "is this fight worth it". On the floor it costs nothing |
+| Looking again | `st.prAgain`, set by `SizeUp.blow` after every blow that leaves a zombie up at 1.25 times what puts most down or more. `Pressure.judge` then weighs need against cost once more though they are standing, and clears it. This is the first thing that makes a standing survivor weigh the fight again (item 6 of the pressure list in piece 13) |
+| When they give up | No count of blows. Armed with a bat, nothing else at stake: cost passes need at about 3.2 times for an ordinary nerve (need 5), 2.6 for the least and 3.8 for the most; reasons to fight (no way out, hunger, a friend close) add to need as ever, and their own line for "worth it" is blurred like any other |
+| On the floor first | `Fight.shoveFirst` also says yes for one they hold at 1.5 times or more (`SizeUp.FLOOR_TOUGH`); the shove is still weighed against the weapon's own chance of a knock-down |
+| Not built | Walking round a kind known to be tough before any fight (the cost is counted from what they expect of its kind, so they may decline the fight, but nothing plans a way round) |
+
+"Tough test" (Fighting page): one shambler with six times an ordinary one's health, 5 tiles in front, set after the nearest survivor (handed a bat if unarmed), learning on a copy. PASS when they gave it up (no longer standing, 4 tiles or more from it, after landing a blow) unhurt, or killed it; FAIL when it wounded them or they were still at it after 150 s. The answer has the swings, shoves, stomps, falls and what it had taken.
+
+Next for this piece: Z5, the Kind test (two zombies in the same odd clothes, one after the other). The remembering is built (v0.2.35); only the test button is missing.
 
 **What Joe's Size-up test settles.** The paces it prints for the shambler and the runner set the four lines (0.5, 1.1, 2.2, 3.3 tiles a second). If an ordinary shambler measures well over 0.5, every zombie counts for a little too much until the first line is raised. Z3 (a fast one) waits for that test.
 
@@ -579,7 +593,7 @@ Pressure (`HN_Pressure`): the weights that jump in steps and could be slopes at 
 3. Sides (hard quarters), "within reach" at 1.5, one behind, dark at light 0.25, health under 50, a bite under 60 minutes, hurt limbs under 60, a worn weapon at 20 in 100, a long weapon at reach 1.3, a friend within 10 tiles, a loud noise for exactly 10 s.
 4. Winded at exactly breath level 2; a rest broken at exactly 3 tiles; "broken" held while any one zombie at all is after them.
 5. Panic and need steps by moodle level (a slope needs the raw numbers from the panic and needs code).
-6. Once standing they never weigh the fight again until pressure reaches their line.
+6. (partly done, v0.2.42) Once standing they never weighed the fight again until pressure reached their line: now a blow that a zombie should not have survived makes them. Still nothing for twice the zombies arriving or a way out closing.
 
 Leaving (`HN_Flee`):
 1. Feels safe after exactly 10 s with none within 10 tiles (30 s hiding).

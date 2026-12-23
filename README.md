@@ -1,4 +1,4 @@
-# Human Nature (v0.2.41)
+# Human Nature (v0.2.42)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -82,7 +82,14 @@ Grey in the fighting itself (v0.2.40):
 
 A tidy-up (v0.2.41), nothing changes in play: two numbers in the flight code shared one name, and the second quietly replaced the first. Each has its own name now, at the value that was really in force. Looked at for a saving in sight checks and found none to take: every look has to check the zombies in view again, or "is it still in sight" goes wrong, and the cost is already capped (4 line checks a look per survivor, 40 a pass for everyone).
 
-Loaded line: `[HumanNature] loaded v0.2.41`.
+A tough one (v0.2.42): what survivors do about a zombie that will not go down.
+- **It costs more than its weight.** Every blow it takes and stays up for is breath spent for nothing, and that now counts against the fight: two zombies' worth for each ordinary zombie's worth it has taken beyond the first.
+- **They look again.** Standing their ground, survivors did not weigh the fight again until pressure reached their line. Now each blow a zombie plainly should not have survived makes them ask once more whether it is worth it. An ordinary person with a bat and nothing at stake gives one up at a little over three times what puts most down; someone with more nerve, or cornered, or starving, goes on; someone with less gives up sooner. The console says "not worth it ... (one of them takes N times what puts most down)".
+- **On the floor first.** One they know takes a lot of killing (one and a half times most, by their own blows or by its kind) is shoved down first, like a fast one, if their shove is the likelier way to floor it. On the floor a blow lands on the head far more often, and a floored one costs nothing while it lies there.
+- "Tough test" (Fighting page): one shambler with six times the health; PASS when they give it up and leave it unhurt, or kill it.
+- Cost: one compare per zombie in the weighing that already ran; one extra weighing of the fight per blow at a tough one.
+
+Loaded line: `[HumanNature] loaded v0.2.42`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

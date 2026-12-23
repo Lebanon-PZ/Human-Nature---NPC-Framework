@@ -4857,3 +4857,33 @@ Fl.FRESH_MS < Fl.LOOK_NEAR_MS and Fl.LOOK_NEAR_MS + Fl.FRESH_MS <= Fl.SEEN_MS an
 If someone later changes one of the four without the others, this fails and says why.
 
 **Try it.** Open the flight file, search for `FRESH_MS`, and read the comment above the first one.
+
+## 187. A flag: one part leaves a note, another reads it (v0.2.42)
+
+**What we built.** Survivors now give up on a zombie that will not die. No count of blows: each blow it survives makes the fight cost more, and they weigh that against how much they need it.
+
+**The problem.** The part that learns "that one is tough" (sizing up) and the part that decides "is this fight worth it" (pressure) are two files. Pressure already loads sizing-up. If sizing-up loaded pressure back, each would be waiting for the other: a circle. Lua does not sort that out for you.
+
+**The idea: a flag.** Sizing-up does not call anyone. It leaves a note on the survivor:
+
+```lua
+if k >= 1 + SizeUp.NOTABLE then st.prAgain = true end
+```
+
+Pressure, on its next look, reads the note and tears it up:
+
+```lua
+if st.stand and not st.prAgain then return true, many end
+st.prAgain = nil
+```
+
+- First line: standing and no note: carry on, nothing to think about.
+- Second line: the note is cleared, so one blow means one second look, not one every second for ever.
+
+**Why it works.** `st` is a table both files already hold. Neither needs to know the other exists; they only agree on one name. The cost is one compare.
+
+**Mind who clears it.** A flag that is set but never cleared is "always on". A flag cleared by the wrong part is lost. Pick one reader and let only that reader clear it.
+
+**The weighing, not a cap.** There is no "give up after 15 blows". The cost grows by 2 for each ordinary zombie's worth the thing has soaked up. A nervous person gives up at about two and a half times; a hard one at nearly four; someone cornered keeps swinging because they have no choice.
+
+**Try it.** Press "Tough test" and read the answer: how many blows, and how many times what puts most down it had taken when they walked away.

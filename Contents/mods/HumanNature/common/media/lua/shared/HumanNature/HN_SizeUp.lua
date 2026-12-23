@@ -312,6 +312,9 @@ function SizeUp.blow(rec, st, zom, lost, dead, now)
     if k > 1 then
         fold(rec, e, 3, k, e.tf)
         e.tf = k
+        -- (v0.2.42) it took that and is still up: standing their ground, they ask again
+        -- whether this fight is worth it (HN_Pressure.judge reads and clears the flag)
+        if k >= 1 + SizeUp.NOTABLE then st.prAgain = true end
         -- said once it is plainly more than most take, and again at each whole one's worth
         -- (v0.2.37: in game the first line read "1 times what puts most down")
         if k >= 1 + SizeUp.NOTABLE and (e.told == nil or math.floor(k) > e.told) then
@@ -345,12 +348,15 @@ Flee.fastHook = function(rec, st, now)
     return SizeUp.paceFor(st.zFast, SizeUp.margin(rec, st, now))
 end
 
--- (v0.2.38, stage Z3) Fighting: is this one fast enough that it should be put on the
--- floor first? One they could not walk away from. Asked only with a weapon in hand and
+-- (v0.2.38, stage Z3) Fighting: should this one be put on the floor first? A fast one:
+-- one they could not walk away from. Asked only with a weapon in hand and
 -- that zombie within a shove's reach.
+-- (v0.2.42, stage Z4) ... or one that takes a lot of killing, as they hold it: on the
+-- floor a blow lands on the head far more often (the game's rule).
+SizeUp.FLOOR_TOUGH = 1.5
 Fight.shoveFirst = function(rec, st, zom, now)
-    local _, f = SizeUp.of(rec, st, zom, now)
-    return SizeUp.paceFor(f, SizeUp.margin(rec, st, now)) >= 1
+    local _, f, t = SizeUp.of(rec, st, zom, now)
+    return SizeUp.paceFor(f, SizeUp.margin(rec, st, now)) >= 1 or t >= SizeUp.FLOOR_TOUGH
 end
 
 -- For tests and the console: what they know of this one zombie itself. Its best pace

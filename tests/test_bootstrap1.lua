@@ -20163,4 +20163,211 @@ local ok85, err85 = pcall(section85)
 H.expect(ok85, "section 85 ran to the end (" .. tostring(err85) .. ")")
 end)()
 
+---------------------------------------------------------------------------
+-- 86. A tough one (v0.2.42, combat-plan.md piece 12, stage Z4): one that will not go down
+-- costs more than its weight, every blow it takes and stays up for makes them ask again
+-- whether the fight is worth it, it is put on the floor first, and the one-press Tough
+-- test.
+;(function()
+local function section86()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(12060.5, 12060.5)
+    playerInvisible = true
+    SandboxVars.ZombieLore, SandboxVars.TimeSinceApo = nil, nil
+    HN = startSession()
+    local G, RT, F, Fl, P, S, Ch = HN.Grey, HN.RT, HN.Fight, HN.Flee, HN.Pressure, HN.SizeUp, HN.Chase
+    HN.Carry.look = function() return nil end
+    local function close(a, b) return a ~= nil and math.abs(a - b) < 0.001 end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 12080, 12060, 0
+    rec.born = 7
+    rec.pr = { t = 50, b = 50, s = 50 }
+    HN.Store.add(rec)
+    local realUpdate, realKnows, realReact, realBitten = Fl.update, Fl.knows, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    Fl.knows = function() return true end
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, who = st(body), HN.Store.fullName(rec)
+    local stt = RT.walkState(rec.id)
+    HN.Carry.put(rec, HN.Carry.read(instanceItem(RT.WEAPON_ITEM)))
+    F.arm(body, rec)
+    local function scene(dy)
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        sb.x, sb.y, sb.fwd, sb.state = 12080.5, 12060.5, { 0, 1 }, nil
+        local z = createZombie(12080.5, 12060.5 + dy, 0)
+        st(z).target, st(z).fwd = body, { 0, -1 }
+        Ch.seat(z, rec, HN.now(), sb.x, sb.y, 0)
+        Fl.scan()
+        Fl.remember(stt, HN.now() + 60000, 12080.5, 12060.5 + dy)
+        stt.sz, rec.zw, rec.zk, rec.zkHot = nil, nil, nil, nil
+        return z
+    end
+    local now = HN.now()
+
+    -- what it costs
+    local z1 = scene(1)
+    P.reset(stt)
+    P.weigh(body, rec, stt, now)
+    local c0 = P.cost(body, rec, stt, now)
+    H.expect(P.seen.toughMax == 1 and P.futile(rec, stt) == 0, "an ordinary one after them: nothing futile about it")
+    S.blow(rec, stt, z1, 1.95 * 3, false, now)
+    P.weigh(body, rec, stt, now)
+    H.expect(close(P.seen.toughMax, 3) and close(P.futile(rec, stt), 4) and close(P.cost(body, rec, stt, now), c0 + 1 + 4),
+        "it has taken three times what puts most down and is still up: it weighs one more, and the fight costs four more on top (two for each ordinary one's worth beyond the first)")
+    st(z1).onFloor = true
+    P.weigh(body, rec, stt, now)
+    H.expect(P.seen.toughMax == 1 and P.futile(rec, stt) == 0, "while it lies on the floor it is no cost at all: that is when to finish it")
+    st(z1).onFloor = false
+
+    -- a blow it took and stayed up for: they will ask again
+    local z2 = scene(1)
+    stt.prAgain = nil
+    S.blow(rec, stt, z2, 1.0, false, now)
+    H.expect(stt.prAgain == nil, "a blow any zombie would have taken: no second thoughts")
+    S.blow(rec, stt, z2, 1.3, false, now)
+    H.expect(stt.prAgain == nil, "a little over what puts most down (1.18): not yet")
+    S.blow(rec, stt, z2, 0.3, false, now)
+    H.expect(stt.prAgain == true, "plainly more than most take (1.33) and still up: they will ask again whether this is worth it")
+    stt.prAgain = nil
+    S.blow(rec, stt, z2, 0.5, false, now)
+    H.expect(stt.prAgain == true, "and again after every blow it stays up for")
+    stt.prAgain = nil
+    S.blow(rec, stt, z2, 0.5, true, now)
+    H.expect(stt.prAgain == nil, "the blow that kills it: nothing left to ask")
+
+    -- standing, they look again only then
+    local z3 = scene(1)
+    S.blow(rec, stt, z3, 1.95 * 3, false, now)
+    local realNeed = P.need
+    local needs, askedNeed = 10, 0
+    P.need = function() askedNeed = askedNeed + 1 return needs end
+    P.reset(stt)
+    stt.stand, stt.prAgain = true, nil
+    local yes = P.judge(body, rec, stt, now, 1, 1)
+    H.expect(yes == true and askedNeed == 0, "standing their ground, nothing new: they stand, and the fight is not weighed again")
+    stt.prAgain = true
+    yes = P.judge(body, rec, stt, now, 1, 1)
+    H.expect(yes == true and askedNeed == 1 and stt.prAgain == nil, "it took another blow: weighed again, once; with reason enough (10) they stay")
+    yes = P.judge(body, rec, stt, now, 1, 1)
+    H.expect(yes == true and askedNeed == 1, "(not again until the next such blow)")
+    stt.prAgain, needs = true, 3
+    local why
+    yes, _, why = P.judge(body, rec, stt, now, 1, 1)
+    H.expect(yes == false and tostring(why):find("^not worth it: ") ~= nil and tostring(why):find("%(one of them takes 3 times what puts most down%)$") ~= nil,
+        "with little reason to fight (3): not worth it, and it says which one (" .. tostring(why) .. ")")
+    -- an ordinary person with a bat and no other reason: about three times is the limit
+    P.need = realNeed
+    local function stays(times)
+        local z = scene(1)
+        S.blow(rec, stt, z, 1.95 * times, false, now)
+        P.reset(stt)
+        stt.stand, stt.prAgain = true, true
+        return (P.judge(body, rec, stt, now, 1, 1))
+    end
+    H.expect(stays(2.5) == true and stays(3) == true and stays(3.5) == false and stays(5) == false,
+        "this person (an ordinary nerve, a bat, nothing at stake): goes on at 2.5 and 3 times what puts most down, gives it up at 3.5")
+    rec.pr.t = 100
+    H.expect(stays(3.5) == true and stays(4.5) == false, "someone who takes a lot goes on longer")
+    rec.pr.t = 0
+    H.expect(stays(2.5) == true and stays(3) == false, "someone who takes little gives up sooner")
+    rec.pr.t = 50
+    stt.stand, stt.prAgain = nil, nil
+
+    -- on the floor first
+    local z4 = scene(1)
+    H.expect(F.shoveFirst(rec, stt, z4, now) == false, "an ordinary one: no reason to put it on the floor first")
+    S.blow(rec, stt, z4, 1.95 * 1.3, false, now)
+    H.expect(F.shoveFirst(rec, stt, z4, now) == false, "1.3 times what puts most down: not yet")
+    S.blow(rec, stt, z4, 1.95 * 0.3, false, now)
+    H.expect(F.shoveFirst(rec, stt, z4, now) == true, "1.6 times: this one goes on the floor first")
+    local realKnock = F.knockChance
+    F.knockChance = function() return 45 end
+    F.cancel(rec.id)
+    stt.fightRestAt, stt.swinging, stt.stand, stt.prAgain = nil, nil, nil, nil
+    sb.vars.HNShove, sb.vars.HNSwing2H = nil, nil
+    H.expect(realReact(body, rec, stt, HN.now()) == true and sb.vars.HNShove == true and sb.vars.HNSwing2H ~= true, "in the fight: someone whose shove is the likelier shoves the tough one down")
+    F.cancel(rec.id)
+    F.knockChance = realKnock
+    stt.fightRestAt, stt.swinging = nil, nil
+
+    -- the one-press Tough test
+    local zw
+    local function press()
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        sb.x, sb.y, sb.fwd, sb.state = 12080.5, 12060.5, { 0, 1 }, nil
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        stt.fleeing, stt.stand, stt.sz = nil, nil, nil
+        F.last, F.lastBite = nil, nil
+        zw = HN.SizeUp.world(rec)
+        H.clear()
+        RT.toughTest(H.player)
+        stt = RT.walkState(rec.id)
+        return zombieList[2]
+    end
+    local zt = press()
+    H.expect(#zombieList == 2 and st(zt).speedType == 3 and close(st(zt).health, 1.95 * 6) and close(st(zt).y, 12065.5) and Ch.chasing(zt) == rec.id
+        and H.logged("TOUGH TEST: made a shambler with 6 times an ordinary one's health 5 tiles from " .. who), "Tough test: one shambler with six times the health, 5 tiles in front, set after them")
+    H.expect(rec.zw ~= zw, "(they learn on a copy)")
+    stt.stand = true
+    F.last = { id = rec.id, hit = true, weapon = "Baseball Bat" }; seconds(0.5)
+    F.last = { id = rec.id, hit = true, knock = true }; seconds(0.5)
+    F.last = { id = rec.id, hit = true, stomp = true }; seconds(0.5)
+    F.last = { id = rec.id, hit = false, weapon = "Baseball Bat" }; seconds(0.5)
+    S.blow(rec, stt, zt, 1.95 * 3.5, false, HN.now())
+    seconds(0.5)
+    H.expect(not H.logged("TOUGH TEST [PFN]"), "still standing up to it: no answer yet")
+    stt.stand = nil
+    seconds(0.5)
+    H.expect(H.logged("TOUGH TEST PASS: " .. who .. " gave the tough one up and left it, unhurt %(1 swing%(s%), 1 shove%(s%), 1 stomp%(s%); on the floor 1 time%(s%); it had taken 3.5 times what puts most down, of 6;"),
+        "they gave it up and are 4 tiles or more from it: PASS, with the blows, the falls and what it had taken (a swing that met nothing is not counted)")
+    H.expect(#zombieList == 1 and rec.zw == zw, "the zombie is taken away, and what they learned from it is taken back")
+    zt = press()
+    stt.stand = true; seconds(0.5)
+    st(zt).y = 12061.5
+    stt.stand = nil
+    F.last = { id = rec.id, hit = true, weapon = "Baseball Bat" }; seconds(0.5)
+    H.expect(not H.logged("TOUGH TEST [PFN]"), "not standing, but it is a tile away: they have not left it")
+    F.lastBite = { id = rec.id, what = "wound", pos = 2 }
+    seconds(0.5)
+    H.expect(H.logged("TOUGH TEST FAIL: the tough one got its teeth or nails into " .. who), "wounded: FAIL")
+    zt = press()
+    stt.stand = true
+    F.last = { id = rec.id, hit = true, stomp = true }; seconds(0.5)
+    st(zt).dead = true
+    seconds(0.5)
+    H.expect(H.logged("TOUGH TEST PASS: " .. who .. " killed the tough one %(0 swing%(s%), 0 shove%(s%), 1 stomp%(s%)"), "killed: PASS")
+    zt = press()
+    stt.stand = true
+    seconds(RT.TOUGH_S + 1)
+    H.expect(H.logged("TOUGH TEST FAIL: " .. who .. " was still at it after 150 s"), "still standing up to it after two and a half minutes: FAIL")
+    zt = press()
+    seconds(RT.TOUGH_S + 1)
+    H.expect(H.logged("TOUGH TEST FAIL: " .. who .. " never stood up to it after 150 s"), "never stood: FAIL")
+    zt = press()
+    zt:removeFromSquare()
+    seconds(0.5)
+    H.expect(H.logged("TOUGH TEST NOT RUN: the zombie went away"), "the zombie gone: NOT RUN")
+    press()
+    H.clear()
+    RT.toughTest(H.player)
+    H.expect(H.logged("Tough test: a test is already running"), "one at a time")
+    seconds(RT.TOUGH_S + 1)
+    playerInvisible = false
+    press()
+    H.expect(H.logged("Tough test NOT RUN: turn Invisible on first") and #zombieList == 1, "Invisible off: NOT RUN")
+    playerInvisible = true
+    H.expect(not HN.disabled["rt.toughLook"] and not HN.disabled["rt.toughMake"] and not HN.disabled["rt.sizeBack"] and not HN.disabled["fight.shoveFirst"], "nothing failed along the way")
+    F.last, F.lastBite = nil, nil
+    Fl.update, Fl.knows, F.react, F.bitten = realUpdate, realKnows, realReact, realBitten
+    HN.removeAll()
+end
+local ok86, err86 = pcall(section86)
+H.expect(ok86, "section 86 ran to the end (" .. tostring(err86) .. ")")
+end)()
+
 H.done()
