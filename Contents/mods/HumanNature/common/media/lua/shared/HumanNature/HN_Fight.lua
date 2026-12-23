@@ -530,9 +530,11 @@ end
 local landWeapon -- (v0.2.10, further down)
 local landStomp  -- (v0.2.17, further down)
 local landPerson -- (v0.2.48, further down)
+local landShovePerson -- (v0.2.63, further down)
 
 -- The moment of impact.
 local function land(id, s, byClock)
+    if s.personShove then return landShovePerson(id, s, byClock) end
     if s.person then return landPerson(id, s, byClock) end
     if s.stomp then return landStomp(id, s, byClock) end
     if s.w ~= nil then return landWeapon(id, s, byClock) end
@@ -1093,6 +1095,93 @@ landPerson = function(id, s, byClock)
     HN.log(name .. " hits a person with " .. h.name .. (crit and " and knocks them down" or "") .. (behind and " (from behind)" or ""))
     local _, broke = Fight.wear(rec, h)
     last.broke = broke
+end
+
+-- (v0.2.63, combat-plan.md piece 7, stage H6, second half) A shove at a person: the
+-- same move as a shove at a zombie, with no wound. At the moment it lands the person is
+-- staggered back (the game's own stagger on a player, proven in the Pinned test), or
+-- knocked down by the game's rule for a shove on a person: 20 in 100, + 2 a level of the
+-- shover's Strength, - 5 a level out of breath and of load, - 1.3 a level of panic, + 5
+-- from behind. As with your shove on them (HN_Bump), Strength is theirs over yours and
+-- Fitness counts at half. Fight.shovePersonChance is the hook for traits.
+-- Call rate: on demand (HN_Defend's fight); the move is timed by Fight.onTick.
+Fight.SHOVE_DOWN = 20
+function Fight.shovePersonChance(rec, st, p, behind)
+    local c = Fight.SHOVE_DOWN
+        + 2 * ((Skills.level(rec, "Strength") or 5) - Bump.strengthOf(p))
+        + 1 * ((Skills.level(rec, "Fitness") or 5) - Bump.fitnessOf(p))
+        - 5 * (st.breathLv or 0) - 5 * Carry.level(rec) - 1.3 * Panic.level(st)
+    if behind then c = c + 5 end
+    if c < 0 then c = 0 end
+    return c
+end
+
+-- Start a shove at this person. Returns true, or false and why not.
+function Fight.shoveAt(body, rec, st, target)
+    if not Fight.free(body, st, rec.id) then return false, "they are not free to" end
+    if target == nil or target:isDead() or target:getCurrentSquare() == nil then return false, "they are gone" end
+    if math.floor(target:getZ()) ~= math.floor(body:getZ()) then return false, "they are on another floor" end
+    local r = Fight.REACH + Fight.REACH_SLACK
+    if HN.dist2(body:getX(), body:getY(), target:getX(), target:getY()) > r * r then return false, "they are out of reach" end
+    body:faceLocationF(target:getX(), target:getY())
+    body:setVariable(Fight.REACTION_VAR, "")
+    body:setVariable(Fight.SHOVE_HIT_VAR, false)
+    body:setVariable(Fight.SHOVE_VAR, true)
+    swings[rec.id] = { body = body, rec = rec, st = st, target = target, personShove = true, t = HN.now(), hit = false,
+        onVar = Fight.SHOVE_VAR, hitVar = Fight.SHOVE_HIT_VAR, hitMs = Fight.HIT_MS, endMs = Fight.END_MS }
+    st.swinging = true
+    Fight.count = Fight.count + 1
+    HN.tryOnce("fight.voice", Voice.say, body, rec, "MeleeShove")
+    local swing = Fight.shoveBreath(rec)
+    Breath.set(rec, st, Breath.get(st) - swing)
+    HN.dlog(Store.fullName(rec) .. " shoves at a person")
+    return true
+end
+
+-- The moment a shove at a person lands.
+landShovePerson = function(id, s, byClock)
+    s.hit = true
+    s.hitAt = HN.now()
+    local body, rec, st, p = s.body, s.rec, s.st, s.target
+    local name = Store.fullName(rec)
+    local last = { id = id, hit = false, byClock = byClock, ms = s.hitAt - s.t, weapon = "a shove", person = true, shove = true }
+    Fight.lastStrike = last
+    if p:isDead() or p:getCurrentSquare() == nil then
+        last.why = "they are gone"
+    elseif math.floor(p:getZ()) ~= math.floor(body:getZ()) then
+        last.why = "they are on another floor"
+    else
+        local r = Fight.REACH + Fight.REACH_SLACK
+        if HN.dist2(body:getX(), body:getY(), p:getX(), p:getY()) > r * r then last.why = "they are out of reach" end
+    end
+    if last.why ~= nil then
+        HN.dlog(name .. "'s shove at a person meets nothing: " .. last.why)
+        return
+    end
+    local px, py = p:getX(), p:getY()
+    local fx, fy = p:getDotWithForwardDirection(px + 1, py), p:getDotWithForwardDirection(px, py + 1)
+    local behind = Flee.inFront(body:getX() - px, body:getY() - py, fx, fy) == 0
+    local chance = Fight.shovePersonChance(rec, st, p, behind)
+    local down = Fight.roll() * 100 < chance
+    local already = false
+    pcall(function() already = p:isBumped() or p:isOnFloor() end)
+    if already then
+        last.how = "nothing (you were already reeling)"
+    elseif down then
+        local ok = pcall(function()
+            p:setHitFromBehind(behind)
+            p:setKnockedDown(true)
+        end)
+        last.how = ok and "a knock-down" or "nothing"
+    else
+        last.how = HN.tryOnce("fight.shovedYou", function() Bump.throwOff(p, body); return "a stagger" end) or "nothing"
+    end
+    last.hit = last.how == "a knock-down" or last.how == "a stagger"
+    last.down, last.behind, last.chance = last.how == "a knock-down", behind, chance
+    local _, each = Fight.shoveBreath(rec)
+    Breath.set(rec, st, Breath.get(st) - each)
+    HN.log(name .. " shoves you " .. (last.down and "over" or "back") .. (behind and " (from behind)" or "") .. " (" .. HN.round(chance) .. " in 100 to floor you)" ..
+        (last.hit and "" or ": " .. tostring(last.how)))
 end
 
 -- Do they want this thing as a weapon? (HN_Carry's looking for things.) The hook for traits.

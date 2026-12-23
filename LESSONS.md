@@ -5476,3 +5476,31 @@ Health 100 keeps all of it, health 40 keeps 40 hundredths. Multiplying by a numb
 **A roll that can be handed in.** `Bump.stoodOn(p, body, rec, st, now, roll)` uses the game's dice unless a `roll` function is given. Tests hand in `function() return 0 end` to make the outcome certain, with no global dice to put back afterwards.
 
 **Try it.** Knock a survivor down, stand on them, and read the console: "is pinned under you, and struggles (N in 100 a try)". Lower your Strength in the debug menu and try again.
+
+## 207. The same answer every time, without saving it (v0.2.63)
+
+**What we built.** Survivors can shove you. And about 1 in 10 is hostile by nature: armed and seeing you near, they warn you off, then come at you.
+
+**The problem.** "Is this person hostile?" must be random across people but never change for one person. Rolling the game's dice each time would give a different answer each time. Saving the answer works, but then it is frozen even if their temper changes later.
+
+**The idea: dice made from their name.** `HN_Dice` turns a piece of text into a number between 0 and 1, always the same number for the same text:
+
+```lua
+function Defend.hostile(rec)
+    local t, k = Traits.personality(rec, "temper"), Traits.personality(rec, "kindness")
+    local share = Defend.HOSTILE * clamp(1 + (t - k) / 50, 0, 3)
+    return Dice.for01(rec, "hostile", 0) < share
+end
+```
+
+- `Dice.for01(rec, "hostile", 0)` is this person's own fixed roll for the question "hostile".
+- `share` is the bar that roll has to get under: 0.10 for an average person, up to three times that for the hot and unkind, nothing for the mild and kind.
+- The roll never changes; the bar moves with who they are. So nothing is saved, and it still follows their nature.
+
+**Testing "about 1 in 10".** You cannot test a chance on one person. The test makes 2000 people on paper and counts: between 140 and 260 must be hostile, far more among the hot and unkind, none among the mild and kind.
+
+**A warning is a small state of its own.** Not hostile, warning, coming at you: three stages, each with one way forward and one way out. The warning stores only when it began; "five seconds later" is a subtraction, as in lesson 204.
+
+**Reuse.** The shove at you uses the stagger proven by the Pinned test and the knock-down proven by the Hit-me test. The hostile fight is the Duel fight with two rules changed. Almost nothing here was new machinery.
+
+**Try it.** Press "Hostile test" on the People page and stand still. Then press "Show them" on a few survivors and look for "Hostile by nature".

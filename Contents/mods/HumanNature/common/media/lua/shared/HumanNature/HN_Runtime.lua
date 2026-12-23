@@ -1729,7 +1729,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -4811,6 +4811,8 @@ function RT.skillRows(player)
     end
     local did = HN.tryOnce("defend.describe", Defend.describe, rec, RT.walkState(id), Grudge.key(player))
     if did ~= nil then about[#about + 1] = did end
+    local nature = HN.tryOnce("defend.nature", Defend.describeNature, rec, RT.walkState(id))
+    if nature ~= nil then about[#about + 1] = nature end
     return Store.fullName(rec), Skills.rows(rec), about
 end
 
@@ -6993,6 +6995,258 @@ function RT.pinTest(player)
     RT.say(player, "Pinned test: " .. name .. " is put on the ground; the answer comes when they lie there")
     HN.log("PINNED TEST: " .. name .. " is put on the ground")
     RT.after(0.25, pinStep)
+end
+
+-- (v0.2.63, combat-plan.md piece 7, stage H6, second half) The one-press Shove-me
+-- test. Stand right in front of the nearest survivor, within arm's reach. They shove
+-- you twice, with the odds fixed so both answers are seen:
+--  1. No chance of flooring you: you stagger back (the game's stagger starts on you).
+--  2. A certain floor: you are knocked down.
+-- No wound either time. PASS, FAIL (which part) or NOT RUN. Call rate: on command
+-- only; one look every quarter second for at most RT.SHOVEME_S s.
+RT.SHOVEME_S = 15
+
+local function shovemeEnd(c, text)
+    more.shoveme = nil
+    Fight.shovePersonChance = c.realChance
+    RT.say(c.player, text)
+end
+
+local function shovemeStep()
+    local c = more.shoveme
+    if c == nil then return end
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body == nil or rec == nil or st == nil then
+        shovemeEnd(c, "SHOVE-ME TEST NOT RUN: " .. c.name .. " went away")
+        return
+    end
+    local p = c.player
+    local secs = (HN.now() - c.start) / 1000
+    local last = Fight.lastStrike
+    local landed = last ~= nil and last ~= c.seen and last.id == c.id and last.shove
+    if c.phase == 1 then
+        if landed then
+            c.seen = last
+            if not last.hit then
+                shovemeEnd(c, "SHOVE-ME TEST NOT RUN: the first shove met nothing (" .. tostring(last.why or last.how) .. "). Stand still, right in front of them")
+                return
+            end
+            local kind = nil
+            pcall(function() kind = p:getBumpType() end)
+            c.first = tostring(last.how)
+            if last.how ~= "a stagger" or kind ~= "stagger" then
+                shovemeEnd(c, "SHOVE-ME TEST FAIL: with no chance of a fall, the shove gave " .. tostring(last.how) .. " (the game's bump on you: " .. tostring(kind) .. ")")
+                return
+            end
+            c.phase = 2
+        end
+    elseif c.phase == 2 then
+        -- when you and they are both ready again: the certain one
+        local reeling = true
+        pcall(function() reeling = p:isBumped() or p:isOnFloor() end)
+        if not reeling and not st.swinging and (st.fightRestAt == nil or HN.now() >= st.fightRestAt) then
+            Fight.shovePersonChance = function() return 100 end
+            local ok, why = Fight.shoveAt(body, rec, st, p)
+            if ok ~= true then
+                shovemeEnd(c, "SHOVE-ME TEST NOT RUN: the second shove could not start (" .. tostring(why) .. "). Stay right in front of them")
+                return
+            end
+            c.phase = 3
+        end
+    elseif c.phase == 3 then
+        if landed then
+            c.seen = last
+            c.second = tostring(last.how)
+            c.phase = 4
+            c.landAt = HN.now()
+        end
+    elseif c.phase == 4 and HN.now() - c.landAt >= 250 then
+        local down = false
+        pcall(function() down = p:isKnockedDown() or p:isOnFloor() end)
+        if c.second == "a knock-down" and down then
+            shovemeEnd(c, "SHOVE-ME TEST PASS: with no chance of a fall " .. c.name .. " shoved you back (a stagger); with a certain one you were knocked down. No wound either time")
+        else
+            shovemeEnd(c, "SHOVE-ME TEST FAIL: with a certain fall, the shove gave " .. tostring(c.second) .. (down and "" or ", and you are not down"))
+        end
+        return
+    end
+    if secs >= RT.SHOVEME_S then
+        shovemeEnd(c, "SHOVE-ME TEST FAIL: not finished in " .. RT.SHOVEME_S .. " s (stopped at part " .. c.phase .. " of 4)")
+        return
+    end
+    RT.after(0.25, shovemeStep)
+end
+
+function RT.shoveMeTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Shove-me test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Shove-me test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.asleep or st.fleeing or st.down ~= nil or st.swinging then
+        RT.say(player, "Shove-me test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    local d = math.sqrt(HN.dist2(body:getX(), body:getY(), player:getX(), player:getY()))
+    if d > Fight.REACH or math.floor(body:getZ()) ~= math.floor(player:getZ()) then
+        RT.say(player, "Shove-me test NOT RUN: you are " .. HN.round(d * 10) / 10 .. " tiles from " .. name .. ". Stand within " .. Fight.REACH .. " tiles, right in front of them")
+        return
+    end
+    local c = { id = id, name = name, player = player, start = HN.now(), seen = Fight.lastStrike, phase = 1, realChance = Fight.shovePersonChance }
+    Fight.shovePersonChance = function() return 0 end
+    local ok, why = Fight.shoveAt(body, rec, st, player)
+    if ok ~= true then
+        Fight.shovePersonChance = c.realChance
+        RT.say(player, "Shove-me test NOT RUN: " .. name .. " could not shove you (" .. tostring(why) .. ")")
+        return
+    end
+    more.shoveme = c
+    RT.say(player, "Shove-me test: " .. name .. " shoves you twice. Stand still; the answer comes in a moment")
+    HN.log("SHOVE-ME TEST: " .. name .. " shoves you from " .. HN.round(d * 10) / 10 .. " tiles")
+    RT.after(0.25, shovemeStep)
+end
+
+-- (v0.2.63, combat-plan.md piece 7, stage H8) The one-press Hostile test. The nearest
+-- survivor (who must see you, within Defend.HOSTILE_R tiles) is handed a bat if their
+-- hands are empty and treated as hostile by nature for the test.
+--  1. Made weak against you: nothing must start (never against someone clearly stronger).
+--  2. Made strong: they must warn you first, and not come at you yet.
+--  3. You are still there when the warning runs out: they come at you.
+-- Then it is all called off before a blow lands, and put back as it was. Stand still.
+-- PASS, FAIL (which part) or NOT RUN. Call rate: on command only; one look every half
+-- second for under RT.HOSTILE_S s.
+RT.HOSTILE_S = 14
+
+local function hostileEnd(c, text)
+    more.hostile = nil
+    Defend.testHostile, Defend.testInputs = nil, nil
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if rec ~= nil then rec.hosAt = c.keepAt end
+    if st ~= nil then
+        st.warn, st.foe, st.away = nil, nil, nil
+        if body ~= nil then
+            HN.tryOnce("rt.hostileStop", function()
+                Body.setPace(body, 0)
+                rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+                body:getPathFindBehavior2():cancel()
+                body:setVariable("bPathfind", false)
+            end)
+        end
+    end
+    RT.say(c.player, text)
+end
+
+local function hostileStep()
+    local c = more.hostile
+    if c == nil then return end
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body == nil or rec == nil or st == nil then
+        hostileEnd(c, "HOSTILE TEST NOT RUN: " .. c.name .. " went away")
+        return
+    end
+    local now = HN.now()
+    if c.phase == 1 then
+        if st.warn ~= nil or st.foe ~= nil then
+            hostileEnd(c, "HOSTILE TEST FAIL: made weak against you, " .. c.name .. " started it anyway")
+            return
+        end
+        if now - c.at >= 2500 then
+            Defend.testInputs = RT.DEFEND_STRONG
+            c.phase, c.at = 2, now
+        end
+    elseif c.phase == 2 then
+        if st.foe ~= nil then
+            hostileEnd(c, "HOSTILE TEST FAIL: made strong, " .. c.name .. " came at you with no warning")
+            return
+        end
+        if st.warn ~= nil then
+            c.phase, c.at = 3, now
+        elseif now - c.at >= 3500 then
+            hostileEnd(c, "HOSTILE TEST FAIL: made strong, armed and seeing you, " .. c.name .. " gave no warning in 3.5 s" ..
+                (st.seesPlayer and "" or " (they no longer see you)"))
+            return
+        end
+    elseif c.phase == 3 then
+        if st.foe ~= nil and st.foe.hostile then
+            hostileEnd(c, "HOSTILE TEST PASS: made weak against you, " .. c.name .. " left you alone; made strong, they warned you off first, and came at you " ..
+                HN.round((now - c.at) / 100) / 10 .. " s later when you had not left. Called off before a blow, and put back as it was")
+            return
+        end
+        if st.warn == nil then
+            hostileEnd(c, "HOSTILE TEST FAIL: the warning ended without them coming at you (did you move away?)")
+            return
+        end
+        if now - c.at >= Defend.WARN_MS + 3500 then
+            hostileEnd(c, "HOSTILE TEST FAIL: " .. c.name .. " warned you but never came at you")
+            return
+        end
+    end
+    if (now - c.start) / 1000 >= RT.HOSTILE_S then
+        hostileEnd(c, "HOSTILE TEST FAIL: not finished in " .. RT.HOSTILE_S .. " s (stopped at part " .. c.phase .. " of 3)")
+        return
+    end
+    RT.after(0.5, hostileStep)
+end
+
+function RT.hostileTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Hostile test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Hostile test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.asleep or st.fleeing or st.down ~= nil or st.swinging or st.foe ~= nil or st.away ~= nil then
+        RT.say(player, "Hostile test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    local d = math.sqrt(HN.dist2(body:getX(), body:getY(), player:getX(), player:getY()))
+    if not st.seesPlayer or d > Defend.HOSTILE_R then
+        RT.say(player, "Hostile test NOT RUN: " .. name .. " must see you, within " .. Defend.HOSTILE_R .. " tiles (you are " .. HN.round(d * 10) / 10 ..
+            " away" .. (st.seesPlayer and "" or ", and they do not see you") .. "). Invisible off")
+        return
+    end
+    if Flee.countNear(body:getX(), body:getY(), math.floor(body:getZ()), Defend.ZOMBIE_R) > 0 then
+        RT.say(player, "Hostile test NOT RUN: a zombie is within " .. Defend.ZOMBIE_R .. " tiles of " .. name .. ". Nobody starts on a person with zombies about")
+        return
+    end
+    if Fight.weapon(id, body) == nil then
+        HN.tryOnce("rt.hostileBat", function()
+            Carry.put(rec, Carry.read(instanceItem(RT.WEAPON_ITEM)))
+            Fight.arm(body, rec)
+        end)
+        if Fight.weapon(id, body) == nil then
+            RT.say(player, "Hostile test NOT RUN: " .. name .. " could not be handed a bat")
+            return
+        end
+        HN.log("HOSTILE TEST: " .. name .. " had no weapon and was handed a baseball bat")
+    end
+    more.hostile = { id = id, name = name, player = player, start = HN.now(), at = HN.now(), phase = 1, keepAt = rec.hosAt }
+    rec.hosAt = nil
+    Flee.trustPlayer[id] = nil
+    Defend.testHostile = true
+    Defend.testInputs = { temper = 50, nerve = 50, armed = true, theirWd = 0, yourWd = 3, theirHp = 30, yourHp = 100, theirBody = 2, yourBody = 14, anger = 0, scared = false }
+    RT.say(player, "Hostile test: " .. name .. " is treated as hostile. Stand still; the answer comes in under " .. RT.HOSTILE_S .. " s")
+    HN.log("HOSTILE TEST: " .. name .. " is treated as hostile by nature: first weak against you, then strong")
+    RT.after(0.5, hostileStep)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.

@@ -710,6 +710,7 @@ local function placePlayer(x, y, z)
             if v ~= "" and playerHit.vars.hitpvp == false then playerHit.state = "hitreaction" end
         end,
         isKnockedDown = function() return playerHit.down == true end,
+        setKnockedDown = function(_, v) playerHit.down = v end, -- (v0.2.63: shoved over)
         Hit = function(_, weapon, wielder, dmg, ignore, mod)
             bump("playerHit")
             playerHit.calls[#playerHit.calls + 1] = { weapon = weapon, wielder = wielder, dmg = dmg, ignore = ignore, mod = mod,
@@ -22284,6 +22285,325 @@ end
 local ok97, err97 = pcall(section97)
 playerBump = { vars = {} }
 H.expect(ok97, "section 97 ran to the end (" .. tostring(err97) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 98. A survivor shoves you, and the hostile one (v0.2.63, combat-plan.md piece 7,
+-- stages H6 second half and H8): the shove at a person, fighting with empty hands, a
+-- shove when you crowd an armed one; who is hostile, the warning, coming at you, how it
+-- ends; the one-press Shove-me and Hostile tests.
+---------------------------------------------------------------------------
+;(function()
+local function section98()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerCrit, playerHand, playerDown, playerStrength, playerFitness = false, false, false, nil, nil, nil, nil
+    playerBump = { vars = {} }
+    playerFwd = { 0, -1 }
+    placePlayer(13280.5, 13261.5)
+    HN = startSession()
+    local RT, G, D, Fl, F, B = HN.RT, HN.Grudge, HN.Defend, HN.Flee, HN.Fight, HN.Bump
+    HN.Carry.look = function() return nil end
+    Perks = Perks or {}
+    Perks.Strength, Perks.Fitness = Perks.Strength or "str", Perks.Fitness or "fit"
+    local realUpdate, realReact, realBitten = Fl.update, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    local function near(x, y) return math.abs(x - y) < 0.001 end
+    local function person(x, y, armed)
+        local p = { id = HN.Store.newId() }
+        HN.Look.newLook(p); HN.Look.newName(p)
+        p.x, p.y, p.z = x, y, 0
+        p.born = 7
+        HN.Store.add(p)
+        local b = RT.buildBody(p, true)
+        if armed then
+            HN.Carry.put(p, HN.Carry.read(instanceItem(RT.WEAPON_ITEM)))
+            F.arm(b, p)
+        end
+        return p, b
+    end
+    local realLevel = HN.Skills.level
+    HN.Skills.level = function(r, id) if id == "Strength" or id == "Fitness" then return 5 end return realLevel(r, id) end
+    HN.Grey.exact = true
+    local realRand = ZombRand
+    ZombRand = function(n) if n == 5 then return 2 end return n - 1 end
+    local rec, body = person(13280, 13260, false)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 13280.5, 13260.5, { 0, 1 }
+    local who = HN.Store.fullName(rec)
+    local you = getSpecificPlayer(0)
+    local me = G.key(you)
+    local realRoll = F.roll
+    -- the odds of being floored by their shove
+    H.expect(F.shovePersonChance(rec, stt, you, false) == 20 and F.shovePersonChance(rec, stt, you, true) == 25, "their shove floors you 20 in 100 at even build, 25 from behind")
+    playerStrength, playerFitness = 8, 9
+    H.expect(F.shovePersonChance(rec, stt, you, false) == 10, "you 3 levels stronger and 4 fitter: 10 in 100")
+    playerStrength, playerFitness = nil, nil
+    stt.breathLv = 2
+    H.expect(F.shovePersonChance(rec, stt, you, false) == 10, "they are out of breath: less")
+    stt.breathLv = nil
+    -- a shove at you: a stagger
+    local function shoveAt()
+        F.cancel(rec.id)
+        stt.fightRestAt, stt.swinging = nil, nil
+        sb.vars.HNShove, sb.vars.HNShoveHit = nil, nil
+        return F.shoveAt(body, rec, stt, you)
+    end
+    local function lands()
+        sb.vars.HNShoveHit = true; ticks(1)
+        sb.vars.HNShove = false; ticks(1)
+        return F.lastStrike
+    end
+    resetPlayerHit()
+    F.roll = function() return 0.99 end
+    H.clear()
+    H.expect(shoveAt() == true and sb.vars.HNShove == true and stt.swinging == true and playerBump.kind == nil, "a shove at you starts: their shove move, nothing on you yet")
+    local last = lands()
+    H.expect(last.shove == true and last.hit == true and last.how == "a stagger" and playerBump.kind == "stagger" and playerBump.fall == false and playerBump.fallType == "pushedFront"
+        and #playerHit.calls == 0 and playerHit.down ~= true and H.logged(who .. " shoves you back %(20 in 100 to floor you%)"),
+        "it lands: you stagger back (the game's stagger, no fall), with no wound and no hit")
+    -- already reeling: nothing more
+    shoveAt(); last = lands()
+    H.expect(last.hit == false and string.find(last.how, "already reeling", 1, true) ~= nil, "you are already reeling: the next shove adds nothing")
+    playerBump = { vars = {} }
+    -- the roll under the chance: knocked down
+    F.roll = function() return 0.19 end
+    H.clear()
+    shoveAt(); last = lands()
+    H.expect(last.how == "a knock-down" and last.down == true and playerHit.down == true and playerBump.kind == nil and H.logged(who .. " shoves you over"), "the roll under the chance: you are knocked down, no stagger on top")
+    resetPlayerHit()
+    -- out of reach at the start, and at the moment it lands
+    placePlayer(13280.5, 13263.5)
+    you = getSpecificPlayer(0)
+    local ok, why = shoveAt()
+    H.expect(ok == false and why == "they are out of reach", "3 tiles off: no shove")
+    placePlayer(13280.5, 13261.5)
+    you = getSpecificPlayer(0)
+    shoveAt()
+    sb.y = 13255.5
+    last = lands()
+    sb.y = 13260.5
+    H.expect(last.hit == false and last.why == "they are out of reach" and playerBump.kind == nil, "out of reach when it lands: it meets nothing")
+    -- fighting with empty hands: they shove
+    F.roll = function() return 0.99 end
+    rec.gr = { [me] = { h = 30, at = G.now(), n = 1, k = "struck", what = "a test", did = "fight", why = "a test" } }
+    stt.foe = { who = me, at = HN.now(), armed = false }
+    stt.seesPlayer, stt.seenAt = true, HN.now()
+    F.cancel(rec.id)
+    stt.fightRestAt, stt.swinging = nil, nil
+    sb.vars.HNShove, sb.vars.HNShoveHit = nil, nil
+    H.clear()
+    seconds(1)
+    H.expect(stt.swinging == true and sb.vars.HNShove == true and stt.foe ~= nil, "turned on you with empty hands from the start: they fight with shoves")
+    sb.vars.HNShoveHit = true; ticks(1); sb.vars.HNShove = false; ticks(1)
+    H.expect(playerBump.kind == "stagger", "and it lands on you as a stagger")
+    playerBump = { vars = {} }
+    stt.foe = nil
+    -- an armed one, you right on top of them: a shove, not a swing
+    HN.removeAll()
+    local r2, b2 = person(13280, 13260, true)
+    seconds(2)
+    local s2, st2 = st(b2), RT.walkState(r2.id)
+    s2.x, s2.y, s2.fwd = 13280.5, 13261.0, { 0, 1 } -- (half a tile from you)
+    r2.gr = { [me] = { h = 30, at = G.now(), n = 1, k = "struck", what = "a test", did = "fight", why = "a test" } }
+    st2.foe = { who = me, at = HN.now(), armed = true }
+    st2.seesPlayer, st2.seenAt = true, HN.now()
+    resetPlayerHit()
+    seconds(1)
+    H.expect(st2.swinging == true and s2.vars.HNShove == true and s2.vars.HNSwing2H ~= true, "armed, you half a tile off: too near to swing, they shove you off")
+    F.cancel(r2.id)
+    st2.swinging, st2.fightRestAt = nil, nil
+    s2.vars.HNShove = nil
+    s2.y = 13260.5
+    seconds(1)
+    H.expect(s2.vars.HNSwing2H == true, "a tile off: the weapon")
+    F.cancel(r2.id)
+    st2.swinging, st2.fightRestAt, st2.foe = nil, nil, nil
+    s2.vars.HNSwing2H = nil
+    r2.gr = nil
+    H.expect(not HN.disabled["defend.shove"] and not HN.disabled["fight.shovedYou"] and not HN.disabled["defend.update"], "nothing failed")
+
+    -- who is hostile: about 1 in 10, likelier hot and unkind; the same answer every time
+    local n, hot, cold = 0, 0, 0
+    for i = 1, 2000 do
+        local p = { id = "h" .. i, pe = { temper = 50, kindness = 50 } }
+        if D.hostile(p) then n = n + 1 end
+        if D.hostile({ id = "h" .. i, pe = { temper = 90, kindness = 10 } }) then hot = hot + 1 end
+        if D.hostile({ id = "h" .. i, pe = { temper = 10, kindness = 90 } }) then cold = cold + 1 end
+    end
+    H.expect(n > 140 and n < 260 and hot > n * 2 and cold == 0, "about 1 in 10 are hostile by nature; far more of the hot and unkind, none of the mild and kind (" .. n .. ", " .. hot .. ", " .. cold .. " of 2000)")
+    local same = { id = "h7", pe = { temper = 60, kindness = 40 } }
+    H.expect(D.hostile(same) == D.hostile(same), "the same answer for a person every time")
+    -- a hostile one, armed, sees you near: a warning first
+    D.testHostile = true
+    D.testInputs = RT.DEFEND_STRONG
+    s2.x, s2.y = 13280.5, 13257.5 -- (4 tiles off)
+    st2.seesPlayer, st2.seenAt = true, HN.now()
+    r2.goalX = nil
+    H.clear()
+    seconds(1)
+    H.expect(st2.warn ~= nil and st2.foe == nil and H.logged(HN.Store.fullName(r2) .. " warns you off: hostile by nature, and "), "hostile, armed, seeing you 4 tiles off: a warning first, no attack")
+    local nm, rows, about = RT.skillRows(nil)
+    local found = false
+    for i = 1, #(about or {}) do if string.find(about[i], "Hostile by nature", 1, true) ~= nil and string.find(about[i], "warning you now", 1, true) ~= nil then found = true end end
+    H.expect(found, "Show them says they are hostile by nature, and warning you")
+    seconds(3)
+    st2.seenAt = HN.now()
+    H.expect(st2.warn ~= nil and st2.foe == nil, "3 s into the warning: still only a warning")
+    seconds(3)
+    H.expect(st2.warn == nil and st2.foe ~= nil and st2.foe.hostile == true and H.logged(HN.Store.fullName(r2) .. " comes at you: you did not leave when warned"), "still there after 5 s: they come at you")
+    -- a hostile fight does not end when you back off 7 tiles, only when they lose you
+    s2.y = 13261.5 - 8
+    st2.seenAt = HN.now()
+    seconds(4)
+    H.expect(st2.foe ~= nil, "you back off 8 tiles in their sight: a hostile one keeps coming")
+    -- you go down: one with some kindness stops; the cruel do not
+    r2.pe = r2.pe or {}
+    r2.pe.kindness = 60
+    playerDown = true
+    H.clear()
+    seconds(1)
+    H.expect(st2.foe == nil and r2.hosAt ~= nil and H.logged(HN.Store.fullName(r2) .. " stands down: you are down"), "you go down: one with kindness in them stops, and it is over for a day")
+    playerDown = nil
+    -- within a day: no second start
+    s2.y = 13257.5
+    st2.seenAt = HN.now()
+    seconds(2)
+    H.expect(st2.warn == nil and st2.foe == nil, "seeing you again the same day: they do not start again")
+    r2.hosAt = nil
+    seconds(1)
+    H.expect(st2.warn ~= nil, "a day on: they do")
+    -- you leave during the warning: they let you go
+    s2.y = 13261.5 - 9
+    H.clear()
+    seconds(1)
+    H.expect(st2.warn == nil and st2.foe == nil and r2.hosAt ~= nil and H.logged(HN.Store.fullName(r2) .. " lets you go: you left when warned"), "you leave when warned: they let you go")
+    -- the cruel one does not stop when you are down
+    r2.hosAt = nil
+    r2.pe.kindness = 10
+    s2.y = 13260.5
+    st2.foe = { who = me, at = HN.now(), hostile = true, armed = true }
+    st2.seenAt = HN.now()
+    playerDown = true
+    H.clear()
+    seconds(2)
+    playerDown = nil
+    H.expect(st2.foe ~= nil and H.count("does not stop though you are down") == 1, "little kindness in them: they do not stop when you are down (said once)")
+    F.cancel(r2.id)
+    st2.foe, st2.swinging, st2.fightRestAt = nil, nil, nil
+    r2.hosAt = nil
+    -- not against someone clearly stronger; not unarmed; not with zombies about; not one who trusts you
+    D.testInputs = RT.DEFEND_WEAK
+    s2.y = 13257.5
+    seconds(2)
+    H.expect(st2.warn == nil, "you are clearly the stronger: they do not start")
+    D.testInputs = RT.DEFEND_STRONG
+    local realWeapon = F.weapon
+    F.weapon = function() return nil end
+    seconds(2)
+    F.weapon = realWeapon
+    H.expect(st2.warn == nil, "empty hands: they do not start")
+    local z = makeZombie(13283.5, 13257.5, 0)
+    HN.tryOnce("flee.scan", Fl.scan)
+    local realFresh = Fl.fresh
+    seconds(2)
+    H.expect(st2.warn == nil, "a zombie 3 tiles from them: not now")
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    HN.tryOnce("flee.scan", Fl.scan)
+    Fl.trustPlayer[r2.id] = true
+    seconds(2)
+    H.expect(st2.warn == nil, "one who trusts you: no")
+    Fl.trustPlayer[r2.id] = nil
+    -- not hostile: nothing, and the look costs nothing
+    D.testHostile = false
+    seconds(2)
+    H.expect(st2.warn == nil and st2.foe == nil, "not hostile by nature: nothing starts")
+    D.testHostile, D.testInputs = nil, nil
+    H.expect(not HN.disabled["defend.update"] and not HN.disabled["defend.warnText"] and not HN.disabled["defend.face"], "nothing failed")
+
+    -- the one-press Hostile test
+    HN.removeAll()
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    HN.tryOnce("flee.scan", Fl.scan)
+    local r3, b3 = person(13280, 13258, false)
+    seconds(2)
+    local s3, st3 = st(b3), RT.walkState(r3.id)
+    s3.x, s3.y, s3.fwd = 13280.5, 13258.5, { 0, 1 }
+    local n3 = HN.Store.fullName(r3)
+    r3.goalX, r3.goalY = nil, nil
+    st3.seesPlayer = false
+    H.clear()
+    RT.hostileTest(nil)
+    H.expect(H.logged("Hostile test NOT RUN: " .. n3 .. " must see you"), "they do not see you: NOT RUN")
+    st3.seesPlayer, st3.seenAt = true, HN.now()
+    r3.hosAt = 123
+    resetPlayerHit()
+    H.clear()
+    RT.hostileTest(nil)
+    for _ = 1, 40 do
+        seconds(0.5)
+        st3.seenAt = HN.now()
+        if H.logged("HOSTILE TEST PASS") or H.logged("HOSTILE TEST FAIL") then break end
+    end
+    H.expect(H.logged("HOSTILE TEST PASS: made weak against you, " .. n3 .. " left you alone; made strong, they warned you off first, and came at you [%d%.]+ s later"),
+        "PASS: weak, they leave you alone; strong, a warning first, then they come at you")
+    H.expect(st3.warn == nil and st3.foe == nil and D.testHostile == nil and D.testInputs == nil and r3.hosAt == 123 and #playerHit.calls == 0,
+        "called off before a blow, and everything put back")
+    -- broken: no warning (they come straight at you)
+    local realHost = D.hostility
+    D.hostility = function(bd, r, s, p, w) if s.foe == nil then s.foe = { who = w, at = HN.now(), hostile = true, armed = true } end return true end
+    H.clear()
+    RT.hostileTest(nil)
+    for _ = 1, 20 do seconds(0.5); st3.seenAt = HN.now(); if H.logged("HOSTILE TEST FAIL") then break end end
+    D.hostility = realHost
+    H.expect(H.logged("HOSTILE TEST FAIL: made weak against you, " .. n3 .. " started it anyway"), "it starts on someone clearly stronger: FAIL")
+
+    -- the one-press Shove-me test
+    HN.removeAll()
+    playerBump = { vars = {} }
+    resetPlayerHit()
+    local r4, b4 = person(13280, 13260, false)
+    seconds(2)
+    local s4, st4 = st(b4), RT.walkState(r4.id)
+    s4.x, s4.y, s4.fwd = 13280.5, 13260.5, { 0, 1 }
+    r4.goalX, r4.goalY = nil, nil
+    local n4 = HN.Store.fullName(r4)
+    F.roll = function() return 0.5 end
+    H.clear()
+    RT.shoveMeTest(nil)
+    H.expect(H.logged("SHOVE%-ME TEST: " .. n4 .. " shoves you from 1 tiles") and st4.swinging == true, "Shove-me test: they shove you")
+    local staggered = nil
+    for i = 1, 60 do
+        seconds(0.25)
+        if st4.swinging then
+            s4.vars.HNShoveHit = true; ticks(1)
+            s4.vars.HNShove = false; ticks(1)
+        end
+        if staggered == nil and playerBump.kind == "stagger" then staggered = i end
+        if staggered ~= nil and i >= staggered + 4 and playerBump.kind == "stagger" then playerBump = { vars = {} } end -- (your stagger plays out)
+        if H.logged("SHOVE%-ME TEST PASS") or H.logged("SHOVE%-ME TEST FAIL") or H.logged("SHOVE%-ME TEST NOT RUN") then break end
+    end
+    H.expect(H.logged("SHOVE%-ME TEST PASS: with no chance of a fall " .. n4 .. " shoved you back %(a stagger%); with a certain one you were knocked down"),
+        "PASS: no chance, a stagger; certain, a knock-down")
+    H.expect(F.shovePersonChance(r4, st4, you, false) == 20, "the test's fixed odds are taken off again")
+    placePlayer(13280.5, 13264.5)
+    H.clear()
+    RT.shoveMeTest(nil)
+    H.expect(H.logged("Shove%-me test NOT RUN: you are 4 tiles from " .. n4), "too far: NOT RUN")
+    F.roll = realRoll
+    HN.Skills.level = realLevel
+    ZombRand = realRand
+    Fl.update, F.react, F.bitten = realUpdate, realReact, realBitten
+    HN.removeAll()
+end
+local ok98, err98 = pcall(section98)
+playerBump = { vars = {} }
+playerDown = nil
+if HN.Defend ~= nil then HN.Defend.testHostile, HN.Defend.testInputs = nil, nil end
+H.expect(ok98, "section 98 ran to the end (" .. tostring(err98) .. ")")
 end)()
 
 H.done()

@@ -37,7 +37,33 @@
 --   * no weapon left in hand: they think again (Defend.choose), which with empty hands
 --     nearly always means getting away.
 -- Struck again while fighting, they weigh it again like anyone struck. Not in yet:
--- giving ground mid-fight, and fighting with fists (shoves, H6).
+-- giving ground mid-fight.
+--
+-- Shoves (v0.2.63, stage H6, second half). One who turned on you with empty hands
+-- fights with shoves (HN_Fight's shove at a person: a stagger, sometimes a fall, no
+-- wound). An armed one shoves too when you are right on top of them
+-- (Defend.CROWD tiles): too near to swing. Losing a weapon they had still makes them
+-- think again.
+--
+-- A hostile nature (v0.2.63, stage H8). Joe's calls: "some attack first, by
+-- personality, about 1 in 10, armed only"; "a hostile one gives a warning first";
+-- not against someone clearly stronger; "a hostile one is different and may keep going".
+--   * Who: Defend.hostile(rec), the same answer for a person all their life: about
+--     Defend.HOSTILE of people, likelier the hotter their temper and the less their
+--     kindness (the hook for traits and, later, for how they came to feel about you).
+--   * When: armed, they see you within Defend.HOSTILE_R tiles, no zombie within
+--     Defend.ZOMBIE_R of them, not already getting away from or turned on anyone, not
+--     within Defend.COOL_MIN game minutes of the last time, and the same weighing as
+--     for fighting back comes out for fighting (so not against someone clearly stronger).
+--   * The warning: they face you and it is said over your head. Leave their sight or
+--     get Defend.HOSTILE_R tiles away within Defend.WARN_MS and they let you go.
+--     Still there: they come at you (the fight above).
+--   * How it ends differs from self-defence: backing off does not end it, only being
+--     out of their sight for Defend.LOST_MS. When you go down they stop, unless their
+--     kindness is under Defend.KIND_STOP: those keep going.
+-- Hitting one who is warning you is an attack like any other: they weigh it.
+-- Data: st.warn = { who, at }; st.foe.hostile = true; rec.hosAt = game minutes when it
+-- last ended; st.hos = the cached answer to Defend.hostile.
 --
 -- Data: st.away = { who, at, legAt } while getting away; st.foe = { who, at, farAt = when
 -- you were first seen backed off, gx / gy = where they last headed for you } after
@@ -59,6 +85,8 @@ local Panic = require "HumanNature/HN_Panic"
 local Grey = require "HumanNature/HN_Grey"
 local Grudge = require "HumanNature/HN_Grudge"
 local Fight = require "HumanNature/HN_Fight"
+local Flee = require "HumanNature/HN_Flee"
+local Dice = require "HumanNature/HN_Dice"
 
 local Defend = {}
 HN.Defend = Defend
@@ -86,6 +114,14 @@ Defend.BACK_R = 6       -- (v0.2.60) you this far off ...
 Defend.BACK_MS = 3000   -- ... or out of sight, for this long: you have backed off
 Defend.CLOSE_RUN = 4    -- further than this, they come at you at a run
 Defend.testBackedOff = nil -- the Duel test: true = read you as far off
+Defend.CROWD = 0.7      -- (v0.2.63) you this near an armed one: a shove, not a swing
+Defend.HOSTILE = 0.10   -- about this share of people are hostile by nature
+Defend.HOSTILE_R = 7    -- they start when they see you this near
+Defend.ZOMBIE_R = 8     -- a zombie this near them: not now
+Defend.WARN_MS = 5000   -- the warning lasts this long
+Defend.COOL_MIN = 24 * 60 -- game minutes before they start again
+Defend.KIND_STOP = 25   -- kindness under this: they do not stop when you go down
+Defend.testHostile = nil -- the Hostile test: true = this is a hostile one
 
 Defend.testInputs = nil -- the Self-defence test's stand-in numbers (a table of fields)
 
@@ -165,6 +201,18 @@ function Defend.reason(parts, fight)
     return a.w .. ", " .. b.w
 end
 
+-- Hostile by nature? The same answer for a person all their life. The hook for traits.
+function Defend.hostile(rec)
+    local t, k = Traits.personality(rec, "temper"), Traits.personality(rec, "kindness")
+    local share = Defend.HOSTILE * clamp(1 + (t - k) / 50, 0, 3)
+    return Dice.for01(rec, "hostile", 0) < share
+end
+local function isHostile(rec, st)
+    if Defend.testHostile ~= nil then return Defend.testHostile == true end
+    if st.hos == nil then st.hos = Defend.hostile(rec) end
+    return st.hos
+end
+
 -- Fight back or get away? Returns "fight" or "away", the reason, the score.
 function Defend.choose(body, rec, st, player, now)
     local score, parts = Defend.weigh(Defend.read(body, rec, st, player))
@@ -211,9 +259,10 @@ function Defend.struck(body, rec, st, player, now)
     local did, why, score = Defend.choose(body, rec, st, player, now)
     local g = rec.gr ~= nil and rec.gr[who] or nil
     if g ~= nil then g.did, g.why = did, why end
+    st.warn = nil
     if did == "fight" then
         st.away = nil
-        st.foe = { who = who, at = now }
+        st.foe = { who = who, at = now, armed = Fight.weapon(rec.id, body) ~= nil }
         if st.down == nil then HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end) end
         HN.log(Store.fullName(rec) .. " turns on you: " .. why .. " (" .. HN.round(score) .. ")")
     else
@@ -233,7 +282,7 @@ end
 
 -- Rides on the flee job. Returns at once for anyone with nothing against anybody.
 function Defend.update(body, rec, st, now)
-    if st.away == nil and st.foe == nil and rec.gr == nil then return end
+    if st.away == nil and st.foe == nil and st.warn == nil and rec.gr == nil and not (st.seesPlayer and isHostile(rec, st)) then return end
     if st.fleeing or st.down ~= nil or st.asleep then return end -- (zombies, the floor and sleep come first)
     local player = getSpecificPlayer(0)
     if player == nil then return end
@@ -258,6 +307,9 @@ function Defend.update(body, rec, st, now)
         Defend.fight(body, rec, st, player, who, g, px, py, now)
         return
     end
+    if st.warn ~= nil or (st.seesPlayer and isHostile(rec, st)) then
+        if Defend.hostility(body, rec, st, player, who, px, py, now) then return end
+    end
     -- afterwards: keeping clear of you
     if g ~= nil and g.shy and st.seesPlayer and px ~= nil then
         local d2 = HN.dist2(body:getX(), body:getY(), px, py)
@@ -280,6 +332,7 @@ end
 
 -- They stop fighting you, and why.
 local function standDown(body, rec, st, why)
+    if st.foe ~= nil and st.foe.hostile then rec.hosAt = Grudge.now() end
     st.foe = nil
     HN.tryOnce("defend.pace", Body.setPace, body, 0)
     if rec.goalX ~= nil and st.swinging ~= true then
@@ -297,24 +350,35 @@ end
 -- Call rate: the flee job's, only for someone who has turned on you.
 function Defend.fight(body, rec, st, player, who, g, px, py, now)
     local f = st.foe
-    if g == nil or not Grudge.holds(rec, who) then
+    if not f.hostile and (g == nil or not Grudge.holds(rec, who)) then
         standDown(body, rec, st, "they hold nothing against you any more")
         return
     end
-    local down = false
-    pcall(function() down = player:isDead() or player:isOnFloor() or player:isKnockedDown() end)
+    local down, dead = false, false
+    pcall(function() dead = player:isDead() end)
+    pcall(function() down = dead or player:isOnFloor() or player:isKnockedDown() end)
     if down then
-        standDown(body, rec, st, "you are down")
-        return
+        -- (v0.2.63) a hostile one with little kindness in them does not stop
+        if dead or not f.hostile or Traits.personality(rec, "kindness") >= Defend.KIND_STOP then
+            standDown(body, rec, st, "you are down")
+            return
+        end
+        if not f.cruelSaid then
+            f.cruelSaid = true
+            HN.log(Store.fullName(rec) .. " does not stop though you are down (kindness " .. HN.round(Traits.personality(rec, "kindness")) .. ")")
+        end
     end
     local x, y = body:getX(), body:getY()
     local d2 = nil
     if px ~= nil then d2 = HN.dist2(x, y, px, py) end
-    local far = Defend.testBackedOff == true or d2 == nil or not st.seesPlayer or d2 > Defend.BACK_R * Defend.BACK_R
+    -- backed off: 6 tiles or out of sight for 3 s. A hostile one follows: only out of
+    -- their sight, for longer, ends it.
+    local far, long = Defend.testBackedOff == true or d2 == nil or not st.seesPlayer or d2 > Defend.BACK_R * Defend.BACK_R, Defend.BACK_MS
+    if f.hostile then far, long = Defend.testBackedOff == true or not st.seesPlayer, Defend.LOST_MS end
     if far then
         if f.farAt == nil then f.farAt = now end
-        if now - f.farAt >= Defend.BACK_MS then
-            standDown(body, rec, st, "you backed off")
+        if now - f.farAt >= long then
+            standDown(body, rec, st, f.hostile and "they have lost you" or "you backed off")
             return
         end
     else
@@ -322,20 +386,25 @@ function Defend.fight(body, rec, st, player, who, g, px, py, now)
     end
     if st.swinging then return end
     local h = Fight.weapon(rec.id, body)
-    if h == nil then
+    if h == nil and f.armed ~= false then
         -- nothing in hand any more: think again
+        f.armed = false
         local did, why = Defend.choose(body, rec, st, player, now)
         if did ~= "fight" then
+            if f.hostile then rec.hosAt = Grudge.now() end
             st.foe = nil
             st.away = { who = who, at = now, legAt = now }
-            g.did, g.why = "away", why
+            if g ~= nil then g.did, g.why = "away", why end
             if px ~= nil then Defend.startAway(body, rec, st, px, py, now, 1) end
             HN.log(Store.fullName(rec) .. " breaks off and gets away from you: " .. why)
         end
         return
     end
     if d2 == nil or math.floor(player:getZ()) ~= math.floor(body:getZ()) then return end
-    local reach = Fight.reach(rec, h)
+    -- (v0.2.63) empty hands, or you right on top of them: a shove, not a swing
+    local shove = h == nil or d2 < Defend.CROWD * Defend.CROWD
+    local reach = Fight.REACH
+    if h ~= nil then reach = math.max(Fight.REACH, Fight.reach(rec, h)) end
     if d2 <= reach * reach then
         -- in reach: stand, face, swing
         if rec.goalX ~= nil then
@@ -351,7 +420,10 @@ function Defend.fight(body, rec, st, player, who, g, px, py, now)
             HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
             return
         end
-        if st.seesPlayer then HN.tryOnce("defend.strike", Fight.strike, body, rec, st, player) end
+        if st.seesPlayer then
+            if shove then HN.tryOnce("defend.shove", Fight.shoveAt, body, rec, st, player)
+            else HN.tryOnce("defend.strike", Fight.strike, body, rec, st, player) end
+        end
         return
     end
     -- out of reach: come at you, to where they see you
@@ -362,6 +434,47 @@ function Defend.fight(body, rec, st, player, who, g, px, py, now)
         if d2 > Defend.CLOSE_RUN * Defend.CLOSE_RUN then pace = 1 end
         HN.tryOnce("defend.pace", Body.setPace, body, pace)
     end
+end
+
+-- (v0.2.63, stage H8) A hostile one and you: the start, the warning, and what follows.
+-- True when it is using this look (warning you, or just started). Call rate: the flee
+-- job's, only for a hostile one who sees you, or one already warning you.
+function Defend.hostility(body, rec, st, player, who, px, py, now)
+    local w = st.warn
+    local d2 = nil
+    if px ~= nil then d2 = HN.dist2(body:getX(), body:getY(), px, py) end
+    if w ~= nil then
+        if not st.seesPlayer or d2 == nil or d2 > Defend.HOSTILE_R * Defend.HOSTILE_R then
+            st.warn = nil
+            rec.hosAt = Grudge.now()
+            HN.log(Store.fullName(rec) .. " lets you go: you left when warned")
+            return true
+        end
+        HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+        if now - w.at >= Defend.WARN_MS then
+            st.warn = nil
+            st.foe = { who = who, at = now, hostile = true, armed = true }
+            HN.log(Store.fullName(rec) .. " comes at you: you did not leave when warned")
+        end
+        return true
+    end
+    -- may it start?
+    if d2 == nil or d2 > Defend.HOSTILE_R * Defend.HOSTILE_R then return false end
+    if rec.hosAt ~= nil and Grudge.now() - rec.hosAt < Defend.COOL_MIN then return false end
+    if Fight.weapon(rec.id, body) == nil or st.swinging or rec.goalX ~= nil then return false end
+    if Flee.trustPlayer[rec.id] then return false end
+    local dead = false
+    pcall(function() dead = player:isDead() or player:isOnFloor() end)
+    if dead then return false end
+    if Flee.countNear(body:getX(), body:getY(), math.floor(body:getZ()), Defend.ZOMBIE_R) > 0 then return false end
+    local score, parts = Defend.weigh(Defend.read(body, rec, st, player))
+    if not Grey.over(rec, st, "defend.hostile", score, Defend.GREY, now) then return false end
+    st.warn = { who = who, at = now }
+    HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+    local text = Store.fullName(rec) .. " squares up to you. Back off."
+    if HaloTextHelper ~= nil then HN.tryOnce("defend.warnText", function() HaloTextHelper.addText(player, text) end) end
+    HN.log(Store.fullName(rec) .. " warns you off: hostile by nature, and " .. Defend.reason(parts, true) .. " (" .. HN.round(score) .. ")")
+    return true
 end
 
 -- A line for "Show them": what they did about it.
@@ -375,6 +488,14 @@ function Defend.describe(rec, st, who)
     return "When you struck them they got away from you: " .. tostring(g.why) .. now
 end
 
-function Defend.reset(st) st.away, st.foe = nil, nil end
+-- A line for "Show them": their nature, when it is a hostile one.
+function Defend.describeNature(rec, st)
+    if st == nil or not isHostile(rec, st) then return nil end
+    local t = "Hostile by nature (about 1 in 10 are): armed and seeing you near, they warn you off, then come at you"
+    if st.warn ~= nil then t = t .. "; warning you now" elseif st.foe ~= nil and st.foe.hostile then t = t .. "; coming at you now" end
+    return t
+end
+
+function Defend.reset(st) st.away, st.foe, st.warn, st.hos = nil, nil, nil, nil end
 
 return Defend
