@@ -1,4 +1,4 @@
-# Human Nature (v0.2.87)
+# Human Nature (v0.2.89)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -181,7 +181,11 @@ Test tools (v0.2.86): a hands-off test run can now put a fresh survivor a set di
 
 The gun and their nerve (v0.2.87): firing the last round rattles a survivor, a jam more, and finding nothing left to load more still. A finished reload steadies them. Their own gunfire weighs on them as any loud noise does: they know what a shot brings. Each lands when it happens; nothing new runs on a timer.
 
-Loaded line: `[HumanNature] loaded v0.2.87`.
+Stress test (v0.2.88): a test-window button makes 20 survivors and 40 zombies around you for a minute and reports frames a second and the mod's own work, before and during. On the test PC: 243 frames a second calm, about 235 with the crowd.
+
+Getting away in a crowd (v0.2.89): a survivor running from zombies slows for a slower person in their way, and for one coming toward them or cutting across, instead of running into them. Only the one behind can run into the one in front. Someone already going one way keeps to it unless another way is clearly better, so a crowd no longer zigzags. And the way the people they can see are running counts when they pick a way out. Zombies in the way still outweigh all of it.
+
+Loaded line: `[HumanNature] loaded v0.2.89`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

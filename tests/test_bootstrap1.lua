@@ -24922,6 +24922,292 @@ local function section110()
 end
 
 ---------------------------------------------------------------------------
+-- 111. Stress test (v0.2.88): a calm measure, then a crowd made and measured, the
+-- verdict from errors and switched-off jobs, and everything it made taken away.
+---------------------------------------------------------------------------
+local function section111()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, true
+    placePlayer(13770.5, 13760.5)
+    HN = startSession()
+    local RT, S = HN.RT, HN.Sched
+    local errs = 0
+    local realErrs = getLuaDebuggerErrorCount
+    getLuaDebuggerErrorCount = function() return errs end
+    local P = getSpecificPlayer(0)
+    seconds(3)
+    local people0 = 0
+    for _ in pairs(HN.Store.records()) do people0 = people0 + 1 end
+    local keepP, keepZ, keepC, keepS = RT.STRESS_PEOPLE, RT.STRESS_ZOMBIES, RT.STRESS_CALM_S, RT.STRESS_S
+    RT.STRESS_PEOPLE, RT.STRESS_ZOMBIES, RT.STRESS_CALM_S, RT.STRESS_S = 4, 6, 2, 5
+    local function people()
+        local n = 0
+        for _ in pairs(HN.Store.records()) do n = n + 1 end
+        return n
+    end
+    -- the scheduler's running totals
+    H.expect(type(S.cWork) == "number" and type(S.cOver) == "number" and type(S.cWorst) == "number", "the scheduler keeps running totals of its work, its worst frame and its full frames")
+    local m = RT.stressMark()
+    seconds(1)
+    local line = RT.stressRead(m)
+    H.expect(string.find(line, "frames a second", 1, true) ~= nil and string.find(line, "ms of work a second", 1, true) ~= nil and string.find(line, "used the whole", 1, true) ~= nil,
+        "a reading: frames a second, work a second, the worst frame, the full frames (" .. line .. ")")
+    -- a clean run
+    H.clear()
+    RT.stressTest(P)
+    H.expect(RT.testBusy() == true and people() == people0 and #zombieList == 0, "pressed: it counts as a running test, and nothing is made yet")
+    seconds(2.5)
+    H.expect(people() == people0 + 4 and #zombieList == 10 and H.logged("STRESS TEST: calm: ") and H.logged("Made 4 survivors and 6 zombies"), "after the calm measure: the crowd is made (" ..
+        (people() - people0) .. " people, " .. #zombieList .. " bodies made: a survivor's body is one too)")
+    RT.stressTest(P)
+    H.expect(H.logged("Stress test: a test is already running"), "a second press while it runs: refused")
+    seconds(5.5)
+    H.expect(H.logged("STRESS TEST PASS: calm: ") and H.logged("with 4 more survivors and 6 zombies for 5 s") and RT.testBusy() == false, "no errors and no job off: PASS, with both readings")
+    H.expect(people() == people0 and H.logged("STRESS TEST: removed "), "and the survivors it made are gone again (" .. (people() - people0) .. " left)")
+    -- an error meanwhile
+    H.clear()
+    RT.stressTest(P)
+    seconds(2.5)
+    errs = errs + 2
+    seconds(5.5)
+    H.expect(H.logged("STRESS TEST FAIL: 2 Lua error%(s%) meanwhile") and people() == people0, "Lua errors counted by the game meanwhile: FAIL, and it still clears up")
+    -- a job switched off
+    H.clear()
+    local realReport = RT.schedReport
+    RT.stressTest(P)
+    seconds(2.5)
+    RT.schedReport = function() return { "head", "walk: 4/s | 10 | 0.1 | 1 | OFF after 3 errors" } end
+    seconds(5.5)
+    RT.schedReport = realReport
+    H.expect(H.logged("STRESS TEST FAIL: 1 background job%(s%) switched off"), "a background job switched off meanwhile: FAIL")
+    RT.STRESS_PEOPLE, RT.STRESS_ZOMBIES, RT.STRESS_CALM_S, RT.STRESS_S = keepP, keepZ, keepC, keepS
+    getLuaDebuggerErrorCount = realErrs
+    HN.removeAll()
+end
+
+---------------------------------------------------------------------------
+-- 112. Running in a crowd (v0.2.88): a runner slows for a slower person in their way,
+-- not for one going the same way as fast, not with a zombie on their heels; and only
+-- the one behind runs into the one in front.
+---------------------------------------------------------------------------
+local function section112()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, true
+    placePlayer(9560.5, 9560.5)
+    HN = startSession()
+    local Bp, Bd, F = HN.Bump, HN.Body, HN.Flee
+    local function person(x, y)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z = x, y, 0
+        rec.born = 7
+        HN.Store.add(rec)
+        local body = HN.RT.buildBody(rec, true)
+        return rec, body
+    end
+    local ra, ba = person(9600, 9600)
+    local rb, bb = person(9603, 9600)
+    seconds(2)
+    local sa, sb = HN.RT.walkState(ra.id), HN.RT.walkState(rb.id)
+    local wa, wb = HN.Store.fullName(ra), HN.Store.fullName(rb)
+    local function put(xa, xb, yb)
+        st(ba).x, st(ba).y, st(ba).fwd = xa, 9600.5, { 1, 0 }
+        st(bb).x, st(bb).y, st(bb).fwd = xb, yb or 9600.5, { 1, 0 }
+        ra.goalX, ra.goalY, ra.goalZ, ra.viaX, ra.viaY = 9620, 9600, 0, nil, nil
+    end
+    H.expect(F.peopleHook == Bp.peoplePace, "the flee pace asks about people in the way")
+    -- someone standing in their way
+    put(9600.5, 9603.5)
+    rb.goalX = nil
+    Bd.setPace(ba, 2)
+    sa.zk = nil
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == 1, "sprinting, someone standing 3 tiles ahead on their way: no faster than a jog")
+    put(9600.5, 9601.7)
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == 0, "1.2 tiles ahead: a walk, to get round them")
+    put(9600.5, 9603.5, 9601.6)
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == nil, "someone a tile to the side of their way: run on")
+    put(9600.5, 9607.5)
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == nil, "7 tiles ahead: not yet")
+    put(9603.5, 9600.5)
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == nil, "someone behind them: run on")
+    -- someone ahead going as fast: not in the way; slower: in the way
+    put(9600.5, 9602.5)
+    rb.goalX, rb.goalY, rb.goalZ = 9620, 9600, 0
+    Bd.setPace(bb, 2)
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == nil, "someone ahead sprinting the same way: not in the way")
+    Bd.setPace(bb, 0)
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == 1, "someone ahead walking: in the way of a sprinter")
+    Bd.setPace(ba, 1)
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == 1, "... and of a jogger (who is already at a jog)")
+    Bd.setPace(bb, 1)
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == nil, "two jogging the same way: neither is in the other's way")
+    -- (v0.2.89) as fast as them but coming the other way, or across: in the way
+    Bd.setPace(ba, 2); Bd.setPace(bb, 2)
+    put(9600.5, 9603.5)
+    rb.goalX, rb.goalY, rb.goalZ = 9580, 9600, 0
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == 1, "a sprinter coming head-on: in the way")
+    put(9600.5, 9603.5, 9601.8)
+    rb.goalX, rb.goalY, rb.goalZ = 9603, 9580, 0
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == 1, "a sprinter 1.3 tiles to the side, cutting across their way: in the way (wider than for one standing)")
+    rb.goalX = nil
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == nil, "(the same spot, standing: not in the way)")
+    -- at a sprint they look further ahead
+    put(9600.5, 9605.5)
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == 1, "sprinting, someone standing 5 tiles ahead: they ease off already")
+    Bd.setPace(ba, 1)
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == nil, "jogging, 5 tiles ahead: not yet")
+    put(9600.5, 9602.5)
+    rb.goalX, rb.goalY, rb.goalZ = 9620, 9600, 0
+    -- a zombie on their heels: run on
+    Bd.setPace(ba, 2); Bd.setPace(bb, 0)
+    sa.zk = { x = {}, y = {}, t = {} }
+    sa.zk.x[1], sa.zk.y[1], sa.zk.t[1] = 9599.5, 9600.5, HN.now()
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == nil, "a zombie a tile behind them: the better risk is to run on")
+    sa.zk.x[1] = 9590.5
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == 1, "the zombie 10 tiles back: they slow for the person")
+    sa.zk = nil
+    -- the hook for traits
+    Bp.peopleHook = function(rec, st2, cap) return 0 end
+    H.expect(Bp.peoplePace(ba, ra, sa, HN.now()) == 0, "the hook for traits can change the pace")
+    Bp.peopleHook = nil
+    -- who runs into whom: two jogging the same way, touching, one behind the other
+    local realRand = ZombRand
+    ZombRand = function(n) return n - 1 end
+    put(9603.2, 9603.5)
+    rb.goalX, rb.goalY, rb.goalZ = 9620, 9600, 0
+    Bd.setPace(ba, 1); Bd.setPace(bb, 1)
+    sa.bumpAt, sb.bumpAt, sa.upAt, sb.upAt = nil, nil, nil, nil
+    H.clear()
+    ticks(8)
+    H.expect(H.logged(wa .. " shoulders past " .. wb) and not H.logged(wb .. " shoulders past " .. wa),
+        "one on another's heels, both jogging: the one behind runs into the one in front, and not the other way round")
+    -- the one in front never runs into the one behind
+    sa.bumpAt, sb.bumpAt = nil, nil
+    rb.goalX = nil
+    st(ba).x = 9603.8 -- (A is now just past B, who stands behind A)
+    H.clear()
+    ticks(8)
+    H.expect(not H.logged("shoulders past") and not H.logged("and trips"), "someone touching them from behind: they have not run into anyone")
+    ZombRand = realRand
+    H.expect(not HN.disabled["flee.people"] and not HN.disabled["bump.people"], "nothing failed along the way")
+    HN.removeAll()
+end
+
+---------------------------------------------------------------------------
+-- 113. Getting away in a crowd (v0.2.89): the way they are going is kept unless
+-- another is clearly better, and the way the people they see are running counts.
+---------------------------------------------------------------------------
+local function section113()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, true
+    worldHours = 7.5
+    placePlayer(50.5, 20.5)
+    HN = startSession()
+    local F, Bp = HN.Flee, HN.Bump
+    local function person(x, y)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z = x, y, 0
+        rec.born = 7
+        HN.Store.add(rec)
+        return rec, HN.RT.buildBody(rec, true)
+    end
+    local rec, body = person(50, 50)
+    seconds(2)
+    st(body).x, st(body).y, st(body).fwd = 50.5, 50.5, { 0, 1 }
+    local function clearZombies()
+        for i = #zombieList, 1, -1 do
+            if not st(zombieList[i]).vars.HumanNature then st(zombieList[i]).inWorld = false; table.remove(zombieList, i) end
+        end
+    end
+    local T = 3000000
+    local function pick(state, t, zs)
+        clearZombies()
+        for _, z in ipairs(zs) do makeZombie(z[1], z[2], 0); F.remember(state, t, z[1], z[2]) end
+        F.scan(); F.update(body, rec, state, t)
+        return F.lastPick ~= nil and F.lastPick.dir or nil
+    end
+    local realHook = F.crowdHook
+    F.crowdHook = nil
+    H.expect(F.KEEP_W == 2 and F.CROWD_W == 2 and F.CROWD_FULL == 3 and F.CROWD_R == 10 and realHook == Bp.crowdWay, "the two weights, and who answers for the crowd")
+    -- the way they are going is kept
+    local west, shifted = { { 46.5, 50.5 } }, { { 46.5, 48.0 } }
+    local s0 = { zRoundAt = math.huge }
+    local first = pick(s0, T, west)
+    local fresh = pick({ zRoundAt = math.huge }, T + 5000, shifted)
+    H.expect(first ~= nil and fresh ~= nil and first ~= fresh, "(the set-up: a zombie that has moved round a little would send someone setting off now another way: " .. tostring(first) .. " then " .. tostring(fresh) .. ")")
+    local kept = pick(s0, T + 5000, shifted)
+    H.expect(kept == first, "someone already going one way keeps to it: no zigzag for a small change (" .. tostring(kept) .. ")")
+    F.KEEP_W = 0
+    local s1 = { zRoundAt = math.huge }
+    pick(s1, T, west)
+    H.expect(pick(s1, T + 5000, shifted) == fresh, "(without the weight they would have turned)")
+    F.KEEP_W = 2
+    -- but not into a zombie
+    local s2 = { zRoundAt = math.huge }
+    local d1 = pick(s2, T, west)
+    local d2 = pick(s2, T + 5000, { { 46.5, 50.5 }, { 56.5, 50.5 }, { 56.5, 51.5 } })
+    H.expect(d1 == 1 and d2 ~= 1, "zombies turn up in the way they were going: they turn all the same (" .. tostring(d1) .. " then " .. tostring(d2) .. ")")
+    -- the crowd: what they see
+    clearZombies()
+    local others = {}
+    for i = 1, 3 do
+        local orec, obody = person(52 + i, 52)
+        others[i] = { rec = orec, body = obody }
+    end
+    seconds(2)
+    local me = HN.RT.walkState(rec.id)
+    local function crowd(n, gx, gy)
+        for i = 1, 3 do
+            local o = others[i]
+            st(o.body).x, st(o.body).y = 52.5 + i, 52.5
+            local ost = HN.RT.walkState(o.rec.id)
+            ost.fleeing, ost.down = i <= n or nil, nil
+            o.rec.goalX, o.rec.goalY, o.rec.goalZ = st(o.body).x - 0.5 + gx, st(o.body).y - 0.5 + gy, 0
+        end
+    end
+    local function near(a, b) return a ~= nil and math.abs(a - b) < 0.01 end
+    crowd(3, 0, 10)
+    Bp.crowdWay(body, rec, me, T)
+    H.expect(me.crowdN == 3 and near(me.crowdX, 0) and near(me.crowdY, 1), "three people in sight running south: the crowd's way is south, in full")
+    crowd(1, 0, 10)
+    Bp.crowdWay(body, rec, me, T)
+    H.expect(me.crowdN == 1 and near(me.crowdY, 1 / 3), "one: a third of that")
+    crowd(3, 0, 10)
+    sightBlocked = true
+    Bp.crowdWay(body, rec, me, T)
+    sightBlocked = false
+    H.expect(me.crowdN == 0 and me.crowdY == 0, "people they cannot see count for nothing (knowledge from sight)")
+    crowd(0, 0, 10)
+    Bp.crowdWay(body, rec, me, T)
+    H.expect(me.crowdN == 0, "people who are not getting away from anything count for nothing")
+    crowd(3, 0, 10)
+    HN.RT.walkState(others[1].rec.id).down = {}
+    Bp.crowdWay(body, rec, me, T)
+    HN.RT.walkState(others[1].rec.id).down = nil
+    H.expect(me.crowdN == 2, "nor does one on the ground")
+    for i = 1, 3 do st(others[i].body).x = 70.5 + i end
+    Bp.crowdWay(body, rec, me, T)
+    H.expect(me.crowdN == 0, "nor people further off than " .. F.CROWD_R .. " tiles")
+    -- the crowd: what it does to the pick
+    F.crowdHook = function(b, r, s) s.crowdX, s.crowdY, s.crowdN = 0, 1, 3 end
+    local withCrowd = pick({ zRoundAt = math.huge }, T + 20000, west)
+    F.crowdHook = function(b, r, s) s.crowdX, s.crowdY, s.crowdN = 0, -1, 3 end
+    local otherWay = pick({ zRoundAt = math.huge }, T + 20000, west)
+    H.expect(withCrowd == 2 and otherWay == 8, "a zombie to the west and the crowd running south: they bend that way, south-east; the crowd running north: north-east (" ..
+        tostring(withCrowd) .. ", " .. tostring(otherWay) .. ")")
+    F.crowdHook = function(b, r, s) s.crowdX, s.crowdY, s.crowdN = -1, 0, 3 end
+    local into = pick({ zRoundAt = math.huge }, T + 20000, west)
+    H.expect(into ~= 5 and into ~= 4 and into ~= 6, "the crowd running west, toward the zombie: they do not follow it there (" .. tostring(into) .. ")")
+    F.crowdHook = realHook
+    H.expect(not HN.disabled["flee.crowd"], "nothing failed along the way")
+    HN.removeAll()
+end
+
+---------------------------------------------------------------------------
 -- 107. A change of weapon, shown (v0.2.81): where a weapon is carried (asked of the
 -- game's own table, with a fallback), the two moves and what the hands hold through
 -- them, by the clock and by the clips' own events, when nothing is shown, a swap cut
@@ -25634,6 +25920,12 @@ local ok109, err109 = pcall(section109)
 H.expect(ok109, "section 109 ran to the end (" .. tostring(err109) .. ")")
 local ok110, err110 = pcall(section110)
 H.expect(ok110, "section 110 ran to the end (" .. tostring(err110) .. ")")
+local ok111, err111 = pcall(section111)
+H.expect(ok111, "section 111 ran to the end (" .. tostring(err111) .. ")")
+local ok112, err112 = pcall(section112)
+H.expect(ok112, "section 112 ran to the end (" .. tostring(err112) .. ")")
+local ok113, err113 = pcall(section113)
+H.expect(ok113, "section 113 ran to the end (" .. tostring(err113) .. ")")
 end)()
 
 H.done()

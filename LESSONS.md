@@ -6277,3 +6277,32 @@ A rack on its own (pumping a shotgun after a shot) sets no flag, so it tells not
 **Why the check mattered.** In the game this would have looked like "reloading never calms them", which nobody would have spotted by eye.
 
 **Try it.** In `HN_Pressure.lua` find `Pressure.EVENTS`. Change `reloaded = -8` to `-30` and watch a survivor in a gunfight: they should settle sharply after each reload.
+
+## 232. Measure before and after, with the same test (v0.2.89)
+
+**What we built.** A Stress test: 20 survivors and 40 zombies for a minute, with the cost reported. Then three changes to how people get away in a crowd.
+
+**What the test found.** The cost was fine. The behaviour was not. Joe, watching: "the amount of tripping was crazy. They kept running straight into others", and "pathfinding while theres a lot going on isnt very cohesive". No one-person test could have shown that: it only appears with many people at once.
+
+**The idea: let the log count for you.** Every survivor already writes a line when they trip, shoulder past someone or pick a new way out. So the same test, run before and after a change, gives numbers to compare:
+
+| Over two runs | Before | After |
+| --- | --- | --- |
+| Tripped over a person | 18 | 10 |
+| Changed their way out | 248 | 172 |
+| Got stuck | 7 | 1 |
+
+**The changes, each a weight and not a rule.** The pick of a way out is a sum, in tiles. Two terms were added:
+
+```lua
+if turn == 0 then s = s + Flee.KEEP_W elseif turn == 1 then s = s + Flee.KEEP_W * 0.5 end
+cs[m] = s + (DIRX[k] * crx + DIRY[k] * cry) * Flee.CROWD_W
+```
+
+The first favours the way they are already going. The second favours the way the people they see are running. Both are worth 2 tiles. A zombie in the way is worth up to 12, so it still wins.
+
+**What went wrong.** The first fix for tripping barely helped. The rule said "someone as fast as me is not in my way". True for someone ahead going the same way. False for a sprinter coming head-on. The log showed it: the trips were sprinter into sprinter. The rule now asks which way they are going as well as how fast.
+
+**Why a first fix that fails is still useful.** It ruled a cause out, and the same test showed it at once.
+
+**Try it.** Press the Stress test (Invisible and god mode on), then in `HN_Flee.lua` set `Flee.KEEP_W = 0` and press it again. Count "picks the way out" lines in console.txt for each.

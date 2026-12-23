@@ -51,6 +51,8 @@ Animation rules are in `Contents/mods/HumanNature/common/media/AnimSets/zombie/`
 
 Steps: a test button's id (waited on), `do:<id>`, `wait:<s>`, `invisible:on|off`, `god:on|off`, `heal`, `hour:<0-23>`, `place:<tiles>` (a new survivor that far off, facing the player; the tests that follow use that one), `face`, `reload`, `quit`.
 
+The Stress test (v0.2.88): `hour:12 god:on invisible:on wait:5 stress quit`. It reports frames a second and the mod's work, calm and with 20 survivors and 40 zombies. Count "and trips", "picks the way out" and "is stuck" in console.txt to compare a change before and after. What it found is in `pathfinding-sight.md`, section 14.
+
 A round that passed on v0.2.86:
 - `god:on invisible:on do:spawn wait:8 combat gun gunReload shot swap gunfight coming quit`
 - `hour:12 god:on invisible:off place:4 wait:6 god:off shootMe heal god:on quit` (use `threat` the same way)

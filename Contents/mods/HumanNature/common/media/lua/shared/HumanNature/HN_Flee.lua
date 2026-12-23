@@ -297,6 +297,11 @@ Flee.END_CAP = 12         -- a spot's end counts this far from the nearest zombi
 Flee.PATH_CAP = 6         -- ... and its path this far
 Flee.PATH_W = 1.5         -- a clear path counts this much more than a clear end
 Flee.ALIGN_W = 3          -- pointing straight away from the near ones is worth this
+Flee.KEEP_W = 2           -- (v0.2.89) the way they are already going is worth this (the ones next to it: half)
+Flee.CROWD_W = 2          -- (v0.2.89) the way the people they see are running is worth up to this ...
+Flee.CROWD_FULL = 3       -- ... in full once this many are seen running
+Flee.CROWD_R = 10         -- ... counted out to this many tiles
+Flee.crowdHook = nil      -- (v0.2.89, set by HN_Bump) fn(body, rec, st, now): writes st.crowdX, st.crowdY, st.crowdN
 Flee.BLOCKED_COST = 6     -- a straight way through a wall or a house costs this
 Flee.LINE_TRIES = 4       -- line checks per pick, best spots first (one per direction)
 -- Losing them (v0.1.89, flee-plan.md stage 2). Ours: the game has no such rule.
@@ -783,6 +788,10 @@ end
 -- pace that is wise past the zombies close ahead (1 a jog, 0 a walk), or nil. Asked
 -- only when a sprint is on or wanted: one compare otherwise.
 Flee.carefulHook = nil
+-- (v0.2.88) Flee.peopleHook (set by HN_Bump): fn(body, rec, st, now) -> the fastest pace
+-- that is wise with a slower person in their way, or nil. Asked only while a run is on
+-- or wanted.
+Flee.peopleHook = nil
 
 -- Set the pace. Up at once; down one step at a time, after PACE_DOWN_MS of the
 -- slower pace being right. Returns true when the pace just went up.
@@ -794,6 +803,11 @@ local function pace(body, rec, st, now, want)
         careful = HN.tryOnce("flee.careful", Flee.carefulHook, body, rec, st, now)
         if careful ~= nil and careful < max then max = careful else careful = nil end
     end
+    local people = nil
+    if Flee.peopleHook ~= nil and max >= 1 and (want >= 1 or cur >= 1) then
+        people = HN.tryOnce("flee.people", Flee.peopleHook, body, rec, st, now)
+        if people ~= nil and people < max then max, careful = people, nil else people = nil end
+    end
     if want > max then want = max end
     if cur > max then
         -- out of breath on the way (or a zombie close ahead): slower at once, not
@@ -802,7 +816,9 @@ local function pace(body, rec, st, now, want)
         HN.tryOnce("flee.pace", Body.setPace, body, max)
         local how = "a walk"
         if max == 1 then how = "a run" end
-        if careful ~= nil then
+        if people ~= nil then
+            HN.log(Store.fullName(rec) .. " eases off to " .. how .. " to get round someone in their way")
+        elseif careful ~= nil then
             HN.log(Store.fullName(rec) .. " eases off to " .. how .. " to get past a zombie without running into it")
         else
             HN.log(Store.fullName(rec) .. " is out of breath and slows to " .. how)
@@ -976,6 +992,12 @@ local function fleeSpot(st, now, x, y, z, ax, ay)
     end
     local m = 0
     local endCap2, pathCap2 = Flee.END_CAP * Flee.END_CAP, Flee.PATH_CAP * Flee.PATH_CAP
+    -- (v0.2.89, Joe watching a crowd: "pathfinding while theres a lot going on isnt very
+    -- cohesive") Two weights, in tiles like the rest, so a zombie in the way still
+    -- beats both: the way they are already going (people do not zigzag), and the way
+    -- the people they can see are running (people run with the crowd).
+    local keepK = st.fleeing and st.fleeDir or nil
+    local crx, cry = st.crowdX or 0, st.crowdY or 0
     for step = 0, 7 do
         local off = math.floor((step + 1) / 2)
         if HN.mod(step, 2) == 0 then off = -off end
@@ -996,7 +1018,13 @@ local function fleeSpot(st, now, x, y, z, ax, ay)
                 end
                 m = m + 1
                 cx[m], cy[m], cd[m] = math.floor(tx), math.floor(ty), k
-                cs[m] = math.sqrt(e2) + Flee.PATH_W * math.sqrt(p2) + align
+                local s = math.sqrt(e2) + Flee.PATH_W * math.sqrt(p2) + align
+                if keepK ~= nil then
+                    local turn = math.abs(k - keepK)
+                    if turn > 4 then turn = 8 - turn end
+                    if turn == 0 then s = s + Flee.KEEP_W elseif turn == 1 then s = s + Flee.KEEP_W * 0.5 end
+                end
+                cs[m] = s + (DIRX[k] * crx + DIRY[k] * cry) * Flee.CROWD_W
                 used[m] = false
             end
         end
@@ -1850,11 +1878,14 @@ function Flee.update(body, rec, st, now)
                 return
             end
         end
+        st.crowdX, st.crowdY, st.crowdN = nil, nil, nil
+        if Flee.crowdHook ~= nil then HN.tryOnce("flee.crowd", Flee.crowdHook, body, rec, st, now) end
         local fx, fy, fk, known = fleeSpot(st, now, x, y, z, ax, ay)
         if fx == nil then return end
         if HN.debug and fk ~= st.fleeDir then
             HN.dlog(Store.fullName(rec) .. " picks the way out toward " .. fx .. "," .. fy ..
-                " (score " .. math.floor(Flee.lastPick.score * 10 + 0.5) / 10 .. ", weighing " .. known .. " zombie(s) they know of)")
+                " (score " .. math.floor(Flee.lastPick.score * 10 + 0.5) / 10 .. ", weighing " .. known .. " zombie(s) they know of" ..
+                ((st.crowdN or 0) > 0 and (" and " .. st.crowdN .. " running in sight") or "") .. ")")
         end
         st.fleeDir = fk
         -- (v0.1.93) outdoors: a known door they can shut behind them may beat it

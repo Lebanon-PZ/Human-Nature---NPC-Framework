@@ -69,6 +69,7 @@ function Class.new(opts)
     S.readClock = opts.readClock or readGameClock
     S.log = opts.log or HN.log
     S.budgetMs = 2
+    S.cWork, S.cWorst, S.cOver = 0, 0, 0 -- (v0.2.88) since the session began, never zeroed by the minute line: for the Stress test
     S.jobs = {}             -- name -> job
     S.order = {}            -- jobs (and timed parts) in the order added
     S.units = {}            -- what the frame loop walks: global jobs, per-survivor groups, the queue
@@ -408,6 +409,7 @@ function Class:frame()
     if stopped ~= nil then
         self.startUnit = stopped
         self.fOver = self.fOver + 1
+        self.cOver = self.cOver + 1
     else
         self.startUnit = 1
     end
@@ -416,6 +418,8 @@ function Class:frame()
     if work > 0 then
         self.fWork = self.fWork + work
         if work > self.fWorst then self.fWorst = work end
+        self.cWork = self.cWork + work
+        if work > self.cWorst then self.cWorst = work end
     end
     if HN.debug and self == HN.Sched then self:minuteLine(t) end
 end

@@ -136,6 +136,12 @@ Bump.PASS = 1.5         -- ... and this close to the side of it is one they woul
 Bump.CHASED_R = 2       -- (v0.1.122) a zombie this close behind: keep sprinting
 Bump.WALK_N = 2         -- (v0.1.122) n this low: even a jog would likely trip them, so a walk
 Bump.carefulHook = nil  -- (v0.1.122) fn(rec, st, cap) -> the pace to use instead; traits later
+Bump.PERSON_PASS = 0.75 -- (v0.2.88) a slower person this close to the side of their way is in it ...
+Bump.PERSON_NEAR = 1.5  -- ... this near ahead: a walk to get round them; out to Bump.AHEAD: no faster than a jog
+Bump.PERSON_CROSS = 1.5 -- (v0.2.89) ... someone moving across their way or toward them: this wide (they will be nearer in a moment)
+Bump.PERSON_SPRINT = 1.5 -- (v0.2.89) at a sprint they look this many times as far ahead (a second covers more ground)
+Bump.SAME_WAY = 0.5     -- (v0.2.89) going the same way: their headings agree this much or more (60 degrees)
+Bump.peopleHook = nil   -- (v0.2.88) fn(rec, st, cap) -> the pace to use instead; traits later
 Bump.REPEAT_MS = 1500   -- a jog bumps at most this often (a sprint: no wait)
 Bump.CHAIN_MS = 3000    -- bumps closer together than this count up (bumpNbr)
 Bump.SHOULDER_MS = 800  -- a shoulder check lasts this long (game time)
@@ -667,6 +673,107 @@ function Bump.carefulPace(body, rec, st, now)
 end
 Flee.carefulHook = Bump.carefulPace
 
+-- (v0.2.88, Joe watching a crowd run from zombies: "the amount of tripping was crazy.
+-- They kept running straight into others") Running: the fastest wise pace with a
+-- slower person in their way, or nil to run on. A person does not run through
+-- someone they can see in front of them: they slow, and at a walk nobody is run into.
+-- Someone ahead going the same way at their pace or faster is not in the way. With a
+-- zombie right behind them (Bump.CHASED_R) they run on, as past a zombie.
+-- Call rate: once a second while they run (Flee's pace): plain math over the bodies
+-- that are built, two reads each.
+function Bump.peoplePace(body, rec, st, now)
+    local gx, gy = rec.viaX or rec.goalX, rec.viaY or rec.goalY
+    if gx == nil or Bump.bodies == nil then return nil end
+    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local vx, vy = gx + 0.5 - x, gy + 0.5 - y
+    local len = math.sqrt(vx * vx + vy * vy)
+    if len < 0.5 then return nil end
+    vx, vy = vx / len, vy / len
+    local k = st.zk
+    if k ~= nil then
+        for s = 1, Flee.SPOTS do
+            local t = k.t[s]
+            if t ~= nil and now - t <= Flee.MEMORY_MS then
+                local dx, dy = k.x[s] - x, k.y[s] - y
+                if dx * vx + dy * vy < 0 and dx * dx + dy * dy <= Bump.CHASED_R * Bump.CHASED_R then return nil end
+            end
+        end
+    end
+    local mine = Body.paces[body] or 0
+    local far = Bump.AHEAD
+    if mine >= 2 then far = far * Bump.PERSON_SPRINT end
+    if far > len then far = len end
+    local nearest = nil
+    for oid, other in pairs(Bump.bodies) do
+        if other ~= body and math.floor(other:getZ()) == z then
+            local ox, oy = other:getX(), other:getY()
+            local dx, dy = ox - x, oy - y
+            local along = dx * vx + dy * vy
+            if along > 0 and along <= far then
+                -- (v0.2.89: the first run in a crowd still had sprinters meeting head-on
+                -- and across: someone as fast as them is only out of the way if they
+                -- are going the same way)
+                local orec = Store.get(oid)
+                local theirs, same = -1, false -- (standing)
+                if orec ~= nil and orec.goalX ~= nil then
+                    theirs = Body.paces[other] or 0
+                    local hx, hy = (orec.viaX or orec.goalX) + 0.5 - ox, (orec.viaY or orec.goalY) + 0.5 - oy
+                    local hl = math.sqrt(hx * hx + hy * hy)
+                    same = hl >= 0.5 and (hx * vx + hy * vy) / hl >= Bump.SAME_WAY
+                end
+                local wide = Bump.PERSON_PASS
+                if theirs >= 0 and not same then wide = Bump.PERSON_CROSS end
+                if math.abs(dx * vy - dy * vx) <= wide and not (same and theirs >= mine) and (nearest == nil or along < nearest) then
+                    nearest = along
+                end
+            end
+        end
+    end
+    if nearest == nil then return nil end
+    local cap = 1
+    if nearest <= Bump.PERSON_NEAR then cap = 0 end
+    if Bump.peopleHook ~= nil then
+        local c = HN.tryOnce("bump.people", Bump.peopleHook, rec, st, cap)
+        if c ~= nil then cap = c end
+    end
+    return cap
+end
+Flee.peopleHook = Bump.peoplePace
+
+-- (v0.2.89) The way the people they can see are running from zombies, for Flee's pick
+-- of a way out: st.crowdX, st.crowdY (their mean heading, full length once
+-- Flee.CROWD_FULL are seen) and st.crowdN (how many). Only people in their line of
+-- sight within Flee.CROWD_R tiles, on their feet, getting away, with somewhere to go.
+-- Call rate: once per pick of a way out (every 4 s at most while they flee, 1 s as a
+-- sprint starts): plain math over the bodies that are built, and one line-of-sight
+-- call for each one near and fleeing.
+function Bump.crowdWay(body, rec, st, now)
+    st.crowdX, st.crowdY, st.crowdN = 0, 0, 0
+    if Bump.bodies == nil then return end
+    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local r2 = Flee.CROWD_R * Flee.CROWD_R
+    local sx, sy, n = 0, 0, 0
+    for oid, other in pairs(Bump.bodies) do
+        if other ~= body and math.floor(other:getZ()) == z then
+            local ox, oy = other:getX(), other:getY()
+            if HN.dist2(x, y, ox, oy) <= r2 then
+                local orec, ost = Store.get(oid), Bump.states(oid)
+                if orec ~= nil and ost ~= nil and ost.fleeing and ost.down == nil and orec.goalX ~= nil then
+                    local hx, hy = orec.goalX + 0.5 - ox, orec.goalY + 0.5 - oy
+                    local len = math.sqrt(hx * hx + hy * hy)
+                    if len >= 0.5 and body:CanSee(other) == true then
+                        sx, sy, n = sx + hx / len, sy + hy / len, n + 1
+                    end
+                end
+            end
+        end
+    end
+    if n == 0 then return end
+    local share = math.min(n, Flee.CROWD_FULL) / Flee.CROWD_FULL
+    st.crowdX, st.crowdY, st.crowdN = sx / n * share, sy / n * share, n
+end
+Flee.crowdHook = Bump.crowdWay
+
 -- Carry on after getting up: the walk they were on, or the one given while down.
 local function upAgain(body, rec, st)
     local d = st.down
@@ -792,11 +899,14 @@ function Bump.onTick()
                             local ox, oy = other:getX(), other:getY()
                             if HN.dist2(x, y, ox, oy) < r2 then
                                 local orec = Store.get(oid)
-                                if orec ~= nil then
+                                -- (v0.2.88) nobody runs into someone behind them: the one in
+                                -- front of a runner is the one run into. Two side by side
+                                -- or one on another's heels no longer both roll.
+                                if orec ~= nil and not Bump.behind(body, ox, oy) then
                                     Bump.runInto(body, rec, st, ox, oy, sprinting, Store.fullName(orec))
                                     local ost = Bump.states(oid)
                                     local opace = Body.paces[other]
-                                    if opace ~= nil and opace >= 1 and orec.goalX ~= nil then
+                                    if opace ~= nil and opace >= 1 and orec.goalX ~= nil and not Bump.behind(other, x, y) then
                                         Bump.runInto(other, orec, ost, x, y, opace >= 2, name(rec))
                                     else
                                         Bump.hit(other, orec, ost, x, y, name(rec), sprinting)

@@ -1809,7 +1809,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -8853,6 +8853,111 @@ function RT.goalsTest(player)
 end
 
 -- Console shortcuts: HumanNature.spawn(), .list(), .walkTo(x, y, z), .removeAll()
+-- Stress test (v0.2.88; one press; Invisible on and god mode on, or the crowd comes for
+-- you). How much the mod costs with a crowd about. First RT.STRESS_CALM_S s are measured
+-- as things stand. Then RT.STRESS_PEOPLE new survivors are made 3 to 14 tiles off and
+-- RT.STRESS_ZOMBIES zombies 14 to 24 tiles off, and RT.STRESS_S s are measured again.
+-- Everything it made is taken away afterwards.
+--  * Reported for both: frames a second, the mod's background work in ms a second, its
+--    worst frame, and how many frames used the whole budget (work then waits a frame).
+--  * FAIL: a Lua error counted by the game meanwhile, or a background job switched off.
+--  * PASS otherwise, with the numbers: whether they are good enough is for a person.
+-- Call rate: on command only; two timers; it reads the scheduler's running totals and
+-- adds nothing to any frame.
+RT.STRESS_PEOPLE, RT.STRESS_ZOMBIES, RT.STRESS_CALM_S, RT.STRESS_S = 20, 40, 10, 60
+function RT.stressMark()
+    return { t = getTimestampMs(), f = Sched:frameNo(), w = Sched.cWork, o = Sched.cOver }
+end
+function RT.stressRead(m)
+    local secs = (getTimestampMs() - m.t) / 1000
+    if secs <= 0 then secs = 1 end
+    local frames = Sched:frameNo() - m.f
+    return HN.round(frames / secs) .. " frames a second, " .. HN.round((Sched.cWork - m.w) / secs * 10) / 10 .. " ms of work a second, worst frame " ..
+        Sched.cWorst .. " ms, " .. (Sched.cOver - m.o) .. " of " .. frames .. " frames used the whole " .. Sched.budgetMs .. " ms"
+end
+function RT.stressEnd()
+    local c = more.stress
+    if c == nil then return end
+    more.stress = nil
+    local busy = RT.stressRead(c.mark)
+    local errs = getLuaDebuggerErrorCount() - c.errs
+    local alive, off = 0, {}
+    for i = 1, #c.ids do
+        local b = RT.bodies[c.ids[i]]
+        if b ~= nil and Body.isAlive(b) then alive = alive + 1 end
+    end
+    local lines = RT.schedReport()
+    for i = 2, #lines do
+        if string.find(lines[i], "| OFF after", 1, true) ~= nil then off[#off + 1] = lines[i] end
+    end
+    local nz = removeZombies(c.made)
+    for i = 1, #c.ids do
+        local id = c.ids[i]
+        if Store.get(id) ~= nil then
+            parkBody(id, nil)
+            Store.remove(id)
+            RT.walk[id] = nil
+            Skills.forget(id)
+            Needs.forget(id)
+            RT.retryAt[id], RT.backoff[id] = nil, nil
+        end
+    end
+    HN.log("STRESS TEST: removed " .. tostring(nz) .. " test zombie(s) and " .. #c.ids .. " test survivor(s)")
+    local detail = ": calm: " .. c.calm .. "; with " .. #c.ids .. " more survivors and " .. c.zombies .. " zombies for " .. RT.STRESS_S .. " s: " .. busy ..
+        "; " .. alive .. " of " .. #c.ids .. " still stood at the end"
+    if errs > 0 then
+        RT.say(c.player, "STRESS TEST FAIL: " .. errs .. " Lua error(s) meanwhile" .. detail)
+    elseif #off > 0 then
+        RT.say(c.player, "STRESS TEST FAIL: " .. #off .. " background job(s) switched off (" .. off[1] .. ")" .. detail)
+    else
+        RT.say(c.player, "STRESS TEST PASS" .. detail)
+    end
+end
+function RT.stressFill()
+    local c = more.stress
+    if c == nil then return end
+    c.calm = RT.stressRead(c.mark)
+    local player = c.player
+    local x, y, z = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
+    for _ = 1, RT.STRESS_PEOPLE do
+        local sq = Body.findFreeSquare(x, y, z, 3, 14)
+        if sq ~= nil then
+            local rec = RT.newPerson(sq)
+            if rec ~= nil then c.ids[#c.ids + 1] = rec.id end
+        end
+    end
+    for _ = 1, RT.STRESS_ZOMBIES do
+        local sq = Body.findFreeSquare(x, y, z, 14, 24)
+        if sq ~= nil then
+            local zom = HN.tryOnce("rt.stressZombie", function() return createZombie(sq:getX() + 0.5, sq:getY() + 0.5, z, nil, 0, IsoDirections.S) end)
+            if zom ~= nil then c.made[#c.made + 1] = zom end
+        end
+    end
+    c.zombies = #c.made
+    HN.log("STRESS TEST: calm: " .. c.calm .. ". Made " .. #c.ids .. " survivors and " .. c.zombies .. " zombies; measuring for " .. RT.STRESS_S .. " s")
+    Sched.cWorst = 0
+    c.mark = RT.stressMark()
+    RT.after(RT.STRESS_S, RT.stressEnd)
+end
+function RT.stressTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Stress test: a test is already running")
+        return
+    end
+    if RT.settling() then
+        RT.say(player, "Stress test NOT RUN: the world is still settling. Try again in a few seconds")
+        return
+    end
+    Sched.cWorst = 0
+    more.stress = { player = player, ids = {}, made = {}, zombies = 0, errs = getLuaDebuggerErrorCount(), mark = RT.stressMark() }
+    RT.say(player, "Stress test: " .. RT.STRESS_CALM_S .. " s as things are, then " .. RT.STRESS_PEOPLE .. " survivors and " .. RT.STRESS_ZOMBIES ..
+        " zombies for " .. RT.STRESS_S .. " s; the answer shows over your head")
+    RT.after(RT.STRESS_CALM_S, RT.stressFill)
+end
+
 HN.spawn = function() return RT.spawnNear(getSpecificPlayer(0)) end
 HN.list = RT.list
 -- Movement log switch and probe (pathfinding Stage 0, see HN_Move.lua)

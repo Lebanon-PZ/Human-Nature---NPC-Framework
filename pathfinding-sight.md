@@ -332,3 +332,20 @@ The flee test ("Zombie by the nearest survivor", v0.1.63) answers 4 s later: `fl
 5. Any new stored time reads `HN.now()` (game time), never `getTimestampMs()`, unless it measures our own cost.
 6. Write the test, then break the rule on purpose and see the test fail.
 7. New game call: check it exists in the jar first. A field is not callable.
+
+## 14. Getting away in a crowd (v0.2.88 and v0.2.89, 2026-12-24)
+
+Found by the Stress test (`RT.stressTest`: 20 survivors and 40 zombies for a minute). Joe: "They kept running straight into others", "pathfinding while theres a lot going on isnt very cohesive".
+
+| Rule | Where | Numbers |
+| --- | --- | --- |
+| A runner slows for a person in their way: a jog, or a walk when they are close. Not for someone going the same way as fast; not with a zombie on their heels | `Bump.peoplePace`, asked by Flee's `pace()` through `Flee.peopleHook` | `PERSON_PASS` 0.75, `PERSON_CROSS` 1.5 (moving across or toward), `PERSON_NEAR` 1.5, `AHEAD` 4 (x `PERSON_SPRINT` 1.5 at a sprint), `SAME_WAY` 0.5 |
+| Only the one behind runs into the one in front | `Bump.onTick` (`Bump.behind`) | |
+| The way they are going is kept unless another is clearly better | `fleeSpot`, `Flee.KEEP_W` 2 (the ways next to it: half) | In tiles, like the rest of the sum |
+| The way the people they see are running counts | `Bump.crowdWay` through `Flee.crowdHook`; `fleeSpot`, `Flee.CROWD_W` 2 | Full at `CROWD_FULL` 3 people, out to `CROWD_R` 10 tiles, line of sight only |
+
+Call rates: `peoplePace` once a second while they run (plain math over the built bodies). `crowdWay` once per pick of a way out (every 4 s at most, 1 s as a sprint starts), with one line-of-sight call for each person near and fleeing. Nothing per frame.
+
+In game, two Stress runs before and after: trips over a person 18 to 10, changes of way out 248 to 172, stuck 7 to 1. Cost unchanged: 243 frames a second calm, about 235 with the crowd, about 60 ms of the mod's work a second. The worst frames (60 to 90 ms) are the test itself making 60 bodies at once.
+
+Left for later: moving as a group (needs groups and trust), and steering round moving people (the game's pathfinder ignores them).

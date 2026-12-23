@@ -214,6 +214,7 @@ Win.ROWS = {
     { "Movement probe", "probe", sp = true },
     { "Room-and-door map here", "routeMap", sp = true },
     { "Test B: population cap", "testB", sp = true },
+    { "Stress test: 20 survivors and 40 zombies for a minute: what does it cost? (Invisible and god on)", "stress", sp = true },
 }
 
 -- What each button does. Runs once per click. Returns the status line, or nil.
@@ -354,6 +355,7 @@ Win.ACTIONS = {
         return "Background work budget: " .. tostring(ms) .. " ms a frame (this session)"
     end,
     testB = function(win, p) HN.Tests.testB(p) end,
+    stress = function(win, p) HN.RT.stressTest(p) return "Stress test: the answer shows over your head in under 80 seconds" end,
 }
 
 -- The skill picked in the list (its id), or nil.
