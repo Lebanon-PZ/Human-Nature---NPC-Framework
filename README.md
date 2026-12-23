@@ -1,4 +1,4 @@
-# Human Nature (v0.2.37)
+# Human Nature (v0.2.38)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -53,7 +53,17 @@ In game, Dec 22 at v0.2.36: SIZE-UP TEST PASS (a shambler seen at 0.38 tiles a s
 
 Pace test (v0.2.37): a new button on the Fighting page. The nearest survivor walks 14 tiles over open ground, runs back and sprints out again, and the answer says how many tiles a second each was. No zombies are made. It is there to set the lines a zombie's pace is held against: a runner does 3.44 tiles a second, and whether a survivor can outrun that decides what they should do about one.
 
-Loaded line: `[HumanNature] loaded v0.2.37`.
+In game, Dec 22 at v0.2.37: PACE TEST PASS. A survivor walks at 2.24 tiles a second, runs at 4.9 and sprints at 6.78. So the game's own sprinter (3.44 over its first 12 tiles) is faster than a walk and slower than a run.
+
+A fast one (v0.2.38): the speed lines are now the measured ones, and survivors act on what they know of a zombie's speed.
+- **Leaving:** if the fastest zombie after them is one they know to be fast, they set off at the pace that gets away from it (a run from a sprinter) instead of walking for three seconds to find out. They keep that pace for as long as it is after them, however far off it is.
+- **Fighting:** armed, with a fast one in a shove's reach, they shove it first to put it on the floor, where it is hit or stamped on, if their shove is likelier to floor it than their weapon is.
+- **"They are faster"** (a reason to stand and fight, since running is no use) now means: getting away would take a pace they cannot keep up. That is a sprint for anyone, and even a run for someone badly out of breath.
+- "Runner test" (Fighting page): one runner 20 tiles off; PASS when it never gets at them from behind. The Size-up test gives its runner a longer run-up, for a truer speed.
+- Not built: keeping a wider berth and going quieter once they know runners are about.
+- Cost: one compare a second while leaving and followed; one small lookup per fight look for someone armed with a zombie in reach.
+
+Loaded line: `[HumanNature] loaded v0.2.38`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

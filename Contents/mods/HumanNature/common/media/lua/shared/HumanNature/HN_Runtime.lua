@@ -1507,7 +1507,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil
 end
 
 local function hideEnd(h, text)
@@ -4978,6 +4978,7 @@ end
 -- Call rate: on command only; one look every 1/4 s for at most RT.SIZE_S s.
 RT.SIZE_S = 40
 RT.SIZE_DIST = 12
+RT.SIZE_RUNWAY = 24       -- (v0.2.38) the runner starts this far off if the ground is free: at 12 it was taken away after one look at its pace, still getting up to speed
 RT.SIZE_WATCH_S = 14
 RT.SIZE_TOUGH = 3
 RT.SIZE_NEED = 1.5
@@ -5129,6 +5130,10 @@ function RT.sizeTest(player)
         end
         if #found == 3 then
             spots = found
+            -- (v0.2.38) a longer run-up for the runner, if that square is free too
+            local fx2, fy2 = bx + ux * RT.SIZE_RUNWAY, by + uy * RT.SIZE_RUNWAY
+            local far = cell:getGridSquare(math.floor(fx2), math.floor(fy2), bz)
+            if far ~= nil and far:isFree(false) then spots[2] = { fx2, fy2 } end
             break
         end
     end
@@ -5186,6 +5191,32 @@ RT.PACE_DIST = 14
 RT.PACE_SKIP = 2
 RT.PACE_LEG_S = 25
 RT.PACE_WORDS = { "walk", "run", "sprint" }
+
+-- A straight row of `dist` free squares from this body: the way they face first, then
+-- round by eighths of a turn. Returns the unit direction, or nil. On command only.
+local function straightWay(body, dist)
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local fx = body:getDotWithForwardDirection(bx + 1, by)
+    local fy = body:getDotWithForwardDirection(bx, by + 1)
+    local len = math.sqrt(fx * fx + fy * fy)
+    if len < 0.01 then fx, fy, len = 0, 1, 1 end
+    fx, fy = fx / len, fy / len
+    local cell = getCell()
+    for turn = 0, 7 do
+        local a = turn * math.pi / 4
+        local dx, dy = fx * math.cos(a) - fy * math.sin(a), fx * math.sin(a) + fy * math.cos(a)
+        local open = true
+        for i = 1, dist do
+            local sq = cell:getGridSquare(math.floor(bx + dx * i), math.floor(by + dy * i), bz)
+            if sq == nil or not sq:isFree(false) then
+                open = false
+                break
+            end
+        end
+        if open then return dx, dy end
+    end
+    return nil
+end
 
 local function paceEnd(c, text)
     more.pace = nil
@@ -5279,29 +5310,7 @@ function RT.paceTest(player)
         return
     end
     local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
-    local fx = body:getDotWithForwardDirection(bx + 1, by)
-    local fy = body:getDotWithForwardDirection(bx, by + 1)
-    local len = math.sqrt(fx * fx + fy * fy)
-    if len < 0.01 then fx, fy, len = 0, 1, 1 end
-    fx, fy = fx / len, fy / len
-    -- a straight row of free squares: the way they face first, then round
-    local cell, ux, uy = getCell(), nil, nil
-    for turn = 0, 7 do
-        local a = turn * math.pi / 4
-        local dx, dy = fx * math.cos(a) - fy * math.sin(a), fx * math.sin(a) + fy * math.cos(a)
-        local open = true
-        for i = 1, RT.PACE_DIST do
-            local sq = cell:getGridSquare(math.floor(bx + dx * i), math.floor(by + dy * i), bz)
-            if sq == nil or not sq:isFree(false) then
-                open = false
-                break
-            end
-        end
-        if open then
-            ux, uy = dx, dy
-            break
-        end
-    end
+    local ux, uy = straightWay(body, RT.PACE_DIST)
     if ux == nil then
         RT.say(player, "Pace test NOT RUN: no " .. RT.PACE_DIST .. " free tiles in a straight line from " .. name .. ". Try on open ground")
         return
@@ -5312,6 +5321,151 @@ function RT.paceTest(player)
     paceLeg(c, body, rec, st, HN.now())
     RT.say(player, "Pace test: " .. name .. " walks " .. RT.PACE_DIST .. " tiles, runs back and sprints out again; the answer comes in under a minute")
     RT.after(0.25, paceStep)
+end
+
+-- Runner test (v0.2.38, combat-plan.md piece 12, stage Z3; one press). One runner is made
+-- RT.RUNNER_DIST tiles from the survivor nearest you, down a straight row of open ground,
+-- and set after them. Nothing is held and nothing is handed to them: armed or not, they
+-- do what they would. On its way in they see how fast it is.
+--  * PASS: after RT.RUNNER_S s, or once it is dead, it never got its teeth or nails into
+--    them from behind. The answer says what they did (stood, shoved it, ran and at what
+--    pace) and how fast they held it to be.
+--  * FAIL: it wounded them from behind.
+--  * NOT RUN: no survivor, busy, Invisible off, no open ground, or the zombie went away.
+-- What they learn from the made runner is taken back afterwards.
+-- Call rate: on command only; one look every 1/4 s for at most RT.RUNNER_S s.
+RT.RUNNER_DIST = 20
+RT.RUNNER_S = 30
+
+local function runnerEnd(c, text)
+    sizeBack(c.id, c.keep, c.made)
+    local n = removeZombies(c.made)
+    more.runner = nil
+    RT.say(c.player, text)
+    HN.log("RUNNER TEST: removed " .. n .. " test zombie(s); what " .. c.name .. " learned from it is taken back")
+end
+
+local function runnerStep()
+    local c = more.runner
+    if c == nil then return end
+    local body, rec = RT.bodies[c.id], Store.get(c.id)
+    if body == nil or rec == nil then
+        runnerEnd(c, "RUNNER TEST NOT RUN: " .. c.name .. " went away (if they died, the console says so)")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local now = HN.now()
+    local t = (now - c.start) / 1000
+    local z = c.z
+    local alive = not z:isDead() and z:getCurrentSquare() ~= nil
+    local d = nil
+    if alive then
+        HN.tryOnce("rt.runnerLook", function()
+            Chase.seat(z, rec, now, body:getX(), body:getY(), math.floor(body:getZ()))
+            local _, f = SizeUp.of(rec, st, z, now)
+            if f > c.f then c.f = f end
+            c.p = Chase.pace(z) or c.p
+        end)
+        d = math.sqrt(HN.dist2(body:getX(), body:getY(), z:getX(), z:getY()))
+        if c.closest == nil or d < c.closest then c.closest = d end
+    end
+    -- what they did, look by look
+    if st.fleeing then
+        local p = (st.fleePace or 0) + 1
+        c.paces[p] = (c.paces[p] or 0) + 1
+    end
+    if st.stand then c.stood = true end
+    local last = Fight.last
+    if last ~= nil and last ~= c.seen and last.id == c.id then
+        c.seen = last
+        if last.stomp then c.stomps = c.stomps + 1 elseif last.weapon ~= nil then c.swings = c.swings + 1 else c.shoves = c.shoves + 1 end
+        if c.first == nil then c.first = last.stomp and "a stomp" or (last.weapon ~= nil and "a swing" or "a shove") end
+    end
+    local bite = Fight.lastBite
+    if bite ~= nil and bite ~= c.bite and bite.id == c.id then
+        c.bite = bite
+        if bite.what == "wound" then
+            if bite.pos == 0 then c.behind = c.behind + 1 else c.front = c.front + 1 end
+        end
+    end
+    local did = {}
+    if c.stood then did[#did + 1] = "stood their ground" end
+    if c.first ~= nil then
+        did[#did + 1] = "met it with " .. c.first .. " (" .. c.shoves .. " shove(s), " .. c.swings .. " swing(s), " .. c.stomps .. " stomp(s))"
+    end
+    if c.paces[1] + c.paces[2] + c.paces[3] > 0 then
+        did[#did + 1] = "got away from it: walked in " .. c.paces[1] .. " look(s), ran in " .. c.paces[2] .. ", sprinted in " .. c.paces[3]
+    end
+    if #did == 0 then did[1] = "did nothing about it" end
+    local detail = " (" .. table.concat(did, "; ") .. "; they held it at fast level " .. tostring(HN.round(c.f * 100) / 100) ..
+        (c.p ~= nil and (", seen at " .. tostring(HN.round(c.p * 100) / 100) .. " tiles a second") or ", its pace never seen") ..
+        "; nearest it came " .. tostring(HN.round((c.closest or 99) * 10) / 10) .. " tiles; wounds from the front " .. c.front .. ")"
+    if c.behind > 0 then
+        runnerEnd(c, "RUNNER TEST FAIL: the runner got at " .. c.name .. " from behind" .. detail)
+    elseif not alive and z:isDead() then
+        runnerEnd(c, "RUNNER TEST PASS: " .. c.name .. " killed the runner, and it never got at them from behind" .. detail)
+    elseif not alive then
+        runnerEnd(c, "RUNNER TEST NOT RUN: the runner went away before the test had its answer" .. detail .. ". Press again")
+    elseif t >= RT.RUNNER_S then
+        runnerEnd(c, "RUNNER TEST PASS: in " .. RT.RUNNER_S .. " s the runner never got at " .. c.name .. " from behind" .. detail)
+    else
+        RT.after(0.25, runnerStep)
+    end
+end
+
+function RT.runnerTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Runner test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Runner test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.goal ~= nil or st.asleep or st.treat ~= nil or st.fleeing or st.down ~= nil or Goals.busy(st) then
+        RT.say(player, "Runner test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    if not player:isInvisible() then
+        RT.say(player, "Runner test NOT RUN: turn Invisible on first (debug menu), or the zombie goes for you")
+        return
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local ux, uy = straightWay(body, RT.RUNNER_DIST)
+    if ux == nil then
+        RT.say(player, "Runner test NOT RUN: no " .. RT.RUNNER_DIST .. " free tiles in a straight line from " .. name .. ". Try on open ground")
+        return
+    end
+    local zx, zy = bx + ux * RT.RUNNER_DIST, by + uy * RT.RUNNER_DIST
+    local z = HN.tryOnce("rt.runnerZombie", function() return createZombie(zx, zy, bz, nil, 0, IsoDirections.S) end)
+    if z == nil then
+        RT.say(player, "Runner test NOT RUN: the zombie could not be made")
+        return
+    end
+    local now = HN.now()
+    local keep = sizeHold(rec)
+    HN.tryOnce("rt.runnerMake", function()
+        z:doSprinter()
+        z:faceLocationF(bx, by)
+        Chase.seat(z, rec, now, bx, by, bz)
+        body:faceLocationF(zx, zy)
+    end)
+    HN.tryOnce("flee.scan", Flee.scan)
+    st.zLookAt = now + 300
+    more.runner = { id = id, name = name, player = player, made = { z }, z = z, start = now, keep = keep, f = 0,
+        paces = { 0, 0, 0 }, shoves = 0, swings = 0, stomps = 0, behind = 0, front = 0, seen = Fight.last, bite = Fight.lastBite }
+    local armed = Fight.weapon(id, body) ~= nil
+    RT.say(player, "Runner test: a runner " .. RT.RUNNER_DIST .. " tiles in front of " .. name .. " (" ..
+        (armed and "armed" or "empty hands") .. "); the answer comes in under " .. RT.RUNNER_S .. " s")
+    HN.log("RUNNER TEST: made a runner " .. RT.RUNNER_DIST .. " tiles from " .. name .. " and set it after them; nothing is held")
+    RT.after(0.25, runnerStep)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.

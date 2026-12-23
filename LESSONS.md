@@ -4735,3 +4735,35 @@ We skip the first 2 tiles and the last 2, because setting off and stopping are s
 **What went wrong.** The first version checked "has it taken too long?" only after they had set off. A survivor who never moved would have left the test running for ever, and every other test would have said "a test is already running". The check now runs whether or not they have moved. Always ask: what if the thing I am waiting for never starts?
 
 **Try it.** Put a survivor on open ground, press "Pace test", and compare their sprint with the runner's 3.44.
+
+## 183. A ladder of early returns (v0.2.38)
+
+**What we built.** Survivors now act on a zombie's speed. Leaving, they pick the pace that actually gets them away. Fighting, they shove a fast one to the floor first.
+
+**The idea: answer and leave.** "Which pace gets away from a zombie this fast?" has four answers. Written as a ladder, each rung answers and leaves:
+
+```lua
+function SizeUp.paceFor(level)
+    local m = SizeUp.MARGIN
+    if level < 1 - m then return 0 end   -- a walk will do
+    if level < 2 - m then return 1 end   -- it takes a run
+    if level < 3 - m then return 2 end   -- it takes a sprint
+    return 3                             -- nothing gets away
+end
+```
+
+**Why it works.** `return` stops the function on the spot. So by the time Lua reaches the second line, we already know the level is not under 0.75, and nobody has to write "and it is at least 0.75". The order of the rungs does that work.
+
+**Real numbers beat guesses.** Your Pace test said a survivor walks at 2.24 tiles a second, runs at 4.9 and sprints at 6.78. My guesses were 1.1, 2.2 and 3.3. With the guesses, a sprinter at 3.44 looked faster than a person's sprint: "you cannot get away". With the real numbers it sits between a walk and a run: "run, and you are fine". Same code, opposite advice.
+
+**What went wrong.** An old bite test failed that had nothing to do with runners. It checked "one pain sound has played". Because the speeds changed, a survivor in an earlier test now happened to get scratched too, and the count was two. The fix: note the count before, and check it went up by one.
+
+```lua
+local pain0 = count("sound:VoiceMalePainFromScratch") + count("sound:VoiceFemalePainFromScratch")
+-- ... the bite ...
+-- then: the count must be pain0 + 1
+```
+
+Count what your own step added, never the total.
+
+**Try it.** Press "Runner test" with Invisible on, once with a survivor holding a weapon and once with empty hands, and read what each did.

@@ -471,7 +471,7 @@ Joe: "somewhere in the combat phase, we need to add something to have the npc's 
 | --- | --- | --- | --- |
 | Z1 | **Sizing them up** (built, v0.2.35) | Nothing in play. "Show them" and the console say what a survivor makes of each zombie near them, and why | "Size-up test": a shambler, a runner and a tough one are made in front of a survivor and each takes a blow; PASS when the three come out different, and for the right reasons |
 | Z2 | **It counts in pressure** (built, v0.2.36) | The same crowd breaks them sooner when runners are in it | The Pressure test's sums, with a runner and a tough one added |
-| Z3 | **A fast one** | They do not walk away from a runner in the open: a door, a fence, or their back to a wall and a shove first | "Runner test": one runner; PASS when it never bit them from behind |
+| Z3 | **A fast one** (built, v0.2.38; the wider berth is not) | They do not walk away from a runner in the open: a door, a fence, or their back to a wall and a shove first | "Runner test": one runner; PASS when it never bit them from behind |
 | Z4 | **A tough one** | They floor it and hit it there; they give it up after so many blows | "Tough test": one zombie with several times the health; PASS when they left it and were not bitten, or killed it on the floor |
 | Z5 | **Remembered by its look** | The second one dressed like the first is treated as dangerous at once | "Kind test": two zombies in the same odd clothes, one after the other |
 
@@ -507,6 +507,23 @@ Found on the way: the Kite, Wall, Gap and Winded tests give their zombies three 
 **In game, Dec 22 at v0.2.36 (Joe: "test done"):** SIZE-UP TEST PASS. Seen moving: the shambler 0.38, the tough one 0.41 and the runner 3.44 tiles a second (fast levels 0, 0, 3.12). The shambler took 1.0 of an ordinary one in two blows and died; the tough one 1.56 in three and was still up. Counted 1, 1.78 and 1.28. PRESSURE TEST 12 of 12. So the shamble line (0.5) holds, and a made runner is faster than the 3.3 guessed for a person's sprint. Z1 and Z2 are tested. One wording slip seen and fixed in v0.2.37: "has given one of them 1 times what puts most down" (now said from 1.25 times up).
 
 **v0.2.37, Dec 22: the Pace test** (`RT.paceTest`, Fighting page). The run and sprint lines were guesses, and a survivor's own pace is in the animation, not in any number we hold. The nearest survivor walks 14 tiles, runs back and sprints out again; each stretch is timed from 2 tiles in to 2 tiles before its end, by the ground covered toward the end. PASS when walk < run < sprint. **Its three numbers go into `SizeUp.PACES`, and Z3 is built on them:** if a survivor's sprint is under 3.44, a runner cannot be outrun at all.
+
+**In game, Dec 22 at v0.2.37 (Joe: "test ran"):** PACE TEST PASS: walks at 2.24, runs at 4.9, sprints at 6.78 tiles a second (timed over 9.86, 9.53 and 9.88 tiles).
+
+**v0.2.38, Dec 22: the measured lines, and stage Z3, a fast one.**
+
+| What | How it is built |
+| --- | --- |
+| The lines | `SizeUp.PACES` = 0.5, 2.25, 4.9, 6.8 (shamble, a person's walk, run, sprint). The game's sprinter at 3.44 is level 1.45, counts 1.36, and an old hand in a sprinter world expects that |
+| The pace that gets away | `SizeUp.paceFor(level)`: a walk under level 0.75, a run under 1.75, a sprint under 2.75, nothing above (a pace must be a quarter of a level faster to open a gap) |
+| Leaving | Pressure's once-a-second weighing keeps the fast level of the fastest one after them (`st.zFast`). Leaving and followed, the flight asks `Flee.fastHook` and sets off at that pace at once ("knows one of them is fast, and runs from the start"). It holds while that one is after them, even past the 9 tiles that used to count as clear |
+| They are faster | `Pressure.seen.fast`: the pace needed is more than they can keep up: a sprint for anyone, a run for someone at the game's third breath level. It was "one of them is at level 2" |
+| Fighting | `Fight.shoveFirst`: armed, the nearest one within a shove's reach and known fast (it would take a run or more to leave): a shove, not a swing, when the shove's chance to floor it beats the weapon's chance of a knock-down. For a bat that is 35 + 2 x Strength against 40: someone of Strength 3 or more shoves first |
+| Not built | A wider berth and going quieter once they know runners are about; putting a door, fence or window between (the flight already weighs ways out and shuts doors; nothing new was added for runners) |
+
+"Runner test" (Fighting page): one runner made 20 tiles down a straight row of open ground and set after the nearest survivor, who is taken as they are (armed or not) and learns on a copy. PASS after 30 s, or once it is dead, if it never wounded them from behind; the answer says what they did and how fast they held it to be. The Size-up test now starts its runner 24 tiles off when that ground is free: at 12 it was taken away after one look, still getting up to speed, so 3.44 is "at least".
+
+To watch for in Joe's tests: the Size-up test's new runner pace (if it is well over 3.44, `SizeUp.SPRINTER_PACE` goes up; over 4.2 it becomes "sprint from it"); whether an unarmed survivor really opens a gap on the runner at a run.
 
 **What Joe's Size-up test settles.** The paces it prints for the shambler and the runner set the four lines (0.5, 1.1, 2.2, 3.3 tiles a second). If an ordinary shambler measures well over 0.5, every zombie counts for a little too much until the first line is raised. Z3 (a fast one) waits for that test.
 

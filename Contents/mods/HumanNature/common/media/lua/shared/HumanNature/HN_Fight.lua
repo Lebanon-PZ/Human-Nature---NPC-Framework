@@ -343,7 +343,12 @@ function Fight.react(body, rec, st, now)
     -- shove, as for a player
     if h ~= nil then
         local minR = h.item:getMinRange()
-        if bestD >= minR * minR then return Fight.swing(body, rec, st, best) == true end
+        -- (v0.2.38) a fast one, in a shove's reach: on the floor first, where it is hit or
+        -- stamped on, if a shove is likelier to put it there than this weapon is
+        local floorIt = Fight.shoveFirst ~= nil and bestD <= Fight.START_REACH * Fight.START_REACH
+            and HN.tryOnce("fight.shoveFirst", Fight.shoveFirst, rec, st, best, now) == true
+            and Fight.knockChance(rec, st, false) > Fight.critChance(rec, st, h, false)
+        if bestD >= minR * minR and not floorIt then return Fight.swing(body, rec, st, best) == true end
     end
     if bestD > Fight.START_REACH * Fight.START_REACH then return false end
     return Fight.shove(body, rec, st, best) == true
@@ -355,6 +360,10 @@ Fight.noKnock = nil
 -- (v0.2.35) Set by HN_SizeUp: fn(rec, st, zombie, lost, dead, now), told at the moment a
 -- weapon blow or a stomp of theirs lands: the health it took off, and whether it killed.
 Fight.onBlow = nil
+-- (v0.2.38, stage Z3) Set by HN_SizeUp: fn(rec, st, zombie, now) -> true when this one is
+-- fast enough that it should be put on the floor first. Then, armed, they shove it
+-- instead of swinging, if a shove is the likelier of the two to put it down.
+Fight.shoveFirst = nil
 local function blowTold(rec, st, z, last, now)
     if Fight.onBlow == nil then return end
     local lost = last.lost

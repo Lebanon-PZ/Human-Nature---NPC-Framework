@@ -42,6 +42,9 @@
 --    once-a-second weighing that already runs there. Two table reads for most. One game
 --    call (its outfit name, a field read) the first time a zombie is sized up, and for
 --    each one they know nothing of once they have met a kind worth remembering.
+--  * (v0.2.38) Flee.fastHook: one compare a second while leaving and followed.
+--    Fight.shoveFirst: SizeUp.of once per look (4 a second), only armed with a zombie
+--    within a shove's reach.
 --  * SizeUp.blow: at the moment a blow of theirs lands. SizeUp.slow: at most every 3 s
 --    while leaving and followed. A few sums each.
 --  * SizeUp.sweep: one compare a second for anyone who has sized a zombie up; every 10 s
@@ -59,12 +62,15 @@ local Fight = require "HumanNature/HN_Fight"
 local SizeUp = {}
 HN.SizeUp = SizeUp
 
--- Tiles a second: an ordinary shamble, then a person's walk, run and sprint. The walk was
--- measured in game (1.13, the Backstep test); the others are first numbers, to be set
--- from what the Size-up test prints.
-SizeUp.PACES = { 0.5, 1.1, 2.2, 3.3 }
+-- Tiles a second: an ordinary shamble, then a person's walk, run and sprint. (v0.2.38)
+-- Measured in game on Dec 22: shamblers 0.38 and 0.41 (the Size-up test); a survivor's
+-- walk 2.24, run 4.9 and sprint 6.78 (the Pace test). Before that they were guesses
+-- (1.1, 2.2, 3.3), and a made runner at 3.44 came out "as fast as a person sprints".
+SizeUp.PACES = { 0.5, 2.25, 4.9, 6.8 }
+SizeUp.SPRINTER_PACE = 3.44 -- the game's own sprinter, as measured over its first 12 tiles (at least this)
 SizeUp.FAST = 0.25         -- each level of fast adds this to what it counts
-SizeUp.RUNNER = 2          -- from this level they cannot be outrun for long ("a runner")
+SizeUp.RUNNER = 2          -- from this level only a sprint gets away from it ("a runner")
+SizeUp.MARGIN = 0.25       -- a pace gets them away only if it is this much of a level faster
 SizeUp.TAKES = 1.95        -- what an ordinary one takes: the game's Normal toughness (1.8 to 2.1)
 SizeUp.TOUGH = 0.5         -- each ordinary zombie's worth it takes beyond the first adds this
 SizeUp.KIND_DOUBT = 1      -- "what zombies are like" counts as this many meetings with a kind
@@ -110,15 +116,26 @@ function SizeUp.threat(f, t)
     return w
 end
 
+-- (v0.2.38, stage Z3) The slowest pace that gets someone away from a zombie of this fast
+-- level: 0 a walk, 1 a run, 2 a sprint, 3 none does. The hook for traits (a bad leg, a
+-- heavy pack: slower gaits).
+function SizeUp.paceFor(level)
+    local m = SizeUp.MARGIN
+    if level < 1 - m then return 0 end
+    if level < 2 - m then return 1 end
+    if level < 3 - m then return 2 end
+    return 3
+end
+
 -- What this world's settings make common: the fast level and the toughness of the
 -- zombies an old hand has lived among.
 function SizeUp.lore()
     local lore = (SandboxVars or {}).ZombieLore or {}
     local f = 0
     if lore.Speed == 1 then
-        f = SizeUp.RUNNER
+        f = SizeUp.fastOf(SizeUp.SPRINTER_PACE)
     elseif lore.Speed == 4 then
-        f = SizeUp.RUNNER * (tonumber(lore.SprinterPercentage) or 0) / 100
+        f = SizeUp.fastOf(SizeUp.SPRINTER_PACE) * (tonumber(lore.SprinterPercentage) or 0) / 100
     end
     return f, (SizeUp.LORE_HEALTH[lore.Toughness] or SizeUp.TAKES) / SizeUp.TAKES
 end
@@ -311,6 +328,22 @@ function SizeUp.slow(rec, st, zom, level, moved, now)
     return true
 end
 Flee.slowHook = SizeUp.slow
+
+-- (v0.2.38, stage Z3) Leaving: the pace it takes to get away from the fastest one after
+-- them that they know of (st.zFast, kept by HN_Pressure's once-a-second weighing). nil:
+-- none after them, or nothing known. One compare.
+Flee.fastHook = function(rec, st, now)
+    if st.zFast == nil then return nil end
+    return SizeUp.paceFor(st.zFast)
+end
+
+-- (v0.2.38, stage Z3) Fighting: is this one fast enough that it should be put on the
+-- floor first? One they could not walk away from. Asked only with a weapon in hand and
+-- that zombie within a shove's reach.
+Fight.shoveFirst = function(rec, st, zom, now)
+    local _, f = SizeUp.of(rec, st, zom, now)
+    return SizeUp.paceFor(f) >= 1
+end
 
 -- For tests and the console: what they know of this one zombie itself. Its best pace
 -- seen (tiles a second), the level felt leaving, the damage of theirs it has taken.

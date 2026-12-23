@@ -352,10 +352,13 @@ end
 -- (v0.2.26) What else the same look shows is left in Pressure.seen: full = those after
 -- them within FAR, all counted as if close; close = within arm's reach; sides; behind.
 -- (v0.2.28) fast = one of them is a runner; n, x, y = where those after them stand.
-Pressure.seen = { full = 0, close = 0, sides = 0, behind = false, fast = false, n = 0, x = {}, y = {} }
+-- (v0.2.38) fastMax = the fast level of the fastest one after them (0: none, or all slow);
+-- fast = no pace they can keep up gets them away from that one.
+Pressure.seen = { full = 0, close = 0, sides = 0, behind = false, fast = false, fastMax = 0, n = 0, x = {}, y = {} }
 function Pressure.weigh(body, rec, st, now)
     local seen = Pressure.seen
     seen.full, seen.close, seen.sides, seen.behind, seen.fast, seen.n = 0, 0, 0, false, false, 0
+    seen.fastMax = 0
     local n, zx, zy, zz, zo = Flee.zombies()
     if n == nil or n == 0 then return 0, 0, 0, nil, false end
     local close2, fx, fy = Pressure.CLOSE_R * Pressure.CLOSE_R, nil, nil
@@ -385,8 +388,7 @@ function Pressure.weigh(body, rec, st, now)
                         w = w + one * kind
                         if mine and kind ~= Pressure.FLOORED then
                             seen.full = seen.full + kind
-                            -- (v0.2.36) a runner: as fast as a person runs, by what they have seen of it
-                            if fast >= SizeUp.RUNNER - SizeUp.HAIR then seen.fast = true end
+                            if fast > seen.fastMax then seen.fastMax = fast end
                             seen.n = seen.n + 1
                             seen.x[seen.n], seen.y[seen.n] = zx[i], zy[i]
                             if d2 <= close2 then seen.close = seen.close + 1 end
@@ -408,6 +410,14 @@ function Pressure.weigh(body, rec, st, now)
     -- (v0.2.30) behind them while others are in front: between two lots. All of them behind
     -- is only somebody walking away, and it used to weigh on them for that.
     seen.behind = back and front
+    -- (v0.2.38) "they are faster": getting away from the fastest one takes a pace they
+    -- cannot keep up. A run is the most anyone keeps up for long; out of breath, less.
+    -- (v0.2.36 asked only "is one of them as fast as a person runs".)
+    if seen.fastMax > 0 then
+        local keep = Breath.maxPace(st)
+        if keep > 1 then keep = 1 end
+        seen.fast = SizeUp.paceFor(seen.fastMax) > keep
+    end
     return w, known, after, best, any
 end
 
@@ -740,6 +750,7 @@ function Pressure.update(body, rec, st, now)
         if last == 0 or now - last > Flee.MEMORY_MS then
             st.prAt, st.prNeed, st.prStake = nil, nil, nil
             st.prRest, st.prRestN, st.prRestOff = nil, nil, nil -- (v0.2.32) the fight is long over
+            st.zFast = nil
             return
         end
     end
@@ -748,6 +759,9 @@ function Pressure.update(body, rec, st, now)
     if dt < 0 then dt = 0 elseif dt > Pressure.MAX_GAP_S then dt = Pressure.MAX_GAP_S end
     st.prAt = now
     local w, known, after, best, any = Pressure.weigh(body, rec, st, now)
+    -- (v0.2.38) for the flight: how fast the fastest one after them is, as far as they know
+    st.zFast = nil
+    if after > 0 and Pressure.seen.fastMax > 0 then st.zFast = Pressure.seen.fastMax end
     local carry, speed = 0, 1
     if known > 0 then
         w = w + Pressure.hurt(rec) + Pressure.around(body, rec, st, now)

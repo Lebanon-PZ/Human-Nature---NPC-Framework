@@ -9135,6 +9135,41 @@ local function section40()
     sightBlocked = false
     H.expect(f.fleeLost ~= nil and f.fleePace == 0 and f.quiet == true and f.paceMin == nil, "out of sight: a quiet walk, even just after being followed")
     -- calm again: nothing left over
+    -- (v0.2.38, stage Z3) one they know is fast: no walking first to find out
+    do
+        clearZombies()
+        local zg = makeZombie(50.5, 44.5, 0)
+        local g = { zRoundAt = math.huge }
+        local Gi = { id = "g", first = "Gil", last = "Known" }
+        local realFast, needs, asked = F.fastHook, 1, 0
+        F.fastHook = function(rec, stg) asked = asked + 1 if rec == Gi then return needs end return nil end
+        H.clear()
+        pass(g, Gi, T + 400000, { { 50.5, 44.5 } })
+        pass(g, Gi, T + 401000, { { 50.5, 44.5 } })
+        H.expect(g.fleeing == true and (g.fleePace or 0) == 0 and g.paceMin == nil and asked == 0, "6 tiles off and not coming: a walk, and nobody is asked how fast it is")
+        st(zg).y = 45.2
+        pass(g, Gi, T + 402000, { { 50.5, 45.2 } })
+        H.expect(g.followedAt ~= nil and g.paceMin == 1 and g.fleePace == 1 and asked == 1, "coming, and they know it is fast: a run at once, not after 3 s of walking")
+        H.expect(H.count("Gil Known knows one of them is fast, and runs from the start") == 1, "and it says so")
+        st(zg).y = 45.9
+        pass(g, Gi, T + 403000, { { 50.5, 45.9 } })
+        H.expect(H.count("knows one of them is fast") == 1 and g.fleePace == 1, "not said again")
+        needs = 3
+        st(zg).y = 46.6
+        pass(g, Gi, T + 404000, { { 50.5, 46.6 } })
+        H.expect(g.paceMin == 2 and g.fleePace == 2 and H.count("Gil Known knows one of them is fast, and sprints from the start") == 1, "one no pace gets away from: a sprint is still the best there is")
+        -- 9.5 tiles clear, but it is still after them
+        st(zg).y = 41
+        g.followedAt = T + 404000
+        pass(g, Gi, T + 405000, { { 50.5, 41 } })
+        H.expect(g.paceMin == 2, "9.5 tiles clear, but it is still coming and it is fast: no easing off")
+        needs = nil
+        g.followedAt = T + 405000
+        pass(g, Gi, T + 406000, { { 50.5, 41 } })
+        H.expect(g.paceMin == nil, "(with nothing known of it, 9.5 tiles clear is clear, as before)")
+        F.fastHook = realFast
+        H.expect(not HN.disabled["flee.fast"], "nothing failed along the way")
+    end
     clearZombies()
     sightBlocked = true
     for i = 1, 40 do pass(c, C, T + 110000 + i * 1000, {}) end
@@ -14195,6 +14230,8 @@ local function section67()
     H.clear()
     --    beat off? 99 no | wound 50 | cut? 10 no | bite? 10 no | part: 50, then 25 of 1..10 = 3 | clothes 0 | damage 50, 50
     dice({ 99, 50, 10, 10, 50, 25, 0, 50, 50 })
+    -- (counted from here: an earlier section's survivor may have been scratched in passing)
+    local pain0 = count("sound:VoiceMalePainFromScratch") + count("sound:VoiceFemalePainFromScratch")
     ticks(2)
     H.expect(rec.hp == nil, "nothing lands before the moment of the bite")
     sz.vars.HNBiteHit = true
@@ -14206,7 +14243,7 @@ local function section67()
     H.expect(sb.defenseAsked == 2 and F.lastBite.what == "wound" and F.lastBite.byClock == false and F.lastBite.pos == 2 and F.lastBite.n == 1,
         "the clothes on that part were asked; the bite is noted with how it landed")
     H.expect(H.logged(who .. " is scratched on the left forearm by a zombie") and sb.vars.HNHit == true
-        and (count("sound:VoiceMalePainFromScratch") + count("sound:VoiceFemalePainFromScratch")) == 1,
+        and (count("sound:VoiceMalePainFromScratch") + count("sound:VoiceFemalePainFromScratch")) == pain0 + 1,
         "one console line, the flinch, and the player's own pain voice")
     H.expect(F.count == 0, "the bite is over")
     -- the same zombie rests before its next bite
@@ -18940,6 +18977,18 @@ local function section83()
     local function close(a, b) return a ~= nil and math.abs(a - b) < 0.001 end
     H.expect(S ~= nil and F.onBlow == S.blow and Fl.slowHook == S.slow, "the sizing-up is loaded, and the fight and the flight tell it")
 
+    -- (v0.2.38) the lines as measured in game on Dec 22: shamblers 0.38 and 0.41, a survivor's
+    -- walk 2.24, run 4.9, sprint 6.78, the game's own sprinter 3.44 tiles a second
+    H.expect(S.fastOf(0.38) == 0 and S.fastOf(0.41) == 0 and close(S.fastOf(2.25), 1) and close(S.fastOf(4.9), 2) and close(S.fastOf(6.8), 3),
+        "the measured lines: a shambler is level 0; a survivor's own walk, run and sprint are levels 1, 2, 3")
+    local sprinter = S.fastOf(S.SPRINTER_PACE)
+    H.expect(S.SPRINTER_PACE == 3.44 and sprinter > 1.4 and sprinter < 1.5, "the game's sprinter as measured: between a person's walk and their run")
+    H.expect(S.paceFor(0) == 0 and S.paceFor(0.74) == 0 and S.paceFor(0.75) == 1 and S.paceFor(1.74) == 1 and S.paceFor(1.75) == 2
+        and S.paceFor(2.74) == 2 and S.paceFor(2.75) == 3 and S.paceFor(9) == 3,
+        "the pace that gets away from it: a walk from a slow one, a run from one near walking pace, a sprint from one near running pace, nothing from one near a sprint")
+    H.expect(S.paceFor(sprinter) == 1, "so the game's sprinter is run from, not sprinted from")
+    S.PACES = { 0.5, 1.1, 2.2, 3.3 } -- (round numbers for the sums below)
+    sprinter = S.fastOf(S.SPRINTER_PACE)
     -- the sums
     H.expect(S.fastOf(nil) == 0 and S.fastOf(0.3) == 0 and S.fastOf(0.5) == 0, "an ordinary shamble, or slower, or not seen moving: level 0")
     H.expect(close(S.fastOf(1.1), 1) and close(S.fastOf(2.2), 2) and close(S.fastOf(3.3), 3), "a person's walk, run and sprint: levels 1, 2, 3")
@@ -18954,13 +19003,13 @@ local function section83()
     SandboxVars.ZombieLore = { Speed = 1, Toughness = 1 }
     local old = { id = "o1", first = "Olga", last = "Old", born = 24 * 30 * 2 + 5 }
     f, t = S.expect(old, nil)
-    H.expect(S.livedMonths(old) == 2 and close(f, 2) and close(t, 3.65 / 1.95) and old.zw[1] == 10 and old.zw[3] == 10 and old.zkHot == true,
+    H.expect(S.livedMonths(old) == 2 and close(f, sprinter) and close(t, 3.65 / 1.95) and old.zw[1] == 10 and old.zw[3] == 10 and old.zkHot == true,
         "made in a world two months old, where they all run and are tough: she expects a tough runner, as from ten meetings")
-    H.expect(close(S.threat(f, t), 1.5 * (1 + 0.5 * (3.65 / 1.95 - 1))), "... which counts about 2.2 ordinary ones")
+    H.expect(close(S.threat(f, t), (1 + 0.25 * sprinter) * (1 + 0.5 * (3.65 / 1.95 - 1))), "... which counts well over two ordinary ones")
     SandboxVars.ZombieLore = { Speed = 4, SprinterPercentage = 50, Toughness = 3 }
     local old2 = { id = "o2", first = "Otto", last = "Old", born = 24 * 30 }
     f, t = S.expect(old2, nil)
-    H.expect(close(f, 1) and close(t, 0.65 / 1.95), "half of them runners, all of them frail: half a runner's level, a third of the killing")
+    H.expect(close(f, sprinter / 2) and close(t, 0.65 / 1.95), "half of them runners, all of them frail: half a runner's level, a third of the killing")
     SandboxVars.ZombieLore = { Speed = 2, Toughness = 2 }
     local old3 = { id = "o3", first = "Oda", last = "Old", born = 24 * 30 }
     f, t = S.expect(old3, nil)
@@ -18969,7 +19018,7 @@ local function section83()
     SandboxVars.TimeSinceApo = 4
     local late = { id = "l1", first = "Lia", last = "Late", born = 3 }
     f = S.expect(late, nil)
-    H.expect(S.livedMonths(late) == 3 and close(f, 2), "a world set three months into it: everyone in it is an old hand from the first day")
+    H.expect(S.livedMonths(late) == 3 and close(f, sprinter), "a world set three months into it: everyone in it is an old hand from the first day")
     SandboxVars.TimeSinceApo = nil
     f = S.expect(new, nil)
     H.expect(f == 0, "(what someone made of the world is made once: Ned still knows nothing)")
@@ -19165,6 +19214,7 @@ local function section83()
     H.expect(s1.speedType == 3 and s2.speedType == 1 and s3.speedType == 3 and close(s1.health, 1.95) and close(s2.health, 1.95) and close(s3.health, 5.85),
         "a shambler, a runner, and a shambler with three times the health")
     H.expect(Ch.chasing(zombieList[2]) == rec.id and Ch.chasing(zombieList[3]) == rec.id and Ch.chasing(zombieList[4]) == rec.id, "all three set after them")
+    H.expect(close(s1.y, 11832.5) and close(s2.y, 11844.5) and close(s3.y, 11832.5), "(v0.2.38) the runner starts 24 tiles off, for a longer run-up; the others 12")
     H.expect(rec.zk == nil and rec.zw ~= zw0 and rec.zw[1] == 3 and rec.zw[2] == 0, "for the test they are as someone new to all this")
     -- they come on: the shambler and the tough one at 0.4, the runner at 2.4 tiles a second
     for _ = 1, 12 do
@@ -19221,6 +19271,143 @@ local function section83()
     RT.sizeTest(H.player)
     H.expect(H.logged("Size%-up test NOT RUN: " .. who .. " is busy"), "busy: NOT RUN")
     rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+
+    -- (v0.2.38, stage Z3) a fast one: what the flight and the fight are told
+    local function comer(dy)
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        sb.x, sb.y, sb.fwd, sb.state = 11840.5, 11820.5, { 0, 1 }, nil
+        local z = createZombie(11840.5, 11820.5 + dy, 0)
+        st(z).target, st(z).fwd = body, { 0, -1 }
+        Ch.seat(z, rec, HN.now(), sb.x, sb.y, 0)
+        Fl.scan()
+        Fl.remember(stt, HN.now() + 60000, 11840.5, 11820.5 + dy) -- (they have seen it: Flee.update is switched off here)
+        return z
+    end
+    H.expect(Fl.fastHook ~= nil and F.shoveFirst ~= nil, "the flight and the fight ask the sizing-up")
+    local saved = { rec.zk, rec.zw, rec.zkHot } -- (for these checks they know nothing of zombies; put back below)
+    rec.zk, rec.zw, rec.zkHot = nil, nil, nil
+    stt.sz = nil
+    local zc = comer(3)
+    P.reset(stt)
+    P.update(body, rec, stt, HN.now())
+    H.expect(stt.zFast == nil and Fl.fastHook(rec, stt, HN.now()) == nil and P.seen.fast == false, "one after them they know nothing of: nothing to tell the flight")
+    S.slow(rec, stt, zc, 1, 6, HN.now())
+    P.update(body, rec, stt, HN.now())
+    H.expect(stt.zFast == 1 and Fl.fastHook(rec, stt, HN.now()) == 1 and P.seen.fast == false, "one as fast as their walk: the flight is told a run; a run they can keep up, so it is not 'faster'")
+    stt.breathLv = 3
+    P.update(body, rec, stt, HN.now())
+    H.expect(P.seen.fast == true, "badly out of breath, a run is more than they can keep up: now it is faster than them")
+    stt.breathLv = 0
+    S.slow(rec, stt, zc, 2, 6, HN.now())
+    P.update(body, rec, stt, HN.now())
+    H.expect(stt.zFast == 2 and Fl.fastHook(rec, stt, HN.now()) == 2 and P.seen.fast == true, "one as fast as their run: a sprint, which nobody keeps up")
+    S.slow(rec, stt, zc, 3, 9, HN.now())
+    P.update(body, rec, stt, HN.now())
+    H.expect(Fl.fastHook(rec, stt, HN.now()) == 3, "one as fast as their sprint: no pace gets away")
+    for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+    Fl.scan()
+    P.update(body, rec, stt, HN.now())
+    H.expect(stt.zFast == nil, "none after them any more: nothing told")
+    P.reset(stt)
+    -- armed, with one in a shove's reach
+    HN.Carry.put(rec, HN.Carry.read(instanceItem(RT.WEAPON_ITEM)))
+    F.arm(body, rec)
+    H.expect(F.weapon(rec.id, body) ~= nil, "(a bat in hand)")
+    local function reacts()
+        F.cancel(rec.id)
+        stt.fightRestAt, stt.swinging, stt.stand = nil, nil, nil
+        sb.vars.HNShove, sb.vars.HNSwing2H = nil, nil
+        local started = realReact(body, rec, stt, HN.now())
+        return started, sb.vars.HNShove == true, sb.vars.HNSwing2H == true
+    end
+    zc = comer(1)
+    stt.sz = nil
+    rec.zk, rec.zw, rec.zkHot = nil, nil, nil
+    local started, shove, swing = reacts()
+    H.expect(started == true and swing and not shove, "one they know nothing of, in reach: the bat, as ever")
+    S.slow(rec, stt, zc, 1, 6, HN.now())
+    H.expect(F.knockChance(rec, stt, false) == 35 and F.critChance(rec, stt, F.weapon(rec.id, body), false) == 40, "(this person: a shove floors it 35 times in 100, their bat 40)")
+    started, shove, swing = reacts()
+    H.expect(started == true and swing and not shove, "one they know is fast, but their bat is the likelier of the two to put it down: the bat")
+    local realKnock = F.knockChance
+    F.knockChance = function() return 45 end -- (someone stronger: 2 more for each Strength level)
+    started, shove, swing = reacts()
+    H.expect(started == true and shove and not swing, "someone whose shove is the likelier: a shove first, to put it on the floor")
+    S.forget(stt, zc)
+    started, shove, swing = reacts()
+    H.expect(started == true and swing and not shove, "(and the same strong person, with one they do not know to be fast: the bat)")
+    S.slow(rec, stt, zc, 1, 6, HN.now())
+    F.knockChance = realKnock
+    st(zc).y = 11820.5 + 1.3
+    Fl.scan()
+    started, shove, swing = reacts()
+    H.expect(not shove, "out of a shove's reach nothing is shoved (" .. tostring(started) .. ")")
+    F.cancel(rec.id)
+    stt.fightRestAt, stt.swinging, stt.sz = nil, nil, nil
+    rec.zk, rec.zw, rec.zkHot = saved[1], saved[2], saved[3]
+    H.expect(not HN.disabled["fight.shoveFirst"] and not HN.disabled["flee.fast"], "nothing failed along the way")
+
+    -- (v0.2.38) the one-press Runner test
+    local zwBefore = rec.zw
+    local function pressRunner()
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        sb.x, sb.y, sb.fwd, sb.state = 11840.5, 11820.5, { 0, 1 }, nil
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        stt.fleeing, stt.stand, stt.fleePace = nil, nil, nil
+        H.clear()
+        RT.runnerTest(H.player)
+        stt = RT.walkState(rec.id)
+    end
+    pressRunner()
+    local sr = st(zombieList[2])
+    H.expect(#zombieList == 2 and sr.speedType == 1 and count("doSprinter") >= 1 and close(sr.x, 11840.5) and close(sr.y, 11840.5) and Ch.chasing(zombieList[2]) == rec.id
+        and H.logged("RUNNER TEST: made a runner 20 tiles from " .. who .. " and set it after them; nothing is held"), "Runner test: one runner, 20 tiles down open ground, set after them")
+    H.expect(H.logged("Runner test: a runner 20 tiles in front of " .. who .. " %(armed%)") and rec.zw ~= zwBefore, "it says whether they are armed; and they learn on a copy")
+    stt.fleeing, stt.fleePace = true, 1
+    seconds(1)
+    stt.fleeing = nil
+    H.expect(not H.logged("RUNNER TEST [PFN]"), "no answer while it is still about and has not hurt them")
+    seconds(RT.RUNNER_S)
+    H.expect(H.logged("RUNNER TEST PASS: in 30 s the runner never got at " .. who .. " from behind %(got away from it: walked in 0 look%(s%), ran in %d+, sprinted in 0; they held it at fast level"),
+        "30 s and never hurt from behind: PASS, with how they got away")
+    H.expect(#zombieList == 1 and rec.zw == zwBefore and H.logged("RUNNER TEST: removed 1 test zombie"), "the runner is taken away, and what they learned from it is taken back")
+    pressRunner()
+    F.lastBite = { id = rec.id, what = "wound", pos = 0 }
+    seconds(0.5)
+    H.expect(H.logged("RUNNER TEST FAIL: the runner got at " .. who .. " from behind %(did nothing about it;") and #zombieList == 1, "a wound from behind: FAIL")
+    pressRunner()
+    F.lastBite = { id = rec.id, what = "wound", pos = 2 }
+    F.last = { id = rec.id, hit = true }
+    stt.stand = true
+    seconds(0.5)
+    F.last = { id = rec.id, hit = true, weapon = "Baseball Bat" }
+    seconds(0.5)
+    F.lastBite = { id = rec.id, what = "missed", pos = 0 }
+    F.last = { id = "someone else", hit = true, stomp = true }
+    seconds(0.5)
+    st(zombieList[2]).dead = true
+    seconds(0.5)
+    H.expect(H.logged("RUNNER TEST PASS: " .. who .. " killed the runner, and it never got at them from behind %(stood their ground; met it with a shove %(1 shove%(s%), 1 swing%(s%), 0 stomp%(s%)%); .*wounds from the front 1%)"),
+        "they stood, shoved it, hit it and killed it; hurt once from the front: PASS, with all of that (a snap that missed, and someone else's stomp, are not counted)")
+    pressRunner()
+    zombieList[2]:removeFromSquare()
+    seconds(0.5)
+    H.expect(H.logged("RUNNER TEST NOT RUN: the runner went away before the test had its answer"), "the runner gone: NOT RUN")
+    pressRunner()
+    H.clear()
+    RT.runnerTest(H.player)
+    H.expect(H.logged("Runner test: a test is already running"), "one at a time")
+    seconds(RT.RUNNER_S + 1)
+    playerInvisible = false
+    pressRunner()
+    H.expect(H.logged("Runner test NOT RUN: turn Invisible on first") and #zombieList == 1, "Invisible off: NOT RUN")
+    playerInvisible = true
+    for dx = -1, 1 do for dy = -1, 1 do if dx ~= 0 or dy ~= 0 then solids[key(11840 + dx * 5, 11820 + dy * 5, 0)] = true end end end
+    pressRunner()
+    H.expect(H.logged("Runner test NOT RUN: no 20 free tiles in a straight line from " .. who) and #zombieList == 1, "walled in: NOT RUN")
+    for dx = -1, 1 do for dy = -1, 1 do solids[key(11840 + dx * 5, 11820 + dy * 5, 0)] = nil end end
+    H.expect(not HN.disabled["rt.runnerLook"] and not HN.disabled["rt.runnerMake"] and not HN.disabled["rt.sizeBack"], "nothing failed along the way")
+    F.last, F.lastBite = nil, nil
 
     -- (v0.2.37) the one-press Pace test: how fast a survivor's own body covers ground
     for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end

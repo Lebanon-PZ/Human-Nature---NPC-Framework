@@ -270,6 +270,7 @@ Zombie sight does **not** use these. It has its own sums in `Chase.world`, becau
 | Is one coming for them (`Flee.afterHook`, v0.2.31, inside `Flee.update`) | once a pass (about 1 s), only while leaving or with a known zombie inside their leaving distance | one table read per known zombie the threat check looked at, and one game call for those not on the chase list; stops at the first yes |
 | Is the gap opening (`st.gainAt`, v0.2.31, inside `Flee.update`) | compared once a pass while one is coming; acted on every 3 s | one square root and two compares |
 | A chasing zombie's pace (`Chase.pace`, v0.2.35, inside `Chase.update`) | at each pointing, every 2 s per chasing zombie | one square root and a compare |
+| The pace a known fast one calls for (`Flee.fastHook`, v0.2.38, inside `Flee.update`) | once a second per survivor, only leaving and followed | one compare (the level is kept by pressure's weighing) |
 | The gap watch tells the sizing-up (`Flee.slowHook`, v0.2.35) | at most every 3 s per survivor, only leaving and followed with the gap not opening | one square root and a few sums |
 | A body's turning speed (`Body.turn`, v0.2.31, inside `Body.keepQuiet`) | once a watchdog pass per body | one game read; one game call only when the game has set it back |
 | Rooms seen while searching (`Know.seeRooms`) | once when a building search starts, then 1 game s while it goes on | table math, at most 16 then 4 line checks |

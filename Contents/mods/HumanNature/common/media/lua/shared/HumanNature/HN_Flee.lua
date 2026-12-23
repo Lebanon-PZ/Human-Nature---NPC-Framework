@@ -842,6 +842,10 @@ Flee.afterHook = nil
 -- when the gap to the nearest one did not open at the pace they were going (level 1 a
 -- walk, 2 a run, 3 a sprint) over the tiles they covered meanwhile. nil: nobody is told.
 Flee.slowHook = nil
+-- (v0.2.38) Flee.fastHook (set by HN_SizeUp): fn(rec, st, now) -> the slowest pace that
+-- gets them away from the fastest one after them that they know of (0 walk, 1 run,
+-- 2 sprint, 3 none does), or nil when they know of none. nil: nobody is asked.
+Flee.fastHook = nil
 
 -- They have just seen one coming. Said once per chase.
 local function seenComing(rec, st, now)
@@ -1752,8 +1756,25 @@ function Flee.update(body, rec, st, now)
     elseif not chased then
         st.gainAt, st.gainD = nil, nil
     end
+    -- (v0.2.38, stage Z3) they know how fast the fastest one after them is: no use setting
+    -- off slower than gets them away, and finding out 3 s later. It holds for as long as
+    -- that one is after them, however far off: a runner makes up 9 tiles in no time.
+    local need = nil
+    if chased and Flee.fastHook ~= nil then
+        need = HN.tryOnce("flee.fast", Flee.fastHook, rec, st, now)
+        if need ~= nil and need > 2 then need = 2 end
+        if need ~= nil and need > (st.paceMin or 0) then
+            st.paceMin = need
+            if st.fastSaid ~= need then
+                st.fastSaid = need
+                HN.log(Store.fullName(rec) .. " knows one of them is fast, and " .. (need == 2 and "sprints" or "runs") .. " from the start")
+            end
+        end
+    elseif not chased then
+        st.fastSaid = nil
+    end
     if st.paceMin ~= nil then
-        if not chased or best == nil or best >= Flee.RUN_OUT * Flee.RUN_OUT then
+        if not chased or best == nil or (best >= Flee.RUN_OUT * Flee.RUN_OUT and (need == nil or need == 0)) then
             st.paceMin = nil -- clear of them, or nothing is coming any more
         elseif want < st.paceMin then
             want = st.paceMin
