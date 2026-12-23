@@ -6411,3 +6411,21 @@ and not (g ~= nil and g.stage == "pack") then
 To prove a check is worth having, we break the code on purpose and see if it notices. We took this line out, and every check still passed. None of them had a survivor who was also a little thirsty. We added one, broke the line again, and four checks failed. A line no check covers is a line somebody can delete without knowing.
 
 **Try it.** In `HN_Pack.lua` change `Pack.FOOD = 9` to `30` and press the Pack test. The answer ends with how many apples they would take from an endless cupboard. Then try `3`.
+
+## 236. A button for the scene you can't wait for (v0.2.93)
+
+**What we built.** Two test buttons: one hands the nearest survivor an empty bottle, the other a can of beans and an opener.
+
+**Why.** Joe asked how to force a survivor to pick up a bottle. You can't: picking up is their own choice, and they may be busy, far off, or have enough. Waiting for luck is a bad test. So the button skips the choosing and sets the scene.
+
+**The idea: a table that holds the choices.** One function does both jobs. What differs is only a list:
+
+```lua
+RT.HAND = { bottle = { "Base.WaterBottle" }, can = { "Base.TinOpener", "Base.TinnedBeans" } }
+```
+
+A third button would be one more entry here and one line in the window, with no new code.
+
+**Watch out for.** The game fills a new water bottle by itself. Handing over "a bottle" would have given a full one, and nothing to test. The button empties it first.
+
+**Try it.** Add `snack = { "Base.Apple" }` to the table, then copy the `giveBottle` line in the window file as `giveSnack`.

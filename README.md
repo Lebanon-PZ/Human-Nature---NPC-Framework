@@ -1,4 +1,4 @@
-# Human Nature (v0.2.92)
+# Human Nature (v0.2.93)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -191,7 +191,9 @@ Going without (v0.2.91): hunger and thirst can now kill a survivor, by a player'
 
 A pack (v0.2.92): survivors carry food and water. After a meal they go through the cupboard and take along what is worth its weight, with a bottle and a can opener if there is one. At a tap they fill their bottles. Hungry or thirsty, they eat and drink out of their pockets where they stand, and only go looking when there is nothing on them. How much each one carries is their own weighing: weight, how loaded they are, what they have already, and how careful a person they are. Food goes off in their pockets, and closed cans need an opener or a sharp knife. "Pack test". Cost: one cupboard is read once after a meal; nothing new runs on a timer.
 
-Loaded line: `[HumanNature] loaded v0.2.92`.
+Test tools (v0.2.93): two buttons on the Carrying page hand the nearest survivor an empty water bottle, or a can of beans and an opener. Nothing changes in play.
+
+Loaded line: `[HumanNature] loaded v0.2.93`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

@@ -178,6 +178,8 @@ Win.ROWS = {
     { "Carry test: do they pick a thing up?", "carry", sp = true },
     { "What they carry (console)", "carryList", sp = true },
     { "Pack test: do they eat and drink out of their pockets?", "pack", sp = true },
+    { "Hand the nearest survivor an empty water bottle", "giveBottle", sp = true },
+    { "Hand the nearest survivor a can of beans and an opener", "giveCan", sp = true },
     { tab = "Skills", head = "Nearest survivor: who they are, and skills" },
     { "Show them (and list in console)", "skills", sp = true },
     { "+1 level to the picked skill", "skillUp", sp = true },
@@ -272,6 +274,8 @@ Win.ACTIONS = {
     swap = function(win, p) HN.RT.swapTest(p) return "Swap test: the answer shows over your head" end,
     coming = function(win, p) HN.RT.comingTest(p) return "Coming test: the answer shows over your head" end,
     shootMe = function(win, p) HN.RT.shootMeTest(p) return "Shoot-me test: stand still; the answer shows over your head" end,
+    giveBottle = function(win, p) HN.RT.handThings(p, "bottle") end, -- (v0.2.93)
+    giveCan = function(win, p) HN.RT.handThings(p, "can") end,
     givePistol = function(win, p) HN.RT.giveGun(p, "Base.Pistol") end,
     giveShotgun = function(win, p) HN.RT.giveGun(p, "Base.Shotgun") end,
     giveRevolver = function(win, p) HN.RT.giveGun(p, "Base.Revolver") end,

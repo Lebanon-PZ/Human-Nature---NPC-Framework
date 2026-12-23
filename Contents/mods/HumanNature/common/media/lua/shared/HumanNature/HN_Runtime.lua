@@ -7950,6 +7950,37 @@ local function gunKit(rec, n, loose, k)
     return Gun.carried(rec)
 end
 
+-- Hand the nearest survivor things for the pack (v0.2.93; a test tool, on command only;
+-- Joe: "how do i force him to pick up a bottle"). what: "bottle" = an empty water bottle,
+-- "can" = a can of beans and a can opener. They go in their pockets even if they would
+-- not have picked them up themselves; what they do with them is their own.
+RT.HAND = { bottle = { "Base.WaterBottle" }, can = { "Base.TinOpener", "Base.TinnedBeans" } }
+function RT.handThings(player, what)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then return RT.say(player, "Hand things NOT DONE: no survivor nearby") end
+    if testBusy() then return RT.say(player, "Hand things NOT DONE: a test is running") end
+    local rec = Store.get(id)
+    local given = {}
+    for _, t in ipairs(RT.HAND[what]) do
+        local item = instanceItem(t)
+        if item == nil then return RT.say(player, "Hand things NOT DONE: the game has no " .. t) end
+        local e = Carry.read(item)
+        if what == "bottle" then e.fl, e.ft, e.fp = nil, nil, nil end -- (the game puts something in a new one)
+        given[#given + 1] = e
+    end
+    local names = {}
+    for i = 1, #given do
+        Carry.put(rec, given[i])
+        names[i] = tostring(given[i].d)
+    end
+    local hint = what == "bottle" and "Near a tap, press the Drink test: after drinking they fill it"
+        or "Press Hungrier until they are Hungry: they open it and eat"
+    RT.say(player, Store.fullName(rec) .. " now has: " .. table.concat(names, ", ") .. ". " .. hint)
+end
+
 -- Hand the nearest survivor a loaded gun (v0.2.75; a test tool, on command only). Any
 -- gun they carry is taken away first, so the one handed over is the one they use. The
 -- gun is full, with a round chambered if it has a chamber; with it go RT.GIVE_LOOSE

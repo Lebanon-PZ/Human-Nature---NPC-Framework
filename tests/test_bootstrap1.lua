@@ -26023,6 +26023,16 @@ local function section116()
     seconds(25)
     H.expect(H.logged("PACK TEST PASS: " .. name .. " ate an apple from their pockets .* and drank 0%.6%d* litres from a bottle .* they would take %d+ apples or %d+ bottles"), "Pack test: PASS")
     H.expect(C.count(rec, "Base.Apple") == 1 and rec.inv[1] == ownApple and C.count(rec, "Base.WaterBottle") == 0 and N.value(rec, "hunger", N.now()) < 0.03 and not RT.testBusy(), "their own things and needs are put back")
+    -- the two hand-over buttons (v0.2.93)
+    local before = #rec.inv
+    H.clear()
+    RT.handThings(nil, "bottle")
+    local hb = C.best(rec, function(x) if x.t == "Base.WaterBottle" then return 1 end return nil end)
+    H.expect(hb ~= nil and hb.fl == nil and hb.bt == true and P.toFill(rec, H.java("IsoObject", { hasWater = function() return true end, isTaintedWater = function() return false end, getFluidAmount = function() return 5 end })) == hb
+        and H.logged(name .. " now has: Water Bottle"), "a bottle handed over: empty, and the one they would fill")
+    RT.handThings(nil, "can")
+    H.expect(#rec.inv == before + 3 and P.opener(rec) == 1 and C.count(rec, "Base.TinnedBeans") == 1 and P.fill(thing("Base.TinnedBeans"), N.now(), P.opener(rec)) ~= nil, "a can and an opener: food to them now")
+    C.remove(rec, "Base.WaterBottle"); C.remove(rec, "Base.TinnedBeans"); C.remove(rec, "Base.TinOpener")
     -- it can fail
     local realMake = C.makeHook
     C.makeHook = function() end
