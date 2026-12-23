@@ -1,4 +1,4 @@
-# Human Nature (v0.2.53)
+# Human Nature (v0.2.54)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -115,7 +115,9 @@ v0.2.52: a survivor you hit with a weapon no longer plays a zombie's hit reactio
 
 v0.2.53: a survivor's flinch goes with what they hold (two-handed or heavy weapon) and blends back to standing instead of snapping.
 
-Loaded line: `[HumanNature] loaded v0.2.53`.
+They remember who hurt them (v0.2.54): a survivor you hit holds it against you, by how bad it was; anyone who sees you do it holds a share; with a zombie right there it is let go as an accident (once). It fades over about two weeks, slower the worse it was, and a really bad one never fully goes. "Show them" lists it. Nothing acts on it yet. Test: "Grudge test" on the People page. For about 2.5 s after you hit or push a survivor the console also gets "HIT TRACE" lines saying what their body is doing.
+
+Loaded line: `[HumanNature] loaded v0.2.54`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

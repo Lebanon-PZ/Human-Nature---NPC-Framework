@@ -113,6 +113,7 @@ local Treat = require "HumanNature/HN_Treat" -- (v0.2.9: bandaging their own wou
 local Pressure = require "HumanNature/HN_Pressure" -- (v0.2.14: how badly a fight is going for them)
 local SizeUp = require "HumanNature/HN_SizeUp" -- (v0.2.35: what they make of one zombie)
 local Grey = require "HumanNature/HN_Grey" -- (v0.2.39: blurred lines)
+local Grudge = require "HumanNature/HN_Grudge" -- (v0.2.54: who hurt them)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
 -- since v0.1.70, breath. Both plain math on the pace that check already found.
@@ -699,6 +700,114 @@ Fight.onKilled = function(rec, why)
     end
 end
 
+-- (v0.2.54, combat-plan.md piece 7, stage H3) Who remembers a blow of yours.
+-- "A zombie was right there": any zombie the shared scan knows of (Flee, once a second)
+-- on their floor within Grudge.ACCIDENT_R tiles of the one hit. Plain math on the
+-- scan's numbers; once per hit.
+function RT.zombieRightThere(body)
+    local n, zx, zy, zz = Flee.zombies()
+    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local r2 = Grudge.ACCIDENT_R * Grudge.ACCIDENT_R
+    for i = 1, n or 0 do
+        if zz[i] == z and HN.dist2(x, y, zx[i], zy[i]) <= r2 then return true end
+    end
+    return false
+end
+-- The one struck (if they lived) and everyone who sees you at that moment are told.
+-- w / dmg = the wound and the health it took (w nil: their clothes stopped it);
+-- fell = it knocked them down; killed = they died of it.
+-- RT.grudgeExtra: stand-ins the Grudge test adds, { { rec = , st = }, ... }.
+-- Call rate: once per hit of yours that lands on a survivor; one pass over the bodies out.
+RT.grudgeExtra = nil
+function RT.struckBy(id, rec, body, wielder, w, dmg, part, fell, killed)
+    if wielder == nil or not instanceof(wielder, "IsoPlayer") then return end
+    local who, now = Grudge.key(wielder), Grudge.now()
+    local near = RT.zombieRightThere(body)
+    local victim = Store.fullName(rec)
+    local what = "a blow their clothes stopped"
+    if w ~= nil then what = tostring(Health.WOUND_WORDS[w]) .. " on the " .. tostring(part) end
+    local harm = Grudge.harm(w, dmg, fell)
+    local function tell(r, k, amount, words)
+        if near and Grudge.accident(r, who, now) then
+            HN.log(Store.fullName(r) .. " lets it go: a zombie was right there")
+            return
+        end
+        local v = Grudge.add(r, who, amount, now, { k = k, what = words })
+        if r.id ~= nil then Flee.trustPlayer[r.id] = nil end -- (whatever trust the tests gave you)
+        HN.log(Store.fullName(r) .. (k == "saw" and " saw it and" or "") .. " holds it against you: " .. Grudge.word(v) .. " (" .. HN.round(v) .. ")" ..
+            (near and "; a zombie was right there, but that was said too lately to be believed again" or ""))
+    end
+    if not killed then tell(rec, "struck", harm, what) end
+    local seenHarm, seenWords = harm * Grudge.WITNESS, victim .. ", " .. what
+    if killed then seenHarm, seenWords = Grudge.KILL, "killing " .. victim end
+    for oid, _ in pairs(RT.bodies) do
+        if oid ~= id then
+            local orec, ost = Store.get(oid), RT.walkState(oid)
+            if orec ~= nil and ost ~= nil and ost.seesPlayer == true and not ost.asleep then tell(orec, "saw", seenHarm, seenWords) end
+        end
+    end
+    local extra = RT.grudgeExtra
+    if extra ~= nil then
+        for i = 1, #extra do
+            local x = extra[i]
+            if x.st.seesPlayer == true and not x.st.asleep then tell(x.rec, "saw", seenHarm, seenWords) end
+        end
+    end
+end
+
+-- (v0.2.54) Hit trace: for RT.TRACE_MS after a blow or push of yours lands on a
+-- survivor, the console gets a line each time what their body is doing changes (the
+-- game's animation state and its own state, its hit reaction, stagger, knock-down and
+-- bump flags, on the floor or not, and our own flinch switches). Joe reported zombie
+-- moves on a push and nothing on a hit while down; reading the game's code did not
+-- find them, so this asks the game. Call rate: nothing unless you hit a survivor; then
+-- one read of that one body each time the mod's test timers are looked at
+-- (RT.TIMERS_MS), for 2.5 s.
+RT.TRACE_MS = 2500
+local traces = {}
+local traceOn = false -- a look is already booked for the next tick
+local function traceRead(body, st)
+    local s = "?"
+    pcall(function()
+        s = tostring(body:getCurrentActionContextStateName()) .. " / " .. tostring(body:getCurrentStateName())
+            .. "; reaction \"" .. tostring(body:getHitReaction()) .. "\""
+            .. (body:isStaggerBack() and "; stagger" or "") .. (body:isKnockedDown() and "; knocked down" or "")
+            .. (body:isBumped() and "; bumped" or "") .. (body:isOnFloor() and "; on the floor" or "")
+            .. (body:getVariableBoolean("HNHit") and "; our flinch" or "") .. (body:getVariableBoolean("HNHitBehind") and "; our flinch from behind" or "")
+            .. (st ~= nil and st.down ~= nil and ("; down (" .. tostring(st.down.phase) .. ")") or "")
+    end)
+    return s
+end
+local function traceStep()
+    local now, any = HN.now(), false
+    for id, t in pairs(traces) do
+        local body = RT.bodies[id]
+        if body == nil or now - t.t0 > RT.TRACE_MS then
+            HN.log("HIT TRACE " .. t.name .. ": end")
+            traces[id] = nil
+        else
+            local s = traceRead(body, RT.walkState(id))
+            if s ~= t.last then
+                t.last = s
+                HN.log("HIT TRACE " .. t.name .. " +" .. HN.round(now - t.t0) .. " ms: " .. s)
+            end
+            any = true
+        end
+    end
+    traceOn = any
+    if any then RT.after(0.02, traceStep) end
+end
+function RT.traceHit(id, rec, body, st, what)
+    if RT.struckDry or RT.noTrace then return end -- (not the tests' own blows)
+    local s = traceRead(body, st)
+    traces[id] = { t0 = HN.now(), name = Store.fullName(rec), last = s }
+    HN.log("HIT TRACE " .. Store.fullName(rec) .. ": " .. what .. ". Before: " .. s)
+    if not traceOn then
+        traceOn = true
+        RT.after(0.02, traceStep)
+    end
+end
+
 -- (v0.1.133) Someone hits a survivor with a weapon (the game's OnWeaponHitCharacter,
 -- which fires for every hit on every character): if the one hit is one of ours, the
 -- game's player-vs-player wound (Health.weaponWound), the flinch, and maybe death.
@@ -744,16 +853,22 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
     if RT.struckDry then return end -- (the Struck test's extra blows: only the stop above)
     local who = "someone"
     if wielder ~= nil and instanceof(wielder, "IsoPlayer") then who = "you" end
+    if who == "you" then
+        HN.tryOnce("rt.traceHit", RT.traceHit, id, rec, target, st, shoved and (st.down ~= nil and "a stomp of yours" or "a push of yours") or "a blow of yours")
+    end
+    local wasDown = st.down ~= nil
     if who == "you" and wielder:isDoShove() then
         -- (v0.1.135, Joe: "i cant stomp them while on the ground") a stomp on someone
         -- down: the game's own stomp damage (your Strength and shoes: the event's
         -- damage) as a blunt blow on a random part. A shove on someone standing: a flinch.
         if st.down ~= nil and target:isOnFloor() then
             local i = Health.hitPart()
-            local w = Health.weaponWound(rec, i, "blunt", damage or 0, damage or 0, 0, nil, nil, "being stomped by " .. who)
+            local w, sd = Health.weaponWound(rec, i, "blunt", damage or 0, damage or 0, 0, nil, nil, "being stomped by " .. who)
             if w ~= nil then
                 HN.log(Store.fullName(rec) .. " is stomped on the " .. Health.PARTS[i].name .. " by " .. who .. ": " .. Health.WOUND_WORDS[w])
             end
+            -- (v0.2.54) a stomp on someone down is an attack like any other
+            HN.tryOnce("rt.struckBy", RT.struckBy, id, rec, target, wielder, w, sd, Health.PARTS[i].name, false, Store.get(id) == nil)
             return
         end
         HN.tryOnce("bump.hit", Bump.hit, target, rec, st, wielder:getX(), wielder:getY(), who, false)
@@ -770,7 +885,7 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
     local i = Health.hitPart()
     local defense = target:getBodyPartClothingDefense(i - 1, kind == "blade", kind == "bullet")
     local name = weapon:getDisplayName() or "a weapon"
-    local w = Health.weaponWound(rec, i, kind, weapon:getMinDamage(), weapon:getMaxDamage(), defense, nil, nil, "being hit by " .. who .. " with " .. name)
+    local w, wd = Health.weaponWound(rec, i, kind, weapon:getMinDamage(), weapon:getMaxDamage(), defense, nil, nil, "being hit by " .. who .. " with " .. name)
     local part = Health.PARTS[i].name
     RT.lastStruck = { id = id, w = w, part = part } -- (v0.2.51: for the Struck test)
     if w == nil then
@@ -794,6 +909,8 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
             HN.tryOnce("bump.hit", Bump.hit, target, rec, st, wielder:getX(), wielder:getY(), who, false)
         end
     end
+    -- (v0.2.54) they, and whoever saw it, remember
+    HN.tryOnce("rt.struckBy", RT.struckBy, id, rec, target, wielder, w, wd, part, not wasDown and st.down ~= nil, Store.get(id) == nil)
 end
 Events.OnWeaponHitCharacter.Add(function(wielder, target, weapon, damage)
     HN.tryOnce("rt.weaponHit", RT.onWeaponHit, wielder, target, weapon, damage)
@@ -4635,6 +4752,11 @@ function RT.skillRows(player)
     local pres = HN.tryOnce("pressure.describe", Pressure.describe, RT.walkState(id))
     local make = HN.tryOnce("pressure.makeText", Pressure.makeText, rec)
     if pres ~= nil and make ~= nil then about[#about + 1] = "In a fight: " .. pres .. "; " .. make end
+    -- (v0.2.54) who they hold something against
+    local held = HN.tryOnce("grudge.describe", Grudge.describe, rec, Grudge.key(player))
+    if held ~= nil then
+        for i = 1, #held do about[#about + 1] = held[i] end
+    end
     return Store.fullName(rec), Skills.rows(rec), about
 end
 
@@ -4655,6 +4777,10 @@ function RT.skillsList(player)
     local sized = HN.tryOnce("sizeup.describe", SizeUp.describe, rec)
     if sized ~= nil then
         for i = 1, #sized do about[#about + 1] = sized[i] end
+    end
+    local held = HN.tryOnce("grudge.describe", Grudge.describe, rec, Grudge.key(player))
+    if held ~= nil then
+        for i = 1, #held do about[#about + 1] = held[i] end
     end
     HN.log(Store.fullName(rec) .. ":")
     for i = 1, #about do HN.log("  " .. about[i]) end
@@ -6181,6 +6307,7 @@ function RT.struckTest(player)
     local stopped0 = RT.hitsStopped or 0
     local function blow(crit)
         c.blows = c.blows + 1
+        RT.noTrace = true
         local ok2, err2 = pcall(function()
             player:setCriticalHit(crit == true)
             -- (v0.2.52) as your real swing does just before its hit: a zombie's reaction
@@ -6192,6 +6319,7 @@ function RT.struckTest(player)
             if c.left == nil and body:isStaggerBack() then c.left = "a stagger" end
         end)
         pcall(function() player:setCriticalHit(false) end)
+        RT.noTrace = nil
         if not ok2 and c.err == nil then c.err = tostring(err2) end
     end
     -- 1. one blow
@@ -6222,6 +6350,103 @@ function RT.struckTest(player)
     RT.say(player, "Struck test: " .. name .. " is struck " .. c.blows .. " times; the answer comes in a moment")
     HN.log("STRUCK TEST: " .. name .. " is struck " .. c.blows .. " times with " .. c.weapon)
     RT.after(0.5, struckCheck)
+end
+
+-- (v0.2.54, combat-plan.md piece 7, stage H3) The one-press Grudge test. The nearest
+-- survivor is struck once the way your own swing strikes them, with two stand-ins
+-- looking on: one who sees you and one who does not (people on paper only, gone after).
+--  1. No zombie about: the one struck holds it against you, the one who saw it holds a
+--     share, the one who could not see holds nothing; and it is weaker a week on.
+--  2. A zombie right there (the test says so): struck again, nobody holds it against
+--     you, and it is noted as an accident.
+-- What they thought of you before the test is put back after. They are really hurt by
+-- two blows. PASS, FAIL (which part) or NOT RUN. Call rate: on command only.
+function RT.grudgeTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Grudge test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Grudge test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if st.down ~= nil or st.asleep then
+        RT.say(player, "Grudge test NOT RUN: " .. name .. " is down or asleep. Wait until they stand")
+        return
+    end
+    local item = nil
+    pcall(function()
+        local h = player:getPrimaryHandItem()
+        if h ~= nil and instanceof(h, "HandWeapon") and not h:isRanged() and h:getType() ~= "BareHands" then item = h end
+    end)
+    if item == nil then item = HN.tryOnce("rt.grudgeBat", instanceItem, RT.WEAPON_ITEM) end
+    if item == nil then
+        RT.say(player, "Grudge test NOT RUN: no weapon could be made for the test")
+        return
+    end
+    local who, now = Grudge.key(player), Grudge.now()
+    local keep, keepTrust, realNear = rec.gr, Flee.trustPlayer[id], RT.zombieRightThere
+    local saw = { rec = { first = "One who", last = "saw it" }, st = { seesPlayer = true } }
+    local blind = { rec = { first = "One who", last = "could not see" }, st = { seesPlayer = false } }
+    local bad, err = {}, nil
+    local function no(t) bad[#bad + 1] = t end
+    local function blow()
+        RT.noTrace = true
+        local ok, e2 = pcall(function()
+            player:setCriticalHit(false)
+            body:Hit(item, player, 1, false, 1)
+        end)
+        RT.noTrace = nil
+        if not ok and err == nil then err = tostring(e2) end
+    end
+    local a, b, c, later, acc = 0, 0, 0, 0, false
+    local ok, e3 = pcall(function()
+        RT.grudgeExtra = { saw, blind }
+        -- 1. no zombie about
+        rec.gr = nil
+        RT.zombieRightThere = function() return false end
+        blow()
+        a, b, c = Grudge.level(rec, who, now), Grudge.level(saw.rec, who, now), Grudge.level(blind.rec, who, now)
+        later = Grudge.level(rec, who, now + 7 * 24 * 60)
+        if a <= 0 then no(name .. " holds nothing against you after being struck") end
+        if b <= 0 then no("the one who saw it holds nothing against you") end
+        if b >= a and a > 0 then no("the one who only saw it holds as much as the one struck") end
+        if c > 0 then no("the one who could not see holds it against you") end
+        if a > 0 and later >= a then no("it is no weaker a week on") end
+        -- 2. a zombie right there
+        rec.gr, saw.rec.gr, blind.rec.gr = nil, nil, nil
+        RT.zombieRightThere = function() return true end
+        if Store.get(id) ~= nil then
+            blow()
+            if Grudge.holds(rec, who, now) then no(name .. " holds it against you though a zombie was right there") end
+            if Grudge.holds(saw.rec, who, now) then no("the one who saw it holds it against you though a zombie was right there") end
+            acc = rec.gr ~= nil and rec.gr[who] ~= nil and rec.gr[who].accAt ~= nil
+            if not acc then no("the accident was not noted") end
+        end
+    end)
+    RT.grudgeExtra, RT.zombieRightThere = nil, realNear
+    if Store.get(id) ~= nil then
+        rec.gr = keep
+        Flee.trustPlayer[id] = keepTrust
+    end
+    if not ok then no("the test itself failed (" .. tostring(e3) .. ")") end
+    if err ~= nil then no("the game's hit threw (" .. err .. ")") end
+    if Store.get(id) == nil then
+        RT.say(player, "GRUDGE TEST NOT PROVEN: " .. name .. " died of it. Try on someone healthy")
+    elseif #bad == 0 then
+        RT.say(player, "GRUDGE TEST PASS: struck, " .. name .. " held it against you (" .. HN.round(a) .. ", " .. Grudge.word(a) .. "; " .. HN.round(later) ..
+            " a week on), one who saw it held a share (" .. HN.round(b) .. "), one who could not see held nothing; with a zombie right there it was let go as an accident." ..
+            " What they thought of you before is put back. They are really hurt")
+    else
+        RT.say(player, "GRUDGE TEST FAIL: " .. table.concat(bad, "; "))
+    end
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.

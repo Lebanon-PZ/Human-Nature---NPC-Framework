@@ -484,6 +484,7 @@ local function makeZombie(x, y, z)
         setVariable = function(_, n, v) s.vars[n] = v end,
         getVariableBoolean = function(_, n) return s.vars[n] == true end,
         setAvoidDamage = function(_, v) s.avoid = v end, -- (v0.2.51)
+        getCurrentActionContextStateName = function() return s.action or "idle" end, -- (v0.2.54: the hit trace)
         isBecomeCrawler = function() return s.becomeCrawler == true end,
     })
     zb.__s = nil
@@ -915,6 +916,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Pressure"] = nil -- (v0.2.14: pressure)
     package.loaded["HumanNature/HN_SizeUp"] = nil -- (v0.2.35: sizing a zombie up)
     package.loaded["HumanNature/HN_Grey"] = nil -- (v0.2.39: blurred lines)
+    package.loaded["HumanNature/HN_Grudge"] = nil -- (v0.2.54: who hurt them)
     HumanNature = nil
     for _, m in ipairs(MODS) do require(m) end
     -- (v0.2.39) every line a survivor's choice turns on is blurred in play. The sections
@@ -21306,6 +21308,214 @@ local function section92()
 end
 local ok92, err92 = pcall(section92)
 H.expect(ok92, "section 92 ran to the end (" .. tostring(err92) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 93. They remember (v0.2.54, combat-plan.md piece 7, stage H3): who hurt them, how
+-- much, since when; those who saw it; accidents; fading; "Show them"; the Grudge test;
+-- and the hit trace.
+---------------------------------------------------------------------------
+;(function()
+local function section93()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerCrit, playerHand = false, false, false, nil
+    playerFwd = { 0, -1 }
+    placePlayer(12780.5, 12761.5)
+    HN = startSession()
+    local RT, G, Hl, Fl = HN.RT, HN.Grudge, HN.Health, HN.Flee
+    HN.Carry.look = function() return nil end
+    local function near(x, y) return math.abs(x - y) < 0.001 end
+    local D = 24 * 60
+    -- the sums
+    H.expect(G.harm(nil, 0, false) == 3 and G.harm("br", 12, false) == 12 and G.harm("cu", 12, false) == 22 and G.harm("dw", 20, true) == 50,
+        "how much a blow is held against you: the health it took, more for an open wound, a little when clothes stopped it, more for a knock-down")
+    local r = { first = "A", last = "B" }
+    H.expect(G.level(r, "you", 0) == 0 and G.holds(r, "you", 0) == false and #G.describe(r, "you", 0) == 0, "nothing held: nothing")
+    G.add(r, "you", 20, 1000, { k = "struck", what = "a cut on the neck" })
+    H.expect(near(G.level(r, "you", 1000), 20) and near(G.level(r, "you", 1000 + 7 * D), 10) and G.level(r, "you", 1000 + 14 * D) == 0,
+        "a middling grudge (20) fades in a straight line and is gone in two weeks")
+    local r2 = {}
+    G.add(r2, "you", 5, 0, {})
+    G.add(r, "x", 40, 0, {})
+    H.expect(G.level(r2, "you", 4 * D) == 0 and G.level(r, "x", 14 * D) > 15 and G.level(r, "x", 28 * D) == 0, "a slight one is gone sooner (never less than 3.5 days), a heavy one later")
+    local r3 = {}
+    G.add(r3, "you", 80, 0, { what = "a deep wound" })
+    H.expect(near(G.level(r3, "you", 500 * D), 20) and G.goneIn(r3, "you", 0) == nil, "a really bad one: half of what is above 40 never goes")
+    -- a new harm is added to what is left of the old
+    local r4 = {}
+    G.add(r4, "you", 20, 0, { k = "saw", what = "first" })
+    local v = G.add(r4, "you", 6, 7 * D, { k = "struck", what = "second" })
+    H.expect(near(v, 16) and r4.gr.you.n == 2 and r4.gr.you.k == "struck" and r4.gr.you.what == "first" and r4.gr.you.at == 7 * D,
+        "struck again a week on: added to what is left; twice; done to them now, not only seen; the worst of it is what is named")
+    -- accidents
+    local r5 = {}
+    H.expect(G.accident(r5, "you", 100) == true and G.accident(r5, "you", 130) == false and G.accident(r5, "you", 100 + 61) == true and G.holds(r5, "you", 200) == false,
+        "an accident is let go; again within the hour it is not believed; later it is")
+    -- the words
+    local lines = G.describe(r3, "you", 2 * D)
+    H.expect(#lines == 1 and string.find(lines[1], "Holds it against you: deeply %(%d+; you did it to them: a deep wound, 2 days ago%)%. Some of it will never go") ~= nil,
+        "Show them: who, how much, what and how long ago, and that it will never fully go (" .. tostring(lines[1]) .. ")")
+    lines = G.describe(r4, "you", 7 * D + 30)
+    H.expect(#lines == 1 and string.find(lines[1], "somewhat %(16; you did it to them: first, 30 min ago; 2 times%)%. Gone in about %d+ days") ~= nil, "and when it will be gone (" .. tostring(lines[1]) .. ")")
+    lines = G.describe(r5, "you", 300)
+    H.expect(#lines == 1 and string.find(lines[1], "Let it go as an accident when you hit them with a zombie right there", 1, true) ~= nil, "an accident let go is shown as that")
+    lines = G.describe(r4, "someone else", 7 * D)
+    H.expect(string.find(lines[1], "Holds it against you: ", 1, true) ~= nil, "(the key is the player's name; yours reads as 'you')")
+
+    -- in play: struck, seen, not seen
+    local function person(x, y)
+        local p = { id = HN.Store.newId() }
+        HN.Look.newLook(p); HN.Look.newName(p)
+        p.x, p.y, p.z = x, y, 0
+        p.born = 7
+        HN.Store.add(p)
+        local b = RT.buildBody(p, true)
+        return p, b
+    end
+    local realUpdate = Fl.update
+    Fl.update = function() end
+    local vic, vb = person(12780, 12760)
+    local wit, wb = person(12783, 12760)
+    local far, fb = person(12786, 12760)
+    seconds(2)
+    st(vb).x, st(vb).y, st(vb).fwd = 12780.5, 12760.5, { 0, 1 }
+    local sv, sw, sf = RT.walkState(vic.id), RT.walkState(wit.id), RT.walkState(far.id)
+    sw.seesPlayer, sf.seesPlayer = true, false
+    local you = getSpecificPlayer(0)
+    local me = G.key(you)
+    local bat = instanceItem("Base.BaseballBat")
+    local realRand = ZombRand
+    ZombRand = function(n) return n - 1 end
+    hitEvents = true
+    Fl.trustPlayer[vic.id] = true
+    H.clear()
+    vb:Hit(bat, you, 1, false, 1)
+    local a, b2, c = G.level(vic, me), G.level(wit, me), G.level(far, me)
+    H.expect(a > 0 and vic.gr[me].k == "struck" and string.find(vic.gr[me].what, "a bruise on the right foot", 1, true) ~= nil and Fl.trustPlayer[vic.id] == nil,
+        "struck: they hold it against you, with what it was, and any trust in you is gone")
+    H.expect(b2 > 0 and near(b2, a * 0.5) and wit.gr[me].k == "saw" and string.find(wit.gr[me].what, HN.Store.fullName(vic), 1, true) ~= nil,
+        "one who sees you at that moment holds half as much, and knows who it was done to")
+    H.expect(c == 0 and far.gr == nil, "one who does not see you knows nothing of it")
+    H.expect(H.logged(HN.Store.fullName(vic) .. " holds it against you: ") and H.logged(HN.Store.fullName(wit) .. " saw it and holds it against you: "), "said in the console")
+    -- asleep: eyes shut
+    sw.asleep = true
+    local was = G.level(wit, me)
+    vb:Hit(bat, you, 1, false, 1)
+    H.expect(near(G.level(wit, me), was), "a watcher who is asleep sees nothing")
+    sw.asleep = nil
+    -- knocked down by it: more
+    local before = G.level(vic, me)
+    playerCrit = true
+    vb:Hit(bat, you, 1, false, 1)
+    playerCrit = false
+    H.expect(sv.down ~= nil and G.level(vic, me) - before > 5, "knocked down by your blow: held against you more")
+    -- a stomp while down
+    before = G.level(vic, me)
+    playerShove = true
+    st(vb).onFloor = true
+    vb:Hit(bat, you, 1, false, 1)
+    playerShove = nil
+    H.expect(G.level(vic, me) > before, "stomped while down: an attack like any other")
+    -- a zombie right there: an accident, once
+    local p2, b3 = person(12790, 12765)
+    seconds(2)
+    local z = makeZombie(st(b3).x + 1, st(b3).y, 0)
+    HN.tryOnce("flee.scan", Fl.scan)
+    H.expect(RT.zombieRightThere(b3) == true and RT.zombieRightThere(vb) == false, "a zombie within 2 tiles of the one hit is 'right there'")
+    H.clear()
+    b3:Hit(bat, you, 1, false, 1)
+    H.expect(G.holds(p2, me) == false and p2.gr[me].accAt ~= nil and H.logged(HN.Store.fullName(p2) .. " lets it go: a zombie was right there"), "hit with a zombie right there: let go as an accident")
+    H.expect(G.level(wit, me) > 0 and wit.gr[me].accAt ~= nil, "the watcher lets that one go too (what they held before stays)")
+    RT.walkState(p2.id).shoulder = nil
+    b3:Hit(bat, you, 1, false, 1)
+    H.expect(G.holds(p2, me) == true and H.logged("that was said too lately to be believed again"), "the same 'accident' a moment later: not believed")
+    -- a shove on someone standing: nothing held (shoves get their own stage)
+    local p3, b4 = person(12795, 12770)
+    seconds(2)
+    playerShove = true
+    b4:Hit(bat, you, 0, false, 1)
+    playerShove = nil
+    H.expect(p3.gr == nil, "a push on someone standing: nothing held against you (yet)")
+    -- seeing someone killed
+    HN.removeAll()
+    local k1, kb = person(12780, 12760)
+    local k2, kb2 = person(12783, 12760)
+    seconds(2)
+    RT.walkState(k2.id).seesPlayer = true
+    for i = 1, 17 do Hl.setPartHealth(k1, i, 1) end
+    ZombRand = function(n) if n == 17 then return 8 end return n - 1 end -- (the head)
+    local sledge = instanceItem("Base.Sledgehammer")
+    for _ = 1, 6 do
+        if HN.Store.get(k1.id) ~= nil then kb:Hit(sledge, you, 3, false, 1) end
+    end
+    H.expect(HN.Store.get(k1.id) == nil and G.level(k2, me) >= 60 and string.find(tostring(k2.gr[me].what), "killing ", 1, true) ~= nil,
+        "one who sees you kill someone holds that against you deeply (" .. tostring(G.level(k2, me)) .. ")")
+    H.expect(not HN.disabled["rt.struckBy"] and not HN.disabled["rt.weaponHit"] and not HN.disabled["rt.traceHit"], "nothing failed")
+
+    -- Show them, and a save
+    local nm, rows, about = RT.skillRows(nil)
+    local found = false
+    for i = 1, #(about or {}) do if string.find(about[i], "Holds it against you", 1, true) ~= nil then found = true end end
+    H.expect(found, "Show them lists what the nearest survivor holds against you")
+
+    -- the hit trace
+    HN.removeAll()
+    local t1, tb = person(12780, 12760)
+    seconds(2)
+    ZombRand = function(n) return n - 1 end
+    H.clear()
+    tb:Hit(bat, you, 1, false, 1)
+    H.expect(H.logged("HIT TRACE " .. HN.Store.fullName(t1) .. ": a blow of yours%. Before: idle / "), "a blow of yours starts a trace: what the body was doing before")
+    seconds(1.5) -- (the flinch is over by now: that change has had its line)
+    st(tb).action = "staggerback"
+    seconds(0.4)
+    H.expect(H.logged("HIT TRACE " .. HN.Store.fullName(t1) .. " %+%d+ ms: staggerback / "), "each change in what the body is doing is a line")
+    local n1 = H.count("HIT TRACE")
+    seconds(0.3)
+    H.expect(H.count("HIT TRACE") == n1, "no change: no more lines")
+    seconds(1.5)
+    H.expect(H.logged("HIT TRACE " .. HN.Store.fullName(t1) .. ": end") and H.count("HIT TRACE") == n1 + 1, "and it ends after 2.5 s")
+    seconds(2)
+    H.expect(H.count("HIT TRACE") == n1 + 1 and not HN.disabled["rt.timer"], "nothing runs after that")
+
+    -- the one-press Grudge test
+    HN.removeAll()
+    local g1, gb = person(12780, 12760)
+    seconds(2)
+    g1.gr = { [me] = { h = 7, at = G.now(), n = 1, k = "struck", what = "an old thing" } }
+    H.clear()
+    RT.grudgeTest(nil)
+    H.expect(H.logged("GRUDGE TEST PASS: struck, " .. HN.Store.fullName(g1) .. " held it against you %(%d+, .*one who saw it held a share %(%d+%), one who could not see held nothing; with a zombie right there it was let go as an accident"),
+        "PASS: struck holds it, the watcher a share, the blind one nothing, and an accident is let go")
+    H.expect(g1.gr[me] ~= nil and g1.gr[me].h == 7 and g1.gr[me].what == "an old thing" and RT.grudgeExtra == nil and RT.zombieRightThere(gb) == false,
+        "what they thought of you before the test is put back, and the test's own switches are off again")
+    H.expect(H.count("HIT TRACE") == 0, "(the test's blows are not traced)")
+    -- broken: nobody remembers
+    local realAdd = G.add
+    G.add = function() return 0 end
+    H.clear()
+    RT.grudgeTest(nil)
+    G.add = realAdd
+    H.expect(H.logged("GRUDGE TEST FAIL: " .. HN.Store.fullName(g1) .. " holds nothing against you after being struck; the one who saw it holds nothing against you"), "nobody remembers: FAIL, and who")
+    -- broken: accidents are not let go
+    local realAcc = G.accident
+    G.accident = function() return false end
+    H.clear()
+    RT.grudgeTest(nil)
+    G.accident = realAcc
+    H.expect(H.logged("GRUDGE TEST FAIL: .*holds it against you though a zombie was right there"), "an accident held against you: FAIL")
+    HN.removeAll()
+    H.clear()
+    RT.grudgeTest(nil)
+    H.expect(H.logged("Grudge test NOT RUN: no survivor nearby"), "nobody there: NOT RUN")
+    ZombRand = realRand
+    hitEvents = nil
+    Fl.update = realUpdate
+end
+local ok93, err93 = pcall(section93)
+hitEvents = nil
+H.expect(ok93, "section 93 ran to the end (" .. tostring(err93) .. ")")
 end)()
 
 H.done()

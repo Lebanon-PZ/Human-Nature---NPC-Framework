@@ -5190,3 +5190,39 @@ body:setVariable("HNHold", hold)
 **The limit.** The game has one human flinch per kind of held weapon. It has nothing for "hit in the head" against "hit in the leg". No rule can pick a clip that does not exist.
 
 **Try it.** In `HN_HumanHit.xml`, change `0.20` to `1.00` and hit a survivor: the return to standing becomes slow and floaty. Put it back after.
+
+## 198. Remembering without a clock running (v0.2.54)
+
+**What we built.** A survivor you hit now holds it against you. Anyone who saw you do it holds a share. With a zombie right there it is let go as an accident. It fades over about two weeks.
+
+**The idea: store two numbers, work out the rest when asked.** It is tempting to make a grudge "tick down" every minute for every person. That is work all day for something nobody is looking at. Instead we store how strong it was and when:
+
+```lua
+rec.gr[who] = { h = strength, at = thatMoment, ... }
+
+function Grudge.level(rec, who, now)
+    local g = rec.gr ~= nil and rec.gr[who] or nil
+    if g == nil or (g.h or 0) <= 0 then return 0 end
+    local keep = floorOf(g.h)
+    local f = 1 - (now - g.at) / spanOf(g.h)
+    if f < 0 then f = 0 end
+    return keep + (g.h - keep) * f
+end
+```
+
+- `f` goes from 1 (just happened) to 0 (time is up). That is the fading.
+- `spanOf` makes a worse grudge last longer.
+- `keep` is the part of a really bad one that never goes.
+- Ask a year later and the answer is still right, and it cost nothing in between.
+
+**A table inside a table.** `rec.gr` is a table whose keys are names (`rec.gr["Joe"]`), each holding its own small table. Because it sits on the record, it is saved with the person.
+
+**Adding to an old grudge.** We first ask what is left of the old one, then add the new harm to that, and restart the clock. So two small hits a week apart are not the same as two in a row.
+
+**Who saw it.** We already knew, for every survivor, whether they see you right now. So a witness is simply "anyone who sees you at the moment of the blow, and is awake". No new looking was needed.
+
+**A trap we fell into.** A helper used a variable that is created further down the file. In Lua a `local` only exists below the line that makes it; above that line the name means a different, empty thing. The fix was to use a field on a table that already existed (`RT.noTrace`).
+
+**Also new: asking the game what it is doing.** You reported zombie moves on a push, and reading the game's code did not find them. So for 2.5 seconds after your hit, the console now prints a line each time their body changes state. The next push will name the culprit.
+
+**Try it.** Hit a survivor, press "Show them", and read the line that starts "Holds it against you". Then do it with a zombie next to them.
