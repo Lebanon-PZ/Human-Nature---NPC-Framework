@@ -5747,3 +5747,40 @@ The gun file sets `Fight.onShot`. The fight file never needs to know about guns:
 **What went wrong.** The test rig already had a fake "pistol" further down a list, and a later entry with the same name silently replaces an earlier one. Half the new checks failed until the old one was found. In Lua, writing the same key twice in a table is not an error: the last one wins.
 
 **Try it.** On the Guns page press "Gun test", then "Shot test" with Invisible on, then "Reload test". The Shot test prints the odds of every shot.
+
+## 215. Two questions, and the smaller answer wins (v0.2.71)
+
+**What we built.** Survivors now decide between the gun and the quiet weapon.
+
+**The idea.** A choice like this is really two questions:
+
+1. Is the quiet weapon not enough? (How short is it?)
+2. Would the gun really be better, noise and all? (How much does it add?)
+
+The gun should come out only when BOTH say yes. A neat way to write "both" with numbers is to take the smaller of the two:
+
+```lua
+function Gun.past(short, gain, up)
+    local x = math.min(short, gain)
+    if up then x = x + Gun.EASE end
+    return x
+end
+```
+
+If either number is under zero, the smaller one is under zero, and the answer is no. Only when both are over zero is the result over zero. And the result still says *how far* over, which is what the blurred line (HN_Grey) needs to make it a close call for some people and not for others.
+
+**Why not `if short > 0 and gain > 0`?** That gives only yes or no. Joe's rule is "no black and white": the number tells us how sure they are.
+
+**Staying put (`up`).** Once the gun is up, a little is added. Without that, a survivor right on the line would draw, holster, draw, holster. This is called hysteresis: the way in and the way out are not at the same place.
+
+**Same unit as what was already there.** The fight code already counts everything in "zombies": a bat carries 1.5, bare hands 0.5, being hurt adds 0.5. The gun was fitted into that: 16 rounds at an even chance, two hits each, carries 4; a noise heard 100 tiles off costs 1.5. Because the unit is shared, one line was enough to make "is this fight worth it" understand guns:
+
+```lua
+Pressure.carryHook = function(rec, body, h) return Gun.net[rec.id] end
+```
+
+**What went wrong.** The first version let anyone with a bat draw at two zombies: it forgot their nerve. And the first sum made a cornered person slower to draw, which is backwards. Writing the examples out by hand (one zombie, three, five; bat, bare hands) showed both before any code ran.
+
+Then the new "put the gun away when nothing is after them" rule broke yesterday's checks, which work the gun by hand. The fix was a small switch the tests can set (`Gun.holdHook`), not a change to the rule.
+
+**Try it.** In the game, "Gunfight test" on the Guns page (Invisible on). It prints their reason for the bat, then their reason for the gun.

@@ -363,7 +363,7 @@ function RT.buildBodyTimed(rec, isNew)
     Flee.reset(st)  -- and knows of no zombies
     Defend.reset(st) -- (v0.2.59) and is not running from, or turned on, anyone
     Gun.reset(st)    -- (v0.2.70) and is not half way through a reload
-    Gun.out[rec.id] = nil
+    Gun.forget(rec.id)
     Pressure.reset(st) -- (v0.2.14) and is in no fight
     Sound.reset(st) -- and has made no noise
     HN.tryOnce("paper.arrive", Paper.arrive, rec) -- (v0.1.107) awake, and back from a search on paper
@@ -1065,6 +1065,9 @@ local function jobFight(id, now)
     if st.foe ~= nil then HN.tryOnce("defend.fightStep", Defend.fightStep, body, rec, st, now) end
     -- (v0.2.70, piece 15) a reload or a rack under way
     if st.gun ~= nil then HN.tryOnce("gun.reloadStep", Gun.reloadStep, body, rec, st, now) end
+    -- (v0.2.71, stage U4) the gun: draw it or not, and shoot. One table read and a
+    -- compare for anyone with no gun (see HN_Gun.lua)
+    if not held then HN.tryOnce("gun.think", Gun.think, body, rec, st, now) end
 end
 
 -- carry.step (v0.2.4, every game s per survivor): on their way to pick a thing up.
@@ -1773,7 +1776,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -7629,6 +7632,8 @@ end
 -- Guns (v0.2.70, combat-plan.md piece 15): the one-press tests
 ---------------------------------------------------------------------------
 Gun.others = function() return RT.bodies end
+-- (v0.2.71) the Shot and Reload tests work the gun by hand: no choosing of their own meanwhile
+Gun.holdHook = function(id) return (more.shot ~= nil and more.shot.id == id) or (more.reload ~= nil and more.reload.id == id) end
 RT.GUN_ITEM, RT.GUN_ROUND, RT.GUN_MAG = "Base.Pistol", "Base.Bullets9mm", "Base.9mmClip"
 
 -- Hand the survivor a pistol with n rounds in its magazine and one chambered, loose
@@ -8000,6 +8005,202 @@ function RT.reloadTest(player)
     RT.say(player, "Reload test: " .. name .. " has an empty pistol and 6 loose rounds; the answer comes in under " .. RT.RELOAD_S .. " s")
     HN.log("RELOAD TEST: " .. name .. " holds an empty pistol; 6 loose rounds in their pockets; the game's timings come to about " .. HN.round(want * 10) / 10 .. " s")
     RT.after(0.25, reloadStep)
+end
+
+-- Gunfight test (v0.2.71, stage U4). Turn Invisible on. The nearest survivor, standing
+-- with nothing to do, is handed a bat if they have no weapon and a loaded pistol with a
+-- spare magazine if they carry no gun. Then:
+--  1. One zombie is made RT.STAND_DIST tiles in front of them and set after them. They
+--     should keep to the quiet weapon; the reason is printed.
+--  2. As soon as that choice is seen, more are made beside it: as many as it takes to
+--     be over what this person's weapon and nerve carry (four to six in all: it says
+--     how many). They should draw the gun (the reason is printed), and fire.
+--  * PASS: quiet weapon for one, gun for the lot, and a shot fired.
+--  * FAIL: the gun for one zombie; no gun for the lot in RT.GUNFIGHT_DRAW_S s; drawn
+--    but no shot. Each with their own reason for the choice.
+--  * NOT RUN: busy, no open ground, or the first zombie never came to be known as
+--    after them.
+-- Nothing is held: they fight as they would. The zombies are removed after.
+-- Call rate: on command only; one look every quarter second for at most RT.GUNFIGHT_S s.
+RT.GUNFIGHT_S, RT.GUNFIGHT_ONE_S, RT.GUNFIGHT_DRAW_S, RT.GUNFIGHT_FIRE_S = 45, 12, 10, 12
+
+local function gunfightEnd(c, text)
+    more.gunfight = nil
+    local n = removeZombies(c.made)
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body ~= nil and rec ~= nil and st ~= nil and Gun.out[c.id] then
+        Fight.cancel(c.id)
+        HN.tryOnce("rt.gunfightHolster", Gun.holster, body, rec, st)
+    end
+    RT.say(c.player, text)
+    HN.log("GUNFIGHT TEST: removed " .. tostring(n) .. " test zombie(s)")
+end
+
+local function gunfightZombie(c, rec, i, now)
+    local s = c.spots[i]
+    local z = HN.tryOnce("rt.gunfightZombie", function() return createZombie(s[1], s[2], c.bz, nil, 0, IsoDirections.S) end)
+    if z == nil then return false end
+    c.made[#c.made + 1] = z
+    HN.tryOnce("rt.gunfightTurn", function()
+        z:faceLocationF(c.bx, c.by)
+        Chase.seat(z, rec, now, c.bx, c.by, c.bz)
+    end)
+    return true
+end
+
+local function gunfightStep()
+    local c = more.gunfight
+    if c == nil then return end
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body == nil or rec == nil or st == nil then
+        gunfightEnd(c, "GUNFIGHT TEST NOT RUN: " .. c.name .. " went away")
+        return
+    end
+    local now = HN.now()
+    local ch = Gun.choice[c.id]
+    local fresh = ch ~= nil and ch.at ~= nil and ch.at > c.mark
+    local why = tostring(ch ~= nil and ch.why or "no choice was made")
+    local since = (now - c.phaseAt) / 1000
+    if c.phase == 1 then
+        if Gun.out[c.id] then
+            gunfightEnd(c, "GUNFIGHT TEST FAIL: " .. c.name .. " drew the gun for one zombie (" .. why .. ")")
+            return
+        end
+        if fresh and ch.after >= 1 then
+            c.quietWhy = why
+            local ok = true
+            for i = 1, c.want do
+                if i ~= c.first then ok = gunfightZombie(c, rec, i, now) and ok end
+            end
+            if not ok then
+                gunfightEnd(c, "GUNFIGHT TEST NOT RUN: the further zombies could not be made")
+                return
+            end
+            HN.tryOnce("flee.scan", Flee.scan)
+            st.zLookAt = now + 300
+            c.phase, c.phaseAt, c.mark = 2, now, now
+            HN.log("GUNFIGHT TEST: one zombie, and " .. c.name .. " keeps to the quiet weapon (" .. why .. "). " .. (c.want - 1) .. " more are made beside it")
+        elseif since >= RT.GUNFIGHT_ONE_S then
+            gunfightEnd(c, "GUNFIGHT TEST NOT RUN: the zombie was never known to be after " .. c.name .. " in " .. RT.GUNFIGHT_ONE_S .. " s (" .. why .. "). Press again")
+            return
+        end
+    elseif c.phase == 2 then
+        if Gun.out[c.id] then
+            c.drawWhy = why
+            c.phase, c.phaseAt, c.seen = 3, now, Gun.last
+        elseif since >= RT.GUNFIGHT_DRAW_S then
+            if fresh and ch.after >= c.want then
+                gunfightEnd(c, "GUNFIGHT TEST FAIL: with " .. ch.after .. " after them " .. c.name .. " never drew the gun (" .. why .. ")")
+            else
+                gunfightEnd(c, "GUNFIGHT TEST NOT PROVEN: all " .. c.want .. " were never after " .. c.name .. " at once (" .. why .. "). Press again")
+            end
+            return
+        end
+    else
+        local last = Gun.last
+        if last ~= nil and last ~= c.seen and last.id == c.id then
+            gunfightEnd(c, "GUNFIGHT TEST PASS: " .. c.name .. " kept to the quiet weapon for one zombie (" .. tostring(c.quietWhy) .. "), drew the gun for " .. c.want .. " (" ..
+                tostring(c.drawWhy) .. "), and fired: " .. (last.hit and "a hit" or tostring(last.why)) .. " (" .. tostring(last.chance) .. " in 100)")
+            return
+        end
+        if not Gun.out[c.id] then
+            gunfightEnd(c, "GUNFIGHT TEST FAIL: " .. c.name .. " drew the gun and put it away again without a shot (" .. why .. ")")
+            return
+        end
+        if since >= RT.GUNFIGHT_FIRE_S then
+            gunfightEnd(c, "GUNFIGHT TEST FAIL: " .. c.name .. " drew the gun but never fired in " .. RT.GUNFIGHT_FIRE_S .. " s (walking: " .. tostring(rec.goalX ~= nil) ..
+                ", standing their ground: " .. tostring(st.stand == true) .. ", busy with the gun: " .. tostring(st.gun ~= nil and st.gun.doing or "no") .. ")")
+            return
+        end
+    end
+    if (now - c.start) / 1000 >= RT.GUNFIGHT_S then
+        gunfightEnd(c, "GUNFIGHT TEST FAIL: no answer in " .. RT.GUNFIGHT_S .. " s (" .. why .. ")")
+        return
+    end
+    RT.after(0.25, gunfightStep)
+end
+
+function RT.gunfightTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Gunfight test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Gunfight test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.goal ~= nil or st.asleep or st.treat ~= nil or Goals.busy(st) then
+        RT.say(player, "Gunfight test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    if not player:isInvisible() then
+        RT.say(player, "Gunfight test NOT RUN: turn Invisible on first (debug menu), or the zombies go for you")
+        return
+    end
+    if Gun.out[id] then HN.tryOnce("rt.gunfightHolster", Gun.holster, body, rec, st) end
+    if Fight.weapon(id, body) == nil then
+        HN.tryOnce("rt.standBat", function()
+            Carry.put(rec, Carry.read(instanceItem(RT.WEAPON_ITEM)))
+            Fight.arm(body, rec)
+        end)
+        if Fight.weapon(id, body) == nil then
+            RT.say(player, "Gunfight test NOT RUN: " .. name .. " could not be handed a bat")
+            return
+        end
+        HN.log("GUNFIGHT TEST: " .. name .. " had no weapon and was handed a baseball bat")
+    end
+    local e = Gun.has(rec)
+    if e == nil then
+        e = gunKit(rec, 15, 0, 15)
+        if e == nil then
+            RT.say(player, "Gunfight test NOT RUN: " .. name .. " could not be handed a pistol")
+            return
+        end
+        HN.log("GUNFIGHT TEST: " .. name .. " had no gun and was handed a loaded pistol and a spare magazine")
+    elseif (e.am or 0) < 10 then
+        e.am = 10 -- (their own gun, loaded for the test)
+        Carry.touch(rec)
+    end
+    local now = HN.now()
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local fx = body:getDotWithForwardDirection(bx + 1, by)
+    local fy = body:getDotWithForwardDirection(bx, by + 1)
+    local len = math.sqrt(fx * fx + fy * fy)
+    if len < 0.01 then fx, fy, len = 0, 1, 1 end
+    -- how many it takes to be over what their weapon and their nerve carry, and one more
+    local want = math.floor(Pressure.carries(rec, body) + Gun.nerve(rec) * Gun.NERVE - Pressure.hurt(rec)) + 2
+    if want < 2 then want = 2 end
+    local ux, uy = standWay(body, st, fx / len, fy / len, nil, now, want)
+    if ux == nil then
+        RT.say(player, "Gunfight test NOT RUN: no open ground for " .. RT.STAND_DIST .. " tiles any way from " .. name .. " with room for " .. want .. " zombies")
+        return
+    end
+    local c = { id = id, name = name, player = player, made = {}, start = now, phaseAt = now, mark = now, phase = 1, bx = bx, by = by, bz = bz, spots = {},
+        want = want, first = math.floor((math.min(want, 5) + 1) / 2) }
+    for i = 1, want do
+        local zx, zy = standSpot(i, want, bx, by, ux, uy)
+        c.spots[i] = { zx, zy }
+    end
+    if not gunfightZombie(c, rec, c.first, now) then
+        RT.say(player, "Gunfight test NOT RUN: the zombie could not be made")
+        return
+    end
+    HN.tryOnce("rt.standFace", function() body:faceLocationF(bx + ux * RT.STAND_DIST, by + uy * RT.STAND_DIST) end)
+    HN.tryOnce("flee.scan", Flee.scan)
+    st.zLookAt = now + 300
+    st.gunAt = nil
+    Gun.choice[id] = nil
+    more.gunfight = c
+    RT.say(player, "Gunfight test: one zombie " .. RT.STAND_DIST .. " tiles in front of " .. name .. ", then " .. (want - 1) .. " more; the answer comes in under " .. RT.GUNFIGHT_S .. " s")
+    HN.log("GUNFIGHT TEST: made one zombie " .. RT.STAND_DIST .. " tiles in front of " .. name .. " and set it after them; nothing is held")
+    RT.after(0.25, gunfightStep)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.

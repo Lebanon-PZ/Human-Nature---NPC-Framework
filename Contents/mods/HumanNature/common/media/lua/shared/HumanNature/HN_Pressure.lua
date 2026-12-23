@@ -482,9 +482,14 @@ function Pressure.hurt(rec)
 end
 
 -- What they can carry, in zombies. The hook for traits.
+Pressure.carryHook = nil -- (v0.2.71) fn(rec, body, h) -> what a gun in hand carries, or nil for the sum below (HN_Gun)
 function Pressure.carries(rec, body)
     local h = Fight.weapon(rec.id, body)
     if h == nil then return Pressure.HANDS end
+    if h.gun and Pressure.carryHook ~= nil then
+        local c = HN.tryOnce("pressure.carryHook", Pressure.carryHook, rec, body, h)
+        if c ~= nil then return c end
+    end
     local c = Pressure.ARMED + Fight.weaponLevel(rec) * Pressure.SKILL
     if Fight.reach(rec, h) >= Pressure.LONG_REACH then c = c + Pressure.LONG end
     -- (v0.2.26) the ones they have killed before; and a weapon that won't last
@@ -901,6 +906,12 @@ local function restSay(rec, text)
 end
 
 function Pressure.rest(body, rec, st, now, aft2)
+    -- (v0.2.71) a shot costs no breath: with a gun up, being winded is no reason to back off
+    local hg = Fight.weapon(rec.id)
+    if hg ~= nil and hg.gun then
+        st.prRest = nil
+        return nil
+    end
     if Pressure.rested(rec, st) then
         if st.prRest ~= nil then restSay(rec, " has their breath back and is ready to fight") end
         st.prRest, st.prRestN, st.prRestOff, st.prRestB, st.prRestT = nil, nil, nil, nil, nil

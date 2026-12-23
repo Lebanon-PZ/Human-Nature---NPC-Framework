@@ -372,6 +372,9 @@ function Fight.react(body, rec, st, now)
     local look2, reach2 = Fight.LOOK_R * Fight.LOOK_R, Fight.START_REACH * Fight.START_REACH
     -- (v0.2.10) with a weapon in hand they hit it from the weapon's reach
     local h = Fight.weapon(rec.id, body)
+    -- (v0.2.71) a gun in hand is not swung: one in arm's reach is shoved, as a player
+    -- does with a gun up; the shooting is HN_Gun's (Gun.think)
+    if h ~= nil and h.gun then h = nil end
     if h ~= nil then
         local wr = Fight.reach(rec, h)
         if wr * wr > reach2 then reach2 = wr * wr end
@@ -1708,6 +1711,7 @@ function Fight.pose(body, rec, st)
         if h ~= nil then
             kind = Fight.stance(h)
             want = st.backing ~= nil and "back" or "aim"
+            if h.gun and want == "aim" then kind = h.kind end -- (v0.2.71) a gun up: its own stance
         end
     end
     local key = want and (want .. kind) or nil

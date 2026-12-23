@@ -1,4 +1,4 @@
-# Human Nature (v0.2.70)
+# Human Nature (v0.2.71)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -149,7 +149,9 @@ The way to the stairs is planned (v0.2.69): a survivor sent to another floor use
 
 Guns, the first three steps (v0.2.70). Survivors want a gun when they have none, and the rounds and magazine that fit one they carry; a gun keeps its rounds, chambered round, jam and magazine through a save. A shot is worked out by the game's own sum for a player's shot (the gun's hit chance, Aiming, how long they have aimed, distance, moving, panic, tiredness, the dark) and then lands through the game's own hit; it makes the gun's own bang, a flash of light and the noise zombies hear, at the gun's radius, halved indoors. A wall or a shut door stops it, a closed window is broken, and they hold fire with a friend in the line. Rounds are real: pump and bolt guns are racked after each shot, guns jam and wear by the game's rules, and reloading is done from their pockets with the game's timings. Nothing in play draws a gun yet: only the three tests on the new Guns page of the test window ("Gun test", "Shot test", "Reload test").
 
-Loaded line: `[HumanNature] loaded v0.2.70`.
+When they use the gun (v0.2.71). A survivor keeps to the quiet weapon until more is after them than that weapon and their own nerve can carry: an ordinary person with a bat thinks of the gun at about four zombies, a timid one at three, a bold one at five; with empty hands, hurt, hemmed in or out of breath, sooner. Then the gun has to be worth its noise: rounds ready (those in the pocket count half), the chance to hit at that distance, against how far the shot is heard (half indoors, and half again when it is already loud). With the gun up they stand and shoot the nearest one after them, waiting for their aim unless it is close, shove one that gets in arm's reach, reload when empty, and put the gun away when nothing has been after them for a few seconds or the rounds are gone. Test: "Gunfight test" on the Guns page.
+
+Loaded line: `[HumanNature] loaded v0.2.71`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

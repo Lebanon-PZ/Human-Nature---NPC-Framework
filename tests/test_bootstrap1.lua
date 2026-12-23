@@ -23389,6 +23389,9 @@ local function section103()
     Fl.update = function() end
     F.react = function() return false end
     F.bitten = function() return 0 end
+    -- (v0.2.71) these checks work the gun by hand: no choosing of their own meanwhile
+    local realHold = Gn.holdHook
+    Gn.holdHook = function() return true end
     local rec = { id = HN.Store.newId() }
     HN.Look.newLook(rec); HN.Look.newName(rec)
     rec.x, rec.y, rec.z = 13780, 13760, 0
@@ -23627,6 +23630,7 @@ local function section103()
     H.expect(not HN.disabled["gun.noise"] and not HN.disabled["gun.flash"] and not HN.disabled["fight.onShot"] and not HN.disabled["gun.reloadStep"] and not HN.disabled["gun.casing"]
         and not HN.disabled["gun.aimPose"] and not HN.disabled["gun.doPose"] and not HN.disabled["fight.pick"], "nothing failed along the way")
 
+    Gn.holdHook = realHold
     -- the one-press Gun test
     local function person()
         local p = { id = HN.Store.newId() }
@@ -23711,6 +23715,303 @@ local function section103()
     HN.removeAll()
 end
 
+---------------------------------------------------------------------------
+-- 104. Guns, when to use one (v0.2.71, combat-plan.md piece 15, stage U4): what a gun
+-- carries against its noise, the choice against the weapon in the other hand and their
+-- nerve, drawing, waiting for the aim, shooting, a shove with the gun up, putting it
+-- away, and the one-press Gunfight test.
+---------------------------------------------------------------------------
+local function section104()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    playerFwd = { 0, -1 }
+    placePlayer(13770.5, 13760.5)
+    losAnswer, losBlocked, losRule = nil, false, nil
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, Gn, C, F, Fl, P = HN.RT, HN.Gun, HN.Carry, HN.Fight, HN.Flee, HN.Pressure
+    C.look = function() return nil end
+    local function near(x, y) return math.abs(x - y) < 0.0001 end
+    -- what a gun carries, noise and all: plain numbers
+    local net, carry, noise = Gn.worthOf(16, 0, 50, 100, false)
+    H.expect(near(carry, 4) and near(noise, 1.5) and near(net, 2.5), "16 rounds at 50 in 100, two hits a zombie: it carries 4; heard to 100 tiles costs 1.5")
+    H.expect(near(Gn.worthOf(16, 15, 50, 100, false), 4.375), "15 more in the pocket count half")
+    H.expect(Gn.worthOf(4, 0, 50, 100, false) < 0, "four rounds are not worth the noise")
+    H.expect(near(Gn.worthOf(16, 0, 50, 200, false), 1) and near(Gn.worthOf(16, 0, 50, 50, false), 3.25), "a louder gun costs more; indoors (heard half as far) less")
+    H.expect(near(Gn.worthOf(16, 0, 50, 100, true), 3.25), "already loud: half the cost, the harm is done")
+    H.expect(near(Gn.worthOf(16, 0, 25, 100, false), 0.5), "poor odds: it carries half as much")
+    H.expect(Gn.past(1, 2, false) == 1 and Gn.past(-0.5, 2, false) == -0.5 and Gn.past(2, -1, false) == -1 and Gn.past(-0.5, 2, true) == 0.5,
+        "the choice: the lesser of 'how short the quiet weapon is' and 'what the gun adds'; once up, it stays up a little longer")
+
+    local realUpdate, realReact, realBitten, realKnows = Fl.update, F.react, F.bitten, Fl.knows
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    Fl.knows = function() return true end
+    local realPanic, realLevel = HN.Panic.level, HN.Skills.level
+    HN.Panic.level = function() return 0 end
+    HN.Skills.level = function(r, id) if id == "Aiming" then return 0 end if id == "Strength" or id == "Fitness" then return 5 end return realLevel(r, id) end
+    local realHold = Gn.holdHook
+    Gn.holdHook = function() return true end -- (worked by hand until the test at the end)
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 13780, 13760, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 13780.5, 13760.5, { 0, 1 }
+    local who = HN.Store.fullName(rec)
+    C.put(rec, C.read(instanceItem("Base.BaseballBat")))
+    F.arm(body, rec)
+    H.expect(Gn.has(rec) == nil and select(2, Gn.weigh(body, rec, stt, HN.now())) == "they carry no gun", "no gun: nothing to weigh")
+    local g = instanceItem("Base.Pistol")
+    g:setCurrentAmmoCount(15); g:setContainsClip(true); g:setRoundChambered(true)
+    C.put(rec, C.read(g))
+    local e = Gn.has(rec)
+    H.expect(e ~= nil and e.g == true and Gn.has(rec) == e, "a pistol in the pocket: they have a gun (asked again: the same answer, from memory)")
+    local rdy, spr = Gn.stock(rec, e)
+    H.expect(rdy == 16 and spr == 0, "16 rounds ready, none spare")
+    local m = instanceItem("Base.9mmClip"); m:setCurrentAmmoCount(7)
+    C.put(rec, C.read(m))
+    for _ = 1, 3 do C.put(rec, C.read(instanceItem("Base.Bullets9mm"))) end
+    rdy, spr = Gn.stock(rec, Gn.has(rec))
+    H.expect(rdy == 16 and spr == 10, "a magazine of 7 and 3 loose rounds: 10 spare")
+    local function zombies(n)
+        for i = #zombieList, 1, -1 do zombieList[i] = nil end
+        local out = {}
+        for i = 1, n do
+            local z = makeZombie(13780.5 + (i - (n + 1) / 2), 13765.5, 0)
+            HN.Chase.seat(z, rec, HN.now(), sb.x, sb.y, 0)
+            st(z).target = body
+            out[i] = z
+        end
+        Fl.scan()
+        return out
+    end
+    local nerve = Gn.nerve(rec)
+    H.expect(near(nerve, P.DARE * P.takes(rec)) and nerve >= 3.5 and nerve <= 6.5, "their nerve: about 5 zombies' worth, by the person (" .. nerve .. ")")
+    local quiet = P.carries(rec, body)
+    local many = math.floor(quiet + nerve * Gn.NERVE) + 2
+    -- none after them
+    zombies(0)
+    local use, why, r = Gn.weigh(body, rec, stt, HN.now())
+    H.expect(use == false and why == "none of them is after them" and r.after == 0, "no zombie after them: no gun")
+    -- one zombie: the bat
+    zombies(1)
+    use, why, r = Gn.weigh(body, rec, stt, HN.now())
+    H.expect(use == false and r.after == 1 and r.quietName == "Baseball Bat" and near(r.quiet, quiet) and r.short < 0 and r.gain > 0
+        and string.find(why, "Baseball Bat will do for 1 %(.* to spare%): not worth a noise heard to 100 tiles") ~= nil,
+        "one zombie and a bat: the bat will do, not worth the noise (" .. tostring(why) .. ")")
+    H.expect(near(r.short, 1 + P.around(body, rec, stt, HN.now()) - quiet - nerve * Gn.NERVE), "short = the one after them, less what the bat carries, less 0.4 of their nerve")
+    -- many: the gun
+    zombies(many)
+    use, why, r = Gn.weigh(body, rec, stt, HN.now())
+    H.expect(use == true and r.after == many and r.short > 0 and r.gain > 0 and r.ready == 16 and r.spare == 10 and r.radius == 100
+        and string.find(why, many .. " after them is more than Baseball Bat and their nerve carry %(short by .*%); the gun is worth .* more, noise and all %(%d+ in 100 at 5.* tiles, 16 round%(s%) ready and 10 more, heard to 100 tiles%)") ~= nil,
+        many .. " zombies: more than the bat and their nerve carry, and the gun is worth more, noise and all (" .. tostring(why) .. ")")
+    H.expect(near(r.gain, Gn.worthOf(16, 10, r.chance, 100, false) - quiet) and near(Gn.net[rec.id], r.net), "gain = what the gun carries, less its noise, less what the bat carries")
+    -- few rounds: not worth its noise
+    local am0 = e.am
+    e.am, e.ch = 1, true
+    local keepMag = {}
+    while true do
+        local x = C.best(rec, function(x) if x.t == "Base.9mmClip" or x.t == "Base.Bullets9mm" then return 1 end return nil end)
+        if x == nil then break end
+        C.drop(rec, x)
+        keepMag[#keepMag + 1] = x
+    end
+    use, why, r = Gn.weigh(body, rec, stt, HN.now())
+    H.expect(use == false and r.gain < 0 and string.find(why, "the gun would not help enough for its noise") ~= nil, "two rounds left: the gun would not help enough for its noise")
+    e.am = am0
+    -- indoors: heard half as far
+    rooms[key(13780, 13760, 0)] = {}
+    local _, _, rIn = Gn.weigh(body, rec, stt, HN.now())
+    rooms[key(13780, 13760, 0)] = nil
+    use, why, r = Gn.weigh(body, rec, stt, HN.now())
+    H.expect(rIn.radius == 50 and near(rIn.net - r.net, Gn.NOISE * 0.5), "indoors it is heard half as far, and costs half")
+    -- already loud
+    stt.loudAt = HN.now()
+    local _, whyLoud, rLoud = Gn.weigh(body, rec, stt, HN.now())
+    stt.loudAt = nil
+    H.expect(near(rLoud.net - r.net, Gn.NOISE * 0.5) and string.find(whyLoud, "and it is loud already") ~= nil, "gunfire just heard: the noise costs half, and it says so")
+    stt.shotAt = HN.now() - 5000
+    local _, _, rShot = Gn.weigh(body, rec, stt, HN.now())
+    stt.shotAt = nil
+    H.expect(near(rShot.net, rLoud.net), "their own shot a moment ago counts the same")
+    -- out of breath: the bat carries a fifth
+    zombies(2)
+    use, why, r = Gn.weigh(body, rec, stt, HN.now())
+    local shortFresh = r.short
+    stt.breathLv = 2
+    local useW, whyW, rW = Gn.weigh(body, rec, stt, HN.now())
+    stt.breathLv = 0
+    H.expect(near(rW.short - shortFresh, quiet * (1 - Gn.WINDED)), "out of breath: the bat carries a fifth of what it did")
+    -- bare hands
+    local bat = C.best(rec, function(x) return x.wd end)
+    C.drop(rec, bat)
+    F.arm(body, rec)
+    use, why, r = Gn.weigh(body, rec, stt, HN.now())
+    H.expect(r.quietName == "bare hands" and near(r.quiet, P.HANDS), "empty hands: they carry half a zombie, and the gun is thought of sooner")
+    C.put(rec, bat)
+    F.arm(body, rec)
+    for i = 1, #keepMag do C.put(rec, keepMag[i]) end
+
+    -- the gun comes up, by the same choice, on the fight job
+    Gn.holdHook = nil
+    zombies(1)
+    stt.gunAt = nil
+    H.clear()
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(Gn.out[rec.id] ~= true and Gn.choice[rec.id].use == false and Gn.choice[rec.id].after == 1 and not H.logged(" draws their "), "one zombie: the choice is made and the gun stays where it is")
+    local zs = zombies(many)
+    stt.gunAt = nil
+    H.clear()
+    Gn.think(body, rec, stt, HN.now())
+    local h = F.held[rec.id]
+    H.expect(Gn.out[rec.id] == true and h ~= nil and h.gun == true and near(stt.gunQuiet, quiet) and stt.gunQuietName == "Baseball Bat"
+        and H.logged(who .. " draws their M9 Pistol: " .. many .. " after them is more than Baseball Bat and their nerve carry"),
+        many .. " after them: they draw, and say why")
+    H.expect(near(P.carries(rec, body), Gn.net[rec.id]) and Gn.net[rec.id] > quiet, "with the gun up, 'is this fight worth it' counts what the gun carries, noise and all")
+    -- the aim: they wait while the shot would be much better for it
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(stt.swinging ~= true and sb.vars.HNFireHandgun ~= true, "just drawn, 5 tiles off: they wait for their aim")
+    stt.aimAt = HN.now() - 5000
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(stt.swinging == true and sb.vars.HNFireHandgun == true, "aimed: they fire at the nearest one after them")
+    sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNFireHandgun = false; ticks(1)
+    H.expect(Gn.last ~= nil and Gn.last.id == rec.id and stt.shotAt ~= nil and h.item:getCurrentAmmoCount() == 14, "the shot goes, and they know it is loud now")
+    -- close: no waiting
+    stt.fightRestAt = nil
+    stt.aimAt, stt.aimFrom = HN.now(), 25
+    for i = 1, #zs do st(zs[i]).y = 13762.5 end
+    Fl.scan()
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(stt.swinging == true, "two tiles off: they do not wait for their aim")
+    sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNFireHandgun = false; ticks(1)
+    -- walking: no shot
+    stt.fightRestAt = nil
+    rec.goalX, rec.goalY, rec.goalZ = 13790, 13760, 0
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(stt.swinging ~= true, "no shot from the walk")
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    -- one in arm's reach with the gun up: a shove, as a player does
+    st(zs[1]).x, st(zs[1]).y = 13780.5, 13761.4
+    Fl.scan()
+    stt.fightRestAt = nil
+    local shoved = realReact(body, rec, stt, HN.now())
+    H.expect(shoved == true and sb.vars[F.SHOVE_VAR] == true and sb.vars.HNSwing1H ~= true and sb.vars.HNSwing2H ~= true, "one in arm's reach with the gun up: they shove it, as a player does")
+    sb.vars[F.SHOVE_HIT_VAR] = true; ticks(1); sb.vars[F.SHOVE_VAR] = false; ticks(1)
+    -- the stance with a gun up
+    stt.stand = true
+    stt.pose = nil
+    F.pose(body, rec, stt)
+    H.expect(sb.vars.HNAim == "handgun", "standing their ground with the gun up: the handgun stance, not the bat's")
+    stt.stand = nil
+    -- winded with a gun up: no backing off to rest
+    stt.breathLv, stt.prRest = 3, nil
+    H.expect(P.rest(body, rec, stt, HN.now(), 4) == nil and stt.prRest == nil, "winded with a gun up: no backing off to get their breath (a shot costs none)")
+    stt.breathLv = 0
+    -- a reload when it wants one
+    stt.fightRestAt = nil
+    h = F.held[rec.id]
+    h.item:setCurrentAmmoCount(0); h.item:setRoundChambered(false); Gn.sync(h)
+    stt.gunAt = HN.now()
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(stt.gun ~= nil and stt.gun.doing == "eject", "empty, with a magazine in the pocket: they reload")
+    stt.gun = nil
+    -- nothing to load it with: put away
+    while true do
+        local x = C.best(rec, function(x) if x.t == "Base.9mmClip" or x.t == "Base.Bullets9mm" then return 1 end return nil end)
+        if x == nil then break end
+        C.drop(rec, x)
+    end
+    h = Gn.keepArmed(rec, body)
+    h.item:setCurrentAmmoCount(0); h.item:setRoundChambered(false); h.item:setContainsClip(true); Gn.sync(h)
+    stt.gunAt = HN.now()
+    H.clear()
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(Gn.out[rec.id] ~= true and H.logged(who .. " puts their M9 Pistol away: it is out of rounds") and F.held[rec.id].name == "Baseball Bat",
+        "out of rounds and nothing to load: the gun is put away and the bat is back in hand")
+    -- up again, then nothing after them: put away after a while
+    Gn.has(rec).am, Gn.has(rec).ch = 15, true
+    stt.gunAt = nil
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(Gn.out[rec.id] == true, "loaded again, " .. many .. " still after them: up it comes")
+    zombies(0)
+    stt.gunAt = nil
+    H.clear()
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(Gn.out[rec.id] == true and not H.logged(" away"), "the last one gone: the gun stays up for now")
+    stt.gunBusyAt, stt.gunAt = HN.now() - Gn.CALM_MS - 1, nil
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(Gn.out[rec.id] ~= true and H.logged(who .. " puts their M9 Pistol away: nothing is after them any more") and stt.gunQuiet == nil,
+        "nothing after them for 6 s: the gun is put away")
+    H.expect(not HN.disabled["gun.think"] and not HN.disabled["pressure.carryHook"] and not HN.disabled["fight.pick"], "nothing failed along the way")
+    HN.removeAll()
+
+    -- the one-press Gunfight test, everything running as in play
+    Fl.update, F.react, F.bitten, Fl.knows = realUpdate, realReact, realBitten, realKnows
+    F.judge = H.judge -- ("is this fight worth it" as in play: the harness leaves it off for the older sections)
+    Gn.holdHook = realHold
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    local p = { id = HN.Store.newId() }
+    HN.Look.newLook(p); HN.Look.newName(p)
+    p.x, p.y, p.z = 13780, 13760, 0
+    p.born = 7
+    HN.Store.add(p)
+    local b = RT.buildBody(p, true)
+    seconds(2)
+    st(b).x, st(b).y, st(b).fwd = 13780.5, 13760.5, { 0, 1 }
+    p.goalX, p.goalY = nil, nil
+    local name = HN.Store.fullName(p)
+    local pst = RT.walkState(p.id)
+    playerInvisible = false
+    H.clear()
+    RT.gunfightTest(nil)
+    H.expect(H.logged("Gunfight test NOT RUN: turn Invisible on first"), "Invisible off: NOT RUN")
+    playerInvisible = true
+    local function run()
+        H.clear()
+        RT.gunfightTest(nil)
+        local sbb = st(b)
+        for _ = 1, 200 do
+            seconds(0.25)
+            if pst.swinging and sbb.vars.HNFireHandgun == true then
+                sbb.vars.HNSwingHit = true; ticks(1)
+                sbb.vars.HNFireHandgun = false; ticks(1)
+            end
+            if H.logged("GUNFIGHT TEST PASS") or H.logged("GUNFIGHT TEST FAIL") or H.logged("GUNFIGHT TEST NOT") then break end
+        end
+    end
+    local rm0 = count("removeFromWorld")
+    run()
+    H.expect(H.logged("GUNFIGHT TEST: " .. name .. " had no weapon and was handed a baseball bat") and H.logged("GUNFIGHT TEST: " .. name .. " had no gun and was handed a loaded pistol and a spare magazine"),
+        "Gunfight test: handed a bat and a loaded pistol")
+    H.expect(H.logged("GUNFIGHT TEST: one zombie, and " .. name .. " keeps to the quiet weapon %(Baseball Bat will do for 1"), "one zombie: the bat, and why")
+    H.expect(H.logged("GUNFIGHT TEST PASS: " .. name .. " kept to the quiet weapon for one zombie %(Baseball Bat will do for 1 .*%), drew the gun for %d %(%d after them is more than Baseball Bat and their nerve carry.*%), and fired: "),
+        "Gunfight test PASS: the bat for one, the gun for the lot, and a shot")
+    H.expect(count("removeFromWorld") >= rm0 + 4 and Gn.out[p.id] ~= true, "the test zombies are removed and the gun put away")
+    -- the gun for one zombie: FAIL
+    seconds(8)
+    local nerve0 = Gn.NERVE
+    Gn.NERVE = -10
+    run()
+    Gn.NERVE = nerve0
+    H.expect(H.logged("GUNFIGHT TEST FAIL: " .. name .. " drew the gun for one zombie %("), "the gun for one zombie: FAIL, with their reason")
+    -- never the gun: FAIL
+    seconds(8)
+    local noise0 = Gn.NOISE
+    Gn.NOISE = 100
+    run()
+    Gn.NOISE = noise0
+    H.expect(H.logged("GUNFIGHT TEST FAIL: with %d after them " .. name .. " never drew the gun %(the gun would not help enough for its noise"), "no gun for the lot: FAIL, with their reason")
+    HN.Panic.level, HN.Skills.level = realPanic, realLevel
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -23730,6 +24031,9 @@ if HN.Defend ~= nil then HN.Defend.testInputs = nil end
 H.expect(ok101, "section 101 ran to the end (" .. tostring(err101) .. ")")
 local ok102, err102 = pcall(section102)
 H.expect(ok102, "section 102 ran to the end (" .. tostring(err102) .. ")")
+local ok104, err104 = pcall(section104)
+losAnswer, hitDead = nil, nil
+H.expect(ok104, "section 104 ran to the end (" .. tostring(err104) .. ")")
 local ok103, err103 = pcall(section103)
 losAnswer, hitDead = nil, nil
 playerInvisible = false
