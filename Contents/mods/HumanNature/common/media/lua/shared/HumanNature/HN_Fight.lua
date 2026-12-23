@@ -230,9 +230,11 @@ function Fight.inReach(body, z, weaponReach)
 end
 
 -- Start a shove at this zombie. Returns true, or false and why not.
-function Fight.shove(body, rec, st, z)
+-- (v0.2.43) led = tiles it is expected to come nearer before the shove lands (nil: none):
+-- it may be that much out of reach now. At the moment of the blow reach is what it was.
+function Fight.shove(body, rec, st, z, led)
     if not Fight.free(body, st, rec.id) then return false, "they are not free to" end
-    local ok, why = Fight.inReach(body, z)
+    local ok, why = Fight.inReach(body, z, led ~= nil and (Fight.REACH + led) or nil)
     if not ok then return false, why end
     body:faceLocationF(z:getX(), z:getY())
     body:setVariable(Fight.REACTION_VAR, "") -- (v0.2.10: a weapon swing before this one left its own)
@@ -315,8 +317,11 @@ function Fight.react(body, rec, st, now)
     local clear2 = Fight.STOMP_CLEAR * Fight.STOMP_CLEAR
     local nearZ, nearD = nil, nil -- (v0.2.20) the nearest one on its feet that is after them
     local nextZ, nextD, afterN = nil, nil, 0 -- (v0.2.40) the next nearest in reach; how many are after them
+    -- (v0.2.43) standing their ground they watch one coming from a little further off
+    local scan2 = look2
+    if st.stand and Fight.LEAD_R * Fight.LEAD_R > scan2 then scan2 = Fight.LEAD_R * Fight.LEAD_R end
     for i = 1, n do
-        if zz[i] == z and HN.dist2(x, y, zx[i], zy[i]) <= look2 then
+        if zz[i] == z and HN.dist2(x, y, zx[i], zy[i]) <= scan2 then
             local zom = zo[i]
             -- the scan can be a second old: where is it now, and is it still one to shove
             if not zom:isDead() and zom:getCurrentSquare() ~= nil then
@@ -344,10 +349,33 @@ function Fight.react(body, rec, st, now)
             end
         end
     end
+    -- (v0.2.43) how fast the nearest one after them is closing, tiles a second (0: not
+    -- worth leading, or nothing to go by)
+    local closing = 0
+    if st.stand and nearZ ~= nil then
+        local d = math.sqrt(nearD)
+        if st.clZ == nearZ and st.clAt ~= nil and now > st.clAt and now - st.clAt <= Fight.LEAD_OLD_MS then
+            local c = (st.clD - d) * 1000 / (now - st.clAt)
+            if c >= Fight.LEAD_MIN and c <= Fight.LEAD_MAX then closing = c end
+        end
+        st.clZ, st.clD, st.clAt = nearZ, d, now
+    else
+        st.clZ = nil
+    end
     if resting then
         -- between blows: a step back from the one that is coming, weapon up
         if nearZ ~= nil then Fight.backOff(body, rec, st, nearZ, nearD, now, h, afterN - 1) end
         return false
+    end
+    -- (v0.2.43) none in reach yet, but one is coming fast: will it be in reach when a blow
+    -- started now lands? Then it is the one, and the blow starts now.
+    local led = nil
+    if best == nil and closing > 0 and not st.finishing then
+        local ms = Fight.HIT_MS
+        if h ~= nil then ms = Fight.SWING_HIT_MS end
+        local d = st.clD - closing * ms / 1000
+        if d < 0 then d = 0 end
+        if d * d <= reach2 then best, bestD, led = nearZ, d * d, st.clD - d end
     end
     if best == nil then
         -- (v0.2.19) the one they knocked down may lie further off than the 2.5 tiles looked
@@ -378,10 +406,10 @@ function Fight.react(body, rec, st, now)
         local floorIt = Fight.shoveFirst ~= nil and bestD <= Fight.START_REACH * Fight.START_REACH
             and HN.tryOnce("fight.shoveFirst", Fight.shoveFirst, rec, st, best, now) == true
             and Grey.over(rec, st, "fight.floor", Fight.knockChance(rec, st, false) - Fight.critChance(rec, st, h, false), Fight.FLOOR_GREY, now)
-        if bestD >= minR * minR and not floorIt then return Fight.swing(body, rec, st, best) == true end
+        if bestD >= minR * minR and not floorIt then return Fight.swing(body, rec, st, best, led) == true end
     end
     if bestD > Fight.START_REACH * Fight.START_REACH then return false end
-    return Fight.shove(body, rec, st, best) == true
+    return Fight.shove(body, rec, st, best, led) == true
 end
 
 -- (v0.2.40, grey) Which of two zombies in reach they go for. It was always the nearer by
@@ -400,6 +428,24 @@ function Fight.pick(rec, st, a, a2, b, b2)
     if db - da < Grey.once(rec, st, "fight.pick", Fight.PICK_GREY, st.pickN) then return b, b2 end
     return a, a2
 end
+
+-- (v0.2.43, Joe's Runner test: "the zombie collided with the npc before either attack,
+-- giving the look of a bug or glitch") Timing the blow to one that is coming fast.
+-- A blow used to start only once the zombie was already in reach, and a shove takes
+-- 0.6 s to land, a swing 0.7: a runner covers 2 tiles in that time, so it was on them
+-- before the blow had left their shoulder. Standing their ground, they now watch how
+-- fast the nearest one after them is closing (its distance at this look against the
+-- last, a quarter second apart) and start the blow when it WILL be in reach as the blow
+-- lands. A shambler closes too slowly for it to matter (under Fight.LEAD_MIN tiles a
+-- second): nothing changes for those. A jump of more than Fight.LEAD_MAX is no pace.
+-- For that they look a little further than the 2.5 tiles of the ordinary fight look.
+-- Call rate: inside the fight look they already take 4 times a second, only while
+-- standing their ground: one square root, a subtraction and a division; and the 3 or 4
+-- game calls per zombie for those between 2.5 and Fight.LEAD_R tiles off.
+Fight.LEAD_R = 4.5
+Fight.LEAD_MIN = 1
+Fight.LEAD_MAX = 8
+Fight.LEAD_OLD_MS = 600 -- the look before must be this fresh for the two to make a pace
 
 -- (v0.2.24) For the Kite and Wall tests only: this zombie is hit but never knocked down.
 Fight.noKnock = nil
@@ -694,12 +740,12 @@ function Fight.swingBreath(rec, h)
 end
 
 -- Start a swing of the weapon in hand at this zombie. Returns true, or false and why.
-function Fight.swing(body, rec, st, z)
+function Fight.swing(body, rec, st, z, led)
     local h = Fight.weapon(rec.id, body)
     if h == nil then return false, "they hold no weapon" end
     if not Fight.free(body, st, rec.id) then return false, "they are not free to" end
     local reach = Fight.reach(rec, h)
-    local ok, why = Fight.inReach(body, z, reach)
+    local ok, why = Fight.inReach(body, z, reach + (led or 0)) -- (v0.2.43: see Fight.shove)
     if not ok then return false, why end
     local var = Fight.SWING_VARS[h.kind] or Fight.SWING_VARS["1handed"]
     body:faceLocationF(z:getX(), z:getY())

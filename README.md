@@ -1,4 +1,4 @@
-# Human Nature (v0.2.42)
+# Human Nature (v0.2.43)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -89,7 +89,11 @@ A tough one (v0.2.42): what survivors do about a zombie that will not go down.
 - "Tough test" (Fighting page): one shambler with six times the health; PASS when they give it up and leave it unhurt, or kill it.
 - Cost: one compare per zombie in the weighing that already ran; one extra weighing of the fight per blow at a tough one.
 
-Loaded line: `[HumanNature] loaded v0.2.42`.
+In game, Dec 22 at v0.2.42: TOUGH TEST PASS twice (she knocked it down with the bat and stamped it dead in 21 and 24 s; on the floor it never got the chance to wear her down) and RUNNER TEST PASS (two shoves, floored, stamped dead). But in the Runner test the runner ran right into her, half a tile off, before her shove had started. At v0.2.41 the Kite test failed once ("ran instead of holding" after three steps back, the last one stuck by a building): not looked into yet.
+
+Timing the blow (v0.2.43, Joe: "the zombie collided with the npc before either attack, giving the look of a bug or glitch"): a blow used to start only once the zombie was already in reach, and a shove takes 0.6 s to land, a swing 0.7. A runner covers two tiles in that time. Standing their ground, survivors now watch how fast the nearest one after them is closing and start the blow early enough for it to land as the zombie arrives. A shambler closes too slowly for it to matter, so nothing changes against those. If the zombie stops short after all, the blow meets nothing. Cost: one square root per fight look while standing their ground, and the fight look reaches 4.5 tiles, not 2.5, for someone standing.
+
+Loaded line: `[HumanNature] loaded v0.2.43`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

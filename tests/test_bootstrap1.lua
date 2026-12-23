@@ -20370,4 +20370,109 @@ local ok86, err86 = pcall(section86)
 H.expect(ok86, "section 86 ran to the end (" .. tostring(err86) .. ")")
 end)()
 
+---------------------------------------------------------------------------
+-- 87. Timing the blow (v0.2.43, Joe's Runner test: "the zombie collided with the npc
+-- before either attack"): standing their ground, they start the blow at one that is
+-- coming fast early enough for it to land as it arrives.
+;(function()
+local function section87()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(12160.5, 12160.5)
+    playerInvisible = true
+    SandboxVars.ZombieLore, SandboxVars.TimeSinceApo = nil, nil
+    HN = startSession()
+    local RT, F, Fl, S, Ch = HN.RT, HN.Fight, HN.Flee, HN.SizeUp, HN.Chase
+    HN.Carry.look = function() return nil end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 12180, 12160, 0
+    rec.born = 7
+    rec.pr = { t = 50, b = 50, s = 50 }
+    HN.Store.add(rec)
+    local realUpdate, realKnows, realReact, realBitten = Fl.update, Fl.knows, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    Fl.knows = function() return true end
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, who = st(body), HN.Store.fullName(rec)
+    local stt = RT.walkState(rec.id)
+    HN.Carry.put(rec, HN.Carry.read(instanceItem(RT.WEAPON_ITEM)))
+    F.arm(body, rec)
+    local T = HN.now()
+    local z
+    -- one zombie `from` tiles in front; a look; then it is `to` tiles off `ms` later, and they look again
+    local function comes(from, to, ms, stand)
+        F.cancel(rec.id)
+        for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+        sb.x, sb.y, sb.fwd, sb.state = 12180.5, 12160.5, { 0, 1 }, nil
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        z = createZombie(12180.5, 12160.5 + from, 0)
+        st(z).target, st(z).fwd = body, { 0, -1 }
+        Ch.seat(z, rec, HN.now(), sb.x, sb.y, 0)
+        Fl.scan()
+        stt.fightRestAt, stt.swinging, stt.finishing, stt.sz, stt.clZ = nil, nil, nil, nil, nil
+        stt.stand = stand
+        sb.vars.HNShove, sb.vars.HNSwing2H = nil, nil
+        T = T + 5000
+        local first = realReact(body, rec, stt, T)
+        st(z).y = 12160.5 + to
+        Fl.scan()
+        local second = realReact(body, rec, stt, T + ms)
+        return first, second, sb.vars.HNSwing2H == true, sb.vars.HNShove == true
+    end
+    H.clear()
+    local first, second, swing, shove = comes(4.4, 3.5, 250, true)
+    H.expect(first == false and second == true and swing and not shove,
+        "standing their ground, one 4.4 tiles off is 3.5 off a quarter second later (3.6 tiles a second): the bat is already swinging, though it is still 3.5 tiles away")
+    H.expect(H.logged(who .. " swings Baseball Bat at a zombie"), "(a swing like any other)")
+    st(z).y = 12161.5
+    sb.vars.HNSwingHit = true; ticks(1)
+    H.expect(st(z).hits ~= nil and F.last.hit == true, "it has arrived when the blow lands: a hit")
+    sb.vars.HNSwing2H = false; ticks(1)
+    first, second, swing, shove = comes(4.4, 3.5, 250, true)
+    sb.vars.HNSwingHit = true; ticks(1)
+    H.expect(second == true and st(z).hits == nil and F.last.hit == false and tostring(F.last.why) == "it is out of reach", "if it stopped short after all, the blow meets nothing: at the moment of the blow reach is what it always was")
+    sb.vars.HNSwing2H = false; ticks(1)
+    first, second, swing, shove = comes(4, 3.1, 250, true)
+    H.expect(second == true and shove and not swing, "one that will be right on them when the blow lands (inside the bat's shortest reach): a shove, by the game's own rule, started just as early")
+    F.cancel(rec.id)
+    first, second, swing, shove = comes(4, 3.9, 250, true)
+    H.expect(second == false and not swing and not shove, "a shambler (0.4 tiles a second): nothing to time, they wait for it as before")
+    first, second, swing, shove = comes(4.4, 4.0, 250, true)
+    H.expect(second == false and not swing, "coming fast but too far off for a blow started now to meet it (4 tiles, 1.6 a second): not yet")
+    first, second, swing, shove = comes(4, 1.9, 250, true)
+    H.expect(second == false and not swing, "a jump of 2 tiles between two looks is no pace (8.4 tiles a second): not led")
+    first, second, swing, shove = comes(4.4, 2.0, 700, true)
+    H.expect(second == false and not swing and not shove, "the look before is too old to go by (0.7 s): not led, though by that sum it would be on them")
+    local r = F.reach(rec, F.weapon(rec.id, body))
+    first, second, swing, shove = comes(r + 0.35, r + 0.2, 250, true)
+    H.expect(second == false and not swing and not shove, "one creeping in at 0.6 tiles a second, a fifth of a tile out of reach: no leading for that, they wait until it is in reach")
+    first, second, swing, shove = comes(4.4, 3.5, 250, nil)
+    H.expect(second == false and not swing and not shove, "not standing their ground: they are not watching it come")
+    -- a known fast one, by someone whose shove is the likelier: the shove is timed the same way
+    local realKnock, realFirst = F.knockChance, F.shoveFirst
+    F.knockChance = function() return 45 end
+    F.shoveFirst = function() return true end
+    first, second, swing, shove = comes(4.4, 3.5, 250, true)
+    H.expect(second == true and shove and not swing, "one they would shove down first: the shove starts early too")
+    st(z).y = 12161.4
+    sb.vars.HNShoveHit = true; ticks(1)
+    H.expect(st(z).hits ~= nil, "and lands as it arrives")
+    F.cancel(rec.id)
+    F.knockChance, F.shoveFirst = realKnock, realFirst
+    -- in reach already: nothing changes
+    first, second, swing, shove = comes(1.1, 1.1, 250, true)
+    H.expect(first == true and swing, "(one already in reach: the blow starts at once, as ever)")
+    F.cancel(rec.id)
+    H.expect(F.LEAD_R == 4.5 and F.LEAD_MIN == 1 and F.LEAD_MAX == 8 and not HN.disabled["fight.shoveFirst"] and not HN.disabled["fight.walk"], "nothing failed along the way")
+    Fl.update, Fl.knows, F.react, F.bitten = realUpdate, realKnows, realReact, realBitten
+    HN.removeAll()
+end
+local ok87, err87 = pcall(section87)
+H.expect(ok87, "section 87 ran to the end (" .. tostring(err87) .. ")")
+end)()
+
 H.done()

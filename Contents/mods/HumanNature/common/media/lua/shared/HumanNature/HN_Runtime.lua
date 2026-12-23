@@ -5209,13 +5209,16 @@ local function straightWay(body, dist)
     for turn = 0, 7 do
         local a = turn * math.pi / 4
         local dx, dy = fx * math.cos(a) - fy * math.sin(a), fx * math.sin(a) + fy * math.cos(a)
-        local open = true
+        -- (v0.2.43: a wall or a fence between two free squares counts too; a Pace test once
+        -- went round by a door and timed the wrong ground)
+        local open, from = true, body:getCurrentSquare()
         for i = 1, dist do
             local sq = cell:getGridSquare(math.floor(bx + dx * i), math.floor(by + dy * i), bz)
-            if sq == nil or not sq:isFree(false) then
+            if sq == nil or not sq:isFree(false) or (from ~= nil and sq ~= from and from:isBlockedTo(sq)) then
                 open = false
                 break
             end
+            from = sq
         end
         if open then return dx, dy end
     end

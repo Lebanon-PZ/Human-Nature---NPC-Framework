@@ -4887,3 +4887,34 @@ st.prAgain = nil
 **The weighing, not a cap.** There is no "give up after 15 blows". The cost grows by 2 for each ordinary zombie's worth the thing has soaked up. A nervous person gives up at about two and a half times; a hard one at nearly four; someone cornered keeps swinging because they have no choice.
 
 **Try it.** Press "Tough test" and read the answer: how many blows, and how many times what puts most down it had taken when they walked away.
+
+## 188. Aim at where it will be (v0.2.43)
+
+**What you saw.** In the Runner test the zombie ran straight into her before she did anything. It looked like a glitch.
+
+**What the console said.** Her shove started on the very frame the runner began to bite, half a tile away. Nothing was broken. She was simply late, every time, by design: a blow only started once the zombie was already in reach.
+
+**Why that is too late.** A shove takes 0.6 seconds to land. A runner does 3.6 tiles a second. In 0.6 seconds that is over two tiles. So the right moment to start is when it is still two tiles away.
+
+**The idea: distance = speed x time.** She looks four times a second. Two looks give a speed:
+
+```lua
+local c = (st.clD - d) * 1000 / (now - st.clAt)   -- tiles closer, per second
+```
+
+`st.clD` is how far it was at the last look, `d` is now, and the bottom is the time between in milliseconds (the `* 1000` turns that into seconds). Then: where will it be when my blow lands?
+
+```lua
+local d = st.clD - closing * ms / 1000
+if d * d <= reach2 then best, bestD, led = nearZ, d * d, st.clD - d end
+```
+
+If that spot is inside her reach, she swings now.
+
+**Two guards.**
+- Slower than 1 tile a second (any shambler): ignore it. The old timing was fine, and nothing changes for them.
+- Faster than 8: that is no zombie, that is the list of positions catching up. Ignore that too.
+
+**She can miss.** At the moment the blow lands, reach is measured for real. If the zombie stopped short, the blow meets nothing. A prediction is allowed to be wrong; a hit is not allowed to be faked.
+
+**Try it.** Run the Runner test again and watch whether the shove now meets the runner as it arrives.
