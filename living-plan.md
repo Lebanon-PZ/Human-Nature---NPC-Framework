@@ -1,6 +1,6 @@
 # Living: needs, health and survival as one module
 
-Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Section 4 says which stages are built (L1, v0.2.90; L2, v0.2.91).
+Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Section 4 says which stages are built (L1, v0.2.90; L2, v0.2.91; L3, v0.2.92).
 
 Joe, 2026-12-24, on the three standing plans: "those feel connected". They are one thing seen from three sides:
 
@@ -105,7 +105,7 @@ The order puts the cheap, pure-logic stages first, then the ones that give survi
 
 | Traits | State |
 | --- | --- |
-| Dextrous, All Thumbs | **Wired in L1**: a gun settles on a target in x0.8 or x1.2 of the time; clearing a jam 2 in 100 more or less likely. Taking things from a container x0.5 or x2 (`ISInventoryTransferAction`): L3 |
+| Dextrous, All Thumbs | **Wired in L1**: a gun settles on a target in x0.8 or x1.2 of the time; clearing a jam 2 in 100 more or less likely. Taking things from a container x0.5 or x2 (`ISInventoryTransferAction`): wired in L3 |
 | Eagle Eyed | **Wired in L1**: x1.2 as far over a gun's sights. The wider view cone counted already |
 | Axeman (lumberjacks) | **Wired in L1**: a quarter faster with an axe. Felling trees: later, with making things |
 | Hemophobic | **Wired in L1**: binding a bleeding part adds 50 panic. Stitching and taking out glass or a bullet: L6. Bleeding itself frightens every player (and them twice as much): not built for anyone, L6 |
@@ -151,6 +151,18 @@ The order puts the cheap, pure-logic stages first, then the ones that give survi
 - **Water**: read the game's fluid container rules from the jar (filling a bottle at a tap, drinking from it, how much it holds). They pick up an empty bottle they see, fill it when they drink at a tap, and drink from it when thirsty away from one.
 - **Cans**: a can needs an opener for a player. Read the game's rule; a survivor follows it (and so wants an opener).
 - Test: fed at a cupboard with more food in it, then walked to a field and made hungry; PASS when they ate from their pockets, and the pack is the same after the body is rebuilt.
+
+**Built, v0.2.92** (`HN_Pack.lua`). What was read from the game (42.23), and what we do with it.
+
+- **Their pockets first.** Hungry or thirsty, they eat or drink what is on them where they stand, for as long as it takes a player, and go looking only when there is nothing. A tap they know within 12 tiles saves the bottle, unless they are Parched.
+- **How much** is weighed, as the suggested answer to Joe's call 3 says; no number is written anywhere. Worth falls with each day's food or water they carry already; cost rises with their load; a cautious person finds it all worth more. For an ordinary person that comes out at about eight apples, or two bottles. His to change: `Pack.FOOD`, `Pack.WATER`, `Pack.LOADED`, `Pack.CARE`.
+- **When they take it**: after a meal, from the cupboard they are standing at; and anything seen lying about. Never in a house a player built. Going out for it when nothing presses is L4.
+- **What is against a food** counts too: the thirst it leaves and the game's unhappiness for it (`Places.bad`). The first run in the game had someone pack a jar of coffee, which fills 30 and leaves you 60 thirstier. Nobody packs that, dry pasta or a dead rat now, and they are picked last at a cupboard; someone with nothing else still eats them, and gets thirsty from it as a player does.
+- **Food ages** in the pocket by the world's spoilage setting (`Food.updateAge`); past its best it fills 1 / 1.3, and rotten it is thrown away.
+- **Water**: 0.5 of thirst and a kilo a litre. Bottles, canteens and flasks are kept and filled at the tap after a drink. Cartons and pop cans are drunk and thrown away. No alcohol, nothing tainted.
+- **Cans** (`recipes_cannedFood.txt`): a can opener, or a sharp knife; corned beef and sardines open by themselves. A closed can in a cupboard counts as food to someone who can open it, and the first opener they come across is taken along.
+- Not done: Dextrous and All Thumbs are in the taking time, which is so short a survivor's once-a-second look mostly hides it. No eating or drinking move: they stand, as at a cupboard.
+- Test: "Pack test" on the Carrying page.
 
 ### L4. Stocking up
 
@@ -260,7 +272,7 @@ None of these is settled. Each has a suggestion; they are his.
 | --- | --- | --- |
 | 1 | Can a survivor die of hunger or thirst now that health exists (L2)? | Yes, by the game's own rule and speed, with the console saying so well before. **Built this way in v0.2.91 when he said to go ahead with L2; still his to change** |
 | 2 | The order of the stages | As listed: L1 and L2 first because they are small and need little watching |
-| 3 | How much a survivor carries and keeps (L3, L4) | No number: weighed against weight, distance and danger; a cautious person keeps more |
+| 3 | How much a survivor carries and keeps (L3, L4) | No number: weighed against weight, distance and danger; a cautious person keeps more. **Carrying built this way in v0.2.92 when he said to go ahead with L3; still his to change** |
 | 4 | Will they take from your things? | Never from rooms a player built, as today, until groups exist |
 | 5 | A home: can it be a house you live in? Do they lock doors? | Not a player's building. Shut, not locked, until keys and locks are looked at |
 | 6 | Bad water and illness (L7) | Only when badly thirsty; it can make them ill once L7 is built |

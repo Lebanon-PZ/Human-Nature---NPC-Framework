@@ -1,4 +1,4 @@
-# Human Nature (v0.2.91)
+# Human Nature (v0.2.92)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -189,7 +189,9 @@ Practice with guns, and more traits (v0.2.90): a survivor who hits what they sho
 
 Going without (v0.2.91): hunger and thirst can now kill a survivor, by a player's rule. Only the very last stage takes health: with one-hour days, about 8 game hours of dying of thirst or 42 of starving. The console says so as their health goes under 75, 50 and 25, and a drink or a meal stops it at once. The more tired they are, the narrower their view, as for a player. Someone dead tired who knows no bed and is in no house with one lies down where they stand once it is calm, and gets up when they can go on. "Starve test", "Dead tired test". Cost: nothing new runs on its own; it rides the once-a-game-minute look at wounds.
 
-Loaded line: `[HumanNature] loaded v0.2.91`.
+A pack (v0.2.92): survivors carry food and water. After a meal they go through the cupboard and take along what is worth its weight, with a bottle and a can opener if there is one. At a tap they fill their bottles. Hungry or thirsty, they eat and drink out of their pockets where they stand, and only go looking when there is nothing on them. How much each one carries is their own weighing: weight, how loaded they are, what they have already, and how careful a person they are. Food goes off in their pockets, and closed cans need an opener or a sharp knife. "Pack test". Cost: one cupboard is read once after a meal; nothing new runs on a timer.
+
+Loaded line: `[HumanNature] loaded v0.2.92`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

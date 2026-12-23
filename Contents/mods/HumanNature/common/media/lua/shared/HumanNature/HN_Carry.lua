@@ -14,12 +14,13 @@
 --   entry = { t = full type ("Base.Hammer"), d = name on screen, w = weight,
 --             c = condition (only when worn down), u = uses left (things that run out),
 --             a = age and h = hunger it still fills (food),
+--             (v0.2.92) food, cans, bottles and what is in them, openers: see HN_Pack,
 --             bp = bandage power and al = soaked in alcohol (things to bandage with),
 --             wd = top damage (a melee weapon),
 --             cap, wr = capacity and weight reduction (a bag), n = { entries in it },
 --             worn = true (the bag on their back) }
--- Not kept (the item comes back as new in these ways): what is in a bottle, and
--- anything another mod wrote on the item.
+-- Not kept (the item comes back as new in this way): anything another mod wrote on the
+-- item.
 --
 -- The game's rules for a player, read from the 42.23 jar:
 --  * How much they can carry (BodyDamage.UpdateStrength, IsoGameCharacter.getWeightMod):
@@ -123,6 +124,21 @@ function Carry.version(rec) return vers[rec.id] or 0 end
 -- Entries and real items
 ---------------------------------------------------------------------------
 
+-- (v0.2.92) What HN_Pack adds to an entry and puts back on the item. One odd item (from
+-- a mod, most likely) must not switch this off for all the others: it is said once, by
+-- its name, and that item is only a thing with a weight.
+Carry.readHook, Carry.makeHook = nil, nil -- fn(item, e): set by HN_Pack
+local odd = {}
+Carry.odd = odd -- type -> true: could not be read or made as food or drink (the Pack test asks)
+local function hooked(what, fn, item, e)
+    if fn == nil then return end
+    local ok, err = pcall(fn, item, e)
+    if not ok and not odd[e.t] then
+        odd[e.t] = true
+        HN.log(tostring(e.t) .. " could not be " .. what .. " as food or drink (" .. tostring(err) .. ")")
+    end
+end
+
 -- A real item, read into an entry. A bag is read with what is in it.
 function Carry.read(item, depth)
     depth = depth or 1
@@ -163,6 +179,7 @@ function Carry.read(item, depth)
         e.bp = item:getBandagePower()
         if item:isAlcoholic() then e.al = true end
     end
+    hooked("read", Carry.readHook, item, e) -- (v0.2.92: food and drink, HN_Pack)
     if instanceof(item, "InventoryContainer") then
         e.cap, e.wr = item:getCapacity(), item:getWeightReduction()
         e.wear = item:canBeEquipped() ~= nil
@@ -194,6 +211,7 @@ function Carry.make(e)
             item:setContainsClip(e.cl == true)
         end)
     end
+    hooked("made", Carry.makeHook, item, e)
     if e.n ~= nil then
         local c = item:getItemContainer()
         for i = 1, #e.n do
@@ -204,9 +222,9 @@ function Carry.make(e)
     return item
 end
 
--- What is in a bag weighs, in full.
+-- What is in a bag weighs, in full. (v0.2.92) So does what is in a bottle: a kilo a litre.
 local function inside(e)
-    local w = 0
+    local w = e.fl or 0
     if e.n ~= nil then
         for i = 1, #e.n do w = w + (e.n[i].w or 0) + inside(e.n[i]) end
     end

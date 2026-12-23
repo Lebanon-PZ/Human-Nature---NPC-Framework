@@ -6371,3 +6371,43 @@ Health.checkDeath(rec, now)
 **A guess the game corrected.** The plan said a starving person cannot sprint. We read the game's own rule for sprinting before writing ours: it asks about breath and what is in your hands, and nothing about food. So starving survivors can run, like you.
 
 **Try it.** Stand by a survivor and press "Thirstier" until it says Dying of Thirst. Watch console.txt for "is dying of thirst: health 75 of 100". Then lead them to a tap.
+
+## 235. "Enough" without a number (v0.2.92)
+
+**What we built.** Survivors carry food and water, and use what is on them before they go looking.
+
+**The idea: each one is worth a bit less than the last.** How many apples should a survivor take? A rule like "take 5" makes everybody the same. Instead every apple has a worth, and the worth shrinks with what they already have:
+
+```lua
+v = f * Pack.FOOD * math.exp(-food / Pack.FOOD_DAY)
+```
+
+`food` is what they carry already. `math.exp(-x)` is 1 when `x` is 0 and slides toward 0 as `x` grows, never quite getting there. So the first apple is worth a lot, the eighth hardly anything. On the other side is the cost, which goes the other way: every kilo is dearer when you are loaded:
+
+```lua
+return w * (1 + Pack.LOADED * r * r)
+```
+
+They take the apple while it is worth more than it costs. An ordinary person stops at about eight. Nobody wrote "eight". Make the food four times as heavy and they stop at two. Make them a careful person and they take more.
+
+**Hooks again.** The carrying code knows nothing about food. It has an empty slot, and the new file puts a function in it:
+
+```lua
+Carry.readHook = function(item, e)
+```
+
+So the pack could be added without the old file learning what a bottle is.
+
+**What went wrong.** The slot was first guarded the usual way: one error, and it is switched off for the session. But with 300 mods, one strange item would then have stopped every survivor from knowing what food is. Now a strange item is only itself a dead weight, said once by name, and all the others are still read.
+
+**What only the game caught.** We asked a bottle for its "eating sound". In our checks every pretend item had that call, so all was well. In the game only food has it, and every bottle threw an error. The survivors still drank, and the test in the game still said PASS. Three things changed: we ask the bottle's own container for its drinking sound, the pretend bottle now throws just as the real one does, and the test in the game says FAIL if anything it handed out could not be read cleanly. A stand-in that is kinder than the real thing hides mistakes.
+
+**What the tests missed.** While someone is taking things along they must not wander off for a smaller need. There is a line for that:
+
+```lua
+and not (g ~= nil and g.stage == "pack") then
+```
+
+To prove a check is worth having, we break the code on purpose and see if it notices. We took this line out, and every check still passed. None of them had a survivor who was also a little thirsty. We added one, broke the line again, and four checks failed. A line no check covers is a line somebody can delete without knowing.
+
+**Try it.** In `HN_Pack.lua` change `Pack.FOOD = 9` to `30` and press the Pack test. The answer ends with how many apples they would take from an endless cupboard. Then try `3`.

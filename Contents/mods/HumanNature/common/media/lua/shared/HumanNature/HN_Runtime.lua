@@ -1809,7 +1809,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -4736,6 +4736,7 @@ function RT.floorTest(player) goalTest(GOAL_TESTS.floor, RT.FLOOR_S, player) end
 --    health are put back as they were.
 -- PASS: all three agree. NOT RUN: nobody near, or the nearest one is hurt already.
 -- Call rate: on command only; one look a second while it runs.
+-- (the Pack test is further down)
 RT.STARVE_MIN = 3
 RT.STARVE_S = 60
 function RT.starveScratch(kind)
@@ -4823,6 +4824,139 @@ function RT.starveTest(player)
     Needs.set(rec, "thirst", Moods.line("Thirst", 4) + 0.02, now)
     RT.say(player, "Starve test: " .. name .. " is dying of thirst for " .. RT.STARVE_MIN .. " game minutes; the answer comes by itself")
     RT.after(1, RT.starveWatch)
+end
+
+-- Pack test (v0.2.92, living-plan.md L3; one press, anywhere with no zombies about). An
+-- apple and a full bottle of water go in the nearest survivor's pockets (what food and
+-- drink they had is set aside), and they are made hungry and thirsty.
+-- PASS: the bottle and the apple survive being made into real things and read again
+-- (what a rebuilt body, or their corpse, does with them); they eat the one and drink from
+-- the other where they stand, and hunger, thirst and the bottle move by the game's sums.
+-- FAIL: one of those did not. NOT RUN: nobody near, busy, or a tap they know is right here
+-- (then they would walk to it, and rightly).
+-- Afterwards their own things, hunger and thirst are put back. It also says how much this
+-- person would take along from an endless cupboard: that is their own weighing.
+-- Call rate: on command only; one look a second for at most RT.PACK_S s.
+RT.PACK_S = 60
+RT.PACK_FOOD, RT.PACK_BOTTLE = "Base.Apple", "Base.WaterBottle"
+function RT.packHeld(rec, e)
+    return Carry.best(rec, function(x) if x == e then return 1 end return nil end) ~= nil
+end
+-- How many of this thing they would take, one after the other, from empty pockets.
+function RT.packWould(rec, e)
+    local s = {}
+    for k, v in pairs(rec) do s[k] = v end
+    s.id, s.inv = "packTest", nil
+    Carry.touch(s)
+    local n = 0
+    while n < 50 and HN.Pack.wants(s, {}, e, Needs.now()) do
+        local one = {}
+        for k, v in pairs(e) do one[k] = v end
+        Carry.put(s, one)
+        n = n + 1
+    end
+    Carry.forget(s.id)
+    Needs.forget(s.id)
+    return n
+end
+function RT.packWatch()
+    local c = more.pack
+    if c == nil then return end
+    local rec = Store.get(c.id)
+    local function stop(text)
+        more.pack = nil
+        if rec ~= nil then
+            local st = RT.walkState(c.id)
+            Goals.drop(st, "the test is over")
+            Carry.drop(rec, c.apple)
+            Carry.drop(rec, c.bottle)
+            for i = 1, #c.keep do Carry.put(rec, c.keep[i]) end
+            Needs.set(rec, "hunger", c.hunger)
+            Needs.set(rec, "thirst", c.thirst)
+        end
+        RT.say(c.player, text)
+    end
+    if rec == nil or RT.bodies[c.id] == nil then return stop("PACK TEST NOT RUN: " .. c.name .. " is gone") end
+    local function two(v) return HN.round(v * 100) / 100 end
+    local now = Needs.now()
+    if c.ate == nil and not RT.packHeld(rec, c.apple) then c.ate = Needs.value(rec, "hunger", now) end
+    if c.drank == nil and (c.bottle.fl or 0) < c.full - 0.005 then c.drank = Needs.value(rec, "thirst", now) end
+    if c.ate ~= nil and c.drank ~= nil then
+        local used = c.full - (c.bottle.fl or 0)
+        local said = c.name .. " ate an apple from their pockets (hunger " .. two(RT.PACK_HUNGER) .. " to " .. two(c.ate) .. ") and drank " .. two(used) ..
+            " litres from a bottle (thirst to " .. two(c.drank) .. ")"
+        if math.abs(RT.PACK_HUNGER - c.fill - c.ate) > 0.02 then return stop("PACK TEST FAIL: " .. said .. "; an apple fills " .. two(c.fill)) end
+        if c.drank > 0.02 or math.abs(used * 0.5 - RT.PACK_THIRST) > 0.02 then return stop("PACK TEST FAIL: " .. said .. "; a litre is worth 0.5") end
+        return stop("PACK TEST PASS: " .. said .. ". From an endless cupboard they would take " .. c.apples .. " apples or " .. c.bottles .. " bottles")
+    end
+    if (getTimestampMs() - c.start) / 1000 >= RT.PACK_S then
+        local st = RT.walkState(c.id)
+        local at = st.goal ~= nil and (st.goal.name .. ", " .. tostring(st.goal.stage)) or "no goal"
+        if Goals.busy(st) then return stop("PACK TEST NOT RUN: something kept " .. c.name .. " busy") end
+        return stop("PACK TEST FAIL: " .. (c.ate == nil and "the apple was not eaten" or "nothing was drunk") .. " in " .. RT.PACK_S .. " s (" .. at .. ")")
+    end
+    RT.after(1, RT.packWatch)
+end
+RT.PACK_HUNGER, RT.PACK_THIRST = 0.3, 0.3
+function RT.packTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then return RT.say(player, "Pack test: a test is already running") end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then return RT.say(player, "Pack test NOT RUN: no survivor nearby") end
+    local rec, st, body = Store.get(id), RT.walkState(id), RT.bodies[id]
+    local name = Store.fullName(rec)
+    if Goals.busy(st) then return RT.say(player, "Pack test NOT RUN: " .. name .. " is busy") end
+    local tap = Places.known(rec, "water", Places.now(), body:getX(), body:getY())
+    if tap ~= nil and HN.dist2(body:getX(), body:getY(), tap.x, tap.y) <= HN.Pack.TAP_R * HN.Pack.TAP_R then
+        return RT.say(player, "Pack test NOT RUN: " .. name .. " knows a tap right here and would use that. Try further off")
+    end
+    local function real(t)
+        local item = instanceItem(t)
+        return item ~= nil and Carry.read(item) or nil
+    end
+    local apple, bottle = real(RT.PACK_FOOD), real(RT.PACK_BOTTLE)
+    if apple == nil or bottle == nil then return RT.say(player, "PACK TEST FAIL: the game made no apple or no bottle") end
+    bottle.fl, bottle.ft, bottle.fp = bottle.fc, "Water", 0.5
+    -- made into real things and read again
+    local a2, b2 = Carry.read(Carry.make(apple)), Carry.read(Carry.make(bottle))
+    local fill = HN.Pack.fill(apple, Needs.now(), nil)
+    if Carry.odd[RT.PACK_FOOD] or Carry.odd[RT.PACK_BOTTLE] then
+        return RT.say(player, "PACK TEST FAIL: an apple or a bottle could not be read cleanly (the console says why)")
+    end
+    local function same(a, b) return a ~= nil and b ~= nil and math.abs(a - b) < 0.01 end
+    if not (fill ~= nil and a2.ok and same(a2.a, apple.a) and same(a2.h, apple.h)) then
+        return RT.say(player, "PACK TEST FAIL: an apple made again is not the same (age " .. tostring(apple.a) .. " and " .. tostring(a2.a) .. ", fills " .. tostring(fill) .. ")")
+    end
+    if not (bottle.bt and same(b2.fl, bottle.fl) and b2.ft == "Water" and same(b2.fp, 0.5)) then
+        return RT.say(player, "PACK TEST FAIL: a bottle of water made again is not the same (" .. tostring(b2.fl) .. " of " .. tostring(bottle.fl) .. " litres, " ..
+            tostring(b2.ft) .. ", worth " .. tostring(b2.fp) .. " a litre, a bottle " .. tostring(bottle.bt) .. ")")
+    end
+    local now = Needs.now()
+    local c = { id = id, name = name, player = player, start = getTimestampMs(), apple = apple, bottle = bottle, fill = fill, full = bottle.fl, keep = {},
+        hunger = Needs.value(rec, "hunger", now), thirst = Needs.value(rec, "thirst", now) }
+    c.apples = RT.packWould(rec, apple)
+    local empty = {}
+    for k, v in pairs(bottle) do empty[k] = v end
+    empty.fl, empty.ft, empty.fp = nil, nil, nil
+    c.bottles = RT.packWould(rec, empty)
+    while true do
+        local e = Carry.best(rec, function(x) if x.ok or x.cn ~= nil or x.fc ~= nil then return 1 end return nil end)
+        if e == nil then break end
+        Carry.drop(rec, e)
+        c.keep[#c.keep + 1] = e
+    end
+    Carry.put(rec, apple)
+    Carry.put(rec, bottle)
+    Goals.drop(st, "a test")
+    Needs.set(rec, "hunger", RT.PACK_HUNGER, now)
+    Needs.set(rec, "thirst", RT.PACK_THIRST, now)
+    Goals.news(id)
+    st.gThinkAt = nil
+    more.pack = c
+    RT.say(player, "Pack test: " .. name .. " is hungry and thirsty, with an apple and a bottle in their pockets; the answer comes by itself")
+    RT.after(1, RT.packWatch)
 end
 
 -- Make one real, hostile zombie on a chosen tile (on command only; for testing what
@@ -9146,6 +9280,7 @@ HN.eatTest = function() RT.eatTest(getSpecificPlayer(0)) end
 HN.sleepTest = function() RT.sleepTest(getSpecificPlayer(0)) end
 HN.floorTest = function() RT.floorTest(getSpecificPlayer(0)) end
 HN.starveTest = function() RT.starveTest(getSpecificPlayer(0)) end
+HN.packTest = function() RT.packTest(getSpecificPlayer(0)) end
 HN.goalsTest = function() RT.goalsTest(getSpecificPlayer(0)) end
 HN.sightCheck = function() RT.sightTest(getSpecificPlayer(0)) end
 HN.sightTest = function() RT.sightSelfTest(getSpecificPlayer(0)) end

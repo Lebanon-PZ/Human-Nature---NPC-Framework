@@ -115,6 +115,14 @@
 -- then a real bed is worth looking for. An hour's rest after a search that found
 -- nothing does not hold for someone this tired.
 --
+-- (v0.2.92, living-plan.md L3) Their own pockets first (HN_Pack). A goal with a "pocket"
+-- function asks it before any search: what they carry that answers the need. If there is
+-- something they stand where they are and eat or drink it (Goals.pocketStep), and no
+-- walk is made; an hour's rest after a search that found nothing does not hold then. A
+-- goal with an "after" function goes on standing at the place once the need is met and
+-- does one more thing at a time there (Goals.packStep): food taken along, a bottle
+-- filled. A fright ends that; so does being moved.
+--
 -- Session state: st.goal (the goal in hand), st.gThinkAt, st.gLast (the last goal's
 -- end, for the tests). Saved: rec.places, rec.searched (HN_Places) and rec.gNo (a
 -- goal resting after a search found nothing, until a game minute).
@@ -133,6 +141,8 @@ local Needs = require "HumanNature/HN_Needs"
 local Moods = require "HumanNature/HN_Moods"
 local Places = require "HumanNature/HN_Places"
 local Know = require "HumanNature/HN_Know"
+local Carry = require "HumanNature/HN_Carry"
+local Pack = require "HumanNature/HN_Pack"
 
 local Goals = {}
 HN.Goals = Goals
@@ -223,10 +233,11 @@ end
 
 -- The usual score of a need goal: by moodle level, nothing while resting after a
 -- search that found nothing, more with a place they know.
-function Goals.needScore(goal, rec, nowMin, x, y)
+function Goals.needScore(goal, rec, nowMin, x, y, st)
     local lv = Needs.level(rec, goal.need)
     local s = (Goals.SCORES[goal.name] or {})[lv] or 0
     if s <= 0 then return 0 end
+    if goal.pocket ~= nil and goal.pocket(rec, st, nowMin, x, y) ~= nil then return s + Goals.KNOWN end -- (v0.2.92: it is on them)
     if rec.gNo ~= nil and rec.gNo[goal.name] ~= nil and nowMin < rec.gNo[goal.name] then return 0 end
     if Places.known(rec, goal.kind, nowMin, x, y) ~= nil then s = s + Goals.KNOWN end
     return s
@@ -379,6 +390,10 @@ end
 search = function(body, rec, st, g, nowMin)
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     if st.sleepHere and g.name == "sleep" then g.stage = "floor" return end -- (a test asks for it)
+    if g.goal.pocket ~= nil then
+        local e = g.goal.pocket(rec, st, nowMin, x, y)
+        if e ~= nil then g.stage, g.entry, g.useAt, g.place, g.obj = "pocket", e, nil, nil, nil return end -- (v0.2.92)
+    end
     local p = Places.known(rec, g.goal.kind, nowMin, x, y)
     if p ~= nil then
         g.stage, g.place, g.obj = "go", p, nil
@@ -438,10 +453,10 @@ local function walkFailed(body, rec, st, g, nowMin)
 end
 
 -- The thing at a known place, read again (the object is not kept across sessions).
-local function thingAt(g)
+local function thingAt(g, rec)
     if g.obj ~= nil then return g.obj end
     local p = g.place
-    return Places.onSquare(getCell():getGridSquare(p.x, p.y, p.z), g.goal.kind)
+    return Places.onSquare(getCell():getGridSquare(p.x, p.y, p.z), g.goal.kind, rec)
 end
 
 -- Standing at the place: wait out any zombie near, face it, then use it.
@@ -456,7 +471,7 @@ local function useStep(body, rec, st, g, now, nowMin)
         end
         return
     end
-    local obj = thingAt(g)
+    local obj = thingAt(g, rec)
     g.obj = obj -- (read once; a sleeper is checked every pass)
     local sound = g.goal.sound
     if obj ~= nil and g.useAt == nil and g.goal.prepare ~= nil then
@@ -505,7 +520,80 @@ local function useStep(body, rec, st, g, now, nowMin)
         return search(body, rec, st, g, nowMin)
     end
     HN.log(text)
+    -- (v0.2.92) full: something to take along, while they are here?
+    if g.goal.after ~= nil and Needs.level(rec, g.goal.need) == 0 then
+        Goals.stopUse(g)
+        g.stage, g.doneText, g.useAt, g.took = "pack", text, nil, {}
+        return
+    end
     finish(rec, st, true, text)
+end
+
+-- The sound of eating, drinking or filling, from now on (Goals.stopUse stops it).
+local function startSound(body, g, sound)
+    if not sound then return end
+    g.sound = sound
+    local id = HN.tryOnce("goals.sound", function() return body:getEmitter():playSound(sound) end)
+    if id ~= nil then g.soundId, g.soundBody = id, body end
+end
+
+-- (v0.2.92) Out of their own pockets, where they stand (see the header).
+local function pocketStep(body, rec, st, g, now, nowMin)
+    if g.notBefore ~= nil and now < g.notBefore then return end
+    if Goals.zombieNear(st, now, body:getX(), body:getY(), g.goal.safeR) then
+        Goals.stopUse(g)
+        if not g.waitSaid then
+            g.waitSaid = true
+            HN.log(name(rec) .. " waits: a zombie is too near to " .. g.name)
+        end
+        return
+    end
+    if g.useAt == nil then
+        g.useAt = now + g.goal.pocketMs(rec, g.entry)
+        startSound(body, g, g.goal.pocketSound(g.entry))
+        return
+    end
+    if now < g.useAt then
+        if g.goal.resound and g.soundId ~= nil then
+            HN.tryOnce("goals.resound", function()
+                local em = body:getEmitter()
+                if not em:isPlaying(g.soundId) then g.soundId = em:playSound(g.sound) end
+            end)
+        end
+        return
+    end
+    local text = g.goal.pocketUse(rec, g.entry)
+    Goals.stopUse(g)
+    g.entry = nil
+    if text == nil then return search(body, rec, st, g, nowMin) end
+    HN.log(text)
+    finish(rec, st, true, text)
+end
+
+-- (v0.2.92) At the place still, the need met: one more thing at a time (see the header).
+local function packStep(body, rec, st, g, now)
+    local p = g.place
+    local function done()
+        if #g.took > 0 then
+            HN.log(name(rec) .. " " .. g.goal.tookWord .. " " .. table.concat(g.took, ", ") .. " (carrying " .. Carry.tenths(Carry.load(rec)) .. " of " .. Carry.limit(rec) .. ")")
+        end
+        finish(rec, st, true, g.doneText)
+    end
+    if p == nil or g.obj == nil or not near(body, p.sx, p.sy, p.z) or Goals.zombieNear(st, now, body:getX(), body:getY(), g.goal.safeR) then return done() end
+    if g.job == nil then
+        g.job = HN.tryOnce("goals.after." .. g.name, g.goal.after, body, rec, st, g, g.obj)
+        if g.job == nil then return done() end
+        g.useAt = now + g.job.ms
+        startSound(body, g, g.job.sound)
+        return
+    end
+    if g.useAt == nil then g.job = nil return end -- (a fright came between: the thing in hand is left)
+    if now < g.useAt then return end
+    local words = HN.tryOnce("goals.took." .. g.name, g.job.run)
+    Goals.stopUse(g)
+    g.job = nil
+    if words == nil then return done() end
+    g.took[#g.took + 1] = words
 end
 
 -- (v0.1.112) Glancing ahead while going through a building: a room seen that suits
@@ -556,7 +644,7 @@ local function run(body, rec, st, g, now)
         return
     end
     if g.stage == "scan" then
-        local obj, fx, fy = Places.scanStep(g.scan, g.goal.kind)
+        local obj, fx, fy = Places.scanStep(g.scan, g.goal.kind, nil, rec)
         if obj == "done" then return nextRoom(body, rec, st, g, nowMin) end
         if obj ~= nil then
             local sx, sy = Places.standBeside(fx, fy, g.z, body:getX(), body:getY())
@@ -579,6 +667,8 @@ local function run(body, rec, st, g, now)
         end
         return
     end
+    if g.stage == "pocket" then return pocketStep(body, rec, st, g, now, nowMin) end
+    if g.stage == "pack" then return packStep(body, rec, st, g, now) end
     if g.stage == "floor" then return Goals.floorStep(body, rec, st, g, now, nowMin, search, finish) end
     if g.stage == "look" and Goals.floorNow(rec, g) then g.stage = "floor" return end -- (v0.2.91: it got that bad on the way)
     if g.stage == "look" then
@@ -609,6 +699,11 @@ local function start(body, rec, st, now, goal)
     local g = { name = goal.name, goal = goal, buildings = 0 }
     st.goal = g
     local lv = Needs.level(rec, goal.need)
+    local e = goal.pocket ~= nil and goal.pocket(rec, st, Places.now(), body:getX(), body:getY()) or nil
+    if e ~= nil then
+        HN.log(name(rec) .. " gets out their " .. tostring(e.d) .. " (" .. Moods.name(Needs.MOODLE[goal.need], lv) .. ")")
+        return search(body, rec, st, g, Places.now())
+    end
     HN.log(name(rec) .. " goes looking for " .. forWord(goal) .. " (" .. Moods.name(Needs.MOODLE[goal.need], lv) .. ")")
     search(body, rec, st, g, Places.now())
 end
@@ -652,7 +747,8 @@ function Goals.step(body, rec, st, now)
         Goals.pending[rec.id] = true -- walking on an order: think when it is done
         return
     end
-    if Goals.pending[rec.id] or st.gThinkAt == nil or now >= st.gThinkAt then
+    -- (v0.2.92: not in the middle of taking things along; it is over in half a minute)
+    if (Goals.pending[rec.id] or st.gThinkAt == nil or now >= st.gThinkAt) and not (g ~= nil and g.stage == "pack") then
         Goals.pending[rec.id] = nil
         st.gThinkAt = now + Goals.THINK_MS
         Goals.think(body, rec, st, now)
@@ -684,8 +780,14 @@ end
 
 Goals.add({
     name = "drink", kind = "water", need = "thirst", word = "water", sound = "DrinkingFromTap",
-    score = function(rec, st, nowMin, x, y) return Goals.needScore(Goals.byName.drink, rec, nowMin, x, y) end,
+    score = function(rec, st, nowMin, x, y) return Goals.needScore(Goals.byName.drink, rec, nowMin, x, y, st) end,
     use = function(body, rec, st, g, obj, nowMin) return Goals.drinkAt(body, rec, obj, Places.word(obj, "tap")) end,
+    pocket = function(rec, st, nowMin, x, y) return Pack.drink(rec, st, nowMin, x, y) end, -- (v0.2.92)
+    pocketMs = function(rec, e) return Pack.drinkMs(rec) end,
+    pocketSound = function(e) return Pack.drinkSound(e) end,
+    pocketUse = function(rec, e) return Pack.drinkIt(rec, e) end,
+    after = function(body, rec, st, g, obj) return Pack.afterDrink(body, rec, st, g, obj) end,
+    tookWord = "fills",
 })
 
 ---------------------------------------------------------------------------
@@ -703,10 +805,16 @@ end
 -- At the cupboard: pick the food (g.food) and say how long and with what sound.
 -- Returns the sound, or nil when there is no good food there any more.
 function Goals.pickFood(body, rec, st, g, obj)
-    local f = Places.bestFood(Places.foodIn(obj), Needs.value(rec, "hunger", Needs.now()))
+    local f = Places.bestFood(Places.foodIn(obj, false, rec), Needs.value(rec, "hunger", Needs.now()))
     if f == nil then return nil end
     g.food = f
     g.useFor = Goals.eatMs(f.fill)
+    if f.can then
+        -- (v0.2.92) a closed can: opened first, then eaten (HN_Pack has both)
+        f.e = Carry.read(f.item)
+        g.useFor = Pack.eatMs(rec, f.e)
+        return Pack.eatSound(f.e)
+    end
     local snd = f.item:getCustomEatSound()
     if type(snd) ~= "string" or snd == "" then snd = "Eating" end
     return snd
@@ -718,7 +826,7 @@ end
 function Goals.eatAt(body, rec, g, obj, word)
     local f = g.food
     g.food, g.useFor = nil, nil
-    if f == nil or not Places.goodFood(f.item) then return nil end
+    if f == nil or not (f.can or Places.goodFood(f.item)) then return nil end
     local item, c = f.item, f.c
     local label = item:getDisplayName()
     if f.wio ~= nil then
@@ -741,7 +849,8 @@ function Goals.eatAt(body, rec, g, obj, word)
     if after < 0 then after = 0 end
     Needs.set(rec, "hunger", after, nowN)
     local drink = item:getThirstChange()
-    if type(drink) == "number" and drink < 0 then
+    if f.can then drink = Pack.inCan(f.e.cn).th end
+    if type(drink) == "number" and drink ~= 0 then -- (v0.2.92: dry food makes them thirstier, as it does a player)
         local thirst = Needs.value(rec, "thirst", nowN)
         local t2 = thirst + drink
         if t2 < 0 then t2 = 0 end
@@ -756,7 +865,7 @@ Goals.add({
         if word == "floor" then return "food on the floor" end
         return "food in the " .. word
     end,
-    score = function(rec, st, nowMin, x, y) return Goals.needScore(Goals.byName.eat, rec, nowMin, x, y) end,
+    score = function(rec, st, nowMin, x, y) return Goals.needScore(Goals.byName.eat, rec, nowMin, x, y, st) end,
     prepare = Goals.pickFood,
     use = function(body, rec, st, g, obj, nowMin)
         local word = Places.word(obj, "cupboard")
@@ -764,6 +873,15 @@ Goals.add({
         if text ~= nil and word == "floor" then text = string.gsub(text, " from the floor ", " off the floor ", 1) end
         return text
     end,
+    pocket = function(rec, st, nowMin, x, y) -- (v0.2.92)
+        Pack.tidy(rec, Needs.now())
+        return Pack.food(rec)
+    end,
+    pocketMs = function(rec, e) return Pack.eatMs(rec, e) end,
+    pocketSound = function(e) return Pack.eatSound(e) end,
+    pocketUse = function(rec, e) return Pack.eat(rec, e) end,
+    after = function(body, rec, st, g, obj) return Pack.afterMeal(body, rec, st, g, obj) end,
+    tookWord = "takes along",
 })
 
 ---------------------------------------------------------------------------

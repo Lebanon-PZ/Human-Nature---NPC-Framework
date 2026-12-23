@@ -393,6 +393,7 @@ function Places.word(obj, fallback)
 end
 
 -- Food a person would eat as it is (see the header). One item, about 10 calls.
+Places.canHook = nil -- (v0.2.92, set by HN_Pack) fn(item, rec) -> what this closed can fills once open, to someone who can open it
 function Places.goodFood(item)
     if item:getCategory() ~= "Food" then return false end
     if item:getHungChange() >= 0 then return false end
@@ -401,6 +402,18 @@ function Places.goodFood(item)
     local si = item:getScriptItem()
     if si ~= nil and si:isCantEat() == true then return false end
     return true
+end
+
+-- (v0.2.92) What is against eating it, on the same scale as what it fills: the thirst it
+-- leaves (dry pasta, coffee powder) and how unpleasant it is (the game's unhappiness: raw
+-- fish, a dead rat). Nobody picks that while there is better; someone with nothing else
+-- still eats it.
+function Places.bad(item)
+    local v = 0
+    local th, un = item:getThirstChange(), item:getUnhappyChange()
+    if type(th) == "number" and th > 0 then v = v + th end
+    if type(un) == "number" and un > 0 then v = v + un / 100 end
+    return v
 end
 
 -- The containers of an object, as a Lua list (most objects: none).
@@ -430,12 +443,13 @@ end
 -- The good food in an object's containers, or the food item lying there (obj an
 -- IsoWorldInventoryObject, v0.1.117): { {item, c, wio, fill, keeps}, ... } (at most
 -- Places.FOOD_LOOK items per container), or nil when there is none. first: stop at the
--- first good one (looking through a room only needs to know there is some).
-function Places.foodIn(obj, first)
+-- first good one (looking through a room only needs to know there is some). rec
+-- (v0.2.92): who is looking: a closed can is food to someone with an opener ({ can = true }).
+function Places.foodIn(obj, first, rec)
     if instanceof(obj, "IsoWorldInventoryObject") then
         local it = obj:getItem()
         if it == nil or not Places.goodFood(it) then return nil end
-        return { { item = it, wio = obj, fill = -it:getHungChange(), keeps = it:getOffAgeMax() >= Places.KEEPS } }
+        return { { item = it, wio = obj, fill = -it:getHungChange(), bad = Places.bad(it), keeps = it:getOffAgeMax() >= Places.KEEPS } }
     end
     local cs = Places.containers(obj)
     if cs == nil then return nil end
@@ -448,9 +462,17 @@ function Places.foodIn(obj, first)
         if n > Places.FOOD_LOOK then n = Places.FOOD_LOOK end
         for j = 0, n - 1 do
             local it = items:get(j)
+            local can = nil
             if it ~= nil and Places.goodFood(it) then
                 out = out or {}
-                out[#out + 1] = { item = it, c = c, fill = -it:getHungChange(), keeps = it:getOffAgeMax() >= Places.KEEPS }
+                out[#out + 1] = { item = it, c = c, fill = -it:getHungChange(), bad = Places.bad(it), keeps = it:getOffAgeMax() >= Places.KEEPS }
+                if first then return out end
+            elseif it ~= nil and rec ~= nil and Places.canHook ~= nil then
+                can = Places.canHook(it, rec)
+            end
+            if can ~= nil then
+                out = out or {}
+                out[#out + 1] = { item = it, c = c, fill = can, keeps = true, can = true }
                 if first then return out end
             end
         end
@@ -468,12 +490,13 @@ function Places.bestFood(list, hunger)
         local f = list[i]
         local score = math.abs(f.fill - hunger)
         if f.keeps then score = score + 0.05 end
+        score = score + (f.bad or 0) -- (v0.2.92)
         if bestScore == nil or score < bestScore then best, bestScore = f, score end
     end
     return best
 end
 
-function Places.hasFood(obj) return Places.foodIn(obj, true) ~= nil end
+function Places.hasFood(obj, rec) return Places.foodIn(obj, true, rec) ~= nil end
 
 -- A bed (see the header): one sprite and one flag read.
 function Places.isBed(obj)
@@ -505,15 +528,15 @@ end
 -- The kinds of thing looked for, each a test on one object: Places.TEST.water(obj).
 Places.TEST = { water = Places.isWater, food = Places.hasFood, bed = Places.isBed }
 
--- The first thing of kind k on square sq, or nil.
-function Places.onSquare(sq, k)
+-- The first thing of kind k on square sq, or nil. rec: who is looking (may be nil).
+function Places.onSquare(sq, k, rec)
     local test = Places.TEST[k]
     if sq == nil or test == nil then return nil end
     local objs = sq:getObjects()
     if objs == nil then return nil end
     for i = 0, objs:size() - 1 do
         local o = objs:get(i)
-        if o ~= nil and test(o) then return o end
+        if o ~= nil and test(o, rec) then return o end
     end
     -- (v0.1.117) food lying on the floor
     if k == "food" then
@@ -554,7 +577,7 @@ function Places.scanStart(room, z)
     return { room = room, z = z, ri = 1, x = nil, y = nil }
 end
 
-function Places.scanStep(scan, k, n)
+function Places.scanStep(scan, k, n, rec)
     local cell = getCell()
     local rects = scan.room.rects
     local left = n or Places.SQUARES_PER_PASS
@@ -564,7 +587,7 @@ function Places.scanStep(scan, k, n)
         if scan.x == nil then scan.x, scan.y = r[1], r[2] end
         local sq = cell:getGridSquare(scan.x, scan.y, scan.z)
         left = left - 1
-        local found = Places.onSquare(sq, k)
+        local found = Places.onSquare(sq, k, rec)
         local fx, fy = scan.x, scan.y
         -- next square: along x, then the next row, then the next rect
         scan.x = scan.x + 1

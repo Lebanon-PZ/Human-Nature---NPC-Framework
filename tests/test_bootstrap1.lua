@@ -532,6 +532,21 @@ end
 -- (v0.2.0) the game's bare-hands "weapon"; (v0.2.4) and a few things to carry. itemDefs: full type ->
 -- { class, name, w = weight, cmax = top condition, cap / wr / wear (a bag), food = true }; a type
 -- the "game" doesn't have gives nil.
+-- (v0.2.92) what is in a bottle, as the game's FluidContainer answers for it. f = { cap,
+-- kind, l = litres, type, per = thirst a litre, alcohol, poison, tainted }
+function fakeFluid(f)
+    local s = { l = f.l or 0, type = f.type, per = f.per or -0.5 }
+    local names = { water = "Water", carbonatedwater = "CarbonatedWater", sodapop = "SodaPop", whiskey = "Whiskey", bleach = "Bleach", taintedwater = "TaintedWater" }
+    return H.java("FluidContainer", {
+        getCustomDrinkSound = function() return f.sound end, getCapacity = function() return f.cap end, getContainerName = function() return f.kind end,
+        isEmpty = function() return s.l <= 0 end, getAmount = function() return s.l end,
+        isMixture = function() return f.mixed == true end, isTainted = function() return s.type == "TaintedWater" end, isPoisonous = function() return f.poison == true end,
+        getPrimaryFluid = function() return H.java("Fluid", { getFluidTypeString = function() return s.type end }) end,
+        getProperties = function() return H.java("SealedFluidProperties", { getThirstChange = function() return s.per * s.l end, getAlcohol = function() return (f.alcohol or 0) * s.l end }) end,
+        Empty = function() s.l, s.type = 0, nil end,
+        addFluid = function(_, t, l) s.type, s.l = names[t.lower], math.min(f.cap, s.l + l) end,
+    })
+end
 itemDefs = {
     ["Base.BareHands"] = { class = "HandWeapon", name = "Bare Hands", w = 1, cmax = 0, critMul = 2 },
     ["Base.Hammer"] = { class = "HandWeapon", name = "Hammer", w = 1.5, cmax = 10, minD = 0.5, maxD = 1.0, range = 1.1, crit = 20, critMul = 3, perk = "SmallBlunt", lower = 30 },
@@ -554,7 +569,20 @@ itemDefs = {
     ["Base.BandageDirty"] = { class = "InventoryItem", name = "Dirty Bandage", w = 0.1, cmax = 0, bp = 0.5 },
     ["Base.RippedSheets"] = { class = "InventoryItem", name = "Ripped Sheets", w = 0.05, cmax = 0, bp = 2 },
     ["Base.AlcoholBandage"] = { class = "InventoryItem", name = "Sterilized Bandage", w = 0.1, cmax = 0, bp = 4, al = true },
-    ["Base.Apple"] = { class = "Food", name = "Apple", w = 0.2, cmax = 0, food = true },
+    ["Base.Apple"] = { class = "Food", name = "Apple", w = 0.2, cmax = 0, food = true, off = 10, rot = 15, thirst = -0.07 },
+    -- (v0.2.92) cans, an opener, things to drink from (the game's own weights and litres)
+    ["Base.TinnedBeans"] = { class = "Food", name = "Canned Beans", w = 0.8, cmax = 0, hung = 0, can = true },
+    ["Base.OpenBeans"] = { class = "Food", name = "Open Beans", w = 0.8, cmax = 0, hung = -0.22, off = 3, rot = 5, eatSound = "EatingCan" },
+    ["Base.CannedSardines"] = { class = "Food", name = "Sardines", w = 0.3, cmax = 0, hung = 0, can = true },
+    ["Base.CannedSardinesOpen"] = { class = "Food", name = "Open Sardines", w = 0.3, cmax = 0, hung = -0.12, off = 3, rot = 5 },
+    ["Base.Coffee2"] = { class = "Food", name = "Coffee", w = 1, cmax = 0, hung = -0.3, thirst = 0.6, unhappy = 20 },
+    ["Base.DeadRat"] = { class = "Food", name = "Dead Rat", w = 0.2, cmax = 0, hung = -0.22, unhappy = 30 },
+    ["Base.TinOpener"] = { class = "InventoryItem", name = "Can Opener", w = 0.1, cmax = 0, tag = "CAN_OPENER" },
+    ["Base.WaterBottle"] = { class = "InventoryItem", name = "Water Bottle", w = 0.1, cmax = 0, fillSound = "GetWaterFromTapPlasticMedium", fluid = { sound = "DrinkingFromBottlePlastic", cap = 1, kind = "BottlePlastic", l = 0.8, type = "CarbonatedWater" } },
+    ["Base.Pop"] = { class = "InventoryItem", name = "Pop", w = 0.3, cmax = 0, fluid = { cap = 0.3, kind = "CanPop", l = 0.3, type = "SodaPop", per = -0.4 } },
+    ["Base.Whiskey"] = { class = "InventoryItem", name = "Whiskey", w = 0.5, cmax = 0, fluid = { cap = 1, kind = "BottleGlass", l = 1, type = "Whiskey", alcohol = 0.4 } },
+    ["Base.Bleach"] = { class = "InventoryItem", name = "Bleach", w = 0.2, cmax = 0, fluid = { cap = 1, kind = "BottleBleach", l = 1, type = "Bleach", poison = true } },
+    ["Base.BucketEmpty"] = { class = "InventoryItem", name = "Bucket", w = 1, cmax = 0, fluid = { cap = 10, kind = "Bucket", l = 0 } },
     ["Base.Shoes_Black"] = { class = "Clothing", name = "Black Shoes", w = 1, cmax = 0, stomp = 2.1 },
     ["Base.Bag_Schoolbag"] = { class = "InventoryContainer", name = "School Bag", w = 1, cmax = 0, cap = 15, wr = 60, wear = true },
     ["Base.Sledgehammer"] = { class = "HandWeapon", name = "Sledgehammer", w = 6, cmax = 10, minD = 2, maxD = 4, range = 1.4, crit = 30, critMul = 3, perk = "Blunt", two = true, swing = "Heavy", lower = 40 },
@@ -590,8 +618,25 @@ function instanceItem(name)
         getAttachmentType = function() return d.attach end, -- (v0.2.81: where the game's hotbar would carry it)
         -- (v0.2.70) rounds in a gun or a magazine
         getMaxAmmo = function() return d.maxAmmo or 0 end,
+        -- (v0.2.92) what HN_Pack asks of anything
+        getFluidContainer = function() return it.fluid end,
+        hasTag = function(_, t) return d.tag ~= nil and d.tag == t end,
+        getFillFromTapSound = function() return d.fillSound end,
         getCurrentAmmoCount = function() return it.ammo or 0 end, setCurrentAmmoCount = function(_, v) it.ammo = v end,
     }
+    if d.fluid ~= nil then it.fluid = fakeFluid(d.fluid) end
+    if d.class == "Food" then
+        if d.hung ~= nil then it.hung = d.hung end
+        methods.getCategory = function() return "Food" end
+        methods.getCustomEatSound = function() return d.eatSound end -- (food only: any other item throws, as in the game)
+        methods.isRotten = function() return it.age >= (d.rot or 1000000000) end
+        for _, m in ipairs({ "isFrozen", "isPoison", "isSpice", "isbDangerousUncooked", "isCooked" }) do methods[m] = function() return false end end
+        methods.getScriptItem = function() return H.java("Item", { isCantEat = function() return d.can == true end }) end
+        methods.getThirstChange = function() return d.thirst or 0 end
+        methods.getUnhappyChange = function() return d.unhappy or 0 end
+        methods.getOffAge = function() return d.off or 1000000000 end
+        methods.getOffAgeMax = function() return d.rot or 1000000000 end
+    end
     if d.class == "Clothing" then methods.getStompPower = function() return d.stomp or 1 end end -- (v0.2.17)
     -- (v0.2.10) a weapon's own numbers, as the game's HandWeapon gives them
     if d.class == "HandWeapon" then
@@ -825,6 +870,8 @@ end
 playerOutside, playerSneaking = true, false
 playerGod = false
 WeaponCategory = { BLUNT = "BLUNT", SMALL_BLUNT = "SMALL_BLUNT" } -- (v0.2.49: the game's own, for every section)
+ItemTag = { CAN_OPENER = "CAN_OPENER", SHARP_KNIFE = "SHARP_KNIFE" } -- (v0.2.92)
+FluidType = { FromNameLower = function(s) return { lower = s } end }
 playerHit = nil -- (v0.2.48) see the fake player's Hit
 playerBump = { vars = {} } -- (v0.2.62) the game's bump on you
 function resetPlayerHit()
@@ -1005,6 +1052,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Fight"] = nil -- (v0.2.0: the shove)
     package.loaded["HumanNature/HN_Carry"] = nil -- (v0.2.4: pockets and bags)
     package.loaded["HumanNature/HN_Treat"] = nil -- (v0.2.9: bandaging)
+    package.loaded["HumanNature/HN_Pack"] = nil -- (v0.2.92: food and water carried)
     package.loaded["HumanNature/HN_Health"] = nil -- (v0.1.127: health and body parts)
     package.loaded["HumanNature/HN_Pressure"] = nil -- (v0.2.14: pressure)
     package.loaded["HumanNature/HN_SizeUp"] = nil -- (v0.2.35: sizing a zombie up)
@@ -11897,8 +11945,8 @@ local function section53()
             isAlcoholic = function() return t.alcohol == true end, isbDangerousUncooked = function() return t.raw == true end,
             isCooked = function() return false end, getScriptItem = function() return si end,
             getOffAgeMax = function() return t.keeps and 1000000000 or 4 end,
-            getDisplayName = function() return name end, getThirstChange = function() return t.thirst or 0 end,
-            getCustomEatSound = function() return t.sound end,
+            getDisplayName = function() return name end, getThirstChange = function() return t.thirst or 0 end, getUnhappyChange = function() return t.unhappy or 0 end,
+            getCustomEatSound = function() return t.sound end, getFullType = function() return "Base." .. string.gsub(name, " ", "") end,
         })
     end
     local function box(items, explored)
@@ -12552,8 +12600,9 @@ local function section56()
             isAlcoholic = function() return false end, isbDangerousUncooked = function() return false end,
             isCooked = function() return false end, getScriptItem = function() return si end,
             getOffAgeMax = function() return 1000000000 end, getDisplayName = function() return name end,
-            getThirstChange = function() return 0 end, getCustomEatSound = function() return nil end,
+            getThirstChange = function() return 0 end, getCustomEatSound = function() return nil end, getUnhappyChange = function() return 0 end,
             setWorldItem = function() bump("setWorldItem") end,
+            getFullType = function() return "Base." .. string.gsub(name, " ", "") end,
         })
     end
     -- the last room's shelf: 15 frozen dinners first, then one packet of crackers
@@ -25651,6 +25700,359 @@ local function section115()
 end
 
 ---------------------------------------------------------------------------
+-- 116. Living, stage 3 (v0.2.92): a pack. What is kept of food, cans and bottles and put
+-- back; going off; cans and openers; what is worth its weight; eating and drinking out of
+-- their pockets where they stand; food taken along after a meal, bottles filled at a tap;
+-- what they pick up; the one-press Pack test.
+---------------------------------------------------------------------------
+local function section116()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    placePlayer(9800.5, 9800.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, C, P, N, G, K, Pl = HN.RT, HN.Carry, HN.Pack, HN.Needs, HN.Goals, HN.Skills, HN.Places
+    local realLook = C.look
+    C.look = function() return nil end
+    local function near(a, b, tol) return a ~= nil and b ~= nil and math.abs(a - b) <= (tol or 0.001) end
+    local function thing(t) return C.read(instanceItem(t)) end
+    local base = N.now()
+    local nn = 0
+    local function who(pe)
+        nn = nn + 1
+        return { id = "pk" .. nn, first = "Pack", last = "Rat" .. nn, tr = {}, pe = pe, nd = { at = base, h = 0, t = 0, f = 0 } }
+    end
+
+    -- what is read
+    local apple, beans, bottle, pop = thing("Base.Apple"), thing("Base.TinnedBeans"), thing("Base.WaterBottle"), thing("Base.Pop")
+    H.expect(apple.ok and apple.th == -0.07 and apple.of == 10 and apple.om == 15 and apple.at == math.floor(base) and apple.cn == nil, "an apple: good to eat, what it does for thirst, when it goes off and rots")
+    H.expect(beans.ok == nil and beans.cn == "Base.OpenBeans" and beans.ez == nil and thing("Base.CannedSardines").ez == true, "a closed can: what it is once open; sardines open by themselves")
+    H.expect(bottle.bt and near(bottle.fl, 0.8) and bottle.fc == 1 and bottle.ft == "CarbonatedWater" and near(bottle.fp, 0.5) and bottle.ds == "DrinkingFromBottlePlastic" and bottle.fs == "GetWaterFromTapPlasticMedium" and C.odd["Base.WaterBottle"] == nil and C.odd["Base.Pop"] == nil and C.odd["Base.TinOpener"] == nil, "a bottle: what it holds, how much is in it, what it does for thirst a litre")
+    H.expect(pop.bt == nil and near(pop.fp, 0.4), "a pop can can be drunk, and is not worth keeping")
+    local whiskey, bleach, bucket = thing("Base.Whiskey"), thing("Base.Bleach"), thing("Base.BucketEmpty")
+    H.expect(whiskey.fp == nil and bleach.fp == nil and bleach.bt == nil and bucket.bt == nil, "whiskey and bleach are nothing to drink; a bleach bottle or a bucket nothing to drink from")
+    H.expect(thing("Base.TinOpener").op == 1 and thing("Base.Hammer").op == nil, "a can opener is known for one")
+    -- the weight of what is in it
+    local w = who()
+    C.put(w, thing("Base.WaterBottle"))
+    H.expect(near(C.load(w), 0.9), "a litre weighs a kilo: 0.1 of bottle and 0.8 of water")
+    -- made again
+    bottle.fl, bottle.ft = 0.35, "Water"
+    local b2 = C.read(C.make(bottle))
+    H.expect(near(b2.fl, 0.35) and b2.ft == "Water", "made into a real bottle and read again: the same water in it")
+    bottle.fl, bottle.ft, bottle.fp = nil, nil, nil
+    b2 = C.read(C.make(bottle))
+    H.expect(b2.fl == nil and b2.ft == nil and b2.bt, "an empty one stays empty, whatever the game puts in a new one")
+    -- one odd item does not switch it off for the others
+    local odd = H.java("InventoryItem", { getFullType = function() return "Mod.Odd" end, getDisplayName = function() return "Odd" end, getActualWeight = function() return 1 end,
+        getCondition = function() return 0 end, getConditionMax = function() return 0 end, isCanBandage = function() return false end, getMaxAmmo = function() return 0 end })
+    H.clear()
+    local eo = C.read(odd); C.read(odd)
+    H.expect(eo.w == 1 and H.count("Mod%.Odd could not be read as food or drink") == 1 and thing("Base.Apple").ok, "an item that throws is only a thing with a weight, said once, and the rest are still read")
+
+    -- going off
+    local old = thing("Base.Apple")
+    old.a, old.h = 8, -0.2
+    local day = 1440
+    H.expect(near(P.age(old, base + 3 * day), 11, 0.01) and near(P.fill(old, base), 0.2) and near(P.fill(old, base + 3 * day), 0.2 / 1.3), "in their pocket it ages: past its best it fills less")
+    H.expect(P.fill(old, base + 6.9 * day) ~= nil and near(P.daysLeft(old, base), 7) and P.fill(old, base + 7.1 * day) == nil and P.rotten(old, base + 7.1 * day), "and rots on its day: nobody eats that")
+    SandboxVars.FoodRotSpeed = 1
+    H.expect(near(P.age(old, base + 3 * day), 8 + 3 * 1.7, 0.01), "faster in a world where food spoils very fast")
+    SandboxVars.FoodRotSpeed = nil
+    H.expect(near(C.make(old):getAge(), 8, 0.01), "(the real one gets the age it has now)")
+    local t1 = who()
+    C.put(t1, old); C.put(t1, thing("Base.Apple"))
+    H.clear()
+    P.tidy(t1, base + 8 * day)
+    H.expect(#t1.inv == 1 and H.logged("Pack Rat%d+ throws away Apple: it has gone rotten"), "going through their pockets they throw it away, and keep the good one")
+
+    -- cans
+    local ck = who()
+    C.put(ck, beans)
+    N.set(ck, "hunger", 0.3)
+    H.expect(P.opener(ck) == nil and P.food(ck) == nil, "a can and nothing to open it with: not food")
+    C.put(ck, { t = "Base.KitchenKnife", d = "Kitchen Knife", w = 0.3, op = 2 })
+    H.expect(P.opener(ck) == 2 and P.food(ck) == beans and near(P.fill(beans, base, 2), 0.22), "with a sharp knife it is, for what the open can holds")
+    H.expect(near(P.eatMs(ck, beans), 4000 + 80 / 48 * 1000) and P.eatSound(beans) == "EatingCan", "opening it takes the game's time on top")
+    C.put(ck, thing("Base.TinOpener"))
+    H.expect(P.opener(ck) == 1 and near(P.eatMs(ck, beans), 4000 + 100 / 48 * 1000), "an opener is used before a knife")
+    H.expect(P.fill(thing("Base.CannedSardines"), base, nil) ~= nil, "sardines need neither")
+    H.expect(Pl.canHook(instanceItem("Base.TinnedBeans"), ck) == 0.22 and Pl.canHook(instanceItem("Base.TinnedBeans"), who()) == nil and Pl.canHook(instanceItem("Base.CannedSardines"), who()) == 0.12,
+        "and a can in a cupboard counts as food to those who can open it")
+
+    -- which one: to eat
+    local pick = who()
+    local small, big, keeps = thing("Base.Apple"), thing("Base.Apple"), thing("Base.Apple")
+    small.h, big.h, keeps.h, keeps.om = -0.1, -0.4, -0.31, 1000000000
+    C.put(pick, small); C.put(pick, big)
+    N.set(pick, "hunger", 0.35, base)
+    H.expect(P.food(pick) == big, "the one that fills nearest what they need")
+    small.h = -0.29
+    C.put(pick, keeps)
+    big.h = -0.9
+    H.expect(P.food(pick) == small, "as good as another: the one that goes off before the one that keeps")
+    -- to drink
+    local dk = who()
+    local full, half = thing("Base.WaterBottle"), thing("Base.WaterBottle")
+    full.fl, half.fl = 1, 0.4
+    C.put(dk, full); C.put(dk, half)
+    N.set(dk, "thirst", 0.3, base)
+    local nowMin = Pl.now()
+    H.expect(P.drink(dk, {}, nowMin, 100, 100) == half, "the bottle with the least in it first")
+    Pl.remember(dk, "water", 108, 100, 0, 107, 100, nil, nowMin)
+    H.expect(P.drink(dk, {}, nowMin, 100, 100) == nil and P.drink(dk, {}, nowMin, 90, 100) == half, "a tap they know 8 tiles off: they save the bottle; 18 tiles: they drink")
+    N.set(dk, "thirst", 0.75, base)
+    H.expect(P.drink(dk, {}, nowMin, 100, 100) == half, "Parched they drink what they have, tap or no tap")
+
+    -- what is worth its weight
+    local function would(rec, t, change)
+        local x = thing(t)
+        if change then change(x) end
+        return RT.packWould(rec, x)
+    end
+    local function dry(x) x.fl, x.ft, x.fp = nil, nil, nil end
+    local plain = who({ caution = 50 })
+    local apples, cans, bottles = would(plain, "Base.Apple"), would(plain, "Base.CannedSardines"), would(plain, "Base.WaterBottle", dry)
+    H.expect(apples >= 5 and apples <= 10 and bottles == 2, "an ordinary person: a handful of apples, two bottles (" .. apples .. ", " .. bottles .. ")")
+    local function heavy(x) x.w = 0.8 end
+    local h1 = would(plain, "Base.Apple", heavy)
+    H.expect(h1 >= 1 and h1 < apples, "the same food four times as heavy: fewer (" .. h1 .. ")")
+    H.expect(would(who({ caution = 100 }), "Base.Apple") > apples and would(who({ caution = 0 }), "Base.Apple") < apples, "a cautious person takes more, a careless one less")
+    H.expect(would(plain, "Base.Apple", function(x) x.a = 14.8 end) <= 1 and would(plain, "Base.Apple", function(x) x.a = 15 end) == 0, "food about to rot: only what they can still eat")
+    H.expect(would(plain, "Base.Whiskey") == 0 and would(plain, "Base.BucketEmpty") == 0 and would(plain, "Base.TinOpener") == 1 and would(plain, "Base.TinnedBeans") == 0 and cans >= 1,
+        "no whiskey, no bucket; one opener; no cans they cannot open; sardines, yes")
+    -- (the first run in the game: someone packed a jar of coffee, which fills 30)
+    H.expect(would(plain, "Base.Coffee2") == 0 and would(plain, "Base.DeadRat") == 0, "nobody packs coffee powder or a dead rat")
+    local cf = who()
+    local coffee, crisp = thing("Base.Coffee2"), thing("Base.Apple")
+    crisp.h = -0.1
+    C.put(cf, coffee)
+    N.set(cf, "hunger", 0.3, base); N.set(cf, "thirst", 0.1, base)
+    H.expect(P.food(cf) == coffee, "with nothing else on them they would eat it")
+    C.put(cf, crisp)
+    H.expect(P.food(cf) == crisp, "but not while there is a small apple")
+    P.eat(cf, coffee)
+    H.expect(near(N.value(cf, "thirst", N.now()), 0.7, 0.01), "and it leaves them thirsty, as it does a player")
+    local jar, app = instanceItem("Base.Coffee2"), instanceItem("Base.Apple")
+    H.expect(Pl.bestFood({ { item = jar, fill = 0.3, bad = Pl.bad(jar) }, { item = app, fill = 0.15, bad = Pl.bad(app) } }, 0.3).item == app, "the same at a cupboard")
+    local loaded = who({ caution = 50 })
+    C.put(loaded, { t = "Base.Anvil", d = "Anvil", w = C.limit(loaded) - 0.5 })
+    local wants, v, c = P.wants(loaded, {}, thing("Base.Apple"), base)
+    H.expect(c > 0.7 and v > 0, "loaded to the limit the same apple costs nearly four times as much (" .. c .. ")")
+    C.put(loaded, { t = "Base.Brick", d = "Brick", w = 0.4 })
+    H.expect(P.wants(loaded, {}, thing("Base.Apple"), base) == false, "and past what they can carry nothing is taken")
+
+    -- in the world
+    local function person(x, y)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr, rec.pe = x, y, 0, 7, "none", {}, { caution = 50 }
+        HN.Store.add(rec)
+        local body = RT.buildBody(rec, true)
+        seconds(2)
+        st(body).x, st(body).y = x + 0.5, y + 0.5
+        return rec, body, RT.walkState(rec.id), HN.Store.fullName(rec)
+    end
+    local rec, body, stt, name = person(9820, 9820)
+    local a1 = thing("Base.Apple")
+    a1.h = -0.2
+    C.put(rec, a1)
+    rec.gNo = { eat = Pl.now() + 50 }
+    H.clear()
+    N.set(rec, "hunger", 0.30)
+    seconds(2)
+    H.expect(H.logged(name .. " gets out their Apple %(Hungry%)") and rec.goalX == nil and stt.goal ~= nil and stt.goal.stage == "pocket" and H.count("goes looking for food") == 0,
+        "hungry in a field with an apple on them: they get it out where they stand (an hour's rest after an empty search does not hold)")
+    H.expect(count("sound:Eating") >= 1 and C.count(rec, "Base.Apple") == 1, "(eating takes its time)")
+    seconds(5)
+    H.expect(C.count(rec, "Base.Apple") == 0 and near(N.value(rec, "hunger", N.now()), 0.1, 0.005) and H.logged(name .. " eats Apple from their pockets %(hunger 30 to 10%)"), "eaten: off them, and hunger down by what it fills")
+    -- nothing left: out looking, as before
+    N.set(rec, "hunger", 0.30)
+    rec.gNo = nil
+    H.clear()
+    seconds(3)
+    H.expect(H.logged(name .. " goes looking for food"), "nothing left on them: they go looking")
+    G.drop(stt, "test"); N.set(rec, "hunger", 0)
+    seconds(2)
+    -- a drink
+    local bt = thing("Base.WaterBottle")
+    bt.fl, bt.ft = 1, "Water"
+    C.put(rec, bt)
+    local load0 = C.load(rec)
+    H.clear()
+    N.set(rec, "thirst", 0.30)
+    seconds(7)
+    H.expect(H.logged(name .. " drinks from their Water Bottle %(thirst 30 to 0, 0%.4 litres left in it%)") and near(bt.fl, 0.4) and near(C.load(rec), load0 - 0.6), "thirsty: 0.6 of a litre out of the bottle, and that much lighter")
+    bt.fl = 0.2
+    N.set(rec, "thirst", 0.30)
+    seconds(5)
+    H.expect(bt.fl == nil and bt.ft == nil and C.count(rec, "Base.WaterBottle") == 1 and near(N.value(rec, "thirst", N.now()), 0.2, 0.005), "not enough in it: they drink it dry and keep the bottle")
+    G.drop(stt, "test")
+    local pc = thing("Base.Pop")
+    pc.fl = 0.1
+    C.put(rec, pc)
+    P.drinkIt(rec, pc)
+    H.expect(C.count(rec, "Base.Pop") == 0, "an empty pop can is thrown away")
+    -- a zombie about: not now
+    local realNear = G.zombieNear
+    G.zombieNear = function() return true end
+    N.set(rec, "thirst", 0)
+    C.put(rec, thing("Base.Apple"))
+    N.set(rec, "hunger", 0.30)
+    seconds(8)
+    H.expect(C.count(rec, "Base.Apple") == 1 and H.logged(name .. " waits: a zombie is too near to eat"), "a zombie close by: they wait")
+    G.zombieNear = realNear
+    seconds(7)
+    H.expect(C.count(rec, "Base.Apple") == 0, "gone: they eat")
+    HN.removeAll()
+
+    -- after a meal: what the cupboard has that is worth it
+    local realPicker = ItemPicker
+    ItemPicker = { fillContainer = function() end, updateOverlaySprite = function() end }
+    local inside = {}
+    local function list(t) return H.java("ArrayList", { size = function() return #t end, get = function(_, i) return t[i + 1] end }) end
+    local box = H.java("ItemContainer", {
+        isExplored = function() return true end, setDrawDirty = function() end,
+        getItems = function() return list(inside) end,
+        getItemsFromCategory = function()
+            local out = {}
+            for i = 1, #inside do if inside[i].__class == "Food" or instanceof(inside[i], "Food") then out[#out + 1] = inside[i] end end
+            return list(out)
+        end,
+        contains = function(_, it) for i = 1, #inside do if inside[i] == it then return true end end return false end,
+        DoRemoveItem = function(_, it) for i = #inside, 1, -1 do if inside[i] == it then table.remove(inside, i) end end end,
+    })
+    local tapHas, tapped = 10, 0
+    local function object(boxes, water)
+        return H.java("IsoObject", {
+            hasWater = function() return water end, isTaintedWater = function() return false end, getFluidAmount = function() return water and tapHas or 0 end,
+            useFluid = function(_, l) tapHas = tapHas - l; tapped = tapped + l; return l end,
+            getContainerCount = function() return boxes and 1 or 0 end, getContainerByIndex = function() return box end,
+            getProperties = function() return H.java("PropertyContainer", { get = function(_, k) if k == "CustomName" then return water and "Sink" or "Counter" end return nil end }) end,
+        })
+    end
+    squareObjs[key(9841, 9840)] = { object(true, false) }
+    squareObjs[key(9861, 9860)] = { object(false, true) }
+    for _ = 1, 12 do inside[#inside + 1] = instanceItem("Base.Apple") end
+    for _, t in ipairs({ "Base.Whiskey", "Base.TinnedBeans", "Base.WaterBottle", "Base.TinOpener", "Base.Hammer" }) do inside[#inside + 1] = instanceItem(t) end
+    rec, body, stt, name = person(9840, 9840)
+    Pl.remember(rec, "food", 9841, 9840, 0, 9840, 9840, nil, Pl.now())
+    H.clear()
+    N.set(rec, "hunger", 0.12)
+    N.set(rec, "hunger", 0.16)
+    seconds(7)
+    H.expect(H.logged(name .. " eats Apple from the counter"), "(a meal at the counter)")
+    H.expect(stt.goal ~= nil and stt.goal.stage == "pack", "full, they stay at it a little longer")
+    N.set(rec, "thirst", 0.13)
+    seconds(2)
+    H.expect(stt.goal ~= nil and stt.goal.name == "eat" and stt.goal.stage == "pack", "a little thirsty meanwhile: they finish that first")
+    seconds(45)
+    local got = C.count(rec, "Base.Apple")
+    H.expect(got >= 3 and C.count(rec, "Base.WaterBottle") == 1 and C.count(rec, "Base.TinOpener") == 1 and C.count(rec, "Base.Whiskey") == 0 and C.count(rec, "Base.Hammer") == 0,
+        "they take along food, the bottle and the opener; not the whiskey or the hammer (" .. got .. " apples)")
+    H.expect(C.count(rec, "Base.TinnedBeans") <= 1 and #inside == 12 - 1 - got + 5 - 2 - C.count(rec, "Base.TinnedBeans"), "all of it out of the cupboard, once each")
+    H.expect(H.logged(name .. " takes along .*Apple.* %(carrying [%d%.]+ of %d+%)") and stt.goal == nil and stt.gLast.ok == true, "and it says so, and the meal is over")
+    HN.removeAll()
+    -- a fright in the middle of it
+    for i = #inside, 1, -1 do inside[i] = nil end
+    for _ = 1, 12 do inside[#inside + 1] = instanceItem("Base.Apple") end
+    rec, body, stt, name = person(9840, 9840)
+    Pl.remember(rec, "food", 9841, 9840, 0, 9840, 9840, nil, Pl.now())
+    N.set(rec, "hunger", 0.02)
+    N.set(rec, "hunger", 0.16)
+    seconds(9)
+    H.expect(C.count(rec, "Base.Apple") >= 1 and stt.goal ~= nil and stt.goal.stage == "pack", "(in the middle of taking things along)")
+    G.zombieNear = function() return true end
+    seconds(3)
+    local then1 = C.count(rec, "Base.Apple")
+    G.zombieNear = realNear
+    H.expect(stt.goal == nil and then1 < 5, "a zombie turns up: they leave with what they have (" .. then1 .. ")")
+    HN.removeAll()
+
+    -- after a drink: the bottles
+    placePlayer(9850.5, 9850.5)
+    rec, body, stt, name = person(9860, 9860)
+    Pl.remember(rec, "water", 9861, 9860, 0, 9860, 9860, nil, Pl.now())
+    local e1, e2 = thing("Base.WaterBottle"), thing("Base.WaterBottle")
+    e1.fl, e1.ft, e1.fp = nil, nil, nil
+    e2.fl, e2.ft = 0.7, "Water"
+    C.put(rec, e1); C.put(rec, e2)
+    H.clear()
+    N.set(rec, "thirst", 0.02) -- (the first look at someone's needs is a quiet one: no news)
+    N.set(rec, "thirst", 0.20)
+    seconds(20)
+    H.expect(H.logged(name .. " drinks at the sink"), "(a drink at the sink: it is right there, so the bottle is saved)")
+    H.expect(near(e1.fl, 1) and near(e2.fl, 1) and e1.ft == "Water" and near(e1.fp, 0.5) and near(tapped, 0.4 + 1 + 0.3, 0.02), "and both bottles filled, from that tap's water (" .. tapped .. " litres)")
+    H.expect(H.logged(name .. " fills their Water Bottle with 1 litres of water, their Water Bottle with 1 litres of water"), "it says so")
+    -- a tap nearly dry, and one who can hardly carry more
+    e1.fl, tapHas = 0.2, 0.3
+    local _, l = P.toFill(rec, squareObjs[key(9861, 9860)][1])
+    H.expect(near(l, 0.3), "no more than the tap has")
+    tapHas = 10
+    C.touch(rec) -- (the bottle was changed by hand)
+    C.put(rec, { t = "Base.Anvil", d = "Anvil", w = C.limit(rec) - C.load(rec) - 0.25 })
+    _, l = P.toFill(rec, squareObjs[key(9861, 9860)][1])
+    H.expect(near(l, 0.25), "nor than they can carry")
+    HN.removeAll()
+    ItemPicker = realPicker
+    squareObjs[key(9841, 9840)], squareObjs[key(9861, 9860)] = nil, nil
+
+    -- lying about: food and bottles, not in a player's own house
+    local mine = false
+    local function lying(t)
+        local item = instanceItem(t)
+        item:setWorldItem({ getSquare = function() return { getBuilding = function() return { getDef = function() return { isUserDefined = function() return mine end } end } end } end })
+        return item
+    end
+    local lf = who({ caution = 50 })
+    H.expect(C.wants(lf, {}, lying("Base.Apple")) == true and C.wants(lf, {}, lying("Base.WaterBottle")) == true and P.wantsItem(lf, {}, lying("Base.Hammer")) == false,
+        "food and a bottle lying about are wanted")
+    mine = true
+    H.expect(P.wantsItem(lf, {}, lying("Base.Apple")) == false, "not in a house a player built")
+
+    -- the one-press test
+    rec, body, stt, name = person(9820, 9820)
+    local ownApple = thing("Base.Apple")
+    C.put(rec, ownApple)
+    N.set(rec, "hunger", 0.02)
+    placePlayer(9822.5, 9820.5)
+    H.clear()
+    HN.packTest()
+    H.expect(RT.testBusy(), "Pack test: running")
+    seconds(25)
+    H.expect(H.logged("PACK TEST PASS: " .. name .. " ate an apple from their pockets .* and drank 0%.6%d* litres from a bottle .* they would take %d+ apples or %d+ bottles"), "Pack test: PASS")
+    H.expect(C.count(rec, "Base.Apple") == 1 and rec.inv[1] == ownApple and C.count(rec, "Base.WaterBottle") == 0 and N.value(rec, "hunger", N.now()) < 0.03 and not RT.testBusy(), "their own things and needs are put back")
+    -- it can fail
+    local realMake = C.makeHook
+    C.makeHook = function() end
+    H.clear()
+    HN.packTest()
+    C.makeHook = realMake
+    H.expect(H.logged("PACK TEST FAIL: a bottle of water made again is not the same"), "a bottle that does not keep its water: FAIL")
+    C.odd["Base.WaterBottle"] = true
+    H.clear()
+    HN.packTest()
+    C.odd["Base.WaterBottle"] = nil
+    H.expect(H.logged("PACK TEST FAIL: an apple or a bottle could not be read cleanly"), "a thing that threw while it was read: FAIL, though the rest works")
+    local realUse = G.byName.eat.pocketUse
+    G.byName.eat.pocketUse = function() return nil end
+    H.clear()
+    HN.packTest()
+    seconds(70)
+    G.byName.eat.pocketUse = realUse
+    H.expect(H.logged("PACK TEST FAIL: the apple was not eaten in 60 s"), "nobody eats: FAIL")
+    Pl.remember(rec, "water", 9824, 9820, 0, 9823, 9820, nil, Pl.now())
+    H.clear()
+    HN.packTest()
+    H.expect(H.logged("Pack test NOT RUN: .* knows a tap right here"), "a tap right there: NOT RUN, and why")
+    HN.removeAll()
+    H.expect(not HN.disabled["goals.step"] and not HN.disabled["goals.after.eat"] and not HN.disabled["goals.after.drink"] and not HN.disabled["goals.took.eat"] and not HN.disabled["goals.took.drink"],
+        "nothing failed along the way")
+    C.look = realLook
+end
+
+---------------------------------------------------------------------------
 -- 107. A change of weapon, shown (v0.2.81): where a weapon is carried (asked of the
 -- game's own table, with a fallback), the two moves and what the hands hold through
 -- them, by the clock and by the clips' own events, when nothing is shown, a swap cut
@@ -26373,6 +26775,8 @@ local ok114, err114 = pcall(section114)
 H.expect(ok114, "section 114 ran to the end (" .. tostring(err114) .. ")")
 local ok115, err115 = pcall(section115)
 H.expect(ok115, "section 115 ran to the end (" .. tostring(err115) .. ")")
+local ok116, err116 = pcall(section116)
+H.expect(ok116, "section 116 ran to the end (" .. tostring(err116) .. ")")
 end)()
 
 H.done()
