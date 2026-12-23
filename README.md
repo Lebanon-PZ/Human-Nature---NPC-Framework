@@ -1,4 +1,4 @@
-# Human Nature (v0.2.43)
+# Human Nature (v0.2.44)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -93,7 +93,11 @@ In game, Dec 22 at v0.2.42: TOUGH TEST PASS twice (she knocked it down with the 
 
 Timing the blow (v0.2.43, Joe: "the zombie collided with the npc before either attack, giving the look of a bug or glitch"): a blow used to start only once the zombie was already in reach, and a shove takes 0.6 s to land, a swing 0.7. A runner covers two tiles in that time. Standing their ground, survivors now watch how fast the nearest one after them is closing and start the blow early enough for it to land as the zombie arrives. A shambler closes too slowly for it to matter, so nothing changes against those. If the zombie stops short after all, the blow meets nothing. Cost: one square root per fight look while standing their ground, and the fight look reaches 4.5 tiles, not 2.5, for someone standing.
 
-Loaded line: `[HumanNature] loaded v0.2.43`.
+In game, Dec 22 at v0.2.43 (Joe: "doesnt really work that well"): RUNNER TEST FAIL. Her shove left early and met nothing, the runner reached her, and it bit her from behind. The timing in v0.2.43 was wrong twice over: it assumed a shove lands 0.6 s after it starts (in game it is about a third of a second, and a swing about a seventh), and it could only start a blow at one of four looks a second, which for a runner are nearly a tile apart.
+
+Timing the blow, done properly (v0.2.44): the time each kind of blow takes to land is now the measured one (0.32 s for a shove, 0.14 s for a swing) and corrects itself from every blow that lands. Standing their ground, a survivor works out how far off a fast one must be for a blow started then to land at their reach. If that moment falls between two looks, they are set for it and the zombie's distance is read every frame until it comes, for a third of a second at most. No speed is assumed (Joe: "its because your assuming a certian speed, shouldnt"): the zombie's pace is measured from where it really was and is, and measured again from the frames once they are set, so one that slows is waited for and one that stops is not swung at. Shamblers are untouched. Cost: per frame only for that fraction of a second, one survivor and one zombie.
+
+Loaded line: `[HumanNature] loaded v0.2.44`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

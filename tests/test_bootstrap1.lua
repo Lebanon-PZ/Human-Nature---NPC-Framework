@@ -20402,9 +20402,12 @@ local function section87()
     HN.Carry.put(rec, HN.Carry.read(instanceItem(RT.WEAPON_ITEM)))
     F.arm(body, rec)
     local T = HN.now()
+    local h = F.weapon(rec.id, body)
+    local r = F.reach(rec, h)
+    local function close(a, b) return a ~= nil and math.abs(a - b) < 0.001 end
     local z
-    -- one zombie `from` tiles in front; a look; then it is `to` tiles off `ms` later, and they look again
-    local function comes(from, to, ms, stand)
+    -- one zombie `from` tiles in front, and a first look at it
+    local function start(from, stand)
         F.cancel(rec.id)
         for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
         sb.x, sb.y, sb.fwd, sb.state = 12180.5, 12160.5, { 0, 1 }, nil
@@ -20415,59 +20418,102 @@ local function section87()
         Fl.scan()
         stt.fightRestAt, stt.swinging, stt.finishing, stt.sz, stt.clZ = nil, nil, nil, nil, nil
         stt.stand = stand
-        sb.vars.HNShove, sb.vars.HNSwing2H = nil, nil
+        sb.vars.HNShove, sb.vars.HNSwing2H, sb.vars.HNSwingHit, sb.vars.HNShoveHit = nil, nil, nil, nil
         T = T + 5000
-        local first = realReact(body, rec, stt, T)
+        return realReact(body, rec, stt, T)
+    end
+    -- it is `to` tiles off, `ms` after that first look, and they look again
+    local function look(to, ms)
         st(z).y = 12160.5 + to
         Fl.scan()
-        local second = realReact(body, rec, stt, T + ms)
-        return first, second, sb.vars.HNSwing2H == true, sb.vars.HNShove == true
+        return realReact(body, rec, stt, T + ms)
     end
+    local function put(to) st(z).y = 12160.5 + to end
+    local function swinging() return sb.vars.HNSwing2H == true end
+    local function shoving() return sb.vars.HNShove == true end
+    H.expect(F.leadMs.swing == 140 and F.leadMs.shove == 320 and F.LEAD_ARM_MS == 300, "a swing takes about a seventh of a second to land, a shove a third (as measured in game)")
+    -- a runner: 0.9 tiles between two looks a quarter second apart is 3.6 tiles a second.
+    -- A swing must leave with it at reach + 3.6 x 0.14 = reach + 0.5 tiles.
     H.clear()
-    local first, second, swing, shove = comes(4.4, 3.5, 250, true)
-    H.expect(first == false and second == true and swing and not shove,
-        "standing their ground, one 4.4 tiles off is 3.5 off a quarter second later (3.6 tiles a second): the bat is already swinging, though it is still 3.5 tiles away")
-    H.expect(H.logged(who .. " swings Baseball Bat at a zombie"), "(a swing like any other)")
-    st(z).y = 12161.5
+    H.expect(start(r + 1.3, true) == false and look(r + 0.4, 250) == true and swinging() and not shoving() and F.arms[rec.id] == nil,
+        "standing their ground: it is already inside reach + 0.5 at this look, so the bat leaves now, though it is not in reach yet")
+    put(r)
     sb.vars.HNSwingHit = true; ticks(1)
-    H.expect(st(z).hits ~= nil and F.last.hit == true, "it has arrived when the blow lands: a hit")
+    H.expect(st(z).hits ~= nil and F.last.hit == true, "and it has arrived when the blow lands: a hit")
     sb.vars.HNSwing2H = false; ticks(1)
-    first, second, swing, shove = comes(4.4, 3.5, 250, true)
+    -- the moment falls between two looks: set for it, and watched every frame
+    local count0 = F.count
+    H.expect(start(r + 1.7, true) == false and look(r + 0.8, 250) == false and not swinging() and F.arms[rec.id] ~= nil and F.count == count0 + 1,
+        "at this look it is 0.3 tiles short of that: no blow yet, but they are set for it (it will be there before the next look)")
+    ticks(1)
+    H.expect(not swinging() and F.arms[rec.id] ~= nil, "a frame later it has not come that far: still set")
+    put(r + 0.5)
+    ticks(1)
+    H.expect(swinging() and F.arms[rec.id] == nil and F.count == count0 + 1, "the frame it crosses reach + 0.5: the bat leaves (one thing in the air: the swing)")
+    put(r - 0.1)
     sb.vars.HNSwingHit = true; ticks(1)
-    H.expect(second == true and st(z).hits == nil and F.last.hit == false and tostring(F.last.why) == "it is out of reach", "if it stopped short after all, the blow meets nothing: at the moment of the blow reach is what it always was")
+    H.expect(st(z).hits ~= nil and F.last.hit == true, "and lands with it at their reach")
     sb.vars.HNSwing2H = false; ticks(1)
-    first, second, swing, shove = comes(4, 3.1, 250, true)
-    H.expect(second == true and shove and not swing, "one that will be right on them when the blow lands (inside the bat's shortest reach): a shove, by the game's own rule, started just as early")
+    -- (Joe: "its because your assuming a certian speed, shouldnt") set, its pace is measured again from the frames
+    start(r + 1.7, true); look(r + 0.8, 250)
+    put(r + 0.75)
+    seconds(0.15)
+    H.expect(F.arms[rec.id] ~= nil and not swinging(), "set, and it has all but stopped (0.05 tiles in 0.15 s): still set, nothing swung")
+    put(r + 0.4)
+    ticks(1)
+    H.expect(not swinging() and F.arms[rec.id] ~= nil, "it is now nearer than the first reckoning asked for (reach + 0.5), but it came slower than that reckoning took it to: the bat waits")
+    put(r + 0.2)
+    ticks(1)
+    H.expect(swinging() and F.arms[rec.id] == nil, "nearer still, by the pace it has really kept: now the bat leaves")
+    sb.vars.HNSwing2H = false; ticks(1)
     F.cancel(rec.id)
-    first, second, swing, shove = comes(4, 3.9, 250, true)
-    H.expect(second == false and not swing and not shove, "a shambler (0.4 tiles a second): nothing to time, they wait for it as before")
-    first, second, swing, shove = comes(4.4, 4.0, 250, true)
-    H.expect(second == false and not swing, "coming fast but too far off for a blow started now to meet it (4 tiles, 1.6 a second): not yet")
-    first, second, swing, shove = comes(4, 1.9, 250, true)
-    H.expect(second == false and not swing, "a jump of 2 tiles between two looks is no pace (8.4 tiles a second): not led")
-    first, second, swing, shove = comes(4.4, 2.0, 700, true)
-    H.expect(second == false and not swing and not shove, "the look before is too old to go by (0.7 s): not led, though by that sum it would be on them")
-    local r = F.reach(rec, F.weapon(rec.id, body))
-    first, second, swing, shove = comes(r + 0.35, r + 0.2, 250, true)
-    H.expect(second == false and not swing and not shove, "one creeping in at 0.6 tiles a second, a fifth of a tile out of reach: no leading for that, they wait until it is in reach")
-    first, second, swing, shove = comes(4.4, 3.5, 250, nil)
-    H.expect(second == false and not swing and not shove, "not standing their ground: they are not watching it come")
-    -- a known fast one, by someone whose shove is the likelier: the shove is timed the same way
+    -- set, and it never comes
+    start(r + 1.7, true); look(r + 0.8, 250)
+    H.expect(F.arms[rec.id] ~= nil, "(set again)")
+    seconds(1)
+    H.expect(F.arms[rec.id] == nil and not swinging() and F.count == count0, "it stopped where it was: after 0.6 s they are no longer set, and nothing was swung at the air")
+    start(r + 1.7, true); look(r + 0.8, 250)
+    stt.stand = nil
+    ticks(1)
+    H.expect(F.arms[rec.id] == nil and not swinging(), "no longer standing their ground (they left): not set any more")
+    start(r + 1.7, true); look(r + 0.8, 250)
+    F.cancel(rec.id)
+    H.expect(F.arms[rec.id] == nil and F.count == count0, "a swing dropped for any reason drops being set with it")
+    -- too soon, too slow, too wild, too old
+    H.expect(start(r + 2.6, true) == false and look(r + 1.7, 250) == false and not swinging() and F.arms[rec.id] == nil, "a third of a second and more before the moment: not yet, the next look will do")
+    H.expect(start(r + 0.6, true) == false and look(r + 0.5, 250) == false and not swinging() and F.arms[rec.id] == nil, "a shambler (0.4 tiles a second): nothing to time, they wait for it as before")
+    H.expect(start(r + 0.35, true) == false and look(r + 0.2, 250) == false and not swinging() and F.arms[rec.id] == nil, "one creeping in at 0.6 tiles a second, a fifth of a tile out of reach: the same")
+    H.expect(start(4.4, true) == false and look(r + 0.4, 250) == false and not swinging() and F.arms[rec.id] == nil, "a jump of nearly 3 tiles between two looks is no pace: not led")
+    H.expect(start(r + 1.3, true) == false and look(r + 0.4, 700) == false and not swinging() and F.arms[rec.id] == nil, "the look before is too old to go by (0.7 s): not led")
+    H.expect(start(r + 1.3, nil) == false and look(r + 0.4, 250) == false and not swinging() and F.arms[rec.id] == nil, "not standing their ground: they are not watching it come")
+    -- one to be shoved down first: a shove takes longer, so it leaves from further off (1.1 + 3.6 x 0.32 = 2.25 tiles)
     local realKnock, realFirst = F.knockChance, F.shoveFirst
     F.knockChance = function() return 45 end
     F.shoveFirst = function() return true end
-    first, second, swing, shove = comes(4.4, 3.5, 250, true)
-    H.expect(second == true and shove and not swing, "one they would shove down first: the shove starts early too")
-    st(z).y = 12161.4
+    H.expect(start(3.0, true) == false and look(2.1, 250) == true and shoving() and not swinging(), "one they would shove down first: the shove leaves with it 2.1 tiles off")
+    put(1.2)
     sb.vars.HNShoveHit = true; ticks(1)
     H.expect(st(z).hits ~= nil, "and lands as it arrives")
     F.cancel(rec.id)
+    H.expect(start(3.5, true) == false and look(2.6, 250) == false and F.arms[rec.id] ~= nil and F.arms[rec.id].shove == true, "(and from a little further they are set for a shove)")
+    put(2.2); ticks(1)
+    H.expect(shoving() and F.arms[rec.id] == nil, "... which leaves on the frame it comes that near")
+    F.cancel(rec.id)
     F.knockChance, F.shoveFirst = realKnock, realFirst
     -- in reach already: nothing changes
-    first, second, swing, shove = comes(1.1, 1.1, 250, true)
-    H.expect(first == true and swing, "(one already in reach: the blow starts at once, as ever)")
+    H.expect(start(1.1, true) == true and swinging(), "(one already in reach: the blow starts at once, as ever)")
+    -- how long a blow takes is learned from blows that land by their own animation
+    seconds(0.2)
+    sb.vars.HNSwingHit = true; ticks(1)
+    local ms = F.last.ms
+    H.expect(F.last.byClock == false and ms > 150 and close(F.leadMs.swing, 140 * 0.7 + ms * 0.3), "a swing that landed " .. tostring(ms) .. " ms after it began: the time to land moves a third of the way there")
+    sb.vars.HNSwing2H = false; ticks(1)
+    local before = F.leadMs.swing
+    start(1.1, true)
+    seconds(0.9)
+    H.expect(F.last.byClock == true and F.leadMs.swing == before, "one that only landed on the fallback clock teaches nothing")
     F.cancel(rec.id)
-    H.expect(F.LEAD_R == 4.5 and F.LEAD_MIN == 1 and F.LEAD_MAX == 8 and not HN.disabled["fight.shoveFirst"] and not HN.disabled["fight.walk"], "nothing failed along the way")
+    H.expect(not HN.disabled["fight.shoveFirst"] and not HN.disabled["fight.walk"] and not HN.disabled["fight.ledSwing"] and not HN.disabled["fight.ledShove"], "nothing failed along the way")
     Fl.update, Fl.knows, F.react, F.bitten = realUpdate, realKnows, realReact, realBitten
     HN.removeAll()
 end

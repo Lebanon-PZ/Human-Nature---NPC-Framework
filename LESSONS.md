@@ -4918,3 +4918,34 @@ If that spot is inside her reach, she swings now.
 **She can miss.** At the moment the blow lands, reach is measured for real. If the zombie stopped short, the blow meets nothing. A prediction is allowed to be wrong; a hit is not allowed to be faked.
 
 **Try it.** Run the Runner test again and watch whether the shove now meets the runner as it arrives.
+
+## 189. Measure the thing you are timing (v0.2.44)
+
+**What went wrong.** Yesterday's fix started the blow early so it would land as a runner arrived. In your test it made things worse: the shove swung at air, and the runner bit her from behind.
+
+**Why.** I used the number 0.6 seconds for "how long a shove takes to land". That number was in the code, but it is only a safety net: "if the animation never says it hit, count it as hit after 0.6 s". The real shove lands much sooner. Your console told me, in frame numbers:
+
+```
+f:6331  Brandi Kohl shoves a zombie
+f:6350  Brandi Kohl's shove meets nothing
+```
+
+Nineteen frames. About a third of a second, not 0.6. So she was leading by twice as much as she should.
+
+**The fix has two parts.**
+
+1. Use the real time, and keep it real. Every blow that lands by its own animation nudges the number:
+
+```lua
+Fight.leadMs[kind] = Fight.leadMs[kind] * 0.7 + ms * 0.3
+```
+
+Seven tenths of what we believed, three tenths of what just happened. One odd blow cannot throw it off, and a change in the game's animations is picked up by itself.
+
+2. Look often enough. She looks four times a second. A runner moves nearly a tile between two looks, so "start at the right look" could be most of a tile wrong. Now, when the right moment is less than a third of a second away, she is "set", and for that short time the distance is read every frame.
+
+**When is every frame allowed?** The rule here is: nothing runs every frame unless it truly must. This must, and it is fenced in: one survivor, one zombie, a third of a second, then it stops by itself.
+
+**The lesson.** A number already sitting in the code is not a measurement. Before timing something, find out how long it really takes. The console's frame numbers were enough.
+
+**Try it.** Run the Runner test and compare the frame numbers of "shoves a zombie" and the line after it.

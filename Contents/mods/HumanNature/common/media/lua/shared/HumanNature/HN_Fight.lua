@@ -286,6 +286,69 @@ end
 -- (v0.2.31) leaving, they ask this of the zombies they know of (see HN_Flee: followed)
 Flee.afterHook = Fight.after
 
+-- (v0.2.43, Joe's Runner test: "the zombie collided with the npc before either attack,
+-- giving the look of a bug or glitch"; v0.2.44, Joe: "doesnt really work that well")
+-- Timing the blow to one that is coming fast.
+-- A blow used to start only once the zombie was already in reach. A shove lands about a
+-- third of a second after it starts and a swing about a seventh (measured in Joe's
+-- console: 19 and 8 frames), and a runner covers a tile in a third of a second, so it
+-- was on them before the shove landed.
+-- v0.2.43 started the blow early, but by the wrong clock (0.6 and 0.7 s, the fallbacks
+-- for when the animation never says "hit"), at one of four looks a second, a runner's
+-- tile apart: in game the shove swung at air, and the runner got round behind them.
+-- Now, standing their ground:
+--  * each look (4 a second) they note how fast the nearest one after them is closing:
+--    its distance now against the look before. Under Fight.LEAD_MIN tiles a second (any
+--    shambler) nothing changes; over Fight.LEAD_MAX is a jump in the list, not a pace.
+--  * the blow should LAND with the zombie at their reach. So it must START with the
+--    zombie that much further off: reach + closing speed x the time this kind of blow
+--    takes to land (Fight.leadMs, kept up to date from every blow that lands by its
+--    animation).
+--  * if that moment has come: now. If it comes before the next look could catch it
+--    (within Fight.LEAD_ARM_MS): they are "set" for it, and for that fraction of a
+--    second the zombie's distance is read every frame, so the blow leaves on time.
+-- At the moment of the blow reach is what it always was: one that stops short is
+-- missed.
+--  * nothing about its pace is assumed: it is measured from where the zombie really
+--    was and is, at the looks and then, once set, from the frames.
+-- Call rate: the pace is one square root per fight look while standing their ground,
+-- and that look reaches Fight.LEAD_R tiles (2.5 otherwise). Being set: 4 game calls, a
+-- square root and a compare a frame, for one survivor and one zombie, for at most Fight.LEAD_ARM_MS plus
+-- a margin: it has to be per frame, a look every quarter second is a runner's tile.
+Fight.LEAD_R = 4.5
+Fight.LEAD_MIN = 1
+Fight.LEAD_MAX = 8
+Fight.LEAD_OLD_MS = 600 -- the look before must be this fresh for the two to make a pace
+Fight.LEAD_ARM_MS = 300 -- the moment to start comes within this: set for it, watched each frame
+Fight.LEAD_HOLD_MS = 600 -- set for no longer than this (it turned away, it stopped)
+Fight.LEAD_RE_MS = 80   -- (Joe: "its because your assuming a certian speed, shouldnt") set, its pace is measured again from the frames once this much time has passed
+Fight.leadMs = { shove = 320, swing = 140 } -- how long each takes to land; learned from real blows
+local arms = {} -- record id -> { body, rec, st, z, d2, reach, shove, untilMs }: set for a blow
+Fight.arms = arms
+
+-- (v0.2.44) A blow landed by its own animation: that is how long this kind takes.
+local function leadLearn(kind, s, byClock)
+    if byClock then return end
+    local ms = s.hitAt - s.t
+    if ms < 50 or ms > 900 then return end
+    Fight.leadMs[kind] = Fight.leadMs[kind] * 0.7 + ms * 0.3
+end
+
+local function disarm(id)
+    if arms[id] ~= nil then
+        arms[id] = nil
+        Fight.count = Fight.count - 1
+    end
+end
+
+-- Is a shove the way to meet this one (not the weapon)? Empty hands; or one to be put
+-- on the floor first by someone whose shove is the likelier to do it.
+local function shoveIt(rec, st, h, z, now)
+    if h == nil then return true end
+    return Fight.shoveFirst ~= nil and HN.tryOnce("fight.shoveFirst", Fight.shoveFirst, rec, st, z, now) == true
+        and Grey.over(rec, st, "fight.floor", Fight.knockChance(rec, st, false) - Fight.critChance(rec, st, h, false), Fight.FLOOR_GREY, now)
+end
+
 -- Four times a second per survivor (see the header): shove a zombie that is after
 -- them and within arm's reach. Returns true when a shove started.
 function Fight.react(body, rec, st, now)
@@ -367,15 +430,26 @@ function Fight.react(body, rec, st, now)
         if nearZ ~= nil then Fight.backOff(body, rec, st, nearZ, nearD, now, h, afterN - 1) end
         return false
     end
-    -- (v0.2.43) none in reach yet, but one is coming fast: will it be in reach when a blow
-    -- started now lands? Then it is the one, and the blow starts now.
-    local led = nil
-    if best == nil and closing > 0 and not st.finishing then
-        local ms = Fight.HIT_MS
-        if h ~= nil then ms = Fight.SWING_HIT_MS end
-        local d = st.clD - closing * ms / 1000
-        if d < 0 then d = 0 end
-        if d * d <= reach2 then best, bestD, led = nearZ, d * d, st.clD - d end
+    -- (v0.2.44) none in reach yet, but one is coming fast: the blow must leave while it is
+    -- still out of reach, to land as it arrives (see the header above Fight.leadMs)
+    if best == nil and closing > 0 and not st.finishing and arms[rec.id] == nil
+            and Fight.free(body, st, rec.id) and body:CanSee(nearZ) == true then
+        local shove = shoveIt(rec, st, h, nearZ, now)
+        local reach, ms = Fight.REACH, Fight.leadMs.shove
+        if not shove then reach, ms = Fight.reach(rec, h), Fight.leadMs.swing end
+        local startD = reach + closing * ms / 1000
+        local waitMs = (st.clD - startD) * 1000 / closing
+        if waitMs <= 0 then
+            local led = st.clD - reach
+            if led < 0 then led = 0 end
+            if shove then return Fight.shove(body, rec, st, nearZ, led) == true end
+            return Fight.swing(body, rec, st, nearZ, led) == true
+        elseif waitMs <= Fight.LEAD_ARM_MS then
+            arms[rec.id] = { body = body, rec = rec, st = st, z = nearZ, startD = startD, reach = reach, shove = shove,
+                d0 = st.clD, t0 = HN.now(), untilMs = HN.now() + Fight.LEAD_HOLD_MS }
+            Fight.count = Fight.count + 1
+            return false
+        end
     end
     if best == nil then
         -- (v0.2.19) the one they knocked down may lie further off than the 2.5 tiles looked
@@ -403,13 +477,11 @@ function Fight.react(body, rec, st, now)
         local minR = h.item:getMinRange()
         -- (v0.2.38) a fast one, in a shove's reach: on the floor first, where it is hit or
         -- stamped on, if a shove is likelier to put it there than this weapon is
-        local floorIt = Fight.shoveFirst ~= nil and bestD <= Fight.START_REACH * Fight.START_REACH
-            and HN.tryOnce("fight.shoveFirst", Fight.shoveFirst, rec, st, best, now) == true
-            and Grey.over(rec, st, "fight.floor", Fight.knockChance(rec, st, false) - Fight.critChance(rec, st, h, false), Fight.FLOOR_GREY, now)
-        if bestD >= minR * minR and not floorIt then return Fight.swing(body, rec, st, best, led) == true end
+        local floorIt = bestD <= Fight.START_REACH * Fight.START_REACH and shoveIt(rec, st, h, best, now)
+        if bestD >= minR * minR and not floorIt then return Fight.swing(body, rec, st, best) == true end
     end
     if bestD > Fight.START_REACH * Fight.START_REACH then return false end
-    return Fight.shove(body, rec, st, best, led) == true
+    return Fight.shove(body, rec, st, best) == true
 end
 
 -- (v0.2.40, grey) Which of two zombies in reach they go for. It was always the nearer by
@@ -429,23 +501,6 @@ function Fight.pick(rec, st, a, a2, b, b2)
     return a, a2
 end
 
--- (v0.2.43, Joe's Runner test: "the zombie collided with the npc before either attack,
--- giving the look of a bug or glitch") Timing the blow to one that is coming fast.
--- A blow used to start only once the zombie was already in reach, and a shove takes
--- 0.6 s to land, a swing 0.7: a runner covers 2 tiles in that time, so it was on them
--- before the blow had left their shoulder. Standing their ground, they now watch how
--- fast the nearest one after them is closing (its distance at this look against the
--- last, a quarter second apart) and start the blow when it WILL be in reach as the blow
--- lands. A shambler closes too slowly for it to matter (under Fight.LEAD_MIN tiles a
--- second): nothing changes for those. A jump of more than Fight.LEAD_MAX is no pace.
--- For that they look a little further than the 2.5 tiles of the ordinary fight look.
--- Call rate: inside the fight look they already take 4 times a second, only while
--- standing their ground: one square root, a subtraction and a division; and the 3 or 4
--- game calls per zombie for those between 2.5 and Fight.LEAD_R tiles off.
-Fight.LEAD_R = 4.5
-Fight.LEAD_MIN = 1
-Fight.LEAD_MAX = 8
-Fight.LEAD_OLD_MS = 600 -- the look before must be this fresh for the two to make a pace
 
 -- (v0.2.24) For the Kite and Wall tests only: this zombie is hit but never knocked down.
 Fight.noKnock = nil
@@ -476,6 +531,7 @@ local function land(id, s, byClock)
     if s.w ~= nil then return landWeapon(id, s, byClock) end
     s.hit = true
     s.hitAt = HN.now()
+    leadLearn("shove", s, byClock) -- (v0.2.44)
     local body, rec, st, z = s.body, s.rec, s.st, s.target
     local name = Store.fullName(rec)
     local last = { id = id, hit = false, byClock = byClock, ms = s.hitAt - s.t }
@@ -526,6 +582,7 @@ end
 
 -- Drop a swing in the air (the body is rebuilt or removed).
 function Fight.cancel(id)
+    disarm(id) -- (v0.2.44)
     local s = swings[id]
     if s ~= nil then finish(id, s) end
 end
@@ -782,6 +839,7 @@ end
 landWeapon = function(id, s, byClock)
     s.hit = true
     s.hitAt = HN.now()
+    leadLearn("swing", s, byClock) -- (v0.2.44)
     local body, rec, st, z, h = s.body, s.rec, s.st, s.target, s.w
     local item = h.item
     local name = Store.fullName(rec)
@@ -1867,6 +1925,36 @@ function Fight.onTick()
     if Fight.count <= 0 then return end
     local now = HN.now()
     biteTick(now)
+    -- (v0.2.44) set for a blow at one coming fast: has the moment come?
+    for id, a in pairs(arms) do
+        local body, z = a.body, a.z
+        if body:getCurrentSquare() == nil or z:isDead() or z:getCurrentSquare() == nil or now > a.untilMs
+                or a.st.swinging or a.st.down ~= nil or not a.st.stand then
+            disarm(id)
+        else
+            local d = math.sqrt(HN.dist2(body:getX(), body:getY(), z:getX(), z:getY()))
+            -- No pace is taken for granted. The one from the two looks only starts them
+            -- off: from then on it is measured from the frames themselves, so one that
+            -- slows is waited for, one that stops is not swung at, and one that speeds
+            -- up is met sooner. The time the blow takes is the learned one, read now.
+            local startD, dt = a.startD, now - a.t0
+            if dt >= Fight.LEAD_RE_MS then
+                local c = (a.d0 - d) * 1000 / dt
+                if c < 0 then c = 0 elseif c > Fight.LEAD_MAX then c = Fight.LEAD_MAX end
+                startD = a.reach + c * (a.shove and Fight.leadMs.shove or Fight.leadMs.swing) / 1000
+            end
+            if d <= startD then
+                disarm(id)
+                local led = d - a.reach
+                if led < 0 then led = 0 end
+                if a.shove then
+                    HN.tryOnce("fight.ledShove", Fight.shove, body, a.rec, a.st, z, led)
+                else
+                    HN.tryOnce("fight.ledSwing", Fight.swing, body, a.rec, a.st, z, led)
+                end
+            end
+        end
+    end
     for id, s in pairs(swings) do
         local body = s.body
         if body:getCurrentSquare() == nil then
