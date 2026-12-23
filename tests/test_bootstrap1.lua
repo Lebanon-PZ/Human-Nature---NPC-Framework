@@ -19035,6 +19035,13 @@ local function section83()
     local zn = createZombie(11837.5, 11830.5, 0)
     H.expect(S.blow(plain, {}, zn, nil, false, 7100) == 0 and S.blow(plain, {}, zn, -1, false, 7100) == 0, "a blow that took nothing teaches nothing, and breaks nothing")
 
+    -- (v0.2.37) a hair over what puts most down is counted, but not worth a line yet
+    local zq = createZombie(11837.5, 11831.5, 0)
+    local quiet = { id = "q1", first = "Quin", last = "Quiet", born = 7 }
+    H.clear()
+    S.blow(quiet, {}, zq, 2.1, false, 7200)
+    H.expect(quiet.zw[3] == 4 and not H.logged("has given one of them"), "1.08 times what puts most down: counted, nothing said (in game that line read '1 times')")
+
     -- felt, leaving
     local sf = {}
     local zs = createZombie(11838.5, 11830.5, 0)
@@ -19214,6 +19221,87 @@ local function section83()
     RT.sizeTest(H.player)
     H.expect(H.logged("Size%-up test NOT RUN: " .. who .. " is busy"), "busy: NOT RUN")
     rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+
+    -- (v0.2.37) the one-press Pace test: how fast a survivor's own body covers ground
+    for i = #zombieList, 1, -1 do if zombieList[i] ~= body then zombieList[i]:removeFromSquare() end end
+    local realGo = HN.Walk.go
+    local went = {}
+    HN.Walk.go = function(b, r, s, x, y, z, vx, vy, why)
+        went[#went + 1] = { x = x, y = y, why = why, pace = HN.Body.paces[b] }
+        r.goalX, r.goalY, r.goalZ = x, y, z
+        return true
+    end
+    local function pressPace()
+        sb.x, sb.y, sb.fwd, sb.state = 11840.5, 11820.5, { 0, 1 }, nil
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        stt.fleeing, stt.stand, stt.down = nil, nil, nil
+        went = {}
+        H.clear()
+        RT.paceTest(H.player)
+    end
+    -- the body covers `speed` tiles a second toward (tx, ty) for `secs` seconds, a quarter second at a time
+    local function go(tx, ty, speed, secs)
+        local legs = #went
+        for _ = 1, secs * 4 do
+            if #went ~= legs then return end -- the next stretch has been ordered: this walk is over
+            local dx, dy = tx - sb.x, ty - sb.y
+            local d = math.sqrt(dx * dx + dy * dy)
+            local step = speed / 4
+            if d <= step then
+                sb.x, sb.y = tx, ty
+                rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil -- arrived: the walk is over
+            else
+                sb.x, sb.y = sb.x + dx / d * step, sb.y + dy / d * step
+            end
+            seconds(0.25)
+            if H.logged("PACE TEST [PFN]") then return end
+        end
+    end
+    pressPace()
+    H.expect(#went == 1 and went[1].pace == 0 and went[1].why == "pace test" and close(went[1].x, 11840.5) and close(went[1].y, 11834.5)
+        and H.logged("Pace test: " .. who .. " walks 14 tiles, runs back and sprints out again"), "Pace test: sent 14 tiles the way they face, at a walk")
+    go(11840.5, 11834.5, 1, 15)
+    H.expect(#went == 2 and went[2].pace == 1 and close(went[2].y, 11820.5) and not H.logged("PACE TEST [PFN]"), "the walk done: back at a run")
+    go(11840.5, 11820.5, 2, 8)
+    H.expect(#went == 3 and went[3].pace == 2 and close(went[3].y, 11834.5), "then out again at a sprint")
+    go(11840.5, 11834.5, 4, 5)
+    H.expect(H.logged("PACE TEST PASS: " .. who .. " walks at 1, runs at 2 and sprints at 4 tiles a second %(timed over 10, 10 and %d+ tiles%)"),
+        "PASS, with the three paces: each timed from 2 tiles in to 2 tiles before the end (the last stretch here starts a little short: this harness ends a walk early)")
+    H.expect(HN.Body.paces[body] == 0 and not HN.disabled["rt.paceBack"] and not HN.disabled["rt.timer"], "and they are put back to a walk")
+    -- a run no faster than a walk: FAIL, with the numbers
+    pressPace()
+    go(11840.5, 11834.5, 1, 15); go(11840.5, 11820.5, 1, 15); go(11840.5, 11834.5, 4, 5)
+    H.expect(H.logged("PACE TEST FAIL: a walk should be slower than a run, and a run than a sprint: " .. who .. " walks at 1, runs at 1 and sprints at 4"), "a run no faster than a walk: FAIL")
+    -- never gets there: NOT RUN
+    pressPace()
+    go(11840.5, 11834.5, 0.2, RT.PACE_LEG_S + 1)
+    H.expect(H.logged("PACE TEST NOT RUN: " .. who .. " did not finish the stretch at a walk in 25 s %(5%.?%d* of 14 tiles%)"), "too slow to finish a stretch: NOT RUN")
+    pressPace()
+    seconds(RT.PACE_LEG_S + 1)
+    H.expect(H.logged("PACE TEST NOT RUN: " .. who .. " did not finish the stretch at a walk in 25 s %(0 of 14 tiles%)"), "never set off at all: NOT RUN too (the test does not wait for ever)")
+    -- zombies turn up: NOT RUN
+    pressPace()
+    go(11840.5, 11834.5, 1, 2)
+    stt.fleeing = true
+    seconds(0.5)
+    H.expect(H.logged("PACE TEST NOT RUN: " .. who .. " was interrupted %(zombies about%)") and HN.Body.paces[body] == 0, "they have to get away from something: NOT RUN")
+    stt.fleeing = nil
+    -- no open ground: NOT RUN
+    for dx = -1, 1 do for dy = -1, 1 do if dx ~= 0 or dy ~= 0 then solids[key(11840 + dx * 5, 11820 + dy * 5, 0)] = true end end end
+    pressPace()
+    H.expect(H.logged("Pace test NOT RUN: no 14 free tiles in a straight line from " .. who) and #went == 0, "walled in on every side: NOT RUN")
+    for dx = -1, 1 do for dy = -1, 1 do solids[key(11840 + dx * 5, 11820 + dy * 5, 0)] = nil end end
+    solids[key(11840, 11825, 0)] = true
+    pressPace()
+    H.expect(#went == 1 and not close(went[1].x, 11840.5), "the way they face is blocked: another way is taken")
+    solids[key(11840, 11825, 0)] = nil
+    seconds(RT.PACE_LEG_S + 2)
+    rec.goalX = 11850
+    H.clear()
+    RT.paceTest(H.player)
+    H.expect(H.logged("Pace test NOT RUN: " .. who .. " is busy"), "busy: NOT RUN")
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    HN.Walk.go = realGo
     Fl.update, Fl.knows, F.react, F.bitten = realUpdate, realKnows, realReact, realBitten
     HN.removeAll()
 end

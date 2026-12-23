@@ -285,11 +285,12 @@ function SizeUp.blow(rec, st, zom, lost, dead, now)
         return k
     end
     if k > 1 then
-        local was = math.floor(e.tf or 1)
         fold(rec, e, 3, k, e.tf)
         e.tf = k
-        if math.floor(k) > was or was == 1 and e.told == nil then
-            e.told = true
+        -- said once it is plainly more than most take, and again at each whole one's worth
+        -- (v0.2.37: in game the first line read "1 times what puts most down")
+        if k >= 1 + SizeUp.NOTABLE and (e.told == nil or math.floor(k) > e.told) then
+            e.told = math.floor(k)
             say(Store.fullName(rec) .. " has given one of them " .. HN.round(k * 10) / 10 ..
                 " times what puts most down, and it is still up" .. (e.kind and (" (dressed as " .. e.kind .. ")") or ""))
         end

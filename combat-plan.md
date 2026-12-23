@@ -504,6 +504,10 @@ Not in this build: the number counting in pressure (Z2, next), and anything they
 
 Found on the way: the Kite, Wall, Gap and Winded tests give their zombies three times the health, and a survivor who hit one learned that zombies are tough, which then weighed on every later test and on play. Those tests, and the Size-up test, now let the survivor learn on a copy and put the real thing back.
 
+**In game, Dec 22 at v0.2.36 (Joe: "test done"):** SIZE-UP TEST PASS. Seen moving: the shambler 0.38, the tough one 0.41 and the runner 3.44 tiles a second (fast levels 0, 0, 3.12). The shambler took 1.0 of an ordinary one in two blows and died; the tough one 1.56 in three and was still up. Counted 1, 1.78 and 1.28. PRESSURE TEST 12 of 12. So the shamble line (0.5) holds, and a made runner is faster than the 3.3 guessed for a person's sprint. Z1 and Z2 are tested. One wording slip seen and fixed in v0.2.37: "has given one of them 1 times what puts most down" (now said from 1.25 times up).
+
+**v0.2.37, Dec 22: the Pace test** (`RT.paceTest`, Fighting page). The run and sprint lines were guesses, and a survivor's own pace is in the animation, not in any number we hold. The nearest survivor walks 14 tiles, runs back and sprints out again; each stretch is timed from 2 tiles in to 2 tiles before its end, by the ground covered toward the end. PASS when walk < run < sprint. **Its three numbers go into `SizeUp.PACES`, and Z3 is built on them:** if a survivor's sprint is under 3.44, a runner cannot be outrun at all.
+
 **What Joe's Size-up test settles.** The paces it prints for the shambler and the runner set the four lines (0.5, 1.1, 2.2, 3.3 tiles a second). If an ordinary shambler measures well over 0.5, every zombie counts for a little too much until the first line is raised. Z3 (a fast one) waits for that test.
 
 ## Stages

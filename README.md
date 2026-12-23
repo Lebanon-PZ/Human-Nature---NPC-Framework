@@ -1,4 +1,4 @@
-# Human Nature (v0.2.36)
+# Human Nature (v0.2.37)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -49,7 +49,11 @@ Sizing zombies up (v0.2.35, the first part of "stronger zombies"; nothing in pla
 
 Dangerous zombies weigh more (v0.2.36): in a fight, each zombie now counts for what that survivor makes of it. One they have seen run counts half as much again, and so does one that has taken twice what puts most down; one that is both counts two and a quarter. So the same crowd pushes them to back off, or breaks them, sooner when dangerous ones are in it. A zombie the game itself calls a sprinter counts as any other until they have seen it run. The Pressure test has a twelfth sum for this. Tests that make unnatural zombies (several times the health, a made runner) no longer leave their survivor believing zombies are like that. Cost: none added; the weighing was already there.
 
-Loaded line: `[HumanNature] loaded v0.2.36`.
+In game, Dec 22 at v0.2.36: SIZE-UP TEST PASS (a shambler seen at 0.38 tiles a second, a runner at 3.44; the tough one took 1.56 times what puts most down in three blows and was still up; the survivor counted them 1, 1.78 and 1.28) and PRESSURE TEST 12 of 12.
+
+Pace test (v0.2.37): a new button on the Fighting page. The nearest survivor walks 14 tiles over open ground, runs back and sprints out again, and the answer says how many tiles a second each was. No zombies are made. It is there to set the lines a zombie's pace is held against: a runner does 3.44 tiles a second, and whether a survivor can outrun that decides what they should do about one.
+
+Loaded line: `[HumanNature] loaded v0.2.37`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

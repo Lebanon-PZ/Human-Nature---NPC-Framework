@@ -4711,3 +4711,27 @@ rec.zk, rec.zw, rec.zkHot = keep.zk, keep.zw, keep.hot          -- the real one 
 **Why a copy?** `rec.zw = keep.zw` would not copy anything. Both names would point at the same table, and scribbling on one scribbles on the other.
 
 **Try it.** Press "Pressure test" and read sum 11 in the console: three ordinary zombies against the same three with a runner and a tough one.
+
+## 182. Measure it, don't guess it (v0.2.37)
+
+**What we built.** A "Pace test": a survivor walks, runs and sprints a stretch, and the console says how many tiles a second each was.
+
+**Why.** The mod had guessed that a person runs at 2.2 tiles a second and sprints at 3.3. Your Size-up test then showed a runner zombie doing 3.44. Whether a survivor can outrun that depends on a number nobody had ever measured. The speed is inside the game's animation, so no file holds it. The only way to know is to watch.
+
+**The idea: speed is distance over time, between two looks.**
+
+```lua
+if c.t0 == nil and moved >= RT.PACE_SKIP then
+    c.t0, c.m0 = now, moved                                  -- first look: where and when
+elseif c.t0 ~= nil and moved >= total - RT.PACE_SKIP and now > c.t0 then
+    c.v[c.leg] = (moved - c.m0) * 1000 / (now - c.t0)        -- tiles, over seconds
+end
+```
+
+We skip the first 2 tiles and the last 2, because setting off and stopping are slower than the pace itself.
+
+**Why it is exact even though we only look 4 times a second.** We do not count looks. We read where they really are and what time it really is at two moments, and divide. Looking more often would not make it more accurate.
+
+**What went wrong.** The first version checked "has it taken too long?" only after they had set off. A survivor who never moved would have left the test running for ever, and every other test would have said "a test is already running". The check now runs whether or not they have moved. Always ask: what if the thing I am waiting for never starts?
+
+**Try it.** Put a survivor on open ground, press "Pace test", and compare their sprint with the runner's 3.44.

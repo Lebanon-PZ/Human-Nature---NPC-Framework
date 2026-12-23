@@ -1507,7 +1507,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil
 end
 
 local function hideEnd(h, text)
@@ -5168,6 +5168,150 @@ function RT.sizeTest(player)
     HN.log("SIZE-UP TEST: made a shambler, a runner and a tough one (x" .. RT.SIZE_TOUGH .. " health) " .. RT.SIZE_DIST ..
         " tiles from " .. name .. " and set them after them; nothing is held")
     RT.after(0.25, sizeStep)
+end
+
+-- Pace test (v0.2.37, for combat-plan.md piece 12; one press; it makes no zombies). How
+-- fast does a survivor's body really cover ground? The survivor nearest you walks
+-- RT.PACE_DIST tiles over open ground, runs back, and sprints out again. Each stretch is
+-- timed between two of the test's own looks, from RT.PACE_SKIP tiles after they set off
+-- to RT.PACE_SKIP tiles before the end, so setting off and stopping are left out.
+--  * PASS: all three were measured, and a walk is slower than a run is slower than a
+--    sprint. The answer has the three paces in tiles a second: they set the lines
+--    HN_SizeUp holds a zombie's pace against.
+--  * FAIL: measured, but not in that order.
+--  * NOT RUN: no survivor, busy, no open ground, interrupted, or a stretch not finished.
+-- Call rate: on command only; one look every 1/4 s, three stretches of at most
+-- RT.PACE_LEG_S s.
+RT.PACE_DIST = 14
+RT.PACE_SKIP = 2
+RT.PACE_LEG_S = 25
+RT.PACE_WORDS = { "walk", "run", "sprint" }
+
+local function paceEnd(c, text)
+    more.pace = nil
+    HN.tryOnce("rt.paceBack", function()
+        local body = RT.bodies[c.id]
+        if body ~= nil and body:getCurrentSquare() ~= nil then Body.setPace(body, 0) end
+    end)
+    RT.say(c.player, text)
+end
+
+-- The next stretch: out on the first and third, back on the second.
+local function paceLeg(c, body, rec, st, now)
+    c.leg = c.leg + 1
+    c.sx, c.sy = body:getX(), body:getY()
+    if c.leg == 2 then c.tx, c.ty = c.x0, c.y0 else c.tx, c.ty = c.x1, c.y1 end
+    c.legAt, c.t0, c.m0, c.doneAt = now, nil, nil, nil
+    Body.setQuiet(body, false)
+    Body.setPace(body, c.leg - 1)
+    Walk.go(body, rec, st, c.tx, c.ty, c.z, nil, nil, "pace test")
+end
+
+local function paceNum(v) return tostring(HN.round(v * 100) / 100) end
+
+local function paceStep()
+    local c = more.pace
+    if c == nil then return end
+    local body, rec = RT.bodies[c.id], Store.get(c.id)
+    if body == nil or rec == nil then
+        paceEnd(c, "PACE TEST NOT RUN: " .. c.name .. " went away")
+        return
+    end
+    local st = RT.walkState(c.id)
+    local now = HN.now()
+    if st.fleeing or st.down ~= nil or st.stand then
+        paceEnd(c, "PACE TEST NOT RUN: " .. c.name .. " was interrupted (" ..
+            (st.down ~= nil and "they fell" or "zombies about") .. "). Try again somewhere quiet")
+        return
+    end
+    -- how far along the stretch they are: only ground covered toward its end counts
+    local total = math.sqrt(HN.dist2(c.tx, c.ty, c.sx, c.sy))
+    local moved = 0
+    if total > 0 then moved = ((body:getX() - c.sx) * (c.tx - c.sx) + (body:getY() - c.sy) * (c.ty - c.sy)) / total end
+    if c.v[c.leg] == nil then
+        if c.t0 == nil and moved >= RT.PACE_SKIP then
+            c.t0, c.m0 = now, moved
+        elseif c.t0 ~= nil and moved >= total - RT.PACE_SKIP and now > c.t0 then
+            c.v[c.leg], c.over[c.leg], c.doneAt = (moved - c.m0) * 1000 / (now - c.t0), moved - c.m0, now
+        end
+        if c.v[c.leg] == nil and now - c.legAt > RT.PACE_LEG_S * 1000 then
+            paceEnd(c, "PACE TEST NOT RUN: " .. c.name .. " did not finish the stretch at a " .. RT.PACE_WORDS[c.leg] .. " in " ..
+                RT.PACE_LEG_S .. " s (" .. paceNum(moved) .. " of " .. paceNum(total) .. " tiles). Try on open ground")
+            return
+        end
+    end
+    if c.v[c.leg] ~= nil then
+        if c.leg >= 3 then
+            local w, r, s = c.v[1], c.v[2], c.v[3]
+            local detail = c.name .. " walks at " .. paceNum(w) .. ", runs at " .. paceNum(r) .. " and sprints at " .. paceNum(s) ..
+                " tiles a second (timed over " .. paceNum(c.over[1]) .. ", " .. paceNum(c.over[2]) .. " and " .. paceNum(c.over[3]) .. " tiles)"
+            if w < r and r < s then
+                paceEnd(c, "PACE TEST PASS: " .. detail)
+            else
+                paceEnd(c, "PACE TEST FAIL: a walk should be slower than a run, and a run than a sprint: " .. detail)
+            end
+            return
+        end
+        -- the next stretch once this walk is over (or 3 s on, if the walk never says so)
+        if rec.goalX == nil or now - c.doneAt > 3000 then paceLeg(c, body, rec, st, now) end
+    end
+    RT.after(0.25, paceStep)
+end
+
+function RT.paceTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Pace test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Pace test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if rec.goalX ~= nil or st.goal ~= nil or st.asleep or st.treat ~= nil or st.fleeing or st.down ~= nil or st.swinging or st.stand or Goals.busy(st) then
+        RT.say(player, "Pace test NOT RUN: " .. name .. " is busy. Wait until they stand still")
+        return
+    end
+    local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+    local fx = body:getDotWithForwardDirection(bx + 1, by)
+    local fy = body:getDotWithForwardDirection(bx, by + 1)
+    local len = math.sqrt(fx * fx + fy * fy)
+    if len < 0.01 then fx, fy, len = 0, 1, 1 end
+    fx, fy = fx / len, fy / len
+    -- a straight row of free squares: the way they face first, then round
+    local cell, ux, uy = getCell(), nil, nil
+    for turn = 0, 7 do
+        local a = turn * math.pi / 4
+        local dx, dy = fx * math.cos(a) - fy * math.sin(a), fx * math.sin(a) + fy * math.cos(a)
+        local open = true
+        for i = 1, RT.PACE_DIST do
+            local sq = cell:getGridSquare(math.floor(bx + dx * i), math.floor(by + dy * i), bz)
+            if sq == nil or not sq:isFree(false) then
+                open = false
+                break
+            end
+        end
+        if open then
+            ux, uy = dx, dy
+            break
+        end
+    end
+    if ux == nil then
+        RT.say(player, "Pace test NOT RUN: no " .. RT.PACE_DIST .. " free tiles in a straight line from " .. name .. ". Try on open ground")
+        return
+    end
+    local c = { id = id, name = name, player = player, z = bz, leg = 0, v = {}, over = {},
+        x0 = bx, y0 = by, x1 = bx + ux * RT.PACE_DIST, y1 = by + uy * RT.PACE_DIST }
+    more.pace = c
+    paceLeg(c, body, rec, st, HN.now())
+    RT.say(player, "Pace test: " .. name .. " walks " .. RT.PACE_DIST .. " tiles, runs back and sprints out again; the answer comes in under a minute")
+    RT.after(0.25, paceStep)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.
