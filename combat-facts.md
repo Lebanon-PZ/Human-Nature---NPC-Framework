@@ -268,6 +268,7 @@ Built in v0.1.133 for survivors (`Health.weaponWound`); confirmed again here.
 - **Lua can stop the game's part from inside `OnWeaponHitCharacter`:** `target:setAvoidDamage(true)` makes that same hit return 0 a few instructions later (no health loss, stagger, reaction, target, knock-down or crawler roll) and clears itself. `target:setNoDamage(true)` turns it into a push only.
 - If not stopped, on a body that takes no damage the game still: plays its hit reaction, makes the player the body's target, knocks it down on the player's critical hit, and **rolls 1 in 30 for the body to become a crawler** (1 in 15 on a stomp, 1 in 7 on a leg). That roll has no check for bodies that take no damage.
 - A shove is the same event with bare hands. A stomp is a real hit.
+- **Before the event (v0.2.52):** the player's swing calls `CombatManager.getHitDamage`, which calls `processHit`: it resolves a zombie hit reaction and does `target.setHitReaction(value)`, or `setStaggerBack(true)` and an empty reaction when it resolves none. This is before `Hit`, so before `OnWeaponHitCharacter`, and `avoidDamage` does not undo it. Clear both inside the event (`setHitReaction("")`, `setStaggerBack(false)`).
 - Still done even when stopped: the hit sound, the vanilla wound texture and clothing holes for slashing weapons, the knife jaw-stab flags.
 
 ### F4. Other attackers the game already has

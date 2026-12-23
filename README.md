@@ -1,4 +1,4 @@
-# Human Nature (v0.2.51)
+# Human Nature (v0.2.52)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -111,7 +111,9 @@ You flinch when a survivor hits you (v0.2.50): the blow landed before, but your 
 
 Your hit on a survivor is handled by the mod alone (v0.2.51): the game no longer treats the body as a zombie when you hit it (no zombie stagger, no turning on you as a zombie, no chance of becoming a crawler). They flinch, and your critical hit knocks them down. Test: "Struck test" on the new People page of the test window.
 
-Loaded line: `[HumanNature] loaded v0.2.51`.
+v0.2.52: a survivor you hit with a weapon no longer plays a zombie's hit reaction; the game was leaving one on them just before the part of the hit the mod stops.
+
+Loaded line: `[HumanNature] loaded v0.2.52`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

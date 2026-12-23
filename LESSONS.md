@@ -5131,3 +5131,28 @@ The very next thing the game does after the event is look at that flag. If it is
 **What went wrong.** The first version of the test checked "is the body after you?" half a second later, and missed it, because our own upkeep had already cleared it. Now it asks straight after the blows as well.
 
 **Try it.** Press "Struck test" on the People page with a survivor nearby. Then hit one yourself a few times and watch that they flinch but never lurch like a zombie.
+
+## 196. A test can only catch what it copies (v0.2.52)
+
+**What we built.** A survivor you hit with a weapon no longer plays a zombie's hit reaction.
+
+**What happened.** The Struck test said PASS, and then you hit a survivor yourself and saw zombie animations. Both were true. The test called the game's hit directly. Your real swing does one more thing first: while it works out the damage, it decides how a zombie should react ("HeadLeft", "Uppercut") and puts that on the body. Our stop came after that, so the reaction stayed.
+
+**The fix: clean up inside the same moment.**
+
+```lua
+HN.tryOnce("rt.clearHit", function()
+    local r = target:getHitReaction()
+    if r ~= nil and r ~= "" then took = tostring(r) elseif target:isStaggerBack() then took = "a stagger" end
+    target:setHitReaction("")
+    target:setStaggerBack(false)
+end)
+```
+
+We read what was there before wiping it, and print it. That line in the console is evidence: it tells us the game really had put something on them, and what.
+
+**Making the test honest.** The test now does what the real swing does before each blow (it puts "HeadLeft" and a stagger on the body), then checks they are gone after. A test is a copy of the real thing; when the real thing turns out to have a step the copy lacks, add the step.
+
+**One exception, on purpose.** A shove keeps the game's stagger, because we already have a human stagger animation that plays there.
+
+**Try it.** Hit a survivor a few times, then search console.txt for "zombie reaction was taken off". The word after the colon is what the game wanted them to do.

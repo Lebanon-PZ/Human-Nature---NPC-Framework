@@ -289,7 +289,7 @@ local function makeZombie(x, y, z)
         -- (v0.1.137) the game's own knock-down, stagger and hit reaction, as far as HN_Bump asks
         setKnockedDown = function(_, v) s.knocked = v end, isKnockedDown = function() return s.knocked == true end,
         setUsePhysicHitReaction = function(_, v) s.ragdoll = v end,
-        setHitReaction = function(_, v) s.hitReaction = v end,
+        setHitReaction = function(_, v) s.hitReaction = v end, getHitReaction = function() return s.hitReaction or "" end,
         hasHitReaction = function() return s.hitReaction ~= nil and s.hitReaction ~= "" end,
         setStaggerBack = function(_, v) s.stagger = v end, isStaggerBack = function() return s.stagger == true end,
         setPlayerAttackPosition = function(_, v) s.attackPos = v end, getPlayerAttackPosition = function() return s.attackPos end,
@@ -21131,6 +21131,17 @@ local function section91()
     H.expect(H.logged(who .. " is hit in the right foot by you with Baseball Bat: a bruise") and Hl.partHealth(rec, 17) < 100 and stt.shoulder ~= nil
         and (sb.vars.HNHit == true or sb.vars.HNHitBehind == true) and stt.down == nil,
         "the record is hurt and they flinch: ours")
+    -- (v0.2.52) the zombie's reaction your swing left on the body is taken off; a shove keeps its stagger
+    sb.hitReaction, sb.stagger = "HeadLeft", true
+    body:Hit(bat, you, 1, false, 1)
+    H.expect(sb.hitReaction == "" and sb.stagger == false, "a weapon's blow: the zombie reaction and stagger the game put on the body are taken off")
+    sb.hitReaction, sb.stagger = "", true
+    playerShove = true
+    body:Hit(bat, you, 0, false, 1)
+    playerShove = nil
+    H.expect(sb.stagger == true and sb.avoid == false, "a shove: the game's stagger is kept (our human stagger plays in it)")
+    sb.stagger = false
+    stt.shoulder = HN.now() + 1200
     -- a second blow inside the flinch: hurt again, no second flinch
     local was, sh = Hl.partHealth(rec, 17), stt.shoulder
     sb.vars.HNHit, sb.vars.HNHitBehind = nil, nil
@@ -21189,6 +21200,13 @@ local function section91()
     RT.struckTest(nil); seconds(1)
     HN.tryOnce = realTry
     H.expect(H.logged("STRUCK TEST FAIL: .*the body became a crawler; the body is after you as a zombie"), "the game's part was not stopped: FAIL, a crawler and after you")
+    -- (v0.2.52) the zombie reaction is left on them: FAIL
+    r, b, nm = fresh()
+    realTry = HN.tryOnce
+    HN.tryOnce = function(id, fn, ...) if id == "rt.clearHit" then return nil end return realTry(id, fn, ...) end
+    RT.struckTest(nil); seconds(1)
+    HN.tryOnce = realTry
+    H.expect(H.logged("STRUCK TEST FAIL: the game's zombie reaction was left on them %(HeadLeft%)"), "the zombie's reaction was left on the body: FAIL")
     -- no flinch, no fall: FAIL, and it says both
     r, b, nm = fresh()
     local realHit, realFall = HN.Bump.hit, HN.Bump.fall

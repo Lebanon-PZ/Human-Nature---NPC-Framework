@@ -721,6 +721,26 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
     -- clears itself): so the flag is set here, on every hit on one of ours.
     HN.tryOnce("rt.avoidHit", function() target:setAvoidDamage(true) end)
     RT.hitsStopped = (RT.hitsStopped or 0) + 1
+    -- (v0.2.52, Joe: "when they get hit, they dont use human animations, they use zombie
+    -- ones") Your swing also leaves a zombie's reaction on the body BEFORE this event:
+    -- the game works out where the blow landed while it sums the damage
+    -- (CombatManager.getHitDamage -> processHit -> setHitReaction("HeadLeft", ...), or a
+    -- stagger when it finds no reaction), and that sends the body into the zombie's own
+    -- hit states. Stopping the hit does not take it off. So a weapon's blow has it taken
+    -- off here, and the reaction further down is ours alone. A shove keeps the game's
+    -- stagger: our human stagger rule plays in that state (until shoves get their own
+    -- stage, H6).
+    local shoved = false
+    pcall(function() shoved = instanceof(wielder, "IsoPlayer") and wielder:isDoShove() == true end)
+    local took = nil -- what the game had put on them, for the console
+    if not shoved then
+        HN.tryOnce("rt.clearHit", function()
+            local r = target:getHitReaction()
+            if r ~= nil and r ~= "" then took = tostring(r) elseif target:isStaggerBack() then took = "a stagger" end
+            target:setHitReaction("")
+            target:setStaggerBack(false)
+        end)
+    end
     if RT.struckDry then return end -- (the Struck test's extra blows: only the stop above)
     local who = "someone"
     if wielder ~= nil and instanceof(wielder, "IsoPlayer") then who = "you" end
@@ -758,6 +778,7 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
     else
         HN.log(Store.fullName(rec) .. " is hit in the " .. part .. " by " .. who .. " with " .. name .. ": " .. Health.WOUND_WORDS[w])
     end
+    if took ~= nil then HN.log("(the game's own zombie reaction was taken off them: " .. took .. ")") end
     if Store.get(id) ~= nil and wielder ~= nil then
         -- (v0.2.51) their reaction, by the rule for a player who is hit: a flinch, and
         -- on the wielder's critical hit a knock-down (back if it came from the front,
@@ -6101,6 +6122,7 @@ local function struckCheck()
     local function no(t) bad[#bad + 1] = t end
     if c.err ~= nil then no("the game's hit threw (" .. c.err .. ")") end
     if c.stopped ~= c.blows then no("the game's part was stopped on " .. c.stopped .. " of " .. c.blows .. " blows") end
+    if c.left ~= nil then no("the game's zombie reaction was left on them (" .. c.left .. ")") end
     if not c.hurt and not c.clothes then no("the first blow left no mark on them") end
     if not c.flinched then no("they did not flinch at the first blow") end
     if not c.fell then no("the critical blow did not knock them down") end
@@ -6161,7 +6183,13 @@ function RT.struckTest(player)
         c.blows = c.blows + 1
         local ok2, err2 = pcall(function()
             player:setCriticalHit(crit == true)
+            -- (v0.2.52) as your real swing does just before its hit: a zombie's reaction
+            body:setHitReaction("HeadLeft")
+            body:setStaggerBack(true)
             body:Hit(item, player, 1, false, 1)
+            local r = body:getHitReaction()
+            if c.left == nil and r ~= nil and r ~= "" and RT.walkState(id) ~= nil and RT.walkState(id).down == nil then c.left = tostring(r) end
+            if c.left == nil and body:isStaggerBack() then c.left = "a stagger" end
         end)
         pcall(function() player:setCriticalHit(false) end)
         if not ok2 and c.err == nil then c.err = tostring(err2) end
