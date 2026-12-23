@@ -739,6 +739,49 @@ Leaving (`HN_Flee`):
 
 **Found on the way, settled in v0.2.41:** in the flight code one name had two meanings (how recently a zombie was checked, written as 2 s, and how fresh the shared scan must be, half a second) and the second overwrote the first. Looked at as a possible saving and it is not one: the half second is what every flight rule since was built and tested on. "In sight" is seen within 1.5 s (the followed watch) and "lost them" is unseen for 3 s; at 2 s a zombie in plain view would count as out of sight two looks in three. So each meaning got its own name (`Flee.FRESH_MS`, `Flee.SCAN_FRESH_MS`), both at 500, and nothing changes in play. The cost was already capped at 4 line checks a look per survivor and 40 a pass.
 
+### 14. Filling the gaps after people against people (Joe, Dec 23: "Fill gaps first", "plan whatever isnnt planned")
+
+Stage 9 works and is tested, but it is the plain version of each thing. This piece plans what was left out, so nothing is waiting without a plan. Nothing here is built. Each stage gets its own one-press test, and each waits for the test of anything it leans on.
+
+**In very simple words.** Today: you hit someone, they and anyone watching remember; the one you hit runs in a straight line or comes at you and swings. After this piece: people watching do something about it, someone getting away uses doors and corners like they do from zombies, a fight has some give and take, a grudge can be mended by what you do, and a hit looks different depending on where it lands.
+
+| # | Stage | You will see | One-press test | Leans on |
+| --- | --- | --- | --- | --- |
+| G1 | **The fight has give and take** | One who turned on you looks four times a second instead of once (only while turned on you), steps back when you crowd them or after a blow, as they do against a zombie, and breaks off on their own when badly hurt or bleeding, without having to be hit again | "Duel test", longer: PASS when they landed a blow, gave ground at least once, and broke off when the test makes them badly hurt | H5 (tested) |
+| G2 | **Getting away properly** | One getting away from you heads for a corner or a door and shuts it behind them, as they do from zombies, instead of a straight line; hunger, thirst and sleep wait until they are clear | "Get-away test": PASS when they end out of your sight or behind a shut door, not merely 14 tiles off | H4 (tested) |
+| G3 | **Witnesses do something** | Someone who sees you strike a person acts on it, by their nature and by how bad it was (your call 1 below) | "Witness test": two stand-in natures beside the nearest survivor; PASS when each does what their nature says | H3, H4, H8 (tested) |
+| G4 | **A grudge can be mended** | What you do for someone takes some of it off: killing a zombie that is after them, treating their wound (your call 2) | "Amends test": PASS when the grudge is lower after the deed, and not below nothing | H3 (tested) |
+| G5 | **Hits look like what they were** | A different flinch for head, body, arm and leg; a reaction when hit on the ground; needs clips of our own (your call 3) | "Flinch test": each clip in turn on the nearest survivor; you judge by eye, the test only says which played | The clips existing |
+| G6 | **More than one player** | Getting away, fighting, keeping clear and the hostile start all pick the right player, not always the first | Harness only (it cannot be pressed alone in single player); tried for real when multiplayer is | H4 to H8 (tested) |
+| G7 | **Two checks of the game** | Nothing new in play. (a) A survivor's blow kills you. (b) Zombies drag you down while a survivor stands beside you | Done by hand in a throwaway save; the console says what the game did | none |
+
+**How each would be built (the plan, not a promise of the details).**
+- **G1.** The fight's look moves from the once-a-second flee job to a job of its own that runs only while someone is turned on a player (four times a second, the rate their zombie fight already uses), so a quiet world pays nothing. Giving ground reuses the fighting walk (`Fight.roomWanted`, `Fight.backOff`) with the player in the zombie's place. Breaking off: the weighing is asked again whenever their health or bleeding crosses a blurred line, not only when struck.
+- **G2.** The zombie flight already scores ways out, doors and shelter (`HN_Flee`). The same scoring is asked with "where the player is" as the thing to get away from. While `st.away` is set, the goal picker holds everything but danger from zombies.
+- **G3.** Each witness runs the same weighing the one struck runs, with two changes: it is not them who was hurt (less anger, by the witness share), and kindness counts. Three outcomes, weighed, not fixed: keep clear of you from now on (the usual one), get away now (timid, or it was a killing), or step in: face you, the same warning the hostile one gives, and fight if you strike again. Stepping in needs a weapon and comes out only for the steady and kind.
+- **G4.** A deed is worth a fixed amount of harm taken off (`Grudge.mend`), never below nothing and never touching the part that "never goes". Deeds they could see only (knowledge from sight).
+- **G5.** Clips wanted: flinch to the head, to the body, to an arm, to a leg (each front and behind if time allows), and two for the ground (lying on the back, lying on the front). Rules like the ones from v0.2.53, on one more variable (`HNHitPart`). The part is already known at the moment of the blow. Made in Blender (the pz3D skill; Blender is connected here).
+- **G6.** One helper, "which player is this about", used everywhere `HN_Defend` now takes the first player: the one named in the grudge if they are in sight, else the nearest one seen.
+- **G7 (a).** Read from the game (Dec 23): a player killed by wounds dies the game's ordinary death; the attacker is only used for a multiplayer kill log when it is a player. Nothing special is expected. **(b).** Read from the game: when zombies drag a player down, the game picks any standing zombie on the squares around as "the one eating" and plays the death on it. A survivor's body beside you could be picked. It would be a wrong picture, not a crash, as far as the code shows. Both are "read, not seen".
+
+**Survivor against survivor (your call 4, Dec 22: later, with Interaction). Outline only, so it is not unplanned.**
+- S1: they notice each other (today they only notice players and zombies). The cost matters most here: sight between every pair grows with the square of the number, so it rides on the zombie scan's budget and only looks at people within a few tiles.
+- S2: grudges between them. The memory already takes any name, so a survivor's id works as the "who".
+- S3: the weighing and the fight take a person who is a body: the blow becomes our own wound rules on their record (the rules your hit on them already uses) and our own reactions.
+- S4: sides. Who helps whom needs groups, which is Interaction.
+
+**Already planned elsewhere, listed so nothing is missed.** Guns: stage 10. About twenty fixed cut-offs still to blur: piece 13. Timing a blow at a runner, and breathing: shelved, yours to reopen. A faster "reflex" brain on screen: discussed Dec 22, your call, no plan until you ask.
+
+**Built but never run in game (no build needed, a list for your next session).** "Kind test" (v0.2.46, Fighting page): knowing a dangerous kind of zombie by its clothes. "Kite test" (fixed v0.2.47): it failed once through the test's own clock. A tough zombie being given up on (v0.2.42): the Tough test passed twice by killing it, the giving-up side has not been seen.
+
+**Suggested order.** G1, G2, G3, then G7 by hand whenever you like, G4, G5 when the clips exist, G6 with multiplayer. Then stage 10, guns.
+
+**Joe's calls for this piece (open, Dec 23).**
+1. What does someone do who sees you strike a person? Planned answer: by their nature, as above (most keep clear, the timid leave, a steady kind armed one steps in with a warning).
+2. Can a grudge be mended before Interaction is built? Planned answer: by deeds only, for now.
+3. Custom clips: now, after guns, or not at all?
+4. The order above, or another.
+
 ## Stages
 
 One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).
