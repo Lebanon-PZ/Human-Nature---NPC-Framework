@@ -5986,3 +5986,31 @@ end
 - Lua refused a file with more than 200 `local` names at the top (lesson 220), so the new code went in files of its own.
 
 **Try it.** Open a Git Bash window in the mod's folder and run `tools/autotest.sh "god:on invisible:on do:spawn wait:8 combat quit"`. The game opens, runs the Combat self-test on a fresh survivor, and closes. The answer is printed in the window.
+
+## 222. Who set it last wins (v0.2.78)
+
+**What we built.** The fix that lets the self-running tests start with nobody at the keyboard.
+
+**What went wrong.** In debug mode the game stops at every error and waits for someone to press Resume. There is a switch for that (the "Break On Error" box). We turned it off as our files loaded. The game still stopped. You had to untick the box by hand.
+
+**How we found it.** Three clues, in order:
+1. Your screenshot named the exact error the debugger stood on: one drawn on the main menu's first frame.
+2. A little timer that wrote down the log's length every five seconds showed the log growing for ten seconds and then standing still, right after that error. So it was the debugger, not slow loading.
+3. A search of the game's code for everything that touches the switch found two places, not one: the box, and the game's own start-up, which turns the switch **on** just after its boot event.
+
+So the order was: we turn it off, then the game turns it on. The last one to set a value wins.
+
+**The fix.** Turn it off later than the game turns it on, at the first moment after: as the main menu opens.
+
+```lua
+HN.tryOnce("auto.quiet", Order.quiet)
+Events.OnMainMenuEnter.Add(function() HN.tryOnce("auto.quiet", Order.quiet) end)
+```
+
+`Events.OnMainMenuEnter.Add(f)` hands the game a function to call every time the main menu opens. The first line still runs once as the file loads, which is what counts after a "reload" (the game's start-up does not run a second time).
+
+**Why a shared file.** Several mods can listen to the same event; the game calls them in the order they signed up. Shared files load before the game's own client files, so signing up from a shared file puts us ahead of the code that throws the error.
+
+**The general lesson.** When you set something and it does not stay set, look for who else sets it, and when. Search for every writer, not only the one you know.
+
+**Try it.** Run `tools/autotest.sh "god:on do:spawn wait:8 combat quit"` and keep your hands off. The game should be in the world in about a minute and closed again in about two.

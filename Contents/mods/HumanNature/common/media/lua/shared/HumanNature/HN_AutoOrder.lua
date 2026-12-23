@@ -4,24 +4,34 @@
 -- of one thing that cannot wait. In debug mode the game stops in its Lua debugger at
 -- every error, from any mod, until someone presses Resume ("break on error"). With
 -- nobody at the keyboard that is the end of the run. So while an order waits
--- unfinished, the switch behind the debug bar's "Break On Error" box is turned off
--- here, the moment our first file loads: shared files load before every mod's client
--- files and before the game's boot events, where most such errors are thrown. Errors
--- are still logged, and HN_Auto counts them per step; it switches the box back on when
--- the order is done.
+-- unfinished, the switch behind the debug bar's "Break On Error" box is turned off.
 --
--- What it cannot reach: an error thrown before any mod's file has loaded (a loose Lua
--- file in the game's own folder). Nothing in a mod runs that early.
+-- When, and why there. The switch starts off: while the game reads its Lua and runs
+-- its boot event, no error stops anything. The game itself turns it ON at the end of
+-- its start-up (GameWindow.enter: right after the OnGameBoot event). The first thing
+-- after that is the main menu, and the first error of the main menu is drawn on its
+-- first frame. So we turn it off as the main menu opens (OnMainMenuEnter, fired by
+-- MainScreenState.enter before that first frame), and from a shared file: shared files
+-- of mods load before the game's own client files, so our turn in that event comes
+-- before theirs. (v0.2.77 as first built turned it off as our files loaded; the game
+-- turned it straight back on, and the run stood in the debugger until Joe pressed
+-- Resume. Seen in game 2026-12-24.)
+-- It is also turned off as our files load, which is what counts after a "reload" (the
+-- game's start-up does not run again then). Errors are still logged, and HN_Auto counts
+-- them per step; it switches the box back on when the order is done.
 --
 -- With no order file, or a finished order, the box is never touched: a player never
 -- has an order file, and a tester who opens the game by hand gets it as it always was.
 --
 -- Call rate: once each time the mod's files are loaded (game start, and after a
--- reload): two small file reads at most. Nothing while playing.
+-- reload) and once each time the main menu opens: two small file reads at most.
+-- Nothing while playing.
 --
 -- Game calls (javap, 42.23): ModStorage.exists / reader, BufferedReader.readLine,
 -- UIManager.setShowLuaDebuggerOnError(boolean) (static; vanilla's DebugToolstrip.lua
--- calls it the same way), UIManager.debugBreakpoint returns at once when it is false.
+-- calls it the same way), UIManager.debugBreakpoint returns at once when it is false;
+-- GameWindow.enter calls setShowLuaDebuggerOnError after triggering OnGameBoot;
+-- MainScreenState.enter triggers OnMainMenuEnter, MainScreenState.render draws after.
 
 require "HumanNature/HN_Core"
 
@@ -71,5 +81,6 @@ function Order.quiet()
 end
 
 HN.tryOnce("auto.quiet", Order.quiet)
+Events.OnMainMenuEnter.Add(function() HN.tryOnce("auto.quiet", Order.quiet) end)
 
 return Order

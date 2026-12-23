@@ -641,6 +641,7 @@ end)()
     getModStorage = function() return store end
     local fns = {}
     Events.OnGameStart = { Add = function(f) fns.start = f end }
+    Events.OnMainMenuEnter = { Add = function(f) fns.menu = f end }
     Events.EveryOneMinute = { Add = function(f) fns.minute = f; bump("minuteAdd") end }
     local debugOn, client = true, false
     isDebugEnabled = function() return debugOn end
@@ -794,6 +795,24 @@ end)()
     advance(1)
     H.expect(lines(OUT)[11] == "DONE 9: 1 passed, 1 failed, 2 without a clear answer, 0 Lua errors (since the last reload)", "the tally counts each kind (" .. tostring(lines(OUT)[11]) .. ")")
 
+    -- face: the nearest survivor is turned to the player
+    local faced = nil
+    HN.RT.bodies = { n7 = H.java("IsoZombie", { faceLocationF = function(_, x, y) faced = { x, y } end }) }
+    HN.RT.nearestRecordWithBody = function() return nil end
+    P.getX, P.getY = nil, nil
+    local P2 = H.java("IsoPlayer", { getX = function() return 12.5 end, getY = function() return 34.5 end })
+    getSpecificPlayer = function() return P2 end
+    files[CMD], files[OUT] = "12 face", nil
+    fns.minute()
+    H.expect(lines(OUT)[2] == "STEP 1/1 | face | NO SURVIVOR | 0 s | errors +0" and faced == nil, "face with nobody near: said")
+    advance(1)
+    HN.RT.nearestRecordWithBody = function(x, y) if x == 12.5 and y == 34.5 then return "n7" end end
+    files[CMD], files[OUT] = "13 face", nil
+    fns.minute()
+    H.expect(lines(OUT)[2] == "STEP 1/1 | face | SET | 0 s | errors +0" and faced ~= nil and faced[1] == 12.5 and faced[2] == 34.5, "face: the survivor nearest the player is turned to the player")
+    advance(1)
+    getSpecificPlayer = function() return P end
+
     -- the mod is off in this world
     HN.RT.active = false
     files[CMD], files[OUT] = "10 gun", nil
@@ -811,12 +830,18 @@ end)()
     H.clear()
     load()
     H.expect(#breaks == 1 and breaks[1] == false and H.logged("an order waits, so errors are logged but do not stop the game"), "an order waits as the files load: break on error is switched off, and it says so")
+    -- (the game switches it back on at the end of its start-up, after our files have loaded:
+    -- seen in game 2026-12-24. The main menu opening is the first moment after that.)
+    breaks = {}
+    fns.menu()
+    H.expect(#breaks == 1 and breaks[1] == false, "and again as the main menu opens, after the game's start-up has switched it back on")
     files[STATE] = "11 2"
     load()
     H.expect(#breaks == 1 and breaks[1] == false, "half way through an order (after a reload): the same")
     files[STATE] = "11 3"
     load()
-    H.expect(#breaks == 0, "a finished order: the box is not touched")
+    fns.menu()
+    H.expect(#breaks == 0, "a finished order: the box is not touched, as the files load or as the menu opens")
     files[STATE], debugOn = "10 2", false
     load()
     H.expect(#breaks == 0, "not without debug mode")

@@ -22,6 +22,9 @@
 --    do:<button>        pressed, not waited on (do:spawn, do:givePistol)
 --    wait:<seconds>
 --    invisible:on|off   god:on|off   heal      the debug cheats the tests ask for
+--    face               the nearest survivor is turned to face the player: several tests
+--                       want to be seen first ("stand in front of them"). Follow it with
+--                       a wait: of a few seconds, for their eyes to catch up
 --    reload             save, read the mod's files again, come back, carry on
 --    quit               save and close the game
 -- The answer's word is the worst one heard: FAIL, NOT RUN, NOT PROVEN, NOT DONE, PASS;
@@ -50,7 +53,7 @@
 -- second (Auto.STEP_S), and one compare per log line. None of it per frame.
 --
 -- Game calls (javap, 42.23): ModStorage.exists / reader / writer / appender,
--- IsoGameCharacter.setInvisible(boolean) / setGodMod(boolean),
+-- IsoGameCharacter.setInvisible(boolean) / setGodMod(boolean), faceLocationF (as HN_Runtime's tests),
 -- BodyDamage.RestoreToFullHealth(), the global getLuaDebuggerErrorCount(),
 -- UIManager.setShowLuaDebuggerOnError(boolean) (static; vanilla's DebugToolstrip calls it),
 -- Core.quit() (as HN_Reload does) and Core.quitToDesktop() (HN_Reload, in the menu).
@@ -152,6 +155,14 @@ function Auto.begin(step, now, player)
     elseif step == "heal" then
         player:getBodyDamage():RestoreToFullHealth()
         c.kind, c.verdict = "set", "SET"
+    elseif step == "face" then
+        local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+        local body = id ~= nil and RT.bodies[id] or nil
+        c.kind, c.verdict = "set", "NO SURVIVOR"
+        if body ~= nil then
+            body:faceLocationF(player:getX(), player:getY())
+            c.verdict = "SET"
+        end
     elseif step == "quit" or step == "reload" then
         c.kind = "leave"
     else
