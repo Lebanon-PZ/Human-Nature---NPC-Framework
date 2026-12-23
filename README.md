@@ -1,4 +1,4 @@
-# Human Nature (v0.2.86)
+# Human Nature (v0.2.87)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -179,7 +179,9 @@ Test fixes (v0.2.85): the Coming test's zombies are now always the slow kind, so
 
 Test tools (v0.2.86): a hands-off test run can now put a fresh survivor a set distance in front of you, facing you, and the tests that follow use that survivor. Nothing changes in play.
 
-Loaded line: `[HumanNature] loaded v0.2.86`.
+The gun and their nerve (v0.2.87): firing the last round rattles a survivor, a jam more, and finding nothing left to load more still. A finished reload steadies them. Their own gunfire weighs on them as any loud noise does: they know what a shot brings. Each lands when it happens; nothing new runs on a timer.
+
+Loaded line: `[HumanNature] loaded v0.2.87`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

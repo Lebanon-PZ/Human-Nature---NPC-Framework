@@ -6251,3 +6251,29 @@ One line in one shared function, and over a hundred tests follow it. That is the
 **Cleaning up.** The handle is cleared when the run ends. A leftover handle would quietly change which survivor your own button presses use.
 
 **Try it.** In console.txt, search for "Shoot-me". You will see the five NOT RUN lines, each with a different reason, and then the PASS.
+
+## 231. Tell it when the job ends, not when a step ends (v0.2.87)
+
+**What we built.** A survivor's nerve now moves with their gun: the last round gone, a jam, nothing left to load, and the relief of a finished reload.
+
+**The idea: events.** Nothing checks "is the gun empty?" on a timer. The code that fires the shot already knows the moment it empties, so it says so, once:
+
+```lua
+if last.jammed then HN.news(rec, st, "jammed") elseif last.left == 0 then HN.news(rec, st, "dry") end
+```
+
+`HN.news` is a noticeboard. The gun code pins a word on it and knows nothing about pressure. The pressure code reads the word and looks up its size in a table. Either side can change without the other.
+
+**What went wrong.** The first version told "reloaded" where the log line "has reloaded" was written. The check failed: nothing was told. A reload is a run of steps (magazine out, magazine in, rack), and that log line only covered the cases where putting rounds in was the last step. With a pistol the last step is the rack, so the news never went out.
+
+**The fix.** Remember that rounds went in, and tell it when the whole run ends:
+
+```lua
+if what ~= "rack" then st.gunLoaded = true end
+```
+
+A rack on its own (pumping a shotgun after a shot) sets no flag, so it tells nothing. Without that, every pump would have calmed them.
+
+**Why the check mattered.** In the game this would have looked like "reloading never calms them", which nobody would have spotted by eye.
+
+**Try it.** In `HN_Pressure.lua` find `Pressure.EVENTS`. Change `reloaded = -8` to `-30` and watch a survivor in a gunfight: they should settle sharply after each reload.

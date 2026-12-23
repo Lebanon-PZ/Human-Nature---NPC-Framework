@@ -4,6 +4,47 @@ Written 2026-12-20 at v0.1.137, the last 0.1 build. Design only, nothing built. 
 
 The game's own rules and numbers are in `combat-facts.md` (read from the 42.23 jar). What the other NPC mods do is in `REFERENCE-NOTES.md`, "Fighting". This file is the design: what we build, in what order, and what is Joe's to decide.
 
+## Where combat stands (v0.2.87, 2026-12-24)
+
+The plan below is kept as it was written, with dated notes under each piece. This section is the short answer to "what is built".
+
+| Stage | What | State |
+| --- | --- | --- |
+| 1 to 8 | Shove, stomp, pockets and bags, bites, infection and turning, bandaging, a weapon in hand, fight or run by pressure | Built. Each stage's test result is in its dated note |
+| 8b | Runners, tough ones, other mods' zombies (piece 12) | Built |
+| 9 | People against people, H1 to H8 | Built and passed in game by Joe (2026-12-23) |
+| Gaps | Give and take in a fight, getting away with cover, witnesses, mending by a deed (piece 14, G1 to G4) | Built and passed in game by Joe |
+| 10 | Guns: carry, shoot, reload, gun or quiet weapon or leave, shot at by a survivor (piece 15) | Built. All gun tests passed in game by self-run on v0.2.86 |
+| 10+ | Reload shown step by step, weapon swap shown, gun held low, reacting to a weapon held on them, reload at a walk (v0.2.80 to v0.2.84) | Built. Tests passed in game by self-run. Nobody has yet looked at how they look |
+| 11 | Hurt arms and legs, the Combat self-test, the gun's effect on their nerve (v0.2.87), these docs | Built. Self-test 12 of 12 in game |
+
+**Combat's function is complete.** What follows is the function and stress test, then custom animations once more of the mod is built (Joe, 2026-12-24).
+
+**Waiting for Joe's eyes** (the tests pass; only a person can judge these):
+- How a reload, a weapon swap and the gun stances look.
+- Whether the legs keep walking under a reload at a walk. If they freeze or slide: `Gun.WALK_RELOAD = false`.
+- How guns sound.
+
+**Asked for and not built** (all looks; they belong with the custom animations round):
+- Walking, running and sprinting with a gun in hand (the game has the clips).
+- The put-away weapon shown on the body.
+- A survivor loading an empty gun before putting it away.
+- The emote wheel: wave, back off, throat slit, surrender, for survivors and players (piece 15's planned note).
+- Custom hit-reaction clips: one flinch per weapon today, none when hit on the ground (G5).
+
+**Left out on purpose:**
+- The noise of a hand-to-hand fight drawing more zombies as a weight on their nerve. Their own gunfire now counts (v0.2.87). Blows are quiet by comparison and the zombies that do come are counted when they are seen.
+- More players (G6): with multiplayer.
+- Blow timing at runners and breathing: shelved by Joe, code left in.
+
+**Joe's open calls:**
+- The gun-choice prices (noise, rounds, nerve) and the sizes of the gun's four happenings (v0.2.87).
+- No grudge yet for having a weapon held on them.
+- Witnesses helping; survivor against survivor; the reflex brain.
+- Whether the generated upper-body clips go in the GitHub repo (kept out today).
+
+**How to test:** `tools/autotest.sh` runs test buttons in the game with nobody at the keyboard (about 3 minutes a round). It refuses to run while a game is open. Steps `hour:12` and `place:4` make a scene the tests can rely on.
+
 ## In very simple words
 
 - **A survivor's swing uses the game's own hit.** We tell the game "this person hit that zombie with this weapon, this hard". The game then does what it does for a player's hit: the stagger, the knock-down, the blood, the death and the corpse.
@@ -347,7 +388,7 @@ So in the same fight, with the same traits and the same weapon, one person gives
 | | An alarm or gunfire sounding close ("that will bring more") | Now |
 | | Dark: night with no light, where they see little | Now |
 | | Lying on the floor with a zombie on them | Now |
-| | The noise of their own fight drawing more | With the hit noise (stage 11) |
+| | The noise of their own fight drawing more | Their own gunfire: built v0.2.87 (weighs as a loud noise, once). Blows: left out, see "Where combat stands" |
 | | A person fighting them counts more than a zombie; a gun pointed at them, far more | Stages 9 and 10 |
 | | Fire close by | When fire is built |
 | **Goes up in one go** | Bitten 30, cut 20, scratched 12; a bite beaten off 5 | Now |
@@ -356,14 +397,14 @@ So in the same fight, with the same traits and the same weapon, one person gives
 | | Knocked or dragged down: 40 | Now |
 | | A gunshot close by: 10 | Now |
 | | Someone they trust goes down in sight: 25; someone turns in front of them | Groups |
-| | Out of ammo, or a jam | Stage 10 |
+| | The gun runs dry 8; a jam 10; nothing left to load 15 | Built v0.2.87 |
 | **Falls** | Less on them than they can carry: 4 a second | Now |
 | | A kill: 15 off. A zombie put on the floor: 6 off | Now |
 | | A gap opened (the nearest is 6 tiles off or more): falls twice as fast | Now |
 | | The last one they know of dead, or a door shut between them: falls 10 a second | Now |
 | | A wound bandaged: 5 off | Now |
 | | A friend arriving: 10 off | Groups |
-| | Reloaded | Stage 10 |
+| | Reloaded: 8 off | Built v0.2.87 |
 | **Builds slower** | Someone they trust in sight within 10 tiles: a quarter slower each, to half at most. Today nobody trusts anybody except through the Ally test; groups plug in here | Hook now, real with groups |
 | | Brave, high nerve, Desensitized: through panic only (they panic less or not at all, so they get less or none of panic's speed-up). No rule of their own, or they would count twice | Now |
 | | Months survived, as panic calms faster with them | Now |
@@ -867,7 +908,7 @@ The game facts are in `combat-facts.md` section G, what other mods do in `REFERE
 - **A blow** (`CombatManager.getDamage`): arm pain (both hands, forearms, upper arms) over 10 divides the damage by a tenth of it, by 30 at most. Applied to a weapon blow and a shove. A stomp uses leg pain (thighs to feet). A shot loses a tenth of the arm pain from its chance.
 - **Swing speed** (`getArmsInjurySpeedModifier`): the right arm's wounds over the part's own numbers, plus a tenth of a part's pain over 20. The game folds this into its swing speed and keeps that at 0.8 or more; our swing moves play at a fixed speed, so here it lengthens the pause between blows instead, by a quarter at most (`Health.ARM_FLOOR`). Said plainly: that is our stand-in, not the game's exact effect.
 - **Combat self-test**: 12 checks. Eleven are sums. The twelfth-but-one asks the game for all 45 calls the gun code makes on a gun, on a scratch pistol, and names any the game does not have. Press it first: it is the quickest way to know the gun steps can work at all.
-- Stage 11's last part, bringing the docs up to date, is not done.
+- Stage 11's last part, bringing the docs up to date, was done at v0.2.87 ("Where combat stands" at the top, and `session-notes/combat.md`).
 
 **v0.2.74, Dec 23: two small things found on the way.** Reading the game's injury-speed rule for the arms showed the limp (v0.1.132) had left out one line of it: under a bandage a part slows them half as much (a bandaged foot counts 0.7 first). Now in `Health.partLimp`. And `Carry.list` (the "what they carry" button) says what a gun and a magazine hold. Pure sums and text.
 
@@ -941,6 +982,13 @@ Not judged yet (Joe's eyes): how it looks when they stop walking to shoot; wheth
 - Shoot-me would not start five times: the nearest survivor could not see the player or stood beside them (the test save keeps everyone from earlier runs). **v0.2.86**: self-run step `place:<tiles>` (`RT.spawnInSight`: a new survivor down a straight open row, facing the player) and `RT.testPick`, which `RT.nearestRecordWithBody` returns while that body stands; cleared when the run ends. With it Shoot-me PASS in game on v0.2.86: drew, shot from 7.5 tiles, a bullet in the left upper arm, no errors. All nine gun and combat tests have now passed in game on the v0.2.80 to v0.2.84 work.
 - Not seen by anyone yet: how any of it looks, and whether the legs keep walking under a reload.
 
+**v0.2.87, Dec 24: the gun and their nerve, and the wrap-up** (Joe: "go"). The three rows of the pressure table that waited for guns.
+- Four happenings through `HN.news`, sizes in `Pressure.EVENTS` (starting guesses, his to change): `dry` 8 (the shot that empties the gun), `jammed` 10 (told instead of dry, never both), `noRounds` 15 (empty with nothing on them to load, as the gun is put away), `reloaded` -8.
+- `reloaded` is told once, when a run of steps that put rounds in ends and the gun can fire (`st.gunLoaded`). The last step is often the rack, so it hangs on the run, not on the step. A rack alone (a pump after a shot, a jam cleared) tells nothing.
+- Their own gunfire: `Pressure.around` counts `st.shotAt` within `Pressure.LOUD_MS` as `Pressure.LOUD`, "their own gunfire", and not on top of another loud noise. A survivor does not "hear" their own shot (HN_Sound), so until now only other people's gunfire weighed on them.
+- Call rate: the happenings land on the event (a shot, a reload's end, a gun put away). The gunfire weight is one compare in a sum that already ran.
+- Harness section 110. Pure sums on top of gun steps already passed in game, so nothing new to watch in play.
+
 ## Stages
 
 One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).
@@ -958,7 +1006,7 @@ One commit each, one test button each. Every stage touches the game (animations,
 | 8b | **Stronger zombies** (piece 12, Joe's ask of Dec 21; where it sits is his call) | They size up runners, tough ones and other mods' zombies from what they see and what the fight teaches them, and deal with each differently | The five tests in piece 12 |
 | 9 | **People against people** | Hit one and they fight back or run; their hits wound you as a player's would; the pinned contest; a rare hostile one attacks first | "Self-defence test" and "Hostile test": PASS on the choice and its reason |
 | 10 | **Guns** | Survivors who find a gun and ammo aim, shoot and reload by the game's rules | "Shot test" |
-| 11 | **What fighting does to them, and wrap-up** (hurt arms and the self-test built, v0.2.73) | Hurt arms weaken swings; the module's self-test in "Run all checks"; the docs brought up to date | "Combat self-test" |
+| 11 | **What fighting does to them, and wrap-up** (hurt arms and the self-test built, v0.2.73; the gun's effect on nerve and the docs, v0.2.87) | Hurt arms weaken swings; the module's self-test in "Run all checks"; the docs brought up to date | "Combat self-test" |
 
 Stage 1 opens with the one fact everything rests on, as the chase plan did: a tiny build whose only job is a button that has a survivor's body hit a zombie through the game's hit, and reports what the game did (health, stagger, what the zombie does next). If that fails in your game, the plan changes before anything is built on it.
 

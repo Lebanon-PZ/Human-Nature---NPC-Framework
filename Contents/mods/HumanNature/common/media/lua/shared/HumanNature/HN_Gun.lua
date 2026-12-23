@@ -728,6 +728,8 @@ function Gun.onShot(id, s, byClock)
     st.needRack = Gun.spend(rec, st, h) or nil
     last.left = item:getCurrentAmmoCount() + ((item:haveChamber() and item:isRoundChambered()) and 1 or 0)
     last.jammed = item:isJammed()
+    -- (v0.2.87) what the gun just did to their nerve: once per shot, on the shot
+    if last.jammed then HN.news(rec, st, "jammed") elseif last.left == 0 then HN.news(rec, st, "dry") end
     local left = Gun.delay(rec, st, now)
     local rec2, at = 12, 25
     pcall(function() rec2, at = item:getRecoilDelay(), item:getAimingTime() end)
@@ -1053,7 +1055,16 @@ local function reloadLook(body, rec, st, now)
                 return
             end
         end
-        if not Gun.reload(body, rec, st, now) and (what == "insert" or what == "round" or what == "fill") then
+        -- (v0.2.87) rounds went in on this run of steps: when the last step is done (often
+        -- the rack) and it can fire, that is a load off their mind. A rack alone (a pump
+        -- after a shot, a jam cleared) is not.
+        if what ~= "rack" then st.gunLoaded = true end
+        local on = Gun.reload(body, rec, st, now)
+        if not on and st.gunLoaded then
+            st.gunLoaded = nil
+            if Gun.canFire(h.item) then HN.news(rec, st, "reloaded") end
+        end
+        if not on and (what == "insert" or what == "round" or what == "fill") then
             HN.log(Store.fullName(rec) .. " has reloaded their " .. tostring(h.name) .. " (" ..
                 (h.item:getCurrentAmmoCount() + ((h.item:haveChamber() and h.item:isRoundChambered()) and 1 or 0)) .. " ready)")
         end
@@ -1467,6 +1478,7 @@ function Gun.think(body, rec, st, now)
         return
     end
     if not Gun.canFire(h.item) then
+        HN.news(rec, st, "noRounds") -- (v0.2.87)
         away(body, rec, st, "it is out of rounds")
         return
     end
@@ -1527,6 +1539,7 @@ function Gun.atPerson(body, rec, st, player, f, d2, now)
         local name = tostring(h.name)
         Gun.holster(body, rec, st)
         Fight.showSwap(body, rec, st, h) -- (v0.2.81)
+        HN.news(rec, st, "noRounds") -- (v0.2.87)
         HN.log(Store.fullName(rec) .. " puts their " .. name .. " away: it is out of rounds")
         return false
     end
@@ -1790,7 +1803,7 @@ end
 
 function Gun.reset(st)
     st.gun, st.aimAt, st.aimFrom, st.needRack, st.clickAt = nil, nil, nil, nil, nil
-    st.gunAt, st.gunQuiet, st.gunQuietName, st.gunBusyAt, st.shotAt = nil, nil, nil, nil, nil
+    st.gunAt, st.gunQuiet, st.gunQuietName, st.gunBusyAt, st.shotAt, st.gunLoaded = nil, nil, nil, nil, nil, nil
     st.gunWalk = nil -- (v0.2.84: a new body has none of the old one's switches)
 end
 

@@ -239,11 +239,14 @@ Pressure.BANDS = { [0] = "holding", "making distance", "broken" }
 -- Things that happen, in one go (HN.news tells them; see the header).
 Pressure.EVENTS = { bitten = 30, cut = 20, scratched = 12, beatenOff = 5, weaponBroke = 20, down = 40,
     surprised = 10, behind = 10, cornered = 10, shot = 10, norest = 15,
-    kill = -15, floored = -6, bandaged = -5 }
+    kill = -15, floored = -6, bandaged = -5,
+    -- (v0.2.87) the gun: the last round gone, a jam, nothing left to load, loaded again
+    dry = 8, jammed = 10, noRounds = 15, reloaded = -8 }
 Pressure.WORDS = { bitten = "bitten", cut = "cut", scratched = "scratched", beatenOff = "beat a bite off",
     weaponBroke = "their weapon broke", down = "knocked down", kill = "a kill", floored = "put one on the floor",
     bandaged = "a wound bandaged", surprised = "one right beside them, unseen", behind = "hurt from behind",
-    cornered = "their back to the wall", shot = "a gunshot", norest = "no time to get their breath back" }
+    cornered = "their back to the wall", shot = "a gunshot", norest = "no time to get their breath back",
+    dry = "the gun ran dry", jammed = "the gun jammed", noRounds = "no rounds left for the gun", reloaded = "the gun loaded again" }
 -- These count only while they know of a zombie (being tripped up alone is not a fight).
 Pressure.FIGHT_ONLY = { down = true, shot = true }
 
@@ -458,7 +461,10 @@ function Pressure.around(body, rec, st, now)
     if st.down ~= nil then on(Pressure.LYING, "on the ground") end
     st.prDark = Pressure.dark(body)
     if st.prDark then on(Pressure.DARK, "in the dark") end
-    if st.loudAt ~= nil and now - st.loudAt < Pressure.LOUD_MS then on(Pressure.LOUD, "a loud noise close by") end
+    if st.loudAt ~= nil and now - st.loudAt < Pressure.LOUD_MS then on(Pressure.LOUD, "a loud noise close by")
+    -- (v0.2.87) their own shots are not "heard" (HN_Sound), but they know what a shot
+    -- brings: the same weight, once, not on top of another loud noise
+    elseif st.shotAt ~= nil and now - st.shotAt < Pressure.LOUD_MS then on(Pressure.LOUD, "their own gunfire") end
     if (st.hCrowd or 0) > 0 and st.hAt ~= nil and now - st.hAt < Pressure.LOUD_MS then on(Pressure.CROWD * st.hCrowd, "a crowd they can hear") end
     return w
 end

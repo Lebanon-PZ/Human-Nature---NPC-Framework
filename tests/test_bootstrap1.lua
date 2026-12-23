@@ -24782,6 +24782,146 @@ local function section109()
 end
 
 ---------------------------------------------------------------------------
+-- 110. What the gun does to their nerve (v0.2.87): running dry, a jam, nothing left to
+-- load and a finished reload land on pressure at once; their own gunfire weighs as a
+-- loud noise does, once.
+---------------------------------------------------------------------------
+local function section110()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    placePlayer(13770.5, 13760.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, Gn, C, F, Fl, B, P = HN.RT, HN.Gun, HN.Carry, HN.Fight, HN.Flee, HN.Body, HN.Pressure
+    local function near(a, b) return a ~= nil and b ~= nil and math.abs(a - b) < 0.01 end
+    C.look = function() return nil end
+    local realUpdate, realReact, realBitten, realKnows = Fl.update, F.react, F.bitten, Fl.knows
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    Fl.knows = function() return true end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 13780, 13760, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 13780.5, 13760.5, { 0, 1 }
+    rec.goalX, rec.goalY = nil, nil
+    -- the sizes, and that they land
+    H.expect(P.EVENTS.dry == 8 and P.EVENTS.jammed == 10 and P.EVENTS.noRounds == 15 and P.EVENTS.reloaded == -8 and P.WORDS.dry ~= nil and P.WORDS.jammed ~= nil
+        and P.WORDS.noRounds ~= nil and P.WORDS.reloaded ~= nil, "the gun's four happenings have a size and a word each")
+    stt.pr = 40
+    P.add(rec, stt, "dry", HN.now())
+    H.expect(near(stt.pr, 40 + 8 * P.builds(rec)), "the last round gone: pressure up at once, by their own make-up")
+    stt.pr = 40
+    P.add(rec, stt, "reloaded", HN.now())
+    H.expect(near(stt.pr, 40 - 8 * P.sheds(rec)), "loaded again: it comes off at once")
+    stt.pr = 40
+    P.add(rec, stt, "noRounds", HN.now())
+    H.expect(near(stt.pr, 40 + 15 * P.builds(rec)), "nothing left to load: more than running dry")
+    -- told when it happens: a recorder in place of the listener
+    local news = {}
+    local realNews = HN.fightNews
+    HN.fightNews = function(r, s, what) if r == rec then news[#news + 1] = what end end
+    local g = instanceItem("Base.Pistol")
+    g:setCurrentAmmoCount(1); g:setContainsClip(true); g:setRoundChambered(true)
+    C.put(rec, C.read(g))
+    local holdKeep = Gn.holdHook
+    Gn.holdHook = function() return true end
+    local h = Gn.draw(body, rec, stt)
+    local z = makeZombie(13780.5, 13766.5, 0)
+    local realRand, realRoll = ZombRand, F.roll
+    local jam = 9999
+    ZombRand = function(n) if n == 100 then return 99 end if n == 10000 then return jam end return n - 1 end
+    F.roll = function() return 0.5 end
+    local function shoot()
+        stt.fightRestAt, stt.aimAt, stt.swinging = nil, HN.now() - 5000, nil
+        local ok, why = Gn.fire(body, rec, stt, z)
+        sb.vars.HNSwingHit = true; ticks(1); sb.vars.HNFireHandgun = false; ticks(1)
+        return ok, why
+    end
+    -- two in the gun: the first shot leaves one, and says nothing
+    local ok, why = shoot()
+    H.expect(ok == true and Gn.last.left == 1 and #news == 0 and stt.shotAt ~= nil, "a shot with one left after it: nothing to tell (" .. tostring(why) .. ")")
+    -- their own gunfire weighs as a loud noise does
+    stt.loudAt = nil
+    P.weigh(body, rec, stt, HN.now())
+    local w = P.around(body, rec, stt, HN.now())
+    local said = table.concat(stt.prWhy, ", ")
+    H.expect(string.find(said, "their own gunfire", 1, true) ~= nil, "just after their own shot: 'their own gunfire' is among the reasons (" .. said .. ")")
+    stt.loudAt = HN.now()
+    local w2 = P.around(body, rec, stt, HN.now())
+    said = table.concat(stt.prWhy, ", ")
+    H.expect(near(w2, w) and string.find(said, "their own gunfire", 1, true) == nil and string.find(said, "a loud noise close by", 1, true) ~= nil,
+        "with another loud noise as well: counted once, not twice (" .. said .. ")")
+    stt.loudAt = nil
+    local keepShot = stt.shotAt
+    stt.shotAt = HN.now() - P.LOUD_MS - 1
+    local w3 = P.around(body, rec, stt, HN.now())
+    H.expect(near(w3, w - P.LOUD), "and it wears off after " .. (P.LOUD_MS / 1000) .. " s")
+    stt.shotAt = keepShot
+    -- the last round: dry
+    ok, why = shoot()
+    H.expect(ok == true and Gn.last.left == 0 and #news == 1 and news[1] == "dry", "the shot that empties it: told as running dry, once (" .. tostring(why) .. ", " .. table.concat(news, " ") .. ")")
+    -- a jam is told as a jam, not as dry
+    news = {}
+    h = F.held[rec.id]
+    h.item:setCurrentAmmoCount(0); h.item:setRoundChambered(true)
+    jam = 0
+    shoot()
+    H.expect(F.held[rec.id].item:isJammed() == true and #news == 1 and news[1] == "jammed", "a jam on the last round: told as a jam, and only that (" .. table.concat(news, " ") .. ")")
+    jam = 9999
+    -- nothing to load: the gun goes away, and that is told
+    news = {}
+    h = F.held[rec.id]
+    h.item:setJammed(false); h.item:setCurrentAmmoCount(0); h.item:setRoundChambered(false)
+    Gn.sync(h)
+    Gn.holdHook = nil
+    stt.gunAt = HN.now()
+    Gn.think(body, rec, stt, HN.now())
+    H.expect(Gn.out[rec.id] ~= true and #news == 1 and news[1] == "noRounds", "empty, and nothing on them to load: it is put away, and told (" .. table.concat(news, " ") .. ")")
+    -- a whole reload: told once, at the end
+    news = {}
+    local m = instanceItem("Base.9mmClip"); m:setCurrentAmmoCount(7)
+    C.put(rec, C.read(m))
+    Gn.holdHook = function() return true end
+    h = Gn.draw(body, rec, stt)
+    Gn.reload(body, rec, stt, HN.now())
+    local mid = 0
+    for _ = 1, 80 do
+        seconds(0.25)
+        Gn.reloadStep(body, rec, stt, HN.now())
+        if stt.gun == nil then break end
+        mid = mid + #news
+    end
+    H.expect(stt.gun == nil and mid == 0 and #news == 1 and news[1] == "reloaded" and Gn.canFire(F.held[rec.id].item) == true,
+        "a reload, start to finish: told once, when the gun can fire again, not at each step (" .. table.concat(news, " ") .. ")")
+    -- a rack on its own (a pump after a shot, a jam cleared) is no reload
+    news = {}
+    h = F.held[rec.id]
+    h.item:setRoundChambered(false)
+    Gn.sync(h)
+    local started = Gn.reload(body, rec, stt, HN.now())
+    local did = stt.gun ~= nil and stt.gun.doing or nil
+    for _ = 1, 40 do
+        seconds(0.25)
+        Gn.reloadStep(body, rec, stt, HN.now())
+        if stt.gun == nil then break end
+    end
+    H.expect(started == true and did == "rack" and stt.gun == nil and #news == 0 and Gn.canFire(F.held[rec.id].item) == true, "a rack on its own: nothing is told (" .. tostring(did) .. ", " .. table.concat(news, " ") .. ")")
+    HN.fightNews = realNews
+    ZombRand, F.roll = realRand, realRoll
+    Gn.holdHook = holdKeep
+    H.expect(not HN.disabled["fight.news"] and not HN.disabled["gun.think"], "nothing failed along the way")
+    Fl.update, F.react, F.bitten, Fl.knows = realUpdate, realReact, realBitten, realKnows
+    HN.removeAll()
+end
+
+---------------------------------------------------------------------------
 -- 107. A change of weapon, shown (v0.2.81): where a weapon is carried (asked of the
 -- game's own table, with a fallback), the two moves and what the hands hold through
 -- them, by the clock and by the clips' own events, when nothing is shown, a swap cut
@@ -25492,6 +25632,8 @@ playerAiming, playerHand = nil, nil
 H.expect(ok108, "section 108 ran to the end (" .. tostring(err108) .. ")")
 local ok109, err109 = pcall(section109)
 H.expect(ok109, "section 109 ran to the end (" .. tostring(err109) .. ")")
+local ok110, err110 = pcall(section110)
+H.expect(ok110, "section 110 ran to the end (" .. tostring(err110) .. ")")
 end)()
 
 H.done()
