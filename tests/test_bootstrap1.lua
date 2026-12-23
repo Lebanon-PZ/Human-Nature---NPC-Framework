@@ -456,6 +456,13 @@ local function makeZombie(x, y, z)
             s.hits = s.hits or {}
             s.hits[#s.hits + 1] = { weapon = weapon, wielder = wielder, dmg = dmg, ignore = ignore, mod = mod, crit = wielder:isCriticalHit() }
             if hitDead then return 0 end
+            -- (v0.2.51) like the game: the event first, and a hit that was asked to be
+            -- avoided ends there (the flag clears itself)
+            if hitEvents then
+                fire("OnWeaponHitCharacter", wielder, zb, weapon, dmg)
+                if s.avoid then s.avoid = false; return 0 end
+                if hitCrawler then s.becomeCrawler = true end
+            end
             s.target = wielder
             if s.onFloor then s.knocked = true -- (one already on the floor stays there)
             elseif wielder:isCriticalHit() then s.knocked = true; s.state = "ZombieFallDownState" else s.stagger = true; s.state = "StaggerBackState" end
@@ -476,6 +483,8 @@ local function makeZombie(x, y, z)
         end,
         setVariable = function(_, n, v) s.vars[n] = v end,
         getVariableBoolean = function(_, n) return s.vars[n] == true end,
+        setAvoidDamage = function(_, v) s.avoid = v end, -- (v0.2.51)
+        isBecomeCrawler = function() return s.becomeCrawler == true end,
     })
     zb.__s = nil
     rawset(zb, "__state", s)
@@ -556,6 +565,7 @@ function instanceItem(name)
     -- (v0.2.10) a weapon's own numbers, as the game's HandWeapon gives them
     if d.class == "HandWeapon" then
         methods.isRanged = function() return d.ranged == true end
+        methods.isAimedFirearm = function() return d.ranged == true end
         methods.getMinDamage = function() return d.minD or 0 end
         methods.getMaxDamage = function() return d.maxD or 0 end
         methods.getMaxRange = function() return d.range or 1 end
@@ -667,6 +677,9 @@ local function placePlayer(x, y, z)
         -- asks. playerHit.wound = { part (1 to 17), "sc" | "cu" | "de" }: what the roll gives;
         -- playerHit.throws / rollThrows: the game's hit / the wound roll alone throws.
         isGodMod = function() return playerGod == true end,
+        -- (v0.2.51) your own swing, as far as the Struck test asks
+        setCriticalHit = function(_, v) playerCrit = v end, isCriticalHit = function() return playerCrit == true end,
+        getPrimaryHandItem = function() return playerHand end,
         setHitFromBehind = function(_, v) playerHit.behind = v end,
         getHitReaction = function() return playerHit.reaction or "" end,
         -- (v0.2.50) like the game: the flinch only starts when the switch "hitpvp" is
@@ -21076,6 +21089,136 @@ local function section90()
 end
 local ok90, err90 = pcall(section90)
 H.expect(ok90, "section 90 ran to the end (" .. tostring(err90) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 91. Your hit, handled by us (v0.2.51, combat-plan.md piece 7, stage H2): the game's
+-- own part of a hit on a survivor's body is stopped from inside the hit event; the
+-- reaction is ours (a flinch, a knock-down on your critical hit); the Struck test.
+---------------------------------------------------------------------------
+;(function()
+local function section91()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerCrit, playerHand = false, false, false, nil
+    playerFwd = { 0, -1 }
+    placePlayer(12580.5, 12561.5)
+    HN = startSession()
+    local RT, F, Fl, Hl = HN.RT, HN.Fight, HN.Flee, HN.Health
+    HN.Carry.look = function() return nil end
+    local rec = { id = HN.Store.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z = 12580, 12560, 0
+    rec.born = 7
+    HN.Store.add(rec)
+    local realUpdate = Fl.update
+    Fl.update = function() end
+    local body = RT.buildBody(rec, true)
+    seconds(2)
+    local sb, who = st(body), HN.Store.fullName(rec)
+    local stt = RT.walkState(rec.id)
+    sb.x, sb.y, sb.fwd = 12580.5, 12560.5, { 0, 1 }
+    local you = getSpecificPlayer(0)
+    local bat = instanceItem("Base.BaseballBat")
+    local realRand = ZombRand
+    ZombRand = function(n) return n - 1 end -- (the right foot; past the clothes)
+    hitEvents, hitCrawler = true, true
+    -- a hit of yours: the game's part is stopped, ours is done
+    H.clear()
+    local got = body:Hit(bat, you, 1, false, 1)
+    H.expect(got == 0 and sb.avoid == false and sb.target ~= you and sb.stagger ~= true and sb.knocked ~= true and sb.becomeCrawler ~= true,
+        "your hit on a survivor: the game's own part never runs (no zombie stagger, not its target, no crawler roll), and the flag is clear again")
+    H.expect(H.logged(who .. " is hit in the right foot by you with Baseball Bat: a bruise") and Hl.partHealth(rec, 17) < 100 and stt.shoulder ~= nil
+        and (sb.vars.HNHit == true or sb.vars.HNHitBehind == true) and stt.down == nil,
+        "the record is hurt and they flinch: ours")
+    -- a second blow inside the flinch: hurt again, no second flinch
+    local was, sh = Hl.partHealth(rec, 17), stt.shoulder
+    sb.vars.HNHit, sb.vars.HNHitBehind = nil, nil
+    body:Hit(bat, you, 1, false, 1)
+    H.expect(Hl.partHealth(rec, 17) < was and stt.shoulder == sh and sb.vars.HNHit == nil and sb.vars.HNHitBehind == nil,
+        "a second blow inside the flinch: it hurts, and the flinch is not started over (nobody is locked in place)")
+    -- your critical hit: they are knocked down, by us
+    playerCrit = true
+    H.clear()
+    body:Hit(bat, you, 1, false, 1)
+    playerCrit = false
+    H.expect(stt.down ~= nil and stt.down.how == "knockback" and H.logged(who .. " is knocked down by a blow from you") and sb.target ~= you,
+        "your critical hit from the front: knocked down on their back, by us")
+    body:Hit(bat, you, 1, false, 1)
+    H.expect(stt.down ~= nil and sb.avoid == false, "struck while down: still stopped for the game, and they stay down")
+    -- another zombie hit by you, and a body hit by nobody we know: not our business
+    local z = makeZombie(12585.5, 12560.5, 0)
+    local n0 = RT.hitsStopped
+    z:Hit(bat, you, 1, false, 1)
+    H.expect(st(z).avoid ~= true and st(z).target == you and RT.hitsStopped == n0, "hitting a real zombie: the game's hit is left alone")
+    H.expect(not HN.disabled["rt.avoidHit"] and not HN.disabled["rt.weaponHit"] and not HN.disabled["bump.struckFall"], "nothing failed")
+    HN.removeAll()
+
+    -- the one-press Struck test
+    local function fresh()
+        HN.removeAll()
+        local r = { id = HN.Store.newId() }
+        HN.Look.newLook(r); HN.Look.newName(r)
+        r.x, r.y, r.z = 12580, 12560, 0
+        r.born = 7
+        HN.Store.add(r)
+        local b = RT.buildBody(r, true)
+        seconds(2)
+        st(b).x, st(b).y, st(b).fwd = 12580.5, 12560.5, { 0, 1 }
+        H.clear()
+        return r, b, HN.Store.fullName(r)
+    end
+    local r, b, nm = fresh()
+    RT.struckTest(nil)
+    H.expect(H.logged("Struck test: " .. nm .. " is struck 32 times") and count("Hit") >= 32, "Struck test: one blow, thirty that only ask for the stop, one critical")
+    seconds(1)
+    H.expect(H.logged("STRUCK TEST PASS: " .. nm .. " was struck 32 times with Baseball Bat: a bruise on the right foot, they flinched, the critical blow knocked them down, and the body is no crawler and not after you"),
+        "PASS: hurt, flinched, knocked down, and the body is no crawler and not after you")
+    H.expect(Hl.partHealth(r, 17) > 100 - 17 * 2, "the thirty extra blows did not hurt them: two real blows only")
+    -- your own weapon is used when you hold one
+    r, b, nm = fresh()
+    playerHand = instanceItem("Base.Sledgehammer")
+    RT.struckTest(nil); seconds(1)
+    playerHand = nil
+    H.expect(H.logged("STRUCK TEST PASS: " .. nm .. " was struck 32 times with Sledgehammer"), "the weapon in your hand is the one used")
+    -- the stop does not work: the game's part ran
+    r, b, nm = fresh()
+    local realTry = HN.tryOnce
+    st(b).health = 100 -- (a body takes no damage in the game; the fake one would die of 32 blows)
+    HN.tryOnce = function(id, fn, ...) if id == "rt.avoidHit" then return nil end return realTry(id, fn, ...) end
+    RT.struckTest(nil); seconds(1)
+    HN.tryOnce = realTry
+    H.expect(H.logged("STRUCK TEST FAIL: .*the body became a crawler; the body is after you as a zombie"), "the game's part was not stopped: FAIL, a crawler and after you")
+    -- no flinch, no fall: FAIL, and it says both
+    r, b, nm = fresh()
+    local realHit, realFall = HN.Bump.hit, HN.Bump.fall
+    HN.Bump.hit, HN.Bump.fall = function() end, function() end
+    RT.struckTest(nil); seconds(1)
+    HN.Bump.hit, HN.Bump.fall = realHit, realFall
+    H.expect(H.logged("STRUCK TEST FAIL: they did not flinch at the first blow; the critical blow did not knock them down %("), "no reaction from them: FAIL, and which")
+    -- clothes stop the first blow: said, and no failure for it
+    r, b, nm = fresh()
+    st(b).defense = 100
+    RT.struckTest(nil); seconds(1)
+    H.expect(H.logged("STRUCK TEST PASS: .*their clothes stopped the first blow"), "clothes stopped the first blow: said so, still a PASS")
+    -- NOT RUN
+    HN.removeAll()
+    H.clear()
+    RT.struckTest(nil)
+    H.expect(H.logged("Struck test NOT RUN: no survivor nearby"), "nobody there: NOT RUN")
+    r, b, nm = fresh()
+    RT.walkState(r.id).asleep = true
+    RT.struckTest(nil)
+    H.expect(H.logged("Struck test NOT RUN: " .. nm .. " is down or asleep"), "asleep: NOT RUN")
+    RT.walkState(r.id).asleep = nil
+    ZombRand = realRand
+    hitEvents, hitCrawler = nil, nil
+    Fl.update = realUpdate
+    HN.removeAll()
+end
+local ok91, err91 = pcall(section91)
+hitEvents, hitCrawler = nil, nil
+H.expect(ok91, "section 91 ran to the end (" .. tostring(err91) .. ")")
 end)()
 
 H.done()

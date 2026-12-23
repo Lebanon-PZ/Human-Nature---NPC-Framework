@@ -275,7 +275,7 @@ Built in v0.1.133 for survivors (`Health.weaponWound`); confirmed again here.
 - Firearms end in the same `Hit` call; on a player the wound roll takes the bullet branch. Hit chance and ballistics would be ours.
 
 ### F5. Not confirmed
-- All of F in game.
+- F1 is proven in game (Dec 22). F3's stop is built (v0.2.51) and waits for the Struck test. The rest of F in game.
 - A PvP-style light flinch from Lua (the states exist; the timing was not traced).
 - What a jaw-stab's flags do to a body that takes no damage.
 - The player's death flow when `attackedBy` is a body, and the game's "dragged down" death picking any standing zombie nearby as the eater (it could pick a body).

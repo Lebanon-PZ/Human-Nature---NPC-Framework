@@ -5104,3 +5104,30 @@ HN.tryOnce("fight.hitpvp", function() p:setVariable("hitpvp", false) end)
 **The habit.** Test what the player would see, not what the code asked for. Lessons 192 and 193 did this for wounds (compare before and after); this one does it for animation.
 
 **Try it.** In the Lua console in game: `print(getPlayer():getCurrentActionContextStateName())`. Stand still, walk, aim, and watch the name change.
+
+## 195. Getting in before the game does (v0.2.51)
+
+**What we built.** When you hit a survivor, the mod now handles all of it. Before, the game also did its own zombie things to the body underneath: a zombie stagger, making you its target, and 1 time in 30 turning it into a crawler.
+
+**The idea: an event is a moment you are let in.** The game runs its hit like a list of steps. Part way down the list it calls out "a weapon just hit someone" and runs any Lua that asked to hear it. Then it carries on. Whatever we change during that call, the rest of the list sees.
+
+```lua
+Events.OnWeaponHitCharacter.Add(function(wielder, target, weapon, damage)
+    HN.tryOnce("rt.weaponHit", RT.onWeaponHit, wielder, target, weapon, damage)
+end)
+
+-- inside RT.onWeaponHit, once we know the target is one of ours:
+HN.tryOnce("rt.avoidHit", function() target:setAvoidDamage(true) end)
+```
+
+The very next thing the game does after the event is look at that flag. If it is set, the game stops its own hit there and clears the flag. We found that by reading the game's code, not by trying things.
+
+**Order matters.** The flag is set before anything else we do, even before working out the wound. If something later in our code throws, the game's part is still stopped.
+
+**Their reaction is now ours.** A flinch, with a pause of a little over a second before they can flinch again, so a fast run of hits cannot freeze them. Your critical hit knocks them down.
+
+**Testing a 1 in 30.** A bug that shows once in thirty hits hides from a single test hit. So the test hits thirty extra times with a switch (`RT.struckDry`) that says "only stop the game, do not wound them". If the stop ever fails, the game's own marks show: the body is after you.
+
+**What went wrong.** The first version of the test checked "is the body after you?" half a second later, and missed it, because our own upkeep had already cleared it. Now it asks straight after the blows as well.
+
+**Try it.** Press "Struck test" on the People page with a survivor nearby. Then hit one yourself a few times and watch that they flinch but never lurch like a zombie.

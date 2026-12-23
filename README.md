@@ -1,4 +1,4 @@
-# Human Nature (v0.2.50)
+# Human Nature (v0.2.51)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -109,7 +109,9 @@ Blunt weapons and skin (v0.2.49): a smooth blunt weapon (a bat, a pipe, a pan) b
 
 You flinch when a survivor hits you (v0.2.50): the blow landed before, but your character stood still through it. The Hit-me test now checks that the flinch really played.
 
-Loaded line: `[HumanNature] loaded v0.2.50`.
+Your hit on a survivor is handled by the mod alone (v0.2.51): the game no longer treats the body as a zombie when you hit it (no zombie stagger, no turning on you as a zombie, no chance of becoming a crawler). They flinch, and your critical hit knocks them down. Test: "Struck test" on the new People page of the test window.
+
+Loaded line: `[HumanNature] loaded v0.2.51`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

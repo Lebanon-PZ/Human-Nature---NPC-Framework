@@ -713,6 +713,15 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
     if id == nil then return end
     local rec, st = Store.get(id), RT.walkState(id)
     if rec == nil or st == nil then return end
+    -- (v0.2.51, combat-plan.md piece 7, stage H2) The hit is ours from here. The game
+    -- would go on to treat the body as the zombie it is built on: its zombie hit
+    -- reaction or stagger, a knock-down as a zombie, you as its target, and 1 time in 30
+    -- a crawler. This event fires before any of that, and the game checks one flag
+    -- right after it (IsoGameCharacter.Hit: avoidDamage, then "return 0", and the flag
+    -- clears itself): so the flag is set here, on every hit on one of ours.
+    HN.tryOnce("rt.avoidHit", function() target:setAvoidDamage(true) end)
+    RT.hitsStopped = (RT.hitsStopped or 0) + 1
+    if RT.struckDry then return end -- (the Struck test's extra blows: only the stop above)
     local who = "someone"
     if wielder ~= nil and instanceof(wielder, "IsoPlayer") then who = "you" end
     if who == "you" and wielder:isDoShove() then
@@ -743,13 +752,26 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
     local name = weapon:getDisplayName() or "a weapon"
     local w = Health.weaponWound(rec, i, kind, weapon:getMinDamage(), weapon:getMaxDamage(), defense, nil, nil, "being hit by " .. who .. " with " .. name)
     local part = Health.PARTS[i].name
+    RT.lastStruck = { id = id, w = w, part = part } -- (v0.2.51: for the Struck test)
     if w == nil then
         HN.log(Store.fullName(rec) .. " is hit in the " .. part .. " by " .. who .. ", but their clothes stop it")
     else
         HN.log(Store.fullName(rec) .. " is hit in the " .. part .. " by " .. who .. " with " .. name .. ": " .. Health.WOUND_WORDS[w])
     end
     if Store.get(id) ~= nil and wielder ~= nil then
-        HN.tryOnce("bump.hit", Bump.hit, target, rec, st, wielder:getX(), wielder:getY(), who, false)
+        -- (v0.2.51) their reaction, by the rule for a player who is hit: a flinch, and
+        -- on the wielder's critical hit a knock-down (back if it came from the front,
+        -- forward from behind). The flinch has its own pause (Bump.HIT_MS) and nobody
+        -- who is down is knocked again, so a run of blows cannot lock them in place.
+        local crit = false
+        pcall(function() crit = wielder:isCriticalHit() == true end)
+        if crit and st.down == nil then
+            local how = "knockback"
+            if Bump.behind(target, wielder:getX(), wielder:getY()) then how = "knockfront" end
+            HN.tryOnce("bump.struckFall", Bump.fall, target, rec, st, how, "is knocked down by a blow from " .. who, "being knocked down by " .. who)
+        else
+            HN.tryOnce("bump.hit", Bump.hit, target, rec, st, wielder:getX(), wielder:getY(), who, false)
+        end
     end
 end
 Events.OnWeaponHitCharacter.Add(function(wielder, target, weapon, damage)
@@ -1517,7 +1539,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -6047,6 +6069,131 @@ function RT.hitMeTest(player)
     RT.say(player, "Hit-me test: " .. name .. " swings at you. Stand still; the answer comes in a moment")
     HN.log("HIT-ME TEST: " .. name .. " swings at you from " .. HN.round(d * 10) / 10 .. " tiles")
     RT.after(0.25, hitmeStep)
+end
+
+-- (v0.2.51, combat-plan.md piece 7, stage H2) The one-press Struck test: the nearest
+-- survivor is struck the way your own swing strikes them (the game's hit on their
+-- body, with you as the one who swings), and the test looks at what came of it.
+--  1. One blow: the record is hurt (or their clothes stopped it) and they flinch.
+--  2. RT.STRUCK_DRY more blows that only ask the game's part to be stopped, so the
+--     game's 1 in 30 crawler roll would have had its chances.
+--  3. One critical blow: they are knocked down, by us.
+--  4. Half a second later: the body is not a crawler, is not after you, lost no health
+--     of its own, and the game was stopped on every blow.
+-- PASS, FAIL (it says which of these went wrong) or NOT RUN. They are really hurt by
+-- two blows. Call rate: on command only.
+RT.STRUCK_DRY = 30
+
+local function struckEnd(c, text)
+    more.struck = nil
+    RT.say(c.player, text)
+end
+
+local function struckCheck()
+    local c = more.struck
+    if c == nil then return end
+    local body, rec = RT.bodies[c.id], Store.get(c.id)
+    if body == nil or rec == nil then
+        struckEnd(c, "STRUCK TEST NOT PROVEN: " .. c.name .. " died of it. Try on someone healthy")
+        return
+    end
+    local bad = {}
+    local function no(t) bad[#bad + 1] = t end
+    if c.err ~= nil then no("the game's hit threw (" .. c.err .. ")") end
+    if c.stopped ~= c.blows then no("the game's part was stopped on " .. c.stopped .. " of " .. c.blows .. " blows") end
+    if not c.hurt and not c.clothes then no("the first blow left no mark on them") end
+    if not c.flinched then no("they did not flinch at the first blow") end
+    if not c.fell then no("the critical blow did not knock them down") end
+    local ok, err = pcall(function()
+        if body:isCrawling() or body:isBecomeCrawler() then no("the body became a crawler") end
+        if c.targeted or body:getTarget() == c.player then no("the body is after you as a zombie") end
+        if body:getHealth() < c.health - 0.001 then no("the body itself lost health (" .. HN.round(c.health * 100) / 100 .. " to " .. HN.round(body:getHealth() * 100) / 100 .. ")") end
+    end)
+    if not ok then no("the body could not be read (" .. tostring(err) .. ")") end
+    local what = c.hurt and c.what or "their clothes stopped the first blow"
+    if #bad == 0 then
+        struckEnd(c, "STRUCK TEST PASS: " .. c.name .. " was struck " .. c.blows .. " times with " .. c.weapon .. ": " .. what ..
+            ", they flinched, the critical blow knocked them down, and the body is no crawler and not after you. They are really hurt")
+    else
+        struckEnd(c, "STRUCK TEST FAIL: " .. table.concat(bad, "; ") .. " (" .. c.name .. ", " .. c.weapon .. ": " .. what .. ")")
+    end
+end
+
+function RT.struckTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Struck test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Struck test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if st.down ~= nil or st.asleep then
+        RT.say(player, "Struck test NOT RUN: " .. name .. " is down or asleep. Wait until they stand")
+        return
+    end
+    -- what you hold, if it is a weapon to hit with; else a baseball bat
+    local item = nil
+    pcall(function()
+        local h = player:getPrimaryHandItem()
+        if h ~= nil and instanceof(h, "HandWeapon") and not h:isRanged() and h:getType() ~= "BareHands" then item = h end
+    end)
+    if item == nil then item = HN.tryOnce("rt.struckBat", instanceItem, RT.WEAPON_ITEM) end
+    if item == nil then
+        RT.say(player, "Struck test NOT RUN: no weapon could be made for the test")
+        return
+    end
+    local c = { id = id, name = name, player = player, blows = 0, weapon = tostring(item:getDisplayName()) }
+    local ok, err = pcall(function() c.health = body:getHealth() end)
+    if not ok then
+        RT.say(player, "Struck test NOT RUN: the body could not be read (" .. tostring(err) .. ")")
+        return
+    end
+    local stopped0 = RT.hitsStopped or 0
+    local function blow(crit)
+        c.blows = c.blows + 1
+        local ok2, err2 = pcall(function()
+            player:setCriticalHit(crit == true)
+            body:Hit(item, player, 1, false, 1)
+        end)
+        pcall(function() player:setCriticalHit(false) end)
+        if not ok2 and c.err == nil then c.err = tostring(err2) end
+    end
+    -- 1. one blow
+    st.shoulder = nil
+    RT.lastStruck = nil
+    blow(false)
+    local ls = RT.lastStruck
+    c.hurt = ls ~= nil and ls.id == id and ls.w ~= nil
+    c.clothes = ls ~= nil and ls.id == id and ls.w == nil
+    c.what = c.hurt and (tostring(Health.WOUND_WORDS[ls.w]) .. " on the " .. tostring(ls.part)) or nil
+    c.flinched = st.shoulder ~= nil
+    -- 2. blows that only ask for the game's part to be stopped
+    if Store.get(id) ~= nil then
+        RT.struckDry = true
+        for _ = 1, RT.STRUCK_DRY do blow(false) end
+        RT.struckDry = nil
+    end
+    -- 3. a critical blow
+    if Store.get(id) ~= nil and RT.walkState(id) ~= nil then
+        blow(true)
+        local st2 = RT.walkState(id)
+        c.fell = st2 ~= nil and st2.down ~= nil
+    end
+    c.stopped = (RT.hitsStopped or 0) - stopped0
+    -- asked now as well as later: our own upkeep may take a zombie's target off again
+    pcall(function() c.targeted = body:getTarget() == player end)
+    more.struck = c
+    RT.say(player, "Struck test: " .. name .. " is struck " .. c.blows .. " times; the answer comes in a moment")
+    HN.log("STRUCK TEST: " .. name .. " is struck " .. c.blows .. " times with " .. c.weapon)
+    RT.after(0.5, struckCheck)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.
