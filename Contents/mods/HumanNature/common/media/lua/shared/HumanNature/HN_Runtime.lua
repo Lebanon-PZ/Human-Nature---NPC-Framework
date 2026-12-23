@@ -1713,7 +1713,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -6638,6 +6638,160 @@ function RT.defendTest(player)
     RT.say(player, "Self-defence test: " .. name .. " is struck as someone weak; the answer comes in " .. RT.DEFEND_S .. " s")
     HN.log("SELF-DEFENCE TEST: " .. name .. " is struck as someone weak, then as someone strong")
     RT.after(RT.DEFEND_S, defendStep)
+end
+
+-- (v0.2.60, combat-plan.md piece 7, stage H5) The one-press Duel test. The nearest
+-- survivor (who must see you) is made strong, handed a bat if their hands are empty,
+-- and struck once the way your own swing strikes them. They should turn on you, come at
+-- you and land a blow; then the test tells them you have backed off, and they should
+-- stand down. Stand still. You are really hit (god mode on or off, as you like).
+--  * PASS: a blow of theirs landed on you, and they stood down when you "backed off".
+--  * FAIL: they did not turn on you, never landed a blow in RT.DUEL_S s (it says what
+--    they were doing), or did not stand down.
+-- What they thought of you before is put back. Call rate: on command only; one look
+-- every half second for at most RT.DUEL_S s.
+RT.DUEL_S = 25
+
+local function duelEnd(c, text)
+    more.duel = nil
+    Defend.testInputs, Defend.testBackedOff = nil, nil
+    RT.zombieRightThere = c.realNear
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if rec ~= nil then
+        rec.gr = c.keep
+        Flee.trustPlayer[c.id] = c.keepTrust
+    end
+    if st ~= nil then
+        st.away, st.foe = nil, nil
+        if body ~= nil then
+            HN.tryOnce("rt.duelStop", function()
+                Body.setPace(body, 0)
+                rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+                body:getPathFindBehavior2():cancel()
+                body:setVariable("bPathfind", false)
+            end)
+        end
+    end
+    RT.say(c.player, text)
+end
+
+local function duelStep()
+    local c = more.duel
+    if c == nil then return end
+    local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
+    if body == nil or rec == nil or st == nil then
+        duelEnd(c, "DUEL TEST NOT PROVEN: " .. c.name .. " died or went away")
+        return
+    end
+    local now = HN.now()
+    local secs = (now - c.start) / 1000
+    local d = math.sqrt(HN.dist2(body:getX(), body:getY(), c.player:getX(), c.player:getY()))
+    local doing = HN.round(d * 10) / 10 .. " tiles from you" .. (st.swinging and ", mid-swing" or "") .. (rec.goalX ~= nil and ", walking" or ", standing") ..
+        (st.foe == nil and ", no longer turned on you" or "") .. (st.away ~= nil and ", getting away" or "") .. (st.down ~= nil and ", down" or "")
+    if c.landedAt == nil then
+        local last = Fight.lastStrike
+        if last ~= nil and last ~= c.seen and last.id == c.id and last.person and last.hit then
+            c.landedAt = secs
+            c.blow = tostring(last.weapon) .. (last.crit and ", a critical hit" or "") .. ", through " .. tostring(last.how)
+            Defend.testBackedOff = true
+            c.backAt = now
+            HN.log("DUEL TEST: " .. c.name .. " landed a blow on you after " .. HN.round(secs * 10) / 10 .. " s; now told you have backed off")
+        elseif st.foe == nil then
+            duelEnd(c, "DUEL TEST FAIL: " .. c.name .. " stopped before landing a blow (" .. doing .. ")")
+            return
+        elseif secs >= RT.DUEL_S then
+            duelEnd(c, "DUEL TEST FAIL: " .. c.name .. " never landed a blow on you in " .. RT.DUEL_S .. " s (" .. doing .. ")")
+            return
+        end
+    else
+        if st.foe == nil then
+            duelEnd(c, "DUEL TEST PASS: " .. c.name .. " turned on you (" .. tostring(c.why) .. "), landed a blow after " .. HN.round(c.landedAt * 10) / 10 .. " s (" .. c.blow ..
+                "), and stood down " .. HN.round((now - c.backAt) / 100) / 10 .. " s after you backed off. What they thought of you before is put back. You are really hit")
+            return
+        elseif now - c.backAt > Defend.BACK_MS + 4000 then
+            duelEnd(c, "DUEL TEST FAIL: " .. c.name .. " landed a blow but did not stand down when you backed off (" .. doing .. ")")
+            return
+        end
+    end
+    RT.after(0.5, duelStep)
+end
+
+function RT.duelTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then
+        RT.say(player, "Duel test: a test is already running")
+        return
+    end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then
+        RT.say(player, "Duel test NOT RUN: no survivor nearby")
+        return
+    end
+    local body, rec = RT.bodies[id], Store.get(id)
+    local name = Store.fullName(rec)
+    local st = RT.walkState(id)
+    if st.down ~= nil or st.asleep or st.fleeing or st.swinging then
+        RT.say(player, "Duel test NOT RUN: " .. name .. " is down, asleep, mid-swing or running from zombies. Wait until they stand")
+        return
+    end
+    if not st.seesPlayer then
+        RT.say(player, "Duel test NOT RUN: " .. name .. " does not see you. Stand in front of them, Invisible off")
+        return
+    end
+    if Fight.weapon(id, body) == nil then
+        HN.tryOnce("rt.duelBat", function()
+            Carry.put(rec, Carry.read(instanceItem(RT.WEAPON_ITEM)))
+            Fight.arm(body, rec)
+        end)
+        if Fight.weapon(id, body) == nil then
+            RT.say(player, "Duel test NOT RUN: " .. name .. " could not be handed a bat")
+            return
+        end
+        HN.log("DUEL TEST: " .. name .. " had no weapon and was handed a baseball bat")
+    end
+    local item = nil
+    pcall(function()
+        local h = player:getPrimaryHandItem()
+        if h ~= nil and instanceof(h, "HandWeapon") and not h:isRanged() and h:getType() ~= "BareHands" then item = h end
+    end)
+    if item == nil then item = HN.tryOnce("rt.duelWeapon", instanceItem, RT.WEAPON_ITEM) end
+    if item == nil then
+        RT.say(player, "Duel test NOT RUN: no weapon could be made for the test")
+        return
+    end
+    local who = Grudge.key(player)
+    local c = { id = id, name = name, player = player, keep = rec.gr, keepTrust = Flee.trustPlayer[id], realNear = RT.zombieRightThere,
+        seen = Fight.lastStrike, start = HN.now() }
+    more.duel = c
+    rec.gr = nil
+    RT.zombieRightThere = function() return false end
+    Defend.testInputs = RT.DEFEND_STRONG
+    st.shoulder = nil
+    RT.noTrace = true
+    local ok, err = pcall(function()
+        player:setCriticalHit(false)
+        body:Hit(item, player, 1, false, 1)
+    end)
+    RT.noTrace = nil
+    if Store.get(id) == nil then
+        duelEnd(c, "DUEL TEST NOT PROVEN: " .. name .. " died of it. Try on someone healthy")
+        return
+    end
+    if not ok then
+        duelEnd(c, "DUEL TEST FAIL: the game's hit threw (" .. tostring(err) .. ")")
+        return
+    end
+    if st.foe == nil then
+        local g = rec.gr ~= nil and rec.gr[who] or nil
+        duelEnd(c, "DUEL TEST FAIL: made strong and struck, " .. name .. " did not turn on you (" .. tostring(g ~= nil and g.did or "no choice made") .. ": " .. tostring(g ~= nil and g.why or "") .. ")")
+        return
+    end
+    c.why = rec.gr[who].why
+    RT.say(player, "Duel test: " .. name .. " is struck and should come at you. Stand still; the answer comes in under " .. RT.DUEL_S .. " s")
+    HN.log("DUEL TEST: " .. name .. " is made strong and struck; they turned on you (" .. tostring(c.why) .. ")")
+    RT.after(0.5, duelStep)
 end
 
 -- Needs self-test (on command only): see Needs.selfTest.

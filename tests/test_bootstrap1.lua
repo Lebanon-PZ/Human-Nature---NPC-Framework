@@ -658,6 +658,7 @@ local function placePlayer(x, y, z)
     player = H.java("IsoPlayer", {
         getX = function() return x end, getY = function() return y end, getZ = function() return z or 0 end,
         isDead = function() return false end,
+        isOnFloor = function() return playerDown == true end, -- (v0.2.60: you, down)
         isInvisible = function() return playerInvisible end,
         isOutside = function() return playerOutside end,
         isSneaking = function() return playerSneaking end,
@@ -21805,6 +21806,213 @@ end
 local ok94, err94 = pcall(section94)
 hitEvents = nil
 H.expect(ok94, "section 94 ran to the end (" .. tostring(err94) .. ")")
+end)()
+
+---------------------------------------------------------------------------
+-- 95. Fighting a person (v0.2.60, combat-plan.md piece 7, stage H5): one who turned on
+-- you comes at you, swings when in reach, rests between swings, and stands down when
+-- you back off or go down; the one-press Duel test.
+---------------------------------------------------------------------------
+;(function()
+local function section95()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerCrit, playerHand, playerDown = false, false, false, nil, nil
+    playerFwd = { 0, -1 }
+    placePlayer(12980.5, 12961.5)
+    HN = startSession()
+    local RT, G, D, Fl, F = HN.RT, HN.Grudge, HN.Defend, HN.Flee, HN.Fight
+    HN.Carry.look = function() return nil end
+    local realUpdate, realReact, realBitten = Fl.update, F.react, F.bitten
+    Fl.update = function() end
+    F.react = function() return false end
+    F.bitten = function() return 0 end
+    local function person(x, y, armed)
+        local p = { id = HN.Store.newId() }
+        HN.Look.newLook(p); HN.Look.newName(p)
+        p.x, p.y, p.z = x, y, 0
+        p.born = 7
+        HN.Store.add(p)
+        local b = RT.buildBody(p, true)
+        if armed then
+            HN.Carry.put(p, HN.Carry.read(instanceItem(RT.WEAPON_ITEM)))
+            F.arm(b, p)
+        end
+        return p, b
+    end
+    local rec, body = person(12980, 12956, true)
+    seconds(2)
+    local sb, stt = st(body), RT.walkState(rec.id)
+    local who = HN.Store.fullName(rec)
+    local you = getSpecificPlayer(0)
+    local me = G.key(you)
+    local realRand = ZombRand
+    ZombRand = function(n) if n == 5 then return 2 end return n - 1 end
+    HN.Grey.exact = true
+    local realRoll = F.roll
+    F.roll = function() return 0.99 end
+    local function turned()
+        rec.gr = { [me] = { h = 30, at = G.now(), n = 1, k = "struck", what = "a test", did = "fight", why = "a test" } }
+        stt.away, stt.foe = nil, { who = me, at = HN.now() }
+        stt.seesPlayer, stt.seenAt = true, HN.now()
+        stt.fightRestAt, stt.swinging = nil, nil
+        F.cancel(rec.id)
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        sb.vars.HNSwing2H, sb.vars.HNSwingHit = nil, nil
+        resetPlayerHit()
+        H.clear()
+    end
+    -- out of reach: they come at you
+    sb.x, sb.y, sb.fwd = 12980.5, 12956.5, { 0, 1 }
+    turned()
+    seconds(1)
+    H.expect(rec.goalX == 12980 and rec.goalY == 12961 and HN.Body.paces[body] == 1 and stt.swinging ~= true, "turned on you, 5 tiles off: they come at you, at a run")
+    sb.y = 12958.5
+    rec.goalX, rec.goalY = nil, nil
+    seconds(1)
+    H.expect(rec.goalX ~= nil and HN.Body.paces[body] == 0, "3 tiles off: at a walk")
+    -- you move: they plan again for where you are now
+    placePlayer(12983.5, 12961.5)
+    you = getSpecificPlayer(0)
+    seconds(1)
+    H.expect(rec.goalX == 12983, "you move a few tiles: they head for where they see you now")
+    placePlayer(12980.5, 12961.5)
+    you = getSpecificPlayer(0)
+    -- in reach: stop, face, swing; the blow lands through the game's own hit
+    sb.y = 12960.5
+    turned()
+    rec.goalX, rec.goalY, rec.goalZ = 12980, 12961, 0
+    seconds(1)
+    H.expect(stt.swinging == true and rec.goalX == nil and sb.vars.HNSwing2H == true and H.logged(who .. " swings Baseball Bat at a person"), "in reach: they stop walking and swing at you")
+    sb.vars.HNSwingHit = true; ticks(1)
+    sb.vars.HNSwing2H = false; ticks(1)
+    H.expect(#playerHit.calls == 1 and F.lastStrike.hit == true and stt.fightRestAt ~= nil, "the blow lands on you, through the game's own hit")
+    local n1 = #playerHit.calls
+    ticks(2)
+    H.expect(stt.swinging ~= true and #playerHit.calls == n1, "they rest between swings, as after any swing")
+    stt.fightRestAt = HN.now() + 5000
+    sb.faced = nil
+    seconds(2)
+    H.expect(stt.swinging ~= true and #playerHit.calls == n1, "still resting two looks later: no swing, they keep facing you")
+    seconds(4)
+    H.expect(stt.swinging == true or #playerHit.calls > n1, "rested: they swing again")
+    -- you are down: they stand down
+    turned()
+    playerDown = true
+    seconds(1)
+    playerDown = nil
+    H.expect(stt.foe == nil and stt.swinging ~= true and H.logged(who .. " stands down: you are down") and #playerHit.calls == 0, "you are down: they stand down, and do not hit you again")
+    -- you back off: 3 s of it, not less
+    turned()
+    sb.y = 12961.5 - 7
+    seconds(2)
+    H.expect(stt.foe ~= nil, "you are 7 tiles off for 2 s: not yet")
+    sb.y = 12960.5
+    seconds(1)
+    sb.y = 12961.5 - 7
+    seconds(2)
+    H.expect(stt.foe ~= nil, "you came back in between: the count starts over")
+    seconds(2)
+    H.expect(stt.foe == nil and HN.Body.paces[body] == 0 and rec.goalX == nil and H.logged(who .. " stands down: you backed off"), "7 tiles off for 3 s: you backed off, they stand down and stop")
+    -- out of their sight counts as backed off too
+    turned()
+    sb.y = 12960.5
+    stt.fightRestAt = HN.now() + 60000
+    stt.seesPlayer = false
+    local realSense = HN.Sense.update
+    HN.Sense.update = function() end -- (they would see you again at once: you are right there)
+    seconds(4)
+    HN.Sense.update = realSense
+    H.expect(stt.foe == nil, "out of their sight for 3 s: backed off as well")
+    -- the grudge gone
+    turned()
+    rec.gr[me].at = G.now() - 400 * 24 * 60
+    seconds(1)
+    H.expect(stt.foe == nil and H.logged(who .. " stands down: they hold nothing against you any more"), "nothing held against you any more: they stand down")
+    -- zombies first
+    turned()
+    stt.fleeing = true
+    seconds(2)
+    H.expect(stt.foe ~= nil and stt.swinging ~= true and rec.goalX == nil, "running from zombies: the fight waits")
+    stt.fleeing = false
+    -- nothing in hand any more: they think again, and with empty hands get away
+    turned()
+    local realWeapon = F.weapon
+    F.weapon = function() return nil end
+    seconds(1)
+    F.weapon = realWeapon
+    H.expect(stt.foe == nil and stt.away ~= nil and rec.gr[me].did == "away" and H.logged(who .. " breaks off and gets away from you: "), "their weapon is gone: they think again, and get away")
+    stt.away = nil
+    H.expect(not HN.disabled["defend.update"] and not HN.disabled["defend.strike"] and not HN.disabled["defend.halt"] and not HN.disabled["defend.pace"], "nothing failed")
+
+    -- the one-press Duel test
+    HN.removeAll()
+    hitEvents = true
+    ZombRand = function(n) if n == 5 then return 2 end return n - 1 end
+    local r2, b2 = person(12980, 12960, false)
+    seconds(2)
+    local s2, st2 = st(b2), RT.walkState(r2.id)
+    s2.x, s2.y, s2.fwd = 12980.5, 12960.5, { 0, 1 }
+    local n2 = HN.Store.fullName(r2)
+    r2.gr = { [me] = { h = 7, at = G.now(), n = 1, k = "struck", what = "an old thing" } }
+    st2.seesPlayer = false
+    H.clear()
+    RT.duelTest(nil)
+    H.expect(H.logged("Duel test NOT RUN: " .. n2 .. " does not see you"), "they do not see you: NOT RUN")
+    st2.seesPlayer, st2.seenAt = true, HN.now()
+    resetPlayerHit()
+    H.clear()
+    RT.duelTest(nil)
+    H.expect(H.logged("DUEL TEST: " .. n2 .. " had no weapon and was handed a baseball bat") and st2.foe ~= nil and H.logged("Duel test: " .. n2 .. " is struck and should come at you"),
+        "Duel test: handed a bat, made strong, struck: they turn on you")
+    local landed = false
+    for _ = 1, 40 do
+        seconds(0.5)
+        st2.seenAt = HN.now()
+        if st2.swinging then
+            s2.vars.HNSwingHit = true; ticks(1)
+            s2.vars.HNSwing2H = false; ticks(1)
+        end
+        if H.logged("DUEL TEST PASS") or H.logged("DUEL TEST FAIL") then break end
+    end
+    H.expect(H.logged("DUEL TEST PASS: " .. n2 .. " turned on you %(.*%), landed a blow after [%d%.]+ s %(Baseball Bat, through the game's own hit%), and stood down [%d%.]+ s after you backed off"),
+        "PASS: they landed a blow on you, and stood down when told you had backed off")
+    H.expect(r2.gr[me].h == 7 and st2.foe == nil and st2.away == nil and D.testInputs == nil and D.testBackedOff == nil and #playerHit.calls >= 1,
+        "what they thought of you is put back, and the test's switches are off")
+    -- they never land a blow
+    local realStrike = F.strike
+    F.strike = function() return false, "a test" end
+    st2.shoulder = nil
+    H.clear()
+    RT.duelTest(nil)
+    for _ = 1, 60 do
+        seconds(0.5)
+        st2.seenAt = HN.now()
+        if H.logged("DUEL TEST FAIL") then break end
+    end
+    F.strike = realStrike
+    H.expect(H.logged("DUEL TEST FAIL: " .. n2 .. " never landed a blow on you in 25 s %("), "they never land a blow: FAIL, with what they were doing")
+    -- they do not turn on you at all
+    local realChoose = D.choose
+    D.choose = function() return "away", "a test", -1 end
+    st2.shoulder = nil
+    H.clear()
+    RT.duelTest(nil)
+    D.choose = realChoose
+    H.expect(H.logged("DUEL TEST FAIL: made strong and struck, " .. n2 .. " did not turn on you %(away: a test%)") and st2.away == nil, "they do not turn on you: FAIL")
+    HN.removeAll()
+    H.clear()
+    RT.duelTest(nil)
+    H.expect(H.logged("Duel test NOT RUN: no survivor nearby"), "nobody there: NOT RUN")
+    F.roll = realRoll
+    ZombRand = realRand
+    hitEvents = nil
+    Fl.update, F.react, F.bitten = realUpdate, realReact, realBitten
+end
+local ok95, err95 = pcall(section95)
+hitEvents = nil
+playerDown = nil
+H.expect(ok95, "section 95 ran to the end (" .. tostring(err95) .. ")")
 end)()
 
 H.done()

@@ -5374,3 +5374,41 @@ That is "keep the biggest two while walking a list once". It is why the console 
 **What went wrong.** In my test rig the "find a free spot" search never found one, because the rig's dice always rolled the highest number, which lands on a corner the search rejects. Real dice would be fine, but it showed there was no second try, so the search now widens once before giving up.
 
 **Try it.** Press "Self-defence test" on the People page, then read the two reasons in the answer. Then hit a survivor yourself and press "Show them".
+
+## 204. A fight as a short list of questions, asked again each second (v0.2.60)
+
+**What we built.** A survivor who turned on you now comes at you, swings when in reach, and stops when you back off or go down.
+
+**The idea: no plan is kept, only the next move.** Once a second the same questions are asked, in order, and the first "yes" decides what they do:
+
+```lua
+if g == nil or not Grudge.holds(rec, who) then standDown(...) return end   -- still angry?
+if down then standDown(body, rec, st, "you are down") return end           -- are you down?
+... have you backed off for 3 seconds? ...
+if st.swinging then return end                                             -- mid-swing: wait
+if d2 <= reach * reach then ... swing ... return end                       -- in reach?
+... otherwise walk to where they see you ...
+```
+
+Because nothing is remembered from one look to the next except a couple of numbers, the fight cannot get stuck in a stale plan: if you move, the next look sees it.
+
+**"For three seconds" without a timer running.** We store the moment you were first seen far off, and compare:
+
+```lua
+if far then
+    if f.farAt == nil then f.farAt = now end
+    if now - f.farAt >= Defend.BACK_MS then standDown(...) end
+else
+    f.farAt = nil      -- you came back: the count starts over
+end
+```
+
+One number and a subtraction. This "remember when it started" pattern is how to say "for at least this long" anywhere.
+
+**Comparing distances without a square root.** `d2 <= reach * reach` compares the squared distance with the squared reach. Same answer, and square roots are the slow part.
+
+**Reusing what was proven.** The swing itself is the same call the Hit-me test proved days ago. This step only decides when to call it.
+
+**A gap the checks found.** One of my deliberate breakages ("skip the rest between swings") was not caught by any test. The code was right, but nothing proved it, so a test was added that makes them rest and checks no swing happens.
+
+**Try it.** Press "Duel test" on the People page and stand still. Then, in real play, hit an armed survivor and walk six tiles away: they should stop.

@@ -24,10 +24,23 @@
 -- are running from zombies (HN_Flee) this does nothing. Afterwards, for as long as the
 -- grudge lasts, they keep Defend.KEEP_R tiles clear of you when they see you nearer.
 --
--- Turning on you: st.foe is set and they face you. The fight itself is stage H5; until
--- then that is all they do.
+-- Turning on you (v0.2.60, stage H5: the fight). st.foe is set and, each look:
+--   * zombies first: while they run from zombies, or are down or asleep, nothing;
+--   * they stop when the grudge is gone, when you are down (on the floor, knocked down
+--     or dead), or when you have backed off: Defend.BACK_R tiles away, or out of their
+--     sight, for Defend.BACK_MS. Joe's call: "someone only defending themselves stops
+--     when you back off or go down. They defend, they do not finish you";
+--   * out of reach of their weapon: they come at you (a run from Defend.CLOSE_RUN tiles,
+--     else a walk), to where they see you, planned again when you have moved a tile;
+--   * in reach: they stop, face you and swing (HN_Fight's swing at a person, the blow
+--     proven in H1), resting between swings as after any swing;
+--   * no weapon left in hand: they think again (Defend.choose), which with empty hands
+--     nearly always means getting away.
+-- Struck again while fighting, they weigh it again like anyone struck. Not in yet:
+-- giving ground mid-fight, and fighting with fists (shoves, H6).
 --
--- Data: st.away = { who, at, legAt } while getting away; st.foe = { who, at } after
+-- Data: st.away = { who, at, legAt } while getting away; st.foe = { who, at, farAt = when
+-- you were first seen backed off, gx / gy = where they last headed for you } after
 -- turning on you; on the record with the grudge: rec.gr[who].did = "away" | "fight",
 -- .why = the reason in words, .shy = true once they have got away (keeps clear).
 --
@@ -69,6 +82,10 @@ Defend.KEEP_R = 7       -- afterwards they keep this far from you while they hol
 Defend.NEAR = 4         -- you this near while they keep clear: they run, not walk
 Defend.LEG_MS = 4000    -- a leg not finished in this long is planned again
 Defend.LOST_MS = 15000  -- not seen you for this long: they stop running
+Defend.BACK_R = 6       -- (v0.2.60) you this far off ...
+Defend.BACK_MS = 3000   -- ... or out of sight, for this long: you have backed off
+Defend.CLOSE_RUN = 4    -- further than this, they come at you at a run
+Defend.testBackedOff = nil -- the Duel test: true = read you as far off
 
 Defend.testInputs = nil -- the Self-defence test's stand-in numbers (a table of fields)
 
@@ -238,7 +255,7 @@ function Defend.update(body, rec, st, now)
     end
     local g = rec.gr ~= nil and rec.gr[who] or nil
     if st.foe ~= nil then
-        if g == nil or not Grudge.holds(rec, who) then st.foe = nil end
+        Defend.fight(body, rec, st, player, who, g, px, py, now)
         return
     end
     -- afterwards: keeping clear of you
@@ -258,6 +275,92 @@ function Defend.update(body, rec, st, now)
                 st.away = nil
             end
         end
+    end
+end
+
+-- They stop fighting you, and why.
+local function standDown(body, rec, st, why)
+    st.foe = nil
+    HN.tryOnce("defend.pace", Body.setPace, body, 0)
+    if rec.goalX ~= nil and st.swinging ~= true then
+        HN.tryOnce("defend.halt", function()
+            rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+            body:getPathFindBehavior2():cancel()
+            body:setVariable("bPathfind", false)
+            body:setMoving(false)
+        end)
+    end
+    HN.log(Store.fullName(rec) .. " stands down: " .. why)
+end
+
+-- (v0.2.60, stage H5) One look of the fight with you. px, py = where they know you to be.
+-- Call rate: the flee job's, only for someone who has turned on you.
+function Defend.fight(body, rec, st, player, who, g, px, py, now)
+    local f = st.foe
+    if g == nil or not Grudge.holds(rec, who) then
+        standDown(body, rec, st, "they hold nothing against you any more")
+        return
+    end
+    local down = false
+    pcall(function() down = player:isDead() or player:isOnFloor() or player:isKnockedDown() end)
+    if down then
+        standDown(body, rec, st, "you are down")
+        return
+    end
+    local x, y = body:getX(), body:getY()
+    local d2 = nil
+    if px ~= nil then d2 = HN.dist2(x, y, px, py) end
+    local far = Defend.testBackedOff == true or d2 == nil or not st.seesPlayer or d2 > Defend.BACK_R * Defend.BACK_R
+    if far then
+        if f.farAt == nil then f.farAt = now end
+        if now - f.farAt >= Defend.BACK_MS then
+            standDown(body, rec, st, "you backed off")
+            return
+        end
+    else
+        f.farAt = nil
+    end
+    if st.swinging then return end
+    local h = Fight.weapon(rec.id, body)
+    if h == nil then
+        -- nothing in hand any more: think again
+        local did, why = Defend.choose(body, rec, st, player, now)
+        if did ~= "fight" then
+            st.foe = nil
+            st.away = { who = who, at = now, legAt = now }
+            g.did, g.why = "away", why
+            if px ~= nil then Defend.startAway(body, rec, st, px, py, now, 1) end
+            HN.log(Store.fullName(rec) .. " breaks off and gets away from you: " .. why)
+        end
+        return
+    end
+    if d2 == nil or math.floor(player:getZ()) ~= math.floor(body:getZ()) then return end
+    local reach = Fight.reach(rec, h)
+    if d2 <= reach * reach then
+        -- in reach: stand, face, swing
+        if rec.goalX ~= nil then
+            HN.tryOnce("defend.halt", function()
+                rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil
+                body:getPathFindBehavior2():cancel()
+                body:setVariable("bPathfind", false)
+                body:setMoving(false)
+            end)
+            HN.tryOnce("defend.pace", Body.setPace, body, 0)
+        end
+        if st.fightRestAt ~= nil and now < st.fightRestAt then
+            HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+            return
+        end
+        if st.seesPlayer then HN.tryOnce("defend.strike", Fight.strike, body, rec, st, player) end
+        return
+    end
+    -- out of reach: come at you, to where they see you
+    if not far and (rec.goalX == nil or f.gx == nil or HN.dist2(px, py, f.gx, f.gy) > 1) then
+        f.gx, f.gy = px, py
+        Walk.go(body, rec, st, math.floor(px), math.floor(py), math.floor(body:getZ()), nil, nil, "at you")
+        local pace = 0
+        if d2 > Defend.CLOSE_RUN * Defend.CLOSE_RUN then pace = 1 end
+        HN.tryOnce("defend.pace", Body.setPace, body, pace)
     end
 end
 

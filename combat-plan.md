@@ -169,7 +169,7 @@ Mostly self-defence. Robbery, grudges and groups at war belong to Interaction. O
 | H2 | **Your hit, handled by us** (built, v0.2.51) | Hitting a survivor no longer lets the game play its zombie reaction on them: our flinch, stagger or fall, with a pause before they can be staggered again so nobody is stun-locked | "Struck test": the test strikes the nearest survivor as you would; PASS when they are wounded by the record, react once, and the body is neither a crawler nor after you as a zombie |
 | H3 | **They remember** (built, v0.2.54) | "Show them" says who hurt them, how badly and how long ago. Others who saw it remember too. An accident is told from an attack | "Grudge test": PASS when the one struck, and one who watched, hold it against you, and one who could not see does not |
 | H4 | **Get away, or fight back** (built, v0.2.59) | Struck, they weigh it: you against them (weapons, health), their temper and nerve. Some run from you and keep clear of you afterwards; some turn on you | "Self-defence test": PASS on the choice and its reason, both ways (the test makes them weak, then strong) |
-| H5 | **Fighting a person** | One who chose to fight comes at you, swings when in reach, gives ground like against a zombie, and stops by the rule in your call 3 | "Duel test": PASS when they landed a blow on you and broke off as the rule says |
+| H5 | **Fighting a person** (built, v0.2.60) | One who chose to fight comes at you, swings when in reach, gives ground like against a zombie, and stops by the rule in your call 3 | "Duel test": PASS when they landed a blow on you and broke off as the rule says |
 | H6 | **Shoves** | You shove one over by the game's odds for people; one right on top of you, or with empty hands, shoves you (a stagger, sometimes a fall, no wound) | "Shove-me test" |
 | H7 | **Pinned** | Standing on someone who is down: their strength and health against yours | "Pinned test" |
 | H8 | **A hostile nature** | A rare one (hot temper, little kindness, armed) starts it, after a warning, and not against someone clearly stronger | "Hostile test" |
@@ -217,6 +217,18 @@ Each stage touches the game, so each waits for the test of the one before. H1 co
 - **Turning on you:** marked and facing you. Nothing more until H5.
 - "Show them" says what they did and why. The Self-defence test strikes the nearest survivor once made weak and once made strong (the test supplies the numbers), and puts back what they thought of you. The Struck and Grudge tests now also put that back and stop them acting on the tests' blows.
 - Not in yet: witnesses doing anything; other goals (hunger, sleep) can still pull at someone getting away between legs; unarmed fighting back (H6).
+
+**Joe's Self-defence test at v0.2.59: PASS** on the second survivor (made weak: got away, 2.7 tiles to 11.5 in 4 s, "empty hands, hurt worse than you"; made strong: turned on him, "the better weapon, the stronger of you two"). The first one died of the test's second blow after about twenty hammer blows over the day's tests. H4 works in game. Joe: "yes, goijng to smoke. stack some things if possible".
+
+**v0.2.60, Dec 22: H5, fighting a person** (`Defend.fight`, `RT.duelTest`). One look a second (the flee job), only for someone turned on you:
+- Zombies, the floor and sleep come first.
+- Stand down when: nothing is held against you any more; you are down (on the floor, knocked down, dead); or you have backed off, which is 6 tiles away or out of their sight for 3 s running (coming back in between starts the count over). His call 3.
+- Out of their weapon's reach: they come to where they see you (a run from 4 tiles, else a walk), planned again when you have moved a tile.
+- In reach: stop, face you, swing (`Fight.strike`, the blow proven in H1), resting between swings as after any swing.
+- Nothing in hand any more: they weigh it again, and with empty hands that nearly always means getting away.
+- Struck again mid-fight they weigh it again like anyone struck, so a fight can turn into flight.
+- Not in: giving ground mid-fight as they do against a zombie; fists (H6); one look a second means up to a second before the first swing.
+- The Duel test makes the nearest survivor (who must see you) strong, hands them a bat if needed, strikes them once, waits for a blow of theirs to land on you, then tells them you have backed off and waits for them to stand down.
 
 **Joe's calls for this stage (settled Dec 22).** Already his from Dec 20: some attack first, by personality, about 1 in 10, armed only; guns come after this.
 
