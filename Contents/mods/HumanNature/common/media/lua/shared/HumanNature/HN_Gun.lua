@@ -579,6 +579,34 @@ function Gun.fire(body, rec, st, target)
     return true
 end
 
+-- What a shot zombie does (v0.2.76). The game reads the reaction off the one who
+-- fires. The firing move sets it to "Shot", and for a player the game then picks the
+-- real one: the head for a critical hit, the belly from the front or from behind,
+-- chest, shoulder or leg from a side. That picking is for players only: asked of a
+-- body it throws, on every shot at a zombie (seen in game 2026-12-24; our harness
+-- zombie took "Shot" quietly, and now throws as the game does). So the pick is made
+-- here, by the game's own rule in our own words, and the game is handed the finished
+-- answer, which it plays as it plays a bat's "HeadLeft". Front and behind are within
+-- Gun.FACING of straight on (about 45 degrees); the left or right of a side shot is
+-- read off the zombie's facing and is our best reading of the game's sides.
+-- Call rate: once per shot that hits a zombie.
+Gun.FACING = 0.7
+Gun.SIDE = { "ShotChest", "ShotChestStep", "ShotLeg", "ShotShoulder", "ShotShoulderStep" }
+function Gun.reaction(body, target, crit)
+    local dx, dy = body:getX() - target:getX(), body:getY() - target:getY()
+    local dot = target:getDotWithForwardDirection(body:getX(), body:getY())
+    if dot >= Gun.FACING then -- from the front: the head goes back
+        if crit then return "ShotHeadBwd" end
+        return ZombRand(2) == 0 and "ShotBelly" or "ShotBellyStep"
+    elseif dot <= -Gun.FACING then -- from behind: the head goes forward
+        if crit then return ZombRand(2) == 0 and "ShotHeadFwd" or "ShotHeadFwd02" end
+        return "ShotBellyStepBehind"
+    end
+    if crit and ZombRand(4) == 0 then return "ShotHeadBwd" end
+    local right = target:getForwardDirectionX() * dy - target:getForwardDirectionY() * dx > 0
+    return Gun.SIDE[ZombRand(#Gun.SIDE) + 1] .. (right and "R" or "L")
+end
+
 -- The moment the shot goes (from HN_Fight's swing engine).
 function Gun.onShot(id, s, byClock)
     local body, rec, st, target, h = s.body, s.rec, s.st, s.target, s.w
@@ -641,6 +669,9 @@ function Gun.onShot(id, s, byClock)
             if was ~= nil then last.wound = HN.tryOnce("gun.partsNew", Gun.partsNew, target, was) end
             pcall(function() last.reaction, last.down = tostring(target:getHitReaction()), target:isKnockedDown() == true end)
         else
+            -- (v0.2.76) the finished reaction, never the firing move's "Shot": Gun.reaction says why
+            last.reaction = Gun.reaction(body, target, crit)
+            body:setVariable(Fight.REACTION_VAR, last.reaction)
             target:Hit(item, body, dmg, false, del)
         end
         body:setCriticalHit(false)

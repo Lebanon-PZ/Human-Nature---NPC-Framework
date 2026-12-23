@@ -873,6 +873,13 @@ The game facts are in `combat-facts.md` section G, what other mods do in `REFERE
 
 **v0.2.75, Dec 23: hand them a gun** (`RT.giveGun`, three buttons on the Guns page). A test tool. The gun is full and chambered; the rounds and the magazine are whatever the gun itself says it takes, so nothing but the gun's name is ours. Why: no one-press test shows the rifle stance, a pump worked after each shot, or loading round by round; with a shotgun in a survivor's pockets and a few zombies made by hand, they can be watched. Found while writing it, from the game's own files: the revolver takes .357 in this version, a gun's reload type comes back as an object whose text is "handgun", "shotgun", "revolver" (the game's own Lua turns it to text the same way we do), and a round's item name comes back as plain text.
 
+**Joe's test, Dec 24 (v0.2.75 in game).** Combat self-test 12 of 12. Gun test PASS. Shoot-me PASS (shot 2 hit, a bullet lodged in the neck, he was knocked down). Gunfight PASS by its own tally (bat for one, gun for five, fired), but the console showed an error on both shots at a zombie. Reload test FAIL ("holds 11 rounds where 6 went in"). Shot test not run (Invisible was off, not pressed again). Hand-a-gun buttons not pressed.
+
+**v0.2.76, Dec 24: the two faults from that test.**
+- *Every shot at a zombie threw.* The firing clip sets `ZombieHitReaction` to "Shot" on the one who fires, as the player's clip does. `CombatManager.processHit` then picks the real reaction, and to do so casts the wielder to a player: a body is not one. Our earlier reading ("no unguarded player cast on the firearm path") missed it because the cast sits behind that one variable. Fix: `Gun.reaction` picks the finished reaction itself by the game's rule (head on a critical hit, belly from front or behind, chest, shoulder or leg from a side) and the game is handed that; it plays it down the same path as a bat's "HeadLeft". The left and right of a side shot is our best reading. The harness zombie now throws on a bare "Shot" as the game does. Call rate: once per shot that hits a zombie.
+- *Reload test on someone already armed.* Their own gun went back in their pockets once the test's was drawn; part way through the hand was picked again and the fuller gun came up. Now any gun, and any magazine or loose round of the test's kind, waits outside their pockets until the answer.
+- Still to test: Shot (Invisible on), Reload again, Gunfight again (read the console for errors), the three hand-a-gun buttons.
+
 ## Stages
 
 One commit each, one test button each. Every stage touches the game (animations, hits, items), so none stacks on an untested one: each waits for your test. The order is Joe's (Dec 20).

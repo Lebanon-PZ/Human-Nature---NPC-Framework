@@ -7965,8 +7965,8 @@ function RT.shotTest(player)
 end
 
 -- Reload test (stage U3). The nearest survivor is handed a pistol that is empty (the
--- magazine in it has no rounds, nothing chambered), a spare magazine with no rounds,
--- and 6 loose rounds. They should eject, fill a magazine round by round, insert it,
+-- magazine in it has no rounds, nothing chambered) and 6 loose rounds. Their own guns,
+-- magazines and rounds wait outside their pockets until the answer (v0.2.76). They should eject, fill a magazine round by round, insert it,
 -- and rack.
 --  * PASS: the gun can fire again, 6 rounds are in it (5 in the magazine, one
 --    chambered), none are left loose, and it took about the game's time for those
@@ -7975,10 +7975,22 @@ end
 -- Call rate: on command only; one look every quarter second for at most RT.RELOAD_S s.
 RT.RELOAD_S = 30
 
+-- (v0.2.76) what the Reload test sets aside: any gun, and the test's own kind of
+-- magazine and loose round (on RT, not a local: this file is at Lua's limit of 200)
+function RT.reloadAside(x)
+    if x.g or x.t == RT.GUN_ROUND or x.t == RT.GUN_MAG then return 1 end
+    return nil
+end
+
 local function reloadEnd(c, text)
     more.reload = nil
     local body, rec, st = RT.bodies[c.id], Store.get(c.id), RT.walkState(c.id)
     if body ~= nil and rec ~= nil and st ~= nil then HN.tryOnce("rt.reloadHolster", Gun.holster, body, rec, st) end
+    -- (v0.2.76) their own guns come back only now: put back sooner, the fuller one was
+    -- picked up again part way and the test counted its rounds (seen in game 2026-12-24)
+    if rec ~= nil and c.keep ~= nil then
+        for i = 1, #c.keep do Carry.put(rec, c.keep[i]) end
+    end
     RT.say(c.player, text)
 end
 
@@ -8047,12 +8059,13 @@ function RT.reloadTest(player)
         RT.say(player, "Reload test NOT RUN: " .. name .. " is busy. Wait until they stand still")
         return
     end
-    -- the test's own pistol: any gun they already carry is set aside for the test
+    -- the test's own pistol: any gun they already carry, and any magazine or loose
+    -- round of the test's kind, is set aside until the test ends (v0.2.76: a spare
+    -- magazine or their own loose rounds would go into the test's gun)
     local keep = {}
     while true do
-        local g = Gun.carried(rec)
-        if g == nil then break end
-        Carry.drop(rec, g)
+        local g = Carry.best(rec, RT.reloadAside)
+        if g == nil or not Carry.drop(rec, g) then break end
         keep[#keep + 1] = g
     end
     local loose0 = Carry.count(rec, RT.GUN_ROUND)
@@ -8066,21 +8079,21 @@ function RT.reloadTest(player)
         Carry.put(rec, e)
         for _ = 1, 6 do Carry.put(rec, Carry.read(instanceItem(RT.GUN_ROUND))) end
     end)
-    for i = 1, #keep do Carry.put(rec, keep[i]) end -- (theirs go back; the test's has the fewest rounds, so it is not the one drawn...)
     if e == nil then
+        for i = 1, #keep do Carry.put(rec, keep[i]) end
         RT.say(player, "Reload test NOT RUN: the pistol could not be made")
         return
     end
-    for i = 1, #keep do Carry.drop(rec, keep[i]) end -- (... so theirs wait outside their pockets until the test ends)
+    -- (v0.2.76) theirs wait outside their pockets until the test ends (reloadEnd)
     local h = Gun.draw(body, rec, st)
-    for i = 1, #keep do Carry.put(rec, keep[i]) end
     if h == nil or not h.gun then
+        for i = 1, #keep do Carry.put(rec, keep[i]) end
         RT.say(player, "Reload test NOT RUN: the gun would not come to " .. name .. "'s hand")
         return
     end
     local speed, rack = Gun.reloadSpeed(rec, st, false), Gun.reloadSpeed(rec, st, true)
     local want = (Gun.TIMES.eject + 6 * Gun.TIMES.fill + Gun.TIMES.insert) / speed / 1000 + Gun.TIMES.rack / rack / 1000
-    more.reload = { id = id, name = name, player = player, start = HN.now(), want = want, loose0 = loose0 }
+    more.reload = { id = id, name = name, player = player, start = HN.now(), want = want, loose0 = loose0, keep = keep }
     RT.say(player, "Reload test: " .. name .. " has an empty pistol and 6 loose rounds; the answer comes in under " .. RT.RELOAD_S .. " s")
     HN.log("RELOAD TEST: " .. name .. " holds an empty pistol; 6 loose rounds in their pockets; the game's timings come to about " .. HN.round(want * 10) / 10 .. " s")
     RT.after(0.25, reloadStep)

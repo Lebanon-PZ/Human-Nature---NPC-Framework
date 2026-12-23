@@ -1,4 +1,4 @@
-# Human Nature (v0.2.75)
+# Human Nature (v0.2.76)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -159,7 +159,9 @@ A bandaged leg limps less (v0.2.74): under a bandage a leg or foot wound slows a
 
 Hand them a gun (v0.2.75): three buttons on the Guns page of the test window give the nearest survivor a loaded pistol, shotgun or revolver, with the rounds that gun takes and a spare magazine if it uses one. For watching guns in free play.
 
-Loaded line: `[HumanNature] loaded v0.2.75`.
+Shot zombies react (v0.2.76): a zombie shot by a survivor now staggers the way the game shows a gunshot: the belly or the head from the front or behind, the chest, shoulder or leg from a side. Before, every such shot raised an error in the console and the zombie showed nothing. The Reload test now works on a survivor who already carries a gun: their own gun, magazines and rounds are set aside until the answer.
+
+Loaded line: `[HumanNature] loaded v0.2.76`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

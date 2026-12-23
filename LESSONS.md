@@ -5927,3 +5927,29 @@ Three answers from the gun itself: how many it holds, what round it takes, what 
 **What went wrong.** Nothing broke this time, because the names were checked in the game's files before a line was written. That check is what turned up the .357.
 
 **Try it.** Guns page: hand a survivor a shotgun, make four or five zombies near them, and watch: the gun should come up, fire, be pumped, and be loaded shell by shell when empty.
+
+## 220. One variable can hide a whole road (v0.2.76)
+
+**What we built.** A fix: a zombie shot by a survivor now staggers like a shot zombie. Before, every such shot put an error in the console.
+
+**What went wrong.** The game's hit code has two roads. Which one it takes depends on one word stored on the shooter: if that word is "Shot", the game works out where the bullet landed, and that part of the code only works for a player. Our firing clip sets that word, just as the player's clip does. So the game went down the players-only road with a survivor, and fell over.
+
+**Why the checks missed it.** Before building, the hit code was read for exactly this kind of trap, and none was seen, because the reading followed the road a bat takes. The test zombie in our own checks was too polite as well: it accepted "Shot" without complaint. Both are the same mistake: checking the road you expect, not the road the data picks.
+
+**How we found it.** The game's console names the line: the error said which game function fell over and which of our lines called it. Reading that function showed the test on the one word.
+
+**The fix.** We choose the finished word ourselves, by the same rule the game uses, and hand it over, so the players-only part is never asked:
+
+```lua
+last.reaction = Gun.reaction(body, target, crit)
+body:setVariable(Fight.REACTION_VAR, last.reaction)
+target:Hit(item, body, dmg, false, del)
+```
+
+`Gun.reaction` returns a name such as "ShotBelly" or "ShotHeadBwd". Front or behind comes from one number the game gives: how much the zombie is facing the shooter (1 is face on, -1 is back turned).
+
+**And the test zombie learned manners.** The pretend zombie in our checks now throws the same error the game does when it is handed a bare "Shot". Run against the old code, five checks fail; with the fix, none. A fake that is kinder than the real thing hides bugs.
+
+**A Lua limit met on the way.** A second fix added one more `local function` to a big file and Lua refused to load it: "main function has more than 200 local variables". One file may hold at most 200 locals at its top level. The cure is to hang the function on a table instead (`function RT.reloadAside(x)`), which costs no local at all.
+
+**Try it.** Guns page, Invisible on: press "Shot test" and watch the zombie when the hit lands. Then open console.txt and search for "Exception": there should be none from Human Nature.

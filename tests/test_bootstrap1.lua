@@ -357,6 +357,8 @@ local function makeZombie(x, y, z)
             s.fwd = { dx / len, dy / len }
             return true
         end,
+        getForwardDirectionX = function() return (s.fwd or { 0, 1 })[1] end,
+        getForwardDirectionY = function() return (s.fwd or { 0, 1 })[2] end,
         getDotWithForwardDirection = function(_, tx, ty)
             bump("dot")
             local dx, dy = tx - s.x, ty - s.y
@@ -453,7 +455,14 @@ local function makeZombie(x, y, z)
         getHitTime = function() return s.hitTime or 0 end,
         Hit = function(_, weapon, wielder, dmg, ignore, mod)
             bump("Hit")
+            -- (v0.2.76) like the game: "Shot" on the one who hits makes it pick the real
+            -- reaction, which it can only do for a player (CombatManager.processHit)
+            if wielder:getVariableString("ZombieHitReaction") == "Shot" then
+                error("ClassCastException: IsoZombie cannot be cast to IsoPlayer (processHit)")
+            end
             s.hits = s.hits or {}
+            s.reactions = s.reactions or {}
+            s.reactions[#s.reactions + 1] = wielder:getVariableString("ZombieHitReaction")
             s.hits[#s.hits + 1] = { weapon = weapon, wielder = wielder, dmg = dmg, ignore = ignore, mod = mod, crit = wielder:isCriticalHit() }
             if hitDead then return 0 end
             -- (v0.2.51) like the game: the event first, and a hit that was asked to be
@@ -481,7 +490,11 @@ local function makeZombie(x, y, z)
             end
             return dmg
         end,
-        setVariable = function(_, n, v) s.vars[n] = v end,
+        setVariable = function(_, n, v)
+            s.vars[n] = v
+            -- (v0.2.76) like the firing clips: 1% in they mark the hit as a gunshot
+            if v == true and (n == "HNFireHandgun" or n == "HNFireRifle") then s.vars.ZombieHitReaction = "Shot" end
+        end,
         getVariableBoolean = function(_, n) return s.vars[n] == true end,
         setAvoidDamage = function(_, v) s.avoid = v end, -- (v0.2.51)
         -- (v0.2.55) what a stagger of ours sets
@@ -755,6 +768,7 @@ local function placePlayer(x, y, z)
         -- (v0.2.50) like the game: the flinch only starts when the switch "hitpvp" is
         -- false; never set, it is neither, and you stay as you were
         setVariable = function(_, k, v) playerBump.vars[k] = v; if playerHit ~= nil then playerHit.vars[k] = v end end,
+        getVariableString = function(_, k) return playerBump.vars[k] end, -- (v0.2.76: the fake zombie's hit reads it off the one who hits)
         getCurrentActionContextStateName = function() return playerHit.state end,
         setHitReaction = function(_, v)
             playerHit.reaction = v
@@ -23470,6 +23484,32 @@ local function section103()
     H.expect(h.item:getCurrentAmmoCount() == 9 and h.item:isRoundChambered() == true and e.am == 9 and e.ch == true and last.left == 10 and stt.needRack == nil,
         "the round is spent and the next one chambers; the pocket entry is kept right")
     H.expect(H.logged(who .. " fires M9 Pistol at a zombie from 6 tiles: a hit %(50 in 100; 10 left%)"), "and it says so, with the odds")
+    -- (v0.2.76) the firing move leaves "Shot" on the one who fires, and the game throws on
+    -- that from a body: the zombie is handed a finished reaction instead
+    H.expect(sb.vars.HNFireHandgun == true and zs.reactions ~= nil and zs.reactions[1] ~= "Shot" and string.sub(tostring(zs.reactions[1]), 1, 4) == "Shot"
+        and #zs.reactions[1] > 4 and last.reaction == zs.reactions[1],
+        "the zombie is handed a finished shot reaction, never the firing move's bare 'Shot' (" .. tostring(zs.reactions and zs.reactions[1]) .. ")")
+    do
+        local keepRand, keepFwd = ZombRand, zs.fwd
+        local bx, by, zx, zy = body:getX(), body:getY(), z:getX(), z:getY()
+        ZombRand = function() return 0 end
+        z:faceLocationF(bx, by)
+        H.expect(Gn.reaction(body, z, false) == "ShotBelly" and Gn.reaction(body, z, true) == "ShotHeadBwd", "shot from the front: the belly, or the head thrown back on a critical hit")
+        ZombRand = function(n) return n - 1 end
+        H.expect(Gn.reaction(body, z, false) == "ShotBellyStep", "or the belly with a step back, by the roll")
+        z:faceLocationF(2 * zx - bx, 2 * zy - by)
+        H.expect(Gn.reaction(body, z, false) == "ShotBellyStepBehind" and Gn.reaction(body, z, true) == "ShotHeadFwd02", "shot from behind: a step forward, or the head thrown forward on a critical hit")
+        ZombRand = function() return 0 end
+        z:faceLocationF(zx - (by - zy), zy + (bx - zx))
+        local a, a2 = Gn.reaction(body, z, false), Gn.reaction(body, z, true)
+        z:faceLocationF(zx + (by - zy), zy - (bx - zx))
+        local b2 = Gn.reaction(body, z, false)
+        ZombRand = function(n) return n - 1 end
+        local b3 = Gn.reaction(body, z, true)
+        H.expect(a == "ShotChestL" and b2 == "ShotChestR" and a2 == "ShotHeadBwd" and b3 == "ShotShoulderStepR",
+            "shot from a side: chest, leg or shoulder on that side, the head one critical hit in four (" .. a .. ", " .. b2 .. ", " .. a2 .. ", " .. b3 .. ")")
+        ZombRand, zs.fwd = keepRand, keepFwd
+    end
     sb.vars.HNFireHandgun = false; ticks(1)
     H.expect(stt.swinging ~= true and stt.fightRestAt ~= nil and stt.fightRestAt - HN.now() > 300 and stt.fightRestAt - HN.now() < 520 and stt.aimFrom > 0 and stt.aimFrom <= 25,
         "the move over: a rest the length of the gun's recoil, and a little aiming time to make up again")
@@ -23716,6 +23756,23 @@ local function section103()
     H.expect(H.logged("RELOAD TEST PASS: " .. n6 .. " ejected the empty magazine, filled one with 6 rounds, put it in and racked: 5 in the magazine and one chambered, in [%d%.]+ s"),
         "Reload test PASS: ejected, filled, inserted, racked, in about the game's time")
     H.expect(C.count(p6, "Base.Bullets9mm") == 0 and Gn.carried(p6).am == 5 and Gn.carried(p6).ch == true and Gn.carried(p6).cl == true, "the six rounds are in the gun, none loose, and it is saved that way")
+    HN.removeAll()
+    -- (v0.2.76, seen in game) the Reload test straight after the Gun test: they already
+    -- carry a loaded pistol, 5 loose rounds and a spare magazine, and none of it may
+    -- find its way into the test
+    local p7, b7, n7 = person()
+    RT.gunTest(nil)
+    H.clear()
+    RT.reloadTest(nil)
+    H.expect(C.count(p7, "Base.Pistol") == 1 and C.count(p7, "Base.9mmClip") == 0 and C.count(p7, "Base.Bullets9mm") == 6 and F.held[p7.id] ~= nil and F.held[p7.id].item:getCurrentAmmoCount() == 0,
+        "Reload test on someone armed: their own gun, magazine and rounds are set aside; the empty test pistol is in hand")
+    for _ = 1, 140 do
+        seconds(0.25)
+        if H.logged("RELOAD TEST PASS") or H.logged("RELOAD TEST FAIL") then break end
+    end
+    H.expect(H.logged("RELOAD TEST PASS: " .. n7 .. " ejected the empty magazine, filled one with 6 rounds"), "and it passes on the test's own six rounds")
+    H.expect(C.count(p7, "Base.Pistol") == 2 and C.count(p7, "Base.9mmClip") == 1 and C.count(p7, "Base.Bullets9mm") == 5 and Gn.carried(p7).am == 10,
+        "after the answer their own gun, spare magazine and 5 loose rounds are back")
     HN.Skills.level = realLevel
     F.roll = realRoll
     ZombRand = realRand
