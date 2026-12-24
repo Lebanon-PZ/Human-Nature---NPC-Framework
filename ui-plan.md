@@ -14,13 +14,33 @@ Written 2026-12-23 at Human Nature v0.2.104. Joe, 2026-12-23: "its time to start
 
 | Rule | From |
 | --- | --- |
-| **It looks like the game.** The game's own panels, buttons, fonts and colours, sized from the player's font setting | Vanilla first |
+| **Three looks, one toggle: Sleek, Vanilla, CleanUI.** Every window is built once and dressed three ways | Joe, 2026-12-23: "with ui, we have 3 looks with a toggle. Sleek, Vanilla, and CleanUI" |
+| **Whatever the look, it is sized from the player's font setting** and behaves the same | Vanilla first |
 | **Few places.** One way to do each thing. Joe's earlier mod ended with about forty windows and menus, the same people on six pages, and eight places to give an order; its own notes call that a mistake | His earlier mod |
 | **Never a number** for what someone thinks of you, in any mode | Joe, 2026-12-23 |
 | **The world keeps running** while a window is open, and danger closes it | The game never pauses for a window |
 | **Mouse, keys and controller from the first build**, not added after | A finished copy |
 | **Every window has a door for add-ons**: a side panel, extra rows | "This is a framework" |
 | **A window only shows what is true**: a row that cannot be used is not there, or says why | Dialogue's first rule |
+
+## 2b. Three looks
+
+Joe, 2026-12-23: "with ui, we have 3 looks with a toggle. Sleek, Vanilla, and CleanUI. i cacn send you a copy of CleanUi to match".
+
+| Look | What it is | Matched against |
+| --- | --- | --- |
+| **Vanilla** | The game's own panels, borders, buttons and fonts, untouched | The game |
+| **CleanUI** | The look of the CleanUI mod, so our windows sit beside its windows without standing out | CleanUI itself. It is already on this PC (`C:\Steam\steamapps\workshop\content\108600\3437629766\mods\CleanUI`), so no copy is needed. Read only: its look is matched with our own drawing, nothing of it is copied, and its licence is read first |
+| **Sleek** | A look of our own | Nothing yet: Joe's choice 6. A picture of all three side by side comes before U1 is finished |
+
+**How it is built.** A window is put together from a handful of our own parts (frame, title, text box, a pick row, a button, the portrait frame, a divider). No part holds a colour or a size of its own: each asks the current look for it. A look is one small table of colours, borders, spacings, corner and button styles. So:
+- a new window gets all three looks for nothing;
+- a fourth look is one more table, and an add-on can bring its own (the framework rule);
+- switching look happens at once, with no restart.
+
+**The toggle** is in the game's own mod options, per player. It changes looks only: what a window does, and what it shows, is the same in all three.
+
+**One thing to check with CleanUI switched on:** it restyles the game's own windows. A window of ours built from the game's parts might be restyled by it as well, on top of our own CleanUI look. U1 tries both mods together.
 
 ## 3. What the game gives us
 
@@ -52,7 +72,7 @@ One commit, one test button and one lesson each.
 
 | # | Stage | You will see | One-press test | Leans on |
 | --- | --- | --- | --- | --- |
-| U1 | **The door and the window** | Right-click a survivor: "Talk". They stop and face you. The window opens with their face, a line, and picks you can click, press by number, or choose on a controller. What is said shows over both heads. It closes when you walk off, when danger comes, or on Esc, and they go back to what they were doing | "Talk test": opens on the nearest survivor, plays a short exchange by itself, closes; PASS when each step happened and they resumed | Nothing new. Built now, on what exists |
+| U1 | **The door and the window** | The three looks and their toggle. Right-click a survivor: "Talk". They stop and face you. The window opens with their face, a line, and picks you can click, press by number, or choose on a controller. What is said shows over both heads. It closes when you walk off, when danger comes, or on Esc, and they go back to what they were doing | "Talk test": opens on the nearest survivor, plays a short exchange by itself, closes; PASS when each step happened and they resumed | Nothing new. Built now, on what exists |
 | U2 | **The name** | "Stranger" or a name when you point at someone | "Name test" | Interaction P1 |
 | U3 | **The medical panel** | Right-click, "Medical check"; they agree or not; their wounds as far as your skill shows them; you treat one | "Tend test" | Interaction P5 |
 | U4 | **The trade panel** | Right-click, "Trade"; two columns; they refuse a bad deal in words | "Trade test" | Interaction P6 |
@@ -93,3 +113,5 @@ One commit, one test button and one lesson each.
 | 3 | Where the talk window sits | Bottom middle, above the hotbar / beside the person / where you last left it | **Bottom middle the first time, then where you left it,** as the game's own windows do |
 | 4 | Trade and Medical | Docked beside the talk window / their own separate windows | **Docked.** They can then say why they refuse, in the same place |
 | 5 | The name on mouse-over | Always / only within a few tiles / never, only in the talk window | **Within a few tiles.** The game hides player names behind you and at a distance by its own settings |
+| 6 | What Sleek looks like | Dark and flat with thin lines / frosted and rounded / something you have a picture of | **Yours to say.** I will show the talk window in all three looks side by side, with a first guess at Sleek (dark, flat, thin borders, more room, no heavy title bar), for you to react to |
+| 7 | Which look is on at first | Vanilla / Sleek / CleanUI when that mod is on, else Vanilla | **CleanUI when that mod is on, else Vanilla.** A player who chose CleanUI has already said what they want |
