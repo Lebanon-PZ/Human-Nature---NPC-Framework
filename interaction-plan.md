@@ -242,7 +242,7 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
   - an insult, a thumbs down: a small thing held against you. A thank-you, a thumbs up: a small thing for you, once.
   - cease fire: weighed by one who is fighting you, as backing off is today.
   - the rest of the wheel (move out, fire, come front, follow behind) are orders for a squad: the tactics plan.
-- **Words: the dialogue tree (Joe's call, 2026-12-23).** Signs cannot say "do you have water?" or "I'll trade". Talk is a big dialogue tree with a plan of its own, written next. What this stage leaves ready for it: a survivor who stops and faces you to talk and breaks off for danger; what they are willing to tell, by trust (the truth, something vague, nothing); the reason in words behind every yes and no (P3); and who is in earshot (the game's say carries 30 tiles). The game's own right-click entries on a player (Trade, Medical check) are the first two doors into it.
+- **Words: the dialogue tree (Joe's call, 2026-12-23).** Signs cannot say "do you have water?" or "I'll trade". Talk is a big dialogue tree with a plan of its own: `dialogue-plan.md`. What this stage leaves ready for it: a survivor who stops and faces you to talk and breaks off for danger; what they are willing to tell, by trust (the truth, something vague, nothing); the reason in words behind every yes and no (P3); and who is in earshot (the game's say carries 30 tiles). The game's own right-click entries on a player (Trade, Medical check) are the first two doors into it.
 - **One thing to settle in game first:** a line of text over a survivor's own head. The game's "say" refuses a zombie body; a lower-level call should draw it. If it does not, their lines stay where they are today.
 - **Survivor to survivor:** the same signs, the same reading. They greet, warn and beckon each other.
 - **Test.** Each sign in turn at the nearest survivor, once seen and once behind their back. PASS when the seen ones are answered by stance and the unseen ones are not.
@@ -354,7 +354,7 @@ Nothing here runs every frame. A world where nobody is near anybody pays for the
 ## 9. Not in this plan
 
 - **Group politics, diplomacy and trade between groups** (Joe, 2026-12-23: "group politics, diplomacy, and trade will come later"): sides, territory, alliances, feuds, raids, deals, caravans. Their own plan, after dialogue, starting from what his earlier mod decided. Swapping things between two people (P6) stays in this plan.
-- **The dialogue tree** (his call): its own plan, next.
+- **The dialogue tree** (his call): its own plan, `dialogue-plan.md`, built alongside this one.
 - **Squads, formations, tactics**: `tactics-plan.md`. Its first stage (two together) is this plan's P7.
 - **Custom sign clips** (throat slit, and any sign the game lacks): with the looks round, `combat-plan.md` piece 16.
 - **More than one player in every corner of the code**: the memory is keyed by name from the start, so it carries; the rest is multiplayer work.
