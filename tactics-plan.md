@@ -1,10 +1,10 @@
 # Squads: moving as a group, tactics and counter-tactics
 
-Written 2026-12-24 at Human Nature v0.2.89. **A plan for later. Nothing here is built, and nothing here is next.**
+Written 2026-12-24 at Human Nature v0.2.89, before Interaction. **Checked against what Interaction built on 2026-12-24, at v0.3.1 (section 3), and begun: T1 is built, v0.3.2.** T2 is next.
 
 Joe, 2026-12-24: "I also want you to plan something for later. Essentially, it helps groups move as a group, use squad tactics that actually play out, and counter tactics. For pvp or pve." And: "Make sure it covers human limitations, movement and formations, multi squad heirarchy for when groups get larger".
 
-This sits on top of things that do not exist yet (section 3). It is written now so those things are built with it in mind.
+When it was written it sat on top of things that did not exist. Most of them do now: section 3 says which.
 
 ## 1. In very simple words
 
@@ -28,25 +28,36 @@ This sits on top of things that do not exist yet (section 3). It is written now 
 | Baseline now, traits later | One ordinary careful person in each role first. One hook per number a trait or training could change |
 | Call rates | Thinking is per squad, by its leader, every few seconds. A member's own part is a few compares a second. Nothing per frame |
 
-## 3. What this waits for
+## 3. What this waited for, and what is there now
 
-None of these is in this plan. Each is planned or outlined elsewhere.
+Checked against the code on 2026-12-24, at v0.3.1.
 
-| Needs | Why | Where it is planned |
+| Needs | Now | What that changes here |
 | --- | --- | --- |
-| Survivors noticing each other | Everything here starts with seeing a friend | `combat-plan.md` piece 14 (S1), Interaction |
-| Trust, and groups with members | A squad is a group that acts together | Interaction and groups (not yet planned in detail) |
-| Saying things: voice and signs | Orders and warnings are messages | `combat-plan.md` piece 16 (C1), the emote wheel |
-| Survivor against survivor | Tactics against people | `combat-plan.md` piece 16 (C2) |
-| The server owning survivors | Players and survivors in the same squad, and against each other | The plan doc's multiplayer rule |
+| Survivors noticing each other | **Built** (`HN_Meet`) | Nothing in the way. Where somebody was last seen is kept five minutes for each person, so "last-seen per squad mate" (section 4) needs no new store |
+| Trust, and groups with members | **Built**: trust, love, fear and need (`HN_Bond`), going along together (`HN_Party`), sharing a home (`HN_House`) | A squad does not have to be made: **a party is one**, whoever is followed with whoever goes along. A home has members but nobody who leads it |
+| Saying things: voice and signs | **Half built.** Signs are read and answered (`HN_Signs`), survivors talk (`HN_Chat`, `HN_Talk`) | Four signs on the game's wheel are squad orders and still mean nothing to them: move out, fire, come front, follow behind. No order travels as a message yet. That is T3 |
+| Survivor against survivor | **Built** (`HN_Defend`, `HN_Feud`, guns) | T7 no longer waits for anything but T4 to T6 |
+| The server owning survivors | **Not built** | T10 still waits |
 
-What already exists and will be used:
+**Where what was built differs from this plan:**
+
+1. **T1 was mostly built already, as "going along together"** (v0.2.113): following the ground the other walked, running to catch up, waiting, losing each other and finding each other again. What it lacked is what T1 is now (section 11).
+2. **It is a star and not a chain.** Everybody follows the steps of the one in front, each at their own distance, and nobody follows the back ahead of them. It looks the same in a file, and nothing breaks when somebody in the middle drops out. Section 5 keeps the idea of a file and loses the chain.
+3. **Nobody takes over yet.** When the one they follow dies, the others are on their own again. Sections 6 and 10 want a second. That is T4.
+4. **"Been through together" has a start.** Fighting beside somebody, time spent near them and lives saved are remembered for each person already. T3 can add those up and needs no new count.
+5. **People leave.** A party holds by love, fear or need, weighed every game hour. A squad can lose people in the middle of a plan, so a plan needs "somebody left" among the things that end it.
+6. **Nobody obeys, and that is Joe's word now** ("natural autonomy", 2026-12-24). It fits his calls 6 and 8 in section 12 as suggested; both are still his to settle.
+7. **You always lead.** Survivors follow you or each other. You going along with a survivor is not built (`Moment.leadsHook`), and a squad with a survivor in charge and you in it needs it.
+
+What else exists and will be used:
 
 - Each person's own fight-or-leave choice (`HN_Pressure.lua`), which already steadies with someone trusted in sight.
 - Holding fire when a friend is in the line (`HN_Gun.lua`).
 - The gun choice pricing noise by who would hear it.
 - Slowing for people in the way, keeping a direction, and leaning the way others run (`pathfinding-sight.md` section 14).
-- The hook where trusted people are named (`Flee.alliesHook`) and running to them when frightened.
+- The hook where trusted people are named (`Flee.alliesHook`), filled by friends, those they go with and those they live with, and running to them when frightened.
+- Fear that spreads: seeing somebody run for their life frightens (`HN_Meet`).
 - Voice noise that zombies hear, by loudness (`HN_Sound.lua`).
 - The Stress test, which is how all of this will be judged.
 
@@ -270,7 +281,7 @@ Each stage ends with a test button, and with the Stress test in a form that suit
 
 | # | Stage | You will see | Waits for |
 | --- | --- | --- | --- |
-| T1 | **Two together** | One follows another by the ground they walked; they keep pace; one at a time through a door | Noticing each other, trust |
+| T1 | **Two together** | **Built** (v0.2.113 and v0.3.2). One follows another by the ground they walked; they keep pace; one at a time through a door | Nothing |
 | T2 | **A squad moves** | Three to six in a file, a line, a wedge, a ring at a halt; the shape changes with the ground; they keep it loosely | T1 |
 | T3 | **Saying and hearing** | Orders as messages: range, noise, signs, delay, missed, refused. The "been through together" number | Voice and signs |
 | T4 | **Roles** | Who goes first, who stays back, who carries, who takes over | T2, T3 |
@@ -280,6 +291,18 @@ Each stage ends with a test button, and with the Stress test in a form that suit
 | T8 | **Reading and answering** | The table in section 9, one row at a time, each with a test where one side does it and the other must notice | T7 |
 | T9 | **Several squads** | Aims handed down; squads with jobs; messages late and lost; splitting, joining, taking over | T4, and groups big enough |
 | T10 | **Far away, more players, and a review** | Squads on paper as one roll each; squads with players in them; a two-sided Stress test at size | Paper life, multiplayer |
+
+**T1 as built (v0.3.2, 2026-12-24).** The first run of its test was on the code as it stood. Following in file held up (3 tiles behind on average, never more than about a tile off the track). Two things did not: a friend with a hurt leg was left 13 tiles behind and nobody waited, and people going opposite ways through one door jammed, gave the door up as one that can't be reached, and walked right round the building.
+
+| Part | Where | How |
+| --- | --- | --- |
+| The ground they walked | `HN_Party` | As in v0.2.113; far behind, they now go along the steps, at most eight ahead at a time, and not straight across |
+| The one behind | `HN_Pace` | Runs with one who runs; left behind, jogs until back in place; walks easier when in place; who can't keep up calls out (15 tiles, and the dead hear it) |
+| The one in front | `HN_Pace` | Walks at 0.9 of a full walk, slower when somebody drops back, waits, and stops to look round when no steps are heard. Only what they see or hear counts. Having had to wait, they go slower after it, and pick up again when all keep up. How long they wait is trust, kindness and loyalty against the dead near by; waited for in vain once, not again; one who calls and is not waited for remembers it |
+| Doors | `HN_Turns` | A claim on the doorway that runs out after a second, for everybody and not only friends; a step to the side for whoever comes out; you always go first; nobody waits for more than seven seconds or when running for their life. The last one through shuts what the first one opened |
+| Voices they know | `HN_Sound`, `HN_Pace` | The steps and calls of those they go with are no strange noise |
+
+Every number is at the top of its file, Joe's to change. Test: "Walk-together test", Routes page. **For T2:** `Party.place` gives a spot along the steps; a shape needs a spot beside the way they are heading, and `Pace` needs only how far somebody is from it.
 
 ### How a squad thinks
 

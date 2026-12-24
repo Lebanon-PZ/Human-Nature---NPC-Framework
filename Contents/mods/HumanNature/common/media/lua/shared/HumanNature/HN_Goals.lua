@@ -1501,6 +1501,7 @@ function Goals.leaveBody(rec, st, had)
     st.goal, st.asleep, st.meal, st.treat, st.ill, st.gThinkAt = nil, nil, nil, nil, nil, nil
     st.help, st.tend, st.tended = nil, nil, nil
     st.pk, st.pd, st.pwait = nil, nil, nil -- (v0.2.113)
+    st.turn, st.held, st.ease, st.lead, st.callAt = nil, nil, nil, nil, nil -- (v0.3.2)
     st.feud, st.loot = nil, nil -- (v0.2.114)
     if Needs.asleep(rec) then Needs.wake(rec, Needs.now()) end
     Goals.pending[rec.id] = true

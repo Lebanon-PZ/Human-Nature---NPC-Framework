@@ -1,6 +1,6 @@
 # Interaction, dialogue and UI: handover (planned 2026-12-23)
 
-**START HERE. State at v0.3.1, 2026-12-24: Interaction, dialogue and UI are built, all stages, and talks flow** (`HN_Flow.lua`: leads, turns, and talking weighed against everything else they could do; `HN_Gab.lua`: survivors' own talks, a table of beats). v0.2.124 is on GitHub. Everything below this block is history, newest on top.
+**(What came after: `session-notes/tactics.md`.) START HERE. State at v0.3.1, 2026-12-24: Interaction, dialogue and UI are built, all stages, and talks flow** (`HN_Flow.lua`: leads, turns, and talking weighed against everything else they could do; `HN_Gab.lua`: survivors' own talks, a table of beats). v0.2.124 is on GitHub. Everything below this block is history, newest on top.
 
 | Plan | Built | Not built, on purpose or waiting |
 | --- | --- | --- |

@@ -29,7 +29,8 @@
 -- within a day. Nobody is ever put anywhere. Standing about with the one they are with they do
 -- small things of their own near by (go through the same house), and drop them when the other
 -- moves off. Hungry, thirsty or tired enough, that comes first; then they catch up.
--- One who leads waits for those behind, unless it is fear that holds them.
+-- One who leads waits for those behind, unless it is fear that holds them. How fast each of them
+-- goes, who waits and who calls out: HN_Pace (v0.3.2). One at a time through a door: HN_Turns.
 --
 -- Together they tell each other what they know (Party.share): water, food, beds, and where the dead
 -- were; all of it to somebody trusted, only the last to somebody who is not. Face to face only.
@@ -99,10 +100,11 @@ Party.HEAR = 9                          -- heard close by, unseen
 Party.FURTHER = 6                       -- steps past the last one they saw
 Party.LOST_MS = 45000
 Party.BACK_MIN = 24 * 60                -- lost: fall in again within a day
-Party.RUN, Party.SPRINT, Party.EASY = 6, 14, 3 -- this far behind their place they run, sprint; and walk again
+Party.BESIDE = 1.5                      -- (v0.3.2) a step this near is one they stand on
+Party.CAUGHT_UP = 7                     -- (v0.3.2) this near the other: the older steps no longer matter
+Party.ALONG = 8                         -- (v0.3.2) their place further on than this along the steps: that way, not straight at it
 Party.STEPS = 90                        -- steps kept
 Party.JUMP = 12                         -- one step this long: a car, a teleport; the trail starts afresh
-Party.WAIT_R, Party.WAIT_MS, Party.WAIT_REST = 11, 20000, 60000 -- a leader waits for one this far behind
 Party.REACH = 14                        -- how far from the other they look through houses
 Party.LOOK_MS = 10000
 Party.LOOK_R = 7
@@ -363,6 +365,9 @@ local function known(body, rec, st, w, front, t, now)
     if not sees and not (d <= Party.HEAR and math.abs(fz - z) <= 1) then return nil end
     if st.pk == nil then st.pk = {} end
     st.pk.n, st.pk.at = t.last, now
+    -- (v0.3.2, found in review: a companion ran your old laps of the house again before coming to
+    -- you) near the other: what they walked before the last few steps is behind them both
+    if d <= Party.CAUGHT_UP and fz == z then st.pk.me = math.max(st.pk.me or 0, t.last - math.ceil(d) - 3, t.first) end
     return d, fz ~= z
 end
 
@@ -377,6 +382,7 @@ end
 local function easy(g)
     local st, body = g.paceSt, g.paceBody
     if st == nil then return end
+    st.ease = nil
     if g.quiet then
         g.quiet = nil
         if body ~= nil and body:getCurrentSquare() ~= nil then HN.tryOnce("party.quiet", Body.setQuiet, body, false) end
@@ -466,10 +472,30 @@ function Party.aside(body, rec, st, front, now)
     return true
 end
 
+-- Where on the steps are they themselves? The latest step right beside them (Party.BESIDE): the
+-- other may have turned back or walked rings, and what lies before that need not be walked again.
+-- With none that close, the nearest one within three tiles. Nil when they are off the track.
+local function mine(st, t, x, y, z, upTo)
+    local k = st.pk
+    if k == nil then return nil end
+    local best, bestD, latest = nil, 9, nil
+    for i = math.max(t.first, k.me or t.first), upTo do
+        if t.z[i] == z then
+            local d = HN.dist2(x, y, t.x[i], t.y[i])
+            if d < bestD then best, bestD = i, d end
+            if d <= Party.BESIDE * Party.BESIDE then latest = i end
+        end
+    end
+    k.me = latest or best or k.me
+    return latest or best
+end
+Party.mine = mine
+
 -- The goal in hand, once a second. Returns nil while it goes on, or the words when it is over.
 function Party.follow(body, rec, st, g, now)
     local p = rec.party
     if p == nil then return "is on their own" end
+    if st.turn ~= nil and HN.Turns.fresh(st.turn, now) then return nil end -- (v0.3.2: at a door, somebody else first)
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     g.paused, g.rec, g.paceSt, g.paceBody = false, rec, st, body
     if p.stay ~= nil then
@@ -511,6 +537,7 @@ function Party.follow(body, rec, st, g, now)
         g.quiet, g.paceSt, g.paceBody = creeps or nil, st, body
         HN.tryOnce("party.quiet", Body.setQuiet, body, creeps)
     end
+    st.ease = HN.Pace.ON and HN.Pace.EASY or nil -- (v0.3.2: in their place they walk easier)
     if d ~= nil and not floor and d <= gap + 0.8 then
         -- there: stand
         pace(body, st, g, 0)
@@ -526,9 +553,20 @@ function Party.follow(body, rec, st, g, now)
     end
     local behind = math.sqrt(HN.dist2(x, y, tx, ty))
     if d ~= nil and not floor and d < math.sqrt(HN.dist2(tx, ty, front:getX(), front:getY())) then return nil end -- (nearer than their place already)
-    local want = g.pace or 0
-    if behind > Party.SPRINT then want = 2 elseif behind > Party.RUN then want = math.max(1, math.min(want, 1)) elseif behind < Party.EASY then want = 0 end
-    if creeps then want = 0 end
+    -- (v0.3.2) a long way back along the steps: by the steps, not straight at the place
+    local me = mine(st, t, x, y, z, n)
+    if me ~= nil and n - me > Party.ALONG then
+        behind = math.max(behind, n - me)
+        -- (a step that lies where they stand already takes them nowhere: the next that does not)
+        local m = me + Party.ALONG
+        while m < n and t.z[m] == z and HN.dist2(x, y, t.x[m], t.y[m]) < 4 do m = m + 1 end
+        if m < n then tx, ty, tz = t.x[m], t.y[m], t.z[m] end
+    end
+    if behind > 0.5 then st.ease = nil end
+    local want = HN.Pace.behind(front, fr, behind, g.pace or 0, not still)
+    if front == nil then want = behind > HN.Pace.JOG and 1 or 0 end
+    if creeps or want > 0 and not HN.Pace.runs(rec) then want = 0 end
+    if d ~= nil and not still then HN.tryOnce("pace.call", HN.Pace.call, body, rec, st, w, front, fr, d, now) end
     pace(body, st, g, want)
     local moved = g.px == nil or HN.dist2(g.px, g.py, tx, ty) >= 4 or g.pz ~= tz
     local ended = rec.goalX == nil or rec.goalX ~= g.tx or rec.goalY ~= g.ty
@@ -550,6 +588,14 @@ function Party.follow(body, rec, st, g, now)
     return nil
 end
 
+-- (v0.3.2, seen in game: the one in front stood waiting for a friend, and the friend, five tiles
+-- off, took them for standing about and did the same) Are they waited for, and not there yet?
+-- Then they come all the way.
+local function waited(rec, d)
+    local fst = Store.get(rec.party.w) ~= nil and HN.RT.walk[rec.party.w] or nil
+    return fst ~= nil and fst.pwait ~= nil and (d == nil or d > Party.GAP + (rank(rec) - 1) * Party.EACH + 0.8)
+end
+
 -- The score of keeping company.
 function Party.score(rec, st, nowMin, x, y)
     local p = rec.party
@@ -558,6 +604,7 @@ function Party.score(rec, st, nowMin, x, y)
     local front = Party.front(p.w)
     local t = trails[p.w]
     if front == nil or t == nil then return 0 end
+    if waited(rec, st.pd) then return Party.SCORE end
     if st.pd ~= nil and st.pd <= Party.NEAR and HN.now() - t.movedAt >= Party.IDLE_MS then return 0 end
     return Party.SCORE
 end
@@ -619,31 +666,6 @@ function Party.share(rec, st, o, ost, nowMin)
     return n
 end
 
--- One who leads: does somebody lag? They stand and wait a while.
-local function leads(body, rec, st, now)
-    local l = Party.of(rec.id)
-    if l == nil then return end
-    if st.pwait ~= nil then
-        if now >= st.pwait or Goals.urgent(st) then
-            st.pwait, st.pwaitNo = nil, now + Party.WAIT_REST
-            return
-        end
-    elseif st.pwaitNo ~= nil and now < st.pwaitNo or Goals.urgent(st) or st.goal == nil or not st.goal.walking then return end
-    local far = false
-    for i = 1, #l do
-        local o, b = Store.get(l[i]), HN.RT.bodies[l[i]]
-        local ost = HN.RT.walk[l[i]]
-        if b ~= nil and o ~= nil and o.party ~= nil and ost ~= nil and o.party.lost == nil and o.party.stay == nil and o.party.why ~= "fear" and not ost.asleep
-            and HN.dist2(body:getX(), body:getY(), b:getX(), b:getY()) > Party.WAIT_R * Party.WAIT_R then far = true end
-    end
-    if far and st.pwait == nil then
-        st.pwait = now + Party.WAIT_MS
-        st.goal.paused = true
-        Walk.halt(body, rec)
-        HN.dlog(Store.fullName(rec) .. " waits for the others")
-    elseif not far and st.pwait ~= nil then st.pwait = nil end
-end
-
 function Party.step(body, rec, st, now)
     if not Party.ON then return end
     local p = rec.party
@@ -667,7 +689,7 @@ function Party.step(body, rec, st, now)
         elseif p.stay == nil and (st.goal == nil or st.goal.name ~= "company") and not Goals.busy(st) then
             local t = trails[w]
             local moving = t ~= nil and now - t.movedAt < 1500
-            if (d == nil or floor or d > Party.LEASH or (moving and d > Party.LEASH_MOVE)) and (st.pnews == nil or now - st.pnews > 3000) then
+            if (d == nil or floor or d > Party.LEASH or (moving and d > Party.LEASH_MOVE) or waited(rec, d)) and (st.pnews == nil or now - st.pnews > 3000) then
                 st.pnews = now
                 Goals.news(rec.id)
             end
@@ -683,7 +705,7 @@ function Party.step(body, rec, st, now)
         end
         return
     end
-    leads(body, rec, st, now)
+    HN.tryOnce("pace.lead", HN.Pace.lead, body, rec, st, Party.of(rec.id), now) -- (v0.3.2)
     if st.ppl ~= nil and (st.plook == nil or now >= st.plook) then
         st.plook = now + Party.LOOK_MS
         if Stance.quiet() and not Party.testing then return end

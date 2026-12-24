@@ -116,6 +116,28 @@ words lostyou
   sweet  Where are you? Hello?
   sweet  Oh no. Where did you get to?
 
+words waitup
+  rough  Hey! Slow down, will you?
+  rough  Hold up! I can't go that fast.
+  rough  Oi! I'm falling behind here!
+  plain  Wait! I can't keep up.
+  plain  Slow down! I'm falling behind.
+  plain  Hold on! Give me a minute.
+  sweet  Wait for me, please!
+  sweet  Could you slow down a little?
+  sweet  Please, I can't go that fast!
+
+words iwait
+  rough  Yeah, yeah. I'm waiting.
+  rough  Come on. I haven't got all day.
+  rough  Fine. Catch your breath.
+  plain  Take your time. I'll wait here.
+  plain  All right, I've stopped. Come on.
+  plain  I'm here. No rush.
+  sweet  Sorry! I'll wait for you.
+  sweet  I'm right here. Take it slow.
+  sweet  Don't push yourself. I'll wait.
+
 words foundyou
   rough  There you are. Thought you were dead.
   rough  Lose me again and I'm gone.

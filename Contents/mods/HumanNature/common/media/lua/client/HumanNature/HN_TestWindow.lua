@@ -232,7 +232,8 @@ Win.ROWS = {
     { "Body parts (console)", "body", sp = true },
     { "Trip them (the fall can hurt)", "trip", sp = true },
     { "Health self-test", "healthTest", sp = true },
-    { tab = "Routes", head = "Nearest survivor: routes" },
+    { tab = "Routes", head = "Nearest survivor: routes; and walking together" },
+    { "Walk-together test: three in file, a door, a hurt leg (near a building)", "pair", sp = true },
     { "Over the nearest low fence", "fence", sp = true },
     { "Through the nearest window", "window", sp = true },
     { "Take the nearest stairs", "stairs", sp = true },
@@ -326,6 +327,7 @@ Win.ACTIONS = {
     pad = function(win, p) HN.Pad.checklist(p) end, -- (v0.2.124)
     trespass = function(win, p) HN.FeudTest.trespass(p) return "Trespass test: the answer shows over your head in under a minute" end, -- (v0.2.114)
     together = function(win, p) HN.TogetherTest.together(p) return "Together test: you are walked about; the answer shows over your head in about a minute" end, -- (v0.2.113)
+    pair = function(win, p) HN.PairTest.pair(p) return "Walk-together test: the answer shows over your head in about two minutes" end, -- (v0.3.2)
     give = function(win, p) HN.HelpTest.give(p) return "Give test: the answer shows over your head in under half a minute" end, -- (v0.2.112)
     tend = function(win, p) HN.HelpTest.tend(p) return "Tend test: the answer shows over your head in under a minute" end, -- (v0.2.112)
     kin = function(win, p) HN.HelpTest.kin(p) return "Kin test: the answer shows over your head in about half a minute" end, -- (v0.2.112)

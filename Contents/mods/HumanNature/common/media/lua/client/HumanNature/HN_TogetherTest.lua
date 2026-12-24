@@ -34,6 +34,7 @@ GT.LEG_S = 25
 local function shot(name) if HN.Auto ~= nil and HN.Auto.run ~= nil then getCore():TakeFullScreenshot("HN_" .. name .. ".png") end end
 local function done(c, text)
     HN.Stance.test, HN.Stance.testYou, Party.testing = nil, nil, false
+    if c.walkUp ~= nil then HN.WalkUp.ON = c.walkUp end
     if UI.open ~= nil then UI.close("closed") end
     for i = 1, #c.made do
         local r = Store.get(c.made[i])
@@ -54,8 +55,8 @@ local function legs(p)
     local out = {}
     local home = getCell():getGridSquare(x, y, z)
     for _ = 1, 30 do
-        local sq = Body.findFreeSquare(x, y, z, 5, 9)
-        if sq ~= nil and tostring(LosUtil.lineClear(getCell(), x, y, z, sq:getX(), sq:getY(), z, false)) == "Clear" then out[1] = sq break end
+        local sq = Body.findFreeSquare(x, y, z, 5, 9) -- (in the same room: a glass wall is clear to look through)
+        if sq ~= nil and home ~= nil and sq:getRoom() == home:getRoom() and tostring(LosUtil.lineClear(getCell(), x, y, z, sq:getX(), sq:getY(), z, false)) == "Clear" then out[1] = sq break end
     end
     local gx, gy = HN.Walk.findDoorRoute(x, y, z, 16)
     if gx ~= nil then
@@ -73,7 +74,7 @@ end
 local function arrived(c, now)
     local p = c.player
     if HN.dist2(p:getX(), p:getY(), c.to:getX() + 0.5, c.to:getY() + 0.5) <= 1.2 then return true end
-    if now - c.legAt > GT.LEG_S * 1000 then return nil end
+    if now - c.legAt > (c.leg == 1 and 14 or GT.LEG_S) * 1000 then return nil end
     -- (the game leaves off walking you now and then: again)
     if now - c.legAt > 1500 and not p:isPlayerMoving() and (c.againAt == nil or now - c.againAt > 2000) then
         c.againAt = now
@@ -127,6 +128,12 @@ local function step()
     elseif n == 3 then
         if c.stopAt == nil then
             local a = arrived(c, now)
+            if a == nil and c.leg == 1 and (c.tries or 0) < 3 then -- (the game finds you no way there: somewhere else, then)
+                c.tries = (c.tries or 0) + 1
+                c.legs, c.door = legs(p)
+                walkYou(c, c.legs[1])
+                return RT.after(0.25, step)
+            end
             if a == nil then return done(c, "TOGETHER TEST NOT RUN: you could not walk to " .. c.to:getX() .. "," .. c.to:getY() .. so()) end
             c.far = math.max(c.far or 0, d)
             if a then c.stopAt = now end
@@ -232,7 +239,8 @@ function GT.together(player)
     RT.walkState(rec.id).gThinkAt = HN.now() + 200000
     HN.Goals.pending[rec.id] = nil
     HN.Defend.testHostile, HN.Stance.test, HN.Stance.testYou, Party.testing = false, "ease", {}, true
-    RT.talkTesting = { kind0 = "together", player = player, made = { rec.id }, id = rec.id, n = 0, did = {}, start = HN.now() }
+    RT.talkTesting = { kind0 = "together", player = player, made = { rec.id }, id = rec.id, n = 0, did = {}, start = HN.now(), walkUp = HN.WalkUp.ON }
+    HN.WalkUp.ON = false -- (v0.3.2: or they come over with something to say, and wait for an answer you never give)
     RT.say(player, "Together test: hands off the keys; you walk by yourself. About a minute")
     RT.after(0.5, step)
 end

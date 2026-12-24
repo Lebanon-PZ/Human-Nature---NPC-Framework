@@ -7260,3 +7260,34 @@ B.wouldTell = { next = { "trustYou", "takeBack" },
 **What went wrong.** The words were looked up as `gab.hungry` and are kept as `gab_hungry`. Nothing broke: you would only have read "IGUI_HNT_gab.hungry_plain_1" over their heads. The test read what was really shown, and that is how it came out. Test what the player sees, not only what the code believes.
 
 **Try it.** Add a beat of your own: a line in `Gab.beats`, its name in the `next` of another, and its words in `writing/gab.txt`.
+
+## 273. One at a time through a door (v0.3.2)
+
+**What we built.** People who walk together keep pace with each other, and people at a door take turns.
+
+**Look before you fix.** The plan had a list of things to build. Before writing any of them I wrote the test, and ran it on the mod as it was. Walking in file, which I would have rebuilt, was fine. Two things nobody had reported were not. A friend with a hurt leg was left 13 tiles behind. And when one person came out of a door as two went in, all three jammed in it. The two then marked the door as one that can't be opened, and walked the whole way round the building.
+
+**The Lua in it: a claim that runs out.** Whoever reaches a doorway first writes their name on it, with the time:
+
+```lua
+claims[d.key].id, claims[d.key].at = rec.id, now
+```
+
+Everybody else asks one thing: is there a name on it that is less than a second old?
+
+```lua
+if c.id == id and now - c.at <= Turns.CLAIM_MS then return id end
+```
+
+The one walking through writes it again four times a second. The moment they are through, or fall, or turn and run, they stop writing, and a second later the door is free. There is no code anywhere that gives a door back, so there is none that can forget to.
+
+**What went wrong.**
+- The one in front waited until everybody was within four tiles. The third in a file has their place *at* four tiles. So he stood and waited for somebody who was standing exactly where they should. Each one further back is now allowed a little more.
+- The hurt friend called "Wait!", and the one in front heard a strange noise and walked off to get away from it. He had good ears and no idea whose voice it was. People now know the steps and voices of those they go with. No test on the desk would have found that: two parts, each right, that had never met.
+- A hurt friend stopped five tiles short, because the one in front was standing still and five tiles is near enough to stand about. The one in front was standing still *because he was waiting for that friend*. They looked at each other for 45 seconds. It showed up in one run out of five, after four that passed. Run a thing more than once before you believe it.
+- When the one in front turned back the way they came, the friend's next step on the trail could be the spot they already stood on. So they had "arrived", again and again, and never moved. They now pick up the trail at the *latest* place it passes them.
+- Somebody coming out shut the door in the faces of two about to walk in. Nothing ever opened it again. That one was old, and no test had put three people at one door before.
+
+**A second pair of eyes.** With every test green, somebody who had not written it read the code and found seven faults. The best one: walk three rings round a house and leave, and your companion ran the three rings again before coming after you, because the *oldest* step near them won. My test had missed it by standing them in the very middle of the ring. Each of the seven has its own check now, and each check was tried once with its fix taken out.
+
+**Try it.** In `HN_Pace.lua`, set `Pace.CARES = 100`. Now nobody cares enough to wait. Press "Walk-together test" on the Routes page and see who gets left.

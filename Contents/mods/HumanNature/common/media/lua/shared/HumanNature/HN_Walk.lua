@@ -317,6 +317,8 @@ Walk.downHook = nil
 -- the walk for when the shove is done. One compare otherwise.
 Walk.swingHook = nil
 function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
+    st.turn = nil -- (v0.3.2: waiting at a door, HN_Turns: that was for the old walk)
+    if st.pwait ~= nil then st.pwaitTurn = true end -- (waiting for a friend: stood still again, HN_Pace)
     if st.swinging and Walk.swingHook ~= nil and HN.tryOnce("walk.swing", Walk.swingHook, body, rec, st, x, y, z, viaX, viaY, why) == true then return end
     if st.down ~= nil and Walk.downHook ~= nil and HN.tryOnce("walk.down", Walk.downHook, body, rec, st, x, y, z, viaX, viaY) == true then return end
     if (st.asleep or (st.goal ~= nil and st.goal.lying ~= nil)) and Walk.wakeHook ~= nil then -- (v0.2.102: or lying down awake, ill)
@@ -939,6 +941,11 @@ end
 Walk.BEHIND_R = 4               -- someone this close to the door on the near side: leave it open
 Walk.someoneBehind = nil        -- HN_Runtime: fn(body, rec, st, nx, ny, z) -> true when a person is there
 Walk.lastShut = nil             -- (for the tests) the last door shut behind someone
+Walk.wantedHook = nil           -- (v0.3.2, HN_Turns) fn(door, rec, x, y, z) -> somebody waits their turn at this door, or is about to come in by it
+-- (v0.3.2) fn(body, rec, st) -> true: they stand where they are on their walk for now, and go on
+-- with it after (somebody else's turn at a door, waiting for a friend). Asked with every step of a
+-- walk; HN_Pace sets it.
+Walk.holdHook = nil
 
 local function doorBetween(cell, ax, ay, bx, by, z)
     local a = cell:getGridSquare(ax, ay, z)
@@ -989,7 +996,14 @@ local function doorWatch(body, rec, st)
     elseif goingIn then why = "going inside"
     elseif st.lastOpened == door then why = "as they found it" end
     if why == nil then return end
-    if Walk.someoneBehind ~= nil and HN.tryOnce("walk.behind", Walk.someoneBehind, body, rec, st, near:getX(), near:getY(), z) == true then
+    -- (v0.3.2: or somebody is waiting for them to come out)
+    if (Walk.wantedHook ~= nil and HN.tryOnce("walk.wanted", Walk.wantedHook, door, rec, far:getX(), far:getY(), z) == true)
+        or Walk.someoneBehind ~= nil and HN.tryOnce("walk.behind", Walk.someoneBehind, body, rec, st, near:getX(), near:getY(), z) == true then
+        -- (v0.3.2: whoever comes through last leaves it as it was found)
+        if why == "as they found it" then
+            if Walk.handOn ~= nil then HN.tryOnce("walk.handOn", Walk.handOn, door, rec, near:getX(), near:getY(), z) end
+            st.lastOpened = nil
+        end
         HN.dlog(Store.fullName(rec) .. " leaves the door at " .. far:getX() .. "," .. far:getY() .. " open: someone is right behind them")
         return
     end
@@ -1003,6 +1017,19 @@ local function doorWatch(body, rec, st)
 end
 Walk.doorWatch = doorWatch
 
+-- (v0.3.2, the Walk-together test) They were about to step through an open door and somebody
+-- shut it before they were through: nothing opened it again, two stalls later the door counted as
+-- one that can't be used, and they walked round the building. True when it was opened again.
+-- Only while stepping through (farLeg): one door lookup a brain pass.
+function Walk.reopen(body, rec, st)
+    local x, y, z = math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ())
+    if math.abs(rec.viaX - x) + math.abs(rec.viaY - y) ~= 1 or z ~= (rec.viaZ or z) then return false end
+    local obj, kind = closedCrossing(getCell():getGridSquare(x, y, z), getCell():getGridSquare(rec.viaX, rec.viaY, z))
+    if obj == nil or kind ~= "door" then return false end
+    tryOpen(obj, kind, body, rec, st, rec.viaX, rec.viaY, true, nil, x, y)
+    return crossingOpen(obj, kind) == true
+end
+
 function Walk.step(body, rec, st)
     HN.tryOnce("walk.doorWatch", doorWatch, body, rec, st)
     if st.smash ~= nil then
@@ -1010,6 +1037,19 @@ function Walk.step(body, rec, st)
         return "walking"
     end
     if rec.goalX == nil then return nil end
+    if Walk.holdHook ~= nil and CLIMBS[body:getCurrentStateName()] == nil then
+        local hold = HN.tryOnce("walk.hold", Walk.holdHook, body, rec, st) == true
+        if hold then
+            if st.held == nil then st.held = HN.now() end
+            return "walking"
+        elseif st.held ~= nil then
+            st.held = nil
+            local tried = st.retries -- (how often they were stuck still counts, or a walk with no way through never ends)
+            resetProgress(st)
+            st.retries = tried
+            HN.tryOnce("walk.path", issuePath, body, rec, st)
+        end
+    end
     if st.planWait ~= nil then
         -- a building's map was being built when the order came: plan as soon as it is
         local p = HN.tryOnce("walk.plan", Walk.planHop, body, rec, st, true)
@@ -1102,6 +1142,10 @@ function Walk.step(body, rec, st)
             if st.smash == nil then HN.tryOnce("walk.doors", openDoorsAhead, body, rec, st) end
             resetProgress(st) -- second leg starts with a clean slate
             if st.smash == nil then HN.tryOnce("walk.path", issuePath, body, rec, st) end
+        elseif st.farLeg and not st.round and HN.tryOnce("walk.reopen", Walk.reopen, body, rec, st) then
+            -- (v0.3.2) shut again in front of them: opened again, and on
+            resetProgress(st)
+            HN.tryOnce("walk.path", issuePath, body, rec, st)
         elseif st.round or st.explore then
             HN.tryOnce("walk.gate", openGateAhead, body, rec, st, rec.viaX, rec.viaY)
         end
@@ -1154,7 +1198,7 @@ function Walk.progress(body, rec, st)
         st.lastX, st.lastY = body:getX(), body:getY()
         return
     end
-    if st.smash ~= nil or HN.tryOnce("walk.climbing", climbing, body, rec, st) then
+    if st.held ~= nil or st.smash ~= nil or HN.tryOnce("walk.climbing", climbing, body, rec, st) then -- (held, v0.3.2: standing on purpose)
         st.still = 0
         st.bestAt = HN.now()
         st.lastX, st.lastY = body:getX(), body:getY()

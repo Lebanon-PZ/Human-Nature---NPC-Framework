@@ -127,6 +127,8 @@ require "HumanNature/HN_Signs" -- (v0.2.111: signs without words)
 require "HumanNature/HN_Give" -- (v0.2.112: giving)
 require "HumanNature/HN_Tend" -- (v0.2.112: treating somebody else)
 require "HumanNature/HN_Party" -- (v0.2.113: travelling together)
+require "HumanNature/HN_Pace" -- (v0.3.2: keeping pace with each other)
+require "HumanNature/HN_Turns" -- (v0.3.2: one at a time through a door)
 require "HumanNature/HN_Feud" -- (v0.2.114: survivors falling out)
 require "HumanNature/HN_House" -- (v0.2.115: sharing a home)
 require "HumanNature/HN_Trade" -- (v0.2.117: swapping things)
@@ -603,6 +605,7 @@ local function jobMove(id, now)
     local pace = Body.paces[body]
     local speed
     if pace ~= nil and pace >= 1 then speed = Health.runPace(rec) else speed = Health.walkPace(rec, Panic.rush(rec, st)) end
+    if st.ease ~= nil and (pace == nil or pace < 1) then speed = speed * st.ease end -- (v0.3.2: with others, HN_Pace)
     speed = HN.round(speed * 100) / 100
     if st.walkInjury ~= inj then
         body:setVariable("WalkInjury", inj)
@@ -1426,6 +1429,8 @@ local function onGameStart()
     HN.Stance.reset()
     HN.Signs.reset()
     HN.Party.reset()
+    HN.Pace.reset()
+    HN.Turns.reset()
     HN.House.reset()
     HN.Chat.reset()
     HN.Flow.reset()

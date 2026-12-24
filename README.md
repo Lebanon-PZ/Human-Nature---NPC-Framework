@@ -1,4 +1,4 @@
-# Human Nature (v0.3.1)
+# Human Nature (v0.3.2)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -259,7 +259,9 @@ The flow of a talk (v0.3.0; `HN_Flow.lua`, `writing/FLOW.md`): what they say lea
 
 Survivors' own talks develop (v0.3.1; `HN_Gab.lua`, `writing/gab.txt`): 49 things one person can say, each with what must be true for it, what it leaves open for the other, and what it changes. Who they are and what they know decides where a talk goes: from hunger to who was seen with food, to friends, stealing, whose rules hold, and trust. It leaves marks: friends are warned, the hungry go and ask, somebody is tempted to take. An ordinary chat goes on to the next matter by itself. "Gossip test" on the Company page.
 
-Loaded line: `[HumanNature] loaded v0.3.1`.
+Walking together (v0.3.2, `tactics-plan.md` T1; `HN_Pace.lua`, `HN_Turns.lua`): the one behind runs when the one in front runs, and jogs back into place when left behind; one who can't keep up calls out. The one in front slows down, waits and looks round, by what they see and hear and by how much they care. One at a time through a door, for everybody: whoever is there first goes, the next stands aside, you always go first. They know the steps and voices of those they go with. Cost: doors, four times a second for somebody walking with others near; pace, once a second for somebody who is with somebody. "Walk-together test" on the Routes page.
+
+Loaded line: `[HumanNature] loaded v0.3.2`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 
