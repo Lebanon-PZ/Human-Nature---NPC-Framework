@@ -156,3 +156,8 @@ What the other NPC mods do with firearms, in our own words. Nothing is copied. S
 - Use the game's own hit roll and its own numbers for a shot from a zombie body (the player's rules for the shooter: skill, aiming time, movement, light, panic).
 - Real magazines and rounds in a zombie-body survivor's pockets, reloaded the way a player reloads.
 - Any of it weighed rather than switched: they use fixed range bands and fixed counts.
+
+
+## People with people (read 2026-12-23, for interaction-plan.md)
+
+How the other NPC mods handle meeting, trust, talk, giving, trading, companions and groups, with a closer read of A-Life: written up in `interaction-plan.md`, section 4 (what each does well, their trouble, and where we part from them on purpose). The game's own rules for players dealing with players are in section 3 of the same file. Stay With Me was left unread. Nothing copied.
