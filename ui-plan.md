@@ -16,6 +16,8 @@ Written 2026-12-23 at Human Nature v0.2.104. Joe, 2026-12-23: "its time to start
 | --- | --- |
 | **Keys and on-screen buttons, never a right-click menu.** Everything a player does with a survivor is a button they can see, with its key shown on it | Joe, 2026-12-23. What is on screen is what people see in a clip, and what a new player finds without being told |
 | **Three looks, one toggle: Sleek, Vanilla, CleanUI.** Every window is built once and dressed three ways | Joe, 2026-12-23: "with ui, we have 3 looks with a toggle. Sleek, Vanilla, and CleanUI" |
+| **Colour by the 70 / 25 / 5 rule.** About 70% one main colour, about 25% a second, and a third colour only on the most important action: the reply you are about to pick, the Talk key | Joe, 2026-12-23: "its like 70% primary color, 25% 2nd color, and only the most important actions be a third color" |
+| **Sleek is the signature look**, the one people know the mod by | Joe, 2026-12-23: "sleek ui, which will be our signature ui" |
 | **Whatever the look, it is sized from the player's font setting** and behaves the same | Vanilla first |
 | **Few places.** One way to do each thing. Joe's earlier mod ended with about forty windows and menus, the same people on six pages, and eight places to give an order; its own notes call that a mistake | His earlier mod |
 | **Never a number** for what someone thinks of you, in any mode | Joe, 2026-12-23 |
@@ -32,12 +34,16 @@ Joe, 2026-12-23: "with ui, we have 3 looks with a toggle. Sleek, Vanilla, and Cl
 | --- | --- | --- |
 | **Vanilla** | The game's own panels, borders, buttons and fonts, untouched | The game |
 | **CleanUI** | The look of the CleanUI mod, so our windows sit beside its windows without standing out | CleanUI itself. It is already on this PC (`C:\Steam\steamapps\workshop\content\108600\3437629766\mods\CleanUI`), so no copy is needed. Read only: its look is matched with our own drawing, nothing of it is copied, and its licence is read first |
-| **Sleek** | A look of our own | Nothing yet: Joe's choice 6. A picture of all three side by side comes before U1 is finished |
+| **Sleek** | A look of our own, and the mod's signature | Four directions were drawn on 2026-12-23 for Joe to choose from, each by the 70 / 25 / 5 rule: `mockups/sleek-1-eye-line.png` (no window, subtitles under a strip of their eyes), `sleek-2-flyer.png` (a photocopied notice, answers as tear-off strips), `sleek-3-pager.png` (a 1993 pager screen), `sleek-4-lamp.png` (a quiet dark panel). Joe's choice 6 |
 
 **How it is built.** A window is put together from a handful of our own parts (frame, title, text box, a pick row, a button, the portrait frame, a divider). No part holds a colour or a size of its own: each asks the current look for it. A look is one small table of colours, borders, spacings, corner and button styles. So:
 - a new window gets all three looks for nothing;
 - a fourth look is one more table, and an add-on can bring its own (the framework rule);
 - switching look happens at once, with no restart.
+
+**Dressing the game's own windows (Joe, 2026-12-23: "i also plan to hook vanilla ui to change it").** The look is meant to reach past our windows to the game's: inventory, health, and so on. So a look is written as something any window can ask, not only ours, and each drawing of Sleek shows a backpack list beside the talk window to prove the look carries. This is its own later stage (U7), with three cautions: the game's windows are wrapped, never replaced; other UI mods restyle the same windows (CleanUI among them), so ours stands down where one is active; and a restyle must not add work to every frame.
+
+**Type.** The drawings use stand-in typefaces. In game a look can use the game's own: its plain face, its typewriter face, its handwriting face. Whether a mod can bring a face of its own is to be checked before a look depends on one.
 
 **The toggle** is in the game's own mod options, per player. It changes looks only: what a window does, and what it shows, is the same in all three.
 
@@ -81,6 +87,7 @@ One commit, one test button and one lesson each.
 | U4 | **The trade panel** | The Trade button or key; two columns; they refuse a bad deal in words | "Trade test" | Interaction P6 |
 | U5 | **Controller pass** | Every window from the couch: focus, button pictures, the Interact list | Done by hand with a controller; a checklist in the test window | U1 to U4 |
 | U6 | **A read-through by fresh eyes** | Nothing new: two helpers and then real players try to get lost or stuck in the windows | none | All |
+| U7 | **The game's own windows in our look** | Inventory, health and the like dressed in Sleek when the player picks it; untouched in Vanilla; left to CleanUI when that is on | By eye, window by window; a checklist in the test window | U1, and Joe's word on which windows first |
 
 **U1 is the first thing to build**, and it can be built before any Interaction stage: survivors already see you, and a few lines of small talk are enough to prove the window, the hold, the bubbles, the face and the keys. Whether someone is willing to talk plugs in later through one hook.
 
@@ -116,6 +123,6 @@ One commit, one test button and one lesson each.
 | 3 | Where the talk window sits | Bottom middle, above the hotbar / beside the person / where you last left it | **Bottom middle the first time, then where you left it,** as the game's own windows do |
 | 4 | Trade and Medical | Docked beside the talk window / their own separate windows | **Docked.** They can then say why they refuse, in the same place |
 | 5 | The name on mouse-over | Always / only within a few tiles / never, only in the talk window | **Within a few tiles.** The game hides player names behind you and at a distance by its own settings |
-| 6 | What Sleek looks like | Dark and flat with thin lines / frosted and rounded / something you have a picture of | **Yours to say.** I will show the talk window in all three looks side by side, with a first guess at Sleek (dark, flat, thin borders, more room, no heavy title bar), for you to react to |
+| 6 | What Sleek looks like | 1 Eye line / 2 Flyer / 3 Pager / 4 Lamp / a mix (say, Lamp's panel with Eye line's strip of eyes) | **Eye line.** It is the only one that could not be any other mod: no window, their eyes, the line as a caption. It also makes every screenshot read as a scene. Lamp is the safe one; Flyer is the boldest and is bright at night |
 | 7 | Which look is on at first | Vanilla / Sleek / CleanUI when that mod is on, else Vanilla | **CleanUI when that mod is on, else Vanilla.** A player who chose CleanUI has already said what they want |
 | 8 | The keys at first | Three keys of their own (the picture shows Y, U, H as stand-ins) / one key that opens Talk, with Trade and Medical as buttons inside it | **One key, and the other two as buttons in the talk window and on the prompt.** One key is easy to learn and hard to clash with the game's or another mod's; clicking the prompt's buttons still goes straight there |

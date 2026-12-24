@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sleek: four directions</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    width: 760px; padding: 26px 30px 30px;
+    font-family: "Segoe UI", Tahoma, Arial, sans-serif; color: #ecebe4;
+    background:
+      radial-gradient(ellipse 420px 260px at 22% 30%, rgba(121,128,92,.55), transparent 70%),
+      radial-gradient(ellipse 380px 300px at 84% 62%, rgba(92,78,58,.6), transparent 70%),
+      radial-gradient(ellipse 300px 200px at 60% 12%, rgba(160,150,120,.28), transparent 70%),
+      #2c3027;
+  }
+  section { display: none; }
+  section:target { display: block; }
+  body:not(:has(section:target)) section { display: block; margin-bottom: 54px; }
+
+  .head h2 { font-size: 22px; font-weight: 650; margin: 0 0 4px; }
+  .head p  { font-size: 14px; line-height: 1.45; color: #c9cabb; margin: 0 0 16px; max-width: 640px; }
+  .stage { position: relative; }
+  .gap { height: 12px; }
+  .under { display: flex; gap: 22px; margin-top: 22px; align-items: flex-start; }
+  .under .notes { flex: 1; font-size: 13.5px; line-height: 1.5; color: #d3d4c6; }
+  .under .notes b { color: #f3f2ea; font-weight: 650; }
+  .under .notes p { margin: 0 0 9px; }
+  .split { display: flex; height: 16px; width: 100%; margin: 4px 0 5px; }
+  .split i { display: block; height: 100%; }
+  .split .a { width: 70%; } .split .b { width: 25%; } .split .c { width: 5%; }
+  .legend { font-size: 12px; color: #b3b4a6; }
+  .bag { flex: 0 0 300px; }
+  .bag .row { display: flex; justify-content: space-between; }
+
+  svg.face { display: block; }
+
+  /* shared structure of a talk window */
+  .picks .pick { display: flex; align-items: center; }
+  .picks .n { flex: 0 0 28px; text-align: center; }
+  .foot { display: flex; justify-content: space-between; }
+  .prompt { display: flex; gap: 8px; align-items: center; }
+  .prompt .b { display: flex; align-items: center; gap: 8px; }
+
+  /* =========================================================
+     1. EYE LINE: no window at all. Like subtitles in a film.
+     primary: dark band  secondary: bone type  accent: sodium yellow
+     ========================================================= */
+  .d1 { --band: rgba(8,9,7,.74); --bone: #efe9da; --dim: #aeaa9a; --hot: #f0c23c; }
+  .d1 .prompt .b { font-size: 14px; color: var(--bone); padding: 4px 10px 4px 5px; background: var(--band); }
+  .d1 .prompt .k { width: 22px; height: 22px; line-height: 20px; text-align: center; border: 1px solid var(--dim); font-size: 12px; font-weight: 700; }
+  .d1 .prompt .b.main .k { background: var(--hot); border-color: var(--hot); color: #17150c; }
+  .d1 .win { width: 700px; padding: 20px 0 14px; text-align: center;
+             background: linear-gradient(to bottom, rgba(8,9,7,0), var(--band) 26%, var(--band) 82%, rgba(8,9,7,0)); }
+  .d1 .eyes { width: 250px; height: 52px; margin: 0 auto; border-top: 1px solid var(--bone); border-bottom: 1px solid var(--bone); overflow: hidden; background: #1a1b17; }
+  .d1 .eyes svg { width: 250px; height: 52px; }
+  .d1 .who { font-size: 12.5px; color: var(--dim); margin-top: 7px; }
+  .d1 .dir { font-size: 14px; color: var(--dim); font-style: italic; margin-top: 12px; }
+  .d1 .line { font-size: 27px; color: var(--bone); margin-top: 3px; letter-spacing: .005em; }
+  .d1 .picks { width: 330px; margin: 16px auto 0; text-align: left; }
+  .d1 .pick { font-size: 15.5px; color: var(--bone); padding: 5px 10px 5px 0; }
+  .d1 .pick .n { color: var(--dim); font-size: 13px; }
+  .d1 .pick.hot { background: var(--hot); color: #17150c; font-weight: 600; }
+  .d1 .pick.hot .n { color: #17150c; }
+  .d1 .foot { width: 330px; margin: 9px auto 0; font-size: 12px; color: var(--dim); }
+  .d1 .bag { background: var(--band); padding: 10px 14px 11px; }
+  .d1 .bag .t { font-size: 14px; color: var(--bone); border-bottom: 1px solid var(--dim); padding-bottom: 5px; margin-bottom: 4px; display: flex; justify-content: space-between; }
+  .d1 .bag .t span { color: var(--dim); font-size: 12.5px; }
+  .d1 .bag .row { font-size: 13.5px; color: var(--bone); padding: 4px 0; }
+  .d1 .bag .row span { color: var(--dim); }
+  .d1 .split .a { background: #0b0c0a; } .d1 .split .b { background: var(--bone); } .d1 .split .c { background: var(--hot); }
+
+  /* =========================================================
+     2. FLYER: a photocopied notice taped to a wall.
+     primary: copy paper  secondary: toner black  accent: stamp red
+     ========================================================= */
+  .d2 { --paper: #cfcabb; --ink: #17150f; --soft: #5d5a4f; --hot: #b3261e; --type: "Courier New", Courier, monospace; }
+  .d2 .prompt .b { font-family: var(--type); font-weight: 700; font-size: 14px; color: var(--ink); background: var(--paper); padding: 4px 11px 4px 5px; }
+  .d2 .prompt .k { width: 22px; height: 22px; line-height: 22px; text-align: center; background: var(--ink); color: var(--paper); font-size: 12.5px; }
+  .d2 .prompt .b.main .k { background: var(--hot); color: #fff; }
+  .d2 .win { width: 700px; background: var(--paper); color: var(--ink); position: relative; padding: 22px 22px 0; }
+  .d2 .tape { position: absolute; left: 306px; top: -11px; width: 88px; height: 24px; background: rgba(226,214,160,.82); }
+  .d2 .top { display: flex; gap: 18px; }
+  .d2 .photo { flex: 0 0 118px; height: 138px; border: 2px solid var(--ink); position: relative; overflow: hidden; background: #8d8a80; }
+  .d2 .photo svg { width: 118px; height: 138px; filter: grayscale(1) contrast(1.5); }
+  .d2 .photo::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(23,21,15,.55) 1px, transparent 1.4px); background-size: 4px 4px; }
+  .d2 .who { font-family: "Franklin Gothic Medium", "Arial Narrow", Arial, sans-serif; font-size: 40px; line-height: .95; letter-spacing: -.01em; }
+  .d2 .dir { font-family: var(--type); font-size: 14px; color: var(--soft); margin-top: 12px; }
+  .d2 .line { font-family: var(--type); font-weight: 700; font-size: 23px; margin-top: 5px; }
+  .d2 .picks { margin: 18px -22px 0; }
+  .d2 .pick { font-family: var(--type); font-size: 15.5px; padding: 8px 22px 8px 14px; border-top: 2px dashed rgba(23,21,15,.5); }
+  .d2 .pick .n { font-weight: 700; }
+  .d2 .pick.hot { background: var(--hot); color: #fff; font-weight: 700; }
+  .d2 .foot { font-family: var(--type); font-size: 12px; color: var(--soft); padding: 7px 0 8px; border-top: 2px dashed rgba(23,21,15,.5); margin: 0 -22px; padding-left: 22px; padding-right: 22px; }
+  .d2 .bag { background: var(--paper); color: var(--ink); font-family: var(--type); padding: 12px 14px 4px; }
+  .d2 .bag .t { font-family: "Franklin Gothic Medium", "Arial Narrow", Arial, sans-serif; font-size: 21px; display: flex; justify-content: space-between; align-items: baseline; }
+  .d2 .bag .t span { font-family: var(--type); font-size: 12.5px; color: var(--soft); }
+  .d2 .bag .row { font-size: 13.5px; padding: 6px 0; border-top: 2px dashed rgba(23,21,15,.5); }
+  .d2 .bag .row:first-of-type { margin-top: 8px; }
+  .d2 .split .a { background: var(--paper); } .d2 .split .b { background: var(--ink); } .d2 .split .c { background: var(--hot); }
+
+  /* =========================================================
+     3. PAGER: the grey-green screen of a 1993 pager or handheld radio.
+     primary: screen green  secondary: dark segments  accent: backlight teal
+     ========================================================= */
+  .d3 { --lcd: #a8b298; --ink: #1c2619; --mid: #5f6b55; --case: #1b1d1a; --hot: #0f6f6b; --type: Consolas, "Lucida Console", monospace; }
+  .d3 .prompt .b { font-family: var(--type); font-size: 14.5px; color: var(--ink); background: var(--lcd); padding: 3px 10px 3px 4px; border: 3px solid var(--case); }
+  .d3 .prompt .k { width: 21px; height: 21px; line-height: 21px; text-align: center; background: var(--ink); color: var(--lcd); font-size: 13px; }
+  .d3 .prompt .b.main .k { background: var(--hot); color: #e9f3e6; }
+  .d3 .win { width: 700px; background: var(--case); padding: 8px; }
+  .d3 .scr { background: var(--lcd); color: var(--ink); font-family: var(--type); border: 2px solid var(--ink); }
+  .d3 .bar { display: flex; justify-content: space-between; background: var(--ink); color: var(--lcd); font-size: 14px; padding: 3px 10px; }
+  .d3 .top { display: flex; gap: 14px; padding: 12px 12px 0; }
+  .d3 .photo { flex: 0 0 92px; height: 108px; border: 2px solid var(--ink); position: relative; overflow: hidden; background: #6f7a63; }
+  .d3 .photo svg { width: 92px; height: 108px; filter: grayscale(1) contrast(1.25); }
+  .d3 .photo::after { content: ""; position: absolute; inset: 0; background: rgba(140,156,118,.55); }
+  .d3 .dir { font-size: 14px; color: var(--mid); margin-top: 4px; }
+  .d3 .line { font-size: 25px; margin-top: 6px; }
+  .d3 .picks { padding: 12px 12px 0; }
+  .d3 .pick { font-size: 15.5px; padding: 5px 10px 5px 0; border-top: 1px solid var(--mid); }
+  .d3 .pick.hot { background: var(--hot); color: #e9f3e6; border-top-color: var(--hot); }
+  .d3 .foot { font-size: 12.5px; color: var(--mid); padding: 7px 12px 8px; border-top: 1px solid var(--mid); margin-top: 0; }
+  .d3 .bag { background: var(--case); padding: 6px; }
+  .d3 .bag .in { background: var(--lcd); color: var(--ink); font-family: var(--type); border: 2px solid var(--ink); }
+  .d3 .bag .t { display: flex; justify-content: space-between; background: var(--ink); color: var(--lcd); font-size: 13.5px; padding: 3px 9px; }
+  .d3 .bag .row { font-size: 13.5px; padding: 5px 9px; border-top: 1px solid var(--mid); }
+  .d3 .bag .row:first-of-type { border-top: 0; }
+  .d3 .split .a { background: var(--lcd); } .d3 .split .b { background: var(--ink); } .d3 .split .c { background: var(--hot); }
+
+  /* =========================================================
+     4. LAMP: a quiet dark panel, the colour of the game at dusk.
+     primary: dusk olive  secondary: bone  accent: ember orange
+     ========================================================= */
+  .d4 { --panel: rgba(31,34,27,.94); --bone: #e9e2cf; --dim: #a09d8a; --rule: rgba(233,226,207,.16); --hot: #e2702c; }
+  .d4 .prompt .b { font-size: 14px; color: var(--bone); background: var(--panel); padding: 5px 12px 5px 6px; }
+  .d4 .prompt .k { width: 22px; height: 22px; line-height: 22px; text-align: center; background: rgba(233,226,207,.16); font-size: 12px; font-weight: 700; }
+  .d4 .prompt .b.main .k { background: var(--hot); color: #1c1309; }
+  .d4 .win { width: 700px; background: var(--panel); border-top: 3px solid var(--bone); padding: 18px 20px 0; }
+  .d4 .top { display: flex; gap: 18px; }
+  .d4 .photo { flex: 0 0 100px; height: 116px; background: rgba(233,226,207,.07); overflow: hidden; }
+  .d4 .photo svg { width: 100px; height: 116px; }
+  .d4 .who { font-size: 14px; color: var(--dim); }
+  .d4 .dir { font-size: 14px; color: var(--dim); margin-top: 14px; }
+  .d4 .line { font-size: 25px; font-weight: 300; color: var(--bone); margin-top: 3px; }
+  .d4 .picks { margin: 18px -20px 0; }
+  .d4 .pick { font-size: 15.5px; color: var(--bone); padding: 8px 20px 8px 12px; border-top: 1px solid var(--rule); }
+  .d4 .pick .n { color: var(--dim); font-size: 13px; }
+  .d4 .pick.hot { background: var(--hot); color: #1c1309; font-weight: 600; border-top-color: var(--hot); }
+  .d4 .pick.hot .n { color: #1c1309; }
+  .d4 .foot { font-size: 12px; color: var(--dim); padding: 8px 20px 9px; border-top: 1px solid var(--rule); margin: 0 -20px; }
+  .d4 .bag { background: var(--panel); border-top: 3px solid var(--bone); padding: 10px 14px 6px; }
+  .d4 .bag .t { font-size: 14.5px; color: var(--bone); display: flex; justify-content: space-between; padding-bottom: 7px; }
+  .d4 .bag .t span { color: var(--dim); font-size: 12.5px; }
+  .d4 .bag .row { font-size: 13.5px; color: var(--bone); padding: 6px 0; border-top: 1px solid var(--rule); }
+  .d4 .bag .row span { color: var(--dim); }
+  .d4 .split .a { background: #1f221b; } .d4 .split .b { background: var(--bone); } .d4 .split .c { background: var(--hot); }
+</style>
+</head>
+<body>
+
+<!-- one drawn face, reused -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="face" viewBox="0 0 120 140">
+      <rect width="120" height="140" fill="#3d4237"/>
+      <path d="M22 66 Q18 14 60 12 Q102 14 98 66 L98 98 Q60 76 22 98Z" fill="#3b2c20"/>
+      <path d="M8 140 Q12 104 44 98 L60 108 L76 98 Q108 104 112 140Z" fill="#59634f"/>
+      <rect x="50" y="84" width="20" height="22" fill="#a98d76"/>
+      <ellipse cx="60" cy="60" rx="27" ry="33" fill="#b89a82"/>
+      <path d="M33 50 Q40 24 60 24 Q80 24 87 50 Q74 36 60 37 Q46 36 33 50Z" fill="#3b2c20"/>
+      <path d="M40 52.5 Q47 50.5 54 52.5" fill="none" stroke="#2c2018" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M66 52.5 Q73 50.5 80 52.5" fill="none" stroke="#2c2018" stroke-width="2.6" stroke-linecap="round"/>
+      <ellipse cx="47" cy="60" rx="6.5" ry="3.6" fill="#e9e4d8"/>
+      <ellipse cx="73" cy="60" rx="6.5" ry="3.6" fill="#e9e4d8"/>
+      <circle cx="46" cy="60.4" r="2.9" fill="#2b2a22"/>
+      <circle cx="72" cy="60.4" r="2.9" fill="#2b2a22"/>
+      <path d="M59 62 L56 74 L62 75" fill="none" stroke="#8f735f" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M51 84 Q60 85 69 84" fill="none" stroke="#6d4f43" stroke-width="2.4" stroke-linecap="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- ============ 1 ============ -->
+<section id="eye-line" class="d1">
+  <div class="head">
+    <h2>1. Eye line</h2>
+    <p>No window. Their words sit on the screen like subtitles in a film, under a strip that shows only their eyes. The mod is about reading people, so the eyes are the picture.</p>
+  </div>
+  <div class="stage">
+    <div class="prompt">
+      <div class="b main"><span class="k">Y</span>Talk</div>
+      <div class="b"><span class="k">U</span>Trade</div>
+      <div class="b"><span class="k">H</span>Medical</div>
+    </div>
+    <div class="gap"></div>
+    <div class="win">
+      <div class="eyes"><svg class="face" viewBox="22 47 76 16" preserveAspectRatio="xMidYMid slice"><use href="#face" x="0" y="0" width="120" height="140"/></svg></div>
+      <div class="who">Stranger</div>
+      <div class="dir">Doesn't take her eyes off your hands.</div>
+      <div class="line">Two days. Nothing.</div>
+      <div class="picks">
+        <div class="pick hot"><span class="n">1</span>I've got a tin. It's yours.</div>
+        <div class="pick"><span class="n">2</span>Where have you looked?</div>
+        <div class="pick"><span class="n">3</span>Not my problem.</div>
+        <div class="pick"><span class="n">4</span>Something else...</div>
+      </div>
+      <div class="foot"><span>1 to 4 to answer</span><span>Esc: leave</span></div>
+    </div>
+  </div>
+  <div class="under">
+    <div class="notes">
+      <p><b>Looks like:</b> a film. Nothing between you and the game.</p>
+      <p><b>Good for clips:</b> a screenshot reads as a scene, with the line already captioned.</p>
+      <p><b>Watch out:</b> text over a bright floor needs the dark band to stay readable.</p>
+      <div class="split"><i class="a"></i><i class="b"></i><i class="c"></i></div>
+      <div class="legend">Dark band, bone type, sodium yellow only on your pick and the Talk key</div>
+    </div>
+    <div class="bag">
+      <div class="t">Backpack <span>6.4 of 12</span></div>
+      <div class="row">Tinned soup <span>2</span></div>
+      <div class="row">Water bottle <span>half</span></div>
+      <div class="row">Bandage <span>clean</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section id="flyer" class="d2">
+  <div class="head">
+    <h2>2. Flyer</h2>
+    <p>A photocopied notice taped to a wall, the kind that covers every board after people start going missing. Your answers are the tear-off strips along the bottom.</p>
+  </div>
+  <div class="stage">
+    <div class="prompt">
+      <div class="b main"><span class="k">Y</span>Talk</div>
+      <div class="b"><span class="k">U</span>Trade</div>
+      <div class="b"><span class="k">H</span>Medical</div>
+    </div>
+    <div class="gap" style="height:20px"></div>
+    <div class="win">
+      <div class="tape"></div>
+      <div class="top">
+        <div class="photo"><svg class="face" viewBox="0 0 120 140"><use href="#face"/></svg></div>
+        <div>
+          <div class="who">Stranger</div>
+          <div class="dir">Doesn't take her eyes off your hands.</div>
+          <div class="line">Two days. Nothing.</div>
+        </div>
+      </div>
+      <div class="picks">
+        <div class="pick hot"><span class="n">1</span>I've got a tin. It's yours.</div>
+        <div class="pick"><span class="n">2</span>Where have you looked?</div>
+        <div class="pick"><span class="n">3</span>Not my problem.</div>
+        <div class="pick"><span class="n">4</span>Something else...</div>
+      </div>
+      <div class="foot"><span>1 to 4 to answer</span><span>Esc: leave</span></div>
+    </div>
+  </div>
+  <div class="under">
+    <div class="notes">
+      <p><b>Looks like:</b> paper from that world. Nobody else's mod looks like this.</p>
+      <p><b>Good for clips:</b> the most recognisable of the four at a glance.</p>
+      <p><b>Watch out:</b> a light panel is bright at night. It can be dimmed after dark.</p>
+      <div class="split"><i class="a"></i><i class="b"></i><i class="c"></i></div>
+      <div class="legend">Copy paper, toner black, stamp red only on your pick and the Talk key</div>
+    </div>
+    <div class="bag">
+      <div class="t">Backpack <span>6.4 of 12</span></div>
+      <div class="row">Tinned soup <span>2</span></div>
+      <div class="row">Water bottle <span>half</span></div>
+      <div class="row">Bandage <span>clean</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section id="pager" class="d3">
+  <div class="head">
+    <h2>3. Pager</h2>
+    <p>The grey-green screen of a 1993 pager or a handheld radio: dark blocks on a dull screen, in a black case. The game is set in 1993, and this is what a small screen looked like then.</p>
+  </div>
+  <div class="stage">
+    <div class="prompt">
+      <div class="b main"><span class="k">Y</span>Talk</div>
+      <div class="b"><span class="k">U</span>Trade</div>
+      <div class="b"><span class="k">H</span>Medical</div>
+    </div>
+    <div class="gap"></div>
+    <div class="win">
+      <div class="scr">
+        <div class="bar"><span>Stranger</span><span>3 tiles</span></div>
+        <div class="top">
+          <div class="photo"><svg class="face" viewBox="0 0 120 140"><use href="#face"/></svg></div>
+          <div>
+            <div class="dir">Doesn't take her eyes off your hands.</div>
+            <div class="line">Two days. Nothing.</div>
+          </div>
+        </div>
+        <div class="picks">
+          <div class="pick hot"><span class="n">1</span>I've got a tin. It's yours.</div>
+          <div class="pick"><span class="n">2</span>Where have you looked?</div>
+          <div class="pick"><span class="n">3</span>Not my problem.</div>
+          <div class="pick"><span class="n">4</span>Something else...</div>
+        </div>
+        <div class="foot"><span>1 to 4 to answer</span><span>Esc: leave</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="under">
+    <div class="notes">
+      <p><b>Looks like:</b> a device you could be carrying. Period-correct, and very easy to read.</p>
+      <p><b>Good for clips:</b> strong shape, clear even when a video is small.</p>
+      <p><b>Watch out:</b> it is the least "human" of the four, for a mod about people.</p>
+      <div class="split"><i class="a"></i><i class="b"></i><i class="c"></i></div>
+      <div class="legend">Screen green, dark blocks, backlight teal only on your pick and the Talk key</div>
+    </div>
+    <div class="bag">
+      <div class="in">
+        <div class="t"><span>Backpack</span><span>6.4 of 12</span></div>
+        <div class="row">Tinned soup <span>2</span></div>
+        <div class="row">Water bottle <span>half</span></div>
+        <div class="row">Bandage <span>clean</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4 ============ -->
+<section id="lamp" class="d4">
+  <div class="head">
+    <h2>4. Lamp</h2>
+    <p>A quiet dark panel in the colour of the game at dusk, one pale line across the top, plenty of room. The first Sleek guess, cleaned up: no gold trim, and colour kept for the one thing you are about to do.</p>
+  </div>
+  <div class="stage">
+    <div class="prompt">
+      <div class="b main"><span class="k">Y</span>Talk</div>
+      <div class="b"><span class="k">U</span>Trade</div>
+      <div class="b"><span class="k">H</span>Medical</div>
+    </div>
+    <div class="gap"></div>
+    <div class="win">
+      <div class="top">
+        <div class="photo"><svg class="face" viewBox="0 0 120 140"><use href="#face"/></svg></div>
+        <div>
+          <div class="who">Stranger</div>
+          <div class="dir">Doesn't take her eyes off your hands.</div>
+          <div class="line">Two days. Nothing.</div>
+        </div>
+      </div>
+      <div class="picks">
+        <div class="pick hot"><span class="n">1</span>I've got a tin. It's yours.</div>
+        <div class="pick"><span class="n">2</span>Where have you looked?</div>
+        <div class="pick"><span class="n">3</span>Not my problem.</div>
+        <div class="pick"><span class="n">4</span>Something else...</div>
+      </div>
+      <div class="foot"><span>1 to 4 to answer</span><span>Esc: leave</span></div>
+    </div>
+  </div>
+  <div class="under">
+    <div class="notes">
+      <p><b>Looks like:</b> the game, tidied. It will sit well beside the game's own windows.</p>
+      <p><b>Good for clips:</b> the safest, and the least memorable.</p>
+      <p><b>Watch out:</b> easy to mistake for any other dark UI mod.</p>
+      <div class="split"><i class="a"></i><i class="b"></i><i class="c"></i></div>
+      <div class="legend">Dusk olive, bone, ember orange only on your pick and the Talk key</div>
+    </div>
+    <div class="bag">
+      <div class="t">Backpack <span>6.4 of 12</span></div>
+      <div class="row">Tinned soup <span>2</span></div>
+      <div class="row">Water bottle <span>half</span></div>
+      <div class="row">Bandage <span>clean</span></div>
+    </div>
+  </div>
+</section>
+
+<script>
+  // lets the renderer read how tall the shown part is
+  addEventListener("load", function () {
+    document.body.setAttribute("data-h", String(Math.ceil(document.documentElement.scrollHeight)));
+  });
+</script>
+</body>
+</html>
