@@ -96,7 +96,7 @@ function Stock.have(rec)
         if x.wd ~= nil or x.g then h.weapon = 1 end
         return nil
     end)
-    if rec.home ~= nil and HN.Larder ~= nil and HN.Home.ON then h.larder = rec.home.box ~= nil and rec.home.box.food or 0 end -- (v0.2.100: by what they last saw in it)
+    if rec.home ~= nil and HN.Larder ~= nil and HN.Home.ON then h.larder = (rec.home.box ~= nil and rec.home.box.food or 0) + HN.Larder.stored(rec, now) end -- (v0.2.100: by what they last saw in it)
     local gun = HN.Gun ~= nil and HN.Gun.has(rec) or nil
     if gun ~= nil then
         local ready, spare = HN.Gun.stock(rec, gun)

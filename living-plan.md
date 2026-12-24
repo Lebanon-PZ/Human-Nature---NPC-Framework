@@ -257,7 +257,7 @@ The survival plan's stage 7, unchanged in idea: `rec.home` is a building and a s
 - **What it does**: takes health while there is a lot of poison, and with a Fever; slows healing; takes 1 to 3 kilos off what they can carry; keeps them from stocking up.
 - **Who takes the risk** (call 6, built to its suggestion when Joe said "build stage 7"; his to change, `Ill.LINE`): only the Parched and the starving, and only when a search has found nothing better. Dying of Thirst they take what is there. They note a rain barrel, a river, a puddle, raw or rotten food on the way and come back to it. The careful hold out longer.
 - **Ill**: they throw up when it turns bad (ours: the game has the move and a voice and never uses them), hold their stomach or cough now and then, and lie down: a bed they know, else one nearby, else, from Sick on, the floor. Awake until they are tired. Very Hungry or Parched gets them up.
-- **Bad wounds make nobody ill**, though the plan and Joe were told they would: the game has no such rule. An infected wound only hurts; a world setting (0 unless changed) makes a Fever they already have worse. If Joe wants wound fever it would be ours.
+- **Bad wounds make nobody ill**, though the plan and Joe were told they would: the game has no such rule. An infected wound only hurts; a world setting (0 unless changed) makes a Fever they already have worse. **Settled by Joe, 2026-12-23: "We stay true to vanilla and when we can't, we use real world logic. Not getting sick from infections stays."**
 - In game (self-runs): Ill test passed three times (rotten ham: 30 of poison, Sick, threw up, in bed, up again); drinking from a pond passed (18.9 of poison; the game's sum is 18.9), as a self-run step only, `river`, with no button; Treatment, Eat and Drink still pass. Pictures show them bent over and with a hand to their mouth.
 - Not done: colds (they come from being wet and cold: with the weather), sickness from many corpses (the game does not let a mod read its count), lemon grass, ginger and antibiotics, boiling water. Bottles are never filled with bad water, and bad water already in a bottle is not drunk. Smokers: the cough a player smoker has is once a day; survivors cough more than that already, so nothing was added.
 
@@ -270,6 +270,20 @@ The survival plan's stage 7, unchanged in idea: `rec.home` is a building and a s
 - Wounds: healing by time already works anywhere (health is worked out from time gone by). Treatment on paper: if they carry what it needs, it is done.
 - The dice: the chance a search finds something falls as the world empties. A starting rule is needed (by days since the start); it is Joe's to set.
 - Test: three survivors left for two game days; PASS when each one's record shows what they ate, where they slept and what they carry, and none is at the top of a need.
+
+**Built, v0.2.103** (`HN_Paper.lua`, `Larder.settle` in `HN_Larder.lua`). Joe's rule for it: vanilla first, real-world logic where vanilla has nothing.
+
+- **Pockets first, then home, then out.** The same weighing, food ages, tins and openers, bottles and scores as near you.
+- **Real houses.** The game knows every building of the map without loading it. They go to the nearest one with the rooms they need, are there while they are out, and take as long as the walk and a look round would.
+- **Real loot.** Rolled by the game's own loot dice in made-up cupboards: its lists (mods' too), its loot settings, its "already looted" chance and what goes with it (four things in five).
+- **How the world empties (call 7) is the game's own answer**, not a number of ours: less loot as the days go by, more houses looted before, and each house gone through once, by one of them. They go further as the near ones run out. No setting to pick.
+- **You see it.** Cupboards the game fills for you in a house one of them went through have four things in five gone. They keep out of houses you have been in, built or have loaded.
+- **Water**: a house nobody has been through has some in its pipes, as in the game. At home the tap works until the day the water goes off.
+- **A home** off the map (a bedroom, a bathroom, a kitchen, not too big), one each. Food they can spare is put away there; go there and it is in a real cupboard, less what they ate.
+- **Wounds and illness** as near you: treated with what they carry; ill, they stay in.
+- **Out in the wild**, no house within 240 tiles: the old roll (7 in 10).
+- In game (self-runs): Far test passed (three people, two days, 17 to 21 houses; all ate, drank and slept). Two real people left far away for some hours, then visited (a self-run step, `visit`, no button): there in person, and the tins they had put by were in a real cupboard. Home and Larder tests still pass. Two cupboards take 4 ms at most (a whole house at once took 17).
+- Not done: zombies and dangers on paper (nobody is attacked while far away), foraging as a skill, meeting each other, bad water on paper, sharing a house.
 
 ### L9. Self-test, stress run and review
 
@@ -332,5 +346,5 @@ None of these is settled. Each has a suggestion; they are his.
 | 4 | Will they take from your things? | Never from rooms a player built, as today, until groups exist |
 | 5 | A home: can it be a house you live in? Do they lock doors? | Not a player's building. Shut, not locked, until keys and locks are looked at |
 | 6 | Bad water and illness (L7) | Only when badly thirsty; it can make them ill once L7 is built. **Built this way in v0.2.102 when he said to build L7; still his to change** |
-| 7 | How fast the world empties on paper (L8) | A slow fall by days survived, his to set after watching |
+| 7 | How fast the world empties on paper (L8) | **Settled by his rule of 2026-12-23 (vanilla first): the game's own loot settings, looted-house chance, and each house gone through once (v0.2.103)** |
 | 8 | Weather: after this module, or with gear? | With gear |

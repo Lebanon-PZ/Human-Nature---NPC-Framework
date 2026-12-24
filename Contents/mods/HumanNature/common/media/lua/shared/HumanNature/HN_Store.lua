@@ -16,6 +16,7 @@ Store.ROOT_KEY = "HumanNature"
 Store.SCHEMA = 1
 
 local root = nil
+local goneN = nil
 
 -- One upgrade step per schema version goes here, oldest first. A save made by a newer
 -- version of the mod is left untouched and the mod stays off, so nothing gets broken.
@@ -49,7 +50,7 @@ function Store.load()
         root = nil
         return false
     end
-    root = r
+    root, goneN = r, nil
     return true
 end
 
@@ -76,6 +77,23 @@ function Store.count()
     local n = 0
     for _ in pairs(root.npcs) do n = n + 1 end
     return n
+end
+
+-- (v0.2.103) The houses far survivors have been through (HN_Paper): house id -> the day. One
+-- list for the world, saved. goneCount: how many, kept so that asking costs one compare.
+function Store.gone()
+    if root == nil then return {} end
+    if root.gone == nil then root.gone = {} end
+    goneN = nil
+    return root.gone
+end
+function Store.goneCount()
+    if root == nil or root.gone == nil then return 0 end
+    if goneN == nil then
+        goneN = 0
+        for _ in pairs(root.gone) do goneN = goneN + 1 end
+    end
+    return goneN
 end
 
 -- Ids are strings ("n1", "n2", ...) so the table is never a sparse array, and they

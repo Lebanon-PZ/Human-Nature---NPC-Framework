@@ -207,6 +207,7 @@ Win.ROWS = {
     { "Home test: do they find a home, shut it and come back to it? (near houses)", "home", sp = true },
     { "Dead tired test: do they lie down where they are?", "floor", sp = true },
     { "Starve test: what does dying of thirst take?", "starve", sp = true },
+    { "Far test: three people live two days far away: do they manage?", "far", sp = true },
     { "Goals self-test", "goalsTest", sp = true },
     { tab = "Health", head = "Nearest survivor: health and body parts" },
     { "Body parts (console)", "body", sp = true },
@@ -252,6 +253,9 @@ Win.ACTIONS = {
     carryList = function(win, p) HN.RT.carryList(p) return "What they carry is in the console" end,
     bite = function(win, p) HN.RT.biteTest(p) return "Bite test: the answer shows over your head in under 25 seconds" end,
     turn = function(win, p) HN.RT.turnTest(p) return "Turn test: the answer shows over your head in under 45 seconds" end,
+    far = function(win, p) HN.RT.farTest(p) return "Far test: the answer is over your head, the two days in the console" end, -- (v0.2.103)
+    farReal = function(win, p) HN.RT.farReal(p) return "two people far away" end, -- (v0.2.103: for self-runs only, no button)
+    visit = function(win, p) HN.RT.visitTest(p) return "Visit test" end, -- (v0.2.103: for self-runs only, no button)
     ill = function(win, p) HN.RT.illTest(p) return "Ill test: the answer shows over your head in under 4 minutes" end, -- (v0.2.102)
     treat = function(win, p) HN.RT.treatTest(p) return "Treatment test: the answer shows over your head in under a minute" end, -- (v0.2.101)
     bandage = function(win, p) HN.RT.bandageTest(p) return "Bandage test: the answer shows over your head in under 12 seconds" end,

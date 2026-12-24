@@ -107,7 +107,7 @@ Places.WORD = { sink = "sink", toilet = "toilet", bathtub = "bath", shower = "sh
 
 -- The world clock in whole game minutes (the fraction drifts: KAHLUA-LUA51.md 8).
 function Places.now()
-    return math.floor(getGameTime():getWorldAgeHours() * 60 + 0.5)
+    return math.floor(HN.worldMinutes() + 0.5)
 end
 
 ---------------------------------------------------------------------------

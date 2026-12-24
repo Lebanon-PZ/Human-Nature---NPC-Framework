@@ -16,6 +16,10 @@
 --    They count what is in it when they stand at it, and go by that number until the next
 --    time: somebody may have been at it since. Their own larder is not raided for supplies.
 --
+-- (v0.2.103) Far away (HN_Paper) what they put away is a list (rec.home.store) and what they
+-- eat out of the real cupboard a number they owe it (rec.home.owe). Once the house is loaded
+-- Larder.settle makes it real: the things go in, what was eaten comes out.
+--
 -- Not yet: bringing home anything but food (a second weapon, medicine), cooking, sharing.
 --
 -- The game's calls (javap, 42.23): ItemContainer.AddItem(InventoryItem), getCapacity,
@@ -123,6 +127,60 @@ function Larder.count(rec, obj)
     rec.home.box.food, rec.home.box.at = v, Places.now()
 end
 Goals.ateHook = function(rec, obj) if rec.home ~= nil and rec.home.box ~= nil then Larder.count(rec, obj) end end
+
+-- What is put away at home on paper, in stomachs.
+function Larder.stored(rec, now)
+    local h, v = rec.home, 0
+    for i = 1, h ~= nil and h.store ~= nil and #h.store or 0 do v = v + (Pack.fill(h.store[i], now, 1) or 0) end
+    return v
+end
+
+-- (Needs.homeHook, once a game minute for those with something to settle) Their house is
+-- loaded: a home chosen off the map gets a spot one can stand on; what they put away goes into
+-- their cupboard, what they ate is taken out of it.
+function Larder.settle(rec, nowMin)
+    local h, cell = rec.home, getCell()
+    local sq = cell:getGridSquare(h.x, h.y, h.z)
+    if sq == nil then return end
+    if h.far then
+        if not HN.Body.isStandable(sq) then
+            local f = HN.Body.freeNear(h.x, h.y, h.z)
+            if f ~= nil then h.x, h.y = f:getX(), f:getY() end
+        end
+        h.far = nil
+    end
+    if h.store == nil and h.owe == nil then return end
+    local b = Larder.box(rec, nowMin)
+    local obj = b ~= nil and Places.onSquare(cell:getGridSquare(b.x, b.y, b.z), "larder", rec) or nil
+    if obj == nil then
+        if b == nil and h.noBox ~= nil then h.store, h.owe = nil, nil end -- (nowhere to keep it: it is not there)
+        return
+    end
+    local c = Larder.container(obj)
+    if c == nil then return end
+    Places.explore(c)
+    local out, into, now = 0, 0, Needs.now()
+    while (h.owe or 0) > 0.02 do
+        local f = Places.bestFood(Places.foodIn(obj, false, rec), h.owe)
+        if f == nil then break end
+        f.c:DoRemoveItem(f.item)
+        h.owe, out = h.owe - f.fill, out + 1
+    end
+    for i = 1, h.store ~= nil and #h.store or 0 do
+        local _, room = Larder.container(obj)
+        local item = room ~= nil and (h.store[i].w or 0) <= room and Carry.make(h.store[i]) or nil
+        if item ~= nil and c:isItemAllowed(item) then
+            c:AddItem(item)
+            into = into + 1
+        end
+    end
+    h.store, h.owe = nil, nil
+    c:setDrawDirty(true)
+    HN.tryOnce("goals.overlay", function() ItemPicker.updateOverlaySprite(obj) end)
+    Larder.count(rec, obj)
+    HN.log(Store.fullName(rec) .. "'s " .. tostring(b.w) .. " at home: " .. into .. " thing(s) they put there while you were away, " .. out .. " they ate")
+end
+Needs.homeHook = function(rec, now) Larder.settle(rec, math.floor(now + 0.5)) end
 
 ---------------------------------------------------------------------------
 -- What they can spare

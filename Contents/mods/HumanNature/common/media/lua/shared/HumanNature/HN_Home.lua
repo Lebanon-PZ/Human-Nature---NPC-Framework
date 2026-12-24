@@ -100,7 +100,7 @@ local function name(rec) return Store.fullName(rec) end
 function Home.hour(rec)
     local t = Home.testHour
     if t ~= nil and t.id == rec.id then return t.hour end
-    return getGameTime():getTimeOfDay()
+    return HN.hourOfDay()
 end
 
 -- The pull of home at this hour, 0 to 50.

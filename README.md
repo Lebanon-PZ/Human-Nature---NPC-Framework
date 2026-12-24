@@ -1,4 +1,4 @@
-# Human Nature (v0.2.102)
+# Human Nature (v0.2.103)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -211,7 +211,9 @@ Proper treatment (v0.2.101): survivors treat their wounds with what they carry, 
 
 Being ill (v0.2.102): bad water, raw meat and rotten food make survivors ill, by a player's rules: Queasy, Nauseous, Sick, Fever. They leave such things alone until they are parched or starving and have found nothing better; then they drink from a river or a rain barrel, or eat it. Being ill takes health when it is bad, slows healing, and leaves them weaker. They throw up, hold their stomach, cough, and lie down until it passes, in a bed if there is one. Someone with the zombie infection feels ill too. Iron Gut and Weak Stomach count. "Ill test" (Needs page). New animation files: restart the game once. Cost: a few sums a game minute for those who are ill, nothing for the rest.
 
-Loaded line: `[HumanNature] loaded v0.2.102`.
+Far away (v0.2.103): survivors you can't see live by the same rules as the ones you can. They eat and drink what they carry, go to real houses on the map for more, find what the game's own loot gives, choose a home, put food by there, sleep, treat their wounds and lie down when ill. Each house is gone through once, so the world empties around them; in a house they have been to, most of what was in the cupboards is gone when you open them. Come to the house one of them is in and they are there in person. "Far test" (Needs page) shows two days of three made-up lives in the console. Cost: a few sums a game hour for each of them; a house is gone through two cupboards at a time.
+
+Loaded line: `[HumanNature] loaded v0.2.103`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

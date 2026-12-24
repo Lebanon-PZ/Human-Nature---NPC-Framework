@@ -1407,7 +1407,7 @@ end
 -- (v0.1.102) The world clock in whole game minutes (rounded: the hours drift as a
 -- float). 2 engine calls.
 function Flee.worldMinutes()
-    return math.floor(getGameTime():getWorldAgeHours() * 60 + 0.5)
+    return math.floor(HN.worldMinutes() + 0.5)
 end
 
 -- How long a place stays dangerous to this survivor, in game minutes. count = the

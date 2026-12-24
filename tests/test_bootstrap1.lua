@@ -637,6 +637,7 @@ function instanceItem(name)
         getCurrentUses = function() return it.uses end, setCurrentUses = function(_, v) it.uses = v end,
         getAge = function() return it.age end, setAge = function(_, v) it.age = v end,
         getHungChange = function() return it.hung end, setHungChange = function(_, v) it.hung = v end,
+        removeFromProcessItems = function() bump("offList") end, -- (v0.2.103)
         getCapacity = function() return d.cap end, getWeightReduction = function() return d.wr end,
         canBeEquipped = function() if d.wear then return "Back" end return nil end,
         getItemContainer = function() return box end,
@@ -777,6 +778,7 @@ function getCell()
         end,
         getGridSquare = function(_, x, y, z)
             if squareGone[key(math.floor(x), math.floor(y), math.floor(z or 0))] then return nil end
+            if farLand ~= nil and farLand(x, y) then return nil end -- (v0.2.103: ground that is not loaded)
             return square(math.floor(x), math.floor(y), math.floor(z or 0))
         end,
         getLamppostPositions = function()
@@ -997,6 +999,7 @@ function getGameTime() return H.java("GameTime", { getWorldAgeHours = function()
     getMinutesPerDay = function() return minutesPerDay or 60 end, -- (v0.1.131: the wound clock)
     getTrueMultiplier = function() bump("gameSpeed"); return gameSpeed end,
     getTimeOfDay = function() return timeOfDay or (worldHours - math.floor(worldHours / 24) * 24) end, -- (v0.1.107)
+    getWorldAgeDaysSinceBegin = function() return worldHours / 24 end, -- (v0.2.103)
     isZombieInactivityPhase = function() return zInactive end }) end
 function isDebugEnabled() return false end
 gamePaused = false
@@ -11506,7 +11509,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 26, "26 background jobs registered (v0.2.9: bandaging) (" .. #names .. ")")
+    H.expect(#names == 27, "27 background jobs registered (v0.2.103: far survivors in a house) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -28721,6 +28724,393 @@ local function section122()
     timeOfDay = nil
 end
 
+---------------------------------------------------------------------------
+-- 123. Life far away (v0.2.103, living-plan.md L8): pockets first, real houses off the map,
+-- the game's loot dice, a house gone through once and emptier when you get there, a home and
+-- what is put away in it, wounds, illness, the taps, coming back to them, the Far test.
+---------------------------------------------------------------------------
+local function section123()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    worldHours, timeOfDay = 10, 10
+    placePlayer(20000.5, 20000.5)
+    -- ground is loaded round the player only
+    farLand = function(x, y) return math.abs(x - player:getX()) > 60 or math.abs(y - player:getY()) > 60 end
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, C, N, P, Pp, M, D, K, Pk, I, Hl, S = HN.RT, HN.Carry, HN.Needs, HN.Places, HN.Paper, HN.Home, HN.Larder, HN.Stock, HN.Pack, HN.Ill, HN.Health, HN.Store
+    M.ON = true
+    local realLook, realRand = C.look, ZombRand
+    C.look = function() return nil end
+    local function near(a, b, tol) return a ~= nil and b ~= nil and math.abs(a - b) <= (tol or 0.001) end
+    local function thing(t) return C.read(instanceItem(t)) end
+    local realPicker = ItemPicker
+    ItemPicker = { fillContainer = function() end, updateOverlaySprite = function() end }
+
+    -- a map: a row of houses to the east of (20200, 20000), 30 tiles apart
+    local defs = {}
+    local function houseAt(id, x, y, names, more)
+        local rds = {}
+        for i, n in ipairs(names) do rds[i] = makeRoomDef(id .. "r" .. i, n, x + (i - 1) * 5, y, 5, 5) end
+        local h = more or {}
+        h.def = H.java("BuildingDef", { getIDString = function() return id end, getRooms = function() return list(rds) end, isUserDefined = function() return h.mine == true end, isHasBeenVisited = function() return h.seen == true end,
+            getX = function() return x end, getY = function() return y end, getX2 = function() return x + #names * 5 end, getY2 = function() return y + 5 end })
+        h.x, h.y = x, y
+        defs[#defs + 1] = h
+        return h
+    end
+    local asked = 0
+    getWorld = function() return H.java("IsoWorld", { getMetaGrid = function() return H.java("IsoMetaGrid", { getBuildingsIntersecting = function(_, x, y, w, h, out)
+        asked = asked + 1
+        for _, d in ipairs(defs) do if d.x < x + w and d.x + 10 > x and d.y < y + h and d.y + 5 > y then out.add(d.def) end end
+    end }) end }) end
+    ArrayList = { new = function()
+        local t = {}
+        local l = H.java("ArrayList", { size = function() return #t end, get = function(_, i) return t[i + 1] end, add = function(_, v) t[#t + 1] = v end })
+        return setmetatable({ add = function(v) t[#t + 1] = v end }, { __index = l })
+    end }
+    local waterDay, lootedIn100 = 100, 0
+    getSandboxOptions = function() return H.java("SandboxOptions", { getWaterShutModifier = function() return waterDay end, getCurrentLootedChance = function() return lootedIn100 end }) end
+    -- the game's loot: what a cupboard of a kind holds
+    local shelf = { counter = { "Base.TinnedBeans" }, fridge = { "Base.Apple" }, medicine = { "Base.Bandage" }, overhead = {}, wardrobe = { "Base.Hammer" } }
+    SuburbsDistributions = {
+        kitchen = { isShop = false, counter = { procedural = true, procList = { { name = "Cans", weightChance = 100 }, { name = "Rich", forceForZones = "Rich" } } }, fridge = { items = {}, rolls = 1 }, stove = { items = {} }, bin = { items = {} }, freezer = { procedural = true, procList = { { name = "Rich", forceForZones = "Rich" } } } },
+        bathroom = { medicine = { items = {} } }, bedroom = { wardrobe = { items = {} } }, shed = { crate = { items = {} } },
+    }
+    local boxes, rolled, allBoxes = 0, {}, {}
+    ItemContainer = { new = function(kind)
+        boxes = boxes + 1
+        local t = {}
+        local b = H.java("ItemContainer", { getItems = function() return list(t) end, DoRemoveItem = function(_, it) for i = #t, 1, -1 do if t[i] == it then table.remove(t, i) end end end })
+        allBoxes[#allBoxes + 1] = t
+        return setmetatable({ kind = kind, put = function(it) t[#t + 1] = it; rolled[#rolled + 1] = it end }, { __index = b })
+    end }
+    ItemPickerJava = {
+        getItemContainer = function(room, kind, name, junk)
+            if SuburbsDistributions[room][kind].procedural and name == nil then error("java.lang.NullPointerException: proceduralName") end
+            if junk then return nil end
+            return { kind = kind, name = name }
+        end,
+        doRollItem = function(from, box, density, chr, spawn, room) for _, t in ipairs(shelf[from.kind] or {}) do box.put(instanceItem(t)) end end,
+    }
+    local function person(x, y, tr)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr, rec.pe = x, y, 0, 7, "none", tr or {}, { caution = 50 }
+        S.add(rec)
+        N.ensure(rec, N.now())
+        return rec, S.fullName(rec) .. " %(far away%)"
+    end
+    local function hour(n)
+        for _ = 1, n or 1 do
+            worldHours, timeOfDay = worldHours + 1, HN.mod(timeOfDay + 1, 24)
+            seconds(1)
+            fire("EveryHours"); ticks(5)
+            seconds(3) -- (a house takes them a few steps: the "paper.work" job)
+        end
+    end
+    K.ON = false
+    local function rollAll(rooms, looted)
+        local out = {}
+        for _, c in ipairs(Pp.plan(rooms)) do for _, it in ipairs(Pp.open(c, looted)) do out[#out + 1] = it end end
+        return out
+    end
+
+    -- the map
+    local h1 = houseAt("h1", 20300, 20000, { "kitchen", "bathroom", "bedroom" })
+    local h2 = houseAt("h2", 20330, 20000, { "kitchen", "bathroom", "bedroom" })
+    local shed = houseAt("shed", 20270, 20000, { "shed" })
+    local rec, who = person(20250, 20000)
+    local r1 = Pp.read(h1.def)
+    H.expect(r1.b == "h1" and r1.wet and r1.foody and r1.bed.x == 20312 and r1.bed.y == 20002 and r1.n == 3 and r1.rooms[1] == "kitchen", "what the map says of a house: its rooms, and where the bedroom is")
+    H.expect(Pp.house(rec, "thirst").b == "h1" and Pp.house(rec, "hunger").b == "h1" and Pp.house(rec, "supplies").b == "shed", "for water and food the nearest house that has some; for supplies a shed will do")
+    h1.seen = true
+    H.expect(Pp.house(rec, "thirst").b == "h2", "not one you have been in")
+    h1.seen, h1.mine = nil, true
+    H.expect(Pp.house(rec, "thirst").b == "h2", "nor one you built")
+    h1.mine = nil
+    placePlayer(20300.5, 20040.5)
+    H.expect(Pp.house(rec, "thirst") == nil, "nor any on ground that is loaded")
+    placePlayer(20000.5, 20000.5)
+    local d300 = person(20250, 20000)
+    d300.x = 20090
+    H.expect(Pp.house(d300, "thirst").b == "h1", "further off when there is nothing near")
+    d300.x = 19000
+    H.expect(Pp.house(d300, "thirst") == nil, "but not on the other side of the map")
+    S.remove(d300.id)
+    H.expect(near(Pp.walkMinutes(140), 40), "a hundred and forty tiles are forty game minutes on foot")
+
+    -- the loot
+    local out = rollAll({ "kitchen", "bathroom", "bedroom" }, false)
+    local kinds = {}
+    for _, it in ipairs(out) do kinds[it:getFullType()] = (kinds[it:getFullType()] or 0) + 1 end
+    H.expect(kinds["Base.TinnedBeans"] == 3 and kinds["Base.Apple"] == 1 and kinds["Base.Bandage"] == 1 and kinds["Base.Hammer"] == 1 and boxes == 6, "three counters, a fridge, a medicine cabinet and a wardrobe, by the game's lists; no bin, no stove (" .. boxes .. ")")
+    local left = 0
+    for _, t in ipairs(allBoxes) do left = left + #t end
+    H.expect(left == 0 and count("offList") == #out, "and all of it out of the made-up cupboards and off the game's list again (a fridge that is nowhere broke the game)")
+    ZombRand = function(n) return n == 100 and 79 or 0 end
+    H.expect(#rollAll({ "kitchen" }, true) == 0, "looted before: four things in five are gone")
+    ZombRand = function(n) return n == 100 and 80 or 0 end
+    H.expect(#rollAll({ "kitchen" }, true) == 4, "and the fifth is there")
+    ZombRand = realRand
+    boxes = 0
+    rollAll({ "kitchen", "kitchen", "kitchen", "kitchen", "kitchen" }, false)
+    H.expect(boxes == Pp.BOXES, "never more than " .. Pp.BOXES .. " cupboards")
+
+    -- out for water, and back
+    N.set(rec, "thirst", 0.3)
+    C.put(rec, thing("Base.WaterBottle"))
+    rec.inv[1].fl, rec.inv[1].ft, rec.inv[1].fp = nil, nil, nil
+    H.clear()
+    hour()
+    H.expect(H.logged(who .. " goes looking for water, to a house %d+ tiles away") and rec.pp.b == "h1" and rec.x == h1.x + 2 and S.gone().h1 ~= nil, "thirsty, nothing on them: off to that house, and they are there now")
+    H.expect(rec.pp.til - N.now() > 40 and rec.pp.til - N.now() < 90 + 2 * Pp.walkMinutes(70), "as long as the way and a look round take")
+    local rec2, who2 = person(20255, 20000)
+    H.expect(Pp.house(rec2, "thirst").b == "h2", "nobody else sets out for the same one")
+    S.remove(rec2.id)
+    hour(3)
+    H.expect(H.logged(who .. " has been through a house at 20302,20002 and takes .*; drinks") and N.value(rec, "thirst", N.now()) < 0.03 and near(rec.inv[1].fl, 1), "they drink there and fill their bottle")
+    H.expect(C.count(rec, "Base.Hammer") + C.count(rec, "Base.Bandage") == 2, "and take along what they can use")
+    H.expect(H.logged(who .. " makes a house at 20312,20002 their home") and rec.home.b == "h1" and rec.x == 20312 and Pp.atHome(rec), "a good house, and they had none: home")
+    -- two cupboards at a time
+    local slow = { k = "supplies", b = "sl", x = 20300, y = 20000, z = 0, n = 3, rooms = { "kitchen", "bathroom", "bedroom" }, til = 0 }
+    local keep = { inv = rec.inv, home = rec.home }
+    rec.pp, rec.inv = slow, nil
+    boxes = 0
+    H.expect(Pp.hour(rec, N.now(), 12) == nil and rec.pp == slow and boxes == 0 and Pp.workN == 1, "back in time: they start on the cupboards, nothing is done at once")
+    Pp.workStep()
+    H.expect(boxes == 2 and rec.pp == slow, "two of them")
+    for _ = 1, 3 do Pp.workStep() end
+    H.expect(boxes == 6 and rec.pp == nil and Pp.workN == 0, "and the rest, two by two; then they are done")
+    rec.pp = slow
+    Pp.hour(rec, N.now(), 12)
+    rec.pp = nil
+    Pp.workStep()
+    H.expect(Pp.workN == 0 and boxes == 6, "called off: nothing more is rolled")
+    rec.inv, rec.home, rec.gNo = keep.inv, keep.home, nil
+    C.touch(rec)
+    -- somebody else's home
+    local own = rec.home
+    rec.home = nil
+    local spot = { b = "h9", x = 1, y = 2, z = 0, n = 3, wet = true, foody = false, bed = { x = 1, y = 2, z = 0 } }
+    local neighbour = { rec = { id = "nb", home = { b = "h9" } } }
+    Pp.testPeople = { neighbour }
+    H.expect(Pp.consider(rec, spot, N.now(), 12) == false and rec.home == nil, "a house somebody lives in is less of a home")
+    Pp.testPeople = nil
+    H.expect(Pp.consider(rec, spot, N.now(), 12) == true, "(empty, it would do)")
+    rec.home = own
+    -- at home the tap runs
+    N.set(rec, "thirst", 0.2)
+    rec.inv[1].fl = 0.4
+    H.clear()
+    hour()
+    H.expect(H.logged(who .. " drinks at home") and near(rec.inv[1].fl, 1) and rec.pp == nil, "thirsty at home: the tap")
+    waterDay = 0
+    N.set(rec, "thirst", 0.2)
+    H.clear()
+    hour()
+    H.expect(H.logged(who .. " drinks from their Water Bottle") and rec.pp == nil and near(rec.inv[1].fl, 0.55, 0.05), "the water is off: out of the bottle")
+    N.set(rec, "thirst", 0.3)
+    rec.inv[1].fl, rec.inv[1].ft, rec.inv[1].fp = nil, nil, nil
+    H.clear()
+    hour()
+    H.expect(H.logged(who .. " goes looking for water, to a house") and rec.pp.b == "h2", "and empty: the next house, which has some in its pipes still")
+    waterDay = 100
+
+    -- you turn up while they are out
+    H.clear()
+    placePlayer(20332.5, 20008.5)
+    seconds(4)
+    H.expect(RT.bodies[rec.id] ~= nil and rec.pp == nil and H.logged("has been through a house at 20332,20002") and near(st(RT.bodies[rec.id]).x, 20332.5, 2), "you come to that house: they are in it, with what they have found")
+    H.expect(H.count("hour of paper") == 0 and Pp.hour(rec, N.now(), 12) == nil, "in person from now on")
+    placePlayer(20000.5, 20000.5)
+    seconds(4)
+    H.expect(RT.bodies[rec.id] == nil, "(you leave)")
+    -- home again
+    N.set(rec, "thirst", 0); N.set(rec, "hunger", 0); N.set(rec, "fatigue", 0)
+    timeOfDay = 20
+    H.clear()
+    hour()
+    H.expect(H.logged(who .. " heads home") and rec.pp.k == "home", "evening, and not at home: they head home")
+    hour()
+    H.expect(H.logged(who .. " is home") and Pp.atHome(rec), "and get there")
+    N.set(rec, "fatigue", 0.65)
+    H.clear()
+    hour()
+    H.expect(H.logged(who .. " goes to sleep at home") and N.asleep(rec), "and sleep there")
+    N.wake(rec)
+
+    -- hungry: pockets, then home, then out
+    N.set(rec, "fatigue", 0)
+    timeOfDay = 12
+    rec.inv = nil; C.touch(rec)
+    for _ = 1, 9 do C.put(rec, thing("Base.Apple")) end
+    H.clear()
+    Pp.putAway(rec, N.now())
+    H.expect(H.logged(who .. " puts away Apple, Apple, Apple, Apple, Apple at home") and #rec.home.store == 5 and C.count(rec, "Base.Apple") == 4 and near(D.stored(rec, N.now()), 0.75), "what they can spare is put away at home")
+    H.expect(K.have(rec).larder ~= nil and near(K.have(rec).larder, 0.75), "and they know it is there")
+    N.set(rec, "hunger", 0.30)
+    H.clear()
+    hour()
+    H.expect(H.logged(who .. " eats Apple from what they keep at home") and #rec.home.store == 3 and C.count(rec, "Base.Apple") == 4, "hungry at home: what is there first")
+    rec.home.store = nil
+    N.set(rec, "hunger", 0.17)
+    H.clear()
+    hour()
+    H.expect(H.logged(who .. " eats Apple from their pockets") and C.count(rec, "Base.Apple") == 3 and rec.pp == nil, "then their pockets")
+    rec.inv = nil; C.touch(rec)
+    N.set(rec, "hunger", 0.3)
+    local h3 = houseAt("h3", 20345, 20020, { "kitchen" })
+    shelf.fridge = { "Base.Apple", "Base.Apple", "Base.Apple", "Base.Apple", "Base.Apple", "Base.Apple", "Base.Apple", "Base.Apple", "Base.Apple", "Base.Apple", "Base.Apple", "Base.Apple" }
+    H.clear()
+    hour()
+    H.expect(H.logged(who .. " goes looking for food, to a house") and rec.pp.b == "h3", "and nothing left: out for food")
+    hour(3)
+    H.expect(H.logged(who .. " eats Apple from their pockets") and N.value(rec, "hunger", N.now()) < 0.15 and rec.home.b == "h1" and Pp.atHome(rec) and #(rec.home.store or {}) > 0, "found: eaten, and the rest taken home")
+    -- nothing there
+    shelf.fridge, shelf.counter = {}, {}
+    houseAt("h4", 20365, 20020, { "kitchen" })
+    rec.inv, rec.home.store = nil, nil; C.touch(rec)
+    N.set(rec, "hunger", 0.3)
+    H.clear()
+    hour(4)
+    H.expect(H.logged("has been through a house at 20367,20022 and finds nothing to take") and rec.pp ~= nil and rec.pp.k == nil and rec.pp.til > N.now(), "nothing in it: a rest before the next try")
+    -- starving: raw meat
+    houseAt("h5", 20385, 20020, { "kitchen" })
+    shelf.fridge = { "Base.Steak" }
+    rec.pp = nil
+    N.set(rec, "hunger", 0.75)
+    H.clear()
+    hour(4)
+    H.expect(H.logged(who .. " eats Steak as it is, for want of better") and rec.il ~= nil and near(I.value(rec, N.now()), 15, 15), "starving, with nothing but raw meat there: that")
+    -- out in the wild
+    rec.il, rec.pp = nil, nil
+    N.set(rec, "hunger", 0.3)
+    H.clear()
+    hour()
+    H.expect(H.logged(who .. " goes looking for food") and not H.logged("to a house") and rec.pp.b == nil and rec.pp.ok ~= nil, "no house left within reach: a roll, as in the wild")
+    rec.pp = nil
+
+    -- wounds and illness
+    N.set(rec, "hunger", 0); N.set(rec, "thirst", 0); N.set(rec, "fatigue", 0)
+    rec.hp, rec.hpAt = { [3] = { dw = { at = N.now(), t = 18 }, bl = { at = N.now(), t = 5 } } }, N.now()
+    C.put(rec, thing("Base.AlcoholWipes")); C.put(rec, thing("Base.SutureNeedle")); C.put(rec, thing("Base.Bandage"))
+    H.clear()
+    hour()
+    H.expect(H.logged(who .. " disinfects their left forearm") and H.logged(who .. " stitches their left forearm") and H.logged(who .. " bandages their left forearm") and rec.hp[3].st ~= nil and rec.hp[3].ba ~= nil and C.count(rec, "Base.SutureNeedle") == 0, "a deep wound: seen to, with what they carry")
+    rec.hp, rec.hpAt = nil, nil
+    K.ON = true
+    rec.inv = nil; C.touch(rec)
+    houseAt("h6", 20320, 20040, { "kitchen", "bedroom" })
+    rec.il = { at = N.now(), p = 0, f = 70 }
+    N.set(rec, "fatigue", 0.4)
+    H.clear()
+    hour()
+    H.expect(H.logged(who .. " is ill and sleeps") and rec.pp == nil and N.asleep(rec), "ill: they stay in and lie down")
+    rec.il = nil
+    N.wake(rec)
+    N.set(rec, "fatigue", 0)
+    -- a quiet day, short of everything
+    H.clear()
+    hour()
+    H.expect(H.logged(who .. " goes looking for supplies, to a house") and rec.pp.k == "supplies", "well again and short of things: out for supplies")
+    hour(3)
+    H.expect((rec.pp == nil or rec.pp.k ~= "supplies") and rec.gNo.stock > N.now(), "and not out for more at once")
+    K.ON = false
+
+    -- the house they went through, when the game fills its cupboards for you
+    local bdef = H.java("BuildingDef", { getIDString = function() return "h1" end, isUserDefined = function() return false end })
+    local odef = H.java("BuildingDef", { getIDString = function() return "other" end, isUserDefined = function() return false end })
+    local function filled(d)
+        local t = {}
+        for i = 1, 10 do t[i] = { n = i } end
+        local sq = H.java("IsoGridSquare", { getBuilding = function() return H.java("IsoBuilding", { getDef = function() return d end }) end })
+        Pp.emptied(H.java("ItemContainer", { getSourceGrid = function() return sq end, getItems = function() return list(t) end, DoRemoveItem = function(_, it) for i = #t, 1, -1 do if t[i] == it then table.remove(t, i) end end end }))
+        return #t
+    end
+    local turn = 0
+    ZombRand = function(n) turn = turn + 1; return HN.mod(turn * 10, n) end
+    H.expect(filled(bdef) == 2 and filled(odef) == 10, "in a house one of them has been through four things in five are gone; in any other nothing is")
+    ZombRand = realRand
+    H.expect(S.goneCount() >= 5, "(the houses gone through are kept in the save)")
+
+    -- what they put away becomes real when you go there
+    local t = { items = {} }
+    local box = H.java("ItemContainer", { getType = function() return "counter" end, isExplored = function() return true end, setDrawDirty = function() end, getCapacity = function() return 20 end, getCapacityWeight = function() return 0 end,
+        isItemAllowed = function() return true end, AddItem = function(_, it) t.items[#t.items + 1] = it; return it end, getItems = function() return list(t.items) end, getItemsFromCategory = function() return list(t.items) end,
+        contains = function() return true end, DoRemoveItem = function(_, it) for i = #t.items, 1, -1 do if t.items[i] == it then table.remove(t.items, i) end end end })
+    local obj = H.java("IsoObject", { getX = function() return 20300 end, getY = function() return 20000 end, getZ = function() return 0 end, getSprite = function() return nil end, hasWater = function() return false end, isTaintedWater = function() return false end, getFluidAmount = function() return 0 end,
+        getContainerCount = function() return 1 end, getContainerByIndex = function() return box end, getProperties = function() return H.java("PropertyContainer", { has = function() return false end, get = function() return "Counter" end }) end })
+    local iso = H.java("IsoBuilding", { getDef = function() return h1.def end })
+    for x = 20300, 20314 do for y = 20000, 20004 do buildings[key(x, y, 0)] = iso end end
+    squareObjs[key(20300, 20000, 0)], solids[key(20300, 20000, 0)] = { obj }, true
+    solids[key(20312, 20002, 0)] = true
+    t.items = { instanceItem("Base.Apple"), instanceItem("Base.Apple"), instanceItem("Base.Apple") }
+    rec.home.far, rec.home.store = true, { thing("Base.CannedSardines"), thing("Base.CannedSardines") }
+    rec.home.box = { x = 20300, y = 20000, z = 0, sx = 20300, sy = 20001, food = 0.45, w = "counter" }
+    rec.x, rec.y = 20312, 20002
+    N.set(rec, "hunger", 0.31)
+    rec.home.store[1].cn, rec.home.store[2].cn = "Base.Nothing", "Base.Nothing" -- (not to be eaten here)
+    H.clear()
+    Pp.eatHome(rec, N.now())
+    H.expect(H.logged(who .. " eats from their counter at home") and near(rec.home.owe, 0.31, 0.01) and near(rec.home.box.food, 0.14, 0.01), "far away they eat out of the real cupboard too, and owe it")
+    H.expect(#t.items == 3, "(nothing is taken while nobody is there)")
+    H.clear()
+    placePlayer(20320.5, 20010.5)
+    worldHours = worldHours + 1.1 / 60
+    seconds(4)
+    H.expect(rec.home.store == nil and rec.home.owe == nil and rec.home.far == nil and #t.items == 3 and H.logged("'s counter at home: 2 thing%(s%) they put there while you were away, 2 they ate"), "you go there: what they put away is in the counter, what they ate is not")
+    H.expect(rec.home.x ~= 20312 or rec.home.y ~= 20002, "and home is a spot one can stand on")
+    placePlayer(20000.5, 20000.5)
+    seconds(3)
+
+    -- the Far test
+    HN.removeAll()
+    for i = 1, 40 do houseAt("t" .. i, 20080 + i * 12, 20090, { "kitchen", "bathroom", "bedroom" }) end
+    shelf.fridge, shelf.counter = { "Base.Apple", "Base.Apple", "Base.Apple" }, { "Base.TinnedBeans", "Base.CannedSardines" }
+    K.ON = true
+    local goneBefore, hoursBefore = S.goneCount(), N.now()
+    local function press() H.clear(); RT.farTest(nil) end
+    press()
+    H.expect(H.logged("FAR TEST PASS: 3 people lived two days far away: %d+ houses gone through, all ate, drank and slept"), "Far test: PASS")
+    H.expect(S.goneCount() == goneBefore and S.count() == 0 and near(N.now(), hoursBefore) and HN.shift == 0 and Pp.testGone == nil and Pp.testPeople == nil and RT.walk.farTest1 == nil, "and nothing of it is left behind")
+    local homes, twice = {}, false
+    local list3 = Pp.trial(3, 30, 20000, 20000)
+    for _, c in ipairs(list3) do
+        if c.rec.home ~= nil then
+            if homes[c.rec.home.b] then twice = true end
+            homes[c.rec.home.b] = true
+        end
+    end
+    H.expect(not twice and list3[1].rec.home ~= nil and list3[2].rec.home ~= nil, "each has a home of their own")
+    shelf.fridge, shelf.counter = {}, {}
+    local realOdds = Pp.ODDS
+    Pp.ODDS = 0
+    press()
+    Pp.ODDS = realOdds
+    H.expect(H.logged("FAR TEST FAIL: Far Test%d "), "nothing to eat anywhere: FAIL")
+    defs = {}
+    press()
+    H.expect(H.logged("FAR TEST NOT RUN: no house that is not loaded within 240 tiles"), "no houses at all: NOT RUN")
+    local realRoll = ItemPickerJava.doRollItem
+    ItemPickerJava.doRollItem = function() error("java.lang.IllegalArgumentException") end
+    houseAt("last", 20120, 20090, { "kitchen", "bathroom", "bedroom" })
+    press()
+    ItemPickerJava.doRollItem = realRoll
+    H.expect(H.logged("FAR TEST FAIL: the game's loot could not be rolled"), "the game's dice fail: FAIL, and it says so")
+    HN.disabled["paper.roll"] = nil
+    H.expect(not HN.disabled["paper.take"] and not HN.disabled["paper.treat"] and not HN.disabled["paper.back"] and not HN.disabled["paper.arrive"] and not HN.disabled["paper.emptied"] and not HN.disabled["needs.homeHook"] and not HN.disabled["paper.hour"] and not HN.disabled["goals.step"], "nothing failed along the way")
+    HN.removeAll()
+    K.ON, M.ON = false, false
+    squareObjs[key(20300, 20000, 0)], solids[key(20300, 20000, 0)], solids[key(20312, 20002, 0)] = nil, nil, nil
+    for x = 20300, 20314 do for y = 20000, 20004 do buildings[key(x, y, 0)] = nil end end
+    getWorld, ArrayList, getSandboxOptions, SuburbsDistributions, ItemContainer, ItemPickerJava, farLand = nil, nil, nil, nil, nil, nil, nil
+    ItemPicker, ZombRand = realPicker, realRand
+    C.look = realLook
+    timeOfDay = nil
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -28789,6 +29179,8 @@ local ok121, err121 = pcall(section121)
 H.expect(ok121, "section 121 ran to the end (" .. tostring(err121) .. ")")
 local ok122, err122 = pcall(section122)
 H.expect(ok122, "section 122 ran to the end (" .. tostring(err122) .. ")")
+local ok123, err123 = pcall(section123)
+H.expect(ok123, "section 123 ran to the end (" .. tostring(err123) .. ")")
 end)()
 
 H.done()

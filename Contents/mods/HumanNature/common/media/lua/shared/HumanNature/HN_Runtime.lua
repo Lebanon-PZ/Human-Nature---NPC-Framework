@@ -147,6 +147,7 @@ RT.active = false
 RT.bodies = {}            -- record id -> IsoZombie (this session only, never saved)
 Sound.bodies = RT.bodies  -- (the noise listener tells our bodies from real zombies by this table)
 Paper.bodies = RT.bodies  -- (v0.1.107: a survivor with a body lives in the world, not on paper)
+if Events.OnFillContainer ~= nil then Events.OnFillContainer.Add(function(_, _, c) HN.tryOnce("paper.emptied", Paper.emptied, c) end) end -- (v0.2.103)
 Block.bodies = RT.bodies  -- (v0.1.119: standing survivors block you like a wall)
 Block.states = function(id) return RT.walkState(id) end
 Bump.bodies = RT.bodies
@@ -1241,6 +1242,7 @@ job("rt.sweep", RT.SWEEP_MS, "game", false, jobSweep, "removes stray tagged bodi
 job("rt.timers", RT.TIMERS_MS, "real", false, jobTimers, "test timers, only while one waits")
 -- (v0.1.107) far survivors eat, drink and sleep on paper: once a game hour each,
 -- queued at the hour mark and worked through under the budget (see HN_Paper.lua)
+job("paper.work", 250, "game", false, function() Paper.workStep() end, "far survivors going through a house, two cupboards at a time") -- (v0.2.103)
 Sched:onClock("hour", "paper.hour", function(id) Paper.onHour(id) end, true)
 
 -- The one OnTick hook in the mod: the scheduler's frame (see HN_Sched.lua for its
@@ -1824,7 +1826,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil or more.home ~= nil or more.larder ~= nil or more.treat ~= nil or more.corpse ~= nil or more.ill ~= nil or more.river ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil or more.home ~= nil or more.larder ~= nil or more.treat ~= nil or more.corpse ~= nil or more.ill ~= nil or more.river ~= nil or more.visit ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -5452,6 +5454,96 @@ function RT.illTest(player)
     st.gThinkAt = nil
     RT.say(player, "Ill test: " .. name .. " is starving and has nothing but a rotten ham; the answer comes by itself, in under 4 minutes")
     RT.after(1, RT.illWatch)
+end
+
+-- Far test (v0.2.103, living-plan.md L8; one press). Three made-up people live two game days
+-- far from you, in one go (Paper.trial): the houses are the real ones round here that are not
+-- loaded, the finds the game's own. PASS: each went out, ate, drank and slept, none got to the
+-- last level of hunger or thirst, and none died. The world and the save are left as they are.
+-- Call rate: on command only.
+RT.FAR_N, RT.FAR_H = 3, 48
+function RT.farTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then return RT.say(player, "Far test: a test is already running") end
+    local list, lines, ms = Paper.trial(RT.FAR_N, RT.FAR_H, math.floor(player:getX()), math.floor(player:getY()))
+    for i = 1, #lines do HN.log(lines[i]) end
+    if HN.disabled["paper.plan"] or HN.disabled["paper.roll"] or HN.disabled["paper.take"] then return RT.say(player, "FAR TEST FAIL: the game's loot could not be rolled (see the console)") end
+    local trips, bad = 0, nil
+    for i = 1, #list do
+        local c = list[i]
+        trips = trips + c.trips
+        local home = c.rec.home
+        HN.log("FAR TEST: " .. Store.fullName(c.rec) .. ": out " .. c.trips .. " times, ate " .. c.ate .. ", drank " .. c.drank .. ", slept " .. c.slept .. " hours, worst level " .. c.worst ..
+            ", carries " .. Carry.tenths(c.kg) .. " kg with food for " .. Carry.tenths(c.food / HN.Pack.FOOD_DAY) .. " days, " .. (home ~= nil and "home at " .. home.x .. "," .. home.y .. " with food for " .. Carry.tenths(c.home / HN.Pack.FOOD_DAY) .. " days" or "no home"))
+        local why = c.rec.dead ~= nil and "died " .. tostring(c.rec.dead) or c.worst >= 4 and "got to the last level of hunger or thirst" or c.ate == 0 and "never ate" or c.drank == 0 and "never drank" or c.slept == 0 and "never slept" or nil
+        if why ~= nil then bad = bad or Store.fullName(c.rec) .. " " .. why end
+    end
+    local tail = " (" .. #lines .. " lines in the console, " .. ms .. " ms for " .. RT.FAR_N * RT.FAR_H .. " hours of life, the longest " .. (list.ms or 0) .. " ms)"
+    if trips == 0 then return RT.say(player, "FAR TEST NOT RUN: no house that is not loaded within " .. Paper.REACH[#Paper.REACH] .. " tiles" .. tail) end
+    if bad ~= nil then return RT.say(player, "FAR TEST FAIL: " .. bad .. tail) end
+    return RT.say(player, "FAR TEST PASS: " .. RT.FAR_N .. " people lived two days far away: " .. trips .. " houses gone through, all ate, drank and slept" .. tail)
+end
+
+-- (v0.2.103; self-runs only) farReal: two real people 150 tiles or so from here, left to live
+-- there while the clock is moved on (hour: steps). visit: you go to where the first of them is.
+-- PASS: they are there in person, and what they had put away at home is in a real cupboard.
+RT.farIds = nil
+function RT.farReal(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    RT.farIds = {}
+    for i = 1, 2 do
+        local rec = { id = Store.newId() }
+        Look.newLook(rec); Look.newName(rec)
+        rec.x, rec.y, rec.z = math.floor(player:getX()) + 150 * (i == 1 and 1 or -1), math.floor(player:getY()), 0
+        HN.tryOnce("traits.makePerson", Traits.makePerson, rec)
+        rec.born = math.floor(getGameTime():getWorldAgeHours())
+        Store.add(rec)
+        Needs.set(rec, "thirst", 0.2)
+        Needs.set(rec, "hunger", 0.3)
+        for _ = 1, i == 1 and 14 or 0 do Carry.put(rec, Carry.read(instanceItem("Base.CannedSardines"))) end -- (something to put away)
+        RT.farIds[i] = rec.id
+        HN.log("FAR: " .. Store.fullName(rec) .. " lives at " .. rec.x .. "," .. rec.y)
+    end
+end
+function RT.visitWatch()
+    local c = more.visit
+    if c == nil then return end
+    local rec, body = Store.get(c.id), RT.bodies[c.id]
+    local s = (getTimestampMs() - c.start) / 1000
+    local settled = rec ~= nil and (rec.home == nil or (rec.home.store == nil and rec.home.owe == nil and rec.home.far == nil))
+    if body ~= nil and settled and s > 5 or s > 60 or rec == nil then
+        more.visit = nil
+        local h = rec ~= nil and rec.home or nil
+        local box = h ~= nil and h.box or nil
+        local obj = box ~= nil and Places.onSquare(getCell():getGridSquare(box.x, box.y, box.z), "larder", rec) or nil
+        local n = obj ~= nil and HN.Larder.container(obj):getItems():size() or 0
+        local text = (rec ~= nil and Store.fullName(rec) or "nobody") .. (body ~= nil and " is there in person at " .. math.floor(body:getX()) .. "," .. math.floor(body:getY()) or " has no body") ..
+            "; away they had put by " .. c.put .. " thing(s); " .. (box ~= nil and "their " .. tostring(box.w) .. " holds " .. n or "no cupboard chosen")
+        local w = Sched.jobs["paper.work"]
+        if w ~= nil then text = text .. "; in a house, two cupboards took " .. w.worst .. " ms at most" end
+        c.player:teleportTo(c.x, c.y, c.z)
+        return RT.say(c.player, "VISIT TEST " .. (body ~= nil and settled and (c.put == 0 or n > 0) and "PASS: " or "FAIL: ") .. text)
+    end
+    RT.after(1, RT.visitWatch)
+end
+function RT.visitTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    local id = RT.farIds ~= nil and RT.farIds[1] or nil
+    for _, i in ipairs(RT.farIds or {}) do
+        local r = Store.get(i)
+        if r ~= nil and r.home ~= nil and r.home.store ~= nil and #r.home.store > 0 then id = i end
+    end
+    local rec = id ~= nil and Store.get(id) or nil
+    if rec == nil then return RT.say(player, "Visit test NOT RUN: nobody lives far away") end
+    local put = rec.home ~= nil and rec.home.store ~= nil and #rec.home.store or 0
+    more.visit = { id = id, player = player, start = getTimestampMs(), x = player:getX(), y = player:getY(), z = player:getZ(), put = put }
+    RT.say(player, "Visit test: off to " .. Store.fullName(rec) .. " at " .. rec.x .. "," .. rec.y)
+    player:teleportTo(rec.x + 2, rec.y + 2, 0)
+    RT.after(1, RT.visitWatch)
 end
 
 -- (v0.2.102; self-runs only, for pictures) The nearest survivor stands still, faces the

@@ -30,6 +30,8 @@
 --    speed:<1-4>        (v0.2.101) the game's own speed buttons: 1 normal, 4 the fastest. wait: goes
 --                       on counting real seconds
 --    clock              (v0.2.101) what time it is in the game, and at what speed
+--    do:farReal ... visit  (v0.2.103; not buttons) two people made far away; move the clock with hour:
+--                       steps, then go and see one of them
 --    river              (v0.2.102; not a button, it turns ground into a pond for a minute) bad water
 --                       drunk from open water by someone dying of thirst
 --    corpse             (v0.2.101; not a button, it kills the nearest survivor) what is on the body

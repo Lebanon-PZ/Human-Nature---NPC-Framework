@@ -5,7 +5,7 @@
 HumanNature = HumanNature or {}
 local HN = HumanNature
 
-HN.VERSION = "0.2.102"
+HN.VERSION = "0.2.103"
 HN.TAG = "[HumanNature]"
 
 -- Settings. Read at OnGameStart (sandbox values are fixed when the world is made).
@@ -61,6 +61,16 @@ HN.watchGap = 1000      -- game ms the last watchdog pass covered (set by HN_Run
 -- mod goes through here: Lua 5.1's rule, the same in the game and the harness.
 function HN.mod(a, b)
     return a - math.floor(a / b) * b
+end
+
+-- (v0.2.103) The world's clock, in game minutes, and the hour of the day. HN.shift: minutes a
+-- test runs ahead of it (the Far test lives two days in one go); 0 in play.
+HN.shift = 0
+function HN.worldMinutes() return getGameTime():getWorldAgeHours() * 60 + HN.shift end
+function HN.hourOfDay()
+    local h = getGameTime():getTimeOfDay()
+    if HN.shift == 0 then return h end
+    return HN.mod(h + HN.shift / 60, 24)
 end
 
 function HN.now()

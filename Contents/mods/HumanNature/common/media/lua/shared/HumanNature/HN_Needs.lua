@@ -107,7 +107,7 @@ end
 
 -- The world clock in game minutes (one game call).
 function Needs.now()
-    return getGameTime():getWorldAgeHours() * 60
+    return HN.worldMinutes()
 end
 
 -- How fast a need grows per game minute for this person. The one hook for every trait
@@ -345,6 +345,8 @@ function Needs.minute()
         if rec.nd == nil then Needs.ensure(rec, now) end
         local s = state[id]
         if s == nil or now >= s.nextAt then Needs.update(rec, now) end
+        local home = rec.home -- (v0.2.103)
+        if home ~= nil and (home.store ~= nil or home.owe ~= nil or home.far) and Needs.homeHook ~= nil then HN.tryOnce("needs.homeHook", Needs.homeHook, rec, now) end
         -- (v0.1.131) wounds over time ride on this once-a-game-minute walk (HN_Health);
         -- (v0.2.91) so does what starving and dying of thirst take
         s = state[id]
@@ -354,6 +356,7 @@ function Needs.minute()
     end
 end
 Needs.minuteHook = nil -- fn(rec, now): set by HN_Health
+Needs.homeHook = nil   -- (v0.2.103) fn(rec, now): set by HN_Larder, for those with something to settle at home
 
 -- Set one need (debug: the test window's buttons). The others keep their values.
 function Needs.set(rec, kind, v, now)

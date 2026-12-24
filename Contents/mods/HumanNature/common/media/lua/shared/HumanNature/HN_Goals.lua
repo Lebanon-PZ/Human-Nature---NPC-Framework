@@ -1178,7 +1178,7 @@ Goals.add({
 ---------------------------------------------------------------------------
 
 function Goals.isNight()
-    local h = getGameTime():getTimeOfDay()
+    local h = HN.hourOfDay()
     return h >= Goals.NIGHT_FROM or h < Goals.NIGHT_TO
 end
 

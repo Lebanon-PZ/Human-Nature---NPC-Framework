@@ -270,7 +270,7 @@ local function rollFloat(from, to, r)
     return from + (to - from) * (r or roll)(10000) / 10000
 end
 
-function Health.now() return getGameTime():getWorldAgeHours() * 60 end
+function Health.now() return HN.worldMinutes() end
 
 -- Units of the game's wound clock per game minute: 2 x real minutes per game day.
 function Health.units()

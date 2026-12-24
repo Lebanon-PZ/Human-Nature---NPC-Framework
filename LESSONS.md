@@ -6659,3 +6659,30 @@ We planted that mistake to see: the check hung for good. In the game that would 
 **Using what was there.** A survivor who wants a bed notes a chair on the way and settles for it if there is nothing better. Bad water is the same: note it, look on, settle for it. One rule, now used three times.
 
 **Try it.** In `HN_Ill.lua` change `Ill.LINE` for thirst from `0.70` to `0.25` and make someone Thirsty with no tap about. They will drink from a puddle and be Queasy by evening.
+
+## 246. The same life, written down (v0.2.103)
+
+**What we built.** Survivors far away eat what they carry, go to real houses, find real loot, choose a home and put food by. None of it is walked or drawn. When you come near, they are there in person, with all they own.
+
+**The idea: ask the rule, not the world.** Near you, "are they hungry, what do they eat, what is worth taking" are questions about a person. Only "where is the cupboard" is about the world. We had kept those apart, so far away we could call the very same functions:
+
+```lua
+local e = HN.Pack.food(rec, dares)
+local text = e ~= nil and HN.Pack.eat(rec, e) or nil
+```
+
+This is the line that feeds someone 300 tiles away. It is also the one that feeds the person next to you. If we make eating better, both get it.
+
+**A clock that can run ahead.** To test two days of life in one press, we don't wait two days. Every part of the mod asks one function what time it is, and that function adds a number:
+
+```lua
+function HN.worldMinutes() return getGameTime():getWorldAgeHours() * 60 + HN.shift end
+```
+
+The test turns `HN.shift` up an hour at a time, lets everyone live that hour, and sets it back to 0. The real clock never moves.
+
+**What we got wrong.** The first run said PASS and then threw the game back to its menu. We let the game fill a made-up fridge. The food in it asked its fridge "are you plugged in?", on every frame, and there was no fridge. Our own code was long finished by then, so our safety net could not catch it. Now everything is taken out of the made-up cupboard at once, and off the game's list of things that change by themselves. Look at what happens after your test says PASS.
+
+**Going through a house bit by bit.** Twelve cupboards at once took up to 14 thousandths of a second: one stutter, on a good PC. Now it is two cupboards at a time, four times a second. The same work, and nobody feels it.
+
+**Try it.** Press the Far test on the Needs page and read the console. Then change `Paper.REACH = { 60, 120, 240 }` in `HN_Paper.lua` to `{ 30 }` and press it again. See who goes hungry first.
