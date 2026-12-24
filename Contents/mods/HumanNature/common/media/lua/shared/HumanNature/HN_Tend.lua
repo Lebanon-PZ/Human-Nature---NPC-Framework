@@ -448,7 +448,7 @@ function Tend.done(id, a, H, who, doctor, whom)
     if text == nil then return false, why end
     local share = Tend.credit(st, who, a.i, a.kind, was, Health.now())
     if share > 0 then
-        if whom == "you" and HN.Word ~= nil then HN.Word.mark(rec, who, "saw") HN.Word.turn(rec, who, nil, 8 * share) end -- (v0.2.118)
+        if whom == "you" and HN.Word ~= nil then HN.Word.mark(rec, who, "saw") HN.Word.turn(rec, who, nil, 8 * share) HN.Word.brought(rec, who, "care", body, st) end -- (v0.2.118; a bandage promised is a promise kept)
         Bond.deed(rec, who, "treated", whom, body, st, { v = Grudge.DEEDS.treated.v * share, needV = Grudge.DEEDS.treated.needV * share })
     end
     return true

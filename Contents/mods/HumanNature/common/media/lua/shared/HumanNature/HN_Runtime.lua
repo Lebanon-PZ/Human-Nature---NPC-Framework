@@ -139,6 +139,8 @@ require "HumanNature/HN_Chat" -- (v0.2.116: survivors talk to each other)
 require "HumanNature/HN_Mood" -- (v0.2.120: how they feel)
 require "HumanNature/HN_Folk" -- (v0.2.120: whom they know)
 require "HumanNature/HN_Moment" -- (v0.2.120: what they have just been through)
+require "HumanNature/HN_FarFolk" -- (v0.2.122: far away, with others)
+require "HumanNature/HN_Social" -- (v0.2.123: two self-tests)
 HumanNature.Thread.load() -- (v0.2.118: every module has said what it knows)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
@@ -1203,6 +1205,7 @@ local function jobGoals(id, now)
     HN.tryOnce("party.step", HN.Party.step, body, rec, st, now) -- (v0.2.113: who they are with)
     HN.tryOnce("house.step", HN.House.step, body, rec, st, now) -- (v0.2.115: who they live with)
     if st.seesPlayer and rec.word ~= nil then HN.tryOnce("word.watch", HN.Word.watch, body, rec, st, now, getSpecificPlayer(0)) end -- (v0.2.118: a lie found out)
+    HN.tryOnce("mood.tick", HN.Mood.tick, body, rec, st, now) -- (v0.2.121: how they feel; the sum once a game minute)
     HN.tryOnce("walkup.think", HN.WalkUp.think, body, rec, st, now) -- (v0.2.119: something to say to you)
     HN.tryOnce("chat.think", HN.Chat.think, body, rec, st, now) -- (v0.2.116: a few words with whoever is near)
     Goals.step(body, rec, st, now)
@@ -1440,6 +1443,8 @@ end
 
 Events.OnInitGlobalModData.Add(onInitGlobalModData)
 Events.OnGameStart.Add(onGameStart)
+-- (v0.2.124) somebody's state changed: see Chase.onState for the crash it prevents, and its cost
+Events.OnAIStateChange.Add(function(who, state) HN.tryOnce("chase.state", Chase.onState, who, state) end)
 Events.OnSave.Add(onSave)
 Events.OnPostSave.Add(onPostSave)
 
@@ -6156,6 +6161,7 @@ function RT.skillRows(player)
     for i = 1, #people do about[#about + 1] = people[i] end
     local party = HN.tryOnce("party.describe", HN.Party.describe, rec, Grudge.key(player)) or {} -- (v0.2.113)
     for i = 1, #party do about[#about + 1] = party[i] end
+    about[#about + 1] = HN.tryOnce("mood.describe", HN.Mood.describe, rec) -- (v0.2.121)
     about[#about + 1] = HN.tryOnce("word.describe", HN.Word.describe, rec, Grudge.key(player)) -- (v0.2.118)
     about[#about + 1] = HN.tryOnce("house.describe", HN.House.describe, rec, Grudge.key(player)) -- (v0.2.115)
     about[#about + 1] = HN.tryOnce("feud.describe", HN.Feud.describe, rec, RT.walkState(id)) -- (v0.2.114)
@@ -10160,6 +10166,17 @@ function RT.livingTest(player)
     RT.say(player, lines[#lines])
 end
 
+-- (v0.2.123) Interaction and dialogue self-tests (on command only): see HN_Social.lua.
+function RT.socialTest(player, what)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local lines = HN.tryOnce("social." .. what, HN.Social[what], RT.bodies[rec.id], rec, RT.walkState(rec.id))
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
 -- The people a test made are taken out again, body, record and all.
 function RT.dropPeople(ids)
     for i = 1, #ids do
@@ -10188,7 +10205,7 @@ end
 -- Everyone it made is taken out again and the speed set back. Call rate: on command only.
 RT.DAY_N, RT.DAY_H, RT.DAY_SPEED = 12, 25, 20
 RT.DAY_COUNT = { { "meals", " eats " }, { "drinks", " drinks " }, { "things taken", " packs " }, { "homes chosen", " their home" }, { "came home", "heads home" }, { "lay down to sleep", " to sleep" }, { "rested", "wakes up rested" },
-    { "ill", " is ill" }, { "stuck", " is stuck" }, { "could not get there", "can't get to" }, { "could not get home", "can't get home" }, { "gave a room up", "can't get into" }, { "found nothing about", " nearby; will look again" }, { "deaths", " dies " }, { "switched off", "disabled for this session" } }
+    { "ill", " is ill" }, { "stuck", " is stuck" }, { "could not get there", "can't get to" }, { "could not get home", "can't get home" }, { "gave a room up", "can't get into" }, { "found nothing about", " nearby; will look again" }, { "deaths", " dies " }, { "greetings", " says hello" }, { "talks among them", " talks to " }, { "went to see somebody", " company" }, { "fell out", " faces " }, { "moved in with somebody", " moves in with " }, { "switched off", "disabled for this session" } }
 function RT.daySpeed(n)
     UIManager.getSpeedControls():SetCurrentGameSpeed(n == 1 and 1 or 3)
     getGameTime():setMultiplier(n)

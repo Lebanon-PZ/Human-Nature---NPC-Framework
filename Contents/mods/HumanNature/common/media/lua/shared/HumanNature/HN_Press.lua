@@ -104,7 +104,7 @@ Thread.facts["they.have.water"] = function(c) return Give.spare(c.rec, "water") 
 Thread.facts["they.have.care"] = function(c) return Give.spare(c.rec, "care") ~= nil end
 Thread.facts["they.have.rounds"] = function(c)
     local gun = HN.Gun ~= nil and HN.Gun.has(c.rec) or nil
-    return gun ~= nil and gun.at ~= nil and Carry.count(c.rec, gun.at) > 0
+    return gun ~= nil and ((gun.am or 0) > 0 or gun.at ~= nil and Carry.count(c.rec, gun.at) > 0)
 end
 Thread.facts["they.loaded"] = function(c) return Carry.load(c.rec) > Carry.limit(c.rec) * 0.75 end
 Thread.facts["they.gun"] = function(c) return HN.Gun ~= nil and HN.Gun.has(c.rec) ~= nil end
@@ -128,6 +128,10 @@ Thread.facts["they.robbing"] = function(c)
     local t = c.st.talk
     if t ~= nil and t.robs ~= nil then return t.robs ~= "off" end
     return Press.robs(c) ~= false
+end
+-- (v0.2.124) They have said so: from now on what you hand over is taken, not given (HN_Give).
+Thread.beginHook = function(c, id)
+    if id == "hard.robyou" and c.st.talk ~= nil then c.st.talk.robs = "on" end
 end
 Thread.facts["you.in.home"] = function(c) return c.rec.home ~= nil and not Party.kin(c.rec, c.who) and Defend.inHome(c.rec, c.player) == true end
 
@@ -175,7 +179,7 @@ end
 -- You let it go.
 Thread.effects["backoff"] = function(c)
     Grudge.mend(c.rec, c.who, Press.BACKED)
-    if c.st.talk ~= nil then c.st.talk.robbed, c.st.talk.turn = nil, nil end
+    if c.st.talk ~= nil then c.st.talk.robbed, c.st.talk.turn, c.st.talk.go = nil, nil, nil end
     did("you let it go", c)
 end
 -- Your weapon goes away.

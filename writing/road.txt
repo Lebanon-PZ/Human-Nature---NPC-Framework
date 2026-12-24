@@ -73,7 +73,7 @@ thread close
     they closer
 
 thread room
-  ask   Give me a bit of room.
+  ask   Give me a little room.
   when  together and not waiting and close
   press 13
   again always
@@ -100,7 +100,7 @@ thread part
     they whatever
 
 words comelove
-  rough  With you? Yeah. Course.
+  rough  With you? Yeah. Sure.
   rough  Took you long enough to ask.
   plain  I'd like that. Lead on.
   plain  After what you did for me? Yes.
@@ -120,12 +120,12 @@ words comeneed
   rough  As long as it suits us both.
   plain  Better than being on my own. All right.
   plain  Makes sense. For now.
-  sweet  I could do with the company. Yes.
+  sweet  I could use the company. Yes.
   sweet  I don't like it alone out here. Yes, please.
 
 words nogrudge
   rough  With you? After that? No chance.
-  rough  I'd sooner walk with the dead.
+  rough  I'd rather walk with the dead.
   plain  Not after what you did.
   plain  I don't turn my back on you. So no.
   sweet  I can't. Not with you. I'm sorry.
@@ -133,10 +133,10 @@ words nogrudge
 
 words nohome
   rough  I've got a roof. Why would I leave it?
-  rough  And who minds my place?
+  rough  And who watches my place?
   plain  I've got a place here. I'm staying.
   plain  I'm settled. I won't leave it.
-  sweet  I've a home here, such as it is.
+  sweet  I have a home here, such as it is.
   sweet  It's kind of you. But I live here.
 
 words noloner
@@ -154,14 +154,30 @@ words nocome
   plain  Not yet. Maybe if I knew you.
   sweet  We've hardly met. Maybe one day.
   sweet  I'd have to know you better first.
+  terse     I don't go anywhere with strangers. / I don't know you well enough yet. / Let me get to know you first. / I'd need to trust you first.
+  warm      You seem nice, honey, but I don't really know you. / Let's talk a few more times first, dear. Then ask me. / It's a kind thought. I'd want to know you better, though. / I've been fooled by a friendly face before. Not yet, dear.
+  dry       My mother had a rule about strangers with offers. / Two strangers on a dark road. I've seen that movie. / I like to know a person's last name before I die next to them. / You could be the best company in Kentucky. I've got no proof.
+  nervous   With you? I don't, I don't know you. Sorry. Not yet. / Is it safer, though? I don't know what you're like. / What if we don't get along? We've hardly talked. / I'd lie awake wondering who you are. Can we talk more first?
+  blunt     No. For all I know you're the danger. / I've known you about as long as a cold. No. / You could rob me in my sleep. I don't know you. / Safer for who? You could be anybody.
+  careful   Not yet. I like to know who's walking behind me. / I'd want to see how you act when things go bad. / It may be safer. I'd have to know you better to say so. / Thank you, no. We've only just started talking.
+  talkative I went camping with a stranger once. Never again. Let's talk first. / I'd need to know things. Do you snore? Do you steal? Who are you? / Two is safer if it's the right two. I can't tell yet if we're that. / Ask me after we've had a few more chats. I'm slow to warm up. I am!
+  cold      I don't travel with people I can't vouch for. / You're all but unknown to me. The answer is no. / Trust comes first. We have none. / You've given me no reason to.
 
 words maybe
   rough  I'll think about it. Don't hold your breath.
   rough  Ask me again when I've seen you bleed.
-  plain  Ask me again some time.
+  plain  Ask me again sometime.
   plain  I'll think it over.
   sweet  I will. Really.
-  sweet  Come and find me again.
+  sweet  Come find me again.
+  terse     I will, but don't wait for me. / Give me a day or two. / I'll let you know if I change my mind. / I'll sleep on it.
+  warm      I'll turn it over tonight, dear. I promise. / I won't say no forever. Ask me again, honey. / That's nice of you to leave the door open. I'll think on it. / Let me get used to the idea. It might grow on me.
+  dry       I'll put it to the board. The board is me. / I'll chew on it. I've got no TV, so there's time. / I'll sleep on it, if I ever sleep. / Let me check my busy calendar and get back to you.
+  nervous   Okay. I'll think. I'm already thinking. I won't stop now. / Can I say maybe? Is maybe all right? / I'll try. I change my mind a lot. Ask me twice. / I will. It scares me either way, though.
+  blunt     Maybe. Push me and it's a no. / I'll think. That's not a yes, so wipe the smile off. / Quit nagging. I'll get to it. / Show me you're worth it, and then we'll see.
+  careful   I'll weigh it. I won't be hurried, though. / I'd like some time with it before I answer. / I will. If I say yes, I'll mean it. / Let's see how the next few days go.
+  talkative I'll make a list, for and against. You're already on both sides. / Oh, I'll think about it all night. That's how I am with everything. / Maybe! I once took a year to pick a couch, so bear with me. / I will. I'll ask the trees. They usually say wait.
+  cold      I'll consider it. Expect nothing. / Perhaps. I'll tell you if that changes. / I don't decide things quickly. / The question can wait. So can you.
 
 words shrugged
   rough  I'll cry about it later.
@@ -170,6 +186,14 @@ words shrugged
   plain  We'll see.
   sweet  I'm sorry you see it that way.
   sweet  I hope you find somebody.
+  terse     Maybe it is. I'm still staying. / That's what I've decided. / I'll take my chances alone.
+  warm      Don't be mad, honey. I'd say the same to anybody. / Maybe so. You take care out there, dear. / It might be. I'll think of you when it gets quiet. / Be safe, all the same. I mean it.
+  dry       I'll add it to the pile. / I've lost a house, a job and a truck. I'll manage. / I'll try to pick up the pieces. / Tell my biographer.
+  nervous   Is it? Maybe it is. I don't know. I still can't. / You're not mad, are you? You sound a little mad. / I hope not. I hope I'm not making a mistake. / Don't say that. Now I'll worry about it all night.
+  blunt     Sure it is. Bye. / I've lost better than you. / Keep walking, then. / You need me more than I need you.
+  careful   It may be. I'd still rather be sure of people first. / Perhaps. I'll have to stand by my choice. / That's possible. I hope there are no hard feelings. / I may regret it. I'd regret a bad choice more.
+  talkative Probably! Most things are. I once turned down a free boat. / That's what my ex said. Turned out fine for both of us. / Oh, don't be like that. We can still wave at each other. / Could be. It'll make a good sad story for some campfire.
+  cold      If so, a small one. / Then I'll bear it. / Your opinion doesn't change mine.
 
 words lead
   rough  Go on, then. I'm behind you.
@@ -193,10 +217,10 @@ words mind
   plain  Mind if I walk with you a while?
   plain  I'm sick of being on my own. Room for one more?
   sweet  Could I come with you? I won't be any trouble.
-  sweet  I don't suppose you'd like some company?
+  sweet  You wouldn't want some company, would you?
 
 words turned
-  rough  Right. Forget I asked.
+  rough  Okay. Forget I asked.
   rough  Had to ask.
   plain  Fair enough.
   plain  No harm in asking.
@@ -221,7 +245,7 @@ words nowait
 
 words closer
   rough  Any closer and we're married.
-  rough  Fine. Mind your elbows.
+  rough  Fine. Watch your elbows.
   plain  Right by you.
   plain  I'll stick close.
   sweet  Like your shadow.
@@ -230,10 +254,10 @@ words closer
 words wider
   rough  Gladly. You smell.
   rough  Good. I like my space.
-  plain  I'll hang back a bit.
-  plain  Sure. Shout if you need me.
+  plain  I'll hang back a little.
+  plain  Sure. Holler if you need me.
   sweet  Of course. I'll be just behind.
-  sweet  Sorry. Was I treading on your heels?
+  sweet  Sorry. Was I stepping on your heels?
 
 words partask
   rough  Just like that? You sure?
@@ -241,13 +265,13 @@ words partask
   plain  Here? Are you sure?
   plain  I thought we were doing all right.
   sweet  Oh. Did I do something wrong?
-  sweet  Must we?
+  sweet  Do we have to?
 
 words partfine
   rough  About time.
   rough  Suits me.
   plain  All right. It was useful.
-  plain  Fair enough. Nothing owed?
+  plain  All right, then. Nothing owed?
   sweet  If you think that's best.
   sweet  It was nice, not being alone.
 
@@ -263,7 +287,7 @@ words off
   rough  See you around. Or not.
   rough  Watch your back. I won't be.
   plain  Good luck out there.
-  plain  Right. I'm off.
+  plain  All right. I'm going.
   sweet  Goodbye, then. Stay safe.
   sweet  Look after yourself.
 
@@ -276,9 +300,9 @@ words relieved
   sweet  Good. I'd have missed you.
 
 words whatever
-  rough  Make your mind up.
+  rough  Make up your mind.
   rough  Fine. Same as before, then.
   plain  Up to you.
-  plain  All right. We carry on.
+  plain  All right. We keep going.
   sweet  All right. I'm still here.
   sweet  Whatever you think is best.

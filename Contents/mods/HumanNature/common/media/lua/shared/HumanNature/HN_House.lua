@@ -141,6 +141,7 @@ function House.welcome(id, host, guest)
     local l = id ~= nil and House.members(id) or { host.id }
     for i = 1, #l do
         local r = Store.get(l[i])
+        if r == nil then return false, l[i] end
         local v = Bond.trust(r, guest.id) + (Traits.personality(r, "kindness") - 50) * House.LET_KIND - (#l - 1) * House.LET_CROWD
         if Bond.fear(r, host.id) >= Bond.line(r, "fear") then v = House.LET end -- (they do not dare say so)
         if v < House.LET then return false, r.id end
@@ -243,6 +244,13 @@ function House.check(rec, st)
         rec.hh = nil
         House.touch()
         return false
+    end
+    -- (v0.2.124: driven out, or something better found: they live elsewhere now)
+    if rec.home ~= nil and h.b ~= nil and rec.home.b ~= h.b then
+        local mine = rec.home
+        House.leave(rec, "found another place to live", true)
+        rec.home = mine
+        return true
     end
     -- (they go by whoever there means most to them)
     local best, why = nil, nil

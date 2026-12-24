@@ -165,10 +165,10 @@ One commit each, one test button each, a lesson each. Sizes: small is one build,
 | P7 | **Partying up** | Ask someone to come with you; they weigh it. Two walk as a pair: one follows the ground the other walked, they keep pace, wait at doors, tell each other what they know. Pairs form between survivors too | "Together test" | Large |
 | P8 | **Falling out** | Survivors hold grudges against each other, rob when desperate (a demand first), defend their home against a stranger, and fight, with the wound rules they already have. Others who see it help the one hurt | "Feud test", "Trespass test" | Large |
 | P9 | **A shared home: the first group** | Two who trust each other move into one house, share its food, treat each other and stand by each other. A third can be let in if those inside trust them. People leave when it stops being good | "Household test" | Large |
-| P10 | **Word of mouth** | What you did reaches people who did not see it, only by being told, face to face, and weaker each telling | "Told test" | Small to medium |
-| P11 | **Company and mood** | Survivors get bored, unhappy and stressed by the game's own rules, and company eases boredom, as it does for a player. Someone who has been alone a long time seeks people out; a loner does not | "Mood test" | Medium |
-| P12 | **Life far away catches up** | People you cannot see meet, fall out, and move in together too, by dice, once a game hour | "Far test", extended | Medium |
-| P13 | **Self-test, a long run and fresh eyes** | Nothing new. An "Interaction self-test"; the Day test with a dozen people for two days; two helpers who did not write it look for faults | "Interaction self-test" | Small |
+| P10 (built, v0.2.116 and 121) | **Word of mouth** | What you did reaches people who did not see it, only by being told, face to face, and weaker each telling | "Told test" | Small to medium |
+| P11 (built, v0.2.121) | **Company and mood** | Survivors get bored, unhappy and stressed by the game's own rules, and company eases boredom, as it does for a player. Someone who has been alone a long time seeks people out; a loner does not | "Mood test" | Medium |
+| P12 (built, v0.2.122) | **Life far away catches up** | People you cannot see meet, fall out, and move in together too, by dice, once a game hour | "Far test", extended | Medium |
+| P13 (built, v0.2.123) | **Self-test, a long run and fresh eyes** | Nothing new. An "Interaction self-test"; the Day test with a dozen people for two days; two helpers who did not write it look for faults | "Interaction self-test" | Small |
 
 The windows a player uses for all this (the on-screen buttons, the talk window, the trade and medical panels; no right-click menus) are planned in `ui-plan.md`, and the order of all three plans together is its section 6.
 
@@ -331,6 +331,8 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 
 ### P11. Company and mood
 
+**Built, v0.2.121, `HN_Mood.lua`.** Rates from the 42.23 jar, at the default one-hour day. Left for later, as below: breakdowns, a good day that lifts somebody, a household's shared morale; stress from noise and blood; reading or a good meal against unhappiness.
+
 - **The game's rule:** a player has boredom, unhappiness and stress. Boredom rises indoors and with nothing to do, and falls while speaking and (slowly) with people near. Unhappiness follows boredom and stress. Stress comes from noise, wounds and blood. The stage starts by reading each sum from the jar, as the needs were read.
 - **What they do about it:** worked out from time gone by, like hunger. A bored or unhappy survivor has one more thing the goal picker can score: go where people they know are, sit with them, swap a few lines. This is what makes two neighbours visit each other with nothing to trade.
 - **Real life for the rest:** how much company someone wants is their own (the loner number).
@@ -343,6 +345,8 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 - Rate: worked out when asked; scored with the other goals, on news only.
 
 ### P12. Life far away catches up
+
+**Built, v0.2.122, `HN_FarFolk.lua`.** In a month eight people on one street met some 600 times, most of it a nod or a good word; four moved in with somebody. The numbers are Joe's to change.
 
 - People far away already live at real houses, once a game hour. Added by dice at the same rate: two whose homes or searching overlap can meet; a meeting goes well or badly by their natures; trust drifts; a pair can move in together; a household can split.
 - So the world is not frozen where you are not looking, and a street you come back to after a month has changed.

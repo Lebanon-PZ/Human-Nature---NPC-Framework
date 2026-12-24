@@ -55,7 +55,7 @@ thread tendme
     they notyou
 
 thread askfood
-  ask   Have you any food to spare?
+  ask   Do you have any food to spare?
   when  you.hungry and in.reach
   press 21
   again 8 hours
@@ -67,7 +67,7 @@ thread askfood
     they keepit
 
 thread askwater
-  ask   Have you any water to spare?
+  ask   Do you have any water to spare?
   when  you.thirsty and in.reach
   press 23
   again 8 hours
@@ -99,18 +99,18 @@ words whatisit
   sweet  Really? What is it?
 
 words comeround
-  rough  Through this? Come round.
-  rough  You've got long arms, have you?
-  plain  Not from over there. Come round.
+  rough  Through this? Come around.
+  rough  How long do you think my arms are?
+  plain  Not from over there. Come around here.
   plain  There's something in the way.
-  sweet  You'd have to come round to me first.
+  sweet  You'd have to come around to me first.
   sweet  We'd need to be on the same side of this.
 
 words unhurt
   rough  Hands off. Nothing wrong with me.
   rough  There's nothing to see to.
   plain  I'm in one piece, thanks.
-  plain  Nothing that needs seeing to.
+  plain  Nothing that needs fixing.
   sweet  I'm all right, but thank you.
   sweet  Not a scratch, for once. Thank you, though.
 
@@ -142,15 +142,15 @@ words youbleed
   rough  You're bleeding all over. Sit. I'll do it.
   rough  You going to stand there and leak? Let me.
   plain  You're bleeding. Want me to see to it?
-  plain  That's still bleeding. Let me have a look.
+  plain  That's still bleeding. Let me take a look.
   sweet  Oh, you're bleeding. Let me help, please.
-  sweet  You poor thing. Shall I see to that?
+  sweet  You poor thing. Want me to see to that?
 
 words youhurt
   rough  That looks bad. Want it done or not?
   rough  Somebody got you. Hold it out, I'll fix it.
   plain  You're hurt. I could take a look.
-  plain  That wants a bandage. I've got one.
+  plain  That needs a bandage. I've got one.
   sweet  You're hurt. Will you let me see to it?
   sweet  That must sting. Let me take care of it.
 
@@ -166,24 +166,24 @@ words yourfuneral
   rough  Suit yourself. Bleed, then.
   rough  Your arm. Your funeral.
   plain  Up to you.
-  plain  Fair enough. Keep it clean.
+  plain  All right, then. Keep it clean.
   sweet  If you're sure. Please look after it.
   sweet  All right. The offer stands.
 
 words nokit
   rough  With what? Spit?
   rough  I've got nothing to do it with. You?
-  plain  I would. I've nothing to do it with.
+  plain  I would. I've got nothing to do it with.
   plain  No bandage, no needle. Sorry.
-  sweet  I wish I could. I've nothing left to use.
-  sweet  I haven't so much as a rag. I'm sorry.
+  sweet  I wish I could. I've got nothing left to use.
+  sweet  I don't even have a rag. I'm sorry.
 
 words noblood
   rough  No. Blood and me don't mix.
   rough  Point that somewhere else. I'll pass out.
   plain  I can't. Not blood.
   plain  I'd keel over. Ask somebody else.
-  sweet  I'm sorry. I can't bear the sight of it.
+  sweet  I'm sorry. I can't stand the sight of it.
   sweet  I'd faint on you. Truly.
 
 words notyou
@@ -201,22 +201,30 @@ words giveit
   plain  I can spare this. Go on.
   sweet  Of course. Here, have this.
   sweet  Take it, please. You need it more.
+  terse     Yes, you can have this. / Take this. I've got enough. / Here. I hope it helps. / You need it more than me.
+  warm      Here you are, honey. Don't you dare thank me. / I was saving it for somebody. I think it was you. / Take it, dear, and look after yourself. / Go on, I'd only worry if you went without.
+  dry       Here. Consider it an early Christmas. / Take it. I was only going to carry it around. / Here you go. Tell people I was good-looking. / It's yours. I'll send the bill.
+  nervous   Here. Is it enough? I could look for more. I might have more. / Yes. Take it quick, before I start thinking about it. / Okay. I'll be fine without it. I'll be fine. Here. / You can have this one. I checked it. It's all right, I think.
+  blunt     Here. Now quit looking at me like that. / Have it. If you waste it, I'll be back for it. / Fine. It's yours. I'm already sorry I said it. / Take this. And don't go telling the whole county.
+  careful   I can manage without this one. Please, take it. / Here. I kept back what I need, so don't feel bad. / I think you should have this. Use it wisely. / Yes. I'd hope somebody would do the same for me.
+  talkative Sure, here. It's been riding around in my bag like a tourist. / Take it. My mother would climb out of the ground if I said no. / Here, have this. I'd wrap it, but I'm all out of ribbon. / You're in luck! I nearly left this behind, and then I didn't.
+  cold      Take this. I have more. / Here. No thanks are required. / This is yours. Use it properly. / I can part with it.
 
 words nofood
   rough  Do I look fed?
   rough  If I had any, it'd be in me.
   plain  Nothing on me. Sorry.
   plain  I'm out too.
-  sweet  I haven't got any. I'm sorry.
-  sweet  Not a crumb. I'd share if I had.
+  sweet  I don't have any. I'm sorry.
+  sweet  Not a crumb. I'd share if I had any.
 
 words nowater
   rough  Dry. Same as you.
   rough  Find a tap.
   plain  I've got none on me.
   plain  My bottle's empty too.
-  sweet  I've none left. I'm so sorry.
-  sweet  Not a drop. I'd share it if I had.
+  sweet  I've got none left. I'm so sorry.
+  sweet  Not a drop. I'd share it if I had any.
 
 words nobandage
   rough  Tear your shirt up. That's what I'd do.
@@ -241,3 +249,11 @@ words keepit
   plain  I don't know you. I'll hang on to it.
   sweet  I'm sorry. I hardly know you.
   sweet  I have to be careful who I share with.
+  terse     I only share with people I know. / I need to keep what I've got. / No. I don't know you. / I can't give things to strangers. Sorry.
+  warm      I'd like to, honey, but I don't know you yet. / Maybe when we're better friends, dear. I'm sorry. / It breaks my heart to say no. I have to look after my own. / I gave to a stranger once. I went without for a week. I'm sorry.
+  dry       I have a policy about strangers. It's short. It's no. / Let's get past hello first. / I give to people I've met twice. You're almost there. / My giving mood left town in July.
+  nervous   I have a little. Why did I tell you that? No. Sorry. / I don't know you, and what if I need it? I might need it. / You won't yell, will you? I just can't. Not for somebody new. / I feel awful about it. I don't know who you are, though. Sorry.
+  blunt     Who are you to me? No. / I didn't carry it this far to hand it to you. / No. Try somebody who likes you. / Yes, I've got some. No, you can't have it.
+  careful   Not today. I'd need to know you better before I share. / I'm afraid not. I keep what I have for people I know. / I'd rather be honest. I have a little, and it stays with me. / We've barely met. Please don't take it as an insult.
+  talkative See, if I gave to everybody who asked, I'd be asking everybody. / I want to, I do, but we just met, and I've been burned before. / Ask me when I know your favorite color or something. Not now. Sorry. / My heart says yes, but my heart's never packed a bag in its life. No.
+  cold      We aren't acquainted. No. / I don't provide for strangers. / I can spare it. I choose not to.

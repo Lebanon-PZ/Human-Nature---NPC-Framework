@@ -276,15 +276,28 @@ function TP.swap(s)
     end)
 end
 
-function Win:onMouseUp(x, y)
-    if self:closeAt(x, y) then Side.close() return true end
+-- (v0.2.124: pressed and let go on the same thing, see the panel this is made from)
+function Win:under(x, y)
+    if self:closeAt(x, y) then return "close" end
     local c, i = self:spot(x, y)
-    if c ~= nil then HN.tryOnce("trade.click", TP.click, c, i, 1) end
+    return c ~= nil and i ~= nil and c * 10000 + i or nil
+end
+function Win:onMouseUp(x, y)
+    local on = self.downOn
+    self.downOn = nil
+    if on == nil or on ~= self:under(x, y) then return true end
+    if on == "close" then Side.close() return true end
+    local c, i = self:spot(x, y)
+    HN.tryOnce("trade.click", TP.click, c, i, 1)
     return true
 end
+function Win:onRightMouseDown(x, y) self.downRight = self:under(x, y) return true end
 function Win:onRightMouseUp(x, y)
+    local on = self.downRight
+    self.downRight = nil
+    if on == nil or on == "close" or on ~= self:under(x, y) then return true end
     local c, i = self:spot(x, y)
-    if c ~= nil then HN.tryOnce("trade.click", TP.click, c, i, -1) end
+    HN.tryOnce("trade.click", TP.click, c, i, -1)
     return true
 end
 function Win:onMouseMove() self.hotC, self.hotI = self:spot(self:getMouseX(), self:getMouseY()) return true end

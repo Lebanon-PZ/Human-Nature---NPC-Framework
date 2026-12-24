@@ -1,5 +1,20 @@
 # Interaction, dialogue and UI: handover (planned 2026-12-23)
 
+**START HERE. State at v0.2.124, 2026-12-24: Interaction, dialogue and UI are built, all stages.** Everything below this block is history, newest on top.
+
+| Plan | Built | Not built, on purpose or waiting |
+| --- | --- | --- |
+| Interaction | P1 to P13 | item weights and group prices in trade (Joe: later); mood extras; survivors swapping among themselves; you following somebody (`Moment.leadsHook`) |
+| Dialogue | D1 to D10; D11 but for real players | habits of speech per person; talk drawing zombies at 15 tiles; pasts from outside Knox (`Past.townHook`, with spawning) |
+| UI | U1 to U6 | U7; a real controller has not been tried (only the test rig) |
+
+- **Waiting for Joe:** his marks on the three reading pages (links below); playing it; a controller; the OK to push (`git log --oneline origin/main..HEAD | wc -l`).
+- **Where things are:** `HN_Party` along with you, `HN_Feud` falling out, `HN_House` homes, `HN_Chat` among themselves, `HN_Trade`, `HN_Word` promises lies news, `HN_Press` threats, `HN_YouKnow` (client) what you have seen, `HN_WalkUp` they come to you, `HN_Manner` voices and memory of talk, `HN_Past`, `HN_Folk` whom they know, `HN_Moment` just now, `HN_Mood`, `HN_FarFolk` far away, `HN_Social` self-tests, `HN_Pad` (client) controller. Each header says its rules, numbers and call rate.
+- **A new thing to talk about:** a thread in `writing/`, `lua5.1 tools/talk.lua`. A new fact: one line in one of the files in `T.ENGINE`. How often lines repeat: `lua5.1 tools/talksim.lua` (now under half a line in 100 in a month; the goal is 1).
+- **Tests in game:** Trade, Word (People page); Overhear, Household, Walk-up, Mood, Neighbors, Together, Feud (Company page); Interaction and Dialogue self-tests (Living page). Tests put a survivor beside you: run them from an open spot, not in the evening for anything about visiting.
+- **The harness** switches Stance, Signs, WalkUp, Mood and FarFolk off by default and talks with a small old writing (`tests/talk`); sections 134 to 143 are this work. `HN.shift` moves the world's clock for a test.
+- **What went wrong and would again:** a survivor is a zombie underneath, so the game's own code may ask them for something only a player has and throw you out to the menu, outside any Lua (the leap over a fence, `Chase.onState`, the Leap test on the Sight page): after a long run look for `IngameState.updateInternal> Exception` in console.txt; a goal's `ownStop` is handed the goal, not the body; a panel can only open once the talk window is up; a test's player needs every call a fact makes; `writing/said.txt` and the rounds must not say the same line; a self-run stops at its time limit (the Day test needs 1100 s, alone).
+
 **Update, 2026-12-23, v0.2.109: U1, P1, P2, U2 and P3 are built** and self-run in game (Talk, Prompt, Notice, Stranger, Name and Trust tests). D2 (the talk engine) is built, v0.2.110, and waits for Joe's test; he asked to test after each of D2, D3 and D4. Then P4.
 - P4 (signs) is built, v0.2.111: `HN_Signs.lua` (who reads what, and what they sign themselves), `HN_SignWheel.lua` (wraps the game's wheel). The harness switches `Signs.ON` off by default, as with `Stance.ON`. `st.wary.hold` keeps somebody stopped who is at ease with you.
 - P5 with U3 (giving, treating, the medical panel) is built, v0.2.112. Joe's order (2026-12-24): P5 with U3, P6 with U4, D6 and D7, D8 (round 2), **one at a time, stopping for his test after each**. A panel of the next kind is one table: `Side.kinds.trade` in `HN_SidePanel.lua`. A thing a survivor says from outside a thread: `Talk.tell(id, thought)`, its words in `writing/said.txt`. Something they bring up as a talk opens: a thread with `raise <facts>` (that is D7's start).

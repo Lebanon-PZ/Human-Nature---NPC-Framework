@@ -175,6 +175,7 @@ function Win:new()
     local o = ISPanel.new(self, 0, 0, 400, 200)
     o.background = false
     o.sel, o.top = 1, 1
+    o.activeWhilePaused = true -- (v0.2.124: a controller's buttons, with the clock stopped for the talk)
     o:setWantKeyEvents(true)
     return o
 end
@@ -236,9 +237,7 @@ function Win:fill()
         self.picks[i] = Talk.text(p.key, p.args)
         if p.lie then self.picks[i] = getText("IGUI_HNT_lie", self.picks[i]) end -- (marked for you; they can't tell)
     end
-    self.footL = getText("IGUI_HNT_answer", tostring(#self.picks))
-    self.footR = getText("IGUI_HNT_leave")
-    self.footW = tm:MeasureStringX(FONT, self.footR)
+    self:foot()
     local L = UI.layout(sw, sh, f, fm, S, #self.notes, #self.lines, #self.picks)
     self.L = L
     self.sel, self.top = 1, 1
@@ -253,6 +252,21 @@ function Win:fill()
     self:place()
 end
 
+-- The line at the bottom: what the keys do just now. On a new line said, and when a panel opens or
+-- closes beside it.
+function Win:foot()
+    if self.picks == nil then return end
+    self.footL = getText("IGUI_HNT_answer", tostring(#self.picks))
+    self.footR = getText("IGUI_HNT_leave")
+    local kind = HN.SidePanel ~= nil and HN.SidePanel.open ~= nil and HN.SidePanel.open.kind or nil
+    if kind == "trade" then self.footL = getText("IGUI_HNT_foot_trade") end
+    if UI.footHook ~= nil then -- (v0.2.124: with a controller, HN_Pad)
+        local a, b = UI.footHook(kind)
+        if a ~= nil then self.footL, self.footR = a, b end
+    end
+    self.footW = getTextManager():MeasureStringX(FONT, self.footR)
+end
+
 -- Its bottom edge stays where it is; it grows upward. Never off the screen.
 function Win:place()
     local core = getCore()
@@ -265,6 +279,14 @@ function Win:place()
     if UI.moveHook ~= nil then UI.moveHook() end
 end
 
+-- (v0.2.124) Is the reply in the third colour? With a panel open beside it only while the mouse, or
+-- the controller, is on this window: one thing at a time stands out.
+function Win:hot()
+    if HN.SidePanel == nil or HN.SidePanel.open == nil then return true end
+    if JoypadState ~= nil and JoypadState.players[1] ~= nil then return getJoypadFocus(0) == self end
+    return self:isMouseOver() == true
+end
+
 function Win.draw(self)
     local S, L, f = self.S, self.L, self.f
     if L == nil then return end
@@ -275,11 +297,16 @@ function Win.draw(self)
     if S.bar == nil then Style.text(self, S, S.dim, self.title, L.textX, L.nameY, FONT) end
     for i = 1, #self.notes do Style.text(self, S, S.note, self.notes[i], L.textX, L.noteY + (i - 1) * f, FONT) end
     for i = 1, #self.lines do Style.text(self, S, S.line, self.lines[i], L.textX, L.lineY + (i - 1) * self.fm, FONT_LINE) end
+    local hot = self:hot()
     for r = 1, L.rows do
         local i = self.top + r - 1
         if self.picks[i] ~= nil then
-            Style.row(self, S, L.rowX, L.rowsY + (r - 1) * L.step, L.rowW, L.rowH, NUM[i] or "", self.picks[i], i == self.sel, FONT, f)
+            Style.row(self, S, L.rowX, L.rowsY + (r - 1) * L.step, L.rowW, L.rowH, NUM[i] or "", self.picks[i], hot and i == self.sel, FONT, f)
         end
+    end
+    if #self.picks > L.rows then -- (v0.2.124) there is more: how far down
+        local h = L.rows * L.step
+        self:drawRect(L.w - 3, L.rowsY + math.floor(h * (self.top - 1) / #self.picks), 2, math.floor(h * L.rows / #self.picks), 0.6, S.dim[1], S.dim[2], S.dim[3])
     end
     Style.text(self, S, S.dim, self.footL, L.pad, L.footY, FONT)
     Style.text(self, S, S.dim, self.footR, L.w - L.pad - self.footW, L.footY, FONT)
@@ -437,6 +464,12 @@ function UI.talkTo(id, thread)
     if player == nil then return "far" end
     local why = Talk.begin(id, player)
     if why ~= nil then return why end
+    -- (v0.2.124) nobody talks on fast forward: back to the ordinary pace. (On the fastest, the hold on
+    -- them ran out between two looks, and the window shut at once.)
+    HN.tryOnce("talkui.pace", function()
+        local sc = UIManager.getSpeedControls()
+        if sc:getCurrentGameSpeed() > 1 then sc:SetCurrentGameSpeed(1) end
+    end)
     UI.loadSpot()
     UI.hidePrompt()
     UI.open = id
@@ -480,7 +513,16 @@ function UI.putAway()
         HN.tryOnce("talkui.away", function()
             w:setVisible(false)
             w:removeFromUIManager()
-            if JoypadState ~= nil and JoypadState.players[1] ~= nil and getJoypadFocus(0) == w then setJoypadFocus(0, nil) end
+            -- (v0.2.124: or on the panel that went with it, or every button would go to a window that is gone;
+            -- and the game never takes back "works while paused" by itself)
+            local pad = JoypadState ~= nil and JoypadState.players[1] or nil
+            if pad ~= nil then
+                local at = getJoypadFocus(0)
+                if at ~= nil and (at == w or HN.SidePanel ~= nil and at == HN.SidePanel.win) then
+                    setJoypadFocus(0, nil)
+                    pad.activeWhilePaused = nil
+                end
+            end
         end)
     end
     if UI.paused ~= nil then UI.unpause() end
@@ -667,6 +709,7 @@ HN.Sched:add({ name = "talk.ui", every = UI.LOOK_MS, clock = "game", perNpc = fa
 -- goes to the window and does not come here.)
 function UI.onKeyPressed(key)
     if key ~= Options.talkKey() or UI.who == nil or not RT.active then return end
+    if MainScreen ~= nil and MainScreen.instance ~= nil and MainScreen.instance:isReallyVisible() then return end -- (v0.2.124: not over the game's menu)
     HN.tryOnce("talkui.ask", UI.ask, nil)
 end
 

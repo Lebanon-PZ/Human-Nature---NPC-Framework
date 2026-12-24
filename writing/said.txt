@@ -35,12 +35,12 @@ words holdstill
   sweet  Stay still, I'll take care of you.
 
 words hereyou
-  rough  Oi. Eat something before you drop.
+  rough  Hey. Eat something before you drop.
   rough  Here. You look half dead.
-  plain  Here. I've some to spare.
+  plain  Here. I've got some to spare.
   plain  Hold on. This is for you.
   sweet  Wait, please have some of mine.
-  sweet  Here, I saved you a bit.
+  sweet  Here, I saved you some.
 
 words treated
   rough  Huh. Not bad.
@@ -60,11 +60,11 @@ words tended
 
 words tendstop
   rough  I said hold still. Forget it.
-  rough  Move about like that and do it yourself.
+  rough  Keep moving like that and do it yourself.
   plain  I can't do it if you walk off.
   plain  That'll have to do.
   sweet  I couldn't finish. I'm sorry.
-  sweet  Come back when you can keep still.
+  sweet  Come back when you can hold still.
 
 words gift
   rough  Yeah, all right. I'll have that.
@@ -76,7 +76,7 @@ words gift
 
 words giftneed
   rough  Give it here. I mean, thanks.
-  rough  You've no idea. I owe you.
+  rough  You have no idea. I owe you.
   plain  You don't know how much I needed that.
   plain  Thank you. I was in a bad way.
   sweet  You may have just saved my life.
@@ -84,16 +84,16 @@ words giftneed
 
 words nouse
   rough  What would I want with that?
-  rough  Do I look like a dustbin?
+  rough  Do I look like a trash can?
   plain  No use to me. You keep it.
-  plain  I've no need of that. Thanks, though.
+  plain  I don't need that. Thanks, though.
   sweet  That's kind, but I don't need it.
   sweet  You hold on to that one.
 
 words heavy
   rough  I'm not a mule.
   rough  And carry it how?
-  plain  I can't carry any more.
+  plain  I can't carry anything else.
   plain  I'm loaded down as it is.
   sweet  I'd love to, but I can't carry it.
   sweet  My arms are full. I'm sorry.
@@ -130,7 +130,7 @@ words cantfollow
   plain  I can't get through that way!
   plain  Wait! There's no way for me here.
   sweet  Wait! I can't get through!
-  sweet  I'm stuck this side. Come back!
+  sweet  I'm stuck on this side. Come back!
 
 words comealong
   rough  Come on, then. Keep up.
@@ -138,18 +138,18 @@ words comealong
   plain  Come on. We'll go together.
   plain  Stick with me, if you like.
   sweet  Come with me. We'll look out for each other.
-  sweet  Let's stay together, shall we?
+  sweet  Let's stay together, all right?
 
 words partlove
-  rough  I can't do this any more. Look after yourself.
-  rough  It's no good. I'm off.
+  rough  I can't do this anymore. Look after yourself.
+  rough  It's no good. I'm leaving.
   plain  This isn't working. I'm sorry.
   plain  I think we're done. Take care.
   sweet  I'm sorry. I have to go my own way.
-  sweet  It isn't the same any more. Goodbye.
+  sweet  It isn't the same anymore. Goodbye.
 
 words partneed
-  rough  Nothing in this for me any more. Bye.
+  rough  Nothing in this for me anymore. Bye.
   rough  I do better on my own. See you.
   plain  I'll go my own way from here.
   plain  I don't need this. Good luck.
@@ -188,7 +188,7 @@ words tellsoff
   plain  Don't come near me. You know why.
   plain  I remember you.
   sweet  Please keep away from me.
-  sweet  I can't bear to look at you.
+  sweet  I can't stand to look at you.
 
 words takeit
   rough  Take it, then. Choke on it.
@@ -215,7 +215,7 @@ words comeon
   sweet  Leave me alone, or I'll fight.
 
 words leavethem
-  rough  Oi! Pick on me instead.
+  rough  Hey! Pick on me instead.
   rough  Touch them again. I dare you.
   plain  Leave them alone!
   plain  Get away from them!
@@ -236,7 +236,7 @@ words putback
   plain  Thank you. Leave it there.
   plain  Good. We'll say no more.
   sweet  Thank you. I appreciate that.
-  sweet  That's all right, then.
+  sweet  Okay. No harm done, then.
 
 # Sharing a home (P9): from one survivor to another.
 
@@ -260,7 +260,7 @@ words moveout
 # the one who begins, chat<what>re by the other; chatre when there is nothing of its own.
 
 words chathey
-  rough  Oi, {name}.
+  rough  {name}. Over here.
   rough  {name}. Got a minute?
   plain  Hey, {name}.
   plain  {name}, listen.
@@ -271,20 +271,20 @@ words chatdead
   rough  Stay out of the {way}. {many} of the dead there.
   rough  Went {way}. Wish I hadn't. {many} of them.
   plain  Don't go {way}. I ran into {many} of them.
-  plain  The dead are {way} of here. {many}, at least.
+  plain  The dead are {way} of here. I saw {many}.
   sweet  Please don't go {way}. I saw {many} of them.
-  sweet  Be careful to the {way}. {many} dead ones.
+  sweet  Be careful to the {way}. I counted {many} of them.
 
 words chatdeadre
   rough  Noted. I like my face where it is.
   rough  Good to know. I was headed there.
-  plain  Thanks. I'll go round.
+  plain  Thanks. I'll go around.
   plain  Good to know. I'll keep clear.
   sweet  Oh no. Thank you for telling me.
   sweet  I'm glad you got away from them.
 
 words chatwater
-  rough  There's a tap still runs, {way} of here.
+  rough  There's a faucet that still runs, {way} of here.
   rough  Thirsty? Try {way}. Don't tell the world.
   plain  There's water {way} of here. Still clean.
   plain  I found a tap that works. {way}.
@@ -301,22 +301,22 @@ words chatwaterre
 
 words chatfood
   rough  Still some food left, {way}. Move before it's gone.
-  rough  There's a kitchen {way} they missed.
+  rough  There's a kitchen to the {way} they missed.
   plain  There's food {way} of here. I couldn't carry it all.
   plain  Look {way} if you're short of food.
   sweet  I left some food {way} of here. Help yourself.
-  sweet  There's a full cupboard {way}. Go and see.
+  sweet  There's a full cupboard to the {way}. Go see.
 
 words chatfoodre
   rough  And you're telling me? You're getting soft.
   rough  I'll be there before you finish talking.
   plain  Thanks. I could use it.
-  plain  I'll go and look. Thank you.
+  plain  I'll go look. Thank you.
   sweet  That's so good of you.
   sweet  Thank you for sharing that.
 
 words chatyougood
-  rough  That one over there? All right, for a stranger.
+  rough  That one over there? Not bad, for a stranger.
   rough  See that one? Did me a good turn.
   plain  The one over there helped me out. Solid.
   plain  That one's all right. I'd trust them.
@@ -360,7 +360,7 @@ words chatthemgoodre
   rough  We'll see about that when I meet them.
   plain  Good to know who's who.
   plain  I'll remember the name.
-  sweet  They sound lovely.
+  sweet  They sound real nice.
   sweet  I'd like to meet them.
 
 words chatthembad
@@ -382,7 +382,7 @@ words chatthembadre
 words chatneedhungry
   rough  My stomach thinks my throat's been cut.
   rough  I could eat my boots.
-  plain  I haven't eaten properly in days.
+  plain  I haven't had a real meal in days.
   plain  Is it me, or are the cupboards all bare?
   sweet  I keep thinking about pancakes.
   sweet  I'm so hungry I feel light.
@@ -391,7 +391,7 @@ words chatneedthirsty
   rough  I'd kill for a cold beer. I'd kill for a puddle.
   rough  Mouth's like a gravel road.
   plain  I need to find some water.
-  plain  When did you last have a proper drink?
+  plain  When's the last time you had a real drink?
   sweet  I'm awfully dry. Aren't you?
   sweet  I'd love just one glass of water.
 
@@ -408,7 +408,7 @@ words chatneedhurt
   rough  I've bled worse than this. Once.
   plain  This wound isn't getting better by itself.
   plain  It hurts more at night.
-  sweet  I'm a bit sore. I'll be fine.
+  sweet  I'm a little sore. I'll be fine.
   sweet  It only hurts when I move.
 
 words chatre
@@ -471,10 +471,10 @@ words chatlightrainre
 
 words swapstart
   rough  Go on. Pick something.
-  rough  Well? I haven't got all day.
+  rough  Well? I don't have all day.
   plain  Take a look. What do you want?
   plain  Tell me what you're after.
-  sweet  Have a look. Take your time.
+  sweet  Take a look. No hurry.
   sweet  Is there anything here you need?
 
 words swapfree
@@ -570,7 +570,7 @@ words caughtlie
 words upcall
   rough  You. A word.
   rough  Hold on. I want to ask you something.
-  plain  Hey. Have you got a minute?
+  plain  Hey. Do you have a minute?
   plain  Can I talk to you for a second?
   sweet  Sorry to bother you. Could we talk?
   sweet  There you are. Can I ask you something?
@@ -586,7 +586,7 @@ words upgone
 words chimeyes
   rough  Listen to them. They're all right.
   rough  For once, somebody's talking sense.
-  plain  I'd go along with that.
+  plain  I'll go along with that.
   plain  They've been straight with us so far.
   sweet  They mean well. I'm sure of it.
   sweet  I think we can trust this one.
@@ -614,17 +614,17 @@ words whereleft
   dry       As I was saying, before we were nearly eaten. / So. Before the interruption.
   nervous   Are they gone? They're gone. Where were we? / You were saying. Before. When they came.
   blunt     We weren't done. / You ran off before I got an answer.
-  careful   I'd like to finish what we started, if it's quiet now. / We were cut short. Shall we go on?
-  talkative Right! Where was I? They have no manners, those things. / I've had time to think about it since, and there's more.
+  careful   I'd like to finish what we started, if it's quiet now. / We were cut short. Do you want to go on?
+  talkative Okay! Where was I? They have no manners, those things. / I've had time to think about it since, and there's more.
   cold      You were speaking when we were interrupted. / We hadn't concluded.
 
 words yousaid
   terse     You left in the middle of it. / I was still talking when you went.
   warm      You went off so suddenly, honey. We weren't finished. / There you are. We were halfway through something.
-  dry       I'd got to the good part when you left. / Shall I start again, or did you hear any of it?
+  dry       I'd just gotten to the good part when you left. / Should I start over, or did you hear any of it?
   nervous   Did I say something wrong? You just left. / You went. I thought, was it me?
   blunt     You walked off while I was talking. / Want to try that again, without the walking away?
-  careful   You left before we'd finished. Shall we? / I'd still like an answer, when you have a moment.
+  careful   You left before we finished. Should we pick it up? / I'd still like an answer, when you have a moment.
   talkative You missed the end! It's fine, I'll do it again. / You left, and I told the rest of it to a fence.
   cold      You left mid-sentence. / I don't care to be walked away from.
 
@@ -637,3 +637,36 @@ words enough
   careful   I'd like some quiet now, if you don't mind. / Let's stop there, before I say too much.
   talkative Even I'm talked out. Write the date down. / My voice is going. I never thought I'd see the day.
   cold      This conversation has run its course. / I've given you enough of my time.
+
+# What you said of somebody comes back to them (P10).
+words chatsaidbad
+  rough  You know that one's been bad-mouthing you?
+  rough  Somebody's got a big mouth about you.
+  plain  I heard some bad things about you. From that one.
+  plain  You should know what's being said about you.
+  sweet  I don't like to say it, but you're being talked about.
+  sweet  That one said things about you. Unkind things.
+
+words chatsaidbadre
+  rough  Did they. We'll have a talk about that.
+  rough  Let them say it to my face.
+  plain  Is that so. Thanks for telling me.
+  plain  Good to know who my friends are.
+  sweet  Oh. That hurts. What did I do?
+  sweet  I thought we were all right, the two of us.
+
+words chatsaidgood
+  rough  That one speaks well of you. No idea why.
+  rough  You've got a fan, over there.
+  plain  I hear you're somebody to count on.
+  plain  Somebody put in a good word for you, you know.
+  sweet  Somebody said the nicest things about you.
+  sweet  You should hear how that one talks about you.
+
+words chatsaidgoodre
+  rough  Huh. They must want something.
+  rough  Did they? Well. All right, then.
+  plain  That's good to hear.
+  plain  I'll have to thank them.
+  sweet  Really? That's so kind of them.
+  sweet  Oh, you just made my day.

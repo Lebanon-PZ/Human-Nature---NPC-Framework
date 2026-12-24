@@ -451,6 +451,7 @@ function Pack.takeMs(rec, w)
     local t = 50 * w
     if Traits.has(rec, "base:dextrous") then t = t * 0.5 end
     if Traits.has(rec, "base:allthumbs") then t = t * 2 end
+    if HN.Mood ~= nil then t = t * HN.Mood.slow(rec) end -- (v0.2.121: the game's rule for an unhappy player)
     return t / Pack.TICKS_S * 1000
 end
 

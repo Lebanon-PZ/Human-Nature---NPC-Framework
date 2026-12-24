@@ -42,7 +42,7 @@ thread askyou
     they openask
 
 thread moveout
-  ask   You can't stay here any more.
+  ask   You can't stay here anymore.
   when  housemate
   press 2
   again always
@@ -56,7 +56,7 @@ thread moveout
     they relief
 
 thread athome
-  ask   How are you finding it here?
+  ask   How do you like it here?
   when  housemate
   press 15
   again 24 hours
@@ -72,7 +72,7 @@ words staylove
   plain  I'd like that. More than you know.
   plain  With you? Yes. Gladly.
   sweet  You mean it? A home? Yes. Yes, please.
-  sweet  I'd love to. I'll fetch my things.
+  sweet  I'd love to. I'll get my things.
 
 words stayfear
   rough  Your house, your rules. I get it.
@@ -87,7 +87,7 @@ words stayneed
   rough  I'll stay as long as the roof does.
   plain  I need somewhere. All right. Thank you.
   plain  It beats sleeping in ditches. Deal.
-  sweet  I've nowhere else. Thank you. Truly.
+  sweet  I have nowhere else. Thank you. Truly.
   sweet  That would be a weight off. Yes, please.
 
 words staygrudge
@@ -103,7 +103,7 @@ words stayown
   rough  And leave my own bed? No.
   plain  I have a place already. But thanks.
   plain  I've put work into my own house.
-  sweet  That's lovely of you. But I have a home.
+  sweet  That's sweet of you. But I have a home.
   sweet  I couldn't leave my little place.
 
 words stayloner
@@ -112,7 +112,7 @@ words stayloner
   plain  I need my own four walls.
   plain  I'd be bad company. I live alone.
   sweet  You're kind. But I need my quiet.
-  sweet  I'm not made for sharing, I'm afraid.
+  sweet  I'm just not made for sharing.
 
 words staynot
   rough  I don't move in with people I don't know.
@@ -156,7 +156,7 @@ words askin
 
 words welcome
   rough  Good. Wipe your feet.
-  rough  Right. First one up checks the doors.
+  rough  Okay. First one up checks the doors.
   plain  Good. What's here is yours, too.
   plain  Then it's settled. Welcome home.
   sweet  Oh, wonderful. Welcome home.
@@ -166,7 +166,7 @@ words openask
   rough  Suit yourself. Bed's not going anywhere.
   rough  Your loss.
   plain  All right. You know where it is.
-  plain  Fair enough. The door's open.
+  plain  That's fine. The door's open.
   sweet  Any time. I mean that.
   sweet  All right. Come by when you like.
 
@@ -181,7 +181,7 @@ words evictask
 words evicted
   rough  Fine. Rot in it, then.
   rough  I'll remember this.
-  plain  Right. I'll get my things.
+  plain  All right. I'll get my stuff.
   plain  So that's how it is.
   sweet  I thought this was home. Goodbye.
   sweet  All right. I'll go. I'm sorry.
@@ -206,14 +206,14 @@ words homefear
   rough  It's fine. Everything's fine.
   rough  No complaints. That what you want to hear?
   plain  It's all right. I keep to myself.
-  plain  I've no complaints.
+  plain  I've got no complaints.
   sweet  It's very nice. Thank you. Really.
   sweet  I try not to be in the way.
 
 words homeneed
   rough  Walls hold. Food's there. Good enough.
-  rough  Ask me when the larder's empty.
+  rough  Ask me when the pantry's empty.
   plain  Dry, and the door locks. I'll take it.
   plain  It does the job.
   sweet  It's nice to have a roof again.
-  sweet  Better than out there, by a long way.
+  sweet  A whole lot better than out there.

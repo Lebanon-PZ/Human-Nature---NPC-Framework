@@ -17,7 +17,7 @@ thread holding
     they hungry if they.hungry
     they tired if they.tired
     they ok
-    pick looked if they.thirsty or they.hungry : Where have you looked?
+    pick looked if they.thirsty and not they.hurt or they.hungry and not they.hurt : Where have you looked?
     pick lie if they.hurt or they.tired : You should lie down somewhere.
     pick cold do slight if not they.ok : Not my problem.
     pick hope if not they.ok : I hope it gets better.
@@ -37,7 +37,7 @@ thread holding
     they howdo
 
 thread dead
-  ask   Seen any of the dead round here?
+  ask   Seen any of the dead around here?
   press 20
   press 20 if dead.near
   again 2 hours
@@ -45,10 +45,10 @@ thread dead
     they some if dead.near
     they quiet
     pick where if dead.near : How many? Which way?
-    pick careful : Watch yourself out here.
+    pick careful : Good luck out here.
   step where
     they there
-    pick careful : Thanks. Watch yourself.
+    pick careful : Thanks. Good luck getting past them.
   step careful
     do   kind
     they said.luck
@@ -78,7 +78,7 @@ thread ill
     they sick
     pick what : Something you ate?
     pick rest do kind : Lie down. Drink something clean.
-    pick far do slight : Keep it over there, will you?
+    pick far do slight : Stay over there, would you?
   step what
     they ate
   step rest
@@ -111,7 +111,7 @@ thread night
   step start
     they darkhome if they.home
     they dark
-    pick agree : No. Me neither.
+    pick agree : Neither should I, I guess.
     pick see : Can you see anything?
   step agree
     they neither
@@ -141,7 +141,7 @@ thread longday
   step start
     they longday
     pick over do kind : It's nearly over.
-    pick tomorrow : Same again tomorrow?
+    pick tomorrow : Same thing tomorrow?
   step over
     they over
   step tomorrow
@@ -229,7 +229,7 @@ thread next
   step start
     they plan if they.home
     they noplan
-    pick good do kind : Sounds sensible.
+    pick good do kind : You've got more sense than most.
     pick then : And after that?
   step good
     they said.thanked
@@ -237,64 +237,64 @@ thread next
     they then
 
 words ok
-  terse     I'm fine, thanks. / I'm alive. I can't complain.
-  warm      I'm all right. Better for the company. / I'm well enough, and kind of you to ask.
-  dry       Never better. That's the sad part. / I keep going because it annoys the dead.
-  nervous   Yes? I think so. Do I not look it? / I'm okay. I keep waiting for that to stop.
-  blunt     Still standing, aren't I? / I'm fine. Next.
-  careful   I'm all right. Today. / Nothing hurts, nothing's empty. I'll take it.
-  talkative I'm great! I'm not great. I'm okay. How are you? / Can't complain. I could, but who's got the time?
-  cold      I manage. / Perfectly well.
+  terse     I'm fine, thanks. / I'm alive. I can't complain. / I'm doing all right today. / I've had worse days than this. / I'm still on my feet. / I'm all right. It's been an easy day.
+  warm      I'm all right. Better now that I've got company. / I'm well enough, and kind of you to ask. / I'm fine, honey. It's you I'd worry about. / I slept, I ate, and now I've got you to talk to. / Not so bad today, dear. The little things help. / I'm keeping my chin up. You keep yours up, too.
+  dry       Never better. That's the sad part. / I keep going because it annoys the dead. / I've still got all my original parts. / Living the dream. Somebody else's. / By current standards, I'm a picture of health. / Fine. I plan to complain about it later.
+  nervous   Yes? I think so. Do I not look it? / I'm okay. I keep waiting for that to stop. / I'm fine. I say that a lot. But I am, I think. / Today's okay. I shouldn't have said that out loud. / Me? I'm good. I keep checking, and I'm good. / So far. It's still early, though, isn't it?
+  blunt     Still standing, aren't I? / I'm fine. Next. / I'm good. Don't make it a big talk. / I'm not bleeding and I'm not crying. So, yes. / Better than most people you'll meet today. / Yeah. Save your pity for somebody else.
+  careful   I'm all right. Today. / Nothing hurts, nothing's empty. I'll take it. / Well enough. I don't like to brag about it. / I'm steady. That's about the most I ask for. / For now, yes. I take it in small pieces. / Yes, thank you. I've been lucky, and I know it.
+  talkative I'm great! I'm not great. I'm okay. How are you? / Can't complain. I could, but who's got the time? / You know what, I am. I found a clean pair of socks and it changed me. / Pretty good! I had a talk with a crow this morning. Good listener. / I'm all right, I hum, I walk, I hum some more. The day goes by. / Better than yesterday, and yesterday was better than Tuesday.
+  cold      I manage. / Perfectly well. / I have no complaints worth hearing. / I'm in working order. / My condition is satisfactory. / Yes. You don't have to check again.
 
 words hurt
-  terse     No. I'm hurt, but I'll live. / I've been better. It's sore.
-  warm      A bit battered. It looks worse than it is. / I'm sore, dear, but I'm still here.
-  dry       I'm mostly on the inside of my skin. / Took a knock. The knock won.
-  nervous   It hurts. Is it meant to be that color? / I'm bleeding a bit. Is it a lot? Don't tell me.
-  blunt     I'm bleeding. How do you think? / Hurts like hell. Next question.
-  careful   I'm hurt. I'm keeping it clean. / Not good. I've had worse, not often.
-  talkative I got banged up, and I'd tell you how, but it's embarrassing. / Ow, is how I am! Ow, with a side of ow.
-  cold      Injured. I'll deal with it. / I'm in pain. Let's be brief.
+  terse     No. I'm hurt, but I'll live. / I've been better. It's sore. / I got hurt, and it's slowing me down. / I need to get this wound looked at. / It hurts when I move. / Not really. I took a bad knock.
+  warm      A little banged up. It looks worse than it is. / I'm sore, dear, but I'm still here. / I've got a little hurt, honey. Don't you fuss. / I'm wincing more than I'm walking today. / It stings something awful, dear, but it'll mend. / Not my best day. I'd be glad if somebody looked at it.
+  dry       I'm mostly on the inside of my skin. / Took a knock. The knock won. / I've sprung a leak. / I lost an argument with something sharp. / I'm fine, apart from the parts that aren't. / I'm told pain builds character. I've got plenty now.
+  nervous   It hurts. Is it supposed to be that color? / I'm bleeding a little. Is it a lot? Don't tell me. / I'm hurt. I keep looking at it. I should stop looking at it. / Do you think it'll go bad? It feels hot. Does it look bad? / I'm hurt. I'm scared to look at it. Would you look? No, don't look. / It throbs. Is throbbing good? Somebody said throbbing's good.
+  blunt     I'm bleeding. How do you think? / Hurts like hell. Next question. / I'm hurt. Got a bandage, or just questions? / Do I look all right? I got hurt. / No. Don't touch it. / I'm banged up. I'll still outrun you.
+  careful   I'm hurt. I'm keeping it clean. / Not good. I've had worse, not often. / I'm injured. I'm trying not to put weight on it. / It needs a clean dressing. I change it when I can. / I've been hurt, but I think I caught it in time. / I'm sore, and slower than I'd like. I'm staying near cover.
+  talkative I got banged up, and I'd tell you how, but it's embarrassing. / Ow, is how I am! Ow, with a side of ow. / I hurt in places I didn't know I had places. / I tripped, then I landed, then I landed some more. So, sore. / I'd show you, but you've probably eaten. It's not pretty. / My mother would've kissed it better. It'd need a lot of kissing.
+  cold      Injured. I'll deal with it. / I'm in pain. Let's be brief. / I've been wounded. It's in hand. / I'm hurt. I don't want sympathy. / It's painful, and it's none of your concern. / I'm damaged, but I can still work.
 
 words thirsty
-  terse     I'm thirsty. I need water soon. / No. My mouth's bone dry.
-  warm      Terribly thirsty, if I'm honest. / I'd give anything for a cold glass of water.
-  dry       I'd drink the vase. I did drink the vase. / My tongue's gone to live elsewhere.
-  nervous   I'm so thirsty. My heart's going funny. / I need water. How long can you go? Three days?
-  blunt     I need water, not a chat. / Mouth like sand. So hurry up.
-  careful   I need water before anything else. / Thirsty. I've been rationing, and it's gone.
-  talkative So thirsty I can hardly talk, and you know me. / I keep hearing taps! There's no taps.
-  cold      I need water. / Thirsty. It makes me short with people.
+  terse     I'm thirsty. I need water soon. / No. My mouth's bone dry. / I haven't had a drink all day. / I'd be better with some water in me. / My throat hurts. I need a drink. / I can't think about anything but water.
+  warm      Terribly thirsty, if I'm honest. / I'd give anything for a cold glass of water. / I'm parched, honey. I can hardly swallow. / I'd be right as rain if I had some rain. / Not so good. I'm so dry my lips have cracked. / A little faint, dear. I think I need to drink something.
+  dry       I'd drink the vase. I did drink the vase. / My tongue's moved out. / I'm turning into jerky. Slowly. / I've started looking at puddles in a new way. / I'm ninety percent dust. / I cried, to see if I still could. Nothing came out.
+  nervous   I'm so thirsty. My heart's going funny. / I need water. How long can you go? Three days? / No. I've got such a headache. That's from no water, isn't it? / I keep licking my lips. That makes it worse, doesn't it? / I'm dizzy. I haven't had a drink. Is that bad? / I found a bottle, and it was empty, and I still tried to drink it.
+  blunt     I need water, not a chat. / Mouth like sand. So hurry up. / No, I'm thirsty as hell. / I'd fight you for a glass of water. / I'm drying up like an old sponge. / Got water? No? Then don't ask me how I am.
+  careful   I need water before anything else. / Thirsty. I've been rationing, and it's gone. / I'm short of water. I'm trying not to sweat. / Not entirely. I need to find water before the day's out. / I'm thirsty, and I won't risk the creek. Not yet. / I'm trying to talk less. It dries my mouth.
+  talkative So thirsty I can hardly talk, and you know me. / I keep hearing taps! There's no taps. / I'd trade my shoes for a lemonade. I'd trade your shoes, too. / Dry. My tongue keeps sticking, listen, hear that? That little click? / I keep thinking of my mother's iced tea. She made it in a big jar. / I used to leave half a glass on the nightstand. Every night. Half a glass!
+  cold      I need water. / Thirsty. It gives me a short temper. / No. I haven't had water today. / I'm dehydrated. It will need correcting. / My throat's dry. Don't make me talk. / Water would improve matters.
 
 words hungry
-  terse     I'm hungry. I need to find food. / Not really. My stomach's empty.
-  warm      A bit hungry. I keep dreaming of breakfast. / I could eat, dear. I could really eat.
-  dry       I'd eat the wallpaper. It's a nice pattern. / On a diet. It wasn't my idea.
-  nervous   I'm hungry. I can't think right. / My stomach's so loud. Can they hear it?
-  blunt     Starving. You going to do something about it? / Hungry. So don't test me.
-  careful   Hungry. I've stretched it as far as it goes. / I haven't eaten properly in a while.
-  talkative Hungry. I described a sandwich out loud today. To nobody. / I'd fight a bear for a hot dog, and I'd lose, but still.
-  cold      Hungry. It passes. Then it comes back. / Underfed. As you see.
+  terse     I'm hungry. I need to find food. / Not really. My stomach's empty. / I haven't eaten since yesterday. / I'd be better with some food. / I'm weak. I need a meal. / I could eat just about anything.
+  warm      A little hungry. I keep dreaming of breakfast. / I could eat, dear. I could really eat. / My stomach's been talking all morning, honey. Pay it no mind. / I gave my last can away. I'd do it again, but I'm hungry. / I'm kind of empty, dear. I keep thinking about pie. / Not so well fed as I used to be. My rings keep slipping off.
+  dry       I'd eat the wallpaper. It's a nice pattern. / On a diet. It wasn't my idea. / I've started having warm feelings about dog food. / I read a cookbook last night. I cried at the gravy. / My belt's run out of holes. / I'm on two meals a week. I skip one.
+  nervous   I'm hungry. I can't think right. / My stomach's so loud. Can they hear it? / I'm shaky. I think it's from not eating. It's from that, isn't it? / I counted my food. There's none. I counted it again anyway. / I haven't had a real meal in days. How many days can you go? / I keep smelling food. There isn't any. Is that normal?
+  blunt     Starving. You going to do something about it? / Hungry. So don't test me. / No. I need food. / I'm hungry enough to eat what you're wearing. / My guts are eating each other. How are yours? / Hungry and sick of it. You got anything?
+  careful   Hungry. I've stretched it as far as it goes. / I haven't had a decent meal in a while. / I'm underfed. I try not to waste my strength. / I need to find something to eat today. Tomorrow I'll be slower. / I've had very little. A few bites a day, no more. / I'm managing on less than I should. It's catching up with me.
+  talkative Hungry. I described a sandwich out loud today. To nobody. / I'd fight a bear for a hot dog, and I'd lose, but still. / I had a cracker on Monday. I still think about that cracker. / Hungry! I looked at a candle and thought, how bad could it be? / I keep listing pizza toppings to pass the time. It doesn't help. / My stomach growled so loud I said excuse me. I was alone, too.
+  cold      Hungry. It passes. Then it comes back. / Underfed. As you see. / I haven't eaten. It can't go on indefinitely. / I lack food. Otherwise I'm sound. / Hunger is a distraction. I'm distracted. / I'm in need of a meal.
 
 words tired
-  terse     I'm tired. I need to sleep. / I'm worn out, that's all.
-  warm      So tired. Forgive me if I drift off. / Worn out, dear. I'd love a proper bed.
-  dry       Dead on my feet. Poor choice of words. / I blinked for an hour this morning.
-  nervous   I can't sleep. Every noise. Every noise. / I'm so tired I'm seeing things. That's a tree?
-  blunt     I'd sleep on broken glass. / Tired. Make it quick.
-  careful   Too tired. That's when you make mistakes. / I need sleep, and a door that locks first.
-  talkative So tired I forgot a word today. A whole word. Door! / I yawned and nearly fell in a bush, true story.
-  cold      I need sleep. Not conversation. / Exhausted. Obviously.
+  terse     I'm tired. I need to sleep. / I'm worn out, that's all. / I haven't slept in a long time. / I need a few hours of sleep. / I'm too tired to think straight.
+  warm      So tired. Forgive me if I drift off. / Worn out, dear. I'd love a real bed. / I could sleep standing up, honey, like a horse. / I'm all in, dear. I didn't sleep a wink. / Just weary. It's nothing a pillow wouldn't mend. / I keep yawning at you. It isn't the company, I promise.
+  dry       Dead on my feet. Poor choice of words. / I blinked for an hour this morning. / I've got bags under my eyes. I could carry groceries in them. / I put my boots on the wrong feet and left them there. / I slept great. In June. / My legs have gone to bed without me.
+  nervous   I can't sleep. Every noise. Every noise. / I'm so tired I'm seeing things. That's a tree? / I close my eyes and I hear them. So I don't close my eyes. / I nodded off standing up. Anything could've happened. / I'm okay. I'm just, what was I saying? I'm tired. / If I sit down I'll sleep. I can't sleep here. Don't let me sit.
+  blunt     I'd sleep on broken glass. / Tired. Make it quick. / No. I'm beat, and you're keeping me up. / I'm dead tired. Talk slower or go away. / I need a bed, not a buddy. / Do I look like I've slept?
+  careful   Too tired. That's when you make mistakes. / I need sleep, and a door that locks first. / I'm very tired. Don't count on me for anything quick. / I've been awake too long. I'm starting to miss things. / I could use some sleep, if there's a safe place for it. / Worn thin. I'd rather rest now than fall down later.
+  talkative So tired I forgot a word today. A whole word. Door! / I yawned and nearly fell in a bush, true story. / I sat on a step for one minute, and it got dark. That was my minute. / I put salt in my pocket and my knife in the pantry. That tired. / I used to complain about my mattress. I'd marry that mattress now. / I'm so tired I'm nearly quiet. Nearly. You'd notice if it happened.
+  cold      I need sleep. Not conversation. / Exhausted. Obviously. / I haven't slept. It's beginning to show. / I'm fatigued. Keep it short. / I'll function better after some rest. / Sleep is overdue.
 
 words howdo
-  terse     I just take it a day at a time. / I'm too stubborn to stop.
-  warm      I think about who'd want me to. / Little things. A clean shirt. A kind word.
-  dry       Spite, mostly. And canned peaches. / I've set the bar on the floor.
-  nervous   I don't know. I just don't stop. / I make lists. I've got a list of my lists.
-  blunt     I don't think about it. Try that. / I'm too mean to die.
-  careful   I check twice, and I leave early. / I never stay where I can't get out.
-  talkative I talk! You talk or you crack. So I talk. / Songs. In my head. Mostly the same one, God help me.
-  cold      Discipline. / I don't let things matter much.
+  terse     I just take it a day at a time. / I'm too stubborn to stop. / I get up and do the next thing. / I keep busy, so I can't think. / I've had a lot of practice by now. / I don't see any other choice.
+  warm      I think about who'd want me to. / Little things. A clean shirt. A kind word. / I talk to the people I miss. Quietly, so nobody worries. / One day at a time, dear, and a good cry on Sundays. / I look for somebody who needs a hand. Then I'm all right. / I make my bed every morning. It's silly, but it helps.
+  dry       Spite, mostly. And canned peaches. / I've set the bar on the floor. / Low standards and a good pair of boots. / I pretend it's a long weekend. / Years of waiting tables. Nothing shocks me. / I'm waiting to see how it ends.
+  nervous   I don't know. I just don't stop. / I make lists. I've got a list of my lists. / I count things. Steps, windows. It keeps my head quiet. / Badly? I think I do it badly. It just doesn't show. / I hold on to this button. It's off my old coat. Don't laugh. / I tell myself just until supper. Then I say it again.
+  blunt     I don't think about it. Try that. / I'm too mean to die. / I get mad. It beats being sad. / Same as you. One foot, then the other foot. / I quit feeling sorry for myself. You should try it. / What else am I going to do? Lie down?
+  careful   I check twice, and I leave early. / I never stay where I can't get out. / I keep my plans small, and I keep to them. / I rest before I have to. Most people wait too long. / I write down what I did each day. It steadies me. / I try not to think further ahead than tomorrow.
+  talkative I talk! You talk or you crack. So I talk. / Songs. In my head. Mostly the same one, God help me. / I tell myself the whole plot of a TV show. I'm on season four. / I pick a thing to look forward to. Today it's peaches. I love peaches. / My aunt lived through a flood. She'd say, sweep the floor. So I sweep. / I name the trees. There's a Walter. You'd like Walter.
+  cold      Discipline. / I don't let things matter much. / I decide what must be done, and I do it. / Habit. It asks nothing of me. / I don't look back. / I stopped expecting it to be easy.
 
 words search
   terse     I'm still looking right now. / I'm on my way to look now.
@@ -307,7 +307,7 @@ words search
   cold      I was on my way. / I'm seeing to it.
 
 words looked
-  terse     Everywhere I could think of. / Just the houses round here.
+  terse     Everywhere I could think of. / Just the houses around here.
   warm      Every kitchen I could get into. / Here and there. Others came first, bless them.
   dry       Everywhere that isn't locked or eaten. / Couch cushions. I'm rich in pennies.
   nervous   The close ones. I don't like going far. / I looked. I might've missed some. I ran out.
@@ -317,34 +317,34 @@ words looked
   cold      The obvious places. / Where I could. It wasn't enough.
 
 words bed
-  terse     I will, as soon as I'm home. / I've got a bed. I'll use it soon.
-  warm      I will. I've got my own bed, thank goodness. / As soon as I'm home, dear.
-  dry       I've got a bed. It's the getting there. / Lying down is my favorite sport.
-  nervous   At home. If it's still locked. It's locked. / I will. I'll check the doors and then I will.
+  terse     I will, as soon as I can. / I've got a bed. I'll use it soon.
+  warm      I will. I've got my own bed, thank goodness. / The minute I get the chance, dear.
+  dry       I've got a bed. It keeps asking after me. / Lying down is my favorite sport.
+  nervous   In my own bed. With the door locked. It's locked. / I will. I'll check the doors and then I will.
   blunt     Later. When nobody's asking me things. / I've got a bed. I don't need a nurse.
-  careful   Once I'm home and I've checked the rooms. / I plan to. Behind my own door.
-  talkative Oh, my bed! You should see my bed. It's a bad bed. I love it. / Soon as I'm home I'm going down like a tree.
-  cold      At home. In my own time. / I intend to.
+  careful   Once I've checked every room, yes. / I plan to. Behind my own door.
+  talkative Oh, my bed! You should see my bed. It's a bad bed. I love it. / The second I see it I'm going down like a tree.
+  cold      In my own bed, and in my own time. / I intend to.
 
 words nobed
-  terse     Where? I haven't got a bed. / I would if I knew somewhere safe.
+  terse     Where? I don't have a bed. / I would if I knew somewhere safe.
   warm      I would if I had somewhere, dear. / I'll find a corner. I always do.
   dry       I'll call the hotel. / Sure. I'll just use the road.
   nervous   Where, though? Nowhere locks! / I can't lie down out here. I can't.
   blunt     You see a bed? / Great idea. In what house?
   careful   Not until I find a place I can shut. / I need walls first.
   talkative In what, in what, point me at a mattress. / I tried a bathtub last night. Do not recommend!
-  cold      There's nowhere fit. / When I find somewhere.
+  cold      There's no place fit for it. / When I find somewhere.
 
 words quiet
-  terse     No, not one. / Not lately. It's been quiet.
-  warm      None close by, I think. Lucky us. / It's been quiet. I keep listening, though.
-  dry       Not here. I assume they've made other plans. / None. I'm almost offended.
-  nervous   No. Why, did you? Did you see one? / Not right now. That's worse, sometimes.
-  blunt     No. Keep yapping and we'll fix that. / Not here.
-  careful   Not just now. It won't last. / Nothing I've seen. Nothing I've heard, either.
-  talkative Not a one. You're the scariest thing I've seen all day. / No, and I've been loud, so that's saying something!
-  cold      None. / Not at present.
+  terse     No, not one. / Not lately. It's been quiet. / I haven't seen any all day. / No, it's clear as far as I know. / There's nothing moving around here. / I looked around, and there weren't any.
+  warm      None close by, I think. Lucky us. / It's been quiet. I keep listening, though. / Not a one, dear. You can breathe a minute. / No, thank goodness. I sat on a step in the sun and nothing came. / None that I've seen, honey. Stay close all the same. / Only birds and wind, dear. I'd nearly forgotten what that's like.
+  dry       Not here. I assume they've made other plans. / None. I'm almost offended. / No. Word must have gotten around about the food. / Not one. The neighborhood's really coming up. / Only the ones in my dreams, and they don't leave tracks. / None today. Maybe it's their day off.
+  nervous   No. Why, did you? Did you see one? / Not right now. That's worse, sometimes. / I haven't seen any. I heard a gate, though. Was that you? / None. I keep looking. There's none, and I keep looking. / No. It's too quiet. Don't you think it's too quiet? / I don't think so. There was a shape. It was a bush. I think.
+  blunt     No. Keep yapping and we'll fix that. / Not here. / No. Don't go looking for some. / If there were, I wouldn't be standing here chatting. / Nope. Just you. / None. You'd have heard me swearing.
+  careful   Not just now. It won't last. / Nothing I've seen. Nothing I've heard, either. / None today. I'd still keep to the edges. / I haven't seen any, but I can't see behind those houses. / It's clear for now. I check again every hour. / Not since I got here. Things change after dark, though.
+  talkative Not a one. You're the scariest thing I've seen all day. / No, and I've been loud, so that's saying something! / Nope! I saw a raccoon, and I about jumped out of my shoes. / None, and it's strange, I nearly miss knowing where they are. / No, it's like a Sunday. You remember Sundays? Nobody around. / I sat and watched the road an hour. Saw a bag blow by. That's it.
+  cold      None. / Not at present. / There are none here. / I've seen nothing to report. / The area is clear, for the moment. / No. I'd have mentioned it.
 
 words some
   terse     Yes, and they're close. / I've seen some. Keep your voice down.
@@ -352,7 +352,7 @@ words some
   dry       Some. They're in no rush. They never are. / Yes. They send their regards.
   nervous   Yes! They're close! Why are we talking? / I saw them. They didn't see me. I think.
   blunt     Yes. So keep your voice down. / Close enough. You blind?
-  careful   There's some about. I'm watching them. / Yes. Not far. Let's keep this short.
+  careful   There's some around. I'm watching them. / Yes. Not far. Let's keep this short.
   talkative Oh yes, there's some, I'm whispering, can you tell? / There's a few, one's got a hat on, poor guy.
   cold      Yes. Keep quiet. / Some. Nearby.
 
@@ -366,7 +366,7 @@ words bedward
   nervous   To try to sleep. Try. / Lying down. I'll leave one shoe on.
   blunt     Bed. Goodnight. / To sleep. So shut up soon.
   careful   To get some sleep while it's quiet. / To rest. I've picked a room with one door.
-  talkative Bed. Lovely, lovely bed. I'm nearly there. / To sleep, if my brain ever stops telling stories.
+  talkative Bed. Beautiful, beautiful bed. I'm nearly there. / To sleep, if my brain ever stops telling stories.
   cold      To sleep. / I'm going to rest. Alone.
 
 words nothing
@@ -381,11 +381,11 @@ words nothing
 
 words sick
   terse     I feel sick. It isn't a bite. / It's my stomach. It'll pass.
-  warm      Oh, I'm poorly, dear. Don't come too close. / Not so good. It'll pass, I expect.
+  warm      Oh, I'm feeling bad, dear. Don't come too close. / Not so good. It'll pass, I guess.
   dry       I've looked worse. In mirrors. / My insides have resigned.
   nervous   It's not a bite! It's not. I'm just sick. / I feel awful. It's just a bug. It's a bug, right?
   blunt     I'm sick, not dying. / I feel like hell. Stand back.
-  careful   I'm ill. It's not the bite kind. I checked. / Something I had was bad. I'm resting it out.
+  careful   I'm sick. It's not the bite kind. I checked. / Something I had was bad. I'm resting it off.
   talkative I've been sick in three bushes! I've got a favorite. / Ugh, don't make me talk. There's a first.
   cold      I'm unwell. Keep your distance. / I'm aware of how I look.
 
@@ -432,10 +432,10 @@ words toomany
 words fought
   terse     Sure. It's easy to say that now. / You weren't there. You'd have run too.
   warm      Then I'd worry about you. / There's no shame in running, dear.
-  dry       They'd put up a lovely plaque. / Heroes. The ground's full of them.
+  dry       They'd put up a real nice plaque. / Heroes. The ground's full of them.
   nervous   You would? Really? All of them? / I couldn't. I just couldn't move that way.
   blunt     Then you'd be dead. Congratulations. / Big talk. Go on, they're still there.
-  careful   And that's how people end up on the floor. / I'd rather be here to be told so.
+  careful   And that's how people end up on the floor. / I'd rather be alive to hear you say it.
   talkative Oh, well, next time I'll save you some. / Sure you would! Everyone's brave on this side of it.
   cold      Then you'd have died. / How brave of you.
 
@@ -457,7 +457,7 @@ words dark
   blunt     Then show me a bed. / You think I'm out here for fun?
   careful   I know it. I'm looking for a place with a lock. / I'd rather move slowly than sit out here.
   talkative Tell me about it. I walked into a mailbox. Twice. / I know! It's like a closet out here, a closet that bites.
-  cold      Nor should you. / I'm aware of the hour.
+  cold      You shouldn't, either. / I'm aware of the hour.
 
 words neither
   terse     Then let's both get inside. / Go in, then. So will I.
@@ -482,7 +482,7 @@ words see
 words badnight
   terse     No. I was up most of it. / It was a bad one. I kept hearing things.
   warm      Not very. I'll be right after a sit-down. / I lay and listened, mostly.
-  dry       Lovely. I heard all of it. / I slept like the dead. I walked around groaning.
+  dry       Wonderful. I heard all of it. / I slept like the dead. I walked around groaning.
   nervous   No. There was scratching. Hours of scratching. / I didn't sleep. I sat with my back to the door.
   blunt     Do I look like I slept? / No. So talk quietly.
   careful   I kept watch. Somebody has to, and it's me. / Not enough of it. I'll be slow today.
@@ -530,23 +530,23 @@ words over
   cold      Good. / At last.
 
 words tomorrow
-  terse     Yes. The same thing again. / I expect so, if I get through tonight.
+  terse     Yes. The same thing again. / I guess so, if I get through tonight.
   warm      God willing. / I hope so. It beats the other thing.
   dry       I've got nothing else on. / Same time, same smell.
   nervous   If there is one. There is. There is. / I try not to think past breakfast.
   blunt     What else is there? / Until something gets me.
-  careful   A little better, if I plan it right. / That's the aim. Same, and no worse.
+  careful   A little better, if I plan it right. / That's the goal. Same, and no worse.
   talkative Same but different! I might turn left. / Every day, till I run out of days or socks.
-  cold      I expect so. / Presumably.
+  cold      I assume so. / Presumably.
 
 words notsafe
   terse     No. There are dead close by. / Not right now. Don't sit down.
   warm      Not with those things so near, dear. / I'm afraid not. Don't settle in.
-  dry       It was, until about an hour ago. / As a church. A church with zombies outside.
+  dry       It was, until about an hour ago. / As a church. A church with the dead on the lawn.
   nervous   No! They're right outside! Get off the window! / Nowhere's safe! But this especially!
   blunt     Hell no. / With them out there? Use your head.
   careful   Not now. They're too close. Stay quiet. / No. Know your way out before you sit.
-  talkative Ha! No. I'm whispering in a shout, that's how no. / It was so nice, and then the neighbors showed up.
+  talkative Ha! No. I'm yelling in a whisper, that's how no. / It was so nice, and then the neighbors showed up.
   cold      No. / Not presently.
 
 words safeish
@@ -556,7 +556,7 @@ words safeish
   nervous   I checked it. Most of it. Not the attic. / I think so. Did you hear that? No?
   blunt     Safe as you'll get. / For now. Don't get comfy.
   careful   I've looked around. Know your two ways out. / For tonight, maybe. Not for a week.
-  talkative Oh, it's lovely, bit of blood, but good light! / Safe as houses. It is a house. So, average.
+  talkative Oh, it's great, a little blood, but good light! / Safe as a house. It is a house. So, average.
   cold      Adequate. / For the moment.
 
 words sleephere
@@ -575,9 +575,9 @@ words longago
   dry       What year is it? / There was a cracker. We had some good times.
   nervous   Yesterday? The day before? I don't remember. / I don't know. Is that bad? That's bad.
   blunt     Long enough that you smell good. Kidding. / Not lately. Got anything? Then don't ask.
-  careful   Too long. I've been putting it off, and I can't. / Longer than I should have left it.
+  careful   Too long. I've been putting it off, and I can't. / Longer than I should have let it go.
   talkative Forever! I chewed a pencil this morning. For the flavor. / Oh, don't, now I'm thinking of pie.
-  cold      Some time ago. / It's of no use to say.
+  cold      A while ago. / There's no use in saying.
 
 words ate2
   terse     Not long ago. I'm all right. / I had something earlier today.
@@ -605,7 +605,7 @@ words lucky
   dry       I've won the lottery. It's a can. / Jealousy looks good on you.
   nervous   I know. I feel bad about it. / It won't last. It never lasts.
   blunt     Luck had nothing to do with it. / Go find your own.
-  careful   I planned for it. But yes. / A bit of both.
+  careful   I planned for it. But yes. / A little of both.
   talkative I know, right? I even burped. / Lucky's my middle name! It's not, it's something awful.
   cold      Hardly luck. / Quite.
 
@@ -623,17 +623,17 @@ words leaveit
   terse     No. I'll want it later. / Maybe, if it slows me down.
   warm      You're right, I know you're right. / Every bit of it feels like somebody's.
   dry       You sound like my chiropractor. / Leave it? We've been through so much.
-  nervous   But which bit? What if it's the wrong bit? / I can't. I tried. I went back for it.
+  nervous   But which part? What if it's the wrong part? / I can't. I tried. I went back for it.
   blunt     So you can pick it up? Nice try. / I'll leave you first.
-  careful   I should. I'll sort it tonight. / I will, once I've somewhere to put it.
+  careful   I should. I'll sort through it tonight. / I will, once I've got somewhere to put it.
   talkative Not the trophy. Never the trophy. / I left a chair behind once and I still think about it!
   cold      I'll decide that. / No.
 
 words goodstuff
   terse     A few useful things. / Just odds and ends, mostly.
-  warm      A few useful things. Do you need something? / Nothing grand. It's for if we need it.
+  warm      A few useful things. Do you need something? / Nothing fancy. It's for if we need it.
   dry       Treasures. Tape. Half a candle. / A fortune, if you like string.
-  nervous   A bit. Don't tell anybody. You won't? / Things. Just things. A good can opener!
+  nervous   A little. Don't tell anybody. You won't? / Things. Just things. A good can opener!
   blunt     Yeah. I'd tell you, so I'm telling you. / Enough to get by.
   careful   Food, a few tools. I'm telling you, no one else. / What I need for a few days.
   talkative So much. Tape. Socks. A second, smaller bag. / Ooh, where do I start, I've got a whistle!
@@ -660,19 +660,19 @@ words loud
   cold      I'm aware. / Then I'd better not miss.
 
 words hush
-  terse     Yes. They'll hear us. / Yes. Whisper, or don't talk.
-  warm      Yes, softly now. / Please, dear. They're just there.
-  dry       Unless you'd like more people to talk to. / We could try interpretive dance.
-  nervous   Yes! Yes. Shh. Oh God, that was me. / Whisper. Whisper whisper.
-  blunt     You think? / Took you long enough.
-  careful   Yes. Short words, low voice. / Quiet, and stand still while we do it.
-  talkative Yes, yes, I'm whispering, this is my whisper. / I'll try! I'm really going to try.
-  cold      Yes. Starting with you. / Obviously.
+  terse     Yes. They'll hear us. / Yes. Whisper, or don't talk. / Yes. Talk as low as you can. / They're close. Talk quietly. / Yes. Sound carries around here. / We shouldn't be talking at all.
+  warm      Yes, softly now. / Please, dear. They're just there. / Yes, honey. Come in close, so I can hear you. / Just a murmur, dear. Like in church. / Yes, dear. Hold my arm if you're frightened. / Let's whisper. I'd hate anything to happen to you.
+  dry       Unless you'd like more people to talk to. / We could try interpretive dance. / I'd say yes, but they might hear me. / It couldn't hurt. Being loud could. / Only if you enjoy living. / Think of it as a library. With worse librarians.
+  nervous   Yes! Yes. Shh. Oh God, that was me. / Whisper. Whisper whisper. / Yes, please. Why are we still talking? Why am I still talking? / They heard that. Did they hear that? Talk quieter. / I'm trying not to breathe loud. Am I breathing loud? / Yes. Lower than that. Lower. I can still hear you.
+  blunt     You think? / Took you long enough. / Yes. So shut up. / Lower it, or I'll put a sock in it for you. / What gave it away? The dead people? / You're the loud one, not me.
+  careful   Yes. Short words, low voice. / Quiet, and stand still while we do it. / I would. They turn toward voices. / Yes. Better yet, let's use our hands. / Please. Say only what we need to. / It would be wise. We can talk when they've passed.
+  talkative Yes, yes, I'm whispering, this is my whisper. / I'll try! I'm really going to try. / Okay. Quiet. I can do quiet. I was quiet once, at a wedding. / Yes, and it's killing me, because I just thought of a good story. / Okay, whispering. Did you know I whisper louder than I talk? / I'll save it all up and tell you later. There's going to be a lot.
+  cold      Yes. Starting with you. / Obviously. / Yes. Not another word. / I assumed that was understood. / Silence would be better yet.
 
 words shh
   terse     It's fine. Just whisper. / Keep it down. They're still close.
   warm      It's all right. Just softly. / Don't worry. They didn't turn around.
-  dry       You were lovely. Now be lovely quieter. / Tell it to them. Don't, actually.
+  dry       You were great. Now be great quieter. / Tell it to them. Don't, actually.
   nervous   It's okay. Did they look? Did they look? / Don't be sorry, be quiet! Sorry!
   blunt     Don't be sorry. Be quiet. / Just shut it.
   careful   No harm yet. Keep it low. / It's fine. Watch the nearest one.
@@ -681,7 +681,7 @@ words shh
 
 words letsgo
   terse     Good idea. Let's go now. / I agree. You go first.
-  warm      Yes, let's. Mind your step. / You're right. Go on, I'm fine.
+  warm      Yes, let's. Watch your step. / You're right. Go on, I'm fine.
   dry       Best idea anyone's had all year. / And miss the ending? Yes. Let's.
   nervous   Yes. Now. Which way? Not that way. / I've wanted to go since we started.
   blunt     Then go. / Finally, some sense.
@@ -690,14 +690,14 @@ words letsgo
   cold      Agreed. / Then go. Quietly.
 
 words plan
-  terse     Go home, then see what's needed. / The same as I did today.
-  warm      Go home, get warm, be thankful. / See to the house. There's always something.
-  dry       Home. I've got a full evening of sitting. / Rearrange the furniture. Against the door.
-  nervous   Go home. Check the locks. Check them again. / Get back before dark. That's the whole plan.
-  blunt     Go home. Not with you. / Eat, sleep, do it again.
+  terse     See what the house needs, then do that. / The same as I did today.
+  warm      Get warm, have a bite, be thankful. / See to the house. There's always something.
+  dry       I've got a full evening of sitting planned. / Rearrange the furniture. Against the door.
+  nervous   Check the locks. Check them again. Then once more. / Be indoors before dark. That's the whole plan.
+  blunt     Shut my door, with you on the other side of it. / Eat, sleep, do it again.
   careful   Bring back what I can, and stay in. / Keep the place stocked. Keep it quiet.
   talkative Home, food, bed, and I'm reading a terrible book. / Fix up the place! I'm thinking curtains. Thick ones.
-  cold      Return home. / What I did yesterday.
+  cold      Keep to my own house. / What I did yesterday.
 
 words noplan
   terse     Find a roof for tonight. / I don't know yet. Keep moving, I guess.
@@ -710,7 +710,7 @@ words noplan
   cold      Find somewhere to stay. / I'll decide when you've gone.
 
 words then
-  terse     Ask me when I get that far. / More of the same, I expect.
+  terse     Ask me when I get that far. / More of the same, I guess.
   warm      Then we'll see. One thing at a time. / Oh, I don't look that far, dear.
   dry       World peace. / I retire to a slightly better roof.
   nervous   There's an after that? / Don't ask me that. Please.

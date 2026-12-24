@@ -95,6 +95,12 @@ function Act:new(player, id, what, o)
 end
 
 local function queue(player, id, what, o)
+    -- (v0.2.124) dragging a body: the game takes on nothing else, and tells nobody it has not
+    if player:isDraggingCorpse() then
+        HaloTextHelper.addBadText(player, getText("IGUI_CantDoWhileDragging"))
+        if o.fail ~= nil then o.fail() end
+        return
+    end
     for i = 1, #(o.things or {}) do
         local item = o.things[i]
         if item:getContainer() ~= player:getInventory() then

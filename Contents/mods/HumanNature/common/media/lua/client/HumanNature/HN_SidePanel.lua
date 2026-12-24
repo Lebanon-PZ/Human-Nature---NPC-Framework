@@ -144,7 +144,14 @@ function Win:place()
     local core = getCore()
     local gap = math.floor(self.f / 2)
     local x = w.x + w.width + gap
-    if x + L.w > core:getScreenWidth() then x = w.x - gap - L.w end
+    local sw = core:getScreenWidth()
+    if x + L.w > sw then x = w.x - gap - L.w end
+    if x < 0 then
+        -- (v0.2.124) no room on either side, as on most screens with the wide swap panel: the talk
+        -- moves over for as long as the panel is open. The spot you gave it is kept
+        if not w.moving then w:setX(math.floor(math.max(0, math.min(w.x, sw - w.width - gap - L.w)))) end
+        x = math.min(w.x + w.width + gap, sw - L.w)
+    end
     self:setX(math.floor(math.max(0, x)))
     self:setY(math.floor(math.max(0, w.y + w.height - L.h)))
 end
@@ -254,14 +261,20 @@ function Win:closeAt(x, y)
 end
 function Win:onMouseDown(x, y)
     self:bringToTop()
+    self.downOn = self:under(x, y)
     return true
 end
+-- (v0.2.124) A click is a press and a letting go on the same thing. Something dragged here out of
+-- your bag was let go over some row, and that row was handed over.
+function Win:under(x, y) return self:closeAt(x, y) and "close" or self:rowAt(x, y) end
 function Win:onMouseUp(x, y)
-    if self:closeAt(x, y) then Side.close() return true end
-    local i = self:rowAt(x, y)
-    if i ~= nil then Side.click(i) end
+    local on = self.downOn
+    self.downOn = nil
+    if on == nil or on ~= self:under(x, y) then return true end
+    if on == "close" then Side.close() else Side.click(on) end
     return true
 end
+function Win:onMouseUpOutside() self.downOn = nil end
 function Win:onMouseMove() self.sel = self:rowAt(self:getMouseX(), self:getMouseY()) return true end
 function Win:onMouseMoveOutside() self.sel = nil end
 function Win:onMouseWheel(del)
@@ -299,6 +312,7 @@ function Side.show(kind, id, more)
     end)
     s.at = HN.now()
     if not ok then Side.close() end
+    if UI.win ~= nil then HN.tryOnce("side.foot", UI.win.foot, UI.win) end
 end
 function Side.close()
     if Side.open == nil then return end
@@ -310,6 +324,8 @@ function Side.close()
             w:removeFromUIManager()
         end)
     end
+    -- (the talk goes back to its spot)
+    if UI.open ~= nil and UI.win ~= nil then HN.tryOnce("side.back", function() UI.win:foot() if UI.win.L ~= nil then UI.win:place() end end) end
 end
 function Side.click(i)
     local s, w = Side.open, Side.win

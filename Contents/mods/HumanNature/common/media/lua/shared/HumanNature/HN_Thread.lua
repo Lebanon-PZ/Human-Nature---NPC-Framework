@@ -391,6 +391,8 @@ end
 -- (v0.2.120) What comes to mind differs from talk to talk: a little on top of each, the same all
 -- through one talk.
 Thread.JITTER = 16
+-- (v0.2.124) A conversation you have had lately, with anybody, gives way to one you have not.
+Thread.HAD = 16
 local function jitter(c, id)
     local t = c.st.talk
     if t == nil or Thread.JITTER <= 0 then return 0 end
@@ -398,19 +400,27 @@ local function jitter(c, id)
     if t.jit[id] == nil then t.jit[id] = ZombRand(Thread.JITTER) end
     return t.jit[id]
 end
+-- (v0.2.124) A gun pointed, or one of you robbing the other: nobody talks of the weather then. Only
+-- the hard talk is on offer.
+function Thread.grave(c)
+    for _, f in ipairs({ "gun.on.them", "gun.on.you", "they.robbing", "you.robbing" }) do if Thread.facts[f] ~= nil and Thread.fact(c, f) then return true end end
+    return false
+end
+
 -- Everything that could be talked about now, what presses most first.
 -- said: { thread id = true }, had already in this talk.
 function Thread.gather(c, said)
     local out = {}
+    local grave = Thread.grave(c)
     for id, t in pairs(Thread.data.threads) do
-        if t.ask ~= nil and not said[id] then
+        if t.ask ~= nil and not said[id] and (not grave or string.sub(id, 1, 5) == "hard.") then
             local last = c.rec.tk ~= nil and c.rec.tk[id] or nil
             if (last == nil or t.again == 0 or (t.again > 0 and c.min - last >= t.again)) and Thread.holds(c, t.when) then
                 local args = Thread.args(c, t.ask)
                 if args ~= nil then
                     local v = 0
                     for i = 1, #t.press do if Thread.holds(c, t.press[i].cond) then v = v + t.press[i].v end end
-                    v = v + jitter(c, id)
+                    v = v + jitter(c, id) - (Thread.HAD > 0 and HN.Manner.heard()["@" .. id] ~= nil and Thread.HAD or 0)
                     out[#out + 1] = { thread = id, key = t.ask, args = args or nil, v = v }
                 end
             end
@@ -424,8 +434,9 @@ end
 -- (raise = facts), the one that presses most; or nil.
 function Thread.raise(c)
     local best, bestV = nil, nil
+    local grave = Thread.grave(c)
     for id, t in pairs(Thread.data.threads) do
-        if t.raise ~= nil then
+        if t.raise ~= nil and (not grave or string.sub(id, 1, 5) == "hard.") then
             local last = c.rec.tk ~= nil and c.rec.tk[id] or nil
             if (last == nil or t.again == 0 or (t.again > 0 and c.min - last >= t.again)) and Thread.holds(c, t.raise) then
                 local v = 0
@@ -436,6 +447,9 @@ function Thread.raise(c)
     end
     return best, bestV -- (v0.2.119: and how much it presses)
 end
+
+-- Two conversations about one thing: having had one, the other rests as well.
+Thread.SAME = { { "help.keptit", "youthem.kept" }, { "help.owing", "youthem.owing" }, { "help.whynice", "youthem.whynice" }, { "help.collects", "deals.youowe" }, { "hard.youhit", "youthem.struck" }, { "help.clumsy", "youthem.gift" } }
 
 local function run(c, does)
     for i = 1, #(does or {}) do
@@ -455,9 +469,22 @@ function Thread.enter(c, id, step, voice, again) -- again: picked up where it wa
         step = t.start
         c.rec.tk = c.rec.tk or {}
         c.rec.tk[id] = c.min
+        if t.ask ~= nil and Thread.HAD > 0 then HN.Manner.note("@" .. id) end
+        if Thread.beginHook ~= nil then HN.tryOnce("talk.begins", Thread.beginHook, c, id) end
+        -- (v0.2.124: the same matter in another family is not brought up right after)
+        for _, pair in ipairs(Thread.SAME) do
+            for k = 1, 2 do if pair[k] == id then c.rec.tk[pair[3 - k]] = c.min end end
+        end
     end
     local s = t.steps[step]
     if s == nil then return nil end
+    -- (v0.2.124: what you tell them is taken in first: they answer by whether they knew, or believe it)
+    if not again then
+        for i = 1, #(s.does or {}) do
+            local e = s.does[i]
+            if e[1] == "tell" and Thread.holds(c, e.cond) then run(c, { e }) c.known["they.knew"], c.known["they.doubt"] = nil, nil end
+        end
+    end
     local key, args
     for i = 1, #s.they do
         if Thread.holds(c, s.they[i].cond) then
@@ -466,7 +493,11 @@ function Thread.enter(c, id, step, voice, again) -- again: picked up where it wa
         end
     end
     -- (after the words are chosen: what they are is what they were when you spoke)
-    if not again then run(c, s.does) end
+    if not again then
+        local rest = {}
+        for i = 1, #(s.does or {}) do if s.does[i][1] ~= "tell" then rest[#rest + 1] = s.does[i] end end
+        run(c, rest)
+    end
     if c.st.talk ~= nil then c.st.talk.cur = { id, step } end
     local picks = {}
     for i = 1, #(s.picks or {}) do

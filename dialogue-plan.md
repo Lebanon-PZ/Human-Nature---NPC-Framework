@@ -261,7 +261,7 @@ One commit, one test button and one lesson each, as always. D stages lean on the
 | D8 (in the game, v0.2.120) | **Round 2 of writing** | Help, Deals, Hard talk, Telling, You and them | Reading page; simulator | D6, P5, P6, P8 |
 | D9 (built, v0.2.116; three voices until D3) | **Survivors talk to each other** | Two survivors swap a few lines you can read as you pass, and the news in them really passes | "Overhear test" | P10 |
 | D10 (in the game, v0.2.120) | **Round 3 of writing** | Together, Home, Before, Feelings, Other people | Reading page; simulator | P7, P9, P11 |
-| D11 | **Self-test, a long run, fresh eyes and real players** | A "Dialogue self-test"; the simulator over a game month; two helpers who did not write it read for faults and for lines that sound wrong; then a few real players before release | "Dialogue self-test" | all |
+| D11 (built, v0.2.123 to 124; real players still to come) | **Self-test, a long run, fresh eyes and real players** | A "Dialogue self-test"; the simulator over a game month; two helpers who did not write it read for faults and for lines that sound wrong; then a few real players before release | "Dialogue self-test" | all |
 
 **The windows have their own plan:** `ui-plan.md` (Joe, 2026-12-23: "its time to start building UI too"). Its first stage, U1, is this plan's D1, and is the first thing to build: it needs nothing from Interaction.
 
@@ -353,3 +353,18 @@ Read `CLAUDE.md`, `interaction-plan.md`, and `living-plan.md` section 6 first. T
 - **Lines travel as an id and their real things**, never as finished text, so that another player's game can word them in its own language.
 - **Joe's earlier mod** has his own lines and themes: `C:\Users\josep\Zomboid\Workshop\ALifeChatPlus`. His writing is the model for tone. Its code was written round another mod's people and does not carry over.
 - **Other mods' lines are never copied**, in any form.
+
+## Notes: Joe on how talking feels (2026-12-24)
+
+His words: "Talking seems unnatural, meaning there's no continuation to the chat. Seems like you can talk to them about unlimited number of times."
+
+What the build does (v0.2.124), counted:
+
+- 354 of the 423 conversations are two of their lines deep, 13 are one, 56 are three or more. After that you are back at the list of topics, and the next topic has nothing to do with the last.
+- They have had enough after about nine topics a day (`Manner.PATIENCE`, more for friends, fewer for loners), and that ends the talk. But you can open it again at once, and anything that presses hard is always heard.
+
+What would mend it, in this order (not built; waits for his word):
+
+1. **One thing leads to the next.** The topics offered after an answer are the ones that belong to it, and they ask you something back or carry on by themselves. Code only: a thread names what it leads to.
+2. **A talk winds down.** After a few topics, by person and mood, they round it off with a reason of their own. After that small talk is done for some hours; what is urgent (a wound, a swap, a promise, danger) is still heard.
+3. **Longer conversations.** The two-line ones that matter most (their past, the people they lost, feelings, home) go three to five deep, in eight voices.

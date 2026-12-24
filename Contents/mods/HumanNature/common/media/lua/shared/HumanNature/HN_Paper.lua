@@ -689,6 +689,9 @@ function Paper.onHour(id)
     local line = Paper.hour(rec, Needs.now(), HN.hourOfDay())
     if line ~= nil then HN.log(line) end
     if HN.Party ~= nil then HN.tryOnce("party.paper", HN.Party.onPaper, rec) end -- (v0.2.113)
+    if HN.Chat ~= nil then HN.tryOnce("chat.paper", HN.Chat.paper, rec) end -- (v0.2.121: they talk among themselves)
+    if HN.FarFolk ~= nil then HN.tryOnce("far.hour", HN.FarFolk.hour, rec) end -- (v0.2.122: they meet each other)
+    if HN.Mood ~= nil then HN.tryOnce("mood.paper", HN.Mood.paper, rec) end -- (v0.2.121)
 end
 
 -- A body is being built: they are here now, awake. Whoever was out is in the house they went

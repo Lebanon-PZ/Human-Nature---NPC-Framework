@@ -7117,3 +7117,91 @@ When somebody wants to say goodbye, the wording with no number wins, else the on
 **What went wrong.** One conversation has a step called "end". Lua keeps that word for itself, so the whole file refused to load. The builder now puts such names in brackets.
 
 **Try it.** `lua5.1 tools/talksim.lua 30 12 40` runs that month again. Try 60 days.
+
+## 266. A feeling is a number that somebody forgot to look at (v0.2.121)
+
+**What we built.** Survivors get bored, unhappy and stressed by the game's own rates for a player. On top of that come loneliness and grief. Somebody bored or alone too long goes and sees a friend. And what you say about people comes back to you.
+
+**The idea: work it out when asked.** Nobody counts a survivor's boredom up every frame. It is a number and the time it was last worked out:
+
+```lua
+Mood.pass(rec, mins, { idle = idle, inside = not body:isOutside(), near = near, liked = liked, scared = ... })
+```
+
+Every fifteen seconds the minutes gone by are added in one go. Grief isn't even that: it is worked out from the day of the death each time somebody asks, with one formula that halves it every five days.
+
+**What went wrong.** The test in the game failed: bored, a friend five tiles off, and nobody moved. It had become night, and nobody goes visiting at night. The rule was right and the test was wrong.
+
+**Try it.** `Mood.HALF` in `HN_Mood.lua` is how fast grief fades. Make it a day, and see how quickly people get over things.
+
+## 267. Life goes on where you are not (v0.2.122)
+
+**What we built.** People you can't see meet, help, rob, move in with each other and fall out. Once a game hour, with dice, by the same natures and memories as near you.
+
+**The idea: look at every pair once.** Eight people make 56 pairs if everybody looks at everybody. Half of those are the same pair seen from the other side. One small compare leaves them out:
+
+```lua
+if id > rec.id and free(o) and ... then
+```
+
+Only the one whose name comes first in the alphabet asks. The other never has to.
+
+**What went wrong.** In the test one of the eight died of a scratch in the middle of the month and went on meeting people. Far away somebody sees to wounds every hour; the test had left that out. Now it checks that a person is still there before asking what they do next.
+
+**Try it.** Press "Neighbors test" on the Company page a few times. It is another month each time.
+
+## 268. From the couch, and one press for everything (v0.2.123 and 124)
+
+**What we built.** Two self-tests that ask the game and every conversation whether all is well, and controller support for the talk, the swap, giving and wounds.
+
+**The idea: stand behind the game, not in front of it.** The game has a function that decides what the A button does. We keep it, call it first, and only then look whether there is something for us to do:
+
+```lua
+local own = ISButtonPrompt.getBestInteractButtonAction
+function ISButtonPrompt:getBestInteractButtonAction(dir)
+    own(self, dir)
+    HN.tryOnce("pad.prompt", Pad.prompt, self)
+end
+```
+
+If the game changes that function tomorrow, ours still runs after it. If ours fails, the game's has already done its work.
+
+**Try it.** If you have a controller: "Controller checklist" on the test window lists what to try. That is the one part I can't press myself.
+
+## 269. Somebody who did not write it (v0.2.124)
+
+**What we did.** Three helpers who had written none of it went looking for faults: one in the code, one in the words, one in the windows. The first found eight real ones, the second 144 lines and five holes in the rules.
+
+**The one worth remembering.** While you were away, strangers could move into your house. The rule against it was there, and tested, for people near you. The new code for people far away asked its own questions and had forgotten that one:
+
+```lua
+if host.home ~= nil and guest.hh == nil and not (h ~= nil and h.you ~= nil) and ... then
+```
+
+The same thing done in two places is two chances to forget. When you copy a decision, copy its "no" as well.
+
+**Another one.** "You said you'd bring me a bandage" was held against you though you had bandaged them yourself. A promise can be kept in more ways than the one you thought of when you wrote it.
+
+**How the words were measured.** The talk program again: a month of talks, and 3 lines in 100 came round within a week, nearly all from forty thoughts. Four more ways of saying each, in each voice, and it is less than half a line in 100. The goal was 1.
+
+**Try it.** Before you show anybody something you made, ask one person to break it. Don't tell them what to look for.
+
+## 270. The crash only the long run found (v0.2.124)
+
+**What happened.** Twelve people were left to live a day by themselves in the game. After 40 seconds the game dropped to the main menu. No line of ours was in the error: the game itself had asked a survivor how drunk they are, and a survivor has no answer to that.
+
+**Why.** A zombie that is hit turns on whoever hit it. A zombie that climbs a fence with a target close by may leap at them. Where the leap lands, the game looks up how drunk, how tired and how heavily loaded you are, to see if you fall. Those things exist for a player only; our survivors are zombies underneath, and there the list is `nil`. In Lua we catch such things with `pcall`. This one happened in the game's own code, outside any Lua, so nothing could catch it. It could only be kept from happening.
+
+**The fix.** The game calls out whenever somebody changes what they are doing. We listen for two of those, climbing a fence and climbing a window:
+
+```lua
+Events.OnAIStateChange.Add(function(who, state) HN.tryOnce("chase.state", Chase.onState, who, state) end)
+```
+
+If the zombie's target is one of ours, it lets go of it. It still comes after them, because our own list of who chases whom is kept apart from the game's.
+
+**What went wrong on the way.** The first test I made of it passed with the fix turned off, so it proved nothing. In it the zombie was aimed at them before the climb, and the game had dropped that by itself. Always run a new test once with the fix off: it has to fail.
+
+**Another of the same kind.** I "proved" ten checks by breaking the code and seeing each fail. Each did, and so did the code when nothing was broken: a file was missing from the copy. Run it once unbroken first.
+
+**Try it.** Search the game's log for `NullPointerException`. The first line under "Stack trace" with a word you know in it is the place to start.

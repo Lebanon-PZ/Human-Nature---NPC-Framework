@@ -24,18 +24,18 @@ words again
   cold      You've returned. / I recall you. / Again.
 
 words bye
-  terse     Bye. / See you later. / Go safe. / See you around. / Take care out there. / Watch your back. / I'm off, then. / Until next time. / Good talk. Bye. / Keep your head down. / All right. I'll let you go. / Stay alive. That's all.
-  warm      Take care of yourself. I mean it. / Come back in one piece. / Goodbye, dear. Eat something. / You mind yourself, now. / Come and see me again, won't you? / Go on, then. Keep warm. / I'll be thinking of you out there. / Don't be a stranger, honey. / Off you go. And eat something. / Look both ways, dear. More than twice. / I hate this part. Bye, now. / Be good. Be quick. Be careful.
-  dry       Don't let the dead bite. / Try the not dying thing. It's working for you. / Always a pleasure. Mostly. / Try to come back with all your fingers. / I'll save you a seat. On the floor. / Send me a postcard. / Watch out for the wildlife. It used to be people. / If you find a working phone, order in. / Well. This has been the high point of my day. / Go on. Fame and fortune await. / See you, if nobody eats either of us. / Mind the step. And the everything else.
-  nervous   Okay. Bye. Be careful. Please? / You're going? Okay. That's fine. / Lock doors. Behind you. Always. / You're going out there? Now? Okay. / Don't make noise. Please. Bye. / Which way are you going? Never mind. Bye. / Come back, if you can. If you want to. / I'll lock up. After you. Is that rude? / Okay. I'm fine. Go. I'm fine. / Wave when you get to the corner? / Bye. If you hear me scream, it's probably nothing. / You'll look behind you, won't you?
-  blunt     Go on, then. / We're done. Good. / Don't lead them back here. / Go. You're letting the cold in. / Bye. Don't make me come looking. / Get moving. Daylight's short. / Fine. Out. / Try not to die. I'd have to remember you. / That's it? Good. Bye. / Shut the door on your way. / See you. Or I won't. / Off with you, then.
-  careful   Goodbye. Check your corners. / Go quietly, if you can. / Safe roads. Mind the doorways. / Take the back way, if there is one. / Good luck. I'd wait until it's quiet. / Goodbye. Listen before you turn a corner. / I'll watch until you're round the corner. / Until then. Don't tell anyone where I am. / Travel light. And slowly. / Goodbye. Try not to be followed. / Leave as quietly as you came, please. / I hope we meet again. In daylight.
-  talkative Already? Well, all right. Next time I'll tell you the rest. / Bye now. Mind the road, and the dogs, and, well, everything. / Off you go. I'll be here talking to the wall. / Oh, and another thing! No, it's gone. Bye. / Bye! Say hello to anybody with a pulse. / Next time I'll tell you about the goat. / You're off? I was just warming up. / Go, go, before I think of something else to say. / Bye, then. It's going to be awfully quiet. / See you! I'll practice my stories on the cat. There is no cat. / Safe trip, watch the potholes, they're worse than the dead. / Right. Off you pop. I'll just talk to myself, I'm used to it.
-  cold      Goodbye. / That will do. / Leave, then. / We're finished, I think. / You may go. / Good day. / Close the door behind you. / I have things to do. Goodbye. / Very well. Until it's necessary. / I won't keep you. / That concludes it. / Go. Don't draw attention.
+  terse     Bye. / See you later. / Go safe. / See you around. / Take care out there. / Watch your back. / I'm heading out. / Until next time. / Good talk. Bye. / Keep your head down. / All right. I'll let you go. / Stay alive. That's all. / Be careful out there. / I'd like to see you again. / Come find me if you need me.
+  warm      Take care of yourself. I mean it. / Come back in one piece. / Goodbye, dear. Eat something. / You watch yourself, now. / Come see me again, won't you? / Go on, then. Keep warm. / I'll be thinking of you out there. / Don't be a stranger, honey. / Off you go. And eat something. / Look both ways, dear. More than twice. / I hate this part. Bye, now. / Be good. Be quick. Be careful. / It did me good to see you. / Get some rest when you can, honey. / I'll keep a good thought for you. / Watch your step out there, sweetheart.
+  dry       Don't let the dead bite. / Try the not dying thing. It's working for you. / Always a pleasure. Mostly. / Try to come back with all your fingers. / I'll save you a seat. On the floor. / Send me a postcard. / Watch out for the wildlife. It used to be people. / If you find a working phone, order in. / Well. This has been the high point of my day. / Go on. Fame and fortune await. / See you, if nobody eats either of us. / Watch the step. And the everything else. / Same time tomorrow, if there is one. / Tip your waiter on the way out. / Thank you for visiting beautiful Knox County. / If you see my old life out there, tell it I said hi.
+  nervous   Okay. Bye. Be careful. Please? / You're going? Okay. That's fine. / Lock doors. Behind you. Always. / You're going out there? Now? Okay. / Don't make noise. Please. Bye. / Which way are you going? Never mind. Bye. / Come back, if you can. If you want to. / I'll lock up. After you. Is that rude? / Okay. I'm fine. Go. I'm fine. / Wave when you get to the corner? / Bye. If you hear me scream, it's probably nothing. / You'll look behind you, won't you? / Stay where people can see you. No, where they can't. Bye. / Is that it? Did I say everything? Okay. Bye. / I don't like goodbyes. They stick. See you later. / You've got everything? Your bag? Okay. Go. Bye.
+  blunt     Go on, then. / We're done. Good. / Don't lead them back here. / Go. You're wearing me out. / Bye. Don't make me come looking. / Get moving. Daylight's short. / Fine. Out. / Try not to die. I'd have to remember you. / That's it? Good. Bye. / Go bother the dead for a while. / See you. Or I won't. / Off with you, then. / Enough talk. I've wasted half the day. / Next time bring something to eat. / Don't get killed doing something stupid. / I'm out of words. So get going.
+  careful   Goodbye. Check your corners. / Go quietly, if you can. / Safe roads. Watch the doorways. / Take the back way, if there is one. / Good luck. I'd wait until it's quiet. / Goodbye. Listen before you turn a corner. / I'll watch until you're around the corner. / Until then. Don't tell anyone where I am. / Travel light. And slowly. / Goodbye. Try not to be followed. / Leave as quietly as you came, please. / I hope we meet again. In daylight. / I'd stay off the main road, if I were you. / Be somewhere safe before dark. / Take care. And don't trust the quiet. / Go well. Look before you open anything.
+  talkative Already? Well, all right. Next time I'll tell you the rest. / Bye now. Watch the road, and the dogs, and, well, everything. / Off you go. I'll be here talking to the wall. / Oh, and another thing! No, it's gone. Bye. / Bye! Say hello to anybody with a pulse. / Next time I'll tell you about the goat. / You're off? I was just warming up. / Go, go, before I think of something else to say. / Bye, then. It's going to be awfully quiet. / See you! I'll practice my stories on the cat. There is no cat. / Safe trip, watch the potholes, they're worse than the dead. / Okay. Off you go, then. I'll just talk to myself, I'm used to it. / I always think of the good stuff after people go. Well, bye. / We should do this again, maybe with coffee, if anybody finds coffee. / That's my cue to stop talking. I'm stopping. See? Bye. / My uncle took an hour to say goodbye. I'm trying to do better.
+  cold      Goodbye. / That will do. / Leave, then. / We're finished, I think. / You may go. / Good day. / You know the way. / I have things to do. Goodbye. / Very well. Until it's necessary. / I won't keep you. / That concludes it. / Go. Don't draw attention. / Our business is done. / I trust you can look after yourself. / Until the next time, then. / I have nothing to add. Goodbye.
 
 words notnow
   terse     Not now. / I'm busy. Give me a minute. / Come back later.
-  warm      Not this second, sorry. / Give me one minute, all right?
+  warm      Not right this second, sorry. / Give me one minute, all right?
   dry       I'm in the middle of something. Living. / Take a number.
   nervous   I can't, I can't, not now. / Please, not now. Later. Okay?
   blunt     Do I look free to you? / Not now. Move.
@@ -50,7 +50,7 @@ words wont
   nervous   Please go. Please just go. / I don't want any trouble. Go away.
   blunt     Get lost. / I've got nothing for you. Walk.
   careful   I don't know you well enough. No. / I'd prefer we left it there.
-  talkative No, and I never say no to a chat, so think about that. / I could go on all day about why not. Just go.
+  talkative No, and I never say no to a talk, so think about that. / I could go on all day about why not. Just go.
   cold      We have nothing to discuss. / No. Go away.
 
 words danger
@@ -69,7 +69,7 @@ words left
   dry       Good talk. / And they were getting along so well.
   nervous   Wait, where are you going? / Did you hear something? You heard something.
   blunt     Yeah, walk off. Nice. / Rude.
-  careful   I suppose we're done. / Leaving. Right. Noted.
+  careful   I guess we're done. / Leaving. All right. Noted.
   talkative Hey, I wasn't done. That was the good part. / Fine, I'll tell it to the mailbox.
   cold      As you like. / No loss.
 
@@ -96,7 +96,7 @@ words morning
 words evening
   terse     Evening. / Evening. It's getting dark.
   warm      Evening. You've got somewhere to sleep, I hope? / Good evening. Get inside soon, all right?
-  dry       Evening. Lovely night to be eaten. / Good evening. Dinner's canceled.
+  dry       Evening. Nice night to be eaten. / Good evening. Dinner's canceled.
   nervous   It's getting dark. You shouldn't be out. / Evening. Is your flashlight working? Mine flickers.
   blunt     Evening. Get off the street. / Dark soon. Don't bring it here.
   careful   Evening. An hour of light, maybe less. / Good evening. I'd find a door that locks.
@@ -109,7 +109,7 @@ words keepoff
   dry       I like you better over there. / That's my personal bubble. It's six feet.
   nervous   Stop! Please stop there! / Don't come closer. Please. I mean it.
   blunt     One more step and we've got a problem. / Back off. Now.
-  careful   That's near enough, thank you. / Let's keep this distance.
+  careful   That's close enough, thank you. / Let's keep this distance.
   talkative Whoa, whoa, whoa, that's plenty close, stop there. / Hold it right there and we can talk all day.
   cold      Stand where you are. / No nearer.
 
@@ -156,28 +156,28 @@ words thanks
 # Said back to you, in more threads than one.
 
 words thanked
-  terse     Thanks. / I appreciate it. / That's decent of you. / That's kind of you. / I heard that. Thanks. / You didn't have to say it. / Good of you to say.
-  warm      Bless you for saying so. / That's kind. You've a good heart. / Thank you. It helps, you know. / Aren't you a dear. / You've no idea how much I needed that. / Come here. No? All right. Thank you. / That'll keep me going till supper.
-  dry       Careful, I'll get used to it. / Kindness. In this economy. / Stop it, I'll cry. I won't. But still. / Careful. I might start to like people again. / I'll have that framed. / A kind word. I'd forgotten the taste. / Keep talking like that and I'll have to be nice back.
-  nervous   Oh. Thanks. Sorry. Thank you. / You mean that? Okay. Thanks. / That's nice. People don't say that. / Oh. Thank you. I don't know what to say. / Do you mean that? You do? Okay. / That's nice. That's really nice. Is something wrong? / Thanks. I'll probably think about that all night.
-  blunt     Yeah. Thanks. / Fine. Thank you. Happy? / Don't get soft on me. / Yeah, yeah. Thanks. / Don't get soft on me. But thanks. / All right. That was decent. / Huh. You're not as bad as you look.
-  careful   That's good of you. / Thank you. I'll take it as meant. / I appreciate the thought. / Thank you. I don't hear that often. / That's generous. I'll take it as meant. / I appreciate you saying so. / Thank you. I'll try to deserve it.
-  talkative Aw, now that's nice, isn't that nice? Thank you. / You know who used to talk like that? My aunt. / Thanks! See, this is why I talk to people. / Well, now I'm blushing, and nobody can see it for the dirt. / See, that's what's missing these days, manners. / Oh, stop. No, go on. / That's the nicest thing anybody's said since the mailman.
-  cold      Noted. / That's kind, I suppose. / Thank you. Moving on. / Noted, with thanks. / That was unnecessary. Thank you. / I'm not used to that. / You're civil. It's rare.
+  terse     Thanks. / I appreciate it. / That's decent of you. / That's kind of you. / I heard that. Thanks. / You didn't have to say it. / Good of you to say. / That means a lot to me. / That helps more than you know. / You're a good person, you know. / It's been a while since somebody was kind.
+  warm      Bless you for saying so. / That's kind. You've got a good heart. / Thank you. It helps, you know. / Aren't you a dear. / You have no idea how much I needed that. / Come here. No? All right. Thank you. / That'll keep me going till supper. / You've got a way of making a hard day softer. / There's still some good people left, then. / Oh, honey. Thank you. I mean that. / I'll hold on to that one, dear.
+  dry       Careful, I'll get used to it. / Kindness. In this economy. / Stop it, I'll cry. I won't. But still. / Careful. I might start to like people again. / I'll have that framed. / A kind word. I'd forgotten the taste. / Keep talking like that and I'll have to be nice back. / I'm touched. Don't tell anyone. / Well, there goes my bad mood. I was fond of it. / Your folks did something right. Pass on my regards. / If you want something from me, that's a good way to start.
+  nervous   Oh. Thanks. Sorry. Thank you. / You mean that? Okay. Thanks. / That's nice. People don't say that. / Oh. Thank you. I don't know what to say. / Do you mean that? You do? Okay. / That's nice. That's really nice. Is something wrong? / Thanks. I'll probably think about that all night. / Thank you. Did I say thank you already? Thank you. / I'm smiling. This is what it looks like. It's been a while. / That's so kind. I might cry. Ignore me if I cry. / For me? Are you sure? Okay. Thanks. Really.
+  blunt     Yeah. Thanks. / Fine. Thank you. Happy? / Don't get soft on me. / Yeah, yeah. Thanks. / Don't get soft on me. But thanks. / All right. That was decent. / Huh. You're not as bad as you look. / I'll say it once. Thanks. / Damn it, now I have to like you. / You're all right. I won't say it twice. / That's decent. Most people aren't.
+  careful   That's good of you. / Thank you. I'll take it as meant. / I appreciate the thought. / Thank you. I don't hear that often. / That's generous. I'll take it as meant. / I appreciate you saying so. / Thank you. I'll try to deserve it. / That was thoughtful. I noticed. / I don't take that lightly. Thank you. / It's good to know there are still people like you. / Thank you. I hope I can do the same for you.
+  talkative Aw, now that's nice, isn't that nice? Thank you. / You know who used to talk like that? My aunt. / Thanks! See, this is why I talk to people. / Well, now I'm blushing, and nobody can see it for the dirt. / See, that's what's missing these days, manners. / Oh, stop. No, go on. / That's the nicest thing anybody's said since the mailman. / You've got a gift for being nice. It's harder than it looks. / I'm going to tell people about you. When I find some people. / I had a whole gloomy afternoon planned, and now look. Thank you. / Thanks. I'd hug you, but I haven't washed since Thursday.
+  cold      Noted. / That's kind, I guess. / Thank you. Moving on. / Noted, with thanks. / That was unnecessary. Thank you. / I'm not used to that. / You're civil. It's rare. / I'm in your debt, it seems. / That was decent. I'll remember it. / You have my thanks. I don't give them often. / I didn't expect that from you. Thank you.
 
 words stung
-  terse     I won't forget you said that. / That was a cold thing to say. / Right. Thanks for nothing.
-  warm      That was unkind. / I hope nobody says that to you. / Well. That hurt a little.
-  dry       And a merry Christmas to you. / Did you practice that? / You must be fun at funerals.
-  nervous   Oh. Okay. Sorry I said anything. / Why would you say that? / I just, I was only talking.
-  blunt     Go to hell. / Say that again. Slowly. / Nobody asked you.
-  careful   I'll remember you said that. / That tells me something about you. / I see. Good to know.
-  talkative Well. I had a whole nice answer and now you don't get it. / Huh. My mother would've had words for you. / Okay, rude, and I've met some rude ones.
-  cold      How disappointing. / I expected no better. / Your opinion. Keep it.
+  terse     I won't forget you said that. / That was a cold thing to say. / Okay. Thanks for nothing. / You could have said that more kindly. / There was no need for that. / I'm sorry I opened my mouth. / I thought better of you than that.
+  warm      That was unkind. / I hope nobody says that to you. / Well. That hurt a little. / I'd never have said that to you. / You're tired. I'll tell myself you're just tired. / Oh. I was only being friendly, honey. / I'll be over here, if you find your manners.
+  dry       And a merry Christmas to you. / Did you practice that? / You must be fun at funerals. / Beautiful. I'll have it stitched on a pillow. / Charm school really paid off, I see. / Ouch. I'd write that one down, but it isn't worth the pencil. / And here I was, short of insults.
+  nervous   Oh. Okay. Sorry I said anything. / Why would you say that? / I just, I was only talking. / Are you mad at me? You sound mad at me. / I always say something stupid. Did I say something stupid? / Okay. I'll just be quiet. I can be quiet. / That wasn't nice. Was it? I don't think it was.
+  blunt     Go to hell. / Say that again. Slowly. / Nobody asked you. / Watch your mouth. / Who the hell do you think you're talking to? / I've hit people for less than that. / Well, you're a real ray of sunshine.
+  careful   I'll remember you said that. / That tells me something about you. / I see. Good to know. / I don't think I deserved that. / I'll let that pass. Once. / We'd both do better to stop there. / I'd ask you not to speak to me that way.
+  talkative Well. I had a whole nice answer and now you don't get it. / Huh. My mother would've had words for you. / Okay, rude, and I've met some rude ones. / And we were getting along! I thought we were getting along. / That'll go around in my head all night, you know. Around and around. / Wow. You save that one up, or did it just fall out? / See, now I don't know what to do with my face.
+  cold      How disappointing. / I expected no better. / Your opinion. Keep it. / I'll adjust my opinion of you. / If that was meant to wound, it was clumsy. / You don't need to speak to me again today. / Your manners have been noted.
 
 words luck
   terse     Good luck to us both. / You take care, too. / Let's hope it goes well. / Thanks. You too. / I'll need it. / Same to you. / Let's hope so.
-  warm      And you, dear. Always. / I'll take all I can get. Thank you. / Bless you. You as well. / And you, dear. Heaps of it. / I'll share mine with you, how's that? / Thank you, honey. We could all use some.
+  warm      And you, dear. Always. / I'll take all I can get. Thank you. / Bless you. Same to you, honey. / And you, dear. Heaps of it. / I'll share mine with you, how's that? / Thank you, honey. We could all use some.
   dry       Luck. Haven't seen her in a while. / If I find any, I'll save you some. / Luck and I aren't on speaking terms. / I'll put it with the rest of my collection. / If I find any, I'll bring you half. / It'd be a first.
   nervous   Don't say that, you'll jinx it. / Thanks. I'll need it. I know I will. / Don't say that, it's bad luck. Is it? / Thanks. I'll knock on something. / I hope it's enough. / You too. Please. You too.
   blunt     Luck's for idiots. Thanks, though. / Yeah. We'll see. / Luck's for gamblers. But thanks. / Keep it. You need it more. / I make my own. Mostly bad. / Sure. Whatever helps you sleep.
@@ -186,14 +186,14 @@ words luck
   cold      I don't rely on it. / Hm. And you. / I don't believe in it. / It would be statistically overdue. / Keep it for yourself. / Thank you. I plan instead.
 
 words askless
-  terse     I'd rather not go into it. / You ask a lot of questions. / I'll keep that to myself.
-  warm      I know. I'm just careful now. / Don't take it badly. I hardly know you.
-  dry       Curiosity. Remember the cat? / You ask a lot for a stranger.
-  nervous   Why do you want to know? / You ask a lot of questions. Why?
-  blunt     Mind your own damn business. / Quit asking.
-  careful   I'd rather know you better first. / Maybe another day. Not today.
-  talkative Ha, no, that's the one thing I don't talk about. / Ask me anything else. Ask me about fishing.
-  cold      That doesn't concern you. / You've asked enough.
+  terse     I'd rather not go into it. / You ask a lot of questions. / I'll keep that to myself. / I don't want to talk about that. / Please don't ask me about it. / That's private, if you don't mind.
+  warm      I know. I'm just careful now. / Don't take it badly. I hardly know you. / I'd rather not say, honey. Nothing personal. / Give it time, dear. I don't open up to just anybody. / Let's not go into that. How about you? / I'm sure you mean well. I'd still like to keep it to myself.
+  dry       Curiosity. Remember the cat? / You ask a lot for a stranger. / I'd tell you, but then we'd both know. / That one's going with me to the grave. / Are you writing a book? Leave me out of it. / No comment. Speak to my lawyer. He's eating people in Louisville.
+  nervous   Why do you want to know? / You ask a lot of questions. Why? / Can we not? I'd rather not. Can we just not? / I'd better not. Did I look guilty? I'm not guilty. / Did somebody send you to ask me? No? Okay. I still won't say. / It's nothing. It's really nothing. Please don't ask me.
+  blunt     Mind your own damn business. / Quit asking. / Drop it. / What are you, a cop? / I don't owe you an answer. / Keep your nose on your own face.
+  careful   I'd rather know you better first. / Maybe another day. Not today. / I'd prefer to leave that alone, if it's all right with you. / Forgive me. I don't share much with people I hardly know. / That's a longer talk than I want to have. / I'll keep that back for now. I hope you understand.
+  talkative Ha, no, that's the one thing I don't talk about. / Ask me anything else. Ask me about fishing. / I'll talk about anything. The weather, soup, my knees. Not that. / Oh, you nearly got me there. You nearly did. No. / Ha. My sister used to pry like that. She never got it out of me, either. / Funny, I never shut up, and there's still things I won't say.
+  cold      That doesn't concern you. / You've asked enough. / I have no intention of telling you. / That's as much as you need to know. / I don't discuss my affairs. / You may stop there.
 
 words notell
   terse     I don't tell strangers that. / I'm not saying. / That's my business.

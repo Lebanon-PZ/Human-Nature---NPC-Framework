@@ -161,6 +161,14 @@ function Give.fromYou(id, player, item)
     end
     player:removeFromHands(item)
     from:Remove(item)
+    if st.talk ~= nil and st.talk.robs == "on" then
+        -- (v0.2.124) they made you: they take it, and are done with you. Nobody is fonder of anybody for it
+        st.talk.robs = "off"
+        Carry.put(rec, e)
+        Goals.news(rec.id)
+        HN.log(Store.fullName(rec) .. " takes " .. tostring(e.d) .. " off you")
+        return true, nil, need
+    end
     if HN.Word ~= nil then HN.Word.turn(rec, HN.Grudge.key(player), e.d, 1 + Give.MOST * need) end -- (v0.2.118)
     Give.take(body, rec, st, e, need, kind, HN.Grudge.key(player), "you")
     if HN.Word ~= nil then HN.Word.brought(rec, HN.Grudge.key(player), kind, body, st) end

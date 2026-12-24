@@ -60,6 +60,7 @@ Chat.TOLD = 0.35              -- of what the teller holds
 Chat.MOST = 8                 -- hearsay goes no further than this, for or against
 Chat.TALE = 6                 -- held this much, it is worth telling
 Chat.SAW_MS = 60000           -- they talk about you if they saw you within this
+Chat.SPOKE = 6                -- you spoke ill of them, and they hear of it
 Chat.TALES = 30               -- what was told to whom, remembered
 Chat.topics = {}
 Chat.testing = false
@@ -183,6 +184,21 @@ T[#T + 1] = person("them", 20, function(p)
     table.sort(out)
     return out
 end)
+-- (v0.2.121, P10) What you said of the one they are talking to: it comes back.
+T[#T + 1] = { name = "said", find = function(p)
+    local h = p.ra.heard ~= nil and p.ra.heard[p.b] or nil
+    if h == nil or h.told or Store.get(h.by) ~= nil then return nil end
+    -- (somebody fond of you keeps it to themselves, if it was bad)
+    if h.v < 0 and trust(p.ra, h.by) > trust(p.ra, p.b) + 5 then return nil end
+    return 32, h
+end, words = function(_, h) return h.v > 0 and "saidgood" or "saidbad" end,
+news = function(p, h)
+    h.told = true
+    if h.v > 0 then Grudge.deed(p.rb, h.by, "word", nil, { words = "spoke well of them" })
+    else Grudge.add(p.rb, h.by, Chat.SPOKE * Bond.forgive(p.rb, h.by), nil, { k = "struck", what = "speaking ill of them" }) end
+    HN.log(Store.fullName(p.rb) .. " hears what you said of them")
+    return true
+end }
 T[#T + 1] = { name = "need", find = function(p)
     local how = Talk.state(p.ra)
     if how == "ok" then return nil end
@@ -310,9 +326,38 @@ function Chat.step(now)
                 if Chat.last ~= nil and Chat.last.a == c.a then Chat.last.shown[#Chat.last.shown + 1] = Talk.text(l.l.key, l.l.args) end
                 if l.name ~= nil and not Talk.knowsName(Store.get(l.name), player) then Talk.knowName(Store.get(l.name), player) end
             end
+            if HN.Mood ~= nil then HN.Mood.spoke(rec) end -- (v0.2.121)
             if l.l ~= nil then HN.Sound.make(body, rec, st, "whisper", now, body:getX(), body:getY(), math.floor(body:getZ()), false) end
         end
     end
+end
+
+-- (v0.2.121, P10) Far away: those who live or travel together tell each other one thing now and
+-- then. Once a game hour for one without a body (HN_Paper): a roll, and one tale.
+Chat.PAPER = 4 -- one hour in so many
+function Chat.paper(rec)
+    if ZombRand(Chat.PAPER) ~= 0 then return nil end
+    local other = nil
+    if rec.party ~= nil and rec.party.lost == nil then other = Store.get(rec.party.w)
+    elseif rec.hh ~= nil then
+        local l = HN.House.members(rec.hh)
+        if #l > 1 then
+            local id = l[ZombRand(#l) + 1]
+            if id ~= rec.id then other = Store.get(id) end
+        end
+    end
+    if other == nil or HN.RT.bodies[other.id] ~= nil then return nil end
+    for who in pairs(rec.gr or {}) do
+        if who ~= other.id and not (Store.get(who) ~= nil and Party.kin(other, who)) then
+            local v = tale({ ra = rec, b = other.id }, who)
+            if v ~= nil then
+                told(rec, who .. ">" .. other.id)
+                Chat.hear(other, rec.id, who, v)
+                return other.id, who
+            end
+        end
+    end
+    return nil
 end
 
 -- Is there anybody to talk to? The people they see now.

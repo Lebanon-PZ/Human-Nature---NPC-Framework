@@ -106,6 +106,7 @@ local function say(thought, voice, day)
     lastDay[best] = day
 end
 
+local had = {}
 local reached, talks, empty, longest = {}, 0, 0, 0
 for day = 1, DAYS do
     local sky = ({ "raining", "foggy", "cold", "hot", "fair", "fair", "fair", "fair" })[R(8)]
@@ -120,6 +121,7 @@ for day = 1, DAYS do
             local t = d.threads[id]
             reached[id] = true
             a.tk[id] = min
+            had[id] = true
             for _ = 1, 8 do
                 local s = t.steps[step or t.start]
                 for _, l in ipairs(s.they) do if holds(f, l.cond) then say(l.t, a.v, day) break end end
@@ -137,7 +139,7 @@ for day = 1, DAYS do
         if raised ~= nil then walk(raised) else say(a.met > 1 and "again" or "open", a.v, day) end
         for _ = 1, R(3) do
             local l = {}
-            for id, t in pairs(d.threads) do if t.ask ~= nil and due(id, t) and holds(f, t.when) then jit[id] = jit[id] or R(16) - 1 l[#l + 1] = { id, press(t) + jit[id] } end end
+            for id, t in pairs(d.threads) do if t.ask ~= nil and due(id, t) and holds(f, t.when) then jit[id] = jit[id] or R(16) - 1 l[#l + 1] = { id, press(t) + jit[id] - (had[id] and 16 or 0) } end end
             if #l == 0 then empty = empty + 1 break end
             table.sort(l, function(x, y) if x[2] ~= y[2] then return x[2] > y[2] end return x[1] < y[1] end)
             walk(l[R(math.min(#l, 6))][1])
@@ -155,5 +157,5 @@ local worst = {}
 for k, v in pairs(byThought) do worst[#worst + 1] = { k, v } end
 table.sort(worst, function(x, y) return x[2] > y[2] end)
 local o = {}
-for i = 1, math.min(14, #worst) do o[i] = worst[i][1] .. " " .. worst[i][2] end
+for i = 1, math.min(tonumber(arg[5]) or 14, #worst) do o[i] = worst[i][1] .. " " .. worst[i][2] end
 print("said again most: " .. table.concat(o, ", "))

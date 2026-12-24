@@ -99,8 +99,8 @@ One commit, one test button and one lesson each.
 | U2 | **The name** | "Stranger" or a name when you point at someone | "Name test" | Interaction P1 |
 | U3 | **The medical panel** | The Medical button or key; they agree or not; their wounds as far as your skill shows them; you treat one | "Tend test" | Interaction P5 |
 | U4 (built, v0.2.117) | **The trade panel** | The Trade button or key; two columns; they refuse a bad deal in words | "Trade test" | Interaction P6 |
-| U5 | **Controller pass** | Every window from the couch: focus, button pictures, the Interact list | Done by hand with a controller; a checklist in the test window | U1 to U4 |
-| U6 | **A read-through by fresh eyes** | Nothing new: two helpers and then real players try to get lost or stuck in the windows | none | All |
+| U5 (built, v0.2.124; to be tried with a real controller) | **Controller pass** | Every window from the couch: focus, button pictures, the Interact list | Done by hand with a controller; a checklist in the test window | U1 to U4 |
+| U6 (done, 2026-12-24, by helpers; real players still to come) | **A read-through by fresh eyes** | Nothing new: two helpers and then real players try to get lost or stuck in the windows | none | All |
 | U7 | **The game's own windows in our look** | Inventory, health and the like dressed in Sleek when the player picks it; untouched in Vanilla; left to CleanUI when that is on | By eye, window by window; a checklist in the test window | U1, and Joe's word on which windows first |
 
 **U3 is built (v0.2.112, 2026-12-24):** the Medical button opens the talk at "Let me see to that wound"; if they agree, the panel docks beside the window (`HN_SidePanel.lua`; the give list uses the same one, and trade will). Mouse only until U5. Their portrait and words stay in the talk window, so a "no" is said there.
@@ -146,3 +146,10 @@ It was the first thing to build, and could be built before any Interaction stage
 | 6 | What Sleek looks like | Eight drawings, then five merges | **Settled by Joe, 2026-12-23: "the answer is D".** Eye line merged with Lamp, with a portrait: a see-through dusk olive panel, one pale line across the top, the portrait on the left with their line beside it, replies as full-width rows, bone type, and ember only on your pick and the Talk key. The drawing is `mockups/sleek-merge-d.png`. The others are kept in `mockups/` for the record |
 | 7 | Which look is on at first | Vanilla / Sleek / CleanUI when that mod is on, else Vanilla | **Settled by Joe, 2026-12-23: Sleek,** whatever other mods are on |
 | 8 | The keys at first | Three keys of their own (the picture shows Y, U, H as stand-ins) / one key that opens Talk, with Trade and Medical as buttons inside it | **Settled by Joe, 2026-12-23:** "T Key by default, rebindable to deal with Multiplayer keybind conflicts". One key; Trade and Medical are clicked. (Y, U and H in the drawings are all the game's own: walk to, car mechanics, health) |
+
+## Notes: what the read-through found (U6, 2026-12-24, v0.2.124)
+
+Fresh eyes found ten faults, all mended: a controller left without a window after danger with a panel open; a controller frozen with "Pause while talking" on; the swap panel over the talk window on screens up to 4K (the talk now moves over while the panel is open, and back after); no sign that there were more replies (a mark at the side now); something dragged out of your bag onto a panel handed over whatever row it was let go on; a talk begun on the fastest speed shut at once (a talk now puts the pace back to normal); T opened a talk over the game's menu; the foot of the window said the wrong buttons with a panel open; two orange bars at once; a panel stuck when you were dragging a body.
+
+- **Joe's call:** on a 1280x720 screen only 2 or 3 of 5 replies are in sight, because of the rule that the window stays a third of the screen high. The mark shows there are more, and Esc always leaves. `UI.MIN_ROWS` (2) is the number to change.
+- Not tried: a real controller; quitting to the menu and loading another world in the middle of a talk; split screen (the mod is for the first player only).

@@ -855,6 +855,37 @@ function Chase.update(now, bodies, states)
     end
 end
 
+-- (v0.2.124) A zombie leaping a fence or a window at a survivor. A zombie that is hit takes
+-- whoever hit it for its target (IsoZombie.hitConsequences), and one that climbs with a target
+-- close by may leap at them (ClimbOverFenceState, ClimbThroughWindowState: outcome "lunge").
+-- Where the leap lands the game asks the one leapt at how drunk they are
+-- (attackFromWindowsLunge -> getMoodles), which a zombie body has no answer to: a
+-- NullPointerException outside any Lua, and the player is thrown out to the main menu. So a
+-- zombie that starts to climb lets go of a target that is itself a zombie body: the leap is still
+-- seen, and meets nothing. It stays after its survivor by its seat here, as before it was hit.
+-- Call rate: the game says so each time anybody's state changes (a few a second for each zombie
+-- at most): one table read and out, unless it is one of these two states. It can't be a slower
+-- look-round: climb and leap are over in a second.
+local CLIMB = nil -- the game's two state objects, asked for once
+Chase.LETGO = true
+Chase.climbs = 0 -- zombies seen to start a climb (the Leap test asks)
+local function letGo(z)
+    if not Chase.LETGO then return end
+    local t = z:getTarget()
+    if t ~= nil and instanceof(t, "IsoZombie") then z:setTarget(nil) end
+end
+function Chase.onState(who, state)
+    if CLIMB == nil then CLIMB = { [ClimbOverFenceState.instance()] = true, [ClimbThroughWindowState.instance()] = true } end
+    if state == nil or not CLIMB[state] or not instanceof(who, "IsoZombie") then return end
+    Chase.climbs = Chase.climbs + 1
+    letGo(who)
+end
+-- Hit by a survivor in the middle of a climb: the same, or it would have them again before it lands.
+-- Once per blow or shot that lands: one read.
+function Chase.afterHit(z)
+    if instanceof(z, "IsoZombie") and CLIMB ~= nil and CLIMB[z:getCurrentState()] then letGo(z) end
+end
+
 -- A new game: no test and no chase carries over.
 function Chase.reset()
     Chase.test = nil

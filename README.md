@@ -1,4 +1,4 @@
-# Human Nature (v0.2.120)
+# Human Nature (v0.2.124)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -245,9 +245,17 @@ What is said counts (v0.2.118, `dialogue-plan.md` D6; `HN_Word.lua`, `HN_Press.l
 
 They come to you (v0.2.119, `dialogue-plan.md` D7; `HN_WalkUp.lua`): somebody at ease with you who sees you within 12 tiles and has a reason that presses walks over and asks for a minute; the Talk key, and they begin with it. Each person every four game hours at most, and nobody within 45 minutes of the last. Somebody who lives or travels with them may put a word in as you talk. "Walk-up test" on the Company page.
 
-The writing is in (v0.2.120, D3, D4, D5, D8, D10; `writing/`, `HN_Manner.lua`, `HN_Past.lua`, `HN_Folk.lua`, `HN_Moment.lua`): 423 conversations, 29,675 lines, eight voices by personality, bent by fright, anger and grief. A past for everybody from their real record (work, town, whom they lost, how they got through, what they hide), told as they come to trust you. The people they know, by name. A wording you have not heard, or heard longest ago, comes first; a talk broken off is picked up; after so much talk in a day they have had enough. `lua5.1 tools/talksim.lua` measures how often a line comes round again: 3 in 100 within a week. "Word test" on the People page.
+The writing is in (v0.2.120, D3, D4, D5, D8, D10; `writing/`, `HN_Manner.lua`, `HN_Past.lua`, `HN_Folk.lua`, `HN_Moment.lua`): 423 conversations, 31,029 lines, eight voices by personality, bent by fright, anger and grief. A past for everybody from their real record (work, town, whom they lost, how they got through, what they hide), told as they come to trust you. The people they know, by name. A wording you have not heard, or heard longest ago, comes first; a talk broken off is picked up; after so much talk in a day they have had enough. `lua5.1 tools/talksim.lua` measures how often a line comes round again: 3 in 100 within a week. "Word test" on the People page.
 
-Loaded line: `[HumanNature] loaded v0.2.120`.
+Word of mouth, whole (v0.2.121, P10; `HN_Chat.lua`, `HN_Folk.lua`): what you say of somebody counts a little with whoever hears it, and reaches the one you spoke of. Far away, people who live together tell each other one thing now and then.
+
+Moods (v0.2.121, P11; `HN_Mood.lua`): boredom, unhappiness and stress by the game's own rates; loneliness and grief from life. A bored or lonely one goes to see somebody they like. An unhappy one takes longer over things, by the game's rule. Cost: one sum every 15 seconds each. "Mood test" on the Company page.
+
+Life far away with others (v0.2.122, P12; `HN_FarFolk.lua`): once a game hour, by dice: meetings that go well or badly, gifts, robberies, moving in, falling out. "Neighbors test" on the Company page.
+
+"Interaction self-test" and "Dialogue self-test" (v0.2.123, P13, D11; `HN_Social.lua`). Controller (v0.2.124, U5; `HN_Pad.lua`): the interact button says Talk when you face somebody; every window works from the couch; "Controller checklist" lists what to try by hand.
+
+Loaded line: `[HumanNature] loaded v0.2.124`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

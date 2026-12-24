@@ -43,6 +43,7 @@ HN.fightNews = function(rec, st, what)
     if not FOUGHT[what] then return end
     Moment.note(rec, "fought")
     if what == "kill" then Moment.note(rec, "kill") end
+    if HN.Mood ~= nil then HN.Mood.strain(rec, what == "kill" and HN.Mood.KILL or HN.Mood.HURT) end -- (v0.2.121)
     if rec.party ~= nil and Party.isYou(rec.party.w) then
         local p, b = getSpecificPlayer(0), HN.RT.bodies[rec.id]
         if p ~= nil and b ~= nil and HN.dist2(p:getX(), p:getY(), b:getX(), b:getY()) > Moment.LEFT_R * Moment.LEFT_R then Moment.note(rec, "left") end

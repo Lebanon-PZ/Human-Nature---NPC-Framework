@@ -23,7 +23,7 @@ thread weather
     they lead
 
 thread home
-  ask   Do you live round here?
+  ask   Do you live around here?
   press 11
   press 8 if they.here.home
   again 4 days
@@ -33,7 +33,7 @@ thread home
     they tell if they.home
     they nohome
     pick nice if they.here.home do kind : It's a good place.
-    pick hope if not they.home and they.trust do kind : You'll find somewhere.
+    pick hope if not they.home and they.trust do kind : Good luck finding somewhere.
   step nice
     they said.thanked
   step hope
@@ -85,7 +85,7 @@ thread song
   again 6 days
   step start
     they song
-    pick sing : Go on, sing a bit.
+    pick sing : Go on, sing a little.
     pick quiet if dead.near : Don't hum it now.
     pick mine : I've had the same one for weeks.
   step sing
@@ -117,7 +117,7 @@ thread animals
   step start
     they pet
     pick sorry do kind : I'm sorry.
-    pick stray : I still see dogs about, sometimes.
+    pick stray : I still see dogs around, sometimes.
   step sorry
     they said.thanked
   step stray
@@ -143,8 +143,8 @@ thread birds
   again 9 days
   step start
     they birds
-    pick nice do kind : It's a good sound.
-    pick odd : I find it a bit rude.
+    pick nice do kind : I'm glad you hear them too.
+    pick odd : I think it's kind of rude.
   step nice
     they said.thanked
   step odd
@@ -164,7 +164,7 @@ thread date
     they sunday
 
 thread coffee
-  ask   I'd kill for a coffee.
+  ask   I'd kill for a cup of coffee.
   when  morning or they.tired
   press 9
   again 3 days
@@ -239,7 +239,7 @@ thread boots
   step start
     they shoes
     pick swap : I've walked through two pairs.
-    pick feet do kind : Look after your feet.
+    pick feet do kind : Take care of your feet.
   step swap
     they swap
   step feet
@@ -281,7 +281,7 @@ thread quiet
   again 6 days
   step start
     they thequiet
-    pick talk do kind : Then let's talk a bit.
+    pick talk do kind : Then let's talk a while.
     pick like : I've started to like it.
   step talk
     they talking
@@ -301,7 +301,7 @@ words rain
 words snow
   terse     It's pretty, but it's cold. / I don't like it. We leave tracks.
   warm      It's beautiful. I feel bad saying so. / Everything looks clean for once.
-  dry       Snow. Because it wasn't hard enough. / A white Christmas. We never said which.
+  dry       Snow. Because it wasn't hard enough. / A white Christmas. We should've asked for more than that.
   nervous   They're under it. Some of them are under it. / It makes everything so quiet.
   blunt     It's snow. Put a coat on. / At least the dead leave tracks.
   careful   Watch your footprints. Anyone can follow. / It slows them down. It slows us, too.
@@ -310,8 +310,8 @@ words snow
 
 words fog
   terse     I can't see a thing in this. / It's a bad day to be walking around.
-  warm      Stay close to the walls, won't you? / It's a bit frightening, isn't it?
-  dry       Lovely view. / Good day to be surprised.
+  warm      Stay close to the walls, won't you? / It's kind of frightening, isn't it?
+  dry       Great view. / Good day to be surprised.
   nervous   There could be one right there. Right there! / I hate it. I hate it. I hate it.
   blunt     Good day to get bitten. / Can't see a thing. Neither can you.
   careful   You hear them before you see them. / I'd wait it out, if I could.
@@ -319,18 +319,18 @@ words fog
   cold      It hides things. / I prefer to see what's coming.
 
 words cold
-  terse     It's too cold to stand about. / Yes. I can't feel my fingers.
+  terse     It's too cold to stand around. / Yes. I can't feel my fingers.
   warm      You look frozen. Got a coat? / I'd give a lot for a hot drink.
   dry       My feet have stopped writing to me. / Cold. On the bright side, no flies.
   nervous   I can't stop shivering. Or is that nerves? / My fingers don't work. What if I need them?
-  blunt     Cold. Well spotted. / Then move about.
+  blunt     Cold. Good eye. / Then move around.
   careful   Wear everything. Dry socks above all. / It'll get colder. I'm laying things by.
   talkative I'm wearing three sweaters and one's a dog's! / So cold my teeth are doing a drum solo.
   cold      I don't mind it. / Yes. It keeps things from spoiling.
 
 words heat
   terse     It's too hot to do much. / Hot. Make sure you drink enough.
-  warm      Mind you don't faint, dear. / It would be a lovely day, any other year.
+  warm      Don't you faint on me, dear. / It would be a beautiful day, any other year.
   dry       Fresh air. Not very fresh. / Sweating is most of my personality now.
   nervous   I feel dizzy. Is that the heat? It's the heat. / The flies. It's the flies I can't stand.
   blunt     Hot. And everything stinks. / Try it in these boots.
@@ -370,17 +370,17 @@ words lead
 
 words here
   terse     Yes. You're standing in my home. / I do. This is the place.
-  warm      This is home. Excuse the mess. / Here, yes. Come in, now you're in.
+  warm      This is home. Excuse the mess. / Here, yes. Come in, since you're in.
   dry       You're standing in it. Wipe your feet. / This is it. The west wing's a closet.
-  nervous   Here. Don't tell anyone. Please. / This is it. Keep back from the window?
+  nervous   Here. Don't tell anyone. Please. / This is it. Stay back from the window?
   blunt     This is it. Touch nothing. / My place. My rules.
   careful   Right here. I'd be glad if you forgot that. / Here. I keep it plain from outside.
-  talkative Right here! Do you like the wallpaper? I hate it. / This is my place. I'll do you the tour. That was the tour.
+  talkative Right here! Do you like the wallpaper? I hate it. / This is my place. I'll give you the tour. That was the tour.
   cold      Here. You're a guest. Remember it. / This is mine.
 
 words tell
   terse     Yes. My place is {homeway}. / {homeway}. Knock before you come in.
-  warm      I have a little place {homeway}. / {homeway}. You should come by.
+  warm      I have a little place to the {homeway}. / {homeway}. You should come by.
   dry       {homeway}. Look for the ugly door. / {homeway}. The neighbors are very quiet.
   nervous   {homeway}. You won't tell anybody? / It's {homeway}. I shouldn't say more than that.
   blunt     {homeway}. Tell anyone and I'll know. / A house, {homeway}. Knock, or else.
@@ -394,8 +394,8 @@ words nohome
   dry       I live where I drop. / I'm between houses. Literally.
   nervous   No. Nowhere feels right. / Nowhere. I keep moving. It's safer? Is it?
   blunt     No. / Nowhere. You offering?
-  careful   Not yet. I'm being choosy. / I move about. It's harder to be found.
-  talkative No! I'm a free spirit. A tired one. With wet socks. / Everywhere. Nowhere. I had a nice barn for a bit.
+  careful   Not yet. I'm being choosy. / I move around. It's harder to be found.
+  talkative No! I'm a free spirit. A tired one. With wet socks. / Everywhere. Nowhere. I had a nice barn for a while.
   cold      I don't stay anywhere. / No.
 
 words miss
@@ -443,7 +443,7 @@ words never
   warm      Please don't say that. I need it to be. / Even so. Let me have it.
   dry       You must've been popular at school. / And we were having such a nice chat.
   nervous   Don't say that. Don't say that out loud. / I think that at night. I don't need it by day.
-  blunt     Then sit down and die. I'm not going to. / Speak for yourself.
+  blunt     Then go sulk about it. I'm not going to. / Speak for yourself.
   careful   Maybe not. I plan for both. / You could be right. I'd still rather plan.
   talkative Boo. Boo to that. I'm having my party. / Well, I didn't ask, did I? No! You did.
   cold      I'm aware of that. / Probably. So?
@@ -451,11 +451,11 @@ words never
 words joke
   terse     Knock knock. Don't answer it. / Yes. You're looking at one.
   warm      What do ghosts eat for supper? Spook-etti. / Why did the hen cross the road? Nobody left to stop her.
-  dry       A zombie walks into a bar. And a door. And a wall. / I had a gym membership. That's the joke.
+  dry       A dead man walks into a bar. And a door. And a wall. / I had a gym membership. That's the joke.
   nervous   I know one, but it has a scream in it. / Why don't they eat clowns? They taste funny. Sorry.
   blunt     You, asking me that. / My last boss. He bites people now. No change.
   careful   Only old ones. Nobody gets bitten in them. / Two hunters, one bear. You've heard it.
-  talkative What's a zombie's favorite bean? A human bean. / So a priest, a duck, and a, no, wait, a goose walk in!
+  talkative What's a dead man's favorite bean? A human bean. / So a priest, a duck, and a, no, wait, a goose walk in!
   cold      No. / I knew one. It died.
 
 words bow
@@ -495,7 +495,7 @@ words sing
   nervous   Out loud? Here? Are you crazy? / Maybe a very small bit. No. No.
   blunt     No chance. / You first. Didn't think so.
   careful   Not out here. Somewhere with thick walls. / Another time, and inside.
-  talkative La la, oh, it needs the high bit, I can't do the high bit. / Finally! Somebody asked. Oh. Now I'm shy.
+  talkative La la, oh, it needs the high part, I can't do the high part. / Finally! Somebody asked. Oh. Now I'm shy.
   cold      No. / I don't perform.
 
 words hum
@@ -552,7 +552,7 @@ words cook
   terse     I was one for a while, at a diner. / No. I can only make three things.
   warm      I'd have loved that. I'd have fed everybody. / Oh, you're sweet. I burn water.
   dry       I'm good with a can opener. It's a gift. / And miss all this?
-  nervous   I burned everything. I'm scared of the stove. / Me? People would've got sick.
+  nervous   I burned everything. I'm scared of the stove. / Me? People would've gotten sick.
   blunt     I've got better things to do. / I eat. That's my skill.
   careful   I follow a recipe. That's as far as it goes. / Perhaps. I'm good at making it last.
   talkative I'd talk to the customers and burn the food. / I'd have a hat! A tall one. Taller.
@@ -570,7 +570,7 @@ words pet
 
 words dogs
   terse     Good. I'm glad some made it. / Where? I'd like to see one.
-  warm      I'm glad some of them made it. / I leave a bit of food out. I can't help it.
+  warm      I'm glad some of them made it. / I leave a little food out. I can't help it.
   dry       They're doing better than us. / I'd vote for one.
   nervous   Do they bite? Not like that, just bite? / They look at you like they remember.
   blunt     Better company than most. / Leave them be.
@@ -580,7 +580,7 @@ words dogs
 
 words strange
   terse     A dead bride, still in her white dress. / One shoe, up on a roof.
-  warm      A table all laid for supper. Nobody there. / Somebody'd watered the flowers at the church.
+  warm      A table all set for supper. Nobody there. / Somebody'd watered the flowers at the church.
   dry       One stuck in a revolving door. Round and round. / A dead mailman. Still going house to house.
   nervous   A swing moving. There wasn't any wind. / I saw me. In a window. I didn't know me.
   blunt     One in a bathtub. Rubber duck and all. / People being nice.
@@ -593,7 +593,7 @@ words true
   warm      I wish I had, dear. / Would I lie to you? Don't answer.
   dry       I don't have the imagination. / I wish I were that interesting.
   nervous   I didn't! I didn't, I saw it! / You think I'm losing it? Am I?
-  blunt     Call me a liar again. / Go and look, then.
+  blunt     Call me a liar again. / Go look, then.
   careful   I looked twice, to be sure. / I'd think so too, if I hadn't been there.
   talkative Hand on heart. The other hand, too. / Every word! Well, most words. The good ones.
   cold      I've got no reason to. / Believe what you please.
@@ -604,14 +604,14 @@ words stranger
   dry       It's not a contest. But you'd lose. / That's what we'll put on the postcards.
   nervous   Stranger than that? Don't tell me at night. / Where? Near here?
   blunt     Good for you. / Everybody has.
-  careful   I expect we all have a list. / I believe it. Things are still changing.
+  careful   I guess we all have a list. / I believe it. Things are still changing.
   talkative Ooh. Trade. You tell me yours. No, wait, mine's better. / You have? Is it the cow? Everybody's seen the cow!
   cold      Undoubtedly. / I'd rather not compare.
 
 words birds
   terse     Yes. They don't know what happened. / I do. I like hearing them.
   warm      Every morning. It gets me out of bed. / I'm so glad somebody's still happy.
-  dry       They've got the place to themselves nearly. / Nobody told them. Don't you do it.
+  dry       They've nearly got the place to themselves. / Nobody told them. Don't you do it.
   nervous   I listen for when they stop. / If they go quiet, I go inside.
   blunt     Yeah. At five in the damn morning. / So?
   careful   I do. They're a good alarm. / When they stop, I pay attention.
@@ -630,7 +630,7 @@ words rude
 
 words date
   terse     No. I lost track a while back. / I couldn't tell you. A weekday, maybe.
-  warm      I've lost count. It's a kind sort of day, though. / A Tuesday. It feels like a Tuesday.
+  warm      I've lost count. It's a kind day, though. / A Tuesday. It feels like a Tuesday.
   dry       The day after yesterday. / Doomsday. It runs long.
   nervous   I had it! I had a calendar! I lost it! / Is it important? Did something happen?
   blunt     Do I look like a calendar? / Who cares?
@@ -640,7 +640,7 @@ words date
 
 words count
   terse     That's probably smart. / So did I, weeks ago.
-  warm      Perhaps that's kinder. / Birthdays, though. I try to keep the birthdays.
+  warm      Maybe that's kinder. / Birthdays, though. I try to keep the birthdays.
   dry       At least we're not late for anything. / I count cans. It's the same thing.
   nervous   I can't stop. If I stop, I'll lose it. / You did? Doesn't that scare you?
   blunt     Good. Counting's for prisoners. / It doesn't end any quicker.
@@ -652,7 +652,7 @@ words sunday
   terse     Fine by me. I'll take the day off. / All right. It feels like a Sunday.
   warm      Oh, lovely. Then we should be resting. / Then I'll say my prayers twice.
   dry       Then I'm overdressed. / Great. I'm not working.
-  nervous   Okay. Sunday. Shops are shut. Good. / I never liked Sundays. School next day.
+  nervous   Okay. Sunday. Stores are closed. Good. / I never liked Sundays. School next day.
   blunt     Whatever helps. / Then leave me in peace.
   careful   Sunday it is. I'll mark it. / A day of rest. If we keep watch.
   talkative Sunday. Pancakes. Funny papers. Naps. Oh. / Sold! And tomorrow's Saturday. We go backwards.
@@ -664,7 +664,7 @@ words coffee
   dry       I would. I've looked at people. / I had a dream about a percolator. It was tasteful.
   nervous   It'd make me shake. I shake anyway. Yes. / Coffee! I haven't, not since, oh, coffee.
   blunt     Get in line. / Kill for it, then. See if I stop you.
-  careful   I've been without so long it'd finish me. / If you find some, mind the smell. It carries.
+  careful   I've been without so long it'd finish me. / If you find some, watch the smell. It carries.
   talkative I used to drink nine cups. Imagine me then. / Coffee! With a donut. With two donuts. I need to sit.
   cold      I preferred tea. / Black. Yes. I understand that.
 
@@ -673,10 +673,10 @@ words badcoffee
   warm      Church basement coffee. I'd weep. / Even my sister's. Lord, it was bad.
   dry       Office coffee. The kind that fights back. / I'd drink it out of the filter.
   nervous   Even cold. Even old. I'd chew the beans. / Instant. With lumps. I'd cry.
-  blunt     I'd lick the pot. / There's no bad coffee any more.
+  blunt     I'd lick the pot. / There's no bad coffee anymore.
   careful   Even bad. I'd make it last all day. / Twice through the same grounds. Three times.
   talkative Hospital coffee. Bowling alley coffee. Take me back. / Bad coffee and bad pie! That was a whole evening.
-  cold      One lowers one's standards. / Even that.
+  cold      I've lowered my standards. / Even that.
 
 words stars
   terse     Yes. We never saw this many before. / I know. It took the lights going out.
@@ -686,7 +686,7 @@ words stars
   blunt     Yeah, well. Can't eat them. / They were always there.
   careful   I use them. That one's north. / Bright night. We can be seen, too.
   talkative That one's a bear. That one's a spoon. That's all I know. / I counted to two hundred and got a crick in my neck!
-  cold      They don't care. I find that restful. / So one can.
+  cold      They don't care. I find that restful. / So you can.
 
 words something
   terse     It is. I'd forgotten how many there were. / Yes. I could look at it all night.
@@ -711,7 +711,7 @@ words wish
 words switch
   terse     I do it every time I walk in. / Me too. My hand hasn't learned yet.
   warm      So do I. My hand remembers. / I say "there" as if it had come on.
-  dry       I got a bill last week. In my heart. / Click. Nothing. It's my new hobby.
+  dry       I still pay the electric bill, in my head. / Click. Nothing. It's my new hobby.
   nervous   And there's that second where it's still dark. / I do it over and over. Just in case.
   blunt     Get over it. / Yeah. Pointless.
   careful   I taped mine down. It helps, oddly. / Better dark. Light draws them.
@@ -746,7 +746,7 @@ words smell
   blunt     No. / You stop noticing. Then you eat, and you notice.
   careful   I don't want to. It tells me things. / It's a warning. I'd miss it.
   talkative Never. I name them. That one's "Wednesday". / I sniffed an orange peel for a whole day once!
-  cold      One can get used to anything. / Mostly.
+  cold      You can get used to anything. / Mostly.
 
 words trick
   terse     Breathe through your mouth. / Rub some mint under your nose.
@@ -755,7 +755,7 @@ words trick
   nervous   I hold my breath. Then I get dizzy. / No. Is there one? Tell me if there is.
   blunt     Yeah. Quit whining. / Smoke.
   careful   Stay upwind. That's half of it. / Toothpaste under the nose.
-  talkative Peppermint up each nostril. Not the whole candy. I learned. / Coffee grounds! In a sock. Round your neck. Very stylish.
+  talkative Peppermint up each nostril. Not the whole candy. I learned. / Coffee grounds! In a sock. Around your neck. Very stylish.
   cold      Indifference. / Time.
 
 words us
@@ -791,10 +791,10 @@ words broke
 words shoes
   terse     They've got holes in both soles. / They're fine. They'll last the year.
   warm      They're hanging on, bless them. / I've stuffed them with newspaper. Cozy, really.
-  dry       One's a size up. We don't discuss it. / The left one's in charge.
+  dry       One's a size too big. We don't discuss it. / The left one's in charge.
   nervous   There's a hole. I can feel the road. / They squeak! I need shoes that don't squeak!
-  blunt     Better than yours, by the look of it. / Why? You want them?
-  careful   Good. I look after them before I look after me. / I've got a spare pair put by.
+  blunt     Better than yours, by the looks of it. / Why? You want them?
+  careful   Good. I look after them before I look after me. / I've got a spare pair put away.
   talkative I walked my heel right off! I walk like a pirate now. / These aren't even mine. They were on a porch.
   cold      Adequately. / They'll outlast the need.
 
@@ -803,7 +803,7 @@ words swap
   warm      Your poor feet. / I believe it. It's all walking, now.
   dry       We should've been given wheels. / And to think I used to drive to the mailbox.
   nervous   Two? What do I do when mine go? / I don't dare take mine off at night.
-  blunt     There's plenty lying around. With feet in. / So take another pair. Nobody's using them.
+  blunt     There's plenty lying around. With feet in them. / So take another pair. Nobody's using them.
   careful   Take some whenever you see your size. / Dry them slowly, or they crack.
   talkative I found one shoe a week for a month! All lefts. / Two. You should get a card. Tenth pair free.
   cold      There's no shortage. / Then walk less.
@@ -816,7 +816,7 @@ words dream
   blunt     No. And I don't want to. / Dead people. What else?
   careful   Yes. I don't put much weight on it. / Sometimes. I wake before the bad part, usually.
   talkative I dreamed I was a boat! With opinions. / Yes. In color. With a plot. You were in one.
-  cold      Not that I recall. / Rarely. It's better so.
+  cold      Not that I recall. / Rarely. It's better that way.
 
 words wakeup
   terse     That's the worst kind to wake up from. / I get that one too. I hate mornings.
@@ -824,12 +824,12 @@ words wakeup
   dry       And then the ceiling comes into focus. / I'd ask for a refund.
   nervous   And then you wake up. And it did. / I have that one. I hate that one.
   blunt     Well, it did. / Stop sleeping, then.
-  careful   I'd sooner have the bad ones. They end well. / It gets rarer. I'm not sure that's good.
+  careful   I'd rather have the bad ones. They end well. / It gets rarer. I'm not sure that's good.
   talkative Oh. Yeah. I get that one too. I go quiet after. / That one! That's the one that gets you.
   cold      Then you wake. / I'd prefer the nightmares.
 
 words read
-  terse     Only the labels on cans. / Some, when there's enough light.
+  terse     The same old paperback, over and over. / Some, when there's enough light.
   warm      Every night, till the light goes. / I read aloud. To nobody. It's nice.
   dry       "How to fix a boiler". It's a tragedy. / Only the ends. I haven't got time for the middles.
   nervous   I can't keep my mind on it. I read one line ten times. / I tried. Every creak and I lose my place.
@@ -844,7 +844,7 @@ words ending
   dry       The boiler dies. / The butler did it. He always looked tired.
   nervous   The last page was missing! It was missing! / I skipped ahead. I couldn't stand not knowing.
   blunt     Everybody shuts up. / Read it yourself.
-  careful   I haven't got there. I'm making it last. / It ends well. They used to.
+  careful   I haven't gotten there. I'm making it last. / It ends well. They used to.
   talkative So the duke, wait, no, I won't spoil it. He's dead. Oh no. / They kiss! In the rain. Then there's a sequel.
   cold      It ends. / Predictably.
 

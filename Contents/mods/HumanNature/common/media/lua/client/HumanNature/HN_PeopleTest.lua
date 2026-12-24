@@ -276,7 +276,13 @@ local function nameStep()
         local why = UI.talkTo(c.id)
         if why ~= nil then return stop("NAME TEST NOT RUN: they can't talk now (" .. why .. ")") end
         local i = nil
-        for k, p in ipairs(Talk.view(c.id).picks) do if p.thread == "meeting.name" then i = k end end
+        for _ = 1, 8 do -- (among the first things on offer, or a leaf or two on)
+            local more = nil
+            for k, p in ipairs(Talk.view(c.id).picks) do if p.thread == "meeting.name" then i = k elseif p.act == "more" then more = k end end
+            if i ~= nil or more == nil then break end
+            Talk.choose(c.id, more)
+            UI.refill()
+        end
         if i == nil then return stop("NAME TEST FAIL: you can't ask a stranger their name") end
         UI.win:pick(i)
         if UI.win.title ~= name or string.find(table.concat(UI.win.lines, " "), rec.last, 1, true) == nil then
@@ -304,6 +310,11 @@ local function nameStep()
     RT.after(0.35, nameStep)
 end
 
+-- Nothing of their own to bring up (a test about something else). (v0.2.122)
+function PT.quiet(rec)
+    rec.tk, rec.pat, rec.cut = rec.tk or {}, nil, nil
+    for id, t in pairs(HN.Thread.data.threads) do if t.raise ~= nil then rec.tk[id] = HN.Places.now() end end
+end
 function PT.name(player)
     player = player or getSpecificPlayer(0)
     if player == nil or not RT.active then return end
@@ -315,6 +326,7 @@ function PT.name(player)
     HN.Goals.pending[rec.id] = nil
     HN.Defend.testHostile, HN.Stance.test = false, "ease"
     player:faceLocationF(RT.bodies[rec.id]:getX(), RT.bodies[rec.id]:getY())
+    PT.quiet(rec)
     RT.talkTesting = { kind0 = "name", player = player, made = { rec.id }, id = rec.id, n = 0 }
     RT.say(player, "Name test: stand still; the mouse is not needed")
     RT.after(1, nameStep)

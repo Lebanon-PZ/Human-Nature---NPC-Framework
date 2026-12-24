@@ -582,6 +582,7 @@ local function land(id, s, byClock)
     local knock = Fight.roll() * 100 < Fight.knockChance(rec, st, behind) and z ~= Fight.noKnock
     body:setCriticalHit(knock)
     z:Hit(Fight.hands(), body, Fight.shoveDamage(rec), true, Fight.SHOVE_MOD)
+    HN.tryOnce("chase.afterHit", Chase.afterHit, z) -- (v0.2.124)
     body:setCriticalHit(false)
     last.hit, last.knock, last.behind = true, knock, behind
     st.lastHit = z -- (v0.2.40)
@@ -1115,6 +1116,7 @@ landWeapon = function(id, s, byClock)
     local times = HN.tryOnce("fight.hitTimes", Fight.hitTimes, z) or 1 -- (v0.2.17: the game's own count of hits, for the sum below)
     body:setCriticalHit(crit)
     z:Hit(item, body, dmg, false, del)
+    HN.tryOnce("chase.afterHit", Chase.afterHit, z) -- (v0.2.124)
     body:setCriticalHit(false)
     Fight.hitSound(body, item) -- (v0.2.49)
     local mult = 1

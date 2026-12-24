@@ -57,7 +57,7 @@ local function free(body, rec, st, now)
 end
 local function talking() for _ in pairs(Talk.held) do return true end return false end
 local function ready(player)
-    return not (player:isDead() or player:isOnFloor() or player:isRunning() or player:isSprinting() or player:isAiming() or player:isAsleep()) and not talking()
+    return not (player:isDead() or player:isOnFloor() or player:isRunning() or player:isSprinting() or player:isAiming() or player:isAsleep() or player:getVehicle() ~= nil) and HN.speed <= 1 and not talking()
 end
 
 -- What would they come over for? The thread, or nil.
@@ -108,6 +108,8 @@ function Up.step(body, rec, st, now)
     local p = h.player
     if st.talk ~= nil then return over(body, rec, st, "talk") end
     if Goals.urgent(st) or st.swinging or p:isDead() or Goals.zombieNear(st, now, body:getX(), body:getY(), 12) then return over(body, rec, st, "something else came first") end
+    -- (v0.2.124: you can't answer from a car, nor on fast-forward: no harm done)
+    if p:getVehicle() ~= nil or HN.speed > 1 then return over(body, rec, st, "you can't answer now") end
     local x, y, px, py = body:getX(), body:getY(), p:getX(), p:getY()
     local d2 = HN.dist2(x, y, px, py)
     if h.saidAt ~= nil then

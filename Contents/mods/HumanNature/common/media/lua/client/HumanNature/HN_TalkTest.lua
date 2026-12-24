@@ -27,7 +27,7 @@ local RT, Talk, UI, Store = HN.RT, HN.Talk, HN.TalkUI, HN.Store
 local TT = {}
 HN.TalkTest = TT
 
-TT.TALK_S = 40       -- the whole test, at most
+TT.TALK_S = 70       -- the whole test, at most
 TT.CALL, TT.NEAR, TT.COME_S = 10, 2, 10 -- somebody within 10 tiles comes this near first, in this many seconds at most
 TT.TURN_S = 3        -- to stop and face you
 TT.READ_S = 1.5      -- between two answers, so that it can be watched
@@ -94,6 +94,11 @@ local function talkStep()
         -- nearer first, or they are out of reach before they are asked
         local d2 = HN.dist2(body:getX(), body:getY(), c.player:getX(), c.player:getY())
         if d2 > TT.NEAR * TT.NEAR and since < TT.COME_S and (rec.goalX ~= nil or since < 0.5) then return RT.after(0.25, talkStep) end
+        RT.standBy(c.id) -- (v0.2.122: no plans of their own meanwhile)
+        if st.goal ~= nil then HN.Goals.drop(st, "a test needs them") end
+        st.gThinkAt = HN.now() + 120000
+        HN.Goals.pending[c.id] = nil
+        if HN.PeopleTest ~= nil then HN.PeopleTest.quiet(rec) end
         if not TT.sendOff(c, body, rec, st) then return finish(c, "TALK TEST NOT RUN: no room for them to walk") end
         on("walk")
     elseif c.phase == "walk" then

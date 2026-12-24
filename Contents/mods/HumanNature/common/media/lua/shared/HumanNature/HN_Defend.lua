@@ -903,7 +903,7 @@ function Defend.hostility(body, rec, st, player, who, px, py, now)
     if d2 == nil or d2 > start * start then return false end
     if rec.hosAt ~= nil and Grudge.now() - rec.hosAt < Defend.COOL_MIN then return false end
     if Fight.weapon(rec.id, body) == nil or st.swinging or rec.goalX ~= nil then return false end
-    if Flee.trustPlayer[rec.id] or HN.Bond.friend(rec, who) then return false end -- (v0.2.109: nor a friend)
+    if Flee.trustPlayer[rec.id] or HN.Bond.friend(rec, who) or HN.Party ~= nil and HN.Party.kin(rec, who) then return false end -- (v0.2.109: nor a friend)
     local dead = false
     pcall(function() dead = player:isDead() or player:isOnFloor() end)
     if dead then return false end

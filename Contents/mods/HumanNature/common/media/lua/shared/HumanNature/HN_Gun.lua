@@ -750,6 +750,7 @@ function Gun.onShot(id, s, byClock)
             last.reaction = Gun.reaction(body, target, crit)
             body:setVariable(Fight.REACTION_VAR, last.reaction)
             target:Hit(item, body, dmg, false, del)
+            HN.tryOnce("chase.afterHit", HN.Chase.afterHit, target) -- (v0.2.124)
         end
         body:setCriticalHit(false)
         last.hit, last.crit, last.dmg = true, crit, dmg

@@ -223,7 +223,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 140, "140 buttons (v0.2.120: Word) (" .. rows .. ")")
+H.expect(rows == 146, "146 buttons (v0.2.124: the controller checklist, and the leap) (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -572,7 +572,7 @@ H.expect(#menu == 0, "debug tools off: no menu")
     H.expect(file[F] == "" and fns.tick ~= nil, "a word: wiped at once, before anything is done about it")
     fns.tick(); fns.tick()
     H.expect(called("reset") == 0, "the menu is not there yet: wait")
-    MainScreen.instance = { delay = 200 }
+    MainScreen.instance = { delay = 200, isReallyVisible = function() return false end }
     fns.tick()
     H.expect(called("reset") == 0, "nor ready: wait")
     MainScreen.instance.delay = 0
@@ -625,7 +625,7 @@ H.expect(#menu == 0, "debug tools off: no menu")
     getCore = function() return H.java("Core", { quit = function() bump("quit") end, quitToDesktop = function() quits = quits + 1 end,
         DelayResetLua = function(_, a, b) bump("reset", a, b) end }) end
     debugOn, calls = true, {}
-    MainScreen.instance = { delay = 0 }
+    MainScreen.instance = { delay = 0, isReallyVisible = function(m) return m.up == true end }
     file[F] = "exit"
     fns.menu()
     fns.tick()
@@ -893,7 +893,7 @@ end)()
     package.loaded["ISUI/ISUI3DModel"] = true
     UIFont.Medium = "medium"
     IsoDirections = { S = "S" }
-    Joypad = { AButton = "A", BButton = "B" }
+    Joypad = { AButton = "A", BButton = "B", XButton = "X", YButton = "Y", LBumper = "LB", RBumper = "RB" }
     local words = {}
     local f = io.open(LUA .. "/shared/Translate/EN/IG_UI.json", "r")
     for k, w in string.gmatch(f:read("*a"), '"([%w_]+)"%s*:%s*"([^"]*)"') do words[k] = w end
@@ -1152,13 +1152,13 @@ end)()
     H.expect(speed == 1, "the game never stopped so far")
     modOpts.pause.key = true; speed = 2
     tick(); UI.ask(); tick()
-    H.expect(speed == 2, "the option to pause: first they stop and turn")
+    H.expect(speed == 1, "the option to pause: first they stop and turn, at the ordinary pace")
     tick(600)
     H.expect(speed == 0 and msg == false, "then the game stands still")
     speed = 1; tick()
     H.expect(speed == 1, "started again by the player: left running")
     speed = 0; UI.close("closed")
-    H.expect(speed == 2 and msg == true, "closed: back to the speed it had")
+    H.expect(speed == 1 and msg == true, "closed: it runs again")
     modOpts.pause.key = false
     -- (v0.2.112) the panel beside it, and your hands (HN_SidePanel, HN_Hands)
     package.loaded["TimedActions/ISBaseTimedAction"], package.loaded["TimedActions/ISInventoryTransferUtil"] = true, true
@@ -1187,7 +1187,8 @@ end)()
         return t
     end
     local me0 = me
-    me = setmetatable({ getInventory = function() return mine end, getPerkLevel = function() return 2 end, isEquippedClothing = function(_, x) return x.worn == true end, faceThisObject = function() end, shouldBeTurning = function() return false end,
+    local dragging = false
+    me = setmetatable({ isDraggingCorpse = function() return dragging end, getInventory = function() return mine end, getPerkLevel = function() return 2 end, isEquippedClothing = function(_, x) return x.worn == true end, faceThisObject = function() end, shouldBeTurning = function() return false end,
         SetVariable = function() end, reportEvent = function() end, playSound = function() return 7 end, getEmitter = function() return { isPlaying = function() return true end } end, stopOrTriggerSound = function() me0.hushed = true end, isTimedActionInstant = function() return false end }, { __index = me0 })
     body = H.java("IsoZombie", { getX = function() return 2 end, getY = function() return 1 end, getZ = function() return 0 end, getCurrentSquare = function() return H.java("IsoGridSquare", { isCanSee = function() return true end }) end })
     HN.RT.bodies.a, HN.RT.walk = body, {}
@@ -1209,6 +1210,10 @@ end)()
     local told = {}
     Talk.tell = function(_, t) told[#told + 1] = t end
     local Side = require "HumanNature/HN_SidePanel"
+    HN.SidePanel = Side
+    HaloTextHelper = { addBadText = function() end }
+    local function tap(win, x, y) win:onMouseDown(x, y) win:onMouseUp(x, y) end
+    local function rtap(win, x, y) win:onRightMouseDown(x, y) win:onRightMouseUp(x, y) end
     local Hands = HN.Hands
     tick(); UI.ask()
     pat.hp[3], pat.hp[5] = { cut = true }, { cut = true, ba = { l = 2 } }
@@ -1243,14 +1248,14 @@ end)()
     modOpts.place.click(); tick()
     -- one treatment
     local function rowPoint(i) return sw.L.listX + 10, sw.L.listY + (i - 1) * sw.L.step + 3 end
-    sw:onMouseUp(rowPoint(5))
+    tap(sw, rowPoint(5))
     H.expect(Side.open.part == 5 and list() == "part:Part 2|wound:Cut (Severe)|part:Part 4|wound:Cut|wound:Nothing on you for this.", "another part: that one opens; nothing for it, and it says so")
-    sw:onMouseUp(rowPoint(1))
+    tap(sw, rowPoint(1))
     queue = {}
-    sw:onMouseUp(rowPoint(3))
+    tap(sw, rowPoint(3))
     H.expect(#queue == 1 and queue[1].what == "treat" and queue[1].maxTime == 112 and queue[1].things[1] == rag.item, "a treatment picked: the game's time for it, less for your First Aid")
     act = queue[1]
-    sw:onMouseUp(rowPoint(4))
+    tap(sw, rowPoint(4))
     H.expect(#queue == 1, "one at a time")
     act:start()
     H.expect(act.played == "Loot" and Hands.busy("a") and UI.handsBusy(), "with the move the game has for treating somebody")
@@ -1259,15 +1264,15 @@ end)()
     rag.item.lost = nil
     act:perform()
     H.expect(doneWith == opts[3][1] and told[#told] == "treated" and not Hands.busy() and me0.hushed, "done: they say so, and its sound stops")
-    sw:onMouseUp(rowPoint(1)) -- (shut)
+    tap(sw, rowPoint(1)) -- (shut)
     -- broken off
     pat.hp[3] = { cut = true }; Side.open.part = 3; Side.again(); queue = {}; doneWith = nil
     local row = 1
     for i, x in ipairs(sw.rows) do if x.t == "do" then row = i break end end
-    sw:onMouseUp(rowPoint(row)); act = queue[1]; act:start(); act:stop()
+    tap(sw, rowPoint(row)); act = queue[1]; act:start(); act:stop()
     H.expect(doneWith == nil and stopped == 1 and Side.open.doing == nil, "you walk off half way: nothing done, and you can start again")
     pat.hp = {}; shows = nil; tick(1100)
-    H.expect(list() == "wound:Nothing left to see to.", "all seen to: it says so, within a second")
+    H.expect(list() == "wound:Nothing left to patch up.", "all seen to: it says so, within a second")
     -- things in a bag come out first
     rag.item.getContainer = function() return bag end
     queue = {}
@@ -1278,12 +1283,12 @@ end)()
     Side.show("give", "a")
     H.expect(sw.title == "Hand over" and list() == "do:Apple|do:Beans (x2)", "what you have: not what you wear, nor a favourite (" .. list() .. ")")
     queue = {}
-    sw:onMouseUp(rowPoint(2)); act = queue[1]
+    tap(sw, rowPoint(2)); act = queue[1]
     H.expect(act.what == "hand" and act.maxTime == Hands.GIVE, "handed over")
     act:start(); act:perform()
     H.expect(told[#told] == "giftneed" and list() == "do:Apple|do:Beans", "taken gladly: one tin less")
     takes = false; queue = {}
-    sw:onMouseUp(rowPoint(1)); queue[1]:start(); queue[1]:perform()
+    tap(sw, rowPoint(1)); queue[1]:start(); queue[1]:perform()
     H.expect(told[#told] == "nouse" and list() == "do:Apple|do:Beans", "not wanted: they say so, and it is still yours")
     pocket = {}; Side.again()
     H.expect(list() == "wound:You have nothing to give.", "nothing on you")
@@ -1322,42 +1327,147 @@ end)()
         local function hots() hot = 0; drawn = {}; tw:prerender(); for _, d in ipairs(drawn) do if d[1] == "rect" and d[7] == 0.886 then hot = hot + 1 end end return hot end
         local function at(c, i) return (c == 1 and tw.L.leftX or tw.L.rightX) + 5, tw.L.listY + (i - 1) * tw.L.step + 3 end
         H.expect(hots() == 0, "nothing agreed: no ember anywhere")
-        tw:onMouseUp(at(1, 2)); tw:onMouseUp(at(2, 1)); tw:onMouseUp(at(2, 1))
+        tap(tw, at(1, 2)); tap(tw, at(2, 1)); tap(tw, at(2, 1))
         local a, b = TP.offer(Side.open)
         H.expect(#a == 1 and a[1].item:getDisplayName() == "Water" and #b == 2 and tw.cols[2][1].tail == "2 of 3", "a click: one of it; again: one more")
-        tw:onRightMouseUp(at(2, 1))
+        rtap(tw, at(2, 1))
         H.expect(#select(2, TP.offer(Side.open)) == 1, "the right button: one back")
-        tw:onMouseUp(at(2, 1)); tw:onMouseUp(at(2, 1)); tw:onMouseUp(at(2, 1))
+        tap(tw, at(2, 1)); tap(tw, at(2, 1)); tap(tw, at(2, 1))
         H.expect(#select(2, TP.offer(Side.open)) == 0, "past the last of them: none")
-        tw:onMouseUp(at(2, 1))
+        tap(tw, at(2, 1))
         verdict = "short"; tw:fill(); queue = {}
         local bx, by = tw.L.pad + 5, tw.L.btnY + 3
-        tw:onMouseUp(bx, by)
+        tap(tw, bx, by)
         H.expect(#queue == 0 and hots() == 0 and string.find(tw.mind[1], "swapshort", 1, true) ~= nil and #tw.mind <= 2, "too little: they say so, and the button does nothing")
         verdict = "fair"; canYou = false; tw:fill()
         H.expect(hots() == 0 and Side.open.ready == false, "more than you can carry: not that either")
         canYou = true; tw:fill()
         H.expect(hots() == 1, "agreed: ember on the button, and only there")
-        tw:onMouseUp(bx, by)
+        tap(tw, bx, by)
         H.expect(#queue == 1 and queue[1].what == "swap" and #queue[1].things == 1 and Side.open.doing == true, "pressed: you hand it over")
-        tw:onMouseUp(at(2, 2))
+        tap(tw, at(2, 2))
         H.expect(#select(2, TP.offer(Side.open)) == 1, "(nothing changes while your hands are at it)")
         queue[1]:start(); queue[1]:perform()
         H.expect(sealed ~= nil and #sealed[1] == 1 and #sealed[2] == 1 and told[#told] == "swapdone" and #TP.offer(Side.open) == 0 and Side.open.doing == nil, "done: they say so, and the panel is empty for the next one")
         shelf = { shelf[2] }; ver = 2; tick(1100)
         H.expect(#tw.cols[2] == 1, "something of theirs is gone: seen within a second")
-        tw:onMouseUp(tw.L.w - 4, tw.L.headY + 2)
+        tap(tw, tw.L.w - 4, tw.L.headY + 2)
         H.expect(Side.open == nil and UI.open == "a", "its cross closes it, and the talk goes on")
+        -- with a controller (v0.2.124, HN_Pad)
+        package.loaded["ISUI/ISButtonPrompt"] = true
+        local prompts, busyButton = {}, nil
+        ISButtonPrompt = { getBestInteractButtonAction = function(p) p.aPrompt = busyButton end, setButtonBindingPrompt = function(p, _, text, fn) p.aPrompt, p.aFunc = text, fn end }
+        CharacterJoypadButtonBinding = { Interact = "i" }
+        local focused, realFocus, realState = nil, setJoypadFocus, JoypadState
+        setJoypadFocus = function(_, x) focused = x end
+        getJoypadFocus = function() return focused end
+        JoypadState = { players = { {} } }
+        me.getVehicle = function() return nil end
+        package.loaded["HumanNature/HN_Pad"] = nil
+        local Pad = require "HumanNature/HN_Pad"
+        shelf = { { key = "b", name = "Beans", items = { beans, { d = "Beans" } } }, { key = "r", name = "Rope", items = { rope } } }; ver = 9
+        Side.show("trade", "a")
+        local w3 = Side.win
+        H.expect(focused == w3 and w3.hotC == 1 and w3.hotI == 1, "with a controller the panel takes it, and its first row")
+        w3:onJoypadDirRight(); w3:onJoypadDown("A"); w3:onJoypadDown("A")
+        H.expect(#select(2, TP.offer(Side.open)) == 2, "right: their column; A twice: two of it")
+        w3:onJoypadDown("X")
+        H.expect(#select(2, TP.offer(Side.open)) == 1, "X: one back")
+        w3:onJoypadDirDown(); w3:onJoypadDirDown()
+        H.expect(w3.hotC == 3, "past the last row: the Swap button")
+        w3:onJoypadDirUp()
+        H.expect(w3.hotC == 2 and w3.hotI == 2, "and back up")
+        w3:onJoypadDown("LB")
+        H.expect(focused == w, "LB: back to the talk window, the panel still there")
+        w:onJoypadDown("RB")
+        H.expect(focused == w3, "RB: over to it again")
+        w3:onJoypadDown("B")
+        H.expect(Side.open == nil and focused == w and UI.open == "a", "B: closed, and the talk has the controller")
+        pocket = { thing("Water"), thing("Apple") }
+        Side.show("give", "a")
+        local w4 = Side.win
+        H.expect(focused == w4 and w4.sel == 1, "a list: the first row")
+        w4:onJoypadDirDown(); H.expect(w4.sel == 2, "down")
+        w4:onJoypadDirDown(); H.expect(w4.sel == 1, "round to the first")
+        queue = {}; w4:onJoypadDown("A")
+        H.expect(#queue == 1, "A: handed over")
+        queue[1]:start(); queue[1]:stop()
+        H.expect(string.find(w.footL, "LB", 1, true) ~= nil, "with a panel open the foot of the talk says what its buttons do")
+        w.activeWhilePaused = w.activeWhilePaused == true and w4.activeWhilePaused == true
+        H.expect(w.activeWhilePaused, "the buttons of all of them work with the clock stopped")
+        JoypadState.players[1].activeWhilePaused = true
+        UI.close("closed")
+        H.expect(focused == nil and Side.open == nil and JoypadState.players[1].activeWhilePaused == nil, "the talk ends with a panel open: the controller is yours again")
+        tick(); UI.ask()
+        w:fill()
+        H.expect(string.find(w.footL, "A:", 1, true) ~= nil, "what the buttons do stands at the foot of the window")
+        -- in the street
+        local open0, who0, why0 = UI.open, UI.who, UI.whoWhy
+        UI.open, UI.who, UI.whoWhy = nil, "a", nil
+        local pr = setmetatable({ player = 0 }, { __index = ISButtonPrompt })
+        pr:getBestInteractButtonAction("N")
+        H.expect(pr.aPrompt == words.IGUI_HN_chip_talk and pr.aFunc == Pad.talk, "facing a survivor: the interact button says Talk")
+        busyButton = "Open door"; HN.RT.bodies.a = H.java("IsoZombie", { getX = function() return me:getX() + 3 end, getY = function() return me:getY() end })
+        pr:getBestInteractButtonAction("N")
+        H.expect(pr.aPrompt == "Open door", "a door, and they stand further off: the door")
+        HN.RT.bodies.a = body
+        UI.whoWhy = "busy"; busyButton = nil; pr:getBestInteractButtonAction("N")
+        H.expect(pr.aPrompt == nil, "somebody who can't talk now: nothing")
+        UI.open, UI.who, UI.whoWhy = open0, who0, why0
+        setJoypadFocus, JoypadState = realFocus, realState
         Talk.wording, Talk.manner, Talk.text = w0, m0, t0
     end
     Side.show("give", "a")
     pocket = {}
     for i = 1, 60 do pocket[i] = thing("Thing" .. i) end
     Side.again()
+    -- v0.2.124: what fresh eyes found
+    do
+        queue = {}
+        sw:onMouseUp(rowPoint(2))
+        H.expect(#queue == 0, "something dragged here and let go over a row: that row is not handed over")
+        sw:onMouseDown(rowPoint(2)); sw:onMouseUp(rowPoint(3))
+        H.expect(#queue == 0, "pressed on one, let go on another: neither")
+        dragging = true; tap(sw, rowPoint(2))
+        H.expect(#queue == 0 and Side.open.doing == nil, "dragging a body: nothing is begun, and the panel is not stuck")
+        dragging = false; tap(sw, rowPoint(2))
+        H.expect(#queue == 1, "let go of it, and they work again")
+        queue[1]:start(); queue[1]:stop()
+        local mx, my = mouse.x, mouse.y
+        local function embers(win) local n = 0 drawn = {} win:prerender() for _, d in ipairs(drawn) do if d[1] == "rect" and d[7] == 0.886 then n = n + 1 end end return n end
+        mouse.x, mouse.y = sw.x + 5, sw.y + 5
+        H.expect(embers(w) == 0, "a panel open and the mouse on it: no reply in the third colour")
+        mouse.x, mouse.y = w.x + 5, w.y + 5
+        H.expect(embers(w) == 1, "back over the talk: the reply again")
+        mouse.x, mouse.y = mx, my
+        -- small screens: the talk and the panel, side by side
+        local core0 = getCore
+        for _, size in ipairs({ { 1280, 720 }, { 1920, 1080 }, { 2560, 1440 } }) do
+            getCore = function() local c = core0() return setmetatable({ getScreenWidth = function() return size[1] end, getScreenHeight = function() return size[2] end }, { __index = c }) end
+            for _, kind in ipairs({ "give", "medical" }) do
+                w:fill(); Side.again(); sw:place()
+                local apart = sw.x >= w.x + w.width or sw.x + sw.width <= w.x
+                H.expect(apart and sw.x >= 0 and sw.x + sw.width <= size[1] and w.x >= 0 and w.x + w.width <= size[1], size[1] .. " wide: neither covers the other (" .. w.x .. "+" .. w.width .. ", " .. sw.x .. "+" .. sw.width .. ")")
+                break
+            end
+            local L0 = sw.L.w
+            sw.L.w = math.floor(size[1] * 0.42); w:place()
+            H.expect((sw.x >= w.x + w.width or sw.x + sw.L.w <= w.x) and sw.x + sw.L.w <= size[1], size[1] .. " wide, and a panel as wide as the swap: the talk moves over")
+            sw.L.w = L0
+        end
+        getCore = core0
+        local function mark() drawn = {} w:prerender() for _, d in ipairs(drawn) do if d[1] == "rect" and d[2] == w.L.w - 3 then return true end end return false end
+        local rows = w.L.rows
+        H.expect(mark() == (#w.picks > rows), "all replies in sight: no mark")
+        w.L.rows = math.max(1, #w.picks - 1)
+        H.expect(#w.picks > 1 and mark(), "one out of sight: a mark says there is more")
+        w.L.rows = rows
+        w:fill(); sw:place()
+    end
     -- the clock
     modOpts.pause.key = true; speed = 1; UI.wasPaused = false; UI.openAt, UI.workAt = clock, nil; tick(1000)
     H.expect(speed == 0, "(paused while talking)")
-    sw:onMouseUp(rowPoint(1))
+    tap(sw, rowPoint(1))
     H.expect(speed == 1, "the option to pause: it runs on while you do something with your hands")
     queue[#queue]:start(); tick(1000)
     H.expect(speed == 1, "till it is done")
@@ -1365,7 +1475,7 @@ end)()
     H.expect(speed == 0, "and stands still again after")
     modOpts.pause.key = false
     -- closing
-    sw:onMouseUp(sw.L.w - 4, sw.L.headY + 2)
+    tap(sw, sw.L.w - 4, sw.L.headY + 2)
     H.expect(Side.open == nil and uiManager[sw] == nil and UI.open == "a", "its own cross closes it, and the talk goes on")
     Side.show("give", "a"); UI.close("closed")
     H.expect(Side.open == nil and uiManager[sw] == nil, "the talk ends: so does the panel")
@@ -1373,6 +1483,14 @@ end)()
     H.expect(Side.open == nil, "never without a talk")
     getText, me = getText1, me0
     HN.RT.walk = {}
+    speed = 4
+    tick(); UI.ask()
+    H.expect(UI.open == "a" and speed == 1, "a talk begun on fast forward: back to the ordinary pace")
+    UI.close("closed"); tick()
+    MainScreen.instance = { isReallyVisible = function() return true end }
+    H.fire("OnKeyPressed", 20)
+    H.expect(UI.open == nil, "the key with the game's menu up: nothing")
+    MainScreen.instance = nil
     speed = 1
     -- a body the portrait won't take, and a fault in the drawing
     tick(); faceBreaks = true; UI.ask()
