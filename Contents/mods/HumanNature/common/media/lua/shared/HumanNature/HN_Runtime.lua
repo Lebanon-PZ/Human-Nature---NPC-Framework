@@ -107,6 +107,7 @@ local Bump = require "HumanNature/HN_Bump" -- (v0.1.120: running into people and
 local Sched = require "HumanNature/HN_Sched"
 local Places = require "HumanNature/HN_Places"
 local Goals = require "HumanNature/HN_Goals"
+require "HumanNature/HN_Home" -- (v0.2.99: a home)
 require "HumanNature/HN_Stock" -- (v0.2.97: stocking up; no local, this file is at the limit)
 local Fight = require "HumanNature/HN_Fight" -- (v0.2.0: the shove, and the game's own hit)
 local Carry = require "HumanNature/HN_Carry" -- (v0.2.4: pockets and bags)
@@ -1821,7 +1822,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil or more.home ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -5001,6 +5002,92 @@ function RT.packTest(player)
     more.pack = c
     RT.say(player, "Pack test: " .. name .. " is hungry and thirsty, with an apple and a bottle in their pockets; the answer comes by itself")
     RT.after(1, RT.packWatch)
+end
+
+-- Home test (v0.2.99, living-plan.md L5; one press; near houses). For the nearest survivor it
+-- is ten at night from now on (nobody else's clock changes). They have no home:
+--   1. they go through houses until they find one to live in;
+--   2. they shut what is open to the outside;
+--   3. they are sent out into the street, and come back to the same house by themselves.
+-- PASS: all three. The home they had before, if any, is given back. Call rate: on command
+-- only; one look a second while it runs.
+RT.HOME_S = { 170, 60, 80 }
+function RT.homeWatch()
+    local c = more.home
+    if c == nil then return end
+    local rec = Store.get(c.id)
+    local function stop(text)
+        more.home, HN.Home.testHour = nil, nil
+        if rec ~= nil and c.old ~= nil then rec.home = c.old end
+        RT.say(c.player, text)
+    end
+    local body = RT.bodies[c.id]
+    if rec == nil or body == nil then return stop("HOME TEST NOT RUN: " .. c.name .. " is gone") end
+    local st, h = RT.walkState(c.id), rec.home
+    local secs = (getTimestampMs() - c.at) / 1000
+    local function step() c.n, c.at = c.n + 1, getTimestampMs() return RT.after(1, RT.homeWatch) end
+    local late = secs >= RT.HOME_S[c.n]
+    local doing = st.goal ~= nil and (st.goal.name .. ", " .. tostring(st.goal.stage)) or "no goal"
+    if c.n == 1 then
+        if h ~= nil then c.b, c.spot = h.b, h.x .. "," .. h.y return step() end
+        if not late and not (secs > 5 and st.goal == nil and st.gLast ~= nil and st.gLast.name == "findhome") then return RT.after(1, RT.homeWatch) end
+        if st.goal == nil and st.gLast ~= nil and st.gLast.name == "findhome" then return stop("HOME TEST NOT PROVEN: " .. tostring(st.gLast.text) .. ". Try near other houses") end
+        return stop("HOME TEST " .. (c.off and "NOT PROVEN" or "FAIL") .. ": " .. c.name .. " has found no home in " .. RT.HOME_S[1] .. " s (" .. doing .. ")")
+    end
+    if h == nil or h.b ~= c.b then return stop("HOME TEST FAIL: " .. c.name .. " did not keep the home they chose") end
+    if c.n == 2 then
+        if h.shut ~= nil and st.goal == nil then
+            c.open = #HN.Home.chores(h.x, h.y, h.z)
+            -- out into the street
+            local cell, z = getCell(), h.z
+            for r = 8, 16 do
+                for i = 1, 8 do
+                    local a = i * math.pi / 4
+                    local x, y = math.floor(h.x + r * math.cos(a)), math.floor(h.y + r * math.sin(a))
+                    local sq = cell:getGridSquare(x, y, z)
+                    if c.out == nil and sq ~= nil and sq:isFree(false) and sq:getBuilding() == nil then c.out = { x, y } end
+                end
+            end
+            if c.out == nil then return stop("HOME TEST NOT RUN: no free ground outside the house") end
+            Walk.go(body, rec, st, c.out[1], c.out[2], z, nil, nil, "a test")
+            return step()
+        end
+        if not late then return RT.after(1, RT.homeWatch) end
+        return stop("HOME TEST FAIL: " .. c.name .. " chose a home at " .. c.spot .. " but did not shut it up for the night (" .. doing .. ")")
+    end
+    local inside = HN.Home.inside(rec, body)
+    if not inside then c.wasOut = true end
+    if c.wasOut and inside and st.goal == nil and rec.goalX == nil then
+        return stop("HOME TEST PASS: " .. c.name .. " found a home at " .. c.spot .. " (worth " .. HN.round(h.q) .. "), shut it up (" .. c.open .. " thing(s) still open to the outside), was sent out and came back to it by themselves")
+    end
+    if not late then return RT.after(1, RT.homeWatch) end
+    return stop("HOME TEST " .. (c.wasOut and "FAIL: " .. c.name .. " did not come back to their home at " .. c.spot or "NOT RUN: " .. c.name .. " could not be sent out of the house") .. " in " .. RT.HOME_S[3] .. " s (" .. doing .. ")")
+end
+function RT.homeTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then return RT.say(player, "Home test: a test is already running") end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then return RT.say(player, "Home test NOT RUN: no survivor nearby") end
+    local rec, st = Store.get(id), RT.walkState(id)
+    local name = Store.fullName(rec)
+    if (Goals.busy(st) and st.fetch == nil) or st.asleep then return RT.say(player, "Home test NOT RUN: " .. name .. " is busy or asleep") end
+    Goals.drop(st, "a test")
+    st.gLast = nil
+    local c = { id = id, name = name, player = player, old = rec.home, n = 1, at = getTimestampMs() }
+    rec.home = nil
+    for i = 1, #Needs.KINDS do Needs.set(rec, Needs.KINDS[i], 0) end
+    if rec.gNo ~= nil then rec.gNo.findhome, rec.gNo.gohome = nil, nil end
+    for i = rec.searched ~= nil and #rec.searched or 0, 1, -1 do
+        if rec.searched[i].k == "shelter" then table.remove(rec.searched, i) end
+    end
+    HN.Stock.quiet[id] = getTimestampMs() + 330000 -- (no shopping meanwhile: by everybody else's clock it may be noon)
+    HN.Home.testHour = { id = id, hour = 22 }
+    more.home = c
+    st.gThinkAt = nil
+    RT.say(player, "Home test: night is falling for " .. name .. ", who has no home; the answer comes by itself, in under 5 minutes")
+    RT.after(1, RT.homeWatch)
 end
 
 -- Bag test (v0.2.98; one press). The nearest survivor's things are put aside and they get a

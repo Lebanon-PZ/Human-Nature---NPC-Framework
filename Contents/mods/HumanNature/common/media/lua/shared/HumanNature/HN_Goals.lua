@@ -201,6 +201,12 @@ Goals.byName = {}
 Goals.pending = {}         -- record id -> true: news, think next pass
 Goals.ordering = false     -- true while a goal gives its own walk order
 
+-- (v0.2.99) set by HN_Home
+Goals.nearHook = function(rec, st, body, r) return r end -- how near a zombie keeps them up
+Goals.enterHook = nil  -- fn(rec, building id, x, y, z): they start going through a house
+Goals.houseHook = nil  -- fn(body, rec, st, g, nowMin): they have been through it; true: the goal is done
+Goals.restedHook = nil -- fn(body, rec, st, nowMin): they woke up rested
+
 function Goals.reset()
     Goals.pending = {}
     Goals.ordering = false
@@ -347,7 +353,7 @@ local function giveUp(rec, st, g, nowMin)
     rec.gNo = rec.gNo or {}
     rec.gNo[g.name] = nowMin + (g.goal.restMin or Goals.REST_MIN)
     if g.goal.direct then -- (v0.2.97)
-        local text = name(rec) .. ((g.got or 0) > 0 and " has been through the houses worth going to" or " finds no supplies worth going for")
+        local text = name(rec) .. ((g.got or 0) > 0 and " has been through the houses worth going to" or g.goal.none or " finds no supplies worth going for")
         HN.log(text)
         return finish(rec, st, (g.got or 0) > 0, text)
     end
@@ -357,6 +363,20 @@ local function giveUp(rec, st, g, nowMin)
 end
 
 local arrived, nextRoom, search
+
+-- (v0.2.99) The end of a goal that goes to one place of theirs (home): settle says what has
+-- come of it, nil when they are not there. failed: there was no way to it.
+function Goals.settle(body, rec, st, g, nowMin, failed)
+    local text = not failed and g.goal.settle(body, rec, st, g, nowMin) or nil
+    local ok = text ~= nil
+    if not ok then
+        rec.gNo = rec.gNo or {}
+        rec.gNo[g.name] = nowMin + (g.goal.restMin or Goals.REST_MIN)
+        text = name(rec) .. " can't get " .. g.goal.word
+    end
+    HN.log(text)
+    return finish(rec, st, ok, text)
+end
 
 -- Set off for room g.ri of the building being searched (or the next one that can be
 -- walked to).
@@ -388,6 +408,7 @@ local function enterBuilding(body, rec, st, g, def, b, z, x, y, nowMin)
     g.rooms = Places.order(g.all, g.goal.kind, x, y, rec, g.done)
     g.ri = 1
     g.buildings = (g.buildings or 0) + 1
+    if Goals.enterHook ~= nil then Goals.enterHook(rec, b, math.floor(x), math.floor(y), z) end -- (v0.2.99)
     return goRoom(body, rec, st, g, nowMin)
 end
 
@@ -443,10 +464,13 @@ nextRoom = function(body, rec, st, g, nowMin, allDone)
     Places.markSearched(rec, g.b, g.goal.kind, nowMin)
     if (g.gotHere or 0) > 0 then
         HN.log(name(rec) .. " has been through this building")
-    else
+    elseif g.goal.none == nil then
         HN.log(name(rec) .. " finds no " .. g.goal.word .. " in this building")
     end
     g.gotHere = 0
+    if g.goal.direct and Goals.houseHook ~= nil and HN.tryOnce("goals.house", Goals.houseHook, body, rec, st, g, nowMin) == true then -- (v0.2.99)
+        return finish(rec, st, true, name(rec) .. " has somewhere to live")
+    end
     if g.goal.enough ~= nil and g.goal.enough(rec, st, nowMin, body) then -- (v0.2.97)
         local text = name(rec) .. " has enough to be going on with"
         HN.log(text)
@@ -507,6 +531,7 @@ arrived = function(body, rec, st, g, nowMin)
             g.ci, g.stage = 1, "secure"
         end
     elseif g.stage == "back" then
+        if g.goal.settle ~= nil then return Goals.settle(body, rec, st, g, nowMin) end -- (v0.2.99)
         g.stage, g.useAt = "use", nil
     end
 end
@@ -519,6 +544,8 @@ local function walkFailed(body, rec, st, g, nowMin)
         g.ci = (g.ci or 1) + 1
         return
     end
+    if g.stage == "back" and g.goal.settle ~= nil then return Goals.settle(body, rec, st, g, nowMin) end -- (v0.2.99)
+    if g.goal.placeOf ~= nil then return Goals.settle(body, rec, st, g, nowMin, true) end
     if g.stage == "back" then
         g.stage, g.useAt = "use", nil -- (lying down puts them on the bed from where they are)
         return
@@ -618,7 +645,7 @@ end
 local function useStep(body, rec, st, g, now, nowMin)
     local p = g.place
     if g.notBefore ~= nil and now < g.notBefore then return end -- (v0.1.114: just woken by a noise)
-    if Goals.zombieNear(st, now, body:getX(), body:getY(), g.goal.safeR) then
+    if Goals.zombieNear(st, now, body:getX(), body:getY(), Goals.nearHook(rec, st, body, g.goal.safeR or Goals.DANGER_R)) then
         Goals.stopUse(g)
         if not g.waitSaid then
             g.waitSaid = true
@@ -862,6 +889,13 @@ end
 local function start(body, rec, st, now, goal)
     local g = { name = goal.name, goal = goal, buildings = 0 }
     st.goal = g
+    if goal.placeOf ~= nil then -- (v0.2.99: to a place of their own)
+        local p = goal.placeOf(rec)
+        HN.log(name(rec) .. " " .. goal.setOut(rec, body))
+        g.stage, g.place = "go", p
+        if walk(body, rec, st, g, p.sx, p.sy, p.z) then arrived(body, rec, st, g, Places.now()) end
+        return
+    end
     if goal.need == nil then -- (v0.2.97: stocking up answers no need of now)
         HN.log(name(rec) .. " goes looking for " .. forWord(goal) .. " (" .. goal.why(rec) .. ")")
         return search(body, rec, st, g, Places.now())
@@ -1128,6 +1162,42 @@ function Goals.lieDown(body, rec, st, g, obj)
     return false
 end
 
+-- (v0.2.99: shared with HN_Home) The open doors, windows and curtains, and the lights that
+-- are on, of one rectangle of a room and its south and east edge, each handed to put(c).
+-- (x, y): where they are measured from.
+function Goals.openThings(rx, ry, rw, rh, x, y, z, put)
+    local cell = getCell()
+    for xx = rx, rx + rw do
+        for yy = ry, ry + rh do
+            local south, east = yy == ry + rh, xx == rx + rw
+            if not (south and east) then
+                local s2 = cell:getGridSquare(xx, yy, z)
+                local objs = s2 ~= nil and s2:getObjects() or nil
+                for k = 0, (objs ~= nil and objs:size() or 0) - 1 do
+                    local o = objs:get(k)
+                    local kind, north = nil, nil
+                    if instanceof(o, "IsoDoor") or (instanceof(o, "IsoThumpable") and o:isDoor()) then
+                        if o:IsOpen() then kind, north = "door", o:isNorth() end
+                    elseif instanceof(o, "IsoWindow") then
+                        if o:IsOpen() and not o:isSmashed() and not o:isDestroyed() then kind, north = "window", o:isNorth() end
+                    elseif instanceof(o, "IsoCurtain") then
+                        if o:IsOpen() then kind, north = "curtain", o:isNorth() end
+                    elseif instanceof(o, "IsoLightSwitch") then
+                        if o:isActivated() and not south and not east then kind = "light" end
+                    end
+                    -- on the edge squares, only what sits on this room's wall
+                    if kind ~= nil and ((south and north ~= true) or (east and north ~= false)) then kind = nil end
+                    if kind ~= nil then
+                        local cx = math.max(rx, math.min(xx, rx + rw - 1))
+                        local cy = math.max(ry, math.min(yy, ry + rh - 1))
+                        put({ obj = o, kind = kind, north = north, x = xx, y = yy, sx = cx, sy = cy, d2 = HN.dist2(x, y, xx, yy) })
+                    end
+                end
+            end
+        end
+    end
+end
+
 -- The things to see to before sleeping in the room with the bed at (x, y, z): open
 -- doors and windows on its walls, open curtains, lights on. A list of
 -- { obj, kind, x, y, sx, sy } (sx, sy: a square in the room beside it), nearest the
@@ -1142,37 +1212,7 @@ function Goals.chores(x, y, z)
     local rs = rd:getRects()
     for i = 0, rs:size() - 1 do
         local r = rs:get(i)
-        local rx, ry, rw, rh = r:getX(), r:getY(), r:getW(), r:getH()
-        for xx = rx, rx + rw do
-            for yy = ry, ry + rh do
-                local south, east = yy == ry + rh, xx == rx + rw
-                if not (south and east) then
-                    local s2 = cell:getGridSquare(xx, yy, z)
-                    local objs = s2 ~= nil and s2:getObjects() or nil
-                    for k = 0, (objs ~= nil and objs:size() or 0) - 1 do
-                        local o = objs:get(k)
-                        local kind, north = nil, nil
-                        if instanceof(o, "IsoDoor") or (instanceof(o, "IsoThumpable") and o:isDoor()) then
-                            if o:IsOpen() then kind, north = "door", o:isNorth() end
-                        elseif instanceof(o, "IsoWindow") then
-                            if o:IsOpen() and not o:isSmashed() and not o:isDestroyed() then kind, north = "window", o:isNorth() end
-                        elseif instanceof(o, "IsoCurtain") then
-                            if o:IsOpen() then kind, north = "curtain", o:isNorth() end
-                        elseif instanceof(o, "IsoLightSwitch") then
-                            if o:isActivated() and not south and not east then kind = "light" end
-                        end
-                        -- on the edge squares, only what sits on this room's wall
-                        if kind ~= nil and ((south and north ~= true) or (east and north ~= false)) then kind = nil end
-                        if kind ~= nil then
-                            local cx = math.max(rx, math.min(xx, rx + rw - 1))
-                            local cy = math.max(ry, math.min(yy, ry + rh - 1))
-                            out[#out + 1] = { obj = o, kind = kind, x = xx, y = yy, sx = cx, sy = cy,
-                                              d2 = HN.dist2(x, y, xx, yy) }
-                        end
-                    end
-                end
-            end
-        end
+        Goals.openThings(r:getX(), r:getY(), r:getW(), r:getH(), x, y, z, function(c) out[#out + 1] = c end)
     end
     table.sort(out, function(a, b) return a.d2 < b.d2 end)
     -- (v0.1.118) at night, the lights in the rest of the house: a lit window shows
@@ -1235,11 +1275,13 @@ end
 -- (v0.1.115) Making the room safe before sleeping, one thing a pass (once a game
 -- second): a zombie known within Goals.SAFE_R: they wait. Then each chore: walk to it,
 -- face it, do it. Then back to the bed.
+Goals.BED_WORDS = { before = " before sleeping", wait = " won't sleep yet: a zombie is about", rest = " leaves the rest and goes to bed" }
 function Goals.secureStep(body, rec, st, g, now, nowMin)
-    if Goals.zombieNear(st, now, body:getX(), body:getY(), Goals.SAFE_R) then
+    local words = g.goal.words or Goals.BED_WORDS
+    if Goals.zombieNear(st, now, body:getX(), body:getY(), Goals.nearHook(rec, st, body, g.goal.safeR or Goals.SAFE_R)) then
         if not g.unsafeSaid then
             g.unsafeSaid = true
-            HN.log(name(rec) .. " won't sleep yet: a zombie is about")
+            HN.log(name(rec) .. words.wait)
         end
         return
     end
@@ -1248,7 +1290,7 @@ function Goals.secureStep(body, rec, st, g, now, nowMin)
     local c = g.chores[g.ci]
     if c ~= nil and now >= g.secureUntil then
         -- (v0.1.118) good enough: the rest can wait
-        HN.log(name(rec) .. " leaves the rest and goes to bed")
+        HN.log(name(rec) .. words.rest)
         g.ci, c = #g.chores + 1, nil
     end
     -- (v0.1.118) traits and the situation may say it's not worth it
@@ -1270,7 +1312,7 @@ function Goals.secureStep(body, rec, st, g, now, nowMin)
     HN.tryOnce("goals.choreFace", function() body:faceLocationF(c.x + 0.5, c.y + 0.5) end)
     local ok = HN.tryOnce("goals.chore." .. c.kind, Goals.doChore, body, c)
     if ok == true then
-        HN.log(name(rec) .. " " .. CHORE_LINE[c.kind] .. " at " .. c.x .. "," .. c.y .. " before sleeping")
+        HN.log(name(rec) .. " " .. CHORE_LINE[c.kind] .. " at " .. c.x .. "," .. c.y .. words.before)
     end
     g.ci = g.ci + 1
 end
@@ -1294,7 +1336,10 @@ end
 function Goals.sleepCheck(body, rec, st, g, obj, nowMin)
     local nowN = Needs.now()
     local f = Needs.value(rec, "fatigue", nowN)
-    if f <= Goals.RESTED then return name(rec) .. " wakes up rested" end
+    if f <= Goals.RESTED then
+        if Goals.restedHook ~= nil then HN.tryOnce("goals.rested", Goals.restedHook, body, rec, st, nowMin) end -- (v0.2.99)
+        return name(rec) .. " wakes up rested"
+    end
     if Needs.level(rec, "hunger") >= 3 or Needs.level(rec, "thirst") >= 3 then
         return name(rec) .. " wakes up too hungry or thirsty to sleep"
     end
@@ -1310,7 +1355,7 @@ end
 -- to be calm, lie down, and once a game minute ask whether that is enough.
 function Goals.floorStep(body, rec, st, g, now, nowMin, search, finish)
     if g.notBefore ~= nil and now < g.notBefore then return end -- (just woken by a noise)
-    if Goals.zombieNear(st, now, body:getX(), body:getY(), Goals.SAFE_R) then
+    if Goals.zombieNear(st, now, body:getX(), body:getY(), Goals.nearHook(rec, st, body, Goals.SAFE_R)) then
         Goals.stopUse(g)
         if not g.waitSaid then
             g.waitSaid = true
@@ -1420,6 +1465,7 @@ Flee.safeHook = function(body, rec, st, now, gx, gy, gz)
     if g.tx ~= nil and Flee.dangerOn(rec, st, Flee.worldMinutes(), g.tz, g.tx, g.ty, g.tx, g.ty, Flee.DANGER_R) ~= nil then
         local nowMin = Places.now()
         HN.log(name(rec) .. " feels safe, but won't go back where the zombies were for " .. forWord(g.goal))
+        if g.goal.placeOf ~= nil then Goals.drop(st, "zombies were there") Goals.pending[rec.id] = true return true end -- (v0.2.99)
         if g.place ~= nil then Places.fail(g.place, nowMin) end
         g.place, g.obj, g.walking = nil, nil, false
         if g.b ~= nil then Places.markSearched(rec, g.b, g.goal.kind, nowMin) end

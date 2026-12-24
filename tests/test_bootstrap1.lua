@@ -1079,6 +1079,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Carry"] = nil -- (v0.2.4: pockets and bags)
     package.loaded["HumanNature/HN_Treat"] = nil -- (v0.2.9: bandaging)
     package.loaded["HumanNature/HN_Pack"] = nil -- (v0.2.92: food and water carried)
+    package.loaded["HumanNature/HN_Home"] = nil -- (v0.2.99: a home)
     package.loaded["HumanNature/HN_Bag"] = nil -- (v0.2.98: the bag on their back)
     package.loaded["HumanNature/HN_Stock"] = nil -- (v0.2.97: stocking up)
     package.loaded["HumanNature/HN_Meal"] = nil -- (v0.2.94: eating and drinking shown)
@@ -1112,6 +1113,7 @@ local function startSession()
     -- fallback, and the sections written for it check it: section 79 has pressure's.
     H.judge = HumanNature.Fight.judge
     HumanNature.Fight.judge = nil
+    HumanNature.Home.ON = false -- (v0.2.99: nor looking for a home. Section 119 turns it on)
     HumanNature.Stock.ON = false -- (v0.2.97: with nothing to do they would go shopping in the older sections. Section 117 turns it on)
     HumanNature.Fight.SWAP_ON = false -- (v0.2.81: the shown change of weapon takes a second; the older sections change weapons at once. Section 107 turns it on)
     return HumanNature
@@ -27551,6 +27553,295 @@ local function section118()
         "nothing failed along the way")
 end
 
+---------------------------------------------------------------------------
+-- 119. A home (v0.2.99, living-plan.md L5): what makes one, finding it, the pull of it by
+-- the hour, shutting it up, feeling safe there, a home gone bad, the Home test.
+---------------------------------------------------------------------------
+local function section119()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    worldHours, timeOfDay = 9.5, 12
+    placePlayer(10110.5, 10112.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, C, N, G, P, M, F = HN.RT, HN.Carry, HN.Needs, HN.Goals, HN.Places, HN.Home, HN.Flee
+    local realLook = C.look
+    C.look = function() return nil end
+    local function near(a, b, tol) return a ~= nil and b ~= nil and math.abs(a - b) <= (tol or 0.001) end
+    local nn = 0
+    local function who(caution)
+        nn = nn + 1
+        return { id = "hm" .. nn, first = "Home", last = "Rat" .. nn, tr = {}, pe = { caution = caution or 50 }, nd = { at = N.now(), h = 0, t = 0, f = 0 } }
+    end
+
+    -- the pull of it
+    H.expect(M.pull(12) == 0 and M.pull(17) == 0 and near(M.pull(19), 20) and M.pull(21) == 40 and M.pull(23.5) == 50 and M.pull(3) == 50 and near(M.pull(6), 25) and M.pull(8) == 0, "nothing by day, more and more from five, strong all night")
+    -- what makes one
+    local function map(doors, windows, gaps, n)
+        local m = { byRoom = { out = {} }, rooms = {} }
+        for _ = 1, doors do table.insert(m.byRoom.out, { kind = "door" }) end
+        for _ = 1, windows do table.insert(m.byRoom.out, { kind = "window" }) end
+        for _ = 1, gaps do table.insert(m.byRoom.out, { kind = "opening" }) end
+        for i = 1, n do m.rooms["r" .. i] = {} end
+        return m
+    end
+    local r1 = who()
+    local function rate(rec, m, st1) return (M.rate(rec, st1 or {}, "b1", m, 100, 100, 0)) end
+    M.seen[r1.id] = { b = "b1", bed = { q = 3, x = 1, y = 1, z = 0, w = "bed" }, water = { x = 2, y = 2, z = 0 } }
+    H.expect(near(rate(r1, map(2, 10, 0, 5)), 20 + 12 - 7), "a bed and water, two doors, ten windows: 25")
+    H.expect(near(rate(r1, map(4, 0, 0, 5)), 32 - 6) and near(rate(r1, map(1, 0, 1, 5)), 32 - 12) and near(rate(r1, map(2, 0, 0, 30)), 32 - 10), "less for more doors, a gap with no door in it, a big place")
+    r1.places = { { k = "food", x = 1, y = 1, z = 0, b = "b1" }, { k = "food", x = 1, y = 1, z = 0, b = "b2" } }
+    H.expect(near(rate(r1, nil), 38), "more with food in it")
+    local st1 = {}
+    F.danger(r1, st1, F.worldMinutes(), 110, 100, 0, 3)
+    H.expect(near(rate(r1, nil, st1), 18), "much less with zombies seen near it")
+    M.seen[r1.id] = { b = "other", bed = { q = 3, w = "bed" } }
+    r1.places = { { k = "bed", x = 1, y = 1, z = 0, b = "b1", q = 1, w = "chair" }, { k = "bed", x = 2, y = 1, z = 0, b = "b1", q = 2, w = "couch" } }
+    H.expect(near(rate(r1, nil), 10), "what they saw of another house does not count; the couch they know here does")
+    -- places at home first, and kept
+    local r2 = who()
+    r2.home = { b = "hb", x = 0, y = 0, z = 0, q = 20 }
+    r2.places = { { k = "water", x = 10, y = 0, z = 0, b = "xx", at = 5 }, { k = "water", x = 25, y = 0, z = 0, b = "hb", at = 0 } }
+    H.expect(P.known(r2, "water", 10, 0, 0).x == 25, "the tap at home, though another is nearer")
+    r2.places[2].x = 40
+    H.expect(P.known(r2, "water", 10, 0, 0).x == 10, "not when it is much further")
+    for i = 1, 12 do P.remember(r2, "food", 100 + i, 0, 0, 100 + i, 1, "yy", 10 + i) end
+    local kept = false
+    for _, p in ipairs(r2.places) do if p.b == "hb" then kept = true end end
+    H.expect(kept and #r2.places == P.MAX, "and it is not forgotten for newer ones")
+    -- the two scores
+    M.ON = true
+    local r3 = who()
+    timeOfDay = 12
+    H.expect(near(M.findScore(r3, {}, 0), 12) and M.goScore(r3, {}, 0, 0, 0, nil) == 0, "no home: by day hardly worth setting out for")
+    timeOfDay = 23
+    H.expect(near(M.findScore(r3, {}, 0), 47) and M.findScore(r3, {}, 0) + 5 < G.NIGHT_DROWSY, "at night it presses, though less than being sleepy")
+    r3.home = { b = "hb", x = 0, y = 0, z = 0, q = 20 }
+    H.expect(M.findScore(r3, {}, 0) == 0 and near(M.goScore(r3, {}, 0, 0, 0, nil), 50) and near(M.goScore(r3, {}, 0, 100, 0, nil), 35), "with a home it is the pull of that; less from far off")
+    timeOfDay = 12
+    H.expect(M.goScore(r3, {}, 0, 0, 0, nil) == 0, "not by day")
+    r3.hp = { [4] = { h = 20 }, [11] = { h = 20 } }
+    H.expect(M.goScore(r3, {}, 0, 0, 0, nil) > 5, "unless they are hurt")
+    r3.hp = nil
+    timeOfDay = 23
+    local st3 = {}
+    F.danger(r3, st3, F.worldMinutes(), 3, 0, 0, 3)
+    H.expect(M.goScore(r3, st3, 0, 0, 0, nil) == 0 and M.findScore(r3, st3, 0) > 40, "zombies seen at it: not there now, they look for somewhere else")
+    r3.gNo = { gohome = 100 }
+    H.expect(M.goScore(r3, {}, 50, 0, 0, nil) == 0 and M.goScore(r3, {}, 101, 0, 0, nil) > 0, "and not for a while when there was no way in")
+    timeOfDay = 12
+    M.ON = false
+
+    -- two houses, each a bedroom and a kitchen, open between
+    local made = {}
+    local function put(k, o) squareObjs[k] = o; made[#made + 1] = k end
+    local function plain(cls, m)
+        m.getSprite = m.getSprite or function() return nil end
+        m.getProperties = m.getProperties or function() return nil end
+        m.hasWater = m.hasWater or function() return false end
+        m.isTaintedWater = function() return false end
+        m.getFluidAmount = function() return 50 end
+        m.useFluid = function(_, l) return l end
+        m.getContainerCount = function() return 0 end
+        return H.java(cls, m)
+    end
+    local function house(id, X, Y, bed)
+        local h = { rooms = {} }
+        local def = H.java("BuildingDef", { getIDString = function() return id end, getRooms = function() return list(h.rooms) end, isUserDefined = function() return h.mine == true end })
+        local iso = H.java("IsoBuilding", { getDef = function() return def end })
+        for i, n in ipairs({ "bedroom", "kitchen" }) do
+            local x = X + (i - 1) * 4
+            local rd = makeRoomDef(id .. i, n, x, Y, 4, 4)
+            local ro = H.java("IsoRoom", { getRoomDef = function() return rd end, getBuilding = function() return iso end, getName = function() return n end })
+            for xx = x, x + 3 do for yy = Y, Y + 3 do rooms[key(xx, yy, 0)] = ro; buildings[key(xx, yy, 0)] = iso end end
+            h.rooms[i] = rd
+        end
+        for y = Y, Y + 3 do opening(X + 3, y, X + 4, y) end
+        if bed then
+            local props = H.java("PropertyContainer", { has = function(_, f) return f == IsoFlagType.bed end, get = function(_, k) if k == "CustomName" then return "Bed" end return nil end })
+            put(key(X + 1, Y + 1, 0), { plain("IsoObject", { getSprite = function() return H.java("IsoSprite", {}) end, getProperties = function() return props end, getFacing = function() return "S" end }) })
+            solids[key(X + 1, Y + 1, 0)] = true
+        end
+        put(key(X + 7, Y, 0), { plain("IsoObject", { hasWater = function() return true end, getProperties = function() return H.java("PropertyContainer", { has = function() return false end, get = function(_, k) if k == "CustomName" then return "Sink" end return nil end }) end }) })
+        solids[key(X + 7, Y, 0)] = true
+        -- the front door (south wall of the kitchen), a door between two squares inside, a window (north wall)
+        h.door = { open = true }
+        h.door.obj = plain("IsoDoor", { isNorth = function() return true end, IsOpen = function() return h.door.open end, isObstructed = function() return false end, isDestroyed = function() return false end,
+            ToggleDoorSilent = function() h.door.open = not h.door.open end, getSquare = function() return square(X + 5, Y + 4, 0) end, invalidateRenderChunkLevel = function() end, getSoundPrefix = function() return "WoodDoor" end })
+        put(key(X + 5, Y + 4, 0), { h.door.obj })
+        h.inner = { open = true }
+        h.inner.obj = plain("IsoDoor", { isNorth = function() return false end, IsOpen = function() return h.inner.open end, isObstructed = function() return false end, isDestroyed = function() return false end,
+            ToggleDoorSilent = function() h.inner.open = not h.inner.open end, getSquare = function() return square(X + 4, Y + 2, 0) end, invalidateRenderChunkLevel = function() end, getSoundPrefix = function() return "WoodDoor" end })
+        put(key(X + 4, Y + 2, 0), { h.inner.obj })
+        h.win = { open = true }
+        h.win.obj = plain("IsoWindow", { isNorth = function() return true end, IsOpen = function() return h.win.open end, isSmashed = function() return false end, isDestroyed = function() return false end, ToggleWindow = function() h.win.open = not h.win.open end })
+        put(key(X + 2, Y, 0), { h.win.obj })
+        return h
+    end
+    local A = house("homeA", 10100, 10100, true)
+    local B = house("homeB", 10124, 10100, true)
+    local function person(x, y)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr, rec.pe = x, y, 0, 7, "none", {}, { caution = 50 }
+        HN.Store.add(rec)
+        local body = RT.buildBody(rec, true)
+        seconds(2)
+        st(body).x, st(body).y = x + 0.5, y + 0.5
+        return rec, body, RT.walkState(rec.id), HN.Store.fullName(rec)
+    end
+    local rec, body, stt, name = person(10102, 10102)
+    local function follow(n, till)
+        for _ = 1, n do
+            local t = st(body).tgt
+            if t ~= nil and rec.goalX ~= nil then st(body).x, st(body).y = t[1], t[2] end
+            seconds(1)
+            if till ~= nil and till() then return true end
+        end
+        return false
+    end
+    -- what is open to the outside
+    local open = M.chores(10102, 10102, 0)
+    local kinds = {}
+    for _, c in ipairs(open) do kinds[c.kind .. "@" .. c.x .. "," .. c.y] = true end
+    H.expect(#open == 2 and kinds["door@10105,10104"] and kinds["window@10102,10100"], "the front door and the window; the door between two rooms is left alone")
+
+    -- night falls and they have no home
+    H.clear()
+    timeOfDay = 22
+    M.ON = true
+    stt.gThinkAt = nil
+    seconds(2)
+    H.expect(H.logged(name .. " goes looking for somewhere to live %(they have no home%)"), "night, and no home: they go looking")
+    follow(60, function() return rec.home ~= nil end)
+    H.expect(rec.home ~= nil and rec.home.b == "homeA" and H.logged(name .. " makes this their home, at %d+,%d+ %(%d+: a bed, water"), "they go through the house they are in, and it will do")
+    local kb, kw = nil, nil
+    for _, p in ipairs(rec.places or {}) do if p.k == "bed" then kb = p elseif p.k == "water" then kw = p end end
+    H.expect(kb ~= nil and kb.x == 10101 and kw ~= nil and kw.x == 10107 and rec.home.x == kb.sx and rec.home.y == kb.sy, "the bed and the tap they saw are known; they come back to beside the bed")
+    follow(40, function() return rec.home.shut ~= nil end)
+    H.expect(H.logged(name .. " sees to the house for the night") and H.logged(name .. " shuts the door at 10105,10104 for the night") and H.logged(name .. " shuts the window at 10102,10100 for the night") and H.logged(name .. " is home for the night"), "then they shut the front door and the window")
+    H.expect(not A.door.open and not A.win.open and A.inner.open and M.isShut(rec, P.now()), "(done in the world; the inner door is as it was)")
+    H.clear()
+    stt.gThinkAt = nil
+    follow(10)
+    H.expect(stt.goal == nil and H.count("for the night") == 0, "once an evening is enough")
+    -- safe there
+    H.expect(M.safe(rec, stt, body, P.now()) and G.nearHook(rec, stt, body, 20) == M.AT_HOME_R and G.nearHook(rec, stt, body, 6) == 6, "home and shut up: a zombie down the street keeps nobody awake")
+    local realNear = G.zombieNear
+    G.zombieNear = function(_, _, _, _, r) return r >= 8 end
+    H.expect(not M.safe(rec, stt, body, P.now()) and G.nearHook(rec, stt, body, 20) == 20, "one right outside does")
+    G.zombieNear = realNear
+    H.expect(not M.isShut(rec, P.now() + 11 * 60), "tomorrow evening it is to be shut again")
+    -- out, and back
+    st(body).x, st(body).y = 10105.5, 10110.5
+    H.expect(not M.inside(rec, body) and not M.safe(rec, stt, body, P.now()), "(outside)")
+    local shutAt = rec.home.shut
+    rec.home.shut = nil
+    H.expect(G.byName.gohome.settle(body, rec, stt, {}, 77) == nil and rec.home.shut == nil, "nobody is home for the night while they stand in the street")
+    rec.home.shut = shutAt
+    H.clear()
+    stt.gThinkAt = nil
+    seconds(2)
+    H.expect(H.logged(name .. " heads home") and rec.goalX == rec.home.x and rec.goalY == rec.home.y, "out in the street at night: they head home")
+    follow(20, function() return stt.goal == nil end)
+    H.expect(M.inside(rec, body) and H.logged(name .. " is home for the night"), "and are home")
+    -- hunger comes first, a call to nowhere else
+    -- a better one, a worse one
+    M.seen[rec.id] = { b = "homeB", bed = { q = 3, x = 10125, y = 10101, z = 0, w = "bed" }, water = { x = 10131, y = 10100, z = 0 } }
+    st(body).x, st(body).y = 10126.5, 10102.5
+    local q0 = rec.home.q
+    H.expect(M.consider(rec, stt, body, P.now()) == false and rec.home.b == "homeA", "another house as good as theirs: they stay with the one they have")
+    rec.home.q = q0 - M.MOVE - 2
+    H.expect(M.consider(rec, stt, body, P.now()) == true and rec.home.b == "homeB" and H.logged(name .. " makes this their home.*and gives up the old one"), "a clearly better one: they move")
+    -- zombies in it
+    st(body).x, st(body).y = 10112.5, 10102.5
+    F.danger(rec, stt, F.worldMinutes(), rec.home.x, rec.home.y, 0, 4)
+    H.clear()
+    stt.gThinkAt = nil
+    rec.gNo, rec.searched = nil, nil
+    G.drop(stt, "test"); rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    seconds(2)
+    H.expect(H.logged(name .. " goes looking for somewhere to live %(zombies were at their home%)"), "zombies at their home: they look for another")
+    follow(90, function() return rec.home.b == "homeA" end)
+    H.expect(rec.home.b == "homeA" and H.logged("gives up the old one"), "and live there from now on")
+    G.drop(stt, "test")
+    -- nowhere to live
+    M.ON = false
+    rec.home, rec.gNo, rec.searched, rec.places = nil, nil, nil, nil
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    A.mine, B.mine = true, true
+    H.clear()
+    M.ON = true
+    stt.gThinkAt = nil
+    follow(60, function() return stt.gLast ~= nil and stt.gLast.name == "findhome" and stt.goal == nil end)
+    H.expect(rec.home == nil and H.logged(name .. " finds nowhere to live round here") and rec.gNo.findhome > P.now(), "only houses a player built: nowhere to live, and a rest")
+    A.mine, B.mine = false, false
+    -- no way in
+    rec.home, rec.gNo = { b = "homeA", x = 10102, y = 10102, z = 0, q = 25, at = 0 }, nil
+    st(body).x, st(body).y = 10112.5, 10108.5
+    H.clear()
+    stt.gThinkAt = nil
+    seconds(2)
+    H.expect(stt.goal ~= nil and stt.goal.name == "gohome", "(on their way home)")
+    rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+    seconds(2)
+    H.expect(H.logged(name .. " can't get home") and rec.gNo.gohome > P.now() and stt.goal ~= nil and stt.goal.name ~= "gohome" or stt.goal == nil, "no way to it: said, and left for an hour")
+    G.drop(stt, "test")
+    -- waking up rested somewhere good
+    rec.home, rec.gNo, rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil, nil, nil
+    M.ON = false
+    M.seen[rec.id] = nil
+    rec.places = { { k = "bed", x = 10125, y = 10101, z = 0, sx = 10125, sy = 10102, b = "homeB", at = 0 }, { k = "water", x = 10131, y = 10100, z = 0, sx = 10131, sy = 10101, b = "homeB", at = 0 } }
+    st(body).x, st(body).y = 10126.5, 10102.5
+    M.ON = true
+    N.set(rec, "fatigue", 0)
+    G.sleepCheck(body, rec, stt, {}, nil, P.now())
+    H.expect(rec.home ~= nil and rec.home.b == "homeB", "a good night somewhere: that will be home")
+    -- somebody else lives there
+    local other = { id = HN.Store.newId(), first = "Other", last = "One", home = { b = "homeB", x = 0, y = 0, z = 0, q = 1 } }
+    H.expect(not M.taken(rec, "homeB"), "(only they do)")
+    HN.Store.records()[other.id] = other
+    H.expect(M.taken(rec, "homeB") and near((M.rate(rec, {}, "homeB", nil, 0, 0, 0)), 20), "somebody else living there counts against it")
+    HN.Store.records()[other.id] = nil
+
+    -- the one-press test
+    local function press(n)
+        G.drop(stt, "test")
+        rec.goalX, rec.goalY, rec.goalZ, rec.places = nil, nil, nil, nil
+        st(body).x, st(body).y = 10102.5, 10102.5
+        A.door.open, A.win.open, B.door.open, B.win.open = true, true, true, true
+        timeOfDay = 12
+        rec.home = nil
+        H.clear()
+        RT.homeTest(nil)
+        follow(n, function() return not RT.testBusy() end)
+    end
+    placePlayer(10104.5, 10107.5)
+    HN.Stock.ON = true
+    press(320)
+    HN.Stock.ON = false
+    H.expect(H.logged("HOME TEST PASS: " .. name .. " found a home at %d+,%d+ %(worth %d+%), shut it up %(0 thing%(s%) still open to the outside%), was sent out and came back to it by themselves"), "Home test: PASS, by day too")
+    H.expect(M.testHour == nil, "(their clock is right again)")
+    local realScore = G.byName.gohome.score
+    G.byName.gohome.score = function() return 0 end
+    press(260)
+    G.byName.gohome.score = realScore
+    H.expect(H.logged("HOME TEST FAIL: " .. name .. " chose a home at .* but did not shut it up"), "never shuts it: FAIL")
+    local realFind = G.byName.findhome.score
+    G.byName.findhome.score = function() return 0 end
+    press(200)
+    G.byName.findhome.score = realFind
+    H.expect(H.logged("HOME TEST FAIL: " .. name .. " has found no home in 170 s"), "never looks: FAIL")
+    M.ON = false
+    HN.removeAll()
+    H.expect(not HN.disabled["goals.step"] and not HN.disabled["goals.house"] and not HN.disabled["goals.rested"] and not HN.disabled["places.note"] and not HN.disabled["goals.score.gohome"] and not HN.disabled["goals.score.findhome"] and not HN.disabled["goals.chores"],
+        "nothing failed along the way")
+    for _, k in ipairs(made) do squareObjs[k], solids[k] = nil, nil end
+    C.look = realLook
+    timeOfDay = nil
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -27611,6 +27902,8 @@ local ok117, err117 = pcall(section117)
 H.expect(ok117, "section 117 ran to the end (" .. tostring(err117) .. ")")
 local ok118, err118 = pcall(section118)
 H.expect(ok118, "section 118 ran to the end (" .. tostring(err118) .. ")")
+local ok119, err119 = pcall(section119)
+H.expect(ok119, "section 119 ran to the end (" .. tostring(err119) .. ")")
 end)()
 
 H.done()

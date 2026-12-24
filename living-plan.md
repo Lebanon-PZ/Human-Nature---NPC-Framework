@@ -1,6 +1,6 @@
 # Living: needs, health and survival as one module
 
-Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Section 4 says which stages are built (L1, v0.2.90; L2, v0.2.91; L3, v0.2.92; L4, v0.2.97).
+Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Section 4 says which stages are built (L1, v0.2.90; L2, v0.2.91; L3, v0.2.92; L4, v0.2.97; L5 first half, v0.2.99).
 
 Joe, 2026-12-24, on the three standing plans: "those feel connected". They are one thing seen from three sides:
 
@@ -203,6 +203,17 @@ The survival plan's stage 7, unchanged in idea: `rec.home` is a building and a s
 - **Leaving it**: zombies inside, or the danger memory of the place staying high, and they find another.
 - Test: a survivor near houses for a game day; PASS when they go in at dusk, shut the door, sleep, and come back to the same house the next evening; zombies put in it, they pick another.
 - This is the largest stage. It can be cut in two: home and coming back first, the stash second.
+
+**Built, first half, v0.2.99** (`HN_Home.lua`): the home and coming back to it.
+
+- **Choosing** (`Home.rate`): what they saw there. For: a bed 20 (couch 10, chair 3), water 12, food 6. Against: each door out over two, windows, gaps with no door, more than ten rooms, zombies seen within 25 tiles, somebody else living there. Asked after each house they go through and when they wake up rested. Good enough at 18 by day, 8 at night. They move only for 12 more.
+- **Coming back** (`Home.pull`): nothing by day, 40 at nine, 50 through the night; wounds add, distance takes off. Under Drowsy at night (55), so sleep still wins; over Peckish.
+- **Shutting up**: outside doors, windows and curtains of the floor, once an evening.
+- **Safe**: inside, shut, no zombie within 8 tiles. It lets them sleep with one further off (was 20).
+- **Gone bad**: the danger memory. While it lasts they look for another, and the first good one replaces it.
+- Call 5 built to its suggestion, his to change: not a player-built house; shut, not locked. A map house a player lives in cannot be told from any other.
+- In game (self-run): one survivor chose a house, shut two doors and three windows, drew three curtains, was sent out and came back.
+- Not done: sitting down of an evening; far away on paper (L8).
 
 ### L6. Proper treatment
 

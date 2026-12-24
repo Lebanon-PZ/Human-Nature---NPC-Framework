@@ -61,7 +61,7 @@ Stock.MOST = 26         -- never more: with Stock.KEEP on top still under Peckis
 Stock.PULL = { food = 0.8, water = 0.9, bandages = 0.5, weapon = 0.6, rounds = 0.5, bag = 0.25 }
 Stock.ENOUGH = { food = Pack.FOOD_DAY, water = Pack.WATER_DAY, bandages = 1, rounds = 15, bag = 10 } -- this much takes the pull down to about a third
 Stock.WORDS = { food = "food", water = "water", bandages = "bandages", weapon = "a weapon", rounds = "rounds for their gun", bag = "a backpack" }
-Stock.DARK = 12         -- against it: the night
+Stock.DARK = 16         -- against it: the night (v0.2.99: was 12; people have a home to be in)
 Stock.TIRED = 5         -- ... each level of tiredness
 Stock.HURT = 0.2        -- ... each point of health gone
 Stock.DANGER = 12       -- ... zombies seen within Stock.DANGER_R tiles not long ago
@@ -148,8 +148,8 @@ function Stock.reach(rec, score)
 end
 
 -- May they, now? (tests: see Stock.standBy)
-function Stock.free(rec)
-    if not Stock.ON then return false end
+function Stock.free(rec, other) -- (other: another goal asks, HN_Home)
+    if not Stock.ON and not other then return false end
     local q = Stock.quiet[rec.id]
     if q ~= nil then
         if getTimestampMs() < q then return false end

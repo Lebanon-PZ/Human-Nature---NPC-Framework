@@ -83,6 +83,7 @@ Places.MAX_ROOMS = 30        -- rooms gone through in one building, every floor,
                              -- (v0.1.117: was 8 and one floor; big stores and flats were given up early)
 Places.LOOK_R = 40           -- the nearest building is looked for this far out ...
 Places.LOOK_STEP = 4         -- ... on squares this far apart (one ring a pass)
+Places.HOME_NEAR = 20        -- (v0.2.99) a place at home counts as this much nearer
 Places.KNOWN_R = 60          -- a known place further than this is not walked to
 Places.FOOD_LOOK = 40        -- food items looked at in one container, at most (v0.1.117: was 10)
 Places.ROOMS_MAX = 60        -- rooms remembered as been in, per survivor (oldest quarter out)
@@ -127,11 +128,13 @@ function Places.remember(rec, k, x, y, z, sx, sy, b, now)
     local p = { k = k, x = x, y = y, z = z, sx = sx, sy = sy, b = b, at = now }
     list[#list + 1] = p
     if #list > Places.MAX then
-        local oldest = 1
-        for i = 2, #list do
-            if (list[i].at or 0) < (list[oldest].at or 0) then oldest = i end
+        -- (v0.2.99: what is at home is kept, unless there is nothing else to let go)
+        local home = rec.home ~= nil and rec.home.b or nil
+        local oldest = nil
+        for i = 1, #list do
+            if (home == nil or list[i].b ~= home) and (oldest == nil or (list[i].at or 0) < (list[oldest].at or 0)) then oldest = i end
         end
-        table.remove(list, oldest)
+        table.remove(list, oldest or 1)
     end
     return p
 end
@@ -146,6 +149,10 @@ function Places.known(rec, k, now, x, y)
         local p = list[i]
         if p.k == k and (p.no == nil or now >= p.no) then
             local d2 = HN.dist2(x, y, p.x, p.y)
+            if d2 <= Places.KNOWN_R * Places.KNOWN_R and rec.home ~= nil and p.b ~= nil and p.b == rec.home.b then -- (v0.2.99) at home
+                local d = math.max(0, math.sqrt(d2) - Places.HOME_NEAR)
+                d2 = d * d
+            end
             if p.q ~= nil and d2 <= best2 then -- (v0.2.96) a chair: as if it were that much further off
                 local d = math.sqrt(d2) + (Places.REAL_BED - p.q) * Places.WORSE
                 d2 = d * d
@@ -574,16 +581,24 @@ end
 -- The kinds of thing looked for, each a test on one object: Places.TEST.water(obj).
 Places.TEST = { water = Places.isWater, food = Places.hasFood, bed = Places.isBed }
 
+Places.noteHook = nil -- (v0.2.99) fn(rec, obj, sq): what they see of a house as they go through it (HN_Home)
 -- The first thing of kind k on square sq, or nil. rec: who is looking (may be nil).
 function Places.onSquare(sq, k, rec)
     local test = Places.TEST[k]
     if sq == nil or test == nil then return nil end
     local objs = sq:getObjects()
     if objs == nil then return nil end
+    local note = rec ~= nil and (k == "supplies" or k == "shelter") and Places.noteHook or nil -- (v0.2.99)
+    local found = nil
     for i = 0, objs:size() - 1 do
         local o = objs:get(i)
-        if o ~= nil and test(o, rec) then return o end
+        if o ~= nil then
+            if note ~= nil then HN.tryOnce("places.note", note, rec, o, sq) end
+            if found == nil and test(o, rec) then found = o end
+            if found ~= nil and note == nil then return found end
+        end
     end
+    if found ~= nil then return found end
     -- (v0.1.117) food lying on the floor
     if k == "food" then
         local w = sq:getWorldObjects()

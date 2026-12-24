@@ -6560,3 +6560,31 @@ A school bag holds 15 and takes off 70 percent: 10.5 kilos off your back, less i
 **What the planted mistakes found.** We took out the "2 more" rule and every check still passed: we had tried a much better bag and a worse one, but never one that was only a bit better. Test right next to the line, not only far on both sides of it.
 
 **Try it.** In `HN_Bag.lua` change `Bag.BETTER = 2` to `0`, put two duffel bags on the floor and see how fussy they get.
+
+## 242. A pull that changes with the clock (v0.2.99)
+
+**What we built.** Survivors choose a home, go back to it at dusk, and shut it up for the night.
+
+**The idea: a few points and a line between them.** How much do they want to be home? Nothing at noon, a lot at night, something in between at seven. "After 21:00: go home" would send everybody off in the same second. So we wrote down a few points and let the code draw the line:
+
+```lua
+Home.PULL = { { 0, 50 }, { 5, 50 }, { 7, 0 }, { 17, 0 }, { 21, 40 }, { 23, 50 }, { 24, 50 } }
+```
+
+For any hour in between it takes the right share of the way from one point to the next. At 19:00 that is 20. This trick fits anything that changes smoothly, and to tune it you only move the points.
+
+**One scale for everything.** The pull is on the same scale as hunger, thirst and sleep. So nobody had to write "but not if they are hungry". Hungry is 60, the pull is 50 at most, and 60 wins.
+
+**Looking while doing something else.** To judge a house they must know if it has a bed. But they had just been through every room looking for food! So the search now has an empty slot where another file can listen in on what is seen:
+
+```lua
+Places.noteHook = function(rec, o, sq)
+```
+
+No second walk through the house.
+
+**What the check caught.** A tap at home should be preferred over one next door. We first asked "is it nearer than the best so far?" and only then took off the bonus for home. So the home tap was thrown out before its bonus counted. The order of two lines was the whole mistake.
+
+**What only the game caught.** The test told one survivor it was ten at night, and she did everything right. Then she went shopping, because for the rest of the mod it was noon. When a test bends one thing, look for everybody else who reads it.
+
+**Try it.** In `HN_Home.lua` change `{ 17, 0 }` to `{ 12, 0 }` and see who goes home after lunch.

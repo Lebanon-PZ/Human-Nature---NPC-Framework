@@ -1,4 +1,4 @@
-# Human Nature (v0.2.98)
+# Human Nature (v0.2.99)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -203,7 +203,9 @@ Stocking up (v0.2.97): on a quiet day survivors look ahead. Short of food, water
 
 Bags (v0.2.98): survivors go for a bag when they have none, and for a clearly better one when they do. The order is by what a bag really does: how much it holds, how much weight it takes off, less its own (a sling, a satchel, a school bag, a duffel bag, a hiking bag, a big one, a military pack, a frame pack; a mod's bags fall into place by themselves). They move their things over, keep what they want of what was in the new one, and leave the old bag and the rest on the floor. The bag is seen on their back. Survivors whose clothes come with a bag have it for real, empty. "Bag test". Cost: two compares a second per survivor, and a few calls when the bag changes.
 
-Loaded line: `[HumanNature] loaded v0.2.98`.
+A home (v0.2.99): survivors choose a house to live in. What counts is what they saw going through it: a bed, water, food, few doors and windows, no gaps, not too big, no zombies seen near, nobody else living there. As evening comes on they are drawn home, shut the outside doors and windows and draw the curtains (shut, not locked), and sleep there. In a shut house a zombie down the street no longer keeps them awake. Hurt people head home by day too. If zombies turn up at home they stay away and look for another; for a clearly better house they move. Never a house a player built. "Home test" (near houses). Cost: a short sum when they think, every 10 game minutes; the doors and windows of one house looked over once an evening.
+
+Loaded line: `[HumanNature] loaded v0.2.99`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 
