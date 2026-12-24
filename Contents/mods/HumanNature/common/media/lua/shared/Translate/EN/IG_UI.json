@@ -179,5 +179,11 @@
   "IGUI_HNT_name_plain_2": "It's %1.",
   "IGUI_HNT_name_sweet_1": "I'm %1. Nice to meet you.",
   "IGUI_HNT_name_sweet_2": "%1. Thank you for asking.",
-  "IGUI_HNT_you_name": "What do they call you?"
+  "IGUI_HNT_you_name": "What do they call you?",
+  "IGUI_HNT_thanks_rough_1": "I had it. ...Thanks.",
+  "IGUI_HNT_thanks_rough_2": "Fine. I owe you.",
+  "IGUI_HNT_thanks_plain_1": "Thanks. That was close.",
+  "IGUI_HNT_thanks_plain_2": "I owe you one.",
+  "IGUI_HNT_thanks_sweet_1": "You saved my life. Thank you.",
+  "IGUI_HNT_thanks_sweet_2": "Oh God. Thank you!"
 }

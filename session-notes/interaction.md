@@ -1,6 +1,7 @@
 # Interaction, dialogue and UI: handover (planned 2026-12-23)
 
-**Update, 2026-12-23, v0.2.108: U1, P1, P2 and U2 are built** and self-run in game (Talk, Prompt, Notice, Stranger and Name tests). Next: P3, what they hold for you and against you (it plugs into `Stance.addHook`), then dialogue D2 to D4.
+**Update, 2026-12-23, v0.2.109: U1, P1, P2, U2 and P3 are built** and self-run in game (Talk, Prompt, Notice, Stranger, Name and Trust tests). Next: dialogue D2 to D4 (the engine, voices, memory of talk), then P4.
+- P3 is `HN_Bond.lua` on top of `HN_Grudge.lua`: read section 7's P3 in the plan for what is wired and waits.
 - P1 is `HN_Meet.lua`, P2 `HN_Stance.lua`, U2 `HN_NameTag.lua`; tests in `HN_PeopleTest.lua`. One lock for all tests of this kind: `RT.talkTesting`. While a one-press test runs, sizing up is off (`Stance.quiet`), but for its own tests and the Stress and Day tests (`RT.inPlay`).
 - The harness switches `Stance.ON` off by default (startSession): switch it on in a section that is about it.
 - Joe's answers that day: the plan's mix of strangers; P1 before P2; no whispered "hey", greetings organic; a known name shows whenever you point at them in sight, "Stranger" only near; he may bring an open-source voice pack for basic lines later; from now on stop for his test only when it needs a judgement call.

@@ -121,6 +121,7 @@ local Grudge = require "HumanNature/HN_Grudge" -- (v0.2.54: who hurt them)
 local Defend = require "HumanNature/HN_Defend" -- (v0.2.59: get away, or fight back)
 local Gun = require "HumanNature/HN_Gun" -- (v0.2.70: guns)
 require "HumanNature/HN_Meet" -- (v0.2.106: survivors see each other)
+require "HumanNature/HN_Bond" -- (v0.2.109: what they hold for you; love, fear and need)
 require "HumanNature/HN_Stance" -- (v0.2.107: sizing someone up)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
@@ -758,16 +759,28 @@ function RT.struckBy(id, rec, body, wielder, w, dmg, part, fell, killed, words)
             HN.log(Store.fullName(r) .. " lets it go: a zombie was right there")
             return false
         end
-        local v = Grudge.add(r, who, amount, now, { k = k, what = words })
+        -- (v0.2.109, P3) feared whoever began it; held against you only by those who did not see
+        -- the other one begin; and less by a friend
+        Grudge.scare(r, who, amount * (k == "saw" and 0.8 or 1), now)
+        if HN.Bond.sawStart(r.id ~= nil and RT.walk[r.id] or nil, id) then
+            HN.log(Store.fullName(r) .. " does not hold it against you: " .. (r.id == id and "they began it" or victim .. " began it"))
+            return false, true
+        end
+        local v = Grudge.add(r, who, amount * HN.Bond.forgive(r, who, now), now, { k = k, what = words })
         if r.id ~= nil then Flee.trustPlayer[r.id] = nil end -- (whatever trust the tests gave you)
         HN.log(Store.fullName(r) .. (k == "saw" and " saw it and" or "") .. " holds it against you: " .. Grudge.word(v) .. " (" .. HN.round(v) .. ")" ..
             (near and "; a zombie was right there, but that was said too lately to be believed again" or ""))
         return true
     end
-    if not killed and tell(rec, "struck", harm, what) then
+    local held, began = false, false
+    if not killed then held, began = tell(rec, "struck", harm, what) end
+    if held or began then
         -- (v0.2.59, stage H4) held against you: they get away from you, or turn on you
         local st = RT.walkState(id)
-        if st ~= nil then HN.tryOnce("defend.struck", Defend.struck, body, rec, st, wielder, HN.now()) end
+        if st ~= nil then
+            HN.tryOnce("defend.struck", Defend.struck, body, rec, st, wielder, HN.now())
+            if began and st.foe ~= nil then st.foe.hostile = true end -- (v0.2.109: still their own fight)
+        end
     end
     local seenHarm, seenWords = harm * Grudge.WITNESS, victim .. ", " .. what
     if killed then seenHarm, seenWords = Grudge.KILL, "killing " .. victim end
@@ -798,26 +811,41 @@ end
 -- hold something against the killer and see them, one question ("was it after them").
 function RT.deedSaved(id, rec, st, player)
     local who = Grudge.key(player)
-    local left, off = Grudge.mend(rec, who, Grudge.DEED_SAVE)
+    -- (v0.2.109) what it does not mend counts for you
+    local _, off = HN.Bond.deed(rec, who, "saved", "you", RT.bodies[id], st)
+    local left = Grudge.level(rec, who)
     if off <= 0 then return false end
     HN.log(Store.fullName(rec) .. " thinks a little better of you: you killed a zombie that was after them (" ..
         (left > 0 and (Grudge.word(left) .. " held against you still, " .. HN.round(left)) or "nothing held against you now") .. ")")
     return true
 end
+RT.BESIDE_R = 8 -- (v0.2.109) a zombie they know of this near: they were in it together
 function RT.onZombieDead(z)
     if z == nil then return end
     local killer = z:getAttackedBy()
-    if killer == nil or not instanceof(killer, "IsoPlayer") then return end
-    local who = Grudge.key(killer)
+    if killer == nil then return end
+    local yours, kid = instanceof(killer, "IsoPlayer"), nil
     for id, body in pairs(RT.bodies) do
         if body == z then return end -- (one of ours: not a zombie killed for anyone)
+        if body == killer then kid = id end
     end
+    if not yours and kid == nil then return end
+    local who = yours and Grudge.key(killer) or kid -- (v0.2.109: or another survivor)
+    local now = HN.now()
     for id, body in pairs(RT.bodies) do
         local rec, st = Store.get(id), RT.walkState(id)
-        if rec ~= nil and st ~= nil and rec.gr ~= nil and rec.gr[who] ~= nil and st.seesPlayer == true and not st.asleep then
+        local sees = false
+        if rec ~= nil and st ~= nil and id ~= kid and not st.asleep then
+            if yours then sees = st.seesPlayer == true else sees = HN.Meet.sees(st, kid, now) end
+        end
+        if sees then
             local after = false
             pcall(function() after = Fight.after(z, body, id) end)
-            if after then RT.deedSaved(id, rec, st, killer) end
+            if after then
+                if yours then RT.deedSaved(id, rec, st, killer) else HN.Bond.deed(rec, who, "saved", Store.fullName(Store.get(kid)), body, st) end
+            elseif Goals.zombieNear(st, now, body:getX(), body:getY(), RT.BESIDE_R) then
+                HN.Bond.deed(rec, who, "beside", yours and "you" or "them", body, st) -- (a fight both were in)
+            end
         end
     end
 end
@@ -6061,6 +6089,8 @@ function RT.skillRows(player)
     about[4] = about[4] .. "; " .. tostring(HN.tryOnce("stance.nature", function() return HN.Stance.NATURES[HN.Stance.nature(rec)] end)) -- (v0.2.107)
     local toward = HN.tryOnce("stance.describe", HN.Stance.describe, rec, RT.walkState(id), Grudge.key(player)) or {} -- (v0.2.107)
     for i = 1, #toward do about[#about + 1] = toward[i] end
+    local bonds = HN.tryOnce("bond.describe", HN.Bond.describe, rec, Grudge.key(player)) or {} -- (v0.2.109)
+    for i = 1, #bonds do about[#about + 1] = bonds[i] end
     local people = HN.tryOnce("meet.describe", HN.Meet.describe, rec, RT.walkState(id)) or {} -- (v0.2.106)
     for i = 1, #people do about[#about + 1] = people[i] end
     return Store.fullName(rec), Skills.rows(rec), about

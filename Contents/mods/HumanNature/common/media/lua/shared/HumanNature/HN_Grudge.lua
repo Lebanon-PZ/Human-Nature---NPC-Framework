@@ -40,11 +40,22 @@
 -- (Grudge.DEED_SAVE). Treating their wound is not possible yet: you cannot tend a
 -- survivor until Interaction.
 --
+-- The good side, fear, and what was had (v0.2.109, interaction-plan.md P3), in the same entry:
+--   .pos  = { h, at, stay, n, what, top, day }  held FOR them. It fades as a grudge does, a small
+--           kindness in days; stay = the share that never goes (somebody saved their life)
+--   .fear = { h, at }                           how feared they are; the fastest to fade
+--   .got  = { kind = { v, at } }                what was had from them lately: safety, food ...
+-- Grudge.deed is the one way in for anything good. A deed first mends what is held against its
+-- doer; what is left of it counts for them, by how trusting the one who holds it is
+-- (Grudge.taking). Small things count only so much a day (Grudge.DEEDS[kind].day).
+-- What it all comes to (trust, love, fear, need) is HN_Bond's.
+--
 -- Call rates: Grudge.add / accident once per hit, per person told. level / describe on
 -- demand ("Show them", tests, and later H4's choice). Nothing per frame or per second.
 
 local HN = require "HumanNature/HN_Core"
 local Health = require "HumanNature/HN_Health"
+local Traits = require "HumanNature/HN_Traits"
 
 local Grudge = {}
 HN.Grudge = Grudge
@@ -62,6 +73,23 @@ Grudge.ACCIDENT_R = 2          -- "a zombie was right there": within this many t
 Grudge.AGAIN_MIN = 60          -- a second "accident" inside this long is not believed
 Grudge.MIN = 1                 -- below this it is gone
 Grudge.DEED_SAVE = 10          -- (v0.2.68) taken off for killing a zombie that was after them
+
+-- (v0.2.109) What counts for somebody. v: how much; stay: the share that never goes; day: the
+-- most of it in one game day; need, needV: what they had by it; words: the reason, for whoever
+-- did it. The last four are for the stages that build them (P5, P6, dialogue).
+Grudge.DEEDS = {
+    saved = { v = 15, stay = 0.3, need = "safety", needV = 12, words = "killed a zombie that was after them" },
+    beside = { v = 2, day = 6, need = "safety", needV = 2, words = "fought beside them" },
+    time = { v = 1, day = 4, words = "good company" }, -- (an hour)
+    word = { v = 1, day = 2, words = "a kind word" },
+    treated = { v = 12, stay = 0.1, need = "care", needV = 12, words = "treated their wound" },
+    gift = { v = 4, need = "food", needV = 6, words = "gave them something they needed" },
+    trade = { v = 2, day = 6, words = "a fair trade" },
+    promise = { v = 6, words = "kept their word" },
+}
+Grudge.FEAR_MIN = 4 * 24 * 60  -- fear this strong (FADE_AT) takes four days to fade, never under one
+Grudge.GOT_MIN = 3 * 24 * 60   -- what was had counts for three days, less each day
+Grudge.LEAST = 0.05            -- below this a good thing or a fear is gone
 
 function Grudge.now() return Health.now() end
 
@@ -116,7 +144,7 @@ function Grudge.mend(rec, who, amount, now)
     local before = Grudge.level(rec, who, now)
     if before <= 0 then return 0, 0 end
     g.m = (g.m or 0) + amount
-    g.mn = (g.mn or 0) + 1
+    if amount >= 2 then g.mn = (g.mn or 0) + 1 end -- (deeds, not every hour spent near)
     local after = Grudge.level(rec, who, now)
     return after, before - after
 end
@@ -155,12 +183,100 @@ function Grudge.add(rec, who, harm, now, how)
     g.m = nil -- (what was mended is already in "left")
     g.n = (g.n or 0) + 1
     how = how or {}
+    if left <= 0 then g.top = nil end -- (v0.2.109: the old one is over: this is the reason now)
     if g.k ~= "struck" then g.k = how.k or g.k or "struck" end
     if harm >= (g.top or 0) then
         g.top = harm
         g.what = how.what
     end
     return g.h
+end
+
+---------------------------------------------------------------------------
+-- (v0.2.109) The good side, fear, and what was had
+---------------------------------------------------------------------------
+
+local function left(s, now, fade, least)
+    if s == nil or (s.h or 0) <= 0 then return 0 end
+    local span = math.max(fade * least, fade * s.h / Grudge.FADE_AT)
+    local f = 1 - (now - s.at) / span
+    if f < 0 then f = 0 elseif f > 1 then f = 1 end
+    local keep = math.min(s.stay or 0, s.h)
+    local v = keep + (s.h - keep) * f
+    if v < Grudge.LEAST then return 0 end
+    return v
+end
+
+function Grudge.goodLevel(rec, who, now)
+    local g = rec.gr ~= nil and rec.gr[who] or nil
+    if g == nil or g.pos == nil then return 0 end
+    return left(g.pos, now or Grudge.now(), Grudge.FADE_MIN, 0.25)
+end
+function Grudge.fearLevel(rec, who, now)
+    local g = rec.gr ~= nil and rec.gr[who] or nil
+    if g == nil or g.fear == nil then return 0 end
+    return left(g.fear, now or Grudge.now(), Grudge.FEAR_MIN, 0.25)
+end
+function Grudge.gotLevel(rec, who, kind, now)
+    local g = rec.gr ~= nil and rec.gr[who] or nil
+    local t = g ~= nil and g.got ~= nil and g.got[kind] or nil
+    if t == nil then return 0 end
+    local f = 1 - ((now or Grudge.now()) - t.at) / Grudge.GOT_MIN
+    if f <= 0 then return 0 end
+    return t.v * math.min(1, f)
+end
+
+-- How readily good deeds count with them: half for the least trusting, half as much again for
+-- the most. The hook for traits.
+function Grudge.taking(rec) return 0.5 + Traits.personality(rec, "trust") / 100 end
+
+-- "who" did something for them, and they know it. more (optional): { v = instead of the kind's
+-- own, need, needV, words }. Returns how much now counts for them more, and how much it mended.
+function Grudge.deed(rec, who, kind, now, more)
+    local d = Grudge.DEEDS[kind]
+    if d == nil then return 0, 0 end
+    now = now or Grudge.now()
+    more = more or {}
+    local v = more.v or d.v
+    if v <= 0 then return 0, 0 end
+    local g = entry(rec, who, now)
+    if g.pos == nil then g.pos = { h = 0, at = now, stay = 0, n = 0 } end
+    local p = g.pos
+    if d.day ~= nil then -- (so much a day and no more)
+        local today = math.floor(now / 1440)
+        if p.day == nil or p.day.n ~= today then p.day = { n = today } end
+        v = math.min(v, d.day - (p.day[kind] or 0))
+        if v <= 0 then return 0, 0 end
+        p.day[kind] = (p.day[kind] or 0) + v
+    end
+    -- first it mends (a saved life takes DEED_SAVE off a grudge, anything else its own worth)
+    local mends = kind == "saved" and Grudge.DEED_SAVE or v
+    local _, off = Grudge.mend(rec, who, mends, now)
+    local got = v * (1 - off / mends) * Grudge.taking(rec)
+    if got > 0 then
+        local h = left(p, now, Grudge.FADE_MIN, 0.25)
+        p.h, p.at = h + got, now
+        p.stay = (p.stay or 0) + got * (d.stay or 0)
+        p.n = (p.n or 0) + 1
+        local words = more.words or d.words
+        if words ~= nil and got >= (p.top or 0) then p.top, p.what = got, words end
+    end
+    local need, needV = more.need or d.need, more.needV or d.needV
+    if need ~= nil and needV ~= nil then
+        g.got = g.got or {}
+        g.got[need] = { v = Grudge.gotLevel(rec, who, need, now) + needV, at = now }
+    end
+    return got, off
+end
+
+-- "who" frightened them: by their nerve (the steady half as much, the shaky half as much again).
+function Grudge.scare(rec, who, amount, now)
+    if amount <= 0 or Traits.has(rec, "base:desensitized") then return 0 end
+    now = now or Grudge.now()
+    local g = entry(rec, who, now)
+    local h = g.fear ~= nil and left(g.fear, now, Grudge.FEAR_MIN, 0.25) or 0
+    g.fear = { h = h + amount * (1.5 - Traits.personality(rec, "nerve") / 100), at = now }
+    return g.fear.h
 end
 
 -- A zombie was right there: do they let it go? True when they do (and it is noted);

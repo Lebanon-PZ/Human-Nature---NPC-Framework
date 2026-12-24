@@ -99,7 +99,8 @@ Talk.WORDINGS = {
     open = 3, hello = 2, ok = 2, hungry = 2, thirsty = 2, tired = 2, hurt = 2,
     quiet = 2, some = 2, bye = 2, notnow = 2, wont = 2, danger = 2, left = 2,
     keepoff = 2, putaway = 2, walkon = 2, easier = 2, greet = 3, again = 2, morning = 2, evening = 2,
-    name = 2, -- (v0.2.108: with their name in it) -- (v0.2.107: HN_Stance)
+    name = 2, -- (v0.2.108: with their name in it)
+    thanks = 2, -- (v0.2.109: saved, HN_Bond) -- (v0.2.107: HN_Stance)
 }
 -- Stage directions: what you notice about them. Not by manner, except the last three.
 Talk.NOTES = { "armed", "hurt", "hungry", "thirsty", "tired", "rough", "plain", "sweet" }
@@ -156,7 +157,7 @@ function Talk.can(body, rec, st, player, now)
     if st.asleep then return "asleep" end
     if inDanger(st, now, body:getX(), body:getY()) then return "danger" end
     -- (v0.2.107) one who takes what they can is friendly until they have the edge; one who kills on sight has nothing to say
-    if Grudge.holds(rec, Grudge.key(player)) or Defend.isHostile(rec, st) and Defend.kills(rec) then return "wont" end
+    if Grudge.level(rec, Grudge.key(player)) > Grudge.goodLevel(rec, Grudge.key(player)) or Defend.isHostile(rec, st) and Defend.kills(rec) then return "wont" end
     if HN.Stance ~= nil then
         local no = HN.tryOnce("talk.stance", HN.Stance.refuses, body, rec, st, player)
         if no ~= nil then return no end
@@ -355,6 +356,8 @@ function Talk.choose(id, i)
         return "end"
     end
     st.talk.said[p] = true
+    -- (v0.2.109) a friendly word, or asking how they are: a little, and only so much in a day
+    if p == "hello" or p == "self" then HN.Bond.deed(rec, Grudge.key(st.talk.player), "word", "you") end
     local thought = p
     if p == "self" then thought = Talk.state(rec)
     elseif p == "dead" then thought = Talk.knowsDead(st, HN.now()) and "some" or "quiet" end

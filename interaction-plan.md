@@ -216,6 +216,8 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 
 ### P3. What they hold for you, and against you
 
+**Built, v0.2.109 (2026-12-23), `HN_Grudge.lua` (the memory) and `HN_Bond.lua` (trust, love, fear, need).** `Grudge.deed(rec, who, kind)` is the one way in for anything good; its kinds and their worth are `Grudge.DEEDS`, with treated, gift, trade and promise ready for P5, P6 and dialogue. `Bond.why(rec, who)` says what would hold somebody, for P7 and P9: today nothing asks it but the list and the test. Need has one source so far, safety; food, care, water and a home are wired and wait for the stages that give them. Left for later: theft (P8), lies and broken promises (dialogue D6), and that they thank you with more than words. All numbers are Joe's to change.
+
 - **Rule (real life), built on the grudge memory:** one memory per person about each person they know. Against: blows (built), a weapon held on them, theft they saw, a broken deal. For: saved from a zombie (built), a wound treated, food or goods given, a fair trade, time spent near each other in peace, a fight fought side by side, a promise kept, and a kind word (a little, and only so much in a day). A broken promise and a lie found out count against.
 - **Trust in someone is worked out, never stored:** what they hold for you, less what they hold against you, plus how long they have known you, through their own trusting nature. A trusting person gets there in days; a wary one in weeks.
 - **Fading:** as grudges do, and toward their own resting view of people, not toward nothing: a trusting person drifts back to mild goodwill, a wary one to mild doubt. A small kindness fades in days. Someone who saved your life is not forgotten, as a really bad wound is not.

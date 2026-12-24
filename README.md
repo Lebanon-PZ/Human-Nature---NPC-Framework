@@ -1,4 +1,4 @@
-# Human Nature (v0.2.108)
+# Human Nature (v0.2.109)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -223,7 +223,9 @@ Sizing someone up (v0.2.107, `interaction-plan.md` P2; `HN_Stance.lua`): what a 
 
 Names (v0.2.108, `ui-plan.md` U2; `HN_NameTag.lua`): point the mouse at a survivor within 5 tiles and it says "Stranger" over their head. Ask in the talk window what they are called, and from then on it is their name, whenever you can see them. Not while the mouse is off them, and never through a wall. Cost: looked at four times a second with the Talk buttons; nothing with no survivor about. "Name test" on the People page.
 
-Loaded line: `[HumanNature] loaded v0.2.108`.
+What they hold for you and against you (v0.2.109, `interaction-plan.md` P3; `HN_Grudge.lua`, `HN_Bond.lua`): the memory that kept grudges now has a good side. For you: a zombie after them that you kill where they see it, a fight you are in together, time near each other, a friendly word. A deed first mends a grudge, then counts for you. It fades; a life saved is never quite forgotten. From it come trust and three reasons to stay with somebody, kept apart: love (what you did for them), fear (what you did to them or in front of them) and need (what they get from you and are short of). A friend lets you near with a weapon out, runs to you, stands steadier beside you, forgives more, and a hostile one leaves a friend alone. Who started it counts: hitting back is not held against you by those who saw the start. A hand weapon raised at somebody never starts a fight; a gun kept on them after the warning is held against you and feared; one aimed past them at a zombie is nothing. The same between survivors. No number is shown. Cost: on the event, or a few sums when asked. "Trust test" on the People page.
+
+Loaded line: `[HumanNature] loaded v0.2.109`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

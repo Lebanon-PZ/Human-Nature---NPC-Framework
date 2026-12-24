@@ -80,6 +80,8 @@ Meet.HOUSE_MS = 180000 -- somebody seen in a house this lately is still going th
 Meet.MAKING_FOR = 15   -- somebody this near to the house they are walking to is seen to make for it
 Meet.frightHook = nil
 Meet.nearHook, Meet.NEAR_HOOK_R = nil, 6 -- fn(body, rec, st, otherId, obody, ost, distance, building): somebody in sight this near
+Meet.TOGETHER_MIN = 30  -- (v0.2.109) seen again within this many game minutes: they were near each other all that time
+Meet.timeHook = nil    -- fn(rec, key, minutes): time spent near each other
 Meet.againHook = nil   -- fn(rec, key): another meeting
 
 Meet.count = { laps = 0, pairs = 0, lines = 0, waits = 0, seen = 0 } -- since the session began
@@ -139,6 +141,8 @@ function Meet.face(rec, key, nowMin)
         rec.met[key] = m
         return m
     end
+    local since = nowMin - m.l
+    if since > 0 and since <= Meet.TOGETHER_MIN and Meet.timeHook ~= nil then HN.tryOnce("meet.time", Meet.timeHook, rec, key, since) end -- (v0.2.109)
     if nowMin - m.l >= Meet.AGAIN_MIN then
         m.n = (m.n or 1) + 1
         if Meet.againHook ~= nil then HN.tryOnce("meet.again", Meet.againHook, rec, key) end

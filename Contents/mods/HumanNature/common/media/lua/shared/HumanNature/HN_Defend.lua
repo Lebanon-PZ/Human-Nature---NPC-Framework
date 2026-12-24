@@ -161,6 +161,8 @@ Defend.ZOMBIE_R = 8     -- a zombie this near them: not now
 Defend.WARN_MS = 5000   -- the warning lasts this long
 Defend.COOL_MIN = 24 * 60 -- game minutes before they start again
 Defend.KIND_STOP = 25   -- kindness under this: they do not stop when you go down
+Defend.startHook = nil   -- (v0.2.109) fn(id): this one comes at you unprovoked (HN_Bond: who started it)
+Defend.heldHook = nil    -- (v0.2.109) fn(rec, who): a gun was kept on them after the warning
 Defend.testHostile = nil -- the Hostile test: true = this is a hostile one
 Defend.KIND = 0.4       -- (v0.2.67) stepping in: per point of kindness over 50
 Defend.NOT_MINE = 15    -- stepping in is this much harder than fighting back: it is not their fight
@@ -474,6 +476,19 @@ local function yourSpot(st, player)
     return st.seenX, st.seenY
 end
 
+-- (v0.2.109) A zombie on the line you point along, nearer than them or not far behind them: it is
+-- meant for that. Once per weapon that has stayed on somebody long enough to be taken as meant.
+Defend.PAST = 6
+function Defend.pastThem(body, player)
+    local n, zx, zy, zz = Flee.zombies()
+    local px, py, z = player:getX(), player:getY(), math.floor(player:getZ())
+    local far = math.sqrt(HN.dist2(body:getX(), body:getY(), px, py)) + Defend.PAST
+    for i = 1, n or 0 do
+        if zz[i] == z and HN.dist2(px, py, zx[i], zy[i]) <= far * far and player:getDotWithForwardDirection(zx[i], zy[i]) >= Defend.AIM_COS then return true end
+    end
+    return false
+end
+
 -- Is a weapon of yours pointed at them, as far as they can tell? "gun", "melee" or nil.
 function Defend.aimedAt(body, st, player)
     if not st.seesPlayer then return nil end
@@ -517,6 +532,10 @@ function Defend.threatened(body, rec, st, player, now)
     t.offAt, t.kind = nil, kind
     if t.done or now - t.at < Defend.THREAT_MS then return false end
     t.done = true
+    if Defend.testAim == nil and Defend.pastThem(body, player) then
+        HN.dlog(Store.fullName(rec) .. " sees that you are aiming at a zombie, not at them")
+        return false
+    end
     if st.foe ~= nil or st.away ~= nil or st.warn ~= nil then return false end -- (already dealing with you)
     local who = Grudge.key(player)
     local name = Store.fullName(rec)
@@ -525,14 +544,14 @@ function Defend.threatened(body, rec, st, player, now)
     local did, why, score = Defend.choose(body, rec, st, player, now, inp)
     local what = kind == "gun" and "a gun pointed at them" or "a weapon raised at them"
     if did == "fight" then
-        st.warn = { who = who, at = now, threat = true }
+        st.warn = { who = who, at = now, threat = true, melee = kind ~= "gun" }
         HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
         if Defend.gunThreat ~= nil then HN.tryOnce("defend.gunThreat", Defend.gunThreat, body, rec, st, true) end
         local text = name .. ": lower it."
         if HaloTextHelper ~= nil then HN.tryOnce("defend.warnText", function() HaloTextHelper.addText(player, text) end) end
         HN.log(name .. " warns you to lower it: " .. what .. ", and " .. why .. " (" .. HN.round(score) .. ")")
     else
-        st.away = { who = who, at = now, legAt = now }
+        st.away = { who = who, at = now, legAt = now, gun = kind == "gun" }
         Defend.startAway(body, rec, st, player:getX(), player:getY(), now, 1)
         HN.log(name .. " backs away from you: " .. what .. ", and " .. why .. " (" .. HN.round(score) .. ")")
     end
@@ -554,6 +573,11 @@ function Defend.update(body, rec, st, now)
     local who = Grudge.key(player)
     local px, py = yourSpot(st, player)
     local a = st.away
+    if a ~= nil and a.gun and now - a.at >= Defend.WARN_MS then
+        -- (v0.2.109) backing away with a gun kept on them all the while
+        a.gun = nil
+        if Defend.heldHook ~= nil and Defend.aimedAt(body, st, player) == "gun" then HN.tryOnce("defend.held", Defend.heldHook, rec, who) end
+    end
     if a ~= nil then
         if px == nil then
             stopAway(body, rec, st, who, "has got away from you")
@@ -800,8 +824,19 @@ function Defend.hostility(body, rec, st, player, who, px, py, now)
             return true
         end
         HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+        if on and now - w.at >= Defend.WARN_MS and w.melee then
+            -- (v0.2.109; Joe, 2026-12-23: "melee is a reation") a hand weapon raised at them is no
+            -- reason for a fight: they give you room
+            st.warn = nil
+            if Defend.gunThreat ~= nil then HN.tryOnce("defend.gunThreat", Defend.gunThreat, body, rec, st, false) end
+            st.away = { who = who, at = now, legAt = now }
+            Defend.startAway(body, rec, st, player:getX(), player:getY(), now, 0)
+            HN.log(Store.fullName(rec) .. " has had enough of your raised weapon, and gives you room")
+            return true
+        end
         if on and now - w.at >= Defend.WARN_MS then
             st.warn = nil
+            if Defend.heldHook ~= nil then HN.tryOnce("defend.held", Defend.heldHook, rec, who) end
             st.foe = { who = who, at = now, armed = Fight.weapon(rec.id, body) ~= nil, threat = true }
             HN.log(Store.fullName(rec) .. " comes at you: you kept it on them when warned")
         end
@@ -819,6 +854,7 @@ function Defend.hostility(body, rec, st, player, who, px, py, now)
         if now - w.at >= Defend.WARN_MS then
             st.warn = nil
             st.foe = { who = who, at = now, hostile = true, armed = true }
+            if Defend.startHook ~= nil then HN.tryOnce("defend.start", Defend.startHook, rec.id) end
             HN.log(Store.fullName(rec) .. " comes at you: you did not leave when warned")
         end
         return true
@@ -829,7 +865,7 @@ function Defend.hostility(body, rec, st, player, who, px, py, now)
     if d2 == nil or d2 > start * start then return false end
     if rec.hosAt ~= nil and Grudge.now() - rec.hosAt < Defend.COOL_MIN then return false end
     if Fight.weapon(rec.id, body) == nil or st.swinging or rec.goalX ~= nil then return false end
-    if Flee.trustPlayer[rec.id] then return false end
+    if Flee.trustPlayer[rec.id] or HN.Bond.friend(rec, who) then return false end -- (v0.2.109: nor a friend)
     local dead = false
     pcall(function() dead = player:isDead() or player:isOnFloor() end)
     if dead then return false end
@@ -839,6 +875,7 @@ function Defend.hostility(body, rec, st, player, who, px, py, now)
     if Defend.kills(rec) then
         -- (v0.2.107) no warning; but they have weighed it like anybody, and do not start what they would lose
         st.foe = { who = who, at = now, hostile = true, armed = true }
+        if Defend.startHook ~= nil then HN.tryOnce("defend.start", Defend.startHook, rec.id) end
         HN.log(Store.fullName(rec) .. " comes at you without a word: they kill on sight, and " .. Defend.reason(parts, true) .. " (" .. HN.round(score) .. ")")
         return true
     end

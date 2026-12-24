@@ -158,6 +158,7 @@ Win.ROWS = {
     { "Notice test: do survivors see each other, and not through walls or behind them?", "notice", sp = true },
     { "Stranger test: what do three kinds of people make of you? (Invisible off)", "stranger", sp = true },
     { "Name test: \"Stranger\", and their name once they have told you", "name", sp = true },
+    { "Trust test: good deeds, blows, fear and need: does each count? (put back after)", "trust", sp = true },
     { tab = "Guns", head = "Guns" },
     { "Gun test: a pistol, rounds and a magazine in their pockets", "gun", sp = true },
     { "Swap test: bat away, gun out, and back: is each shown?", "swap", sp = true },
@@ -287,6 +288,7 @@ Win.ACTIONS = {
     lookSleek = function() HN.Options.list.look:setValue(1) end,
     lookVanilla = function() HN.Options.list.look:setValue(2) end,
     lookClean = function() HN.Options.list.look:setValue(3) end,
+    trust = function(win, p) HN.PeopleTest.trust(p) return "Trust test: the answer shows over your head in a few seconds" end, -- (v0.2.109)
     name = function(win, p) HN.PeopleTest.name(p) return "Name test: the answer shows over your head in about 10 seconds" end, -- (v0.2.108)
     stranger = function(win, p) HN.PeopleTest.stranger(p) return "Stranger test: stand still; the answer shows over your head in under a minute" end, -- (v0.2.107)
     notice = function(win, p) HN.PeopleTest.notice(p) return "Notice test: the answer shows over your head in under half a minute" end, -- (v0.2.106)

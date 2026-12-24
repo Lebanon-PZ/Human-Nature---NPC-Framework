@@ -1103,6 +1103,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Pack"] = nil -- (v0.2.92: food and water carried)
     package.loaded["HumanNature/HN_Larder"] = nil -- (v0.2.100: food kept at home)
     package.loaded["HumanNature/HN_Talk"] = nil -- (v0.2.105: being talked to)
+    package.loaded["HumanNature/HN_Bond"] = nil -- (v0.2.109: what they hold for you)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
@@ -10004,8 +10005,8 @@ local function section42()
     local F = HN.Flee
     H.expect(F.allyPick ~= nil and F.trustPlayer ~= nil, "to people: the module has it")
     if F.allyPick == nil then return end
-    H.expect(F.ALLY_R == 25 and F.ALLY_BONUS == 10 and F.ALLY_SEEN_MS == 60000 and F.alliesHook == nil,
-        "to-people numbers match the plan, and no group hook yet")
+    H.expect(F.ALLY_R == 25 and F.ALLY_BONUS == 10 and F.ALLY_SEEN_MS == 60000 and F.alliesHook ~= nil,
+        "to-people numbers match the plan, and friends are told by HN_Bond (v0.2.109)")
     local rec = { id = HN.Store.newId() }
     HN.Look.newLook(rec); HN.Look.newName(rec)
     rec.x, rec.y, rec.z = 50, 50, 0
@@ -11422,8 +11423,8 @@ local function section49()
     placePlayer(1200.5, 1160.5)
     HN = startSession()
     local F = HN.Flee
-    H.expect(F.leaveHook ~= nil and F.standHook == nil and F.alliesHook == nil and F.safeHook ~= nil,
-        "the hooks are there: two empty, the feel-safe one taken by the goals (v0.1.106), the leave one by fighting (v0.2.12)")
+    H.expect(F.leaveHook ~= nil and F.standHook == nil and F.alliesHook ~= nil and F.safeHook ~= nil,
+        "the hooks are there: one empty, friends by HN_Bond (v0.2.109), the feel-safe one taken by the goals (v0.1.106), the leave one by fighting (v0.2.12)")
     local fightLeave = F.leaveHook
     F.leaveHook = nil -- (this section is about the hook itself: fighting's own use of it has section 72)
     local rec = { id = HN.Store.newId() }
@@ -29569,8 +29570,8 @@ local function section125()
     G.zombieNear = function(_, _, _, _, r) return r == Talk.ZOMBIE_R end
     H.expect(can() == "danger", "not with a zombie they know of close by")
     G.zombieNear = realNear
-    local realHolds = HN.Grudge.holds
-    HN.Grudge.holds = function() return true end
+    local realHolds = HN.Grudge.level
+    HN.Grudge.level = function() return 5 end
     H.expect(can() == "wont", "nor with someone they hold something against")
     bubbles = {}
     H.expect(Talk.begin(rec.id, me) == "wont" and bubbles[1] == "IGUI_HNT_wont_plain_1" and st.talk == nil, "and they say so, over their head")
@@ -29579,7 +29580,7 @@ local function section125()
     seconds(4.2)
     Talk.begin(rec.id, me)
     H.expect(#bubbles == 2, "(again after a while)")
-    HN.Grudge.holds = realHolds
+    HN.Grudge.level = realHolds
     HN.Defend.testHostile = true
     HN.Defend.testKills = true
     H.expect(can() == "wont", "nor one who kills on sight")
@@ -30158,6 +30159,309 @@ local function section127()
     D.testHostile = nil
 end
 
+-- 128. What they hold for you and against you (v0.2.109, HN_Grudge and HN_Bond; interaction-plan.md P3).
+local function section128()
+    local function near(a, b, e) return math.abs(a - b) <= (e or 0.001) end
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, true, nil
+    worldHours, timeOfDay = 100, nil
+    placePlayer(24600.5, 24600.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, Bn, G, M, X, S, T, D, Go, Talk, F = HN.RT, HN.Bond, HN.Grudge, HN.Meet, HN.Stance, HN.Store, HN.Traits, HN.Defend, HN.Goals, HN.Talk, HN.Flee
+    HN.Stock.ON, HN.Home.ON, M.ON = false, false, false
+    D.testHostile = false
+    HN.Sense.update = function() end
+    local realText = getText
+    getText = function(k) return k end
+    local bubbles = {}
+    Talk.say = function(id, body, k) bubbles[#bubbles + 1] = k return true end
+    local DAY = 1440
+    local function mk(pe) return { id = "x" .. ZombRand(100000), tr = {}, pe = pe or { trust = 50, nerve = 50, loyalty = 50, kindness = 50, temper = 50, caution = 50, loner = 50 } } end
+    local t0 = G.now()
+
+    -- the good side
+    local r = mk()
+    H.expect(G.goodLevel(r, "you") == 0 and Bn.love(r, "you") == 0 and Bn.trust(r, "you") == 0 and Bn.why(r, "you") == nil and not Bn.friend(r, "you") and r.gr == nil, "a stranger: nothing for, nothing against, and asking writes nothing down")
+    local got, off = G.deed(r, "you", "saved", t0)
+    H.expect(near(got, 15) and off == 0 and near(G.goodLevel(r, "you", t0), 15), "saved from a zombie: 15 for you")
+    H.expect(r.gr.you.pos.what == "killed a zombie that was after them" and G.level(r, "you", t0) == 0 and not G.holds(r, "you", t0), "with the reason, and nothing against")
+    local w1, w2 = G.goodLevel(r, "you", t0 + 5 * DAY), G.goodLevel(r, "you", t0 + 60 * DAY)
+    H.expect(w1 < 15 and w1 > w2 and near(w2, 4.5), "it fades, but a life saved is never quite forgotten (" .. HN.round(w1 * 10) / 10 .. " after 5 days, " .. w2 .. " after 60)")
+    local kind = mk()
+    G.deed(kind, "you", "gift", t0)
+    H.expect(near(G.goodLevel(kind, "you", t0), 4) and G.goodLevel(kind, "you", t0 + 4 * DAY) == 0, "a small kindness is gone in days")
+    local open, shut = mk({ trust = 100 }), mk({ trust = 0 })
+    G.deed(open, "you", "saved", t0); G.deed(shut, "you", "saved", t0)
+    H.expect(near(G.goodLevel(open, "you", t0), 22.5) and near(G.goodLevel(shut, "you", t0), 7.5), "the trusting take a deed three times as much to heart as the wary")
+    -- so much a day
+    local c = mk()
+    for _ = 1, 9 do G.deed(c, "you", "word", t0) end
+    H.expect(near(G.goodLevel(c, "you", t0), 2), "kind words: a little, and only so much in a day")
+    G.deed(c, "you", "word", t0 + DAY)
+    H.expect(G.goodLevel(c, "you", t0 + DAY) > 2, "(again the next day)")
+    for _ = 1, 200 do G.deed(c, "you", "time", t0, { v = 0.02 }) end
+    H.expect(near(G.goodLevel(c, "you", t0), 6.4, 0.1), "time together adds up from very small bits, to its own limit (" .. G.goodLevel(c, "you", t0) .. ")")
+    H.expect(G.deed(c, "you", "nonsense", t0) == 0, "(a kind nobody knows: nothing)")
+
+    -- for and against, one memory
+    local a = mk()
+    G.add(a, "you", 20, t0, { k = "struck", what = "a cut" })
+    got, off = G.deed(a, "you", "saved", t0)
+    H.expect(off == 10 and got == 0 and near(G.level(a, "you", t0), 10) and G.goodLevel(a, "you", t0) == 0, "a grudge: the deed mends that first")
+    G.deed(a, "you", "saved", t0)
+    H.expect(G.level(a, "you", t0) == 0 and G.goodLevel(a, "you", t0) == 0, "all of it")
+    G.deed(a, "you", "saved", t0)
+    H.expect(near(G.goodLevel(a, "you", t0), 15), "after that it counts for you")
+    G.add(a, "you", 9, t0, { k = "struck", what = "a scratch" })
+    H.expect(near(Bn.love(a, "you", t0), 6) and near(Bn.trust(a, "you", t0), 6), "a blow takes from it")
+    local bad = mk()
+    G.add(bad, "you", 80, t0, { k = "struck", what = "x" })
+    for _ = 1, 30 do G.deed(bad, "you", "saved", t0) end
+    H.expect(near(G.level(bad, "you", t0), 20), "what never goes, no deed mends")
+
+    -- trust
+    H.expect(Bn.rest(mk({ trust = 100 })) == 10 and Bn.rest(mk({ trust = 0 })) == -10, "their resting view: mild goodwill, or mild doubt")
+    local k = mk()
+    k.met = { you = { f = t0 - 6 * DAY, l = t0, n = 5 } }
+    H.expect(near(Bn.trust(k, "you", t0), 3), "six days known: a little")
+    k.met.you.f = t0 - 300 * DAY
+    H.expect(near(Bn.trust(k, "you", t0), 10), "so far and no further")
+    Bn.more = function() return 7 end
+    H.expect(near(Bn.trust(k, "you", t0), 17), "(the hook for an add-on)")
+    Bn.more = nil
+    local days = { [100] = 0, [0] = 0 }
+    for tr in pairs(days) do
+        local p = mk({ trust = tr, nerve = 50, loyalty = 50 })
+        p.met = { you = { f = t0, l = t0, n = 1 } }
+        for d = 1, 90 do
+            G.deed(p, "you", "time", t0 + d * DAY, { v = 4 }); G.deed(p, "you", "word", t0 + d * DAY); G.deed(p, "you", "word", t0 + d * DAY)
+            if Bn.friend(p, "you", t0 + d * DAY) then days[tr] = d break end
+        end
+    end
+    H.expect(days[100] >= 2 and days[100] <= 7 and days[0] >= 14 and days[0] <= 60, "living side by side makes a friend of the trusting in days, of the wary in weeks (" .. days[100] .. " and " .. days[0] .. " days)")
+
+    -- fear
+    local f1, f2, f3 = mk(), mk({ nerve = 100 }), mk()
+    f3.tr = { "base:desensitized" }
+    G.scare(f1, "you", 20, t0); G.scare(f2, "you", 20, t0)
+    H.expect(near(G.fearLevel(f1, "you", t0), 20) and near(G.fearLevel(f2, "you", t0), 10) and G.scare(f3, "you", 20, t0) == 0, "fear, by their nerve; the Desensitized none")
+    H.expect(G.fearLevel(f1, "you", t0 + 2 * DAY) < 11 and G.fearLevel(f1, "you", t0 + 5 * DAY) == 0, "it is the first to fade")
+    H.expect(near(Bn.fear(f1, "you", t0, { hp = 100, wd = 2, mine = 1 }), 26) and near(Bn.fear(f1, "you", t0, { hp = 30, wd = 2 }), 8) and near(Bn.fear(f1, "you", t0, { down = true }), 8), "more while you look the stronger, little while you are badly hurt or down")
+    H.expect(Bn.love(f1, "you", t0) == 0, "and it is not fondness")
+
+    -- need
+    local n = mk()
+    G.deed(n, "you", "saved", t0)
+    local armed = HN.Fight.held
+    local un = Bn.need(n, "you", t0)
+    armed[n.id] = { item = "bat" }
+    local ar = Bn.need(n, "you", t0)
+    armed[n.id] = nil
+    H.expect(near(un, 12 * 0.6) and near(ar, 12 * 0.2), "kept safe: needed by somebody unarmed, hardly by somebody armed")
+    H.expect(Bn.need(n, "you", t0 + 4 * DAY) == 0 and Bn.love(n, "you", t0 + 4 * DAY) > 0, "not lately: no need any more, but still fond")
+    local lv = 0
+    local realLevel = HN.Needs.level
+    HN.Needs.level = function(_, what) return what == "hunger" and lv or 0 end
+    local e = mk()
+    G.deed(e, "you", "gift", t0)
+    local full = Bn.need(e, "you", t0)
+    lv = 3
+    H.expect(Bn.need(e, "you", t0) > full * 4, "fed by you: needed as long as they are hungry")
+    HN.Needs.level = realLevel
+
+    -- three reasons, kept apart
+    local h = mk()
+    G.deed(h, "you", "saved", t0); G.deed(h, "you", "saved", t0)
+    local why, over = Bn.why(h, "you", t0)
+    H.expect(why == "love" and near(over, 10), "saved twice: love would hold them")
+    local fz = mk(); G.scare(fz, "you", 40, t0)
+    H.expect(Bn.why(fz, "you", t0) == "fear" and Bn.why(fz, "you", t0, { down = true }) == nil, "frightened badly: fear would, until you are down")
+    local nd = mk(); nd.gr = { you = { h = 0, at = t0, n = 0, got = { safety = { v = 30, at = t0 } } } }
+    H.expect(Bn.why(nd, "you", t0) == "need" and Bn.why(nd, "you", t0 + 2.5 * DAY) == nil, "kept safe again and again: need would, while it lasts")
+    H.expect(Bn.line(mk({ loyalty = 100 }), "love") == 15 and Bn.line(mk({ loyalty = 0 }), "love") == 25, "the loyal are held by less")
+    local g1, b1 = Bn.reason(a, "you")
+    H.expect(g1 == "killed a zombie that was after them" and b1 == "a scratch", "each with its reason in words, for a yes and for a no")
+    H.expect(near(Bn.forgive(h, "you", t0), 0.7) and Bn.forgive(mk(), "you", t0) == 1, "a blow from a friend counts for less")
+
+    -- in the world
+    local function person(x, y)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr, rec.pe = x, y, 0, 7, "none", {}, { trust = 50, nerve = 50, loyalty = 50, kindness = 50, temper = 50, caution = 50, loner = 50 }
+        S.add(rec)
+        local body = RT.buildBody(rec, true)
+        local st = RT.walkState(rec.id)
+        st.gThinkAt = HN.now() + 9e9
+        return rec, body, st, rawget(body, "__state")
+    end
+    local p, pb, ps, px = person(24604, 24600)
+    local q, qb, qs, qx = person(24606, 24602)
+    p.first, q.first = "Ann", "Bert"
+    local you = getSpecificPlayer(0)
+    local who = G.key(you)
+    ps.seesPlayer, qs.seesPlayer = true, false
+    local realAfter = HN.Fight.after
+    local after = nil
+    HN.Fight.after = function(_, body) return body == after end
+    local z = { getAttackedBy = function() return you end }
+    after = pb
+    H.clear()
+    RT.onZombieDead(z)
+    H.expect(near(G.goodLevel(p, who), 15, 0.1) and H.logged("Ann .* thinks better of you: killed a zombie that was after them") and string.find(bubbles[1] or "", "thanks", 1, true) ~= nil, "you kill a zombie that was after them: it counts for you, and they say thanks")
+    after = qb
+    RT.onZombieDead(z)
+    H.expect(q.gr == nil, "one who could not see it knows nothing of it")
+    H.expect(near(G.goodLevel(p, who), 15, 0.1), "nor does a zombie after somebody else count, with none about")
+    local realNear = Go.zombieNear
+    Go.zombieNear = function() return true end
+    RT.onZombieDead(z)
+    H.expect(near(G.goodLevel(p, who), 17, 0.1), "in the thick of it together: a little")
+    for _ = 1, 9 do RT.onZombieDead(z) end
+    H.expect(near(G.goodLevel(p, who), 21, 0.2), "and so much a day (" .. G.goodLevel(p, who) .. ")")
+    Go.zombieNear = realNear
+    -- survivors do it for each other
+    M.sees = function(st, id) return st == qs and id == p.id end
+    z = { getAttackedBy = function() return pb end }
+    after = qb
+    RT.onZombieDead(z)
+    H.expect(near(G.goodLevel(q, p.id), 15, 0.1) and q.gr[who] == nil, "one survivor saves another: held for that one")
+    after = pb
+    RT.onZombieDead(z)
+    H.expect(p.gr[p.id] == nil, "nobody thinks better of themselves")
+    HN.Fight.after = realAfter
+    -- sizing up
+    local v, words = X.addHook(p, ps, who)
+    H.expect(near(v, -21, 0.2) and words == "what they did for them" and X.addHook(p, ps, "nobody") == nil, "a friend makes them that much easier")
+    G.scare(q, who, 30)
+    H.expect(near(X.addHook(q, qs, who), 15, 0.1), "one they fear, less easy")
+    -- friends to run to
+    p.met = { [who] = { f = G.now() - 20 * DAY, l = G.now(), n = 9 } }
+    G.deed(p, who, "saved")
+    H.expect(Bn.friend(p, who), "(a friend by now)")
+    ps.seenX, ps.seenY, ps.seenZ, ps.seenAt = 24600.5, 24600.5, 0, HN.now()
+    local al = {}
+    F.alliesHook(p, ps, HN.now(), function(x, _, _, name) al[#al + 1] = name end)
+    H.expect(#al == 1 and al[1] == "you", "somebody to run to, and to stand beside")
+    ps.seenAt = HN.now() - F.ALLY_SEEN_MS - 1
+    al = {}
+    F.alliesHook(p, ps, HN.now(), function(_, _, _, name) al[#al + 1] = name end)
+    H.expect(#al == 0, "where they last saw you, not where you are")
+    ps.ppl = { [q.id] = { at = HN.now(), x = 1, y = 1, z = 0 } }
+    for _ = 1, 2 do G.deed(p, q.id, "saved") end
+    F.alliesHook(p, ps, HN.now(), function(_, _, _, name) al[#al + 1] = name end)
+    H.expect(#al == 1 and al[1] == S.fullName(q), "another survivor too")
+    -- hostile, but not to a friend
+    D.testHostile, D.testInputs = true, RT.DEFEND_STRONG
+    local realArm = HN.Fight.weapon
+    HN.Fight.weapon = function() return { item = "x" } end
+    ps.foe, ps.warn, p.hosAt, p.goalX = nil, nil, nil, nil
+    D.hostility(pb, p, ps, you, who, 24601.5, 24600.5, HN.now())
+    H.expect(ps.warn == nil and ps.foe == nil, "one who takes what they can: not from a friend")
+    local keepGr = p.gr
+    p.gr = nil
+    D.hostility(pb, p, ps, you, who, 24601.5, 24600.5, HN.now())
+    H.expect(ps.warn ~= nil, "(from anybody else)")
+    -- who started it
+    M.sees = function(st, id) return st == qs and id == p.id end
+    qs.seesPlayer = true
+    ps.warn.at = HN.now() - 9999
+    D.hostility(pb, p, ps, you, who, 24601.5, 24600.5, HN.now())
+    H.expect(ps.foe ~= nil and Bn.sawStart(qs, p.id) and Bn.sawStart(ps, p.id), "they come at you: whoever sees it knows who began")
+    local z3, z3b, z3s = person(24603, 24604)
+    z3s.seesPlayer = true
+    local realRight = RT.zombieRightThere
+    RT.zombieRightThere = function() return false end
+    q.gr = nil
+    H.clear()
+    RT.struckBy(p.id, p, pb, you, "cu", 10, "left hand", false, false)
+    H.expect(not G.holds(p, who) and ps.foe ~= nil and ps.foe.hostile == true, "you hit back: they began it, hold nothing, and fight on")
+    H.expect(not G.holds(q, who) and H.logged("Bert .* does not hold it against you: Ann .* began it"), "nor does one who saw the start")
+    H.expect(G.holds(z3, who), "one who saw only the end does")
+    H.expect(G.fearLevel(q, who) > 0 and G.fearLevel(p, who) > 0, "all of them have learned something about you")
+    D.testHostile, D.testInputs = false, nil
+    HN.Fight.weapon = realArm
+    -- struck by a friend
+    local m1 = mk(); m1.id = p.id
+    ps.sawStart, ps.foe, p.gr = nil, nil, nil
+    RT.struckBy(p.id, p, pb, you, "cu", 10, "left hand", false, false)
+    local plain = G.level(p, who)
+    p.gr = nil
+    G.deed(p, who, "saved"); G.deed(p, who, "saved")
+    RT.struckBy(p.id, p, pb, you, "cu", 10, "left hand", false, false)
+    H.expect(near(G.level(p, who), plain * 0.7, 0.1), "the same blow from a friend is held less against them (" .. HN.round(plain) .. ", " .. HN.round(G.level(p, who)) .. ")")
+    RT.zombieRightThere = realRight
+
+    -- a weapon pointed at them
+    local function clean() p.gr = nil; ps.away, ps.foe, ps.warn, ps.threat, ps.threatEnd = nil, nil, nil, nil, nil; ps.seesPlayer = true; p.goalX = nil end
+    local aim = nil
+    D.testInputs = RT.DEFEND_STRONG
+    local function hold(kind, secs) D.testAim = kind for _ = 1, secs do nowMs = nowMs + 1000; D.update(pb, p, ps, HN.now()) end end
+    clean(); hold("melee", 3)
+    H.expect(ps.warn ~= nil, "a bat raised at a steady one: lower it")
+    hold("melee", 7)
+    H.expect(ps.foe == nil and ps.away ~= nil and not G.holds(p, who), "kept up: they give you room. No fight, and nothing held against you")
+    clean(); hold("gun", 10)
+    H.expect(ps.foe ~= nil and G.level(p, who) >= 7 and G.fearLevel(p, who) >= 14 and p.gr[who].what == "a gun held on them", "a gun kept on them after the warning: held against you, feared, and answered")
+    clean(); D.testInputs = RT.DEFEND_WEAK; hold("gun", 3)
+    H.expect(ps.away ~= nil and not G.holds(p, who), "the weaker back away; nothing held yet")
+    hold("gun", 6)
+    H.expect(G.holds(p, who), "kept on them as they go: that is")
+    clean(); hold("gun", 2); D.testAim = nil; hold(nil, 6)
+    H.expect(not G.holds(p, who), "lowered: nothing")
+    D.testAim, D.testInputs = nil, nil
+    -- past them, at a zombie
+    local realZ = F.zombies
+    F.zombies = function() return 1, { 24609 }, { 24600.5 }, { 0 } end
+    local aimer = { getX = function() return 24600.5 end, getY = function() return 24600.5 end, getZ = function() return 0 end, getDotWithForwardDirection = function(_, x, y) return (x - 24600.5) / math.sqrt((x - 24600.5) ^ 2 + (y - 24600.5) ^ 2) end }
+    H.expect(D.pastThem(pb, aimer) == true, "aimed at a zombie behind them: they see that")
+    F.zombies = function() return 1, { 24600.5 }, { 24609 }, { 0 } end
+    H.expect(D.pastThem(pb, aimer) == false, "a zombie off to the side is no excuse")
+    F.zombies = function() return 1, { 24619 }, { 24600.5 }, { 0 } end
+    H.expect(D.pastThem(pb, aimer) == false, "nor one far behind them")
+    local realAim, realPast = D.aimedAt, D.pastThem
+    D.aimedAt = function() return "gun" end
+    D.pastThem = function() return true end
+    clean(); hold(nil, 4)
+    H.expect(ps.warn == nil and ps.away == nil, "a gun that points their way, at a zombie: they take no notice")
+    D.pastThem = function() return false end
+    clean(); hold(nil, 4)
+    H.expect(ps.warn ~= nil or ps.away ~= nil, "(with no zombie there they do)")
+    D.aimedAt, D.pastThem = realAim, realPast
+    F.zombies = realZ
+
+    -- time together, a kind word
+    clean()
+    Bn.time(p, who, 60)
+    H.expect(near(G.goodLevel(p, who), 1, 0.01), "an hour near each other: a little")
+    p.met = nil
+    M.face(p, who, 1000); M.face(p, who, 1012); M.face(p, who, 1500)
+    H.expect(near(G.goodLevel(p, who), 1.2, 0.01), "counted as faces are noted again, not over a gap")
+    ps.stance = { [who] = { k = "shun" } }
+    Bn.time(p, who, 60)
+    H.expect(near(G.goodLevel(p, who), 1.2, 0.01), "not while they want you gone")
+    ps.stance = nil
+    X.test = "ease"
+    px.x, px.y = 24602.5, 24600.5
+    H.expect(Talk.begin(p.id, you) == nil, "(talking)")
+    local before = G.goodLevel(p, who)
+    Talk.choose(p.id, 1)
+    H.expect(near(G.goodLevel(p, who), before + 1, 0.02), "a friendly word: a little")
+    Talk.finish(p.id, "closed")
+    X.test = nil
+    -- the list: in words, never a number
+    p.gr = keepGr
+    local lines = Bn.describe(p, who)
+    H.expect(#lines == 2 and string.find(table.concat(lines, " "), "%d") == nil and string.find(table.concat(lines, " "), "a friend", 1, true) ~= nil, "in words, without a number (" .. tostring(lines[1]) .. ")")
+    local wrong = nil
+    for k2 in pairs(HN.disabled) do if string.find(k2, "bond", 1, true) or string.find(k2, "defend", 1, true) or string.find(k2, "meet", 1, true) or string.find(k2, "allies", 1, true) then wrong = k2 end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    HN.removeAll()
+    getText = realText
+    D.testHostile = nil
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -30240,6 +30544,9 @@ H.expect(ok126, "section 126 ran to the end (" .. tostring(err126) .. ")")
 local ok127, err127 = pcall(section127)
 if HN.Defend ~= nil then HN.Defend.testHostile, HN.Defend.testKills, HN.Defend.testInputs = nil, nil, nil end
 H.expect(ok127, "section 127 ran to the end (" .. tostring(err127) .. ")")
+local ok128, err128 = pcall(section128)
+if HN.Defend ~= nil then HN.Defend.testHostile, HN.Defend.testAim, HN.Defend.testInputs = nil, nil, nil end
+H.expect(ok128, "section 128 ran to the end (" .. tostring(err128) .. ")")
 end)()
 
 H.done()

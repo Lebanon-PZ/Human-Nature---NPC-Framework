@@ -320,4 +320,115 @@ function PT.name(player)
     RT.after(1, nameStep)
 end
 
+---------------------------------------------------------------------------
+-- Trust test (v0.2.109, P3). Somebody from the middle of the road is made two tiles from you.
+--   1. With a weapon held up (a stand-in for what shows of you) they want you gone.
+--   2. A real zombie is made and set on them, and killed by your hand, where they see it: they
+--      think better of you. (The game tells the mod who killed it, as when you do it yourself.)
+--   3. The same behind their back: nothing.
+--   4. Twice more, and the weapon again: now they let you be. They would run to you, and stay
+--      with you out of fondness.
+--   5. A blow: less fond of you, and a little afraid.
+--  * PASS when each came out right. FAIL: which did not. NOT RUN: no open ground, or they do
+--    not see you (Invisible off).
+---------------------------------------------------------------------------
+
+local function trustStep()
+    local c = RT.talkTesting
+    if c == nil or c.kind0 ~= "trust" then return end
+    local Bond, Grudge, Stance = HN.Bond, HN.Grudge, HN.Stance
+    local rec, body, st = Store.get(c.id), RT.bodies[c.id], RT.walkState(c.id)
+    local who, player = c.who, c.player
+    local function stop(text)
+        Stance.testYou = nil
+        if c.z ~= nil and not c.z:isDead() then c.z:removeFromWorld(); c.z:removeFromSquare() end
+        finish(c, text)
+    end
+    local function fail(text) return stop("TRUST TEST FAIL: " .. text .. (#c.did > 0 and " (so far: " .. table.concat(c.did, "; ") .. ")" or "")) end
+    if body == nil then return stop("TRUST TEST NOT RUN: they went away") end
+    c.n = c.n + 1
+    if c.n > 160 then return fail("no answer at step " .. c.step) end
+    local function kill(seen)
+        -- a zombie of the game's own, after them, dead by your hand
+        local z = createZombie(body:getX() + 1, body:getY(), body:getZ(), nil, 0, IsoDirections.S)
+        c.z = z
+        z:setTarget(body)
+        st.seesPlayer = seen
+        z:setAttackedBy(player)
+        z:setHealth(0)
+        z:Kill(player)
+        st.seesPlayer = true
+    end
+    if c.step == "sees" then
+        if st.seesPlayer then c.step = "wary" elseif c.n > 20 then return stop("TRUST TEST NOT RUN: they do not see you. Turn Invisible off") end
+    elseif c.step == "wary" then
+        Stance.testYou = { weapon = "melee", raised = true }
+        local k = Stance.toward(st, who)
+        if k == "shun" then
+            c.did[1] = "a stranger wanted you gone with that weapon up"
+            c.step, Stance.testYou = "saved", {}
+            c.g0 = Grudge.goodLevel(rec, who)
+        elseif c.n > 40 then return fail("a stranger, and you with a weapon held up: " .. tostring(k)) end
+    elseif c.step == "saved" then
+        kill(true)
+        c.step, c.at = "saved2", c.n
+    elseif c.step == "saved2" then
+        local g = Grudge.goodLevel(rec, who)
+        if g > c.g0 + 5 then
+            c.did[#c.did + 1] = "you killed a zombie after them and they think better of you"
+            c.g0 = g
+            kill(false)
+            c.step, c.at = "unseen", c.n
+        elseif c.n - c.at > 6 then return fail("you killed a zombie after them, and it did not count") end
+    elseif c.step == "unseen" then
+        if c.n - c.at < 4 then return RT.after(0.25, trustStep) end
+        if Grudge.goodLevel(rec, who) > c.g0 + 0.5 then return fail("a deed behind their back counted") end
+        c.did[#c.did + 1] = "one they could not see counted for nothing"
+        for _ = 1, 2 do Bond.deed(rec, who, "saved", "you", body, st) end
+        st.stance = nil
+        Stance.testYou = { weapon = "melee", raised = true }
+        c.step, c.at = "friend", c.n
+    elseif c.step == "friend" then
+        local k = Stance.toward(st, who)
+        if k == "ease" then
+            local friends = 0
+            HN.Flee.alliesHook(rec, st, HN.now(), function() friends = friends + 1 end)
+            local why = Bond.why(rec, who)
+            if friends ~= 1 or why ~= "love" then return fail("three times saved, and they would " .. (friends == 1 and "" or "not ") .. "run to you, and would stay for " .. tostring(why)) end
+            c.did[#c.did + 1] = "saved twice more, they were at ease with the same weapon up, would run to you, and would stay out of fondness"
+            local love, fear = Bond.love(rec, who), Bond.fear(rec, who)
+            local realNear, realStruck = RT.zombieRightThere, HN.Defend.struck
+            RT.zombieRightThere, HN.Defend.struck = function() return false end, function() end
+            local ok, err = pcall(RT.struckBy, c.id, rec, body, player, "cu", 8, "left forearm", false, false)
+            RT.zombieRightThere, HN.Defend.struck = realNear, realStruck
+            if not ok then return fail("the blow: " .. tostring(err)) end
+            if not (Bond.love(rec, who) < love and Bond.fear(rec, who) > fear) then return fail("a blow changed nothing") end
+            c.did[#c.did + 1] = "a blow made them less fond of you, and a little afraid"
+            return stop("TRUST TEST PASS: " .. table.concat(c.did, "; "))
+        elseif c.n - c.at > 80 or (k ~= nil and c.n - c.at > 16) then
+            -- (the dead zombie may have given them a fright: they have to feel safe first)
+            if k == nil then return stop("TRUST TEST NOT PROVEN: " .. table.concat(c.did, "; ") .. "; then something kept them busy (" .. (st.fleeing and "running" or "not running") .. "). Press again") end
+            return fail("three times saved, and with a weapon up you still make them " .. tostring(k))
+        end
+    end
+    RT.after(0.25, trustStep)
+end
+
+function PT.trust(player)
+    player = player or getSpecificPlayer(0)
+    if player == nil or not RT.active then return end
+    if RT.testBusy() then return RT.say(player, "Trust test: a test is already running") end
+    local rec = RT.spawnInSight(player, 2)
+    if rec == nil then return RT.say(player, "Trust test NOT RUN: no open ground beside you") end
+    for k, v in pairs(PT.PEOPLE[2].pe) do rec.pe[k] = v end
+    rec.pe.nerve, rec.pe.loyalty, rec.tr = 50, 50, {}
+    RT.standBy(rec.id)
+    RT.walkState(rec.id).gThinkAt = HN.now() + 120000
+    HN.Goals.pending[rec.id] = nil
+    HN.Defend.testHostile, HN.Stance.testYou = false, {}
+    RT.talkTesting = { kind0 = "trust", player = player, made = { rec.id }, id = rec.id, who = HN.Grudge.key(player), n = 0, step = "sees", did = {} }
+    RT.say(player, "Trust test: stand still; under half a minute")
+    RT.after(0.5, trustStep)
+end
+
 return PT

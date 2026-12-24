@@ -6818,3 +6818,25 @@ if dx <= Tag.HALF * size and up >= -10 * size and up <= Tag.HIGH * size then
 **The tag must not be in the way.** It is a small window of the game's, and windows catch clicks. One line tells it not to: `b:setWantMouseEvents(false)`. Without it you could not click on whatever is behind somebody's name.
 
 **Try it.** In `HN_NameTag.lua` change `Tag.NEAR` from 5 to 30 and reload. Now everybody you point at is "Stranger". See whether you like the street better with the words or without.
+
+## 252. Love, fear and need (v0.2.109)
+
+**What we built.** Survivors remember the good as well as the bad. Kill a zombie that was after someone, where they can see it, and they think better of you. Do it a few times and they let you come close with an axe in your hand.
+
+**The idea: write down what happened, work out what it means.** We don't store "trust: 42". We store the deed: how much, and when. Trust is worked out each time somebody asks:
+
+```lua
+local v = Bond.rest(rec) + Grudge.goodLevel(rec, who, now) - Grudge.level(rec, who, now)
+```
+
+Their own nature, plus the good, less the bad. Nothing has to tick down for a thousand people. `goodLevel` looks at the clock and says how much is left. And if we change our minds about what trust is, every old save is right at once, because the deeds are still there.
+
+**Three reasons, not one.** Rick, Negan and Jesus all have people who stay. If we had one number, those three would look the same. So love, fear and need are three sums over the same memory. Knock the scary one down, and fear drops to less than half on the spot, while love would not have moved.
+
+**Small things that add up.** Time spent together gives a tiny bit every few minutes. For grudges, anything under 1 counts as gone. With that rule here the tiny bits would vanish before they could pile up, and you could live beside someone for a year and stay a stranger. So good things have their own, much lower, line. When you add up small things, look at what you throw away.
+
+**What went wrong.** Someone you had cut, and then made it up to, was scratched by you later. Asked why they were angry, they said "a cut". The memory kept the *worst* thing as the reason, even after that was mended. Now, once a grudge is over, the next one starts with a clean reason. A check that asks "and why?" found it.
+
+**Who started it.** Somebody comes at you, you hit back, and a third person sees it. If they saw the start, they don't blame you. If they came round the corner a second later, they do. That is not a fault. They only know what they saw.
+
+**Try it.** In `HN_Grudge.lua`, in `Grudge.DEEDS`, change the `v = 15` of `saved` to 60, reload, and save somebody once. Then point at them with a weapon out.
