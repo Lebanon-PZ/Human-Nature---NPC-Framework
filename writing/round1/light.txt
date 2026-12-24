@@ -295,7 +295,7 @@ words rain
   nervous   I can't hear them when it rains. / It covers us. It covers them, too.
   blunt     It's water. You'll live. / Keeps the smell down.
   careful   It hides noise. That cuts both ways. / You can drink it, if you boil it.
-  talkative I stood in it with my mouth open for ten minutes! / Rain on a tin roof! Best sound there is, apart from talking!
+  talkative I stood in it with my mouth open for ten minutes! / Rain on a tin roof. Best sound there is, apart from talking.
   cold      It's raining. Yes. / I'd noticed.
 
 words snow
@@ -305,7 +305,7 @@ words snow
   nervous   They're under it. Some of them are under it. / It makes everything so quiet.
   blunt     It's snow. Put a coat on. / At least the dead leave tracks.
   careful   Watch your footprints. Anyone can follow. / It slows them down. It slows us, too.
-  talkative I made a snowman! Then he looked at me funny and I left! / Snow! I caught some on my tongue! It tasted like a roof!
+  talkative I made a snowman! Then he looked at me funny and I left. / Snow. I caught some on my tongue. It tasted like a roof.
   cold      Inconvenient. / It suits the place.
 
 words fog
@@ -315,7 +315,7 @@ words fog
   nervous   There could be one right there. Right there! / I hate it. I hate it. I hate it.
   blunt     Good day to get bitten. / Can't see a thing. Neither can you.
   careful   You hear them before you see them. / I'd wait it out, if I could.
-  talkative I said hello to a mailbox, very polite, no answer! / It's like walking through soup, and the soup bites!
+  talkative I said hello to a mailbox, very polite, no answer! / It's like walking through soup, and the soup bites.
   cold      It hides things. / I prefer to see what's coming.
 
 words cold
@@ -325,7 +325,7 @@ words cold
   nervous   I can't stop shivering. Or is that nerves? / My fingers don't work. What if I need them?
   blunt     Cold. Well spotted. / Then move about.
   careful   Wear everything. Dry socks above all. / It'll get colder. I'm laying things by.
-  talkative I'm wearing three sweaters and one's a dog's! / So cold my teeth are doing a drum solo!
+  talkative I'm wearing three sweaters and one's a dog's! / So cold my teeth are doing a drum solo.
   cold      I don't mind it. / Yes. It keeps things from spoiling.
 
 words heat
@@ -335,7 +335,7 @@ words heat
   nervous   I feel dizzy. Is that the heat? It's the heat. / The flies. It's the flies I can't stand.
   blunt     Hot. And everything stinks. / Try it in these boots.
   careful   Drink before you're thirsty. / Stay in the shade. The smell carries.
-  talkative I'd sit in a fridge! They don't work! I'd still sit in one! / Hot! I miss sprinklers! And lemonade! And June!
+  talkative I'd sit in a fridge! They don't work. I'd still sit in one. / Hot. I miss sprinklers. And lemonade. And June.
   cold      Unpleasant. / It speeds up the rot.
 
 words could
@@ -345,7 +345,7 @@ words could
   nervous   Don't say that! That's when it gets worse. / How? No. Don't tell me.
   blunt     It usually is. / Give it an hour.
   careful   It could. So I plan for worse. / It could. It has been.
-  talkative It could be frogs! Raining frogs! That happens! / Oh, sure, it could be a Monday! Is it a Monday?
+  talkative It could be frogs! Raining frogs. That happens. / Oh, sure, it could be a Monday. Is it a Monday?
   cold      It always can. / A low bar.
 
 words inside
@@ -355,7 +355,7 @@ words inside
   nervous   We are in. Is the door shut? / Stay in, then. Let's both stay in.
   blunt     We are indoors. Keep up. / Look around, genius.
   careful   We are. Let's keep it that way. / Roof's holding so far.
-  talkative We're in! We did it! Look at us, all dry! / Listen to it out there! Isn't it cozy? Apart from everything!
+  talkative We're in! We did it. Look at us, all dry. / Listen to it out there. Isn't it cozy? Apart from everything.
   cold      We are. / Observant.
 
 words lead
@@ -365,7 +365,7 @@ words lead
   nervous   In where? You've checked it? / Yes. But inside's where they hide.
   blunt     Then stop talking and go in. / You first.
   careful   Soon as we're done. I know a dry porch. / You're not wrong.
-  talkative Yes! But I'm mid-story! Okay, yes! / I'm waterproof! I'm not, I'm soaked, let's go!
+  talkative Yes! But I'm mid-story. Okay, yes. / I'm waterproof. I'm not, I'm soaked, let's go.
   cold      Then go. / In a moment.
 
 words here
@@ -375,7 +375,7 @@ words here
   nervous   Here. Don't tell anyone. Please. / This is it. Keep back from the window?
   blunt     This is it. Touch nothing. / My place. My rules.
   careful   Right here. I'd be glad if you forgot that. / Here. I keep it plain from outside.
-  talkative Right here! Do you like the wallpaper? I hate it! / This is my place! I'll do you the tour! That was the tour!
+  talkative Right here! Do you like the wallpaper? I hate it. / This is my place. I'll do you the tour. That was the tour.
   cold      Here. You're a guest. Remember it. / This is mine.
 
 words tell
@@ -385,7 +385,7 @@ words tell
   nervous   {homeway}. You won't tell anybody? / It's {homeway}. I shouldn't say more than that.
   blunt     {homeway}. Tell anyone and I'll know. / A house, {homeway}. Knock, or else.
   careful   {homeway} of here. That's between us. / {homeway}. Come around the back if you do.
-  talkative {homeway}! Come over! I've got chairs! Two chairs! / It's {homeway}, you can't miss it, well, you can!
+  talkative {homeway}! Come over. I've got chairs. Two chairs. / It's {homeway}, you can't miss it, well, you can.
   cold      {homeway}. Don't make me regret saying it. / {homeway}. By invitation.
 
 words nohome
@@ -395,7 +395,7 @@ words nohome
   nervous   No. Nowhere feels right. / Nowhere. I keep moving. It's safer? Is it?
   blunt     No. / Nowhere. You offering?
   careful   Not yet. I'm being choosy. / I move about. It's harder to be found.
-  talkative No! I'm a free spirit! A tired one! With wet socks! / Everywhere! Nowhere! I had a nice barn for a bit!
+  talkative No! I'm a free spirit. A tired one. With wet socks. / Everywhere. Nowhere. I had a nice barn for a bit.
   cold      I don't stay anywhere. / No.
 
 words miss
@@ -405,7 +405,7 @@ words miss
   nervous   Not being scared. / Sleeping with the window open. / The phone. I'd just like to hear it ring.
   blunt     Beer. Cold beer. / Being left alone by the living. / Hot showers. Obviously.
   careful   Knowing what tomorrow was. / Doctors. You don't think about them till now. / A bank balance. Don't laugh.
-  talkative Baseball on the radio! And the ads! Even the ads! / Gossip! There's nobody left to gossip about! / The drive-in! I never watched a movie, I just talked!
+  talkative Baseball on the radio! And the ads. Even the ads. / Gossip. There's nobody left to gossip about. / The drive-in! I never watched a movie, I just talked.
   cold      Silence that meant nothing. / Good soap. / Very little.
 
 words people
@@ -425,7 +425,7 @@ words after
   nervous   Is it going to be over? You think so? / Sleep. For a year. With the light on.
   blunt     Get drunk. / Find the idiot who started it.
   careful   Keep some cans under the bed. Forever. / I'd wait a year before I believed it.
-  talkative A party! Everybody! Hats! Everybody gets a hat! / Drive to the ocean and yell at it!
+  talkative A party. Everybody. Hats. Everybody gets a hat. / Drive to the ocean and yell at it!
   cold      Live quietly. As I'd planned to. / I don't count on it.
 
 words invite
@@ -435,7 +435,7 @@ words invite
   nervous   You'd come? You'd really come? / Okay. Let's both not die, then.
   blunt     Then stay alive. / You're buying.
   careful   Let's get to the end of the week first. / I'd like that. Quietly.
-  talkative You're coming! It's settled! You're bringing the ice! / Front row! Next to me! I'll talk through all of it!
+  talkative You're coming. It's settled. You're bringing the ice. / Front row! Next to me. I'll talk through all of it.
   cold      We'll see who's left. / Perhaps.
 
 words never
@@ -445,7 +445,7 @@ words never
   nervous   Don't say that. Don't say that out loud. / I think that at night. I don't need it by day.
   blunt     Then sit down and die. I'm not going to. / Speak for yourself.
   careful   Maybe not. I plan for both. / You could be right. I'd still rather plan.
-  talkative Boo! Boo to that! I'm having my party! / Well, I didn't ask, did I? No! You did!
+  talkative Boo. Boo to that. I'm having my party. / Well, I didn't ask, did I? No! You did.
   cold      I'm aware of that. / Probably. So?
 
 words joke
@@ -455,7 +455,7 @@ words joke
   nervous   I know one, but it has a scream in it. / Why don't they eat clowns? They taste funny. Sorry.
   blunt     You, asking me that. / My last boss. He bites people now. No change.
   careful   Only old ones. Nobody gets bitten in them. / Two hunters, one bear. You've heard it.
-  talkative What's a zombie's favorite bean? A human bean! / So a priest, a duck, and a, no, wait, a goose walk in!
+  talkative What's a zombie's favorite bean? A human bean. / So a priest, a duck, and a, no, wait, a goose walk in!
   cold      No. / I knew one. It died.
 
 words bow
@@ -465,7 +465,7 @@ words bow
   nervous   Really? You laughed! Too loud, though! / I've never made anyone laugh before.
   blunt     Course it's terrible. / Finally, some taste.
   careful   Don't ask for another. That was my best. / It's good to hear somebody laugh. Quietly.
-  talkative I've got four hundred! They get worse! / See? See! I should've had a show!
+  talkative I've got four hundred. They get worse. / See? See! I should've had a show.
   cold      Hm. / I'm glad one of us did.
 
 words explain
@@ -475,7 +475,7 @@ words explain
   nervous   It's not good, is it? I'm sorry. / I told it wrong. I always tell it wrong.
   blunt     Then you're slow. / Not my problem.
   careful   Maybe it's not the year for it. / It was better with an audience.
-  talkative Okay, so, the thing about the duck is, no, it's gone! / I'll start again! From the top! No? Your loss!
+  talkative Okay, so, the thing about the duck is, no, it's gone. / I'll start again! From the top. No? Your loss.
   cold      It wasn't for you. / That's quite all right.
 
 words song
@@ -485,7 +485,7 @@ words song
   nervous   Yes! And then I can't hear if something's coming! / It's a lullaby. I don't like that it's a lullaby.
   blunt     Yeah. And I don't even like it. / One. If you name it, I'll hit you.
   careful   Yes. I keep it on the inside. / I count steps to it. It helps.
-  talkative All of them! At once! It's like a parade in here! / Yes! Want to know which? You'll have it too!
+  talkative All of them. At once. It's like a parade in here. / Yes! Want to know which? You'll have it too.
   cold      Occasionally. / I used to play. So, yes.
 
 words sing
@@ -495,7 +495,7 @@ words sing
   nervous   Out loud? Here? Are you crazy? / Maybe a very small bit. No. No.
   blunt     No chance. / You first. Didn't think so.
   careful   Not out here. Somewhere with thick walls. / Another time, and inside.
-  talkative La la, oh, it needs the high bit, I can't do the high bit! / Finally! Somebody asked! Oh. Now I'm shy!
+  talkative La la, oh, it needs the high bit, I can't do the high bit. / Finally! Somebody asked. Oh. Now I'm shy.
   cold      No. / I don't perform.
 
 words hum
@@ -505,7 +505,7 @@ words hum
   nervous   I wasn't! Was I? I might have been! / I'm not even breathing loud.
   blunt     You think I'm stupid? / Then quit making me think of it.
   careful   Of course not. / Not till they've gone by.
-  talkative Mm. Mm-mm. That's me not humming. It's hard! / I'll hum it on the inside! Loudly!
+  talkative Mm. Mm-mm. That's me not humming. It's hard. / I'll hum it on the inside! Loudly.
   cold      Naturally. / You needn't tell me.
 
 words pity
@@ -515,7 +515,7 @@ words pity
   nervous   Weeks? Is that normal? / Don't tell me which. I'd get it.
   blunt     Keep it to yourself. / That's what you get for listening to the radio.
   careful   There are worse things in people's heads. / It'll go. They do.
-  talkative What is it? What is it! I'll sing it with you! / Weeks! You need a second one to chase it out!
+  talkative What is it? What is it. I'll sing it with you. / Weeks! You need a second one to chase it out.
   cold      How tiresome. / My sympathies.
 
 words cruel
@@ -525,7 +525,7 @@ words cruel
   nervous   Why would you ask me that now? / I can smell it. I can actually smell it.
   blunt     I'll eat you if you say "gravy". / Shut up about food.
   careful   I'd rather not think about that empty. / Not while I'm hungry, please.
-  talkative No! No no no! Ribs. It was ribs. Oh, why! / I could tell you every bite, and then I'd faint!
+  talkative No. No no no. Ribs. It was ribs. Oh, why. / I could tell you every bite, and then I'd faint!
   cold      An unkind question. / I'd rather not, in my condition.
 
 words best
@@ -535,7 +535,7 @@ words best
   nervous   Pancakes. Nobody was dead yet. / Ice cream. I dropped it. I still count it.
   blunt     Ribs. With my hands. / A burger the size of your head.
   careful   A trout I caught and cooked myself. / Sunday dinner. All of it. In order.
-  talkative Oh! Fried chicken! From this one place! Sit down! / A pie! I ate it all! Nobody knows! You know now!
+  talkative Oh. Fried chicken. From this one place. Sit down. / A pie! I ate it all. Nobody knows. You know now.
   cold      Oysters. Once. / Something with a clean fork.
 
 words forgive
@@ -545,7 +545,7 @@ words forgive
   nervous   It's okay. I was thinking about it anyway. / That's okay. It's okay. Just hungry.
   blunt     Yeah, it was. / Bring me a steak and we're even.
   careful   No harm done. / Ask me again on a full stomach.
-  talkative No, no, I'd rather talk about it than not! / It's fine! I can taste it if I try! There! No.
+  talkative No, no, I'd rather talk about it than not. / It's fine! I can taste it if I try. There. No.
   cold      It's of no matter. / Indeed.
 
 words cook
@@ -555,7 +555,7 @@ words cook
   nervous   I burned everything. I'm scared of the stove. / Me? People would've got sick.
   blunt     I've got better things to do. / I eat. That's my skill.
   careful   I follow a recipe. That's as far as it goes. / Perhaps. I'm good at making it last.
-  talkative I'd talk to the customers and burn the food! / I'd have a hat! A tall one! Taller!
+  talkative I'd talk to the customers and burn the food. / I'd have a hat! A tall one. Taller.
   cold      I had other ambitions. / Hardly.
 
 words pet
@@ -565,7 +565,7 @@ words pet
   nervous   A dog. I let him go. I hope that was right. / A hamster. I took him with me. For a bit.
   blunt     A dog. Best person I knew. / Yeah. Don't ask.
   careful   A dog. He was quieter than most people. / No. I used to think I'd get one later.
-  talkative A parrot! He swore! He's out there now, swearing! / Three cats, a turtle, and one we never identified!
+  talkative A parrot. He swore. He's out there now, swearing. / Three cats, a turtle, and one we never identified!
   cold      Once. / A horse. A long time ago.
 
 words dogs
@@ -575,7 +575,7 @@ words dogs
   nervous   Do they bite? Not like that, just bite? / They look at you like they remember.
   blunt     Better company than most. / Leave them be.
   careful   Watch if there's more than one. / If they bark, go somewhere else.
-  talkative Did you pet one? You didn't pet one? Why not! / I named one Kevin! He didn't look like a Kevin!
+  talkative Did you pet one? You didn't pet one? Why not. / I named one Kevin! He didn't look like a Kevin.
   cold      They've adapted. / Strays. As are we.
 
 words strange
@@ -585,7 +585,7 @@ words strange
   nervous   A swing moving. There wasn't any wind. / I saw me. In a window. I didn't know me.
   blunt     One in a bathtub. Rubber duck and all. / People being nice.
   careful   A house with every clock stopped at the same time. / Fresh tire tracks. Only one way.
-  talkative A cow in a kitchen! Just standing there! Like it paid rent! / One in a clown suit! I laughed! Then I ran!
+  talkative A cow in a kitchen. Just standing there. Like it paid rent. / One in a clown suit! I laughed. Then I ran.
   cold      A man reading a newspaper. He'd been dead a while. / Nothing surprises me now.
 
 words true
@@ -595,7 +595,7 @@ words true
   nervous   I didn't! I didn't, I saw it! / You think I'm losing it? Am I?
   blunt     Call me a liar again. / Go and look, then.
   careful   I looked twice, to be sure. / I'd think so too, if I hadn't been there.
-  talkative Hand on heart! The other hand, too! / Every word! Well, most words! The good ones!
+  talkative Hand on heart. The other hand, too. / Every word! Well, most words. The good ones.
   cold      I've got no reason to. / Believe what you please.
 
 words stranger
@@ -605,7 +605,7 @@ words stranger
   nervous   Stranger than that? Don't tell me at night. / Where? Near here?
   blunt     Good for you. / Everybody has.
   careful   I expect we all have a list. / I believe it. Things are still changing.
-  talkative Ooh! Trade! You tell me yours! No, wait, mine's better! / You have? Is it the cow? Everybody's seen the cow!
+  talkative Ooh. Trade. You tell me yours. No, wait, mine's better. / You have? Is it the cow? Everybody's seen the cow!
   cold      Undoubtedly. / I'd rather not compare.
 
 words birds
@@ -615,7 +615,7 @@ words birds
   nervous   I listen for when they stop. / If they go quiet, I go inside.
   blunt     Yeah. At five in the damn morning. / So?
   careful   I do. They're a good alarm. / When they stop, I pay attention.
-  talkative There's one that does three notes and then forgets! / I sing back! We've got a thing going!
+  talkative There's one that does three notes and then forgets. / I sing back! We've got a thing going.
   cold      They never sang for us. / I hear them.
 
 words rude
@@ -625,7 +625,7 @@ words rude
   nervous   I know what you mean. It's like they're laughing. / I threw a shoe once. I felt awful.
   blunt     Throw something. / They're birds.
   careful   I'd rather have them than the silence. / Rude, but useful.
-  talkative So rude! And not one of them's in tune! / Ha! Yes! Have some respect, Gerald!
+  talkative So rude. And not one of them's in tune. / Ha! Yes. Have some respect, Gerald.
   cold      Nature is. / It's we who've overstayed.
 
 words date
@@ -635,7 +635,7 @@ words date
   nervous   I had it! I had a calendar! I lost it! / Is it important? Did something happen?
   blunt     Do I look like a calendar? / Who cares?
   careful   I keep a tally. It could be off by one or two. / I know the season. That matters more.
-  talkative It's Wednesday! It's always Wednesday! Feel it! / I call them all Friday! It's better that way!
+  talkative It's Wednesday. It's always Wednesday. Feel it. / I call them all Friday! It's better that way.
   cold      One day's like another. / I've stopped asking.
 
 words count
@@ -645,7 +645,7 @@ words count
   nervous   I can't stop. If I stop, I'll lose it. / You did? Doesn't that scare you?
   blunt     Good. Counting's for prisoners. / It doesn't end any quicker.
   careful   I'd keep some track. Winter comes. / You'll want to know when to plant.
-  talkative I count sheep, stairs, forks, but not days! / Then we could be any age! I'm twenty!
+  talkative I count sheep, stairs, forks, but not days. / Then we could be any age! I'm twenty.
   cold      Sensible. / There's nothing to count toward.
 
 words sunday
@@ -655,7 +655,7 @@ words sunday
   nervous   Okay. Sunday. Shops are shut. Good. / I never liked Sundays. School next day.
   blunt     Whatever helps. / Then leave me in peace.
   careful   Sunday it is. I'll mark it. / A day of rest. If we keep watch.
-  talkative Sunday! Pancakes! Funny papers! Naps! Oh! / Sold! And tomorrow's Saturday! We go backwards!
+  talkative Sunday. Pancakes. Funny papers. Naps. Oh. / Sold! And tomorrow's Saturday. We go backwards.
   cold      If you like. / It changes nothing.
 
 words coffee
@@ -665,7 +665,7 @@ words coffee
   nervous   It'd make me shake. I shake anyway. Yes. / Coffee! I haven't, not since, oh, coffee.
   blunt     Get in line. / Kill for it, then. See if I stop you.
   careful   I've been without so long it'd finish me. / If you find some, mind the smell. It carries.
-  talkative I used to drink nine cups! Imagine me then! / Coffee! With a donut! With two donuts! I need to sit!
+  talkative I used to drink nine cups. Imagine me then. / Coffee! With a donut. With two donuts. I need to sit.
   cold      I preferred tea. / Black. Yes. I understand that.
 
 words badcoffee
@@ -675,7 +675,7 @@ words badcoffee
   nervous   Even cold. Even old. I'd chew the beans. / Instant. With lumps. I'd cry.
   blunt     I'd lick the pot. / There's no bad coffee any more.
   careful   Even bad. I'd make it last all day. / Twice through the same grounds. Three times.
-  talkative Hospital coffee! Bowling alley coffee! Take me back! / Bad coffee and bad pie! That was a whole evening!
+  talkative Hospital coffee. Bowling alley coffee. Take me back. / Bad coffee and bad pie! That was a whole evening.
   cold      One lowers one's standards. / Even that.
 
 words stars
@@ -685,7 +685,7 @@ words stars
   nervous   It makes me feel small. I'm already small. / They're pretty. Can we look from indoors?
   blunt     Yeah, well. Can't eat them. / They were always there.
   careful   I use them. That one's north. / Bright night. We can be seen, too.
-  talkative That one's a bear! That one's a spoon! That's all I know! / I counted to two hundred and got a crick in my neck!
+  talkative That one's a bear. That one's a spoon. That's all I know. / I counted to two hundred and got a crick in my neck!
   cold      They don't care. I find that restful. / So one can.
 
 words something
@@ -705,7 +705,7 @@ words wish
   nervous   If I say it, it won't happen. Right? / I wished it'd be morning.
   blunt     Wishes. How old are you? / I wish you'd move, you're in my way.
   careful   I'd rather have a spare flashlight. / I used mine up some time ago.
-  talkative Done! It's a pony! It's always been a pony! / Can I have three? I need three!
+  talkative Done. It's a pony. It's always been a pony. / Can I have three? I need three!
   cold      I don't. / There's nothing I'd ask of them.
 
 words switch
@@ -715,7 +715,7 @@ words switch
   nervous   And there's that second where it's still dark. / I do it over and over. Just in case.
   blunt     Get over it. / Yeah. Pointless.
   careful   I taped mine down. It helps, oddly. / Better dark. Light draws them.
-  talkative Me too! And I say "hm, power's out"! Every time! / Click click click! It's like a little song of sadness!
+  talkative Me too. And I say "hm, power's out". Every time. / Click click click! It's like a little song of sadness.
   cold      Habit outlives use. / I stopped after the first week.
 
 words candles
@@ -725,7 +725,7 @@ words candles
   nervous   And they can see it from the street! / I'm scared of the fire, and of the dark.
   blunt     Then go to bed. / Sit in the dark like the rest of us.
   careful   Cover the window first. Always. / One, low down, away from the glass.
-  talkative I've got a birthday one, shaped like a four! / I burned a candle shaped like a cat! I said sorry!
+  talkative I've got a birthday one, shaped like a four. / I burned a candle shaped like a cat! I said sorry.
   cold      I do without. / Yes. Use them sparingly.
 
 words fridge
@@ -735,7 +735,7 @@ words fridge
   nervous   The quiet's worse. The hum was company. / Don't open one now. Don't. Trust me.
   blunt     I miss the beer in it. / Don't open yours.
   careful   Keep them shut. What's inside is no good. / They still work as cupboards. Once clean.
-  talkative Hmmmm! Like that? I can do it for you! Hmmmm! / And the little light! Does it stay on? We'll never know!
+  talkative Hmmmm. Like that? I can do it for you. Hmmmm. / And the little light! Does it stay on? We'll never know.
   cold      A small thing to miss. / I can't say I do.
 
 words smell
@@ -745,7 +745,7 @@ words smell
   nervous   No! Do you? Is it stronger here? / I smell it when it isn't there.
   blunt     No. / You stop noticing. Then you eat, and you notice.
   careful   I don't want to. It tells me things. / It's a warning. I'd miss it.
-  talkative Never! I name them! That one's "Wednesday"! / I sniffed an orange peel for a whole day once!
+  talkative Never. I name them. That one's "Wednesday". / I sniffed an orange peel for a whole day once!
   cold      One can get used to anything. / Mostly.
 
 words trick
@@ -755,7 +755,7 @@ words trick
   nervous   I hold my breath. Then I get dizzy. / No. Is there one? Tell me if there is.
   blunt     Yeah. Quit whining. / Smoke.
   careful   Stay upwind. That's half of it. / Toothpaste under the nose.
-  talkative Peppermint up each nostril! Not the whole candy! I learned! / Coffee grounds! In a sock! Round your neck! Very stylish!
+  talkative Peppermint up each nostril. Not the whole candy. I learned. / Coffee grounds! In a sock. Round your neck. Very stylish.
   cold      Indifference. / Time.
 
 words us
@@ -765,7 +765,7 @@ words us
   nervous   Is it me? It's me, isn't it? / I washed! In a sink! With dish soap!
   blunt     It's you. / I don't care how I smell. Neither do they.
   careful   Most of it. Water's for drinking first. / It may even help. They notice us less.
-  talkative Ha! Yes! We're a matched set! Eau de us! / I know! I used to wear perfume! To bed!
+  talkative Ha. Yes. We're a matched set. Eau de us. / I know! I used to wear perfume. To bed.
   cold      That's you, I believe. / Regrettably so.
 
 words rule
@@ -775,7 +775,7 @@ words rule
   nervous   Check the closet. Always check the closet. / Never sit with your back to a window. / Don't ever say "I'll be right back".
   blunt     Me first. / Trust nobody who smiles first. / Hit it twice.
   careful   Leave while you still want to stay. / Never use the last of anything. / Look, listen, then open.
-  talkative Always say hello! If it says hello back, that's a person! / Never waste a good chair! / Don't pet it till you've seen its eyes!
+  talkative Always say hello. If it says hello back, that's a person. / Never waste a good chair! / Don't pet it till you've seen its eyes.
   cold      Need no one. / Leave no trace. / Don't explain yourself.
 
 words broke
@@ -785,7 +785,7 @@ words broke
   nervous   Yes. Once. I don't want to say. / No! I'd never! Well, once. No.
   blunt     Do I look like I broke it? / Yeah. That's how it became a rule.
   careful   Yes. That's how I learned it. / Once, and it was nearly enough.
-  talkative Constantly! I'm terrible! I need a rule about rules! / Oh, sure! That's where all my scars are from!
+  talkative Constantly! I'm terrible. I need a rule about rules. / Oh, sure. That's where all my scars are from.
   cold      No. / I don't make a habit of it.
 
 words shoes
@@ -795,7 +795,7 @@ words shoes
   nervous   There's a hole. I can feel the road. / They squeak! I need shoes that don't squeak!
   blunt     Better than yours, by the look of it. / Why? You want them?
   careful   Good. I look after them before I look after me. / I've got a spare pair put by.
-  talkative I walked my heel right off! I walk like a pirate now! / These aren't even mine! They were on a porch!
+  talkative I walked my heel right off! I walk like a pirate now. / These aren't even mine. They were on a porch.
   cold      Adequately. / They'll outlast the need.
 
 words swap
@@ -805,7 +805,7 @@ words swap
   nervous   Two? What do I do when mine go? / I don't dare take mine off at night.
   blunt     There's plenty lying around. With feet in. / So take another pair. Nobody's using them.
   careful   Take some whenever you see your size. / Dry them slowly, or they crack.
-  talkative I found one shoe a week for a month! All lefts! / Two! You should get a card! Tenth pair free!
+  talkative I found one shoe a week for a month! All lefts. / Two. You should get a card. Tenth pair free.
   cold      There's no shortage. / Then walk less.
 
 words dream
@@ -815,7 +815,7 @@ words dream
   nervous   Every night. I'm running and my legs won't. / Don't ask me that. Yes. Don't ask.
   blunt     No. And I don't want to. / Dead people. What else?
   careful   Yes. I don't put much weight on it. / Sometimes. I wake before the bad part, usually.
-  talkative I dreamed I was a boat! With opinions! / Yes! In color! With a plot! You were in one!
+  talkative I dreamed I was a boat! With opinions. / Yes. In color. With a plot. You were in one.
   cold      Not that I recall. / Rarely. It's better so.
 
 words wakeup
@@ -825,7 +825,7 @@ words wakeup
   nervous   And then you wake up. And it did. / I have that one. I hate that one.
   blunt     Well, it did. / Stop sleeping, then.
   careful   I'd sooner have the bad ones. They end well. / It gets rarer. I'm not sure that's good.
-  talkative Oh. Yeah. I get that one too. I go quiet after. / That one! That's the one that gets you!
+  talkative Oh. Yeah. I get that one too. I go quiet after. / That one! That's the one that gets you.
   cold      Then you wake. / I'd prefer the nightmares.
 
 words read
@@ -835,7 +835,7 @@ words read
   nervous   I can't keep my mind on it. I read one line ten times. / I tried. Every creak and I lose my place.
   blunt     No. / Books burn well.
   careful   Useful ones. Plants. First aid. / Yes. Anything that teaches me something.
-  talkative Romance! The trashy kind! There's a duke! / Everything! Shampoo bottles! Phone books! Good cast, weak plot!
+  talkative Romance. The trashy kind. There's a duke. / Everything! Shampoo bottles. Phone books. Good cast, weak plot.
   cold      Constantly. It's better than people. / When I'm left alone long enough.
 
 words ending
@@ -845,7 +845,7 @@ words ending
   nervous   The last page was missing! It was missing! / I skipped ahead. I couldn't stand not knowing.
   blunt     Everybody shuts up. / Read it yourself.
   careful   I haven't got there. I'm making it last. / It ends well. They used to.
-  talkative So the duke, wait, no, I won't spoil it! He's dead! Oh no! / They kiss! In the rain! Then there's a sequel!
+  talkative So the duke, wait, no, I won't spoil it. He's dead. Oh no. / They kiss! In the rain. Then there's a sequel.
   cold      It ends. / Predictably.
 
 words deal
@@ -855,7 +855,7 @@ words deal
   nervous   You'd bring it back? You'd come back? / Okay. Not a scary one.
   blunt     I don't read. Bring food. / Fine. If it's got pictures.
   careful   That sounds civilized. Yes. / I'd like that. I keep mine clean.
-  talkative Book club! We're a book club! I'm president! / Yes! And then we argue about it! For hours!
+  talkative Book club. We're a book club. I'm president. / Yes! And then we argue about it. For hours.
   cold      Possibly. If it's any good. / I'll consider it.
 
 words thequiet
@@ -865,7 +865,7 @@ words thequiet
   nervous   It's not quiet if you listen. That's worse. / I make noise by accident now. On purpose.
   blunt     I like it. You're breaking it. / Better than screaming.
   careful   Quiet's good. It means I'd hear them. / I listen to it. You learn a lot.
-  talkative It's awful! That's why I fill it up! Like this! / I know! I narrate! "He opens the door"! Like that!
+  talkative It's awful. That's why I fill it up. Like this. / I know! I narrate. "He opens the door". Like that.
   cold      It's the best thing about all this. / I find it a relief.
 
 words talking
@@ -875,7 +875,7 @@ words talking
   nervous   Yes. Please. Anything. What did you do today? / Okay. Not about them. Anything but them.
   blunt     Isn't that what we're doing? / You talk. I'll stand here.
   careful   A little. I'll keep an ear on the road. / I don't mind that. Quietly.
-  talkative Oh, you have no idea what you've just started! / Yes! Yes! Okay! First! My aunt's wedding!
+  talkative Oh, you have no idea what you've just started. / Yes! Yes. Okay. First. My aunt's wedding.
   cold      If we must. / Briefly.
 
 words likeit
@@ -885,5 +885,5 @@ words likeit
   nervous   How? How do you do that? / I wish I could. I keep filling it in.
   blunt     Then hush up and enjoy it. / First sensible thing you've said.
   careful   So have I, to be honest. / It grows on you. Don't let it make you slow.
-  talkative Oh no! We've lost you! Come back! Listen! Words! / Like it! What do you do in it? Think? Ugh!
+  talkative Oh no. We've lost you. Come back. Listen. Words. / Like it! What do you do in it? Think? Ugh.
   cold      Then we agree on something. / Good taste.

@@ -85,6 +85,7 @@ function T.read(data, text, file)
                     thread = { id = family .. "." .. rest, press = {}, again = 1440, steps = {} }
                     if data.threads[thread.id] ~= nil then error(where .. ": thread " .. rest .. " twice", 0) end
                     data.threads[thread.id] = thread
+                    data.ids[#data.ids + 1] = thread.id
                 elseif w == "words" then
                     thread, words = nil, name(rest)
                     if data.count[words] ~= nil then error(where .. ": words " .. rest .. " twice", 0) end
@@ -153,11 +154,12 @@ function T.read(data, text, file)
     end
 end
 
-function T.empty() return { threads = {}, count = {}, text = {}, slots = {}, spoken = {}, order = {} } end
+function T.empty() return { threads = {}, count = {}, text = {}, slots = {}, spoken = {}, order = {}, ids = {} } end
 
 -- (v0.2.112) A round of writing is drafted in a folder of its own, which nothing in the game
 -- reads, until it has been read and marked:
 --   lua5.1 tools/talk.lua draft           checks it, and writes nothing
+--   lua5.1 tools/talk.lua draft round3    another round; "draft round3 home" one file of it
 -- It is written for the eight voices of dialogue stage D3 (Joe's choice 3), and may ask for facts
 -- and slots that are still to be made in HN_Thread.lua: those are listed.
 T.DRAFT = "writing/round1"
@@ -167,7 +169,39 @@ T.TO_MAKE = {
     facts = { "they.ill", "they.bitten", "they.loaded", "they.gun", "just.fled", "you.in.home", "night", "morning",
         "evening", "power.out", "met.often", "met.others", "seen.other", "know.water", "know.food", "know.bed", "know.bare" },
     slots = { "waterway", "foodway", "bedway", "otherway" },
+    effects = {},
 }
+-- (2026-12-24) Round 3: the people you travel and live with, their past, what weighs on them, and
+-- the others they know. writing/round3/HOW.md says what each of these means.
+T.ROUND3 = {
+    files = { "together", "home", "before", "feelings", "people" },
+    facts = { "together.long", "together.new", "leads.you", "you.fled", "just.fought", "you.hurt.them", "they.saved.you", "you.saved.them",
+        "away.long", "home.new", "home.long", "home.many", "home.yours", "home.foodlow", "home.foodfull", "home.waterlow", "home.unsafe",
+        "they.brought", "they.open", "they.close", "they.honest", "was.builder", "was.care", "was.law", "was.army", "was.fire", "was.land",
+        "was.kitchen", "was.thief", "was.nothing", "was.other", "lost.partner", "lost.parent", "lost.sibling", "lost.friend", "lost.nobody",
+        "got.woods", "got.hid", "got.people", "got.alone", "got.fought", "secret.left", "secret.killed", "secret.stole", "secret.lied",
+        "shaken", "shaken.badly", "killed.today", "killed.person", "saw.death", "grief.fresh", "grief.old", "feels.low", "feels.good",
+        "feels.bored", "they.brave", "they.nervy", "they.loner", "they.fond", "they.fear.you", "has.friend", "has.rival", "has.feared", "has.gone", "other.near", "other.liked",
+        "other.disliked", "other.kin", "other.killed", "other.stole", "other.helped", "you.know.other" },
+    slots = { "job", "hometown", "lost", "days", "friend", "rival", "feared", "gone", "housemate" },
+    effects = { "about", "vouch", "smear" },
+}
+-- The files of a round, and what may be asked for in it. one: only this file of it.
+function T.round(name, one)
+    if name == nil or name == "round1" then return T.load(T.DRAFT, T.DRAFT_FILES) end
+    local R = assert(T[string.upper(name)], "no such round: " .. name)
+    for _, kind in ipairs({ "facts", "slots", "effects" }) do for _, n in ipairs(R[kind]) do table.insert(T.TO_MAKE[kind], n) end end
+    -- (hellos, thanks and refusals are round 1's: one set for all)
+    local list = { T.DRAFT .. "/said" }
+    for _, f in ipairs(R.files) do if one == nil or one == f then list[#list + 1] = "writing/" .. name .. "/" .. f end end
+    local data = T.empty()
+    for _, f in ipairs(list) do
+        local h = assert(io.open(f .. ".txt", "r"))
+        T.read(data, h:read("*a"), f .. ".txt")
+        h:close()
+    end
+    return data
+end
 
 -- All the writing, read. dir: the writing folder.
 function T.load(dir, files)
@@ -217,11 +251,11 @@ function T.main()
     package.path = T.ROOT .. "/shared/?.lua;" .. package.path
     local Check = require "HumanNature/HN_TalkCheck"
     if arg[1] == "page" then
-        io.stdout:write(T.page(T.load(T.DRAFT, T.DRAFT_FILES)))
+        io.stdout:write(T.page(T.round(arg[2])))
         return
     end
     local draft = arg[1] == "draft"
-    local data = draft and T.load(T.DRAFT, T.DRAFT_FILES) or T.load("writing")
+    local data = draft and T.round(arg[2], arg[3]) or T.load("writing")
     -- what the engine knows, read out of its file: every Talk facts / slots / effects name
     local h = assert(io.open(T.ROOT .. "/shared/HumanNature/HN_Thread.lua", "r"))
     local src = h:read("*a")
@@ -286,9 +320,7 @@ function T.page(data)
         return (string.gsub(data.text[k], "%%(%d)", function(n) return "{" .. data.slots[k][n + 0] .. "}" end))
     end
     local threads, order = {}, {}
-    for _, k in ipairs(data.order) do
-        for id, t in pairs(data.threads) do if t.ask == k then order[#order + 1] = id end end
-    end
+    for _, id in ipairs(data.ids) do order[#order + 1] = id end
     for i, id in ipairs(order) do
         local t = data.threads[id]
         local steps = {}
@@ -298,7 +330,7 @@ function T.page(data)
             for j, p in ipairs(s.picks or {}) do picks[j] = { to = p.to, say = said(p.key), c = p.cond, lie = p.lie } end
             steps[name] = { they = they, picks = picks, leave = s.leave }
         end
-        threads[i] = js({ id = id, ask = said(t.ask), when = t.when, press = t.press, start = t.start, steps = steps })
+        threads[i] = js({ id = id, ask = t.ask ~= nil and said(t.ask) or nil, when = t.when, raise = t.raise, press = t.press, start = t.start, steps = steps })
     end
     local words, names = {}, {}
     for n in pairs(data.count) do names[#names + 1] = n end
@@ -316,9 +348,10 @@ end
 
 -- What a draft may ask for: what there is, and what is to be made for it.
 function T.planned(known, data)
-    local want = { fact = {}, slot = {} }
+    local want = { fact = {}, slot = {}, effect = {} }
     for _, n in ipairs(T.TO_MAKE.facts) do want.fact[n] = true end
     for _, n in ipairs(T.TO_MAKE.slots) do want.slot[n] = true end
+    for _, n in ipairs(T.TO_MAKE.effects) do want.effect[n] = true end
     local used = {}
     local function also(kind)
         return function(n)
@@ -327,7 +360,7 @@ function T.planned(known, data)
             return want[kind][n] == true
         end
     end
-    return { fact = also("fact"), slot = also("slot"), effect = known.effect, voices = T.DRAFT_VOICES,
+    return { fact = also("fact"), slot = also("slot"), effect = also("effect"), voices = T.DRAFT_VOICES,
         asked = function() local l = {} for n in pairs(used) do l[#l + 1] = n end table.sort(l) return l end }
 end
 

@@ -10,7 +10,7 @@ words open
   nervous   Oh! God. You scared me. / Hi. Sorry. Hi. What is it? / You're alone, right? Just you?
   blunt     What do you want? / Say it and move on. / That's close enough. Talk.
   careful   Hello. Stay about there, please. / All right. What do you need? / Let's take this slowly. Yes?
-  talkative Well, look at that, a person! An actual person! / Hey! You wouldn't believe the week I've had. / Hello, hello. I was just talking to myself, so good timing.
+  talkative Well, look at that, a person! An actual person. / Hey. You wouldn't believe the week I've had. / Hello, hello. I was just talking to myself, so good timing.
   cold      Yes. / State your business. / I'm listening. Barely.
 
 words again
@@ -20,7 +20,7 @@ words again
   nervous   Oh, it's you. It is you, right? / You came back. Is something wrong? / Hi. Again. Okay. Good.
   blunt     Back already? / You. What now? / Didn't expect to see you breathing.
   careful   I remember you. Hello. / You again. Nothing followed you? / Hello. Same as before, a little distance.
-  talkative Hey, you! I had something to tell you and now it's gone. / Look who it is! I was hoping you'd turn up. / You again! Good. The last one I met just growled.
+  talkative Hey, you! I had something to tell you and now it's gone. / Look who it is. I was hoping you'd turn up. / You again! Good. The last one I met just growled.
   cold      You've returned. / I recall you. / Again.
 
 words bye
@@ -30,7 +30,7 @@ words bye
   nervous   Okay. Bye. Be careful. Please? / You're going? Okay. That's fine. / Lock doors. Behind you. Always.
   blunt     Go on, then. / We're done. Good. / Don't lead them back here.
   careful   Goodbye. Check your corners. / Go quietly, if you can. / Safe roads. Mind the doorways.
-  talkative Already? Well, all right. Next time I'll tell you the rest. / Bye now! Mind the road, and the dogs, and, well, everything. / Off you go. I'll be here talking to the wall.
+  talkative Already? Well, all right. Next time I'll tell you the rest. / Bye now. Mind the road, and the dogs, and, well, everything. / Off you go. I'll be here talking to the wall.
   cold      Goodbye. / That will do. / Leave, then.
 
 words notnow
@@ -60,7 +60,7 @@ words danger
   nervous   Oh no. Oh no, no, no. / They're here! They're here!
   blunt     Shut up and move! / Talk's over. Dead.
   careful   Quiet. Something's coming. / We've been heard. Go.
-  talkative And that's my cue, more later, run! / I knew it, I knew we were being too loud!
+  talkative And that's my cue, more later, run. / I knew it, I knew we were being too loud!
   cold      They're here. / We're finished talking.
 
 words left
@@ -70,7 +70,7 @@ words left
   nervous   Wait, where are you going? / Did you hear something? You heard something.
   blunt     Yeah, walk off. Nice. / Rude.
   careful   I suppose we're done. / Leaving. Right. Noted.
-  talkative Hey, I wasn't done! That was the good part! / Fine, I'll tell it to the mailbox.
+  talkative Hey, I wasn't done. That was the good part. / Fine, I'll tell it to the mailbox.
   cold      As you like. / No loss.
 
 words greet
@@ -80,7 +80,7 @@ words greet
   nervous   Hello? Say something. So I know. / Hi! You can talk, right? / Oh thank God. You blinked.
   blunt     Hey. I see you. / You. Alive? Good. / Hey. Hands where I can see them.
   careful   Hello. I'm not looking for trouble. / I see you there. Hello. / Hello. Keep it calm and we're fine.
-  talkative Hey there! Hey! Over here! Not too loud, though! / Hello! You're the first today who didn't moan at me. / Hi! Don't run off, I'm friendly!
+  talkative Hey there! Hey. Over here. Not too loud, though. / Hello. You're the first today who didn't moan at me. / Hi! Don't run off, I'm friendly.
   cold      I see you. / Hello. / Yes, hello.
 
 words morning
@@ -90,7 +90,7 @@ words morning
   nervous   Morning. It got light. Finally. / Morning. Did you hear them last night?
   blunt     Morning. You're up. So what? / Morning. Don't get cozy.
   careful   Good morning. It looks clear so far. / Morning. Best hours for moving, these.
-  talkative Morning! I had the strangest dream, there was a boat. / Good morning! I'd kill for eggs. Not you. Eggs.
+  talkative Morning. I had the strangest dream, there was a boat. / Good morning! I'd kill for eggs. Not you. Eggs.
   cold      Morning. Keep walking. / It's morning. So?
 
 words evening
@@ -100,7 +100,7 @@ words evening
   nervous   It's getting dark. You shouldn't be out. / Evening. Is your flashlight working? Mine flickers.
   blunt     Evening. Get off the street. / Dark soon. Don't bring it here.
   careful   Evening. An hour of light, maybe less. / Good evening. I'd find a door that locks.
-  talkative Evening! I used to love this time, porch, radio, bugs and all. / Good evening! Sun's going, so I'll be quick. Quick for me.
+  talkative Evening. I used to love this time, porch, radio, bugs and all. / Good evening! Sun's going, so I'll be quick. Quick for me.
   cold      Evening. / It will be dark soon. Go home.
 
 words keepoff
@@ -110,7 +110,7 @@ words keepoff
   nervous   Stop! Please stop there! / Don't come closer. Please. I mean it.
   blunt     One more step and we've got a problem. / Back off. Now.
   careful   That's near enough, thank you. / Let's keep this distance.
-  talkative Whoa, whoa, whoa, that's plenty close, stop there! / Hold it right there and we can talk all day.
+  talkative Whoa, whoa, whoa, that's plenty close, stop there. / Hold it right there and we can talk all day.
   cold      Stand where you are. / No nearer.
 
 words putaway
@@ -130,7 +130,7 @@ words walkon
   nervous   Don't look at me. Just keep going. / Please walk past. Please.
   blunt     Keep moving. / Wrong street. Walk.
   careful   I'd like you to go around. / Pass by, and we'll both be fine.
-  talkative Nope, not today, whatever it is, keep on going! / Go on, go on, there's a whole road there.
+  talkative Nope, not today, whatever it is, keep on going. / Go on, go on, there's a whole road there.
   cold      Walk on. / You're not wanted here.
 
 words easier
@@ -150,7 +150,7 @@ words thanks
   nervous   It had me. It nearly had me. Thank you. / Oh God. Thank you. Is it dead? Dead dead?
   blunt     I owe you one. I hate that. / Thanks. Damn. That was close.
   careful   You didn't have to do that. Thank you. / I'll remember this. I mean that.
-  talkative Did you see that? You saw that! You did that! Thank you! / I'm going to tell everybody. There's nobody, but still.
+  talkative Did you see that? You saw that! You did that. Thank you. / I'm going to tell everybody. There's nobody, but still.
   cold      I'm in your debt. / That was unexpected. Thank you.
 
 # Said back to you, in more threads than one.
@@ -162,7 +162,7 @@ words thanked
   nervous   Oh. Thanks. Sorry. Thank you. / You mean that? Okay. Thanks. / That's nice. People don't say that.
   blunt     Yeah. Thanks. / Fine. Thank you. Happy? / Don't get soft on me.
   careful   That's good of you. / Thank you. I'll take it as meant. / I appreciate the thought.
-  talkative Aw, now that's nice, isn't that nice? Thank you! / You know who used to talk like that? My aunt. / Thanks! See, this is why I talk to people.
+  talkative Aw, now that's nice, isn't that nice? Thank you. / You know who used to talk like that? My aunt. / Thanks! See, this is why I talk to people.
   cold      Noted. / That's kind, I suppose. / Thank you. Moving on.
 
 words stung
@@ -172,7 +172,7 @@ words stung
   nervous   Oh. Okay. Sorry I said anything. / Why would you say that? / I just, I was only talking.
   blunt     Go to hell. / Say that again. Slowly. / Nobody asked you.
   careful   I'll remember you said that. / That tells me something about you. / I see. Good to know.
-  talkative Well! I had a whole nice answer and now you don't get it. / Huh. My mother would've had words for you. / Okay, rude, and I've met some rude ones.
+  talkative Well. I had a whole nice answer and now you don't get it. / Huh. My mother would've had words for you. / Okay, rude, and I've met some rude ones.
   cold      How disappointing. / I expected no better. / Your opinion. Keep it.
 
 words luck
@@ -182,7 +182,7 @@ words luck
   nervous   Don't say that, you'll jinx it. / Thanks. I'll need it. I know I will.
   blunt     Luck's for idiots. Thanks, though. / Yeah. We'll see.
   careful   I plan so I won't need it. Thank you. / Same to you. Go carefully.
-  talkative Thanks! I had a lucky coin once. Lost it. Think about that. / You too! Between us we might have enough for one.
+  talkative Thanks! I had a lucky coin once. Lost it. Think about that. / You too. Between us we might have enough for one.
   cold      I don't rely on it. / Hm. And you.
 
 words askless

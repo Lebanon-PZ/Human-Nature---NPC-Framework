@@ -243,7 +243,7 @@ words ok
   nervous   Yes? I think so. Do I not look it? / I'm okay. I keep waiting for that to stop.
   blunt     Still standing, aren't I? / I'm fine. Next.
   careful   I'm all right. Today. / Nothing hurts, nothing's empty. I'll take it.
-  talkative I'm great! I'm not great. I'm okay! How are you? / Can't complain! I could, but who's got the time?
+  talkative I'm great! I'm not great. I'm okay. How are you? / Can't complain. I could, but who's got the time?
   cold      I manage. / Perfectly well.
 
 words hurt
@@ -253,7 +253,7 @@ words hurt
   nervous   It hurts. Is it meant to be that color? / I'm bleeding a bit. Is it a lot? Don't tell me.
   blunt     I'm bleeding. How do you think? / Hurts like hell. Next question.
   careful   I'm hurt. I'm keeping it clean. / Not good. I've had worse, not often.
-  talkative I got banged up, and I'd tell you how, but it's embarrassing. / Ow, is how I am! Ow, with a side of ow!
+  talkative I got banged up, and I'd tell you how, but it's embarrassing. / Ow, is how I am! Ow, with a side of ow.
   cold      Injured. I'll deal with it. / I'm in pain. Let's be brief.
 
 words thirsty
@@ -263,7 +263,7 @@ words thirsty
   nervous   I'm so thirsty. My heart's going funny. / I need water. How long can you go? Three days?
   blunt     I need water, not a chat. / Mouth like sand. So hurry up.
   careful   I need water before anything else. / Thirsty. I've been rationing, and it's gone.
-  talkative So thirsty I can hardly talk, and you know me! / I keep hearing taps! There's no taps!
+  talkative So thirsty I can hardly talk, and you know me. / I keep hearing taps! There's no taps.
   cold      I need water. / Thirsty. It makes me short with people.
 
 words hungry
@@ -273,7 +273,7 @@ words hungry
   nervous   I'm hungry. I can't think right. / My stomach's so loud. Can they hear it?
   blunt     Starving. You going to do something about it? / Hungry. So don't test me.
   careful   Hungry. I've stretched it as far as it goes. / I haven't eaten properly in a while.
-  talkative Hungry! I described a sandwich out loud today. To nobody. / I'd fight a bear for a hot dog, and I'd lose, but still.
+  talkative Hungry. I described a sandwich out loud today. To nobody. / I'd fight a bear for a hot dog, and I'd lose, but still.
   cold      Hungry. It passes. Then it comes back. / Underfed. As you see.
 
 words tired
@@ -283,7 +283,7 @@ words tired
   nervous   I can't sleep. Every noise. Every noise. / I'm so tired I'm seeing things. That's a tree?
   blunt     I'd sleep on broken glass. / Tired. Make it quick.
   careful   Too tired. That's when you make mistakes. / I need sleep, and a door that locks first.
-  talkative So tired I forgot a word today. A whole word. Door! / I yawned and nearly fell in a bush, true story!
+  talkative So tired I forgot a word today. A whole word. Door! / I yawned and nearly fell in a bush, true story.
   cold      I need sleep. Not conversation. / Exhausted. Obviously.
 
 words howdo
@@ -293,7 +293,7 @@ words howdo
   nervous   I don't know. I just don't stop. / I make lists. I've got a list of my lists.
   blunt     I don't think about it. Try that. / I'm too mean to die.
   careful   I check twice, and I leave early. / I never stay where I can't get out.
-  talkative I talk! You talk or you crack! So I talk! / Songs! In my head! Mostly the same one, God help me!
+  talkative I talk! You talk or you crack. So I talk. / Songs. In my head. Mostly the same one, God help me.
   cold      Discipline. / I don't let things matter much.
 
 words search
@@ -303,7 +303,7 @@ words search
   nervous   I'm going now. I was going. I should go. / Next door. I just have to open the door.
   blunt     Where I was going till you stopped me. / I'm on it. Were you listening?
   careful   I'm doing it now, house by house. / There's a place I haven't tried. I'm heading there.
-  talkative That's what I'm doing! Right after I finish talking! / I'm off to look right now, wish me crackers!
+  talkative That's what I'm doing! Right after I finish talking. / I'm off to look right now, wish me crackers.
   cold      I was on my way. / I'm seeing to it.
 
 words looked
@@ -313,7 +313,7 @@ words looked
   nervous   The close ones. I don't like going far. / I looked. I might've missed some. I ran out.
   blunt     Everywhere. What do you think I do all day? / Do I look stupid? The kitchens.
   careful   The houses near here. Most are bare. / Anywhere with two ways out.
-  talkative Oh, everywhere, I found eleven forks! Eleven! / Three houses, a shed, and a very disappointing boat!
+  talkative Oh, everywhere, I found eleven forks! Eleven. / Three houses, a shed, and a very disappointing boat.
   cold      The obvious places. / Where I could. It wasn't enough.
 
 words bed
@@ -323,7 +323,7 @@ words bed
   nervous   At home. If it's still locked. It's locked. / I will. I'll check the doors and then I will.
   blunt     Later. When nobody's asking me things. / I've got a bed. I don't need a nurse.
   careful   Once I'm home and I've checked the rooms. / I plan to. Behind my own door.
-  talkative Oh, my bed! You should see my bed! It's a bad bed! I love it! / Soon as I'm home I'm going down like a tree.
+  talkative Oh, my bed! You should see my bed. It's a bad bed. I love it. / Soon as I'm home I'm going down like a tree.
   cold      At home. In my own time. / I intend to.
 
 words nobed
@@ -333,7 +333,7 @@ words nobed
   nervous   Where, though? Nowhere locks! / I can't lie down out here. I can't.
   blunt     You see a bed? / Great idea. In what house?
   careful   Not until I find a place I can shut. / I need walls first.
-  talkative In what, in what, point me at a mattress! / I tried a bathtub last night. Do not recommend!
+  talkative In what, in what, point me at a mattress. / I tried a bathtub last night. Do not recommend!
   cold      There's nowhere fit. / When I find somewhere.
 
 words quiet
@@ -343,7 +343,7 @@ words quiet
   nervous   No. Why, did you? Did you see one? / Not right now. That's worse, sometimes.
   blunt     No. Keep yapping and we'll fix that. / Not here.
   careful   Not just now. It won't last. / Nothing I've seen. Nothing I've heard, either.
-  talkative Not a one! You're the scariest thing I've seen all day! / No, and I've been loud, so that's saying something!
+  talkative Not a one. You're the scariest thing I've seen all day. / No, and I've been loud, so that's saying something!
   cold      None. / Not at present.
 
 words some
@@ -366,7 +366,7 @@ words bedward
   nervous   To try to sleep. Try. / Lying down. I'll leave one shoe on.
   blunt     Bed. Goodnight. / To sleep. So shut up soon.
   careful   To get some sleep while it's quiet. / To rest. I've picked a room with one door.
-  talkative Bed! Lovely, lovely bed! I'm nearly there! / To sleep, if my brain ever stops telling stories.
+  talkative Bed. Lovely, lovely bed. I'm nearly there. / To sleep, if my brain ever stops telling stories.
   cold      To sleep. / I'm going to rest. Alone.
 
 words nothing
@@ -376,7 +376,7 @@ words nothing
   nervous   Nothing! I'm not doing anything. / Listening. Mostly just listening.
   blunt     Talking to you, apparently. / Nothing. What's it look like?
   careful   Watching the street. It pays. / Working out what to do next.
-  talkative Nothing at all! Isn't it wonderful? It's awful! / Oh, just waiting for somebody to talk to! And here you are!
+  talkative Nothing at all! Isn't it wonderful? It's awful. / Oh, just waiting for somebody to talk to. And here you are.
   cold      Nothing that involves you. / Waiting.
 
 words sick
@@ -386,7 +386,7 @@ words sick
   nervous   It's not a bite! It's not. I'm just sick. / I feel awful. It's just a bug. It's a bug, right?
   blunt     I'm sick, not dying. / I feel like hell. Stand back.
   careful   I'm ill. It's not the bite kind. I checked. / Something I had was bad. I'm resting it out.
-  talkative I've been sick in three bushes! I've got a favorite! / Ugh, don't make me talk. There's a first.
+  talkative I've been sick in three bushes! I've got a favorite. / Ugh, don't make me talk. There's a first.
   cold      I'm unwell. Keep your distance. / I'm aware of how I look.
 
 words ate
@@ -396,7 +396,7 @@ words ate
   nervous   I knew it. I knew it smelled wrong. / Maybe. Or the water. Or both. Oh God.
   blunt     Obviously. / Yeah. And I'd eat it again, that's how it was.
   careful   I think so. I was too hungry to be careful. / Likely. I'll boil the water next time.
-  talkative It was fish! Never, ever trust a fish with no label! / Ate it, drank it, looked at it wrong, who knows!
+  talkative It was fish. Never, ever trust a fish with no label. / Ate it, drank it, looked at it wrong, who knows!
   cold      Presumably. / A poor decision. It's made.
 
 words ran
@@ -406,7 +406,7 @@ words ran
   nervous   They were right there! Right there! / I ran. I didn't look. I heard them, though.
   blunt     Dead. What else is there? / I ran. You would have, too.
   careful   I got careless. It nearly cost me. / They were closer than I thought. I left.
-  talkative I turned a corner and boom, dead people, dead everywhere! / I ran so fast I passed my own shoes!
+  talkative I turned a corner and boom, dead people, dead everywhere. / I ran so fast I passed my own shoes!
   cold      I was outnumbered. I left. / Nothing I care to repeat.
 
 words breathe
@@ -416,7 +416,7 @@ words breathe
   nervous   Did I? Are they gone? You're sure? / Okay. Okay. Breathing. I'm breathing.
   blunt     This time. / Damn right it is.
   careful   This time. I'll choose my way better. / True. I'd rather not need it again.
-  talkative I did! I got out! I was amazing! I screamed! / That's right, I'm here and they're there, ha!
+  talkative I did. I got out. I was amazing. I screamed. / That's right, I'm here and they're there, ha!
   cold      Yes. / I'm aware.
 
 words toomany
@@ -426,7 +426,7 @@ words toomany
   nervous   I don't know! A lot! All of them! / They sounded like a hundred. Maybe ten.
   blunt     Too many. That's how many. / More than one of me.
   careful   More than I'd take on. That's all I need to know. / I saw a few. I assume double.
-  talkative A thousand! Okay, twelve! It felt like a thousand! / I counted feet and divided, but some had one!
+  talkative A thousand. Okay, twelve. It felt like a thousand. / I counted feet and divided, but some had one!
   cold      Enough to make it pointless. / I didn't take attendance.
 
 words fought
@@ -436,7 +436,7 @@ words fought
   nervous   You would? Really? All of them? / I couldn't. I just couldn't move that way.
   blunt     Then you'd be dead. Congratulations. / Big talk. Go on, they're still there.
   careful   And that's how people end up on the floor. / I'd rather be here to be told so.
-  talkative Oh, well, next time I'll save you some! / Sure you would! Everyone's brave on this side of it!
+  talkative Oh, well, next time I'll save you some. / Sure you would! Everyone's brave on this side of it.
   cold      Then you'd have died. / How brave of you.
 
 words darkhome
@@ -446,7 +446,7 @@ words darkhome
   nervous   I'm going, I'm going home. It got dark so fast. / I know! I lost track of time!
   blunt     Neither should you. I've got a door to go to. / I'm heading in. Worry about yourself.
   careful   I misjudged it. I'm going straight home. / I know the way in the dark. I still don't like it.
-  talkative I know, I know, I'm going, I just got talking! / Home's right over there, I could throw a shoe at it!
+  talkative I know, I know, I'm going, I just got talking. / Home's right over there, I could throw a shoe at it!
   cold      I'm on my way home. / I don't need reminding.
 
 words dark
@@ -456,7 +456,7 @@ words dark
   nervous   I know! I know. Where do I go? / I can't find anywhere. Everything's dark.
   blunt     Then show me a bed. / You think I'm out here for fun?
   careful   I know it. I'm looking for a place with a lock. / I'd rather move slowly than sit out here.
-  talkative Tell me about it! I walked into a mailbox! Twice! / I know! It's like a closet out here, a closet that bites!
+  talkative Tell me about it. I walked into a mailbox. Twice. / I know! It's like a closet out here, a closet that bites.
   cold      Nor should you. / I'm aware of the hour.
 
 words neither
@@ -466,7 +466,7 @@ words neither
   nervous   Let's not stand here. Let's not. / Is your flashlight on? Turn it off. No, on.
   blunt     Then why are we still talking? / So move.
   careful   Keep the light low. They notice it. / Then let's finish this quickly.
-  talkative Right? Right! Let's go in! In where? / So what are we doing? We're chatting! In the dark!
+  talkative Right? Right. Let's go in. In where? / So what are we doing? We're chatting! In the dark.
   cold      Then go in. / Evidently we agree.
 
 words see
@@ -476,7 +476,7 @@ words see
   nervous   No. That's the problem. What's that? / I keep seeing things move. Do you?
   blunt     No. So listen instead. / Enough to see you standing in the open.
   careful   Not enough. I go by sound. / Shapes. I treat them all as dead.
-  talkative Nothing! I talked to a bush for a while, thought it was you! / I see dark, darker, and, oh, that's a car.
+  talkative Nothing. I talked to a bush for a while, thought it was you. / I see dark, darker, and, oh, that's a car.
   cold      Little. / Enough.
 
 words badnight
@@ -486,7 +486,7 @@ words badnight
   nervous   No. There was scratching. Hours of scratching. / I didn't sleep. I sat with my back to the door.
   blunt     Do I look like I slept? / No. So talk quietly.
   careful   I kept watch. Somebody has to, and it's me. / Not enough of it. I'll be slow today.
-  talkative Oh, terrible, I counted sheep and one of them moaned! / Not a wink! I named all the noises!
+  talkative Oh, terrible, I counted sheep and one of them moaned! / Not a wink. I named all the noises.
   cold      No. / I slept badly. It's not your concern.
 
 words goodnight
@@ -496,7 +496,7 @@ words goodnight
   nervous   It was quiet. Too quiet? No. It was good. / I slept! I didn't mean to! I slept!
   blunt     Fine. / Slept like a rock.
   careful   Quiet, yes. I still checked twice. / Nothing came. I'll take it.
-  talkative So quiet I could hear my own hair! / Slept like a baby, a nice big armed baby!
+  talkative So quiet I could hear my own hair! / Slept like a baby, a nice big armed baby.
   cold      Undisturbed. / Quiet. As I like it.
 
 words samenight
@@ -506,7 +506,7 @@ words samenight
   nervous   You heard it too? The scratching? / That's when it gets you. When you're tired.
   blunt     Then don't do anything stupid today. / Join the club.
   careful   Then go easy. Tired people miss things. / Sleep when it's light. It's safer.
-  talkative Then we match! We've got the same bags under our eyes! / You should count things! No, don't, it makes it worse!
+  talkative Then we match! We've got the same bags under our eyes. / You should count things. No, don't, it makes it worse.
   cold      That's unfortunate. / Then rest. Elsewhere.
 
 words longday
@@ -516,7 +516,7 @@ words longday
   nervous   It's not over. The night's the long part. / I jumped at everything. I'm worn out from jumping.
   blunt     They're all long. / Yeah. And you're making it longer.
   careful   Long, but nothing went wrong. That's a good day. / I got done what I had to. Most of it.
-  talkative So long! It started yesterday, I swear! / You have no idea! Well, you do! You were in it too!
+  talkative So long! It started yesterday, I swear. / You have no idea. Well, you do. You were in it too.
   cold      It was sufficient. / Yes. I'd like it to end.
 
 words over
@@ -526,7 +526,7 @@ words over
   nervous   Then it's dark, though. / Nearly. Nearly's when things happen.
   blunt     About time. / Yeah. Bed.
   careful   I'll say so when the door's locked. / Let's not count it yet.
-  talkative And then we get a whole new one! Free! / Don't rush me, I've still got talking to do!
+  talkative And then we get a whole new one! Free. / Don't rush me, I've still got talking to do.
   cold      Good. / At last.
 
 words tomorrow
@@ -536,7 +536,7 @@ words tomorrow
   nervous   If there is one. There is. There is. / I try not to think past breakfast.
   blunt     What else is there? / Until something gets me.
   careful   A little better, if I plan it right. / That's the aim. Same, and no worse.
-  talkative Same but different! I might turn left! / Every day, till I run out of days or socks!
+  talkative Same but different! I might turn left. / Every day, till I run out of days or socks.
   cold      I expect so. / Presumably.
 
 words notsafe
@@ -546,7 +546,7 @@ words notsafe
   nervous   No! They're right outside! Get off the window! / Nowhere's safe! But this especially!
   blunt     Hell no. / With them out there? Use your head.
   careful   Not now. They're too close. Stay quiet. / No. Know your way out before you sit.
-  talkative Ha! No! I'm whispering in a shout, that's how no! / It was so nice, and then the neighbors showed up!
+  talkative Ha! No. I'm whispering in a shout, that's how no. / It was so nice, and then the neighbors showed up.
   cold      No. / Not presently.
 
 words safeish
@@ -556,7 +556,7 @@ words safeish
   nervous   I checked it. Most of it. Not the attic. / I think so. Did you hear that? No?
   blunt     Safe as you'll get. / For now. Don't get comfy.
   careful   I've looked around. Know your two ways out. / For tonight, maybe. Not for a week.
-  talkative Oh, it's lovely, bit of blood, but good light! / Safe as houses! It is a house! So, average!
+  talkative Oh, it's lovely, bit of blood, but good light! / Safe as houses. It is a house. So, average.
   cold      Adequate. / For the moment.
 
 words sleephere
@@ -566,7 +566,7 @@ words sleephere
   nervous   I couldn't. You go ahead. I'll sit up. / Upstairs, maybe. With the door blocked.
   blunt     Try it and see. / If you've got no better.
   careful   Upstairs, back room, door shut. Then yes. / One night. Then I'd move on.
-  talkative I'd sleep here! I'd sleep anywhere! I slept in a canoe! / Sure, if you snore quietly! Do you snore?
+  talkative I'd sleep here! I'd sleep anywhere. I slept in a canoe. / Sure, if you snore quietly. Do you snore?
   cold      I would. You may do as you like. / If you must.
 
 words longago
@@ -576,7 +576,7 @@ words longago
   nervous   Yesterday? The day before? I don't remember. / I don't know. Is that bad? That's bad.
   blunt     Long enough that you smell good. Kidding. / Not lately. Got anything? Then don't ask.
   careful   Too long. I've been putting it off, and I can't. / Longer than I should have left it.
-  talkative Forever! I chewed a pencil this morning! For the flavor! / Oh, don't, now I'm thinking of pie!
+  talkative Forever! I chewed a pencil this morning. For the flavor. / Oh, don't, now I'm thinking of pie.
   cold      Some time ago. / It's of no use to say.
 
 words ate2
@@ -586,7 +586,7 @@ words ate2
   nervous   Today. I ate it all. Should I have saved some? / Not long. I eat fast now. In case.
   blunt     Recently. And no, there's none left. / I've eaten. Why?
   careful   I ate today. A little, and I kept some. / Recently enough. I space it out.
-  talkative Just now, nearly! I did the whole thing, napkin and all! / Today! At a table! Like a duchess!
+  talkative Just now, nearly! I did the whole thing, napkin and all. / Today. At a table. Like a duchess.
   cold      Recently. / I'm fed. Thank you.
 
 words meal
@@ -596,7 +596,7 @@ words meal
   nervous   I don't know! It was in a can! It was fine! / Something soft. I didn't look too hard.
   blunt     Food. / Dog food, once. Say something. I dare you.
   careful   A can with a date on it. I read the dates. / Nothing that could go bad. I'm strict.
-  talkative A pickle! One! I made it last an hour! / Cold soup, and I slurped it, because who's going to tell me?
+  talkative A pickle! One. I made it last an hour. / Cold soup, and I slurped it, because who's going to tell me?
   cold      Something edible. / Does it matter?
 
 words lucky
@@ -606,7 +606,7 @@ words lucky
   nervous   I know. I feel bad about it. / It won't last. It never lasts.
   blunt     Luck had nothing to do with it. / Go find your own.
   careful   I planned for it. But yes. / A bit of both.
-  talkative I know, right? I even burped! / Lucky's my middle name! It's not, it's something awful!
+  talkative I know, right? I even burped. / Lucky's my middle name! It's not, it's something awful.
   cold      Hardly luck. / Quite.
 
 words heavy
@@ -616,7 +616,7 @@ words heavy
   nervous   What if I need it? I'll need it. / It is. But if I drop it, I'll need it. You'll see.
   blunt     Then don't stare, or carry some. / I'm stronger than I look. Hands off.
   careful   Too much. I'll have to choose soon. / I know. It'd slow me down if I had to run.
-  talkative I know, I pick things up! I found a trophy! For bowling! / My whole life's in here! And a lamp!
+  talkative I know, I pick things up. I found a trophy. For bowling. / My whole life's in here! And a lamp.
   cold      I manage. / It's mine to carry.
 
 words leaveit
@@ -626,7 +626,7 @@ words leaveit
   nervous   But which bit? What if it's the wrong bit? / I can't. I tried. I went back for it.
   blunt     So you can pick it up? Nice try. / I'll leave you first.
   careful   I should. I'll sort it tonight. / I will, once I've somewhere to put it.
-  talkative Not the trophy! Never the trophy! / I left a chair behind once and I still think about it!
+  talkative Not the trophy. Never the trophy. / I left a chair behind once and I still think about it!
   cold      I'll decide that. / No.
 
 words goodstuff
@@ -636,7 +636,7 @@ words goodstuff
   nervous   A bit. Don't tell anybody. You won't? / Things. Just things. A good can opener!
   blunt     Yeah. I'd tell you, so I'm telling you. / Enough to get by.
   careful   Food, a few tools. I'm telling you, no one else. / What I need for a few days.
-  talkative So much! Tape! Socks! A second, smaller bag! / Ooh, where do I start, I've got a whistle!
+  talkative So much. Tape. Socks. A second, smaller bag. / Ooh, where do I start, I've got a whistle!
   cold      Some. That stays between us. / What I need.
 
 words shot
@@ -646,7 +646,7 @@ words shot
   nervous   Not really! I close one eye. Then the other. / I'm okay. If nobody's watching.
   blunt     Stand over there and we'll see. / I hit what I want to.
   careful   Fair. I count my rounds, that's the main thing. / Good enough to know when not to.
-  talkative I shot a stop sign once from, oh, very close! / My uncle taught me! He had nine fingers! Think about that!
+  talkative I shot a stop sign once from, oh, very close. / My uncle taught me! He had nine fingers. Think about that.
   cold      Yes. / I rarely need a second one.
 
 words loud
@@ -656,7 +656,7 @@ words loud
   nervous   That's what scares me! More than the dead! / I know. I'd shoot and then I'd run.
   blunt     So don't make me use it. / Then I shoot those, too.
   careful   Which is why it stays quiet unless it can't. / One shot, then I'm somewhere else.
-  talkative Oh, for miles! They come like it's an ice cream truck! / Like ringing for dinner, and we're dinner!
+  talkative Oh, for miles. They come like it's an ice cream truck. / Like ringing for dinner, and we're dinner!
   cold      I'm aware. / Then I'd better not miss.
 
 words hush
@@ -666,7 +666,7 @@ words hush
   nervous   Yes! Yes. Shh. Oh God, that was me. / Whisper. Whisper whisper.
   blunt     You think? / Took you long enough.
   careful   Yes. Short words, low voice. / Quiet, and stand still while we do it.
-  talkative Yes, yes, I'm whispering, this is my whisper! / I'll try! I'm really going to try!
+  talkative Yes, yes, I'm whispering, this is my whisper. / I'll try! I'm really going to try.
   cold      Yes. Starting with you. / Obviously.
 
 words shh
@@ -676,7 +676,7 @@ words shh
   nervous   It's okay. Did they look? Did they look? / Don't be sorry, be quiet! Sorry!
   blunt     Don't be sorry. Be quiet. / Just shut it.
   careful   No harm yet. Keep it low. / It's fine. Watch the nearest one.
-  talkative No, I'm the loud one, everybody knows it's me! / Don't apologize, I once sneezed at eight of them!
+  talkative No, I'm the loud one, everybody knows it's me. / Don't apologize, I once sneezed at eight of them!
   cold      Be quiet instead. / Then stop talking.
 
 words letsgo
@@ -686,7 +686,7 @@ words letsgo
   nervous   Yes. Now. Which way? Not that way. / I've wanted to go since we started.
   blunt     Then go. / Finally, some sense.
   careful   Agreed. Slowly, no running. / Go wide around them, and don't look back.
-  talkative Yes! We can finish this somewhere with a door! / I'm already leaving! In my head I've left!
+  talkative Yes. We can finish this somewhere with a door. / I'm already leaving! In my head I've left.
   cold      Agreed. / Then go. Quietly.
 
 words plan
@@ -696,7 +696,7 @@ words plan
   nervous   Go home. Check the locks. Check them again. / Get back before dark. That's the whole plan.
   blunt     Go home. Not with you. / Eat, sleep, do it again.
   careful   Bring back what I can, and stay in. / Keep the place stocked. Keep it quiet.
-  talkative Home, food, bed, and I'm reading a terrible book! / Fix up the place! I'm thinking curtains! Thick ones!
+  talkative Home, food, bed, and I'm reading a terrible book. / Fix up the place! I'm thinking curtains. Thick ones.
   cold      Return home. / What I did yesterday.
 
 words noplan
@@ -706,7 +706,7 @@ words noplan
   nervous   I don't know. I hate that I don't know. / Find somewhere to hide. Then hide.
   blunt     Whatever I feel like. / Keep moving. It's worked so far.
   careful   Find a place I can hold. Then the rest. / Look for a house with good locks.
-  talkative I'll follow my nose! It's been wrong, but it's loyal! / No plan! Plans are for people with calendars!
+  talkative I'll follow my nose. It's been wrong, but it's loyal. / No plan! Plans are for people with calendars.
   cold      Find somewhere to stay. / I'll decide when you've gone.
 
 words then
@@ -716,5 +716,5 @@ words then
   nervous   There's an after that? / Don't ask me that. Please.
   blunt     You writing a book? / Nobody gets an after that.
   careful   That depends on the first part going well. / I plan three days out. No more.
-  talkative After that? I open a restaurant! One table! No menu! / Then I find my other shoe! It's out there!
+  talkative After that? I open a restaurant. One table. No menu. / Then I find my other shoe! It's out there.
   cold      I don't speculate. / Nothing that concerns you.
