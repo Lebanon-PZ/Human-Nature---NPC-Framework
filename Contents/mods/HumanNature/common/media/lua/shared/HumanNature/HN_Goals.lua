@@ -260,7 +260,7 @@ local function forWord(goal) return goal.forWord or goal.word end
 -- A reflex has them: the goal waits. (v0.2.105: so does being talked to, HN_Talk, which asks
 -- for the part that will not wait by itself: Goals.urgent.)
 function Goals.busy(st)
-    return st.talk ~= nil or Goals.urgent(st)
+    return st.talk ~= nil or st.wary ~= nil or Goals.urgent(st) -- (v0.2.107: or stopped to watch somebody, HN_Stance)
         or st.fetch ~= nil -- (v0.2.4: on their way to pick a thing up, HN_Carry)
         or st.treat ~= nil -- (v0.2.9: bandaging a wound, HN_Treat)
 end

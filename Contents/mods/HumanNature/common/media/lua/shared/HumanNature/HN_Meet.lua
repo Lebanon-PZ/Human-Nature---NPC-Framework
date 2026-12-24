@@ -79,6 +79,8 @@ Meet.LOOK_BACK = 12    -- they look this far back along the way the runner came
 Meet.HOUSE_MS = 180000 -- somebody seen in a house this lately is still going through it
 Meet.MAKING_FOR = 15   -- somebody this near to the house they are walking to is seen to make for it
 Meet.frightHook = nil
+Meet.nearHook, Meet.NEAR_HOOK_R = nil, 6 -- fn(body, rec, st, otherId, obody, ost, distance, building): somebody in sight this near
+Meet.againHook = nil   -- fn(rec, key): another meeting
 
 Meet.count = { laps = 0, pairs = 0, lines = 0, waits = 0, seen = 0 } -- since the session began
 
@@ -137,7 +139,10 @@ function Meet.face(rec, key, nowMin)
         rec.met[key] = m
         return m
     end
-    if nowMin - m.l >= Meet.AGAIN_MIN then m.n = (m.n or 1) + 1 end
+    if nowMin - m.l >= Meet.AGAIN_MIN then
+        m.n = (m.n or 1) + 1
+        if Meet.againHook ~= nil then HN.tryOnce("meet.again", Meet.againHook, rec, key) end
+    end
     m.l = nowMin
     return m
 end
@@ -213,6 +218,9 @@ local function sees(a, b, body, obody, d2, now)
     homes(rec, st, b, orec, m, e.b)
     if ost.fleeing and (Body.paces[obody] or 0) >= 1 and d2 <= Meet.FEAR_R * Meet.FEAR_R then
         HN.tryOnce("meet.fear", Meet.fright, body, rec, st, b, obody, ost, q.x, q.y, now)
+    end
+    if Meet.nearHook ~= nil and d2 <= Meet.NEAR_HOOK_R * Meet.NEAR_HOOK_R then -- (v0.2.107: what they make of them, HN_Stance)
+        HN.tryOnce("meet.near", Meet.nearHook, body, rec, st, b, obody, ost, math.sqrt(d2), e.b)
     end
     if not fresh then return end
     Meet.count.seen = Meet.count.seen + 1

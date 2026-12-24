@@ -6777,3 +6777,24 @@ The pair that had to wait is the first one asked next time. That detail matters:
 **What went wrong.** An old check failed, about two joggers bumping into each other. Nothing was wrong with the joggers. Both test people had been given the same name by chance, so "Tom Hale shoulders past Tom Hale" could not say who did it. The check now names them Ann and Bert. When a check looks for a name, make sure the names differ.
 
 **Try it.** In `HN_Meet.lua` set `Meet.LINES = 1` and press the Stress test on the Tools page. Compare "meet.look" in the job timings with 3.
+
+## 250. One number, many reasons (v0.2.107)
+
+**What we built.** A stranger sizes you up. Walk over with empty hands and most let you come fairly close. Walk over with an axe held up and they tell you to put it away, or leave.
+
+**The idea: add up reasons, then draw lines.** There is no list of cases ("if axe and night and hurt then ..."). That list would never end. Each thing that shows adds its own bit to one number:
+
+```lua
+if s.creep then v = v + add(Stance.CREEP, "creeping about") end
+if d < 2 then v = v + add(Stance.TOP, "right on top of them") end
+```
+
+Then three lines turn the number into what they do: under 10 at ease, under 35 wary, under 60 they keep away, over that alarm. A new reason is one more line of code, and it works together with all the old ones by itself.
+
+`add` also keeps the words. So the test window can say *why*: "a stranger, a gun in the hand, held up". A number that can't explain itself is very hard to put right.
+
+**Nobody gets a label.** You asked for 5 open people in 30, 14 wary ones and so on. We don't roll "this one is open". People are born with trust, kindness, caution and so on, and we placed the lines so that the mix comes out as you chose. A check makes 6,000 people and counts them: 5.2, 13.9, 7, 3 and 1.
+
+**What went wrong.** You put the axe away, they said "that's better", and in the same breath told you to stop there. Two rules, each right, one after the other. Now they give you half a minute after you do as they ask. People do that too.
+
+**Try it.** In `HN_Stance.lua` change `Stance.RAISED` from 20 to 60 and reload. Point a weapon at the friendliest person you can find.

@@ -1,4 +1,4 @@
-# Human Nature (v0.2.106)
+# Human Nature (v0.2.107)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -219,7 +219,9 @@ Talking (v0.2.105, `ui-plan.md` U1; `HN_Talk.lua`, `HN_TalkUI.lua`, `HN_Style.lu
 
 Survivors see each other (v0.2.106, `interaction-plan.md` P1; `HN_Meet.lua`): with the eyes they have for you (distance, light, weather, the way they face, walls). They look round at somebody within 5 tiles, are frightened by somebody running for their life and look where that person came from, pass over a house somebody is going through while there is another, and learn whose home is whose by seeing them in it; two who settled in the same house: the later one looks for another. Faces are remembered for a week, longer the more often they have met. Cost: one job for all, four times a second, at most 3 wall checks each time; near pairs are looked at every 2 s, far ones every 4 or 8. "Notice test" on the People page.
 
-Loaded line: `[HumanNature] loaded v0.2.106`.
+Sizing someone up (v0.2.107, `interaction-plan.md` P2; `HN_Stance.lua`): what a stranger makes of you comes from who they are (trust, kindness, caution, loner) and what shows: a weapon in your hand, held up, blood, running or creeping at them, wounds, being in their home, the night, what they hold against you, whether they know your face. At ease they greet you, in words of their own, once a meeting (the whispered "hey" is gone). Wary, they stop to watch you come, keep a few tiles off, or tell you to stop or put the weapon away; do it and they are easier with you for a day. Some want nothing to do with you and move off. Alarmed, they get away or stand against you. Nobody attacks for any of this but the hostile few, of whom one in four (1 in 30 people) now gives no warning. Of 30 strangers: 5 open, 14 wary, 7 who keep away, 3 who take what they can, 1 who kills on sight. Four new personality numbers: loner, loyalty, pride, honesty. The same between survivors, short of fighting. Cost: once a second for a survivor who sees you within 20 tiles, sums only. "Stranger test" on the People page.
+
+Loaded line: `[HumanNature] loaded v0.2.107`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

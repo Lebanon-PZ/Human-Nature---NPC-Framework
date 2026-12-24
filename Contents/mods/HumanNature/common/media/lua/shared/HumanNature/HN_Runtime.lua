@@ -121,6 +121,7 @@ local Grudge = require "HumanNature/HN_Grudge" -- (v0.2.54: who hurt them)
 local Defend = require "HumanNature/HN_Defend" -- (v0.2.59: get away, or fight back)
 local Gun = require "HumanNature/HN_Gun" -- (v0.2.70: guns)
 require "HumanNature/HN_Meet" -- (v0.2.106: survivors see each other)
+require "HumanNature/HN_Stance" -- (v0.2.107: sizing someone up)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
@@ -385,6 +386,7 @@ local function parkBody(id, rec)
     if body == nil then return end
     -- (v0.2.105) a talk ends first, so that the walk it held up is in the save again
     if HN.Talk.held[id] then HN.tryOnce("talk.park", HN.Talk.finish, id, "gone") end
+    if rec ~= nil and RT.walk[id] ~= nil and RT.walk[id].wary ~= nil then HN.tryOnce("stance.park", HN.Stance.release, body, rec, RT.walk[id]) end -- (v0.2.107: the same)
     -- (v0.2.104) out of bed and hands empty first, so that where they stand is where they stood
     if rec ~= nil then HN.tryOnce("goals.leaveBody", Goals.leaveBody, rec, RT.walk[id], Body.isAlive(body)) end
     if rec ~= nil and Body.isAlive(body) then
@@ -513,6 +515,8 @@ local function jobFlee(id, now)
     -- (v0.2.59) getting away from you, or keeping clear of you (returns at once for
     -- anyone who holds nothing against anybody: see HN_Defend.lua)
     HN.tryOnce("defend.update", Defend.update, body, rec, st, now)
+    -- (v0.2.107) what they make of you: two compares for anyone who does not see you
+    HN.tryOnce("stance.update", HN.Stance.update, body, rec, st, now)
     -- (v0.2.14) how badly the fight is going for them: six compares for anyone who has
     -- seen no zombie in the last 20 s (see HN_Pressure.lua). It decides at the next look
     -- whether they stand, make distance or leave (v0.2.26).
@@ -1330,6 +1334,7 @@ local function onGameStart()
     Bump.reset()
     HN.Talk.reset()
     HN.Meet.reset()
+    HN.Stance.reset()
     HN.tryOnce("skills.readList", Skills.readList)
     HN.tryOnce("traits.readLists", Traits.readLists)
     -- survivors made before v0.1.58 have no profession yet: made once, now
@@ -1337,6 +1342,7 @@ local function onGameStart()
     for _, rec in pairs(Store.records()) do
         if rec.prof == nil and HN.tryOnce("traits.makePerson", Traits.makePerson, rec) then made = made + 1 end
     end
+    for _, rec in pairs(Store.records()) do HN.tryOnce("traits.more", Traits.morePersonality, rec) end -- (v0.2.107: four numbers that came later)
     if made > 0 then HN.log(made .. " survivors from an older version got a profession, traits and a personality") end
     RT.guard = { wasOpen = false, wasArrived = nil, untilMs = 0 }
     Events.OnTick.Add(onTick)
@@ -1475,6 +1481,7 @@ function RT.standBy(id, keep)
     if id ~= nil and not keep and HN.Stock ~= nil and HN.Stock.ON then
         HN.tryOnce("stock.standBy", HN.Stock.standBy, Store.get(id), RT.walkState(id), RT.bodies[id])
     end
+    if id ~= nil and not keep then HN.tryOnce("stance.standBy", HN.Stance.standBy, RT.bodies[id], Store.get(id), RT.walkState(id)) end -- (v0.2.107)
     return id
 end
 function RT.nearestRecordWithBody(x, y, keep)
@@ -6050,6 +6057,9 @@ function RT.skillRows(player)
     if did ~= nil then about[#about + 1] = did end
     local nature = HN.tryOnce("defend.nature", Defend.describeNature, rec, RT.walkState(id))
     if nature ~= nil then about[#about + 1] = nature end
+    about[4] = about[4] .. "; " .. tostring(HN.tryOnce("stance.nature", function() return HN.Stance.NATURES[HN.Stance.nature(rec)] end)) -- (v0.2.107)
+    local toward = HN.tryOnce("stance.describe", HN.Stance.describe, rec, RT.walkState(id), Grudge.key(player)) or {} -- (v0.2.107)
+    for i = 1, #toward do about[#about + 1] = toward[i] end
     local people = HN.tryOnce("meet.describe", HN.Meet.describe, rec, RT.walkState(id)) or {} -- (v0.2.106)
     for i = 1, #people do about[#about + 1] = people[i] end
     return Store.fullName(rec), Skills.rows(rec), about
@@ -10088,7 +10098,7 @@ function RT.daySpeed(n)
 end
 function RT.dayEnd()
     local c = more.day
-    more.day, HN.countHook = nil, nil
+    more.day, HN.countHook, RT.inPlay = nil, nil, nil
     RT.daySpeed(1)
     local busy = RT.stressRead(c.mark)
     local errs, bad, off = getLuaDebuggerErrorCount() - c.errs, nil, 0
@@ -10185,7 +10195,7 @@ function RT.dayTest(player)
     end
     local now = Needs.now()
     c.till, c.nextAt, c.night = now + RT.DAY_H * 60, now + 10, Goals.isNight()
-    more.day = c
+    more.day, RT.inPlay = c, true -- (v0.2.107)
     Sched.cWorst = 0
     c.mark = RT.stressMark()
     RT.say(player, "Day test: " .. #c.ids .. " people live " .. RT.DAY_H .. " hours on fast forward; the answer comes in a few minutes")
@@ -10218,7 +10228,7 @@ end
 function RT.stressEnd()
     local c = more.stress
     if c == nil then return end
-    more.stress = nil
+    more.stress, RT.inPlay = nil, nil
     local busy = RT.stressRead(c.mark)
     local errs = getLuaDebuggerErrorCount() - c.errs
     local alive, off = 0, {}
@@ -10282,6 +10292,7 @@ function RT.stressTest(player)
         return
     end
     Sched.cWorst = 0
+    RT.inPlay = true -- (v0.2.107: people take notice of each other as in play)
     more.stress = { player = player, ids = {}, made = {}, zombies = 0, errs = getLuaDebuggerErrorCount(), mark = RT.stressMark() }
     RT.say(player, "Stress test: " .. RT.STRESS_CALM_S .. " s as things are, then " .. RT.STRESS_PEOPLE .. " survivors and " .. RT.STRESS_ZOMBIES ..
         " zombies for " .. RT.STRESS_S .. " s; the answer shows over your head")

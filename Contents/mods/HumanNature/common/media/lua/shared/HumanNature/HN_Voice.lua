@@ -106,7 +106,7 @@ function Voice.climb(body, rec, st, state)
     Voice.say(body, rec, clip)
 end
 
--- They have just noticed a player (Sense.onNotice).
+-- The whispered "hey" (v0.2.107: no longer said by itself).
 function Voice.greet(body, rec, st, player, now)
     if st.fleeing then return false end
     if st.vHeyAt ~= nil and now - st.vHeyAt < Voice.HEY_MS then return false end
@@ -118,7 +118,8 @@ function Voice.greet(body, rec, st, player, now)
 end
 
 Walk.onClimb = function(body, rec, st, state) Voice.climb(body, rec, st, state) end
-Sense.onNotice = function(body, rec, st, player, now) Voice.greet(body, rec, st, player, now) end
+-- (v0.2.107) Noticing you no longer makes everybody whisper "hey": a greeting is somebody's own
+-- choice and words now (HN_Stance.greet). Voice.greet stays for whoever wants the sound.
 
 ---------------------------------------------------------------------------
 -- One-click self-test (on command only). Plays nothing; changes nothing about the

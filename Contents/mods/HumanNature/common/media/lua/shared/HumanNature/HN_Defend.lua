@@ -74,6 +74,8 @@
 --     out of their sight for Defend.LOST_MS. When you go down they stop, unless their
 --     kindness is under Defend.KIND_STOP: those keep going.
 -- Hitting one who is warning you is an attack like any other: they weigh it.
+-- (v0.2.107) One in four of the hostile gives no warning (Defend.kills), from Defend.KILLS_R
+-- tiles, and only when the weighing says they would win.
 -- Data: st.warn = { who, at }; st.foe.hostile = true; rec.hosAt = game minutes when it
 -- last ended; st.hos = the cached answer to Defend.hostile.
 --
@@ -150,7 +152,10 @@ Defend.BACK_STEP = 2.5  -- a step back is this far (a short one 1.5)
 Defend.HURT_ASK = 10    -- health down this much since they last weighed it: they weigh it again
 Defend.testHurt = nil   -- the Duel test: true = weigh it again now, as if badly hurt
 Defend.CROWD = 0.7      -- (v0.2.63) you this near an armed one: a shove, not a swing
-Defend.HOSTILE = 0.10   -- about this share of people are hostile by nature
+Defend.HOSTILE = 4 / 30 -- about this share of people are hostile by nature (v0.2.107: 3 in 30 who take what they can, 1 who kills on sight)
+Defend.KILLS = 0.25     -- (v0.2.107) ... of whom this share gives no warning: "the rare few that kos" (Joe, 2026-12-23)
+Defend.KILLS_R = 12     -- and starts when they see you this near
+Defend.testKills = nil  -- a test: true = the hostile one is of that kind
 Defend.HOSTILE_R = 7    -- they start when they see you this near
 Defend.ZOMBIE_R = 8     -- a zombie this near them: not now
 Defend.WARN_MS = 5000   -- the warning lasts this long
@@ -290,6 +295,12 @@ function Defend.hostile(rec)
     local t, k = Traits.personality(rec, "temper"), Traits.personality(rec, "kindness")
     local share = Defend.HOSTILE * clamp(1 + (t - k) / 50, 0, 3)
     return Dice.for01(rec, "hostile", 0) < share
+end
+-- (v0.2.107) Kills on sight? Only somebody hostile; the same answer all their life.
+function Defend.kills(rec)
+    if Defend.testKills ~= nil then return Defend.testKills == true end
+    if Defend.testHostile ~= nil then return false end
+    return Defend.hostile(rec) and Dice.for01(rec, "kills", 0) < Defend.KILLS
 end
 local function isHostile(rec, st)
     if Defend.testHostile ~= nil then return Defend.testHostile == true end
@@ -813,7 +824,9 @@ function Defend.hostility(body, rec, st, player, who, px, py, now)
         return true
     end
     -- may it start?
-    if d2 == nil or d2 > Defend.HOSTILE_R * Defend.HOSTILE_R then return false end
+    local start = Defend.HOSTILE_R
+    if d2 ~= nil and d2 > start * start and d2 <= Defend.KILLS_R * Defend.KILLS_R and Defend.kills(rec) then start = Defend.KILLS_R end
+    if d2 == nil or d2 > start * start then return false end
     if rec.hosAt ~= nil and Grudge.now() - rec.hosAt < Defend.COOL_MIN then return false end
     if Fight.weapon(rec.id, body) == nil or st.swinging or rec.goalX ~= nil then return false end
     if Flee.trustPlayer[rec.id] then return false end
@@ -823,6 +836,12 @@ function Defend.hostility(body, rec, st, player, who, px, py, now)
     if Flee.countNear(body:getX(), body:getY(), math.floor(body:getZ()), Defend.ZOMBIE_R) > 0 then return false end
     local score, parts = Defend.weigh(Defend.read(body, rec, st, player))
     if not Grey.over(rec, st, "defend.hostile", score, Defend.GREY, now) then return false end
+    if Defend.kills(rec) then
+        -- (v0.2.107) no warning; but they have weighed it like anybody, and do not start what they would lose
+        st.foe = { who = who, at = now, hostile = true, armed = true }
+        HN.log(Store.fullName(rec) .. " comes at you without a word: they kill on sight, and " .. Defend.reason(parts, true) .. " (" .. HN.round(score) .. ")")
+        return true
+    end
     st.warn = { who = who, at = now }
     HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
     if Defend.gunThreat ~= nil then HN.tryOnce("defend.gunThreat", Defend.gunThreat, body, rec, st, true) end
@@ -852,7 +871,7 @@ end
 -- A line for "Show them": their nature, when it is a hostile one.
 function Defend.describeNature(rec, st)
     if st == nil or not isHostile(rec, st) then return nil end
-    local t = "Hostile by nature (about 1 in 10 are): armed and seeing you near, they warn you off, then come at you"
+    local t = Defend.kills(rec) and "Kills on sight (about 1 in 30 do): armed and thinking they would win, they come at you without a word" or "Hostile by nature (about 1 in 10 are): armed and seeing you near, they warn you off, then come at you"
     if st.warn ~= nil then t = t .. "; warning you now" elseif st.foe ~= nil and st.foe.hostile then t = t .. "; coming at you now" end
     return t
 end

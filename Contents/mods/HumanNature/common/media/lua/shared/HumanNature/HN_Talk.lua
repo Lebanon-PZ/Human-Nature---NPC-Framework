@@ -16,8 +16,9 @@
 --   "far"     further than Talk.REACH, or another floor
 --   "asleep"  asleep
 --   "danger"  running, fighting, hiding, down, or a zombie they know of within Talk.ZOMBIE_R
---   "wont"    they hold something against you, or are hostile by nature (the hook for how a
---             person feels about talking at all: Talk.willingHook)
+--   "wont"    they hold something against you, kill on sight, or want nothing to do with you
+--             (HN_Stance; the hook for more: Talk.willingHook)
+--   "weapon"  they would, but not with that in your hand
 --   "busy"    in the middle of eating, drinking, bandaging, climbing, picking a thing up
 --
 -- The hold (st.talk, for the session, never saved). They stop where they are and face you.
@@ -97,6 +98,7 @@ Talk.MANNERS = MANNERS
 Talk.WORDINGS = {
     open = 3, hello = 2, ok = 2, hungry = 2, thirsty = 2, tired = 2, hurt = 2,
     quiet = 2, some = 2, bye = 2, notnow = 2, wont = 2, danger = 2, left = 2,
+    keepoff = 2, putaway = 2, walkon = 2, easier = 2, greet = 3, again = 2, morning = 2, evening = 2, -- (v0.2.107: HN_Stance)
 }
 -- Stage directions: what you notice about them. Not by manner, except the last three.
 Talk.NOTES = { "armed", "hurt", "hungry", "thirsty", "tired", "rough", "plain", "sweet" }
@@ -152,7 +154,12 @@ function Talk.can(body, rec, st, player, now)
     if math.floor(body:getZ()) ~= math.floor(player:getZ()) or dist2To(body, player) > Talk.REACH * Talk.REACH then return "far" end
     if st.asleep then return "asleep" end
     if inDanger(st, now, body:getX(), body:getY()) then return "danger" end
-    if Grudge.holds(rec, Grudge.key(player)) or Defend.isHostile(rec, st) then return "wont" end
+    -- (v0.2.107) one who takes what they can is friendly until they have the edge; one who kills on sight has nothing to say
+    if Grudge.holds(rec, Grudge.key(player)) or Defend.isHostile(rec, st) and Defend.kills(rec) then return "wont" end
+    if HN.Stance ~= nil then
+        local no = HN.tryOnce("talk.stance", HN.Stance.refuses, body, rec, st, player)
+        if no ~= nil then return no end
+    end
     if Talk.willingHook ~= nil and HN.tryOnce("talk.willing", Talk.willingHook, body, rec, st, player) == false then return "wont" end
     local g = st.goal
     if st.fetch ~= nil or st.treat ~= nil or st.meal ~= nil or st.climbing ~= nil or st.smash ~= nil or st.gun ~= nil and st.gun.doing ~= nil
@@ -261,19 +268,22 @@ function Talk.begin(id, player)
     local now = HN.now()
     local why = Talk.can(body, rec, st, player, now)
     if why ~= nil then
-        if (why == "wont" or why == "busy" or why == "danger") and (st.refusedAt == nil or now - st.refusedAt >= Talk.REFUSE_MS) then
+        if (why == "wont" or why == "weapon" or why == "busy" or why == "danger") and (st.refusedAt == nil or now - st.refusedAt >= Talk.REFUSE_MS) then
             st.refusedAt = now
-            Talk.say(id, body, Talk.wording(why == "wont" and "wont" or "notnow", Talk.manner(rec, st)))
+            Talk.say(id, body, Talk.wording(why == "wont" and "wont" or why == "weapon" and "putaway" or "notnow", Talk.manner(rec, st)))
             HN.log(Store.fullName(rec) .. " will not talk now (" .. why .. ")")
         end
         return why
     end
     local t = { player = player, at = now, till = now + Talk.HOLD_MS, manner = Talk.manner(rec, st), said = {}, view = {} }
+    -- (they had stopped to watch you: the walk that waited is what they go back to, not a step to one side)
+    local stepping = st.wary ~= nil
+    if HN.Stance ~= nil then t.back = HN.Stance.drop(body, rec, st, now) end
     local g = st.goal
     if g ~= nil then
         g.paused = true
         Goals.stopUse(g)
-    elseif rec.goalX ~= nil then
+    elseif rec.goalX ~= nil and t.back == nil and not stepping then
         t.back = { x = rec.goalX, y = rec.goalY, z = rec.goalZ }
     end
     st.talk = t

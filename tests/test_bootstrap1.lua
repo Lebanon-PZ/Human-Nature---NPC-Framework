@@ -1103,6 +1103,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Pack"] = nil -- (v0.2.92: food and water carried)
     package.loaded["HumanNature/HN_Larder"] = nil -- (v0.2.100: food kept at home)
     package.loaded["HumanNature/HN_Talk"] = nil -- (v0.2.105: being talked to)
+    package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
     package.loaded["HumanNature/HN_Living"] = nil -- (v0.2.104: the Living self-test)
@@ -1134,6 +1135,7 @@ local function startSession()
     -- (v0.2.23) they turn only to what is near. The rules before that were checked by
     -- watching them turn, at all distances: those checks keep the old reach. Section 78
     -- has the real one (H.turns).
+    if HumanNature.Stance ~= nil then HumanNature.Stance.ON = false end -- (v0.2.107: its own section switches it on: the older ones put you beside people for other reasons)
     H.turns = { HumanNature.Sense.TURN_R, HumanNature.Sound.TURN_R }
     HumanNature.Sense.TURN_R, HumanNature.Sound.TURN_R = 1000, 1000
     -- (v0.2.26) pressure decides who stands. The count rule it stands in for is still the
@@ -8948,13 +8950,15 @@ local function section37()
     st(body).fwd = { 0, 1 }
     local s = HN.RT.walkState(rec.id)
     seconds(3)
-    -- they notice you: "hey", the quiet callout, with its 6-tile noise
+    -- (v0.2.107) they notice you: nothing is whispered by itself any more (a greeting is
+    -- HN_Stance's, in words)
     calls["sound:VoiceMaleWhisperHey"] = 0
     soundLog = {}
     H.clear()
     placePlayer(50.5, 58.5)
     seconds(4)
-    H.expect(H.logged("notices you") and count("sound:VoiceMaleWhisperHey") == 1, "noticed: they say hey, once, in the game's own voice clip")
+    H.expect(H.logged("notices you") and count("sound:VoiceMaleWhisperHey") == 0, "noticed: nobody whispers hey")
+    H.expect(V.greet(body, rec, s, nil, HN.now()) == true and count("sound:VoiceMaleWhisperHey") == 1, "(the sound itself is still there for whoever wants it)")
     local whisper = 0
     for _, n in ipairs(soundLog) do if n.r == 6 then whisper = whisper + 1 end end
     H.expect(whisper == 1, "and it makes the noise a sneaking player's callout makes: 6 tiles")
@@ -21907,6 +21911,7 @@ local function section93()
     HN.tryOnce("flee.scan", Fl.scan)
     H.expect(RT.zombieRightThere(b3) == true and RT.zombieRightThere(vb) == false, "a zombie within 2 tiles of the one hit is 'right there'")
     H.clear()
+    RT.walkState(wit.id).seesPlayer = true -- (v0.2.107: no whispered hey any more for the watcher to have turned to)
     b3:Hit(bat, you, 1, false, 1)
     H.expect(G.holds(p2, me) == false and p2.gr[me].accAt ~= nil and H.logged(HN.Store.fullName(p2) .. " lets it go: a zombie was right there"), "hit with a zombie right there: let go as an accident")
     H.expect(G.level(wit, me) > 0 and wit.gr[me].accAt ~= nil, "the watcher lets that one go too (what they held before stays)")
@@ -22816,7 +22821,7 @@ local function section98()
         if D.hostile({ id = "h" .. i, pe = { temper = 90, kindness = 10 } }) then hot = hot + 1 end
         if D.hostile({ id = "h" .. i, pe = { temper = 10, kindness = 90 } }) then cold = cold + 1 end
     end
-    H.expect(n > 140 and n < 260 and hot > n * 2 and cold == 0, "about 1 in 10 are hostile by nature; far more of the hot and unkind, none of the mild and kind (" .. n .. ", " .. hot .. ", " .. cold .. " of 2000)")
+    H.expect(n > 200 and n < 330 and hot > n * 2 and cold == 0, "about 4 in 30 are hostile by nature; far more of the hot and unkind, none of the mild and kind (" .. n .. ", " .. hot .. ", " .. cold .. " of 2000)")
     local same = { id = "h7", pe = { temper = 60, kindness = 40 } }
     H.expect(D.hostile(same) == D.hostile(same), "the same answer for a person every time")
     -- a hostile one, armed, sees you near: a warning first
@@ -29573,7 +29578,10 @@ local function section125()
     H.expect(#bubbles == 2, "(again after a while)")
     HN.Grudge.holds = realHolds
     HN.Defend.testHostile = true
-    H.expect(can() == "wont", "nor a hostile one")
+    HN.Defend.testKills = true
+    H.expect(can() == "wont", "nor one who kills on sight")
+    HN.Defend.testKills = nil
+    H.expect(can() == nil, "one who takes what they can is friendly until they have the edge")
     HN.Defend.testHostile = false
     Talk.willingHook = function() return false end
     H.expect(can() == "wont", "nor one who, by an add-on or a later stage, will not")
@@ -29886,6 +29894,266 @@ local function section126()
     HN.Defend.testHostile = nil
 end
 
+-- 127. Sizing someone up (v0.2.107, HN_Stance; interaction-plan.md P2).
+local function section127()
+    local function near(a, b, e) return math.abs(a - b) <= (e or 0.001) end
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, nil
+    placePlayer(23600.5, 23600.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, X, M, G, S, T, D, Talk = HN.RT, HN.Stance, HN.Meet, HN.Goals, HN.Store, HN.Traits, HN.Defend, HN.Talk
+    HN.Stock.ON, HN.Home.ON, X.ON = false, false, true
+    HN.Sense.day = 1
+    local realText = getText
+    getText = function(k) return k end
+    local bubbles = {}
+    Talk.say = function(id, body, k) bubbles[#bubbles + 1] = k return true end
+    local hey = 0
+    local greetings = { greet = true, again = true, morning = true, evening = true }
+    Talk.say = function(id, body, k)
+        if greetings[string.match(k, "^IGUI_HNT_(%a+)_")] then hey = hey + 1 X.lastHey = k return true end
+        bubbles[#bubbles + 1] = k
+        return true
+    end
+
+    -- the four new numbers
+    local p1, p2 = { id = "a1", pe = { nerve = 50 } }, { id = "a1", pe = {} }
+    T.morePersonality(p1); T.morePersonality(p2)
+    local okN = true
+    for _, w in ipairs({ "loner", "loyalty", "pride", "honesty" }) do if p1.pe[w] == nil or p1.pe[w] ~= p2.pe[w] or p1.pe[w] < 0 or p1.pe[w] > 100 then okN = false end end
+    H.expect(okN, "loner, loyalty, pride and honesty: the same for a person every time")
+    local kept = p1.pe.loner
+    p1.pe.loner = 3; T.morePersonality(p1)
+    H.expect(p1.pe.loner == 3 and p1.pe.nerve == 50, "never made twice")
+    local bg, pk = { id = "a1", prof = "base:burglar" }, { id = "a1", prof = "base:parkranger" }
+    T.morePersonality(bg); T.morePersonality(pk)
+    H.expect(bg.pe.honesty == math.max(0, p1.pe.honesty - 20) and pk.pe.loner == math.min(100, kept + 15), "the job leans them a little")
+
+    -- the mix: Joe's choice of the plan's shares
+    local mix = { open = 0, wary = 0, shuns = 0, takes = 0, kills = 0 }
+    local seed = 7
+    local function rnd() seed = HN.mod(seed * 16807, 2147483647) return seed / 2147483647 * 100 end
+    for i = 1, 6000 do
+        local r = { id = "m" .. i, pe = {} }
+        for _, w in ipairs(T.PERSONALITY) do r.pe[w] = (rnd() + rnd() + rnd()) / 3 end
+        T.morePersonality(r)
+        mix[X.nature(r)] = mix[X.nature(r)] + 1
+    end
+    local function per30(n) return n / 6000 * 30 end
+    H.expect(near(per30(mix.open), 5, 0.8) and near(per30(mix.wary), 14, 1.2) and near(per30(mix.shuns), 7, 0.9) and near(per30(mix.takes), 3, 0.6) and near(per30(mix.kills), 1, 0.35),
+        "of 30 strangers: open " .. HN.round(per30(mix.open) * 10) / 10 .. ", wary " .. HN.round(per30(mix.wary) * 10) / 10 .. ", want nothing to do with you " .. HN.round(per30(mix.shuns) * 10) / 10 ..
+        ", take what they can " .. HN.round(per30(mix.takes) * 10) / 10 .. ", kill on sight " .. HN.round(per30(mix.kills) * 10) / 10)
+
+    -- people to try it on
+    local OPEN, MID, SHUN = { trust = 80, kindness = 70, caution = 40, loner = 30, nerve = 50, temper = 40 }, { trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 45, temper = 50 }, { trust = 35, kindness = 45, caution = 60, loner = 65, nerve = 45, temper = 50 }
+    local rec = { id = S.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr, rec.pe = 23606, 23600, 0, 7, "none", {}, MID
+    S.add(rec)
+    local body = RT.buildBody(rec, true)
+    local st, s = RT.walkState(rec.id), rawget(body, "__state")
+    D.testHostile = false
+    st.seesPlayer = true
+    HN.Sense.update = function() end -- (they see you, all through)
+    local show = {}
+    X.testYou = show
+    local function you_(t) for k in pairs(show) do show[k] = nil end for k, v2 in pairs(t or {}) do show[k] = v2 end end
+    local function clean(pe, dist)
+        rec.pe = pe or MID
+        rec.met, rec.gr, rec.home, rec.goalX, rec.hp = nil, nil, nil, nil, nil
+        st.stance, st.wary, st.chal, st.waryRest, st.away, st.goal, st.refusedAt = nil, nil, nil, nil, nil, nil, nil
+        s.x, s.y, s.path, s.tgt = 23600.5 + (dist or 6), 23600.5, nil, nil
+        s.fwd = { 0, 1 }
+        bubbles, hey, X.last = {}, 0, nil
+        you_()
+    end
+    local who = HN.Grudge.key(player)
+    local function kind() X.update(body, rec, st, HN.now()); nowMs = nowMs + 1000; return (X.toward(st, who)) end
+
+    clean(OPEN); H.expect(kind() == "ease" and hey == 1, "an open one, you with empty hands: at ease, and says hello")
+    H.expect(string.find(X.lastHey, "greet_sweet", 1, true) ~= nil, "in their own way (" .. tostring(X.lastHey) .. ")")
+    local h0 = HN.hourOfDay
+    clean(OPEN); rec.met = { [who] = { f = 0, l = HN.Places.now(), n = 3 } }; kind()
+    H.expect(string.find(X.lastHey, "again_", 1, true) ~= nil, "to a face they know: hello again")
+    HN.hourOfDay = function() return 7 end
+    local realR = ZombRand
+    ZombRand = function(n) return n - 1 end
+    clean(OPEN); kind()
+    ZombRand, HN.hourOfDay = realR, h0
+    H.expect(string.find(X.lastHey, "morning_", 1, true) ~= nil, "in the morning: good morning")
+    clean(OPEN); kind()
+    kind(); H.expect(hey == 1, "once")
+    clean(OPEN, 15); H.expect(kind() == "ease" and hey == 0, "not from 15 tiles off")
+    clean(MID); H.expect(kind() == "wary" and hey == 0, "the middle of the road: wary, and no greeting")
+    clean(SHUN); H.expect(kind() == "shun", "one who keeps to themselves: wants nothing to do with you")
+    clean(MID); you_({ weapon = "melee", raised = true }); H.expect(kind() == "shun", "wary, and you with a weapon held up: worse")
+    clean(MID); you_({ weapon = "gun", raised = true, blood = 9 }); H.expect(X.weigh(body, rec, st, who, show, 6, false) > 60, "a gun held up, covered in blood: alarm")
+    -- each thing counts, the right way
+    local function v(t, d, closing) you_(t) return (X.weigh(body, rec, st, who, show, d or 6, closing or false)) end
+    clean(MID)
+    local v0 = v()
+    H.expect(near(v0, 25, 0.01), "a plain stranger, for the middle of the road: 25 (" .. v0 .. ")")
+    H.expect(v({ weapon = "melee" }) == v0 + 8 and v({ weapon = "gun" }) == v0 + 14 and v({ weapon = "melee", raised = true }) == v0 + 28, "a weapon, a gun, one held up")
+    H.expect(v({ blood = 5 }) == v0 + 10 and v({ blood = 1 }) == v0 + 2 and v({ blood = 50 }) == v0 + 10, "blood, by how much")
+    H.expect(v({ fast = true }) == v0 and v({ fast = true }, 6, true) == v0 + 8 and v({ creep = true }) == v0 + 8 and v({}, 1.5) == v0 + 4, "running, only at them; creeping; right on top of them")
+    H.expect(v({ hp = 40 }) == v0 - 8, "badly hurt: less of a worry")
+    rec.home = { b = "hh" }
+    H.expect(v({ b = "hh" }) == v0 + 30 and v({ b = "other" }) == v0, "in their home")
+    rec.home = nil
+    HN.Sense.day = 0.1; H.expect(v() == v0 + 5, "at night"); HN.Sense.day = 1
+    st.panicLv = 2; H.expect(v() == v0 + 6, "frightened already"); st.panicLv = 0
+    HN.Grudge.add(rec, who, 20, nil, { k = "struck", what = "x" })
+    H.expect(near(v(), v0 + 16, 0.2), "what they hold against you")
+    rec.gr = nil
+    rec.met = { [who] = { f = 0, l = 0, n = 4 } }
+    H.expect(v() == v0 - 6, "a face they have met before")
+    rec.met[who].n = 40; H.expect(v() == v0 - 10, "so far and no further")
+    rec.met[who] = { f = 0, l = 0, n = 1, calm = HN.Places.now() }
+    H.expect(v() == v0 - 12, "you did as they asked, not long ago")
+    rec.met[who].calm = HN.Places.now() - 25 * 60; H.expect(v() == v0, "forgotten after a day")
+    rec.met = nil
+    X.addHook = function() return -20, "a friend" end
+    H.expect(v() == v0 - 20, "(the hook for later stages)")
+    X.addHook = nil
+
+    -- a wary one: watches you come, gives you room
+    clean(MID, 9); kind(); H.expect(st.wary == nil, "9 tiles off: they carry on")
+    HN.Walk.go(body, rec, st, 23640, 23600, 0, nil, nil, "test")
+    s.x = 23605.5; kind()
+    H.expect(st.wary ~= nil and rec.goalX == nil and s.fwd[1] < -0.9 and G.busy(st) and not G.urgent(st) and X.last.did == "watch", "you come to 5: they stop, face you, and what they were doing waits")
+    for _ = 1, 10 do kind() end
+    H.expect(st.wary == nil and rec.goalX == 23640, "you come no nearer: they go on where they were going")
+    s.x = 23605.5; rec.goalX = nil; st.stance[who].d = 9; kind()
+    H.expect(st.wary == nil, "and do not stop again at once")
+    clean(MID, 2); kind()
+    H.expect(X.last ~= nil and X.last.did == "room" and rec.goalX ~= nil and rec.goalX >= 23604 and #bubbles == 0, "you inside their room: they step back (" .. tostring(rec.goalX) .. ")")
+    -- one who stands
+    local realArm = HN.Fight.weapon
+    HN.Fight.weapon = function() return { item = "x" } end
+    clean({ trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 80, temper = 50 }, 2)
+    you_({ weapon = "melee" }); kind()
+    H.expect(st.chal ~= nil and bubbles[1] == "IGUI_HNT_putaway_plain_1" or bubbles[1] == "IGUI_HNT_putaway_plain_2", "steady and armed: they stand, and tell you to put that away (" .. tostring(bubbles[1]) .. ")")
+    H.expect(rec.goalX == nil and s.fwd[1] < -0.9, "facing you")
+    you_(); kind()
+    H.expect(st.chal == nil and rec.met[who].calm ~= nil and string.find(bubbles[2], "easier", 1, true) ~= nil, "you do: they say so, and remember it")
+    kind(); H.expect(st.chal == nil and #bubbles == 2, "and do not find fault with something else at once")
+    clean({ trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 80, temper = 50 }, 2)
+    kind(); H.expect(string.find(bubbles[1], "keepoff", 1, true) ~= nil, "no weapon: stop there")
+    s.x = 23605.5; kind()
+    H.expect(st.chal == nil and rec.met[who].calm ~= nil, "you step back: the same")
+    clean({ trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 80, temper = 50 }, 2)
+    for _ = 1, 7 do kind() end
+    H.expect(st.stance[who].pushed == 1 and st.foe == nil and st.warn == nil, "you stay: it counts against you, and nobody attacks for it")
+    for _ = 1, 40 do kind() end
+    H.expect(st.foe == nil and (st.away ~= nil or st.stance[who].pushed >= 2), "again and again: they have had enough")
+    HN.Fight.weapon = realArm
+
+    -- picked for a test: they leave off watching you
+    clean(MID, 5); HN.Walk.go(body, rec, st, 23640, 23600, 0, nil, nil, "test")
+    st.stance = { [who] = { pushed = 0, d = 7 } }; kind()
+    H.expect(st.wary ~= nil, "(watching you)")
+    X.testYou = nil
+    RT.standBy(rec.id)
+    H.expect(st.wary == nil and not G.busy(st) and rec.goalX == nil, "picked for a one-press test: free for it")
+    kind(); H.expect(st.wary == nil, "and left alone for a while")
+    st.offUntil, X.testYou = nil, show
+    -- one who wants nothing to do with you
+    clean(SHUN, 5); kind()
+    H.expect(X.last.did == "off" and rec.goalX ~= nil and rec.goalX > 23610 and string.find(bubbles[1], "walkon", 1, true) ~= nil, "says so once, and moves off")
+    -- at a tap they finish
+    clean(MID, 2); st.goal = { name = "drink", goal = G.byName.drink, stage = "use", useAt = 5 }; kind()
+    H.expect(st.wary == nil and rec.goalX == nil, "in the middle of a drink: they finish it")
+    -- frightened off
+    clean(SHUN, 5); you_({ weapon = "gun", raised = true, blood = 9 })
+    D.testInputs = RT.DEFEND_WEAK
+    kind()
+    H.expect(st.away ~= nil and X.last.did == "away" and st.wary == nil, "alarmed, and the weaker: they get away")
+    clean({ trust = 35, kindness = 45, caution = 60, loner = 65, nerve = 80, temper = 70 }, 3); you_({ weapon = "gun", raised = true, blood = 9 })
+    D.testInputs = RT.DEFEND_STRONG
+    local k8 = kind()
+    H.expect(k8 == "against" and st.chal ~= nil and st.foe == nil, "alarmed, and the stronger: they stand against you, and still do not attack")
+    D.testInputs = nil
+
+    -- talk
+    clean(MID, 2); X.testYou = show
+    H.expect(X.refuses(body, rec, st, player) == nil, "a wary one will talk")
+    you_({ weapon = "gun" }); H.expect(X.refuses(body, rec, st, player) == "weapon", "not with a gun in your hand")
+    clean(SHUN, 2); H.expect(X.refuses(body, rec, st, player) == "wont", "one who wants nothing to do with you will not")
+    you_({ weapon = "gun" })
+    H.expect(X.refuses(body, rec, st, player) == "wont", "whatever is in your hand")
+    clean(MID, 5); HN.Walk.go(body, rec, st, 23640, 23600, 0, nil, nil, "test")
+    st.stance = { [who] = { pushed = 0, d = 7 } }; kind()
+    H.expect(st.wary ~= nil and st.wary.back ~= nil, "(stopped to watch you)")
+    s.x = 23602.5
+    H.expect(Talk.begin(rec.id, player) == nil and st.wary == nil and st.talk.back ~= nil and st.talk.back.x == 23640, "you talk to them: the walk that waited is what they go back to")
+    Talk.finish(rec.id, "closed")
+    H.expect(rec.goalX == 23640, "and they do")
+
+    -- kills on sight
+    clean(MID, 10)
+    D.testHostile, D.testKills, D.testInputs = true, true, RT.DEFEND_STRONG
+    HN.Fight.weapon = function() return { item = "x" } end
+    D.hostility(body, rec, st, player, who, 23600.5, 23600.5, HN.now())
+    H.expect(st.foe ~= nil and st.foe.hostile and st.warn == nil, "one who kills on sight: no warning, from 10 tiles")
+    st.foe, rec.hosAt = nil, nil
+    D.testInputs = RT.DEFEND_WEAK
+    D.hostility(body, rec, st, player, who, 23600.5, 23600.5, HN.now())
+    H.expect(st.foe == nil and st.warn == nil, "but not when they would lose")
+    D.testKills, D.testInputs = nil, RT.DEFEND_STRONG
+    D.hostility(body, rec, st, player, who, 23600.5, 23600.5, HN.now())
+    H.expect(st.foe == nil and st.warn == nil, "the others not from 10 tiles")
+    s.x = 23605.5
+    D.hostility(body, rec, st, player, who, 23600.5, 23600.5, HN.now())
+    H.expect(st.foe == nil and st.warn ~= nil, "and with a warning, as before")
+    st.warn, D.testHostile, D.testInputs = nil, false, nil
+    HN.Fight.weapon = realArm
+
+    -- toward each other
+    clean(MID, 6)
+    local o = { id = S.newId() }
+    HN.Look.newLook(o); HN.Look.newName(o)
+    o.x, o.y, o.z, o.born, o.prof, o.tr, o.pe = 23608, 23600, 0, 7, "none", {}, MID
+    S.add(o)
+    local ob = RT.buildBody(o, true)
+    local ost = RT.walkState(o.id)
+    X.meets(body, rec, st, o.id, ob, ost, 1.6, nil)
+    H.expect(X.toward(st, o.id) == "wary" and X.last.did == "room" and rec.goalX ~= nil, "two strangers standing close: one gives the other room")
+    clean(OPEN, 6)
+    X.meets(body, rec, st, o.id, ob, ost, 4, nil); X.meets(body, rec, st, o.id, ob, ost, 4, nil)
+    H.expect(hey == 1 and X.last.did == "greet", "an open one says hey, once")
+    clean(MID, 6); rec.home = { b = "hh" }
+    local realB = HN.Places.buildingOf
+    HN.Places.buildingOf = function() return "def", "hh" end
+    X.meets(body, rec, st, o.id, ob, ost, 4, "hh")
+    H.expect(X.last.did == "challenge" and #bubbles == 1, "somebody walks into their home: told to go")
+    HN.Places.buildingOf = realB
+    -- the rate, and what a test of something else sees
+    X.testYou = nil
+    RT.talkTesting = {}
+    clean(MID, 2); kind()
+    H.expect(st.stance == nil and st.wary == nil and X.refuses(body, rec, st, player) == nil, "while another test runs they take no notice of you")
+    RT.talkTesting = nil
+    HN.Places.buildingOf = function() return nil end
+    local realP, real1 = getSpecificPlayer, player
+    local full = setmetatable({ getHumanVisual = function() return { getTotalBlood = function() return 2.5 end } end, getBodyDamage = function() return { getOverallBodyHealth = function() return 50 end } end }, { __index = real1 })
+    getSpecificPlayer = function() return full end
+    clean(MID, 6); kind()
+    local seenYou = X.you(full, HN.now())
+    H.expect(seenYou.blood == 2.5 and seenYou.hp == 50 and seenYou.weapon == nil and seenYou.raised == false and near(st.stance[who].v, 25 + 5 - 8), "blood and wounds are read off you")
+    getSpecificPlayer = realP
+    HN.Places.buildingOf = realB
+    H.expect(X.toward(st, who) ~= nil, "(read off the real you)")
+    local bad = nil
+    for k in pairs(HN.disabled) do if string.find(k, "stance", 1, true) or string.find(k, "meet", 1, true) or k == "talk.stance" then bad = k end end
+    H.expect(bad == nil, "nothing failed along the way (" .. tostring(bad) .. ")")
+    HN.removeAll()
+    getText = realText
+    D.testHostile = nil
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -29965,6 +30233,9 @@ local ok126, err126 = pcall(section126)
 sightBlocked, playerInvisible = false, false
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok126, "section 126 ran to the end (" .. tostring(err126) .. ")")
+local ok127, err127 = pcall(section127)
+if HN.Defend ~= nil then HN.Defend.testHostile, HN.Defend.testKills, HN.Defend.testInputs = nil, nil, nil end
+H.expect(ok127, "section 127 ran to the end (" .. tostring(err127) .. ")")
 end)()
 
 H.done()

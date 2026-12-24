@@ -44,6 +44,14 @@ local function finish(c, text)
     RT.say(c.player, text)
 end
 
+-- Called over: to a free square right beside you.
+function TT.call(c, body, rec, st)
+    local p = c.player
+    if HN.dist2(body:getX(), body:getY(), p:getX(), p:getY()) <= TT.NEAR * TT.NEAR then return end
+    local near = HN.Body.findFreeSquare(math.floor(p:getX()), math.floor(p:getY()), math.floor(p:getZ()), 1, 1)
+    if near ~= nil then HN.Walk.go(body, rec, st, near:getX(), near:getY(), near:getZ(), nil, nil, "talk test") end
+end
+
 -- Somewhere to walk to: a few tiles off, and on your side of them, so that they are still
 -- near when they are asked.
 function TT.sendOff(c, body, rec, st)
@@ -92,6 +100,12 @@ local function talkStep()
         if since < 0.5 then return RT.after(0.25, talkStep) end
         c.walked = rec.goalX ~= nil
         local why = UI.talkTo(c.id)
+        if why == "far" and (c.tries or 0) < 3 then
+            c.tries = (c.tries or 0) + 1
+            TT.call(c, body, rec, st)
+            on("come")
+            return RT.after(0.25, talkStep)
+        end
         if why ~= nil then return finish(c, "TALK TEST NOT RUN: " .. c.name .. " can't talk now (" .. why .. ")") end
         c.x0, c.y0 = nil, nil
         on("turn")
@@ -194,10 +208,7 @@ function TT.talk(player)
     local now = HN.now()
     HN.Defend.testHostile = false
     RT.talkTesting = { kind = "talk", id = id, name = name, player = player, start = now, phase = "come", phaseAt = now, did = {} }
-    if HN.dist2(body:getX(), body:getY(), player:getX(), player:getY()) > TT.NEAR * TT.NEAR then
-        local near = HN.Body.findFreeSquare(math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ()), 1, 1)
-        if near ~= nil then HN.Walk.go(body, rec, st, near:getX(), near:getY(), near:getZ(), nil, nil, "talk test") end
-    end
+    TT.call(RT.talkTesting, body, rec, st)
     RT.say(player, "Talk test: stand still and watch " .. name .. " and the window")
     RT.after(0.25, talkStep)
 end

@@ -11,7 +11,16 @@
 --  * FAIL: which pair, and who saw whom.
 --  * NOT RUN: no open ground near you.
 --
--- Call rate: on command only; one look every quarter second for at most PT.NOTICE_S s.
+-- Stranger test (P2). Three people of a fixed nature are made two tiles from you, one
+-- after another: an open one, one from the middle of the road, one who wants nothing to do with
+-- strangers. For each, first with your hands empty, then as if you held a gun on them (the test
+-- stands in for what shows of you).
+--  * PASS: hands empty, the first is at ease and says hey, the second is wary and watches you,
+--    keeps a few tiles or tells you to stop, the third moves off; with the gun each is worse by a step.
+--  * FAIL: who, and what they did instead. NOT RUN: they can't see you (Invisible off), or no
+--    open ground.
+--
+-- Call rate: on command only; one look every quarter second for at most a minute.
 
 require "HumanNature/HN_Core"
 require "HumanNature/HN_Runtime"
@@ -143,6 +152,95 @@ function PT.notice(player)
     if not put(c, "faces") then return finish(c, "NOTICE TEST NOT RUN: stand near open ground") end
     RT.say(player, "Notice test: pairs of survivors are made near you, one pair after another; under half a minute")
     RT.after(0.25, noticeStep)
+end
+
+---------------------------------------------------------------------------
+-- The Stranger test
+---------------------------------------------------------------------------
+
+PT.PEOPLE = {
+    { name = "an open one", pe = { trust = 80, kindness = 70, caution = 40, loner = 30, nerve = 45, temper = 40 }, k = "ease", did = { greet = true }, gun = { wary = true } },
+    { name = "one from the middle of the road", pe = { trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 45, temper = 50 }, k = "wary", did = { room = true, challenge = true, watch = true }, gun = { shun = true } },
+    { name = "one who wants nothing to do with strangers", pe = { trust = 35, kindness = 45, caution = 60, loner = 65, nerve = 45, temper = 50 }, k = "shun", did = { off = true }, gun = { afraid = true, against = true } },
+}
+PT.STRANGER_S = 9 -- for each half
+
+local function strangerEnd(c, text)
+    HN.Stance.testYou = nil
+    finish(c, text)
+end
+
+local function next1(c)
+    c.i = c.i + 1
+    RT.dropPeople(c.made)
+    c.made = {}
+    local want = PT.PEOPLE[c.i]
+    if want == nil then
+        strangerEnd(c, "STRANGER TEST PASS: " .. table.concat(c.did, "; "))
+        return false
+    end
+    local rec = RT.spawnInSight(c.player, 2)
+    if rec == nil then
+        strangerEnd(c, "STRANGER TEST NOT RUN: no open ground beside you")
+        return false
+    end
+    c.made[1] = rec.id
+    for k, v in pairs(want.pe) do rec.pe[k] = v end
+    rec.hp, rec.home = nil, nil
+    c.rec, c.want, c.half, c.at, c.seenAt = rec, want, 1, HN.now(), nil
+    HN.Stance.testYou = {}
+    HN.Stance.last = nil
+    RT.standBy(rec.id)
+    RT.walkState(rec.id).gThinkAt = HN.now() + 120000
+    HN.Goals.pending[rec.id] = nil
+    return true
+end
+
+local function strangerStep()
+    local c = RT.talkTesting
+    if c == nil or c.kind0 ~= "stranger" then return end
+    local body = RT.bodies[c.rec.id]
+    if body == nil then return strangerEnd(c, "STRANGER TEST NOT RUN: they went away") end
+    local st, now = RT.walkState(c.rec.id), HN.now()
+    local since = (now - c.at) / 1000
+    local k, e = HN.Stance.toward(st, HN.Grudge.key(c.player))
+    if k == nil then
+        if since > 5 then return strangerEnd(c, "STRANGER TEST NOT RUN: they do not see you. Turn Invisible off") end
+        return RT.after(0.25, strangerStep)
+    end
+    local last = HN.Stance.last
+    if c.half == 1 then
+        local d = last ~= nil and last.id == c.rec.id and last.did or nil
+        if k == c.want.k and d ~= nil and c.want.did[d] then
+            local words = { greet = "said hey", room = "gave you room", challenge = "told you to stop", watch = "stopped to watch you", off = "moved off" }
+            c.said = c.want.name .. " was " .. k .. " and " .. words[d]
+            c.half, c.at = 2, now
+            HN.Stance.testYou = { weapon = "gun", raised = true }
+            st.chal, st.stance = nil, nil
+        elseif since > PT.STRANGER_S then
+            return strangerEnd(c, "STRANGER TEST FAIL: your hands empty, " .. c.want.name .. " was " .. tostring(k) .. " (" .. HN.round(e.v or 0) .. ") and did \"" .. tostring(d) .. "\"")
+        end
+    else
+        if c.want.gun[k] then
+            c.did[#c.did + 1] = c.said .. "; a gun on them: " .. k
+            if not next1(c) then return end
+        elseif since > PT.STRANGER_S then
+            return strangerEnd(c, "STRANGER TEST FAIL: a gun held on them, " .. c.want.name .. " was " .. tostring(k) .. " (" .. HN.round(e.v or 0) .. ": " .. tostring(e.why) .. ")")
+        end
+    end
+    RT.after(0.25, strangerStep)
+end
+
+function PT.stranger(player)
+    player = player or getSpecificPlayer(0)
+    if player == nil or not RT.active then return end
+    if RT.testBusy() then return RT.say(player, "Stranger test: a test is already running") end
+    local c = { kind0 = "stranger", player = player, made = {}, did = {}, i = 0 }
+    RT.talkTesting = c
+    HN.Defend.testHostile = false
+    if not next1(c) then return end
+    RT.say(player, "Stranger test: three strangers, one after another; stand still. Under a minute")
+    RT.after(0.25, strangerStep)
 end
 
 return PT

@@ -75,6 +75,7 @@
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
 local Skills = require "HumanNature/HN_Skills"
+local Dice = require "HumanNature/HN_Dice"
 
 local Traits = {}
 HN.Traits = Traits
@@ -124,6 +125,16 @@ Traits.MAX_DRAWS = 30          -- safety cap on every draw loop
 -- Personality: the six numbers, and how traits nudge them (by the end of the trait
 -- id, lower case). Small on purpose: the roll makes the person, a trait leans it.
 Traits.PERSONALITY = { "nerve", "caution", "kindness", "trust", "temper", "ambition" }
+-- (v0.2.107, interaction-plan.md P2; Joe, 2026-12-23: "YES") four more: how much they keep to
+-- themselves, how hard their ties are to break, how they take a slight, how truthful they are.
+-- Rolled from their id (HN_Dice), leaned a little by the job. loner is read by HN_Stance; the
+-- other three wait for the stages that need them (P3, P7 to P9, dialogue).
+Traits.PERSONALITY_MORE = { "loner", "loyalty", "pride", "honesty" }
+Traits.JOB_NUDGE = {
+    parkranger = { loner = 15 }, lumberjack = { loner = 10 }, fisherman = { loner = 10 },
+    policeofficer = { honesty = 10, loyalty = 5 }, fireofficer = { loyalty = 10 }, veteran = { loyalty = 10, pride = 5 },
+    burglar = { honesty = -20 },
+}
 Traits.NUDGE = {
     brave = { nerve = 20 },
     cowardly = { nerve = -20 },
@@ -448,6 +459,23 @@ function Traits.rollPersonality(traitIds)
     return pe
 end
 
+-- (v0.2.107) The four that came later, for somebody who has none: when they are made, and at
+-- load for people from before. Twelve seeded rolls, once per person.
+function Traits.morePersonality(rec)
+    if rec.pe == nil then rec.pe = {} end
+    local nudge = rec.prof ~= nil and Traits.JOB_NUDGE[Traits.short(rec.prof)] or nil
+    for i = 1, #Traits.PERSONALITY_MORE do
+        local what = Traits.PERSONALITY_MORE[i]
+        if rec.pe[what] == nil then
+            local v = 0
+            for k = 0, 2 do v = v + Dice.range(0, 100, Dice.for01(rec, "pe." .. what, k)) end
+            v = math.floor(v / 3 + 0.5) + (nudge ~= nil and nudge[what] or 0)
+            if v < 0 then v = 0 elseif v > 100 then v = 100 end
+            rec.pe[what] = v
+        end
+    end
+end
+
 -- Once per survivor, ever. Returns true if the person was made now.
 function Traits.makePerson(rec)
     if rec.prof ~= nil or not Traits.ready or #Traits.profs == 0 then return false end
@@ -457,6 +485,7 @@ function Traits.makePerson(rec)
     rec.tr = pk.ids
     rec.pts = { p = prof.cost, f = Traits.freePoints(), s = pk.spent, o = Traits.penalty(pk.bad) }
     rec.pe = Traits.rollPersonality(pk.ids)
+    Traits.morePersonality(rec)
     -- starting skills; XP already in the record (debug, older saves) is kept if higher
     rec.kn = {}
     local start = Traits.startLevels(prof, pk.ids)
@@ -579,6 +608,10 @@ function Traits.personalityText(rec)
     local parts = {}
     for i = 1, #Traits.PERSONALITY do
         local w = Traits.PERSONALITY[i]
+        parts[#parts + 1] = w .. " " .. Traits.personality(rec, w)
+    end
+    for i = 1, #Traits.PERSONALITY_MORE do
+        local w = Traits.PERSONALITY_MORE[i]
         parts[#parts + 1] = w .. " " .. Traits.personality(rec, w)
     end
     return table.concat(parts, ", ")

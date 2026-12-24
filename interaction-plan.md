@@ -191,6 +191,8 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 
 ### P2. Sizing someone up
 
+**Built, v0.2.107 (2026-12-23), `HN_Stance.lua`.** Every number is at the top of that file, all Joe's to change. Left for later: the surrender sign as an answer (P4 reads signs), how many are with you (P7), your armour, and a demand from those who take what they can (P8; until then they warn and attack, as in combat's H8). His word that day: the automatic whispered "hey" goes, greetings are organic; recorded voices for basic lines may come later from an open pack (`Talk.say` is the one place every line goes through).
+
 - **Rule (real life):** a stranger is judged by what shows. Things that count, each a weight: a weapon in hand, and whether it is up; blood on them; how hurt they look; running or calm; alone or with others; what they are doing (fighting zombies, going through a house, standing in my home); how close, and whether they are coming closer; day or night; and whether I am armed, hurt, cornered, or at home.
 - **Against their own nature:** trust (read for the first time), caution, nerve, kindness, temper, and the four new numbers (Joe's choice 16, settled: loner, loyalty, pride, honesty), which this stage adds to every person.
 - **A natural spread of people (Joe, 2026-12-23).** Nobody is given a label. The spread of those numbers is set so that the world holds the mix you would expect, and the shares below are a starting guess, his to change:
