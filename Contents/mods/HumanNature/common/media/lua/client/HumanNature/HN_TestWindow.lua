@@ -155,6 +155,7 @@ Win.ROWS = {
     { "Threat test: a gun held on them: do they back away, or warn you to lower it?", "threat", sp = true },
     { "Talk test: they stop, talk, close, go on; and a lost window lets them go", "talk", sp = true },
     { "Prompt test: of three people, is the one you face picked? (they are made round you)", "prompt", sp = true },
+    { "Notice test: do survivors see each other, and not through walls or behind them?", "notice", sp = true },
     { tab = "Guns", head = "Guns" },
     { "Gun test: a pistol, rounds and a magazine in their pockets", "gun", sp = true },
     { "Swap test: bat away, gun out, and back: is each shown?", "swap", sp = true },
@@ -284,6 +285,7 @@ Win.ACTIONS = {
     lookSleek = function() HN.Options.list.look:setValue(1) end,
     lookVanilla = function() HN.Options.list.look:setValue(2) end,
     lookClean = function() HN.Options.list.look:setValue(3) end,
+    notice = function(win, p) HN.PeopleTest.notice(p) return "Notice test: the answer shows over your head in under half a minute" end, -- (v0.2.106)
     prompt = function(win, p) HN.TalkTest.prompt(p) return "Prompt test: stand still; the answer shows over your head" end, -- (v0.2.105)
     swap = function(win, p) HN.RT.swapTest(p) return "Swap test: the answer shows over your head" end,
     coming = function(win, p) HN.RT.comingTest(p) return "Coming test: the answer shows over your head" end,

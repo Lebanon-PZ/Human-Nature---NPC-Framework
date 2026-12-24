@@ -142,7 +142,9 @@ local function knownIn(rec, k, b)
     return best
 end
 
--- Does somebody else live there?
+-- Does somebody else live there? Everybody's record: for people on paper, who can't be asked
+-- what they have seen. (v0.2.106: somebody with a body knows it only by having seen it:
+-- Meet.livedIn.)
 function Home.taken(rec, b)
     for id, r in pairs(Store.records()) do
         if id ~= rec.id and r.home ~= nil and r.home.b == b then return true end
@@ -180,7 +182,7 @@ function Home.rate(rec, st, b, m, x, y, z)
         if n > Home.ROOMS then add(-Home.ROOM * (n - Home.ROOMS), n .. " rooms") end
     end
     if st ~= nil and Flee.dangerOn(rec, st, Flee.worldMinutes(), z, x, y, x, y, Home.DANGER_R) ~= nil then add(-Home.DANGER, "zombies about") end
-    if Home.taken(rec, b) then add(-Home.TAKEN, "somebody lives there") end
+    if HN.Meet.livedIn(rec, b) then add(-Home.TAKEN, "somebody lives there") end
     return v, table.concat(why, ", ")
 end
 

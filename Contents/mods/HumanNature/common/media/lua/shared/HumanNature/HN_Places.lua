@@ -764,7 +764,7 @@ function Places.lookStep(look, rec, k, now, skip, note)
                 if sq ~= nil then
                     if note ~= nil then note(sq, x, y) end
                     local def, id = Places.buildingOf(sq)
-                    if def ~= nil and not Places.searched(rec, id, k, now) and (skip == nil or not skip(x, y)) then
+                    if def ~= nil and not Places.searched(rec, id, k, now) and (skip == nil or not skip(x, y, id)) then
                         local d2 = HN.dist2(x, y, look.x, look.y)
                         if best2 == nil or d2 < best2 then best, best2 = sq, d2 end
                     end

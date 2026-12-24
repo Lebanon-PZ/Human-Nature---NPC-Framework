@@ -222,6 +222,7 @@ Goals.ordering = false     -- true while a goal gives its own walk order
 Goals.nearHook = function(rec, st, body, r) return r end -- how near a zombie keeps them up
 Goals.enterHook = nil  -- fn(rec, building id, x, y, z): they start going through a house
 Goals.houseHook = nil  -- fn(body, rec, st, g, nowMin): they have been through it; true: the goal is done
+Goals.inUseHook = nil  -- (v0.2.106) fn(rec, st, building id): somebody else is going through it, as far as they know (HN_Meet)
 Goals.ateHook = nil    -- (v0.2.100) fn(rec, obj): they ate or took something out of this (HN_Larder)
 Goals.restedHook = nil -- fn(body, rec, st, nowMin): they woke up rested
 
@@ -909,7 +910,13 @@ local function run(body, rec, st, g, now)
     end
     if g.stage == "look" then
         local wnow = Flee.worldMinutes()
-        local function risky(x, y) return Flee.dangerOn(rec, st, wnow, g.look.z, x, y, x, y, Flee.DANGER_R) ~= nil end
+        local function risky(x, y, b)
+            if Flee.dangerOn(rec, st, wnow, g.look.z, x, y, x, y, Flee.DANGER_R) ~= nil then return true end
+            -- (v0.2.106) a house somebody else is going through: only if there is no other
+            if Goals.inUseHook == nil or g.look.any or not Goals.inUseHook(rec, st, b) then return false end
+            g.look.passed = true
+            return true
+        end
         local note = nil
         if g.goal.outside ~= nil and g.fallback == nil and Places.dares(rec, g.goal.kind) then -- (v0.2.102)
             note = function(s2, x, y) if g.fallback == nil then g.goal.outside(rec, g, s2, x, y) end end
@@ -918,6 +925,13 @@ local function run(body, rec, st, g, now)
         if note ~= nil and g.fallback ~= nil then
             HN.log(name(rec) .. " notes " .. g.fallback.what .. " at " .. g.fallback.x .. "," .. g.fallback.y .. " and looks on for " .. forWord(g.goal))
             if g.goal.cantWait(rec) then return walkTo(body, rec, st, g, nowMin) end
+        end
+        if (sq == "none" or (g.goal.reach ~= nil and g.reach ~= nil and sq == nil and g.look.r > g.reach)) and g.look.passed then
+            -- (v0.2.106) nothing but houses that others are in: they will do
+            HN.log(name(rec) .. " finds only houses that somebody is going through, and takes one of those")
+            g.look = Places.lookStart(g.look.x, g.look.y, g.look.z)
+            g.look.any = true
+            return
         end
         if sq == "none" then return giveUp(body, rec, st, g, nowMin) end
         if sq ~= nil then

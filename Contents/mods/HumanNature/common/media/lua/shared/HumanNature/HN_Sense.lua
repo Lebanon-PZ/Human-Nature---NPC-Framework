@@ -700,6 +700,7 @@ function Sense.update(body, rec, st, now, P)
     if seen ~= nil then
         st.seenAt = now
         st.seenX, st.seenY, st.seenZ = P.x[seen], P.y[seen], P.z[seen] -- last seen spot
+        if Sense.onSee ~= nil then HN.tryOnce("sense.onSee", Sense.onSee, rec, P.obj[seen], seenD2, st, now) end -- (v0.2.106: HN_Meet)
         st.senseAt = now + Sense.SEEN_MS - SLACK
         local standing = rec.goalX == nil and not st.fleeing
         local turned = false

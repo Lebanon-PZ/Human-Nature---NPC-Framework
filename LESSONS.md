@@ -6749,3 +6749,31 @@ local score = d + Talk.SIDE * (1 - cos)
 **What went wrong.** The first run in the game said nothing useful: the survivor it made was one of the one in ten who are hostile, and she refused to talk. She was right, and the test was wrong. Dragging had a real fault: pulled off the edge of the screen, the window came back, but the spot it remembered was the one off the screen. Now it is put back first and remembered after.
 
 **Try it.** In `HN_Style.lua`, in the "sleek" table, change `rowHot` to `{ 0.20, 0.60, 0.45, 1 }` and reload the world. Your pick is green. Change it back when you miss the orange.
+
+## 249. Forty people looking at each other (v0.2.106)
+
+**What we built.** Survivors see each other. They look round at someone close by, take fright when they see someone running for their life, pass over a house someone else is searching, and learn whose home is whose by seeing them in it.
+
+**The trouble: pairs.** Ten people make 45 pairs. Forty make 780. If everyone looked at everyone every second, the wall checks alone would choke a weak PC. Four things keep it small:
+
+```lua
+if ab then sees(ia, ib, A, B, d2, now) end
+if ba then sees(ib, ia, B, A, d2, now) end
+```
+
+First, **one look serves both**. If no wall stands between Ann and Bert, none stands between Bert and Ann. Second, far pairs are looked at less often. Third, sums come before questions: who is too far or facing away is worked out on paper, and the game is only asked about walls for the pairs that are left. Fourth, there is a number of questions a turn, and the rest wait:
+
+```lua
+if left <= 0 then
+    Meet.count.waits = Meet.count.waits + 1
+    return false, left
+end
+```
+
+The pair that had to wait is the first one asked next time. That detail matters: start from the top each time, and the people at the end of the list would be blind for ever.
+
+**Fear spreads, knowledge does not.** Seeing someone run frightens you, and you look where they came from. You don't get told what is there. You have to see it.
+
+**What went wrong.** An old check failed, about two joggers bumping into each other. Nothing was wrong with the joggers. Both test people had been given the same name by chance, so "Tom Hale shoulders past Tom Hale" could not say who did it. The check now names them Ann and Bert. When a check looks for a name, make sure the names differ.
+
+**Try it.** In `HN_Meet.lua` set `Meet.LINES = 1` and press the Stress test on the Tools page. Compare "meet.look" in the job timings with 3.

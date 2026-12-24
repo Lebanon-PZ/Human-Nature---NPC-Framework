@@ -1,4 +1,4 @@
-# Human Nature (v0.2.105)
+# Human Nature (v0.2.106)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -217,7 +217,9 @@ A review of all that (v0.2.104): needs, health and survival gone through from en
 
 Talking (v0.2.105, `ui-plan.md` U1; `HN_Talk.lua`, `HN_TalkUI.lua`, `HN_Style.lua`, `HN_Options.lua`): face a survivor within 5 tiles and Talk, Trade and Medical show above the hotbar (the last two do nothing yet). T, or a click, within 3 tiles: they stop, face you, and a window opens with their portrait, what you notice about them, what they say and up to four replies (number keys, mouse, controller once it is open). It closes on Esc, a goodbye, 5 tiles' distance or danger, and they go back to what they were doing. How they talk comes from kindness against temper; what they say about hunger, thirst, tiredness, wounds and zombies about is true. Refused when they hold something against you, are hostile, busy or in danger. Words over their head only when no window is open. Options, Mods tab: the key, the look (Sleek, Vanilla, CleanUI), pausing while you talk, the window's place. Cost: "who are you facing" four times a second, only while a survivor's body is in the world; drawing only while something shows. "Talk test" and "Prompt test" on the People page.
 
-Loaded line: `[HumanNature] loaded v0.2.105`.
+Survivors see each other (v0.2.106, `interaction-plan.md` P1; `HN_Meet.lua`): with the eyes they have for you (distance, light, weather, the way they face, walls). They look round at somebody within 5 tiles, are frightened by somebody running for their life and look where that person came from, pass over a house somebody is going through while there is another, and learn whose home is whose by seeing them in it; two who settled in the same house: the later one looks for another. Faces are remembered for a week, longer the more often they have met. Cost: one job for all, four times a second, at most 3 wall checks each time; near pairs are looked at every 2 s, far ones every 4 or 8. "Notice test" on the People page.
+
+Loaded line: `[HumanNature] loaded v0.2.106`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

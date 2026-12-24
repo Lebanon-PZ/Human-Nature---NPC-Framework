@@ -1103,6 +1103,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Pack"] = nil -- (v0.2.92: food and water carried)
     package.loaded["HumanNature/HN_Larder"] = nil -- (v0.2.100: food kept at home)
     package.loaded["HumanNature/HN_Talk"] = nil -- (v0.2.105: being talked to)
+    package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
     package.loaded["HumanNature/HN_Living"] = nil -- (v0.2.104: the Living self-test)
     package.loaded["HumanNature/HN_Home"] = nil -- (v0.2.99: a home)
@@ -8447,7 +8448,7 @@ local function section33()
     HN.Store.records = function() looks = looks + 1; return realRecords() end
     seconds(10) -- the same game minute
     HN.Store.records = realRecords
-    H.expect(count("worldAge") <= 11, "the clock is read once a game second (" .. count("worldAge") .. " in 10 s)")
+    H.expect(count("worldAge") <= 12, "the clock is read once a game second, and once more as they note your face (" .. count("worldAge") .. " in 10 s)")
     H.expect(looks <= 13, "within one game minute the survivors are not looked at again (" .. looks .. " walks over the list in 10 s: the watchdog's own, about one a second)")
     local u0 = updates
     worldHours = 100 + 1 / 60
@@ -11511,7 +11512,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 28, "28 background jobs registered (v0.2.105: someone being talked to) (" .. #names .. ")")
+    H.expect(#names == 29, "29 background jobs registered (v0.2.106: who sees whom) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -25195,6 +25196,7 @@ local function section112()
     playerInvisible, playerGod = true, true
     placePlayer(9560.5, 9560.5)
     HN = startSession()
+    HN.Meet.ON = false -- (v0.2.106: these two stand as they are put; nobody turns to look)
     local Bp, Bd, F = HN.Bump, HN.Body, HN.Flee
     local function person(x, y)
         local rec = { id = HN.Store.newId() }
@@ -25209,6 +25211,7 @@ local function section112()
     local rb, bb = person(9603, 9600)
     seconds(2)
     local sa, sb = HN.RT.walkState(ra.id), HN.RT.walkState(rb.id)
+    ra.first, rb.first = "Ann", "Bert" -- (told apart by name)
     local wa, wb = HN.Store.fullName(ra), HN.Store.fullName(rb)
     local function put(xa, xb, yb)
         st(ba).x, st(ba).y, st(ba).fwd = xa, 9600.5, { 1, 0 }
@@ -27849,7 +27852,10 @@ local function section119()
     local other = { id = HN.Store.newId(), first = "Other", last = "One", home = { b = "homeB", x = 0, y = 0, z = 0, q = 1 } }
     H.expect(not M.taken(rec, "homeB"), "(only they do)")
     HN.Store.records()[other.id] = other
-    H.expect(M.taken(rec, "homeB") and near((M.rate(rec, {}, "homeB", nil, 0, 0, 0)), 20), "somebody else living there counts against it")
+    H.expect(M.taken(rec, "homeB") and near((M.rate(rec, {}, "homeB", nil, 0, 0, 0)), 32), "(v0.2.106) somebody else lives there, but nobody has seen it: it does not count")
+    rec.met = { [other.id] = { f = 0, l = 0, n = 1, h = "homeB" } }
+    H.expect(near((M.rate(rec, {}, "homeB", nil, 0, 0, 0)), 20), "somebody else seen living there counts against it")
+    rec.met = nil
     HN.Store.records()[other.id] = nil
 
     -- the one-press test
@@ -29673,6 +29679,213 @@ local function section125()
     HN.Defend.testHostile = nil
 end
 
+-- 126. Survivors see each other (v0.2.106, HN_Meet; interaction-plan.md P1).
+local function section126()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = true, false, nil
+    worldHours, timeOfDay = 8, nil
+    placePlayer(22600.5, 22600.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, M, G, S, P, Pn = HN.RT, HN.Meet, HN.Goals, HN.Store, HN.Places, HN.Panic
+    HN.Stock.ON, HN.Home.ON, HN.Defend.testHostile = false, false, false
+    HN.Sense.TURN_R = 5 -- (the rig widens it)
+    local function person(x, y, fx, fy, pe)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr, rec.pe = math.floor(x), math.floor(y), 0, 7, "none", {}, pe or { nerve = 50, kindness = 50, temper = 50, caution = 50 }
+        S.add(rec)
+        local body = RT.buildBody(rec, true)
+        local s = rawget(body, "__state")
+        s.x, s.y, s.fwd = x, y, { fx, fy }
+        return rec, body, RT.walkState(rec.id), s
+    end
+    local function look(secs) for _ = 1, (secs or 5) * 4 do ticks(15) end end
+    local function fresh() for _, r in pairs(S.records()) do local st = RT.walkState(r.id); st.ppl = nil; r.met = nil end M.reset() end
+
+    -- who sees whom
+    local a, ab, sa, xa = person(22610.5, 22600.5, 1, 0)
+    local b, bb, sb, xb = person(22620.5, 22600.5, -1, 0)
+    H.clear()
+    look()
+    H.expect(M.sees(sa, b.id) and M.sees(sb, a.id), "face to face, 10 tiles apart: they see each other")
+    H.expect(xa.fwd[1] > 0.99 and xb.fwd[1] < -0.99 and not H.logged("looks round at"), "(too far off to turn the head for) " .. xa.fwd[1] .. " " .. xb.fwd[1] .. " " .. (H.logged("looks round at") and "looked" or ""))
+    H.expect(a.met[b.id] ~= nil and a.met[b.id].n == 1 and b.met[a.id] ~= nil, "near enough to know the face again")
+    xb.fwd = { 1, 0 }
+    fresh(); look()
+    H.expect(M.sees(sa, b.id) and not M.sees(sb, a.id), "one with their back turned: seen, and sees nobody")
+    xa.fwd = { -1, 0 }
+    fresh(); look()
+    H.expect(not M.sees(sa, b.id) and not M.sees(sb, a.id) and M.count.lines == 0, "back to back: neither, and no wall was even asked about")
+    xb.x = 22613.0
+    fresh(); look()
+    H.expect(M.sees(sa, b.id) and M.sees(sb, a.id), "back to back but within 3 tiles: felt, as you are")
+    H.expect(xa.fwd[1] > 0.9 and xb.fwd[1] < -0.9, "and they look round")
+    xb.x, xa.fwd, xb.fwd = 22620.5, { 1, 0 }, { -1, 0 }
+    sightBlocked = true
+    fresh(); look()
+    H.expect(not M.sees(sa, b.id) and not M.sees(sb, a.id) and M.count.lines > 0, "a wall between: neither")
+    sightBlocked = false
+    sb.asleep = true
+    fresh(); look()
+    H.expect(M.sees(sa, b.id) and not M.sees(sb, a.id), "asleep: sees nobody")
+    sb.asleep = nil
+    xa.z = 2
+    fresh(); look()
+    H.expect(not M.sees(sa, b.id), "two floors apart: no")
+    xa.z = 0
+    xa.fwd = { 0.3, 0.954 }
+    xb.x = 22664.5
+    fresh(); look(9)
+    H.expect(not M.sees(sa, b.id) and M.sees(sb, a.id), "54 tiles off, at the edge of their view: too far for that eye, not for the other's")
+    xb.x, xa.fwd = 22620.5, { 1, 0 }
+    -- how often
+    fresh(); look(8)
+    H.expect(M.count.lines >= 3 and M.count.lines <= 5, "a near pair: one wall check every 2 s, for both of them (" .. M.count.lines .. " in 8 s)")
+    xb.x = 22640.5
+    fresh(); look(8)
+    H.expect(M.count.lines >= 2 and M.count.lines <= 3, "30 tiles off: every 4 s (" .. M.count.lines .. " in 8 s)")
+    xb.x = 22620.5
+    -- lost sight of, met again
+    fresh(); look()
+    xb.fwd = { -1, 0 }; xb.x = 22620.5; sightBlocked = true
+    look(12)
+    H.expect(not M.sees(sa, b.id) and sa.ppl[b.id] ~= nil and sa.ppl[b.id].x == 22620.5, "gone out of sight: no longer seen, but they know where that was")
+    H.expect(M.near(sa, 22610.5, 22600.5, 30) == 0, "and do not count as company")
+    sightBlocked = false
+    look(5)
+    H.expect(a.met[b.id].n == 1 and M.near(sa, 22610.5, 22600.5, 30) == 1, "back a moment later: the same meeting")
+    worldHours = worldHours + 2
+    look(32)
+    H.expect(a.met[b.id].n == 2, "seen again two hours on: another meeting")
+    -- faces fade
+    a.met.old1 = { f = 0, l = P.now() - 8 * 24 * 60, n = 1 }
+    a.met.old9 = { f = 0, l = P.now() - 8 * 24 * 60, n = 9 }
+    a.met.foe = { f = 0, l = P.now() - 8 * 24 * 60, n = 1 }
+    HN.Grudge.add(a, "foe", 60, nil, { k = "struck", what = "x" })
+    M.face(a, "new", P.now())
+    H.expect(a.met.old1 == nil and a.met.old9 ~= nil and a.met.foe ~= nil, "a face seen once is forgotten after a week; one seen often, or held a grudge against, is not")
+    a.gr, a.met = nil, nil
+    -- you
+    playerInvisible = false
+    HN.Sense.onSee(a, player, 100, sa, HN.now())
+    H.expect(M.met(a, HN.Grudge.key(player)) ~= nil, "they know your face too, from near by")
+    HN.Sense.onSee(b, player, 400, sb, HN.now())
+    H.expect(M.met(b, HN.Grudge.key(player)) == nil, "not from 20 tiles off")
+    playerInvisible = true
+
+    -- news for whoever listens
+    local heard = {}
+    M.listen(function(_, r, _, oid, orec, d2) heard[#heard + 1] = { r.id, oid, d2 } end)
+    fresh(); look(8)
+    H.expect(#heard == 2 and heard[1][3] == 100, "somebody has come into view: told once each, not at every look")
+
+    -- fear spreads
+    fresh()
+    sa.panic, sa.panicLv = 0, 0
+    look(3)
+    H.clear()
+    sb.fleeing, sb.fleeFrom = true, HN.now()
+    HN.Body.paces[bb] = 1
+    local realUp = HN.Flee.update
+    HN.Flee.update = function() end
+    look(3)
+    H.expect(H.logged("running for their life and looks where they came from") and (sa.panic or 0) >= 6.9, "somebody running for their life frightens who sees it (" .. tostring(sa.panic) .. ")")
+    H.expect(xa.fwd[1] > 0.9, "(they look past the runner, back along the way)")
+    look(6)
+    H.expect(sa.panic <= 7.1 and H.count("running for their life") == 1, "once for each flight")
+    sb.fleeFrom = HN.now() + 1
+    a.tr = { "base:desensitized" }
+    sa.panic = 0
+    look(3)
+    H.expect(sa.panic == 0, "not the Desensitized")
+    a.tr = {}
+    HN.Body.paces[bb], sb.fleeing, sb.fleeFrom = nil, nil, nil
+    HN.Flee.update = realUp
+
+    -- houses
+    local now = HN.now()
+    sa.ppl = { [b.id] = { at = now, x = 22620.5, y = 22600.5, z = 0, b = "h1" } }
+    H.expect(M.inUse(a, sa, "h1", now) and not M.inUse(a, sa, "h2", now), "a house they see somebody in is in use")
+    sa.ppl[b.id].at = now - 60000
+    H.expect(M.inUse(a, sa, "h1", now), "and for a while after")
+    sa.ppl[b.id].at = now - 200000
+    H.expect(not M.inUse(a, sa, "h1", now), "not for ever")
+    sa.ppl[b.id] = { at = now, x = 22620.5, y = 22600.5, z = 0 }
+    sb.goal = { b = "h3", walking = true, tx = 22630, ty = 22600 }
+    H.expect(M.inUse(a, sa, "h3", now), "somebody walking up to a house: that one too")
+    sb.goal.tx = 22680
+    H.expect(not M.inUse(a, sa, "h3", now), "still far from it: they can't know")
+    sb.goal = nil
+    H.expect(not M.inUse(a, {}, "h1", now) and not M.inUse(a, sa, nil, now), "(nobody seen, no house)")
+
+    -- looking for a house: those in use are passed over, but better one of those than none
+    local realLook, steps, asked = P.lookStep, 0, {}
+    P.lookStep = function(lk, r, k, nw, skip)
+        steps = steps + 1
+        if not skip(22630, 22600, "h1") then asked[#asked + 1] = "h1" end
+        if not skip(22640, 22600, "h9") then asked[#asked + 1] = "h9" end
+        return "none"
+    end
+    sa.ppl = { [b.id] = { at = HN.now(), x = 22620.5, y = 22600.5, z = 0, b = "h1" } }
+    sa.goal = { name = "drink", goal = G.byName.drink, stage = "look", buildings = 0, look = P.lookStart(22610, 22600, 0) }
+    sa.gThinkAt = HN.now() + 9999999
+    G.pending[a.id] = nil
+    H.clear()
+    G.step(ab, a, sa, HN.now())
+    H.expect(#asked == 1 and asked[1] == "h9" and sa.goal ~= nil and sa.goal.look.any == true and H.logged("only houses that somebody is going through"), "a house somebody is in is passed over; with nothing else about, they look again")
+    G.step(ab, a, sa, HN.now())
+    H.expect(#asked == 3 and asked[2] == "h1" and sa.goal == nil, "and this time it will do; no house at all: they give up, once")
+    P.lookStep = realLook
+    sa.gThinkAt, a.gNo = nil, nil
+
+    -- homes
+    a.home, b.home = nil, { b = "hh", x = 22620, y = 22600, z = 0, q = 1, at = 5 }
+    local realB = P.buildingOf
+    P.buildingOf = function(sq) if sq ~= nil and sq:getX() >= 22618 then return "def", "hh" end return nil end
+    a.met = nil
+    fresh(); look(3)
+    H.expect(a.met[b.id].h == "hh" and M.livedIn(a, "hh") and not M.livedIn(a, "other") and not M.livedIn(b, "hh"), "seen in their own home: they live there")
+    a.home = { b = "hh", x = 22620, y = 22600, z = 0, q = 1, at = 9 }
+    H.clear()
+    look(3)
+    H.expect(a.home == nil and b.home ~= nil and H.logged("already lives here, and will look for somewhere else"), "two in one house: the later one looks for another")
+    P.buildingOf = realB
+    b.home = nil
+
+    -- a crowd: nobody is left out, and the wall checks stay within their number
+    for i = 1, 18 do person(22605.5 + i * 1.5, 22610.5 + HN.mod(i, 3) * 4, 0, 1) end
+    fresh()
+    local lines0, worst = 0, 0
+    for _ = 1, 60 do
+        ticks(15)
+        local d = M.count.lines - lines0
+        lines0 = M.count.lines
+        if d > worst then worst = d end
+    end
+    H.expect(worst <= M.LINES and M.count.waits > 0, "20 people: never more than " .. M.LINES .. " wall checks a step (" .. worst .. "), the rest wait")
+    local alone, st2 = nil, nil
+    for _, r in pairs(S.records()) do
+        st2 = RT.walkState(r.id)
+        if st2.ppl == nil then alone = r.id end
+    end
+    H.expect(alone == nil, "and within 15 s everybody has seen somebody (" .. tostring(alone) .. ")")
+    H.expect(M.count.pairs / 60 <= M.PAIRS, "(" .. HN.round(M.count.pairs / 60) .. " pairs a step)")
+    M.ON = false
+    local c0 = M.count.pairs
+    look(2)
+    H.expect(M.count.pairs == c0, "(switched off: nothing)")
+    M.ON = true
+    local d1 = M.describe(a, sa)
+    H.expect(type(d1) == "table", "its lines for the list")
+    local bad = nil
+    for k in pairs(HN.disabled) do if string.find(k, "meet", 1, true) or k == "sense.onSee" then bad = k end end
+    H.expect(bad == nil and not HN.Sched.jobs["meet.look"].off, "nothing failed along the way (" .. tostring(bad) .. ")")
+    HN.removeAll()
+    HN.Defend.testHostile = nil
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -29748,6 +29961,10 @@ H.expect(ok124, "section 124 ran to the end (" .. tostring(err124) .. ")")
 local ok125, err125 = pcall(section125)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok125, "section 125 ran to the end (" .. tostring(err125) .. ")")
+local ok126, err126 = pcall(section126)
+sightBlocked, playerInvisible = false, false
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok126, "section 126 ran to the end (" .. tostring(err126) .. ")")
 end)()
 
 H.done()

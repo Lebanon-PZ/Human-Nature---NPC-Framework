@@ -178,6 +178,8 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 
 ### P1. They see each other
 
+**Built, v0.2.106 (2026-12-23), `HN_Meet.lua`.** Notice test passed in game by self-run. Cost, by the Stress test (20 survivors, 40 zombies): 53.5 ms of work a second before, 58.5 after, 236 and 235 frames a second. "Taken" is still known by magic to people on paper (far away), until P12.
+
 - **Rule (real life; the game has no people but players):** the same eyes they have for you. Distance, light, weather, the cone they are facing, walls. No new sight rule is invented.
 - **What is kept.** For this session, per survivor: who they see now and where. Saved, per survivor: a short list of people they have met (first seen, last seen, how often). A face seen once and never again is forgotten after some days, so the list stays short.
 - **What it changes at once**, with nothing else built:
@@ -389,7 +391,7 @@ Joe answered on 2026-12-23. Settled in his words: 1, 9, 11, 12, 14, 16, 18, 19; 
 | 18 | What holds a person to you? | Three kept apart / one memory | **Settled by Joe, 2026-12-23:** "i still want some level of love, fear, and need, for a reason to stay partied with you or work at your base. Think: Love is Rick, Fear is Negan, Need is Jesus from the walking dead". Three, kept apart (P3's table) |
 | 19 | Do you ever see a number for what someone thinks of you? | Never / a vague cue / numbers | **Settled by Joe, 2026-12-23:** "never. not even in a seperate mode. remember this is a framework, modules can change it". The core never draws one and has no setting for it; an add-on can read them through a hook |
 
-Still open, and new: **the shares in P2's table** (open 1 in 6, wary nearly half, wants nothing to do with you 1 in 4, takes what they can 1 in 10, kills on sight 1 in 30). A starting guess; best judged after the Day test shows a dozen people meeting.
+**The shares in P2's table: Joe chose the plan's mix, 2026-12-23** (open 1 in 6, wary nearly half, wants nothing to do with you 1 in 4, takes what they can 1 in 10, kills on sight 1 in 30). His to change once he has met a dozen people.
 
 ## 11. Handover: for whoever builds this
 

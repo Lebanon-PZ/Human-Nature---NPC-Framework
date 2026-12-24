@@ -120,6 +120,7 @@ local Grey = require "HumanNature/HN_Grey" -- (v0.2.39: blurred lines)
 local Grudge = require "HumanNature/HN_Grudge" -- (v0.2.54: who hurt them)
 local Defend = require "HumanNature/HN_Defend" -- (v0.2.59: get away, or fight back)
 local Gun = require "HumanNature/HN_Gun" -- (v0.2.70: guns)
+require "HumanNature/HN_Meet" -- (v0.2.106: survivors see each other)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
@@ -1222,6 +1223,7 @@ end
 job("walk.step", RT.STEP_MS, "game", true, jobWalkStep, "walking bodies open doors ahead and check arrival")
 job("fight.react", RT.STEP_MS, "game", true, jobFight, "shoves a zombie that is on them")
 job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) end, "someone being talked to: do they stay?") -- (v0.2.105)
+job("meet.look", RT.STEP_MS, "game", false, function(now) HN.Meet.step(now) end, "who sees whom among the survivors, a few pairs at a time") -- (v0.2.106)
 job("treat.step", RT.STEP_MS, "game", true, jobTreat, "bandages a wound with what they carry")
 job("routemap.update", RT.STEP_MS, "game", false, jobRouteMap, "builds waiting room-and-door maps, a few rooms at a time")
 job("players", RT.WATCH_MS, "game", false, jobPlayers, "where the players are; is any body out")
@@ -1327,6 +1329,7 @@ local function onGameStart()
     Block.reset()
     Bump.reset()
     HN.Talk.reset()
+    HN.Meet.reset()
     HN.tryOnce("skills.readList", Skills.readList)
     HN.tryOnce("traits.readLists", Traits.readLists)
     -- survivors made before v0.1.58 have no profession yet: made once, now
@@ -6047,6 +6050,8 @@ function RT.skillRows(player)
     if did ~= nil then about[#about + 1] = did end
     local nature = HN.tryOnce("defend.nature", Defend.describeNature, rec, RT.walkState(id))
     if nature ~= nil then about[#about + 1] = nature end
+    local people = HN.tryOnce("meet.describe", HN.Meet.describe, rec, RT.walkState(id)) or {} -- (v0.2.106)
+    for i = 1, #people do about[#about + 1] = people[i] end
     return Store.fullName(rec), Skills.rows(rec), about
 end
 
