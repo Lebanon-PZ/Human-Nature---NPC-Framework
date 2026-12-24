@@ -5,7 +5,7 @@
 HumanNature = HumanNature or {}
 local HN = HumanNature
 
-HN.VERSION = "0.2.103"
+HN.VERSION = "0.2.104"
 HN.TAG = "[HumanNature]"
 
 -- Settings. Read at OnGameStart (sandbox values are fixed when the world is made).
@@ -22,6 +22,7 @@ HN.disabled = HN.disabled or {}
 function HN.log(msg)
     print(HN.TAG .. " " .. msg)
     if HN.logHook ~= nil then HN.logHook(msg) end
+    if HN.countHook ~= nil then HN.countHook(msg) end -- (v0.2.104: the Day test counts what happens)
 end
 
 function HN.dlog(msg)

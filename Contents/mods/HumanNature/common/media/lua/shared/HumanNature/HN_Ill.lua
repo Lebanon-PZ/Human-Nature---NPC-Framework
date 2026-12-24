@@ -98,6 +98,8 @@ Ill.seen = nil            -- a test's list: { id, move, played }
 
 Ill.roll = function(n) return ZombRand(n) end -- tests put their own in
 
+local levels = {}         -- session: record id -> the level last told
+
 local function name(rec) return Store.fullName(rec) end
 
 ---------------------------------------------------------------------------
@@ -214,6 +216,7 @@ function Ill.poison(rec, n, now)
     if n <= 0 or not Ill.ON then return end
     now = now or Needs.now()
     if rec.il ~= nil then Health.advance(rec, now) end -- (up to now by what was in them before)
+    if levels[rec.id] == nil then levels[rec.id] = Ill.level(rec, now) end -- (how they felt before it: Ill.tick)
     local p, f = Ill.value(rec, now)
     rec.il = { at = now, p = math.min(100, p + n), f = f }
 end
@@ -248,7 +251,6 @@ Places.riskHook = function(rec, item) return Ill.inFood(rec, Ill.read(item)) end
 -- Once a game minute (on the needs' walk): news
 ---------------------------------------------------------------------------
 
-local levels = {}         -- session: record id -> the level last told
 Ill.sudden = {}           -- record id -> true: it has just got worse (they throw up)
 
 function Ill.tick(rec, now)
@@ -259,11 +261,9 @@ function Ill.tick(rec, now)
         local p, f = Ill.value(rec, now)
         if p <= 0 and f <= 0 then rec.il = nil else rec.il = { at = now, p = p, f = f } end
     end
-    if old == nil and rec.il == nil then return end -- (the first look this session)
-    old = old or 0
-    if lv == old then return end
+    if old == nil or lv == old then return end -- (nil: the first look since the game was loaded, not news)
     HN.log(name(rec) .. (lv > 0 and " is " .. Moods.name("Sick", lv) or " is no longer " .. Moods.name("Sick", old)))
-    if lv > old and lv >= 2 then Ill.sudden[rec.id] = true end
+    if lv > old and lv >= 2 and HN.RT.bodies[rec.id] ~= nil then Ill.sudden[rec.id] = true end -- (far away nobody sees it, and it is over when you come)
     Moods.tell(rec, "Sick", lv, old)
 end
 Health.illTick = function(rec, now) Ill.tick(rec, now) end

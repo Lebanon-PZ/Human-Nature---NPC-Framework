@@ -1,4 +1,4 @@
-# Human Nature (v0.2.103)
+# Human Nature (v0.2.104)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -213,7 +213,9 @@ Being ill (v0.2.102): bad water, raw meat and rotten food make survivors ill, by
 
 Far away (v0.2.103): survivors you can't see live by the same rules as the ones you can. They eat and drink what they carry, go to real houses on the map for more, find what the game's own loot gives, choose a home, put food by there, sleep, treat their wounds and lie down when ill. Each house is gone through once, so the world empties around them; in a house they have been to, most of what was in the cupboards is gone when you open them. Come to the house one of them is in and they are there in person. "Far test" (Needs page) shows two days of three made-up lives in the console. Cost: a few sums a game hour for each of them; a house is gone through two cupboards at a time.
 
-Loaded line: `[HumanNature] loaded v0.2.103`.
+A review of all that (v0.2.104): needs, health and survival gone through from end to end, and a crowd watched through a whole day. Put right: badly hurt survivors no longer take a bandage off and on without end; someone very hungry or parched sees to that before lying down, and stays lying when there is nothing to be had; a sink they can't get to no longer holds them for good; nobody stands about half asleep after the game has saved; they think things over every ten game minutes, not every four hours; someone led back onto the same piece of furniture gives that way up; what a dead survivor had on them stays on the body; food put by at home is never lost. New: "Living self-test" and "Day test" (12 survivors live a day on fast forward) on the test window, and "Run all checks" now lists every self-test it runs. Cost: as before.
+
+Loaded line: `[HumanNature] loaded v0.2.104`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

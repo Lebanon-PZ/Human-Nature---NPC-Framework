@@ -1,9 +1,8 @@
 -- Human Nature: hunger, thirst and tiredness (v0.1.68, needs-progression-plan.md
 -- stage 8). Three numbers per survivor on the game's own 0 to 1 scale, rising at a
 -- player's rate, with the Hungry, Thirst and Tired moodles at the game's four
--- levels. Nothing acts on them yet: eating, drinking and sleeping come with survival
--- (survival-plan.md). Until then they rise to the top and stay there, and nothing
--- bad happens.
+-- levels. What is done about them is HN_Goals (near you) and HN_Paper (far away); what
+-- they do to a body is HN_Health.
 --
 -- Never counted up on a timer. The record keeps "these were the numbers at game
 -- minute M" (rec.nd = { at, h, t, f }), and the number now is worked out from the
@@ -346,7 +345,7 @@ function Needs.minute()
         local s = state[id]
         if s == nil or now >= s.nextAt then Needs.update(rec, now) end
         local home = rec.home -- (v0.2.103)
-        if home ~= nil and (home.store ~= nil or home.owe ~= nil or home.far) and Needs.homeHook ~= nil then HN.tryOnce("needs.homeHook", Needs.homeHook, rec, now) end
+        if (rec.owes ~= nil or home ~= nil and (home.store ~= nil or home.owe ~= nil or home.far)) and Needs.homeHook ~= nil then HN.tryOnce("needs.homeHook", Needs.homeHook, rec, now) end
         -- (v0.1.131) wounds over time ride on this once-a-game-minute walk (HN_Health);
         -- (v0.2.91) so does what starving and dying of thirst take
         s = state[id]

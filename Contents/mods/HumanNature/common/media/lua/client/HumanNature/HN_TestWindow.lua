@@ -208,6 +208,7 @@ Win.ROWS = {
     { "Dead tired test: do they lie down where they are?", "floor", sp = true },
     { "Starve test: what does dying of thirst take?", "starve", sp = true },
     { "Far test: three people live two days far away: do they manage?", "far", sp = true },
+    { "Living self-test", "living", sp = true },
     { "Goals self-test", "goalsTest", sp = true },
     { tab = "Health", head = "Nearest survivor: health and body parts" },
     { "Body parts (console)", "body", sp = true },
@@ -226,6 +227,7 @@ Win.ROWS = {
     { "Movement probe", "probe", sp = true },
     { "Room-and-door map here", "routeMap", sp = true },
     { "Test B: population cap", "testB", sp = true },
+    { "Day test: 12 survivors live a whole day on fast forward (near houses, Invisible and god on)", "day", sp = true },
     { "Stress test: 20 survivors and 40 zombies for a minute: what does it cost? (Invisible and god on)", "stress", sp = true },
 }
 
@@ -253,6 +255,8 @@ Win.ACTIONS = {
     carryList = function(win, p) HN.RT.carryList(p) return "What they carry is in the console" end,
     bite = function(win, p) HN.RT.biteTest(p) return "Bite test: the answer shows over your head in under 25 seconds" end,
     turn = function(win, p) HN.RT.turnTest(p) return "Turn test: the answer shows over your head in under 45 seconds" end,
+    living = function(win, p) HN.RT.livingTest(p) end, -- (v0.2.104)
+    day = function(win, p) HN.RT.dayTest(p) return "Day test: a day and an hour on fast forward, a few minutes" end, -- (v0.2.104)
     far = function(win, p) HN.RT.farTest(p) return "Far test: the answer is over your head, the two days in the console" end, -- (v0.2.103)
     farReal = function(win, p) HN.RT.farReal(p) return "two people far away" end, -- (v0.2.103: for self-runs only, no button)
     visit = function(win, p) HN.RT.visitTest(p) return "Visit test" end, -- (v0.2.103: for self-runs only, no button)

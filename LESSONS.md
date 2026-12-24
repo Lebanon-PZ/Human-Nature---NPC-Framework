@@ -6686,3 +6686,29 @@ The test turns `HN.shift` up an hour at a time, lets everyone live that hour, an
 **Going through a house bit by bit.** Twelve cupboards at once took up to 14 thousandths of a second: one stutter, on a good PC. Now it is two cupboards at a time, four times a second. The same work, and nobody feels it.
 
 **Try it.** Press the Far test on the Needs page and read the console. Then change `Paper.REACH = { 60, 120, 240 }` in `HN_Paper.lua` to `{ 30 }` and press it again. See who goes hungry first.
+
+## 247. Watch a whole day (v0.2.104)
+
+**What we built.** One button that checks every sum of needs, health and survival on the game's real things. Another that makes twelve survivors, puts the game on fast forward, and watches them for a whole day.
+
+**Why, when every test already passed?** Each of our tests looks at one thing, for a minute. Faults that sit between two things don't show there. The first full day found a survivor climbing onto a dresser under a window that would not open, stepping off, and climbing on again, for as long as anyone looked. Each step off counted as a fresh walk, so "how often have I been stuck" started at 0 every time:
+
+```lua
+if rec.goalX ~= nil then st.bad, st.retries = st.bad or bad, retries end
+```
+
+Now the walk goes on as the same walk: what they learned on it, and how often it failed, is kept.
+
+**Two rules that chase each other.** Someone very tired and very hungry, with no food anywhere, lay down, woke a minute later "too hungry to sleep", found that there was nothing to be done about it, and lay down again. All night. Both rules were right on their own. The trouble was that they asked different questions. Now both ask the same one:
+
+```lua
+if Goals.pressing(rec, st, nowMin, x, y) then return Goals.LIE end
+```
+
+*Is something pressing, and can something be done about it?* If you find two rules undoing each other, look for the one question both should be asking.
+
+**Someone else's eyes.** We had the code read by two readers who had never seen it, and asked them only for faults a player would meet, with proof. They found twenty-two. One of them: the rule that empties houses would also have emptied the pockets of a dead survivor. We had written that rule the same day and were sure of it. Being sure is not the same as being right, and it is hardest to see in what you have just made.
+
+**A test that was too strict.** The second day failed because one man "never slept". He was the kind who needs little sleep. Half the people going hungry is our fault; one who finds no food, or stays up, is just a person.
+
+**Try it.** Stand near some houses, god mode and Invisible on, and press the Day test on the Tools page. Go and make a coffee. Then read the lines that start with DAY TEST.

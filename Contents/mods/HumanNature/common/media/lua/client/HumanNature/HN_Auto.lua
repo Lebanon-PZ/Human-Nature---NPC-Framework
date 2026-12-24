@@ -92,6 +92,7 @@ Auto.STEP_S = 0.5    -- one look this often while a run is on
 Auto.QUIET_S = 3     -- no new answer for this long, and nothing running: the test is over
 Auto.SILENT_S = 30   -- pressed, nothing running, nothing said: not a test that answers
 Auto.TIMEOUT_S = 320 -- the longest any one test is waited on
+Auto.LONG = { day = 6000 } -- (v0.2.104) ... but for these (the mod's clock: on fast forward it runs as fast as the game)
 Auto.DO_S = 1.5      -- after a do: step
 Auto.KEEP = 12       -- answer lines kept per step
 
@@ -175,7 +176,10 @@ function Auto.begin(step, now, player)
         getCore():TakeFullScreenshot("HN_" .. string.gsub(arg, "[^%w]", "") .. ".png")
         c.kind, c.verdict = "set", "SET"
     elseif key == "speed" then
-        UIManager.getSpeedControls():SetCurrentGameSpeed(tonumber(arg) or 1)
+        -- (v0.2.104: the button sets both; the call alone puts the speed back to 1)
+        local n = tonumber(arg) or 1
+        UIManager.getSpeedControls():SetCurrentGameSpeed(n)
+        getGameTime():setMultiplier(({ 1, 5, 20, 40 })[n] or 1)
         c.kind, c.verdict = "set", "SET"
     elseif key == "place" then
         -- (v0.2.86) a new survivor this many tiles off down open ground, facing the player
@@ -241,9 +245,10 @@ function Auto.over(c, now)
     end
     local busy = RT.testBusy() or (HN.Checks ~= nil and HN.Checks.run ~= nil)
     if not busy and c.verdict ~= nil and now - c.lastAt >= Auto.QUIET_S * 1000 then return true end
-    if now - c.at >= Auto.TIMEOUT_S * 1000 then
+    local most = Auto.LONG[c.name] or Auto.TIMEOUT_S
+    if now - c.at >= most * 1000 then
         c.verdict = c.verdict or "NO ANSWER"
-        if busy then c.lines[#c.lines + 1] = "(still running after " .. Auto.TIMEOUT_S .. " s)" end
+        if busy then c.lines[#c.lines + 1] = "(still running after " .. most .. " s)" end
         return true
     end
     if not busy and c.verdict == nil and now - c.at >= Auto.SILENT_S * 1000 then

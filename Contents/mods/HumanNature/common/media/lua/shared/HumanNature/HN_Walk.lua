@@ -309,6 +309,7 @@ end
 -- (v0.1.114) Walk.wakeHook (set by the goals): someone asleep who is given any walk
 -- (fleeing, stepping aside, an order) gets up off the bed first. One compare otherwise.
 Walk.wakeHook = nil
+Walk.keepBad = nil
 -- (v0.1.120) Walk.downHook (set by HN_Bump): someone lying where they fell keeps the
 -- walk for when they are up. One compare otherwise.
 Walk.downHook = nil
@@ -324,7 +325,7 @@ function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
     Walk.setGoal(rec, x, y, z, viaX, viaY)
     Move.order(rec, st, x, y, z, why)
     resetProgress(st)
-    st.bad = nil
+    st.bad = Walk.keepBad -- (v0.2.104: nil but for a walk that goes on from the next square)
     st.cross = nil
     st.picks = 0
     st.used = nil
@@ -1215,9 +1216,21 @@ function Walk.progress(body, rec, st)
             body:setX(f:getX() + 0.5); body:setY(f:getY() + 0.5)
             body:setLastX(f:getX() + 0.5); body:setLastY(f:getY() + 0.5)
             HN.log(Store.fullName(rec) .. " steps off the blocked square at " .. here:getX() .. "," .. here:getY() .. " onto " .. f:getX() .. "," .. f:getY())
+            -- (v0.2.104, the first Day test: a survivor under a window that won't open stepped off
+            -- the dresser below it and climbed back onto it for as long as anyone looked) It is
+            -- the same walk still: what they have learned on it and how often they have been
+            -- stuck are kept, and the way through that led them onto it is not picked again.
             local vx, vy = rec.viaX, rec.viaY
-            if stairsNext(rec, st) then vx, vy = nil, nil end -- (found and planned afresh)
+            local bad, retries, cross = st.bad, st.retries, st.cross
+            if stairsNext(rec, st) or cross ~= nil then vx, vy = nil, nil end -- (found and planned afresh)
+            if cross ~= nil and cross.obj ~= nil and retries > 1 then
+                bad = bad or {}
+                bad[cross.obj] = true
+            end
+            Walk.keepBad = bad -- (read by Walk.go before it plans)
             Walk.go(body, rec, st, rec.goalX, rec.goalY, rec.goalZ, vx, vy, "off a blocked square")
+            Walk.keepBad = nil
+            if rec.goalX ~= nil then st.bad, st.retries = st.bad or bad, retries end
             return
         end
     end

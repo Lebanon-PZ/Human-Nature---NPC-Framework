@@ -147,7 +147,7 @@ RT.active = false
 RT.bodies = {}            -- record id -> IsoZombie (this session only, never saved)
 Sound.bodies = RT.bodies  -- (the noise listener tells our bodies from real zombies by this table)
 Paper.bodies = RT.bodies  -- (v0.1.107: a survivor with a body lives in the world, not on paper)
-if Events.OnFillContainer ~= nil then Events.OnFillContainer.Add(function(_, _, c) HN.tryOnce("paper.emptied", Paper.emptied, c) end) end -- (v0.2.103)
+if Events.OnFillContainer ~= nil then Events.OnFillContainer.Add(function(room, _, c) HN.tryOnce("paper.filled", Paper.filled, room, c) end) end -- (v0.2.103)
 Block.bodies = RT.bodies  -- (v0.1.119: standing survivors block you like a wall)
 Block.states = function(id) return RT.walkState(id) end
 Bump.bodies = RT.bodies
@@ -313,6 +313,7 @@ local function onLost(id, rec, body, what)
     RT.backoff[id] = nextWait
     RT.bodies[id] = nil
     RT.builtAt[id] = nil
+    HN.tryOnce("goals.leaveBody", Goals.leaveBody, rec, RT.walk[id], false) -- (v0.2.104)
     local lost = RT.describeLoss(body, rec) -- (read before the switches are taken back)
     Body.release(body) -- (v0.2.23) it is, or will be, somebody else's zombie
     HN.log(Store.fullName(rec) .. "'s body " .. what .. " " .. age .. " s after it was built, " ..
@@ -380,6 +381,8 @@ end
 local function parkBody(id, rec)
     local body = RT.bodies[id]
     if body == nil then return end
+    -- (v0.2.104) out of bed and hands empty first, so that where they stand is where they stood
+    if rec ~= nil then HN.tryOnce("goals.leaveBody", Goals.leaveBody, rec, RT.walk[id], Body.isAlive(body)) end
     if rec ~= nil and Body.isAlive(body) then
         Store.setPos(rec, body:getX(), body:getY(), body:getZ())
     end
@@ -1826,7 +1829,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil or more.home ~= nil or more.larder ~= nil or more.treat ~= nil or more.corpse ~= nil or more.ill ~= nil or more.river ~= nil or more.visit ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil or more.home ~= nil or more.larder ~= nil or more.treat ~= nil or more.corpse ~= nil or more.ill ~= nil or more.river ~= nil or more.visit ~= nil or more.day ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -10028,6 +10031,157 @@ function RT.goalsTest(player)
 end
 
 -- Console shortcuts: HumanNature.spawn(), .list(), .walkTo(x, y, z), .removeAll()
+-- Living self-test (on command only): see HN_Living.lua.
+function RT.livingTest(player)
+    local rec
+    rec, player = nearestRec(player)
+    if rec == nil then return end
+    local lines = HN.tryOnce("living.selfTest", HN.Living.selfTest, RT.bodies[rec.id], rec, RT.walkState(rec.id))
+    if lines == nil then return end
+    for i = 1, #lines - 1 do HN.log(lines[i]) end
+    RT.say(player, lines[#lines])
+end
+
+-- The people a test made are taken out again, body, record and all.
+function RT.dropPeople(ids)
+    for i = 1, #ids do
+        local id = ids[i]
+        if Store.get(id) ~= nil then
+            parkBody(id, nil)
+            Store.remove(id)
+            RT.walk[id] = nil
+            Skills.forget(id)
+            Needs.forget(id)
+            RT.retryAt[id], RT.backoff[id] = nil, nil
+        end
+    end
+end
+
+-- Day test (v0.2.104, living-plan.md L9; one press; near houses, Invisible and god mode on).
+-- RT.DAY_N new people are made round you and live RT.DAY_H game hours on fast forward, with
+-- nobody telling them anything. Every ten game minutes it looks at each: how hungry and thirsty,
+-- asleep or not, in their home at night or not. It counts what the console says happened
+-- (RT.DAY_COUNT) and measures the mod's work, as the Stress test does.
+--  * FAIL: a Lua error, a background job switched off, someone dead of hunger or thirst, or at
+--    the last level of either at the end, somebody Ridiculously Tired for two hours who never slept, or fewer
+--    than half of those alive who ate, or drank. (One of them may well find no food, or need
+--    little sleep: that is people. Half of them is us.)
+--  * PASS otherwise, with the numbers.
+-- Everyone it made is taken out again and the speed set back. Call rate: on command only.
+RT.DAY_N, RT.DAY_H, RT.DAY_SPEED = 12, 25, 20
+RT.DAY_COUNT = { { "meals", " eats " }, { "drinks", " drinks " }, { "things taken", " packs " }, { "homes chosen", " their home" }, { "came home", "heads home" }, { "lay down to sleep", " to sleep" }, { "rested", "wakes up rested" },
+    { "ill", " is ill" }, { "stuck", " is stuck" }, { "could not get there", "can't get to" }, { "could not get home", "can't get home" }, { "gave a room up", "can't get into" }, { "found nothing about", " nearby; will look again" }, { "deaths", " dies " }, { "switched off", "disabled for this session" } }
+function RT.daySpeed(n)
+    UIManager.getSpeedControls():SetCurrentGameSpeed(n == 1 and 1 or 3)
+    getGameTime():setMultiplier(n)
+end
+function RT.dayEnd()
+    local c = more.day
+    more.day, HN.countHook = nil, nil
+    RT.daySpeed(1)
+    local busy = RT.stressRead(c.mark)
+    local errs, bad, off = getLuaDebuggerErrorCount() - c.errs, nil, 0
+    local report = RT.schedReport()
+    for i = 2, #report do if string.find(report[i], "| OFF after", 1, true) ~= nil then off = off + 1 end end
+    local alive, homes, slept, fed, wet = 0, 0, 0, 0, 0
+    for i = 1, #c.ids do
+        local rec, p = Store.get(c.ids[i]), c.p[c.ids[i]]
+        local why = nil
+        if rec ~= nil then
+            alive = alive + 1
+            if rec.home ~= nil then homes = homes + 1 end
+            if p.home > 0 then slept = slept + 1 end
+            local h, t = Needs.level(rec, "hunger"), Needs.level(rec, "thirst")
+            if h >= 4 or t >= 4 then why = "ends the day " .. (t >= 4 and "dying of thirst" or "starving")
+            elseif p.slept == 0 and p.f >= 12 then why = "was dead tired and never slept" end
+            if p.ate > 0 then fed = fed + 1 end
+            if p.drank > 0 then wet = wet + 1 end
+        elseif p.why ~= nil and (string.find(p.why, "of hunger", 1, true) ~= nil or string.find(p.why, "of thirst", 1, true) ~= nil) then
+            why = "died " .. p.why
+        end
+        HN.log("DAY TEST: " .. p.name .. ": ate " .. p.ate .. ", drank " .. p.drank .. ", slept " .. HN.round(p.slept / 6) .. " h (" .. HN.round(p.home / 6) .. " at home), worst hunger " .. p.h .. " and thirst " .. p.t ..
+            (rec ~= nil and ", carries " .. Carry.tenths(Carry.load(rec)) .. " kg" .. (rec.home ~= nil and ", home at " .. rec.home.x .. "," .. rec.home.y or ", no home") or ", " .. tostring(p.why or "gone")))
+        if why ~= nil then bad = bad or p.name .. " " .. why end
+    end
+    if bad == nil and alive > 0 and math.min(fed, wet) * 2 < alive then bad = "only " .. fed .. " ate and " .. wet .. " drank" end
+    local list = {}
+    for i = 1, #RT.DAY_COUNT do list[i] = RT.DAY_COUNT[i][1] .. " " .. c.n[i] end
+    HN.log("DAY TEST: " .. table.concat(list, ", "))
+    RT.dropPeople(c.ids)
+    local tail = ": " .. alive .. " of " .. #c.ids .. " people alive after " .. RT.DAY_H .. " hours, " .. homes .. " with a home, " .. slept .. " slept in it, at " .. HN.round(RT.DAY_H * 3600 / math.max(1, (getTimestampMs() - c.mark.t) / 1000) / 24) .. " times normal speed (one-hour days); " .. busy
+    if errs > 0 then return RT.say(c.player, "DAY TEST FAIL: " .. errs .. " Lua error(s) meanwhile" .. tail) end
+    if off > 0 then return RT.say(c.player, "DAY TEST FAIL: " .. off .. " background job(s) switched off" .. tail) end
+    if bad ~= nil then return RT.say(c.player, "DAY TEST FAIL: " .. bad .. tail) end
+    return RT.say(c.player, "DAY TEST PASS" .. tail)
+end
+function RT.dayWatch()
+    local c = more.day
+    if c == nil then return end
+    local now = Needs.now()
+    if now >= c.nextAt then
+        c.nextAt = c.nextAt + 10
+        local night = Goals.isNight()
+        for i = 1, #c.ids do
+            local rec, p = Store.get(c.ids[i]), c.p[c.ids[i]]
+            if rec ~= nil then
+                p.h, p.t = math.max(p.h, Needs.level(rec, "hunger")), math.max(p.t, Needs.level(rec, "thirst"))
+                if Needs.level(rec, "fatigue") >= 4 then p.f = p.f + 1 end -- (ten minutes more dead on their feet)
+                if Needs.asleep(rec) then
+                    p.slept = p.slept + 1
+                    if rec.home ~= nil and (RT.bodies[rec.id] ~= nil and HN.Home.inside(rec, RT.bodies[rec.id]) or RT.bodies[rec.id] == nil and Paper.atHome(rec)) then p.home = p.home + 1 end
+                end
+            end
+        end
+        if c.night ~= night then
+            c.night = night
+            HN.log("DAY TEST: " .. (night and "night falls" or "it is day"))
+        end
+    end
+    if getGameTime():getTrueMultiplier() < RT.DAY_SPEED then RT.daySpeed(RT.DAY_SPEED) end -- (the game drops out of fast forward by itself)
+    if now >= c.till then return RT.dayEnd() end
+    RT.after(5, RT.dayWatch)
+end
+function RT.dayTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then return RT.say(player, "Day test: a test is already running") end
+    if RT.settling() then return RT.say(player, "Day test NOT RUN: the world is still settling. Try again in a few seconds") end
+    local c = { player = player, ids = {}, p = {}, n = {}, byName = {}, errs = getLuaDebuggerErrorCount() }
+    local x, y, z = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
+    for _ = 1, RT.DAY_N do
+        local sq = Body.findFreeSquare(x, y, z, 4, 25)
+        local rec = sq ~= nil and RT.newPerson(sq) or nil
+        if rec ~= nil then
+            local p = { name = Store.fullName(rec), ate = 0, drank = 0, slept = 0, home = 0, h = 0, t = 0, f = 0 }
+            c.ids[#c.ids + 1], c.p[rec.id], c.byName[p.name] = rec.id, p, p
+        end
+    end
+    if #c.ids == 0 then return RT.say(player, "Day test NOT RUN: no free ground about") end
+    for i = 1, #RT.DAY_COUNT do c.n[i] = 0 end
+    HN.countHook = function(msg)
+        for i = 1, #RT.DAY_COUNT do
+            if string.find(msg, RT.DAY_COUNT[i][2], 1, true) ~= nil then c.n[i] = c.n[i] + 1 end
+        end
+        for name, p in pairs(c.byName) do
+            if string.sub(msg, 1, #name) == name then
+                if string.find(msg, " eats ", 1, true) ~= nil then p.ate = p.ate + 1 end
+                if string.find(msg, "drinks", 1, true) ~= nil then p.drank = p.drank + 1 end
+                local d = string.find(msg, " dies ", 1, true)
+                if d ~= nil then p.why = string.sub(msg, d + 6) end
+            end
+        end
+    end
+    local now = Needs.now()
+    c.till, c.nextAt, c.night = now + RT.DAY_H * 60, now + 10, Goals.isNight()
+    more.day = c
+    Sched.cWorst = 0
+    c.mark = RT.stressMark()
+    RT.say(player, "Day test: " .. #c.ids .. " people live " .. RT.DAY_H .. " hours on fast forward; the answer comes in a few minutes")
+    RT.daySpeed(RT.DAY_SPEED)
+    RT.after(5, RT.dayWatch)
+end
+
 -- Stress test (v0.2.88; one press; Invisible on and god mode on, or the crowd comes for
 -- you). How much the mod costs with a crowd about. First RT.STRESS_CALM_S s are measured
 -- as things stand. Then RT.STRESS_PEOPLE new survivors are made 3 to 14 tiles off and
@@ -10066,17 +10220,7 @@ function RT.stressEnd()
         if string.find(lines[i], "| OFF after", 1, true) ~= nil then off[#off + 1] = lines[i] end
     end
     local nz = removeZombies(c.made)
-    for i = 1, #c.ids do
-        local id = c.ids[i]
-        if Store.get(id) ~= nil then
-            parkBody(id, nil)
-            Store.remove(id)
-            RT.walk[id] = nil
-            Skills.forget(id)
-            Needs.forget(id)
-            RT.retryAt[id], RT.backoff[id] = nil, nil
-        end
-    end
+    RT.dropPeople(c.ids)
     HN.log("STRESS TEST: removed " .. tostring(nz) .. " test zombie(s) and " .. #c.ids .. " test survivor(s)")
     local detail = ": calm: " .. c.calm .. "; with " .. #c.ids .. " more survivors and " .. c.zombies .. " zombies for " .. RT.STRESS_S .. " s: " .. busy ..
         "; " .. alive .. " of " .. #c.ids .. " still stood at the end"

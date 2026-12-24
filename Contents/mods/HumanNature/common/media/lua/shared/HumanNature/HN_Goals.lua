@@ -12,8 +12,10 @@
 --    of Thirst 95 (Goals.SCORES). Every score is a function, so traits and
 --    personality can change it later (baseline now, traits later).
 --  * It thinks only on news: a moodle changing (Moods.listen), a goal ending, feeling
---    safe again, a body just built. Plus a safety net every Goals.THINK_MS of game
---    time per survivor. Thinking is a few table reads, no game calls.
+--    safe again, a body just built. Plus a safety net every Goals.THINK_MIN game
+--    minutes per survivor (v0.2.104: it was four game hours by mistake: HN.now() runs
+--    with play, not with the clock on the wall), which is also when an hour's rest after
+--    a search is over, or dusk has come. Thinking is a few table reads, no game calls.
 --  * An order (a debug walk, a test) drops the goal in hand; they think again when
 --    the order is done. A walk someone else gave is never taken over.
 --
@@ -173,7 +175,7 @@ HN.Goals = Goals
 Goals.CARRY_ON = 10        -- the score of doing nothing new
 Goals.KEEP = 15            -- the goal in hand gets this much more
 Goals.KNOWN = 10           -- a place they know for it: this much more
-Goals.THINK_MS = 600000    -- safety net: think every 10 game minutes anyway
+Goals.THINK_MIN = 10       -- safety net: think every 10 game minutes anyway
 Goals.ARRIVE = 1.6         -- tiles from the end of a walk that count as there
 Goals.DANGER_R = 10        -- no drinking with a zombie known this near
 Goals.MAX_BUILDINGS = 3    -- buildings gone through in one search
@@ -192,7 +194,7 @@ Goals.HOUSE_LIGHTS = 4     -- (v0.1.118) lights in the rest of the house switche
 Goals.MAX_CHORES = 8       -- (v0.1.118) things seen to before sleeping, at most
 Goals.SECURE_MS = 90000    -- (v0.1.118) seeing to things takes at most this long (game time), then they lie down
 Goals.choreHook = nil      -- (v0.1.118) fn(rec, st, chore) -> false to leave it; traits and the situation, later
-Goals.SLEEP_CHECK_MS = 60000 -- asleep: rested or too hungry? once a game minute
+Goals.SLEEP_CHECK_MS = 60000 -- asleep: rested or too hungry? once a minute of play (24 game minutes with one-hour days)
 Goals.DEAD_TIRED = 4       -- (v0.2.91) from this level of tiredness they sleep where they are
 Goals.FLOOR_ENOUGH = 0.6   -- (v0.2.91) asleep on the floor: up again once tiredness is under this (the Drowsy line)
 Goals.RESTED = 0.01        -- asleep: tiredness this low = rested (as on paper)
@@ -222,6 +224,13 @@ Goals.enterHook = nil  -- fn(rec, building id, x, y, z): they start going throug
 Goals.houseHook = nil  -- fn(body, rec, st, g, nowMin): they have been through it; true: the goal is done
 Goals.ateHook = nil    -- (v0.2.100) fn(rec, obj): they ate or took something out of this (HN_Larder)
 Goals.restedHook = nil -- fn(body, rec, st, nowMin): they woke up rested
+
+-- How long a game minute lasts on the mod's clock (HN.now), in ms: 2500 with one-hour days.
+function Goals.minuteMs()
+    local mpd = getGameTime():getMinutesPerDay()
+    if type(mpd) ~= "number" or mpd <= 0 then mpd = 60 end
+    return mpd / 1440 * 60000
+end
 
 function Goals.reset()
     Goals.pending = {}
@@ -857,6 +866,7 @@ local function run(body, rec, st, g, now)
         local obj, fx, fy = Places.scanStep(g.scan, g.goal.kind, g.goal.squares, rec)
         if obj == "done" then return nextRoom(body, rec, st, g, nowMin) end
         if obj ~= nil then
+            if Places.leftAlone(rec, g.goal.kind, fx, fy, g.z, nowMin) then return end -- (v0.2.104: they could not get to that one: on to the next)
             local sx, sy = Places.standBeside(fx, fy, g.z, body:getX(), body:getY())
             if sx == nil then return end -- nowhere to stand: keep looking
             local q = g.goal.rank ~= nil and g.goal.rank(obj, rec) or nil
@@ -959,7 +969,7 @@ function Goals.think(body, rec, st, now)
     for i = 1, #Goals.list do
         local goal = Goals.list[i]
         local s = HN.tryOnce("goals.score." .. goal.name, goal.score, rec, st, nowMin, x, y) or 0
-        if g ~= nil and g.name == goal.name then s = s + (goal.keep or Goals.KEEP) end
+        if g ~= nil and g.name == goal.name and s > 0 then s = s + (goal.keep or Goals.KEEP) end -- (v0.2.104: s > 0, or what nobody needs any more is never dropped)
         if s > bestScore then best, bestScore = goal, s end
     end
     if best == nil then
@@ -994,7 +1004,7 @@ function Goals.step(body, rec, st, now)
     -- (v0.2.92: not in the middle of taking things along; it is over in half a minute)
     if (Goals.pending[rec.id] or st.gThinkAt == nil or now >= st.gThinkAt) and not (g ~= nil and g.stage == "pack") then
         Goals.pending[rec.id] = nil
-        st.gThinkAt = now + Goals.THINK_MS
+        st.gThinkAt = now + Goals.THINK_MIN * Goals.minuteMs()
         Goals.think(body, rec, st, now)
         g = st.goal
     end
@@ -1044,7 +1054,7 @@ Goals.add({
     outside = function(rec, g, sq, x, y)
         if not Places.openWater(sq) then return end
         local wx, wy, sx, sy = Places.shore(x, y, g.look.z, g.look.x, g.look.y)
-        if wx == nil then return end
+        if wx == nil or Places.leftAlone(rec, "water", wx, wy, g.look.z, Places.now()) then return end
         g.fallback = { x = wx, y = wy, z = g.look.z, sx = sx, sy = sy, q = 1, word = Goals.OPEN_WATER, what = Goals.OPEN_WATER }
     end,
     prepare = function(body, rec, st, g, obj) return Goals.waterSound(obj) end,
@@ -1408,13 +1418,46 @@ function Goals.getUp(g)
     local l = g.lying
     g.lying = nil
     if l == nil then return end
-    l.body:setVariable(Goals.SLEEP_VAR, false)
-    l.body:setVariable(Goals.SIT_VAR, false)
-    l.body:setVariable(Goals.FLOOR_VAR, "")
-    place(l.body, l.x, l.y)
+    -- (v0.2.104) a body that is no longer theirs is left alone: the game uses it for somebody else
+    if HN.RT == nil or HN.RT.bodies[l.rec.id] == l.body then
+        l.body:setVariable(Goals.SLEEP_VAR, false)
+        l.body:setVariable(Goals.SIT_VAR, false)
+        l.body:setVariable(Goals.FLOOR_VAR, "")
+        place(l.body, l.x, l.y)
+    end
     l.st.asleep = nil
     Needs.wake(l.rec, Needs.now())
 end
+
+-- (v0.2.104, the review) Their body is about to go, or has gone (you went away, the game saved
+-- or took it): whatever they were doing with it is over. Without this somebody who was asleep
+-- came back "asleep" on their feet, eyes shut, for hours; and somebody at a cupboard ate out of
+-- it from wherever they stood next. had: it is still there, so they get up properly first.
+function Goals.leaveBody(rec, st, had)
+    if st == nil then return end
+    if had then
+        if st.treat ~= nil and HN.Treat ~= nil then HN.Treat.cancel(HN.RT.bodies[rec.id], st) end
+        Ill.stopShow(st)
+        Goals.drop(st, "their body went away")
+    end
+    st.goal, st.asleep, st.meal, st.treat, st.ill, st.gThinkAt = nil, nil, nil, nil, nil, nil
+    if Needs.asleep(rec) then Needs.wake(rec, Needs.now()) end
+    Goals.pending[rec.id] = true
+end
+
+-- (v0.2.104) Very Hungry or Parched, and something to be done about it: worth getting up for,
+-- and worth more than lying down. With nothing to be done (looked, found nothing, resting from
+-- it) they may as well lie: getting up for it had them in and out of bed every minute.
+-- Dead tired they stay up only for what they have on them or know of, not to go looking.
+function Goals.pressing(rec, st, nowMin, x, y)
+    local spent = Needs.level(rec, "fatigue") >= Goals.DEAD_TIRED
+    local function worth(goal)
+        if Needs.level(rec, goal.need) < 3 or goal.score(rec, st, nowMin, x, y) <= 0 then return false end
+        return not spent or Places.known(rec, goal.kind, nowMin, x, y) ~= nil or goal.pocket(rec, st, nowMin, x, y) ~= nil
+    end
+    return worth(Goals.byName.drink) or worth(Goals.byName.eat)
+end
+Goals.LIE = 60 -- (v0.2.104) what lying down is worth, at most, while something presses
 
 -- Once a game minute while asleep: rested, or too hungry or thirsty to sleep on?
 -- Returns the console line (they get up), or false (asleep still).
@@ -1425,7 +1468,7 @@ function Goals.sleepCheck(body, rec, st, g, obj, nowMin)
         if Goals.restedHook ~= nil then HN.tryOnce("goals.rested", Goals.restedHook, body, rec, st, nowMin) end -- (v0.2.99)
         return name(rec) .. " wakes up rested"
     end
-    if Needs.level(rec, "hunger") >= 3 or Needs.level(rec, "thirst") >= 3 then
+    if Goals.pressing(rec, st, nowMin, body ~= nil and body:getX() or rec.x, body ~= nil and body:getY() or rec.y) then
         return name(rec) .. " wakes up too hungry or thirsty to sleep"
     end
     return false
@@ -1444,14 +1487,14 @@ function Goals.restCheck(body, rec, st, g, obj, nowMin)
     if st.asleep then
         local text = Goals.sleepCheck(body, rec, st, g, obj, nowMin)
         if text == false then return false end
-        if lv <= 0 or Needs.level(rec, "hunger") >= 3 or Needs.level(rec, "thirst") >= 3 then return text end
+        if lv <= 0 or Goals.pressing(rec, st, nowMin, body:getX(), body:getY()) then return text end
         st.asleep = nil
         Needs.wake(rec, Needs.now())
         HN.log(text .. ", still " .. Moods.name("Sick", lv))
         return false
     end
     if lv <= 0 then return name(rec) .. " feels better and gets up" end
-    if Needs.level(rec, "hunger") >= 3 or Needs.level(rec, "thirst") >= 3 then return name(rec) .. " gets up, ill as they are: too hungry or thirsty" end
+    if Goals.pressing(rec, st, nowMin, body:getX(), body:getY()) then return name(rec) .. " gets up, ill as they are: too hungry or thirsty" end
     if Needs.value(rec, "fatigue", Needs.now()) > Goals.TIRED_OUT then
         st.asleep = true
         Needs.sleep(rec, g.bed or 1, Needs.now())
@@ -1470,6 +1513,7 @@ function Goals.restScore(rec, st, nowMin, x, y)
     if lv <= 0 or (st ~= nil and st.asleep) then return 0 end
     if lv < 4 and rec.gNo ~= nil and rec.gNo.rest ~= nil and nowMin < rec.gNo.rest then return 0 end
     local s = Goals.SCORES.rest[lv]
+    if s > Goals.LIE and Goals.pressing(rec, st, nowMin, x, y) then return Goals.LIE end
     if Places.known(rec, "bed", nowMin, x, y) ~= nil then return s + Goals.KNOWN end
     if lv == 1 then return 0 end
     return s
@@ -1531,6 +1575,7 @@ function Goals.sleepScore(rec, st, nowMin, x, y)
     if st ~= nil and st.asleep then return s + Goals.ASLEEP_KEEP end
     if s <= 0 then return 0 end
     if lv < Goals.DEAD_TIRED and rec.gNo ~= nil and rec.gNo.sleep ~= nil and nowMin < rec.gNo.sleep then return 0 end
+    if s > Goals.LIE and Goals.pressing(rec, st, nowMin, x, y) then return Goals.LIE end -- (v0.2.104)
     if Places.known(rec, goal.kind, nowMin, x, y) ~= nil then s = s + Goals.KNOWN end
     return s
 end

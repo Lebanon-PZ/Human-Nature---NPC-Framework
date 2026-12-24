@@ -20,8 +20,8 @@
 --  * They take what they want of it by the same weighing as at a real cupboard (HN_Stock).
 --  * The world empties by that: a house is gone through once, by one of them, so the next is
 --    further. When you open a cupboard in a house that one of them has been through, four
---    things in five are gone from it too (Paper.emptied). They keep out of houses you have
---    been in: what is in those is real.
+--    things in five are gone from it too (Paper.filled). They keep out of houses you have been
+--    in, and of any where a cupboard was opened in person: what is in those is real.
 --  * Water: a house nobody has been through has some, mains or no mains (the game leaves what
 --    was in the pipes and the tanks). At home the tap is good until the day the water goes off
 --    (SandboxOptions.getWaterShutModifier).
@@ -44,18 +44,22 @@
 -- Out in the wild, with no house within Paper.REACH: a roll, as before (Paper.ODDS): they
 -- find something or they don't.
 --
--- rec.pp while they are out: { til = game minute they are done, k = what for, b = the house,
+-- Somebody who dies far away dies where nobody sees it: no body is left there, and what they had
+-- on them and at home goes with them (ours: the game keeps nothing where nothing is loaded).
+--
+-- rec.pp while they are out: { til = game minute they are done, from, to = when they get there and
+-- are through with it, done = cupboards gone through, k = what for, b = the house,
 -- x, y, z = a spot in it, fx, fy, fz = where they set out from, rooms = its room names, wet =
 -- there is water, bed = { x, y, z } }. The houses gone through are kept once for the world:
--- the save root's "gone" (house id -> day).
+-- the save root's "gone" (house id -> day; HN_Store).
 --
 -- Call rate: the "paper.hour" clock listener, once a game hour per survivor (HN_Sched works
 -- through them under the frame budget). A survivor with a body costs one table read. One
 -- without: table sums. Setting out (a few times a day): one call for the houses about and a
 -- few for each of them. Coming back: at most Paper.BOXES containers rolled by the game and
 -- what is in them looked at, Paper.STEP of them four times a second (the "paper.work" job, one
--- compare while nobody is at it). Paper.emptied: once for each container the game fills, one
--- compare while nobody has been anywhere.
+-- compare while nobody is at it). Paper.filled: once for each container the game fills, a few
+-- compares and one look at whose house it is.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
@@ -124,7 +128,10 @@ end
 
 -- The houses gone through: id -> the day. A test has its own.
 Paper.testGone = nil
-function Paper.gone() return Paper.testGone or Store.gone() end
+function Paper.gone() return Paper.testGone or Store.houses("gone") end
+function Paper.markGone(b, day)
+    if Paper.testGone ~= nil then Paper.testGone[b] = day else Store.markHouse("gone", b, day) end
+end
 
 -- What the map says of a building: { b, x, y, z = a spot in its best room, rooms = names, wet,
 -- foody, bed = { x, y, z }, couch, n }. Rooms are read once, when they set out for it.
@@ -166,7 +173,7 @@ function Paper.house(rec, k)
     local world = getWorld ~= nil and getWorld() or nil
     local grid = world ~= nil and world:getMetaGrid() or nil
     if grid == nil or rec.x == nil then return false end
-    local gone, x, y = Paper.gone(), rec.x, rec.y
+    local gone, real, x, y = Paper.gone(), Store.houses("real"), rec.x, rec.y
     for ring = 1, #Paper.REACH do
         local r = Paper.REACH[ring]
         local all, near = ArrayList.new(), {}
@@ -175,7 +182,7 @@ function Paper.house(rec, k)
             local def = all:get(i)
             local cx, cy = math.floor((def:getX() + def:getX2()) / 2), math.floor((def:getY() + def:getY2()) / 2)
             local d2 = HN.dist2(x, y, cx, cy)
-            if d2 <= r * r and not loaded(cx, cy) and gone[def:getIDString()] == nil and not def:isUserDefined() and not def:isHasBeenVisited() then
+            if d2 <= r * r and not loaded(cx, cy) and gone[def:getIDString()] == nil and real[def:getIDString()] == nil and not def:isUserDefined() and not def:isHasBeenVisited() then
                 near[#near + 1] = { def = def, d2 = d2 }
             end
         end
@@ -281,14 +288,23 @@ function Paper.take(rec, st, items, took)
     if #list > 0 then Carry.touch(rec) end
 end
 
--- (Events.OnFillContainer) The game fills a cupboard: in a house one of them has been through,
--- most of it is gone.
-function Paper.emptied(c)
-    local n = Store.goneCount()
-    if n == 0 or c == nil then return end
-    local sq = c:getSourceGrid()
-    local _, b = HN.Places.buildingOf(sq)
-    if b == nil or Store.gone()[b] == nil then return end
+-- (Events.OnFillContainer) The game fills a container, in a room of this name. In a house one
+-- of them has been through most of it is gone; and from now on what is in that house is in the
+-- world, so nobody loots it on paper.
+-- (v0.2.104, the review) Only cupboards. For a body the game says "Zombie" or "Zombie Bag" (it
+-- holds what they had on them, a survivor's own things too), for a bag "Container", and it may
+-- hand over its loot list in place of a container. And only the first time: with loot respawn
+-- on, a cupboard is filled again with your own things in it (isHasBeenLooted).
+function Paper.filled(room, c)
+    if type(room) ~= "string" or room == "Container" or string.sub(room, 1, 6) == "Zombie" then return end
+    if c == nil or not instanceof(c, "ItemContainer") then return end
+    local parent = c:getParent()
+    if parent == nil or instanceof(parent, "IsoDeadBody") or instanceof(parent, "BaseVehicle") then return end
+    local _, b = HN.Places.buildingOf(c:getSourceGrid())
+    if b == nil then return end
+    local real = Store.houses("real")[b]
+    if real == nil then Store.markHouse("real", b, math.floor(Needs.now() / 1440)) end
+    if Store.houseCount("gone") == 0 or Store.houses("gone")[b] == nil or c:isHasBeenLooted() then return end
     local items = c:getItems()
     for i = items:size() - 1, 0, -1 do
         if ZombRand(100) < Paper.LOOTED_GONE then c:DoRemoveItem(items:get(i)) end
@@ -299,9 +315,19 @@ end
 -- What they do without going out
 ---------------------------------------------------------------------------
 
+-- (v0.2.104: anywhere in the house, not only on the one spot they come back to: you may have
+-- left them in the next room. They are on that spot from then on.)
 function Paper.atHome(rec)
     local h = rec.home
-    return h ~= nil and rec.x == h.x and rec.y == h.y and rec.z == h.z
+    if h == nil or rec.x == nil then return false end
+    if rec.x == h.x and rec.y == h.y and rec.z == h.z then return true end
+    if math.abs(rec.x - h.x) > 60 or math.abs(rec.y - h.y) > 60 then return false end
+    local world = getWorld ~= nil and getWorld() or nil
+    local grid = world ~= nil and world:getMetaGrid() or nil
+    local def = grid ~= nil and grid:getBuildingAt(rec.x, rec.y, rec.z) or nil
+    if def == nil or def:getIDString() ~= h.b then return false end
+    if not loaded(h.x, h.y) then Store.setPos(rec, h.x, h.y, h.z) end
+    return true
 end
 -- Is there a tap at home that they know of?
 function Paper.homeTap(rec)
@@ -375,9 +401,9 @@ end
 function Paper.setOut(rec, k, now)
     local h, d = Paper.house(rec, k)
     if h then
-        local mins = 2 * Paper.walkMinutes(d) + Paper.INSIDE[1] + (Paper.INSIDE[2] - Paper.INSIDE[1]) * Dice.next01(rec, "paper.inside")
-        rec.pp = { k = k, til = now + mins, b = h.b, x = h.x, y = h.y, z = h.z, fx = rec.x, fy = rec.y, fz = rec.z, rooms = h.rooms, wet = h.wet, foody = h.foody, bed = h.bed, couch = h.couch, n = h.n }
-        Paper.gone()[h.b] = math.floor(now / 1440) -- (theirs to go through from now on: nobody else sets out for it)
+        local leg, inside = Paper.walkMinutes(d), Paper.INSIDE[1] + (Paper.INSIDE[2] - Paper.INSIDE[1]) * Dice.next01(rec, "paper.inside")
+        rec.pp = { k = k, til = now + 2 * leg + inside, from = now + leg, to = now + leg + inside, b = h.b, x = h.x, y = h.y, z = h.z, fx = rec.x, fy = rec.y, fz = rec.z, rooms = h.rooms, wet = h.wet, foody = h.foody, bed = h.bed, couch = h.couch, n = h.n }
+        Paper.markGone(h.b, math.floor(now / 1440)) -- (theirs to go through from now on: nobody else sets out for it)
         Store.setPos(rec, h.x, h.y, h.z)
         return who(rec) .. " goes looking for " .. Paper.WORD[k] .. ", to a house " .. HN.round(d) .. " tiles away"
     end
@@ -402,13 +428,15 @@ function Paper.consider(rec, p, now, hour)
     local Home = HN.Home
     if not Home.ON then return false end
     local v = (p.bed ~= nil and Home.BED[3] or p.couch and Home.BED[2] or 0) + (p.wet and Home.WATER or 0) + (p.foody and Home.FOOD or 0) - Paper.OPEN
-    if Paper.taken(rec, p.b) then v = v - Home.TAKEN end
+    if Paper.taken(rec, p.b) then v = v - Home.TAKEN end -- (somebody may have settled there meanwhile)
     if p.n > Home.ROOMS then v = v - Home.ROOM * (p.n - Home.ROOMS) end
     local line = Home.LINE - (Home.LINE - Home.LINE_NIGHT) * Home.pull(hour) / 50
     if rec.home ~= nil and Home.usable(rec, state(rec)) then line = math.max(line, rec.home.q + Home.MOVE) end
     if v < line then return false end
     local s = p.bed or p
+    local old = rec.home
     rec.home = { b = p.b, x = s.x, y = s.y, z = s.z, q = v, at = math.floor(now), wet = p.wet, far = true } -- (far: the spot is off the map, HN_Larder looks at it once it is loaded)
+    HN.Larder.move(rec, old)
     HN.log(who(rec) .. " makes a house at " .. s.x .. "," .. s.y .. " their home")
     return true
 end
@@ -421,7 +449,7 @@ Paper.STEP = 2
 function Paper.search(rec, p)
     local w = Paper.work[rec.id]
     if w ~= nil then return w end
-    w = { p = p, i = 0, items = {}, took = {} }
+    w = { p = p, i = p.done or 0, items = {}, took = {} } -- (p.done: how far they had got when the game was saved)
     w.looted = p.n <= (SandboxVars.MaximumLootedBuildingRooms or 50) and ZombRand(100) < getSandboxOptions():getCurrentLootedChance()
     w.plan = HN.tryOnce("paper.plan", Paper.plan, p.rooms) or {}
     Paper.work[rec.id] = w
@@ -434,6 +462,7 @@ function Paper.searchOn(rec, w, n)
         local c = w.plan[w.i + 1]
         if c == nil then return true end
         w.i = w.i + 1
+        w.p.done = w.i
         local items = HN.tryOnce("paper.roll", Paper.open, c, w.looted) or {}
         for i = 1, #items do w.items[#w.items + 1] = items[i] end
         HN.tryOnce("paper.take", Paper.take, rec, state(rec), items, w.took)
@@ -459,9 +488,21 @@ function Paper.workStep()
     end
 end
 
--- Done in the house. here: you turned up, so they stay where they are.
+-- Done in the house. here: you turned up, so they stay where they are, with what they have found
+-- so far: none on the way there, all of it on the way back. Less than half way through, the
+-- rest is still in its cupboards for whoever opens them.
 function Paper.back(rec, p, now, hour, here)
     local w = Paper.search(rec, p)
+    if here and p.to ~= nil and now < p.to then
+        local n = math.floor(#w.plan * math.max(0, now - p.from) / (p.to - p.from))
+        for i = #w.plan, math.max(n, w.i) + 1, -1 do w.plan[i] = nil end
+        if n < Paper.BOXES / 2 then Paper.markGone(p.b, nil) end
+        if n == 0 then
+            Paper.stopWork(rec.id)
+            HN.log(who(rec) .. " has only just got to the house at " .. p.x .. "," .. p.y)
+            return
+        end
+    end
     Paper.searchOn(rec, w, Paper.BOXES) -- (what is left of it, if anything)
     Paper.stopWork(rec.id)
     local items, took, looted = w.items, w.took, w.looted
@@ -587,6 +628,8 @@ function Paper.hour(rec, now, hour)
             return who(rec) .. " comes back with no " .. Paper.WORD[p.k] .. "; will try again in " .. Paper.RETRY_H .. " hours"
         end
     end
+    -- (v0.2.104) a walk they were on when you left is long over
+    if rec.goalX ~= nil then rec.goalX, rec.goalY, rec.goalZ, rec.viaX, rec.viaY, rec.viaZ = nil, nil, nil, nil, nil, nil end
     local hl, tl = level(rec, "hunger", now), level(rec, "thirst", now)
     if Needs.asleep(rec) then
         if Needs.value(rec, "fatigue", now) <= Paper.RESTED then

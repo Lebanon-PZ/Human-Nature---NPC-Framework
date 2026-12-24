@@ -214,6 +214,7 @@ function Home.consider(rec, st, body, nowMin)
         return e
     end
     rec.home = { b = b, x = x, y = y, z = z, q = v, at = nowMin }
+    if HN.Larder ~= nil then HN.Larder.move(rec, h) end -- (v0.2.104)
     if s ~= nil and s.b == b then
         if s.bed ~= nil then spot = keep("bed", s.bed) end
         if s.water ~= nil then keep("water", s.water) end

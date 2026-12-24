@@ -35,6 +35,9 @@
 --                            pain, and every call made on a gun
 --      pressure self-test    (Pressure.selfTest, v0.2.14): the sums, the lines, and
 --                            people differing
+--      health self-test      (Health.selfTest, v0.1.127): the 17 parts and their sums
+--      living self-test      (Living.selfTest, v0.2.104): packs, stocking up, bags, a home,
+--                            treatment, illness and life far away, on real items
 --  10. chase test, 12 s      (Chase.testStart), the survivor turned away from you so
 --                            the zombie starts on the far side
 --  11. noise test, 12 s      (Sound.testStart)
@@ -77,6 +80,8 @@ local Sched = require "HumanNature/HN_Sched"
 local Goals = require "HumanNature/HN_Goals"
 local Pressure = require "HumanNature/HN_Pressure"
 local Gun = require "HumanNature/HN_Gun" -- (v0.2.73: the combat self-test)
+local Health = require "HumanNature/HN_Health"
+local Living = require "HumanNature/HN_Living" -- (v0.2.104)
 
 local Checks = {}
 HN.Checks = Checks
@@ -95,7 +100,8 @@ Checks.STALE_MS = 300000    -- a run still not finished after 5 real minutes has
 
 -- The checks, in the order they run and are listed.
 Checks.STAGES = { "game data", "who they are self-test", "sight self-test", "zombie self-test", "hearing self-test",
-                  "learning self-test", "ears and eyes self-test", "needs self-test", "panic self-test", "breath self-test", "voice self-test", "scheduler self-test", "goals self-test", "chase test", "noise test",
+                  "learning self-test", "ears and eyes self-test", "needs self-test", "panic self-test", "breath self-test", "voice self-test", "scheduler self-test", "goals self-test",
+                  "pressure self-test", "combat self-test", "health self-test", "living self-test", "chase test", "noise test",
                   "walking and doors" }
 
 Checks.run = nil -- the running checks, or nil
@@ -432,6 +438,8 @@ local function quick(r)
     selfTest(r, "goals self-test", "goals.selfTest", Goals.selfTest, body, rec, st)
     selfTest(r, "pressure self-test", "pressure.selfTest", Pressure.selfTest, body, rec, st)
     selfTest(r, "combat self-test", "gun.selfTest", Gun.selfTest, body, rec, st) -- (v0.2.73)
+    selfTest(r, "health self-test", "health.selfTest", Health.selfTest, body, rec, st) -- (v0.2.104: this and the one before were run or written, but never listed)
+    selfTest(r, "living self-test", "living.selfTest", Living.selfTest, body, rec, st) -- (v0.2.104)
     later(r, 1, chaseStart)
 end
 

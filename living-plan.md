@@ -291,6 +291,15 @@ The survival plan's stage 7, unchanged in idea: `rec.home` is a building and a s
 - The Stress test run over a longer stretch (a game day on fast forward) to see twenty people eat, stock up, go home and sleep at once. Count what the log says, as in `pathfinding-sight.md` section 14.
 - A read-through of the whole module as a stranger. `session-notes/living.md` written, in the shape of `session-notes/combat.md`.
 
+**Built, v0.2.104.** Living is complete.
+
+- **Living self-test** (`HN_Living.lua`, Needs page, and in "Run all checks"): 17 steps over every stage, on the game's real items, its loot and its map. The first thing to press after a game update. "Run all checks" also lists the pressure, combat and health self-tests now: the first two ran and were never shown.
+- **Day test** (`RT.dayTest`, Tools page): 12 survivors live 25 hours on fast forward, near you and far from you as they roam. Counts meals, drinks, homes, sleep, stuck walks, deaths; measures the mod's work. About 6 minutes.
+- **The review** (two readers who had not written it) found 22 faults, 21 of them put right here; what each was is in the comments marked v0.2.104. The worst: a badly hurt survivor taking their bandage off and on for ever; sleepers "asleep" on their feet after a save; a Fever that kept them from eating; one sink they can't reach holding them for good; a dead survivor's things taken out of their pockets by the rule that empties houses; food put by at home lost when half the house was loaded.
+- **The first day** found one more: a survivor led back onto the same dresser for ever.
+- Left as it is, on purpose: somebody who dies far away leaves nothing behind (nothing is loaded there, and the game keeps nothing where nothing is loaded).
+- In game: "Run all checks" 18 of 20 passed, none failed (the other two need you standing in front of the survivor). Day test, last run, fresh world: 12 of 12 alive after 25 hours, 12 with a home, 10 slept in it, 23 meals, no errors, 36 ms of work a second. Stress test as before: 238 frames a second. The table is in `session-notes/living.md`.
+
 ## 5. Later, each with its own plan when its turn comes
 
 - **Weather**: wet, cold and heat, clothes for warmth, shelter from rain. The game's body temperature code is written for a player and needs a careful read first. Best done with gear.
@@ -332,7 +341,7 @@ Read `CLAUDE.md` first; it is the law here and it is short. Then `KAHLUA-LUA51.m
 
 **Git.** One local commit per finished step, staged by exact path. `CLAUDE.md` has edits that are not ours, and `art/` is not ours: never stage them. The first line of a commit is the version and what a player notices; the body is a few plain lines, like a patch note. No file names, function names, his name, or other mods. Bump the version in `HN_Core.lua` and `42/mod.info` together, and the README's title and "Loaded line". Add a lesson to `LESSONS.md` with each step. Push only when he says so.
 
-**Where things stand.** v0.2.89 is pushed. Combat is done; what it still owes is planned in `combat-plan.md`, piece 16, and waits. Fresh saves only.
+**Where things stand.** Living is done (v0.2.104). v0.2.101 is pushed. What combat still owes is planned in `combat-plan.md`, piece 16, and waits. Fresh saves only. Start from `session-notes/living.md`.
 
 ## 7. Joe's calls, gathered
 

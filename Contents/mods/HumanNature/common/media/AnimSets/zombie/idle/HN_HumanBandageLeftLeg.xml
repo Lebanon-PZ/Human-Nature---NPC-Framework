@@ -24,7 +24,7 @@
 	</m_Conditions>
 	<m_Events x_name="9151ae98-aa32-4736-9480-393453ffaf53">
 		<m_EventName>SetVariable</m_EventName>
-		<m_TimePc>0.50</m_TimePc>
+		<m_TimePc>0.25</m_TimePc>
 		<m_ParameterValue>HNBandagePlayed=true</m_ParameterValue>
 	</m_Events>
 </animNode>

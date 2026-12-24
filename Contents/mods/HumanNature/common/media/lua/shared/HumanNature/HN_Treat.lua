@@ -74,7 +74,7 @@ local Treat = {}
 HN.Treat = Treat
 
 Treat.VAR = "HNBandage"            -- which bandaging move plays ("" = none): our rules idle/HN_HumanBandage*.xml
-Treat.PLAYED_VAR = "HNBandagePlayed" -- set by the rule half way through, so a test can tell the move played
+Treat.PLAYED_VAR = "HNBandagePlayed" -- set by the rule a quarter of the way through, so a test can tell the move played (v0.2.104: half way was a hair's breadth from the end of the shortest)
 Treat.TICKS = 120                  -- the game's action time for a bandage ...
 Treat.TICKS_SKILL = 4              -- ... less this per level of First Aid
 Treat.TICKS_PER_S = 48             -- the game's action clock, a second at normal speed
@@ -198,7 +198,10 @@ function Treat.forPart(rec, i, k, weak)
         if e == nil then return nil, "they have nothing to bandage with" end
         return { kind = "bandage", e = e }
     end
-    if weak and bare and p.bl ~= nil then
+    if weak and p.bl ~= nil then
+        -- (v0.2.104: a bandage that holds stays on until they are stronger or it has stopped
+        -- bleeding; it came off again for the stitching, and went on again, for ever)
+        if not bare and p.ba.l > 0 then return nil end
         local b = bandage()
         if b ~= nil then return b end
     end

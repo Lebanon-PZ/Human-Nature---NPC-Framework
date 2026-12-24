@@ -173,6 +173,15 @@ function Places.fail(p, now, hours)
     if p ~= nil then p.no = now + math.floor((hours or Places.NO_HOURS) * 60) end
 end
 
+-- (v0.2.104) Is this very spot one they failed at not long ago? Coming across it again on the
+-- same search does not make it any easier to get to.
+function Places.leftAlone(rec, k, x, y, z, now)
+    for _, p in ipairs(rec.places or {}) do
+        if p.k == k and p.x == x and p.y == y and p.z == z then return p.no ~= nil and now < p.no end
+    end
+    return false
+end
+
 -- Forget a place (it is gone).
 function Places.forget(rec, p)
     local list = rec.places

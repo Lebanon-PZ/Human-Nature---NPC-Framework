@@ -107,8 +107,8 @@
 --  * The bandage wears, per unit, for each wound under it: scratch 0.00008, cut
 --    0.00001, deep wound, bite and burn 0.0001, bleeding 0.0003 (0.005 over a deep
 --    wound). At 0 it is dirty. A dirty one still covers the wound (the game's rules
---    above ask only "bandaged?"); what it risks is a wound going bad, which is not
---    built yet.
+--    above ask only "bandaged?"); what it risks is a wound going bad
+--    (below).
 --  * A deep wound with no bandage never closes: its time stops at 3.
 --  * A new bandage's life: its Bandage Power (a bandage 4, ripped sheets 2, a plaster
 --    1.5, anything dirty 0.5) + a roll between half and all of (First Aid + 1). One
@@ -141,7 +141,8 @@
 --    5000. Stitches add a roll of their own: 1 in 20000 bare, 80000 bandaged, none under a
 --    bandage soaked in alcohol. Under such a bandage, while it is not dirty, nothing goes bad.
 --  * How bad it is (p.wi, 0 to 10) grows 0.00001 a unit, ten times that with glass in it. It is
---    that much more pain. (That it can make a person ill comes with L7.)
+--    that much more pain. (It makes nobody ill: the game has no such rule, and
+--    Joe settled on 2026-12-23 that neither do we.)
 --  * Disinfected (p.al, 4 for a wipe): it goes down 0.0002 a unit, and takes as much off how bad
 --    the wound is; while any is left nothing goes bad. A bandage with alcohol takes 0.0006.
 --    An infected wound wears its bandage 0.0002 a unit more. At 0 it is clean again.
@@ -794,7 +795,7 @@ function Health.advance(rec, now)
         if rec.hp == nil and not short and not ill then break end
         local drain = 0
         local loss, lv = 0, 0
-        if ill then loss, lv = Health.illHook(rec, last + (k - 0.5) * each) end -- (v0.2.102: as they were half way through it)
+        if ill or (rec.inf ~= nil and Health.illHook ~= nil) then loss, lv = Health.illHook(rec, last + (k - 0.5) * each) end -- (v0.2.102: as they were half way through it)
         sickly = loss > 0
         if sickly then rec.hp = rec.hp or {} end
         if short then

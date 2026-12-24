@@ -76,6 +76,40 @@ function Larder.mine(rec, obj)
     return b ~= nil and math.floor(obj:getX()) == b.x and math.floor(obj:getY()) == b.y and math.floor(obj:getZ()) == b.z
 end
 
+-- (v0.2.104) Is the whole house loaded? Half of it is not enough to choose a cupboard by: the
+-- kitchen may be in the half that is not there yet. Its corners and its middle, five calls.
+function Larder.allLoaded(rec)
+    local h, cell = rec.home, getCell()
+    local def, b = Places.buildingOf(cell:getGridSquare(h.x, h.y, h.z))
+    if def == nil or b ~= h.b then return false end
+    local x1, y1, x2, y2 = def:getX(), def:getY(), def:getX2() - 1, def:getY2() - 1
+    return cell:getGridSquare(x1, y1, 0) ~= nil and cell:getGridSquare(x2, y1, 0) ~= nil and cell:getGridSquare(x1, y2, 0) ~= nil and cell:getGridSquare(x2, y2, 0) ~= nil
+end
+
+-- (v0.2.104) They move house. What they had put by on paper goes with them; what they still owe
+-- a real cupboard there is kept (rec.owes, the last three), and taken out of it when it is
+-- next loaded. old: the home before this one, or nil.
+function Larder.move(rec, old)
+    if old == nil or rec.home == nil then return end
+    if old.store ~= nil and #old.store > 0 then rec.home.store = old.store end
+    if (old.owe or 0) > 0.02 and old.box ~= nil then
+        rec.owes = rec.owes or {}
+        rec.owes[#rec.owes + 1] = { x = old.box.x, y = old.box.y, z = old.box.z, n = old.owe }
+        while #rec.owes > 3 do table.remove(rec.owes, 1) end
+    end
+end
+-- So much food out of the cupboard at (x, y, z): how much is still owed, and how many things.
+local function takeOut(rec, obj, owe)
+    local out = 0
+    while owe > 0.02 do
+        local f = Places.bestFood(Places.foodIn(obj, false, rec), owe)
+        if f == nil then return 0, out end -- (nothing left in it: that is that)
+        f.c:DoRemoveItem(f.item)
+        owe, out = owe - f.fill, out + 1
+    end
+    return 0, out
+end
+
 -- Choose one at home. Returns it, or nil (none, or the house is not loaded).
 function Larder.choose(rec)
     local h, cell = rec.home, getCell()
@@ -112,7 +146,7 @@ function Larder.box(rec, nowMin)
     if h == nil then return nil end
     if h.box ~= nil then return h.box end
     if h.noBox ~= nil and nowMin < h.noBox then return nil end
-    if getCell():getGridSquare(h.x, h.y, h.z) == nil then return nil end
+    if not Larder.allLoaded(rec) then return nil end
     h.box = Larder.choose(rec)
     if h.box == nil then h.noBox = nowMin + 24 * 60 return nil end
     HN.log(Store.fullName(rec) .. " will keep their food in the " .. h.box.w .. " at " .. h.box.x .. "," .. h.box.y)
@@ -140,41 +174,51 @@ end
 -- their cupboard, what they ate is taken out of it.
 function Larder.settle(rec, nowMin)
     local h, cell = rec.home, getCell()
+    for i = rec.owes ~= nil and #rec.owes or 0, 1, -1 do -- (what they still owe where they lived before)
+        local o = rec.owes[i]
+        local s2 = cell:getGridSquare(o.x, o.y, o.z)
+        if s2 ~= nil then
+            local obj2 = Places.onSquare(s2, "larder", rec)
+            if obj2 ~= nil then takeOut(rec, obj2, o.n) end
+            table.remove(rec.owes, i)
+        end
+    end
+    if rec.owes ~= nil and #rec.owes == 0 then rec.owes = nil end
+    if h == nil then return end
     local sq = cell:getGridSquare(h.x, h.y, h.z)
     if sq == nil then return end
     if h.far then
         if not HN.Body.isStandable(sq) then
             local f = HN.Body.freeNear(h.x, h.y, h.z)
-            if f ~= nil then h.x, h.y = f:getX(), f:getY() end
+            if f ~= nil then
+                if rec.x == h.x and rec.y == h.y and HN.RT.bodies[rec.id] == nil then Store.setPos(rec, f:getX(), f:getY(), h.z) end
+                h.x, h.y = f:getX(), f:getY()
+            end
         end
         h.far = nil
     end
-    if h.store == nil and h.owe == nil then return end
+    if h.store == nil and h.owe == nil or (h.full ~= nil and nowMin < h.full) then return end
     local b = Larder.box(rec, nowMin)
     local obj = b ~= nil and Places.onSquare(cell:getGridSquare(b.x, b.y, b.z), "larder", rec) or nil
-    if obj == nil then
-        if b == nil and h.noBox ~= nil then h.store, h.owe = nil, nil end -- (nowhere to keep it: it is not there)
-        return
-    end
+    if obj == nil then return end -- (not all loaded yet, or nowhere to keep it: it stays on their list)
     local c = Larder.container(obj)
     if c == nil then return end
     Places.explore(c)
-    local out, into, now = 0, 0, Needs.now()
-    while (h.owe or 0) > 0.02 do
-        local f = Places.bestFood(Places.foodIn(obj, false, rec), h.owe)
-        if f == nil then break end
-        f.c:DoRemoveItem(f.item)
-        h.owe, out = h.owe - f.fill, out + 1
-    end
+    local _, out = takeOut(rec, obj, h.owe or 0)
+    local into, left = 0, {}
     for i = 1, h.store ~= nil and #h.store or 0 do
         local _, room = Larder.container(obj)
         local item = room ~= nil and (h.store[i].w or 0) <= room and Carry.make(h.store[i]) or nil
         if item ~= nil and c:isItemAllowed(item) then
             c:AddItem(item)
             into = into + 1
+        else
+            left[#left + 1] = h.store[i]
         end
     end
-    h.store, h.owe = nil, nil
+    -- what does not fit stays on their list, and is tried again a day later
+    h.store, h.owe, h.full = nil, nil, nil
+    if #left > 0 then h.store, h.full = left, nowMin + 24 * 60 end
     c:setDrawDirty(true)
     HN.tryOnce("goals.overlay", function() ItemPicker.updateOverlaySprite(obj) end)
     Larder.count(rec, obj)
