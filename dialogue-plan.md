@@ -253,6 +253,8 @@ One commit, one test button and one lesson each, as always. D stages lean on the
 | D10 | **Round 3 of writing** | Together, Home, Before, Feelings, Other people | Reading page; simulator | P7, P9, P11 |
 | D11 | **Self-test, a long run, fresh eyes and real players** | A "Dialogue self-test"; the simulator over a game month; two helpers who did not write it read for faults and for lines that sound wrong; then a few real players before release | "Dialogue self-test" | all |
 
+**The windows have their own plan:** `ui-plan.md` (Joe, 2026-12-23: "its time to start building UI too"). Its first stage, U1, is this plan's D1, and is the first thing to build: it needs nothing from Interaction.
+
 **The order with Interaction.** P1, P2, P3 first (seeing, sizing up, the memory). Then D1 to D4, the engine, which needs only those. From there the two plans go side by side: each Interaction stage is followed by the writing that speaks for it.
 
 ## 10. How often things run

@@ -170,6 +170,8 @@ One commit each, one test button each, a lesson each. Sizes: small is one build,
 | P12 | **Life far away catches up** | People you cannot see meet, fall out, and move in together too, by dice, once a game hour | "Far test", extended | Medium |
 | P13 | **Self-test, a long run and fresh eyes** | Nothing new. An "Interaction self-test"; the Day test with a dozen people for two days; two helpers who did not write it look for faults | "Interaction self-test" | Small |
 
+The windows a player uses for all this (right-click entries, the talk window, the trade and medical panels) are planned in `ui-plan.md`, and the order of all three plans together is its section 6.
+
 P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the friendly side, P8 the unfriendly side, P9 to P12 the group and its life.
 
 ## 7. Each stage, in a few lines
