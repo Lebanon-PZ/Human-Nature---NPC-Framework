@@ -7009,3 +7009,22 @@ The loop knows nothing about water or grudges. It asks every topic, keeps the on
 **What went wrong.** The one who looked round first always began, even with nothing to say, while the other was bursting with news. Now both are weighed, and the one with more to say begins. And in the game nobody talked about you: two people talking look at each other, so neither "saw" you that second. They now go by having seen you within the last minute, as a person would.
 
 **Try it.** In `HN_Chat.lua`, `Chat.EVERY_MIN` is how many game minutes the same two leave between talks. Set it to 20 for a very chatty town.
+
+## 260. Ten thousand lines need a checker, not a careful reader (writing round 3)
+
+**What we built.** The third round of writing: 147 conversations with the people you travel and live with, about 9,700 lines in eight voices. The game does not read them yet. First they go on a reading page.
+
+**The idea: let the computer hold the rules it can hold.** Nobody can read 9,700 lines and notice that two are the same, or that one is too long for the bubble. A small loop can:
+
+```lua
+if seen[id] ~= nil then no(nil, key .. " is the same line as " .. seen[id] .. ": " .. w) end
+seen[id] = key
+```
+
+`seen` is a table with the line itself as the key. Has this line been here before? One look, however many lines there are. That is the most useful thing a table does: it answers "have I seen this?" at once.
+
+**What it cannot hold.** Whether a line sounds like a person. While reading samples I noticed the talkative people shouted all the time. Counting settled it: in two parts nearly every line had an exclamation mark, often three. Now there is one at most, in every other line, and they sound tired and chatty instead of cheerful.
+
+**What went wrong.** The reading page stopped when an answer led on into another conversation. Clicking through some hundred made-up talks by script found it in seconds; by hand it might have been you who found it.
+
+**Try it.** Open `writing/round3/home.txt`, change one line to the same words as another, and run `lua5.1 tools/talk.lua draft round3`. It names both.

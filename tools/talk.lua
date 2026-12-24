@@ -159,7 +159,8 @@ function T.empty() return { threads = {}, count = {}, text = {}, slots = {}, spo
 -- (v0.2.112) A round of writing is drafted in a folder of its own, which nothing in the game
 -- reads, until it has been read and marked:
 --   lua5.1 tools/talk.lua draft           checks it, and writes nothing
---   lua5.1 tools/talk.lua draft round3    another round; "draft round3 home" one file of it
+--   lua5.1 tools/talk.lua draft round3    another round; "draft round3 home" one file of it;
+--                                         "draft all" every round together
 -- It is written for the eight voices of dialogue stage D3 (Joe's choice 3), and may ask for facts
 -- and slots that are still to be made in HN_Thread.lua: those are listed.
 T.DRAFT = "writing/round1"
@@ -186,14 +187,34 @@ T.ROUND3 = {
     slots = { "job", "hometown", "lost", "days", "friend", "rival", "feared", "gone", "housemate" },
     effects = { "about", "vouch", "smear" },
 }
+-- (2026-12-24) Round 2: help, deals, hard talk, telling, you and them. writing/round2/HOW.md.
+-- It may use what round 3 asks for as well.
+T.ROUND2 = {
+    files = { "help", "deals", "hard", "telling", "youthem" },
+    facts = { "promise.open", "promise.due", "promise.late", "promise.kept", "promise.broken", "they.promised", "they.owe", "you.owe", "you.have.food", "you.have.water",
+        "you.have.care", "you.have.weapon", "they.asked.help", "helped.before", "refused.before", "they.have.food", "they.have.water", "they.have.care", "they.have.rounds",
+        "deal.open", "deal.fair", "deal.short", "deal.rich", "deal.good.before", "deal.bad.before", "deal.first", "they.needit",
+        "you.stole", "you.stole.seen", "they.stole", "lie.caught", "you.struck", "they.struck", "you.threatened", "you.robbing", "they.robbing", "they.stronger", "you.stronger",
+        "gun.on.them", "gun.on.you", "they.warned", "they.sorry", "you.sorry.before", "made.up", "you.know.dead", "you.know.water", "you.know.food", "you.know.bed", "they.knew",
+        "news.true", "news.false", "told.alone", "told.family", "told.job", "treated.them", "treated.you", "gift.them", "gift.you", "you.ignored" },
+    slots = { "theirs", "yours", "owed", "gift", "stolen", "deadway", "place" },
+    effects = { "promise", "swap", "better", "demand", "threaten", "sorry", "yield", "backoff", "lower", "tell", "ask" },
+}
 -- The files of a round, and what may be asked for in it. one: only this file of it.
 function T.round(name, one)
     if name == nil or name == "round1" then return T.load(T.DRAFT, T.DRAFT_FILES) end
-    local R = assert(T[string.upper(name)], "no such round: " .. name)
-    for _, kind in ipairs({ "facts", "slots", "effects" }) do for _, n in ipairs(R[kind]) do table.insert(T.TO_MAKE[kind], n) end end
+    -- "all": every round together, so that no line stands twice anywhere; "all help": rounds 1 and
+    -- 3 and that one file of round 2
+    local all = name == "all"
+    local R = all and T.ROUND2 or assert(T[string.upper(name)], "no such round: " .. name)
+    for _, r in ipairs({ T.ROUND2, T.ROUND3 }) do
+        for _, kind in ipairs({ "facts", "slots", "effects" }) do for _, n in ipairs(r[kind]) do table.insert(T.TO_MAKE[kind], n) end end
+    end
     -- (hellos, thanks and refusals are round 1's: one set for all)
-    local list = { T.DRAFT .. "/said" }
-    for _, f in ipairs(R.files) do if one == nil or one == f then list[#list + 1] = "writing/" .. name .. "/" .. f end end
+    local list = {}
+    for _, f in ipairs(all and T.DRAFT_FILES or { "said" }) do list[#list + 1] = T.DRAFT .. "/" .. f end
+    for _, f in ipairs(R.files) do if one == nil or one == f then list[#list + 1] = "writing/" .. (all and "round2" or name) .. "/" .. f end end
+    if all then for _, f in ipairs(T.ROUND3.files) do list[#list + 1] = "writing/round3/" .. f end end
     local data = T.empty()
     for _, f in ipairs(list) do
         local h = assert(io.open(f .. ".txt", "r"))

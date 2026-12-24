@@ -207,6 +207,8 @@ The first list of thread families. Each is a file of threads; a round of writing
 
 **Threads are data, not code.** One file per family. A thread names its facts, its lines by thought, its picks, its effects and where it leads. Wordings sit beside it, by voice and mood. Adding a thread never touches the engine.
 
+**How much (Joe, 2026-12-24: "I already promised 20k lines").** At least 20,000 lines of theirs in the eight voices at release, counted by the checker (`lua5.1 tools/talk.lua draft all`), not counting what you say yourself. All three rounds are drafted: 404 threads, 28,663 lines.
+
 **Written in one place, built into two.** The writing is kept in plain files that are easy to read and edit. A small tool turns them into what the game wants: the wordings as entries in the game's own translation file, and a short index of which thought has how many wordings in which voice. The checker runs inside that tool, so a broken thread never reaches the game.
 
 **The checker** runs with the test rig and again when the game loads the files. It refuses:
@@ -223,6 +225,10 @@ The first list of thread families. Each is a file of threads; a round of writing
 **A reading page for Joe.** Before each round ships: a page of the round's threads as they would read in game, in each voice, to skim and mark. Writing is the one part of this mod that cannot be tested by a button.
 
 **Round 1 is drafted (2026-12-24)** in `writing/round1`, 60 threads and about 3,500 lines in the eight voices, all passing the checker (`lua5.1 tools/talk.lua draft`). Nothing in the game reads that folder. Joe has the reading page (`tools/reading-page`, its lines from `lua5.1 tools/talk.lua page`) and marks what sounds wrong. Before it can go in: his marks, D3 (the eight voices), D4 (memory of talk, and the simulator, so repeats are not measured yet), and the facts and slots listed in `T.TO_MAKE` of `tools/talk.lua`.
+
+**Round 3 is drafted (2026-12-24)** in `writing/round3`: 147 threads and about 9,700 lines in the eight voices, all sound (`lua5.1 tools/talk.lua draft round3`). `HOW.md` there is the brief: the tone, the voices, and what every fact and slot means. Nothing in the game reads the folder. Its reading page: `lua5.1 tools/talk.lua page round3` and `tools/reading-page/make3.py`. Before it can go in: Joe's marks, D3, D4, and the things it asks for (`T.ROUND3`): a past for everyone made at birth, the mood of P11, and facts about others nearby. Things the writers missed and D3 should add: that a secret was told, that you have met {friend}, that it was their house first. The talkative voice was calmed in both rounds: one "!" in a line at most.
+
+**Round 2 is drafted (2026-12-24)** in `writing/round2`: 197 threads and about 15,500 lines (help, deals, hard talk, telling, you and them); `HOW.md` there lists its facts, slots and effects. `lua5.1 tools/talk.lua draft all` checks all three rounds against each other. Its page: `tools/reading-page/make2.py`. It leans on trade (P6), promises and lies (D6) and what they remember of you (D4). Facts its writers missed, for D4 and D6: whether you have company, what your news was about, which job you told them, what became of a gift, being cheated in a swap right now, that they once held you up, that you spared them.
 
 **Rounds.** The engine first, with one family. Then writing in rounds, each a commit, each passing the checker and the simulator:
 

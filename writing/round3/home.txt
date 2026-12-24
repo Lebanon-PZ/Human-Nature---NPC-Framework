@@ -623,7 +623,7 @@ words brought
   blunt     Enough that I get to sit down now. / Stuff we need. Don't sniff at it.
   careful   It's put away already. I made a note of it. / A few useful things. I wiped everything first.
   talkative Come and see. It's not exciting. I got excited, but it's not. / I went out for one thing and came back with a different thing.
-  cold      My share. It's in its place. / See for yourself.
+  cold      My share. It's in its place. / Count it, if you like.
 
 words foundwhere
   terse     Up the road. / Somebody's garage.

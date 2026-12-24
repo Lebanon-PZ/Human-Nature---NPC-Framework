@@ -982,7 +982,7 @@ words yousaid
   cold      My condolences. I don't say that lightly. / I see. I won't make you say more.
 
 words lostnobody
-  terse     Nobody. Lucky. / None that I know of.
+  terse     Nobody. Lucky. / Nobody left to lose.
   warm      Nobody close. I feel guilty saying it out loud. / No one, dear. I'd hardly anyone to lose.
   dry       Nobody. I traveled light. / Nobody. I'd already fallen out with everyone.
   nervous   Nobody. I keep waiting for that to be wrong. / No one. People get angry when I say that.
@@ -1817,7 +1817,7 @@ words easy
   blunt     I know I don't. Shut up and let me. / If I had to, I wouldn't.
   careful   No. That's why I'm choosing to. / I've thought it through. I'd sooner you knew.
   talkative I'm going to say it fast. Don't help. / No, let me. It's the only one I've never told.
-  cold      I'm aware of that. / It's not for your sake. Be at ease.
+  cold      I know I needn't. / It's not for your sake. Be at ease.
 
 words worried
   terse     No. Not now. / You decide.
