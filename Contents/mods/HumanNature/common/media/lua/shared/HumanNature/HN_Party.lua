@@ -648,7 +648,7 @@ function Party.step(body, rec, st, now)
         local w = p.w
         local front, fr = Party.front(w)
         if (fr == nil and not you(w)) or (front ~= nil and fr == nil and front:isDead()) then return Party.leave(rec, "the other is gone", true) end
-        if st.foe ~= nil and st.foe.who == w or st.away ~= nil and st.away.who == w then return Party.leave(rec, "they turned on each other", true) end
+        if st.feud ~= nil and st.feud.w == w or st.foe ~= nil and st.foe.who == w or st.away ~= nil and st.away.who == w then return Party.leave(rec, "they turned on each other", true) end
         local d, floor = known(body, rec, st, w, front, trails[w], now)
         st.pd = d
         if d ~= nil and d < 1.2 and not floor and fr == nil and front:isPlayerMoving() == true and Party.aside(body, rec, st, front, now) then return end

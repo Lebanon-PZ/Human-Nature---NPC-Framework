@@ -290,6 +290,8 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 
 ### P8. Falling out
 
+**Built, v0.2.114 (2026-12-24), `HN_Feud.lua` and `HN_TheftWatch.lua`.** Every number is at the top, Joe's to change: a grudge of 8 is words, 20 shoves, 40 weapons; a warning lasts six seconds; somebody robbed puts down about half their food and drink. Between two survivors all four reasons work. Toward you: told twice to leave their home, or seen taking from it twice, they face you, then weigh it as if struck. Left for later: a survivor asking *you* for your food at gunpoint, and you holding *them* up (both need the hard talk of dialogue's round 2; today a hostile one warns and attacks, as in combat's H8), coming back later with friends, and houses you have built yourself, which are still left alone by everybody.
+
 - **Rule (real life):** people do not attack strangers for nothing. A fight between survivors needs a reason, and the reasons are: a grudge; hunger or thirst bad enough to rob (a demand first: "leave the bag"); a stranger in their home who will not go; or the rare hostile nature that already exists.
 - **One gate before any first blow between people:** a warning and a few seconds to answer it, unless the other struck first. The hostile warning that exists becomes this gate. **The one exception is the rare few who kill on sight** (P2): no warning from them.
 - **A grudge grows in steps,** as it would: words and keeping away, then fists, then a weapon, then coming back later with someone who will stand with them.

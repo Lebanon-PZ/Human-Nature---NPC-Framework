@@ -906,6 +906,7 @@ local function placePlayer(x, y, z)
         getCurrentSquare = function()
             return H.java("IsoGridSquare", {
                 getLightLevel = function() bump("sqLight"); return playerLight end,
+                getBuilding = function() return nil end,
                 getRoom = function() return playerRoom end,
                 haveElectricity = function() return playerPower end,
                 hasGridPower = function() return false end,
@@ -1111,6 +1112,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Give"] = nil -- (v0.2.112: giving)
     package.loaded["HumanNature/HN_Tend"] = nil -- (v0.2.112: treating somebody else)
     package.loaded["HumanNature/HN_Party"] = nil -- (v0.2.113: together)
+    package.loaded["HumanNature/HN_Feud"] = nil -- (v0.2.114: falling out)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
@@ -31802,6 +31804,253 @@ local function section132()
     HN.removeAll()
 end
 
+-- 133. v0.2.114: survivors falling out (HN_Feud)
+---------------------------------------------------------------------------
+local function section133()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = true, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(29500.5, 29500.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, F, X, S, G, B, D, C, N, Talk, Go, P, He, Fi = HN.RT, HN.Feud, HN.Stance, HN.Store, HN.Grudge, HN.Bond, HN.Defend, HN.Carry, HN.Needs, HN.Talk, HN.Goals, HN.Party, HN.Health, HN.Fight
+    HN.Stock.ON, HN.Home.ON, X.ON = false, false, false
+    D.testHostile = false
+    local realRand, realAfter, realNow = ZombRand, RT.after, HN.now
+    ZombRand = function(n) return math.floor((n or 1) / 2) end
+    local later = {}
+    RT.after = function(_, fn) later[#later + 1] = fn end
+    local function answers() local l = later later = {} for _, f in ipairs(l) do f() end end
+    local said = {}
+    Talk.say = function(id, body, key) said[#said + 1] = key return true end
+    local clock = HN.now() + 1000
+    HN.now = function() return clock end
+    local orders, realGo, realHalt = {}, HN.Walk.go, HN.Walk.halt
+    HN.Walk.go = function(b, r, t, x, y, z) r.goalX, r.goalY, r.goalZ = x, y, z orders[#orders + 1] = { id = r.id, x = x, y = y } end
+    HN.Walk.halt = function(b, r) r.goalX, r.goalY, r.goalZ = nil, nil, nil end
+    local MID = function(more) local p = { trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 55, temper = 55, pride = 50, loyalty = 50, ambition = 50, honesty = 50 } for k, v in pairs(more or {}) do p[k] = v end return p end
+    local function person(x, y)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = x, y, 0, 7, "none", {}
+        rec.pe = MID()
+        S.add(rec)
+        local body = RT.buildBody(rec, true)
+        return { rec = rec, body = body, st = RT.walkState(rec.id), s = rawget(body, "__state"), id = rec.id }
+    end
+    HN.Goals.think = function() end
+    local a, b, c = person(29503, 29500), person(29506, 29500), person(29505, 29504)
+    local bat = { getMaxDamage = function() return 1.1 end }
+    local function arm(p, wd) if wd == nil then Fi.held[p.id] = nil else Fi.held[p.id] = { body = p.body, item = { getMaxDamage = function() return wd end }, name = "a bat" } end end
+    local swings = {}
+    local realStrike, realShove, realReach = Fi.strike, Fi.shoveAt, Fi.reach
+    Fi.strike = function(_, r, _, t) swings[#swings + 1] = { r.id, "strike", RT.idOf(t) } return true end
+    Fi.shoveAt = function(_, r, _, t) swings[#swings + 1] = { r.id, "shove", RT.idOf(t) } return true end
+    Fi.reach = function() return 1.3 end
+    D.gunHook, D.gunEnd, D.gunThreat, D.gunArms = nil, nil, nil, nil
+    local function see(p, q) p.st.ppl = p.st.ppl or {} p.st.ppl[q.id] = { at = clock, since = clock, x = q.s.x, y = q.s.y, z = 0 } end
+    local function all() for _, p in ipairs({ a, b, c }) do for _, q in ipairs({ a, b, c }) do if p ~= q then see(p, q) end end end end
+    local function clean()
+        for i, p in ipairs({ a, b, c }) do
+            local r, w = p.rec, p.st
+            r.pe, r.met, r.gr, r.goalX, r.hp, r.inv, r.home, r.party, r.partyNo, r.fell, r.hosAt = MID(), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+            w.feud, w.loot, w.feudAt, w.stance, w.goal, w.ppl, w.sawStart, w.fightRestAt, w.swinging, w.down, w.fetch, w.talk, w.fleeing, w.wary, w.chal = nil
+            C.touch(r); arm(p, nil)
+            for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do N.set(r, k, 0) end
+            p.s.y = 29500.5
+        end
+        a.s.x, b.s.x, c.s.x, c.s.y = 29503.5, 29506.5, 29505.5, 29504.5
+        P.reset(); later, said, swings, orders = {}, {}, {}, {}
+        F.testing = nil
+        all()
+    end
+    local function bread() return { t = "Base.Bread", d = "Bread", w = 0.3, ok = true, h = -0.3, a = 0, at = N.now() } end
+
+    -- the weighing
+    clean(); arm(a, 1.1)
+    local how, _, s1 = F.choose(a.body, a.rec, a.st, b.rec, b.st, clock)
+    H.expect(how == "fight" and s1 > 10, "a bat against empty hands: they would")
+    local _, _, s0 = F.choose(b.body, b.rec, b.st, a.rec, a.st, clock)
+    H.expect(s0 < -20, "and the other way: they would not")
+    P.join(c.rec, b.id, "love")
+    local _, _, s2 = F.choose(a.body, a.rec, a.st, b.rec, b.st, clock)
+    H.expect(s2 == s1 - F.SIDE, "somebody beside the other: a worse idea")
+
+    -- steps of a grudge
+    clean(); arm(a, 1.1)
+    H.expect(F.think(a.body, a.rec, a.st, clock) == nil, "nothing between them: nothing")
+    G.add(a.rec, b.id, 12, nil, { k = "struck", what = "a blow" })
+    H.expect(F.think(a.body, a.rec, a.st, clock) == "words" and a.st.feud == nil and string.find(said[1], "tellsoff", 1, true) ~= nil, "a small one: words")
+    H.expect(F.think(a.body, a.rec, a.st, clock) == nil, "said once")
+    clean(); arm(a, 1.1); G.add(a.rec, b.id, 28, nil, { k = "struck", what = "a blow" })
+    H.expect(F.think(a.body, a.rec, a.st, clock) == "warns" and a.st.feud.mode == "warn" and a.st.feud.fists and Go.urgent(a.st) and string.find(said[1], "squareup", 1, true) ~= nil, "a bigger one: they square up")
+    answers()
+    H.expect(b.st.feud ~= nil and b.st.feud.mode == "away" and b.st.feud.w == a.id, "the other, empty-handed, gets away")
+    clean(); G.add(a.rec, b.id, 28, nil, { k = "struck", what = "a blow" }); arm(b, 3)
+    H.expect(F.think(a.body, a.rec, a.st, clock) == nil and a.st.feud == nil, "against somebody far better armed: they leave it")
+    clean(); arm(a, 1.1); G.add(a.rec, b.id, 60, nil, { k = "struck", what = "a blow" })
+    F.think(a.body, a.rec, a.st, clock)
+    H.expect(a.st.feud ~= nil and not a.st.feud.fists, "a deep one: with what they carry")
+    clean(); arm(a, 1.1); G.add(a.rec, b.id, 60, nil, { k = "struck", what = "a blow" }); P.join(a.rec, b.id, "need")
+    H.expect(F.think(a.body, a.rec, a.st, clock) == nil, "not with somebody they travel with")
+
+    -- the gate, and the fight
+    clean(); arm(a, 1.1); arm(b, 1.0); G.add(a.rec, b.id, 60, nil, { k = "struck", what = "a blow" })
+    F.think(a.body, a.rec, a.st, clock); answers()
+    H.expect(b.st.feud ~= nil and b.st.feud.mode == "fight" and string.find(said[2] or "", "comeon", 1, true) ~= nil, "armed alike: the other stands up to it")
+    clock = clock + 100; all(); F.step(a.body, a.rec, a.st, clock)
+    H.expect(a.st.feud.mode == "fight", "so it comes to that")
+    a.st.feud = { w = b.id, mode = "warn", kind = "grudge", at = clock, why = "x" }; b.st.feud = nil
+    F.step(a.body, a.rec, a.st, clock + 1000)
+    H.expect(a.st.feud.mode == "warn" and #swings == 0, "nobody is struck in the first seconds")
+    clock = clock + F.WARN_MS + 100; all(); F.step(a.body, a.rec, a.st, clock)
+    H.expect(a.st.feud.mode == "fight" and B.sawStart(c.st, a.id), "still there: they come at them; whoever sees it knows who began")
+    orders = {}; F.step(a.body, a.rec, a.st, clock + 250)
+    H.expect(#orders == 1 and orders[1].x == 29506, "three tiles off: they go for them")
+    b.s.x = 29504.5; clock = clock + 600
+    F.step(a.body, a.rec, a.st, clock)
+    H.expect(#swings == 1 and swings[1][2] == "strike" and swings[1][3] == b.id, "within reach: a blow")
+    a.st.feud.fists = true; F.step(a.body, a.rec, a.st, clock + 250)
+    H.expect(swings[2][2] == "shove", "a matter for fists: a shove")
+    b.st.down = { phase = "lie" }
+    F.step(a.body, a.rec, a.st, clock + 500)
+    H.expect(a.st.feud == nil and a.rec.fell[b.id] ~= nil, "the other is down: that is enough")
+    b.st.down = nil; all()
+    H.expect(F.think(a.body, a.rec, a.st, clock) == nil, "and it is not taken up again the same hour")
+    -- badly hurt
+    clean(); arm(a, 1.1); arm(b, 1.1)
+    F.fightOn(a.body, a.rec, a.st, b.id, "a test", clock)
+    F.step(a.body, a.rec, a.st, clock)
+    a.rec.hp = { [9] = { h = 10 } }
+    F.step(a.body, a.rec, a.st, clock + 250)
+    H.expect(a.st.feud.mode == "away" and #orders > 0, "badly hurt: they break off")
+    a.s.x = 29480.5; F.step(a.body, a.rec, a.st, clock + 700)
+    H.expect(a.st.feud == nil, "far enough off: over")
+
+    -- a demand
+    clean(); arm(a, 1.1); N.set(a.rec, "hunger", 0.75); a.rec.pe.kindness, a.rec.pe.honesty = 40, 40
+    for _ = 1, 4 do C.put(b.rec, bread()) end
+    H.expect(F.think(a.body, a.rec, a.st, clock) == "warns" and a.st.feud.kind == "demand" and string.find(said[1], "handover", 1, true) ~= nil, "starving, with a bat: your food")
+    local realLeave = HN.Bag.leave
+    local left = 0
+    HN.Bag.leave = function(_, l) left = #l return #l end
+    answers()
+    H.expect(left == 2 and C.count(b.rec, "Base.Bread") == 2 and b.st.feud.mode == "away" and a.st.feud == nil and a.st.loot ~= nil and G.level(b.rec, a.id) > 10, "empty hands: half of it on the ground, and they go; it is not forgotten")
+    clean(); arm(a, 1.1); arm(b, 1.5); N.set(a.rec, "hunger", 0.75); a.rec.pe.kindness, a.rec.pe.honesty, a.rec.pe.nerve = 40, 40, 90
+    b.rec.pe.nerve, b.rec.pe.temper = 80, 80; C.put(b.rec, bread())
+    F.think(a.body, a.rec, a.st, clock); left = 0; answers()
+    H.expect(left == 0 and b.st.feud ~= nil and b.st.feud.mode == "fight", "somebody steady and better armed: come and take it")
+    HN.Bag.leave = realLeave
+    clean(); arm(a, 1.1); N.set(a.rec, "hunger", 0.75); a.rec.pe.kindness, a.rec.pe.honesty = 80, 80
+    H.expect(F.think(a.body, a.rec, a.st, clock) == nil, "a kind and honest one starves first")
+
+    -- in their home
+    clean(); arm(a, 1.1)
+    local realOf = HN.Places.buildingOf
+    local inside = { [a.id] = "h", [b.id] = "h" }
+    HN.Places.buildingOf = function(sq) if sq == nil then return nil end return {}, sq.b end
+    for _, p in ipairs({ a, b, c }) do local real = p.body.getCurrentSquare p.sq = { b = "h" } end
+    local realSq = {}
+    local function squares(on) for _, p in ipairs({ a, b, c }) do local st0 = p.s st0.sq = on and p.sq or nil end end
+    a.rec.home = { b = "h", x = 29503, y = 29500, z = 0 }
+    HN.Places.buildingOf = function() return {}, "h" end
+    a.st.ppl[b.id].b = "h"
+    a.st.stance = { [b.id] = { k = "wary", toldAt = clock } }
+    H.expect(F.think(a.body, a.rec, a.st, clock) == nil, "told to get out: they are given a moment")
+    clock = clock + F.LEAVE_MS + 100; all(); a.st.ppl[b.id].b = "h"; a.st.stance[b.id].toldAt = clock
+    H.expect(F.think(a.body, a.rec, a.st, clock) == "warns" and a.st.feud.kind == "home" and string.find(said[1], "getout", 1, true) ~= nil, "still there: faced")
+    answers()
+    H.expect(b.st.feud.mode == "away", "and they go")
+    HN.Places.buildingOf = realOf
+
+    -- whose is it?
+    clean()
+    a.rec.met = { [b.id] = { f = 0, l = 0, n = 2, h = "bh" } }
+    H.expect(F.mayTake(a.rec, a.st, "bh") == true, "somebody lived there once: it is empty now")
+    b.rec.home = { b = "bh", x = 1, y = 1, z = 0 }
+    H.expect(F.whose(a.rec, "bh") == b.id and F.mayTake(a.rec, a.st, "bh") == false and Go.livedHook(a.rec, a.st, "bh") == true, "somebody's home: left alone")
+    N.set(a.rec, "hunger", 0.75)
+    H.expect(F.mayTake(a.rec, a.st, "bh") == true, "but not by the starving")
+    N.set(a.rec, "hunger", 0); a.rec.pe.kindness = 5
+    H.expect(F.mayTake(a.rec, a.st, "bh") == true, "nor by the unkind")
+    a.rec.pe.kindness = 50; P.join(a.rec, b.id, "love")
+    H.expect(F.mayTake(a.rec, a.st, "bh") == true, "and somebody they travel with may")
+    clean(); b.rec.home = { b = "bh", x = 1, y = 1, z = 0 }
+    H.expect(F.took(a.rec, "bh", "Bread") == b.id and G.level(b.rec, a.id) >= F.STOLEN - 1 and string.find(said[1], "thief", 1, true) ~= nil, "seen taking from it: held against them, and told")
+    b.st.ppl = nil
+    H.expect(F.took(c.rec, "bh", "Bread") == nil and G.level(b.rec, c.id) == 0, "unseen: nobody knows")
+    -- yours
+    clean(); a.rec.met = { player = { f = 0, l = 0, n = 2 } }
+    for i = 0, 4 do F.seenIn(a.rec, "player", "yours", 1000 + i * 60) end
+    H.expect(a.rec.met.player.h == "yours" and F.whose(a.rec, "yours") == "player", "a house they keep seeing you in is yours")
+    clean(); a.rec.met = { player = { f = 0, l = 0, n = 2 } }
+    for i = 0, 4 do F.seenIn(a.rec, "player", "yours", 1000 + i * 20) end
+    H.expect(a.rec.met.player.h == nil, "not one you are only going through")
+    -- you take from theirs
+    clean(); b.rec.home = { b = "bh", x = 1, y = 1, z = 0 }; b.st.seesPlayer = true
+    local you = H.java("IsoPlayer", { getX = function() return 29500.5 end, getY = function() return 29500.5 end, getUsername = function() return "" end })
+    H.expect(F.youTook(you, "bh", "Bread", false) == "told" and G.level(b.rec, "player") > 4, "you take from their cupboard while they look on: put that back")
+    H.expect(F.youTook(you, "bh", "Bread", true) == "back" and G.level(b.rec, "player") < 3 and string.find(said[#said], "putback", 1, true) ~= nil, "you do: that is better")
+    F.youTook(you, "bh", "Bread", false); clock = clock + 9000
+    H.expect(F.youTook(you, "bh", "Beans", false) == "faced" and b.st.warn ~= nil and b.st.warn.home, "again: they face you over it")
+    b.st.warn, b.st.theft, b.st.seesPlayer = nil, nil, false
+    H.expect(F.youTook(you, "bh", "Beans", false) == nil, "nobody looking: nobody knows")
+
+    -- a blow lands
+    clean(); arm(a, 1.1)
+    c.rec.pe.kindness, c.rec.pe.nerve = 50, 55
+    F.struckBy(b.id, b.rec, b.body, a.id, "cu", 12, "left arm", false, false)
+    H.expect(G.level(b.rec, a.id) > 15 and G.level(b.rec, "player") == 0 and b.st.feud ~= nil and b.st.feud.w == a.id and b.st.feud.mode == "away", "struck by another survivor: held against that one, and they get away")
+    H.expect(G.level(c.rec, a.id) > 5 and c.st.feud == nil, "whoever saw it holds a share, and keeps out of it")
+    clean(); arm(a, 1.1); arm(c, 1.5); c.rec.pe.nerve, c.rec.pe.temper = 75, 70; P.join(c.rec, b.id, "love")
+    F.struckBy(b.id, b.rec, b.body, a.id, "cu", 12, "left arm", false, false)
+    H.expect(c.st.feud ~= nil and c.st.feud.mode == "fight" and c.st.feud.w == a.id and string.find(table.concat(said, " "), "leavethem", 1, true) ~= nil, "somebody they travel with stands by them")
+    clean(); arm(a, 1.1); arm(c, 1.5); c.rec.pe.nerve, c.rec.pe.temper = 75, 70; P.join(c.rec, b.id, "love")
+    F.fightOn(a.body, a.rec, a.st, b.id, "a test", clock, { began = true })
+    H.expect(c.st.feud ~= nil and c.st.feud.w == a.id, "and does not wait for a blow, once somebody comes at them")
+    b.s.x = a.s.x + 2.2; clock = clock + 600; all(); HN.Body.paces[a.body] = 1
+    F.step(a.body, a.rec, a.st, clock)
+    H.expect(HN.Body.paces[a.body] == 0, "the last steps are walked, not run")
+    clean(); arm(a, 1.1); c.rec.pe.nerve = 5
+    F.struckBy(b.id, b.rec, b.body, a.id, "cu", 12, "left arm", false, false)
+    H.expect(c.st.feud ~= nil and c.st.feud.mode == "away", "the timid leave")
+    clean(); B.started(b.id); arm(a, 1.1)
+    F.struckBy(b.id, b.rec, b.body, a.id, "cu", 12, "left arm", false, false)
+    H.expect(G.level(b.rec, a.id) == 0 and G.level(c.rec, a.id) == 0, "the one struck began it, and everybody saw: held against nobody")
+    clean(); arm(a, 1.1); arm(c, 1.5); c.rec.pe.nerve, c.rec.pe.temper = 75, 70; P.join(c.rec, "player", "love")
+    F.struckYou(a.id, you)
+    H.expect(c.st.feud ~= nil and c.st.feud.mode == "fight" and c.st.feud.w == a.id, "a survivor strikes you: the one with you comes to your side")
+
+    -- the words of a blow in HN_Fight and HN_Runtime
+    clean()
+    H.expect(RT.idOf(b.body) == b.id and RT.idOf({}) == nil, "a body is known for whose it is")
+    local fell
+    local realFall, realStag = HN.Bump.fall, HN.Bump.stagger
+    HN.Bump.fall = function(_, r) fell = r.id end
+    HN.Bump.stagger = function(_, r) fell = "back" .. r.id return true end
+    H.expect(Fi.shovedHook(b.id, b.body, false, true, a.rec, a.body) == "a knock-down" and fell == b.id and Fi.shovedHook(b.id, b.body, false, false, a.rec, a.body) == "a stagger" and fell == "back" .. b.id, "a shove: back, or over")
+    HN.Bump.fall, HN.Bump.stagger = realFall, realStag
+    clean()
+    RT.struckBy(b.id, b.rec, b.body, a.body, "cu", 12, "left arm", false, false)
+    H.expect(G.level(b.rec, a.id) > 0, "the game's word of a hit by a survivor reaches this")
+    -- the end of one
+    clean(); arm(a, 1.1)
+    a.st.feud = { w = "n99999", mode = "fight", at = clock, why = "x" }
+    F.step(a.body, a.rec, a.st, clock)
+    H.expect(a.st.feud == nil, "the other is gone: over")
+    a.st.feud, a.st.loot = { w = b.id, mode = "fight" }, {}
+    Go.leaveBody(a.rec, a.st, false)
+    H.expect(a.st.feud == nil and a.st.loot == nil, "their body goes: so does it")
+
+    local wrong = nil
+    for k in pairs(HN.disabled) do if string.find(k, "feud", 1, true) or string.find(k, "^stance") or string.find(k, "^defend") or string.find(k, "^bond") then wrong = k end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    ZombRand, RT.after, HN.now, HN.Walk.go, HN.Walk.halt, Fi.strike, Fi.shoveAt, Fi.reach = realRand, realAfter, realNow, realGo, realHalt, realStrike, realShove, realReach
+    timeOfDay = nil
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -31899,6 +32148,9 @@ H.expect(ok131, "section 131 ran to the end (" .. tostring(err131) .. ")")
 local ok132, err132 = pcall(section132)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok132, "section 132 ran to the end (" .. tostring(err132) .. ")")
+local ok133, err133 = pcall(section133)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok133, "section 133 ran to the end (" .. tostring(err133) .. ")")
 end)()
 
 H.done()

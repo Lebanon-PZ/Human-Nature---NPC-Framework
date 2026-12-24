@@ -224,6 +224,8 @@ Goals.enterHook = nil  -- fn(rec, building id, x, y, z): they start going throug
 Goals.houseHook = nil  -- fn(body, rec, st, g, nowMin): they have been through it; true: the goal is done
 Goals.inUseHook = nil  -- (v0.2.106) fn(rec, st, building id): somebody else is going through it, as far as they know (HN_Meet)
 Goals.ateHook = nil    -- (v0.2.100) fn(rec, obj): they ate or took something out of this (HN_Larder)
+Goals.livedHook = nil  -- (v0.2.114) fn(rec, st, building id): it is somebody's home, and not for them to search (HN_Feud)
+Goals.tookHook = nil   -- (v0.2.114) fn(rec, building id, what): they took something there
 Goals.mayHook = nil    -- (v0.2.113) fn(rec, st, goal) -> false: not now (somebody with others does not go off home, HN_Party)
 Goals.restedHook = nil -- fn(body, rec, st, nowMin): they woke up rested
 
@@ -269,6 +271,7 @@ function Goals.busy(st)
 end
 function Goals.urgent(st)
     return st.fleeing == true or st.shelter ~= nil or st.hAway ~= nil or st.hWaitAt ~= nil
+        or st.feud ~= nil -- (v0.2.114: the same with another survivor, HN_Feud)
         or st.away ~= nil or st.foe ~= nil or st.warn ~= nil -- (v0.2.66: getting away from, fighting or warning a person, HN_Defend)
         or st.down ~= nil -- (v0.1.120: lying where they fell)
         or st.finishing == true -- (v0.2.17: at a zombie on the floor, HN_Fight)
@@ -535,8 +538,13 @@ search = function(body, rec, st, g, nowMin)
         if e ~= nil then g.stage, g.entry, g.useAt, g.place, g.obj = "pocket", e, nil, nil, nil return end -- (v0.2.92)
     end
     local p = Places.known(rec, g.goal.kind, nowMin, x, y)
+    if p ~= nil and p.b ~= nil and Goals.livedHook ~= nil and Goals.livedHook(rec, st, p.b) then -- (v0.2.114: in somebody's home)
+        Places.fail(p, nowMin)
+        p = nil
+    end
     local def, b = Places.buildingOf(getCell():getGridSquare(math.floor(x), math.floor(y), z))
     local new = def ~= nil and not Places.searched(rec, b, g.goal.kind, nowMin)
+    if new and Goals.livedHook ~= nil and Goals.livedHook(rec, st, b) then new = false end
     if p ~= nil and p.q ~= nil and (new or (g.goal.cantWait ~= nil and not g.goal.cantWait(rec))) then
         -- (v0.2.96) only a chair, and a house they have not been through: that first
         -- (v0.2.102) and bad water is for when there is nothing better anywhere near
@@ -815,6 +823,7 @@ local function packStep(body, rec, st, g, now)
         g.stepped, g.job = true, nil
         if words == nil then return done() end
         g.took[#g.took + 1] = words
+        if Goals.tookHook ~= nil and p ~= nil then HN.tryOnce("goals.tookHook", Goals.tookHook, rec, p.b, words) end -- (v0.2.114)
         -- (v0.2.97: straight on to the next, so that the hands do not stop between two things)
     end
     g.job = HN.tryOnce("goals.after." .. g.name, g.goal.after, body, rec, st, g, g.obj)
@@ -923,6 +932,7 @@ local function run(body, rec, st, g, now)
         local wnow = Flee.worldMinutes()
         local function risky(x, y, b)
             if Flee.dangerOn(rec, st, wnow, g.look.z, x, y, x, y, Flee.DANGER_R) ~= nil then return true end
+            if Goals.livedHook ~= nil and Goals.livedHook(rec, st, b) then return true end -- (v0.2.114: somebody's home)
             -- (v0.2.106) a house somebody else is going through: only if there is no other
             if Goals.inUseHook == nil or g.look.any or not Goals.inUseHook(rec, st, b) then return false end
             g.look.passed = true
@@ -1478,6 +1488,7 @@ function Goals.leaveBody(rec, st, had)
     st.goal, st.asleep, st.meal, st.treat, st.ill, st.gThinkAt = nil, nil, nil, nil, nil, nil
     st.help, st.tend, st.tended = nil, nil, nil
     st.pk, st.pd, st.pwait = nil, nil, nil -- (v0.2.113)
+    st.feud, st.loot = nil, nil -- (v0.2.114)
     if Needs.asleep(rec) then Needs.wake(rec, Needs.now()) end
     Goals.pending[rec.id] = true
 end

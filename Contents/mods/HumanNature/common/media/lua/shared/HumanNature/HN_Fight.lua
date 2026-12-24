@@ -1162,6 +1162,9 @@ end
 -- mods use), with the flinch set by hand, and the console says which it was.
 -- Nothing in play calls this yet: only the Hit-me test.
 -- Call rate: on demand; the swing is timed by Fight.onTick like any other.
+Fight.oursHook = nil      -- (v0.2.114) fn(body) -> the id when the one struck at is another survivor (HN_Runtime)
+Fight.struckYouHook = nil -- (v0.2.114) fn(id, player): a survivor's blow has landed on you (HN_Feud)
+Fight.shovedHook = nil    -- (v0.2.114) fn(id, body, behind, down, rec): a survivor shoves another (HN_Runtime)
 Fight.lastStrike = nil -- the last blow at a person that landed or missed, for tests
 
 -- Start a weapon swing at this person. Returns true, or false and why not.
@@ -1222,7 +1225,8 @@ landPerson = function(id, s, byClock)
     if body:getVariableString(Fight.REACTION_VAR) == "Bite" then body:setVariable(Fight.REACTION_VAR, "") end
     -- (v0.2.49) a blunt weapon: does this one break the skin? If not, read the skin now
     local skinWas = nil
-    if HN.tryOnce("fight.blunt", isBlunt, item) == true then
+    local ours = Fight.oursHook ~= nil and Fight.oursHook(p) or nil -- (v0.2.114: one of ours: HN_Runtime has the wound, from the game's own word of the hit)
+    if ours == nil and HN.tryOnce("fight.blunt", isBlunt, item) == true then
         last.skin = Health.bluntKind(item:getType())
         if not Health.breaksSkin(item:getType()) then skinWas = HN.tryOnce("fight.skinRead", skinRead, p) end
     end
@@ -1256,6 +1260,7 @@ landPerson = function(id, s, byClock)
         last.bruise = last.mended ~= nil
     end
     if last.hit then Fight.hitSound(body, item) end
+    if last.hit and ours == nil and Fight.struckYouHook ~= nil then HN.tryOnce("fight.struckYou", Fight.struckYouHook, id, p) end -- (v0.2.114)
     last.crit, last.behind, last.dmg = crit, behind, dmg
     last.reaction, last.down = tostring(p:getHitReaction()), p:isKnockedDown() == true
     local _, each = Fight.swingBreath(rec, h)
@@ -1335,7 +1340,10 @@ landShovePerson = function(id, s, byClock)
     local down = Fight.roll() * 100 < chance
     local already = false
     pcall(function() already = p:isBumped() or p:isOnFloor() end)
-    if already then
+    local ours = Fight.oursHook ~= nil and Fight.oursHook(p) or nil
+    if ours ~= nil then -- (v0.2.114: another survivor)
+        last.how = HN.tryOnce("fight.shovedOurs", Fight.shovedHook, ours, p, behind, down, rec, body) or "nothing"
+    elseif already then
         last.how = "nothing (you were already reeling)"
     elseif down then
         local ok = pcall(function()
@@ -1350,7 +1358,7 @@ landShovePerson = function(id, s, byClock)
     last.down, last.behind, last.chance = last.how == "a knock-down", behind, chance
     local _, each = Fight.shoveBreath(rec)
     Breath.set(rec, st, Breath.get(st) - each)
-    HN.log(name .. " shoves you " .. (last.down and "over" or "back") .. (behind and " (from behind)" or "") .. " (" .. HN.round(chance) .. " in 100 to floor you)" ..
+    HN.log(name .. " shoves " .. (ours ~= nil and "somebody" or "you") .. " " .. (last.down and "over" or "back") .. (behind and " (from behind)" or "") .. " (" .. HN.round(chance) .. " in 100 to floor you)" ..
         (last.hit and "" or ": " .. tostring(last.how)))
 end
 

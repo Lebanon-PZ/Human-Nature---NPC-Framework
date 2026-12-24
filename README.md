@@ -1,4 +1,4 @@
-# Human Nature (v0.2.113)
+# Human Nature (v0.2.114)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -233,7 +233,9 @@ Giving and treating (v0.2.112, `interaction-plan.md` P5, `ui-plan.md` U3; `HN_Gi
 
 Travelling together (v0.2.113, `interaction-plan.md` P7; `HN_Party.lua`): ask somebody to come with you, in a talk or with the game's own "follow me" sign, and they weigh it: what you have done for them, what they need, whether they like company, the home they would leave. A no has its reason. Those who come walk the ground you walked, a few steps behind, run to catch up, creep when you creep, go through the house you are in, and eat, sleep and run by their own needs. Ask them to wait, to stay close, to give you room, or part. What holds them is love, need or fear, and they leave when it ends; out of fear, at night and without a word. Nobody is ever put anywhere: lose them and they look for you a while. Survivors who have known each other a while and get on go together too, tell each other where water, beds and the dead are, and wait for the one behind. No seats in cars yet. Cost: one position four times a second for whoever is followed, a few sums a second for each who follows. "Together test" on the Company page.
 
-Loaded line: `[HumanNature] loaded v0.2.113`.
+Falling out (v0.2.114, `interaction-plan.md` P8; `HN_Feud.lua`, `HN_TheftWatch.lua`): survivors hold things against each other, and it can come to words, to shoves, or to blows. A starving one with nothing and few scruples demands somebody's food; a stranger who will not leave a home is faced; one in ten takes what they can from those weaker. A warning always comes first, but from the rare few who kill on sight, and whoever would lose does not start it. The one faced gives in, goes, or stands up to it. Those who travel together or are friends stand by each other, and by you. A house somebody lives in is left alone by all but the desperate and the unkind; a house they keep seeing you in counts as yours. Take something from a home while its owner looks on and they tell you to put it back; do it again and they face you. Cost: every 2.5 seconds each survivor weighs up those near them; a fight costs what one with you does. "Feud test", "Trespass test" on the Company page.
+
+Loaded line: `[HumanNature] loaded v0.2.114`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

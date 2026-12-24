@@ -395,7 +395,12 @@ end
 function Meet.seesYou(rec, player, d2, st, now)
     if d2 > Meet.FACE_R * Meet.FACE_R or (st.youAt ~= nil and now - st.youAt < Meet.FACE_MS) then return end
     st.youAt = now
-    Meet.face(rec, Grudge.key(player), Places.now())
+    local nowMin = Places.now()
+    Meet.face(rec, Grudge.key(player), nowMin)
+    if HN.Feud ~= nil then -- (v0.2.114: a house they keep seeing you in is yours)
+        local _, b = Places.buildingOf(player:getCurrentSquare())
+        HN.Feud.seenIn(rec, Grudge.key(player), b, nowMin)
+    end
 end
 
 Sense.onSee = Meet.seesYou

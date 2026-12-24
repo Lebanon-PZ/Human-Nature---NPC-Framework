@@ -282,3 +282,85 @@ words partneed
   plain  I don't need this. Good luck.
   sweet  I think I'll manage by myself now.
   sweet  This is where I leave you. Good luck.
+
+# Falling out (P8): said aloud, face to face.
+
+words handover
+  rough  Your food. On the ground. Now.
+  rough  Drop what you've got and walk away.
+  plain  Put your food down and nobody gets hurt.
+  plain  Leave me something to eat, and go.
+  sweet  I'm sorry. I need your food. Put it down.
+  sweet  Please don't make me. Just leave the food.
+
+words getout
+  rough  Out. This is my house. Last time I say it.
+  rough  You're in my home. Get out or get hurt.
+  plain  This is my home. Get out. Now.
+  plain  I told you to leave. I meant it.
+  sweet  You can't be in here. Please go. Now.
+  sweet  This is where I live. I won't ask again.
+
+words squareup
+  rough  You and me. Right now.
+  rough  I haven't forgotten what you did.
+  plain  We've got something to settle.
+  plain  You know what this is about.
+  sweet  You hurt me. I can't let it go.
+  sweet  Stay there. We need to have this out.
+
+words tellsoff
+  rough  Keep walking. I know what you are.
+  rough  You've got some nerve, showing your face.
+  plain  Don't come near me. You know why.
+  plain  I remember you.
+  sweet  Please keep away from me.
+  sweet  I can't bear to look at you.
+
+words takeit
+  rough  Take it, then. Choke on it.
+  rough  Fine! It's yours. I'll remember this.
+  plain  All right. All right. Take it.
+  plain  It's on the ground. Let me go.
+  sweet  Here, take it! Please don't.
+  sweet  Have it. Just let me go. Please.
+
+words nochance
+  rough  Come and get it.
+  rough  From me? You picked the wrong one.
+  plain  No. You'll have to take it.
+  plain  Not a chance.
+  sweet  No. I'm not giving it to you.
+  sweet  I won't. I've got nothing else.
+
+words comeon
+  rough  Come on, then!
+  rough  Been waiting for this.
+  plain  Fine. If that's how it is.
+  plain  I'm not running from you.
+  sweet  I don't want to. But I will.
+  sweet  Leave me alone, or I'll fight.
+
+words leavethem
+  rough  Oi! Pick on me instead.
+  rough  Touch them again. I dare you.
+  plain  Leave them alone!
+  plain  Get away from them!
+  sweet  Stop it! Leave them be!
+  sweet  That's enough! Stop!
+
+words thief
+  rough  Put that back. That's mine.
+  rough  Hey! Hands off my things!
+  plain  That's mine. Put it back.
+  plain  Hey. I live here. Put that down.
+  sweet  Excuse me! That belongs to me.
+  sweet  Please put that back. I need it.
+
+words putback
+  rough  Better. Don't try it again.
+  rough  That's more like it.
+  plain  Thank you. Leave it there.
+  plain  Good. We'll say no more.
+  sweet  Thank you. I appreciate that.
+  sweet  That's all right, then.

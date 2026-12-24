@@ -414,6 +414,13 @@ local function answered(body, rec, st, e, s, d, now)
     if now - c.at >= Stance.CHAL_MS then
         unchallenge(body, rec, st)
         e.pushed = math.min(4, (e.pushed or 0) + 1)
+        if e.pushed >= 2 and s.b ~= nil and rec.home ~= nil and rec.home.b == s.b and st.warn == nil and st.foe == nil and st.away == nil then
+            -- (v0.2.114) in their home, told twice: they face you over it (HN_Defend has the rest)
+            st.warn = { who = c.who, at = now, home = true }
+            say(rec, st, body, "getout")
+            if Defend.gunThreat ~= nil then HN.tryOnce("stance.gunUp", Defend.gunThreat, body, rec, st, true) end
+            HN.log(Store.fullName(rec) .. " faces you: you were told twice to get out of their home")
+        end
         HN.dlog(Store.fullName(rec) .. " asked and you did not listen (" .. e.pushed .. ")")
         return true
     end
@@ -551,7 +558,7 @@ function Stance.meets(body, rec, st, oid, obody, ost, d, ob)
     end
     local h = Fight.held[oid]
     them.weapon = h ~= nil and (h.gun and "gun" or "melee") or nil
-    them.raised = HN.Gun ~= nil and HN.Gun.out[oid] == true and ost.foe ~= nil
+    them.raised = HN.Gun ~= nil and HN.Gun.out[oid] == true and (ost.foe ~= nil or ost.feud ~= nil)
     them.b = ob
     local e = entry(st, oid)
     local closing = e.d ~= nil and e.d - d > 0.5

@@ -742,6 +742,7 @@ function Gun.onShot(id, s, byClock)
                 local ok2, err2 = pcall(function() target:getBodyDamage():DamageFromWeapon(item, -1) end)
                 if not ok2 then last.how, last.err2 = "nothing", tostring(err2) end
             end
+            if Fight.struckYouHook ~= nil then HN.tryOnce("fight.struckYou", Fight.struckYouHook, id, target) end -- (v0.2.114)
             if was ~= nil then last.wound = HN.tryOnce("gun.partsNew", Gun.partsNew, target, was) end
             pcall(function() last.reaction, last.down = tostring(target:getHitReaction()), target:isKnockedDown() == true end)
         else
@@ -1449,9 +1450,9 @@ function Gun.think(body, rec, st, now)
         if up then Gun.holster(body, rec, st) end
         return
     end
-    if st.foe ~= nil then return end -- (a fight with a person is HN_Defend's: Gun.atPerson)
+    if st.foe ~= nil or st.feud ~= nil and st.feud.mode ~= "away" then return end -- (a fight with a person is HN_Defend's: Gun.atPerson)
     if st.warn ~= nil then return end -- (v0.2.82: warning someone off, gun pointed or not: HN_Defend's, Defend.gunThreat)
-    if st.away ~= nil then
+    if st.away ~= nil or st.feud ~= nil then
         if up then Gun.holster(body, rec, st) end -- (getting away from a person: both hands free)
         return
     end
@@ -1548,6 +1549,8 @@ end
 -- turned on you: one table read and a compare when they carry no gun. With the gun up:
 -- the line test and the hit sum once per look while they wait to fire.
 function Gun.atPerson(body, rec, st, player, f, d2, now)
+    local sees = f.sees -- (v0.2.114: another survivor: HN_Feud says whether they see them)
+    if sees == nil then sees = st.seesPlayer == true end
     local e = Gun.has(rec)
     if e == nil then return false end
     local h = Fight.held[rec.id]
@@ -1565,7 +1568,7 @@ function Gun.atPerson(body, rec, st, player, f, d2, now)
         HN.log(Store.fullName(rec) .. " draws their " .. tostring(h.name) .. " on you")
     end
     -- (v0.2.82) the stance: up while they see you, low while they do not or are loading
-    HN.tryOnce("gun.stance", Gun.stance, body, h, st.seesPlayer == true and st.gun == nil)
+    HN.tryOnce("gun.stance", Gun.stance, body, h, sees and st.gun == nil)
     if d2 < Defend.CROWD * Defend.CROWD then return false end -- (right on top of them: a shove, HN_Defend's)
     if st.gun ~= nil then -- (reloading or racking: where they stand)
         stop(body, rec)
@@ -1585,7 +1588,7 @@ function Gun.atPerson(body, rec, st, player, f, d2, now)
         HN.log(Store.fullName(rec) .. " puts their " .. name .. " away: it is out of rounds")
         return false
     end
-    if not st.seesPlayer then return false end -- (they go to where they last saw you, gun up)
+    if not sees then return false end -- (they go to where they last saw you, gun up)
     local far = Gun.range(rec, h.item)
     if d2 > far * far then return false end -- (they come nearer)
     local clear, why = Gun.line(body, player, false)
@@ -1628,7 +1631,7 @@ end
 -- finds it already in their hand.
 Defend.gunThreat = function(body, rec, st, on)
     if not on then
-        if Gun.out[rec.id] and st.foe == nil then
+        if Gun.out[rec.id] and st.foe == nil and (st.feud == nil or st.feud.mode ~= "fight") then
             local h = Fight.held[rec.id]
             Gun.holster(body, rec, st)
             Fight.showSwap(body, rec, st, h)

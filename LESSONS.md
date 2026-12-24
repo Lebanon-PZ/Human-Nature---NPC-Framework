@@ -6940,3 +6940,29 @@ A follower's place is a few steps back along it. The next one's is a few steps f
 **What went wrong.** The numbers were all fine and the picture was not: they stopped behind you exactly as told, in the doorway, and you were shut in. Survivors are solid here. So a step at a door is no place to stand, and if you walk into somebody you are with, they step aside.
 
 **Try it.** `Party.GAP = 2.6` in `HN_Party.lua` is how far behind you they walk. Try 1.2, and see why people keep a little room.
+
+## 257. A gate before the first blow (v0.2.114)
+
+**What we built.** Survivors fall out with each other: over an old grudge, out of hunger, over somebody in their home, or because it is their nature. There is always a warning first, the rare few apart. The other one stands up to it, gives in, or goes.
+
+**The idea: a state is a small table with a mode.** Somebody in a quarrel has one table on them, `st.feud`, and its `mode` says which part of it they are in:
+
+```lua
+st.feud = { w = w, mode = "warn", kind = kind, at = now, why = why }
+```
+
+Four times a second one function looks at the mode and hands over to one of three others: warning, fighting, or going away. Each of those may change the mode, or end it by setting `st.feud = nil`. This is called a state machine. Its strength is that a survivor is always in exactly one of these, so nobody can be running away and swinging at the same time.
+
+**The gate is one line.** Every road to a blow goes through the same place:
+
+```lua
+if now - f.at < Feud.WARN_MS then return end
+```
+
+Before that many milliseconds have gone by, nothing below it runs. One gate is easy to test, and a check that takes the line out proves the test notices.
+
+**Reusing what was there.** The odds are weighed by the same sum as when you hit somebody (`Defend.weigh`), and the swings, wounds and guns are the ones they already had. The new file is mostly about why and when.
+
+**What went wrong.** The first real fight in the game: one of them charged, ran straight into the other, tripped over them, and the fight was over. The tripping rule was right, and so was running to a fight. Nobody had told them to slow down for the last steps. And a friend stood by and watched until somebody was hit, because only a blow was "news". Now the start of it is, too.
+
+**Try it.** `Feud.FISTS = 20` and `Feud.ARMS = 40` in `HN_Feud.lua` are how deep a grudge must be for shoves, and for weapons. Set ARMS to 200 and every quarrel stays a matter of fists.

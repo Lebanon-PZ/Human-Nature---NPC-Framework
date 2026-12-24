@@ -817,6 +817,13 @@ function Defend.fight(body, rec, st, player, who, g, px, py, now)
     end
 end
 
+Defend.HOME_HELD = 10 -- (v0.2.114) held against you for not leaving their home when faced over it
+function Defend.inHome(rec, player)
+    if rec.home == nil then return false end
+    local _, b = HN.Places.buildingOf(player:getCurrentSquare())
+    return b == rec.home.b
+end
+
 -- (v0.2.63, stage H8) A hostile one and you: the start, the warning, and what follows.
 -- True when it is using this look (warning you, or just started). Call rate: the flee
 -- job's, only for a hostile one who sees you, or one already warning you.
@@ -856,14 +863,30 @@ function Defend.hostility(body, rec, st, player, who, px, py, now)
         return true
     end
     if w ~= nil then
-        if not st.seesPlayer or d2 == nil or d2 > Defend.HOSTILE_R * Defend.HOSTILE_R then
+        if not st.seesPlayer or d2 == nil or d2 > Defend.HOSTILE_R * Defend.HOSTILE_R or (w.home and not Defend.inHome(rec, player)) then
             st.warn = nil
-            rec.hosAt = Grudge.now()
+            if not w.home then rec.hosAt = Grudge.now() end
             if Defend.gunThreat ~= nil then HN.tryOnce("defend.gunThreat", Defend.gunThreat, body, rec, st, false) end
             HN.log(Store.fullName(rec) .. " lets you go: you left when warned")
             return true
         end
         HN.tryOnce("defend.face", function() body:faceLocationF(player:getX(), player:getY()) end)
+        if now - w.at >= Defend.WARN_MS and w.home then
+            -- (v0.2.114) in their home, and faced over it: they weigh it as if struck
+            st.warn = nil
+            Grudge.add(rec, who, Defend.HOME_HELD, nil, { k = "struck", what = "not leaving their home" })
+            local did, why = Defend.choose(body, rec, st, player, now)
+            if did == "fight" then
+                st.foe = { who = who, at = now, armed = Fight.weapon(rec.id, body) ~= nil }
+                HN.log(Store.fullName(rec) .. " comes at you: you would not leave their home; " .. why)
+            else
+                if Defend.gunThreat ~= nil then HN.tryOnce("defend.gunThreat", Defend.gunThreat, body, rec, st, false) end
+                st.away = { who = who, at = now, legAt = now }
+                Defend.startAway(body, rec, st, player:getX(), player:getY(), now, 1)
+                HN.log(Store.fullName(rec) .. " leaves their home to you: " .. why)
+            end
+            return true
+        end
         if now - w.at >= Defend.WARN_MS then
             st.warn = nil
             st.foe = { who = who, at = now, hostile = true, armed = true }

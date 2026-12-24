@@ -127,6 +127,7 @@ require "HumanNature/HN_Signs" -- (v0.2.111: signs without words)
 require "HumanNature/HN_Give" -- (v0.2.112: giving)
 require "HumanNature/HN_Tend" -- (v0.2.112: treating somebody else)
 require "HumanNature/HN_Party" -- (v0.2.113: travelling together)
+require "HumanNature/HN_Feud" -- (v0.2.114: survivors falling out)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
@@ -751,8 +752,33 @@ end
 -- RT.grudgeExtra: stand-ins the Grudge test adds, { { rec = , st = }, ... }.
 -- Call rate: once per hit of yours that lands on a survivor; one pass over the bodies out.
 RT.grudgeExtra = nil
+-- (v0.2.114) Which of ours is this body? nil: none.
+function RT.idOf(body)
+    for id, b in pairs(RT.bodies) do if b == body then return id end end
+    return nil
+end
+Fight.oursHook = RT.idOf
+-- One of ours shoves another: a stagger, or over they go, by the sum HN_Fight made of it.
+Fight.shovedHook = function(id, body, behind, down, by, byBody)
+    local rec, st = Store.get(id), RT.walkState(id)
+    if rec == nil or st.down ~= nil then return "nothing" end
+    local name = Store.fullName(by)
+    if down then
+        Bump.fall(body, rec, st, behind and "knockfront" or "knockback", "is shoved over by " .. name, "being shoved over by " .. name)
+        HN.tryOnce("feud.struckBy", HN.Feud.struckBy, id, rec, body, by.id, nil, 0, nil, true, false, "a shove that put them on the floor")
+        return "a knock-down"
+    end
+    Bump.stagger(body, rec, st, byBody:getX(), byBody:getY(), 0.6, "is shoved back by " .. name)
+    HN.tryOnce("feud.struckBy", HN.Feud.struckBy, id, rec, body, by.id, nil, 0, nil, false, false, "a shove")
+    return "a stagger"
+end
 function RT.struckBy(id, rec, body, wielder, w, dmg, part, fell, killed, words)
-    if wielder == nil or not instanceof(wielder, "IsoPlayer") then return end
+    if wielder == nil then return end
+    if not instanceof(wielder, "IsoPlayer") then -- (v0.2.114: another survivor, HN_Feud)
+        local aid = RT.idOf(wielder)
+        if aid ~= nil then HN.tryOnce("feud.struckBy", HN.Feud.struckBy, id, rec, body, aid, w, dmg, part, fell, killed, words) end
+        return
+    end
     local who, now = Grudge.key(wielder), Grudge.now()
     local near = RT.zombieRightThere(body)
     local victim = Store.fullName(rec)
@@ -794,7 +820,7 @@ function RT.struckBy(id, rec, body, wielder, w, dmg, part, fell, killed, words)
             local orec, ost = Store.get(oid), RT.walkState(oid)
             if orec ~= nil and ost ~= nil and ost.seesPlayer == true and not ost.asleep then
                 -- (v0.2.67, piece 14, stage G3) and, holding it against you, they act on it
-                if tell(orec, "saw", seenHarm, seenWords) then
+                if tell(orec, "saw", seenHarm, seenWords) and not HN.Party.with(orec, who) then -- (v0.2.114: those with you do not turn on you for it)
                     HN.tryOnce("defend.witness", Defend.witness, RT.bodies[oid], orec, ost, wielder, HN.now(), seenHarm, killed)
                 end
             end
@@ -954,6 +980,8 @@ function RT.onWeaponHit(wielder, target, weapon, damage)
     if RT.struckDry then return end -- (the Struck test's extra blows: only the stop above)
     local who = "someone"
     if wielder ~= nil and instanceof(wielder, "IsoPlayer") then who = "you" end
+    local by = who ~= "you" and RT.idOf(wielder) or nil -- (v0.2.114)
+    if by ~= nil and Store.get(by) ~= nil then who = Store.fullName(Store.get(by)) end
     if who == "you" then
         HN.tryOnce("rt.traceHit", RT.traceHit, id, rec, target, st, shoved and (st.down ~= nil and "a stomp of yours" or "a push of yours") or "a blow of yours")
     end
@@ -1114,6 +1142,7 @@ local function jobFight(id, now)
     if not held or Fight.biteTest == id then Fight.bitten(body, rec, st, now) end
     -- (v0.2.65, piece 14, stage G1) the fight with a player: its own look at this rate
     if st.foe ~= nil then HN.tryOnce("defend.fightStep", Defend.fightStep, body, rec, st, now) end
+    if not held then HN.tryOnce("feud.step", HN.Feud.step, body, rec, st, now) end -- (v0.2.114: with another survivor)
     -- (v0.2.70, piece 15) a reload or a rack under way
     if st.gun ~= nil then HN.tryOnce("gun.reloadStep", Gun.reloadStep, body, rec, st, now) end
     -- (v0.2.71, stage U4) the gun: draw it or not, and shoot. One table read and a
@@ -6104,6 +6133,7 @@ function RT.skillRows(player)
     for i = 1, #people do about[#about + 1] = people[i] end
     local party = HN.tryOnce("party.describe", HN.Party.describe, rec, Grudge.key(player)) or {} -- (v0.2.113)
     for i = 1, #party do about[#about + 1] = party[i] end
+    about[#about + 1] = HN.tryOnce("feud.describe", HN.Feud.describe, rec, RT.walkState(id)) -- (v0.2.114)
     return Store.fullName(rec), Skills.rows(rec), about
 end
 

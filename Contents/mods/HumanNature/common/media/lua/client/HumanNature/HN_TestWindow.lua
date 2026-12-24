@@ -166,6 +166,8 @@ Win.ROWS = {
     { "Tend test: you treat a deep wound through the panel, and they bandage your arm", "tend", sp = true },
     { "Kin test: does one survivor help another who is bleeding, or hungry?", "kin", sp = true },
     { "Together test: does somebody come along, keep up, wait and part? (you are walked; Invisible off)", "together", sp = true },
+    { "Feud test: a grudge comes to blows; a robber asks first", "feud", sp = true },
+    { "Trespass test: a stranger in a home is told to go (near a building)", "trespass", sp = true },
     { tab = "Guns", head = "Guns" },
     { "Gun test: a pistol, rounds and a magazine in their pockets", "gun", sp = true },
     { "Swap test: bat away, gun out, and back: is each shown?", "swap", sp = true },
@@ -295,6 +297,8 @@ Win.ACTIONS = {
     lookSleek = function() HN.Options.list.look:setValue(1) end,
     lookVanilla = function() HN.Options.list.look:setValue(2) end,
     lookClean = function() HN.Options.list.look:setValue(3) end,
+    feud = function(win, p) HN.FeudTest.feud(p) return "Feud test: the answer shows over your head in about a minute" end, -- (v0.2.114)
+    trespass = function(win, p) HN.FeudTest.trespass(p) return "Trespass test: the answer shows over your head in under a minute" end, -- (v0.2.114)
     together = function(win, p) HN.TogetherTest.together(p) return "Together test: you are walked about; the answer shows over your head in about a minute" end, -- (v0.2.113)
     give = function(win, p) HN.HelpTest.give(p) return "Give test: the answer shows over your head in under half a minute" end, -- (v0.2.112)
     tend = function(win, p) HN.HelpTest.tend(p) return "Tend test: the answer shows over your head in under a minute" end, -- (v0.2.112)
