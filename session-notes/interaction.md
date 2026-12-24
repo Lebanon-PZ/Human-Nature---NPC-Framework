@@ -1,0 +1,103 @@
+# Interaction, dialogue and UI: handover (planned 2026-12-23, nothing built)
+
+Paste this into a new session to restore context. Project: Human Nature, Joe's Project Zomboid B42 NPC mod (Lua only, survivors on zombie bodies). Folder: `C:\Users\josep\Zomboid\Workshop\HumanNature`. Read `CLAUDE.md` and `KAHLUA-LUA51.md` first; they are the law here and they are short.
+
+## 1. Where we are
+
+- The mod is at **v0.2.104**. Living (needs, health, survival) is finished and pushed. Combat is parked: do not raise it unless Joe does.
+- This session wrote **three plans and built nothing**: no code changed, no version bump.
+  - `interaction-plan.md`: survivors and other people, stages P1 to P13, ending at parties and households.
+  - `dialogue-plan.md`: the big dialogue tree, stages D1 to D11, writing rounds R1 to R3.
+  - `ui-plan.md`: the player's windows, stages U1 to U7. **Its section 6 is the build order of all three together.**
+- Drawings Joe chose from are in `mockups/` (HTML and PNG). They are drawings, not screenshots.
+- Git: the plan commits are local only, on `main`, ahead of `origin/main`. Push only on Joe's word.
+- Tests, unchanged, from the folder, with `PZ_SKILL=C:/Users/josep/.claude/skills/pz`: `C:\lua51\lua5.1 tests/test_bootstrap1.lua` (5184 of 5184) and `tests/test_testwindow.lua` (389 of 389).
+
+## 2. The next thing to build: U1, the door and the window
+
+It needs nothing from Interaction: survivors already see a player. It is `ui-plan.md` stage U1 and `dialogue-plan.md` stage D1, as one build.
+
+What Joe will see:
+- Facing a survivor within a few tiles, small buttons show just above the hotbar: Talk, Trade, Medical, each with its key on it. Only Talk does anything yet; the other two are dimmed.
+- Press the key or click Talk. The survivor stops and faces him. The talk window opens above the hotbar with their portrait, a grey stage direction, their line, and numbered replies. What is said shows over both heads.
+- It closes on Esc, when he walks off, or when danger comes, and the survivor goes back to what they were doing.
+- Three looks, switched in the game's mod options: Vanilla, CleanUI, Sleek. Sleek is `mockups/sleek-merge-d.png`.
+- A "Talk test" button in the test window that opens it on the nearest survivor, plays a short exchange by itself, closes, and says PASS when each step happened and they resumed.
+
+**Four things U1 must settle in game before anything is built on them** (each is "read from the jar, not seen"):
+1. A line of text over a survivor's own head. The game's `Say` refuses a zombie body; `addLineChatElement` has no such check. Does the bubble draw and time out on a body?
+2. The game's 3D portrait (`ISUI3DModel`, `setCharacter`) fed from a survivor's body.
+3. The prompt picking the right person when several stand close.
+4. The window letting go of the person if it is lost (the hold is refreshed about once a second and runs out by itself).
+
+Also to try in U1: our windows with the CleanUI mod switched on (it may restyle them on top of our own CleanUI look).
+
+Then, in order: P1, P2, P3 with U2; D2 to D4; and on down `ui-plan.md` section 6. **Start P1 by measuring its cost with the Stress test** before building on it.
+
+## 3. What Joe settled, in his words
+
+Each is recorded in the plan it belongs to, with the date. Do not reopen them.
+
+| About | His words |
+| --- | --- |
+| The rule for everything | "We stay true to vanilla and when we can't, we use real world logic" |
+| Talk | "i want a massive diaglogue tree actually, its a big selling point" |
+| How talk should feel | "dialogue tree should feel organic and rarely repeated" |
+| Later modules | "we cna also plan hooks for lateer stuff"; "group politics, diplomacy, and trade will come later" |
+| The framework | "remember this is a framework, modules can change it": one way in the core, a hook at every number and choice, no optional modes |
+| Numbers on screen | "never. not even in a seperate mode" |
+| What holds people | "i still want some level of love, fear, and need, for a reason to stay partied with you or work at your base. Think: Love is Rick, Fear is Negan, Need is Jesus from the walking dead" |
+| Who you meet | "there should be the rare few that kos, the not so rare few that want nothing to do with you, etc. make it a natural balance of who youd expect in a world setting like TWD" |
+| Mood | "we can expand it outside of the games base stuff" |
+| Personality | Loner, loyalty, pride and honesty are added: "YES" |
+| A weapon pointed | "melee is a reation, a ranged weapon is a threat after a warning to put it down" |
+| Parties | "in this module we should start seeing npc's party up" |
+| Noise | "talking and shouting should both draw zombies at different ranges depending on the zombies hearing" |
+| Reaching the UI | "i want to avoid using context menus for ui. keybinds or buttons on screen are the way to go for virality" |
+| Looks | "we have 3 looks with a toggle. Sleek, Vanilla, and CleanUI"; Sleek is "our signature ui"; "i also plan to hook vanilla ui to change it" |
+| Colour | "its like 70% primary color, 25% 2nd color, and only the most important actions be a third color" |
+| Sleek | "eye line merged with lamp with a slightbackground", "without the 'eyes' and back to portrait", "the answer is D" |
+| Placement | "it shouldnt be centered, cuz it blocks view. place it just above the hotbar, scaled to match depending on resolution and ui scaling" |
+| A finished copy | He asked what would change "if i said i was building a version to release as a finished copy" and said yes to: all 300 threads before release, repeats measured over a game month at under 1 line in 100, a face in the talk window, real players before release, and survivors taking from his things once that stage is built |
+
+## 4. What is still open
+
+Do not settle these. Build to a suggestion only when Joe has said go, and say plainly that it is his to change.
+
+- **Interaction** (`interaction-plan.md` section 10): choices 2, 3, 4, 5, 7, 8, 10, 13, 15 and 17 are taken as following his earlier mod, because he was asked "Follow Overhaul on everything except the six I flagged?" and answered the six. Not confirmed one by one. The shares of natures in P2's table are a guess.
+- **Dialogue** (`dialogue-plan.md` section 13): choices 1, 3 to 9, 11 to 13 and 15 are open, each with a suggestion.
+- **UI** (`ui-plan.md` section 8): choices 1, 4, 5, 7 and 8 are open. Choice 8 matters for U1: one Talk key with Trade and Medical as buttons (the suggestion), or three keys. The keys in the drawings (Y, U, H) are stand-ins.
+- **Not asked yet:** whether the window may be dragged. The plan says no, as part of the look; he was told and has not answered.
+- **Not drawn:** he asked for four more Sleek directions "just trying to get a comparion", then went straight to the merge and chose D. He was told they were not drawn.
+
+## 5. Things worth knowing before touching the game
+
+Game facts read on 2026-12-23 (42.23), all "read, not seen":
+- A speech bubble is one line, wrapped at 75 letters, replaced by the next, seen within 30 tiles, scrambled near the edge of earshot. It is shorter-lived on fast-forward.
+- Ordinary talk makes no noise in the game; only the shout does (30 tiles, 6 when sneaking). Joe wants talk to make noise too: 15, 6 and 30 through our own noise call, which the zombie's hearing already scales.
+- The game's own right-click and controller Interact list only ever find players. Who the buttons are for is worked out by us.
+- The game's ready-made message box sets the game back to normal speed when it closes. Build windows from the parts, not from that box.
+- 42.23 reads translations from JSON only, from fixed file names, by key prefix (`IGUI_...` in `IG_UI.json`). Our mod's old `Sandbox_EN.txt` is dead weight.
+- No window pauses the game. No UI scale setting was found; windows scale through font heights.
+- Emotes: the game's own way of playing one does not work on a zombie body; our rule files play the same clips. The player's wheel is the game's and stays untouched.
+
+Where things are:
+- **Joe's own earlier mod**, A-Life NPC Overhaul: `C:\Users\josep\Zomboid\Workshop\ALifeChatPlus` (plans in its `docs` folder). It holds his earlier answers and his own lines. Look there before asking him a design question. Its ideas carry over; its code was written round another mod's people and does not.
+- **CleanUI**: `C:\Steam\steamapps\workshop\content\108600\3437629766\mods\CleanUI`. Read only: match its look with our own drawing, copy nothing, and read its licence first.
+- **Other NPC mods**: `C:\Users\josep\Zomboid\alife-source`, read only, nothing copied. Leave `Bridge` and both `StayWithMe` folders unread, and tell helpers so.
+- The game jar and its Lua: paths are in `CLAUDE.md`. `javap` every new game call before the first game run.
+
+How to work here (from `CLAUDE.md`, the living plan's section 6, and what held up):
+- `HN_Runtime.lua` is at Lua's limit of 200 top-level locals: new helpers go on `RT.`.
+- New harness sections go last in `tests/test_bootstrap1.lua` and are called last. Prove each new check catches a mistake with `tools/mutate.sh`.
+- In game without Joe: `bash tools/autotest.sh "<steps>" [seconds]`. One run at a time. It refuses to run while a game is open: that game may be his, and a game you did not start is never closed.
+- Never edit animation rule files while his game is open.
+- One commit per finished step, staged by exact path. `CLAUDE.md` has edits that are not ours and `art/` is not ours: never stage them. Commit messages read like patch notes: no names, file names, function names, test talk or other mods, and never "untested". Bump the version in `HN_Core.lua` and `42/mod.info` together when code changes. A lesson in `LESSONS.md` with each built step.
+- Joe is not a reader and often follows from his phone. No narration. Report in under 100 plain words when done, stuck, or when he must decide. Show him pictures to choose from, not descriptions. Put any question and its choices in the message itself.
+- Faster turns: batch, run things in parallel, use helper agents for wide reading.
+
+## 6. What went wrong in this session
+
+- **Counting commits by hand.** The count of commits waiting to be pushed was reported one too high several times. Ask git: `git log --oneline origin/main..HEAD | wc -l`.
+- **A first design that broke his colour rule.** The first Sleek guess had gold trim everywhere. Name the three colours and check where the third lands before showing anything.
+- **Right-click was assumed** because the game uses it for players. He does not want context menus for anything a player uses.
