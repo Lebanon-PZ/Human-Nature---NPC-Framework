@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sleek: Eye line merged with Lamp</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    width: 760px; padding: 26px 30px 30px;
+    font-family: "Segoe UI", Tahoma, Arial, sans-serif; color: #ecebe4;
+    /* a rough stand-in for the game behind the window: grass, a road, a lit patch */
+    background:
+      linear-gradient(115deg, transparent 0 38%, rgba(96,92,84,.9) 38% 52%, transparent 52%),
+      linear-gradient(115deg, transparent 0 44.6%, rgba(206,196,150,.55) 44.6% 45.4%, transparent 45.4%),
+      radial-gradient(ellipse 260px 180px at 78% 34%, rgba(214,196,140,.42), transparent 70%),
+      radial-gradient(ellipse 420px 300px at 18% 70%, rgba(104,122,74,.7), transparent 70%),
+      #3a4131;
+  }
+  section { display: none; }
+  section:target { display: block; }
+  body:not(:has(section:target)) section { display: block; margin-bottom: 54px; }
+
+  /* the one palette: Lamp's dusk olive, bone, ember. The panel is only a slight wash. */
+  body { --wash: rgba(24,27,21,.56); --bone: #ece5d2; --dim: #b4b09d; --rule: rgba(236,229,210,.2); --hot: #e2702c; --hotink: #1c1309; }
+
+  .head { background: rgba(20,22,18,.82); padding: 12px 16px 13px; margin-bottom: 16px; }
+  .head h2 { font-size: 21px; font-weight: 650; margin: 0 0 3px; }
+  .head p  { font-size: 14px; line-height: 1.45; color: #cfcfc0; margin: 0; }
+
+  .prompt { display: flex; gap: 8px; margin-bottom: 12px; }
+  .prompt .b { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--bone); background: var(--wash); padding: 5px 12px 5px 6px; text-shadow: 0 1px 0 rgba(0,0,0,.55); }
+  .prompt .k { width: 22px; height: 22px; line-height: 22px; text-align: center; background: rgba(236,229,210,.18); font-size: 12px; font-weight: 700; text-shadow: none; }
+  .prompt .b.main .k { background: var(--hot); color: var(--hotink); }
+
+  .win { width: 700px; background: var(--wash); color: var(--bone); text-shadow: 0 1px 0 rgba(0,0,0,.55); }
+  .eyes { overflow: hidden; background: #1a1b17; }
+  .eyes svg { display: block; width: 100%; height: 100%; }
+  .who { font-size: 13.5px; color: var(--dim); }
+  .dir { font-size: 14px; color: var(--dim); font-style: italic; }
+  .line { font-size: 26px; font-weight: 300; }
+  .pick { display: flex; align-items: center; font-size: 15.5px; }
+  .pick .n { flex: 0 0 28px; text-align: center; color: var(--dim); font-size: 13px; }
+  .pick.hot { background: var(--hot); color: var(--hotink); font-weight: 600; text-shadow: none; }
+  .pick.hot .n { color: var(--hotink); }
+  .foot { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); }
+
+  .under { display: flex; gap: 22px; margin-top: 20px; align-items: flex-start; }
+  .notes { flex: 1; font-size: 13.5px; line-height: 1.5; color: #dcdccf; background: rgba(20,22,18,.82); padding: 11px 14px 12px; }
+  .notes b { color: #f5f4ec; font-weight: 650; }
+  .notes p { margin: 0 0 8px; }
+  .split { display: flex; height: 14px; margin: 3px 0 5px; }
+  .split i { display: block; height: 100%; }
+  .split .a { width: 70%; background: #1f221b; } .split .b { width: 25%; background: var(--bone); } .split .c { width: 5%; background: var(--hot); }
+  .legend { font-size: 12px; color: #b9b9aa; }
+  .bag { flex: 0 0 290px; background: var(--wash); border-top: 3px solid var(--bone); padding: 10px 14px 6px; color: var(--bone); text-shadow: 0 1px 0 rgba(0,0,0,.55); }
+  .bag .t { font-size: 14.5px; display: flex; justify-content: space-between; padding-bottom: 7px; }
+  .bag .t span, .bag .row span { color: var(--dim); font-size: 12.5px; }
+  .bag .row { font-size: 13.5px; display: flex; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--rule); }
+
+  /* ---------- A. Centred: Eye line's layout on Lamp's wash ---------- */
+  .ma .win { border-top: 3px solid var(--bone); padding: 18px 0 0; text-align: center; }
+  .ma .eyes { width: 260px; height: 54px; margin: 0 auto; border-top: 1px solid var(--bone); border-bottom: 1px solid var(--bone); }
+  .ma .who { margin-top: 7px; }
+  .ma .dir { margin-top: 12px; }
+  .ma .line { margin-top: 3px; }
+  .ma .picks { width: 380px; margin: 16px auto 0; text-align: left; }
+  .ma .pick { padding: 7px 12px 7px 0; border-top: 1px solid var(--rule); }
+  .ma .pick.hot { border-top-color: var(--hot); }
+  .ma .foot { width: 380px; margin: 0 auto; padding: 8px 0 10px; border-top: 1px solid var(--rule); }
+
+  /* ---------- B. Left: Lamp's layout, the square portrait swapped for the strip ---------- */
+  .mb .win { border-top: 3px solid var(--bone); padding: 18px 20px 0; }
+  .mb .toprow { display: flex; align-items: flex-end; gap: 14px; }
+  .mb .eyes { flex: 0 0 260px; height: 54px; border-top: 1px solid var(--bone); border-bottom: 1px solid var(--bone); }
+  .mb .dir { margin-top: 14px; }
+  .mb .line { margin-top: 3px; }
+  .mb .picks { margin: 16px -20px 0; }
+  .mb .pick { padding: 8px 20px 8px 12px; border-top: 1px solid var(--rule); }
+  .mb .pick.hot { border-top-color: var(--hot); }
+  .mb .foot { margin: 0 -20px; padding: 8px 20px 9px; border-top: 1px solid var(--rule); }
+
+  /* ---------- C. Letterbox: their eyes are the top of the window ---------- */
+  .mc .win { padding: 0; }
+  .mc .eyes { width: 700px; height: 84px; border-bottom: 3px solid var(--bone); position: relative; }
+  .mc .tag { position: absolute; left: 0; bottom: 0; background: rgba(20,22,18,.78); color: var(--bone); font-size: 13.5px; padding: 3px 12px 4px 20px; text-shadow: none; }
+  .mc .body { padding: 14px 20px 0; }
+  .mc .line { margin-top: 3px; }
+  .mc .picks { margin: 16px -20px 0; }
+  .mc .pick { padding: 8px 20px 8px 12px; border-top: 1px solid var(--rule); }
+  .mc .pick.hot { border-top-color: var(--hot); }
+  .mc .foot { margin: 0 -20px; padding: 8px 20px 9px; border-top: 1px solid var(--rule); }
+
+  /* ---------- D. Portrait left: Lamp's layout on the slight wash ---------- */
+  .photo { overflow: hidden; background: rgba(236,229,210,.08); }
+  .photo svg { display: block; width: 100%; height: 100%; }
+  .md .win { border-top: 3px solid var(--bone); padding: 18px 20px 0; }
+  .md .toprow { display: flex; gap: 18px; }
+  .md .photo { flex: 0 0 100px; height: 116px; }
+  .md .dir { margin-top: 14px; }
+  .md .line { margin-top: 3px; }
+  .md .picks { margin: 18px -20px 0; }
+  .md .pick { padding: 8px 20px 8px 12px; border-top: 1px solid var(--rule); }
+  .md .pick.hot { border-top-color: var(--hot); }
+  .md .foot { margin: 0 -20px; padding: 8px 20px 9px; border-top: 1px solid var(--rule); }
+
+  /* ---------- E. Portrait centred: Eye line's layout, a portrait where the strip was ---------- */
+  .me .win { border-top: 3px solid var(--bone); padding: 18px 0 0; text-align: center; }
+  .me .photo { width: 92px; height: 106px; margin: 0 auto; }
+  .me .who { margin-top: 7px; }
+  .me .dir { margin-top: 10px; }
+  .me .line { margin-top: 3px; }
+  .me .picks { width: 380px; margin: 16px auto 0; text-align: left; }
+  .me .pick { padding: 7px 12px 7px 0; border-top: 1px solid var(--rule); }
+  .me .pick.hot { border-top-color: var(--hot); }
+  .me .foot { width: 380px; margin: 0 auto; padding: 8px 0 10px; border-top: 1px solid var(--rule); }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="face" viewBox="0 0 120 140">
+      <rect width="120" height="140" fill="#3d4237"/>
+      <path d="M22 66 Q18 14 60 12 Q102 14 98 66 L98 98 Q60 76 22 98Z" fill="#3b2c20"/>
+      <path d="M8 140 Q12 104 44 98 L60 108 L76 98 Q108 104 112 140Z" fill="#59634f"/>
+      <rect x="50" y="84" width="20" height="22" fill="#a98d76"/>
+      <ellipse cx="60" cy="60" rx="27" ry="33" fill="#b89a82"/>
+      <path d="M33 50 Q40 24 60 24 Q80 24 87 50 Q74 36 60 37 Q46 36 33 50Z" fill="#3b2c20"/>
+      <path d="M40 52.5 Q47 50.5 54 52.5" fill="none" stroke="#2c2018" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M66 52.5 Q73 50.5 80 52.5" fill="none" stroke="#2c2018" stroke-width="2.6" stroke-linecap="round"/>
+      <ellipse cx="47" cy="60" rx="6.5" ry="3.6" fill="#e9e4d8"/>
+      <ellipse cx="73" cy="60" rx="6.5" ry="3.6" fill="#e9e4d8"/>
+      <circle cx="46" cy="60.4" r="2.9" fill="#2b2a22"/>
+      <circle cx="72" cy="60.4" r="2.9" fill="#2b2a22"/>
+      <path d="M59 62 L56 74 L62 75" fill="none" stroke="#8f735f" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M51 84 Q60 85 69 84" fill="none" stroke="#6d4f43" stroke-width="2.4" stroke-linecap="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- ============ A ============ -->
+<section id="a" class="ma">
+  <div class="head">
+    <h2>A. Centred</h2>
+    <p>Eye line as it was, set on Lamp's wash: the strip of eyes in the middle, the line under it like a caption, the game still showing through.</p>
+  </div>
+  <div class="prompt">
+    <div class="b main"><span class="k">Y</span>Talk</div>
+    <div class="b"><span class="k">U</span>Trade</div>
+    <div class="b"><span class="k">H</span>Medical</div>
+  </div>
+  <div class="win">
+    <div class="eyes"><svg viewBox="22 47 76 15.8" preserveAspectRatio="xMidYMid slice"><use href="#face" x="0" y="0" width="120" height="140"/></svg></div>
+    <div class="who">Stranger</div>
+    <div class="dir">Doesn't take her eyes off your hands.</div>
+    <div class="line">Two days. Nothing.</div>
+    <div class="picks">
+      <div class="pick hot"><span class="n">1</span>I've got a tin. It's yours.</div>
+      <div class="pick"><span class="n">2</span>Where have you looked?</div>
+      <div class="pick"><span class="n">3</span>Not my problem.</div>
+      <div class="pick"><span class="n">4</span>Something else...</div>
+      <div class="foot"><span>1 to 4 to answer</span><span>Esc: leave</span></div>
+    </div>
+  </div>
+  <div class="under">
+    <div class="notes">
+      <p><b>Reads as:</b> a scene with a caption. The most like a film.</p>
+      <p><b>Watch out:</b> centred text makes a list of long replies harder to scan.</p>
+      <div class="split"><i class="a"></i><i class="b"></i><i class="c"></i></div>
+      <div class="legend">Dusk olive wash, bone, ember only on your pick and the Talk key</div>
+    </div>
+    <div class="bag">
+      <div class="t">Backpack <span>6.4 of 12</span></div>
+      <div class="row">Tinned soup <span>2</span></div>
+      <div class="row">Water bottle <span>half</span></div>
+      <div class="row">Bandage <span>clean</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ B ============ -->
+<section id="b" class="mb">
+  <div class="head">
+    <h2>B. Left</h2>
+    <p>Lamp as it was, with the square portrait swapped for the strip of eyes. Everything lines up on the left, so replies are quick to read down.</p>
+  </div>
+  <div class="prompt">
+    <div class="b main"><span class="k">Y</span>Talk</div>
+    <div class="b"><span class="k">U</span>Trade</div>
+    <div class="b"><span class="k">H</span>Medical</div>
+  </div>
+  <div class="win">
+    <div class="toprow">
+      <div class="eyes"><svg viewBox="22 47 76 15.8" preserveAspectRatio="xMidYMid slice"><use href="#face" x="0" y="0" width="120" height="140"/></svg></div>
+      <div class="who">Stranger</div>
+    </div>
+    <div class="dir">Doesn't take her eyes off your hands.</div>
+    <div class="line">Two days. Nothing.</div>
+    <div class="picks">
+      <div class="pick hot"><span class="n">1</span>I've got a tin. It's yours.</div>
+      <div class="pick"><span class="n">2</span>Where have you looked?</div>
+      <div class="pick"><span class="n">3</span>Not my problem.</div>
+      <div class="pick"><span class="n">4</span>Something else...</div>
+    </div>
+    <div class="foot"><span>1 to 4 to answer</span><span>Esc: leave</span></div>
+  </div>
+  <div class="under">
+    <div class="notes">
+      <p><b>Reads as:</b> a tidy panel with one odd, memorable thing in it.</p>
+      <p><b>Watch out:</b> the strip is small here; it is the easiest of the three to overlook.</p>
+      <div class="split"><i class="a"></i><i class="b"></i><i class="c"></i></div>
+      <div class="legend">Dusk olive wash, bone, ember only on your pick and the Talk key</div>
+    </div>
+    <div class="bag">
+      <div class="t">Backpack <span>6.4 of 12</span></div>
+      <div class="row">Tinned soup <span>2</span></div>
+      <div class="row">Water bottle <span>half</span></div>
+      <div class="row">Bandage <span>clean</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ C ============ -->
+<section id="c" class="mc">
+  <div class="head">
+    <h2>C. Letterbox</h2>
+    <p>Their eyes are the top of the window, edge to edge, where a title bar would be. Lamp's layout underneath. The window has no other decoration.</p>
+  </div>
+  <div class="prompt">
+    <div class="b main"><span class="k">Y</span>Talk</div>
+    <div class="b"><span class="k">U</span>Trade</div>
+    <div class="b"><span class="k">H</span>Medical</div>
+  </div>
+  <div class="win">
+    <div class="eyes">
+      <svg viewBox="2 50.2 116 13.9" preserveAspectRatio="xMidYMid slice"><use href="#face" x="0" y="0" width="120" height="140"/></svg>
+      <div class="tag">Stranger</div>
+    </div>
+    <div class="body">
+      <div class="dir">Doesn't take her eyes off your hands.</div>
+      <div class="line">Two days. Nothing.</div>
+      <div class="picks">
+        <div class="pick hot"><span class="n">1</span>I've got a tin. It's yours.</div>
+        <div class="pick"><span class="n">2</span>Where have you looked?</div>
+        <div class="pick"><span class="n">3</span>Not my problem.</div>
+        <div class="pick"><span class="n">4</span>Something else...</div>
+      </div>
+      <div class="foot"><span>1 to 4 to answer</span><span>Esc: leave</span></div>
+    </div>
+  </div>
+  <div class="under">
+    <div class="notes">
+      <p><b>Reads as:</b> someone looking straight at you. The boldest, and the one a screenshot is known by.</p>
+      <p><b>Watch out:</b> it needs the game's portrait to zoom in on a face. That is the first thing to try in game.</p>
+      <div class="split"><i class="a"></i><i class="b"></i><i class="c"></i></div>
+      <div class="legend">Dusk olive wash, bone, ember only on your pick and the Talk key</div>
+    </div>
+    <div class="bag">
+      <div class="t">Backpack <span>6.4 of 12</span></div>
+      <div class="row">Tinned soup <span>2</span></div>
+      <div class="row">Water bottle <span>half</span></div>
+      <div class="row">Bandage <span>clean</span></div>
+    </div>
+  </div>
+</section>
+
+
+<section id="d" class="md">
+  <div class="head">
+    <h2>D. Portrait, left</h2>
+    <p>Eye line and Lamp merged, with a portrait and no strip of eyes: Lamp's layout, on a slight see-through background. Everything lines up on the left.</p>
+  </div>
+  <div class="prompt">
+    <div class="b main"><span class="k">Y</span>Talk</div>
+    <div class="b"><span class="k">U</span>Trade</div>
+    <div class="b"><span class="k">H</span>Medical</div>
+  </div>
+  <div class="win">
+    <div class="toprow">
+      <div class="photo"><svg viewBox="0 0 120 140"><use href="#face" x="0" y="0" width="120" height="140"/></svg></div>
+      <div>
+        <div class="who">Stranger</div>
+        <div class="dir">Doesn't take her eyes off your hands.</div>
+        <div class="line">Two days. Nothing.</div>
+      </div>
+    </div>
+    <div class="picks">
+      <div class="pick hot"><span class="n">1</span>I've got a tin. It's yours.</div>
+      <div class="pick"><span class="n">2</span>Where have you looked?</div>
+      <div class="pick"><span class="n">3</span>Not my problem.</div>
+      <div class="pick"><span class="n">4</span>Something else...</div>
+    </div>
+    <div class="foot"><span>1 to 4 to answer</span><span>Esc: leave</span></div>
+  </div>
+  <div class="under">
+    <div class="notes">
+      <p><b>Reads as:</b> a clean panel that lets the game show through. Replies are quick to read down.</p>
+      <p><b>Watch out:</b> the least unusual of the set. The see-through background and the single colour do the work.</p>
+      <div class="split"><i class="a"></i><i class="b"></i><i class="c"></i></div>
+      <div class="legend">Dusk olive wash, bone, ember only on your pick and the Talk key</div>
+    </div>
+    <div class="bag">
+      <div class="t">Backpack <span>6.4 of 12</span></div>
+      <div class="row">Tinned soup <span>2</span></div>
+      <div class="row">Water bottle <span>half</span></div>
+      <div class="row">Bandage <span>clean</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="e" class="me">
+  <div class="head">
+    <h2>E. Portrait, centred</h2>
+    <p>The same, laid out like Eye line: the portrait in the middle, the line under it like a caption, replies in a centred column.</p>
+  </div>
+  <div class="prompt">
+    <div class="b main"><span class="k">Y</span>Talk</div>
+    <div class="b"><span class="k">U</span>Trade</div>
+    <div class="b"><span class="k">H</span>Medical</div>
+  </div>
+  <div class="win">
+    <div class="photo"><svg viewBox="0 0 120 140"><use href="#face" x="0" y="0" width="120" height="140"/></svg></div>
+    <div class="who">Stranger</div>
+    <div class="dir">Doesn't take her eyes off your hands.</div>
+    <div class="line">Two days. Nothing.</div>
+    <div class="picks">
+      <div class="pick hot"><span class="n">1</span>I've got a tin. It's yours.</div>
+      <div class="pick"><span class="n">2</span>Where have you looked?</div>
+      <div class="pick"><span class="n">3</span>Not my problem.</div>
+      <div class="pick"><span class="n">4</span>Something else...</div>
+      <div class="foot"><span>1 to 4 to answer</span><span>Esc: leave</span></div>
+    </div>
+  </div>
+  <div class="under">
+    <div class="notes">
+      <p><b>Reads as:</b> a caption under a face. More like a film, and it leaves the sides of the screen clear.</p>
+      <p><b>Watch out:</b> centred replies are a little slower to scan when they get long.</p>
+      <div class="split"><i class="a"></i><i class="b"></i><i class="c"></i></div>
+      <div class="legend">Dusk olive wash, bone, ember only on your pick and the Talk key</div>
+    </div>
+    <div class="bag">
+      <div class="t">Backpack <span>6.4 of 12</span></div>
+      <div class="row">Tinned soup <span>2</span></div>
+      <div class="row">Water bottle <span>half</span></div>
+      <div class="row">Bandage <span>clean</span></div>
+    </div>
+  </div>
+</section>
+
+<script>
+  addEventListener("load", function () {
+    document.body.setAttribute("data-h", String(Math.ceil(document.documentElement.scrollHeight)));
+  });
+</script>
+</body>
+</html>
