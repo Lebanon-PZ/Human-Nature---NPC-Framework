@@ -103,6 +103,8 @@ One commit, one test button and one lesson each.
 | U6 | **A read-through by fresh eyes** | Nothing new: two helpers and then real players try to get lost or stuck in the windows | none | All |
 | U7 | **The game's own windows in our look** | Inventory, health and the like dressed in Sleek when the player picks it; untouched in Vanilla; left to CleanUI when that is on | By eye, window by window; a checklist in the test window | U1, and Joe's word on which windows first |
 
+**U3 is built (v0.2.112, 2026-12-24):** the Medical button opens the talk at "Let me see to that wound"; if they agree, the panel docks beside the window (`HN_SidePanel.lua`; the give list uses the same one, and trade will). Mouse only until U5. Their portrait and words stay in the talk window, so a "no" is said there.
+
 **U2 is built (v0.2.108, 2026-12-23):** the tag over their head, and "What do they call you?" in the talk window. Learning a name by hearing somebody say it waits for survivors who talk to each other (dialogue D9): `Talk.knowName` is the way in.
 
 **U1 is built (v0.2.105, 2026-12-23).** What the game said, by self-run: words over a survivor's own head draw and go away again (2.4 s for a goodbye); the portrait takes a survivor's body and shows their real face and clothes; the buttons pick the person faced, after one fix (being off to the side adds tiles, it does not multiply the distance); a lost window lets them go after 3.4 s; with the CleanUI mod on, our three looks are drawn as they should be. Left for later: opening it from a controller (U5; once open, a controller works it), talk as noise that draws zombies (with the talk engine, D2), and one local player only.

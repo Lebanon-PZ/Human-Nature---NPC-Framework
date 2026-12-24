@@ -263,6 +263,7 @@ function Goals.busy(st)
     return st.talk ~= nil or st.wary ~= nil or Goals.urgent(st) -- (v0.2.107: or stopped to watch somebody, HN_Stance)
         or st.fetch ~= nil -- (v0.2.4: on their way to pick a thing up, HN_Carry)
         or st.treat ~= nil -- (v0.2.9: bandaging a wound, HN_Treat)
+        or st.help ~= nil or st.tend ~= nil or st.tended ~= nil -- (v0.2.112: helping somebody, or being helped, HN_Tend)
 end
 function Goals.urgent(st)
     return st.fleeing == true or st.shelter ~= nil or st.hAway ~= nil or st.hWaitAt ~= nil
@@ -1455,10 +1456,12 @@ function Goals.leaveBody(rec, st, had)
     if st == nil then return end
     if had then
         if st.treat ~= nil and HN.Treat ~= nil then HN.Treat.cancel(HN.RT.bodies[rec.id], st) end
+        if HN.Tend ~= nil then HN.Tend.cancel(HN.RT.bodies[rec.id], rec, st) end -- (v0.2.112)
         Ill.stopShow(st)
         Goals.drop(st, "their body went away")
     end
     st.goal, st.asleep, st.meal, st.treat, st.ill, st.gThinkAt = nil, nil, nil, nil, nil, nil
+    st.help, st.tend, st.tended = nil, nil, nil
     if Needs.asleep(rec) then Needs.wake(rec, Needs.now()) end
     Goals.pending[rec.id] = true
 end

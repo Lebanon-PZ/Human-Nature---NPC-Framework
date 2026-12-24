@@ -78,8 +78,9 @@ function Check.run(data, known)
             end
         end
         facts(t.when, fact)
+        facts(t.raise, fact)
         for _, p in ipairs(t.press) do facts(p.cond, fact) end
-        if t.ask == nil and not handed[id] then no(id, "no words to open it with, and nothing hands over to it") end
+        if t.ask == nil and t.raise == nil and not handed[id] then no(id, "no words to open it with, and nothing hands over to it") end
         if t.steps[t.start or "?"] == nil then
             no(id, "no step to start with")
         else

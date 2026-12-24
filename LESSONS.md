@@ -6895,3 +6895,25 @@ end
 **What went wrong.** The test failed on "a friend comes over", and the mod was right. In tests I replace the dice so that they always fall the same way. Mine always fell on 0, and 0 stands for the corner square that the search for a free spot leaves out. So it tried the same bad square 24 times. When you fix the dice, pick a throw that can really happen.
 
 **Try it.** In `HN_Signs.lua`, `Signs.TRUST = 12` is how much somebody must trust you to come when beckoned. Set it to 0 and beckon a stranger who is at ease with you.
+
+## 255. One set of rules, any pair of hands (v0.2.112)
+
+**What we built.** You can hand things to survivors, treat their wounds, and be treated. They do both for each other.
+
+**The idea: ask through a small table of functions.** A survivor already knew how to treat their own wounds. The rules asked the survivor straight out: what do you carry, how good is your First Aid. For treating somebody else, the wounds belong to one person and the bandages to another, and one of the two can be you, with real items in place of our entries. Copying the rules three times would have been three places to fix every mistake. So the rules now ask "the hands":
+
+```lua
+return {
+    doc = Skills.level(rec, Treat.SKILL) or 0,
+    best = function(score) return Carry.best(rec, score) end,
+    drop = function(e) return Carry.drop(rec, e) end,
+}
+```
+
+Your hands are a table with the same names in it, but `drop` takes a real item out of your real bag. The rule that says "bandage it" calls `H.drop(t.e)` and never knows which it was talking to.
+
+**Why it works.** In Lua a function is a value like a number. A table with functions in it is a small promise: "whoever I am, you can ask me these things". The functions remember `rec` from where they were made (that is a closure), so nobody has to pass it along.
+
+**What went wrong.** Life far away (survivors with no body) called the old functions directly, in another file. The test for it broke at once, which is what it is for. And "no use to me" was the answer of somebody with six days of food to a loaf of bread. True to the number, not to people: a full larder now still wants it a little.
+
+**Try it.** In `HN_Give.lua`, `Give.PROUD = 60` is the pride from which somebody starts to turn down what they hardly need. Make it 0 and reload the world: nearly everybody who is not in need says they get by on their own.

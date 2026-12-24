@@ -384,11 +384,7 @@ function Paper.treat(rec, st)
         local a = Treat.choose(rec)
         if a == nil then return end
         local t = { id = rec.id, i = a.i, e = a.e, e2 = a.e2, tool = a.tool, kind = a.kind }
-        local text = Treat.DO[a.kind](rec, st, t, rec.hp[a.i])
-        if text == nil then return end
-        local xp = Treat.GAIN[a.kind]
-        if xp ~= nil then HN.Skills.gain(rec, Treat.SKILL, xp, "treating a wound") end
-        HN.log(who(rec) .. " " .. (string.gsub(text, "%%s", HN.Health.PARTS[a.i].name, 1)))
+        if Treat.apply(rec, st, t, Treat.hands(rec, st), who(rec), "their") == nil then return end
         if rec.hp == nil then return end
     end
 end

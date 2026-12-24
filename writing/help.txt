@@ -1,0 +1,243 @@
+family help
+
+# Giving, being given, and wounds (interaction plan, P5). What is handed over is real.
+
+thread give
+  ask   I've got something for you.
+  when  in.reach
+  press 12
+  again always
+  step start
+    do   open give
+    they whatisit
+
+thread tend
+  ask   Let me see to that wound.
+  when  they.wounded and in.reach
+  press 20
+  press 12 if they.hurt
+  again always
+  step start
+    do   open medical if they.wounded and they.lets and in.reach
+    they comeround if not in.reach
+    they unhurt if not they.wounded
+    they letyou if they.lets
+    they grudge if they.grudge
+    they noletyou
+
+# They raise it themselves, when they would do it and can see you are hurt.
+thread offer
+  raise you.hurt and they.tends and in.reach
+  press 40
+  again 2 hours
+  step start
+    they youbleed if you.bleeding
+    they youhurt
+    pick yes : Please.
+    pick no : I'll live.
+  step yes
+    do   tend
+    they sitstill
+  step no
+    they yourfuneral
+
+thread tendme
+  ask   Can you see to this wound for me?
+  when  you.hurt and in.reach and not tending.you
+  press 22
+  press 15 if you.bleeding
+  again always
+  step start
+    do   tend if they.tends
+    they sitstill if they.tends
+    they nokit if they.nokit
+    they noblood if they.noblood
+    they notyou
+
+thread askfood
+  ask   Have you any food to spare?
+  when  you.hungry and in.reach
+  press 21
+  again 8 hours
+  step start
+    do   hand food if gives.food
+    they giveit if gives.food
+    they nofood if none.food
+    they needit if short.food
+    they keepit
+
+thread askwater
+  ask   Have you any water to spare?
+  when  you.thirsty and in.reach
+  press 23
+  again 8 hours
+  step start
+    do   hand water if gives.water
+    they giveit if gives.water
+    they nowater if none.water
+    they needit if short.water
+    they keepit
+
+thread askbandage
+  ask   Can you spare a bandage?
+  when  you.hurt and in.reach
+  press 18
+  again 8 hours
+  step start
+    do   hand care if gives.care
+    they giveit if gives.care
+    they nobandage if none.care
+    they needit if short.care
+    they keepit
+
+words whatisit
+  rough  What is it? No tricks.
+  rough  Yeah? Let's see it, then.
+  plain  Oh? What have you got?
+  plain  All right. Show me.
+  sweet  For me? You didn't have to.
+  sweet  Really? What is it?
+
+words comeround
+  rough  Through this? Come round.
+  rough  You've got long arms, have you?
+  plain  Not from over there. Come round.
+  plain  There's something in the way.
+  sweet  You'd have to come round to me first.
+  sweet  We'd need to be on the same side of this.
+
+words unhurt
+  rough  Hands off. Nothing wrong with me.
+  rough  There's nothing to see to.
+  plain  I'm in one piece, thanks.
+  plain  Nothing that needs seeing to.
+  sweet  I'm all right, but thank you.
+  sweet  Not a scratch, for once. Thank you, though.
+
+words letyou
+  rough  Fine. Make it quick.
+  rough  Go on. And wash your hands.
+  plain  All right. Go easy.
+  plain  Go ahead. I'll hold still.
+  sweet  Would you? Thank you.
+  sweet  Please. I can't look at it myself.
+
+words grudge
+  rough  You? You've done enough to me.
+  rough  Touch me and I'll break your fingers.
+  plain  No. Not after what you did.
+  plain  I'd rather bleed.
+  sweet  No. I'm sorry. I haven't forgotten.
+  sweet  I can't let you. You know why.
+
+words noletyou
+  rough  Keep your hands to yourself. I don't know you.
+  rough  I'll do it myself.
+  plain  I don't know you well enough for that.
+  plain  Thanks, but no. I'll manage.
+  sweet  That's kind. But I don't know you yet.
+  sweet  I'd rather not. We've only just met.
+
+words youbleed
+  rough  You're bleeding all over. Sit. I'll do it.
+  rough  You going to stand there and leak? Let me.
+  plain  You're bleeding. Want me to see to it?
+  plain  That's still bleeding. Let me have a look.
+  sweet  Oh, you're bleeding. Let me help, please.
+  sweet  You poor thing. Shall I see to that?
+
+words youhurt
+  rough  That looks bad. Want it done or not?
+  rough  Somebody got you. Hold it out, I'll fix it.
+  plain  You're hurt. I could take a look.
+  plain  That wants a bandage. I've got one.
+  sweet  You're hurt. Will you let me see to it?
+  sweet  That must sting. Let me take care of it.
+
+words sitstill
+  rough  Hold still. Don't whine.
+  rough  Give it here. This'll hurt.
+  plain  Hold still. This won't take long.
+  plain  All right. Don't move.
+  sweet  Hold still for me. Nearly there.
+  sweet  This may sting a little. I'm sorry.
+
+words yourfuneral
+  rough  Suit yourself. Bleed, then.
+  rough  Your arm. Your funeral.
+  plain  Up to you.
+  plain  Fair enough. Keep it clean.
+  sweet  If you're sure. Please look after it.
+  sweet  All right. The offer stands.
+
+words nokit
+  rough  With what? Spit?
+  rough  I've got nothing to do it with. You?
+  plain  I would. I've nothing to do it with.
+  plain  No bandage, no needle. Sorry.
+  sweet  I wish I could. I've nothing left to use.
+  sweet  I haven't so much as a rag. I'm sorry.
+
+words noblood
+  rough  No. Blood and me don't mix.
+  rough  Point that somewhere else. I'll pass out.
+  plain  I can't. Not blood.
+  plain  I'd keel over. Ask somebody else.
+  sweet  I'm sorry. I can't bear the sight of it.
+  sweet  I'd faint on you. Truly.
+
+words notyou
+  rough  Do I look like a nurse?
+  rough  Not for you. Not yet.
+  plain  I don't know you. Sorry.
+  plain  You'll have to see to that yourself.
+  sweet  I don't think I should. I hardly know you.
+  sweet  I'm sorry. I'd rather keep my distance.
+
+words giveit
+  rough  Take it. Don't make it a habit.
+  rough  Here. We never spoke.
+  plain  Here. Take it.
+  plain  I can spare this. Go on.
+  sweet  Of course. Here, have this.
+  sweet  Take it, please. You need it more.
+
+words nofood
+  rough  Do I look fed?
+  rough  If I had any, it'd be in me.
+  plain  Nothing on me. Sorry.
+  plain  I'm out too.
+  sweet  I haven't got any. I'm sorry.
+  sweet  Not a crumb. I'd share if I had.
+
+words nowater
+  rough  Dry. Same as you.
+  rough  Find a tap.
+  plain  I've got none on me.
+  plain  My bottle's empty too.
+  sweet  I've none left. I'm so sorry.
+  sweet  Not a drop. I'd share it if I had.
+
+words nobandage
+  rough  Tear your shirt up. That's what I'd do.
+  rough  All out. Bleed quieter.
+  plain  None left. A torn sheet works.
+  plain  I've run out of those.
+  sweet  I've used my last one. I'm sorry.
+  sweet  None left. A clean rag would do for now.
+
+words needit
+  rough  It's that or me. I pick me.
+  rough  That's all I have. So no.
+  plain  I can't. It's all I've got.
+  plain  I'm down to the last of it myself.
+  sweet  I would, but it's the last I have.
+  sweet  I'm so short myself. I'm sorry.
+
+words keepit
+  rough  Get your own.
+  rough  For somebody I've known five minutes? No.
+  plain  Not for a stranger. Sorry.
+  plain  I don't know you. I'll hang on to it.
+  sweet  I'm sorry. I hardly know you.
+  sweet  I have to be careful who I share with.

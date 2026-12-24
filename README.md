@@ -1,4 +1,4 @@
-# Human Nature (v0.2.111)
+# Human Nature (v0.2.112)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -229,7 +229,9 @@ Real conversation (v0.2.110, `dialogue-plan.md` D2; `HN_Thread.lua`, `HN_TalkChe
 
 Signs (v0.2.111, `interaction-plan.md` P4; `HN_Signs.lua`, `HN_SignWheel.lua`): survivors read the game's own emote wheel (hold Q), if they see you do it. A wave eases a wary one a little; thumbs up and thanks count for you, an insult against you; "stop" stops them for a while; "come here" brings those who trust you; hands up ends a warning or a fight with anybody who has some kindness in them. A friend who hears you shout (tap Q) comes to see what you want. They sign too: a wave from further off or with zombies about, a hand up with "stop there", thanks. Cost: on the sign only. "Sign test" on the People page.
 
-Loaded line: `[HumanNature] loaded v0.2.111`.
+Giving and treating (v0.2.112, `interaction-plan.md` P5, `ui-plan.md` U3; `HN_Give.lua`, `HN_Tend.lua`, `HN_Hands.lua`, `HN_SidePanel.lua`): "I've got something for you" in a talk opens a list of what is on you; what you hand over counts by how badly they need it, and they turn down what is no use to them. The Medical button (or "Let me see to that wound") opens a panel of their wounds, as much as your First Aid shows, and what you can do with what you carry, by the game's own times and rules; they must trust you or be hurt badly. Not through a fence or a wall. Bleeding in front of somebody who would help, they bring it up. You can ask for food, water or a bandage. Survivors do both for each other. Cost: on the act; every four seconds each survivor looks over the people they can see. "Give test", "Tend test", "Kin test" on the People page.
+
+Loaded line: `[HumanNature] loaded v0.2.112`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

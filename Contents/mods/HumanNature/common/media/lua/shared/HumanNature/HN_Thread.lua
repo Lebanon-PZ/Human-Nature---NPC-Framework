@@ -106,6 +106,49 @@ Thread.facts["cold"] = function(c) return warmth(c) <= 3 end
 Thread.facts["hot"] = function(c) return warmth(c) >= 30 end
 Thread.facts["indoors"] = function(c) return not c.body:isOutside() end
 
+-- (v0.2.112, P5) Wounds, giving, asking. HN_Tend and HN_Give weigh it; the answer is theirs.
+Thread.facts["in.reach"] = function(c) return HN.Tend.touch(c.body, c.player) end
+Thread.facts["tending.you"] = function(c) return c.st.tend ~= nil end
+Thread.facts["they.wounded"] = function(c) return HN.Tend.shows(c.rec) ~= nil end
+local function lets(c)
+    if c.lets == nil then c.lets, c.letsNot = HN.Tend.lets(c.rec, c.st, c.who) end
+    return c.lets, c.letsNot
+end
+Thread.facts["they.lets"] = function(c) return lets(c) == true end
+Thread.facts["they.grudge"] = function(c) local ok, why = lets(c) return not ok and why == "grudge" end
+local function yours(c)
+    if c.yours == nil then
+        local k, _, hurt = HN.Tend.youHurt(c.player)
+        c.yours = { k = k, hurt = hurt }
+        if k ~= nil then c.yours.tends, c.yours.why = HN.Tend.would(c.rec, c.st, c.who, hurt) end
+    end
+    return c.yours
+end
+Thread.facts["you.hurt"] = function(c) return yours(c).k ~= nil end
+Thread.facts["you.bleeding"] = function(c) return yours(c).k == "bleeding" end
+Thread.facts["they.tends"] = function(c) return yours(c).tends == true end
+Thread.facts["they.nokit"] = function(c) return yours(c).why == "nokit" end
+Thread.facts["they.noblood"] = function(c) return yours(c).why == "blood" end
+Thread.facts["you.hungry"] = function(c) return c.player:getMoodles():getMoodleLevel(MoodleType.HUNGRY) >= 1 end
+Thread.facts["you.thirsty"] = function(c) return c.player:getMoodles():getMoodleLevel(MoodleType.THIRST) >= 1 end
+local function gives(c, kind)
+    c.gives = c.gives or {}
+    if c.gives[kind] == nil then
+        local e, why = HN.Give.would(c.rec, c.st, c.who, kind, HN.Give.yourNeed(c.player, kind))
+        c.gives[kind] = e ~= nil and "yes" or why
+    end
+    return c.gives[kind]
+end
+Thread.facts["gives.food"] = function(c) return gives(c, "food") == "yes" end
+Thread.facts["none.food"] = function(c) return gives(c, "food") == "none" end
+Thread.facts["short.food"] = function(c) return gives(c, "food") == "short" end
+Thread.facts["gives.water"] = function(c) return gives(c, "water") == "yes" end
+Thread.facts["none.water"] = function(c) return gives(c, "water") == "none" end
+Thread.facts["short.water"] = function(c) return gives(c, "water") == "short" end
+Thread.facts["gives.care"] = function(c) return gives(c, "care") == "yes" end
+Thread.facts["none.care"] = function(c) return gives(c, "care") == "none" end
+Thread.facts["short.care"] = function(c) return gives(c, "care") == "short" end
+
 ---------------------------------------------------------------------------
 -- Slots: the real thing a line names. fn(c) -> text, or nil when there is none; then the line
 -- is not said.
@@ -171,6 +214,12 @@ Thread.effects["ease"] = function(c)
     local m = Meet.face(c.rec, c.who, c.min)
     m.calm = c.min
 end
+-- (v0.2.112) A panel opens beside the talk: "give" or "medical" (HN_SidePanel).
+Thread.effects["open"] = function(c, word) if HN.Talk.panelHook ~= nil then HN.Talk.panelHook(c.id, word) end end
+-- They see to your wounds (HN_Tend).
+Thread.effects["tend"] = function(c) HN.Tend.begin(c.body, c.rec, c.st, { player = c.player }, c.now) end
+-- They hand you some: "food", "water" or "care" (HN_Give).
+Thread.effects["hand"] = function(c, word) HN.Give.toYou(c.id, c.player, word) end
 
 ---------------------------------------------------------------------------
 -- Asking
@@ -275,6 +324,23 @@ function Thread.gather(c, said)
     return out
 end
 
+-- (v0.2.112) What they bring up themselves as a talk opens: of the threads they may raise
+-- (raise = facts), the one that presses most; or nil.
+function Thread.raise(c)
+    local best, bestV = nil, nil
+    for id, t in pairs(Thread.data.threads) do
+        if t.raise ~= nil then
+            local last = c.rec.tk ~= nil and c.rec.tk[id] or nil
+            if (last == nil or t.again == 0 or (t.again > 0 and c.min - last >= t.again)) and Thread.holds(c, t.raise) then
+                local v = 0
+                for i = 1, #t.press do if Thread.holds(c, t.press[i].cond) then v = v + t.press[i].v end end
+                if best == nil or v > bestV or (v == bestV and id < best) then best, bestV = id, v end
+            end
+        end
+    end
+    return best
+end
+
 local function run(c, does)
     for i = 1, #(does or {}) do
         local e = does[i]
@@ -320,6 +386,7 @@ end
 function Thread.pick(c, p, voice)
     run(c, p.does)
     c.known = {} -- (it may have changed what is true)
+    c.lets, c.yours, c.gives = nil, nil, nil
     local other, step = string.match(p.to, "^(.-)/(.*)$")
     if other ~= nil then return Thread.enter(c, other, step, voice) end
     return Thread.enter(c, p.thread, p.to, voice)

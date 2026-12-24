@@ -9,7 +9,7 @@
 
 local T = {}
 T.ROOT = "Contents/mods/HumanNature/common/media/lua"
-T.FILES = { "ui", "said", "meeting", "now", "light" }
+T.FILES = { "ui", "said", "meeting", "now", "light", "help" }
 
 -- "a and not b or c" -> { { "a", "-b" }, { "c" } }
 local function cond(text, where)
@@ -101,6 +101,7 @@ function T.read(data, text, file)
                 thread.ask = "IGUI_HNT_you_" .. key(thread.id)
                 put(thread.ask, rest)
             elseif w == "when" then thread.when = cond(rest, where)
+            elseif w == "raise" then thread.raise = cond(rest, where) -- (v0.2.112: they bring it up themselves)
             elseif w == "press" then
                 local n, c = string.match(rest, "^(%-?%d+)%s*(.*)$")
                 if n == nil then error(where .. ": press how much?", 0) end
@@ -163,7 +164,7 @@ T.DRAFT = "writing/round1"
 T.DRAFT_FILES = { "said", "meeting", "now", "light", "asking" }
 T.DRAFT_VOICES = { "terse", "warm", "dry", "nervous", "blunt", "careful", "talkative", "cold" }
 T.TO_MAKE = {
-    facts = { "they.ill", "they.bitten", "they.loaded", "they.gun", "just.fled", "you.hurt", "you.hungry", "you.thirsty", "you.in.home", "night", "morning",
+    facts = { "they.ill", "they.bitten", "they.loaded", "they.gun", "just.fled", "you.in.home", "night", "morning",
         "evening", "power.out", "met.often", "met.others", "seen.other", "know.water", "know.food", "know.bed", "know.bare" },
     slots = { "waterway", "foodway", "bedway", "otherway" },
 }

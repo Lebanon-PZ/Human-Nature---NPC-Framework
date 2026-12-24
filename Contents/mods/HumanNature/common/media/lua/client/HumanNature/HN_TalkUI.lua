@@ -2,7 +2,8 @@
 --
 -- The buttons (the prompt). Face a survivor within a few tiles and Talk, Trade and Medical
 -- show just above the hotbar. Talk has its key on it (HN_Options; T at first). Trade and
--- Medical are clicked, and are dimmed until they are built (ui-plan.md U3 and U4). A button
+-- Medical are clicked. Medical (v0.2.112) opens the talk at "Let me see to that wound"; Trade is
+-- dimmed until it is built (ui-plan.md U4). A button
 -- that can't be used now is dimmed and says why in a word. Nobody faced: nothing on screen.
 --
 -- The window. Their portrait, "Stranger", a grey line for what you notice about them, what
@@ -261,6 +262,7 @@ function Win:place()
     self:setX(math.floor(math.max(0, math.min(sw - self.L.w, cx - self.L.w / 2))))
     self:setY(math.floor(math.max(0, math.min(sh - self.L.h, by - self.L.h))))
     self.placed = placeSum()
+    if UI.moveHook ~= nil then UI.moveHook() end
 end
 
 function Win.draw(self)
@@ -312,7 +314,14 @@ end
 
 function Win:pick(i)
     if self.picks == nil or self.picks[i] == nil then return end
-    if Talk.choose(UI.open, i) == true then self:fill() end
+    if Talk.choose(UI.open, i) == true then
+        self:fill()
+        if UI.handsBusy() then UI.work() end
+    end
+end
+-- (v0.2.112) What is said has changed from outside (a gift taken, a wound seen to).
+function UI.refill()
+    if UI.open ~= nil and UI.win ~= nil then HN.tryOnce("talkui.refill", Win.fill, UI.win) end
 end
 
 function Win:select(i)
@@ -361,6 +370,7 @@ function Win:drag(dx, dy)
     self.moved = true
     self:setX(self.x + dx)
     self:setY(self.y + dy)
+    if UI.moveHook ~= nil then UI.moveHook() end
 end
 function Win:onMouseMove(dx, dy)
     if self.moving then self:drag(dx, dy) return true end
@@ -405,13 +415,29 @@ function Win:onJoypadDirDown() self:select(self.sel + 1) end
 -- Opening and closing
 ---------------------------------------------------------------------------
 
+-- (v0.2.112) Something is being done with hands (yours, or theirs on you): the clock must run,
+-- whatever the option says; it is stopped again when they are still.
+function UI.handsBusy()
+    if UI.open == nil then return false end
+    local st = RT.walk[UI.open]
+    return HN.Hands ~= nil and (HN.Hands.busy() or HN.Hands.waiting()) or st ~= nil and st.tend ~= nil
+end
+function UI.work()
+    if UI.paused ~= nil then UI.unpause() end
+    UI.wasPaused = false
+    UI.workAt = HN.now()
+end
+UI.sideHook, UI.moveHook, UI.awayHook = nil, nil, nil -- the panel beside it (HN_SidePanel)
+
 -- Talk to this survivor. Returns nil when the window is open, else why not.
-function UI.talkTo(id)
+-- thread: straight to this (the Medical button).
+function UI.talkTo(id, thread)
     if UI.open ~= nil then return "busy" end
     local player = getSpecificPlayer(0)
     if player == nil then return "far" end
     local why = Talk.begin(id, player)
     if why ~= nil then return why end
+    if thread ~= nil then Talk.bring(id, thread) end
     UI.loadSpot()
     UI.hidePrompt()
     UI.open = id
@@ -443,6 +469,7 @@ end
 -- The window goes; the game's speed is put back if the window stopped it.
 function UI.putAway()
     UI.open = nil
+    if UI.awayHook ~= nil then HN.tryOnce("talkui.side", UI.awayHook) end
     local w = UI.win
     if w ~= nil then
         w.moving = false
@@ -452,15 +479,16 @@ function UI.putAway()
             if JoypadState ~= nil and JoypadState.players[1] ~= nil and getJoypadFocus(0) == w then setJoypadFocus(0, nil) end
         end)
     end
-    if UI.paused ~= nil then
-        local speed = UI.paused
-        UI.paused = nil
-        HN.tryOnce("talkui.unpause", function()
-            local sc = UIManager.getSpeedControls()
-            if sc:getCurrentGameSpeed() == 0 then sc:SetCurrentGameSpeed(speed) end
-            UIManager.setShowPausedMessage(true)
-        end)
-    end
+    if UI.paused ~= nil then UI.unpause() end
+end
+function UI.unpause()
+    local speed = UI.paused
+    UI.paused = nil
+    HN.tryOnce("talkui.unpause", function()
+        local sc = UIManager.getSpeedControls()
+        if sc:getCurrentGameSpeed() == 0 then sc:SetCurrentGameSpeed(speed) end
+        UIManager.setShowPausedMessage(true)
+    end)
 end
 
 -- HN_Talk ended it (you walked off, danger ...).
@@ -479,7 +507,8 @@ function UI.watch(now)
     end
     if w.lookId ~= Options.look() then w:fill()
     elseif not w.moving and w.placed ~= placeSum() then w:place() end
-    if UI.paused == nil and not UI.wasPaused and Options.pause() and now - UI.openAt >= UI.PAUSE_AFTER_MS then
+    if UI.sideHook ~= nil then HN.tryOnce("talkui.sideWatch", UI.sideHook, now) end
+    if UI.paused == nil and not UI.wasPaused and Options.pause() and now - math.max(UI.openAt, UI.workAt or 0) >= UI.PAUSE_AFTER_MS and not UI.handsBusy() then
         UI.wasPaused = true -- (once per talk: a player who starts the clock again means it)
         HN.tryOnce("talkui.pause", function()
             local sc = UIManager.getSpeedControls()
@@ -518,17 +547,18 @@ function Prompt:fill(why)
         local c = self.chips[i]
         c.label = getText("IGUI_HN_chip_" .. c.id)
         c.key, c.why = nil, nil
+        if c.id == "medical" and why ~= nil then c.why = "" end -- (dimmed as Talk is, which says why)
         if c.id == "talk" then
             c.key = getKeyName(self.keyCode)
             if why ~= nil then c.why = getText("IGUI_HN_why_" .. why) end
-        else
+        elseif c.id == "trade" then
             c.why = getText("IGUI_HN_why_later")
         end
         c.labelW = tm:MeasureStringX(FONT, c.label)
         c.x = x
         c.w = c.labelW + gap * 2
         if c.key ~= nil then c.w = c.w + 4 + h - 8 end
-        if c.why ~= nil then c.w = c.w + gap + tm:MeasureStringX(FONT, c.why) end
+        if c.why ~= nil and c.why ~= "" then c.w = c.w + gap + tm:MeasureStringX(FONT, c.why) end
         x = x + c.w + gap
     end
     self:setWidth(x - gap)
@@ -561,7 +591,7 @@ function Prompt:render() end
 function Prompt:onMouseDown() return true end
 function Prompt:onMouseUp(x, y)
     local c = self:chipAt(x, y)
-    if c ~= nil and c.id == "talk" then UI.ask() end
+    if c ~= nil and c.id == "talk" then UI.ask() elseif c ~= nil and c.id == "medical" and c.why == nil then UI.ask("help.tend") end
     return true
 end
 
@@ -592,9 +622,9 @@ function UI.showPrompt(id, why)
 end
 
 -- The Talk key or its button.
-function UI.ask()
+function UI.ask(thread)
     if UI.open ~= nil or UI.who == nil then return end
-    UI.talkTo(UI.who)
+    UI.talkTo(UI.who, thread)
 end
 
 local function seen(body)
@@ -626,7 +656,7 @@ HN.Sched:add({ name = "talk.ui", every = UI.LOOK_MS, clock = "game", perNpc = fa
 -- goes to the window and does not come here.)
 function UI.onKeyPressed(key)
     if key ~= Options.talkKey() or UI.who == nil or not RT.active then return end
-    HN.tryOnce("talkui.ask", UI.ask)
+    HN.tryOnce("talkui.ask", UI.ask, nil)
 end
 
 -- A new world: whatever is left of the old one goes.

@@ -124,6 +124,8 @@ require "HumanNature/HN_Meet" -- (v0.2.106: survivors see each other)
 require "HumanNature/HN_Bond" -- (v0.2.109: what they hold for you; love, fear and need)
 require "HumanNature/HN_Stance" -- (v0.2.107: sizing someone up)
 require "HumanNature/HN_Signs" -- (v0.2.111: signs without words)
+require "HumanNature/HN_Give" -- (v0.2.112: giving)
+require "HumanNature/HN_Tend" -- (v0.2.112: treating somebody else)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
@@ -1144,6 +1146,7 @@ local function jobTreat(id, now)
     local body, rec, st = npc(id)
     if body == nil or Chase.holds(body) then return end
     Treat.step(body, rec, st, now)
+    HN.tryOnce("tend.step", HN.Tend.step, body, rec, st, now) -- (v0.2.112: somebody else's)
 end
 
 -- goals (every game s per survivor, after the walk check, see HN_Goals.lua): the

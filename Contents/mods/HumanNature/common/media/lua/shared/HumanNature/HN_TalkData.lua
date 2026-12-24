@@ -6,7 +6,31 @@ return {
     danger = { plain = 2, rough = 2, sweet = 2 },
     easier = { plain = 2, rough = 2, sweet = 2 },
     evening = { plain = 2, rough = 2, sweet = 2 },
+    gift = { plain = 2, rough = 2, sweet = 2 },
+    giftneed = { plain = 2, rough = 2, sweet = 2 },
     greet = { plain = 3, rough = 3, sweet = 3 },
+    heavy = { plain = 2, rough = 2, sweet = 2 },
+    ["help.comeround"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.giveit"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.grudge"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.keepit"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.letyou"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.needit"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.nobandage"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.noblood"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.nofood"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.nokit"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.noletyou"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.notyou"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.nowater"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.sitstill"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.unhurt"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.whatisit"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.youbleed"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.youhurt"] = { plain = 2, rough = 2, sweet = 2 },
+    ["help.yourfuneral"] = { plain = 2, rough = 2, sweet = 2 },
+    hereyou = { plain = 2, rough = 2, sweet = 2 },
+    holdstill = { plain = 2, rough = 2, sweet = 2 },
     keepoff = { plain = 2, rough = 2, sweet = 2 },
     left = { plain = 2, rough = 2, sweet = 2 },
     ["light.alone"] = { plain = 2, rough = 2, sweet = 2 },
@@ -39,6 +63,7 @@ return {
     ["meeting.used"] = { plain = 2, rough = 2, sweet = 2 },
     morning = { plain = 2, rough = 2, sweet = 2 },
     notnow = { plain = 2, rough = 2, sweet = 2 },
+    nouse = { plain = 2, rough = 2, sweet = 2 },
     ["now.askless"] = { plain = 2, rough = 2, sweet = 2 },
     ["now.bed"] = { plain = 2, rough = 2, sweet = 2 },
     ["now.bedward"] = { plain = 2, rough = 2, sweet = 2 },
@@ -65,8 +90,12 @@ return {
     ["now.tired"] = { plain = 2, rough = 2, sweet = 2 },
     ["now.water"] = { plain = 2, rough = 2, sweet = 2 },
     open = { plain = 3, rough = 3, sweet = 3 },
+    proud = { plain = 2, rough = 2, sweet = 2 },
     putaway = { plain = 2, rough = 2, sweet = 2 },
+    tended = { plain = 2, rough = 2, sweet = 2 },
+    tendstop = { plain = 2, rough = 2, sweet = 2 },
     thanks = { plain = 2, rough = 2, sweet = 2 },
+    treated = { plain = 2, rough = 2, sweet = 2 },
     walkon = { plain = 2, rough = 2, sweet = 2 },
     wont = { plain = 2, rough = 2, sweet = 2 }
   },
@@ -92,6 +121,128 @@ return {
     IGUI_HNT_you_meeting_weapon = { "weapon" }
   },
   threads = {
+    ["help.askbandage"] = {
+      again = 480,
+      ask = "IGUI_HNT_you_help_askbandage",
+      id = "help.askbandage",
+      press = { { v = 18 } },
+      start = "start",
+      steps = {
+        start = {
+          does = { { "hand", "care", cond = { { "gives.care" } } } },
+          they = {
+            { cond = { { "gives.care" } }, t = "help.giveit" },
+            { cond = { { "none.care" } }, t = "help.nobandage" },
+            { cond = { { "short.care" } }, t = "help.needit" },
+            { t = "help.keepit" }
+          }
+        }
+      },
+      when = { { "you.hurt", "in.reach" } }
+    },
+    ["help.askfood"] = {
+      again = 480,
+      ask = "IGUI_HNT_you_help_askfood",
+      id = "help.askfood",
+      press = { { v = 21 } },
+      start = "start",
+      steps = {
+        start = {
+          does = { { "hand", "food", cond = { { "gives.food" } } } },
+          they = {
+            { cond = { { "gives.food" } }, t = "help.giveit" },
+            { cond = { { "none.food" } }, t = "help.nofood" },
+            { cond = { { "short.food" } }, t = "help.needit" },
+            { t = "help.keepit" }
+          }
+        }
+      },
+      when = { { "you.hungry", "in.reach" } }
+    },
+    ["help.askwater"] = {
+      again = 480,
+      ask = "IGUI_HNT_you_help_askwater",
+      id = "help.askwater",
+      press = { { v = 23 } },
+      start = "start",
+      steps = {
+        start = {
+          does = { { "hand", "water", cond = { { "gives.water" } } } },
+          they = {
+            { cond = { { "gives.water" } }, t = "help.giveit" },
+            { cond = { { "none.water" } }, t = "help.nowater" },
+            { cond = { { "short.water" } }, t = "help.needit" },
+            { t = "help.keepit" }
+          }
+        }
+      },
+      when = { { "you.thirsty", "in.reach" } }
+    },
+    ["help.give"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_help_give",
+      id = "help.give",
+      press = { { v = 12 } },
+      start = "start",
+      steps = { start = { does = { { "open", "give" } }, they = { { t = "help.whatisit" } } } },
+      when = { { "in.reach" } }
+    },
+    ["help.offer"] = {
+      again = 120,
+      id = "help.offer",
+      press = { { v = 40 } },
+      raise = { { "you.hurt", "they.tends", "in.reach" } },
+      start = "start",
+      steps = {
+        no = { they = { { t = "help.yourfuneral" } } },
+        start = {
+          picks = { { key = "IGUI_HNT_you_help_offer_start_1", to = "yes" }, { key = "IGUI_HNT_you_help_offer_start_2", to = "no" } },
+          they = { { cond = { { "you.bleeding" } }, t = "help.youbleed" }, { t = "help.youhurt" } }
+        },
+        yes = { does = { { "tend" } }, they = { { t = "help.sitstill" } } }
+      }
+    },
+    ["help.tend"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_help_tend",
+      id = "help.tend",
+      press = { { v = 20 }, { cond = { { "they.hurt" } }, v = 12 } },
+      start = "start",
+      steps = {
+        start = {
+          does = {
+            { "open", "medical", cond = { { "they.wounded", "they.lets", "in.reach" } } }
+          },
+          they = {
+            { cond = { { "-in.reach" } }, t = "help.comeround" },
+            { cond = { { "-they.wounded" } }, t = "help.unhurt" },
+            { cond = { { "they.lets" } }, t = "help.letyou" },
+            { cond = { { "they.grudge" } }, t = "help.grudge" },
+            { t = "help.noletyou" }
+          }
+        }
+      },
+      when = { { "they.wounded", "in.reach" } }
+    },
+    ["help.tendme"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_help_tendme",
+      id = "help.tendme",
+      press = { { v = 22 }, { cond = { { "you.bleeding" } }, v = 15 } },
+      start = "start",
+      steps = {
+        start = {
+          does = { { "tend", cond = { { "they.tends" } } } },
+          they = {
+            { cond = { { "they.tends" } }, t = "help.sitstill" },
+            { cond = { { "they.nokit" } }, t = "help.nokit" },
+            { cond = { { "they.noblood" } }, t = "help.noblood" },
+            { t = "help.notyou" }
+          }
+        }
+      },
+      when = { { "you.hurt", "in.reach", "-tending.you" } }
+    },
     ["light.alone"] = {
       again = 5760,
       ask = "IGUI_HNT_you_light_alone",

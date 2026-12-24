@@ -6,6 +6,7 @@
 #   thread <name>            one thing to talk about
 #     ask   <text>           what you say to open it (it is the row in the window)
 #     when  <facts>          only offered when this is true: a and not b or c
+#     raise <facts>          they bring it up themselves as the talk opens, when this is true
 #     press <n> [if facts]   how much it presses: the highest are offered first, and all that hold add up
 #     again once | always | <n> hours | <n> days
 #     step  <name>           the first one is where it starts
@@ -149,3 +150,85 @@ words thanks
   sweet  You saved my life. Thank you.
   sweet  Oh God. Thank you!
 
+
+# Giving and treating (P5). holdstill and hereyou: to another survivor, on the way over.
+
+words holdstill
+  rough  Stop there. You're leaking.
+  rough  Hold it. Let me fix that.
+  plain  Hold on. Let me see that wound.
+  plain  Stay there. I'll patch you up.
+  sweet  Wait, you're hurt. Let me help.
+  sweet  Stay still, I'll take care of you.
+
+words hereyou
+  rough  Oi. Eat something before you drop.
+  rough  Here. You look half dead.
+  plain  Here. I've some to spare.
+  plain  Hold on. This is for you.
+  sweet  Wait, please have some of mine.
+  sweet  Here, I saved you a bit.
+
+words treated
+  rough  Huh. Not bad.
+  rough  I've had worse. Thanks.
+  plain  Better. Thanks.
+  plain  That's good work. Thank you.
+  sweet  That's so much better. Thank you.
+  sweet  You're very gentle. Thank you.
+
+words tended
+  rough  There. Try not to undo it.
+  rough  Done. You owe me one.
+  plain  There. That should hold.
+  plain  Done. Keep it clean.
+  sweet  There we are. All done.
+  sweet  All better. Well, nearly.
+
+words tendstop
+  rough  I said hold still. Forget it.
+  rough  Move about like that and do it yourself.
+  plain  I can't do it if you walk off.
+  plain  That'll have to do.
+  sweet  I couldn't finish. I'm sorry.
+  sweet  Come back when you can keep still.
+
+words gift
+  rough  Yeah, all right. I'll have that.
+  rough  Won't say no.
+  plain  Thanks. That'll come in handy.
+  plain  I can use that. Thank you.
+  sweet  That's good of you. Thank you.
+  sweet  How thoughtful. Thank you.
+
+words giftneed
+  rough  Give it here. I mean, thanks.
+  rough  You've no idea. I owe you.
+  plain  You don't know how much I needed that.
+  plain  Thank you. I was in a bad way.
+  sweet  You may have just saved my life.
+  sweet  Oh, thank you. Thank you.
+
+words nouse
+  rough  What would I want with that?
+  rough  Do I look like a dustbin?
+  plain  No use to me. You keep it.
+  plain  I've no need of that. Thanks, though.
+  sweet  That's kind, but I don't need it.
+  sweet  You hold on to that one.
+
+words heavy
+  rough  I'm not a mule.
+  rough  And carry it how?
+  plain  I can't carry any more.
+  plain  I'm loaded down as it is.
+  sweet  I'd love to, but I can't carry it.
+  sweet  My arms are full. I'm sorry.
+
+words proud
+  rough  I don't need charity.
+  rough  I can feed myself.
+  plain  I get by on my own.
+  plain  Keep it. I don't take handouts.
+  sweet  I couldn't. I look after myself.
+  sweet  It's kind. But I'll manage by myself.

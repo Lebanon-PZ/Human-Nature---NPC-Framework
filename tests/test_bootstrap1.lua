@@ -917,6 +917,7 @@ end
 playerOutside, playerSneaking = true, false
 playerGod = false
 WeaponCategory = { BLUNT = "BLUNT", SMALL_BLUNT = "SMALL_BLUNT" } -- (v0.2.49: the game's own, for every section)
+MoodleType = { HUNGRY = "HUNGRY", THIRST = "THIRST" } -- (v0.2.112: what a talk asks of you)
 ItemTag = { EGG = "EGG", CAN_OPENER = "CAN_OPENER", SHARP_KNIFE = "SHARP_KNIFE", REMOVE_BULLET = "REMOVE_BULLET", REMOVE_GLASS = "REMOVE_GLASS", SEWING_NEEDLE = "SEWING_NEEDLE", THREAD = "THREAD" } -- (v0.2.92, v0.2.101)
 FluidType = { FromNameLower = function(s) return { lower = s } end }
 playerHit = nil -- (v0.2.48) see the fake player's Hit
@@ -1107,6 +1108,8 @@ local function startSession()
     package.loaded["HumanNature/HN_TalkData"] = nil
     package.loaded["HumanNature/HN_Bond"] = nil -- (v0.2.109: what they hold for you)
     package.loaded["HumanNature/HN_Signs"] = nil -- (v0.2.111: signs)
+    package.loaded["HumanNature/HN_Give"] = nil -- (v0.2.112: giving)
+    package.loaded["HumanNature/HN_Tend"] = nil -- (v0.2.112: treating somebody else)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
@@ -30527,7 +30530,7 @@ local function section129()
     -- in the game a broken one is left out and named, the rest go on
     local before = 0
     for _ in pairs(Th.data.threads) do before = before + 1 end
-    H.expect(before == 10, "ten threads in the game (" .. before .. ")")
+    H.expect(before == 17, "seventeen threads in the game (" .. before .. ")")
     H.clear()
     local n, nb = Th.add({ threads = {
         ["mine.ok"] = { id = "mine.ok", ask = "K1", press = { { v = 1 } }, again = 0, start = "s", steps = { s = { they = { { t = "hello2" } } } } },
@@ -30550,7 +30553,8 @@ local function section129()
     st.gThinkAt = HN.now() + 9e9
     HN.Goals.think = function() end
     HN.Stance.testYou = {}
-    local you = H.java("IsoPlayer", { getX = function() return 25600.5 end, getY = function() return 25600.5 end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end })
+    local you = H.java("IsoPlayer", { getX = function() return 25600.5 end, getY = function() return 25600.5 end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end, getMoodles = function() return { getMoodleLevel = function() return 0 end } end })
+    HN.Tend.youHurt, HN.Tend.touch = function() return nil, 0 end, function() return true end -- (section 131 has your wounds)
     local function ctx() return Th.context(rec.id, rec, st, body, you) end
     local function list(said) local o = {} for i, x in ipairs(Th.gather(ctx(), said or {})) do o[i] = x.thread; o[x.thread] = x end return o end
     local function need(h, t, f) N.set(rec, "hunger", h); N.set(rec, "thirst", t); N.set(rec, "fatigue", f) end
@@ -30957,6 +30961,470 @@ local function section130()
     HN.removeAll()
 end
 
+-- 131. v0.2.112: giving, and treating somebody else (HN_Give, HN_Tend)
+---------------------------------------------------------------------------
+local function section131()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, nil
+    placePlayer(27600.5, 27600.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, V, E, T, X, S, G, B, D, C, N, Talk, He = HN.RT, HN.Give, HN.Tend, HN.Treat, HN.Stance, HN.Store, HN.Grudge, HN.Bond, HN.Defend, HN.Carry, HN.Needs, HN.Talk, HN.Health
+    HN.Stock.ON, HN.Home.ON, X.ON = false, false, false
+    D.testHostile = false
+    local realRand, realRoll = ZombRand, T.roll
+    ZombRand = function(n) return math.floor((n or 1) / 2) end
+    T.roll = function() return 0.5 end
+    local said = {}
+    Talk.say = function(id, body, key) said[#said + 1] = key return true end
+    MoodleType = MoodleType or {}
+    local oldHungry, oldThirst = MoodleType.HUNGRY, MoodleType.THIRST
+    MoodleType.HUNGRY, MoodleType.THIRST = "HUNGRY", "THIRST"
+
+    local function person(x, y, pe)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = x, y, 0, 7, "none", {}
+        rec.pe = pe
+        S.add(rec)
+        local body = RT.buildBody(rec, true)
+        local st = RT.walkState(rec.id)
+        st.gThinkAt = HN.now() + 9e9
+        return rec, body, st, rawget(body, "__state")
+    end
+    HN.Goals.think = function() end
+    local MID = function(more) local p = { trust = 50, kindness = 50, caution = 50, loner = 45, nerve = 45, temper = 45, pride = 50, loyalty = 50 } for k, v in pairs(more or {}) do p[k] = v end return p end
+    local rec, body, st, s = person(27602, 27600, MID())
+    local moods = {}
+    local parts = {}
+    local bag = {}
+    local function part(i)
+        local q = {}
+        parts[i] = q
+        local o = { getIndex = function() return i - 1 end, getHealth = function() return q.h or 100 end }
+        for m, k in pairs({ scratched = "sc", isCut = "cu", isDeepWounded = "dw", bitten = "bi", haveGlass = "gl", haveBullet = "bt", bleeding = "bl", stitched = "st", bandaged = "ba", isInfectedWound = "wi" }) do o[m] = function() return q[k] ~= nil and q[k] ~= false end end
+        for m, k in pairs({ getScratchTime = "sc", getCutTime = "cu", getDeepWoundTime = "dw", getBiteTime = "bi", getBurnTime = "bu", getFractureTime = "fr", getBleedingTime = "bl", getStitchTime = "stt", getBandageLife = "ba", getWoundInfectionLevel = "wi", getAlcoholLevel = "al", getSplintFactor = "sp", getAdditionalPain = "ap" }) do o[m] = function() return tonumber(q[k]) or 0 end end
+        o.getBandageType = function() return q.bat end
+        o.setAdditionalPain = function(_, v) q.ap = v end
+        o.setAlcoholLevel = function(_, v) q.al = v end
+        o.setStitched = function(_, v) q.st = v or nil; if v then q.dw, q.bl = nil, nil end end
+        o.setStitchTime = function(_, v) q.stt = v end
+        o.setHaveBullet = function(_, v) q.bt = nil; q.dw = 10; q.bl = 5 end
+        o.setHaveGlass = function(_, v) q.gl = nil end
+        o.setSplint = function(_, v, f) q.sp = f end
+        o.setSplintItem = function(_, t) q.spt = t end
+        o.setInfectedWound = function(_, v) q.wi = 1 end
+        return H.java("BodyPart", o)
+    end
+    local partObjs = {}
+    for i = 1, 17 do partObjs[i] = part(i) end
+    local px, py = 27600.5, 27600.5
+    local bd = H.java("BodyDamage", { getBodyParts = function() return H.java("ArrayList", { size = function() return 17 end, get = function(_, i) return partObjs[i + 1] end }) end,
+        SetBandaged = function(_, i, on, life, al, t) local q = parts[i + 1] if on then q.ba, q.bat, q.baAl = life, t, al else q.ba, q.bat = nil, nil end end })
+    local xp, panic, doc = 0, 0, 0
+    local inv
+    local function item(t, d, m)
+        local it, o = {}, nil
+        m = m or {}
+        o = { getFullType = function() return t end, getType = function() return string.gsub(t, "^Base%.", "") .. "" end, getDisplayName = function() return d end, getActualWeight = function() return 0.1 end, getCondition = function() return 10 end, getConditionMax = function() return 10 end,
+            isCanBandage = function() return m.bp ~= nil end, getBandagePower = function() return m.bp or 0 end, isAlcoholic = function() return m.al == true end,
+            getFluidContainer = function() return m.fluid end, IsDrainable = function() return m.wipes == true end, getAlcoholPower = function() return m.wipes and 4 or 0 end, hasTag = function() return false end, IsInventoryContainer = function() return false end,
+            getContainer = function() for _, x in ipairs(bag) do if x == it.obj then return inv end end return nil end, UseAndSync = function() it.used = (it.used or 0) + 1 end, isEquipped = function() return false end, isFavorite = function() return false end }
+        it.obj = H.java(m.cls or "InventoryItem", o)
+        it.m = m
+        return it.obj, it
+    end
+    inv = H.java("ItemContainer", { getItems = function() return H.java("ArrayList", { size = function() return #bag end, get = function(_, i) return bag[i + 1] end }) end,
+        containsRecursive = function(_, x) for _, y in ipairs(bag) do if y == x then return true end end return false end, contains = function(_, x) for _, y in ipairs(bag) do if y == x then return true end end return false end,
+        Remove = function(_, x) for i, y in ipairs(bag) do if y == x then table.remove(bag, i) return end end end, AddItem = function(_, x) bag[#bag + 1] = x return x end })
+    local dead = false
+    local you = H.java("IsoPlayer", { getX = function() return px end, getY = function() return py end, getZ = function() return 0 end, isDead = function() return dead end, getUsername = function() return "" end, getInventory = function() return inv end,
+        getPerkLevel = function() return doc end, hasTrait = function() return false end, getBodyDamage = function() return bd end, getStats = function() return { add = function(_, k, v) panic = panic + v end } end,
+        getMoodles = function() return { getMoodleLevel = function(_, m) return moods[m] or 0 end } end, removeFromHands = function() end })
+    local realInst = instanceItem
+    instanceItem = function(t) return item(t, t, { bp = string.find(t, "Bandage", 1, true) and 4 or nil }) end
+    local realText = getText
+    getText = function(k) return k end
+    X.testYou = {}
+    local realClimate = getClimateManager
+    getClimateManager = function() return H.java("ClimateManager", { isRaining = function() return false end, isSnowing = function() return false end, getFogIntensity = function() return 0 end, getAirTemperatureForCharacter = function() return 15 end }) end
+    local realPerks, realXp, realStat, realTrait = Perks, addXp, CharacterStat, CharacterTrait
+    Perks = { Doctor = "Doctor" }
+    CharacterStat, CharacterTrait = { PANIC = "PANIC" }, { HEMOPHOBIC = "HEMOPHOBIC" }
+    addXp = function(_, _, n) xp = xp + n end
+    local who = G.key(you)
+    local function bread(f) return { t = "Base.Bread", d = "Bread", w = 0.3, ok = true, h = -(f or 0.3), a = 0, at = N.now() } end
+    local function water(l) return { t = "Base.WaterBottle", d = "Water Bottle", w = 0.2, bt = true, fc = 1, fl = l, ft = "Water", fp = 0.5 } end
+    local function rag() return { t = "Base.Bandage", d = "Bandage", w = 0.1, bp = 4 } end
+    local function wound(kind, t) return { at = N.now(), t = t or 10 } end
+    local function clean(r, x)
+        r = r or rec
+        local w = RT.walkState(r.id)
+        r.pe, r.met, r.gr, r.goalX, r.hp, r.hpAt, r.inv, r.tr, r.home = MID(), nil, nil, nil, nil, nil, nil, {}, nil
+        w.care, w.help, w.tend, w.tended, w.meal, w.treat, w.ppl, w.stance, w.goal, w.talk, w.helpAt, w.fleeing = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+        C.touch(r)
+        for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do N.set(r, k, 0) end
+        for i = 1, 17 do for k in pairs(parts[i]) do parts[i][k] = nil end end
+        moods, said = {}, {}
+        while #bag > 0 do table.remove(bag) end
+    end
+
+    -- a hand on them: not through a fence
+    local wall = nil
+    local function sq(x, y) return H.java("IsoGridSquare", { getX = function() return x end, getY = function() return y end, getZ = function() return 0 end, isBlockedTo = function(_, o) return wall ~= nil and (x < wall) ~= (o:getX() < wall) end }) end
+    local realCell = getCell
+    getCell = function() return H.java("IsoCell", { getGridSquare = function(_, x, y) return sq(x, y) end }) end
+    H.expect(E.open(sq(5, 5), sq(6, 6)) and E.open(sq(5, 5), sq(5, 5)) and E.open(sq(5, 5), sq(7, 4)) and not E.open(sq(5, 5), sq(11, 5)), "beside them: yes; six tiles off: no")
+    wall = 6
+    H.expect(not E.open(sq(5, 5), sq(6, 5)) and not E.open(sq(7, 4), sq(5, 5)) and E.open(sq(6, 5), sq(7, 5)), "a fence between: no")
+    getCell = realCell
+    local touches = true
+    E.touch = function() return touches end
+    E.open = function() return touches end
+
+    -- what a thing is worth
+    clean()
+    N.set(rec, "hunger", 0.75)
+    local starving, kind = V.worth(rec, st, bread())
+    N.set(rec, "hunger", 0)
+    for _ = 1, 12 do C.put(rec, bread()) end
+    local full = V.worth(rec, st, bread())
+    H.expect(kind == "food" and starving > 0.9 and full < 0.15 and full > 0, "bread: nearly all there is to somebody starving, next to nothing to a full larder (" .. HN.round(starving * 100) .. ", " .. HN.round(full * 100) .. ")")
+    H.expect(V.worth(rec, st, { t = "Base.Spoon", d = "Spoon", w = 0.1 }) == 0, "a spoon: nothing")
+    clean()
+    local w1 = V.worth(rec, st, rag())
+    rec.hp = { [3] = { cu = wound("cu") } }
+    H.expect(V.worth(rec, st, rag()) > w1 + 0.4, "a bandage is worth more to somebody with a wound for it")
+    H.expect(select(2, V.worth(rec, st, water(0.8))) == "water", "(water is water)")
+    clean()
+    H.expect(V.worth(rec, st, bread(0.02)) < V.worth(rec, st, bread(0.3)), "a mouthful is less of a gift than a loaf")
+    -- will they have it?
+    H.expect(select(2, V.offer(rec, st, { t = "Base.Spoon", d = "Spoon", w = 0.1 })) == "nouse", "no use: no, and why")
+    H.expect(select(2, V.offer(rec, st, { t = "Base.Bread", d = "Bread", w = 90, ok = true, h = -0.3, a = 0, at = N.now() })) == "heavy", "more than they can carry")
+    for _ = 1, 3 do C.put(rec, bread()) end
+    H.expect(V.offer(rec, st, bread()) == true, "an ordinary person takes a loaf they could do with")
+    rec.pe.pride = 100
+    H.expect(select(2, V.offer(rec, st, bread())) == "proud", "a proud one with bread of their own does not")
+    N.set(rec, "hunger", 0.75)
+    H.expect(V.offer(rec, st, bread()) == true, "starving, they do")
+    local hook = V.worthHook
+    V.worthHook = function() return 0.5, "safety" end
+    H.expect(V.worth(rec, st, bread()) == 0.5, "an add-on can say what a thing is worth")
+    V.worthHook = hook
+
+    -- you give
+    clean()
+    N.set(rec, "hunger", 0.75)
+    local realRead = C.read
+    C.read = function(it) if it:getFullType() == "Base.Bread" then return bread() end return realRead(it) end
+    bag[1] = item("Base.Bread", "Bread")
+    H.clear()
+    local ok, why, need = V.fromYou(rec.id, you, bag[1])
+    local hungry = G.goodLevel(rec, who)
+    H.expect(ok and #bag == 0 and C.count(rec, "Base.Bread") == 1 and need > 0.9 and H.logged("takes Bread from you, and badly needed it"), "bread to somebody starving: out of your pockets, into theirs")
+    H.expect(hungry > 8 and G.gotLevel(rec, who, "food") > 5, "and it counts for a lot (" .. HN.round(hungry) .. "), and they needed you for it")
+    clean()
+    for _ = 1, 12 do C.put(rec, bread()) end
+    bag[1] = item("Base.Bread", "Bread")
+    V.fromYou(rec.id, you, bag[1])
+    H.expect(G.goodLevel(rec, who) > 0 and G.goodLevel(rec, who) < hungry / 4, "to somebody with plenty: for little")
+    bag[1] = item("Base.Spoon", "Spoon")
+    ok, why = V.fromYou(rec.id, you, bag[1])
+    H.expect(not ok and why == "nouse" and #bag == 1, "what they won't have stays yours")
+    local gone = item("Base.Bread", "Bread")
+    H.expect(select(2, V.fromYou(rec.id, you, gone)) == "gone", "a thing you no longer have: nothing happens")
+    C.read = realRead
+
+    -- you ask
+    clean()
+    H.expect(select(2, V.would(rec, st, who, "food", 0.35)) == "none", "nothing on them: that is why")
+    C.put(rec, bread())
+    H.expect(select(2, V.would(rec, st, who, "food", 0.35)) == "dontknow", "a stranger's one loaf: they do not know you")
+    N.set(rec, "hunger", 0.75)
+    G.deed(rec, who, "saved"); G.deed(rec, who, "saved")
+    rec.pe.kindness = 0
+    H.expect(select(2, V.would(rec, st, who, "food", 0.35)) == "short", "somebody who owes you, starving themselves: they need it")
+    clean()
+    for _ = 1, 8 do C.put(rec, bread(0.3)) end
+    C.put(rec, bread(0.1))
+    rec.pe.kindness = 90
+    local e = V.would(rec, st, who, "food", 0.7)
+    H.expect(e ~= nil and e.h == -0.1, "plenty, and a kind heart: yes, and the least of it")
+    moods.HUNGRY = 2
+    local realMake = C.make
+    C.make = function(x) return item(x.t, x.d) end
+    local n0 = C.count(rec, "Base.Bread")
+    e = V.toYou(rec.id, you, "food")
+    H.expect(e ~= nil and #bag == 1 and C.count(rec, "Base.Bread") == n0 - 1, "handed to you: one less for them, one more for you")
+    C.make = function() return nil end
+    H.expect(V.toYou(rec.id, you, "food") == nil and C.count(rec, "Base.Bread") == n0 - 1, "(a thing the game no longer has is not taken off them)")
+    C.make = realMake
+    clean(); C.put(rec, water(0.6)); C.put(rec, water(1))
+    H.expect(V.spare(rec, "water").fl == 0.6, "water: the bottle with the least in it")
+
+    -- what shows, and what your First Aid makes of it
+    clean()
+    H.expect(E.shows(rec) == nil, "unhurt: nothing shows")
+    rec.hp = { [3] = { cu = wound("cu", 18), bl = wound("bl", 3) } }
+    H.expect(E.shows(rec) == "bleeding", "a bleeding cut shows")
+    rec.hp[3].ba = { l = 2, t = "Base.Bandage" }
+    H.expect(E.shows(rec) == nil, "bandaged: seen to")
+    rec.hp[3].ba.l = 0
+    H.expect(E.shows(rec) == "bleeding", "a dirty bandage is not")
+    rec.hp[3].ba = nil
+    local function read(lv, i) local o = {} for _, w in ipairs(E.wounds(rec, i or 3, lv)) do o[#o + 1] = string.gsub(w.key, "IGUI_health_", "") .. (w.how and "(" .. string.gsub(w.how, "IGUI_health_", "") .. ")" or "") end return table.concat(o, ",") end
+    H.expect(read(0) == "Cut,Bleeding" and read(2) == "Cut,Bleeding" and read(3) == "Cut(Severe),Bleeding", "how bad a cut is shows from First Aid 3, as in the game")
+    rec.hp = { [3] = { dw = wound("dw", 9), wi = 0.1, bt = wound("bt"), gl = wound("gl") }, [4] = { st = wound("st", 45) }, [5] = { fr = wound("fr", 30) } }
+    H.expect(read(4) == "DeepWound,Infected,LodgedBullet,LodgedGlassShards" and read(5) == "DeepWound(Moderate),Infected,LodgedBullet,LodgedGlassShards", "a deep wound from 5")
+    H.expect(read(0) == "DeepWound,LodgedBullet,LodgedGlassShards", "one just gone bad is not noticed by somebody who knows nothing of it")
+    H.expect(read(6, 4) == "Stitched" and read(7, 4) == "Stitched(Good)" and read(6, 5) == "Fracture" and read(7, 5) == "Fracture(Moderate)", "stitches and bones from 7")
+    rec.hp[3].ba = { l = 3, t = "x" }
+    H.expect(read(10) == "DeepWound(Moderate),Bandaged", "what is under a bandage is not seen")
+    rec.hp = nil
+    H.expect(E.status(rec) == "IGUI_health_ok", "well")
+    rec.hp = { [9] = { h = 20 } }
+    H.expect(E.status(rec) == "IGUI_health_Severe_damage", "52 in a hundred: the game's word for it")
+
+    -- what could be done
+    clean()
+    rec.hp = { [3] = { dw = wound("dw", 15), bl = wound("bl", 5) } }
+    bag[1] = item("Base.Bandage", "Bandage", { bp = 4 }); bag[2] = item("Base.Bandage", "Bandage", { bp = 4 }); bag[3] = item("Base.RippedSheetsDirty", "Dirty Rag", { bp = 0.5 })
+    bag[4] = item("Base.AlcoholWipes", "Wipes", { wipes = true }); bag[5] = item("Base.SutureNeedle", "Suture Needle")
+    bag[6] = item("Base.Spoon", "Spoon")
+    local Hy = E.yours(you)
+    H.expect(#Hy.kit == 5, "your things: those that are of use, and the spoon is not (" .. #Hy.kit .. ")")
+    local function kinds(i) local o = {} for _, a in ipairs(E.options(rec, i or 3, Hy)) do o[#o + 1] = a.kind .. (a.e and ":" .. a.e.d or "") end return table.concat(o, ",") end
+    H.expect(kinds() == "disinfect:Wipes,bandage:Bandage,bandage:Dirty Rag,stitch:Suture Needle", "all of it, each once, and what to do first at the top (" .. kinds() .. ")")
+    rec.hp[3].ba = { l = 1, t = "Base.Bandage" }
+    H.expect(kinds() == "unbandage", "under a bandage: that comes off first")
+    rec.hp[3] = { gl = wound("gl"), bt = wound("bt") }
+    H.expect(kinds() == "glass" or kinds() == "disinfect:Wipes,glass" or string.find(kinds(), "glass", 1, true) ~= nil and string.find(kinds(), "bullet", 1, true) == nil, "glass by hand; a bullet not without tweezers")
+
+    -- you treat them
+    rec.hp = { [3] = { dw = wound("dw", 15), bl = wound("bl", 5) } }
+    G.add(rec, who, 5, nil, { k = "struck", what = "a blow" })
+    Hy = E.yours(you)
+    local o = E.options(rec, 3, Hy)
+    H.clear()
+    H.expect(E.done(rec.id, o[1], Hy, who, "You", "you") and rec.hp[3].al ~= nil and H.logged("You disinfects") , "you disinfect it")
+    H.expect(G.level(rec, who) == 0 and G.goodLevel(rec, who) > 5, "it mends what they held against you first, and the rest counts for you")
+    local good = G.goodLevel(rec, who)
+    for _, a in ipairs(E.options(rec, 3, Hy)) do if a.kind == "stitch" then E.done(rec.id, a, Hy, who, "You", "you") end end
+    H.expect(rec.hp[3].st ~= nil and rec.hp[3].dw == nil and xp == 15 and G.goodLevel(rec, who) - good < 3, "stitched: the game's experience, and a little more for the next step")
+    good = G.goodLevel(rec, who)
+    local a = E.options(rec, 3, Hy)[1]
+    H.expect(a.kind == "bandage" and E.done(rec.id, a, Hy, who, "You", "you") and rec.hp[3].ba ~= nil and #bag == 5 and xp == 20, "bandaged: with your bandage")
+    H.expect(math.abs(rec.hp[3].ba.l - (4 + 0.75)) < 0.01, "that lasts as long as your skill makes it")
+    good = G.goodLevel(rec, who)
+    E.done(rec.id, { kind = "unbandage", i = 3 }, Hy, who, "You", "you")
+    a = E.options(rec, 3, E.yours(you))[1]
+    E.done(rec.id, a, E.yours(you), who, "You", "you")
+    H.expect(math.abs(G.goodLevel(rec, who) - good) < 0.01, "the same bandage off and on again counts for nothing")
+    H.expect(select(2, E.done(rec.id, { kind = "bandage", i = 9, e = o[1].e }, Hy, who, "You", "you")) == "the wound closed first", "nothing there: nothing done")
+
+    -- do they let you?
+    clean()
+    H.expect(select(2, E.lets(rec, st, who)) == "fine", "unhurt: nothing to see to")
+    rec.hp = { [3] = { sc = wound("sc") } }; C.put(rec, rag())
+    H.expect(select(2, E.lets(rec, st, who)) == "dontknow", "a scratch, and a stranger: no")
+    G.deed(rec, who, "saved"); G.deed(rec, who, "saved")
+    H.expect(E.lets(rec, st, who) == true, "the one who saved them: yes")
+    clean(); rec.hp = { [9] = { h = 30, cu = wound("cu"), bl = wound("bl", 5) } }
+    H.expect(E.lets(rec, st, who) == true, "bleeding badly with nothing of their own: they are not choosy")
+    G.add(rec, who, 60, nil, { k = "struck", what = "a blow" })
+    H.expect(select(2, E.lets(rec, st, who)) == "grudge", "but not from the one who did it")
+
+    -- do they see to you?
+    clean()
+    parts[3].cu, parts[3].bl, parts[3].h = 12, 4, 80
+    H.expect(E.youHurt(you) == "bleeding", "your wound shows")
+    local yh = E.readYou(you)
+    H.expect(yh.hp[3].cu.t == 12 and yh.hp[4] == nil, "(and is read right)")
+    H.expect(select(2, E.would(rec, st, who, yh)) == "nokit", "nothing to do it with: that is why")
+    C.put(rec, rag())
+    rec.pe.kindness = 20
+    H.expect(select(2, E.would(rec, st, who, yh)) == "dontknow", "an unkind stranger: no")
+    rec.pe.kindness = 75
+    H.expect(E.would(rec, st, who, yh) == true, "a kind one: yes")
+    rec.tr = { ["base:hemophobic"] = true }
+    local hemo = HN.Traits.has(rec, "base:hemophobic")
+    H.expect(not hemo or select(2, E.would(rec, st, who, yh)) == "blood", "not one who can't stand blood")
+    if not hemo then
+        local realHas = HN.Traits.has
+        HN.Traits.has = function(r, t) return t == "base:hemophobic" or realHas(r, t) end
+        H.expect(select(2, E.would(rec, st, who, yh)) == "blood", "(not one who can't stand blood)")
+        HN.Traits.has = realHas
+    end
+    rec.tr = {}
+    -- and do it
+    s.x, s.y = 27601.5, 27600.5
+    local told = nil
+    E.doneHook = function(id, n, w) told = { id, n, w } end
+    local now = HN.now()
+    H.expect(E.begin(body, rec, st, { player = you }, now) and st.tend.kind == "bandage" and st.meal ~= nil and HN.Goals.busy(st), "they set to: with the game's move for it")
+    E.step(body, rec, st, now + st.tend.ms - 10)
+    H.expect(parts[3].ba == nil, "(it takes its time: " .. HN.round(st.tend.ms) .. " ms)")
+    E.step(body, rec, st, now + st.tend.ms + 1)
+    H.expect(parts[3].ba ~= nil and parts[3].bat == "Base.Bandage" and C.count(rec, "Base.Bandage") == 0, "your arm is bandaged, with their bandage")
+    H.expect(st.tend == nil and st.meal == nil and told ~= nil and told[2] == 1 and told[3] == nil, "nothing more to do: they are done, and say so")
+    clean(); parts[3].cu = 12; C.put(rec, rag())
+    E.begin(body, rec, st, { player = you }, now)
+    px = 27610.5
+    E.step(body, rec, st, now + 100)
+    H.expect(st.tend == nil and told[3] == "they walked off" and parts[3].ba == nil and C.count(rec, "Base.Bandage") == 1, "you walk off: not done, and nothing used up")
+    px = 27600.5
+    -- each treatment, as the game's own ends
+    clean()
+    local Hs = { doc = 4, has = function() return true end, drop = function() return true end, useOne = function() end, touch = function() end, put = function() end, sick = function() end, gain = function() end, best = function() end }
+    parts[3].dw, parts[3].bl = 12, 3
+    E.ON_YOU.stitch(you, partObjs[3], Hs, { e = { t = "x" } })
+    H.expect(parts[3].st == true and parts[3].ap == 6 and math.abs(parts[3].stt - 2.5 * 3.5) < 0.01, "stitched")
+    parts[4].bt = 1
+    E.ON_YOU.bullet(you, partObjs[4], Hs, { tool = {} })
+    H.expect(parts[4].bt == nil and parts[4].ap == 76, "a bullet out: and it hurts")
+    parts[5].gl = 1
+    E.ON_YOU.glass(you, partObjs[5], Hs, {})
+    H.expect(parts[5].gl == nil and parts[5].ap == 56, "glass, by hand")
+    parts[6].fr = 40
+    E.ON_YOU.splint(you, partObjs[6], Hs, { e = { t = "Base.Splint" } })
+    H.expect(parts[6].sp == 2.5 and parts[6].spt == "Base.Splint", "a splint")
+    parts[7].cu = 5
+    E.ON_YOU.disinfect(you, partObjs[7], Hs, { e = { t = "x", ma = 4 } })
+    H.expect(parts[7].al == 4 and parts[7].ap == 50, "disinfected")
+    parts[7].ba, parts[7].bat = 0, "Base.Bandage"
+    E.ON_YOU.unbandage(you, partObjs[7], Hs, {})
+    H.expect(parts[7].ba == nil, "a bandage off")
+
+    -- one another
+    clean()
+    local rec2, body2, st2, s2 = person(27606, 27600, MID())
+    local function pair()
+        clean(); clean(rec2)
+        s.x, s.y, s2.x, s2.y = 27602.5, 27600.5, 27604.0, 27600.5
+        s.path, s2.path = nil, nil
+        st.ppl = { [rec2.id] = { at = HN.now(), x = s2.x, y = s2.y, z = 0 } }
+        st2.ppl = { [rec.id] = { at = HN.now(), x = s.x, y = s.y, z = 0 } }
+    end
+    pair()
+    rec2.hp = { [3] = { cu = wound("cu"), bl = wound("bl", 3) } }
+    C.put(rec, rag()); C.put(rec, rag())
+    rec.pe.kindness = 80
+    local t0 = HN.now()
+    H.expect(E.look(body, rec, st, t0) == nil, "somebody hurt, just now: they see to it themselves, surely")
+    st.ppl[rec2.id].at = t0 + 5100
+    H.expect(E.look(body, rec, st, t0 + 5100) == rec2.id and st.help.kind == "tend" and HN.Goals.busy(st), "nothing done about it: they go over")
+    H.expect(E.look(body2, rec2, st2, t0 + 5100) == nil, "(the hurt one does not)")
+    E.step(body, rec, st, t0 + 5200)
+    H.expect(st2.tended ~= nil and HN.Goals.busy(st2) and st.tend ~= nil and string.find(said[1] or "", "holdstill", 1, true) ~= nil, "beside them: hold still, and they do")
+    E.step(body, rec, st, t0 + 5200 + st.tend.ms + 1)
+    H.expect(rec2.hp[3].ba ~= nil and C.count(rec, "Base.Bandage") == 1 and G.goodLevel(rec2, rec.id) > 5, "bandaged, and it is remembered who by")
+    E.step(body, rec, st, t0 + 9000)
+    H.expect(st.help == nil and st.ppl[rec2.id].noHelp ~= nil, "and that is that")
+    E.step(body2, rec2, st2, t0 + 12000)
+    H.expect(st2.tended == nil, "the held one is let go by itself")
+    -- who does not go
+    pair(); rec2.hp = { [3] = { cu = wound("cu"), bl = wound("bl", 3) } }; C.put(rec, rag()); rec.pe.kindness = 5
+    st.ppl[rec2.id].hurtAt = HN.now() - 9000
+    H.expect(E.look(body, rec, st, HN.now()) == nil, "an unkind one leaves a stranger be")
+    rec.pe.kindness = 80; st2.treat = {}
+    st.ppl[rec2.id].hurtAt = HN.now() - 9000
+    H.expect(E.look(body, rec, st, HN.now()) == nil, "nor when they are bandaging themselves")
+    st2.treat = nil; st.ppl[rec2.id].hurtAt = HN.now() - 9000; st.fleeing = true
+    H.expect(E.look(body, rec, st, HN.now()) == nil, "nor when running from something")
+    st.fleeing = nil; rec2.pe.trust = 0; rec2.hp = { [3] = { sc = wound("sc") } }; st.ppl[rec2.id].hurtAt = HN.now() - 9000
+    rec.pe.trust, rec.pe.kindness = 100, 100
+    H.expect(E.look(body, rec, st, HN.now()) == nil and st.ppl[rec2.id].noHelp ~= nil, "one who would not have it is not asked again straight away")
+    -- food
+    pair()
+    N.set(rec2, "hunger", 0.5)
+    for _ = 1, 9 do C.put(rec, bread()) end
+    H.expect(E.look(body, rec, st, HN.now()) == nil, "hungry: a stranger is not told")
+    st2.stance = { [rec.id] = { k = "ease" } }
+    rec.pe.kindness = 70
+    H.expect(E.look(body, rec, st, HN.now()) == rec2.id and st.help.kind == "give", "somebody at ease with them is, and goes to share")
+    t0 = HN.now()
+    E.step(body, rec, st, t0); E.step(body, rec, st, t0 + 500)
+    H.expect(C.count(rec2, "Base.Bread") == 0 and st.meal ~= nil, "(handing it over)")
+    E.step(body, rec, st, t0 + 1100)
+    H.expect(C.count(rec2, "Base.Bread") == 1 and C.count(rec, "Base.Bread") == 8 and G.goodLevel(rec2, rec.id) > 3 and st.help == nil and st.meal == nil, "one loaf: theirs now, and it counts")
+    -- a fence
+    pair(); rec2.hp = { [3] = { cu = wound("cu"), bl = wound("bl", 3) } }; C.put(rec, rag())
+    st.help = { id = rec2.id, kind = "tend", at = HN.now() }; touches = false
+    E.step(body, rec, st, HN.now())
+    H.expect(st.tend == nil and st.help ~= nil, "beside them, but the fence between: not from there")
+    touches = true
+    E.step(body, rec, st, HN.now() + 1100)
+    H.expect(st.tend ~= nil, "round it: now")
+    touches = false; E.step(body, rec, st, HN.now() + 1200)
+    H.expect(st.tend == nil, "a door shut between them: they leave off")
+    touches = true
+    -- on the way
+    pair(); s2.x = 27610.5
+    st.help = { id = rec2.id, kind = "give", e = bread(), at = HN.now() }
+    E.step(body, rec, st, HN.now())
+    H.expect(rec.goalX ~= nil and st2.tended == nil, "further off: they walk there, and nobody is called to yet")
+    E.step(body, rec, st, HN.now() + E.GO_MS + 1)
+    H.expect(st.help == nil, "no way there: given up")
+    st.help = { id = rec2.id, kind = "tend", at = HN.now() }; st.tended = { till = 0 }
+    HN.Goals.leaveBody(rec, st, true)
+    H.expect(st.help == nil and st.tended == nil, "their body goes: so does all of it")
+
+    -- in a talk
+    clean(); X.ON = false
+    s.x, s.y = 27601.5, 27600.5
+    Talk.panelHook = function(id, what) told = what end
+    parts[3].cu, parts[3].bl = 12, 3
+    C.put(rec, rag()); rec.pe.kindness = 80
+    HN.Defend.isHostile = function() return false end
+    H.expect(Talk.begin(rec.id, you) == nil, "(a talk)")
+    H.expect(string.find(Talk.view(rec.id).line, "help_youbleed", 1, true) ~= nil and #Talk.view(rec.id).picks == 2, "bleeding in front of somebody kind with a bandage: they bring it up (" .. tostring(Talk.view(rec.id).line) .. ")")
+    Talk.choose(rec.id, 1)
+    H.expect(st.tend ~= nil and string.find(Talk.view(rec.id).line, "help_sitstill", 1, true) ~= nil and Talk.breaks(body, rec, st, HN.now()) == nil, "please: they set to, and the talk goes on")
+    local offered = false
+    for _, q in ipairs(HN.Thread.gather(HN.Thread.context(rec.id, rec, st, body, you), {})) do if q.thread == "help.tendme" then offered = true end end
+    H.expect(not offered, "and you are not offered to ask for it meanwhile")
+    E.stop(body, rec, st)
+    Talk.finish(rec.id, "closed")
+    rec.hp = { [3] = { sc = wound("sc") } }; rec.pe.kindness = 50; parts[3].cu, parts[3].bl = nil, nil
+    Talk.begin(rec.id, you)
+    H.expect(Talk.bring(rec.id, "help.tend") and string.find(Talk.view(rec.id).line, "help_noletyou", 1, true) ~= nil and told ~= "medical", "the Medical button on a stranger with a scratch: no, and why")
+    touches = false
+    Talk.bring(rec.id, "help.tend")
+    H.expect(string.find(Talk.view(rec.id).line, "help_comeround", 1, true) ~= nil and told ~= "medical", "through a fence: come round")
+    touches = true
+    rec.hp = nil
+    Talk.bring(rec.id, "help.tend")
+    H.expect(string.find(Talk.view(rec.id).line, "help_unhurt", 1, true) ~= nil and told ~= "medical", "on somebody unhurt: nothing to see to")
+    rec.hp = { [3] = { cu = wound("cu"), bl = wound("bl", 3) } }
+    G.deed(rec, who, "saved"); G.deed(rec, who, "saved")
+    Talk.bring(rec.id, "help.tend")
+    H.expect(told == "medical" and string.find(Talk.view(rec.id).line, "help_letyou", 1, true) ~= nil, "on a friend: yes, and the panel")
+    Talk.bring(rec.id, "help.give")
+    H.expect(told == "give", "something for them: the other panel")
+    moods.HUNGRY = 1
+    local sees = false
+    for _, p in ipairs(HN.Thread.gather(HN.Thread.context(rec.id, rec, st, body, you), {})) do if p.thread == "help.askfood" then sees = true end end
+    H.expect(sees, "hungry: you can ask for food")
+    Talk.bring(rec.id, "help.askfood")
+    H.expect(string.find(Talk.view(rec.id).line, "help_nofood", 1, true) ~= nil, "they have none")
+    Talk.tell(rec.id, "gift")
+    H.expect(string.find(Talk.view(rec.id).line, "gift", 1, true) ~= nil and #Talk.view(rec.id).picks > 1, "thanks, and the talk goes on")
+    Talk.finish(rec.id, "closed")
+    said = {}
+    Talk.tell(rec.id, "tended")
+    H.expect(#said == 1, "with the window gone: over their head")
+
+    local wrong = nil
+    for k in pairs(HN.disabled) do if string.find(k, "^tend") or string.find(k, "^give") or string.find(k, "^talk") or string.find(k, "^treat") then wrong = k end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    Perks, addXp, CharacterStat, CharacterTrait, ZombRand, T.roll = realPerks, realXp, realStat, realTrait, realRand, realRoll
+    MoodleType.HUNGRY, MoodleType.THIRST = oldHungry, oldThirst
+    E.doneHook, Talk.panelHook, instanceItem, getText, getClimateManager = nil, nil, realInst, realText, realClimate
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -31048,6 +31516,9 @@ H.expect(ok129, "section 129 ran to the end (" .. tostring(err129) .. ")")
 local ok130, err130 = pcall(section130)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok130, "section 130 ran to the end (" .. tostring(err130) .. ")")
+local ok131, err131 = pcall(section131)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok131, "section 131 ran to the end (" .. tostring(err131) .. ")")
 end)()
 
 H.done()

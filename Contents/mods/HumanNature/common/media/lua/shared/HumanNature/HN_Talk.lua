@@ -158,6 +158,7 @@ function Talk.can(body, rec, st, player, now)
     end
     if Talk.willingHook ~= nil and HN.tryOnce("talk.willing", Talk.willingHook, body, rec, st, player) == false then return "wont" end
     local g = st.goal
+    if st.help ~= nil or st.tend ~= nil or st.tended ~= nil then return "busy" end -- (v0.2.112: seeing to somebody, or being seen to)
     if st.fetch ~= nil or st.treat ~= nil or st.meal ~= nil or st.climbing ~= nil or st.smash ~= nil or st.gun ~= nil and st.gun.doing ~= nil
         or g ~= nil and (g.useAt ~= nil or g.lying ~= nil) or Goals.fixed(st) then return "busy" end
     return nil
@@ -322,7 +323,15 @@ function Talk.begin(id, player)
     local first = "open"
     local m = HN.Meet.met(rec, Grudge.key(player))
     if Talk.knowsName(rec, player) or m ~= nil and (m.n or 1) > 1 then first = "again" end
-    show(Thread.context(id, rec, st, body, player), Talk.wording(first, t.manner), nil, nil)
+    local c = Thread.context(id, rec, st, body, player)
+    local raised = Thread.raise(c) -- (v0.2.112: something of theirs comes before "yeah?")
+    local key, args, picks = nil, nil, nil
+    if raised ~= nil then
+        t.said[raised] = true
+        key, args, picks = Thread.enter(c, raised, nil, t.manner)
+    end
+    if key == nil then key, args, picks = Talk.wording(first, t.manner), nil, nil end
+    show(c, key, args, picks)
     HN.log(Store.fullName(rec) .. " stops to talk to you (" .. t.manner .. (t.back ~= nil and "; was on the way somewhere" or "") .. ")")
     return nil
 end
@@ -381,6 +390,30 @@ function Talk.choose(id, i)
     show(c, key, args, picks)
     return true
 end
+
+-- (v0.2.112) Straight to this thread, as if you had said it (the Medical button).
+function Talk.bring(id, thread)
+    local body, rec, st = HN.RT.bodies[id], Store.get(id), HN.RT.walkState(id)
+    if body == nil or rec == nil or st.talk == nil then return false end
+    local t = st.talk
+    local c = Thread.context(id, rec, st, body, t.player)
+    t.said[thread], t.from = true, 0
+    local key, args, picks = Thread.enter(c, thread, nil, t.manner)
+    if key == nil then return false end
+    c.known = {}
+    show(c, key, args, picks)
+    return true
+end
+
+-- (v0.2.112) They say this now (a gift taken, a wound seen to). With no talk on: over their head.
+function Talk.tell(id, thought)
+    local body, rec, st = HN.RT.bodies[id], Store.get(id), HN.RT.walkState(id)
+    if body == nil or rec == nil then return end
+    local key = Talk.wording(thought, Talk.manner(rec, st))
+    if st.talk == nil then return Talk.say(id, body, key) end
+    show(Thread.context(id, rec, st, body, st.talk.player), key, nil, nil)
+end
+Talk.panelHook = nil -- fn(id, what): a panel opens beside the talk (HN_SidePanel)
 
 -- What they say over their head once the window is gone, by how it ended.
 Talk.LAST_WORD = { bye = "bye", danger = "danger", left = "left" }

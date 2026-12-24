@@ -439,7 +439,7 @@ function Stance.update(body, rec, st, now)
     end
     local player = getSpecificPlayer(0)
     if player == nil or player:isDead() then return end
-    if Goals.urgent(st) or st.asleep or st.swinging or st.treat ~= nil or st.meal ~= nil then
+    if Goals.urgent(st) or st.asleep or st.swinging or st.treat ~= nil or st.meal ~= nil or st.help ~= nil or st.tended ~= nil then
         -- (something that comes first has them)
         if st.wary ~= nil then Stance.release(body, rec, st, now) end
         if st.chal ~= nil then unchallenge(body, rec, st) end

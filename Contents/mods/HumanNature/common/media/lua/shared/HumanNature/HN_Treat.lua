@@ -48,7 +48,10 @@
 --  * They keep an eye out for one of each: something to stitch with, to disinfect with, and
 --    tweezers (Treat.wants).
 -- Not yet: burns (nothing burns them yet), poultices, painkillers and antibiotics (L7),
--- treating someone else, doing it far away (on paper).
+-- doing it far away (on paper).
+-- (v0.2.112) On somebody else: HN_Tend. Whoever does the treating is a pair of "hands"
+-- (Treat.hands): what they carry, their First Aid, what blood does to them. A survivor's own
+-- are made here, yours in HN_Tend; every rule below asks the hands, not the wounded one.
 -- (v0.2.10) A clean bandage they see lying about is picked up, until they carry two
 -- (Treat.wants, through HN_Carry's looking for things).
 --
@@ -107,7 +110,7 @@ local function isDirty(e) return string.find(e.t, "Dirty", 1, true) ~= nil end
 -- kind (v0.2.101): a key of Treat.TIMES; nil = a bandage.
 function Treat.time(rec, kind)
     local t = Treat.TIMES[kind or "bandage"]
-    local ticks = t[1] - t[2] * (Skills.level(rec, Treat.SKILL) or 0)
+    local ticks = t[1] - t[2] * (rec.doc or Skills.level(rec, Treat.SKILL) or 0)
     if ticks < 1 then ticks = 1 end
     return ticks / Treat.TICKS_PER_S * 1000
 end
@@ -115,15 +118,36 @@ end
 -- The life of a new bandage (see the header).
 function Treat.life(rec, e, r)
     if isDirty(e) then return 0 end
-    local doc = (Skills.level(rec, Treat.SKILL) or 0) + 1
+    local doc = (rec.doc or Skills.level(rec, Treat.SKILL) or 0) + 1
     return doc * 0.5 + doc * 0.5 * (r or Treat.roll)() + (e.bp or 0)
 end
+
+-- (v0.2.112) A survivor's hands: what the rules below ask of whoever does the treating.
+--   doc: First Aid.  best(score): the best of what they carry (Carry.best).  has(e), drop(e),
+--   put(e), touch(): their things.  useOne(e): one use of a thing.  sick(): blood, for somebody
+--   Hemophobic.  gain(xp, why): First Aid learned.
+function Treat.hands(rec, st)
+    return {
+        doc = Skills.level(rec, Treat.SKILL) or 0,
+        best = function(score) return Carry.best(rec, score) end,
+        has = function(e) return Treat.has(rec, e) end,
+        drop = function(e) return Carry.drop(rec, e) end,
+        put = function(e) return Carry.put(rec, e) end,
+        touch = function() Carry.touch(rec) end,
+        useOne = function(e) return Treat.useOne(rec, e) end,
+        sick = function()
+            if st ~= nil and Traits.has(rec, "base:hemophobic") then Panic.set(rec, st, math.min(100, (st.panic or 0) + Treat.BLOOD_PANIC)) end
+        end,
+        gain = function(xp, why) Skills.gain(rec, Treat.SKILL, xp, why) end,
+    }
+end
+local function handsOf(x) return x.best ~= nil and x or Treat.hands(x) end
 
 -- The thing they would bandage with: the most power, a clean one first. bleeding =
 -- the wound bleeds (only then is a dirty one better than nothing). Returns the entry.
 -- The hook for traits.
 function Treat.pick(rec, bleeding)
-    return Carry.best(rec, function(e)
+    return handsOf(rec).best(function(e)
         if e.bp == nil then return nil end
         if isDirty(e) then
             if not bleeding then return nil end
@@ -169,7 +193,7 @@ local function enough(e) return e.ma ~= nil and (e.fl == nil or e.fl > Treat.SPI
 -- Everything of use on them, one pass.
 function Treat.kit(rec)
     local k = {}
-    Carry.best(rec, function(x)
+    handsOf(rec).best(function(x)
         if x.ms then k.suture = x end
         if x.mn then k.needle = x end
         if x.mt then k.thread = x end
@@ -185,14 +209,15 @@ function Treat.kit(rec)
 end
 
 -- What part i needs now that they can do: { kind, e = what it uses up, tool }, or nil and
--- what is missing. weak: they are losing blood fast.
-function Treat.forPart(rec, i, k, weak)
+-- what is missing. weak: they are losing blood fast. by: whose hands (nil: their own).
+function Treat.forPart(rec, i, k, weak, by)
+    by = by or rec
     local p = rec.hp[i]
     local bare = p.ba == nil
     local open = Health.open(p)
     local function bandage()
         if open == nil or not (bare or p.ba.l <= 0) then return nil end
-        local e = Treat.pick(rec, p.bl ~= nil)
+        local e = Treat.pick(by, p.bl ~= nil)
         -- a dirty bandage is changed only for a clean one
         if e ~= nil and not bare and isDirty(e) then e = nil end
         if e == nil then return nil, "they have nothing to bandage with" end
@@ -215,7 +240,7 @@ function Treat.forPart(rec, i, k, weak)
     elseif p.st ~= nil and p.st.t >= Health.STITCH_DONE then a = { kind = "unstitch" } end
     if a ~= nil and not bare then
         -- the bandage comes off for it, if there will be one to put on again
-        if p.ba.l <= 0 and open ~= nil and Treat.pick(rec, false) == nil then a = nil else a = { kind = "unbandage", why = a.kind } end
+        if p.ba.l <= 0 and open ~= nil and Treat.pick(by, false) == nil then a = nil else a = { kind = "unbandage", why = a.kind } end
     end
     if a ~= nil then return a end
     return bandage()
@@ -223,16 +248,17 @@ end
 
 -- The next thing to do about their wounds: as Treat.forPart, with the part (i); or nil and why.
 -- The worst wound first; a bare one before those that are bound.
-function Treat.choose(rec)
+function Treat.choose(rec, by)
     local hp = rec.hp
     if hp == nil then return nil end
+    by = handsOf(by or rec)
     local k, best, bestRank, why = nil, nil, nil, nil
     local weak = Health.overall(rec) < Treat.FAINT
     for i = 1, Health.N do
         local p = hp[i]
         if p ~= nil then
-            k = k or Treat.kit(rec)
-            local a, w = Treat.forPart(rec, i, k, weak)
+            k = k or Treat.kit(by)
+            local a, w = Treat.forPart(rec, i, k, weak, by)
             if a ~= nil then
                 local _, n = Health.open(p)
                 local rank = (n or 20) * 10 - Health.PARTS[i].bleed + (p.ba ~= nil and 300 or 0)
@@ -290,79 +316,75 @@ function Treat.start(body, rec, st, i, a, now)
     return true
 end
 
-local function doctor(rec) return Skills.level(rec, Treat.SKILL) or 0 end
-local function sick(rec, st)
-    if Traits.has(rec, "base:hemophobic") then Panic.set(rec, st, math.min(100, (st.panic or 0) + Treat.BLOOD_PANIC)) end
-end
-
--- What each does when its time is up: DO[kind](rec, st, t, p) -> the console line, or nil
--- and why it could not be.
+-- What each does when its time is up: DO[kind](rec, st, t, p, H) -> the console line (%s: whose
+-- part it is), or nil and why it could not be. rec: the wounded one. H: the hands.
 local DO = {}
-function DO.bandage(rec, st, t, p)
+function DO.bandage(rec, st, t, p, H)
     if Health.open(p) == nil then return nil, "the wound closed first" end
-    if not Carry.drop(rec, t.e) then return nil, "the bandage is gone" end
-    if p.bl ~= nil then sick(rec, st) end
-    local life = Treat.life(rec, t.e)
+    if not H.drop(t.e) then return nil, "the bandage is gone" end
+    if p.bl ~= nil then H.sick() end
+    local life = Treat.life(H, t.e)
     t.life = life
     local old = Health.bandage(rec, t.i, life, t.e)
-    if life > 0 then Skills.gain(rec, Treat.SKILL, Treat.XP, "bandaging") end
-    HN.news(rec, st, "bandaged") -- (v0.2.14: pressure)
-    return "bandages their %s with " .. tostring(t.e.d) .. (old ~= nil and " (the dirty one comes off)" or "")
+    if life > 0 then H.gain(Treat.XP, "bandaging") end
+    if st ~= nil then HN.news(rec, st, "bandaged") end -- (v0.2.14: pressure)
+    return "bandages %s with " .. tostring(t.e.d) .. (old ~= nil and " (the dirty one comes off)" or "")
 end
-function DO.unbandage(rec, st, t, p)
+function DO.unbandage(rec, st, t, p, H)
     local ba = Health.unbandage(rec, t.i)
     if ba == nil then return nil, "it had come off" end
-    Health.onBandageOff(rec, t.i, ba)
-    return "takes the bandage off their %s"
+    if ba.l > 0 and ba.t ~= nil then H.put({ t = ba.t, d = ba.d, w = ba.w, bp = ba.bp, al = ba.al }) end
+    return "takes the bandage off %s"
 end
-function DO.disinfect(rec, st, t, p)
+function DO.disinfect(rec, st, t, p, H)
     local e = t.e
-    if not Treat.has(rec, e) or not enough(e) then return nil, "there is none left" end
+    if not H.has(e) or not enough(e) then return nil, "there is none left" end
     if e.fl ~= nil then
         e.fl = e.fl - Treat.SPIRITS
-        Carry.touch(rec)
+        H.touch(e)
     else
-        Treat.useOne(rec, e)
+        H.useOne(e)
     end
-    Health.disinfect(rec, t.i, e.ma, math.max(0, e.ma * 13 - doctor(rec) / 2))
-    return "disinfects their %s with " .. tostring(e.d)
+    Health.disinfect(rec, t.i, e.ma, math.max(0, e.ma * 13 - H.doc / 2))
+    return "disinfects %s with " .. tostring(e.d)
 end
-function DO.stitch(rec, st, t, p)
+function DO.stitch(rec, st, t, p, H)
     if p.dw == nil then return nil, "the wound closed first" end
-    if not Treat.has(rec, t.e) or (t.tool ~= nil and not Treat.has(rec, t.tool)) then return nil, "the needle is gone" end
-    local d = doctor(rec)
-    Treat.useOne(rec, t.e)
-    sick(rec, st)
+    if not H.has(t.e) or (t.tool ~= nil and not H.has(t.tool)) then return nil, "the needle is gone" end
+    local d = H.doc
+    H.useOne(t.e)
+    H.sick()
     local time = (1 + d) / 2 * (2 + 3 * Treat.roll())
     Health.stitch(rec, t.i, time, Treat.roll() * math.floor(5 + d * 2.5) < 1, math.max(0, (t.tool == nil and 10 or 20) - d))
-    return "stitches their %s with " .. tostring(t.e.d)
+    return "stitches %s with " .. tostring(t.e.d)
 end
-function DO.unstitch(rec, st, t, p)
+function DO.unstitch(rec, st, t, p, H)
     if p.st == nil then return nil, "there are none" end
-    sick(rec, st)
-    Health.unstitch(rec, t.i, math.max(0, 5 - doctor(rec)))
-    return "takes the stitches out of their %s: it has healed"
+    H.sick()
+    local early = p.st.t < Health.STITCH_DONE
+    Health.unstitch(rec, t.i, math.max(0, 5 - H.doc))
+    return "takes the stitches out of %s: it has " .. (early and "opened again" or "healed")
 end
-function DO.bullet(rec, st, t, p)
+function DO.bullet(rec, st, t, p, H)
     if p.bt == nil then return nil, "there is none" end
-    if not Treat.has(rec, t.tool) then return nil, "the " .. tostring(t.tool.d) .. " are gone" end
-    sick(rec, st)
-    Health.takeBullet(rec, t.i, doctor(rec), 80 - doctor(rec))
-    return "gets the bullet out of their %s with " .. tostring(t.tool.d)
+    if not H.has(t.tool) then return nil, "the " .. tostring(t.tool.d) .. " are gone" end
+    H.sick()
+    Health.takeBullet(rec, t.i, H.doc, 80 - H.doc)
+    return "gets the bullet out of %s with " .. tostring(t.tool.d)
 end
-function DO.glass(rec, st, t, p)
+function DO.glass(rec, st, t, p, H)
     if p.gl == nil then return nil, "there is none" end
-    sick(rec, st)
-    Health.takeGlass(rec, t.i, 30 - doctor(rec) + (t.tool == nil and 30 or 0))
-    return "gets the glass out of their %s" .. (t.tool ~= nil and " with " .. tostring(t.tool.d) or " with their fingers")
+    H.sick()
+    Health.takeGlass(rec, t.i, 30 - H.doc + (t.tool == nil and 30 or 0))
+    return "gets the glass out of %s" .. (t.tool ~= nil and " with " .. tostring(t.tool.d) or " with their fingers")
 end
-function DO.splint(rec, st, t, p)
+function DO.splint(rec, st, t, p, H)
     if p.fr == nil then return nil, "it has healed" end
-    if not Treat.has(rec, t.e) or (t.e2 ~= nil and not Treat.has(rec, t.e2)) then return nil, "the splint is gone" end
-    Carry.drop(rec, t.e)
-    if t.e2 ~= nil then Carry.drop(rec, t.e2) end
-    Health.splint(rec, t.i, (doctor(rec) + 1) / 2, t.e)
-    return "splints their %s with " .. tostring(t.e.d)
+    if not H.has(t.e) or (t.e2 ~= nil and not H.has(t.e2)) then return nil, "the splint is gone" end
+    H.drop(t.e)
+    if t.e2 ~= nil then H.drop(t.e2) end
+    Health.splint(rec, t.i, (H.doc + 1) / 2, t.e)
+    return "splints %s with " .. tostring(t.e.d)
 end
 Treat.DO = DO
 
@@ -377,16 +399,25 @@ function Treat.useOne(rec, e)
     Carry.drop(rec, e)
 end
 
+-- (v0.2.112) One treatment on rec's part t.i with these hands: what it does, the First Aid it
+-- teaches, and the console line. Returns that, or nil and why it could not be.
+function Treat.apply(rec, st, t, H, doctor, whose)
+    local p = rec.hp and rec.hp[t.i]
+    if p == nil then return nil, "the wound closed first" end
+    local text, why = DO[t.kind](rec, st, t, p, H)
+    if text == nil then return nil, why end
+    local xp = Treat.GAIN[t.kind]
+    if xp ~= nil then H.gain(xp, "treating a wound") end
+    text = doctor .. " " .. string.gsub(text, "%%s", function() return whose .. " " .. Health.PARTS[t.i].name end, 1)
+    HN.log(text)
+    return text
+end
+
 -- The time is up: it is done.
 local function finish(body, rec, st, now)
     local t = st.treat
-    local p = rec.hp and rec.hp[t.i]
-    if p == nil then return stop(body, st, false, "the wound closed first") end
-    local text, why = DO[t.kind](rec, st, t, p)
+    local text, why = Treat.apply(rec, st, t, Treat.hands(rec, st), Store.fullName(rec), "their")
     if text == nil then return stop(body, st, false, why) end
-    local xp = Treat.GAIN[t.kind]
-    if xp ~= nil then Skills.gain(rec, Treat.SKILL, xp, "treating a wound") end
-    HN.log(Store.fullName(rec) .. " " .. string.gsub(text, "%%s", Health.PARTS[t.i].name, 1))
     stop(body, st, true, nil)
     st.treatAt = nil -- (what comes next, if anything, at the next look)
 end
