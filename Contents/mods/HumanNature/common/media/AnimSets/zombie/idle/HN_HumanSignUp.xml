@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.111, HN_Signs.lua): a sign, the player's own clip (Bob_EmoteThumbsUp).
+     Plays while the body has HumanNature set and HNSign is "up"; HN_Signs ends it after one go.
+     Priority 28: over a held stance, under a swing or a bandage. A quarter of the way through it
+     sets HNSignPlayed, which tells a test that it played. -->
+<animNode>
+	<m_Name>HN_HumanSignUp</m_Name>
+	<m_AnimName>Bob_EmoteThumbsUp</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.30</m_BlendTime>
+	<m_ConditionPriority>28</m_ConditionPriority>
+	<m_Conditions x_name="ac2cfd82-c981-5533-a368-546c99942a2b">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="d2fd3606-aceb-50cb-8157-d4d4fa8fc52b">
+		<m_Name>HNSign</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>up</m_Value>
+	</m_Conditions>
+	<m_Events x_name="78611e92-cf63-5d62-a0b5-2b8b6a473ebf">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNSignPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

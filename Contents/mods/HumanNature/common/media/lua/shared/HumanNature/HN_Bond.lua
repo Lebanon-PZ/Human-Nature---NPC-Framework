@@ -191,6 +191,7 @@ function Bond.deed(rec, who, kind, whom, body, st, more)
         if body ~= nil and st ~= nil and not st.fleeing and st.down == nil and (st.thankedAt == nil or now - st.thankedAt >= Bond.THANKS_MS) then
             st.thankedAt = now
             Talk.say(rec.id, body, Talk.wording("thanks", Talk.manner(rec, st)))
+            if HN.Signs ~= nil then HN.Signs.show(body, rec, st, "thanks") end -- (v0.2.111)
         end
     end
     return got, off

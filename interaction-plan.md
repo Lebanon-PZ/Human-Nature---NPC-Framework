@@ -240,6 +240,8 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 
 ### P4. Signs, and the door to talk
 
+**Built, v0.2.111 (2026-12-24), `HN_Signs.lua` and `HN_SignWheel.lua` (which listens to the game's wheel).** The door to talk was already there (U1, D2). Every number is at the top of the file, all Joe's to change. A sign to somebody is for those you face; hands up and cease fire for all who see. "Follow me" is read as "come here" until P7. A shout brings a friend who has no zombie near and is not busy. Left for later: signing while walking (needs upper-body copies of the clips), a survivor putting their own hands up (P8, with hold-ups), survivors beckoning each other (P7), and yes, no, shrug and the squad signs, which say nothing to them yet.
+
 - **The game's rule:** players already have a wheel of 23 signs (hold Q) and a shout (tap Q). So you need nothing new to sign to a survivor.
 - **Survivors sign.** Our rule files play the game's own sign clips on a body, as they already play its eating, drinking and reloading clips. Standing still at first; signing while walking needs upper-body copies of the clips, which the reload-at-a-walk tool can make.
 - **Survivors read.** A sign counts only if they saw it; a shout only if they heard it. What it does is weighed by their stance toward the signer, never obeyed like a switch:

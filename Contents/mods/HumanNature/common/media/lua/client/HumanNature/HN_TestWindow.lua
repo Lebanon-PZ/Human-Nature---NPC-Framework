@@ -160,6 +160,7 @@ Win.ROWS = {
     { "Name test: \"Stranger\", and their name once they have told you", "name", sp = true },
     { "Trust test: good deeds, blows, fear and need: does each count? (put back after)", "trust", sp = true },
     { "Thread test: do they talk about what is true?", "thread", sp = true },
+    { "Sign test: a wave, stop, come here, hands up: do they read them? (Invisible off)", "sign", sp = true },
     { tab = "Guns", head = "Guns" },
     { "Gun test: a pistol, rounds and a magazine in their pockets", "gun", sp = true },
     { "Swap test: bat away, gun out, and back: is each shown?", "swap", sp = true },
@@ -289,6 +290,7 @@ Win.ACTIONS = {
     lookSleek = function() HN.Options.list.look:setValue(1) end,
     lookVanilla = function() HN.Options.list.look:setValue(2) end,
     lookClean = function() HN.Options.list.look:setValue(3) end,
+    sign = function(win, p) HN.PeopleTest.sign(p) return "Sign test: the answer shows over your head in under half a minute" end, -- (v0.2.111)
     thread = function(win, p) HN.PeopleTest.thread(p) return "Thread test: the answer shows over your head in about 10 seconds" end, -- (v0.2.110)
     trust = function(win, p) HN.PeopleTest.trust(p) return "Trust test: the answer shows over your head in a few seconds" end, -- (v0.2.109)
     name = function(win, p) HN.PeopleTest.name(p) return "Name test: the answer shows over your head in about 10 seconds" end, -- (v0.2.108)

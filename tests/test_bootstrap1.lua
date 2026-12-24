@@ -1106,6 +1106,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Thread"] = nil -- (v0.2.110: the talk engine)
     package.loaded["HumanNature/HN_TalkData"] = nil
     package.loaded["HumanNature/HN_Bond"] = nil -- (v0.2.109: what they hold for you)
+    package.loaded["HumanNature/HN_Signs"] = nil -- (v0.2.111: signs)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
@@ -1138,6 +1139,7 @@ local function startSession()
     -- (v0.2.23) they turn only to what is near. The rules before that were checked by
     -- watching them turn, at all distances: those checks keep the old reach. Section 78
     -- has the real one (H.turns).
+    if HumanNature.Signs ~= nil then HumanNature.Signs.ON = false end -- (v0.2.111: the same)
     if HumanNature.Stance ~= nil then HumanNature.Stance.ON = false end -- (v0.2.107: its own section switches it on: the older ones put you beside people for other reasons)
     H.turns = { HumanNature.Sense.TURN_R, HumanNature.Sound.TURN_R }
     HumanNature.Sense.TURN_R, HumanNature.Sound.TURN_R = 1000, 1000
@@ -30669,6 +30671,288 @@ local function section129()
     HN.Defend.testHostile = nil
 end
 
+-- 130. Signs without words (v0.2.111, HN_Signs, HN_SignWheel; interaction-plan.md P4).
+local function section130()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, nil
+    placePlayer(26600.5, 26600.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, Sg, X, S, G, B, D = HN.RT, HN.Signs, HN.Stance, HN.Store, HN.Grudge, HN.Bond, HN.Defend
+    HN.Stock.ON, HN.Home.ON, X.ON, Sg.ON = false, false, true, true
+    HN.Sense.day = 1
+    HN.Sense.update = function() end
+    D.testHostile = false
+    X.testYou = {}
+    local realRand, realAfter = ZombRand, RT.after
+    ZombRand = function(n) return math.floor((n or 1) / 2) end -- (the middle: nought is a corner no free spot is looked for in)
+    local later = {}
+    RT.after = function(_, fn) later[#later + 1] = fn end
+    local function answers() local l = later later = {} for _, f in ipairs(l) do f() end end
+    HN.Talk.say = function() return true end
+
+    -- every sign of theirs has its rule file, and the length of its clip
+    local lost = nil
+    local n = 0
+    local AS2 = (os.getenv("HN_LUA") or "Contents/mods/HumanNature/common/media/lua") .. "/../AnimSets/zombie/idle/HN_HumanSign"
+    for _, f in ipairs({ { "wave", "Wave", "Bob_EmoteWaveHi" }, { "bye", "Bye", "Bob_EmoteWaveBye" }, { "stop", "Stop", "Bob_EmoteStop" }, { "stop2h", "Stop2H", "Bob_EmoteStop02_2H" }, { "thanks", "Thanks", "Bob_EmoteThankYou" },
+        { "up", "Up", "Bob_EmoteThumbsUp" }, { "insult", "Insult", "Bob_EmoteInsult" }, { "no", "No", "Bob_EmoteNo" }, { "yes", "Yes", "Bob_EmoteYes" }, { "shrug", "Shrug", "Bob_EmoteShrug" } }) do
+        local h = io.open(AS2 .. f[2] .. ".xml", "r")
+        local t = h and h:read("*a") or ""
+        if h then h:close() end
+        n = n + 1
+        if Sg.MS[f[1]] == nil or not (string.find(t, "<m_AnimName>" .. f[3] .. "</m_AnimName>", 1, true) and string.find(t, "<m_Value>" .. f[1] .. "</m_Value>", 1, true) and string.find(t, "<m_Name>HumanNature</m_Name>", 1, true)) then lost = f[1] end
+    end
+    for _ in pairs(Sg.MS) do n = n - 1 end
+    H.expect(lost == nil and n == 0, "each sign has its clip and its rule (" .. tostring(lost) .. ")")
+
+    local function person(x, y, pe)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = x, y, 0, 7, "none", {}
+        rec.pe = pe
+        S.add(rec)
+        local body = RT.buildBody(rec, true)
+        local st = RT.walkState(rec.id)
+        st.gThinkAt = HN.now() + 9e9
+        st.seesPlayer = true
+        return rec, body, st, rawget(body, "__state")
+    end
+    HN.Goals.think = function() end
+    local MID = function() return { trust = 50, kindness = 60, caution = 50, loner = 45, nerve = 45, temper = 45 } end
+    local rec, body, st, s = person(26606, 26600, MID())
+    local px, py, aim, vars = 26600.5, 26600.5, { 1, 0 }, {}
+    local you = H.java("IsoPlayer", { getX = function() return px end, getY = function() return py end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end,
+        getDotWithForwardDirection = function(_, x, y) local dx, dy = x - px, y - py return (dx * aim[1] + dy * aim[2]) / math.sqrt(dx * dx + dy * dy) end,
+        getVariableBoolean = function(_, k) return vars[k] == true end, getVariableString = function(_, k) return vars[k] or "" end })
+    local who = G.key(you)
+    local function clean(pe)
+        rec.pe = pe or MID()
+        rec.met, rec.gr, rec.home, rec.goalX, rec.hp = nil, nil, nil, nil, nil
+        st.stance, st.wary, st.chal, st.waryRest, st.away, st.goal, st.foe, st.warn, st.sign, st.zk = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+        s.x, s.y, s.path, s.tgt, s.fwd = 26606.5, 26600.5, nil, nil, { -1, 0 }
+        s.vars.HNSign = nil
+        aim, later, Sg.active, Sg.last = { 1, 0 }, {}, {}, nil
+    end
+    local function read(sign) Sg.last = nil Sg.fromPlayer(you, sign) return Sg.last ~= nil and Sg.last.did or nil end
+
+    -- who reads it
+    clean()
+    s.fwd = { 1, 0 }
+    H.expect(read("wavehi") == nil, "behind their back: nothing")
+    s.fwd = { -1, 0 }; aim = { -1, 0 }
+    H.expect(read("wavehi") == nil and read("insult") == nil and G.level(rec, who) == 0, "meant for somebody else: nothing")
+    H.expect(read("surrender") == "sees", "hands up is for everybody")
+    clean(); st.seesPlayer = false
+    H.expect(read("wavehi") == nil, "they do not see you: nothing")
+    st.seesPlayer = true; s.x = 26600.5 + Sg.READ_R + 1
+    H.expect(read("wavehi") == nil, "too far to make out: nothing")
+    clean(); st.asleep = true
+    H.expect(read("wavehi") == nil, "asleep: nothing")
+    st.asleep = nil
+    H.expect(read("moveout") == nil and read("yes") == nil, "the rest of the wheel says nothing yet")
+
+    -- a wave
+    clean()
+    local v0 = X.weigh(body, rec, st, who, {}, 6, false)
+    H.expect(read("wavehi") == "waves" and X.weigh(body, rec, st, who, {}, 6, false) == v0 - Sg.EASE, "a wave: a little easier, and one kind enough waves back")
+    H.expect(st.sign == nil, "(not at once)")
+    answers()
+    H.expect(st.sign ~= nil and s.vars.HNSign == "wave" and Sg.active[rec.id], "a moment later")
+    H.expect(read("wavehi") == "seen" and X.weigh(body, rec, st, who, {}, 6, false) == v0 - Sg.EASE, "again: no easier still")
+    Sg.step(HN.now() + 1000)
+    H.expect(st.sign ~= nil, "(still at it)")
+    Sg.step(HN.now() + 5000)
+    H.expect(st.sign == nil and s.vars.HNSign == "" and Sg.active[rec.id] == nil, "and done after one go")
+    HN.Meet.againHook(rec, who)
+    H.expect(X.weigh(body, rec, st, who, {}, 6, false) == v0, "another meeting: it counts again")
+    clean({ trust = 45, kindness = 40, caution = 50, loner = 65, nerve = 45, temper = 45 })
+    H.expect(read("wavehi") == "seen" and #later == 0, "a loner sees it and does not wave")
+    X.test = "shun"
+    H.expect(read("wavehi") == "ignores" and read("stop") == "ignores" and read("comehere") == "ignores", "one who wants nothing to do with you takes no notice")
+    X.test = nil
+
+    -- for you and against you
+    clean()
+    H.expect(read("thankyou") == "seen" and G.goodLevel(rec, who) > 0, "thank you: a kind word")
+    local g1 = G.goodLevel(rec, who)
+    read("thumbsup")
+    H.expect(G.goodLevel(rec, who) == g1, "straight after: no more")
+    clean()
+    H.expect(read("insult") == "minds" and G.level(rec, who) == Sg.INSULT, "an insult is held against you, a little")
+    read("insult")
+    H.expect(G.level(rec, who) == Sg.INSULT, "straight after: no more")
+    clean({ trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 50, temper = 80 })
+    H.expect(read("insult") == "returns", "a hot temper gives it back")
+    answers()
+    H.expect(s.vars.HNSign == "insult", "(the same sign)")
+
+    -- stop
+    clean()
+    HN.Walk.go(body, rec, st, 26620, 26600, 0)
+    H.expect(read("stop") == "halts" and rec.goalX == nil and st.wary ~= nil and st.wary.back.x == 26620, "stop: they stop, and what they were on waits")
+    X.test = "ease"
+    X.update(body, rec, st, HN.now() + 1000)
+    H.expect(st.wary ~= nil, "at ease with you they stay stopped all the same")
+    X.update(body, rec, st, HN.now() + Sg.HALT_MS + 100)
+    H.expect(st.wary == nil and rec.goalX == 26620, "then go on")
+    clean()
+    st.fleeing = true
+    H.expect(read("stop") == nil, "running for their life: not for a sign")
+    st.fleeing = nil
+
+    -- come here
+    clean()
+    H.expect(read("comehere") == "refuses" and rec.goalX == nil, "come here: not for somebody they hardly know")
+    answers()
+    H.expect(s.vars.HNSign == "shrug", "a shrug")
+    clean()
+    G.deed(rec, who, "saved")
+    H.expect(read("comehere") == "comes" and rec.goalX ~= nil and rec.goalX <= 26602 and rec.goalX >= 26600, "for somebody who saved them they come, and stop beside you (" .. tostring(rec.goalX) .. ")")
+    X.test = nil
+    clean()
+    G.deed(rec, who, "saved")
+    X.test = "wary"
+    H.expect(read("followme") == "refuses" and rec.goalX == nil, "uneasy just now (a gun out, say): not even for a friend")
+    X.test = nil
+    answers()
+    H.expect(s.vars.HNSign == "no", "a wary one shakes their head")
+
+    -- hands up
+    clean()
+    st.foe = { who = who, at = HN.now() }
+    H.expect(read("surrender") == "stops" and st.foe == nil, "somebody defending themselves stops when your hands go up")
+    H.expect(rec.met[who].calm ~= nil, "and remembers it")
+    local hot = { trust = 50, kindness = D.KIND_STOP - 5, caution = 50, loner = 50, nerve = 50, temper = 90 }
+    clean(hot)
+    st.foe = { who = who, at = HN.now(), hostile = true }
+    H.expect(read("surrender") == "ignores" and st.foe ~= nil, "one hostile by nature with no kindness in them does not")
+    clean()
+    st.foe = { who = who, at = HN.now(), hostile = true }
+    H.expect(read("surrender") == "stops" and rec.hosAt ~= nil, "one with some kindness does, and leaves you be a while")
+    clean()
+    st.warn = { who = who, at = HN.now(), threat = true }
+    H.expect(read("surrender") == "stops" and st.warn == nil, "a warning ends too")
+    clean(hot)
+    st.foe = { who = who, at = HN.now() }
+    H.expect(read("ceasefire") == "ignores" and st.foe ~= nil, "cease fire: not for a hot temper")
+    clean()
+    st.foe = { who = who, at = HN.now() }
+    H.expect(read("ceasefire") == "stops", "a cooler one stops")
+    clean()
+    st.foe = { who = who, at = HN.now(), hostile = true }
+    H.expect(read("ceasefire") == "ignores", "a hostile one never")
+    rec.hosAt = nil
+    -- how long they are up
+    clean()
+    local t0 = HN.now()
+    Sg.fromPlayer(you, "surrender")
+    H.expect(Sg.handsUp(you, t0 + 500), "just put up")
+    vars.EmotePlaying, vars.emote = true, "surrender"
+    H.expect(Sg.handsUp(you, t0 + 60000), "still up a minute on")
+    vars.emote = "clap"
+    H.expect(not Sg.handsUp(you, t0 + 61000), "something else: down")
+    vars.EmotePlaying, vars.emote = true, "surrender"
+    H.expect(not Sg.handsUp(you, t0 + 62000), "and not up again by themselves")
+    local up = X.weigh(body, rec, st, who, { hands = true }, 6, false)
+    local down = X.weigh(body, rec, st, who, {}, 6, false)
+    H.expect(up == down + X.HANDS, "hands up makes them easier")
+    -- a challenge answered with hands up
+    clean()
+    st.seesPlayer = true
+    local show = { weapon = "gun" }
+    X.testYou = show
+    placePlayer(26604.5, 26600.5); px = 26604.5
+    s.x = 26606.5
+    rec.pe.nerve = 100
+    st.chal = { who = who, at = HN.now(), weapon = true, r = 4 }
+    X.entry(st, who)
+    show.hands = true
+    X.update(body, rec, st, HN.now() + 1000)
+    H.expect(st.chal == nil and rec.met[who].calm ~= nil, "told to stop there, hands up is an answer")
+    placePlayer(26600.5, 26600.5); px = 26600.5
+    X.testYou = {}
+
+    -- "stop there" comes with a hand up; two-handed another clip
+    clean()
+    H.expect(Sg.show(body, rec, st, "stop") and s.vars.HNSign == "stop", "a hand up")
+    H.expect(not Sg.show(body, rec, st, "wave"), "one sign at a time")
+    clean()
+    local realArm = HN.Fight.weapon
+    HN.Fight.weapon = function() return { item = {}, two = true } end
+    Sg.show(body, rec, st, "stop")
+    H.expect(s.vars.HNSign == "stop2h", "both hands full: the clip for that")
+    HN.Fight.weapon = realArm
+    clean(); rec.goalX = 26630
+    H.expect(not Sg.show(body, rec, st, "wave"), "not while walking")
+    clean()
+    Sg.show(body, rec, st, "wave"); rec.goalX = 26630
+    Sg.step(HN.now())
+    H.expect(st.sign == nil and s.vars.HNSign == "", "they walk off: it is over at once")
+
+    -- to each other
+    clean()
+    local rec2, body2, st2, s2 = person(26612, 26600, MID())
+    s2.x, s2.y, s2.fwd = 26612.5, 26600.5, { -1, 0 }
+    s.fwd = { 1, 0 }
+    st2.ppl = { [rec.id] = { at = HN.now(), x = 26606.5, y = 26600.5, z = 0 } }
+    X.greet(body, rec, st, rec2.id)
+    H.expect(s.vars.HNSign == "wave" and X.entry(st2, rec.id).waved == true, "a greeting six tiles off is a wave, and the other reads it")
+    answers()
+    H.expect(s2.vars.HNSign == "wave" and #later == 0, "waves back, and there it ends")
+    clean(); st2.stance, st2.sign, s2.vars.HNSign = nil, nil, nil
+    s2.fwd = { 1, 0 }
+    X.greet(body, rec, st, rec2.id)
+    H.expect(st2.stance == nil or st2.stance[rec.id] == nil, "behind the other's back: not read")
+    clean(); s2.x = 26608.5
+    local said = 0
+    HN.Talk.say = function() said = said + 1 return true end
+    X.greet(body, rec, st, rec2.id)
+    H.expect(said == 1 and s.vars.HNSign == nil, "two tiles off: words")
+    HN.Goals.zombieNear, realArm = function() return true end, HN.Goals.zombieNear
+    X.greet(body, rec, st, rec2.id)
+    H.expect(said == 1 and s.vars.HNSign == "wave", "with zombies about: a wave, however near")
+    HN.Goals.zombieNear = realArm
+
+    -- a shout
+    clean()
+    H.expect(Sg.called(body, rec, st, HN.now(), 26600, 26600, 0, 9) == nil and rec.goalX == nil, "you shout: a stranger does not come")
+    G.deed(rec, who, "saved"); G.deed(rec, who, "saved")
+    H.expect(B.friend(rec, who) and Sg.called(body, rec, st, HN.now(), 26600, 26600, 0, 60) == nil, "a friend too far off: no")
+    H.expect(Sg.called(body, rec, st, HN.now(), 26600, 26600, 0, 9) ~= nil and rec.goalX ~= nil, "a friend does")
+    clean()
+    G.deed(rec, who, "saved"); G.deed(rec, who, "saved")
+    local how = HN.Sound.react(body, rec, st, HN.now(), HN.Sound.WHAT_PERSON, 9, 26600, 26600, 0, s.x, s.y, 0, HN.Sound.PLAYER, 1, false, 26600, 26600, 30)
+    H.expect(string.find(how, "comes to see", 1, true) ~= nil, "(as it is heard)")
+    clean()
+    G.deed(rec, who, "saved"); G.deed(rec, who, "saved")
+    how = HN.Sound.react(body, rec, st, HN.now(), HN.Sound.WHAT_PERSON, 90, 26600, 26600, 0, s.x, s.y, 0, HN.Sound.PLAYER, 1, false, 26600, 26600, 120)
+    H.expect(string.find(how, "comes to see", 1, true) == nil, "a shot is not a shout")
+
+    -- the wheel
+    local ran, told = 0, nil
+    ISEmoteRadialMenu = { emote = function() ran = ran + 1 end }
+    package.loaded["ISUI/ISEmoteRadialMenu"] = true
+    package.loaded["HumanNature/HN_SignWheel"] = nil
+    local realFrom = Sg.fromPlayer
+    Sg.fromPlayer = function(p, e) told = e end
+    dofile((os.getenv("HN_LUA") or "Contents/mods/HumanNature/common/media/lua") .. "/client/HumanNature/HN_SignWheel.lua")
+    ISEmoteRadialMenu.emote({ character = you }, "wavehi")
+    H.expect(ran == 1 and told == "wavehi", "the game's wheel plays its sign as ever, and we are told")
+    dofile((os.getenv("HN_LUA") or "Contents/mods/HumanNature/common/media/lua") .. "/client/HumanNature/HN_SignWheel.lua")
+    ISEmoteRadialMenu.emote({ character = you }, "stop")
+    H.expect(ran == 2, "listened to once, however often the file is loaded")
+    Sg.fromPlayer, ISEmoteRadialMenu = realFrom, nil
+
+    local wrong = nil
+    for k in pairs(HN.disabled) do if string.find(k, "^signs%.") or string.find(k, "^stance%.") or string.find(k, "^sound%.call") then wrong = k end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    RT.after, ZombRand = realAfter, realRand
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -30757,6 +31041,9 @@ H.expect(ok128, "section 128 ran to the end (" .. tostring(err128) .. ")")
 local ok129, err129 = pcall(section129)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok129, "section 129 ran to the end (" .. tostring(err129) .. ")")
+local ok130, err130 = pcall(section130)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok130, "section 130 ran to the end (" .. tostring(err130) .. ")")
 end)()
 
 H.done()

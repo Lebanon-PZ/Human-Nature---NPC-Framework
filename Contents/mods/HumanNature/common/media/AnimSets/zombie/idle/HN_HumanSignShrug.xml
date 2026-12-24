@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.111, HN_Signs.lua): a sign, the player's own clip (Bob_EmoteShrug).
+     Plays while the body has HumanNature set and HNSign is "shrug"; HN_Signs ends it after one go.
+     Priority 28: over a held stance, under a swing or a bandage. A quarter of the way through it
+     sets HNSignPlayed, which tells a test that it played. -->
+<animNode>
+	<m_Name>HN_HumanSignShrug</m_Name>
+	<m_AnimName>Bob_EmoteShrug</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.30</m_BlendTime>
+	<m_ConditionPriority>28</m_ConditionPriority>
+	<m_Conditions x_name="3d761815-5afa-5257-bcfe-064680da9be1">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="fa12e15e-af2c-5e7e-aff3-a8acde5091ce">
+		<m_Name>HNSign</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>shrug</m_Value>
+	</m_Conditions>
+	<m_Events x_name="f727fffe-c1f2-5862-8d86-cdaa0eb581e4">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNSignPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

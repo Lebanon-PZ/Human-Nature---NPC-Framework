@@ -773,6 +773,7 @@ end
 -- (v0.1.114) Sound.wakeHook (set by the goals, HN_Goals): asleep, a sound near enough
 -- wakes them, and they then react as anyone would; one further off they sleep through.
 Sound.wakeHook = nil
+Sound.callHook = nil -- (v0.2.111) fn(body, rec, st, now, x, y, z, felt) -> what they do about your shout, in words, or nil
 function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, wall, knows, sx, sy, loud)
     if st.asleep then
         local woke = Sound.wakeHook ~= nil and HN.tryOnce("sound.wake", Sound.wakeHook, body, rec, st, now, felt, what) == true
@@ -789,6 +790,10 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
     local still = false
     if what == Sound.WHAT_PERSON then
         st.hpX, st.hpY, st.hpZ, st.hpAt = hx, hy, hz, now -- where a person sounded (for later)
+        if who == Sound.PLAYER and (loud or 0) < Sound.SHOT_R and Sound.callHook ~= nil then -- (v0.2.111: you shouted, HN_Signs)
+            local how = HN.tryOnce("sound.call", Sound.callHook, body, rec, st, now, hx, hy, hz, felt)
+            if how ~= nil then return how end
+        end
     end
     -- (v0.2.11) An alarm or gunfire close by: zombies will come to it, so they get away
     -- from it, whatever they were doing (that is given up, not gone back to: it was

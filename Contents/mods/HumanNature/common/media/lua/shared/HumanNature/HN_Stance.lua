@@ -96,6 +96,7 @@ Stance.HELD, Stance.HELD_MOST = 0.8, 40 -- per point held against you
 Stance.KNOWN, Stance.KNOWN_MOST = -2, -10 -- per meeting after the first
 Stance.CALM, Stance.CALM_MIN = -12, 24 * 60
 Stance.PUSHED = 10
+Stance.HANDS = -15                   -- (v0.2.111) hands up
 Stance.OWN_WEAPON = 4                -- a survivor's weapon in the hand: everybody has one there
 -- what they do
 Stance.LOOK_R = 20
@@ -157,6 +158,8 @@ local function readYou(player, now)
     you.raised = you.weapon ~= nil and player:isAiming() == true
     you.fast = player:isRunning() == true or player:isSprinting() == true
     you.creep = player:isSneaking() == true
+    you.hands = HN.Signs ~= nil and HN.Signs.handsUp(player, now) -- (v0.2.111: up: no weapon in them that counts)
+    if you.hands then you.weapon, you.name, you.raised, you.fast = nil, nil, false, false end
     you.blood = HN.tryOnce("stance.blood", function() return player:getHumanVisual():getTotalBlood() end) or 0
     you.hp = HN.tryOnce("stance.health", function() return player:getBodyDamage():getOverallBodyHealth() end) or 100
     local _, b = Places.buildingOf(player:getCurrentSquare())
@@ -184,6 +187,7 @@ function Stance.weigh(body, rec, st, who, s, d, closing, other)
     v = v + w
     if (s.blood or 0) > 0 then v = v + add(Stance.BLOOD * math.min(1, s.blood / Stance.BLOOD_FULL), "covered in blood") end
     if s.fast and closing then v = v + add(Stance.RUSH, "running at them") end
+    if s.hands then v = v + add(Stance.HANDS, "with their hands up") end
     if s.creep then v = v + add(Stance.CREEP, "creeping about") end
     if d < 2 then v = v + add(Stance.TOP, "right on top of them") end
     if (s.hp or 100) < Stance.WEAK_HP then v = v + add(Stance.WEAK, "badly hurt") end
@@ -200,6 +204,7 @@ function Stance.weigh(body, rec, st, who, s, d, closing, other)
         if m.calm ~= nil and Places.now() - m.calm < Stance.CALM_MIN then v = v + add(Stance.CALM, "did as they asked before") end
     end
     local e = st.stance ~= nil and st.stance[who] or nil
+    if e ~= nil and e.eased ~= nil then v = v + add(-e.eased, "who waved") end -- (v0.2.111)
     if e ~= nil and (e.pushed or 0) > 0 then v = v + add(e.pushed * Stance.PUSHED, "would not listen") end
     if Stance.addHook ~= nil then
         local n, words = Stance.addHook(rec, st, who)
@@ -239,6 +244,8 @@ local function entry(st, who)
     return e
 end
 
+Stance.entry = entry
+
 local function room(v)
     if v < Stance.EASE then return 0 end
     return Stance.ROOM + v * Stance.ROOM_PER
@@ -258,6 +265,11 @@ end
 -- A greeting: what they say depends on the hour and on whether they know the face. Said over
 -- their head, and heard no further than a quiet word (the noise a whisper made before).
 function Stance.greet(body, rec, st, who)
+    if HN.Signs ~= nil and HN.tryOnce("signs.greet", HN.Signs.greet, body, rec, st, who) == true then -- (v0.2.111)
+        did(rec, who, "greet")
+        HN.dlog(Store.fullName(rec) .. " waves")
+        return
+    end
     local can = { "greet" }
     local m = Meet.met(rec, who)
     if m ~= nil and (m.n or 1) > 1 then can = { "again", "again" } end
@@ -287,6 +299,8 @@ local function watch(body, rec, st, who, now)
     end
     return w
 end
+
+Stance.watch = watch
 
 -- They stop watching, and go on. keep = true: no walk is given (somebody else takes over);
 -- the walk that waited is returned.
@@ -378,6 +392,7 @@ local function tooNear(body, rec, st, who, s, e, px, py, r, k, now)
         HN.tryOnce("stance.gunUp", Defend.gunThreat, body, rec, st, true)
     end
     say(rec, st, body, st.chal.weapon and "putaway" or "keepoff")
+    if HN.Signs ~= nil then HN.Signs.show(body, rec, st, "stop") end -- (v0.2.111: with a hand up)
     did(rec, who, "challenge")
     HN.log(Store.fullName(rec) .. " tells you to " .. (st.chal.weapon and "put that away" or "stop there") .. ": " .. Stance.reason())
 end
@@ -386,14 +401,14 @@ end
 local function answered(body, rec, st, e, s, d, now)
     local c = st.chal
     local gone = d > c.r + 1
-    if gone or (c.weapon and s.weapon == nil) then
+    if gone or s.hands or (c.weapon and s.weapon == nil) then
         unchallenge(body, rec, st)
         e.pushed, e.calmAt = 0, now
         local m = Meet.face(rec, c.who, Places.now())
         m.calm = Places.now()
         say(rec, st, body, "easier")
         did(rec, c.who, "calm")
-        HN.log(Store.fullName(rec) .. " is easier with you: you " .. (gone and "backed off" or "put it away") .. " when asked")
+        HN.log(Store.fullName(rec) .. " is easier with you: you " .. (gone and "backed off" or s.hands and "put your hands up" or "put it away") .. " when asked")
         return true
     end
     if now - c.at >= Stance.CHAL_MS then
@@ -456,7 +471,7 @@ function Stance.update(body, rec, st, now)
         return
     end
     if k == "ease" then
-        if st.wary ~= nil then Stance.release(body, rec, st, now) end
+        if st.wary ~= nil and (st.wary.hold == nil or now >= st.wary.hold) then Stance.release(body, rec, st, now) end -- (hold: they were asked to stay, HN_Signs)
         if not e.greeted and d <= Stance.GREET_R then
             e.greeted = true
             Stance.greet(body, rec, st, who)
@@ -582,7 +597,7 @@ end
 Meet.againHook = function(rec, key)
     local st = HN.RT.walk[rec.id]
     local e = st ~= nil and st.stance ~= nil and st.stance[key] or nil
-    if e ~= nil then e.greeted, e.told, e.pushed = nil, nil, 0 end
+    if e ~= nil then e.greeted, e.told, e.pushed, e.waved, e.eased = nil, nil, 0, nil, nil end
 end
 -- (the whispered "hey" used to come every time you came into view: nothing says it any more)
 Sense.onNotice = nil

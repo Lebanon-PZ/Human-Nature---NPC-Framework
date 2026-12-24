@@ -123,6 +123,7 @@ local Gun = require "HumanNature/HN_Gun" -- (v0.2.70: guns)
 require "HumanNature/HN_Meet" -- (v0.2.106: survivors see each other)
 require "HumanNature/HN_Bond" -- (v0.2.109: what they hold for you; love, fear and need)
 require "HumanNature/HN_Stance" -- (v0.2.107: sizing someone up)
+require "HumanNature/HN_Signs" -- (v0.2.111: signs without words)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
@@ -386,6 +387,7 @@ local function parkBody(id, rec)
     local body = RT.bodies[id]
     if body == nil then return end
     -- (v0.2.105) a talk ends first, so that the walk it held up is in the save again
+    if HN.Signs.active[id] then HN.tryOnce("signs.park", HN.Signs.over, id, RT.walk[id]) end -- (v0.2.111)
     if HN.Talk.held[id] then HN.tryOnce("talk.park", HN.Talk.finish, id, "gone") end
     if rec ~= nil and RT.walk[id] ~= nil and RT.walk[id].wary ~= nil then HN.tryOnce("stance.park", HN.Stance.release, body, rec, RT.walk[id]) end -- (v0.2.107: the same)
     -- (v0.2.104) out of bed and hands empty first, so that where they stand is where they stood
@@ -1254,7 +1256,7 @@ end
 
 job("walk.step", RT.STEP_MS, "game", true, jobWalkStep, "walking bodies open doors ahead and check arrival")
 job("fight.react", RT.STEP_MS, "game", true, jobFight, "shoves a zombie that is on them")
-job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) end, "someone being talked to: do they stay?") -- (v0.2.105)
+job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) end, "someone being talked to: do they stay?") -- (v0.2.105)
 job("meet.look", RT.STEP_MS, "game", false, function(now) HN.Meet.step(now) end, "who sees whom among the survivors, a few pairs at a time") -- (v0.2.106)
 job("treat.step", RT.STEP_MS, "game", true, jobTreat, "bandages a wound with what they carry")
 job("routemap.update", RT.STEP_MS, "game", false, jobRouteMap, "builds waiting room-and-door maps, a few rooms at a time")
@@ -1363,6 +1365,7 @@ local function onGameStart()
     HN.Talk.reset()
     HN.Meet.reset()
     HN.Stance.reset()
+    HN.Signs.reset()
     HN.tryOnce("skills.readList", Skills.readList)
     HN.tryOnce("traits.readLists", Traits.readLists)
     -- survivors made before v0.1.58 have no profession yet: made once, now

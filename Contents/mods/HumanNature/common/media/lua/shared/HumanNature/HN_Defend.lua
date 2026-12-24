@@ -641,6 +641,19 @@ local function standDown(body, rec, st, why)
     HN.log(Store.fullName(rec) .. " stands down: " .. why)
 end
 
+-- (v0.2.111, HN_Signs) Hands up, or a sign to stop, that they listen to: the fight or the
+-- warning is over.
+function Defend.yield(body, rec, st, why)
+    local hostile = st.warn ~= nil and not st.warn.guard and not st.warn.threat
+    if st.foe ~= nil then standDown(body, rec, st, why) end
+    if st.warn ~= nil then
+        st.warn = nil
+        if hostile then rec.hosAt = Grudge.now() end
+        if Defend.gunThreat ~= nil then HN.tryOnce("defend.gunThreat", Defend.gunThreat, body, rec, st, false) end
+        HN.log(Store.fullName(rec) .. " stands easy: " .. why)
+    end
+end
+
 -- (v0.2.65, stage G1) The fight's own look. Call rate: four times a second per survivor
 -- (the fight job), one nil check for anyone who has not turned on a player.
 function Defend.fightStep(body, rec, st, now)

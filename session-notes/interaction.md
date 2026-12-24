@@ -1,6 +1,7 @@
 # Interaction, dialogue and UI: handover (planned 2026-12-23)
 
 **Update, 2026-12-23, v0.2.109: U1, P1, P2, U2 and P3 are built** and self-run in game (Talk, Prompt, Notice, Stranger, Name and Trust tests). D2 (the talk engine) is built, v0.2.110, and waits for Joe's test; he asked to test after each of D2, D3 and D4. Then P4.
+- P4 (signs) is built, v0.2.111: `HN_Signs.lua` (who reads what, and what they sign themselves), `HN_SignWheel.lua` (wraps the game's wheel). The harness switches `Signs.ON` off by default, as with `Stance.ON`. `st.wary.hold` keeps somebody stopped who is at ease with you.
 - Talk: threads are written in `writing/*.txt` (how: the top of `said.txt`), built by `lua5.1 tools/talk.lua` into `IG_UI.json` and `HN_TalkData.lua` (never change those two by hand), run by `HN_Thread.lua` (facts, slots, effects), refused by `HN_TalkCheck.lua`. A new fact is one line in `HN_Thread.lua`. D3 replaces the three voices by eight: `Thread.VOICES`, `Talk.manner`.
 - All dialogue choices are settled (2026-12-24, in the plan's section 13).
 - Not in yet: talk drawing zombies (15 tiles, whisper 6, shout 30). It belongs to the talk engine and is still to be built.

@@ -1,4 +1,4 @@
-# Human Nature (v0.2.110)
+# Human Nature (v0.2.111)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -227,7 +227,9 @@ What they hold for you and against you (v0.2.109, `interaction-plan.md` P3; `HN_
 
 Real conversation (v0.2.110, `dialogue-plan.md` D2; `HN_Thread.lua`, `HN_TalkCheck.lua`): what you can talk about is gathered from what is true at that moment: how they are, what they are doing, the dead they know of and which way, the weather, what they hold, where they live. What presses most comes first; a thing had is not offered again for hours or days. Your answers fit what they said, a kind word or an unkind one is remembered, and what they tell depends on whether they trust you. Ten threads so far, 414 lines. The lines are written in the `writing` folder (how: the top of `writing/said.txt`) and built by `lua5.1 tools/talk.lua`, which refuses a broken thread; so does the game. Cost: worked out when the window opens and after each answer, nothing in between. "Thread test" on the People page.
 
-Loaded line: `[HumanNature] loaded v0.2.110`.
+Signs (v0.2.111, `interaction-plan.md` P4; `HN_Signs.lua`, `HN_SignWheel.lua`): survivors read the game's own emote wheel (hold Q), if they see you do it. A wave eases a wary one a little; thumbs up and thanks count for you, an insult against you; "stop" stops them for a while; "come here" brings those who trust you; hands up ends a warning or a fight with anybody who has some kindness in them. A friend who hears you shout (tap Q) comes to see what you want. They sign too: a wave from further off or with zombies about, a hand up with "stop there", thanks. Cost: on the sign only. "Sign test" on the People page.
+
+Loaded line: `[HumanNature] loaded v0.2.111`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

@@ -530,4 +530,155 @@ function PT.thread(player)
     RT.after(1, threadStep)
 end
 
+---------------------------------------------------------------------------
+-- Sign test (v0.2.111, P4). Somebody from the middle of the road is made three tiles from you.
+-- You sign with the game's own wheel (the test picks for you):
+--   1. a wave behind their back: nothing;
+--   2. a wave they see: they are a little easier with you, and wave back (kind enough to);
+--   3. thumbs up: a little for you. An insult: a little against you;
+--   4. they walk, and you sign stop: they stop;
+--   5. come here: they do not know you well enough. After you have saved their life twice (put
+--      into their memory by the test): they come over;
+--   6. somebody who has turned on you sees your hands go up: they stop.
+--  * PASS when each came out right, and their own sign really played on their body.
+--  * FAIL: which did not. NOT RUN: no open ground, or they can't see you (Invisible off).
+---------------------------------------------------------------------------
+
+local function signStep()
+    local c = RT.talkTesting
+    if c == nil or c.kind0 ~= "sign" then return end
+    local Signs, Grudge, Bond = HN.Signs, HN.Grudge, HN.Bond
+    local rec, body = Store.get(c.id), RT.bodies[c.id]
+    local p = c.player
+    local function stop(text)
+        HN.Stance.testYou = nil
+        p:setVariable("EmotePlaying", false)
+        finish(c, text)
+    end
+    local function fail(text) return stop("SIGN TEST FAIL: " .. text .. (#c.did > 0 and " (so far: " .. table.concat(c.did, "; ") .. ")" or "")) end
+    if body == nil then return stop("SIGN TEST NOT RUN: they went away") end
+    local st, who, now = RT.walkState(c.id), Grudge.key(p), HN.now()
+    local function sign(what)
+        Signs.last = nil
+        p:faceLocationF(body:getX(), body:getY())
+        ISEmoteRadialMenu:new(p):emote(what)
+    end
+    local function did() return Signs.last ~= nil and Signs.last.id == c.id and Signs.last.did or nil end
+    local function facing() body:faceLocationF(p:getX(), p:getY()) end
+    if c.wait ~= nil and now < c.wait then return RT.after(0.25, signStep) end
+    c.wait = nil
+    local n = c.n
+    if n == 0 then
+        if not st.seesPlayer then
+            if now - c.start > 8000 then return stop("SIGN TEST NOT RUN: they do not see you. Turn Invisible off") end
+            facing()
+            return RT.after(0.25, signStep)
+        end
+        body:faceLocationF(body:getX() * 2 - p:getX(), body:getY() * 2 - p:getY())
+        c.wait = now + 700
+    elseif n == 1 then
+        if Signs.inView(body, p:getX(), p:getY()) then
+            -- (they have just noticed you, and look round: turned about again)
+            c.tries = (c.tries or 0) + 1
+            if c.tries > 6 then return stop("SIGN TEST NOT RUN: they would not turn their back") end
+            c.n = 0
+            c.wait = now + 1500
+            return RT.after(0.25, signStep)
+        end
+        sign("wavehi")
+        if did() ~= nil then return fail("they read a sign behind their back") end
+        c.did[1] = "a wave behind their back said nothing"
+        facing()
+        c.wait = now + 1800
+    elseif n == 2 then
+        sign("wavehi")
+        if did() ~= "waves" then return fail("they saw you wave, and: " .. tostring(did()) .. " (sees you: " .. tostring(st.seesPlayer) .. ")") end
+        c.wait = now + 1900
+    elseif n == 3 then
+        if HN.Auto ~= nil and HN.Auto.run ~= nil then getCore():TakeFullScreenshot("HN_sign.png") end
+        if body:getVariableBoolean(Signs.PLAYED) ~= true then return fail("they meant to wave back, and their body did not") end
+        c.did[2] = "one they saw was waved back"
+        c.wait = now + 1500
+    elseif n == 4 then
+        local good = Grudge.goodLevel(rec, who)
+        sign("thumbsup")
+        if Grudge.goodLevel(rec, who) <= good then return fail("thumbs up counted for nothing (" .. tostring(did()) .. ")") end
+        sign("insult")
+        if Grudge.level(rec, who) <= 0 then return fail("an insult counted for nothing (" .. tostring(did()) .. ")") end
+        c.did[3] = "thumbs up counted for you, an insult against you"
+        rec.gr = nil
+        c.wait = now + 3500
+    elseif n == 5 then
+        if st.wary ~= nil then HN.Stance.drop(body, rec, st, now) end
+        local x, y = p:getX(), p:getY()
+        local sq = Body.findFreeSquare(math.floor(x + (body:getX() - x) * 3), math.floor(y + (body:getY() - y) * 3), math.floor(p:getZ()), 0, 3)
+        if sq == nil then return stop("SIGN TEST NOT RUN: no room for them to walk") end
+        HN.Walk.go(body, rec, st, sq:getX(), sq:getY(), sq:getZ(), nil, nil, "for the sign test")
+        c.wait = now + 1000
+    elseif n == 6 then
+        if rec.goalX == nil then return stop("SIGN TEST NOT RUN: they got where they were going too soon") end
+        st.seesPlayer = true
+        facing() -- (they look round at you; nothing stops their legs but the sign)
+        sign("stop")
+        if did() ~= "halts" or rec.goalX ~= nil then return fail("told to stop, they did not: " .. tostring(did())) end
+        c.did[4] = "told to stop, they stopped"
+        c.wait = now + 1000
+    elseif n == 7 then
+        facing()
+        sign("comehere")
+        if did() ~= "refuses" then return fail("beckoned by somebody they hardly know: " .. tostring(did())) end
+        for _ = 1, 2 do Grudge.deed(rec, who, "saved") end
+        c.wait = now + 3000
+    elseif n == 8 then
+        facing()
+        sign("comehere")
+        if did() ~= "comes" then return fail("beckoned by somebody who saved their life: " .. tostring(did()) .. " (trust " .. HN.round(Bond.trust(rec, who)) .. ")") end
+        c.at = now
+    elseif n == 9 then
+        local d = math.sqrt(HN.dist2(body:getX(), body:getY(), p:getX(), p:getY()))
+        if d > 2.2 then
+            if now - c.at > 12000 then return fail("they set out to you and never came (" .. HN.round(d * 10) / 10 .. " tiles off)") end
+            return RT.after(0.25, signStep)
+        end
+        c.did[5] = "come here: a stranger shook their head, a friend came"
+    elseif n == 10 then
+        if st.wary ~= nil then HN.Stance.drop(body, rec, st, now) end
+        rec.gr = nil
+        Grudge.add(rec, who, 20, nil, { k = "struck", what = "a blow" })
+        st.foe = { who = who, at = now, armed = false }
+        facing()
+        sign("surrender")
+        if did() ~= "stops" or st.foe ~= nil then return fail("they had turned on you, saw your hands up, and: " .. tostring(did())) end
+        c.wait = now + 1800
+    elseif n == 11 then
+        if not Signs.handsUp(p, now) then return fail("your hands are up, and it is not seen") end
+        p:setVariable("EmotePlaying", false)
+        c.wait = now + 700
+    elseif n == 12 then
+        if Signs.handsUp(p, now) then return fail("your hands are down, and count as up") end
+        c.did[6] = "hands up ended a fight"
+        return stop("SIGN TEST PASS: " .. table.concat(c.did, "; "))
+    end
+    c.n = n + 1
+    RT.after(0.25, signStep)
+end
+
+function PT.sign(player)
+    player = player or getSpecificPlayer(0)
+    if player == nil or not RT.active then return end
+    if RT.testBusy() then return RT.say(player, "Sign test: a test is already running") end
+    if ISEmoteRadialMenu == nil or not ISEmoteRadialMenu.hnWrapped then return RT.say(player, "SIGN TEST FAIL: the game's wheel is not listened to") end
+    local rec = RT.spawnInSight(player, 3)
+    if rec == nil then return RT.say(player, "Sign test NOT RUN: no open ground beside you") end
+    for k, v in pairs({ trust = 55, kindness = 75, caution = 45, loner = 40, nerve = 45, temper = 40 }) do rec.pe[k] = v end
+    rec.hp, rec.home, rec.gr, rec.met = nil, nil, nil, nil
+    RT.standBy(rec.id)
+    RT.walkState(rec.id).gThinkAt = HN.now() + 120000
+    HN.Goals.pending[rec.id] = nil
+    HN.Defend.testHostile, HN.Stance.testYou = false, {}
+    RT.talkTesting = { kind0 = "sign", player = player, made = { rec.id }, id = rec.id, n = 0, did = {}, start = HN.now() }
+    RT.say(player, "Sign test: stand still; you sign by yourself. Under half a minute")
+    RT.after(0.5, signStep)
+end
+
 return PT

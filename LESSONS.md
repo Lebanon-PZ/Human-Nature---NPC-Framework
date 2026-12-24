@@ -6871,3 +6871,27 @@ The table `Thread.facts` maps the name to the function. The writing says the nam
 **What went wrong.** A comment in the middle of a line. In Lua, `--` turns everything after it into a comment, to the end of the line, code included. An `end` disappeared that way and the file no longer loaded. Comments go on their own line, or at the very end.
 
 **Try it.** Open `writing/now.txt`, find `words hungry`, and change one line after `plain`. Run `lua5.1 tools/talk.lua`. Then write one that is far too long and run it again.
+
+## 254. Listening in on the game (v0.2.111)
+
+**What we built.** Hold Q and wave at a survivor: if they see it, they are a little easier with you and may wave back. Stop, come here, thanks, an insult, hands up: each means something to them now.
+
+**The idea: wrap a function.** The wheel belongs to the game, and it never tells anybody which sign you picked. But in Lua a function is a value in a table, so you can put your own in its place and call the old one from inside it:
+
+```lua
+local own = ISEmoteRadialMenu.emote
+function ISEmoteRadialMenu:emote(sign)
+    own(self, sign)
+    HN.tryOnce("signs.wheel", HN.Signs.fromPlayer, self.character, sign)
+end
+```
+
+`own` remembers the game's function. Ours runs it first, so the wheel works as ever, and then passes the news on. Three habits keep this safe: call the old one always, call it first, and never let a fault in our part reach the game (that is what `HN.tryOnce` is for).
+
+**Wrapped once.** If the file were loaded twice, `own` would be our own function, and every sign would be told twice. A small mark on the table (`hnWrapped = true`) says it is done already.
+
+**Weighed, not obeyed.** A sign is only news. What comes of it depends on what they make of you: "come here" from a stranger gets a shrug, from somebody who saved their life it brings them over.
+
+**What went wrong.** The test failed on "a friend comes over", and the mod was right. In tests I replace the dice so that they always fall the same way. Mine always fell on 0, and 0 stands for the corner square that the search for a free spot leaves out. So it tried the same bad square 24 times. When you fix the dice, pick a throw that can really happen.
+
+**Try it.** In `HN_Signs.lua`, `Signs.TRUST = 12` is how much somebody must trust you to come when beckoned. Set it to 0 and beckon a stranger who is at ease with you.
