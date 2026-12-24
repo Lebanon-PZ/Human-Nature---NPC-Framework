@@ -104,6 +104,9 @@ local function named(k) return function(c) local id = pick(c)[k] return id ~= ni
 Thread.facts["has.friend"] = some("friend")
 Thread.facts["has.rival"] = some("rival")
 Thread.facts["has.feared"] = some("feared")
+-- (v0.3.0) were they there when it happened?
+Thread.facts["gone.fresh"] = function(c) local g = Folk.gone(c.rec) return g ~= nil and c.min - g.at < Folk.FRESH end
+Thread.facts["gone.saw"] = function(c) local g = Folk.gone(c.rec) return g ~= nil and g.saw == true end
 Thread.facts["has.gone"] = function(c) return Folk.gone(c.rec) ~= nil end
 Thread.facts["grief.fresh"] = function(c) local g = Folk.gone(c.rec) return g ~= nil and g.close == true and c.min - g.at < Folk.FRESH end
 Thread.facts["grief.old"] = function(c) local g = Folk.gone(c.rec) return g ~= nil and g.close == true and c.min - g.at >= Folk.FRESH end

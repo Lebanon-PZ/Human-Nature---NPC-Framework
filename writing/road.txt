@@ -8,6 +8,14 @@ thread come
   press 10
   press 12 if they.trust
   again 6 hours
+  lead together.share if would.come : How do we split what we find?
+  lead together.split if would.come : If we get split up, where do we meet?
+  lead together.where if would.come : Where do you think we should go next?
+  lead hard.sorry if no.grudge : I'm sorry for what I did.
+  lead asking.advice if not would.come and not no.grudge : Any advice for me, before I go on alone?
+  lead meeting.headed if not would.come and not no.grudge : Where are you headed, then?
+  turn together.first
+  turn together.promise
   step start
     do   join if would.come
     they comelove if would.come and for.love
@@ -23,8 +31,12 @@ thread come
     pick rules if would.come : Keep up, and keep quiet.
   step think
     they maybe
+    lead youthem.makeof : So what do you make of me?
+    lead youthem.trustme : Do you trust me?
+    lead meeting.headed : Where are you headed, meanwhile?
   step fine
     they shrugged
+    quiet
   step go
     they lead
   step rules
@@ -35,6 +47,10 @@ thread mind
   raise wants.company and not together
   press 20
   again 24 hours
+  lead together.share : How do we split what we find?
+  lead together.split : If we get split up, where do we meet?
+  lead together.where : Where do you think we should go next?
+  turn together.first
   step start
     they mind
     pick yes do join : Come on, then.
@@ -43,12 +59,18 @@ thread mind
     they lead
   step no
     they turned
+    lead asking.anyone : Have you seen anyone else you could walk with?
+    lead asking.advice : Any advice for me, before you go?
+    lead now.holding : Are you holding up all right?
 
 thread wait
   ask   Wait here for me.
   when  together and not waiting
   press 16
   again always
+  lead together.split if would.wait : If we get split up, where do we meet?
+  lead now.holding : Are you holding up all right?
+  lead feelings.nights if not would.wait : Do the nights get to you?
   step start
     do   wait if would.wait
     they okwait if would.wait
@@ -59,6 +81,10 @@ thread resume
   when  together and waiting
   press 30
   again always
+  lead together.where : Where do you think we should go next?
+  lead now.holding : Are you holding up all right?
+  lead together.split : If we get split up, where do we meet?
+  turn together.front
   step start
     do   resume
     they lead
@@ -68,6 +94,10 @@ thread close
   when  together and not waiting and not close
   press 13
   again always
+  lead now.holding : Are you holding up all right?
+  lead together.door : Which of us goes through a door first?
+  lead together.split : If we get split up, where do we meet?
+  turn together.promise
   step start
     do   gap close
     they closer
@@ -77,6 +107,9 @@ thread room
   when  together and not waiting and close
   press 13
   again always
+  lead now.holding : It's not you. Are you holding up all right?
+  lead together.door : Which of us goes through a door first?
+  lead together.where : Where do you think we should go next?
   step start
     do   gap loose
     they wider
@@ -86,6 +119,9 @@ thread part
   when  together
   press 4
   again always
+  lead together.why : Why did you come along with me, anyway?
+  lead together.where : So where do you think we should go next?
+  lead now.holding : Are you holding up all right?
   step start
     they partask if hold.love
     they partfine
@@ -95,9 +131,11 @@ thread part
     do   part
     they goodbye if hold.love
     they off
+    quiet
   step stay
     they relieved if hold.love
     they whatever
+    turn together.promise
 
 words comelove
   rough  With you? Yeah. Sure.
@@ -197,11 +235,11 @@ words shrugged
 
 words lead
   rough  Go on, then. I'm behind you.
-  rough  Move. I'll keep up.
+  rough  Move. I'll keep up. / All right, walk. I'm not carrying you. / Yeah, yeah. I'm moving. / You first. I'll watch our backs. / Then go. Standing here's no use.
   plain  Right behind you.
-  plain  After you.
+  plain  After you. / Okay. I'm coming. / Let's go, then. / I'll follow you. / Go ahead. I'm right here.
   sweet  I'm with you.
-  sweet  Lead the way.
+  sweet  Lead the way. / Go ahead, honey. I'm right beside you. / Wherever you're going, I'm coming along. / I'll be right here at your elbow. / Go on. I won't let you out of my sight.
 
 words understood
   rough  I was quiet before you were born.

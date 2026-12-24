@@ -1128,7 +1128,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
     package.loaded["HumanNature/HN_Trade"] = nil -- (v0.2.117: swapping)
     package.loaded["HumanNature/HN_Word"], package.loaded["HumanNature/HN_Press"], package.loaded["HumanNature/HN_WalkUp"] = nil, nil, nil
-    for _, m in ipairs({ "Manner", "Past", "Folk", "Moment", "Mood", "FarFolk", "Social" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (v0.2.118)
+    for _, m in ipairs({ "Manner", "Flow", "Gab", "Past", "Folk", "Moment", "Mood", "FarFolk", "Social" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (v0.2.118)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
@@ -1162,6 +1162,7 @@ local function startSession()
     -- watching them turn, at all distances: those checks keep the old reach. Section 78
     -- has the real one (H.turns).
     if not REAL_TALK and HumanNature.Talk ~= nil then HumanNature.Talk.mannerHook, HumanNature.Thread.JITTER, HumanNature.Thread.HAD, HumanNature.Thread.grave = nil, 0, 0, function() return false end end -- (v0.2.120: three voices, as that writing has)
+    if not REAL_TALK and HumanNature.Flow ~= nil then HumanNature.Flow.ON = false end if not REAL_TALK and HumanNature.Gab ~= nil then HumanNature.Gab.ON = false end -- (v0.3.0: the same; section 144 has it)
     if HumanNature.Mood ~= nil then HumanNature.Mood.ON = false end -- (v0.2.121: the same)
     if HumanNature.FarFolk ~= nil then HumanNature.FarFolk.ON = false end -- (v0.2.122: the same)
     if HumanNature.WalkUp ~= nil then HumanNature.WalkUp.ON = false end -- (v0.2.119: the same)
@@ -1185,7 +1186,7 @@ end
 ---------------------------------------------------------------------------
 placePlayer(10, 10)
 local HN = startSession()
-H.expect(H.logged("%[HumanNature%] loaded v0%.2"), "load line printed")
+H.expect(H.logged("%[HumanNature%] loaded v0%.3"), "load line printed")
 H.expect(H.logged("running %(single player"), "runtime starts in single player")
 H.expect(HN.Store.schema() == 1, "save root has schema 1")
 
@@ -32747,7 +32748,7 @@ local function section138()
     local why, press = "word.late", 60
     Th.raise = function() return why, press end
     local function clean()
-        rec.upMin, U.at, st.upAt, st.toYou, st.talk, st.seesPlayer, st.goal, rec.goalX, rec.word, rec.gr = nil, nil, nil, nil, nil, true, nil, nil, nil, nil
+        rec.upFor, U.at, st.upAt, st.toYou, st.talk, st.seesPlayer, st.goal, rec.goalX, rec.word, rec.gr = nil, nil, nil, nil, nil, true, nil, nil, nil, nil
         s.x, s.y, px, busy, can, said, walks = 30808.5, 30800.5, 30800.5, false, nil, {}, 0
         nowMin, clock = nowMin + 10000, clock + 100000
         for k in pairs(Talk.held) do Talk.held[k] = nil end
@@ -32766,8 +32767,20 @@ local function section138()
     H.expect(st.toYou == nil and #said == 1, "you answer: that is what they came for")
     st.talk = nil
     H.expect(not think(), "not again so soon")
-    nowMin = nowMin + U.EACH
+    nowMin = nowMin + 40
+    H.expect(not think(), "nor with the same matter, a little later")
+    why = "word.other"; H.expect(think(), "with another matter they may")
+    st.toYou, why = nil, "word.late"
+    nowMin = nowMin + 300
     H.expect(think(), "hours later, yes")
+    -- weighed, not timed (v0.3.0)
+    local like = 0
+    HN.Flow.margin = function() return like end
+    clean(); press, like = 10, 20; H.expect(not think(), "a small thing, and no more than civil: they leave you be")
+    clean(); like = 40; H.expect(think(), "the same small thing, from somebody glad of your company: they come over")
+    clean(); press, like = 60, -10; H.expect(think(), "something grave: somebody with other things to do comes, too")
+    clean(); like = -30; H.expect(not think(), "but not with their own need worse than that")
+    press, like = 60, 0
     clean(); think(); s.x = 30802; U.step(body, rec, st, clock); clock = clock + U.WAIT_MS + 1000; U.step(body, rec, st, clock)
     H.expect(st.toYou == nil and string.find(said[2], "upgone", 1, true) ~= nil and rec.word[who].left ~= nil, "not answered: they let it go, and remember it")
     -- not now
@@ -32960,13 +32973,6 @@ local function section139()
     H.expect(string.find(v.line, "whereleft", 1, true) ~= nil and v.picks[1].key == pick1, "next time: where were we, and the same answers wait")
     Talk.finish(rec.id, "bye")
     H.expect(rec.cut == nil, "ended well: nothing left over")
-    -- enough
-    rec.pat = { d = math.floor(nowMin / 1440), n = 99 }
-    Talk.begin(rec.id, you)
-    v = Talk.view(rec.id)
-    for i = 1, #v.picks do v.picks[i].v = 5 end
-    H.expect(Talk.choose(rec.id, 1) == "end" and st.talk == nil, "enough for one day: they stop")
-    rec.pat = nil
 
     -- everything there is: every fact asked, a hundred talks walked through, for people of all sorts
     local said, repeats, steps = {}, 0, 0
@@ -33343,6 +33349,229 @@ local function section143()
     HN.removeAll()
 end
 
+-- 144. v0.3.0: one thing leads to the next, and a talk ends by itself (HN_Flow)
+---------------------------------------------------------------------------
+local function section144()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    worldHours, timeOfDay = 12, 12
+    placePlayer(100.5, 100.5)
+    REAL_TALK = false
+    HN = startSession()
+    HN.Grey.exact = true
+    local text0 = getText
+    getText = function(k) return k end
+    local F, T, Talk, S, G, RT, Pl = HN.Flow, HN.Thread, HN.Talk, HN.Store, HN.Grudge, HN.RT, HN.Places
+    F.ON = true
+    T.effects.testdid = function(c, w) c.rec.did = (c.rec.did or "") .. w end
+    -- a small world of talk of its own
+    local yes = false
+    T.facts["t.yes"], T.facts["t.no"] = function() return yes end, function() return false end
+    local two = { plain = 2, rough = 2, sweet = 2 }
+    local function one(id, more)
+        local t = { id = id, start = "start", again = 1440, press = { { v = 5 } }, steps = { start = { they = { { t = id } } } }, ask = "IGUI_HNT_you_" .. id }
+        for k, v in pairs(more or {}) do t[k] = v end
+        return t
+    end
+    local th = {}
+    for _, t in ipairs({
+        one("t.job", { leads = { { to = "t.plan", key = "K_plan" }, { to = "t.town", key = "K_town", cond = { { "-t.yes" } } }, { to = "t.far", key = "K_far", cond = { { "t.yes" } } }, { to = "t.old", key = "K_old" }, { to = "t.dog", key = "K_dog" }, { to = "t.cat", key = "K_cat" } },
+            steps = { start = { they = { { t = "t.job" } }, picks = { { to = "ask", key = "P_ask" }, { to = "hurt", key = "P_hurt" }, { to = "own", key = "P_own" } } }, ask = { they = { { t = "t.job" } } }, hurt = { they = { { t = "t.job" } }, quiet = true }, own = { they = { { t = "t.job" } }, leads = { { to = "t.cat", key = "K_cat2" } } } } }),
+        one("t.plan"), one("t.town"), one("t.far"), one("t.dog"), one("t.cat"), one("t.old", { when = { { "t.no" } } }),
+        one("t.turner", { turns = { { to = "t.yours" } }, leads = { { to = "t.dog", key = "K_dog3" } } }),
+        one("t.yours", { raise = { { "t.yes" } }, steps = { start = { they = { { t = "t.yours" } }, picks = { { to = "tell", key = "P_tell" } } }, tell = { they = { { t = "t.yours" } } } } }),
+        one("t.loud", { press = { { v = 60 } } }), one("aid.t", { press = { { v = 5 } } }),
+        one("flow.wrap", { own = true, again = 0 }), one("flow.rested", { own = true, again = 0 }), one("flow.holdon", { own = true, again = 0 }),
+    }) do th[t.id] = t if t.own or t.id == "t.yours" then t.ask = nil end end
+    T.data.threads = th
+    for id in pairs(th) do T.data.count[id] = two end
+    local you = H.java("IsoPlayer", { getX = function() return 30901.5 end, getY = function() return 30900.5 end, getZ = function() return 0 end, getUsername = function() return "" end, isDead = function() return false end, getVehicle = function() return nil end,
+        getForwardDirectionX = function() return -1 end, getForwardDirectionY = function() return 0 end, isAsleep = function() return false end, getPrimaryHandItem = function() return nil end, getSecondaryHandItem = function() return nil end, isAiming = function() return false end })
+    local who = G.key(you)
+    local rec = { id = S.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr, rec.inv = 30900.5, 30900.5, 0, 7, "none", {}, {}
+    rec.pe = { trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 50, temper = 50, pride = 50, loyalty = 50, ambition = 50, honesty = 50 }
+    S.add(rec)
+    local st = RT.walkState(rec.id)
+    local body = H.java("IsoZombie", { getX = function() return 30900.5 end, getY = function() return 30900.5 end, getZ = function() return 0 end, isOutside = function() return false end, getCurrentSquare = function() return nil end })
+    st.talk = nil
+    local roll = 0.5
+    F.roll = function() return roll end
+    -- is it worth more to them to be here than elsewhere?
+    local now, realNow = 100000, Pl.now
+    Pl.now = function() return now end
+    local realGoals, scores = HN.Goals.list, {}
+    HN.Goals.list = {}
+    for _, g in ipairs({ "drink", "eat", "stock", "gohome", "company" }) do HN.Goals.list[#HN.Goals.list + 1] = { name = g, score = function() return scores[g] or 0 end } end
+    local night = HN.Goals.isNight
+    HN.Goals.isNight = function() return false end
+    local function margin() return F.margin(body, rec, st, who) end
+    local base = margin()
+    H.expect(base > 10, "somebody ordinary with nothing to do: glad enough to stand here (" .. base .. ")")
+    rec.pe.loner = 100; H.expect(margin() < base - 10, "a loner a good deal less")
+    rec.pe.loner = 0; H.expect(margin() > base + 10, "somebody sociable more")
+    rec.pe.loner = 50
+    for _ = 1, 3 do G.deed(rec, who, "saved") end
+    H.expect(margin() > base + 8, "for somebody they like, more")
+    rec.gr = nil
+    rec.mood = { bo = 80, un = 0, st = 0, lo = 60, at = now }; H.expect(margin() > base + 15, "bored and lonely: more")
+    rec.mood = nil
+    scores.stock = 24; local m = margin(); H.expect(m > 0 and m < base - 8, "with supplies to see to: they stay, but not for long (" .. m .. ")")
+    scores.stock, scores.eat = nil, 60; local w; m, w = margin(); H.expect(m < 0 and w == "eat", "hungry: they would go, and that is why (" .. tostring(w) .. ")")
+    scores.eat, scores.drink = 30, 65; m, w = margin(); H.expect(w == "drink", "what presses most is why")
+    for _ = 1, 3 do G.deed(rec, who, "saved") end
+    scores.drink, scores.eat = nil, 40; m = margin(); rec.gr = nil; H.expect(m > 0 and margin() < 0, "a little hungry: they would still stay for a friend, and not for a stranger")
+    scores.eat, scores.company = nil, 90; H.expect(margin() == base, "(keeping up with somebody is not elsewhere)")
+    scores.company = nil
+    rec.hp = {}; H.expect(margin() < base - 10, "hurt: less"); rec.hp = nil
+    H.expect(select(2, HN.Flow.will(body, rec, st, who)) == nil or true, "")
+    -- how it goes
+    st.talk = { joy = 0 }
+    F.felt(st, "kind"); F.felt(st, "listen"); H.expect(margin() > base + 8, "a kind word and somebody who listens: they would stay longer")
+    F.felt(st, "slight"); F.felt(st, "slight"); m, w = margin(); H.expect(m < 0 and w == "sour", "two insults: they are off, and that is why (" .. m .. " " .. tostring(w) .. ")")
+    st.talk = { joy = 0 }
+    T.effects["slight"]({ rec = rec, st = st, who = who }); H.expect(st.talk.joy < -10, "(a hurtful answer does just that)")
+    st.talk = { joy = 0 }; T.effects["kind"]({ rec = rec, st = st, who = who }); H.expect(st.talk.joy > 0, "(and a kind one the other)")
+    st.talk = { joy = 0 }; rec.gr = nil
+    -- talked out
+    local c = { rec = rec, st = st, who = who }
+    F.took(c, "t.job", 5); local one1 = F.out(rec)
+    H.expect(one1 > 5 and margin() < base - 3, "each thing talked over fills them a little (" .. one1 .. ")")
+    F.took(c, "aid.t", 5); F.took(c, "t.loud", 60); H.expect(math.abs(F.out(rec) - one1) < 0.001, "a wound to see to, or what presses, does not")
+    st.talk.joy = 0; F.took(c, "t.job", 5); H.expect(st.talk.joy == F.JOY.same, "the same thing again: they like it less")
+    rec.tkn = nil; F.took(c, "before.t", 5); H.expect(st.talk.joy < F.JOY.same, "prying, from a stranger, too")
+    F.fill(rec, 60); H.expect(margin() < 0 and select(2, margin()) == "out", "talked out: they would go, and that is why")
+    local o1 = F.out(rec); now = now + 170; H.expect(math.abs(F.out(rec) - o1 / 2) < 1, "it goes off by itself")
+    rec.pe.loner = 0; local quick = F.out(rec); rec.pe.loner = 100; H.expect(quick < F.out(rec), "sooner for the sociable"); rec.pe.loner = 50
+    F.empty(rec); st.talk = nil
+
+    -- a talk
+    local shown = HN.Meet.met
+    RT.bodies[rec.id] = body
+    local realNote, realCan, realFace, realRaise = Talk.note, Talk.can, Talk.face, T.raise
+    Talk.note, Talk.can, Talk.face = function() return "plain" end, function() return nil end, function() end
+    local raised, rp = nil, nil
+    T.raise = function() return raised, rp end
+    HN.Body.isAlive = function() return true end
+    local v
+    local realMargin, m, mw, clock0 = F.margin, 50, nil, HN.now
+    local clock = 5000000
+    HN.now = function() return clock end
+    F.margin = function() return m, mw end
+    local function begin(n) if st.talk ~= nil then m = -99 Talk.finish(rec.id, "left") end m, mw, rec.tk, rec.cut, rec.tw, rec.tkn, rec.word = n, nil, nil, nil, nil, nil, nil Talk.begin(rec.id, you) v = Talk.view(rec.id) end
+    local function find(k) for i, p in ipairs(v.picks) do if p.key == k or p.act == k or p.thread == k and p.to == nil then return i end end end
+    local function list() local o = {} for i, p in ipairs(v.picks) do o[i] = p.lead and p.key or p.act or p.to or p.thread end return table.concat(o, " ") end
+    local function say(k) local i = find(k) if i == nil then H.expect(false, "\"" .. k .. "\" is on offer (" .. list() .. ")") return nil end local r = Talk.choose(rec.id, i) v = Talk.view(rec.id) return r end
+    begin(50)
+    H.expect(v.also == nil and find("t.loud") == 1 and find("more") ~= nil, "a talk opens as before: what presses first (" .. list() .. ")")
+    st.talk.view.picks[1] = { thread = "t.job", key = "x", v = 5 }
+    Talk.choose(rec.id, 1); v = Talk.view(rec.id)
+    H.expect(list() == "ask hurt own", "in the middle of a conversation: its answers, and nothing else (" .. list() .. ")")
+    say("P_ask")
+    H.expect(list() == "K_plan K_town K_dog else bye", "over: what it leads to, three of them, and what may not come now is left out (" .. list() .. ")")
+    local n0, j0 = F.out(rec), st.talk.joy or 0
+    say("K_plan")
+    H.expect(st.talk.cur[1] == "t.plan" and F.out(rec) > n0 and st.talk.joy >= j0 + F.JOY.listen, "picked: on to that one; it fills them a little, and they like it that you listened")
+    H.expect(list() ~= "K_plan K_town K_dog else bye" and find("K_plan") == nil, "which leads nowhere: the list of things to talk about (" .. list() .. ")")
+    begin(50); st.talk.view.picks[1] = { thread = "t.job", key = "x", v = 5 }; Talk.choose(rec.id, 1); v = Talk.view(rec.id)
+    say("P_hurt"); H.expect(find("K_plan") == nil and find("K_dog") == nil, "you hurt them: it leads nowhere (" .. list() .. ")")
+    begin(50); yes = true; st.talk.view.picks[1] = { thread = "t.job", key = "x", v = 5 }; Talk.choose(rec.id, 1); v = Talk.view(rec.id)
+    say("P_own"); H.expect(list() == "K_cat2 else bye", "an ending with a way on of its own (" .. list() .. ")")
+    say("else"); H.expect(find("t.loud") ~= nil and find("K_cat2") == nil, "\"Something else...\": the whole list (" .. list() .. ")")
+    H.expect(v.line ~= nil, "(what they said stays there)")
+    -- they go on by themselves
+    begin(50); roll = 0; st.talk.view.picks[1] = { thread = "t.turner", key = "x", v = 5 }; Talk.choose(rec.id, 1); v = Talk.view(rec.id)
+    H.expect(string.find(v.line, "t_turner", 1, true) and string.find(v.also or "", "t_yours", 1, true) and list() == "tell", "they answer, and ask you back in the same breath (" .. tostring(v.also) .. ", " .. list() .. ")")
+    H.expect(st.talk.joy >= F.JOY.theirs, "their own subject: they like that")
+    begin(50); roll = 0.99; st.talk.view.picks[1] = { thread = "t.turner", key = "x", v = 5 }; Talk.choose(rec.id, 1); v = Talk.view(rec.id)
+    H.expect(v.also == nil and list() == "K_dog3 else bye", "not every time (" .. list() .. ")")
+    begin(50); roll, yes = 0, false; st.talk.view.picks[1] = { thread = "t.turner", key = "x", v = 5 }; Talk.choose(rec.id, 1); v = Talk.view(rec.id)
+    H.expect(v.also == nil, "nor when it is not a thing they would bring up")
+    -- they have other things to do
+    roll = 0.5
+    begin(50); st.talk.view.picks[1] = { thread = "t.job", key = "x", v = 5 }; Talk.choose(rec.id, 1); v = Talk.view(rec.id)
+    m, mw = -5, "drink"
+    H.expect(v.also == nil and list() == "ask hurt own", "in the middle of a thing: said to its end")
+    say("P_ask")
+    H.expect(string.find(v.also or "", "flow_wrap", 1, true) ~= nil and st.talk.over and T.fact({ st = st, known = {} }, "bye.drink"), "then they round it off, and it is for the thing that takes them away")
+    H.expect(find("K_plan") == nil and find("t.loud") ~= nil and find("aid.t") ~= nil and find("t.dog") == nil and find("bye") ~= nil, "what can't wait is still heard, small talk is not (" .. list() .. ")")
+    say("aid.t"); H.expect(st.talk ~= nil and v.also == nil and find("t.dog") == nil, "that is seen to, and they do not say it twice")
+    local said, ended = nil, nil; local realSay = Talk.say; Talk.say = function(_, _, k) said = k end
+    say("bye"); H.expect(said == nil and st.talk == nil, "they have said goodbye already")
+    -- you say nothing
+    local realEnd = Talk.endHook
+    Talk.endHook = function(_, w) ended = w end
+    local function wait(sec) for _ = 1, sec * 2 do clock = clock + 500 if st.talk ~= nil then st.talk.till = clock + 3000 st.talk.player = you Talk.held[rec.id] = true local w = Talk.waits(rec.id, body, rec, st, clock) if w ~= nil then Talk.finish(rec.id, w) return end end end end
+    begin(20); wait(14); H.expect(st.talk ~= nil, "you take your time to read: they wait")
+    said = nil; wait(60); H.expect(st.talk == nil and ended == "theirs" and string.find(said or "", "flow_wrap", 1, true) ~= nil, "you say nothing at all: after a while they say so, and go by themselves (" .. tostring(ended) .. ", " .. tostring(said) .. ")")
+    local t1 = clock; begin(50); wait(300); local long = clock - t1; t1 = clock; begin(5); wait(300)
+    H.expect(long > (clock - t1) * 1.5, "somebody glad of your company waits longer (" .. long .. " and " .. clock - t1 .. " ms)")
+    begin(50); wait(8); m = -3; mw = "eat"; wait(6); H.expect(st.talk == nil, "hunger comes while they stand there: off they go")
+    Talk.busyHook = function() return true end; begin(20); wait(200); H.expect(st.talk ~= nil, "(not while you look through your things for them)")
+    Talk.busyHook = nil; wait(200)
+    begin(50); st.talk.view.picks[1] = { thread = "t.plan", key = "x", v = 5 }; m, mw = -5, "drink"; Talk.choose(rec.id, 1); said = nil; wait(8); H.expect(st.talk ~= nil, "goodbye said: a moment for what you still have to say")
+    wait(4); H.expect(st.talk == nil and said == nil, "then they are gone, without another word")
+    Talk.endHook = realEnd
+    -- (what comes to mind first is partly chance: chance makes nothing urgent)
+    T.JITTER = 60; local z0 = ZombRand; ZombRand = function(n) return n - 1 end
+    begin(-5); H.expect(find("t.dog") == nil and find("t.loud") ~= nil, "something small stays small, however it comes to mind (" .. list() .. ")")
+    ZombRand, T.JITTER = z0, 0
+    H.expect(HN.Stance.entry(st, who).greeted == true, "and nobody says hello to somebody they are talking to")
+    -- opened again, when they had rather be elsewhere
+    begin(-5); H.expect(string.find(v.line, "flow_wrap", 1, true) ~= nil and find("t.dog") == nil and find("t.loud") ~= nil, "busy: they say with what, and hear only what presses (" .. tostring(v.line) .. ")")
+    local mm = F.margin; F.margin = function() return -5, "out" end
+    Talk.finish(rec.id, "bye"); Talk.begin(rec.id, you); v = Talk.view(rec.id)
+    H.expect(string.find(v.line, "flow_rested", 1, true) ~= nil, "just talked: nothing new to say")
+    Talk.finish(rec.id, "bye"); raised, rp = "t.yours", 5; yes = true
+    Talk.begin(rec.id, you); v = Talk.view(rec.id)
+    H.expect(string.find(v.line, "flow_rested", 1, true) ~= nil, "nor do they bring up small things")
+    Talk.finish(rec.id, "bye"); rp = 60
+    Talk.begin(rec.id, you); v = Talk.view(rec.id)
+    H.expect(string.find(v.line, "t_yours", 1, true) ~= nil, "but what presses they do")
+    Talk.finish(rec.id, "bye"); raised = nil; F.margin = mm
+    -- "before you go"
+    roll = 0
+    begin(40); raised = "t.yours"; local r1 = say("bye")
+    H.expect(r1 == true and st.talk ~= nil and string.find(v.line, "flow_holdon", 1, true) ~= nil and string.find(v.also or "", "t_yours", 1, true) ~= nil and list() == "tell", "you say goodbye, and they have one more thing (" .. tostring(v and v.line) .. ")")
+    say("P_tell"); say("bye"); H.expect(st.talk == nil, "once")
+    raised = nil; begin(40); raised = "t.yours"; m = 2; say("bye"); H.expect(st.talk == nil, "not when they would as soon be elsewhere")
+    raised = nil; roll = 0.5
+    F.margin, HN.now = realMargin, clock0
+    HN.Goals.list, HN.Goals.isNight = realGoals, night
+    Talk.say = realSay
+    Talk.note, Talk.can, Talk.face, T.raise, Pl.now = realNote, realCan, realFace, realRaise, realNow
+    F.roll = function() return ZombRand(1000) / 1000 end
+    getText = text0
+    RT.bodies[rec.id] = nil
+
+    -- what is so of their own life: told the same way ever after
+    T.data.count["t.own"], T.data.own = { any = 5 }, { ["t.own"] = true }
+    local ctx = { rec = { id = "x" }, st = {}, known = {} }
+    local first, same, other = T.wording(ctx, "t.own", "warm"), true, false
+    for _ = 1, 8 do if T.wording(ctx, "t.own", "blunt") ~= first then same = false end end
+    H.expect(first ~= nil and same, "asked nine times, in any mood: the same answer (" .. tostring(first) .. ")")
+    for i = 1, 6 do if T.wording({ rec = { id = i }, st = {}, known = {} }, "t.own", "warm") ~= first then other = true end end
+    H.expect(other, "somebody else has a story of their own")
+    T.data.own = {}
+    local seen, n = {}, 0
+    for _ = 1, 5 do local k = T.wording(ctx, "t.own", "warm") if not seen[k] then seen[k] = true n = n + 1 end end
+    H.expect(n == 5, "anything else: a new wording each time")
+
+    -- the checker
+    local C = require "HumanNature/HN_TalkCheck"
+    local all = function() return true end
+    local known = { fact = all, slot = all, effect = all, voices = { "plain" } }
+    local function bad(t) local d = { threads = { ["t.dog"] = th["t.dog"], ["flow.wrap"] = th["flow.wrap"], ["t.x"] = t }, count = {} } for id in pairs(d.threads) do d.count[id] = two end local o = {} for _, b in ipairs(C.run(d, known)) do o[#o + 1] = b.text end return table.concat(o, "; ") end
+    H.expect(bad(one("t.x", { leads = { { to = "t.dog", key = "k" } } })) == "", "a sound lead")
+    H.expect(string.find(bad(one("t.x", { leads = { { to = "t.gone", key = "k" } } })), "leads to t.gone, which is not there", 1, true) ~= nil, "a lead to nowhere is refused")
+    H.expect(string.find(bad(one("t.x", { leads = { { to = "flow.wrap", key = "k" } } })), "you can't open", 1, true) ~= nil, "nor to what you can't open")
+    H.expect(string.find(bad(one("t.x", { turns = { { to = "t.dog" } } })), "never bring up", 1, true) ~= nil, "nor a turn to what they never bring up")
+    REAL_TALK = false
+    HN.removeAll()
+    timeOfDay = nil
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -33473,6 +33702,9 @@ H.expect(ok142, "section 142 ran to the end (" .. tostring(err142) .. ")")
 local ok143, err143 = pcall(section143)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok143, "section 143 ran to the end (" .. tostring(err143) .. ")")
+local ok144, err144 = pcall(section144)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok144, "section 144 ran to the end (" .. tostring(err144) .. ")")
 end)()
 
 H.done()

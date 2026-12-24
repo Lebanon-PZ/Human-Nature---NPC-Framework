@@ -50,7 +50,6 @@ Manner.OF = {
 }
 Manner.OWN = 22                -- points of their own dice
 Manner.ANGRY = 8               -- held against you, from here they are blunt with you
-Manner.PATIENCE = 9
 Manner.CUT = 1440              -- a broken talk is picked up within this
 Manner.KEEP, Manner.DROP = 1500, 400 -- wordings remembered; how many go when there are more
 
@@ -158,15 +157,6 @@ function Manner.resume(rec, who)
     if c.who ~= who or Places.now() - c.at > Manner.CUT or Thread.data.threads[c.t] == nil then return nil end
     return c.t, c.s, c.danger
 end
--- One more thing talked over today. True: they have had enough.
-function Manner.tire(rec, who)
-    local day = math.floor(Places.now() / 1440)
-    if rec.pat == nil or rec.pat.d ~= day then rec.pat = { d = day, n = 0 } end
-    rec.pat.n = rec.pat.n + 1
-    local most = Manner.PATIENCE + math.max(-4, math.min(8, Bond.trust(rec, who) / 5)) - (Traits.personality(rec, "loner") - 50) / 12
-    return rec.pat.n > most
-end
-
 function Manner.describe(rec) return "Talks: " .. Manner.voice(rec) end
 
 return Manner

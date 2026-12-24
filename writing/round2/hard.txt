@@ -23,12 +23,17 @@ thread food
     do   yield food if not they.stronger
     they foodno if they.stronger
     they foodhalf
+    quiet
   step now
     do   yield food if you.stronger and not they.brave
     they foodyes if you.stronger and not they.brave
     they foodno
+    quiet
   step drop
     they fooddrop
+    lead hard.sorry : I shouldn't have asked like that. I'm sorry.
+    lead now.lasteat if they.hungry : When did you last eat?
+    lead help.bite : Then I'm just asking. Could you spare a bite?
 
 thread water
   ask   Give me your water.
@@ -46,12 +51,17 @@ thread water
     do   hand water if not they.grudge
     they waterno if they.grudge
     they watersip
+    lead asking.water : Thank you. Is there any more around here?
+    lead meeting.name : Thank you. What do they call you?
   step all
     do   yield water if you.stronger and not they.brave
     they waterall if you.stronger and not they.brave
     they waterno
+    quiet
   step drop
     they said.luck
+    lead hard.sorry : I shouldn't have asked like that. I'm sorry.
+    lead asking.water : Is there any other water around here?
 
 thread disarm
   ask   Put your weapon on the ground.
@@ -59,6 +69,8 @@ thread disarm
   press 6
   press 8 if they.warned
   again 3 days
+  lead meeting.noharm : I mean no harm.
+  lead meeting.name : Let's start over. What's your name?
   step start
     do   demand weapon
     they disarmask
@@ -71,6 +83,7 @@ thread disarm
     do   yield weapon if you.stronger and not they.brave
     they disarmyes if you.stronger and not they.brave
     they disarmno
+    quiet
   step keep
     they said.easier
 
@@ -79,6 +92,7 @@ thread moveon
   when  not they.here.home and not together and not housemate and not they.trust
   press 4
   again 5 days
+  lead meeting.name : Let's start over. What's your name?
   step start
     do   demand leave
     they movewho
@@ -87,11 +101,17 @@ thread moveon
     pick wrong do backoff : I had no right to say that.
   step light
     they movelight
+    lead meeting.headed : Where will you go?
+    lead asking.trouble : Is somebody else around here giving you trouble?
   step firm
     they movego if you.stronger and not they.brave
     they moveno
+    quiet
   step wrong
     they movewrong
+    lead light.home : Do you live around here?
+    lead meeting.name : Let's start over. What's your name?
+    lead hard.sorry : And I'm sorry for the rest of it, too.
 
 words foodlast
   terse     I can't. I'd have nothing to eat myself. / I'm hungry too. Look at me.
@@ -305,10 +325,14 @@ thread onlyneed
     pick stop do backoff : No. Keep it. I can't do this.
   step some
     they tooksome
+    quiet
   step all
     they tookall
+    quiet
   step stop
     they stopped
+    lead hard.sorry : I'm sorry. I don't know what I was doing.
+    lead now.holding : Are you all right?
 
 # A gun is held on them.
 thread shootme
@@ -323,12 +347,16 @@ thread shootme
     pick reason do threaten : That depends on you.
   step lower
     they gunlowered
+    lead hard.sorry : I'm sorry. I shouldn't have done that.
+    lead meeting.noharm : I mean no harm. I know how it looked.
   step hands
     they gunhands
     pick lower do lower : All right. I'm lowering it.
     pick reason do threaten : Stay like that.
+    quiet
   step reason
     they gunreason
+    quiet
 
 # They hold one on you. Talking them down takes two goes.
 thread putdown
@@ -336,6 +364,8 @@ thread putdown
   when  gun.on.you
   press 90
   again 1 days
+  lead hard.walkaway : What if we both just walk away?
+  lead meeting.name : What do they call you?
   step start
     they gunstays
     pick look do kind : Look at me. I'm not one of them.
@@ -348,12 +378,26 @@ thread putdown
     pick step : I'm going to take one step back.
   step slept
     they gundown
+    pick happened do kind : What happened to you?
+    pick easy do kind : You can breathe now. I'm no trouble.
   step mine
     they gunmine
+    lead meeting.name : Good. What's your name?
+    lead meeting.noharm : I mean no harm. I never did.
   step step
     they gunstep
   step dare
     they gundare
+    quiet
+  step happened
+    they whathappened
+    lead asking.trouble : Are they still around? Anyone I should watch for?
+    lead people.goodones : So how do you tell the good ones now?
+    lead meeting.name : What's your name?
+  step easy
+    they said.easier
+    lead meeting.name : What's your name?
+    lead now.holding : Are you holding up at all?
 
 # They know whether there is anything in it. You don't.
 thread empty
@@ -361,6 +405,8 @@ thread empty
   when  gun.on.you
   press 60
   again 2 days
+  lead hard.putdown : Put the gun down. Let's talk.
+  lead hard.walkaway : What if we both just walk away?
   step start
     they gunfull if they.have.rounds
     they gunbluff
@@ -368,15 +414,21 @@ thread empty
     pick show : Then show me.
   step believe
     they said.easier
+    lead hard.putdown : So put it down, and let's talk.
+    lead hard.walkaway : What if we both just walk away?
   step show
     they showfull if they.have.rounds
     they showempty
+    lead hard.putdown : I see. Now put it down, and let's talk.
+    lead hard.walkaway : All right. What if we both just walk away?
 
 thread shaking
   ask   Your hands are shaking.
   when  gun.on.you and they.nervy or gun.on.you and shaken
   press 75
   again 2 days
+  lead hard.putdown : Put the gun down. Let's talk.
+  lead hard.walkaway : What if we both just walk away?
   step start
     they shaking
     pick breathe do kind : Breathe. Nobody here is moving.
@@ -384,10 +436,18 @@ thread shaking
     pick never : You've never done this before.
   step breathe
     they breathes
+    pick thought : Who did you think I was?
+    pick finger : Good. Now take your finger off the trigger.
   step finger
     they finger
+    lead hard.putdown : Now put it all the way down. Let's talk.
+    lead hard.walkaway : What if we both just walk away?
   step never
     they neverdone
+  step thought
+    they whoithought
+    lead hard.putdown : Well, I'm not. Put the gun down. Let's talk.
+    lead hard.walkaway : Then what if we both just walk away?
 
 # They hold you up. Most of them hate it, and are polite.
 thread robyou
@@ -404,23 +464,38 @@ thread robyou
     pick no do threaten : No. You'll have to come and take it.
   step give
     they robgive
+    quiet
   step nothing
     they robnothing
+    quiet
   step why
     they robwhy
     pick split do kind do open give : Sit down. We'll split what I've got.
     pick give do open give : Fine. Take it, and go.
   step split
     they robsplit
+    pick first : How long have you been doing this?
+    pick eat do kind : Eat. We don't have to talk about it.
   step no
     they robforce if they.stronger
     they robback
+    quiet
+  step first
+    they robfirst
+    lead meeting.name : What's your name?
+    lead people.goodones : And how do you tell the good ones, now?
+    lead feelings.hope : Do you think it gets better?
+  step eat
+    they said.thanked
+    lead meeting.name : What do they call you?
+    lead now.holding : Are you holding up at all?
 
 thread leaveme
   ask   Only what you need. Leave me the rest.
   when  they.robbing and you.have.food
   press 85
   again 1 days
+  lead hard.walkaway : What if we both just walk away?
   step start
     they robrest
     pick bad do kind : You're not a bad person. I can tell.
@@ -428,10 +503,19 @@ thread leaveme
     pick swap do open trade : Then trade me for it. Nobody has to know.
   step bad
     they notbad
+    pick took : What did it take, to get to this?
+    pick swap do open trade : Then trade me for it. Nobody has to know.
   step face
     they robface
+    quiet
   step swap
     they robtrade
+    lead deals.good : This {theirs}. Is it any good?
+    lead deals.worth : So what's worth the most to you?
+  step took
+    they whatittook
+    lead hard.walkaway : What if we both just walk away from this one?
+    lead feelings.hope : Do you think it gets better?
 
 # Backing off, and nobody has to look small.
 thread walkaway
@@ -447,14 +531,18 @@ thread walkaway
     pick never do kind : Nobody lost. We never met.
   step slow
     they walkslow
+    quiet
   step never
     they nevermet
+    quiet
 
 thread before
   ask   Before you do anything, think.
   when  gun.on.you or they.robbing
   press 70
   again 2 days
+  lead hard.walkaway : So what if we both just walk away?
+  lead hard.putdown : Put the gun down. Let's talk.
   step start
     they thinkwhat
     pick people lie : There are three more of us close by.
@@ -463,6 +551,7 @@ thread before
   step people
     they lookround if they.nervy
     they threemore
+    quiet
   step noise
     they deadhear
   step after
@@ -913,6 +1002,7 @@ thread facedtheft
   raise you.stole.seen and not made.up
   press 58
   again 3 days
+  lead hard.sorry : I'm sorry for what I did.
   step start
     they sawyou
     pick own do sorry : I did. I was hungry.
@@ -921,16 +1011,24 @@ thread facedtheft
     pick use do slight : You weren't using it.
   step own
     they owned
+    lead help.need : Is there anything you need now?
+    lead youthem.chance : Would you give me another chance?
+    lead now.lasteat : When did you last eat?
   step deny
     they denied
     pick own do sorry : All right. It was me.
     pick leave : Think what you like.
+    quiet
   step back
     they bringback
+    lead youthem.trustme : Do you trust me to?
+    lead help.need : Is there anything you need till then?
   step use
     they wasusing
+    quiet
   step leave
     they said.stung
+    quiet
 
 # They know already, and have not said so.
 thread owning
@@ -938,6 +1036,8 @@ thread owning
   when  you.stole and not you.stole.seen and not made.up
   press 34
   again once
+  lead hard.sorry : I'm sorry I did it.
+  lead youthem.trustme : Can you still trust me?
   step start
     they knewit
     pick right do open give : Let me make it right.
@@ -945,16 +1045,21 @@ thread owning
     pick had : I had nothing left. It was just sitting there.
   step right
     they makeright
+    lead help.need : Is there anything you need?
+    lead hard.sorry : And I'm sorry. I should have said that first.
   step silent
     they saidnothing
   step had
     they youcouldask
+    lead hard.sorry : You're right. I'm sorry for what I did.
+    lead help.need : Is there anything you need now?
 
 thread youtook
   ask   You took something of mine.
   when  they.stole and not made.up
   press 48
   again 3 days
+  lead people.thieves : Does much stealing go on around here?
   step start
     they tookyes if they.sorry or they.honest
     they tookno
@@ -966,22 +1071,37 @@ thread youtook
     pick drop if not they.sorry and not they.honest do backoff : Maybe I've got it wrong.
   step want
     they wantback
+    lead now.holding : Were you in a bad way? Are you holding up now?
+    lead deals.any : Then do you want to swap me something for it?
   step why
     they whytook
+    pick enough do kind : Are you getting by now?
+    pick keep do kind : Keep it. Next time, ask me.
   step keep
     they keptit
+    lead help.need : Is there anything else you need?
+    lead feelings.friend : Are we friends, you and me?
   step warn
     they caughtme
+    quiet
   step sure
     they tookstill
+    quiet
   step drop
     they tookdrop
+  step enough
+    they gettingby
+    lead help.need : Is there anything you need?
+    lead youthem.makeof : And me? What do you make of me?
+    lead people.thieves : Does much of it go on around here? Stealing?
 
 # Something you told them of yourself was not so.
 thread liecaught
   raise lie.caught
   press 42
   again 6 days
+  lead youthem.trustme : Do you still trust me?
+  lead youthem.chance : Would you give me another chance?
   step start
     they liestart
     pick then : I didn't know you then.
@@ -993,16 +1113,21 @@ thread liecaught
     pick small do slight : It was a small thing. Does it still matter?
   step now
     they askanything
+    lead youthem.trustme : Then do you trust me?
+    lead feelings.friend : Are we still friends, you and me?
   step sorry
     they liesorry
   step small
     they liesmall
+    quiet
 
 thread sorry
   ask   I'm sorry for what I did.
   when  you.struck and not you.sorry.before and not made.up or you.stole and not you.sorry.before and not made.up or you.threatened and not you.sorry.before and not made.up
   press 52
   again 1 days
+  lead help.need : Is there anything you need?
+  lead youthem.chance : Would you give me another chance?
   step start
     do   sorry
     they sorryno if they.grudge and not they.trust
@@ -1013,8 +1138,12 @@ thread sorry
     pick said : That's all I came to say.
   step mend
     they mendit
+    lead help.need : Is there anything you need right now?
+    lead youthem.trustme : Do you trust me at all?
   step mean
     they meanit
+    lead youthem.chance : So would you give me another chance?
+    lead youthem.trustme : Do you trust me at all?
   step said
     they cametosay
 
@@ -1024,6 +1153,8 @@ thread sorryagain
   when  you.sorry.before and not made.up and they.grudge
   press 40
   again 4 days
+  lead hard.behindus : Can we put it behind us?
+  lead youthem.chance : Would you give me another chance?
   step start
     do   sorry
     they sorrytwice
@@ -1036,12 +1167,15 @@ thread sorryagain
     they whatworth
   step else
     they whatelse
+    quiet
 
 # You hit them, on another day.
 thread youhit
   raise you.struck and not made.up and not gun.on.them and not you.robbing
   press 56
   again 4 days
+  lead hard.sorry : I'm sorry for what I did.
+  lead now.holding : Are you holding up all right?
   step start
     they youhit
     pick wrong do sorry : I shouldn't have done it.
@@ -1050,18 +1184,27 @@ thread youhit
     pick again do threaten : Don't make me do it twice.
   step wrong
     they shouldnt
+    lead hard.behindus : Can we put it behind us?
+    lead now.holding : Are you holding up all right?
   step thought
     they comingat
+    lead hard.sorry : Then I got it wrong. I'm sorry for what I did.
+    lead youthem.scare : Do I scare you now?
   step hurt
     they stillhurts
+    lead hard.sorry : I'm sorry for what I did.
+    lead now.holding : And the rest of you? Holding up?
   step again
     they twice
+    quiet
 
 thread theyhit
   ask   You hit me.
   when  they.struck and not made.up and not gun.on.you
   press 50
   again 4 days
+  lead hard.behindus : Can we put it behind us?
+  lead youthem.makeof : So what do you make of me now?
   step start
     they ihitsorry if they.sorry
     they ihit
@@ -1070,16 +1213,24 @@ thread theyhit
     pick keep do threaten : I'm not going to forget it.
   step why
     they whyhit
+    lead youthem.look : Is that why you look at me like that?
+    lead youthem.makeof : And what do you make of me now?
+    lead hard.behindus : Can we put it behind us?
   step even
     they callit
+    lead feelings.friend : So are we friends, you and me?
+    lead now.holding : Are you holding up all right?
   step keep
     they dontforget
+    quiet
 
 # They feel bad about something they did to you, and have been putting it off.
 thread theysorry
   raise they.sorry and not made.up and not gun.on.you and not they.robbing
   press 57
   again 5 days
+  lead now.holding : Are you holding up all right?
+  lead youthem.makeof : What do you make of me these days?
   step start
     they mysorry
     pick good do kind : It's all right. It's done.
@@ -1087,10 +1238,13 @@ thread theysorry
     pick no do slight : I don't want it.
   step good
     they letoff
+    lead feelings.friend : So are we friends, you and me?
+    lead now.holding : Are you holding up all right?
   step while
     they takeyourtime
   step no
     they notwanted
+    quiet
 
 words sawyou
   terse     You took my {stolen}. I saw you. / I want to talk about my {stolen}. You have it.
@@ -1557,6 +1711,8 @@ thread getout
   raise they.here.home and indoors and not housemate and not together and not they.warned and not they.trust and not made.up
   press 54
   again 2 days
+  lead asking.houses : Then which houses are empty?
+  lead asking.bed : Is there anywhere else to sleep near here?
   step start
     they inmyhouse
     pick go do backoff : I thought it was empty. I'm going.
@@ -1567,8 +1723,12 @@ thread getout
   step wait
     they waitno if they.grudge
     they waithere
+    lead now.dead : Did you see how many there are?
+    lead home.sit : Mind if I sit down a minute?
+    lead meeting.name : What do they call you?
   step sign
     they mynameonit
+    quiet
 
 # Told once already.
 thread toldonce
@@ -1582,11 +1742,16 @@ thread toldonce
     pick stay do threaten : I'm not going anywhere.
   step gone
     they said.easier
+    quiet
   step minute
     they oneminute
+    lead hard.sorry : I came to say I'm sorry for what I did.
+    lead youthem.chance : Would you give me another chance?
+    lead help.need : I came to ask if there's anything you need.
   step stay
     they lasttime
     leave
+    quiet
 
 # An empty house, and two people who found it.
 thread whosehouse
@@ -1594,6 +1759,8 @@ thread whosehouse
   when  indoors and not they.here.home and not housemate and not together
   press 17
   again 4 days
+  lead now.safehere : Is it safe in here?
+  lead meeting.alone : Are you on your own in here?
   step start
     they nobodys
     pick first : I was here first.
@@ -1604,14 +1771,21 @@ thread whosehouse
   step room
     they roomno if they.loner
     they roomtwo
+    turn telling.alone
+    lead meeting.name : Then I should know your name.
+    lead now.safehere : Is it safe in here?
+    lead now.lasteat : When did you last eat?
   step look
     they lookaround
+    lead now.safehere : Is it safe in here?
+    lead asking.houses : Is it any good? Which houses are worth a look?
 
 # What you once said to them, come back round.
 thread remembered
   raise you.threatened and not you.robbing and not gun.on.them and not made.up
   press 46
   again 6 days
+  lead youthem.startover : I'd like to start over, you and me.
   step start
     they yousaidit
     pick scared do sorry : I was scared. I shouldn't have said it.
@@ -1619,15 +1793,21 @@ thread remembered
     pick forgot do slight : I'd forgotten all about that.
   step scared
     they scaredtoo
+    lead youthem.startover : I'd like to start over, you and me.
+    lead feelings.scare : What scares you most?
   step meant
     they meantit
+    quiet
   step forgot
     they youforgot
+    quiet
 
 thread killme
   raise they.fear.you and you.stronger and not together and not housemate and not gun.on.them
   press 47
   again 8 days
+  lead youthem.scare : Do I scare you that much?
+  lead youthem.startover if you.threatened : I'd like to start over, you and me.
   step start
     they killme
     pick no do kind : No. I'm not going to do that.
@@ -1635,11 +1815,19 @@ thread killme
     pick why : What makes you ask?
   step no
     they killno
+    turn telling.killed
+    lead youthem.scare : Do I scare you that much?
+    lead meeting.noharm : I mean no harm. I never did.
   step unless
     they killunless
   step why
     they killwhy
     pick no do kind : I'm not going to hurt you.
+    pick tried : Did somebody try?
+  step tried
+    they sometried
+    pick no do kind : I'm not going to hurt you.
+    pick unless : I won't, unless I have to.
 
 # They warned you off once. Now it is quieter.
 thread wouldyou
@@ -1647,6 +1835,8 @@ thread wouldyou
   when  they.warned and not they.here.home and not gun.on.you and not they.robbing
   press 26
   again once
+  lead youthem.makeof : And now? What do you make of me?
+  lead youthem.trustme : Do you trust me now?
   step start
     they wouldhave if they.brave
     they dontknow
@@ -1656,16 +1846,28 @@ thread wouldyou
   step before
     they haveonce if they.honest and killed.person or they.honest and secret.killed and they.close
     they notsaying
+    pick who if they.honest and killed.person or they.honest and secret.killed and they.close : Did you know them?
+    pick glad do kind : Then I'm glad you didn't have to, that day.
   step glad
     they gladtoo
+    turn telling.killed
+    lead youthem.trustme : Do you trust me now?
+    lead youthem.firstsight : What did you think, the first time you saw me?
   step same
     they samehere
+  step who
+    they didyouknow
+    turn telling.killed
+    lead feelings.nights : Do the nights get to you?
+    lead feelings.pray : Do you pray?
 
 # They hit you, you could have finished it, and you did not.
 thread mercy
   raise they.struck and you.stronger and not made.up and not gun.on.you
   press 45
   again once
+  lead youthem.makeof : So what do you make of me now?
+  lead feelings.friend : Are we friends, then, you and me?
   step start
     they letmego
     pick few do kind : There's few enough of us left.
@@ -1673,15 +1875,21 @@ thread mercy
     pick owe : You owe me for that.
   step few
     they fewofus
+    lead people.howmany : How many of us are left, do you think?
+    lead youthem.makeof : So what do you make of me now?
   step tired
     they justtired
   step owe
     they owelife
+    lead hard.theyhit : You did hit me, you know.
+    lead help.callin : I'd like to use it now. You owe me one.
 
 thread cupboards
   raise they.hungry and you.hungry and indoors and not they.here.home and not together and not housemate
   press 36
   again 2 days
+  lead now.lasteat : When did you last eat?
+  lead asking.food : Is there any food left around here at all?
   step start
     they samething
     pick split do kind : We look together, and split it.
@@ -1690,18 +1898,29 @@ thread cupboards
     pick mine do slight : I'm quicker than you.
   step split
     they lookboth
+    pick hope : What are you hoping for?
   step coin
     they coin
   step yours
     they yourturn
+    lead meeting.name : What do they call you?
+    lead now.lasteat : When did you last eat?
   step mine
     they quicker
+    quiet
+  step hope
+    they hopingfor
+    turn telling.alone
+    lead light.meal : What's the best thing you ever ate?
+    lead now.lasteat : When did you last eat?
 
 # A night under one roof with somebody they do not trust.
 thread line
   raise indoors and night and they.wary and not they.trust and not they.here.home and not housemate and not together
   press 41
   again 3 days
+  lead feelings.nights : Do the nights get to you?
+  lead meeting.name : What's your name? In case I have to yell it.
   step start
     they theline
     pick suits : Suits me.
@@ -1709,16 +1928,25 @@ thread line
     pick over : And if I cross it?
   step suits
     they linedone
+    pick crossed : Did somebody cross it, once?
   step door
     they linedoor
   step over
     they crossit
+    pick crossed : Did somebody cross it, once?
+    pick suits : I won't. It suits me.
+  step crossed
+    they crossedonce
+    lead feelings.nights : Do the nights get to you?
+    lead people.goodones : So how do you tell the good ones?
 
 thread behindus
   ask   Can we put it behind us?
   when  they.grudge and you.sorry.before and not made.up or you.struck and they.struck and not made.up
   press 45
   again 5 days
+  lead youthem.trustme : Do you trust me at all?
+  lead help.need : Is there anything you need?
   step start
     they behindno if they.grudge and not they.trust
     they behindus
@@ -1727,6 +1955,9 @@ thread behindus
     pick both : We both did things.
   step hello
     they startagain
+    lead meeting.hello : Hello. I'm just saying hello, this time.
+    lead youthem.makeof : So what do you make of me, this time?
+    lead now.holding : Hello. Are you holding up all right?
   step take
     they takewhat
   step both
@@ -1737,6 +1968,7 @@ thread afraid
   raise they.fear.you and together and they.honest or they.fear.you and housemate and they.honest
   press 39
   again 12 days
+  lead youthem.trustme : Do you trust me, though?
   step start
     they afraid
     pick did : What did I do?
@@ -1745,10 +1977,17 @@ thread afraid
   step did
     they whatdid
     pick never do kind : I'll watch it. Tell me when I do.
+    pick other do kind : Was there somebody like that, before me?
   step never
     they neverwanted
+    lead youthem.trustme : Do you trust me, though?
+    lead feelings.friend : Are we friends, you and me?
   step good
     they goodfear
+    quiet
+  step other
+    they likethat
+    pick never do kind : I'll watch it. Tell me when I do it.
 
 # You take them for somebody who takes orders.
 thread order
@@ -1756,6 +1995,8 @@ thread order
   when  together and not leads.you
   press 5
   again 8 days
+  lead together.door : So which of us goes through a door first?
+  lead together.split : If we get split up, where do we meet?
   step start
     they orderfear if they.fear.you
     they orderno
@@ -1764,16 +2005,27 @@ thread order
     pick alone do slight : Then you can walk by yourself.
   step asked
     they askedbetter
+    lead together.door : Which of us goes through a door first, then?
+    lead together.where : So where do you think we should go next?
   step alive
     they keepalive
+    pick lost do about lost : I lost people who didn't listen.
+    pick asked do kind : It came out wrong. I'm asking.
   step alone
     they walkalone
+    quiet
+  step lost
+    they lostpeople
+    lead feelings.scare : What scares you most?
+    lead together.split : If we get split up, where do we meet?
 
 thread boots
   ask   If I sleep here, do I wake up with my boots on?
   when  night and not they.trust and not housemate and not together or evening and not they.trust and not housemate and not together
   press 18
   again 6 days
+  lead people.thieves : Does much stealing go on around here?
+  lead feelings.nights : Do the nights get to you?
   step start
     they bootson
     pick light : I sleep light. Just so you know.
@@ -1781,16 +2033,25 @@ thread boots
     pick you do kind : You look like you need the sleep more than I do.
   step light
     they lightsleeper
+    turn telling.alone
+    lead feelings.nights : Is it the nights? Do they get to you?
+    lead people.thieves : Does much stealing go on around here?
   step swap
     they swapbags
+    lead deals.keep : Is there anything in here you'd never swap?
+    lead people.thieves : Does much stealing go on around here?
   step you
     they needsleep
+    lead light.dream : Do you still dream, when you do sleep?
+    lead now.holding : Are you holding up at all?
 
 # It was settled, and neither of you knows how to stand.
 thread square
   raise made.up
   press 35
   again once
+  lead feelings.friend : So are we friends, you and me?
+  lead youthem.trustme : Do you trust me, though?
   step start
     they square
     pick yes do kind : We're square. I mean it.
@@ -1798,10 +2059,17 @@ thread square
     pick count : I'm still keeping an eye on you.
   step yes
     they said.thanked
+    turn telling.news
+    lead feelings.friend : So are we friends, you and me?
+    lead now.holding : And how are you? Holding up?
   step odd
     they politeness
+    lead light.weather : How do people do this? Some weather.
+    lead light.joke : Do you know any jokes?
+    lead now.next : So. What will you do now?
   step count
     they aneye
+    lead youthem.trustme : Do you trust me, though?
 
 words inmyhouse
   terse     You're in the wrong house. I live here. / This is my home. Get out of it.
@@ -2412,3 +2680,115 @@ words aneye
   careful   I'd do the same. It will ease off, if we let it. / That's honest. I'd rather have that than a smile.
   talkative Fine! I'm very watchable. I juggle. I don't juggle. / That's all right, I do my best stuff with an audience.
   cold      Naturally. It's mutual. / I'd think you careless if you weren't.
+
+# ---- Further into it (v0.3.0): what comes after those last lines.
+
+words whathappened
+  terse     Two men came to my door. They wanted to talk, too. / Somebody asked me for help. It wasn't help they wanted.
+  warm      I opened the door to a nice young man. He wasn't by himself. / I fed somebody, dear. They came back in the night for the rest.
+  dry       I lent somebody a ladder. They used it. / Good manners. I said "after you" to the wrong person.
+  nervous   They came in while I was asleep. So I don't. So now I don't. / I heard them through the wall. They were talking about my things.
+  blunt     People. What else ever happens to anybody? / I trusted a guy with a nice laugh. Never again.
+  careful   I shared a house with somebody. One morning half of it was gone. / I let someone stand where you're standing. Once.
+  talkative A man asked me the time. That's all. And I looked down at my wrist. / I told somebody where I slept. I talk. You can tell that I talk.
+  cold      I was robbed by someone I'd bandaged that morning. / Nothing unusual. That's what I find hard to forgive.
+
+words whoithought
+  terse     The ones from last week. You walk like one of them. / I didn't think. I saw a shape and pulled it out.
+  warm      Somebody who'd already been here once, dear. / One of the dead, first. Then a person. The person was worse.
+  dry       My landlord. / For a second? My ex. You had a close call.
+  nervous   I don't know! Everybody! You came around the corner and you were everybody. / There was a man. He was your height. It's only the height.
+  blunt     Trouble. I'm still not sure you aren't. / Doesn't matter. You're not him.
+  careful   Somebody I've been expecting. I'd been so sure it would be today. / The one who followed me out of the last town. You're not. I see that.
+  talkative A burglar, or a ghost, or my cousin. I owe all three of them. / I heard boots, and I did the rest in my head. It's awful in there.
+  cold      Something I'd left unfinished. You aren't it. / Whoever comes next. Someone always does.
+
+words robfirst
+  terse     A week. I'm not good at it. / You're the second. The first one cried.
+  warm      Since the soup ran out. Before that I only knocked on doors. / You're my first, dear. I practiced on my own face in a window.
+  dry       I'm new. Is there a card for complaints? / Long enough to learn that everybody says "please".
+  nervous   I've only done it once. They didn't have anything either. / I don't do this! I know I'm doing it. I don't do this, though.
+  blunt     Since somebody did it to me. / Long enough. Eat.
+  careful   Twice. I remember both of them better than my own birthday. / Since I understood nobody was coming. I put it off for a week.
+  talkative Three days. The first fellow talked me out of it. We played cards. / I had a whole speech, and I dropped half of it. You were so nice.
+  cold      Since it became sensible. I'd hoped you wouldn't ask over food. / You'd be the fourth. The others didn't offer me a seat.
+
+words whatittook
+  terse     Nine days. That's how long I stayed a nice person. / One bad week. It doesn't take much.
+  warm      I gave mine away, dear. All of it. Nobody gave any back. / I stood in a line for a whole day. There was nothing at the end of it.
+  dry       Lunch. I missed about thirty of them. / It's a short walk. They ought to put up a railing.
+  nervous   I kept waiting for somebody to say what to do. Nobody did. So. / I looked in a mirror, and I could count my ribs. So I went out.
+  blunt     Same as it'd take you. Skip a few meals and see. / Somebody took mine first. That's how it goes around.
+  careful   I drew a line, and I moved it. Then I moved it again. / First I got hungry. Then I found out that it works.
+  talkative You tell yourself "just this once". It's amazing how many there are. / I said I'd never. Out loud, to a whole room. That room's empty now.
+  cold      Less than I'd have guessed. That's what kept me up at night. / A locked church. I'd rather not go into it.
+
+words gettingby
+  terse     Better than I was. I don't take things anymore. / Some days. Today's one of them.
+  warm      I am, dear. It's easier to be good when you've had supper. / Near enough. Would you believe you're the first one who's asked?
+  dry       I'm down to one crime a week. / Two meals and one regret a day. It's a balanced diet.
+  nervous   Kind of. Are you checking on me? After what I did? / I think so. I put something by every day. So I won't have to, again.
+  blunt     What do you care? ...Yeah. I'm eating. / Don't be nice about it. I had my fists all ready.
+  careful   I am. I keep a little back now, so it won't happen twice. / Well enough that I can afford to be ashamed of it.
+  talkative Now I feel two inches tall. Yes. I'm fine. Thanks for asking. / I found a whole shelf of soup the very next day. The next day!
+  cold      I am. It was an odd week. I didn't recognize myself in it. / Adequately. You're strange, to ask it.
+
+words sometried
+  terse     Yes. He asked my name first. / Once. I was faster. I'm not always faster.
+  warm      My own neighbor, dear. Over a generator. / Yes. He said "sorry" the whole time. That's the part I still hear.
+  dry       Twice. I'm told I bring it out in people. / Once, with a garden fork. In fairness, it was his garden.
+  nervous   He had my sleeve. He only had my sleeve. I left him the coat. / Yes. I don't want to tell it. He was wearing a tie.
+  blunt     Sure. He won't try it again. / Hasn't everybody had that? Where have you been all summer?
+  careful   Yes. I'd been so careful to be polite to him. / More than once. They're calmer than you'd think, right before.
+  talkative A lady! With a hymnbook! I never saw it coming. The book, I mean. / Yes, and I talked the whole time. I think that's why he quit.
+  cold      One did. We'd eaten together. / Yes. I learned a good deal from how he went about it.
+
+words didyouknow
+  terse     No. I learned the name after. I wish I hadn't. / A little. We'd shared a fire.
+  warm      Well enough to know how they took their coffee. / No, dear. I went through the pockets for a name. There was a comb.
+  dry       We'd been introduced. Briefly. / Enough to say hello. I've gone back over that hello.
+  nervous   No. I see them all the time now, though. So I kind of do. / I don't know. They knew me. They said my name. They did.
+  blunt     Does it help if I say no? No. / Yeah. Next question.
+  careful   I made it a rule not to answer that. I'll break it. Yes. / No. It mattered less than I thought it would. Then it mattered more.
+  talkative Yeah. He told me a joke once. It was a good one. I can't tell it now. / No. So now I ask everybody everything. You see? Just in case.
+  cold      By sight. / I knew what they wanted. I've never been sure it was worth it.
+
+words hopingfor
+  terse     Peaches. It's never peaches. / Anything that still has a label on it.
+  warm      A jar somebody put up themselves, with the date in pencil. / Cocoa. It's silly. There's no milk. But cocoa, dear.
+  dry       A waiter. / A ham, a note saying "help yourself", and a nap.
+  nervous   That there's nobody in the pantry. Then soup. In that order. / Something that doesn't move. And then crackers.
+  blunt     Meat. Quit talking and open doors. / Not beets. I'll eat them. But not beets.
+  careful   Something we can cut in half without having to think about it. / Salt, and lard. People leave those, and they'll carry you for weeks.
+  talkative Chocolate pudding, with the skin on it. You could have the skin. / You know when there's a second shelf behind the first? I live for that.
+  cold      I stopped hoping at cupboards. I just open them. / Sardines. I'm not ashamed of it.
+
+words crossedonce
+  terse     Yes. I woke up with a hand on my bag. / Once. That's why I draw it now.
+  warm      Yes, dear. He said he was cold. He wasn't cold. / Somebody did. I still wake up at that hour, to the minute.
+  dry       Once. He wanted my shoes. We each ended up with one. / A dog did. We came to terms. The dog was better than most.
+  nervous   Yes. I pretended to be asleep. The whole time. I was so good at it. / Once. So I don't sleep. So I'd know. I'd know if you did it.
+  blunt     Yeah. He walks funny now. / Why do you think I draw it?
+  careful   I hadn't drawn one. That was the trouble. / Once. He only moved my coat. I never did find out why.
+  talkative Yes, and I talked him back over it. It took till morning. / My old roommate, every night, for the fridge. You didn't mean that. Yes.
+  cold      Yes. I've slept lightly since. It saves time. / Somebody tested it. We didn't share breakfast.
+
+words likethat
+  terse     Yes. He always went quiet first, too. / Somebody I worked for. I learned to hear him on the stairs.
+  warm      My stepfather, dear. You're not him. I know you're not him. / There was. I used to listen for how the car door shut.
+  dry       A landlord, a boss, and a goose. The goose meant it least. / One. That's when I got funny. It helped.
+  nervous   Yes. How did you know? Can you see it on me? / A long time ago. My body doesn't know that it's a long time ago.
+  blunt     Yeah. And I swore I'd never stand near another one. / My old man. Leave it there.
+  careful   There was. I could tell the evening by how he hung up his hat. / Yes. He never once asked me what you just asked.
+  talkative Where do you think I learned to talk like this? It kept him laughing. / Yes. If I filled up the room, he couldn't find a place to start.
+  cold      One. I left with a suitcase and no shoes. / Yes. I promised myself I'd speak up sooner, the next time. I have.
+
+words lostpeople
+  terse     I'm sorry. You could have told me that first. / How many? ...All right. I'll listen.
+  warm      Oh, honey. And you've been carrying them along with us. / Then tell me their names some night. And in a pinch, I'll mind you.
+  dry       All right. No joke for that one. I'll listen. / You might have started there. It beats "do what I tell you".
+  nervous   Who? How? No, don't. I'll listen. I'll listen really hard. / So when you yell, it's, it isn't me you're yelling at. Oh.
+  blunt     Damn. Okay. Say "down" and I'll go down. / Why didn't you say that, instead of barking at me?
+  careful   I see. That's what I was hearing. I'd taken it for something else. / Then I'll listen sooner, and you'll explain sooner. Agreed?
+  talkative Oh. Okay. I talk when I'm scared, but I can hear you. I can. / You should've said! I was all set to make a speech about my rights.
+  cold      So it's grief that gives the orders. I can work with grief. / I understand. I don't plan on being added to them.

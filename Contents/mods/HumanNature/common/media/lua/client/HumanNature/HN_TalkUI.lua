@@ -231,6 +231,9 @@ function Win:fill()
     if v.arm ~= nil then note = getText(v.noteKey or "IGUI_HNT_note_" .. v.note, v.arm) else note = getText(v.noteKey or "IGUI_HNT_note_" .. v.note) end
     self.notes = UI.wrap(note, FONT, textW)
     self.lines = UI.wrap(Talk.text(v.line, v.args), FONT_LINE, textW)
+    if v.also ~= nil then -- (v0.3.0: in the same breath)
+        for _, l in ipairs(UI.wrap(Talk.text(v.also, v.alsoArgs), FONT_LINE, textW)) do self.lines[#self.lines + 1] = l end
+    end
     self.picks = {}
     for i = 1, #v.picks do
         local p = v.picks[i]

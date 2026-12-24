@@ -23,7 +23,7 @@ HN.ChatTest = CT
 
 local function shot(name) if HN.Auto ~= nil and HN.Auto.run ~= nil then getCore():TakeFullScreenshot("HN_" .. name .. ".png") end end
 local function done(c, text)
-    Chat.testing, HN.Stance.testYou = false, nil
+    Chat.testing, HN.Stance.testYou, HN.WalkUp.ON = false, nil, true
     PT.finish(c, text)
 end
 local function again(c) -- (as if hours had gone by)
@@ -116,7 +116,7 @@ function CT.chat(player)
     c.wx = px + 60
     Places.remember(c.a, "water", c.wx, py - 60, z, c.wx, py - 59, "the test", Places.now())
     HN.Stance.testYou = {}
-    Chat.testing, Chat.last = true, nil
+    Chat.testing, Chat.last, HN.WalkUp.ON = true, nil, false -- (v0.3.0: one of them came over to you in the middle of it)
     RT.say(player, "Overhear test: read what they say; about half a minute")
     RT.after(0.5, step)
 end

@@ -3,6 +3,8 @@ family home
 # The people you live with, and the house round you. Most of it needs "housemate"; the last
 # three are for somebody in their own home. A step that opens with "they x if ..." says what the
 # larder, the walls or the power really are.
+# (v0.3.0) The six that nobody asks for (yourkitchen, stayplans, yoursleep, ifgone, rule, wishsupper)
+# are what THEY want to know of you: the others turn to them.
 
 thread larder
   ask   How's the food holding out?
@@ -10,6 +12,11 @@ thread larder
   press 14
   press 20 if home.foodlow
   again 3 days
+  lead  home.water : And water? Do we have enough of that?
+  lead  now.lasteat if they.hungry : And you? When did you last eat?
+  lead  asking.houses if not home.foodfull : Which houses should I try first?
+  lead  home.supper : So what's for supper?
+  turn  home.wishsupper
   step start
     they foodlow if home.foodlow
     they foodfull if home.foodfull
@@ -20,12 +27,38 @@ thread larder
     pick night do slight : Somebody's been at it at night.
   step go
     they gofood
+    pick want : Anything you'd like, if I see it?
+    pick late : And if I'm late getting back?
   step less
     they lessfood
+    pick mine do kind : Take some of mine.
+    pick long : How long can we keep that up?
   step feast
     they feast
+    pick what : What are we celebrating?
   step night
     they nightsnack
+    pick me : Some of it was me.
+    pick push do slight : It's always you.
+  step want
+    they wantit
+  step late
+    they latehome
+    pick home.ifgone/look if they.trust : Would you come looking for me?
+    pick soon do kind : I won't be long.
+  step soon
+    they notlong
+  step mine
+    they said.thanked
+  step long
+    they howlong
+  step what
+    they celebrate
+  step me
+    they wasyou
+  step push
+    they said.stung
+    quiet
 
 thread water
   ask   Do we have enough water?
@@ -33,6 +66,9 @@ thread water
   press 11
   press 24 if home.waterlow
   again 3 days
+  lead  telling.taps : We should fill everything. The taps won't last.
+  lead  home.larder : And the food? How's that holding out?
+  lead  home.needs : What else does this place need?
   step start
     they waterlow if home.waterlow
     they waterfine
@@ -43,14 +79,29 @@ thread water
     they said.thanked
   step boiled
     they boiled
+    pick burn : What are you burning for it?
+    pick thanks do kind : Thanks for seeing to it.
   step wash
     they wash
+    pick first do kind : You go first.
+    pick burn : What are you burning, to heat it?
+  step burn
+    they burning
+  step thanks
+    they said.thanked
+  step first
+    they washfirst
 
 thread brought
   ask   What did you bring in today?
   when  housemate and they.brought
   press 27
   again 1 days
+  lead  home.larder : So how are the shelves looking now?
+  lead  now.longday : You look beat. Long day?
+  lead  asking.houses : Where should I look, when I go?
+  turn  before.album
+  turn  before.found
   step start
     they brought
     pick thanks do kind : That'll help. Thank you.
@@ -60,14 +111,28 @@ thread brought
     they said.thanked
   step where
     they foundwhere
+    pick left : Is there anything left there?
+    pick with do kind : I'll come with you next time.
   step all
     they isall
+    pick sorry do kind : I'm sorry. You did well.
+    pick with : I'll come with you next time.
+  step left
+    they leftthere
+  step with
+    they gowith
+  step sorry
+    they said.thanked
 
 thread turns
   ask   Who sits up tonight?
   when  housemate and evening or housemate and night
   press 15
   again 2 days
+  lead  telling.noise : I heard something out there last night.
+  lead  feelings.nights : Do the nights get to you?
+  lead  home.run : And if they did get in, where would we run?
+  turn  home.yoursleep
   step start
     they turn
     pick me do kind : I'll sit up. You sleep.
@@ -75,14 +140,28 @@ thread turns
     pick home.run/ : And if they get in?
   step me
     they sleepnow
+    pick hear : What should I listen for?
+    pick night do kind : Sleep well.
   step both
     they bothsleep
+    pick half : All right. Wake me halfway through.
+    pick hear : What are you listening for, exactly?
+  step hear
+    they listenfor
+  step night
+    they sleepwell
+    quiet
+  step half
+    they wakehalf
 
 # They bring it up, after a bad night.
 thread snore
   raise housemate and morning and they.tired
   press 22
   again 20 days
+  lead  now.lastnight : Did you get any sleep at all?
+  lead  telling.asleep : You're no better. You talk in your sleep.
+  lead  light.dream : Do you still dream, when you do get to sleep?
   step start
     they snore
     pick kick do kind : Kick me next time.
@@ -90,16 +169,28 @@ thread snore
     pick yard do slight : Sleep in the yard, then.
   step kick
     they kickme
+    pick hall : I could sleep at the other end of the house.
   step you
     they sodoyou
+    pick hall : I could sleep at the other end of the house.
+    pick rest do kind : Go lie down a while. I'll do your chores.
   step yard
     they said.stung
+    quiet
+  step hall
+    they downhall
+  step rest
+    they said.thanked
 
 # They think they called out in their sleep. "I didn't hear a thing" is a lie, and a kind one.
 thread shouted
   raise housemate and morning and shaken or housemate and morning and feels.low
   press 34
   again 6 days
+  lead  feelings.scare : What scares you most?
+  lead  feelings.hope : Do you think it gets better?
+  lead  before.weeks if they.open : How did you get through, those first weeks?
+  turn  home.yoursleep
   step start
     they shouted
     pick no lie do kind : I didn't hear a thing.
@@ -107,16 +198,36 @@ thread shouted
     pick cold do slight : You'll have them at the door.
   step no
     they kindlie
+    pick yes : All right. You did call out. What was it?
+    pick bed do kind : Go back to bed for an hour.
   step yes
     they didshout
+    pick who if they.open : Was there somebody in it?
+    pick wake do kind : Wake me, next time.
+    pick bed if not they.open : Go back to bed for an hour.
   step cold
     they said.stung
+    quiet
+  step bed
+    they backtobed
+  step wake
+    they wakeyou
+  step who
+    they dreamlost if not lost.nobody
+    they dreamself
+    pick here do kind : You're awake now. I'm right here.
+    pick wake : Wake me, if it comes back.
+  step here
+    they said.thanked
 
 # home.unsafe is a broken door or window, or the dead at the walls: the lines do for either.
 thread unsafe
   raise housemate and home.unsafe
   press 44
   again 2 days
+  lead  home.turns : So who sits up tonight?
+  lead  home.run : If they get in before that, where do we run?
+  lead  home.needs : What else does this place need?
   step start
     they unsafe
     pick fix do kind : I'll see to it today.
@@ -124,8 +235,13 @@ thread unsafe
     pick home.run/ : And if it doesn't hold?
   step fix
     they fixtoday
+    pick boards : Will you hold the boards for me?
   step hold
     they willhold
+    pick fix do kind : All right. I'll do it today.
+    pick boards : Fine. Will you hold the boards for me?
+  step boards
+    they holdboards
 
 thread run
   ask   If they get in here, where do we run?
@@ -133,6 +249,10 @@ thread run
   press 10
   press 14 if home.unsafe
   again 8 days
+  lead  home.turns : Who sits up tonight, then?
+  lead  before.weeks if they.open : How did you get through, those first weeks?
+  lead  feelings.scare : What scares you most, in all this?
+  turn  home.ifgone
   step start
     they runplan
     pick split : And if we get split up?
@@ -141,18 +261,29 @@ thread run
     they splitup
     pick back do kind : I'd come looking for you.
     pick fine : With luck, it won't come to that.
+    pick meet : So where do we meet?
   step back
     they said.thanked
   step with
     they notwithout
+    pick mean do kind : I mean it.
+    pick meet : Then let's pick a place to meet. Just in case.
   step fine
     they said.luck
+  step meet
+    they meetwhere
+  step mean
+    they meanit
 
 thread lights
   ask   Can't we have a light on?
   when  housemate and evening or housemate and night
   press 12
   again 4 days
+  lead  light.power : I still reach for the switch when I walk in.
+  lead  feelings.nights : Does the dark get to you?
+  lead  home.cards : Cards, then?
+  turn  telling.story
   step start
     they darkout if power.out
     they lighton
@@ -163,12 +294,20 @@ thread lights
     they onelight
   step hate
     they hatedark
+    pick talk do kind : Then keep talking to me.
+    pick home.cards/ : We could play cards by feel.
+  step talk
+    they talkdark
 
 thread supper
   ask   What's for supper?
   when  housemate and evening
   press 20
   again 2 days
+  lead  light.meal : What's the best thing you ever ate?
+  lead  home.larder : How's the food holding out, really?
+  lead  home.turns : And who sits up tonight?
+  turn  home.wishsupper
   step start
     they supperlow if home.foodlow
     they supper
@@ -177,16 +316,29 @@ thread supper
     pick again do slight : Not that again.
   step cook
     they youcook
+    pick tell : Talk to me while I do it.
   step more
     they seconds
   step again
     they supperagain
+    pick good do kind : I'm sorry. It's good.
+    pick push do slight : I can't eat this.
+  step tell
+    they whilecook
+  step good
+    they itsgood
+  step push
+    they said.stung
+    quiet
 
 thread shirt
   ask   Is that my shirt?
   when  housemate and not home.new
   press 11
   again 15 days
+  lead  light.boots : And your shoes? How are they holding out?
+  lead  before.carried : What did you bring with you, when you left home?
+  turn  home.rule
   step start
     they shirt
     pick keep do kind : Keep it. It looks better on you.
@@ -194,16 +346,24 @@ thread shirt
     pick off do slight : Take it off.
   step keep
     they keepshirt
+    pick get : So what do I get?
   step wash
     they washedback
   step off
     they said.stung
+    quiet
+  step get
+    they forshirt
 
 thread photos
   ask   Who do you think they were? In the photographs.
   when  housemate and indoors
   press 9
   again once
+  lead  before.carried : What did you take with you, when you left home?
+  lead  before.house if they.open : Did you lock your own door, when you left?
+  lead  before.neighbors : Did you know your neighbors, back home?
+  turn  home.yourkitchen
   step start
     they photos
     pick out : You think they got out?
@@ -215,22 +375,43 @@ thread photos
     pick up do kind : Let's leave them up.
   step down
     they takedown
+    pick own : Do you have any of your own? Photographs?
   step up
     they leaveup
+    pick own : Do you have any of your own? Photographs?
+  step own
+    they ownphoto
+    pick wish : Which one do you wish you had?
+  step wish
+    they photowish
 
 thread plant
   ask   Who's been watering that plant?
   when  housemate and indoors
   press 8
   again once
+  lead  feelings.going : What keeps you going, besides that plant?
+  lead  light.animals : Did you ever have a pet?
+  lead  home.photos : And the people in the photographs? Who were they?
   step start
     they plant
     pick well do kind : It's doing better than we are.
     pick water : That's drinking water.
   step well
     they doingwell
+    pick name : Does it have a name?
+    pick why : Why do you go to the trouble?
   step water
     they drinkwater
+    pick why : Why do you go to the trouble?
+    pick give do kind : It can have some of mine.
+  step name
+    they plantname
+    pick why : Why do you go to the trouble?
+  step why
+    they whyplant
+  step give
+    they said.thanked
 
 thread cards
   ask   Cards tonight?
@@ -238,6 +419,10 @@ thread cards
   press 13
   press 9 if feels.bored
   again 3 days
+  lead  light.joke : Know any jokes, while I shuffle?
+  lead  light.song : Do you ever get a song stuck in your head?
+  lead  home.turns : It's late. Who sits up tonight?
+  turn  telling.story
   step start
     they cards
     pick stakes : What are we playing for?
@@ -245,16 +430,35 @@ thread cards
     pick radio : Or we could try the radio.
   step stakes
     they stakes
+    pick deal : You're on. Deal.
+    pick who : Who taught you to play?
   step cheat
     they cheated
+    pick deal : One more hand. I'm watching you.
+    pick who : Who taught you to play like that?
   step radio
     they radio
+    pick on : Go on. Turn it on.
+  step deal
+    they dealt
+  step who
+    they whotaught
+    pick deal : Then show me. Deal.
+  step on
+    they static
+    lead  telling.voice : I got a voice on the radio, once.
+    lead  asking.army : Do you think anyone's coming for us?
+    lead  light.song : I miss songs. Do you get them stuck in your head?
 
 # {housemate}: somebody else who lives here, so only under home.many, and never to their face.
 thread crowd
   raise housemate and home.many and not other.near
   press 18
   again 10 days
+  lead  feelings.loner : You like it better on your own, don't you?
+  lead  home.takein : So you'd mind if somebody else moved in?
+  lead  people.trust : Who do you trust, out of everybody?
+  turn  home.rule
   step start
     they crowd
     pick who : Who's getting on your nerves?
@@ -262,15 +466,36 @@ thread crowd
     pick room do kind : Go shut a door. I'll keep them off you.
   step who
     they nerves
+    pick me : And me? What do I do that bothers you?
+    pick bad : Is it that bad?
   step alone
     they ratheralone
+    pick mine do kind : Take my room this afternoon. Shut the door.
+    pick me : Is it something I do?
   step room
     they said.thanked
+  step me
+    they anddoi
+    pick stop do kind : I'll try to quit that.
+    pick live do slight : You'll have to live with it.
+  step bad
+    they thatbad
+  step mine
+    they myroom
+  step stop
+    they said.thanked
+  step live
+    they said.stung
+    quiet
 
 thread weight
   raise housemate and home.many and not home.new and not other.near
   press 16
   again 14 days
+  lead  home.needs : What does this place need most, then?
+  lead  people.dislike : Is there anybody you really can't stand?
+  lead  home.turns : And who sits up tonight?
+  turn  home.rule
   step start
     they weight
     pick talk : I'll talk to them.
@@ -278,16 +503,32 @@ thread weight
     pick you do slight : And what do you do all day?
   step talk
     they talkto
+    pick what : What should I tell them?
   step tired
     they wornout
+    pick ask : Somebody should ask how they are.
   step you
     they andyou
+    pick sorry do kind : That wasn't fair. I'm sorry.
+    pick rub do slight : I've never seen you do any of it.
+  step what
+    they tellthem
+  step ask
+    they askthem
+  step sorry
+    they said.thanked
+  step rub
+    they said.stung
+    quiet
 
 thread takein
   ask   Would you mind somebody else moving in?
   when  housemate and not home.new
   press 8
   again 8 days
+  lead  people.goodones : How do you tell the good ones?
+  lead  asking.anyone : Have you seen anybody alive out there?
+  lead  home.larder : How's the food holding out, as it is?
   step start
     they takeinlow if home.foodlow
     they takein
@@ -296,16 +537,27 @@ thread takein
     pick done do slight : It's not up to you.
   step help
     they theydhelp
+    pick not : And if they don't pull their weight?
+    pick nowhere : And if they've got nowhere else to go?
   step mind
     they youasked
+    pick nowhere : And if they've got nowhere else to go?
   step done
     they said.stung
+    quiet
+  step not
+    they ifnot
+  step nowhere
+    they nowhere
 
 # A quarrel over nothing. It can be mended in the same breath.
 thread cup
   raise housemate and home.long
   press 16
   again 25 days
+  lead  before.carried : What did you take with you, when you left home?
+  lead  feelings.friend : Are we still friends?
+  turn  home.rule
   step start
     they cup
     pick small : It's a cup.
@@ -313,8 +565,12 @@ thread cup
     pick snap do slight : Grow up.
   step small
     they itsacup
+    pick from : Where did you get it?
+    pick sorry do kind : All right. I'm sorry. I'll wash it.
   step sorry
     they cupsorry
+    pick find do kind : I'll find you another one like it.
+    pick from : Where did you get it?
   step snap
     they snapped
     pick back do kind : That came out wrong.
@@ -323,11 +579,23 @@ thread cup
     they madeup
   step leave
     they said.left
+    quiet
+  step from
+    they cupfrom
+    pick keep do kind : Then nobody else drinks out of it.
+  step keep
+    they said.thanked
+  step find
+    they anothercup
 
 thread worried
   raise housemate and away.long
   press 62
   again 2 days
+  lead  home.larder : How's the food holding out?
+  lead  feelings.friend : So we're friends, you and me?
+  lead  home.supper : What's for supper? I haven't eaten.
+  turn  home.ifgone
   step start
     they worried
     pick back do kind : I'm here now.
@@ -335,10 +603,30 @@ thread worried
     pick bed : Did you give my bed away?
   step back
     they backnow
+    pick where : Don't you want to know where I was?
+    pick scare do kind : I'm sorry I scared you.
   step dont
     they donthaveto
+    pick scare do kind : I'm sorry I scared you.
+    pick where : Don't you want to know where I was?
   step bed
     they keptbed
+    pick scare do kind : I'm sorry I scared you.
+    pick where : Don't you want to know where I was?
+  step scare
+    they scaredme
+  step where
+    they wherewere
+    pick lost : I got turned around. It took me days.
+    pick near : I almost didn't make it back.
+    pick keep : I don't want to talk about it.
+  step lost
+    they gotlost
+  step near
+    they nearlynot
+    pick scare do kind : I'm sorry. I didn't mean to scare you.
+  step keep
+    they keepit
 
 # They have moved in with you, and not the other way about.
 thread firstnight
@@ -346,6 +634,10 @@ thread firstnight
   when  housemate and home.new and home.yours
   press 26
   again once
+  lead  roof.athome : And how do you like it here, so far?
+  lead  before.town : Where are you from, anyway?
+  lead  before.house if they.open : Did you lock your own door, when you left?
+  turn  home.yourkitchen
   step start
     they firstnight
     pick unpack do kind : Unpack. You're staying.
@@ -353,24 +645,46 @@ thread firstnight
     pick last : What was the last place like?
   step unpack
     they unpack
+    pick room : Which room do you want?
   step used
     they getused
+    pick me : It took me a week.
   step last
     they lastplace
+    pick left : Did you leave anything behind there?
+  step room
+    they whichroom
+  step me
+    they tookyou
+  step left
+    they leftbehind
 
 thread weeks
   ask   We've lasted a while here, haven't we?
   when  housemate and home.long
   press 12
   again 20 days
+  lead  feelings.hope : Do you think it gets better?
+  lead  before.weeks if they.open : How did you get through, those first weeks?
+  lead  home.needs : What does this place need most, now?
+  turn  home.stayplans
+  turn  home.yourkitchen
   step start
     they weeks
     pick used do kind : I've gotten used to having you around.
     pick move : Ever think we should move on?
   step used
     they usedtoyou
+    pick stay do kind : Don't go anywhere, then.
   step move
     they moveon
+    pick where : If you could pick, where to?
+    pick stay do kind : If we did, I'd want you along.
+  step where
+    they whereto
+    pick stay do kind : You wouldn't go without me?
+  step stay
+    they notgoing
 
 # Your house first, and they still walk round it like a guest.
 thread yours
@@ -378,6 +692,10 @@ thread yours
   when  housemate and home.yours
   press 14
   again once
+  lead  home.photos : And the people in the photographs? Who were they?
+  lead  before.house if they.open : Did you lock your own door, when you left?
+  lead  before.town : Where are you from, anyway?
+  turn  home.stayplans
   step start
     they yours
     pick ours do kind : It's ours. Say it.
@@ -385,14 +703,25 @@ thread yours
     pick mine do slight : Good. It's mine.
   step ours
     they ours
+    pick key do kind : There's a key by the door. It's yours.
+    pick half : Then the dishes are ours, too.
   step mine
     they said.stung
+    quiet
+  step key
+    they yourkey
+  step half
+    they halfdishes
 
 thread needs
   ask   What does this place need most?
   when  housemate
   press 9
   again 10 days
+  lead  home.water : Do we have enough water, at least?
+  lead  before.jobhelp if was.builder : Does it help now, your old work?
+  lead  home.plant : That plant looks well. Who's been watering it?
+  turn  home.stayplans
   step start
     they needsbuilder if was.builder
     they needs
@@ -400,8 +729,16 @@ thread needs
     pick less : And what could it do without?
   step look
     they lookout
+    pick you do kind : And for you? Not for the house. For you.
   step less
     they without
+    pick stay : And what should stay, no matter what?
+  step you
+    they wantit
+    lead  asking.houses : Which houses should I try?
+    lead  help.need : Is there anything else you need?
+  step stay
+    they muststay
 
 # They fear you, or there are too many people for somebody who likes none. One who fears you
 # does not tell you why. Only where the house was yours first: nobody moves out of their own.
@@ -409,6 +746,8 @@ thread leaving
   raise housemate and home.yours and they.fear.you or housemate and home.yours and they.loner and home.many
   press 30
   again 15 days
+  lead  home.needs : What does this house need, so you'd want to stay?
+  lead  feelings.loner if not they.fear.you : You like it better on your own.
   step start
     they leaving
     pick why : Why?
@@ -419,17 +758,31 @@ thread leaving
     they why
     pick stay do kind : Stay anyway.
     pick go do evict : Then you'd better go.
+    pick me if they.fear.you : Is it because of me?
   step stay
     they stayput if they.fear.you
     they staysaid
+    pick lock do kind : I'll put a lock on your door.
   step go
     they thengo
+    quiet
+  step me
+    they isitme
+    pick calm do kind : You don't have to be afraid of me.
+    pick go do evict : Then you'd better go.
+  step calm
+    they notafraid
+  step lock
+    they alock
 
 thread plate
   ask   Who's the extra plate for?
   when  housemate and grief.fresh and has.gone
   press 36
   again 30 days
+  lead  feelings.going : What keeps you going?
+  lead  feelings.pray : Do you pray?
+  lead  before.lost if they.open : Who did you lose, before {gone}?
   step start
     they plate
     pick leave do kind : Leave it there tonight.
@@ -437,16 +790,33 @@ thread plate
     pick say : What would {gone} say about this place?
   step leave
     they leaveplate
+    pick tell : Tell me something about {gone}.
+    pick eat do kind : Sit down. Let's eat, before it's cold.
   step away
     they clearplate
+    pick eat do kind : Come on. Let's eat, before it's cold.
   step say
     they wouldsay
+    pick tell : Tell me something else about {gone}.
+    pick eat : Let's eat, before it's cold.
+  step tell
+    they aboutgone
+    pick eat do kind : Come on. Let's eat, before it's cold.
+    pick glad do kind : I'm glad you told me.
+  step eat
+    they letseat
+  step glad
+    they said.thanked
 
 thread early
   ask   You're up early.
   when  housemate and morning
   press 13
   again 4 days
+  lead  now.lastnight : Was it a quiet night?
+  lead  light.coffee : I'd kill for a cup of coffee.
+  lead  light.dream : Do you still dream?
+  turn  home.yoursleep
   step start
     they early
     pick sit do kind : Sit down. I'll get breakfast.
@@ -454,10 +824,22 @@ thread early
     pick yet : Don't talk to me yet.
   step sit
     they breakfast
+    pick slept : How did you sleep?
   step plans
     they today
+    pick worst do kind : Give me the worst job.
   step yet
     they notyet
+    pick now : All right. I'm awake. Good morning.
+  step slept
+    they howslept
+    lead  light.dream : Do you still dream?
+    lead  telling.noise : I heard something last night.
+    lead  light.coffee : I'd kill for a cup of coffee.
+  step worst
+    they worstjob
+  step now
+    they awakenow
 
 # In their own house, and you don't live there.
 thread sit
@@ -465,6 +847,11 @@ thread sit
   when  they.here.home and indoors and not housemate
   press 22
   again 5 days
+  lead  now.safehere : Is it safe here?
+  lead  before.neighbors : Did you know your neighbors, before?
+  lead  light.weather : Some weather out there.
+  turn  telling.where
+  turn  telling.alone
   step start
     they sitwary if they.wary and not they.trust
     they sit
@@ -472,13 +859,24 @@ thread sit
     pick who : Who else lives here?
   step nice
     they niceplace
+    pick since : How long have you been here?
   step who
     they wholives
+    pick fair do kind : Fair enough. I won't ask again.
+    pick since : How long have you been here, then?
+  step since
+    they sincewhen
+  step fair
+    they wontask
 
 thread handsoff
   raise they.here.home and indoors and not housemate and not they.trust
   press 24
   again 10 days
+  lead  before.carried : What did you take with you, when you left home?
+  lead  people.thieves : Do you get a lot of thieves around here?
+  lead  now.safehere : Is it safe here, otherwise?
+  turn  telling.where
   step start
     they handsoff
     pick sorry do kind : Sorry. It's your house.
@@ -488,22 +886,223 @@ thread handsoff
     they said.thanked
   step look
     they onlylooking
+    pick hands do kind : Look. Empty hands.
+    pick sulk do slight : There's nothing here worth stealing.
   step what
     they whatisit
+    pick mine do kind : I've got something like that, too.
+  step hands
+    they emptyhands
+  step sulk
+    they said.stung
+    quiet
+  step mine
+    they whatsyours
+    pick photo : A photograph.
+    pick key : A key. The door it opened is gone.
+    pick none : I did have. Not anymore.
+  step photo
+    they keepclose
+  step key
+    they keepclose
+  step none
+    they nothingleft
 
 # Housemates get this one too.
 thread feet
   raise they.here.home and indoors and raining or they.here.home and indoors and snowing
   press 21
   again 6 days
+  lead  light.weather : Some weather out there.
+  lead  light.boots : How are your own shoes holding out?
+  lead  home.supper : What's for supper?
+  turn  home.rule
   step start
     they feet
     pick wipe do kind : Sorry. I'll wipe it up.
     pick matter : Does it matter, now?
   step wipe
     they wipeup
+    pick off do kind : I'll leave my boots by the door.
   step matter
     they matters
+    pick off do kind : All right. The boots stay by the door.
+    pick rub do slight : It's only a floor.
+  step off
+    they bootsoff
+  step rub
+    they said.stung
+    quiet
+
+# What they want to know of you. Nobody asks for these: they bring them up, or go on to them.
+
+thread yourkitchen
+  raise housemate and indoors and not they.fear.you and not dead.near
+  press 12
+  again once
+  lead  light.meal : What's the best thing you ever ate?
+  lead  before.neighbors : Did you know your neighbors, back home?
+  step start
+    they kitchen
+    pick loud do about family : Loud. There was always somebody in it.
+    pick small : Small. We ate standing up.
+    pick not : I'd rather not think about it.
+  step loud
+    they loudk
+    pick yours : What about your kitchen?
+    pick miss : I miss the noise.
+  step small
+    they smallk
+    pick yours : What about your kitchen?
+  step not
+    they notback
+  step miss
+    they missnoise
+  step yours
+    they mykitchen
+    lead  before.town : Where was that?
+    lead  light.meal : What's the best thing you ever ate?
+    lead  before.school : Were you any good at school?
+
+thread stayplans
+  raise housemate and not home.new and not they.fear.you
+  press 13
+  again 40 days
+  lead  home.needs : So what does this place need most?
+  lead  home.weeks : We've lasted this long, haven't we?
+  lead  feelings.hope : Do you think it gets better?
+  step start
+    they howlongstay
+    pick roof do kind : As long as the roof holds.
+    pick month : Let's get through this month first.
+    pick look : I'm still looking for something better.
+  step roof
+    they asroof
+    pick you : And you?
+  step month
+    they monthfirst
+    pick need : What would we need, to get through it?
+    pick you : And you? Would you stay?
+  step look
+    they better
+    pick both do kind : For both of us, I mean.
+    pick you : What about you? Are you staying?
+  step need
+    they formonth
+  step both
+    they forboth
+  step you
+    they notgoing
+
+thread yoursleep
+  raise housemate and not home.new and not they.fear.you
+  press 13
+  again 20 days
+  lead  telling.noise : I heard something last night.
+  lead  feelings.nights : Do the nights get to you?
+  lead  light.dream : Do you still dream?
+  step start
+    they walkabout
+    pick doors : I check the doors.
+    pick sleep : I can't sleep.
+    pick sorry do kind : Sorry. Did I wake you?
+  step doors
+    they doorstoo
+    pick mine do kind : You sleep. I'll do the doors from now on.
+  step sleep
+    they cantsleep
+    pick knock do kind : Next time I'll knock.
+  step sorry
+    they didntwake
+    pick knock : Next time I'll knock, and we can both be up.
+  step mine
+    they said.thanked
+  step knock
+    they knockthen
+
+# How long to wait for you, and for them. Only from somebody who trusts you.
+thread ifgone
+  raise housemate and they.trust and not home.new and not dead.near
+  press 15
+  again once
+  lead  feelings.friend : So we're friends, you and me?
+  lead  before.lost if they.open : Who did you lose?
+  lead  feelings.going : What keeps you going?
+  step start
+    they ifgone
+    pick two : Two days. Then stop waiting.
+    pick always do kind : I'd come back. However long it took.
+    pick dont : Don't wait. Take the food and go.
+  step two
+    they twodays
+    pick look : Would you come looking for me?
+    pick you : And you? How long do I wait for you?
+  step always
+    they believe
+    pick look : And if I couldn't? Would you come looking?
+    pick you : And you? How long do I wait for you?
+  step dont
+    they dontwait
+    pick look : Would you come looking for me?
+    pick you : And you? How long do I wait for you?
+  step look
+    they wouldlook
+    pick you : And you? How long do I wait for you?
+  step you
+    they waitforme
+    pick longer do kind : I'd wait as long as it took.
+    pick same : All right. I'll remember.
+  step longer
+    they longer
+  step same
+    they remember
+
+thread rule
+  raise housemate and not home.new and not they.fear.you
+  press 12
+  again once
+  lead  light.rules : Do you have any rules you live by?
+  lead  home.turns : And who sits up tonight?
+  lead  home.supper : Fine. What's for supper?
+  step start
+    they onerule
+    pick alone do kind : Nobody goes out alone.
+    pick cook : Whoever cooks doesn't do the dishes.
+    pick quiet : Nobody talks before breakfast.
+  step alone
+    they rulealone
+    pick yours : And what would yours be?
+  step cook
+    they rulecook
+    pick yours : And what would yours be?
+  step quiet
+    they rulequiet
+    pick yours : And what would yours be?
+  step yours
+    they myrule
+
+thread wishsupper
+  raise housemate and evening and not they.fear.you or housemate and they.hungry and not they.fear.you
+  press 14
+  again 12 days
+  lead  light.meal : And you? What's the best thing you ever ate?
+  lead  home.larder : And how's the food holding out, really?
+  lead  light.coffee : I'd kill for a cup of coffee.
+  step start
+    they wishsup
+    pick burger : A burger, with everything on it.
+    pick mother do about family : Whatever my mother was making.
+    pick this do kind : What we've got is fine. I like the company.
+  step burger
+    they burger
+    pick you : And what would you have?
+  step mother
+    they mothers
+    pick you : And what would you have?
+  step this
+    they thisfine
+  step you
+    they mysupper
 
 words foodlow
   terse     We're nearly out. We need more this week. / Not well. The shelves are mostly bare.
@@ -762,7 +1361,7 @@ words willhold
   nervous   How long is a while? Is it tonight? / You pushed it? You actually pushed it?
   blunt     Then you sleep next to it. / Garbage. Get a hammer.
   careful   I don't share that view. I'll see to it myself. / Perhaps. I won't bet the house on it.
-  talkative I had a car that would hold a while yet. It's in a river now. / Okay. Okay. I'm just going to sit here and look at it, then.
+  talkative I had a tire that would hold a while yet. It held till Thursday. / Okay. Okay. I'm just going to sit here and look at it, then.
   cold      You can't know that. / I'd prefer nails to your word.
 
 words runplan
@@ -1255,7 +1854,7 @@ words getused
   talkative I'm used to it already. Ask me where anything is. Not that. / By Friday I'll be complaining like I was born here.
   cold      That's what I'm guarding against. / I suppose I will.
 
-words lastplace
+words lastplace own
   terse     It burned down. I got out in time. / Worse than this. It only had one way out.
   warm      Small. It had a yellow kitchen. I'll just remember that. / Oh, it had such pretty light. And then it had no door.
   dry       Open plan. No walls, no roof. / Great view. You could see them coming for hours.
@@ -1555,9 +2154,9 @@ words onlylooking
   talkative My neighbor "only looked" too, and I never saw my ladder again. / And I'm only saying! Nobody's mad. I'm a little mad.
   cold      Then your hands won't be needed. / And I'm only watching you look.
 
-words whatisit
+words whatisit own
   terse     Just a box. What's in it is private. / It's the one thing I can't replace.
-  warm      It was my mother's. It isn't worth a thing. / A gravy boat. I carried it the whole way. Silly, isn't it?
+  warm      It was my mother's. It isn't worth a thing. / A gravy boat. It's chipped, and I love it. Silly, isn't it?
   dry       It's sugar, or it's somebody's uncle. I haven't tasted it. / The last working one. Of what, I couldn't tell you.
   nervous   It's nothing! It's only what I've got left! / I don't know. It was here. I just don't want it moved.
   blunt     None of your business, with a lid on. / It's what I'd miss. That's what it is.
@@ -1594,3 +2193,1047 @@ words matters
   careful   Somebody could follow those prints. So, yes. / It does. I'd like to know which mud is new.
   talkative My grandmother would climb out of the ground and hand me a mop. / I've asked myself that. I was mopping when I asked.
   cold      It's a floor. It's supposed to be clean. / I decide what matters in this room.
+
+# (v0.3.0) What the talk goes on to.
+
+words wantit
+  terse     Peaches, in a can. Don't go looking, though. / A warm pair of socks. That's all.
+  warm      Oh, don't mind me. Well. Hand cream, if there's any. / Some tea, dear. I'd share it with you.
+  dry       A steak and a newspaper. Or a toothbrush. / Something with sugar in it. My sweetness is running low.
+  nervous   For me? Um. A night-light? One that runs on batteries? / Nothing. Well. Gum? It helps with the teeth grinding.
+  blunt     Whiskey. Since you asked. / Socks without holes in them. Write it down.
+  careful   A pencil. Mine's down to the last inch. / Some aspirin. But only if it's on your way.
+  talkative Marshmallows! I don't know what for. I just thought of them. / A deck with all four jacks in it. And candy. And a hat.
+  cold      Soap. The kind that doesn't smell of flowers. / A book. Any book, provided it's long.
+
+words latehome
+  terse     Then I worry. So don't be. / I'll give it till morning. Then I'm coming out.
+  warm      Then I'll be at that window, dear, making myself ill. / I'll keep your supper covered. And I'll be cross with you.
+  dry       I'll start without you. On the worrying. / Then I get the good blanket.
+  nervous   How late? Dark late? Don't say dark late. / Please don't be. I do a thing with my hands when people are late.
+  blunt     Don't be. / Then you'd better be late with a ham.
+  careful   I'll hang a towel out back. If it's there, it's safe to come in. / I'd bar the door at dark, and I'd sit by it.
+  talkative I'll have you dead by supper! I get carried away. Be on time. / My mother called the hospital if I was ten minutes late. I get it now.
+  cold      I'll notice. / The door gets barred at dark. I'd hear you knock.
+
+words notlong
+  terse     Good. Go while it's light. / No rush. Just come back.
+  warm      That's what I like to hear. Button up your coat. / Go on, then, dear. I'll listen for the gate.
+  dry       Famous last words. I collect them. / Take your time. The soup's in no hurry to exist.
+  nervous   Okay. I'll count. I'll count slowly. / Good. Not long. How long's not long?
+  blunt     Then quit standing here. / Good. The bucket will still be here for you.
+  careful   Be careful before you're quick. / Go around the back way. I'll keep an eye on the road.
+  talkative I'll time you! I've got no watch. I'll sing, and count the verses. / That's what I say when I go out for one thing. Go, go.
+  cold      See that you aren't. / I'll leave the back unbarred for an hour.
+
+words howlong
+  terse     A couple of weeks. After that we get weak. / Long enough, if we sleep more and walk less.
+  warm      Long enough for things to look up, I hope. / My mother did it one whole winter. She sang a lot.
+  dry       Until my pants fall down. Then we'll talk. / Two weeks. Then the houseplants start to look like salad.
+  nervous   I don't know. I tried to work it out, and then I wished I hadn't. / Not forever. How do we know when it's too long?
+  blunt     Till one of us bites the other. / Long enough for you to go find something.
+  careful   Ten days without getting slow. I wouldn't go past that. / I've worked it out to the end of the month. Just.
+  talkative I gave up bread for a week once, and I cried at a bakery. / My aunt lived on cabbage soup for a month. Nobody visited.
+  cold      Longer than is pleasant. / Until it affects our judgment. I'll watch for that.
+
+words celebrate
+  terse     A full stomach. It's been a while. / Nothing. I'm just tired of being careful.
+  warm      You and me, and a roof that hardly leaks. / That there's somebody across the table, dear.
+  dry       The anniversary of last night. / It's a Tuesday. I've always wanted to do something for Tuesday.
+  nervous   Do we need a reason? I can think of one. Give me a second. / That nothing happened today. Oh no. I said it.
+  blunt     Not being dead. Pass the pepper. / My stomach. It's been a good friend to me.
+  careful   A week without trouble. That's worth a can of pears. / That we can. It won't be true every month.
+  talkative Everything! My birthday. It isn't, but when's it going to be? / The can opener. No, really. Stand up. To the can opener.
+  cold      The arithmetic. For once it's in our favor. / I'd call it maintenance. But pour me a glass.
+
+words wasyou
+  terse     I knew it. I found the spoon. / Then say so next time. I won't mind.
+  warm      Oh, you goose. Why didn't you say you were hungry? / Then next time wake me, and we'll be bad together.
+  dry       So we've been robbing ourselves. The perfect crime. / I've been blaming a mouse. I owe him a letter.
+  nervous   It was? Oh, thank God. I thought I was doing it in my sleep. / It was you? Oh. I'm not mad. I'm sort of relieved.
+  blunt     And you let me stand here and take it? / Ha. Thief. Leave me the crackers, at least.
+  careful   I'd guessed. You leave your crumbs in a little pile. / Thank you for telling me. I'll put a little aside for nights.
+  talkative I knew I heard chewing! I told myself it was the pipes. / You let me go on like that! What'd you have? Was it the jam?
+  cold      I'm aware. You put the lid on crooked. / Honesty. A little late, but I'll take it.
+
+words burning
+  terse     The fence next door. They won't need it. / Chair legs. It was a chair nobody liked.
+  warm      That ugly little table from the hall. I said sorry to it. / Twigs, mostly. I gather them up in my apron when I'm out.
+  dry       The encyclopedia. We're up to G. / A rocking chair. It had already stopped rocking.
+  nervous   Just sticks. Dry ones. They don't smoke so much. Do they? / Old newspapers. I try not to read them as they go in.
+  blunt     Whatever's got legs and isn't you. / Bed slats. Not yours. Not yet.
+  careful   Dry wood only. Wet wood puts up smoke you'd see for miles. / Broken crates. I keep a stack by the back, under a sheet.
+  talkative Phone books! You should see a whole town go up. A to Z. / A piano bench. The piano's next, but I can't do that to a piano.
+  cold      Somebody's golf clubs. The wooden ones. / Picture frames. Only the empty ones.
+
+words washfirst
+  terse     No, you. I can wait. / Thanks. I'll be five minutes.
+  warm      You're a love. I'll be quick, so it's warm for you. / No, dear. You've got half the road on your neck.
+  dry       You won't want it after me. It'll be soup. / Is that a hint? I'll take it as a hint.
+  nervous   Are you sure? Could you stand by the door while I do? / Really? I'll hurry. I won't use up the soap.
+  blunt     I was going to. / No. You're worse than I am.
+  careful   Thank you. I'll fill the next one for you. That's only right. / Then you take the clean towel. I'll use the other.
+  talkative I sing when I wash. Quietly. You've been warned. / Oh, soap and manners, all in one day.
+  cold      Thank you. I won't be long. I never am. / No. I prefer to go last. Nobody's waiting on me then.
+
+words leftthere
+  terse     Beds and books. No more food. / Some. I'll go back for it tomorrow.
+  warm      Some good china, dear. I couldn't carry it, and I wanted to. / A closet full of coats. We'll be glad of those later.
+  dry       A treadmill. Be my guest. / A wall of bowling trophies. I was tempted.
+  nervous   There was a door I didn't open. So, maybe. Behind that. / I didn't look. I grabbed and I left. Should I have looked?
+  blunt     If there was, it'd be in my bag. / Junk. And something in the cellar that thumps.
+  careful   A little. I left it as if nobody had been in. / Yes. I shut the door behind me, so it should keep.
+  talkative A waterbed! Somebody owned a waterbed. I lay on it for a minute. / Oh, loads, if you like lampshades. They were lampshade people.
+  cold      Nothing that merits the walk. / Tools. It would take a second pair of hands.
+
+words gowith
+  terse     Good. Two can carry more. / All right. We leave early, so be ready.
+  warm      I'd like that. I talk to myself out there, you know. / Would you? Then I won't mind the stairs so much.
+  dry       Fine, but I pick the station. / Good. You can be the one who says "what was that?"
+  nervous   Would you? Oh, good. I hate the part with the door. / Yes. Please. I'll go in second. Is second all right?
+  blunt     About time. Bring your own bag. / If you keep quiet and keep up.
+  careful   All right. But we lock up well before we go. / I'd be glad of it. One looks, one listens.
+  talkative Yes! I'll show you the house with the stuffed bear in it. / Oh, good, I've been saving things up to point at.
+  cold      That would be sensible. We leave at first light. / You may. I walk quickly.
+
+words listenfor
+  terse     The gate. It clicks before it opens. / Glass breaking. Anything else can wait till you're sure.
+  warm      Just the quiet changing, dear. You'll feel it. / The back step. It groans if there's weight on it.
+  dry       Moaning. If it's singing, that's me. / Somebody saying "hello?" very politely. Those are the worst.
+  nervous   Dragging. One foot, then the drag. You'll know. You'll just know. / Everything. The pipes knock twice. If it's three, that's not pipes.
+  blunt     If you have to ask, I'll stay up. / Them. What else?
+  careful   The crickets. They stop before you hear any footsteps. / The side away from the road. That's where I'd come in.
+  talkative There's a branch that goes tap tap. That's Harold. Ignore Harold. / An owl around one, a fox around three. After that, worry.
+  cold      Weight on the porch boards. Living or dead, it sounds the same. / Anything with a rhythm. The wind doesn't have one.
+
+words sleepwell
+  terse     Goodnight. Thanks. / I'll try. Goodnight.
+  warm      Goodnight, dear. There's a blanket on that chair for you. / I will now, knowing who's at the window.
+  dry       I'll dream of something boring. Fingers crossed. / See you on the other side of it.
+  nervous   Say it like it's normal. That helps. Goodnight. / You'll still be here when I wake up? Okay. Goodnight.
+  blunt     Yeah, yeah. Eyes on the door. / I'd be asleep already if you'd quit talking.
+  careful   Goodnight. My flashlight's on the sill, if you need it. / I'll do my best. Don't sit with your back to the glass.
+  talkative Nobody's told me that in, well. Goodnight. I'll stop there. / You too! No, wait, not you. You stay awake. Goodnight.
+  cold      Goodnight. / I expect to. That's a compliment to you.
+
+words wakehalf
+  terse     I will. Go lie down. / Deal. Don't grumble when I do.
+  warm      I'll do it gently. I'll bring your shoes. / We'll see, dear. You look like you need the whole night.
+  dry       I'll send up a bellhop. / Halfway through what? I don't own a watch. Fine.
+  nervous   You'll get up? People say they will, and then they roll over. / Okay. I'll shake your foot. So don't scream. If you scream I'll scream.
+  blunt     I'll wake you with a bucket. / Halfway, and not a minute past.
+  careful   At the first sound, or at two. Whichever's first. / Good. I'll tell you what I've heard before I lie down.
+  talkative I'll do my rooster. It's a quiet rooster. / Okay, but give me a minute after, so I can tell you things.
+  cold      At two. Be dressed. / I'll knock once.
+
+words downhall
+  terse     No. I sleep better when I can hear somebody. / Don't. The noise tells me you're alive.
+  warm      Don't you dare. I'd lie there wondering if you were breathing. / Oh, no. A snore's company. An empty room isn't.
+  dry       And miss the show? / No. I've started to keep time to it.
+  nervous   No! Then I'd hear nothing, and nothing's so much worse. / Stay. I'll get used to it. I'd only come and check on you.
+  blunt     And who'd hear you if something got in? Stay put. / Forget it. I'm not walking that far to kick you.
+  careful   I'd rather we stayed close. Tired is better than apart. / No. Keep to this end. I'd want to hear it if it stopped.
+  talkative No, no, then who'd I say goodnight to? The lamp? / Don't you dare! I lived alone in a quiet room once. Never again.
+  cold      That isn't necessary. I've grown used to knowing you're there. / No. I'd only come and listen at the door.
+
+words backtobed
+  terse     No. I'd only see it again. / Maybe. Wake me if anything happens.
+  warm      You're sweet. I'd only lie there and look at the ceiling. / All right, an hour. But shake me if I start up again.
+  dry       And see how it ends? No, thanks. / I'd need a note from my mother.
+  nervous   I can't. The bed's where it happens. / Could I just sit here, near you? I won't talk.
+  blunt     No. Give me something to hit. A nail, I mean. / I'm up now. Where's the broom?
+  careful   Not now. It passes faster when my hands are busy. / I'll wait till tonight. If I sleep now, I won't sleep then.
+  talkative If I lie down I'll think. Let's do dishes. You dry. / Ooh, no. It had a second half. I could feel it coming.
+  cold      I've slept as much as I intend to. / No. But it was considerate of you.
+
+words wakeyou
+  terse     You need your sleep. But all right. / I might do that. Thank you.
+  warm      I'd hate to, dear. But it's good to know I could. / And have two of us sitting up? Well. Maybe.
+  dry       And say what? "Boo"? / I'll slip a note under your door. "Screaming. Please advise."
+  nervous   In the middle of the night? You wouldn't be mad? You're sure? / I stood outside your door last time. I didn't knock.
+  blunt     What'll you do, sing? Fine. I'll wake you. / I'm not coming to cry on you. But thanks.
+  careful   I'll remember that. It isn't easy for me, knocking on a door. / If it's bad. I won't do it over nothing.
+  talkative Careful, I'll tell you the whole dream. There are chapters. / You mean it? Because I will! I'll bring a blanket and everything.
+  cold      I doubt that I would. I'm glad to have been told. / Perhaps. I've never tried it.
+
+# {lost}: the one they lost, so only where there is one.
+words dreamlost
+  terse     {lost}. It's always {lost}. / {lost} was there. We were just washing the car.
+  warm      {lost}. Laughing at something. I woke up before I heard what. / {lost}, dear. I was so glad. That's the cruel part of it.
+  dry       {lost}. Late, as usual. I'd kept a chair. / {lost}. Even asleep I can't win an argument.
+  nervous   {lost}. Facing the other way. I kept saying turn around. / {lost}. I was shouting so they'd run. That's what you heard.
+  blunt     {lost}. Happy now? / {lost}. Hands in pockets, like nothing had happened.
+  careful   {lost}. I could see what was behind them, and they couldn't. / {lost}. It was an ordinary day. Those are the hard ones.
+  talkative {lost} was in it. We had a boat. We never had a boat. / {lost}. I had so much to say, and my mouth was full of sand.
+  cold      {lost}. I was asked a question. I didn't answer in time. / {lost}. That's all I'll say. But yes.
+
+words dreamself
+  terse     Nobody I know. Just a lot of hands. / You were. You wouldn't wake up.
+  warm      You were in it, honey. Never mind how. You're here now. / Strangers. They all wanted to come in, and I had one chair.
+  dry       My old boss. The dead were an improvement. / A man selling brushes. He wouldn't take no for an answer.
+  nervous   You. It was you, and you didn't know me. / Everybody from here. And I was outside. I was one of them.
+  blunt     Me. On the wrong side of the door. / Some man I never knew. He just keeps coming.
+  careful   Somebody with their back to me. I never see who. / You, if you must know. I didn't get there in time.
+  talkative You were! You had a hat on. It started out so well. / Everybody! Like a party. Then the lights went, and it wasn't.
+  cold      No one. An empty street, and my own name being called. / You. I'd prefer not to describe it.
+
+words holdboards
+  terse     Yes. Just don't hit my hand. / Sure. Tell me when you're ready.
+  warm      Of course. I'll hold, you hammer, and we'll be done by lunch. / I've got strong arms from carrying other people's groceries. Come on.
+  dry       With these hands? They're promised to a museum. Fine. / I'll hold. You swing. One of us will regret it.
+  nervous   What if you miss? You won't miss? Should I wear a pot? / Okay. I'll shut my eyes. Tell me when it's in.
+  blunt     Hit my thumb and I'll hit yours. / Yeah. Somebody has to keep it straight, and it won't be you.
+  careful   Yes. Two nails at each end, and none where it'll split. / Gladly. We'll hang a blanket behind it, to keep the noise down.
+  talkative I'll hold, I'll hum, I'll pass you nails from between my teeth. / Can I hit one? Just the last one. I love the last one.
+  cold      I'll hold them level. See that you do the same with the hammer. / Very well. Don't rush it.
+
+words meanit
+  terse     I know you do. That's what worries me. / All right. Then we both get out.
+  warm      I know, honey. That's why I'm going to learn to run. / Then you hold my hand, and don't let go till we're in the trees.
+  dry       I know. I'm making jokes so I don't have to answer. / Put it in writing. I'd like something to read while I run.
+  nervous   Okay. Then I mean it, too. I do. I hope my legs mean it. / Nobody ever said that to me. They said "keep up".
+  blunt     Damn it. I had a whole plan for leaving you behind. / Fine. Then I'm not leaving you, either. Now shut up about it.
+  careful   Then I'll count on it. I don't do that lightly. / I believe you. I'll leave my boots next to yours.
+  talkative Don't, I'll get weepy, and I'm an ugly crier. Everybody says so. / Well. Huh. I've got nothing. Look at that. You broke me.
+  cold      Yes. I'm beginning to see that. / Then I'll have to keep us both alive.
+
+words meetwhere own
+  terse     The last mailbox on this road. / That big tree past the last house. Wait there.
+  warm      A church, dear. You can always see the steeple from somewhere. / That old barn up the road. I'll look for you there first.
+  dry       A roof. They drive a hard bargain, but they don't climb. / The nearest bar. One of us will be in a state.
+  nervous   Somewhere with two doors. And no basement. And you'd be there? / The bus stop. No, it's all glass. The, can you pick? You pick.
+  blunt     First house on the left with nobody in it. / Somewhere even you can't miss. The bridge.
+  careful   Two roads over, the last house. I left a chalk mark on the gate. / Upwind of here, and uphill. I'll show you on the map.
+  talkative Someplace we'd both think of! Quick, think of a place. The diner? / The church steps. And whoever's last brings a snack.
+  cold      The crossroads. Stand where I can see you from a distance. / I'll draw you a map. Learn it, then burn it.
+
+words talkdark
+  terse     About what? I'm not good at that. / All right. Did you eat today?
+  warm      Well, the beans are soaking, and my knee says rain. Your turn. / Shut your eyes, and I'll tell you how my mother made bread.
+  dry       Once upon a time there was a light bulb. It died. The end. / You'll regret that. I know four facts about ducks.
+  nervous   Okay. Um. What's your favorite color? Mine's, is that you moving? / I'll count out loud. No, that's worse. You say something.
+  blunt     What am I, a radio? Fine. My feet hurt. Your turn. / The roof creaks, the food's dull, and you're still here. There.
+  careful   Quietly, then. Tell me what you'd see if the lights were on. / All right. I'll name the rooms, and you say what's in them.
+  talkative Oh, now you've done it. Get comfortable. / I've waited my whole life for somebody to say that. So. Soup.
+  cold      I'm here. That's all I have to say. It should be enough. / It's six steps to the door from where you're sitting. I count, too.
+
+words whilecook
+  terse     I'd just get in your way. The big spoon's on the left. / My dad cooked on Sundays. He never measured anything.
+  warm      My mother cooked with the radio on. You didn't touch that dial. / My first year on my own I ate toast, dear. Three times a day.
+  dry       I was asked to leave a cooking class once. It was a short fire. / I had a signature dish. It was a phone number.
+  nervous   Okay. Is it supposed to hiss like that? Sorry. Nice things. Um. / I burned soup once. Soup. The fire department was very kind.
+  blunt     You're cutting it wrong. There. That's me talking. / I ate at the same counter nine years. They never asked my name.
+  careful   I used to lay everything out first, in little bowls. It calmed me. / I kept a list on the refrigerator. Seven suppers, always the same.
+  talkative So my uncle opens the oven, and there's a shoe in it. A shoe! / Did I tell you about the wedding cake and the dog? Sit. No, stir.
+  cold      I ate alone, at seven, with the news on. I don't miss the news. / You may ask me one question. Don't burn anything while I answer.
+
+words itsgood
+  terse     You don't have to lie. Thanks. / Good. Eat it while it's hot.
+  warm      There you go. I put a little pepper in it, just for you. / You don't have to say that. Say it again.
+  dry       Please. Not in front of the chef. He's insecure. / I'll tell the can. It worked very hard.
+  nervous   Is it? Really? You'd tell me if it was bad? You did tell me. / Okay. I was about to cry into it. It could've used the salt.
+  blunt     It's garbage. But you'll eat it. / That's what I thought. Give me your bowl.
+  careful   It's plain, I know. I'll try to find an onion. / Thank you. I'll see what can be done about tomorrow.
+  talkative See! It sneaks up on you. The second bite's the nice one. / I'll take that! I'm putting that on a sign over the stove.
+  cold      It's adequate. So is the apology. / There's more, then, if you've come around.
+
+words forshirt
+  terse     Mine, once it's dry. / You get to stop hearing about it.
+  warm      You get your socks darned, that's what. Hand them over. / A hug, dear, whether you like it or not.
+  dry       The pleasure of seeing it worn properly. / My gratitude. It's worth less than the shirt.
+  nervous   What do you want? I've got a scarf. I've got half a scarf. / Was I supposed to give you something? I'll find something.
+  blunt     You get to keep the other ones. / Nothing. That's how a gift works.
+  careful   Two of my handkerchiefs, clean. I'd feel better about it. / I'll do your washing this week. Then we're square.
+  talkative I've got a belt with a trout on it! It's yours. Don't fight me. / You get me, looking terrific, for free, every day of the week.
+  cold      My thanks. I believe I've given those already. / I'll sew the button back on your coat. I noticed it was gone.
+
+words ownphoto own
+  terse     One was all I ever kept. It's had a rough time. / Not many. I ran out without thinking.
+  warm      Not the good ones, dear. The good ones stayed on the wall. / Mostly in my head, dear. I go through them at night, like an album.
+  dry       Nothing you'd frame. / Nobody in my family ever held a camera straight.
+  nervous   One. I check that it's there, but I don't look at it. / I left most of them on the bed. I'd picked them out, and I left them.
+  blunt     What do you care? Look at the ones on the wall. / If I did, I wouldn't pass it around.
+  careful   That's not a thing I'd leave lying around. / I had an album. It didn't seem wise to carry it.
+  talkative Somewhere! I'm talking in it. I'm talking in all of them, ever. / I've got a stranger's, too. It came with my coat. I'm fond of him.
+  cold      I don't need one to remember by. / I was never fond of being looked at.
+
+words photowish own
+  terse     My mom at the sink. Nobody ever took that one. / My uncle, asleep in the truck.
+  warm      The table at Thanksgiving, just before everybody sat down. / The ugly one. Everybody blinking. I hid it in a drawer.
+  dry       One of me, thin. It'd be from last week. / The one where everyone's looking at the wrong camera.
+  nervous   My front door. Just the door. Isn't that dumb? / One with me in it. I was always the one holding the camera.
+  blunt     None. They don't help. All right, one. The boat. / The one I tore up.
+  careful   An ordinary morning. We only got the camera out for birthdays. / One of our street. I'm already losing the order of the houses.
+  talkative The day the dock broke and we all went in. Nobody had a camera! / My aunt in her big hat, yelling at a goose. I can see it right now.
+  cold      The one I refused to stand still for. / My father, laughing. There can't have been more than one.
+
+words plantname own
+  terse     No. It's a plant. / Yes. Don't laugh. It's Walter.
+  warm      Rosemary. It isn't rosemary, but it looks like one I knew. / I call it "sweetheart", but I call everybody that.
+  dry       Ferdinand. He doesn't answer to it. / "The tenant". It's behind on the rent.
+  nervous   I can't name it. Things I name, I, no. It's just the plant. / It did. Then I forgot it, and now I feel bad in front of it.
+  blunt     Yeah. "Plant". / What am I, a florist? It's Duke.
+  careful   Not yet. I thought I'd see if it got through the month. / I've avoided it. You get attached.
+  talkative Gladys! After my landlady. Same posture. / It's had three. None of them stuck. We're trying "Carl".
+  cold      No. We respect each other's privacy. / It has a Latin one. I don't use it when we're alone.
+
+words whyplant
+  terse     It's the one thing here that's growing. / My mother had one like it, over the sink.
+  warm      It leans when I open the curtain. I tell myself it's to see me. / I had to leave my garden. I couldn't leave another one.
+  dry       I've killed everything else I was ever left in charge of. / It's the only one in this house that's getting taller.
+  nervous   If I can keep that alive, then maybe. You know? Then maybe. / It was going to die by itself in here. Nobody should do that.
+  blunt     Because I said I would. / I've put down enough things. Let me keep one up.
+  careful   It tells me I was here yesterday, and I'll be here tomorrow. / Something in this house should be looked after for no reason.
+  talkative Because one day it'll flower, and I'll be unbearable about it. / I talk, and it grows. That's never happened with people.
+  cold      It was alive when I came in. I saw no reason to change that. / I was asked once what I'd ever looked after. I had no answer.
+
+words dealt
+  terse     There. Three queens. You lose. / You win. Don't make a thing of it.
+  warm      Oh, look at that, I've won! You let me. Did you let me? / You're smiling. I haven't seen that all week. One more.
+  dry       Two pair and a coupon for cat food. Read it and weep. / I fold. I've always folded beautifully.
+  nervous   Is this good? It's all red. Is all red good? / I won? I won! Shh. Sorry. I won.
+  blunt     Ha! Pay up. / You've got a face like a store window. I win.
+  careful   I'll stop there. I'm ahead by two, and it's late. / Well played. You held on to that ace a long time.
+  talkative Boom! Oh. No. That's a six. I thought it was a nine. / You hum when you've got nothing, did you know that? I talk.
+  cold      That's the game. Shall I deal, or have you had enough? / You win. Again, please. I'm not used to it.
+
+words whotaught own
+  terse     My grandfather. He cheated, too. / A guy at work. He took my lunch money for a year.
+  warm      My grandmother, with the good cookies for stakes. / An old man on a bus. We rode right past my stop.
+  dry       I picked it up in jail. I was visiting. The bus was late. / A nun. She had no mercy.
+  nervous   My aunt. She smacked my hand if I was slow. I'm still fast. / Nobody. I watched people, and I was too shy to ask.
+  blunt     My old man. He never let me win once. / A truck stop. I paid for the lessons.
+  careful   My father. He said you learn a person by how they lose. / A book, and then losing.
+  talkative My whole family! Sundays. You had to yell to get a card. / My dentist. He'd deal while I was numb. I couldn't say "hit me".
+  cold      I taught myself. There were long evenings. / My mother. It's the only time I remember her smiling.
+
+words static
+  terse     There. Did you hear that? No. It's gone. / Nothing. Turn it off. Save the battery.
+  warm      Just the hush of it. Sounds like rain, doesn't it? / There's somebody, way down under it. Or I want there to be.
+  dry       Ah. My favorite song. "Shhhhh". / Number one for the tenth week. Static.
+  nervous   That was a voice. That was a word. Was it "don't"? / It sounds like breathing. Does it sound like breathing to you?
+  blunt     Told you. Noise. / Nobody. Same as yesterday. Shut it off.
+  careful   The same tone, every nine seconds. I've written it down before. / Nothing on the low end. I'll try again at midnight.
+  talkative Shh! No, it's me, I'm humming. Okay. Now. Nothing. / Hello, Cleveland! Nobody. I always say hello, just in case.
+  cold      As I said. But leave it on a minute longer. / Nothing. People had this on all day, once.
+
+words thatbad
+  terse     No. I'd miss the noise if it stopped. / Today it is. Ask me tomorrow.
+  warm      No, dear. I just needed to say it to somebody. / It's only a mood. It'll be gone by breakfast.
+  dry       I've made it sound worse. It took some work. / It's no worse than a wet sock. All day. On both feet.
+  nervous   No! Did I make it sound bad? Don't tell them it's bad. / Not bad. Just all at once. Everything's all at once.
+  blunt     I haven't hit anybody yet. So, no. / It's that bad before breakfast. After that I can stand it.
+  careful   It's only friction. It's better to say it while it's small. / No. I've lived in worse company, and in none.
+  talkative Nah. I complain like other people whistle. / You should've seen my family at Easter. A gravy boat flew.
+  cold      It's tolerable. I wanted it known that I'm tolerating it. / I've heard worse through a wall.
+
+words anddoi
+  terse     You leave doors open. / You pace. All evening, up and down.
+  warm      Nothing, honey. Well. You could rinse your bowl. / You take your plate and go off by yourself. I don't like it.
+  dry       You sigh, and then you say "nothing". It's a two-part act. / You put empty jars back. I admire the optimism.
+  nervous   You come up behind me, that's all. Without a sound. / Nothing! You say "what was that?" a lot. That's all. It's fine.
+  blunt     You ask people what you do. / You leave your boots where I walk. In the dark. Every night.
+  careful   Since you ask. You go out without telling anyone. / You put things back nearly where they were.
+  talkative You look at me like a radio you can't find the knob for. / You finish my sentences! And you finish them wrong!
+  cold      You tap. On the table. With one finger. / Very little. You hum over the dishes. I've let it pass.
+
+words myroom
+  terse     You mean it? Thanks. One hour. / I'll take you up on that.
+  warm      With the door shut? Oh, you angel. / You're good to me. I'll just sit. I won't even think.
+  dry       A door of my own. I'll send out for a ribbon. / I accept. If anybody asks, I've moved to Ohio.
+  nervous   By myself? Could you stay where I can hear you, though? / Would you mind? I won't touch anything. I'll sit on the edge.
+  blunt     Good. Anybody knocks, I'm dead. / Deal. An hour, and nobody says my name.
+  careful   That's generous. I'd like to hear myself think again. / Thank you. I'll leave it just as I found it.
+  talkative Quiet! For me! I'll last ten minutes, and then I'll miss it all. / Can I? I'm going to lie on the floor and say nothing. Time me.
+  cold      I accept. You don't know what that's worth to me. / An hour behind a door. Yes.
+
+words tellthem
+  terse     That the water doesn't carry itself. / One job a day. That's all I ask.
+  warm      That there's a towel, and a rack of wet bowls waiting for them. / Say we need them. People get up for that.
+  dry       Tell them the couch needs a rest. / Tell them we voted, and the broom won.
+  nervous   Say it's everybody. Say "we could all do more". Say it nicely. / Don't say "lazy". I said it in my head, and I felt bad.
+  blunt     No work, no supper. Even they can remember that. / Tell them I've got a shovel and a short temper.
+  careful   Give them one thing to do, and a day to do it by. / Ask what they used to do. Everyone's good for something.
+  talkative Do the voice. The "we need to talk" voice. You've got one. / Say there's a prize! There's no prize. We'll think of a prize.
+  cold      The facts. I can supply a list. / That I've stopped carrying their share. As of today.
+
+words askthem
+  terse     I will. After supper. / You do it. They like you better.
+  warm      I'll take them something to drink. That's how you start. / You're right. I've been so busy counting plates.
+  dry       Feelings. On a weekday. Fine. / I'll open with the weather and work my way in.
+  nervous   What if they tell me? What do I say if they tell me? / I could write it on a note. And leave the room.
+  blunt     Not me. I'd make them cry. / Fine. "What's wrong with you?" How's that?
+  careful   Yes. On their own, not in front of everybody. / I'll ask tonight, when it's quiet. People say more in the dark.
+  talkative I'll do it! I'll sit there till they talk. Nobody's ever outlasted me. / Ooh, I'm good at that. Well, I'm good at the asking half.
+  cold      I'm not suited to it. You are. / Then ask. I'd want to know the answer, as it happens.
+
+words ifnot
+  terse     Then they go. We tell them that first. / One warning. Then it's the road.
+  warm      Then we sit them down, kindly. And then less kindly. / Nobody's useless, dear. Some people take a little finding.
+  dry       Then we'll need a bigger couch. / We leave them with the dishes and move away in the night.
+  nervous   Who'd tell them? Not me. I'd end up giving them my room. / Then they'd be mad, and they'd know where the key is.
+  blunt     I walk them to the gate myself. / Same door, other direction.
+  careful   We settle that before they come in, not after. / A week's food and no hard feelings. That's how I'd want it.
+  talkative My cousin came for a weekend once and stayed two years. So, hm. / Then I'll nag! You've only ever seen me nag for fun.
+  cold      Then you'll put them out. You brought them. / I'd see to it. I don't think I'd lose sleep.
+
+words nowhere
+  terse     Then they can come in. I had nowhere to go once, too. / Then we can't say no. I couldn't.
+  warm      Then why are we standing here? I'll find some blankets. / Oh, honey. Then I'll make up a bed.
+  dry       Damn. You found my weak spot. It's people. / Then they'll love the couch. It's got a spring with a temper.
+  nervous   Oh. Then I'd feel awful. All right. But I lock my door. / I knocked on a door once, when I was out there. The light went off.
+  blunt     Don't do that. Don't make me the bad one. Bring them. / Everybody's got nowhere. Fine. One. Just the one.
+  careful   Then it's a different question. I'd give them a night, and see. / That's how I was, not long ago. I haven't forgotten it.
+  talkative Oh, that's not fair! Now I've already picked out their blanket. / Then that's that. I can't sleep with somebody out in the rain.
+  cold      You know exactly what you're doing, saying that. Bring them. / Nobody asked that question when I was the one outside.
+
+words cupfrom own
+  terse     It was the first thing I found after I got out. / A friend gave it to me. It's all I've got from then.
+  warm      It was sitting here all by itself. It looked like I felt. / A church sale, years ago. Ten cents. I went back in for it.
+  dry       I won it at a fair. I was throwing at something else. / It was full when I found it. I won't say of what.
+  nervous   It was in my bag one day. I don't remember packing it. / From a house. There were two. I left the other one. I feel bad.
+  blunt     My mother's kitchen. Now drop it. Not the cup. / I stole it from a diner in '86. Best thing they had.
+  careful   I carried it from home in a sock. It never got a scratch. / It was my father's, at work. His name's on the bottom.
+  talkative Yard sale! She wanted fifty cents. I'd have paid sixty. / It came free with a tank of gas. I've loved it for nine years.
+  cold      It was given to me. I wasn't given much. / From my desk. I walked out with my coat and that.
+
+words anothercup
+  terse     You won't. But thanks. / Don't bother. There's only this one.
+  warm      You can't, dear. But bring one for you, and I'll hang them up. / Find yourself a nice one. Then we'll each have something.
+  dry       They broke the mold. Then they broke the handle. / Get one for yourself. Something tasteful. With a mermaid.
+  nervous   No, then I'd have to choose, and I'd choose wrong. / It wouldn't be the one. But you'd look? That's so nice.
+  blunt     I don't want one like it. / Find one for you. Write your name on it. Big.
+  careful   There's no need. Get one of your own, and I'll guard that, too. / There isn't another. But I know you'd have tried.
+  talkative You'd go out there for a cup? For me? Now I take it all back. / Get yourself one! Then we can argue about whose is better.
+  cold      I don't need two. You need one. / It can't be replaced. The thought is noted.
+
+words scaredme
+  terse     Don't do it again. I sat up every night. / It's all right. You're back.
+  warm      I set your place every night. I took it away every morning. / You come here. No, closer. There. Now you're forgiven.
+  dry       I wasn't scared. I scrubbed the stove eleven times for fun. / I'd written a eulogy. It was mostly about your cooking.
+  nervous   I listened at the door so long my ear went flat. / I thought it was something I said. Before you went. Was it?
+  blunt     I went as far as the crossroads looking. Twice. So shut up. / You should be. I'd started being nice about you.
+  careful   I left your things on their hook. I walked past them a good deal. / I'd worked out what I'd say, if it was bad. I'm glad I won't.
+  talkative I stopped talking. Me. For a whole day. It was awful in here. / I kept saving things up to tell you, and then I'd remember.
+  cold      I don't like being afraid. I'd forgotten what it was like. / You did. I'll thank you not to do it twice.
+
+words wherewere
+  terse     Yes. If you want to tell me. / I was getting to that. Where?
+  warm      Only when you're ready. Catch your breath first. / Of course I do. I was trying not to pounce on you.
+  dry       I had a theory. It involved a circus. / Paris, I'd assumed. Go on.
+  nervous   Is it bad? Do I want to know? No. Yes. Tell me. / Were you hurt? Were you with somebody? Somebody nicer?
+  blunt     What do you think? Spit it out. / Yeah, I do. And it had better be good.
+  careful   I do. But I wouldn't have asked. / When you like. It doesn't have to be today.
+  talkative Are you kidding? I've been biting my tongue! It's bleeding! / Yes! Start at the beginning. What were you wearing?
+  cold      I'd assumed you would say, if it concerned me. / You may tell me. I'm listening.
+
+words gotlost
+  terse     You need a map. I'll draw you one. / It happens. The signs are all down.
+  warm      You poor thing. All by yourself in the dark? / Well, you found your way home. That's the part I'm keeping.
+  dry       For days. In a county with four roads. / Next time I'll tie a bell on you. No. Bad idea. A string.
+  nervous   I'd have died. I'd have sat down and died. How did you do it? / Did you sleep outside? On the ground? With the bugs?
+  blunt     You got lost. I buried you twice in my head, and you got lost. / Next time take somebody with a brain. Me.
+  careful   I'll leave marks from now on. Low down, where nobody looks. / Then we'll walk it together, until you could do it blind.
+  talkative I got lost in a department store once. They made an announcement. / Follow the creek! Always follow the creek. Did you follow a creek?
+  cold      That's an honest answer, at least. / I'll show you the landmarks. Once.
+
+words nearlynot
+  terse     But you did. Sit down. / I'm glad I didn't know that.
+  warm      Oh, honey. Don't say any more. Just let me look at you. / Then you're not going out tomorrow. Or the day after.
+  dry       Don't. I'd have nobody left to be annoyed with. / I had a joke ready for that. I don't want it now.
+  nervous   I knew it. I felt it. I dropped a plate, and I knew. / How close? No. Don't show me with your fingers.
+  blunt     How many? Where? I want to know what to hit. / You idiot. You stupid, stupid. Sit down. I'll get you a plate.
+  careful   Then I was right to be worried. I'd hoped to be wrong. / Thank you for telling me straight. Are you hurt anywhere?
+  talkative Oh. I, no, I don't have a joke for that. Come here. / Don't. I just got done being scared. Let me sit.
+  cold      I'd have come, if I'd known where. I want you to know that. / Then this house would have been very quiet. I wouldn't have liked it.
+
+words keepit
+  terse     Then don't. You're home. / Okay. Are you hungry?
+  warm      Then we won't, dear. You're here, and that'll do. / You don't have to. Just don't sit alone with it too long.
+  dry       Then I'll put you down as "on vacation". / Fine. I'll make something up. You were very brave in it.
+  nervous   Okay. Is it a bad not-wanting, or just a tired one? / That's all right. I'll only imagine things. That's fine.
+  blunt     Fine. But if it followed you home, I need to know. / Suit yourself. I've got things I don't say, too.
+  careful   I understand. If it's something we should guard against, tell me. / That's your right. If that changes, I'm usually up late.
+  talkative Got it. Zip. I'll talk instead. We had a raccoon. / Okay. Okay! Can I ask just one? No? Okay.
+  cold      Then it's closed. / I know that kind of answer. I'll leave it be.
+
+words whichroom
+  terse     Whichever has a door that locks. / The small one. It's easier to keep warm.
+  warm      Whichever you're not using, dear. I don't take up much room. / The one that gets the sun, if nobody minds.
+  dry       The one with the least history. / Do any of them come with breakfast?
+  nervous   The one nearest yours. Is that strange? Just to hear somebody. / Not the one at the end. Something about that one. Not that one.
+  blunt     The one you'd want. So hurry up and say no. / One with a window I can fit through.
+  careful   One that looks out on the road. I'd like to see who's coming. / Near the back door, if it's all the same to you.
+  talkative Can I see them all again? I want to lie down in each. For science. / The one with the wallpaper! I know it's awful. That's why.
+  cold      The farthest one. It's nothing against you. / I don't mind. A wall on two sides will do.
+
+words tookyou
+  terse     Good to know. What kept you up? / Then I've got a few days to go.
+  warm      Only a week? You're tougher than you look. / Then I'll count the days, and you tell me I'm nearly there.
+  dry       A week. I'll mark it down. Party on the eighth day. / What did it in the end? The smell, or giving up?
+  nervous   What happened after a week? Did it get quiet, or did you? / A week. Seven nights. I can do seven. I think.
+  blunt     You still jump when the pipes knock. I've seen you. / Good for you. I'll do it in four.
+  careful   Thank you. It helps to hear that it takes time. / And did you feel safe after that, or only used to it?
+  talkative What'd you do all week? Did you have anybody to talk to? Oh no. / A week! I just got here, and I've already named the stove.
+  cold      That's longer than I'd have guessed, for you. / I'll keep that in mind, around the sixth night.
+
+words leftbehind own
+  terse     My good boots. I ran in my socks. / Everything but what I'm wearing.
+  warm      A row of jars I'd just put up. I can still see the labels. / My mother's scissors. I'd set them down for one second.
+  dry       My dignity, and a good can opener. / A crossword. I was two words from the end.
+  nervous   I left the stove on. I don't think it matters. Does it matter? / My list. I had everything on it. I can't remember what was on it.
+  blunt     Nothing I'd go back for. / A truck, with half a tank. That still makes me mad.
+  careful   A second bag, buried by the gatepost. I may go back for it. / More than I should've. Now I keep everything within reach.
+  talkative A trombone! I can't play it. I'd just gotten the case open. / My coat, my lunch, and half a letter. I wonder how it ended.
+  cold      Nothing of value. / A grave. I dug it properly. I haven't been back.
+
+words notgoing
+  terse     I'm not going anywhere. / Don't worry. I'd tell you first.
+  warm      Where would I go, dear? My slippers are here. / You're stuck with me, honey. Like jam on a sleeve.
+  dry       I can't leave. I'm in the middle of a jigsaw. / You'd never manage the stove on your own.
+  nervous   I won't. You won't either? Let's both not. / I don't go anywhere by myself. You know that. Do you know that?
+  blunt     And leave you with my pans? No chance. / You couldn't get rid of me with a crowbar.
+  careful   I don't plan to. And I plan most things. / If I ever did, I'd want you along. I've thought about it.
+  talkative Me? I haven't even told you about the llama yet. / You couldn't shake me off! People have tried! With cars!
+  cold      I stay where I'm useful. And where I'm not bored. / I would have gone by now.
+
+words whereto
+  terse     A place by a river, with one road in. / North. It's colder. They slow down.
+  warm      A little white house with apple trees. You'd have the big room. / Anywhere with a garden already dug.
+  dry       An island. A small one. With a bar. / Somewhere the only thing that bites is fish.
+  nervous   Somewhere high up. No. Things fall. Somewhere low. No. / A place with one door and no windows. Is that a bank?
+  blunt     A hunting cabin. No neighbors, no meetings. / Wherever the beer trucks stopped.
+  careful   A farm with a stone wall, a mile from anything. I've marked two. / Somewhere with a well. Everything else can be built.
+  talkative A lighthouse! One staircase, great view, and I'd get to yell "ahoy". / Florida. No. The dead, in shorts? No. Maine, then. For the pie.
+  cold      Farther into the trees. / A library. Thick walls, and nobody to whisper at me.
+
+words yourkey
+  terse     I haven't had a key in months. Thanks. / I'll keep it on me.
+  warm      A key. Look at that. I'm going to wear it around my neck. / Oh. You'd better give me a minute, dear.
+  dry       A key. To a house anybody could climb into. I love it. / Does it come with a mortgage?
+  nervous   What if I lose it? I'll lose it. I'll tie it to my wrist. / For me? To keep? Even when I go out?
+  blunt     You could've started with that, instead of the speech. / Huh. All right. Nobody's given me one of those before.
+  careful   I'll look after it. I'd been leaving by the window, so as not to ask. / Thank you. I know what it means, handing somebody that.
+  talkative I'm going to lock it and unlock it all day. You'll hate it. / I'm getting a keychain! A rabbit's foot! A big ugly brass fish!
+  cold      I've handed back every key I was ever given. I'll keep this one. / I see. That's more than I expected.
+
+words halfdishes
+  terse     I knew there was a catch. / Fine. I'll wash. You dry.
+  warm      I've been doing them all along, you rascal. / Then come and stand by me. I'll wash, you tell me things.
+  dry       I'd like to speak to my lawyer about this. / It was a good house, for the four seconds I owned it.
+  nervous   Okay. Can I do the forks? I like the forks. They line up. / I broke a plate. Since we're sharing. It was our plate.
+  blunt     Wipe that grin off and get a towel. / You do yours first. I've seen your idea of clean.
+  careful   That's fair. Odd days, even days. I'll write it up. / Agreed. And the bucket?
+  talkative Ours! Our burnt pan that's been soaking since Monday! / I walked right into that. I walked in and shut the door after me.
+  cold      I'd noticed that you hadn't noticed them. / Naturally. Ownership is mostly dishes.
+
+words muststay
+  terse     The stove. We'd be lost without it. / That chair by the window.
+  warm      The kitchen table. Somebody's initials are carved underneath. / That quilt, dear. Somebody sat up nights over that.
+  dry       Me, I'd hoped. / The doormat. It's the only one here that's never complained.
+  nervous   The bolt on the door. Never, ever touch the bolt. / The little lamp. It doesn't work. I just like knowing where it is.
+  blunt     My chair. / The axe. Everything else is furniture.
+  careful   The things that are worn. They've lasted for a reason. / The calendar in the hall. I couldn't tell you why.
+  talkative The smell when you first come in! Dust and pie. Where's the pie? / That ugly painting of a horse. He looks like he knows something.
+  cold      The locks. / The quiet, after ten.
+
+words alock
+  terse     That'd help. Thank you. / Good. On the inside.
+  warm      You'd do that? I think I'd sleep, just hearing it click. / Oh, that would be nice. A door that shuts and stays shut.
+  dry       With a little sign? "Genius at rest"? / And who keeps the key? I do? Good answer.
+  nervous   On the inside? The lock's on the inside? You promise? / I'd like that. I'd still put the chair there. But I'd like that.
+  blunt     Do it today, before I change my mind. / That's all I ever wanted. A door that means it.
+  careful   I'd appreciate that more than you'd think. / Thank you. I'd use it. I hope you wouldn't mind.
+  talkative My own lock! I'll click it on and off, just to feel fancy. / You will? I was going to ask for a curtain. I was aiming low.
+  cold      That would change things. / Yes. One that only I can open.
+
+# They fear you, and do not say so.
+words isitme
+  terse     No. Can we leave it there? / I didn't say that.
+  warm      Oh, no, no, dear. Is that a draft? I should see to that. / Of course not. Why would you think that?
+  dry       You? No. You're a delight. Is that door locked? / I wouldn't dream of saying so. Not from this distance.
+  nervous   No! No. I didn't say that. Who said that? / Please don't ask me that. I don't know what you want me to say.
+  blunt     Say it was. What would you do about it? / You want me to say it? To your face? No, thanks.
+  careful   I'd need to know how you'd take the answer. / Let's say I've learned to listen for your footsteps.
+  talkative What? Ha! You? No! Ha. Is it warm in here? / I talk to everybody, and I don't talk to you. I'll leave it there.
+  cold      You're standing between me and the door. Consider that. / I decline to answer.
+
+words notafraid
+  terse     Say it again in a week. / Then show me. Give it time.
+  warm      I want that to be true, dear. I really do. / You said that very kindly. I'll try to hear it that way.
+  dry       That's what it says on the lion's cage. / Good. Then I'll stop sleeping in my shoes. One of them.
+  nervous   People only say that when, okay. Okay. I'll try. / You mean it? Then could you not stand so close when you say it?
+  blunt     Then quit acting like somebody I should be afraid of. / We'll see. I've got a good memory.
+  careful   I hear you. I'll go by what you do. / Thank you. It'll take me longer than it took you to say it.
+  talkative Okay. Good. Great. I'll need to see that a few more times. / I'd love that! I'd love to not be. Let's start with doors open.
+  cold      Fear keeps me accurate. But I've heard you. / Those are words. Let's see how the week goes.
+
+words aboutgone
+  terse     {gone} always took the smallest piece. Always. / {gone} whistled. I used to hate it.
+  warm      {gone} mended my coat once and never said. I found the stitches. / {gone} sang to the beans so they'd hurry up.
+  dry       {gone} couldn't tell left from right. We saw a lot of Kentucky. / {gone} laughed at the wrong part of every joke. I saved them up.
+  nervous   {gone} walked on the outside, by the road. So I wouldn't have to. / {gone} told me I was brave. I wasn't. But somebody said it.
+  blunt     {gone} was slow and loud, and gave me the last of the water. / {gone} called me a name I won't repeat. I'd pay to hear it.
+  careful   {gone} never left without saying which way. Except that once. / {gone} knew everybody's birthday. Even mine.
+  talkative {gone} could sleep standing up! Like a horse! I saw it! / {gone} never let me finish. I'd give up the floor for good now.
+  cold      {gone} didn't mind me. Most people mind me. / {gone} asked how I was, every morning, and waited for the answer.
+
+words letseat
+  terse     Yeah. All right. Pass it here. / You start. I'm coming.
+  warm      Yes. We'd have gotten a scolding, letting it go cold. / You're right, dear. Sit. Elbows in.
+  dry       It was cold when I served it. But yes. / Fine. I'll have the other half, too. There'd have been a fight.
+  nervous   Okay. I'm hungry. Is it all right to be hungry? / I'll try. A few bites. Will you sit there the whole time?
+  blunt     Finally. Somebody with sense. / Yeah. Crying doesn't fill you up.
+  careful   Thank you. I needed somebody to say that. / Yes. Let's do the ordinary thing.
+  talkative Okay. Tell me about your day. Make it up if it was dull. / Right. Food. You talk for once. I'll chew.
+  cold      Yes. It won't improve by being looked at. / After you.
+
+words howslept
+  terse     In pieces. You? / All right. Four hours, maybe.
+  warm      Like a log, dear. A log that gets up to check the door. / I woke once and heard you breathing, and went right off again.
+  dry       On my left side, mostly. It was a quiet evening. / Badly, but with great style.
+  nervous   Did I look like I was asleep? I was being very still. / I think I did. I dreamed I was awake. Does that count?
+  blunt     On a mattress. How do you think? / Fine. Till somebody started walking around.
+  careful   Better than last week. I only got up twice. / Well enough. I didn't hear you come in, and I usually do.
+  talkative Great! I dreamed about toast. Is there toast? / I slept like I owed money. One eye on the window.
+  cold      Soundly. I was surprised. / For six hours. I've stopped expecting more.
+
+words worstjob
+  terse     The bucket. Thanks. / The gutters. There's something in them.
+  warm      You'll be sorry, dear. It's the drain. / Oh, that's kind. The mattress needs beating. Mind your back.
+  dry       Congratulations. It's the bucket. There's a ceremony. / Something died under the porch. We're hoping it was a raccoon.
+  nervous   That smell in the back. I was hoping somebody else would look. / Are you sure? It's the bucket. I'll hold the door. And my nose.
+  blunt     Bucket. No takebacks. / The drain. Roll up your sleeves, hero.
+  careful   The ditch out back. It should be deeper before the next rain. / The bucket, then. Downhill, and well away from the water.
+  talkative Ooh, so there's a sock in the pipe. It's not my sock. It's my sock. / The bucket's number one. It's been number one for weeks.
+  cold      The bucket. You did ask. / Whatever's in the trap behind the pantry. It's been a week.
+
+words awakenow
+  terse     Morning. There's water on the table. / Good. I saved you the chair by the window.
+  warm      There you are. Good morning, sunshine. / Welcome back, honey. You've got a crease down your cheek.
+  dry       The patient's sitting up. Alert the family. / That was quick. I'd packed a lunch.
+  nervous   Oh, good. I was starting to wonder if you were, you know. / Good morning. Is it? Is it good? Did you look outside?
+  blunt     About time. The day's half gone. / That's debatable. You look half dead.
+  careful   Good morning. Nothing happened. I thought you'd want that first. / Good. I've kept you some of the warm water.
+  talkative Finally! Okay. So. Three things. No, four. / Good morning! I've been holding that in since five.
+  cold      So it seems. Good morning. / I preferred the silence. But good morning.
+
+words sincewhen own
+  terse     A while. Long enough to fix the door. / Since my last place burned.
+  warm      Long enough to stop calling it somebody else's, dear. / I lost count. I've worn a path from the bed to the stove.
+  dry       Since the previous owners stopped answering the door. / Long enough to hate the curtains. Not long enough to change them.
+  nervous   Not long. Or, I don't know. Does it look like long? / Since the big rain, I think. I don't count right anymore.
+  blunt     Longer than you. / Long enough to call it mine.
+  careful   Long enough to know every sound it makes. / A good while. I'd leave it at that, if you don't mind.
+  talkative Since a Tuesday! Don't ask me which one. / Since about nine cans of peaches ago! That's how I count.
+  cold      Long enough that I notice when something's been moved. / Some time. I don't intend to leave.
+
+words wontask
+  terse     Thanks. It's nothing against you. / Good. We'll get along fine.
+  warm      That's nicely said. You stay as long as you need to catch your breath. / Thank you, dear. I've got to be a little careful, that's all.
+  dry       You're the first to pass that test. There's no prize. / Good. The walls were getting nervous.
+  nervous   You're not mad? People get mad. Okay. Thank you. / Good. Okay. I wasn't lying, by the way. Not very much.
+  blunt     Smart. Now sit there and be quiet. / Good. I was about to ask for my chair back.
+  careful   I appreciate it. The ones who ask twice don't get to stay. / Thank you. Another time, perhaps, I'll just tell you.
+  talkative Oh, good, because I'd have cracked. One more and I'd have cracked. / You're all right. Now ask me something I can answer. Soup?
+  cold      Then you may finish your rest. / That was the correct response.
+
+words emptyhands
+  terse     Okay. I believe you. / Good. Keep them that way.
+  warm      Oh, put them down, dear. You make me feel like a policeman. / All right, all right. And they could do with a wash.
+  dry       And the pockets? I'm joking. And the pockets? / Lovely. You should've been a magician.
+  nervous   Okay. Sorry. You can put them down. Slowly. Sorry. / Both of them? You only showed me, okay. Both. Good.
+  blunt     Good. I'd hate to search you. You look sticky. / Fine. I still count after you leave.
+  careful   Thank you. I know that wasn't pleasant. / That's all I wanted to see. We can start over.
+  talkative Ha! Now I'm embarrassed. Nice hands, though. Piano? / You've got a long life line! My aunt read those. Always wrong.
+  cold      Very well. You may stay where you are. / I see them. I'll go on seeing them.
+
+words whatsyours
+  terse     What is it, yours? / You carry something, too? What?
+  warm      Then you know. What is it you carry, dear? / Do you? What is it, honey? You can tell me.
+  dry       Go on, then. What's yours? Teeth? Stamps? / A fellow hoarder. What are we talking about?
+  nervous   You've got one, too? What is it? You don't have to show me. / So you don't think it's strange? What's yours?
+  blunt     So what's yours? / You? What would you bite somebody over?
+  careful   Then you understand. May I ask what it is? / I thought you might. Is it something you still have?
+  talkative You do? What is it? I showed you mine. I didn't, but nearly. / Ooh, what? Is it a spoon? For some reason it's often a spoon.
+  cold      Is that so. What is it? / Then you have something to lose. What?
+
+words keepclose
+  terse     Keep it dry. / That's a good thing to have.
+  warm      Then you hold on to that, honey. Both hands. / I won't touch yours, and you won't touch mine. There. We're friends.
+  dry       It won't stop a bite, but I know what you mean. / We're a sad little museum, aren't we?
+  nervous   Don't lose it. I'd be sick if you lost it. Where do you keep it? / You look at it at night, don't you? I do.
+  blunt     Huh. Yeah. That'd do it. / Then you know why I'd break your fingers.
+  careful   Thank you for telling me. I won't mention it to anybody. / That's worth more than anything on my shelf.
+  talkative Oh, don't, you'll start me off. I'm fine. I've got dust in both eyes. / See, that's what I'd take out of a fire. Not the silver. That.
+  cold      I see. I'd have guessed it was a weapon. / Don't show it to people. They'll learn where to press.
+
+words nothingleft
+  terse     I'm sorry. That's hard. / Then I'm sorry I barked at you.
+  warm      Oh, honey. Well. You find yourself some little thing. You have to. / Then you come and look at mine, any time you like.
+  dry       You travel light. I'd envy you, if you didn't look like that. / I'd offer you a spoon, but it has to find you.
+  nervous   Nothing at all? Not even a button? I've got a button. / Oh. I shouldn't have asked. I always ask.
+  blunt     That's rough. Still don't touch mine. / Then find something. You get strange with nothing.
+  careful   I'm sorry. I won't press you on it. / Then I'm sorry for how I spoke to you.
+  talkative Oh, now I want to give you mine. I can't. But I want to. / Then we'll have to find you something! Something ugly. They last.
+  cold      It makes you harder to rob. It isn't worth it. / I was like that for a while. I don't recommend it.
+
+words bootsoff
+  terse     Thanks. That saves me the mop. / Good. Put them where I won't trip.
+  warm      That's it. Now come in and get warm. / Good. Oh, look at those socks. We'll talk about the socks.
+  dry       The boots were hiding something. It's your feet. / I've died and gone somewhere with manners.
+  nervous   Toes out! So you can jump in them. Thank you. Toes out. / Good. Not in the way, though. If we run, I'll fall over them.
+  blunt     See? You can be taught. / And the socks. God. No. Leave the socks.
+  careful   Thank you. Keep them close, all the same. / Good. Tie the laces loose, so you can get into them fast.
+  talkative Boots by a door! It looks like people live here! / You've got a hole in your left one. I've got one in my right!
+  cold      Good. We'll say no more about the floor. / You're learning the house.
+
+words kitchen
+  terse     What was your kitchen like, growing up? / Did you grow up in a house like this one? What was it like?
+  warm      I was trying to picture you at home. What was your kitchen like? / Tell me about the kitchen you had, dear. At home. What was it like?
+  dry       What kind of kitchen did you come from? I'm guessing plaid. / I've been trying to guess what sort of kitchen made you.
+  nervous   Can I ask something normal? What was your kitchen like, at home? / I was thinking about kitchens. Do you remember yours? The old one?
+  blunt     What kind of kitchen did you grow up in? You hold a knife funny. / Where'd you learn to sit at a table? What was it like, your house?
+  careful   I've wondered what sort of house you come from. Was it a busy one? / If you don't mind my asking. What was it like at home, for you?
+  talkative Okay, kitchens. Everybody's got one in their head. What's yours? / We had green cupboards, at home. Green! What was your kitchen like?
+  cold      You never mention the house you grew up in. What was it like? / Describe your kitchen to me. The one from before.
+
+words loudk
+  terse     Good. That's how it should be. / You must find it quiet here.
+  warm      Oh, lovely. Everybody talking, and nobody passing the salt. / I can hear it. Somebody laughing, and somebody looking for a lid.
+  dry       So that's why you shout "what" from the next room. / And now you've got me. I'm sorry for your loss.
+  nervous   All at once? How did you hear yourself? Was it nice? / Is that why you hum when it's quiet? I wondered.
+  blunt     Explains why you talk with your mouth full. / Sounds like hell. Sounds good, too.
+  careful   That must have been a good way to grow up. / I used to walk past houses like that, and slow down.
+  talkative I'd have fit right in! I'd have been somebody's loud cousin. / Did you have a table that was two tables pushed together? I knew it.
+  cold      I wouldn't have lasted an evening there. I'd have liked to try. / I see. That's where you get it.
+
+words missnoise
+  terse     I'll drop a pan now and then. / Me too. I miss the phone ringing in the middle of supper.
+  warm      I know you do. I'll try to clatter more. / Come sit in the kitchen with me, evenings. I'm never quiet in there.
+  dry       I could argue with you through a door. / I'll do the voices. I've got an aunt and two uncles.
+  nervous   Me too. The good kind. Not the kind we've got now. / I could talk more. People don't usually ask me to talk more.
+  blunt     I'll yell at you more. / Careful what you miss. Something'll hear you.
+  careful   It's a hard thing to miss. We spend all day being quiet. / I could leave a door open between us, if that's any help.
+  talkative Then you came to the right house! I've got noise. I've got spare. / I could slam some cupboards. I do a great cupboard.
+  cold      I can't help you there. I could walk more heavily. / I didn't think I would. I do, a little.
+
+words smallk
+  terse     Same here. One chair, and we took turns. / You still eat like that, you know.
+  warm      The small ones are the warm ones, dear. / So that's why you never sit down. Well, sit down.
+  dry       Efficient. The meal and the exercise. / That's not a kitchen. That's a hallway with a stove.
+  nervous   Did you have to be quick? Is that why you're so quick? / I like small. You can see all of it from anywhere.
+  blunt     We had one like that. You got an elbow with your eggs. / So sit down now. You've got a chair. Use it.
+  careful   You don't waste space, I've noticed. That would be why. / There's something to be said for it. Nothing out of reach.
+  talkative Ours was so small you had to go outside to change your mind! / Standing up! Like horses! No, I like it, I like it.
+  cold      That explains how you stack the plates. / Small rooms keep people honest.
+
+words mykitchen own
+  terse     Yellow. With a clock that was always ten minutes fast. / It had a big window. My dad shaved at the sink.
+  warm      Flour on everything, and the back door never shut. / Blue curtains. I hemmed them. One side's longer. I never fixed it.
+  dry       Brown. It was the seventies. Even the food was brown. / We had a drawer that only my grandmother could open.
+  nervous   There was a little light by the stove. I could find it in the dark. / It had a cupboard I could fit in. Nobody knew. I liked that.
+  blunt     Cold. My old man sold the stove. / Grease on the wall, shaped like a rooster. Nobody ever cleaned it.
+  careful   Very clean. You could hear the refrigerator think. / There was a chair we didn't use. I never asked whose it was.
+  talkative Phone on the wall with a cord so long you'd trip on it. I loved it. / Nine people and four forks! We ate in shifts! Like a factory!
+  cold      White. Nobody spoke before the coffee. / A long table, for three people. We sat far apart.
+
+words notback
+  terse     Okay. Sorry I asked. / Me too, most days.
+  warm      Then we won't, dear. You've got this one now. / That's all right. I ask too much. Hand me that towel.
+  dry       Fair. Let's talk about something cheerful. The drains. / I'll put it in the box with mine.
+  nervous   I'm sorry. Was it bad? Don't tell me. I'm sorry. / Okay. I do that, too. There's a whole street I don't think about.
+  blunt     Fine. Wasn't that interesting anyway. / Good. I was only making noise.
+  careful   Of course. I shouldn't have pried. / I understand. Some rooms I leave shut, too.
+  talkative Say no more. I'll say more. I'll say it about something else. / Got it. New topic. Spoons. Do we have enough spoons?
+  cold      As you like. I won't ask twice. / So we're alike in that.
+
+words howlongstay
+  terse     Do you plan to stay here? For good, I mean. / How long do you want to stay in this house?
+  warm      You're not going to up and leave, are you, dear? / I was going to plant something. Will you be here to eat it?
+  dry       Should I stitch your name on a pillow, or are you just renting? / So, is this it, for you? The dream house?
+  nervous   You're staying, right? In this house? You'd say if you weren't? / I heard you with your bag. Are you staying? For good?
+  blunt     You staying, or are you just passing through slowly? / Are you here for good? I'm not fixing that roof for one.
+  careful   I'd like to know how far ahead you think. Do you mean to stay? / It would help me to know. Is this where you want to be?
+  talkative I'm about to paint a wall, so I've got to know. Are we staying? / Do you ever think about next year? Here? In this house? With me?
+  cold      What are your plans? I prefer to know who'll be here. / Do you intend to stay? I'd like to be told in advance if not.
+
+words asroof
+  terse     Good. That's what I hoped. / Then I'll keep the roof fixed.
+  warm      Oh, good. I'd gotten as far as naming the tomatoes. / Then that's settled, and I can stop looking at your shoes.
+  dry       Have you seen the roof? That gives us till Thursday. / I'll cancel the farewell band.
+  nervous   Really? Okay. Okay, good. How long do roofs last? / Good. I'd sort of planned everything around you. A little. Sorry.
+  blunt     Then get up there and help me with it. / Good. I'd only have to break in somebody new.
+  careful   That's good to hear. I'll plan for two, then. / Then I'll stop keeping my things by the door.
+  talkative Ha! I told the stove you'd say that. The stove owes me. / I'm painting it yellow, then! You had your chance to run.
+  cold      Good. I'd have adjusted, but I wouldn't have enjoyed it. / Then I'll unpack the second bag.
+
+words monthfirst
+  terse     Fair enough. One month, then we'll see. / That's how I think, too.
+  warm      You're right. Small bites. That's how you eat anything. / All right. But I'm saving the seeds, all the same.
+  dry       I admire a person who dreams small. / A month. Look at you, with your long-term thinking.
+  nervous   What's wrong with this month? Is something wrong with it? / Okay. A month is thirty days. I can do one day. Thirty times.
+  blunt     Ask you a question, get a calendar. / Fine. But I'm asking again when it's up.
+  careful   That's how I'd put it. One month, done well. / Sensible. We'd want to make a list.
+  talkative See, I've got us up to next Easter. But sure, start there. / One month! I can do a month on my head. I've got a nap planned.
+  cold      A sound answer. / I'd have said the same. I'd hoped you'd say more.
+
+words formonth
+  terse     More water. Fewer holes in the fence. / Salt, matches, and nobody getting sick.
+  warm      Wool, beans, and somebody to be cheerful. I'll take cheerful. / Each other, honey. And about forty cans.
+  dry       A miracle, or a cow. I'd know what to do with a cow. / Toilet paper. I say it with all the dignity I can.
+  nervous   Nothing to go wrong. Can we get that? Is there a store for that? / More candles. And you not getting hurt. That's on my list.
+  blunt     Guts and beans. We've got beans. / You, hauling. Me, telling you where.
+  careful   Two weeks of food we don't touch. Then I'd breathe easier. / A second way out, and a second pair of boots by it.
+  talkative Soap, string, a ham, a dog, a better joke. In that order. / Something to look forward to! Let's have a party in week three.
+  cold      Discipline. / Thirty quiet days in a row. We haven't managed ten.
+
+words better
+  terse     Better than this? It's dry and it locks. / Then tell me when you find it.
+  warm      Oh. Well. I guess anybody would be. / You'd tell me, though? You wouldn't just be gone one morning?
+  dry       Better than a drain that sings? Good luck. / I'll try not to take it personally. I've taken it personally.
+  nervous   Better how? Is it the house, or is it me? / So you'd leave? When? Should I be packing, too?
+  blunt     Go ahead. The door's not nailed. The windows are. / Everybody's looking for better. That's how they get eaten.
+  careful   I see. I'd ask for some notice, if you do. / That's honest. I'd been making other plans.
+  talkative Better! It's got a pantry! It's got me! / Huh. And here I was, picking out curtains.
+  cold      I see. Thank you for the warning. / Most people who leave for something better don't write.
+
+words forboth
+  terse     Oh. Then keep looking. / You should have said that first.
+  warm      You might've led with that, dear! My heart. / Then I'll start saving boxes.
+  dry       I see. Then I'll stop sulking. I'd only just started. / I want a pantry and a view. And no owls.
+  nervous   Both? Me too? Oh. Oh, good. I'd already started being sad. / You'd take me? Even with the chairs and the door thing?
+  blunt     Say that, then. Damn. I was about to get mad. / Fine. But I'm not carrying the stove.
+  careful   That's different. Then I'll keep my eyes open as well. / I hadn't expected that. Thank you for counting me in.
+  talkative Us? Us! I'll pack! Wait. We're not going today. / Oh, you had me going. I'd written half a sad song.
+  cold      I misjudged that. Go on looking. / Both. I'll get used to the word.
+
+words walkabout
+  terse     I hear you walking around at night. What is it? / You were up again last night. Why?
+  warm      I heard you up again, dear. What do you do, out there in the dark? / You don't sleep, do you? I hear your feet in the hall.
+  dry       Somebody walks the house at night. I'm hoping it's you. / Is there a reason you patrol the kitchen at three?
+  nervous   Was that you last night? Walking? Please say that was you. / I heard feet. I counted them. Two. Was it you? What were you doing?
+  blunt     Quit creeping around at night. What are you doing, anyhow? / You walk around all night like a lost cow. What's going on?
+  careful   I heard you up last night. Is anything the matter? / You were at the window again. I'd like to know if there's a reason.
+  talkative So what's with the night walks? I lie there making up reasons. / I heard you go by three times. I nearly started selling tickets.
+  cold      You were up at three. And at four. Why? / You walk at night. I'd like to know what for.
+
+words doorstoo
+  terse     So do I. After you're done. / Good. Check the back one twice.
+  warm      I know. I hear the bolt, and then I can drop off. / Oh, bless you. And here I was checking them behind you.
+  dry       I'd just checked it. That door's had a very full evening. / Next time knock twice, so I know it's a professional.
+  nervous   You too? All of them? The back one sticks. Did you feel it stick? / Oh, good. I do it at midnight and two. You could have four.
+  blunt     I already checked them. Go to bed. / They were shut when I shut them. Get some sleep.
+  careful   I'd been doing the same. We could split it between us. / That's a good habit. Do the windows, too, if you're up.
+  talkative You check them, I check them. Those doors must feel so loved. / Me too! We could do it together. We could make rounds!
+  cold      I know. I check them when you've gone back to bed. / Good. That's one thing less for me to do.
+
+words cantsleep
+  terse     Me neither. Come and sit, if you want. / What keeps you up?
+  warm      Then come sit with me. I'm only lying there counting beams. / You should've said, dear. I'm good company at bad hours.
+  dry       Welcome to the club. We meet at three. Bring a blanket. / Have you tried listening to me talk? It works on others.
+  nervous   I can't, either! I thought you could. I thought it was just me. / Is it the noise, or when there isn't any?
+  blunt     Nobody can. The trick's to lie still and be mad about it. / Then haul more water. You'll sleep.
+  careful   It's the third hour that's hard. After that, something gives way. / I've found it helps to know where everybody is.
+  talkative Wake me up! I'm serious. I do my best talking at three. / Did you try sheep? Mine all have names now. It's slower that way.
+  cold      I'm generally awake as well. I hadn't thought to mention it. / Then sit where I can hear you. It's better than wondering.
+
+words didntwake
+  terse     No. I was up. / It's fine. I like knowing it's you.
+  warm      I don't mind it, dear. It's the nights I don't hear you. / No, no. I sleep with one ear out, that's all.
+  dry       I wasn't asleep. I was resting my worries. / Yes, but I was dreaming about dishes. So, thanks.
+  nervous   Yes. No. I was awake in case. I'm always awake in case. / It's all right, once I know it's you. It's before I know.
+  blunt     Yeah. Buy some slippers. / You walk like a piano falling down. Yes.
+  careful   Only lightly. I'd rather hear somebody than wonder. / No harm done. Skip the third board, and I'd never know.
+  talkative You did, and I lay there hoping you'd come in and chat! / I was up! I was fighting with a pillow. The pillow was ahead.
+  cold      I don't sleep deeply enough to be woken. / Yes. I've gotten used to it. I listen for you to lie down again.
+
+words knockthen
+  terse     Do. I'll be up. / Good. Bring a blanket.
+  warm      You do that. I'll keep a chair pulled out for you. / Any hour, honey. I mean any hour.
+  dry       Three knocks. Two means it's one of them being polite. / Fine, but I won't do my hair for it.
+  nervous   Say your name first! Then knock. No. Knock, then your name. / Softly? And I'll knock back? So you know it's me?
+  blunt     Then bring food. / Once. Loud. I don't do whispering.
+  careful   Please do. I'd prefer it to the footsteps. / Knock low on the door. Then I'll know it's you.
+  talkative We'll have a club! Pajamas. Minutes. A little gavel. / Yes! I'll save something for you. A story. The long one.
+  cold      Very well. I won't be good company. I'll be awake. / You'd be the first who did.
+
+words ifgone
+  terse     If you don't come back one day, how long do I wait? / Say you go out and don't come home. How long do I wait?
+  warm      I've got to ask, dear. If you were late, how long do I wait? / If you didn't come home, honey, how long would you want me to wait?
+  dry       Morbid question. You go out, you're not back. How long do I wait? / When you're late, how long before I'm allowed your coat?
+  nervous   If you didn't come back, how long do I wait? I need a number. / What if you go out and you don't, you know. How long do I wait?
+  blunt     You go out and you don't come back. How long do I give it? / One day you won't come back. How long do I sit here?
+  careful   We should settle this. If you're not back, how long do I wait? / I don't like to ask. If you didn't return, how long should I wait?
+  talkative I think about this in bed. You're late. How late is too late? / If you vanish, how long do I wait? I'd wait. I'd just like a guide.
+  cold      If you fail to return, how long am I to wait? / One practical matter. If you don't return, how long do I wait?
+
+words twodays
+  terse     I'd give you four. / Two days. I won't like it.
+  warm      Two days! It takes me two days to find my glasses. No. A week. / You can say two, honey. I'll nod. And then I'll wait.
+  dry       Two. That's less than I'd give a library book. / And on the third day I get the coat. Understood.
+  nervous   Two from when? From when you leave, or from when it's dark? / Two. Okay. And if I hear you on the third? Do I open the door?
+  blunt     You get one. Fine. Two. / Two. Then I come and drag you home by the ear.
+  careful   Two. I'll write it down, and I'll probably ignore it. / That's clear. After that I'd leave a sign on the gate.
+  talkative I waited longer than that for the cable man. No. More than two. / Two! What would I do with the other days? No. Two and a bit.
+  cold      Two days. It's reasonable. I doubt I would be. / Understood. I'd be out looking on the second.
+
+words believe
+  terse     People say that. I'd wait anyway. / Good. Then I'll keep your bed made.
+  warm      I know you'd try, dear. That's what I'm afraid of. / I'm going to choose to believe that. Don't you spoil it.
+  dry       On your knees, I assume. With flowers. / That's sweet. That's also what they do. Come back, I mean.
+  nervous   You can't know that. But say it again. / Would it be you, though? When you came back? You'd knock?
+  blunt     Everybody says that. The road's full of them. / You'd better. I'm not learning your half of the chores.
+  careful   I'll take that as what you'd want. I know it's not a promise. / I'd like that to be up to you. It isn't always.
+  talkative See, now I'll hear you at the door every night till I'm ninety. / Good. And if you're going to be that late, bring pie.
+  cold      You can't promise that. I notice that you did. / Then I'll listen for you. For as long as it takes.
+
+words dontwait
+  terse     No. I'm not doing that. / I'd wait a while. You can't stop me.
+  warm      You hush. As if I could eat a bite of it. / And leave the door locked behind me? I couldn't, honey.
+  dry       You've thought about this. That's not cheering me up. / And go where? My social calendar's empty.
+  nervous   Go? By myself? Go where? No. No, I'd sit right here. / Don't say it so fast. You said it so fast.
+  blunt     Don't tell me what to do when you're dead. / That's the dumbest thing you've said all week. And I've been here all week.
+  careful   That's the sensible answer. I don't think I could do it. / I'd think about it. And then I'd wait.
+  talkative And miss your big entrance? You'd walk in, and I'd be in Ohio! / I can't carry all that. I'd have to eat it here, waiting. See?
+  cold      That would be correct. I wouldn't do it. / You assume I'd leave. You're mistaken.
+
+words wouldlook
+  terse     Yes. Don't make me, though. / I'd be out the door the first night.
+  warm      In my slippers, if I had to. / I'd turn over every stone in the county, dear.
+  dry       I'd put up posters. "Lost. Answers to sarcasm." / I'd complain the whole way, so you'd hear me coming.
+  nervous   Yes. I'd be so scared. But yes. I've thought about which shoes. / I would. I'd hate it. I'd bring a whistle. No. No whistle.
+  blunt     Yeah. And you'd hear about it for a year. / Who else would put up with you? I'd look.
+  careful   Yes. So tell me which way you're going, each time. Please. / I know the roads you like. I'd start there.
+  talkative I'd ask everybody! "This tall, bad hat, never listens." / Try and stop me! I'd sing your name. Quietly. Down every road.
+  cold      I would. I'd find you, too. One way or the other. / Yes. I've already thought through the route.
+
+words waitforme
+  terse     A day. I mean it. / Don't. Somebody will need that bed.
+  warm      Not long, dear. You'd only catch cold at that window. / Till the soup goes bad. Then you wash the pot and go on.
+  dry       Till the food runs out. So, Friday. / Give it a weekend. Say a few words. Keep them flattering.
+  nervous   Forever? No. That's too much. A week? Is a week too much? / A day? Longer. No. A day. I don't want to be any trouble.
+  blunt     If I'm late, I'm dead or drunk. Give it a day. / Don't you dare sit around for me.
+  careful   One night. If I'm not back by then, something's gone wrong. / I'd leave a note. If there's no note, don't wait.
+  talkative Till you've forgotten my voice. So, a week. Two, if I do it right. / You'd know by how quiet it got. Give it a week, then dance.
+  cold      Don't. I've always let myself out. / I'd prefer you didn't. I'd understand if you did.
+
+words longer
+  terse     Don't. But thanks. / I know. I would, too.
+  warm      Now you've done it. Where's my hanky? / I know you would. That's why I'll always come home.
+  dry       Then I'd better be on time. I hate to cause a scene. / You'll embarrass us both. Go on.
+  nervous   You would? Then I'd come back. I'd have to. You'd be waiting. / Don't say that if it isn't true. Is it true? Okay. Okay.
+  blunt     Idiot. / Yeah. I figured. Go do something useful.
+  careful   I hoped you'd say that. I shouldn't have, but I did. / Then I'll be careful. More than I am already.
+  talkative You'd wait for me? I've never even had a bus wait for me. / Okay, nobody's leaving. Nobody goes anywhere. Ever.
+  cold      Nobody has, before. / That would be unwise. Thank you.
+
+words remember
+  terse     Good. That's settled. / Okay. Let's hope we never need it.
+  warm      Good. Now let's talk about anything else, dear. / I hope you never need to.
+  dry       Write it on your hand. Next to "buy milk". / Well, that was cheerful. Same time next week?
+  nervous   Okay. Now I wish I hadn't asked. But okay. Good. / Good. Okay. Can we go and check the doors now?
+  blunt     See that you do. / Good. Now quit looking so grim.
+  careful   Thank you. It's easier, having it said. / Then we both know. I'd rather know.
+  talkative Good. Great. I hated that. Let's never do it again. / Good talk! Terrible talk. Is anybody else hungry?
+  cold      Then it's arranged. / Good. I dislike loose ends.
+
+words onerule
+  terse     This house needs a rule. Just one. You pick it. / If you could make one rule here, what would it be?
+  warm      My mother had one rule, up on the wall. What should ours be, dear? / I think a house should have a rule. What would you say it is?
+  dry       Every great nation starts with one law. You pick ours. / I want to stitch a rule on a cushion. I need a rule.
+  nervous   Should we have rules? One, at least? What would it be? / I'd feel better if there was a rule. Could you make one up?
+  blunt     This place is a mess. We need a rule. What is it? / One rule. That's all anybody here can remember. Go.
+  careful   I think we should agree on one rule, at the least. What's yours? / If this house had a single rule, what would you want it to be?
+  talkative Let's make a rule! One! We'll write it on the wall. You go first. / Ships have rules. We're sort of a ship. What's our rule, captain?
+  cold      A house without rules doesn't last. Name one. / I keep several rules. I'd like to hear one of yours.
+
+words rulealone
+  terse     Good. That goes for you, too. / Yes. I'd have picked that one.
+  warm      That's a good one. That's the one I'd worry least under. / Then I'll have to stop slipping out for dandelions.
+  dry       Not even with the bucket? That's going to be awkward. / So I'll die in company. Finally.
+  nervous   Yes! That! Could you say it louder, so everybody hears? / And nobody stays in alone? Could that be in it?
+  blunt     You break that one every other day. / Fine. You're coming with me to dump the bucket, then.
+  careful   I'd sign that. It would've saved some people I knew. / Yes. And we say where, and when we'll be back.
+  talkative Yes! Buddies! Like swimming! I'll be your buddy! / Agreed. I wander off, anyway. I stop and talk to cows.
+  cold      Acceptable. It'll slow me down. I'll allow it. / That's a better rule than I expected from you.
+
+words rulecook
+  terse     I like it. I'll cook. / Then you've got the dishes tonight.
+  warm      You rascal. You've seen the pan I burned, haven't you? / I'll agree, if whoever does them gets the last biscuit.
+  dry       Suddenly everybody here's a chef. / I can ruin a can of beans in four minutes. Deal.
+  nervous   What if it's only water? Is boiling water cooking? / I like doing the dishes. Could I do both? Or is that against it?
+  blunt     Then cook something that doesn't stick. / Eat the most, scrub the most. That's fairer.
+  careful   That's fair. And whoever does them puts things where they go. / Agreed. I'll keep a tally, so nobody has to argue.
+  talkative Then I'm cooking! I use every pot! I always use every pot! / My aunt had that rule. My uncle took up cooking. We all got sick.
+  cold      Fair. I'll cook. It's plain, but there's only one pan. / Good. I've scrubbed your pans long enough.
+
+words rulequiet
+  terse     Good rule. / That's the best thing I've heard all week.
+  warm      Not even good morning? Oh, I'd burst, honey. / I can hum, though. Humming isn't talking.
+  dry       I'd have that carved over the door. / I second it. Silently.
+  nervous   What if something's wrong? Can I point? / I don't talk before breakfast. I just ask if you heard that.
+  blunt     Finally. A law I'd fight for. / Good. Now try keeping it.
+  careful   With one exception, I'd say. "They're inside." / I'd welcome it. Mornings are for listening.
+  talkative Is this about me? This is about me. I'll try. I won't make it. / How early's breakfast? Could it be very, very early?
+  cold      Seconded. Extend it to lunch. / I've kept that one all my life. Nobody noticed.
+
+words myrule own
+  terse     Shut the gate. That's it. / Say goodbye when you leave. Every time.
+  warm      Nobody goes to bed mad. / There's always a plate for whoever's late.
+  dry       No dying before the dishes are done. / Everybody laughs at my jokes. Once a day. I'm not greedy.
+  nervous   You always knock. Even if it's your own room. Even if it's empty. / If you hear something, you say so. Even if it's nothing.
+  blunt     Clean up your own mess. The dead kind, too. / Don't lie to me. I can take anything else.
+  careful   Put things back where they were. We may need them in the dark. / If one of us is bitten, we say so. That night. No waiting.
+  talkative No sad songs on a Sunday! And everybody tells one story. / You have to say one nice thing at supper. Even about the soup.
+  cold      My door stays shut. / Nobody gets left behind. I don't care how that sounds.
+
+words wishsup
+  terse     If you could eat anything tonight, what would it be? / What would you want for supper, if we had everything?
+  warm      Shut your eyes, dear. Anything you like on that plate. What is it? / If I could cook you anything at all, what would you have?
+  dry       The kitchen's taking imaginary orders. What'll it be? / Picture a menu. It's all sold out, but what would you want?
+  nervous   Is it bad to play this? What would you eat, if you could? / Can we pretend? What are we having for supper? Anything.
+  blunt     Anything you want, hot, on a plate. Go. / If you could have any meal, what'd it be? Don't say salad.
+  careful   It does no good, I know. What would you eat, given the choice? / I've been thinking about food. What would you order, if you could?
+  talkative Let's play restaurant. I'm the waiter. What can I get you? / I've had a whole dinner in my head all day. What's in yours?
+  cold      Suppose there were a choice. What would you eat? / I'm curious. What would you have, if you could have anything?
+
+words burger
+  terse     With pickles. God. / Stop. I can taste it.
+  warm      With the onions fried soft, and a napkin tucked in your collar. / You'd get it down your front, and I wouldn't say a word.
+  dry       And a milkshake so thick you give up. / One burger, one dream, hold the tomato.
+  nervous   With the paper all see-through? And fries in the bottom of the bag? / I'd eat it too fast. I'd get hiccups. I don't even care.
+  blunt     Two. And anybody who wants to talk can wait outside. / Rare. I don't care what's walking around.
+  careful   I knew a place. Six stools. He toasted the buns in butter. / I'd make it last an hour. I'd fold the paper after.
+  talkative Everything? Pickles, onions, the sauce, the other sauce? I need a chair. / And somebody with a pad, calling you "hon"! Oh, I miss "hon".
+  cold      An honest choice. I'd join you. / With a knife and fork, in my case. Yes, I know.
+
+words mothers
+  terse     Yeah. That's the right answer. / My mom's, for me. I'd eat it cold.
+  warm      Oh, honey. Of course you would. / I can't do hers. But I'd try, if you told me how.
+  dry       Mine made reservations. But I see the appeal. / You win. I was going to say pizza.
+  nervous   Did she let you lick the spoon? Sorry. That's none of my business. / That's nice. I wish I hadn't asked. No, I'm glad I asked.
+  blunt     Yeah. Me too. And mine couldn't cook. / Don't. I've got something in my throat.
+  careful   I won't ask what it was. I can see you're already there. / Mine wrote hers down on cards. I wish I'd taken the cards.
+  talkative And you'd come in, and she'd say "wash your hands". Every time! / Was it Sunday stuff or Tuesday stuff? Tuesday's better.
+  cold      I see. That isn't on any menu. / Mine didn't cook. There was a woman who came in. I think of her.
+
+words thisfine
+  terse     You mean that? Thanks. / I'll take that over a steak.
+  warm      Oh, you. Now I'm glad I washed the good bowls. / Well, that's the nicest thing that soup's ever heard.
+  dry       Check your temperature. But thank you. / You could've had lobster, and you picked me. Terrible judgment.
+  nervous   The company? Me? Are you sure you don't mean the beans? / You don't have to be nice. You're being nice. Thank you.
+  blunt     You're easy to please. Good. That's rare. / Don't get mushy in front of the food.
+  careful   I was thinking the same. I just wasn't going to say it. / That's good of you. It does taste better with two.
+  talkative Best review I ever got! I've had reviews! "Stop" was one of them. / The whole world to pick from! And you said me and beans!
+  cold      That's a poor answer to the question. I liked it. / I had a longer table, before. It was colder.
+
+words mysupper own
+  terse     Eggs. Just eggs, with toast. / Corn on the cob. I'd skip the rest.
+  warm      Somebody else's cooking, dear. Anybody's. / A tomato sandwich, over the sink, with the juice running down.
+  dry       The same as you, but bigger. / Whatever takes nine people to carry in.
+  nervous   I can't pick. I'd want it all, and then I'd feel sick. Soup? / Cereal. With cold milk. That's not much of a wish, is it?
+  blunt     Steak. Then another steak, to keep it company. / Bacon. A pound of it. And no talking.
+  careful   Fresh bread. I used to pass a bakery on my way home. / An orange. I'd peel it slowly.
+  talkative A buffet! With little umbrellas! I'd go around nine times. / Catfish, hush puppies, slaw, and a pie. And a nap. Is a nap food?
+  cold      Something I didn't have to open. / Tea, and one slice of lemon cake. On a proper plate.

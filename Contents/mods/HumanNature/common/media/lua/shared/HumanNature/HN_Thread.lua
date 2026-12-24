@@ -56,7 +56,7 @@ function Thread.voiceOf(count, voice)
 end
 
 Thread.facts, Thread.slots, Thread.effects = {}, {}, {}
-Thread.data = { threads = {}, count = {}, slots = {} }
+Thread.data = { threads = {}, count = {}, slots = {}, own = {} }
 
 ---------------------------------------------------------------------------
 -- Facts. fn(c) -> true or false. c: { id, rec, st, body, player, who, now (HN.now), min (game
@@ -272,9 +272,10 @@ end
 ---------------------------------------------------------------------------
 
 -- A friendly word: a little for you, and only so much in a day.
-Thread.effects["kind"] = function(c) HN.Bond.deed(c.rec, c.who, "word", "you") end
+Thread.effects["kind"] = function(c) HN.Flow.felt(c.st, "kind") HN.Bond.deed(c.rec, c.who, "word", "you") end
 -- An unkind one: a little against you.
 Thread.effects["slight"] = function(c)
+    HN.Flow.felt(c.st, "slight")
     Grudge.add(c.rec, c.who, Thread.SLIGHT * HN.Bond.forgive(c.rec, c.who), nil, { k = "struck", what = "what you said" })
     HN.dlog(Store.fullName(c.rec) .. " did not like that")
 end
@@ -375,6 +376,14 @@ function Thread.wording(c, thought, voice)
     local most = n[voice] or 0
     if most == 0 then return nil end
     local what = string.gsub(thought, "%.", "_") .. "_" .. voice
+    -- (v0.3.0) What is so of their own life ("words x own") is told the same way ever after: the last
+    -- breakfast with somebody they lost was not another morning the next time you ask.
+    local mine = Thread.data.own ~= nil and Thread.data.own[thought] == true and c.rec ~= nil
+    if mine and c.rec.ownw ~= nil and c.rec.ownw[thought] ~= nil then
+        local key = "IGUI_HNT_" .. string.gsub(thought, "%.", "_") .. "_" .. c.rec.ownw[thought]
+        local args = Thread.args(c, key)
+        if args ~= nil then HN.Manner.note(key) return key, args or nil end
+    end
     -- (v0.2.120: the one you have not heard, or heard longest ago: HN_Manner)
     local keys, fills = {}, {}
     for i = 1, most do
@@ -385,6 +394,10 @@ function Thread.wording(c, thought, voice)
     if #keys == 0 then return nil end
     local i = HN.Manner.fresh(keys)
     HN.Manner.note(keys[i])
+    if mine then
+        c.rec.ownw = c.rec.ownw or {}
+        c.rec.ownw[thought] = string.sub(keys[i], string.len("IGUI_HNT_" .. string.gsub(thought, "%.", "_") .. "_") + 1)
+    end
     return keys[i], fills[i] or nil
 end
 
@@ -407,6 +420,13 @@ function Thread.grave(c)
     return false
 end
 
+-- How much it presses now: all its "press" lines that hold, added up.
+function Thread.press(c, id)
+    local v = 0
+    for _, p in ipairs(Thread.data.threads[id].press) do if Thread.holds(c, p.cond) then v = v + p.v end end
+    return v
+end
+
 -- Everything that could be talked about now, what presses most first.
 -- said: { thread id = true }, had already in this talk.
 function Thread.gather(c, said)
@@ -420,8 +440,9 @@ function Thread.gather(c, said)
                 if args ~= nil then
                     local v = 0
                     for i = 1, #t.press do if Thread.holds(c, t.press[i].cond) then v = v + t.press[i].v end end
+                    local real = v
                     v = v + jitter(c, id) - (Thread.HAD > 0 and HN.Manner.heard()["@" .. id] ~= nil and Thread.HAD or 0)
-                    out[#out + 1] = { thread = id, key = t.ask, args = args or nil, v = v }
+                    out[#out + 1] = { thread = id, key = t.ask, args = args or nil, v = v, press = real }
                 end
             end
         end
@@ -432,11 +453,11 @@ end
 
 -- (v0.2.112) What they bring up themselves as a talk opens: of the threads they may raise
 -- (raise = facts), the one that presses most; or nil.
-function Thread.raise(c)
+function Thread.raise(c, said)
     local best, bestV = nil, nil
     local grave = Thread.grave(c)
     for id, t in pairs(Thread.data.threads) do
-        if t.raise ~= nil and (not grave or string.sub(id, 1, 5) == "hard.") then
+        if t.raise ~= nil and not (said ~= nil and said[id]) and (not grave or string.sub(id, 1, 5) == "hard.") then
             local last = c.rec.tk ~= nil and c.rec.tk[id] or nil
             if (last == nil or t.again == 0 or (t.again > 0 and c.min - last >= t.again)) and Thread.holds(c, t.raise) then
                 local v = 0
@@ -554,6 +575,7 @@ function Thread.add(data)
     local n = 0
     for k, v in pairs(data.count or {}) do Thread.data.count[k] = v end
     for k, v in pairs(data.slots or {}) do Thread.data.slots[k] = v end
+    for k, v in pairs(data.own or {}) do Thread.data.own[k] = v end
     for k, v in pairs(data.threads or {}) do
         if not broken[k] then
             Thread.data.threads[k] = v

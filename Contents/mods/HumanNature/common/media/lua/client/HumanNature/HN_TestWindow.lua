@@ -165,6 +165,7 @@ Win.ROWS = {
     { tab = "Company", head = "Helping and going along" },
     { "Give test: bread to a hungry one, to a full one; a pencil; and you ask for food", "give", sp = true },
     { "Trade test: water for beans, a pencil refused (in the open)", "trade", sp = true },
+    { "Flow test: does one thing lead to the next, and does a talk end by itself?", "flow", sp = true },
     { "Word test: a promise kept, news told, a lie found out (in the open)", "word", sp = true },
     { "Tend test: you treat a deep wound through the panel, and they bandage your arm", "tend", sp = true },
     { "Kin test: does one survivor help another who is bleeding, or hungry?", "kin", sp = true },
@@ -313,6 +314,7 @@ Win.ACTIONS = {
     chat = function(win, p) HN.ChatTest.chat(p) return "Overhear test: the answer shows over your head in about half a minute" end, -- (v0.2.116)
     trade = function(win, p) HN.TradeTest.trade(p) return "Trade test: the swap is done by itself; the answer shows over your head" end, -- (v0.2.117)
     walkup = function(win, p) HN.WalkUpTest.walkup(p) return "Walk-up test: stand still; the answer shows over your head in about half a minute" end, -- (v0.2.119)
+    flow = function(win, p) HN.FlowTest.flow(p) return "Flow test: stand still; the talk goes by itself, under a minute" end, -- (v0.3.0)
     word = function(win, p) HN.WordTest.word(p) return "Word test: stand still; the answer shows over your head in under half a minute" end, -- (v0.2.120)
     mood = function(win, p) HN.MoodTest.mood(p) return "Mood test: the answer shows over your head in about a minute" end, -- (v0.2.121)
     farfolk = function(win, p) HN.FarFolkTest.far(p) return "Neighbors test: the answer shows over your head" end, -- (v0.2.122)

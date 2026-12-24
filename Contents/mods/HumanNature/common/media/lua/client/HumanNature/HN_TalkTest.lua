@@ -104,6 +104,7 @@ local function talkStep()
     elseif c.phase == "walk" then
         if since < 0.5 then return RT.after(0.25, talkStep) end
         c.walked = rec.goalX ~= nil
+        HN.Flow.glad[rec.id] = true
         local why = UI.talkTo(c.id)
         if why == "far" and (c.tries or 0) < 3 then
             c.tries = (c.tries or 0) + 1

@@ -8,6 +8,10 @@ thread water
   press 13
   press 22 if you.thirsty
   again 1 days
+  lead asking.food if not they.wary or they.trust : What about food? Is there any left around here?
+  lead now.holding if not they.wary or they.trust : What about you? Holding up all right?
+  lead telling.taps if not they.wary or they.trust : You should fill everything. The taps will stop.
+  turn now.andyou
   step start
     do   mark water if know.water and they.trust
     they said.notell if they.wary and not they.trust
@@ -21,12 +25,18 @@ thread water
     they said.thanked
   step where
     they said.askless
+    quiet
 
 thread food
   ask   Any food left around here?
   press 13
   press 22 if you.hungry
   again 1 days
+  lead asking.houses if not they.wary or they.trust : Which houses are worth a look?
+  lead now.lasteat if not they.wary or they.trust : When did you last eat?
+  lead light.meal if not they.wary or they.trust : What was the best thing you ever ate?
+  turn light.yourmeal
+  turn now.andyou
   step start
     do   mark food if know.food and they.trust
     they said.notell if they.wary and not they.trust
@@ -46,6 +56,11 @@ thread bed
   press 9
   press 13 if evening or night
   again 2 days
+  lead light.home if not they.wary or they.trust : What about you? Do you live around here?
+  lead now.dead if not they.wary or they.trust : Are there any of the dead around here?
+  lead feelings.nights if not they.wary or they.trust : Do the nights get to you?
+  turn now.slept
+  turn meeting.howlong
   step start
     do   mark bed if know.bed and they.trust
     they said.askless if they.wary and not they.trust
@@ -66,6 +81,10 @@ thread houses
   ask   Which houses are worth a look?
   press 12
   again 2 days
+  lead asking.food if not they.wary or they.trust : Any food left in any of them?
+  lead people.thieves if not they.wary or they.trust : Does a lot get stolen around here?
+  lead people.wentoff if not they.wary or they.trust : Where did everybody go?
+  turn meeting.lookingfor
   step start
     they said.notell if they.wary and not they.trust
     they bare if know.bare
@@ -81,6 +100,12 @@ thread thick
   ask   Where are they thickest?
   press 13
   again 1 days
+  lead now.keepdown : Should we keep our voices down?
+  lead asking.wayout : Is there a way around them? A way out of here?
+  lead now.dead if not dead.near : And right here? Seen any?
+  lead before.dayone : When did you know it was real?
+  turn meeting.lookingfor
+  turn now.andyou
   step start
     they now.there if dead.near
     they towns
@@ -95,6 +120,11 @@ thread anyone
   ask   Have you seen anyone else alive?
   press 14
   again 2 days
+  lead people.goodones if not they.wary or they.trust : How do you tell the good ones?
+  lead people.howmany if not they.wary or they.trust : How many of us do you think are left?
+  lead people.trust if not they.wary or they.trust : Is there anybody you trust?
+  turn telling.alone
+  turn meeting.wherefrom
   step start
     they said.askless if they.wary and not they.trust
     they seenway if seen.other
@@ -104,13 +134,20 @@ thread anyone
     pick sad if not met.others and not seen.other and not they.wary do kind : You've seen me, at least.
   step like
     they werelike
+    pick now : Where do you think they are now?
   step sad
     they said.thanked
+  step now
+    they nowwhere
 
 thread news
   ask   Heard any news?
   press 10
   again 3 days
+  lead telling.heli : I heard a helicopter.
+  lead before.news : Did you watch the news, back in that first week?
+  lead asking.army : Do you think anyone's coming for us?
+  turn meeting.wherefrom
   step start
     they nonews
     pick radio : Nothing on the radio?
@@ -124,33 +161,52 @@ thread wayout
   ask   Is there any way out of here?
   press 9
   again 7 days
+  lead people.wentoff : Where did everybody go?
+  lead asking.army : Do you think anyone's coming to get us?
+  lead before.car : What did you drive, when the roads were open?
+  turn meeting.wherefrom
   step start
     they wayout
     pick tried : Has anyone tried?
     pick stay : Maybe it's no better out there.
   step tried
     they tried
+    pick you : Would you try it?
   step stay
     they nobetter
+  step you
+    they wouldtry
 
 thread army
   ask   Think anyone's coming for us?
   press 9
   again 7 days
+  lead people.charge : Is anybody still in charge, you think?
+  lead feelings.hope : Do you think it gets better, though?
+  lead telling.heli : I heard a helicopter, though.
+  turn telling.waiting
   step start
     they army
     pick hope do kind : I still hope so.
     pick us : Then it's down to us.
   step hope
     they hope
+    pick say : What would you say to them, if they came?
   step us
     they downtous
+  step say
+    they saythem
 
 thread advice
   ask   Got any advice for me?
   press 11
   press 6 if first.meeting
   again 3 days
+  lead light.rules : Do you have any rules you live by?
+  lead asking.thick : Where should I stay away from? Where are they thickest?
+  lead feelings.scare : What scares you most?
+  turn meeting.howlong
+  turn now.andyou
   step start
     they advice
     pick good do kind : I'll remember that.
@@ -164,6 +220,11 @@ thread trouble
   ask   Anyone around here I should watch for?
   press 10
   again 5 days
+  lead people.goodones if not they.wary or they.trust : How do you tell the good ones?
+  lead people.thieves if not they.wary or they.trust : Is there much stealing around here?
+  lead people.scared if not they.wary or they.trust : Is there anybody you're scared of?
+  turn telling.alone
+  turn meeting.wherefrom
   step start
     they said.askless if they.wary and not they.trust
     they watchfor if met.others
@@ -179,6 +240,11 @@ thread why
   ask   What do you think caused it?
   press 8
   again once
+  lead before.news : What did they say on the news, that first week?
+  lead before.dayone : When did you know it was real?
+  lead feelings.pray : Do you ever pray about it?
+  turn meeting.howlong
+  turn light.yourmiss
   step start
     they cause
     pick matter : Does it matter?
@@ -268,7 +334,7 @@ words bedat
   warm      There's a bed {bedway}, honey. I even made it before I left. / Go {bedway} and get some rest. You look worn out. / Try {bedway}, dear. There were blankets when I was there. / There's a soft one {bedway}. I had good dreams in it, for once.
   dry       {bedway}. No room service, but no neighbors either. / There's a place {bedway}. Checkout's whenever you hear moaning. / Try {bedway}. The wallpaper's the worst of it. / {bedway}. I've stayed in motels that had more dead people in them.
   nervous   {bedway}. I slept there. Well, I lay there. It was a bed, though. / There's one {bedway}. Check under it. I always check under it. / Maybe {bedway}? It was empty. It was empty when I left it. / Go {bedway}, but push something against the door. Something heavy.
-  blunt     {bedway}. It's a bed. It's got a pillow. Don't be picky. / Try {bedway}, and don't sleep in your boots. / I used one {bedway}. I'm done with it. / {bedway}. Get there before dark or don't bother.
+  blunt     {bedway}. It's a bed. It's got a pillow. Don't be picky. / Try {bedway}, and quit looking so pitiful. / I used one {bedway}. I'm done with it. / {bedway}. Get there before dark or don't bother.
   cold      {bedway}. It served its purpose. / I left a bed {bedway}. I have no further use for it. / You'll find one {bedway}. Leave it as it was. / Go {bedway}. The place is vacant.
 
 words vaguebed
@@ -312,14 +378,14 @@ words bare
   cold      Not those I've seen to. / They're empty. I made sure.
 
 words untried
-  terse     I don't know. I haven't looked yet. / Pick one and try it. I haven't.
-  warm      I haven't looked yet. Be careful going in. / I couldn't say. I just got here.
+  terse     I don't know. I'd only be guessing. / Pick one and try it. I can't promise anything.
+  warm      I haven't tried them all. Be careful going in. / I couldn't say, dear. Not for certain.
   dry       The ones with food in them. / Surprise me.
-  nervous   I haven't dared yet. / I don't know. They all look the same. Shut.
+  nervous   I haven't dared, with most of them. / I don't know. They all look the same. Shut.
   blunt     Whichever I haven't gotten to. So hurry. / How would I know?
-  careful   I haven't been in any. Knock first, and listen. / Hard to say. Not the ones with open doors.
+  careful   I can't speak for any of them. Knock first, and listen. / Hard to say. Not the ones with open doors.
   talkative No idea! That's the fun. And the horror. / Pick a color. I go by doors. Red's lucky.
-  cold      I haven't looked. / I couldn't tell you.
+  cold      I haven't looked closely. / I couldn't tell you.
 
 words leaveme
   terse     Good. I'll do the same for you. / Please do. I'm running short.
@@ -332,14 +398,14 @@ words leaveme
   cold      See that you do. / Very decent.
 
 words towns
-  terse     In the towns. Stay out of them. / Anywhere that used to be crowded.
-  warm      Where people were, poor things. In the towns. / Anywhere that used to be busy, dear.
-  dry       The mall. Some things don't change. / Anywhere with parking.
-  nervous   Everywhere people went. Schools. Don't go to schools. / The middle of town. You can hear it from far off.
-  blunt     Town. Use your head. / Where there's noise. So, near you.
-  careful   The middle of any town. Go around, not through. / Stores, main roads, anywhere crowded before.
-  talkative Downtown! It's like a sale. But they're the sale. / Anywhere with a cash register. They miss shopping.
-  cold      Where there were people. / In town. It stands to reason.
+  terse     In the towns. Stay out of them. / Anywhere that used to be crowded. / Around the stores, mostly. / In the middle of town. Go around it. / Along the highway, where the cars stopped. / Wherever there were a lot of people.
+  warm      Where people were, poor things. In the towns. / Anywhere that used to be busy, dear. / Around the churches and the stores, dear. Everybody went there. / In town, honey. You go the long way, now. / By the big roads. So many people tried to leave at once. / Anywhere folks used to gather. Keep to the fields, dear.
+  dry       The mall. Some things don't change. / Anywhere with parking. / Downtown. The nightlife's gone downhill. / Wherever there used to be a line. They're still in it. / Follow the smell into town. Then turn around. / Main Street. It's never been so busy.
+  nervous   Everywhere people went. Schools. Don't go to schools. / The middle of town. You can hear it from far off. / In town. All of town. I counted forty, and then I ran. / Near the stores. I thought I'd just run in. I ran out. / The highway. Between the cars. You don't see them till you do. / Downtown, I think. I didn't stay to count. Would you?
+  blunt     Town. Use your head. / Where there's noise. So, near you. / The stores. Everybody had the same stupid idea. / Downtown. Only a fool goes in there. / Anyplace with more than ten houses. / The highway. It's nothing but dead cars and dead drivers.
+  careful   The middle of any town. Go around, not through. / Stores, main roads, anywhere crowded before. / Near the stores and the schools. I'd keep two streets away. / In the towns. The farther out you go, the fewer you'll see. / Along the main roads, among the cars. Back roads are better. / Wherever people took shelter together. I avoid big buildings.
+  talkative Downtown! It's like a sale. But they're the sale. / Anywhere with a cash register. They miss shopping. / Town, town, town! I went in for socks and nearly stayed for good. / You know the busy part of any town? There. It's still busy! / Around the diners! Habit, I guess. I'd want one last pancake, too. / The highway's one long traffic jam, and nobody in it's alive.
+  cold      Where there were people. / In town. It stands to reason. / In the towns. The numbers drop as you leave. / Near stores and main roads. Avoid both. / Where the living were. The more houses, the more of them. / The town centers. I don't go there, and neither should you.
 
 words avoid
   terse     Yes. Keep well away. / I would, if you like living.
@@ -396,7 +462,7 @@ words nonews
   talkative Oh! Yes. I found a can of peaches. That's the news. / Nothing. I make up headlines. "Shoe Found".
   cold      No. / None that matters.
 
-words radio
+words radio own
   terse     Only static, every time I try. / Nothing. I've stopped turning it on.
   warm      I sit by it anyway. It feels like company. / Just hiss, dear. I say goodnight to it.
   dry       Static. It's the best thing on. / A man read numbers once. Good numbers.
@@ -555,3 +621,35 @@ words ideas
   careful   So have I. I keep an open mind, and shut doors. / Nobody's told me one I'd bet on.
   talkative Oh, tell me! Tell me all of them. I've got time. / See. Thank you. Finally. I'll get the chart.
   cold      No doubt. / They're all equally useless.
+
+# (v0.3.0) Where an answer called for one more.
+
+words nowwhere
+  terse     Still walking, I hope. / Gone. They didn't look back.
+  warm      Somewhere with the door shut, I hope. I think of them at supper. / Somewhere safe. I have to think so. I waved till they were gone.
+  dry       Farther along. Everybody's always farther along. / Somewhere with better company, I'm sure.
+  nervous   I don't know. I heard something that night. It might not be them. / Behind me? No. Ahead. I hope ahead.
+  blunt     Dead, or doing fine. I don't send cards. / Go find them and ask.
+  careful   Not near here. I went and looked, two days after. / I saw which way they went. I'd rather not point.
+  talkative Living in a lighthouse! I've decided. I decide nice things for people. / I look for their tracks sometimes. I haven't found any yet.
+  cold      Elsewhere. / I didn't follow. I've wondered since.
+
+words wouldtry
+  terse     Not alone. / If I was sure of the road, yes.
+  warm      I'd slow everybody down. But I'd pack them a lunch. / I'm too fond of it here, God help me.
+  dry       I've got a bag packed. It's mostly excuses. / After the weekend.
+  nervous   I got as far as the last house once. Then I came back. / With somebody? Maybe. If they held the map. And went first.
+  blunt     No. I'm not dying in a ditch for a rumor. / Give me a truck and a full tank, and watch me.
+  careful   On foot, at night, by the river. I've only thought about it. / Not yet. I'd want to see one person come back first.
+  talkative Every morning! Then I think about it, and then it's lunch. / In a boat! I get seasick, so I'd really be committed.
+  cold      There's no one I'd be going to. / I've considered it. I'm still here.
+
+words saythem
+  terse     What took you so long? / Nothing. I'd just get in the truck.
+  warm      "There's others. Don't go without the others." / I'd ask if they'd eaten. I know myself.
+  dry       "We're closed. Try next week." / I'd tell them they owe three months' rent.
+  nervous   "Don't shoot." I practice it. "Don't shoot, don't shoot." / I'd cry. I wouldn't say anything. I'd just point at things.
+  blunt     Where the hell were you? / Something I can't say in front of you.
+  careful   I'd let somebody else speak first, and see what happened. / My name, clearly, with my hands up.
+  talkative Everything! From the beginning! They'd have to put me in my own truck. / I've written it down! It's four pages. It opens with the weather.
+  cold      That they're late. / I'd ask who gave the orders.

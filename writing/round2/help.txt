@@ -11,6 +11,9 @@ thread bite
   when  you.hungry and in.reach
   press 21
   again 8 hours
+  lead now.lasteat : When did you last eat, yourself?
+  lead asking.food : Is there any food left around here at all?
+  lead meeting.alone : Is it only you here?
   step start
     do   hand food if gives.food
     they biteyes if gives.food
@@ -23,18 +26,32 @@ thread bite
     pick shame if not gives.food do kind : I shouldn't have asked.
   step here
     they eathere
+    pick company : When did you last have company for a meal?
+    pick last do kind : There's one bite left. You have it.
   step half
     they halfno
   step work
     they wantfor
   step shame
     they noshame
+  step company
+    they company
+    turn telling.alone
+    lead light.meal if not they.hungry : What's the best thing you ever ate?
+    lead meeting.name : What's your name? I never asked.
+    lead light.miss : What do you miss most?
+  step last
+    they lastbite
+    lead now.lasteat : When did you last eat, before that?
+    lead meeting.name : What's your name? I never asked.
 
 thread swallow
   ask   One swallow of water. That's all.
   when  you.thirsty and in.reach
   press 23
   again 8 hours
+  lead asking.water : Does anybody around here know where there's water?
+  lead telling.taps : If you find a tap, fill everything. They'll stop soon.
   step start
     do   hand water if gives.water
     they wateryes if gives.water
@@ -46,10 +63,17 @@ thread swallow
     pick owe if not gives.water and not none.water : I'd bring you back double.
   step safe
     they issafe
+    lead telling.taps : Fill everything you've got. The taps will stop.
+    lead asking.water : Do you know where there's more?
+    lead meeting.name : Thank you. What do they call you?
   step last
     they lastfound
+    lead asking.water : Do you know of anywhere else with water?
+    lead now.next : So what will you do now?
   step owe
     they double
+    lead people.goodones : So how do you tell who's good for it?
+    lead asking.water : Then do you know where I could find some?
 
 thread tieup
   ask   Got anything I could tie this up with?
@@ -57,6 +81,8 @@ thread tieup
   press 19
   press 14 if you.bleeding
   again 8 hours
+  lead now.dead if you.bleeding : Are there any of them close enough to smell it?
+  lead asking.houses : Which houses would you try for bandages?
   step start
     do   hand care if gives.care
     they ragyes if gives.care
@@ -68,8 +94,13 @@ thread tieup
     pick bleed if not gives.care : So I just stand here and bleed?
   step end
     they holdend
+    lead meeting.name : What do they call you, anyway?
+    lead before.job : What did you do, before you held bandages for strangers?
+    lead asking.advice : Got any other advice for me?
   step use
     they wouldusethis
+    lead asking.houses : Which houses would you look in?
+    lead now.dead : Seen any of the dead between here and there?
   step bleed
     they standbleed
 
@@ -79,6 +110,10 @@ thread cantreach
   press 20
   press 15 if you.bleeding
   again 6 hours
+  lead meeting.name if they.tends : What's your name? I should know who's back there.
+  lead before.job if they.tends and not was.care : What did you do, before you did this?
+  lead asking.anyone if not they.tends : Have you seen anyone else around who might?
+  lead now.dead if you.bleeding : Are any of the dead around? I'm dripping.
   step start
     do   tend if they.tends
     they looktrade if they.tends and was.care
@@ -95,6 +130,17 @@ thread cantreach
     they donebefore
   step talk
     they talkthrough
+    pick on : Don't stop. What comes next?
+    pick steady do kind : You've got good hands for this.
+  step on
+    they keepgoing
+    lead meeting.name : What's your name? You've seen the worst of me now.
+    lead light.song : Do you ever get a song stuck in your head, doing this?
+  step steady
+    they steadyhands
+    lead before.job if not was.care : What did they do for a living, those hands?
+    lead meeting.name : What's your name? I should know who to thank.
+    lead light.miss : What do you miss most?
 
 # would.stay asks whether they'd share a roof with you. For one night, trust is enough.
 thread onenight
@@ -102,6 +148,9 @@ thread onenight
   when  they.here.home and evening and not housemate and not together or they.here.home and night and not housemate and not together
   press 24
   again 1 days
+  lead asking.bed if they.grudge or they.wary and not they.trust : Is there anywhere else to sleep near here?
+  lead home.sit if not they.grudge and not they.wary or not they.grudge and they.trust : Mind if I sit down a minute, first?
+  lead feelings.nights : Do the nights get to you?
   step start
     do   ask bed
     they nightno if they.grudge
@@ -113,16 +162,24 @@ thread onenight
     pick rough do slight : I've slept in worse than this.
   step rules
     they nightrules
+    turn telling.story
+    lead home.sit : I can do that. Mind if I sit down?
+    lead feelings.nights : Do the nights get to you, in here?
   step early
     they goneearly
+    lead asking.trouble : Anyone on the road I should watch for?
+    lead home.sit : Mind if I sit down a minute, till then?
   step rough
     they worsethanthis
+    quiet
 
 thread hideme
   ask   Can you hide me for an hour?
   when  they.here.home and just.fled and not housemate or they.here.home and you.fled and not housemate or they.here.home and you.bleeding and not housemate
   press 26
   again 2 days
+  lead meeting.name : I should know who hid me. What's your name?
+  lead asking.bed : Is there anywhere to sleep near here, after?
   step start
     they fromwho
     pick dead : The dead. A lot of them.
@@ -130,10 +187,28 @@ thread hideme
     pick none : I'd rather not say.
   step dead
     they hidedead
+    pick gone : Are they past?
+    pick thanks do kind : I won't forget you did this.
   step people
     they hidepeople
+    pick why : Why take me in at all?
+    pick thanks do kind : I won't forget you did this.
   step none
     they hidenosay
+    lead asking.bed : Then is there anywhere else near here?
+    lead asking.houses : Then which houses around here are empty?
+  step gone
+    they theypast
+    turn telling.where
+    lead asking.thick : Where are they thickest around here?
+    lead meeting.name : What's your name? I should know who hid me.
+  step why
+    they whyhide
+    turn telling.where
+    lead people.goodones : How do you tell who to let in?
+    lead meeting.name : What's your name? I should know who hid me.
+  step thanks
+    they said.thanked
 
 # Begging. Nobody likes it, on either side.
 thread please
@@ -141,6 +216,9 @@ thread please
   when  you.hungry and you.thirsty and not you.have.food and in.reach
   press 25
   again 2 days
+  lead now.holding : And you? Are you holding up?
+  lead asking.anyone : Have you seen anybody else at all?
+  lead asking.food if none.food : Is there any food left around here?
   step start
     do   hand food if gives.food
     they begyes if gives.food
@@ -151,10 +229,21 @@ thread please
     pick mark if not gives.food do slight : I'll remember you walked past.
   step hate
     they hateasking
+    pick ever : Have you ever had to?
+    pick heard do kind : Well. Thank you for hearing me out.
   step else
     they whowould
+    lead asking.anyone : So you haven't seen anybody lately?
+    lead asking.houses : Then which houses are worth a look?
   step mark
     they rememberme
+    quiet
+  step ever
+    they begged
+    lead now.holding : Are you holding up all right these days?
+    lead meeting.name : What's your name? I'd like to know it.
+  step heard
+    they said.thanked
 
 thread sitwatch
   ask   Would you keep an eye out while I shut mine?
@@ -162,6 +251,9 @@ thread sitwatch
   press 12
   press 8 if night
   again 1 days
+  lead asking.bed if not they.trust : Is there anywhere to sleep near here, then?
+  lead youthem.trustme if not they.trust : Do you trust me at all?
+  lead light.dream if they.trust : Do you still dream, when it's your turn?
   step start
     they watchyes if they.trust
     they watchno
@@ -170,10 +262,23 @@ thread sitwatch
     pick rob if not they.trust : Afraid I'm up to something?
   step hour
     they anhour
+    pick what : What do you do, while you're watching?
+    pick thanks do kind : Thank you. It's been a long day.
   step nod
     they nodoff
+    pick what : So what do you do, all that time?
   step rob
     they upto
+    lead people.goodones : How do you tell the good ones?
+    lead youthem.trustme : So do you trust me at all?
+  step what
+    they whilewatching
+    lead light.song : Do you ever get a song stuck in your head?
+    lead light.rules : Do you have any rules for it?
+    lead feelings.nights : Do the nights get to you?
+  step thanks
+    they said.thanked
+    quiet
 
 thread turned
   ask   I'm all turned around. Which way's town?
@@ -181,6 +286,9 @@ thread turned
   press 9
   press 6 if foggy
   again 6 days
+  lead meeting.headed : And you? Where are you headed?
+  lead light.home : Do you live around here, then?
+  lead asking.thick : Where are they thickest, on the way?
   step start
     they whichway
     pick draw : Could you draw it for me?
@@ -188,10 +296,20 @@ thread turned
     pick sure do slight : You don't know either, do you?
   step draw
     they drawit
+    pick around : Is there anywhere I should go around?
+    pick walk : Walk with me a little way?
   step walk
     they walkway
+    pick around : Is there anywhere I should go around?
   step sure
     they dontknoweither
+    quiet
+  step around
+    they goaround
+    turn telling.where
+    lead light.home : Do you live around here, then?
+    lead asking.trouble : And people? Anyone I should watch for?
+    lead people.wentoff : Where did everybody go?
 
 thread bone
   ask   Do you know how to set a bone?
@@ -200,6 +318,9 @@ thread bone
   press 9 if you.hurt
   press 6 if was.care
   again once
+  lead feelings.scare : What scares you most? A fall like that?
+  lead before.job if was.care : Was that your work, before all this?
+  lead light.boots : How are your shoes holding out? That's how people fall.
   step start
     they boneyes if was.care
     they boneno
@@ -208,10 +329,17 @@ thread bone
     pick mine : Would you do mine, if it came to it?
   step splint
     they splint
+    lead before.job : What was your work, before all this?
+    lead asking.advice : Got any more advice like that?
   step long
     they stayoff
+    lead light.book : Six weeks lying down. Do you read much?
+    lead feelings.scare : Is that what scares you most, being stuck in one place?
   step mine
     they domine
+    lead youthem.comeifcalled : And if I called for you, would you come?
+    lead feelings.friend : Does that make us friends, you and me?
+    lead meeting.name : If you're setting my bones, what's your name?
 
 # ---- You offer.
 
@@ -220,6 +348,8 @@ thread proud
   when  they.hungry and you.have.food and in.reach and not they.asked.help
   press 24
   again 1 days
+  lead meeting.alone : Are you on your own out here?
+  lead help.need : Is there anything else you need?
   step start
     they tooproud if not they.trust
     they notyours
@@ -228,16 +358,29 @@ thread proud
     pick suit do slight : Starve, then.
   step insist
     they tookit
+    lead meeting.alone : Are you out here on your own?
+    lead meeting.name : What do they call you?
+    lead help.need : Is there anything else you need?
   step step
     they turnround
+    pick down do kind do open give : There. It's on the ground. I'm not looking.
+    pick insist do kind do open give : Oh, just take it.
   step suit
     they said.stung
+    quiet
+  step down
+    they strayate
+    lead help.need : If you see that stray, does it need anything else?
+    lead light.animals : Did you ever have a pet?
+    lead asking.food : Is there any food left around here?
 
 thread spare
   ask   I've got more water than I can carry. Want some?
   when  you.have.water and in.reach and not they.thirsty
   press 9
   again 4 days
+  lead help.need : Is there anything you are short of?
+  lead telling.taps : Keep filling up. The taps will stop.
   step start
     they gotwater
     pick later do open give : Take it for later.
@@ -245,10 +388,18 @@ thread spare
     pick only do kind : I was only being friendly.
   step later
     they forlater
+    lead telling.taps : Fill everything you've got. The taps will stop.
+    lead now.next : What will you do now?
   step other
     they whoneeds
+    lead asking.anyone : Have you seen anyone at all lately?
+    lead people.howmany : How many of us are left, do you think?
   step only
     they friendly
+    turn telling.news
+    lead light.weather : All right. Some weather, isn't it?
+    lead meeting.name : Then let's start with names. What's yours?
+    lead light.strange : Then what's the strangest thing you've seen lately?
 
 thread sitdown
   ask   Sit down. That needs binding.
@@ -256,6 +407,9 @@ thread sitdown
   press 26
   press 10 if they.hurt
   again 6 hours
+  lead meeting.bitten : You're not bitten, are you?
+  lead feelings.nights : Do the nights get to you, with that?
+  lead meeting.name : What do they call you?
   step start
     do   open medical
     they bindit
@@ -264,10 +418,19 @@ thread sitdown
     pick sting do kind : This part's going to sting. Ready?
   step hurt
     they doesithurt
+    lead feelings.nights : Do the nights get to you, with that?
+    lead meeting.bitten : It isn't a bite, is it?
   step what
     they whatdid
+    pick really : What really happened?
+    pick sting do kind : Never mind. This part's going to sting. Ready?
   step sting
     they readysting
+  step really
+    they whatreally
+    lead feelings.scare : What scares you most, out there?
+    lead asking.advice : Got any advice for me, after that?
+    lead meeting.bitten : And you're not bitten? You're sure?
 
 # They won't have you near it, so you teach them from where you stand.
 thread fester
@@ -275,6 +438,8 @@ thread fester
   when  they.wounded and not they.lets
   press 22
   again 1 days
+  lead meeting.bitten : It isn't a bite, is it?
+  lead people.goodones : How do you tell who's safe to let near?
   step start
     they leaveit
     pick teach do kind : Then do it yourself. I'll tell you how.
@@ -286,18 +451,28 @@ thread fester
     pick clean : Boil the rag. Then let it cool.
   step wash
     they washfirst
+    lead telling.praise : See? You're good at this.
+    lead now.holding : And the rest of you? Holding up?
+    lead meeting.bitten : And it isn't a bite? You're sure?
   step clean
     they boilrag
+    lead asking.water : Is there clean water anywhere near here?
+    lead meeting.bitten : And it isn't a bite? You're sure?
   step why
     they afraidof
+    lead people.goodones : How do you tell the good ones, then?
+    lead youthem.trustme : So you don't trust me?
   step rot
     they said.stung
+    quiet
 
 thread fever
   ask   You're burning up. Lie down.
   when  they.ill and in.reach
   press 27
   again 12 hours
+  lead light.dream : Do you dream, with a fever like that?
+  lead feelings.hope : You'll get better. Do you think the rest of it does?
   step start
     they fever
     pick pills if you.have.care do kind do open medical : Take these. Two now and two tonight.
@@ -307,9 +482,24 @@ thread fever
     they pills
   step get
     they getyou
+    pick sit do kind : I'll stay right here a while.
+    pick pills if you.have.care do kind do open medical : First take these. Two now and two tonight.
   step bite
     they itsabite if they.bitten and they.honest
     they notabite
+    pick when if they.bitten and they.honest : When did it happen?
+    pick want if they.bitten and they.honest do kind : Is there anything you'd like done?
+  step sit
+    they sitby
+    lead light.dream : Do you still dream?
+    lead light.miss : What do you miss most?
+  step when
+    they bitewhen
+    pick want do kind : Is there anything you'd like done?
+    quiet
+  step want
+    they wantdone
+    quiet
 
 thread need
   ask   Is there anything you need?
@@ -319,6 +509,8 @@ thread need
   press 6 if they.thirsty
   press 5 if they.hurt
   again 3 days
+  lead now.next : What will you do now?
+  lead light.miss : What do you miss most?
   step start
     they needwater if they.thirsty
     they needfood if they.hungry
@@ -329,18 +521,31 @@ thread need
     pick bring if they.hurt and not they.hungry and not they.thirsty do promise care : I'll find you a bandage. By tomorrow.
     pick else if they.thirsty or they.hungry or they.hurt : Anything else?
     pick cant if they.thirsty or they.hungry or they.hurt : I can't help you with that.
+    pick want if not they.thirsty and not they.hungry and not they.hurt : And if it was only one thing you'd like?
   step bring
     they willyou
+    lead now.next : What will you do, till then?
+    lead asking.houses : Which houses are worth a look? I'll start there.
+    lead youthem.trustme : Do you trust me to come back?
   step else
     they anythingelse
+    pick want : Not something you need. Something you'd like.
   step cant
     they whyask
+    quiet
+  step want
+    they onewant
+    turn telling.news
+    lead light.after : What will you do when this is over?
+    lead light.song : Do you ever get a song stuck in your head?
 
 thread carry
   ask   Want a hand with some of that?
   when  they.loaded and not they.grudge
   press 15
   again 3 days
+  lead meeting.headed : Where are you headed with all that?
+  lead deals.any : Do you want to swap any of it?
   step start
     they carryyes if they.trust
     they carryno
@@ -349,16 +554,32 @@ thread carry
     pick whats : What have you got in there?
   step notthief
     they notathief
+    lead people.thieves : Does much stealing go on around here?
+    lead meeting.headed : Where are you headed with it?
   step far
     they howfar
+    lead light.boots : How are your shoes holding out?
+    lead now.pack : That's a lot to carry, that far.
   step whats
     they whatsin
+    pick heavy : What's the heaviest thing in there?
+    pick easy : All right. I'll stop asking.
+  step heavy
+    they heaviest
+    lead deals.keep : Is there anything in there you'd never swap?
+    lead meeting.headed : Where are you headed with all that?
+    lead before.carried : Did it come from home? What did you take, when you left?
+  step easy
+    they said.easier
+    lead meeting.headed : Where are you headed?
 
 thread toomuch
   ask   You give everything away, you know.
   when  gift.you and treated.you or gift.you and other.near and other.helped or gift.you and they.hungry
   press 14
   again once
+  lead youthem.giftyou : Why did you give yours to me, of all people?
+  lead feelings.going : What keeps you going?
   step start
     they giveaway
     pick after do kind : And who looks after you?
@@ -366,10 +587,21 @@ thread toomuch
     pick back if you.have.food do kind do open give : Have some of it back.
   step after
     they looksafter
+    pick let do kind : Then let me, now and then.
+    pick back if you.have.food do kind do open give : Then have some of this back.
   step keep
     they keepback
+    lead feelings.going : Then what keeps you going?
+    lead help.need : Is there anything you need yourself?
   step back
     they someback
+    lead youthem.giftyou : Why did you give it to me, anyway?
+    lead now.lasteat : When did you last eat, though?
+  step let
+    they letme
+    turn telling.waiting
+    lead feelings.friend : Does that make us friends, you and me?
+    lead feelings.going : What keeps you going?
 
 # ---- Promises.
 
@@ -378,6 +610,8 @@ thread notforgot
   when  promise.open and not promise.late
   press 18
   again 1 days
+  lead youthem.trustme : Do you trust me to bring it?
+  lead now.next : What will you do, till then?
   step start
     they didntforget
     pick hard : It's harder to find than I thought.
@@ -385,10 +619,16 @@ thread notforgot
     pick word do kind : You'll have it. You have my word.
   step hard
     they harder
+    lead help.giveup : To be honest, don't wait for it. I can't bring any.
+    lead asking.houses : Which houses are worth a look?
   step instead
     they instead
+    lead deals.any : Do you want to swap for something, then?
+    lead help.giveup : Not really. Don't wait for the {owed}, though.
   step word
     they yourword
+    lead youthem.trustme : Do you trust me?
+    lead now.next : What will you do, till then?
 
 thread giveup
   ask   Don't wait for the {owed}. I can't bring any.
@@ -396,6 +636,8 @@ thread giveup
   press 14
   press 8 if promise.late
   again 3 days
+  lead now.next : What will you do now, without it?
+  lead youthem.trustme : Do you still trust me?
   step start
     they notcoming
     pick tried : I looked everywhere I could.
@@ -403,8 +645,12 @@ thread giveup
     pick new do promise back : I'll bring you something else. Soon.
   step tried
     they youlooked
+    lead asking.houses : Is there a house you think I missed?
+    lead now.next : What will you do now?
   step self
     they neededit
+    lead youthem.trustme : Do you still trust me, after that?
+    lead now.holding : Are you holding up all right without it?
   step new
     they somethingelse
 
@@ -413,6 +659,8 @@ thread broke
   when  promise.broken and not promise.open
   press 20
   again 6 days
+  lead now.holding : Are you holding up all right now?
+  lead youthem.trustme : Do you still trust me?
   step start
     they neverbrought
     pick excuse do sorry : I've got no excuse. I'm sorry.
@@ -420,10 +668,15 @@ thread broke
     pick fine do slight : You got by, didn't you?
   step excuse
     they noexcuse
+    lead help.need : Is there anything you need now?
+    lead youthem.trustme : Do you still trust me, after that?
   step up
     they makeup
+    lead youthem.chance : So you'd give me another chance?
+    lead now.holding : Have you been holding up all right?
   step fine
     they gotby
+    quiet
 
 # ---- Good turns, owed both ways.
 
@@ -432,6 +685,8 @@ thread callin
   when  they.owe
   press 16
   again 4 days
+  lead now.next : What will you do now?
+  lead feelings.friend : Are we friends, then, you and me?
   step start
     they askthen
     pick eat if you.hungry do ask food : Something to eat.
@@ -442,18 +697,28 @@ thread callin
     do   hand food if gives.food
     they eatowed if gives.food
     they cantowed
+    lead now.lasteat : And you? When did you last eat?
+    lead asking.food if none.food : Is there any food left around here?
   step guard
     they comerunning
+    lead meeting.weapon : Are you any good with that {weapon}, if it comes to it?
+    lead feelings.scare : What scares you most, that I might shout about?
   step word
     they putinword
+    lead youthem.sayofme : What would you say about me, exactly?
+    lead people.trust : Who would you say it to? Who do you trust?
   step even
     they sawifyes
+    lead youthem.makeof : So what do you make of me?
+    lead feelings.friend : Are we friends, then, you and me?
 
 thread mydebt
   ask   I still owe you for last time.
   when  you.owe
   press 17
   again 4 days
+  lead youthem.doagain : Would you do it again? Getting me out of that?
+  lead feelings.friend : So what are we now? Friends?
   step start
     they youdo
     pick what : What can I do about it?
@@ -461,16 +726,24 @@ thread mydebt
     pick hate : I don't like owing people.
   step what
     they dosomething
+    lead now.holding : Are you holding up all right, till then?
+    lead help.nothanks : I never thanked you, either. Not the right way.
   step here
     they square
+    lead feelings.friend : It means we can be friends. Are we?
+    lead now.next : What will you do now?
   step hate
     they dontlikeowing
+    lead help.need : Then is there anything you need?
+    lead youthem.trustme : Do you trust me to pay you back?
 
 thread nothanks
   ask   I never thanked you. Not the right way.
   when  they.saved.you or treated.you or gift.you
   press 19
   again 20 days
+  lead meeting.name : I don't even know your name.
+  lead youthem.makeof : What do you make of me, after all that?
   step start
     they nothanksave if they.saved.you
     they nothankheal if treated.you
@@ -480,16 +753,26 @@ thread nothanks
     pick why : Why did you?
   step mean
     they welcome
+    lead help.mydebt : I still owe you for it, though.
+    lead feelings.friend : Are we friends, you and me?
+    lead meeting.name : And I never asked your name.
   step how
     they howtoput
+    lead help.mydebt : I still owe you. That part I can say.
+    lead youthem.makeof : So what do you make of me?
   step why
     they whydid
+    lead youthem.doagain : Would you do it again?
+    lead help.mydebt : Well, I still owe you for it.
+    lead youthem.firstsight : What did you think, the first time you saw me?
 
 thread onlywhen
   ask   You only talk to me when you want something.
   when  helped.before and they.asked.help
   press 13
   again 12 days
+  lead youthem.makeof : So what do you make of me?
+  lead feelings.friend : Are we friends, you and me?
   step start
     they onlywhen
     pick mind do kind : I don't mind. I'd just like to know.
@@ -497,10 +780,15 @@ thread onlywhen
     pick last do slight : That was the last time.
   step mind
     they dontmind
+    lead help.need : So what is it today? Do you need anything?
+    lead youthem.makeof : So what do you make of me, honestly?
   step me
     they orthebag
+    lead feelings.friend : So are we friends, you and me?
+    lead now.holding : Then how are you? Holding up all right?
   step last
     they lasttime
+    quiet
 
 # ---- They bring it up.
 
@@ -508,6 +796,8 @@ thread asking
   raise they.hungry and in.reach and not they.grudge and not refused.before
   press 48
   again 12 hours
+  lead asking.food : Is there any food left around here at all?
+  lead meeting.alone : Are you on your own out here?
   step start
     do   ask food
     they hateask
@@ -518,6 +808,7 @@ thread asking
     pick no do slight : Not my trouble.
   step eat
     they eatnow
+    pick more do kind : Slow down. There's more where that came from.
   step long
     they howlong
     pick eat if you.have.food do kind do open give : Sit down and eat.
@@ -526,15 +817,26 @@ thread asking
   step lie
     they seesbag if they.wary
     they believes
+    quiet
   step none
     they bothempty
+    lead asking.food : Have you seen any food around here at all?
+    lead asking.houses : Which houses are worth a look? We could both try.
   step no
     they nottrouble
+    quiet
+  step more
+    they theresmore
+    lead meeting.alone : Are you on your own out here?
+    lead meeting.name : What do they call you?
+    lead light.meal if not they.hungry : What's the best thing you ever ate?
 
 thread fillwhere
   raise they.thirsty and in.reach
   press 50
   again 12 hours
+  lead meeting.alone : Are you on your own out here?
+  lead telling.taps : When you find a tap, fill everything. They'll stop.
   step start
     they fillwhere
     pick drink if you.have.water do kind do open give : Here. Drink.
@@ -543,17 +845,28 @@ thread fillwhere
     pick mine do slight : That's my business.
   step drink
     they drankdeep
+    lead telling.taps : Fill everything you can find. The taps will stop.
+    lead meeting.alone : Are you on your own out here?
+    lead meeting.name : What do they call you?
   step tell
     they sendme
+    lead telling.dead if you.know.dead : Go carefully. The dead are {deadway} of here.
+    lead telling.taps : Take everything that holds water. The taps will stop.
+    lead now.next : And what will you do after that?
   step dry
     they drytoo
+    lead asking.water : You don't know where there's any at all?
+    lead asking.houses : Which houses are worth trying for some?
   step mine
     they yourbusiness
+    quiet
 
 thread dontlook
   raise they.wounded and none.care and in.reach
   press 46
   again 10 hours
+  lead meeting.bitten : It isn't a bite, is it?
+  lead now.next : What will you do now?
   step start
     do   ask care
     they gotabandage
@@ -562,16 +875,25 @@ thread dontlook
     pick see : Let me see it.
   step give
     they tookbandage
+    lead meeting.bitten : And it isn't a bite?
+    lead help.need : Is there anything else you need?
+    lead meeting.name : What do they call you?
   step shirt
     they myshirt
+    lead asking.houses : Which houses might still have a clean sheet?
+    lead meeting.bitten : It isn't a bite, is it?
   step see
     they lookaway
+    lead meeting.bitten : It isn't a bite, is it?
+    lead now.holding : And the rest of you? Holding up?
 
 # Somebody who sees you bleed, and will not do it themselves (one who will: thread offer).
 thread dripping
   raise you.bleeding and not they.tends
   press 44
   again 4 hours
+  lead now.dead : Are any of the dead close?
+  lead asking.houses : Which houses would have bandages?
   step start
     they dripping
     pick nothing lie : It's nothing.
@@ -579,17 +901,25 @@ thread dripping
     pick you : Are you offering, or just looking?
   step nothing
     they itsnothing
+    lead help.tieup : All right. Got anything I could tie it up with?
+    lead now.dead : Are any of the dead close?
   step got
     do   hand care if gives.care
     they takethis if gives.care
     they pressit
+    lead meeting.name : What do they call you?
+    lead now.dead : Are any of the dead close enough to smell it?
   step you
     they justlooking
+    lead help.tieup : Do you have anything I could tie it up with?
+    lead now.dead : Then look around for me. Any of the dead?
 
 thread growling
   raise you.hungry and gives.food and in.reach
   press 36
   again 1 days
+  lead now.lasteat : And you? When did you last eat?
+  lead meeting.name : What do they call you?
   step start
     they yourstomach
     pick yes do kind : I'd be glad of it.
@@ -598,15 +928,25 @@ thread growling
   step yes
     do   hand food
     they eatslow
+    lead now.lasteat : And you? When did you last eat?
+    lead meeting.name : What do they call you?
+    lead asking.food : Is there more of it around here?
   step want
     they nothingforit
+    lead meeting.alone : Are you on your own out here?
+    lead youthem.makeof : What do you make of me, that you'd do that?
+    lead people.goodones : How do you tell who to be good to?
   step no
     they proudyou
+    lead asking.food : Is there any other food left around here?
+    lead now.lasteat : When did you last eat, though?
 
 thread floor
   raise evening and they.here.home and they.trust and not housemate and not together or raining and evening and they.here.home and not they.wary and not housemate and not together
   press 34
   again 2 days
+  lead meeting.people : How many of you are there, in here?
+  lead home.sit : Mind if I sit down a minute, first?
   step start
     they stayhere
     pick yes do kind : Thank you. The floor's plenty.
@@ -614,15 +954,32 @@ thread floor
     pick outside : I sleep better outdoors.
   step yes
     they floorsyours
+    pick evenings : What do you do here, in the evenings?
+    pick good do kind : Good night, then. And thank you.
   step trouble
     they intheway
+    lead home.sit : All right. Mind if I sit down?
+    lead meeting.alone : Is it just you here?
   step outside
     they outdoors
+    lead asking.trouble : Is there anyone out there I should watch for?
+    lead asking.thick : Where are they thickest?
+  step evenings
+    they evenings
+    turn telling.story
+    lead light.book : Do you read much, these days?
+    lead feelings.nights : Do the nights get to you?
+    lead light.song : Do you ever get a song stuck in your head, in here?
+  step good
+    they said.thanked
+    quiet
 
 thread shuteye
   raise they.tired and they.alone and not they.wary and not housemate and not dead.near
   press 32
   again 1 days
+  lead feelings.nights : Do the nights get to you?
+  lead asking.bed : Is there a real bed anywhere near here?
   step start
     they sitdown
     pick sleep do kind : Shut your eyes. I'm not going anywhere.
@@ -630,16 +987,26 @@ thread shuteye
     pick cant : I can't stay.
   step sleep
     they goingtosleep
+    pick dream : And if you have a bad dream?
   step trust
     they trustthat
+    lead people.goodones : How do you tell who's all right?
+    lead youthem.makeof : So what do you make of me?
   step cant
     they cantstay
+    lead asking.bed : Is there anywhere near here you could lie down?
+    lead feelings.nights : Is it the nights? Do they get to you?
+  step dream
+    they baddream
+    quiet
 
 # The one who comes to collect.
 thread collect
   raise promise.late
   press 58
   again 1 days
+  lead now.next : What will you do now?
+  lead youthem.trustme : Do you still trust me?
   step start
     they yousaid
     pick look do sorry : I looked. I couldn't find any.
@@ -648,19 +1015,28 @@ thread collect
     pick busy do slight : I've had other things to think about.
   step look
     they couldntfind
+    lead asking.houses : Is there a house you'd try?
+    lead youthem.trustme : Do you still trust me?
   step robbed
     they tookoffyou if they.wary
     they poorthing
+    lead people.thieves : Does much stealing go on around here?
+    lead asking.trouble : Is there anyone around here I should watch for?
   step morning
     they firstthing
+    lead youthem.trustme : Do you still trust me?
+    lead now.holding : Will you be all right till then? Are you holding up?
   step busy
     they otherthings
+    quiet
 
 # Due today: they'd rather not remind you, and they do.
 thread today
   raise promise.due
   press 45
   again 8 hours
+  lead now.holding : Have you been holding up all right?
+  lead youthem.trustme : Do you trust me?
   step start
     they istoday
     pick here if in.reach do open give : I've got it with me.
@@ -668,15 +1044,23 @@ thread today
     pick unsure : I'm not sure I can.
   step here
     they gotitwithme
+    lead now.holding : Have you been holding up all right?
+    lead now.next : What will you do now?
   step day
     they dayover
+    lead youthem.trustme : Do you trust me to bring it?
+    lead asking.houses : Which houses are worth a look? I'm still short.
   step unsure
     they notsure
+    lead help.giveup : Then no. Don't wait for the {owed}.
+    lead asking.houses : Which houses are worth a look? I'll try again.
 
 thread keptit
   raise promise.kept and not promise.open
   press 30
   again 15 days
+  lead youthem.trustme : So do you trust me now?
+  lead help.need : Is there anything else you need?
   step start
     they youcame
     pick said do kind : I said I would.
@@ -684,15 +1068,25 @@ thread keptit
     pick think : What did you take me for?
   step said
     they saidwould
+    pick ifnot : What would you have done, if I hadn't?
   step nearly
     they nearlydidnt
+    pick ifnot : What would you have done, if I hadn't?
   step think
     they tookyoufor
+    pick ifnot : What would you have done, if I hadn't come?
+  step ifnot
+    they ifyouhadnt
+    lead youthem.trustme : So do you trust me now?
+    lead help.need : Is there anything else you need?
+    lead people.goodones : How do you tell who'll come back?
 
 thread owing
   raise they.owe
   press 28
   again 6 days
+  lead help.need : Do you need anything yourself?
+  lead feelings.friend : Are we friends, then, you and me?
   step start
     they oweyou
     pick forget do kind : Forget it. Really.
@@ -700,15 +1094,23 @@ thread owing
     pick day : I'll think of something one day.
   step forget
     they cantforget
+    lead feelings.friend : Then call it friends. Are we?
+    lead youthem.makeof : So what do you make of me?
   step same
     they thesame
+    lead people.goodones : How do you tell who would?
+    lead feelings.scare : What scares you most?
   step day
     they oneday
+    lead help.callin : Now I think of it, you do owe me one. I'm asking.
+    lead now.next : What will you do now?
 
 thread collects
   raise you.owe
   press 38
   again 5 days
+  lead help.nothanks : I never thanked you for it, did I? Not the right way.
+  lead youthem.trustme : Do you trust me to pay it back?
   step start
     they rememberwhen
     pick what : What do you need?
@@ -723,18 +1125,27 @@ thread collects
     pick there if not they.hungry and not they.hurt : When it comes, say so.
   step bring
     they thenwereeven
+    lead help.nothanks : I never thanked you, back then. Not the right way.
+    lead asking.houses : Which houses are worth a look? I'll start there.
   step there
     they illsayso
+    lead help.nothanks : And I never thanked you. Not the right way.
+    lead feelings.friend : Are we friends, then, you and me?
   step know
     they notforgotten
+    lead help.nothanks : All right. I never thanked you right, either.
+    lead help.need : Then tell me. Is there anything you need?
   step never
     they neverasked
+    quiet
 
 # You bound their wound or gave them something, and they don't know how to say it.
 thread clumsy
   raise treated.them or gift.them
   press 26
   again 12 days
+  lead youthem.heal if treated.them : How's it healing, by the way?
+  lead feelings.friend : Are we friends, then, you and me?
   step start
     they holdsup if treated.them
     they aboutgift
@@ -743,15 +1154,29 @@ thread clumsy
     pick word : That's a lot of trouble for one thank you.
   step glad
     they gladtoo
+    lead feelings.friend : Are we friends, then, you and me?
+    lead youthem.heal if treated.them : And how's it healing?
+    lead now.next : What will you do now?
   step back
     they payback
+    lead help.callin : Well, you owe me one. And I'm asking.
+    lead help.need : And is there anything you need?
   step word
     they badatthis
+    pick say : You're nearly there. Just say it.
+    pick glad do kind : Never mind. I'm glad it helped.
+  step say
+    they sayit
+    lead feelings.friend : Are we friends, then, you and me?
+    lead before.then : Were you always like this?
+    lead light.joke : Now something easy. Know any jokes?
 
 thread whynice
   raise helped.before and not they.trust and not they.asked.help
   press 27
   again 25 days
+  lead youthem.trustme : So do you trust me now?
+  lead meeting.name : I don't think I ever got your name.
   step start
     they whynice
     pick same do kind : Somebody did it for me once.
@@ -759,15 +1184,32 @@ thread whynice
     pick want : I might want something one day.
   step same
     they somebodydid
+    pick driver : A bus driver. I never got a name.
+    pick keep : I'd rather keep that one to myself.
   step dont
     they justdid
+    lead youthem.makeof : So what do you make of me?
+    lead people.goodones : How do you usually tell the good ones?
   step want
     they mightwant
+    lead youthem.trustme : So now do you trust me?
+    lead now.next : What will you do now?
+  step driver
+    they whoitwas
+    lead people.goodones : How do you tell the good ones?
+    lead before.neighbors : Did you know your neighbors, before?
+    lead people.howmany : How many of us are left, do you think?
+  step keep
+    they keepthat
+    lead youthem.trustme : So do you trust me now?
+    lead light.weather : Let's talk about the weather. Some weather.
 
 thread askedonce
   raise refused.before and they.hungry or refused.before and they.thirsty or refused.before and they.wounded
   press 42
   again 1 days
+  lead now.holding : Are you holding up at all?
+  lead asking.food if they.hungry : Is there any food left around here?
   step start
     they askedonce
     pick ask : Ask me again.
@@ -780,14 +1222,23 @@ thread askedonce
     pick look : I'll see what I can find. No promises.
   step food
     they secondyes
+    lead help.need : Is there anything else you need?
+    lead now.holding : Have you been holding up, since then?
   step water
     they secondyes
+    lead telling.taps : Fill everything you find. The taps will stop.
+    lead help.need : Is there anything else you need?
   step look
     they nopromises
+    lead asking.houses : Which houses are worth a look?
+    lead now.next : What will you do till then?
   step reason
     they reasons
+    pick ask do kind : I was wrong. Ask me again.
+    pick still do slight : It's still no.
   step still
     they stillno
+    quiet
 # ---- The words: what you ask of them.
 
 words biteyes
@@ -1644,14 +2095,14 @@ words needcare
   cold      Dressings. Mine are past using. / I need this seen to. When it's convenient.
 
 words neednothing
-  terse     No, I'm all right for now. / Not today. Thanks for asking, though.
-  warm      What a nice thing to be asked. No, dear. Not today. / Just look in on me now and then. That's all anybody needs.
-  dry       A lawyer, a barber and a cold beer. / World peace. Failing that, socks.
-  nervous   No? I don't think so. Should I? What do other people say? / I've got everything I need. I say that every morning. To the bag.
-  blunt     To be left alone, mainly. / No. Do I look needy?
-  careful   Not at the moment. It's worth a lot to be asked. / I'm all right today. I wouldn't speak for next week.
-  talkative A tune. Something I haven't already hummed to death. / I'd like a chair that doesn't lean. It's fine. I lean the other way.
-  cold      Nothing I'd trouble you with. / No. I see to things as they come.
+  terse     No, I'm all right for now. / Not today. Thanks for asking, though. / I've got what I need today. Thanks. / I'm fine for now, but it's good of you to ask. / No. You keep what you've got. / Nothing I can think of.
+  warm      What a nice thing to be asked. No, dear. Not today. / Just look in on me now and then. That's all anybody needs. / I'm all right, dear. You look after yourself. / You've got enough to carry, honey. I'm fine. / Not a thing, but ask me again sometime. I liked it. / Just the company. And I've got that right now.
+  dry       A lawyer, a barber and a cold beer. / World peace. Failing that, socks. / A vacation, but I can't get the time off. / Nothing you could fit in a bag. / A second opinion. The first one was that we're all doomed. / No, I've got one of everything. It's just all broken.
+  nervous   No? I don't think so. Should I? What do other people say? / I've got everything I need. I say that every morning. To the bag. / No. Thank you. Unless you think I look like I need something? / I'm okay. I think I'm okay. Let me check. I'm okay. / Not right now. Is that bad? Should I have said something? / No, I'm fine. Keep it. You might need it. You'll need it.
+  blunt     To be left alone, mainly. / No. Do I look needy? / Nope. And if I did, I'd get it myself. / I'm good. Save it for somebody who's crying. / Not from you. Not today, anyway. / No. What's the catch?
+  careful   Not at the moment. It's worth a lot to be asked. / I'm all right today. I wouldn't speak for next week. / Nothing that won't keep. Thank you for asking. / I have enough for today. I'd rather you kept yours. / Not now. May I come to you if that changes? / I'm managing. It's good to know I could ask.
+  talkative A tune. Something I haven't already hummed to death. / I'd like a chair that doesn't lean. It's fine. I lean the other way. / Need? No! Want? Sit down, I've got a list. / I had something in mind this morning, and it's gone, so no! / Not a thing! Well, an audience. But you're here, so I'm set. / No, I'm good, I found a spoon yesterday, I'm living like a king.
+  cold      Nothing I'd trouble you with. / No. I see to things as they come. / No. I'm provided for. / I'd have told you if there were. / Nothing at present. The offer is noted. / I keep my needs few. No, thank you.
 
 words willyou
   terse     Tomorrow? Can I count on that? / Okay. I'll believe it when I see you.
@@ -2098,14 +2549,14 @@ words lasttime
 # ---- What they bring up themselves.
 
 words hateask
-  terse     Do you have any food you can spare? / I'll only ask once. Can I have some food? / I'm hungry, and I've got nothing left. / I haven't eaten in two days. Can you help? / Do you have anything I could eat? / I don't like begging, but I need food. / Could you share a little food with me?
-  warm      I hate to ask, dear. Do you have anything to eat? / I've been walking around it for an hour. I'm hungry. / I wouldn't bother you if I'd eaten this week. / Would you have a bite of something, honey? Anything at all. / I used to feed the whole street. Now I'm asking you for a meal. / Forgive me, dear. I'm so hungry I've gone past being proud. / If there's a crust you weren't going to eat, I'd be glad of it.
-  dry       I wondered if you had any scraps for a proud old dog. / Say you had too many cans. Purely as an example. / I've come about the food. There isn't any. That's why I've come. / I boiled my belt for soup. It needs something. Food, for instance. / Are you going to finish that? Whatever you've got. I'm not fussy. / I've eaten all the ketchup packets. Can you spare something solid? / My stomach's sent me to talk to you. I'm only the messenger.
-  nervous   I'm sorry. I'm so sorry. Do you have anything? Anything to eat? / Don't be angry. I need to ask you something. It's about food. / I had a way of saying this. I've lost it. Food. Please. / Could I have something to eat? Just a little? You can say no. / I'm hungry. There. I said it. Can you spare anything? / I wouldn't take much. Half of something. Half of a half. Please? / I walked past you three times. I couldn't ask. I'm asking. Any food?
-  blunt     I need food, and I hate that it's you I'm asking. / Feed me or tell me no. Don't make me stand here. / You got anything to eat? And don't smile about it. / I'm starving. Give me something, if you've got it. / I don't beg. This is me not begging. Have you got food? / My pride's gone and so's my food. Can you spare any? / I'll work for a meal. Point me at something heavy.
-  careful   I wouldn't ask if I had another way. Could you spare some food? / I need to ask you for something, and I'd like you to feel free to say no. / I've gone past hungry. I thought I should ask while I'm still polite. / Would you consider sharing some food? I'd make it up to you. / I've put off asking as long as I could. I need something to eat. / I'll understand if it's no. I'm out of food, and I'm getting weak. / May I ask what you have to eat, and whether there's any to spare?
-  talkative So, funny thing, I was passing, I wasn't passing. I'm hungry. / I'm going to say it fast. Got any food? There. God, that was horrible. / You ever go so long you smell toast? I smell toast. Got any food? / I had a speech ready. It was good. It came down to, can I have food? / I ate a dandelion. It's not lettuce. Do you have anything to eat? / You know that smell when somebody fries onions? Anyway. I'm starving. / I used to send back soup if it was cold. Now look at me. Any food?
-  cold      I find I have to ask you for food. / I have no food left. I don't say this easily. / I'm asking you for a meal. I'll only do it once. / I require food. I'd prefer not to discuss how it came to this. / I haven't eaten. If you can spare something, say so. / I dislike asking. I dislike starving more. / You have food, perhaps. I have none.
+  terse     Do you have any food you can spare? / I'll only ask once. Can I have some food? / I'm hungry, and I've got nothing left. / I haven't eaten in two days. Can you help? / Do you have anything I could eat? / I don't like begging, but I need food. / Could you share a little food with me? / I'm out of food. Do you have some to spare? / I'm starving. Could you help me out? / I need something to eat, please. / Have you got a can of anything for me?
+  warm      I hate to ask, dear. Do you have anything to eat? / I've been walking around it for an hour. I'm hungry. / I wouldn't bother you if I'd eaten this week. / Would you have a bite of something, honey? Anything at all. / I used to feed the whole street. Now I'm asking you for a meal. / Forgive me, dear. I'm so hungry I've gone past being proud. / If there's a crust you weren't going to eat, I'd be glad of it. / I'm ashamed to say it, dear, but I'm hungry. Can you spare a bite? / Would you share your supper with me? I'll wash the dishes. / I've got nothing left to cook, honey. Could you help me? / Could you feed one more? I don't take up much room.
+  dry       I wondered if you had any scraps for a proud old dog. / Say you had too many cans. Purely as an example. / I've come about the food. There isn't any. That's why I've come. / I boiled my belt for soup. It needs something. Food, for instance. / Are you going to finish that? Whatever you've got. I'm not fussy. / I've eaten all the ketchup packets. Can you spare something solid? / My stomach's sent me to talk to you. I'm only the messenger. / My cupboard's bare, and so's everybody else's. Got any food? / I'm on a diet. I didn't choose it. Could I have some food? / I'd like to order. What have you got to eat? / I've counted my ribs. They're all there. Got anything to eat?
+  nervous   I'm sorry. I'm so sorry. Do you have anything? Anything to eat? / Don't be angry. I need to ask you something. It's about food. / I had a way of saying this. I've lost it. Food. Please. / Could I have something to eat? Just a little? You can say no. / I'm hungry. There. I said it. Can you spare anything? / I wouldn't take much. Half of something. Half of a half. Please? / I walked past you three times. I couldn't ask. I'm asking. Any food? / Do you have food? I'm not trying to take it. I'm only asking. / My hands are shaky. I think it's hunger. Do you have anything? / Please don't laugh. I need something to eat. Anything's fine. / I can wait if it's a bad time. I can't wait long. Any food?
+  blunt     I need food, and I hate that it's you I'm asking. / Feed me or tell me no. Don't make me stand here. / You got anything to eat? And don't smile about it. / I'm starving. Give me something, if you've got it. / I don't beg. This is me not begging. Have you got food? / My pride's gone and so's my food. Can you spare any? / I'll work for a meal. Point me at something heavy. / I'm hungry. You got food or not? / Let's skip the small talk. I need to eat. / My gut's eating itself. Got anything to throw in it? / Spare me some food. I'd do it for you. Maybe.
+  careful   I wouldn't ask if I had another way. Could you spare some food? / I need to ask you for something, and I'd like you to feel free to say no. / I've gone past hungry. I thought I should ask while I'm still polite. / Would you consider sharing some food? I'd make it up to you. / I've put off asking as long as I could. I need something to eat. / I'll understand if it's no. I'm out of food, and I'm getting weak. / May I ask what you have to eat, and whether there's any to spare? / My food's run out, and I've looked everywhere. Could you help me? / I don't want to leave you short. But could you spare a meal? / I can't give much back. Could I still ask you for a meal? / Please tell me if this is too much. I'm in need of food.
+  talkative So, funny thing, I was passing, I wasn't passing. I'm hungry. / I'm going to say it fast. Got any food? There. God, that was horrible. / You ever go so long you smell toast? I smell toast. Got any food? / I had a speech ready. It was good. It came down to, can I have food? / I ate a dandelion. It's not lettuce. Do you have anything to eat? / You know that smell when somebody fries onions? Anyway. I'm starving. / I used to send back soup if it was cold. Now look at me. Any food? / My stomach's louder than I am, and that's saying a lot. Any food? / I dreamed of meatloaf and woke up chewing my sleeve. Got any food? / Do you cook? Do you have anything to cook? I'm starving here! / I'll trade you a good story for a bad sandwich. I'm that hungry.
+  cold      I find I have to ask you for food. / I have no food left. I don't say this easily. / I'm asking you for a meal. I'll only do it once. / I require food. I'd prefer not to discuss how it came to this. / I haven't eaten. If you can spare something, say so. / I dislike asking. I dislike starving more. / You have food, perhaps. I have none. / I've run out of food. I'm asking for some of yours. / I need to eat. I'd rather ask than take it. / Hunger has made this necessary. Do you have any food? / I'd like something to eat. Name your terms.
 
 words howlong
   terse     A few days. I feel weak on the stairs. / I stopped counting the days.
@@ -2836,3 +3287,245 @@ words stillno
   careful   Then I know where I stand, and I'll stand somewhere else. / I won't put either of us through that again.
   talkative Two for two. If I come back a third time, throw something at me. / I told my feet it'd be a no. They wanted to come. Look at them now.
   cold      As expected. I needed to be thorough. / Then you've cost me twice. I'll see there's no third.
+
+# ---- Further into it (v0.3.0): what comes after those last lines.
+
+words company
+  terse     A month ago. He walked off with my spoon. / Not since June. It's nice.
+  warm      The Fourth of July. There was potato salad, and nobody stayed late. / Too long. I'd started saying grace for two, dear.
+  dry       There's a mannequin two doors down. She hardly touched hers. / I ate next to a dead man once. He let me have the window.
+  nervous   I eat by the mirror sometimes. Is that strange? It's strange. / I don't remember. I used to hate it. People and their chewing.
+  blunt     You're it. Don't make it a party. / Been a while. Nobody passed the salt then, either.
+  careful   Some weeks back. We watched each other's hands the whole time. / A long while. I'd forgotten it makes the food last.
+  talkative A while back. A man with a can of pears. We split them, and he hummed. / I had a crow for a week. He only came for the crusts. Typical.
+  cold      I don't recall. I hadn't noticed the silence until you sat down. / Some time ago. They talked. You're an improvement.
+
+words lastbite
+  terse     No, you finish it. ...All right. Thanks. / You need it more. Okay, half of it.
+  warm      Oh, give it here, then. No, half. You take the bigger half. / You'd leave me the last bite? Who brought you up? They did fine.
+  dry       The chef doesn't usually eat with the guests. All right. / I gave it to you, and now it's back. This is how banks started.
+  nervous   Really? It's yours, though. Okay. It's good, isn't it? It's good. / Are you sure? You looked at it before you said it. Okay. Thanks.
+  blunt     Now you tell me, with your spit on it. Give it here. / Quit being noble. ...Fine. Hand it over.
+  careful   I'd only have wondered about it all night. Thank you. / You didn't have to notice me looking. I'm glad you did.
+  talkative You saved me the corner! That's the best bit, the corner. / I wasn't staring. I was staring. Mm. Oh, that was worth staring at.
+  cold      That isn't necessary. ...It's better than I remembered. / You have an eye for these things. Thank you.
+
+words keepgoing
+  terse     My first car was green. It broke down a lot. There, you're done. / It was a quiet street I lived on. There. You can breathe now.
+  warm      My kitchen was yellow, with a clock like a hen. There. All done. / Think of clean sheets on a line, honey. There, that was the worst.
+  dry       The next one's blue. I'm no good at suspense. There, you're done. / So the judge gave my ex the dog, and me the leash. All finished.
+  nervous   Hm hm hm. That's a hymn, I think. Don't move. Hm. There? There. / I'll name birds. Robin. Crow. The, um, the other one. Done!
+  blunt     I had a cat that hated me. There. That's your story. Done. / You want a song, too? Quit wriggling. There. Big baby.
+  careful   There was a tree outside my window. I still picture it. There. / Tell me one more thing you can see. Good. That's it. You did well.
+  talkative So the mule eats the bouquet, and she marries him anyway. All done! / And the pumpkin rolls downhill, right through the church. You're done.
+  cold      Ninety-three comes next. Then eighty-six. Then it's over. It is. / You may stop now. I finished a minute ago.
+
+words steadyhands
+  terse     They shook the first few times. / I just go slow. That's all it is.
+  warm      They've made a lot of beds, these hands. / Oh, they're only hands, dear. They like to be asked.
+  dry       They came with the rest of me. The rest isn't up to it. / I'll tell them. They don't get out much.
+  nervous   Do I? They're, look at that. They stopped. Huh. / Don't say that. Now they know you're looking.
+  blunt     Yeah, well. They've done worse things than this. / Save it. You can't even see them from there.
+  careful   Thank you. I was watching them, too. / They do as they're told. It's my stomach that doesn't.
+  talkative I had a year of piano. One song. It was mostly the left hand. / You should've seen them deal cards. I lost, but it looked wonderful.
+  cold      They're adequate. Keep still and they'll stay that way. / I've been told so. Usually by people who needed something.
+
+words theypast
+  terse     They went by. Give it one more minute. / Yes. The last one just turned the corner.
+  warm      They've gone, honey. You can let go of my sleeve now. Or don't. / I think so. Listen. No, that's only the clock.
+  dry       Gone. Not one of them wiped their feet. / They're past. I think one of them used to bring my mail.
+  nervous   I don't hear them. Is that good? One looked right at the window. / I counted fourteen. Then I shut my eyes. I think they're gone.
+  blunt     Yeah. And you owe me a year off my life. / They're gone. Quit breathing on my neck.
+  careful   The last one went by a minute ago. We'll give it ten more. / Yes. They followed the road. I'd go out the back, if I were you.
+  talkative Gone! Oh, I was so quiet. Did you hear me? You didn't, did you? / All clear. I had a sneeze this whole time. I've still got it.
+  cold      They've moved on. They always do, if nobody's a fool about it. / Some time ago. I wanted to see if you could sit still.
+
+words whyhide
+  terse     Nobody hid me, when I needed it. / You asked. That was enough.
+  warm      Somebody left me standing on a porch once. I heard the lock turn. / Because I've got a door, dear, and you haven't. It isn't complicated.
+  dry       I've always wanted to say "never seen them before in my life". / I took one look at you and thought, there goes my quiet evening.
+  nervous   I don't know! I said it before I thought. Should I un-say it? / Your face. I had that face, back in July. I know that face.
+  blunt     I hate people who hunt in a pack. / Don't flatter yourself. I just don't open up to a crowd.
+  careful   Several of them, and one of you. I know which side I'd want help on. / I may be wrong to. I'd rather be wrong this way around.
+  talkative My grandmother hid a bootlegger in the coal bin. It runs in the blood. / Well, I'm no use in a fight, but I'm terrific with closets.
+  cold      Nobody tells me who may stand in my house. / It costs me an hour. It would have cost you more.
+
+words begged
+  terse     Once. For a ride out of town. They drove off. / Yes. At a back door. I could smell them cooking.
+  warm      For a neighbor's spare room. She answered me through the mail slot. / Yes, dear. For a cup of flour. I'd have baked her half of it.
+  dry       At a gas station. I said "please". He said "pump four's dry". / I begged a vending machine once. On my knees. It kept the quarter.
+  nervous   In July. I said please nine times. I know, because I counted. / Yes. I still practice how I'd say it. Isn't that awful?
+  blunt     Once. I'd rather have been shot. / Yeah. From somebody a lot like me. That's how it went, too.
+  careful   I asked for water through a fence. They turned off the porch light. / Once. I can still tell you the pattern on their curtains.
+  talkative I sang for it! A whole hymn. They gave me a pickle to stop. / I asked a whole street. I had it down to four words by the end.
+  cold      Once. I made the mistake of explaining why. / Yes. I've never told anybody how it came out.
+
+words whilewatching
+  terse     I count windows. Then I count them again. / I go through the states in order. I always lose two.
+  warm      I go down my old street, house by house, and say good night. / I knit in my head, dear. It's the only time I finish anything.
+  dry       I write my acceptance speech. I haven't settled on the award. / I rank sandwiches. It's a close race. Egg salad's out.
+  nervous   I listen. And then I listen to me listening. It goes around. / I hold my keys so they don't clink. They don't open anything now.
+  blunt     I think about who I'd hit first. It passes the time. / I watch. What do you think watching is?
+  careful   I pick one thing that shouldn't move, and I look at it. / I learn the sounds of the place. Then I only hear the new ones.
+  talkative I tell myself the day over, but better. In that one I'm taller. / I give the stars names. Real ones. That one's Gary.
+  cold      Nothing. You'd be surprised how few people can. / I decide what I'd save, if I could save one thing. It changes.
+
+words goaround
+  terse     The gas station. I saw somebody die there. / The church. It's full of them. Go the long way.
+  warm      The house with the blue porch, dear. I knew them. Let them be. / Anywhere there's music playing. It's only a record that's stuck.
+  dry       The diner. The service is terrible, and it follows you out. / Anything with a line out front. They're not waiting for tickets.
+  nervous   The school. Just go around it. Don't ask me. Please go around it. / Where the birds stop. You'll hear it. You'll hear them not singing.
+  blunt     Me, for a start. And the bridge. / Every place with a nice open door. Think about why it's open.
+  careful   Any road with corn on both sides. You can't see, and neither could I. / The long fence. It's down in the middle, and that's where they drift.
+  talkative The bowling alley. I won't tell you why. Okay, it's the shoes. / There's a big white tent out by the road. Somebody's wedding. No.
+  cold      Any street where the cars are parked neatly. Nobody there got out. / The hospital. You'd think people would know that by now.
+
+words strayate
+  terse     It's gone. Must have been a dog. / You can look now. What food?
+  warm      A bird got it. A big hungry one. Thank you, dear. / You can turn around now. My, that bird had good manners.
+  dry       Terrible thing. It was there, and then there was a noise like me. / Gone. I'd look for a raccoon with a guilty conscience.
+  nervous   Twenty! Okay. It's, I don't know what happened to it. Thank you. / Don't look yet. Mm. Don't. Okay, now. I feel so much better.
+  blunt     Turn around. It ran off. / Some stray took it. Ugly one. It says thanks.
+  careful   You can look. It seems somebody was very glad of it. / It appears to be taken care of. I folded up the wrapper for you.
+  talkative Meow. That's all I'm going to say about it. Meow. / You didn't peek! You heard the noises, though. I saw your ears go red.
+  cold      An animal took it. One hears about such things. / It appears to be gone. I'd thank you, if there were anything to thank.
+
+words whatreally
+  terse     I was running, and I looked back. Don't look back. / I opened the wrong door. That's all of it.
+  warm      I went back for a photograph. I know, dear. I know. / I heard somebody call my name. There wasn't anybody there.
+  dry       I was leaving a pantry, in a hurry, with a ham. I kept the ham. / I lost an argument with a window. It made some sharp points.
+  nervous   I was hiding, and there was a, it was a cat. It was only a cat. / I ran before I knew what it was. I still don't know what it was.
+  blunt     I got mad and stopped looking where I was going. Happy? / I was showing off. With nobody there. Shut up.
+  careful   I checked the door, and I checked the window, and not the floor. / I was tired, and I told myself just one more house.
+  talkative I was singing. That's the truth. I was singing, and I missed a step. / There was a shelf, and a jar of cherries, and I'm not very tall.
+  cold      I was frightened by my own coat. On a hook. / I hurried. There was no reason to. I've thought about that.
+
+words sitby
+  terse     You don't have to. But I'd like that. / Okay. Don't say anything. Just be there.
+  warm      Talk low, then. I like a voice in the next chair. / My mother used to hum when I was sick. You don't have to hum.
+  dry       Good. If I start to sing, leave the room. I would. / Stay, then. I'm at my most charming when I sweat.
+  nervous   Till I'm asleep? Or till I wake up? Could it be till I wake up? / What if you catch it? Sit over there, then. But sit.
+  blunt     Fine. Sit. But don't look at me like I'm dying. / Suit yourself. If I say something nice, it's the fever.
+  careful   By the door, then, so one of us stays well. Thank you. / I hadn't wanted to ask. I'd been working out how not to.
+  talkative Oh, good. I'll tell you about the, no. I'll shut my eyes. You tell me. / If I say there's a horse in here, just say "yes, there is".
+  cold      As you like. I wouldn't mind hearing somebody breathe. / That isn't required. ...The chair is over there.
+
+words bitewhen
+  terse     Yesterday, before dark. I've been walking since. / This morning. I've told nobody but you.
+  warm      Last night. I washed it and washed it, as if that would help. / Yesterday, dear. It was somebody I used to wave to.
+  dry       Yesterday, around lunch. Theirs. / This morning. I'd just found dry socks, too.
+  nervous   Yesterday? It was light out. Then I was running, and then it wasn't. / Last night. I keep looking, to see if it went away.
+  blunt     Long enough ago that I know what comes next. / Yesterday. I killed it, after. Big help that was.
+  careful   Nearly a day ago. I wrote down the time. I couldn't tell you why. / Last night, at a door I'd checked. I did check it.
+  talkative Yesterday. I've talked about everything else since. Did you notice? / In the night. I haven't told a soul, and you know what that takes.
+  cold      Some hours ago. I've put my things in order. / Yesterday. I'd like to go on as if you hadn't asked.
+
+words wantdone
+  terse     Take my bag, after. There's good rope in it. / Don't let me get up again, after. That's all.
+  warm      Open the curtains, would you? I'd like to see some of the day. / Somebody should have my recipe for dumplings. Get a pencil, dear.
+  dry       Tell people it was a bear. / Take back my library books. They're under the chair. I'm serious.
+  nervous   Could you leave a light on? I know. I'd still like it on. / Don't say it'll be okay. Just talk like you did before you knew.
+  blunt     Yeah. Go, before I get stupid about it. / Lock that door behind you. From the outside. I mean it.
+  careful   Put a mark on the door, so nobody walks in on me blind. / Keep the key. You'll know when it isn't me in there anymore.
+  talkative Let me finish one story. To the end. Nobody ever let me finish one. / Somebody should know about the goat. Sit down. It's short. It isn't.
+  cold      I've seen to most of it. You might shut my eyes. / Do as you'd want done for you. I won't ask for more.
+
+words onewant
+  terse     A radio station with somebody talking on it. / A haircut, from somebody who knows how. / A hot bath. I'd stay in it all day. / A cold soda, with ice in it. / I'd like my old bed back. / A whole day with no running in it.
+  warm      A letter. With a stamp on it, and bad handwriting. / I'd like to hear somebody laugh in the next room. / Fresh bread. Just the smell of it would do me. / A garden, dear, and somebody to give the extra to. / Clean sheets off the line. With the sun still in them. / Flowers in a jar on the table. Silly, isn't it?
+  dry       I'd like the phone to ring, and for it to be a wrong number. / A pillow with a cold side. They've all gone warm. / A boring Sunday. With pot roast. / An ice cube. I'd name it. / A newspaper with nothing in it. / A good argument about something that doesn't matter.
+  nervous   A dog that hears things first. Then I wouldn't have to listen. / To sit with my back to a door. Just once. Just for lunch. / A night with no noises. No, one noise. Rain. Just rain. / Earplugs. No. Then I couldn't hear them. A blanket? A blanket. / Somebody to say it's all right, and to be right about it. / A clock that works. I never know how long it is till morning.
+  blunt     A steak, and nobody talking while I eat it. / A day when nobody asks me anything. This isn't it. / A beer. Cold. Don't overthink it. / New boots. Mine stink. / An engine that starts the first time. / A ball game and a hot dog. That's it.
+  careful   To hang up my coat, and know I'd put it on in the same place. / A door with a key, and only the one key. / A quiet room with the sun coming in, and nobody after me. / Something new, still in its wrapping. Mine was all somebody's. / Coffee in a china cup, at an hour I chose. / To hear a train go by and know that somebody's driving it.
+  talkative A porch, with people going by. I'd wave till my arm fell off. / A big dull wedding, with a band, and an uncle who won't sit down. / Pie! Any pie. I'm not going to be difficult about pie. / A phone that works, so I could call everybody and say hello. / A piano! I can't play it. That's never stopped me. / One good county fair, lights, music, a goat with a ribbon on it.
+  cold      An evening when nothing has to be decided. / Good writing paper. And somebody to be formal with. / Silence that doesn't mean trouble. / A clean shirt, properly ironed. / Hot water. I took it for granted. / A locked door with no one on the other side.
+
+words heaviest
+  terse     A wrench. I've used it once. / Books. I haven't opened one of them.
+  warm      My iron. I know, dear. I know there's nowhere to plug it in. / Jam. Four jars. I keep saving them for a good day.
+  dry       A dictionary. I'm up to D. "Doom" was very clear. / A brick. I told you it was bricks. Nobody listens.
+  nervous   Keys. I kept everybody's keys. In case they come back for them. / I don't want to say. It's a clock. It's a really big clock.
+  blunt     A skillet. It's for eggs, and for people who pry. / Whatever I'd hit you with.
+  careful   Tools. I could leave them. Then I'd need them by morning. / A Bible, and it isn't even mine. I can't seem to set it down.
+  talkative A bowling trophy. Second place! Not mine. I'm still proud of it. / The second pan. It's always the second pan.
+  cold      Papers. Nobody will ever ask me for them. / Tools. And one thing that has no use at all.
+
+words letme
+  terse     All right. Now and then. / I'd like that. I won't know what to do with it.
+  warm      You'd have to catch me sitting down first, honey. / Oh. Well. I suppose I could learn to hold still for it.
+  dry       I'd need references. No, all right. You've got the job. / Mondays are free. So are the others.
+  nervous   What would you do? Would you just come by? You could just come by. / Okay. Is this where I say thank you, or is that after?
+  blunt     Try it, and I'll bite your head off. ...Come by tomorrow. / You'd be lousy at it. Fine.
+  careful   I might let you. I'd be slow to notice, so don't give up early. / Now and then is about what I could stand. Thank you.
+  talkative I get quiet when I'm touched. This is it. This is me being touched. / You'd have to hear all about my feet. That's the job.
+  cold      You may try. I'll pretend not to see it. / That's an odd thing to offer. I find I don't object.
+
+words theresmore
+  terse     I'm slowing down. My stomach hurts. It's a good hurt. / More? Don't tell me that. I'll eat that, too.
+  warm      More? Then have some with me, honey. I can't eat at somebody. / I haven't heard those words since I left my mother's table.
+  dry       Say that again. Slower. Leave a pause before "more". / I'd slow down, but we've only just been introduced.
+  nervous   Okay. Slow. I forgot you're supposed to taste it. I can taste it! / More? Is it yours, though? You'd have enough? You'd say?
+  blunt     I'll slow down when it's gone. / Don't say "more" to me. I'll marry you.
+  careful   You're right. One, and then wait. One, and then wait. / I'll stop there. I'd like to wake up to some.
+  talkative I'm chewing! This is chewing! Before, I was only swallowing. / More! That's the best word there is. "Love" is fine. "More" is better.
+  cold      You're right. I was being an animal about it. / Put it away, please. I don't trust myself with it.
+
+words evenings
+  terse     I sit on the stairs until I'm tired. / I fix one thing. Then I go to bed.
+  warm      I set out two cups, one for whoever. Tonight it's yours. / I read the same chapter, dear. I don't want to find out how it ends.
+  dry       Dinner, dancing, a show. The show's me hunting for the can opener. / I listen to the house settle. It's got more going on than I do.
+  nervous   I check things. Then it's late. Is that all I do? That's all I do. / I sit in the hall. It's got no windows. It's nicer than it sounds.
+  blunt     Sit. Wait for tomorrow to be the same. / Nothing you'd buy a ticket for.
+  careful   I go over the day, and what I'd do differently. It takes a while. / I play checkers against myself. I'm losing, by a little.
+  talkative I do the news! "Good evening. Nothing happened." Then the weather. / I move the chairs around. Right now it's set up for a meeting.
+  cold      I read until I can't see the page. Then I sit there anyway. / I sit in the dark. You can see out, and nobody can see in.
+
+words baddream
+  terse     Say something to me. Don't shake me. / Let it finish. They always finish.
+  warm      Just say "it's all right". It doesn't have to be true, dear. / Hum something. It gets in, somehow, and turns the thing around.
+  dry       Sell tickets. / Leave it. I'm usually winning by the end.
+  nervous   When. When I have one. Just say where I am. I forget where I am. / Could you clap? No! Don't clap. Just say my name. Quietly.
+  blunt     Then you'll learn some new words. / Stay out of arm's reach.
+  careful   Speak first, from over there. I wake up with my hands out. / I'll be quiet about it. I've taught myself that much.
+  talkative I'll tell you all about it! You'll wish the dead had come. / If I say "not the geese", wake me. Anything else, let it run.
+  cold      I'd ask you not to listen to what I say. / You'll hear nothing. You may see my hands move.
+
+words ifyouhadnt
+  terse     Gone looking for you. Then gone hungry. / The same as before. I'm used to that.
+  warm      Worried first, and been angry after. That's the order it goes in. / Told myself you'd hurt your leg. I always give people a hurt leg.
+  dry       Added you to the list. It's alphabetical now. / Eaten my hat. I'd already salted it.
+  nervous   I had a plan. It wasn't a good one. It was mostly a ladder. / I'd have thought you were dead. I'd kind of started to.
+  blunt     Cursed you for a week, then forgotten your name. / Gotten it myself. Slower, and in a worse mood.
+  careful   I'd set a little aside, in case. I'm glad to be ashamed of that. / Gone without, and been slower to ask the next person.
+  talkative Told the story the other way. You'd have been awful in it. / Waited. Then waited out loud. I can do that, you know.
+  cold      Nothing. I had already written it off. / Lowered my opinion of you. There wasn't far to go.
+
+words sayit
+  terse     Thank you. There, I said it. / Okay. Thanks. It sounds small out loud.
+  warm      Thank you. Oh, now look, I'm all wet in the face. / Thank you, dear. There. That wasn't worth all the fuss.
+  dry       Th. Tha. No, it's gone. But you saw how close I got. / Thank you. If this gets out, I'll deny it.
+  nervous   Thank you. Thank you! That was it? That was the whole thing? / Okay. Thank. You. I rushed the middle. Can I go again?
+  blunt     Thanks, damn it. / Thank you. Now get out of my face before I say it again.
+  careful   Thank you. I've meant it for days. / Plainly, then. You helped me, and I'm grateful.
+  talkative Thank you. Two words! I had about four hundred ready. / Thanks. Huh. It's so short. I could've done that on the way here.
+  cold      I'm grateful. I'd rather you didn't repeat it. / Thank you. I practiced that. It was better without you there.
+
+words whoitwas
+  terse     Then here's to the bus driver. / I'd have liked to meet that driver.
+  warm      And here I am, looked after, on account of a bus driver. / Then they never knew. Oh, I hope somebody told them something nice.
+  dry       And I never even tipped mine. / So I owe my neck to public transportation.
+  nervous   Did they look kind? Or just normal? I'd like to know what to look for. / Where was the bus going? No. It doesn't matter. I just wondered.
+  blunt     Huh. I swore at one every morning. / Figures. It's always somebody nobody asks.
+  careful   A small thing, then. And it got all the way to me. I'll remember that. / You remember them, though. I'd call that a kind of thanks.
+  talkative Mine was called Earl! He waited for me. Every day. I was always late. / They see everybody, bus drivers, and nobody looks. Now I'm sad.
+  cold      Then there's nobody to thank. It will have to be you. / And they never learned what it led to. That's usual.
+
+words keepthat
+  terse     That's fine. I won't ask. / Okay. It worked. That's enough for me.
+  warm      You do that. Some things go flat when you tell them. / Of course, honey. You keep them safe in there.
+  dry       A secret saint. I'll assume it was the mailman. / Fair. I've got a few of those myself. They're mostly unpaid.
+  nervous   Sorry! I didn't mean to dig. Was it sad? You don't have to say. / That's okay. I've got one like that. I don't say, either.
+  blunt     Good. I hate that part. / Wasn't going to ask. ...Was it a cop?
+  careful   I'd do the same. Thank you for telling me that much. / Then I'll leave it with you. It sounds well looked after.
+  talkative And now I'll be up all night guessing. I've got it down to six. / Oh, you're strong. I'd have told you their shoe size by now.
+  cold      That's as it should be. People ask too much. / Keep it. I'd have wondered at you if you hadn't.

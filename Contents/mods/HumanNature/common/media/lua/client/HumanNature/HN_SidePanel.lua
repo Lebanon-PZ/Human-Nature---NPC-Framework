@@ -349,6 +349,7 @@ UI.sideHook = function(now)
 end
 UI.moveHook = function() if Side.open ~= nil and Side.win ~= nil then Side.win:place() end end
 UI.awayHook = Side.close
+Talk.busyHook = function(id) return Side.open ~= nil and Side.open.id == id or Hands.busy(id) or Hands.waiting() end -- (v0.3.0: they wait for that)
 
 ---------------------------------------------------------------------------
 -- Medical

@@ -277,16 +277,22 @@ end
 
 -- Fill the view: what the window shows. key, args: their line; picks: what can be said to it
 -- (nil: whatever there is to talk about). Each pick { key, args, lie, and thread and to, or do }.
-local function show(c, key, args, picks)
+-- also: a second thing they say in the same breath (v0.3.0: they round it off, or go on by themselves).
+local function show(c, key, args, picks, also, alsoArgs)
     local rec, st = c.rec, c.st
     local t = st.talk
     local v = t.view
     v.note, v.arm, v.noteKey = Talk.note(c.body, rec, st, v.note)
-    v.line, v.args = key, args
+    v.line, v.args, v.also, v.alsoArgs = key, args, also, alsoArgs
     v.who = Talk.nameFor(rec, t.player)
     if picks == nil then
         picks = {}
         local all = Thread.gather(c, t.said)
+        if t.over then -- (v0.3.0: they have had their talk: only what can't wait)
+            local l = {}
+            for i = 1, #all do if HN.Flow.free(all[i].thread, all[i].press or all[i].v) then l[#l + 1] = all[i] end end
+            all = l
+        end
         local from = t.from or 0
         if from >= #all then from = 0 end
         for i = from + 1, math.min(#all, from + Thread.TOP) do picks[#picks + 1] = all[i] end
@@ -296,6 +302,58 @@ local function show(c, key, args, picks)
     end
     v.picks = picks
     v.n = (v.n or 0) + 1
+end
+
+-- (v0.3.0) They have answered, and that conversation is over. Would they rather be elsewhere by now?
+-- Then they round it off, for the reason that is so (HN_Flow). If not, they may go on by themselves;
+-- else what it leads to is what you could say next.
+local function goOn(c, key, args)
+    local Flow, t, rec, who = HN.Flow, c.st.talk, c.rec, c.who
+    local cur, also, alsoArgs, picks = t.cur, nil, nil, nil
+    local margin, why = Flow.margin(c.body, rec, c.st, who)
+    if t.over then -- (that was what could not wait)
+        t.saidAt = HN.now()
+    elseif margin < (Flow.roll() * 2 - 1) * Flow.GREY then
+        t.over, t.why = true, why
+        also, alsoArgs = Thread.enter(c, "flow.wrap", nil, t.manner)
+        t.cur = cur
+        HN.log(Store.fullName(rec) .. " has other things to do than talk (" .. tostring(why) .. ")")
+    else
+        local on = Flow.turn(c, cur, t.said, t.manner, margin)
+        if on ~= nil then
+            t.said[on] = true
+            also, alsoArgs, picks = Thread.enter(c, on, nil, t.manner)
+            if also ~= nil then cur = t.cur Flow.took(c, on, Thread.press(c, on), "theirs") end
+        end
+        if picks == nil then
+            picks = Flow.leads(c, cur, t.said)
+            if picks ~= nil then
+                picks[#picks + 1] = { act = "else", key = "IGUI_HNT_more" }
+                picks[#picks + 1] = { act = "bye", key = "IGUI_HNT_bye" }
+            end
+        end
+    end
+    c.known = {}
+    show(c, key, args, picks, also, alsoArgs)
+end
+
+-- (v0.3.0) You say goodbye, and they like it here and have more to say: "Before you go". Once a talk.
+local function holdOn(c)
+    local Flow, t = HN.Flow, c.st.talk
+    if t.over or t.held or not Flow.ON or Flow.glad[c.rec.id] then return false end
+    t.held = true
+    local margin = Flow.margin(c.body, c.rec, c.st, c.who)
+    if margin < Flow.HOLD or Flow.roll() >= (Flow.CHAT[t.manner] or 0.4) then return false end
+    local id, press = Thread.raise(c, t.said)
+    if id == nil then return false end
+    local key, args = Thread.enter(c, "flow.holdon", nil, t.manner)
+    local also, alsoArgs, picks = Thread.enter(c, id, nil, t.manner)
+    if key == nil or also == nil or picks == nil then return false end
+    t.said[id] = true
+    Flow.took(c, id, press, "theirs")
+    c.known = {}
+    show(c, key, args, picks, also, alsoArgs)
+    return true
 end
 
 -- They stop, face the player, and say the first thing. Returns nil, or why not.
@@ -337,7 +395,13 @@ function Talk.begin(id, player)
     if Talk.knowsName(rec, player) or m ~= nil and (m.n or 1) > 1 then first = "again" end
     if HN.Word ~= nil then HN.tryOnce("word.again", HN.Word.again, rec, Grudge.key(player), body, st) end -- (v0.2.118: you said you would come back)
     local c = Thread.context(id, rec, st, body, player)
-    local raised = Thread.raise(c) -- (v0.2.112: something of theirs comes before "yeah?")
+    local raised, press = Thread.raise(c) -- (v0.2.112: something of theirs comes before "yeah?")
+    -- (v0.3.0: would they rather be elsewhere, or have they just talked themselves out? Then only what presses)
+    local margin, why = HN.Flow.margin(body, rec, st, Grudge.key(player))
+    if margin < 0 then
+        t.over, t.why = true, why
+        if raised ~= nil and not HN.Flow.free(raised, press) then raised = nil end
+    end
     local key, args, picks = nil, nil, nil
     -- (v0.2.120: broken off last time: where were we?)
     local cutT, cutS, danger = HN.Manner.resume(rec, Grudge.key(player))
@@ -349,9 +413,14 @@ function Talk.begin(id, player)
         t.said[raised] = true
         if string.sub(raised, 1, 5) == "help." and HN.Word ~= nil then HN.Word.mark(rec, Grudge.key(player), "want") end
         key, args, picks = Thread.enter(c, raised, nil, t.manner)
+        HN.Flow.took(c, raised, press, "theirs")
+    elseif t.over then
+        key, args = Thread.enter(c, why == "out" and "flow.rested" or "flow.wrap", nil, t.manner)
+        t.cur = nil
     end
     if key == nil then key, args, picks = Talk.wording(first, t.manner), nil, nil end
     show(c, key, args, picks)
+    if HN.Stance ~= nil then HN.Stance.entry(st, Grudge.key(player)).greeted = true end -- (v0.3.0: no hello to somebody you have just talked to)
     HN.log(Store.fullName(rec) .. " stops to talk to you (" .. t.manner .. (t.back ~= nil and "; was on the way somewhere" or "") .. ")")
     return nil
 end
@@ -383,28 +452,30 @@ function Talk.choose(id, i)
     local t = st.talk
     local p = t.view.picks[i]
     if p == nil then return nil end
+    local c = Thread.context(id, rec, st, body, t.player)
+    t.saidAt = HN.now()
     if p.act == "bye" then
+        if HN.tryOnce("talk.holdOn", holdOn, c) == true then return true end
         Talk.finish(id, "bye")
         return "end"
     end
-    local c = Thread.context(id, rec, st, body, t.player)
-    if p.act == "more" then
-        t.from = (t.from or 0) + Thread.TOP
-        show(c, t.view.line, t.view.args, nil)
+    if p.act == "more" or p.act == "else" then
+        t.from = p.act == "more" and (t.from or 0) + Thread.TOP or 0
+        show(c, t.view.line, t.view.args, nil, t.view.also, t.view.alsoArgs)
         return true
     end
     local key, args, picks, leaves
     if p.to == nil then -- (a new thing to talk about)
         t.said[p.thread], t.from = true, 0
-        -- (v0.2.120: so much in a day and no more; a wound, a swap, a promise are always heard)
-        if HN.Manner.tire(rec, Grudge.key(t.player)) and (p.v or 0) < Talk.HEARD then
-            t.last, t.lastArgs = Talk.wording("enough", t.manner), nil
-            Talk.finish(id, "cut")
-            return "end"
-        end
+        HN.Flow.took(c, p.thread, p.press or p.v, p.lead and "lead" or nil) -- (v0.3.0: was so many a day, and no more)
         key, args, picks, leaves = Thread.enter(c, p.thread, nil, t.manner)
     else
         key, args, picks, leaves = Thread.pick(c, p, t.manner)
+        if t.cur ~= nil and t.cur[1] ~= p.thread and not t.said[t.cur[1]] then -- (over into another one)
+            t.said[t.cur[1]] = true
+            HN.Flow.took(c, t.cur[1], Thread.press(c, t.cur[1]), "lead")
+        end
+        HN.Flow.felt(st, "deep")
     end
     if key == nil then key, args = Talk.wording("again", t.manner), nil end -- (a line gone missing: never an empty window)
     if leaves then
@@ -413,7 +484,7 @@ function Talk.choose(id, i)
         return "end"
     end
     c.known = {}
-    show(c, key, args, picks)
+    if picks == nil then goOn(c, key, args) else show(c, key, args, picks) end
     if picks == nil and Talk.chimeHook ~= nil then HN.tryOnce("talk.chime", Talk.chimeHook, id, t) end -- (v0.2.119)
     return true
 end
@@ -438,6 +509,8 @@ function Talk.tell(id, thought)
     if body == nil or rec == nil then return end
     local key = Talk.wording(thought, Talk.manner(rec, st))
     if st.talk == nil then return Talk.say(id, body, key) end
+    st.talk.saidAt = HN.now()
+    if thought == "gift" or thought == "giftneed" then HN.Flow.felt(st, "gift") elseif thought == "treated" then HN.Flow.felt(st, "care") elseif thought == "swapdone" or thought == "swaprichdone" then HN.Flow.felt(st, "deal") end
     show(Thread.context(id, rec, st, body, st.talk.player), key, nil, nil)
 end
 Talk.chimeHook = nil -- (v0.2.119) fn(id, talk): one thing said and done: somebody with them may put a word in (HN_WalkUp)
@@ -457,6 +530,7 @@ function Talk.finish(id, why)
     local body, rec = HN.RT.bodies[id], Store.get(id)
     if body ~= nil and rec ~= nil and Body.isAlive(body) then
         local word = Talk.LAST_WORD[why]
+        if word == "bye" and t.over then word, t.last = nil, nil end -- (v0.3.0: they have rounded it off already)
         if word == "bye" and HN.Party.kin(rec, Grudge.key(t.player)) and ZombRand(3) ~= 0 then word = nil end -- (v0.2.120: those you live with do not say goodbye every time)
         if word ~= nil then Talk.say(id, body, Talk.wording(word, t.manner)) elseif t.last ~= nil then Talk.say(id, body, t.last, t.lastArgs) end
         local back = t.back
@@ -487,6 +561,27 @@ function Talk.breaks(body, rec, st, now)
     return nil
 end
 
+-- (v0.3.0) They stand waiting for you to say something. Their own life goes on in their heads: when
+-- that is worth more than standing here, or the silence gets long, they say so and go. Nobody stands
+-- before you for ever. Looked at every Flow.LOOK_MS. Not while hands are at work, or a panel is open.
+function Talk.waits(id, body, rec, st, now)
+    local t, Flow = st.talk, HN.Flow
+    if not Flow.ON or t.waitAt ~= nil and now < t.waitAt then return nil end
+    t.waitAt = now + Flow.LOOK_MS
+    t.saidAt = t.saidAt or t.at
+    if st.tend ~= nil or Talk.busyHook ~= nil and Talk.busyHook(id) == true then t.saidAt = now return nil end
+    if t.over then return now - t.saidAt > Flow.GO_MS and "theirs" or nil end
+    local quiet = math.max(0, now - t.saidAt - Flow.GRACE_MS) / 1000 * Flow.SILENCE
+    if quiet <= 0 and now - t.saidAt < Flow.GRACE_MS / 2 then return nil end -- (you are reading)
+    local margin, why = Flow.margin(body, rec, st, Grudge.key(t.player))
+    if margin - quiet >= 0 then return nil end
+    t.why = why
+    local c = Thread.context(id, rec, st, body, t.player)
+    t.last, t.lastArgs = Thread.enter(c, "flow.wrap", nil, t.manner)
+    return "theirs"
+end
+Talk.busyHook = nil -- fn(id) -> true: something is being done with hands, or a panel is open (HN_SidePanel)
+
 function Talk.step(now)
     for id, _ in pairs(Talk.held) do
         local st = HN.RT.walk[id]
@@ -495,7 +590,7 @@ function Talk.step(now)
             if Talk.endHook ~= nil then HN.tryOnce("talk.end", Talk.endHook, id, "gone") end
             return -- (the table was changed: the others wait a quarter second)
         end
-        local why = Talk.breaks(HN.RT.bodies[id], Store.get(id), st, now)
+        local why = Talk.breaks(HN.RT.bodies[id], Store.get(id), st, now) or HN.tryOnce("talk.waits", Talk.waits, id, HN.RT.bodies[id], Store.get(id), st, now)
         if why ~= nil then
             Talk.finish(id, why)
             return

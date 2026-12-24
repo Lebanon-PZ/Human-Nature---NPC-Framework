@@ -7,16 +7,35 @@ thread hello
   press 12
   press 10 if first.meeting
   again 8 hours
+  lead meeting.name : What do they call you?
+  lead meeting.headed : Where are you headed?
+  lead now.dead : Have you seen any of the dead around here?
+  turn meeting.wherefrom
+  turn now.andyou
   step start
     do   kind
     they friend if they.trust
     they hello
+    pick today : How's it been today?
+    pick care do kind : Good luck out here.
+  step today
+    they today
+    pick care do kind : Good luck with the rest of it.
+  step care
+    they said.luck
 
 thread name
   ask   What do they call you?
   when  not name.known
   press 60
   again always
+  lead meeting.headed : So where are you headed?
+  lead before.job : What did you do, before all this?
+  lead meeting.alone : Are you on your own out here?
+  lead before.town : Are you from around here? Where's home?
+  turn meeting.wherefrom
+  turn meeting.howlong
+  turn telling.alone
   step start
     do   name
     they name
@@ -24,14 +43,22 @@ thread name
     pick short : That's a mouthful. I'll shorten it.
   step nice
     they said.thanked
+    pick given : Who gave you that name?
   step short
     they shorten
+  step given
+    they namedfor
 
 thread noharm
   ask   I mean no harm.
   when  they.wary and not they.trust
   press 45
   again 1 days
+  lead meeting.name : What do they call you?
+  lead now.dead : Have you seen any of the dead around here?
+  lead meeting.check : I'm not bitten, if that's the worry. You can look.
+  turn meeting.lookingfor
+  turn meeting.wherefrom
   step start
     they prove if you.armed
     they easy
@@ -42,14 +69,23 @@ thread noharm
     do   ease if not you.armed
     they still if you.armed
     they fine
+    pick easier if not you.armed : What would make this easier for you?
   step cold
     they said.stung
+    quiet
+  step easier
+    they wouldhelp
 
 thread weapon
   ask   Are you any good with that {weapon}?
   when  they.armed
   press 14
   again 3 days
+  lead before.job : Is that from work? What did you do, before?
+  lead now.dead : Have you seen any of them around here today?
+  lead asking.advice : Any advice, for somebody who isn't?
+  turn meeting.howlong
+  turn now.andyou
   step start
     they used if they.hurt or they.trust
     they enough
@@ -60,14 +96,24 @@ thread weapon
     they side
   step mock
     they broom
+    quiet
   step where
     they found
+    pick named : Does it have a name?
+  step named
+    they wname
 
 thread who
   ask   Who are you, anyway?
   press 16
   press 6 if first.meeting
   again 6 days
+  lead meeting.name : What do they call you, then?
+  lead before.job : What did you do, before all this?
+  lead before.town : Where are you from?
+  lead meeting.headed : Where are you headed?
+  turn meeting.wherefrom
+  turn meeting.lookingfor
   step start
     they nobody if they.wary and not they.trust
     they somebody
@@ -75,13 +121,23 @@ thread who
     pick push do slight : That's not an answer.
   step fair
     they same
+    pick know : What should I know about you, then?
   step push
     they said.askless
+    quiet
+  step know
+    they knowme
 
 thread headed
   ask   Where are you headed?
   press 13
   again 10 hours
+  lead asking.thick : Is there anywhere I should stay clear of?
+  lead before.town : Is home that way? Where are you from?
+  lead now.next : And what will you do after that?
+  lead asking.advice : Any advice for the road?
+  turn meeting.lookingfor
+  turn meeting.wherefrom
   step start
     they said.askless if they.wary and not they.trust
     they gowater if doing.water
@@ -100,8 +156,14 @@ thread headed
 
 thread people
   ask   How many of you are there?
+  when  not with.others and not housemate and not together
   press 12
   again 4 days
+  lead people.howmany : How many of us are left, do you think?
+  lead asking.anyone : Have you seen anyone else alive?
+  lead people.trust : Is there anybody you trust, out here?
+  turn telling.alone
+  turn meeting.howlong
   step start
     they lots if they.wary and not they.trust
     they others if not they.alone
@@ -110,13 +172,22 @@ thread people
     pick quiet : I wasn't planning anything.
   step me
     they two
+    turn meeting.howlong
+    turn meeting.wherefrom
   step quiet
     they planning
 
 thread alone
   ask   Are you on your own out here?
+  when  not with.others and not housemate and not together
   press 13
   again 4 days
+  lead before.weeksnot : How did you get through the first weeks?
+  lead before.weeks : How did you get through, back at the start?
+  lead feelings.nights : What about the nights? Do they get to you?
+  lead asking.anyone : Have you seen anyone else alive?
+  turn telling.alone
+  turn meeting.howlong
   step start
     they said.notell if they.wary and not they.trust
     they others if not they.alone
@@ -125,14 +196,24 @@ thread alone
     pick sorry if they.alone and not they.wary do kind : That must be hard.
   step me
     they two
+    turn meeting.howlong
+    turn meeting.wherefrom
   step sorry
     they used2
+    pick evenings : What do you do with the evenings?
+  step evenings
+    they evenings
 
 thread often
   ask   We keep running into each other.
   when  met.often
   press 17
   again 7 days
+  lead asking.anyone : Do you see anyone else, on your rounds?
+  lead light.home : Do you live around here?
+  lead now.holding : Are you holding up all right?
+  turn now.andyou
+  turn meeting.lookingfor
   step start
     they glad if they.trust
     they small
@@ -140,28 +221,44 @@ thread often
     pick follow : You're not following me, are you?
   step good
     they said.thanked
+    pick tomorrow : Same time tomorrow?
   step follow
     they following
+  step tomorrow
+    they seeyou
 
 thread oneofthem
   ask   I thought you were one of them.
   when  first.meeting
   press 11
   again once
+  lead meeting.name : Let's start again. What do they call you?
+  lead now.holding : You look worn out. Are you holding up all right?
+  lead meeting.bitten : You're not bitten, though, are you?
+  turn meeting.wherefrom
+  turn now.andyou
   step start
     they notdead
     pick relief do kind : Glad to be wrong.
     pick smell do slight : It was the smell.
   step relief
     they glad2
+    pick me : What about me? Do I look alive?
   step smell
     they said.stung
+    quiet
+  step me
+    they youlook
 
 thread bitten
   ask   You're not bitten, are you?
   press 15
   press 14 if they.hurt
   again 3 days
+  lead now.holding : Are you all right, otherwise?
+  lead meeting.name if not they.bitten : Good. So what do they call you?
+  lead now.dead : Have you seen any of them close by?
+  turn meeting.wherefrom
   step start
     they bityes if they.bitten and they.trust
     they bitdodge if they.bitten
@@ -171,14 +268,30 @@ thread bitten
     pick ask : I had to ask.
   step sorry
     they sorrow
+    lead help.need : Is there anything you need?
+    lead feelings.pray : Do you pray?
   step ask
     they hadto
+    pick you if not they.bitten : Do you want to ask me?
+  step you
+    they askback
+    pick clean if not you.hurt : No. Not a mark on me.
+    pick scratch if you.hurt : I'm hurt, but it's only a scratch.
+  step clean
+    they clearyou
+  step scratch
+    they scratch
 
 thread check
   ask   I'm not bitten. You can look.
   when  they.wary and not they.trust
   press 21
   again once
+  lead meeting.bitten : What about you? You're not bitten, are you?
+  lead meeting.name : So what do they call you?
+  lead meeting.headed : Where are you headed?
+  turn meeting.lookingfor
+  turn meeting.wherefrom
   step start
     do   ease if not you.hurt
     they bleeding if you.hurt
@@ -195,6 +308,9 @@ thread yourplace
   when  you.in.home
   press 50
   again 2 days
+  lead asking.houses : Are there other houses near here worth a look?
+  lead asking.bed : Is there somewhere else I could sleep?
+  turn meeting.lookingfor
   step start
     they welcome if they.trust
     they mine
@@ -205,14 +321,21 @@ thread yourplace
     they goon
   step stay
     they said.stung
+    quiet
   step nice
     they said.thanked
+    lead before.neighbors : Did you know your neighbors, before?
+    lead now.dead : Do you get many of the dead around here?
 
 thread lower
   ask   Could you point that somewhere else?
   when  they.armed and they.wary
   press 19
   again 1 days
+  lead meeting.name : What do they call you?
+  lead meeting.noharm : I didn't come here to hurt anybody.
+  lead now.dead : Have you seen any of the dead around here?
+  turn meeting.lookingfor
   step start
     they nolower if you.armed and not they.trust
     they lowered
@@ -222,6 +345,78 @@ thread lower
     they said.easier
   step first
     they youfirst
+
+# (v0.3.0) Opened by them: what a stranger wants to know of you.
+
+thread wherefrom
+  raise first.meeting and not they.grudge and not dead.near
+  press 11
+  again 40 days
+  lead before.town : What about you? Where are you from?
+  lead asking.thick : Where are they thickest, around here?
+  lead asking.anyone : Have you seen anyone else alive?
+  step start
+    they askfrom
+    pick near : Not far. A day's walk.
+    pick far : A long way off.
+    pick not : I'd rather not say.
+  step near
+    they fnear
+  step far
+    they ffar
+    pick same : It was the same all the way.
+    pick good do kind : I saw a few good people.
+  step same
+    they fsame
+  step good
+    they fgood
+  step not
+    they fnot
+
+thread howlong
+  raise not together and not housemate and not they.grudge and not dead.near
+  press 6
+  again 40 days
+  lead before.weeksnot : How did you get through the first weeks?
+  lead before.weeks : How did you get through, those first weeks?
+  lead asking.advice : Got any advice for me?
+  step start
+    they asklong
+    pick first : Since the first day.
+    pick lost : I stopped counting.
+    pick new : I was shut indoors until lately.
+  step first
+    they lfirst
+  step lost
+    they llost
+  step new
+    they lnew
+
+thread lookingfor
+  raise not together and not housemate and not they.grudge and not dead.near
+  press 7
+  again 12 days
+  lead asking.houses : Which houses are worth a look, around here?
+  lead asking.anyone : Have you seen anyone else alive?
+  lead meeting.headed : What about you? Where are you headed?
+  step start
+    they askafter
+    pick roof : Food and a roof.
+    pick some : Somebody I know.
+    pick none : Nothing. I just keep moving.
+  step roof
+    they aroof
+  step some
+    they asome
+    pick family do about family : It's my family.
+    pick thanks do kind : Good luck to you, too.
+  step family
+    they afamily
+    lead asking.anyone : Have you seen anyone, around here?
+  step thanks
+    they said.luck
+  step none
+    they anone
 
 words hello
   terse     Hello to you, too. / Hi, then. Not many people bother.
@@ -250,7 +445,7 @@ words name
   nervous   {name}. Why? No, sorry. {name}. / It's {name}. I haven't said that in days. / Me? {name}. I'm {name}. Sorry, my hands are cold. / {name}. Is that okay? I mean, it's my name. {name}. / Um, {name}. You won't write that down anywhere? / I'm {name}. I practiced this, and it still came out funny.
   blunt     {name}. Don't wear it out. / {name}. Happy now? / {name}. Don't make a song out of it. / It's {name}. If you forget it, don't guess. / I'm {name}. Don't ask for my life story. / {name}. You got one, or do I just whistle?
   careful   {name}. That's my real one, too. / You can call me {name}. / It's {name}. I'd like to know yours, if you don't mind. / I'm {name}. Please don't yell it across a street. / I was christened {name}. I hope I can trust you with that. / {name}. I don't tell that to everybody.
-  talkative {name}! Say it back so I know you've got it. / I'm {name}. There's a story there, but later. / {name}! I was named after somebody. Nobody ever told me who. / It's {name}. I had a nickname, too, but we don't discuss that. / Everybody calls me {name}. Well, everybody did. Now it's you. / I'm {name}, and I talk a lot, so that's two things you know.
+  talkative {name}! Say it back so I know you've got it. / I'm {name}. There's a story there, but later. / {name}! It was too big for me at first. I grew into it. / It's {name}. I had a nickname, too, but we don't discuss that. / Everybody calls me {name}. Well, everybody did. Now it's you. / I'm {name}, and I talk a lot, so that's two things you know.
   cold      {name}. / {name}. You won't need it often. / You may call me {name}. / {name}. I'll assume you have a name too. / I go by {name}. That's sufficient. / The name is {name}. I don't care for small talk.
 
 words shorten
@@ -310,7 +505,7 @@ words used
   nervous   I close my eyes. It works anyway. / I shake the whole time. Then it's over.
   blunt     Ask the ones on the floor. / You want a demonstration?
   careful   I've learned. The hard way, mostly. / Good enough. I'd rather not need it.
-  talkative Took me a week to stop hitting the door frames, honestly. / I gave it a name. I won't tell you the name.
+  talkative Took me a week to stop hitting the door frames, honestly. / I talk to it the whole time. I think it helps.
   cold      They stop moving. / Sufficiently.
 
 words enough
@@ -742,3 +937,257 @@ words youfirst
   careful   Together, slowly. / You. Then I will. My word on it.
   talkative On three! Is it on three, or after three? / You go, then me, then we laugh about it.
   cold      You. / Obviously you.
+
+# (v0.3.0) Further down: the third thing said, and the fourth.
+
+words today
+  terse     Quiet. That suits me. / Long. I'm glad of a minute's rest. / All right so far.
+  warm      Kind enough. Better now, with somebody to talk to. / Long, dear. My feet have been complaining since breakfast. / Not too bad. I found some wildflowers growing by a wreck.
+  dry       Quiet, with occasional screaming. / It had a morning in it. I can't say much for the rest. / No traffic. Most of it's parked for good.
+  nervous   Nothing's happened. I keep waiting. Nothing's happened yet. / There was a car with the door open. I didn't look in. Should I have? / All right? I think? I don't like to say till it's over.
+  blunt     Same as yesterday. Dead people and potholes. / Long and full of junk. / Fine, till I had to stop and talk.
+  careful   Clear, as of an hour ago. / Slow. I keep out of sight, and that takes time. / Nothing's gone wrong. I try not to say so too loudly.
+  talkative I walked down the yellow line with my arms out! Nobody honked! / I counted crows. Thirty-one. Then one flew off, so thirty. / Long! I've sung every song I know. You just missed the end.
+  cold      Uneventful. I have no complaints. / It was quiet. / Long enough.
+
+words namedfor own
+  terse     My mother picked it. My father lost the coin toss. / It was my grandfather's idea. He got his way a lot.
+  warm      My grandmother. She said it suited how loud I was. / My folks argued for a week. Till then I was just "the baby".
+  dry       A committee. You can tell. / My mother. She'd promised it to a dog first. The dog said no.
+  nervous   My aunt. She wrote it in a Bible. I don't know where that is now. / I never asked. Now I can't. That's a strange thing to think about.
+  blunt     My folks. Who else? / My old man. It's the only thing he ever gave me.
+  careful   My mother. She was the last one to use all of it. / I was named for someone who'd died. People don't always say so.
+  talkative Nobody'd own up! Each side of the family blamed the other one! / A nurse. My folks were stuck, and she had a list in her pocket.
+  cold      It was on the form by the time I could read. / My father. He used it when I was in trouble.
+
+words wouldhelp
+  terse     Time. Just don't hurry me. / Stay where I can see you.
+  warm      Just talk to me a while. It's the quiet ones I worry about. / Keep your hands like that, dear. It's nothing against you.
+  dry       If you were shorter. / A note from your mother.
+  nervous   If you stood in the light. And didn't move so fast. And smiled? No. / I don't know. Say something a bad person wouldn't say.
+  blunt     You, over there. Like that. / Nothing. You earn it or you don't.
+  careful   Tell me what you want before you come any closer. Every time. / Small things, done the way you said you would. That's all it is.
+  talkative You're doing it! You're asking. The bad ones never ask. / Tell me something embarrassing. Nobody robs you after that.
+  cold      Distance. / Brevity.
+
+words wname
+  terse     No. It's a tool. / I call it "stay back".
+  warm      Oh, no. I don't want to get fond of it. / It was somebody's. If it had a name, they took it with them.
+  dry       Persuasion. / I asked. It's shy.
+  nervous   Should it? Do people do that? I just hold on to it. / I say "please work" to it. So, Please Work, I guess.
+  blunt     Yeah. Want to be introduced? / It's not a puppy.
+  careful   No. I clean it and I check it. That's respect enough. / No. I'd rather not get used to it.
+  talkative Duchess! And she's got a temper. / It's had five! I can't settle on one. This week it's Gladys.
+  cold      No. / It had one. I scratched it off.
+
+words knowme
+  terse     I keep my word. That's about it. / I'm slow to get angry, and I don't like running.
+  warm      I worry about people. You'll find it gets tiresome. / I can't turn anybody away. It's going to get me in trouble.
+  dry       I'm very good at leaving. And at soup. / I joke when I'm scared. You can work it out from there.
+  nervous   I jump. If I jump, it isn't you. Just don't come up behind me. / I forget to eat, and I check doors. Apart from that I'm all right.
+  blunt     I say what I think. You'll get over it. / I don't sugar things, and I don't share. Now you know me.
+  careful   I'm slow to trust. When I do, it holds. / I like to know where people are standing. You'll see me look.
+  talkative I can juggle! Three. Not knives. I tried knives. / I talk when I'm happy and when I'm not. So watch my hands.
+  cold      I don't ask twice. / That I'm fair. Don't mistake it for friendly.
+
+words evenings own
+  terse     I walk until I'm tired. / I whittle. I'm bad at it.
+  warm      I lay out two plates, and then I put one back. / I say goodnight to whoever I can think of. Some nights it's a lot.
+  dry       I beat myself at checkers. I've started to gloat. / I sit across from an empty chair and win every staring contest.
+  nervous   I go to bed before it's dark. Then I don't see it get dark. / I read labels out loud. It's just to hear somebody.
+  blunt     I drink, if there's any. If not, I sit there. / They end. That's how I get through them.
+  careful   I give myself a job. Last night it was buttons. / I write down three things I saw. One of them has to be good.
+  talkative I do voices! There's a whole cast. The mayor's my favorite. / I hum the theme from every show I ever watched, in order.
+  cold      They go by. I don't assist. / I clean what's already clean.
+
+words seeyou
+  terse     If we're both still around. / I wouldn't mind that.
+  warm      I'll look out for you. I mean it, I'll be looking. / You'd better. I'll fret if you don't.
+  dry       I'll have to move some things around. A rock. A chair. / It's a date. Wear something without blood on it.
+  nervous   Don't say a time! Then if you're late, I'll think, no, say a time. / Okay. And if one of us doesn't show, we just don't think about it.
+  blunt     I won't wait around for you. I'll be here, though. / Sure. Bring food.
+  careful   Let's not make it regular. Somebody might notice. But yes. / If it's quiet. If it isn't, don't come looking for me.
+  talkative Yes! I'll save something up to tell you. I'll stay quiet all morning! / It's in the book! I don't have a book. It's in my head, in ink.
+  cold      I expect so. We seem to. / I won't be avoiding you.
+
+words youlook
+  terse     Just about. You blink, at least. / More than most people I see.
+  warm      You look tired, dear. But there's somebody home. / You've got color in your cheeks. It's mostly dirt, but still.
+  dry       I'd give it sixty percent. / You talk too much to be dead. It's close, though.
+  nervous   You swayed a little, when you came up. Don't sway. / I think so. Say something they wouldn't say. Okay. You're alive.
+  blunt     Barely. Wash your face. / I've put down better looking.
+  careful   You looked both ways before you came over. That settled it. / I watched your feet. They don't lift theirs.
+  talkative Very! You've got that "where's lunch" look. No, they've got that, too. / Oh yes. You said a whole sentence! I could have hugged you.
+  cold      For the time being. / Your eyes move. It's what I check.
+
+words askback
+  terse     All right. Are you? / Sure. Have you been bitten?
+  warm      Only if you want to tell me, honey. Are you? / I was trying to be nice about it. No bites on you?
+  dry       I was going to wait for dessert. Are you? / I've been admiring your collar and wondering. Any bites?
+  nervous   Yes. I've wanted to this whole time. Are you? You're not, are you? / Can I? Are you? Just say it fast.
+  blunt     I was about to. Are you? / Damn right. You bitten?
+  careful   I would, yes. Are you bitten? I'd rather hear it from you. / Thank you. That makes it easier. Are you?
+  talkative I didn't know how to bring it up! Are you? I had a whole speech. / Oh good. I've been sneaking looks at your neck. Are you?
+  cold      Yes. Are you? / It saves time. Have you been bitten?
+
+words clearyou
+  terse     Good. Then we can both stop staring. / That's all I needed.
+  warm      Oh, thank heavens. I'd already gotten used to you. / Good. Good. Now we can talk like people do.
+  dry       Wonderful. We can skip the awkward ending. / I believe you. I'll still stand on this side.
+  nervous   Okay. I believe you. My stomach doesn't yet, but I do. / Oh, good. I'd have felt terrible. Running away from you, I mean.
+  blunt     Good. I hate wasting a conversation. / Fine. If that's a lie, it'll show by morning.
+  careful   Thank you. I'll believe that, and I'll stay careful. So should you. / Good. Then the worst of it's over with.
+  talkative Hooray! Sorry. Too loud. Hooray. / Two whole people! In one spot! This is turning into a party.
+  cold      Good. We may go on. / Your word will do, for now.
+
+# What they ask you, and what they make of your answer.
+
+words askfrom
+  terse     Where did you come from? / I haven't seen you before. Where are you from?
+  warm      Have you come far, dear? You look it. / And where have you walked in from? You look worn out.
+  dry       Where'd you wash up from? / You're not from this street. The neighbors here don't talk.
+  nervous   Which way did you come from? Was it bad, back there? / Where did you come from? I didn't see you. I should've seen you.
+  blunt     Where'd you come from? / You're not from here. So where?
+  careful   Would you tell me which way you came? / May I ask where you've come from? It helps to know what's out there.
+  talkative Where've you come from? Is there anything there? Is there a bakery? / You're new! Where from? Tell me there's somewhere with lights on.
+  cold      Where have you come from? / I don't know your face. Where did you come from?
+
+words fnear
+  terse     Then you know how it is around here. / So you've seen the same as me.
+  warm      Then we're practically neighbors, honey. / Only a day, and you look like that? Oh, this place.
+  dry       A local. I'll get you the good chair. / That's a day I'd have spent lying down.
+  nervous   A day? Then whatever you left is only a day away? / Did you stop anywhere? Did anybody see which way you went?
+  blunt     Then why haven't I seen you? / Then you've got something to go back to. Good.
+  careful   Close enough to know the roads, then. That's useful. / I've been out that far. I didn't care for it.
+  talkative A day! We might've stood in the same line. At the bank. With gum. / I bet we know the same potholes. There's one like a bathtub.
+  cold      Then you could go back. / Then you'll know to keep off the main road.
+
+words ffar
+  terse     Is it any better there? / That's a lot of road. Was it all like this?
+  warm      All that way on your own two feet? Was it like this everywhere? / Oh, my. And was there anybody left, where you were?
+  dry       And you picked here? How bad was the rest? / Did you see anywhere worth the trip?
+  nervous   Is it like this there, too? Please say it isn't. / That far? And was it all, was it all the same?
+  blunt     And? Is it any less rotten there? / Then you've seen more than me. How bad is it?
+  careful   Then you'd know. Is it like this everywhere? / I've wondered how far it goes. What did you see?
+  talkative How long did it take? What did you see? Anywhere with ice cream? / Tell me everything! Is it like this the whole way?
+  cold      And was it the same there? / Then I'd like to know what you saw.
+
+words fsame
+  terse     I figured. I'd hoped, though. / Then I'll stop looking down the road.
+  warm      Well. Then here's as good as anywhere, isn't it? / I think I knew that. Thank you for not dressing it up.
+  dry       At least nobody's missing out. / There goes my vacation.
+  nervous   All the way? I kept thinking, just past the hills. Okay. Okay. / Don't tell anybody else that. Let them think it's better.
+  blunt     Thought so. / Good. I'd have hated to miss something.
+  careful   Thank you. That's worth knowing, even so. / Then it's no use running. That's one less thing to plan for.
+  talkative Huh. I had this whole town in my head. With a bandstand. Well. / Give me a second. No, I'm fine. I'd just packed for it, in my mind.
+  cold      So I'd gathered. / Then nothing's changed.
+
+words fgood
+  terse     Good. That's something. / How many? No. A few's enough.
+  warm      Did you? Oh, that'll keep me warm tonight. / I knew it. I knew there had to be.
+  dry       Did you get their autographs? / In the wild? They're very rare this time of year.
+  nervous   Good ones? You're sure? They didn't just look it? / Are they all right? Are they still, no. You don't know. That's fine.
+  blunt     Then why'd you leave them? Don't answer that. / A few. Better than none, I guess.
+  careful   I'm glad. I'd begun to count only the other kind. / Then I hope nobody else finds them.
+  talkative Names! Did you get names? What were they eating? Tell me all of it. / See? See! I've been telling people that for weeks. Well, a wall.
+  cold      That surprises me. I'm pleased to be surprised. / A few is more than I'd have guessed.
+
+words fnot
+  terse     That's fine. I wouldn't either. / Okay. I won't ask again.
+  warm      That's all right, dear. You keep it. / No harm in that. I only like to know who I'm talking to.
+  dry       A mystery guest. How glamorous. / I'll put you down as "the woods".
+  nervous   Why? Did something happen there? Is it following you? No, sorry. / Okay. That's okay. I'll just imagine something. Something nice.
+  blunt     Then I'd rather not trust you. / Fine. I'll remember that you didn't.
+  careful   I'd have said the same to you. / That's your right. It does tell me a little.
+  talkative Ooh. Now I have to guess. Circus? It's a circus. / Fair, fair. I won't guess. I'll guess later, when you've gone.
+  cold      As you prefer. / That is also an answer.
+
+words asklong
+  terse     How long have you been out here? / Have you been out in this long?
+  warm      How long have you been living like this, dear? / Have you been out here all this while, honey? Since the start?
+  dry       Been doing this long? / How long have you been enjoying the outdoors?
+  nervous   How long have you been out here? How are you still okay? / Have you been out since it started? The whole time?
+  blunt     How long have you lasted out here? / How long have you been at this? You look new.
+  careful   Have you been on the road long? / How long have you managed out here, if I may ask?
+  talkative How long have you been out here? I lost my calendar and my watch. / So how long's it been, for you? I measure mine in shoes.
+  cold      How long have you survived like this? / You've lasted. For how long?
+
+words lfirst
+  terse     Then you know what you're doing. / That long? It must feel like years.
+  warm      From the very start. And you still talk nicely to people. / Then you've seen too much, honey. I'm sorry for that.
+  dry       An original. They'll want you for the museum. / A founding member. Do we get a discount?
+  nervous   And you're still, you can still talk and everything? / The first day. I don't talk about the first day. Do you?
+  blunt     Then you're tough or you're lucky. Tough's better. / Then I don't have to explain anything to you.
+  careful   Then you've made good choices, or hard ones. I won't ask which. / Not many can say so. I'd listen, if you ever had advice.
+  talkative The first day! What did you have on? I was dressed all wrong. / We should have a reunion! With name tags! "Hi, I lived."
+  cold      Then you're worth talking to. / The first day sorted people. You passed.
+
+words llost
+  terse     It's easier that way. / Me too, until somebody asks.
+  warm      That's all right. Nobody's going to test you on it. / I count in suppers. There've been fewer of those than days.
+  dry       Long enough to smell like it, then. / I gave up when I ran out of wall to scratch on.
+  nervous   Doesn't that feel like falling? Not knowing? / Don't lose count of the food, though. You count the food?
+  blunt     Nobody's handing out medals for it. / Good. It only gets longer if you count.
+  careful   I mark mine in the lining of my coat. It's a comfort, somehow. / Winter will tell us the rest.
+  talkative Same! I say "about a while", and people nod! / Then it could be our anniversary. Of something. Congratulations!
+  cold      Then it doesn't matter to you. Good. / A long time, by the look of you.
+
+words lnew
+  terse     You ran out of food, I guess. Everybody does. / Then go slowly. You've got a lot to learn.
+  warm      And then you opened the door to all this. You poor thing. / Then it's all new to you. Stay near people who whisper.
+  dry       And you came out for this? I'd have stayed in for the reruns. / Welcome. It's gone downhill.
+  nervous   Is it still there? The indoors? Does it lock? Why did you leave? / I'd have stayed till the crackers ran out. Longer than that.
+  blunt     Thought so. You're still clean behind the ears. / Go back in. That's my advice.
+  careful   Then learn it in small trips. Out and back, before noon. / You did well to wait. A lot of people who ran early aren't here.
+  talkative Then you missed a lot! None of it good. I can catch you up. / Welcome out! That's the sky. It's the best part. Don't touch the rest.
+  cold      Then you've learned nothing yet. Watch others. / You'll find it's mostly walking.
+
+words askafter
+  terse     What are you looking for out here? / What brings you this way?
+  warm      Is there something you're looking for, dear? Maybe I can help. / What are you hoping to find around here?
+  dry       What brings you here? It can't be the nightlife. / What are you after? If it's a good time, you've missed it.
+  nervous   What are you here for? It's not me, is it? / Are you looking for something? Or someone? Which?
+  blunt     What do you want around here? / You're after something. What?
+  careful   What is it you need out here? I'd rather ask than guess. / I'd like to know what brings you here, if you'll say.
+  talkative So what's the plan? Treasure? Revenge? Crackers? / What are you looking for? Everybody's after something. Me, it's jam.
+  cold      What is your purpose here? / You've come for something. What is it?
+
+words aroof
+  terse     Same as everybody. Good luck. / Then we want the same things.
+  warm      That's not much to ask of the world, is it? / I hope you find both, and in the same house.
+  dry       Both? In this market? / I'd take either. I've stopped asking for both.
+  nervous   Not mine, though? You don't mean mine? Okay. / The good roofs go first. Then the food. Then it's just sheds.
+  blunt     Then keep looking. There's none to spare here. / At least you're not fancy about it.
+  careful   Find the roof first. You can be hungry indoors. / The plain houses are best. Everyone tries the big ones.
+  talkative The classics! I also want a bath, a hat and a nap, in that order. / I like it. I came out for batteries once and got a kite.
+  cold      Reasonable. / You'll find one or the other. Rarely both.
+
+words asome
+  terse     I hope you find them. / Then keep looking. People do turn up.
+  warm      Oh, honey. What do they look like? I'll keep my eyes open. / Then you keep looking. You hear me?
+  dry       I hope they're worse at hiding than I am. / Then I'll skip the joke. I had one ready, too.
+  nervous   What if you find them, and they're, no. You'll find them. You will. / How do you stand it? Not knowing? I couldn't.
+  blunt     And if you don't like what you find? / Then ask at every house. Don't let anyone tell you it's dumb.
+  careful   Leave word where they'd look. Chalk on a door. People do. / I won't ask who. I hope you're in time.
+  talkative Who? Are they tall? I saw a tall one! I see a lot of tall ones. / I'll shout if I see them! Not shout. I'll wave, very hard.
+  cold      I'd prepare for either answer. / That's a better reason than most.
+
+words afamily
+  terse     Then don't stop. / I'd walk the whole state for that.
+  warm      Of course it is. It's all over your face. / They're looking for you too, you know. I'd bet my supper on it.
+  dry       They'll say you're late, and that you look thin. / Then forget everything I ever said about directions. Go straight.
+  nervous   Did you have a place? To meet? People never said a place. / Then I'll hope. I'm not good at it, but I'll do it for you.
+  blunt     Then why are you talking to me? Go. / That's a good reason to stay alive. Most don't have one.
+  careful   Then take care. You're no use to them hurt. / I'd try the places only you would think of.
+  talkative Then you'll know them by the walk! You can tell family a mile off. / I won't make a joke. Look, I'm not making one. I hope you find them.
+  cold      Then I won't keep you. / I'd want to know as well. Go carefully.
+
+words anone
+  terse     Same here. Standing still feels worse. / It's as good a plan as any.
+  warm      You can stop for a minute, dear. Nobody's chasing you here. / Everybody needs somewhere to stop. You'll know it.
+  dry       Sharks do that. They seem happy. / The scenic route to nowhere. I've got the map.
+  nervous   From something? Or just, moving? Is something behind you? / If I stop, it all catches up. Is it like that?
+  blunt     Then move along. / You're running. Fine. Everybody's running.
+  careful   That works until you're tired. Have a place in mind by then. / I did that for a while. I wore out before the road did.
+  talkative Like a song with no ending! You just keep going around. / I tried that, but I kept stopping to look at people's curtains.
+  cold      Then you won't be here long. / It's a habit. I have it too.

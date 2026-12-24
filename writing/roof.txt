@@ -8,6 +8,13 @@ thread comelive
   press 9
   press 12 if they.trust
   again 12 hours
+  lead home.needs if would.stay : What does this place need most?
+  lead home.run if would.stay : If they get in here, where do we run?
+  lead home.firstnight if would.stay : Strange, sleeping in a new place?
+  lead hard.sorry if stay.no.grudge : I'm sorry for what I did.
+  lead light.home if not would.stay and not stay.no.grudge : So where do you live? Around here?
+  lead youthem.trustme if not would.stay and not stay.no.grudge : Do you trust me?
+  lead feelings.loner if stay.no.loner : You like it better on your own.
   step start
     do   movein if would.stay
     they staylove if would.stay and stay.love
@@ -32,6 +39,10 @@ thread askyou
   raise they.askin
   press 25
   again 48 hours
+  lead home.needs : What does this place need most?
+  lead home.run : If they get in here, where do we run?
+  lead home.larder : How's the food holding out?
+  turn home.crowd
   step start
     they askin
     pick yes do movein : I'd like that.
@@ -40,18 +51,25 @@ thread askyou
     they welcome
   step no
     they openask
+    lead now.holding : Are you holding up all right here?
+    lead home.sit : But could I sit down a minute?
+    lead help.onenight : Could I sleep inside tonight, though? Just the one night?
 
 thread moveout
   ask   You can't stay here anymore.
   when  housemate
   press 2
   again always
+  lead roof.athome : How do you like it here, really?
+  lead home.needs : What does this place need most?
+  lead home.supper : What's for supper?
   step start
     they evictask
     pick sure do evict : I mean it. Pack your things.
     pick stay do kind : No. I was angry. Stay.
   step sure
     they evicted
+    quiet
   step stay
     they relief
 
@@ -60,6 +78,11 @@ thread athome
   when  housemate
   press 15
   again 24 hours
+  lead home.needs : What does this place need most?
+  lead home.weeks : We've lasted a while here, haven't we?
+  lead home.yours : You never say "our" house.
+  turn home.cup
+  turn home.unsafe
   step start
     do   kind
     they homelove if live.love

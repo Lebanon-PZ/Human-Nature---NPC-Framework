@@ -6,6 +6,8 @@
 -- changes: the hour, the weather, their needs, what happened to them, what they feel for you. The
 -- threads come up by their facts, their press and their "again", picks are made at random, and the
 -- wording is chosen as the game does it (never heard, else heard longest ago; the last 1,500 kept).
+-- (v0.3.0) A talk goes where the last answer leads, they go on by themselves, and it ends when there is
+-- no more talk in them (HN_Flow's numbers, by likelihood).
 -- It counts a line you have heard before within the last week as a repeat, and lists the threads
 -- nobody ever got to. The facts are drawn by likelihood, not by the game: a measure, not a proof.
 
@@ -107,6 +109,8 @@ local function say(thought, voice, day)
 end
 
 local had = {}
+local rests, wraps, led, turned, listed, said = 0, 0, 0, 0, 0, 0
+local per = {}
 local reached, talks, empty, longest = {}, 0, 0, 0
 for day = 1, DAYS do
     local sky = ({ "raining", "foggy", "cold", "hot", "fair", "fair", "fair", "fair" })[R(8)]
@@ -117,34 +121,93 @@ for day = 1, DAYS do
         local f = facts(a, (min % 1440) / 60, sky)
         talks = talks + 1
         local function due(id, t) local last = a.tk[id] return last == nil or t.again == 0 or (t.again > 0 and min - last >= t.again) end
+        local deep = 0
         local function walk(id, step)
             local t = d.threads[id]
+            local cur = nil
             reached[id] = true
             a.tk[id] = min
             had[id] = true
-            for _ = 1, 8 do
+            for _ = 1, 9 do
+                deep = deep + 1
                 local s = t.steps[step or t.start]
                 for _, l in ipairs(s.they) do if holds(f, l.cond) then say(l.t, a.v, day) break end end
                 local ok = {}
                 for _, x in ipairs(s.picks or {}) do if holds(f, x.cond) then ok[#ok + 1] = x end end
-                if #ok == 0 then return end
+                cur = { t, s }
+                if #ok == 0 then return cur end
                 local to = ok[R(#ok)].to
                 local o, st = string.match(to, "^(.-)/(.*)$")
                 if o ~= nil then t, step = d.threads[o], st ~= "" and st or nil reached[o] = true a.tk[o] = min else step = to end
             end
+            return cur
         end
         local raised, rv, jit = nil, nil, {}
         local function press(t) local v = 0 for _, x in ipairs(t.press) do if holds(f, x.cond) then v = v + x.v end end return v end
         for id, t in pairs(d.threads) do if t.raise ~= nil and due(id, t) and holds(f, t.raise) then local v = press(t) if rv == nil or v > rv or v == rv and id < raised then raised, rv = id, v end end end
-        if raised ~= nil then walk(raised) else say(a.met > 1 and "again" or "open", a.v, day) end
-        for _ = 1, R(3) do
-            local l = {}
-            for id, t in pairs(d.threads) do if t.ask ~= nil and due(id, t) and holds(f, t.when) then jit[id] = jit[id] or R(16) - 1 l[#l + 1] = { id, press(t) + jit[id] - (had[id] and 16 or 0) } end end
-            if #l == 0 then empty = empty + 1 break end
-            table.sort(l, function(x, y) if x[2] ~= y[2] then return x[2] > y[2] end return x[1] < y[1] end)
-            walk(l[R(math.min(#l, 6))][1])
+        local FREE = { aid = true, road = true, roof = true, trade = true, hard = true }
+        local function free(id, v) return FREE[string.match(id, "^(.-)%.")] or (v or 0) >= 25 end
+        local kin = a.kind == "home" or a.kind == "road"
+        -- (HN_Flow's weighing, by likelihood: what they hold for you and who they are, against what
+        -- else they could be doing; "out" is how talked out they are)
+        local loner = a.s["they.loner"] and 80 or 45
+        a.out = (a.out or 0) * 0.5 ^ (math.max(0, min - (a.at or min)) / (170 * (0.5 + loner / 100)))
+        a.at = min
+        local will = 29 + (kin and 14 or a.kind == "known" and 6 or 0) - (loner - 50) * 0.3 + (f["feels.bored"] and 9 or 0) - (f["feels.low"] and 6 or 0) - ((f.raining or f.cold) and 8 or 0)
+        local other = (f["they.hungry"] or f["they.thirsty"]) and 40 or f["they.tired"] and 70 or f["doing.supplies"] and 22 or 10
+        local joy = 0
+        local function margin() return will + joy - a.out * 0.6 - other + R() * 8 - 4 end
+        local function fill() a.out = a.out + 15 * (0.6 + loner / 125) * (joy > 0 and 1 - joy / 80 or 1) end
+        a.left = margin() >= 0 and 1 or 0
+        local why = f["they.hungry"] and "bye.eat" or f["they.thirsty"] and "bye.drink" or f["they.tired"] and "bye.sleep" or f["doing.supplies"] and "bye.stock" or a.out > 25 and "bye.out" or f.raining and "bye.wet" or f.cold and "bye.cold" or "bye.out"
+        f[why] = true
+        local function own(name)
+            local t = d.threads[name]
+            if t == nil then return end
+            for _, l in ipairs(t.steps[t.start].they) do if holds(f, l.cond) then say(l.t, a.v, day) return end end
         end
-        if a.kind ~= "home" and a.kind ~= "road" or p(0.33) then say("bye", a.v, day) end
+        local cur = nil
+        if a.left < 1 then rests = rests + 1 end
+        if raised ~= nil and (a.left >= 1 or free(raised, rv)) then
+            cur = walk(raised)
+            joy = joy + 6 if not free(raised, rv) then fill() end
+            a.left = margin() >= 0 and 1 or 0
+        elseif a.left < 1 then own(a.out > 25 and "flow.rested" or "flow.wrap") else say(a.met > 1 and "again" or "open", a.v, day) end
+        local rested = a.left < 1
+        while a.left >= 1 and not p(0.12) do
+            local l = {}
+            if cur ~= nil and not cur[2].quiet then
+                -- they go on by themselves
+                local went = false
+                if p(0.45) then for _, x in ipairs(cur[2].turns or cur[1].turns or {}) do
+                    local t = d.threads[x.to]
+                    if not went and holds(f, x.cond) and due(x.to, t) and holds(f, t.raise) then went = true turned = turned + 1 cur = walk(x.to) joy = joy + 6 fill() a.left = margin() >= 0 and 1 or 0 end
+                end end
+                if cur ~= nil and a.left >= 1 then for _, x in ipairs(cur[2].leads or cur[1].leads or {}) do
+                    local t = d.threads[x.to]
+                    if #l < 3 and holds(f, x.cond) and due(x.to, t) and holds(f, t.when) then l[#l + 1] = { x.to, press(t) } end
+                end end
+                if a.left < 1 then break end
+            end
+            if #l > 0 and p(0.8) then led = led + 1 joy = math.min(16, joy + 3) else
+                l = {}
+                for id, t in pairs(d.threads) do if t.ask ~= nil and due(id, t) and holds(f, t.when) then jit[id] = jit[id] or R(16) - 1 l[#l + 1] = { id, press(t) + jit[id] - (had[id] and 16 or 0) } end end
+                if #l == 0 then empty = empty + 1 break end
+                table.sort(l, function(x, y) if x[2] ~= y[2] then return x[2] > y[2] end return x[1] < y[1] end)
+                for k = #l, 7, -1 do l[k] = nil end
+                listed = listed + 1
+            end
+            local x = l[R(#l)]
+            cur = walk(x[1])
+            if p(0.4) then joy = math.min(16, joy + 6) elseif p(0.1) then joy = joy - 22 end
+            if not free(x[1], x[2]) then fill() end
+            a.left = margin() >= 0 and 1 or 0
+        end
+        if a.left < 1 and not rested then own("flow.wrap") wraps = wraps + 1
+        elseif not rested and (not kin or p(0.33)) then say("bye", a.v, day) end
+        said = said + deep
+        per[a.kind] = per[a.kind] or { 0, 0 }
+        per[a.kind][1], per[a.kind][2] = per[a.kind][1] + deep, per[a.kind][2] + 1
         a.met = a.met + 1
     end
 end
@@ -153,6 +216,8 @@ for id in pairs(d.threads) do if not reached[id] then never[#never + 1] = id end
 table.sort(never)
 print(string.format("%d days, %d talks, %d lines heard: %d repeated within a week, 1 in %d (%.2f in 100)", DAYS, talks, lines, again, again > 0 and math.floor(lines / again) or lines, again * 100 / lines))
 print(string.format("nothing left to talk about: %d times; threads never reached: %d of %d%s", empty, #never, #never, #never > 0 and ": " .. table.concat(never, " ") or ""))
+print(string.format("a talk: %.1f of their lines; followed on from the last answer %d times, picked off the list %d, brought up by themselves right after %d; rounded off %d, came back too soon %d", said / talks, led, listed, turned, wraps, rests))
+for _, k in ipairs({ "stranger", "known", "road", "home" }) do if per[k] ~= nil then io.write(string.format("%s %.1f lines  ", k, per[k][1] / per[k][2])) end end print("a talk")
 local worst = {}
 for k, v in pairs(byThought) do worst[#worst + 1] = { k, v } end
 table.sort(worst, function(x, y) return x[2] > y[2] end)

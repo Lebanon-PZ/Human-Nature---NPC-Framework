@@ -1,0 +1,369 @@
+family flow
+
+# How a talk ends by itself, and what they say when you come back too soon (v0.3.0, HN_Flow.lua).
+# Neither is ever offered: the talk itself brings them up ("own"). wrap: the first reason that holds is
+# given; "bye." is what really takes them away just now (their own goals and how they feel), the rest is
+# for somebody who has simply talked enough. holdon: you say goodbye, and they have one more thing.
+
+# Read in the same breath as their last answer, whatever that was.
+thread wrap
+  own
+  again always
+  step start
+    they hurt if bye.hurt
+    they ill if bye.ill
+    they thirsty if bye.drink and they.thirsty
+    they getwater if bye.drink
+    they hungry if bye.eat and they.hungry
+    they getfood if bye.eat
+    they bedtime if bye.sleep and night
+    they tired if bye.sleep
+    they supplies if bye.stock
+    they homeward if bye.home
+    they cooled if bye.sour
+    they wet if bye.wet
+    they freezing if bye.cold
+    they late if bye.night
+    they wary if bye.wary
+    they low if bye.low
+    they onward if together
+    they chores if housemate
+    they others if with.others
+    they fond if they.fond
+    they morning if morning
+    they evening if evening
+    they enough
+
+# You are back, and there is nothing new in them yet.
+thread holdon
+  own
+  again always
+  step start
+    they beforeyougo
+
+thread rested
+  own
+  again always
+  step start
+    they athome if housemate
+    they alongside if together
+    they glad if they.fond
+    they dark if night
+    they guarded if they.wary
+    they idle if doing.nothing
+    they nothingnew
+
+words enough
+  terse     That's enough talk for today. / I'm done talking. Tomorrow, maybe. / I've said what I wanted to say. / I've got things to do. / Let's leave it for today. / I've run out of things to tell you.
+  warm      My head's full, dear. Tomorrow, all right? / Let's leave some of it for another day. / Well. That's about all I've got in me today, honey. / I've kept you standing long enough, dear. / Let me get on with things. You too. / That's plenty for now. We don't want to use each other up.
+  dry       I'm out of words. They're rationed. / That's more than I've said all month. / If I say any more, I'll have to start making it up. / I've got nothing to do, and I'm late for it. / That's all of me there is. The rest is boots. / I'd better go look busy. Somebody might be watching.
+  nervous   Can we stop? I need to stop. Sorry. / It's a lot of questions. It's a lot. / I've been talking so long. Have I? I should go do something. / I should get back to, well, to whatever it was. / My head's buzzing. Nothing bad. I just need it quiet. / Is it all right if I don't say any more today? I think I'm full.
+  blunt     Enough. My ears hurt. / You talk too much. Go away. / That's all you're getting out of me today. / I've got better things to do. Not many, but some. / I've said my piece. / Go find somebody else to wear out for a while.
+  careful   I'd like some quiet now, if you don't mind. / Let's stop there, before I say too much. / I think that's a good place to leave it. / I have a few things to see to. I'm sure you do, too. / I'd rather stop a little early than go on too long. / We've covered a good deal. I'd like to think it over.
+  talkative Even I'm talked out. Write the date down. / My voice is going. I never thought I'd see the day. / I had one more thing, but it can ride till next time. / I'll quit there. Look at me, quitting. My family wouldn't believe it. / Well, I've got things to do, and I've been dodging them with you. / If I don't stop now I'll start in on my knees, and nobody wants that.
+  cold      This conversation has run its course. / I've given you enough of my time. / I have other matters to attend to. / I've answered what I care to answer. / There's nothing more to be gained today. / I've spoken enough. It's not a habit of mine.
+
+words hurt
+  terse     I have to sit down. This hurts. / I'm hurt. I need to rest now. / I can't stand here any longer. I'm in pain. / I need to go see to this wound.
+  warm      I have to go look after myself for once, honey. / I'm hurting, dear. Let me go sit a while. / Don't fuss. I just need to get off my feet. / I'd stay, sweetheart, but I'm sorer than I let on.
+  dry       I'm going to go ache on something softer. / My body has asked for a word with me. In private. / I should go lie very still and complain. / Parts of me are overdue for a sit-down.
+  nervous   It's throbbing. Is it supposed to throb? I should go look. / I need to sit. I'm seeing little spots. Is that normal? / I should check on this again. I only checked twice. / Sorry, I can't think. It hurts and I can't think.
+  blunt     I'm hurt, in case you missed it. Let me be. / I hurt all over, and your voice isn't helping. / Talking won't fix me. Move, I need to sit. / Damn, that smarts. Go talk to somebody in one piece.
+  careful   Forgive me, I need to tend to this before it gets worse. / I'd better rest. I can't afford to get any slower. / I've been on my feet longer than is wise, hurt like this. / Excuse me. I want to look this over while my hands are steady.
+  talkative I'd go on, but I'm sore in places I didn't know I had. / And now I'm out of breath. Me! That's how you know it hurts. / I was talking so I wouldn't think about the pain. It's stopped working. / Let me go sit. I'll groan a little. Don't mind the groaning.
+  cold      I'm injured. I have to attend to it. / The pain is becoming a distraction. Excuse me. / I need to lie down. I'm not asking. / I'm in no condition to continue.
+
+words bedtime
+  terse     I'm going to sleep now. / It's late and I'm tired. Good night. / My eyes keep closing. I need to sleep. / We should both be asleep by now.
+  warm      I'm asleep on my feet, dear. Good night. / Let me go close my eyes, honey. You do the same. / It's past my bedtime, and yours too, by the look of you. / Sleep well, sweetheart. I'm about to try.
+  dry       Time to look at the dark with my eyes shut. / If you hear snoring, it's either me or a bear. / I have a date with a hard floor. It's getting serious. / Good night. Wake me if civilization comes back.
+  nervous   I should try to sleep. Try. We'll see. / I'm so tired I'm hearing things. I hope I'm hearing things. / I have to lie down. You'd wake me, if something came? / Good night. Is it good? It's night, anyway. I'm going.
+  blunt     I'm beat. Good night. Don't wake me. / I'm going to sleep, and you're standing in the way. / You can talk to me when I've slept. Not before. / Decent people are asleep by now. Go be decent.
+  careful   I'd better sleep while it's quiet. It may not stay quiet. / I make mistakes when I'm this tired. Good night. / I should get a few hours before it's light. You should, too. / You'll excuse me. I've put off sleep too long already.
+  talkative I just lost my own sentence. That's it, I'm going to bed. / I'm told I talk in my sleep. Let's go find out. / I'm yawning in the middle of words now. Good night, good night. / When I repeat myself, it's time to sleep. It's time to sleep.
+  cold      I'm going to sleep. Good night. / It's late. I require some rest. / I intend to be unconscious shortly. / Good night. Don't come near me while I sleep.
+
+words late
+  terse     It's dark. We should be quiet now. / Voices carry at night. Let's stop. / I want to listen to the dark for a while. / This can wait until it's light.
+  warm      Let's hush now, dear. The night's got ears. / You ought to be resting, honey. We'll talk when the sun's up. / I'd feel better if we were both quiet till morning. / Enough whispering, sweetheart. I'll see you in daylight.
+  dry       The night shift's out there, and they don't like noise. / I'll stop here. The dead are light sleepers. / Let's save something for daylight. It'll need the help. / It's late. Even the crickets want us to wrap it up.
+  nervous   We're being loud. Are we being loud? It's so dark. / I can't see who's listening. Let's stop, all right? / I'd rather watch the dark now. Somebody should. / Shh. No, it's nothing. But shh, from now on, okay?
+  blunt     It's dark. Shut up and listen for a while. / You want to chat all night, do it far away from me. / Every dead thing in the county can hear you. Quit it. / Talk in the daytime, like normal people.
+  careful   Sound travels farther at night. We should stop. / I'd like to keep my ears free until it's light. / We've talked long enough for two people in the dark. / Let's go on with this when we can see what's around us.
+  talkative I get carried away at night, and then I get loud. So I'll stop now. / Nights are for owls and bad ideas. I'll hush. / There's more, but it's a daytime kind of thing. Remind me. / My mother would've flicked the porch light at us by now.
+  cold      It's night. Conversation is a risk. / Noise after dark is foolish. We'll stop. / I prefer to keep watch in silence. / This can continue in daylight, if it must.
+
+words tired
+  terse     I'm worn out. Let me rest. / I need to sit and say nothing for a while. / I'm too tired to talk anymore. / I haven't slept enough for this.
+  warm      I'm running on fumes, honey. Let me catch my breath. / Would you mind if I just sat quiet a while, dear? / It isn't you, sweetheart. I'm only worn thin today. / I've lost the thread, dear. I need a nap.
+  dry       My mouth's still going, but I left a while ago. / There's a wall over there I'd like to lean on. / I've been awake since about 1985. / I need a nap, a coffee, and a different century.
+  nervous   Sorry, I'm not following anymore. I haven't slept. Not really. / I'm so tired my hands feel far away. Do yours do that? / I think I nodded off just now. Did I? How long? / I need to close my eyes. Only a minute. With my back to a wall.
+  blunt     I'm dead on my feet. Bad choice of words. Leave me be. / I've got nothing left in the tank, and you keep pumping. / I'm tired. I get mean when I'm tired. Meaner. / I stopped listening a while back. I need sleep.
+  careful   I'm getting tired, and I say careless things when I am. / I need to rest while there's time for it. / I don't think I'm making sense anymore. I should lie down. / I'd better stop here. I was up most of the night.
+  talkative I'm so tired I'm boring myself, and that takes some doing. / I had more to say, but it went to bed without me. / Listen to me slow down, like a music box. I need to sit. / I'd tell you more, but my eyelids took a vote.
+  cold      Fatigue makes me talk. I'll stop. / I'm tired. You'll have to excuse me. / I've had too little sleep to stay civil much longer. / I need rest more than I need company.
+
+words hungry
+  terse     I need to find something to eat. / I'm hungry. That comes first. / I can't think until I've eaten. / My stomach hurts. I need a meal.
+  warm      I'd better feed myself, honey, before I get cross with you. / Did you hear that? That was my stomach, dear. Excuse me. / I've got to go scare up a bite. You should eat, too. / I'm no good to anybody on an empty stomach.
+  dry       My stomach's started talking over me. It has a point. / I'm off to see what's expired lately. / You're starting to look like a sandwich. I should go. / I haven't eaten. I'm down to chewing my words.
+  nervous   I'm shaky. It's just hunger. I think it's just hunger. / I need to eat. When did I eat? I don't know when I ate. / What if there's no food left anywhere? I have to go look. / I keep thinking about bread. Sorry. Warm bread. I need to eat.
+  blunt     Unless you've got food in your pocket, we're done here. / I'm starving, and you're not edible. / Talk doesn't fill a stomach. I need food. / I'm hungry and I'm cranky. Take the hint.
+  careful   I should eat soon, before hunger makes my decisions for me. / I've gone longer without food than I like. I'll see to that. / I've put off looking for food. I can't put it off further. / I'm lightheaded, to be honest with you. I need to eat something.
+  talkative I keep saying "well" and thinking "waffles." I need to eat. / I'm so hungry I'll get onto biscuits in a minute, and then I'll cry. / I can talk or I can look for food, and my stomach's picked. / You know I'm hungry when I'd trade a good story for a cold potato.
+  cold      I haven't eaten. That takes priority. / I'm hungry. You'll have to wait. / Hunger is making me impatient. I'll stop here. / I have to eat. We can dispense with the rest.
+
+words thirsty
+  terse     My mouth's too dry to talk. / I need water. I'll stop here. / I have to go drink something. / I'm thirsty. Talking makes it worse.
+  warm      My throat's gone to sandpaper, honey. I need some water. / I've talked myself dry, dear. / I've got to find a drink of water. Have you had any today? / Let me go wet my whistle, before I start to croak.
+  dry       I need a drink. Water. I know, how times change. / My tongue has filed a complaint. It wants water. / I'm about one sentence away from dust. / I sound like a rusty gate. I'd better go oil it.
+  nervous   I can't swallow right. I need water. It's just thirst, isn't it? / My lips are cracking. That's bad, isn't it? I have to find water. / I need to drink something. Clean. It has to be clean. / I'm so dry I can hear my tongue move. Sorry. I need a drink.
+  blunt     I'm parched. Quit making me talk. / My spit's gone. So is my patience. / I need water, not conversation. / If you're not pouring, I'm not talking.
+  careful   I need water. I've learned not to wait too long with that. / Every word costs a little spit, and I'm running short. / I'd better find something to drink before the headache starts. / I'm getting hoarse. I should save my voice until I find water.
+  talkative Hear that? That's my voice cracking. I need a drink of water. / My tongue's stuck to the roof of my mouth. I need water, and soon. / Talking's thirsty work, and I do the work of three. I need water. / I'd sell you my best story for a glass of ice water right now.
+  cold      I need water. Excuse me. / My throat is dry. That decides it. / I've let myself get thirsty. I should correct that. / Water first. Everything else can wait.
+
+words getwater
+  terse     I was on my way to get water. / I still have to get that water. / I'd better go get a drink now. / I only stopped for a minute. I need to get water.
+  warm      I was going for water, dear, and here I am chatting. / I'd better go get that water, honey, before I forget again. / I was after a drink when you came along. I'd best go have it. / Let me go get my water. And you drink something, too.
+  dry       I had a plan today. It was water. It's still the plan. / The water isn't going to fetch itself. I've waited. / I was going out for a drink. It isn't what it used to be. / Water was on my list. The list is one thing long.
+  nervous   I was going for water. I'll go now, before I talk myself out of it. / The water, I still have to get the water. I keep forgetting. / I should go while it's clear. I need that water. / I was getting a drink. What if somebody's there first? I should go.
+  blunt     I was getting water. You got in the way. / I've got water to get. Are you carrying it? No? Then move. / You're standing between me and a drink. / I set out for water, not for this.
+  careful   I'd planned to get water, and I'd like to keep to the plan. / I was on my way to drink. I shouldn't let it wait much longer. / I want to get to the water while nothing else is there. / Excuse me, I have water to see to. One thing at a time.
+  talkative I was going for water! That's what it was. I knew it was something. / I set off for water and ran into a conversation. / I'd better go get that drink, or I'll dry up right where I stand. / See, this is how I never get anywhere. Water. I'm going for water.
+  cold      I was on my way to drink. I'll resume. / I have water to get. / You interrupted an errand. I still need the water. / I'm going for water now. This has delayed it.
+
+words getfood
+  terse     I was about to eat something. / I'm going to get some food now. / I still have to get something to eat. / It's past time I ate.
+  warm      I was off to get a bite, dear. I'd better do it. / Let me see about some food, honey. One of us has to be sensible. / I've had food on my mind this whole time. I'd better see to it. / I was going to eat. I'd be ashamed to faint on you.
+  dry       I was on my way to ruin a perfectly good can of something. / I was about to dine. I use the word loosely. / Some beans and I were about to get acquainted. / I had big plans to chew something.
+  nervous   I was going to eat. I'd better, before it spoils. Or it's gone. / Food. Right. I was getting food. I lose track when I talk. / I should go eat, before something comes along and I can't. / Would it be okay if I went and ate? I'm going to. I'm going.
+  blunt     I was about to eat. No, you can't have any. / You're keeping me from my food. / I was after food when you started in. I still am. / I'd rather be chewing. So I'm going to.
+  careful   I was going to eat. It's best done while things are calm. / I'd set out to get a meal. I should see it through. / I'd like to see to my food now, if there's nothing else. / I try to eat on time, so I don't get careless. I'm late.
+  talkative I was going to get food, and then you, and then all that. Food! / I've got to go eat. I've tried doing both at once, and it's not pretty. / I've got a whole meal planned in my head. Let's see what I really get. / Right, food, that's where I was going. My feet remembered before I did.
+  cold      I was going to eat. I'll do that now. / I have a meal to see to. / There's food to get. I won't put it off for this. / You've kept me from eating. No matter. I'm going now.
+
+words supplies
+  terse     I've got supplies to see to. / I still have things to gather. / I was collecting supplies. I should get on with it. / I have more to carry before I'm done.
+  warm      I've got supplies to sort out, dear. They won't wait on me. / I'd better get back to gathering. Every little bit helps. / I've got things to put by, honey, while there's still some to be had. / If I don't see to these supplies, nobody will.
+  dry       I was shopping. The prices are good. The other customers aren't. / I've got supplies to move. The staff all quit. / Back to my collection. String, nails, soup. It's mostly string. / Back to work. I'm my own boss, and I'm a tyrant.
+  nervous   I've still got things to pick up, before someone else does. / I had a list of supplies. Where was I on the list? I'll go check. / I need more supplies. It's never enough. Is it ever enough? / I left a job half done. I have to go finish, it's bothering me.
+  blunt     I've got supplies to haul. If you're not lifting, so long. / This stuff isn't going to gather itself. / I'm working here. Supplies. You should try it. / Every minute with you is a can somebody else gets.
+  careful   I have supplies to see to while the way is clear. / I'd set myself a certain amount to bring in. I'm short of it. / I've counted what I have, and it's not enough to stand around on. / The sooner these things are put away, the better I'll feel.
+  talkative I was gathering supplies, and all I've gathered so far is you. / Back to hunting for supplies. I always find what I needed yesterday. / I've got things to haul, and I'm leaning on this talk like a shovel. / You wouldn't happen to have... no, never mind, I'll find it. Back to work.
+  cold      I have supplies to collect. / My work isn't finished. I'll return to it. / There are supplies to count. Talking won't count them. / Time is short, and so are supplies.
+
+words homeward
+  terse     I want to get indoors. / I need to get somewhere with a door. / I was heading for shelter. I'd better go on. / I don't want to be out here any longer.
+  warm      I've got to get a roof over my head, honey. / I won't rest easy till I'm behind a door, dear. / I'd better get myself indoors. Don't you stay out long, either. / I was on my way to get settled somewhere safe. I'd best go on.
+  dry       I'm off to be indoors. I hear it's all the rage. / I've got four walls to go stand in. / A roof's expecting me. We've been apart too long. / The great outdoors has seen enough of me today.
+  nervous   I need to be inside. I don't like how open it is out here. / I should get behind a door. Any door. A good door. / How long have I been outside? It feels long. I should go in. / I want walls. Is that silly? I just want walls right now.
+  blunt     I'm going inside. That's not an invitation. / I've got a roof to get under, and you're not it. / Standing around out here is how people get eaten. I'm off. / I was headed indoors. Then you opened your mouth.
+  careful   I was headed for some shelter. I shouldn't stand in the open too long. / I'd like to be behind a locked door before I say any more. / It's time I was under a roof. I'll leave you to it. / I don't care to be outside longer than I have to.
+  talkative I was going somewhere, too. Indoors! It's a good place, I recommend it. / I do my best talking under a roof. I'd better go get under one. / I'm off to find a chair and a ceiling, and I'm not fussy about the chair. / Look at me, gabbing in the open like it's a church picnic. In I go.
+  cold      I was headed for shelter. I don't intend to be late. / I don't linger outdoors. / I have somewhere to be. It has a door. / I'd like a wall at my back. You aren't one.
+
+words wet
+  terse     I'm getting wet. Let's stop here. / I've had enough of this rain. / It's too wet to stand around. / My clothes are soaked. I need to dry off.
+  warm      You're getting soaked, honey. Go get under something. / We'll both catch our death in this rain, dear. / My socks are wet through, honey, and I'm no duck. / Look at us, standing in the rain like a pair of cows.
+  dry       I've been standing in the same puddle this whole time. / Much more of this rain and I'll sprout. / If it's all the same to you, I'll go drip somewhere private. / This rain has said more than I have. I'll let it finish.
+  nervous   I can't hear anything over this rain. That's bad. We should stop. / I'm soaked. People get sick from that. Do they? I should get dry. / I'm shivering. It's the rain. It's mostly the rain. / Is that thunder? No? It sounded like it. I'm getting under something.
+  blunt     I'm soaked, and you're not worth a cold. / It's raining, genius. Get inside. / I'm not drowning on my feet for small talk. / My boots are full of water. We're through.
+  careful   I'd like to get dry. A cold isn't a small thing anymore. / The rain hides footsteps. I don't want to stand in it. / It would be wiser to talk under a roof. Another time. / I try to keep my clothes dry. I'm failing at it, standing here.
+  talkative There's rain running down my neck, and it's found my socks. / I love rain on a roof. On me, not so much. I'm getting in. / Every time I open my mouth I get a drink. Time to get out of this rain. / I'm wetter than a dog in a bathtub. I'm going to go shake it off.
+  cold      It's raining. There's no reason to stand in it. / I'm wet. This can wait. / I'd like to be dry. That rules out staying here. / The weather has decided for us.
+
+words freezing
+  terse     It's too cold to stand still. / I can't feel my fingers. I have to move. / I need to go get warm. / I'm freezing. That's all for now.
+  warm      You're shivering, honey. Go get warm. / My nose is about to fall off, dear. I need a fire and a blanket. / Put your hands in your pockets and get inside somewhere, hear? / It's too bitter out to keep you standing here, sweetheart.
+  dry       I stopped feeling my feet. I'd like to go look for them. / My words are freezing. Somebody'll trip on them. / I'd stay, but I'm becoming scenery. / I was warm once. I'm told it can happen twice.
+  nervous   My teeth won't stop. It's the cold. I have to get warm. / I can't feel my toes. How long until that's bad? I need to move. / Is this frostbite? It's just cold? I need to warm up anyway. / You can see our breath. Anybody could see it. I should get inside.
+  blunt     I'm freezing my ears off for this? No. / It's cold as hell. Get indoors or get out of my way. / Unless you're a stove, I'm through standing here. / My feet are numb, and the rest of me's catching up.
+  careful   It's not safe to stand still in this cold. / I ought to get warm while I can still work my fingers. / The cold slows me down, and I can't have that. / We'd both better get out of this cold before we feel sleepy.
+  talkative My jaw's about froze shut, and you know that's serious. / By a stove I'd talk all night. Out here I've got about a word left. / It's so cold my thoughts are sticking. I've got to get warm. / My uncle lost a toe standing around talking. I'd like to keep mine.
+  cold      It's cold. I'm going to move. / I don't care for this temperature. / Standing still in this is unwise. / I'm losing the use of my hands. That ends it.
+
+words onward
+  terse     Let's get moving. / We should keep walking. / Let's be quiet and walk for a while. / I'll keep watch now. We can talk later. / We've still got ground to cover. / I'm with you. Go on.
+  warm      Come on, honey. The road won't get any shorter. / Let's walk a while, dear. We've got plenty of time to talk. / I'm right here beside you, talking or not. / Let's save our breath for the walking, sweetheart. / We'll pick it up farther down the road, you and I. / Go on, I'm coming. I'll holler if I need anything.
+  dry       Shall we? The scenery won't ignore itself. / Let's walk. My mouth's gotten ahead of my feet. / Let's ration it. It's a long road, and you're my only radio. / Onward. If you hear complaining, that's me. / We'd better move before somebody takes us for furniture. / I'll hush for a mile. Mark it on the map.
+  nervous   We should keep going. We've stopped. Why did we stop? / Let me just listen for a while. One of us has to, right? / You won't walk too fast, will you? Okay. I'm coming. / Let's move. I feel like something's catching up. / I'll stay close. Not too close. Is this too close? / Can we walk? I'm calmer when we walk.
+  blunt     Enough jawing. Walk. / Your feet work, don't they? Use them. / We can talk or we can get there. / I'm stuck with you all day. No need to use it all up now. / Eyes front, mouth shut, let's go. / Quit standing around. You're making us a target.
+  careful   We should be on our way. We've been in one spot too long. / Let's go on quietly for a stretch. I'd like to hear what's ahead. / You watch the front, I'll watch the back. We'll talk later. / I'll keep the rest for when we've stopped somewhere safe. / We're easier to surprise when we're talking. Let's walk. / I've been watching you and not the road. I'd better switch.
+  talkative All right, feet first, mouth second. Let's go. / I'll tell you more down the road. There's always more, you know me. / Walk on, I'll think up something for the next mile. / You're a good sport. I'll give your ears a rest till the next bend. / Let's walk. I talk just as well moving, but I'll try not to. / If I stop now, I'll have something left for the next long stretch.
+  cold      We're losing time. Let's go. / Walk. I'll keep up. / I'll be silent for a while. Don't read anything into it. / We have a long way to go. There's no need to fill it. / I'll watch our backs. It doesn't call for talk. / You have my company. The conversation is extra.
+
+words chores
+  terse     I've got chores to do. / I'll see you at supper. / The house won't run itself. / I'm going to go check the doors. / You know where to find me. / I've got some mending to finish.
+  warm      I'd better see what I can put on the table, dear. / Go on, shoo. I've got this place to tidy. / I'll call you when there's food, honey. / That floor needs sweeping, and it won't get it from talk. / We live under the same roof, sweetheart. It'll keep till supper. / Back to it for me. And leave those muddy boots by the door.
+  dry       I'll see you at supper. I'll be the one next to the beans. / I've got housework. It's the one thing that survived. / We share a roof. Let's leave something to find out. / I have dust to move from here to there. / There's a pan in there I've been avoiding. It knows. / If you need me, I'll be hiding from the chores.
+  nervous   I should go check the windows again. I did. But again. / I left something undone. The door? Was it the door? I'd better look. / I've got chores. I like chores. They stay where you put them. / You'll be around, won't you? In the house? Okay. Good. / I said I'd fix supper. Did I say that? Somebody said it. / We're low on, no, we're fine. I'm going to go count it anyway.
+  blunt     I've got chores. So do you, last I looked. / You'll see me at supper. That's plenty. / This place is a pigpen. I'm going to go fix that. / I live with you. I don't have to entertain you. / Grab a broom or go stand somewhere else. / Somebody has to do some work around here. Guess who.
+  careful   I'd like to go around the doors and windows once more. / The house needs a few things done before I sit down. / People under one roof should leave each other some quiet. / We can go on at supper, when the work's done. / I want to count what's in the pantry. I do it most days. / I'll be close by, if you need anything. I've got some work to do.
+  talkative I'd better do some chores, or I'll have talked the whole day away. / I'll save the rest for supper. I like a captive audience. / I was halfway to the kitchen for something. No idea what. I'll go see. / I live here, you live here, we'll run into each other. Any minute now. / Somebody left a mess in there, and I'm afraid it was me. / I could stand here till the dust settles, but then I'd have to dust.
+  cold      I have work to do in the house. / We'll see each other at supper. That's sufficient. / The locks need checking. I'll do it. / I'm going to put the kitchen in order. / You live here. You can find me later. / I have things to do. I've left you the better chair.
+
+words low
+  terse     I'm not good company today. / I don't feel like talking anymore. / I'd like to be alone for a while. / I'm feeling low. You didn't cause it.
+  warm      I'm a little blue today, dear. Let me just sit with it. / I've run out of cheer, honey. There'll be more tomorrow. / Don't you worry about me. I only need some quiet. / I'd hate to bring you down with me, sweetheart. Go on.
+  dry       I'm about as much fun as a wet sock today. / I'd cheer up, but I don't own the outfit. / I'll be at a window, being gloomy. It's a hobby. / My sense of humor stepped out. I'd better go find it.
+  nervous   I'm sorry, I'm no good today. I can't seem to get out of my head. / I think I need to go be quiet. It's nothing. It's just everything. / I don't want to cry in front of you. I won't. I'd better go, though. / It's one of those days. Do you get those? I should be by myself.
+  blunt     I'm in a foul mood. Get clear of it. / I feel lousy, and talking doesn't help. / I don't want cheering up. Let me stew. / Today stinks. I'd like to be left alone with it.
+  careful   I'm not at my best today. I'd rather not put that on you. / I think I need some time to myself. I hope you'll understand. / It's been a heavy day. I'd like to set the talking down. / I find I don't have much heart for this today.
+  talkative I haven't got the heart to go on, and that's not like me, is it. / I'm all out of chatter. Give me a day, it grows back. / I keep thinking of sad things to say, so I'm going to quit. / Usually I can talk myself out of a mood. Not today, I guess.
+  cold      I'm poor company at the moment. / I'd prefer to be alone. It isn't personal. / That's as much as I have in me today. / My mood is my own affair. We'll stop here.
+
+words fond
+  terse     I like talking to you. I've got to go, though. / Come back soon. I mean it. / It's easy to forget the time with you. / I wish I could stay longer. / You're good to talk to. Let's do it again. / I'll be glad when you come by again.
+  warm      I could keep you here all day, honey, and that's no good. / You've been a tonic, dear. Now off you go. / I'd better let you go before I try to adopt you. / I feel lighter already. Don't you wait too long to come back. / Go on, before I start fixing your collar. / I'll be smiling about this all day, sweetheart.
+  dry       I should stop while you still think I'm charming. / I like you. It's very inconvenient. I've got things to do. / You're ruining my reputation as a hermit. / I'd better go before this turns into a friendship. / You can have the rest of me next time. I'll keep it warm. / Always leave them wanting more, I hear. Do you want more? Good.
+  nervous   I've talked too long, haven't I? It's just, it's nice. With you. / I don't really want to stop. I should, though. Shouldn't I? / You'll come back, right? You don't have to promise. You could. / I wasn't scared once, this whole time. I just noticed. / I'd better go before I say something silly. I like you. There. / I was going to say something nice and I lost my nerve. Next time.
+  blunt     You're the only one I can stand. Now beat it. / I've got to go. I'd rather stay, and that annoys me. / Don't get a big head, but come by again. / I like you. Don't make me use more words about it. / If you were anybody else, I'd have left already. / Get going, before I get used to you.
+  careful   I've enjoyed this more than I planned to. I should stop. / I don't often talk this long with anyone. Thank you for it. / There's work I can't put off. I'd be glad to go on another day. / I'd ask you to stay, if I thought it was wise. / I've said more than I usually do. I don't regret it. / I'll keep an eye out for you. I'd like to know you're all right.
+  talkative I could do this till the cows come home, and I've got no cows. / You listen! Do you know how rare that is? I'd better not use it all up. / I've got to go, but I'm saving the best one for you. / You're my favorite person to interrupt. Same again soon? / If I'd met you before, my phone bill would've ruined me. / Shoo me off, would you? I can't seem to do it myself.
+  cold      I've stayed longer than I meant to. You may draw conclusions. / There's work waiting. I'd have preferred that there wasn't. / You don't tire me. Most people do. / You may come back. I don't say that to everyone. / That was time well spent. I'm as surprised as you. / I'd mind it if something happened to you. That's all.
+
+words wary
+  terse     That's all you need to know about me. / I don't know you well enough to go on. / I've told you plenty already. / I'd like you to give me some room now.
+  warm      I'm sure you're nice, dear, but I've got to be careful. / That's as far as I go with somebody new, honey. / You seem all right. Let me sleep on it. / I've been friendly. Let's not push it, either of us.
+  dry       I'd go on, but the walls have ears. So do you. / The first part's free. After that I need references. / I save the rest for people I trust. It's a short line. / I'm going to back away now. It's nothing. I do it at parties.
+  nervous   Why am I telling you this? I don't know you. I should stop. / You're looking at me. I've said too much, haven't I? / I think I'll stand over there now. It's not you. It's a little bit you. / I'd like to stop now. You won't be mad? Please don't be mad.
+  blunt     I don't trust you. That's where this ends. / You've had your free sample. / I've been watching your hands the whole time, and I'm tired of it. / I don't know what you're after, and I don't care to find out.
+  careful   I think I've told you as much as I should. / I don't mean to be rude, but I don't know you yet. / I'd feel easier if we stopped there. A little trust at a time. / You'll understand if I keep the rest to myself for now.
+  talkative I talk too much around strangers. I've been told it'll get me killed. / I should quit before I tell you where I keep things. / My mouth likes you fine. The rest of me's still deciding. / There I go, telling everything to somebody I've barely sized up.
+  cold      You've learned enough about me. / I don't know you. I'll leave it that way for today. / This is as far as courtesy goes. / I have no reason to trust you with more.
+
+words others
+  terse     Somebody's waiting for me. / I have to get back to the others. / I'm holding everybody up. / They'll come looking for me soon.
+  warm      I'd better not keep the others waiting, dear. / They fret if I'm gone too long, honey. Or I do. / I've got people to look after. You know how it is. / Let me get back to my bunch before they wander off.
+  dry       My traveling circus is getting restless. / The others are giving me the look. I've earned it. / I should get back before they vote on something. / They'll think I've made a friend. I'd never hear the end of it.
+  nervous   They're looking over here. I should go. They're looking. / I don't want to get left behind. They wouldn't. Would they? / I'd better get back to the others. I don't like us spread out. / They're so quiet over there. Why are they quiet? I'd better check.
+  blunt     My people are waiting, and I like them better. / I'm not here by myself. Somebody's got to keep those fools alive. / They're tapping their feet over there. So am I. / I've got my own crew to put up with.
+  careful   The others will want to be moving. I shouldn't hold them up. / I don't like to leave my people standing around. / I'm needed over there. We look out for each other. / We agreed not to stay apart for long. I'd like to stick to that.
+  talkative They let me talk to new people so they can have some peace. Time's up. / I'm getting waved at. That's either "come on" or "shut up." / I'd better get back. They've heard all my stories, and they miss them. / They've got a bet on how long I'd talk. I think somebody just won.
+  cold      I'm expected back. / My companions are waiting. You aren't one of them. / I travel with others. They have a prior claim. / We keep to a schedule. I'm behind it.
+
+words morning
+  terse     I want to make use of the morning. / I've got a full day ahead. / The day's getting away from me. / There's a lot to do before noon.
+  warm      There's a whole day to get started on, honey. For you, too. / It's a fresh day, dear. Let's not talk it all away. / I haven't even washed my face yet. Let me get going. / The best part of the day's going by, sweetheart. Off we go.
+  dry       The day's young. One of us should be. / I've got a full morning planned. Surviving, then lunch. / It's too early to have said this much. / I don't speak before coffee. You've had a rare performance.
+  nervous   I should start before it gets late. It gets late so fast. / It's light out. There's only so much of it, and I've got a list. / I've got so much to do today, and I've already lost count. / Mornings are the safe part, aren't they? I'd better not waste it.
+  blunt     Morning's for working, not for yapping. / I'm burning daylight on you. / It's too damn early for this much talk. / I've got a day to get through. So let me.
+  careful   I do my moving in the morning. I'd better start. / There are things best done while it's early and still. / I have the day planned out, and talk wasn't in it. No offense. / I'd better go see what the night left behind.
+  talkative If I start the day talking, I'll end it talking. I know me. / There's a whole day out there, and I've spent the front of it gabbing. / My father had the cows milked by this hour. I've milked nothing. / If I don't get going, it'll be noon and I'll still be saying hello.
+  cold      I have the day to attend to. / Mornings are useful. This isn't. / I start work early. Today I've started late. / The daylight is limited. I intend to use it.
+
+words evening
+  terse     I've got to finish up before dark. / The light's going. We should stop. / It's getting late. That's all for today. / I want to be ready when it gets dark.
+  warm      Sun's going down, honey. You get yourself settled. / I don't want you out after dark on my account, dear. / It's nearly night. Let me get things shut up tight. / We've used up the daylight, sweetheart. And not badly, either.
+  dry       The sun's clocking out. I'm going with it. / I'd better go. I turn into a coward at sundown. / That's the light going. What comes next gets poor reviews. / Well, that's another day I've gotten away with.
+  nervous   It's getting dim. When did it get dim? I have to lock up. / I want everything closed before dark. Everything. I should start now. / The shadows are getting long. I hate that. Let's stop. / I don't like this hour. It's not dark, but it's thinking about it.
+  blunt     Sun's going down, and I'm not standing here when it's gone. / It's late. You've had your share of my day. / I've got doors to bar before dark. Move along. / Night's coming. Talk won't stop it.
+  careful   There's not much light left. I'd like to use it to lock up. / I'm never far from a door at this hour. You shouldn't be, either. / It'll be dark before we know it. Let's finish here. / There's an order I do things in before dark. It's time I began.
+  talkative Look at that, I've talked the sun down. / I'll stop there. It's getting dark, and I scare myself. / This is when my grandmother rang the bell for supper. I still hear it. / There goes the light. I always think there's more of it than there is.
+  cold      The light is failing. I have preparations to make. / The day is over. So is this. / I secure things before nightfall. That's now. / I keep this hour for myself.
+
+# You are back too soon.
+
+words athome
+  terse     Nothing's changed since we last talked. / I'm fine. Nothing's going on. / The house is quiet. That's good. / I've got nothing new to tell you. / Did you need something? / I'm just going about my day. / I've been in the house. No news. / We just talked. Sit down anyway, if you like.
+  warm      You again! I only live here, dear. Nothing new. / Are you hungry, honey, or just wandering? / I haven't got a thing to tell you. Come keep me company anyway. / Nothing's happened since, dear. Knock on wood. / I'm just puttering. Did you want something? / Same old me, same old house. / If you're looking for something, I probably moved it. / You don't need news to come and sit, sweetheart.
+  dry       We've got to stop meeting in doorways. / No headlines since the last edition. / I haven't gone anywhere. I checked. / The big news is I moved a chair. / You live here too? What are the odds. / Still me. I'll put up a sign if it changes. / I was just about to do nothing. You can watch. / If you're bored, there's a wall I can recommend.
+  nervous   Oh. It's only you. Nothing happened. Did something happen? / I didn't hear you come up. You should hum or something. / Nothing new. I'd have come and told you. Right away. Running. / Is it the door? Is something wrong with the door? No? Okay. / I'm fine. I was fine before, too. Wasn't I? / There isn't anything else. I'd remember. I think I'd remember. / You're checking on me. Are you checking on me? That's okay. / I'm still here. Where would I go?
+  blunt     You live here. You don't need an excuse, but I've got no news. / What, did you lose something? / I said it all already. Go clean something. / Same house, same me. What do you want? / You're like a cat. In, out, in, out. / Nope. Nothing. Try the kitchen. / I told you everything I know. It wasn't much. / Bored, huh? Not my department.
+  careful   Nothing new on my end. Is everything all right on yours? / I've been keeping an ear out. It's been quiet. / I'm only thinking. You're not disturbing me. / I'd have found you, if anything came up. / There's nothing to report. I'd call that a good day. / We seem to keep crossing paths. It's that kind of house. / You've had all I had. I'm just minding the place. / Do you need me for something, or are you just passing through?
+  talkative Back for more? I'm fresh out. Check the pantry. / Nothing's happened! I even went and looked out the window for you. / I'm saving up, but I haven't got enough yet for a whole story. / Don't tell anyone, but I've got nothing to say just now. / I'd make something up, but you know me too well by now. / I talked to the broom while you were gone. It says about the same. / Oh, it's you! Sit, stand, whatever, I've got no news at all. / You've heard all my good ones. We're down to my dentist.
+  cold      Nothing has changed. / I'm where you left me. / You don't have to check on me. I'm well. / If something happens, you'll be told. / You're welcome to sit. I won't be talking. / There is no news. The house is still standing. / I have no news. Was there something you needed? / You again. It's your house as well, I know.
+
+words alongside
+  terse     Nothing to report. Keep going. / I'm still with you. / I'm fine. Let's keep on. / I've seen what you've seen. / I'm just keeping watch.
+  warm      I'm right here, honey. Nothing new to tell. / I'm keeping up, dear. Don't you worry. / You've seen my whole day. You were in it. / Just making sure of me? That's sweet of you. / Nothing's the matter. I'm only looking around.
+  dry       I've been with you the whole time. You know my material. / Nothing new. You'd have been standing next to it. / Still here. You'd have heard the scream. / I've had one new thought since then. It was about socks. / Are we there yet? That's all I've got.
+  nervous   I'm here. I'm right here. Did you think I wasn't? / Nothing yet. I mean, nothing. Not "yet." Forget I said "yet." / What is it? Did you see something? No? Don't do that. / Nothing new with me. I've mostly been breathing. / I'm okay. I'm keeping up. Am I keeping up?
+  blunt     What? I was right next to you. Nothing happened. / I'm here, aren't I? / Quit looking at me and watch where you're going. / I've got sore feet and no news. / I've been with you this whole time. What could I possibly have?
+  careful   Nothing you haven't seen yourself. / I'm all right. I'd tell you if I weren't. / Quiet so far. I'm keeping an eye on it. / We're fine as we are. I'll speak up when there's cause. / No change with me. How are your feet?
+  talkative I've told you everything up to the last tree. / I'm letting the well fill back up. Give it a mile. / Nothing since we last talked, and I was hoping you had something. / I saw a bird. That's my whole report. It was brown. / I'm working on something, but it's not ready. It needs a horse.
+  cold      I'm still with you. As agreed. / You'd know. You were there. / Nothing worth stopping for. / If there's danger, I'll tell you. This isn't that. / I'm well. Carry on.
+
+words glad
+  terse     You're back. Good. / I've got no news, but stay a while. / I was hoping you'd come by. / Nothing's new. It's still good to see you. / Hello again. You don't need a reason.
+  warm      Back so soon? I'm not complaining, dear. / I've got nothing new, honey, but I like the company. / There's that face again. Good. / Did you miss me already? / Nothing's happened since, sweetheart, except now you're here.
+  dry       You came back. I must've done something right. I can't think what. / I've got no new material. You'll have to settle for my looks. / Seeing you twice. People will talk. Well, no. They'll moan. / I'm flattered. I'm also out of things to say. / If you keep coming back, I'll have to find a second chair.
+  nervous   Oh, good, it's you. I don't have anything new. Is that okay? / You came back. I thought I might've put you off. / Hi. Hi. I've got nothing to say, I just like that you're here. / Did you forget something? Or did you just, I mean, that's nice. / I was just thinking about you. Nothing strange! Just, you know.
+  blunt     You again. Fine. I don't mind you. / I've got nothing new, but you can stand there. / You like me. That's your problem. / Don't you have anywhere better to be? Good. / What, you missed me? Idiot. Pull up a crate.
+  careful   It's good to see you again. I have nothing new, I'm afraid. / You're welcome here, news or no news. / I didn't expect you back so soon. I don't mind it. / There's nothing to tell. I'm glad of the company, though. / Is something wrong? No? Then you're just visiting. Good.
+  talkative You're back! There's no news, but I'm so glad to see you. / I haven't had time to do anything worth telling. You do the talking. / Oh good, I was about to start talking to a fence post. / No news, but I could tell you an old one with a new ending. / You must be the only person alive who comes back for seconds.
+  cold      You've come back. I don't object. / There's nothing to tell. Stay, if you like. / Most people take the hint. I'm not giving you one. / You're early. It's no trouble. / Nothing has happened. Your being here is fine.
+
+words dark
+  terse     It's night. Nothing's happening. / Still dark. Still quiet. / No news. Keep your voice down. / Can't sleep either? / I'm only listening.
+  warm      Can't you sleep, dear? / Nothing's stirring, honey. Go lie down. / It's only me and the dark. Nothing to tell. / You should be resting. Is something wrong? / Hush, now. It'll all still be here in the morning.
+  dry       Nothing new. It's dark. It was dark before. / You're up. I'm up. The dead are up. Big night for everybody. / I was counting sheep. Something ate them. / If it's about the noise, that was my stomach. / Come back at dawn. I open at dawn.
+  nervous   Don't creep up like that! Not in the dark! / Did you hear it too? No? Good. Then there's nothing. / I've been listening. It's only the wind. I think. / Is it almost morning? It feels like it should be. / Nothing's wrong. I just sit with my eyes open. It's a thing I do.
+  blunt     You know it's night, right? What? / Nothing's changed except it's darker. / Go to sleep. I don't do bedtime stories. / Unless something's coming, it can wait till morning. / You walk around loud. Cut it out.
+  careful   Softly, please. There's nothing new. / It's been still so far. Let's not wake anything. / I was listening. There's nothing out there that I can tell. / Nothing to tell you. One of us should try to sleep. / I'd have let you know if I'd heard anything. Get some rest.
+  talkative I'd tell you something, but I'd have to whisper, and I'm bad at it. / Nothing going on. The dark, a noise or two, me thinking about pie. / Can't sleep? Me neither. My head won't quit, and there's nothing in it. / This is the hour I'd call my sister. She hated it. No news, though. / I ran out of things to say after sundown. It scared me.
+  cold      Nothing to report. It's night. / You ought to be asleep. / I'm keeping watch. I don't need help with it. / There's been no sound. You're the first. / Lower your voice. There's nothing to discuss.
+
+words guarded
+  terse     You're back. Why? / I've got nothing more for you. / I told you what I'm going to tell you. / What do you want this time? / Stay over there. What is it?
+  warm      Did you need something, honey? You're making me a little uneasy. / I've got nothing to add, dear. / You're back. Is everything all right? / I don't mean to be cold. I just haven't got anything for you. / I've said all I'm comfortable saying, dear.
+  dry       Back again. Should I be flattered, or should I be running? / I've told you my best lies already. / A second visit. This is how it starts with salesmen. / I've got nothing new, and I'm keeping it to myself. / You keep turning up. Like a bill.
+  nervous   You're back. Why are you back? I don't have anything. / I already told you everything. Everything I'm telling. / Are you following me? You'd say if you were following me? / Nothing's new. You can stay there. There is good. / What did I do? Did I say something before? I take it back.
+  blunt     You again. What are you sniffing around for? / I had nothing for you before. I've got less now. / Keep circling me and I'll think you're after my things. / You got your answers. That's all there are. / Stand there if you want. I'm not talking.
+  careful   You've come back. May I ask why? / My answers are the ones you've had. I'm sorry. / I notice you keep coming over. Is there something you need? / I'd rather you said plainly what you want. / I'd like a little room, please. I've said all I have to say.
+  talkative Huh. You again. I'm usually chattier, but I don't know about you yet. / I already told you too much. I went over it in my head after. / Nothing new here! Nothing old, either! Nothing you need to look at. / I'd love to chat, I would, but you've got me keeping one eye open. / My aunt had a neighbor who came by a lot. He took her mower.
+  cold      You've returned. I don't see why. / I have nothing further for you. / I've already been more open than I like. / You're persistent. It isn't a compliment. / State what you need. Otherwise, move along.
+
+words idle
+  terse     I'm just resting. No news. / I'm not doing anything. Nothing's new. / I'm only passing the time. / It's been slow. / I've had nothing to do and nothing to say.
+  warm      I'm only catching my breath, dear. Nothing to tell. / I was just woolgathering, honey. / Not a thing going on, and isn't that lovely? / I've been lazy as a cat, sweetheart. Don't tell. / You find me doing nothing at all. I'm getting good at it.
+  dry       I've been busy. I looked left. Then I looked right. / I'm doing nothing, and I'd hate to rush it. / You missed it. A fly went by. / I've been right here, gathering moss. / You've caught me between nothing and nothing much.
+  nervous   I wasn't doing anything! I mean, I really wasn't. / I'm just waiting. I don't know what for. Nothing's new. / I should be doing something, shouldn't I? I can't think what. / Nothing's going on. Nothing, for a while now. I don't trust it. / I was looking at my hands. That's all. That's all I've got.
+  blunt     I'm doing nothing, and you're interrupting. / Does it look like anything's happened? / Slow day. You're not speeding it up. / I'm loafing. Get your own spot. / No news. No plans. No complaints, till now.
+  careful   I'm only taking a moment. There's nothing new. / I was looking around. It's all as it was. / I'm saving my strength. It's been uneventful. / I'm between things. Did you want something done? / I've been keeping still. You notice more. Nothing so far, though.
+  talkative I've been here thinking, and none of it's worth a nickel. / You'd think I'd have something by now, all this time on my hands. / I've done nothing and seen nothing, and even I can't stretch that. / I've just been humming the same four notes. I don't know the rest. / Slow day! I watched an ant. I lost the ant.
+  cold      I'm idle. It suits me. / I was enjoying the silence. / As you see, nothing is happening. / I'm waiting for nothing in particular. You needn't wait with me. / I have no news and no need of any.
+
+words nothingnew
+  terse     Nothing new since last time. / We just talked. / I've told you all I know for now. / Nothing's happened since you left. / Ask me again tomorrow. / I'm the same as I was. / I don't have anything to add yet. / Still here. What do you need?
+  warm      Back already, dear? I haven't got anything new for you. / Give me a little time, honey. I've got to live some first. / I'm just the same as when you left me, dear. / I wish I had something new to tell you. / Nothing yet, sweetheart. How about you? / Is there something you need? You only have to say. / You've had all my news, honey, both pieces of it. / I'm still in one piece, if that's what you came to see.
+  dry       You've seen this episode. / I haven't changed much in your absence. I tried. / I'm restocking. Try again after the next delivery. / My life story has gained about one sentence. / Nothing to add. I've been standing here aging. / You left, you came back. That's the news. / I put in a request for something to happen. No word yet. / I could repeat myself. I do it well.
+  nervous   Nothing's different. Is something different? You'd tell me. / I don't have any more. I'd have to go find some. / You're back. Did I forget to tell you something? / Um. Hi. It's all still the same. That's good, right? / I've got nothing. I'm sorry. I feel like I should have something. / I told you all of it. Did I tell it wrong? / Nothing's come up. I keep waiting for something to come up. / Did you want something? I'm no good at guessing.
+  blunt     I just talked to you. Nothing's changed. / What, again? / You think I grow new stories while you're gone? / You've got the memory of a goldfish. We did this. / No news. Go make some. / If you want something, say so. If not, let me be. / I'm not the evening paper. / Did you come back to stare, or do you need something?
+  careful   I don't believe anything's changed since we spoke. / I've told you what I know. I won't guess at the rest. / I'd need a little time before I had anything worth saying. / Was there something I left unclear? / It's all about how you left it. I'm content with that. / I have nothing to add just now. What can I do for you? / If I hear anything, I'll let you know. / You're back. I hope that means nothing's wrong.
+  talkative I know, I'm as shocked as you are, but I've got nothing. / You cleaned me out last time. Not one story left on the shelf. / Give me an hour and a little trouble, and I'll have something for you. / I've been trying to think of something good ever since you left. / That's all there is! I've turned my pockets out. / Same me, same day, same itch between the shoulders. / I could start over from the beginning, but I think you'd cry. / If anything happens, I'll tell everybody. But I'll tell you first.
+  cold      Nothing has happened since. / You've heard what I have to say. / I don't produce news on demand. / Is there a purpose to this? / My answers would be the same. / There have been no developments. / You were here before. So was I. / Speak, if you need something. I don't.
+
+# They would rather stay a little, and have one more thing to say. Read right before it.
+words beforeyougo
+  terse     Wait. One more thing. / Hold on. / Before you go. / Not yet.
+  warm      Before you run off, dear. / One more minute, honey. / Oh, don't go yet. / Hold on, sweetheart, I nearly forgot.
+  dry       Before you make your escape. / One for the road. / Wait. I had a point somewhere. / You can go in a second. This is the good part.
+  nervous   Wait! Sorry. One thing. / Can you stay one more minute? Just one. / Don't go yet. Please. / Oh, I almost didn't say it!
+  blunt     I'm not done. / Hey. Hold up. / Where are you going? Listen. / Not so fast.
+  careful   If you can spare another minute. / One thing more, before you go. / There's something I'd meant to say. / Would you wait a moment?
+  talkative No, no, wait, this is good! / Oh! Before you go! / Hang on, I saved one. / You can't leave now, I just thought of something!
+  cold      A moment. / I wasn't finished. / Stay where you are. One more matter. / You'll want to hear this first.
+
+# Sick, and off to lie down.
+words ill
+  terse     I feel sick. I need to lie down. / My stomach's turning. Later. / I'm going to lie down before I fall down. / I'm not well. That's enough for now.
+  warm      I'm not feeling right, dear. I'd better lie down. / My head's swimming, honey. Let me go rest. / I don't want you catching this. Off you go. / I need my bed, sweetheart. I'll be better tomorrow.
+  dry       My stomach has asked for the floor. / I'm about to be poor company. Poorer. / I'd stay, but one of us would regret it. / I'm going to go be sick somewhere private.
+  nervous   I feel sick. Is it hot? I need to lie down. / I don't feel right. I'm going to go. It's fine. It's probably fine. / My hands are all cold. I need to go lie down. / I might throw up. I'm sorry. I have to go.
+  blunt     I'm sick as a dog. Move. / I'm going to puke. Your choice where you stand. / I feel like hell. We're done. / Lying down. Don't follow me.
+  careful   I'm not well. I ought to lie down before it gets worse. / I'd keep my distance today. I'm coming down with something. / I need to rest. I don't trust my legs. / Forgive me. I should be in bed.
+  talkative I've got chills and I'm sweating, how is that even fair? I need my bed. / I'm so sick I've run out of adjectives. Bed. / Ooh. No. The room moved. I'm going to go lie down. / I'd tell you what I ate, but you'd be sick, too.
+  cold      I'm ill. I'll be lying down. / I have a fever. This can wait. / I'm not at my best. I don't care to be watched. / I need rest, not company.
+
+# It went badly: you said the wrong thing, or the same thing again.
+words cooled
+  terse     I'm done here. / That's all I've got for you. / Leave it there. / I don't like how this is going.
+  warm      I think we'd better leave it there, dear. / I'd rather not, honey. Not after that. / You've hurt my feelings some. Go on, now. / Let's both go think about how we talk to people.
+  dry       And on that note. / Well, this has been a treat for one of us. / I'd stay for more, but I've had plenty. / Let's stop while I still like one of us.
+  nervous   I don't like this. I'm going to go. / Did I do something? Never mind. I'm going. / I can't do this right now. I'm sorry. I'm not sorry. / Okay. Okay. I'm just going to walk away.
+  blunt     You're getting on my nerves. / Go bother somebody else. / I've had it with you today. / Keep talking like that and you'll be talking alone.
+  careful   I'd like to end this before it gets worse. / I don't believe this is doing either of us any good. / We should stop here, while we're still polite. / I'll go now. I'd rather not say why.
+  talkative You know what? I've got nothing to say. That never happens. / And that's me leaving a conversation. Mark it down. / I was having a nice time, too. I was! / I could tell you what I think, but I'd need lunch first.
+  cold      You've lost my interest. / We're finished. / I won't be spoken to like that. / I have no further use for this.

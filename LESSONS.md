@@ -7205,3 +7205,38 @@ If the zombie's target is one of ours, it lets go of it. It still comes after th
 **Another of the same kind.** I "proved" ten checks by breaking the code and seeing each fail. Each did, and so did the code when nothing was broken: a file was missing from the copy. Run it once unbroken first.
 
 **Try it.** Search the game's log for `NullPointerException`. The first line under "Stack trace" with a word you know in it is the place to start.
+
+## 271. A talk that goes somewhere, and stops (v0.3.0)
+
+**What we built.** Joe: "there's no continuation to the chat. Seems like you can talk to them about unlimited number of times." Both were true, and countable: 354 of 423 conversations were two lines deep, and closing the window filled their patience up again in all but name.
+
+**One thing leads to the next.** Each conversation in the writing now names others it leads to, with the words you would use to get there from here. When one ends, those are offered, not the whole list:
+
+```lua
+for _, l in ipairs(at(cur, "leads") or {}) do
+    if #out < Flow.LEADS and Thread.holds(c, l.cond) and Flow.may(c, l.to, said, "when") then
+```
+
+`cur` is a small table, `{ conversation, step }`: a bookmark. Everything new hangs on it. If you know where somebody is, you can say where they could go.
+
+**When they have had enough.** My first go gave everybody a number that went down by one with each topic. Joe the same day: "I want this to emerge from their needs, priorities, personality, current activities, and relationship with the player, not arbitrary conversation timers." He was right, and the answer was lying there already. Everything a survivor could be doing has a score (water 65, supplies 20, sleep 90 ...) and the highest wins. So talking to you got a score as well, on the same scale:
+
+```lua
+local v, worst = Flow.will(body, rec, st, who)   -- trust, who they are, how they feel, how this talk goes
+local o, what = Flow.other(body, rec, st)        -- the best other thing they could do now
+return v - o, why
+```
+
+Above zero they stay, below it they go, and *what won is what they say*: "I need water. Excuse me." is not a line picked to end a talk with, it is where they walk next. When you want something to feel alive, look for a scale that is there before you make a new one.
+
+**Things that wear off by themselves.** They can be talked out, and that goes away with the hours. Nothing counts it down in the background:
+
+```lua
+return w.n * math.pow(0.5, math.max(0, Places.now() - w.at) / half)
+```
+
+We keep how much there was and *when that was*. Asked later, we work out what must be left. Two numbers per person, no timer, and it is right after a week away.
+
+**What went wrong.** Eleven parts of the test rig broke at once with "attempt to index field 'Flow' (a nil value)", though the file was there and loaded. The rig starts a new game many times over, and Lua's `require` runs a file only the first time; after that it hands back the old one. The new file had hung itself on the old game's table, and the new game had none. The rig keeps a list of files to forget between games, and mine was not on it. When something is `nil` that you know you made, ask *which* table you put it in.
+
+**Try it.** In `HN_Flow.lua`, `Flow.BASE = 29` is what stopping for a person is worth. The least hunger scores 30. Make it 60 and hungry people will stand and chat; make it 5 and nobody has a minute for you.

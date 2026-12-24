@@ -7,6 +7,9 @@ thread give
   when  in.reach
   press 12
   again always
+  lead help.need : Is there anything else you need?
+  lead now.lasteat : When did you last eat, anyway?
+  lead now.holding : Are you holding up all right?
   step start
     do   open give
     they whatisit
@@ -17,6 +20,12 @@ thread tend
   press 20
   press 12 if they.hurt
   again always
+  lead now.fled if they.lets : What happened back there?
+  lead now.holding if they.lets : And the rest of you? Holding up all right?
+  lead help.need if they.lets : Is there anything else you need?
+  lead hard.sorry if they.grudge : I'm sorry for what I did.
+  lead meeting.noharm if not they.lets : I mean no harm.
+  lead help.fester if not they.lets and not they.grudge : That's going to go bad if you leave it.
   step start
     do   open medical if they.wounded and they.lets and in.reach
     they comeround if not in.reach
@@ -30,6 +39,10 @@ thread offer
   raise you.hurt and they.tends and in.reach
   press 40
   again 2 hours
+  lead help.nothanks : I never thanked you. Not the right way.
+  lead help.bone : Do you know how to set a bone, too?
+  lead now.holding : And you? Are you holding up all right?
+  turn telling.bite
   step start
     they youbleed if you.bleeding
     they youhurt
@@ -40,6 +53,9 @@ thread offer
     they sitstill
   step no
     they yourfuneral
+    lead now.holding : And you? Are you holding up all right?
+    lead asking.trouble : Is there anyone around here I should watch for?
+    lead asking.houses : Which houses are worth a look for bandages?
 
 thread tendme
   ask   Can you see to this wound for me?
@@ -47,6 +63,12 @@ thread tendme
   press 22
   press 15 if you.bleeding
   again always
+  lead help.bone if they.tends : Do you know how to set a bone, too?
+  lead before.jobhelp if they.tends and was.care : Does it help now, your old work?
+  lead now.holding if they.tends : And you? Are you holding up all right?
+  lead help.tieup if not they.tends : Then do you have anything I could tie it up with?
+  lead help.need if they.noblood : That's all right. Is there anything you need?
+  lead asking.houses if not they.tends : Which houses are worth a look for bandages?
   step start
     do   tend if they.tends
     they sitstill if they.tends
@@ -59,6 +81,11 @@ thread askfood
   when  you.hungry and in.reach
   press 21
   again 8 hours
+  lead now.lasteat if gives.food : And you? When did you last eat?
+  lead help.need if gives.food : Is there anything you need?
+  lead asking.food if not gives.food : Do you know if there's any food left around here?
+  lead deals.work if not gives.food : Would you take work for some?
+  lead asking.houses if not gives.food : Which houses are worth a look, then?
   step start
     do   hand food if gives.food
     they giveit if gives.food
@@ -71,6 +98,11 @@ thread askwater
   when  you.thirsty and in.reach
   press 23
   again 8 hours
+  lead help.need if gives.water : Is there anything you need?
+  lead now.holding if gives.water : And you? Are you holding up all right?
+  lead asking.water if not gives.water : Do you know where there's water?
+  lead deals.work if not gives.water : Would you take work for some?
+  lead telling.taps : Fill what you've got, when you can. The taps will stop.
   step start
     do   hand water if gives.water
     they giveit if gives.water
@@ -83,6 +115,11 @@ thread askbandage
   when  you.hurt and in.reach
   press 18
   again 8 hours
+  lead help.need if gives.care : Is there anything you need?
+  lead aid.tendme if gives.care : Can you see to the wound for me, too?
+  lead deals.any if not gives.care : Would you swap one for something?
+  lead asking.houses if not gives.care : Which houses are worth a look for some?
+  lead now.holding if not gives.care : And you? Are you holding up all right?
   step start
     do   hand care if gives.care
     they giveit if gives.care

@@ -131,7 +131,8 @@ function WT.word(player)
     if o == nil then return RT.say(player, "Word test NOT RUN: no open ground beside you") end
     for _, r in ipairs({ rec, o }) do
         for k, v in pairs({ trust = 62, kindness = 60, caution = 40, loner = 40, nerve = 55, temper = 35, pride = 35, honesty = 60 }) do r.pe[k] = v end
-        r.hp, r.gr, r.met, r.home, r.party, r.word, r.inv, r.tk, r.pat = nil, nil, nil, nil, nil, nil, nil, nil, nil
+        r.hp, r.gr, r.met, r.home, r.party, r.word, r.inv, r.tk = nil, nil, nil, nil, nil, nil, nil, nil
+        HN.Flow.glad[r.id] = true
         Carry.touch(r)
         RT.standBy(r.id)
         RT.walkState(r.id).gThinkAt = HN.now() + 200000

@@ -9,6 +9,8 @@ thread any
   when  not deal.open and not housemate
   press 14
   again 1 days
+  lead deals.worth : What's worth the most now, do you think?
+  lead deals.keep : Is there anything you'd never swap?
   step start
     they anywary if they.wary and not they.trust
     they anygood if deal.good.before
@@ -29,6 +31,9 @@ thread any
     pick lay do open trade : Let's see what we can do.
   step lay
     they lay
+    lead deals.odd : What's the oddest thing you've been offered, like this?
+    lead deals.worth : What's worth the most now, do you think?
+    lead deals.keep : Is there anything in there you'd never swap?
 
 # Who puts theirs down first.
 thread first
@@ -37,6 +42,8 @@ thread first
   press 16
   press 8 if deal.first
   again 2 days
+  lead deals.good : This {theirs}. Is it any good?
+  lead deals.from : Where did the {theirs} come from?
   step start
     they firstfear if they.fear.you
     they nofirst
@@ -45,8 +52,12 @@ thread first
     pick run if not they.fear.you : You think I'd run off with it?
   step both
     they count
+    lead deals.good : And the {theirs}. Is it any good?
+    lead deals.fair : So. Does that look fair to you?
   step me
     they mefirst
+    lead deals.from : Where did the {theirs} come from?
+    lead deals.fair : Does that look fair to you?
   step run
     they runoff
     pick both : Both at once, then.
@@ -57,25 +68,39 @@ thread food
   press 13
   press 12 if they.hungry
   again 1 days
+  lead now.lasteat if they.hungry : When did you last eat?
+  lead asking.food : Is there any food left around here?
   step start
     they foodneed if they.hungry
     they foodfine
     pick what if they.hungry : What would you give for it?
     pick eat if they.hungry do open give do kind : Eat something first. Then we'll talk.
     pick know if they.hungry do slight : You're starving. It shows.
+    pick had if not they.hungry : What have you been eating?
   step what
     they foodprice
     pick deals.any/lay do open trade : Show me.
   step eat
     they eatfirst
+    lead meeting.alone : Is it only you, or is somebody else going hungry?
+    lead now.next : What will you do now?
+    lead deals.any : Now then. Do you want to swap anything?
   step know
     they seestarve
+    quiet
+  step had
+    they whathad
+    lead light.meal if not they.hungry : What's the best thing you ever ate?
+    lead asking.food : Is there any more food left around here?
+    lead meeting.alone : Do you eat alone? Is it only you out here?
 
 # They heard it slosh.
 thread water
   raise they.thirsty and you.have.water and not deal.open and not housemate
   press 40
   again 1 days
+  lead asking.water : Is there no water left around here?
+  lead telling.taps : If you find a tap, fill everything. They'll stop.
   step start
     they isitwater
     pick sip do open give do kind : Take a swallow. No charge.
@@ -83,11 +108,15 @@ thread water
     pick mine do slight : It's mine. Keep looking.
   step sip
     they sip
+    lead asking.water : Is there no water left around here?
+    lead now.holding : And the rest of you? Holding up all right?
+    lead deals.any : So. Do you want to swap anything?
   step what
     they waterprice
     pick deals.any/lay do open trade : Put it down where I can see it.
   step mine
     they sawit
+    quiet
 
 thread bandages
   ask   I could spare some bandages.
@@ -95,6 +124,8 @@ thread bandages
   press 11
   press 18 if they.hurt
   again 2 days
+  lead meeting.bitten if they.hurt : It isn't a bite, is it?
+  lead help.bone : Do you know how to set a bone, too?
   step start
     they bandneed if they.hurt
     they bandput
@@ -103,11 +134,16 @@ thread bandages
     pick tie if they.hurt do open medical do kind : Hold still. I'll put one on for you.
   step clean
     they cleanband
+    lead help.bone : And do you know how to set a bone?
+    lead asking.houses : I'm out of places to look. Which houses are worth it?
   step price
     they bandprice
     pick deals.any/lay do open trade : Let's look at what you've got.
   step tie
     they bandlet
+    lead meeting.bitten : It isn't a bite, is it?
+    lead feelings.nights : Do the nights get to you, with that?
+    lead meeting.name : Keep talking. What's your name?
 
 thread weapon
   ask   I've got a spare weapon, if you want it.
@@ -115,6 +151,8 @@ thread weapon
   press 10
   press 15 if not they.armed
   again 3 days
+  lead asking.trouble : Is there anyone around here I should watch for?
+  lead asking.thick : Where are they thickest?
   step start
     they wepgot if they.armed
     they wepneed
@@ -124,8 +162,14 @@ thread weapon
   step use
     they wepuse
     pick put do open trade : What'll you put up for it?
+    lead meeting.weapon if they.armed : And that {weapon}? Are you any good with it?
+    lead feelings.first : Do you remember the first one you put down?
+    lead asking.thick : Where are they thickest, around here?
   step me
     they wepme
+    lead youthem.scare : Why, do I scare you?
+    lead youthem.trustme : So we can trust each other? Do you trust me?
+    lead people.goodones : How do you tell who won't?
   step put
     they wepprice
 
@@ -135,6 +179,8 @@ thread rounds
   when  they.have.rounds and not deal.open and not housemate
   press 10
   again 4 days
+  lead now.shot : Are you much of a shot?
+  lead telling.shots : Somebody has them. I heard shots. Not close.
   step start
     they roundyes if they.trust
     they roundno
@@ -143,10 +189,16 @@ thread rounds
     pick pay : I'd pay well for them.
   step few
     they fewrounds
+    lead now.shot : Are you much of a shot, yourself?
+    lead telling.shots : Somebody's been using theirs. I heard shots. Not close.
   step who
     they anybody
+    lead people.trust : So who do you trust out here?
+    lead people.goodones : How do you tell who's all right?
   step pay
     they payrounds
+    lead now.shot : Are you much of a shot, at least?
+    lead deals.worth : So what's worth the most to you?
 
 words anywary
   terse     Maybe. Stay over there while we do it. / Slide it over here, and we'll see.
@@ -546,6 +598,8 @@ thread good
   when  deal.open
   press 18
   again 1 days
+  lead deals.from : Where did the {theirs} come from?
+  lead deals.fair : So does the whole thing look fair to you?
   step start
     they goodhonest if they.honest
     they goodsure
@@ -558,14 +612,20 @@ thread good
     pick thanks if they.honest do kind : Thanks for being straight with me.
   step try
     they tryit
+    lead deals.from : And where did the {theirs} come from?
+    lead deals.fair : All right. Does that look fair to you?
   step thanks
     they said.thanked
+    lead deals.fair : So does that look fair to you?
+    lead deals.from : And where did the {theirs} come from?
 
 thread from
   ask   Where did {theirs} come from?
   when  deal.open
   press 14
   again 2 days
+  lead people.wentoff : Where did everybody go?
+  lead deals.good : And this {theirs}. Is it any good?
   step start
     they fromhome if they.honest
     they fromshade
@@ -574,16 +634,28 @@ thread from
     pick more if they.honest : Is there any more there?
   step want
     they wantback
+    pick whose : Did you know whose it was?
   step more
     they moreleft
+    lead asking.houses : Which houses are worth a look, then?
+    lead people.wentoff : Where did everybody go?
   step dead
     they offdead
+    lead light.smell : Do you ever get used to the smell of them?
+    lead deals.good : And this {theirs}. Is it still any good?
+  step whose
+    they whosewas
+    lead people.wentoff : Where did they all go, do you think?
+    lead before.neighbors : Did you know your own neighbors?
+    lead deals.good : And this {theirs}. Is it any good?
 
 # They ask it of what you put down.
 thread eat
   raise deal.open and you.have.food and they.hungry
   press 34
   again 2 days
+  lead deals.good : And your {theirs}. Is that any good?
+  lead deals.fair : So does that look fair to you?
   step start
     they safeask
     pick yes : I'd eat it myself.
@@ -595,11 +667,15 @@ thread eat
     they smellit
   step no
     they dontknow
+    lead now.lasteat : When did you last eat?
+    lead deals.fair : So does that look fair to you?
 
 thread short
   raise deal.open and deal.short
   press 46
   again 3 hours
+  lead deals.worth : So what is worth something, to you?
+  lead deals.fair : Does it look any fairer now?
   step start
     they shortneed if they.needit
     they short
@@ -608,18 +684,24 @@ thread short
     pick deals.takeit/ : Take it or leave it.
   step more
     they ontop
+    lead deals.fair : So does that look fair to you now?
+    lead deals.good : And this {theirs}. Is it any good?
   step all
     they allspare
     pick more do better : All right. This too.
     pick walk : Then there's no deal.
   step walk
     they nodeal
+    lead deals.worth : What's worth the most to you, then?
+    lead now.next : What will you do now?
 
 # You are giving too much. An honest one says so; one who is not is suddenly in a hurry.
 thread rich
   raise deal.open and deal.rich
   press 42
   again 3 hours
+  lead deals.fair : So does that look fair to you?
+  lead meeting.headed : Where are you headed with it?
   step start
     they richhonest if they.honest
     they richsly
@@ -628,20 +710,29 @@ thread rich
     pick hurry if not they.honest : You're in a hurry.
   step keep
     they richkeep
+    lead deals.regular : Same place, same day, next week?
+    lead meeting.headed : Where are you headed with it?
+    lead now.next : What will you do now?
   step even
     they evenout
+    lead deals.fair : Now does that look fair to you?
+    lead deals.from : Where did this one come from, the {theirs}?
   step hurry
     they inhurry
     pick less : I'll take one of these back.
     pick keep do swap : Fine. It's yours.
   step less
     they lessback
+    lead deals.fair : So now does it look fair to you?
+    lead deals.good : And this {theirs}. Is it any good?
 
 thread fair
   ask   Does that look fair to you?
   when  deal.open
   press 20
   again 3 hours
+  lead deals.good : And this {theirs}. Is it any good?
+  lead deals.from : Where did the {theirs} come from?
   step start
     they short if deal.short
     they richhonest if deal.rich and they.honest
@@ -653,18 +744,27 @@ thread fair
     pick think : Let me think a minute.
   step shake
     they shake
+    lead deals.regular : Same place, same day, next week?
+    lead meeting.headed : Where are you headed now?
+    lead asking.news : Have you heard any news?
   step more
     they ontop
   step keep
     they richkeep
+    lead deals.regular : Same place, same day, next week?
+    lead meeting.headed : Where are you headed now?
   step think
     they thinkit
+    lead deals.good : This {theirs}. Is it any good?
+    lead deals.from : Where did the {theirs} come from?
 
 thread takeit
   ask   That's my offer. Take it or leave it.
   when  deal.open and not deal.rich
   press 10
   again 4 hours
+  lead deals.regular : Same place, same day, next week?
+  lead meeting.headed : Where are you headed now?
   step start
     they takeneed if they.needit and deal.short
     they leaveit if deal.short
@@ -677,16 +777,24 @@ thread takeit
     they tookit
   step soft
     they softened
+    lead deals.regular : Same place, same day, next week?
+    lead now.holding : Are you holding up all right?
   step wait
     they waited
+    lead deals.fair : I put more in. Does that look fair to you?
+    lead deals.good : Your {theirs}. Is it any good?
   step walk
     they nodeal
+    lead deals.worth : What's worth the most to you, then?
+    lead now.next : What will you do now?
 
 # You walked off in the middle of it. They call after you.
 thread comeback
   raise deal.open and you.ignored
   press 50
   again 1 days
+  lead deals.good : This {theirs}. Is it any good, at least?
+  lead deals.fair : Does that look fair to you?
   step start
     they comeback
     pick listen : I'm listening.
@@ -698,6 +806,8 @@ thread comeback
     they samethen
   step no
     they changedmind
+    lead deals.keep : Is there anything you'd never swap?
+    lead now.next : What will you do now?
 
 words goodhonest
   terse     It's all right. I've seen better. / It's ugly, but it'll do the job.
@@ -900,14 +1010,14 @@ words richsly
   cold      Agreed. At once, if you don't mind. / That is satisfactory. More so by the minute.
 
 words richkeep
-  terse     I don't know why, but thank you. / All right. That's generous.
-  warm      You'll have me in tears over a swap. / Then I'll think of you every time I use it.
-  dry       You're going to be so poor, and so well liked. / That's not a swap. That's a birthday.
-  nervous   For nothing? People don't. What do I do now? Do I owe you? / You're sure? You won't come back in the night for it?
-  blunt     Your loss. Don't come crying. / I don't get you. But I'm not giving it back.
-  careful   Then I'll call part of it a gift. I wouldn't want it forgotten. / That's generous. I'll look for a way to even it.
-  talkative Nobody's ever let me win on purpose. Not even at checkers. / I'm telling people about you. Good things. They'll all come by.
-  cold      You're an odd sort of trader. Thank you. / I see. I don't often feel worse for coming out ahead.
+  terse     I don't know why, but thank you. / All right. That's generous. / You're sure? Then thank you. / That's good of you. I'll take it. / You're too kind to be a trader. Thanks. / I won't forget this. Thank you.
+  warm      You'll have me in tears over a swap. / Then I'll think of you every time I use it. / Oh, you're a soft touch. Bless you for it, honey. / Well, then, the next one's in your favor. I insist. / I came here to swap and got a present instead. / You'll go short being this kind, dear. Thank you.
+  dry       You're going to be so poor, and so well liked. / That's not a swap. That's a birthday. / You'd have been a terrible car salesman. / I should feel guilty. I'll get to it this evening. / Do you rob yourself often? / Remind me to bring you all my junk.
+  nervous   For nothing? People don't. What do I do now? Do I owe you? / You're sure? You won't come back in the night for it? / Really? It's too much. It's a lot. Okay. Thank you. / Are you being nice, or is something wrong with it? / I feel like I stole it. I didn't steal it. You said keep it. / Okay. I'm taking it. I'm putting it away. Last chance. Okay.
+  blunt     Your loss. Don't come crying. / I don't get you. But I'm not giving it back. / Fine by me. I'm not going to argue you out of it. / You got robbed, and you know it. I like that. / Good. I'd already decided it was mine. / You're a lousy trader. Thanks.
+  careful   Then I'll call part of it a gift. I wouldn't want it forgotten. / That's generous. I'll look for a way to even it. / If you're certain. I wouldn't want you to regret it. / Then I owe you a little. I keep track of such things. / You knew, and you still said yes. I'll remember that. / Thank you. Please tell me if you come to need it back.
+  talkative Nobody's ever let me win on purpose. Not even at checkers. / I'm telling people about you. Good things. They'll all come by. / Ha! I've never come out ahead in my life. What do I do now? / You're the worst trader I ever met, and my favorite! / My dad would've shaken your hand for an hour. Thank you! / Now I can't even brag about it, because you let me!
+  cold      You're an odd sort of trader. Thank you. / I see. I don't often feel worse for coming out ahead. / Generosity. How unusual. I accept. / Very well. I don't argue with a profit. / You knew its value and let it go. I'll think about that. / Then it's settled, in my favor. Thank you.
 
 words evenout
   terse     Pick one more thing from my pile. / Take this as well. That evens it up.
@@ -1087,6 +1197,8 @@ thread work
   press 9
   press 6 if you.hungry
   again 4 days
+  lead before.job if not they.wary : What was your work, before all this?
+  lead asking.food if they.wary and not they.trust : Then is there any food left around here?
   step start
     they workno if they.wary and not they.trust
     they work
@@ -1099,8 +1211,14 @@ thread work
     pick pay : Food first, or after?
   step pay
     they workpay
+    turn telling.job
+    lead before.job : What was your work, before all this?
+    lead people.charge : Is anybody in charge anymore, to say what's fair?
+    lead meeting.name : What do I call you, if you're the boss?
   step fine
     they said.thanked
+    lead asking.food : Then is there any food left around here?
+    lead people.goodones : How do you tell the good ones?
 
 # What you tell them, they really know from then on.
 thread news
@@ -1108,6 +1226,8 @@ thread news
   when  you.know.dead or you.know.water or you.know.food
   press 12
   again 2 days
+  lead asking.news : Have you heard any news yourself?
+  lead asking.anyone : Have you seen anyone else alive?
   step start
     they newsworth
     pick dead if you.know.dead do tell dead : There's a crowd of the dead to the {deadway}.
@@ -1119,12 +1239,22 @@ thread news
   step dead
     they knewit if they.knew
     they newsdead
+    turn people.prowler
+    lead asking.news : Have you heard any news yourself?
+    lead telling.ahead : I've been up ahead of here, too.
+    lead asking.trouble : Is there anyone living I should watch for?
   step water
     they knewit if they.knew
     they newsgood
+    turn people.prowler
+    lead asking.news : Your turn. Heard any news?
+    lead telling.taps : Fill everything you've got. The taps will stop.
   step food
     they knewit if they.knew
     they newsgood
+    turn people.prowler
+    lead asking.news : Your turn. Heard any news?
+    lead asking.anyone : Have you seen anyone else alive?
 
 thread night
   ask   What would you want for a night indoors?
@@ -1132,6 +1262,8 @@ thread night
   press 9
   press 13 if evening or night
   again 3 days
+  lead asking.bed if they.wary and not they.trust : Is there anywhere else to sleep near here?
+  lead home.sit if not they.wary or they.trust : Mind if I sit down a minute?
   step start
     do   ask bed
     they nightno if they.wary and not they.trust
@@ -1142,12 +1274,18 @@ thread night
     pick fine if they.wary and not they.trust do kind : Fair enough. I'd say no too.
   step floor
     they floor
+    lead home.sit : Mind if I sit down a minute, first?
+    lead feelings.nights : Do the nights get to you, in here?
   step watch
     they nightwatch
+    lead feelings.nights : Do the nights get to you?
+    lead light.dream : Do you still dream, when you do sleep?
   step dawn
     they firstlight
   step fine
     they said.thanked
+    lead asking.bed : Is there anywhere else to sleep near here?
+    lead asking.trouble : Has somebody given you trouble? Anyone I should watch for?
 
 # They teach what they really used to do.
 thread lesson
@@ -1155,6 +1293,8 @@ thread lesson
   when  you.have.food and not they.wary and not deal.open
   press 9
   again 10 days
+  lead before.firstjob : What was your very first job?
+  lead before.job : What did you do, before all this?
   step start
     they teachbuild if was.builder
     they teachcare if was.care
@@ -1166,16 +1306,27 @@ thread lesson
     pick worth : Is that worth a meal?
   step how
     they howlong
+    pick who : Who taught you?
   step slow
     they slowok
+    pick who : Who taught you?
   step worth
     they worthmeal
+    pick who : Who taught you?
+  step who
+    they whotaught
+    turn telling.job
+    lead before.firstjob : Was that your first job? What was?
+    lead before.school : Were you any good at school?
+    lead before.jobhelp : Does it help now, your old work?
 
 thread keep
   ask   Is there anything you'd never swap?
   when  not first.meeting
   press 9
   again once
+  lead light.miss : What do you miss most?
+  lead people.thieves : Does much stealing go on around here?
   step start
     they keepclose if they.trust
     they keepwary
@@ -1185,16 +1336,27 @@ thread keep
   step why
     they whykeep
     pick good do kind : Don't let anybody talk you out of it.
+    pick mind : Who does it make you think of?
   step good
     they said.thanked
   step price
     they noprice
+    quiet
+  step mind
+    they whobrings
+    turn before.yours
+    turn telling.waiting
+    lead telling.lost : I lost somebody too.
+    lead before.lost if not lost.nobody : Who did you lose?
+    lead light.miss : What do you miss most?
 
 # Their own ring, and nothing else left to offer.
 thread ring
   raise lost.partner and they.hungry and you.have.food and not deal.open and not housemate
   press 30
   again once
+  lead aid.give : Here. I've got something for you anyway.
+  lead now.lasteat : When did you last eat?
   step start
     they ring
     pick keep do kind : Put it back on. We'll find something else.
@@ -1202,43 +1364,67 @@ thread ring
     pick take do open trade : I'll take it.
   step keep
     they ringkeep
+    pick like : What were they like?
   step gold
     they nogold
     pick keep do kind : Put it back on. We'll find something else.
   step take
     they ringgo
+    quiet
+  step like
+    they ringwho
+    turn before.yours
+    turn telling.waiting
+    lead telling.lost : I lost somebody too.
+    lead before.ring : Tell me about the wedding. You were married?
+    lead aid.give : Here. I've got something for you.
 
 thread watch
   ask   Is a watch worth anything these days?
   press 7
   again once
+  lead light.date : Do you have any idea what day it is?
+  lead light.miss : What do you miss most?
   step start
     they watchworth
     pick time : Do you still keep track of the time?
     pick where : Where do you have to be?
   step time
     they keeptime
+    lead light.date : So what day is it today?
+    lead light.quiet : No clocks anywhere. It's the quiet that gets me.
   step where
     they tobe
+    turn telling.waiting
+    lead light.after : And when this is over? What will you do?
+    lead light.miss : What do you miss most?
 
 thread odd
   ask   What's the oddest thing you've been offered?
   when  not first.meeting
   press 8
   again once
+  lead light.strange : And the strangest thing you've seen lately?
+  lead deals.keep : Is there anything you'd never swap?
   step start
     they oddest
     pick took : Did you take it?
     pick you : What's the oddest thing you've offered?
   step took
     they tookodd
+    lead light.strange : And what's the strangest thing you've seen lately?
+    lead deals.keep : Is there anything you'd never swap?
   step you
     they oddyou
+    lead deals.keep : And is there anything you'd never swap?
+    lead deals.worth : What's worth the most now, do you think?
 
 thread coffee
   raise they.tired and not deal.open and not dead.near
   press 13
   again 12 days
+  lead light.miss : What else is there? What do you miss most?
+  lead now.holding : You look worn out. Are you holding up?
   step start
     they coffee
     pick give : What would you give for some?
@@ -1246,28 +1432,50 @@ thread coffee
     pick without : You're better off without it.
   step give
     they coffeeprice
+    lead deals.any : No coffee. Do you want to swap anything else?
+    lead now.holding : That bad? Are you holding up all right?
   step none
     they nobean
+    pick how : How did you take it?
   step without
     they without
+  step how
+    they howtaken
+    lead light.miss : What do you miss most, of all of it?
+    lead before.town : Where was that? Where are you from?
 
 thread whisky
   ask   What would a bottle of whiskey get me?
   press 7
   again once
+  lead deals.worth : What's worth the most now, do you think?
+  lead light.miss : What do you miss most?
   step start
     they whisky
     pick smoke : And a pack of cigarettes?
     pick drink : Would you drink it or swap it on?
   step smoke
     they smokes
+    turn deals.coffee
+    lead deals.worth : So what's worth the most now?
+    lead deals.money : Then is money any use to you?
   step drink
     they drinkit
+    pick when : When did you last have one?
+    pick smoke : And a pack of cigarettes?
+  step when
+    they lastdrink
+    turn telling.story
+    lead light.song : Ever get a song stuck in your head, from back then?
+    lead before.neighbors : Did you know your neighbors well?
+    lead light.miss : What do you miss most?
 
 thread worth
   ask   What's worth the most now, do you think?
   press 8
   again once
+  lead light.miss : What do you miss most?
+  lead deals.keep : Is there anything you'd never swap?
   step start
     they mostworth
     pick least : And the least?
@@ -1275,14 +1483,25 @@ thread worth
     pick deals.money/ : Not money, then.
   step least
     they leastworth
+    turn deals.boots
+    lead deals.keep : Is there anything you'd never swap?
+    lead light.miss : Is there any of it you miss?
   step seeds
     they seeds
+    pick plant : What would you plant?
+    pick least : And what's worth the least?
+  step plant
+    they whatplant
+    lead feelings.hope : Do you think it gets better?
+    lead light.after : And what else will you do, when this is over?
 
 # They like the look of what is on your feet. Everybody wears something on them.
 thread boots
   raise not deal.open and not they.fear.you and not first.meeting and not dead.near
   press 10
   again once
+  lead light.boots : How are yours holding out?
+  lead meeting.headed : Where are you headed in them?
   step start
     they boots
     pick size : They wouldn't fit you.
@@ -1290,15 +1509,26 @@ thread boots
     pick no : I'm wearing them.
   step size
     they toosmall
+    pick walked : How far have you come in yours?
   step give
     they bootprice
+    pick walked : How far have you come in yours?
+    pick no : No. I'm wearing them.
   step no
     they wearing
+    pick walked : How far have you come in yours?
+  step walked
+    they howfarwalked
+    lead before.town : Where are you from, to begin with?
+    lead meeting.headed : And where are you headed?
+    lead before.house : Did you lock the door behind you, when you left?
 
 thread money
   ask   Is money any use to you?
   press 7
   again once
+  lead deals.worth : So what's worth the most now?
+  lead light.after : What will you do when this is over?
   step start
     they money
     pick burn : I've seen people light fires with it.
@@ -1306,10 +1536,21 @@ thread money
     pick had : Did you have much, before?
   step burn
     they burnit
+    lead deals.worth : So what's worth the most now?
+    lead light.strange : What's the strangest thing you've seen lately?
   step back
     they moneyback
+    lead people.charge : Is anybody in charge anymore, to print it?
+    lead light.after : If that day comes, what will you do?
   step had
     they hadmuch
+    pick spend : What would you have spent it on?
+    pick back : It might be worth something again.
+  step spend
+    they spentit
+    turn telling.job
+    lead light.after : And now? What will you do when this is over?
+    lead before.job : What did you do, before all this?
 
 words workno
   terse     No. I do my own work. / No. I'd have to watch you all day.
@@ -1868,6 +2109,8 @@ thread regular
   when  deal.good.before and not deal.open and not housemate and not together
   press 15
   again 7 days
+  lead feelings.friend : Does that make us friends, you and me?
+  lead deals.worth : What should I bring? What's worth the most?
   step start
     they regular
     pick miss : And if one of us doesn't show?
@@ -1875,30 +2118,51 @@ thread regular
     pick nice do kind : It'd be good to know somebody's coming.
   step miss
     they noshow
+    pick late : And if I'm only late?
+    pick tell : Should we tell anybody else?
   step tell
     they tellnobody
+    lead people.trust : Who do you trust out here?
+    lead people.goodones : How do you tell the good ones?
   step nice
     they somebody
+    turn telling.where
+    lead feelings.friend : Does that make us friends, you and me?
+    lead meeting.alone : Are you on your own, the rest of the week?
+  step late
+    they onlylate
+    turn telling.where
+    lead feelings.friend : Does that make us friends, you and me?
+    lead youthem.comeifcalled : And if I called for you, would you come?
 
 thread worked
   ask   That last swap. Are you happy with it?
   when  deal.good.before and not deal.open
   press 14
   again 9 days
+  lead deals.regular : Same place, same day, next week?
+  lead deals.any : Want to swap anything else?
   step start
     they happyswap
     pick same do kind : So am I. You dealt fairly.
     pick better : I still say I got the better of it.
   step same
     they said.thanked
+    turn telling.news
+    lead deals.regular : Same place, same day, next week?
+    lead deals.any : Do you want to swap anything today?
   step better
     they betterof
+    lead deals.any : Then do you want to swap anything today?
+    lead deals.regular : Same place, same day, next week?
 
 # They bring it up. It still sits badly with them.
 thread sour
   raise deal.bad.before and not deal.open
   press 38
   again 6 days
+  lead youthem.trustme : Do you trust me at all, after that?
+  lead deals.any : Do you want to try again? Swap something small?
   step start
     they sour
     pick sorry do sorry : I know. I'm sorry.
@@ -1906,17 +2170,27 @@ thread sour
     pick look do slight : You looked it over yourself.
   step sorry
     they soursorry
+    pick cost : What did it cost you?
+    pick make do promise back : I'll make it good.
   step make
     they makegood
+    lead youthem.trustme : Do you trust me to do it?
+    lead help.need : Is there anything you need in the meantime?
   step look
     they lookedover
     pick make do promise back : All right. I'll make it good.
+  step cost
+    they whatcost
+    pick make do promise back : Then I'll make it good.
+    lead youthem.trustme : Do you trust me at all, after that?
+    lead help.need : Is there anything you need now?
 
 thread takeback
   ask   That last swap. I want mine back.
   when  deal.bad.before and not deal.open
   press 12
   again 7 days
+  lead deals.any : Do you want to swap something else, then?
   step start
     they backyes if they.honest and not they.grudge
     they backno
@@ -1925,16 +2199,21 @@ thread takeback
     pick push if not they.honest or they.grudge do slight : I won't ask nicely twice.
   step lie
     they letlie
+    lead deals.any : Do you want to swap something else instead?
+    lead now.holding : How are you otherwise? Holding up all right?
   step half
     they halfway
   step push
     they notnice
+    quiet
 
 thread owed
   ask   You still owe me one.
   when  they.owe and not deal.open
   press 14
   again 5 days
+  lead now.holding : Are you holding up all right?
+  lead deals.any : Do you want to swap something, in the meantime?
   step start
     they owes if they.honest
     they owedodge
@@ -1943,15 +2222,21 @@ thread owed
     pick food if they.have.food and gives.food do hand food : I'd take something to eat for it.
   step even
     they evennow
+    lead feelings.friend : Then are we friends, you and me?
+    lead now.next : What will you do now?
   step when
     they whenpay
   step food
     they payfood
+    lead now.lasteat : And you? When did you last eat?
+    lead meeting.headed : Where are you headed now?
 
 thread youowe
   raise you.owe and not first.meeting and not dead.near
   press 24
   again 6 days
+  lead help.need : Is there anything you need?
+  lead help.nothanks : I never thanked you for it, did I? Not the right way.
   step start
     they youowe
     pick know do kind : I know. I haven't forgotten.
@@ -1959,16 +2244,23 @@ thread youowe
     pick asked do slight : I never asked you to.
   step know
     they notforgot
+    lead help.need : Is there anything you need now?
+    lead help.nothanks : And I never thanked you. Not the right way.
   step bring
     they tomorrow
+    lead help.nothanks : And I never thanked you. Not the right way.
+    lead now.next : What will you do till then?
   step asked
     they neverasked
+    quiet
 
 # They need it badly, and you both know it.
 thread squeeze
   raise deal.open and they.needit
   press 44
   again 2 days
+  lead deals.fair : So does that look fair to you?
+  lead now.holding : How have you been? Holding up?
   step start
     they squeeze
     pick same do kind : Same price as for anybody.
@@ -1976,11 +2268,20 @@ thread squeeze
     pick have do open give do kind : Just take it. Pay me some day.
   step same
     they sameprice
+    pick who if they.alone : Who's it for?
   step cost
     they costmore
     pick same : No. Same price as for anybody.
+    quiet
   step have
     they payday
+    lead meeting.name : What's your name? So I know who owes me.
+    lead now.holding : Have you been holding up all right?
+  step who
+    they whofor
+    lead feelings.going : What keeps you going?
+    lead deals.fair : So does that look fair to you?
+    lead now.next : And what will you do after this?
 
 # The other way round: it is you who needs it.
 thread need
@@ -1988,6 +2289,8 @@ thread need
   when  deal.open and you.hungry or deal.open and you.thirsty or deal.open and you.hurt
   press 19
   again 2 days
+  lead deals.fair : So does this look fair to you?
+  lead deals.good : And your {theirs}. Is it any good?
   step start
     they kindneed if they.trust or they.honest and not they.grudge
     they hardneed
@@ -1998,8 +2301,12 @@ thread need
     they whatever
   step decent
     they said.thanked
+    lead deals.fair : So does this look fair to you?
+    lead people.goodones : How do you tell the good ones?
   step shame
     they toanybody
+    lead people.goodones : Then how does anybody tell the good ones?
+    lead deals.fair : And does that look fair to you?
 
 # You think they switched it. An honest one did not; one who is not is caught at it.
 thread switched
@@ -2007,6 +2314,8 @@ thread switched
   when  deal.open and not they.trust
   press 7
   again 3 days
+  lead deals.good : So this {theirs}. Is it any good?
+  lead people.thieves : Does much of that go on around here? Stealing?
   step start
     they innocent if they.honest
     they caught
@@ -2015,29 +2324,41 @@ thread switched
     pick off : The deal's off.
   step sorry
     they jumpy
+    lead people.thieves : Does much stealing go on around here?
+    lead deals.good : So the {theirs}. Is it any good?
   step put
     they putback
+    lead deals.good : And is this one any good? The {theirs}?
+    lead deals.fair : Now. Does that look fair to you?
   step off
     they dealoff
+    quiet
 
 # After a swap that went sour they count everything.
 thread counting
   raise deal.open and deal.bad.before
   press 41
   again 2 days
+  lead deals.fair : So does it look fair to you, this time?
   step start
     they counting
     pick go do kind : Count it as often as you like.
     pick trust : You don't trust me?
   step go
     they counted
+    lead deals.fair : So does it look fair to you, this time?
+    lead deals.from : And yours? Where did the {theirs} come from?
   step trust
     they afterlast
+    lead deals.fair : Then look at it again. Does it look fair to you?
+    lead people.goodones : So how do you tell the good ones?
 
 thread armed
   raise deal.open and you.armed and not they.trust
   press 43
   again 1 days
+  lead deals.good : So. The {theirs}. Is it any good?
+  lead deals.fair : So does that look fair to you?
   step start
     they weapondown
     pick put do lower do kind : There. It's away.
@@ -2049,6 +2370,8 @@ thread armed
     they bothdown
   step keep
     they staysarmed
+    lead youthem.scare : Do I scare you?
+    lead deals.good : Then from over there. The {theirs}, is it any good?
 
 # In the middle of it, the dead turn up.
 thread quickly
@@ -2061,8 +2384,10 @@ thread quickly
     pick leave : Leave it all. Run.
   step yes
     they godeal
+    quiet
   step leave
     they leaveall
+    quiet
 
 words regular
   terse     Yes. Same day, around noon. / That works for me. I'll be here.
@@ -2145,14 +2470,14 @@ words soursorry
   cold      I accept the apology. It was still a poor swap. / I'd rather have that than a better excuse.
 
 words makegood
-  terse     When? I'd like to know the day. / Good. I'll hold you to that.
-  warm      That's all I wanted to hear. You don't have to rush. Maybe rush a little. / I knew you weren't that sort. I told myself so.
-  dry       Terrific. I'll wait right here, in the road, getting older. / With interest? I'm joking. With interest.
-  nervous   You will? By when? I don't want to chase you. I hate chasing. / You don't have to. You do, kind of. Thank you.
-  blunt     Then do it. Don't say it. / I've got a good memory and a bad temper. So hurry.
-  careful   I'll leave it open, then, until you do. Not forever. / Do that and we'll call it a clean slate. I'd like one.
-  talkative See, I said to myself, either they'll fix it or they'll run. / Good, because I'd told nobody, and that was killing me.
-  cold      I've been told that before. I'd like to see it. / Do so. It's cheaper than having me remember.
+  terse     When? I'd like to know the day. / Good. I'll hold you to that. / All right. I'll wait and see. / Then we're fine, once it's done. / That's fair. Thank you. / I'd like that. Don't take too long.
+  warm      That's all I wanted to hear. You don't have to rush. Maybe rush a little. / I knew you weren't that sort. I told myself so. / There, now. That's the person I took you for. / Thank you, dear. I didn't want to stay sore at you. / Good. Then I can stop being mad. I'm no good at it. / You do that, honey, and we won't speak of it again.
+  dry       Terrific. I'll wait right here, in the road, getting older. / With interest? I'm joking. With interest. / I'll clear a shelf. / Good. My lawyers will be relieved. / I'll try to look surprised when you show up. / A refund. I didn't know we still had those.
+  nervous   You will? By when? I don't want to chase you. I hate chasing. / You don't have to. You do, kind of. Thank you. / Really? I thought you'd be mad. I practiced for you being mad. / Okay. Good. Something that works this time? Please? / I believe you. I do. Can you tell me when, though? Roughly? / Thank you. I hate bringing things up. I nearly didn't.
+  blunt     Then do it. Don't say it. / I've got a good memory and a bad temper. So hurry. / You'd better. I hate being cheated. / You do that, and I'll shut up about it. / Fine. Then I'll quit cussing your name. / Bring it, hand it over, and we're square.
+  careful   I'll leave it open, then, until you do. Not forever. / Do that and we'll call it a clean slate. I'd like one. / I'd appreciate that. Something of about the same worth, please. / Good. I'll hold off judging you until I see how it goes. / That's all I'm asking. I don't want bad blood over a swap. / I'll take your word, then. I'm counting on it being good.
+  talkative See, I said to myself, either they'll fix it or they'll run. / Good, because I'd told nobody, and that was killing me. / Good! Because I really don't have the face for holding a grudge. / Well, now I feel bad for the speech I had planned. It had parts. / That's the spirit! I once waited a year for a toaster. I can wait. / See? Talk it out, I always say. I say a lot, but I do say that.
+  cold      I've been told that before. I'd like to see it. / Do so. It's cheaper than having me remember. / I'll consider it open until then. / Good. I prefer results to apologies. / Then do it soon. I don't extend credit. / See that you do. I won't bring it up twice.
 
 words lookedover
   terse     I did, but I didn't look hard enough. / True. Next time I'll look twice.
@@ -2533,3 +2858,135 @@ words leaveall
   careful   Agreed. It'll be here after. With luck, so will we. / Yes. People have died picking up less.
   talkative Leave it? Just leave it lying there? In front of them? Fine! / I'm leaving it, I'm leaving it, I'm just leaving it slowly.
   cold      Correct. None of it's worth a bite. / We can bargain over what they leave.
+
+# ---- Further into it (v0.3.0): what comes after those last lines.
+
+words whathad
+  terse     Peas, cold, out of the can. / Soup. I eat it standing up.
+  warm      Toast! Well, crackers held near a fire. With jam, dear. / Potatoes, baked in the coals. I salt them like a king's.
+  dry       A fine peach, in its own syrup, from a fine rusty can. / The label had come off. It was brown. I didn't pry.
+  nervous   Rice. I counted it first. Not every one. Most of them. / Something in gravy. I haven't felt sick. Do I look sick?
+  blunt     Beans. What else does anybody eat? / Enough. Don't sniff around for the rest.
+  careful   Half a can of stew. The other half's supper. / Oatmeal with nothing on it. I've learned to like nothing on it.
+  talkative Spaghetti! Cold. With a comb. Don't ask. I've lost my fork. / Tuna, and I set the table, and I asked the tuna how its day was.
+  cold      Crackers and sardines. On a plate. One should use a plate. / Whatever is in the can. I still use a knife and fork.
+
+words whosewas
+  terse     There was a name on the mailbox. I didn't read it. / No. There was a coat on the hook, that's all.
+  warm      I saw a wedding picture in the hall. He had such big ears. / Somebody who labeled everything. Even the drawer with the labels.
+  dry       I know they bowled, and badly. There was a plaque. / No. But they had awful taste in lamps. I felt I knew them.
+  nervous   There was a list on the fridge. "Eggs. Call Ruth." I left it up. / I didn't look at the photos. I looked at one. I wish I hadn't.
+  blunt     No, and I didn't read their mail to find out. / Somebody with cleaner drawers than you.
+  careful   I looked for a name, so I'd have somebody to thank. I didn't find one. / Somebody tidy. I put the chair back where they'd had it.
+  talkative A piano teacher, I think! Or somebody who really liked metronomes. / I read their Christmas cards. They'd had a good year in '91.
+  cold      I saw an envelope. I chose not to read the rest of it. / Yes. I'd rather not say how well.
+
+words whotaught
+  terse     An old man I worked for. He never said much. / My uncle. He only ever showed you once.
+  warm      My mother, with a wooden spoon in her other hand. / A neighbor, dear. I'd only gone over to return a dish.
+  dry       A man with eight fingers. I listened carefully. / I learned it from a book. The last page was missing.
+  nervous   My aunt. She'd stand right behind me. I still feel her there. / I got it wrong for years. Does that count as a teacher?
+  blunt     Nobody. I got it wrong till it hurt less. / My old man. He yelled. It worked.
+  careful   Somebody patient. I try to do it in that voice. / I watched for a long time before I was allowed to touch anything.
+  talkative A fellow named Dutch. He smelled like onions. Best man I ever met. / My grandpa. It was three lessons and nineteen stories.
+  cold      Someone better at it than I am. They'd be amused. / A strict woman. I disliked her. I've quoted her ever since.
+
+words whobrings
+  terse     Somebody who'd laugh at me for keeping it. / Somebody from home. It still sounds like them, in my head.
+  warm      Everybody who ever sat in my kitchen, all at once. / Somebody who'd say "you kept that old thing?". And be so pleased.
+  dry       Me, mostly. When I was drier and better fed. / Somebody who'd have sold it by now, and gotten a good price.
+  nervous   If I say it, I'll see them. Can I just think it? I'm thinking it. / Do I have to say a name? They laughed like a door squeaking.
+  blunt     Somebody who put up with me. / None of your, damn it. Somebody good. That's all you get.
+  careful   Somebody who never locked a door in their life. / A yard, more than a person. With the sprinkler going.
+  talkative Somebody who talked even more than me. You can't picture it. / Every Sunday there ever was. All of them, in a row.
+  cold      Someone who expected more of me. I try to keep up. / A voice. The face has started to go.
+
+words ringwho
+  terse     Stubborn. {lost} burned every breakfast. I miss that. / Loud. The house was never this quiet.
+  warm      {lost} left every cupboard open. I still go to shut them. / Warm feet, cold hands, and always home by six, dear.
+  dry       {lost} read me the paper out loud. I know so much about tires. / Better company than me. Everyone said so. Mostly {lost}.
+  nervous   {lost} sang when it thundered. So that I wouldn't mind it. / I can't get the face right. I can get the walk. I can hear the walk.
+  blunt     Too good for me. Everybody said it. I said it first. / {lost} never once let me win. Damn, I was lucky.
+  careful   Careless with keys. Careful with me. / Patient. I used to think there'd be time to deserve it.
+  talkative Quiet! I know. I did the talking for two. {lost} just grinned. / {lost} laughed at the same joke for years. Same spot in it, too.
+  cold      {lost} was kind to people who hadn't earned it. I benefited. / We read at the same table. I didn't know that was happiness.
+
+words howtaken
+  terse     Black. Two cups, before anybody talked to me. / Milk, and too much sugar.
+  warm      With cream, in the blue cup. Nobody else got the blue cup. / So pale you'd call it milk. And a cookie on the side, dear.
+  dry       Like medicine. Every four hours, whether it helped or not. / By the mouth, usually. I was open to other ways.
+  nervous   Cold. I'd forget it. I'd find cups all over the house. / Decaf. I know. I know! I was jumpy on decaf.
+  blunt     Fast. / Burned, out of a pot nobody ever washed. Best there is.
+  careful   One cup, standing at the window, before the street woke up. / I always left half of it. I think about those halves now.
+  talkative Cream, two sugars, and somebody across the table. Mostly that last one. / In a cup like a flowerpot. I think it was a flowerpot.
+  cold      Black, from the good pot, at six. I was never late for it. / In silence. That was most of the pleasure.
+
+words lastdrink
+  terse     The first night of all this. I finished the bottle. / On my birthday. It was warm beer.
+  warm      New Year's. Somebody played the piano, and nobody minded how. / A little nip in July, dear. I told myself it was for the shakes.
+  dry       With a man who said it would all blow over by Monday. / At a wake. We ran out of drink before we ran out of dead.
+  nervous   I had half of one. Then there was a noise. I never went back for it. / Before. I laughed so loud. I can't believe I was ever that loud.
+  blunt     Not recently enough. / Last week. It was cough syrup. It counted.
+  careful   The last night the phones worked. I poured two. I drank both. / A long time ago. I liked it more than it liked me.
+  talkative There was a band, and a girl named, no, that was the horse. / A barbecue! All the neighbors came. I burned the corn.
+  cold      At a wedding. I left before the speeches. I regret that. / I stopped, some years ago. I could tell you the exact day.
+
+words whatplant
+  terse     Potatoes. They keep, and they don't complain. / Beans. I'm sick of them, but I'd grow them.
+  warm      Beans for the belly, and sweet peas for the door. / Tomatoes, by a south wall. I'd give them all away. You have to.
+  dry       A money tree. Failing that, turnips. / One lemon tree. In Kentucky. I like my disappointments slow.
+  nervous   Something low, so I can see over it. Corn's no good. You can't see. / Carrots? Nobody can steal them if they don't know they're there.
+  blunt     Hops. / Something with thorns. All the way around. Twenty feet deep.
+  careful   Onions first. They forgive you. Then squash, for the winter. / Whatever grew there before. Somebody already did the thinking.
+  talkative Watermelon, for spitting the seeds. That's a crop and a hobby. / Sunflowers! I know you can't live on them. I'd like to see you try.
+  cold      Asparagus. It takes three years. That's the point of it. / An apple tree. I'd like to feed somebody I'll never have to meet.
+
+words howfarwalked
+  terse     From two towns over. I stopped counting bridges. / All summer. They were brown when I started.
+  warm      Far enough that they know the way without me. / Two towns and a river, dear. My feet have opinions.
+  dry       In miles, or in regrets? / They were new in July. So was I.
+  nervous   I don't know. I ran the first part. You don't count when you run. / Farther than I ever drove. I never liked to drive far.
+  blunt     Far enough to hate them. / Ask them. They're the ones with their mouths open.
+  careful   A hundred miles, maybe, in circles. I don't like a straight line. / Nearly through the sole. I've lined the left one with a map.
+  talkative The first pair's in a swamp. I walked right out of one. It's happy there. / From my own front door, the long way. I kept meeting dogs.
+  cold      Farther than the maker intended. / From a house I won't see again. It began as a short walk.
+
+words spentit
+  terse     A truck. I'd picked out the color. / A week by a lake. No phone.
+  warm      A new stove. I'd torn the page out of the catalog. / A trip to the ocean. I've never put my feet in it. Isn't that silly?
+  dry       A bigger jar to keep it in. / Time, I think. I hear it's gone up.
+  nervous   A better lock. I know. I wanted one before any of this. / Nothing. I'd have looked at the number. I liked the number.
+  blunt     A boat with nobody else on it. / Same as everybody. Something stupid, fast.
+  careful   A small house with a long driveway. I'd drawn it on an envelope. / A year of not worrying. I'd worked out what that would cost.
+  talkative Tap dancing lessons! I had the shoes already. Somebody else's. / A big dumb dinner for everybody I know. With a cake on fire.
+  cold      A clean start elsewhere. I'd gotten as far as the suitcase. / A piano. I can't play. I wanted to find that out in private.
+
+words onlylate
+  terse     Then I'll wait. You're worth an hour. / Then walk faster. I'll still be there.
+  warm      Then I'll scold you, and I'll be too glad to mean it. / I'll have kept you something. It'll be cold, and it'll serve you right.
+  dry       I'll have started on the small talk without you. / I'll look at my wrist. There's nothing on it. You'll feel awful.
+  nervous   How late? Say it now. Then I'll know when to start worrying. / Could you whistle, from the corner? Then I'd know it's only you.
+  blunt     Then I eat yours in front of you. / You get ten minutes. All right, twenty.
+  careful   I'll be nearby, not there. I'll see you before you see me. / Then come anyway. I'd rather be kept waiting than left guessing.
+  talkative I'll be telling the fence about it. The fence always takes your side. / You've got till I run out of songs. That's about a day and a half.
+  cold      I'll have noticed. We'll leave it at that. / Then you'll find me exactly where I said.
+
+words whatcost
+  terse     Two days without supper. / A good pair of gloves. I went cold.
+  warm      My last matches, dear. I sat in the dark and thought about you. / I had to swap my sister's scarf to get by. That's what stings.
+  dry       A week of my own bad jokes. I had to hear every one. / My faith in people. It was a small one. I'd only just gotten it.
+  nervous   Nothing. A little. I had to go in a house I didn't want to go in. / I can't look in a bag now without checking what's under the top.
+  blunt     I ate dog food. You want to hear what kind? / Sleep. I lay there thinking up names for you.
+  careful   What I keep back for bad days. I'd never touched it before. / Three days. I know what I'd have done with each of them.
+  talkative My best line! I used to say "I'm a great judge of people". / I had to swap my radio to make up for it. I'd only just named it.
+  cold      A week's planning. And some sleep, which I resent more. / Less than I let you think. It was the principle.
+
+words whofor
+  terse     Just me. It feels odd, saying it. / Me. There's nobody else to say.
+  warm      Only me, dear. I keep setting the table for more. / Just me. I always shopped for five. I can't get the knack of one.
+  dry       A party of one. We're not splitting the check. / Me. I looked around for somebody more deserving.
+  nervous   Me. Should I have said somebody else? Would that be better? / Just me. I know it's a lot of fuss for one person. I'm sorry.
+  blunt     Me. What, I'm not enough? / You see anybody else here?
+  careful   Myself. People pay less when I say so. I'll say it anyway. / Only me. I could've told you a sadder story. I thought about it.
+  talkative Me, myself, and nobody. It used to be a longer list. / Just me! I'd love to say a sick aunt. I had one. She got better.
+  cold      For me. I've decided that's a good enough reason. / Nobody you need to pity. It's mine.

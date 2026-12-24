@@ -312,7 +312,8 @@ end
 
 -- Nothing of their own to bring up (a test about something else). (v0.2.122)
 function PT.quiet(rec)
-    rec.tk, rec.pat, rec.cut = rec.tk or {}, nil, nil
+    rec.tk, rec.cut = rec.tk or {}, nil
+    HN.Flow.glad[rec.id] = true
     for id, t in pairs(HN.Thread.data.threads) do if t.raise ~= nil then rec.tk[id] = HN.Places.now() end end
 end
 function PT.name(player)
@@ -480,7 +481,8 @@ local function threadStep()
     end
     -- (what they would bring up themselves is another test's: the Walk-up test)
     local function quiet()
-        rec.tk, rec.pat = {}, nil
+        rec.tk = {}
+        HN.Flow.glad[rec.id] = true
         for id, t in pairs(Thread.data.threads) do if t.raise ~= nil then rec.tk[id] = HN.Places.now() end end
     end
     c.n = c.n + 1

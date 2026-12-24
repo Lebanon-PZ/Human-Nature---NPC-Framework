@@ -150,7 +150,7 @@ function Social.selfTest(body, rec, st)
         return true, seen .. " seen now; the power is " .. (on and "on" or "off")
     end)
     step(Store.fullName(rec) .. "'s own dealings can be told", function()
-        local parts = { Past.describe(rec), Manner.describe(rec) }
+        local parts = { Past.describe(rec), Manner.describe(rec), HN.Flow.describe(HN.RT.bodies[rec.id], rec, HN.RT.walkState(rec.id), HN.Grudge.key(getSpecificPlayer(0))) }
         local m = Mood.describe(rec)
         if m ~= nil then parts[#parts + 1] = m end
         if rec.hh ~= nil then parts[#parts + 1] = "shares a home with " .. (#House.members(rec.hh) - 1) end
@@ -217,6 +217,21 @@ function Social.talkTest(body, rec, st)
         local all = Thread.gather(Thread.context(rec.id, rec, st, body, player), {})
         if #all < 10 then return #all end
         return true, #all
+    end)
+    -- (v0.3.0) what it costs, in real time: it happens in one frame as you pick an answer
+    step("an answer costs next to nothing", function()
+        local who = HN.Grudge.key(player)
+        local function ms(n, fn)
+            local t = getTimestampMs()
+            for _ = 1, n do fn() end
+            return (getTimestampMs() - t) / n
+        end
+        local list = ms(20, function() Thread.gather(Thread.context(rec.id, rec, st, body, player), {}) end)
+        local own = ms(20, function() Thread.raise(Thread.context(rec.id, rec, st, body, player)) end)
+        local weigh = ms(50, function() HN.Flow.margin(body, rec, st, who) end)
+        local text = "the list " .. HN.round(list * 10) / 10 .. " ms, theirs " .. HN.round(own * 10) / 10 .. " ms, stay or go " .. HN.round(weigh * 100) / 100 .. " ms"
+        if list + own + weigh > 12 then return text end
+        return true, text
     end)
     return over()
 end

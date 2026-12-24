@@ -24,6 +24,7 @@
 --    invisible:on|off   god:on|off   heal      the debug cheats the tests ask for
 --    hour:<0-23>        the clock is put to this hour (GameTime.setTimeOfDay(float))
 --    place:<tiles>      a new survivor that far off down open ground, facing the player
+--    clear              (v0.3.0) every zombie about is taken away: tests about talk want peace and quiet
 --    face               the nearest survivor is turned to face the player: several tests
 --                       want to be seen first ("stand in front of them"). Follow it with
 --                       a wait: of a few seconds, for their eyes to catch up
@@ -190,6 +191,17 @@ function Auto.begin(step, now, player)
     elseif step == "clock" then
         local h = getGameTime():getTimeOfDay()
         c.kind, c.verdict = "set", "it is " .. math.floor(h) .. ":" .. string.sub("0" .. math.floor((h - math.floor(h)) * 60), -2) .. ", speed " .. tostring(UIManager.getSpeedControls():getCurrentGameSpeed())
+    elseif step == "clear" then
+        local list, n = getCell():getZombieList(), 0
+        for i = list:size() - 1, 0, -1 do
+            local z = list:get(i)
+            if z ~= nil and not z:isDead() and not HN.Body.isNpcBody(z) then
+                z:removeFromWorld()
+                z:removeFromSquare()
+                n = n + 1
+            end
+        end
+        c.kind, c.verdict = "set", "TOOK AWAY " .. n
     elseif step == "heal" then
         player:getBodyDamage():RestoreToFullHealth()
         c.kind, c.verdict = "set", "SET"

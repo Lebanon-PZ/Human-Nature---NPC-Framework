@@ -363,8 +363,28 @@ What the build does (v0.2.124), counted:
 - 354 of the 423 conversations are two of their lines deep, 13 are one, 56 are three or more. After that you are back at the list of topics, and the next topic has nothing to do with the last.
 - They have had enough after about nine topics a day (`Manner.PATIENCE`, more for friends, fewer for loners), and that ends the talk. But you can open it again at once, and anything that presses hard is always heard.
 
-What would mend it, in this order (not built; waits for his word):
+What mends it, in this order. **Joe, the same day: "Do all three for the talking."** Built in v0.3.0 (`HN_Flow.lua`; how to write it: `writing/FLOW.md`):
 
 1. **One thing leads to the next.** The topics offered after an answer are the ones that belong to it, and they ask you something back or carry on by themselves. Code only: a thread names what it leads to.
 2. **A talk winds down.** After a few topics, by person and mood, they round it off with a reason of their own. After that small talk is done for some hours; what is urgent (a wound, a swap, a promise, danger) is still heard.
 3. **Longer conversations.** The two-line ones that matter most (their past, the people they lost, feelings, home) go three to five deep, in eight voices.
+
+### When they stay and when they go (Joe, 2026-12-24; built in v0.3.0)
+
+His words: "I want NPCs to have natural autonomy over when conversations begin and end. They shouldn't feel obligated to stand around talking to the player indefinitely. If they have something more important to do, need to eat, are tired, have somewhere to be, or simply aren't interested in continuing, they should naturally find a way to end the conversation and return to their activities. Conversely, if they're enjoying the conversation or have something they want to discuss, they should be able to stick around longer. I want this to emerge from their needs, priorities, personality, current activities, and relationship with the player, not arbitrary conversation timers. Essentially, NPCs should behave like people who have their own lives, not NPCs waiting for the player to interact with them. They can also start conversations with you, and you can do the same with them."
+
+So: no counter and no cooldown. Talking to you has a score on the scale of their goals (`HN_Flow.lua`, header), and `HN_WalkUp.lua` lost its "one person every four hours" for the same sum. Point 2 above ("a few topics, then some hours") is replaced by this.
+
+## Next: survivors' own conversations develop by themselves (v0.3.1; Joe, 2026-12-24)
+
+His words: "Imagine Human Nature NPCs: Two survivors start talking about food. One mentions they haven't eaten properly in days. The other remembers seeing someone hoarding canned goods. They start discussing who might have supplies. One gets uncomfortable because they're friends with that person. The conversation shifts into trust, loyalty, and group politics. Nobody needed to trigger a special scripted encounter. The conversation developed naturally."
+
+Now (`HN_Chat.lua`): one thing said, one reply. What it takes:
+
+1. **A conversation is a chain of beats, not a pair of lines.** Each beat is one thing one of them can say, with what must be true for it (of the speaker, of the other, of a third) and which beats it can lead to. After every line the other picks the beat that fits them best: who they are and what they know decides where it goes. No beat knows the whole conversation. It ends as a talk with you does: when they have run out, or somebody walks away from it.
+2. **They must have seen it.** "Somebody hoarding canned goods" is only said by one who saw it: a new memory of what others were seen carrying, storing or eating (`Meet`, from sight only, wearing off with days).
+3. **It touches the one they talk about.** Friend, kin, rival or stranger to each of the two: that is where it turns uncomfortable, and into loyalty.
+4. **It leaves something behind.** The one who defended a friend is trusted less or more by the other; the friend may be warned; the hungry one goes and asks, or, by nature, takes. All through what is there already (bonds, tales, Give, Feud).
+5. **Written in eight voices**, short, and readable over their heads as you stand near; you can step in (`chime`).
+
+The first chains: food and who has it; somebody who can't be trusted; a place that is not safe any more; somebody who died; whether to stay together.

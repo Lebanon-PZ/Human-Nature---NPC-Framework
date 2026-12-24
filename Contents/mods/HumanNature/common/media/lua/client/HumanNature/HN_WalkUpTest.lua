@@ -67,7 +67,7 @@ local function step()
         shot("walkup2")
         UI.close("closed")
         c.b.upMin = 9e9 -- (this time only the first)
-        st.upAt, c.a.upMin, Up.at, Up.last = nil, nil, nil, nil
+        st.upAt, c.a.upFor, Up.at, Up.last = nil, nil, nil, nil
         if c.a.tk ~= nil then c.a.tk["test.up"] = nil end
     elseif n == 5 then
         if Up.last.how == "waits" then

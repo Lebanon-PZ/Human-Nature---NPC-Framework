@@ -80,7 +80,22 @@ function Check.run(data, known)
         facts(t.when, fact)
         facts(t.raise, fact)
         for _, p in ipairs(t.press) do facts(p.cond, fact) end
-        if t.ask == nil and t.raise == nil and not handed[id] then no(id, "no words to open it with, and nothing hands over to it") end
+        if t.ask == nil and t.raise == nil and not t.own and not handed[id] then no(id, "no words to open it with, and nothing hands over to it") end
+        -- (v0.3.0) where it leads: you can only be led to what you could open, they to what they would raise
+        local function onward(o)
+            for _, l in ipairs(o.leads or {}) do
+                facts(l.cond, fact)
+                local x = data.threads[l.to]
+                if x == nil then no(id, "leads to " .. l.to .. ", which is not there") elseif x.ask == nil then no(id, "leads to " .. l.to .. ", which you can't open (it has no \"ask\")") elseif l.to == id then no(id, "leads to itself") end
+            end
+            for _, l in ipairs(o.turns or {}) do
+                facts(l.cond, fact)
+                local x = data.threads[l.to]
+                if x == nil then no(id, "turns to " .. l.to .. ", which is not there") elseif x.raise == nil then no(id, "turns to " .. l.to .. ", which they never bring up (it has no \"raise\")") elseif l.to == id then no(id, "turns to itself") end
+            end
+        end
+        onward(t)
+        for _, s in pairs(t.steps) do onward(s) end
         if t.steps[t.start or "?"] == nil then
             no(id, "no step to start with")
         else

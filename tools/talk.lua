@@ -10,7 +10,7 @@
 local T = {}
 T.ROOT = "Contents/mods/HumanNature/common/media/lua"
 T.FILES = { "ui", "said", "aid", "road", "roof", "trade",
-    "round1/said", "round1/meeting", "round1/now", "round1/light", "round1/asking", "round2/help", "round2/deals", "round2/hard", "round2/telling", "round2/youthem", "round3/together", "round3/home", "round3/before", "round3/feelings", "round3/people" }
+    "flow", "round1/said", "round1/meeting", "round1/now", "round1/light", "round1/asking", "round2/help", "round2/deals", "round2/hard", "round2/telling", "round2/youthem", "round3/together", "round3/home", "round3/before", "round3/feelings", "round3/people" }
 -- (v0.2.120) Written in eight voices: the three rounds. In three, said by the nearest: the rest (Thread.NEAR).
 
 -- "a and not b or c" -> { { "a", "-b" }, { "c" } }
@@ -89,7 +89,9 @@ function T.read(data, text, file)
                     data.threads[thread.id] = thread
                     data.ids[#data.ids + 1] = thread.id
                 elseif w == "words" then
-                    thread, words = nil, name(rest)
+                    local own = string.match(rest, "^(%S+)%s+own$") -- (v0.3.0: of their own life: always told the same way)
+                    thread, words = nil, name(own or rest)
+                    if own ~= nil then data.own[words] = true end
                     if data.count[words] ~= nil then error(where .. ": words " .. rest .. " twice", 0) end
                     data.count[words] = {}
                 else error(where .. ": what is \"" .. w .. "\"?", 0) end
@@ -110,12 +112,29 @@ function T.read(data, text, file)
                 if n == nil then error(where .. ": press how much?", 0) end
                 thread.press[#thread.press + 1] = { v = n + 0, cond = cond(string.match(c, "^if%s+(.*)$"), where) }
             elseif w == "again" then thread.again = minutes(rest, where)
+            elseif w == "own" then thread.own = true -- (v0.3.0: the talk itself brings it up, HN_Flow)
+            elseif w == "lead" then -- (v0.3.0) lead family.thread [if facts] : what you say to get there from here
+                local head, say = string.match(rest, "^(.-)%s*:%s*(.*)$")
+                if head == nil then error(where .. ": lead <family.thread> : <what you say>", 0) end
+                local to, c = string.match(head, "^(%S+)%s*(.*)$")
+                local o = step or thread
+                thread.leadN = (thread.leadN or 0) + 1
+                local l = { to = to, cond = cond(string.match(c, "^if%s+(.*)$"), where), key = "IGUI_HNT_you_" .. key(thread.id) .. "_lead_" .. thread.leadN }
+                put(l.key, say)
+                o.leads = o.leads or {}
+                o.leads[#o.leads + 1] = l
+            elseif w == "turn" then -- (v0.3.0) turn family.thread [if facts]: they go on to it by themselves
+                local to, c = string.match(rest, "^(%S+)%s*(.*)$")
+                local o = step or thread
+                o.turns = o.turns or {}
+                o.turns[#o.turns + 1] = { to = to, cond = cond(string.match(c or "", "^if%s+(.*)$"), where) }
             elseif w == "step" then
                 step = { they = {} }
                 thread.steps[rest] = step
                 thread.start = thread.start or rest
             elseif step == nil then error(where .. ": \"" .. w .. "\" outside a step", 0)
             elseif w == "leave" then step.leave = true
+            elseif w == "quiet" then step.quiet = true -- (v0.3.0: it leads nowhere from here: you hurt them)
             elseif w == "they" then
                 local t, c = string.match(rest, "^(%S+)%s*(.*)$")
                 step.they[#step.they + 1] = { t = name(t), cond = cond(string.match(c, "^if%s+(.*)$"), where) }
@@ -156,7 +175,7 @@ function T.read(data, text, file)
     end
 end
 
-function T.empty() return { threads = {}, count = {}, text = {}, slots = {}, spoken = {}, order = {}, ids = {} } end
+function T.empty() return { threads = {}, own = {}, count = {}, text = {}, slots = {}, spoken = {}, order = {}, ids = {} } end
 
 -- (v0.2.112) A round of writing is drafted in a folder of its own, which nothing in the game
 -- reads, until it has been read and marked:
@@ -269,7 +288,7 @@ local function lua(v, ind)
 end
 function T.data(data)
     return "-- HN_TalkData.lua: written by tools/talk.lua from the writing folder. Do not change it by hand.\n"
-        .. "return " .. lua({ threads = data.threads, count = data.count, slots = data.slots }, "") .. "\n"
+        .. "return " .. lua({ threads = data.threads, count = data.count, own = data.own, slots = data.slots }, "") .. "\n"
 end
 
 function T.main()
@@ -313,7 +332,7 @@ function T.main()
 end
 
 -- The modules that say what a fact, a slot or an effect is, all their code in one piece.
-T.ENGINE = { "HN_Thread", "HN_Word", "HN_Press", "HN_Past", "HN_Folk", "HN_Moment", "HN_Mood" }
+T.ENGINE = { "HN_Thread", "HN_Word", "HN_Press", "HN_Past", "HN_Folk", "HN_Moment", "HN_Mood", "HN_Flow" }
 function T.engine()
     local out = {}
     for _, n in ipairs(T.ENGINE) do

@@ -9,6 +9,11 @@ thread swap
   press 15
   press 6 if deal.good.before
   again always
+  lead deals.odd if would.trade : What's the oddest thing you've been offered?
+  lead deals.worth if would.trade : What's worth the most now, do you think?
+  lead help.need if trade.nothing : Is there anything you need?
+  lead hard.sorry if not would.trade : I'm sorry for what I did.
+  lead deals.keep if would.trade : Is there anything you'd never swap?
   step start
     do   open trade if would.trade and in.reach
     they comecloser if not in.reach

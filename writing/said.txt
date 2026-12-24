@@ -607,7 +607,7 @@ words chime
   sweet  Don't mind me. I'm just listening.
   sweet  It's nice to hear people talk again.
 
-# A talk broken off, picked up again; and enough for one day (D4). In eight voices.
+# A talk broken off, picked up again (D4). In eight voices. (Enough for one day: flow.txt.)
 words whereleft
   terse     We were talking, before they came. / I hadn't finished, back then.
   warm      Now, where were we, before those things turned up? / Are you all right? We were in the middle of something.
@@ -627,16 +627,6 @@ words yousaid
   careful   You left before we finished. Should we pick it up? / I'd still like an answer, when you have a moment.
   talkative You missed the end! It's fine, I'll do it again. / You left, and I told the rest of it to a fence.
   cold      You left mid-sentence. / I don't care to be walked away from.
-
-words enough
-  terse     That's enough talk for today. / I'm done talking. Tomorrow, maybe.
-  warm      My head's full, dear. Tomorrow, all right? / Let's leave some of it for another day.
-  dry       I'm out of words. They're rationed. / That's more than I've said all month.
-  nervous   Can we stop? I need to stop. Sorry. / It's a lot of questions. It's a lot.
-  blunt     Enough. My ears hurt. / You talk too much. Go away.
-  careful   I'd like some quiet now, if you don't mind. / Let's stop there, before I say too much.
-  talkative Even I'm talked out. Write the date down. / My voice is going. I never thought I'd see the day.
-  cold      This conversation has run its course. / I've given you enough of my time.
 
 # What you said of somebody comes back to them (P10).
 words chatsaidbad

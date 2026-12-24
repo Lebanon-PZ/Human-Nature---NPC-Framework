@@ -275,6 +275,7 @@ function Chat.begin(a, b, topic, it, p, now)
     local re = "chat" .. word .. "re"
     if Thread.data.count[re] == nil then re = "chatre" end
     lines[#lines + 1] = { who = b, l = line(p.rb, p.sb, re, things) }
+    for _, r in ipairs({ p.ra, p.rb }) do HN.Flow.fill(r, HN.Flow.CHATTED) end -- (v0.3.0: company is company)
     noted(p.ra, b, topic.name, nowMin)
     noted(p.rb, a, topic.name, nowMin)
     going[a] = { a = a, b = b, lines = lines, i = 0, at = now }
