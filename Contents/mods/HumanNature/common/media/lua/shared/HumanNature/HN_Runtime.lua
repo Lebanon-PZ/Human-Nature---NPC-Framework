@@ -1411,6 +1411,7 @@ function RT.spawnInSight(player, dist)
                 if open then
                     local rec, body = RT.newPerson(from)
                     if rec == nil then return nil end
+                    HN.tryOnce("stance.standBy", HN.Stance.standBy, body, rec, RT.walkState(rec.id)) -- (v0.2.108: a test wants them there, not moving off)
                     if body ~= nil then HN.tryOnce("rt.sightFace", function() body:faceLocationF(player:getX(), player:getY()) end) end
                     RT.say(player, "Spawned " .. Store.fullName(rec) .. " " .. dist .. " tiles off, facing you")
                     return rec

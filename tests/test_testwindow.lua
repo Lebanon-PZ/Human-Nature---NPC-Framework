@@ -223,7 +223,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 125, "125 buttons (v0.2.107: the Stranger test) (" .. rows .. ")")
+H.expect(rows == 126, "126 buttons (v0.2.108: the Name test) (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -958,9 +958,12 @@ end)()
     HN.Store = { get = function(id) return { id = id } end }
     local why, renewed, ends, chosen = nil, 0, {}, {}
     local Talk
+    local known = {}
     local view = { n = 1, note = "armed", arm = "Baseball Bat", line = "IGUI_HNT_open_plain_2", picks = { "hello", "self", "dead", "bye" } }
     Talk = {
         held = {}, REACH = 3,
+        knowsName = function(r) return known[r.id] == true end,
+        nameFor = function(r) return known[r.id] and "Mara Hale" or getText("IGUI_HNT_stranger") end,
         can = function() return why end,
         begin = function(id) if why ~= nil then return why end Talk.held[id] = true return nil end,
         view = function() return view end,
@@ -1112,6 +1115,10 @@ end)()
     for _ = 1, 20 do w:onMouseWheel(1) end
     H.expect(w.top == 8 - w.L.rows + 1, "to the last and no further")
     w:select(1); H.expect(w.top == 1, "and a controller's pick is always in sight")
+    -- their name, once they have told you
+    view.line, view.lineArg, view.who = "IGUI_HNT_name_sweet_1", "Mara Hale", "Mara Hale"; w:fill()
+    H.expect(table.concat(w.lines, " ") == "I'm Mara Hale. Nice to meet you." and w.title == "Mara Hale", "they say their name: in the line, and at the top from then on")
+    view.line, view.lineArg, view.who = "IGUI_HNT_ok_plain_2", nil, nil
     -- closing
     w:onKeyRelease(1)
     H.expect(UI.open == nil and uiManager[w] == nil and ends[#ends] == "closed", "Esc closes it")
@@ -1155,8 +1162,60 @@ end)()
     H.expect(UI.open == "a", "the screen changes: it is laid out again")
     newWorld()
     H.expect(UI.open == nil and UI.win == nil and UI.prompt == nil, "another world: nothing of the old one")
+    -- the name as you point at somebody (v0.2.108, HN_NameTag)
+    isoToScreenX = function(_, x, y, z) return x * 10 end
+    isoToScreenY = function(_, x, y, z) return y * 10 end
+    local zoom, mx, my = 1, 0, 0
+    local core0 = getCore
+    getCore = function() return H.java("Core", { getScreenWidth = function() return scrW end, getScreenHeight = function() return scrH end, getZoom = function() return zoom end }) end
+    getMouseX = function() return mx end
+    getMouseY = function() return my end
+    function ISUIElement:setWantMouseEvents(v) self.takesMouse = v end
+    function ISUIElement:backMost() end
+    local function bodyAt(x, y, see) return H.java("IsoZombie", { getX = function() return x end, getY = function() return y end, getZ = function() return 0 end, isDead = function() return false end,
+        getCurrentSquare = function() return H.java("IsoGridSquare", { isCanSee = function() return see ~= false end }) end }) end
+    HN.Body = { isAlive = function(b) return not b:isDead() end }
+    HN.RT.bodies = { a = bodyAt(3, 40) }
+    me = H.java("IsoPlayer", { getX = function() return 1 end, getY = function() return 40 end, getZ = function() return 0 end, isDead = function() return false end, isAsleep = function() return asleep end,
+        getVehicle = function() return inCar end, getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end })
+    local newWorld2
+    Events.OnGameStart = { Add = function(f) newWorld2 = f end }
+    local Tag = require "HumanNature/HN_NameTag"
+    mx, my = 30, 340 -- (60 above their feet: their chest)
+    tick()
+    H.expect(Tag.who == "a" and Tag.text == "Stranger" and uiManager[Tag.box] and Tag.box.takesMouse == false, "pointing at a stranger two tiles off: Stranger; and the tag takes no clicks")
+    Tag.box:prerender()
+    H.expect(Tag.box.y + Tag.box.height == 400 - Tag.HIGH - Tag.OVER and math.abs(Tag.box.x + Tag.box.width / 2 - 30) <= 1 and not HN.disabled["nametag.draw"], "over their head")
+    mx = 90; tick()
+    H.expect(Tag.who == nil and uiManager[Tag.box] == nil, "the mouse off them: gone")
+    mx, my = 30, 420; tick()
+    H.expect(Tag.who == nil, "below their feet is not on them")
+    mx, my, zoom = 30, 340, 3; tick()
+    H.expect(Tag.who == nil, "zoomed out a person is smaller")
+    zoom = 1
+    known.a = true; tick()
+    H.expect(Tag.text == "Mara Hale", "somebody whose name you know: that")
+    HN.RT.bodies = { a = bodyAt(3, 60) }; my = 540; tick()
+    H.expect(Tag.text == "Mara Hale", "20 tiles off too")
+    known.a = nil; tick()
+    H.expect(Tag.who == nil, "a stranger that far off: nothing")
+    known.a = true
+    HN.RT.bodies = { a = bodyAt(3, 60, false) }; tick()
+    H.expect(Tag.who == nil, "nobody you can't see")
+    HN.RT.bodies = { a = bodyAt(3, 40), b = bodyAt(4.5, 40) }; known = {}; mx, my = 44, 340; tick()
+    H.expect(Tag.who == "b", "two side by side: the one the mouse is more on")
+    HN.RT.bodies = {}; tick()
+    H.expect(Tag.who == nil, "nobody in the world: nothing")
+    HN.RT.bodies = { a = bodyAt(3, 40) }; mx = 30; tick()
+    H.expect(Tag.who == "a", "(there again)")
+    UI.ask(); tick()
+    H.expect(UI.open == "a" and Tag.who == nil, "not while you talk")
+    UI.close("closed")
+    newWorld2()
+    H.expect(Tag.box == nil and Tag.who == nil, "another world: nothing of the old one")
+    getCore = core0
     local bad = nil
-    for k in pairs(HN.disabled) do if string.find(k, "talkui", 1, true) or string.find(k, "options", 1, true) then bad = k end end
+    for k in pairs(HN.disabled) do if string.find(k, "talkui", 1, true) or string.find(k, "nametag", 1, true) or string.find(k, "options", 1, true) then bad = k end end
     H.expect(bad == nil, "nothing failed along the way (" .. tostring(bad) .. ")")
     getTextManager, getCore, getText, getModStorage, UIManager, getSpecificPlayer, HN.now = realFont, realCore, realGetText, realStore, realUI, realPlayer, realNow
 end)()

@@ -1,6 +1,10 @@
 # Interaction, dialogue and UI: handover (planned 2026-12-23)
 
-**Update, 2026-12-23, v0.2.105: U1 is built** (section 2 below is what it was asked to be). Next: P1, P2, P3 with U2, starting with P1's cost by the Stress test.
+**Update, 2026-12-23, v0.2.108: U1, P1, P2 and U2 are built** and self-run in game (Talk, Prompt, Notice, Stranger and Name tests). Next: P3, what they hold for you and against you (it plugs into `Stance.addHook`), then dialogue D2 to D4.
+- P1 is `HN_Meet.lua`, P2 `HN_Stance.lua`, U2 `HN_NameTag.lua`; tests in `HN_PeopleTest.lua`. One lock for all tests of this kind: `RT.talkTesting`. While a one-press test runs, sizing up is off (`Stance.quiet`), but for its own tests and the Stress and Day tests (`RT.inPlay`).
+- The harness switches `Stance.ON` off by default (startSession): switch it on in a section that is about it.
+- Joe's answers that day: the plan's mix of strangers; P1 before P2; no whispered "hey", greetings organic; a known name shows whenever you point at them in sight, "Stranger" only near; he may bring an open-source voice pack for basic lines later; from now on stop for his test only when it needs a judgement call.
+- U1 (section 2 below is what it was asked to be), v0.2.105:
 - Files: `HN_Talk.lua` (shared: who is meant, may they stop, the hold, the small talk), `HN_TalkUI.lua` (the buttons and the window), `HN_Style.lua` (the three looks), `HN_Options.lua` (the options page, the test window's key too), `HN_TalkTest.lua`, and the words in `shared/Translate/EN/IG_UI.json`.
 - The four things to settle in game are settled: see `ui-plan.md` section 5. The CleanUI mod does not touch our windows.
 - Joe's answers that day, all in the plans: the Talk key is T and can be changed; Sleek is on at first; the window can be dragged and remembers its spot; pausing is the player's choice (off at first); no words over their head while a window is open with them; "Stranger" until learned; whole-sentence replies and a grey line inside the window only; how somebody talks is their personality, not one tone for the mod.

@@ -98,12 +98,13 @@ Talk.MANNERS = MANNERS
 Talk.WORDINGS = {
     open = 3, hello = 2, ok = 2, hungry = 2, thirsty = 2, tired = 2, hurt = 2,
     quiet = 2, some = 2, bye = 2, notnow = 2, wont = 2, danger = 2, left = 2,
-    keepoff = 2, putaway = 2, walkon = 2, easier = 2, greet = 3, again = 2, morning = 2, evening = 2, -- (v0.2.107: HN_Stance)
+    keepoff = 2, putaway = 2, walkon = 2, easier = 2, greet = 3, again = 2, morning = 2, evening = 2,
+    name = 2, -- (v0.2.108: with their name in it) -- (v0.2.107: HN_Stance)
 }
 -- Stage directions: what you notice about them. Not by manner, except the last three.
 Talk.NOTES = { "armed", "hurt", "hungry", "thirsty", "tired", "rough", "plain", "sweet" }
 -- What you can say (IGUI_HNT_you_<id>).
-Talk.PICKS = { "hello", "self", "dead", "bye" }
+Talk.PICKS = { "hello", "name", "self", "dead", "bye" }
 
 local function dist2To(body, player)
     return HN.dist2(body:getX(), body:getY(), player:getX(), player:getY())
@@ -242,6 +243,26 @@ function Talk.say(id, body, key)
 end
 
 ---------------------------------------------------------------------------
+-- Names (v0.2.108, ui-plan.md U2). A stranger is "Stranger" until you learn their name (Joe,
+-- 2026-12-23): when they say it, when you ask, or when somebody says it within your hearing.
+-- Asking is here. Kept with them: rec.told[your name] = true. The other ways call Talk.knowName.
+---------------------------------------------------------------------------
+
+function Talk.knowsName(rec, player)
+    return rec ~= nil and rec.told ~= nil and rec.told[Grudge.key(player)] == true
+end
+function Talk.knowName(rec, player)
+    if Talk.knowsName(rec, player) then return end
+    rec.told = rec.told or {}
+    rec.told[Grudge.key(player)] = true
+    HN.log("you know the name of " .. Store.fullName(rec) .. " now")
+end
+function Talk.nameFor(rec, player)
+    if Talk.knowsName(rec, player) then return Store.fullName(rec) end
+    return getText("IGUI_HNT_stranger")
+end
+
+---------------------------------------------------------------------------
 -- The talk
 ---------------------------------------------------------------------------
 
@@ -250,11 +271,16 @@ local function show(body, rec, st, thought)
     local t = st.talk
     local v = t.view
     v.note, v.arm = Talk.note(body, rec, st, v.note)
-    v.line = Talk.wording(thought, t.manner)
+    v.line, v.lineArg = Talk.wording(thought, t.manner), nil
+    if thought == "name" then
+        Talk.knowName(rec, t.player)
+        v.lineArg = Store.fullName(rec)
+    end
+    v.who = Talk.nameFor(rec, t.player)
     v.picks = {}
     for i = 1, #Talk.PICKS do
         local p = Talk.PICKS[i]
-        if not t.said[p] then v.picks[#v.picks + 1] = p end
+        if not t.said[p] and not (p == "name" and Talk.knowsName(rec, t.player)) then v.picks[#v.picks + 1] = p end
     end
     v.n = (v.n or 0) + 1
 end

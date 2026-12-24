@@ -29508,7 +29508,7 @@ local function section125()
     H.expect(G.busy(st) and not G.urgent(st), "what they were doing waits")
     H.expect(Talk.begin(rec.id, me) == "busy", "one talk at a time")
     local v = Talk.view(rec.id)
-    H.expect(v.line == "IGUI_HNT_open_plain_1" and #v.picks == 4 and v.picks[4] == "bye", "an opening line, and four things to say, goodbye last (" .. tostring(v.line) .. ")")
+    H.expect(v.line == "IGUI_HNT_open_plain_1" and #v.picks == 5 and v.picks[5] == "bye" and v.who == "IGUI_HNT_stranger", "an opening line, and five things to say, goodbye last (" .. tostring(v.line) .. ")")
     for _ = 1, 8 do seconds(1); Talk.renew(rec.id) end
     H.expect(st.talk ~= nil and rec.goalX == nil and #bubbles == 0, "kept up: they stay, and nothing over their head while the window is open")
     put(21602.5, 21603.5)
@@ -29516,7 +29516,10 @@ local function section125()
     H.expect(s.fwd[2] > 0.9, "you walk round them: they turn after you")
     -- the answers are true
     local n = v.n
-    H.expect(Talk.choose(rec.id, 2) == true and v.line == "IGUI_HNT_ok_plain_1" and v.n == n + 1 and #v.picks == 3, "how are you: well; and that is not asked again")
+    H.expect(not Talk.knowsName(rec, me), "(you do not know their name)")
+    H.expect(Talk.choose(rec.id, 2) == true and v.line == "IGUI_HNT_name_plain_1" and v.lineArg == S.fullName(rec) and v.who == S.fullName(rec) and #v.picks == 4 and Talk.knowsName(rec, me), "you ask their name: they say it, and you know it")
+    n = v.n
+    H.expect(Talk.choose(rec.id, 2) == true and v.line == "IGUI_HNT_ok_plain_1" and v.lineArg == nil and v.n == n + 1 and #v.picks == 3, "how are you: well; and that is not asked again")
     H.expect(Talk.choose(rec.id, 2) == true and v.line == "IGUI_HNT_quiet_plain_1", "any dead about: none they know of")
     H.expect(Talk.choose(rec.id, 9) == nil and Talk.choose("nobody", 1) == nil, "a number that is not there: nothing")
     H.expect(Talk.choose(rec.id, 2) == "end" and st.talk == nil and ended[#ended] == "bye", "goodbye ends it")
@@ -29590,6 +29593,7 @@ local function section125()
     -- what ends it
     local function talk() ended, bubbles = {}, {}; st.refusedAt = nil; return Talk.begin(rec.id, me) == nil end
     H.expect(talk(), "(talking)")
+    H.expect(#Talk.view(rec.id).picks == 4 and Talk.view(rec.id).picks[2] == "self", "another day: you are not offered to ask a name you know")
     seconds(2.5)
     H.expect(st.talk ~= nil, "a window that is quiet for 2 seconds still has them")
     seconds(1)

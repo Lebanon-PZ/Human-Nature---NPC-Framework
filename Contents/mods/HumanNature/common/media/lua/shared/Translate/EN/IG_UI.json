@@ -172,5 +172,12 @@
   "IGUI_HNT_evening_plain_1": "Evening.",
   "IGUI_HNT_evening_plain_2": "Evening. Best be indoors soon.",
   "IGUI_HNT_evening_sweet_1": "Good evening. Have you somewhere to sleep?",
-  "IGUI_HNT_evening_sweet_2": "Evening! Take care tonight."
+  "IGUI_HNT_evening_sweet_2": "Evening! Take care tonight.",
+  "IGUI_HNT_name_rough_1": "%1. Don't wear it out.",
+  "IGUI_HNT_name_rough_2": "%1. Happy now?",
+  "IGUI_HNT_name_plain_1": "%1.",
+  "IGUI_HNT_name_plain_2": "It's %1.",
+  "IGUI_HNT_name_sweet_1": "I'm %1. Nice to meet you.",
+  "IGUI_HNT_name_sweet_2": "%1. Thank you for asking.",
+  "IGUI_HNT_you_name": "What do they call you?"
 }

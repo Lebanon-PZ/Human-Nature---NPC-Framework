@@ -6798,3 +6798,23 @@ Then three lines turn the number into what they do: under 10 at ease, under 35 w
 **What went wrong.** You put the axe away, they said "that's better", and in the same breath told you to stop there. Two rules, each right, one after the other. Now they give you half a minute after you do as they ask. People do that too.
 
 **Try it.** In `HN_Stance.lua` change `Stance.RAISED` from 20 to 60 and reload. Point a weapon at the friendliest person you can find.
+
+## 251. Who is the mouse on? (v0.2.108)
+
+**What we built.** Point at a survivor near you: "Stranger". Ask them their name in the talk window, and from then on it is their name.
+
+**The idea: turn it round.** The mouse is a spot on your screen. A survivor stands on a spot in the world. The game can turn a world spot into a screen spot, so we ask that, for each person near enough, and see whether the mouse is inside a box the size of a person there:
+
+```lua
+local sx, sy, size = Tag.onScreen(body)
+local dx, up = math.abs(mx - sx), sy - my
+if dx <= Tag.HALF * size and up >= -10 * size and up <= Tag.HIGH * size then
+```
+
+`up` is their feet minus the mouse, because on a screen y grows *downward*. `size` gets smaller as you zoom out, or the box would be bigger than the person.
+
+**Who knows what, kept where?** That you know somebody's name is a fact about you. But it is kept with them: `rec.told[your name] = true`. They told you. When they die, the note goes with them and nothing is left lying about.
+
+**The tag must not be in the way.** It is a small window of the game's, and windows catch clicks. One line tells it not to: `b:setWantMouseEvents(false)`. Without it you could not click on whatever is behind somebody's name.
+
+**Try it.** In `HN_NameTag.lua` change `Tag.NEAR` from 5 to 30 and reload. Now everybody you point at is "Stranger". See whether you like the street better with the words or without.

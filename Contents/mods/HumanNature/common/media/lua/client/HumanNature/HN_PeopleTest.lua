@@ -243,4 +243,81 @@ function PT.stranger(player)
     RT.after(0.25, strangerStep)
 end
 
+---------------------------------------------------------------------------
+-- Name test (v0.2.108, U2). Somebody is made right beside you and the mouse is put on them (a
+-- stand-in for yours): "Stranger". The mouse beside them: nothing. They tell you their name (by
+-- the talk window's own line): their name, there and in the window. Sent 8 tiles off: the name
+-- still, and "Stranger" for one there whose name you do not know: nothing.
+--  * PASS when each came out right. FAIL: which did not. NOT RUN: no open ground.
+---------------------------------------------------------------------------
+
+local function nameStep()
+    local c = RT.talkTesting
+    if c == nil or c.kind0 ~= "name" then return end
+    local Tag, Talk, UI = HN.NameTag, HN.Talk, HN.TalkUI
+    local rec, body = Store.get(c.id), RT.bodies[c.id]
+    local function stop(text)
+        Tag.testMouse, HN.Stance.test = nil, nil
+        if UI.open ~= nil then UI.close("closed") end
+        finish(c, text)
+    end
+    if body == nil then return stop("NAME TEST NOT RUN: they went away") end
+    local sx, sy, size = Tag.onScreen(body)
+    local stranger, name = getText("IGUI_HNT_stranger"), Store.fullName(rec)
+    c.n = c.n + 1
+    -- (a self-run takes pictures, for whoever looks at it afterwards)
+    if (c.n == 2 or c.n == 12) and HN.Auto ~= nil and HN.Auto.run ~= nil then getCore():TakeFullScreenshot("HN_name" .. c.n .. ".png") end
+    if c.n == 1 then Tag.testMouse = { x = sx, y = sy - 60 * size }
+    elseif c.n == 3 then
+        if Tag.who ~= c.id or Tag.text ~= stranger then return stop("NAME TEST FAIL: pointing at a stranger beside you shows " .. tostring(Tag.text)) end
+        Tag.testMouse = { x = sx + 200 * size, y = sy }
+    elseif c.n == 5 then
+        if Tag.who ~= nil then return stop("NAME TEST FAIL: the mouse is off them and \"" .. tostring(Tag.text) .. "\" still shows") end
+        local why = UI.talkTo(c.id)
+        if why ~= nil then return stop("NAME TEST NOT RUN: they can't talk now (" .. why .. ")") end
+        local i = nil
+        for k, p in ipairs(Talk.view(c.id).picks) do if p == "name" then i = k end end
+        if i == nil then return stop("NAME TEST FAIL: you can't ask a stranger their name") end
+        UI.win:pick(i)
+        if UI.win.title ~= name or string.find(table.concat(UI.win.lines, " "), rec.last, 1, true) == nil then
+            return stop("NAME TEST FAIL: they were asked, and the window says \"" .. tostring(UI.win.title) .. "\": \"" .. table.concat(UI.win.lines, " ") .. "\"")
+        end
+        c.line = table.concat(UI.win.lines, " ")
+    elseif c.n == 11 then
+        UI.close("closed")
+        Tag.testMouse = { x = sx, y = sy - 60 * size }
+    elseif c.n == 13 then
+        if Tag.text ~= name then return stop("NAME TEST FAIL: you know them now, and pointing at them shows " .. tostring(Tag.text)) end
+        -- further off than a stranger's tag goes
+        c.near, Tag.NEAR = Tag.NEAR, 1
+    elseif c.n == 15 then
+        local far = Tag.text
+        rec.told = nil
+        c.far = far
+    elseif c.n == 17 then
+        local gone = Tag.who == nil
+        Tag.NEAR = c.near
+        if c.far ~= name then return stop("NAME TEST FAIL: somebody you know, further off, shows " .. tostring(c.far)) end
+        if not gone then return stop("NAME TEST FAIL: a stranger further off shows " .. tostring(Tag.text)) end
+        return stop("NAME TEST PASS: a stranger beside you is \"" .. stranger .. "\"; asked, they said \"" .. c.line .. "\"; from then on they are " .. name .. ", near and far; a stranger further off shows nothing")
+    end
+    RT.after(0.35, nameStep)
+end
+
+function PT.name(player)
+    player = player or getSpecificPlayer(0)
+    if player == nil or not RT.active then return end
+    if RT.testBusy() then return RT.say(player, "Name test: a test is already running") end
+    local rec = RT.spawnInSight(player, 1)
+    if rec == nil then return RT.say(player, "Name test NOT RUN: no open ground beside you") end
+    RT.standBy(rec.id)
+    RT.walkState(rec.id).gThinkAt = HN.now() + 120000
+    HN.Goals.pending[rec.id] = nil
+    HN.Defend.testHostile, HN.Stance.test = false, "ease"
+    player:faceLocationF(RT.bodies[rec.id]:getX(), RT.bodies[rec.id]:getY())
+    RT.talkTesting = { kind0 = "name", player = player, made = { rec.id }, id = rec.id, n = 0 }
+    RT.say(player, "Name test: stand still; the mouse is not needed")
+    RT.after(1, nameStep)
+end
+
 return PT

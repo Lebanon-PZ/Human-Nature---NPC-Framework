@@ -223,12 +223,12 @@ function Win:fill()
     local sw, sh = core:getScreenWidth(), core:getScreenHeight()
     local pad = math.floor(f * 0.9)
     local textW = UI.width(sw, f) - pad * 3 - math.floor(f * 5.6)
-    self.title = getText("IGUI_HNT_stranger")
+    self.title = v.who or getText("IGUI_HNT_stranger")
     self.titleW = tm:MeasureStringX(FONT, self.title)
     local note
     if v.arm ~= nil then note = getText("IGUI_HNT_note_" .. v.note, v.arm) else note = getText("IGUI_HNT_note_" .. v.note) end
     self.notes = UI.wrap(note, FONT, textW)
-    self.lines = UI.wrap(getText(v.line), FONT_LINE, textW)
+    self.lines = UI.wrap(v.lineArg ~= nil and getText(v.line, v.lineArg) or getText(v.line), FONT_LINE, textW)
     self.picks = {}
     for i = 1, #v.picks do self.picks[i] = getText("IGUI_HNT_you_" .. v.picks[i]) end
     self.footL = getText("IGUI_HNT_answer", tostring(#self.picks))
