@@ -1,6 +1,6 @@
 # Living: needs, health and survival as one module
 
-Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Section 4 says which stages are built (L1, v0.2.90; L2, v0.2.91; L3, v0.2.92).
+Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Section 4 says which stages are built (L1, v0.2.90; L2, v0.2.91; L3, v0.2.92; L4, v0.2.97).
 
 Joe, 2026-12-24, on the three standing plans: "those feel connected". They are one thing seen from three sides:
 
@@ -178,6 +178,17 @@ This is the answer to "what does a survivor do all day". It is the first goal th
 - Other people's things: food in a player's own building is left alone today. That rule stays (Joe's call 4 in the survival plan).
 - Test: a fed, rested survivor with empty pockets near houses; PASS when they set off unasked, come back carrying food and water, and then stop looking.
 - Watch the Stress test after this stage: twenty people all stocking up in the same street is exactly the kind of thing it was built to show.
+
+**Built, v0.2.97** (`HN_Stock.lua`).
+
+- **What am I short of?** Food, water, a weapon, clean bandages, rounds for a gun they carry. Each has a pull that fades with what they have (`Stock.PULL`, `Stock.ENOUGH`), put together as 1 - (1 - a)(1 - b)... No fixed amounts.
+- **Is it worth it?** The pull x how much room is left in what they can carry x how careful they are, less the dark, tiredness, wounds, and zombies seen within 25 tiles not long ago. At most 26 (29 while at it), so Peckish (30) and everything above it comes first. The line to set out is blurred.
+- **Going**: the search there was, for a new kind of thing ("supplies"). At a cupboard they take what they want and go on through the house. They stop when the score falls under `Stock.STOP`, or when the next house is further than it is worth (`Stock.reach`); then three game hours' rest.
+- **What they take** is what the other modules already want of a thing lying about (`Carry.wants`), within what they can carry. Food left behind and a tap they pass are remembered.
+- **Tests**: whoever a button picks leaves off and stands by for three minutes (`RT.standBy`), or every test would find them out.
+- Not done: a backpack is not one of the things they are short of (put to Joe 2026-12-23); corpses and cars; sharing a street; far away on paper (L8); where to keep it all (L5).
+- In game (self-runs, 2026-12-23): one survivor came back from three houses with a can opener, a bottle filled at a tap, a chisel, a pork chop, peanut butter and a granola bar; another found a poor street and gave up. The first run also packed a full mug: open vessels are no longer packed. Stress test with stocking up on: 237 to 239 frames a second, 48 ms of the mod's work a second, as without it; tripping over people no higher than in a run with it off.
+- His to change: all the numbers at the top of `HN_Stock.lua`. Call 3's other half (how much they keep) is built to the plan's suggestion.
 
 ### L5. A home
 

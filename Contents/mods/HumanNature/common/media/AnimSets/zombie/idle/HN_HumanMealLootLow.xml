@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.97, HN_Meal.lua): taking things out of a cupboard, with the player's own move (Bob_IdleLooting_Low, at the player's
+     speed). Plays while the body has HumanNature set and HNMeal is "lootlow". Looped: how long it takes is the
+     game's sum, not the clip's. Priority 28: over a held stance, under a swing or a bandage. A quarter of the way
+     through it sets HNMealPlayed, which tells a test that it played. -->
+<animNode>
+	<m_Name>HN_HumanMealLootLow</m_Name>
+	<m_AnimName>Bob_IdleLooting_Low</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.30</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>28</m_ConditionPriority>
+	<m_Conditions x_name="73a0925d-1ce2-5caf-8f85-076cbc66866f">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="0e49767c-6947-5717-ab00-f46d5fcca6f4">
+		<m_Name>HNMeal</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>lootlow</m_Value>
+	</m_Conditions>
+	<m_Events x_name="8d696f69-a516-53ff-a990-15989ba1656f">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNMealPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

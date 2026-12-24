@@ -367,6 +367,12 @@ local function stop(rec)
     rec.viaZ = nil
 end
 
+-- (v0.2.97) The walk is called off and they stand where they are.
+function Walk.halt(body, rec)
+    stop(rec)
+    if body:getCurrentSquare() ~= nil then body:setVariable("bPathfind", false) end
+end
+
 -- Door sound, as vanilla plays it ("WoodDoor" + "Open" and so on), from the body.
 local function doorSound(door, body, what)
     body:getEmitter():playSoundImpl(door:getSoundPrefix() .. (what or "Open"), door)

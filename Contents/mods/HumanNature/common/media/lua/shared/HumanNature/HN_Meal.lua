@@ -22,6 +22,8 @@
 -- zombie turns up half way. Their weapon is put out of sight meanwhile and is back
 -- the moment it stops (what they hold, Fight.held, never changes).
 --
+--  * (v0.2.97) Taking things out of a cupboard: high, low or in between.
+--
 -- Not yet: a fork or a spoon; sitting down to eat.
 --
 -- Call rate: a start and a stop per meal, drink or bottle (about 8 body calls each and
@@ -68,14 +70,26 @@ function Meal.can(closed, tool, op, ms, after)
     return { move = op == 2 and "openknife" or "open", item = closed, tool = tool, ms = ms, sound = Meal.OPEN_SOUND[op] or Meal.OPEN_SOUND[1], after = after }
 end
 
+-- (v0.2.97) Going through a cupboard: the player's move for its height (the container says
+-- High or Low; ISInventoryTransferAction). What they hold stays in their hands.
+function Meal.loot(c)
+    local at = c:getContainerPosition()
+    if c:getType() == "freezer" and c:getFreezerPosition() ~= nil then at = c:getFreezerPosition() end
+    if at == "High" then return { move = "loothigh", keep = true } end
+    if at == "Low" then return { move = "lootlow", keep = true } end
+    return { move = "loot", keep = true }
+end
+
 local function show(m, what, now)
     local body = m.body
     m.what, m.move, m.at = what, what.move, now
     local left, right = what.item, what.tool
     if what.right then left, right = nil, what.item end
     body:setVariable(Meal.PLAYED_VAR, false)
-    body:setPrimaryHandItem(right)
-    body:setSecondaryHandItem(left)
+    if not what.keep then
+        body:setPrimaryHandItem(right)
+        body:setSecondaryHandItem(left)
+    end
     body:setVariable(Meal.VAR, what.move)
     return true
 end
@@ -116,7 +130,7 @@ function Meal.stop(st)
     HN.tryOnce("meal.stop", function()
         note(m)
         m.body:setVariable(Meal.VAR, "")
-        HN.Fight.showHeld(m.body, m.id)
+        if not (m.what ~= nil and m.what.keep) then HN.Fight.showHeld(m.body, m.id) end
     end)
 end
 

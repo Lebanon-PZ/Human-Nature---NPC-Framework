@@ -17,6 +17,9 @@
 # this script opened and a "quit" step did not close: HN_USE_OPEN=1 tools/autotest.sh "...".
 set -u
 STEPS="${1:?the steps, in quotes}"
+# (v0.2.97) the people a run makes are taken out of the test save before it closes, or they
+# pile up from run to run (38 by 2026-12-23)
+case "$STEPS" in *" quit") STEPS="${STEPS% quit} do:removeAll quit";; esac
 WAIT="${2:-900}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 Z="$(cygpath "$USERPROFILE")/Zomboid"

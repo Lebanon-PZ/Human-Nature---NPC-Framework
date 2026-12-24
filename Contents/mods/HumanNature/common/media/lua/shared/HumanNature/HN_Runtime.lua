@@ -107,6 +107,7 @@ local Bump = require "HumanNature/HN_Bump" -- (v0.1.120: running into people and
 local Sched = require "HumanNature/HN_Sched"
 local Places = require "HumanNature/HN_Places"
 local Goals = require "HumanNature/HN_Goals"
+require "HumanNature/HN_Stock" -- (v0.2.97: stocking up; no local, this file is at the limit)
 local Fight = require "HumanNature/HN_Fight" -- (v0.2.0: the shove, and the game's own hit)
 local Carry = require "HumanNature/HN_Carry" -- (v0.2.4: pockets and bags)
 local Treat = require "HumanNature/HN_Treat" -- (v0.2.9: bandaging their own wounds)
@@ -1449,8 +1450,16 @@ function RT.spawnNear(player)
 end
 
 RT.testPick = nil -- (v0.2.86) the self-run's placed survivor: the tests take this one while their body stands
-function RT.nearestRecordWithBody(x, y)
-    if RT.testPick ~= nil and RT.bodies[RT.testPick] ~= nil and Body.isAlive(RT.bodies[RT.testPick]) then return RT.testPick end
+-- (v0.2.97) Whoever a button of the test window picks leaves off stocking up and stands by
+-- for three minutes, or every test would find them out shopping. keep = true: only looked at.
+function RT.standBy(id, keep)
+    if id ~= nil and not keep and HN.Stock ~= nil and HN.Stock.ON then
+        HN.tryOnce("stock.standBy", HN.Stock.standBy, Store.get(id), RT.walkState(id), RT.bodies[id])
+    end
+    return id
+end
+function RT.nearestRecordWithBody(x, y, keep)
+    if RT.testPick ~= nil and RT.bodies[RT.testPick] ~= nil and Body.isAlive(RT.bodies[RT.testPick]) then return RT.standBy(RT.testPick, keep) end
     local best, bestD2 = nil, nil
     for id, body in pairs(RT.bodies) do
         if Body.isAlive(body) then
@@ -1458,7 +1467,7 @@ function RT.nearestRecordWithBody(x, y)
             if bestD2 == nil or d2 < bestD2 then best, bestD2 = id, d2 end
         end
     end
-    return best
+    return RT.standBy(best, keep)
 end
 
 function RT.walkTo(x, y, z, player)
@@ -1809,7 +1818,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -4119,7 +4128,7 @@ function RT.carryList(player)
     if not needActive() then return end
     player = player or getSpecificPlayer(0)
     if player == nil then return end
-    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY(), true)
     if id == nil then
         RT.say(player, "No survivor nearby")
         return
@@ -4989,6 +4998,78 @@ function RT.packTest(player)
     more.pack = c
     RT.say(player, "Pack test: " .. name .. " is hungry and thirsty, with an apple and a bottle in their pockets; the answer comes by itself")
     RT.after(1, RT.packWatch)
+end
+
+-- Stock test (v0.2.97, living-plan.md L4; one press; by day, near houses). The nearest
+-- survivor is fed, watered and rested, their pockets are emptied, and then nobody tells
+-- them anything. PASS: they set off by themselves, came by something worth having, the
+-- moves for it were seen, and they stopped. What they had is given back, what they took is
+-- kept. Call rate: on command only; one look a second while it runs.
+RT.STOCK_S = 165
+function RT.stockWatch()
+    local c = more.stock
+    if c == nil then return end
+    local rec = Store.get(c.id)
+    local function stop(text)
+        local shown, why = RT.mealShown(c.id)
+        more.stock, HN.Meal.seen = nil, nil
+        if rec ~= nil then for i = 1, #c.keep do Carry.put(rec, c.keep[i]) end end
+        if string.find(text, "TEST PASS", 1, true) ~= nil then
+            if shown then text = text .. "; " .. why else text = string.gsub(text, "TEST PASS", "TEST FAIL", 1) .. ", but " .. why end
+        end
+        RT.say(c.player, text)
+    end
+    if rec == nil or RT.bodies[c.id] == nil then return stop("STOCK TEST NOT RUN: " .. c.name .. " is gone") end
+    local st = RT.walkState(c.id)
+    local secs = (getTimestampMs() - c.start) / 1000
+    local on = st.goal ~= nil and st.goal.name == "stock"
+    if on and c.off == nil then c.off = secs end
+    local got = {}
+    for i = 1, rec.inv ~= nil and #rec.inv or 0 do got[i] = tostring(rec.inv[i].d) end
+    local what = #got .. " thing(s) (" .. table.concat(got, ", ") .. ")"
+    if c.off == nil then
+        if secs < 20 then return RT.after(1, RT.stockWatch) end
+        if Goals.busy(st) or st.goal ~= nil then return stop("STOCK TEST NOT RUN: something else kept " .. c.name .. " busy") end
+        return stop("STOCK TEST FAIL: " .. c.name .. " has empty pockets and does not go looking")
+    end
+    if on and secs < RT.STOCK_S then return RT.after(1, RT.stockWatch) end
+    local s = HN.Stock.score(rec, st, Places.now(), RT.bodies[c.id]:getX(), RT.bodies[c.id]:getY(), rec.z)
+    local said = c.name .. " set off by themselves and has " .. what .. "; how much they want to go falls from " .. HN.round(c.score) .. " to " .. HN.round(s)
+    if on then -- (poor houses, a long way between: what counts is that they found things and want it less for it)
+        return stop("STOCK TEST " .. (#got > 0 and s < c.score and "PASS: " or "NOT PROVEN: ") .. said .. "; still at it after " .. RT.STOCK_S .. " s")
+    end
+    local last = st.gLast
+    if #got == 0 then return stop("STOCK TEST NOT PROVEN: " .. c.name .. " set off by themselves and found nothing (" .. tostring(last ~= nil and last.text) .. ")") end
+    if s >= c.score then return stop("STOCK TEST FAIL: " .. said) end
+    return stop("STOCK TEST PASS: " .. said .. ". " .. tostring(last ~= nil and last.text))
+end
+function RT.stockTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then return RT.say(player, "Stock test: a test is already running") end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then return RT.say(player, "Stock test NOT RUN: no survivor nearby") end
+    local rec, st, body = Store.get(id), RT.walkState(id), RT.bodies[id]
+    local name = Store.fullName(rec)
+    if Goals.busy(st) or st.asleep then return RT.say(player, "Stock test NOT RUN: " .. name .. " is busy or asleep") end
+    if Goals.isNight() then return RT.say(player, "Stock test NOT RUN: it is night, and they stay in. Try by day") end
+    Goals.drop(st, "a test")
+    local c = { id = id, name = name, player = player, start = getTimestampMs(), keep = rec.inv or {} }
+    rec.inv = nil
+    Carry.touch(rec)
+    for i = 1, #Needs.KINDS do Needs.set(rec, Needs.KINDS[i], 0) end
+    if rec.gNo ~= nil then rec.gNo.stock = nil end
+    for i = rec.searched ~= nil and #rec.searched or 0, 1, -1 do
+        if rec.searched[i].k == "supplies" then table.remove(rec.searched, i) end
+    end
+    c.score = HN.Stock.score(rec, st, Places.now(), body:getX(), body:getY(), rec.z)
+    HN.Stock.quiet[id] = nil
+    HN.Meal.seen = {}
+    more.stock = c
+    st.gThinkAt = nil
+    RT.say(player, "Stock test: " .. name .. " has empty pockets and a quiet day; the answer comes in under 3 minutes")
+    RT.after(1, RT.stockWatch)
 end
 
 -- Make one real, hostile zombie on a chosen tile (on command only; for testing what

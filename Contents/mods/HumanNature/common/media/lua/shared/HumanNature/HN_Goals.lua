@@ -130,6 +130,11 @@
 -- 0.4 up, at the height of a mattress. Beds that lie on the ground (Places.lowBed: a
 -- sleeping bag, a tent, a mat) use the ground's moves too.
 --
+-- (v0.2.97, living-plan.md L4) Stocking up (HN_Stock) is a goal of its own kind: no need
+-- of now ("why" says the reason), "direct" (at a cupboard they take what they want and go
+-- on through the house), "enough" (when to stop), "reach" (how far to the next house),
+-- "keep", "squares" and "restMin" in place of the numbers of the others.
+--
 -- Session state: st.goal (the goal in hand), st.gThinkAt, st.gLast (the last goal's
 -- end, for the tests). Saved: rec.places, rec.searched (HN_Places) and rec.gNo (a
 -- goal resting after a search found nothing, until a game minute).
@@ -340,7 +345,12 @@ end
 
 local function giveUp(rec, st, g, nowMin)
     rec.gNo = rec.gNo or {}
-    rec.gNo[g.name] = nowMin + Goals.REST_MIN
+    rec.gNo[g.name] = nowMin + (g.goal.restMin or Goals.REST_MIN)
+    if g.goal.direct then -- (v0.2.97)
+        local text = name(rec) .. ((g.got or 0) > 0 and " has been through the houses worth going to" or " finds no supplies worth going for")
+        HN.log(text)
+        return finish(rec, st, (g.got or 0) > 0, text)
+    end
     local text = name(rec) .. " finds no " .. g.goal.word .. " nearby; will look again in an hour"
     HN.log(text)
     finish(rec, st, false, text)
@@ -431,7 +441,17 @@ nextRoom = function(body, rec, st, g, nowMin, allDone)
         return
     end
     Places.markSearched(rec, g.b, g.goal.kind, nowMin)
-    HN.log(name(rec) .. " finds no " .. g.goal.word .. " in this building")
+    if (g.gotHere or 0) > 0 then
+        HN.log(name(rec) .. " has been through this building")
+    else
+        HN.log(name(rec) .. " finds no " .. g.goal.word .. " in this building")
+    end
+    g.gotHere = 0
+    if g.goal.enough ~= nil and g.goal.enough(rec, st, nowMin, body) then -- (v0.2.97)
+        local text = name(rec) .. " has enough to be going on with"
+        HN.log(text)
+        return finish(rec, st, true, text)
+    end
     if Goals.floorNow(rec, g) then g.stage = "floor" return end -- (v0.2.91)
     if g.buildings >= Goals.MAX_BUILDINGS then return giveUp(rec, st, g, nowMin) end
     g.stage = "look"
@@ -475,6 +495,9 @@ arrived = function(body, rec, st, g, nowMin)
         g.stage = "scan"
         g.scan = Places.scanStart(g.room, g.z)
         HN.log(name(rec) .. " looks through the " .. tostring(g.room.name or "room") .. " for " .. forWord(g.goal))
+    elseif g.stage == "go" and g.goal.direct then
+        g.stage, g.useAt, g.stepped, g.job, g.took = "pack", nil, nil, nil, {} -- (v0.2.97: straight to taking)
+        g.obj = g.obj or Places.onSquare(getCell():getGridSquare(g.place.x, g.place.y, g.place.z), g.goal.kind, rec)
     elseif g.stage == "go" then
         g.stage, g.useAt, g.stepped = "use", nil, nil
         if g.goal.secure ~= nil and g.place ~= nil then
@@ -504,6 +527,7 @@ local function walkFailed(body, rec, st, g, nowMin)
         HN.log(name(rec) .. " can't get into the " .. tostring(g.room.name or "room"))
         return nextRoom(body, rec, st, g, nowMin)
     end
+    if g.goal.direct and g.stage == "go" and g.scan ~= nil then g.stage, g.place, g.obj = "scan", nil, nil return end -- (v0.2.97: leave that one)
     if g.place ~= nil then Places.fail(g.place, nowMin) end
     HN.log(name(rec) .. " can't get to the " .. g.goal.word .. " at " .. tostring(g.place and g.place.x) .. "," .. tostring(g.place and g.place.y))
     g.place, g.obj = nil, nil
@@ -568,7 +592,7 @@ function Goals.reachSpot(p)
     return p.x + 0.5 + dx * Goals.REACH, p.y + 0.5 + dy * Goals.REACH
 end
 local function stepUp(body, rec, st, g, now)
-    if g.stepped or (g.goal.kind ~= "water" and g.goal.kind ~= "food") then return true end
+    if g.stepped or (g.goal.kind ~= "water" and g.goal.kind ~= "food" and not g.goal.direct) then return true end
     local tx, ty = Goals.reachSpot(g.place)
     if tx == nil then g.stepped = true return true end
     if g.stepAt == nil and not near(body, g.place.sx, g.place.sy, g.place.z) then -- (a fright took them off: walk back)
@@ -673,31 +697,55 @@ local function pocketStep(body, rec, st, g, now, nowMin)
 end
 
 -- (v0.2.92) At the place still, the need met: one more thing at a time (see the header).
+-- (v0.2.97) A "direct" goal (stocking up) comes here straight from finding the thing, and
+-- goes on through the room when there is nothing more to do at this one.
 local function packStep(body, rec, st, g, now)
     local p = g.place
+    local fright = Goals.zombieNear(st, now, body:getX(), body:getY(), g.goal.safeR)
     local function done()
         if #g.took > 0 then
             HN.log(name(rec) .. " " .. g.goal.tookWord .. " " .. table.concat(g.took, ", ") .. " (carrying " .. Carry.tenths(Carry.load(rec)) .. " of " .. Carry.limit(rec) .. ")")
         end
-        finish(rec, st, true, g.doneText)
+        if not g.goal.direct then return finish(rec, st, true, g.doneText) end
+        g.got, g.gotHere = (g.got or 0) + #g.took, (g.gotHere or 0) + #g.took
+        local nowMin = Places.now()
+        if fright then
+            rec.gNo = rec.gNo or {}
+            rec.gNo[g.name] = nowMin + Goals.REST_MIN
+            local text = name(rec) .. " leaves the rest: a zombie is near"
+            HN.log(text)
+            return finish(rec, st, g.got > 0, text)
+        end
+        if g.obj ~= nil and p ~= nil then HN.tryOnce("goals.leave", g.goal.leave, rec, g, g.obj, nowMin) end
+        if g.goal.enough(rec, st, nowMin, body) then
+            local text = name(rec) .. " has enough to be going on with"
+            HN.log(text)
+            return finish(rec, st, true, text)
+        end
+        g.stage, g.place, g.obj, g.took = "scan", nil, nil, {}
     end
-    if p == nil or g.obj == nil or not near(body, p.sx, p.sy, p.z) or Goals.zombieNear(st, now, body:getX(), body:getY(), g.goal.safeR) then return done() end
+    if p == nil or g.obj == nil or not near(body, p.sx, p.sy, p.z) or fright then
+        Goals.stopUse(g)
+        return done()
+    end
     if g.notBefore ~= nil and now < g.notBefore then return end -- (v0.2.95: looking up)
-    if g.job == nil then
-        g.job = HN.tryOnce("goals.after." .. g.name, g.goal.after, body, rec, st, g, g.obj)
-        if g.job == nil then return done() end
-        g.useAt = now + g.job.ms
-        local shown = g.job.show
-        begin(body, rec, st, g, now, shown ~= nil and function() return shown end or nil, nil, g.job.sound)
-        return
+    if g.goal.direct and g.job == nil and not stepUp(body, rec, st, g, now) then return end
+    if g.job ~= nil then
+        if g.useAt == nil then g.job = nil return end -- (a fright came between: the thing in hand is left)
+        if now < g.useAt then return meanwhile(body, st, g, now) end
+        local words = HN.tryOnce("goals.took." .. g.name, g.job.run)
+        Goals.stopUse(g)
+        g.stepped, g.job = true, nil
+        if words == nil then return done() end
+        g.took[#g.took + 1] = words
+        -- (v0.2.97: straight on to the next, so that the hands do not stop between two things)
     end
-    if g.useAt == nil then g.job = nil return end -- (a fright came between: the thing in hand is left)
-    if now < g.useAt then return meanwhile(body, st, g, now) end
-    local words = HN.tryOnce("goals.took." .. g.name, g.job.run)
-    Goals.stopUse(g)
-    g.job = nil
-    if words == nil then return done() end
-    g.took[#g.took + 1] = words
+    g.job = HN.tryOnce("goals.after." .. g.name, g.goal.after, body, rec, st, g, g.obj)
+    if g.job == nil then return done() end
+    g.useAt = now + g.job.ms
+    HN.tryOnce("goals.face", function() body:faceLocationF(p.x + 0.5, p.y + 0.5) end)
+    local shown = g.job.show
+    begin(body, rec, st, g, now, shown ~= nil and function() return shown end or nil, nil, g.job.sound)
 end
 
 -- (v0.1.112) Glancing ahead while going through a building: a room seen that suits
@@ -748,7 +796,7 @@ local function run(body, rec, st, g, now)
         return
     end
     if g.stage == "scan" then
-        local obj, fx, fy = Places.scanStep(g.scan, g.goal.kind, nil, rec)
+        local obj, fx, fy = Places.scanStep(g.scan, g.goal.kind, g.goal.squares, rec)
         if obj == "done" then return nextRoom(body, rec, st, g, nowMin) end
         if obj ~= nil then
             local sx, sy = Places.standBeside(fx, fy, g.z, body:getX(), body:getY())
@@ -762,12 +810,18 @@ local function run(body, rec, st, g, now)
                 end
                 return
             end
-            local p = Places.remember(rec, g.goal.kind, fx, fy, g.z, sx, sy, g.b, nowMin)
+            local p
+            if g.goal.direct then
+                p = { k = g.goal.kind, x = fx, y = fy, z = g.z, sx = sx, sy = sy, b = g.b } -- (v0.2.97: not a place to come back to)
+            else
+                p = Places.remember(rec, g.goal.kind, fx, fy, g.z, sx, sy, g.b, nowMin)
+            end
             g.stage, g.place, g.obj = "go", p, obj
             local word = Places.word(obj, g.goal.word)
             local what = "a " .. word
             if g.goal.found ~= nil then what = g.goal.found(word) end
-            HN.log(name(rec) .. " finds " .. what .. " at " .. fx .. "," .. fy)
+            if g.goal.direct then HN.dlog(name(rec) .. " sees something of use in the " .. word .. " at " .. fx .. "," .. fy) else
+            HN.log(name(rec) .. " finds " .. what .. " at " .. fx .. "," .. fy) end
             if walk(body, rec, st, g, sx, sy, g.z) then arrived(body, rec, st, g, nowMin) end
         end
         return
@@ -776,6 +830,10 @@ local function run(body, rec, st, g, now)
     if g.stage == "pack" then return packStep(body, rec, st, g, now) end
     if g.stage == "floor" then return Goals.floorStep(body, rec, st, g, now, nowMin, search, finish) end
     if g.stage == "look" and Goals.floorNow(rec, g) then g.stage = "floor" return end -- (v0.2.91: it got that bad on the way)
+    if g.stage == "look" and g.goal.reach ~= nil then -- (v0.2.97: how far is it worth going?)
+        if g.reach == nil then g.reach = g.goal.reach(rec, st, nowMin, body) end
+        if g.look.r > g.reach then g.reach = nil return giveUp(rec, st, g, nowMin) end
+    end
     if g.stage == "look" then
         local wnow = Flee.worldMinutes()
         local function risky(x, y) return Flee.dangerOn(rec, st, wnow, g.look.z, x, y, x, y, Flee.DANGER_R) ~= nil end
@@ -783,6 +841,7 @@ local function run(body, rec, st, g, now)
         if sq == "none" then return giveUp(rec, st, g, nowMin) end
         if sq ~= nil then
             local def, b = Places.buildingOf(sq)
+            g.reach = nil
             HN.log(name(rec) .. " heads for the building at " .. sq:getX() .. "," .. sq:getY() .. " to look for " .. forWord(g.goal))
             return enterBuilding(body, rec, st, g, def, b, math.floor(body:getZ()), sq:getX(), sq:getY(), nowMin)
         end
@@ -803,6 +862,10 @@ end
 local function start(body, rec, st, now, goal)
     local g = { name = goal.name, goal = goal, buildings = 0 }
     st.goal = g
+    if goal.need == nil then -- (v0.2.97: stocking up answers no need of now)
+        HN.log(name(rec) .. " goes looking for " .. forWord(goal) .. " (" .. goal.why(rec) .. ")")
+        return search(body, rec, st, g, Places.now())
+    end
     local lv = Needs.level(rec, goal.need)
     local e = goal.pocket ~= nil and goal.pocket(rec, st, Places.now(), body:getX(), body:getY()) or nil
     if e ~= nil then
@@ -822,7 +885,7 @@ function Goals.think(body, rec, st, now)
     for i = 1, #Goals.list do
         local goal = Goals.list[i]
         local s = HN.tryOnce("goals.score." .. goal.name, goal.score, rec, st, nowMin, x, y) or 0
-        if g ~= nil and g.name == goal.name then s = s + Goals.KEEP end
+        if g ~= nil and g.name == goal.name then s = s + (goal.keep or Goals.KEEP) end
         if s > bestScore then best, bestScore = goal, s end
     end
     if best == nil then

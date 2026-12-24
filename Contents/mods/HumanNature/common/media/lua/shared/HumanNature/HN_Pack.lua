@@ -51,7 +51,7 @@
 --   can:   cn = what it is once open, ez = true (opens by itself)
 --   drink: fc = litres it holds, fl = litres in it, ft = of what, fp = thirst a litre,
 --          bt = true (worth keeping empty, and filled again), ds, fs = the sounds of
---          drinking from it and of filling it
+--          drinking from it and of filling it, sl = true (it would spill: never packed)
 --   op = 1 a can opener, 2 a sharp knife
 --
 -- Call rate: nothing on a timer. Pack.food and Pack.drink: table math over what they
@@ -105,6 +105,7 @@ Pack.EASY = { ["Base.CannedCornedBeef"] = true, ["Base.CannedSardines"] = true }
 -- Things that close and are made to be drunk from, by the game's name for the container
 -- (lower case, part of it). Others (a pot, a bucket, a mug) spill or are too much.
 Pack.BOTTLES = { "bottle", "canteen", "flask", "waterbag" }
+Pack.CLOSED = { "bottle", "canteen", "flask", "waterbag", "canpop", "canbeer", "cantin", "carton", "jar", "jerrycan" } -- (v0.2.97) what does not spill in a pocket; a mug, a glass, a bowl or a bucket does
 Pack.NOT_BOTTLES = { "bleach", "clean", "cologne", "perfume", "dispenser", "hotwater", "hairdye", "feeding" }
 
 local function has(name, words)
@@ -142,6 +143,7 @@ local function readDrink(item, fc, e)
         if type(f) == "string" and f ~= "" then e.fs = f end
     end
     if fc:isEmpty() then return end
+    if not has(kind, Pack.CLOSED) then e.sl = true end
     e.fl = fc:getAmount()
     e.ft = tostring(fc:getPrimaryFluid():getFluidTypeString())
     if fc:isMixture() or fc:isTainted() or fc:isPoisonous() then return end
@@ -405,7 +407,7 @@ function Pack.worth(rec, e, now)
     elseif e.bt and (e.fp ~= nil or (e.fl or 0) <= 0) then
         v = e.fc * Pack.WATER * math.exp(-water / Pack.WATER_DAY)
         w = (e.w or 0) + e.fc -- (it will be full)
-    elseif e.fp ~= nil then
+    elseif e.fp ~= nil and not e.sl then
         v = e.fl * e.fp * 2 * Pack.WATER * math.exp(-water / Pack.WATER_DAY)
     elseif e.op == 1 and op ~= 1 then
         v = Pack.OPENER
@@ -464,6 +466,19 @@ function Pack.lookIn(obj)
     return out
 end
 
+-- Taking one thing out of a cupboard: x = { item, c = its container, e = its entry }.
+function Pack.takeJob(rec, st, obj, x)
+    return { ms = Pack.takeMs(rec, (x.e.w or 0) + Carry.inside(x.e)), show = Meal.loot(x.c), run = function()
+        if not x.c:contains(x.item) then return nil end -- (someone else took it)
+        x.c:DoRemoveItem(x.item)
+        x.c:setDrawDirty(true)
+        HN.tryOnce("goals.overlay", function() ItemPicker.updateOverlaySprite(obj) end)
+        Carry.put(rec, x.e)
+        Carry.mood(rec, st)
+        return tostring(x.e.d)
+    end }
+end
+
 function Pack.afterMeal(body, rec, st, g, obj)
     if instanceof(obj, "IsoWorldInventoryObject") then return nil end
     local now = Needs.now()
@@ -478,15 +493,7 @@ function Pack.afterMeal(body, rec, st, g, obj)
     end
     if best == nil then return nil end
     best.done = true
-    return { ms = Pack.takeMs(rec, (best.e.w or 0) + Carry.inside(best.e)), run = function()
-        if not best.c:contains(best.item) then return nil end -- (someone else took it)
-        best.c:DoRemoveItem(best.item)
-        best.c:setDrawDirty(true)
-        HN.tryOnce("goals.overlay", function() ItemPicker.updateOverlaySprite(obj) end)
-        Carry.put(rec, best.e)
-        Carry.mood(rec, st)
-        return tostring(best.e.d)
-    end }
+    return Pack.takeJob(rec, st, obj, best)
 end
 
 -- The bottle to fill, and how much goes in: what fits in it, what the tap has, what they

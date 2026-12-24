@@ -75,7 +75,7 @@ local Places = {}
 HN.Places = Places
 
 Places.MAX = 8               -- known places kept per survivor
-Places.SEARCHED_MAX = 6      -- buildings remembered as searched
+Places.SEARCHED_MAX = 12     -- buildings remembered as searched
 Places.NO_HOURS = 2          -- a place that failed is left alone this long
 Places.EMPTY_HOURS = 24      -- a building with none of a thing is not searched for it again this long
 Places.SQUARES_PER_PASS = 10 -- squares looked at per pass while going through a room

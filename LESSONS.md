@@ -6510,3 +6510,31 @@ if named(n, Places.TO_LIE_ON) then return 2 end
 **Watch out for.** Order matters in a list of ifs. A bar stool is called "Bar Stool", a waiting room chair "Chairs". We ask "never" first, then "couch", then "chair", so a thing with two matching words gets the answer we want.
 
 **Try it.** Add `"bench"` to `Places.NOT_TO_SLEEP`, and see who still sleeps in the park.
+
+## 240. What am I short of? (v0.2.97)
+
+**What we built.** Survivors with nothing to do look ahead. They go through houses for food, water, a weapon, bandages and rounds, and stop when they have enough.
+
+**The idea: adding up reasons without going over the top.** Being short of water is a reason to go out (0.9). So is being short of food (0.8). Add them and you get 1.7, more than "completely". So we multiply what is left over instead:
+
+```lua
+left = left * (1 - v)
+```
+
+Start with `left = 1`. Water leaves 0.1 of it, food then leaves 0.02. How much they want to go is `1 - left`: 0.98. Every reason counts, and it never passes 1.
+
+**Reuse beats rewriting.** The new goal has hardly any code for walking, searching or choosing. The search through a house was there already, for food. We only told it to look for a new kind of thing, and gave that a test:
+
+```lua
+Places.TEST.supplies = function(obj, rec)
+```
+
+And what is worth taking? Each module already answers that for things lying on the floor. We ask the same question of things in a cupboard.
+
+**What the check caught.** Stocking up must never come before hunger. The first line of hunger scores 30, and we capped stocking up at 29. But whoever is already at something gets 3 extra so they do not dither, and 29 + 3 is 32. A Peckish survivor kept on shopping. When you set a limit, look for everything added after it.
+
+**Planted mistakes.** We broke the code in twelve places on purpose. Five of the breaks went unnoticed at first. One of them let survivors take things too heavy to carry. Each now has its own check.
+
+**A tidy test save.** Joe: "brother why are so many npcs spawning". Every self-run left its people behind in the test copy, up to 38. A run now takes them out before it closes.
+
+**Try it.** In `HN_Stock.lua` change `Stock.DARK = 12` to `0` and watch who goes out at night.
