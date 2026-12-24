@@ -28,7 +28,10 @@
 -- tap they pass. Food they leave behind is remembered, and so is a tap.
 -- Never from a building a player made (Places.buildingOf leaves those out).
 --
--- Not yet: where to keep it (a home, L5), sharing a street with others, corpses, cars,
+-- (v0.2.100) With a home, an empty larder is one more thing to be short of, and food for it
+-- is worth carrying past what they need on them (HN_Larder).
+--
+-- Not yet: sharing a street with others, corpses, cars,
 -- far away on paper (L8).
 --
 -- Session: Stock.quiet (id -> real ms): a test wants this one to stand by. Saved:
@@ -58,9 +61,9 @@ HN.Stock = Stock
 Stock.ON = true
 Stock.TOP = 25          -- the score of someone with nothing at all
 Stock.MOST = 26         -- never more: with Stock.KEEP on top still under Peckish (30)
-Stock.PULL = { food = 0.8, water = 0.9, bandages = 0.5, weapon = 0.6, rounds = 0.5, bag = 0.25 }
-Stock.ENOUGH = { food = Pack.FOOD_DAY, water = Pack.WATER_DAY, bandages = 1, rounds = 15, bag = 10 } -- this much takes the pull down to about a third
-Stock.WORDS = { food = "food", water = "water", bandages = "bandages", weapon = "a weapon", rounds = "rounds for their gun", bag = "a backpack" }
+Stock.PULL = { food = 0.8, water = 0.9, bandages = 0.5, weapon = 0.6, rounds = 0.5, bag = 0.25, larder = 0.5 }
+Stock.ENOUGH = { food = Pack.FOOD_DAY, water = Pack.WATER_DAY, bandages = 1, rounds = 15, bag = 10, larder = 3 * Pack.FOOD_DAY } -- this much takes the pull down to about a third
+Stock.WORDS = { food = "food", water = "water", bandages = "bandages", weapon = "a weapon", rounds = "rounds for their gun", bag = "a backpack", larder = "food at home" }
 Stock.DARK = 16         -- against it: the night (v0.2.99: was 12; people have a home to be in)
 Stock.TIRED = 5         -- ... each level of tiredness
 Stock.HURT = 0.2        -- ... each point of health gone
@@ -92,6 +95,7 @@ function Stock.have(rec)
         if x.wd ~= nil or x.g then h.weapon = 1 end
         return nil
     end)
+    if rec.home ~= nil and HN.Larder ~= nil and HN.Home.ON then h.larder = rec.home.box ~= nil and rec.home.box.food or 0 end -- (v0.2.100: by what they last saw in it)
     local gun = HN.Gun ~= nil and HN.Gun.has(rec) or nil
     if gun ~= nil then
         local ready, spare = HN.Gun.stock(rec, gun)
@@ -120,7 +124,7 @@ function Stock.short(rec)
     end
     return 1 - left, word
 end
-Stock.KINDS = { "water", "food", "weapon", "bandages", "rounds", "bag" }
+Stock.KINDS = { "water", "food", "weapon", "bandages", "rounds", "bag", "larder" }
 
 -- Is it worth going for? The score, how short they are, and what they miss most.
 function Stock.score(rec, st, nowMin, x, y, z)
@@ -175,6 +179,12 @@ end
 
 -- Would they take this real thing out of a cupboard? Its entry, and how much they want it.
 function Stock.would(rec, st, item)
+    st.haul = HN.Larder ~= nil and HN.Larder.haul(rec, st) or nil -- (v0.2.100: there is a larder to fill)
+    local e, v = Stock.weigh(rec, st, item)
+    st.haul = nil
+    return e, v
+end
+function Stock.weigh(rec, st, item)
     if Carry.wants(rec, st, item) ~= true then return nil end
     local e = Carry.read(item)
     if not Carry.fits(rec, e) then return nil end
@@ -213,7 +223,7 @@ function Stock.bottleToFill(rec)
 end
 
 Places.TEST.supplies = function(obj, rec)
-    if rec == nil then return false end
+    if rec == nil or (rec.home ~= nil and rec.home.box ~= nil and HN.Larder.mine(rec, obj)) then return false end -- (v0.2.100: not their own larder)
     local n = obj:getContainerCount()
     if n ~= nil and n > 0 then return #Stock.lookIn(rec, HN.RT.walkState(rec.id), obj, true) > 0 end
     return Stock.bottleToFill(rec) and Pack.toFill(rec, obj) ~= nil

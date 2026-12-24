@@ -1079,6 +1079,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Carry"] = nil -- (v0.2.4: pockets and bags)
     package.loaded["HumanNature/HN_Treat"] = nil -- (v0.2.9: bandaging)
     package.loaded["HumanNature/HN_Pack"] = nil -- (v0.2.92: food and water carried)
+    package.loaded["HumanNature/HN_Larder"] = nil -- (v0.2.100: food kept at home)
     package.loaded["HumanNature/HN_Home"] = nil -- (v0.2.99: a home)
     package.loaded["HumanNature/HN_Bag"] = nil -- (v0.2.98: the bag on their back)
     package.loaded["HumanNature/HN_Stock"] = nil -- (v0.2.97: stocking up)
@@ -27842,6 +27843,216 @@ local function section119()
     timeOfDay = nil
 end
 
+---------------------------------------------------------------------------
+-- 120. Food kept at home (v0.2.100, living-plan.md L5, second half): which cupboard, what
+-- they can spare, taking it there, eating from it, going out to fill it, the Larder test.
+---------------------------------------------------------------------------
+local function section120()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    worldHours, timeOfDay = 9.5, 12
+    placePlayer(10210.5, 10208.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, C, N, G, P, M, D, K, Pk = HN.RT, HN.Carry, HN.Needs, HN.Goals, HN.Places, HN.Home, HN.Larder, HN.Stock, HN.Pack
+    local realLook = C.look
+    C.look = function() return nil end
+    local function near(a, b, tol) return a ~= nil and b ~= nil and math.abs(a - b) <= (tol or 0.001) end
+    local function thing(t) return C.read(instanceItem(t)) end
+    local realPicker = ItemPicker
+    ItemPicker = { fillContainer = function() end, updateOverlaySprite = function() end }
+
+    -- a house: a kitchen with a counter and a stove, a bedroom with a bigger wardrobe
+    local hRooms, made = {}, {}
+    local def = H.java("BuildingDef", { getIDString = function() return "house10200" end, getRooms = function() return list(hRooms) end, isUserDefined = function() return false end })
+    local iso = H.java("IsoBuilding", { getDef = function() return def end })
+    for i, n in ipairs({ "kitchen", "bedroom" }) do
+        local x = 10200 + (i - 1) * 4
+        local rd = makeRoomDef("r102" .. i, n, x, 10200, 4, 4)
+        local ro = H.java("IsoRoom", { getRoomDef = function() return rd end, getBuilding = function() return iso end, getName = function() return n end })
+        for xx = x, x + 3 do for yy = 10200, 10203 do rooms[key(xx, yy, 0)] = ro; buildings[key(xx, yy, 0)] = iso end end
+        hRooms[i] = rd
+    end
+    for y = 10200, 10203 do opening(10203, y, 10204, y) end
+    local function cupboard(kind, cap, x, y)
+        local t = { items = {}, cap = cap }
+        local box = H.java("ItemContainer", {
+            getContainerPosition = function() return "High" end, getFreezerPosition = function() return nil end, getType = function() return kind end, isExplored = function() return true end, setDrawDirty = function() end,
+            getCapacity = function() return t.cap end, getCapacityWeight = function() local w = 0; for _, it in ipairs(t.items) do w = w + it:getActualWeight() end return w end,
+            isItemAllowed = function() return t.allowed ~= false end, AddItem = function(_, it) t.items[#t.items + 1] = it; return it end,
+            getItems = function() return list(t.items) end,
+            getItemsFromCategory = function() local out = {}; for _, it in ipairs(t.items) do if instanceof(it, "Food") then out[#out + 1] = it end end return list(out) end,
+            contains = function(_, it) for _, o in ipairs(t.items) do if o == it then return true end end return false end,
+            DoRemoveItem = function(_, it) for i = #t.items, 1, -1 do if t.items[i] == it then table.remove(t.items, i) end end end })
+        t.obj = H.java("IsoObject", { getX = function() return x end, getY = function() return y end, getZ = function() return 0 end, getSprite = function() return nil end,
+            hasWater = function() return false end, isTaintedWater = function() return false end, getFluidAmount = function() return 0 end, getContainerCount = function() return 1 end, getContainerByIndex = function() return box end,
+            getProperties = function() return H.java("PropertyContainer", { has = function() return false end, get = function(_, k) if k == "CustomName" then return kind end return nil end }) end })
+        squareObjs[key(x, y, 0)], solids[key(x, y, 0)] = { t.obj }, true
+        made[#made + 1] = key(x, y, 0)
+        t.count = function(ty) local n = 0; for _, it in ipairs(t.items) do if it:getFullType() == ty then n = n + 1 end end return n end
+        return t
+    end
+    local stove, counter, robe = cupboard("stove", 40, 10200, 10200), cupboard("counter", 20, 10202, 10200), cupboard("wardrobe", 30, 10207, 10200)
+
+    local function person(x, y)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr, rec.pe = x, y, 0, 7, "none", {}, { caution = 50 }
+        HN.Store.add(rec)
+        local body = RT.buildBody(rec, true)
+        seconds(2)
+        st(body).x, st(body).y = x + 0.5, y + 0.5
+        return rec, body, RT.walkState(rec.id), HN.Store.fullName(rec)
+    end
+    local rec, body, stt, name = person(10205, 10202)
+    local function follow(n, till)
+        for _ = 1, n do
+            local t = st(body).tgt
+            if t ~= nil and rec.goalX ~= nil then st(body).x, st(body).y = t[1], t[2] end
+            seconds(1)
+            if till ~= nil and till() then return true end
+        end
+        return false
+    end
+    local function home() rec.home = { b = "house10200", x = 10205, y = 10202, z = 0, q = 25, at = 0 } end
+    home()
+    -- which cupboard
+    local b = D.choose(rec)
+    H.expect(b ~= nil and b.x == 10202 and b.sx ~= nil, "the kitchen counter, though the wardrobe is bigger; not the stove, which is bigger still")
+    counter.cap = 0.5
+    H.expect(D.choose(rec).x == 10207, "no room in it: the wardrobe")
+    robe.cap = 0.5
+    H.expect(D.choose(rec) == nil and D.box(rec, 0) == nil and rec.home.noBox == 24 * 60, "nothing that would do: none, and not asked again for a day")
+    counter.cap, robe.cap = 20, 30
+    home()
+    -- what they can spare
+    H.expect(#(D.spare(rec, N.now())) == 0, "(nothing on them, nothing to spare)")
+    for _ = 1, 9 do C.put(rec, thing("Base.Apple")) end
+    local out, sum = D.spare(rec, N.now())
+    H.expect(#out == 5 and near(sum, 0.75), "of nine apples they keep a day's worth, four, and can spare five")
+    rec.pe.caution = 100
+    H.expect(#(D.spare(rec, N.now())) == 3, "a careful person keeps more on them")
+    rec.pe.caution = 50
+    C.put(rec, thing("Base.CannedSardines"))
+    local has = false
+    for _, e in ipairs((D.spare(rec, N.now()))) do if e.t == "Base.CannedSardines" then has = true end end
+    H.expect(has, "what keeps goes home, what goes off is eaten first")
+    C.remove(rec, "Base.CannedSardines")
+    local bar = { t = "Mod.Bar", d = "Bar", w = 0.01, ok = true, h = -0.4, a = 0, om = 1000000000, of = 1000000000, at = 0 }
+    C.put(rec, bar)
+    has = false
+    for _, e in ipairs((D.spare(rec, N.now()))) do if e == bar then has = true end end
+    H.expect(has, "even when it is much the lighter")
+    C.drop(rec, bar)
+    -- worth more to carry with a larder to fill
+    local v1, v3 = Pk.worth(rec, thing("Base.Apple"), N.now()), Pk.worth(rec, thing("Base.Apple"), N.now(), 3)
+    H.expect(v3 > v1 * 2, "with a larder to fill the tenth apple is still worth something")
+    M.ON = true
+    local e1 = K.would(rec, stt, instanceItem("Base.Apple"))
+    local kept = rec.home
+    rec.home = nil
+    local e2 = K.would(rec, stt, instanceItem("Base.Apple"))
+    rec.home = kept
+    H.expect(e1 ~= nil and e2 == nil and stt.haul == nil, "so they take it with a home, and leave it without")
+    -- short of food at home
+    local h1 = K.short(rec)
+    rec.home.box = { x = 10202, y = 10200, z = 0, food = 2 }
+    H.expect(K.short(rec) < h1 and K.have(rec).larder == 2, "an empty larder is a reason to go out, a full one is not")
+    counter.items[1], robe.items[1] = instanceItem("Base.Hammer"), instanceItem("Base.Hammer")
+    H.expect(P.TEST.supplies(robe.obj, rec) and not P.TEST.supplies(counter.obj, rec), "and their own is not raided for supplies")
+    rec.home.box = nil
+    counter.items[1], robe.items[1] = nil, nil
+
+    -- by themselves
+    H.clear()
+    HN.Meal.seen = {}
+    stt.gThinkAt = nil
+    seconds(2)
+    H.expect(H.logged(name .. " will keep their food in the counter at 10202,10200") and H.logged(name .. " goes to put away the food they can spare"), "food to spare and a home: they go and put it away")
+    follow(40, function() return stt.goal == nil end)
+    H.expect(counter.count("Base.Apple") == 5 and C.count(rec, "Base.Apple") == 4 and H.logged(name .. " puts away Apple, Apple, Apple, Apple, Apple") and H.logged(name .. " has put away what they can spare"), "five in the counter, four still on them")
+    H.expect(near(rec.home.box.food, 0.75) and P.known(rec, "food", P.now(), 10205, 10202).x == 10202 and HN.Meal.seen[1].move == "loothigh", "they know what is in it, and that there is food there; seen reaching up to it")
+    HN.Meal.seen = nil
+    H.clear()
+    stt.gThinkAt = nil
+    follow(8)
+    H.expect(stt.goal == nil and counter.count("Base.Apple") == 5, "and that is that")
+    -- hungry at home with empty pockets
+    while C.count(rec, "Base.Apple") > 0 do C.remove(rec, "Base.Apple") end
+    N.set(rec, "hunger", 0.02); N.set(rec, "hunger", 0.30)
+    follow(40, function() return stt.goal == nil and stt.gLast.name == "eat" end)
+    H.expect(H.logged(name .. " goes to the food they know at 10202,10200") and H.logged(name .. " eats Apple from the counter") and counter.count("Base.Apple") < 5 and rec.home.box.food < 0.7, "hungry: they go to their larder, and know it holds less now (" .. rec.home.box.food .. ")")
+    -- full, or gone
+    N.set(rec, "hunger", 0)
+    G.drop(stt, "test")
+    rec.inv = nil; C.touch(rec)
+    for _ = 1, 9 do C.put(rec, thing("Base.Apple")) end
+    counter.cap = 0
+    rec.gNo = nil
+    H.clear()
+    stt.gThinkAt = nil
+    follow(20, function() return stt.gLast ~= nil and stt.gLast.name == "stash" and stt.goal == nil end)
+    H.expect(rec.home.box == nil and rec.gNo ~= nil and rec.gNo.stash > P.now() and C.count(rec, "Base.Apple") == 9, "no room left in it: another one, a while later")
+    rec.gNo = nil
+    stt.gThinkAt = nil
+    follow(40, function() return robe.count("Base.Apple") == 5 end)
+    H.expect(robe.count("Base.Apple") == 5, "the wardrobe, then")
+    -- zombies at home
+    robe.items, counter.items, counter.cap = {}, {}, 20
+    for i = #robe.items, 1, -1 do robe.items[i] = nil end
+    G.drop(stt, "test")
+    rec.inv = nil; C.touch(rec)
+    for _ = 1, 9 do C.put(rec, thing("Base.Apple")) end
+    local stz = {}
+    HN.Flee.danger(rec, stz, HN.Flee.worldMinutes(), 10205, 10202, 0, 3)
+    H.expect(D.score(rec, stt, P.now(), 10205, 10202) > 20 and D.score(rec, stz, P.now(), 10205, 10202) == 0 and D.haul(rec, stz) == nil, "not while there are zombies at home")
+    H.expect(D.score(rec, stt, P.now(), 10205, 10202) - D.score(rec, stt, P.now(), 10255, 10202) > 5, "and less from far off")
+
+    -- the one-press test
+    M.ON = false
+    HN.removeAll()
+    rec, body, stt, name = person(10205, 10202)
+    placePlayer(10206.5, 10203.5)
+    M.ON = true
+    local own = thing("Base.Hammer")
+    C.put(rec, own)
+    counter.items = {}
+    local function press()
+        G.drop(stt, "test")
+        rec.goalX, rec.goalY, rec.goalZ, rec.places, rec.gNo = nil, nil, nil, nil, nil
+        H.clear()
+        RT.larderTest(nil)
+        follow(190, function() return not RT.testBusy() end)
+    end
+    press()
+    H.expect(H.logged("LARDER TEST PASS: " .. name .. " put 5 apples they could spare in the counter at 10202,10200, kept 4, and went there when hungry: " .. name .. " eats Apple from the counter"), "Larder test: PASS")
+    H.expect(rec.inv[1] == own and #rec.inv == 1 and #counter.items == 0 and rec.home == nil, "their own things are back, the apples gone, and the house is no more theirs than before")
+    local realNext = G.byName.stash.after
+    G.byName.stash.after = function() return nil end
+    press()
+    G.byName.stash.after = realNext
+    H.expect(H.logged("LARDER TEST FAIL: " .. name .. " put away 0 of 9 apples and has 9"), "nothing put away: FAIL")
+    local realKnown = P.known
+    P.known = function() return nil end
+    local realPick = G.byName.eat.prepare
+    G.byName.eat.prepare = function() return nil end
+    press()
+    P.known, G.byName.eat.prepare = realKnown, realPick
+    H.expect(H.logged("LARDER TEST FAIL: " .. name .. " put food away but did not go to it when hungry") and #counter.items == 0, "forgotten where it is: FAIL, and cleared up")
+    st(body).x, st(body).y = 10215.5, 10215.5
+    H.clear()
+    RT.larderTest(nil)
+    H.expect(H.logged("Larder test NOT RUN: " .. name .. " has no home and is not in a house") and rec.inv[1] == own, "no home and no house: NOT RUN")
+    M.ON = false
+    HN.removeAll()
+    H.expect(not HN.disabled["goals.step"] and not HN.disabled["goals.ate"] and not HN.disabled["goals.after.stash"] and not HN.disabled["goals.took.stash"] and not HN.disabled["goals.score.stash"] and not HN.disabled["goals.leave"], "nothing failed along the way")
+    for _, k in ipairs(made) do squareObjs[k], solids[k] = nil, nil end
+    ItemPicker = realPicker
+    C.look = realLook
+    timeOfDay = nil
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -27904,6 +28115,8 @@ local ok118, err118 = pcall(section118)
 H.expect(ok118, "section 118 ran to the end (" .. tostring(err118) .. ")")
 local ok119, err119 = pcall(section119)
 H.expect(ok119, "section 119 ran to the end (" .. tostring(err119) .. ")")
+local ok120, err120 = pcall(section120)
+H.expect(ok120, "section 120 ran to the end (" .. tostring(err120) .. ")")
 end)()
 
 H.done()

@@ -205,6 +205,7 @@ Goals.ordering = false     -- true while a goal gives its own walk order
 Goals.nearHook = function(rec, st, body, r) return r end -- how near a zombie keeps them up
 Goals.enterHook = nil  -- fn(rec, building id, x, y, z): they start going through a house
 Goals.houseHook = nil  -- fn(body, rec, st, g, nowMin): they have been through it; true: the goal is done
+Goals.ateHook = nil    -- (v0.2.100) fn(rec, obj): they ate or took something out of this (HN_Larder)
 Goals.restedHook = nil -- fn(body, rec, st, nowMin): they woke up rested
 
 function Goals.reset()
@@ -689,6 +690,7 @@ local function useStep(body, rec, st, g, now, nowMin)
         return search(body, rec, st, g, nowMin)
     end
     HN.log(text)
+    if Goals.ateHook ~= nil and g.goal.kind == "food" then HN.tryOnce("goals.ate", Goals.ateHook, rec, obj) end -- (v0.2.100)
     -- (v0.2.92) full: something to take along, while they are here?
     if g.goal.after ~= nil and Needs.level(rec, g.goal.need) == 0 then
         Goals.stopUse(g)
@@ -733,7 +735,10 @@ local function packStep(body, rec, st, g, now)
         if #g.took > 0 then
             HN.log(name(rec) .. " " .. g.goal.tookWord .. " " .. table.concat(g.took, ", ") .. " (carrying " .. Carry.tenths(Carry.load(rec)) .. " of " .. Carry.limit(rec) .. ")")
         end
-        if not g.goal.direct then return finish(rec, st, true, g.doneText) end
+        if not g.goal.direct then
+            if Goals.ateHook ~= nil and g.obj ~= nil then HN.tryOnce("goals.ate", Goals.ateHook, rec, g.obj) end -- (v0.2.100)
+            return finish(rec, st, true, g.doneText)
+        end
         g.got, g.gotHere = (g.got or 0) + #g.took, (g.gotHere or 0) + #g.took
         local nowMin = Places.now()
         if fright then
@@ -745,7 +750,7 @@ local function packStep(body, rec, st, g, now)
         end
         if g.obj ~= nil and p ~= nil then HN.tryOnce("goals.leave", g.goal.leave, rec, g, g.obj, nowMin) end
         if g.goal.enough(rec, st, nowMin, body) then
-            local text = name(rec) .. " has enough to be going on with"
+            local text = name(rec) .. (g.goal.doneSay or " has enough to be going on with")
             HN.log(text)
             return finish(rec, st, true, text)
         end

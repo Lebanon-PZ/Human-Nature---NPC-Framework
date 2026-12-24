@@ -6588,3 +6588,30 @@ No second walk through the house.
 **What only the game caught.** The test told one survivor it was ten at night, and she did everything right. Then she went shopping, because for the rest of the mod it was noon. When a test bends one thing, look for everybody else who reads it.
 
 **Try it.** In `HN_Home.lua` change `{ 17, 0 }` to `{ 12, 0 }` and see who goes home after lunch.
+
+## 243. What they think is in the cupboard (v0.2.100)
+
+**What we built.** Survivors keep food at home. They put away what they can spare, go there when they are hungry, and go out again when it runs low.
+
+**The idea: keep what they know apart from what is true.** The apples are real, in a real cupboard. Take them and they are gone. But the survivor who owns them is three streets away and cannot know that. So there are two numbers: what is really in there, and what they last saw:
+
+```lua
+rec.home.box.food, rec.home.box.at = v, Places.now()
+```
+
+It is only brought up to date while they stand at the cupboard. If you rob them, they come home hungry, open it, and find out then. That small gap is what makes them feel like people.
+
+**Sorting by two things.** What stays in the pocket and what goes home? What goes off first stays. If two things keep as long, the one that is lighter for what it fills:
+
+```lua
+if a.d ~= b.d then return a.d < b.d end
+return (a.e.w or 0) / a.f < (b.e.w or 0) / b.f
+```
+
+The first line decides whenever it can. Only a tie gets to the second.
+
+**A loop we saw coming.** Out shopping, they carry extra food for the larder. Standing at their own larder after a meal, the same rule would have them take it all out again, carry it round, and bring it back. So the "carry extra" rule is switched on for one question only, and off again straight after.
+
+**What the planted mistakes found.** We let survivors raid their own larder, and no check noticed: the pretend cupboard was empty at that moment, so there was nothing to raid. A check that cannot fail tells you nothing.
+
+**Try it.** Press the Larder test and take the apples out of the cupboard yourself before they get hungry. See what they do.

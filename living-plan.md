@@ -1,6 +1,6 @@
 # Living: needs, health and survival as one module
 
-Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Section 4 says which stages are built (L1, v0.2.90; L2, v0.2.91; L3, v0.2.92; L4, v0.2.97; L5 first half, v0.2.99).
+Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Section 4 says which stages are built (L1, v0.2.90; L2, v0.2.91; L3, v0.2.92; L4, v0.2.97; L5, v0.2.99 and v0.2.100).
 
 Joe, 2026-12-24, on the three standing plans: "those feel connected". They are one thing seen from three sides:
 
@@ -214,6 +214,15 @@ The survival plan's stage 7, unchanged in idea: `rec.home` is a building and a s
 - Call 5 built to its suggestion, his to change: not a player-built house; shut, not locked. A map house a player lives in cannot be told from any other.
 - In game (self-run): one survivor chose a house, shut two doors and three windows, drew three curtains, was sent out and came back.
 - Not done: sitting down of an evening; far away on paper (L8).
+
+**Built, second half, v0.2.100** (`HN_Larder.lua`): food kept at home.
+
+- **The larder**: one container at home, the kitchen's before others, then the one with most room; no stoves, bins or washing machines.
+- **To spare**: food past about a day's worth (a cautious person keeps more on them). What goes off first stays on them.
+- **Hauling**: with a home, stocking up weighs food as if three days' worth were one, so they carry more of it back; an empty larder is one of the things to be short of.
+- They go by what they last saw in it. Anyone can take from it. Their own is not raided for supplies.
+- In game (self-runs): five of nine apples put in the kitchen counter, four kept, and back to it when hungry. Stress test at dusk with home, larder and stocking up on: 235 frames a second, 53 ms of the mod's work a second (48 before; two harness runs were going at the same time).
+- Not done: bringing home anything but food (a second weapon, medicine).
 
 ### L6. Proper treatment
 

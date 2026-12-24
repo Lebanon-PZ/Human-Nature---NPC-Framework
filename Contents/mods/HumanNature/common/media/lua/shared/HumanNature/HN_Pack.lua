@@ -396,14 +396,15 @@ function Pack.cost(rec, w)
 end
 
 -- Worth and cost of taking this entry along. worth 0: no use to them.
-function Pack.worth(rec, e, now)
+-- haul (v0.2.100): so many days' food count as one, when it is to be taken home (HN_Larder).
+function Pack.worth(rec, e, now, haul)
     local food, water, op = Pack.stock(rec, now)
     local v, w = 0, (e.w or 0) + Carry.inside(e)
     local f = Pack.fill(e, now, op)
     if f ~= nil then
         local d = Pack.daysLeft(e, now)
         if d ~= nil then f = math.min(f, math.max(0, d * Pack.FOOD_DAY - food)) end
-        v = math.max(0, f - Pack.bad(e)) * Pack.FOOD * math.exp(-food / Pack.FOOD_DAY)
+        v = math.max(0, f - Pack.bad(e)) * Pack.FOOD * math.exp(-food / (Pack.FOOD_DAY * (haul or 1)))
     elseif e.bt and (e.fp ~= nil or (e.fl or 0) <= 0) then
         v = e.fc * Pack.WATER * math.exp(-water / Pack.WATER_DAY)
         w = (e.w or 0) + e.fc -- (it will be full)
@@ -416,7 +417,7 @@ function Pack.worth(rec, e, now)
 end
 
 function Pack.wants(rec, st, e, now)
-    local v, c = Pack.worth(rec, e, now)
+    local v, c = Pack.worth(rec, e, now, st ~= nil and st.haul or nil)
     if v <= 0 or not Carry.fits(rec, e) then return false, v, c end
     return Grey.over(rec, st, "pack.take", v - c, Pack.GREY, HN.now()), v, c
 end

@@ -1,0 +1,227 @@
+-- HN_Larder.lua (v0.2.100, living-plan.md L5, second half): food kept at home.
+--
+-- Stocking up (HN_Stock) filled their pockets and that was the end of it. With a home
+-- (HN_Home) there is somewhere to bring things back to:
+--  * One cupboard, crate or fridge at home is their larder (rec.home.box): the one with the
+--    most room, a kitchen's before others. Never a stove, a bin or a washing machine.
+--  * Out stocking up they carry home more food than they need on them (Pack.wants weighs it
+--    as if three days' worth were one: Larder.HAUL), still against its weight.
+--  * What they can spare (Larder.spare): the food past about a day's worth, more for a
+--    cautious person. What goes off soonest stays on them, to be eaten first. When it is
+--    worth the walk they take it home and put it in, thing by thing.
+--  * They are real things in a real cupboard: they go off there as anywhere, and a player or
+--    another survivor who looks in it can take them.
+--  * Hungry, they know there is food there (a known place, and home counts as nearer).
+--  * An empty larder is one of the things to be short of (HN_Stock), so they go out again.
+--    They count what is in it when they stand at it, and go by that number until the next
+--    time: somebody may have been at it since. Their own larder is not raided for supplies.
+--
+-- Not yet: bringing home anything but food (a second weapon, medicine), cooking, sharing.
+--
+-- The game's calls (javap, 42.23): ItemContainer.AddItem(InventoryItem), getCapacity,
+-- getCapacityWeight (what is in it), isItemAllowed, getType, setDrawDirty; as a player's
+-- own transfer: the overlay of the cupboard is brought up to date.
+--
+-- Call rate: the score when the picker thinks (on news, every 10 game minutes): one pass
+-- over what they carry. Choosing a larder: once a home, over the squares of its floor
+-- (Home.SQUARES at most). Putting away: a few calls a thing, only at the cupboard.
+
+local HN = require "HumanNature/HN_Core"
+local Store = require "HumanNature/HN_Store"
+local Needs = require "HumanNature/HN_Needs"
+local Carry = require "HumanNature/HN_Carry"
+local Places = require "HumanNature/HN_Places"
+local Pack = require "HumanNature/HN_Pack"
+local Meal = require "HumanNature/HN_Meal"
+local Goals = require "HumanNature/HN_Goals"
+local Home = require "HumanNature/HN_Home"
+
+local Larder = {}
+HN.Larder = Larder
+
+Larder.HAUL = 3            -- days of food worth carrying when it is for the larder
+Larder.LEAST = 0.15        -- less to spare than this (stomachs) is not worth a walk
+Larder.SCORE = { 10, 16 }  -- going: this much, and up to this much more with a good load
+Larder.FULL_LOAD = 0.9     -- (stomachs) a good load
+Larder.MOST = 26           -- under Peckish (30), as stocking up
+Larder.FAR = 0.15          -- against it: each tile
+Larder.ROOM = 1            -- kilos of room a larder must have
+Larder.NOT = { "stove", "microwave", "bin", "trash", "garbage", "washer", "dryer", "fireplace", "barbecue", "toilet", "vending", "register", "mail", "post", "campfire", "dumpster" }
+Larder.test = nil          -- the id of the survivor of the Larder test
+
+---------------------------------------------------------------------------
+-- The cupboard
+---------------------------------------------------------------------------
+
+-- The container of this object that would do, and the room in it (kilos), or nil.
+function Larder.container(obj)
+    local cs = Places.containers(obj)
+    for i = 1, cs ~= nil and #cs or 0 do
+        local t = string.lower(tostring(cs[i]:getType()))
+        local ok = true
+        for j = 1, #Larder.NOT do if string.find(t, Larder.NOT[j], 1, true) ~= nil then ok = false end end
+        if ok then return cs[i], cs[i]:getCapacity() - cs[i]:getCapacityWeight() end
+    end
+    return nil
+end
+Places.TEST.larder = function(obj) return Larder.container(obj) ~= nil end
+
+-- Is this object their own larder?
+function Larder.mine(rec, obj)
+    local b = rec.home ~= nil and rec.home.box or nil
+    return b ~= nil and math.floor(obj:getX()) == b.x and math.floor(obj:getY()) == b.y and math.floor(obj:getZ()) == b.z
+end
+
+-- Choose one at home. Returns it, or nil (none, or the house is not loaded).
+function Larder.choose(rec)
+    local h, cell = rec.home, getCell()
+    local def, b = Places.buildingOf(cell:getGridSquare(h.x, h.y, h.z))
+    if b ~= h.b then return nil end
+    local best, bestV, left = nil, nil, Home.SQUARES
+    local rooms = Places.roomList(def, h.z)
+    for i = 1, #rooms do
+        local kitchen = Places.rank(rooms[i], "food") <= 2
+        for _, r in ipairs(rooms[i].rects) do
+            left = left - r[3] * r[4]
+            if left < 0 then break end
+            for x = r[1], r[1] + r[3] - 1 do
+                for y = r[2], r[2] + r[4] - 1 do
+                    local obj = Places.onSquare(cell:getGridSquare(x, y, h.z), "larder", rec)
+                    if obj ~= nil then
+                        local _, room = Larder.container(obj)
+                        local v = room + (kitchen and 15 or 0)
+                        if room >= Larder.ROOM and (bestV == nil or v > bestV) then
+                            local sx, sy = Places.standBeside(x, y, h.z, h.x + 0.5, h.y + 0.5)
+                            if sx ~= nil then best, bestV = { x = x, y = y, z = h.z, sx = sx, sy = sy, food = 0, w = Places.word(obj, "cupboard") }, v end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best
+end
+
+-- Their larder, chosen the first time it is needed; nil when there is none.
+function Larder.box(rec, nowMin)
+    local h = rec.home
+    if h == nil then return nil end
+    if h.box ~= nil then return h.box end
+    if h.noBox ~= nil and nowMin < h.noBox then return nil end
+    if getCell():getGridSquare(h.x, h.y, h.z) == nil then return nil end
+    h.box = Larder.choose(rec)
+    if h.box == nil then h.noBox = nowMin + 24 * 60 return nil end
+    HN.log(Store.fullName(rec) .. " will keep their food in the " .. h.box.w .. " at " .. h.box.x .. "," .. h.box.y)
+    return h.box
+end
+
+-- They stand at it and look: how much is in there (stomachs).
+function Larder.count(rec, obj)
+    if not Larder.mine(rec, obj) then return end
+    local v, list = 0, Places.foodIn(obj, false, rec) or {}
+    for i = 1, #list do v = v + list[i].fill end
+    rec.home.box.food, rec.home.box.at = v, Places.now()
+end
+Goals.ateHook = function(rec, obj) if rec.home ~= nil and rec.home.box ~= nil then Larder.count(rec, obj) end end
+
+---------------------------------------------------------------------------
+-- What they can spare
+---------------------------------------------------------------------------
+
+-- The entries they would leave at home, and how much they fill together.
+function Larder.spare(rec, now)
+    local op, list = Pack.opener(rec), {}
+    Carry.best(rec, function(x)
+        local f = Pack.fill(x, now, op)
+        if f ~= nil then list[#list + 1] = { e = x, f = f, d = Pack.daysLeft(x, now) or 100000 } end
+        return nil
+    end)
+    -- what goes off first stays on them; of two that keep as long, the lighter for what it fills
+    table.sort(list, function(a, b)
+        if a.d ~= b.d then return a.d < b.d end
+        return (a.e.w or 0) / a.f < (b.e.w or 0) / b.f
+    end)
+    local keep, out, sum = Pack.FOOD_DAY * Pack.care(rec), {}, 0
+    for i = 1, #list do
+        if keep > 0.001 then keep = keep - list[i].f else out[#out + 1] = list[i].e; sum = sum + list[i].f end
+    end
+    return out, sum
+end
+
+-- (HN_Stock) how many days' food are worth carrying: more when there is a home to take it to.
+function Larder.haul(rec, st)
+    if rec.home == nil or not Home.ON or (rec.home.noBox ~= nil and Places.now() < rec.home.noBox) or not Home.usable(rec, st) then return nil end
+    return Larder.HAUL
+end
+
+---------------------------------------------------------------------------
+-- The goal: take it home
+---------------------------------------------------------------------------
+
+function Larder.score(rec, st, nowMin, x, y)
+    if not Home.ON or rec.home == nil or not Home.usable(rec, st) then return 0 end
+    local _, sum = Larder.spare(rec, Needs.now())
+    if sum < Larder.LEAST then return 0 end
+    local b = Larder.box(rec, nowMin)
+    if b == nil then return 0 end
+    local s = Larder.SCORE[1] + Larder.SCORE[2] * math.min(1, sum / Larder.FULL_LOAD) - Larder.FAR * math.sqrt(HN.dist2(x, y, b.x, b.y))
+    return math.max(0, math.min(Larder.MOST, s))
+end
+
+-- The next thing to put away, as a job for HN_Goals; nil when there is no more, or no room.
+function Larder.next(body, rec, st, g, obj)
+    local c, room = Larder.container(obj)
+    if c == nil then return nil end
+    local list = Larder.spare(rec, Needs.now())
+    for i = 1, #list do
+        local e = list[i]
+        local w = (e.w or 0) + Carry.inside(e)
+        local item = w <= room and Carry.make(e) or nil
+        if item ~= nil and c:isItemAllowed(item) then
+            return { ms = Pack.takeMs(rec, w), show = Meal.loot(c), run = function()
+                if not Carry.drop(rec, e) then return nil end
+                c:AddItem(item)
+                c:setDrawDirty(true)
+                HN.tryOnce("goals.overlay", function() ItemPicker.updateOverlaySprite(obj) end)
+                Carry.mood(rec, st)
+                return tostring(e.d)
+            end }
+        end
+    end
+    return nil
+end
+
+Goals.add({
+    name = "stash", kind = "larder", word = "to their larder", forWord = "their larder", tookWord = "puts away", direct = true, keep = 3, restMin = 60,
+    doneSay = " has put away what they can spare",
+    score = function(rec, st, nowMin, x, y)
+        if st ~= nil and (st.asleep or (Larder.test ~= rec.id and not HN.Stock.free(rec, true))) then return 0 end
+        if rec.gNo ~= nil and rec.gNo.stash ~= nil and nowMin < rec.gNo.stash then return 0 end
+        return Larder.score(rec, st, nowMin, x, y)
+    end,
+    placeOf = function(rec)
+        local b = rec.home.box
+        return { k = "larder", x = b.x, y = b.y, z = b.z, sx = b.sx, sy = b.sy, b = rec.home.b }
+    end,
+    setOut = function(rec, body)
+        if Home.inside(rec, body) then return "goes to put away the food they can spare" end
+        return "takes the food they can spare home"
+    end,
+    after = Larder.next,
+    leave = function(rec, g, obj, nowMin)
+        Larder.count(rec, obj)
+        local p = g.place
+        if Places.hasFood(obj, rec) then Places.remember(rec, "food", p.x, p.y, p.z, p.sx, p.sy, p.b, nowMin) end
+    end,
+    -- (asked at the end: one cupboard is all there is to it)
+    enough = function(rec, st, nowMin)
+        if st.goal == nil or (st.goal.got or 0) == 0 then -- (full, or gone: another one, later)
+            rec.gNo = rec.gNo or {}
+            rec.gNo.stash = nowMin + Goals.REST_MIN
+            rec.home.box = nil
+        end
+        return true
+    end,
+})
+
+return Larder

@@ -1,4 +1,4 @@
-# Human Nature (v0.2.99)
+# Human Nature (v0.2.100)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -205,7 +205,9 @@ Bags (v0.2.98): survivors go for a bag when they have none, and for a clearly be
 
 A home (v0.2.99): survivors choose a house to live in. What counts is what they saw going through it: a bed, water, food, few doors and windows, no gaps, not too big, no zombies seen near, nobody else living there. As evening comes on they are drawn home, shut the outside doors and windows and draw the curtains (shut, not locked), and sleep there. In a shut house a zombie down the street no longer keeps them awake. Hurt people head home by day too. If zombies turn up at home they stay away and look for another; for a clearly better house they move. Never a house a player built. "Home test" (near houses). Cost: a short sum when they think, every 10 game minutes; the doors and windows of one house looked over once an evening.
 
-Loaded line: `[HumanNature] loaded v0.2.99`.
+Food at home (v0.2.100): survivors with a home choose a cupboard or a fridge there, the kitchen's first, and put the food in it that they can spare. What goes off soonest stays on them. They are real things in a real cupboard: food spoils there as anywhere, and anyone who looks can take it. Hungry, they know where to go. An empty larder is a reason to go out stocking up again, and then they carry more food than they need on them. "Larder test" (in or near a house). Cost: one pass over what they carry when they think; a house is looked over for a cupboard once.
+
+Loaded line: `[HumanNature] loaded v0.2.100`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

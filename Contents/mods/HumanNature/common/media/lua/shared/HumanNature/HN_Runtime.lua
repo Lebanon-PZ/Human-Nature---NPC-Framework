@@ -108,6 +108,7 @@ local Sched = require "HumanNature/HN_Sched"
 local Places = require "HumanNature/HN_Places"
 local Goals = require "HumanNature/HN_Goals"
 require "HumanNature/HN_Home" -- (v0.2.99: a home)
+require "HumanNature/HN_Larder" -- (v0.2.100: food kept at home)
 require "HumanNature/HN_Stock" -- (v0.2.97: stocking up; no local, this file is at the limit)
 local Fight = require "HumanNature/HN_Fight" -- (v0.2.0: the shove, and the game's own hit)
 local Carry = require "HumanNature/HN_Carry" -- (v0.2.4: pockets and bags)
@@ -1822,7 +1823,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil or more.home ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil or more.home ~= nil or more.larder ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -5088,6 +5089,107 @@ function RT.homeTest(player)
     st.gThinkAt = nil
     RT.say(player, "Home test: night is falling for " .. name .. ", who has no home; the answer comes by itself, in under 5 minutes")
     RT.after(1, RT.homeWatch)
+end
+
+-- Larder test (v0.2.100, living-plan.md L5; one press). The nearest survivor, who has a home
+-- (or stands in a house: that will be their home for the test), has their things put aside
+-- and gets nine apples.
+--   1. they put those they can spare in a cupboard at home, by themselves;
+--   2. what is left on them is taken away and they are made Hungry: they go to that cupboard
+--      and eat.
+-- PASS: both. Then the apples are taken out again and their own things given back. Call rate:
+-- on command only; one look a second while it runs.
+RT.LARDER_S, RT.LARDER_N = { 120, 60 }, 9
+function RT.larderApples(c)
+    local b = c.box
+    local obj = b ~= nil and Places.onSquare(getCell():getGridSquare(b.x, b.y, b.z), "larder") or nil
+    local out = {}
+    if obj ~= nil then
+        local box = HN.Larder.container(obj)
+        local items = box:getItems()
+        for i = 0, items:size() - 1 do
+            if items:get(i):getFullType() == "Base.Apple" then out[#out + 1] = items:get(i) end
+        end
+        return out, box
+    end
+    return out
+end
+function RT.larderWatch()
+    local c = more.larder
+    if c == nil then return end
+    local rec = Store.get(c.id)
+    local function stop(text)
+        more.larder, HN.Larder.test = nil, nil
+        local list, box = RT.larderApples(c)
+        for i = 1, #list - (c.had or 0) do box:DoRemoveItem(list[i]) end
+        if rec ~= nil then
+            rec.inv = c.keep
+            Carry.touch(rec)
+            if c.lent then rec.home = nil end
+            if rec.home ~= nil and rec.home.box ~= nil then rec.home.box.food = c.food or 0 end
+        end
+        RT.say(c.player, text)
+    end
+    local body = RT.bodies[c.id]
+    if rec == nil or body == nil then return stop("LARDER TEST NOT RUN: " .. c.name .. " is gone") end
+    if rec.home == nil then return stop("LARDER TEST NOT RUN: " .. c.name .. " gave up their home meanwhile") end
+    local st = RT.walkState(c.id)
+    local late = (getTimestampMs() - c.at) / 1000 >= RT.LARDER_S[c.n]
+    local doing = st.goal ~= nil and (st.goal.name .. ", " .. tostring(st.goal.stage)) or "no goal"
+    c.box = c.box or rec.home.box
+    local n = #RT.larderApples(c)
+    if c.n == 1 then
+        local on = Carry.count(rec, "Base.Apple")
+        if c.box ~= nil and n - (c.had or 0) >= 1 and st.goal == nil and on + n - (c.had or 0) == RT.LARDER_N then
+            c.put, c.left = n - (c.had or 0), on
+            while Carry.count(rec, "Base.Apple") > 0 do Carry.remove(rec, "Base.Apple") end
+            Needs.set(rec, "hunger", 0.3)
+            Goals.news(c.id)
+            c.n, c.at = 2, getTimestampMs()
+            return RT.after(1, RT.larderWatch)
+        end
+        if not late then return RT.after(1, RT.larderWatch) end
+        if rec.home.box == nil and c.box == nil and not (st.gLast ~= nil and st.gLast.name == "stash") then return stop("LARDER TEST NOT RUN: no cupboard at " .. c.name .. "'s home that would do") end
+        return stop("LARDER TEST FAIL: " .. c.name .. " put away " .. (n - (c.had or 0)) .. " of " .. RT.LARDER_N .. " apples and has " .. on .. " (" .. doing .. ")")
+    end
+    if n - (c.had or 0) < c.put and st.gLast ~= nil and st.gLast.name == "eat" and st.gLast.ok then
+        return stop("LARDER TEST PASS: " .. c.name .. " put " .. c.put .. " apples they could spare in the " .. tostring(c.box.w) .. " at " .. c.box.x .. "," .. c.box.y .. ", kept " .. c.left .. ", and went there when hungry: " .. tostring(st.gLast.text))
+    end
+    if not late then return RT.after(1, RT.larderWatch) end
+    return stop("LARDER TEST FAIL: " .. c.name .. " put food away but did not go to it when hungry (" .. doing .. ")")
+end
+function RT.larderTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then return RT.say(player, "Larder test: a test is already running") end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then return RT.say(player, "Larder test NOT RUN: no survivor nearby") end
+    local rec, st, body = Store.get(id), RT.walkState(id), RT.bodies[id]
+    local name = Store.fullName(rec)
+    if (Goals.busy(st) and st.fetch == nil) or st.asleep then return RT.say(player, "Larder test NOT RUN: " .. name .. " is busy or asleep") end
+    local c = { id = id, name = name, player = player, keep = rec.inv, n = 1, at = getTimestampMs() }
+    if rec.home == nil then
+        local _, b = Places.buildingOf(body:getCurrentSquare())
+        if b == nil then return RT.say(player, "Larder test NOT RUN: " .. name .. " has no home and is not in a house") end
+        rec.home = { b = b, x = math.floor(body:getX()), y = math.floor(body:getY()), z = math.floor(body:getZ()), q = 0, at = Places.now() }
+        c.lent = true
+    end
+    Goals.drop(st, "a test")
+    st.gLast = nil
+    if rec.home.box ~= nil then c.box, c.food = rec.home.box, rec.home.box.food end
+    rec.home.noBox = nil
+    c.had = #RT.larderApples(c)
+    rec.inv = nil
+    Carry.touch(rec)
+    for _ = 1, RT.LARDER_N do Carry.put(rec, Carry.read(instanceItem("Base.Apple"))) end
+    for i = 1, #Needs.KINDS do Needs.set(rec, Needs.KINDS[i], 0) end
+    if rec.gNo ~= nil then rec.gNo.stash, rec.gNo.eat = nil, nil end
+    HN.Larder.test = id
+    more.larder = c
+    st.gThinkAt = nil
+    RT.say(player, "Larder test: " .. name .. " has nine apples and a home to keep some in; the answer comes by itself")
+    RT.after(1, RT.larderWatch)
 end
 
 -- Bag test (v0.2.98; one press). The nearest survivor's things are put aside and they get a
