@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.94, HN_Meal.lua): eating and drinking shown, with the player's own move (Bob_IdleOpenCanWithKnife, at the player's
+     speed). Plays while the body has HumanNature set and HNMeal is "openknife". Looped: how long a meal takes is the
+     game's sum, not the clip's. Priority 28: over a held stance, under a swing or a bandage. A quarter of the way
+     through it sets HNMealPlayed, which tells a test that it played. -->
+<animNode>
+	<m_Name>HN_HumanMealOpenKnife</m_Name>
+	<m_AnimName>Bob_IdleOpenCanWithKnife</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.30</m_BlendTime>
+	<m_SpeedScale>1.00</m_SpeedScale>
+	<m_ConditionPriority>28</m_ConditionPriority>
+	<m_Conditions x_name="46652345-9eac-5cb4-853e-e51f61fc9506">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="e0f2481c-5ed2-55e9-b0d9-ddc6b8a0ff48">
+		<m_Name>HNMeal</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>openknife</m_Value>
+	</m_Conditions>
+	<m_Events x_name="8de36f17-9bd0-55d3-95cd-41d2e9da0df2">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNMealPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

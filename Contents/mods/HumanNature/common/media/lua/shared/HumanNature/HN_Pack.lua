@@ -42,8 +42,7 @@
 --    asked of the game. The empty tin is not kept.
 --
 -- Not yet: going out of their way for it when nothing presses (stage L4), bad water and
--- rotten food as a risk (L7), far away on paper (L8), an eating or drinking move (they
--- stand, as at a cupboard).
+-- rotten food as a risk (L7), far away on paper (L8).
 --
 -- On an entry (HN_Carry), written when a thing is read:
 --   food:  ok = true (good to eat as it is), th = its thirst change, bd = what is against
@@ -68,6 +67,7 @@ local Needs = require "HumanNature/HN_Needs"
 local Traits = require "HumanNature/HN_Traits"
 local Places = require "HumanNature/HN_Places"
 local Grey = require "HumanNature/HN_Grey"
+local Meal = require "HumanNature/HN_Meal" -- (v0.2.94)
 
 local Pack = {}
 HN.Pack = Pack
@@ -309,13 +309,23 @@ local function holds(rec, e)
     return Carry.best(rec, function(x) if x == e then return 1 end return nil end) ~= nil
 end
 
-local LOOP_MS = 4000 -- one eating loop (HN_Goals: the game's 232 ticks)
+local LOOP_MS = 232 / Pack.TICKS_S * 1000 -- one eating loop (HN_Goals: the game's 232 ticks)
+function Pack.openMs(op) return (Pack.OPEN_TICKS[op or 1] or 100) / Pack.TICKS_S * 1000 end
 function Pack.eatMs(rec, e)
     local op = Pack.opener(rec)
     local f = (Pack.fill(e, Needs.now(), op) or 0) * 100
     local ms = LOOP_MS * (f >= 80 and 3 or (f >= 30 and 2 or 1))
-    if e.cn ~= nil and not e.ez then ms = ms + (Pack.OPEN_TICKS[op or 1] or 100) / Pack.TICKS_S * 1000 end
+    if e.cn ~= nil and not e.ez then ms = ms + Pack.openMs(op) end
     return ms
+end
+-- (v0.2.94) How eating it looks (HN_Meal): the thing itself; a can is opened first.
+function Pack.eatShow(rec, e)
+    if e.cn == nil then return Meal.food(Carry.make(e)) end
+    local open = Meal.food(instanceItem(e.cn))
+    if e.ez then return open end
+    local t, op = Carry.best(rec, function(x) if x.op ~= nil then return 3 - x.op end return nil end), 1
+    if t ~= nil then op = t.op end
+    return Meal.can(instanceItem(e.t), t ~= nil and instanceItem(t.t) or nil, op, Pack.openMs(op), open)
 end
 function Pack.eatSound(e)
     if e.cn ~= nil then
@@ -498,7 +508,7 @@ end
 function Pack.afterDrink(body, rec, st, g, obj)
     local e, l = Pack.toFill(rec, obj)
     if e == nil then return nil end
-    return { ms = (l * 100 + 30) / Pack.TICKS_S * 1000, sound = e.fs or "GetWaterFromTap", run = function()
+    return { ms = (l * 100 + 30) / Pack.TICKS_S * 1000, sound = e.fs or "GetWaterFromTap", show = { move = "fill", item = Carry.make(e) }, run = function()
         if not Places.isWater(obj) or not holds(rec, e) then return nil end
         l = math.min(l, obj:getFluidAmount())
         local used = obj:useFluid(l)

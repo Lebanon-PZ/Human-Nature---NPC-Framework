@@ -43,7 +43,7 @@
 --     (ISTakeWaterAction): water needed = thirst x 2, as much as the sink has, taken
 --     from it (IsoObject.useFluid, which knows mains water and rain-fed pipes), and
 --     thirst falls by half of what they drank. The sound is the player's
---     ("DrinkingFromTap"). No new animation: they stand at the sink.
+--     ("DrinkingFromTap"), and since v0.2.94 the move too (HN_Meal).
 --     v0.1.109: that sound loops until it is stopped (vanilla's ISTakeWaterAction
 --     stops it with stopOrTriggerSound when the drink ends), so Goals.stopUse stops it
 --     on every way out of standing at the sink: done, a zombie near, the sink gone,
@@ -123,6 +123,12 @@
 -- does one more thing at a time there (Goals.packStep): food taken along, a bottle
 -- filled. A fright ends that; so does being moved.
 --
+-- (v0.2.94, Joe's test) Shown: eating, drinking, filling and opening a can have the
+-- player's own moves (HN_Meal); a goal's "show" and "pocketShow" say which. On the ground
+-- they sit down, lie over and sleep on their side (Goals.FLOOR_VAR): the bed's pose lies
+-- 0.4 up, at the height of a mattress. Beds that lie on the ground (Places.lowBed: a
+-- sleeping bag, a tent, a mat) use the ground's moves too.
+--
 -- Session state: st.goal (the goal in hand), st.gThinkAt, st.gLast (the last goal's
 -- end, for the tests). Saved: rec.places, rec.searched (HN_Places) and rec.gNo (a
 -- goal resting after a search found nothing, until a game minute).
@@ -143,6 +149,7 @@ local Places = require "HumanNature/HN_Places"
 local Know = require "HumanNature/HN_Know"
 local Carry = require "HumanNature/HN_Carry"
 local Pack = require "HumanNature/HN_Pack"
+local Meal = require "HumanNature/HN_Meal" -- (v0.2.94: the moves)
 
 local Goals = {}
 HN.Goals = Goals
@@ -156,9 +163,10 @@ Goals.DANGER_R = 10        -- no drinking with a zombie known this near
 Goals.MAX_BUILDINGS = 3    -- buildings gone through in one search
 Goals.REST_MIN = 60        -- after a search that found nothing: game minutes before the next
 Goals.USE_MS = { drink = 5000 } -- standing at the sink this long (game time)
-Goals.EAT_MS = 4000        -- one eating loop (the game's 232 action ticks)
+Goals.EAT_MS = 232 / 48 * 1000 -- one eating loop (the game's 232 action ticks, 48 a second)
 Goals.SLEEP_VAR = "HNSleep" -- animation variable: true = lying asleep (idle/HN_HumanSleep.xml)
 Goals.SIT_VAR = "HNSleepSit" -- (v0.1.115) true = asleep sitting in a chair (idle/HN_HumanSleepSit.xml)
+Goals.FLOOR_VAR = "HNSleepFloor" -- (v0.2.94) asleep on the ground: "down", "lie", "sleep" (idle/HN_HumanGround*.xml; each hands on to the next)
 Goals.SAFE_R = 20          -- (v0.1.115) no going to sleep with a zombie known this near
 Goals.HOUSE_LIGHTS = 4     -- (v0.1.118) lights in the rest of the house switched off, at night, at most
 Goals.MAX_CHORES = 8       -- (v0.1.118) things seen to before sleeping, at most
@@ -272,6 +280,10 @@ end
 function Goals.stopUse(g)
     if g == nil then return end
     if g.lying ~= nil then Goals.getUp(g) end
+    if g.mealOf ~= nil then
+        Meal.stop(g.mealOf)
+        g.mealOf = nil
+    end
     g.useAt = nil
     local id, body = g.soundId, g.soundBody
     g.soundId, g.soundBody = nil, nil
@@ -459,6 +471,42 @@ local function thingAt(g, rec)
     return Places.onSquare(getCell():getGridSquare(p.x, p.y, p.z), g.goal.kind, rec)
 end
 
+-- The sound of eating, drinking or filling, from now on (Goals.stopUse stops it).
+local function startSound(body, g, sound)
+    if not sound then return end
+    g.sound = sound
+    local id = HN.tryOnce("goals.sound", function() return body:getEmitter():playSound(sound) end)
+    if id ~= nil then g.soundId, g.soundBody = id, body end
+end
+
+-- (v0.2.94) They begin: the move for it (shown = fn(rec, thing, g) -> what HN_Meal shows)
+-- and the sound. A can is opened first, with that sound, and eaten with its own.
+local function begin(body, rec, st, g, now, shown, thing, sound)
+    local what = shown ~= nil and HN.tryOnce("goals.show." .. g.name, shown, rec, thing, g) or nil
+    if what ~= nil and Meal.start(body, rec, st, what, now) then g.mealOf = st end
+    g.thenSound = nil
+    if Meal.opening(st) then g.thenSound, sound = sound, what.sound end
+    startSound(body, g, sound)
+end
+-- ... and are at it. Once a game second.
+local function meanwhile(body, st, g, now)
+    if g.mealOf ~= nil and Meal.step(st, now) then
+        local id = g.soundId
+        g.soundId = nil
+        if id ~= nil then HN.tryOnce("goals.soundStop", function() body:getEmitter():stopOrTriggerSound(id) end) end
+        startSound(body, g, g.thenSound)
+        g.thenSound = nil
+        return
+    end
+    -- (v0.1.110) eating: the sound again when it ends, as the game's eating does.
+    if g.goal.resound and g.soundId ~= nil and g.thenSound == nil then
+        HN.tryOnce("goals.resound", function()
+            local em = body:getEmitter()
+            if not em:isPlaying(g.soundId) then g.soundId = em:playSound(g.sound) end
+        end)
+    end
+end
+
 -- Standing at the place: wait out any zombie near, face it, then use it.
 local function useStep(body, rec, st, g, now, nowMin)
     local p = g.place
@@ -488,24 +536,10 @@ local function useStep(body, rec, st, g, now, nowMin)
     if g.useAt == nil then
         g.useAt = now + (g.useFor or Goals.USE_MS[g.name] or 5000)
         HN.tryOnce("goals.face", function() body:faceLocationF(p.x + 0.5, p.y + 0.5) end)
-        if sound then
-            g.sound = sound
-            local id = HN.tryOnce("goals.sound", function() return body:getEmitter():playSound(sound) end)
-            if id ~= nil then g.soundId, g.soundBody = id, body end
-        end
+        begin(body, rec, st, g, now, g.goal.show, obj, sound)
         return
     end
-    if now < g.useAt then
-        -- (v0.1.110) eating: the sound again when it ends, as the game's eating does.
-        -- Once a game second, only while they eat.
-        if g.goal.resound and g.soundId ~= nil then
-            HN.tryOnce("goals.resound", function()
-                local em = body:getEmitter()
-                if not em:isPlaying(g.soundId) then g.soundId = em:playSound(g.sound) end
-            end)
-        end
-        return
-    end
+    if now < g.useAt then return meanwhile(body, st, g, now) end
     local text = g.goal.use(body, rec, st, g, obj, nowMin)
     if text == false then
         -- (v0.1.114) not done yet (asleep): look again later
@@ -529,14 +563,6 @@ local function useStep(body, rec, st, g, now, nowMin)
     finish(rec, st, true, text)
 end
 
--- The sound of eating, drinking or filling, from now on (Goals.stopUse stops it).
-local function startSound(body, g, sound)
-    if not sound then return end
-    g.sound = sound
-    local id = HN.tryOnce("goals.sound", function() return body:getEmitter():playSound(sound) end)
-    if id ~= nil then g.soundId, g.soundBody = id, body end
-end
-
 -- (v0.2.92) Out of their own pockets, where they stand (see the header).
 local function pocketStep(body, rec, st, g, now, nowMin)
     if g.notBefore ~= nil and now < g.notBefore then return end
@@ -550,18 +576,10 @@ local function pocketStep(body, rec, st, g, now, nowMin)
     end
     if g.useAt == nil then
         g.useAt = now + g.goal.pocketMs(rec, g.entry)
-        startSound(body, g, g.goal.pocketSound(g.entry))
+        begin(body, rec, st, g, now, g.goal.pocketShow, g.entry, g.goal.pocketSound(g.entry))
         return
     end
-    if now < g.useAt then
-        if g.goal.resound and g.soundId ~= nil then
-            HN.tryOnce("goals.resound", function()
-                local em = body:getEmitter()
-                if not em:isPlaying(g.soundId) then g.soundId = em:playSound(g.sound) end
-            end)
-        end
-        return
-    end
+    if now < g.useAt then return meanwhile(body, st, g, now) end
     local text = g.goal.pocketUse(rec, g.entry)
     Goals.stopUse(g)
     g.entry = nil
@@ -584,7 +602,8 @@ local function packStep(body, rec, st, g, now)
         g.job = HN.tryOnce("goals.after." .. g.name, g.goal.after, body, rec, st, g, g.obj)
         if g.job == nil then return done() end
         g.useAt = now + g.job.ms
-        startSound(body, g, g.job.sound)
+        local shown = g.job.show
+        begin(body, rec, st, g, now, shown ~= nil and function() return shown end or nil, nil, g.job.sound)
         return
     end
     if g.useAt == nil then g.job = nil return end -- (a fright came between: the thing in hand is left)
@@ -781,6 +800,8 @@ end
 Goals.add({
     name = "drink", kind = "water", need = "thirst", word = "water", sound = "DrinkingFromTap",
     score = function(rec, st, nowMin, x, y) return Goals.needScore(Goals.byName.drink, rec, nowMin, x, y, st) end,
+    show = function() return { move = "tap" } end, -- (v0.2.94: cupped hands)
+    pocketShow = function(rec, e) return Meal.drink(Carry.make(e)) end,
     use = function(body, rec, st, g, obj, nowMin) return Goals.drinkAt(body, rec, obj, Places.word(obj, "tap")) end,
     pocket = function(rec, st, nowMin, x, y) return Pack.drink(rec, st, nowMin, x, y) end, -- (v0.2.92)
     pocketMs = function(rec, e) return Pack.drinkMs(rec) end,
@@ -867,6 +888,12 @@ Goals.add({
     end,
     score = function(rec, st, nowMin, x, y) return Goals.needScore(Goals.byName.eat, rec, nowMin, x, y, st) end,
     prepare = Goals.pickFood,
+    show = function(rec, obj, g) -- (v0.2.94)
+        local f = g.food
+        if f.can then return Pack.eatShow(rec, f.e) end
+        return Meal.food(instanceItem(f.item:getFullType()))
+    end,
+    pocketShow = function(rec, e) return Pack.eatShow(rec, e) end,
     use = function(body, rec, st, g, obj, nowMin)
         local word = Places.word(obj, "cupboard")
         local text = Goals.eatAt(body, rec, g, obj, word)
@@ -933,11 +960,12 @@ function Goals.lieDown(body, rec, st, g, obj)
     end
     local sx, sy = body:getX(), body:getY()
     local var = Goals.SLEEP_VAR
-    if sit then var = Goals.SIT_VAR end
+    local how2 = true
+    if sit then var = Goals.SIT_VAR elseif Places.lowBed(obj) then var, how2 = Goals.FLOOR_VAR, "down" end -- (v0.2.94: a sleeping bag lies on the ground)
     local ok = HN.tryOnce("goals.lie", function()
         place(body, bx, by)
         body:faceLocationF(bx + ax, by + ay)
-        body:setVariable(var, true)
+        body:setVariable(var, how2)
         return true
     end)
     if ok ~= true then return nil end
@@ -1108,6 +1136,7 @@ function Goals.getUp(g)
     if l == nil then return end
     l.body:setVariable(Goals.SLEEP_VAR, false)
     l.body:setVariable(Goals.SIT_VAR, false)
+    l.body:setVariable(Goals.FLOOR_VAR, "")
     place(l.body, l.x, l.y)
     l.st.asleep = nil
     Needs.wake(l.rec, Needs.now())
@@ -1147,7 +1176,7 @@ function Goals.floorStep(body, rec, st, g, now, nowMin, search, finish)
         local x, y = body:getX(), body:getY()
         local ok = HN.tryOnce("goals.lie", function()
             place(body, x, y)
-            body:setVariable(Goals.SLEEP_VAR, true)
+            body:setVariable(Goals.FLOOR_VAR, "down") -- (v0.2.94: Bob_Asleep is a pose for the top of a bed; it hung in the air here)
             return true
         end)
         if ok ~= true then return finish(rec, st, false, name(rec) .. " could not lie down") end

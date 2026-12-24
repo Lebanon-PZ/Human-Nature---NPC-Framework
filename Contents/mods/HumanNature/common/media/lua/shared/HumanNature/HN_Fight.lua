@@ -623,6 +623,7 @@ Fight.onShot = nil -- fn(id, s, byClock): the moment the shot goes
 Fight.pickHook = nil -- fn(rec, body) -> the pocket entry to have in hand, or nil for the best melee weapon
 function Fight.startMove(body, rec, st, o)
     if not Fight.free(body, st, rec.id) then return false, "they are not free to" end
+    if st.meal ~= nil then HN.Meal.stop(st) end -- (v0.2.94: the food goes, the weapon is back in the hand)
     body:setVariable(o.hitVar, false)
     body:setVariable(o.onVar, true)
     o.body, o.rec, o.st, o.t, o.hit = body, rec, st, HN.now(), false
@@ -870,6 +871,9 @@ local function showHands(body, h)
     body:setPrimaryHandItem(item)
     body:setSecondaryHandItem(item ~= nil and h.two and item or nil)
 end
+
+-- (v0.2.94) What they hold is shown again (HN_Meal: the food is out of their hand).
+function Fight.showHeld(body, id) showHands(body, held[id]) end
 
 -- Show a change of weapon: old = what they held (or nil), and what they hold now is in
 -- their hand already (Fight.arm). done(), if given, is called when it is over, or at

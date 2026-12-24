@@ -106,6 +106,7 @@ function Treat.free(body, rec, st, now)
     if Goals.busy(st) then return false, "they are running, hiding, down or on an errand" end
     if st.asleep or Needs.asleep(rec) then return false, "they are asleep" end
     if st.swinging then return false, "they are fighting" end
+    if st.meal ~= nil then return false, "they are eating or drinking" end -- (v0.2.94: their hands are full)
     if rec.goalX ~= nil then return false, "they are walking somewhere" end
     if tostring(body:getCurrentStateName()) ~= "ZombieIdleState" then return false, "they are not standing still" end
     if Goals.zombieNear(st, now, body:getX(), body:getY()) then return false, "a zombie they know of is close" end

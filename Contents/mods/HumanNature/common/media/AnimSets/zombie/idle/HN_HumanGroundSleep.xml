@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.94, HN_Goals.lua): asleep on the ground, on their side, the player's own move (Bob_SitGround_SleepIdle). Bob_Asleep is made for the top of
+     a bed and hung in the air on bare ground. Plays while the body has HumanNature set and HNSleepFloor is "sleep".
+     Priority 30. -->
+<animNode>
+	<m_Name>HN_HumanGroundSleep</m_Name>
+	<m_AnimName>Bob_SitGround_SleepIdle</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.25</m_BlendTime>
+	<m_SpeedScale>1.00</m_SpeedScale>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="720b8c9b-b832-5f6c-bf64-3d974d9404f5">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="0bb392c6-ed13-5fdc-8180-cbf018c22adf">
+		<m_Name>HNSleepFloor</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>sleep</m_Value>
+	</m_Conditions>
+</animNode>

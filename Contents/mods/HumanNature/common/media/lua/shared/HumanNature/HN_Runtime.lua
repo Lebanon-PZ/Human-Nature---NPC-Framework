@@ -4640,8 +4640,25 @@ local GOAL_TESTS = {
               noun = "lying down", lying = true, here = true },
 }
 
+-- (v0.2.94) Did the eating and drinking moves play? HN_Meal keeps the list for a test
+-- (HN.Meal.seen, set when it starts). Returns true or false, and the words for it.
+RT.LIE_S = 12
+function RT.mealShown(id)
+    local list, words, ok = HN.Meal.seen or {}, {}, true
+    for i = 1, #list do
+        if list[i].id == id then
+            words[#words + 1] = list[i].move .. (list[i].played and "" or " (did not play)")
+            if not list[i].played then ok = false end
+        end
+    end
+    if #words == 0 then return false, "no move was shown" end
+    if ok then return true, "moves shown: " .. table.concat(words, ", ") end
+    return false, "a move did not play: " .. table.concat(words, ", ") .. ". New moves need the game restarted once"
+end
+
 local function goalTestEnd(c, text)
     more[c.t.key] = nil
+    HN.Meal.seen = nil
     RT.say(c.player, text)
 end
 
@@ -4655,13 +4672,23 @@ local function goalTestWatch(key)
     end
     local st = RT.walkState(c.id)
     if t.lying and st.goal ~= nil and st.goal.name == t.key and st.goal.lying ~= nil and (not t.here or st.goal.floor) then
+        -- (v0.2.94) on the ground: down, over and asleep, each move handing on to the next
+        if t.here and tostring(RT.bodies[c.id]:getVariableString(Goals.FLOOR_VAR)) ~= "sleep" then
+            c.laidAt = c.laidAt or getTimestampMs()
+            if getTimestampMs() - c.laidAt < RT.LIE_S * 1000 then return RT.after(1, function() goalTestWatch(key) end) end
+            return goalTestEnd(c, t.TITLE .. " TEST FAIL: " .. c.name .. " is asleep, but the lying down did not play through (it stopped at \"" ..
+                tostring(RT.bodies[c.id]:getVariableString(Goals.FLOOR_VAR)) .. "\"). New moves need the game restarted once")
+        end
         goalTestEnd(c, t.TITLE .. " TEST PASS: " .. tostring(st.goal.lieText))
         return
     end
     local last = st.gLast
     if last ~= nil and last.at ~= nil and last.at >= c.startGame and last.name == t.key then
-        if last.ok then
-            goalTestEnd(c, t.TITLE .. " TEST PASS: " .. tostring(last.text))
+        local shown, why = RT.mealShown(c.id)
+        if last.ok and not t.lying and not shown then
+            goalTestEnd(c, t.TITLE .. " TEST FAIL: " .. tostring(last.text) .. ", but " .. why)
+        elseif last.ok then
+            goalTestEnd(c, t.TITLE .. " TEST PASS: " .. tostring(last.text) .. (t.lying and "" or "; " .. why))
         else
             goalTestEnd(c, t.TITLE .. " TEST FAIL: " .. tostring(last.text))
         end
@@ -4705,6 +4732,7 @@ local function goalTest(t, secs, player)
     end
     Goals.news(id)
     st.gThinkAt = nil
+    HN.Meal.seen = {}
     more[t.key] = { t = t, secs = secs, id = id, name = name, player = player, start = getTimestampMs(), startGame = HN.now() }
     HN.log(t.TITLE .. " TEST: " .. name .. " is made " .. t.made .. "; watching for a " .. t.noun .. ", at most " .. secs .. " s")
     RT.say(player, t.title .. " test: " .. name .. " is " .. t.made .. " now; the answer comes in under " .. secs .. " s")
@@ -4865,6 +4893,7 @@ function RT.packWatch()
     local rec = Store.get(c.id)
     local function stop(text)
         more.pack = nil
+        HN.Meal.seen = nil
         if rec ~= nil then
             local st = RT.walkState(c.id)
             Goals.drop(st, "the test is over")
@@ -4887,7 +4916,9 @@ function RT.packWatch()
             " litres from a bottle (thirst to " .. two(c.drank) .. ")"
         if math.abs(RT.PACK_HUNGER - c.fill - c.ate) > 0.02 then return stop("PACK TEST FAIL: " .. said .. "; an apple fills " .. two(c.fill)) end
         if c.drank > 0.02 or math.abs(used * 0.5 - RT.PACK_THIRST) > 0.02 then return stop("PACK TEST FAIL: " .. said .. "; a litre is worth 0.5") end
-        return stop("PACK TEST PASS: " .. said .. ". From an endless cupboard they would take " .. c.apples .. " apples or " .. c.bottles .. " bottles")
+        local shown, why = RT.mealShown(c.id)
+        if not shown then return stop("PACK TEST FAIL: " .. said .. ", but " .. why) end
+        return stop("PACK TEST PASS: " .. said .. " (" .. why .. "). From an endless cupboard they would take " .. c.apples .. " apples or " .. c.bottles .. " bottles")
     end
     if (getTimestampMs() - c.start) / 1000 >= RT.PACK_S then
         local st = RT.walkState(c.id)
@@ -4954,6 +4985,7 @@ function RT.packTest(player)
     Needs.set(rec, "thirst", RT.PACK_THIRST, now)
     Goals.news(id)
     st.gThinkAt = nil
+    HN.Meal.seen = {}
     more.pack = c
     RT.say(player, "Pack test: " .. name .. " is hungry and thirsty, with an apple and a bottle in their pockets; the answer comes by itself")
     RT.after(1, RT.packWatch)

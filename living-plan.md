@@ -161,8 +161,10 @@ The order puts the cheap, pure-logic stages first, then the ones that give survi
 - **Food ages** in the pocket by the world's spoilage setting (`Food.updateAge`); past its best it fills 1 / 1.3, and rotten it is thrown away.
 - **Water**: 0.5 of thirst and a kilo a litre. Bottles, canteens and flasks are kept and filled at the tap after a drink. Cartons and pop cans are drunk and thrown away. No alcohol, nothing tainted.
 - **Cans** (`recipes_cannedFood.txt`): a can opener, or a sharp knife; corned beef and sardines open by themselves. A closed can in a cupboard counts as food to someone who can open it, and the first opener they come across is taken along.
-- Not done: Dextrous and All Thumbs are in the taking time, which is so short a survivor's once-a-second look mostly hides it. No eating or drinking move: they stand, as at a cupboard.
+- Not done: Dextrous and All Thumbs are in the taking time, which is so short a survivor's once-a-second look mostly hides it.
 - Test: "Pack test" on the Carrying page.
+- **Shown, v0.2.94** (`HN_Meal.lua`; Joe's test 2026-12-23: "no animation"). The player's own moves, picked by the food's `EatType` as `ISEatFoodAction` does; a tap is cupped hands, a bottle is held under it, a can is opened first with the opener or the knife. The thing is in the left hand (a pot in the right); it is a stand-in, so nothing is lost or doubled if they are cut short. Rules `idle/HN_HumanMeal*.xml`, priority 28. One eating loop is now the game's 232 ticks (4.8 s; it was 4). Not done: a fork or spoon, sitting down to eat, a move for taking things out of a cupboard.
+- **Asleep on the ground, v0.2.94** (L2, same test: "they are floating"). `Bob_Asleep` lies 0.41 up, the height of a mattress. The game has three clips for the ground: sitting down, lying over, asleep (`Bob_SitGround_In`, `_IdleToSleep`, `_SleepIdle`, 0.10 up). Used on bare ground and on beds that lie on it (`Places.lowBed`: sleeping bags, tents, mats, a bare mattress).
 
 ### L4. Stocking up
 

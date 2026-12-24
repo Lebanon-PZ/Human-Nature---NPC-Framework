@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.94, HN_Goals.lua): sitting down on the ground, the player's own move (Bob_SitGround_In). Bob_Asleep is made for the top of
+     a bed and hung in the air on bare ground. Plays while the body has HumanNature set and HNSleepFloor is "down". At its end it sets HNSleepFloor to "lie", the next move.
+     Priority 30. -->
+<animNode>
+	<m_Name>HN_HumanGroundDown</m_Name>
+	<m_AnimName>Bob_SitGround_In</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.25</m_BlendTime>
+	<m_SpeedScale>1.00</m_SpeedScale>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="48583c94-8adb-5f38-aac5-54dea6dbea30">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="ad3bfcc2-b81e-553c-97a9-4143d01f221f">
+		<m_Name>HNSleepFloor</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>down</m_Value>
+	</m_Conditions>
+	<m_Events x_name="e201ee44-fb8e-51f6-b9b6-110024d34db9">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNSleepFloor=lie</m_ParameterValue>
+	</m_Events>
+</animNode>

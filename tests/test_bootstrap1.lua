@@ -494,6 +494,13 @@ local function makeZombie(x, y, z)
             s.vars[n] = v
             -- (v0.2.76) like the firing clips: 1% in they mark the hit as a gunshot
             if v == true and (n == "HNFireHandgun" or n == "HNFireRifle") then s.vars.ZombieHitReaction = "Shot" end
+            -- (v0.2.94) the meal and ground-sleep rules: one marks that it played, the others hand on
+            -- to the next (at once here). rulesLoaded = false: a game that has not got the new files.
+            if n == "HNMeal" then bump("meal:" .. tostring(v)) end
+            if rulesLoaded ~= false then
+                if n == "HNMeal" and v ~= "" then s.vars.HNMealPlayed = true end
+                if n == "HNSleepFloor" and v == "down" then bump("floorDown"); s.vars.HNSleepFloor = "sleep" end
+            end
         end,
         getVariableBoolean = function(_, n) return s.vars[n] == true end,
         setAvoidDamage = function(_, v) s.avoid = v end, -- (v0.2.51)
@@ -622,6 +629,7 @@ function instanceItem(name)
         getFluidContainer = function() return it.fluid end,
         hasTag = function(_, t) return d.tag ~= nil and d.tag == t end,
         getFillFromTapSound = function() return d.fillSound end,
+        getEatType = function() return d.eatType end, getCustomMenuOption = function() return d.menu end, -- (v0.2.94)
         getCurrentAmmoCount = function() return it.ammo or 0 end, setCurrentAmmoCount = function(_, v) it.ammo = v end,
     }
     if d.fluid ~= nil then it.fluid = fakeFluid(d.fluid) end
@@ -1053,6 +1061,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Carry"] = nil -- (v0.2.4: pockets and bags)
     package.loaded["HumanNature/HN_Treat"] = nil -- (v0.2.9: bandaging)
     package.loaded["HumanNature/HN_Pack"] = nil -- (v0.2.92: food and water carried)
+    package.loaded["HumanNature/HN_Meal"] = nil -- (v0.2.94: eating and drinking shown)
     package.loaded["HumanNature/HN_Health"] = nil -- (v0.1.127: health and body parts)
     package.loaded["HumanNature/HN_Pressure"] = nil -- (v0.2.14: pressure)
     package.loaded["HumanNature/HN_SizeUp"] = nil -- (v0.2.35: sizing a zombie up)
@@ -25613,7 +25622,7 @@ local function section115()
     local rec, body, stt = person(0.95)
     seconds(4)
     local name = HN.Store.fullName(rec)
-    H.expect(stt.asleep == true and N.asleep(rec) and rec.nd.sl == N.BED.floor and stt.goal ~= nil and stt.goal.floor == true and st(body).vars.HNSleep == true
+    H.expect(stt.asleep == true and N.asleep(rec) and rec.nd.sl == N.BED.floor and stt.goal ~= nil and stt.goal.floor == true and st(body).vars.HNSleepFloor == "sleep" and st(body).vars.HNSleep ~= true
         and near(st(body).x, 9720.5) and near(st(body).y, 9720.5), "Ridiculously Tired in the open: down where they stand, asleep, at the floor's pace")
     H.expect(H.logged(name .. " can't go on and lies down where they are, at 9720,9720 %(Ridiculously Tired%)"), "and it says so")
     -- not until morning: only until they can go on
@@ -25622,7 +25631,7 @@ local function section115()
     H.expect(stt.asleep == true, "still over the Drowsy line: they sleep on")
     N.set(rec, "fatigue", 0.59)
     seconds(62)
-    H.expect(stt.asleep ~= true and not N.asleep(rec) and st(body).vars.HNSleep == false and H.logged(name .. " has slept enough on the ground to go on"), "under it: up again")
+    H.expect(stt.asleep ~= true and not N.asleep(rec) and st(body).vars.HNSleepFloor == "" and H.logged(name .. " has slept enough on the ground to go on"), "under it: up again")
     HN.removeAll()
     -- a zombie about: not here
     rec, body, stt = person(0.5)
@@ -25671,6 +25680,15 @@ local function section115()
     HN.floorTest()
     seconds(6)
     H.expect(H.logged("DEAD TIRED TEST PASS: .* lies down where they are") and stt.asleep == true and stt.sleepHere == nil and not RT.testBusy(), "Dead tired test: PASS")
+    -- (v0.2.94) asleep, but the lying down was never seen
+    G.drop(stt, "test")
+    N.set(rec, "fatigue", 0)
+    rulesLoaded = false
+    H.clear()
+    RT.floorTest(nil)
+    seconds(20)
+    rulesLoaded = nil
+    H.expect(H.logged("DEAD TIRED TEST FAIL: .* is asleep, but the lying down did not play through %(it stopped at \"down\"%)") and not RT.testBusy(), "asleep, but the lying down did not play: FAIL")
     HN.removeAll()
     rec, body, stt = person(0.1)
     N.set(rec, "thirst", 0.05)
@@ -25774,9 +25792,9 @@ local function section116()
     H.expect(P.opener(ck) == nil and P.food(ck) == nil, "a can and nothing to open it with: not food")
     C.put(ck, { t = "Base.KitchenKnife", d = "Kitchen Knife", w = 0.3, op = 2 })
     H.expect(P.opener(ck) == 2 and P.food(ck) == beans and near(P.fill(beans, base, 2), 0.22), "with a sharp knife it is, for what the open can holds")
-    H.expect(near(P.eatMs(ck, beans), 4000 + 80 / 48 * 1000) and P.eatSound(beans) == "EatingCan", "opening it takes the game's time on top")
+    H.expect(near(P.eatMs(ck, beans), 232 / 48 * 1000 + 80 / 48 * 1000) and P.eatSound(beans) == "EatingCan", "opening it takes the game's time on top")
     C.put(ck, thing("Base.TinOpener"))
-    H.expect(P.opener(ck) == 1 and near(P.eatMs(ck, beans), 4000 + 100 / 48 * 1000), "an opener is used before a knife")
+    H.expect(P.opener(ck) == 1 and near(P.eatMs(ck, beans), 232 / 48 * 1000 + 100 / 48 * 1000), "an opener is used before a knife")
     H.expect(P.fill(thing("Base.CannedSardines"), base, nil) ~= nil, "sardines need neither")
     H.expect(Pl.canHook(instanceItem("Base.TinnedBeans"), ck) == 0.22 and Pl.canHook(instanceItem("Base.TinnedBeans"), who()) == nil and Pl.canHook(instanceItem("Base.CannedSardines"), who()) == 0.12,
         "and a can in a cupboard counts as food to those who can open it")
@@ -25985,6 +26003,25 @@ local function section116()
     H.expect(H.logged(name .. " drinks at the sink"), "(a drink at the sink: it is right there, so the bottle is saved)")
     H.expect(near(e1.fl, 1) and near(e2.fl, 1) and e1.ft == "Water" and near(e1.fp, 0.5) and near(tapped, 0.4 + 1 + 0.3, 0.02), "and both bottles filled, from that tap's water (" .. tapped .. " litres)")
     H.expect(H.logged(name .. " fills their Water Bottle with 1 litres of water, their Water Bottle with 1 litres of water"), "it says so")
+    H.expect(count("meal:tap") >= 1 and count("meal:fill") >= 2 and st(body).vars.HNMeal == "", "(v0.2.94) shown: cupped hands at the tap, then a bottle held under it, twice")
+    -- (v0.2.94) the one-press Drink test asks for the move too
+    local function drinkTest()
+        placePlayer(9862.5, 9860.5)
+        e1.fl = 0.5
+        C.touch(rec)
+        N.set(rec, "thirst", 0)
+        H.clear()
+        RT.drinkTest(nil)
+        seconds(22)
+    end
+    drinkTest()
+    H.expect(H.logged("DRINK TEST PASS: " .. name .. " drinks at the sink %(thirst 26 to 0%); moves shown: tap, fill"), "Drink test PASS, and which moves were seen")
+    rulesLoaded = false
+    drinkTest()
+    rulesLoaded = nil
+    H.expect(H.logged("DRINK TEST FAIL: " .. name .. " drinks at the sink %(thirst 26 to 0%), but a move did not play: tap %(did not play%), fill %(did not play%)"), "drunk, but nothing to see: FAIL")
+    H.expect(HN.Meal.seen == nil, "(the list is only kept for a test)")
+    placePlayer(9850.5, 9850.5)
     -- a tap nearly dry, and one who can hardly carry more
     e1.fl, tapHas = 0.2, 0.3
     local _, l = P.toFill(rec, squareObjs[key(9861, 9860)][1])
@@ -26011,6 +26048,112 @@ local function section116()
     mine = true
     H.expect(P.wantsItem(lf, {}, lying("Base.Apple")) == false, "not in a house a player built")
 
+    -- (v0.2.94) shown: the move and the thing in the hand
+    do
+        local M, F = HN.Meal, HN.Fight
+        local function made(t, menu) itemDefs["Mod.X"] = { class = "Food", name = "X", w = 0.1, cmax = 0, eatType = t, menu = menu }; return instanceItem("Mod.X") end
+        local realText = getText
+        getText = function(k) return k end
+        H.expect(M.food(made(nil)).move == "eat" and M.food(made("EatSmall")).move == "small" and M.food(made("2handforced")).move == "twohand" and M.food(made("Candrink")).move == "tin"
+            and M.food(made("Unheard Of")).move == "eat" and M.food(made("EatBox", "ContextMenu_Take")).move == "box" and M.food(made("Pizza")).right == false, "each food is eaten the game's way for it; one with no way named, or a mod's own: one hand")
+        H.expect(M.food(made("Pot")).right == true and M.food(made("Teacup", "ContextMenu_Drink")).move == "teacup" and M.food(made(nil, "ContextMenu_Drink")).move == "bottle" and M.food(made("2handbowl", "ContextMenu_Drink")).move == "bowl"
+            and M.drink(made("Bourbon")).move == "bourbon" and M.drink(made(nil)).move == "bottle" and M.food(nil) == nil, "a pot in the right hand; what the game calls a drink is drunk")
+        getText = realText
+        -- every move has its rule, with a clip, and no rule is without a move
+        local moves = { "eat", "open", "openknife", "tap", "fill", "bottle" }
+        for _, v in pairs(M.EAT) do moves[#moves + 1] = v end
+        for _, v in pairs(M.DRINK) do moves[#moves + 1] = v end
+        local names = { "Eat", "Small", "TwoHand", "Box", "Stick", "Pizza", "Plate", "Tin", "Bowl", "Pot", "Bucket", "Saucepan", "Bottle", "Bourbon", "PopCan", "Teacup", "Tap", "Fill", "Open", "OpenKnife" }
+        local ruled, badRule = {}, ""
+        for _, n in ipairs(names) do
+            local h = io.open(AS .. "idle/HN_HumanMeal" .. n .. ".xml", "r")
+            local t = h and h:read("*a") or ""
+            if h then h:close() end
+            local v = string.match(t, "<m_Name>HNMeal</m_Name>%s*<m_Type>STRING</m_Type>%s*<m_Value>(%w+)</m_Value>")
+            if v == nil or string.match(t, "<m_AnimName>Bob_[%w_]+</m_AnimName>") == nil or string.find(t, "<m_ConditionPriority>28<", 1, true) == nil or string.find(t, "<m_Looped>true<", 1, true) == nil
+                or string.find(t, "<m_Name>HumanNature</m_Name>", 1, true) == nil or string.find(t, "HNMealPlayed=true", 1, true) == nil then badRule = badRule .. " " .. n end
+            ruled[v or n] = true
+        end
+        local missing = ""
+        for _, v in ipairs(moves) do if not ruled[v] then missing = missing .. " " .. v end end
+        H.expect(badRule == "" and missing == "", "every move has a rule file (bad:" .. badRule .. "; missing:" .. missing .. ")")
+        local chain = { Down = { "Bob_SitGround_In", "HNSleepFloor=lie" }, Lie = { "Bob_SitGround_IdleToSleep", "HNSleepFloor=sleep" }, Sleep = { "Bob_SitGround_SleepIdle" } }
+        for n, want in pairs(chain) do
+            local h = io.open(AS .. "idle/HN_HumanGround" .. n .. ".xml", "r")
+            local t = h and h:read("*a") or ""
+            if h then h:close() end
+            H.expect(string.find(t, "<m_AnimName>" .. want[1] .. "</m_AnimName>", 1, true) ~= nil and string.find(t, "<m_Value>" .. string.lower(n) .. "</m_Value>", 1, true) ~= nil
+                and (want[2] == nil) == (string.find(t, "m_Events", 1, true) == nil) and (want[2] == nil or string.find(t, want[2], 1, true) ~= nil), "ground rule " .. n .. ": its clip, and what comes next")
+        end
+
+        -- a survivor with a bat, hungry, a can and an opener on them
+        rec, body, stt, name = person(9820, 9820)
+        C.put(rec, thing("Base.BaseballBat")); C.put(rec, thing("Base.TinnedBeans")); C.put(rec, thing("Base.TinOpener"))
+        seconds(2)
+        local b = st(body)
+        local bat = b.hand
+        H.expect(bat ~= nil and bat:getFullType() == "Base.BaseballBat" and b.hand2 == bat, "(the bat in both hands)")
+        N.set(rec, "hunger", 0.02); N.set(rec, "hunger", 0.30)
+        M.seen = {}
+        for _ = 1, 40 do if b.vars.HNMeal == "open" then break end seconds(0.1) end
+        H.expect(b.vars.HNMeal == "open" and b.hand:getFullType() == "Base.TinOpener" and b.hand2:getFullType() == "Base.TinnedBeans", "a can is opened first: the opener right, the can left, the bat out of the way")
+        H.expect(stt.goal.sound == "OpenCannedFoodWithCanOpener" and HN.Treat.free(body, rec, stt, HN.now()) == false, "with the sound of it, and no bandaging meanwhile")
+        H.expect(F.held[rec.id].item == bat, "what they hold by the rules is still the bat")
+        seconds(1.1)
+        H.expect(b.vars.HNMeal == "open", "it takes the game's two seconds")
+        seconds(2.1)
+        H.expect(b.vars.HNMeal == "tin" or b.vars.HNMeal == "eat", "then eaten")
+        H.expect(b.hand == nil and b.hand2:getFullType() == "Base.OpenBeans" and stt.goal.sound == "EatingCan", "out of the open can, with the sound of that")
+        seconds(6)
+        H.expect(b.vars.HNMeal == "" and stt.meal == nil and b.hand == bat and b.hand2 == bat and C.count(rec, "Base.TinnedBeans") == 0, "eaten: the bat is back in their hands")
+        H.expect(#M.seen == 2 and M.seen[1].move == "open" and M.seen[1].played and M.seen[2].move == "eat" and M.seen[2].played, "a test can tell what was shown")
+        M.seen = nil
+        -- a knife for want of an opener
+        local kn = M.can(1, 2, 2, 5, nil)
+        H.expect(kn.move == "openknife" and kn.sound == "OpenCannedFoodWithKnife", "with a knife: the game's move and sound for that")
+        -- a fright half way: the weapon is back at once, the food is not lost
+        local function eating()
+            C.put(rec, thing("Base.Apple"))
+            N.set(rec, "hunger", 0.02); N.set(rec, "hunger", 0.30)
+            for _ = 1, 40 do if b.vars.HNMeal == "eat" then break end seconds(0.1) end
+            return b.vars.HNMeal == "eat" and b.hand == nil and b.hand2:getFullType() == "Base.Apple"
+        end
+        H.expect(eating(), "(an apple in the left hand)")
+        G.zombieNear = function() return true end
+        seconds(1.1)
+        G.zombieNear = realNear
+        H.expect(b.vars.HNMeal == "" and b.hand == bat and C.count(rec, "Base.Apple") == 1, "a zombie turns up: the bat is back in hand and the apple still in the pocket")
+        G.drop(stt, "test")
+        H.expect(eating(), "(at it again)")
+        H.expect(F.startMove(body, rec, stt, { shove = true, onVar = "HNShove", hitVar = "HNShoveHit", hitMs = 100, endMs = 200, restMs = 0 }) == true and b.vars.HNMeal == "" and b.hand == bat and stt.meal == nil,
+            "a blow does not wait for the next look: the bat is back the moment it starts")
+        seconds(3)
+        G.drop(stt, "test")
+        while C.count(rec, "Base.Apple") > 0 do C.remove(rec, "Base.Apple") end
+        H.expect(b.vars.HNMeal == "" and b.hand == bat, "an order: the same")
+        -- lying down on a sleeping bag: the ground's moves; on a bed: the bed's pose
+        local function lieOn(name, h)
+            local obj = H.java("IsoObject", { getSprite = function() return H.java("IsoSprite", {}) end, getFacing = function() return "S" end,
+                getProperties = function() return H.java("PropertyContainer", { has = function() return true end, get = function(_, k) return ({ CustomName = name, Surface = h, BedType = "badBed" })[k] end }) end })
+            local g = { name = "sleep", goal = G.byName.sleep, place = { x = 9821, y = 9820, z = 0 } }
+            local r = G.lieDown(body, rec, stt, g, obj)
+            local low, high = b.vars.HNSleepFloor, b.vars.HNSleep
+            G.stopUse(g)
+            return r, low, high
+        end
+        local r1, low1, high1 = lieOn("Sleeping Bag")
+        local r2, low2, high2 = lieOn("Bed", "23")
+        H.expect(r1 == false and low1 == "sleep" and high1 ~= true and r2 == false and low2 ~= "sleep" and high2 == true and b.vars.HNSleep == false and b.vars.HNSleepFloor == "", "on a sleeping bag they lie on the ground, on a bed up on it")
+        HN.removeAll()
+
+        -- beds that lie on the ground
+        local function bed(t) return H.java("IsoObject", { getProperties = function() return H.java("PropertyContainer", { get = function(_, k) return t[k] end }) end }) end
+        H.expect(Pl.lowBed(bed({ CustomName = "Cheap Sleeping Bag" })) and Pl.lowBed(bed({ CustomName = "Tent" })) and Pl.lowBed(bed({ CustomName = "Mat" })) and Pl.lowBed(bed({ CustomName = "Mattress", Surface = "5" })),
+            "a sleeping bag, a tent, a mat and a bare mattress lie on the ground")
+        H.expect(not Pl.lowBed(bed({ CustomName = "Bed", Surface = "23" })) and not Pl.lowBed(bed({ CustomName = "Bed" })) and not Pl.lowBed(bed({ CustomName = "Format" })) and not Pl.lowBed(bed({})), "a bed does not")
+        itemDefs["Mod.X"] = nil
+    end
+
     -- the one-press test
     rec, body, stt, name = person(9820, 9820)
     local ownApple = thing("Base.Apple")
@@ -26021,7 +26164,7 @@ local function section116()
     HN.packTest()
     H.expect(RT.testBusy(), "Pack test: running")
     seconds(25)
-    H.expect(H.logged("PACK TEST PASS: " .. name .. " ate an apple from their pockets .* and drank 0%.6%d* litres from a bottle .* they would take %d+ apples or %d+ bottles"), "Pack test: PASS")
+    H.expect(H.logged("PACK TEST PASS: " .. name .. " ate an apple from their pockets .* and drank 0%.6%d* litres from a bottle .* %(moves shown: .*eat.*%).* they would take %d+ apples or %d+ bottles"), "Pack test: PASS")
     H.expect(C.count(rec, "Base.Apple") == 1 and rec.inv[1] == ownApple and C.count(rec, "Base.WaterBottle") == 0 and N.value(rec, "hunger", N.now()) < 0.03 and not RT.testBusy(), "their own things and needs are put back")
     -- the two hand-over buttons (v0.2.93)
     local before = #rec.inv
@@ -26045,6 +26188,19 @@ local function section116()
     HN.packTest()
     C.odd["Base.WaterBottle"] = nil
     H.expect(H.logged("PACK TEST FAIL: an apple or a bottle could not be read cleanly"), "a thing that threw while it was read: FAIL, though the rest works")
+    -- (v0.2.94) eaten and drunk, but nothing to see: what Joe's test found and this one had passed
+    rulesLoaded = false
+    H.clear()
+    HN.packTest()
+    seconds(25)
+    H.expect(H.logged("PACK TEST FAIL: .* but a move did not play: .*eat %(did not play%).* restarted once"), "eaten and drunk, but no move played: FAIL")
+    rulesLoaded = nil
+    HN.Meal.ON = false
+    H.clear()
+    HN.packTest()
+    seconds(25)
+    HN.Meal.ON = true
+    H.expect(H.logged("PACK TEST FAIL: .* but no move was shown"), "no move started at all: FAIL")
     local realUse = G.byName.eat.pocketUse
     G.byName.eat.pocketUse = function() return nil end
     H.clear()

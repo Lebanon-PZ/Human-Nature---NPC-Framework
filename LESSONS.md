@@ -6429,3 +6429,37 @@ A third button would be one more entry here and one line in the window, with no 
 **Watch out for.** The game fills a new water bottle by itself. Handing over "a bottle" would have given a full one, and nothing to test. The button empties it first.
 
 **Try it.** Add `snack = { "Base.Apple" }` to the table, then copy the `giveBottle` line in the window file as `giveSnack`.
+
+## 237. PASS, and nothing to see (v0.2.94)
+
+**What we built.** Survivors now make the player's moves when they eat, drink, fill a bottle and open a can. Someone asleep on the ground lies on the ground.
+
+**What went wrong.** Joe's test: the Drink test said PASS, but he saw no animation. Both were true. The thirst went down, the bottle got filled, and the survivor stood there like a post. The test only asked about the numbers. The Dead tired test said PASS too, and the sleeper was floating.
+
+**How we found the floating.** An animation clip is a text file with the place of every bone. We added the bones up and looked at how high the hips are. The bed pose: 0.41. The game's own pose for sleeping on the ground: 0.10. The bed pose has the height of the bed built in, so without a bed it hangs in the air. That meant a sleeping bag was wrong too, before anyone had seen it.
+
+**The idea: let the animation tell the code it played.** Each rule file has an event a quarter of the way through:
+
+```xml
+<m_ParameterValue>HNMealPlayed=true</m_ParameterValue>
+```
+
+The code clears that before it starts and reads it at the end:
+
+```lua
+played = m.body:getVariableBoolean(Meal.PLAYED_VAR) == true
+```
+
+If the game never loaded the file, nothing sets it, and the test now says FAIL. The three moves of lying down work the same way: the end of each one names the next, so the code starts the first and the rest follow.
+
+**A table instead of a pile of ifs.** The game gives each food a word for how it is eaten. We look the word up:
+
+```lua
+local move = Meal.EAT[t] or "eat"
+```
+
+The `or "eat"` matters with 300 mods: a word we have never heard of gives plain one-handed eating, not an error.
+
+**Watch out for.** The thing in their hand is a copy made for show. The real one stays in the cupboard until it is eaten. If a zombie turns up half way, there is nothing to put back.
+
+**Try it.** In `HN_Meal.lua` change `eatsmall = "small"` to `eatsmall = "pizza"`, reload the world, and watch someone eat berries like a slice of pizza.

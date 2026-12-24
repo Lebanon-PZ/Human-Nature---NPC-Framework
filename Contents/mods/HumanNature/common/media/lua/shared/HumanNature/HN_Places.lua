@@ -506,6 +506,22 @@ function Places.isBed(obj)
 end
 
 -- How good a bed is, as the game names it (a key of Needs.BED).
+-- (v0.2.94) Something to sleep on that lies on the ground: a sleeping bag, a tent, a mat,
+-- a bare mattress. The game's tiles give a bed's height in pixels (Surface: 21 to 29 for
+-- a bed, 5 for a mattress); the flat ones have none, so they go by name.
+Places.LOW = 8
+Places.FLAT = { "sleeping bag", "tent", "shelter", "mat" }
+function Places.lowBed(obj)
+    local props = obj:getProperties()
+    if props == nil then return false end
+    local h = tonumber(props:get("Surface") or "")
+    if h ~= nil then return h <= Places.LOW end
+    local n = string.lower(tostring(props:get("CustomName") or ""))
+    for i = 1, #Places.FLAT do
+        if n == Places.FLAT[i] or string.find(n, " " .. Places.FLAT[i], 1, true) ~= nil then return true end
+    end
+    return false
+end
 function Places.bedType(obj)
     local props = obj:getProperties()
     local t = props ~= nil and props:get("BedType") or nil

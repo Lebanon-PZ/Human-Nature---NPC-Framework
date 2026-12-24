@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.94, HN_Meal.lua): eating and drinking shown, with the player's own move (Bob_IdleEating2Hand, at the player's
+     speed). Plays while the body has HumanNature set and HNMeal is "twohand". Looped: how long a meal takes is the
+     game's sum, not the clip's. Priority 28: over a held stance, under a swing or a bandage. A quarter of the way
+     through it sets HNMealPlayed, which tells a test that it played. -->
+<animNode>
+	<m_Name>HN_HumanMealTwoHand</m_Name>
+	<m_AnimName>Bob_IdleEating2Hand</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.30</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>28</m_ConditionPriority>
+	<m_Conditions x_name="f743cdb8-263c-53aa-ad79-4f6911a90972">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="f8cac2b9-5117-5fad-82fa-98286c5f9e85">
+		<m_Name>HNMeal</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>twohand</m_Value>
+	</m_Conditions>
+	<m_Events x_name="19b343c9-52bd-5c23-84d8-f4c8b34f32a9">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNMealPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>
