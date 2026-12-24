@@ -199,6 +199,8 @@ The first list of thread families. Each is a file of threads; a round of writing
 | **You and them** | What do you think of me (in words, and they may lie); a deed brought up; a promise kept or broken; you've been away | Interaction P3 |
 | **Other people** | A friend, a rival, family, someone they cannot stand | Interaction P3, ties |
 
+**From outside (Joe, 2026-12-24; when spawning is built).** Somebody who arrives later from beyond the world's edge has a past outside Knox County: a home town that is not on the map, what they saw on the road in, why they came here. It should feel like people coming in.
+
 **A past for everyone, made from what is real.** Made once, at birth, and saved, so it never changes: the job they really have, a home town from the real map, who they lost (the people they are really tied to, or people gone before you met), how they got through (from their real traits and skills: the hunter kept to the woods), and one thing they do not talk about. It comes out in pieces as they come to care for you; a dishonest person shades it.
 
 ## 8. How it is written, and kept right
@@ -242,7 +244,7 @@ One commit, one test button and one lesson each, as always. D stages lean on the
 | # | Stage | You will see | One-press test | Leans on |
 | --- | --- | --- | --- | --- |
 | D1 | **The frame** | Face a survivor; press the Talk key or its on-screen button. They stop and face you. A window in the game's style with their face in it (the game's own portrait, if it works on a survivor's body; checked here); lines over both heads; it breaks off for danger; they go back to what they were doing | "Talk test" | P1, P2 |
-| D2 | **The engine and the checker** | A handful of real threads, offered only when true, with picks, answers and endings. The checker refusing a broken thread | "Thread test"; checker in the test rig | D1 |
+| D2 (built, v0.2.110) | **The engine and the checker** | A handful of real threads, offered only when true, with picks, answers and endings. The checker refusing a broken thread | "Thread test"; checker in the test rig | D1 |
 | D3 | **Voices and mood** | The same thread from three different people reads differently; a frightened person reads differently from a calm one; stage directions | "Voice test" | D2 |
 | D4 | **Memory of talk** | They do not repeat themselves; a talk broken off is picked up; they remember what you told them. The simulator's first run | "Again test"; simulator | D3 |
 | D5 | **Round 1 of writing** | Meeting, Right now, Light, Asking: enough to talk to any stranger | Reading page; simulator | D4, P3, P4 |
@@ -313,21 +315,21 @@ Joe, 2026-12-23, asked what would change "if i said i was building a version to 
 
 | # | The choice | The options | Suggestion, and why |
 | --- | --- | --- | --- |
-| 1 | An AI, as in Overhaul? | (a) Not in the core; an add-on could plug one in later. (b) Optional in the core | **(a).** You said the tree is the selling point and that modules change the framework. The door is there |
+| 1 | An AI, as in Overhaul? | (a) Not in the core; an add-on could plug one in later. (b) Optional in the core | **Settled by Joe, 2026-12-24: (a), not in the core;** a door for an add-on |
 | 2 | How big before release? | R1 alone (60 threads) / R1 and R2 (150) / all three (300) | **Settled by Joe, 2026-12-23, for a finished copy: all three, 300 threads.** The last round is the talk with the people you travel and live with |
-| 3 | How many voices? | 4 / 8 / 12 | **8.** Each voice multiplies the character writing. Eight is enough that two people in a row rarely sound alike; more can come as a pack |
+| 3 | How many voices? | 4 / 8 / 12 | **Settled by Joe, 2026-12-24: 8** |
 | 4 | Tone | Overhaul's: short, dry, a little dark, mild swearing, never sexual violence, no shown torture or gore, no children / harsher / cleaner | **Settled by Joe, 2026-12-23, another way:** "Whatever floats the NPC's boat. How they talk is a personality thing, not a mod design thing. You can get anyone from a rough talker to a sweet talker". So there is no one tone: it comes from who they are, and the voices (choice 3) must reach from rough to sweet |
 | 5 | Cues in words, as in Overhaul ("Wary of you. Hand near the knife.") | (a) Only as stage directions inside a talk. (b) Also over their head when you look at them. (c) None | **Settled by Joe, 2026-12-23: (a).** And for speech: "Blurbs above their head should only pop up if you arent in a dialogue window with them" |
 | 6 | Does the world keep running while you talk? | Yes / it slows / it stops | **Settled by Joe, 2026-12-23: "Player's choice".** It runs on by default; an option stops it while you talk, in single player |
 | 7 | Your own lines | (a) Whole sentences, usually three ways (kind, plain, hard). (b) Short labels ("Ask about water") | **Settled by Joe, 2026-12-23: (a)**, whole sentences, as in the drawing |
-| 8 | Do they come up and start talking to you? | Yes, with a reason, rarely / never | **Yes.** The mirror rule. A cap on how often is in the weighing, not a fixed timer |
-| 9 | When they tell you where something is | (a) In words only ("the blue house past the church, north"). (b) Words, and a mark on your map if you carry one | **(b), if the game's map lets a mod add a mark.** In life they would point at your map. To be checked in D6 |
+| 8 | Do they come up and start talking to you? | Yes, with a reason, rarely / never | **Settled by Joe, 2026-12-24: yes, with a reason, rarely** |
+| 9 | When they tell you where something is | (a) In words only ("the blue house past the church, north"). (b) Words, and a mark on your map if you carry one | **Settled by Joe, 2026-12-24: (b), words and a map mark**, if the game's map lets a mod add one (checked in D6) |
 | 10 | A face in the window | The game's own 3D portrait of them / none | **Settled by Joe, 2026-12-23, for a finished copy: yes,** if the game's portrait works on a survivor's body (checked in D1). It tells you who is speaking when three people stand together |
-| 11 | Survivors talking to each other | (a) Real: news passes, and you can overhear. (b) For show | **(a).** It is the thing no other mod does, and Interaction's word of mouth needs a mouth |
-| 12 | Their past | (a) Made from their real record at birth, saved, told in pieces. (b) Written characters | **(a).** Nothing spawns, and nobody is special. A secret each, though |
-| 13 | Other languages | Built so the lines can be translated / English only | **Built for it.** Every wording is an entry in the game's translation file anyway, so it costs nothing extra |
+| 11 | Survivors talking to each other | (a) Real: news passes, and you can overhear. (b) For show | **Settled by Joe, 2026-12-24: (a), real** |
+| 12 | Their past | (a) Made from their real record at birth, saved, told in pieces. (b) Written characters | **Settled by Joe, 2026-12-24: (a), from their real record.** And his word the same day, for when spawning is dealt with: people who come in after the game has started, from beyond the edge of the world, get "histories for people outside of knox county. to give the feel of immigration". So where somebody is from can be a place off the map |
+| 13 | Other languages | Built so the lines can be translated / English only | **Settled by Joe, 2026-12-24: built for it** |
 | 14 | Who checks the writing | A reading page per round / shipped and judged in game / real players too | **Settled by Joe, 2026-12-23, for a finished copy: the reading page each round, and a few real players before release** |
-| 15 | Can a lie be one of your picks? | Yes, marked as a lie to you / no | **Yes.** Overhaul had it both ways, and you settled lying for Interaction |
+| 15 | Can a lie be one of your picks? | Yes, marked as a lie to you / no | **Settled by Joe, 2026-12-24: yes, marked as a lie to you** |
 | 16 | The repeat target | Over a week, 1 line in 50 / over a month, 1 in 100 | **Settled by Joe, 2026-12-23, for a finished copy: over a game month, under 1 line in 100.** If the simulator shows that eight voices cannot reach it, the answer is more wordings per thought before more voices |
 | 17 | Does talking draw zombies? | No, only a shout / yes | **Settled by Joe, 2026-12-23:** "talking and shouting should both draw zombies at different ranges depending on the zombies hearing". Talk 15 tiles (the game's own unused figure), a whisper 6, a shout 30, each scaled by the zombie's hearing through the game's own noise call. The ranges are a start, his to change |
 

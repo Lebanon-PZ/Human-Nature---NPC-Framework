@@ -1,0 +1,272 @@
+family now
+
+# How they are, what they are doing, what is about: all of it real.
+
+thread holding
+  ask   You holding up all right?
+  press 24
+  press 30 if they.hurt
+  press 25 if they.thirsty
+  press 25 if they.hungry
+  press 15 if they.tired
+  again 6 hours
+  step start
+    do   kind
+    they hurt if they.hurt
+    they thirsty if they.thirsty
+    they hungry if they.hungry
+    they tired if they.tired
+    they ok
+    pick looked if they.thirsty or they.hungry : Where have you looked?
+    pick hang if they.hurt or they.tired : You should lie down somewhere.
+    pick cold do slight if not they.ok : Not my problem.
+    pick hope if not they.ok : I hope it gets better.
+  step looked
+    they search if doing.water or doing.food
+    they nowhere
+  step hang
+    they bed if they.home
+    they nobed
+  step cold
+    they stung
+  step hope
+    do   kind
+    they thanked
+
+thread dead
+  ask   Seen any of the dead round here?
+  press 20
+  press 20 if dead.near
+  again 2 hours
+  step start
+    they some if dead.near
+    they quiet
+    pick where if dead.near : How many? Which way?
+    pick careful : Watch yourself out here.
+  step where
+    they there
+    pick careful : Thanks. Watch yourself.
+  step careful
+    do   kind
+    they both
+
+thread doing
+  ask   What are you up to?
+  press 18
+  press 10 if not doing.nothing
+  again 3 hours
+  step start
+    they mind if they.wary and not they.trust
+    they water if doing.water
+    they food if doing.food
+    they supplies if doing.supplies
+    they homeward if doing.home
+    they homeless if doing.findhome
+    they bedward if doing.bed
+    they nothing
+    pick luck do kind : Good luck with it.
+    pick pry if they.wary : Just asking.
+  step luck
+    they needit
+  step pry
+    they askless
+
+words ok
+  rough  Still standing, aren't I?
+  rough  I keep going because it annoys the dead.
+  plain  Can't complain. Nobody to complain to.
+  plain  I'm all right. Today.
+  sweet  I'm all right. Thank you for asking.
+  sweet  Better for the company.
+
+words hungry
+  rough  Starving. You going to do something about it?
+  rough  I'd eat the wallpaper.
+  plain  Hungry. You get used to it. You don't.
+  plain  Haven't had a proper meal in a while.
+  sweet  A bit hungry, if I'm honest.
+  sweet  I keep dreaming about breakfast.
+
+words thirsty
+  rough  Mouth like sand. So I'm not in the mood.
+  rough  I need water, not a chat.
+  plain  Thirsty. The taps come first.
+  plain  I need to find water soon.
+  sweet  Terribly thirsty. I'll manage.
+  sweet  I'd give anything for a cold glass of water.
+
+words tired
+  rough  Dead on my feet. Poor choice of words.
+  rough  I'd sleep on broken glass.
+  plain  Tired. I sleep with one eye open.
+  plain  Could use a bed. And a door that locks.
+  sweet  So tired. Sorry if I'm not good company.
+  sweet  I nod off if I sit down. So I don't sit.
+
+words hurt
+  rough  I'm bleeding. How do you think?
+  rough  Hurts. Next question.
+  plain  Hurt. I've had worse. Not often.
+  plain  Not great. Took a knock.
+  sweet  A bit battered. It looks worse than it is.
+  sweet  It hurts, but I'm still here.
+
+words quiet
+  rough  Not right here. Keep yapping and we'll see.
+  rough  Quiet. I like quiet.
+  plain  Not just now. It won't last.
+  plain  Quiet round here at the moment.
+  sweet  None close by, I think. Lucky us.
+  sweet  It's been quiet. I keep listening, though.
+
+words some
+  rough  Yes. So keep your voice down.
+  rough  Close enough. You blind?
+  plain  Some. Not far. Keep it short.
+  plain  There's some about. I've got my eye on them.
+  sweet  There are some near. Please be careful.
+  sweet  A few. We shouldn't stand here long.
+
+words search
+  rough  Where I was going till you stopped me.
+  rough  I'm on it. Were you listening?
+  plain  That's what I'm doing now.
+  plain  Going house by house.
+  sweet  I was on my way to look, actually.
+  sweet  I've only just started. Wish me luck.
+
+words nowhere
+  rough  Everywhere that isn't locked or eaten.
+  rough  What do you think I do all day?
+  plain  The houses round here. Most are bare.
+  plain  Wherever there's a door that opens.
+  sweet  All the kitchens I could get into.
+  sweet  Here and there. Others came first.
+
+words bed
+  rough  I've got a bed. It's getting there that's hard.
+  rough  Later. When there's nobody asking.
+  plain  I've a place. I'm going.
+  plain  I will. My own bed, even.
+  sweet  I have somewhere. I'll go soon, I promise.
+  sweet  You're right. Home, then bed.
+
+words nobed
+  rough  Show me a door that locks.
+  rough  Sure. In whose house?
+  plain  When I find somewhere safe.
+  plain  Nowhere to lie down yet.
+  sweet  I would, if I knew where.
+  sweet  I haven't found a place yet.
+
+words stung
+  rough  Never said it was.
+  rough  Then why ask?
+  plain  No. I suppose not.
+  plain  Didn't think so.
+  sweet  Oh. All right.
+  sweet  I only answered. You asked.
+
+words thanked
+  rough  Hope's cheap. But thanks.
+  rough  Yeah. You and me both.
+  plain  Thanks. So do I.
+  plain  It might.
+  sweet  Thank you. It helps to hear.
+  sweet  You're kind. Thank you.
+
+words there
+  rough  {many}, {way}. Go and count them.
+  rough  {way}. {many}. Off you trot.
+  plain  {many}, to the {way}.
+  plain  Look {way}. I make it {many}.
+  sweet  {many}, over to the {way}. Please don't go.
+  sweet  To the {way}. I think {many}.
+
+words both
+  rough  I always do.
+  rough  Worry about yourself.
+  plain  You too.
+  plain  Same to you.
+  sweet  And you. Please.
+  sweet  I will. You as well.
+
+words mind
+  rough  Minding my own business. Try it.
+  rough  Who's asking?
+  plain  This and that.
+  plain  Getting by. Like everyone.
+  sweet  Oh, nothing much. Just getting along.
+  sweet  I'd rather not say. Sorry.
+
+words water
+  rough  Looking for water. Got any? No. Move.
+  rough  Water. Before I drop.
+  plain  Looking for water.
+  plain  I need water. I'm checking the taps.
+  sweet  I'm trying to find some water.
+  sweet  Looking for a tap that still runs.
+
+words food
+  rough  Looking for something to eat. Don't get ideas.
+  rough  Hunting for a tin. Any tin.
+  plain  Looking for food.
+  plain  Going through kitchens, mostly.
+  sweet  Hoping to find a bite to eat.
+  sweet  I'm looking for some food, if there's any left.
+
+words supplies
+  rough  Shopping. Same as you.
+  rough  Taking what nobody's using.
+  plain  Stocking up while it's quiet.
+  plain  Seeing what's left in these houses.
+  sweet  Gathering a few things for later.
+  sweet  Just stocking up a little. One never knows.
+
+words homeward
+  rough  Going home. Don't follow me.
+  rough  Home. Before dark.
+  plain  Heading home.
+  plain  On my way back to my place.
+  sweet  I'm on my way home, actually.
+  sweet  Going home. It's not much, but it's mine.
+
+words homeless
+  rough  Looking for a roof. You offering?
+  rough  Need a house with a door on it.
+  plain  Looking for somewhere to live.
+  plain  I need a place. A safe one.
+  sweet  I'm looking for somewhere to call home.
+  sweet  Hoping to find a little house somewhere.
+
+words bedward
+  rough  Finding a bed. So make it quick.
+  rough  Sleep. If I'm ever let.
+  plain  Looking for a bed.
+  plain  I need to lie down.
+  sweet  I'm so tired, I'm looking for a bed.
+  sweet  Just somewhere to rest for a while.
+
+words nothing
+  rough  Standing here. Talking to you, it seems.
+  rough  Nothing. It was nice.
+  plain  Nothing much.
+  plain  Catching my breath.
+  sweet  Nothing at all, for once.
+  sweet  Just having a quiet moment.
+
+words needit
+  rough  Luck. Right.
+  rough  Keep your luck. I'll take a crowbar.
+  plain  Thanks.
+  plain  I'll need it.
+  sweet  Thank you. You too.
+  sweet  That's good of you.
+
+words askless
+  rough  Ask less.
+  rough  And I'm just not telling.
+  plain  Sure.
+  plain  No harm done.
+  sweet  Of course. It's hard to know, these days.
+  sweet  I know. I'm sorry I'm like this.

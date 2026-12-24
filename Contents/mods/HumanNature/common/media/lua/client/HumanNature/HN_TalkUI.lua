@@ -228,9 +228,13 @@ function Win:fill()
     local note
     if v.arm ~= nil then note = getText("IGUI_HNT_note_" .. v.note, v.arm) else note = getText("IGUI_HNT_note_" .. v.note) end
     self.notes = UI.wrap(note, FONT, textW)
-    self.lines = UI.wrap(v.lineArg ~= nil and getText(v.line, v.lineArg) or getText(v.line), FONT_LINE, textW)
+    self.lines = UI.wrap(Talk.text(v.line, v.args), FONT_LINE, textW)
     self.picks = {}
-    for i = 1, #v.picks do self.picks[i] = getText("IGUI_HNT_you_" .. v.picks[i]) end
+    for i = 1, #v.picks do
+        local p = v.picks[i]
+        self.picks[i] = Talk.text(p.key, p.args)
+        if p.lie then self.picks[i] = getText("IGUI_HNT_lie", self.picks[i]) end -- (marked for you; they can't tell)
+    end
     self.footL = getText("IGUI_HNT_answer", tostring(#self.picks))
     self.footR = getText("IGUI_HNT_leave")
     self.footW = tm:MeasureStringX(FONT, self.footR)

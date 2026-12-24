@@ -1,0 +1,151 @@
+family meeting
+
+# Hailing a stranger, names, showing you mean no harm.
+
+thread hello
+  ask   Just saying hello.
+  press 12
+  press 10 if first.meeting
+  again 8 hours
+  step start
+    do   kind
+    they friend if they.trust
+    they hello
+
+thread name
+  ask   What do they call you?
+  when  not name.known
+  press 30
+  again always
+  step start
+    do   name
+    they name
+
+thread noharm
+  ask   I mean no harm.
+  when  they.wary and not they.trust
+  press 45
+  again 1 days
+  step start
+    they prove if you.armed
+    they easy
+    pick calm if not you.armed : I'm only passing through.
+    pick cold do slight : Believe what you like.
+    pick calm if you.armed : It's for the dead, not for you.
+  step calm
+    do   ease if not you.armed
+    they still if you.armed
+    they fine
+  step cold
+    they suit
+
+thread weapon
+  ask   Are you any good with that {weapon}?
+  when  they.armed
+  press 14
+  again 3 days
+  step start
+    they used if they.hurt or they.trust
+    they enough
+    pick respect do kind : I'd want you on my side.
+    pick mock do slight : You hold it like a broom.
+  step respect
+    they pleased
+  step mock
+    they bristle
+
+words hello
+  rough  Great. We've met.
+  rough  Hello. Now what?
+  plain  Well. Hello, then.
+  plain  Fair enough. Not many bother.
+  sweet  That's kind. Nobody says hello any more.
+  sweet  Hello yourself. That's made my day.
+
+words friend
+  rough  You. Good. I was getting bored.
+  rough  Hello yourself. You're not the worst.
+  plain  Hello. Good to see you.
+  plain  Hey. I was hoping it was you.
+  sweet  Hello, you! I'm so glad to see you.
+  sweet  It's you! Come here, let me look at you.
+
+words name
+  rough  {name}. Don't wear it out.
+  rough  {name}. Happy now?
+  plain  {name}.
+  plain  It's {name}.
+  sweet  I'm {name}. Nice to meet you.
+  sweet  {name}. Thank you for asking.
+
+words prove
+  rough  Says someone holding that.
+  rough  Funny way to show it. Look at your hand.
+  plain  People who mean no harm put it away.
+  plain  I can see what's in your hand, you know.
+  sweet  I'd believe you sooner without that.
+  sweet  Then you won't need that, will you?
+
+words easy
+  rough  They all say that.
+  rough  Good for you. Stay there anyway.
+  plain  I've heard that before.
+  plain  Maybe. We'll see.
+  sweet  I hope that's true.
+  sweet  I'd like to believe you.
+
+words fine
+  rough  Fine. Pass, then.
+  rough  All right. I'm watching you, though.
+  plain  All right. Fair enough.
+  plain  Okay. I can live with that.
+  sweet  All right. I'm sorry. It's just how things are.
+  sweet  Thank you. That does help.
+
+words still
+  rough  And I'm the mayor. Put it away.
+  rough  The dead don't care. I do.
+  plain  Then keep it for them. Away, please.
+  plain  I'll believe it when it's in your belt.
+  sweet  I understand. But could you, please?
+  sweet  I know. It still frightens me.
+
+words suit
+  rough  Oh, I will.
+  rough  Always do.
+  plain  I will.
+  plain  I'll believe my eyes.
+  sweet  There was no need for that.
+  sweet  I was only being careful.
+
+words enough
+  rough  Come closer and find out.
+  rough  Good enough. Why?
+  plain  Good enough so far.
+  plain  I'm still here. Take that as a yes.
+  sweet  I try not to be. But yes.
+  sweet  More than I ever wanted to be.
+
+words used
+  rough  Ask the last one.
+  rough  Had some practice lately.
+  plain  I've had to be.
+  plain  You get good, or you don't get old.
+  sweet  I've had to learn. I don't like it.
+  sweet  It's kept me alive. That's all I'll say.
+
+words pleased
+  rough  Hm. You might be smarter than you look.
+  rough  Don't flatter me. But go on.
+  plain  Likewise.
+  plain  Could be worse company, I suppose.
+  sweet  That's a kind thing to say.
+  sweet  Well. I'd stand with you too.
+
+words bristle
+  rough  Say that again. Closer.
+  rough  And you talk like one.
+  plain  It does the job.
+  plain  Laugh. It's been laughed at before.
+  sweet  I never said I was a soldier.
+  sweet  That wasn't very nice.

@@ -1,4 +1,4 @@
-# Human Nature (v0.2.109)
+# Human Nature (v0.2.110)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -225,7 +225,9 @@ Names (v0.2.108, `ui-plan.md` U2; `HN_NameTag.lua`): point the mouse at a surviv
 
 What they hold for you and against you (v0.2.109, `interaction-plan.md` P3; `HN_Grudge.lua`, `HN_Bond.lua`): the memory that kept grudges now has a good side. For you: a zombie after them that you kill where they see it, a fight you are in together, time near each other, a friendly word. A deed first mends a grudge, then counts for you. It fades; a life saved is never quite forgotten. From it come trust and three reasons to stay with somebody, kept apart: love (what you did for them), fear (what you did to them or in front of them) and need (what they get from you and are short of). A friend lets you near with a weapon out, runs to you, stands steadier beside you, forgives more, and a hostile one leaves a friend alone. Who started it counts: hitting back is not held against you by those who saw the start. A hand weapon raised at somebody never starts a fight; a gun kept on them after the warning is held against you and feared; one aimed past them at a zombie is nothing. The same between survivors. No number is shown. Cost: on the event, or a few sums when asked. "Trust test" on the People page.
 
-Loaded line: `[HumanNature] loaded v0.2.109`.
+Real conversation (v0.2.110, `dialogue-plan.md` D2; `HN_Thread.lua`, `HN_TalkCheck.lua`): what you can talk about is gathered from what is true at that moment: how they are, what they are doing, the dead they know of and which way, the weather, what they hold, where they live. What presses most comes first; a thing had is not offered again for hours or days. Your answers fit what they said, a kind word or an unkind one is remembered, and what they tell depends on whether they trust you. Ten threads so far, 414 lines. The lines are written in the `writing` folder (how: the top of `writing/said.txt`) and built by `lua5.1 tools/talk.lua`, which refuses a broken thread; so does the game. Cost: worked out when the window opens and after each answer, nothing in between. "Thread test" on the People page.
+
+Loaded line: `[HumanNature] loaded v0.2.110`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

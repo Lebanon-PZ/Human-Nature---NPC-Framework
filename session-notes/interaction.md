@@ -1,6 +1,9 @@
 # Interaction, dialogue and UI: handover (planned 2026-12-23)
 
-**Update, 2026-12-23, v0.2.109: U1, P1, P2, U2 and P3 are built** and self-run in game (Talk, Prompt, Notice, Stranger, Name and Trust tests). Next: dialogue D2 to D4 (the engine, voices, memory of talk), then P4.
+**Update, 2026-12-23, v0.2.109: U1, P1, P2, U2 and P3 are built** and self-run in game (Talk, Prompt, Notice, Stranger, Name and Trust tests). D2 (the talk engine) is built, v0.2.110, and waits for Joe's test; he asked to test after each of D2, D3 and D4. Then P4.
+- Talk: threads are written in `writing/*.txt` (how: the top of `said.txt`), built by `lua5.1 tools/talk.lua` into `IG_UI.json` and `HN_TalkData.lua` (never change those two by hand), run by `HN_Thread.lua` (facts, slots, effects), refused by `HN_TalkCheck.lua`. A new fact is one line in `HN_Thread.lua`. D3 replaces the three voices by eight: `Thread.VOICES`, `Talk.manner`.
+- All dialogue choices are settled (2026-12-24, in the plan's section 13).
+- Not in yet: talk drawing zombies (15 tiles, whisper 6, shout 30). It belongs to the talk engine and is still to be built.
 - P3 is `HN_Bond.lua` on top of `HN_Grudge.lua`: read section 7's P3 in the plan for what is wired and waits.
 - P1 is `HN_Meet.lua`, P2 `HN_Stance.lua`, U2 `HN_NameTag.lua`; tests in `HN_PeopleTest.lua`. One lock for all tests of this kind: `RT.talkTesting`. While a one-press test runs, sizing up is off (`Stance.quiet`), but for its own tests and the Stress and Day tests (`RT.inPlay`).
 - The harness switches `Stance.ON` off by default (startSession): switch it on in a section that is about it.

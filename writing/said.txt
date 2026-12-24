@@ -1,0 +1,151 @@
+# How to read and change these files
+#
+# One file per family of threads. After a change, run:   lua5.1 tools/talk.lua
+# It checks everything and writes what the game reads. A mistake is named, and nothing is written.
+#
+#   thread <name>            one thing to talk about
+#     ask   <text>           what you say to open it (it is the row in the window)
+#     when  <facts>          only offered when this is true: a and not b or c
+#     press <n> [if facts]   how much it presses: the highest are offered first, and all that hold add up
+#     again once | always | <n> hours | <n> days
+#     step  <name>           the first one is where it starts
+#       do   <effect> [word] [if facts]      something happens as they say it
+#       they <words> [if facts]              what they say: the first whose facts hold
+#       pick <step> [if facts] [do effect word] [lie] : <text>    what you can say then
+#       leave                                they end the talk with that line
+#     (a step with no picks ends the thread: you are back at what you can talk about)
+#   words <name>             one thought, worded in each way of talking
+#     <voice> <text>         {weapon} and such are filled with the real thing
+#
+# House style: short. Six words is normal, a line must fit 75 letters. Dry. Nobody explains themselves.
+
+family said
+
+# What is said outside any thread: opening words, greetings, refusals, goodbyes.
+
+words open
+  rough  What.
+  rough  You want something, or are you just looking?
+  rough  That's close enough.
+  plain  Yeah?
+  plain  You need something?
+  plain  All right. What is it?
+  sweet  Oh. Hello.
+  sweet  Hey. Good to see a face with some colour in it.
+  sweet  Hi. You startled me.
+
+words again
+  rough  You again.
+  rough  Still breathing, are you?
+  plain  Hey. You again.
+  plain  Oh, it's you.
+  sweet  Hello again! I'm glad you're all right.
+  sweet  You made it! Good to see you.
+
+words bye
+  rough  Finally.
+  rough  Yeah. Off you go.
+  plain  Right. Watch yourself.
+  plain  See you. Maybe.
+  sweet  Take care of yourself. Really.
+  sweet  Goodbye. Stay safe out there.
+
+words notnow
+  rough  Not now!
+  rough  Do I look free?
+  plain  Not now.
+  plain  Give me a minute.
+  sweet  Sorry, not just now.
+  sweet  In a moment, I promise.
+
+words wont
+  rough  Get lost.
+  rough  I've got nothing to say to you.
+  plain  No. Leave me be.
+  plain  We're not talking, you and me.
+  sweet  I'd rather you left me alone.
+  sweet  Please. Just go.
+
+words danger
+  rough  Shut up. They're here.
+  rough  Talk's over!
+  plain  Hold on. Trouble.
+  plain  Not now. Look alive.
+  sweet  Watch out!
+  sweet  Careful! We've got company.
+
+words left
+  rough  Charming.
+  rough  Fine. Walk off.
+  plain  Guess we're done.
+  plain  All right, then.
+  sweet  Oh. Well, bye.
+  sweet  Come back if you like.
+
+words greet
+  rough  Another one. Huh.
+  rough  Hey, you.
+  rough  Well, you're not dead.
+  plain  Hello there.
+  plain  Hey. You all right?
+  plain  Didn't expect anyone out here.
+  sweet  Hello! It's good to see someone.
+  sweet  Hi there. How are you getting on?
+  sweet  Oh, a living soul. Hello!
+
+words morning
+  rough  Morning. Don't make a thing of it.
+  rough  You're up early.
+  plain  Morning.
+  plain  Morning. We made it to another one.
+  sweet  Good morning!
+  sweet  Morning! Sleep at all?
+
+words evening
+  rough  Getting dark. Get inside.
+  rough  Evening. Mind the dark.
+  plain  Evening.
+  plain  Evening. Best be indoors soon.
+  sweet  Good evening. Have you somewhere to sleep?
+  sweet  Evening! Take care tonight.
+
+words keepoff
+  rough  That's far enough.
+  rough  One more step and we have a problem.
+  plain  Close enough, thanks.
+  plain  Stop there, please.
+  sweet  Could you stay back a little? Thank you.
+  sweet  That's near enough. Nothing personal.
+
+words putaway
+  rough  Put that away. Now.
+  rough  Lose the weapon, then we'll see.
+  plain  Put that away first.
+  plain  Not with that in your hand.
+  sweet  Please put that down first.
+  sweet  You're scaring me with that.
+
+words walkon
+  rough  Keep walking.
+  rough  Nothing here for you.
+  plain  Keep moving, please.
+  plain  I don't want company.
+  sweet  I'd sooner be on my own, sorry.
+  sweet  Best if we each go our own way.
+
+words easier
+  rough  Better.
+  rough  See? Not so hard.
+  plain  All right. Thanks.
+  plain  That's better.
+  sweet  Thank you. That helps.
+  sweet  Oh, good. Sorry. You can't be too careful.
+
+words thanks
+  rough  I had it. ...Thanks.
+  rough  Fine. I owe you.
+  plain  Thanks. That was close.
+  plain  I owe you one.
+  sweet  You saved my life. Thank you.
+  sweet  Oh God. Thank you!
+

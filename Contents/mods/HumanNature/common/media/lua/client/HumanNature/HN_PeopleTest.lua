@@ -276,7 +276,7 @@ local function nameStep()
         local why = UI.talkTo(c.id)
         if why ~= nil then return stop("NAME TEST NOT RUN: they can't talk now (" .. why .. ")") end
         local i = nil
-        for k, p in ipairs(Talk.view(c.id).picks) do if p == "name" then i = k end end
+        for k, p in ipairs(Talk.view(c.id).picks) do if p.thread == "meeting.name" then i = k end end
         if i == nil then return stop("NAME TEST FAIL: you can't ask a stranger their name") end
         UI.win:pick(i)
         if UI.win.title ~= name or string.find(table.concat(UI.win.lines, " "), rec.last, 1, true) == nil then
@@ -429,6 +429,105 @@ function PT.trust(player)
     RT.talkTesting = { kind0 = "trust", player = player, made = { rec.id }, id = rec.id, who = HN.Grudge.key(player), n = 0, step = "sees", did = {} }
     RT.say(player, "Trust test: stand still; under half a minute")
     RT.after(0.5, trustStep)
+end
+
+---------------------------------------------------------------------------
+-- Thread test (v0.2.110, dialogue D2). Somebody is made right beside you and made Hungry.
+--   1. Every line of every thread is there in the game's own translation, with nothing left
+--      unfilled that has a real thing to fill it.
+--   2. The window opens: how they are holding up comes first. Asked, they say they are hungry,
+--      and there are answers to that.
+--   3. The thread is played to its end, and is not on offer again.
+--   4. Fed, the same question no longer comes first.
+--   5. A broken thread is handed to the engine: refused.
+--  * PASS / FAIL: which. NOT RUN: no open ground, or they can't talk just now.
+---------------------------------------------------------------------------
+
+local function threadStep()
+    local c = RT.talkTesting
+    if c == nil or c.kind0 ~= "thread" then return end
+    local Thread, Talk, UI = HN.Thread, HN.Talk, HN.TalkUI
+    local rec, body = Store.get(c.id), RT.bodies[c.id]
+    local function stop(text)
+        HN.Stance.test, HN.Stance.testYou = nil, nil
+        if UI.open ~= nil then UI.close("closed") end
+        finish(c, text)
+    end
+    local function fail(text) return stop("THREAD TEST FAIL: " .. text .. (#c.did > 0 and " (so far: " .. table.concat(c.did, "; ") .. ")" or "")) end
+    if body == nil then return stop("THREAD TEST NOT RUN: they went away") end
+    local function shown() return table.concat(UI.win.lines, " ") end
+    local function has(id)
+        for k, p in ipairs(Talk.view(c.id).picks) do if p.thread == id and p.to == nil then return k end end
+        return nil
+    end
+    c.n = c.n + 1
+    if (c.n == 3 or c.n == 7) and HN.Auto ~= nil and HN.Auto.run ~= nil then getCore():TakeFullScreenshot("HN_thread" .. c.n .. ".png") end
+    if c.n == 1 then
+        local n, miss = 0, nil
+        for thought, voices in pairs(Thread.data.count) do
+            for voice, most in pairs(voices) do
+                for k = 1, most do
+                    local key = "IGUI_HNT_" .. string.gsub(thought, "%.", "_") .. "_" .. voice .. "_" .. k
+                    local slots = Thread.data.slots[key]
+                    local text = Talk.text(key, slots ~= nil and { "xx", "yy" } or nil)
+                    if text == key or string.find(string.lower(text), "igui_", 1, true) ~= nil or string.find(text, "%%%d") ~= nil then miss = key .. ": " .. text end
+                    n = n + 1
+                end
+            end
+        end
+        if miss ~= nil then return fail("a line is not in the game's translation: " .. miss) end
+        c.did[1] = "all " .. n .. " lines are there"
+        HN.Needs.set(rec, "hunger", 0.5)
+        rec.tk = nil
+        local why = UI.talkTo(c.id)
+        if why ~= nil then return stop("THREAD TEST NOT RUN: they can't talk now (" .. why .. ")") end
+    elseif c.n == 4 then
+        if has("now.holding") ~= 1 then return fail("somebody hungry, and how they are holding up does not come first") end
+        UI.win:pick(1)
+        local v = Talk.view(c.id)
+        if string.find(v.line, "IGUI_HNT_now_hungry_", 1, true) == nil then return fail("somebody hungry says \"" .. shown() .. "\"") end
+        if #v.picks < 2 then return fail("nothing to answer somebody hungry with") end
+        c.did[#c.did + 1] = "asked first how they are, somebody hungry said \"" .. shown() .. "\""
+    elseif c.n == 8 then
+        local said = UI.win.picks[1]
+        UI.win:pick(1)
+        c.did[#c.did + 1] = "\"" .. said .. "\" got \"" .. shown() .. "\""
+        for _ = 1, 5 do
+            local v = Talk.view(c.id)
+            if v.picks[#v.picks].act == "bye" then break end
+            UI.win:pick(1)
+        end
+        if has("now.holding") ~= nil then return fail("the same question is offered again straight away") end
+    elseif c.n == 12 then
+        UI.close("closed")
+        rec.tk = nil
+        HN.Needs.set(rec, "hunger", 0)
+        local why = UI.talkTo(c.id)
+        if why ~= nil then return stop("THREAD TEST NOT RUN: they can't talk a second time (" .. why .. ")") end
+        if has("now.holding") == 1 then return fail("fed, and how they are holding up still comes first") end
+        c.did[#c.did + 1] = "fed, it was no longer the first thing to ask"
+        local before = HN.Thread.data.threads["test.broken"]
+        local _, nb = Thread.add({ threads = { ["test.broken"] = { id = "test.broken", ask = "x", press = {}, again = 0, start = "s", steps = { s = { they = { { t = "test.nothing" } } } } } } })
+        if nb ~= 1 or before ~= nil or Thread.data.threads["test.broken"] ~= nil then return fail("a broken thread was let in") end
+        c.did[#c.did + 1] = "a broken thread was refused"
+        return stop("THREAD TEST PASS: " .. table.concat(c.did, "; "))
+    end
+    RT.after(0.5, threadStep)
+end
+
+function PT.thread(player)
+    player = player or getSpecificPlayer(0)
+    if player == nil or not RT.active then return end
+    if RT.testBusy() then return RT.say(player, "Thread test: a test is already running") end
+    local rec = RT.spawnInSight(player, 1)
+    if rec == nil then return RT.say(player, "Thread test NOT RUN: no open ground beside you") end
+    RT.standBy(rec.id)
+    RT.walkState(rec.id).gThinkAt = HN.now() + 120000
+    HN.Goals.pending[rec.id] = nil
+    HN.Defend.testHostile, HN.Stance.test, HN.Stance.testYou = false, "ease", {}
+    RT.talkTesting = { kind0 = "thread", player = player, made = { rec.id }, id = rec.id, n = 0, did = {} }
+    RT.say(player, "Thread test: stand still and read along; about 10 seconds")
+    RT.after(1, threadStep)
 end
 
 return PT

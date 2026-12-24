@@ -6840,3 +6840,34 @@ Their own nature, plus the good, less the bad. Nothing has to tick down for a th
 **Who started it.** Somebody comes at you, you hit back, and a third person sees it. If they saw the start, they don't blame you. If they came round the corner a second later, they do. That is not a fault. They only know what they saw.
 
 **Try it.** In `HN_Grudge.lua`, in `Grudge.DEEDS`, change the `v = 15` of `saved` to 60, reload, and save somebody once. Then point at them with a weapon out.
+
+## 253. A conversation is data (v0.2.110)
+
+**What we built.** The talk window now offers what is true. Someone hungry: "You holding up all right?" comes first, and they say they are starving. Rain: you can talk about the rain. Nothing in their hand: nobody asks about their axe.
+
+**The idea: write talk in one place, run it in another.** Not one spoken word is in the code. The talk is in the `writing` folder, in files made to be read:
+
+```
+thread dead
+  ask   Seen any of the dead round here?
+  press 20 if dead.near
+  step start
+    they some if dead.near
+    they quiet
+```
+
+The code only knows how to follow such a thing: is this fact true, what do they say, what can you answer. Ten threads or three hundred, the code stays the same size.
+
+**Facts are questions with a name.** `dead.near` is one small function:
+
+```lua
+Thread.facts["dead.near"] = function(c) return Thread.dead(c) > 0 end
+```
+
+The table `Thread.facts` maps the name to the function. The writing says the name, the engine looks it up and calls it.
+
+**A checker, before the second thread.** In your earlier mod, 38 of 73 talks could never show, because they waited for something nothing ever set. Nobody noticed, because a thing that never happens makes no noise. So a tool reads all the writing and refuses to build if anything is wrong: a fact that doesn't exist, a step nothing leads to, a question without an answer. On its very first run it found two lines I had written twice.
+
+**What went wrong.** A comment in the middle of a line. In Lua, `--` turns everything after it into a comment, to the end of the line, code included. An `end` disappeared that way and the file no longer loaded. Comments go on their own line, or at the very end.
+
+**Try it.** Open `writing/now.txt`, find `words hungry`, and change one line after `plain`. Run `lua5.1 tools/talk.lua`. Then write one that is far too long and run it again.

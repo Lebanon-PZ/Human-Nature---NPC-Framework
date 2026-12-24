@@ -1103,6 +1103,8 @@ local function startSession()
     package.loaded["HumanNature/HN_Pack"] = nil -- (v0.2.92: food and water carried)
     package.loaded["HumanNature/HN_Larder"] = nil -- (v0.2.100: food kept at home)
     package.loaded["HumanNature/HN_Talk"] = nil -- (v0.2.105: being talked to)
+    package.loaded["HumanNature/HN_Thread"] = nil -- (v0.2.110: the talk engine)
+    package.loaded["HumanNature/HN_TalkData"] = nil
     package.loaded["HumanNature/HN_Bond"] = nil -- (v0.2.109: what they hold for you)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
@@ -29441,6 +29443,20 @@ local function section124()
     C.look = realLook
 end
 
+-- Say the opening words of a thread, going through "Something else..." to find it. Returns what
+-- Talk.choose does, or nil when it is not on offer.
+function H.talkAbout(HN, id, thread)
+    for _ = 1, 8 do
+        local more = nil
+        for k, p in ipairs(HN.Talk.view(id).picks) do
+            if p.thread == thread and p.to == nil then return HN.Talk.choose(id, k) end
+            if p.act == "more" then more = k end
+        end
+        if more == nil then return nil end
+        HN.Talk.choose(id, more)
+    end
+    return nil
+end
 -- 125. Being talked to (v0.2.105, HN_Talk; ui-plan.md U1).
 local function section125()
     live = {}
@@ -29509,7 +29525,8 @@ local function section125()
     H.expect(G.busy(st) and not G.urgent(st), "what they were doing waits")
     H.expect(Talk.begin(rec.id, me) == "busy", "one talk at a time")
     local v = Talk.view(rec.id)
-    H.expect(v.line == "IGUI_HNT_open_plain_1" and #v.picks == 5 and v.picks[5] == "bye" and v.who == "IGUI_HNT_stranger", "an opening line, and five things to say, goodbye last (" .. tostring(v.line) .. ")")
+    local function at_(what) for k, p in ipairs(Talk.view(rec.id).picks) do if p.thread == what and p.to == nil or p.act == what or p.to == what then return k end end return 99 end
+    H.expect(v.line == "IGUI_HNT_open_plain_1" and #v.picks == 5 and v.picks[4].act == "more" and v.picks[5].act == "bye" and v.who == "IGUI_HNT_stranger", "an opening line, three things to say, something else, and goodbye (" .. tostring(v.line) .. ", " .. #v.picks .. ")")
     for _ = 1, 8 do seconds(1); Talk.renew(rec.id) end
     H.expect(st.talk ~= nil and rec.goalX == nil and #bubbles == 0, "kept up: they stay, and nothing over their head while the window is open")
     put(21602.5, 21603.5)
@@ -29518,12 +29535,15 @@ local function section125()
     -- the answers are true
     local n = v.n
     H.expect(not Talk.knowsName(rec, me), "(you do not know their name)")
-    H.expect(Talk.choose(rec.id, 2) == true and v.line == "IGUI_HNT_name_plain_1" and v.lineArg == S.fullName(rec) and v.who == S.fullName(rec) and #v.picks == 4 and Talk.knowsName(rec, me), "you ask their name: they say it, and you know it")
+    H.expect(Talk.choose(rec.id, at_("meeting.name")) == true and v.line == "IGUI_HNT_meeting_name_plain_1" and v.args[1] == S.fullName(rec) and v.who == S.fullName(rec) and Talk.knowsName(rec, me), "you ask their name: they say it, and you know it")
+    H.expect(at_("meeting.name") == 99, "and that is not asked again")
     n = v.n
-    H.expect(Talk.choose(rec.id, 2) == true and v.line == "IGUI_HNT_ok_plain_1" and v.lineArg == nil and v.n == n + 1 and #v.picks == 3, "how are you: well; and that is not asked again")
-    H.expect(Talk.choose(rec.id, 2) == true and v.line == "IGUI_HNT_quiet_plain_1", "any dead about: none they know of")
+    H.expect(Talk.choose(rec.id, at_("now.holding")) == true and v.line == "IGUI_HNT_now_ok_plain_1" and v.args == nil and v.n == n + 1, "how are you: well")
+    H.expect(Talk.choose(rec.id, at_("now.dead")) == true and v.line == "IGUI_HNT_now_quiet_plain_1", "any dead about: none they know of")
+    H.expect(#v.picks == 1 and v.picks[1].to == "careful", "in the middle of a thread: its own answers")
     H.expect(Talk.choose(rec.id, 9) == nil and Talk.choose("nobody", 1) == nil, "a number that is not there: nothing")
-    H.expect(Talk.choose(rec.id, 2) == "end" and st.talk == nil and ended[#ended] == "bye", "goodbye ends it")
+    H.expect(Talk.choose(rec.id, 1) == true and v.line == "IGUI_HNT_now_both_plain_1" and at_("bye") ~= 99, "and at its end you are back at what there is to talk about")
+    H.expect(Talk.choose(rec.id, at_("bye")) == "end" and st.talk == nil and ended[#ended] == "bye", "goodbye ends it")
     H.expect(#bubbles == 1 and bubbles[1] == "IGUI_HNT_bye_plain_1", "said over their head, now that the window is gone")
     H.expect(rec.goalX == 21612 and rec.goalY == 21600, "and they go on to where they were going")
     H.expect(not G.busy(st), "nothing waits any more")
@@ -29594,7 +29614,7 @@ local function section125()
     -- what ends it
     local function talk() ended, bubbles = {}, {}; st.refusedAt = nil; return Talk.begin(rec.id, me) == nil end
     H.expect(talk(), "(talking)")
-    H.expect(#Talk.view(rec.id).picks == 4 and Talk.view(rec.id).picks[2] == "self", "another day: you are not offered to ask a name you know")
+    H.expect(at_("meeting.name") == 99, "another day: you are not offered to ask a name you know")
     seconds(2.5)
     H.expect(st.talk ~= nil, "a window that is quiet for 2 seconds still has them")
     seconds(1)
@@ -29650,34 +29670,6 @@ local function section125()
     H.expect(Talk.held.nobody == nil and ended[1] == "gone", "somebody who is gone: the window is told")
     H.expect(HN.Sched.jobs["talk.step"] ~= nil and not HN.Sched.jobs["talk.step"].perNpc, "one look for everybody, not one each")
 
-    -- every wording is there, and fits the bubble
-    local f = io.open((os.getenv("HN_LUA") or "Contents/mods/HumanNature/common/media/lua") .. "/shared/Translate/EN/IG_UI.json", "r")
-    local text = f:read("*a")
-    f:close()
-    local words, twice = {}, nil
-    for k, w in string.gmatch(text, '"([%w_]+)"%s*:%s*"([^"]*)"') do
-        if words[k] ~= nil then twice = k end
-        words[k] = w
-    end
-    local miss, long, same, seenW = nil, nil, nil, {}
-    for thought, count_ in pairs(Talk.WORDINGS) do
-        for _, m in ipairs(Talk.MANNERS) do
-            for i = 1, count_ do
-                local k = "IGUI_HNT_" .. thought .. "_" .. m .. "_" .. i
-                local w = words[k]
-                if w == nil then miss = k else
-                    if #w > 75 then long = k end
-                    if seenW[w] then same = k end
-                    seenW[w] = true
-                end
-            end
-        end
-    end
-    for _, k in ipairs(Talk.NOTES) do if words["IGUI_HNT_note_" .. k] == nil then miss = k end end
-    for _, k in ipairs(Talk.PICKS) do if words["IGUI_HNT_you_" .. k] == nil then miss = k end end
-    for _, k in ipairs({ "far", "busy", "danger", "asleep", "wont", "later" }) do if words["IGUI_HN_why_" .. k] == nil then miss = k end end
-    H.expect(miss == nil and twice == nil, "every line has its words (" .. tostring(miss or twice) .. ")")
-    H.expect(long == nil and same == nil, "none longer than the game's bubble, none written twice (" .. tostring(long or same) .. ")")
     H.expect(not HN.disabled["talk.end"] and not HN.disabled["talk.face"] and not HN.disabled["talk.park"] and not HN.disabled["talk.stop"], "nothing failed along the way")
     -- the real bubble: the game's own call, on the body itself
     local got
@@ -29908,6 +29900,7 @@ local function section127()
     worldHours, timeOfDay = 12, nil
     placePlayer(23600.5, 23600.5)
     HN = startSession()
+    HN.disabled["stance.blood"], HN.disabled["stance.health"] = nil, nil -- (a stand-in player of an older section has none)
     HN.Grey.exact = true
     local RT, X, M, G, S, T, D, Talk = HN.RT, HN.Stance, HN.Meet, HN.Goals, HN.Store, HN.Traits, HN.Defend, HN.Talk
     HN.Stock.ON, HN.Home.ON, X.ON = false, false, true
@@ -30446,7 +30439,7 @@ local function section128()
     px.x, px.y = 24602.5, 24600.5
     H.expect(Talk.begin(p.id, you) == nil, "(talking)")
     local before = G.goodLevel(p, who)
-    Talk.choose(p.id, 1)
+    H.talkAbout(HN, p.id, "meeting.hello")
     H.expect(near(G.goodLevel(p, who), before + 1, 0.02), "a friendly word: a little")
     Talk.finish(p.id, "closed")
     X.test = nil
@@ -30460,6 +30453,220 @@ local function section128()
     HN.removeAll()
     getText = realText
     D.testHostile = nil
+end
+
+-- 129. The talk engine and the checker (v0.2.110, HN_Thread, HN_TalkCheck, tools/talk.lua; dialogue-plan.md D2).
+local function section129()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = true, false, nil
+    worldHours, timeOfDay = 50, nil
+    placePlayer(25600.5, 25600.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, Th, Talk, S, N, G = HN.RT, HN.Thread, HN.Talk, HN.Store, HN.Needs, HN.Grudge
+    HN.Stock.ON, HN.Home.ON = false, false
+    HN.Defend.testHostile = false
+    local realRand, realText, realClimate = ZombRand, getText, getClimateManager
+    local LUAROOT = os.getenv("HN_LUA") or "Contents/mods/HumanNature/common/media/lua"
+
+    -- the files the game reads are what the writing says
+    local T = dofile("tools/talk.lua")
+    local data = T.load("writing")
+    local function slurp(p) local f = io.open(p, "rb"); local s = f:read("*a"); f:close(); return (string.gsub(s, "\r\n", "\n")) end
+    H.expect(slurp(LUAROOT .. "/shared/Translate/EN/IG_UI.json") == T.json(data) and slurp(LUAROOT .. "/shared/HumanNature/HN_TalkData.lua") == T.data(data), "the game's files are built from the writing as it is now (else: lua5.1 tools/talk.lua)")
+    local known = { fact = function(n) return Th.facts[n] ~= nil end, slot = function(n) return Th.slots[n] ~= nil end, effect = function(n) return Th.effects[n] ~= nil end, voices = Th.VOICES }
+    local Check = require "HumanNature/HN_TalkCheck"
+    local bad = Check.run(data, known)
+    H.expect(#bad == 0, "every thread is sound (" .. (bad[1] ~= nil and bad[1].text or "") .. ")")
+    local tool = T.known(slurp(LUAROOT .. "/shared/HumanNature/HN_Thread.lua"))
+    local lost = nil
+    for n in pairs(Th.facts) do if not tool.fact(n) then lost = n end end
+    for n in pairs(Th.slots) do if not tool.slot(n) then lost = n end end
+    for n in pairs(Th.effects) do if not tool.effect(n) then lost = n end end
+    H.expect(lost == nil and #tool.voices == #Th.VOICES, "the tool knows every fact, slot and effect the engine has (" .. tostring(lost) .. ")")
+
+    -- the checker refuses each kind of mistake
+    local function try(text)
+        local d = T.empty()
+        T.read(d, "family t\n" .. text .. "\nwords w\n  rough a1\n  rough a2\n  plain b1\n  plain b2\n  sweet c1\n  sweet c2\n", "t")
+        local out = {}
+        for _, b in ipairs(Check.run(d, known)) do out[#out + 1] = b.text end
+        return table.concat(out, " | "), #out
+    end
+    local good = "thread a\n  ask Hi.\n  press 5\n  step s\n    they w\n"
+    local r, nr = try(good)
+    H.expect(nr == 0, "a sound thread passes (" .. r .. ")")
+    local function refuses(what, text, why)
+        local r2, n2 = try(text)
+        H.expect(n2 >= 1 and string.find(r2, why, 1, true) ~= nil, "refused: " .. what .. " (" .. r2 .. ")")
+    end
+    refuses("a fact nothing sets", "thread a\n  ask Hi.\n  when they.flying\n  press 5\n  step s\n    they w\n", "they.flying")
+    refuses("one in the middle of a condition", "thread a\n  ask Hi.\n  press 5 if they.ok and not or.other\n  step s\n    they w\n", "or.other")
+    refuses("a step nothing leads to", good .. "  step lost\n    they w\n", "nothing leads to step lost")
+    refuses("a step with no way out", "thread a\n  ask Hi.\n  press 5\n  step s\n    they w\n    pick r : Again.\n  step r\n    they w\n    pick s : And again.\n", "no way out")
+    refuses("a pick that leads nowhere", "thread a\n  ask Hi.\n  press 5\n  step s\n    they w\n    pick gone : Bye.\n    pick e : Oh.\n  step e\n    they w\n", "leads to gone")
+    refuses("a hand-over to a thread that is not there", "thread a\n  ask Hi.\n  press 5\n  step s\n    they w\n    pick t.b/x : Go on.\n", "t.b/x")
+    refuses("an answer they may not have", "thread a\n  ask Hi.\n  press 5\n  step s\n    they w if they.hungry\n", "may have nothing to say")
+    refuses("a silent step", "thread a\n  ask Hi.\n  press 5\n  step s\n    pick e : Oh.\n  step e\n    they w\n", "nothing is said")
+    refuses("words that are not written", "thread a\n  ask Hi.\n  press 5\n  step s\n    they other\n", "no words called t.other")
+    refuses("an effect nobody has", "thread a\n  ask Hi.\n  press 5\n  step s\n    do dance\n    they w\n", "no effect called dance")
+    refuses("a thread nobody can open", "thread a\n  press 5\n  step s\n    they w\n", "no words to open it")
+    refuses("too few wordings", good .. "words few\n  rough x1\n  plain x2\n  plain x3\n  sweet x4\n  sweet x5\nthread b\n  ask Ho.\n  press 1\n  step s\n    they few\n", "1 line(s) for a rough voice")
+    refuses("a slot nothing fills", "thread a\n  ask Hi, {king}.\n  press 5\n  step s\n    they w\n", "{king}")
+    refuses("a line too long for the bubble", "thread a\n  ask " .. string.rep("long ", 16) .. "\n  press 5\n  step s\n    they w\n", "letters long")
+    refuses("the same line twice", good .. "words v\n  rough a1\n  rough z2\n  plain z3\n  plain z4\n  sweet z5\n  sweet z6\n", "the same line as")
+    H.expect(not pcall(try, "thread a\n  asks Hi.\n") and not pcall(try, "nonsense\n"), "a word the format does not have: refused, with its place")
+
+    -- in the game a broken one is left out and named, the rest go on
+    local before = 0
+    for _ in pairs(Th.data.threads) do before = before + 1 end
+    H.expect(before == 10, "ten threads in the game (" .. before .. ")")
+    H.clear()
+    local n, nb = Th.add({ threads = {
+        ["mine.ok"] = { id = "mine.ok", ask = "K1", press = { { v = 1 } }, again = 0, start = "s", steps = { s = { they = { { t = "hello2" } } } } },
+        ["mine.bad"] = { id = "mine.bad", ask = "K2", press = {}, again = 0, start = "s", steps = { s = { they = { { t = "nowhere" } } } } },
+    }, count = { hello2 = { any = 2 } } })
+    H.expect(n == 1 and nb == 1 and Th.data.threads["mine.ok"] ~= nil and Th.data.threads["mine.bad"] == nil and H.logged("mine.bad: no words called nowhere"), "an add-on's good thread is taken, its broken one named and left out")
+    Th.data.threads["mine.ok"] = nil
+
+    -- somebody to talk to
+    getText = function(k, ...) local a = { ... } return k .. (#a > 0 and "(" .. table.concat(a, ",") .. ")" or "") end
+    local rain, fog, temp = false, 0, 15
+    getClimateManager = function() return H.java("ClimateManager", { isRaining = function() return rain end, isSnowing = function() return false end, getFogIntensity = function() return fog end, getAirTemperatureForCharacter = function() return temp end,
+        getDayLightStrength = function() return 1 end, getCloudIntensity = function() return 0 end, getRainIntensity = function() return 0 end }) end
+    local rec = { id = S.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr, rec.pe = 25602, 25600, 0, 7, "none", {}, { trust = 50, kindness = 50, temper = 50, caution = 50, loner = 50, nerve = 50 }
+    S.add(rec)
+    local body = RT.buildBody(rec, true)
+    local st = RT.walkState(rec.id)
+    st.gThinkAt = HN.now() + 9e9
+    HN.Goals.think = function() end
+    HN.Stance.testYou = {}
+    local you = H.java("IsoPlayer", { getX = function() return 25600.5 end, getY = function() return 25600.5 end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end })
+    local function ctx() return Th.context(rec.id, rec, st, body, you) end
+    local function list(said) local o = {} for i, x in ipairs(Th.gather(ctx(), said or {})) do o[i] = x.thread; o[x.thread] = x end return o end
+    local function need(h, t, f) N.set(rec, "hunger", h); N.set(rec, "thirst", t); N.set(rec, "fatigue", f) end
+
+    -- gathered from what is true
+    need(0, 0, 0)
+    local l = list()
+    H.expect(l["now.holding"] ~= nil and l["light.weather"] == nil and l["meeting.weapon"] == nil, "fair weather, nothing in their hands: neither comes up")
+    rain = true
+    H.expect(list()["light.weather"] ~= nil, "it rains: that does")
+    rain = false
+    need(0.5, 0, 0)
+    l = list()
+    H.expect(l[1] == "now.holding", "somebody hungry: how they are holding up comes first (" .. l[1] .. ")")
+    need(0, 0, 0)
+    H.expect(list()[1] ~= "now.holding", "fed: it does not")
+    local realArm = HN.Fight.weapon
+    HN.Fight.weapon = function() return { item = { getDisplayName = function() return "Rusty Axe" end } } end
+    l = list()
+    H.expect(l["meeting.weapon"] ~= nil and l["meeting.weapon"].args[1] == "Rusty Axe", "an axe in their hand: you can ask about it, by its name")
+    HN.Fight.weapon = realArm
+    H.expect(list()["meeting.noharm"] ~= nil, "wary of you: you can say you mean no harm")
+    HN.Stance.ON = true
+    rec.pe.trust, rec.pe.kindness, rec.pe.loner = 100, 100, 0
+    H.expect(list()["meeting.noharm"] == nil, "not wary: no need")
+    rec.pe.trust, rec.pe.kindness, rec.pe.loner = 50, 50, 50
+    HN.Stance.ON = false
+
+    -- the talk itself: true things, step by step
+    ZombRand = function() return 0 end
+    need(0.5, 0, 0)
+    H.expect(Talk.begin(rec.id, you) == nil, "(talking)")
+    local v = Talk.view(rec.id)
+    H.expect(v.picks[1].thread == "now.holding" and #v.picks == 5, "three things, something else, goodbye")
+    H.expect(Talk.choose(rec.id, 1) == true and v.line == "IGUI_HNT_now_hungry_plain_1" and rec.tk["now.holding"] ~= nil, "hungry, and says so")
+    H.expect(#v.picks == 3 and v.picks[1].to == "looked" and v.picks[2].to == "cold" and v.picks[3].to == "hope", "what fits somebody hungry can be answered; what fits somebody hurt can not")
+    st.goal = { name = "eat", goal = HN.Goals.byName.eat }
+    H.expect(Talk.choose(rec.id, 1) == true and v.line == "IGUI_HNT_now_search_plain_1", "on their way to look for food just now: they say that")
+    st.goal = nil
+    H.expect(v.picks[#v.picks].act == "bye", "the thread over: back to what there is")
+    local has = false
+    for _, p in ipairs(v.picks) do if p.thread == "now.holding" then has = true end end
+    H.expect(not has, "had once in this talk")
+    -- an unkind word
+    local lv = G.level(rec, "player")
+    Talk.finish(rec.id, "closed")
+    rec.tk = nil
+    Talk.begin(rec.id, you)
+    v = Talk.view(rec.id)
+    H.talkAbout(HN, rec.id, "now.holding")
+    H.expect(Talk.choose(rec.id, 2) == true and v.line == "IGUI_HNT_now_stung_plain_1" and G.level(rec, "player") > lv, "not my problem: they mind, a little")
+    -- something else
+    Talk.finish(rec.id, "closed")
+    rec.tk, rec.gr = nil, nil
+    Talk.begin(rec.id, you)
+    v = Talk.view(rec.id)
+    local all, seenT, pages = #list(), {}, 0
+    repeat
+        local more = nil
+        for k, p in ipairs(v.picks) do if p.thread ~= nil then seenT[p.thread] = true elseif p.act == "more" then more = k end end
+        pages = pages + 1
+        Talk.choose(rec.id, more)
+    until pages > 6
+    local ns = 0
+    for _ in pairs(seenT) do ns = ns + 1 end
+    H.expect(list()["meeting.name"] ~= nil and list({ ["meeting.name"] = true })["meeting.name"] == nil, "even what can always be asked is not offered twice in one talk")
+    H.expect(ns == all and all > 3, "something else goes round all of it (" .. ns .. " of " .. all .. ")")
+    Talk.finish(rec.id, "closed")
+    -- not again for a while
+    H.expect(H.logged("talk") ~= nil and list()["now.holding"] ~= nil, "(there)")
+    rec.tk = { ["now.holding"] = HN.Places.now() - 60 }
+    H.expect(list()["now.holding"] == nil, "asked an hour ago: not on the list")
+    rec.tk["now.holding"] = HN.Places.now() - 7 * 60
+    H.expect(list()["now.holding"] ~= nil, "seven hours on: it is again")
+    rec.tk = nil
+    -- the dead: how many, and where
+    local z = { x = {}, y = {}, t = {} }
+    st.zk = z
+    for i = 1, 3 do z.x[i], z.y[i], z.t[i] = 25640, 25600 + i, HN.now() end
+    local c = ctx()
+    H.expect(Th.fact(c, "dead.near") and Th.slot(c, "many") == "IGUI_HNT_many_2" and Th.slot(c, "way") == "IGUI_HNT_way_e", "zombies they know of: how many, and which way")
+    local key, args = Th.enter(c, "now.dead", "where", "plain")
+    H.expect(key == "IGUI_HNT_now_there_plain_1" and args[1] == "IGUI_HNT_many_2" and Talk.text(key, args) == "IGUI_HNT_now_there_plain_1(IGUI_HNT_many_2,IGUI_HNT_way_e)", "named in the line")
+    st.zk = nil
+    H.expect(Th.wording(ctx(), "now.there", "plain") == nil, "none about: that line can't be said")
+    local ways = { { 0, -9, "n" }, { 5, -6, "ne" }, { 9, 1, "e" }, { 5, 5, "se" }, { 0, 3, "s" }, { -4, 5, "sw" }, { -9, 0, "w" }, { -5, -5, "nw" } }
+    local wrongWay = nil
+    for _, w in ipairs(ways) do if Th.way(w[1], w[2]) ~= "IGUI_HNT_way_" .. w[3] then wrongWay = w[3] end end
+    H.expect(wrongWay == nil, "all eight directions (" .. tostring(wrongWay) .. ")")
+    -- trust opens doors
+    rec.home = { b = "hh", x = 25602, y = 25500, z = 0 }
+    H.expect(Th.enter(ctx(), "light.home", nil, "plain") == "IGUI_HNT_light_secret_plain_1", "where do you live: not for a stranger to know")
+    G.deed(rec, "player", "saved"); rec.met = nil
+    H.expect(Th.enter(ctx(), "light.home", nil, "plain") == "IGUI_HNT_light_tell_plain_1", "for somebody they trust it is")
+    -- they leave; a hand-over; a lie
+    Th.add({ threads = {
+        ["mine.a"] = { id = "mine.a", ask = "K1", press = { { v = 900 } }, again = 0, start = "s", steps = { s = { they = { { t = "hello2" } }, picks = { { to = "mine.b/", key = "P1", lie = true }, { to = "off", key = "P2" } } }, off = { they = { { t = "hello2" } }, leave = true } } },
+        ["mine.b"] = { id = "mine.b", press = {}, again = 0, start = "s", steps = { s = { they = { { t = "hello3" } } } } },
+    }, count = { hello2 = { any = 2 }, hello3 = { any = 2 } } })
+    local bubbles = {}
+    local realSay = Talk.say
+    Talk.say = function(id, b, k) if Talk.held[id] then return false end bubbles[#bubbles + 1] = k return true end
+    Talk.begin(rec.id, you); v = Talk.view(rec.id)
+    Talk.choose(rec.id, 1)
+    H.expect(v.picks[1].lie == true, "a pick can be a lie, and says so to you")
+    Talk.choose(rec.id, 1)
+    H.expect(string.find(v.line, "hello3_any", 1, true) ~= nil and v.picks[#v.picks].act == "bye", "one thread hands over to another")
+    Talk.finish(rec.id, "closed"); bubbles = {}
+    Talk.begin(rec.id, you)
+    Talk.choose(rec.id, 1)
+    H.expect(Talk.choose(rec.id, 2) == "end" and st.talk == nil and #bubbles == 1 and string.find(bubbles[1], "hello2_any", 1, true) ~= nil, "they can end it: the window goes, and their last word is over their head")
+    Talk.say = realSay
+    -- a fact that breaks is false, and the talk goes on
+    Th.facts["raining"] = function() error("java.lang.NoSuchMethodError") end
+    H.expect(#list() > 3, "a fact that breaks counts as not so; the rest go on")
+    HN.disabled["talk.fact.raining"] = nil
+    local wrong = nil
+    for k in pairs(HN.disabled) do if string.find(k, "talk%.") then wrong = k end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    HN.removeAll()
+    ZombRand, getText, getClimateManager = realRand, realText, realClimate
+    HN.Defend.testHostile = nil
 end
 
 local ok98, err98 = pcall(section98)
@@ -30547,6 +30754,9 @@ H.expect(ok127, "section 127 ran to the end (" .. tostring(err127) .. ")")
 local ok128, err128 = pcall(section128)
 if HN.Defend ~= nil then HN.Defend.testHostile, HN.Defend.testAim, HN.Defend.testInputs = nil, nil, nil end
 H.expect(ok128, "section 128 ran to the end (" .. tostring(err128) .. ")")
+local ok129, err129 = pcall(section129)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok129, "section 129 ran to the end (" .. tostring(err129) .. ")")
 end)()
 
 H.done()

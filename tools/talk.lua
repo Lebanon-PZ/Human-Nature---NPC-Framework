@@ -1,0 +1,238 @@
+-- tools/talk.lua (v0.2.110): turns the writing into what the game reads.
+--   lua5.1 tools/talk.lua          (from the HumanNature folder)
+-- Reads writing/*.txt (writing/said.txt says how they are written), checks everything
+-- (HN_TalkCheck.lua), and writes two files, or none when something is wrong:
+--   shared/Translate/EN/IG_UI.json     every wording, the game's own way
+--   shared/HumanNature/HN_TalkData.lua the threads, and how many wordings each thought has
+-- The test rig loads this file too (it returns a table when required) and refuses a build in
+-- which the two are not what the writing says.
+
+local T = {}
+T.ROOT = "Contents/mods/HumanNature/common/media/lua"
+T.FILES = { "ui", "said", "meeting", "now", "light" }
+
+-- "a and not b or c" -> { { "a", "-b" }, { "c" } }
+local function cond(text, where)
+    if text == nil or text == "" then return nil end
+    local out, cur, neg = {}, {}, false
+    for w in string.gmatch(text, "%S+") do
+        if w == "or" then out[#out + 1] = cur; cur = {}
+        elseif w == "not" then neg = true
+        elseif w ~= "and" then
+            cur[#cur + 1] = (neg and "-" or "") .. w
+            neg = false
+        end
+    end
+    out[#out + 1] = cur
+    for i = 1, #out do if #out[i] == 0 then error(where .. ": half a condition: " .. text, 0) end end
+    return out
+end
+
+local function trim(s) return (string.gsub(string.gsub(s, "^%s+", ""), "%s+$", "")) end
+
+-- text with {slot} -> text with %1, and the slots in order
+local function slotted(text)
+    local list, n = {}, 0
+    local out = string.gsub(text, "{(%a+)}", function(name)
+        for i = 1, n do if list[i] == name then return "%" .. i end end
+        n = n + 1
+        list[n] = name
+        return "%" .. n
+    end)
+    return out, n > 0 and list or nil
+end
+
+local function minutes(text, where)
+    if text == "once" then return -1 elseif text == "always" then return 0 end
+    local n, unit = string.match(text, "^(%d+)%s+(%a+)$")
+    if unit == "hours" or unit == "hour" then return n * 60 end
+    if unit == "days" or unit == "day" then return n * 1440 end
+    error(where .. ": again what? " .. text, 0)
+end
+
+-- Read one file's text into data.
+function T.read(data, text, file)
+    local family, thread, step, words = nil, nil, nil, nil
+    local ln = 0
+    local function put(key, line, spoken)
+        local t, slots = slotted(line)
+        if data.text[key] ~= nil then error(file .. ":" .. ln .. ": " .. key .. " twice", 0) end
+        data.text[key] = t
+        data.order[#data.order + 1] = key
+        if slots ~= nil then data.slots[key] = slots end
+        if spoken then data.spoken[key] = true end
+    end
+    local function name(n) -- a thought: here, or family.thought; "said" ones go bare
+        if string.find(n, ".", 1, true) ~= nil then return (string.gsub(n, "^said%.", "")) end
+        return family == "said" and n or family .. "." .. n
+    end
+    local function key(n) return (string.gsub(n, "%.", "_")) end
+    for line in string.gmatch(text .. "\n", "(.-)\r?\n") do
+        ln = ln + 1
+        local where = file .. ":" .. ln
+        local s = trim(line)
+        if s ~= "" and string.sub(s, 1, 1) ~= "#" then
+            local w, rest = string.match(s, "^(%S+)%s*(.*)$")
+            if string.sub(line, 1, 1) ~= " " then
+                step, words = nil, nil
+                if w == "family" then family = rest
+                elseif w == "text" then
+                    local k, v = string.match(rest, "^(%S+)%s*=%s*(.*)$")
+                    if k == nil then error(where .. ": text <key> = <words>", 0) end
+                    data.text[k] = v
+                    data.order[#data.order + 1] = k
+                elseif w == "thread" then
+                    thread = { id = family .. "." .. rest, press = {}, again = 1440, steps = {} }
+                    if data.threads[thread.id] ~= nil then error(where .. ": thread " .. rest .. " twice", 0) end
+                    data.threads[thread.id] = thread
+                elseif w == "words" then
+                    thread, words = nil, name(rest)
+                    if data.count[words] ~= nil then error(where .. ": words " .. rest .. " twice", 0) end
+                    data.count[words] = {}
+                else error(where .. ": what is \"" .. w .. "\"?", 0) end
+            elseif words ~= nil then
+                local c = data.count[words]
+                c[w] = (c[w] or 0) + 1
+                put("IGUI_HNT_" .. key(words) .. "_" .. w .. "_" .. c[w], rest, true)
+            elseif thread == nil then error(where .. ": this belongs to no thread and no words", 0)
+            elseif w == "ask" then
+                thread.ask = "IGUI_HNT_you_" .. key(thread.id)
+                put(thread.ask, rest)
+            elseif w == "when" then thread.when = cond(rest, where)
+            elseif w == "press" then
+                local n, c = string.match(rest, "^(%-?%d+)%s*(.*)$")
+                if n == nil then error(where .. ": press how much?", 0) end
+                thread.press[#thread.press + 1] = { v = n + 0, cond = cond(string.match(c, "^if%s+(.*)$"), where) }
+            elseif w == "again" then thread.again = minutes(rest, where)
+            elseif w == "step" then
+                step = { they = {} }
+                thread.steps[rest] = step
+                thread.start = thread.start or rest
+            elseif step == nil then error(where .. ": \"" .. w .. "\" outside a step", 0)
+            elseif w == "leave" then step.leave = true
+            elseif w == "they" then
+                local t, c = string.match(rest, "^(%S+)%s*(.*)$")
+                step.they[#step.they + 1] = { t = name(t), cond = cond(string.match(c, "^if%s+(.*)$"), where) }
+            elseif w == "do" then
+                local body, c = string.match(rest, "^(.-)%s+if%s+(.*)$")
+                local e = {}
+                for x in string.gmatch(body or rest, "%S+") do e[#e + 1] = x end
+                e.cond = cond(c, where)
+                step.does = step.does or {}
+                step.does[#step.does + 1] = e
+            elseif w == "pick" then
+                local head, say = string.match(rest, "^(.-)%s*:%s*(.*)$")
+                if head == nil then error(where .. ": pick <step> : <what you say>", 0) end
+                local p, mode, c = {}, "to", {}
+                for x in string.gmatch(head, "%S+") do
+                    if mode == "to" then p.to = x; mode = nil
+                    elseif x == "if" then mode = "if"
+                    elseif x == "do" then
+                        mode = "do"
+                        p.does = p.does or {}
+                        p.does[#p.does + 1] = {}
+                    elseif x == "lie" then p.lie = true; mode = nil
+                    elseif mode == "if" then c[#c + 1] = x
+                    elseif mode == "do" then local d = p.does[#p.does]; d[#d + 1] = x
+                    else error(where .. ": what is \"" .. x .. "\" in this pick?", 0) end
+                end
+                p.cond = cond(table.concat(c, " "), where)
+                step.picks = step.picks or {}
+                data.pickN = (data.pickN or 0)
+                local n = #step.picks + 1
+                local stepName
+                for k, v in pairs(thread.steps) do if v == step then stepName = k end end
+                p.key = "IGUI_HNT_you_" .. key(thread.id) .. "_" .. stepName .. "_" .. n
+                put(p.key, say)
+                step.picks[n] = p
+            else error(where .. ": what is \"" .. w .. "\"?", 0) end
+        end
+    end
+end
+
+function T.empty() return { threads = {}, count = {}, text = {}, slots = {}, spoken = {}, order = {} } end
+
+-- All the writing, read. dir: the writing folder.
+function T.load(dir)
+    local data = T.empty()
+    for _, f in ipairs(T.FILES) do
+        local h = assert(io.open(dir .. "/" .. f .. ".txt", "r"))
+        T.read(data, h:read("*a"), "writing/" .. f .. ".txt")
+        h:close()
+    end
+    return data
+end
+
+function T.json(data)
+    local out = {}
+    for i, k in ipairs(data.order) do
+        out[i] = "  \"" .. k .. "\": \"" .. string.gsub(string.gsub(data.text[k], "\\", "\\\\"), "\"", "\\\"") .. "\""
+    end
+    return "{\n" .. table.concat(out, ",\n") .. "\n}\n"
+end
+
+-- A table as Lua, keys in order, so that the same writing always gives the same file.
+local function lua(v, ind)
+    if type(v) ~= "table" then return type(v) == "string" and string.format("%q", v) or tostring(v) end
+    local keys, n = {}, #v
+    for k in pairs(v) do if type(k) ~= "number" then keys[#keys + 1] = k end end
+    table.sort(keys)
+    local parts, flat = {}, true
+    for i = 1, n do
+        parts[#parts + 1] = lua(v[i], ind .. "  ")
+        if type(v[i]) == "table" and #parts[#parts] > 60 then flat = false end
+    end
+    for _, k in ipairs(keys) do
+        local name = string.match(k, "^[%a_][%w_]*$") and k or "[" .. string.format("%q", k) .. "]"
+        parts[#parts + 1] = name .. " = " .. lua(v[k], ind .. "  ")
+    end
+    local one = "{ " .. table.concat(parts, ", ") .. " }"
+    if #parts == 0 then return "{}" end
+    if flat and #one + #ind < 150 and string.find(one, "\n", 1, true) == nil then return one end
+    return "{\n" .. ind .. "  " .. table.concat(parts, ",\n" .. ind .. "  ") .. "\n" .. ind .. "}"
+end
+function T.data(data)
+    return "-- HN_TalkData.lua: written by tools/talk.lua from the writing folder. Do not change it by hand.\n"
+        .. "return " .. lua({ threads = data.threads, count = data.count, slots = data.slots }, "") .. "\n"
+end
+
+function T.main()
+    package.path = T.ROOT .. "/shared/?.lua;" .. package.path
+    local Check = require "HumanNature/HN_TalkCheck"
+    local data = T.load("writing")
+    -- what the engine knows, read out of its file: every Talk facts / slots / effects name
+    local h = assert(io.open(T.ROOT .. "/shared/HumanNature/HN_Thread.lua", "r"))
+    local src = h:read("*a")
+    h:close()
+    local known = T.known(src)
+    local bad = Check.run(data, known)
+    if #bad > 0 then
+        for _, b in ipairs(bad) do print("WRONG  " .. b.text) end
+        print(#bad .. " thing(s) wrong: nothing written")
+        os.exit(1)
+    end
+    local function put(path, text)
+        local f = assert(io.open(path, "wb"))
+        f:write(text)
+        f:close()
+    end
+    put(T.ROOT .. "/shared/Translate/EN/IG_UI.json", T.json(data))
+    put(T.ROOT .. "/shared/HumanNature/HN_TalkData.lua", T.data(data))
+    local nt, nl = 0, 0
+    for _ in pairs(data.threads) do nt = nt + 1 end
+    for _ in pairs(data.spoken) do nl = nl + 1 end
+    print("OK: " .. nt .. " threads, " .. nl .. " spoken lines, all sound")
+end
+
+-- The names HN_Thread.lua gives a meaning to: Thread.facts["x"] = , Thread.slots.x = ...
+function T.known(src)
+    local sets = { facts = {}, slots = {}, effects = {} }
+    for kind, name in string.gmatch(src, "\nThread%.(%a+)%[\"([%w%.]+)\"%] = ") do if sets[kind] then sets[kind][name] = true end end
+    local v = {}
+    for x in string.gmatch(string.match(src, "\nThread%.VOICES = {(.-)}"), "\"(%a+)\"") do v[#v + 1] = x end
+    return { fact = function(n) return sets.facts[n] == true end, slot = function(n) return sets.slots[n] == true end,
+        effect = function(n) return sets.effects[n] == true end, voices = v }
+end
+
+if arg ~= nil and string.find(tostring(arg[0]), "talk%.lua$") then T.main() end
+return T

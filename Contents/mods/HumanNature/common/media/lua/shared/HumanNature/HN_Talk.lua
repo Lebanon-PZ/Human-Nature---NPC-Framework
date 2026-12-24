@@ -31,6 +31,9 @@
 -- that can't wait, somebody sends them walking, the hold runs out, or you close it. One
 -- place decides, and tells the window through Talk.endHook(id, why).
 --
+-- (v0.2.110) What there is to say, and what they answer, is HN_Thread's: threads written in the
+-- writing folder. Below is only how it is shown.
+--
 -- What is said. In the window, while it is open. Over their head only when no window is open
 -- with them (Joe, 2026-12-23: "blurbs above their head should only pop up if you arent in a
 -- dialogue window with them"): a refusal, a goodbye, a shout as they break off. By the game's
@@ -66,6 +69,7 @@ local Flee = require "HumanNature/HN_Flee"
 local Grey = require "HumanNature/HN_Grey"
 local Grudge = require "HumanNature/HN_Grudge"
 local Defend = require "HumanNature/HN_Defend"
+local Thread = require "HumanNature/HN_Thread" -- (v0.2.110: what there is to talk about)
 
 local Talk = {}
 HN.Talk = Talk
@@ -91,21 +95,11 @@ Talk.willingHook = nil -- fn(body, rec, st, player) -> false: they will not talk
 Talk.mannerHook = nil  -- fn(rec, st) -> "rough", "plain", "sweet" or a voice of an add-on's own
 Talk.lastSaid = {}     -- thought and manner -> the wording used last, so it is not used twice running
 
-local MANNERS = { "rough", "plain", "sweet" }
-Talk.MANNERS = MANNERS
--- Thoughts and how many wordings each has per manner (the test rig checks every one is there
--- and fits the game's bubble: 75 letters).
-Talk.WORDINGS = {
-    open = 3, hello = 2, ok = 2, hungry = 2, thirsty = 2, tired = 2, hurt = 2,
-    quiet = 2, some = 2, bye = 2, notnow = 2, wont = 2, danger = 2, left = 2,
-    keepoff = 2, putaway = 2, walkon = 2, easier = 2, greet = 3, again = 2, morning = 2, evening = 2,
-    name = 2, -- (v0.2.108: with their name in it)
-    thanks = 2, -- (v0.2.109: saved, HN_Bond) -- (v0.2.107: HN_Stance)
-}
+-- (v0.2.110) Every line is written in the writing folder and built by tools/talk.lua; what there
+-- is to talk about, and what is answered, is HN_Thread's.
+Talk.MANNERS = Thread.VOICES
 -- Stage directions: what you notice about them. Not by manner, except the last three.
 Talk.NOTES = { "armed", "hurt", "hungry", "thirsty", "tired", "rough", "plain", "sweet" }
--- What you can say (IGUI_HNT_you_<id>).
-Talk.PICKS = { "hello", "name", "self", "dead", "bye" }
 
 local function dist2To(body, player)
     return HN.dist2(body:getX(), body:getY(), player:getX(), player:getY())
@@ -185,9 +179,11 @@ function Talk.manner(rec, st)
     return "plain"
 end
 
--- The key of one wording of a thought, not the one used last.
+-- The key of one wording of a thought, not the one used last: for what is said outside a
+-- thread (greetings, refusals, goodbyes). In a thread: Thread.wording.
 function Talk.wording(thought, manner)
-    local n = Talk.WORDINGS[thought] or 1
+    local c = Thread.data.count[thought]
+    local n = c ~= nil and (c[manner] or c.any) or 1
     local what = thought .. "_" .. manner
     local i = ZombRand(n) + 1
     if n > 1 and Talk.lastSaid[what] == i then i = HN.mod(i, n) + 1 end
@@ -202,17 +198,6 @@ function Talk.state(rec)
     if Needs.level(rec, "hunger") >= 2 then return "hungry" end
     if Needs.level(rec, "fatigue") >= 2 then return "tired" end
     return "ok"
-end
-
--- Do they know of any zombie at all just now?
-function Talk.knowsDead(st, now)
-    local k = st.zk
-    if k == nil then return false end
-    for s = 1, Flee.SPOTS do
-        local t = k.t[s]
-        if t ~= nil and now - t <= Flee.MEMORY_MS then return true end
-    end
-    return false
 end
 
 -- What you notice about them: the key, and the thing in their hand when it names one.
@@ -236,10 +221,20 @@ function Talk.note(body, rec, st, cur)
     return n, arm
 end
 
+-- The words of a line: its real things (at most four) filled in.
+function Talk.text(key, args)
+    if args == nil then return getText(key) end
+    -- (as many as there are and no more: the game is not to be handed a nil)
+    local w
+    if #args == 1 then w = getText(key, args[1]) elseif #args == 2 then w = getText(key, args[1], args[2])
+    elseif #args == 3 then w = getText(key, args[1], args[2], args[3]) else w = getText(key, args[1], args[2], args[3], args[4]) end
+    return string.upper(string.sub(w, 1, 1)) .. string.sub(w, 2) -- (one may stand at the start: "north-east. ...")
+end
+
 -- Over their head: the game's own bubble. Not while a window is open with them.
-function Talk.say(id, body, key)
+function Talk.say(id, body, key, args)
     if Talk.held[id] then return false end
-    HN.tryOnce("talk.say", function() body:addLineChatElement(getText(key), 0.93, 0.90, 0.82) end)
+    HN.tryOnce("talk.say", function() body:addLineChatElement(Talk.text(key, args), 0.93, 0.90, 0.82) end)
     return true
 end
 
@@ -267,22 +262,26 @@ end
 -- The talk
 ---------------------------------------------------------------------------
 
--- Fill the view: what the window shows. picks: ids of what you can still say.
-local function show(body, rec, st, thought)
+-- Fill the view: what the window shows. key, args: their line; picks: what can be said to it
+-- (nil: whatever there is to talk about). Each pick { key, args, lie, and thread and to, or do }.
+local function show(c, key, args, picks)
+    local rec, st = c.rec, c.st
     local t = st.talk
     local v = t.view
-    v.note, v.arm = Talk.note(body, rec, st, v.note)
-    v.line, v.lineArg = Talk.wording(thought, t.manner), nil
-    if thought == "name" then
-        Talk.knowName(rec, t.player)
-        v.lineArg = Store.fullName(rec)
-    end
+    v.note, v.arm = Talk.note(c.body, rec, st, v.note)
+    v.line, v.args = key, args
     v.who = Talk.nameFor(rec, t.player)
-    v.picks = {}
-    for i = 1, #Talk.PICKS do
-        local p = Talk.PICKS[i]
-        if not t.said[p] and not (p == "name" and Talk.knowsName(rec, t.player)) then v.picks[#v.picks + 1] = p end
+    if picks == nil then
+        picks = {}
+        local all = Thread.gather(c, t.said)
+        local from = t.from or 0
+        if from >= #all then from = 0 end
+        for i = from + 1, math.min(#all, from + Thread.TOP) do picks[#picks + 1] = all[i] end
+        t.from = from
+        if #all > Thread.TOP then picks[#picks + 1] = { act = "more", key = "IGUI_HNT_more" } end
+        picks[#picks + 1] = { act = "bye", key = "IGUI_HNT_bye" }
     end
+    v.picks = picks
     v.n = (v.n or 0) + 1
 end
 
@@ -320,7 +319,10 @@ function Talk.begin(id, player)
         HN.tryOnce("talk.stop", function() body:setMoving(false) end)
     end
     Talk.face(body, t)
-    show(body, rec, st, "open")
+    local first = "open"
+    local m = HN.Meet.met(rec, Grudge.key(player))
+    if Talk.knowsName(rec, player) or m ~= nil and (m.n or 1) > 1 then first = "again" end
+    show(Thread.context(id, rec, st, body, player), Talk.wording(first, t.manner), nil, nil)
     HN.log(Store.fullName(rec) .. " stops to talk to you (" .. t.manner .. (t.back ~= nil and "; was on the way somewhere" or "") .. ")")
     return nil
 end
@@ -349,19 +351,34 @@ end
 function Talk.choose(id, i)
     local body, rec, st = HN.RT.bodies[id], Store.get(id), HN.RT.walkState(id)
     if body == nil or rec == nil or st.talk == nil then return nil end
-    local p = st.talk.view.picks[i]
+    local t = st.talk
+    local p = t.view.picks[i]
     if p == nil then return nil end
-    if p == "bye" then
+    if p.act == "bye" then
         Talk.finish(id, "bye")
         return "end"
     end
-    st.talk.said[p] = true
-    -- (v0.2.109) a friendly word, or asking how they are: a little, and only so much in a day
-    if p == "hello" or p == "self" then HN.Bond.deed(rec, Grudge.key(st.talk.player), "word", "you") end
-    local thought = p
-    if p == "self" then thought = Talk.state(rec)
-    elseif p == "dead" then thought = Talk.knowsDead(st, HN.now()) and "some" or "quiet" end
-    show(body, rec, st, thought)
+    local c = Thread.context(id, rec, st, body, t.player)
+    if p.act == "more" then
+        t.from = (t.from or 0) + Thread.TOP
+        show(c, t.view.line, t.view.args, nil)
+        return true
+    end
+    local key, args, picks, leaves
+    if p.to == nil then -- (a new thing to talk about)
+        t.said[p.thread], t.from = true, 0
+        key, args, picks, leaves = Thread.enter(c, p.thread, nil, t.manner)
+    else
+        key, args, picks, leaves = Thread.pick(c, p, t.manner)
+    end
+    if key == nil then key, args = Talk.wording("again", t.manner), nil end -- (a line gone missing: never an empty window)
+    if leaves then
+        t.last, t.lastArgs = key, args
+        Talk.finish(id, "cut")
+        return "end"
+    end
+    c.known = {}
+    show(c, key, args, picks)
     return true
 end
 
@@ -379,7 +396,7 @@ function Talk.finish(id, why)
     local body, rec = HN.RT.bodies[id], Store.get(id)
     if body ~= nil and rec ~= nil and Body.isAlive(body) then
         local word = Talk.LAST_WORD[why]
-        if word ~= nil then Talk.say(id, body, Talk.wording(word, t.manner)) end
+        if word ~= nil then Talk.say(id, body, Talk.wording(word, t.manner)) elseif t.last ~= nil then Talk.say(id, body, t.last, t.lastArgs) end
         local back = t.back
         if back ~= nil and rec.goalX == nil and st.goal == nil and st.down == nil then
             Walk.go(body, rec, st, back.x, back.y, back.z, nil, nil, "on after a talk")

@@ -1,0 +1,177 @@
+family light
+
+# Small talk: the weather, being alone, where they live.
+
+thread weather
+  ask   Some weather.
+  when  raining or snowing or foggy or cold or hot
+  press 9
+  press 8 if raining and not indoors
+  again 12 hours
+  step start
+    they rain if raining
+    they snow if snowing
+    they fog if foggy
+    they cold if cold
+    they heat
+    pick agree do kind : Could be worse.
+    pick shelter if raining or snowing : We should both be indoors.
+  step agree
+    they could
+  step shelter
+    they inside if indoors
+    they lead
+
+thread alone
+  ask   Are you on your own out here?
+  press 13
+  again 4 days
+  step start
+    they secret if they.wary and not they.trust
+    they company if not they.alone
+    they alone
+    pick me : So am I.
+    pick sorry do kind : That must be hard.
+  step me
+    they two
+  step sorry
+    they used
+
+thread home
+  ask   Do you live round here?
+  press 11
+  press 8 if they.here.home
+  again 4 days
+  step start
+    they here if they.here.home
+    they secret if not they.trust
+    they tell if they.home
+    they nohome
+
+words rain
+  rough  It's rain. You've seen it before.
+  rough  Keeps the smell down.
+  plain  Rain's all right. You can drink it.
+  plain  Wet. At least it covers the noise.
+  sweet  I used to love the rain, you know.
+  sweet  It almost sounds normal, doesn't it?
+
+words snow
+  rough  Snow. Because it wasn't bad enough.
+  rough  At least the dead leave tracks.
+  plain  Cold. Pretty, though.
+  plain  Watch your footprints in this.
+  sweet  It's beautiful. I feel bad saying so.
+  sweet  Everything looks clean for once.
+
+words fog
+  rough  Can't see a thing. Neither can you.
+  rough  Good day to get bitten.
+  plain  I don't like fog. Not any more.
+  plain  You hear them before you see them.
+  sweet  It's a bit frightening, isn't it?
+  sweet  Stay close to the walls in this.
+
+words cold
+  rough  Cold. Well spotted.
+  rough  My feet stopped talking to me hours ago.
+  plain  Cold. Wear everything you've got.
+  plain  It'll get colder yet.
+  sweet  You look frozen. Have you a coat?
+  sweet  I'd give a lot for a hot drink.
+
+words heat
+  rough  Hot. And everything stinks.
+  rough  Try it in these boots.
+  plain  Too hot. Drink when you can.
+  plain  Hot. The smell carries.
+  sweet  It's so warm. Mind you don't faint.
+  sweet  It would be a lovely day, any other year.
+
+words could
+  rough  It usually is.
+  rough  Give it an hour.
+  plain  It could. It has been.
+  plain  True enough.
+  sweet  That's the spirit.
+  sweet  You're right. We're here, aren't we?
+
+words inside
+  rough  We are indoors. Keep up.
+  rough  Look up. That's a roof.
+  plain  We are. Let's keep it that way.
+  plain  Roof's holding so far.
+  sweet  Well, we're dry in here at least.
+  sweet  We are, thank goodness.
+
+words lead
+  rough  You first.
+  rough  I'll melt when I melt.
+  plain  Soon as we're done talking.
+  plain  You're not wrong.
+  sweet  You're right. Don't catch your death.
+  sweet  Let's not stand here long, then.
+
+words secret
+  rough  That's none of your business.
+  rough  Why? What's it to you?
+  plain  I'd rather not say.
+  plain  I don't tell people that.
+  sweet  Sorry. I don't tell strangers that.
+  sweet  You understand if I keep that to myself?
+
+words company
+  rough  Does it look like it?
+  rough  Count again.
+  plain  Not just now.
+  plain  There's others about.
+  sweet  Not at the moment, no.
+  sweet  There's someone near. It helps.
+
+words alone
+  rough  Best company I've had.
+  rough  Yeah. Nobody to bury.
+  plain  Just me.
+  plain  On my own. Quieter that way.
+  sweet  It's only me now.
+  sweet  Yes. I talk to myself, a little.
+
+words two
+  rough  Then we're both idiots.
+  rough  Two of a kind. God help us.
+  plain  Then you know how it is.
+  plain  It's a big quiet, isn't it.
+  sweet  Then I'm glad we met.
+  sweet  Not just this minute, though.
+
+words used
+  rough  You get used to it. Or you don't.
+  rough  I've had worse. I've had relatives.
+  plain  Some days.
+  plain  Nights are the hard part.
+  sweet  It is. Thank you for saying it.
+  sweet  Some days more than others.
+
+words here
+  rough  You're standing in it. Wipe your feet.
+  rough  This is it. Touch nothing.
+  plain  This is my place.
+  plain  Right here. You're in it.
+  sweet  This is home. Mind the mess.
+  sweet  Here, yes. Come in, now you're in.
+
+words tell
+  rough  {homeway}. Tell anyone and I'll know.
+  rough  A house, {homeway}. Knock.
+  plain  I've a place {homeway}.
+  plain  {homeway}. It locks. That's enough.
+  sweet  I have a little place {homeway}.
+  sweet  {homeway}. You should come by.
+
+words nohome
+  rough  I live where I drop.
+  rough  Nowhere. You?
+  plain  Nowhere yet.
+  plain  Not really. I move about.
+  sweet  No. I keep looking at windows with curtains.
+  sweet  I wish I did.

@@ -131,8 +131,11 @@ local function talkStep()
         if body:IsSpeaking() then return fail("words over their head while the window is open") end
         c.asked = (c.asked or 0) + 1
         if c.asked > 2 then
-            local picks = Talk.view(c.id).picks
-            UI.win:pick(#picks) -- (goodbye is always the last one)
+            -- (in the middle of a thread there may be an answer or two to give first)
+            for _ = 1, 6 do
+                local picks = Talk.view(c.id) ~= nil and Talk.view(c.id).picks or {}
+                if #picks > 0 then UI.win:pick(#picks) end -- (goodbye is always the last one)
+            end
             if UI.open ~= nil or st.talk ~= nil then return fail("goodbye did not close it") end
             c.did[#c.did + 1] = "answered twice"
             on("bubble")

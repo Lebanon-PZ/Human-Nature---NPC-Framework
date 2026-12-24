@@ -367,6 +367,7 @@ Nothing here runs every frame. A world where nobody is near anybody pays for the
 - **Custom sign clips** (throat slit, and any sign the game lacks): with the looks round, `combat-plan.md` piece 16.
 - **More than one player in every corner of the code**: the memory is keyed by name from the start, so it carries; the rest is multiplayer work.
 - **Romance forming in play:** later, with the dialogue plan. **Children:** rejected by Joe in his earlier mod.
+- **People arriving from outside the world's edge** (Joe, 2026-12-24): when spawning is dealt with, those who come after the start get histories from outside Knox County, "to give the feel of immigration". See `dialogue-plan.md`, section 7.
 - **Teaching skills, lending books.**
 
 ## 10. Joe's choices

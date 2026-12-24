@@ -223,7 +223,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 127, "127 buttons (v0.2.109: the Trust test) (" .. rows .. ")")
+H.expect(rows == 128, "128 buttons (v0.2.110: the Thread test) (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -959,16 +959,17 @@ end)()
     local why, renewed, ends, chosen = nil, 0, {}, {}
     local Talk
     local known = {}
-    local view = { n = 1, note = "armed", arm = "Baseball Bat", line = "IGUI_HNT_open_plain_2", picks = { "hello", "self", "dead", "bye" } }
+    local view = { n = 1, note = "armed", arm = "Baseball Bat", line = "IGUI_HNT_open_plain_2", picks = { { thread = "x", key = "IGUI_HNT_you_meeting_hello" }, { thread = "x", key = "IGUI_HNT_you_now_holding" }, { thread = "x", key = "IGUI_HNT_you_now_dead" }, { act = "bye", key = "IGUI_HNT_bye" } } }
     Talk = {
         held = {}, REACH = 3,
+        text = function(k, a) if a == nil then return getText(k) end return getText(k, a[1]) end,
         knowsName = function(r) return known[r.id] == true end,
         nameFor = function(r) return known[r.id] and "Mara Hale" or getText("IGUI_HNT_stranger") end,
         can = function() return why end,
         begin = function(id) if why ~= nil then return why end Talk.held[id] = true return nil end,
         view = function() return view end,
         renew = function() renewed = renewed + 1 end,
-        choose = function(id, i) chosen[#chosen + 1] = i; if view.picks[i] == nil then return nil end if view.picks[i] == "bye" then Talk.finish(id, "bye") return "end" end view.n = view.n + 1; return true end,
+        choose = function(id, i) chosen[#chosen + 1] = i; if view.picks[i] == nil then return nil end if view.picks[i].act == "bye" then Talk.finish(id, "bye") return "end" end view.n = view.n + 1; return true end,
         finish = function(id, w) Talk.held[id] = nil; ends[#ends + 1] = w; if Talk.endHook then Talk.endHook(id, w) end end,
         pick = function(px, py, pz, fx, fy, bodies) for id in pairs(bodies) do return id, 1 end end,
     }
@@ -1070,7 +1071,7 @@ end)()
     tick()
     H.expect(math.abs(w.x - (x0 - 310)) <= 1 and math.abs(w.y - (y0 - 200)) <= 1, "it stays there")
     local kept = w.y + w.height
-    view.line = "IGUI_HNT_hello_rough_2"; view.picks = { "self", "bye" }; w:fill()
+    view.line = "IGUI_HNT_meeting_hello_rough_2"; view.picks = { { thread = "x", key = "IGUI_HNT_you_now_holding" }, { act = "bye", key = "IGUI_HNT_bye" } }; w:fill()
     H.expect(math.abs(w.y + w.height - kept) <= 1, "fewer replies: its foot stays where it was")
     w:onMouseDown(20, 20); w:onMouseMove(-5000, -5000); w:onMouseUp(20, 20)
     H.expect(w.x == 0 and w.y == 0, "never off the screen")
@@ -1108,7 +1109,7 @@ end)()
     H.expect(HN.Style.get("mine").id == "mine" and HN.Style.get("nothing").id == "sleek", "an add-on's look can be added; one that is not there: Sleek")
     modOpts.look.key = 1; tick()
     -- more replies than fit
-    view.picks = { "hello", "self", "dead", "hello", "self", "dead", "hello", "bye" }; w:fill()
+    view.picks = { { thread = "x", key = "IGUI_HNT_you_meeting_hello" }, { thread = "x", key = "IGUI_HNT_you_now_holding" }, { thread = "x", key = "IGUI_HNT_you_now_dead" }, { thread = "x", key = "IGUI_HNT_you_meeting_hello" }, { thread = "x", key = "IGUI_HNT_you_now_holding" }, { thread = "x", key = "IGUI_HNT_you_now_dead" }, { thread = "x", key = "IGUI_HNT_you_meeting_hello" }, { act = "bye", key = "IGUI_HNT_bye" } }; w:fill()
     H.expect(w.L.rows < 8, "(eight replies do not fit)")
     w:onMouseWheel(1)
     H.expect(w.top == 2, "the wheel scrolls them")
@@ -1116,9 +1117,11 @@ end)()
     H.expect(w.top == 8 - w.L.rows + 1, "to the last and no further")
     w:select(1); H.expect(w.top == 1, "and a controller's pick is always in sight")
     -- their name, once they have told you
-    view.line, view.lineArg, view.who = "IGUI_HNT_name_sweet_1", "Mara Hale", "Mara Hale"; w:fill()
+    view.line, view.args, view.who = "IGUI_HNT_meeting_name_sweet_1", { "Mara Hale" }, "Mara Hale"; w:fill()
     H.expect(table.concat(w.lines, " ") == "I'm Mara Hale. Nice to meet you." and w.title == "Mara Hale", "they say their name: in the line, and at the top from then on")
-    view.line, view.lineArg, view.who = "IGUI_HNT_ok_plain_2", nil, nil
+    view.picks[1].lie = true; w:fill()
+    H.expect(string.find(w.picks[1], " (a lie)", 1, true) ~= nil and string.find(w.picks[2], "lie", 1, true) == nil, "a lie among the things you can say is marked as one")
+    view.line, view.args, view.who = "IGUI_HNT_now_ok_plain_2", nil, nil
     -- closing
     w:onKeyRelease(1)
     H.expect(UI.open == nil and uiManager[w] == nil and ends[#ends] == "closed", "Esc closes it")
