@@ -1823,7 +1823,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil or more.home ~= nil or more.larder ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil or more.home ~= nil or more.larder ~= nil or more.treat ~= nil or more.corpse ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -5190,6 +5190,153 @@ function RT.larderTest(player)
     st.gThinkAt = nil
     RT.say(player, "Larder test: " .. name .. " has nine apples and a home to keep some in; the answer comes by itself")
     RT.after(1, RT.larderWatch)
+end
+
+-- Corpse test (v0.2.101; for self-runs, no button: IT KILLS the nearest survivor). They get a
+-- school bag with a bandage in it and die. PASS: one school bag on the corpse, the bandage in
+-- it. (The game adds a thing or two of its own to a bag on any corpse: a pen, a book.)
+RT.CORPSE_S = 25
+function RT.corpseWatch()
+    local c = more.corpse
+    if c == nil then return end
+    if not c.dead then
+        c.dead = true
+        local rec, body = Store.get(c.id), RT.bodies[c.id]
+        if rec == nil or body == nil then more.corpse = nil return RT.say(c.player, "CORPSE TEST NOT RUN: " .. c.name .. " is gone") end
+        c.seen = #HN.Bag.pictures(body)
+        c.x, c.y, c.z = math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ())
+        RT.die(rec, "in a test")
+        return RT.after(1, RT.corpseWatch)
+    end
+    for dx = -2, 2 do
+        for dy = -2, 2 do
+            local sq = getCell():getGridSquare(c.x + dx, c.y + dy, c.z)
+            local corpse = sq ~= nil and sq:getDeadBody() or nil
+            local box = corpse ~= nil and corpse:getContainer() or nil
+            local items = box ~= nil and box:getItems() or nil
+            local bags, inside = 0, 0
+            for i = 0, (items ~= nil and items:size() or 0) - 1 do
+                if items:get(i):getFullType() == "Base.Bag_Schoolbag" then
+                    bags = bags + 1
+                    local list = items:get(i):getItemContainer():getItems()
+                    inside = inside + list:size()
+                    for k = 0, list:size() - 1 do
+                        if list:get(k):getFullType() == "Base.Bandage" then c.own = (c.own or 0) + 1 end
+                        c.what = (c.what and c.what .. ", " or "") .. tostring(list:get(k):getFullType())
+                    end
+                end
+            end
+            if bags > 0 then
+                more.corpse = nil
+                return RT.say(c.player, "CORPSE TEST " .. (bags == 1 and c.own == 1 and c.seen == 1 and "PASS" or "FAIL") .. ": " .. c.name .. " was seen with " .. c.seen ..
+                    " bag(s) and lies there with " .. bags .. ", " .. inside .. " thing(s) in it (" .. tostring(c.what) .. ")")
+            end
+        end
+    end
+    if (getTimestampMs() - c.start) / 1000 < RT.CORPSE_S then return RT.after(1, RT.corpseWatch) end
+    more.corpse = nil
+    RT.say(c.player, "CORPSE TEST FAIL: no corpse with a school bag where " .. c.name .. " died")
+end
+function RT.corpseTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil or testBusy() then return end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then return RT.say(player, "Corpse test NOT RUN: no survivor nearby") end
+    local rec = Store.get(id)
+    rec.inv = nil
+    local e = Carry.read(instanceItem("Base.Bag_Schoolbag"))
+    e.n = { Carry.read(instanceItem("Base.Bandage")) }
+    Carry.put(rec, e)
+    more.corpse = { id = id, name = Store.fullName(rec), player = player, start = getTimestampMs() }
+    RT.after(3, RT.corpseWatch)
+end
+
+-- Treatment test (v0.2.101, living-plan.md L6; one press). The nearest survivor's wounds and
+-- things are put aside; they get a bullet in the left forearm, and tweezers, alcohol wipes, a
+-- suture needle and a bandage. Nobody tells them anything. PASS: bullet out, disinfected,
+-- stitched and bandaged, in that order, each in the game's time for their First Aid, with the
+-- move for it seen, and what was used is used up. Then all is put back as it was. Call rate:
+-- on command only; one look every quarter second while it runs.
+RT.TREAT_S, RT.TREAT_PART = 60, 3
+RT.TREAT_ITEMS = { "Base.Tweezers", "Base.AlcoholWipes", "Base.SutureNeedle", "Base.Bandage" }
+RT.TREAT_ORDER = { "bullet", "disinfect", "stitch", "bandage" }
+function RT.treatWatch()
+    local c = more.treat
+    if c == nil then return end
+    local rec, body = Store.get(c.id), RT.bodies[c.id]
+    local log = Treat.log or {}
+    local function stop(text)
+        more.treat, Treat.log = nil, nil
+        if rec ~= nil then
+            if body ~= nil then Treat.cancel(body, RT.walkState(c.id)) end
+            rec.hp, rec.hpAt, rec.inv = c.hp, c.hpAt, c.keep
+            Carry.touch(rec)
+        end
+        RT.say(c.player, text)
+    end
+    if rec == nil or body == nil then return stop("TREATMENT TEST NOT RUN: " .. c.name .. " is gone") end
+    local p, st = rec.hp ~= nil and rec.hp[RT.TREAT_PART] or nil, RT.walkState(c.id)
+    local did, slow, still, broke = {}, "", "", 0
+    for i = 1, #log do
+        local l = log[i]
+        if l.ok then
+            did[#did + 1] = l.kind
+            local want = Treat.time(rec, l.kind == "stitch" and "suture" or l.kind)
+            if l.ms > c.times[l.kind] + 600 or l.ms < want - 1 then slow = slow .. " " .. l.kind .. " " .. HN.round(l.ms / 100) / 10 .. " s" end
+            if not l.played then still = still .. " " .. l.kind end
+        else broke = broke + 1 end
+    end
+    local order = table.concat(did, ", ")
+    if #did >= #RT.TREAT_ORDER then
+        if order ~= table.concat(RT.TREAT_ORDER, ", ") then return stop("TREATMENT TEST FAIL: " .. c.name .. " did it in another order: " .. order) end
+        if p == nil or p.bt ~= nil or p.dw ~= nil or p.bl ~= nil or p.st == nil or p.ba == nil or p.al == nil then
+            return stop("TREATMENT TEST FAIL: all done, but the arm is not as it should be: " .. Health.partText(rec, RT.TREAT_PART))
+        end
+        if slow ~= "" then return stop("TREATMENT TEST FAIL: not the game's time:" .. slow) end
+        if still ~= "" then return stop("TREATMENT TEST FAIL: no move was seen for:" .. still) end
+        local left = Carry.count(rec, "Base.SutureNeedle") + Carry.count(rec, "Base.Bandage")
+        if left > 0 or Carry.count(rec, "Base.Tweezers") ~= 1 or Carry.count(rec, "Base.AlcoholWipes") ~= 1 then return stop("TREATMENT TEST FAIL: what was used up is still there, or the tweezers are gone") end
+        return stop("TREATMENT TEST PASS: " .. c.name .. " treated a bullet wound: " .. order .. ", in " .. HN.round((getTimestampMs() - c.start) / 100) / 10 .. " s. The arm: " .. Health.partText(rec, RT.TREAT_PART))
+    end
+    if (getTimestampMs() - c.start) / 1000 < RT.TREAT_S then return RT.after(0.25, RT.treatWatch) end
+    if broke > 0 or Goals.busy(st) and st.treat == nil then return stop("TREATMENT TEST NOT RUN: something kept disturbing " .. c.name) end
+    return stop("TREATMENT TEST FAIL: in " .. RT.TREAT_S .. " s " .. c.name .. " did " .. (order == "" and "nothing" or order) .. " (" .. tostring(st.treatWhy) .. ")")
+end
+function RT.treatTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then return RT.say(player, "Treatment test: a test is already running") end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then return RT.say(player, "Treatment test NOT RUN: no survivor nearby") end
+    local rec, st, body = Store.get(id), RT.walkState(id), RT.bodies[id]
+    local name = Store.fullName(rec)
+    if st.fetch ~= nil then st.fetch = nil end
+    if rec.goalX ~= nil then Walk.halt(body, rec) end
+    if Goals.busy(st) or st.asleep then return RT.say(player, "Treatment test NOT RUN: " .. name .. " is busy or asleep") end
+    Goals.drop(st, "a test")
+    local c = { id = id, name = name, player = player, start = getTimestampMs(), keep = rec.inv, hp = copyPlain(rec.hp), hpAt = rec.hpAt, times = {} }
+    local kit = {}
+    for i = 1, #RT.TREAT_ITEMS do
+        local item = instanceItem(RT.TREAT_ITEMS[i])
+        if item == nil then return RT.say(player, "Treatment test FAIL: the game has no " .. RT.TREAT_ITEMS[i]) end
+        kit[i] = Carry.read(item)
+    end
+    rec.inv, rec.hp, rec.hpAt = nil, nil, nil
+    Carry.touch(rec)
+    for i = 1, #kit do Carry.put(rec, kit[i]) end
+    Health.wound(rec, RT.TREAT_PART, "bt", nil, nil, "the Treatment test")
+    -- (their First Aid goes up as they go: the slowest each may take)
+    for i = 1, #RT.TREAT_ORDER do
+        local k = RT.TREAT_ORDER[i]
+        c.times[k] = Treat.time(rec, k == "stitch" and "suture" or k)
+    end
+    st.treatAt = nil
+    Treat.log = {}
+    more.treat = c
+    RT.say(player, "Treatment test: " .. name .. " has a bullet in the left forearm and what it takes to see to it; the answer comes in under " .. RT.TREAT_S .. " s")
+    RT.after(0.25, RT.treatWatch)
 end
 
 -- Bag test (v0.2.98; one press). The nearest survivor's things are put aside and they get a

@@ -130,6 +130,31 @@
 -- Call rate: nothing of its own: the same once-a-game-minute step, now also for someone
 -- unhurt who is at the last level.
 --
+-- (v0.2.101, living-plan.md L6) Proper treatment and wounds going bad, by the game's rules
+-- (BodyPart.DamageUpdate, getPain, setStitched, setHaveBullet, setWoundInfectionLevel; the
+-- doing of it is HN_Treat):
+--  * A wound can go bad (its own infection, nothing to do with zombies): a scratch, cut,
+--    deep wound or stitches. The game rolls 1 in N a frame, N made longer by the frame rate
+--    over 30, so 30 / N a real second; at normal speed that is 0.625 / N a unit
+--    (Health.BAD_RATE). N = 40000, less 10000 with no bandage or 35000 with a dirty one,
+--    less 20000 for a scratch, 25000 a cut, 30000 a deep wound, 24000 glass; never under
+--    5000. Stitches add a roll of their own: 1 in 20000 bare, 80000 bandaged, none under a
+--    bandage soaked in alcohol. Under such a bandage, while it is not dirty, nothing goes bad.
+--  * How bad it is (p.wi, 0 to 10) grows 0.00001 a unit, ten times that with glass in it. It is
+--    that much more pain. (That it can make a person ill comes with L7.)
+--  * Disinfected (p.al, 4 for a wipe): it goes down 0.0002 a unit, and takes as much off how bad
+--    the wound is; while any is left nothing goes bad. A bandage with alcohol takes 0.0006.
+--    An infected wound wears its bandage 0.0002 a unit more. At 0 it is clean again.
+--  * Stitched (p.st = { t }): the deep wound and its bleeding are over at once. The time runs
+--    up, 0.0005 a unit under a bandage, 0.0002 bare, to 50; it hurts by 35 less that, half
+--    under a bandage. From Health.STITCH_DONE on the stitches can come out, which leaves a
+--    scratch.
+--  * A bullet taken out leaves a deep wound (17 to 23 less half of First Aid; Fast Healer 12
+--    to 18, Slow Healer 22 to 28; x Injury Severity) that bleeds.
+--  * A splint (p.sp = { f = its factor, t, d, w }): the fracture takes no health, heals 0.00005 x f
+--    a unit for 0.000005, and hurts half.
+--  * What a treatment itself hurts (p.ap) wears off 0.005 a unit: a minute or so.
+--
 -- Where it lives: on the survivor's saved record (rec.hp), not on the body, which is
 -- thrown away when you leave and doesn't exist far away. Only hurt parts are written
 -- down: rec.hp[i] = { h = part health (nil = 100), sc = scratch, dw = deep wound, ... },
@@ -182,7 +207,7 @@ Health.N = #Health.PARTS
 Health.WOUNDS = {
     { "dw", "deep wound" }, { "bi", "bite" }, { "cu", "cut" }, { "sc", "scratch" },
     { "bu", "burn" }, { "fr", "fracture" }, { "gl", "glass in it" }, { "bt", "bullet in it" },
-    { "bl", "bleeding" },
+    { "bl", "bleeding" }, { "st", "stitches in it" }, -- (v0.2.101)
 }
 Health.ARMS = { 1, 6 }   -- a trip hurts a random arm part (hands to upper arms) ...
 Health.LEGS = { 12, 17 } -- ... or, half the time, a random leg part (thighs to feet)
@@ -209,7 +234,22 @@ Health.WEAR = { sc = 0.00008, cu = 0.00001, dw = 0.0001, bi = 0.0001, bu = 0.000
 Health.WEAR_BLEED_DEEP = 0.005
 Health.DEEP_OPEN = 3      -- an unbandaged deep wound's time never goes under this
 -- every kind of wound a bandage goes over, the worst first (which to bandage first)
-Health.BANDAGE_FOR = { "bl", "dw", "bi", "bt", "cu", "bu", "sc" }
+Health.BANDAGE_FOR = { "bl", "dw", "bi", "bt", "cu", "bu", "sc", "st" } -- (v0.2.101: and stitches, until they can come out)
+-- (v0.2.101) wounds going bad, stitches, splints (see the header)
+Health.BAD_ON = true
+Health.BAD_RATE = 30 / 48
+Health.BAD_N, Health.BAD_LEAST = 40000, 5000
+Health.BAD_BARE, Health.BAD_DIRTY = 10000, 35000
+Health.BAD_LESS = { sc = 20000, cu = 25000, dw = 30000, gl = 24000, bu = 23000 }
+Health.BAD_STITCH, Health.BAD_STITCH_BA = 20000, 80000
+Health.BAD_GROWS, Health.BAD_GROWS_GLASS, Health.BAD_MOST = 0.00001, 0.0001, 10
+Health.ALCOHOL, Health.ALCOHOL_BANDAGE, Health.BAD_WEAR = 0.0002, 0.0006, 0.0002
+Health.STITCH, Health.STITCH_BA, Health.STITCH_WEAR = 0.0002, 0.0005, 0.0001
+Health.STITCH_DONE, Health.STITCH_MOST, Health.STITCH_PAIN = 40, 50, 35
+Health.SPLINT = 0.00005
+Health.PAIN_GONE = 0.005
+Health.AFTER_BULLET = { { 17, 23 }, { 12, 18 }, { 22, 28 } }
+Health.roll01 = function() return ZombRand(1000000) / 1000000 end -- tests put their own in
 Health.REGEN = { 0.002, 0.0013, 0.0008, 0 } -- by the worst of hunger and thirst: under 2, 2, 3, 4
 Health.REGEN_ASLEEP = 0.02
 Health.STARVE = 0.0165 / 50 -- (v0.2.91) overall health a unit takes at the last level of hunger ...
@@ -440,6 +480,57 @@ local function scaler(i)
     return Health.SCALER
 end
 
+-- (v0.2.101) One part's infection, stitches and passing pain over u units (see the header).
+function Health.badN(p)
+    local ba = p.ba
+    local n = Health.BAD_N
+    if ba == nil then n = n - Health.BAD_BARE elseif ba.l <= 0 then n = n - Health.BAD_DIRTY end
+    for kind, less in pairs(Health.BAD_LESS) do if p[kind] ~= nil then n = n - less end end
+    if n < Health.BAD_LEAST then n = Health.BAD_LEAST end
+    return n
+end
+local function goesBad(n, u) return Health.roll01() < 1 - math.exp(-Health.BAD_RATE / n * u) end
+local function nurse(rec, i, p, u)
+    local ba = p.ba
+    if Health.BAD_ON and p.wi == nil and rec.inf == nil and (p.sc ~= nil or p.cu ~= nil or p.dw ~= nil or p.st ~= nil) then
+        local soaked = ba ~= nil and ba.al == true and ba.l > 0
+        if not soaked and goesBad(Health.badN(p), u) then p.wi = 0 end
+        if p.wi == nil and p.st ~= nil and not (ba ~= nil and ba.al == true) and goesBad(ba ~= nil and Health.BAD_STITCH_BA or Health.BAD_STITCH, u) then p.wi = 0 end
+    end
+    if p.wi ~= nil then
+        local was = p.wi
+        if (p.al or 0) > 0 then p.wi = p.wi - Health.ALCOHOL * u
+        elseif p.gl ~= nil then p.wi = p.wi + Health.BAD_GROWS_GLASS * u
+        else p.wi = p.wi + Health.BAD_GROWS * u end
+        if ba ~= nil and ba.l > 0 then
+            if ba.al == true then p.wi = p.wi - Health.ALCOHOL_BANDAGE * u end
+            ba.l = ba.l - Health.BAD_WEAR * u
+        end
+        if p.wi > Health.BAD_MOST then p.wi = Health.BAD_MOST end
+        if p.wi <= 0 then p.wi = nil
+        elseif was == 0 and Health.onBad ~= nil then HN.tryOnce("health.onBad", Health.onBad, rec, i) end
+    end
+    if p.al ~= nil then
+        p.al = p.al - Health.ALCOHOL * u
+        if p.al <= 0 then p.al = nil end
+    end
+    if p.st ~= nil then
+        p.st.t = math.min(Health.STITCH_MOST, p.st.t + (ba ~= nil and Health.STITCH_BA or Health.STITCH) * u)
+        if ba ~= nil then ba.l = ba.l - Health.STITCH_WEAR * u end
+    end
+    if p.ap ~= nil then
+        p.ap = p.ap - Health.PAIN_GONE * u
+        if p.ap <= 0 then p.ap = nil end
+    end
+end
+-- Only what goes with a wound is left, and the wound is gone: that goes too.
+local function mended(p)
+    if p.wi == nil and p.al == nil and p.ap == nil and p.sp == nil then return end
+    for k = 1, #Health.WOUNDS do if p[Health.WOUNDS[k][1]] ~= nil then return end end
+    p.wi, p.al, p.ap, p.sp = nil, nil, nil, nil
+end
+Health.onBad = nil -- fn(rec, i): a wound went bad (HN_Treat says it)
+
 -- One step of u units (see the header). drain (v0.2.91): overall health hunger and
 -- thirst take in it.
 local function step(rec, u, drain)
@@ -465,7 +556,7 @@ local function step(rec, u, drain)
             local wasHurt = h < 100
             local ba = p.ba -- (v0.2.9)
             for kind, rate in pairs(Health.HURT) do
-                if p[kind] ~= nil then
+                if p[kind] ~= nil and not (kind == "fr" and p.sp ~= nil) then
                     if ba ~= nil then rate = Health.HURT_BANDAGED[kind] or 0 end
                     h = h - rate * scaler(i) * u
                 end
@@ -473,6 +564,7 @@ local function step(rec, u, drain)
             if bleedLoss > 0 then h = h - bleedLoss / Health.N / Health.PARTS[i].dmg end
             if wasHurt then h = h + share end
             local deep = p.dw ~= nil
+            nurse(rec, i, p, u) -- (v0.2.101)
             for kind, rate in pairs(Health.MEND) do
                 local w = p[kind]
                 if w ~= nil then
@@ -482,6 +574,7 @@ local function step(rec, u, drain)
                         if kind == "bl" and deep then wear = Health.WEAR_BLEED_DEEP end
                         ba.l = ba.l - wear * u
                     end
+                    if kind == "fr" and p.sp ~= nil then rate = Health.SPLINT * p.sp.f end -- (v0.2.101)
                     w.t = w.t - rate * u
                     if kind == "dw" and ba == nil and w.t < Health.DEEP_OPEN then w.t = Health.DEEP_OPEN end
                     if w.t <= 0 then
@@ -497,6 +590,7 @@ local function step(rec, u, drain)
                     if Health.onBandageOff ~= nil then Health.onBandageOff(rec, i, ba) end
                 end
             end
+            mended(p) -- (v0.2.101)
             if h >= 100 then p.h = nil elseif h <= 0 then p.h = 0 else p.h = h end
             tidy(rec, i)
             if rec.hp == nil then return end
@@ -508,7 +602,8 @@ end
 -- Has this part a wound a bandage goes over? Returns the worst kind, or nil.
 function Health.open(p)
     for k = 1, #Health.BANDAGE_FOR do
-        if p[Health.BANDAGE_FOR[k]] ~= nil then return Health.BANDAGE_FOR[k], k end
+        local kind = Health.BANDAGE_FOR[k]
+        if p[kind] ~= nil and not (kind == "st" and p.st.t >= Health.STITCH_DONE) then return kind, k end
     end
     return nil
 end
@@ -557,6 +652,70 @@ function Health.unbandage(rec, i)
     p.ba = nil
     tidy(rec, i)
     return old
+end
+
+-- (v0.2.101) What a treatment does to part i (see the header). pain: what it hurts for a
+-- moment. Each moves their health on to now first.
+local function treated(rec, i, pain, now)
+    now = now or Health.now()
+    Health.advance(rec, now)
+    local p = writable(rec, i)
+    if pain > 0 then p.ap = (p.ap or 0) + pain end
+    if rec.hpAt == nil then rec.hpAt = now end
+    return p, math.floor(now)
+end
+-- The bullet is out. doc: their First Aid.
+function Health.takeBullet(rec, i, doc, pain, now, r)
+    local p, at = treated(rec, i, pain, now)
+    if p.bt == nil then return false end
+    local cause = p.bt.c
+    p.bt = nil
+    local h = Health.AFTER_BULLET
+    local range = h[1]
+    if Traits.has(rec, "base:fasthealer") then range = h[2] elseif Traits.has(rec, "base:slowhealer") then range = h[3] end
+    local t = (rollFloat(range[1], range[2], r) - math.floor(doc / 2)) * Health.severity()
+    p.dw = { at = at, t = HN.round(t * 10) / 10, c = cause }
+    p.bl = { at = at, t = HN.round(Health.bleedTime(rec, i, r) * 10) / 10, c = cause }
+    return true
+end
+function Health.takeGlass(rec, i, pain, now)
+    local p = treated(rec, i, pain, now)
+    if p.gl == nil then return false end
+    p.gl = nil
+    tidy(rec, i)
+    return true
+end
+function Health.disinfect(rec, i, power, pain, now)
+    local p = treated(rec, i, pain, now)
+    p.al = (p.al or 0) + power
+end
+-- time: the stitches' first time (HN_Treat). bad: the needle was not clean.
+function Health.stitch(rec, i, time, bad, pain, now)
+    local p, at = treated(rec, i, pain, now)
+    if p.dw == nil then return false end
+    p.st = { at = at, t = time, c = p.dw.c }
+    p.dw, p.bl = nil, nil
+    if bad and Health.BAD_ON and p.wi == nil and rec.inf == nil then p.wi = 0 end
+    return true
+end
+function Health.unstitch(rec, i, pain, now, r)
+    local p, at = treated(rec, i, pain, now)
+    local s = p.st
+    if s == nil then return false end
+    p.st = nil
+    if s.t < Health.STITCH_DONE then
+        p.dw = { at = at, t = rollFloat(math.min(10, s.t), math.max(10, s.t), r), c = s.c } -- (too soon: it opens)
+        p.bl = { at = at, t = rollFloat(math.min(10, s.t), math.max(10, s.t), r), c = s.c }
+    else
+        p.sc = { at = at, t = rollFloat(math.min(2, s.t - Health.STITCH_DONE), math.max(2, s.t - Health.STITCH_DONE), r), c = s.c }
+    end
+    return true
+end
+function Health.splint(rec, i, factor, e, now)
+    local p = treated(rec, i, 0, now)
+    if p.fr == nil then return false end
+    p.sp = { f = factor, t = e.t, d = e.d, w = e.w }
+    return true
 end
 
 -- (v0.1.132) What killed them, in words that follow "dies".
@@ -804,11 +963,12 @@ function Health.partPain(rec, i)
     if p == nil then return 0 end
     local v = t(p.sc) * Health.PAIN_SC + t(p.cu) * Health.PAIN_CU + t(p.dw) * Health.PAIN_DW
     if t(p.bi) > 0 then v = v + (p.ba ~= nil and Health.PAIN_BITE_BA or Health.PAIN_BITE) end
-    v = v + t(p.fr) + t(p.bu)
+    if p.st ~= nil and p.st.t < Health.STITCH_PAIN then v = v + (Health.STITCH_PAIN - p.st.t) / (p.ba ~= nil and 2 or 1) end -- (v0.2.101)
+    v = v + (p.sp ~= nil and t(p.fr) / 2 or t(p.fr)) + t(p.bu)
     if p.bt ~= nil then v = v + Health.PAIN_BULLET end
     if p.gl ~= nil then v = v + Health.PAIN_GLASS end
     if p.ba ~= nil then v = v / Health.PAIN_BA end
-    return v
+    return v + (p.wi or 0) + (p.ap or 0) -- (v0.2.101)
 end
 -- The pain of both arms (parts 1 to 6), and of both legs (parts 12 to 17).
 function Health.armPain(rec)
@@ -935,6 +1095,9 @@ function Health.partText(rec, i, now)
             bits[#bits + 1] = b
         end
     end
+    if p.wi ~= nil then bits[#bits + 1] = "gone bad (" .. HN.round(p.wi * 10) / 10 .. " of 10)" end -- (v0.2.101)
+    if p.al ~= nil then bits[#bits + 1] = "disinfected" end
+    if p.sp ~= nil then bits[#bits + 1] = "in a splint" end
     if p.ba ~= nil then -- (v0.2.9)
         bits[#bits + 1] = (p.ba.l <= 0 and "a dirty " or "bandaged with ") .. tostring(p.ba.d)
     end

@@ -190,6 +190,7 @@ function Stock.weigh(rec, st, item)
     if not Carry.fits(rec, e) then return nil end
     if e.cap ~= nil and e.wear then return e, 200 end -- (v0.2.98: a bag before all, the rest goes in it)
     if e.wd ~= nil or e.g or e.bp ~= nil or e.am ~= nil then return e, 100 end -- (what keeps them alive first)
+    if HN.Treat.isTool(e) then return e, 95 end -- (v0.2.101)
     local _, v, c = Pack.wants(rec, st, e, Needs.now())
     return e, v - c
 end

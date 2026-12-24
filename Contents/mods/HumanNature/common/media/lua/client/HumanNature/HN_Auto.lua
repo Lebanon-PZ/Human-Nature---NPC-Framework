@@ -27,6 +27,11 @@
 --    face               the nearest survivor is turned to face the player: several tests
 --                       want to be seen first ("stand in front of them"). Follow it with
 --                       a wait: of a few seconds, for their eyes to catch up
+--    speed:<1-4>        (v0.2.101) the game's own speed buttons: 1 normal, 4 the fastest. wait: goes
+--                       on counting real seconds
+--    clock              (v0.2.101) what time it is in the game, and at what speed
+--    corpse             (v0.2.101; not a button, it kills the nearest survivor) what is on the body
+--                       of someone who died with a bag on their back
 --    shot:<name>        (v0.2.95) the game takes a picture of itself: Zomboid/Screenshots/HN_<name>.png.
 --                       A picture taken from outside shows only the loading screen when the
 --                       game is full screen. For a picture in the middle of a test, press
@@ -165,12 +170,18 @@ function Auto.begin(step, now, player)
     elseif key == "shot" then
         getCore():TakeFullScreenshot("HN_" .. string.gsub(arg, "[^%w]", "") .. ".png")
         c.kind, c.verdict = "set", "SET"
+    elseif key == "speed" then
+        UIManager.getSpeedControls():SetCurrentGameSpeed(tonumber(arg) or 1)
+        c.kind, c.verdict = "set", "SET"
     elseif key == "place" then
         -- (v0.2.86) a new survivor this many tiles off down open ground, facing the player
         -- and the tests that follow take this one, not whoever stands nearest
         local made = RT.spawnInSight(player, tonumber(arg) or 5)
         RT.testPick = made ~= nil and made.id or nil
         c.kind, c.verdict = "set", made ~= nil and "SET" or "NO OPEN GROUND"
+    elseif step == "clock" then
+        local h = getGameTime():getTimeOfDay()
+        c.kind, c.verdict = "set", "it is " .. math.floor(h) .. ":" .. string.sub("0" .. math.floor((h - math.floor(h)) * 60), -2) .. ", speed " .. tostring(UIManager.getSpeedControls():getCurrentGameSpeed())
     elseif step == "heal" then
         player:getBodyDamage():RestoreToFullHealth()
         c.kind, c.verdict = "set", "SET"

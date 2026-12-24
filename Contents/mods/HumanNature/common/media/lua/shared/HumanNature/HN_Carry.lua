@@ -133,12 +133,13 @@ Carry.lookHook, Carry.paintHook = nil, nil -- (v0.2.98) fn(item, e): a bag's col
 Carry.bagHook = nil -- (v0.2.98) fn(body, rec, st, e) -> "back" when they put it on, set by HN_Bag
 local odd = {}
 Carry.odd = odd -- type -> true: could not be read or made as food or drink (the Pack test asks)
-local function hooked(what, fn, item, e)
+Carry.medHook = nil -- (v0.2.101) fn(item, e): what HN_Treat asks of a thing
+local function hooked(what, fn, item, e, as)
     if fn == nil then return end
     local ok, err = pcall(fn, item, e)
     if not ok and not odd[e.t] then
         odd[e.t] = true
-        HN.log(tostring(e.t) .. " could not be " .. what .. " as food or drink (" .. tostring(err) .. ")")
+        HN.log(tostring(e.t) .. " could not be " .. what .. " as " .. (as or "food or drink") .. " (" .. tostring(err) .. ")")
     end
 end
 
@@ -183,6 +184,7 @@ function Carry.read(item, depth)
         if item:isAlcoholic() then e.al = true end
     end
     hooked("read", Carry.readHook, item, e) -- (v0.2.92: food and drink, HN_Pack)
+    hooked("read", Carry.medHook, item, e, "something to treat a wound with") -- (v0.2.101, HN_Treat)
     if instanceof(item, "InventoryContainer") then
         e.cap, e.wr = item:getCapacity(), item:getWeightReduction()
         e.wear = item:canBeEquipped() ~= nil

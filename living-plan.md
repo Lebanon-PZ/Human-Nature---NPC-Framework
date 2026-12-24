@@ -1,6 +1,6 @@
 # Living: needs, health and survival as one module
 
-Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Section 4 says which stages are built (L1, v0.2.90; L2, v0.2.91; L3, v0.2.92; L4, v0.2.97; L5, v0.2.99 and v0.2.100).
+Written 2026-12-24 at Human Nature v0.2.89, after combat was wrapped. Section 4 says which stages are built (L1, v0.2.90; L2, v0.2.91; L3, v0.2.92; L4, v0.2.97; L5, v0.2.99 and v0.2.100; L6, v0.2.101).
 
 Joe, 2026-12-24, on the three standing plans: "those feel connected". They are one thing seen from three sides:
 
@@ -231,6 +231,16 @@ The survival plan's stage 7, unchanged in idea: `rec.home` is a building and a s
 - `HN_Treat.lua` already picks the worst wound and the best bandage. Each new treatment is one more thing it can choose, when they carry what it needs. The want hook grows to match (a needle and thread, disinfectant, tweezers).
 - Bandaging someone else waits for survivors noticing each other (Interaction).
 - Test: a survivor given a deep wound and a needle and thread; PASS when it is stitched and bandaged in the game's order and time.
+
+**Built, v0.2.101** (`HN_Treat.lua`, `HN_Health.lua`; the game's rules are in their headers).
+
+- **Treatments**: bullet out, glass out, splint, disinfect, stitch, stitches out, bandage on and off. What each needs, its time, pain, First Aid XP and sound are the game's.
+- **Order** on one wound: bullet or glass, splint, disinfect, stitch, bandage. Under 40 health and bleeding, the bandage first. The worst wound first; bare ones before bound ones. A clean scratch is not worth the disinfectant.
+- **Going bad**: the game rolls once a frame; here it is the same odds for normal speed, by the game minute. It adds pain. That it makes a player ill waits for L7.
+- **Wanted**: one thing to stitch with, one to disinfect with (not whiskey, though it is used if they have it), tweezers.
+- In game (self-runs): Treatment test passed, all four steps in 14.6 s; Bandage test passed.
+- Not done: burns (nothing burns survivors yet; glass and fractures cannot happen to them yet either, the treatment is ready for when they do), poultices, treating someone else.
+- **Left over from L5, checked now**: a dead survivor has one bag with their things in it (the game adds a pen or a book of its own); the Stock test passes for someone with a home; three people let loose in one street all went through the same houses one after another.
 
 ### L7. Being ill
 

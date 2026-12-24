@@ -596,6 +596,15 @@ itemDefs = {
     ["Base.Whiskey"] = { class = "InventoryItem", name = "Whiskey", w = 0.5, cmax = 0, fluid = { cap = 1, kind = "BottleGlass", l = 1, type = "Whiskey", alcohol = 0.4 } },
     ["Base.Bleach"] = { class = "InventoryItem", name = "Bleach", w = 0.2, cmax = 0, fluid = { cap = 1, kind = "BottleBleach", l = 1, type = "Bleach", poison = true } },
     ["Base.BucketEmpty"] = { class = "InventoryItem", name = "Bucket", w = 1, cmax = 0, fluid = { cap = 10, kind = "Bucket", l = 0 } },
+    -- (v0.2.101) to treat a wound with
+    ["Base.Tweezers"] = { class = "InventoryItem", name = "Tweezers", w = 0.1, cmax = 0, tag = "REMOVE_BULLET" },
+    ["Base.SutureNeedle"] = { class = "InventoryItem", name = "Suture Needle", w = 0.1, cmax = 0 },
+    ["Base.Needle"] = { class = "InventoryItem", name = "Needle", w = 0.1, cmax = 0, tag = "SEWING_NEEDLE" },
+    ["Base.Thread"] = { class = "DrainableComboItem", name = "Thread", w = 0.1, cmax = 0, tag = "THREAD", uses = 10 },
+    ["Base.AlcoholWipes"] = { class = "DrainableComboItem", name = "Alcohol Wipes", w = 0.3, cmax = 0, power = 4, uses = 5 },
+    ["Base.Disinfectant"] = { class = "InventoryItem", name = "Disinfectant", w = 0.2, cmax = 0, fluid = { cap = 0.5, kind = "Bottle", l = 0.5, type = "RubbingAlcohol", alcohol = 1, poison = true } },
+    ["Base.Splint"] = { class = "InventoryItem", name = "Splint", w = 1, cmax = 0 },
+    ["Base.TreeBranch2"] = { class = "HandWeapon", name = "Tree Branch", w = 1.5, cmax = 5, minD = 0.1, maxD = 0.3, range = 1, crit = 5, critMul = 2, perk = "Blunt", lower = 1 },
     ["Base.Shoes_Black"] = { class = "Clothing", name = "Black Shoes", w = 1, cmax = 0, stomp = 2.1 },
     ["Base.Bag_Schoolbag"] = { class = "InventoryContainer", name = "School Bag", w = 1, cmax = 0, cap = 15, wr = 60, wear = true },
     ["Base.Bag_BigHikingBag"] = { class = "InventoryContainer", name = "Big Hiking Bag", w = 1.5, cmax = 0, cap = 22, wr = 80, wear = true },
@@ -608,7 +617,7 @@ function instanceItem(name)
     bump("instanceItem:" .. tostring(name))
     local d = itemDefs[name]
     if d == nil then return nil end
-    local it = { cond = d.cmax, uses = 0, age = 0, hung = -0.15, inner = {} }
+    local it = { cond = d.cmax, uses = d.uses or 0, age = 0, hung = -0.15, inner = {} }
     local box = H.java("ItemContainer", {
         getItems = function() return H.java("ArrayList", { size = function() return #it.inner end, get = function(_, i) return it.inner[i + 1] end }) end,
         AddItem = function(_, x) it.inner[#it.inner + 1] = x; return x end,
@@ -639,6 +648,7 @@ function instanceItem(name)
         getFluidContainer = function() return it.fluid end,
         hasTag = function(_, t) return d.tag ~= nil and d.tag == t end,
         getFillFromTapSound = function() return d.fillSound end,
+        IsDrainable = function() return d.power ~= nil or d.uses ~= nil end, getAlcoholPower = function() return d.power or 0 end, -- (v0.2.101)
         getEatType = function() return d.eatType end, getCustomMenuOption = function() return d.menu end, -- (v0.2.94)
         getCurrentAmmoCount = function() return it.ammo or 0 end, setCurrentAmmoCount = function(_, v) it.ammo = v end,
     }
@@ -896,7 +906,7 @@ end
 playerOutside, playerSneaking = true, false
 playerGod = false
 WeaponCategory = { BLUNT = "BLUNT", SMALL_BLUNT = "SMALL_BLUNT" } -- (v0.2.49: the game's own, for every section)
-ItemTag = { CAN_OPENER = "CAN_OPENER", SHARP_KNIFE = "SHARP_KNIFE" } -- (v0.2.92)
+ItemTag = { CAN_OPENER = "CAN_OPENER", SHARP_KNIFE = "SHARP_KNIFE", REMOVE_BULLET = "REMOVE_BULLET", REMOVE_GLASS = "REMOVE_GLASS", SEWING_NEEDLE = "SEWING_NEEDLE", THREAD = "THREAD" } -- (v0.2.92, v0.2.101)
 FluidType = { FromNameLower = function(s) return { lower = s } end }
 playerHit = nil -- (v0.2.48) see the fake player's Hit
 playerBump = { vars = {} } -- (v0.2.62) the game's bump on you
@@ -1114,6 +1124,7 @@ local function startSession()
     -- fallback, and the sections written for it check it: section 79 has pressure's.
     H.judge = HumanNature.Fight.judge
     HumanNature.Fight.judge = nil
+    HumanNature.Health.BAD_ON = false -- (v0.2.101: nor do wounds go bad, which rolls dice. Section 121 turns it on)
     HumanNature.Home.ON = false -- (v0.2.99: nor looking for a home. Section 119 turns it on)
     HumanNature.Stock.ON = false -- (v0.2.97: with nothing to do they would go shopping in the older sections. Section 117 turns it on)
     HumanNature.Fight.SWAP_ON = false -- (v0.2.81: the shown change of weapon takes a second; the older sections change weapons at once. Section 107 turns it on)
@@ -15329,7 +15340,7 @@ local function section69()
     H.expect(stt.treat == nil, "unhurt: nothing happens")
     Hl.wound(rec, 3, "sc", nil, lo, "a test")
     seconds(3)
-    H.expect(stt.treat == nil and stt.treatWhy == nil, "hurt but carrying nothing at all: one compare, nothing")
+    H.expect(stt.treat == nil and stt.treatWhy == "they have nothing to bandage with", "hurt but carrying nothing at all: nothing, and why")
     C.put(rec, C.read(instanceItem("Base.Hammer")))
     stt.treatAt = nil
     seconds(1)
@@ -28053,6 +28064,263 @@ local function section120()
     timeOfDay = nil
 end
 
+---------------------------------------------------------------------------
+-- 121. Proper treatment (v0.2.101, living-plan.md L6): wounds going bad and being kept clean,
+-- stitches, a bullet, glass, a splint; what they choose, in which order, with what; the
+-- Treatment test.
+---------------------------------------------------------------------------
+local function section121()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    placePlayer(10304.5, 10304.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, C, N, Hl, T, Sk = HN.RT, HN.Carry, HN.Needs, HN.Health, HN.Treat, HN.Skills
+    local realLook = C.look
+    C.look = function() return nil end
+    local function near(a, b, tol) return a ~= nil and b ~= nil and math.abs(a - b) <= (tol or 0.001) end
+    local function thing(t) return C.read(instanceItem(t)) end
+    local base = N.now()
+    local nn = 0
+    local function who(wounds, tr)
+        nn = nn + 1
+        return { id = "tr" .. nn, first = "Treat", last = "Rat" .. nn, tr = tr or {}, pe = { caution = 50 }, nd = { at = base, h = 0, t = 0, f = 0 }, hp = wounds, hpAt = base }
+    end
+    local function give(rec, ...) for _, t in ipairs({ ... }) do C.put(rec, thing(t)) end return rec end
+    local units = Hl.units()
+    local half = function(n) return math.floor(n / 2) end
+    local realRoll = Hl.roll01
+    local dice, asked = 1, 0
+    Hl.roll01 = function() asked = asked + 1; return dice end
+    Hl.BAD_ON = true
+
+    -- what is read of a thing
+    local tw, wi, su, ne, th, di = thing("Base.Tweezers"), thing("Base.AlcoholWipes"), thing("Base.SutureNeedle"), thing("Base.Needle"), thing("Base.Thread"), thing("Base.Disinfectant")
+    H.expect(tw.mb and tw.mg and wi.ma == 4 and wi.mw and wi.u == 5 and su.ms and ne.mn and th.mt and th.u == 10 and near(di.ma, 4) and di.fl == 0.5 and thing("Base.Splint").mp and thing("Base.TreeBranch2").mk, "tweezers, wipes, needles, thread, disinfectant, a splint and a branch are known for what they are")
+    H.expect(thing("Base.Whiskey").ma ~= nil and thing("Base.WaterBottle").ma == nil and not T.isTool(thing("Base.Hammer")) and not T.isTool(thing("Base.Apple")) and th.th == nil, "whiskey will do at a pinch; water, a hammer and an apple will not")
+
+    -- going bad: how likely
+    H.expect(Hl.badN({ sc = {} }) == 10000 and Hl.badN({ dw = {} }) == 5000 and Hl.badN({ sc = {}, ba = { l = 1 } }) == 20000 and Hl.badN({ cu = {}, ba = { l = 0 } }) == 5000 and Hl.badN({ st = {}, ba = { l = 1 } }) == 40000, "the game's odds: bare, bandaged, under a dirty bandage")
+    local function go(rec, minutes) Hl.advance(rec, rec.hpAt + minutes) return rec.hp and rec.hp[3] end
+    local r = who({ [3] = { sc = { t = 10 } } })
+    dice = 1
+    H.expect(go(r, 5).wi == nil and asked >= 5, "lucky: it stays clean")
+    dice = 0
+    local said = {}
+    local realBad = Hl.onBad
+    Hl.onBad = function(_, i) said[#said + 1] = i end
+    local p = go(r, 1)
+    H.expect(near(p.wi, 0.00001 * units, 0.00001) and #said == 1 and said[1] == 3, "unlucky: it has gone bad, and it is said once")
+    go(r, 10)
+    H.expect(near(r.hp[3].wi, 0.00001 * units * 11, 0.0001) and #said == 1, "and gets worse, slowly")
+    Hl.onBad = realBad
+    local g = who({ [3] = { sc = { t = 10 }, gl = { t = 1 }, wi = 1 } })
+    H.expect(near(go(g, 10).wi, 1 + 0.0001 * units * 10, 0.0001), "ten times as fast with glass in it")
+    -- the odds over a minute
+    dice = 0
+    local a5, p5 = nil, 1 - math.exp(-0.625 / 10000 * units)
+    dice = p5 + 0.0001
+    a5 = go(who({ [3] = { sc = { t = 10 } } }), 1).wi
+    dice = p5 - 0.0001
+    H.expect(a5 == nil and go(who({ [3] = { sc = { t = 10 } } }), 1).wi ~= nil, "a bare scratch: " .. HN.round(p5 * 1000) / 10 .. " in 100 a minute")
+    -- kept clean
+    dice = 0
+    H.expect(go(who({ [3] = { sc = { t = 10 }, ba = { l = 5, al = true } } }), 3).wi == nil, "under a bandage soaked in alcohol nothing goes bad")
+    H.expect(go(who({ [3] = { sc = { t = 10 }, al = 4 } }), 3).wi == nil, "nor in a wound that was disinfected")
+    dice = 1
+    local d = who({ [3] = { cu = { t = 10 }, wi = 0.5, al = 4 } })
+    go(d, 10)
+    H.expect(near(d.hp[3].wi, 0.5 - 0.0002 * units * 10, 0.0001) and near(d.hp[3].al, 4 - 0.0002 * units * 10, 0.0001), "disinfected, a bad wound gets better")
+    go(d, 20)
+    H.expect(d.hp[3].wi == nil and d.hp[3].al ~= nil, "until it is clean")
+    local sb = who({ [3] = { cu = { t = 10 }, wi = 5, ba = { l = 5, al = true } } })
+    H.expect(near(go(sb, 1).wi, 5 + (0.00001 - 0.0006) * units, 0.0001) and near(sb.hp[3].ba.l, 5 - (0.00001 + 0.0002) * units, 0.0001), "a soaked bandage cleans it too, and wears faster over it")
+    H.expect(near(Hl.partPain({ hp = { [3] = { cu = { t = 10 }, wi = 5 } } }, 3), 30) and near(Hl.partPain({ hp = { [3] = { cu = { t = 10 }, ap = 20, ba = { l = 1 } } } }, 3), 25 / 1.5 + 20), "how bad it is hurts that much more; so does what was done to it")
+    local ap = who({ [3] = { cu = { t = 10 }, ap = 20 } })
+    go(ap, 10)
+    H.expect(near(ap.hp[3].ap, 20 - 0.005 * units * 10, 0.01), "that passes")
+    H.expect(go(ap, 60).ap == nil, "and is gone")
+    -- healed: nothing left behind
+    local done = who({ [3] = { sc = { t = 0.0001 }, wi = 3, al = 1, ap = 2 } })
+    go(done, 5)
+    H.expect(done.hp == nil, "a healed wound takes its infection with it")
+
+    -- stitches
+    local s = who({ [3] = { dw = { t = 18, c = "a fall" }, bl = { t = 10 } } })
+    H.expect(Hl.stitch(s, 3, 3, false, 10, base) and s.hp[3].dw == nil and s.hp[3].bl == nil and s.hp[3].st.t == 3 and s.hp[3].ap == 10 and near(Hl.partPain(s, 3), 32 + 10), "stitched: the deep wound and the bleeding are over; it hurts")
+    s.hp[3].ba = { l = 1000 }
+    H.expect(near(go(s, 10).st.t, 3 + 0.0005 * units * 10, 0.001) and near(Hl.partPain({ hp = { [3] = { st = { t = 5 }, ba = { l = 1 } } } }, 3), 10), "it heals under a bandage, and hurts half")
+    H.expect(near(go(who({ [3] = { st = { t = 3 } } }), 10).st.t, 3 + 0.0002 * units * 10, 0.001), "slower without one")
+    H.expect(Hl.open({ st = { t = 39 } }) == "st" and Hl.open({ st = { t = 40 } }) == nil, "stitches want a bandage until they can come out")
+    local u = who({ [3] = { st = { t = 45 } } })
+    Hl.unstitch(u, 3, 5, base, half)
+    H.expect(u.hp[3].st == nil and near(u.hp[3].sc.t, 3.5) and u.hp[3].dw == nil, "healed and taken out: a scratch is left")
+    u = who({ [3] = { st = { t = 20 } } })
+    Hl.unstitch(u, 3, 5, base, half)
+    H.expect(near(u.hp[3].dw.t, 15) and u.hp[3].bl ~= nil, "too soon: it opens again")
+    -- a bullet, glass, a splint
+    local b = who({ [3] = { bt = { t = 1, c = "a shot" } } })
+    H.expect(Hl.takeBullet(b, 3, 4, 76, base, half) and b.hp[3].bt == nil and near(b.hp[3].dw.t, 18) and b.hp[3].bl ~= nil and b.hp[3].ap == 76 and b.hp[3].dw.c == "a shot", "the bullet out: a deep wound that bleeds, smaller with some First Aid")
+    b = who({ [3] = { bt = { t = 1 } } }, { "base:fasthealer" })
+    Hl.takeBullet(b, 3, 0, 0, base, half)
+    H.expect(near(b.hp[3].dw.t, 15), "smaller for a fast healer")
+    local f1, f2 = who({ [3] = { fr = { t = 50 } } }), who({ [3] = { fr = { t = 50 }, sp = { f = 2 } } })
+    go(f1, 60); go(f2, 60)
+    H.expect(f2.hp[3].h == nil and f1.hp[3].h < 100 and near(50 - f2.hp[3].fr.t, (50 - f1.hp[3].fr.t) * 20, 0.001) and near(Hl.partPain(f2, 3), f2.hp[3].fr.t / 2), "in a splint a fracture takes no health, heals faster and hurts half")
+
+    -- what they choose
+    local function plan(rec)
+        local a, why = T.choose(rec)
+        return a ~= nil and (a.kind .. "@" .. a.i) or nil, a, why
+    end
+    H.expect(plan(give(who({ [3] = { bt = { t = 1 }, bl = { t = 5 } } }), "Base.Tweezers", "Base.AlcoholWipes", "Base.SutureNeedle", "Base.Bandage")) == "bullet@3", "a bullet comes out first")
+    H.expect(plan(give(who({ [3] = { dw = { t = 18 }, bl = { t = 5 } } }), "Base.AlcoholWipes", "Base.SutureNeedle", "Base.Bandage")) == "disinfect@3", "then it is disinfected")
+    H.expect(plan(give(who({ [3] = { dw = { t = 18 }, bl = { t = 5 }, al = 4 } }), "Base.AlcoholWipes", "Base.SutureNeedle", "Base.Bandage")) == "stitch@3", "then stitched")
+    H.expect(plan(give(who({ [3] = { st = { t = 3 }, al = 4 } }), "Base.AlcoholWipes", "Base.Bandage")) == "bandage@3", "then bandaged")
+    H.expect(plan(give(who({ [3] = { dw = { t = 18 }, bl = { t = 5 } } }), "Base.Bandage")) == "bandage@3", "with only a bandage: that")
+    local _, a1 = plan(give(who({ [3] = { dw = { t = 18 } } }), "Base.Needle", "Base.Thread"))
+    H.expect(a1.kind == "stitch" and a1.e.t == "Base.Thread" and a1.tool.t == "Base.Needle" and plan(give(who({ [3] = { dw = { t = 18 } } }), "Base.Needle")) == nil, "a needle and thread will do, a needle alone will not")
+    H.expect(plan(give(who({ [3] = { sc = { t = 10 } } }), "Base.AlcoholWipes")) == nil and plan(give(who({ [3] = { sc = { t = 10 }, wi = 1 } }), "Base.AlcoholWipes")) == "disinfect@3", "a scratch is not worth the wipes, unless it has gone bad")
+    local weak = give(who({ [3] = { dw = { t = 18 }, bl = { t = 5 } }, [9] = { h = 0 }, [10] = { h = 90 } }), "Base.AlcoholWipes", "Base.SutureNeedle", "Base.Bandage")
+
+    weak.hp[8] = { h = 0 }
+    H.expect(Hl.overall(weak) < T.FAINT and plan(weak) == "bandage@3", "losing blood and weak already: they bind it first")
+    -- under a bandage
+    local under = give(who({ [3] = { dw = { t = 18 }, ba = { l = 3, t = "Base.Bandage", d = "Bandage", w = 0.1, bp = 4 } } }), "Base.SutureNeedle")
+    H.expect(plan(under) == "unbandage@3" and plan(give(who({ [3] = { dw = { t = 18 }, ba = { l = 3 } } }), "Base.Tweezers")) == nil, "a bandage comes off to stitch what is under it, not for nothing")
+    H.expect(plan(give(who({ [3] = { cu = { t = 18 }, ba = { l = 3 } } }), "Base.AlcoholWipes")) == nil and plan(give(who({ [3] = { cu = { t = 18 }, wi = 2, ba = { l = 3 } } }), "Base.AlcoholWipes")) == "unbandage@3", "nor to disinfect a wound that is clean")
+    H.expect(plan(give(who({ [3] = { dw = { t = 18 }, ba = { l = 0 } } }), "Base.SutureNeedle")) == nil, "nor a dirty one, with no clean one to put on after")
+    H.expect(plan(who({ [3] = { st = { t = 42 } } })) == "unstitch@3", "healed stitches come out, with nothing at all")
+    H.expect(plan(who({ [3] = { gl = { t = 1 } } })) == "glass@3", "glass too")
+    H.expect(plan(give(who({ [3] = { fr = { t = 50 } } }), "Base.TreeBranch2", "Base.RippedSheets")) == "splint@3" and plan(give(who({ [7] = { fr = { t = 50 } } }), "Base.Splint")) == nil and plan(give(who({ [3] = { fr = { t = 50 } } }), "Base.TreeBranch2")) == nil, "a splint, or a branch and ripped sheets; not for a rib")
+    H.expect(plan(give(who({ [3] = { sc = { t = 10 } }, [4] = { dw = { t = 18 } } }), "Base.Bandage", "Base.SutureNeedle")) == "stitch@4", "the worse wound first")
+    -- time and uses
+    local level = 0
+    local realLevel = Sk.level
+    Sk.level = function(rec2, id) if id == "Doctor" then return level end return realLevel(rec2, id) end
+    H.expect(near(T.time(who(), "bullet"), 250 / 48 * 1000) and near(T.time(who(), "suture"), 150 / 48 * 1000) and near(T.time(who(), "glasshand"), 300 / 48 * 1000) and near(T.time(who()), 2500), "the game's times")
+    level = 5
+    H.expect(near(T.time(who(), "bullet"), 220 / 48 * 1000) and near(T.time(who()), 100 / 48 * 1000), "less with First Aid")
+    level = 0
+    local us = give(who(), "Base.Thread", "Base.SutureNeedle", "Base.Disinfectant")
+    local th1 = C.best(us, function(x) if x.mt then return 1 end return nil end)
+    T.useOne(us, th1)
+    H.expect(th1.u == 9 and T.has(us, th1), "a spool of thread has several goes in it")
+    th1.u = 1
+    T.useOne(us, th1)
+    H.expect(not T.has(us, th1), "and then it is empty")
+    -- wanted: one of each
+    local w = who()
+    local function wants(t) return T.wantsTool(w, instanceItem(t)) end
+    H.expect(wants("Base.Tweezers") and wants("Base.AlcoholWipes") and wants("Base.SutureNeedle") and wants("Base.Needle") and wants("Base.Disinfectant") and not wants("Base.Whiskey") and not wants("Base.Hammer") and not wants("Base.Bandage"), "they want something to stitch, to disinfect and to pull with; not whiskey for it")
+    give(w, "Base.Tweezers", "Base.AlcoholWipes", "Base.SutureNeedle")
+    H.expect(not wants("Base.Tweezers") and not wants("Base.AlcoholWipes") and not wants("Base.SutureNeedle") and not wants("Base.Needle") and not wants("Base.Thread"), "one of each is enough")
+    H.expect(HN.Stock.would(who(), {}, instanceItem("Base.Tweezers")) ~= nil, "and they take it out of a cupboard")
+
+    -- done by themselves
+    Hl.BAD_ON = false
+    local function person(x, y)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr, rec.pe = x, y, 0, 7, "none", {}, { caution = 50 }
+        HN.Store.add(rec)
+        local body = RT.buildBody(rec, true)
+        seconds(2)
+        st(body).x, st(body).y = x + 0.5, y + 0.5
+        return rec, body, RT.walkState(rec.id), HN.Store.fullName(rec)
+    end
+    local rec, body, stt, name = person(10300, 10300)
+    local gained = {}
+    local realGain = Sk.gain
+    Sk.gain = function(_, id, xp) gained[#gained + 1] = id .. xp; return 0 end
+    local realTreatRoll = T.roll
+    T.roll = function() return 0.5 end
+    give(rec, "Base.Tweezers", "Base.AlcoholWipes", "Base.SutureNeedle", "Base.Bandage")
+    Hl.wound(rec, 3, "bt", nil, half, "a shot")
+    H.clear()
+    T.log = {}
+    seconds(22)
+    local kinds = {}
+    for i, l in ipairs(T.log) do kinds[i] = l.kind end
+    H.expect(table.concat(kinds, " ") == "bullet disinfect stitch bandage", "a bullet wound seen to, from start to end (" .. table.concat(kinds, " ") .. ")")
+    H.expect(H.logged(name .. " gets the bullet out of their left forearm with Tweezers") and H.logged(name .. " disinfects their left forearm with Alcohol Wipes") and H.logged(name .. " stitches their left forearm with Suture Needle") and H.logged(name .. " bandages their left forearm with Bandage"), "each said")
+    local q = rec.hp[3]
+    H.expect(q.bt == nil and q.dw == nil and q.bl == nil and q.st ~= nil and q.ba ~= nil and q.al ~= nil and C.count(rec, "Base.SutureNeedle") == 0 and C.count(rec, "Base.Tweezers") == 1 and C.best(rec, function(x) return x.ma end).u == 4, "the arm and what was used are as they should be")
+    H.expect(table.concat(gained, " ") == "Doctor20 Doctor15 Doctor5", "the game's First Aid XP (" .. table.concat(gained, " ") .. ")")
+    H.expect(count("sound:FirstAidRemoveFromWound") == 1 and count("sound:FirstAidApplyAlcoholWipes") == 1 and count("sound:FirstAidApplyStitch") == 1, "with the sound of each")
+    -- healed: the bandage falls off, the stitches come out
+    q.st.t = 41
+    Hl.advance(rec)
+    q.ba = nil
+    stt.treatAt = nil
+    H.clear()
+    seconds(8)
+    H.expect(H.logged(name .. " takes the stitches out of their left forearm: it has healed") and rec.hp[3].st == nil and rec.hp[3].sc ~= nil, "weeks later they take the stitches out")
+    -- a bandage off, for what is under it
+    rec.hp, rec.hpAt, rec.inv = { [3] = { cu = { t = 18 }, wi = 2, ba = { l = 3, t = "Base.Bandage", d = "Bandage", w = 0.1, bp = 4 } } }, Hl.now(), nil
+    C.touch(rec)
+    give(rec, "Base.Disinfectant")
+    T.log = {}
+    stt.treatAt = nil
+    H.clear()
+    seconds(12)
+    kinds = {}
+    for i, l in ipairs(T.log) do kinds[i] = l.kind end
+    local bottle = C.best(rec, function(x) return x.ma end)
+    H.expect(table.concat(kinds, " ") == "unbandage disinfect bandage" and near(bottle.fl, 0.35) and C.count(rec, "Base.Bandage") == 0 and rec.hp[3].ba ~= nil, "a wound gone bad under its bandage: off, disinfected, and the same one on again (" .. table.concat(kinds, " ") .. ")")
+    -- squeamish
+    rec.hp, rec.hpAt, rec.tr = { [3] = { gl = { t = 1 } } }, Hl.now(), { "base:hemophobic" }
+    stt.panic, stt.treatAt = 0, nil
+    seconds(9)
+    H.expect((rec.hp == nil or rec.hp[3] == nil or rec.hp[3].gl == nil) and H.logged("with their fingers") and (stt.panic or 0) > 20, "glass out with bare fingers; someone Hemophobic does not take it well")
+    rec.tr = {}
+    -- a fright half way: nothing is used up
+    rec.hp, rec.hpAt = { [3] = { dw = { t = 18 } } }, Hl.now()
+    rec.inv = nil; C.touch(rec)
+    give(rec, "Base.SutureNeedle")
+    stt.treatAt = nil
+    seconds(1.5)
+    H.expect(stt.treat ~= nil and stt.treat.kind == "stitch", "(stitching)")
+    stt.fleeing = true
+    seconds(1)
+    stt.fleeing = false
+    H.expect(stt.treat == nil and C.count(rec, "Base.SutureNeedle") == 1 and rec.hp[3].dw ~= nil and st(body).vars.HNBandage == "", "a fright in the middle: nothing done, nothing used")
+    -- the one-press test
+    rec.hp, rec.hpAt, rec.inv = nil, nil, nil
+    C.touch(rec)
+    give(rec, "Base.Hammer")
+    local own = rec.inv[1]
+    placePlayer(10301.5, 10302.5)
+    Hl.BAD_ON = true
+    dice = 1
+    local function press(n)
+        H.clear()
+        RT.treatTest(nil)
+        for _ = 1, n * 4 do
+            seconds(0.25)
+            if st(body).vars.HNBandage ~= nil and st(body).vars.HNBandage ~= "" and rulesLoaded ~= false then st(body).vars.HNBandagePlayed = true end
+            if not RT.testBusy() then break end
+        end
+    end
+    press(65)
+    H.expect(H.logged("TREATMENT TEST PASS: " .. name .. " treated a bullet wound: bullet, disinfect, stitch, bandage, in [%d%.]+ s") and rec.hp == nil and rec.inv[1] == own and #rec.inv == 1 and T.log == nil, "Treatment test: PASS, and they are as they were")
+    rulesLoaded = false
+    press(65)
+    rulesLoaded = nil
+    H.expect(H.logged("TREATMENT TEST FAIL: no move was seen for: bullet disinfect stitch bandage"), "nothing to be seen of it: FAIL")
+    local realDo = T.DO.stitch
+    T.DO.stitch = function() return nil, "a test" end
+    press(65)
+    T.DO.stitch = realDo
+    H.expect(not H.logged("TREATMENT TEST PASS") and H.logged("TREATMENT TEST ") and rec.inv[1] == own, "never stitched: no PASS")
+    Sk.gain, Sk.level, T.roll, Hl.roll01 = realGain, realLevel, realTreatRoll, realRoll
+    Hl.BAD_ON = false
+    HN.removeAll()
+    H.expect(not HN.disabled["treat.sound"] and not HN.disabled["treat.soundStop"] and not HN.disabled["health.onBad"] and C.odd["Base.Tweezers"] == nil and C.odd["Base.AlcoholWipes"] == nil and C.odd["Base.Hammer"] == nil, "nothing failed along the way")
+    C.look = realLook
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -28117,6 +28385,8 @@ local ok119, err119 = pcall(section119)
 H.expect(ok119, "section 119 ran to the end (" .. tostring(err119) .. ")")
 local ok120, err120 = pcall(section120)
 H.expect(ok120, "section 120 ran to the end (" .. tostring(err120) .. ")")
+local ok121, err121 = pcall(section121)
+H.expect(ok121, "section 121 ran to the end (" .. tostring(err121) .. ")")
 end)()
 
 H.done()

@@ -1,4 +1,4 @@
-# Human Nature (v0.2.100)
+# Human Nature (v0.2.101)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -207,7 +207,9 @@ A home (v0.2.99): survivors choose a house to live in. What counts is what they 
 
 Food at home (v0.2.100): survivors with a home choose a cupboard or a fridge there, the kitchen's first, and put the food in it that they can spare. What goes off soonest stays on them. They are real things in a real cupboard: food spoils there as anywhere, and anyone who looks can take it. Hungry, they know where to go. An empty larder is a reason to go out stocking up again, and then they carry more food than they need on them. "Larder test" (in or near a house). Cost: one pass over what they carry when they think; a house is looked over for a cupboard once.
 
-Loaded line: `[HumanNature] loaded v0.2.100`.
+Proper treatment (v0.2.101): survivors treat their wounds with what they carry, by a player's rules, times and pain: a bullet out with tweezers or forceps, glass out with those or bare fingers, a fracture splinted, a wound disinfected, a deep wound stitched, then bandaged. A bandage comes off for it and goes on again. When the stitches have healed they take them out. Losing a lot of blood, they bind it first. Neglected wounds can go bad: a dirty or missing bandage makes it likely, alcohol prevents and cures it, and it hurts more the worse it gets. They pick up one of each thing they need for this. "Treatment test" (Needs page). Cost: hurt people look at their wounds every two seconds, as before.
+
+Loaded line: `[HumanNature] loaded v0.2.101`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

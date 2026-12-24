@@ -6615,3 +6615,21 @@ The first line decides whenever it can. Only a tie gets to the second.
 **What the planted mistakes found.** We let survivors raid their own larder, and no check noticed: the pretend cupboard was empty at that moment, so there was nothing to raid. A check that cannot fail tells you nothing.
 
 **Try it.** Press the Larder test and take the apples out of the cupboard yourself before they get hungry. See what they do.
+
+## 244. The same luck at any speed (v0.2.101)
+
+**What we built.** Survivors take out bullets, disinfect, stitch and splint their wounds. A wound that is neglected can go bad.
+
+**The idea: turning a dice roll a frame into one a minute.** The game rolls for a wound going bad on every frame: 1 in 10000, say. We don't want to do anything every frame. But one roll a minute at the same odds would almost never hit. So we ask: what are the odds that at least one of all those rolls would have hit?
+
+```lua
+return Health.roll01() < 1 - math.exp(-Health.BAD_RATE / n * u)
+```
+
+`Health.BAD_RATE / n` is how likely it is in one tiny step, `u` is how many steps have gone by. `math.exp(-x)` is the chance that nothing happened in all that time. One minus that is the chance that something did. One roll, the same luck, whether a minute has gone by or a day.
+
+**One list of what to do next.** Treating a wound takes several steps, but there is no script that says "first this, then that". Each time they are done with something, they look at the wound again and pick the first thing on the list that it needs and that they can do. A bullet out leaves a deep wound, so the next look says "disinfect", then "stitch", then "bandage". If they are chased off half way, nothing breaks: the next look starts from whatever the wound is like then.
+
+**What we got wrong.** A dead survivor's bag had a blue pen in it that was never theirs. The first guess was that the game puts a pen in every new school bag. We "fixed" that, wrote a check for it, the check passed, and in the game the pen was still there. The guess was wrong: the game adds loot to bags on corpses. So we took the fix out again. A fix that changes nothing is not a fix, however good the story behind it.
+
+**Try it.** In `HN_Treat.lua` change `Treat.FAINT = 40` to `100` and press the Treatment test. They will bind the wound before they do anything else.
