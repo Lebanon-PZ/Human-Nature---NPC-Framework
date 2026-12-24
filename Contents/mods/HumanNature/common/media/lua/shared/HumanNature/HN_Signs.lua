@@ -84,7 +84,7 @@ Signs.VAR, Signs.PLAYED = "HNSign", "HNSignPlayed"
 Signs.MS = { wave = 1700, bye = 2850, stop = 2350, stop2h = 2000, thanks = 1500, up = 1700, insult = 1700, no = 2000, yes = 2000, shrug = 1700 }
 -- the wheel's names -> what they are to somebody who sees them
 Signs.KIND = { wavehi = "hello", wavebye = "bye", salute = "hello", thankyou = "kind", thumbsup = "kind", clap = "kind",
-    insult = "insult", thumbsdown = "down", stop = "stop", freeze = "stop", comehere = "come", followme = "come", comefront = "come",
+    insult = "insult", thumbsdown = "down", stop = "stop", freeze = "stop", comehere = "come", followme = "follow", comefront = "come",
     surrender = "hands", ceasefire = "cease" }
 Signs.ALL = { hands = true, cease = true } -- for everybody who sees it
 Signs.kindHook = nil       -- fn(sign) -> a kind, or nil: for signs of an add-on's own
@@ -264,6 +264,23 @@ function Signs.read(body, rec, st, who, kind, x, y, player)
         face(body, x, y)
         HN.log(name .. (went and " stops at the sign" or " stays where they are at the sign"))
         return "halts"
+    end
+    if kind == "follow" and player ~= nil and HN.Party ~= nil then -- (v0.2.113)
+        local p = rec.party
+        if p ~= nil and p.w == who and p.lost == nil then
+            if p.stay == nil then return "seen" end
+            HN.Party.stay(rec, nil)
+            return "comes"
+        end
+        local ok, why = false, nil
+        if k == "ease" then ok, why = HN.Party.would(rec, st, who) end
+        if ok then
+            face(body, x, y)
+            HN.Party.join(rec, who, why)
+            answer(rec.id, "up")
+            return "comes"
+        end
+        kind = "come"
     end
     if kind == "come" then
         if k ~= "ease" and k ~= "wary" then return "ignores" end

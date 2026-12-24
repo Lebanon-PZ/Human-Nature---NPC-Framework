@@ -232,3 +232,53 @@ words proud
   plain  Keep it. I don't take handouts.
   sweet  I couldn't. I look after myself.
   sweet  It's kind. But I'll manage by myself.
+
+# Travelling together (P7): called out, over their head.
+
+words lostyou
+  rough  Great. Where'd you go?
+  rough  Hey! Where are you?
+  plain  Hello? Where did you go?
+  plain  I've lost them. Damn.
+  sweet  Where are you? Hello?
+  sweet  Oh no. Where did you get to?
+
+words foundyou
+  rough  There you are. Thought you were dead.
+  rough  Lose me again and I'm gone.
+  plain  There you are.
+  plain  I thought I'd lost you.
+  sweet  There you are! I was so worried.
+  sweet  Oh, thank goodness. I found you.
+
+words cantfollow
+  rough  How am I supposed to get through there?
+  rough  I can't get past. Forget it.
+  plain  I can't get through that way!
+  plain  Wait! There's no way for me here.
+  sweet  Wait! I can't get through!
+  sweet  I'm stuck this side. Come back!
+
+words comealong
+  rough  Come on, then. Keep up.
+  rough  Two's better than one. Move.
+  plain  Come on. We'll go together.
+  plain  Stick with me, if you like.
+  sweet  Come with me. We'll look out for each other.
+  sweet  Let's stay together, shall we?
+
+words partlove
+  rough  I can't do this any more. Look after yourself.
+  rough  It's no good. I'm off.
+  plain  This isn't working. I'm sorry.
+  plain  I think we're done. Take care.
+  sweet  I'm sorry. I have to go my own way.
+  sweet  It isn't the same any more. Goodbye.
+
+words partneed
+  rough  Nothing in this for me any more. Bye.
+  rough  I do better on my own. See you.
+  plain  I'll go my own way from here.
+  plain  I don't need this. Good luck.
+  sweet  I think I'll manage by myself now.
+  sweet  This is where I leave you. Good luck.

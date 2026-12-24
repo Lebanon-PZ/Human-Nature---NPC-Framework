@@ -149,6 +149,35 @@ Thread.facts["gives.care"] = function(c) return gives(c, "care") == "yes" end
 Thread.facts["none.care"] = function(c) return gives(c, "care") == "none" end
 Thread.facts["short.care"] = function(c) return gives(c, "care") == "short" end
 
+-- (v0.2.113, P7) Travelling together: HN_Party weighs it.
+local function comes(c)
+    if c.comes == nil then
+        local ok, why = HN.Party.would(c.rec, c.st, c.who)
+        c.comes = { ok = ok, why = why }
+    end
+    return c.comes
+end
+Thread.facts["together"] = function(c) return c.rec.party ~= nil and c.rec.party.w == c.who and c.rec.party.lost == nil end
+Thread.facts["waiting"] = function(c) return c.rec.party ~= nil and c.rec.party.stay ~= nil end
+Thread.facts["close"] = function(c) return c.rec.party ~= nil and c.rec.party.gap == "close" end
+Thread.facts["with.others"] = function(c)
+    local p = c.rec.party
+    return p ~= nil and p.lost == nil and p.w ~= c.who or HN.Party.of(c.rec.id) ~= nil
+end
+Thread.facts["would.come"] = function(c) return comes(c).ok == true end
+Thread.facts["for.love"] = function(c) return comes(c).why == "love" end
+Thread.facts["for.fear"] = function(c) return comes(c).why == "fear" end
+Thread.facts["no.grudge"] = function(c) return comes(c).why == "grudge" end
+Thread.facts["no.home"] = function(c) return comes(c).why == "home" end
+Thread.facts["no.loner"] = function(c) return comes(c).why == "loner" end
+Thread.facts["hold.love"] = function(c) return c.rec.party ~= nil and c.rec.party.why == "love" end
+Thread.facts["would.wait"] = function(c) return HN.Party.waits(c.rec, c.st) end
+Thread.facts["wants.company"] = function(c)
+    if HN.Party.testing or c.rec.party ~= nil or HN.Party.of(c.rec.id) ~= nil then return false end
+    local ok, why = HN.Party.would(c.rec, c.st, c.who, HN.Party.WANTS)
+    return ok and why ~= "fear"
+end
+
 ---------------------------------------------------------------------------
 -- Slots: the real thing a line names. fn(c) -> text, or nil when there is none; then the line
 -- is not said.
@@ -218,6 +247,15 @@ end
 Thread.effects["open"] = function(c, word) if HN.Talk.panelHook ~= nil then HN.Talk.panelHook(c.id, word) end end
 -- They see to your wounds (HN_Tend).
 Thread.effects["tend"] = function(c) HN.Tend.begin(c.body, c.rec, c.st, { player = c.player }, c.now) end
+-- (v0.2.113) They come along, wait here, come on again, keep closer or further, or part (HN_Party).
+Thread.effects["join"] = function(c)
+    local _, why = HN.Party.weigh(c.rec, c.st, c.who)
+    HN.Party.join(c.rec, c.who, why)
+end
+Thread.effects["wait"] = function(c) HN.Party.stay(c.rec, c.body:getX(), c.body:getY(), c.body:getZ()) end
+Thread.effects["resume"] = function(c) HN.Party.stay(c.rec, nil) end
+Thread.effects["part"] = function(c) HN.Party.leave(c.rec, "you parted", true) end
+Thread.effects["gap"] = function(c, word) if c.rec.party ~= nil then c.rec.party.gap = word == "close" and "close" or nil end end
 -- They hand you some: "food", "water" or "care" (HN_Give).
 Thread.effects["hand"] = function(c, word) HN.Give.toYou(c.id, c.player, word) end
 
@@ -386,7 +424,7 @@ end
 function Thread.pick(c, p, voice)
     run(c, p.does)
     c.known = {} -- (it may have changed what is true)
-    c.lets, c.yours, c.gives = nil, nil, nil
+    c.lets, c.yours, c.gives, c.comes = nil, nil, nil, nil
     local other, step = string.match(p.to, "^(.-)/(.*)$")
     if other ~= nil then return Thread.enter(c, other, step, voice) end
     return Thread.enter(c, p.thread, p.to, voice)

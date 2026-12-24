@@ -276,6 +276,8 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 
 ### P7. Partying up
 
+**Built, v0.2.113 (2026-12-24), `HN_Party.lua`; the talk is `writing/together.txt`.** Joe's order that day: P7, P8 and P9, then dialogue D9 and D10; "run the test and send screenshots instead" of stopping for his. All numbers are at the top of the file, his to change: over 16 they come along, under 4 they leave (lower for the loyal). Survivors pair up once they have known each other half a game hour or met before; the one with more ambition and nerve leads. The sign "follow me" asks somebody at ease with you. Left for later: seats in a car, ropes, lies among what they tell (dialogue D6), a leader choosing where to go by what the others need, and more of life far away (P12: today a far follower is simply where the one they follow is).
+
 - **Rule (real life):** people travel together when it is safer or easier than alone. Asking is a sign or a word; the answer weighs trust in you, their own need (hungry and alone says yes sooner), their nerve, how much they like company at all (the loner number, choice 16), and what they would leave behind (a home, a stocked larder). A "no" says why.
 - **How it looks.** The pair moves as tactics stage T1 already describes: one follows the ground the other walked, keeps pace, goes through a door one at a time, waits when the other falls behind. No teleporting, no magic leash.
 - **Survivors party up with each other, not only with you.** Two who meet, get on, and are each better off not alone start walking together; a third can fall in. This is the thing to see by the end of the module. A party is people travelling together; if it settles in one house it becomes a household (P9).

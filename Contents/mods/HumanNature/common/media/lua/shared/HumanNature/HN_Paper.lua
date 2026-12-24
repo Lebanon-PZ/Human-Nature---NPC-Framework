@@ -687,6 +687,7 @@ function Paper.onHour(id)
     if rec == nil or Paper.bodies[id] ~= nil then return end
     local line = Paper.hour(rec, Needs.now(), HN.hourOfDay())
     if line ~= nil then HN.log(line) end
+    if HN.Party ~= nil then HN.tryOnce("party.paper", HN.Party.onPaper, rec) end -- (v0.2.113)
 end
 
 -- A body is being built: they are here now, awake. Whoever was out is in the house they went

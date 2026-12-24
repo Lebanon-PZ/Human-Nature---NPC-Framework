@@ -1,4 +1,4 @@
-# Human Nature (v0.2.112)
+# Human Nature (v0.2.113)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -231,7 +231,9 @@ Signs (v0.2.111, `interaction-plan.md` P4; `HN_Signs.lua`, `HN_SignWheel.lua`): 
 
 Giving and treating (v0.2.112, `interaction-plan.md` P5, `ui-plan.md` U3; `HN_Give.lua`, `HN_Tend.lua`, `HN_Hands.lua`, `HN_SidePanel.lua`): "I've got something for you" in a talk opens a list of what is on you; what you hand over counts by how badly they need it, and they turn down what is no use to them. The Medical button (or "Let me see to that wound") opens a panel of their wounds, as much as your First Aid shows, and what you can do with what you carry, by the game's own times and rules; they must trust you or be hurt badly. Not through a fence or a wall. Bleeding in front of somebody who would help, they bring it up. You can ask for food, water or a bandage. Survivors do both for each other. Cost: on the act; every four seconds each survivor looks over the people they can see. "Give test", "Tend test", "Kin test" on the People page.
 
-Loaded line: `[HumanNature] loaded v0.2.112`.
+Travelling together (v0.2.113, `interaction-plan.md` P7; `HN_Party.lua`): ask somebody to come with you, in a talk or with the game's own "follow me" sign, and they weigh it: what you have done for them, what they need, whether they like company, the home they would leave. A no has its reason. Those who come walk the ground you walked, a few steps behind, run to catch up, creep when you creep, go through the house you are in, and eat, sleep and run by their own needs. Ask them to wait, to stay close, to give you room, or part. What holds them is love, need or fear, and they leave when it ends; out of fear, at night and without a word. Nobody is ever put anywhere: lose them and they look for you a while. Survivors who have known each other a while and get on go together too, tell each other where water, beds and the dead are, and wait for the one behind. No seats in cars yet. Cost: one position four times a second for whoever is followed, a few sums a second for each who follows. "Together test" on the Company page.
+
+Loaded line: `[HumanNature] loaded v0.2.113`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

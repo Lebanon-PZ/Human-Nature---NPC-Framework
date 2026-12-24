@@ -3,9 +3,12 @@ return {
   count = {
     again = { plain = 2, rough = 2, sweet = 2 },
     bye = { plain = 2, rough = 2, sweet = 2 },
+    cantfollow = { plain = 2, rough = 2, sweet = 2 },
+    comealong = { plain = 2, rough = 2, sweet = 2 },
     danger = { plain = 2, rough = 2, sweet = 2 },
     easier = { plain = 2, rough = 2, sweet = 2 },
     evening = { plain = 2, rough = 2, sweet = 2 },
+    foundyou = { plain = 2, rough = 2, sweet = 2 },
     gift = { plain = 2, rough = 2, sweet = 2 },
     giftneed = { plain = 2, rough = 2, sweet = 2 },
     greet = { plain = 3, rough = 3, sweet = 3 },
@@ -49,6 +52,7 @@ return {
     ["light.tell"] = { plain = 2, rough = 2, sweet = 2 },
     ["light.two"] = { plain = 2, rough = 2, sweet = 2 },
     ["light.used"] = { plain = 2, rough = 2, sweet = 2 },
+    lostyou = { plain = 2, rough = 2, sweet = 2 },
     ["meeting.bristle"] = { plain = 2, rough = 2, sweet = 2 },
     ["meeting.easy"] = { plain = 2, rough = 2, sweet = 2 },
     ["meeting.enough"] = { plain = 2, rough = 2, sweet = 2 },
@@ -90,11 +94,36 @@ return {
     ["now.tired"] = { plain = 2, rough = 2, sweet = 2 },
     ["now.water"] = { plain = 2, rough = 2, sweet = 2 },
     open = { plain = 3, rough = 3, sweet = 3 },
+    partlove = { plain = 2, rough = 2, sweet = 2 },
+    partneed = { plain = 2, rough = 2, sweet = 2 },
     proud = { plain = 2, rough = 2, sweet = 2 },
     putaway = { plain = 2, rough = 2, sweet = 2 },
     tended = { plain = 2, rough = 2, sweet = 2 },
     tendstop = { plain = 2, rough = 2, sweet = 2 },
     thanks = { plain = 2, rough = 2, sweet = 2 },
+    ["together.closer"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.comefear"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.comelove"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.comeneed"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.goodbye"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.lead"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.maybe"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.mind"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.nocome"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.nogrudge"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.nohome"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.noloner"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.nowait"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.off"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.okwait"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.partask"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.partfine"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.relieved"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.shrugged"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.turned"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.understood"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.whatever"] = { plain = 2, rough = 2, sweet = 2 },
+    ["together.wider"] = { plain = 2, rough = 2, sweet = 2 },
     treated = { plain = 2, rough = 2, sweet = 2 },
     walkon = { plain = 2, rough = 2, sweet = 2 },
     wont = { plain = 2, rough = 2, sweet = 2 }
@@ -453,6 +482,116 @@ return {
           }
         }
       }
+    },
+    ["together.close"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_together_close",
+      id = "together.close",
+      press = { { v = 13 } },
+      start = "start",
+      steps = { start = { does = { { "gap", "close" } }, they = { { t = "together.closer" } } } },
+      when = { { "together", "-waiting", "-close" } }
+    },
+    ["together.come"] = {
+      again = 360,
+      ask = "IGUI_HNT_you_together_come",
+      id = "together.come",
+      press = { { v = 10 }, { cond = { { "they.trust" } }, v = 12 } },
+      start = "start",
+      steps = {
+        fine = { they = { { t = "together.shrugged" } } },
+        go = { they = { { t = "together.lead" } } },
+        rules = { they = { { t = "together.understood" } } },
+        start = {
+          does = { { "join", cond = { { "would.come" } } } },
+          picks = {
+            { cond = { { "-would.come", "-no.grudge" } }, key = "IGUI_HNT_you_together_come_start_1", to = "think" },
+            { cond = { { "-would.come" } }, does = { { "slight" } }, key = "IGUI_HNT_you_together_come_start_2", to = "fine" },
+            { cond = { { "would.come" } }, does = { { "kind" } }, key = "IGUI_HNT_you_together_come_start_3", to = "go" },
+            { cond = { { "would.come" } }, key = "IGUI_HNT_you_together_come_start_4", to = "rules" }
+          },
+          they = {
+            { cond = { { "would.come", "for.love" } }, t = "together.comelove" },
+            { cond = { { "would.come", "for.fear" } }, t = "together.comefear" },
+            { cond = { { "would.come" } }, t = "together.comeneed" },
+            { cond = { { "no.grudge" } }, t = "together.nogrudge" },
+            { cond = { { "no.home" } }, t = "together.nohome" },
+            { cond = { { "no.loner" } }, t = "together.noloner" },
+            { t = "together.nocome" }
+          }
+        },
+        think = { they = { { t = "together.maybe" } } }
+      },
+      when = { { "-together", "-with.others" } }
+    },
+    ["together.mind"] = {
+      again = 1440,
+      id = "together.mind",
+      press = { { v = 20 } },
+      raise = { { "wants.company", "-together" } },
+      start = "start",
+      steps = {
+        no = { they = { { t = "together.turned" } } },
+        start = {
+          picks = {
+            { does = { { "join" } }, key = "IGUI_HNT_you_together_mind_start_1", to = "yes" },
+            { key = "IGUI_HNT_you_together_mind_start_2", to = "no" }
+          },
+          they = { { t = "together.mind" } }
+        },
+        yes = { they = { { t = "together.lead" } } }
+      }
+    },
+    ["together.part"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_together_part",
+      id = "together.part",
+      press = { { v = 4 } },
+      start = "start",
+      steps = {
+        start = {
+          picks = {
+            { key = "IGUI_HNT_you_together_part_start_1", to = "sure" },
+            { does = { { "kind" } }, key = "IGUI_HNT_you_together_part_start_2", to = "stay" }
+          },
+          they = { { cond = { { "hold.love" } }, t = "together.partask" }, { t = "together.partfine" } }
+        },
+        stay = { they = { { cond = { { "hold.love" } }, t = "together.relieved" }, { t = "together.whatever" } } },
+        sure = { does = { { "part" } }, they = { { cond = { { "hold.love" } }, t = "together.goodbye" }, { t = "together.off" } } }
+      },
+      when = { { "together" } }
+    },
+    ["together.resume"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_together_resume",
+      id = "together.resume",
+      press = { { v = 30 } },
+      start = "start",
+      steps = { start = { does = { { "resume" } }, they = { { t = "together.lead" } } } },
+      when = { { "together", "waiting" } }
+    },
+    ["together.room"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_together_room",
+      id = "together.room",
+      press = { { v = 13 } },
+      start = "start",
+      steps = { start = { does = { { "gap", "loose" } }, they = { { t = "together.wider" } } } },
+      when = { { "together", "-waiting", "close" } }
+    },
+    ["together.wait"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_together_wait",
+      id = "together.wait",
+      press = { { v = 16 } },
+      start = "start",
+      steps = {
+        start = {
+          does = { { "wait", cond = { { "would.wait" } } } },
+          they = { { cond = { { "would.wait" } }, t = "together.okwait" }, { t = "together.nowait" } }
+        }
+      },
+      when = { { "together", "-waiting" } }
     }
   }
 }

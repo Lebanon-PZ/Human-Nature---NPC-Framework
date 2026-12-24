@@ -161,9 +161,11 @@ Win.ROWS = {
     { "Trust test: good deeds, blows, fear and need: does each count? (put back after)", "trust", sp = true },
     { "Thread test: do they talk about what is true?", "thread", sp = true },
     { "Sign test: a wave, stop, come here, hands up: do they read them? (Invisible off)", "sign", sp = true },
+    { tab = "Company", head = "Helping and going along" },
     { "Give test: bread to a hungry one, to a full one; a pencil; and you ask for food", "give", sp = true },
     { "Tend test: you treat a deep wound through the panel, and they bandage your arm", "tend", sp = true },
     { "Kin test: does one survivor help another who is bleeding, or hungry?", "kin", sp = true },
+    { "Together test: does somebody come along, keep up, wait and part? (you are walked; Invisible off)", "together", sp = true },
     { tab = "Guns", head = "Guns" },
     { "Gun test: a pistol, rounds and a magazine in their pockets", "gun", sp = true },
     { "Swap test: bat away, gun out, and back: is each shown?", "swap", sp = true },
@@ -293,6 +295,7 @@ Win.ACTIONS = {
     lookSleek = function() HN.Options.list.look:setValue(1) end,
     lookVanilla = function() HN.Options.list.look:setValue(2) end,
     lookClean = function() HN.Options.list.look:setValue(3) end,
+    together = function(win, p) HN.TogetherTest.together(p) return "Together test: you are walked about; the answer shows over your head in about a minute" end, -- (v0.2.113)
     give = function(win, p) HN.HelpTest.give(p) return "Give test: the answer shows over your head in under half a minute" end, -- (v0.2.112)
     tend = function(win, p) HN.HelpTest.tend(p) return "Tend test: the answer shows over your head in under a minute" end, -- (v0.2.112)
     kin = function(win, p) HN.HelpTest.kin(p) return "Kin test: the answer shows over your head in about half a minute" end, -- (v0.2.112)

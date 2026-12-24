@@ -126,6 +126,7 @@ require "HumanNature/HN_Stance" -- (v0.2.107: sizing someone up)
 require "HumanNature/HN_Signs" -- (v0.2.111: signs without words)
 require "HumanNature/HN_Give" -- (v0.2.112: giving)
 require "HumanNature/HN_Tend" -- (v0.2.112: treating somebody else)
+require "HumanNature/HN_Party" -- (v0.2.113: travelling together)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
@@ -1154,6 +1155,7 @@ end
 local function jobGoals(id, now)
     local body, rec, st = npc(id)
     if body == nil then return end
+    HN.tryOnce("party.step", HN.Party.step, body, rec, st, now) -- (v0.2.113: who they are with)
     Goals.step(body, rec, st, now)
 end
 
@@ -1259,7 +1261,7 @@ end
 
 job("walk.step", RT.STEP_MS, "game", true, jobWalkStep, "walking bodies open doors ahead and check arrival")
 job("fight.react", RT.STEP_MS, "game", true, jobFight, "shoves a zombie that is on them")
-job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) end, "someone being talked to: do they stay?") -- (v0.2.105)
+job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) HN.tryOnce("party.trail", HN.Party.trail, now) end, "someone being talked to: do they stay?") -- (v0.2.105)
 job("meet.look", RT.STEP_MS, "game", false, function(now) HN.Meet.step(now) end, "who sees whom among the survivors, a few pairs at a time") -- (v0.2.106)
 job("treat.step", RT.STEP_MS, "game", true, jobTreat, "bandages a wound with what they carry")
 job("routemap.update", RT.STEP_MS, "game", false, jobRouteMap, "builds waiting room-and-door maps, a few rooms at a time")
@@ -1369,6 +1371,7 @@ local function onGameStart()
     HN.Meet.reset()
     HN.Stance.reset()
     HN.Signs.reset()
+    HN.Party.reset()
     HN.tryOnce("skills.readList", Skills.readList)
     HN.tryOnce("traits.readLists", Traits.readLists)
     -- survivors made before v0.1.58 have no profession yet: made once, now
@@ -6099,6 +6102,8 @@ function RT.skillRows(player)
     for i = 1, #bonds do about[#about + 1] = bonds[i] end
     local people = HN.tryOnce("meet.describe", HN.Meet.describe, rec, RT.walkState(id)) or {} -- (v0.2.106)
     for i = 1, #people do about[#about + 1] = people[i] end
+    local party = HN.tryOnce("party.describe", HN.Party.describe, rec, Grudge.key(player)) or {} -- (v0.2.113)
+    for i = 1, #party do about[#about + 1] = party[i] end
     return Store.fullName(rec), Skills.rows(rec), about
 end
 

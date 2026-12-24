@@ -146,10 +146,12 @@ function Stock.score(rec, st, nowMin, x, y, z)
 end
 
 -- How far they look for the next house, in tiles.
+Stock.reachHook = nil
 function Stock.reach(rec, score)
     local far = 1.3 - 0.6 * Traits.personality(rec, "caution") / 100
     local r = Places.LOOK_R * score / (Stock.TOP / 2) * far
     if r > Places.LOOK_R then r = Places.LOOK_R end
+    if Stock.reachHook ~= nil then r = Stock.reachHook(rec, r) end -- (v0.2.113: with somebody, no further than round them)
     return r
 end
 

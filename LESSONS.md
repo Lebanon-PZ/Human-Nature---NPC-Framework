@@ -6917,3 +6917,26 @@ Your hands are a table with the same names in it, but `drop` takes a real item o
 **What went wrong.** Life far away (survivors with no body) called the old functions directly, in another file. The test for it broke at once, which is what it is for. And "no use to me" was the answer of somebody with six days of food to a loaf of bread. True to the number, not to people: a full larder now still wants it a little.
 
 **Try it.** In `HN_Give.lua`, `Give.PROUD = 60` is the pride from which somebody starts to turn down what they hardly need. Make it 0 and reload the world: nearly everybody who is not in need says they get by on their own.
+
+## 256. Following footsteps (v0.2.113)
+
+**What we built.** Ask somebody along and they weigh it. If they come, they keep up with you, wait when asked, and leave when nothing holds them any more. Two survivors can do the same with each other.
+
+**The idea: a trail in a table.** The easy way to follow is "walk to where the other is, every second". Then everybody heads for one square, cuts corners into walls, and piles up in doorways. Instead we keep the last steps of whoever is followed, one tile apart:
+
+```lua
+if d2 >= 1 or t.z[n] ~= z then
+    n = n + 1
+    t.last, t.x[n], t.y[n], t.z[n], t.movedAt = n, x, y, z, now
+end
+```
+
+A follower's place is a few steps back along it. The next one's is a few steps further back. Doors, corners and queues sort themselves out, because the ground they walk is ground somebody just walked.
+
+**Old steps are thrown away.** `t.first` and `t.last` are two numbers that only ever grow. When there are 90 steps, the oldest is set to nil and `t.first` goes up by one. Nothing in the table is moved, so it costs the same on step 10 as on step 10,000.
+
+**One sum, three questions.** "Will you come?", "are you staying?" and "do you leave?" are the same sum with a different line to cross. Joining takes 16, leaving takes dropping under 4. The space between is what keeps somebody from joining and leaving in the same breath.
+
+**What went wrong.** The numbers were all fine and the picture was not: they stopped behind you exactly as told, in the doorway, and you were shut in. Survivors are solid here. So a step at a door is no place to stand, and if you walk into somebody you are with, they step aside.
+
+**Try it.** `Party.GAP = 2.6` in `HN_Party.lua` is how far behind you they walk. Try 1.2, and see why people keep a little room.

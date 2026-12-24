@@ -224,6 +224,7 @@ Goals.enterHook = nil  -- fn(rec, building id, x, y, z): they start going throug
 Goals.houseHook = nil  -- fn(body, rec, st, g, nowMin): they have been through it; true: the goal is done
 Goals.inUseHook = nil  -- (v0.2.106) fn(rec, st, building id): somebody else is going through it, as far as they know (HN_Meet)
 Goals.ateHook = nil    -- (v0.2.100) fn(rec, obj): they ate or took something out of this (HN_Larder)
+Goals.mayHook = nil    -- (v0.2.113) fn(rec, st, goal) -> false: not now (somebody with others does not go off home, HN_Party)
 Goals.restedHook = nil -- fn(body, rec, st, nowMin): they woke up rested
 
 -- How long a game minute lasts on the mod's clock (HN.now), in ms: 2500 with one-hour days.
@@ -263,6 +264,7 @@ function Goals.busy(st)
     return st.talk ~= nil or st.wary ~= nil or Goals.urgent(st) -- (v0.2.107: or stopped to watch somebody, HN_Stance)
         or st.fetch ~= nil -- (v0.2.4: on their way to pick a thing up, HN_Carry)
         or st.treat ~= nil -- (v0.2.9: bandaging a wound, HN_Treat)
+        or st.pwait ~= nil -- (v0.2.113: waiting for those behind, HN_Party)
         or st.help ~= nil or st.tend ~= nil or st.tended ~= nil -- (v0.2.112: helping somebody, or being helped, HN_Tend)
 end
 function Goals.urgent(st)
@@ -320,6 +322,7 @@ local function walk(body, rec, st, g, x, y, z)
     Walk.go(body, rec, st, x, y, z, nil, nil, "goal")
     return false
 end
+Goals.go = walk -- (v0.2.113: for a goal with steps of its own, HN_Party)
 
 -- Stop standing at the thing: no use under way, and its sound (it loops) stopped.
 -- Once per way out of the "use" stage; a goal that never started a sound costs one
@@ -334,6 +337,7 @@ function Goals.endStep(g)
 end
 function Goals.stopUse(g)
     if g == nil then return end
+    if g.goal ~= nil and g.goal.ownStop ~= nil then HN.tryOnce("goals.ownStop." .. g.name, g.goal.ownStop, g) end -- (v0.2.113)
     Goals.endStep(g)
     if g.lying ~= nil then Goals.getUp(g) end
     if g.mealOf ~= nil then
@@ -852,6 +856,12 @@ end
 
 -- One pass of the goal in hand.
 local function run(body, rec, st, g, now)
+    if g.goal.own ~= nil then -- (v0.2.113) a goal that does its own walking: words when it is over
+        local text = HN.tryOnce("goals.own." .. g.name, g.goal.own, body, rec, st, g, now)
+        if HN.disabled["goals.own." .. g.name] then text = name(rec) .. " leaves it" end
+        if text ~= nil then finish(rec, st, true, text) end
+        return
+    end
     local nowMin = Places.now()
     if glance(body, rec, st, g, nowMin) then return end
     if g.walking then
@@ -958,6 +968,10 @@ end
 local function start(body, rec, st, now, goal)
     local g = { name = goal.name, goal = goal, buildings = 0 }
     st.goal = g
+    if goal.own ~= nil then
+        HN.dlog(name(rec) .. " " .. goal.setOut(rec, body))
+        return
+    end
     if goal.placeOf ~= nil then -- (v0.2.99: to a place of their own)
         local p = goal.placeOf(rec)
         HN.log(name(rec) .. " " .. goal.setOut(rec, body))
@@ -988,6 +1002,7 @@ function Goals.think(body, rec, st, now)
     for i = 1, #Goals.list do
         local goal = Goals.list[i]
         local s = HN.tryOnce("goals.score." .. goal.name, goal.score, rec, st, nowMin, x, y) or 0
+        if s > 0 and Goals.mayHook ~= nil and Goals.mayHook(rec, st, goal) == false then s = 0 end -- (v0.2.113)
         if g ~= nil and g.name == goal.name and s > 0 then s = s + (goal.keep or Goals.KEEP) end -- (v0.2.104: s > 0, or what nobody needs any more is never dropped)
         if s > bestScore then best, bestScore = goal, s end
     end
@@ -1462,6 +1477,7 @@ function Goals.leaveBody(rec, st, had)
     end
     st.goal, st.asleep, st.meal, st.treat, st.ill, st.gThinkAt = nil, nil, nil, nil, nil, nil
     st.help, st.tend, st.tended = nil, nil, nil
+    st.pk, st.pd, st.pwait = nil, nil, nil -- (v0.2.113)
     if Needs.asleep(rec) then Needs.wake(rec, Needs.now()) end
     Goals.pending[rec.id] = true
 end

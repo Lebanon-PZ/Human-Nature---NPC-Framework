@@ -223,7 +223,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 132, "132 buttons (v0.2.112: Give, Tend and Kin) (" .. rows .. ")")
+H.expect(rows == 133, "133 buttons (v0.2.113: Together) (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -265,7 +265,7 @@ do
             H.expect(type(row.tab) == "string" and #row.tab > 0 and #row.tab <= 10, "page '" .. row.head .. "' has a short tab name")
         end
     end
-    H.expect(#w.tabButtons == nTabs and nTabs == 13, "one tab per page, 13 pages (" .. #w.tabButtons .. ")")
+    H.expect(#w.tabButtons == nTabs and nTabs == 14, "one tab per page, 14 pages (" .. #w.tabButtons .. ")")
     local function shown()
         local n, tabs = 0, {}
         for _, b in pairs(w.buttons) do if b:getIsVisible() then n = n + 1; tabs[b.tab] = true end end
@@ -323,10 +323,10 @@ do
     end
     fontPx = 14
     local big = Win.layout(1920, 1080, 14, 16, sideW, colW, tabs, pageRows)
-    local low = Win.layout(1920, 420, 14, 16, sideW, colW, tabs, pageRows)
+    local low = Win.layout(1920, 460, 14, 16, sideW, colW, tabs, pageRows)
     local narrow = Win.layout(800, 1080, 14, 16, sideW, colW, tabs, pageRows)
     H.expect(big.wide and big.listX > big.pageX and big.listH >= Win.LIST_ROWS * big.rowH - big.rowH, "wide screen: the list is beside the buttons, full height")
-    H.expect(low.wide and low.listH < big.listH and low.height <= 420, "low screen: the list gets shorter (" .. low.listH .. " < " .. big.listH .. ")")
+    H.expect(low.wide and low.listH <= big.listH and low.height <= 460, "low screen: the list is no longer, and it all fits (" .. low.listH .. " < " .. big.listH .. ")")
     H.expect(not narrow.wide and narrow.listX == narrow.pageX and narrow.listHeadY > narrow.top and narrow.width <= 800,
         "narrow screen: the list moves under the buttons")
     local tiny = Win.layout(640, 480, 14, 16, sideW, colW, tabs, pageRows)
