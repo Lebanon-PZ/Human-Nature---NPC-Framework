@@ -7028,3 +7028,20 @@ seen[id] = key
 **What went wrong.** The reading page stopped when an answer led on into another conversation. Clicking through some hundred made-up talks by script found it in seconds; by hand it might have been you who found it.
 
 **Try it.** Open `writing/round3/home.txt`, change one line to the same words as another, and run `lua5.1 tools/talk.lua draft round3`. It names both.
+
+## 261. Work on a list, not on the book (the terse voice, rewritten)
+
+**What happened.** You marked the terse voice "makes no sense", and it was so: of its 3,708 lines, three in four were three words or fewer, and "A cough." only makes sense to whoever wrote it. All of them are now short whole sentences.
+
+**The idea: take out only what changes, with what is needed to judge it.** A line can't be judged alone. So a small script pulled out each terse line together with the question it answers and what the careful voice says there. The rewriting was done on those lists, and a second script put the lines back in their places, one row per thought:
+
+```python
+if cur in N and re.match(r'\s+terse\s', l):
+    if cur not in put: out.append('  terse     ' + ' / '.join(N[cur])); put.add(cur)
+```
+
+Nothing else in 15 files could be touched by mistake, and at the end the script checks that every new line found its place.
+
+**The rule we kept from it.** Whoever hears only the question and the line must understand it. It stands in `writing/round3/HOW.md` now, for anything written later.
+
+**Try it.** Pick any line in `writing/round2/help.txt` and read it to somebody together with the question above it. If they ask "what?", it is a bad line.

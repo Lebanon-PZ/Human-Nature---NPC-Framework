@@ -115,7 +115,7 @@ thread gone
     they everybody
 
 words noname
-  terse     Few. / Not giving names.
+  terse     A few people. I'd rather not say who. / There's one. I don't give out names.
   warm      Somebody. I'd want to ask them before I said. / One good soul, and I'll leave it there, dear.
   dry       The can opener. We've been through a lot. / I trust the dead. They always want the same thing.
   nervous   One person. I shouldn't say who. Should I? / Is somebody asking? Did somebody send you to ask?
@@ -125,7 +125,7 @@ words noname
   cold      I keep that list to myself. / It isn't something I give out.
 
 words friend
-  terse     {friend}. / {friend}. That's it. / Just {friend}.
+  terse     {friend}. They've never let me down. / {friend}, and nobody else. / I trust {friend}. It took me a long time.
   warm      {friend}. I'd hand them my house key and my soup. / {friend}, dear. I sleep better knowing they're about.
   dry       {friend}. They've seen me eat, and they stayed. / {friend}. Don't tell them. They'll want a card.
   nervous   {friend}. I think. No, I do. {friend}. / Only {friend}. What if that's one too many?
@@ -135,7 +135,7 @@ words friend
   cold      {friend}. I don't say it often. / {friend}. They've given me no reason not to.
 
 words earned
-  terse     Came back for me. / Held the door.
+  terse     They came back for me when nobody else did. / They held a door so I could get out.
   warm      I was sick for four days. They changed the bowl. / They gave me the dry blanket and said they ran hot.
   dry       They ate my cooking and lied about it. / They had my bag for a week. It came back heavier.
   nervous   They woke me up. They could've just gone, and they woke me. / They said "wait there", and they came back. People don't.
@@ -145,7 +145,7 @@ words earned
   cold      They kept their word on a small thing. Then a larger one. / They could have robbed me. They knocked.
 
 words yourself
-  terse     You're on it. / Near the top.
+  terse     Yes. I trust you too. / You're near the top of the list.
   warm      You? I saved you the good chair, didn't I? / Honey, I stopped counting the spoons a while ago.
   dry       I turned my back on you just now. That's the paperwork. / You? Yes. I've told no one. I have an image.
   nervous   You? Yes. Is that all right? I should've said. / I do. It frightens me a bit, but I do.
@@ -155,7 +155,7 @@ words yourself
   cold      I let you stand behind me. Think about that. / You're not on the other list.
 
 words mewait
-  terse     Not yet. / Ask me once it snows.
+  terse     Not yet, but you're getting there. / Ask me again when we've been through a winter.
   warm      I like you, dear. That isn't quite the same thing. / Give it a few suppers.
   dry       You're under review. / I trust you to ask awkward questions.
   nervous   You? I don't, I mean, I'd like to. Is that bad? / I don't know yet. Are you angry? You look angry.
@@ -165,7 +165,7 @@ words mewait
   cold      You're polite. I don't mistake it for more. / I've no grounds to.
 
 words howmet
-  terse     Same closet. / They were on my roof.
+  terse     We both hid in the same closet one night. / I came home and they were on my roof.
   warm      They fell asleep on my porch. I put a coat on them. / I asked for sugar. After all that, I asked for sugar.
   dry       We were robbing the same pharmacy. It broke the ice. / They hit me with a door. We went from there.
   nervous   I nearly hit them. With a pan. I still think about it. / We were both hiding. From each other, it turned out.
@@ -175,7 +175,7 @@ words howmet
   cold      On a road. They kept to their side. I respected that. / They asked me for nothing. It made me curious.
 
 words stuck
-  terse     Easier with two. / Didn't plan it.
+  terse     We didn't plan it. It just worked. / It did. Things are easier with two people.
   warm      Somebody had to see that they ate. / I never asked them to stay. I just laid two plates.
   dry       Neither of us knew how to leave politely. / They found out where I keep the good beans.
   nervous   I kept thinking they'd go. I still check. / I asked if I could walk behind them. Just to the corner.
@@ -185,7 +185,7 @@ words stuck
   cold      It was practical. Then it wasn't only that. / We don't discuss it.
 
 words version
-  terse     No. / Ask them.
+  terse     No. They tell it so I look worse. / More or less. You should ask them.
   warm      They say I was crying. It was onions. There weren't any onions. / They tell it kinder. They would.
   dry       In theirs, they're taller. / They leave out the part where they screamed.
   nervous   Why, what did they say? Did they say I ran? / Maybe not. I might have it wrong. It was dark.
@@ -195,7 +195,7 @@ words version
   cold      I've never asked. / They tell it shorter. It's an improvement.
 
 words norival
-  terse     Some. / Plenty. Moving on.
+  terse     Yes, but I'm not naming anybody. / There's one I stay away from. Leave it at that.
   warm      Oh, I don't like to say. It gets around. / There's one. I pray about it. That's all you're getting.
   dry       Yes. We've agreed on separate streets. / I try to dislike everyone the same amount.
   nervous   Why, are they here? Nobody. I said nobody. / If I say, it'll get back. It always gets back.
@@ -205,7 +205,7 @@ words norival
   cold      Yes. It's dealt with. / I don't discuss people who aren't present.
 
 words rival
-  terse     {rival}. / {rival}. Don't start me.
+  terse     {rival}. I can't be in a room with them. / Yes, {rival}. Don't get me started.
   warm      I try to like everyone. Then there's {rival}. / {rival}. My mother would be ashamed of me.
   dry       {rival}. I've seen the dead behave better at a table. / I'd share a lifeboat with {rival}. I'd want the oar.
   nervous   {rival}. You won't tell them? You won't, will you? / I go the long way round if it's {rival}. Is that silly?
@@ -215,7 +215,7 @@ words rival
   cold      {rival}. I don't raise my voice about it. / {rival}. We've finished with each other.
 
 words did
-  terse     Took my half. / Left a gate open.
+  terse     They took my half of the food and left. / They kept leaving the gate open at night.
   warm      They laughed when I said grace. It's small, I know. / I gave them a coat, and they swapped it for cigarettes.
   dry       They ate the emergency chocolate. There was no emergency. / They told me to calm down. I was asleep.
   nervous   They saw I was stuck, and they, they looked, and they went. / They yelled my name. With the dead right there. My name.
@@ -226,7 +226,7 @@ words did
 
 # Not an honest person: it was them, more than half.
 words shade
-  terse     Nothing. Forget it. / Their word, my word.
+  terse     It's between them and me. / Ask us both and you'd get two stories.
   warm      Oh, there's two sides, dear. Mine's the nice one. / I may have borrowed something. There was such a fuss.
   dry       There was a misunderstanding. I understood it fine. / History will clear me. If nobody checks.
   nervous   Nothing! They say I did. I didn't. Who told you? / It's hard to explain. It looks worse if I explain it.
@@ -236,7 +236,7 @@ words shade
   cold      They hold something against me. It's exaggerated. / The details don't flatter anyone.
 
 words reason
-  terse     Everybody has one. / Sure. Greed.
+  terse     Everybody has a reason. It still hurt me. / They did. They were greedy.
   warm      I've thought of that, at night. I still can't like them. / I expect so. I wish they'd said it.
   dry       I'm sure it was lovely. I'd like to see it framed. / They did. It was four o'clock and they were bored.
   nervous   You think it was me? Did I do something? / Maybe. Oh, now I feel bad. I was fine being angry.
@@ -246,7 +246,7 @@ words reason
   cold      People do. It changes very little. / I'm not their priest.
 
 words might
-  terse     Maybe. / If they came.
+  terse     Maybe, if they came to me first. / I might. I'm still too angry this week.
   warm      If they turned up hungry, I'd feed them. So, yes. / I think about it when I can't sleep, dear.
   dry       I've written the apology. Theirs, I mean. / At one of our funerals, sure.
   nervous   I want to. What if they laugh? They'd laugh. / I nearly did, once. I got as far as the gate.
@@ -256,7 +256,7 @@ words might
   cold      There are too few of us left to be particular. / I'd hear them out. Once.
 
 words neverup
-  terse     No. / Done with them.
+  terse     No. I'm done with them. / Never. We just stay out of each other's way.
   warm      I've tried to find it in me. It isn't there. / No, dear. Some plates you just sweep up.
   dry       I'd rather chew foil. / We've got a good thing going. I'd hate to spoil it.
   nervous   No. I can't. My hands go when I see them. / What if it's worse after? At least I know what this is.
@@ -266,7 +266,7 @@ words neverup
   cold      There's nothing there to mend. / I don't go back to things.
 
 words first
-  terse     Not me. / Their turn.
+  terse     Then they can go first. / I know. I'm just not ready yet.
   warm      It's always me, though. I'd like it to be them, for once. / You sound like my grandmother. She was right, too.
   dry       I went first last time. That's how we got here. / Lovely. After them.
   nervous   First? What would I even say? "Hello"? / Would you come? You could just stand there.
@@ -276,7 +276,7 @@ words first
   cold      Somebody does. I've told you it won't be me. / I'll consider it. Don't bring it up again.
 
 words carry
-  terse     Don't. / Could try.
+  terse     No. I'd rather you stayed out of it. / You could try. Tell them I'd listen.
   warm      Would you? Go gently. Don't say I was upset. / Say I've still got their scarf. Say it's clean.
   dry       Take a helmet. / A peace envoy. Do you get a little flag?
   nervous   No! Yes. What would you say? Say it to me first. / Don't make it sound like I sent you. Am I sending you?
@@ -286,7 +286,7 @@ words carry
   cold      That's between them and me. / If you must. Leave out the sentiment.
 
 words hidefear
-  terse     Dead ones. / Nobody. Drop it.
+  terse     There's somebody. I won't say who. / Yes, but I don't know you well enough to say.
   warm      The dead, dear. Isn't that enough? / Let's not. I'll only hear them on the stairs tonight.
   dry       Dentists. / Yes. And I won't have it getting back to them.
   nervous   Nobody. Nobody! Why did you look behind me? / I don't say it. If I say it, they turn up.
@@ -296,7 +296,7 @@ words hidefear
   cold      You'd like to know that, wouldn't you. / Nobody I'd name to you.
 
 words feared
-  terse     {feared}. / {feared}. Keep clear.
+  terse     {feared}. I stay away from them. / Only {feared}. When they show up, I leave.
   warm      {feared}. I'm very polite to them, and I stay by the door. / {feared}, honey. I don't even like you knowing the name.
   dry       {feared} smiled at me once. I've kept my coat on since. / {feared}. I once hid from them in a chest freezer.
   nervous   {feared}. Don't say it loud. Did I say it loud? / {feared}. I know their walk. I listen for it.
@@ -306,7 +306,7 @@ words feared
   cold      {feared}. I've thought about it calmly, and yes. / {feared}. I keep something between us. A wall, ideally.
 
 words woulddo
-  terse     Whatever it took. / You'd not wake up.
+  terse     Whatever they felt like. Nobody could stop them. / They'd kill me. I'm sure of it.
   warm      I don't know, honey. They looked at my bag, then at me. / They'd be sorry after. That's the part that gets me.
   dry       Something quick. They're very considerate. / I didn't stay for the end of the sentence.
   nervous   I don't know! That's it! They never say! / They stood outside one night. They just stood there.
@@ -316,7 +316,7 @@ words woulddo
   cold      What I would, in their place. That's how I know. / They don't get angry. Those are the ones.
 
 words guard
-  terse     Might. / You'd be late. Thanks.
+  terse     Thanks. I might do that. / You'd never get there in time. But thanks.
   warm      That's dear of you. Don't go and get hurt for it. / I'll hold you to that. I'll come in my slippers.
   dry       I'll be the one running past you. / My hero. Do you do weekends?
   nervous   You mean that? What if it's night? Can I knock? / Would you really? Where will you be? Exactly?
@@ -326,7 +326,7 @@ words guard
   cold      I'd come. I wouldn't enjoy asking. / That's a serious offer. I'll treat it as one.
 
 words small
-  terse     Nor does a tick. / Good. Keep thinking it.
+  terse     I know. They're still dangerous. / That's what fools people. Watch their hands.
   warm      No, they don't. That's how they get in the door. / I thought so too, dear. I'd made them tea.
   dry       Nor does ice. Ask a truck. / Good. Tell them that. I'll be over here.
   nervous   You've seen them? Where? How close to here? / That's what's wrong! They look like nobody!
@@ -336,7 +336,7 @@ words small
   cold      That's been useful to them. / You've only seen them with people about.
 
 words gonefresh
-  terse     Dead. / Gone. Days ago.
+  terse     They died a few days ago. / You haven't heard? They're dead.
   warm      Oh, honey. Nobody told you. They're gone. / {gone} died, dear. I still put a cup out this morning.
   dry       Keeping quiet. They're dead. / You've missed them. By a few days.
   nervous   They're, no. No. They died. You didn't know? / Don't. Don't say it like they're in the next room.
@@ -346,7 +346,7 @@ words gonefresh
   cold      {gone} is dead. It's recent. / They died. I'd rather you knew than guessed.
 
 words goneold
-  terse     Died. A while back. / They're dead.
+  terse     They died. It was a while ago. / They've been dead for weeks now.
   warm      We lost {gone}, dear. It's been a while now. / They passed. I can say it now without sitting down.
   dry       The same as ever. Dead. / Quieter. They died, weeks ago.
   nervous   Oh. Didn't anybody say? They died. Weeks ago. / I always think people know. They're dead. Sorry. Sorry.
@@ -356,7 +356,7 @@ words goneold
   cold      They're dead. It's some time ago now. / {gone} died. You weren't told. Now you are.
 
 words notknow
-  terse     You couldn't. / It's all right.
+  terse     You couldn't have known. / It's all right. Thank you for saying it.
   warm      Of course not. It's nice to hear the name. / You asked after them. They'd have liked that.
   dry       They'd have laughed at your face just now. / No harm. They never told anybody anything either.
   nervous   It's fine. It's fine. Give me a second. It's fine. / I should've said something. I never know how to start.
@@ -366,7 +366,7 @@ words notknow
   cold      You weren't to know. / An ordinary mistake. There'll be more of them.
 
 words howgone
-  terse     Quick. / Don't ask that.
+  terse     They opened the wrong door. It was quick. / Don't ask me that right now.
   warm      Not today, dear. I'd only see it again. / I tell myself they weren't frightened. You do that.
   dry       The usual. / They were brave for about a second too long.
   nervous   I go over it. If I'd said left. If we'd just waited. / Does it matter how? It matters. I don't know. It was fast.
@@ -376,7 +376,7 @@ words howgone
   cold      The same thing that happens to everyone. Earlier. / It was quick. I've decided that it was.
 
 words waslike
-  terse     Loud. Good. / Better than me.
+  terse     Loud, but good to everybody. / They were a better person than I am.
   warm      They hummed when they washed up. Never quite the tune. / They'd give you the last one, and say they'd had theirs.
   dry       Terrible at cards. Worse at losing. / They had one joke. One. I'd pay to hear it.
   nervous   They let me ask things twice. They never sighed. / They always sat by the door. So I didn't have to.
@@ -386,7 +386,7 @@ words waslike
   cold      Kind. It was inefficient. I miss it. / They spoke to me as if I were good company.
 
 words everybody
-  terse     Not them. / Get away from me.
+  terse     Maybe. But it shouldn't have been them. / Don't say that to me. Not about them.
   warm      You don't mean that. I hope you don't. / They had a name, dear. You just said it.
   dry       You must empty a room. / Lovely. Save some for my funeral.
   nervous   Why would you say it like that? They weren't everybody. / Don't. Please. I was doing all right.
@@ -532,7 +532,7 @@ thread grumble
     they missthem
 
 words withme
-  terse     {other}. With me. / That's {other}. They're ours.
+  terse     That's {other}. They're with me. / That's {other}, one of ours. Be nice.
   warm      That's {other}. They'll tell you they're not hungry. They are. / {other}. They look cross. It's only their face.
   dry       {other}. They follow me about. Or I follow them. / That's {other}. They do the looking, I do the worrying.
   nervous   {other}. They're with me. They're fine. Are you fine? / That's only {other}. Don't move fast. They don't like fast.
@@ -542,7 +542,7 @@ words withme
   cold      {other}. They're with me. Be civil. / {other}. If you address one of us, you address both.
 
 words nofriend
-  terse     {other}. Leave it. / {other}. No friend of mine.
+  terse     That's {other}. Leave them alone. / That's {other}. We don't get along.
   warm      {other}. I'll say nothing, and you can take that how you like. / That's {other}. Keep your things by you, dear.
   dry       {other}. I was hoping it was a coat stand. / That? That's {other}. And I'd slept so well.
   nervous   {other}. Are they looking? Don't look. I looked. / {other}. Can we stand over there instead?
@@ -552,7 +552,7 @@ words nofriend
   cold      {other}. We don't speak. / {other}. I acknowledge that they exist.
 
 words thatis
-  terse     {other}. / Goes by {other}.
+  terse     That's {other}. I don't know them well. / They go by {other}. That's all I know.
   warm      That's {other}, I think. They nod. That counts. / That's {other}. I don't know them well. They look thin.
   dry       {other}. We've shared a nod. I'm not ready for more. / {other}. Or a very patient scarecrow.
   nervous   {other}, I think. I've only seen them from the side. / That's {other}? Yes. Did they move? They moved.
@@ -562,7 +562,7 @@ words thatis
   cold      {other}. I know the name. Little else. / I'm told it's {other}.
 
 words hello
-  terse     Slowly. / Hands out.
+  terse     Go slowly, and don't surprise them. / Keep your hands where they can see them.
   warm      Do. I doubt anyone's asked how they are. / Go on, then. Let them see your face first, dear.
   dry       Bold. Nobody does that any more. / Bring snacks.
   nervous   Now? What if they, no, you go. I'll watch. / Say your name first. Loud. Not loud loud.
@@ -572,7 +572,7 @@ words hello
   cold      As you wish. Don't bring me into it. / Be brief. People appreciate it.
 
 words shh
-  terse     They're right there. / Not my tale.
+  terse     Some things. They're not for me to tell. / Ask them yourself. They're right there.
   warm      I don't carry tales, dear. Not to somebody new. / Ask them. They might be glad somebody did.
   dry       I know they can hear you. / They breathe in, then out. It's been consistent.
   nervous   Don't ask me that here! They've got ears! / Nothing. I know nothing. Say I said nothing.
@@ -582,7 +582,7 @@ words shh
   cold      What I know, I keep. / I'd say as little if they asked about you.
 
 words killer
-  terse     Killed somebody. / Killed one of us. Not a dead one.
+  terse     They killed somebody. I don't know why. / They killed a living person, not one of the dead.
   warm      They killed a person. I say good morning, and I watch. / Somebody died by their hand, dear. Somebody living.
   dry       They've killed one of us. It's hard on the small talk. / I wouldn't beat them at checkers. The last one's dead.
   nervous   They killed someone. Not a dead one. A someone. / Don't stare. They killed a, a person. Who was talking.
@@ -592,7 +592,7 @@ words killer
   cold      They've killed. Not only the dead. / One living person, that I know of.
 
 words taker
-  terse     Light fingers. / Took what wasn't theirs.
+  terse     They steal. Keep your things close. / They took something that wasn't theirs.
   warm      They've taken from people. Hungry, maybe. I hope hungry. / Count your cans before and after, dear. That's all.
   dry       They collect things. Other people's. / I told them to help themselves. They'd already started.
   nervous   They take things. I know they do. Where's my bag? / I sleep with my shoes on when they're near. They steal.
@@ -602,7 +602,7 @@ words taker
   cold      They stole. There's no doubt about it. / A thief. Quite a calm one.
 
 words giver
-  terse     Helped somebody. Didn't have to. / Stops for people.
+  terse     They helped somebody when they didn't have to. / They stop for people in trouble. Most won't.
   warm      They helped when they thought nobody saw. I love that. / They'd be cross I told you, but they've a soft heart.
   dry       They helped someone for free. I'm looking into it. / They've got a good side. They keep it covered, like a rash.
   nervous   They helped. They didn't even want anything. Is that odd? / They stopped. Everyone else kept walking, and they stopped.
@@ -612,7 +612,7 @@ words giver
   cold      They've helped others. I could find no angle in it. / They behaved well. I made a note.
 
 words little
-  terse     Not much. / A name.
+  terse     Not much. They keep to themselves. / I know their name, and that's about all.
   warm      Not enough. I keep meaning to sit down with them. / Only that they never ask for anything. That worries me.
   dry       Two legs. Own teeth. I haven't pried. / Very little. We've kept the mystery alive.
   nervous   Nothing. That's what bothers me. Nothing at all. / Just what they say. And they don't say.
@@ -622,7 +622,7 @@ words little
   cold      Nothing of use. / They haven't troubled me. I haven't enquired.
 
 words aboutyou
-  terse     Less. / Ask around.
+  terse     Nothing bad. You've given me no reason. / I only tell people what I've seen you do.
   warm      Only nice things. I'd want you to hear them, too. / Oh, now, that's not fair. You asked me first.
   dry       That you ask, then complain about the answer. / I do a very good impression of you. It walks into things.
   nervous   Nothing! I don't! Did somebody say I did? / That's, you asked me! I only said because you asked!
@@ -632,7 +632,7 @@ words aboutyou
   cold      Nobody's asked. / The truth. It's rarely taken me long.
 
 words yesgo
-  terse     Yes. / I do.
+  terse     Yes. They've had my back before. / I do. They've kept their word with me.
   warm      I'd let them hold the flashlight. Yes. / You can. They'll grumble, then they'll do it.
   dry       With your life, yes. With your crackers, stay awake. / Further than you could throw them. I've seen you throw.
   nervous   Yes. Yes? I do. And I don't, normally. / I do. If it's a mistake, I've been making it a while.
@@ -642,7 +642,7 @@ words yesgo
   cold      I do. I don't say that lightly. / Yes. You'd be wise not to test it.
 
 words nogo
-  terse     No. / Not with your back turned.
+  terse     No. I wouldn't turn my back on them. / I don't. But we've never got along.
   warm      I'd like to say yes. I'd like to. / Not the way you mean, dear. I'm sorry to say it.
   dry       To do what? Let's set the bar low. / You can trust them to be them.
   nervous   No. Maybe I'm wrong. No. I'm not. No. / I wouldn't. I don't. I push a chair against the door.
@@ -652,7 +652,7 @@ words nogo
   cold      I wouldn't advise it. / No. They'd say the same of me. Weigh that.
 
 words half
-  terse     Don't know. / Small things first.
+  terse     I don't know them well enough to say. / Try them with something small first.
   warm      I haven't seen any harm in them. I haven't seen much at all. / Lend them something little, and see if it comes home.
   dry       They haven't killed me. It's a start. / Flip a coin. If they give it back, yes.
   nervous   I don't know! How do you ever know? / Maybe? They've got kind eyes. So did the last one.
@@ -662,7 +662,7 @@ words half
   cold      I've no opinion. That's not a recommendation. / You'll learn. Try not to learn it all at once.
 
 words wrong
-  terse     Then I'm wrong. / You'll know first.
+  terse     Then I'm sorry. It's only my opinion. / Then you'll find out before I do.
   warm      Then come to me, and I'll be sorry, and I'll help. / I've been wrong before, dear. It cost me a good coat.
   dry       Then I'll look very foolish at your graveside. / I don't do refunds.
   nervous   Don't say that! I'm never sure I'm right! / Then it's my fault. I knew it'd be my fault.
@@ -672,7 +672,7 @@ words wrong
   cold      Then you'll have learned it yourself. / That risk is yours. You asked, I answered.
 
 words hearwhat
-  terse     What? / Keep it down. What?
+  terse     What did you hear? / Keep your voice down. What was it?
   warm      Is it kind? If it isn't, say it quietly. / Oh dear. Go on, before I lose my nerve.
   dry       Wait, let me lean on something. I've missed this. / Is it the good sort, or the true sort?
   nervous   What? Is it bad? Is it about me as well? / Shh! They're right there! What did you hear?
@@ -682,7 +682,7 @@ words hearwhat
   cold      People hear things. Say it or don't. / You have my attention. Briefly.
 
 words believed
-  terse     Figures. / I'll lock up.
+  terse     That doesn't surprise me. I'll be careful. / Thanks. I'll lock up my food tonight.
   warm      Oh, that makes me sad. I'd started saving them a plate. / I'll have to hide the flour. I hate hiding the flour.
   dry       And I thought those were just big pockets. / So that's where the good scissors live now.
   nervous   I had five batteries. I said I had five! / Did they see you see? Then they know you know.
@@ -692,7 +692,7 @@ words believed
   cold      I'll act accordingly. / I suspected it. Now I needn't be polite.
 
 words notthem
-  terse     Not {other}. / You saw wrong.
+  terse     That doesn't sound like {other}. / You must have seen it wrong. I know them.
   warm      I can't believe that, dear. Not of them. / Did you ask them why? I would have. Before telling me.
   dry       Funny. They said that about you. / {other}? They fold the bags and put them back. Try again.
   nervous   No. They wouldn't. Would they? No. Why say that? / Was it their face you saw? Or just a coat? It's just a coat.
@@ -702,7 +702,7 @@ words notthem
   cold      I don't accept that. / You've told me something about one of you.
 
 words prove
-  terse     Says you. / Could be.
+  terse     That's what you say. I'll see for myself. / Maybe they do. I don't know you either.
   warm      That's a heavy thing to say about somebody. / Well. I'll keep it to myself, and I'd ask you to.
   dry       And you came straight to me. I'm touched. / Noted, sheriff.
   nervous   Why are you telling me? What do you want me to do? / Everyone says that about everyone. Who do I believe?
@@ -712,7 +712,7 @@ words prove
   cold      So you say. I hadn't asked. / I'll weigh it. Along with who brought it.
 
 words shared
-  terse     Did they? / Huh. Good.
+  terse     Did they? I didn't expect that. / That's good. Not many people would.
   warm      Oh, that does me good to hear. / There. I knew somebody still did that.
   dry       Now we'll have to be nice to them. Thanks a lot. / There goes my whole opinion.
   nervous   Their last? Have they got any now? Have they eaten? / That's nice. That's nice, isn't it? It's not a trick?
@@ -722,7 +722,7 @@ words shared
   cold      Unwise. Decent, but unwise. / I'll bear it in mind.
 
 words dropped
-  terse     Then don't start. / Good.
+  terse     Then you shouldn't have brought it up. / Good. I don't like talk like that.
   warm      Best thing to do with it, dear. / That's all right. I've got a bad habit of listening.
   dry       Thrilling. Thank you for coming. / You can't lift the lid and walk off.
   nervous   No, now I'll wonder. Now I'll lie there wondering. / Was it about me? It was, wasn't it?
@@ -732,7 +732,7 @@ words dropped
   cold      I'd forgotten it already. / You might have done that sooner.
 
 words pairrough
-  terse     Been better. / Not today.
+  terse     Not really. We're not talking today. / It's been better. We still share the watch.
   warm      We've had words. We'll have supper, too. / Oh, we're tired, and we're hungry, and we're us.
   dry       We're talking again. Mostly through doors. / We've divided the floor. I got the damp half.
   nervous   Did they say we weren't? What did they say? / They haven't looked at me since breakfast.
@@ -742,7 +742,7 @@ words pairrough
   cold      We're cooperating. / There's a coolness. It's mutual.
 
 words pairfine
-  terse     Yeah. / We get by.
+  terse     Yes, we get along fine. / We're all right. We give each other room.
   warm      We are, thank you. They'd not tell you so, but we are. / They steal the blanket, and I let them. So, yes.
   dry       We ran out of arguments. We're reusing the old ones. / They haven't left. I take that as a yes.
   nervous   I think so. Do we look all right from there? / Yes. Unless they told you different. Did they?
@@ -752,7 +752,7 @@ words pairfine
   cold      We understand each other. It saves time. / Yes. It requires very little conversation.
 
 words pockets
-  terse     One bucket. Two people. / It is.
+  terse     It is. I go outside when it gets bad. / We share one bucket. Of course it's hard.
   warm      It is. And then they go out, and I can't settle. / I know how they breathe now. You don't forget that.
   dry       I know all their socks by name. / I used to pay for walls. I see why now.
   nervous   You can't even be scared in private. / I try to take up less room. I think I do it too loudly.
@@ -762,7 +762,7 @@ words pockets
   cold      I've always preferred my own company. I'm adjusting. / One learns to look out of the window.
 
 words saynice
-  terse     They know. / Later.
+  terse     They already know what I think of them. / Later, when you're not listening.
   warm      You're right. I'll dry their socks. They'll know. / I ought to. You save it up, and then you don't say it.
   dry       I'd only frighten them. / I said they looked alive. That's as far as I go.
   nervous   Now? In front of you? What if they say "why"? / I will. I'll, what's nice? "Thank you"? For what?
@@ -772,7 +772,7 @@ words saynice
   cold      I mended their boot. I thought that was clear. / I'm not practiced at it. I'll attempt it.
 
 words started
-  terse     They started it. / Tell them.
+  terse     They started it. Tell them to stop. / I'll stop when they do.
   warm      I was being nice. I was being nice for an hour. / I know. I know. But did you hear what they said?
   dry       We were having a discussion. With gestures. / I'm stopped. This is me, stopped.
   nervous   I wasn't! It was them, and then I, and it got loud. / I don't want to fight. They keep, they keep looking.
@@ -782,7 +782,7 @@ words started
   cold      I'm perfectly calm. That's what upsets them. / I've finished. They may continue alone.
 
 words dontcare
-  terse     I do. / Fine. Done.
+  terse     All right. I'll leave it alone. / Well, I care. But fine, I'm done.
   warm      No. You're right. Look at us, grown people. / My mother used to say that. Then she got the hose.
   dry       You'd make a poor judge. A fine aunt, though. / Shame. I'd drawn a chart.
   nervous   Sorry. You're right. Sorry. Is everyone looking? / Okay. Do I say sorry? Do I go first? Okay.
@@ -792,7 +792,7 @@ words dontcare
   cold      A sensible position. I'll adopt it. / Then there's nothing to add. Good.
 
 words quieter
-  terse     Hell. Right. / Low, then.
+  terse     You're right. We'll keep it down. / Damn. I forgot how loud we were.
   warm      Oh, Lord. We'll finish it in whispers. / You're right. Come away from there, both of us. All of us.
   dry       Let them in. They can vote. / Fine. We'll fight on paper.
   nervous   Are they coming? This is your fault! No. It's mine. / I told them! I told them we were loud!
@@ -802,7 +802,7 @@ words quieter
   cold      You're right. It was careless. / Agreed. We'll resume when it's safe.
 
 words isthatyours
-  terse     {other}. With you? / That one yours? {other}?
+  terse     Is {other} with you? / How well do you know {other}?
   warm      Is {other} a friend of yours? They look done in. / Does {other} need something, do you think? I hate to ask.
   dry       Is {other} with you, or am I being haunted? / That {other}. Do we feed them, or will they go?
   nervous   Is {other} with you? Behind you. Don't turn round. Turn round. / {other}'s been there a while. Are they yours?
@@ -812,7 +812,7 @@ words isthatyours
   cold      Is {other} here with you? / Account for {other}, please.
 
 words okthen
-  terse     On you, then. / If you say.
+  terse     If they're not, I'm blaming you. / Good. I'll take your word for it.
   warm      Then they can come and stand with us, poor thing. / If you say so, that'll do for me.
   dry       High praise. I'll stop planning my escape. / All right's good. I've known worse. I've been worse.
   nervous   Okay. You're sure? Okay. They can stay there, though. / Good. All right. I'm going to stop looking at them now.
@@ -822,7 +822,7 @@ words okthen
   cold      Then the responsibility is yours. / You've spoken for them. I'll remember.
 
 words nobodys
-  terse     Great. / Eyes open, then.
+  terse     Then keep an eye on them. / I haven't either. I don't like it.
   warm      Oh. Well, everybody's somebody. I'll ask if they've eaten. / Then they're all on their own, the poor thing.
   dry       Wonderful. A fan. / Then one of us should be worried. I'll start.
   nervous   Then who are they with? Nobody? That's worse! / I thought they followed you! Did they follow me?
@@ -832,7 +832,7 @@ words nobodys
   cold      Nor have I. That's unfortunate. / Step to your left. I want a clear view.
 
 words bagshut
-  terse     Got it. / Always do.
+  terse     I always do, around strangers. / Thanks. I'll watch my things.
   warm      Oh dear. And they've such a nice face. / I'll sit on it. Nobody's robbed me sitting down yet.
   dry       It's been shut since you walked up. / They'd be disappointed. It's mostly string.
   nervous   Why? What did they do? Is it shut? It's shut. / I thought that! I thought it and I felt bad for thinking it!
@@ -842,7 +842,7 @@ words bagshut
   cold      That was already my intention. / I'll keep in mind who told me.
 
 words grumble
-  terse     {other} snores. / {other} ate the last one.
+  terse     {other} snores, and I can't sleep. / I think {other} ate the last of the peaches.
   warm      Don't say I said, but {other} puts wet boots on the bed. / {other} won't say when they're cold. I can hear the teeth.
   dry       {other} has started naming the cans. I ate Martin. / {other} has one story. I could do the voices by now.
   nervous   {other} leaves the door open. A crack. Every time. A crack! / Does {other} seem cross to you? They sighed at me.
@@ -852,7 +852,7 @@ words grumble
   cold      {other} repacked my bag. Without asking. / {other} talks in their sleep. At length.
 
 words tellthem
-  terse     And sleep outside? / Said it. Twice.
+  terse     I did tell them. Twice. / I can't. I have to live with them.
   warm      And hurt their feelings? I'd rather just suffer, dear. / I've tried. I always end up asking if they're warm enough.
   dry       I left a note. They corrected the spelling. / I did. Now they do it on purpose.
   nervous   And then they'd know I minded! I can't have them know! / What if they've got a list about me? They've got a list.
@@ -862,7 +862,7 @@ words tellthem
   cold      I raised an eyebrow. It wasn't enough. / I've considered it. They'd be hurt. I'd notice.
 
 words missthem
-  terse     Shut up. / Yeah.
+  terse     I know I would. Don't tell them. / Of course I would. They still annoy me.
   warm      Oh, I know. The quiet would finish me. / I would. I'd leave the light on and everything.
   dry       I'd miss having somebody to blame. / Who told you that? Was it my face?
   nervous   Don't say that. Don't say it like they're going. / I know. When it goes quiet I check they're breathing.
@@ -1108,7 +1108,7 @@ thread howmany
     they tally
 
 words goodone
-  terse     They are. / Best I know.
+  terse     They are. I'm lucky to know them. / They're the best person I know out here.
   warm      Aren't they? I tell them, and they go and chop something. / You saw it too. I'm so pleased.
   dry       They are. It's a lot to live up to. I don't try. / Don't say it near them. They'll want a better blanket.
   nervous   They are, aren't they? I worry I don't say it. / Yes. That's the kind that goes first, though.
@@ -1118,7 +1118,7 @@ words goodone
   cold      Yes. I'd not want them to change. / I've always thought so. I don't believe I've said it.
 
 words whyso
-  terse     Meaning what? / So?
+  terse     They are. Why do you bring it up? / I know. What do you want from them?
   warm      That's nice. How do you know them, dear? / They are. You're not about to ask me for something?
   dry       Are you selling them? / They'll be thrilled. What does it cost me?
   nervous   Why? What's happened? Is something wrong with them? / Did they ask you to say that?
@@ -1128,7 +1128,7 @@ words whyso
   cold      I hadn't asked. But yes. / If you want something, ask for it.
 
 words nerves
-  terse     Daily. / The chewing.
+  terse     They chew too loud. I can live with it. / Every day. I'd still want them here.
   warm      They never shut a cupboard. Not one. Not ever. / Only when they won't rest. Then I could shake them.
   dry       They whistle through the nose. They think it's breathing. / They wake up cheerful. I've spoken to them about it.
   nervous   They go quiet. Then I think it's something I did. / They don't say when they're off out. They're just not there.
@@ -1138,7 +1138,7 @@ words nerves
   cold      They insist on asking how I slept. / Frequently. I've decided it's worth it.
 
 words defend
-  terse     Wrong friend. / Careful.
+  terse     You're wrong about them. I'd trust them with my life. / Be careful. That's my friend you're talking about.
   warm      No, dear. I won't have that. Not about {friend}. / You don't know them, or you couldn't say it.
   dry       I do watch {friend}. They're usually watching me. / {friend}? I've seen them apologize to a door.
   nervous   Why? No. Not {friend}. Take that back. Please. / You don't mean {friend}. Somebody else. You're mixed up.
@@ -1148,7 +1148,7 @@ words defend
   cold      I trust {friend}. I'm less sure about you. / I'd withdraw that.
 
 words sawthat
-  terse     Saw wrong. / I know them.
+  terse     Maybe. But I know them better than you do. / I'll ask them about it myself.
   warm      Then there was a reason, and I'll ask them for it. / You saw a minute of them. I've had all the rest.
   dry       I saw a ghost once. It was a towel. / I've seen you eat. I don't spread that around.
   nervous   What did you see? No. Don't. I don't want it in my head. / From where? How far off? Maybe it was the light.
@@ -1158,7 +1158,7 @@ words sawthat
   cold      I'd want to know what you left out. / Then keep it. I've no use for it.
 
 words letgo
-  terse     You have. / All right.
+  terse     You have. I've known them a long time. / All right. We won't talk about it again.
   warm      You have, but it's big of you to say so. / There now. You should meet them properly some time.
   dry       Good. I'd have had to learn to fight. / An apology. I should mark the date.
   nervous   Okay. Good. I hate this. I hate arguing. / You have. So we're all right now? You and me?
@@ -1168,7 +1168,7 @@ words letgo
   cold      You do. I accept that. / Good. I won't mention it to them.
 
 words message
-  terse     Tell them I'm breathing. / Say I've got their knife.
+  terse     Yes. Tell them I'm still alive. / Say I've got their knife, and it's safe.
   warm      Tell {friend} to eat. Not to pick at it. To eat. / Say I've mended the gloves. They'll know which.
   dry       Tell {friend} they still owe me a chicken. / Tell them I've died, and see if they cry.
   nervous   Say I'm fine. Not like that. Say it normal. / Tell {friend} I locked it. They'll ask. Say I checked.
@@ -1178,7 +1178,7 @@ words message
   cold      Tell {friend} the arrangement stands. / Say I asked. Nothing more is needed.
 
 words allofit
-  terse     Yeah. No. Yeah. / They'll get it.
+  terse     Yes. They'll know what I mean. / That's all. I'll tell them the rest myself.
   warm      Say I miss them. No. Say the first thing. / The rest I'd rather say to their face.
   dry       There's a hug in there somewhere. Don't deliver it. / Any longer and they'll think I'm ill.
   nervous   There's more. I can't say it to you. No offense. / Say "be careful". Say it twice. They only hear the second one.
@@ -1188,7 +1188,7 @@ words allofit
   cold      It's enough. They'll read into it anyway. / I don't put more than that in other people's mouths.
 
 words asksaid
-  terse     {friend} talk about me? / What's {friend} say of me?
+  terse     Does {friend} ever talk about me? / What did {friend} tell you about me?
   warm      Has {friend} said anything? About me? Only if it's nice. / If you've seen {friend}, did I come up at all, dear?
   dry       Has {friend} mentioned me? I can take it. I can't. / So what's the word on me? From {friend}, I mean.
   nervous   Did {friend} say something about me? They did. What was it? / Is {friend} cross with me? You'd tell me, wouldn't you?
@@ -1198,7 +1198,7 @@ words asksaid
   cold      Has {friend} had anything to say about me? / If {friend} mentioned me, I'd like the exact words.
 
 words saidgood
-  terse     Huh. / They said that?
+  terse     Did they? That's nice to hear. / They never told me that.
   warm      Oh, the old softie. They only ever tell me to sit down. / Did they? Well. Now I don't know where to look.
   dry       They must want something. / Write it down and have them sign it.
   nervous   Really? You're not just saying it? You'd tell me? / They said that? When? Did they look sad when they said it?
@@ -1208,7 +1208,7 @@ words saidgood
   cold      I see. That's pleasant. / They've never told me that.
 
 words saidnothing
-  terse     Right. / Good, then.
+  terse     All right. I just wondered. / That's like them. They don't say much.
   warm      Oh. Well, they've got a lot on their mind. / Not even to ask if I was eating? No. Never mind, dear.
   dry       Not even an insult? I'm hurt. / After everything I've said about them.
   nervous   Nothing? Is that worse? That's worse. / Then there's something they're not saying.
@@ -1218,7 +1218,7 @@ words saidnothing
   cold      As it should be. / Discreet. I'd expect that of them.
 
 words shouldsay
-  terse     Nothing. / Never mind.
+  terse     Nothing. Forget I asked. / We had a fight last time. I thought it came up.
   warm      Nothing bad. Only I was short with them, last time. / I'd like to think they worry. That's all it is.
   dry       That I'm charming. We rehearsed it. / Nothing that would stand up in court.
   nervous   Nothing! Did it sound like something? It's nothing! / I said a thing. A stupid thing. I keep going over it.
@@ -1228,7 +1228,7 @@ words shouldsay
   cold      The truth. That's what concerns me. / I owe them an apology. I'd hoped it had been waived.
 
 words seenthem
-  terse     Seen {friend}? / {friend}. Any sign?
+  terse     Have you seen {friend} anywhere? / I'm looking for {friend}. Any sign of them?
   warm      You haven't run into {friend}, have you? I fret. / Have you seen {friend}, dear? They had a thin coat on.
   dry       I've mislaid {friend}. Seen one anywhere? / Seen {friend}? Looks lost, and will deny it.
   nervous   Have you seen {friend}? It's been, it feels like too long. / {friend}. Did you pass them? Walking? Walking properly?
@@ -1238,7 +1238,7 @@ words seenthem
   cold      I'm looking for news of {friend}. Have you any? / {friend}. When did you last see them?
 
 words relief
-  terse     Good. / Okay. Good.
+  terse     Good. I've been worried about them. / Thank you. That's all I wanted to hear.
   warm      Oh, thank heaven. Did they have a hat on? / Then I'll sleep tonight. You've no idea.
   dry       Well? How dare they. / Typical. I get the gray hairs, they look well.
   nervous   They did? You're sure it was them? What were they wearing? / Okay. Okay. Oh, my knees have gone.
@@ -1248,7 +1248,7 @@ words relief
   cold      Good. I can stop thinking about it. / Then I was concerned for nothing. I prefer that.
 
 words noword
-  terse     Right. / Keep looking.
+  terse     Right. Then I'll go and look myself. / Thanks anyway. Tell me if you do.
   warm      No. Well. I'll go on saving them some. / They'll turn up with some tale. They always do.
   dry       No. They'd hate to be predictable. / They'll be somewhere warm, laughing at me. I hope.
   nervous   No. No, okay. That doesn't mean anything. Does it? / I'll give it one more day. I said that yesterday.
@@ -1258,7 +1258,7 @@ words noword
   cold      I see. I'd hoped otherwise. / Then I know no more than I did.
 
 words youknow
-  terse     You know {friend}? / {friend}. Ring a bell?
+  terse     Do you know somebody called {friend}? / Have you ever met {friend}?
   warm      You don't know {friend}, do you? I ask everybody. / Did {friend} send you, by any chance? I'd hoped.
   dry       You know {friend}? If they owe you money, I don't. / You've got the look of somebody {friend} would know.
   nervous   Do you know {friend}? You don't have to say how. Do you? / Are you from {friend}? Is it, did something happen?
@@ -1268,7 +1268,7 @@ words youknow
   cold      Are you acquainted with {friend}? / I'd speak to a friend of {friend}'s. Are you one?
 
 words thenprove
-  terse     Where from? / Then you're all right.
+  terse     Then you're probably all right too. / Good. Where do you know them from?
   warm      You do? Oh, then stay a bit. Are they eating? / Then you're half a friend already, dear.
   dry       Then you've seen the wooden leg. Good. There isn't one. / Good people? We may know different ones.
   nervous   You do? What color's their hair? Just, so I know. / Really? They never said. Did they never say?
@@ -1278,7 +1278,7 @@ words thenprove
   cold      I'll confirm that with them. / Convenient. I hope it's also true.
 
 words shouldyou
-  terse     Would help. / No. Forget it.
+  terse     No. It just would've made this easier. / Not really. They could have vouched for you.
   warm      You'd like them. They'd have you peeling something by now. / I just like saying the name to people.
   dry       You'd remember. You'd feel judged. / It'd be good for you. Like cod liver oil.
   nervous   No. I just thought, if you did, you'd be safe. / I wanted you to. It'd be easier if you did.
@@ -1288,7 +1288,7 @@ words shouldyou
   cold      It would have been a reference. / No. You start with nothing, then. Most do.
 
 words warnoff
-  terse     Stay off {rival}. / {rival}. Keep away.
+  terse     You should stay away from {rival}. / Don't trust {rival}. I don't.
   warm      Promise me something. Don't go near {rival}. / I'd be happier if you kept clear of {rival}, dear.
   dry       Two things to avoid. Soft floors, and {rival}. / If {rival} says it's safe, take the other bridge.
   nervous   You don't talk to {rival}, do you? You shouldn't. Please. / If you see {rival}, don't say you know me. Or go. Just go.
@@ -1298,7 +1298,7 @@ words warnoff
   cold      I'd advise you to avoid {rival}. / You'd do well to have nothing to do with {rival}.
 
 words ownchoice
-  terse     Your neck. / Fine. Told you.
+  terse     Fine. Don't say I didn't warn you. / That's up to you. I've said my piece.
   warm      Of course you do. I only want you in one piece. / I know. I'm fussing. Let me fuss.
   dry       So did I. That's how I met them. / You do. And you ended up with me. Think about it.
   nervous   I know. I'm not telling you. I'm just telling you. / Are you angry? I shouldn't have said it. I had to say it.
@@ -1308,7 +1308,7 @@ words ownchoice
   cold      Naturally. I'll observe how it goes. / Then we'll see what it costs you.
 
 words fairwith
-  terse     So far. / Give it time.
+  terse     They were fair with me too, at first. / Good for you. Give it some time.
   warm      I'm glad. Truly. I'd like to be wrong about them. / They were with me, too, dear. To begin with.
   dry       Fair. We're thinking of the same person? / They start well. So does milk.
   nervous   Have they? Then it's only me? It's only me they hate? / They're being nice? Why are they being nice?
@@ -1318,7 +1318,7 @@ words fairwith
   cold      People can be, when it suits. / I don't dispute it. I doubt it will last.
 
 words whichside
-  terse     Me or {rival}. Pick. / You with me on {rival}?
+  terse     If I fight with {rival}, whose side are you on? / Are you with me or with {rival}?
   warm      I hate to ask. If it's me or {rival}, where are you? / You do believe me, don't you? About {rival}?
   dry       Say {rival} and I were both on fire. One bucket. / Quick vote. Me or {rival}. I'll look away.
   nervous   If {rival} asks, you'll say I was right? Was I right? / You're on my side? With {rival}? There's a side, isn't there?
@@ -1328,7 +1328,7 @@ words whichside
   cold      {rival} and I can't both be right. I'd like your view. / I want to know if I can count on you over {rival}.
 
 words withyou
-  terse     Good. / Won't forget it.
+  terse     Good. I won't forget that. / Thanks. I needed to hear somebody say it.
   warm      Thank you. I felt so alone in it. / Oh, I shouldn't be this glad. I am, though.
   dry       You'll regret it. But thank you. / Two of us. That's nearly a mob.
   nervous   You are? Even if I'm wrong? Am I wrong? / Okay. Good. Don't tell them. Or do. No, don't.
@@ -1338,7 +1338,7 @@ words withyou
   cold      I'll remember it when it's your turn. / Good. I dislike being in doubt.
 
 words noside
-  terse     That's a side. / Right.
+  terse     All right. I can live with that. / Fine. Just don't tell them what I said.
   warm      I understand. I do. I'd hoped, that's all. / That's wise of you, dear. It stings a bit.
   dry       Ah. The fence. How's the view? / Very grown up. I'll try not to hold it against you.
   nervous   So you think it's me. You'd say if you thought it was me? / Okay. That's fair. Did they ask you too?
@@ -1348,7 +1348,7 @@ words noside
   cold      Then I'll take it the answer is {rival}. / I see. I'll plan without you.
 
 words owned
-  terse     Hit them. Once. / Said something bad.
+  terse     I hit them once. I shouldn't have. / I said something cruel, and I meant it.
   warm      I said a cruel thing. I was tired. That's no excuse. / They told me something in private. I didn't keep it private.
   dry       I was right, in front of everybody. They never got over it. / I threw a potato. It was a good throw. It was a bad idea.
   nervous   I ran. They were behind me, and I ran. They know it. / I said I'd wake them for the watch. I fell asleep.
@@ -1358,7 +1358,7 @@ words owned
   cold      I told them the truth in as few words as possible. / I left them out of a plan. I'd do it again.
 
 words remind
-  terse     You stand like {gone}. / {gone} did that. What you just did.
+  terse     You remind me of {gone}. / {gone} used to stand the way you do.
   warm      You tilt your head like {gone}. It caught me. / I nearly called you {gone} just then. Forgive me, dear.
   dry       You've got {gone}'s timing. Theirs was terrible, too. / For a second you were {gone}. They'd have hated your hair.
   nervous   You turned round, and I thought, I thought it was {gone}. / Don't move. Sorry. The light did something. You were {gone}.
@@ -1368,7 +1368,7 @@ words remind
   cold      You have a habit of {gone}'s. I won't say which. / {gone} wore that look. Usually before something stupid.
 
 words goodthing
-  terse     Yes. / Most days.
+  terse     Yes. I liked them a lot. / Most days it is. Some days it hurts.
   warm      It's about the best thing I could say of anybody. / It is. Don't mind my face.
   dry       They'd be insulted. I mean it as praise. / They owed me money. So, mixed.
   nervous   Yes. I don't know. It's nice, and then it isn't. / It's good. It's good! I just have to keep looking at you.
@@ -1378,7 +1378,7 @@ words goodthing
   cold      It's why you're still being spoken to. / Yes. It isn't comfortable.
 
 words notgone
-  terse     I know. / No. You're here.
+  terse     I know you're not. Sorry. / No. You just reminded me for a second.
   warm      No, and I wouldn't ask you to be. / I know it, dear. I'll get used to your face.
   dry       No. They knew when to shut up. / I noticed. They'd have brought food.
   nervous   I know. I know that. I know you're not. Sorry. / No. I won't say it again. Did I upset you?
@@ -1388,7 +1388,7 @@ words notgone
   cold      Obviously. I don't confuse people. I compare them. / No. I'm quite clear on the difference.
 
 words prowler
-  terse     Somebody's been in the houses. Leaves doors open. / Someone's about. Takes the cans, leaves the forks.
+  terse     Somebody's been going through the houses here. / There's a thief about. They leave the doors open.
   warm      Some poor soul's going through kitchens. Drawers all out. / There's a person going round, dear. They never shut a door.
   dry       We've got a prowler. They've been through every sock drawer. / There's a burglar about. A tidy one would be nice.
   nervous   Someone's going house to house. I heard. Have you heard? / There's somebody. They go in, and all the cupboards are open.
@@ -1398,7 +1398,7 @@ words prowler
   cold      Someone is emptying the houses. Untidily. / There's talk of a looter. I thought you might know.
 
 words looks
-  terse     Tall as you. / Bag like yours.
+  terse     About your height, with a bag like yours. / They wore boots like yours. That's all I heard.
   warm      Tired, they said. Big bag. Walks a bit like. Oh. Oh, dear. / About your height. And your, well. Your everything.
   dry       Funny. You're wearing most of it. / Two arms, a bag, an innocent face. Like that one.
   nervous   Like, um. Like that. Like you. It's not you? / I didn't see. They said the bag was, that's the same bag.
@@ -1408,7 +1408,7 @@ words looks
   cold      You'd recognize them. / Remarkably familiar, now that I describe it.
 
 words itsyou
-  terse     Figured. / Shut the doors.
+  terse     I thought so. Thanks for telling me. / Then shut the doors behind you next time.
   warm      I wondered. Well, you've got to eat. Shut them after you. / Oh, thank goodness. I'd pictured somebody awful.
   dry       I know. I wanted to see your face. / An honest burglar. You'll never make a living.
   nervous   You? And I've been locking up against, oh. Against you. / It was? Did you do mine? You didn't do mine?
@@ -1418,7 +1418,7 @@ words itsyou
   cold      I know. I wanted to see whether you'd say it. / That's honest. It's also untidy.
 
 words surely
-  terse     Sure. / Uh-huh.
+  terse     If you say so. I'm still locking my door. / All right. Somebody did it, though.
   warm      No? Well. If you meet them, say to mind the noise. / All right, dear. We'll say no more about it.
   dry       No. And I've never eaten a cookie. / Of course not. That's somebody's curtain in your bag.
   nervous   Okay. Only you went a bit red. It's probably nothing. / No? No. Good. I believe you. I do.
@@ -1428,7 +1428,7 @@ words surely
   cold      I gave you the chance. / That's the answer I expected.
 
 words tellgood
-  terse     They stop first. / Look who eats last.
+  terse     They stop where you can see them. / Watch who eats last. That's a good one.
   warm      They ask your name, and then they use it. / The good ones look at your face before your bag.
   dry       The bad ones tell you they're good. / Good ones complain. Nobody robs you while complaining.
   nervous   I don't. I guess. Then I don't sleep. / If they're scared too. I like it when they're scared too.
@@ -1438,7 +1438,7 @@ words tellgood
   cold      They don't ask how many of you there are. / I assume the worst, and note the exceptions.
 
 words gotwrong
-  terse     Cost me a truck. / You move house.
+  terse     It cost me a truck, the last time. / Then you pack up and move somewhere else.
   warm      I fed one for three days. They took the pan, too. / You lose a blanket. Then you do it again. What else is there?
   dry       I've got a scar I tell people is from a cat. / You get a lovely empty cupboard.
   nervous   I ran in my socks. I had socks, that's the good part. / I still hear them being nice. That's the bit I hear.
@@ -1448,7 +1448,7 @@ words gotwrong
   cold      I correct it. / Once. I've been less pleasant since.
 
 words ofyou
-  terse     Muddy. / Still deciding.
+  terse     You looked tired, but not dangerous. / I haven't made up my mind about you yet.
   warm      I thought, that one needs a sandwich. / You looked lost, and you were trying not to. I liked that.
   dry       I thought you were dead. You've really come on. / I saw the walk and thought, either brave or lost.
   nervous   I hid. You didn't see? I hid for a bit. Sorry. / I thought you were going to shout. You didn't shout.
@@ -1459,7 +1459,7 @@ words ofyou
 
 # Their real old trade.
 words oldhand
-  terse     Used to be me. / I'd know.
+  terse     Some. I used to do it for a living. / Enough. I still notice which locks are easy.
   warm      I did that for a living, dear. I was tidy about it. / I used to, before. I always left the photographs.
   dry       Amateurs. They use the front door. / The trade's gone downhill. They don't even wipe their feet.
   nervous   You mean now? Because I don't. Any more. Not like then. / Did somebody tell you what I did? It was only houses.
@@ -1469,7 +1469,7 @@ words oldhand
   cold      It was my profession. I don't recommend it now. / They're careless. I never was.
 
 words thieving
-  terse     Some. / Lost a can. Lost two.
+  terse     Some. I lost two cans last week. / Enough that I hide my food.
   warm      Somebody took my washing off the line. I hope it fits. / A jar, now and then. I leave one where it's easy to find.
   dry       Somebody stole my doormat. It said "welcome". / Depends. Whose can is it, if the man's dead?
   nervous   My matches moved. I didn't move them. Did I? / I hear the gate at night. By morning something's gone.
@@ -1479,7 +1479,7 @@ words thieving
   cold      Less than there was. There's less to take. / It occurs. I've made it unrewarding.
 
 words catchone
-  terse     Depends. / Let them run.
+  terse     It depends on how hungry they look. / I take my things back and let them go.
   warm      The last one got a can and a talking to. / I shout, and they jump, and then we're both crying.
   dry       I let them carry it to the gate first. Saves my back. / I introduce myself. They hate that.
   nervous   I pretend I'm asleep. Very hard. / I heard one once. I let them finish.
@@ -1489,7 +1489,7 @@ words catchone
   cold      They don't come twice. / I see that the others hear of it.
 
 words ownup
-  terse     Yes. / Who hasn't?
+  terse     Yes. I was hungry, and I'm not proud of it. / I stole from somebody living, just once.
   warm      A blanket, off a porch. I still dream of giving it back. / Yes, dear. I said sorry to an empty kitchen.
   dry       This coat isn't mine. Neither are the initials in it. / From the dead, mostly. They've been very good about it.
   nervous   Once. There was a note on it. I read it, and I took it. / Yes. I was so hungry. Don't look at me like that.
@@ -1499,7 +1499,7 @@ words ownup
   cold      Yes. I don't dress it up. / I took what I needed. I knew whose it was.
 
 words notme
-  terse     Me? No. / Found it all.
+  terse     No. I only take what's been left behind. / Not me. Nobody was using what I took.
   warm      I've borrowed. It's a gentler word, isn't it? / Oh, I only ever take what's left, dear.
   dry       I'm shocked. Let me put this silverware down. / Never on an empty stomach. So, no, constantly.
   nervous   No. No! Why, what's missing? / Everything here I found. I found it in places. In houses.
@@ -1509,7 +1509,7 @@ words notme
   cold      I've acquired things. / I don't see what you'd do with the answer.
 
 words wentoff
-  terse     Cars. One morning. / Some left. Some tried.
+  terse     They all drove off one morning. / Most took the highway. I don't know after that.
   warm      The street just emptied. They left the sprinklers on. / Some came to say goodbye. Some couldn't look at you.
   dry       For help. It was a very popular idea. / Out of town. Nearly.
   nervous   They packed at night. I saw the lights. By morning, nothing. / Everyone was going to come back. They all said so.
@@ -1519,7 +1519,7 @@ words wentoff
   cold      They went where they were told to go. I drew a lesson. / In a hurry. You can tell by what's on the lawns.
 
 words stayedput
-  terse     Truck wouldn't start. / Nobody asked.
+  terse     My truck wouldn't start. / Nobody asked me to come.
   warm      There was an old neighbor who wouldn't budge. So I didn't. / I had tomatoes coming in. Isn't that stupid?
   dry       I was going to leave on the Thursday. / I hate traffic.
   nervous   I had my coat on. I sat on the stairs. I sat there all day. / I thought it was safer. Then I didn't, and it was late.
@@ -1529,7 +1529,7 @@ words stayedput
   cold      A crowd is the worst place to be. / I waited for the noise to stop. It did.
 
 words madeit
-  terse     One or two. / No.
+  terse     One or two of them, maybe. / No. I'd have heard something by now.
   warm      I put them all by a lake, in my head. It does no harm. / Some must have. The ones who packed sandwiches.
   dry       If they did, they've been very quiet about it. / I've met a few since. We didn't chat.
   nervous   I saw one of the cars. Later. I didn't look inside. / They might've. If the road was clear. If they didn't stop.
@@ -1539,7 +1539,7 @@ words madeit
   cold      Somebody always does. / I've seen no evidence of it.
 
 words incharge
-  terse     Whoever has the key. / No.
+  terse     Some people say they are. They aren't. / Not here. Everybody looks after their own.
   warm      Whoever cooks, dear. It was always whoever cooks. / Not that I've seen. We just sort of mind each other.
   dry       There's a dead deputy still directing traffic. / They all resigned. I never got the letter.
   nervous   Somebody must be. Somewhere. With a list. Don't you think? / I hope not. I hope so. Which is worse?
@@ -1549,7 +1549,7 @@ words incharge
   cold      No. You'd have seen more fences. / The last people in charge told us to stay indoors.
 
 words wantone
-  terse     Some days. / Not up close.
+  terse     Some days, yes. Somebody has to decide things. / Yes, but I'd want to know them well first.
   warm      Somebody with a kettle and a bit of sense. / I'd like somebody to say "that's enough for today".
   dry       Only so I could complain about them. / I'd vote. I miss the little curtain.
   nervous   Yes. I'd like to be told. Just once. "You go there." / If they were kind. They always start out kind, though.
@@ -1559,7 +1559,7 @@ words wantone
   cold      If they kept the roads clear, I'd put up with them. / I'd prefer competence. I don't expect it.
 
 words youcould
-  terse     No. / Wouldn't sleep.
+  terse     No. I'd never sleep again. / I doubt it. I don't like giving orders.
   warm      Me? I can't even send back soup. / Oh, I'd fret over everyone, and nothing would get done.
   dry       My first act would be to resign. / There'd be a revolt by Friday. I'd join it.
   nervous   Me? In charge of what? Of people? No. No no no. / Then it'd be my fault. All of it. Every time.
@@ -1569,7 +1569,7 @@ words youcould
   cold      I would be. That's why I shouldn't. / I'd do it properly. Nobody would thank me.
 
 words howmany
-  terse     Less than yesterday. / Enough to argue.
+  terse     Around here, a few dozen at most. / There's fewer of us every week.
   warm      More than we think. They're just being quiet, like us. / I saw smoke one morning. I thought, that's a breakfast.
   dry       Enough to fill a bus. Nobody to drive it. / Fewer every week, and I'm still not popular.
   nervous   I try to work it out, and I get scared, and I start again. / What if it's just the ones we've met? What if that's all?
@@ -1579,7 +1579,7 @@ words howmany
   cold      Very few. You can hear it. / The number only goes one way.
 
 words startover
-  terse     Start what? / Maybe a farm.
+  terse     Maybe a small farm, with the right people. / In ten years, maybe. We'd need seed first.
   warm      It only takes a table and a few chairs, dear. / Somebody to bake, and somebody to sing. We're close.
   dry       We'd only invent meetings again. / Sure. Fewer neckties, this time.
   nervous   Who'd know how, though? Who knows how to make a pipe? / I'd like that. Would there be a wall?
@@ -1589,7 +1589,7 @@ words startover
   cold      It would take agreement. We've never been good at it. / Something will start. I doubt we'd recognize it.
 
 words tally
-  terse     Did. Quit. / Living or dead?
+  terse     I used to. It got too sad, so I quit. / Yes, of the living. It doesn't take long.
   warm      I say the names at night. So far I can still do it. / I write down anybody I've eaten with.
   dry       Yes. You're number six. Don't let it go to your head. / I ran out of fingers. Then I ran out of people.
   nervous   Yes. It went down this week. I don't like the book now. / I count before I sleep. If it comes out wrong, again.

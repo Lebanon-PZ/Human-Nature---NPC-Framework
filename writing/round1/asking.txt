@@ -191,7 +191,7 @@ words waterat
   talkative {waterway}! Good tap. Squeaks. You'll love it. / Oh, {waterway}, and let it run a second first.
 
 words vaguewater
-  terse     Some about. / Try the houses.
+  terse     There's some about, but not much. / Try the taps in the houses.
   warm      There's some, if you look. I'd rather not say where. / You'll find a tap, dear. Keep trying kitchens.
   dry       I've heard it comes out of sinks. / There is. It's wet. That's all you get.
   nervous   Yes. Maybe. I don't want it to run out. / There's some. If I tell you, will you take it all?
@@ -201,7 +201,7 @@ words vaguewater
   cold      I do. / Yes. That's all you need to know.
 
 words nowater
-  terse     No. / Looking too.
+  terse     No. I wish I did. / I don't. I'm looking for some too.
   warm      I wish I did. I'm after some myself. / No, dear. If I find some, I'll shout.
   dry       If I did, I'd be in it. / Up. Occasionally. When it rains.
   nervous   No! Why, is there none? Is it all gone? / I don't know any. I thought you might.
@@ -216,7 +216,7 @@ words foodat
   talkative {foodway}! There's cans. I hugged one. / Go {foodway}, there's a cupboard, it's beautiful.
 
 words vaguefood
-  terse     Bits. / Some.
+  terse     A little. You'll have to look. / There's some, but I need it too.
   warm      A little. I can't say where, I'm sorry. / There's some, but it won't go around.
   dry       There's a buffet. You're not on the list. / I know a place. It's under my bed.
   nervous   Some. Please don't ask me where. / Not much. Not enough. Why?
@@ -226,7 +226,7 @@ words vaguefood
   cold      What I know of is spoken for. / Yes. No, I won't.
 
 words nofood
-  terse     Not that I've seen. / No.
+  terse     Not that I've seen. / No. It's been picked clean.
   warm      Not that I've found. It breaks my heart. / I've looked, dear. It's thin.
   dry       There's a very old lasagna. We're not friends. / Only if you count grass.
   nervous   No. I keep looking in the same cupboard. / I don't think so. What'll we do?
@@ -236,7 +236,7 @@ words nofood
   cold      None. / Nothing worth the trouble.
 
 words alltake
-  terse     Sure. / Heard that.
+  terse     Good. Leave some for the next person. / People say that, then they take it.
   warm      I want to believe that. / I know you mean it now. Hungry's different.
   dry       And I wouldn't eat the whole cake. / Just a corner, then the house.
   nervous   That's what people say. Then it's empty. / You say that. Everybody's hungry.
@@ -251,7 +251,7 @@ words bedat
   talkative {bedway}! Best mattress in the county. Bouncy. / There's one {bedway}, mind the pillow, it's got a lump.
 
 words vaguebed
-  terse     Upstairs somewhere. / Pick one.
+  terse     There's an upstairs room or two about. / Yes. Pick a house with a good door.
   warm      Most houses have one, dear. Mind who's in it. / There's beds about. Look before you lie down.
   dry       Plenty of vacancies this season. / Any house. Check under it.
   nervous   There are, but you'd have to go in. Alone. / Somewhere high. With a door. Lots of doors.
@@ -261,7 +261,7 @@ words vaguebed
   cold      There are houses. Use one. / Yes. Not near me.
 
 words nobedhere
-  terse     No. / Floor.
+  terse     No, nowhere I'd trust. / Only a floor somewhere, I'm afraid.
   warm      None I'd send you to. I'm sorry. / I haven't found one either. Take care tonight.
   dry       There's a ditch with character. / The ground's free.
   nervous   I don't know. I haven't found one. It's getting late. / Nowhere I trust.
@@ -271,7 +271,7 @@ words nobedhere
   cold      None that I know of. / That's yours to find.
 
 words lock
-  terse     Did. / Bring a chair.
+  terse     It did the last time I tried it. / Push a chair against it anyway.
   warm      I think so. Put something against it anyway. / It shuts. That's half the battle.
   dry       From the inside, even. Luxury. / The door does. The windows are more of an opinion.
   nervous   Check it! Check it twice! Locks lie! / I think it does. I hope so. Test it.
@@ -281,7 +281,7 @@ words lock
   cold      See for yourself. / Doors generally do.
 
 words bare
-  terse     Not the near ones. / All bare here.
+  terse     None of the near ones. Try further out. / They're all empty round here.
   warm      Not these close by. I've been through them. / Save your legs, dear. The near ones are empty.
   dry       Skip the ones with me in the window. / Not here. I've dusted.
   nervous   Not here. I looked. It's just, it's just rooms. / I've done some. There was nothing. Nothing good.
@@ -291,7 +291,7 @@ words bare
   cold      Not those I've seen to. / They're empty. I made sure.
 
 words untried
-  terse     Don't know yet. / Try one.
+  terse     I don't know. I haven't looked yet. / Pick one and try it. I haven't.
   warm      I haven't looked yet. Be careful going in. / I couldn't say. I've only just come by.
   dry       The ones with food in. / Surprise me.
   nervous   I haven't dared yet. / I don't know. They all look the same. Shut.
@@ -301,7 +301,7 @@ words untried
   cold      I haven't looked. / I couldn't tell you.
 
 words leaveme
-  terse     Good. / Do.
+  terse     Good. I'll do the same for you. / Please do. I'm running short.
   warm      That's good of you. I'll do the same. / Bless you. There's enough if we share.
   dry       A gentleman's agreement. In these shoes? / How civilized. I'll take the good half.
   nervous   Really? You'd do that? / You promise? Okay. Me too.
@@ -311,7 +311,7 @@ words leaveme
   cold      See that you do. / Very decent.
 
 words towns
-  terse     Towns. / Where people were.
+  terse     In the towns. Stay out of them. / Anywhere that used to be crowded.
   warm      Where people were, poor things. In the towns. / Anywhere that used to be busy, dear.
   dry       The mall. Some things don't change. / Anywhere with parking.
   nervous   Everywhere people went. Schools. Don't go to schools. / The middle of town. You can hear it from far off.
@@ -321,7 +321,7 @@ words towns
   cold      Where there were people. / In town. It stands to reason.
 
 words avoid
-  terse     Yes. / If you like living.
+  terse     Yes. Keep well away. / I would, if you like living.
   warm      Please do. I'd hate to hear you hadn't. / Yes. Nothing there's worth it.
   dry       Or go, and tell me how it was. / That's the general idea.
   nervous   Yes! Yes. Go around. Far, far around. / I wouldn't go near it. Not ever.
@@ -336,7 +336,7 @@ words seenway
   talkative Yes! {otherway}. They didn't wave. I waved. / Somebody {otherway}. With legs and everything.
 
 words met
-  terse     One or two. / Some.
+  terse     One or two, and not lately. / Yes, a few. We didn't talk much.
   warm      A few. It does you good to see a face. / One or two, now and then. I pray for them.
   dry       A handful. We don't do reunions. / Some. The usual mix. Bad and worse.
   nervous   Some. I didn't talk to them. I hid. / Yes. You never know which kind, though.
@@ -346,7 +346,7 @@ words met
   cold      Some. / A few passed by.
 
 words noone
-  terse     You. / No one.
+  terse     You're the first in a long while. / No one alive. Just you.
   warm      Only you. You don't know how good that is. / Not a soul, till you.
   dry       You're the first. No pressure. / Not one who could hold a conversation.
   nervous   No. Just you. You're real, right? / Nobody. I thought I was the last one. I really did.
@@ -356,7 +356,7 @@ words noone
   cold      No. I hadn't minded. / Not until now.
 
 words werelike
-  terse     Tired. / Like us.
+  terse     Tired and hungry, mostly. / They were a lot like us. Scared.
   warm      Thin. Frightened. Same as anybody. / They nodded. That was enough, somehow.
   dry       Alive. It's a strong first impression. / Like you, with less conversation.
   nervous   I don't know. They looked at my bag. / They walked fast. I don't like it when they walk fast.
@@ -366,7 +366,7 @@ words werelike
   cold      Unremarkable. / They left me alone. I approved.
 
 words nonews
-  terse     None. / Still dead.
+  terse     None. Nobody tells me anything. / Only that the dead are still walking.
   warm      Only what I see from the window. / Nothing. I'd give a lot for a letter.
   dry       Stocks are down. / "Local man still hungry." That's me.
   nervous   No. Why? Did you? Is it bad? / No news. I listen for planes. There aren't any.
@@ -376,7 +376,7 @@ words nonews
   cold      No. / None that matters.
 
 words radio
-  terse     Static. / Off now.
+  terse     Only static, every time I try. / Nothing. I've stopped turning it on.
   warm      I sit by it anyway. It feels like company. / Just hiss, dear. I say goodnight to it.
   dry       Static. It's the best thing on. / A man read numbers once. Good numbers.
   nervous   There was a voice once. It just stopped. / It hisses. Sometimes the hiss sounds like words.
@@ -386,7 +386,7 @@ words radio
   cold      Nothing useful. / I stopped listening.
 
 words goodnews
-  terse     Ha. / Used to be.
+  terse     I'd still rather hear something. / It used to be. Now it's just quiet.
   warm      Then we've had a wonderful week. / I'll hold on to that.
   dry       Then it's the best year on record. / Put that on a mug.
   nervous   Is it? Or is there nobody to tell it? / I hope so. I really hope so.
@@ -396,7 +396,7 @@ words goodnews
   cold      It's no news. / A comfortable thought.
 
 words wayout
-  terse     No. / Not on foot.
+  terse     No. Every road is blocked. / Not on foot. It's too far.
   warm      If there is, nobody's come back to say so. / I don't know, dear. I dream about a road.
   dry       Through the gift shop. / Several. They're all one-way.
   nervous   The roads were blocked. They were shooting people! / I don't know. I don't know. I think about it all night.
@@ -406,7 +406,7 @@ words wayout
   cold      Not that I've found. / I haven't tried to leave.
 
 words tried
-  terse     Yeah. None back. / Some.
+  terse     Yes. None of them came back. / Some did. I never heard from them again.
   warm      Some did. I like to think they made it. / A family I knew. They waved from the car.
   dry       Yes. No postcards. / They say so. "They" have gone, too.
   nervous   They left at night. I heard, I heard something. / Yes. And then there was the shooting.
@@ -416,7 +416,7 @@ words tried
   cold      Yes. It ended as you'd expect. / Others have. I drew conclusions.
 
 words nobetter
-  terse     Maybe not. / Could be worse.
+  terse     Maybe not. That's why I'm still here. / Could be. At least I know this place.
   warm      Then we'd best make this place kinder. / I'd still like to see it for myself.
   dry       That's the slogan. "Kentucky. Could be worse." / At least here I know where the forks are.
   nervous   Don't say that. It has to be better somewhere. / What if it's everywhere? What if it's all like this?
@@ -426,7 +426,7 @@ words nobetter
   cold      I assume it's worse. / That's my view.
 
 words army
-  terse     No. / Would've come.
+  terse     No. I think we're on our own. / They would've come by now.
   warm      I leave a light on, some nights. In case. / Somebody must be trying. I have to believe that.
   dry       Any day now. I've ironed. / They're stuck in traffic.
   nervous   I thought I heard a helicopter. I hear it a lot. / They'd have come by now. They would, wouldn't they?
@@ -436,7 +436,7 @@ words army
   cold      No one is coming. / I hope not.
 
 words hope
-  terse     Keep it. / Good.
+  terse     Keep hoping, then. It can't hurt. / Good. Somebody ought to.
   warm      Then I'll hope along with you. / Good. Hold on to that.
   dry       Somebody has to. I'm on the late shift. / It's free. That's the best thing about it.
   nervous   Do you? Good. Do it for both of us. / I want to. It hurts when I do.
@@ -446,7 +446,7 @@ words hope
   cold      I've put mine away. / As you like.
 
 words downtous
-  terse     Always was. / Yeah.
+  terse     It always was, if you ask me. / Yes. So we'd better be careful.
   warm      Then we'd better be good to each other. / I think it was always going to be.
   dry       Then we're doomed. Nice meeting you. / Us? Have you seen us?
   nervous   Us? Just us? Oh God. / I don't want it to be. But okay. Okay.
@@ -456,7 +456,7 @@ words downtous
   cold      It's down to each of us. / It always was.
 
 words advice
-  terse     Sleep upstairs. / Close doors. / Eat early.
+  terse     Sleep upstairs whenever you can. / Close every door behind you. / Eat before you're starving.
   warm      Keep your socks dry, and be kind when you can. / Boil the water, dear. Always. / Tell someone your name now and then.
   dry       Don't get bitten. You're welcome. / Cardio. / Never trust a quiet school.
   nervous   Shut every door behind you. Every one. / Don't run in the house. They hear it. / Always know where the other door is.
@@ -466,7 +466,7 @@ words advice
   cold      Expect nothing of anyone. / Keep moving, and keep quiet. / Learn to be alone.
 
 words knew
-  terse     Then live by it. / Good.
+  terse     Then make sure you do it. / Good. Most people learn it too late.
   warm      Of course you did. You're still here. / Then you'll be all right, dear.
   dry       Then you owe me one. / Next time I'll charge.
   nervous   Oh. Sorry. Is there one I should know? / You knew? Then why ask? Is it a test?
@@ -476,7 +476,7 @@ words knew
   cold      Then you don't need me. / Good. We're done.
 
 words watchfor
-  terse     Everyone. / Some.
+  terse     Everyone. I don't trust any of them. / There are some people about. Be careful.
   warm      I've seen a few pass. I couldn't say who's kind. / Folks are frightened. Go gently.
   dry       All of us. We're a rough crowd. We need baths. / Anybody whose boots look too good.
   nervous   All of them. I don't know. All of them. / There are people about. That's enough for me.
@@ -486,7 +486,7 @@ words watchfor
   cold      Everyone, I should think. / Others are about. Draw your own conclusions.
 
 words strangers
-  terse     Not seen any. / Just the dead.
+  terse     I haven't seen anybody. / Just the dead, as far as I know.
   warm      Not that I've seen, dear. / There's hardly anyone left to watch for.
   dry       There's a goose. I'm not joking. / Only me before breakfast.
   nervous   I haven't seen anyone. That's what worries me. / I don't know. That's worse, isn't it?
@@ -496,7 +496,7 @@ words strangers
   cold      I've seen no one. / No.
 
 words andme
-  terse     You decide. / Up to you.
+  terse     I don't know yet. Should I watch you? / I won't bother you if you don't bother me.
   warm      Me? I'd sooner make you soup. / I hope I'm one of the good ones. I try.
   dry       I'm harmless. It's on my business card. / I'd watch me. I'm shifty.
   nervous   Me? I'm scared of moths! / Are you scared of me? Really? Of me?
@@ -506,7 +506,7 @@ words andme
   cold      I mind my own business. / That depends on you.
 
 words cause
-  terse     People. / Don't know.
+  terse     People did, one way or another. / I don't know. Nobody ever told us.
   warm      I used to think it was a punishment. Now I don't know. / Something somebody meant well by, I expect.
   dry       My money's on the cafeteria. / A meeting. It always starts with a meeting.
   nervous   Something in the water. Or the air. Or the beef. / They knew. They had the trucks ready. They knew.
@@ -516,7 +516,7 @@ words cause
   cold      Us. / Carelessness. It usually is.
 
 words matter
-  terse     No. / Not now.
+  terse     No. It won't change anything now. / Not to me. It's done.
   warm      I'd like to know. For the ones who aren't here. / Only so nobody does it again.
   dry       Only for the blame. I've got a list. / It'd make a better movie.
   nervous   Yes! If we knew, we could, we could do something! / I think it does. I need it to be something.
@@ -526,7 +526,7 @@ words matter
   cold      Not to the dead. / Hardly.
 
 words ideas
-  terse     So have I. / Yeah.
+  terse     So have I, and from smart people. / There are plenty of bad ones about.
   warm      Everybody needs something to blame. / I expect we'll never know, dear.
   dry       That's the kindest review I've had. / Wait till you hear about the moon.
   nervous   Worse? What did you hear? / Don't tell me. I'll believe it.

@@ -20,7 +20,7 @@ They/them for anybody whose name or place in the world is filled in: nobody know
 
 | Voice | |
 | --- | --- |
-| terse | As few words as will do. Not unfriendly |
+| terse | Says it once, in a short whole sentence, and is done. Never a riddle: whoever hears only the question and this line understands it (Joe, 2026-12-24: the first draft "makes no sense") |
 | warm | Fusses over you. "Honey", "dear", now and then, not in every line |
 | dry | Jokes with a straight face |
 | nervous | Doubts everything, starts again, checks with you |

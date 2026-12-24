@@ -4,7 +4,7 @@
 family said
 
 words open
-  terse     Yeah? / What? / Talk.
+  terse     Yeah? What is it? / Hey. What's up? / Go ahead. I'm listening.
   warm      Hello there. You all right? / Oh, hello. Come on, I don't bite. / Hey. It's good to see somebody.
   dry       And here I thought today would be dull. / Let me guess. You're lost. / A visitor. I'd have dusted.
   nervous   Oh! God. You scared me. / Hi. Sorry. Hi. What is it? / You're alone, right? Just you?
@@ -14,7 +14,7 @@ words open
   cold      Yes. / State your business. / I'm listening. Barely.
 
 words again
-  terse     You again. / Still here. / Hey.
+  terse     You again. Hello. / Good, you're still here. / Hey. It's been a while.
   warm      There you are! I wondered about you. / Oh good, you're still with us. / Hello again. You look tired, honey.
   dry       You again. The dead must be picky. / We have to stop meeting like this. / Still alive? Show-off.
   nervous   Oh, it's you. It is you, right? / You came back. Is something wrong? / Hi. Again. Okay. Good.
@@ -24,7 +24,7 @@ words again
   cold      You've returned. / I recall you. / Again.
 
 words bye
-  terse     Bye. / Later. / Go safe.
+  terse     Bye. / See you later. / Go safe.
   warm      Take care of yourself. I mean it. / Come back in one piece. / Goodbye, dear. Eat something.
   dry       Don't let the dead bite. / Try the not dying thing. It's working for you. / Always a pleasure. Mostly.
   nervous   Okay. Bye. Be careful. Please? / You're going? Okay. That's fine. / Lock doors. Behind you. Always.
@@ -34,7 +34,7 @@ words bye
   cold      Goodbye. / That will do. / Leave, then.
 
 words notnow
-  terse     Not now. / Busy. / Later.
+  terse     Not now. / I'm busy. Give me a minute. / Come back later.
   warm      Not this second, sorry. / Give me one minute, all right?
   dry       I'm in the middle of something. Living. / Take a number.
   nervous   I can't, I can't, not now. / Please, not now. Later. Okay?
@@ -44,7 +44,7 @@ words notnow
   cold      I'm occupied. / You can wait.
 
 words wont
-  terse     No. / Leave. / Nope.
+  terse     No. Go away. / Leave me alone. / I don't want to talk to you.
   warm      I'm sorry. I'd rather not. / Please don't make me say it twice.
   dry       I've got enough friends. Zero is enough. / My calendar's full. Forever.
   nervous   Please go. Please just go. / I don't want any trouble. Go away.
@@ -54,7 +54,7 @@ words wont
   cold      We have nothing to discuss. / No. Go away.
 
 words danger
-  terse     Dead. Move. / Trouble. / Company!
+  terse     The dead are here. Move. / Trouble. We'll talk later. / We've got company. Go.
   warm      Careful, they're close! / Stay behind me. Go!
   dry       Well, we had a nice minute. / Hold that thought. Lunch is here. We're lunch.
   nervous   Oh no. Oh no, no, no. / They're here! They're here!
@@ -64,7 +64,7 @@ words danger
   cold      They're here. / We're finished talking.
 
 words left
-  terse     Fine. / Bye, then.
+  terse     Fine. We're done, then. / Bye, then.
   warm      Oh. All right. You take care, now. / Was it something I said?
   dry       Good talk. / And they were getting along so well.
   nervous   Wait, where are you going? / Did you hear something? You heard something.
@@ -74,7 +74,7 @@ words left
   cold      As you like. / No loss.
 
 words greet
-  terse     Hey. / Evening or morning. Whichever. / Hi.
+  terse     Hey. / Hello there. / Hi. Don't mind me.
   warm      Hello there! / Hey, you! Are you hurt? / Oh, a living soul. Hello!
   dry       You're walking upright. Good start. / Ah. The neighborhood's improving. / Look at that. A pulse.
   nervous   Hello? Say something. So I know. / Hi! You can talk, right? / Oh thank God. You blinked.
@@ -84,7 +84,7 @@ words greet
   cold      I see you. / Hello. / Yes, hello.
 
 words morning
-  terse     Morning. / Early.
+  terse     Morning. / Morning. You're up early.
   warm      Good morning! You made it through. / Morning, dear. Did you sleep?
   dry       Morning. No paper today. Again. / Good morning. I've lowered my standards.
   nervous   Morning. It got light. Finally. / Morning. Did you hear them last night?
@@ -94,7 +94,7 @@ words morning
   cold      Morning. Keep walking. / It's morning. So?
 
 words evening
-  terse     Evening. / Getting dark.
+  terse     Evening. / Evening. It's getting dark.
   warm      Evening. You've got somewhere to sleep, I hope? / Good evening. Get inside soon, all right?
   dry       Evening. Lovely night to be eaten. / Good evening. Dinner's canceled.
   nervous   It's getting dark. You shouldn't be out. / Evening. Is your flashlight working? Mine flickers.
@@ -104,7 +104,7 @@ words evening
   cold      Evening. / It will be dark soon. Go home.
 
 words keepoff
-  terse     Stop. There. / Back up. / Close enough.
+  terse     Stop right there. / Back up a little. / Close enough. Stay there.
   warm      Just stay there a minute, please. / Not so close, honey. It's nothing personal.
   dry       I like you better over there. / That's my personal bubble. It's six feet.
   nervous   Stop! Please stop there! / Don't come closer. Please. I mean it.
@@ -114,7 +114,7 @@ words keepoff
   cold      Stand where you are. / No nearer.
 
 words putaway
-  terse     Put it away. / Drop your hand. / Weapon. Away.
+  terse     Put it away first. / Lower that, then we'll talk. / Not with a weapon in your hand.
   warm      You don't need that with me. Put it down. / Please put that away, then we'll talk.
   dry       Nice toy. Put it back in the box. / Is that for me? You shouldn't have.
   nervous   Why do you have that out? Put it away! / I can't talk with that pointing around!
@@ -124,7 +124,7 @@ words putaway
   cold      Put it away. I won't repeat it. / Not while you're holding that.
 
 words walkon
-  terse     Keep walking. / Move on. / Not here.
+  terse     Just keep walking. / Move on. I don't want company. / You can't stay here.
   warm      Please, just walk on by. / I can't help you. I'm sorry. Go on.
   dry       Nothing to see. Try next door. / The tour doesn't stop here.
   nervous   Don't look at me. Just keep going. / Please walk past. Please.
@@ -134,7 +134,7 @@ words walkon
   cold      Walk on. / You're not wanted here.
 
 words easier
-  terse     Better. / Good. / Okay.
+  terse     Good. That settles it. / Okay. We're all right. / Good. No harm done.
   warm      Thank you. That's much better. / There. That wasn't so hard, was it?
   dry       See? We're practically family. / Look at us, being civilized.
   nervous   Okay. Okay. Thank you. I can breathe. / Thanks. Sorry. My hands are shaking.
@@ -144,7 +144,7 @@ words easier
   cold      Acceptable. / Good. Remember it.
 
 words thanks
-  terse     Thanks. Really. / Owe you.
+  terse     Thank you. I'd be dead. / You saved my life. I owe you.
   warm      You saved my life. God bless you. / Thank you. I won't forget that.
   dry       I had it handled. I did not have it handled. / Thanks. I was nearly lunch.
   nervous   It had me. It nearly had me. Thank you. / Oh God. Thank you. Is it dead? Dead dead?
@@ -156,7 +156,7 @@ words thanks
 # Said back to you, in more threads than one.
 
 words thanked
-  terse     Thanks. / Sure. / Means something.
+  terse     Thanks. / I appreciate it. / That's decent of you.
   warm      Bless you for saying so. / That's kind. You've a good heart. / Thank you. It helps, you know.
   dry       Careful, I'll get used to it. / Kindness. In this economy. / Stop it, I'll cry. I won't. But still.
   nervous   Oh. Thanks. Sorry. Thank you. / You mean that? Okay. Thanks. / That's nice. People don't say that.
@@ -166,7 +166,7 @@ words thanked
   cold      Noted. / That's kind, I suppose. / Thank you. Moving on.
 
 words stung
-  terse     Right. / Cold. / Wow.
+  terse     I won't forget you said that. / That was a cold thing to say. / Right. Thanks for nothing.
   warm      That was unkind. / I hope nobody says that to you. / Well. That hurt a little.
   dry       And a merry Christmas to you. / Did you practice that? / You must be fun at funerals.
   nervous   Oh. Okay. Sorry I said anything. / Why would you say that? / I just, I was only talking.
@@ -176,7 +176,7 @@ words stung
   cold      How disappointing. / I expected no better. / Your opinion. Keep it.
 
 words luck
-  terse     Need it. / You too. / Thanks.
+  terse     Good luck to us both. / You take care, too. / Let's hope it goes well.
   warm      And you, dear. Always. / I'll take all I can get. Thank you.
   dry       Luck. Haven't seen her in a while. / If I find any, I'll save you some.
   nervous   Don't say that, you'll jinx it. / Thanks. I'll need it. I know I will.
@@ -186,7 +186,7 @@ words luck
   cold      I don't rely on it. / Hm. And you.
 
 words askless
-  terse     Don't. / Ask less. / Mine to know.
+  terse     I'd rather not go into it. / You ask a lot of questions. / I'll keep that to myself.
   warm      I know. I'm just careful now. / Don't take it badly. I hardly know you.
   dry       Curiosity. Remember the cat? / You ask a lot for a stranger.
   nervous   Why do you want to know? / You ask a lot of questions. Why?
@@ -196,7 +196,7 @@ words askless
   cold      That doesn't concern you. / You've asked enough.
 
 words notell
-  terse     No. / Pass. / Not saying.
+  terse     I don't tell strangers that. / I'm not saying. / That's my business.
   warm      I can't tell you that, honey. Not yet. / Let's keep that one for later.
   dry       I could tell you. I just won't. / That's the premium package.
   nervous   I shouldn't say. I really shouldn't. / If I tell you, you'll tell someone.
