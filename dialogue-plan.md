@@ -37,7 +37,7 @@ Read from the game (42.23: its Lua and the jar) on 2026-12-23. Read, not run: D1
 | **Right-click** | The game adds "Trade" and "Medical check" when you right-click a player. It only looks for players, never for a zombie body | "Talk" is added the way the game adds those, by our own look at the squares round the click (the debug menu already does this). The same for the controller's Interact list |
 | **Speech over a head** | A bubble of one line, wrapped at 75 letters, that lasts a few seconds and is replaced by the next. Seen within 30 tiles; twice as far in the same room, half as far between indoors and outdoors; **scrambled to dots near the edge of earshot**. The game's "say" refuses a zombie body, but the call under it does not check | Their lines and yours show this way, by the game's own earshot rule, so overhearing works as the game means it to: close, you read it; far, you catch pieces. One line of 75 letters is the house style anyway. Needs one look in game on a survivor's body |
 | **How long a line is given** | Radio and TV lines wait by their length: about a second for every ten letters, between a second and a half and five seconds | The same pacing between lines, so nobody talks over themselves |
-| **Noise** | **Ordinary talk makes no noise.** The game has a setting for talk drawing zombies, and nothing uses it. Only the shout (Q) makes noise: 30 tiles, 6 when sneaking | By the game's rule, talking does not bring zombies; shouting does. Joe's choice 17 |
+| **Noise** | Ordinary talk makes no noise in the game today. The game does hold a figure for talk drawing zombies, 15 tiles, and nothing uses it. The shout (Q) makes noise: 30 tiles, 6 when sneaking. How far any noise reaches a zombie is multiplied by that zombie's hearing (the world's setting: sharp three times as far, poor less than half) | Joe's choice 17, settled: talk draws zombies too. Talk uses the game's own unused 15 tiles, a shout its 30, a whisper its 6, each through the game's own noise call, so a zombie's hearing scales it with nothing added |
 | **Boredom** | Falls while a person is speaking; radio and TV lines carry small effects on mood, counted once per line per listener | Talk eases boredom by the game's own rule (Interaction P11) |
 | **The radio's lines** | The game's only scripted speech: about 13,000 lines in one translation file of a megabyte, each with an id, a colour and effect codes | Proof the game carries that many lines with ease. Ours are kept the same way: each wording an entry in the game's translation file, found by id |
 | **Translation** | One kind of file, fixed names, keys with fixed starts. Text can take real things in numbered places | Every wording is a translation entry from the first day, so another language is a second file and nothing else |
@@ -83,7 +83,8 @@ Its talk was read on 2026-12-23. What it had, and what is taken:
 - **They stop and face you**, and go back to what they were doing afterwards. A person fleeing, fighting, asleep or badly hurt does not stop.
 - **They start it too**, but only with a real reason: they need something, they owe you an answer, they have a warning, they are grieving, they want you gone. They walk up, stop a step away, and say the first line. Not often.
 - **The world does not stop.** A zombie close by, a shot, a blow: the talk breaks off there. It is remembered as broken off, and either of you can pick it up ("You were saying, before those things turned up").
-- **Who hears.** By the game's own rule a spoken line is read within 30 tiles, further in one room, less through a wall, and in pieces at the edge. So others can listen in, and so can you. By the same rule ordinary talk does not draw zombies; a shout does (Joe's choice 17).
+- **Who hears.** By the game's own rule a spoken line is read within 30 tiles, further in one room, less through a wall, and in pieces at the edge. So others can listen in, and so can you.
+- **Talk draws zombies (Joe, 2026-12-23: "talking and shouting should both draw zombies at different ranges depending on the zombies hearing").** A spoken line is noise: talk carries about 15 tiles, a whisper about 6, a shout 30, and how far that reaches any one zombie depends on its hearing. The same for survivors' lines, to you and to each other. So people keep their voices down when they know zombies are near, whisper, cut it short, or tell you "not here".
 
 ### What you can say: gathered, not listed
 
@@ -261,6 +262,7 @@ One commit, one test button and one lesson each, as always. D stages lean on the
 | Gathering what can be said | When the window opens, and after each line | Only then does it matter. Threads are indexed by their first fact, so most are never looked at |
 | A fact | Asked when a thread needs it; each is a read of something already kept | No timer |
 | Picking a wording | Once per line said | An event |
+| A line's noise | Once per line said, and skipped when no zombie is within its reach | The rule footsteps already follow; people standing together share one noise |
 | The hold that keeps them with you | Refreshed about once a second while the window is open | So that a closed or lost window lets them go by itself |
 | A walk-up | Weighed with their other goals, on news only | It is a goal like any other |
 | Survivors talking to each other | When two who would talk have been near each other a while; lines drawn only if a player is in earshot | The news passes whether or not anyone is there to read it |
@@ -305,7 +307,7 @@ Joe: "we can also plan hooks for later stuff", and "this is a framework, modules
 
 ## 13. Joe's choices
 
-Joe, 2026-12-23, asked what would change "if i said i was building a version to release as a finished copy", and said yes to putting the answers in: choices 2, 10, 14 and 16 are settled that way. The rest are open, each with a suggestion; they are his.
+Joe, 2026-12-23, asked what would change "if i said i was building a version to release as a finished copy", and said yes to putting the answers in: choices 2, 10, 14 and 16 are settled that way, and 17 in his own words. The rest are open, each with a suggestion; they are his.
 
 | # | The choice | The options | Suggestion, and why |
 | --- | --- | --- | --- |
@@ -325,7 +327,7 @@ Joe, 2026-12-23, asked what would change "if i said i was building a version to 
 | 14 | Who checks the writing | A reading page per round / shipped and judged in game / real players too | **Settled by Joe, 2026-12-23, for a finished copy: the reading page each round, and a few real players before release** |
 | 15 | Can a lie be one of your picks? | Yes, marked as a lie to you / no | **Yes.** Overhaul had it both ways, and you settled lying for Interaction |
 | 16 | The repeat target | Over a week, 1 line in 50 / over a month, 1 in 100 | **Settled by Joe, 2026-12-23, for a finished copy: over a game month, under 1 line in 100.** If the simulator shows that eight voices cannot reach it, the answer is more wordings per thought before more voices |
-| 17 | Does talking draw zombies? | (a) No: the game's rule. Only a shout does. (b) A little: real life, voices carry | **(a).** Your rule is the game first, and the game has a setting for this that it never switched on. People still keep quiet near zombies, because a talk that a zombie walks into ends |
+| 17 | Does talking draw zombies? | No, only a shout / yes | **Settled by Joe, 2026-12-23:** "talking and shouting should both draw zombies at different ranges depending on the zombies hearing". Talk 15 tiles (the game's own unused figure), a whisper 6, a shout 30, each scaled by the zombie's hearing through the game's own noise call. The ranges are a start, his to change |
 
 ## 14. Handover: for whoever builds this
 
