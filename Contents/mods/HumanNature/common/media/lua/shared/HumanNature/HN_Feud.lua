@@ -699,7 +699,8 @@ function Feud.mayTake(rec, st, b)
     if w == nil or Feud.together(rec, w) then return true end
     if math.max(Needs.level(rec, "hunger"), Needs.level(rec, "thirst")) >= Feud.STEAL_NEED then return true end
     if Grudge.level(rec, w) - Grudge.goodLevel(rec, w) >= Feud.FISTS then return true end -- (resentment)
-    return Traits.personality(rec, "kindness") + Grey.own(rec, st, "feud.steal") * 8 < Feud.STEAL_KIND
+    -- (v0.3.1: somebody put it into their head, or talked them out of it)
+    return Traits.personality(rec, "kindness") + Grey.own(rec, st, "feud.steal") * 8 - (HN.Gab ~= nil and HN.Gab.tempted(rec, w) or 0) < Feud.STEAL_KIND
 end
 
 -- They have taken something out of a home. Whoever lives there and sees it holds it against them.

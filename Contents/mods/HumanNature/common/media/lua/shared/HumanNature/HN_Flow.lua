@@ -129,13 +129,13 @@ Flow.moreHook = nil -- fn(rec, st, who) -> points for staying
 
 -- The best other thing they could be doing, by their own goals: its score and its name.
 Flow.NOT = { company = true, visit = true } -- (keeping up with somebody, and looking for company, are not elsewhere)
-function Flow.other(body, rec, st)
+function Flow.other(body, rec, st, skip) -- skip: { goal = true }: not that one (v0.3.1: this talk is about it)
     local best, what = Goals.CARRY_ON, nil
     if body == nil then return best, nil end
     local x, y, min = body:getX(), body:getY(), Places.now()
     for i = 1, #Goals.list do
         local g = Goals.list[i]
-        if not Flow.NOT[g.name] then
+        if not Flow.NOT[g.name] and not (skip ~= nil and skip[g.name]) then
             local s = HN.tryOnce("goals.score." .. g.name, g.score, rec, st, min, x, y) or 0
             if s > 0 and Goals.mayHook ~= nil and Goals.mayHook(rec, st, g) == false then s = 0 end
             if s > 0 and st.goal ~= nil and st.goal.name == g.name then s = s + (g.keep or Goals.KEEP) / 2 end
@@ -148,10 +148,10 @@ end
 -- How much rather here than elsewhere (under 0: they would go), and why they would go.
 Flow.GOAL = { drink = "drink", eat = "eat", sleep = "sleep", rest = "ill", stock = "stock", stash = "stock", gohome = "home", findhome = "home" }
 Flow.glad = {} -- (tests) record id -> true: nothing would take them away
-function Flow.margin(body, rec, st, who)
+function Flow.margin(body, rec, st, who, skip)
     if not Flow.ON or Flow.glad[rec.id] then return 100, nil end
     local v, worst = Flow.will(body, rec, st, who)
-    local o, what = Flow.other(body, rec, st)
+    local o, what = Flow.other(body, rec, st, skip)
     local why = what ~= nil and (o > Goals.CARRY_ON + 5 or worst == nil) and (Flow.GOAL[what] or "busy") or worst or "out"
     -- (a small errand is not why, when it is you they are tired of)
     if (worst == "sour" or worst == "out") and o < 30 and v < Flow.BASE - 12 then why = worst end

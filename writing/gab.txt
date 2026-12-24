@@ -1,0 +1,574 @@
+family gab
+
+# What survivors say to each other in a talk that develops by itself (v0.3.1, HN_Gab.lua). One thought per beat.
+
+# Food: who is hungry, and who isn't.
+
+words hungry
+  terse     I haven't eaten right in days. / I'm hungry. It's been days now. / Two crackers. That was yesterday. / My belt's on its last hole. / I can't remember my last real meal. / I'm so hungry my hands shake.
+  warm      I'm sorry, that's my stomach. It's been days, honey. / I keep dreaming about my mother's biscuits. I'm that hungry. / I could cry over a bowl of soup. It's been days. / I haven't had a proper supper all week, dear. / I'd give my good coat for a hot meal. / Don't mind me if I sit. I haven't eaten in days.
+  dry       My last meal was ketchup. Just the ketchup. / I've forgotten what chewing is for. / Day three of my diet. I never signed up for it. / My stomach's stopped asking. I think it's sulking. / I had half a can of peas on Monday. A banquet. / I've started reading cookbooks for the pictures.
+  nervous   Is it bad to feel dizzy? I haven't eaten in days. / I ate, when did I eat? Tuesday? That can't be right. / My hands won't stop. I think it's the hunger. I think. / I keep checking my bag for food. There's no food. I know that. / I'm starving. Not starving. Am I? How do you tell? / I get spots when I stand up. I need to eat something.
+  blunt     I'm starving, and I'm sick of it. / I haven't had a damn thing to eat in days. / I'd eat dog food if I could find any. / Don't talk loud. I'm hungry and it makes me mean. / I'm living on water and bad temper. / I haven't eaten, so don't expect manners.
+  careful   I'll be honest. I haven't eaten properly in some days. / I've been making a little last. There's none of it left. / I don't like to say it, but I'm very hungry. / I'm weaker than I'd like. It's the lack of food. / I've stretched one can over three days. I can't do it again. / It has been a while since I had a full meal.
+  talkative I've been thinking about gravy all day. Days since I ate, days! / I'm so hungry I licked a soup label. The label! The picture! / I ate a pickle on Sunday, and I've been living off the memory. / My stomach's making more noise than I am, and that's something. / I haven't eaten in days, and I used to have seconds of everything. / There was a diner by us, pie all day, and now look, I've had nothing.
+  cold      I have not eaten in several days. / I'm running on very little. Food, chiefly. / I'm hungry. I mention it only as a fact. / My last meal was some time ago. / I've eaten once this week. It's beginning to show. / I require food. I've found none.
+
+words offer
+  terse     Here. Have some of mine. / Take this. Eat. / I've got enough for two. Here. / Eat this. I'll manage.
+  warm      Oh, honey. Here, you have some of mine. / Sit down and eat this. No arguing, dear. / Here, take it. I can't watch you go hungry. / I was saving this, and now I know what for. Eat.
+  dry       Here. Eat. The chef apologizes in advance. / Take some of mine. It's nearly food. / Here. Don't thank me until you've tasted it. / Eat this. The service is slow, but it comes to you.
+  nervous   Here, take some of mine. It's okay. I think it's still good. / You should have this. No, take it. Please, before I think twice. / I've got a little. Is it enough? Have it anyway. / Here. Eat. You're scaring me a bit.
+  blunt     Here. Eat it before I change my mind. / Take some of mine and stop looking at me like that. / You look terrible. Eat this. / Take my food. I'm not carrying you if you drop.
+  careful   I can spare a little food. Here. / Please, take some of mine. Eat it slowly. / I've counted what I have. There's enough to give you some. / Have this. I'd rather we both kept on our feet.
+  talkative Here, here, have some of mine, it's better with company anyway! / Well, why didn't you say so? I've got food! Here, take some! / Take this, I've been carrying it for days, it wants to be eaten. / Eat this! My family fed everybody who came near the porch.
+  cold      Take this. You're no use to anyone hungry. / I have more than I need today. Here. / Eat. We needn't discuss it. / This is yours. I've already had my share.
+
+words grateful
+  terse     Thank you. I really needed this. / You're good to me. Thank you. / I won't waste a crumb. / I'll remember you shared with me.
+  warm      Oh, bless you. You didn't have to do that, honey. / You're an angel, and I'll hear no different. / Thank you, dear. I'll feed you one day, you'll see. / You've no idea. Thank you. I could hug you.
+  dry       Food. I've read about this. Thank you. / I'd write you a good review, if there were papers. / Thank you. I take back half of what I think about people. / I'd say you shouldn't have, but I'm glad you did.
+  nervous   Really? All this? Are you sure? Thank you. / Thank you. Thank you. Will you have enough, though? / Oh. Okay. I might cry a bit. It's the food. Thank you. / You're sure you won't need it? Okay. Okay. Thanks.
+  blunt     Thanks. I was about to get ugly. / Fine. You're a better person than I am. / Thanks. Don't watch me eat it. / I owe you for this, damn it. Thanks.
+  careful   That's more than I'd have asked for. Thank you. / Thank you. I'll make it last. / I know what this costs you. Thank you. / I won't forget who fed me. Thank you.
+  talkative Oh, you beautiful person, thank you, thank you, I could sing! / Thank you! I'm not going to talk until it's gone. Watch me. / You know, that's the best thing I've seen since, well, June. / I'll tell everybody you fed me. No, I won't, they'd all come by!
+  cold      Thank you. I'll return it in kind. / I accept. Thank you. / This was not required of you. I'm grateful. / You have my thanks, and I owe you a meal.
+
+# {other} has food, and I saw it. Always "I saw": it is all they really know.
+words hoarder
+  terse     I saw {other} putting cans away. A lot of cans. / {other} has food. I saw the bag. It was full. / I saw {other} eating like it was nothing. / I saw {other} carry in food. Two trips. / {other} isn't hungry. I saw what they've got. / I saw a whole shelf of food. It's {other}'s.
+  warm      I don't like to tell tales, but I saw {other} with so much food. / I saw {other} putting cans by, dear. Rows of them. / Honey, I saw {other} eat a full plate and leave some. / I saw {other} with a bag of food they could hardly lift. / {other} won't go hungry. I saw them tucking food away. / I saw {other} sit down to a real meal. It smelled like home.
+  dry       I saw {other} stacking cans. It looked like a grocery store. / {other} eats for a family of six. I saw it happen. / I saw {other} put away enough beans for a siege. / I saw {other} with a full bag. It rattled. Soup, by the sound. / I saw {other} leave food on the plate. Remember leaving food? / I saw {other} eat lunch. Then I saw them eat it again.
+  nervous   I saw {other} with food. Lots. Should I have said that? / Don't say I told you. I saw {other} hiding cans. Lots of cans. / I saw {other} eating. Just eating. Like it was normal. / I wasn't spying, but I saw {other} with a whole bag of food. / I think, no, I know I saw {other} putting food away. Piles of it. / {other} had cans. I saw them. I stopped counting. Was I staring?
+  blunt     I saw {other} stuffing their face. Plenty left over, too. / {other} is sitting on a pile of food. I saw it. / I saw {other} hiding cans like a damn squirrel. / I saw {other}'s bag. Full to the top with food. / {other} isn't short of food. I saw the stack. / I saw {other} eat more in one sitting than I get in a week.
+  careful   I saw {other} with food. A good deal of it, I think. / I wouldn't swear to the number, but I saw {other} store cans. / For what it's worth, I saw {other} putting a lot of food by. / I saw {other} eat without counting. People who are short count. / By chance, I saw inside {other}'s bag. It was full of food. / I saw {other} carrying food in. More than one person needs.
+  talkative So I'm walking by, and I saw {other} with cans up to here! / I saw {other} eating peaches! With a spoon! Like it was Sunday! / I saw {other} put cans away, and I ran out of fingers to count! / You know who's got food? {other}! I saw it, a whole bag of it! / I saw {other} eat and not even scrape the can. Who does that? / I saw {other} with so many cans they were stacking them by color.
+  cold      I saw {other} storing food. The quantity was considerable. / {other} has a surplus of food. I saw it myself. / I saw {other} eat freely. They aren't short. / I saw {other} with a full bag of food. Make of it what you will. / I saw {other} put away more cans than they can use. / I saw {other} with food. Enough for several people.
+
+words metoo
+  terse     I'm hungry too. / Same here. I've got nothing left. / I'm no better off. / I haven't eaten either.
+  warm      Oh, dear. I'm hungry too. Listen to us. / You and me both, honey. My stomach aches. / I wish I could say different, but I'm just as hungry. / We're a sorry pair, aren't we? I'm empty too.
+  dry       I'd sympathize, but I'm too hungry to. / Join the club. There are no snacks. / I had air for breakfast. Lunch was more of the same. / I've been eyeing my boots, myself.
+  nervous   I'm hungry too. It's all I think about. Is that normal? / Me too. I thought it was just me. It's not just me. / I'm hungry too. And it's getting worse. It is, isn't it? / I haven't eaten either. What if there isn't any more?
+  blunt     So what? I'm starving too. / Get in line. I haven't eaten either. / I'm just as hungry, and you don't hear me whining. / My gut's as empty as yours.
+  careful   I'm in the same position, I'm afraid. No food. / I know how that is. I'm hungry as well. / I haven't had enough to eat either. I try not to dwell on it. / Then that's both of us. I'm running short too.
+  talkative Me too, and when I'm hungry I talk, so you can guess how hungry! / Oh, same, same, I dreamed about a ham, and I woke up chewing. / I'm so empty I echo. You and me, we're a pair of drums. / I'm hungry too! I'd eat hospital food. I'd ask for seconds.
+  cold      I'm hungry as well. It changes nothing. / My own situation is no better. / I've had no more to eat than you. / We're equally short, it seems.
+
+words cantHelp
+  terse     I've got nothing to give you. / I can't help you. I'm sorry. / I've got no food to spare. / I'd share if I could. I can't. / I can't spare any. Not today. / I wish I had some for you.
+  warm      Oh, honey. I wish I had something for you. / I'm sorry, dear. I can't spare a bite. / It hurts me to say it, but I've got nothing for you. / If I had any to give, it'd be yours already. / I can't feed you, honey. I'd feed you if I could. / I can give you company. That's all I've got, dear.
+  dry       I'd offer you something, but the kitchen's closed. / I can offer you a nice smile. That's the whole menu. / All I've got to spare is advice, and it isn't filling. / I'd pass the potatoes, if there were potatoes. / You've come to the wrong restaurant. / I've got nothing for you but good wishes. Low in salt.
+  nervous   I don't have any to spare. I'm sorry. Are you mad? / I can't give you any. I would, but I can't. / I've got nothing. You can look. Don't look. But there's nothing. / I'm sorry, I can't give you any. I feel awful. Do I look awful? / I wish I could help. I can't, can I? No. I can't. / There's nothing I can give you. I checked. I'll check again.
+  blunt     Well, don't look at me. I can't feed you. / I'm not feeding you. I can't. / I've got nothing for you, so quit hoping. / Tough. I've got none to give. / That's rough. I still can't help you. / Nothing I can do about your stomach.
+  careful   I'm afraid I have nothing I can spare. / I'd rather tell you straight. I can't help with food. / I can't offer you any. I'd like that to be different. / I've nothing to give today. I'm sorry for it. / If I gave you mine, there'd be two of us in trouble. / I don't want to raise your hopes. I have none to share.
+  talkative I'd give you something if I had something, but I've got lint! / I turned my bag out this morning, and all I've got for you is string. / Oh, I hate this, I'm a feeder by nature, and I've got nothing! / I can't help you there, I can only talk, and you can't eat talk. / I had a spare can, and then I didn't, so I've got nothing for you. / If stories were soup, you'd be fat. But I've no soup, sorry.
+  cold      I have nothing for you. / I can't help you with that. / I've none to spare. That's final. / You'll have to look elsewhere for food. / I won't be able to feed you. / My supplies don't stretch to two.
+
+# A last word, tired. After "so am I", "I have nothing for you" and "who'll be next": nothing about food only.
+words weary
+  terse     That's how it is now. / It doesn't get easier. / One more day. That's all it ever is. / I'm tired of all of it. / Some days are just long. / We keep going. I don't know how.
+  warm      It wears you down, doesn't it, dear? / Well. We're still here. That has to count for something. / I used to say tomorrow's another day. I say it quieter now. / Oh, I'm tired, honey. Right down to my shoes. / It was never meant to be this hard, was it? / Some days all I manage is getting up. I call that plenty.
+  dry       And to think I used to worry about parking tickets. / I'd complain, but the office is closed. / Well, it's not all bad. It's only mostly bad. / I'd ask what else could go wrong, but it takes requests. / Put it on the list. The list is getting long. / I was promised a better class of end of the world.
+  nervous   It's not going to get better, is it? Don't answer that. / I'm so tired. I sleep and I'm still tired. Is that just me? / I keep waiting for somebody to say it's over. Nobody does. / I can't think about it too long. If I do, I can't stop. / Every day there's something. What'll it be tomorrow? / I just want one quiet day. One. Is that too much?
+  blunt     Everything's gone to hell, and we get to watch. / This whole year can go to hell. / I'm sick of it. All of it. / That's life now. It stinks. / Nobody's coming to fix it, either. / Some days I'd like to punch the sky.
+  careful   I try to take it one day at a time. Some days are heavy. / I don't expect it to be easy anymore. / I'd hoped it would be better by now. / We do what we can. It doesn't always feel like enough. / It adds up, doesn't it? A little more every day. / I try not to look too far ahead these days.
+  talkative Some days I haven't got a joke in me, and this is one. / I used to gripe about Mondays. I'd marry a Monday now. / You know it's bad when I run out of things to say. / I keep thinking I'll wake up, and it'll be raining, and a workday. / Oh, well, that's how it goes, isn't it, that's how it goes now. / I'm worn out. My hair's worn out. I didn't know hair could do that.
+  cold      This is how things are. I've stopped being surprised. / We endure. There's little else to say. / I don't expect improvement. / It was a better world. Not a good one, but better. / One gets used to it. That's the worst part. / I'm tired. I don't say that often.
+
+# They talk about whoever it is. "They" for the one spoken of, all the way down.
+
+# After "I saw {other} with food" and after "I don't trust {other}".
+words friendOf
+  terse     {other} is my friend. Be careful. / They're a friend of mine. / I know {other}. We're close. / Easy. That's my friend you're talking about.
+  warm      {other}'s a friend of mine, dear. I don't like this. / Oh. That's my friend, honey. Go gently. / I'm fond of {other}. Please mind how you say it. / They're dear to me. I wish you hadn't brought it up.
+  dry       Awkward. {other} is a friend of mine. / You might want to know {other} and I are friends. / Go easy. That's my friend, and I'm down to one or two. / It's a small world, and getting smaller. That's my friend.
+  nervous   They're my friend. Can we not? I don't want to be in this. / Oh. {other} and me, we're friends. This feels wrong. / Wait, {other}? That's my friend. Why are you telling me? / I like them. They're my friend. Please don't say bad things.
+  blunt     That's my friend. Watch what you say. / {other}'s my friend, so pick your next words well. / Careful. I'd take {other} over most people. You included. / You're talking about a friend of mine. Don't push it.
+  careful   I should tell you that {other} is a friend. / I'd be careful there. They're a friend of mine. / You should know we're close, {other} and I. / I'm not comfortable with this. That's a friend of mine.
+  talkative Oh, boy. See, {other} and I are friends. Good friends. So. / Now hold on, that's my friend, you can't just say that to me! / Well, this is awkward, because {other}'s a pal of mine! / {other}? We're friends! We split a blanket once! So go easy.
+  cold      {other} is a friend. Choose your words. / I count {other} as a friend. I have few. / You're speaking of my friend. Be precise. / They're a friend of mine. Bear that in mind.
+
+words onlySaw
+  terse     I'm only telling you what I saw. / I saw what I saw. That's all. / I'm not picking on them. I just saw it. / I'm not making it up. I was there.
+  warm      I'm only saying what I saw, dear. No harm meant. / I don't mean it unkindly. I just saw what I saw. / Honey, I'd never make up a thing like that. I saw it. / I'm not out to hurt anybody. I'm telling you what I saw.
+  dry       I just bring the news. I don't make it. / I've got eyes. They insist on working. / Don't blame the window for the view. I only saw it. / I only saw it. I didn't sell tickets.
+  nervous   I'm not saying anything! I only saw it. That's all I did. / I just saw it. I wasn't looking. I was, but not on purpose. / Don't be mad. I'm only telling you what was in front of me. / Maybe I shouldn't have said. But I did see it. I did.
+  blunt     I know what I saw. Like it or don't. / Friend or not, I saw it. / I'm telling you what I saw. Your problem if it stings. / Don't get sore at me. I've just got eyes.
+  careful   I'm not accusing them. I'm telling you what I saw. / I'd say it to their face. It's only what I saw. / I'm leaving the meaning to you. I only saw it happen. / I may not know the reasons. I do know what I saw.
+  talkative Hey, I'm not a judge, I just walk around and see things! / I'm not saying good or bad, I'm saying I saw it, and that's all! / Don't blame the mailman! I only bring what I saw. / I talk a lot, but I don't make things up. I saw it.
+  cold      I reported what I saw. Nothing more. / I make no accusation. I observed it. / What I saw doesn't change because they're your friend. / I've no quarrel with you. I told you what I saw.
+
+# After "they're my friend" and after "there may be another side": so never "your friend".
+words pushBack
+  terse     They eat. We don't. Whose side are you on? / They're full and we're hungry. You'd still back them? / You'd pick them over us? They let us go hungry. / They eat well, we go without, and you stand up for them?
+  warm      They're eating, honey, and we're not. Doesn't that hurt you? / I'm sure they're lovely. They still eat while we go hungry. / They'd sit down to supper and let us starve, dear. You'd allow it? / I want to think well of them. But they eat, and we don't.
+  dry       Lovely person. Well fed, too. Unlike some of us. / They eat, we watch, and you take their side. Lucky them. / I'm sure they think of us between courses. / They get dinner, and we get your kind words about them.
+  nervous   But they eat and we don't. That's not okay, is it? Is it? / I'm not mad. I'm hungry. They're not hungry. You see? / They've got food and we don't, and you're on their side? / I just think, if they cared, we wouldn't be this hungry. Right?
+  blunt     They're fat and happy while we starve. And you defend them? / Tell that to my stomach. Theirs is full. / They eat, we don't. And you make excuses for them. / Fine, take their side. They'll be chewing while we drop.
+  careful   With respect, they're eating and we aren't. / I understand. But they have food, and we go without. / I'd only ask you to notice who's eating and who isn't. / They have food and we don't. Would you still take their part?
+  talkative Well, they've had breakfast, lunch and supper, and we've had words! / All I know is, they're chewing and we're not, so whose side is that? / They eat like it's a church picnic, and we get to smell it! / You're sweet to stand up for them, but we're the hungry ones!
+  cold      They eat. We do not. Loyalty is a luxury. / Their stomach is full. Weigh that against ours. / You defend someone who lets us go hungry. / They're comfortable. We're hungry. I find that relevant.
+
+# Asked of the friend, and sometimes by the friend: "they" and "you", which holds both ways.
+words whoShares
+  terse     Would they share with you, if it came to it? / Would they feed you if you were starving? / If you had nothing, would they help? / Would they split their last can with you?
+  warm      If you were hungry, dear, would they share with you? / Would they sit you down and feed you, do you think? / If they had one can left, honey, would you get half? / If it came to the worst, dear, would they look after you?
+  dry       Would they split a can with you? Or just describe it? / If you were starving, would they pass you the spoon? / Say it's one can and two people. Do they give you half? / When it's the last cracker, would they snap it in two for you?
+  nervous   Would they share with you, though? If it got bad? Would they? / What if you had nothing? Would they give you some? / I just wonder, would they help you? If it was you or them? / Do you think they'd share? Really think so? If it came to it?
+  blunt     So would they feed you? Or watch you drop? / One can left. Do they give you any? Be honest. / Ever ask yourself if they'd share with you? / You really think they'd go hungry for you?
+  careful   May I ask? Would they share with you, if they had to choose? / Suppose it got worse. Would they share with you then? / Do you believe they'd share, if there was only a little? / If you asked them for food, would they give you any?
+  talkative Let me ask you, one can, one spoon, do they hand you the spoon? / If you came knocking with an empty bag, would they fill it up? / Here's a thing to chew on. Would they share with you? Their last? / Would they go halves with you? My own cousin wouldn't, over pie!
+  cold      Would they share with you, if there was a cost? / Would they feed you? Have you considered that? / If it came to it, would they give you a share? / Would they go without for you? I wonder.
+
+# Answers "whose side are you on?" and "would they share with you?"
+words loyal
+  terse     They'd stand by me. I'd stand by them. / I'm with them. I know they'd be with me. / I'd back them. They'd do it for me. / They'd come through for me. I'd do the same.
+  warm      They'd give me their last, dear, and I'd give them mine. / I'd stand by them, honey. They've earned that from me. / I won't turn on them. They'd never turn on me. / They'd look after me. I'm going to look after them.
+  dry       They'd do right by me, and complain the whole time. So would I. / I'm stuck with them. Happily, it turns out. / They'd be there for me. Annoying, but there it is. / I picked them a while back. I don't do returns.
+  nervous   I'd stand by them. I would. I'm scared, but I would. / They'd help me. They would. And I'd help them. I'm sure. / I can't go against them. They're good to me. They are. / I trust them. That's not going to change. Is it? No.
+  blunt     Damn right I'd stand by them. They'd do it for me. / I'm on their side. Get used to it. / They'd come through for me. I can't say that for most. / I don't ditch my people. They don't ditch me.
+  careful   I believe they'd do right by me. I'd do the same for them. / I've thought about it. I'd stand by them. / They've been fair with me. I won't go against them. / I'd trust them with my last can. That's my answer.
+  talkative I'd stand by them, rain or shine, and they'd stand by me! / They'd be there for me, and I don't say that about my own uncle! / You can say what you like, they're good people, I'm with them! / Oh, they'd come through, and so would I, that's how we do it.
+  cold      I stand with them. That's settled. / They'd keep faith with me. I'll keep it with them. / I don't abandon people. Neither do they. / They have my loyalty. It isn't up for discussion.
+
+words torn
+  terse     I don't know. I really don't. / I don't know what I'd do. / I don't have an answer for that. / I go back and forth on it.
+  warm      Oh, honey, I don't know. It makes my heart hurt. / I wish I knew, dear. I lie awake over things like that. / I'd like to say I'm sure of them. I'm not. / Don't ask me to know that today. I'm all in knots.
+  dry       I was hoping that wouldn't come up. I don't know. / Ask me something easy. Like the meaning of life. / I'd flip a coin, but I'm scared of how it would land. / I don't know. I keep changing my mind, and I'm wrong each time.
+  nervous   I don't know. I don't know! Why is this so hard? / I keep thinking about it, and I get a stomachache. I don't know. / Is it bad that I'm not sure? I'm really not sure. / I can't tell anymore. Who's right. What I'd do. Any of it.
+  blunt     Hell if I know. / I don't know, all right? I don't like it either. / You want an answer? I haven't got one. / I don't know what I'd do, and that makes me mad.
+  careful   I'd rather not guess. I honestly don't know. / I can't say for certain. That troubles me. / I see both sides of it. I wish I didn't. / I don't know what I'd do if I had to decide today.
+  talkative You know, I've got an answer for everything, and I don't for that. / Oh, that's a hard one. I don't know. I just don't know. / On one hand, well, and on the other hand, see, that's my trouble. / I could talk for an hour and still not know what I'd do.
+  cold      I don't know. That's rare for me. / I'm undecided. I dislike it. / I've no answer. I expected to have one. / I can't tell you what I'd do. I won't pretend.
+
+words envy
+  terse     Must be nice, having somebody like that. / You're lucky to have that. / I don't have anybody like that. / I had somebody like that once.
+  warm      You hold on to that, honey. I haven't got anybody like that. / That's a lovely thing to have, dear. I miss it. / I'm glad for you. A little jealous, but glad. / Somebody to count on. I'd give a lot for that.
+  dry       Must be nice. I've got a coat I'm fairly close to. / I had a friend like that. It was a dog. Good listener. / I should get myself a friend like that. / You've got a friend like that. I've got a can opener.
+  nervous   That's nice. Nobody would say that about me. Would they? / I wish I had that. I'm not jealous. I'm a bit jealous. / You're lucky. I don't think I've got anybody. Not like that. / Must be nice, being that sure of somebody. I never am.
+  blunt     Lucky you. Nobody's got my back. / Must be nice. I wouldn't know. / Good for you. I've got me. / You've got somebody. Most of us don't. Remember that.
+  careful   You're fortunate. I haven't found that here. / I envy you that, if I'm honest. / That's worth more than food, I think. / I'd like to know what that's like, these days.
+  talkative Boy, I'd love somebody to talk about me like that! / You know what I've got? Me, and I'm tired of hearing from me. / Now that's a friend. I had one of those, back home, two doors down. / Well, aren't you lucky, I'd trade my good boots for that!
+  cold      That must be pleasant. / I wouldn't know. I've not had that. / You're better off than I am, then. / I see. I have no one I could say that of.
+
+# They were told "I saw": so it is "are you sure?", not "how do you know?"
+words wonder
+  terse     Are you sure about that? / You're sure it was them? / How sure are you? / Did you see it up close?
+  warm      Are you sure, dear? I'd hate to think wrong of somebody. / You saw it yourself, honey? You're certain? / Now, are you sure of that? That's no small thing. / Is that really so? You're sure it was food?
+  dry       You're sure? Hunger makes me see pot roast in the clouds. / Are you sure? I waved at a mailbox this week. / You're certain it was food, and not wishful thinking? / You'd swear to that? On a stack of pancakes?
+  nervous   Really? Are you sure? Really sure? / You're sure it was them? What if it was somebody else? / Did you really see that? You're not just saying it? / Are you sure? Because if you're wrong, that's bad. That's bad.
+  blunt     You'd better be sure about that. / Says you. Did you really see it? / You saw that yourself? You're not just guessing? / Don't guess. Do you know that or not?
+  careful   How certain are you? I'd want to be certain. / Did you get a good look? I like to ask. / Is there any chance you were mistaken? / I'd be slow to say that. Are you quite sure?
+  talkative No! Really? You're sure? You saw it, actually saw it? / Hold on, hold on, you're sure about this? Food? A lot of it? / Well, I never! Are you sure, though? People say all kinds of things. / Get out! You saw that? You, with your own two eyes?
+  cold      Are you certain? / You'd stake your word on that? / I'd want proof. How sure are you? / You saw this yourself, I take it.
+
+words sawIt
+  terse     I saw it with my own eyes. / I was right there. I saw it. / I'm sure. I saw it. / I know what I saw. I was close.
+  warm      With my own eyes, dear. I wish I hadn't. / I saw it plain as day, honey. / I'd never say so if I hadn't seen it, dear. / I was as close as I am to you. I saw it.
+  dry       My eyes are the last thing on me that works. I saw it. / I saw it. I'd know food anywhere. We used to be close. / I saw it. I stood there like a dog at a butcher's window. / I'm sure. I don't daydream in that much detail.
+  nervous   I saw it. I'm sure. I went over it in my head all night. / I did see it! I was right there. I held my breath. / I'm sure. I'm never sure, but I'm sure about this. / It was them. I saw it. I looked twice. Three times.
+  blunt     I've got eyes, haven't I? I saw it. / I saw it. You calling me a liar? / I was ten feet away. I saw it fine. / I saw it. I don't guess about food.
+  careful   I saw it clearly, or I wouldn't have mentioned it. / I made sure before I said a word. I saw it. / I had a clear view, and I took my time. I'm certain. / I'm sure. I asked myself the same thing.
+  talkative With these two eyes, and they're good eyes, I can read a billboard! / I saw it, and I stood there so long my foot went to sleep! / I'd swear on my grandmother, and nobody swore on my grandmother! / Saw it? I could draw you a picture! I can't draw, but I could try.
+  cold      I saw it myself. There's no doubt. / I don't repeat rumors. I saw it. / I'm certain. I don't say things otherwise. / I was present. I saw it.
+
+words unfair
+  terse     And they never said a word. That's not right. / They kept quiet about it. I don't like that. / That isn't fair on the rest of us. / They should have told somebody.
+  warm      And not a word to anybody? That's not right, dear. / It's not the food, honey. It's that they kept it quiet. / People are hungry, and they said nothing. That hurts. / I'd have shared. I'd have told everyone. Why didn't they?
+  dry       And they forgot to mention it. How shy of them. / Funny. They never brought it up. / Not a word about it. I guess they didn't want to brag. / And not a word to us. They must be planning a surprise party.
+  nervous   And they didn't tell us? Why wouldn't they tell us? / That's not fair. Is it? They could've said. / They never said anything. Not once. What else aren't they saying? / People are hungry, and they just, they just kept quiet?
+  blunt     And they kept their mouth shut about it. That stinks. / We go hungry, and they say nothing? The hell with that. / They looked us in the face and said nothing. / And not one word to us. Selfish, that's what that is.
+  careful   They might at least have mentioned it. That isn't right. / It sits badly with me that they said nothing. / I can understand keeping food. I can't understand keeping quiet. / They had every chance to tell us. That bothers me.
+  talkative And not a peep! I tell everybody everything, and they say nothing! / And there we are, going on about hunger, and they just nod along! / Well, that's not right, you tell people, that's how I was raised! / They could've said! One word! "Beans"! That's all it takes!
+  cold      They concealed it. I take that poorly. / They said nothing. That was a decision. / It isn't the food. It's the silence. / They let others go hungry without a word. I'll remember it.
+
+# What to do about it.
+
+words askThem
+  terse     We could just ask them. / Let's ask them for some food. / Maybe they'd share, if we asked. / Why don't we ask them for some?
+  warm      We could just ask them nicely, dear. People surprise you. / Maybe nobody's asked them yet. Let's ask. / Let's go and ask them, honey. It costs nothing. / I'd sooner ask them for a little food than sit and wonder.
+  dry       There's always asking them. I hear it used to work. / We could ask them for some. Wild idea, I know. / We could ask, and say please. It's been known to open a can. / Has anybody tried asking them? Or is that too easy?
+  nervous   Could we just ask them? Is that stupid? We could ask. / Maybe we ask them for some? You do the talking, though. / What if we just ask? The worst they can say is no. Right? / I think we should ask them. I'd be scared to. But we should.
+  blunt     So ask them for some. What's so hard about that? / Let's go ask them for food. To their face. / I'd walk up and ask. They can tell me no to my face. / Somebody ask them, for God's sake.
+  careful   We could ask them for a little, politely. / The honest thing would be to ask them. / I'd want to ask them before I thought the worst. / Perhaps we should ask. They may not know we're short.
+  talkative Why don't we just ask them? I'm good at asking, I never stop! / We could ask! Knock, knock, hello, got any beans to spare? / You know what my folks did when we were short? They asked. Let's ask. / Here's a thought, nobody ever thinks of it, we ask them for some!
+  cold      We might simply ask them. / Asking them would settle it. / I suggest we ask for a share. They'll agree or refuse. / Put the question to them. It's only food.
+
+words goodIdea
+  terse     That's a good idea. / Yes. Let's ask. / That's the right way to do it. / Good. We'll do that.
+  warm      That's the kind way to do it, dear. Let's. / I like that. I like you for saying it, too. / Yes, let's. I feel better already. / You're right, honey. Ask first. Always ask first.
+  dry       Talking to people. It's so old-fashioned it might work. / A sensible idea. I didn't know we still made those. / Good plan. Nobody even gets bitten. / That's so reasonable I'm suspicious. Let's do it.
+  nervous   Okay. Yes. That's good. That's better than what I was thinking. / Yes. Asking is good. Will you come with me? / That could work. That could really work, couldn't it? / Okay. We ask. And if it's no, we're no worse off. Okay.
+  blunt     Fine. Good. Better than sitting here whispering. / Huh. That's not stupid. Let's. / Good. About time somebody made sense. / Good. I hate sneaking around.
+  careful   I think that would be wise. / I agree. It's fair to them, and to us. / That would be the decent thing. I'm for it. / Yes. It leaves everybody a way out.
+  talkative Yes! That's what I was about to say! It wasn't, but it's good! / Oh, I like that, clean and simple, no tiptoeing around! / That's a fine idea, and I'll bring a joke to warm them up! / See, this is why you talk things over! Good, good idea!
+  cold      Sensible. I agree. / That's the cleanest way. Do it. / I've no objection. It's a good plan. / Yes. That's how it ought to be done.
+
+words theyWont
+  terse     They won't give us anything. / They'll say no. / They'd only lie about it. / I wouldn't bother. They won't share.
+  warm      Oh, honey, I don't think they'd give us a thing. / I'd love to be wrong, dear, but they'll say no. / They'd smile and send us off hungry. I know the type. / Bless you for hoping. They won't share.
+  dry       They'll share the day the dead take up knitting. / Sure. And then they'll wash our socks. They won't share. / I can hear the no from here. / We could ask a wall, too. The wall might think it over.
+  nervous   They'll say no. And then they'll know that we know. / They won't give us any. They'll just get angry. Won't they? / They won't. I just know they won't. And then what? / I don't think they'd give us any. I don't think they like us.
+  blunt     They won't give us a damn crumb. / Ask them? They'd laugh at you. / Waste of breath. They'll keep it all. / People like that don't share. Grow up.
+  careful   I doubt they'd part with any of it. / I'd expect a polite no, at best. / I don't think asking will get us fed. / If they meant to share, I think they'd have done it by now.
+  talkative Ha! They wouldn't give you the label off the can! / Oh, I know how that goes, it's "so sorry", and the door shuts. / They'll say no, they'll say it nicely, and we'll still be hungry! / They won't! I asked somebody like that for a match once. A match!
+  cold      They'll refuse. / They have no reason to give us anything. / It would be pointless. They won't share. / You'd get an excuse. You wouldn't get food.
+
+words takeIt
+  terse     They wouldn't miss a can or two. / We could just take some. / If a little went missing, who'd know? / They've got plenty. We could help ourselves.
+  warm      They'd hardly notice, dear, if a can walked off. / I'm not proud of it, but we could take just a little. / We'd only take what we need, honey. They'd never miss it. / It's a terrible thing to say, but we could take a can or two.
+  dry       Cans go missing all the time. It's a dangerous world. / I bet they don't count them. One or two could slip away. / It'd be a shame if some of it wandered into my bag. / They've got more than they can carry. I could lighten the load.
+  nervous   What if we took some? Just some. Would they even notice? / I'm not saying steal it. I'm saying, if some was gone, you know? / They wouldn't miss one can. Would they? One? / We could take a little. I can't believe I said that. But we could.
+  blunt     So we take some. They won't starve. / I say we help ourselves. / They've got too much. I'd fix that for them. / I'd take it and sleep fine. They wouldn't miss it.
+  careful   If a small amount were to go, I doubt they'd notice. / I wouldn't want to hurt them. But we could take a can or two. / I'm only thinking out loud. They wouldn't miss a little. / There may be a way to take some without any trouble.
+  talkative One can! Who misses one can? I lose cans all the time! / You know, if I just happened to pass by, and my bag was open. / Say two cans rolled away. Things roll! They'd never know! / My uncle called it borrowing. They'd never miss a little borrowing.
+  cold      Some of it could be taken. They wouldn't notice. / They have more than they need. We could correct that. / A few cans would not be missed. / I would take what we need. No more than that.
+
+words imIn
+  terse     All right. I'm with you. / I'm in. When? / I'll do it with you. / Yes. Let's do it.
+  warm      Lord forgive me, I'm with you, honey. / All right, dear. But only what we need. / I don't like it. I'll come with you, though. / I'm with you. We'll pay it back one day. We will.
+  dry       I've always wanted a life of crime. I'm in. / I'm in. I'll wear my quiet shoes. / You had me at food. I'm in. / Well, my record's been clean too long. Count on me.
+  nervous   Okay. Okay, I'm in. Oh God. I'm in. / I'll do it if you do it. You're doing it, right? / I'm with you. What if they wake up? I'm still with you. / All right. Yes. My heart's pounding, but yes.
+  blunt     Good. I'm in. Don't screw it up. / Hell, I'd have done it without you. I'm in. / I'm in. I'm too hungry to be nice. / Fine by me. They had it coming.
+  careful   I'd want to plan it. But I'm with you. / All right. Quietly, and nobody gets hurt. / I never thought I'd say this. I'm with you. / If we do it, we do it once, and we take little. I'm in.
+  talkative I'm in, I'm in, and I won't say a word, which is a lot, for me! / Count me in! I stole a melon once. I've got experience! / Oh, we're terrible people! Terrible and hungry! I'm with you! / I'm in. I'll be the lookout! I'll hoot like an owl!
+  cold      Agreed. Tell no one. / I'm with you. It's only arithmetic. / I'll take part. We won't speak of it after. / Very well. I've done worse for less.
+
+words wrong
+  terse     That's stealing. / No. That's stealing, hungry or not. / I won't steal from them. / I'm hungry. I'm not a thief.
+  warm      No, honey. Hungry or not, that's stealing. / I couldn't look at myself, dear. It's wrong. / We don't steal from people, dear. We're better than that. / That's somebody's food, dear. You can't just take it.
+  dry       There's a word for that. It used to come with handcuffs. / I've sunk pretty low, but not that low. It's stealing. / Stealing. What a nice way you found to say it. / I still like to look in the mirror. Not often. No stealing.
+  nervous   But that's stealing. Isn't it? That's stealing. / I can't. It's wrong. I'd feel sick. I feel sick now. / We can't steal. If we steal, who are we? / No. No, it's wrong. What if somebody did that to us?
+  blunt     That's stealing. Call it what it is. / I don't rob people. Neither should you. / You're talking like a thief. It's wrong. / Go hungry, then. You don't steal from people.
+  careful   I'm sorry, but that would be stealing. / I can't be part of that. It isn't ours. / I'd rather go hungry than take it that way. It's wrong. / Think about what you're saying. It's theft.
+  talkative Now, no, that's stealing, you can dress it up, but it's stealing! / I took a candy bar once, and I still feel bad. Stealing's wrong! / No, no, no. You can't just take people's food, it isn't right! / I'm as hungry as anybody, but that's not hungry, that's crooked!
+  cold      That's theft. I won't take part. / I don't steal. I have few rules left, but that's one. / Hunger doesn't excuse it. It's wrong. / You're describing a crime.
+
+# After "they wouldn't miss a little" and after "they eat and we don't, whose side are you on?"
+words wouldTell
+  terse     They're my friend. I'd have to tell them. / I can't keep that from {other}. / I'd have to tell them you said that. / You know I'd have to tell {other}.
+  warm      I'd have to tell them, honey. They're my friend. / I can't hear that and say nothing, dear. I'd have to tell them. / {other} trusts me. I can't keep this from them. / Oh, don't. Now I've got to tell them, and I hate it.
+  dry       You do know I'm the one person who'd have to tell them? / I'd have to mention that to {other}. It's in the friend rules. / Wrong ear for that. They're my friend. I'd have to tell them. / {other} always asks what's new. I'd have to tell them this.
+  nervous   I'd have to tell them. I can't not tell them. I'm sorry. / Don't say that to me! Now I have to tell {other}! / They're my friend. I'd have to tell them, or I couldn't sleep. / I'm bad at secrets. And they're my friend. I'd have to tell.
+  blunt     They're my friend. I'd have to tell them, and I'd say who. / You think I'd keep that quiet? I'd go straight to {other}. / You know I'm going to have to tell {other} that? / I'd have to tell them. What did you expect?
+  careful   You should know I'd feel bound to tell them. / I couldn't keep that from {other}. It wouldn't be right. / They're a friend. I'd have to say something to them. / Please don't put me in that spot. I'd have to tell them.
+  talkative I'd have to tell them! I tell everybody everything, they're my friend! / Oh, I can't sit on that, I'd burst, I'd have to tell {other}! / You know I'd have to tell them, right? I'd last about a minute! / See, now I've got to go tell {other}, and that'll be a whole thing.
+  cold      I'd be obliged to tell {other}. Expect that. / They're my friend. They'd have to hear it from me. / I won't keep your secret from a friend. / I'd have to tell them. I don't owe you silence.
+
+words takeBack
+  terse     Forget I said it. / I didn't mean it. / You're right. I shouldn't have said that. / I take it back.
+  warm      Oh, forget I said it, honey. That was the hunger talking. / I'm ashamed of myself. Please forget it. / I didn't mean that, dear. I wish I hadn't said it. / Don't look at me like that, dear. I take it back.
+  dry       Strike that from the record. / That wasn't me. That was my stomach. It's got no manners. / I never said it, and you never heard it. Deal? / Let's pretend I coughed.
+  nervous   Forget it! I didn't mean it. Please forget it. / I was only talking. I didn't mean it. You know I didn't. / I shouldn't have said that. Why did I say that? Forget it. / Sorry. Sorry. It just came out. I take it back.
+  blunt     Fine. I never said it. / All right, all right. It was a dumb thing to say. / Fine, forget it. I was hungry and stupid. / I was running my mouth. Forget it.
+  careful   I spoke too quickly. I'd like to take that back. / That was wrong of me. Please put it out of your mind. / You're right. I'd be ashamed of it tomorrow. / Let me take that back. I wasn't thinking clearly.
+  talkative Forget I said it! I say forty things a day, and that was the worst! / I was joking! I wasn't joking. But I'm joking now. Forget it. / My mouth ran off without me again. Don't listen to it! / Pretend I was talking about the weather! Forget I said it!
+  cold      Disregard that. / It was a poor thought. I withdraw it. / I misspoke. We'll say no more of it. / You've made your point. Consider it unsaid.
+
+# Whose is it, and who says so.
+
+# After "that's stealing" and after "I'd have to tell them".
+words rules
+  terse     Says who? There's no law now. / Whose rules? Nobody's in charge. / Those rules died with everybody else. / Who says so? There's nobody left to ask.
+  warm      Says who, dear? There's nobody left to say. / Oh, honey. Those rules were for when there was supper. / I was raised that way too. But that world's gone. / We had a courthouse for that once, dear. Who decides now?
+  dry       Says who? The sheriff's office? They've stopped answering. / By whose rules? The rule book's holding up a table leg. / I'd ask a judge, but the last one I saw was chewing a sleeve. / Oh, are there still rules? Nobody sent me the new ones.
+  nervous   But who decides that now? Nobody does. That's what scares me. / Are there even rules anymore? Who says so? Who'd check? / There's no police. There's no anybody. So who says? / I used to know what was right. Somebody told me. Who tells us now?
+  blunt     Says who? You? There's no law anymore. / Look around. You see any cops? / Whose rules? Nobody's left to enforce them. / To hell with that. There's no law out here.
+  careful   I wonder whose rules those are now. / By what law? I ask because I don't see one. / That used to be true. I'm not sure who says so anymore. / Someone has to decide what's right now. Who would that be?
+  talkative Says who? The mayor? Last I saw the mayor, the mayor had one shoe! / Whose rules, though? There's no judge, no cop, no meter maid! / I paid a library fine once, out of pure fear. Who'd collect it now? / Oh, rules! Who's keeping them? I haven't met the person. Have you?
+  cold      By whose authority? There's none left. / The law is gone. You're quoting a memory. / Rules need someone to enforce them. I see no one. / Says who? I'd like a name. There isn't one.
+
+words ownIt
+  terse     It's theirs. What's yours is yours. / Food belongs to whoever found it. / If it's not theirs, nothing's ours. / They found it. They keep it.
+  warm      It's theirs, dear. If that stops counting, what have we got? / I want my things to stay mine, honey. So theirs are theirs. / What's theirs is theirs. I'd want the same for you. / People need something that's their own, dear. That food's theirs.
+  dry       It's theirs. I'd like my socks to stay mine, too. / What's yours is yours. Otherwise it's one big yard sale. / If their food isn't theirs, my coat's up for grabs. I like my coat. / Finders, keepers. It's held up better than most laws.
+  nervous   But it's theirs. If it isn't, then mine isn't mine. Right? / What's yours has to be yours. Or somebody could take it all. / It's still their food. I'd want people to leave mine alone. / It's theirs, though. I'd be scared of a world where it isn't.
+  blunt     It's theirs, not yours and not mine. That's the end of it. / What's mine is mine, what's theirs is theirs. Simple. / They got it, they eat it. What's yours is yours. / It's their food. Nobody owes you supper.
+  careful   It belongs to them. That has to mean something. / If we don't respect what's theirs, who'll respect what's ours? / I believe a person's things are their own. Even food. / What's theirs is theirs. Nothing holds without that.
+  talkative It's theirs, fair and square, same as my hat is my hat! / If what's yours isn't yours, I can't even put down my fork! / What's yours is yours! My neighbor had that on a sign. Big dog, too. / If it's not theirs, it's nobody's, and I'd have to sleep on my bag!
+  cold      Property is property. It's theirs. / What's theirs is theirs. The alternative is worse. / It belongs to them. I'd defend my own the same way. / Either things belong to people, or nothing does.
+
+words splitIt
+  terse     Food should be shared. All of it. / Put all the food together. Split it even. / Everybody should get the same to eat. / Nobody should eat while others don't.
+  warm      Food ought to be shared out, dear. Every bit. / One big pot, and everybody gets a bowl. That's what I'd do. / Nobody should go hungry next door to a full shelf. We should share. / Put all the food on one table, honey, and we all sit down.
+  dry       One pile of food, equal shares. Even a card game manages that. / Share all the food out. Then we can be equally miserable. / I'd put all the food in one heap and count heads. Living ones. / Everybody gets the same beans. Nobody's happy. That's fair.
+  nervous   Shouldn't we share food? All of it? Then nobody has to be scared. / If everybody put their food together, it'd be fair. Wouldn't it? / I think food should be for everyone. Is that silly? / We should split all the food. Even mine. Even the good stuff.
+  blunt     Share the food out. All of it. No exceptions. / Nobody gets two plates until everybody's had one. / All the food in one place, and anybody who hides some is out. / You eat, I eat, they eat. That's the only rule I want.
+  careful   I think all the food should be counted and shared. / It would be fairer to put the food together and divide it. / Everyone's share of food should be the same, out in the open. / If food were shared, nobody would have to hide it.
+  talkative You put it in one pot, and everybody gets a spoon! That's my view! / Share all the food, like a church supper, only with more beans! / I say one big pile of food, one for you, one for me, all around! / All the food on one table, that's how we did it for every funeral.
+  cold      Food should be pooled and divided equally. / Equal shares of food. It's the only thing that keeps the peace. / One store of food. One count. Everyone the same. / Shared food is fair food. Private food causes trouble.
+
+words strong
+  terse     Food belongs to whoever can keep it. / You have it if you can hold it. / If you can't guard your food, it isn't yours. / The strong eat. That's how it is.
+  warm      I hate to say it, dear, but you own what you can hold on to. / Food goes to whoever can keep it now. I wish it didn't. / Nobody hands you anything now, honey. You hold on, or you lose it. / It's sad, dear, but food stays with whoever can guard it.
+  dry       Food belongs to whoever's still standing next to it. / Food's yours until somebody bigger gets hungry. / Owning a thing is a strong grip and a locked door. / I believe the legal term now is "try and stop me".
+  nervous   I think whoever can hold on to it gets it. Isn't that awful? / It just goes to the strong ones, doesn't it? It always does. / If you can't protect your food, it's gone. That's just how it is. / Nobody keeps food because it's fair. They keep it if they can.
+  blunt     If you can't hold it, you don't own it. / Strong ones eat. Weak ones complain. / Food's yours until somebody takes it. That's the only law. / You want to keep your food? Be hard to rob.
+  careful   In the end, food belongs to whoever can protect it. / I don't like it, but a thing is yours if you can hold on to it. / I've seen who keeps their food. It's the ones who can guard it. / People own what they can defend. I've stopped arguing with that.
+  talkative You can hold it, it's yours, you can't, it's somebody's lunch! / It's musical chairs, only it's beans, and the big ones sit! / I saw two dogs and one bone once. Well, it's the big dog's bone. / Finders keepers is out! It's holders keepers now, that's all it is!
+  cold      Possession is a matter of strength. It always was. / Food goes to those who can hold it. / What you can't defend, you've only borrowed. / The strong keep what they have. I don't say it's good.
+
+# With any of the three views above, so nothing about which.
+words agree
+  terse     I see it the same way. / That's what I think too. / You're right about that. / I'd say the same.
+  warm      I feel just the same, dear. / You took the words right out of my mouth, honey. / That's how I've come to see it too, dear. / I'm glad it's not just me who thinks so.
+  dry       I hate agreeing with people. But there we are. / Write that on a wall somewhere. I'd sign it. / Well said. I was working up to it. / I can't argue with that. I tried for a second.
+  nervous   Yes. I thought so too. I was scared to say it. / I agree. I think I agree. No, I do. / That's what I think! I thought nobody else did. / You're right. It feels better to hear somebody say it.
+  blunt     You're damn right. / Finally, somebody with sense. / Yeah. Anybody who says different is a fool. / You said it. I've got nothing to add.
+  careful   I've come to the same conclusion. / I think that's right. I've thought about it a good deal. / On that, you and I agree. / I'd put it more gently, but yes.
+  talkative That's it exactly! I've been saying that to anybody who'd listen! / Yes! Shake on it! See, we think alike, you and me! / I couldn't have said it better, and I'd have used more words! / You and me both! I told a scarecrow the very same thing!
+  cold      We're of one mind on that. / You're correct. / I agree. It's rarely put so plainly. / That's my view as well.
+
+words differ
+  terse     I don't see it that way. / No. I can't agree with that. / You and I differ there. / That's not how I'd want it.
+  warm      I can't go along with that, dear. / Oh, honey, no. I don't believe that. / I hope you don't mean that. I see it differently. / You've got a good heart, but I think you're wrong.
+  dry       An interesting view. Wrong, but interesting. / I'd agree, but I'd have to hit my head first. / That sounded better in your head, didn't it? I don't agree. / We'll have to differ. I'll try to go on living.
+  nervous   I don't know about that. I think, no. I don't agree. Sorry. / That doesn't sound right to me. Don't be mad. / Do you really believe that? I don't. I don't think I do. / I see it the other way. Is that okay? Can we differ?
+  blunt     No. You're wrong. / That's garbage, and you know it. / That's the dumbest thing you've said all day. / You believe that? I sure don't.
+  careful   I respect that, but I don't agree. / I'm afraid I see it differently. / I'd be uneasy living by that. / I've heard that before. I've never been convinced.
+  talkative No, no, see, I'd say the opposite, the complete opposite! / Oh, we could argue that one till Christmas, because I don't agree! / I like you, but boy, do I not like that idea! / Now there you lose me. You had me, and then you lost me.
+  cold      I disagree. / You're mistaken, in my opinion. / I don't share that view. / I can't accept that. I've seen where it goes.
+
+# You and me.
+
+# After "I don't know", "I'd have to tell them" and "I don't see it that way".
+words trustYou
+  terse     I told you because I trust you. / I only said it because I trust you. / I wouldn't say it to just anybody. / I said that to you. Nobody else.
+  warm      I only said it because I trust you, honey. / I thought I could tell you things, dear. I trust you. / I don't open my mouth to everyone. I trusted you. / I told you like I'd tell family. That means something to me.
+  dry       I told you because you seemed safe. Don't prove me wrong. / I trust about two people. You're one. I forget the other. / I don't say these things for fun. I trusted you. / I was honest with you. It's a bad habit. I trust you.
+  nervous   I only said it because I trust you. I do. I think I do. I do. / I don't tell people things. I told you. So I must trust you. / Please. I only said it because it was you. / I thought you were safe to talk to. I still think so. I do.
+  blunt     I said it to you because I trust you. Don't make me sorry. / I don't talk to people. I talked to you. That's trust, damn it. / I trusted you with that. Don't be a rat. / You think I say that to everybody? I trusted you.
+  careful   I spoke freely because I trust you. I hope I'm right to. / I was open with you. I'm not, usually. / I tell you things I wouldn't tell others. I trust you. / I'd not have said it if I didn't trust you.
+  talkative I talk to everybody, sure, but that, I only said to you! / I said it because I trust you, and I'm picky, believe it or not! / Look, most of what I say is fluff. That was real. I trusted you. / I didn't even tell the mailman that, and I told the mailman a lot!
+  cold      I said it because I trusted you. I don't do that lightly. / I extended you some trust. Note it. / I was candid with you. That's unusual. / I assumed you could be trusted. I hope I was right.
+
+words canTrust
+  terse     You can trust me. / I won't let you down. / You did right to trust me. / I'm on your side.
+  warm      You can trust me, honey. Always. / I'd never do you harm, dear. You know that. / You were right to trust me. I mean that. / I'm on your side, dear. I always was.
+  dry       You can trust me. I've got nobody to sell you out to. / I'm very trustworthy. It's my only selling point. / I won't let you down. I'd never hear the end of it. / Your trust is safe with me. Your crackers might not be.
+  nervous   You can. You can trust me. I'd feel terrible otherwise. / I won't let you down. I'll try so hard not to. / You trust me? Nobody says that. You can. You can. / I'm on your side. I am. Even if I don't sound like it.
+  blunt     You can trust me. I'm rude, not crooked. / I don't sell people out. / Relax. I'm not your problem. / If I had a problem with you, you'd know. We're good.
+  careful   You can trust me. I take that seriously. / I'm glad you told me. I'll be careful with it. / You weren't wrong about me. / I'd like to be worth that. I'll try to be.
+  talkative You can trust me! I talk, sure, but I know what matters! / Well, now I'm flattered! You can trust me, hand on heart! / I'd never do you dirty, I'd trip over my own tongue first! / You and me, we're fine! You picked a good one to trust!
+  cold      You can trust me. I'll only say it once. / Your trust isn't misplaced. / I don't betray people. It's untidy. / You judged me correctly.
+
+words dontMakeMe
+  terse     Then don't make me choose. / Don't put me in the middle. / Then don't ask me to pick a side. / I trust you too. Don't make me choose.
+  warm      Then please don't make me choose, dear. / I care about you, honey. Don't ask me to pick. / Don't put me between people, dear. It breaks my heart. / I'm glad of it, dear. Just don't ask me to take sides.
+  dry       Then don't make me pick teams. I was always picked last. / That's nice. It'd be nicer if I didn't have to choose. / I'm flattered. I'd be more flattered if I didn't have to choose. / I make a lousy referee. Don't ask me to pick a side.
+  nervous   Then don't make me choose. Please. I'm no good at it. / I can't pick between people. I can't. Don't ask me to. / Don't make me pick a side. Why does there have to be a side? / I don't want to be in the middle. I'm in the middle, aren't I?
+  blunt     Then quit making me choose. / Don't lean on me with that. I'm not picking sides. / Trust's got nothing to do with it. Don't make me choose. / You don't get to use that to make me pick.
+  careful   Then I'd ask you not to make me choose. / I value that. Please don't make me weigh it against someone else. / I'd rather not be asked to take a side. / I can be fair to you, if you don't make me choose.
+  talkative Then don't make me choose! I can't even choose a hat! / I had two aunts who didn't speak. Never again. Don't make me pick! / I'm everybody's friend, that's my whole trouble! Don't make me pick! / Oh, don't do that. Don't put me in the middle. I get hives!
+  cold      Then don't force a choice on me. / I don't take sides on request. / If you trust me, don't make me choose. / Trust doesn't oblige me to choose. Don't ask.
+
+words stick
+  terse     We'd do better together. / We should stick together. / Two of us beats one. / I'd feel safer if we stuck close. / You and me should look out for each other. / I say we don't do this alone.
+  warm      We'd manage better side by side, honey. / We ought to look after each other, dear. That's how we'll last. / I'd rest easier if we stuck together, you and me. / Nobody should be on their own now, dear. Let's stick together. / Whatever else, we should hold on to each other. / We should stay close, honey. Two can keep each other sane.
+  dry       We should stick together. I need somebody to blame. / We'd do better as a pair. Half as much talking to myself. / I'd rather be wrong with company. Let's stick together. / We could team up. We'd be half as doomed. / Stick with me. I'm no use, but I'm somebody. / People who stick together get eaten less. I've kept count.
+  nervous   We should stick together. Shouldn't we? I think we should. / I don't want to do this on my own. We could stick together. / It's safer with two. Everybody says so. We should stay close. / If we stuck close, somebody would at least hear us yell. / Can we just agree to look out for each other? Please? / I'm better when there's somebody. We'd both be better. Right?
+  blunt     We stick together or we die stupid. / You're a pain, but we'd do better together. / Alone, we're both dead. Let's not be dead. / Stick with me. I don't say that to many people. / We need each other. I don't like it either. / You watch my back, I'll watch yours. That's the deal.
+  careful   I think our chances are better if we stay together. / I'd suggest we look out for each other. / It might be wise for us to stick together. / We don't have to be alike to look after each other. / We should pair up. One can sleep while the other watches. / I'd feel better if we could rely on each other.
+  talkative You know what we should do? Stick together! Like gum on a shoe! / We'd do better as a team, and you'd never be short of talk! / Geese do it! They fly in a bunch! We should stick together too! / We'd make a team! One of us can reach the top shelf! / Let's stick together, you and me, I'm good company after a while! / I'd sooner have you around than not, and that's how people last!
+  cold      We'd be better off together. That's only practical. / Two survive longer than one. I suggest we cooperate. / I propose we stay close. It's to both our benefit. / Alone, the odds are poor. We should stay together. / I'd prefer to have you nearby. For practical reasons. / It makes sense to rely on each other. I don't say that lightly.
+
+# After "we'd do better together", "I miss them too" and "who'll be next": so never just "yes".
+words together
+  terse     I'll stick with you. / I've got your back. / We'll look out for each other. / You're not on your own.
+  warm      You've got me, honey. I'm not going anywhere. / We've got each other, dear. That's not nothing. / I'll be right here, as long as you'll have me. / We'll get each other through. I've made up my mind.
+  dry       You're stuck with me. I don't come with a receipt. / I'll stay close. Somebody has to keep you humble. / We've got each other. I've had worse luck. / I'm staying with you. You'd only get into trouble.
+  nervous   Don't leave, okay? And I won't either. / We've got each other. That's good. That helps. Does it help you? / I'll stay close. I'd rather stay close anyway. / I'll watch out for you. You'll watch out for me? Okay. Good.
+  blunt     I'm not going to let you die. Too much trouble. / I've got your back. Don't make a thing of it. / You've got me. Could be worse. / We look after each other. That's all there is now.
+  careful   I'll be there if you need me. You can count on it. / Let's keep an eye on each other, from here on. / You and I will look out for each other. I'd like that. / I won't leave you to face it alone.
+  talkative You've got me, and I'm a lot, so that's like having two people! / We'll stick close, you and me, salt and pepper, that's us! / I'm right here, and I'm hard to lose, people have tried! / You won't be alone, I'll see to that, and I come with stories!
+  cold      I'll stand with you. / You may rely on me. / We'll keep each other alive. I intend to. / You won't face it alone. That's all I'll say.
+
+words alone
+  terse     I do better on my own. / I'd rather be by myself. / I'm fine by myself. / I don't need anybody.
+  warm      That's sweet, honey, but I do better alone. / Don't take it hard, dear. I'm easier on my own. / I can't lose anybody else. It's better if it's just me. / You're kind to ask. I've gotten used to my own company.
+  dry       I'm already in a group. It's me. We get along. / I work alone. Fewer meetings. / I tried people. I didn't care for it. / I'm hard enough to put up with by myself.
+  nervous   I can't. People make me jumpy. I'm better alone. / When it's just me, there's only me to worry about. You see? / It's not you. I just do better by myself. Sorry. / If I'm alone, nobody dies because of me. So. No.
+  blunt     No. I do fine by myself. / People get you killed. I'm better off alone. / I'm not looking for a partner. / I don't want anybody slowing me down.
+  careful   Thank you, but I'm better on my own. / I'd rather not depend on anyone just now. / I've done all right by myself. I think I'll keep to it. / It isn't a judgment on you. I prefer to be alone.
+  talkative You'd think I'd want the company, but no, I do better alone! / I talk to everybody, and then I go off by myself, that's how I like it. / Oh, I've tried it, and I wander off every time, I can't help it! / No, I'm like a cat. Friendly, and then gone. I do better by myself.
+  cold      I'm more effective alone. / I prefer to answer only for myself. / No. I travel lighter without others. / I decline. I do well enough by myself.
+
+# Closes nearly anything.
+words letBe
+  terse     Let's leave it there. / We'll talk about something else. / All right. Enough of that. / I'll say no more about it. / Let's drop it. / We don't have to settle it today.
+  warm      Let's leave it be, dear. / All right, honey. We won't talk about it anymore. / It's not worth falling out over. Let's let it rest. / Let's not spoil the day with it, dear. / Come on. Let's talk about something nicer. / Let's let that one lie, dear. It's had its turn.
+  dry       Let's stop there, while we still like each other. / Good talk. Let's never have it again. / I vote we change the subject. All in favor? / Let's put a lid on that and sit on it. / Well, that's enough of that for one lifetime. / Let's bury it. We're good at burying things.
+  nervous   Can we leave it? I'd like to leave it. / Okay. Let's stop. I don't like talking about this. / Let's not do this. Let's talk about anything else. / Maybe we just leave it there. Okay? Are we okay? / I don't want to argue. Are we arguing? Let's leave it. / That's enough, I think. My stomach's in a knot.
+  blunt     Enough. I'm sick of the subject. / Drop it. I'm dropping it too. / Fine. We're done with that. / Leave it. It's going nowhere. / I'm not talking about this all day. / That's it. Next subject.
+  careful   I think we'd better leave it there. / Let's set it aside before one of us says too much. / I'd like to let the matter rest. / Perhaps it's best we say no more about it. / Then let's leave it as it is, for now. / I'd rather not take this any further today.
+  talkative Okay, let's talk about something else, anything, ask me about soup! / Let's leave it there, and you know I never leave anything there! / You know what? Let's not. Let's talk about boats. / We'll go in circles, I know us, so let's leave it. / I'm zipping it. Subject closed. Look, it's zipped! / Enough of that, it'll give us both a headache!
+  cold      We'll leave it there. / The subject is closed. / There's nothing to gain by going on. / Let it rest. / I suggest we speak of something else. / That's enough on the matter.
+
+# Somebody who can't be trusted.
+
+words badWord
+  terse     I don't trust {other}. / Watch out for {other}. / I'd be careful around {other}. / {other} is trouble. I'm sure of it. / I don't turn my back on {other}. / I don't like having {other} around.
+  warm      I don't say this lightly, dear, but I don't trust {other}. / Be careful of {other}, honey. I mean it kindly. / I try to like everybody. I can't like {other}. / I want you safe, so I'll say it. Watch {other}. / There's something about {other} I can't warm to, dear. / I gave {other} every chance, honey. I don't trust them.
+  dry       I trust {other} about as far as I can throw a truck. / If {other} says it's raining, I go and check. / I'd turn my back on the dead before I'd turn it on {other}. / {other} has an honest face. I wonder whose it is. / I like most people. Then there's {other}. / I'd lend {other} nothing. Not even the time.
+  nervous   Do you trust {other}? I don't. I don't think I do. / Is it just me, or is there something off about {other}? / I don't feel safe around {other}. I can't help it. / Don't tell anyone, but {other} scares me a little. / I keep an eye on {other}. Do you? You should. Maybe. / I don't trust {other}. There. I said it. Did anybody hear?
+  blunt     I don't trust {other}, and neither should you. / {other} is no good. / I wouldn't turn my back on {other} for a second. / {other} is a snake. There, I said it. / If {other} told me the time, I'd call it a lie. / Keep {other} away from me. I don't trust them.
+  careful   Between us, I don't trust {other}. / I'd be a little careful with {other}, if I were you. / I'm slow to judge, but I have my doubts about {other}. / I don't say much about people. I'd watch {other}. / I've learned not to rely on {other}. / You may think differently, but I'm wary of {other}.
+  talkative You know me, I like everybody, but I don't trust {other}! / I've got a nose for people, and {other} smells like trouble! / I'd tell {other} good morning, and that's all I'd tell them. / Can I say something? It's {other}. I don't trust them one bit. / My aunt would've had {other} figured out by the porch steps. / There's people, and there's {other}, and I count my fingers after!
+  cold      I don't trust {other}. I have my reasons. / {other} is not to be relied on. / I keep {other} at a distance. I'd advise the same. / I've formed a view of {other}. It isn't good. / I wouldn't leave {other} alone with anything of mine. / You'd do well to be wary of {other}.
+
+words sameHere
+  terse     I don't trust them either. / I feel the same about them. / I've never trusted them. / Same here. I don't like them.
+  warm      Oh, I'm so glad you said it. I don't trust them either. / I've felt that too, dear. I didn't like to say. / It's not just you, honey. I feel it too. / I'm sorry to say it, but I feel just as you do about them.
+  dry       Good. I thought it was only my bad nature. / I don't trust them either. It saves time. / I wouldn't buy a used car from them. Or a new one. / We should start a club. I don't trust them either.
+  nervous   You too? Oh, thank God. I don't trust them either. / I feel that way too. I thought I was being mean. / They make my neck prickle. I don't trust them either. / I don't like being alone with them. So it isn't just me.
+  blunt     I can't stand them either. / I've been saying that for days. Bad news, that one. / I've got no use for them either. / You're telling me. I know what they're like.
+  careful   I've had the same feeling. I kept it to myself. / I don't trust them either, since you mention it. / I'm relieved to hear it. I have my own doubts about them. / I'd come to that too, from what I've seen.
+  talkative Oh, me too! I didn't want to be the one to say it! / You're right, you're right, I wouldn't trust them with a paper clip! / I've got stories about them! I don't trust them either! / Well, that's two of us, and I usually like a rascal!
+  cold      I share your opinion of them. / I've reached the same view. / You're right to think so. They've earned it. / I don't trust them. I never have.
+
+words whatDid
+  terse     Why? What did they do? / What happened? / Did they do something to you? / What have they done?
+  warm      Why, dear? What did they do to you? / Oh no. Did something happen, honey? / You don't say that for nothing, dear. What did they do? / Tell me, dear. What happened with them?
+  dry       What did they do? I'd like to rule out humming. / That sounds like a story. What did they do? / And how did they earn that? / Somebody made an impression. What did they do?
+  nervous   Why? What did they do? Should I be worried? / What happened? Is it bad? Tell me if it's bad. / They did something? What? What did they do? / Did they hurt you? Did they? What happened?
+  blunt     What did they do? Spit it out. / That's a big thing to say. Why? / So what did they do to you? / Give me a reason. What did they do?
+  careful   May I ask why? Did something happen? / That's a serious thing to say. What did they do? / I'd want to know why, before I believe it. / What makes you say that? Did they do something?
+  talkative Ooh, what did they do? I mean, that's terrible. What did they do? / Really? Now you can't stop there! What happened? / What, why, when? Nobody tells me anything! What did they do? / No! What did they do? Was it bad? I bet it was bad.
+  cold      On what grounds do you say that? / Explain. What did they do? / You have a reason, I assume. What is it? / What did they do, exactly?
+
+# It has to fit anything from a theft to a blow.
+words toldYou
+  terse     Enough that I count my things now. / Enough that I lock my door. / They did me wrong. I won't forget it. / They showed me who they are.
+  warm      Enough, dear. I don't leave my door open now. / They did me wrong, honey. I'd sooner not go into it. / Something a decent person wouldn't do. Let's say that. / They wronged me, dear, and they weren't sorry.
+  dry       Let's say they won't be getting a birthday card. / Enough that I sleep with my boots on. / They taught me a lesson. I hadn't signed up for the class. / Enough that I count my spoons. And my teeth.
+  nervous   I don't want to say all of it. It was bad. It was bad enough. / Enough that I check behind me when they're around. / They did me wrong, and they knew it was wrong. They knew. / I still think about it. I don't want to say. It wasn't right.
+  blunt     They crossed me. That's all you need to know. / Enough that I want a wall between us. / They did me dirty, and they'd do it to you. / Something they'd better not try again.
+  careful   They wronged me. I'd rather leave the details out. / Enough that I count my things when they've been by. / I'll only say that I thought better of them, once. / Enough that I haven't turned my back on them since.
+  talkative Oh, I could tell it for an hour. Short version, they did me wrong! / Enough that when they walk in, I put my hand on my bag! / What didn't they do? They did me a bad turn, and they knew it! / I gave them a smile, and what I got back, you don't want to know!
+  cold      They acted against me. I don't forget that. / They did me harm. The details are mine. / Enough to settle the question of their character. / They made themselves my enemy. It took them a minute.
+
+words keepClear
+  terse     I'll keep away from them. / I'll stay clear of them. / I won't go near them. / I'll keep my distance from them.
+  warm      I'll give them plenty of room, dear. / I'll stay out of their way, honey. You do the same. / I'd sooner keep clear of them. Life's hard enough. / I'll be polite to them. From the other side of the street.
+  dry       I'll admire them from a distance. A long one. / I'll wave if I see them. From a roof. / I'll keep a room between us. Two, if there's two. / I'll cross them off the dinner list.
+  nervous   I'm staying away from them. I mean it. Far away. / I'll keep back from them. What if they come over, though? / I won't be alone with them. I won't. Not now. / I'll keep my distance from them. A lot of distance.
+  blunt     I'm keeping away from them. They'd better keep away from me. / I'll stay out of their way, and they'd better stay out of mine. / I've got no business with them. I'll keep it that way. / They can keep to their side of town.
+  careful   I'll keep my distance from them, and I'll be civil about it. / I think it's best if I stay out of their reach. / I'll be careful where I stand when they're around. / I won't start anything. I'll just keep away from them.
+  talkative Well, I'll steer around them like a pothole! / I'm giving them a wide berth, wide as a barn! / I see them coming, I'm going the other way, whistling! / I'll keep away from them, and for me, not talking is hard work!
+  cold      I'll avoid them. / They'll get no closer to me than they are now. / I'll have nothing to do with them. / I'll keep them where I can see them. No nearer.
+
+words twoSides
+  terse     There might be another side to it. / Maybe they had a reason. / I'd want to hear their side. / People do bad things when they're scared.
+  warm      Maybe they were scared, dear. People aren't themselves now. / I'm sorry, honey. I'd still like to hear their side. / There's usually two sides, dear. Even to the bad ones. / Could be they're sorry, honey, and don't know how to say it.
+  dry       I bet they tell it differently. People do. / There's two sides to everything. Even a pancake. / I'd like to hear their version. For balance. / I'm sure they're the hero when they tell it.
+  nervous   Maybe they didn't mean it? Maybe there's more to it? / I believe you. I do. But what if they had a reason? / There's always another side, though. Isn't there? / What would they say about it, though? I'm only wondering.
+  blunt     That's your side. I'd want theirs. / Nobody's ever wrong in their own story. That goes for you, too. / I've heard one side. That's half. / Everybody's got a story. They've got one too.
+  careful   I don't doubt you, but there may be more to it. / I'd want to hear them out before I judged. / It may look different from where they stand. / I try to leave room for what I don't know about people.
+  talkative Well, there's two sides, there's always two, sometimes three! / Now, I wasn't there, and they might tell it another way. / I knew a mean old man once, and it turned out to be bad teeth! So. / Could be a mix-up! Half my life has been mix-ups!
+  cold      I've heard one account. There are two. / They may have had their reasons. / I'll reserve judgment until I've heard them. / Your version is noted. Theirs may differ.
+
+# Somebody who died.
+
+words missThem
+  terse     I keep thinking about {gone}. / I miss {gone}. / I still look for {gone}. / {gone} should be here. / I can't get {gone} out of my head. / It's not the same without {gone}.
+  warm      I can't stop thinking about {gone}, honey. / I keep wanting to tell {gone} things. Silly of me. / I dreamed about {gone} last night. It was so nice. / Some mornings I forget that {gone} is dead, dear. / I'd give anything for one more supper with {gone}. / I set something aside for {gone} today. Then I remembered.
+  dry       I miss {gone}. Even the complaining. Mostly the complaining. / I still save up jokes for {gone}. They're going stale. / It's too quiet without {gone}. I never thought I'd say that. / {gone} still isn't here. I keep checking. / I was just about to argue with {gone}. Hard to do now. / I miss {gone}. Don't tell them. Well. You can't.
+  nervous   I keep thinking I hear {gone}. I don't. I know I don't. / I can't stop thinking about {gone}. Is that normal? / I think about {gone}, and then I can't breathe right. / What if I forget what {gone} sounded like? / I keep thinking about {gone}. What I should've done. / I almost said good night to {gone}. Last night. Out loud.
+  blunt     I miss {gone}. That's all. Don't make it weird. / It makes me so damn mad that {gone}'s dead. / {gone} deserved better than that. I keep thinking about it. / I keep thinking about {gone}. I wish I'd quit. / It should've been somebody worse than {gone}. / I can't shake it. {gone}. I can't shake it.
+  careful   I've been thinking about {gone} a good deal lately. / I find I still make room for {gone}. / Losing {gone} catches me at odd times. / I never thanked {gone} properly. I think about that. / I don't bring up {gone} much. But I miss them. / I passed a place {gone} liked. It took me a while.
+  talkative I had a whole story today, and I wanted to tell it to {gone}. / I keep thinking about {gone}. I talk all day, and it doesn't help. / Something funny happened today, and I turned around for {gone}. / I keep bringing up {gone}. I can't help it. I don't want to. / {gone} used to let me go on and on. Nobody lets me go on like that. / I miss {gone} something awful. I'm only loud so I don't hear it.
+  cold      I find myself thinking of {gone}. / I didn't expect to miss {gone}. I do. / {gone}'s absence is noticeable. To me, at least. / I think of {gone} more than is useful. / {gone} was worth ten of most people. I notice the lack. / I've caught myself waiting for {gone}. It's irrational.
+
+words missToo
+  terse     I knew them. I miss them too. / I think about them too. / I miss them every day. / {gone} was good to me. I miss that.
+  warm      Oh, honey, I miss them too. / I knew them, dear. I've had my cry over it. / {gone} was so good to me. I think of them all the time. / I miss them as well. Let's miss them together, dear.
+  dry       I miss them too. Even the parts that drove me crazy. / I knew {gone}. They still owe me an argument. / I keep leaving them the good chair. I miss them too. / I miss them. Nobody's insulted me properly since.
+  nervous   I miss them too. I didn't know if I should say. / You too? I thought it was just me. I miss them so much. / I knew them. I keep thinking they'll walk in. They won't. / I see them everywhere. The back of a head, a coat. I miss them.
+  blunt     I miss them too, damn it. / You're not the only one. I knew them too. / {gone} was one of the good ones. It stinks. / I liked them. I don't like many people.
+  careful   I knew them as well. I miss them more than I expected. / I think of {gone} too. I didn't know whether to say so. / They mattered to me, too. I'd like you to know that. / I've missed them quietly. I'm glad you said it out loud.
+  talkative Oh, I miss them too! I had so much left to tell them! / I knew {gone}! I've got a dozen stories, and they all hurt! / Me too, me too, I still save them a seat when I sit down! / I knew them, and I'll tell you, it all went quiet after.
+  cold      I miss them as well. I don't say so often. / {gone} had my respect. I feel the loss. / I knew {gone}. You're not alone in that. / I think of them also. It doesn't pass.
+
+words sorryFor
+  terse     I'm sorry. I mean it. / I'm sorry for your loss. / I'm sorry they're dead. / That's hard. I'm sorry.
+  warm      Oh, honey. I'm so sorry. / Come here, dear. I'm sorry. / I'm sorry. You must have loved them very much. / It's a hard thing to carry, dear. I'm sorry you have to.
+  dry       I'm sorry. I don't have a joke for that. / I'm sorry. I'd say something wise, but I'd ruin it. / That's rotten. I'm sorry. No punch line. / I'm no good at this, but I'm sorry. I am.
+  nervous   I'm so sorry. I never know what to say. I'm sorry. / Oh. Oh, I'm sorry. Do you want to sit down? / I'm sorry. Is it okay that I said that? / I'm sorry. I wish I could fix it. I can't, can I?
+  blunt     That's rough. I'm sorry. / Damn. I'm sorry. / I'm sorry. It's not fair, and nobody's going to say it is. / Sorry. I don't do speeches, but I'm sorry.
+  careful   I'm sorry. I won't pretend to know how it feels. / I'm very sorry for your loss. / I'm sorry. Take whatever time you need. / I'm sorry. If you want to talk about them, I'll listen.
+  talkative Oh, I'm sorry, I'm so sorry, and I'll stop there for once. / I'm sorry. I talk a lot, but I can listen, too. / That's awful, I'm sorry, I wish I had the right words for you. / I'm sorry. My grandmother sent pie for this. I'd send pie.
+  cold      You have my sympathy. / I'm sorry for it. Truly. / I'm sorry. I know that's not much. / My condolences. I do mean them.
+
+words thanksFor
+  terse     Thank you for saying that. / Thanks. It helps a little. / Thank you. I'll be all right. / That's good of you. I'm all right.
+  warm      Thank you, dear. It helps to say it out loud. / You're kind. I'll be all right in a while. / Bless you for listening, honey. / Thank you. They'd have liked you, dear.
+  dry       Thanks. That's better than a casserole. / Thank you. I'm fine. I'm not, but it's quicker. / Thanks. I'll go back to being cheerful. Any day now. / Thank you. You're better at this than you think.
+  nervous   Thanks. Sorry. I didn't mean to bring everybody down. / Thank you. I'm okay. I think I'm okay. / Thanks for not telling me to get over it. / Thank you. I'm not crying. I'm a little bit crying.
+  blunt     Thanks. All right. I'm done moping. / Thanks. It doesn't fix it, but thanks. / Thanks. Don't tell anybody I got like this. / Thanks. Most people just look at their shoes.
+  careful   Thank you. I don't talk about it easily. / That's considerate. Thank you. / Thank you. It's a little lighter, having said it. / I'm grateful you didn't hurry past it.
+  talkative Thank you. See, I can do short. Thank you. / Thanks for listening, people mostly run when I start. / Thank you. I'd tell you all about them, but I'd never stop. / That's nice of you. I needed to say it to somebody, not a wall.
+  cold      Thank you. That was well said. / I appreciate it. I won't go on. / Thank you. I'm managing. / That was kind. I'm not used to speaking of it.
+
+words whoNext
+  terse     I wonder who's next. / Who'll it be next time? / I look around and wonder who's next. / Sometimes I think I'll be next.
+  warm      I catch myself wondering who'll be next, dear. / I look at everybody a little longer now. Who'll be next? / I count us every night, honey. I'm scared who'll be next. / I keep asking who's next. I wish I'd stop.
+  dry       Makes you wonder who's next. I've got a list. I'm on it. / I try not to guess who's next. I'm usually right. / I'd bet on who's next, but I don't like the odds on me. / We're getting to be a short guest list. Who's next, I wonder.
+  nervous   Who's it going to be next? You ever think about that? I do. / What if I'm next? Or you? I think about it all the time. / I keep thinking, who's next? And then I can't sleep. / It'll be somebody. It's always somebody. Who's next?
+  blunt     One of us is next. That's how it goes. / So who's next? Somebody is. / We're dropping one by one. Who's next? / Could be me next. Could be you. Nobody asks.
+  careful   I sometimes wonder who'll be next. I don't like to say it. / I say proper goodbyes now. You never know who's next. / It makes me think about who we could lose next. / I try not to wonder who's next. I do, though.
+  talkative You ever lie there and wonder who's next? I do, and I can't hush it! / I keep thinking, who's next, and I look at everybody's faces. / There used to be so many of us to talk to. Who goes next? / It goes around in my head like a jukebox. Who's next, who's next.
+  cold      One wonders who will be next. / There'll be another. I try to guess who. I shouldn't. / By the numbers, someone is next. I think about that. / I ask myself who's next. There's never a good answer.
+
+# What comes of it later.
+
+words beg
+  terse     Could you spare some food? / Is there anything I could eat? / I'm hungry. Can you spare some food? / Could I have a little of your food?
+  warm      I hate to ask, dear, but could you spare a bite? / Honey, would you have a little something I could eat? / Could you share some food with me? I'd be so grateful. / I wouldn't ask if I weren't so hungry. Could you spare some food?
+  dry       Do you need a food taster? I'm very hungry and I start now. / Could you spare some food? I can pay in compliments. / Any chance of something to eat? I'll wash the can. / Could you spare a bite? My stomach's started writing to me.
+  nervous   Could you, would you have any food? Just a little? / I'm sorry to ask. Could I have something to eat? Anything? / You can say no. But do you have any food to spare? / I'm really hungry. Could you spare some? Sorry. Could you?
+  blunt     You've got food. Can I have some? / I'm starving. Got any food you can spare? / I'll ask straight. Can you give me something to eat? / I don't like begging. Can you spare some food or not?
+  careful   May I ask if you have any food to spare? / I'd not trouble you if I had a choice. Could I have some food? / I understand if not. Could you spare me a little to eat? / Could I ask you for some food? Only what you can do without.
+  talkative Say, you wouldn't have some food going spare? A can? Half a can? / I'll come right out with it, I'm starving, could you spare a bite? / I practiced this all morning. Could you spare me some food? There! / Got anything I could eat? I'm not fussy! I ate a raw potato once!
+  cold      I need food. Can you spare any? / I'm asking for something to eat. I won't ask twice. / You have food. I have none. Would you share it? / I'd be obliged for some food, if you have extra.
+
+words begYes
+  terse     Yes. Here, take some. / Sure. Have this. / I can spare some. Here you go. / Of course. Eat.
+  warm      Of course, honey. You should've asked sooner. / Oh, you poor thing. Here, eat. / Always, dear. Take this, and sit while you eat it. / I'm so glad you asked me. Here, have some.
+  dry       Since you asked nicely. Here. / I was going to eat this. Now you are. Enjoy it. / Here. It's on the house. / Sure, have some. I was getting tired of carrying it.
+  nervous   Yes. Yes, okay. Here. Is that enough? / Sure. I think I can. Here, take it. / Oh, of course! Here. Don't eat it too fast. / Okay. I've got some. Here. You'd do it for me, right?
+  blunt     Fine. Here. Don't make it a habit. / Yeah, take it. You look like hell. / Here. Next time find your own. / Took guts to ask. Here.
+  careful   I can manage that. Please, take this. / Yes. I'd rather you asked than went without. / I can give you a little. I hope it helps. / Here. It's what I can spare, and you're welcome to it.
+  talkative Sure, sure, here, and I'll tell you how I found it while you eat! / Of course! What am I going to do, eat it in front of you? Here! / Here you go! It's no Sunday roast, but it won't bite back! / Take it, take it, go on! I was brought up to feed people!
+  cold      Yes. Take this. / I can spare it. Here. / You asked plainly. I respect that. Here. / Very well. This much, and no more.
+
+words begNo
+  terse     No. I can't spare any. / I'm sorry. I need it myself. / No. I've got to make it last. / I can't today. I'm sorry.
+  warm      I'm sorry, honey. I just can't. / It breaks my heart, dear, but I need what I've got. / I can't, dear. I've counted it three times. / Oh, I hate to say no. But it's no, honey.
+  dry       I'd love to. But my stomach has first claim. / I'm afraid the pantry's closed to visitors. / No. It's nothing personal. It's barely even food. / I'd share, but then I'd have to start begging too.
+  nervous   I can't. I'm sorry. I'd run out. I'd run out, wouldn't I? / No. I'm sorry. Please don't be angry with me. / I want to. I can't. What if I don't find any more? / Sorry. I can't. I feel terrible. I still can't.
+  blunt     No. Find your own. / No. I'm not running a soup kitchen. / You want food, go look for it. I did. / Not a chance. I need what I've got.
+  careful   I'm sorry. I have to keep what I have. / I can't give away what I need. I hope you see that. / I've thought about it, and I have to say no. / I'd like to help. I don't have enough to do it.
+  talkative Oh, don't ask me that, I hate saying no, and I've got to say no! / I can't, I can't, and I'll feel rotten all day, but I can't! / I'd give you my shirt, but not the food. It's all I've got! / No, and I'm sorry, and I'm going to talk till it's less awkward!
+  cold      No. I need it more than your thanks. / I don't have enough for two. / I'm keeping it. I won't apologize for that. / The answer is no. Look elsewhere.
+
+# {name}: the friend they are speaking to. {other}: whoever talked about that friend's food.
+words warned
+  terse     {name}, {other} was talking about your food. / {name}. {other} has an eye on your food. / Watch your food, {name}. {other} knows about it. / {other} brought up your food, {name}. Be careful.
+  warm      {name}, dear, {other} was talking about your food. / You ought to know, {name}. {other} talked about your food. / Keep your food close, {name}. {other} talks about it. / I hate to worry you, {name}. {other} brought up your food.
+  dry       {name}, your food's famous. {other} was talking about it. / Count your cans, {name}. {other} was talking about them. / {other} talked about your food, {name}. It wasn't a recipe. / {name}, your food has an admirer. It's {other}.
+  nervous   {name}, I have to say it. {other} talked about your food. / Don't be mad, {name}. {other} said things about your food. / {name}? It's {other}. They talk about your food. A lot. / I had to say it, {name}. {other} knows you've got food.
+  blunt     {name}. {other} wants your food. Watch it. / {other} was running their mouth about your food, {name}. / Hide your food better, {name}. {other} was talking about it. / {name}, {other} was after your food, by the sound of it.
+  careful   {name}, you should know {other} was talking about your food. / I thought I should say, {name}. {other} mentioned your food. / Keep your food out of sight, {name}. {other} spoke of it. / {name}, a word. {other} has noticed you have food.
+  talkative {name}! Listen! {other} was going on about your food! / It wasn't me, {name}, but {other} talked about your food! / {name}, I'll just say it! {other} talked about your food! / So, {name}, I'm with {other}, and your food comes up. A lot.
+  cold      {name}. {other} has been discussing your food. / {other} has taken an interest in your food, {name}. / You should lock up your food, {name}. {other} spoke of it. / {name}, {other} talked about your food. I don't like it.
+
+words warnedre
+  terse     Thanks for telling me. / I'll keep an eye out. Thanks. / Good to know. I owe you. / Thanks. I'll move it.
+  warm      Thank you for telling me, dear. That's a real friend. / Oh, honey. Thank you. I'll be careful. / You did right to come to me. Thank you. / I'd sooner know. Bless you for telling me.
+  dry       Thanks. And I was just starting to relax. / Good to know. I'll put up a sign. / Thank you. I'll sleep on top of it. / I knew those cans would bring me fame. Thanks.
+  nervous   They were? What did they say? No. Thank you. Thank you. / Oh no. Okay. Thanks. I'll hide it. Where do I hide it? / Thank you for telling me. I wouldn't have known. I'd have no idea. / I knew it. I had a feeling. Thanks. Should I be scared?
+  blunt     Let them try. Thanks for the warning. / Good. Now I know who to watch. / Thanks. I won't forget who told me. / They touch it, they'll be sorry. Thanks.
+  careful   Thank you. I'll put it somewhere safer. / I'm grateful you told me. It can't have been easy. / That's useful to know. Thank you. / I won't say where I heard it. Thank you.
+  talkative No! Did they? Well, thank you! I'm moving it tonight! / You're a true friend, and there's a can in it for you someday! / I knew my ears were burning! Thanks for telling me! / Well, I'll be! Thank you! I'll tie a bell to the bag!
+  cold      Thank you. I'll act on it. / You were right to tell me. / Noted. I'm in your debt for that. / I suspected as much. Thank you.

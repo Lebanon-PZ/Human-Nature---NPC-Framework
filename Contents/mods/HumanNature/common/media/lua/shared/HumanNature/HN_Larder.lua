@@ -287,6 +287,7 @@ function Larder.next(body, rec, st, g, obj)
                 HN.tryOnce("goals.overlay", function() ItemPicker.updateOverlaySprite(obj) end)
                 Carry.mood(rec, st)
                 if HN.Moment ~= nil then HN.Moment.note(rec, "brought") end -- (v0.2.120)
+                if HN.Gab ~= nil then HN.Gab.saw(rec.id, 1) end -- (v0.3.1: whoever sees it knows they have food)
                 return tostring(e.d)
             end }
         end

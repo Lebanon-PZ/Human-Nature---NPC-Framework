@@ -190,7 +190,8 @@ function Talk.wording(thought, manner)
     manner = Thread.voiceOf(c, manner)
     local n = c ~= nil and c[manner] or 1
     local keys = {}
-    for i = 1, n do keys[i] = "IGUI_HNT_" .. thought .. "_" .. manner .. "_" .. math.floor(i) end
+    local name = string.gsub(thought, "%.", "_") -- (v0.3.1: "gab.hungry" is written gab_hungry)
+    for i = 1, n do keys[i] = "IGUI_HNT_" .. name .. "_" .. manner .. "_" .. math.floor(i) end
     local key = keys[HN.Manner.fresh(keys)] -- (v0.2.120: the one you heard longest ago)
     HN.Manner.note(key)
     return key

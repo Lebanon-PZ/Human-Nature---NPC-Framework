@@ -1,4 +1,4 @@
-# Human Nature (v0.3.0)
+# Human Nature (v0.3.1)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -255,9 +255,11 @@ Life far away with others (v0.2.122, P12; `HN_FarFolk.lua`): once a game hour, b
 
 "Interaction self-test" and "Dialogue self-test" (v0.2.123, P13, D11; `HN_Social.lua`). Controller (v0.2.124, U5; `HN_Pad.lua`): the interact button says Talk when you face somebody; every window works from the couch; "Controller checklist" lists what to try by hand.
 
-The flow of a talk (v0.3.0; `HN_Flow.lua`, `writing/FLOW.md`): what they say leads on to the next thing, and they ask you back or go on by themselves. Being with you is weighed against everything else they could be doing (their goals' own scores): what they hold for you, who they are, boredom and loneliness, how this talk goes, weather, wounds. When something else is worth more they say so and go, by themselves if you stand there silent; when they like it here they stay, ask, and hold you up as you leave. The same sum decides when they come over to you. What presses, and business, is always heard. 470 conversations, 45,513 lines. What somebody tells of their own life they tell the same way ever after (`words x own`). "Flow test" on the People page.
+The flow of a talk (v0.3.0; `HN_Flow.lua`, `writing/FLOW.md`): what they say leads on to the next thing, and they ask you back or go on by themselves. Being with you is weighed against everything else they could be doing (their goals' own scores): what they hold for you, who they are, boredom and loneliness, how this talk goes, weather, wounds. When something else is worth more they say so and go, by themselves if you stand there silent; when they like it here they stay, ask, and hold you up as you leave. The same sum decides when they come over to you. What presses, and business, is always heard. 470 conversations; with what survivors say to each other, 47,369 lines. What somebody tells of their own life they tell the same way ever after (`words x own`). "Flow test" on the People page.
 
-Loaded line: `[HumanNature] loaded v0.3.0`.
+Survivors' own talks develop (v0.3.1; `HN_Gab.lua`, `writing/gab.txt`): 49 things one person can say, each with what must be true for it, what it leaves open for the other, and what it changes. Who they are and what they know decides where a talk goes: from hunger to who was seen with food, to friends, stealing, whose rules hold, and trust. It leaves marks: friends are warned, the hungry go and ask, somebody is tempted to take. An ordinary chat goes on to the next matter by itself. "Gossip test" on the Company page.
+
+Loaded line: `[HumanNature] loaded v0.3.1`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

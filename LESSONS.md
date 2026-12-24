@@ -7240,3 +7240,23 @@ We keep how much there was and *when that was*. Asked later, we work out what mu
 **What went wrong.** Eleven parts of the test rig broke at once with "attempt to index field 'Flow' (a nil value)", though the file was there and loaded. The rig starts a new game many times over, and Lua's `require` runs a file only the first time; after that it hands back the old one. The new file had hung itself on the old game's table, and the new game had none. The rig keeps a list of files to forget between games, and mine was not on it. When something is `nil` that you know you made, ask *which* table you put it in.
 
 **Try it.** In `HN_Flow.lua`, `Flow.BASE = 29` is what stopping for a person is worth. The least hunger scores 30. Make it 60 and hungry people will stand and chat; make it 5 and nobody has a minute for you.
+
+## 272. A talk nobody wrote (v0.3.1)
+
+**What we built.** Joe described two survivors who talk about food, come upon who has some, find out that one of them is that person's friend, and end up on trust and loyalty: "Nobody needed to trigger a special scripted encounter." So there is no scene in the code. There are 49 *beats*: one thing one person can say.
+
+```lua
+B.wouldTell = { next = { "trustYou", "takeBack" },
+    may = function(m, _, g) return friend(m, g.third) and 22 + (pe(m, "loyalty") - 50) * 0.2 or nil end,
+    does = function(m, you, g) m.rec.warn[g.third] = { by = you.id, at = Places.now() } further(m, you) end }
+```
+
+`may`: could I say this, and how much would I? `next`: what does it leave open for you? `does`: what does it change? After each line the other person weighs what is open, by who they are, and the likeliest is said. The first time it ran it went: hungry, I saw who has food, they wouldn't miss a little, that's stealing, whose rules, what's theirs is theirs, I don't see it that way, I told you because I trusted you. Nobody typed that order anywhere.
+
+**The Lua in it.** A table of tables, with functions in them. Lua lets you put a function in a table like any other thing, so a beat carries its own rules. The part that runs a talk is twenty lines and knows nothing about food.
+
+**Why it feels real.** Because what they say is so. "I saw them put cans away" is only open to one who was looking: `Gab.saw` goes through the people who had that person in sight just then. And it leaves marks: the friend is warned, the hungry one goes and asks, somebody is tempted, or talked out of it.
+
+**What went wrong.** The words were looked up as `gab.hungry` and are kept as `gab_hungry`. Nothing broke: you would only have read "IGUI_HNT_gab.hungry_plain_1" over their heads. The test read what was really shown, and that is how it came out. Test what the player sees, not only what the code believes.
+
+**Try it.** Add a beat of your own: a line in `Gab.beats`, its name in the `next` of another, and its words in `writing/gab.txt`.

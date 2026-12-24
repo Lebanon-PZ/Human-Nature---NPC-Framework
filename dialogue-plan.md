@@ -375,11 +375,11 @@ His words: "I want NPCs to have natural autonomy over when conversations begin a
 
 So: no counter and no cooldown. Talking to you has a score on the scale of their goals (`HN_Flow.lua`, header), and `HN_WalkUp.lua` lost its "one person every four hours" for the same sum. Point 2 above ("a few topics, then some hours") is replaced by this.
 
-## Next: survivors' own conversations develop by themselves (v0.3.1; Joe, 2026-12-24)
+## Survivors' own conversations develop by themselves (built, v0.3.1; Joe, 2026-12-24)
 
 His words: "Imagine Human Nature NPCs: Two survivors start talking about food. One mentions they haven't eaten properly in days. The other remembers seeing someone hoarding canned goods. They start discussing who might have supplies. One gets uncomfortable because they're friends with that person. The conversation shifts into trust, loyalty, and group politics. Nobody needed to trigger a special scripted encounter. The conversation developed naturally."
 
-Now (`HN_Chat.lua`): one thing said, one reply. What it takes:
+Before (`HN_Chat.lua`): one thing said, one reply. What it took (`HN_Gab.lua`; not yet: you stepping into it with a word of your own, "a place that is not safe any more"):
 
 1. **A conversation is a chain of beats, not a pair of lines.** Each beat is one thing one of them can say, with what must be true for it (of the speaker, of the other, of a third) and which beats it can lead to. After every line the other picks the beat that fits them best: who they are and what they know decides where it goes. No beat knows the whole conversation. It ends as a talk with you does: when they have run out, or somebody walks away from it.
 2. **They must have seen it.** "Somebody hoarding canned goods" is only said by one who saw it: a new memory of what others were seen carrying, storing or eating (`Meet`, from sight only, wearing off with days).

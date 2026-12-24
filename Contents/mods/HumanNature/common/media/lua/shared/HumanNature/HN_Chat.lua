@@ -201,7 +201,7 @@ news = function(p, h)
 end }
 T[#T + 1] = { name = "need", find = function(p)
     local how = Talk.state(p.ra)
-    if how == "ok" then return nil end
+    if how == "ok" or how == "hungry" and HN.Gab.ON then return nil end -- (v0.3.1: hunger opens a talk that develops, HN_Gab)
     return 18, { how = how }
 end, words = function(_, it) return "need" .. it.how end }
 T[#T + 1] = { name = "light", find = function(p)
@@ -209,6 +209,44 @@ T[#T + 1] = { name = "light", find = function(p)
     local wet = m ~= nil and HN.tryOnce("chat.rain", function() return m:isRaining() end) == true
     return 6, { how = wet and "rain" or Goals.isNight() and "night" or "day" }
 end, words = function(_, it) return "light" .. it.how end }
+
+-- (v0.3.1) What came of a talk before (HN_Gab). A friend is told that somebody spoke of taking what is
+-- theirs; and somebody hungry asks the one they heard has plenty.
+local function lately(x, days) return x ~= nil and Places.now() - x.at < days * 1440 end
+T[#T + 1] = { name = "warned", find = function(p)
+    local w = p.ra.warn ~= nil and p.ra.warn[p.b] or nil
+    if not lately(w, 5) or Store.get(w.by) == nil then return nil end
+    return 44, w
+end, key = "gab.warned", re = "gab.warnedre", slots = function(_, w) return { other = Store.fullName(Store.get(w.by)) } end,
+news = function(p, w)
+    p.ra.warn[p.b] = nil
+    Grudge.add(p.rb, w.by, 5 * Bond.forgive(p.rb, w.by), nil, { k = "told", what = "wanting to take what is theirs" })
+    Grudge.deed(p.rb, p.a, "word", nil, { v = 4, words = "warned them" })
+    HN.log(Store.fullName(p.rb) .. " is warned by " .. Store.fullName(p.ra) .. " of " .. Store.fullName(Store.get(w.by)))
+    return true
+end }
+T[#T + 1] = { name = "beg", find = function(p)
+    local a = p.ra.askOf
+    if a == nil or a.who ~= p.b or not lately(a, 2) or Needs.level(p.ra, "hunger") < 1 then return nil end
+    return 70, a -- (what they came for: before any complaint about hunger, however bad it is)
+end, key = "gab.beg", answer = function(p)
+    p.ra.askOf = nil
+    local e = HN.Give.would(p.rb, p.sb, p.a, "food", math.min(1, Needs.level(p.ra, "hunger") * 0.35))
+    if e ~= nil and p.sb.help == nil then
+        p.sb.help = { id = p.a, kind = "give", e = e, at = HN.now() }
+        HN.log(Store.fullName(p.ra) .. " asks " .. Store.fullName(p.rb) .. " for food, and gets it")
+        return "gab.begYes"
+    end
+    Grudge.add(p.ra, p.b, 2, nil, { k = "struck", what = "turning them away hungry" })
+    HN.log(Store.fullName(p.ra) .. " asks " .. Store.fullName(p.rb) .. " for food, and is turned away")
+    return "gab.begNo"
+end }
+T[#T + 1] = { name = "gab", find = function(p)
+    local name, v, g = HN.Gab.open(p.a, p.b)
+    if name == nil then return nil end
+    g.first = name
+    return v, g
+end }
 
 ---------------------------------------------------------------------------
 -- An exchange
@@ -244,12 +282,13 @@ local function noted(ra, b, topic, nowMin)
 end
 
 -- What would a say to b? The topic, what it is about, and the pair; nil: nothing.
-function Chat.pick(a, b)
+function Chat.pick(a, b, not1) -- not1: { topic = true }, had already in this talk
     local p = pair(a, b)
     local had = p.ra.chat ~= nil and p.ra.chat[b] ~= nil and p.ra.chat[b].on or nil
     local best, bestV, bestIt = nil, nil, nil
     for i = 1, #T do
-        local v, it = HN.tryOnce("chat.find." .. T[i].name, T[i].find, p)
+        local v, it = nil, nil
+        if not1 == nil or not not1[T[i].name] then v, it = HN.tryOnce("chat.find." .. T[i].name, T[i].find, p) end
         if v ~= nil then
             if T[i].name == had then v = v * 0.5 end
             v = v + ZombRand(8)
@@ -259,10 +298,9 @@ function Chat.pick(a, b)
     return best, bestIt, p, bestV
 end
 
-function Chat.begin(a, b, topic, it, p, now)
-    if topic == nil then topic, it, p = Chat.pick(a, b) end
-    if topic == nil then return nil end
-    local nowMin = Places.now()
+-- The two or three lines of one matter; the word for it; was it news?
+function Chat.compose(p, topic, it)
+    local a, b = p.a, p.b
     local things = topic.slots ~= nil and topic.slots(p, it) or {}
     things.name = tostring(p.rb.first)
     local word = topic.words ~= nil and topic.words(p, it) or topic.name
@@ -271,14 +309,31 @@ function Chat.begin(a, b, topic, it, p, now)
     local lines = {}
     -- (called by name now and then: the name is said aloud)
     if ZombRand(3) == 0 and Meet.met(p.ra, b) ~= nil then lines[#lines + 1] = { who = a, l = line(p.ra, p.sa, "chathey", things), name = b } end
-    lines[#lines + 1] = { who = a, l = line(p.ra, p.sa, "chat" .. word, things) }
-    local re = "chat" .. word .. "re"
+    lines[#lines + 1] = { who = a, l = line(p.ra, p.sa, topic.key or "chat" .. word, things) }
+    local re = topic.answer ~= nil and HN.tryOnce("chat.answer." .. topic.name, topic.answer, p, it) or topic.re or "chat" .. word .. "re"
     if Thread.data.count[re] == nil then re = "chatre" end
     lines[#lines + 1] = { who = b, l = line(p.rb, p.sb, re, things) }
+    return lines, word, news
+end
+
+function Chat.begin(a, b, topic, it, p, now)
+    if topic == nil then topic, it, p = Chat.pick(a, b) end
+    if topic == nil then return nil end
+    local nowMin = Places.now()
+    if topic.name == "gab" then -- (v0.3.1: said one thing at a time, HN_Gab)
+        noted(p.ra, b, topic.name, nowMin)
+        noted(p.rb, a, topic.name, nowMin)
+        going[a] = { a = a, b = b, gab = it, lines = {}, i = 0, at = now, had = { gab = true } }
+        p.sa.chat, p.sb.chat = a, a
+        Chat.last = { a = a, b = b, topic = "gab", word = it.first, news = false, it = it, shown = {}, beats = {} }
+        HN.log(Store.fullName(p.ra) .. " talks to " .. Store.fullName(p.rb) .. " (" .. it.first .. ")")
+        return topic.name
+    end
+    local lines, word, news = Chat.compose(p, topic, it)
     for _, r in ipairs({ p.ra, p.rb }) do HN.Flow.fill(r, HN.Flow.CHATTED) end -- (v0.3.0: company is company)
     noted(p.ra, b, topic.name, nowMin)
     noted(p.rb, a, topic.name, nowMin)
-    going[a] = { a = a, b = b, lines = lines, i = 0, at = now }
+    going[a] = { a = a, b = b, lines = lines, i = 0, at = now, had = { [topic.name] = true } }
     p.sa.chat, p.sb.chat = a, a
     Chat.last = { a = a, b = b, topic = topic.name, word = word, news = news, it = it, shown = {} }
     HN.log(Store.fullName(p.ra) .. " talks to " .. Store.fullName(p.rb) .. " (" .. word .. (news and ", news to them" or "") .. ")")
@@ -300,6 +355,47 @@ local function free(id, st, now)
         and not Goals.zombieNear(st, now, body:getX(), body:getY(), 15)
 end
 
+-- (v0.3.1) The next thing in a talk that develops; at its end, why one of them goes, if that is why.
+function Chat.gab(c)
+    local n, who, why = HN.Gab.next(c.gab)
+    local rec, st
+    if n == nil then
+        c.gab = nil
+        if who == nil then return nil end
+        c.done = true
+        rec, st = Store.get(who), HN.RT.walkState(who)
+        local key, args = Thread.enter({ rec = rec, st = { talk = { why = why } }, body = HN.RT.bodies[who], known = {}, who = who == c.a and c.b or c.a, min = Places.now(), id = who }, "flow.wrap", nil, Talk.manner(rec, st))
+        return key ~= nil and { who = who, l = { key = key, args = args } } or nil
+    end
+    rec, st = Store.get(n.who), HN.RT.walkState(n.who)
+    if Chat.last ~= nil and Chat.last.beats ~= nil then Chat.last.beats[#Chat.last.beats + 1] = n.thought end
+    return { who = n.who, l = line(rec, st, n.thought, n.things) }
+end
+-- One thing said and answered. Would both rather go on? Then the other brings up what is on their mind.
+Chat.THINGS = 3   -- so many matters in one talk, at most
+Chat.WORTH = 12   -- what is on their mind has to be worth so much
+function Chat.goOn(c, now)
+    c.n = (c.n or 1) + 1
+    if c.n > Chat.THINGS or not HN.Gab.ON then return false end
+    for _, w in ipairs({ { c.a, c.b }, { c.b, c.a } }) do
+        local m = HN.Flow.margin(HN.RT.bodies[w[1]], Store.get(w[1]), HN.RT.walkState(w[1]), w[2])
+        if m < 0 then return false end
+    end
+    local a, b = c.a, c.b
+    if HN.mod(c.n, 2) == 0 then a, b = b, a end
+    local topic, it, p, v = Chat.pick(a, b, c.had)
+    if topic == nil or v < Chat.WORTH then return false end
+    c.had[topic.name] = true
+    if topic.name == "gab" then
+        c.gab, c.lines, c.i = it, {}, 1
+        c.lines[1] = Chat.gab(c)
+        if Chat.last ~= nil then Chat.last.then_ = it.first end
+        return c.lines[1] ~= nil
+    end
+    c.lines, c.i = Chat.compose(p, topic, it), 1
+    return c.lines[1] ~= nil
+end
+
 -- Four times a second, once for all.
 function Chat.step(now)
     for id, c in pairs(going) do
@@ -313,6 +409,8 @@ function Chat.step(now)
         if now >= c.at then
             c.i = c.i + 1
             local l = c.lines[c.i]
+            if l == nil and c.gab ~= nil then l = Chat.gab(c) end
+            if l == nil and not c.done and Chat.goOn(c, now) then l = c.lines[c.i] end
             if l == nil then
                 over(id)
                 return

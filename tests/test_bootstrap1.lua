@@ -33572,6 +33572,188 @@ local function section144()
     timeOfDay = nil
 end
 
+-- 145. v0.3.1: a talk between two survivors that develops by itself (HN_Gab)
+---------------------------------------------------------------------------
+local function section145()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    worldHours, timeOfDay = 12, 12
+    placePlayer(100.5, 100.5)
+    REAL_TALK = false
+    HN = startSession()
+    HN.Grey.exact = true
+    local Gb, Ch, S, G, N, RT, Pl, F, B = HN.Gab, HN.Chat, HN.Store, HN.Grudge, HN.Needs, HN.RT, HN.Places, HN.Flow, HN.Bond
+    Gb.ON = true
+    local text0, rand0, now0, min0 = getText, ZombRand, HN.now, Pl.now
+    getText = function(k) return k end
+    local dice = 0
+    local seed = 11
+    ZombRand = function(a, b) if b ~= nil then return a end if dice == 0 then return 0 end seed = HN.mod(seed * 1103 + 12345, 65536) return HN.mod(math.floor(seed / 7), math.max(1, a or 1)) end
+    local clock, nowMin = 9000000, Pl.now()
+    HN.now = function() return clock end
+    Pl.now, G.now = function() return nowMin end, function() return nowMin end
+    local MID = { trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 50, temper = 50, pride = 50, loyalty = 50, ambition = 50, honesty = 50 }
+    local function person(x, pe, first)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.first = first or rec.first
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr, rec.inv, rec.pe = x, 41500, 0, 7, "none", {}, {}, {}
+        for k, v in pairs(MID) do rec.pe[k] = pe ~= nil and pe[k] or v end
+        S.add(rec)
+        RT.bodies[rec.id] = H.java("IsoZombie", { getX = function() return x + 0.5 end, getY = function() return 41500.5 end, getZ = function() return 0 end, isOutside = function() return false end, faceLocationF = function() end, getCurrentSquare = function() return nil end })
+        local st = RT.walkState(rec.id)
+        st.ppl = {}
+        return rec, st
+    end
+    local function sees(st, id) st.ppl[id] = { at = clock, since = clock, x = 41000, y = 41500, z = 0 } end
+    local function like(r, id, n) for _ = 1, n do G.deed(r, id, "saved") end end
+    local mid, want = F.margin, 50
+    F.margin = function() return want, "eat" end
+    HN.Give.would = function() return nil, "none" end
+    local function talk(a, b)
+        local name, v, g = Gb.open(a.id, b.id)
+        if name == nil then return nil end
+        local out, who = {}, {}
+        for i = 1, 30 do
+            local l, w, why = Gb.next(g)
+            if l == nil then out.gone, out.why = w, why break end
+            out[i], who[i] = string.sub(l.thought, 5), l.who
+            out.things = l.things
+        end
+        out.who, out.g = who, g
+        return out
+    end
+    local function path(o) return o == nil and "nothing" or table.concat(o, " > ") end
+    local function has(o, n) for i = 1, #(o or {}) do if o[i] == n then return i end end return nil end
+
+    -- Joe's own example
+    local ann, as = person(41000, { loyalty = 80, caution = 60 }, "Ann")
+    local bo, bs = person(41001, { temper = 60 }, "Bo")
+    local cy, cs = person(41004, nil, "Cy")
+    N.set(ann, "hunger", 0.5)
+    like(ann, cy.id, 2)
+    local t = talk(ann, bo)
+    H.expect(has(t, "hungry") == 1 and has(t, "hoarder") == nil, "hungry, and the other has seen nothing: there is nobody to talk about (" .. path(t) .. ")")
+    sees(bs, cy.id); Gb.saw(cy.id, 1); Gb.saw(cy.id, 1)
+    H.expect(bo.has ~= nil and bo.has[cy.id].n == 2 and ann.has == nil, "somebody puts cans away: who sees it knows, who does not does not")
+    t = talk(ann, bo)
+    H.expect(has(t, "hungry") == 1 and has(t, "hoarder") == 2 and has(t, "friendOf") == 3, "one is hungry; the other saw who has cans; the first is that one's friend (" .. path(t) .. ")")
+    H.expect(#t >= 5 and t.who[1] == ann.id and t.who[2] == bo.id and t.who[3] == ann.id and t.things.other ~= nil, "it goes on from there, turn by turn, and into loyalty")
+    -- nobody's script: other people, another talk
+    local paths, n = {}, 0
+    dice = 1
+    for i = 1, 60 do
+        local x, xs = person(41100 + i, { honesty = HN.mod(i * 37, 100), kindness = HN.mod(i * 53, 100), temper = HN.mod(i * 71, 100), loyalty = HN.mod(i * 29, 100), pride = HN.mod(i * 91, 100), loner = HN.mod(i * 13, 100), caution = HN.mod(i * 47, 100), ambition = HN.mod(i * 61, 100) })
+        N.set(x, "hunger", i > 30 and 0.8 or 0.4)
+        local p = path(talk(x, bo))
+        if not paths[p] then paths[p] = true n = n + 1 end
+        if i < 9 then H.note = (H.note or "") .. "\n     " .. p end
+    end
+    H.expect(n >= 18, "sixty hungry people come to the same man: " .. n .. " different talks" .. H.note)
+    dice = 0
+    -- what it leaves behind
+    local thief = person(41200, { honesty = 5, kindness = 10 }, "Dee")
+    N.set(thief, "hunger", 0.8)
+    t = talk(thief, bo)
+    H.expect(has(t, "takeIt") ~= nil and Gb.tempted(thief, cy.id) == Gb.TEMPT, "hungry and not honest: they talk of taking it, and are tempted (" .. path(t) .. ")")
+    local pal = person(41201, { loyalty = 90, honesty = 80 }, "Eve")
+    like(pal, cy.id, 2); pal.has = { [cy.id] = { n = 3, at = nowMin } }; like(pal, thief.id, 1)
+    local g = { a = thief, b = pal }
+    thief.tempt = nil
+    local mt, mp = { id = thief.id, rec = thief, st = RT.walkState(thief.id) }, { id = pal.id, rec = pal, st = RT.walkState(pal.id) }
+    local gt = { a = mt, b = mp, o = mt, m = mp, said = {}, n = 1, last = "hoarder", third = cy.id }
+    local l1, l2 = Gb.next(gt), Gb.next(gt)
+    H.expect(l1.thought == "gab.takeIt" and l2.thought == "gab.wouldTell" and pal.warn[cy.id].by == thief.id, "said to that one's friend: they would have to tell (" .. l1.thought .. ", " .. l2.thought .. ")")
+    H.expect(G.level(pal, thief.id) > 0, "and think less of the one who said it")
+    G.deed(pal, thief.id, "saved"); G.deed(pal, thief.id, "saved"); G.deed(pal, thief.id, "saved")
+    local l3, l4 = Gb.next(gt), Gb.next(gt)
+    if l3.thought == "gab.trustYou" then H.expect(l4.thought == "gab.canTrust" and pal.warn[cy.id] == nil, "\"you can trust me\": and so the friend is not told after all (" .. l3.thought .. ", " .. l4.thought .. ")")
+    else H.expect(false, "they say they trusted them with it (" .. l3.thought .. ")") end
+    thief.tempt = { [cy.id] = { v = -Gb.TEMPT, at = nowMin } }; H.expect(Gb.tempted(thief, cy.id) < 0, "talked out of it: less likely than before")
+    nowMin = nowMin + Gb.TEMPT_MIN + 1; H.expect(Gb.tempted(thief, cy.id) == 0, "it wears off"); nowMin = nowMin - Gb.TEMPT_MIN - 1
+    -- it tips what they do: taking, and asking
+    local fe, whose = HN.Feud, HN.Feud.whose
+    fe.whose = function() return cy.id end
+    local lean = person(41250, { kindness = fe.STEAL_KIND + 8 }, "Ida")
+    local ls = RT.walkState(lean.id)
+    H.expect(fe.mayTake(lean, ls, "b") == false, "somebody kind enough leaves another's food alone")
+    lean.tempt = { [cy.id] = { v = Gb.TEMPT, at = nowMin } }; H.expect(fe.mayTake(lean, ls, "b") == true, "talked into it: they would")
+    lean.pe.kindness = fe.STEAL_KIND - 8; lean.tempt = nil; H.expect(fe.mayTake(lean, ls, "b") == true, "somebody who would take it anyway")
+    lean.tempt = { [cy.id] = { v = -Gb.TEMPT, at = nowMin } }; H.expect(fe.mayTake(lean, ls, "b") == false, "talked out of it: not now")
+    fe.whose = whose
+    HN.Mood.ON = true; HN.Mood.of(lean); ls.ppl = { [cy.id] = { at = clock, x = 41004, y = 41500, z = 0 } }; ls.goal = nil
+    N.set(lean, "hunger", 0.4)
+    H.expect(HN.Mood.score(lean, ls, nowMin, 41250, 41500) < HN.Mood.ASK, "(hungry, and nobody to ask)")
+    lean.askOf = { who = cy.id, at = nowMin }
+    H.expect(HN.Mood.score(lean, ls, nowMin, 41250, 41500) == HN.Mood.ASK and HN.Mood.whom(RT.bodies[lean.id], lean, ls).id == cy.id, "hungry, and they mean to ask: they go over")
+    N.set(lean, "hunger", 0); H.expect(HN.Mood.score(lean, ls, nowMin, 41250, 41500) < HN.Mood.ASK, "fed since: no more need to")
+    -- (an add-on's beat that leads back to itself)
+    Gb.beats.loop = { next = { "loop" }, may = function() return 50 end }
+    H.expect(Gb.next({ a = mt, b = mp, o = mt, m = mp, said = { loop = true }, n = 1, last = "loop" }) == nil, "nothing is said twice in one talk")
+    Gb.beats.loop = nil
+    -- they would rather be elsewhere
+    want = -5; t = talk(ann, bo); H.expect(#t == 1 and t.gone == bo.id and t.why == "eat", "the other has something else to do: they say so, and that is that"); want = 50
+    -- standing by a friend is worth something
+    bo.gr = nil
+    local g0 = G.goodLevel(bo, ann.id)
+    Gb.next({ a = { id = ann.id, rec = ann, st = as }, b = { id = bo.id, rec = bo, st = bs }, o = { id = ann.id, rec = ann, st = as }, m = { id = bo.id, rec = bo, st = bs }, said = { torn = true }, n = 3, last = "whoShares", third = cy.id, food = true })
+    H.expect(G.goodLevel(bo, ann.id) > g0, "one stands by their friend: the other thinks better of them for it")
+    -- somebody died
+    local x1, x2 = person(41300, nil, "Fay"), person(41301, nil, "Gil")
+    HN.Folk.gone = function(r) return r.gone ~= nil and r.gone[1] or nil end
+    x1.gone, x2.gone = { { name = "Hal", at = nowMin - 100, close = true } }, { { name = "Hal", at = nowMin - 100 } }
+    t = talk(x1, x2); H.expect(has(t, "missThem") == 1 and has(t, "missToo") == 2 and t.g.name == "Hal", "they both knew somebody who died (" .. path(t) .. ")")
+    x2.gone = nil; t = talk(x1, x2); H.expect(has(t, "sorryFor") == 2, "the other did not: sorry for them")
+    -- a grudge
+    G.add(x1, cy.id, 30, nil, { k = "struck", what = "a blow" }); x1.gone = nil
+    t = talk(x1, x2); H.expect(has(t, "badWord") == 1 and (has(t, "whatDid") or has(t, "sameHere")), "somebody they don't trust (" .. path(t) .. ")")
+    H.expect(has(t, "toldYou") == nil or G.level(x2, cy.id) > 0, "and what they are told stays with them")
+
+    -- through the real thing: HN_Chat, over their heads
+    T = HN.Thread
+    for name in pairs(Gb.beats) do T.data.count["gab." .. name] = { plain = 2, rough = 2, sweet = 2 } end
+    for _, k in ipairs({ "beg", "begYes", "begNo", "warned", "warnedre" }) do T.data.count["gab." .. k] = { plain = 2, rough = 2, sweet = 2 } end
+    local told = {}
+    HN.Talk.say = function(id, _, key) told[#told + 1] = id .. ":" .. key return true end
+    getSpecificPlayer = function() return H.java("IsoPlayer", { getX = function() return 41000.5 end, getY = function() return 41500.5 end, getZ = function() return 0 end, getUsername = function() return "" end }) end
+    HN.Mood.spoke, HN.Sound.make = function() end, function() end
+    local function run() for _ = 1, 200 do clock = clock + 1000 Ch.step(clock) if as.chat == nil and bs.chat == nil then return end end end
+    ann.chat, bo.chat, ann.has, as.chat, bs.chat = nil, nil, nil, nil, nil
+    clock = clock + 1000; sees(as, bo.id); sees(bs, ann.id)
+    local topic = Ch.begin(ann.id, bo.id, nil, nil, nil, clock)
+    H.expect(topic == "gab" and as.chat ~= nil, "near you, at ease: hunger opens the talk")
+    run()
+    H.expect(#told >= 5 and string.find(told[1], "gab_hungry", 1, true) ~= nil and string.find(told[2], "gab_hoarder", 1, true) ~= nil and as.chat == nil, "it is said line by line, and ends (" .. #told .. " lines: " .. tostring(told[1]) .. " " .. tostring(told[2]) .. " " .. tostring(as.chat) .. ")")
+    -- hunger comes before gossip
+    ann.chat, bo.chat, ann.tales = nil, nil, nil
+    N.set(ann, "hunger", 0.3)
+    local best, _, _, bv = Ch.pick(ann.id, bo.id)
+    H.expect(best.name == "gab", "somebody hungry speaks of that, and not of how good a friend was to them (" .. best.name .. ")")
+    N.set(ann, "hunger", 0); best = Ch.pick(ann.id, bo.id)
+    H.expect(best.name == "them", "fed, they do speak of the friend (" .. best.name .. ")")
+    N.set(ann, "hunger", 0.5)
+    -- asked for
+    told = {}; ann.chat, cy.chat = nil, nil
+    ann.askOf = { who = cy.id, at = nowMin }
+    local gave = false
+    HN.Give.would = function(_, _, w) if w == ann.id then return { d = "Beans" } end return nil end
+    Ch.begin(ann.id, cy.id, nil, nil, nil, clock); 
+    H.expect(Ch.last.topic == "beg" and cs.help ~= nil and cs.help.id == ann.id and ann.askOf == nil, "hungry, and told who has food: they ask that one, and get some")
+    for _ = 1, 60 do clock = clock + 1000 Ch.step(clock) end
+    cs.help = nil; ann.askOf = { who = cy.id, at = nowMin }; HN.Give.would = function() return nil, "short" end; ann.chat, cy.chat = nil, nil
+    local before = G.level(ann, cy.id); Ch.begin(ann.id, cy.id, nil, nil, nil, clock)
+    H.expect(cs.help == nil and G.level(ann, cy.id) > before, "or are turned away, and do not forget it")
+    for _ = 1, 60 do clock = clock + 1000 Ch.step(clock) end
+    -- warned
+    pal.chat, cy.chat = nil, nil; sees(RT.walkState(pal.id), cy.id)
+    pal.warn = { [cy.id] = { by = thief.id, at = nowMin } }
+    Ch.begin(pal.id, cy.id, nil, nil, nil, clock)
+    H.expect(Ch.last.topic == "warned" and G.level(cy, thief.id) > 0 and G.goodLevel(cy, pal.id) > 0 and pal.warn[cy.id] == nil, "the friend is warned: thinks worse of the one, and better of the other")
+    F.margin, getText, ZombRand, HN.now, Pl.now = mid, text0, rand0, now0, min0
+    HN.removeAll()
+    timeOfDay = nil
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -33705,6 +33887,9 @@ H.expect(ok143, "section 143 ran to the end (" .. tostring(err143) .. ")")
 local ok144, err144 = pcall(section144)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok144, "section 144 ran to the end (" .. tostring(err144) .. ")")
+local ok145, err145 = pcall(section145)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok145, "section 145 ran to the end (" .. tostring(err145) .. ")")
 end)()
 
 H.done()

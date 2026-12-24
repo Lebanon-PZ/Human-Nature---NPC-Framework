@@ -208,6 +208,9 @@ end
 function Mood.whom(body, rec, st)
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     local now, best, bestD = HN.now(), nil, nil
+    -- (v0.3.1: hungry, and they mean to ask somebody who has food)
+    local ask = Mood.asks(rec)
+    if ask ~= nil and st.ppl ~= nil and st.ppl[ask] ~= nil and now - st.ppl[ask].at < 600000 and st.ppl[ask].z == z then local e = st.ppl[ask] return { id = ask, x = e.x, y = e.y, z = e.z } end
     local function try(id, ex, ey, ez)
         local d = HN.dist2(x, y, ex, ey)
         if ez == z and d <= Mood.VISIT_R * Mood.VISIT_R and (bestD == nil or d < bestD) then best, bestD = { id = id, x = ex, y = ey, z = ez }, d end
@@ -220,8 +223,17 @@ function Mood.whom(body, rec, st)
     end
     return best
 end
+function Mood.asks(rec)
+    local a = rec.askOf
+    return a ~= nil and Places.now() - a.at < 2 * 1440 and Needs.level(rec, "hunger") >= 1 and Store.get(a.who) ~= nil and a.who or nil
+end
+Mood.ASK = 38 -- (over Peckish with nothing in reach, under one who knows where to find food)
 function Mood.score(rec, st, nowMin, x, y)
     if st == nil or st.asleep or rec.party ~= nil and rec.party.lost == nil or rec.mood == nil then return 0 end
+    if Mood.asks(rec) ~= nil and HN.RT.bodies[rec.id] ~= nil then
+        local w = Mood.whom(HN.RT.bodies[rec.id], rec, st)
+        if w ~= nil and w.id == rec.askOf.who then return Mood.ASK end
+    end
     local m = rec.mood
     local v = math.max(m.bo, m.lo * (1.3 - Traits.personality(rec, "loner") / 125))
     if v < Mood.GO or rec.visitAt ~= nil and nowMin - rec.visitAt < Mood.AGAIN or Goals.isNight() and not Mood.testing then return 0 end

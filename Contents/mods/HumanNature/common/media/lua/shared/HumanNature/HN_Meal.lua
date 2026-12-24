@@ -104,7 +104,10 @@ function Meal.start(body, rec, st, what, now)
     if not Meal.ON or what == nil or body:getCurrentSquare() == nil then return false end
     if HN.Fight ~= nil and not HN.Fight.equipGuarded then HN.tryOnce("fight.guardEquip", HN.Fight.guardEquip) end
     st.meal = { body = body, id = rec.id }
-    if HN.tryOnce("meal.show", show, st.meal, what, now) == true then return true end
+    if HN.tryOnce("meal.show", show, st.meal, what, now) == true then
+        if HN.Gab ~= nil and what.item ~= nil then HN.tryOnce("gab.saw", HN.Gab.saw, rec.id, 1) end -- (v0.3.1)
+        return true
+    end
     Meal.stop(st)
     return false
 end
