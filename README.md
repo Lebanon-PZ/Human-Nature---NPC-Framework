@@ -1,4 +1,4 @@
-# Human Nature (v0.2.101)
+# Human Nature (v0.2.102)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -209,7 +209,9 @@ Food at home (v0.2.100): survivors with a home choose a cupboard or a fridge the
 
 Proper treatment (v0.2.101): survivors treat their wounds with what they carry, by a player's rules, times and pain: a bullet out with tweezers or forceps, glass out with those or bare fingers, a fracture splinted, a wound disinfected, a deep wound stitched, then bandaged. A bandage comes off for it and goes on again. When the stitches have healed they take them out. Losing a lot of blood, they bind it first. Neglected wounds can go bad: a dirty or missing bandage makes it likely, alcohol prevents and cures it, and it hurts more the worse it gets. They pick up one of each thing they need for this. "Treatment test" (Needs page). Cost: hurt people look at their wounds every two seconds, as before.
 
-Loaded line: `[HumanNature] loaded v0.2.101`.
+Being ill (v0.2.102): bad water, raw meat and rotten food make survivors ill, by a player's rules: Queasy, Nauseous, Sick, Fever. They leave such things alone until they are parched or starving and have found nothing better; then they drink from a river or a rain barrel, or eat it. Being ill takes health when it is bad, slows healing, and leaves them weaker. They throw up, hold their stomach, cough, and lie down until it passes, in a bed if there is one. Someone with the zombie infection feels ill too. Iron Gut and Weak Stomach count. "Ill test" (Needs page). New animation files: restart the game once. Cost: a few sums a game minute for those who are ill, nothing for the rest.
+
+Loaded line: `[HumanNature] loaded v0.2.102`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

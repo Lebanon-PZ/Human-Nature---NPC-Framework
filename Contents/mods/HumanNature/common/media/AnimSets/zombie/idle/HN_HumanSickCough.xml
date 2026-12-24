@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.102, HN_Ill.lua): being ill shown (Bob_EmoteCough: the player's ext/Cough.xml).
+     Plays while the body has HumanNature set and HNSick is "cough"; HN_Ill ends it after one go.
+     Priority 28: over a held stance, under a swing or a bandage. A quarter of the way through it
+     sets HNSickPlayed, which tells a test that it played. -->
+<animNode>
+	<m_Name>HN_HumanSickCough</m_Name>
+	<m_AnimName>Bob_EmoteCough</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.30</m_BlendTime>
+	<m_ConditionPriority>28</m_ConditionPriority>
+	<m_Conditions x_name="9b11523f-89ff-5116-8951-52fc5cadf3cc">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="2e9b38a6-2b3d-5fca-ac2e-d093dda3410d">
+		<m_Name>HNSick</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>cough</m_Value>
+	</m_Conditions>
+	<m_Events x_name="73c30f88-bd52-58c9-b362-dbf0df2c47cd">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNSickPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

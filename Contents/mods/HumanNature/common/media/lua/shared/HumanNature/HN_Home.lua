@@ -88,6 +88,7 @@ Home.BAD_R = 8            -- zombies seen this near it: not now
 Home.SHUT_HOURS = 10      -- shut up once an evening
 Home.SQUARES = 500        -- of one floor, gone over for open doors
 Home.CHORES = 12
+Home.ILL = 10             -- (v0.2.102) ... and each level of being ill adds
 Home.seen = {}
 Home.testHour = nil       -- { id, hour }: a test's own evening
 
@@ -136,7 +137,7 @@ end
 local function knownIn(rec, k, b)
     local best = nil
     for _, p in ipairs(rec.places or {}) do
-        if p.k == k and p.b == b and (best == nil or (p.q or 3) > (best.q or 3)) then best = p end
+        if p.k == k and p.b == b and (k == "bed" or p.q == nil) and (best == nil or (p.q or 3) > (best.q or 3)) then best = p end
     end
     return best
 end
@@ -304,6 +305,7 @@ function Home.goScore(rec, st, nowMin, x, y, body)
         if Home.isShut(rec, nowMin) then return 0 end
     else
         if rec.hp ~= nil then s = s + Home.HURT * (100 - Health.overall(rec, Needs.now())) end
+        if HN.Ill ~= nil then s = s + Home.ILL * HN.Ill.level(rec) end -- (v0.2.102)
         s = s - Home.FAR * math.sqrt(HN.dist2(x, y, h.x, h.y))
     end
     return math.max(0, math.min(Home.MOST, s * care(rec)))

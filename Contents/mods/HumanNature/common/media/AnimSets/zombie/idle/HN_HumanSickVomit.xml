@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.102, HN_Ill.lua): being ill shown (Bob_EmoteVomit: the game has the move and a voice for it, and no rule that plays it).
+     Plays while the body has HumanNature set and HNSick is "vomit"; HN_Ill ends it after one go.
+     Priority 28: over a held stance, under a swing or a bandage. A quarter of the way through it
+     sets HNSickPlayed, which tells a test that it played. -->
+<animNode>
+	<m_Name>HN_HumanSickVomit</m_Name>
+	<m_AnimName>Bob_EmoteVomit</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.30</m_BlendTime>
+	<m_ConditionPriority>28</m_ConditionPriority>
+	<m_Conditions x_name="229adbc8-2384-528f-85fb-21a876e71875">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="c377c393-3ff1-56e5-8d17-2c931f07f4c7">
+		<m_Name>HNSick</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>vomit</m_Value>
+	</m_Conditions>
+	<m_Events x_name="82d4374f-cfca-5669-94f6-d812f3d33be1">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNSickPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

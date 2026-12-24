@@ -318,7 +318,8 @@ Walk.swingHook = nil
 function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
     if st.swinging and Walk.swingHook ~= nil and HN.tryOnce("walk.swing", Walk.swingHook, body, rec, st, x, y, z, viaX, viaY, why) == true then return end
     if st.down ~= nil and Walk.downHook ~= nil and HN.tryOnce("walk.down", Walk.downHook, body, rec, st, x, y, z, viaX, viaY) == true then return end
-    if st.asleep and Walk.wakeHook ~= nil then HN.tryOnce("walk.wake", Walk.wakeHook, body, rec, st) end
+    if (st.asleep or (st.goal ~= nil and st.goal.lying ~= nil)) and Walk.wakeHook ~= nil then -- (v0.2.102: or lying down awake, ill)
+        HN.tryOnce("walk.wake", Walk.wakeHook, body, rec, st) end
     cancelSmash(body, st)
     Walk.setGoal(rec, x, y, z, viaX, viaY)
     Move.order(rec, st, x, y, z, why)

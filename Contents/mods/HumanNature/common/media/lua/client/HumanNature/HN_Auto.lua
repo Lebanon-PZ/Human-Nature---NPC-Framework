@@ -30,6 +30,8 @@
 --    speed:<1-4>        (v0.2.101) the game's own speed buttons: 1 normal, 4 the fastest. wait: goes
 --                       on counting real seconds
 --    clock              (v0.2.101) what time it is in the game, and at what speed
+--    river              (v0.2.102; not a button, it turns ground into a pond for a minute) bad water
+--                       drunk from open water by someone dying of thirst
 --    corpse             (v0.2.101; not a button, it kills the nearest survivor) what is on the body
 --                       of someone who died with a bag on their back
 --    shot:<name>        (v0.2.95) the game takes a picture of itself: Zomboid/Screenshots/HN_<name>.png.

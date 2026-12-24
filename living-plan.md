@@ -110,12 +110,12 @@ The order puts the cheap, pure-logic stages first, then the ones that give survi
 | Axeman (lumberjacks) | **Wired in L1**: a quarter faster with an axe. Felling trees: later, with making things |
 | Hemophobic | **Wired in L1**: binding a bleeding part adds 50 panic. Stitching and taking out glass or a bullet: L6. Bleeding itself frightens every player (and them twice as much): not built for anyone, L6 |
 | Marksman | **Wired in L1**: +20 to hit, +10 critical, settles a tenth faster. No job in the game gives it today; a mod's might |
-| Athletic, Asthmatic, Brave, Cowardly, Desensitized, Agoraphobic, Claustrophobic, Conspicuous, Inconspicuous, Deaf, Hard of Hearing, Keen Hearing, Graceful, Clumsy, Night Vision, Night Owl, Insomniac, Needs Less Sleep, Needs More Sleep, Hearty Appetite, Light Eater, High Thirst, Low Thirst, Thick Skinned, Thin Skinned, Fast Healer, Slow Healer, Resilient, Prone to Illness, Organized, Disorganized, Fast Learner, Slow Learner, Pacifist, Crafty | Counted already. Resilient and Prone to Illness also bear on colds: L7. Clumsy and Graceful also on falling after a fence: with other floors |
+| Athletic, Asthmatic, Brave, Cowardly, Desensitized, Agoraphobic, Claustrophobic, Conspicuous, Inconspicuous, Deaf, Hard of Hearing, Keen Hearing, Graceful, Clumsy, Night Vision, Night Owl, Insomniac, Needs Less Sleep, Needs More Sleep, Hearty Appetite, Light Eater, High Thirst, Low Thirst, Thick Skinned, Thin Skinned, Fast Healer, Slow Healer, Resilient, Prone to Illness, Organized, Disorganized, Fast Learner, Slow Learner, Pacifist, Crafty | Counted already. Resilient and Prone to Illness also bear on colds: with the weather. Clumsy and Graceful also on falling after a fence: with other floors |
 | Fit, Out of Shape, Unfit, Strong, Stout, Feeble, Weak | Count through the Fitness and Strength levels they follow. Strong and Weak also change how far a blow pushes (x1.4, x0.6): inside the game's own hit, not reachable for a body |
 | Artisan, Baseball Player, Blacksmith, Brawler, Cook, First Aid, Fishing, Gardener, Gymnast, Handy, Herbalist, Hiker, Hunter, Jogger, Mason, Mechanics, Nutritionist, Tailor, Target Shooter, Tinkerer, Whittler, Former Scout, Wilderness Knowledge | Their skill boosts count from birth. What else they do (recipes, fires, climbing, building speed) waits for making things |
 | Adrenaline Junkie | **Wired in L2**: badly frightened, a hurt walk is made up for, to a full walk at most |
-| Iron Gut, Weak Stomach | L7: food poisoning and bad water |
-| Smoker | L7 for the cough; the rest with mood |
+| Iron Gut, Weak Stomach | **Wired in L7**: food poisoning and bad water, and how soon they risk it |
+| Smoker | The cough: once a day for a player, less than anyone coughs here already; the rest with mood |
 | Short Sighted | With gear. A player who picks it starts with glasses on, which cancel it, so a survivor is taken to have theirs. It matters once glasses can be lost |
 | Outdoorsman | With weather (and scratches from bushes) |
 | Burglar | With breaking into places (forcing doors and windows) |
@@ -250,6 +250,17 @@ The survival plan's stage 7, unchanged in idea: `rec.home` is a building and a s
 - **Joe's call**: bad water (a river, a rain barrel). The survival plan's pick was "only when badly thirsty, and no illness until health exists".
 - Test: a survivor fed something rotten; PASS when the Sick moodle rises by the game's sum, they rest, and it passes.
 
+**Built, v0.2.102** (`HN_Ill.lua`, the "rest" goal in `HN_Goals.lua`; the game's rules are in the header of `HN_Ill.lua`).
+
+- **Two numbers, as in the game**: poison (what is in them) and sickness (what it has done), worked out from time gone by. The Sick moodle (Queasy, Nauseous, Sick, Fever) is read off the sickness, or off the zombie infection when that is worse: somebody bitten feels it from a quarter of the way on.
+- **What makes them ill**: bad water (10.5 of poison a litre), raw meat (15), rotten food (up to 50 x what it fills). Iron Gut and Weak Stomach count.
+- **What it does**: takes health while there is a lot of poison, and with a Fever; slows healing; takes 1 to 3 kilos off what they can carry; keeps them from stocking up.
+- **Who takes the risk** (call 6, built to its suggestion when Joe said "build stage 7"; his to change, `Ill.LINE`): only the Parched and the starving, and only when a search has found nothing better. Dying of Thirst they take what is there. They note a rain barrel, a river, a puddle, raw or rotten food on the way and come back to it. The careful hold out longer.
+- **Ill**: they throw up when it turns bad (ours: the game has the move and a voice and never uses them), hold their stomach or cough now and then, and lie down: a bed they know, else one nearby, else, from Sick on, the floor. Awake until they are tired. Very Hungry or Parched gets them up.
+- **Bad wounds make nobody ill**, though the plan and Joe were told they would: the game has no such rule. An infected wound only hurts; a world setting (0 unless changed) makes a Fever they already have worse. If Joe wants wound fever it would be ours.
+- In game (self-runs): Ill test passed three times (rotten ham: 30 of poison, Sick, threw up, in bed, up again); drinking from a pond passed (18.9 of poison; the game's sum is 18.9), as a self-run step only, `river`, with no button; Treatment, Eat and Drink still pass. Pictures show them bent over and with a hand to their mouth.
+- Not done: colds (they come from being wet and cold: with the weather), sickness from many corpses (the game does not let a mod read its count), lemon grass, ginger and antibiotics, boiling water. Bottles are never filled with bad water, and bad water already in a bottle is not drunk. Smokers: the cough a player smoker has is once a day; survivors cough more than that already, so nothing was added.
+
 ### L8. Paper life catches up
 
 `HN_Paper.lua` gives each far survivor one look a game hour. It should use what the stages above built, at the same cost:
@@ -320,6 +331,6 @@ None of these is settled. Each has a suggestion; they are his.
 | 3 | How much a survivor carries and keeps (L3, L4) | No number: weighed against weight, distance and danger; a cautious person keeps more. **Carrying built this way in v0.2.92 when he said to go ahead with L3; still his to change** |
 | 4 | Will they take from your things? | Never from rooms a player built, as today, until groups exist |
 | 5 | A home: can it be a house you live in? Do they lock doors? | Not a player's building. Shut, not locked, until keys and locks are looked at |
-| 6 | Bad water and illness (L7) | Only when badly thirsty; it can make them ill once L7 is built |
+| 6 | Bad water and illness (L7) | Only when badly thirsty; it can make them ill once L7 is built. **Built this way in v0.2.102 when he said to build L7; still his to change** |
 | 7 | How fast the world empties on paper (L8) | A slow fall by days survived, his to set after watching |
 | 8 | Weather: after this module, or with gear? | With gear |

@@ -272,6 +272,7 @@ function Carry.limit(rec)
     local lv = Skills.level(rec, "Strength") or 0
     local v = math.floor(Carry.BASE * (Carry.STRENGTH[lv] or 0.8))
     v = v - (Carry.NEED_COST[Needs.level(rec, "hunger")] or 0) - (Carry.NEED_COST[Needs.level(rec, "thirst")] or 0)
+    if HN.Ill ~= nil then v = v - (HN.Ill.CARRY[HN.Ill.level(rec)] or 0) end -- (v0.2.102)
     if v < 0 then v = 0 end
     for i = 1, #Carry.BUILD do
         if Traits.has(rec, Carry.BUILD[i][1]) then

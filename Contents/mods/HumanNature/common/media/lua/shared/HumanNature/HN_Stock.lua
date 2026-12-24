@@ -66,6 +66,7 @@ Stock.ENOUGH = { food = Pack.FOOD_DAY, water = Pack.WATER_DAY, bandages = 1, rou
 Stock.WORDS = { food = "food", water = "water", bandages = "bandages", weapon = "a weapon", rounds = "rounds for their gun", bag = "a backpack", larder = "food at home" }
 Stock.DARK = 16         -- against it: the night (v0.2.99: was 12; people have a home to be in)
 Stock.TIRED = 5         -- ... each level of tiredness
+Stock.ILL = 10          -- ... each level of being ill (v0.2.102)
 Stock.HURT = 0.2        -- ... each point of health gone
 Stock.DANGER = 12       -- ... zombies seen within Stock.DANGER_R tiles not long ago
 Stock.DANGER_R = 25
@@ -136,6 +137,7 @@ function Stock.score(rec, st, nowMin, x, y, z)
     if s <= 0 then return 0, want, word end
     if Goals.isNight() then s = s - Stock.DARK end
     s = s - Stock.TIRED * Needs.level(rec, "fatigue")
+    if HN.Ill ~= nil then s = s - Stock.ILL * HN.Ill.level(rec) end -- (v0.2.102)
     if rec.hp ~= nil then s = s - Stock.HURT * (100 - Health.overall(rec, Needs.now())) end
     if st ~= nil and x ~= nil and Flee.dangerOn(rec, st, Flee.worldMinutes(), z or 0, x, y, x, y, Stock.DANGER_R) ~= nil then s = s - Stock.DANGER end
     if s < 0 then s = 0 end

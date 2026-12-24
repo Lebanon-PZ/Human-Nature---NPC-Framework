@@ -135,6 +135,15 @@
 -- on through the house), "enough" (when to stop), "reach" (how far to the next house),
 -- "keep", "squares" and "restMin" in place of the numbers of the others.
 --
+-- (v0.2.102, living-plan.md L7) Bad water and bad food (HN_Ill): somebody Parched or
+-- starving notes what they come across (raw or rotten food, a rain barrel; outside, a river
+-- or a puddle) as they note a chair when they want a bed, and looks on. They settle for it
+-- when the search is over with nothing better, or at once when it can't wait (Dying of
+-- Thirst). A goal's rank says what is bad (1), its cantWait when it can't. Being ill is a
+-- goal, "rest": Goals.SCORES.rest by the Sick moodle. The bed is found, the room made safe
+-- and lain down in as for sleep, but they lie awake until they are tired (Goals.TIRED_OUT).
+-- No bed near, or a Fever: on the ground. Up again when it has passed.
+--
 -- Session state: st.goal (the goal in hand), st.gThinkAt, st.gLast (the last goal's
 -- end, for the tests). Saved: rec.places, rec.searched (HN_Places) and rec.gNo (a
 -- goal resting after a search found nothing, until a game minute).
@@ -156,6 +165,7 @@ local Know = require "HumanNature/HN_Know"
 local Carry = require "HumanNature/HN_Carry"
 local Pack = require "HumanNature/HN_Pack"
 local Meal = require "HumanNature/HN_Meal" -- (v0.2.94: the moves)
+local Ill = require "HumanNature/HN_Ill" -- (v0.2.102: being ill)
 
 local Goals = {}
 HN.Goals = Goals
@@ -194,7 +204,12 @@ Goals.NIGHT_TO = 6         -- ... until this hour
 Goals.NIGHT_DROWSY = 55    -- Drowsy at night
 
 -- Score by moodle level (1 to 4).
-Goals.SCORES = { drink = { 35, 65, 85, 95 }, eat = { 30, 60, 80, 92 }, sleep = { 0, 70, 90, 97 } }
+Goals.SCORES = { drink = { 35, 65, 85, 95 }, eat = { 30, 60, 80, 92 }, sleep = { 0, 70, 90, 97 },
+    rest = { 18, 45, 72, 88 } } -- (v0.2.102: by the Sick moodle; Queasy only with a bed they know)
+Goals.FAMISHED = 0.9       -- (v0.2.102) this hungry they eat the raw meat in front of them
+Goals.TIRED_OUT = 0.3      -- (v0.2.102) lying down ill: asleep once they are this tired
+Goals.REST_REACH = { 40, 40, 20, 8 } -- (v0.2.102) how far the next house may be, by the Sick moodle
+Goals.REST_WORDS = { before = " before lying down", wait = " won't lie down yet: a zombie is about", rest = " leaves the rest and lies down" }
 
 Goals.list = {}            -- goals in the order added
 Goals.byName = {}
@@ -324,6 +339,7 @@ end
 -- turn someone to a player or to a harmless noise. Two or three compares.
 function Goals.fixed(st)
     local g = st.goal
+    if g ~= nil and g.name == "rest" and g.lying ~= nil and st.warn == nil then return true end -- (v0.2.102: lying down awake)
     if g == nil or g.goal.kind ~= "water" or st.warn ~= nil then return false end
     if g.stage == "pack" then return g.useAt ~= nil or g.notBefore == nil end
     return g.stage == "use" and (g.useAt ~= nil or (g.notBefore == nil and not g.waitSaid))
@@ -350,7 +366,13 @@ local function finish(rec, st, ok, text)
     Goals.pending[rec.id] = true
 end
 
-local function giveUp(rec, st, g, nowMin)
+local walkTo -- (set below: off to what they noted on the way)
+local function giveUp(body, rec, st, g, nowMin)
+    if g.fallback ~= nil then return walkTo(body, rec, st, g, nowMin) end -- (v0.2.102)
+    if g.name == "rest" and Ill.level(rec) >= 3 then -- (v0.2.102: too ill to go on looking)
+        g.beat, g.stage = true, "floor"
+        return
+    end
     rec.gNo = rec.gNo or {}
     rec.gNo[g.name] = nowMin + (g.goal.restMin or Goals.REST_MIN)
     if g.goal.direct then -- (v0.2.97)
@@ -424,6 +446,18 @@ local function reorder(body, rec, g)
     g.ri = 1
 end
 
+-- Nothing better: the chair, or the bad water, they noted on the way.
+walkTo = function(body, rec, st, g, nowMin)
+    local fb = g.fallback
+    g.fallback = nil
+    local p = Places.remember(rec, g.goal.kind, fb.x, fb.y, fb.z, fb.sx, fb.sy, fb.b, nowMin)
+    p.q, p.w = fb.q, fb.word -- (v0.2.96: known for what it is)
+    Places.markSearched(rec, g.b, g.goal.kind, nowMin)
+    g.stage, g.place, g.obj = "go", p, nil
+    HN.log(name(rec) .. " finds no better and settles for " .. (fb.what or "the " .. fb.word) .. " at " .. fb.x .. "," .. fb.y)
+    if walk(body, rec, st, g, fb.sx, fb.sy, fb.z) then arrived(body, rec, st, g, nowMin) end
+end
+
 -- Done with a room (or with the building: allDone). The next room is picked again from
 -- where they stand.
 nextRoom = function(body, rec, st, g, nowMin, allDone)
@@ -450,18 +484,8 @@ nextRoom = function(body, rec, st, g, nowMin, allDone)
             end
         end
     end
-    local fb = g.fallback
-    if fb ~= nil then
-        -- (v0.1.115) no real one here: the chair they noted
-        g.fallback = nil
-        local p = Places.remember(rec, g.goal.kind, fb.x, fb.y, fb.z, fb.sx, fb.sy, fb.b, nowMin)
-        p.q, p.w = fb.q, fb.word -- (v0.2.96: known for what it is)
-        Places.markSearched(rec, g.b, g.goal.kind, nowMin)
-        g.stage, g.place, g.obj = "go", p, nil
-        HN.log(name(rec) .. " finds no better and settles for the " .. fb.word .. " at " .. fb.x .. "," .. fb.y)
-        if walk(body, rec, st, g, fb.sx, fb.sy, fb.z) then arrived(body, rec, st, g, nowMin) end
-        return
-    end
+    -- (v0.1.115) no real one here: the chair they noted
+    if g.fallback ~= nil and (g.goal.cantWait == nil or g.goal.cantWait(rec)) then return walkTo(body, rec, st, g, nowMin) end
     Places.markSearched(rec, g.b, g.goal.kind, nowMin)
     if (g.gotHere or 0) > 0 then
         HN.log(name(rec) .. " has been through this building")
@@ -478,7 +502,7 @@ nextRoom = function(body, rec, st, g, nowMin, allDone)
         return finish(rec, st, true, text)
     end
     if Goals.floorNow(rec, g) then g.stage = "floor" return end -- (v0.2.91)
-    if g.buildings >= Goals.MAX_BUILDINGS then return giveUp(rec, st, g, nowMin) end
+    if g.buildings >= Goals.MAX_BUILDINGS then return giveUp(body, rec, st, g, nowMin) end
     g.stage = "look"
     g.look = Places.lookStart(body:getX(), body:getY(), math.floor(body:getZ()))
 end
@@ -494,9 +518,10 @@ search = function(body, rec, st, g, nowMin)
     local p = Places.known(rec, g.goal.kind, nowMin, x, y)
     local def, b = Places.buildingOf(getCell():getGridSquare(math.floor(x), math.floor(y), z))
     local new = def ~= nil and not Places.searched(rec, b, g.goal.kind, nowMin)
-    if p ~= nil and p.q ~= nil and new then
+    if p ~= nil and p.q ~= nil and (new or (g.goal.cantWait ~= nil and not g.goal.cantWait(rec))) then
         -- (v0.2.96) only a chair, and a house they have not been through: that first
-        g.fallback = { x = p.x, y = p.y, z = p.z, sx = p.sx, sy = p.sy, b = p.b, q = p.q, word = p.w or g.goal.word }
+        -- (v0.2.102) and bad water is for when there is nothing better anywhere near
+        g.fallback = { x = p.x, y = p.y, z = p.z, sx = p.sx, sy = p.sy, b = p.b, q = p.q, word = p.w or g.goal.word, what = g.goal.badWords ~= nil and g.goal.badWords(p.w or g.goal.word) or nil }
         p = nil
     end
     if p ~= nil then
@@ -588,9 +613,10 @@ local function begin(body, rec, st, g, now, shown, thing, sound)
 end
 -- ... and are at it. Once a game second.
 local function meanwhile(body, st, g, now)
-    if Goals.fixed(st) and g.place ~= nil then -- (v0.2.95: whatever may have turned them, back to the tap)
+    if g.lying == nil and Goals.fixed(st) and g.place ~= nil then -- (v0.2.95: whatever may have turned them, back to the tap)
         HN.tryOnce("goals.face", function() body:faceLocationF(g.place.x + 0.5, g.place.y + 0.5) end)
     end
+    if g.lying ~= nil then return end
     if g.mealOf ~= nil and Meal.step(st, now) then
         local id = g.soundId
         g.soundId = nil
@@ -833,12 +859,13 @@ local function run(body, rec, st, g, now)
         if obj ~= nil then
             local sx, sy = Places.standBeside(fx, fy, g.z, body:getX(), body:getY())
             if sx == nil then return end -- nowhere to stand: keep looking
-            local q = g.goal.rank ~= nil and g.goal.rank(obj) or nil
+            local q = g.goal.rank ~= nil and g.goal.rank(obj, rec) or nil
             if q ~= nil and q < Places.REAL_BED then
                 -- (v0.1.115) a chair, (v0.2.96) a couch: the best so far is kept in mind while they look for a real bed
                 if g.fallback == nil or q > g.fallback.q then
                     g.fallback = { x = fx, y = fy, z = g.z, sx = sx, sy = sy, b = g.b, q = q, word = Places.word(obj, g.goal.word) }
-                    HN.log(name(rec) .. " notes a " .. g.fallback.word .. " at " .. fx .. "," .. fy .. " and looks on for " .. forWord(g.goal))
+                    if g.goal.badWords ~= nil then g.fallback.what = g.goal.badWords(g.fallback.word) end -- (v0.2.102)
+                    HN.log(name(rec) .. " notes " .. (g.fallback.what or "a " .. g.fallback.word) .. " at " .. fx .. "," .. fy .. " and looks on for " .. forWord(g.goal))
                 end
                 return
             end
@@ -864,13 +891,21 @@ local function run(body, rec, st, g, now)
     if g.stage == "look" and Goals.floorNow(rec, g) then g.stage = "floor" return end -- (v0.2.91: it got that bad on the way)
     if g.stage == "look" and g.goal.reach ~= nil then -- (v0.2.97: how far is it worth going?)
         if g.reach == nil then g.reach = g.goal.reach(rec, st, nowMin, body) end
-        if g.look.r > g.reach then g.reach = nil return giveUp(rec, st, g, nowMin) end
+        if g.look.r > g.reach then g.reach = nil return giveUp(body, rec, st, g, nowMin) end
     end
     if g.stage == "look" then
         local wnow = Flee.worldMinutes()
         local function risky(x, y) return Flee.dangerOn(rec, st, wnow, g.look.z, x, y, x, y, Flee.DANGER_R) ~= nil end
-        local sq = Places.lookStep(g.look, rec, g.goal.kind, nowMin, risky)
-        if sq == "none" then return giveUp(rec, st, g, nowMin) end
+        local note = nil
+        if g.goal.outside ~= nil and g.fallback == nil and Places.dares(rec, g.goal.kind) then -- (v0.2.102)
+            note = function(s2, x, y) if g.fallback == nil then g.goal.outside(rec, g, s2, x, y) end end
+        end
+        local sq = Places.lookStep(g.look, rec, g.goal.kind, nowMin, risky, note)
+        if note ~= nil and g.fallback ~= nil then
+            HN.log(name(rec) .. " notes " .. g.fallback.what .. " at " .. g.fallback.x .. "," .. g.fallback.y .. " and looks on for " .. forWord(g.goal))
+            if g.goal.cantWait(rec) then return walkTo(body, rec, st, g, nowMin) end
+        end
+        if sq == "none" then return giveUp(body, rec, st, g, nowMin) end
         if sq ~= nil then
             local def, b = Places.buildingOf(sq)
             g.reach = nil
@@ -948,8 +983,10 @@ function Goals.step(body, rec, st, now)
     local g = st.goal
     if Goals.busy(st) then
         if g ~= nil then g.paused = true; Goals.stopUse(g) end
+        Ill.stopShow(st) -- (v0.2.102)
         return
     end
+    if HN.tryOnce("ill.step", Ill.show, body, rec, st, now) == true then return end -- (v0.2.102: holding their stomach)
     if g == nil and rec.goalX ~= nil then
         Goals.pending[rec.id] = true -- walking on an order: think when it is done
         return
@@ -971,7 +1008,8 @@ end
 -- Drink at a water object as a player does: thirst x 2 of water, as much as there is.
 -- Returns the console line, or nil when there was no water after all.
 function Goals.drinkAt(body, rec, obj, word)
-    if not Places.isWater(obj) then return nil end
+    local bad = not Places.isWater(obj)
+    if bad and not Places.anyWater(obj, rec) then return nil end
     local nowN = Needs.now()
     local thirst = Needs.value(rec, "thirst", nowN)
     local want = thirst * 2
@@ -982,15 +1020,37 @@ function Goals.drinkAt(body, rec, obj, word)
     local after = thirst - used / 2
     if after < 0 then after = 0 end
     Needs.set(rec, "thirst", after, nowN)
-    return name(rec) .. " drinks at the " .. word .. " (thirst " .. HN.round(thirst * 100) .. " to " .. HN.round(after * 100) .. ")"
+    if bad then Ill.drink(rec, used, nowN) end -- (v0.2.102)
+    return name(rec) .. " drinks " .. (bad and "bad water " or "") .. "at the " .. word .. " (thirst " .. HN.round(thirst * 100) .. " to " .. HN.round(after * 100) .. ")"
+end
+
+-- (v0.2.102) The player's drinking sound for this water (ISTakeWaterAction).
+Goals.OPEN_WATER = "open water"
+function Goals.waterSound(obj)
+    if Places.isWater(obj) then return "DrinkingFromTap" end
+    if Places.word(obj, "") == "toilet" then return "DrinkingFromToilet" end
+    local props = obj:getProperties()
+    if props ~= nil and props:has(IsoFlagType.solidfloor) == true then return "DrinkingFromRiver" end
+    return "DrinkingFromPool"
 end
 
 Goals.add({
     name = "drink", kind = "water", need = "thirst", word = "water", sound = "DrinkingFromTap",
     score = function(rec, st, nowMin, x, y) return Goals.needScore(Goals.byName.drink, rec, nowMin, x, y, st) end,
+    -- (v0.2.102) bad water: what it is, when it can't wait, and open water seen from outside
+    rank = function(obj, rec) return Places.isWater(obj) and Places.REAL_BED or 1 end,
+    badWords = function(word) return word == Goals.OPEN_WATER and word or "bad water in the " .. word end,
+    cantWait = function(rec) return Needs.level(rec, "thirst") >= 4 end,
+    outside = function(rec, g, sq, x, y)
+        if not Places.openWater(sq) then return end
+        local wx, wy, sx, sy = Places.shore(x, y, g.look.z, g.look.x, g.look.y)
+        if wx == nil then return end
+        g.fallback = { x = wx, y = wy, z = g.look.z, sx = sx, sy = sy, q = 1, word = Goals.OPEN_WATER, what = Goals.OPEN_WATER }
+    end,
+    prepare = function(body, rec, st, g, obj) return Goals.waterSound(obj) end,
     show = function() return { move = "tap" } end, -- (v0.2.94: cupped hands)
     pocketShow = function(rec, e) return Meal.drink(Carry.make(e)) end,
-    use = function(body, rec, st, g, obj, nowMin) return Goals.drinkAt(body, rec, obj, Places.word(obj, "tap")) end,
+    use = function(body, rec, st, g, obj, nowMin) return Goals.drinkAt(body, rec, obj, Places.word(obj, g.place ~= nil and g.place.w or "tap")) end,
     pocket = function(rec, st, nowMin, x, y) return Pack.drink(rec, st, nowMin, x, y) end, -- (v0.2.92)
     pocketMs = function(rec, e) return Pack.drinkMs(rec) end,
     pocketSound = function(e) return Pack.drinkSound(e) end,
@@ -1014,7 +1074,7 @@ end
 -- At the cupboard: pick the food (g.food) and say how long and with what sound.
 -- Returns the sound, or nil when there is no good food there any more.
 function Goals.pickFood(body, rec, st, g, obj)
-    local f = Places.bestFood(Places.foodIn(obj, false, rec), Needs.value(rec, "hunger", Needs.now()))
+    local f = Places.bestFood(Places.foodIn(obj, false, rec, true), Needs.value(rec, "hunger", Needs.now()))
     if f == nil then return nil end
     g.food = f
     g.useFor = Goals.eatMs(f.fill)
@@ -1035,7 +1095,8 @@ end
 function Goals.eatAt(body, rec, g, obj, word)
     local f = g.food
     g.food, g.useFor = nil, nil
-    if f == nil or not (f.can or Places.goodFood(f.item)) then return nil end
+    if f == nil or not (f.can or Places.goodFood(f.item) or (f.risk ~= nil and Places.riskyFood(f.item))) then return nil end
+    local bad = f.risk ~= nil and Ill.read(f.item) or nil -- (v0.2.102)
     local item, c = f.item, f.c
     local label = item:getDisplayName()
     if f.wio ~= nil then
@@ -1065,6 +1126,10 @@ function Goals.eatAt(body, rec, g, obj, word)
         if t2 < 0 then t2 = 0 end
         Needs.set(rec, "thirst", t2, nowN)
     end
+    if bad ~= nil then
+        Ill.eat(rec, bad, nowN)
+        label = (bad.raw and "raw " or "rotten ") .. tostring(label)
+    end
     return name(rec) .. " eats " .. tostring(label) .. " from the " .. word .. " (hunger " .. HN.round(hunger * 100) .. " to " .. HN.round(after * 100) .. ")"
 end
 
@@ -1076,6 +1141,10 @@ Goals.add({
     end,
     score = function(rec, st, nowMin, x, y) return Goals.needScore(Goals.byName.eat, rec, nowMin, x, y, st) end,
     prepare = Goals.pickFood,
+    -- (v0.2.102) raw or rotten: only when there is nothing better
+    rank = function(obj, rec) return Places.foodIn(obj, true, rec) ~= nil and Places.REAL_BED or 1 end,
+    badWords = function(word) return "bad food in the " .. word end,
+    cantWait = function(rec) return Needs.value(rec, "hunger", Needs.now()) >= Goals.FAMISHED end,
     show = function(rec, obj, g) -- (v0.2.94)
         local f = g.food
         if f.can then return Pack.eatShow(rec, f.e) end
@@ -1089,6 +1158,11 @@ Goals.add({
         return text
     end,
     pocket = function(rec, st, nowMin, x, y) -- (v0.2.92)
+        if Ill.dares(rec, "hunger") then -- (v0.2.102: starving. The rotten bit only once they have looked for better)
+            local e = Pack.food(rec)
+            if e == nil and rec.gNo ~= nil and rec.gNo.eat ~= nil and nowMin < rec.gNo.eat then e = Pack.food(rec, true) end
+            return e
+        end
         Pack.tidy(rec, Needs.now())
         return Pack.food(rec)
     end,
@@ -1156,13 +1230,19 @@ function Goals.lieDown(body, rec, st, g, obj)
     end)
     if ok ~= true then return nil end
     g.lying = { body = body, rec = rec, st = st, x = sx, y = sy }
-    st.asleep = true
-    Needs.sleep(rec, Needs.BED[kind] or 1, Needs.now())
     g.useFor = Goals.SLEEP_CHECK_MS
     local lv = Needs.level(rec, "fatigue")
     local how = "lies down on the "
     if sit then how = "sits down in the " end
-    g.lieText = name(rec) .. " " .. how .. Places.word(obj, "bed") .. " to sleep (" .. Moods.name(Needs.MOODLE.fatigue, lv) .. ")"
+    local why = " to sleep (" .. Moods.name(Needs.MOODLE.fatigue, lv) .. ")"
+    if g.name == "rest" then -- (v0.2.102: ill, not tired)
+        g.bed = Needs.BED[kind] or 1
+        why = " to rest (" .. Moods.name("Sick", Ill.level(rec)) .. ")"
+    else
+        st.asleep = true
+        Needs.sleep(rec, Needs.BED[kind] or 1, Needs.now())
+    end
+    g.lieText = name(rec) .. " " .. how .. Places.word(obj, "bed") .. why
     HN.log(g.lieText)
     return false
 end
@@ -1353,7 +1433,46 @@ end
 
 -- (v0.2.91) Too tired to go looking any further? (only for the sleep goal)
 function Goals.floorNow(rec, g)
+    if g.name == "rest" then return g.beat == true or Ill.level(rec) >= 4 end -- (v0.2.102)
     return g.name == "sleep" and Needs.level(rec, "fatigue") >= Goals.DEAD_TIRED
+end
+
+-- (v0.2.102) Lying down ill, once a game minute: asleep once they are tired; awake again when
+-- they have slept or are too hungry or thirsty; up when it has passed.
+function Goals.restCheck(body, rec, st, g, obj, nowMin)
+    local lv = Ill.level(rec)
+    if st.asleep then
+        local text = Goals.sleepCheck(body, rec, st, g, obj, nowMin)
+        if text == false then return false end
+        if lv <= 0 or Needs.level(rec, "hunger") >= 3 or Needs.level(rec, "thirst") >= 3 then return text end
+        st.asleep = nil
+        Needs.wake(rec, Needs.now())
+        HN.log(text .. ", still " .. Moods.name("Sick", lv))
+        return false
+    end
+    if lv <= 0 then return name(rec) .. " feels better and gets up" end
+    if Needs.level(rec, "hunger") >= 3 or Needs.level(rec, "thirst") >= 3 then return name(rec) .. " gets up, ill as they are: too hungry or thirsty" end
+    if Needs.value(rec, "fatigue", Needs.now()) > Goals.TIRED_OUT then
+        st.asleep = true
+        Needs.sleep(rec, g.bed or 1, Needs.now())
+        HN.log(name(rec) .. " falls asleep")
+    end
+    return false
+end
+
+-- (v0.2.102) How much they want to lie down (see the header).
+function Goals.restScore(rec, st, nowMin, x, y)
+    local lv = Ill.level(rec)
+    local g = st ~= nil and st.goal or nil
+    if g ~= nil and g.name == "rest" and g.lying ~= nil then
+        return Goals.SCORES.rest[math.max(1, lv)] + (st.asleep and Goals.ASLEEP_KEEP or 0)
+    end
+    if lv <= 0 or (st ~= nil and st.asleep) then return 0 end
+    if lv < 4 and rec.gNo ~= nil and rec.gNo.rest ~= nil and nowMin < rec.gNo.rest then return 0 end
+    local s = Goals.SCORES.rest[lv]
+    if Places.known(rec, "bed", nowMin, x, y) ~= nil then return s + Goals.KNOWN end
+    if lv == 1 then return 0 end
+    return s
 end
 
 -- (v0.2.91) Asleep where they dropped, once a game second (see the header): wait for it
@@ -1364,7 +1483,7 @@ function Goals.floorStep(body, rec, st, g, now, nowMin, search, finish)
         Goals.stopUse(g)
         if not g.waitSaid then
             g.waitSaid = true
-            HN.log(name(rec) .. " is dead on their feet, but won't lie down: a zombie is about")
+            HN.log(name(rec) .. " is " .. (g.name == "rest" and "too ill to go on" or "dead on their feet") .. ", but won't lie down: a zombie is about")
         end
         return
     end
@@ -1379,18 +1498,22 @@ function Goals.floorStep(body, rec, st, g, now, nowMin, search, finish)
         if ok ~= true then return finish(rec, st, false, name(rec) .. " could not lie down") end
         g.lying = { body = body, rec = rec, st = st, x = x, y = y }
         g.floor, g.floorAt = true, now + Goals.SLEEP_CHECK_MS
-        st.asleep, st.sleepHere = true, nil
-        local lv = Needs.level(rec, "fatigue")
-        Needs.sleep(rec, Needs.BED.floor, Needs.now())
-        g.lieText = name(rec) .. " can't go on and lies down where they are, at " .. math.floor(x) .. "," .. math.floor(y) ..
-            " (" .. Moods.name(Needs.MOODLE.fatigue, lv) .. ")"
+        local feel = Moods.name("Sick", Ill.level(rec))
+        if g.name == "rest" then -- (v0.2.102)
+            g.bed = Needs.BED.floor
+        else
+            st.asleep, st.sleepHere = true, nil
+            feel = Moods.name(Needs.MOODLE.fatigue, Needs.level(rec, "fatigue"))
+            Needs.sleep(rec, Needs.BED.floor, Needs.now())
+        end
+        g.lieText = name(rec) .. " can't go on and lies down where they are, at " .. math.floor(x) .. "," .. math.floor(y) .. " (" .. feel .. ")"
         HN.log(g.lieText)
         return
     end
     if now < g.floorAt then return end
     g.floorAt = now + Goals.SLEEP_CHECK_MS
-    local text = Goals.sleepCheck(body, rec, st, g, nil, nowMin)
-    if text == false and Needs.value(rec, "fatigue", Needs.now()) < Goals.FLOOR_ENOUGH then
+    local text = g.goal.use(body, rec, st, g, nil, nowMin)
+    if text == false and g.name == "sleep" and Needs.value(rec, "fatigue", Needs.now()) < Goals.FLOOR_ENOUGH then
         text = name(rec) .. " has slept enough on the ground to go on"
     end
     if text == false then return end
@@ -1401,6 +1524,7 @@ end
 -- How much they want to sleep (see the header).
 function Goals.sleepScore(rec, st, nowMin, x, y)
     local goal = Goals.byName.sleep
+    if st ~= nil and st.goal ~= nil and st.goal.name == "rest" and st.goal.lying ~= nil then return 0 end -- (v0.2.102: they sleep where they lie)
     local lv = Needs.level(rec, "fatigue")
     local s = Goals.SCORES.sleep[lv] or 0
     if lv == 1 and Goals.isNight() then s = Goals.NIGHT_DROWSY end
@@ -1420,6 +1544,19 @@ Goals.add({
     rank = Places.restRank, -- (v0.2.96)
     secure = Goals.chores,
     safeR = Goals.SAFE_R,
+})
+
+Goals.add({ -- (v0.2.102)
+    name = "rest", kind = "bed", word = "bed", forWord = "a bed to rest in",
+    found = function(word) return "a " .. word end,
+    why = function(rec) return Moods.name("Sick", Ill.level(rec)) end,
+    score = Goals.restScore,
+    prepare = Goals.lieDown,
+    use = Goals.restCheck,
+    rank = Places.restRank,
+    secure = Goals.chores, words = Goals.REST_WORDS,
+    safeR = Goals.SAFE_R,
+    reach = function(rec) return Goals.REST_REACH[Ill.level(rec)] or Places.LOOK_R end,
 })
 
 ---------------------------------------------------------------------------

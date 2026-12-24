@@ -32,6 +32,10 @@
 --    about the water being shut off and what is left in the pipes),
 --    isTaintedWater(), getFluidAmount(). Only clean water: a river or a rain barrel
 --    is tainted and left for later (survival-plan.md call 5).
+--    (v0.2.102) Bad water (a river, a rain barrel, a puddle: isTaintedWater) and bad food
+--    (rotten, or raw meat) count for somebody who would sooner be ill than go without
+--    (Places.daresHook, HN_Ill); a place like that is kept with q = 1 and nobody goes back
+--    to it who does not have to.
 --  * A name for the console: the object's "CustomName" property ("Sink", "Toilet").
 --  * Food on the floor (v0.1.117): the square's world items (getWorldObjects, each an
 --    IsoWorldInventoryObject; getItem). Taken as the game's own pick-up does
@@ -149,6 +153,7 @@ function Places.known(rec, k, now, x, y)
         local p = list[i]
         if p.k == k and (p.no == nil or now >= p.no) then
             local d2 = HN.dist2(x, y, p.x, p.y)
+            if p.q ~= nil and k ~= "bed" and d2 <= Places.KNOWN_R * Places.KNOWN_R and not Places.dares(rec, k) then d2 = Places.KNOWN_R * Places.KNOWN_R + 1 end -- (v0.2.102)
             if d2 <= Places.KNOWN_R * Places.KNOWN_R and rec.home ~= nil and p.b ~= nil and p.b == rec.home.b then -- (v0.2.99) at home
                 local d = math.max(0, math.sqrt(d2) - Places.HOME_NEAR)
                 d2 = d * d
@@ -388,6 +393,44 @@ function Places.isWater(obj)
     return obj:hasWater() and not obj:isTaintedWater() and obj:getFluidAmount() > 0
 end
 
+-- (v0.2.102) Water that can make them ill, and whether they would take that risk. The hooks
+-- are HN_Ill's. Places.dares is asked only at the sight of something bad.
+Places.daresHook = nil -- fn(rec, k): do they need it that badly? k = "water" or "food"
+Places.riskHook = nil  -- fn(rec, item): the poison to expect in this food
+function Places.isBadWater(obj)
+    return obj:hasWater() and obj:isTaintedWater() and obj:getFluidAmount() > 0
+end
+function Places.dares(rec, k)
+    return rec ~= nil and Places.daresHook ~= nil and Places.daresHook(rec, k) == true
+end
+function Places.anyWater(obj, rec)
+    if not obj:hasWater() or obj:getFluidAmount() <= 0 then return false end
+    return not obj:isTaintedWater() or Places.dares(rec, "water")
+end
+-- Open water on this square: a river, a lake, a deep puddle. Two calls on dry land.
+function Places.openWater(sq)
+    local f = sq:getFloor()
+    return f ~= nil and f:hasWater() == true and Places.isBadWater(f)
+end
+-- The bank of the open water at (x, y), coming from (fx, fy): the water's last square and the
+-- square of dry land beside it, or nil. At most Places.LOOK_R squares and a bit, once.
+function Places.shore(x, y, z, fx, fy)
+    local cell = getCell()
+    for _ = 1, Places.LOOK_R * 2 do
+        if x == fx and y == fy then return nil end
+        local nx, ny = x, y
+        if math.abs(fx - x) >= math.abs(fy - y) then nx = x + (fx > x and 1 or -1) else ny = y + (fy > y and 1 or -1) end
+        local sq = cell:getGridSquare(nx, ny, z)
+        if sq == nil then return nil end
+        if not Places.openWater(sq) then
+            if sq:isFree(false) and not sq:isBlockedTo(cell:getGridSquare(x, y, z)) then return x, y, nx, ny end
+            return nil
+        end
+        x, y = nx, ny
+    end
+    return nil
+end
+
 -- A plain word for a thing: "sink", "toilet" ... from its CustomName; an item lying on
 -- the ground is "floor".
 function Places.word(obj, fallback)
@@ -413,6 +456,15 @@ function Places.goodFood(item)
     local si = item:getScriptItem()
     if si ~= nil and si:isCantEat() == true then return false end
     return true
+end
+
+-- (v0.2.102) Food that could make them ill: rotten, or meat that is still raw.
+function Places.riskyFood(item)
+    if item:getCategory() ~= "Food" or item:getHungChange() >= 0 then return false end
+    if item:isFrozen() or item:isPoison() or item:isSpice() or item:isAlcoholic() then return false end
+    if not item:isRotten() and not (item:isbDangerousUncooked() and not item:isCooked()) then return false end
+    local si = item:getScriptItem()
+    return si == nil or si:isCantEat() ~= true
 end
 
 -- (v0.2.92) What is against eating it, on the same scale as what it fills: the thirst it
@@ -456,7 +508,9 @@ end
 -- Places.FOOD_LOOK items per container), or nil when there is none. first: stop at the
 -- first good one (looking through a room only needs to know there is some). rec
 -- (v0.2.92): who is looking: a closed can is food to someone with an opener ({ can = true }).
-function Places.foodIn(obj, first, rec)
+-- bad (v0.2.102): what could make them ill counts too, to someone who needs it that badly
+-- ({ risk = the poison to expect }).
+function Places.foodIn(obj, first, rec, bad)
     if instanceof(obj, "IsoWorldInventoryObject") then
         local it = obj:getItem()
         if it == nil or not Places.goodFood(it) then return nil end
@@ -464,7 +518,7 @@ function Places.foodIn(obj, first, rec)
     end
     local cs = Places.containers(obj)
     if cs == nil then return nil end
-    local out = nil
+    local out, dares = nil, nil
     for i = 1, #cs do
         local c = cs[i]
         Places.explore(c)
@@ -473,13 +527,21 @@ function Places.foodIn(obj, first, rec)
         if n > Places.FOOD_LOOK then n = Places.FOOD_LOOK end
         for j = 0, n - 1 do
             local it = items:get(j)
-            local can = nil
-            if it ~= nil and Places.goodFood(it) then
+            local can, good = nil, it ~= nil and Places.goodFood(it)
+            if good then
                 out = out or {}
                 out[#out + 1] = { item = it, c = c, fill = -it:getHungChange(), bad = Places.bad(it), keeps = it:getOffAgeMax() >= Places.KEEPS }
                 if first then return out end
             elseif it ~= nil and rec ~= nil and Places.canHook ~= nil then
                 can = Places.canHook(it, rec)
+            end
+            if can == nil and bad and it ~= nil and dares ~= false and not good and Places.riskyFood(it) then -- (v0.2.102)
+                if dares == nil then dares = Places.dares(rec, "food") end
+                if dares then
+                    out = out or {}
+                    out[#out + 1] = { item = it, c = c, fill = -it:getHungerChange(), bad = Places.bad(it), keeps = false, risk = Places.riskHook(rec, it) }
+                    if first then return out end
+                end
             end
             if can ~= nil then
                 out = out or {}
@@ -502,6 +564,7 @@ function Places.bestFood(list, hunger)
         local score = math.abs(f.fill - hunger)
         if f.keeps then score = score + 0.05 end
         score = score + (f.bad or 0) -- (v0.2.92)
+        if f.risk ~= nil then score = score + 1 + f.risk / 30 end -- (v0.2.102: last of all)
         if bestScore == nil or score < bestScore then best, bestScore = f, score end
     end
     return best
@@ -579,7 +642,7 @@ function Places.bedHalf(x, y, z)
 end
 
 -- The kinds of thing looked for, each a test on one object: Places.TEST.water(obj).
-Places.TEST = { water = Places.isWater, food = Places.hasFood, bed = Places.isBed }
+Places.TEST = { water = Places.anyWater, food = function(obj, rec) return Places.foodIn(obj, true, rec, true) ~= nil end, bed = Places.isBed }
 
 Places.noteHook = nil -- (v0.2.99) fn(rec, obj, sq): what they see of a house as they go through it (HN_Home)
 -- The first thing of kind k on square sq, or nil. rec: who is looking (may be nil).
@@ -676,8 +739,9 @@ end
 
 -- One ring. Returns a square inside the nearest building on this ring that is not
 -- known empty of kind k and has no danger there (skip(x, y) true = skip it), "none"
--- when all rings are done, or nil to go on next pass.
-function Places.lookStep(look, rec, k, now, skip)
+-- when all rings are done, or nil to go on next pass. note (v0.2.102): fn(sq, x, y), shown
+-- every square looked at.
+function Places.lookStep(look, rec, k, now, skip, note)
     if look.r > Places.LOOK_R then return "none" end
     local cell = getCell()
     local r, s = look.r, Places.LOOK_STEP
@@ -689,6 +753,7 @@ function Places.lookStep(look, rec, k, now, skip)
                 local x, y = look.x + i * s, look.y + j * s
                 local sq = cell:getGridSquare(x, y, look.z)
                 if sq ~= nil then
+                    if note ~= nil then note(sq, x, y) end
                     local def, id = Places.buildingOf(sq)
                     if def ~= nil and not Places.searched(rec, id, k, now) and (skip == nil or not skip(x, y)) then
                         local d2 = HN.dist2(x, y, look.x, look.y)

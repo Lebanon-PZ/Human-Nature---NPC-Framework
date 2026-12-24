@@ -32,6 +32,16 @@ mkdir -p "$S"
 
 running() { tasklist //fi "imagename eq ProjectZomboid64.exe" //nh 2>/dev/null | grep -qi ProjectZomboid64; }
 
+# (v0.2.102) one run at a time, to the very end of its clearing up: two that overlapped lost
+# the "last save played" note (2026-12-23), and could have put a test into a played save
+LOCK="$S/autotest.pid"
+if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK")" 2>/dev/null; then
+    echo "autotest: another run is not finished yet (its game may still be closing). Try again in a moment"
+    exit 2
+fi
+echo $$ > "$LOCK"
+trap 'rm -f "$LOCK"' EXIT
+
 LAUNCHED=0
 if running && [ "${HN_USE_OPEN:-0}" != 1 ]; then
     echo "autotest: Zomboid is already open. Not touching it: close it first (or HN_USE_OPEN=1 to use it as it is)"
@@ -45,7 +55,8 @@ if ! running; then
         echo "autotest: making the test save, a copy of $SRCMODE/$SRC"
         cp -r "$Z/Saves/$SRCMODE/$SRC" "$Z/Saves/$MODE/$SAVE" || exit 1
     fi
-    cp "$Z/latestSave.ini" "$S/latestSave.keep"
+    # (never the test save itself: a run that was cut off leaves its note here to be put back)
+    if [ "$(sed -n '1p' "$Z/latestSave.ini" | tr -d '\r')" != "$SAVE" ]; then cp "$Z/latestSave.ini" "$S/latestSave.keep"; fi
     printf '%s\r\n%s\r\n' "$SAVE" "$MODE" > "$Z/latestSave.ini"
     LAUNCHED=1
 fi

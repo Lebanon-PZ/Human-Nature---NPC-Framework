@@ -39,7 +39,7 @@ local squares, doors, zombieList, rooms = {}, {}, {}, {}
 local windows, flags, stairs, stairTops = {}, {}, {}, {}
 local walls, solids, buildings = {}, {}, {}
 local gaps = {} -- an opening with no door between two rooms (both directions), see opening()
-IsoFlagType = { HoppableN = "HoppableN", HoppableW = "HoppableW", exterior = "exterior", bed = "bed" }
+IsoFlagType = { HoppableN = "HoppableN", HoppableW = "HoppableW", exterior = "exterior", bed = "bed", solidfloor = "solidfloor" }
 local calls = {}
 local function count(name) return calls[name] or 0 end
 local function bump(name) calls[name] = (calls[name] or 0) + 1 end
@@ -78,6 +78,7 @@ squareLight = 1 -- light on every fake square (0 dark .. 1 lit)
 squareObjs = {}  -- (v0.1.106) square key -> list of objects on it
 squareItems = {} -- (v0.1.117) square key -> list of items lying on it (IsoWorldInventoryObject)
 squarePower = {}
+squareFloor = {} -- (v0.2.102) square key -> its floor, where that matters (open water)
 local function square(x, y, z)
     z = z or 0
     local k = key(x, y, z)
@@ -88,6 +89,7 @@ local function square(x, y, z)
         isFree = function() return solids[k] ~= true end,
         TreatAsSolidFloor = function() return true end,
         isWaterSquare = function() return false end,
+        getFloor = function() return squareFloor[k] end,
         getRoom = function() return roomObj(rooms[k]) end,
         isOutside = function() return rooms[k] == nil end,
         haveElectricity = function() return squarePower[k] == true end,
@@ -582,6 +584,10 @@ itemDefs = {
     ["Base.RippedSheets"] = { class = "InventoryItem", name = "Ripped Sheets", w = 0.05, cmax = 0, bp = 2 },
     ["Base.AlcoholBandage"] = { class = "InventoryItem", name = "Sterilized Bandage", w = 0.1, cmax = 0, bp = 4, al = true },
     ["Base.Apple"] = { class = "Food", name = "Apple", w = 0.2, cmax = 0, food = true, off = 10, rot = 15, thirst = -0.07 },
+    -- (v0.2.102) what can make them ill
+    ["Base.Ham"] = { class = "Food", name = "Ham", w = 1, cmax = 0, hung = -0.6, off = 5, rot = 10 },
+    ["Base.Steak"] = { class = "Food", name = "Steak", w = 0.3, cmax = 0, hung = -0.4, off = 2, rot = 4, raw = true },
+    ["Base.Egg"] = { class = "Food", name = "Egg", w = 0.1, cmax = 0, hung = -0.07, off = 14, rot = 21, raw = true, tag = "EGG" },
     -- (v0.2.92) cans, an opener, things to drink from (the game's own weights and litres)
     ["Base.TinnedBeans"] = { class = "Food", name = "Canned Beans", w = 0.8, cmax = 0, hung = 0, can = true },
     ["Base.OpenBeans"] = { class = "Food", name = "Open Beans", w = 0.8, cmax = 0, hung = -0.22, off = 3, rot = 5, eatSound = "EatingCan" },
@@ -660,6 +666,9 @@ function instanceItem(name)
         methods.isRotten = function() return it.age >= (d.rot or 1000000000) end
         for _, m in ipairs({ "isFrozen", "isPoison", "isSpice", "isbDangerousUncooked", "isCooked" }) do methods[m] = function() return false end end
         methods.getScriptItem = function() return H.java("Item", { isCantEat = function() return d.can == true end }) end
+        methods.isbDangerousUncooked = function() return d.raw == true end -- (v0.2.102)
+        methods.isBurnt = function() return false end
+        methods.getHungerChange = function() if it.age >= (d.rot or 1000000000) then return it.hung / 2.2 elseif it.age >= (d.off or 1000000000) then return it.hung / 1.3 end return it.hung end
         methods.getThirstChange = function() return d.thirst or 0 end
         methods.getUnhappyChange = function() return d.unhappy or 0 end
         methods.getOffAge = function() return d.off or 1000000000 end
@@ -906,7 +915,7 @@ end
 playerOutside, playerSneaking = true, false
 playerGod = false
 WeaponCategory = { BLUNT = "BLUNT", SMALL_BLUNT = "SMALL_BLUNT" } -- (v0.2.49: the game's own, for every section)
-ItemTag = { CAN_OPENER = "CAN_OPENER", SHARP_KNIFE = "SHARP_KNIFE", REMOVE_BULLET = "REMOVE_BULLET", REMOVE_GLASS = "REMOVE_GLASS", SEWING_NEEDLE = "SEWING_NEEDLE", THREAD = "THREAD" } -- (v0.2.92, v0.2.101)
+ItemTag = { EGG = "EGG", CAN_OPENER = "CAN_OPENER", SHARP_KNIFE = "SHARP_KNIFE", REMOVE_BULLET = "REMOVE_BULLET", REMOVE_GLASS = "REMOVE_GLASS", SEWING_NEEDLE = "SEWING_NEEDLE", THREAD = "THREAD" } -- (v0.2.92, v0.2.101)
 FluidType = { FromNameLower = function(s) return { lower = s } end }
 playerHit = nil -- (v0.2.48) see the fake player's Hit
 playerBump = { vars = {} } -- (v0.2.62) the game's bump on you
@@ -1090,6 +1099,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Treat"] = nil -- (v0.2.9: bandaging)
     package.loaded["HumanNature/HN_Pack"] = nil -- (v0.2.92: food and water carried)
     package.loaded["HumanNature/HN_Larder"] = nil -- (v0.2.100: food kept at home)
+    package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
     package.loaded["HumanNature/HN_Home"] = nil -- (v0.2.99: a home)
     package.loaded["HumanNature/HN_Bag"] = nil -- (v0.2.98: the bag on their back)
     package.loaded["HumanNature/HN_Stock"] = nil -- (v0.2.97: stocking up)
@@ -28321,6 +28331,396 @@ local function section121()
     C.look = realLook
 end
 
+---------------------------------------------------------------------------
+-- 122. Being ill (v0.2.102, living-plan.md L7): poison and sickness over time, what goes in
+-- with bad water, raw and rotten food, what it takes, who takes the risk and when, lying
+-- down ill, being seen to be ill, the Ill test.
+---------------------------------------------------------------------------
+local function section122()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    worldHours, timeOfDay = 9.5, 12
+    placePlayer(10410.5, 10408.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, C, N, G, P, I, Hl, Pk, K, M = HN.RT, HN.Carry, HN.Needs, HN.Goals, HN.Places, HN.Ill, HN.Health, HN.Pack, HN.Stock, HN.Moods
+    local realLook = C.look
+    C.look = function() return nil end
+    local function near(a, b, tol) return a ~= nil and b ~= nil and math.abs(a - b) <= (tol or 0.001) end
+    local function thing(t) return C.read(instanceItem(t)) end
+    local realPicker = ItemPicker
+    ItemPicker = { fillContainer = function() end, updateOverlaySprite = function() end }
+    local units = Hl.units()
+    local realRoll = I.roll
+    local dice = 99
+    I.roll = function(n) return math.min(dice, n - 1) end
+    local nn = 0
+    local function who(tr, il)
+        nn = nn + 1
+        return { id = "ill" .. nn, first = "Ill", last = "Person" .. nn, tr = tr or {}, pe = { caution = 50 }, nd = { at = N.now(), h = 0, t = 0, f = 0 }, il = il }
+    end
+
+    -- the sums: in small steps, as the game does it, and in one go
+    local function slow(p, f, u)
+        local d = 1
+        for _ = 1, u / d do
+            if p > 0 then
+                local k = math.floor(p / 10 + 0.5)
+                p, f = math.max(0, p - 0.001 * d), math.min(100, f + 0.001 * (2 + k) * d)
+            else f = math.max(0, f - 0.0015 * d) end
+        end
+        return p, f
+    end
+    local good, worst = true, 0
+    for _, c in ipairs({ { 28, 0, 2000 }, { 30, 0, 4000 }, { 30, 0, 17500 }, { 30, 0, 29000 }, { 30, 0, 45000 }, { 10.5, 0, 9000 }, { 10.5, 0, 30000 }, { 15, 20, 60000 }, { 5, 0, 5000 }, { 100, 50, 9000 } }) do
+        local p1, f1 = slow(c[1], c[2], c[3])
+        local p2, f2 = I.run(c[1], c[2], c[3])
+        worst = math.max(worst, math.abs(p1 - p2), math.abs(f1 - f2))
+    end
+    H.expect(worst < 0.05, "poison and sickness worked out in one go are the game's sum, frame by frame (" .. worst .. ")")
+    local a1, b1 = I.run(30, 0, 9000)
+    local a2, b2 = I.run(a1, b1, 11000)
+    local a3, b3 = I.run(30, 0, 20000)
+    H.expect(near(a2, a3) and near(b2, b3), "and it does not matter how often one asks")
+    local x = who(nil, { at = N.now(), p = 10, f = 0 })
+    local p5, f5 = I.value(x, N.now() + 10)
+    H.expect(near(p5, 10 - 0.001 * units * 10) and near(f5, 0.003 * units * 10), "by the wounds' clock")
+    -- the moodle
+    H.expect(M.level("Sick", 24) == 0 and M.level("Sick", 25) == 1 and M.level("Sick", 50) == 2 and M.level("Sick", 75) == 3 and M.level("Sick", 90) == 4 and M.name("Sick", 2) == "Nauseous", "Queasy, Nauseous, Sick, Fever at 25, 50, 75 and 90")
+    local z = who()
+    z.inf = { at = N.now() - 60 * 60, d = 100 }
+    H.expect(I.level(z) == 2 and I.level(who()) == 0, "the zombie infection makes them feel ill too, as far as it has got")
+
+    -- what goes in
+    H.expect(near(I.inWater(who(), 2), 21) and I.inWater(who({ "base:irongut" }), 2) == 0 and near(I.inWater(who({ "base:weakstomach" }), 2), 25.2), "bad water: 10.5 a litre; none for an iron gut, more for a weak stomach")
+    local raw, egg = I.read(instanceItem("Base.Steak")), I.read(instanceItem("Base.Egg"))
+    H.expect(I.inFood(who(), raw) == 15 and I.inFood(who(), egg) == 15 and I.inFood(who({ "base:irongut" }), raw) == 15 and I.inFood(who({ "base:irongut" }), egg) == 0 and I.inFood(who(), I.read(instanceItem("Base.Apple"))) == 0, "raw meat and eggs 15; an egg does nothing to an iron gut; an apple is an apple")
+    local ham = { hung = -0.6, age = 12, of = 5, om = 10 }
+    H.expect(I.odds(who(), ham) == 40 and I.odds(who({ "base:irongut" }), ham) == 20 and I.odds(who({ "base:weakstomach" }), ham) == 80 and I.odds(who(), { hung = -0.6, age = 40, of = 5, om = 10 }) == 100 and I.odds(who(), { hung = -0.6, age = 10, of = 5, om = 10 }) == 20 and I.odds(who(), { hung = -0.6, age = 9, of = 5, om = 10 }) == nil, "two days past rotten: 40 in 100 that it is a bad one")
+    H.expect(near(I.inFood(who(), ham, 39), 30) and near(I.inFood(who(), ham, 40), 12) and near(I.inFood(who(), ham), 0.4 * 30 + 0.6 * 12), "a bad one 30, else 12; and what to expect")
+    H.expect(I.inFood(z, ham, 0) == 0 and I.inFood(z, raw) == 0, "somebody infected takes no harm from it")
+    local e1 = who(nil, { at = N.now() - 10, p = 10, f = 0 })
+    I.eat(e1, raw)
+    H.expect(near(e1.il.p, 25 - 0.001 * units * 10) and near(e1.il.f, 0.003 * units * 10) and e1.il.at == N.now(), "a second helping comes on top of what the first has done so far")
+
+    -- what it takes
+    local function after(rec, minutes) Hl.advance(rec, rec.hpAt + minutes) return Hl.overall(rec, rec.hpAt) end
+    local h1 = who(nil, { at = N.now(), p = 30, f = 60 })
+    h1.hpAt = N.now()
+    local lost = 100 - after(h1, 1)
+    H.expect(near(lost, 0.0035 * 3 * units, 0.02), "Nauseous with a lot of poison in them: the game's loss (" .. lost .. ")")
+    local h2, h3, h4 = who(nil, { at = N.now(), p = 9, f = 60 }), who(nil, { at = N.now(), p = 30, f = 5 }), who(nil, { at = N.now(), p = 0, f = 98 })
+    h2.hpAt, h3.hpAt, h4.hpAt = N.now(), N.now(), N.now()
+    H.expect(after(h2, 1) == 100 and after(h3, 1) == 100 and near(100 - after(h4, 1), 0.0165 * units, 0.02), "little poison, or no sickness yet: nothing; a Fever takes most")
+    H.expect(h2.hp == nil and h2.hpAt ~= nil, "(and nothing is written down for it)")
+    local s1, s2 = who(nil, { at = N.now(), p = 30, f = 60 }), who(nil, { at = N.now(), p = 30, f = 60 })
+    for _, r in ipairs({ s1, s2 }) do r.hp, r.hpAt = { [9] = { h = 50 } }, N.now() end
+    s2.nd.sl = 1
+    local w1, w2 = after(s1, 5), after(s2, 5)
+    H.expect(w1 < 64.5 and w2 > w1 + 2 and w2 < 70, "awake it wears them down, asleep it takes about half as much (" .. w1 .. ", " .. w2 .. ")")
+    local function mends(f)
+        local r = who(nil, { at = N.now(), p = 0, f = f })
+        r.hp, r.hpAt = { [9] = { h = 50 } }, N.now()
+        return after(r, 1) - 70
+    end
+    H.expect(near(mends(30), 0.002 * units * 0.6, 0.001) and near(mends(60), 0.0013 * units * 0.6, 0.001) and near(mends(80), 0.0008 * units * 0.6, 0.001), "Nauseous and Sick heal more slowly")
+    local dies = who(nil, { at = N.now(), p = 30, f = 98 })
+    H.expect(Hl.causeOfDeath(dies, N.now()) == "of food poisoning" and Hl.causeOfDeath(who(), N.now()) == "of their wounds", "and what killed them is known")
+    local str = who()
+    local l0 = C.limit(str)
+    str.il = { at = N.now(), p = 0, f = 80 }
+    H.expect(C.limit(str) == l0 - 2, "Sick, they carry less")
+    H.expect(K.score(str, {}, P.now()) < K.score(who(), {}, P.now()) - 15, "and stay in rather than stock up")
+
+    -- who dares
+    local function thirsty(v, tr, care) local r = who(tr); r.nd.t = v; r.nd.h = v; if care then r.pe.caution = care end return r end
+    H.expect(not I.dares(thirsty(0.69), "thirst") and I.dares(thirsty(0.71), "thirst") and not I.dares(thirsty(0.71, nil, 100), "thirst") and I.dares(thirsty(0.66, nil, 0), "thirst") and I.dares(thirsty(0.5, { "base:irongut" }), "thirst") and not I.dares(thirsty(0.72, { "base:weakstomach" }), "thirst"), "bad water once they are Parched; the careful later, an iron gut sooner")
+
+    -- a house: a bathroom with a barrel in it, a kitchen with a fridge, a bedroom with a bed
+    local hRooms, made = {}, {}
+    local def = H.java("BuildingDef", { getIDString = function() return "house10400" end, getRooms = function() return list(hRooms) end, isUserDefined = function() return false end })
+    local iso = H.java("IsoBuilding", { getDef = function() return def end })
+    for i, n in ipairs({ "kitchen", "bedroom" }) do
+        local rx = 10400 + (i - 1) * 4
+        local rd = makeRoomDef("r104" .. i, n, rx, 10400, 4, 4)
+        local ro = H.java("IsoRoom", { getRoomDef = function() return rd end, getBuilding = function() return iso end, getName = function() return n end })
+        for xx = rx, rx + 3 do for yy = 10400, 10403 do rooms[key(xx, yy, 0)] = ro; buildings[key(xx, yy, 0)] = iso end end
+        hRooms[i] = rd
+    end
+    for y = 10400, 10403 do opening(10403, y, 10404, y) end
+    opening(10402, 10403, 10402, 10404)
+    local function put(xx, yy, name, more)
+        local t = { items = {}, water = 0, tainted = true }
+        local box = H.java("ItemContainer", {
+            getContainerPosition = function() return nil end, getFreezerPosition = function() return nil end, getType = function() return name end, isExplored = function() return true end, setDrawDirty = function() end,
+            getCapacity = function() return 20 end, getCapacityWeight = function() return 0 end, getItems = function() return list(t.items) end, getItemsFromCategory = function() return list(t.items) end,
+            contains = function(_, it) for _, o in ipairs(t.items) do if o == it then return true end end return false end,
+            DoRemoveItem = function(_, it) for i = #t.items, 1, -1 do if t.items[i] == it then table.remove(t.items, i) end end end })
+        t.obj = H.java("IsoObject", { getX = function() return xx end, getY = function() return yy end, getZ = function() return 0 end, getSprite = function() return {} end,
+            hasWater = function() return t.water > 0 end, isTaintedWater = function() return t.tainted end, getFluidAmount = function() return t.water end, useFluid = function(_, l) l = math.min(l, t.water); t.water = t.water - l; return l end,
+            getContainerCount = function() return more == "box" and 1 or 0 end, getContainerByIndex = function() return box end, getFacing = function() return "S" end,
+            getProperties = function() return H.java("PropertyContainer", { has = function(_, fl) return (more == "bed" and fl == IsoFlagType.bed) or (more == "floor" and fl == IsoFlagType.solidfloor) end, get = function(_, k) if k == "CustomName" then return name end return nil end }) end })
+        squareObjs[key(xx, yy, 0)], solids[key(xx, yy, 0)] = { t.obj }, true
+        made[#made + 1] = key(xx, yy, 0)
+        return t
+    end
+    local barrel, fridge, bed = put(10400, 10400, "Barrel"), put(10402, 10400, "Fridge", "box"), put(10407, 10402, "Bed", "bed")
+    local function person(px, py)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr, rec.pe = px, py, 0, 7, "none", {}, { caution = 50 }
+        HN.Store.add(rec)
+        local body = RT.buildBody(rec, true)
+        seconds(2)
+        st(body).x, st(body).y = px + 0.5, py + 0.5
+        return rec, body, RT.walkState(rec.id), HN.Store.fullName(rec)
+    end
+    local rec, body, stt, name = person(10402, 10402)
+    local function follow(n, till)
+        for _ = 1, n do
+            local t = st(body).tgt
+            if t ~= nil and rec.goalX ~= nil then st(body).x, st(body).y = t[1], t[2] end
+            seconds(1)
+            for _, v in ipairs({ "HNSick", "HNMeal" }) do
+                if st(body).vars[v] ~= nil and st(body).vars[v] ~= "" and rulesLoaded ~= false then st(body).vars[v .. "Played"] = true end
+            end
+            if till ~= nil and till() then return true end
+        end
+        return false
+    end
+    local function fresh(h, t, f)
+        G.drop(stt, "test")
+        rec.goalX, rec.goalY, rec.goalZ, rec.places, rec.gNo, rec.searched, rec.il, rec.inv, rec.hp, rec.hpAt = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+        rec.tr = {}
+        C.touch(rec)
+        N.set(rec, "hunger", h or 0); N.set(rec, "thirst", t or 0); N.set(rec, "fatigue", f or 0)
+        I.tick(rec, N.now())
+        I.sudden = {}
+        stt.gLast, stt.gThinkAt, stt.ill = nil, nil, nil
+        st(body).x, st(body).y = 10402.5, 10402.5
+        H.clear()
+    end
+
+    -- bad water
+    barrel.water = 5
+    H.expect(P.anyWater(barrel.obj, thirsty(0.5)) == false and P.anyWater(barrel.obj, thirsty(0.8)) == true and P.anyWater(barrel.obj) == false and not P.isWater(barrel.obj), "a barrel of rain is water only to someone Parched")
+    fresh(0, 0.5)
+    follow(60, function() return stt.gLast ~= nil end)
+    H.expect(barrel.water == 5 and rec.il == nil and H.logged(name .. " finds no water nearby"), "Thirsty, they leave it alone")
+    fresh(0, 0.75)
+    follow(90, function() return stt.gLast ~= nil end)
+    H.expect(H.logged(name .. " notes bad water in the barrel at 10400,10400 and looks on for water") and H.logged(name .. " finds no better and settles for bad water in the barrel") and H.logged(name .. " finds no water in this building") and H.logged(name .. " drinks bad water at the barrel"), "Parched: they note it, look on, and settle for it")
+    H.expect(near(5 - barrel.water, 1.5, 0.01) and rec.il ~= nil and near(rec.il.p, 1.5 * 10.5, 0.2) and count("sound:DrinkingFromPool") >= 1, "a litre and a half of it, and the poison that was in it")
+    H.expect(P.known(rec, "water", P.now(), 10402, 10402) == nil and rec.places[1].q == 1, "it is no place to go back to")
+    N.set(rec, "thirst", 0.8)
+    H.expect(P.known(rec, "water", P.now(), 10402, 10402) ~= nil, "until they are as badly off again")
+    -- better water in the same house after all
+    local sink = put(10405, 10400, "Sink")
+    sink.water, sink.tainted = 5, false
+    barrel.water = 5
+    fresh(0, 0.75)
+    follow(60, function() return stt.gLast ~= nil end)
+    H.expect(barrel.water == 5 and sink.water < 5 and rec.il == nil, "clean water in the next room: that")
+    sink.water = 0
+    -- dying of it
+    fresh(0, 0.9)
+    follow(60, function() return stt.gLast ~= nil end)
+    H.expect(barrel.water < 5 and not H.logged(name .. " finds no water in this building"), "Dying of Thirst they do not look any further")
+    -- open water
+    barrel.water = 0
+    local river = put(10412, 10424, nil, "floor")
+    river.water = 10000
+    solids[key(10412, 10424, 0)] = nil
+    squareObjs[key(10412, 10424, 0)] = nil
+    for xx = 10394, 10440 do for yy = 10420, 10440 do
+        squareFloor[key(xx, yy, 0)] = river.obj
+        solids[key(xx, yy, 0)] = true
+        squareObjs[key(xx, yy, 0)] = { river.obj }
+    end end
+    local wx, wy, sx, sy = P.shore(10402, 10432, 0, 10402, 10402)
+    H.expect(wx == 10402 and wy == 10420 and sx == 10402 and sy == 10419 and P.shore(10402, 10410, 0, 10402, 10402) == 10402, "the bank of the river: its last square, and dry land beside it")
+    fresh(0, 0.75)
+    follow(120, function() return stt.gLast ~= nil end)
+    H.expect(H.logged(name .. " notes open water at %d+,10420 and looks on for water") and H.logged(name .. " finds no better and settles for open water") and H.logged(name .. " drinks bad water at the open water") and count("sound:DrinkingFromRiver") >= 1 and rec.il ~= nil, "no water in any house: the river")
+    fresh(0, 0.5)
+    follow(120, function() return stt.gLast ~= nil end)
+    H.expect(not H.logged("open water") and rec.il == nil, "not when they are only Thirsty")
+    for xx = 10394, 10440 do for yy = 10420, 10440 do local k2 = key(xx, yy, 0); squareFloor[k2], solids[k2], squareObjs[k2] = nil, nil, nil end end
+
+    -- bad food
+    local function has(t, age) local it = instanceItem(t); if age then it:setAge(age) end fridge.items[#fridge.items + 1] = it return it end
+    has("Base.Steak")
+    fresh(0.6)
+    follow(60, function() return stt.gLast ~= nil end)
+    H.expect(#fridge.items == 1 and rec.il == nil, "Very Hungry, they leave raw meat alone")
+    fresh(0.75)
+    follow(90, function() return stt.gLast ~= nil end)
+    H.expect(H.logged(name .. " notes bad food in the fridge at 10402,10400 and looks on for food") and H.logged(name .. " eats raw Steak from the fridge") and #fridge.items == 0 and near(rec.il.p, 15, 0.2), "starving, and nothing better: they eat it raw")
+    has("Base.Steak"); has("Base.Apple")
+    fresh(0.75)
+    follow(60, function() return stt.gLast ~= nil end)
+    H.expect(H.logged(name .. " eats Apple from the fridge") and rec.il == nil and not H.logged("notes bad food"), "an apple beside it: the apple")
+    for i = #fridge.items, 1, -1 do fridge.items[i] = nil end
+    has("Base.Ham", 12)
+    dice = 99
+    fresh(0.95)
+    follow(60, function() return stt.gLast ~= nil end)
+    H.expect(H.logged(name .. " eats rotten Ham from the fridge %(hunger 95 to 68%)") and near(rec.il.p, 12, 0.2), "a rotten ham fills less than half, and this time they are lucky")
+    for i = #fridge.items, 1, -1 do fridge.items[i] = nil end
+    -- in their pocket
+    fresh(0.6)
+    local old = thing("Base.Ham")
+    old.a = 12
+    C.put(rec, old)
+    H.expect(G.byName.eat.pocket(rec, stt, P.now(), 0, 0) == nil and C.count(rec, "Base.Ham") == 0, "Very Hungry: rotten food in their pocket is thrown away")
+    fresh(0.75)
+    C.put(rec, old)
+    H.expect(G.byName.eat.pocket(rec, stt, P.now(), 0, 0) == nil and C.count(rec, "Base.Ham") == 1, "starving: it is kept, and not eaten yet")
+    rec.gNo = { eat = P.now() + 60 }
+    H.expect(G.byName.eat.pocket(rec, stt, P.now(), 0, 0) == old, "nothing found anywhere: that will have to do")
+    dice = 0
+    H.expect(near(Pk.eatMs(rec, old), 232 / 48 * 1000) and string.find(Pk.eat(rec, old), "eats rotten Ham from their pockets", 1, true) ~= nil and near(rec.il.p, 30, 0.01) and near(N.value(rec, "hunger", N.now()), 0.75 - 0.6 / 2.2, 0.001), "and it makes them ill")
+
+    -- ill: news, and seen
+    dice = 99
+    fresh()
+    rec.il = { at = N.now(), p = 0, f = 60 }
+    I.seen = {}
+    I.tick(rec, N.now())
+    H.expect(H.logged(name .. " is Nauseous") and I.sudden[rec.id] == true and G.pending[rec.id] == true, "it turns to Nauseous: said, and something to think about")
+    follow(1)
+    H.expect(st(body).vars.HNSick == "vomit" and H.logged(name .. " throws up") and (count("sound:VoiceMaleVomit") + count("sound:VoiceFemaleVomit")) == 1 and stt.goal == nil, "they throw up, and nothing else comes first")
+    follow(4)
+    H.expect(#I.seen == 1 and I.seen[1].played and st(body).vars.HNSick == "" and stt.goal ~= nil and stt.goal.name == "rest", "once; then they look for somewhere to lie down")
+    H.expect(H.logged(name .. " goes looking for a bed to rest in %(Nauseous%)"), "and why")
+    follow(60, function() return stt.goal ~= nil and stt.goal.lying ~= nil end)
+    H.expect(H.logged(name .. " lies down on the bed to rest %(Nauseous%)") and stt.asleep == nil and not N.asleep(rec) and st(body).vars.HNSleep == true, "in bed, awake: they are ill, not tired")
+    H.expect(G.fixed(stt) and stt.goal.lying ~= nil, "and nobody turns them about in it")
+    N.set(rec, "fatigue", 0.75)
+    H.expect(G.sleepScore(rec, stt, P.now(), 0, 0) == 0 and G.restScore(rec, stt, P.now(), 0, 0) == 45, "no reason to go to bed when they are in it")
+    N.set(rec, "fatigue", 0.4)
+    follow(62)
+    H.expect(stt.asleep == true and N.asleep(rec) and H.logged(name .. " falls asleep") and G.restScore(rec, stt, P.now(), 0, 0) == 105, "tired, they fall asleep where they lie")
+    N.set(rec, "fatigue", 0.005)
+    follow(62)
+    H.expect(stt.asleep == nil and stt.goal ~= nil and stt.goal.lying ~= nil and H.logged(name .. " wakes up rested, still Nauseous"), "slept enough, but still ill: they stay in bed")
+    rec.il.f = 20
+    rec.il.at = N.now()
+    I.tick(rec, N.now())
+    H.expect(H.logged(name .. " is no longer Nauseous"), "it passes")
+    follow(62, function() return stt.gLast ~= nil and stt.gLast.name == "rest" end)
+    H.expect(H.logged(name .. " feels better and gets up") and st(body).vars.HNSleep == false and (stt.goal == nil or stt.goal.lying == nil), "and they get up")
+    -- a fright
+    fresh()
+    rec.il = { at = N.now(), p = 0, f = 60 }
+    I.tick(rec, N.now()); I.sudden = {}
+    follow(60, function() return stt.goal ~= nil and stt.goal.lying ~= nil end)
+    HN.Walk.go(body, rec, stt, 10401, 10402, 0)
+    H.expect(st(body).vars.HNSleep == false, "sent off while lying awake: up first")
+    -- hungry
+    H.expect(G.SCORES.eat[3] > G.SCORES.rest[2] + G.KEEP and G.SCORES.eat[2] <= G.SCORES.rest[2] + G.KEEP, "Very Hungry gets them out of bed, Hungry does not")
+    -- how bad it has to be
+    local q = who(nil, { at = N.now(), p = 0, f = 30 })
+    H.expect(G.restScore(q, {}, P.now(), 10402, 10402) == 0, "Queasy, with no bed they know: they carry on")
+    q.places = { { k = "bed", x = 10407, y = 10402, z = 0, sx = 10406, sy = 10402, b = "house10400", at = 0 } }
+    H.expect(G.restScore(q, {}, P.now(), 10402, 10402) == 28, "with one: they go and lie down, if nothing presses")
+    -- no bed anywhere
+    squareObjs[key(10407, 10402, 0)] = nil
+    fresh()
+    rec.il = { at = N.now(), p = 0, f = 60 }
+    I.tick(rec, N.now()); I.sudden = {}
+    follow(90, function() return stt.gLast ~= nil end)
+    H.expect(H.logged(name .. " finds no bed nearby") and stt.goal == nil, "Nauseous and no bed: they give it up for now")
+    fresh()
+    rec.il = { at = N.now(), p = 0, f = 80 }
+    I.tick(rec, N.now()); I.sudden = {}
+    follow(90, function() return stt.goal ~= nil and stt.goal.lying ~= nil end)
+    H.expect(H.logged(name .. " can't go on and lies down where they are, at %d+,%d+ %(Sick%)") and stt.asleep == nil and stt.goal.floor == true and (st(body).vars.HNSleepFloor or "") ~= "", "Sick and no bed: on the floor")
+    rec.il.f, rec.il.at = 0, N.now()
+    follow(62, function() return stt.gLast ~= nil and stt.gLast.name == "rest" end)
+    H.expect(H.logged(name .. " feels better and gets up"), "and up again")
+    fresh()
+    squareObjs[key(10407, 10402, 0)] = { bed.obj }
+    st(body).x, st(body).y = 10430.5, 10410.5
+    rec.il = { at = N.now(), p = 0, f = 95 }
+    I.tick(rec, N.now()); I.sudden = {}
+    follow(8)
+    H.expect(stt.goal ~= nil and stt.goal.floor == true and stt.goal.lying ~= nil and H.logged("%(Fever%)"), "a Fever, out in the open: down at once")
+    -- seen now and then
+    fresh()
+    rec.il = { at = N.now(), p = 0, f = 30 }
+    I.tick(rec, N.now())
+    I.seen = {}
+    dice = 0
+    follow(59)
+    local early = #I.seen
+    follow(8)
+    H.expect(early == 0 and #I.seen == 1 and I.seen[1].move == "cough" and I.seen[1].played, "Queasy and standing about: now and then they cough, or hold their stomach")
+    dice = 1
+    follow(66)
+    H.expect(#I.seen == 1, "not every time")
+    local seq, si = { 0, 1, 0 }, 0
+    I.roll = function(n) si = si + 1; return seq[si] or 0 end
+    follow(66, function() return #I.seen == 2 end)
+    H.expect(#I.seen == 2 and I.seen[2].move == "stomach", "their stomach, mostly")
+    I.roll = function(n) return math.min(dice, n - 1) end
+    I.start(body, rec, stt, "stomach", HN.now())
+    stt.fleeing = true
+    follow(1)
+    stt.fleeing = false
+    H.expect(st(body).vars.HNSick == "", "a fright puts an end to it")
+    -- better: nothing left
+    rec.il = { at = N.now() - 6000, p = 1, f = 1 }
+    I.tick(rec, N.now())
+    H.expect(rec.il == nil and I.describe(rec) == nil and string.find(Hl.describe(rec), "sick", 1, true) == nil, "gone, and nothing written down")
+
+    -- the one-press test
+    dice = 99
+    fresh()
+    local own = thing("Base.Hammer")
+    C.put(rec, own)
+    rec.tr = { "base:irongut" }
+    placePlayer(10403.5, 10402.5)
+    local function press()
+        G.drop(stt, "test")
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        st(body).x, st(body).y = 10402.5, 10402.5
+        H.clear()
+        RT.illTest(nil)
+        follow(290, function() return not RT.testBusy() end)
+    end
+    press()
+    H.expect(H.logged("ILL TEST PASS: " .. name .. " ate a rotten ham %(30 of poison%), got sick %(7%d of 100%), threw up, " .. name .. " lies down on the bed to rest %(Sick%), and got up when it had passed"), "Ill test: PASS")
+    H.expect(rec.il == nil and rec.inv[1] == own and #rec.inv == 1 and rec.tr[1] == "base:irongut" and rec.gNo == nil and I.seen == nil and HN.Meal.seen == nil and N.value(rec, "hunger", N.now()) < 0.05, "and they are as they were")
+    rulesLoaded = false
+    press()
+    H.expect(H.logged("ILL TEST FAIL: " .. name .. " ate it, but no move was seen"), "nothing to be seen: FAIL")
+    rulesLoaded = nil
+    local realScore = G.byName.rest.score
+    G.byName.rest.score = function() return 0 end
+    press()
+    G.byName.rest.score = realScore
+    H.expect(H.logged("ILL TEST FAIL: ill, " .. name .. " did not lie down"), "never lies down: FAIL")
+    local keep = I.UNLUCKY
+    I.UNLUCKY = 40
+    press()
+    I.UNLUCKY = keep
+    H.expect(H.logged("ILL TEST FAIL: " .. name .. " has 24 of poison in them; the game's sum is 30") or H.logged("ILL TEST FAIL: " .. name .. " has 23.9 of poison in them"), "another sum: FAIL")
+    rec.il = { at = N.now(), p = 5, f = 5 }
+    H.clear()
+    RT.illTest(nil)
+    H.expect(H.logged("Ill test NOT RUN: " .. name .. " is ill or infected already"), "ill already: NOT RUN")
+    rec.il = nil
+    I.roll = realRoll
+    HN.removeAll()
+    H.expect(not HN.disabled["goals.step"] and not HN.disabled["ill.step"] and not HN.disabled["ill.show"] and not HN.disabled["ill.stop"] and not HN.disabled["ill.sound"] and not HN.disabled["health.illTick"] and not HN.disabled["needs.minuteHook"] and not HN.disabled["goals.score.rest"] and not HN.disabled["goals.lie"] and not HN.disabled["goals.chores"], "nothing failed along the way")
+    for _, k2 in ipairs(made) do squareObjs[k2], solids[k2] = nil, nil end
+    ItemPicker = realPicker
+    C.look = realLook
+    timeOfDay = nil
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -28387,6 +28787,8 @@ local ok120, err120 = pcall(section120)
 H.expect(ok120, "section 120 ran to the end (" .. tostring(err120) .. ")")
 local ok121, err121 = pcall(section121)
 H.expect(ok121, "section 121 ran to the end (" .. tostring(err121) .. ")")
+local ok122, err122 = pcall(section122)
+H.expect(ok122, "section 122 ran to the end (" .. tostring(err122) .. ")")
 end)()
 
 H.done()

@@ -91,8 +91,8 @@
 --    is infected) everybody; with 4 nobody.
 --  Kept as rec.inf = { at = the game minute they were infected, d = game hours they
 --  have, c = what did it }. Worked out from the time gone by when their health is
---  asked, so it is right far away and across saves. Not yet: feeling sick (the game's
---  queasy moodle), and knowing they are infected.
+--  asked, so it is right far away and across saves. (v0.2.102) They feel it: the Sick
+--  moodle rises with it (HN_Ill). Not yet: knowing they are infected.
 --  Call rate: nothing of its own. For the infected, each ask for overall health is one
 --  clock read and three multiplications more; the once-a-game-minute walk that moves
 --  wounds on also asks whether the infection has killed them.
@@ -154,6 +154,10 @@
 --  * A splint (p.sp = { f = its factor, t, d, w }): the fracture takes no health, heals 0.00005 x f
 --    a unit for 0.000005, and hurts half.
 --  * What a treatment itself hurts (p.ap) wears off 0.005 a unit: a minute or so.
+--
+-- (v0.2.102, living-plan.md L7) Being ill (HN_Ill): what poison and a Fever take is one more
+-- loss in the same step (Health.illHook), and unlike hunger it does not stop them healing
+-- meanwhile, which asleep makes up for much of it. Nauseous and Sick slow healing as hunger does.
 --
 -- Where it lives: on the survivor's saved record (rec.hp), not on the body, which is
 -- thrown away when you leave and doesn't exist far away. Only hurt parts are written
@@ -462,9 +466,14 @@ function Health.wound(rec, i, kind, now, r, cause)
     return p[kind]
 end
 
+Health.illHook = nil -- (v0.2.102, set by HN_Ill) fn(rec, minute) -> what being ill takes a unit then, and the Sick level
+Health.illTick = nil -- (v0.2.102) fn(rec, now): once a game minute, for somebody ill or infected
+
 -- (v0.1.131) How fast this person heals back now, per unit (see the header).
-function Health.regenRate(rec)
+-- ill (v0.2.102): their Sick level (the game slows healing for Nauseous and Sick only).
+function Health.regenRate(rec, ill)
     local worst = math.max(Needs.level(rec, "hunger"), Needs.level(rec, "thirst"))
+    if ill == 2 or ill == 3 then worst = math.max(worst, ill) end
     if Needs.asleep(rec) then
         if worst >= 4 then return 0 end
         return Health.REGEN_ASLEEP
@@ -532,12 +541,12 @@ end
 Health.onBad = nil -- fn(rec, i): a wound went bad (HN_Treat says it)
 
 -- One step of u units (see the header). drain (v0.2.91): overall health hunger and
--- thirst take in it.
-local function step(rec, u, drain)
+-- thirst take in it. loss, ill (v0.2.102): what being ill takes in it, and their Sick level.
+local function step(rec, u, drain, loss, ill)
     local hp = rec.hp
-    local regen = Health.regenRate(rec) * u
+    local regen = Health.regenRate(rec, ill) * u
     if drain > 0 then regen = 0 end
-    local hurt, bleedLoss = 0, drain
+    local hurt, bleedLoss = 0, drain + (loss or 0)
     for i = 1, Health.N do
         local p = hp[i]
         if p ~= nil then
@@ -728,6 +737,7 @@ function Health.causeOfDeath(rec, now)
         if p ~= nil and p.bl ~= nil and p.ba == nil then return "of blood loss" end
     end
     now = now or Health.now()
+    if rec.il ~= nil and Health.illHook ~= nil and Health.illHook(rec, now) > 0 then return "of food poisoning" end -- (v0.2.102)
     if Needs.over(rec, "thirst", now) > 0 then return "of thirst" end
     if Needs.over(rec, "hunger", now) > 0 then return "of hunger" end
     for i = 1, Health.N do
@@ -760,8 +770,9 @@ function Health.advance(rec, now)
     now = now or Health.now()
     local dry, starved = Needs.over(rec, "thirst", now), Needs.over(rec, "hunger", now) -- (v0.2.91)
     local short = dry > 0 or starved > 0
-    if not short then warned[rec.id or ""] = nil end
-    if rec.hp == nil and not short then
+    local ill = rec.il ~= nil and Health.illHook ~= nil -- (v0.2.102)
+    if not short and not ill then warned[rec.id or ""] = nil end
+    if rec.hp == nil and not short and not ill then
         rec.hpAt = nil
         if rec.inf ~= nil then Health.checkDeath(rec) end -- (v0.2.8: infected, no wound left)
         return
@@ -769,7 +780,7 @@ function Health.advance(rec, now)
     local last = rec.hpAt
     rec.hpAt = now
     -- (v0.2.91) unhurt until now: it starts from when the last level did, a minute ago at most
-    if last == nil and rec.hp == nil then last = now - math.min(Health.STEP_MIN, math.max(dry, starved)) end
+    if last == nil and rec.hp == nil then last = now - math.min(Health.STEP_MIN, math.max(dry, starved, ill and Health.STEP_MIN or 0)) end
     if last == nil or now <= last then return end
     local minutes = now - last
     local steps = math.ceil(minutes / Health.STEP_MIN)
@@ -778,24 +789,29 @@ function Health.advance(rec, now)
     local each = minutes / steps
     local u = each * units
     if short then rec.hp = rec.hp or {} end
+    local sickly = false
     for k = 1, steps do
-        if rec.hp == nil and not short then break end
+        if rec.hp == nil and not short and not ill then break end
         local drain = 0
+        local loss, lv = 0, 0
+        if ill then loss, lv = Health.illHook(rec, last + (k - 0.5) * each) end -- (v0.2.102: as they were half way through it)
+        sickly = loss > 0
+        if sickly then rec.hp = rec.hp or {} end
         if short then
             -- how much of this step they were at the last level: it runs up to now
             local left = (steps - k) * each -- (minutes from this step's end to now)
             rec.hp = rec.hp or {}
             drain = (math.max(0, math.min(each, dry - left)) * Health.PARCH + math.max(0, math.min(each, starved - left)) * Health.STARVE) * units
         end
-        step(rec, u, drain)
+        if rec.hp ~= nil then step(rec, u, drain, loss * u, lv) end
     end
     if rec.hp == nil then
-        rec.hpAt = nil
+        if not ill then rec.hpAt = nil end
         if rec.inf ~= nil then Health.checkDeath(rec) end
         return
     end
-    if not Health.checkDeath(rec, now) and short and not Health.quiet then
-        warn(rec, dry > 0 and "thirst" or "hunger")
+    if not Health.checkDeath(rec, now) and (short or sickly) and not Health.quiet then
+        warn(rec, dry > 0 and "thirst" or starved > 0 and "hunger" or "food poisoning")
     end
 end
 Health.quiet = nil -- a test works on scratch people: no console lines
@@ -1046,7 +1062,10 @@ end
 -- (v0.1.131) Once a game minute, for everyone with something wrong: riding on the
 -- needs' own once-a-game-minute walk over the survivors (Needs.minuteHook), so no
 -- extra clock read and no extra walk.
-Needs.minuteHook = function(rec, now) Health.advance(rec, now) end
+Needs.minuteHook = function(rec, now)
+    Health.advance(rec, now)
+    if (rec.il ~= nil or rec.inf ~= nil) and Health.illTick ~= nil and Store.get(rec.id) ~= nil then HN.tryOnce("health.illTick", Health.illTick, rec, now) end -- (v0.2.102)
+end
 
 -- A running trip (the game's fallenOnKnees, see the header). Returns the part hurt
 -- and the wound, or nil if they got away with it.
@@ -1115,6 +1134,8 @@ function Health.describe(rec, now)
     if rec.inf ~= nil then -- (v0.2.8)
         text = text .. ", infected (" .. HN.round(Health.sick(rec, now) * 100) .. " in 100 of the way)"
     end
+    local how = HN.Ill ~= nil and HN.Ill.describe(rec, now) or nil -- (v0.2.102)
+    if how ~= nil then text = text .. ", " .. how end
     if rec.hp == nil then return text .. ", no injuries" end
     local hurt = {}
     for i = 1, Health.N do

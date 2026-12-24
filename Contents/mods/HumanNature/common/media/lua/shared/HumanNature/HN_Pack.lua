@@ -41,8 +41,10 @@
 --    two kinds open by themselves (recipes_cannedFood.txt). What the open can holds is
 --    asked of the game. The empty tin is not kept.
 --
--- Not yet: going out of their way for it when nothing presses (stage L4), bad water and
--- rotten food as a risk (L7), far away on paper (L8).
+-- (v0.2.102) Starving, they no longer throw rotten food away, and eat it once a search has
+-- found them nothing better (HN_Ill says what comes of it).
+--
+-- Not yet: far away on paper (L8).
 --
 -- On an entry (HN_Carry), written when a thing is read:
 --   food:  ok = true (good to eat as it is), th = its thirst change, bd = what is against
@@ -87,6 +89,7 @@ Pack.TICKS_S = 48        -- the game's action clock, a second at normal speed
 Pack.OPEN_TICKS = { 100, 80 } -- opening a can: with an opener, with a knife
 Pack.ROT = { 1.7, 1.4, 1, 0.7, 0.4 } -- SandboxVars.FoodRotSpeed 1 to 5
 Pack.STALE = 1.3         -- food past its best fills this much less
+Pack.ROTTEN = 2.2        -- (v0.2.102) ... and rotten food this much
 
 -- closed cans, and what each is once open (the game's recipe OpenCannedFood)
 Pack.CANS = {
@@ -230,16 +233,18 @@ Places.canHook = function(item, rec)
 end
 
 -- How much of an empty stomach this fills now: nil when it can't be eaten (not food,
--- rotten, or a can and nothing to open it with). op = Pack.opener(rec).
-function Pack.fill(e, now, op)
+-- rotten, or a can and nothing to open it with). op = Pack.opener(rec). bad (v0.2.102):
+-- rotten food counts too.
+function Pack.fill(e, now, op, bad)
     if e.cn ~= nil then
         if op == nil and not e.ez then return nil end
         local s = Pack.inCan(e.cn)
         return s and s.fill or nil
     end
-    if not e.ok or Pack.rotten(e, now) then return nil end
+    local rotten = Pack.rotten(e, now)
+    if not e.ok or (rotten and not bad) then return nil end
     local f = -(e.h or 0)
-    if e.of ~= nil and e.of < Places.KEEPS and Pack.age(e, now) >= e.of then f = f / Pack.STALE end
+    if rotten then f = f / Pack.ROTTEN elseif e.of ~= nil and e.of < Places.KEEPS and Pack.age(e, now) >= e.of then f = f / Pack.STALE end
     if f <= 0 then return nil end
     return f
 end
@@ -276,13 +281,13 @@ function Pack.tidy(rec, now)
 end
 
 -- The food to eat now: the one whose fill is nearest their hunger; the one that goes off
--- before the one that keeps.
-function Pack.food(rec)
+-- before the one that keeps. bad (v0.2.102): rotten food will do.
+function Pack.food(rec, bad)
     local now = Needs.now()
     local op = Pack.opener(rec)
     local hunger = Needs.value(rec, "hunger", now)
     return (Carry.best(rec, function(x)
-        local f = Pack.fill(x, now, op)
+        local f = Pack.fill(x, now, op, bad)
         if f == nil then return nil end
         local s = -math.abs(f - hunger) - Pack.bad(x)
         if Pack.daysLeft(x, now) == nil then s = s - 0.05 end
@@ -315,7 +320,7 @@ local LOOP_MS = 232 / Pack.TICKS_S * 1000 -- one eating loop (HN_Goals: the game
 function Pack.openMs(op) return (Pack.OPEN_TICKS[op or 1] or 100) / Pack.TICKS_S * 1000 end
 function Pack.eatMs(rec, e)
     local op = Pack.opener(rec)
-    local f = (Pack.fill(e, Needs.now(), op) or 0) * 100
+    local f = (Pack.fill(e, Needs.now(), op, true) or 0) * 100
     local ms = LOOP_MS * (f >= 80 and 3 or (f >= 30 and 2 or 1))
     if e.cn ~= nil and not e.ez then ms = ms + Pack.openMs(op) end
     return ms
@@ -340,7 +345,8 @@ end
 -- nil when it could not be.
 function Pack.eat(rec, e)
     local now = Needs.now()
-    local f = Pack.fill(e, now, Pack.opener(rec))
+    local f = Pack.fill(e, now, Pack.opener(rec), true)
+    local rotten = Pack.rotten(e, now)
     if f == nil or not Carry.drop(rec, e) then return nil end
     local th = e.th
     if e.cn ~= nil then th = Pack.inCan(e.cn).th end
@@ -350,7 +356,8 @@ function Pack.eat(rec, e)
     if type(th) == "number" and th ~= 0 then
         Needs.set(rec, "thirst", math.max(0, Needs.value(rec, "thirst", now) + th), now)
     end
-    return name(rec) .. " eats " .. tostring(e.d) .. " from their pockets (hunger " .. HN.round(hunger * 100) .. " to " .. HN.round(after * 100) .. ")"
+    if rotten and HN.Ill ~= nil then HN.Ill.eat(rec, { hung = e.h, age = Pack.age(e, now), of = e.of, om = e.om }, now) end -- (v0.2.102)
+    return name(rec) .. " eats " .. (rotten and "rotten " or "") .. tostring(e.d) .. " from their pockets (hunger " .. HN.round(hunger * 100) .. " to " .. HN.round(after * 100) .. ")"
 end
 
 function Pack.drinkMs(rec)

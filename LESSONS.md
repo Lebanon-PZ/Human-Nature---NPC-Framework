@@ -6633,3 +6633,29 @@ return Health.roll01() < 1 - math.exp(-Health.BAD_RATE / n * u)
 **What we got wrong.** A dead survivor's bag had a blue pen in it that was never theirs. The first guess was that the game puts a pen in every new school bag. We "fixed" that, wrote a check for it, the check passed, and in the game the pen was still there. The guess was wrong: the game adds loot to bags on corpses. So we took the fix out again. A fix that changes nothing is not a fix, however good the story behind it.
 
 **Try it.** In `HN_Treat.lua` change `Treat.FAINT = 40` to `100` and press the Treatment test. They will bind the wound before they do anything else.
+
+## 245. Two numbers instead of one (v0.2.102)
+
+**What we built.** Bad water, raw meat and rotten food make survivors ill. They only touch them when they are desperate. Ill, they throw up and lie down until it has passed.
+
+**The idea: a cause and an effect are two numbers.** The game keeps `p`, the poison that is in them, and `f`, how sick they feel. While there is poison, it goes down and the sickness goes up. When the poison is gone, the sickness goes down too. That is why you feel fine after a bad meal, get worse for hours, and then get better:
+
+```lua
+f = math.min(100, f + Ill.GROWS * (2 + k) * d)
+```
+
+`k` is the poison divided by ten and rounded, so the more poison, the faster it gets worse. It changes in jumps: 3, then 2, then 1. The game adds it up on every frame. We don't: between two jumps the line is straight, so we go from jump to jump. Five or six sums cover a whole day.
+
+**A loop that can't get stuck.** A loop that walks from jump to jump has to move every time. If the poison is exactly 25, "go down to 25" is no step at all, and the loop would never end. So right on a jump we take the next lower one:
+
+```lua
+if p <= edge then k = k - 1 end
+```
+
+We planted that mistake to see: the check hung for good. In the game that would be a frozen screen.
+
+**What we got wrong.** We had said that a wound gone bad would make them ill. We read the game, and it has no such rule: a bad wound only hurts. We also wrote that sleep always beats the poison. A check that did the sum said no: it makes up for about half of it when there is a lot.
+
+**Using what was there.** A survivor who wants a bed notes a chair on the way and settles for it if there is nothing better. Bad water is the same: note it, look on, settle for it. One rule, now used three times.
+
+**Try it.** In `HN_Ill.lua` change `Ill.LINE` for thirst from `0.70` to `0.25` and make someone Thirsty with no tap about. They will drink from a puddle and be Queasy by evening.

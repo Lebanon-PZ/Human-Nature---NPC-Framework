@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (v0.2.102, HN_Ill.lua): being ill shown (Bob_EmotePainStomach02: the player's ext/PainStomach2.xml).
+     Plays while the body has HumanNature set and HNSick is "stomach2"; HN_Ill ends it after one go.
+     Priority 28: over a held stance, under a swing or a bandage. A quarter of the way through it
+     sets HNSickPlayed, which tells a test that it played. -->
+<animNode>
+	<m_Name>HN_HumanSickStomach2</m_Name>
+	<m_AnimName>Bob_EmotePainStomach02</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.30</m_BlendTime>
+	<m_ConditionPriority>28</m_ConditionPriority>
+	<m_Conditions x_name="b4767431-b8a8-52fd-8655-3728f7b39a56">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="e75e9b9e-fd30-5380-a997-3dbc1a560eb2">
+		<m_Name>HNSick</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>stomach2</m_Value>
+	</m_Conditions>
+	<m_Events x_name="301e8ce8-a50d-573a-a51c-83346afbb7f7">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNSickPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

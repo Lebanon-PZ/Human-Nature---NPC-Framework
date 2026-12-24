@@ -349,7 +349,8 @@ function Needs.minute()
         -- (v0.2.91) so does what starving and dying of thirst take
         s = state[id]
         local last = s ~= nil and (s.lv.hunger == 4 or s.lv.thirst == 4)
-        if Needs.minuteHook ~= nil and (rec.hp ~= nil or last) then HN.tryOnce("needs.minuteHook", Needs.minuteHook, rec, now) end
+        if Needs.minuteHook ~= nil and (rec.hp ~= nil or last or rec.il ~= nil or rec.inf ~= nil) then -- (v0.2.102: ill, or infected)
+            HN.tryOnce("needs.minuteHook", Needs.minuteHook, rec, now) end
     end
 end
 Needs.minuteHook = nil -- fn(rec, now): set by HN_Health

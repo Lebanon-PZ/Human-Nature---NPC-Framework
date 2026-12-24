@@ -107,6 +107,7 @@ local Bump = require "HumanNature/HN_Bump" -- (v0.1.120: running into people and
 local Sched = require "HumanNature/HN_Sched"
 local Places = require "HumanNature/HN_Places"
 local Goals = require "HumanNature/HN_Goals"
+require "HumanNature/HN_Ill" -- (v0.2.102: being ill)
 require "HumanNature/HN_Home" -- (v0.2.99: a home)
 require "HumanNature/HN_Larder" -- (v0.2.100: food kept at home)
 require "HumanNature/HN_Stock" -- (v0.2.97: stocking up; no local, this file is at the limit)
@@ -1823,7 +1824,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil or more.home ~= nil or more.larder ~= nil or more.treat ~= nil or more.corpse ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil or more.home ~= nil or more.larder ~= nil or more.treat ~= nil or more.corpse ~= nil or more.ill ~= nil or more.river ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -5337,6 +5338,244 @@ function RT.treatTest(player)
     more.treat = c
     RT.say(player, "Treatment test: " .. name .. " has a bullet in the left forearm and what it takes to see to it; the answer comes in under " .. RT.TREAT_S .. " s")
     RT.after(0.25, RT.treatWatch)
+end
+
+-- Ill test (v0.2.102, living-plan.md L7; one press). The nearest survivor's things, needs,
+-- wounds and traits are put aside; they are starving, with a ham gone rotten in their pocket
+-- and a search behind them that found nothing. Nobody tells them anything.
+--   1. they eat it, with the move for it, and have the game's 30 of poison in them;
+--   2. the sickness clock (nothing else) is run on until they are Sick: they throw up, and lie
+--      down, in a bed or where they are;
+--   3. it is run on until it has passed: they get up again.
+-- PASS: all three, by the game's sums. Then all is given back. Call rate: on command only; one
+-- look a second while it runs.
+RT.ILL_S, RT.ILL_FOOD = { 45, 130, 80 }, "Base.Ham"
+function RT.illOn(rec, till) -- the sickness clock run on until till(poison, sickness)
+    for _ = 1, 4000 do
+        if till(HN.Ill.value(rec, Needs.now())) then
+            HN.Ill.tick(rec, Needs.now()) -- (they feel it now, not at the next game minute)
+            return true
+        end
+        if rec.il == nil then return false end
+        rec.il.at = rec.il.at - 1
+    end
+    return false
+end
+function RT.illWatch()
+    local c = more.ill
+    if c == nil then return end
+    local rec, body = Store.get(c.id), RT.bodies[c.id]
+    local st = RT.walkState(c.id)
+    local function stop(text)
+        more.ill = nil
+        local seen = HN.Ill.seen or {}
+        HN.Ill.seen, HN.Meal.seen = nil, nil
+        if rec ~= nil then
+            if st.goal ~= nil then Goals.drop(st, "a test") end
+            HN.Ill.stopShow(st)
+            rec.inv, rec.hp, rec.hpAt, rec.nd, rec.tr, rec.il, rec.gNo = c.keep, c.hp, c.hpAt, c.nd, c.tr, nil, c.gNo
+            Needs.update(rec, Needs.now(), true)
+            HN.Ill.tick(rec, Needs.now())
+            Carry.touch(rec)
+        end
+        RT.say(c.player, text)
+    end
+    if rec == nil or body == nil then return stop("ILL TEST NOT RUN: " .. c.name .. " is gone") end
+    local late = (getTimestampMs() - c.at) / 1000 >= RT.ILL_S[c.n]
+    local doing = st.goal ~= nil and (st.goal.name .. ", " .. tostring(st.goal.stage)) or "no goal"
+    local p, f = HN.Ill.value(rec, Needs.now())
+    local lying = st.goal ~= nil and st.goal.name == "rest" and st.goal.lying ~= nil
+    if c.n == 1 then
+        if rec.il ~= nil and st.gLast ~= nil and st.gLast.name == "eat" then
+            if p > 30.01 or p < 29 then return stop("ILL TEST FAIL: " .. c.name .. " has " .. HN.round(p * 10) / 10 .. " of poison in them; the game's sum is 30") end
+            local m = HN.Meal.seen[1]
+            if m == nil or not m.played then return stop("ILL TEST FAIL: " .. c.name .. " ate it, but no move was seen") end
+            for i = 1, #Needs.KINDS do Needs.set(rec, Needs.KINDS[i], 0) end
+            c.p, c.n, c.at = p, 2, getTimestampMs()
+            HN.Ill.seen = {}
+            RT.illOn(rec, function(_, f2) return f2 >= 76 end)
+            return RT.after(1, RT.illWatch)
+        end
+        if not late then return RT.after(1, RT.illWatch) end
+        return stop("ILL TEST " .. (Goals.busy(st) and "NOT RUN: something kept disturbing " .. c.name or "FAIL: starving, " .. c.name .. " did not eat the rotten ham") .. " (" .. doing .. ")")
+    end
+    if c.n == 2 then
+        if lying then
+            local s = HN.Ill.seen[1]
+            if s == nil or s.move ~= "vomit" or not s.played then return stop("ILL TEST FAIL: " .. c.name .. " lay down, but was not seen to throw up (" .. tostring(s ~= nil and s.move or nil) .. ")") end
+            c.where, c.n = st.goal.lieText, 3
+            c.f = f
+            c.at = getTimestampMs()
+            RT.illOn(rec, function(p2, f2) return p2 <= 0 and f2 < 24 end)
+            return RT.after(1, RT.illWatch)
+        end
+        if not late then return RT.after(1, RT.illWatch) end
+        return stop("ILL TEST " .. (Goals.busy(st) and "NOT RUN: something kept disturbing " .. c.name or "FAIL: ill, " .. c.name .. " did not lie down") .. " (" .. doing .. ", sickness " .. HN.round(f) .. ")")
+    end
+    if not lying and st.gLast ~= nil and st.gLast.name == "rest" and st.gLast.ok then
+        return stop("ILL TEST PASS: " .. c.name .. " ate a rotten ham (" .. HN.round(c.p) .. " of poison), got sick (" .. HN.round(c.f) .. " of 100), threw up, " .. tostring(c.where) .. ", and got up when it had passed")
+    end
+    if not late then return RT.after(1, RT.illWatch) end
+    return stop("ILL TEST FAIL: it has passed, but " .. c.name .. " did not get up (" .. doing .. ", " .. tostring(st.gLast ~= nil and st.gLast.text or nil) .. ")")
+end
+function RT.illTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then return RT.say(player, "Ill test: a test is already running") end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then return RT.say(player, "Ill test NOT RUN: no survivor nearby") end
+    local rec, st, body = Store.get(id), RT.walkState(id), RT.bodies[id]
+    local name = Store.fullName(rec)
+    if (Goals.busy(st) and st.fetch == nil) or st.asleep then return RT.say(player, "Ill test NOT RUN: " .. name .. " is busy or asleep") end
+    if rec.inf ~= nil or rec.il ~= nil then return RT.say(player, "Ill test NOT RUN: " .. name .. " is ill or infected already") end
+    local item = instanceItem(RT.ILL_FOOD)
+    if item == nil then return RT.say(player, "Ill test FAIL: the game has no " .. RT.ILL_FOOD) end
+    local e = Carry.read(item)
+    if not e.ok then return RT.say(player, "Ill test FAIL: a fresh ham is not known for food") end
+    e.a = e.om + 5 -- (five days past rotten: always one of the bad ones)
+    Goals.drop(st, "a test")
+    if rec.goalX ~= nil then Walk.halt(body, rec) end
+    st.gLast, st.ill = nil, nil
+    local now = Needs.now()
+    more.ill = { id = id, name = name, player = player, n = 1, at = getTimestampMs(), keep = rec.inv, hp = copyPlain(rec.hp), hpAt = rec.hpAt, nd = copyPlain(rec.nd), tr = rec.tr, gNo = rec.gNo }
+    rec.inv, rec.hp, rec.hpAt, rec.tr = nil, nil, nil, {}
+    Carry.touch(rec)
+    Carry.put(rec, e)
+    rec.gNo = { eat = Places.now() + 60 }
+    Needs.set(rec, "thirst", 0, now)
+    Needs.set(rec, "fatigue", 0, now)
+    HN.Meal.seen = {}
+    Needs.set(rec, "hunger", 0.85, now)
+    HN.Stock.quiet[id] = getTimestampMs() + 280000
+    Goals.news(id)
+    st.gThinkAt = nil
+    RT.say(player, "Ill test: " .. name .. " is starving and has nothing but a rotten ham; the answer comes by itself, in under 4 minutes")
+    RT.after(1, RT.illWatch)
+end
+
+-- (v0.2.102; self-runs only, for pictures) The nearest survivor stands still, faces the
+-- player and goes through every move of being ill, five seconds each.
+function RT.illShow(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    local id = player ~= nil and RT.nearestRecordWithBody(player:getX(), player:getY()) or nil
+    if id == nil then return end
+    local n, moves = 0, { "stomach", "stomach2", "vomit", "cough" }
+    local function nextOne()
+        local rec, body, st = Store.get(id), RT.bodies[id], RT.walkState(id)
+        n = n + 1
+        if rec == nil or body == nil or moves[n] == nil then return end
+        Goals.drop(st, "a test")
+        HN.Stock.quiet[id] = getTimestampMs() + 60000
+        if rec.goalX ~= nil then Walk.halt(body, rec) end
+        for i = 1, #Needs.KINDS do Needs.set(rec, Needs.KINDS[i], 0) end
+        if n == 1 then -- (beside the player, in the open)
+            local px, py, pz = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
+            for _, d in ipairs({ { 2, 2 }, { 2, 0 }, { 0, 2 }, { 3, 1 }, { 1, 3 }, { -2, 2 }, { 2, -2 }, { -2, 0 }, { 0, -2 } }) do
+                local sq = getCell():getGridSquare(px + d[1], py + d[2], pz)
+                if sq ~= nil and sq:isFree(false) and tostring(LosUtil.lineClear(getCell(), px, py, pz, px + d[1], py + d[2], pz, false)) ~= "Blocked" then
+                    body:setX(px + d[1] + 0.5); body:setY(py + d[2] + 0.5)
+                    body:setLastX(px + d[1] + 0.5); body:setLastY(py + d[2] + 0.5)
+                    break
+                end
+            end
+        end
+        body:faceLocationF(player:getX(), player:getY() + 4)
+        st.ill = { at = HN.now() + 60000 }
+        HN.Ill.start(body, rec, st, moves[n], HN.now())
+        RT.after(5, nextOne)
+    end
+    nextOne()
+end
+
+-- River test (v0.2.102; self-runs only, no button: it turns ground into water for a minute,
+-- by the game's own water floor). The nearest survivor, Dying of Thirst, has been through every
+-- house about (as they think), and there is a pond of 5 x 5 tiles some way off. PASS: they see it, walk to its edge, drink, and have
+-- the poison in them that was in it. Then the ground and their needs are put back.
+RT.RIVER_S, RT.RIVER = 90, "blends_natural_02_0"
+function RT.riverSpot(bx, by, bz)
+    local cell = getCell()
+    for r = 8, 24, 4 do
+        for dx = -r, r, 4 do
+            for dy = -r, r, 4 do
+                if math.max(math.abs(dx), math.abs(dy)) == r then
+                    local list = {}
+                    for x = bx + dx - 2, bx + dx + 2 do
+                        for y = by + dy - 2, by + dy + 2 do
+                            local sq = cell:getGridSquare(x, y, bz)
+                            if sq ~= nil and sq:isOutside() and sq:isFree(false) and sq:getFloor() ~= nil and sq:getFloor():getSpriteName() ~= nil then list[#list + 1] = { sq = sq, was = sq:getFloor():getSpriteName() } end
+                        end
+                    end
+                    if #list == 25 then return list end
+                end
+            end
+        end
+    end
+    return nil
+end
+function RT.riverWatch()
+    local c = more.river
+    if c == nil then return end
+    local rec, st = Store.get(c.id), RT.walkState(c.id)
+    local function stop(text)
+        more.river = nil
+        for i = 1, #c.list do c.list[i].sq:addFloor(c.list[i].was) end
+        if rec ~= nil then
+            Goals.drop(st, "a test")
+            rec.il, rec.places, rec.searched, rec.tr = nil, c.places, c.searched, c.tr
+            for i = 1, #Needs.KINDS do Needs.set(rec, Needs.KINDS[i], 0) end
+            HN.Ill.tick(rec, Needs.now())
+        end
+        RT.say(c.player, text)
+    end
+    if rec == nil or RT.bodies[c.id] == nil then return stop("RIVER TEST NOT RUN: " .. c.name .. " is gone") end
+    if st.gLast ~= nil and st.gLast.name == "drink" and rec.il ~= nil then
+        local p = HN.Ill.value(rec, Needs.now())
+        local s = HN.Meal.seen ~= nil and HN.Meal.seen[1] or nil
+        HN.Meal.seen = nil
+        local body = RT.bodies[c.id]
+        local onWater = Places.openWater(body:getCurrentSquare())
+        local ok = p > 18 and p < 19.3 and s ~= nil and s.move == "tap" and s.played and not onWater
+        return stop("RIVER TEST " .. (ok and "PASS: " or "FAIL: ") .. tostring(st.gLast.text) .. "; poison " .. HN.round(p * 10) / 10 .. " (the game's sum: 18.9), " .. (s ~= nil and s.played and "seen drinking" or "no move seen") .. (onWater and ", standing in the water" or ""))
+    end
+    if (getTimestampMs() - c.start) / 1000 < RT.RIVER_S then return RT.after(1, RT.riverWatch) end
+    HN.Meal.seen = nil
+    return stop("RIVER TEST FAIL: " .. c.name .. " did not drink from it (" .. (st.goal ~= nil and st.goal.name .. ", " .. tostring(st.goal.stage) or "no goal") .. ")")
+end
+function RT.riverTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil or testBusy() then return end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then return RT.say(player, "River test NOT RUN: no survivor nearby") end
+    local rec, st, body = Store.get(id), RT.walkState(id), RT.bodies[id]
+    local name = Store.fullName(rec)
+    local list = RT.riverSpot(math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ()))
+    if list == nil then return RT.say(player, "River test NOT RUN: no open ground near " .. name) end
+    for i = 1, #list do list[i].sq:addFloor(RT.RIVER) end
+    Goals.drop(st, "a test")
+    if rec.goalX ~= nil then Walk.halt(body, rec) end
+    more.river = { id = id, name = name, player = player, start = getTimestampMs(), list = list, places = rec.places, searched = rec.searched, tr = rec.tr }
+    rec.inv, rec.tr, rec.il, rec.places, rec.searched, rec.gNo, st.gLast = nil, {}, nil, nil, nil, nil, nil
+    Carry.touch(rec)
+    local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
+    local _, here = Places.buildingOf(body:getCurrentSquare())
+    Places.markSearched(rec, here, "water", Places.now())
+    for _ = 1, 11 do
+        local look, sq = Places.lookStart(x, y, z), nil
+        while sq == nil do sq = Places.lookStep(look, rec, "water", Places.now()) end
+        if sq == "none" then break end
+        local _, b = Places.buildingOf(sq)
+        Places.markSearched(rec, b, "water", Places.now())
+    end
+    HN.Meal.seen = {}
+    Needs.set(rec, "hunger", 0)
+    Needs.set(rec, "thirst", 0.9)
+    Goals.news(id)
+    st.gThinkAt = nil
+    RT.say(player, "River test: " .. name .. " is dying of thirst beside a pond")
+    RT.after(1, RT.riverWatch)
 end
 
 -- Bag test (v0.2.98; one press). The nearest survivor's things are put aside and they get a
