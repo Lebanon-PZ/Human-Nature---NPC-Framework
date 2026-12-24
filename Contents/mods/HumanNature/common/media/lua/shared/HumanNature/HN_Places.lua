@@ -146,6 +146,10 @@ function Places.known(rec, k, now, x, y)
         local p = list[i]
         if p.k == k and (p.no == nil or now >= p.no) then
             local d2 = HN.dist2(x, y, p.x, p.y)
+            if p.q ~= nil and d2 <= best2 then -- (v0.2.96) a chair: as if it were that much further off
+                local d = math.sqrt(d2) + (Places.REAL_BED - p.q) * Places.WORSE
+                d2 = d * d
+            end
             if d2 <= best2 then best, best2 = p, d2 end
         end
     end
@@ -499,11 +503,37 @@ end
 function Places.hasFood(obj, rec) return Places.foodIn(obj, true, rec) ~= nil end
 
 -- A bed (see the header): one sprite and one flag read.
-function Places.isBed(obj)
-    if obj:getSprite() == nil then return false end
-    local props = obj:getProperties()
-    return props ~= nil and props:has(IsoFlagType.bed) == true
+-- (v0.2.96, Joe: "whyd she sleep on the toilet? there should be some logic to that") What
+-- there is to sleep on, and how willingly. The game lets a player sleep on everything with
+-- its "bed" flag, and that is on toilets, bar stools, swings and tables too: it is the
+-- player who knows better. By the thing's own name (CustomName):
+--   3 a bed: also a sleeping bag, a tent, a mattress; and any name we don't know
+--   2 a couch or a bench: stretched out on it
+--   1 a chair: sitting up
+--   nil nobody sleeps there: the floor is better
+-- They look through the building for the best there is, and settle for less only when
+-- there is nothing more to look at. A chair they know counts as Places.WORSE tiles
+-- further off for each step down, so a bed across the street beats the chair right here.
+Places.REAL_BED = 3
+Places.WORSE = 15
+Places.NOT_TO_SLEEP = { "toilet", "stool", "swing", "table", "block", "stump", "ottoman", "coffin", "desk", "counter" }
+Places.TO_LIE_ON = { "couch", "sofa", "bench", "pew", "hay" }
+Places.TO_SIT_IN = { "chair", "seat" }
+local function named(n, words)
+    for i = 1, #words do if string.find(n, words[i], 1, true) ~= nil then return true end end
+    return false
 end
+function Places.restRank(obj)
+    if obj:getSprite() == nil then return nil end
+    local props = obj:getProperties()
+    if props == nil or props:has(IsoFlagType.bed) ~= true then return nil end
+    local n = string.lower(tostring(props:get("CustomName") or ""))
+    if named(n, Places.NOT_TO_SLEEP) then return nil end
+    if named(n, Places.TO_LIE_ON) then return 2 end
+    if named(n, Places.TO_SIT_IN) or string.find(Places.bedType(obj), "Chair", 1, true) ~= nil then return 1 end
+    return Places.REAL_BED
+end
+function Places.isBed(obj) return Places.restRank(obj) ~= nil end
 
 -- How good a bed is, as the game names it (a key of Needs.BED).
 -- (v0.2.94) Something to sleep on that lies on the ground: a sleeping bag, a tent, a mat,

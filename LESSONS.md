@@ -6491,3 +6491,22 @@ If something else ever needs a survivor to hold still, only that one answer chan
 **Pictures.** The game was full screen, and our screenshots from outside only showed the loading screen. The game can take its own: `getCore():TakeFullScreenshot("name.png")`. The self-running tests can now do that with `shot:name`.
 
 **Try it.** In `HN_Goals.lua` change `Goals.REACH = 0.78` to `1.2`, reload the world, press the Drink test and watch the gap.
+
+## 239. What the game allows is not what people do (v0.2.96)
+
+**What went wrong.** Joe read "sits down in the toilet to sleep" and asked: "whyd she sleep on the toilet? there should be some logic to that". The game marks everything a player may sleep on with one flag: beds, but also toilets, bar stools, swings and tables. For a player that is fine, the player knows better. Our survivors took the flag at its word.
+
+**The idea: a rank instead of a yes or no.** The old question was "is this a bed?". The new one is "how good a bed is this?":
+
+```lua
+if named(n, Places.NOT_TO_SLEEP) then return nil end
+if named(n, Places.TO_LIE_ON) then return 2 end
+```
+
+3 is a bed, 2 a couch, 1 a chair, and `nil` means nobody would. While they go through a house they keep the best one so far in mind, and only a better rank replaces it.
+
+**Two numbers in one.** A bed far away or a chair right here? A chair counts as 15 tiles further off for each rank it is short. So distance and comfort can be compared, and a bed at 30 tiles beats a chair at 10, but a bed at 45 does not.
+
+**Watch out for.** Order matters in a list of ifs. A bar stool is called "Bar Stool", a waiting room chair "Chairs". We ask "never" first, then "couch", then "chair", so a thing with two matching words gets the answer we want.
+
+**Try it.** Add `"bench"` to `Places.NOT_TO_SLEEP`, and see who still sleeps in the park.

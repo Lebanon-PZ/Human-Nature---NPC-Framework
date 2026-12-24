@@ -1,4 +1,4 @@
-# Human Nature (v0.2.95)
+# Human Nature (v0.2.96)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -197,7 +197,9 @@ Eating and sleeping shown (v0.2.94): survivors make the player's own moves when 
 
 At the sink (v0.2.95): survivors walk right up to a sink or a cupboard before they use it, and face the tap until they are done drinking and filling. They still notice you or a noise, but do not turn away for it. A zombie makes them stop and look. Someone who sleeps in a chair sits in it, whatever kind of chair it is. Cost: one short walk order per drink or meal.
 
-Loaded line: `[HumanNature] loaded v0.2.95`.
+Where to sleep (v0.2.96): survivors look for a real bed first (a sleeping bag, tent or mattress counts), then a couch or a bench to stretch out on, then a chair. Nobody sleeps on a toilet, a stool or a table. They go through the building before they settle for less, and a bed a little further off beats a chair right here. Cost: none; the same look round a room.
+
+Loaded line: `[HumanNature] loaded v0.2.96`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

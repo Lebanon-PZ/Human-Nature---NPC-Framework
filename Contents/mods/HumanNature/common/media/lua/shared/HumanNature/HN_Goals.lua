@@ -84,8 +84,9 @@
 -- v0.1.115 (Joe's sleep test): the game's "bed" flag is also on couches, chairs,
 -- tents and sleeping bags, each with its own BedType (badChair, averageChair ...; the
 -- game's sleep sum treats any it doesn't name as an ordinary bed). A chair is a
--- fallback (Goals.lesser): they go on looking through the building for a real bed
--- and settle for the chair only if there is none. In a chair they sleep sitting
+-- fallback: they go on looking through the building for a real bed
+-- and settle for the chair only if there is none. (v0.2.96: Places.restRank says what is
+-- a bed, a couch, a chair, and what nobody sleeps on: a toilet, a stool, a table.) In a chair they sleep sitting
 -- (Bob_SatChair, Goals.SIT_VAR, idle/HN_HumanSleepSit.xml); on anything else, lying.
 -- Before lying down they make the room safe (Joe: "sleeping should be a safety
 -- check thing ... they shut blinds if they need, and turn off lights to avoid
@@ -422,6 +423,8 @@ nextRoom = function(body, rec, st, g, nowMin, allDone)
         -- (v0.1.115) no real one here: the chair they noted
         g.fallback = nil
         local p = Places.remember(rec, g.goal.kind, fb.x, fb.y, fb.z, fb.sx, fb.sy, fb.b, nowMin)
+        p.q, p.w = fb.q, fb.word -- (v0.2.96: known for what it is)
+        Places.markSearched(rec, g.b, g.goal.kind, nowMin)
         g.stage, g.place, g.obj = "go", p, nil
         HN.log(name(rec) .. " finds no better and settles for the " .. fb.word .. " at " .. fb.x .. "," .. fb.y)
         if walk(body, rec, st, g, fb.sx, fb.sy, fb.z) then arrived(body, rec, st, g, nowMin) end
@@ -444,14 +447,20 @@ search = function(body, rec, st, g, nowMin)
         if e ~= nil then g.stage, g.entry, g.useAt, g.place, g.obj = "pocket", e, nil, nil, nil return end -- (v0.2.92)
     end
     local p = Places.known(rec, g.goal.kind, nowMin, x, y)
+    local def, b = Places.buildingOf(getCell():getGridSquare(math.floor(x), math.floor(y), z))
+    local new = def ~= nil and not Places.searched(rec, b, g.goal.kind, nowMin)
+    if p ~= nil and p.q ~= nil and new then
+        -- (v0.2.96) only a chair, and a house they have not been through: that first
+        g.fallback = { x = p.x, y = p.y, z = p.z, sx = p.sx, sy = p.sy, b = p.b, q = p.q, word = p.w or g.goal.word }
+        p = nil
+    end
     if p ~= nil then
         g.stage, g.place, g.obj = "go", p, nil
-        HN.log(name(rec) .. " goes to the " .. g.goal.word .. " they know at " .. p.x .. "," .. p.y)
+        HN.log(name(rec) .. " goes to the " .. (p.w or g.goal.word) .. " they know at " .. p.x .. "," .. p.y)
         if walk(body, rec, st, g, p.sx, p.sy, p.z) then return arrived(body, rec, st, g, nowMin) end
         return
     end
-    local def, b = Places.buildingOf(getCell():getGridSquare(math.floor(x), math.floor(y), z))
-    if def ~= nil and not Places.searched(rec, b, g.goal.kind, nowMin) then
+    if new then
         return searchBuilding(body, rec, st, g, def, b, nowMin)
     end
     if Goals.floorNow(rec, g) then g.stage = "floor" return end -- (v0.2.91)
@@ -744,10 +753,11 @@ local function run(body, rec, st, g, now)
         if obj ~= nil then
             local sx, sy = Places.standBeside(fx, fy, g.z, body:getX(), body:getY())
             if sx == nil then return end -- nowhere to stand: keep looking
-            if g.goal.lesser ~= nil and g.goal.lesser(obj) then
-                -- (v0.1.115) a chair: kept in mind while they look for a real bed
-                if g.fallback == nil then
-                    g.fallback = { x = fx, y = fy, z = g.z, sx = sx, sy = sy, b = g.b, word = Places.word(obj, g.goal.word) }
+            local q = g.goal.rank ~= nil and g.goal.rank(obj) or nil
+            if q ~= nil and q < Places.REAL_BED then
+                -- (v0.1.115) a chair, (v0.2.96) a couch: the best so far is kept in mind while they look for a real bed
+                if g.fallback == nil or q > g.fallback.q then
+                    g.fallback = { x = fx, y = fy, z = g.z, sx = sx, sy = sy, b = g.b, q = q, word = Places.word(obj, g.goal.word) }
                     HN.log(name(rec) .. " notes a " .. g.fallback.word .. " at " .. fx .. "," .. fy .. " and looks on for " .. forWord(g.goal))
                 end
                 return
@@ -1012,17 +1022,7 @@ local function facing(obj)
 end
 
 -- A chair (its BedType says so): a fallback, and slept in sitting.
--- (v0.2.95) Not every seat's BedType does (a clinic's chair is an "averageBed", and someone
--- lay down on one): the thing's own name counts too.
-Goals.SEATS = { "chair", "seat", "stool", "toilet", "stump" }
-function Goals.isChair(obj)
-    if string.find(Places.bedType(obj), "Chair", 1, true) ~= nil then return true end
-    local n = Places.word(obj, "")
-    for i = 1, #Goals.SEATS do
-        if string.find(n, Goals.SEATS[i], 1, true) ~= nil then return true end
-    end
-    return false
-end
+function Goals.isChair(obj) return Places.restRank(obj) == 1 end
 
 -- Lie down on the bed at the place in hand (obj is one half of it), or sit down in the
 -- chair. Returns false (no sound to play) once they are down, or nil when it is no
@@ -1304,7 +1304,7 @@ Goals.add({
     score = Goals.sleepScore,
     prepare = Goals.lieDown,
     use = Goals.sleepCheck,
-    lesser = Goals.isChair,
+    rank = Places.restRank, -- (v0.2.96)
     secure = Goals.chores,
     safeR = Goals.SAFE_R,
 })

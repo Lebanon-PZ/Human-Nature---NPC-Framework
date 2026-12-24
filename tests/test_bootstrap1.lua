@@ -12493,6 +12493,73 @@ local function section54()
     HN.walkTo(7005, 7001, 0)
     H.expect(st(body).vars.HNSleepSit == false and wst.asleep == nil, "an order: up out of the chair")
 
+    -- (v0.2.96, Joe: "whyd she sleep on the toilet?") what there is to sleep on
+    local function thing(name, bedType, flag)
+        local props = H.java("PropertyContainer", { has = function(_, f) return flag ~= false and f == IsoFlagType.bed end,
+            get = function(_, k2) if k2 == "BedType" then return bedType end if k2 == "CustomName" then return name end return nil end })
+        return H.java("IsoObject", {
+            getSprite = function() return H.java("IsoSprite", {}) end, getProperties = function() return props end, getFacing = function() return "E" end,
+            hasWater = function() return false end, isTaintedWater = function() return false end, getFluidAmount = function() return 0 end, getContainerCount = function() return 0 end,
+        })
+    end
+    local ranks = ""
+    for _, n in ipairs({ "Bed", "Sleeping Bag", "Tent", "Mattress", "Unheard Of", "Couch", "Bench", "Pew", "Chair", "Chairs", "Seating", "Toilet", "Bar Stool", "Swingset", "Table", "Coffin" }) do
+        ranks = ranks .. tostring(P.restRank(thing(n)) or 0)
+    end
+    H.expect(ranks == "3333322211100000" and P.restRank(thing("Bed", nil, false)) == nil and P.restRank(thing(nil, "badChair")) == 1 and P.restRank(thing("Couch", "badChair")) == 2
+        and not P.isBed(thing("Toilet")) and P.isBed(thing("Couch")) and G.isChair(thing("Chairs", "averageBed")) and not G.isChair(thing("Couch")), "a bed, a couch, a chair; never a toilet, a stool, a swing or a table (" .. ranks .. ")")
+    -- a chair and a toilet in the bedroom, a couch in the living room
+    local function tired(n)
+        rec.gNo = nil
+        seconds(2)
+        H.clear()
+        N.set(rec, "fatigue", 0.71)
+        follow(n)
+    end
+    local function up()
+        N.set(rec, "fatigue", 0)
+        HN.walkTo(7001, 7000, 0)
+        follow(4)
+    end
+    up()
+    rec.places, rec.searched = nil, nil
+    squareObjs[key(7001, 7002)], solids[key(7001, 7002)] = { thing("Toilet") }, true
+    squareObjs[key(7006, 7000)], solids[key(7006, 7000)] = { thing("Couch") }, true
+    tired(32)
+    H.expect(H.logged(who .. " notes a chair") and H.logged(who .. " notes a couch at 7006,7000") and H.logged(who .. " finds no better and settles for the couch") and not H.logged("toilet")
+        and wst.asleep == true and st(body).vars.HNSleep == true, "a couch beats the chair they saw first, and they stretch out on it; the toilet is not even looked at")
+    H.expect(#rec.places == 1 and rec.places[1].q == 2 and rec.places[1].w == "couch" and P.searched(rec, rec.places[1].b, "bed", P.now()), "remembered as a couch, in a house they have been through")
+    -- next time: straight to it, but not when they have not been through the house
+    up()
+    tired(12)
+    H.expect(H.logged(who .. " goes to the couch they know at 7006,7000") and wst.asleep == true, "the next night they go straight to it")
+    up()
+    rec.searched = nil
+    squareObjs[key(7006, 7001)], solids[key(7006, 7001)] = { bedHalf(nil) }, true
+    tired(32)
+    H.expect(not H.logged("they know at") and H.logged(who .. " lies down on the bed"), "a couch they know, in a house they have not been through: they look, and find the bed")
+    up()
+    squareObjs[key(7006, 7001)], solids[key(7006, 7001)] = nil, nil
+    rec.places, rec.searched = { { k = "bed", x = 7006, y = 7000, z = 0, sx = 7005, sy = 7000, q = 2, w = "couch", at = 0 } }, nil
+    tired(32)
+    H.expect(H.logged(who .. " finds no better and settles for the couch"), "none there: back to the couch they knew")
+    up()
+    -- a toilet someone took for a bed in an older save is let go
+    rec.places, rec.searched = { { k = "bed", x = 7001, y = 7002, z = 0, sx = 7001, sy = 7003, at = 0 } }, nil
+    tired(32)
+    H.expect(not H.logged("on the toilet") and not H.logged("in the toilet") and wst.asleep == true and st(body).vars.HNSleep == true, "a toilet remembered as a bed: let go, and the couch it is")
+    up()
+    -- further off but better
+    local pl = { places = { { k = "bed", x = 10, y = 0, z = 0, q = 1 }, { k = "bed", x = 30, y = 0, z = 0 } } }
+    H.expect(P.known(pl, "bed", 0, 0, 0).x == 30 and P.known(pl, "bed", 0, -5, 0).x == 30 and P.known(pl, "bed", 0, 0, 25) ~= nil, "a bed 30 tiles off beats a chair at 10")
+    pl.places[2].x = 45
+    H.expect(P.known(pl, "bed", 0, 0, 0).x == 10, "one at 45 does not")
+    rec.places, rec.searched = nil, nil
+    squareObjs[key(7001, 7002)], solids[key(7001, 7002)] = nil, nil
+    squareObjs[key(7006, 7000)], solids[key(7006, 7000)] = nil, nil
+    HN.walkTo(7005, 7001, 0)
+    follow(4)
+
     -- (v0.1.115, Joe: chickens heard as people) an animal's noise is an animal's
     N.set(rec, "fatigue", 0)
     squareObjs[key(7000, 7003)], solids[key(7000, 7003)] = nil, nil
@@ -26221,9 +26288,6 @@ local function section116()
         end
         local r1, low1, high1 = lieOn("Sleeping Bag")
         local r2, low2, high2 = lieOn("Bed", "23")
-        local seat = H.java("IsoObject", { getProperties = function() return H.java("PropertyContainer", { get = function(_, k) return ({ CustomName = "Chairs", BedType = "averageBed" })[k] end }) end })
-        local couch = H.java("IsoObject", { getProperties = function() return H.java("PropertyContainer", { get = function(_, k) return ({ CustomName = "Couch", BedType = "averageBed" })[k] end }) end })
-        H.expect(G.isChair(seat) and not G.isChair(couch), "(v0.2.95) a chair is a chair whatever kind of bed the game calls it; a couch is not")
         H.expect(r1 == false and low1 == "sleep" and high1 ~= true and r2 == false and low2 ~= "sleep" and high2 == true and b.vars.HNSleep == false and b.vars.HNSleepFloor == "", "on a sleeping bag they lie on the ground, on a bed up on it")
         HN.removeAll()
 
