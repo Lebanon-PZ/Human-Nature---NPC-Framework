@@ -1,4 +1,4 @@
-# Human Nature (v0.2.116)
+# Human Nature (v0.2.117)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -239,7 +239,9 @@ A shared home (v0.2.115, `interaction-plan.md` P9; `HN_House.lua`): somebody wit
 
 Survivors talking to each other (v0.2.116, `dialogue-plan.md` D9; `HN_Chat.lua`): two who stand within four tiles, at ease and with nothing pressing, swap two or three lines over their heads. You can read them from 18 tiles; further off or through a wall the game leaves words out. They talk about where the dead are, where there is water or food (to somebody they trust), you, somebody else they know, how they are, or the weather; the one with more to say begins. What is news to the other they know from then on. A tale about a person counts for a third of what the teller holds, by trust, never past 8, once to each. Called by name where you can read it: you know that name. A zombie, a fright, a quarrel or your own talk ends it. Cost: a look round every six seconds for one who is free. "Overhear test" on the Company page.
 
-Loaded line: `[HumanNature] loaded v0.2.116`.
+Trade (v0.2.117, `interaction-plan.md` P6 with `ui-plan.md` U4; `HN_Trade.lua`, `HN_TradePanel.lua`): the Trade button, or "Do you want to swap something?" in a talk, opens a panel with your things and theirs, up to twenty a side. No money: a thing is worth what it does for them now, each more of it less, and what they give is worth how short it leaves them. They say what they think of it as you click. They keep the last of what keeps them alive, the weapon in their hand and the bag on their back. A stranger wants a bit more than even, a friend less; somebody afraid of you settles for less and holds it against you. Nobody who holds a real grudge deals with you. Cost: nothing until the panel is open. "Trade test" on the People page.
+
+Loaded line: `[HumanNature] loaded v0.2.117`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

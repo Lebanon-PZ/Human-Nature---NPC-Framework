@@ -152,6 +152,17 @@ return {
     putback = { plain = 2, rough = 2, sweet = 2 },
     squareup = { plain = 2, rough = 2, sweet = 2 },
     stayhere = { plain = 2, rough = 2, sweet = 2 },
+    swapdone = { plain = 2, rough = 2, sweet = 2 },
+    swapfair = { plain = 2, rough = 2, sweet = 2 },
+    swapfree = { plain = 2, rough = 2, sweet = 2 },
+    swapheavy = { plain = 2, rough = 2, sweet = 2 },
+    swaplast = { plain = 2, rough = 2, sweet = 2 },
+    swapnothing = { plain = 2, rough = 2, sweet = 2 },
+    swaprich = { plain = 2, rough = 2, sweet = 2 },
+    swaprichdone = { plain = 2, rough = 2, sweet = 2 },
+    swapshort = { plain = 2, rough = 2, sweet = 2 },
+    swapsour = { plain = 2, rough = 2, sweet = 2 },
+    swapstart = { plain = 2, rough = 2, sweet = 2 },
     takeit = { plain = 2, rough = 2, sweet = 2 },
     tellsoff = { plain = 2, rough = 2, sweet = 2 },
     tended = { plain = 2, rough = 2, sweet = 2 },
@@ -181,6 +192,12 @@ return {
     ["together.understood"] = { plain = 2, rough = 2, sweet = 2 },
     ["together.whatever"] = { plain = 2, rough = 2, sweet = 2 },
     ["together.wider"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.comecloser"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.goodlast"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.lasttime"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.nothing"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.notwithyou"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.showme"] = { plain = 2, rough = 2, sweet = 2 },
     treated = { plain = 2, rough = 2, sweet = 2 },
     walkon = { plain = 2, rough = 2, sweet = 2 },
     wont = { plain = 2, rough = 2, sweet = 2 }
@@ -766,6 +783,29 @@ return {
         }
       },
       when = { { "together", "-waiting" } }
+    },
+    ["trade.swap"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_trade_swap",
+      id = "trade.swap",
+      press = { { v = 15 }, { cond = { { "deal.good.before" } }, v = 6 } },
+      start = "start",
+      steps = {
+        start = {
+          does = {
+            { "open", "trade", cond = { { "would.trade", "in.reach" } } }
+          },
+          they = {
+            { cond = { { "-in.reach" } }, t = "trade.comecloser" },
+            { cond = { { "trade.nothing" } }, t = "trade.nothing" },
+            { cond = { { "-would.trade" } }, t = "trade.notwithyou" },
+            { cond = { { "deal.bad.before" } }, t = "trade.lasttime" },
+            { cond = { { "deal.good.before" } }, t = "trade.goodlast" },
+            { t = "trade.showme" }
+          }
+        }
+      },
+      when = { { "in.reach", "would.trade" } }
     }
   }
 }

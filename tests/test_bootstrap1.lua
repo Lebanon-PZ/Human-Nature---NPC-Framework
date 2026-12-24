@@ -1115,6 +1115,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Feud"] = nil -- (v0.2.114: falling out)
     package.loaded["HumanNature/HN_House"] = nil -- (v0.2.115: sharing a home)
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
+    package.loaded["HumanNature/HN_Trade"] = nil -- (v0.2.117: swapping)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
@@ -30535,7 +30536,7 @@ local function section129()
     -- in the game a broken one is left out and named, the rest go on
     local before = 0
     for _ in pairs(Th.data.threads) do before = before + 1 end
-    H.expect(before == 28, "twenty-eight threads in the game (" .. before .. ")")
+    H.expect(before == 29, "twenty-nine threads in the game (" .. before .. ")")
     H.clear()
     local n, nb = Th.add({ threads = {
         ["mine.ok"] = { id = "mine.ok", ask = "K1", press = { { v = 1 } }, again = 0, start = "s", steps = { s = { they = { { t = "hello2" } } } } },
@@ -32368,6 +32369,133 @@ local function section135()
     HN.removeAll()
 end
 
+-- 136. v0.2.117: swapping things (HN_Trade)
+---------------------------------------------------------------------------
+local function section136()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(30600.5, 30600.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, T, S, G, B, C, N, F = HN.RT, HN.Trade, HN.Store, HN.Grudge, HN.Bond, HN.Carry, HN.Needs, HN.Fight
+    HN.Stock.ON, HN.Home.ON, HN.Stance.ON = false, false, false
+    HN.Goals.think = function() end
+    local rec = { id = S.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = 30602, 30600, 0, 7, "none", {}
+    S.add(rec)
+    RT.buildBody(rec, true)
+    local st = RT.walkState(rec.id)
+    local bag, room = {}, true
+    local inv
+    inv = H.java("ItemContainer", { containsRecursive = function(_, x) for _, y in ipairs(bag) do if y == x then return true end end return false end, hasRoomFor = function() return room end,
+        Remove = function(_, x) for i, y in ipairs(bag) do if y == x then table.remove(bag, i) return end end end, AddItem = function(_, x) bag[#bag + 1] = x return x end })
+    local you = H.java("IsoPlayer", { getUsername = function() return "" end, getInventory = function() return inv end, removeFromHands = function() end })
+    local who = G.key(you)
+    local function bread() return { t = "Base.Bread", d = "Bread", w = 0.3, ok = true, h = -0.3, a = 0, at = N.now() } end
+    local function water(l) return { t = "Base.WaterBottle", d = "Water Bottle", w = 0.2, bt = true, fc = 1, fl = l or 1, ft = "Water", fp = 0.5 } end
+    local function rag() return { t = "Base.Bandage", d = "Bandage", w = 0.1, bp = 4 } end
+    local function pencil() return { t = "Base.Pencil", d = "Pencil", w = 0.1 } end
+    local function mine(e) -- a thing of yours
+        local item
+        item = H.java("InventoryItem", { getContainer = function() for _, y in ipairs(bag) do if y == item then return inv end end return nil end, getFullType = function() return e.t end })
+        bag[#bag + 1] = item
+        return { e = e, item = item }
+    end
+    local realMake, realWorth = C.make, HN.Give.worth
+    C.make = function(e) if e.broken then return nil end return { made = e } end
+    HN.Give.worth = function(r, s, e) if e.t == "Base.Pencil" then return 0, nil end if e.t == "Base.Bat" then return 0.9, "safety" end return realWorth(r, s, e) end
+    local function clean(trust)
+        rec.pe = { trust = trust or 50, kindness = 50, caution = 50, loner = 50, nerve = 50, temper = 45, pride = 50, loyalty = 50, ambition = 50, honesty = 50 }
+        rec.inv, rec.gr, rec.met, rec.deals, rec.hp, rec.home = {}, nil, nil, nil, nil, nil
+        F.held[rec.id] = nil
+        C.touch(rec)
+        for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do N.set(rec, k, 0) end
+        while #bag > 0 do table.remove(bag) end
+        room = true
+    end
+    local function give(n, f) local l = {} for i = 1, n do l[i] = f() rec.inv[#rec.inv + 1] = l[i] end C.touch(rec) return l end
+    local function v(a, b) return T.weigh(rec, st, who, a, b).verdict end
+
+    -- what is there
+    clean()
+    H.expect(T.would(rec, st, who) == false and select(2, T.would(rec, st, who)) == "nothing", "empty pockets: nothing to swap")
+    local loaves = give(3, bread)
+    local bat = { t = "Base.Bat", d = "Bat", w = 1, wd = 1 }
+    rec.inv[#rec.inv + 1] = bat
+    F.held[rec.id] = { e = bat }
+    local pack = { t = "Base.Bag", d = "Bag", w = 1, cap = 10, wr = 50, wear = true, worn = true, n = { rag() } }
+    rec.inv[#rec.inv + 1] = pack
+    local l = T.theirs(rec)
+    H.expect(#l == 2 and l[1].name == "Bandage" and l[2].name == "Bread" and #l[2].items == 3, "what they have, the same things together: not the bat in their hand nor the bag on their back")
+    H.expect(T.would(rec, st, who) == true, "they would swap")
+    G.add(rec, who, 40, nil, { k = "struck", what = "a blow" })
+    H.expect(select(2, T.would(rec, st, who)) == "grudge", "not with somebody who struck them")
+
+    -- the plan's test: short of water and long on food
+    clean()
+    loaves = give(12, bread)
+    N.set(rec, "thirst", 0.6)
+    H.expect(v({}, {}) == "start" and v({ mine(water()) }, {}) == "free" and v({}, { loaves[1] }) == "nothing", "nothing yet; something for nothing; nothing for something")
+    H.expect(v({ mine(water()) }, { loaves[1] }) == "rich" or v({ mine(water()) }, { loaves[1] }) == "fair", "thirsty, with a pack full of food: water for bread, gladly")
+    H.expect(v({ mine(pencil()) }, { loaves[1] }) == "short", "a pencil for it: no")
+    clean()
+    loaves = give(1, bread); give(6, water)
+    N.set(rec, "hunger", 0.5)
+    H.expect(v({ mine(water()) }, { loaves[1] }) == "last", "hungry, with water enough, and it is their only bread: not that")
+    H.expect(v({ mine(bread()), mine(bread()) }, { loaves[1] }) ~= "last", "(for two others, why not)")
+    -- each more of a thing counts for less
+    clean(); give(12, bread); N.set(rec, "thirst", 0.6)
+    local one = T.weigh(rec, st, who, { mine(water()) }, { rec.inv[1] }).gain
+    local five = T.weigh(rec, st, who, { mine(water()), mine(water()), mine(water()), mine(water()), mine(water()) }, { rec.inv[1] }).gain
+    H.expect(five > one and five < one * 5 - 0.5, "the fifth bottle is worth less than the first")
+    -- a friend takes less, a stranger wants more
+    local function want() return T.weigh(rec, st, who, { mine(pencil()) }, { rec.inv[1], rec.inv[2], rec.inv[3] }).want end
+    local stranger = want()
+    for _ = 1, 3 do G.deed(rec, who, "saved") end
+    H.expect(want() < stranger, "a friend asks less for the same things")
+    -- too heavy, for them and for you
+    clean(); give(3, bread)
+    local anvil = { t = "Base.Bat", d = "Anvil", w = 500, wd = 1 }
+    H.expect(v({ mine(anvil) }, { rec.inv[1] }) == "heavy", "more than they could carry")
+    room = false
+    H.expect(T.youCan(you, {}, { rec.inv[1] }) == false and T.youCan(you, { mine(anvil) }, { rec.inv[1] }) == true, "and you: only what fits, though what you hand over makes room")
+
+    -- done
+    clean(); loaves = give(12, bread); N.set(rec, "thirst", 0.6)
+    local w = mine(water())
+    local how = T.seal(rec.id, you, { w }, { loaves[1] })
+    H.expect(how ~= nil and #bag == 1 and bag[1].made == loaves[1] and #rec.inv == 12 and C.count(rec, "Base.WaterBottle") == 1, "both change pockets, one for one")
+    H.expect(G.goodLevel(rec, who) > 0 and rec.deals[who].n == 1 and rec.deals[who].how == "good" and HN.Goals.pending[rec.id] ~= nil, "it counts for you, a little, and is remembered; and they drink")
+    H.expect(T.seal(rec.id, you, { w }, { loaves[2] }) == nil and #rec.inv == 12, "the same bottle twice: it is gone from you, nothing happens")
+    w = mine(rag())
+    H.expect(select(2, T.seal(rec.id, you, { w }, { loaves[1] })) == "gone" and #bag == 2, "a loaf they no longer have: nothing happens (" .. tostring(select(2, T.seal(rec.id, you, { w }, { loaves[1] }))) .. ")")
+    loaves[3].broken = true
+    H.expect(T.seal(rec.id, you, { w }, { loaves[2], loaves[3] }) == nil and #bag == 2 and #rec.inv == 12, "one of the things can't be made: nobody loses anything")
+    clean(); loaves = give(3, bread)
+    w = mine(pencil())
+    H.expect(select(2, T.seal(rec.id, you, { w }, { loaves[1] })) == "short" and #bag == 1 and #rec.inv == 3, "what they would not have is not done either")
+    -- afraid of you
+    clean(); loaves = give(30, bread)
+    w = mine(pencil())
+    local calm = T.weigh(rec, st, who, { w }, { loaves[1], loaves[2], loaves[3], loaves[4], loaves[5] })
+    G.scare(rec, who, 60)
+    local afraid = T.weigh(rec, st, who, { w }, { loaves[1], loaves[2], loaves[3], loaves[4], loaves[5] })
+    H.expect(afraid.want < calm.want * 0.8 and calm.want > 0, "afraid of you they settle for less (" .. calm.want .. " " .. afraid.want .. " fear " .. B.fear(rec, who) .. " trust " .. B.trust(rec, who) .. " " .. afraid.verdict .. ")")
+    T.worthHook = function() return 0.019 end -- (settles for next to nothing)
+    H.expect(T.seal(rec.id, you, { mine(pencil()) }, { loaves[1], loaves[2] }) ~= nil and G.level(rec, who) > 0 and rec.deals[who].how == "sour", "and hold it against you after (" .. tostring(T.last and T.last.r.verdict) .. ")")
+    T.worthHook = nil
+
+    local wrong = nil
+    for k in pairs(HN.disabled) do if string.find(k, "trade", 1, true) or string.find(k, "^talk") then wrong = k end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    C.make, HN.Give.worth = realMake, realWorth
+    timeOfDay = nil
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -32474,6 +32602,9 @@ H.expect(ok134, "section 134 ran to the end (" .. tostring(err134) .. ")")
 local ok135, err135 = pcall(section135)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok135, "section 135 ran to the end (" .. tostring(err135) .. ")")
+local ok136, err136 = pcall(section136)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok136, "section 136 ran to the end (" .. tostring(err136) .. ")")
 end)()
 
 H.done()

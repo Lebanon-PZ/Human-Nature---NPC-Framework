@@ -9,7 +9,7 @@
 
 local T = {}
 T.ROOT = "Contents/mods/HumanNature/common/media/lua"
-T.FILES = { "ui", "said", "meeting", "now", "light", "help", "together", "home" }
+T.FILES = { "ui", "said", "meeting", "now", "light", "help", "together", "home", "trade" }
 
 -- "a and not b or c" -> { { "a", "-b" }, { "c" } }
 local function cond(text, where)

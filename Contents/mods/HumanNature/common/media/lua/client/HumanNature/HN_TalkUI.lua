@@ -2,8 +2,8 @@
 --
 -- The buttons (the prompt). Face a survivor within a few tiles and Talk, Trade and Medical
 -- show just above the hotbar. Talk has its key on it (HN_Options; T at first). Trade and
--- Medical are clicked. Medical (v0.2.112) opens the talk at "Let me see to that wound"; Trade is
--- dimmed until it is built (ui-plan.md U4). A button
+-- Medical are clicked. Medical (v0.2.112) opens the talk at "Let me see to that wound"; Trade
+-- (v0.2.117) at "Do you want to swap something?". A button
 -- that can't be used now is dimmed and says why in a word. Nobody faced: nothing on screen.
 --
 -- The window. Their portrait, "Stranger", a grey line for what you notice about them, what
@@ -437,7 +437,6 @@ function UI.talkTo(id, thread)
     if player == nil then return "far" end
     local why = Talk.begin(id, player)
     if why ~= nil then return why end
-    if thread ~= nil then Talk.bring(id, thread) end
     UI.loadSpot()
     UI.hidePrompt()
     UI.open = id
@@ -455,7 +454,12 @@ function UI.talkTo(id, thread)
         w:bringToTop()
         if JoypadState ~= nil and JoypadState.players[1] ~= nil then setJoypadFocus(0, w) end
     end)
-    if not ok then UI.close("closed") end
+    if not ok then UI.close("closed") return nil end
+    -- (v0.2.117: with the window up: a panel can only open beside it)
+    if thread ~= nil then
+        Talk.bring(id, thread)
+        UI.refill()
+    end
     return nil
 end
 
@@ -547,12 +551,10 @@ function Prompt:fill(why)
         local c = self.chips[i]
         c.label = getText("IGUI_HN_chip_" .. c.id)
         c.key, c.why = nil, nil
-        if c.id == "medical" and why ~= nil then c.why = "" end -- (dimmed as Talk is, which says why)
+        if c.id ~= "talk" and why ~= nil then c.why = "" end -- (dimmed as Talk is, which says why)
         if c.id == "talk" then
             c.key = getKeyName(self.keyCode)
             if why ~= nil then c.why = getText("IGUI_HN_why_" .. why) end
-        elseif c.id == "trade" then
-            c.why = getText("IGUI_HN_why_later")
         end
         c.labelW = tm:MeasureStringX(FONT, c.label)
         c.x = x
@@ -591,7 +593,7 @@ function Prompt:render() end
 function Prompt:onMouseDown() return true end
 function Prompt:onMouseUp(x, y)
     local c = self:chipAt(x, y)
-    if c ~= nil and c.id == "talk" then UI.ask() elseif c ~= nil and c.id == "medical" and c.why == nil then UI.ask("help.tend") end
+    if c ~= nil and c.id == "talk" then UI.ask() elseif c ~= nil and c.id == "medical" and c.why == nil then UI.ask("help.tend") elseif c ~= nil and c.id == "trade" and c.why == nil then UI.ask("trade.swap") end
     return true
 end
 

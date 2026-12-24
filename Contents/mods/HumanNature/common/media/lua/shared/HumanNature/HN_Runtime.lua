@@ -129,6 +129,7 @@ require "HumanNature/HN_Tend" -- (v0.2.112: treating somebody else)
 require "HumanNature/HN_Party" -- (v0.2.113: travelling together)
 require "HumanNature/HN_Feud" -- (v0.2.114: survivors falling out)
 require "HumanNature/HN_House" -- (v0.2.115: sharing a home)
+require "HumanNature/HN_Trade" -- (v0.2.117: swapping things)
 require "HumanNature/HN_Chat" -- (v0.2.116: survivors talk to each other)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 

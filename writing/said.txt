@@ -593,3 +593,93 @@ words chatlightrainre
   plain  Beats the smell.
   sweet  It reminds me of home.
   sweet  Come under here. You'll catch cold.
+
+# A swap (P6): what they think of what lies between you, and after.
+
+words swapstart
+  rough  Go on. Pick something.
+  rough  Well? I haven't got all day.
+  plain  Take a look. What do you want?
+  plain  Tell me what you're after.
+  sweet  Have a look. Take your time.
+  sweet  Is there anything here you need?
+
+words swapfree
+  rough  What do you want for it?
+  rough  And the catch is?
+  plain  And what would you like for that?
+  plain  Pick something of mine for it.
+  sweet  What can I give you for it?
+  sweet  You must want something back for that.
+
+words swapnothing
+  rough  And I get what? Your thanks?
+  rough  Funny. Now show me yours.
+  plain  And what do I get for it?
+  plain  I'd need something back for that.
+  sweet  Could you give me something for it?
+  sweet  I can't just give it away. I'm sorry.
+
+words swaplast
+  rough  That's my last. Put it back.
+  rough  I'd be dead in a week. No.
+  plain  That's the last I have. I can't.
+  plain  I need that to live. Not that.
+  sweet  I'm sorry. It's all I have left.
+  sweet  Not that, please. I'd have nothing.
+
+words swapheavy
+  rough  Do I look like a mule?
+  rough  I can't lug all that around.
+  plain  That's more than I can carry.
+  plain  Too heavy. Take something out.
+  sweet  I'd never get it home. It's too heavy.
+  sweet  Oh, I couldn't carry all of that.
+
+words swapshort
+  rough  For that? You must be joking.
+  rough  Not enough. Put more in.
+  plain  That's not enough for what you want.
+  plain  You'd have to add something.
+  sweet  It's a little less than I hoped for.
+  sweet  Could you add something? Anything?
+
+words swapfair
+  rough  Yeah. I can live with that.
+  rough  Deal. Before I change my mind.
+  plain  That's fair. I'd do that.
+  plain  All right. That works for me.
+  sweet  That sounds fair to me.
+  sweet  Yes, I'd be happy with that.
+
+words swaprich
+  rough  You sure? Your loss.
+  rough  I won't stop you.
+  plain  That's more than it's worth, you know.
+  plain  You're giving me too much.
+  sweet  Are you sure? That's too kind.
+  sweet  You don't have to give me so much.
+
+words swapdone
+  rough  Good. Pleasure, almost.
+  rough  Done. No take-backs.
+  plain  Done. Thanks.
+  plain  Good swap. We should do it again.
+  sweet  Thank you. That helps us both.
+  sweet  There. Now we're both better off.
+
+words swaprichdone
+  rough  You're soft. I'll take it.
+  rough  I owe you one. Don't tell anybody.
+  plain  That was generous. I won't forget it.
+  plain  Thank you. You could have asked for more.
+  sweet  You're so good to me. Thank you.
+  sweet  I'll remember that. I really will.
+
+words swapsour
+  rough  There. Take it. You happy now?
+  rough  Take it and get lost.
+  plain  Fine. It isn't fair, and you know it.
+  plain  Take it. Just leave me alone after.
+  sweet  All right. Please go now.
+  sweet  Take it. I don't want any trouble.

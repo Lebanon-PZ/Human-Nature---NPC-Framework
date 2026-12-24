@@ -178,6 +178,13 @@ Thread.facts["wants.company"] = function(c)
     return ok and why ~= "fear"
 end
 
+-- (v0.2.117, P6) Swapping things: HN_Trade weighs it.
+Thread.facts["would.trade"] = function(c) return HN.Trade.would(c.rec, c.st, c.who) == true end
+Thread.facts["trade.nothing"] = function(c) return select(2, HN.Trade.would(c.rec, c.st, c.who)) == "nothing" end
+Thread.facts["deal.good.before"] = function(c) return c.rec.deals ~= nil and c.rec.deals[c.who] ~= nil and c.rec.deals[c.who].how == "good" end
+Thread.facts["deal.bad.before"] = function(c) return c.rec.deals ~= nil and c.rec.deals[c.who] ~= nil and c.rec.deals[c.who].how == "sour" end
+Thread.facts["deal.first"] = function(c) return c.rec.deals == nil or c.rec.deals[c.who] == nil end
+
 -- (v0.2.115, P9) Sharing a home: HN_House weighs it.
 local function stays(c)
     if c.stays == nil then

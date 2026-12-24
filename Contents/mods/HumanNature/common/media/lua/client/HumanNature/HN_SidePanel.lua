@@ -1,6 +1,6 @@
 -- HN_SidePanel.lua (v0.2.112, ui-plan.md U3): the panel docked beside the talk window.
 --
--- Two things use it (trade is the next):
+-- Three things use it (trade has a window of its own, with two columns: HN_TradePanel):
 --   medical  their wounds. A figure of them (the game's own, from its health window) with the
 --            hurt parts lit; their hurt parts in a list, with what your First Aid lets you see
 --            of each; and under the part you picked, what you could do about it with what you
@@ -40,6 +40,7 @@ Side.LEAST_ROWS = 4
 Side.FIGURE = 13         -- the figure: this many times the font's height
 Side.REFRESH_MS = 1000
 Side.kinds = {}
+local wins = {}
 Side.open = nil          -- { kind, id, ... } while it is open
 
 local FONT = UIFont.Small
@@ -115,6 +116,25 @@ function Side.cut(text, w)
     local n = #text
     while n > 1 and tm:MeasureStringX(FONT, string.sub(text, 1, n) .. "...") > w do n = n - 1 end
     return string.sub(text, 1, n) .. "..."
+end
+
+-- In lines no wider than w; what is past the last line is cut.
+function Side.wrap(text, w, most)
+    local tm = getTextManager()
+    local out, cur = {}, ""
+    for word in string.gmatch(text, "%S+") do
+        local try = cur == "" and word or cur .. " " .. word
+        if cur ~= "" and tm:MeasureStringX(FONT, try) > w then
+            out[#out + 1] = cur
+            cur = word
+        else cur = try end
+    end
+    out[#out + 1] = cur
+    if #out > most then
+        out[most] = Side.cut(table.concat(out, " ", most), w)
+        for i = #out, most + 1, -1 do out[i] = nil end
+    end
+    return out
 end
 
 -- Beside the talk window, the bottom edges in line, on the side with room.
@@ -264,11 +284,13 @@ function Side.show(kind, id, more)
     Side.open = s
     if Side.kinds[kind].begin ~= nil then Side.kinds[kind].begin(s) end
     local _, ok = HN.try("side.window", function()
-        if Side.win == nil then
-            Side.win = Win:new()
-            Side.win:initialise()
+        local K = Side.kinds[kind].Win or Win -- (v0.2.117: a kind may bring a window of its own: trade)
+        wins[K] = wins[K] or K:new()
+        local w = wins[K]
+        if w ~= Side.win then
+            w:initialise()
+            Side.win = w
         end
-        local w = Side.win
         w.top, w.sel = 1, nil
         w:addToUIManager()
         w:setVisible(true)
@@ -296,7 +318,7 @@ function Side.click(i)
     if Side.open == s then w:fill() end
 end
 local function again()
-    if Side.open ~= nil and Side.win ~= nil then HN.tryOnce("side.fill", Win.fill, Side.win) end
+    if Side.open ~= nil and Side.win ~= nil then HN.tryOnce("side.fill", Side.win.fill, Side.win) end
 end
 Side.again = again
 
@@ -304,7 +326,7 @@ Side.again = again
 UI.sideHook = function(now)
     local s, w = Side.open, Side.win
     if s == nil or w == nil then return end
-    if w.lookId ~= Options.look() or (Side.kinds[s.kind].live and now - s.at >= Side.REFRESH_MS) then
+    if w.lookId ~= Options.look() or (Side.kinds[s.kind].live and now - s.at >= Side.REFRESH_MS and (Side.kinds[s.kind].stale == nil or Side.kinds[s.kind].stale(s))) then
         s.at = now
         again()
     else w:place() end
@@ -436,7 +458,7 @@ function Side.yourThings(player)
                 local key = item:getFullType() .. "|" .. name
                 local g = by[key]
                 if g == nil then
-                    g = { name = name, items = {} }
+                    g = { key = key, name = name, items = {} }
                     by[key] = g
                     out[#out + 1] = g
                 end

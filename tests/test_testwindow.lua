@@ -223,7 +223,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 137, "137 buttons (v0.2.116: Overhear) (" .. rows .. ")")
+H.expect(rows == 138, "138 buttons (v0.2.117: Trade) (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -998,7 +998,7 @@ end)()
     local p = UI.prompt
     H.expect(p ~= nil and uiManager[p] and UI.who == "a", "facing somebody: the buttons show")
     H.expect(p.y + p.height == 992 and math.abs(p.x + p.width / 2 - 950) <= 1, "just above the hotbar, centred on it (" .. p.y + p.height .. ")")
-    H.expect(p.chips[1].key == "T" and p.chips[2].key == nil and p.chips[1].why == nil and p.chips[2].why == "not yet" and p.chips[3].why == nil, "Talk has its key on it; Trade is not there yet and says so")
+    H.expect(p.chips[1].key == "T" and p.chips[2].key == nil and p.chips[1].why == nil and p.chips[2].why == nil and p.chips[3].why == nil, "Talk has its key on it; the others are clicked")
     drawn = {}
     p:prerender()
     local hot = 0
@@ -1293,6 +1293,66 @@ end)()
     H.expect(sw.L.rows < 60 and sw.height <= 1080 * Side.MOST_H + 1 and sw.y >= 0, "sixty things: scrolled, and no more than half the screen")
     sw:onMouseWheel(1)
     H.expect(sw.top == 2, "by the wheel")
+    -- trade (v0.2.117, HN_TradePanel): two columns and one button
+    do
+        local ver, verdict, sealed, canYou = 1, "start", nil, true
+        local beans, rope = { d = "Beans" }, { d = "Rope" }
+        local shelf = { { key = "b", name = "Beans", items = { beans, { d = "Beans" }, { d = "Beans" } } }, { key = "r", name = "Rope", items = { rope } } }
+        HN.Carry = { version = function() return ver end, read = function(it) return { d = it:getDisplayName() } end }
+        HN.Trade = { MOST = 20, theirs = function() return shelf end, weigh = function() return { verdict = verdict } end, youCan = function() return canYou end,
+            seal = function(_, _, a, b) sealed = { a, b } if verdict == "short" then return nil, "short" end return verdict, { forced = false } end }
+        local w0, m0, t0 = Talk.wording, Talk.manner, Talk.text
+        Talk.wording, Talk.manner, Talk.text = function(x) return x end, function() return "plain" end, function(k) return k .. " and then some more words to go round the corner" end
+        package.loaded["HumanNature/HN_TradePanel"] = nil
+        local TP = require "HumanNature/HN_TradePanel"
+        pocket = { thing("Water"), thing("Water"), thing("Pencil") }
+        Side.show("trade", "a")
+        local tw = Side.win
+        H.expect(Side.open ~= nil and Side.open.kind == "trade" and uiManager[tw] and tw ~= sw and #tw.cols[1] == 2 and #tw.cols[2] == 2, "the swap panel: your things on one side, theirs on the other")
+        H.expect(tw.x == w.x + w.width + 8 or tw.x + tw.width == w.x - 8, "beside the talk window")
+        for i, id in ipairs({ "sleek", "vanilla", "cleanui" }) do
+            modOpts.look.key = i; tick(1100)
+            drawn = {}; tw:prerender()
+            local out = nil
+            for _, d in ipairs(drawn) do if d[2] < 0 or d[3] < 0 or d[2] > tw.width or d[3] > tw.height or (d[1] ~= "text" and (d[2] + d[4] > tw.width or d[3] + d[5] > tw.height)) then out = d[1] end end
+            H.expect(tw.lookId == id and #drawn > 8 and out == nil and not HN.disabled["trade.draw"], id .. ": drawn, and nothing outside it (" .. tostring(out) .. ")")
+        end
+        modOpts.look.key = 1; tick(1100)
+        local function hots() hot = 0; drawn = {}; tw:prerender(); for _, d in ipairs(drawn) do if d[1] == "rect" and d[7] == 0.886 then hot = hot + 1 end end return hot end
+        local function at(c, i) return (c == 1 and tw.L.leftX or tw.L.rightX) + 5, tw.L.listY + (i - 1) * tw.L.step + 3 end
+        H.expect(hots() == 0, "nothing agreed: no ember anywhere")
+        tw:onMouseUp(at(1, 2)); tw:onMouseUp(at(2, 1)); tw:onMouseUp(at(2, 1))
+        local a, b = TP.offer(Side.open)
+        H.expect(#a == 1 and a[1].item:getDisplayName() == "Water" and #b == 2 and tw.cols[2][1].tail == "2 of 3", "a click: one of it; again: one more")
+        tw:onRightMouseUp(at(2, 1))
+        H.expect(#select(2, TP.offer(Side.open)) == 1, "the right button: one back")
+        tw:onMouseUp(at(2, 1)); tw:onMouseUp(at(2, 1)); tw:onMouseUp(at(2, 1))
+        H.expect(#select(2, TP.offer(Side.open)) == 0, "past the last of them: none")
+        tw:onMouseUp(at(2, 1))
+        verdict = "short"; tw:fill(); queue = {}
+        local bx, by = tw.L.pad + 5, tw.L.btnY + 3
+        tw:onMouseUp(bx, by)
+        H.expect(#queue == 0 and hots() == 0 and string.find(tw.mind[1], "swapshort", 1, true) ~= nil and #tw.mind <= 2, "too little: they say so, and the button does nothing")
+        verdict = "fair"; canYou = false; tw:fill()
+        H.expect(hots() == 0 and Side.open.ready == false, "more than you can carry: not that either")
+        canYou = true; tw:fill()
+        H.expect(hots() == 1, "agreed: ember on the button, and only there")
+        tw:onMouseUp(bx, by)
+        H.expect(#queue == 1 and queue[1].what == "swap" and #queue[1].things == 1 and Side.open.doing == true, "pressed: you hand it over")
+        tw:onMouseUp(at(2, 2))
+        H.expect(#select(2, TP.offer(Side.open)) == 1, "(nothing changes while your hands are at it)")
+        queue[1]:start(); queue[1]:perform()
+        H.expect(sealed ~= nil and #sealed[1] == 1 and #sealed[2] == 1 and told[#told] == "swapdone" and #TP.offer(Side.open) == 0 and Side.open.doing == nil, "done: they say so, and the panel is empty for the next one")
+        shelf = { shelf[2] }; ver = 2; tick(1100)
+        H.expect(#tw.cols[2] == 1, "something of theirs is gone: seen within a second")
+        tw:onMouseUp(tw.L.w - 4, tw.L.headY + 2)
+        H.expect(Side.open == nil and UI.open == "a", "its cross closes it, and the talk goes on")
+        Talk.wording, Talk.manner, Talk.text = w0, m0, t0
+    end
+    Side.show("give", "a")
+    pocket = {}
+    for i = 1, 60 do pocket[i] = thing("Thing" .. i) end
+    Side.again()
     -- the clock
     modOpts.pause.key = true; speed = 1; UI.wasPaused = false; UI.openAt, UI.workAt = clock, nil; tick(1000)
     H.expect(speed == 0, "(paused while talking)")

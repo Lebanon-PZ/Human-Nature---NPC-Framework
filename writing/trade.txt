@@ -1,0 +1,67 @@
+family trade
+
+# Swapping things (interaction plan, P6). The panel opens beside the talk; what they think of an
+# offer is in said.txt: swap<verdict>.
+
+thread swap
+  ask   Do you want to swap something?
+  when  in.reach and would.trade
+  press 15
+  press 6 if deal.good.before
+  again always
+  step start
+    do   open trade if would.trade and in.reach
+    they comecloser if not in.reach
+    they nothing if trade.nothing
+    they notwithyou if not would.trade
+    they lasttime if deal.bad.before
+    they goodlast if deal.good.before
+    they showme
+
+words comecloser
+  rough  Not across the street. Come here.
+  rough  I'm not throwing it to you. Come closer.
+  plain  You'll have to come closer for that.
+  plain  Come over here, then we can look.
+  sweet  Could you come a little closer first?
+  sweet  I can't see what you've got from here.
+
+words nothing
+  rough  With what? My pockets are empty.
+  rough  I've got nothing you'd want. Or anybody.
+  plain  I've nothing to swap. Sorry.
+  plain  I would, but I'm not carrying anything.
+  sweet  I'm afraid I haven't got a thing to offer.
+  sweet  I wish I could. My pockets are empty.
+
+words notwithyou
+  rough  With you? I'd check my fingers after.
+  rough  I don't deal with you. You know why.
+  plain  Not with you. Not after what you did.
+  plain  No. I haven't forgotten.
+  sweet  I'd rather not. You hurt me.
+  sweet  No. I don't feel right about it.
+
+words lasttime
+  rough  Fine. But not like last time.
+  rough  You did well out of me last time. Not today.
+  plain  All right. I'll look twice this time.
+  plain  Maybe. Last time wasn't fair, you know.
+  sweet  All right. Will you be fair with me today?
+  sweet  I'll look. Last time left me short.
+
+words goodlast
+  rough  You again. Good. Show me.
+  rough  Last time was all right. What've you got?
+  plain  Sure. Last time worked out well.
+  plain  Gladly. What did you bring?
+  sweet  Oh, yes. You were so fair last time.
+  sweet  With you? Always. Let's have a look.
+
+words showme
+  rough  Depends. Show me what you've got.
+  rough  Maybe. Put it where I can see it.
+  plain  Could be. What have you got?
+  plain  Let's see what we've both got.
+  sweet  That's a nice idea. Let's have a look.
+  sweet  I'd like that. What do you need?

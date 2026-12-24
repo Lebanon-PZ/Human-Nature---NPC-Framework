@@ -163,6 +163,7 @@ Win.ROWS = {
     { "Sign test: a wave, stop, come here, hands up: do they read them? (Invisible off)", "sign", sp = true },
     { tab = "Company", head = "Helping and going along" },
     { "Give test: bread to a hungry one, to a full one; a pencil; and you ask for food", "give", sp = true },
+    { "Trade test: water for beans, a pencil refused (in the open)", "trade", sp = true },
     { "Tend test: you treat a deep wound through the panel, and they bandage your arm", "tend", sp = true },
     { "Kin test: does one survivor help another who is bleeding, or hungry?", "kin", sp = true },
     { "Together test: does somebody come along, keep up, wait and part? (you are walked; Invisible off)", "together", sp = true },
@@ -302,6 +303,7 @@ Win.ACTIONS = {
     feud = function(win, p) HN.FeudTest.feud(p) return "Feud test: the answer shows over your head in about a minute" end, -- (v0.2.114)
     house = function(win, p) HN.HouseTest.house(p) return "Household test: the answer shows over your head in about a minute" end, -- (v0.2.115)
     chat = function(win, p) HN.ChatTest.chat(p) return "Overhear test: the answer shows over your head in about half a minute" end, -- (v0.2.116)
+    trade = function(win, p) HN.TradeTest.trade(p) return "Trade test: the swap is done by itself; the answer shows over your head" end, -- (v0.2.117)
     trespass = function(win, p) HN.FeudTest.trespass(p) return "Trespass test: the answer shows over your head in under a minute" end, -- (v0.2.114)
     together = function(win, p) HN.TogetherTest.together(p) return "Together test: you are walked about; the answer shows over your head in about a minute" end, -- (v0.2.113)
     give = function(win, p) HN.HelpTest.give(p) return "Give test: the answer shows over your head in under half a minute" end, -- (v0.2.112)

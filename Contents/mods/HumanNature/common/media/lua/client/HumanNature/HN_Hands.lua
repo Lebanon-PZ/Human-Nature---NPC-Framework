@@ -131,6 +131,11 @@ function Hands.give(player, id, item, done, fail)
     end })
 end
 
+-- (v0.2.117) The two of you hand things over: what is in a bag of yours comes out first.
+function Hands.swap(player, id, items, done, fail)
+    queue(player, id, "swap", { ticks = Hands.GIVE + 10 * math.min(10, #items), anim = "Loot", things = items, fail = fail, done = done })
+end
+
 -- One queued and not begun yet (something is being taken out of a bag, or you are turning).
 Hands.queuedAt = nil
 function Hands.waiting() return Hands.queuedAt ~= nil and HN.now() - Hands.queuedAt <= 5000 end

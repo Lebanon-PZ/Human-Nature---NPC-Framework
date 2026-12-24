@@ -7045,3 +7045,22 @@ Nothing else in 15 files could be touched by mistake, and at the end the script 
 **The rule we kept from it.** Whoever hears only the question and the line must understand it. It stands in `writing/round3/HOW.md` now, for anything written later.
 
 **Try it.** Pick any line in `writing/round2/help.txt` and read it to somebody together with the question above it. If they ask "what?", it is a bad line.
+
+## 262. A price made of two people (v0.2.117)
+
+**What we built.** You can swap things with survivors. A panel opens beside the talk with your things on one side and theirs on the other. No money: what a thing is worth is how much each of you needs it.
+
+**The idea: count as you go.** One bottle of water is worth a lot to somebody thirsty. The fifth is worth much less. So the sum can't look at each thing by itself; it keeps a running count:
+
+```lua
+v = Give.short(rec, kind, net[kind]) * share
+net[kind] = net[kind] - n
+```
+
+`net` starts at zero. Each bottle you put in makes them a little less short of water, and the next one is weighed by somebody who already has the first. What they give away goes the other way, in the same table. So trading water for water comes out as nothing, without a rule for it.
+
+**All or nothing.** Before anything moves, every one of their things is made as a real item. If one can't be made, the swap stops there and nobody has lost anything. Check everything first, then change everything.
+
+**What went wrong.** In the game the first click on Trade did nothing: the panel asks "is the talk window open with them?", and the talk had not told anybody yet that it was. The harness could not see it, because there the parts were tested one by one. And the once-a-second refresh drew the trade panel with the older panel's code; that one the window test caught.
+
+**Try it.** `Trade.EDGE = 0.25` in `HN_Trade.lua` is how much more than even a stranger wants. Set it to 1 and everybody becomes a hard bargainer.
