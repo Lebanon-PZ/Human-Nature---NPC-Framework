@@ -51,6 +51,20 @@ Joe, 2026-12-23: "with ui, we have 3 looks with a toggle. Sleek, Vanilla, and Cl
 
 A picture of the prompt and the talk window in the three looks is in `mockups/talk-window-looks.png` (a drawing, made to choose from, not a screenshot).
 
+## 2c. Where it sits, and how big
+
+Joe, 2026-12-23: "when we place the ui, it shouldnt be centered, cuz it blocks view. place it just above the hotbar, scaled to match depending on resolution and ui scaling".
+
+- **Just above the hotbar**, centred on it, with a small gap. It grows upward from there as replies are added, never down over the hotbar. You and the person you are talking to stay in view.
+- **The prompt buttons sit in the same place** when no talk is open, so your eye always goes to one spot.
+- **Every size is a multiple of one number: the height of the player's chosen font.** Width, padding, the portrait, each row. So it follows the player's font setting, and anything the game does to scale its own UI.
+- **Limits by the screen, not by fixed pixels:** no wider than about two fifths of the screen and no taller than about a third. If the replies would not fit, the list scrolls; the window does not climb into the middle.
+- **It follows the hotbar.** Its place is worked out again when the resolution changes and when the hotbar changes size (more slots, or another mod's hotbar). If there is no hotbar, it sits where one would be.
+- **Not dragged about.** A fixed place is part of the look. An add-on can move it (the framework rule).
+- Docked panels (trade, medical) open to the side of it, still along the bottom.
+
+Rate: the place is worked out when the window opens and on a resolution or hotbar change, not every frame.
+
 ## 3. What the game gives us
 
 Read from the game on 2026-12-23 (details in `dialogue-plan.md`, section 3).
@@ -120,9 +134,9 @@ One commit, one test button and one lesson each.
 | --- | --- | --- | --- |
 | 1 | A page of people you have met (names, where, what you know of them, no numbers) | Not now / yes, one page | **Not now.** It is the first step toward the forty windows of the earlier mod. If play shows you lose track of people, it is one page, later |
 | 2 | How you reach Talk, Trade and Medical | A right-click menu / keys and on-screen buttons | **Settled by Joe, 2026-12-23:** "i want to avoid using context menus for ui. keybinds or buttons on screen are the way to go for virality". The keys can be rebound; which keys they are at first is choice 8 |
-| 3 | Where the talk window sits | Bottom middle, above the hotbar / beside the person / where you last left it | **Bottom middle the first time, then where you left it,** as the game's own windows do |
+| 3 | Where the talk window sits | Middle of the screen / above the hotbar / where you last left it | **Settled by Joe, 2026-12-23:** "it shouldnt be centered, cuz it blocks view. place it just above the hotbar, scaled to match depending on resolution and ui scaling". See section 2c; the drawing is `mockups/placement.png` |
 | 4 | Trade and Medical | Docked beside the talk window / their own separate windows | **Docked.** They can then say why they refuse, in the same place |
 | 5 | The name on mouse-over | Always / only within a few tiles / never, only in the talk window | **Within a few tiles.** The game hides player names behind you and at a distance by its own settings |
-| 6 | What Sleek looks like | Eight drawings so far: four directions, then five merges | **Narrowed by Joe, 2026-12-23:** "lemme get eye line merged with lamp with a slightbackground", then "maybe without the 'eyes' and back to portrait". So: Lamp's dusk colours and one pale line across the top, on a slight see-through background, a normal portrait, ember only on your pick and the Talk key. Two layouts are drawn, `mockups/sleek-merge-d.png` (portrait left) and `sleek-merge-e.png` (portrait centred, the line like a caption). Which of the two is still his to say. The strip-of-eyes versions (a, b, c) are kept for the record |
+| 6 | What Sleek looks like | Eight drawings, then five merges | **Settled by Joe, 2026-12-23: "the answer is D".** Eye line merged with Lamp, with a portrait: a see-through dusk olive panel, one pale line across the top, the portrait on the left with their line beside it, replies as full-width rows, bone type, and ember only on your pick and the Talk key. The drawing is `mockups/sleek-merge-d.png`. The others are kept in `mockups/` for the record |
 | 7 | Which look is on at first | Vanilla / Sleek / CleanUI when that mod is on, else Vanilla | **CleanUI when that mod is on, else Vanilla.** A player who chose CleanUI has already said what they want |
 | 8 | The keys at first | Three keys of their own (the picture shows Y, U, H as stand-ins) / one key that opens Talk, with Trade and Medical as buttons inside it | **One key, and the other two as buttons in the talk window and on the prompt.** One key is easy to learn and hard to clash with the game's or another mod's; clicking the prompt's buttons still goes straight there |

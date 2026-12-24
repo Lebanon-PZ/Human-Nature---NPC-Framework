@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Where the talk window sits</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { width: 760px; padding: 24px 30px 28px; background: #15170f; color: #ecebe4; font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+         --wash: rgba(24,27,21,.56); --bone: #ece5d2; --dim: #b4b09d; --rule: rgba(236,229,210,.2); --hot: #e2702c; --hotink: #1c1309; }
+  h2 { font-size: 20px; font-weight: 650; margin: 0 0 4px; }
+  p.sub { font-size: 14px; line-height: 1.45; color: #cfcfc0; margin: 0 0 14px; }
+  .cap { font-size: 13px; color: #b9b9aa; margin: 8px 0 22px; }
+
+  /* a screen, drawn at its real size and shrunk to fit the page */
+  .frame { width: 700px; overflow: hidden; border: 2px solid #55584a; position: relative; }
+  .screen { position: absolute; left: 0; top: 0; transform-origin: 0 0;
+    background:
+      linear-gradient(115deg, transparent 0 36%, #5f5c55 36% 50%, transparent 50%),
+      linear-gradient(115deg, transparent 0 42.7%, rgba(206,196,150,.6) 42.7% 43.3%, transparent 43.3%),
+      radial-gradient(ellipse 34% 30% at 74% 30%, rgba(214,196,140,.35), transparent 70%),
+      radial-gradient(ellipse 50% 46% at 20% 66%, rgba(104,122,74,.75), transparent 70%),
+      #3a4131; }
+  .f1 { height: 394px; }  .f1 .screen { width: 1920px; height: 1080px; transform: scale(.36458); }
+  .f2 { height: 394px; }  .f2 .screen { width: 1366px; height: 768px;  transform: scale(.51245); }
+
+  /* things already on a player's screen */
+  .house { position: absolute; background: #4a4438; border: 3px solid #2f2b23; }
+  .you, .them { position: absolute; width: 26px; height: 58px; border-radius: 12px 12px 4px 4px; }
+  .you { background: #7d8a9a; } .them { background: #59634f; }
+  .you::before, .them::before { content: ""; position: absolute; left: 5px; top: -16px; width: 16px; height: 18px; border-radius: 8px; background: #b89a82; }
+  .hud { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .hud i, .moods i { display: block; width: 44px; height: 44px; background: rgba(0,0,0,.55); border: 1px solid #777; }
+  .moods { position: absolute; right: 14px; top: 110px; display: flex; flex-direction: column; gap: 8px; }
+  .moods i { width: 38px; height: 38px; border-radius: 6px; background: rgba(120,40,30,.75); border-color: #a66; }
+  .hotbar { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: flex; gap: 4px; padding: 5px; background: rgba(0,0,0,.6); border: 1px solid #666; }
+  .hotbar i { display: block; width: var(--slot); height: var(--slot); background: rgba(0,0,0,.6); border: 1px solid #888; }
+  .f1 .hotbar { --slot: 62px; } .f2 .hotbar { --slot: 52px; }
+
+  /* the talk window: layout D, sitting on the hotbar */
+  .win { position: absolute; left: 50%; transform: translateX(-50%); background: var(--wash); color: var(--bone); border-top: 3px solid var(--bone);
+         text-shadow: 0 1px 0 rgba(0,0,0,.55); }
+  .toprow { display: flex; }
+  .photo { background: rgba(236,229,210,.08); overflow: hidden; }
+  .photo svg { display: block; width: 100%; height: 100%; }
+  .who, .dir, .foot, .pick .n { color: var(--dim); }
+  .dir { font-style: italic; }
+  .line { font-weight: 300; }
+  .pick { display: flex; align-items: center; border-top: 1px solid var(--rule); }
+  .pick .n { text-align: center; }
+  .pick.hot { background: var(--hot); color: var(--hotink); font-weight: 600; text-shadow: none; border-top-color: var(--hot); }
+  .pick.hot .n { color: var(--hotink); }
+  .foot { display: flex; justify-content: space-between; border-top: 1px solid var(--rule); }
+
+  /* every size below is a multiple of one number: the height of the player's chosen font */
+  .f1 .win { --u: 21px; bottom: 82px; }   /* 1920 x 1080, normal font */
+  .f2 .win { --u: 17px; bottom: 70px; }   /* 1366 x 768, small font  */
+  .win { width: calc(var(--u) * 33); padding: calc(var(--u) * .8) calc(var(--u) * .9) 0; }
+  .toprow { gap: calc(var(--u) * .8); }
+  .photo { flex: 0 0 calc(var(--u) * 4.4); height: calc(var(--u) * 5.1); }
+  .who { font-size: calc(var(--u) * .66); }
+  .dir { font-size: calc(var(--u) * .68); margin-top: calc(var(--u) * .55); }
+  .line { font-size: calc(var(--u) * 1.22); margin-top: 2px; }
+  .picks { margin: calc(var(--u) * .8) calc(var(--u) * -.9) 0; }
+  .pick { font-size: calc(var(--u) * .76); padding: calc(var(--u) * .36) calc(var(--u) * .9) calc(var(--u) * .36) calc(var(--u) * .5); }
+  .pick .n { flex: 0 0 calc(var(--u) * 1.3); font-size: calc(var(--u) * .64); }
+  .foot { font-size: calc(var(--u) * .58); margin: 0 calc(var(--u) * -.9); padding: calc(var(--u) * .36) calc(var(--u) * .9) calc(var(--u) * .4); }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="face" viewBox="0 0 120 140">
+      <rect width="120" height="140" fill="#3d4237"/>
+      <path d="M22 66 Q18 14 60 12 Q102 14 98 66 L98 98 Q60 76 22 98Z" fill="#3b2c20"/>
+      <path d="M8 140 Q12 104 44 98 L60 108 L76 98 Q108 104 112 140Z" fill="#59634f"/>
+      <rect x="50" y="84" width="20" height="22" fill="#a98d76"/>
+      <ellipse cx="60" cy="60" rx="27" ry="33" fill="#b89a82"/>
+      <path d="M33 50 Q40 24 60 24 Q80 24 87 50 Q74 36 60 37 Q46 36 33 50Z" fill="#3b2c20"/>
+      <ellipse cx="47" cy="60" rx="6.5" ry="3.6" fill="#e9e4d8"/><ellipse cx="73" cy="60" rx="6.5" ry="3.6" fill="#e9e4d8"/>
+      <circle cx="46" cy="60.4" r="2.9" fill="#2b2a22"/><circle cx="72" cy="60.4" r="2.9" fill="#2b2a22"/>
+    </symbol>
+  </defs>
+</svg>
+
+<h2>Where the talk window sits</h2>
+<p class="sub">Not in the middle of the screen. It sits just above the hotbar, grows upward, and leaves you and the person you are talking to in view. A drawing, not the game.</p>
+
+<div class="frame f1"><div class="screen">
+  <div class="house" style="left:1180px; top:120px; width:420px; height:300px"></div>
+  <div class="hud"><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="moods"><i></i><i></i></div>
+  <div class="you" style="left:947px; top:470px"></div>
+  <div class="them" style="left:1040px; top:420px"></div>
+  <div class="win">
+    <div class="toprow">
+      <div class="photo"><svg viewBox="0 0 120 140"><use href="#face" x="0" y="0" width="120" height="140"/></svg></div>
+      <div><div class="who">Stranger</div><div class="dir">Doesn't take her eyes off your hands.</div><div class="line">Two days. Nothing.</div></div>
+    </div>
+    <div class="picks">
+      <div class="pick hot"><span class="n">1</span>I've got a tin. It's yours.</div>
+      <div class="pick"><span class="n">2</span>Where have you looked?</div>
+      <div class="pick"><span class="n">3</span>Not my problem.</div>
+      <div class="pick"><span class="n">4</span>Something else...</div>
+    </div>
+    <div class="foot"><span>1 to 4 to answer</span><span>Esc: leave</span></div>
+  </div>
+  <div class="hotbar"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+</div></div>
+<div class="cap">A 1920 by 1080 screen, normal font size. The window takes about a third of the width and a third of the height, at the bottom.</div>
+
+<div class="frame f2"><div class="screen">
+  <div class="house" style="left:840px; top:80px; width:300px; height:220px"></div>
+  <div class="hud"><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="moods"><i></i><i></i></div>
+  <div class="you" style="left:670px; top:320px"></div>
+  <div class="them" style="left:760px; top:280px"></div>
+  <div class="win">
+    <div class="toprow">
+      <div class="photo"><svg viewBox="0 0 120 140"><use href="#face" x="0" y="0" width="120" height="140"/></svg></div>
+      <div><div class="who">Stranger</div><div class="dir">Doesn't take her eyes off your hands.</div><div class="line">Two days. Nothing.</div></div>
+    </div>
+    <div class="picks">
+      <div class="pick hot"><span class="n">1</span>I've got a tin. It's yours.</div>
+      <div class="pick"><span class="n">2</span>Where have you looked?</div>
+      <div class="pick"><span class="n">3</span>Not my problem.</div>
+      <div class="pick"><span class="n">4</span>Something else...</div>
+    </div>
+    <div class="foot"><span>1 to 4 to answer</span><span>Esc: leave</span></div>
+  </div>
+  <div class="hotbar"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+</div></div>
+<div class="cap">A 1366 by 768 laptop screen, small font size. Same window, sized from the font, still sitting on the hotbar.</div>
+
+</body>
+</html>
