@@ -12,7 +12,8 @@
 --   * a step nothing leads to, a step with no way out, a pick or a hand-over to nowhere;
 --   * a pick with no answer (a step where they may have nothing to say);
 --   * a thought with no words, or too few for a voice that can reach it;
---   * a line too long for the game's bubble, or written twice;
+--   * a line too long for the game's bubble, or written twice (v0.2.112: "No." and the like may
+--     be an answer to more than one thing, though never twice among the wordings of one);
 --   * a thread with no opening words that nothing hands over to.
 --
 -- Call rate: once per set of lines, as it is read.
@@ -22,6 +23,7 @@ local Check = {}
 Check.LONG = 75      -- letters in a line, the game's bubble
 Check.SLOT = 14      -- letters a filled-in slot is taken to be
 Check.LEAST = 2      -- wordings of a thought per voice
+Check.SHORT = 16     -- a line of up to so many letters may be said about more than one thing
 
 local function sorted(t)
     local k = {}
@@ -151,8 +153,11 @@ function Check.run(data, known)
             -- (the options screen has room for more)
             if n > Check.LONG and string.sub(key, 1, 9) == "IGUI_HNT_" then no(nil, key .. " is " .. n .. " letters long, and " .. Check.LONG .. " fit: " .. w) end
             if data.spoken ~= nil and data.spoken[key] then
-                if seen[w] ~= nil then no(nil, key .. " is the same line as " .. seen[w] .. ": " .. w) end
-                seen[w] = key
+                -- (a short one is only compared with the other wordings of its own thought and voice)
+                local id = w
+                if #w <= Check.SHORT then id = w .. "|" .. string.gsub(key, "_%d+$", "") end
+                if seen[id] ~= nil then no(nil, key .. " is the same line as " .. seen[id] .. ": " .. w) end
+                seen[id] = key
             end
         end
     end

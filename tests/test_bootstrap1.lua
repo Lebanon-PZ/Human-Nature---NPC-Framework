@@ -30517,7 +30517,11 @@ local function section129()
     refuses("too few wordings", good .. "words few\n  rough x1\n  plain x2\n  plain x3\n  sweet x4\n  sweet x5\nthread b\n  ask Ho.\n  press 1\n  step s\n    they few\n", "1 line(s) for a rough voice")
     refuses("a slot nothing fills", "thread a\n  ask Hi, {king}.\n  press 5\n  step s\n    they w\n", "{king}")
     refuses("a line too long for the bubble", "thread a\n  ask " .. string.rep("long ", 16) .. "\n  press 5\n  step s\n    they w\n", "letters long")
-    refuses("the same line twice", good .. "words v\n  rough a1\n  rough z2\n  plain z3\n  plain z4\n  sweet z5\n  sweet z6\n", "the same line as")
+    local long = "one that is long enough to be noticed"
+    refuses("the same line twice", good .. "words v\n  rough " .. long .. "\n  rough z2\n  plain " .. long .. "\n  plain z4\n  sweet z5\n  sweet z6\n", "the same line as")
+    refuses("a short one twice for the same thing", good .. "words v\n  rough No.\n  rough No.\n  plain z3\n  plain z4\n  sweet z5\n  sweet z6\n", "the same line as")
+    r, nr = try(good .. "words v\n  rough No.\n  rough z2\n  plain No. / z4\n  sweet z5 / z6\nwords u\n  rough No. / y2\n  plain y3 / y4\n  sweet y5 / y6\n")
+    H.expect(nr == 0, "\"No.\" may answer two different things; and two wordings on one line, parted by a stroke (" .. r .. ")")
     H.expect(not pcall(try, "thread a\n  asks Hi.\n") and not pcall(try, "nonsense\n"), "a word the format does not have: refused, with its place")
 
     -- in the game a broken one is left out and named, the rest go on

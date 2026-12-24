@@ -92,8 +92,10 @@ function T.read(data, text, file)
                 else error(where .. ": what is \"" .. w .. "\"?", 0) end
             elseif words ~= nil then
                 local c = data.count[words]
-                c[w] = (c[w] or 0) + 1
-                put("IGUI_HNT_" .. key(words) .. "_" .. w .. "_" .. c[w], rest, true)
+                for one in string.gmatch(rest .. " / ", "(.-) / ") do -- (several on one line are parted by " / ")
+                    c[w] = (c[w] or 0) + 1
+                    put("IGUI_HNT_" .. key(words) .. "_" .. w .. "_" .. c[w], trim(one), true)
+                end
             elseif thread == nil then error(where .. ": this belongs to no thread and no words", 0)
             elseif w == "ask" then
                 thread.ask = "IGUI_HNT_you_" .. key(thread.id)
@@ -152,10 +154,24 @@ end
 
 function T.empty() return { threads = {}, count = {}, text = {}, slots = {}, spoken = {}, order = {} } end
 
+-- (v0.2.112) A round of writing is drafted in a folder of its own, which nothing in the game
+-- reads, until it has been read and marked:
+--   lua5.1 tools/talk.lua draft           checks it, and writes nothing
+-- It is written for the eight voices of dialogue stage D3 (Joe's choice 3), and may ask for facts
+-- and slots that are still to be made in HN_Thread.lua: those are listed.
+T.DRAFT = "writing/round1"
+T.DRAFT_FILES = { "said", "meeting", "now", "light", "asking" }
+T.DRAFT_VOICES = { "terse", "warm", "dry", "nervous", "blunt", "careful", "talkative", "cold" }
+T.TO_MAKE = {
+    facts = { "they.ill", "they.bitten", "they.loaded", "they.gun", "just.fled", "you.hurt", "you.hungry", "you.thirsty", "you.in.home", "night", "morning",
+        "evening", "power.out", "met.often", "met.others", "seen.other", "know.water", "know.food", "know.bed", "know.bare" },
+    slots = { "waterway", "foodway", "bedway", "otherway" },
+}
+
 -- All the writing, read. dir: the writing folder.
-function T.load(dir)
+function T.load(dir, files)
     local data = T.empty()
-    for _, f in ipairs(T.FILES) do
+    for _, f in ipairs(files or T.FILES) do
         local h = assert(io.open(dir .. "/" .. f .. ".txt", "r"))
         T.read(data, h:read("*a"), "writing/" .. f .. ".txt")
         h:close()
@@ -199,17 +215,31 @@ end
 function T.main()
     package.path = T.ROOT .. "/shared/?.lua;" .. package.path
     local Check = require "HumanNature/HN_TalkCheck"
-    local data = T.load("writing")
+    if arg[1] == "page" then
+        io.stdout:write(T.page(T.load(T.DRAFT, T.DRAFT_FILES)))
+        return
+    end
+    local draft = arg[1] == "draft"
+    local data = draft and T.load(T.DRAFT, T.DRAFT_FILES) or T.load("writing")
     -- what the engine knows, read out of its file: every Talk facts / slots / effects name
     local h = assert(io.open(T.ROOT .. "/shared/HumanNature/HN_Thread.lua", "r"))
     local src = h:read("*a")
     h:close()
     local known = T.known(src)
+    if draft then known = T.planned(known, data) end
     local bad = Check.run(data, known)
     if #bad > 0 then
         for _, b in ipairs(bad) do print("WRONG  " .. b.text) end
         print(#bad .. " thing(s) wrong: nothing written")
         os.exit(1)
+    end
+    if draft then
+        local nt, nl = 0, 0
+        for _ in pairs(data.threads) do nt = nt + 1 end
+        for _ in pairs(data.spoken) do nl = nl + 1 end
+        print("DRAFT OK: " .. nt .. " threads, " .. nl .. " spoken lines, all sound. Nothing written")
+        print("still to be made for it: " .. table.concat(known.asked(), ", "))
+        return
     end
     local function put(path, text)
         local f = assert(io.open(path, "wb"))
@@ -232,6 +262,72 @@ function T.known(src)
     for x in string.gmatch(string.match(src, "\nThread%.VOICES = {(.-)}"), "\"(%a+)\"") do v[#v + 1] = x end
     return { fact = function(n) return sets.facts[n] == true end, slot = function(n) return sets.slots[n] == true end,
         effect = function(n) return sets.effects[n] == true end, voices = v }
+end
+
+-- The draft for the reading page (tools/reading-page/index.html reads it beside itself):
+--   lua5.1 tools/talk.lua page > round.json
+function T.page(data)
+    local function js(v)
+        if type(v) == "string" then return "\"" .. string.gsub(string.gsub(v, "\\", "\\\\"), "\"", "\\\"") .. "\"" end
+        if type(v) ~= "table" then return tostring(v) end
+        local out = {}
+        if #v > 0 or next(v) == nil then
+            for i = 1, #v do out[i] = js(v[i]) end
+            return "[" .. table.concat(out, ",") .. "]"
+        end
+        local keys = {}
+        for k in pairs(v) do keys[#keys + 1] = k end
+        table.sort(keys)
+        for i, k in ipairs(keys) do out[i] = js(k) .. ":" .. js(v[k]) end
+        return "{" .. table.concat(out, ",") .. "}"
+    end
+    local function said(k) -- the words, with their slots by name again
+        return (string.gsub(data.text[k], "%%(%d)", function(n) return "{" .. data.slots[k][n + 0] .. "}" end))
+    end
+    local threads, order = {}, {}
+    for _, k in ipairs(data.order) do
+        for id, t in pairs(data.threads) do if t.ask == k then order[#order + 1] = id end end
+    end
+    for i, id in ipairs(order) do
+        local t = data.threads[id]
+        local steps = {}
+        for name, s in pairs(t.steps) do
+            local they, picks = {}, {}
+            for j, l in ipairs(s.they) do they[j] = { t = l.t, c = l.cond } end
+            for j, p in ipairs(s.picks or {}) do picks[j] = { to = p.to, say = said(p.key), c = p.cond, lie = p.lie } end
+            steps[name] = { they = they, picks = picks, leave = s.leave }
+        end
+        threads[i] = js({ id = id, ask = said(t.ask), when = t.when, press = t.press, start = t.start, steps = steps })
+    end
+    local words, names = {}, {}
+    for n in pairs(data.count) do names[#names + 1] = n end
+    table.sort(names)
+    for i, n in ipairs(names) do
+        local v = {}
+        for voice, most in pairs(data.count[n]) do
+            v[voice] = {}
+            for j = 1, most do v[voice][j] = said("IGUI_HNT_" .. string.gsub(n, "%.", "_") .. "_" .. voice .. "_" .. j) end
+        end
+        words[i] = js({ n = n, v = v })
+    end
+    return "{\"threads\":[\n" .. table.concat(threads, ",\n") .. "\n],\"words\":[\n" .. table.concat(words, ",\n") .. "\n]}\n"
+end
+
+-- What a draft may ask for: what there is, and what is to be made for it.
+function T.planned(known, data)
+    local want = { fact = {}, slot = {} }
+    for _, n in ipairs(T.TO_MAKE.facts) do want.fact[n] = true end
+    for _, n in ipairs(T.TO_MAKE.slots) do want.slot[n] = true end
+    local used = {}
+    local function also(kind)
+        return function(n)
+            if known[kind](n) then return true end
+            if want[kind][n] then used[n] = true end
+            return want[kind][n] == true
+        end
+    end
+    return { fact = also("fact"), slot = also("slot"), effect = known.effect, voices = T.DRAFT_VOICES,
+        asked = function() local l = {} for n in pairs(used) do l[#l + 1] = n end table.sort(l) return l end }
 end
 
 if arg ~= nil and string.find(tostring(arg[0]), "talk%.lua$") then T.main() end

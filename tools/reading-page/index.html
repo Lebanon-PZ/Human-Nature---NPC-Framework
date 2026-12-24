@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Survivor talk, round 1</title>
+<meta name="claude:search" content="A reading page for the written dialogue of a zombie survival game mod: 60 conversations in eight voices. The reader plays a short talk in a mock game window, reads every line voice by voice, and marks the ones that sound wrong with a note. Dark olive with cream text and one orange. Also: script review, dialogue proofreading, line read.">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#23271e;--win:#181b15;--ink:#ece5d2;--dim:#b4b09d;--hot:#e2702c;--hotink:#1c1309;--rule:#ece5d233}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:130px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans",system-ui,sans-serif;overflow-x:clip}
+.in{max-width:1000px;margin:0 auto;padding-inline:max(16px,4vw)}
+.stage{position:relative;background:#2c3125;overflow:hidden}
+.stage svg{position:absolute;inset:0 0 auto;width:100%;height:350px}
+.stage .in{position:relative;padding-block:28px 32px}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.08;margin:0 0 6px;font-weight:700}
+.stage p{margin:0;max-width:62ch}
+#win{background:#181b15f0;border-top:2px solid var(--ink);margin-top:200px}
+#say{padding:16px 20px 18px}
+#who{color:var(--dim);font-size:14px}
+#line{font-size:21px;line-height:1.35;margin-top:4px;min-height:57px}
+#true{color:var(--dim);font-size:14px;margin-top:8px}
+#picks button{display:flex;gap:16px;width:100%;min-height:46px;align-items:center;padding:8px 20px;border:0;border-top:1px solid var(--rule);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+#picks button:hover,#picks button:focus-visible{background:var(--hot);color:var(--hotink)}
+#picks b{font-weight:500;color:var(--dim);width:1ch}
+#picks button:hover b,#picks button:focus-visible b{color:inherit}
+.row{display:flex;gap:8px;overflow-x:auto;padding-block:8px;scrollbar-width:thin}
+.row button,.plain{flex:none;min-height:44px;padding:6px 16px;border:1px solid var(--rule);background:var(--win);color:var(--ink);font:inherit;cursor:pointer}
+.row button[aria-pressed=true]{background:var(--ink);color:var(--win);border-color:var(--ink);font-weight:500}
+.under{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#bar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--rule)}
+#about{padding-top:18px}
+#about p{margin:0 0 8px;font-size:19px}
+label{display:block;color:var(--dim);font-size:14px}
+input{width:100%;min-height:44px;padding:8px 12px;margin-top:4px;background:var(--win);color:var(--ink);border:1px solid var(--rule);font:inherit;font-size:16px}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+article{padding-block:26px;border-bottom:1px solid var(--rule)}
+h2{font-size:22px;line-height:1.25;margin:0;font-weight:700}
+.when,.c{color:var(--dim);font-size:14px}
+.st{margin-top:16px}
+.st+.st{padding-left:clamp(12px,3vw,28px)}
+.you{margin:0 0 4px;font-weight:500}
+.you span{color:var(--dim);font-weight:400}
+.c{margin:8px 0 0}
+.l{display:flex;gap:10px;align-items:flex-start;width:100%;padding:9px 12px;margin-top:4px;background:var(--win);border:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-height:44px}
+.l i{flex:none;font-style:normal;font-size:14px;color:var(--dim);margin-left:auto;padding-top:2px}
+.l[aria-pressed=true]{background:var(--hot);color:var(--hotink)}
+.l[aria-pressed=true] i{color:inherit}
+.n input{margin:0;border-top:0}
+#end{padding-block:32px 60px}
+#end pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--win);padding:14px;font:14px/1.5 "Noto Sans",sans-serif;max-height:340px;overflow:auto}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+</head>
+<body>
+<header class="stage">
+<svg viewBox="0 0 1200 350" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+<rect width="1200" height="520" fill="#4a523c"/><rect y="0" width="1200" height="150" fill="#59614a"/>
+<g transform="translate(160 0)"><path d="M620 232V96l118-52 118 52v136z" fill="#2f3527"/><path d="M738 44l118 52v136H738z" fill="#272c20"/><path d="M660 140h44v50h-44zM780 134h40v98h-40z" fill="#1c2017"/><path d="M664 144h36v42h-36z" fill="#e2b06a"/></g>
+<path d="M90 232V120h210v112z" fill="#31382a"/><path d="M200 120h100v112h-100z" fill="#292f22"/>
+<path d="M0 232h1200v288H0z" fill="#3b4230"/><path d="M0 286h1200v234H0z" fill="#2c3125"/><path d="M80 372h130M330 372h130M580 372h130M830 372h130M1080 372h130" stroke="#8d8a72" stroke-width="7"/>
+<g stroke="#20241a" stroke-width="5"><path d="M900 170v66M960 170v66M1020 170v66M1080 170v66M1140 170v66M880 186h320M880 212h320"/></g>
+<g transform="translate(-244 0)"><ellipse cx="884" cy="300" rx="34" ry="8" fill="#20241a"/><path d="M866 298l4-58h28l4 58h-14l-4-34-4 34z" fill="#41506a"/><path d="M864 244l4-46q16-10 32 0l4 46z" fill="#b99a62"/><path d="M884 193q18 8 20 51h-20z" fill="#9c804e"/><circle cx="884" cy="180" r="14" fill="#c9a07c"/><path d="M869 180q0-19 16-18 15 0 14 16-14-7-30 2z" fill="#3d2a1c"/></g>
+<g transform="translate(-254 0)"><ellipse cx="1004" cy="318" rx="36" ry="8" fill="#20241a"/><path d="M984 316l4-60h30l5 60h-15l-4-35-5 35z" fill="#2a2c2a"/><path d="M982 260l5-49q17-10 34 0l4 49z" fill="#7d3b2b"/><path d="M1004 206q19 8 21 54h-21z" fill="#652e21"/><circle cx="1004" cy="192" r="15" fill="#a87a58"/><path d="M988 194q-1-21 17-20 17 1 15 22l-4 16q3-22-10-24-12 0-18 6z" fill="#1d1712"/></g>
+</svg>
+<div class="in">
+<h1>Survivor talk, round 1</h1>
+<p>Meet a stranger and talk. Below, tap any line that sounds wrong.</p>
+<section id="win" aria-live="polite">
+<div id="say"><div id="who">&nbsp;</div><div id="line">Loading the lines&hellip;</div><div id="true"></div></div>
+<div id="picks"></div>
+</section>
+<div class="under"><button class="plain" id="meet">Meet somebody else</button><button class="plain" id="wrong">This line is wrong</button></div>
+</div>
+</header>
+<div id="bar"><div class="in"><div class="row" id="voices" role="group" aria-label="Voice"></div><div class="row" id="fams" role="group" aria-label="What about"></div></div></div>
+<main class="in"><section id="about"></section><div id="list"></div>
+<section id="end"><h2 id="count">Nothing marked yet</h2><p class="when" id="kept"></p><button class="plain" id="copy">Copy my marks</button><pre id="marks" hidden></pre></section></main>
+<script>
+{
+const $=i=>document.getElementById(i), el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const VOICES={terse:"Says as little as possible.",warm:"The sweet talker. Fusses over you.",dry:"Jokes with a straight face.",nervous:"Doubts everything. Never finishes a thought.",blunt:"The rough talker. Rude, and means it.",careful:"Weighs each word. Always has a way out.",talkative:"Can't stop. Too loud, too friendly.",cold:"Polite at best. Wants you gone."};
+const FAMS={meeting:"Meeting",now:"Right now",light:"Light talk",asking:"Asking",said:"Hellos, goodbyes, refusals"};
+const F={"they.wary":"they're wary of you","they.trust":"they trust you","they.hurt":"they're hurt","they.hungry":"they're hungry","they.thirsty":"they're thirsty","they.tired":"they're tired","they.ok":"nothing's wrong with them","they.ill":"they're ill","they.bitten":"they're bitten","they.armed":"they're armed","they.gun":"they have a gun","they.alone":"they're alone","they.home":"they have a home","they.here.home":"you're both in their home","they.loaded":"they carry a lot","you.armed":"you're armed","you.hurt":"you're bleeding","you.hungry":"you're hungry","you.thirsty":"you're thirsty","you.in.home":"you walked into their home","name.known":"you know their name","first.meeting":"it's your first meeting","met.often":"you've met often","met.others":"they've met others","seen.other":"they saw somebody lately","dead.near":"zombies are near","just.fled":"they just ran from zombies","indoors":"you're indoors","night":"it's night","morning":"it's morning","evening":"it's evening","raining":"it's raining","snowing":"it's snowing","foggy":"it's foggy","cold":"it's cold","hot":"it's hot","power.out":"the power is out","doing.water":"they're after water","doing.food":"they're after food","doing.supplies":"they're after supplies","doing.home":"they're going home","doing.findhome":"they're looking for a home","doing.bed":"they're off to bed","doing.nothing":"they're not doing anything","know.water":"they know of water","know.food":"they know of food","know.bed":"they know of a bed","know.bare":"they've searched houses here"};
+const SAID={open:"You start talking to them",again:"You've met before",bye:"You say goodbye",notnow:"They're busy",wont:"They won't talk to you",danger:"Zombies break it off",left:"You walk off mid-talk",greet:"They greet you",morning:"They greet you, morning",evening:"They greet you, evening",keepoff:"You come too close",putaway:"You have a weapon out",walkon:"They want nothing to do with you",easier:"You did as they asked",thanks:"You saved their life",thanked:"You said something kind",stung:"You said something unkind",luck:"You wished them well",askless:"You asked too much",notell:"They won't tell you"};
+const EX={name:"Mara Hale",weapon:"Crowbar",many:"two or three",way:"north-east",homeway:"west",waterway:"south",foodway:"east",bedway:"north",otherway:"south-west"};
+const cond=c=>c?c.map(a=>a.map(f=>f[0]=="-"?"not: "+F[f.slice(1)]:F[f]).join(", ")).join("; or "):"";
+const cap=s=>s[0].toUpperCase()+s.slice(1), pick=a=>a[Math.floor(Math.random()*a.length)];
+let T=[],W={},voice="warm",fam="meeting",marks={},db=null;
+try{voice=localStorage.hnVoice||voice;fam=localStorage.hnFam||fam;marks=JSON.parse(localStorage.hnMarks||"{}")}catch(e){}
+if(!VOICES[voice])voice="warm";if(!FAMS[fam])fam="meeting";
+
+// marks: kept for whoever wrote this to read; in this browser too
+const idOf=(t,v,i)=>(t+"-"+v+"-"+(i+1)).replace(/\./g,"_");
+const wait={};
+function keep(id){
+ try{localStorage.hnMarks=JSON.stringify(marks)}catch(e){}
+ tally();
+ if(!db)return;
+ clearTimeout(wait[id]);
+ wait[id]=setTimeout(async()=>{try{const d=db.doc("marks/"+id);if(marks[id])await d.set(marks[id]);else await d.delete();$("kept").textContent="Saved."}catch(e){$("kept").textContent="Could not save. Use Copy, and paste it in the chat."}},500);
+}
+function tally(){
+ const l=Object.entries(marks),n=l.filter(([k])=>!k.startsWith("voice_")).length;
+ $("count").textContent=n?n+(n==1?" line marked":" lines marked"):"Nothing marked yet";
+ $("marks").textContent=l.map(([k,m])=>"["+(m.where||k)+"] "+(m.text||"")+(m.note?"  -> "+m.note:"")).join("\n");
+ $("marks").hidden=!l.length;
+}
+function lineRow(t,v,i,text){
+ const box=el("div"),id=idOf(t,v,i),b=el("button","l"),mark=el("i");
+ b.append(el("span",0,cap(text.replace(/\{(\w+)\}/g,(m,k)=>EX[k]||m))),mark);
+ const n=el("div","n"),inp=el("input");inp.id="n-"+id+"-"+Math.random().toString(36).slice(2,7);inp.placeholder="What's wrong, or say it better (optional)";inp.setAttribute("aria-label","Note on: "+text);
+ inp.oninput=()=>{if(marks[id]){marks[id].note=inp.value;keep(id)}};
+ n.append(inp);
+ const paint=()=>{const m=marks[id];b.setAttribute("aria-pressed",!!m);mark.textContent=m?"Wrong":"";n.hidden=!m;if(m&&document.activeElement!=inp)inp.value=m.note||""};
+ b.onclick=()=>{if(marks[id])delete marks[id];else marks[id]={text,where:t+", "+v,note:""};keep(id);document.querySelectorAll('[data-id="'+id+'"]').forEach(x=>x.paint())};
+ box.dataset.id=id;box.paint=paint;paint();box.append(b,n);return box;
+}
+function thought(t,into){
+ const w=W[t]||{},v=w[voice]?voice:"any";
+ (w[v]||[]).forEach((x,i)=>into.append(lineRow(t,v,i,x)));
+}
+function list(){
+ const L=$("list");L.textContent="";
+ const a=$("about");a.textContent="";a.append(el("p",0,cap(voice)+". "+VOICES[voice]));
+ const lab=el("label",0,"Anything about this voice as a whole?"),inp=el("input"),vid="voice_"+voice;inp.id="voice-note";inp.value=marks[vid]?.note||"";
+ inp.oninput=()=>{if(inp.value)marks[vid]={where:"the "+voice+" voice",text:"",note:inp.value};else delete marks[vid];keep(vid)};
+ lab.append(inp);a.append(lab);
+ if(fam=="said"){
+  for(const k in SAID)if(W[k]){const r=el("article");r.append(el("h2",0,SAID[k]));thought(k,r);L.append(r)}
+  return;
+ }
+ for(const t of T.filter(t=>t.id.startsWith(fam+"."))){
+  const r=el("article");r.append(el("h2",0,"You: "+t.ask));
+  if(t.when)r.append(el("div","when","Only when "+cond(t.when)));
+  const names=[t.start,...Object.keys(t.steps).filter(n=>n!=t.start)],led={};
+  for(const n of names)for(const p of t.steps[n].picks||[])(led[p.to]=led[p.to]||[]).push(p);
+  for(const n of names){
+   const s=t.steps[n],d=el("div","st");
+   if(n!=t.start)for(const p of led[n]||[]){const y=el("p","you","You: "+p.say+" ");if(p.c)y.append(el("span",0,"("+cond(p.c)+")"));d.append(y)}
+   s.they.forEach((l,i)=>{if(s.they.length>1)d.append(el("div","c",l.c?(i?"Or if ":"If ")+cond(l.c):"Otherwise"));thought(l.t,d)});
+   r.append(d);
+  }
+  L.append(r);
+ }
+}
+function chips(box,all,cur,fn){box.textContent="";for(const k in all){const b=el("button",0,box.id=="voices"?cap(k):all[k]);b.setAttribute("aria-pressed",k==cur);b.onclick=()=>fn(k);box.append(b)}}
+function draw(){
+ chips($("voices"),VOICES,voice,k=>{voice=k;save();draw();begin()});
+ chips($("fams"),FAMS,fam,k=>{fam=k;save();draw();$("bar").scrollIntoView()});
+ list();
+}
+function save(){try{localStorage.hnVoice=voice;localStorage.hnFam=fam}catch(e){}}
+
+// a talk, by the game's own rules: only what is true comes up
+let me=null,now=null;
+const roll=p=>Math.random()<p, WAYS=["north","north-east","east","south","south-west","west"];
+function somebody(){
+ const f={},on=(k,p=1)=>{f[k]=roll(p)};
+ f[pick(["they.wary","they.wary","they.trust","mid"])]=true;
+ const n=pick(["they.hungry","they.thirsty","they.tired","they.hurt","they.ok","they.ok"]);f[n]=true;
+ f[pick(["doing.water","doing.food","doing.supplies","doing.home","doing.bed","doing.nothing","doing.nothing"])]=true;
+ f[pick(["morning","evening","night","day","day"])]=true;
+ f[pick(["raining","foggy","cold","hot","fair","fair","fair"])]=true;
+ on("they.home",.5);if(!f["they.home"]){if(f["doing.home"]){f["doing.home"]=false;f["doing.findhome"]=true}}
+ on("they.alone",.7);on("they.armed",.7);on("they.gun",.2);on("they.ill",.12);on("they.bitten",.08);on("they.loaded",.2);on("you.armed",.2);on("dead.near",.25);on("just.fled",.12);on("indoors",.25);on("power.out",.8);on("met.others",.4);on("seen.other",.25);
+ for(const k of["water","food","bed","bare"])on("know."+k,.55);
+ f["first.meeting"]=!f["they.trust"];f["met.often"]=!!f["they.trust"]&&roll(.5);
+ return{f,name:pick(["Mara Hale","Dane Bullard","Ruth Ames","Eli Porter","June Castle"]),known:false,said:{},from:0,last:{},
+  slot:{weapon:pick(["Baseball Bat","Crowbar","Hand Axe"]),many:pick(["two or three","half a dozen"]),way:pick(WAYS),homeway:pick(WAYS),waterway:pick(WAYS),foodway:pick(WAYS),bedway:pick(WAYS),otherway:pick(WAYS)}};
+}
+const holds=c=>!c||c.some(a=>a.every(x=>x[0]=="-"?!me.f[x.slice(1)]:!!me.f[x]));
+const fill=s=>cap(s.replace(/\{(\w+)\}/g,(m,k)=>k=="name"?me.name:me.slot[k]||m));
+function speak(t){
+ const w=W[t]||{},v=w[voice]?voice:"any",all=w[v]||["..."];let i=Math.floor(Math.random()*all.length);
+ if(all.length>1&&me.last[t]===i)i=(i+1)%all.length;me.last[t]=i;now={t,v,i,text:all[i]};
+ $("line").textContent=fill(all[i]);$("who").textContent=me.known?me.name:"Stranger";
+}
+function rows(l){const P=$("picks");P.textContent="";l.forEach(([s,fn],i)=>{const b=el("button");b.append(el("b",0,i+1),el("span",0,s));b.onclick=fn;P.append(b)})}
+function root(){
+ const all=T.filter(t=>!me.said[t.id]&&holds(t.when)&&!(t.id=="meeting.name"&&me.known)).map(t=>({t,v:t.press.reduce((a,p)=>a+(holds(p.cond)?p.v:0),0)})).sort((a,b)=>b.v-a.v);
+ if(me.from>=all.length)me.from=0;
+ const l=all.slice(me.from,me.from+3).map(({t})=>[fill(t.ask),()=>{me.said[t.id]=1;me.from=0;step(t,t.start)}]);
+ if(all.length>3)l.push(["Something else...",()=>{me.from+=3;root()}]);
+ l.push(["I'll leave you to it.",()=>{speak("bye");rows([["Meet somebody else",begin]])}]);
+ rows(l);
+}
+function step(t,n){
+ const s=t.steps[n];if(t.id=="meeting.name")me.known=true;
+ speak(s.they.find(l=>holds(l.c)).t);
+ const p=s.picks.filter(p=>holds(p.c));
+ if(p.length)rows(p.map(p=>[fill(p.say)+(p.lie?" (a lie)":""),()=>step(t,p.to)]));else root();
+}
+function begin(){
+ me=somebody();
+ const show=["they.trust","they.wary","they.hungry","they.thirsty","they.tired","they.hurt","they.ill","they.bitten","dead.near","just.fled","morning","evening","night","raining","foggy","cold","hot","indoors","you.armed"].filter(k=>me.f[k]).map(k=>F[k]);
+ $("true").textContent=show.length?"What's true: "+show.join(", ")+".":"";
+ speak(me.f["first.meeting"]?"open":"again");root();
+}
+$("meet").onclick=()=>{voice=pick(Object.keys(VOICES));save();draw();begin()};
+$("wrong").onclick=()=>{if(!now)return;const id=idOf(now.t,now.v,now.i);marks[id]=marks[id]||{text:now.text,where:now.t+", "+now.v,note:""};keep(id);document.querySelectorAll('[data-id="'+id+'"]').forEach(x=>x.paint());$("wrong").textContent="Marked";setTimeout(()=>$("wrong").textContent="This line is wrong",1200)};
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText($("marks").textContent||"Nothing marked.");$("copy").textContent="Copied"}catch(e){$("marks").hidden=false;getSelection().selectAllChildren($("marks"))}setTimeout(()=>$("copy").textContent="Copy my marks",1500)};
+(async()=>{
+ try{const d=await(await fetch("round1.json")).json();T=d.threads;for(const w of d.words)W[w.n]=w.v;draw();begin();tally()}
+ catch(e){$("line").textContent="The lines did not load. Reload the page."}
+ try{db=await window.claude?.use("db")}catch(e){}
+ if(db){
+  try{db.collection("marks").onSnapshot(s=>{let ch=false;s.docs.forEach(d=>{if(!marks[d.id]){marks[d.id]={...d.data()};ch=true}});if(ch){tally();document.querySelectorAll("[data-id]").forEach(x=>x.paint())}});
+   for(const k in marks)keep(k);
+   $("kept").textContent="Your marks are saved as you tap, and Claude can read them."}catch(e){db=null}
+ }
+ if(!db)$("kept").textContent="Marks stay in this browser. Copy them and paste them in the chat when you're done.";
+})();
+}
+</script>
+</body>
+</html>

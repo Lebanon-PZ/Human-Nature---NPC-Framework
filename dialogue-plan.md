@@ -216,11 +216,13 @@ The first list of thread families. Each is a file of threads; a round of writing
 - a pick with no answer; an effect that is not one of the verbs;
 - a thought with too few wordings for a voice that can reach it;
 - a line over the length limit;
-- two wordings that are the same.
+- two wordings that are the same (but "No." and other lines of a word or three may answer more than one thing).
 
 **The talk simulator** (the "rarely repeated" test): makes a few dozen people, plays many thousands of talks across a made-up month, and reports the share of repeated lines, the threads never reached, and the longest run with nothing new to say.
 
 **A reading page for Joe.** Before each round ships: a page of the round's threads as they would read in game, in each voice, to skim and mark. Writing is the one part of this mod that cannot be tested by a button.
+
+**Round 1 is drafted (2026-12-24)** in `writing/round1`, 60 threads and about 3,500 lines in the eight voices, all passing the checker (`lua5.1 tools/talk.lua draft`). Nothing in the game reads that folder. Joe has the reading page (`tools/reading-page`, its lines from `lua5.1 tools/talk.lua page`) and marks what sounds wrong. Before it can go in: his marks, D3 (the eight voices), D4 (memory of talk, and the simulator, so repeats are not measured yet), and the facts and slots listed in `T.TO_MAKE` of `tools/talk.lua`.
 
 **Rounds.** The engine first, with one family. Then writing in rounds, each a commit, each passing the checker and the simulator:
 
