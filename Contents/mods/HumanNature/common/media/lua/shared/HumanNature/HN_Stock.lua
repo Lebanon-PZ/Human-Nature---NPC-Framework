@@ -50,6 +50,7 @@ local Pack = require "HumanNature/HN_Pack"
 local Flee = require "HumanNature/HN_Flee"
 local Grey = require "HumanNature/HN_Grey"
 local Goals = require "HumanNature/HN_Goals"
+local Bag = require "HumanNature/HN_Bag" -- (v0.2.98)
 
 local Stock = {}
 HN.Stock = Stock
@@ -57,9 +58,9 @@ HN.Stock = Stock
 Stock.ON = true
 Stock.TOP = 25          -- the score of someone with nothing at all
 Stock.MOST = 26         -- never more: with Stock.KEEP on top still under Peckish (30)
-Stock.PULL = { food = 0.8, water = 0.9, bandages = 0.5, weapon = 0.6, rounds = 0.5 }
-Stock.ENOUGH = { food = Pack.FOOD_DAY, water = Pack.WATER_DAY, bandages = 1, rounds = 15 } -- this much takes the pull down to about a third
-Stock.WORDS = { food = "food", water = "water", bandages = "bandages", weapon = "a weapon", rounds = "rounds for their gun" }
+Stock.PULL = { food = 0.8, water = 0.9, bandages = 0.5, weapon = 0.6, rounds = 0.5, bag = 0.25 }
+Stock.ENOUGH = { food = Pack.FOOD_DAY, water = Pack.WATER_DAY, bandages = 1, rounds = 15, bag = 10 } -- this much takes the pull down to about a third
+Stock.WORDS = { food = "food", water = "water", bandages = "bandages", weapon = "a weapon", rounds = "rounds for their gun", bag = "a backpack" }
 Stock.DARK = 12         -- against it: the night
 Stock.TIRED = 5         -- ... each level of tiredness
 Stock.HURT = 0.2        -- ... each point of health gone
@@ -80,11 +81,11 @@ Places.ROOMS.supplies = { "kitchen", "pantry", "storage", "bathroom", "garage", 
 ---------------------------------------------------------------------------
 
 -- What they have: food (stomachs), water (litres, in them now), clean bandages, a weapon
--- (1 or 0), rounds (nil: no gun).
+-- (1 or 0), rounds (nil: no gun), what the bag on their back is worth.
 function Stock.have(rec)
     local now = Needs.now()
     local food = Pack.stock(rec, now)
-    local h = { food = food, water = 0, bandages = 0, weapon = 0 }
+    local h = { food = food, water = 0, bandages = 0, weapon = 0, bag = Bag.worth(Carry.bag(rec)) } -- (v0.2.98: the better the bag, the less they look for one)
     Carry.best(rec, function(x)
         if x.fp ~= nil then h.water = h.water + (x.fl or 0) * x.fp * 2 end
         if x.bp ~= nil and x.bp > 1 then h.bandages = h.bandages + 1 end
@@ -119,7 +120,7 @@ function Stock.short(rec)
     end
     return 1 - left, word
 end
-Stock.KINDS = { "water", "food", "weapon", "bandages", "rounds" }
+Stock.KINDS = { "water", "food", "weapon", "bandages", "rounds", "bag" }
 
 -- Is it worth going for? The score, how short they are, and what they miss most.
 function Stock.score(rec, st, nowMin, x, y, z)
@@ -177,6 +178,7 @@ function Stock.would(rec, st, item)
     if Carry.wants(rec, st, item) ~= true then return nil end
     local e = Carry.read(item)
     if not Carry.fits(rec, e) then return nil end
+    if e.cap ~= nil and e.wear then return e, 200 end -- (v0.2.98: a bag before all, the rest goes in it)
     if e.wd ~= nil or e.g or e.bp ~= nil or e.am ~= nil then return e, 100 end -- (what keeps them alive first)
     local _, v, c = Pack.wants(rec, st, e, Needs.now())
     return e, v - c
@@ -230,7 +232,7 @@ function Stock.next(body, rec, st, g, obj)
         if best == nil or list[i].v > best.v then best = list[i] end
     end
     if best == nil then return nil end
-    return Pack.takeJob(rec, st, obj, best)
+    return Pack.takeJob(rec, st, obj, best, body)
 end
 
 -- Leaving it: food still in there, a tap: worth knowing later, if they know none near.

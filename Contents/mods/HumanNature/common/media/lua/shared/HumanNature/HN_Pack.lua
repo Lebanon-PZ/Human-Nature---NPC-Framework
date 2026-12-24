@@ -467,13 +467,14 @@ function Pack.lookIn(obj)
 end
 
 -- Taking one thing out of a cupboard: x = { item, c = its container, e = its entry }.
-function Pack.takeJob(rec, st, obj, x)
-    return { ms = Pack.takeMs(rec, (x.e.w or 0) + Carry.inside(x.e)), show = Meal.loot(x.c), run = function()
+function Pack.takeJob(rec, st, obj, x, body)
+    local bag = x.e.cap ~= nil and x.e.wear and Carry.bagHook ~= nil and body ~= nil -- (v0.2.98)
+    return { ms = Pack.takeMs(rec, (x.e.w or 0) + Carry.inside(x.e)) + (bag and HN.Bag.moveMs(rec) or 0), show = Meal.loot(x.c), run = function()
         if not x.c:contains(x.item) then return nil end -- (someone else took it)
         x.c:DoRemoveItem(x.item)
         x.c:setDrawDirty(true)
         HN.tryOnce("goals.overlay", function() ItemPicker.updateOverlaySprite(obj) end)
-        Carry.put(rec, x.e)
+        if not (bag and Carry.bagHook(body, rec, st, x.e)) then Carry.put(rec, x.e) end
         Carry.mood(rec, st)
         return tostring(x.e.d)
     end }

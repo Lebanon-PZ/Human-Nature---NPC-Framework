@@ -313,7 +313,10 @@ local function makeZombie(x, y, z)
         -- (v0.2.17: s.visuals, set by a test, is what the body is dressed in; none by default)
         getItemVisuals = function()
             local v = s.visuals or {}
-            return H.java("ItemVisuals", { size = function() return #v end, get = function(_, i) return v[i + 1] end })
+            s.visuals = v
+            return H.java("ItemVisuals", { size = function() return #v end, get = function(_, i) return v[i + 1] end,
+                add = function(_, x) v[#v + 1] = x; return true end, -- (v0.2.98)
+                remove = function(_, x) for i = #v, 1, -1 do if v[i] == x then table.remove(v, i) return true end end return false end })
         end,
         clearAttachedItems = function() end,
         resetModelNextFrame = function() end,
@@ -595,6 +598,10 @@ itemDefs = {
     ["Base.BucketEmpty"] = { class = "InventoryItem", name = "Bucket", w = 1, cmax = 0, fluid = { cap = 10, kind = "Bucket", l = 0 } },
     ["Base.Shoes_Black"] = { class = "Clothing", name = "Black Shoes", w = 1, cmax = 0, stomp = 2.1 },
     ["Base.Bag_Schoolbag"] = { class = "InventoryContainer", name = "School Bag", w = 1, cmax = 0, cap = 15, wr = 60, wear = true },
+    ["Base.Bag_BigHikingBag"] = { class = "InventoryContainer", name = "Big Hiking Bag", w = 1.5, cmax = 0, cap = 22, wr = 80, wear = true },
+    ["Base.Bag_Satchel"] = { class = "InventoryContainer", name = "Satchel", w = 1, cmax = 0, cap = 12, wr = 65, wear = true },
+    ["Base.Bag_FannyPackFront"] = { class = "InventoryContainer", name = "Fanny Pack", w = 0.2, cmax = 0, cap = 1, wr = 85, wear = true },
+    ["Base.Plasticbag"] = { class = "InventoryContainer", name = "Plastic Bag", w = 0.1, cmax = 0, cap = 6, wr = 5 },
     ["Base.Sledgehammer"] = { class = "HandWeapon", name = "Sledgehammer", w = 6, cmax = 10, minD = 2, maxD = 4, range = 1.4, crit = 30, critMul = 3, perk = "Blunt", two = true, swing = "Heavy", lower = 40 },
 }
 function instanceItem(name)
@@ -647,6 +654,14 @@ function instanceItem(name)
         methods.getUnhappyChange = function() return d.unhappy or 0 end
         methods.getOffAge = function() return d.off or 1000000000 end
         methods.getOffAgeMax = function() return d.rot or 1000000000 end
+    end
+    -- (v0.2.98) the looks of a bag: a new one picks a texture and a colour by itself
+    if d.class == "InventoryContainer" then
+        local look = { x = 7, b = -1, c = { 0.5, 0.5, 0.5 } }
+        it.visual = H.java("ItemVisual", { getItemType = function() return name end, getTextureChoice = function() return look.x end, setTextureChoice = function(_, v) look.x = v end,
+            getBaseTexture = function() return look.b end, setBaseTexture = function(_, v) look.b = v end, setTint = function(_, c) look.c = c end,
+            getTint = function() return H.java("ImmutableColor", { getRedFloat = function() return look.c[1] or 0.2 end, getGreenFloat = function() return look.c[2] or 0.2 end, getBlueFloat = function() return look.c[3] or 0.2 end }) end })
+        methods.getVisual = function() return it.visual end
     end
     if d.class == "Clothing" then methods.getStompPower = function() return d.stomp or 1 end end -- (v0.2.17)
     -- (v0.2.10) a weapon's own numbers, as the game's HandWeapon gives them
@@ -1064,6 +1079,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Carry"] = nil -- (v0.2.4: pockets and bags)
     package.loaded["HumanNature/HN_Treat"] = nil -- (v0.2.9: bandaging)
     package.loaded["HumanNature/HN_Pack"] = nil -- (v0.2.92: food and water carried)
+    package.loaded["HumanNature/HN_Bag"] = nil -- (v0.2.98: the bag on their back)
     package.loaded["HumanNature/HN_Stock"] = nil -- (v0.2.97: stocking up)
     package.loaded["HumanNature/HN_Meal"] = nil -- (v0.2.94: eating and drinking shown)
     package.loaded["HumanNature/HN_Health"] = nil -- (v0.1.127: health and body parts)
@@ -27069,7 +27085,7 @@ local function section117()
     -- how short
     local bare = who()
     local want, word = K.short(bare)
-    H.expect(near(want, 1 - 0.1 * 0.2 * 0.5 * 0.4) and word == "water", "nothing at all: short of nearly everything, of water most")
+    H.expect(near(want, 1 - 0.1 * 0.2 * 0.5 * 0.4 * 0.75) and word == "water", "nothing at all: short of nearly everything, of water most")
     local s0 = score(bare)
     H.expect(near(s0, 25 * want) and K.MOST + goal.keep < G.SCORES.eat[1], "worth going for, but never before a first pang of hunger (" .. s0 .. ")")
     local fed = many(who(), "Base.Apple", 4) -- (0.6 of a stomach: a day)
@@ -27083,7 +27099,7 @@ local function section117()
     H.expect(score(set) < K.STOP and score(set) > 0, "two days of food and water, two bandages, a hammer: enough (" .. score(set) .. ")")
     H.expect(near(K.have(many(who(), "Base.BandageDirty", 3)).bandages, 0), "dirty bandages do not count")
     local armed = who(); C.put(armed, thing("Base.Hammer"))
-    H.expect(near(K.short(armed), 1 - 0.1 * 0.2 * 0.5), "someone with a hammer is not short of a weapon")
+    H.expect(near(K.short(armed), 1 - 0.1 * 0.2 * 0.5 * 0.75), "someone with a hammer is not short of a weapon")
     local strong = who(); C.put(strong, { t = "Base.Anvil", d = "Anvil", w = C.limit(strong) - 1 })
     H.expect(K.would(strong, {}, instanceItem("Base.Hammer")) == nil and K.would(who(), {}, instanceItem("Base.Hammer")) ~= nil, "nor does anyone take what they cannot carry")
     local gunner = who(); C.put(gunner, thing("Base.Pistol"))
@@ -27345,6 +27361,196 @@ local function section117()
     timeOfDay = nil
 end
 
+---------------------------------------------------------------------------
+-- 118. The bag on their back (v0.2.98): the hierarchy, going for one, changing over with
+-- all they have, what is left behind, what is seen on the body, a corpse, the Bag test.
+---------------------------------------------------------------------------
+local function section118()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod = true, false
+    placePlayer(9955.5, 9955.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, C, B, N, K, P = HN.RT, HN.Carry, HN.Bag, HN.Needs, HN.Stock, HN.Pack
+    local function near(a, b, tol) return a ~= nil and b ~= nil and math.abs(a - b) <= (tol or 0.001) end
+    local function thing(t) return C.read(instanceItem(t)) end
+    local nn = 0
+    local function who()
+        nn = nn + 1
+        return { id = "bg" .. nn, first = "Bag", last = "Rat" .. nn, tr = {}, pe = { caution = 50 }, nd = { at = N.now(), h = 0, t = 0, f = 0 } }
+    end
+    -- the hierarchy, with the game's own numbers
+    local order = { { "sheet sling", 10, 50, 0.8 }, { "satchel", 12, 65, 1 }, { "school bag", 15, 70, 1 }, { "duffel bag", 18, 65, 1 }, { "hiking bag", 20, 75, 1.2 },
+        { "big hiking bag", 22, 80, 1.5 }, { "military pack", 28, 85, 2 }, { "big frame pack", 35, 75, 4 } }
+    local last, bad = B.MIN, ""
+    for _, o in ipairs(order) do
+        local v = B.worth({ cap = o[2], wr = o[3], w = o[4], wear = true })
+        if v <= last then bad = bad .. " " .. o[1] end
+        last = v
+    end
+    H.expect(bad == "", "a sling, a satchel, a school bag, a duffel bag, a hiking bag, a big one, a military pack, a frame pack: each better than the one before (" .. bad .. ")")
+    H.expect(B.worth({ cap = 1, wr = 85, w = 0.2, wear = true }) < B.MIN and B.worth(thing("Base.Plasticbag")) == 0 and B.worth(nil) == 0, "a fanny pack is not worth it, a plastic bag cannot be worn")
+    local bare, school = who(), who()
+    C.put(school, thing("Base.Bag_Schoolbag"))
+    H.expect(C.wants(bare, {}, instanceItem("Base.Bag_Satchel")) and C.wants(bare, {}, instanceItem("Base.Bag_Schoolbag")) and not C.wants(bare, {}, instanceItem("Base.Bag_FannyPackFront")) and not C.wants(bare, {}, instanceItem("Base.Plasticbag")),
+        "with nothing on their back any real bag will do")
+    H.expect(C.wants(school, {}, instanceItem("Base.Bag_BigHikingBag")) and not C.wants(school, {}, instanceItem("Base.Bag_Satchel")) and not C.wants(school, {}, instanceItem("Base.Bag_Schoolbag")), "with a school bag only a clearly better one")
+    H.expect(not B.wants(school, {}, { cap = 17, wr = 60, w = 1, wear = true }) and B.wants(school, {}, { cap = 19, wr = 60, w = 1, wear = true }), "a little better is not worth the bother")
+    local owned = instanceItem("Base.Bag_BigHikingBag")
+    owned:setWorldItem({ getSquare = function() return { getBuilding = function() return { getDef = function() return { isUserDefined = function() return true end } end } end } end })
+    H.expect(not C.wants(bare, {}, owned), "never out of a house a player built")
+    local laden = who(); C.put(laden, { t = "Base.Anvil", d = "Anvil", w = C.limit(laden) - 0.5 })
+    H.expect(C.fits(laden, thing("Base.Bag_BigHikingBag")) and not C.fits(laden, { t = "x", d = "X", w = 1.5 }), "someone loaded to the limit can still put on a bag")
+    -- short of one
+    local s1, s2, s3 = K.short(bare), K.short(school), nil
+    local big = who(); C.put(big, thing("Base.Bag_BigHikingBag")); s3 = K.short(big)
+    H.expect(s1 > s2 and s2 > s3, "the better the bag they have, the less they look for one")
+    local e1, v1 = K.would(bare, {}, instanceItem("Base.Bag_Schoolbag"))
+    local _, v2 = K.would(bare, {}, instanceItem("Base.Hammer"))
+    H.expect(e1 ~= nil and v1 > v2, "in a cupboard the bag comes first")
+
+    -- changing over (no body needed)
+    local r = who()
+    for _, t in ipairs({ "Base.Hammer", "Base.Apple", "Base.Apple" }) do C.put(r, thing(t)) end
+    local load0 = C.load(r)
+    local sb = thing("Base.Bag_Schoolbag")
+    H.expect(#B.don(r, {}, sb) == 0 and C.bag(r) == sb and #r.inv == 1 and #sb.n == 3 and C.load(r) < load0, "a first bag: what was loose goes in it, and weighs less")
+    C.put(r, { t = "Base.Anvil", d = "Anvil", w = 13.5 })
+    H.expect(#r.inv == 2, "(an anvil that does not fit beside it stays loose)")
+    local hb = thing("Base.Bag_BigHikingBag")
+    hb.n = { thing("Base.Bandage"), thing("Base.Shoes_Black"), thing("Base.Fork") }
+    local left = B.don(r, {}, hb)
+    H.expect(C.bag(r) == hb and hb.worn and #r.inv == 1 and C.count(r, "Base.Anvil") == 1 and C.count(r, "Base.Hammer") == 1 and C.count(r, "Base.Apple") == 2, "a better one: all of it moved, the anvil fits now")
+    H.expect(#left == 3 and left[1] == sb and #sb.n == 0 and sb.worn == nil and C.count(r, "Base.Bandage") == 1 and left[2].t == "Base.Shoes_Black" and left[3].t == "Base.Fork", "they keep the bandage that was in it; the shoes, the fork and the old bag, emptied, stay behind")
+
+    -- in the world
+    local function person(x, y)
+        local rec = { id = HN.Store.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr, rec.pe = x, y, 0, 7, "none", {}, { caution = 50 }
+        HN.Store.add(rec)
+        local body = RT.buildBody(rec, true)
+        seconds(2)
+        st(body).x, st(body).y = x + 0.5, y + 0.5
+        return rec, body, RT.walkState(rec.id), HN.Store.fullName(rec)
+    end
+    local function seen(body)
+        local out = {}
+        for i, v in ipairs(B.pictures(body)) do out[i] = v:getItemType() end
+        return table.concat(out, " ")
+    end
+    local rec, body, stt, name = person(9950, 9950)
+    local function follow(n, till)
+        for _ = 1, n do
+            local t = st(body).tgt
+            if t ~= nil and rec.goalX ~= nil then st(body).x, st(body).y = t[1], t[2] end
+            seconds(1)
+            if till ~= nil and till() then return true end
+        end
+        return false
+    end
+    H.expect(seen(body) == "" and rec.bg == 1, "(nothing on their back)")
+    local shoe = H.java("ItemVisual", { getItemType = function() return "Base.Shoes_Black" end, removeBlood = function() end, removeDirt = function() end })
+    st(body).visuals = { shoe }
+    local realTint = instanceItem("Base.Bag_Schoolbag")
+    realTint:getVisual():setTextureChoice(3)
+    square(9952, 9950, 0):AddWorldInventoryItem(realTint, 0.5, 0.5, 0)
+    H.clear()
+    follow(20, function() return C.bag(rec) ~= nil end)
+    H.expect(H.logged(name .. " sees School Bag and goes to pick it up") and H.logged(name .. " puts on the School Bag %(0 thing%(s%) in it") and H.logged("picks up School Bag %(on their back"), "a bag on the floor: they go for it by themselves and put it on")
+    seconds(2)
+    H.expect(seen(body) == "Base.Bag_Schoolbag" and #st(body).visuals == 2 and st(body).visuals[1] == shoe, "and it is seen on them; their clothes are left alone")
+    H.expect(B.pictures(body)[1]:getTextureChoice() == 3 and rec.inv[1].vi.x == 3, "with the look it had on the floor")
+    -- rebuilt
+    local reads = count("instanceItem:Base.Bag_Schoolbag")
+    seconds(10)
+    H.expect(count("instanceItem:Base.Bag_Schoolbag") == reads, "nothing is done while nothing changes")
+    local body2 = RT.bodies[rec.id]
+    st(body2).visuals = {}
+    stt.bagBody = nil
+    seconds(2)
+    H.expect(seen(body2) == "Base.Bag_Schoolbag" and B.pictures(body2)[1]:getTextureChoice() == 3, "a body built again shows it too")
+    -- a picture without a bag
+    rec.inv = nil; C.touch(rec)
+    seconds(2)
+    H.expect(seen(body) == "", "no bag, no picture of one")
+    -- taken out of a cupboard: over their shoulder too
+    local inside = { instanceItem("Base.Bag_BigHikingBag") }
+    local box = H.java("ItemContainer", { getContainerPosition = function() return "" end, getFreezerPosition = function() return nil end, getType = function() return "wardrobe" end, setDrawDirty = function() end,
+        contains = function() return #inside == 1 end, DoRemoveItem = function() inside[1] = nil end })
+    local realPicker = ItemPicker
+    ItemPicker = { fillContainer = function() end, updateOverlaySprite = function() end }
+    for _ = 1, 4 do C.put(rec, thing("Base.Apple")) end
+    local job = P.takeJob(rec, stt, {}, { item = inside[1], c = box, e = C.read(inside[1]) }, body)
+    H.expect(near(job.ms, P.takeMs(rec, 1.5) + 4 * B.MOVE_MS) and job.run() == "Big Hiking Bag" and C.bag(rec) ~= nil and #C.bag(rec).n == 4, "out of a cupboard: on it goes, with what they had; packing takes its time")
+    ItemPicker = realPicker
+    seconds(2)
+    H.expect(seen(body) == "Base.Bag_BigHikingBag", "(seen)")
+    -- they die: one bag on the corpse, not two
+    B.hide(body)
+    H.expect(seen(body) == "", "dying: the picture goes, the bag itself is on their list")
+    HN.removeAll()
+
+    -- an outfit that comes with a bag
+    local realDress = HN.Look.dress
+    HN.Look.dress = function(b, rc, new)
+        local ok = realDress(b, rc, new)
+        local v = instanceItem("Base.Bag_Schoolbag"):getVisual()
+        v:setTextureChoice(5)
+        st(b).visuals = { v }
+        return ok
+    end
+    rec, body, stt, name = person(9950, 9950)
+    H.expect(C.bag(rec) ~= nil and C.bag(rec).t == "Base.Bag_Schoolbag" and #C.bag(rec).n == 0 and C.bag(rec).vi.x == 5 and seen(body) == "Base.Bag_Schoolbag", "dressed with a bag: it is theirs, empty")
+    rec.inv = nil; C.touch(rec)
+    seconds(2)
+    stt.bagBody = nil
+    st(body).visuals = { instanceItem("Base.Bag_Schoolbag"):getVisual() }
+    seconds(2)
+    H.expect(C.bag(rec) == nil and seen(body) == "", "once only: a bag they lost does not come back with the clothes")
+    HN.Look.dress = realDress
+    HN.removeAll()
+
+    -- the one-press test
+    for k in pairs(squareItems) do squareItems[k] = nil end
+    rec, body, stt, name = person(9950, 9950)
+    C.put(rec, thing("Base.Bag_Satchel"))
+    local mine = rec.inv[1]
+    placePlayer(9951.5, 9953.5)
+    local function floor()
+        local n = 0
+        for _, l in pairs(squareItems) do n = n + #l end
+        return n
+    end
+    local function press()
+        H.clear()
+        RT.bagTest(nil)
+        follow(110, function() return not RT.testBusy() end)
+    end
+    press()
+    H.expect(H.logged("BAG TEST PASS: " .. name .. " put on a school bag, changed it for a big hiking bag with all they had %(load [%d%.]+, [%d%.]+, [%d%.]+%), kept the bandage in it, and left a satchel lying"), "Bag test: PASS")
+    H.expect(rec.inv[1] == mine and #rec.inv == 1 and floor() == 0 and B.track == nil, "their own bag is given back and the floor is cleared")
+    local realShow = B.show
+    B.show = function() return true end
+    st(body).visuals = {}
+    press()
+    B.show = realShow
+    H.expect(H.logged("BAG TEST FAIL: " .. name .. " wears the Base.Bag_Schoolbag but the body shows none"), "worn but not to be seen: FAIL")
+    local realWants = B.wants
+    B.wants = function(rc, s4, e) return e.cap == 12 or realWants(rc, s4, e) end
+    press()
+    B.wants = realWants
+    H.expect(H.logged("BAG TEST FAIL: " .. name .. " gave up a big hiking bag for a satchel"), "no hierarchy: FAIL")
+    B.wants = function() return false end
+    press()
+    B.wants = realWants
+    H.expect(H.logged("BAG TEST FAIL: " .. name .. " did not put on the Base.Bag_Schoolbag in 40 s") and floor() == 0, "never goes for one: FAIL")
+    HN.removeAll()
+    H.expect(not HN.disabled["bag.sync"] and not HN.disabled["bag.show"] and not HN.disabled["bag.claim"] and not HN.disabled["bag.leave"] and not HN.disabled["carry.look1"] and not HN.disabled["carry.paint"] and not HN.disabled["carry.look"],
+        "nothing failed along the way")
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -27403,6 +27609,8 @@ local ok116, err116 = pcall(section116)
 H.expect(ok116, "section 116 ran to the end (" .. tostring(err116) .. ")")
 local ok117, err117 = pcall(section117)
 H.expect(ok117, "section 117 ran to the end (" .. tostring(err117) .. ")")
+local ok118, err118 = pcall(section118)
+H.expect(ok118, "section 118 ran to the end (" .. tostring(err118) .. ")")
 end)()
 
 H.done()

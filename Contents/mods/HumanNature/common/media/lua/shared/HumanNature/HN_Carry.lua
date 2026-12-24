@@ -52,7 +52,8 @@
 --  * They never take a thing that would put them over what they can carry
 --    (Carry.fits). A player may load up past that and suffer; that choice comes later.
 --  * A thing goes in the bag on their back if it fits there, else in their pockets.
---  * The first bag they pick up that can be worn goes on their back.
+--  * The first bag they pick up that can be worn goes on their back. (v0.2.98: and a
+--    better one takes its place, HN_Bag.)
 --
 -- An errand (Carry.fetch): walk to a thing on the floor, stand by it Carry.TAKE_MS,
 -- take it. A fright drops the errand. Today only the Carry test gives one.
@@ -128,6 +129,8 @@ function Carry.version(rec) return vers[rec.id] or 0 end
 -- a mod, most likely) must not switch this off for all the others: it is said once, by
 -- its name, and that item is only a thing with a weight.
 Carry.readHook, Carry.makeHook = nil, nil -- fn(item, e): set by HN_Pack
+Carry.lookHook, Carry.paintHook = nil, nil -- (v0.2.98) fn(item, e): a bag's colour, set by HN_Bag
+Carry.bagHook = nil -- (v0.2.98) fn(body, rec, st, e) -> "back" when they put it on, set by HN_Bag
 local odd = {}
 Carry.odd = odd -- type -> true: could not be read or made as food or drink (the Pack test asks)
 local function hooked(what, fn, item, e)
@@ -183,6 +186,7 @@ function Carry.read(item, depth)
     if instanceof(item, "InventoryContainer") then
         e.cap, e.wr = item:getCapacity(), item:getWeightReduction()
         e.wear = item:canBeEquipped() ~= nil
+        if e.wear and Carry.lookHook ~= nil then HN.tryOnce("carry.look1", Carry.lookHook, item, e) end -- (v0.2.98: its colour)
         e.n = {}
         if depth < Carry.MAX_DEPTH then
             local list = item:getItemContainer():getItems()
@@ -212,6 +216,7 @@ function Carry.make(e)
         end)
     end
     hooked("made", Carry.makeHook, item, e)
+    if e.vi ~= nil and Carry.paintHook ~= nil then HN.tryOnce("carry.paint", Carry.paintHook, item, e) end -- (v0.2.98)
     if e.n ~= nil then
         local c = item:getItemContainer()
         for i = 1, #e.n do
@@ -291,6 +296,9 @@ end
 -- Would this thing still be within what they can carry? The baseline: a careful
 -- person takes nothing that puts them over. The hook for traits.
 function Carry.fits(rec, e)
+    -- (v0.2.98) a bag to wear weighs a third of itself and makes the rest lighter; what is in
+    -- it is gone through as they put it on (HN_Bag)
+    if e.cap ~= nil and e.wear then return Carry.load(rec) + (e.w or 0) * Carry.WORN <= Carry.limit(rec) end
     return Carry.load(rec) + (e.w or 0) + inside(e) <= Carry.limit(rec)
 end
 
@@ -449,7 +457,7 @@ function Carry.take(body, rec, st, wio)
     wio:removeFromWorld()
     wio:removeFromSquare()
     item:setWorldItem(nil)
-    local where = Carry.put(rec, e)
+    local where = e.cap ~= nil and e.wear and Carry.bagHook ~= nil and Carry.bagHook(body, rec, st, e) or Carry.put(rec, e)
     local how = "in their pockets"
     if where == "bag" then how = "in their bag" elseif where == "back" then how = "on their back" end
     HN.log(Store.fullName(rec) .. " picks up " .. tostring(e.d) .. " (" .. how .. "; carrying " ..

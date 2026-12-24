@@ -367,6 +367,7 @@ function RT.buildBodyTimed(rec, isNew)
     Gun.forget(rec.id)
     Pressure.reset(st) -- (v0.2.14) and is in no fight
     Sound.reset(st) -- and has made no noise
+    HN.tryOnce("bag.sync", HN.Bag.sync, body, rec, st) -- (v0.2.98)
     HN.tryOnce("paper.arrive", Paper.arrive, rec) -- (v0.1.107) awake, and back from a search on paper
     if rec.goalX ~= nil then Walk.resume(body, rec, st) end
     return body
@@ -687,6 +688,7 @@ function RT.die(rec, why)
             body:setHealth(0)
             -- (v0.2.4) what they carried is on their corpse (HN_Carry)
             HN.tryOnce("carry.death", Carry.onDeath, body, rec)
+            HN.tryOnce("bag.hide", HN.Bag.hide, body) -- (v0.2.98: or the corpse would have a second, empty one)
             body:Kill(nil) -- (IsoGameCharacter.die does the same: Kill, no one to blame)
         end)
     end
@@ -1079,6 +1081,7 @@ local function jobCarry(id, now)
     -- (v0.2.10) the best weapon they carry is in their hand: two compares unless what
     -- they carry changed (see HN_Fight.lua)
     HN.tryOnce("fight.arm", Fight.arm, body, rec)
+    HN.tryOnce("bag.sync", HN.Bag.sync, body, rec, st) -- (v0.2.98: the bag on their back is seen; two compares)
     if Chase.holds(body) then return end
     Carry.step(body, rec, st, now)
     -- (v0.2.10) with nothing else to do they look over the floor round them for things
@@ -1818,7 +1821,7 @@ local function testBusy()
         or more.back ~= nil or more.out ~= nil or more.drink ~= nil or more.eat ~= nil or more.sleep ~= nil
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
-        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil
+        or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -4998,6 +5001,122 @@ function RT.packTest(player)
     more.pack = c
     RT.say(player, "Pack test: " .. name .. " is hungry and thirsty, with an apple and a bottle in their pockets; the answer comes by itself")
     RT.after(1, RT.packWatch)
+end
+
+-- Bag test (v0.2.98; one press). The nearest survivor's things are put aside and they get a
+-- hammer and a few apples to carry loose. Then bags are put on the floor near them, one
+-- after the other, and nobody tells them anything:
+--   1. a school bag: they go and put it on;
+--   2. a big hiking bag with a bandage and a pair of shoes in it: they change over, with all
+--      they have, keep the bandage, and leave the shoes and the school bag;
+--   3. a satchel: they leave it (the hierarchy).
+-- After each the body must show that bag and no other. PASS: all three. Their own things are
+-- given back. Call rate: on command only; one look a second while it runs.
+RT.BAG_S = { 40, 40, 10 }
+RT.BAGS = { "Base.Bag_Schoolbag", "Base.Bag_BigHikingBag", "Base.Bag_Satchel" }
+function RT.bagPut(c)
+    local body = RT.bodies[c.id]
+    local cell, bx, by, bz = getCell(), math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ())
+    for r = 3, 1, -1 do
+        for i = 1, 4 do
+            local dx, dy = ({ r, -r, 0, 0 })[i], ({ 0, 0, r, -r })[i]
+            local sq = cell:getGridSquare(bx + dx, by + dy, bz)
+            if sq ~= nil and sq:isFree(false) and tostring(LosUtil.lineClear(cell, bx, by, bz, bx + dx, by + dy, bz, false)) ~= "Blocked" then
+                local item = instanceItem(RT.BAGS[c.n])
+                if c.n == 2 then
+                    item:getItemContainer():AddItem(instanceItem("Base.Bandage"))
+                    item:getItemContainer():AddItem(instanceItem("Base.Shoes_Black"))
+                end
+                c.wio = sq:AddWorldInventoryItem(item, 0.5, 0.5, 0):getWorldItem()
+                c.at = getTimestampMs()
+                return true
+            end
+        end
+    end
+    return false
+end
+function RT.bagWatch()
+    local c = more.bag
+    if c == nil then return end
+    local rec = Store.get(c.id)
+    local function stop(text)
+        more.bag = nil
+        local floor = HN.Bag.track or {}
+        HN.Bag.track = nil
+        floor[#floor + 1] = c.wio
+        for i = 1, #floor do
+            local w = floor[i]
+            if Carry.onFloor(w) then
+                w:getSquare():transmitRemoveItemFromSquare(w)
+                w:removeFromWorld()
+                w:removeFromSquare()
+            end
+        end
+        if rec ~= nil then
+            rec.inv = c.keep
+            Carry.touch(rec)
+        end
+        RT.say(c.player, text)
+    end
+    local body = RT.bodies[c.id]
+    if rec == nil or body == nil then return stop("BAG TEST NOT RUN: " .. c.name .. " is gone") end
+    local st = RT.walkState(c.id)
+    local want, secs = RT.BAGS[c.n], (getTimestampMs() - c.at) / 1000
+    local on = Carry.bag(rec)
+    if c.n < 3 and (on == nil or on.t ~= want) then
+        if secs < RT.BAG_S[c.n] then return RT.after(1, RT.bagWatch) end
+        if Goals.busy(st) and st.fetch == nil then return stop("BAG TEST NOT RUN: something kept " .. c.name .. " busy") end
+        return stop("BAG TEST FAIL: " .. c.name .. " did not put on the " .. want .. " in " .. RT.BAG_S[c.n] .. " s (wears " .. tostring(on ~= nil and on.t) .. ")")
+    end
+    if c.n == 3 and on ~= nil and on.t == RT.BAGS[2] and secs < RT.BAG_S[3] then return RT.after(1, RT.bagWatch) end
+    if c.n < 3 and c.seen ~= c.n then c.seen = c.n return RT.after(1, RT.bagWatch) end -- (a second for the picture)
+    -- what is on the body
+    local pics, shown = HN.Bag.pictures(body), {}
+    for i = 1, #pics do shown[i] = tostring(pics[i]:getItemType()) end
+    local wears = c.n == 3 and RT.BAGS[2] or want
+    if #shown ~= 1 or shown[1] ~= wears then return stop("BAG TEST FAIL: " .. c.name .. " wears the " .. wears .. " but the body shows " .. (#shown == 0 and "none" or table.concat(shown, " and "))) end
+    if Carry.count(rec, "Base.Hammer") ~= 1 or Carry.count(rec, "Base.Apple") ~= 4 then return stop("BAG TEST FAIL: " .. c.name .. " lost things changing bags") end
+    if c.n == 3 then
+        if on == nil or on.t ~= RT.BAGS[2] then return stop("BAG TEST FAIL: " .. c.name .. " gave up a big hiking bag for a satchel") end
+        return stop("BAG TEST PASS: " .. c.name .. " put on a school bag, changed it for a big hiking bag with all they had (load " .. table.concat(c.loads, ", ") .. "), kept the bandage in it, and left a satchel lying")
+    end
+    c.loads[#c.loads + 1] = Carry.tenths(Carry.load(rec))
+    if c.n == 2 and (Carry.count(rec, "Base.Bandage") ~= 1 or Carry.count(rec, "Base.Shoes_Black") ~= 0) then
+        return stop("BAG TEST FAIL: of what was in the bag " .. c.name .. " kept " .. Carry.count(rec, "Base.Bandage") .. " bandage(s) and " .. Carry.count(rec, "Base.Shoes_Black") .. " pair(s) of shoes")
+    end
+    c.n = c.n + 1
+    if not RT.bagPut(c) then return stop("BAG TEST NOT RUN: no free floor near " .. c.name .. " to put a bag on") end
+    RT.after(1, RT.bagWatch)
+end
+function RT.bagTest(player)
+    if not needActive() then return end
+    player = player or getSpecificPlayer(0)
+    if player == nil then return end
+    if testBusy() then return RT.say(player, "Bag test: a test is already running") end
+    local id = RT.nearestRecordWithBody(player:getX(), player:getY())
+    if id == nil then return RT.say(player, "Bag test NOT RUN: no survivor nearby") end
+    local rec, st = Store.get(id), RT.walkState(id)
+    local name = Store.fullName(rec)
+    if (Goals.busy(st) and st.fetch == nil) or st.asleep then return RT.say(player, "Bag test NOT RUN: " .. name .. " is busy or asleep") end
+    Goals.drop(st, "a test")
+    st.fetch = nil
+    if rec.goalX ~= nil then Walk.halt(RT.bodies[id], rec) end
+    local c = { id = id, name = name, player = player, keep = rec.inv, n = 1, loads = {} }
+    rec.inv = nil
+    Carry.put(rec, Carry.read(instanceItem("Base.Hammer")))
+    for _ = 1, 4 do Carry.put(rec, Carry.read(instanceItem("Base.Apple"))) end
+    c.loads[1] = Carry.tenths(Carry.load(rec))
+    for i = 1, #Needs.KINDS do Needs.set(rec, Needs.KINDS[i], 0) end
+    more.bag = c
+    HN.Bag.track = {}
+    if not RT.bagPut(c) then
+        more.bag, HN.Bag.track = nil, nil
+        rec.inv = c.keep
+        Carry.touch(rec)
+        return RT.say(player, "Bag test NOT RUN: no free floor near " .. name .. " to put a bag on")
+    end
+    RT.say(player, "Bag test: three bags for " .. name .. ", one after the other; the answer comes by itself")
+    RT.after(1, RT.bagWatch)
 end
 
 -- Stock test (v0.2.97, living-plan.md L4; one press; by day, near houses). The nearest

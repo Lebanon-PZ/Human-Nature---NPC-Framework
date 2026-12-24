@@ -6538,3 +6538,25 @@ And what is worth taking? Each module already answers that for things lying on t
 **A tidy test save.** Joe: "brother why are so many npcs spawning". Every self-run left its people behind in the test copy, up to 38. A run now takes them out before it closes.
 
 **Try it.** In `HN_Stock.lua` change `Stock.DARK = 12` to `0` and watch who goes out at night.
+
+## 241. Letting the numbers make the list (v0.2.98)
+
+**What we built.** Survivors look for a backpack, wear it where you can see it, and change it for a better one.
+
+**The idea: don't write the hierarchy down, work it out.** Joe asked for a bag hierarchy. We could have typed a list: satchel, school bag, hiking bag. But there are about ninety bags in the game, and more in mods. The game already knows how good each one is: how much it holds, and how much weight it takes off.
+
+```lua
+return e.cap * (e.wr or 0) / 100 - (e.w or 0) * Carry.WORN
+```
+
+A school bag holds 15 and takes off 70 percent: 10.5 kilos off your back, less its own 0.3. A military pack comes to 23. Sort by that number and the list writes itself, with a mod's bags in the right place.
+
+**Clearly better.** They only change over when the new one is worth 2 more. Without that, two bags that are almost the same would have them swapping back and forth.
+
+**What you see is what they have.** Some of the game's outfits come with a bag drawn on, and until now that was only a picture. Now whoever is dressed with a bag has it. And a bag is taken off the picture when they lose it. The test in the game looks at the body itself, and says FAIL if the bag is worn but not shown.
+
+**Watch out for.** When a survivor dies, the game turns everything they are dressed in into things on the corpse. The bag is also on our own list of what they carry. Without care there would be two bags. So the picture comes off first.
+
+**What the planted mistakes found.** We took out the "2 more" rule and every check still passed: we had tried a much better bag and a worse one, but never one that was only a bit better. Test right next to the line, not only far on both sides of it.
+
+**Try it.** In `HN_Bag.lua` change `Bag.BETTER = 2` to `0`, put two duffel bags on the floor and see how fussy they get.

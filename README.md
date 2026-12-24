@@ -1,4 +1,4 @@
-# Human Nature (v0.2.97)
+# Human Nature (v0.2.98)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -201,7 +201,9 @@ Where to sleep (v0.2.96): survivors look for a real bed first (a sleeping bag, t
 
 Stocking up (v0.2.97): on a quiet day survivors look ahead. Short of food, water, a weapon, bandages or rounds for their gun, they set out by themselves, go through houses cupboard by cupboard and take what is worth its weight, fill their bottles at a tap, and stop when they have enough. How short they are is weighed against how much they carry, the distance, the dark, being tired or hurt, and zombies seen nearby. A careful person stocks up sooner and goes less far. Hunger, thirst and sleep always come first. Taking things out of a cupboard has the player's own moves. Whoever a test button picks leaves off and stands by for three minutes. "Stock test" (by day, near houses). New animation files: restart the game once. Cost: a short sum every 10 game minutes per survivor; while they go through a room, four squares of it a second.
 
-Loaded line: `[HumanNature] loaded v0.2.97`.
+Bags (v0.2.98): survivors go for a bag when they have none, and for a clearly better one when they do. The order is by what a bag really does: how much it holds, how much weight it takes off, less its own (a sling, a satchel, a school bag, a duffel bag, a hiking bag, a big one, a military pack, a frame pack; a mod's bags fall into place by themselves). They move their things over, keep what they want of what was in the new one, and leave the old bag and the rest on the floor. The bag is seen on their back. Survivors whose clothes come with a bag have it for real, empty. "Bag test". Cost: two compares a second per survivor, and a few calls when the bag changes.
+
+Loaded line: `[HumanNature] loaded v0.2.98`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 
