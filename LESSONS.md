@@ -6712,3 +6712,40 @@ if Goals.pressing(rec, st, nowMin, x, y) then return Goals.LIE end
 **A test that was too strict.** The second day failed because one man "never slept". He was the kind who needs little sleep. Half the people going hungry is our fault; one who finds no food, or stays up, is just a person.
 
 **Try it.** Stand near some houses, god mode and Invisible on, and press the Day test on the Tools page. Go and make a coffee. Then read the lines that start with DAY TEST.
+
+## 248. A window that lets go (v0.2.105)
+
+**What we built.** Face a survivor and three small buttons show above the hotbar. Press T: they stop, turn to you, and a window opens with their face, what they say, and what you can say back. Three looks, picked in the options.
+
+**The idea: a promise that runs out.** While you talk, the survivor stands still. Who tells them to go on? The window, when it closes. But a window can vanish without closing: an error, another mod, a loading screen. Then they would stand there for good. So the window does not say "stay". It says "stay three more seconds", and says it again every second:
+
+```lua
+function Talk.renew(id)
+    local st = HN.RT.walk[id]
+    if st == nil or st.talk == nil then return false end
+    st.talk.till = HN.now() + Talk.HOLD_MS
+    return true
+end
+```
+
+Nobody has to remember to let them go. If the window is lost, the promise runs out by itself. In the game that took 3.4 seconds.
+
+**A look is a table.** The window holds no colours. It asks the look, and a look is a list of them:
+
+```lua
+rowHot = { 0.886, 0.439, 0.173, 1 }, textHot = { 0.110, 0.075, 0.035, 1 },
+```
+
+Red, green, blue, and how solid it is, each from 0 to 1. The same window draws itself from any of the three tables, so changing the look is changing which table it reads. A fourth look is a fourth table, and no new code.
+
+**Who are you facing?** Not simply the nearest: someone at your elbow would win over the person you are looking at. So being off to the side adds tiles:
+
+```lua
+local score = d + Talk.SIDE * (1 - cos)
+```
+
+`cos` is 1 straight ahead and 0 side on. The lowest score wins. We first *multiplied* the distance. That looked just as good, and failed in the game: half a tile times anything is still very little, so the person at your elbow won after all.
+
+**What went wrong.** The first run in the game said nothing useful: the survivor it made was one of the one in ten who are hostile, and she refused to talk. She was right, and the test was wrong. Dragging had a real fault: pulled off the edge of the screen, the window came back, but the spot it remembered was the one off the screen. Now it is put back first and remembered after.
+
+**Try it.** In `HN_Style.lua`, in the "sleek" table, change `rowHot` to `{ 0.20, 0.60, 0.45, 1 }` and reload the world. Your pick is green. Change it back when you miss the orange.

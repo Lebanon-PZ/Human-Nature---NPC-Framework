@@ -370,7 +370,7 @@ Joe answered on 2026-12-23. Settled in his words: 1, 9, 11, 12, 14, 16, 18, 19; 
 | # | The choice | The options | Suggestion, and why |
 | --- | --- | --- | --- |
 | 1 | How do you talk to a survivor? | Emotes only / a short list / a dialogue tree / typed chat | **Settled by Joe, 2026-12-23: a big dialogue tree.** "i want a massive diaglogue tree actually, its a big selling point. we'll plan that next". A plan of its own, next. Signs and the shout stay as the quick way to say something from a distance |
-| 2 | Do you know a stranger's name? | (a) Always shown. (b) "Stranger" until you learn it | **(b), as in Overhaul:** learned when they say it, when you ask, or when someone says it in earshot |
+| 2 | Do you know a stranger's name? | (a) Always shown. (b) "Stranger" until you learn it | **Settled by Joe, 2026-12-23: (b), as in Overhaul:** learned when they say it, when you ask, or when someone says it in earshot |
 | 3 | How wary is an ordinary stranger? | (a) Friendly unless given a reason. (b) Wary unless given a reason. (c) By nature only | **(b), by nature, as in Overhaul:** wary but civil. They will talk, but not about themselves, and will not be told what to do |
 | 4 | Does a weapon in your hand change how they treat you? | Yes / no | **Yes, as in Overhaul.** They size up your weapon, armour, how hurt you are, and how many you are |
 | 5 | What earns trust? | Deeds seen; time together; gifts by need; fair trades; a kept word; kind words | **All of them, as in Overhaul;** words only a little, and only so much in a day. Deeds and time do the work |

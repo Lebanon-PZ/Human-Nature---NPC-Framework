@@ -1,4 +1,11 @@
-# Interaction, dialogue and UI: handover (planned 2026-12-23, nothing built)
+# Interaction, dialogue and UI: handover (planned 2026-12-23)
+
+**Update, 2026-12-23, v0.2.105: U1 is built** (section 2 below is what it was asked to be). Next: P1, P2, P3 with U2, starting with P1's cost by the Stress test.
+- Files: `HN_Talk.lua` (shared: who is meant, may they stop, the hold, the small talk), `HN_TalkUI.lua` (the buttons and the window), `HN_Style.lua` (the three looks), `HN_Options.lua` (the options page, the test window's key too), `HN_TalkTest.lua`, and the words in `shared/Translate/EN/IG_UI.json`.
+- The four things to settle in game are settled: see `ui-plan.md` section 5. The CleanUI mod does not touch our windows.
+- Joe's answers that day, all in the plans: the Talk key is T and can be changed; Sleek is on at first; the window can be dragged and remembers its spot; pausing is the player's choice (off at first); no words over their head while a window is open with them; "Stranger" until learned; whole-sentence replies and a grey line inside the window only; how somebody talks is their personality, not one tone for the mod.
+- Later stages plug in here: `Talk.willingHook` (P2: will they talk to you?), `Talk.mannerHook` (D3's voices), `Talk.begin` / `Talk.choose` / `Talk.view` (D2's engine replaces the small talk behind them; the window only reads the view).
+- To see it without Joe: the self-run steps `do:talkShow` (opens, then says goodbye), `do:lookSleek`, `do:lookVanilla`, `do:lookClean`, `shot:<name>`; tests `talk` and `prompt`. The game does not write over a picture that is there already: delete the old one first.
 
 Paste this into a new session to restore context. Project: Human Nature, Joe's Project Zomboid B42 NPC mod (Lua only, survivors on zombie bodies). Folder: `C:\Users\josep\Zomboid\Workshop\HumanNature`. Read `CLAUDE.md` and `KAHLUA-LUA51.md` first; they are the law here and they are short.
 

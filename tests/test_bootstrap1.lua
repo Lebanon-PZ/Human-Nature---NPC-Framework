@@ -1102,6 +1102,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Treat"] = nil -- (v0.2.9: bandaging)
     package.loaded["HumanNature/HN_Pack"] = nil -- (v0.2.92: food and water carried)
     package.loaded["HumanNature/HN_Larder"] = nil -- (v0.2.100: food kept at home)
+    package.loaded["HumanNature/HN_Talk"] = nil -- (v0.2.105: being talked to)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
     package.loaded["HumanNature/HN_Living"] = nil -- (v0.2.104: the Living self-test)
     package.loaded["HumanNature/HN_Home"] = nil -- (v0.2.99: a home)
@@ -11510,7 +11511,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 27, "27 background jobs registered (v0.2.103: far survivors in a house) (" .. #names .. ")")
+    H.expect(#names == 28, "28 background jobs registered (v0.2.105: someone being talked to) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -29428,6 +29429,250 @@ local function section124()
     C.look = realLook
 end
 
+-- 125. Being talked to (v0.2.105, HN_Talk; ui-plan.md U1).
+local function section125()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = true, false, nil
+    worldHours, timeOfDay = 8, nil
+    placePlayer(21600.5, 21600.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, Talk, G, S, N = HN.RT, HN.Talk, HN.Goals, HN.Store, HN.Needs
+    if HN.Stock ~= nil then HN.Stock.ON = false end
+    local realText, realRand = getText, ZombRand
+    getText = function(k) return k end
+    HN.Defend.testHostile = false
+    local pe = { kindness = 50, temper = 50 }
+    local function person(x, y)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr, rec.pe = x, y, 0, 7, "none", {}, { kindness = 50, temper = 50, caution = 50 }
+        S.add(rec)
+        local body = RT.buildBody(rec, true)
+        local s = rawget(body, "__state")
+        s.said = {}
+        s.x, s.y = x + 0.5, y + 0.5
+        return rec, body, RT.walkState(rec.id), s
+    end
+    local realJava = H.java
+    -- the game's bubble on a body (the stand-in body has none)
+    local bubbles = {}
+    local realSay = Talk.say
+    Talk.say = function(id, body, k) if Talk.held[id] then return false end bubbles[#bubbles + 1] = k return true end
+    local ended = {}
+    Talk.endHook = function(id, why) ended[#ended + 1] = why end
+
+    -- who is meant
+    local function at(x, y, z, dead) return H.java("IsoZombie", { getX = function() return x end, getY = function() return y end, getZ = function() return z or 0 end, isDead = function() return dead == true end, getCurrentSquare = function() return "sq" end }) end
+    local realAlive = HN.Body.isAlive
+    HN.Body.isAlive = function(b) return not b:isDead() end
+    local all = function() return true end
+    local function pick(bodies, cur, seen, fx, fy) return (Talk.pick(10, 10, 0, fx or 1, fy or 0, bodies, cur, seen or all)) end
+    H.expect(pick({ a = at(12, 10) }) == "a" and pick({ a = at(8, 10) }) == nil, "in front of you: meant; behind you: not")
+    H.expect(pick({ a = at(15.1, 10) }) == nil and pick({ a = at(12, 10, 1) }) == nil and pick({ a = at(12, 10, 0, true) }) == nil, "not further than 5 tiles, on another floor, or dead")
+    H.expect(pick({ a = at(12, 10) }, nil, function() return false end) == nil, "nor somebody you can't see")
+    H.expect(pick({ a = at(12, 10), b = at(11.2, 11.2) }) == "a", "straight ahead beats a little nearer but well off to the side")
+    H.expect(pick({ a = at(13, 10), b = at(11.5, 10.2) }) == "b", "of two ahead, the nearer")
+    H.expect(pick({ a = at(12.5, 10), b = at(10.25, 10.55) }, "b") == "a", "straight ahead beats somebody at your elbow, even one who was picked already (seen in game)")
+    H.expect(pick({ a = at(12, 10), b = at(12.1, 10) }, "b") == "b" and pick({ a = at(12, 10), b = at(13, 10) }, "b") == "a", "the one picked already is kept, unless another is clearly nearer")
+    H.expect(pick({ a = at(10, 10.8) }) == "a" and pick({ a = at(10, 12.5) }) == nil, "right beside you counts; further off to the side does not")
+    H.expect(pick({ a = at(10, 10) }) == "a" and pick({ a = at(12, 10) }, nil, all, 0, 0) == nil, "standing on you, or no facing at all: no crash")
+    HN.Body.isAlive = realAlive
+
+    local mx, my = 21600.5, 21600.5 -- (one player, who can move)
+    local me = H.java("IsoPlayer", { getX = function() return mx end, getY = function() return my end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end })
+    local function put(x, y) mx, my = x, y; placePlayer(x, y) end
+
+    -- they stop, face you, and what they were doing waits
+    local rec, body, st, s = person(21602, 21600)
+    seconds(2)
+    HN.Walk.go(body, rec, st, 21612, 21600, 0, nil, nil, "test")
+    ticks(20)
+    H.expect(rec.goalX == 21612, "(on the way somewhere)")
+    ZombRand = function() return 0 end
+    H.expect(Talk.can(body, rec, st, me, HN.now()) == nil and Talk.begin(rec.id, me) == nil, "asked while walking: they can")
+    H.expect(rec.goalX == nil and s.vars.bPathfind == false and st.talk ~= nil and Talk.held[rec.id], "they stop")
+    H.expect(s.fwd ~= nil and s.fwd[1] < -0.9, "and face you")
+    H.expect(G.busy(st) and not G.urgent(st), "what they were doing waits")
+    H.expect(Talk.begin(rec.id, me) == "busy", "one talk at a time")
+    local v = Talk.view(rec.id)
+    H.expect(v.line == "IGUI_HNT_open_plain_1" and #v.picks == 4 and v.picks[4] == "bye", "an opening line, and four things to say, goodbye last (" .. tostring(v.line) .. ")")
+    for _ = 1, 8 do seconds(1); Talk.renew(rec.id) end
+    H.expect(st.talk ~= nil and rec.goalX == nil and #bubbles == 0, "kept up: they stay, and nothing over their head while the window is open")
+    put(21602.5, 21603.5)
+    seconds(1)
+    H.expect(s.fwd[2] > 0.9, "you walk round them: they turn after you")
+    -- the answers are true
+    local n = v.n
+    H.expect(Talk.choose(rec.id, 2) == true and v.line == "IGUI_HNT_ok_plain_1" and v.n == n + 1 and #v.picks == 3, "how are you: well; and that is not asked again")
+    H.expect(Talk.choose(rec.id, 2) == true and v.line == "IGUI_HNT_quiet_plain_1", "any dead about: none they know of")
+    H.expect(Talk.choose(rec.id, 9) == nil and Talk.choose("nobody", 1) == nil, "a number that is not there: nothing")
+    H.expect(Talk.choose(rec.id, 2) == "end" and st.talk == nil and ended[#ended] == "bye", "goodbye ends it")
+    H.expect(#bubbles == 1 and bubbles[1] == "IGUI_HNT_bye_plain_1", "said over their head, now that the window is gone")
+    H.expect(rec.goalX == 21612 and rec.goalY == 21600, "and they go on to where they were going")
+    H.expect(not G.busy(st), "nothing waits any more")
+    HN.Walk.halt(body, rec)
+    s.x, s.y, s.path, s.tgt = 21602.5, 21600.5, nil, nil
+
+    -- what they say of themselves
+    local function state(h, t, f, hp) N.set(rec, "hunger", h); N.set(rec, "thirst", t); N.set(rec, "fatigue", f); rec.hp = hp; return Talk.state(rec) end
+    H.expect(state(0, 0, 0) == "ok" and state(0.3, 0, 0) == "hungry" and state(0, 0.3, 0) == "thirsty" and state(0, 0, 0.75) == "tired" and state(0.3, 0.3, 0.75) == "thirsty", "the worst of it, and only what is so")
+    local realOverall = HN.Health.overall
+    HN.Health.overall = function() return 60 end
+    H.expect(Talk.state(rec) == "hurt", "hurt before all of that")
+    HN.Health.overall = realOverall
+    state(0, 0, 0)
+    local function manner(k, t) rec.pe.kindness, rec.pe.temper = k, t; return Talk.manner(rec, st) end
+    H.expect(manner(80, 40) == "sweet" and manner(30, 70) == "rough" and manner(52, 50) == "plain", "how they talk is who they are")
+    Talk.mannerHook = function() return "odd" end
+    H.expect(manner(80, 40) == "odd", "(the hook for another voice)")
+    Talk.mannerHook = nil
+    manner(50, 50)
+    ZombRand = function() return 0 end
+    Talk.lastSaid = {}
+    H.expect(Talk.wording("bye", "plain") == "IGUI_HNT_bye_plain_1" and Talk.wording("bye", "plain") == "IGUI_HNT_bye_plain_2" and Talk.wording("bye", "plain") == "IGUI_HNT_bye_plain_1", "never the same words twice running")
+
+    -- who can't
+    put(21600.5, 21600.5)
+    local function can() return Talk.can(body, rec, st, me, HN.now()) end
+    H.expect(can() == nil, "(standing near you: they can)")
+    s.x = 21604.5
+    H.expect(can() == "far", "further than 3 tiles: too far")
+    s.x = 21602.5
+    st.asleep = true; H.expect(can() == "asleep", "asleep"); st.asleep = nil
+    for _, f in ipairs({ "fleeing", "foe", "warn", "away", "down", "swinging", "stand" }) do
+        st[f] = true
+        H.expect(can() == "danger", "not with " .. f)
+        st[f] = nil
+    end
+    for _, f in ipairs({ "treat", "fetch", "meal", "climbing" }) do
+        st[f] = {}
+        H.expect(can() == "busy", "busy with " .. f)
+        st[f] = nil
+    end
+    local realNear = G.zombieNear
+    G.zombieNear = function(_, _, _, _, r) return r == Talk.ZOMBIE_R end
+    H.expect(can() == "danger", "not with a zombie they know of close by")
+    G.zombieNear = realNear
+    local realHolds = HN.Grudge.holds
+    HN.Grudge.holds = function() return true end
+    H.expect(can() == "wont", "nor with someone they hold something against")
+    bubbles = {}
+    H.expect(Talk.begin(rec.id, me) == "wont" and bubbles[1] == "IGUI_HNT_wont_plain_1" and st.talk == nil, "and they say so, over their head")
+    Talk.begin(rec.id, me)
+    H.expect(#bubbles == 1, "not every time the key is pressed")
+    seconds(4.2)
+    Talk.begin(rec.id, me)
+    H.expect(#bubbles == 2, "(again after a while)")
+    HN.Grudge.holds = realHolds
+    HN.Defend.testHostile = true
+    H.expect(can() == "wont", "nor a hostile one")
+    HN.Defend.testHostile = false
+    Talk.willingHook = function() return false end
+    H.expect(can() == "wont", "nor one who, by an add-on or a later stage, will not")
+    Talk.willingHook = nil
+
+    -- what ends it
+    local function talk() ended, bubbles = {}, {}; st.refusedAt = nil; return Talk.begin(rec.id, me) == nil end
+    H.expect(talk(), "(talking)")
+    seconds(2.5)
+    H.expect(st.talk ~= nil, "a window that is quiet for 2 seconds still has them")
+    seconds(1)
+    H.expect(st.talk == nil and ended[1] == "lost" and #ended == 1 and #bubbles == 0, "a lost window lets them go by itself, after 3")
+    H.expect(talk(), "(talking)")
+    put(21597.0, 21600.5)
+    seconds(0.6)
+    H.expect(ended[1] == "left" and bubbles[1] == "IGUI_HNT_left_plain_1", "you walk off: over, and they have a word for it (" .. tostring(ended[1]) .. ")")
+    put(21600.5, 21600.5)
+    H.expect(talk(), "(talking)")
+    G.zombieNear = function() return true end
+    seconds(0.6)
+    H.expect(ended[1] == "danger" and bubbles[1] == "IGUI_HNT_danger_plain_1", "a zombie comes near: they break off, and say why")
+    G.zombieNear = realNear
+    H.expect(talk(), "(talking)")
+    st.warn = { who = "x", at = HN.now(), guard = true }
+    H.expect(Talk.breaks(body, rec, st, HN.now()) == "you", "you threaten them: over, by their other reactions to you")
+    st.warn = nil
+    st.treat = {}
+    H.expect(Talk.breaks(body, rec, st, HN.now()) == "wound", "a wound that can't wait")
+    st.treat = nil
+    rec.goalX = 5
+    H.expect(Talk.breaks(body, rec, st, HN.now()) == "sent", "somebody sends them off")
+    rec.goalX = nil
+    Talk.finish(rec.id, "closed")
+    H.expect(st.talk == nil and #bubbles == 0 and ended[1] == "closed", "Esc: over, without a word")
+    -- a goal in hand waits and is taken up again, and is not mistaken for an order
+    st.goal = { name = "drink", goal = G.byName.drink, stage = "look", walking = true, tx = 21612, ty = 21600, tz = 0 }
+    rec.goalX, rec.goalY, rec.goalZ = 21612, 21600, 0
+    H.expect(talk() and st.goal ~= nil and st.goal.paused == true and st.talk.back == nil and rec.goalX == nil, "on an errand of their own: it waits")
+    Talk.finish(rec.id, "closed")
+    H.expect(rec.goalX == nil and st.goal ~= nil and st.goal.paused, "and is left to the goal to take up again")
+    st.goal.useAt = 5
+    H.expect(can() == "busy", "at the tap already: busy")
+    st.goal = nil
+    -- fleeing starts in the middle: the walk they were on is what they go back to
+    HN.Walk.go(body, rec, st, 21612, 21600, 0, nil, nil, "test")
+    H.expect(talk() and st.talk.back ~= nil, "(talking, a walk waits)")
+    st.fleeing, st.prevGoalX, rec.goalX = true, nil, 21590
+    Talk.finish(rec.id, "danger")
+    H.expect(st.prevGoalX == 21612 and rec.goalX == 21590, "running already: the walk is what they go back to when safe")
+    st.fleeing, st.prevGoalX, st.prevGoalY, st.prevGoalZ, rec.goalX = nil, nil, nil, nil, nil
+    -- the game saves in the middle of a talk
+    HN.Walk.go(body, rec, st, 21612, 21600, 0, nil, nil, "test")
+    H.expect(talk() and rec.goalX == nil, "(talking, a walk waits)")
+    fire("OnSave")
+    H.expect(rec.goalX == 21612 and st.talk == nil and Talk.held[rec.id] == nil and RT.bodies[rec.id] == nil and ended[1] == "gone", "a save: the talk ends and the walk is in the save")
+    fire("OnPostSave")
+    -- somebody gone altogether
+    Talk.held.nobody = true
+    ended = {}
+    Talk.step(HN.now())
+    H.expect(Talk.held.nobody == nil and ended[1] == "gone", "somebody who is gone: the window is told")
+    H.expect(HN.Sched.jobs["talk.step"] ~= nil and not HN.Sched.jobs["talk.step"].perNpc, "one look for everybody, not one each")
+
+    -- every wording is there, and fits the bubble
+    local f = io.open((os.getenv("HN_LUA") or "Contents/mods/HumanNature/common/media/lua") .. "/shared/Translate/EN/IG_UI.json", "r")
+    local text = f:read("*a")
+    f:close()
+    local words, twice = {}, nil
+    for k, w in string.gmatch(text, '"([%w_]+)"%s*:%s*"([^"]*)"') do
+        if words[k] ~= nil then twice = k end
+        words[k] = w
+    end
+    local miss, long, same, seenW = nil, nil, nil, {}
+    for thought, count_ in pairs(Talk.WORDINGS) do
+        for _, m in ipairs(Talk.MANNERS) do
+            for i = 1, count_ do
+                local k = "IGUI_HNT_" .. thought .. "_" .. m .. "_" .. i
+                local w = words[k]
+                if w == nil then miss = k else
+                    if #w > 75 then long = k end
+                    if seenW[w] then same = k end
+                    seenW[w] = true
+                end
+            end
+        end
+    end
+    for _, k in ipairs(Talk.NOTES) do if words["IGUI_HNT_note_" .. k] == nil then miss = k end end
+    for _, k in ipairs(Talk.PICKS) do if words["IGUI_HNT_you_" .. k] == nil then miss = k end end
+    for _, k in ipairs({ "far", "busy", "danger", "asleep", "wont", "later" }) do if words["IGUI_HN_why_" .. k] == nil then miss = k end end
+    H.expect(miss == nil and twice == nil, "every line has its words (" .. tostring(miss or twice) .. ")")
+    H.expect(long == nil and same == nil, "none longer than the game's bubble, none written twice (" .. tostring(long or same) .. ")")
+    H.expect(not HN.disabled["talk.end"] and not HN.disabled["talk.face"] and not HN.disabled["talk.park"] and not HN.disabled["talk.stop"], "nothing failed along the way")
+    -- the real bubble: the game's own call, on the body itself
+    local got
+    local b2 = H.java("IsoZombie", { addLineChatElement = function(_, t, r, g, b) got = { t, r, g, b } end })
+    H.expect(realSay("x", b2, "IGUI_k") == true and got[1] == "IGUI_k" and got[4] ~= nil, "words over a head go through the game's own bubble")
+    Talk.held.x = true
+    got = nil
+    H.expect(realSay("x", b2, "IGUI_k") == false and got == nil, "never while a window is open with them")
+    Talk.held.x = nil
+    HN.removeAll()
+    getText, ZombRand = realText, realRand
+    HN.Defend.testHostile = nil
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -29500,6 +29745,9 @@ local ok123, err123 = pcall(section123)
 H.expect(ok123, "section 123 ran to the end (" .. tostring(err123) .. ")")
 local ok124, err124 = pcall(section124)
 H.expect(ok124, "section 124 ran to the end (" .. tostring(err124) .. ")")
+local ok125, err125 = pcall(section125)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok125, "section 125 ran to the end (" .. tostring(err125) .. ")")
 end)()
 
 H.done()

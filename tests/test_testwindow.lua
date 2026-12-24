@@ -90,7 +90,7 @@ local function clickTile(x, y, z)
     c.ui:onSquareSelected(H.java("IsoGridSquare", { getX = function() return x end, getY = function() return y end, getZ = function() return z end }))
 end
 
-Keyboard = { KEY_K = 37, KEY_J = 36 }
+Keyboard = { KEY_K = 37, KEY_J = 36, KEY_T = 20, KEY_ESCAPE = 1, KEY_1 = 2 }
 UIFont = { Small = "small" }
 -- the screen and the font, changeable: the window sizes itself from these
 scrW, scrH, fontPx = 1920, 1080, 14
@@ -98,17 +98,29 @@ function getTextManager() return H.java("TextManager", {
     getFontHeight = function() return fontPx end,
     MeasureStringX = function(_, font, text) return math.floor(#text * fontPx / 2) end }) end
 function getCore() return H.java("Core", { getScreenWidth = function() return scrW end, getScreenHeight = function() return scrH end }) end
-function getKeyName(k) if k == 37 then return "K" elseif k == 36 then return "J" end return "?" end
+function getKeyName(k) if k == 37 then return "K" elseif k == 36 then return "J" elseif k == 20 then return "T" end return "?" end
 local modOptionLoads = 0
+modOpts = {} -- id -> the option, as the game's own page keeps them
 PZAPI = { ModOptions = {
     create = function(_, id, name)
         bump("modOptions", id, name)
-        return { addKeyBind = function(_, oid, oname, key)
-            local o = { id = oid, key = key }
+        local function option(oid, v)
+            local o = { id = oid, key = v }
             o.getValue = function(self) return self.key end
-            PZAPI.theOption = o
+            modOpts[oid] = o
             return o
-        end }
+        end
+        return {
+            addKeyBind = function(_, oid, oname, key) local o = option(oid, key); if oid == "testWindow" then PZAPI.theOption = o end return o end,
+            addTickBox = function(_, oid, oname, v) return option(oid, v) end,
+            addComboBox = function(_, oid)
+                local o = option(oid, 1)
+                o.items = {}
+                o.addItem = function(self, text, on) self.items[#self.items + 1] = text; if on then self.key = #self.items end end
+                return o
+            end,
+            addButton = function(_, oid, oname, tip, fn) modOpts[oid] = { click = fn } end,
+        }
     end,
     load = function() modOptionLoads = modOptionLoads + 1 end,
 } }
@@ -211,7 +223,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 121, "121 buttons (v0.2.104: the Living self-test and the Day test) (" .. rows .. ")")
+H.expect(rows == 123, "123 buttons (v0.2.105: the Talk test and the Prompt test) (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -871,6 +883,282 @@ end)()
     H.expect(not HN.disabled["auto.check"] and not HN.disabled["auto.start"] and not HN.disabled["auto.quiet"], "nothing failed along the way")
     Win.ACTIONS.gun, Win.ACTIONS.shot, Win.ACTIONS.boom = realGun, realShot, nil
     HN.now = realNow
+end)()
+
+---------------------------------------------------------------------------
+-- The talk window and the buttons by the hotbar (v0.2.105, HN_Options, HN_Style, HN_TalkUI)
+---------------------------------------------------------------------------
+;(function()
+    local realFont, realCore, realGetText = getTextManager, getCore, getText
+    package.loaded["ISUI/ISUI3DModel"] = true
+    UIFont.Medium = "medium"
+    IsoDirections = { S = "S" }
+    Joypad = { AButton = "A", BButton = "B" }
+    local words = {}
+    local f = io.open(LUA .. "/shared/Translate/EN/IG_UI.json", "r")
+    for k, w in string.gmatch(f:read("*a"), '"([%w_]+)"%s*:%s*"([^"]*)"') do words[k] = w end
+    f:close()
+    getText = function(k, a) local w = words[k] or k; if a ~= nil then w = string.gsub(w, "%%1", function() return a end) end return w end
+    local options = HN.Options
+    -- the options page
+    H.expect(modOpts.talk.key == 20 and modOpts.testWindow.key == 36, "the Talk key is T at first; the test window's key is on the same page")
+    H.expect(options.look() == "sleek" and #modOpts.look.items == 3 and options.pause() == false, "Sleek at first, of three; the game does not pause at first")
+    local missing = nil
+    for _, k in ipairs({ "opt_talk", "opt_talk_tip", "opt_look", "opt_look_tip", "opt_pause", "opt_pause_tip", "opt_place", "opt_place_tip", "look_sleek", "look_vanilla", "look_cleanui", "chip_talk", "chip_trade", "chip_medical" }) do
+        if words["IGUI_HN_" .. k] == nil then missing = k end
+    end
+    H.expect(missing == nil, "every name on the options page and the buttons has its words (" .. tostring(missing) .. ")")
+
+    -- the game's parts, as far as ours use them
+    function ISPanel.new(self, x, y, w, h) return setmetatable({ x = x, y = y, width = w, height = h }, { __index = self }) end
+    function ISPanel:createChildren() end
+    function ISUIElement:setWantKeyEvents(v) self.wantKeys = v end
+    function ISUIElement:getWidth() return self.width end
+    function ISUIElement:getX() return self.x end
+    function ISUIElement:getY() return self.y end
+    local mouse = { x = -1, y = -1 }
+    function ISUIElement:isMouseOver() return mouse.x >= self.x and mouse.x < self.x + self.width and mouse.y >= self.y and mouse.y < self.y + self.height end
+    function ISUIElement:getMouseX() return mouse.x - self.x end
+    function ISUIElement:getMouseY() return mouse.y - self.y end
+    local drawn = {}
+    function ISUIElement:drawRect(x, y, w, h, a, r, g, b) drawn[#drawn + 1] = { "rect", x, y, w, h, a, r, g, b } end
+    function ISUIElement:drawRectBorder(x, y, w, h, a, r, g, b) drawn[#drawn + 1] = { "border", x, y, w, h } end
+    function ISUIElement:drawText(t, x, y, r, g, b, a, font) assert(type(t) == "string", "text"); drawn[#drawn + 1] = { "text", x, y, t, r, g, b, a } end
+    function ISUIElement:drawTextCentre(t, x, y, r, g, b, a, font) drawn[#drawn + 1] = { "text", x, y, t } end
+    function ISUIElement:drawTextureScaled(t, x, y, w, h) drawn[#drawn + 1] = { "tex", x, y, w, h } end
+    getTexture = function(n) return n end
+    ISUI3DModel = class("ISUI3DModel", ISUIElement)
+    function ISUI3DModel:new(x, y, w, h) return setmetatable({ x = x, y = y, width = w, height = h }, { __index = self }) end
+    for _, n in ipairs({ "setState", "setDirection", "setIsometric", "setAnimateWhilePaused", "setZoom", "setYOffset" }) do ISUI3DModel[n] = function() end end
+    local faceBreaks = false
+    function ISUI3DModel:setCharacter(b) if faceBreaks then error("no such body") end self.chr = b end
+    local bar = { x = 700, y = 1000, w = 500, up = true }
+    getPlayerHotbar = function() return { getIsVisible = function() return bar.up end, getX = function() return bar.x end, getY = function() return bar.y end, getWidth = function() return bar.w end } end
+    scrW, scrH, fontPx = 1920, 1080, 16
+    getCore = function() return H.java("Core", { getScreenWidth = function() return scrW end, getScreenHeight = function() return scrH end }) end
+    getTextManager = function() return H.java("TextManager", { getFontHeight = function(_, fo) return fo == "medium" and fontPx + 6 or fontPx end,
+        MeasureStringX = function(_, fo, t) return math.floor(#t * (fo == "medium" and fontPx + 6 or fontPx) / 2) end }) end
+    local files = {}
+    local realStore = getModStorage
+    getModStorage = function() return {
+        exists = function(_, n) return files[n] ~= nil end,
+        reader = function(_, n) return { readLine = function() return (string.gsub(files[n], "\n.*", "")) end, close = function() end } end,
+        writer = function(_, n) files[n] = ""; return { write = function(_, t) files[n] = files[n] .. t end, close = function() end } end,
+    } end
+    local speed, msg = 1, true
+    local realUI = UIManager
+    UIManager = { getSpeedControls = function() return { getCurrentGameSpeed = function() return speed end, SetCurrentGameSpeed = function(_, n) speed = n end } end, setShowPausedMessage = function(v) msg = v end }
+
+    -- a survivor, and a talk that only remembers what it was told
+    local clock = 100000
+    local realNow = HN.now
+    HN.now = function() return clock end
+    local jobs = {}
+    HN.Sched = { add = function(_, j) jobs[j.name] = j end }
+    HN.Store = { get = function(id) return { id = id } end }
+    local why, renewed, ends, chosen = nil, 0, {}, {}
+    local Talk
+    local view = { n = 1, note = "armed", arm = "Baseball Bat", line = "IGUI_HNT_open_plain_2", picks = { "hello", "self", "dead", "bye" } }
+    Talk = {
+        held = {}, REACH = 3,
+        can = function() return why end,
+        begin = function(id) if why ~= nil then return why end Talk.held[id] = true return nil end,
+        view = function() return view end,
+        renew = function() renewed = renewed + 1 end,
+        choose = function(id, i) chosen[#chosen + 1] = i; if view.picks[i] == nil then return nil end if view.picks[i] == "bye" then Talk.finish(id, "bye") return "end" end view.n = view.n + 1; return true end,
+        finish = function(id, w) Talk.held[id] = nil; ends[#ends + 1] = w; if Talk.endHook then Talk.endHook(id, w) end end,
+        pick = function(px, py, pz, fx, fy, bodies) for id in pairs(bodies) do return id, 1 end end,
+    }
+    HN.Talk = Talk
+    HN.RT.active, HN.RT.FAST_CAP_MS = true, 100
+    HN.RT.walkState = function() return {} end
+    local body = H.java("IsoZombie", { getCurrentSquare = function() return H.java("IsoGridSquare", { isCanSee = function() return true end }) end })
+    HN.RT.bodies = {}
+    local inCar, asleep = nil, false
+    local me = H.java("IsoPlayer", { getX = function() return 1 end, getY = function() return 1 end, getZ = function() return 0 end, isDead = function() return false end, isAsleep = function() return asleep end,
+        getVehicle = function() return inCar end, getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end, getPlayerNum = function() return 0 end })
+    local realPlayer = getSpecificPlayer
+    getSpecificPlayer = function() return me end
+    local newWorld
+    Events.OnGameStart = { Add = function(f) newWorld = f end } -- (an earlier section keeps this event to itself)
+    local UI = require "HumanNature/HN_TalkUI"
+    local function tick(ms) clock = clock + (ms or 250); jobs["talk.ui"].fn(clock) end
+    H.expect(jobs["talk.ui"].every == 250 and jobs["talk.ui"].clock == "game", "one look round, four times a second")
+
+    -- the buttons
+    tick()
+    H.expect(UI.prompt == nil and UI.who == nil, "nobody in the world: nothing on screen")
+    HN.RT.bodies.a = body
+    tick()
+    local p = UI.prompt
+    H.expect(p ~= nil and uiManager[p] and UI.who == "a", "facing somebody: the buttons show")
+    H.expect(p.y + p.height == 992 and math.abs(p.x + p.width / 2 - 950) <= 1, "just above the hotbar, centred on it (" .. p.y + p.height .. ")")
+    H.expect(p.chips[1].key == "T" and p.chips[2].key == nil and p.chips[1].why == nil and p.chips[2].why == "not yet" and p.chips[3].why == "not yet", "Talk has its key on it; the other two are not there yet and say so")
+    drawn = {}
+    p:prerender()
+    local hot = 0
+    for _, d in ipairs(drawn) do if d[1] == "rect" and d[7] == 0.886 then hot = hot + 1 end end
+    H.expect(hot == 1 and not HN.disabled["talkui.drawPrompt"], "ember on the Talk key and nowhere else")
+    why = "far"; tick()
+    H.expect(p.chips[1].why == "too far", "too far off: dimmed, and says so")
+    H.fire("OnKeyPressed", 20)
+    H.expect(UI.open == nil, "and the key opens nothing")
+    why = nil; tick()
+    bar.y = 950; tick()
+    H.expect(p.y + p.height == 942, "the hotbar moves: so do they")
+    bar.up = false; tick()
+    H.expect(p.y + p.height == 1072, "no hotbar: at the bottom of the screen")
+    bar.up, bar.y = true, 1000
+    inCar = "car"; tick()
+    H.expect(uiManager[p] == nil and UI.who == nil, "in a car: gone")
+    H.fire("OnKeyPressed", 20)
+    H.expect(UI.open == nil, "and so is what the key does")
+    inCar = nil; asleep = true; tick()
+    H.expect(uiManager[p] == nil, "asleep: gone")
+    asleep = false; tick()
+    modOpts.talk.key = 36; tick()
+    H.expect(p.chips[1].key == "J", "another Talk key in the options: it is on the button")
+    modOpts.talk.key = 20; tick()
+
+    -- the window
+    H.fire("OnKeyPressed", 20)
+    local w = UI.win
+    H.expect(UI.open == "a" and uiManager[w] and w.wantKeys and uiManager[p] == nil, "T: the window opens, and the buttons go")
+    H.expect(w.faceOf == body and w.face.chr == body, "with their portrait")
+    H.expect(table.concat(w.notes, " ") == "Keeps a hand on the Baseball Bat." and table.concat(w.lines, " ") == "You need something?" and #w.picks == 4 and w.title == "Stranger", "a stranger; what you notice; what they say; what you can say")
+    H.expect(w.y + w.height == 992 and w.width <= 1920 * 0.4 and w.height <= 1080 * 0.34, "above the hotbar, no more than its share of the screen (" .. w.width .. " x " .. w.height .. ")")
+    H.expect(w.L.rows == 4, "all four replies in sight")
+    drawn = {}
+    w:prerender()
+    hot = 0
+    for _, d in ipairs(drawn) do if d[1] == "rect" and d[7] == 0.886 then hot = hot + 1 end end
+    H.expect(hot == 1 and not HN.disabled["talkui.draw"], "ember on the one reply you are about to pick")
+    H.expect(w:isKeyConsumed(1) and w:isKeyConsumed(2) and w:isKeyConsumed(9) and w:isKeyConsumed(20) and not w:isKeyConsumed(17), "it takes Esc, the numbers and its own key, and leaves walking alone")
+    tick(); tick()
+    H.expect(renewed == 0, "(not yet)")
+    tick(600)
+    H.expect(renewed == 1, "the hold is renewed about once a second")
+    -- the mouse
+    local L = w.L
+    local function rowY(i) return L.rowsY + (i - 1) * L.step + 3 end
+    mouse.x, mouse.y = w.x + 50, w.y + rowY(3)
+    w:onMouseMove(1, 0)
+    H.expect(w.sel == 3, "the mouse on a reply: that one lights up")
+    w:onMouseDown(50, rowY(3)); w:onMouseUp(50, rowY(2))
+    H.expect(#chosen == 0, "pressed on one and let go on another: nothing")
+    w:onMouseDown(50, rowY(3)); w:onMouseUp(50, rowY(3))
+    H.expect(#chosen == 1 and chosen[1] == 3 and w.viewN == view.n, "clicked: said, and the answer is shown")
+    w:onKeyRelease(3)
+    H.expect(chosen[2] == 2, "2 on the keyboard: the second")
+    w:onKeyRelease(8)
+    H.expect(#chosen == 2, "a number with no reply: nothing")
+    -- a controller
+    w:onJoypadDirUp()
+    H.expect(w.sel == 4, "up from the first: the last")
+    w:onJoypadDirDown(); w:onJoypadDirDown()
+    H.expect(w.sel == 2, "and down")
+    w:onJoypadDown("A")
+    H.expect(chosen[3] == 2, "A says it")
+    -- dragging
+    local x0, y0 = w.x, w.y
+    w:onMouseDown(20, 20); w:onMouseMove(-300, -200); w:onMouseMoveOutside(-10, 0); w:onMouseUp(20, 20)
+    H.expect(w.x == x0 - 310 and w.y == y0 - 200, "dragged by its top")
+    H.expect(string.find(files["HumanNature_ui.txt"] or "", "^talk %d+ %d+") ~= nil, "and the spot is kept")
+    tick()
+    H.expect(math.abs(w.x - (x0 - 310)) <= 1 and math.abs(w.y - (y0 - 200)) <= 1, "it stays there")
+    local kept = w.y + w.height
+    view.line = "IGUI_HNT_hello_rough_2"; view.picks = { "self", "bye" }; w:fill()
+    H.expect(math.abs(w.y + w.height - kept) <= 1, "fewer replies: its foot stays where it was")
+    w:onMouseDown(20, 20); w:onMouseMove(-5000, -5000); w:onMouseUp(20, 20)
+    H.expect(w.x == 0 and w.y == 0, "never off the screen")
+    UI.spotRead, UI.spot = false, nil
+    UI.loadSpot()
+    H.expect(UI.spot ~= nil, "read again next time the game is played")
+    modOpts.place.click()
+    H.expect(w.y + w.height == 992 and UI.spot == nil and string.find(files["HumanNature_ui.txt"], "home") ~= nil, "the button in the options takes it home")
+    -- the looks
+    local heights = {}
+    for i, id in ipairs({ "sleek", "vanilla", "cleanui" }) do
+        modOpts.look.key = i; tick()
+        H.expect(w.lookId == id, id .. ": at once")
+        drawn = {}
+        w:prerender()
+        H.expect(#drawn > 5 and not HN.disabled["talkui.draw"], id .. " draws")
+        local outside = nil
+        for _, d in ipairs(drawn) do if d[2] < 0 or d[3] < 0 or d[2] > w.width or d[3] > w.height or (d[1] ~= "text" and (d[2] + d[4] > w.width or d[3] + d[5] > w.height)) then outside = d[1] .. " " .. d[2] .. "," .. d[3] end end
+        H.expect(outside == nil, id .. ": nothing drawn outside the window (" .. tostring(outside) .. ")")
+        for _, s in ipairs({ { 1280, 720, 14 }, { 1366, 768, 18 }, { 3840, 2160, 32 }, { 1920, 1080, 28 } }) do
+            local S = HN.Style.get(id)
+            local l = UI.layout(s[1], s[2], s[3], s[3] + 6, S, 1, 2, 9)
+            H.expect(l.rows >= 2 and l.w <= math.max(320, s[1] * 0.4) and l.footY + s[3] <= l.h and l.rowsY >= l.faceY + l.faceH and (l.rows == 2 or l.h <= s[2] * 0.34 + 1),
+                id .. " " .. s[1] .. "x" .. s[2] .. " font " .. s[3] .. ": fits (" .. l.w .. " x " .. l.h .. ", " .. l.rows .. " of 9 replies)")
+        end
+        if w.L.bar > 0 then
+            local cx, cw = HN.Style.closeAt(w.S, 0, w.width, w.L.bar)
+            local n = #ends
+            w:onMouseDown(cx + 3, 6); w:onMouseUp(cx + 3, 6)
+            H.expect(#ends == n + 1 and ends[#ends] == "closed" and UI.open == nil, id .. ": its close button closes it")
+            tick(); H.fire("OnKeyPressed", 20)
+        end
+    end
+    HN.Style.add("mine", { fill = { 1, 1, 1, 1 }, round = 0, inset = 0, gap = 0 })
+    H.expect(HN.Style.get("mine").id == "mine" and HN.Style.get("nothing").id == "sleek", "an add-on's look can be added; one that is not there: Sleek")
+    modOpts.look.key = 1; tick()
+    -- more replies than fit
+    view.picks = { "hello", "self", "dead", "hello", "self", "dead", "hello", "bye" }; w:fill()
+    H.expect(w.L.rows < 8, "(eight replies do not fit)")
+    w:onMouseWheel(1)
+    H.expect(w.top == 2, "the wheel scrolls them")
+    for _ = 1, 20 do w:onMouseWheel(1) end
+    H.expect(w.top == 8 - w.L.rows + 1, "to the last and no further")
+    w:select(1); H.expect(w.top == 1, "and a controller's pick is always in sight")
+    -- closing
+    w:onKeyRelease(1)
+    H.expect(UI.open == nil and uiManager[w] == nil and ends[#ends] == "closed", "Esc closes it")
+    tick()
+    H.expect(uiManager[p] == true, "and the buttons are back")
+    H.fire("OnKeyPressed", 20)
+    H.expect(UI.win == w and uiManager[w], "the same window opens again")
+    Talk.finish("a", "danger")
+    H.expect(uiManager[w] == nil and UI.open == nil, "danger: it closes by itself")
+    tick(); p:onMouseDown(5, 5); p:onMouseUp(5, 5)
+    H.expect(UI.open == "a", "the Talk button does what the key does")
+    Talk.held.a = nil
+    tick()
+    H.expect(UI.open == nil and uiManager[w] == nil, "they are gone altogether: so is the window")
+    tick(); p:onMouseUp(p.width - 5, 5)
+    H.expect(UI.open == nil, "Medical does nothing yet")
+    UI.testLost = true; UI.ask(); renewed = 0; tick(2000); tick(2000)
+    H.expect(renewed == 0, "(the test's lost window does not renew the hold)")
+    UI.testLost = false; UI.close("closed")
+    -- pausing
+    H.expect(speed == 1, "the game never stopped so far")
+    modOpts.pause.key = true; speed = 2
+    tick(); UI.ask(); tick()
+    H.expect(speed == 2, "the option to pause: first they stop and turn")
+    tick(600)
+    H.expect(speed == 0 and msg == false, "then the game stands still")
+    speed = 1; tick()
+    H.expect(speed == 1, "started again by the player: left running")
+    speed = 0; UI.close("closed")
+    H.expect(speed == 2 and msg == true, "closed: back to the speed it had")
+    modOpts.pause.key = false
+    -- a body the portrait won't take, and a fault in the drawing
+    tick(); faceBreaks = true; UI.ask()
+    H.expect(UI.open == "a" and w.faceOf == nil and w.face.visible == false, "no portrait to be had: the window opens without")
+    HN.disabled["talkui.draw"] = true
+    w:prerender()
+    H.expect(UI.open == nil and Talk.held.a == nil, "a window that can't be drawn is closed, and they are let go")
+    HN.disabled["talkui.draw"], HN.disabled["talkui.character"], faceBreaks = nil, nil, false
+    tick(); UI.ask()
+    H.fire("OnResolutionChange")
+    H.expect(UI.open == "a", "the screen changes: it is laid out again")
+    newWorld()
+    H.expect(UI.open == nil and UI.win == nil and UI.prompt == nil, "another world: nothing of the old one")
+    local bad = nil
+    for k in pairs(HN.disabled) do if string.find(k, "talkui", 1, true) or string.find(k, "options", 1, true) then bad = k end end
+    H.expect(bad == nil, "nothing failed along the way (" .. tostring(bad) .. ")")
+    getTextManager, getCore, getText, getModStorage, UIManager, getSpecificPlayer, HN.now = realFont, realCore, realGetText, realStore, realUI, realPlayer, realNow
 end)()
 
 H.done()

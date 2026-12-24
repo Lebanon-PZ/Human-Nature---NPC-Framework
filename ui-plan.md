@@ -21,7 +21,7 @@ Written 2026-12-23 at Human Nature v0.2.104. Joe, 2026-12-23: "its time to start
 | **Whatever the look, it is sized from the player's font setting** and behaves the same | Vanilla first |
 | **Few places.** One way to do each thing. Joe's earlier mod ended with about forty windows and menus, the same people on six pages, and eight places to give an order; its own notes call that a mistake | His earlier mod |
 | **Never a number** for what someone thinks of you, in any mode | Joe, 2026-12-23 |
-| **The world keeps running** while a window is open, and danger closes it | The game never pauses for a window |
+| **The world keeps running** while a window is open, and danger closes it. An option stops the game while you talk (single player, off at first) | Joe, 2026-12-23: "Player's choice" |
 | **Mouse, keys and controller from the first build**, not added after | A finished copy |
 | **Every window has a door for add-ons**: a side panel, extra rows | "This is a framework" |
 | **A window only shows what is true**: a row that cannot be used is not there, or says why | Dialogue's first rule |
@@ -45,7 +45,7 @@ Joe, 2026-12-23: "with ui, we have 3 looks with a toggle. Sleek, Vanilla, and Cl
 
 **Type.** The drawings use stand-in typefaces. In game a look can use the game's own: its plain face, its typewriter face, its handwriting face. Whether a mod can bring a face of its own is to be checked before a look depends on one.
 
-**The toggle** is in the game's own mod options, per player. It changes looks only: what a window does, and what it shows, is the same in all three.
+**The toggle** is in the game's own mod options, per player. Sleek is on at first (Joe, 2026-12-23). It changes looks only: what a window does, and what it shows, is the same in all three.
 
 **One thing to check with CleanUI switched on:** it restyles the game's own windows. A window of ours built from the game's parts might be restyled by it as well, on top of our own CleanUI look. U1 tries both mods together.
 
@@ -60,7 +60,7 @@ Joe, 2026-12-23: "when we place the ui, it shouldnt be centered, cuz it blocks v
 - **Every size is a multiple of one number: the height of the player's chosen font.** Width, padding, the portrait, each row. So it follows the player's font setting, and anything the game does to scale its own UI.
 - **Limits by the screen, not by fixed pixels:** no wider than about two fifths of the screen and no taller than about a third. If the replies would not fit, the list scrolls; the window does not climb into the middle.
 - **It follows the hotbar.** Its place is worked out again when the resolution changes and when the hotbar changes size (more slots, or another mod's hotbar). If there is no hotbar, it sits where one would be.
-- **Not dragged about.** A fixed place is part of the look. An add-on can move it (the framework rule).
+- **It can be dragged, and remembers its spot** (Joe, 2026-12-23). By anything but the replies. A button in the options takes it back above the hotbar. The prompt buttons stay by the hotbar.
 - Docked panels (trade, medical) open to the side of it, still along the bottom.
 
 Rate: the place is worked out when the window opens and on a resolution or hotbar change, not every frame.
@@ -95,7 +95,7 @@ One commit, one test button and one lesson each.
 
 | # | Stage | You will see | One-press test | Leans on |
 | --- | --- | --- | --- | --- |
-| U1 | **The door and the window** | The three looks and their toggle. Face a survivor: the prompt shows. Press the Talk key or click its button. They stop and face you. The window opens with their face, a line, and picks you can click, press by number, or choose on a controller. What is said shows over both heads. It closes when you walk off, when danger comes, or on Esc, and they go back to what they were doing | "Talk test": opens on the nearest survivor, plays a short exchange by itself, closes; PASS when each step happened and they resumed | Nothing new. Built now, on what exists |
+| U1 | **The door and the window** | The three looks and their toggle. Face a survivor: the prompt shows. Press the Talk key or click its button. They stop and face you. The window opens with their face, a line, and picks you can click, press by number, or choose on a controller. What is said shows in the window; over their head only once it is gone (Joe, 2026-12-23: "Blurbs above their head should only pop up if you arent in a dialogue window with them"). It closes when you walk off, when danger comes, or on Esc, and they go back to what they were doing | "Talk test": opens on the nearest survivor, plays a short exchange by itself, closes; PASS when each step happened and they resumed | Nothing new. Built now, on what exists |
 | U2 | **The name** | "Stranger" or a name when you point at someone | "Name test" | Interaction P1 |
 | U3 | **The medical panel** | The Medical button or key; they agree or not; their wounds as far as your skill shows them; you treat one | "Tend test" | Interaction P5 |
 | U4 | **The trade panel** | The Trade button or key; two columns; they refuse a bad deal in words | "Trade test" | Interaction P6 |
@@ -103,7 +103,9 @@ One commit, one test button and one lesson each.
 | U6 | **A read-through by fresh eyes** | Nothing new: two helpers and then real players try to get lost or stuck in the windows | none | All |
 | U7 | **The game's own windows in our look** | Inventory, health and the like dressed in Sleek when the player picks it; untouched in Vanilla; left to CleanUI when that is on | By eye, window by window; a checklist in the test window | U1, and Joe's word on which windows first |
 
-**U1 is the first thing to build**, and it can be built before any Interaction stage: survivors already see you, and a few lines of small talk are enough to prove the window, the hold, the bubbles, the face and the keys. Whether someone is willing to talk plugs in later through one hook.
+**U1 is built (v0.2.105, 2026-12-23).** What the game said, by self-run: words over a survivor's own head draw and go away again (2.4 s for a goodbye); the portrait takes a survivor's body and shows their real face and clothes; the buttons pick the person faced, after one fix (being off to the side adds tiles, it does not multiply the distance); a lost window lets them go after 3.4 s; with the CleanUI mod on, our three looks are drawn as they should be. Left for later: opening it from a controller (U5; once open, a controller works it), talk as noise that draws zombies (with the talk engine, D2), and one local player only.
+
+It was the first thing to build, and could be built before any Interaction stage: survivors already see you, and a few lines of small talk are enough to prove the window, the hold, the bubbles, the face and the keys. Whether someone is willing to talk plugs in later through one hook.
 
 **Four things U1 settles in game before anything is written on top of them:** a line of text over a survivor's own head; the portrait drawn from a survivor's body; the prompt picking the right person in a crowd; the window letting go of the person if it is lost.
 
@@ -138,5 +140,5 @@ One commit, one test button and one lesson each.
 | 4 | Trade and Medical | Docked beside the talk window / their own separate windows | **Docked.** They can then say why they refuse, in the same place |
 | 5 | The name on mouse-over | Always / only within a few tiles / never, only in the talk window | **Within a few tiles.** The game hides player names behind you and at a distance by its own settings |
 | 6 | What Sleek looks like | Eight drawings, then five merges | **Settled by Joe, 2026-12-23: "the answer is D".** Eye line merged with Lamp, with a portrait: a see-through dusk olive panel, one pale line across the top, the portrait on the left with their line beside it, replies as full-width rows, bone type, and ember only on your pick and the Talk key. The drawing is `mockups/sleek-merge-d.png`. The others are kept in `mockups/` for the record |
-| 7 | Which look is on at first | Vanilla / Sleek / CleanUI when that mod is on, else Vanilla | **CleanUI when that mod is on, else Vanilla.** A player who chose CleanUI has already said what they want |
-| 8 | The keys at first | Three keys of their own (the picture shows Y, U, H as stand-ins) / one key that opens Talk, with Trade and Medical as buttons inside it | **One key, and the other two as buttons in the talk window and on the prompt.** One key is easy to learn and hard to clash with the game's or another mod's; clicking the prompt's buttons still goes straight there |
+| 7 | Which look is on at first | Vanilla / Sleek / CleanUI when that mod is on, else Vanilla | **Settled by Joe, 2026-12-23: Sleek,** whatever other mods are on |
+| 8 | The keys at first | Three keys of their own (the picture shows Y, U, H as stand-ins) / one key that opens Talk, with Trade and Medical as buttons inside it | **Settled by Joe, 2026-12-23:** "T Key by default, rebindable to deal with Multiplayer keybind conflicts". One key; Trade and Medical are clicked. (Y, U and H in the drawings are all the game's own: walk to, car mechanics, health) |

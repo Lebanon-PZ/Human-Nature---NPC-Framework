@@ -256,13 +256,17 @@ local function name(rec) return Store.fullName(rec) end
 -- "looking for water", "looking for a bed" (v0.1.114: goal.forWord, else goal.word)
 local function forWord(goal) return goal.forWord or goal.word end
 
--- A reflex has them: the goal waits.
+-- A reflex has them: the goal waits. (v0.2.105: so does being talked to, HN_Talk, which asks
+-- for the part that will not wait by itself: Goals.urgent.)
 function Goals.busy(st)
+    return st.talk ~= nil or Goals.urgent(st)
+        or st.fetch ~= nil -- (v0.2.4: on their way to pick a thing up, HN_Carry)
+        or st.treat ~= nil -- (v0.2.9: bandaging a wound, HN_Treat)
+end
+function Goals.urgent(st)
     return st.fleeing == true or st.shelter ~= nil or st.hAway ~= nil or st.hWaitAt ~= nil
         or st.away ~= nil or st.foe ~= nil or st.warn ~= nil -- (v0.2.66: getting away from, fighting or warning a person, HN_Defend)
         or st.down ~= nil -- (v0.1.120: lying where they fell)
-        or st.fetch ~= nil -- (v0.2.4: on their way to pick a thing up, HN_Carry)
-        or st.treat ~= nil -- (v0.2.9: bandaging a wound, HN_Treat)
         or st.finishing == true -- (v0.2.17: at a zombie on the floor, HN_Fight)
         or st.stand == true -- (v0.2.20: standing their ground against a zombie, HN_Fight)
 end

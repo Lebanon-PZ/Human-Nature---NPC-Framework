@@ -296,6 +296,7 @@ local function isHostile(rec, st)
     if st.hos == nil then st.hos = Defend.hostile(rec) end
     return st.hos
 end
+Defend.isHostile = isHostile -- (v0.2.105: HN_Talk asks)
 
 -- Fight back or get away? Returns "fight" or "away", the reason, the score.
 function Defend.choose(body, rec, st, player, now, inp)

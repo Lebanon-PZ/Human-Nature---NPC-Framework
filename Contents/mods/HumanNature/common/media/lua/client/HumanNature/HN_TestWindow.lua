@@ -55,6 +55,7 @@ require "HumanNature/HN_Core"
 require "HumanNature/HN_Runtime"
 require "HumanNature/HN_Tests"
 require "HumanNature/HN_Checks"
+require "HumanNature/HN_Options"
 require "ISUI/ISCollapsableWindow"
 require "ISUI/ISButton"
 require "ISUI/ISLabel"
@@ -66,7 +67,6 @@ local HN = HumanNature
 local Win = ISCollapsableWindow:derive("HNTestWindow")
 HN.TestWindow = Win
 
-Win.DEFAULT_KEY = Keyboard.KEY_K
 Win.PAD = 10
 Win.GAP = 4              -- between two buttons
 Win.COLS = 2             -- buttons side by side on a page
@@ -78,18 +78,8 @@ Win.LIST_MAX_W = 460
 Win.EDGE_W = 40          -- screen kept free left and right of the window
 Win.EDGE_H = 80          -- and above and below
 
--- The changeable key. Shown in Options, Mods tab.
-local keyOption = nil
-HN.tryOnce("win.keyOption", function()
-    local options = PZAPI.ModOptions:create("HumanNature", "Human Nature")
-    keyOption = options:addKeyBind("testWindow", "Open or close the test window (debug tools)", Win.DEFAULT_KEY,
-        "Shows Human Nature's test buttons. Works only with the mod's Debug tools setting on.")
-end)
-
-function Win.key()
-    if keyOption ~= nil then return keyOption:getValue() end
-    return Win.DEFAULT_KEY
-end
+-- The changeable key: Options, Mods tab (v0.2.105: the page is HN_Options.lua's).
+function Win.key() return HN.Options.testKey() end
 
 -- The rows: a heading, or a button { title, id }. A heading starts a new page: tab is
 -- the short name on its tab, head the line shown above its buttons. sp = single player
@@ -163,6 +153,8 @@ Win.ROWS = {
     { "Shove-me test: a survivor shoves YOU back, then over", "shoveMe", sp = true },
     { "Hostile test: a hostile one warns you, then comes at you", "hostile", sp = true },
     { "Threat test: a gun held on them: do they back away, or warn you to lower it?", "threat", sp = true },
+    { "Talk test: they stop, talk, close, go on; and a lost window lets them go", "talk", sp = true },
+    { "Prompt test: of three people, is the one you face picked? (they are made round you)", "prompt", sp = true },
     { tab = "Guns", head = "Guns" },
     { "Gun test: a pistol, rounds and a magazine in their pockets", "gun", sp = true },
     { "Swap test: bat away, gun out, and back: is each shown?", "swap", sp = true },
@@ -287,6 +279,12 @@ Win.ACTIONS = {
     gunReload = function(win, p) HN.RT.reloadTest(p) return "Reload test: the answer shows over your head" end,
     gunfight = function(win, p) HN.RT.gunfightTest(p) return "Gunfight test: the answer shows over your head" end,
     threat = function(win, p) HN.RT.threatTest(p) return "Threat test: the answer shows over your head" end,
+    talk = function(win, p) HN.TalkTest.talk(p) return "Talk test: stand still; the answer shows over your head in under 40 seconds" end, -- (v0.2.105)
+    talkShow = function(win, p) return HN.TalkTest.show(p) end, -- (these four: for self-runs only, no button)
+    lookSleek = function() HN.Options.list.look:setValue(1) end,
+    lookVanilla = function() HN.Options.list.look:setValue(2) end,
+    lookClean = function() HN.Options.list.look:setValue(3) end,
+    prompt = function(win, p) HN.TalkTest.prompt(p) return "Prompt test: stand still; the answer shows over your head" end, -- (v0.2.105)
     swap = function(win, p) HN.RT.swapTest(p) return "Swap test: the answer shows over your head" end,
     coming = function(win, p) HN.RT.comingTest(p) return "Coming test: the answer shows over your head" end,
     shootMe = function(win, p) HN.RT.shootMeTest(p) return "Shoot-me test: stand still; the answer shows over your head" end,
@@ -745,13 +743,9 @@ function Win.onKeyPressed(key)
     HN.tryOnce("win.toggle", Win.toggle)
 end
 
--- A new game or a reload: the old window belongs to the old session. And read the
--- saved key, in case the options screen has not done so yet.
+-- A new game or a reload: the old window belongs to the old session.
 function Win.onGameStart()
     Win.instance = nil
-    if keyOption ~= nil then
-        HN.tryOnce("win.loadKey", function() PZAPI.ModOptions:load() end)
-    end
 end
 
 -- The screen size changed (the game fires this only then): the window was measured

@@ -1,4 +1,4 @@
-# Human Nature (v0.2.104)
+# Human Nature (v0.2.105)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -215,7 +215,9 @@ Far away (v0.2.103): survivors you can't see live by the same rules as the ones 
 
 A review of all that (v0.2.104): needs, health and survival gone through from end to end, and a crowd watched through a whole day. Put right: badly hurt survivors no longer take a bandage off and on without end; someone very hungry or parched sees to that before lying down, and stays lying when there is nothing to be had; a sink they can't get to no longer holds them for good; nobody stands about half asleep after the game has saved; they think things over every ten game minutes, not every four hours; someone led back onto the same piece of furniture gives that way up; what a dead survivor had on them stays on the body; food put by at home is never lost. New: "Living self-test" and "Day test" (12 survivors live a day on fast forward) on the test window, and "Run all checks" now lists every self-test it runs. Cost: as before.
 
-Loaded line: `[HumanNature] loaded v0.2.104`.
+Talking (v0.2.105, `ui-plan.md` U1; `HN_Talk.lua`, `HN_TalkUI.lua`, `HN_Style.lua`, `HN_Options.lua`): face a survivor within 5 tiles and Talk, Trade and Medical show above the hotbar (the last two do nothing yet). T, or a click, within 3 tiles: they stop, face you, and a window opens with their portrait, what you notice about them, what they say and up to four replies (number keys, mouse, controller once it is open). It closes on Esc, a goodbye, 5 tiles' distance or danger, and they go back to what they were doing. How they talk comes from kindness against temper; what they say about hunger, thirst, tiredness, wounds and zombies about is true. Refused when they hold something against you, are hostile, busy or in danger. Words over their head only when no window is open. Options, Mods tab: the key, the look (Sleek, Vanilla, CleanUI), pausing while you talk, the window's place. Cost: "who are you facing" four times a second, only while a survivor's body is in the world; drawing only while something shows. "Talk test" and "Prompt test" on the People page.
+
+Loaded line: `[HumanNature] loaded v0.2.105`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

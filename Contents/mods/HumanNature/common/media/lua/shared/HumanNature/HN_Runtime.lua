@@ -120,6 +120,7 @@ local Grey = require "HumanNature/HN_Grey" -- (v0.2.39: blurred lines)
 local Grudge = require "HumanNature/HN_Grudge" -- (v0.2.54: who hurt them)
 local Defend = require "HumanNature/HN_Defend" -- (v0.2.59: get away, or fight back)
 local Gun = require "HumanNature/HN_Gun" -- (v0.2.70: guns)
+require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
 -- since v0.1.70, breath. Both plain math on the pace that check already found.
@@ -381,6 +382,8 @@ end
 local function parkBody(id, rec)
     local body = RT.bodies[id]
     if body == nil then return end
+    -- (v0.2.105) a talk ends first, so that the walk it held up is in the save again
+    if HN.Talk.held[id] then HN.tryOnce("talk.park", HN.Talk.finish, id, "gone") end
     -- (v0.2.104) out of bed and hands empty first, so that where they stand is where they stood
     if rec ~= nil then HN.tryOnce("goals.leaveBody", Goals.leaveBody, rec, RT.walk[id], Body.isAlive(body)) end
     if rec ~= nil and Body.isAlive(body) then
@@ -1218,6 +1221,7 @@ end
 
 job("walk.step", RT.STEP_MS, "game", true, jobWalkStep, "walking bodies open doors ahead and check arrival")
 job("fight.react", RT.STEP_MS, "game", true, jobFight, "shoves a zombie that is on them")
+job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) end, "someone being talked to: do they stay?") -- (v0.2.105)
 job("treat.step", RT.STEP_MS, "game", true, jobTreat, "bandages a wound with what they carry")
 job("routemap.update", RT.STEP_MS, "game", false, jobRouteMap, "builds waiting room-and-door maps, a few rooms at a time")
 job("players", RT.WATCH_MS, "game", false, jobPlayers, "where the players are; is any body out")
@@ -1322,6 +1326,7 @@ local function onGameStart()
     Goals.reset()
     Block.reset()
     Bump.reset()
+    HN.Talk.reset()
     HN.tryOnce("skills.readList", Skills.readList)
     HN.tryOnce("traits.readLists", Traits.readLists)
     -- survivors made before v0.1.58 have no profession yet: made once, now
@@ -1830,6 +1835,7 @@ local function testBusy()
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
         or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil or more.home ~= nil or more.larder ~= nil or more.treat ~= nil or more.corpse ~= nil or more.ill ~= nil or more.river ~= nil or more.visit ~= nil or more.day ~= nil
+        or RT.talkTesting ~= nil -- (v0.2.105: the Talk test and the Prompt test, HN_TalkTest.lua)
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
