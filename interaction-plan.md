@@ -363,7 +363,7 @@ Nothing here runs every frame. A world where nobody is near anybody pays for the
 
 ## 10. Joe's choices
 
-Joe answered on 2026-12-23. Settled in his words: 1, 9, 11, 12, 14, 16, 18, 19. For the rest he was asked "Follow Overhaul on everything except the six I flagged?" and answered the six, so they are taken as following his earlier mod (section 4b) until he says otherwise. All of it stays his to change.
+Joe answered on 2026-12-23. Settled in his words: 1, 9, 11, 12, 14, 16, 18, 19; and 6, for a finished copy. For the rest he was asked "Follow Overhaul on everything except the six I flagged?" and answered the six, so they are taken as following his earlier mod (section 4b) until he says otherwise. All of it stays his to change.
 
 | # | The choice | The options | Suggestion, and why |
 | --- | --- | --- | --- |
@@ -372,7 +372,7 @@ Joe answered on 2026-12-23. Settled in his words: 1, 9, 11, 12, 14, 16, 18, 19. 
 | 3 | How wary is an ordinary stranger? | (a) Friendly unless given a reason. (b) Wary unless given a reason. (c) By nature only | **(b), by nature, as in Overhaul:** wary but civil. They will talk, but not about themselves, and will not be told what to do |
 | 4 | Does a weapon in your hand change how they treat you? | Yes / no | **Yes, as in Overhaul.** They size up your weapon, armour, how hurt you are, and how many you are |
 | 5 | What earns trust? | Deeds seen; time together; gifts by need; fair trades; a kept word; kind words | **All of them, as in Overhaul;** words only a little, and only so much in a day. Deeds and time do the work |
-| 6 | Will survivors take from your things? (living-plan call 4) | (a) Never from a player's rooms. (b) As from anyone's home: for a reason, and held against them if seen | **(a) until P8 is built and watched, then (b).** Overhaul was (b) |
+| 6 | Will survivors take from your things? (living-plan call 4) | Never from a player's rooms / as from anyone's home: for a reason, and held against them if seen | **Settled by Joe, 2026-12-23, for a finished copy: as from anyone's home, on from the day P8 is built,** not held back. As in his earlier mod: for a reason (resentment, greed, hunger), and it only counts against them if seen |
 | 7 | Can a household ask you in, and can you ask people into yours? | Both / only you ask / neither | **Both, as in Overhaul,** and as the game's factions work. They may come and look first, and those inside have a say |
 | 8 | Do people living with you obey you? | (a) Always. (b) Weighed, and they say why not | **(b), as in Overhaul** and as your call for squads |
 | 9 | What makes people violent? | A grudge only / a grudge, need, a stranger in their home / bandits as a kind of person | **Settled by Joe, 2026-12-23:** "there should be the rare few that kos, the not so rare few that want nothing to do with you, etc. make it a natural balance of who youd expect in a world setting like TWD". Most people need a reason and give a warning or a demand first. The spread of natures (P2's table) includes a rare few who kill on sight. The shares are a starting guess, his to change. The hostile nature built in combat stays |

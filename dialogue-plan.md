@@ -23,8 +23,8 @@ Joe, 2026-12-23:
 **Organic.** A line may only speak of what is really there. If they say they have not eaten in two days, their hunger says so. If they tell you about a house, it is a house they have stood in. Nobody has a script that the world does not back.
 
 **Rarely repeated.** This gets a number and a test, because it is the easiest promise to break:
-- **The measure:** talk to a dozen people every day for a game week. You should almost never read the same sentence twice (the target to start from: under 1 line in 50).
-- **The test:** a talk simulator in the test rig plays thousands of conversations with made-up people and counts repeats. Every round of writing must pass it before it ships. Section 6 says how the design gets there.
+- **The measure:** talk to a dozen people every day for a game month. You should almost never read the same sentence twice (the target: under 1 line in 100). A finished copy is played for months, and repeats show up late (Joe's choice 16, settled).
+- **The test:** a talk simulator in the test rig plays thousands of conversations with made-up people across a made-up month and counts repeats. Every round of writing must pass it before it ships. Section 6 says how the design gets there.
 
 ## 3. What the game gives us
 
@@ -215,7 +215,7 @@ The first list of thread families. Each is a file of threads; a round of writing
 - a line over the length limit;
 - two wordings that are the same.
 
-**The talk simulator** (the "rarely repeated" test): makes a few dozen people, plays a few thousand talks across a made-up week, and reports the share of repeated lines, the threads never reached, and the longest run with nothing new to say.
+**The talk simulator** (the "rarely repeated" test): makes a few dozen people, plays many thousands of talks across a made-up month, and reports the share of repeated lines, the threads never reached, and the longest run with nothing new to say.
 
 **A reading page for Joe.** Before each round ships: a page of the round's threads as they would read in game, in each voice, to skim and mark. Writing is the one part of this mod that cannot be tested by a button.
 
@@ -228,6 +228,10 @@ The first list of thread families. Each is a file of threads; a round of writing
 | R3 | Together, Home, Before, Feelings, Other people | 300 threads in all, 16,000 lines |
 | Later | Whatever play shows is thin; and each later module's own | No end |
 
+**All three rounds are written before release** (Joe's choice 2, settled): the last round is the talk with the people you travel and live with, and a finished copy cannot leave the people you know best with the least to say.
+
+**Played before release** (choice 14, settled): after the reading page, a few real players talk to survivors and say what sounded wrong. His earlier mod's own notes say most of its talk was written and never played.
+
 For scale: Overhaul had 73 threads and about 370 lines. The largest other mod has about a thousand trees.
 
 ## 9. The stages
@@ -236,7 +240,7 @@ One commit, one test button and one lesson each, as always. D stages lean on the
 
 | # | Stage | You will see | One-press test | Leans on |
 | --- | --- | --- | --- | --- |
-| D1 | **The frame** | Right-click, "Talk". They stop and face you. A window in the game's style; lines over both heads; it breaks off for danger; they go back to what they were doing | "Talk test" | P1, P2 |
+| D1 | **The frame** | Right-click, "Talk". They stop and face you. A window in the game's style with their face in it (the game's own portrait, if it works on a survivor's body; checked here); lines over both heads; it breaks off for danger; they go back to what they were doing | "Talk test" | P1, P2 |
 | D2 | **The engine and the checker** | A handful of real threads, offered only when true, with picks, answers and endings. The checker refusing a broken thread | "Thread test"; checker in the test rig | D1 |
 | D3 | **Voices and mood** | The same thread from three different people reads differently; a frightened person reads differently from a calm one; stage directions | "Voice test" | D2 |
 | D4 | **Memory of talk** | They do not repeat themselves; a talk broken off is picked up; they remember what you told them. The simulator's first run | "Again test"; simulator | D3 |
@@ -246,7 +250,7 @@ One commit, one test button and one lesson each, as always. D stages lean on the
 | D8 | **Round 2 of writing** | Help, Deals, Hard talk, Telling, You and them | Reading page; simulator | D6, P5, P6, P8 |
 | D9 | **Survivors talk to each other** | Two survivors swap a few lines you can read as you pass, and the news in them really passes | "Overhear test" | P10 |
 | D10 | **Round 3 of writing** | Together, Home, Before, Feelings, Other people | Reading page; simulator | P7, P9, P11 |
-| D11 | **Self-test, a long run and fresh eyes** | A "Dialogue self-test"; the simulator at full size; two helpers who did not write it read for faults and for lines that sound wrong | "Dialogue self-test" | all |
+| D11 | **Self-test, a long run, fresh eyes and real players** | A "Dialogue self-test"; the simulator over a game month; two helpers who did not write it read for faults and for lines that sound wrong; then a few real players before release | "Dialogue self-test" | all |
 
 **The order with Interaction.** P1, P2, P3 first (seeing, sizing up, the memory). Then D1 to D4, the engine, which needs only those. From there the two plans go side by side: each Interaction stage is followed by the writing that speaks for it.
 
@@ -301,12 +305,12 @@ Joe: "we can also plan hooks for later stuff", and "this is a framework, modules
 
 ## 13. Joe's choices
 
-None of these is settled. Each has a suggestion; they are his.
+Joe, 2026-12-23, asked what would change "if i said i was building a version to release as a finished copy", and said yes to putting the answers in: choices 2, 10, 14 and 16 are settled that way. The rest are open, each with a suggestion; they are his.
 
 | # | The choice | The options | Suggestion, and why |
 | --- | --- | --- | --- |
 | 1 | An AI, as in Overhaul? | (a) Not in the core; an add-on could plug one in later. (b) Optional in the core | **(a).** You said the tree is the selling point and that modules change the framework. The door is there |
-| 2 | How big is the first round you would call playable? | R1 alone (60 threads) / R1 and R2 (150) / all three (300) | **R1 and R2.** R1 lets you talk to a stranger; R2 is where talk starts doing things |
+| 2 | How big before release? | R1 alone (60 threads) / R1 and R2 (150) / all three (300) | **Settled by Joe, 2026-12-23, for a finished copy: all three, 300 threads.** The last round is the talk with the people you travel and live with |
 | 3 | How many voices? | 4 / 8 / 12 | **8.** Each voice multiplies the character writing. Eight is enough that two people in a row rarely sound alike; more can come as a pack |
 | 4 | Tone | Overhaul's: short, dry, a little dark, mild swearing, never sexual violence, no shown torture or gore, no children / harsher / cleaner | **Overhaul's,** unchanged. It is your own, and it reads like the game |
 | 5 | Cues in words, as in Overhaul ("Wary of you. Hand near the knife.") | (a) Only as stage directions inside a talk. (b) Also over their head when you look at them. (c) None | **(a).** A line that says "wary of you" is close to a number wearing words. Inside a talk it reads as something you notice; floating over a head it reads as a label |
@@ -314,13 +318,13 @@ None of these is settled. Each has a suggestion; they are his.
 | 7 | Your own lines | (a) Whole sentences, usually three ways (kind, plain, hard). (b) Short labels ("Ask about water") | **(a).** As Overhaul, and your line shows over your head for others to hear |
 | 8 | Do they come up and start talking to you? | Yes, with a reason, rarely / never | **Yes.** The mirror rule. A cap on how often is in the weighing, not a fixed timer |
 | 9 | When they tell you where something is | (a) In words only ("the blue house past the church, north"). (b) Words, and a mark on your map if you carry one | **(b), if the game's map lets a mod add a mark.** In life they would point at your map. To be checked in D6 |
-| 10 | A face in the window | The game's own 3D portrait of them / none | **None at first.** They are standing in front of you. Worth trying once the window works |
+| 10 | A face in the window | The game's own 3D portrait of them / none | **Settled by Joe, 2026-12-23, for a finished copy: yes,** if the game's portrait works on a survivor's body (checked in D1). It tells you who is speaking when three people stand together |
 | 11 | Survivors talking to each other | (a) Real: news passes, and you can overhear. (b) For show | **(a).** It is the thing no other mod does, and Interaction's word of mouth needs a mouth |
 | 12 | Their past | (a) Made from their real record at birth, saved, told in pieces. (b) Written characters | **(a).** Nothing spawns, and nobody is special. A secret each, though |
 | 13 | Other languages | Built so the lines can be translated / English only | **Built for it.** Every wording is an entry in the game's translation file anyway, so it costs nothing extra |
-| 14 | Who checks the writing | A reading page per round for you to skim / I ship and you judge in game | **The reading page.** Ten minutes of reading catches what no test can |
+| 14 | Who checks the writing | A reading page per round / shipped and judged in game / real players too | **Settled by Joe, 2026-12-23, for a finished copy: the reading page each round, and a few real players before release** |
 | 15 | Can a lie be one of your picks? | Yes, marked as a lie to you / no | **Yes.** Overhaul had it both ways, and you settled lying for Interaction |
-| 16 | The repeat target | Under 1 line in 50 over a game week with a dozen people / stricter / looser | **1 in 50 to start.** The simulator will show what is reachable |
+| 16 | The repeat target | Over a week, 1 line in 50 / over a month, 1 in 100 | **Settled by Joe, 2026-12-23, for a finished copy: over a game month, under 1 line in 100.** If the simulator shows that eight voices cannot reach it, the answer is more wordings per thought before more voices |
 | 17 | Does talking draw zombies? | (a) No: the game's rule. Only a shout does. (b) A little: real life, voices carry | **(a).** Your rule is the game first, and the game has a setting for this that it never switched on. People still keep quiet near zombies, because a talk that a zombie walks into ends |
 
 ## 14. Handover: for whoever builds this
