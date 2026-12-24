@@ -15,7 +15,8 @@ So every rule below is one of two kinds, and says which:
 - But **other people do not exist to them.** Two survivors in one street walk through the same houses in a line and never look at each other. You can walk right up to a stranger and they say "hey", and say it again 25 seconds later.
 - This module makes people real to each other, in this order: they **see** each other, they **size each other up**, they **remember** what someone did for them and to them, they **talk** by signs (and by a dialogue tree, planned on its own), they **give, treat and trade**, they **go along together**, they **fall out and fight**, and at the end two or three who trust each other **share a home**. That household is the first group.
 - Late on, the game's own moods (bored, unhappy, stressed) give them a reason to seek company, and people far away start meeting too.
-- It stops there. Groups against groups (politics) is the plan after this one.
+- **By the end of this module you see survivors party up**: two or three who met on the road walking together, by their own choice, and some of those parties settling into one house (Joe, 2026-12-23: "in this module we should start seeing npc's party up").
+- It stops there. Group politics, diplomacy and trade between groups come later (Joe, 2026-12-23).
 
 ## 2. The rules that shape it (Joe's calls so far)
 
@@ -30,6 +31,10 @@ So every rule below is one of two kinds, and says which:
 | Baseline now, traits later | One small function per number a trait could change |
 | Call rates | Section 8. Seeing each other is the costly part, and is planned first |
 | Witnesses act by nature; grudges mend by deeds (combat, 2026-12-23) | Both already built for you. Here they are widened to everyone |
+| Never a number on screen (2026-12-23: "never. not even in a seperate mode") | What someone thinks of you shows only in how they act and what they say. No setting turns numbers on |
+| "This is a framework, modules can change it" (2026-12-23) | The core holds one way of doing each thing, with a hook at every number and every choice, so an add-on can change it. No optional modes inside the core |
+| Love, fear and need (2026-12-23: "Love is Rick, Fear is Negan, Need is Jesus") | Three separate reasons a person stays with someone or works for them. Stage P3 |
+| A natural spread of people (2026-12-23: "the rare few that kos, the not so rare few that want nothing to do with you") | Who you meet is the mix you would expect in that world. Stage P2 |
 
 ## 3. What the game gives us
 
@@ -118,14 +123,14 @@ Joe, 2026-12-23: "look at the features of my npc mod to see where i already made
 | 8 | Not automatic. "They can say no, and tell you why." They leave when neglected. Someone held only by fear resents it, steals, and turns on you when you are hurt or asleep | The same pick |
 | 9 | "Personality alone never makes anyone hostile." Violence comes from need and grudges, always with a warning or a demand first. A grudge grows in steps: fists, then a weapon, then coming back later with friends | The same pick. The steps are added to P8. **One thing already built here differs:** the hostile nature of combat's H8 turns on you from nature alone (with a warning). His to keep or drop |
 | 10 | Yes: family, partners, best friends, rivals. Grudges pass to family. Slow romance. Children: rejected | The same pick, wider: a starting pair may be family, partners or friends. Romance forming in play moves from "not planned" to "later, with dialogue" |
-| 11 | Much more than the game has: grief and funerals, loneliness, stress, breakdowns, a camp's morale | **Pick changed, and the one place his old mod and his new rule pull apart.** See choice 11 |
+| 11 | Much more than the game has: grief and funerals, loneliness, stress, breakdowns, a camp's morale | Settled 2026-12-23: mood may go beyond the game's own. See choice 11 |
 | 12 | A whole layer of group politics: leaders, councils, votes, splits, merges, war with demands first, trade, radio | Unchanged: its own plan, starting from these |
 | 13 | Yes: people far away eat, travel real road hours, trade, fight and die | The same pick |
 | 14 | Aiming alone draws words, "no opinion change". A spoken threat or a hold-up is remembered | **Pick changed** to match |
 | 16 | Loyalty as its own thing, and nineteen traits, among them proud, greedy, deceitful, paranoid, loyal | **Pick widened:** loner and loyalty (the game's), plus pride and honesty |
 | 17 | Yes, both ways. They lie about feelings, names and places; you can lie and it is checked against what they later see. A caught liar is trusted less | **Pick changed** to yes |
-| new 18 | Three things hold a person to you: love, fear and need, plus loyalty | A new choice: see 18 |
-| new 19 | No numbers shown, ever. A vague cue at most ("Wary of you. Hand near the knife.") | A new choice: see 19 |
+| new 18 | Three things hold a person to you: love, fear and need, plus loyalty | Settled 2026-12-23: three, kept apart |
+| new 19 | No numbers shown, ever. A vague cue at most ("Wary of you. Hand near the knife.") | Settled 2026-12-23: never, in any mode |
 
 **What he found did not work there** (from its own notes): riding on another mod's people and fights; building new things on things not yet played ("content on untested content = bad"); idle people; about forty windows and menus; visible relationship numbers; a friendly word being taken as an invitation to move in.
 
@@ -157,7 +162,7 @@ One commit each, one test button each, a lesson each. Sizes: small is one build,
 | P4 | **Signs, and the door to talk** | Survivors use the game's own emotes, and read yours when they see them: a wave, "stop", "come here", hands up. They hear a shout. Talk itself (the dialogue tree) has its own plan and plugs in here | "Sign test" | Large |
 | P5 | **Giving and treating** | You hand a survivor food and they remember it. One who trusts you lets you treat their wound, and may treat yours. Survivors do both for each other | "Give test", "Tend test" | Medium |
 | P6 | **Trade** | Swap things with a survivor. What a thing is worth to them depends on what they are short of. No money | "Trade test" | Medium |
-| P7 | **Going along together** | Ask someone to come with you; they weigh it. Two walk as a pair: one follows the ground the other walked, they keep pace, wait at doors, tell each other what they know. Pairs form between survivors too | "Together test" | Large |
+| P7 | **Partying up** | Ask someone to come with you; they weigh it. Two walk as a pair: one follows the ground the other walked, they keep pace, wait at doors, tell each other what they know. Pairs form between survivors too | "Together test" | Large |
 | P8 | **Falling out** | Survivors hold grudges against each other, rob when desperate (a demand first), defend their home against a stranger, and fight, with the wound rules they already have. Others who see it help the one hurt | "Feud test", "Trespass test" | Large |
 | P9 | **A shared home: the first group** | Two who trust each other move into one house, share its food, treat each other and stand by each other. A third can be let in if those inside trust them. People leave when it stops being good | "Household test" | Large |
 | P10 | **Word of mouth** | What you did reaches people who did not see it, only by being told, face to face, and weaker each telling | "Told test" | Small to medium |
@@ -183,7 +188,18 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 ### P2. Sizing someone up
 
 - **Rule (real life):** a stranger is judged by what shows. Things that count, each a weight: a weapon in hand, and whether it is up; blood on them; how hurt they look; running or calm; alone or with others; what they are doing (fighting zombies, going through a house, standing in my home); how close, and whether they are coming closer; day or night; and whether I am armed, hurt, cornered, or at home.
-- **Against their own nature:** trust (read for the first time), caution, nerve, kindness.
+- **Against their own nature:** trust (read for the first time), caution, nerve, kindness, temper, and the four new numbers (Joe's choice 16, settled: loner, loyalty, pride, honesty), which this stage adds to every person.
+- **A natural spread of people (Joe, 2026-12-23).** Nobody is given a label. The spread of those numbers is set so that the world holds the mix you would expect, and the shares below are a starting guess, his to change:
+
+  | What they are like to a stranger | Roughly | How it shows |
+  | --- | --- | --- |
+  | Open | 1 in 6 | Greets you, lets you near, talks |
+  | Wary but civil | nearly half | Watches, keeps a few tiles, will talk, not about themselves |
+  | Wants nothing to do with you | 1 in 4 | Moves off, or tells you to keep walking; will not talk |
+  | Takes what they can | 1 in 10 | Friendly or quiet until they have the edge, then a demand |
+  | Kills on sight | 1 in 30 | No warning. Still weighs the odds: they are deadly, not stupid, and do not start what they would lose |
+
+  The same person is not the same to everyone: someone who wants nothing to do with strangers may be warm to a person who has earned it. The shares are about first meetings.
 - **The answer is a stance toward that one person**, blurred per person and moment: at ease, wary, afraid, or set against them. It shows in what they do: carry on; turn and keep watch; keep so many tiles off; move away or go indoors; or the warning that already exists ("back off").
 - **It applies to you.** Walking up to a stranger with an axe in your hand is not the same as walking up with empty hands. The repeated "hey" goes: one greeting, when the stance allows it.
 - **A challenge before anything else.** A wary person who cannot or will not move off (at home, cornered, or steady and armed) tells you to stop there, and to put the weapon away. You answer by what you do, with things the game already has: stop, put it away, the surrender sign, walk back. Doing it eases them; ignoring it makes it worse. A calm ending is remembered, so the same person does not challenge you again an hour later.
@@ -197,10 +213,19 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 - **Rule (real life), built on the grudge memory:** one memory per person about each person they know. Against: blows (built), a weapon held on them, theft they saw, a broken deal. For: saved from a zombie (built), a wound treated, food or goods given, a fair trade, time spent near each other in peace, a fight fought side by side, a promise kept, and a kind word (a little, and only so much in a day). A broken promise and a lie found out count against.
 - **Trust in someone is worked out, never stored:** what they hold for you, less what they hold against you, plus how long they have known you, through their own trusting nature. A trusting person gets there in days; a wary one in weeks.
 - **Fading:** as grudges do, and toward their own resting view of people, not toward nothing: a trusting person drifts back to mild goodwill, a wary one to mild doubt. A small kindness fades in days. Someone who saved your life is not forgotten, as a really bad wound is not.
-- **Who started it.** A blow is judged with what was going on. Accidents are let go already (a zombie on the line); the same now for a gun pointed past them at a zombie. And whoever struck or threatened first is the one it is held against: hitting back is not held against you by anyone who saw the start. Someone who saw only the end may judge it wrong, as in life.
+- **Who started it.** A blow is judged with what was going on. Accidents are let go already (a zombie on the line); the same now for a gun pointed past them at a zombie.
+- **A weapon pointed at them (Joe, 2026-12-23).** A bat or a knife raised at someone draws a reaction and nothing more. A gun pointed at someone draws a warning to put it down; kept on them after that, it is a threat: held against you, feared, and answered as a threat is today. And whoever struck or threatened first is the one it is held against: hitting back is not held against you by anyone who saw the start. Someone who saw only the end may judge it wrong, as in life.
 - **The reason is kept in words** (the memory already keeps the worst of it): "you treated my leg", "you robbed me". Every refusal later in this plan says its reason from here.
-- **Fear is worked out, not stored.** How afraid they are of someone is what that person has done to them and in front of them, and how dangerous that person looks beside them (P2's sizing up). Someone can do as they are told out of fear alone: they resent it, it shows in small ways, and they turn when the fear lifts (you are hurt, asleep, or outnumbered). Need is not stored either: it is their real hunger, thirst, wounds and being alone. Joe's choice 18.
-- **No numbers on screen** (choice 19). What someone thinks of you shows in how they act.
+- **Three reasons to stay with someone (Joe, 2026-12-23: "i still want some level of love, fear, and need, for a reason to stay partied with you or work at your base. Think: Love is Rick, Fear is Negan, Need is Jesus").** Kept apart, per person about each person, because they feel different and end differently:
+
+  | | Comes from | Someone held by it | It ends when |
+  | --- | --- | --- | --- |
+  | **Love** | The good side of the memory: saved, treated, fed, time together, a kept word | Stays through hard times, stands by you, forgives a mistake | Harm from you, a broken word, long neglect. Slowly |
+  | **Fear** | What you did to them or in front of them, and how dangerous you and yours look beside them | Does as told, says little, resents it. Small signs: things go missing, they hang back | The fear lifts: you are hurt, asleep, outnumbered, or gone. Then they leave, or turn on you |
+  | **Need** | What they get from you that they could not get alone: food, a safe bed, treatment, protection. Read from their real hunger, wounds and safety | Stays and works while it lasts. No warmth owed | You stop providing, or someone offers better |
+
+  Any one is enough to keep a person in a party or a home; which one it is decides how they behave there and how it ends. A person can hold more than one. Love is the only one that survives bad weeks. Loyalty (the new number) is how hard any of them is to break.
+- **No numbers on screen, in any mode** (Joe's choice 19, settled). What someone thinks of you shows in how they act and what they say. The numbers can be read by an add-on through a hook; the core never draws them.
 - **What reads it:** the stance of P2 (a friend may come close with a weapon out), steadiness in a fight and running to friends (the hook that exists), and every later stage.
 - **Test.** A deed raises it, a blow lowers it, an unseen deed does nothing, and it never drops below the share that "never goes".
 - Rate: on the event only. Nothing ticks; "how much now" is worked out from "how much, since when", as today.
@@ -237,11 +262,13 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 - **Real life for the rest:** no money. A survivor values a thing by their own need: what they are short of is worth more to them, what they have plenty of is worth less. They will not trade away the last of what keeps them alive. A fair deal counts for you a little; a deal they felt forced into counts against you.
 - **Test.** A survivor short of water and long on food is offered water for food and takes it; offered a bad deal, refuses and says why.
 
-### P7. Going along together
+### P7. Partying up
 
 - **Rule (real life):** people travel together when it is safer or easier than alone. Asking is a sign or a word; the answer weighs trust in you, their own need (hungry and alone says yes sooner), their nerve, how much they like company at all (the loner number, choice 16), and what they would leave behind (a home, a stocked larder). A "no" says why.
 - **How it looks.** The pair moves as tactics stage T1 already describes: one follows the ground the other walked, keeps pace, goes through a door one at a time, waits when the other falls behind. No teleporting, no magic leash.
-- **It is not obedience.** A companion eats, sleeps and flees by their own needs. They can say no to a thing, and they leave when being with you is worse than being alone: starved, hurt by you, or dragged into fights.
+- **Survivors party up with each other, not only with you.** Two who meet, get on, and are each better off not alone start walking together; a third can fall in. This is the thing to see by the end of the module. A party is people travelling together; if it settles in one house it becomes a household (P9).
+- **What holds a party is love, fear or need** (P3), and it shows: a party held by love waits for its slowest and shares its food; one held by need splits when the food runs out; one held by fear loses people in the night.
+- **It is not obedience.** A companion eats, sleeps and flees by their own needs. They can say no to a thing, and say why. They leave when none of the three holds them any more.
 - **They tell each other things:** where water is, which house is empty, where zombies were. Told when together, not sent through the air. How much they tell follows trust: the truth, something vague, or nothing; and from a dishonest person who is set against you, a lie (choice 17). A lie is found out only by what is seen later.
 - **Between survivors:** pairs form the same way, without you.
 - **Test.** A survivor who trusts you is asked along and follows through a door and round a corner; one who does not, refuses. PASS on both.
@@ -250,7 +277,7 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 ### P8. Falling out
 
 - **Rule (real life):** people do not attack strangers for nothing. A fight between survivors needs a reason, and the reasons are: a grudge; hunger or thirst bad enough to rob (a demand first: "leave the bag"); a stranger in their home who will not go; or the rare hostile nature that already exists.
-- **One gate before any first blow between people:** a warning and a few seconds to answer it, unless the other struck first. The hostile warning that exists becomes this gate, for everyone.
+- **One gate before any first blow between people:** a warning and a few seconds to answer it, unless the other struck first. The hostile warning that exists becomes this gate. **The one exception is the rare few who kill on sight** (P2): no warning from them.
 - **A grudge grows in steps,** as it would: words and keeping away, then fists, then a weapon, then coming back later with someone who will stand with them.
 - **It works both ways.** You can hold a survivor up as they can hold you up: whether they fold is the sizing up of P2 (a gun pointed counts for more than a gun held, a weapon for more than a threat with empty hands, which is called as a bluff).
 - **Lesser wrongs count too**, each small: a weapon held on someone, taking from their home, breaking into it. Defending your own home is never a wrong.
@@ -266,7 +293,8 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 - **Real life for the rest.** A group here is a household: people who share one home and its food. It starts when one of two who trust each other asks the other in. There is no size limit; what limits it is beds, food, and that a newcomer has to be trusted by the people already inside (the wariest of them counts most).
 - **What members do for each other:** share the larder, treat each other, stand by each other in a fight (the "sides" combat was waiting for), come home to the same place, tell each other what they saw.
 - **Who leads:** nobody has to. When something must be decided for all, the one the others trust most is listened to (the tactics plan builds on this). Ambition is read here for the first time: it is who wants to be that person.
-- **Leaving:** when the home is worse than being alone (no food, danger), or after harm from a member; sooner for some than others (the loyalty number, choice 16). A household of one is just a home again.
+- **Leaving:** when none of love, fear or need holds them any more (P3): the home is worse than being alone, the one they feared is gone or weak, or a member did them harm. Sooner for some than others (the loyalty number). A household of one is just a home again.
+- **Working at your base.** Someone living with you does a share of the work for the same three reasons, and how they do it follows the reason: gladly, grudgingly, or for as long as they are fed.
 - **Coming to look first.** Someone asked in may come and see the place before deciding, and may set one condition (a friend comes too; a bed of their own).
 - **Asking in and being refused:** the answer says why, and roughly how far off you are ("we don't know you well enough yet").
 - **You:** a household can ask you in, and you can ask someone into yours. Joe's choices 7 and 8.
@@ -284,7 +312,10 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 - **The game's rule:** a player has boredom, unhappiness and stress. Boredom rises indoors and with nothing to do, and falls while speaking and (slowly) with people near. Unhappiness follows boredom and stress. Stress comes from noise, wounds and blood. The stage starts by reading each sum from the jar, as the needs were read.
 - **What they do about it:** worked out from time gone by, like hunger. A bored or unhappy survivor has one more thing the goal picker can score: go where people they know are, sit with them, swap a few lines. This is what makes two neighbours visit each other with nothing to trade.
 - **Real life for the rest:** how much company someone wants is their own (the loner number).
-- **Grief (real life; the game has none, and Joe built it in his earlier mod).** Someone who loses a person they were close to grieves: it weighs on their mood, fades over days, and for the closest never quite goes. It is one more source of unhappiness in the game's own sum, not a system of its own. Breakdowns and funerals are later.
+- **Beyond the game (Joe, 2026-12-23: "we can expand it outside of the games base stuff").** The game's three moods by the game's rules are the base. On top, from real life and from his earlier mod:
+  - **Grief:** someone who loses a person they were close to grieves. It weighs on their mood, fades over days, and for the closest never quite goes.
+  - **Loneliness:** long alone wears on most people, less on a loner. It is what sends a person toward others, and into a party.
+  - Later, each its own small build: breakdowns under long strain, a good day that lifts someone, a household's shared morale.
 - **What it changes elsewhere:** the game makes an unhappy player slower at tasks; the same for them. A stressed person is quicker to be wary (P2).
 - **Test.** A survivor made bored, with someone they know nearby and with nobody: PASS when the first goes to them and their boredom falls at the game's rate, and the second does not.
 - Rate: worked out when asked; scored with the other goals, on news only.
@@ -299,7 +330,7 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 ### P13. Self-test, a long run and fresh eyes
 
 - An "Interaction self-test" in Run all checks, one step per stage.
-- The Day test with a dozen people over two game days, counting: meetings, greetings, gifts, fights, households, errors, and the work done per second.
+- The Day test with a dozen people over two game days, counting: meetings, greetings, gifts, fights, parties formed and broken, households, errors, and the work done per second.
 - Two helpers who did not write it, asked only for faults a player would meet, with proof.
 
 ## 8. How often things run
@@ -322,7 +353,8 @@ Nothing here runs every frame. A world where nobody is near anybody pays for the
 
 ## 9. Not in this plan
 
-- **Groups against groups**: sides, territory, alliances, feuds between households, raids. The next plan ("Groups and politics"), once households exist and have been watched for a while.
+- **Group politics, diplomacy and trade between groups** (Joe, 2026-12-23: "group politics, diplomacy, and trade will come later"): sides, territory, alliances, feuds, raids, deals, caravans. Their own plan, after dialogue, starting from what his earlier mod decided. Swapping things between two people (P6) stays in this plan.
+- **The dialogue tree** (his call): its own plan, next.
 - **Squads, formations, tactics**: `tactics-plan.md`. Its first stage (two together) is this plan's P7.
 - **Custom sign clips** (throat slit, and any sign the game lacks): with the looks round, `combat-plan.md` piece 16.
 - **More than one player in every corner of the code**: the memory is keyed by name from the start, so it carries; the rest is multiplayer work.
@@ -331,7 +363,7 @@ Nothing here runs every frame. A world where nobody is near anybody pays for the
 
 ## 10. Joe's choices
 
-Only choice 1 is settled. Each of the others has a suggestion and the reason for it: the game's rule, real life, or what he decided before in A-Life NPC Overhaul (section 4b). They are his.
+Joe answered on 2026-12-23. Settled in his words: 1, 9, 11, 12, 14, 16, 18, 19. For the rest he was asked "Follow Overhaul on everything except the six I flagged?" and answered the six, so they are taken as following his earlier mod (section 4b) until he says otherwise. All of it stays his to change.
 
 | # | The choice | The options | Suggestion, and why |
 | --- | --- | --- | --- |
@@ -343,17 +375,19 @@ Only choice 1 is settled. Each of the others has a suggestion and the reason for
 | 6 | Will survivors take from your things? (living-plan call 4) | (a) Never from a player's rooms. (b) As from anyone's home: for a reason, and held against them if seen | **(a) until P8 is built and watched, then (b).** Overhaul was (b) |
 | 7 | Can a household ask you in, and can you ask people into yours? | Both / only you ask / neither | **Both, as in Overhaul,** and as the game's factions work. They may come and look first, and those inside have a say |
 | 8 | Do people living with you obey you? | (a) Always. (b) Weighed, and they say why not | **(b), as in Overhaul** and as your call for squads |
-| 9 | What makes people violent? | (a) Only a grudge. (b) A grudge, need (a demand first), a stranger in their home. (c) Bandits as a kind of person | **(b), as in Overhaul:** never from personality alone, always a warning or a demand first. Open with it: keep or drop the hostile nature built in combat (H8), which is nature alone with a warning |
+| 9 | What makes people violent? | A grudge only / a grudge, need, a stranger in their home / bandits as a kind of person | **Settled by Joe, 2026-12-23:** "there should be the rare few that kos, the not so rare few that want nothing to do with you, etc. make it a natural balance of who youd expect in a world setting like TWD". Most people need a reason and give a warning or a demand first. The spread of natures (P2's table) includes a rare few who kill on sight. The shares are a starting guess, his to change. The hostile nature built in combat stays |
 | 10 | Do some survivors start out knowing each other? | (a) Everyone starts alone. (b) Some start as a pair | **(b), pairs only:** family, partners or friends, as in Overhaul and as the game's own unfinished survivors could be made. A pair keeps "nothing spawns big" |
-| 11 | Mood | (a) Only the game's three (bored, unhappy, stressed), by the game's rules. (b) Those plus grief. (c) All that Overhaul had: grief, loneliness, breakdowns, morale | **(b).** Your rule since then is the game first, then real life. The game has the three, and makes company ease boredom. Grief is real life and the game has nothing for it. Breakdowns and the rest can come later, each on its own |
-| 12 | Does this plan end at households? | (a) Yes; groups against groups is its own plan. (b) Plan politics now too | **(a).** After the dialogue plan. It starts from what Overhaul decided |
+| 11 | Mood | The game's three only / plus grief / all his earlier mod had | **Settled by Joe, 2026-12-23:** "we can expand it outside of the games base stuff". The game's three by the game's rules as the base; grief and loneliness on top in P11; breakdowns, good days and a household's morale as later small builds |
+| 12 | Does this plan end at households? | Yes / plan politics now too | **Settled by Joe, 2026-12-23:** "group politics, diplomacy, and trade will come later". This plan ends with parties and households |
 | 13 | Do people meet and form households where you cannot see? | Yes / only near you | **Yes, as in Overhaul** (P12) |
-| 14 | Is a weapon pointed at someone held against you? (combat's A2) | (a) Yes, always. (b) Pointing alone draws a reaction but no grudge; a threat or a hold-up is remembered | **(b), as in Overhaul** |
+| 14 | Is a weapon pointed at someone held against you? (combat's A2) | Always / never / by kind of weapon | **Settled by Joe, 2026-12-23:** "melee is a reation, a ranged weapon is a threat after a warning to put it down". A melee weapon raised at someone: a reaction only. A gun: a warning to put it down, and a threat if it stays on them |
 | 15 | The order | As listed / the unfriendly side (P8) before the friendly side (P4 to P7) | **As listed.** The friendly side is what you will meet every day |
-| 16 | New personality numbers. Today: nerve, caution, kindness, trust, temper, ambition | (a) None. (b) Loner and loyalty, which the game's makers gave their survivors. (c) Those plus pride and honesty, from Overhaul | **(c).** Loner: who seeks people out. Loyalty: who leaves first. Pride: who will not be told or bought. Honesty: who lies. Fresh saves only, so adding costs nothing |
+| 16 | New personality numbers. Today: nerve, caution, kindness, trust, temper, ambition | None / loner and loyalty / those plus pride and honesty | **Settled by Joe, 2026-12-23: "YES".** Loner, loyalty, pride and honesty are added, in P2 |
 | 17 | Do survivors lie to you, and can you lie to them? | (a) No. (b) Yes, both ways | **(b), as in Overhaul:** by how honest they are and what they think of you. Found out only by what is seen later; a liar found out is trusted less. Most of it lands in the dialogue plan |
-| 18 | What holds a person to you? Overhaul had three: love, fear and need, plus loyalty | (a) Three numbers kept per person, as in Overhaul. (b) One memory (what you did for and to them); fear and need worked out from what is real | **(b).** The same behaviour with less to go wrong: need is their real hunger, wounds and being alone; fear is what you did and how dangerous you look. Someone held only by fear still obeys, resents it, and turns on you when they can |
-| 19 | Do you ever see a number for what someone thinks of you? | Never / a vague cue / numbers | **Never a number, as in Overhaul.** How they act tells you; at most a short cue in words |
+| 18 | What holds a person to you? | Three kept apart / one memory | **Settled by Joe, 2026-12-23:** "i still want some level of love, fear, and need, for a reason to stay partied with you or work at your base. Think: Love is Rick, Fear is Negan, Need is Jesus from the walking dead". Three, kept apart (P3's table) |
+| 19 | Do you ever see a number for what someone thinks of you? | Never / a vague cue / numbers | **Settled by Joe, 2026-12-23:** "never. not even in a seperate mode. remember this is a framework, modules can change it". The core never draws one and has no setting for it; an add-on can read them through a hook |
+
+Still open, and new: **the shares in P2's table** (open 1 in 6, wary nearly half, wants nothing to do with you 1 in 4, takes what they can 1 in 10, kills on sight 1 in 30). A starting guess; best judged after the Day test shows a dozen people meeting.
 
 ## 11. Handover: for whoever builds this
 
