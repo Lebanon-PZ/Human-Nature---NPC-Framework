@@ -703,7 +703,8 @@ function Sense.update(body, rec, st, now, P)
         st.senseAt = now + Sense.SEEN_MS - SLACK
         local standing = rec.goalX == nil and not st.fleeing
         local turned = false
-        if not standing then
+        local fixed = standing and HN.Goals ~= nil and HN.Goals.fixed(st) -- (v0.2.95: at a tap they see you, and drink on)
+        if not standing or fixed then
             st.lookX, st.lookY = nil, nil -- look again once it stops
         elseif seenD2 > 0.25 and not st.stand and (byBeam or seenD2 <= Sense.TURN_R * Sense.TURN_R) then
             local tx, ty = P.x[seen], P.y[seen]
@@ -718,6 +719,7 @@ function Sense.update(body, rec, st, now, P)
             local how = " and turns to look"
             if st.fleeing then how = ", but keeps running"
             elseif not standing then how = ", but keeps walking"
+            elseif fixed then how = ", but stays at the tap"
             elseif not turned then how = "" end
             local what = " notices you, "
             if byBeam then what = " notices your light on them, "

@@ -27,6 +27,10 @@
 --    face               the nearest survivor is turned to face the player: several tests
 --                       want to be seen first ("stand in front of them"). Follow it with
 --                       a wait: of a few seconds, for their eyes to catch up
+--    shot:<name>        (v0.2.95) the game takes a picture of itself: Zomboid/Screenshots/HN_<name>.png.
+--                       A picture taken from outside shows only the loading screen when the
+--                       game is full screen. For a picture in the middle of a test, press
+--                       it with do: and then wait and shot ("do:pack wait:3 shot:drink")
 --    reload             save, read the mod's files again, come back, carry on
 --    quit               save and close the game
 -- The answer's word is the worst one heard: FAIL, NOT RUN, NOT PROVEN, NOT DONE, PASS;
@@ -157,6 +161,9 @@ function Auto.begin(step, now, player)
     elseif key == "hour" then
         -- (v0.2.85) the clock put to this hour: tests that need to be seen fail in the dark
         getGameTime():setTimeOfDay(tonumber(arg) or 12)
+        c.kind, c.verdict = "set", "SET"
+    elseif key == "shot" then
+        getCore():TakeFullScreenshot("HN_" .. string.gsub(arg, "[^%w]", "") .. ".png")
         c.kind, c.verdict = "set", "SET"
     elseif key == "place" then
         -- (v0.2.86) a new survivor this many tiles off down open ground, facing the player

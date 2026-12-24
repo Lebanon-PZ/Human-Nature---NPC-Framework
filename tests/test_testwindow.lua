@@ -782,6 +782,14 @@ end)()
         "place:4 asks for a survivor 4 tiles off; with no open row it says so (" .. tostring(lines(OUT)[4]) .. ")")
     H.expect(placed.pick == "x" and HN.RT.testPick == nil, "the placed one is the tests' survivor from then on, until the run ends")
     getGameTime = realGT
+    -- (v0.2.95) a picture taken by the game itself
+    local realCore, shot = getCore, nil
+    getCore = function() return H.java("Core", { TakeFullScreenshot = function(_, n) shot = n end }) end
+    files[CMD], files[OUT] = "86 shot:eat../1", nil
+    fns.minute()
+    advance(2)
+    getCore = realCore
+    H.expect(shot == "HN_eat1.png" and lines(OUT)[2] == "STEP 1/1 | shot:eat../1 | SET | 0 s | errors +0", "shot:<name> asks the game for a picture, with a safe file name (" .. tostring(shot) .. ")")
 
     -- the worst word stands; a self-test's count; a test that never answers
     Win.ACTIONS.gun = function()

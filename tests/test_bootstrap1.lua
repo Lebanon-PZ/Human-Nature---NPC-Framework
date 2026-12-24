@@ -386,6 +386,8 @@ local function makeZombie(x, y, z)
                 -- (v0.2.24) to an exact spot: only the goal is set
                 pathToLocationF = function(_, x, y, z)
                     bump("pathToLocationF"); s.exact = { x, y, z }
+                    -- (v0.2.95) a survivor's last step to a sink; stepBlocked (set by a test) = somebody is in the way
+                    if s.vars.HumanNature == true and not stepBlocked then s.x, s.y = x, y end
                     s.sound = { math.floor(x), math.floor(y), math.floor(z) }
                 end,
             })
@@ -11679,6 +11681,7 @@ local function section51()
     H.expect(H.logged(who .. " drinks at the sink %(thirst 26 to 0%)") and N.value(rec, "thirst", N.now()) < 0.01,
         "they drink as a player does: thirst to 0")
     H.expect(tapsOn() == 0, "and the drinking sound stops when the drink is done (it loops in the game)")
+    seconds(2)
     H.expect(math.abs(sink.water - (3 - 0.52)) < 0.001 and count("useFluid") == 1, "the water comes out of the sink: thirst x 2 = 0.52 of it")
     H.expect(wst.goal == nil and wst.gLast ~= nil and wst.gLast.ok == true, "the goal is done")
     seconds(3)
@@ -11751,7 +11754,7 @@ local function section51()
     H.expect(wst.goal ~= nil and wst.goal.name == "drink", "once there, they think again: still thirsty, they go for a drink")
     -- the sink runs dry; no other building near: a dry house, then they give up for an hour
     sink.water = 0
-    follow(4)
+    follow(6)
     H.expect(H.logged("finds no water any more at 5006,5002") and (rec.places == nil or #rec.places == 0),
         "the sink is dry: they know it no more")
     follow(10)
@@ -12139,7 +12142,7 @@ local function section53()
     seconds(1)
     H.expect(H.logged(who .. " sees a kitchen and goes there to look for food") and rec.goalX ~= nil and rec.goalX <= 6003,
         "a glance shows the kitchen through the doorway: they leave the bedroom and go there (" .. tostring(rec.goalX) .. ")")
-    follow(12)
+    follow(15)
     H.expect(H.logged(who .. " eats Crackers from the counter") and not H.logged("finds no food in this building"),
         "and eat there")
     -- going through the kitchen, a living room coming into view does not pull them out
@@ -12164,7 +12167,7 @@ local function section53()
     seconds(1)
     H.expect(P.knowsRoom(rec, "6002") and not H.logged("sees a livingroom"),
         "the living room comes into view mid-search: they stay with the kitchen, it suits better")
-    follow(10)
+    follow(13)
     H.expect(H.logged(who .. " eats Crackers from the fridge"), "and find the food in the kitchen after all")
     losRule = nil
     losRule = nil
@@ -26021,6 +26024,81 @@ local function section116()
     rulesLoaded = nil
     H.expect(H.logged("DRINK TEST FAIL: " .. name .. " drinks at the sink %(thirst 26 to 0%), but a move did not play: tap %(did not play%), fill %(did not play%)"), "drunk, but nothing to see: FAIL")
     H.expect(HN.Meal.seen == nil, "(the list is only kept for a test)")
+    -- (v0.2.95, Joe: "he turned to look at me") at the tap they face it to the end
+    do
+        local b, So = st(body), HN.Sound
+        local function east() return b.fwd ~= nil and b.fwd[1] > 0.99 end
+        local function thirsty()
+            G.drop(stt, "test")
+            tapHas, e1.fl = 10, 0.5
+            C.touch(rec)
+            N.set(rec, "thirst", 0); N.set(rec, "thirst", 0.26)
+            for _ = 1, 40 do if b.vars.HNMeal == "tap" then break end seconds(0.1) end
+            return b.vars.HNMeal == "tap" and east()
+        end
+        local function hears(what, hy) return So.react(body, rec, stt, HN.now(), what, 5, 9860, hy, 0, b.x, b.y, 0, nil, 1, false) end
+        placePlayer(9861.7, 9863.5)
+        stt.seesPlayer, stt.lookX = false, nil
+        H.expect(thirsty(), "(at the tap, facing it)")
+        playerInvisible = false
+        H.clear()
+        local always, filled = true, false
+        for _ = 1, 48 do
+            seconds(0.25)
+            if stt.goal ~= nil and not east() then always = false end
+            if b.vars.HNMeal == "fill" then filled = true end
+        end
+        H.expect(always and filled and H.logged(name .. " notices you, 3 tiles away, but stays at the tap"), "you walk up behind them: they notice, and face the tap until the last bottle is full")
+        seconds(4)
+        H.expect(stt.goal == nil and not east(), "done: now they turn to look at you")
+        playerInvisible = true
+        placePlayer(9850.5, 9850.5)
+        seconds(4)
+        H.expect(thirsty() and hears(So.WHAT_PERSON, 9855) == ", but stays at the tap" and east() and b.vars.HNMeal == "tap", "somebody makes a noise: they drink on")
+        b.fwd = { 0, 1 }
+        seconds(1.1)
+        H.expect(east(), "turned by something else, a push say: back to the tap within a second")
+        local realNerve = So.nerve
+        So.nerve = function() return 0 end
+        local how = hears(So.WHAT_ZOMBIE, 9855)
+        H.expect(how == " and turns toward it" and b.fwd[2] < -0.99 and b.vars.HNMeal == "" and stt.goal ~= nil, "a zombie heard: they stop and look (" .. how .. ")")
+        seconds(1.1)
+        H.expect(b.vars.HNMeal == "" and not east(), "for a few seconds")
+        seconds(4)
+        H.expect(b.vars.HNMeal == "tap" and east(), "nothing came: back to it")
+        H.expect(hears(So.WHAT_ZOMBIE, 9855) == ", but stays at the tap" and east() and b.vars.HNMeal == "tap", "it groans again further off: they finish their drink")
+        So.nerve = realNerve
+        seconds(12)
+        H.expect(near(b.x, 9861.5 - G.REACH) and near(b.y, 9860.5), "they stood right up to the sink, straight in front of it (" .. b.x .. "," .. b.y .. ")")
+        H.expect(stt.goal == nil and near(N.value(rec, "thirst", N.now()), 0, 0.01) and G.fixed(stt) == false and G.startled(stt) == true, "and are free to turn again")
+        -- somebody in the way: they make do; led off half way through: they walk back first
+        b.x, b.y = 9860.1, 9860.5
+        stepBlocked = true
+        calls.pathToLocationF = 0
+        H.expect(not thirsty() and b.vars.HNMeal ~= "tap" and count("pathToLocationF") == 1, "the way to the sink is blocked: they try, once")
+        seconds(3)
+        H.expect(b.vars.HNMeal == "tap" and b.vars.bPathfind == false and east(), "and after four seconds drink from where they are, no longer walking")
+        stepBlocked = nil
+        G.stopUse(stt.goal)
+        b.x, b.y = 9864.5, 9866.5
+        seconds(1.1)
+        H.expect(b.vars.HNMeal ~= "tap" and stt.goal.stage == "go" and rec.goalX == 9860 and rec.goalY == 9860, "five tiles from the sink nobody drinks: back to it")
+        G.drop(stt, "test")
+        rec.goalX, rec.goalY, rec.goalZ = nil, nil, nil
+        N.set(rec, "thirst", 0)
+        b.x, b.y = 9860.5, 9860.5
+        -- an order while they step up: the walk is theirs
+        b.vars.bPathfind = true
+        rec.goalX = 1
+        G.endStep({ stepAt = 1, stepBody = body, stepRec = rec })
+        H.expect(b.vars.bPathfind == true, "a walk ordered meanwhile is left alone")
+        rec.goalX = nil
+        b.vars.bPathfind = false
+        seconds(2)
+        b.fwd = { 1, 0 }
+        hears(So.WHAT_PERSON, 9855)
+        H.expect(b.fwd[2] < -0.99, "(away from the tap a noise turns them, as before)")
+    end
     placePlayer(9850.5, 9850.5)
     -- a tap nearly dry, and one who can hardly carry more
     e1.fl, tapHas = 0.2, 0.3
@@ -26143,6 +26221,9 @@ local function section116()
         end
         local r1, low1, high1 = lieOn("Sleeping Bag")
         local r2, low2, high2 = lieOn("Bed", "23")
+        local seat = H.java("IsoObject", { getProperties = function() return H.java("PropertyContainer", { get = function(_, k) return ({ CustomName = "Chairs", BedType = "averageBed" })[k] end }) end })
+        local couch = H.java("IsoObject", { getProperties = function() return H.java("PropertyContainer", { get = function(_, k) return ({ CustomName = "Couch", BedType = "averageBed" })[k] end }) end })
+        H.expect(G.isChair(seat) and not G.isChair(couch), "(v0.2.95) a chair is a chair whatever kind of bed the game calls it; a couch is not")
         H.expect(r1 == false and low1 == "sleep" and high1 ~= true and r2 == false and low2 ~= "sleep" and high2 == true and b.vars.HNSleep == false and b.vars.HNSleepFloor == "", "on a sleeping bag they lie on the ground, on a bed up on it")
         HN.removeAll()
 

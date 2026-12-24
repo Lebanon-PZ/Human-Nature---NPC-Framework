@@ -905,6 +905,10 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
     -- are already watching the player who made it.
     if rec.goalX == nil and Sound.turnTo(body, rec, st, what, felt) and not (who == Sound.PLAYER and st.seesPlayer == true)
             and HN.dist2(x, y, hx + 0.5, hy + 0.5) > 0.25 then
+        -- (v0.2.95) at a tap: only a zombie is worth looking up for, once
+        if HN.Goals ~= nil and HN.Goals.fixed(st) and (what ~= Sound.WHAT_ZOMBIE or not HN.Goals.startled(st)) then
+            return ", but stays at the tap"
+        end
         body:faceLocationF(hx + 0.5, hy + 0.5)
         st.senseAt = now
         -- and their next look for zombies is now too (v0.1.51): they turned to see

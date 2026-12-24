@@ -703,7 +703,8 @@ local function look(body, rec, st, now, x, y, z)
     end
 
     -- a look all round that found one: they turn to face it (1 engine call)
-    if round and seenX ~= nil and HN.dist2(x, y, seenX, seenY) > 0.25 then
+    -- (v0.2.95: at a tap the drink is broken off for it, once)
+    if round and seenX ~= nil and HN.dist2(x, y, seenX, seenY) > 0.25 and (HN.Goals == nil or HN.Goals.startled(st)) then
         body:faceLocationF(seenX, seenY)
     end
 

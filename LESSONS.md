@@ -6463,3 +6463,31 @@ The `or "eat"` matters with 300 mods: a word we have never heard of gives plain 
 **Watch out for.** The thing in their hand is a copy made for show. The real one stays in the cupboard until it is eaten. If a zombie turns up half way, there is nothing to put back.
 
 **Try it.** In `HN_Meal.lua` change `eatsmall = "small"` to `eatsmall = "pizza"`, reload the world, and watch someone eat berries like a slice of pizza.
+
+## 238. Close enough for what? (v0.2.95)
+
+**What we built.** Survivors step right up to the sink, and keep facing it while they drink.
+
+**What went wrong.** Joe: "they dont get close enough" and "he turned to look at me and it threw off the immersion". Our walk says "arrived" up to a whole tile early. For "go to the kitchen" that is right: nobody needs an exact spot in a kitchen. For a sink it is a person drinking out of thin air.
+
+**The idea: one number can't serve two jobs.** We left the walk's number alone and added a last step with its own:
+
+```lua
+return p.x + 0.5 + dx * Goals.REACH, p.y + 0.5 + dy * Goals.REACH
+```
+
+`p.x + 0.5` is the middle of the sink. `dx` and `dy` say which side they stand on (one is 0, the other 1 or -1). So the spot is always straight in front, 0.78 of a tile from the middle.
+
+**Ask before you turn someone.** Two different files turn survivors: the one for eyes and the one for ears. Neither should know about sinks. Both now ask one question:
+
+```lua
+HN.Goals.fixed(st)
+```
+
+If something else ever needs a survivor to hold still, only that one answer changes.
+
+**What we nearly got wrong.** At first every zombie groan broke off the drink, and the drink then started over. A zombie groaning down the road every few seconds would have kept them thirsty for good. Now they look up once per drink. When you let something interrupt a job, ask what happens if it interrupts forever.
+
+**Pictures.** The game was full screen, and our screenshots from outside only showed the loading screen. The game can take its own: `getCore():TakeFullScreenshot("name.png")`. The self-running tests can now do that with `shot:name`.
+
+**Try it.** In `HN_Goals.lua` change `Goals.REACH = 0.78` to `1.2`, reload the world, press the Drink test and watch the gap.

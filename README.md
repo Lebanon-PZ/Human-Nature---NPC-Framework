@@ -1,4 +1,4 @@
-# Human Nature (v0.2.94)
+# Human Nature (v0.2.95)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -195,7 +195,9 @@ Test tools (v0.2.93): two buttons on the Carrying page hand the nearest survivor
 
 Eating and sleeping shown (v0.2.94): survivors make the player's own moves when they eat, drink, fill a bottle or open a can, with the thing in their hand. Each food is eaten the game's way for it. Their weapon is put aside meanwhile and is back in hand the moment something happens. Someone who sleeps on the ground, or on a sleeping bag, tent or mat, sits down, lies over and sleeps on the ground instead of floating above it. The Drink, Eat, Pack and Dead tired tests now fail if no move was seen. New animation files: restart the game once. Cost: a few calls as a meal starts and ends.
 
-Loaded line: `[HumanNature] loaded v0.2.94`.
+At the sink (v0.2.95): survivors walk right up to a sink or a cupboard before they use it, and face the tap until they are done drinking and filling. They still notice you or a noise, but do not turn away for it. A zombie makes them stop and look. Someone who sleeps in a chair sits in it, whatever kind of chair it is. Cost: one short walk order per drink or meal.
+
+Loaded line: `[HumanNature] loaded v0.2.95`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

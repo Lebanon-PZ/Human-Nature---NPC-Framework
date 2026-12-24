@@ -167,6 +167,10 @@ Goals.EAT_MS = 232 / 48 * 1000 -- one eating loop (the game's 232 action ticks, 
 Goals.SLEEP_VAR = "HNSleep" -- animation variable: true = lying asleep (idle/HN_HumanSleep.xml)
 Goals.SIT_VAR = "HNSleepSit" -- (v0.1.115) true = asleep sitting in a chair (idle/HN_HumanSleepSit.xml)
 Goals.FLOOR_VAR = "HNSleepFloor" -- (v0.2.94) asleep on the ground: "down", "lie", "sleep" (idle/HN_HumanGround*.xml; each hands on to the next)
+Goals.REACH = 0.78         -- (v0.2.95) at a sink or a cupboard they stand this far from the middle of it (its tile ends at 0.5, a body is 0.3 wide)
+Goals.REACH_OK = 0.12      -- this near to that spot will do
+Goals.STEP_MS = 4000       -- the last step takes this long at most
+Goals.LOOK_MS = 3000       -- (v0.2.95) a zombie seen or heard while at the tap: they look up this long
 Goals.SAFE_R = 20          -- (v0.1.115) no going to sleep with a zombie known this near
 Goals.HOUSE_LIGHTS = 4     -- (v0.1.118) lights in the rest of the house switched off, at night, at most
 Goals.MAX_CHORES = 8       -- (v0.1.118) things seen to before sleeping, at most
@@ -277,19 +281,52 @@ end
 -- Stop standing at the thing: no use under way, and its sound (it loops) stopped.
 -- Once per way out of the "use" stage; a goal that never started a sound costs one
 -- nil check.
+-- (v0.2.95) The last step to a sink is over or given up. If a walk has been ordered
+-- meanwhile (a fright, an order) that walk is theirs now: hands off.
+function Goals.endStep(g)
+    if g.stepAt == nil then return end
+    local body, rec = g.stepBody, g.stepRec
+    g.stepAt, g.stepBody, g.stepRec = nil, nil, nil
+    if rec.goalX == nil and body:getCurrentSquare() ~= nil then body:setVariable("bPathfind", false) end
+end
 function Goals.stopUse(g)
     if g == nil then return end
+    Goals.endStep(g)
     if g.lying ~= nil then Goals.getUp(g) end
     if g.mealOf ~= nil then
         Meal.stop(g.mealOf)
         g.mealOf = nil
     end
-    g.useAt = nil
+    g.useAt, g.stepped = nil, nil
     local id, body = g.soundId, g.soundBody
     g.soundId, g.soundBody = nil, nil
     if id ~= nil and body ~= nil then
         HN.tryOnce("goals.soundStop", function() body:getEmitter():stopOrTriggerSound(id) end)
     end
+end
+
+-- (v0.2.95, Joe: "drinking animation should lock them into the position the sink is. he
+-- turned to look at me and it threw off the immersion"). At the tap, drinking or filling:
+-- they face it to the end, as a player does. HN_Sense and HN_Sound ask this before they
+-- turn someone to a player or to a harmless noise. Two or three compares.
+function Goals.fixed(st)
+    local g = st.goal
+    if g == nil or g.goal.kind ~= "water" or st.warn ~= nil then return false end
+    if g.stage == "pack" then return g.useAt ~= nil or g.notBefore == nil end
+    return g.stage == "use" and (g.useAt ~= nil or (g.notBefore == nil and not g.waitSaid))
+end
+-- A zombie seen or heard is worth looking up for, once: the drink is broken off, they
+-- look, and go back to it Goals.LOOK_MS later if nothing came of it. (Once, or a zombie
+-- groaning down the road would keep them from ever finishing; one that comes near still
+-- stops them, Goals.zombieNear.) True when they may turn: they looked up, or are not at a tap.
+function Goals.startled(st)
+    if not Goals.fixed(st) then return true end
+    local g = st.goal
+    if g.looked then return false end
+    g.looked = true
+    Goals.stopUse(g)
+    g.notBefore = HN.now() + Goals.LOOK_MS
+    return true
 end
 
 local function finish(rec, st, ok, text)
@@ -430,7 +467,7 @@ arrived = function(body, rec, st, g, nowMin)
         g.scan = Places.scanStart(g.room, g.z)
         HN.log(name(rec) .. " looks through the " .. tostring(g.room.name or "room") .. " for " .. forWord(g.goal))
     elseif g.stage == "go" then
-        g.stage, g.useAt = "use", nil
+        g.stage, g.useAt, g.stepped = "use", nil, nil
         if g.goal.secure ~= nil and g.place ~= nil then
             -- (v0.1.115) make the room safe first
             local p = g.place
@@ -490,6 +527,9 @@ local function begin(body, rec, st, g, now, shown, thing, sound)
 end
 -- ... and are at it. Once a game second.
 local function meanwhile(body, st, g, now)
+    if Goals.fixed(st) and g.place ~= nil then -- (v0.2.95: whatever may have turned them, back to the tap)
+        HN.tryOnce("goals.face", function() body:faceLocationF(g.place.x + 0.5, g.place.y + 0.5) end)
+    end
     if g.mealOf ~= nil and Meal.step(st, now) then
         local id = g.soundId
         g.soundId = nil
@@ -507,6 +547,40 @@ local function meanwhile(body, st, g, now)
     end
 end
 
+-- (v0.2.95, Joe: "they dont get close enough") The last step. A walk counts as over up to
+-- a tile short, which is fine for a room and not for a sink: from there they walk right up
+-- to it, by the game's own route finder (Chase.close: an exact spot, not a tile), to
+-- Goals.REACH from the middle of the thing, straight in front of it. In the way of it
+-- somebody or something: after Goals.STEP_MS they make do with where they are. True once
+-- they are there. One engine call to start and plain math once a game second after.
+function Goals.reachSpot(p)
+    local dx, dy = p.sx - p.x, p.sy - p.y
+    if dx == 0 and dy == 0 then return nil end -- (they stand on its tile: food on the floor)
+    return p.x + 0.5 + dx * Goals.REACH, p.y + 0.5 + dy * Goals.REACH
+end
+local function stepUp(body, rec, st, g, now)
+    if g.stepped or (g.goal.kind ~= "water" and g.goal.kind ~= "food") then return true end
+    local tx, ty = Goals.reachSpot(g.place)
+    if tx == nil then g.stepped = true return true end
+    if g.stepAt == nil and not near(body, g.place.sx, g.place.sy, g.place.z) then -- (a fright took them off: walk back)
+        g.stage = "go"
+        walk(body, rec, st, g, g.place.sx, g.place.sy, g.place.z)
+        return false
+    end
+    local d = math.sqrt(HN.dist2(body:getX(), body:getY(), tx, ty))
+    if d > Goals.REACH_OK and (g.stepAt == nil or now - g.stepAt < Goals.STEP_MS) then
+        if g.stepAt == nil then
+            g.stepAt, g.stepBody, g.stepRec = now, body, rec
+            if HN.tryOnce("goals.stepUp", function() Chase.close(body, tx, ty, g.place.z, false) return true end) ~= true then g.stepAt = now - Goals.STEP_MS end
+        end
+        return false
+    end
+    Goals.endStep(g)
+    g.stepped = true
+    HN.dlog(name(rec) .. " stands " .. HN.round(d * 100) .. " hundredths of a tile from the right spot")
+    return true
+end
+
 -- Standing at the place: wait out any zombie near, face it, then use it.
 local function useStep(body, rec, st, g, now, nowMin)
     local p = g.place
@@ -519,6 +593,7 @@ local function useStep(body, rec, st, g, now, nowMin)
         end
         return
     end
+    if g.useAt == nil and not stepUp(body, rec, st, g, now) then return end -- (v0.2.95: right up to it first)
     local obj = thingAt(g, rec)
     g.obj = obj -- (read once; a sleeper is checked every pass)
     local sound = g.goal.sound
@@ -598,6 +673,7 @@ local function packStep(body, rec, st, g, now)
         finish(rec, st, true, g.doneText)
     end
     if p == nil or g.obj == nil or not near(body, p.sx, p.sy, p.z) or Goals.zombieNear(st, now, body:getX(), body:getY(), g.goal.safeR) then return done() end
+    if g.notBefore ~= nil and now < g.notBefore then return end -- (v0.2.95: looking up)
     if g.job == nil then
         g.job = HN.tryOnce("goals.after." .. g.name, g.goal.after, body, rec, st, g, g.obj)
         if g.job == nil then return done() end
@@ -607,7 +683,7 @@ local function packStep(body, rec, st, g, now)
         return
     end
     if g.useAt == nil then g.job = nil return end -- (a fright came between: the thing in hand is left)
-    if now < g.useAt then return end
+    if now < g.useAt then return meanwhile(body, st, g, now) end
     local words = HN.tryOnce("goals.took." .. g.name, g.job.run)
     Goals.stopUse(g)
     g.job = nil
@@ -936,8 +1012,16 @@ local function facing(obj)
 end
 
 -- A chair (its BedType says so): a fallback, and slept in sitting.
+-- (v0.2.95) Not every seat's BedType does (a clinic's chair is an "averageBed", and someone
+-- lay down on one): the thing's own name counts too.
+Goals.SEATS = { "chair", "seat", "stool", "toilet", "stump" }
 function Goals.isChair(obj)
-    return string.find(Places.bedType(obj), "Chair", 1, true) ~= nil
+    if string.find(Places.bedType(obj), "Chair", 1, true) ~= nil then return true end
+    local n = Places.word(obj, "")
+    for i = 1, #Goals.SEATS do
+        if string.find(n, Goals.SEATS[i], 1, true) ~= nil then return true end
+    end
+    return false
 end
 
 -- Lie down on the bed at the place in hand (obj is one half of it), or sit down in the
