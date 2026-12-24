@@ -684,6 +684,7 @@ end
 -- The "paper.hour" listener (HN_Sched, once a game hour per survivor).
 function Paper.onHour(id)
     local rec = Store.get(id)
+    if rec ~= nil and HN.Word ~= nil then HN.tryOnce("word.look", HN.Word.look, rec) end -- (v0.2.118: promises, wherever they are)
     if rec == nil or Paper.bodies[id] ~= nil then return end
     local line = Paper.hour(rec, Needs.now(), HN.hourOfDay())
     if line ~= nil then HN.log(line) end

@@ -226,6 +226,7 @@ Goals.inUseHook = nil  -- (v0.2.106) fn(rec, st, building id): somebody else is 
 Goals.ateHook = nil    -- (v0.2.100) fn(rec, obj): they ate or took something out of this (HN_Larder)
 Goals.bedHook = nil    -- (v0.2.115) fn(rec, x, y, z) -> who is lying in it, or nil (HN_House)
 Goals.livedHook = nil  -- (v0.2.114) fn(rec, st, building id): it is somebody's home, and not for them to search (HN_Feud)
+Goals.toldHook = nil   -- (v0.2.118) fn(rec, place, so): a place somebody told them of: was it so? (HN_Word)
 Goals.tookHook = nil   -- (v0.2.114) fn(rec, building id, what): they took something there
 Goals.mayHook = nil    -- (v0.2.113) fn(rec, st, goal) -> false: not now (somebody with others does not go off home, HN_Party)
 Goals.restedHook = nil -- fn(body, rec, st, nowMin): they woke up rested
@@ -719,6 +720,7 @@ local function useStep(body, rec, st, g, now, nowMin)
     if obj == nil then
         Goals.stopUse(g)
         HN.log(name(rec) .. " finds no " .. g.goal.word .. " any more at " .. p.x .. "," .. p.y)
+        if p.told ~= nil and Goals.toldHook ~= nil then HN.tryOnce("goals.told", Goals.toldHook, rec, p, false) end -- (v0.2.118)
         Places.forget(rec, p)
         g.place, g.obj = nil, nil
         return search(body, rec, st, g, nowMin)
@@ -738,12 +740,14 @@ local function useStep(body, rec, st, g, now, nowMin)
     end
     if text == nil then
         -- it could not be used after all (dry): leave it alone and look again
+        if p.told ~= nil and Goals.toldHook ~= nil then HN.tryOnce("goals.told", Goals.toldHook, rec, p, false) end
         Places.fail(p, nowMin)
         Goals.stopUse(g)
         g.place, g.obj = nil, nil
         return search(body, rec, st, g, nowMin)
     end
     HN.log(text)
+    if p.told ~= nil and Goals.toldHook ~= nil then HN.tryOnce("goals.told", Goals.toldHook, rec, p, true) end
     if Goals.ateHook ~= nil and g.goal.kind == "food" then HN.tryOnce("goals.ate", Goals.ateHook, rec, obj) end -- (v0.2.100)
     -- (v0.2.92) full: something to take along, while they are here?
     if g.goal.after ~= nil and Needs.level(rec, g.goal.need) == 0 then

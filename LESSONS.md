@@ -7064,3 +7064,21 @@ net[kind] = net[kind] - n
 **What went wrong.** In the game the first click on Trade did nothing: the panel asks "is the talk window open with them?", and the talk had not told anybody yet that it was. The harness could not see it, because there the parts were tested one by one. And the once-a-second refresh drew the trade panel with the older panel's code; that one the window test caught.
 
 **Try it.** `Trade.EDGE = 0.25` in `HN_Trade.lua` is how much more than even a stranger wants. Set it to 1 and everybody becomes a hard bargainer.
+
+## 263. A promise is a small table with a date on it (v0.2.118)
+
+**What we built.** What you say to a survivor counts now. Promise food and they expect it by tomorrow. Say you are alone with somebody behind you and they find out. Tell them where water is, and what they find there decides whether they believe you next time. You can demand, threaten, back off and say sorry.
+
+**The idea: write down when, and look later.** A promise does not run a timer. It is written down once:
+
+```lua
+w.p = { k = k, at = now, due = now + Word.DUE }
+```
+
+Once a game hour somebody looks at the date: `if w.p ~= nil and now > w.p.due + Word.GRACE then broke(...) end`. Nothing runs in between, it works for people on the other side of the map, and it is saved with them for free, because it is only a table in their record.
+
+**One place each thing comes from.** "You gave them something" already happened in one function, for the giving panel. One line there now also asks: was that what you promised? The same line in the trade. Nothing had to be found in ten places.
+
+**What went wrong.** People you had wronged only a little would not talk to you at all, so nobody could ever say sorry. They listen now unless they hold a good deal against you.
+
+**Try it.** `Word.SORRY = 8` in `HN_Word.lua` is how much a first apology takes off. With 40 everybody forgives you anything.

@@ -67,3 +67,6 @@ text IGUI_HN_med_hands = bare hands
 text IGUI_HN_med_and = %1 and %2
 text IGUI_HN_med_check = Looking them over
 text IGUI_HN_med_how = %1 (%2)
+text IGUI_HNT_owed_food = food
+text IGUI_HNT_owed_water = water
+text IGUI_HNT_owed_care = bandages

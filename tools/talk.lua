@@ -278,9 +278,7 @@ function T.main()
     local draft = arg[1] == "draft"
     local data = draft and T.round(arg[2], arg[3]) or T.load("writing")
     -- what the engine knows, read out of its file: every Talk facts / slots / effects name
-    local h = assert(io.open(T.ROOT .. "/shared/HumanNature/HN_Thread.lua", "r"))
-    local src = h:read("*a")
-    h:close()
+    local src = T.engine()
     local known = T.known(src)
     if draft then known = T.planned(known, data) end
     local bad = Check.run(data, known)
@@ -308,6 +306,18 @@ function T.main()
     for _ in pairs(data.threads) do nt = nt + 1 end
     for _ in pairs(data.spoken) do nl = nl + 1 end
     print("OK: " .. nt .. " threads, " .. nl .. " spoken lines, all sound")
+end
+
+-- The modules that say what a fact, a slot or an effect is, all their code in one piece.
+T.ENGINE = { "HN_Thread", "HN_Word", "HN_Press" }
+function T.engine()
+    local out = {}
+    for _, n in ipairs(T.ENGINE) do
+        local h = assert(io.open(T.ROOT .. "/shared/HumanNature/" .. n .. ".lua", "r"))
+        out[#out + 1] = "\n" .. h:read("*a")
+        h:close()
+    end
+    return table.concat(out)
 end
 
 -- The names HN_Thread.lua gives a meaning to: Thread.facts["x"] = , Thread.slots.x = ...

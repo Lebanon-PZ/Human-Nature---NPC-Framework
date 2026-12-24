@@ -75,6 +75,7 @@ local Talk = {}
 HN.Talk = Talk
 
 Talk.SHOW = 5          -- the buttons show for somebody this near ...
+Talk.SOUR = 20           -- (v0.2.118) held against you this much more than for you: they won't talk. Under it you can still say sorry
 Talk.REACH = 3         -- ... and a talk can start this near
 Talk.LEAVE = 5         -- you this far off: you walked away
 Talk.SIDE_COS = 0.34   -- somebody more than about 70 degrees off to the side is not faced ...
@@ -151,7 +152,7 @@ function Talk.can(body, rec, st, player, now)
     if st.asleep then return "asleep" end
     if inDanger(st, now, body:getX(), body:getY()) then return "danger" end
     -- (v0.2.107) one who takes what they can is friendly until they have the edge; one who kills on sight has nothing to say
-    if Grudge.level(rec, Grudge.key(player)) > Grudge.goodLevel(rec, Grudge.key(player)) or Defend.isHostile(rec, st) and Defend.kills(rec) then return "wont" end
+    if Grudge.level(rec, Grudge.key(player)) > Grudge.goodLevel(rec, Grudge.key(player)) + Talk.SOUR or Defend.isHostile(rec, st) and Defend.kills(rec) then return "wont" end
     if HN.Stance ~= nil then
         local no = HN.tryOnce("talk.stance", HN.Stance.refuses, body, rec, st, player)
         if no ~= nil then return no end
@@ -323,6 +324,7 @@ function Talk.begin(id, player)
     local first = "open"
     local m = HN.Meet.met(rec, Grudge.key(player))
     if Talk.knowsName(rec, player) or m ~= nil and (m.n or 1) > 1 then first = "again" end
+    if HN.Word ~= nil then HN.tryOnce("word.again", HN.Word.again, rec, Grudge.key(player), body, st) end -- (v0.2.118: you said you would come back)
     local c = Thread.context(id, rec, st, body, player)
     local raised = Thread.raise(c) -- (v0.2.112: something of theirs comes before "yeah?")
     local key, args, picks = nil, nil, nil
@@ -439,6 +441,8 @@ function Talk.finish(id, why)
         if st.goal == nil then Goals.news(id) end
         HN.log(Store.fullName(rec) .. " is done talking to you (" .. why .. ")" .. (back ~= nil and " and goes on to " .. back.x .. "," .. back.y or ""))
     end
+    if why == "left" and HN.Word ~= nil and rec ~= nil then HN.Word.mark(rec, Grudge.key(t.player), "left") end -- (v0.2.118)
+    if HN.Press ~= nil and body ~= nil and rec ~= nil and Body.isAlive(body) then HN.tryOnce("press.after", HN.Press.after, id, t, body, rec, st) end
     if Talk.endHook ~= nil then HN.tryOnce("talk.end", Talk.endHook, id, why) end
 end
 
@@ -447,7 +451,7 @@ function Talk.breaks(body, rec, st, now)
     local t = st.talk
     if body == nil or rec == nil or not Body.isAlive(body) or t.player:isDead() then return "gone" end
     if now > t.till then return "lost" end
-    if st.foe ~= nil or st.warn ~= nil or st.away ~= nil then return "you" end
+    if st.foe ~= nil or st.away ~= nil or st.warn ~= nil and st.warn.guard then return "you" end -- (v0.2.118: warned off, you may still talk it over)
     if inDanger(st, now, body:getX(), body:getY()) then return "danger" end
     if st.treat ~= nil then return "wound" end
     if math.floor(body:getZ()) ~= math.floor(t.player:getZ()) or dist2To(body, t.player) > Talk.LEAVE * Talk.LEAVE then return "left" end

@@ -645,6 +645,7 @@ function Feud.struckYou(aid, player)
     local ab, arec, ast = Feud.other(aid)
     if ab == nil then return end
     local now, key = HN.now(), Grudge.key(player)
+    if HN.Word ~= nil then HN.Word.mark(arec, key, "hit") end -- (v0.2.118)
     for oid, ob in pairs(HN.RT.bodies) do
         if oid ~= aid then
             local r, s = Store.get(oid), HN.RT.walkState(oid)
@@ -745,6 +746,7 @@ function Feud.youTook(player, b, what, back)
                     ost.theft = t
                 end
                 t.n = t.n + 1
+                if HN.Word ~= nil then local w = HN.Word.of(o, key, true) w.stole, w.stoleWhat = Places.now(), { d = what } end -- (v0.2.118)
                 if t.n <= 4 then Grudge.add(o, key, Feud.STOLEN * (t.n == 1 and 1 or 0.4), nil, { k = "struck", what = "taking " .. what .. " from their home" }) end
                 if t.at == nil or now - t.at > 8000 then
                     t.times = t.times + 1

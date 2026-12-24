@@ -186,6 +186,7 @@ function Bond.deed(rec, who, kind, whom, body, st, more)
     local got, off = Grudge.deed(rec, who, kind, nil, more)
     if got <= 0 and off <= 0 then return got, off end
     if kind == "saved" then
+        if HN.Word ~= nil and Store.get(who) == nil then HN.Word.mark(rec, who, "saved") HN.Word.turn(rec, who, nil, 12) end -- (v0.2.118)
         HN.log(Store.fullName(rec) .. " thinks better of " .. whom .. ": " .. Grudge.DEEDS.saved.words)
         local now = HN.now()
         if body ~= nil and st ~= nil and not st.fleeing and st.down == nil and (st.thankedAt == nil or now - st.thankedAt >= Bond.THANKS_MS) then

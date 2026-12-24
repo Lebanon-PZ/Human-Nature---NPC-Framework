@@ -25,6 +25,10 @@
 -- back, and what is in no pocket.
 -- Nothing is made or lost: real things change pockets, both ways or not at all (Trade.seal).
 --
+-- To come (Joe, 2026-12-24): "items will be weighted so trades are more fair. And then depending
+-- on the survivors/groups needs, the trade prices change". The needs of the one you deal with,
+-- and of their home's larder, already move it. Trade.base is where the weights go; a group's needs
+-- go through the hook.
 -- All numbers are Joe's to change. Hook: Trade.worthHook, fn(rec, st, who, gain, want) -> want.
 -- Call rate: when a panel opens, and on each click in it: one pass over what is offered.
 -- Game calls (javap, 42.23): ItemContainer.hasRoomFor(IsoGameCharacter, float), Remove, AddItem.
@@ -57,6 +61,7 @@ Trade.AGAIN = 0.35            -- the same kind of tool again counts this much
 Trade.SPARE = { weapon = 0.25, gun = 0.6, mag = 0.3, round = 0.06, opener = 0.4, tool = 0.12, bag = 0.2 }
 Trade.GRUDGE = 12             -- they hold this much against you: no swaps
 Trade.worthHook = nil
+Trade.base = {}               -- (Joe, 2026-12-24: later every item gets a weight of its own) full type -> 0 to 1, what it is worth to anybody
 Trade.last = nil              -- the last one done, for tests
 
 ---------------------------------------------------------------------------
@@ -130,6 +135,7 @@ end
 -- What a thing they have is worth to them when it answers no need of the moment.
 local function spare(rec, e)
     local S = Trade.SPARE
+    if Trade.base[e.t] ~= nil then return Trade.base[e.t] end
     if e.g then return S.gun end
     if e.wd ~= nil then return S.weapon end
     local k = ammo(rec, e)
@@ -147,6 +153,7 @@ function Trade.weigh(rec, st, who, yours, theirs)
     local now = Needs.now()
     local r = { gain = 0, loss = 0, want = 0, verdict = "start" }
     if #yours == 0 and #theirs == 0 then return r end
+    r.kinds = {}
     local net, seen, best = { food = 0, water = 0, care = 0 }, {}, 0
     for i = 1, #yours do
         local e = yours[i].e
@@ -160,9 +167,11 @@ function Trade.weigh(rec, st, who, yours, theirs)
             if k ~= nil then v, kind = Trade.SPARE[k], "safety" else v, kind = Give.worth(rec, st, e, yours[i].item) end
             if seen[e.t] and k ~= "round" then v = v * Trade.AGAIN end
             seen[e.t] = true
-            if v < Trade.ODD then v = Trade.ODD end
+            local least = Trade.base[e.t] or Trade.ODD
+            if v < least then v = least end
         end
         r.gain = r.gain + v
+        if kind ~= nil and v > Trade.ODD then r.kinds[kind] = true end
         if v > best then best, r.kind, r.need = v, kind, v end
     end
     local gone = { food = 0, water = 0, care = 0 }
@@ -249,6 +258,7 @@ function Trade.seal(id, player, yours, theirs)
         if r.verdict == "rich" then more.v = 2 + math.min(4, (r.gain - r.want) * 6) end
         Bond.deed(rec, who, "trade", "you", body, st, more)
     end
+    if HN.Word ~= nil then for k in pairs(r.kinds) do HN.Word.brought(rec, who, k, body, st) end end -- (v0.2.118: a promise)
     Goals.news(id)
     Trade.last = { id = id, r = r, yours = #yours, theirs = #theirs }
     HN.log(Store.fullName(rec) .. " swaps " .. #theirs .. " thing(s) for " .. #yours .. " of yours (" .. (r.forced and "forced" or r.verdict) .. ")")

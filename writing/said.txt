@@ -683,3 +683,12 @@ words swapsour
   plain  Take it. Just leave me alone after.
   sweet  All right. Please go now.
   sweet  Take it. I don't want any trouble.
+
+# They see that what you said of yourself was not so (D6).
+words caughtlie
+  rough  On your own, are you? Liar.
+  rough  So who's that behind you? Your shadow?
+  plain  You said you were alone.
+  plain  That's not what you told me.
+  sweet  You told me there was nobody with you.
+  sweet  Why did you say you were alone?

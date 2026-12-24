@@ -1116,6 +1116,7 @@ local function startSession()
     package.loaded["HumanNature/HN_House"] = nil -- (v0.2.115: sharing a home)
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
     package.loaded["HumanNature/HN_Trade"] = nil -- (v0.2.117: swapping)
+    package.loaded["HumanNature/HN_Word"], package.loaded["HumanNature/HN_Press"] = nil, nil -- (v0.2.118)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
@@ -29602,7 +29603,7 @@ local function section125()
     H.expect(can() == "danger", "not with a zombie they know of close by")
     G.zombieNear = realNear
     local realHolds = HN.Grudge.level
-    HN.Grudge.level = function() return 5 end
+    HN.Grudge.level = function() return 30 end
     H.expect(can() == "wont", "nor with someone they hold something against")
     bubbles = {}
     H.expect(Talk.begin(rec.id, me) == "wont" and bubbles[1] == "IGUI_HNT_wont_plain_1" and st.talk == nil, "and they say so, over their head")
@@ -30490,7 +30491,7 @@ local function section129()
     local Check = require "HumanNature/HN_TalkCheck"
     local bad = Check.run(data, known)
     H.expect(#bad == 0, "every thread is sound (" .. (bad[1] ~= nil and bad[1].text or "") .. ")")
-    local tool = T.known(slurp(LUAROOT .. "/shared/HumanNature/HN_Thread.lua"))
+    local tool = T.known(T.engine())
     local lost = nil
     for n in pairs(Th.facts) do if not tool.fact(n) then lost = n end end
     for n in pairs(Th.slots) do if not tool.slot(n) then lost = n end end
@@ -32496,6 +32497,186 @@ local function section136()
     HN.removeAll()
 end
 
+-- 137. v0.2.118: what is said counts (HN_Word, HN_Press)
+---------------------------------------------------------------------------
+local function section137()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(30700.5, 30700.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, W, Pr, S, G, B, C, N, Th, Talk, Pl, D, Pa = HN.RT, HN.Word, HN.Press, HN.Store, HN.Grudge, HN.Bond, HN.Carry, HN.Needs, HN.Thread, HN.Talk, HN.Places, HN.Defend, HN.Party
+    HN.Stock.ON, HN.Home.ON, HN.Stance.ON = false, false, false
+    HN.Goals.think = function() end
+    local nowMin = Pl.now()
+    local realNow, realText, realMake = Pl.now, getText, C.make
+    Pl.now = function() return nowMin end
+    local realGrudgeNow = G.now
+    G.now = function() return nowMin end
+    getText = function(k) return k end
+    C.make = function(e) return { made = e } end
+    local said = {}
+    Talk.say = function(_, _, key) said[#said + 1] = key return true end
+    local bag, hand = {}, nil
+    local you = H.java("IsoPlayer", { getUsername = function() return "" end, isDead = function() return false end, getX = function() return 30700.5 end, getY = function() return 30700.5 end, getZ = function() return 0 end,
+        getInventory = function() return { AddItem = function(_, x) bag[#bag + 1] = x end, getItems = function() return { size = function() return 0 end } end } end,
+        setPrimaryHandItem = function(_, x) hand = x end, setSecondaryHandItem = function() end, getPrimaryHandItem = function() return hand end })
+    local who = G.key(you)
+    local function person(x)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = x, 30700, 0, 7, "none", {}
+        S.add(rec)
+        local body = RT.buildBody(rec, true)
+        return rec, body, RT.walkState(rec.id)
+    end
+    local rec, body, st = person(30702)
+    local pal, palBody, palSt = person(30704)
+    local function clean(more)
+        rec.pe = { trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 50, temper = 45, pride = 50, loyalty = 50, ambition = 50, honesty = 50 }
+        for k, v in pairs(more or {}) do rec.pe[k] = v end
+        rec.word, rec.gr, rec.met, rec.places, rec.inv, rec.hp, rec.home, rec.tk = nil, nil, nil, nil, {}, nil, nil, nil
+        pal.party = nil; Pa.touch(); C.touch(rec)
+        st.warn, st.foe, st.away, st.dz, st.talk, st.ppl, st.wordAt, st.seesPlayer = nil, nil, nil, nil, {}, {}, nil, true
+        for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do N.set(rec, k, 0) end
+        said, bag, hand = {}, {}, nil
+        W.last = nil
+        nowMin = nowMin + 100000
+    end
+    local function ctx() return Th.context(rec.id, rec, st, body, you) end
+    local function is(f) return Th.fact(ctx(), f) end
+
+    -- a promise
+    clean()
+    H.expect(not is("promise.open") and W.promise(rec, who, "food") and is("promise.open") and not is("promise.due") and not W.promise(rec, who, "water"), "one promise at a time")
+    H.expect(Th.slot(ctx(), "owed") == "IGUI_HNT_owed_food", "and they know what it was")
+    nowMin = nowMin + 1000
+    H.expect(is("promise.due") and not is("promise.late"), "due by tomorrow")
+    W.brought(rec, who, "water")
+    H.expect(is("promise.open"), "water is not food")
+    W.brought(rec, who, "food")
+    H.expect(is("promise.kept") and not is("promise.open") and G.goodLevel(rec, who) > 3, "kept: it counts for you")
+    clean(); W.promise(rec, who, "food"); N.set(rec, "hunger", 0.75)
+    nowMin = nowMin + W.DUE + 60; W.look(rec)
+    H.expect(is("promise.late") and G.level(rec, who) == 0, "an hour late: they wait")
+    nowMin = nowMin + W.GRACE; W.look(rec)
+    local hungry = G.level(rec, who)
+    H.expect(is("promise.broken") and not is("promise.open") and hungry > W.BROKEN, "half a day: broken, and held against you")
+    clean(); for _ = 1, 20 do rec.inv[#rec.inv + 1] = { t = "Base.Bread", d = "Bread", w = 0.1, ok = true, h = -0.3, a = 0, at = N.now() } end C.touch(rec)
+    W.promise(rec, who, "food"); nowMin = nowMin + W.DUE + W.GRACE + 1; W.look(rec)
+    H.expect(G.level(rec, who) < hungry - 2, "less so by somebody with plenty")
+    clean(); W.promise(rec, who, "back"); nowMin = nowMin + 30; W.again(rec, who)
+    H.expect(is("promise.open"), "\"I'll come back\": not by turning round at the door")
+    nowMin = nowMin + 60; W.again(rec, who)
+    H.expect(is("promise.kept"), "an hour later it is")
+    clean(); W.promise(rec, who, "care"); nowMin = nowMin + W.DUE + 10; W.later(rec, who)
+    H.expect(is("promise.open") and not is("promise.late"), "one more day")
+    nowMin = nowMin + W.DUE + 10; W.later(rec, who)
+    H.expect(is("promise.late"), "and only one")
+    -- through the give
+    clean(); W.promise(rec, who, "care")
+    HN.Give.offer = function() return true, nil, 0.7, "care" end
+    local it = H.java("InventoryItem", {}); it = { getContainer = function() return { Remove = function() end } end }
+    local realRead = C.read
+    C.read = function() return { t = "Base.Bandage", d = "Bandage", w = 0.1, bp = 4 } end
+    you.removeFromHands = function() end
+    HN.Give.fromYou(rec.id, you, it)
+    C.read = realRead
+    H.expect(is("promise.kept") and is("gift.them") and Th.slot(ctx(), "gift") == "Bandage" and is("they.owe"), "bandages promised, bandages given: kept; and they owe you one")
+
+    -- a lie about yourself
+    clean()
+    local c = ctx(); c.lie = false
+    Th.effects["about"](c, "alone")
+    H.expect(is("told.alone") and rec.word[who].said.alone.lie == false, "alone, and so you are: no lie")
+    clean(); pal.party = { w = who, at = 1 }; Pa.touch()
+    H.expect(W.company(who) == true and Th.lieHook(ctx(), { does = { { "about", "alone" } } }) == true, "somebody follows you: to say it is a lie, and marked as one")
+    Th.effects["about"](ctx(), "alone")
+    W.watch(body, rec, st, 1000, you)
+    H.expect(not is("lie.caught"), "they have not seen them")
+    st.ppl[pal.id] = { at = HN.now(), x = 30704, y = 30700, z = 0 }; st.wordAt = nil
+    W.watch(body, rec, st, 1000, you)
+    H.expect(is("lie.caught") and G.level(rec, who) > 0 and string.find(said[1], "caughtlie", 1, true) ~= nil, "they see them: a lie, and they say so")
+    local lv = G.level(rec, who); st.wordAt = nil; W.watch(body, rec, st, 9000, you)
+    H.expect(G.level(rec, who) == lv, "once")
+    clean(); c = ctx(); c.lie, c.picked = true, "nurse"; Th.effects["about"](c, "job"); c.picked = "cook"; Th.effects["about"](c, "job")
+    H.expect(is("lie.caught"), "a nurse yesterday and a cook today: they notice")
+    clean(); c = ctx(); c.lie, c.picked = nil, "nurse"; Th.effects["about"](c, "job"); Th.effects["about"](c, "job")
+    H.expect(not is("lie.caught"), "the same thing twice is no lie")
+
+    -- news
+    clean()
+    H.expect(not is("you.know.water"), "you know of none")
+    local spots = { water = { x = 30760, y = 30700, z = 0, b = "w" }, dead = { x = 30700, y = 30640, z = 0, n = 6 } }
+    W.yours = function(k) return spots[k] end
+    H.expect(is("you.know.water") and is("you.know.dead") and not is("you.know.food") and Th.slot(ctx(), "deadway") == "IGUI_HNT_way_n" and Th.slot(ctx(), "waterplace") == "IGUI_HNT_way_e", "you know of water, and where the dead are")
+    H.expect(W.tell(rec, st, who, "water") == "told" and rec.places[1].told == who, "told: they know of it now")
+    H.expect(W.tell(rec, st, who, "water") == "knew", "again: they knew")
+    H.expect(W.tell(rec, st, who, "dead") == "told" and st.dz ~= nil, "and the dead")
+    W.proved(rec, rec.places[1], true)
+    H.expect(is("news.true") and G.goodLevel(rec, who) > 0 and rec.places[1].told == nil, "water where you said: it counts for you")
+    clean(); W.tell(rec, st, who, "water", true); W.proved(rec, rec.places[1], false)
+    local lied = G.level(rec, who)
+    H.expect(is("news.false") and lied > 0, "nothing there: against you")
+    clean(); W.tell(rec, st, who, "water"); W.proved(rec, rec.places[1], false)
+    H.expect(G.level(rec, who) < lied, "less when you did not know better")
+    clean(); G.add(rec, who, 30)
+    H.expect(W.tell(rec, st, who, "water") == "doubts" and rec.places == nil, "from somebody they hold much against: not believed")
+    -- the writing's own place names
+    c = ctx(); c.about = "water"
+    H.expect(Th.slot(c, "place") == "IGUI_HNT_way_e", "\"there's water {place}\": the water's")
+
+    -- sorry
+    clean(); G.add(rec, who, 20)
+    local one = W.sorry(rec, who); local two = W.sorry(rec, who)
+    H.expect(one > two and two > 0 and is("you.sorry.before"), "sorry takes some off; the second time half as much")
+    clean({ pride = 100 }); G.add(rec, who, 20)
+    H.expect(W.sorry(rec, who) < one, "a proud one gives less")
+
+    -- who would win; demands
+    clean()
+    local odds = 0
+    D.weigh = function() return odds, {} end
+    H.expect(not is("they.stronger") and not is("you.stronger"), "even: neither is clear")
+    odds = -40
+    H.expect(is("you.stronger"), "you would win, and they know it")
+    rec.inv = { { t = "Base.Bread", d = "Bread", w = 0.1, ok = true, h = -0.3, a = 0, at = N.now() } }; C.touch(rec)
+    Th.effects["demand"](ctx(), "food"); Th.effects["yield"](ctx(), "food")
+    H.expect(#bag == 1 and #rec.inv == 0 and is("you.robbing") and G.level(rec, who) > 8 and B.fear(rec, who) > 10 and is("they.fear.you"), "you demand food: it is yours, and they hate and fear you for it")
+    Th.effects["yield"](ctx(), "food")
+    H.expect(#bag == 1, "they have no more: nothing is made up")
+    lv = G.level(rec, who); Th.effects["backoff"](ctx())
+    H.expect(G.level(rec, who) < lv and not is("you.robbing"), "you let it go: a little better")
+    -- a threat to somebody stronger
+    clean({ nerve = 70 }); odds = 40; st.talk = { player = you, till = 9e15 }
+    Th.effects["threaten"](ctx())
+    local t = st.talk; st.talk = nil
+    Pr.after(rec.id, t, body, rec, st)
+    H.expect(st.warn ~= nil and st.warn.who == who, "threaten somebody who would win: they face you when the talk is over")
+    st.talk = { player = you, till = 9e15 }
+    H.expect(Talk.breaks(body, rec, st, HN.now()) ~= "you", "and you may still talk it over")
+    hand = "bat"; Th.effects["lower"](ctx())
+    H.expect(st.warn == nil and hand == nil, "you put your weapon away: that is that")
+    -- they rob you
+    clean({ kindness = 20, honesty = 20 }); odds = 40; N.set(rec, "hunger", 0.6)
+    H.expect(Pr.robs(ctx()) == false, "nothing on you to take")
+    Th.facts["you.have.food"] = function() return true end
+    H.expect(Pr.robs(ctx()) == "food" and is("they.robbing"), "hungry, hard, and stronger than you: they want what you have")
+    rec.pe.kindness = 60
+    H.expect(Pr.robs(ctx()) == false, "not a kind one")
+    rec.pe.kindness = 20; odds = 0
+    H.expect(Pr.robs(ctx()) == false, "nor one who might lose")
+
+    local wrong = nil
+    for k in pairs(HN.disabled) do if string.find(k, "word", 1, true) or string.find(k, "press", 1, true) or string.find(k, "^talk") then wrong = k end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    Pl.now, G.now, getText, C.make = realNow, realGrudgeNow, realText, realMake
+    timeOfDay = nil
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -32605,6 +32786,9 @@ H.expect(ok135, "section 135 ran to the end (" .. tostring(err135) .. ")")
 local ok136, err136 = pcall(section136)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok136, "section 136 ran to the end (" .. tostring(err136) .. ")")
+local ok137, err137 = pcall(section137)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok137, "section 137 ran to the end (" .. tostring(err137) .. ")")
 end)()
 
 H.done()

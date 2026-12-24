@@ -33,6 +33,7 @@ end
 function Watch.moved(player, item, src, dest)
     local intoYou, outOfYou = dest ~= nil and dest:isInCharacterInventory(player), src ~= nil and src:isInCharacterInventory(player)
     if intoYou == outOfYou then return end
+    if intoYou and HN.YouKnow ~= nil then HN.YouKnow.took(player, item, src) end -- (v0.2.118)
     local b = houseOf(intoYou and src or dest)
     if b ~= nil then HN.Feud.youTook(player, b, item:getDisplayName(), outOfYou) end
 end

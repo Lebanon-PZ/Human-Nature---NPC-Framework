@@ -384,6 +384,7 @@ function Defend.struck(body, rec, st, player, now)
     local g = rec.gr ~= nil and rec.gr[who] or nil
     if g ~= nil then g.did, g.why = did, why end
     st.warn = nil
+    if HN.Word ~= nil then HN.Word.mark(rec, who, "struck") end -- (v0.2.118)
     if did == "fight" then
         st.away = nil
         st.foe = { who = who, at = now, armed = Fight.weapon(rec.id, body) ~= nil }
@@ -829,6 +830,7 @@ end
 -- job's, only for a hostile one who sees you, or one already warning you.
 function Defend.hostility(body, rec, st, player, who, px, py, now)
     local w = st.warn
+    if w ~= nil and st.talk ~= nil then w.at = now return true end -- (v0.2.118: you are talking it over: their patience waits)
     if w ~= nil and w.guard then return guarding(body, rec, st, player, who, px, py, now) end -- (v0.2.67: one who stepped in)
     local d2 = nil
     if px ~= nil then d2 = HN.dist2(body:getX(), body:getY(), px, py) end

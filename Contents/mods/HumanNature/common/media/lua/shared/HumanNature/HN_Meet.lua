@@ -145,6 +145,7 @@ function Meet.face(rec, key, nowMin)
     if since > 0 and since <= Meet.TOGETHER_MIN and Meet.timeHook ~= nil then HN.tryOnce("meet.time", Meet.timeHook, rec, key, since) end -- (v0.2.109)
     if nowMin - m.l >= Meet.AGAIN_MIN then
         m.n = (m.n or 1) + 1
+        m.before, m.back = m.l, nowMin -- (v0.2.118: how long it had been)
         if Meet.againHook ~= nil then HN.tryOnce("meet.again", Meet.againHook, rec, key) end
     end
     m.l = nowMin

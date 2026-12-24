@@ -86,6 +86,7 @@ Grudge.DEEDS = {
     gift = { v = 4, need = "food", needV = 6, words = "gave them something they needed" },
     trade = { v = 2, day = 6, words = "a fair trade" },
     promise = { v = 6, words = "kept their word" },
+    news = { v = 3, day = 6, words = "told them the truth" }, -- (v0.2.118, HN_Word)
     told = { v = 3, words = "well spoken of" }, -- (v0.2.116: hearsay, HN_Chat, which caps it)
 }
 Grudge.FEAR_MIN = 4 * 24 * 60  -- fear this strong (FADE_AT) takes four days to fade, never under one

@@ -4,6 +4,7 @@ return {
     again = { plain = 2, rough = 2, sweet = 2 },
     bye = { plain = 2, rough = 2, sweet = 2 },
     cantfollow = { plain = 2, rough = 2, sweet = 2 },
+    caughtlie = { plain = 2, rough = 2, sweet = 2 },
     chatdead = { plain = 2, rough = 2, sweet = 2 },
     chatdeadre = { plain = 2, rough = 2, sweet = 2 },
     chatfood = { plain = 2, rough = 2, sweet = 2 },

@@ -161,7 +161,9 @@ function Give.fromYou(id, player, item)
     end
     player:removeFromHands(item)
     from:Remove(item)
+    if HN.Word ~= nil then HN.Word.turn(rec, HN.Grudge.key(player), e.d, 1 + Give.MOST * need) end -- (v0.2.118)
     Give.take(body, rec, st, e, need, kind, HN.Grudge.key(player), "you")
+    if HN.Word ~= nil then HN.Word.brought(rec, HN.Grudge.key(player), kind, body, st) end
     return true, nil, need
 end
 
@@ -228,6 +230,7 @@ function Give.toYou(id, player, kind)
     local item = Carry.make(e)
     if item == nil or not Carry.drop(rec, e) then return nil, "none" end
     player:getInventory():AddItem(item)
+    if HN.Word ~= nil then HN.Word.turn(rec, HN.Grudge.key(player), e.d, 6, true) end
     HN.log(Store.fullName(rec) .. " gives you " .. tostring(e.d))
     return e
 end

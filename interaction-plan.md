@@ -270,7 +270,7 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 
 ### P6. Trade
 
-**Built, v0.2.117 (2026-12-24), `HN_Trade.lua`, `HN_TradePanel.lua`.** All numbers are at the top of the first, Joe's to change. Left for later: survivors swapping among themselves (those who live together already share), haggling in words, and news as payment (round 2 of the writing has the lines).
+**Built, v0.2.117 (2026-12-24), `HN_Trade.lua`, `HN_TradePanel.lua`.** All numbers are at the top of the first, Joe's to change. **Later (Joe, 2026-12-24):** "items will be weighted so trades are more fair. And then depending on the survivors/groups needs, the trade prices change": a weight for every item (`Trade.base`), and a group's needs on top of one person's (the hook). Left for later: survivors swapping among themselves (those who live together already share), haggling in words, and news as payment (round 2 of the writing has the lines).
 
 - **The game's rule:** you ask, they say yes or no; both stay within 2 tiles; each side puts in up to 20 things; both seal the offer, then it happens. The game's own trade window only works between players in multiplayer, so ours is a window of our own that follows the same steps.
 - **Real life for the rest:** no money. A survivor values a thing by their own need: what they are short of is worth more to them, what they have plenty of is worth less. They will not trade away the last of what keeps them alive. A fair deal counts for you a little; a deal they felt forced into counts against you.

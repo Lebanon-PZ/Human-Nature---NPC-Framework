@@ -448,6 +448,7 @@ function Tend.done(id, a, H, who, doctor, whom)
     if text == nil then return false, why end
     local share = Tend.credit(st, who, a.i, a.kind, was, Health.now())
     if share > 0 then
+        if whom == "you" and HN.Word ~= nil then HN.Word.mark(rec, who, "saw") HN.Word.turn(rec, who, nil, 8 * share) end -- (v0.2.118)
         Bond.deed(rec, who, "treated", whom, body, st, { v = Grudge.DEEDS.treated.v * share, needV = Grudge.DEEDS.treated.needV * share })
     end
     return true
@@ -534,6 +535,7 @@ local function stop(body, rec, st, why)
     if t == nil then return end
     if body ~= nil then quiet(body, st, t) end
     HN.log(Store.fullName(rec) .. " is done seeing to " .. (t.player ~= nil and "you" or Store.fullName(Store.get(t.id) or rec)) .. (why ~= nil and " (" .. why .. ")" or "") .. ": " .. (t.done or 0) .. " treatment(s)")
+    if t.player ~= nil and (t.done or 0) > 0 and HN.Word ~= nil then HN.Word.mark(rec, HN.Grudge.key(t.player), "sawYou") HN.Word.turn(rec, HN.Grudge.key(t.player), nil, 8, true) end -- (v0.2.118)
     if t.player ~= nil and Tend.doneHook ~= nil then HN.tryOnce("tend.doneHook", Tend.doneHook, rec.id, t.done or 0, why) end
 end
 Tend.stop = stop

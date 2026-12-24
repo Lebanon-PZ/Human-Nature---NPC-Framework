@@ -456,8 +456,11 @@ function Thread.enter(c, id, step, voice)
     for i = 1, #(s.picks or {}) do
         local p = s.picks[i]
         if Thread.holds(c, p.cond) then
+            for j = 1, #(p.does or {}) do -- (v0.2.118: "there's food {place}" is about food)
+                if p.does[j][1] == "tell" then c.about, c.known["{place"] = p.does[j][2], nil end
+            end
             local a = Thread.args(c, p.key)
-            if a ~= nil then picks[#picks + 1] = { thread = id, to = p.to, key = p.key, args = a or nil, lie = p.lie, does = p.does } end
+            if a ~= nil then picks[#picks + 1] = { thread = id, to = p.to, key = p.key, args = a or nil, lie = p.lie or Thread.lieHook ~= nil and Thread.lieHook(c, p) or nil, does = p.does } end
         end
     end
     return key, args, #picks > 0 and picks or nil, s.leave == true
@@ -465,9 +468,11 @@ end
 
 -- You picked this in the middle of a thread. Returns what Thread.enter does.
 function Thread.pick(c, p, voice)
+    c.lie, c.picked = p.lie, p.key -- (v0.2.118)
     run(c, p.does)
+    c.lie, c.picked = nil, nil
     c.known = {} -- (it may have changed what is true)
-    c.lets, c.yours, c.gives, c.comes, c.stays = nil, nil, nil, nil, nil
+    c.lets, c.yours, c.gives, c.comes, c.stays, c.odds = nil, nil, nil, nil, nil, nil
     local other, step = string.match(p.to, "^(.-)/(.*)$")
     if other ~= nil then return Thread.enter(c, other, step, voice) end
     return Thread.enter(c, p.thread, p.to, voice)
@@ -512,6 +517,8 @@ function Thread.add(data)
     return n, nb
 end
 
-HN.tryOnce("talk.load", function() Thread.add(require "HumanNature/HN_TalkData") end)
+-- (v0.2.118) Once every module has said what it knows (HN_Runtime, after the last of them).
+function Thread.load() HN.tryOnce("talk.load", function() Thread.add(require "HumanNature/HN_TalkData") end) end
+Thread.lieHook = nil -- fn(c, pick) -> true: it would be a lie, whatever the writing says (HN_Word)
 
 return Thread
