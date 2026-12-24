@@ -162,6 +162,9 @@ function Party.with(rec, who)
     return o.party.w == rec.id or (p ~= nil and p.lost == nil and o.party.w == p.w)
 end
 
+-- Together, or living in one house (HN_House).
+function Party.kin(rec, who) return Party.with(rec, who) or (HN.House ~= nil and HN.House.with(rec, who)) end
+
 -- The one who is followed: body or player, record (nil: you), or nil when they are not here.
 function Party.front(w)
     local r = Store.get(w)

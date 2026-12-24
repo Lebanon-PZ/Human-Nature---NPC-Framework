@@ -128,6 +128,7 @@ require "HumanNature/HN_Give" -- (v0.2.112: giving)
 require "HumanNature/HN_Tend" -- (v0.2.112: treating somebody else)
 require "HumanNature/HN_Party" -- (v0.2.113: travelling together)
 require "HumanNature/HN_Feud" -- (v0.2.114: survivors falling out)
+require "HumanNature/HN_House" -- (v0.2.115: sharing a home)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
@@ -820,7 +821,7 @@ function RT.struckBy(id, rec, body, wielder, w, dmg, part, fell, killed, words)
             local orec, ost = Store.get(oid), RT.walkState(oid)
             if orec ~= nil and ost ~= nil and ost.seesPlayer == true and not ost.asleep then
                 -- (v0.2.67, piece 14, stage G3) and, holding it against you, they act on it
-                if tell(orec, "saw", seenHarm, seenWords) and not HN.Party.with(orec, who) then -- (v0.2.114: those with you do not turn on you for it)
+                if tell(orec, "saw", seenHarm, seenWords) and not HN.Party.kin(orec, who) then -- (v0.2.114: those with you do not turn on you for it)
                     HN.tryOnce("defend.witness", Defend.witness, RT.bodies[oid], orec, ost, wielder, HN.now(), seenHarm, killed)
                 end
             end
@@ -1185,6 +1186,7 @@ local function jobGoals(id, now)
     local body, rec, st = npc(id)
     if body == nil then return end
     HN.tryOnce("party.step", HN.Party.step, body, rec, st, now) -- (v0.2.113: who they are with)
+    HN.tryOnce("house.step", HN.House.step, body, rec, st, now) -- (v0.2.115: who they live with)
     Goals.step(body, rec, st, now)
 end
 
@@ -1401,6 +1403,7 @@ local function onGameStart()
     HN.Stance.reset()
     HN.Signs.reset()
     HN.Party.reset()
+    HN.House.reset()
     HN.tryOnce("skills.readList", Skills.readList)
     HN.tryOnce("traits.readLists", Traits.readLists)
     -- survivors made before v0.1.58 have no profession yet: made once, now
@@ -6133,6 +6136,7 @@ function RT.skillRows(player)
     for i = 1, #people do about[#about + 1] = people[i] end
     local party = HN.tryOnce("party.describe", HN.Party.describe, rec, Grudge.key(player)) or {} -- (v0.2.113)
     for i = 1, #party do about[#about + 1] = party[i] end
+    about[#about + 1] = HN.tryOnce("house.describe", HN.House.describe, rec, Grudge.key(player)) -- (v0.2.115)
     about[#about + 1] = HN.tryOnce("feud.describe", HN.Feud.describe, rec, RT.walkState(id)) -- (v0.2.114)
     return Store.fullName(rec), Skills.rows(rec), about
 end

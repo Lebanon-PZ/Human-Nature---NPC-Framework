@@ -461,7 +461,7 @@ function Stance.update(body, rec, st, now)
         return
     end
     local who = Grudge.key(player)
-    if HN.Party ~= nil and HN.Party.with(rec, who) then -- (v0.2.113: you are together: nothing to size up)
+    if HN.Party ~= nil and HN.Party.kin(rec, who) then -- (v0.2.113: you are together: nothing to size up)
         if st.chal ~= nil then unchallenge(body, rec, st) end
         if st.wary ~= nil and now >= st.wary.till then Stance.release(body, rec, st, now) end
         local e = entry(st, who)
@@ -534,7 +534,7 @@ end
 -- Will they talk to you? nil: yes. "wont", or "weapon": not with that in your hand.
 function Stance.refuses(body, rec, st, player)
     if not Stance.ON or Stance.test == "ease" or Stance.quiet() then return nil end
-    if HN.Party ~= nil and HN.Party.with(rec, Grudge.key(player)) then return nil end
+    if HN.Party ~= nil and HN.Party.kin(rec, Grudge.key(player)) then return nil end
     local s = Stance.testYou or readYou(player, HN.now())
     local v, w = Stance.weigh(body, rec, st, Grudge.key(player), s, 3, false)
     local line = Stance.SHUN + Grey.line(rec, st, "stance", Stance.GREY, HN.now())
@@ -551,7 +551,7 @@ local them = {}
 function Stance.meets(body, rec, st, oid, obody, ost, d, ob)
     if not Stance.ON or st.talk ~= nil or st.wary ~= nil or Goals.busy(st) or st.asleep or ost.asleep or st.swinging or st.meal ~= nil then return end
     if Stance.quiet() then return end
-    if HN.Party ~= nil and HN.Party.with(rec, oid) then -- (v0.2.113)
+    if HN.Party ~= nil and HN.Party.kin(rec, oid) then -- (v0.2.113)
         local e = entry(st, oid)
         e.k, e.greeted = "ease", true
         return

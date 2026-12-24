@@ -1113,6 +1113,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Tend"] = nil -- (v0.2.112: treating somebody else)
     package.loaded["HumanNature/HN_Party"] = nil -- (v0.2.113: together)
     package.loaded["HumanNature/HN_Feud"] = nil -- (v0.2.114: falling out)
+    package.loaded["HumanNature/HN_House"] = nil -- (v0.2.115: sharing a home)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
@@ -30533,7 +30534,7 @@ local function section129()
     -- in the game a broken one is left out and named, the rest go on
     local before = 0
     for _ in pairs(Th.data.threads) do before = before + 1 end
-    H.expect(before == 24, "twenty-four threads in the game (" .. before .. ")")
+    H.expect(before == 28, "twenty-eight threads in the game (" .. before .. ")")
     H.clear()
     local n, nb = Th.add({ threads = {
         ["mine.ok"] = { id = "mine.ok", ask = "K1", press = { { v = 1 } }, again = 0, start = "s", steps = { s = { they = { { t = "hello2" } } } } },
@@ -30558,6 +30559,7 @@ local function section129()
     HN.Stance.testYou = {}
     local you = H.java("IsoPlayer", { getX = function() return 25600.5 end, getY = function() return 25600.5 end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end, getMoodles = function() return { getMoodleLevel = function() return 0 end } end })
     Th.facts["wants.company"] = function() return false end -- (section 132)
+    HN.House.here = function() return nil end -- (section 134)
     HN.Tend.youHurt, HN.Tend.touch = function() return nil, 0 end, function() return true end -- (section 131 has your wounds)
     local function ctx() return Th.context(rec.id, rec, st, body, you) end
     local function list(said) local o = {} for i, x in ipairs(Th.gather(ctx(), said or {})) do o[i] = x.thread; o[x.thread] = x end return o end
@@ -31086,6 +31088,7 @@ local function section131()
     getCell = realCell
     local touches = true
     E.touch = function() return touches end
+    HN.House.here = function() return nil end -- (section 134)
     E.open = function() return touches end
 
     -- what a thing is worth
@@ -31700,6 +31703,7 @@ local function section132()
     X.ON = true
     clean(); rec.pe.trust = 60
     P.testing = false
+    HN.House.here = function() return nil end -- (section 134)
     local you2 = you
     HN.Tend.youHurt, HN.Tend.touch = function() return nil, 0 end, function() return true end
     local Th = HN.Thread
@@ -32051,6 +32055,162 @@ local function section133()
     HN.removeAll()
 end
 
+-- 134. v0.2.115: sharing a home (HN_House)
+---------------------------------------------------------------------------
+local function section134()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(30500.5, 30500.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, U, X, S, G, B, D, C, N, Talk, Go, P, L = HN.RT, HN.House, HN.Stance, HN.Store, HN.Grudge, HN.Bond, HN.Defend, HN.Carry, HN.Needs, HN.Talk, HN.Goals, HN.Party, HN.Larder
+    HN.Stock.ON, HN.Home.ON, X.ON = false, false, false
+    D.testHostile = false
+    U.testing, P.testing = true, true
+    local said = {}
+    Talk.say = function(id, body, key) said[#said + 1] = key return true end
+    X.testYou = {}
+    local clock = HN.now() + 1000
+    local realNow = HN.now
+    HN.now = function() return clock end
+    local MID = function(more) local p = { trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 50, temper = 45, pride = 50, loyalty = 50, ambition = 50, honesty = 50 } for k, v in pairs(more or {}) do p[k] = v end return p end
+    local function person(x, y)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = x, y, 0, 7, "none", {}
+        rec.pe = MID()
+        S.add(rec)
+        local body = RT.buildBody(rec, true)
+        return { rec = rec, body = body, st = RT.walkState(rec.id), s = rawget(body, "__state"), id = rec.id }
+    end
+    HN.Goals.think = function() end
+    HN.Home.inside = function(rec) return rec.home ~= nil end
+    HN.Home.usable = function(rec) return rec.home ~= nil end
+    local a, b, c = person(30503, 30500), person(30505, 30500), person(30504, 30503)
+    local function home(q) return { b = "h1", x = 30503, y = 30500, z = 0, q = q or 30, at = 1 } end
+    local function clean()
+        for _, p in ipairs({ a, b, c }) do
+            local r, w = p.rec, p.st
+            r.pe, r.met, r.gr, r.goalX, r.hp, r.inv, r.home, r.party, r.partyNo, r.fell, r.hh, r.hhAt, r.hhWhy, r.hhNo, r.places = MID(), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+            w.feud, w.stance, w.goal, w.ppl, w.hhCheck, w.hhShare, w.hhLook, w.pcheck, w.asleep, w.wary, w.talk = nil
+            C.touch(r)
+            for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do N.set(r, k, 0) end
+        end
+        for _, p in ipairs({ a, b, c }) do p.st.ppl = {} for _, q in ipairs({ a, b, c }) do if p ~= q then p.st.ppl[q.id] = { at = clock, since = clock, x = q.s.x, y = q.s.y, z = 0 } end end end
+        for k in pairs(S.houses("hh")) do S.houses("hh")[k] = nil end
+        U.touch(); P.reset(); said = {}
+    end
+    local function fond(p, who, n) for _ = 1, n or 2 do G.deed(p.rec, who, "saved") end end
+
+    -- would they?
+    clean(); a.rec.home = home()
+    H.expect(select(2, U.would(b.rec, b.st, a.id, a.rec.home, nil)) == "dontknow", "a stranger's house: they do not know them")
+    fond(b, a.id)
+    local ok, why = U.would(b.rec, b.st, a.id, a.rec.home, nil)
+    H.expect(ok == true and why == "love", "a friend's: yes")
+    b.rec.home = { b = "h2", x = 1, y = 1, z = 0, q = 45 }
+    local v2 = U.weigh(b.rec, b.st, a.id, a.rec.home, nil)
+    b.rec.home = nil
+    H.expect(U.weigh(b.rec, b.st, a.id, a.rec.home, nil) > v2 + 25, "a good home of their own weighs against it")
+    clean(); a.rec.home = home(); fond(b, a.id, 1); b.rec.pe.trust = 80; b.rec.home = { b = "h2", x = 1, y = 1, z = 0, q = 30 }
+    H.expect(select(2, U.would(b.rec, b.st, a.id, a.rec.home, nil)) == "home", "and is the reason they give")
+    b.rec.home = nil; b.rec.pe.loner, b.rec.pe.trust = 100, 50
+    H.expect(select(2, U.would(b.rec, b.st, a.id, a.rec.home, nil)) == "loner", "a loner says that")
+    -- would the others have them?
+    H.expect(U.welcome(nil, a.rec, b.rec) == false, "the one with the house must think something of them, too")
+    fond(a, b.id)
+    H.expect(U.welcome(nil, a.rec, b.rec) == true, "a friend is welcome")
+
+    -- moving in
+    clean(); a.rec.home = home(); a.rec.home.box = { x = 30502, y = 30500, z = 0, sx = 30502, sy = 30501, food = 2, w = "counter" }
+    fond(a, b.id); fond(b, a.id); P.join(b.rec, a.id, "love")
+    H.expect(U.look(a.body, a.rec, a.st, clock) == "moves in", "home, with one they travel with: asked in, and stays")
+    H.expect(a.rec.hh ~= nil and a.rec.hh == b.rec.hh and b.rec.home.b == "h1" and b.rec.home.box.x == 30502 and b.rec.party == nil and #U.members(a.rec.hh) == 2 and string.find(said[1], "stayhere", 1, true) ~= nil, "one home, one larder, and no more trailing after each other")
+    H.expect(P.kin(a.rec, b.id) and P.kin(b.rec, a.id) and HN.Feud.together(a.rec, b.id) and HN.Feud.mayTake(b.rec, b.st, "h1") and not HN.Home.taken(b.rec, "h1") and HN.Home.taken(c.rec, "h1"), "what is in it is both of theirs; to others it is taken")
+    local n = 0
+    HN.Flee.alliesHook(b.rec, b.st, clock, function() n = n + 1 end)
+    H.expect(n >= 1, "and each is somebody to run to")
+    -- a third
+    b.st.stance, a.st.stance = nil, { [c.id] = { k = "ease" } }
+    fond(a, c.id); fond(c, a.id); a.rec.met = a.rec.met or {}; a.rec.met[c.id] = { f = HN.Places.now() - 500, l = HN.Places.now(), n = 3 }
+    H.expect(U.look(a.body, a.rec, a.st, clock) == "not wanted" and c.rec.hh == nil and U.last.what == "refuses" and U.last.why == b.id, "a friend of one of them only: the other would not have it")
+    fond(b, c.id); a.rec.hhNo = nil
+    H.expect(U.look(a.body, a.rec, a.st, clock) == "moves in" and #U.members(a.rec.hh) == 3, "liked by both: three")
+    H.expect(U.look(a.body, a.rec, a.st, clock) == nil, "(everybody is in)")
+    -- telling
+    a.rec.places = { { k = "water", x = 5, y = 5, z = 0, sx = 5, sy = 6, b = "bb", at = 1 } }
+    U.step(a.body, a.rec, a.st, clock)
+    H.expect(b.rec.places ~= nil or c.rec.places ~= nil, "at home they tell each other what they know")
+    -- leaving
+    H.expect(U.check(b.rec, b.st) == false, "it holds")
+    b.rec.gr = nil; b.rec.pe.trust, b.rec.pe.loner = 0, 100
+    G.add(b.rec, a.id, 60, nil, { k = "struck", what = "a blow" }); G.add(b.rec, c.id, 60, nil, { k = "struck", what = "a blow" })
+    H.expect(U.check(b.rec, b.st) == true and b.rec.hh == nil and b.rec.home == nil and #U.members(a.rec.hh) == 2 and string.find(said[#said], "moveout", 1, true) ~= nil, "nothing holds them any more: they move out")
+    local hid = a.rec.hh
+    S.remove(c.id)
+    H.expect(a.rec.hh == nil and a.rec.home ~= nil and S.houses("hh")[hid] == nil, "one left alone: a home again, and no household")
+    S.add(c.rec)
+
+    -- a bed with somebody in it
+    clean()
+    a.st.goal = { lying = {}, place = { x = 10, y = 10, z = 0 } }
+    H.expect(Go.bedHook(b.rec, 10, 11, 0) == a.id and Go.bedHook(a.rec, 10, 11, 0) == nil and Go.bedHook(b.rec, 14, 11, 0) == nil, "a bed somebody lies in is taken")
+    a.st.goal = nil
+
+    -- you
+    clean()
+    local where = "y1"
+    HN.Places.buildingOf = function(sq) if where == nil then return nil end return {}, where end
+    local you = H.java("IsoPlayer", { getX = function() return 30500.5 end, getY = function() return 30500.5 end, getZ = function() return 0 end, isDead = function() return false end, isAsleep = function() return false end, getUsername = function() return "" end, getCurrentSquare = function() return {} end,
+        getMoodles = function() return { getMoodleLevel = function() return 0 end } end, isPlayerMoving = function() return false end })
+    local realPlayer, realText, realClimate = getSpecificPlayer, getText, getClimateManager
+    getSpecificPlayer = function() return you end
+    getText = function(k) return k end
+    getClimateManager = function() return H.java("ClimateManager", { isRaining = function() return false end, isSnowing = function() return false end, getFogIntensity = function() return 0 end, getAirTemperatureForCharacter = function() return 15 end }) end
+    HN.Tend.youHurt, HN.Tend.touch = function() return nil, 0 end, function() return true end
+    local who = G.key(you)
+    H.expect(U.here(a.rec, you).b == "y1", "the house you stand in will do")
+    c.rec.home = { b = "y1", x = 1, y = 1, z = 0 }
+    H.expect(U.here(a.rec, you) == nil, "not one somebody else lives in")
+    c.rec.home = nil; where = nil
+    H.expect(U.here(a.rec, you) == nil, "nor the open street")
+    where = "y1"
+    P.testing = true
+    H.expect(Talk.begin(a.id, you) == nil and Talk.bring(a.id, "home.comelive") and string.find(Talk.view(a.id).line, "home_staynot", 1, true) ~= nil and a.rec.hh == nil, "asked to live with somebody they hardly know: too soon")
+    fond(a, who)
+    Talk.bring(a.id, "home.comelive")
+    H.expect(string.find(Talk.view(a.id).line, "home_staylove", 1, true) ~= nil and U.with(a.rec, who) and a.rec.home.b == "y1" and P.kin(a.rec, who) and Talk.knowsName(a.rec, you), "a friend: yes, and lives with you from now on")
+    local function offered(id) for _, q in ipairs(HN.Thread.gather(HN.Thread.context(a.id, a.rec, a.st, a.body, you), {})) do if q.thread == id then return true end end return false end
+    H.expect(offered("home.moveout") and not offered("home.comelive"), "(and is not asked twice)")
+    Talk.finish(a.id, "closed")
+    H.expect(HN.Feud.youTook(you, "y1", "Bread", false) == nil, "you are no thief in your own house")
+    fond(b, who)
+    H.expect(U.withYou(b.rec, you, U.here(b.rec, you), "love") == a.rec.hh and #U.members(a.rec.hh) == 2 and U.share(a.rec, b.rec), "a second one: the same household")
+    fond(a, c.id); fond(b, c.id); fond(c, a.id); a.st.stance = a.st.stance or {}; a.st.stance[c.id] = { k = "ease" }
+    a.rec.met = a.rec.met or {}; a.rec.met[c.id] = { f = HN.Places.now() - 500, l = HN.Places.now(), n = 3 }
+    H.expect(U.look(a.body, a.rec, a.st, clock) == nil, "in a house of yours they do not ask people in themselves")
+    Talk.begin(a.id, you); Talk.bring(a.id, "home.moveout"); Talk.choose(a.id, 1)
+    H.expect(a.rec.hh == nil and a.rec.home == nil and G.level(a.rec, who) > 5, "told to go: they do, and hold it against you")
+    Talk.finish(a.id, "closed")
+    H.expect(S.houses("hh")[b.rec.hh] ~= nil, "the one with you stays")
+    -- asked in
+    clean(); a.rec.home = { b = "y1", x = 30503, y = 30500, z = 0, q = 30 }; fond(a, who, 3)
+    HN.Party.testing = true
+    H.expect(Talk.begin(a.id, you) == nil and string.find(Talk.view(a.id).line, "home_askin", 1, true) ~= nil, "a friend, in their own home: stay here (" .. tostring(Talk.view(a.id).line) .. ")")
+    Talk.choose(a.id, 1)
+    H.expect(U.with(a.rec, who) and a.rec.home.b == "y1", "you would like that: it is your home, too")
+    Talk.finish(a.id, "closed")
+
+    local wrong = nil
+    for k in pairs(HN.disabled) do if string.find(k, "house", 1, true) or string.find(k, "party", 1, true) or string.find(k, "^talk") or string.find(k, "^feud") then wrong = k end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    HN.now, getSpecificPlayer, getText, getClimateManager = realNow, realPlayer, realText, realClimate
+    timeOfDay = nil
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -32151,6 +32311,9 @@ H.expect(ok132, "section 132 ran to the end (" .. tostring(err132) .. ")")
 local ok133, err133 = pcall(section133)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok133, "section 133 ran to the end (" .. tostring(err133) .. ")")
+local ok134, err134 = pcall(section134)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok134, "section 134 ran to the end (" .. tostring(err134) .. ")")
 end)()
 
 H.done()

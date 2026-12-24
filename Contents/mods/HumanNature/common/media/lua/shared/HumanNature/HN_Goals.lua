@@ -224,6 +224,7 @@ Goals.enterHook = nil  -- fn(rec, building id, x, y, z): they start going throug
 Goals.houseHook = nil  -- fn(body, rec, st, g, nowMin): they have been through it; true: the goal is done
 Goals.inUseHook = nil  -- (v0.2.106) fn(rec, st, building id): somebody else is going through it, as far as they know (HN_Meet)
 Goals.ateHook = nil    -- (v0.2.100) fn(rec, obj): they ate or took something out of this (HN_Larder)
+Goals.bedHook = nil    -- (v0.2.115) fn(rec, x, y, z) -> who is lying in it, or nil (HN_House)
 Goals.livedHook = nil  -- (v0.2.114) fn(rec, st, building id): it is somebody's home, and not for them to search (HN_Feud)
 Goals.tookHook = nil   -- (v0.2.114) fn(rec, building id, what): they took something there
 Goals.mayHook = nil    -- (v0.2.113) fn(rec, st, goal) -> false: not now (somebody with others does not go off home, HN_Party)
@@ -1261,6 +1262,13 @@ function Goals.isChair(obj) return Places.restRank(obj) == 1 end
 function Goals.lieDown(body, rec, st, g, obj)
     local p = g.place
     if not Places.isBed(obj) then return nil end
+    if Goals.bedHook ~= nil then -- (v0.2.115)
+        local who = Goals.bedHook(rec, p.x, p.y, p.z)
+        if who ~= nil then
+            HN.log(name(rec) .. " finds somebody in that bed already")
+            return nil
+        end
+    end
     local kind = Places.bedType(obj)
     local sit = Goals.isChair(obj)
     local bx, by = p.x + 0.5, p.y + 0.5

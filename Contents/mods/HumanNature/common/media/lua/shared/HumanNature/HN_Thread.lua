@@ -178,6 +178,32 @@ Thread.facts["wants.company"] = function(c)
     return ok and why ~= "fear"
 end
 
+-- (v0.2.115, P9) Sharing a home: HN_House weighs it.
+local function stays(c)
+    if c.stays == nil then
+        local here = HN.House.here(c.rec, c.player)
+        c.stays = { here = here }
+        if here ~= nil then
+            c.stays.ok, c.stays.why = HN.House.would(c.rec, c.st, c.who, here, HN.House.yours(here.b, c.who) or (c.rec.home ~= nil and c.rec.home.b == here.b and c.rec.hh) or nil)
+        end
+    end
+    return c.stays
+end
+Thread.facts["housemate"] = function(c) return HN.House.with(c.rec, c.who) end
+Thread.facts["here.fits"] = function(c) return stays(c).here ~= nil end
+Thread.facts["would.stay"] = function(c) return stays(c).ok == true end
+Thread.facts["stay.love"] = function(c) return stays(c).why == "love" end
+Thread.facts["stay.fear"] = function(c) return stays(c).why == "fear" end
+Thread.facts["stay.no.grudge"] = function(c) return stays(c).why == "grudge" end
+Thread.facts["stay.no.home"] = function(c) return stays(c).why == "home" end
+Thread.facts["stay.no.loner"] = function(c) return stays(c).why == "loner" end
+Thread.facts["live.love"] = function(c) return c.rec.hhWhy == "love" end
+Thread.facts["live.fear"] = function(c) return c.rec.hhWhy == "fear" end
+Thread.facts["they.askin"] = function(c)
+    if HN.House.with(c.rec, c.who) or not Thread.fact(c, "they.here.home") or HN.Bond.trust(c.rec, c.who) < HN.House.FRIEND_IN then return false end
+    return stays(c).ok == true and HN.House.welcome(c.rec.hh, c.rec, { id = c.who })
+end
+
 ---------------------------------------------------------------------------
 -- Slots: the real thing a line names. fn(c) -> text, or nil when there is none; then the line
 -- is not said.
@@ -256,6 +282,15 @@ Thread.effects["wait"] = function(c) HN.Party.stay(c.rec, c.body:getX(), c.body:
 Thread.effects["resume"] = function(c) HN.Party.stay(c.rec, nil) end
 Thread.effects["part"] = function(c) HN.Party.leave(c.rec, "you parted", true) end
 Thread.effects["gap"] = function(c, word) if c.rec.party ~= nil then c.rec.party.gap = word == "close" and "close" or nil end end
+-- (v0.2.115) They live with you from now on, in the house you stand in; or no longer (HN_House).
+Thread.effects["movein"] = function(c)
+    local s = stays(c)
+    if s.here ~= nil then HN.House.withYou(c.rec, c.player, s.here, s.why or "love") end
+end
+Thread.effects["evict"] = function(c)
+    HN.House.leave(c.rec, "you told them to go", true)
+    Grudge.add(c.rec, c.who, 8, nil, { k = "struck", what = "throwing them out" })
+end
 -- They hand you some: "food", "water" or "care" (HN_Give).
 Thread.effects["hand"] = function(c, word) HN.Give.toYou(c.id, c.player, word) end
 
@@ -424,7 +459,7 @@ end
 function Thread.pick(c, p, voice)
     run(c, p.does)
     c.known = {} -- (it may have changed what is true)
-    c.lets, c.yours, c.gives, c.comes = nil, nil, nil, nil
+    c.lets, c.yours, c.gives, c.comes, c.stays = nil, nil, nil, nil, nil
     local other, step = string.match(p.to, "^(.-)/(.*)$")
     if other ~= nil then return Thread.enter(c, other, step, voice) end
     return Thread.enter(c, p.thread, p.to, voice)

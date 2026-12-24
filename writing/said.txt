@@ -364,3 +364,21 @@ words putback
   plain  Good. We'll say no more.
   sweet  Thank you. I appreciate that.
   sweet  That's all right, then.
+
+# Sharing a home (P9): from one survivor to another.
+
+words stayhere
+  rough  You may as well stay. Somebody has to watch the door.
+  rough  Bed's free. Take it or don't.
+  plain  There's room here, if you want it.
+  plain  Stay here with me. It's safer.
+  sweet  Why don't you stay? I'd like the company.
+  sweet  Make this your home, too. If you like.
+
+words moveout
+  rough  I've had it with this place. I'm out.
+  rough  Keep the house. I'm gone.
+  plain  I'm moving on. It isn't working.
+  plain  I need a place of my own again.
+  sweet  I think I should go. I'm sorry.
+  sweet  Thank you for having me. I'm leaving.

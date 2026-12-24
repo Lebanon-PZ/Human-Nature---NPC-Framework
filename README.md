@@ -1,4 +1,4 @@
-# Human Nature (v0.2.114)
+# Human Nature (v0.2.115)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -235,7 +235,9 @@ Travelling together (v0.2.113, `interaction-plan.md` P7; `HN_Party.lua`): ask so
 
 Falling out (v0.2.114, `interaction-plan.md` P8; `HN_Feud.lua`, `HN_TheftWatch.lua`): survivors hold things against each other, and it can come to words, to shoves, or to blows. A starving one with nothing and few scruples demands somebody's food; a stranger who will not leave a home is faced; one in ten takes what they can from those weaker. A warning always comes first, but from the rare few who kill on sight, and whoever would lose does not start it. The one faced gives in, goes, or stands up to it. Those who travel together or are friends stand by each other, and by you. A house somebody lives in is left alone by all but the desperate and the unkind; a house they keep seeing you in counts as yours. Take something from a home while its owner looks on and they tell you to put it back; do it again and they face you. Cost: every 2.5 seconds each survivor weighs up those near them; a fight costs what one with you does. "Feud test", "Trespass test" on the Company page.
 
-Loaded line: `[HumanNature] loaded v0.2.114`.
+A shared home (v0.2.115, `interaction-plan.md` P9; `HN_House.lua`): somebody with a home asks in a friend, or one they travel with. The one asked weighs it, and so does everybody who lives there: the wariest of them counts. From then on it is one home and one larder, they come back to it at night, tell each other what they know, see to each other's wounds and stand by each other. No fixed size, and nobody in charge. They move out when neither fondness, need nor fear holds them. Ask somebody to live with you where you stand ("Stay here with me"), and that house is home to both; a friend in their own home may ask you. In a house of yours only you ask people in. A bed somebody lies in is taken. Cost: two table reads a second for most; a look round every nine seconds for one at home. "Household test" on the Company page.
+
+Loaded line: `[HumanNature] loaded v0.2.115`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

@@ -187,7 +187,7 @@ local function homes(rec, st, oid, orec, m, b)
         m.h = b
         HN.dlog(Store.fullName(rec) .. " sees that " .. Store.fullName(orec) .. " lives here")
     end
-    if rec.home ~= nil and rec.home.b == b and (rec.home.at or 0) > (orec.home.at or 0) then
+    if rec.home ~= nil and rec.home.b == b and (rec.home.at or 0) > (orec.home.at or 0) and not (rec.hh ~= nil and rec.hh == orec.hh) then
         rec.home = nil
         Goals.news(rec.id)
         HN.log(Store.fullName(rec) .. " finds " .. Store.fullName(orec) .. " already lives here, and will look for somewhere else")

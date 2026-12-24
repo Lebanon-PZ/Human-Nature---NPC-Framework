@@ -147,7 +147,7 @@ end
 -- Meet.livedIn.)
 function Home.taken(rec, b)
     for id, r in pairs(Store.records()) do
-        if id ~= rec.id and r.home ~= nil and r.home.b == b then return true end
+        if id ~= rec.id and r.home ~= nil and r.home.b == b and not (rec.hh ~= nil and rec.hh == r.hh) then return true end
     end
     return false
 end

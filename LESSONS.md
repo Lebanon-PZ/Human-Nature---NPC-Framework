@@ -6966,3 +6966,23 @@ Before that many milliseconds have gone by, nothing below it runs. One gate is e
 **What went wrong.** The first real fight in the game: one of them charged, ran straight into the other, tripped over them, and the fight was over. The tripping rule was right, and so was running to a fight. Nobody had told them to slow down for the last steps. And a friend stood by and watched until somebody was hit, because only a blow was "news". Now the start of it is, too.
 
 **Try it.** `Feud.FISTS = 20` and `Feud.ARMS = 40` in `HN_Feud.lua` are how deep a grudge must be for shoves, and for weapons. Set ARMS to 200 and every quarrel stays a matter of fists.
+
+## 258. A group is a word on each of its people (v0.2.115)
+
+**What we built.** People share a home. A friend asks another in, everybody who lives there has a say, and from then on they come back to one house, eat from one larder, bind each other's wounds and stand by each other. You can ask somebody to live with you, and be asked.
+
+**The idea: keep it on the members.** There is no big object called "the group" that owns people. Each person carries one word, the name of their household:
+
+```lua
+function House.share(a, b) return a.hh ~= nil and a.hh == b.hh end
+```
+
+Two people live together when that word is the same. Moving out is `rec.hh = nil`, and nothing else needs to know. The list of who lives there is worked out by going over everybody once, and thrown away when somebody moves (`House.touch`). A list made from the truth can't disagree with the truth. A list you keep up by hand sooner or later does.
+
+**Asking everybody.** `House.welcome` goes over those who live there and stops at the first who is against it. That is all "the wariest one counts" means: one no is enough, so there is no need to add anything up.
+
+**Building on what was there.** The rules for helping, sharing food, standing by somebody and telling news all asked one question already: are these two together? That question got one more way to be answered with yes, and four systems knew about households without being changed.
+
+**What went wrong.** The sum said people would move in with a perfect stranger if the house was good and they had none. My own test for "a stranger says no" caught it. A good roof counts, but the line is higher now, so it takes knowing somebody as well.
+
+**Try it.** `House.LET = 12` in `HN_House.lua` is what everybody there must think of a newcomer. At 0 the door is open to nearly anybody. At 40 nobody gets in but heroes.

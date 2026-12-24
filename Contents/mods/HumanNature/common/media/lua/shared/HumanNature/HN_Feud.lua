@@ -136,9 +136,7 @@ end
 
 -- Together: they travel, or live, with each other.
 function Feud.together(a, bid)
-    if Party.with(a, bid) then return true end
-    local b = Store.get(bid)
-    return HN.House ~= nil and b ~= nil and HN.House.share(a, b) == true
+    return Party.kin(a, bid)
 end
 
 -- Do they see the other? Asked of the game at most twice a second while it lasts; what the shared

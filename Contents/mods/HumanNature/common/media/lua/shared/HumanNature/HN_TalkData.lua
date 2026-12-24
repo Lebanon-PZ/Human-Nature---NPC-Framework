@@ -37,6 +37,25 @@ return {
     ["help.yourfuneral"] = { plain = 2, rough = 2, sweet = 2 },
     hereyou = { plain = 2, rough = 2, sweet = 2 },
     holdstill = { plain = 2, rough = 2, sweet = 2 },
+    ["home.askin"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.evictask"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.evicted"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.fairshare"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.homefear"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.homelove"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.homeneed"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.mull"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.openask"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.relief"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.settled"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.stayfear"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.staygrudge"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.stayloner"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.staylove"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.stayneed"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.staynot"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.stayown"] = { plain = 2, rough = 2, sweet = 2 },
+    ["home.welcome"] = { plain = 2, rough = 2, sweet = 2 },
     keepoff = { plain = 2, rough = 2, sweet = 2 },
     leavethem = { plain = 2, rough = 2, sweet = 2 },
     left = { plain = 2, rough = 2, sweet = 2 },
@@ -70,6 +89,7 @@ return {
     ["meeting.suit"] = { plain = 2, rough = 2, sweet = 2 },
     ["meeting.used"] = { plain = 2, rough = 2, sweet = 2 },
     morning = { plain = 2, rough = 2, sweet = 2 },
+    moveout = { plain = 2, rough = 2, sweet = 2 },
     nochance = { plain = 2, rough = 2, sweet = 2 },
     notnow = { plain = 2, rough = 2, sweet = 2 },
     nouse = { plain = 2, rough = 2, sweet = 2 },
@@ -105,6 +125,7 @@ return {
     putaway = { plain = 2, rough = 2, sweet = 2 },
     putback = { plain = 2, rough = 2, sweet = 2 },
     squareup = { plain = 2, rough = 2, sweet = 2 },
+    stayhere = { plain = 2, rough = 2, sweet = 2 },
     takeit = { plain = 2, rough = 2, sweet = 2 },
     tellsoff = { plain = 2, rough = 2, sweet = 2 },
     tended = { plain = 2, rough = 2, sweet = 2 },
@@ -281,6 +302,87 @@ return {
         }
       },
       when = { { "you.hurt", "in.reach", "-tending.you" } }
+    },
+    ["home.askyou"] = {
+      again = 2880,
+      id = "home.askyou",
+      press = { { v = 25 } },
+      raise = { { "they.askin" } },
+      start = "start",
+      steps = {
+        no = { they = { { t = "home.openask" } } },
+        start = {
+          picks = {
+            { does = { { "movein" } }, key = "IGUI_HNT_you_home_askyou_start_1", to = "yes" },
+            { key = "IGUI_HNT_you_home_askyou_start_2", to = "no" }
+          },
+          they = { { t = "home.askin" } }
+        },
+        yes = { they = { { t = "home.welcome" } } }
+      }
+    },
+    ["home.athome"] = {
+      again = 1440,
+      ask = "IGUI_HNT_you_home_athome",
+      id = "home.athome",
+      press = { { v = 15 } },
+      start = "start",
+      steps = {
+        start = {
+          does = { { "kind" } },
+          they = { { cond = { { "live.love" } }, t = "home.homelove" }, { cond = { { "live.fear" } }, t = "home.homefear" }, { t = "home.homeneed" } }
+        }
+      },
+      when = { { "housemate" } }
+    },
+    ["home.comelive"] = {
+      again = 720,
+      ask = "IGUI_HNT_you_home_comelive",
+      id = "home.comelive",
+      press = { { v = 9 }, { cond = { { "they.trust" } }, v = 12 } },
+      start = "start",
+      steps = {
+        chores = { they = { { t = "home.fairshare" } } },
+        glad = { they = { { t = "home.settled" } } },
+        offer = { they = { { t = "home.mull" } } },
+        start = {
+          does = { { "movein", cond = { { "would.stay" } } } },
+          picks = {
+            { cond = { { "would.stay" } }, does = { { "kind" } }, key = "IGUI_HNT_you_home_comelive_start_1", to = "glad" },
+            { cond = { { "would.stay" } }, key = "IGUI_HNT_you_home_comelive_start_2", to = "chores" },
+            { cond = { { "-would.stay" } }, key = "IGUI_HNT_you_home_comelive_start_3", to = "offer" }
+          },
+          they = {
+            { cond = { { "would.stay", "stay.love" } }, t = "home.staylove" },
+            { cond = { { "would.stay", "stay.fear" } }, t = "home.stayfear" },
+            { cond = { { "would.stay" } }, t = "home.stayneed" },
+            { cond = { { "stay.no.grudge" } }, t = "home.staygrudge" },
+            { cond = { { "stay.no.home" } }, t = "home.stayown" },
+            { cond = { { "stay.no.loner" } }, t = "home.stayloner" },
+            { t = "home.staynot" }
+          }
+        }
+      },
+      when = { { "here.fits", "-housemate" } }
+    },
+    ["home.moveout"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_home_moveout",
+      id = "home.moveout",
+      press = { { v = 2 } },
+      start = "start",
+      steps = {
+        start = {
+          picks = {
+            { does = { { "evict" } }, key = "IGUI_HNT_you_home_moveout_start_1", to = "sure" },
+            { does = { { "kind" } }, key = "IGUI_HNT_you_home_moveout_start_2", to = "stay" }
+          },
+          they = { { t = "home.evictask" } }
+        },
+        stay = { they = { { t = "home.relief" } } },
+        sure = { they = { { t = "home.evicted" } } }
+      },
+      when = { { "housemate" } }
     },
     ["light.alone"] = {
       again = 5760,
