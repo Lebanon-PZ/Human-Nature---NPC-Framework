@@ -170,7 +170,7 @@ One commit each, one test button each, a lesson each. Sizes: small is one build,
 | P12 | **Life far away catches up** | People you cannot see meet, fall out, and move in together too, by dice, once a game hour | "Far test", extended | Medium |
 | P13 | **Self-test, a long run and fresh eyes** | Nothing new. An "Interaction self-test"; the Day test with a dozen people for two days; two helpers who did not write it look for faults | "Interaction self-test" | Small |
 
-The windows a player uses for all this (right-click entries, the talk window, the trade and medical panels) are planned in `ui-plan.md`, and the order of all three plans together is its section 6.
+The windows a player uses for all this (the on-screen buttons, the talk window, the trade and medical panels; no right-click menus) are planned in `ui-plan.md`, and the order of all three plans together is its section 6.
 
 P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the friendly side, P8 the unfriendly side, P9 to P12 the group and its life.
 
@@ -244,7 +244,7 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
   - an insult, a thumbs down: a small thing held against you. A thank-you, a thumbs up: a small thing for you, once.
   - cease fire: weighed by one who is fighting you, as backing off is today.
   - the rest of the wheel (move out, fire, come front, follow behind) are orders for a squad: the tactics plan.
-- **Words: the dialogue tree (Joe's call, 2026-12-23).** Signs cannot say "do you have water?" or "I'll trade". Talk is a big dialogue tree with a plan of its own: `dialogue-plan.md`. What this stage leaves ready for it: a survivor who stops and faces you to talk and breaks off for danger; what they are willing to tell, by trust (the truth, something vague, nothing); the reason in words behind every yes and no (P3); and who is in earshot (the game's say carries 30 tiles). The game's own right-click entries on a player (Trade, Medical check) are the first two doors into it.
+- **Words: the dialogue tree (Joe's call, 2026-12-23).** Signs cannot say "do you have water?" or "I'll trade". Talk is a big dialogue tree with a plan of its own: `dialogue-plan.md`. What this stage leaves ready for it: a survivor who stops and faces you to talk and breaks off for danger; what they are willing to tell, by trust (the truth, something vague, nothing); the reason in words behind every yes and no (P3); and who is in earshot (the game's say carries 30 tiles). Trade and Medical check, which the game gives a player for another player, sit beside it as on-screen buttons (`ui-plan.md`).
 - **One thing to settle in game first:** a line of text over a survivor's own head. The game's "say" refuses a zombie body; a lower-level call should draw it. If it does not, their lines stay where they are today.
 - **Survivor to survivor:** the same signs, the same reading. They greet, warn and beckon each other.
 - **Test.** Each sign in turn at the nearest survivor, once seen and once behind their back. PASS when the seen ones are answered by stance and the unseen ones are not.

@@ -10,7 +10,7 @@ Joe, 2026-12-23:
 
 ## 1. In very simple words
 
-- You right-click a survivor and talk. A small window in the game's own style shows what they say and a few things you can say back. What both of you say also shows over your heads, so people nearby hear it.
+- You face a survivor and press the Talk key, or click the Talk button that shows on screen (no right-click menus: Joe, 2026-12-23). A small window in the game's own style shows what they say and a few things you can say back. What both of you say also shows over your heads, so people nearby hear it.
 - **What you can talk about is never a fixed menu.** It is gathered at that moment from what is true: how hungry they are, what they are doing, what happened to them today, where you are, what you did to each other last week, what you promised, what you left unanswered last time.
 - **What they say is theirs.** Each person has a way of talking that comes from who they are, and a mood that comes from their real state. The same thought comes out differently from a terse farmer and a nervous clerk.
 - **They remember talking to you.** They do not tell you twice. They pick up where you left off. They bring up the promise you broke.
@@ -34,7 +34,7 @@ Read from the game (42.23: its Lua and the jar) on 2026-12-23. Read, not run: D1
 | --- | --- | --- |
 | **A window** | The game's panels, wrapped text and buttons, all sized from the player's font setting. Its small message boxes and its tutorial box are the nearest things to "a line, then a few buttons" | The talk window is made of the same parts, so it looks like the game and follows the player's font size. The game has no italics in wrapped text, so stage directions are grey, not slanted |
 | **Controller and keys** | The game's windows take controller focus and show the button pictures; one of its windows takes the number keys | The same pattern: every pick has a number key and a controller button, and the window owns its keys while open |
-| **Right-click** | The game adds "Trade" and "Medical check" when you right-click a player. It only looks for players, never for a zombie body | "Talk" is added the way the game adds those, by our own look at the squares round the click (the debug menu already does this). The same for the controller's Interact list |
+| **Reaching someone** | The game adds "Trade" and "Medical check" to its right-click menu for a player, and only ever looks for players | Not used. Joe, 2026-12-23: no context menus; keys and on-screen buttons. Who you mean is the survivor you are facing (`ui-plan.md`) |
 | **Speech over a head** | A bubble of one line, wrapped at 75 letters, that lasts a few seconds and is replaced by the next. Seen within 30 tiles; twice as far in the same room, half as far between indoors and outdoors; **scrambled to dots near the edge of earshot**. The game's "say" refuses a zombie body, but the call under it does not check | Their lines and yours show this way, by the game's own earshot rule, so overhearing works as the game means it to: close, you read it; far, you catch pieces. One line of 75 letters is the house style anyway. Needs one look in game on a survivor's body |
 | **How long a line is given** | Radio and TV lines wait by their length: about a second for every ten letters, between a second and a half and five seconds | The same pacing between lines, so nobody talks over themselves |
 | **Noise** | Ordinary talk makes no noise in the game today. The game does hold a figure for talk drawing zombies, 15 tiles, and nothing uses it. The shout (Q) makes noise: 30 tiles, 6 when sneaking. How far any noise reaches a zombie is multiplied by that zombie's hearing (the world's setting: sharp three times as far, poor less than half) | Joe's choice 17, settled: talk draws zombies too. Talk uses the game's own unused 15 tiles, a shout its 30, a whisper its 6, each through the game's own noise call, so a zombie's hearing scales it with nothing added |
@@ -79,7 +79,7 @@ Its talk was read on 2026-12-23. What it had, and what is taken:
 
 ### Starting
 
-- **You start it:** right-click a survivor, "Talk". You must be close and they must see or hear you. Whether they will talk is their stance toward you (Interaction P2): someone who wants nothing to do with you says so and that is the talk.
+- **You start it:** face a survivor and press the Talk key or its on-screen button. You must be close and they must see or hear you. Whether they will talk is their stance toward you (Interaction P2): someone who wants nothing to do with you says so and that is the talk.
 - **They stop and face you**, and go back to what they were doing afterwards. A person fleeing, fighting, asleep or badly hurt does not stop.
 - **They start it too**, but only with a real reason: they need something, they owe you an answer, they have a warning, they are grieving, they want you gone. They walk up, stop a step away, and say the first line. Not often.
 - **The world does not stop.** A zombie close by, a shot, a blow: the talk breaks off there. It is remembered as broken off, and either of you can pick it up ("You were saying, before those things turned up").
@@ -241,7 +241,7 @@ One commit, one test button and one lesson each, as always. D stages lean on the
 
 | # | Stage | You will see | One-press test | Leans on |
 | --- | --- | --- | --- | --- |
-| D1 | **The frame** | Right-click, "Talk". They stop and face you. A window in the game's style with their face in it (the game's own portrait, if it works on a survivor's body; checked here); lines over both heads; it breaks off for danger; they go back to what they were doing | "Talk test" | P1, P2 |
+| D1 | **The frame** | Face a survivor; press the Talk key or its on-screen button. They stop and face you. A window in the game's style with their face in it (the game's own portrait, if it works on a survivor's body; checked here); lines over both heads; it breaks off for danger; they go back to what they were doing | "Talk test" | P1, P2 |
 | D2 | **The engine and the checker** | A handful of real threads, offered only when true, with picks, answers and endings. The checker refusing a broken thread | "Thread test"; checker in the test rig | D1 |
 | D3 | **Voices and mood** | The same thread from three different people reads differently; a frightened person reads differently from a calm one; stage directions | "Voice test" | D2 |
 | D4 | **Memory of talk** | They do not repeat themselves; a talk broken off is picked up; they remember what you told them. The simulator's first run | "Again test"; simulator | D3 |
