@@ -223,7 +223,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 138, "138 buttons (v0.2.117: Trade) (" .. rows .. ")")
+H.expect(rows == 140, "140 buttons (v0.2.120: Word) (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -959,7 +959,7 @@ end)()
     local why, renewed, ends, chosen = nil, 0, {}, {}
     local Talk
     local known = {}
-    local view = { n = 1, note = "armed", arm = "Baseball Bat", line = "IGUI_HNT_open_plain_2", picks = { { thread = "x", key = "IGUI_HNT_you_meeting_hello" }, { thread = "x", key = "IGUI_HNT_you_now_holding" }, { thread = "x", key = "IGUI_HNT_you_now_dead" }, { act = "bye", key = "IGUI_HNT_bye" } } }
+    local view = { n = 1, note = "armed", noteKey = "IGUI_HNT_note_armed_1", arm = "Baseball Bat", line = "IGUI_HNT_open_terse_1", picks = { { thread = "x", key = "IGUI_HNT_you_meeting_hello" }, { thread = "x", key = "IGUI_HNT_you_now_holding" }, { thread = "x", key = "IGUI_HNT_you_now_dead" }, { act = "bye", key = "IGUI_HNT_bye" } } }
     Talk = {
         held = {}, REACH = 3,
         text = function(k, a) if a == nil then return getText(k) end return getText(k, a[1]) end,
@@ -1032,7 +1032,7 @@ end)()
     local w = UI.win
     H.expect(UI.open == "a" and uiManager[w] and w.wantKeys and uiManager[p] == nil, "T: the window opens, and the buttons go")
     H.expect(w.faceOf == body and w.face.chr == body, "with their portrait")
-    H.expect(table.concat(w.notes, " ") == "Keeps a hand on the Baseball Bat." and table.concat(w.lines, " ") == "You need something?" and #w.picks == 4 and w.title == "Stranger", "a stranger; what you notice; what they say; what you can say")
+    H.expect(table.concat(w.notes, " ") == "Keeps a hand on the Baseball Bat." and table.concat(w.lines, " ") == words.IGUI_HNT_open_terse_1 and #w.picks == 4 and w.title == "Stranger", "a stranger; what you notice; what they say; what you can say")
     H.expect(w.y + w.height == 992 and w.width <= 1920 * 0.4 and w.height <= 1080 * 0.34, "above the hotbar, no more than its share of the screen (" .. w.width .. " x " .. w.height .. ")")
     H.expect(w.L.rows == 4, "all four replies in sight")
     drawn = {}
@@ -1120,8 +1120,8 @@ end)()
     H.expect(w.top == 8 - w.L.rows + 1, "to the last and no further")
     w:select(1); H.expect(w.top == 1, "and a controller's pick is always in sight")
     -- their name, once they have told you
-    view.line, view.args, view.who = "IGUI_HNT_meeting_name_sweet_1", { "Mara Hale" }, "Mara Hale"; w:fill()
-    H.expect(table.concat(w.lines, " ") == "I'm Mara Hale. Nice to meet you." and w.title == "Mara Hale", "they say their name: in the line, and at the top from then on")
+    view.line, view.args, view.who = "IGUI_HNT_meeting_name_warm_1", { "Mara Hale" }, "Mara Hale"; w:fill()
+    H.expect(table.concat(w.lines, " ") == (string.gsub(words.IGUI_HNT_meeting_name_warm_1, "%%1", "Mara Hale")) and w.title == "Mara Hale", "they say their name: in the line, and at the top from then on")
     view.picks[1].lie = true; w:fill()
     H.expect(string.find(w.picks[1], " (a lie)", 1, true) ~= nil and string.find(w.picks[2], "lie", 1, true) == nil, "a lie among the things you can say is marked as one")
     view.line, view.args, view.who = "IGUI_HNT_now_ok_plain_2", nil, nil
@@ -1143,7 +1143,7 @@ end)()
     local brought = nil
     Talk.bring = function(id, th) brought = th end
     p:onMouseUp(p.width - 5, 5)
-    H.expect(UI.open == "a" and brought == "help.tend", "Medical: the talk, and straight to their wounds")
+    H.expect(UI.open == "a" and brought == "aid.tend", "Medical: the talk, and straight to their wounds")
     UI.close("closed"); tick()
     UI.testLost = true; UI.ask(); renewed = 0; tick(2000); tick(2000)
     H.expect(renewed == 0, "(the test's lost window does not renew the hold)")
@@ -1299,6 +1299,7 @@ end)()
         local beans, rope = { d = "Beans" }, { d = "Rope" }
         local shelf = { { key = "b", name = "Beans", items = { beans, { d = "Beans" }, { d = "Beans" } } }, { key = "r", name = "Rope", items = { rope } } }
         HN.Carry = { version = function() return ver end, read = function(it) return { d = it:getDisplayName() } end }
+        HN.Moment = {}
         HN.Trade = { MOST = 20, theirs = function() return shelf end, weigh = function() return { verdict = verdict } end, youCan = function() return canYou end,
             seal = function(_, _, a, b) sealed = { a, b } if verdict == "short" then return nil, "short" end return verdict, { forced = false } end }
         local w0, m0, t0 = Talk.wording, Talk.manner, Talk.text

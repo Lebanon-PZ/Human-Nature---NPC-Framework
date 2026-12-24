@@ -1,4 +1,4 @@
-# Human Nature (v0.2.118)
+# Human Nature (v0.2.120)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -243,7 +243,11 @@ Trade (v0.2.117, `interaction-plan.md` P6 with `ui-plan.md` U4; `HN_Trade.lua`, 
 
 What is said counts (v0.2.118, `dialogue-plan.md` D6; `HN_Word.lua`, `HN_Press.lua`, `HN_YouKnow.lua`): promises (due in a day, broken half a day after that), lies about yourself that can be found out, news of places you have really seen, which proves true or false when they go there, saying sorry (the first time counts most), demands and threats by who would win, and being robbed by somebody hungry who would win. Where they tell you something is goes on your map. Cost: a look at open promises once a game hour; who you see now, every two seconds; a room you walk into, 25 squares at a time.
 
-Loaded line: `[HumanNature] loaded v0.2.118`.
+They come to you (v0.2.119, `dialogue-plan.md` D7; `HN_WalkUp.lua`): somebody at ease with you who sees you within 12 tiles and has a reason that presses walks over and asks for a minute; the Talk key, and they begin with it. Each person every four game hours at most, and nobody within 45 minutes of the last. Somebody who lives or travels with them may put a word in as you talk. "Walk-up test" on the Company page.
+
+The writing is in (v0.2.120, D3, D4, D5, D8, D10; `writing/`, `HN_Manner.lua`, `HN_Past.lua`, `HN_Folk.lua`, `HN_Moment.lua`): 423 conversations, 29,675 lines, eight voices by personality, bent by fright, anger and grief. A past for everybody from their real record (work, town, whom they lost, how they got through, what they hide), told as they come to trust you. The people they know, by name. A wording you have not heard, or heard longest ago, comes first; a talk broken off is picked up; after so much talk in a day they have had enough. `lua5.1 tools/talksim.lua` measures how often a line comes round again: 3 in 100 within a week. "Word test" on the People page.
+
+Loaded line: `[HumanNature] loaded v0.2.120`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

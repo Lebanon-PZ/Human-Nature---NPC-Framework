@@ -2009,6 +2009,7 @@ function Flee.update(body, rec, st, now)
         HN.tryOnce("flee.noteDanger", noteDanger, rec, st, Flee.worldMinutes(), z)
     end
     st.fleeFrom, st.fleeN = nil, nil
+    if HN.Moment ~= nil then HN.Moment.note(rec, "fled") end -- (v0.2.120)
     if Flee.safeHook ~= nil and HN.tryOnce("flee.safe", Flee.safeHook, body, rec, st, now, gx, gy, gz) == true then
         Flee.forgetBack(st)
         return

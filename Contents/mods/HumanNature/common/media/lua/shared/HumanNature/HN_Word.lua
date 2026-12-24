@@ -301,6 +301,9 @@ Thread.facts["you.sorry.before"] = was("sorryAt")
 Thread.facts["made.up"] = was("made")
 Thread.facts["you.stole"] = function(c) return lately(w(c).stole) end
 Thread.facts["you.stole.seen"] = function(c) return lately(w(c).stole) end
+Thread.facts["they.stole"] = was("tookYou")
+-- (they came to you for something, and have not had it)
+Thread.facts["they.asked.help"] = function(c) local x = w(c) return x.want ~= nil and c.min - x.want < 3 * 1440 and (x.got == nil or x.got.at < x.want) end
 Thread.facts["you.struck"] = was("struck")
 Thread.facts["you.hurt.them"] = was("struck")
 Thread.facts["they.struck"] = was("hit")
@@ -331,7 +334,7 @@ Thread.slots["owed"] = function(c)
     return getText("IGUI_HNT_owed_" .. k)
 end
 Thread.slots["gift"] = function(c) local x = w(c) local g = Thread.fact(c, "gift.them") and x.got or x.gave return g ~= nil and g.d or nil end
-Thread.slots["stolen"] = thing("stoleWhat")
+Thread.slots["stolen"] = function(c) return thing(lately(w(c).stole) and "stoleWhat" or "tookWhat")(c) end
 local function toward(c, kind)
     local at = Word.spot(kind)
     if at == nil then return nil end

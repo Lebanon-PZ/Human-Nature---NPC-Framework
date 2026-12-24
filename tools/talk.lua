@@ -9,7 +9,9 @@
 
 local T = {}
 T.ROOT = "Contents/mods/HumanNature/common/media/lua"
-T.FILES = { "ui", "said", "meeting", "now", "light", "help", "together", "home", "trade" }
+T.FILES = { "ui", "said", "aid", "road", "roof", "trade",
+    "round1/said", "round1/meeting", "round1/now", "round1/light", "round1/asking", "round2/help", "round2/deals", "round2/hard", "round2/telling", "round2/youthem", "round3/together", "round3/home", "round3/before", "round3/feelings", "round3/people" }
+-- (v0.2.120) Written in eight voices: the three rounds. In three, said by the nearest: the rest (Thread.NEAR).
 
 -- "a and not b or c" -> { { "a", "-b" }, { "c" } }
 local function cond(text, where)
@@ -243,6 +245,8 @@ function T.json(data)
     return "{\n" .. table.concat(out, ",\n") .. "\n}\n"
 end
 
+local WORDS = {} -- (words Lua keeps for itself: a step may be called "end")
+for w in string.gmatch("and break do else elseif end false for function if in local nil not or repeat return then true until while", "%a+") do WORDS[w] = true end
 -- A table as Lua, keys in order, so that the same writing always gives the same file.
 local function lua(v, ind)
     if type(v) ~= "table" then return type(v) == "string" and string.format("%q", v) or tostring(v) end
@@ -255,7 +259,7 @@ local function lua(v, ind)
         if type(v[i]) == "table" and #parts[#parts] > 60 then flat = false end
     end
     for _, k in ipairs(keys) do
-        local name = string.match(k, "^[%a_][%w_]*$") and k or "[" .. string.format("%q", k) .. "]"
+        local name = string.match(k, "^[%a_][%w_]*$") and not WORDS[k] and k or "[" .. string.format("%q", k) .. "]"
         parts[#parts + 1] = name .. " = " .. lua(v[k], ind .. "  ")
     end
     local one = "{ " .. table.concat(parts, ", ") .. " }"
@@ -309,7 +313,7 @@ function T.main()
 end
 
 -- The modules that say what a fact, a slot or an effect is, all their code in one piece.
-T.ENGINE = { "HN_Thread", "HN_Word", "HN_Press" }
+T.ENGINE = { "HN_Thread", "HN_Word", "HN_Press", "HN_Past", "HN_Folk", "HN_Moment", "HN_Mood" }
 function T.engine()
     local out = {}
     for _, n in ipairs(T.ENGINE) do
@@ -326,8 +330,10 @@ function T.known(src)
     for kind, name in string.gmatch(src, "\nThread%.(%a+)%[\"([%w%.]+)\"%] = ") do if sets[kind] then sets[kind][name] = true end end
     local v = {}
     for x in string.gmatch(string.match(src, "\nThread%.VOICES = {(.-)}"), "\"(%a+)\"") do v[#v + 1] = x end
+    local near = {}
+    for a, b in string.gmatch(string.match(src, "\nThread%.NEAR = {(.-)}"), "(%a+) = \"(%a+)\"") do near[a] = b end
     return { fact = function(n) return sets.facts[n] == true end, slot = function(n) return sets.slots[n] == true end,
-        effect = function(n) return sets.effects[n] == true end, voices = v }
+        effect = function(n) return sets.effects[n] == true end, voices = v, near = near }
 end
 
 -- The draft for the reading page (tools/reading-page/index.html reads it beside itself):

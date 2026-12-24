@@ -9,6 +9,7 @@ thread water
   press 22 if you.thirsty
   again 1 days
   step start
+    do   mark water if know.water and they.trust
     they said.notell if they.wary and not they.trust
     they waterat if know.water and they.trust
     they vaguewater if know.water
@@ -27,6 +28,7 @@ thread food
   press 22 if you.hungry
   again 1 days
   step start
+    do   mark food if know.food and they.trust
     they said.notell if they.wary and not they.trust
     they foodat if know.food and they.trust
     they vaguefood if know.food
@@ -45,6 +47,7 @@ thread bed
   press 13 if evening or night
   again 2 days
   step start
+    do   mark bed if know.bed and they.trust
     they said.askless if they.wary and not they.trust
     they bedat if know.bed and they.trust
     they vaguebed if know.bed

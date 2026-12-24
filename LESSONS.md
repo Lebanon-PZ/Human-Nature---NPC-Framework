@@ -7082,3 +7082,38 @@ Once a game hour somebody looks at the date: `if w.p ~= nil and now > w.p.due + 
 **What went wrong.** People you had wronged only a little would not talk to you at all, so nobody could ever say sorry. They listen now unless they hold a good deal against you.
 
 **Try it.** `Word.SORRY = 8` in `HN_Word.lua` is how much a first apology takes off. With 40 everybody forgives you anything.
+
+## 264. They come to you (v0.2.119)
+
+**What we built.** A survivor who has something to say walks over, stops beside you and asks for a minute. Press the Talk key and they begin with it. Don't, and after a while they let it go, and remember that you turned away. Somebody standing with them may put a word in.
+
+**The idea: ask the rare question last.** Going through every conversation they could start costs work. So the cheap questions come first, and most of the time one of them ends it:
+
+```lua
+if not Up.ON or not st.seesPlayer or st.toYou ~= nil or (st.upAt ~= nil and now < st.upAt) then return end
+```
+
+Four quick looks, once a second. Only somebody who sees you, is free, is near, is at ease and has not come lately gets as far as the real question.
+
+**What went wrong.** Forty older tests failed at once: in their little worlds, survivors walked up to the player in the middle of other things. They were right to. Those worlds now switch it off, as they do with greetings.
+
+**Try it.** `Up.EACH = 240` in `HN_WalkUp.lua` is how many game minutes one person waits before coming again.
+
+## 265. Thirty thousand lines go in (v0.2.120)
+
+**What we built.** All three rounds of the writing are in the game: 423 conversations, 29,675 lines, in eight ways of talking. Everybody has a past, a voice for life, and people they know. They remember where a talk was broken off, and they have had enough after a while.
+
+**The idea: a number line instead of a clock.** You should not hear the same sentence twice in a week. Each wording you hear gets the next number:
+
+```lua
+t["#n"] = (t["#n"] or 0) + 1
+t[key] = t["#n"]
+```
+
+When somebody wants to say goodbye, the wording with no number wins, else the one with the smallest. No dates and no timers: the smallest number is the one you heard longest ago.
+
+**Measure, then write.** A small program talked to forty made-up people for a month. 18 of 100 lines came round again within a week, and nearly all of those were goodbyes: three per voice, said twelve times a day. Nine more goodbyes for each voice, and leaving out some between people who live together, and it is 3 in 100. Without the count I would have written the wrong lines.
+
+**What went wrong.** One conversation has a step called "end". Lua keeps that word for itself, so the whole file refused to load. The builder now puts such names in brackets.
+
+**Try it.** `lua5.1 tools/talksim.lua 30 12 40` runs that month again. Try 60 days.

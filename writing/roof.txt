@@ -1,0 +1,219 @@
+family roof
+
+# Sharing a home (interaction plan, P9). They weigh it, and so does everybody who lives there.
+
+thread comelive
+  ask   Stay here with me. There's room.
+  when  here.fits and not housemate
+  press 9
+  press 12 if they.trust
+  again 12 hours
+  step start
+    do   movein if would.stay
+    they staylove if would.stay and stay.love
+    they stayfear if would.stay and stay.fear
+    they stayneed if would.stay
+    they staygrudge if stay.no.grudge
+    they stayown if stay.no.home
+    they stayloner if stay.no.loner
+    they staynot
+    pick glad if would.stay do kind : Good. Make yourself at home.
+    pick chores if would.stay : Everybody does their share here.
+    pick offer if not would.stay : The offer stands.
+  step glad
+    they settled
+  step chores
+    they fairshare
+  step offer
+    they mull
+
+# A friend asks you in.
+thread askyou
+  raise they.askin
+  press 25
+  again 48 hours
+  step start
+    they askin
+    pick yes do movein : I'd like that.
+    pick no : Not now. But thank you.
+  step yes
+    they welcome
+  step no
+    they openask
+
+thread moveout
+  ask   You can't stay here any more.
+  when  housemate
+  press 2
+  again always
+  step start
+    they evictask
+    pick sure do evict : I mean it. Pack your things.
+    pick stay do kind : No. I was angry. Stay.
+  step sure
+    they evicted
+  step stay
+    they relief
+
+thread athome
+  ask   How are you finding it here?
+  when  housemate
+  press 15
+  again 24 hours
+  step start
+    do   kind
+    they homelove if live.love
+    they homefear if live.fear
+    they homeneed
+
+words staylove
+  rough  Under the same roof as you? God help me. Yes.
+  rough  About time I had a door to shut.
+  plain  I'd like that. More than you know.
+  plain  With you? Yes. Gladly.
+  sweet  You mean it? A home? Yes. Yes, please.
+  sweet  I'd love to. I'll fetch my things.
+
+words stayfear
+  rough  Your house, your rules. I get it.
+  rough  Do I have a say? Didn't think so.
+  plain  If that's what you want.
+  plain  All right. I'll stay out of your way.
+  sweet  I... of course. Whatever you say.
+  sweet  Yes. I'll be no trouble. I promise.
+
+words stayneed
+  rough  Four walls and a lock. Fine. I'm in.
+  rough  I'll stay as long as the roof does.
+  plain  I need somewhere. All right. Thank you.
+  plain  It beats sleeping in ditches. Deal.
+  sweet  I've nowhere else. Thank you. Truly.
+  sweet  That would be a weight off. Yes, please.
+
+words staygrudge
+  rough  Sleep near you? I'd wake up dead.
+  rough  I'd rather have the dead for neighbors.
+  plain  Not with you. You know why.
+  plain  I couldn't shut my eyes here.
+  sweet  I can't. I'd never feel safe with you.
+  sweet  No. I'm sorry. Not after all that.
+
+words stayown
+  rough  Got my own place. It doesn't have you in it.
+  rough  And leave my own bed? No.
+  plain  I have a place already. But thanks.
+  plain  I've put work into my own house.
+  sweet  That's lovely of you. But I have a home.
+  sweet  I couldn't leave my little place.
+
+words stayloner
+  rough  Other people's noise? No, thanks.
+  rough  I don't do housemates.
+  plain  I need my own four walls.
+  plain  I'd be bad company. I live alone.
+  sweet  You're kind. But I need my quiet.
+  sweet  I'm not made for sharing, I'm afraid.
+
+words staynot
+  rough  I don't move in with people I don't know.
+  rough  Nice try. What's the catch?
+  plain  It's too soon for that.
+  plain  I'd need to know you better.
+  sweet  Oh. We hardly know each other yet.
+  sweet  Maybe later. When I know you more.
+
+words settled
+  rough  I'll take the bed by the wall.
+  rough  Don't get sentimental.
+  plain  Thanks. Which corner is mine?
+  plain  I will. Thank you.
+  sweet  I already feel safer.
+  sweet  You won't regret it.
+
+words fairshare
+  rough  I carry my own weight. Always have.
+  rough  I didn't ask for a free ride.
+  plain  Fair's fair. I'll bring in what I find.
+  plain  Suits me. I'd rather be useful.
+  sweet  Of course. I want to help.
+  sweet  Just tell me what needs doing.
+
+words mull
+  rough  So does mine. The offer to leave.
+  rough  Hm.
+  plain  I'll keep it in mind.
+  plain  Good to know. Thanks.
+  sweet  Thank you. I'll remember that.
+  sweet  That means a lot.
+
+words askin
+  rough  There's a spare bed. If you don't snore.
+  rough  You look like hell. Stay here a while.
+  plain  You could stay here, you know. There's room.
+  plain  Why don't you move in? I wouldn't mind.
+  sweet  Would you like to live here? With me?
+  sweet  You don't have to go back out there. Stay.
+
+words welcome
+  rough  Good. Wipe your feet.
+  rough  Right. First one up checks the doors.
+  plain  Good. What's here is yours, too.
+  plain  Then it's settled. Welcome home.
+  sweet  Oh, wonderful. Welcome home.
+  sweet  I'm so glad. Take whatever you need.
+
+words openask
+  rough  Suit yourself. Bed's not going anywhere.
+  rough  Your loss.
+  plain  All right. You know where it is.
+  plain  Fair enough. The door's open.
+  sweet  Any time. I mean that.
+  sweet  All right. Come by when you like.
+
+words evictask
+  rough  You're throwing me out?
+  rough  Say that to my face again.
+  plain  What? Why?
+  plain  Are you serious? Where would I go?
+  sweet  Did I do something? Please.
+  sweet  You don't mean that. Do you?
+
+words evicted
+  rough  Fine. Rot in it, then.
+  rough  I'll remember this.
+  plain  Right. I'll get my things.
+  plain  So that's how it is.
+  sweet  I thought this was home. Goodbye.
+  sweet  All right. I'll go. I'm sorry.
+
+words relief
+  rough  Don't do that to me again.
+  rough  You've got a mouth on you.
+  plain  Good. I like it here.
+  plain  All right. We'll forget it.
+  sweet  Thank you. You frightened me.
+  sweet  I'm glad. I'd hate to leave.
+
+words homelove
+  rough  It's a dump. I wouldn't be anywhere else.
+  rough  Roof leaks. Company's all right.
+  plain  I sleep. I'd forgotten what that was like.
+  plain  It's good, having somebody to come back to.
+  sweet  It feels like home. Because of you.
+  sweet  I catch myself humming. Imagine that.
+
+words homefear
+  rough  It's fine. Everything's fine.
+  rough  No complaints. That what you want to hear?
+  plain  It's all right. I keep to myself.
+  plain  I've no complaints.
+  sweet  It's very nice. Thank you. Really.
+  sweet  I try not to be in the way.
+
+words homeneed
+  rough  Walls hold. Food's there. Good enough.
+  rough  Ask me when the larder's empty.
+  plain  Dry, and the door locks. I'll take it.
+  plain  It does the job.
+  sweet  It's nice to have a roof again.
+  sweet  Better than out there, by a long way.

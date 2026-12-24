@@ -75,6 +75,7 @@ local Talk = {}
 HN.Talk = Talk
 
 Talk.SHOW = 5          -- the buttons show for somebody this near ...
+Talk.HEARD = 25          -- (v0.2.120) what presses this much is heard however tired of talking they are
 Talk.SOUR = 20           -- (v0.2.118) held against you this much more than for you: they won't talk. Under it you can still say sorry
 Talk.REACH = 3         -- ... and a talk can start this near
 Talk.LEAVE = 5         -- you this far off: you walked away
@@ -185,12 +186,14 @@ end
 -- thread (greetings, refusals, goodbyes). In a thread: Thread.wording.
 function Talk.wording(thought, manner)
     local c = Thread.data.count[thought]
-    local n = c ~= nil and (c[manner] or c.any) or 1
-    local what = thought .. "_" .. manner
-    local i = ZombRand(n) + 1
-    if n > 1 and Talk.lastSaid[what] == i then i = HN.mod(i, n) + 1 end
-    Talk.lastSaid[what] = i
-    return "IGUI_HNT_" .. what .. "_" .. math.floor(i)
+    if HN.Manner == nil then return "IGUI_HNT_" .. thought .. "_" .. manner .. "_1" end
+    manner = Thread.voiceOf(c, manner)
+    local n = c ~= nil and c[manner] or 1
+    local keys = {}
+    for i = 1, n do keys[i] = "IGUI_HNT_" .. thought .. "_" .. manner .. "_" .. math.floor(i) end
+    local key = keys[HN.Manner.fresh(keys)] -- (v0.2.120: the one you heard longest ago)
+    HN.Manner.note(key)
+    return key
 end
 
 -- How they are, as the thing that is worst: "hurt", "thirsty", "hungry", "tired" or "ok".
@@ -202,6 +205,8 @@ function Talk.state(rec)
     return "ok"
 end
 
+-- (v0.2.120) What else shows: a fact, and the stage direction for it.
+Talk.SHOWS = { { "shaken", "shaken" }, { "they.fear.you", "afraid" }, { "they.grudge", "angry" }, { "they.fond", "fond" }, { "grief.fresh", "grief" }, { "feels.low", "low" }, { "they.wary", "guard" }, { "they.bitten", "hides" }, { "they.ill", "ill" }, { "raining", "wet" } }
 -- What you notice about them: the key, and the thing in their hand when it names one.
 -- cur: what was noticed last, passed over when there is something else.
 function Talk.note(body, rec, st, cur)
@@ -214,13 +219,19 @@ function Talk.note(body, rec, st, cur)
     end
     local how = Talk.state(rec)
     if how ~= "ok" then list[#list + 1] = how end
+    -- (v0.2.120: how they take you, and what they have been through, shows)
+    local p = st.talk ~= nil and st.talk.player or nil
+    if p ~= nil then
+        local c = Thread.context(rec.id, rec, st, body, p)
+        for _, x in ipairs(Talk.SHOWS) do if Thread.fact(c, x[1]) then list[#list + 1] = x[2] end end
+    end
     list[#list + 1] = Talk.manner(rec, st)
     if #list > 1 then
         for i = #list, 1, -1 do if list[i] == cur then table.remove(list, i) end end
     end
     local n = list[ZombRand(#list) + 1]
     if n ~= "armed" then arm = nil end
-    return n, arm
+    return n, arm, "IGUI_HNT_note_" .. n .. "_" .. math.floor(ZombRand(3) + 1) -- (v0.2.120: three of each)
 end
 
 -- The words of a line: its real things (at most four) filled in.
@@ -270,7 +281,7 @@ local function show(c, key, args, picks)
     local rec, st = c.rec, c.st
     local t = st.talk
     local v = t.view
-    v.note, v.arm = Talk.note(c.body, rec, st, v.note)
+    v.note, v.arm, v.noteKey = Talk.note(c.body, rec, st, v.note)
     v.line, v.args = key, args
     v.who = Talk.nameFor(rec, t.player)
     if picks == nil then
@@ -328,8 +339,15 @@ function Talk.begin(id, player)
     local c = Thread.context(id, rec, st, body, player)
     local raised = Thread.raise(c) -- (v0.2.112: something of theirs comes before "yeah?")
     local key, args, picks = nil, nil, nil
-    if raised ~= nil then
+    -- (v0.2.120: broken off last time: where were we?)
+    local cutT, cutS, danger = HN.Manner.resume(rec, Grudge.key(player))
+    if cutT ~= nil then
+        t.said[cutT] = true
+        key, args, picks = Thread.enter(c, cutT, cutS, t.manner, true)
+        if picks ~= nil then key, args = Talk.wording(danger and "whereleft" or "yousaid", t.manner), nil else key = nil end
+    elseif raised ~= nil then
         t.said[raised] = true
+        if string.sub(raised, 1, 5) == "help." and HN.Word ~= nil then HN.Word.mark(rec, Grudge.key(player), "want") end
         key, args, picks = Thread.enter(c, raised, nil, t.manner)
     end
     if key == nil then key, args, picks = Talk.wording(first, t.manner), nil, nil end
@@ -378,6 +396,12 @@ function Talk.choose(id, i)
     local key, args, picks, leaves
     if p.to == nil then -- (a new thing to talk about)
         t.said[p.thread], t.from = true, 0
+        -- (v0.2.120: so much in a day and no more; a wound, a swap, a promise are always heard)
+        if HN.Manner.tire(rec, Grudge.key(t.player)) and (p.v or 0) < Talk.HEARD then
+            t.last, t.lastArgs = Talk.wording("enough", t.manner), nil
+            Talk.finish(id, "cut")
+            return "end"
+        end
         key, args, picks, leaves = Thread.enter(c, p.thread, nil, t.manner)
     else
         key, args, picks, leaves = Thread.pick(c, p, t.manner)
@@ -390,6 +414,7 @@ function Talk.choose(id, i)
     end
     c.known = {}
     show(c, key, args, picks)
+    if picks == nil and Talk.chimeHook ~= nil then HN.tryOnce("talk.chime", Talk.chimeHook, id, t) end -- (v0.2.119)
     return true
 end
 
@@ -415,6 +440,7 @@ function Talk.tell(id, thought)
     if st.talk == nil then return Talk.say(id, body, key) end
     show(Thread.context(id, rec, st, body, st.talk.player), key, nil, nil)
 end
+Talk.chimeHook = nil -- (v0.2.119) fn(id, talk): one thing said and done: somebody with them may put a word in (HN_WalkUp)
 Talk.panelHook = nil -- fn(id, what): a panel opens beside the talk (HN_SidePanel)
 
 -- What they say over their head once the window is gone, by how it ended.
@@ -431,6 +457,7 @@ function Talk.finish(id, why)
     local body, rec = HN.RT.bodies[id], Store.get(id)
     if body ~= nil and rec ~= nil and Body.isAlive(body) then
         local word = Talk.LAST_WORD[why]
+        if word == "bye" and HN.Party.kin(rec, Grudge.key(t.player)) and ZombRand(3) ~= 0 then word = nil end -- (v0.2.120: those you live with do not say goodbye every time)
         if word ~= nil then Talk.say(id, body, Talk.wording(word, t.manner)) elseif t.last ~= nil then Talk.say(id, body, t.last, t.lastArgs) end
         local back = t.back
         if back ~= nil and rec.goalX == nil and st.goal == nil and st.down == nil then
@@ -441,6 +468,7 @@ function Talk.finish(id, why)
         if st.goal == nil then Goals.news(id) end
         HN.log(Store.fullName(rec) .. " is done talking to you (" .. why .. ")" .. (back ~= nil and " and goes on to " .. back.x .. "," .. back.y or ""))
     end
+    if rec ~= nil then HN.tryOnce("manner.over", HN.Manner.over, rec, t, why) end -- (v0.2.120: where were we?)
     if why == "left" and HN.Word ~= nil and rec ~= nil then HN.Word.mark(rec, Grudge.key(t.player), "left") end -- (v0.2.118)
     if HN.Press ~= nil and body ~= nil and rec ~= nil and Body.isAlive(body) then HN.tryOnce("press.after", HN.Press.after, id, t, body, rec, st) end
     if Talk.endHook ~= nil then HN.tryOnce("talk.end", Talk.endHook, id, why) end

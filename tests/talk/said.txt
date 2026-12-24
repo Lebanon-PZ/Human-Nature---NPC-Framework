@@ -1,0 +1,735 @@
+# How to read and change these files
+#
+# One file per family of threads. After a change, run:   lua5.1 tools/talk.lua
+# It checks everything and writes what the game reads. A mistake is named, and nothing is written.
+#
+#   thread <name>            one thing to talk about
+#     ask   <text>           what you say to open it (it is the row in the window)
+#     when  <facts>          only offered when this is true: a and not b or c
+#     raise <facts>          they bring it up themselves as the talk opens, when this is true
+#     press <n> [if facts]   how much it presses: the highest are offered first, and all that hold add up
+#     again once | always | <n> hours | <n> days
+#     step  <name>           the first one is where it starts
+#       do   <effect> [word] [if facts]      something happens as they say it
+#       they <words> [if facts]              what they say: the first whose facts hold
+#       pick <step> [if facts] [do effect word] [lie] : <text>    what you can say then
+#       leave                                they end the talk with that line
+#     (a step with no picks ends the thread: you are back at what you can talk about)
+#   words <name>             one thought, worded in each way of talking
+#     <voice> <text>         {weapon} and such are filled with the real thing
+#
+# House style: short. Six words is normal, a line must fit 75 letters. Dry. Nobody explains themselves.
+
+family said
+
+# What is said outside any thread: opening words, greetings, refusals, goodbyes.
+
+words open
+  rough  What.
+  rough  You want something, or are you just looking?
+  rough  That's close enough.
+  plain  Yeah?
+  plain  You need something?
+  plain  All right. What is it?
+  sweet  Oh. Hello.
+  sweet  Hey. Good to see a face with some colour in it.
+  sweet  Hi. You startled me.
+
+words again
+  rough  You again.
+  rough  Still breathing, are you?
+  plain  Hey. You again.
+  plain  Oh, it's you.
+  sweet  Hello again! I'm glad you're all right.
+  sweet  You made it! Good to see you.
+
+words bye
+  rough  Finally.
+  rough  Yeah. Off you go.
+  plain  Right. Watch yourself.
+  plain  See you. Maybe.
+  sweet  Take care of yourself. Really.
+  sweet  Goodbye. Stay safe out there.
+
+words notnow
+  rough  Not now!
+  rough  Do I look free?
+  plain  Not now.
+  plain  Give me a minute.
+  sweet  Sorry, not just now.
+  sweet  In a moment, I promise.
+
+words wont
+  rough  Get lost.
+  rough  I've got nothing to say to you.
+  plain  No. Leave me be.
+  plain  We're not talking, you and me.
+  sweet  I'd rather you left me alone.
+  sweet  Please. Just go.
+
+words danger
+  rough  Shut up. They're here.
+  rough  Talk's over!
+  plain  Hold on. Trouble.
+  plain  Not now. Look alive.
+  sweet  Watch out!
+  sweet  Careful! We've got company.
+
+words left
+  rough  Charming.
+  rough  Fine. Walk off.
+  plain  Guess we're done.
+  plain  All right, then.
+  sweet  Oh. Well, bye.
+  sweet  Come back if you like.
+
+words greet
+  rough  Another one. Huh.
+  rough  Hey, you.
+  rough  Well, you're not dead.
+  plain  Hello there.
+  plain  Hey. You all right?
+  plain  Didn't expect anyone out here.
+  sweet  Hello! It's good to see someone.
+  sweet  Hi there. How are you getting on?
+  sweet  Oh, a living soul. Hello!
+
+words morning
+  rough  Morning. Don't make a thing of it.
+  rough  You're up early.
+  plain  Morning.
+  plain  Morning. We made it to another one.
+  sweet  Good morning!
+  sweet  Morning! Sleep at all?
+
+words evening
+  rough  Getting dark. Get inside.
+  rough  Evening. Mind the dark.
+  plain  Evening.
+  plain  Evening. Best be indoors soon.
+  sweet  Good evening. Have you somewhere to sleep?
+  sweet  Evening! Take care tonight.
+
+words keepoff
+  rough  That's far enough.
+  rough  One more step and we have a problem.
+  plain  Close enough, thanks.
+  plain  Stop there, please.
+  sweet  Could you stay back a little? Thank you.
+  sweet  That's near enough. Nothing personal.
+
+words putaway
+  rough  Put that away. Now.
+  rough  Lose the weapon, then we'll see.
+  plain  Put that away first.
+  plain  Not with that in your hand.
+  sweet  Please put that down first.
+  sweet  You're scaring me with that.
+
+words walkon
+  rough  Keep walking.
+  rough  Nothing here for you.
+  plain  Keep moving, please.
+  plain  I don't want company.
+  sweet  I'd sooner be on my own, sorry.
+  sweet  Best if we each go our own way.
+
+words easier
+  rough  Better.
+  rough  See? Not so hard.
+  plain  All right. Thanks.
+  plain  That's better.
+  sweet  Thank you. That helps.
+  sweet  Oh, good. Sorry. You can't be too careful.
+
+words thanks
+  rough  I had it. ...Thanks.
+  rough  Fine. I owe you.
+  plain  Thanks. That was close.
+  plain  I owe you one.
+  sweet  You saved my life. Thank you.
+  sweet  Oh God. Thank you!
+
+
+# Giving and treating (P5). holdstill and hereyou: to another survivor, on the way over.
+
+words holdstill
+  rough  Stop there. You're leaking.
+  rough  Hold it. Let me fix that.
+  plain  Hold on. Let me see that wound.
+  plain  Stay there. I'll patch you up.
+  sweet  Wait, you're hurt. Let me help.
+  sweet  Stay still, I'll take care of you.
+
+words hereyou
+  rough  Oi. Eat something before you drop.
+  rough  Here. You look half dead.
+  plain  Here. I've some to spare.
+  plain  Hold on. This is for you.
+  sweet  Wait, please have some of mine.
+  sweet  Here, I saved you a bit.
+
+words treated
+  rough  Huh. Not bad.
+  rough  I've had worse. Thanks.
+  plain  Better. Thanks.
+  plain  That's good work. Thank you.
+  sweet  That's so much better. Thank you.
+  sweet  You're very gentle. Thank you.
+
+words tended
+  rough  There. Try not to undo it.
+  rough  Done. You owe me one.
+  plain  There. That should hold.
+  plain  Done. Keep it clean.
+  sweet  There we are. All done.
+  sweet  All better. Well, nearly.
+
+words tendstop
+  rough  I said hold still. Forget it.
+  rough  Move about like that and do it yourself.
+  plain  I can't do it if you walk off.
+  plain  That'll have to do.
+  sweet  I couldn't finish. I'm sorry.
+  sweet  Come back when you can keep still.
+
+words gift
+  rough  Yeah, all right. I'll have that.
+  rough  Won't say no.
+  plain  Thanks. That'll come in handy.
+  plain  I can use that. Thank you.
+  sweet  That's good of you. Thank you.
+  sweet  How thoughtful. Thank you.
+
+words giftneed
+  rough  Give it here. I mean, thanks.
+  rough  You've no idea. I owe you.
+  plain  You don't know how much I needed that.
+  plain  Thank you. I was in a bad way.
+  sweet  You may have just saved my life.
+  sweet  Oh, thank you. Thank you.
+
+words nouse
+  rough  What would I want with that?
+  rough  Do I look like a dustbin?
+  plain  No use to me. You keep it.
+  plain  I've no need of that. Thanks, though.
+  sweet  That's kind, but I don't need it.
+  sweet  You hold on to that one.
+
+words heavy
+  rough  I'm not a mule.
+  rough  And carry it how?
+  plain  I can't carry any more.
+  plain  I'm loaded down as it is.
+  sweet  I'd love to, but I can't carry it.
+  sweet  My arms are full. I'm sorry.
+
+words proud
+  rough  I don't need charity.
+  rough  I can feed myself.
+  plain  I get by on my own.
+  plain  Keep it. I don't take handouts.
+  sweet  I couldn't. I look after myself.
+  sweet  It's kind. But I'll manage by myself.
+
+# Travelling together (P7): called out, over their head.
+
+words lostyou
+  rough  Great. Where'd you go?
+  rough  Hey! Where are you?
+  plain  Hello? Where did you go?
+  plain  I've lost them. Damn.
+  sweet  Where are you? Hello?
+  sweet  Oh no. Where did you get to?
+
+words foundyou
+  rough  There you are. Thought you were dead.
+  rough  Lose me again and I'm gone.
+  plain  There you are.
+  plain  I thought I'd lost you.
+  sweet  There you are! I was so worried.
+  sweet  Oh, thank goodness. I found you.
+
+words cantfollow
+  rough  How am I supposed to get through there?
+  rough  I can't get past. Forget it.
+  plain  I can't get through that way!
+  plain  Wait! There's no way for me here.
+  sweet  Wait! I can't get through!
+  sweet  I'm stuck this side. Come back!
+
+words comealong
+  rough  Come on, then. Keep up.
+  rough  Two's better than one. Move.
+  plain  Come on. We'll go together.
+  plain  Stick with me, if you like.
+  sweet  Come with me. We'll look out for each other.
+  sweet  Let's stay together, shall we?
+
+words partlove
+  rough  I can't do this any more. Look after yourself.
+  rough  It's no good. I'm off.
+  plain  This isn't working. I'm sorry.
+  plain  I think we're done. Take care.
+  sweet  I'm sorry. I have to go my own way.
+  sweet  It isn't the same any more. Goodbye.
+
+words partneed
+  rough  Nothing in this for me any more. Bye.
+  rough  I do better on my own. See you.
+  plain  I'll go my own way from here.
+  plain  I don't need this. Good luck.
+  sweet  I think I'll manage by myself now.
+  sweet  This is where I leave you. Good luck.
+
+# Falling out (P8): said aloud, face to face.
+
+words handover
+  rough  Your food. On the ground. Now.
+  rough  Drop what you've got and walk away.
+  plain  Put your food down and nobody gets hurt.
+  plain  Leave me something to eat, and go.
+  sweet  I'm sorry. I need your food. Put it down.
+  sweet  Please don't make me. Just leave the food.
+
+words getout
+  rough  Out. This is my house. Last time I say it.
+  rough  You're in my home. Get out or get hurt.
+  plain  This is my home. Get out. Now.
+  plain  I told you to leave. I meant it.
+  sweet  You can't be in here. Please go. Now.
+  sweet  This is where I live. I won't ask again.
+
+words squareup
+  rough  You and me. Right now.
+  rough  I haven't forgotten what you did.
+  plain  We've got something to settle.
+  plain  You know what this is about.
+  sweet  You hurt me. I can't let it go.
+  sweet  Stay there. We need to have this out.
+
+words tellsoff
+  rough  Keep walking. I know what you are.
+  rough  You've got some nerve, showing your face.
+  plain  Don't come near me. You know why.
+  plain  I remember you.
+  sweet  Please keep away from me.
+  sweet  I can't bear to look at you.
+
+words takeit
+  rough  Take it, then. Choke on it.
+  rough  Fine! It's yours. I'll remember this.
+  plain  All right. All right. Take it.
+  plain  It's on the ground. Let me go.
+  sweet  Here, take it! Please don't.
+  sweet  Have it. Just let me go. Please.
+
+words nochance
+  rough  Come and get it.
+  rough  From me? You picked the wrong one.
+  plain  No. You'll have to take it.
+  plain  Not a chance.
+  sweet  No. I'm not giving it to you.
+  sweet  I won't. I've got nothing else.
+
+words comeon
+  rough  Come on, then!
+  rough  Been waiting for this.
+  plain  Fine. If that's how it is.
+  plain  I'm not running from you.
+  sweet  I don't want to. But I will.
+  sweet  Leave me alone, or I'll fight.
+
+words leavethem
+  rough  Oi! Pick on me instead.
+  rough  Touch them again. I dare you.
+  plain  Leave them alone!
+  plain  Get away from them!
+  sweet  Stop it! Leave them be!
+  sweet  That's enough! Stop!
+
+words thief
+  rough  Put that back. That's mine.
+  rough  Hey! Hands off my things!
+  plain  That's mine. Put it back.
+  plain  Hey. I live here. Put that down.
+  sweet  Excuse me! That belongs to me.
+  sweet  Please put that back. I need it.
+
+words putback
+  rough  Better. Don't try it again.
+  rough  That's more like it.
+  plain  Thank you. Leave it there.
+  plain  Good. We'll say no more.
+  sweet  Thank you. I appreciate that.
+  sweet  That's all right, then.
+
+# Sharing a home (P9): from one survivor to another.
+
+words stayhere
+  rough  You may as well stay. Somebody has to watch the door.
+  rough  Bed's free. Take it or don't.
+  plain  There's room here, if you want it.
+  plain  Stay here with me. It's safer.
+  sweet  Why don't you stay? I'd like the company.
+  sweet  Make this your home, too. If you like.
+
+words moveout
+  rough  I've had it with this place. I'm out.
+  rough  Keep the house. I'm gone.
+  plain  I'm moving on. It isn't working.
+  plain  I need a place of my own again.
+  sweet  I think I should go. I'm sorry.
+  sweet  Thank you for having me. I'm leaving.
+
+# Between two survivors (dialogue plan, D9), for anybody near enough to read. chat<what> is said by
+# the one who begins, chat<what>re by the other; chatre when there is nothing of its own.
+
+words chathey
+  rough  Oi, {name}.
+  rough  {name}. Got a minute?
+  plain  Hey, {name}.
+  plain  {name}, listen.
+  sweet  {name}, there you are.
+  sweet  Hello, {name}.
+
+words chatdead
+  rough  Stay out of the {way}. {many} of the dead there.
+  rough  Went {way}. Wish I hadn't. {many} of them.
+  plain  Don't go {way}. I ran into {many} of them.
+  plain  The dead are {way} of here. {many}, at least.
+  sweet  Please don't go {way}. I saw {many} of them.
+  sweet  Be careful to the {way}. {many} dead ones.
+
+words chatdeadre
+  rough  Noted. I like my face where it is.
+  rough  Good to know. I was headed there.
+  plain  Thanks. I'll go round.
+  plain  Good to know. I'll keep clear.
+  sweet  Oh no. Thank you for telling me.
+  sweet  I'm glad you got away from them.
+
+words chatwater
+  rough  There's a tap still runs, {way} of here.
+  rough  Thirsty? Try {way}. Don't tell the world.
+  plain  There's water {way} of here. Still clean.
+  plain  I found a tap that works. {way}.
+  sweet  If you need water, there's some {way} of here.
+  sweet  I found clean water! It's {way} of here.
+
+words chatwaterre
+  rough  About time somebody had good news.
+  rough  I'll drink to that.
+  plain  Good. I'll remember that.
+  plain  That helps. Thanks.
+  sweet  You're a lifesaver. Thank you.
+  sweet  Oh, that's wonderful news.
+
+words chatfood
+  rough  Still some food left, {way}. Move before it's gone.
+  rough  There's a kitchen {way} they missed.
+  plain  There's food {way} of here. I couldn't carry it all.
+  plain  Look {way} if you're short of food.
+  sweet  I left some food {way} of here. Help yourself.
+  sweet  There's a full cupboard {way}. Go and see.
+
+words chatfoodre
+  rough  And you're telling me? You're getting soft.
+  rough  I'll be there before you finish talking.
+  plain  Thanks. I could use it.
+  plain  I'll go and look. Thank you.
+  sweet  That's so good of you.
+  sweet  Thank you for sharing that.
+
+words chatyougood
+  rough  That one over there? All right, for a stranger.
+  rough  See that one? Did me a good turn.
+  plain  The one over there helped me out. Solid.
+  plain  That one's all right. I'd trust them.
+  sweet  You see that one? They were so kind to me.
+  sweet  That one's a good soul. Really.
+
+words chatyougoodre
+  rough  We'll see how long it lasts.
+  rough  Huh. Don't meet many of those.
+  plain  Good to hear. I'll bear it in mind.
+  plain  That's something. I'll say hello.
+  sweet  That's nice. There are still good people.
+  sweet  I'm glad somebody looked out for you.
+
+words chatyoubad
+  rough  Watch that one. They'll turn on you.
+  rough  See them? Bad news. Ask me how I know.
+  plain  Keep an eye on that one. They hurt me.
+  plain  Don't trust the one over there.
+  sweet  Please be careful of that one.
+  sweet  That one isn't kind. I've seen it.
+
+words chatyoubadre
+  rough  Let them try it with me.
+  rough  Figures. They look the type.
+  plain  Thanks for the warning.
+  plain  I'll keep my distance.
+  sweet  Oh, I'm sorry. Are you all right?
+  sweet  I'll stay close to you, then.
+
+words chatthemgood
+  rough  {other}'s all right. For one of us.
+  rough  If you're in trouble, find {other}.
+  plain  {other} is somebody you can count on.
+  plain  I owe {other} a good deal.
+  sweet  {other} has been so good to me.
+  sweet  If you meet {other}, be nice. They saved me.
+
+words chatthemgoodre
+  rough  High praise. From you.
+  rough  I'll believe it when I see it.
+  plain  Good to know who's who.
+  plain  I'll remember the name.
+  sweet  They sound lovely.
+  sweet  I'd like to meet them.
+
+words chatthembad
+  rough  {other}. If you see them, cross the street.
+  rough  {other} and me aren't finished.
+  plain  Stay away from {other}. I mean it.
+  plain  {other} did me harm. Watch yourself.
+  sweet  I'm afraid of {other}. Please be careful.
+  sweet  {other} hurt me. I wanted you to know.
+
+words chatthembadre
+  rough  Name's on my list now.
+  rough  Always one, isn't there?
+  plain  I'll watch out for them.
+  plain  Thanks. I'd rather know.
+  sweet  That's awful. You poor thing.
+  sweet  You're safe here. With me, anyway.
+
+words chatneedhungry
+  rough  My stomach thinks my throat's been cut.
+  rough  I could eat my boots.
+  plain  I haven't eaten properly in days.
+  plain  Is it me, or are the cupboards all bare?
+  sweet  I keep thinking about pancakes.
+  sweet  I'm so hungry I feel light.
+
+words chatneedthirsty
+  rough  I'd kill for a cold beer. I'd kill for a puddle.
+  rough  Mouth's like a gravel road.
+  plain  I need to find some water.
+  plain  When did you last have a proper drink?
+  sweet  I'm awfully dry. Aren't you?
+  sweet  I'd love just one glass of water.
+
+words chatneedtired
+  rough  I've slept standing up. Twice today.
+  rough  Wake me if we die.
+  plain  I can hardly keep my eyes open.
+  plain  I need one night. One whole night.
+  sweet  I'm so tired I could cry.
+  sweet  I dream about my old bed.
+
+words chatneedhurt
+  rough  Hurts when I laugh. Good thing nothing's funny.
+  rough  I've bled worse than this. Once.
+  plain  This wound isn't getting better by itself.
+  plain  It hurts more at night.
+  sweet  I'm a bit sore. I'll be fine.
+  sweet  It only hurts when I move.
+
+words chatre
+  rough  Tell me about it.
+  rough  Join the club.
+  plain  I know the feeling.
+  plain  You and me both.
+  sweet  Oh, you poor thing.
+  sweet  Hang in there. We'll manage.
+
+words chatlightday
+  rough  Quiet. I don't trust it.
+  rough  Nice day. If you ignore everything.
+  plain  Quiet today.
+  plain  Funny, isn't it? The sun still comes up.
+  sweet  It's almost a nice day.
+  sweet  Listen. You can hear the birds.
+
+words chatlightnight
+  rough  I hate the dark. It breathes.
+  rough  Hear that? No? Good.
+  plain  Long nights, these.
+  plain  I never sleep well once it's dark.
+  sweet  You can see so many stars now.
+  sweet  I'm glad I'm not alone out here tonight.
+
+words chatlightrain
+  rough  Rain. That's all we needed.
+  rough  At least it washes the blood off.
+  plain  At least the rain covers our noise.
+  plain  I used to like the rain.
+  sweet  I always liked the sound of rain.
+  sweet  It smells so clean when it rains.
+
+words chatlightdayre
+  rough  Don't jinx it.
+  rough  Give it an hour.
+  plain  Let's hope it stays that way.
+  plain  I'll take it.
+  sweet  It is, isn't it?
+  sweet  We should enjoy it while we can.
+
+words chatlightnightre
+  rough  Shut up and listen for them.
+  rough  Morning can't come soon enough.
+  plain  It'll be light in a few hours.
+  plain  I'll keep watch a while.
+  sweet  Me too. It helps, having company.
+  sweet  Try to rest. I'm right here.
+
+words chatlightrainre
+  rough  And gets into my boots.
+  rough  Stand in it all day, then tell me.
+  plain  It fills the barrels, at least.
+  plain  Beats the smell.
+  sweet  It reminds me of home.
+  sweet  Come under here. You'll catch cold.
+
+# A swap (P6): what they think of what lies between you, and after.
+
+words swapstart
+  rough  Go on. Pick something.
+  rough  Well? I haven't got all day.
+  plain  Take a look. What do you want?
+  plain  Tell me what you're after.
+  sweet  Have a look. Take your time.
+  sweet  Is there anything here you need?
+
+words swapfree
+  rough  What do you want for it?
+  rough  And the catch is?
+  plain  And what would you like for that?
+  plain  Pick something of mine for it.
+  sweet  What can I give you for it?
+  sweet  You must want something back for that.
+
+words swapnothing
+  rough  And I get what? Your thanks?
+  rough  Funny. Now show me yours.
+  plain  And what do I get for it?
+  plain  I'd need something back for that.
+  sweet  Could you give me something for it?
+  sweet  I can't just give it away. I'm sorry.
+
+words swaplast
+  rough  That's my last. Put it back.
+  rough  I'd be dead in a week. No.
+  plain  That's the last I have. I can't.
+  plain  I need that to live. Not that.
+  sweet  I'm sorry. It's all I have left.
+  sweet  Not that, please. I'd have nothing.
+
+words swapheavy
+  rough  Do I look like a mule?
+  rough  I can't lug all that around.
+  plain  That's more than I can carry.
+  plain  Too heavy. Take something out.
+  sweet  I'd never get it home. It's too heavy.
+  sweet  Oh, I couldn't carry all of that.
+
+words swapshort
+  rough  For that? You must be joking.
+  rough  Not enough. Put more in.
+  plain  That's not enough for what you want.
+  plain  You'd have to add something.
+  sweet  It's a little less than I hoped for.
+  sweet  Could you add something? Anything?
+
+words swapfair
+  rough  Yeah. I can live with that.
+  rough  Deal. Before I change my mind.
+  plain  That's fair. I'd do that.
+  plain  All right. That works for me.
+  sweet  That sounds fair to me.
+  sweet  Yes, I'd be happy with that.
+
+words swaprich
+  rough  You sure? Your loss.
+  rough  I won't stop you.
+  plain  That's more than it's worth, you know.
+  plain  You're giving me too much.
+  sweet  Are you sure? That's too kind.
+  sweet  You don't have to give me so much.
+
+words swapdone
+  rough  Good. Pleasure, almost.
+  rough  Done. No take-backs.
+  plain  Done. Thanks.
+  plain  Good swap. We should do it again.
+  sweet  Thank you. That helps us both.
+  sweet  There. Now we're both better off.
+
+words swaprichdone
+  rough  You're soft. I'll take it.
+  rough  I owe you one. Don't tell anybody.
+  plain  That was generous. I won't forget it.
+  plain  Thank you. You could have asked for more.
+  sweet  You're so good to me. Thank you.
+  sweet  I'll remember that. I really will.
+
+words swapsour
+  rough  There. Take it. You happy now?
+  rough  Take it and get lost.
+  plain  Fine. It isn't fair, and you know it.
+  plain  Take it. Just leave me alone after.
+  sweet  All right. Please go now.
+  sweet  Take it. I don't want any trouble.
+
+# They see that what you said of yourself was not so (D6).
+words caughtlie
+  rough  On your own, are you? Liar.
+  rough  So who's that behind you? Your shadow?
+  plain  You said you were alone.
+  plain  That's not what you told me.
+  sweet  You told me there was nobody with you.
+  sweet  Why did you say you were alone?
+
+# They come over to you with something to say (D7), and what somebody standing by puts in.
+words upcall
+  rough  You. A word.
+  rough  Hold on. I want to ask you something.
+  plain  Hey. Have you got a minute?
+  plain  Can I talk to you for a second?
+  sweet  Sorry to bother you. Could we talk?
+  sweet  There you are. Can I ask you something?
+
+words upgone
+  rough  Fine. Forget I asked.
+  rough  Talk to the wall, then.
+  plain  Never mind, then.
+  plain  Another time, I guess.
+  sweet  You're busy. I'll come back later.
+  sweet  All right. It can wait.
+
+words chimeyes
+  rough  Listen to them. They're all right.
+  rough  For once, somebody's talking sense.
+  plain  I'd go along with that.
+  plain  They've been straight with us so far.
+  sweet  They mean well. I'm sure of it.
+  sweet  I think we can trust this one.
+
+words chimeno
+  rough  Don't believe a word of it.
+  rough  Why are we even talking to this one?
+  plain  I wouldn't trust that if I were you.
+  plain  Careful. I don't like this.
+  sweet  I'm not sure about this. Please be careful.
+  sweet  Something doesn't feel right to me.
+
+words chime
+  rough  Are you two done yet?
+  rough  Keep it short. It's not safe here.
+  plain  What are you two talking about?
+  plain  I'll keep an eye out while you talk.
+  sweet  Don't mind me. I'm just listening.
+  sweet  It's nice to hear people talk again.

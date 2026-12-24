@@ -576,6 +576,7 @@ function Feud.struckBy(id, rec, body, aid, w, dmg, part, fell, killed, words)
     if w ~= nil then what = tostring(Health.WOUND_WORDS[w]) .. " on the " .. tostring(part) end
     local harm = Grudge.harm(w, dmg, fell)
     did(aid, id, killed and "kills" or "hits", what)
+    if killed and arec ~= nil and HN.Moment ~= nil then HN.Moment.note(arec, "murder") end -- (v0.2.120)
     local function tell(r, k, amount, text)
         local s = HN.RT.walk[r.id]
         Grudge.scare(r, aid, amount * (k == "saw" and 0.8 or 1), nowG)
@@ -597,6 +598,7 @@ function Feud.struckBy(id, rec, body, aid, w, dmg, part, fell, killed, words)
         if oid ~= id and oid ~= aid then
             local r, s = Store.get(oid), HN.RT.walkState(oid)
             if r ~= nil and not s.asleep and Meet.sees(s, aid, now) then
+                if killed and HN.Folk ~= nil then HN.Folk.saw(r, aid, "killed") end
                 local held = tell(r, "saw", killed and Grudge.KILL or harm * Grudge.WITNESS, killed and "killing " .. victim or victim .. ", " .. what)
                 HN.tryOnce("feud.sees", Feud.sees, ob, r, s, rec, ab, arec, ast, now, held, killed)
             end
@@ -703,6 +705,19 @@ end
 -- They have taken something out of a home. Whoever lives there and sees it holds it against them.
 function Feud.took(rec, b, what)
     if b == nil or rec.home ~= nil and rec.home.b == b then return nil end
+    -- (v0.2.120: out of a house of yours: they know what they did)
+    if HN.Word ~= nil then
+        for _, h in pairs(Store.houses("hh")) do
+            if h.b == b and h.you ~= nil then
+                for key in pairs(h.you) do
+                    if not Feud.together(rec, key) then
+                        local w = HN.Word.of(rec, key, true)
+                        w.tookYou, w.tookWhat = Places.now(), { d = what }
+                    end
+                end
+            end
+        end
+    end
     for oid, ob in pairs(HN.RT.bodies) do
         local o, ost = Store.get(oid), HN.RT.walkState(oid)
         if oid ~= rec.id and o ~= nil and o.home ~= nil and o.home.b == b and not ost.asleep and Meet.sees(ost, rec.id) and not Feud.together(o, rec.id) then
@@ -715,6 +730,7 @@ function Feud.took(rec, b, what)
                 if not Goals.urgent(ost) then face(b2, HN.RT.bodies[rec.id]:getX(), HN.RT.bodies[rec.id]:getY()) say(o, ost, b2, "thief") end
             end
             did(oid, rec.id, "sees theft", what)
+            if HN.Folk ~= nil then HN.Folk.saw(o, rec.id, "stole") end -- (v0.2.120)
             return oid
         end
     end

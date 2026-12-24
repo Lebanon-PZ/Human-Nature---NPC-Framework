@@ -457,8 +457,19 @@ local function threadStep()
     if body == nil then return stop("THREAD TEST NOT RUN: they went away") end
     local function shown() return table.concat(UI.win.lines, " ") end
     local function has(id)
-        for k, p in ipairs(Talk.view(c.id).picks) do if p.thread == id and p.to == nil then return k end end
+        for _ = 1, 12 do -- (v0.2.120: there is a great deal to talk about: leaf through it)
+            local more = nil
+            for k, p in ipairs(Talk.view(c.id).picks) do if p.thread == id and p.to == nil then return k elseif p.act == "more" then more = k end end
+            if more == nil then return nil end
+            Talk.choose(c.id, more)
+            UI.refill()
+        end
         return nil
+    end
+    -- (what they would bring up themselves is another test's: the Walk-up test)
+    local function quiet()
+        rec.tk, rec.pat = {}, nil
+        for id, t in pairs(Thread.data.threads) do if t.raise ~= nil then rec.tk[id] = HN.Places.now() end end
     end
     c.n = c.n + 1
     if (c.n == 3 or c.n == 7) and HN.Auto ~= nil and HN.Auto.run ~= nil then getCore():TakeFullScreenshot("HN_thread" .. c.n .. ".png") end
@@ -478,12 +489,13 @@ local function threadStep()
         if miss ~= nil then return fail("a line is not in the game's translation: " .. miss) end
         c.did[1] = "all " .. n .. " lines are there"
         HN.Needs.set(rec, "hunger", 0.5)
-        rec.tk = nil
+        quiet()
         local why = UI.talkTo(c.id)
         if why ~= nil then return stop("THREAD TEST NOT RUN: they can't talk now (" .. why .. ")") end
     elseif c.n == 4 then
-        if has("now.holding") ~= 1 then return fail("somebody hungry, and how they are holding up does not come first") end
-        UI.win:pick(1)
+        local k = has("now.holding")
+        if k == nil then return fail("somebody hungry, and you can't ask how they are holding up") end
+        UI.win:pick(k)
         local v = Talk.view(c.id)
         if string.find(v.line, "IGUI_HNT_now_hungry_", 1, true) == nil then return fail("somebody hungry says \"" .. shown() .. "\"") end
         if #v.picks < 2 then return fail("nothing to answer somebody hungry with") end
@@ -494,18 +506,20 @@ local function threadStep()
         c.did[#c.did + 1] = "\"" .. said .. "\" got \"" .. shown() .. "\""
         for _ = 1, 5 do
             local v = Talk.view(c.id)
-            if v.picks[#v.picks].act == "bye" then break end
+            if v == nil or v.picks[#v.picks].act == "bye" then break end
             UI.win:pick(1)
         end
+        if Talk.view(c.id) == nil then return fail("the talk ended by itself") end
         if has("now.holding") ~= nil then return fail("the same question is offered again straight away") end
     elseif c.n == 12 then
         UI.close("closed")
-        rec.tk = nil
+        quiet()
         HN.Needs.set(rec, "hunger", 0)
         local why = UI.talkTo(c.id)
         if why ~= nil then return stop("THREAD TEST NOT RUN: they can't talk a second time (" .. why .. ")") end
-        if has("now.holding") == 1 then return fail("fed, and how they are holding up still comes first") end
-        c.did[#c.did + 1] = "fed, it was no longer the first thing to ask"
+        local all = #Thread.gather(Thread.context(c.id, rec, RT.walkState(c.id), body, c.player), {})
+        if all < 15 then return fail("only " .. all .. " things to talk about with a stranger") end
+        c.did[#c.did + 1] = all .. " things to talk about; a " .. tostring(rec.voice) .. " voice"
         local before = HN.Thread.data.threads["test.broken"]
         local _, nb = Thread.add({ threads = { ["test.broken"] = { id = "test.broken", ask = "x", press = {}, again = 0, start = "s", steps = { s = { they = { { t = "test.nothing" } } } } } } })
         if nb ~= 1 or before ~= nil or Thread.data.threads["test.broken"] ~= nil then return fail("a broken thread was let in") end

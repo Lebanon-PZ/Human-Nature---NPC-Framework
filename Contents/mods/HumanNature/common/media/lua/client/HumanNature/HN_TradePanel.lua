@@ -87,7 +87,7 @@ local function think(s)
         if v == "full" then s.mind = getText("IGUI_HN_trade_full")
         else s.mind = "\"" .. Talk.text(Talk.wording("swap" .. v, Talk.manner(s.rec, st))) .. "\"" end
     end
-    s.ready = v == "fair" or v == "rich"
+    s.ready, s.need = v == "fair" or v == "rich", r.need
 end
 
 ---------------------------------------------------------------------------
@@ -298,5 +298,15 @@ function Win:onMouseWheel(del)
     if right then s.topR = top else s.topL = top end
     return true
 end
+
+-- For the talk: what lies between you (HN_Moment), and doing it.
+HN.Moment.deal = function()
+    local s = Side.open
+    if s == nil or s.kind ~= "trade" or s.doing ~= nil then return nil end
+    local yours, theirs = TP.offer(s)
+    if #yours == 0 or #theirs == 0 then return nil end
+    return { id = s.id, yours = yours[1].e.d, theirs = theirs[1].d, verdict = s.verdict, need = s.need }
+end
+HN.Moment.swap = function() local s = Side.open if s ~= nil and s.kind == "trade" and s.ready and s.doing == nil then TP.swap(s) end end
 
 return TP

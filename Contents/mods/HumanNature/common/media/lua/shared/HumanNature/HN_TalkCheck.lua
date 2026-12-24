@@ -64,7 +64,7 @@ function Check.run(data, known)
         local c = data.count[name]
         if c == nil then return no(id, "no words called " .. name) end
         for _, v in ipairs(known.voices) do
-            local n = c[v] or c.any or 0
+            local n = c[v] or known.near ~= nil and c[known.near[v]] or c.any or 0
             if n < Check.LEAST then no(id, name .. " has " .. n .. " line(s) for a " .. v .. " voice, and needs " .. Check.LEAST) end
         end
     end

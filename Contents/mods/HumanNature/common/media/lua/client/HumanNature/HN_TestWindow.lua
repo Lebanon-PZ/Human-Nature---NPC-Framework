@@ -164,6 +164,7 @@ Win.ROWS = {
     { tab = "Company", head = "Helping and going along" },
     { "Give test: bread to a hungry one, to a full one; a pencil; and you ask for food", "give", sp = true },
     { "Trade test: water for beans, a pencil refused (in the open)", "trade", sp = true },
+    { "Word test: a promise kept, news told, a lie found out (in the open)", "word", sp = true },
     { "Tend test: you treat a deep wound through the panel, and they bandage your arm", "tend", sp = true },
     { "Kin test: does one survivor help another who is bleeding, or hungry?", "kin", sp = true },
     { "Together test: does somebody come along, keep up, wait and part? (you are walked; Invisible off)", "together", sp = true },
@@ -171,6 +172,7 @@ Win.ROWS = {
     { "Trespass test: a stranger in a home is told to go (near a building)", "trespass", sp = true },
     { "Household test: friends share a home, and stand by each other (near a building)", "house", sp = true },
     { "Overhear test: two survivors talk, and what they say is news (in the open)", "chat", sp = true },
+    { "Walk-up test: somebody comes to you with something to say; a friend of theirs joins in", "walkup", sp = true },
     { tab = "Guns", head = "Guns" },
     { "Gun test: a pistol, rounds and a magazine in their pockets", "gun", sp = true },
     { "Swap test: bat away, gun out, and back: is each shown?", "swap", sp = true },
@@ -304,6 +306,8 @@ Win.ACTIONS = {
     house = function(win, p) HN.HouseTest.house(p) return "Household test: the answer shows over your head in about a minute" end, -- (v0.2.115)
     chat = function(win, p) HN.ChatTest.chat(p) return "Overhear test: the answer shows over your head in about half a minute" end, -- (v0.2.116)
     trade = function(win, p) HN.TradeTest.trade(p) return "Trade test: the swap is done by itself; the answer shows over your head" end, -- (v0.2.117)
+    walkup = function(win, p) HN.WalkUpTest.walkup(p) return "Walk-up test: stand still; the answer shows over your head in about half a minute" end, -- (v0.2.119)
+    word = function(win, p) HN.WordTest.word(p) return "Word test: stand still; the answer shows over your head in under half a minute" end, -- (v0.2.120)
     trespass = function(win, p) HN.FeudTest.trespass(p) return "Trespass test: the answer shows over your head in under a minute" end, -- (v0.2.114)
     together = function(win, p) HN.TogetherTest.together(p) return "Together test: you are walked about; the answer shows over your head in about a minute" end, -- (v0.2.113)
     give = function(win, p) HN.HelpTest.give(p) return "Give test: the answer shows over your head in under half a minute" end, -- (v0.2.112)

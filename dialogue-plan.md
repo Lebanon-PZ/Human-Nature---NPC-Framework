@@ -253,14 +253,14 @@ One commit, one test button and one lesson each, as always. D stages lean on the
 | --- | --- | --- | --- | --- |
 | D1 | **The frame** | Face a survivor; press the Talk key or its on-screen button. They stop and face you. A window in the game's style with their face in it (the game's own portrait, if it works on a survivor's body; checked here); lines over both heads; it breaks off for danger; they go back to what they were doing | "Talk test" | P1, P2 |
 | D2 (built, v0.2.110) | **The engine and the checker** | A handful of real threads, offered only when true, with picks, answers and endings. The checker refusing a broken thread | "Thread test"; checker in the test rig | D1 |
-| D3 | **Voices and mood** | The same thread from three different people reads differently; a frightened person reads differently from a calm one; stage directions | "Voice test" | D2 |
-| D4 | **Memory of talk** | They do not repeat themselves; a talk broken off is picked up; they remember what you told them. The simulator's first run | "Again test"; simulator | D3 |
-| D5 | **Round 1 of writing** | Meeting, Right now, Light, Asking: enough to talk to any stranger | Reading page; simulator | D4, P3, P4 |
+| D3 (built, v0.2.120) | **Voices and mood** | The same thread from three different people reads differently; a frightened person reads differently from a calm one; stage directions | "Voice test" | D2 |
+| D4 (built, v0.2.120) | **Memory of talk** | They do not repeat themselves; a talk broken off is picked up; they remember what you told them. The simulator's first run | "Again test"; simulator | D3 |
+| D5 (in the game, v0.2.120) | **Round 1 of writing** | Meeting, Right now, Light, Asking: enough to talk to any stranger | Reading page; simulator | D4, P3, P4 |
 | D6 (the rules built, v0.2.118; the words come with the rounds) | **Talk that does things** | Promises kept and broken, lies told and caught, asking and offering, the reasons behind every no | "Promise test", "Lie test" | P3, P5, P6 |
-| D7 | **They start it, and others join in** | A survivor walks up with something to say. Someone standing with them adds a line | "Walk-up test" | D6 |
-| D8 | **Round 2 of writing** | Help, Deals, Hard talk, Telling, You and them | Reading page; simulator | D6, P5, P6, P8 |
+| D7 (built, v0.2.119) | **They start it, and others join in** | A survivor walks up with something to say. Someone standing with them adds a line | "Walk-up test" | D6 |
+| D8 (in the game, v0.2.120) | **Round 2 of writing** | Help, Deals, Hard talk, Telling, You and them | Reading page; simulator | D6, P5, P6, P8 |
 | D9 (built, v0.2.116; three voices until D3) | **Survivors talk to each other** | Two survivors swap a few lines you can read as you pass, and the news in them really passes | "Overhear test" | P10 |
-| D10 | **Round 3 of writing** | Together, Home, Before, Feelings, Other people | Reading page; simulator | P7, P9, P11 |
+| D10 (in the game, v0.2.120) | **Round 3 of writing** | Together, Home, Before, Feelings, Other people | Reading page; simulator | P7, P9, P11 |
 | D11 | **Self-test, a long run, fresh eyes and real players** | A "Dialogue self-test"; the simulator over a game month; two helpers who did not write it read for faults and for lines that sound wrong; then a few real players before release | "Dialogue self-test" | all |
 
 **The windows have their own plan:** `ui-plan.md` (Joe, 2026-12-23: "its time to start building UI too"). Its first stage, U1, is this plan's D1, and is the first thing to build: it needs nothing from Interaction.

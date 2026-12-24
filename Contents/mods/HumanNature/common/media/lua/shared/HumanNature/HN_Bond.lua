@@ -185,6 +185,7 @@ end
 function Bond.deed(rec, who, kind, whom, body, st, more)
     local got, off = Grudge.deed(rec, who, kind, nil, more)
     if got <= 0 and off <= 0 then return got, off end
+    if (kind == "saved" or kind == "treated" or kind == "gift") and HN.Folk ~= nil and Store.get(who) ~= nil then HN.Folk.saw(rec, who, "helped") end -- (v0.2.120)
     if kind == "saved" then
         if HN.Word ~= nil and Store.get(who) == nil then HN.Word.mark(rec, who, "saved") HN.Word.turn(rec, who, nil, 12) end -- (v0.2.118)
         HN.log(Store.fullName(rec) .. " thinks better of " .. whom .. ": " .. Grudge.DEEDS.saved.words)

@@ -45,7 +45,15 @@ Thread.TOP = 3         -- so many things to talk about at once
 Thread.TRUST = 12      -- trust from which somebody tells you things of their own
 Thread.HURT = 75       -- health under this shows
 Thread.SLIGHT = 1.5    -- an unkind word, held against you
-Thread.VOICES = { "rough", "plain", "sweet" }
+Thread.VOICES = { "terse", "warm", "dry", "nervous", "blunt", "careful", "talkative", "cold" }
+-- (v0.2.120) What is written in three voices only is said by the nearest of the three.
+Thread.NEAR = { terse = "plain", warm = "sweet", dry = "plain", nervous = "sweet", blunt = "rough", careful = "plain", talkative = "sweet", cold = "rough" }
+function Thread.voiceOf(count, voice)
+    if count == nil or count[voice] ~= nil then return voice end
+    local near = Thread.NEAR[voice]
+    if near ~= nil and count[near] ~= nil then return near end
+    return "any"
+end
 
 Thread.facts, Thread.slots, Thread.effects = {}, {}, {}
 Thread.data = { threads = {}, count = {}, slots = {} }
@@ -363,27 +371,33 @@ end
 function Thread.wording(c, thought, voice)
     local n = Thread.data.count[thought]
     if n == nil then return nil end
-    if n[voice] == nil then voice = "any" end
+    voice = Thread.voiceOf(n, voice)
     local most = n[voice] or 0
     if most == 0 then return nil end
     local what = string.gsub(thought, "%.", "_") .. "_" .. voice
-    local first = ZombRand(most)
-    local spare, spareArgs = nil, nil
-    for k = 0, most - 1 do
-        local i = HN.mod(first + k, most) + 1
+    -- (v0.2.120: the one you have not heard, or heard longest ago: HN_Manner)
+    local keys, fills = {}, {}
+    for i = 1, most do
         local key = "IGUI_HNT_" .. what .. "_" .. math.floor(i)
         local args = Thread.args(c, key)
-        if args ~= nil then
-            if HN.Talk.lastSaid[what] ~= i then
-                HN.Talk.lastSaid[what] = i
-                return key, args or nil
-            end
-            spare, spareArgs = key, args or nil
-        end
+        if args ~= nil then keys[#keys + 1], fills[#fills + 1] = key, args end
     end
-    return spare, spareArgs
+    if #keys == 0 then return nil end
+    local i = HN.Manner.fresh(keys)
+    HN.Manner.note(keys[i])
+    return keys[i], fills[i] or nil
 end
 
+-- (v0.2.120) What comes to mind differs from talk to talk: a little on top of each, the same all
+-- through one talk.
+Thread.JITTER = 16
+local function jitter(c, id)
+    local t = c.st.talk
+    if t == nil or Thread.JITTER <= 0 then return 0 end
+    t.jit = t.jit or {}
+    if t.jit[id] == nil then t.jit[id] = ZombRand(Thread.JITTER) end
+    return t.jit[id]
+end
 -- Everything that could be talked about now, what presses most first.
 -- said: { thread id = true }, had already in this talk.
 function Thread.gather(c, said)
@@ -396,6 +410,7 @@ function Thread.gather(c, said)
                 if args ~= nil then
                     local v = 0
                     for i = 1, #t.press do if Thread.holds(c, t.press[i].cond) then v = v + t.press[i].v end end
+                    v = v + jitter(c, id)
                     out[#out + 1] = { thread = id, key = t.ask, args = args or nil, v = v }
                 end
             end
@@ -419,7 +434,7 @@ function Thread.raise(c)
             end
         end
     end
-    return best
+    return best, bestV -- (v0.2.119: and how much it presses)
 end
 
 local function run(c, does)
@@ -433,7 +448,7 @@ end
 
 -- Go to a step of a thread (nil: its start). Returns what they say (key, args), the picks that
 -- can be made there (nil when there are none: the thread is over), and whether they leave.
-function Thread.enter(c, id, step, voice)
+function Thread.enter(c, id, step, voice, again) -- again: picked up where it was: nothing is done twice
     local t = Thread.data.threads[id]
     if t == nil then return nil end
     if step == nil or step == "" then
@@ -451,7 +466,8 @@ function Thread.enter(c, id, step, voice)
         end
     end
     -- (after the words are chosen: what they are is what they were when you spoke)
-    run(c, s.does)
+    if not again then run(c, s.does) end
+    if c.st.talk ~= nil then c.st.talk.cur = { id, step } end
     local picks = {}
     for i = 1, #(s.picks or {}) do
         local p = s.picks[i]
@@ -486,7 +502,7 @@ local known = {
     fact = function(n) return Thread.facts[n] ~= nil end,
     slot = function(n) return Thread.slots[n] ~= nil end,
     effect = function(n) return Thread.effects[n] ~= nil end,
-    voices = Thread.VOICES,
+    voices = Thread.VOICES, near = Thread.NEAR,
 }
 
 -- Take in threads and wordings: ours as the mod loads, an add-on's after it. Returns how many

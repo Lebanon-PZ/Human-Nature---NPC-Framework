@@ -119,7 +119,7 @@ local function step()
     elseif n == 4 then
         if since < 1.5 then return RT.after(0.25, step) end
         c.player:faceLocationF(c.bb:getX(), c.bb:getY())
-        local why = UI.talkTo(c.b.id, "home.comelive")
+        local why = UI.talkTo(c.b.id, "roof.comelive")
         if why ~= nil then
             if since > 8 then return done(c, "HOUSEHOLD TEST NOT RUN: they can't talk now (" .. why .. ")" .. so()) end
             return RT.after(0.25, step)

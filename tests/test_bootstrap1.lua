@@ -1078,6 +1078,16 @@ function H.told(what)
     for i = 1, #H.news do if H.news[i] == what then n = n + 1 end end
     return n
 end
+REAL_TALK = false
+local small = nil
+function smallTalk()
+    if small == nil then
+        local T = dofile("tools/talk.lua")
+        local d = T.load("tests/talk", { "ui", "said", "meeting", "now", "light", "aid", "road", "roof", "trade" })
+        small = { threads = d.threads, count = d.count, slots = d.slots }
+    end
+    return small
+end
 local function startSession()
     for k in pairs(handlers) do handlers[k] = nil end
     for _, m in ipairs(MODS) do package.loaded[m] = nil end
@@ -1106,7 +1116,8 @@ local function startSession()
     package.loaded["HumanNature/HN_Larder"] = nil -- (v0.2.100: food kept at home)
     package.loaded["HumanNature/HN_Talk"] = nil -- (v0.2.105: being talked to)
     package.loaded["HumanNature/HN_Thread"] = nil -- (v0.2.110: the talk engine)
-    package.loaded["HumanNature/HN_TalkData"] = nil
+    -- (v0.2.120: the sections before 139 talk with the old small writing, tests/talk: they are about the engine, not the words)
+    package.loaded["HumanNature/HN_TalkData"] = not REAL_TALK and smallTalk() or nil
     package.loaded["HumanNature/HN_Bond"] = nil -- (v0.2.109: what they hold for you)
     package.loaded["HumanNature/HN_Signs"] = nil -- (v0.2.111: signs)
     package.loaded["HumanNature/HN_Give"] = nil -- (v0.2.112: giving)
@@ -1116,7 +1127,8 @@ local function startSession()
     package.loaded["HumanNature/HN_House"] = nil -- (v0.2.115: sharing a home)
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
     package.loaded["HumanNature/HN_Trade"] = nil -- (v0.2.117: swapping)
-    package.loaded["HumanNature/HN_Word"], package.loaded["HumanNature/HN_Press"] = nil, nil -- (v0.2.118)
+    package.loaded["HumanNature/HN_Word"], package.loaded["HumanNature/HN_Press"], package.loaded["HumanNature/HN_WalkUp"] = nil, nil, nil
+    for _, m in ipairs({ "Manner", "Past", "Folk", "Moment", "Mood" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (v0.2.118)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
@@ -1149,6 +1161,8 @@ local function startSession()
     -- (v0.2.23) they turn only to what is near. The rules before that were checked by
     -- watching them turn, at all distances: those checks keep the old reach. Section 78
     -- has the real one (H.turns).
+    if not REAL_TALK and HumanNature.Talk ~= nil then HumanNature.Talk.mannerHook, HumanNature.Thread.JITTER = nil, 0 end -- (v0.2.120: three voices, as that writing has)
+    if HumanNature.WalkUp ~= nil then HumanNature.WalkUp.ON = false end -- (v0.2.119: the same)
     if HumanNature.Signs ~= nil then HumanNature.Signs.ON = false end -- (v0.2.111: the same)
     if HumanNature.Stance ~= nil then HumanNature.Stance.ON = false end -- (v0.2.107: its own section switches it on: the older ones put you beside people for other reasons)
     H.turns = { HumanNature.Sense.TURN_R, HumanNature.Sound.TURN_R }
@@ -29577,7 +29591,7 @@ local function section125()
     Talk.mannerHook = nil
     manner(50, 50)
     ZombRand = function() return 0 end
-    Talk.lastSaid = {}
+    do local t = HN.Manner.heard() for k in pairs(t) do t[k] = nil end end
     H.expect(Talk.wording("bye", "plain") == "IGUI_HNT_bye_plain_1" and Talk.wording("bye", "plain") == "IGUI_HNT_bye_plain_2" and Talk.wording("bye", "plain") == "IGUI_HNT_bye_plain_1", "never the same words twice running")
 
     -- who can't
@@ -30487,10 +30501,11 @@ local function section129()
     local data = T.load("writing")
     local function slurp(p) local f = io.open(p, "rb"); local s = f:read("*a"); f:close(); return (string.gsub(s, "\r\n", "\n")) end
     H.expect(slurp(LUAROOT .. "/shared/Translate/EN/IG_UI.json") == T.json(data) and slurp(LUAROOT .. "/shared/HumanNature/HN_TalkData.lua") == T.data(data), "the game's files are built from the writing as it is now (else: lua5.1 tools/talk.lua)")
-    local known = { fact = function(n) return Th.facts[n] ~= nil end, slot = function(n) return Th.slots[n] ~= nil end, effect = function(n) return Th.effects[n] ~= nil end, voices = Th.VOICES }
+    local known = { fact = function(n) return Th.facts[n] ~= nil end, slot = function(n) return Th.slots[n] ~= nil end, effect = function(n) return Th.effects[n] ~= nil end, voices = Th.VOICES, near = Th.NEAR }
     local Check = require "HumanNature/HN_TalkCheck"
     local bad = Check.run(data, known)
     H.expect(#bad == 0, "every thread is sound (" .. (bad[1] ~= nil and bad[1].text or "") .. ")")
+    known.voices, known.near = { "rough", "plain", "sweet" }, nil -- (the small ones below are in three)
     local tool = T.known(T.engine())
     local lost = nil
     for n in pairs(Th.facts) do if not tool.fact(n) then lost = n end end
@@ -31389,36 +31404,36 @@ local function section131()
     C.put(rec, rag()); rec.pe.kindness = 80
     HN.Defend.isHostile = function() return false end
     H.expect(Talk.begin(rec.id, you) == nil, "(a talk)")
-    H.expect(string.find(Talk.view(rec.id).line, "help_youbleed", 1, true) ~= nil and #Talk.view(rec.id).picks == 2, "bleeding in front of somebody kind with a bandage: they bring it up (" .. tostring(Talk.view(rec.id).line) .. ")")
+    H.expect(string.find(Talk.view(rec.id).line, "aid_youbleed", 1, true) ~= nil and #Talk.view(rec.id).picks == 2, "bleeding in front of somebody kind with a bandage: they bring it up (" .. tostring(Talk.view(rec.id).line) .. ")")
     Talk.choose(rec.id, 1)
-    H.expect(st.tend ~= nil and string.find(Talk.view(rec.id).line, "help_sitstill", 1, true) ~= nil and Talk.breaks(body, rec, st, HN.now()) == nil, "please: they set to, and the talk goes on")
+    H.expect(st.tend ~= nil and string.find(Talk.view(rec.id).line, "aid_sitstill", 1, true) ~= nil and Talk.breaks(body, rec, st, HN.now()) == nil, "please: they set to, and the talk goes on")
     local offered = false
-    for _, q in ipairs(HN.Thread.gather(HN.Thread.context(rec.id, rec, st, body, you), {})) do if q.thread == "help.tendme" then offered = true end end
+    for _, q in ipairs(HN.Thread.gather(HN.Thread.context(rec.id, rec, st, body, you), {})) do if q.thread == "aid.tendme" then offered = true end end
     H.expect(not offered, "and you are not offered to ask for it meanwhile")
     E.stop(body, rec, st)
     Talk.finish(rec.id, "closed")
     rec.hp = { [3] = { sc = wound("sc") } }; rec.pe.kindness = 50; parts[3].cu, parts[3].bl = nil, nil
     Talk.begin(rec.id, you)
-    H.expect(Talk.bring(rec.id, "help.tend") and string.find(Talk.view(rec.id).line, "help_noletyou", 1, true) ~= nil and told ~= "medical", "the Medical button on a stranger with a scratch: no, and why")
+    H.expect(Talk.bring(rec.id, "aid.tend") and string.find(Talk.view(rec.id).line, "aid_noletyou", 1, true) ~= nil and told ~= "medical", "the Medical button on a stranger with a scratch: no, and why")
     touches = false
-    Talk.bring(rec.id, "help.tend")
-    H.expect(string.find(Talk.view(rec.id).line, "help_comeround", 1, true) ~= nil and told ~= "medical", "through a fence: come round")
+    Talk.bring(rec.id, "aid.tend")
+    H.expect(string.find(Talk.view(rec.id).line, "aid_comeround", 1, true) ~= nil and told ~= "medical", "through a fence: come round")
     touches = true
     rec.hp = nil
-    Talk.bring(rec.id, "help.tend")
-    H.expect(string.find(Talk.view(rec.id).line, "help_unhurt", 1, true) ~= nil and told ~= "medical", "on somebody unhurt: nothing to see to")
+    Talk.bring(rec.id, "aid.tend")
+    H.expect(string.find(Talk.view(rec.id).line, "aid_unhurt", 1, true) ~= nil and told ~= "medical", "on somebody unhurt: nothing to see to")
     rec.hp = { [3] = { cu = wound("cu"), bl = wound("bl", 3) } }
     G.deed(rec, who, "saved"); G.deed(rec, who, "saved")
-    Talk.bring(rec.id, "help.tend")
-    H.expect(told == "medical" and string.find(Talk.view(rec.id).line, "help_letyou", 1, true) ~= nil, "on a friend: yes, and the panel")
-    Talk.bring(rec.id, "help.give")
+    Talk.bring(rec.id, "aid.tend")
+    H.expect(told == "medical" and string.find(Talk.view(rec.id).line, "aid_letyou", 1, true) ~= nil, "on a friend: yes, and the panel")
+    Talk.bring(rec.id, "aid.give")
     H.expect(told == "give", "something for them: the other panel")
     moods.HUNGRY = 1
     local sees = false
-    for _, p in ipairs(HN.Thread.gather(HN.Thread.context(rec.id, rec, st, body, you), {})) do if p.thread == "help.askfood" then sees = true end end
+    for _, p in ipairs(HN.Thread.gather(HN.Thread.context(rec.id, rec, st, body, you), {})) do if p.thread == "aid.askfood" then sees = true end end
     H.expect(sees, "hungry: you can ask for food")
-    Talk.bring(rec.id, "help.askfood")
-    H.expect(string.find(Talk.view(rec.id).line, "help_nofood", 1, true) ~= nil, "they have none")
+    Talk.bring(rec.id, "aid.askfood")
+    H.expect(string.find(Talk.view(rec.id).line, "aid_nofood", 1, true) ~= nil, "they have none")
     Talk.tell(rec.id, "gift")
     H.expect(string.find(Talk.view(rec.id).line, "gift", 1, true) ~= nil and #Talk.view(rec.id).picks > 1, "thanks, and the talk goes on")
     Talk.finish(rec.id, "closed")
@@ -31717,20 +31732,20 @@ local function section132()
     you = H.java("IsoPlayer", { getX = function() return px end, getY = function() return py end, getZ = function() return pz end, isDead = function() return false end, getUsername = function() return "" end, isPlayerMoving = function() return false end, isSneaking = function() return false end, isAsleep = function() return false end, getMoodles = function() return { getMoodleLevel = function() return 0 end } end })
     s.x, s.y = px + 1, py
     local function line() return Talk.view(rec.id).line end
-    H.expect(Talk.begin(rec.id, you) == nil and Talk.bring(rec.id, "together.come") and string.find(line(), "together_nocome", 1, true) ~= nil and rec.party == nil, "asked along by somebody they hardly know: no")
+    H.expect(Talk.begin(rec.id, you) == nil and Talk.bring(rec.id, "road.come") and string.find(line(), "road_nocome", 1, true) ~= nil and rec.party == nil, "asked along by somebody they hardly know: no")
     Talk.finish(rec.id, "closed")
     G.deed(rec, who, "saved"); G.deed(rec, who, "saved")
-    H.expect(Talk.begin(rec.id, you) == nil and string.find(line(), "together_mind", 1, true) ~= nil, "somebody who owes you their life asks you themselves (" .. tostring(line()) .. ")")
+    H.expect(Talk.begin(rec.id, you) == nil and string.find(line(), "road_mind", 1, true) ~= nil, "somebody who owes you their life asks you themselves (" .. tostring(line()) .. ")")
     Talk.choose(rec.id, 1)
-    H.expect(rec.party ~= nil and rec.party.why == "love" and string.find(line(), "together_lead", 1, true) ~= nil, "come on, then: they do")
+    H.expect(rec.party ~= nil and rec.party.why == "love" and string.find(line(), "road_lead", 1, true) ~= nil, "come on, then: they do")
     local function offered(id) for _, q in ipairs(Th.gather(Th.context(rec.id, rec, st, body, you), {})) do if q.thread == id then return true end end return false end
-    H.expect(offered("together.wait") and offered("together.close") and offered("together.part") and not offered("together.come") and not offered("together.resume"), "together: wait, stay close, part")
-    Talk.bring(rec.id, "together.wait")
-    H.expect(rec.party.stay ~= nil and offered("together.resume") and not offered("together.wait"), "wait here")
-    Talk.bring(rec.id, "together.resume"); Talk.bring(rec.id, "together.close")
-    H.expect(rec.party.stay == nil and rec.party.gap == "close" and offered("together.room"), "come on; stay close")
-    Talk.bring(rec.id, "together.part")
-    H.expect(string.find(line(), "together_partask", 1, true) ~= nil and rec.party ~= nil, "part? they are not happy")
+    H.expect(offered("road.wait") and offered("road.close") and offered("road.part") and not offered("road.come") and not offered("road.resume"), "together: wait, stay close, part")
+    Talk.bring(rec.id, "road.wait")
+    H.expect(rec.party.stay ~= nil and offered("road.resume") and not offered("road.wait"), "wait here")
+    Talk.bring(rec.id, "road.resume"); Talk.bring(rec.id, "road.close")
+    H.expect(rec.party.stay == nil and rec.party.gap == "close" and offered("road.room"), "come on; stay close")
+    Talk.bring(rec.id, "road.part")
+    H.expect(string.find(line(), "road_partask", 1, true) ~= nil and rec.party ~= nil, "part? they are not happy")
     Talk.choose(rec.id, 1)
     H.expect(rec.party == nil, "you mean it: parted")
     Talk.finish(rec.id, "closed")
@@ -32181,12 +32196,12 @@ local function section134()
     H.expect(U.here(a.rec, you) == nil, "nor the open street")
     where = "y1"
     P.testing = true
-    H.expect(Talk.begin(a.id, you) == nil and Talk.bring(a.id, "home.comelive") and string.find(Talk.view(a.id).line, "home_staynot", 1, true) ~= nil and a.rec.hh == nil, "asked to live with somebody they hardly know: too soon")
+    H.expect(Talk.begin(a.id, you) == nil and Talk.bring(a.id, "roof.comelive") and string.find(Talk.view(a.id).line, "roof_staynot", 1, true) ~= nil and a.rec.hh == nil, "asked to live with somebody they hardly know: too soon")
     fond(a, who)
-    Talk.bring(a.id, "home.comelive")
-    H.expect(string.find(Talk.view(a.id).line, "home_staylove", 1, true) ~= nil and U.with(a.rec, who) and a.rec.home.b == "y1" and P.kin(a.rec, who) and Talk.knowsName(a.rec, you), "a friend: yes, and lives with you from now on")
+    Talk.bring(a.id, "roof.comelive")
+    H.expect(string.find(Talk.view(a.id).line, "roof_staylove", 1, true) ~= nil and U.with(a.rec, who) and a.rec.home.b == "y1" and P.kin(a.rec, who) and Talk.knowsName(a.rec, you), "a friend: yes, and lives with you from now on")
     local function offered(id) for _, q in ipairs(HN.Thread.gather(HN.Thread.context(a.id, a.rec, a.st, a.body, you), {})) do if q.thread == id then return true end end return false end
-    H.expect(offered("home.moveout") and not offered("home.comelive"), "(and is not asked twice)")
+    H.expect(offered("roof.moveout") and not offered("roof.comelive"), "(and is not asked twice)")
     Talk.finish(a.id, "closed")
     H.expect(HN.Feud.youTook(you, "y1", "Bread", false) == nil, "you are no thief in your own house")
     fond(b, who)
@@ -32194,14 +32209,14 @@ local function section134()
     fond(a, c.id); fond(b, c.id); fond(c, a.id); a.st.stance = a.st.stance or {}; a.st.stance[c.id] = { k = "ease" }
     a.rec.met = a.rec.met or {}; a.rec.met[c.id] = { f = HN.Places.now() - 500, l = HN.Places.now(), n = 3 }
     H.expect(U.look(a.body, a.rec, a.st, clock) == nil, "in a house of yours they do not ask people in themselves")
-    Talk.begin(a.id, you); Talk.bring(a.id, "home.moveout"); Talk.choose(a.id, 1)
+    Talk.begin(a.id, you); Talk.bring(a.id, "roof.moveout"); Talk.choose(a.id, 1)
     H.expect(a.rec.hh == nil and a.rec.home == nil and G.level(a.rec, who) > 5, "told to go: they do, and hold it against you")
     Talk.finish(a.id, "closed")
     H.expect(S.houses("hh")[b.rec.hh] ~= nil, "the one with you stays")
     -- asked in
     clean(); a.rec.home = { b = "y1", x = 30503, y = 30500, z = 0, q = 30 }; fond(a, who, 3)
     HN.Party.testing = true
-    H.expect(Talk.begin(a.id, you) == nil and string.find(Talk.view(a.id).line, "home_askin", 1, true) ~= nil, "a friend, in their own home: stay here (" .. tostring(Talk.view(a.id).line) .. ")")
+    H.expect(Talk.begin(a.id, you) == nil and string.find(Talk.view(a.id).line, "roof_askin", 1, true) ~= nil, "a friend, in their own home: stay here (" .. tostring(Talk.view(a.id).line) .. ")")
     Talk.choose(a.id, 1)
     H.expect(U.with(a.rec, who) and a.rec.home.b == "y1", "you would like that: it is your home, too")
     Talk.finish(a.id, "closed")
@@ -32677,6 +32692,297 @@ local function section137()
     HN.removeAll()
 end
 
+-- 138. v0.2.119: they come to you, and others join in (HN_WalkUp)
+---------------------------------------------------------------------------
+local function section138()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(30800.5, 30800.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, U, S, G, Th, Talk, Pl, W, P, X = HN.RT, HN.WalkUp, HN.Store, HN.Grudge, HN.Thread, HN.Talk, HN.Places, HN.Word, HN.Party, HN.Stance
+    HN.Stock.ON, HN.Home.ON = false, false
+    U.ON = true
+    X.test = "ease"
+    HN.Goals.think = function() end
+    local clock, nowMin = HN.now() + 1000, Pl.now()
+    local realNow, realMin, realPlayer, realText, realRand = HN.now, Pl.now, getSpecificPlayer, getText, ZombRand
+    HN.now = function() return clock end
+    Pl.now = function() return nowMin end
+    getText = function(k) return k end
+    ZombRand = function() return 0 end
+    local px, busy = 30800.5, false
+    local you = H.java("IsoPlayer", { getUsername = function() return "" end, getX = function() return px end, getY = function() return 30800.5 end, getZ = function() return 0 end, isDead = function() return false end,
+        isOnFloor = function() return false end, isRunning = function() return busy end, isSprinting = function() return false end, isAiming = function() return false end, isAsleep = function() return false end })
+    getSpecificPlayer = function() return you end
+    local who = G.key(you)
+    local said, walks = {}, 0
+    Talk.say = function(id, _, key) said[#said + 1] = id .. ":" .. key return true end
+    local can = nil
+    Talk.can = function() return can end
+    local function person(x)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = x, 30800, 0, 7, "none", {}
+        S.add(rec)
+        local body = RT.buildBody(rec, true)
+        return rec, body, RT.walkState(rec.id), rawget(body, "__state")
+    end
+    local rec, body, st, s = person(30808)
+    local pal, palBody, palSt, palS = person(30809)
+    HN.Walk.go = function(_, r, _, x, y) r.goalX, r.goalY, r.goalZ = x, y, 0 walks = walks + 1 end
+    HN.Walk.halt = function(_, r) r.goalX = nil end
+    HN.Body.findFreeSquare = function(x, y, z) return { getX = function() return x end, getY = function() return y end, getZ = function() return z end } end
+    local why, press = "word.late", 60
+    Th.raise = function() return why, press end
+    local function clean()
+        rec.upMin, U.at, st.upAt, st.toYou, st.talk, st.seesPlayer, st.goal, rec.goalX, rec.word, rec.gr = nil, nil, nil, nil, nil, true, nil, nil, nil, nil
+        s.x, s.y, px, busy, can, said, walks = 30808.5, 30800.5, 30800.5, false, nil, {}, 0
+        nowMin, clock = nowMin + 10000, clock + 100000
+        for k in pairs(Talk.held) do Talk.held[k] = nil end
+    end
+    local function think() st.upAt = nil U.think(body, rec, st, clock) return st.toYou ~= nil end
+
+    clean()
+    H.expect(think() and U.last.thread == "word.late" and HN.Goals.busy(st), "something to say, and it presses: they come")
+    U.step(body, rec, st, clock)
+    H.expect(walks == 1 and rec.goalX == 30802, "to a step from you")
+    s.x = 30802.0; clock = clock + 3000; U.step(body, rec, st, clock)
+    H.expect(rec.goalX == nil and #said == 1 and string.find(said[1], "upcall", 1, true) ~= nil, "there: they say you have a minute")
+    clock = clock + 5000; U.step(body, rec, st, clock)
+    H.expect(st.toYou ~= nil and #said == 1, "and wait")
+    st.talk = { player = you }; U.step(body, rec, st, clock)
+    H.expect(st.toYou == nil and #said == 1, "you answer: that is what they came for")
+    st.talk = nil
+    H.expect(not think(), "not again so soon")
+    nowMin = nowMin + U.EACH
+    H.expect(think(), "hours later, yes")
+    clean(); think(); s.x = 30802; U.step(body, rec, st, clock); clock = clock + U.WAIT_MS + 1000; U.step(body, rec, st, clock)
+    H.expect(st.toYou == nil and string.find(said[2], "upgone", 1, true) ~= nil and rec.word[who].left ~= nil, "not answered: they let it go, and remember it")
+    -- not now
+    clean(); press = 20
+    H.expect(not think(), "nothing that presses: they leave you be")
+    press = 60; clean(); why = nil
+    H.expect(not think(), "nor with nothing to say")
+    why = "word.late"; clean(); px = 30780.5
+    H.expect(not think(), "nor from down the street")
+    clean(); st.seesPlayer = false
+    H.expect(not think(), "nor when they do not see you")
+    clean(); busy = true
+    H.expect(not think(), "nor while you run")
+    clean(); Talk.held.x = true
+    H.expect(not think(), "nor while you talk to another")
+    clean(); can = "wont"
+    H.expect(not think(), "nor somebody who won't talk to you")
+    clean(); U.at = nowMin - 5
+    H.expect(not think(), "nor right after another came")
+    clean(); X.test = nil
+    H.expect(not think(), "nor a stranger who is not at ease with you")
+    X.test = "ease"
+    clean(); think(); st.fleeing = true; U.step(body, rec, st, clock)
+    H.expect(st.toYou == nil, "a fright on the way: forgotten")
+    st.fleeing = nil
+    clean(); think(); clock = clock + U.GO_MS + 1; U.step(body, rec, st, clock)
+    H.expect(st.toYou == nil and #said == 0, "they can't get to you: they give up")
+
+    -- joining in
+    clean(); palS.x, palS.y = 30809.5, 30800.5
+    local t = { player = you }
+    H.expect(U.chime(rec.id, t) == nil, "a stranger to them says nothing")
+    rec.hh, pal.hh = "h", "h"; HN.House.touch()
+    H.expect(U.chime(rec.id, t) == pal.id and string.find(said[1], ":IGUI_HNT_chime_", 1, true) ~= nil, "somebody who lives with them puts a word in")
+    H.expect(U.chime(rec.id, t) == nil, "once a talk")
+    G.deed(pal, who, "saved"); said = {}
+    U.chime(rec.id, { player = you })
+    H.expect(string.find(said[1], "chimeyes", 1, true) ~= nil, "for you, when they think well of you")
+    pal.gr = nil; G.add(pal, who, 30); said = {}
+    U.chime(rec.id, { player = you })
+    H.expect(string.find(said[1], "chimeno", 1, true) ~= nil, "against you, when they don't")
+    palS.x = 30830.5
+    H.expect(U.chime(rec.id, { player = you }) == nil, "not from across the street")
+
+    local wrong = nil
+    for k in pairs(HN.disabled) do if string.find(k, "walkup", 1, true) or string.find(k, "^talk") then wrong = k end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    HN.now, Pl.now, getSpecificPlayer, getText, ZombRand = realNow, realMin, realPlayer, realText, realRand
+    timeOfDay = nil
+    HN.removeAll()
+end
+
+-- 139. v0.2.120: the real writing, eight voices, a past, the people they know (HN_Manner, HN_Past,
+-- HN_Folk, HN_Moment, HN_TalkData)
+---------------------------------------------------------------------------
+local function section139()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(30900.5, 30900.5)
+    REAL_TALK = true
+    HN = startSession()
+    REAL_TALK = false
+    HN.Grey.exact = true
+    local RT, M, Pa, F, Mo, S, G, Th, Talk, Pl, B, N, C = HN.RT, HN.Manner, HN.Past, HN.Folk, HN.Moment, HN.Store, HN.Grudge, HN.Thread, HN.Talk, HN.Places, HN.Bond, HN.Needs, HN.Carry
+    HN.Stock.ON, HN.Home.ON, HN.Stance.ON = false, false, false
+    HN.Goals.think = function() end
+    local nowMin = Pl.now()
+    local realMin, realG, realText, realRand, realWorld, realClimate, realFactory = Pl.now, G.now, getText, ZombRand, getWorld, getClimateManager, SurvivorFactory
+    Pl.now = function() return nowMin end
+    G.now = function() return nowMin end
+    getText = function(k) return k end
+    getWorld = function() return { isHydroPowerOn = function() return false end } end
+    getClimateManager = function() return H.java("ClimateManager", { isRaining = function() return false end, isSnowing = function() return false end, getFogIntensity = function() return 0 end, getAirTemperatureForCharacter = function() return 15 end }) end
+    SurvivorFactory = { getRandomForename = function() return "Terry" end, getRandomSurname = function() return "Hale" end }
+    local seed = 7
+    ZombRand = function(a, b) seed = HN.mod(seed * 1103 + 12345, 65536) if b ~= nil then return a + HN.mod(seed, b - a) end return HN.mod(seed, math.max(1, a or 1)) end
+    local bag = {}
+    local you = H.java("IsoPlayer", { getUsername = function() return "" end, isDead = function() return false end, isAsleep = function() return false end, getX = function() return 30900.5 end, getY = function() return 30900.5 end, getZ = function() return 0 end,
+        getInventory = function() return { getItems = function() return { size = function() return 0 end } end, AddItem = function() end } end, getPrimaryHandItem = function() return nil end, setPrimaryHandItem = function() end, setSecondaryHandItem = function() end,
+        getCurrentSquare = function() return nil end, getMoodles = function() return { getMoodleLevel = function() return 0 end } end, isAiming = function() return false end })
+    HN.Stance.testYou = {}
+    HN.Tend.youHurt, HN.Tend.touch = function() return nil, 0 end, function() return true end
+    HN.House.here = function() return nil end
+    Talk.say = function() return true end
+    HN.Defend.weigh = function() return 0, {} end
+    HN.Defend.aimedAt = function() return nil end
+    HN.Defend.inHome = function() return false end
+    local who = G.key(you)
+    local function person(x, pe)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = x, 30900, 0, 7, "base:carpenter", {}
+        rec.pe = { trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 50, temper = 50, pride = 50, loyalty = 50, ambition = 50, honesty = 50 }
+        for k, v in pairs(pe or {}) do rec.pe[k] = v end
+        S.add(rec)
+        local body = RT.buildBody(rec, true)
+        return rec, body, RT.walkState(rec.id)
+    end
+
+    -- eight voices, by who they are
+    for _, t in ipairs({ { "warm", { kindness = 95, temper = 10 } }, { "blunt", { temper = 95, kindness = 15 } }, { "nervous", { nerve = 5 } }, { "careful", { caution = 95, temper = 30 } }, { "talkative", { loner = 3, trust = 70 } },
+        { "cold", { kindness = 5, temper = 10, loner = 70 } }, { "terse", { loner = 97, nerve = 70 } }, { "dry", { pride = 95, nerve = 80, caution = 30 } } }) do
+        local n, id = 0, nil
+        for i = 1, 40 do if M.voice({ id = "p" .. i, pe = (function() local p = { trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 50, temper = 50, pride = 50, loyalty = 50, ambition = 50, honesty = 50 } for k, v in pairs(t[2]) do p[k] = v end return p end)() }) == t[1] then n = n + 1 end end
+        H.expect(n >= 28, "most such people talk " .. t[1] .. " (" .. n .. " of 40)")
+    end
+    local count = {}
+    local realFor = HN.Dice.for01
+    for i = 1, 400 do
+        local r = { id = "q" .. i, tr = {} }
+        r.pe = HN.Traits.rollPersonality({}); r.pe.loner = r.pe.loner or ZombRand(100); r.pe.pride = r.pe.pride or ZombRand(100); r.pe.honesty = 50
+        local v = M.voice(r); count[v] = (count[v] or 0) + 1
+    end
+    local least, most = 999, 0
+    for _, v in ipairs(Th.VOICES) do least, most = math.min(least, count[v] or 0), math.max(most, count[v] or 0) end
+    H.expect(least >= 20 and most <= 110, "of four hundred people every voice has its share (" .. least .. " to " .. most .. ")")
+
+    local rec, body, st = person(30902, { kindness = 95, temper = 10 })
+    H.expect(Talk.manner(rec, st) == "warm" and rec.voice == "warm", "one of them talks warmly")
+    st.panicLv = 3
+    H.expect(Talk.manner(rec, st) == "nervous", "badly frightened: as a nervous one does")
+    st.panicLv = 0; st.talk = { player = you }
+    G.add(rec, who, 30)
+    H.expect(Talk.manner(rec, st) == "blunt", "angry at you: bluntly")
+    rec.gr, st.talk = nil, nil
+    H.expect(Talk.manner(rec, st) == "warm", "and after that as ever")
+    H.expect(string.find(Talk.wording("putback", "warm"), "_putback_sweet_", 1, true) ~= nil and string.find(Talk.wording("bye", "warm"), "_bye_warm_", 1, true) ~= nil, "what is written in three voices is said by the nearest of them")
+
+    -- what you have heard
+    local seen, twice = {}, 0
+    for i = 1, 3 do local k = Talk.wording("bye", "terse"); if seen[k] then twice = twice + 1 end seen[k] = true end
+    H.expect(twice == 0, "three goodbyes, all different")
+    local l = {}
+    for i = 1, M.KEEP + 50 do M.note("k" .. i) end
+    local n = 0
+    for k in pairs(M.heard()) do n = n + 1 end
+    H.expect(n <= M.KEEP + 3 and M.heard()["k1"] == nil and M.heard()["k" .. (M.KEEP + 50)] ~= nil, "not everything for ever: the oldest go")
+
+    -- the past
+    H.expect(Pa.work(rec) == "builder" and Pa.town(rec) == Pa.town(rec) and Pa.lost(rec) == Pa.lost(rec), "a carpenter; and the same past every time it is asked")
+    local kinds = {}
+    for i = 1, 300 do local r = { id = "z" .. i, pe = { kindness = 50, honesty = 50, loner = 50, nerve = 50 }, prof = "x" } kinds[Pa.lost(r)] = true kinds[Pa.got(r)] = true kinds[Pa.secret(r)] = true kinds[Pa.town(r)] = true end
+    n = 0 for _ in pairs(kinds) do n = n + 1 end
+    H.expect(n == 5 + 5 + 4 + #Pa.TOWNS, "everything there is happened to somebody (" .. n .. (function() local o = "" for _, t in ipairs({"partner","parent","sibling","friend","nobody","woods","hid","people","alone","fought","left","killed","stole","lied"}) do if not kinds[t] then o = o .. t end end for _, t in ipairs(Pa.TOWNS) do if not kinds[t] then o = o .. t end end return o end)() .. ")")
+
+    -- the people they know
+    local pal, palBody, palSt = person(30904)
+    local foe = person(30930)
+    local function ctx() return Th.context(rec.id, rec, st, body, you) end
+    st.ppl = { [pal.id] = { at = HN.now(), x = 30904, y = 30900, z = 0 } }
+    B.deed(rec, pal.id, "saved", "them"); G.add(rec, foe.id, 30); G.scare(rec, foe.id, 40)
+    H.expect(Th.fact(ctx(), "has.friend") and Th.slot(ctx(), "friend") == S.fullName(pal) and Th.slot(ctx(), "rival") == S.fullName(foe) and Th.fact(ctx(), "has.feared"), "a friend, somebody they can't stand and fear, by name")
+    H.expect(Th.slot(ctx(), "other") == S.fullName(pal) and Th.fact(ctx(), "other.liked") and Th.fact(ctx(), "other.helped"), "the friend stands here, and once saved them")
+    G.deed(rec, who, "saved")
+    local before = G.level(rec, pal.id)
+    Th.effects["smear"](ctx(), "other")
+    H.expect(G.level(rec, pal.id) > before and rec.heard[pal.id].by == who, "you speak ill of them: it counts a little, and they know who said it")
+    F.died(pal, palBody)
+    H.expect(Th.fact(ctx(), "has.gone") and Th.slot(ctx(), "gone") == S.fullName(pal) and Th.fact(ctx(), "grief.fresh") and Th.fact(ctx(), "saw.death"), "the friend dies before their eyes: grief")
+    nowMin = nowMin + F.FRESH + 10
+    H.expect(Th.fact(ctx(), "grief.old") and not Th.fact(ctx(), "grief.fresh"), "a week later: an old one")
+    S.remove(pal.id)
+
+    -- just now
+    HN.news(rec, st, "kill")
+    H.expect(Th.fact(ctx(), "just.fought") and Th.fact(ctx(), "killed.today"), "one of the dead put down just now")
+    nowMin = nowMin + 120
+    H.expect(not Th.fact(ctx(), "just.fought") and Th.fact(ctx(), "killed.today"), "two hours later: today, not just now")
+
+    -- broken off, and picked up
+    HN.Goals.zombieNear = function() return false end
+    rec.gr, rec.gone, rec.sawDeath = nil, nil, nil
+    H.expect(Talk.begin(rec.id, you) == nil and Talk.bring(rec.id, "now.holding"), "a talk")
+    local v = Talk.view(rec.id)
+    local pick1 = v.picks[1].key
+    Talk.finish(rec.id, "danger")
+    H.expect(rec.cut ~= nil and rec.cut.t == "now.holding", "broken off in the middle")
+    Talk.begin(rec.id, you)
+    v = Talk.view(rec.id)
+    H.expect(string.find(v.line, "whereleft", 1, true) ~= nil and v.picks[1].key == pick1, "next time: where were we, and the same answers wait")
+    Talk.finish(rec.id, "bye")
+    H.expect(rec.cut == nil, "ended well: nothing left over")
+    -- enough
+    rec.pat = { d = math.floor(nowMin / 1440), n = 99 }
+    Talk.begin(rec.id, you)
+    v = Talk.view(rec.id)
+    for i = 1, #v.picks do v.picks[i].v = 5 end
+    H.expect(Talk.choose(rec.id, 1) == "end" and st.talk == nil, "enough for one day: they stop")
+    rec.pat = nil
+
+    -- everything there is: every fact asked, a hundred talks walked through, for people of all sorts
+    local said, repeats, steps = {}, 0, 0
+    for round = 1, 40 do
+        local r, b2, s2 = person(30902, { kindness = ZombRand(100), temper = ZombRand(100), nerve = ZombRand(100), caution = ZombRand(100), loner = ZombRand(100), honesty = ZombRand(100) })
+        if round > 20 then for _ = 1, 3 do G.deed(r, who, "saved") end end
+        if HN.mod(round, 3) == 0 then N.set(r, "hunger", 0.6) end
+        nowMin = nowMin + 300
+        if Talk.begin(r.id, you) == nil then
+            for _ = 1, 12 do
+                local vw = Talk.view(r.id)
+                if vw == nil then break end
+                steps = steps + 1
+                if vw.line == nil or string.find(vw.line, "nil", 1, true) ~= nil then said.bad = true end
+                if #vw.picks == 0 then break end
+                if Talk.choose(r.id, ZombRand(#vw.picks) + 1) == "end" then break end
+            end
+            Talk.finish(r.id, "bye")
+        end
+    end
+    H.expect(steps > 200 and said.bad == nil, "forty people talked to, " .. steps .. " lines, every one with words")
+    local c = ctx()
+    for name in pairs(Th.facts) do Th.fact(c, name) end
+    for name in pairs(Th.slots) do Th.slot(c, name) end
+
+    local wrong = nil
+    for k in pairs(HN.disabled) do if string.find(k, "talk", 1, true) or string.find(k, "manner", 1, true) or string.find(k, "folk", 1, true) then wrong = k end end
+    H.expect(wrong == nil, "no fact, slot or effect failed (" .. tostring(wrong) .. ")")
+    Pl.now, G.now, getText, ZombRand, getWorld, getClimateManager, SurvivorFactory = realMin, realG, realText, realRand, realWorld, realClimate, realFactory
+    timeOfDay = nil
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -32789,6 +33095,12 @@ H.expect(ok136, "section 136 ran to the end (" .. tostring(err136) .. ")")
 local ok137, err137 = pcall(section137)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok137, "section 137 ran to the end (" .. tostring(err137) .. ")")
+local ok138, err138 = pcall(section138)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok138, "section 138 ran to the end (" .. tostring(err138) .. ")")
+local ok139, err139 = pcall(section139)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok139, "section 139 ran to the end (" .. tostring(err139) .. ")")
 end)()
 
 H.done()

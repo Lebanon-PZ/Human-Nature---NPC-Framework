@@ -227,7 +227,7 @@ function Win:fill()
     self.title = v.who or getText("IGUI_HNT_stranger")
     self.titleW = tm:MeasureStringX(FONT, self.title)
     local note
-    if v.arm ~= nil then note = getText("IGUI_HNT_note_" .. v.note, v.arm) else note = getText("IGUI_HNT_note_" .. v.note) end
+    if v.arm ~= nil then note = getText(v.noteKey or "IGUI_HNT_note_" .. v.note, v.arm) else note = getText(v.noteKey or "IGUI_HNT_note_" .. v.note) end
     self.notes = UI.wrap(note, FONT, textW)
     self.lines = UI.wrap(Talk.text(v.line, v.args), FONT_LINE, textW)
     self.picks = {}
@@ -593,7 +593,7 @@ function Prompt:render() end
 function Prompt:onMouseDown() return true end
 function Prompt:onMouseUp(x, y)
     local c = self:chipAt(x, y)
-    if c ~= nil and c.id == "talk" then UI.ask() elseif c ~= nil and c.id == "medical" and c.why == nil then UI.ask("help.tend") elseif c ~= nil and c.id == "trade" and c.why == nil then UI.ask("trade.swap") end
+    if c ~= nil and c.id == "talk" then UI.ask() elseif c ~= nil and c.id == "medical" and c.why == nil then UI.ask("aid.tend") elseif c ~= nil and c.id == "trade" and c.why == nil then UI.ask("trade.swap") end
     return true
 end
 
@@ -622,6 +622,15 @@ function UI.showPrompt(id, why)
     end
     if p.why ~= why or p.lookId ~= Options.look() or p.keyCode ~= Options.talkKey() or p.placed ~= placeSum() then p:fill(why) end
 end
+
+-- (v0.2.120) What you have heard is kept with your character.
+if HN.Manner ~= nil then HN.Manner.store = function()
+    local p = getSpecificPlayer(0)
+    if p == nil then return nil end
+    local md = p:getModData()
+    md.HumanNatureHeard = md.HumanNatureHeard or {}
+    return md.HumanNatureHeard
+end end
 
 -- The Talk key or its button.
 function UI.ask(thread)

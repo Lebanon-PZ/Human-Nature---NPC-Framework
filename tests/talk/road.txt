@@ -1,0 +1,284 @@
+family road
+
+# Travelling with somebody (interaction plan, P7). They weigh it; every no has its reason.
+
+thread come
+  ask   Come with me. It's safer with two.
+  when  not together and not with.others
+  press 10
+  press 12 if they.trust
+  again 6 hours
+  step start
+    do   join if would.come
+    they comelove if would.come and for.love
+    they comefear if would.come and for.fear
+    they comeneed if would.come
+    they nogrudge if no.grudge
+    they nohome if no.home
+    they noloner if no.loner
+    they nocome
+    pick think if not would.come and not no.grudge : Think about it.
+    pick fine if not would.come do slight : Your loss.
+    pick go if would.come do kind : Glad to have you.
+    pick rules if would.come : Keep up, and keep quiet.
+  step think
+    they maybe
+  step fine
+    they shrugged
+  step go
+    they lead
+  step rules
+    they understood
+
+# They ask you themselves.
+thread mind
+  raise wants.company and not together
+  press 20
+  again 24 hours
+  step start
+    they mind
+    pick yes do join : Come on, then.
+    pick no : Better not.
+  step yes
+    they lead
+  step no
+    they turned
+
+thread wait
+  ask   Wait here for me.
+  when  together and not waiting
+  press 16
+  again always
+  step start
+    do   wait if would.wait
+    they okwait if would.wait
+    they nowait
+
+thread resume
+  ask   Come on. Let's go.
+  when  together and waiting
+  press 30
+  again always
+  step start
+    do   resume
+    they lead
+
+thread close
+  ask   Stay close to me.
+  when  together and not waiting and not close
+  press 13
+  again always
+  step start
+    do   gap close
+    they closer
+
+thread room
+  ask   Give me a bit of room.
+  when  together and not waiting and close
+  press 13
+  again always
+  step start
+    do   gap loose
+    they wider
+
+thread part
+  ask   This is where we part.
+  when  together
+  press 4
+  again always
+  step start
+    they partask if hold.love
+    they partfine
+    pick sure : I mean it. Look after yourself.
+    pick stay do kind : No. Forget I said it.
+  step sure
+    do   part
+    they goodbye if hold.love
+    they off
+  step stay
+    they relieved if hold.love
+    they whatever
+
+words comelove
+  rough  With you? Yeah. Course.
+  rough  Took you long enough to ask.
+  plain  I'd like that. Lead on.
+  plain  After what you did for me? Yes.
+  sweet  I was hoping you'd ask.
+  sweet  Of course I will. Where are we going?
+
+words comefear
+  rough  Do I get a choice? Fine.
+  rough  Whatever you say.
+  plain  If you say so.
+  plain  All right. I don't want trouble.
+  sweet  I... yes. All right.
+  sweet  Whatever you want. Please.
+
+words comeneed
+  rough  Two's better than dead. Fine.
+  rough  As long as it suits us both.
+  plain  Better than being on my own. All right.
+  plain  Makes sense. For now.
+  sweet  I could do with the company. Yes.
+  sweet  I don't like it alone out here. Yes, please.
+
+words nogrudge
+  rough  With you? After that? No chance.
+  rough  I'd sooner walk with the dead.
+  plain  Not after what you did.
+  plain  I don't turn my back on you. So no.
+  sweet  I can't. Not with you. I'm sorry.
+  sweet  You hurt me. I haven't forgotten.
+
+words nohome
+  rough  I've got a roof. Why would I leave it?
+  rough  And who minds my place?
+  plain  I've got a place here. I'm staying.
+  plain  I'm settled. I won't leave it.
+  sweet  I've a home here, such as it is.
+  sweet  It's kind of you. But I live here.
+
+words noloner
+  rough  I walk alone. That's why I'm alive.
+  rough  People slow me down.
+  plain  I do better by myself.
+  plain  Nothing personal. I travel alone.
+  sweet  I'm better on my own. Truly.
+  sweet  Thank you. But I like the quiet.
+
+words nocome
+  rough  I don't know you from a hole in the ground.
+  rough  Follow a stranger? Do I look stupid?
+  plain  I don't know you well enough.
+  plain  Not yet. Maybe if I knew you.
+  sweet  We've hardly met. Maybe one day.
+  sweet  I'd have to know you better first.
+
+words maybe
+  rough  I'll think about it. Don't hold your breath.
+  rough  Ask me again when I've seen you bleed.
+  plain  Ask me again some time.
+  plain  I'll think it over.
+  sweet  I will. Really.
+  sweet  Come and find me again.
+
+words shrugged
+  rough  I'll cry about it later.
+  rough  I'll live.
+  plain  Could be. Could be yours.
+  plain  We'll see.
+  sweet  I'm sorry you see it that way.
+  sweet  I hope you find somebody.
+
+words lead
+  rough  Go on, then. I'm behind you.
+  rough  Move. I'll keep up.
+  plain  Right behind you.
+  plain  After you.
+  sweet  I'm with you.
+  sweet  Lead the way.
+
+words understood
+  rough  I was quiet before you were born.
+  rough  Worry about your own feet.
+  plain  Understood.
+  plain  Quiet I can do.
+  sweet  Quiet as a mouse.
+  sweet  I'll do my best.
+
+words mind
+  rough  You going far? I'd walk with you.
+  rough  Two's better than one. What do you say?
+  plain  Mind if I walk with you a while?
+  plain  I'm sick of being on my own. Room for one more?
+  sweet  Could I come with you? I won't be any trouble.
+  sweet  I don't suppose you'd like some company?
+
+words turned
+  rough  Right. Forget I asked.
+  rough  Had to ask.
+  plain  Fair enough.
+  plain  No harm in asking.
+  sweet  Oh. No, I understand.
+  sweet  That's all right. Be careful.
+
+words okwait
+  rough  Fine. Don't take all day.
+  rough  I'll be here. If I'm not, I got bored.
+  plain  All right. I'll be here.
+  plain  I'll keep an eye out. Hurry back.
+  sweet  I'll wait. Please be careful.
+  sweet  All right. Come back soon.
+
+words nowait
+  rough  Out here? In the dark? No.
+  rough  You're not leaving me here.
+  plain  Not on my own. Not at night.
+  plain  I'd rather stay with you.
+  sweet  Please don't leave me here alone.
+  sweet  Not in the dark. Let me come.
+
+words closer
+  rough  Any closer and we're married.
+  rough  Fine. Mind your elbows.
+  plain  Right by you.
+  plain  I'll stick close.
+  sweet  Like your shadow.
+  sweet  I'd rather be close, too.
+
+words wider
+  rough  Gladly. You smell.
+  rough  Good. I like my space.
+  plain  I'll hang back a bit.
+  plain  Sure. Shout if you need me.
+  sweet  Of course. I'll be just behind.
+  sweet  Sorry. Was I treading on your heels?
+
+words partask
+  rough  Just like that? You sure?
+  rough  What did I do?
+  plain  Here? Are you sure?
+  plain  I thought we were doing all right.
+  sweet  Oh. Did I do something wrong?
+  sweet  Must we?
+
+words partfine
+  rough  About time.
+  rough  Suits me.
+  plain  All right. It was useful.
+  plain  Fair enough. Nothing owed?
+  sweet  If you think that's best.
+  sweet  It was nice, not being alone.
+
+words goodbye
+  rough  Don't die. I'd hate to be right about you.
+  rough  Go on, before I say something soft.
+  plain  Then take care. I mean it.
+  plain  You know where I'll be. Well, you don't.
+  sweet  Goodbye. Thank you for everything.
+  sweet  I hope I see you again. I really do.
+
+words off
+  rough  See you around. Or not.
+  rough  Watch your back. I won't be.
+  plain  Good luck out there.
+  plain  Right. I'm off.
+  sweet  Goodbye, then. Stay safe.
+  sweet  Look after yourself.
+
+words relieved
+  rough  Don't scare me like that.
+  rough  Idiot. Come on.
+  plain  Good. Let's leave it there.
+  plain  Glad to hear it.
+  sweet  Oh, thank goodness.
+  sweet  Good. I'd have missed you.
+
+words whatever
+  rough  Make your mind up.
+  rough  Fine. Same as before, then.
+  plain  Up to you.
+  plain  All right. We carry on.
+  sweet  All right. I'm still here.
+  sweet  Whatever you think is best.

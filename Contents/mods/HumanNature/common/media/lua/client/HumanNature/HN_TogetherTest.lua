@@ -102,7 +102,7 @@ local function step()
     end
     c.lx, c.ly = x, y
     if n == 0 then
-        local why = UI.talkTo(c.id, "together.come")
+        local why = UI.talkTo(c.id, "road.come")
         if why ~= nil then return done(c, "TOGETHER TEST NOT RUN: they can't talk now (" .. why .. ")") end
         if rec.party ~= nil then return fail("a stranger came along: " .. table.concat(UI.win.lines, " ")) end
         c.did[1] = "a stranger, asked along: \"" .. table.concat(UI.win.lines, " ") .. "\""
@@ -110,7 +110,7 @@ local function step()
     elseif n == 1 then
         if now < c.wait then return RT.after(0.25, step) end
         for _ = 1, 2 do Grudge.deed(rec, Grudge.key(p), "saved") end
-        Talk.bring(c.id, "together.come")
+        Talk.bring(c.id, "road.come")
         UI.refill()
         if rec.party == nil then return fail("you saved them twice, and: " .. table.concat(UI.win.lines, " ")) end
         c.did[2] = "saved twice: \"" .. table.concat(UI.win.lines, " ") .. "\""

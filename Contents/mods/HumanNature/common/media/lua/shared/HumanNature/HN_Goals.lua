@@ -269,6 +269,7 @@ function Goals.busy(st)
         or st.fetch ~= nil -- (v0.2.4: on their way to pick a thing up, HN_Carry)
         or st.treat ~= nil -- (v0.2.9: bandaging a wound, HN_Treat)
         or st.pwait ~= nil -- (v0.2.113: waiting for those behind, HN_Party)
+        or st.toYou ~= nil -- (v0.2.119: on their way to talk to you, HN_WalkUp)
         or st.help ~= nil or st.tend ~= nil or st.tended ~= nil -- (v0.2.112: helping somebody, or being helped, HN_Tend)
 end
 function Goals.urgent(st)

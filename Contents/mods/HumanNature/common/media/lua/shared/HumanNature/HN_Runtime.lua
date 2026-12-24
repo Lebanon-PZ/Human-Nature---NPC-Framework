@@ -130,9 +130,15 @@ require "HumanNature/HN_Party" -- (v0.2.113: travelling together)
 require "HumanNature/HN_Feud" -- (v0.2.114: survivors falling out)
 require "HumanNature/HN_House" -- (v0.2.115: sharing a home)
 require "HumanNature/HN_Trade" -- (v0.2.117: swapping things)
+require "HumanNature/HN_Manner" -- (v0.2.120: eight ways of talking)
+require "HumanNature/HN_Past" -- (v0.2.120: who they were)
 require "HumanNature/HN_Word" -- (v0.2.118: promises, lies, news)
 require "HumanNature/HN_Press" -- (v0.2.118: threats and demands)
+require "HumanNature/HN_WalkUp" -- (v0.2.119: they come to you)
 require "HumanNature/HN_Chat" -- (v0.2.116: survivors talk to each other)
+require "HumanNature/HN_Mood" -- (v0.2.120: how they feel)
+require "HumanNature/HN_Folk" -- (v0.2.120: whom they know)
+require "HumanNature/HN_Moment" -- (v0.2.120: what they have just been through)
 HumanNature.Thread.load() -- (v0.2.118: every module has said what it knows)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
@@ -716,10 +722,13 @@ function RT.die(rec, why)
             body:setHealth(0)
             -- (v0.2.4) what they carried is on their corpse (HN_Carry)
             HN.tryOnce("carry.death", Carry.onDeath, body, rec)
+            HN.tryOnce("folk.died", HN.Folk.died, rec, body) -- (v0.2.120: those who knew them)
+            rec.told9 = true
             HN.tryOnce("bag.hide", HN.Bag.hide, body) -- (v0.2.98: or the corpse would have a second, empty one)
             body:Kill(nil) -- (IsoGameCharacter.die does the same: Kill, no one to blame)
         end)
     end
+    if not rec.told9 then HN.tryOnce("folk.died", HN.Folk.died, rec, nil) end -- (far away)
     Store.remove(id)
     RT.walk[id] = nil
     Skills.forget(id)
@@ -1183,6 +1192,7 @@ local function jobTreat(id, now)
     if body == nil or Chase.holds(body) then return end
     Treat.step(body, rec, st, now)
     HN.tryOnce("tend.step", HN.Tend.step, body, rec, st, now) -- (v0.2.112: somebody else's)
+    if st.toYou ~= nil then HN.tryOnce("walkup.step", HN.WalkUp.step, body, rec, st, now) end -- (v0.2.119)
 end
 
 -- goals (every game s per survivor, after the walk check, see HN_Goals.lua): the
@@ -1193,6 +1203,7 @@ local function jobGoals(id, now)
     HN.tryOnce("party.step", HN.Party.step, body, rec, st, now) -- (v0.2.113: who they are with)
     HN.tryOnce("house.step", HN.House.step, body, rec, st, now) -- (v0.2.115: who they live with)
     if st.seesPlayer and rec.word ~= nil then HN.tryOnce("word.watch", HN.Word.watch, body, rec, st, now, getSpecificPlayer(0)) end -- (v0.2.118: a lie found out)
+    HN.tryOnce("walkup.think", HN.WalkUp.think, body, rec, st, now) -- (v0.2.119: something to say to you)
     HN.tryOnce("chat.think", HN.Chat.think, body, rec, st, now) -- (v0.2.116: a few words with whoever is near)
     Goals.step(body, rec, st, now)
 end
@@ -1412,6 +1423,7 @@ local function onGameStart()
     HN.Party.reset()
     HN.House.reset()
     HN.Chat.reset()
+    HN.WalkUp.reset()
     HN.tryOnce("skills.readList", Skills.readList)
     HN.tryOnce("traits.readLists", Traits.readLists)
     -- survivors made before v0.1.58 have no profession yet: made once, now

@@ -1,4 +1,4 @@
-family help
+family aid
 
 # Giving, being given, and wounds (interaction plan, P5). What is handed over is real.
 

@@ -286,6 +286,7 @@ function Larder.next(body, rec, st, g, obj)
                 c:setDrawDirty(true)
                 HN.tryOnce("goals.overlay", function() ItemPicker.updateOverlaySprite(obj) end)
                 Carry.mood(rec, st)
+                if HN.Moment ~= nil then HN.Moment.note(rec, "brought") end -- (v0.2.120)
                 return tostring(e.d)
             end }
         end

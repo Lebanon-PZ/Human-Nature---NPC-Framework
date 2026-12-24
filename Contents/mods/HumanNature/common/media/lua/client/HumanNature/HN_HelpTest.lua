@@ -112,7 +112,7 @@ local function giveStep()
         Needs.set(rec, "hunger", 0.6)
         local why = UI.talkTo(c.id)
         if why ~= nil then return done(c, "GIVE TEST NOT RUN: they can't talk now (" .. why .. ")") end
-        Talk.bring(c.id, "help.give")
+        Talk.bring(c.id, "aid.give")
         UI.refill()
         if Side.open == nil or Side.open.kind ~= "give" then return fail("the panel did not open") end
     elseif n == 1 then
@@ -157,7 +157,7 @@ local function giveStep()
         if now - c.at < 1200 then return RT.after(0.25, giveStep) end
         local before = c.player:getInventory():getItems():size()
         Give.last = nil
-        Talk.bring(c.id, "help.askfood")
+        Talk.bring(c.id, "aid.askfood")
         UI.refill()
         if c.player:getInventory():getItems():size() ~= before + 1 then return fail("asked for food, a friend with twelve bags of crisps: " .. table.concat(UI.win.lines, " ")) end
         c.lent[#c.lent + 1] = c.player:getInventory():getItems():get(before)
@@ -185,7 +185,7 @@ local function tendStep()
         c.kit = { lend(c, "Base.AlcoholWipes"), lend(c, "Base.SutureNeedle"), lend(c, "Base.Bandage") }
         rec.hp, rec.hpAt = { [4] = { sc = { at = mins, t = 8 } } }, mins
         Carry.put(rec, Carry.read(instanceItem("Base.Bandage")))
-        local why = UI.talkTo(c.id, "help.tend")
+        local why = UI.talkTo(c.id, "aid.tend")
         if why ~= nil then return done(c, "TEND TEST NOT RUN: they can't talk now (" .. why .. ")") end
         if string.find(Talk.view(c.id).line, "noletyou", 1, true) == nil then return fail("a scratch, and somebody they don't know: " .. table.concat(UI.win.lines, " ")) end
         c.did[1] = "a stranger with a scratch: \"" .. table.concat(UI.win.lines, " ") .. "\""
@@ -196,7 +196,7 @@ local function tendStep()
         Carry.touch(rec)
         rec.hp, rec.hpAt = { [4] = { dw = { at = mins, t = 15 }, bl = { at = mins, t = 5 }, h = 80 }, [9] = { cu = { at = mins, t = 12 }, h = 90 } }, mins
         c.good = Grudge.goodLevel(rec, who)
-        Talk.bring(c.id, "help.tend")
+        Talk.bring(c.id, "aid.tend")
         UI.refill()
         if string.find(Talk.view(c.id).line, "letyou", 1, true) == nil then return fail("a deep wound, and somebody who saved their life: " .. table.concat(UI.win.lines, " ")) end
         c.did[2] = "the one who saved them: \"" .. table.concat(UI.win.lines, " ") .. "\""
@@ -247,7 +247,7 @@ local function tendStep()
         local why = UI.talkTo(c.id)
         if why ~= nil then return fail("they can't talk a second time (" .. why .. ")") end
         local line = Talk.view(c.id).line
-        if string.find(line, "help_youhurt", 1, true) == nil and string.find(line, "help_youbleed", 1, true) == nil then return fail("you are cut, and they open with: " .. table.concat(UI.win.lines, " ")) end
+        if string.find(line, "aid_youhurt", 1, true) == nil and string.find(line, "aid_youbleed", 1, true) == nil then return fail("you are cut, and they open with: " .. table.concat(UI.win.lines, " ")) end
         c.did[4] = "your arm cut: \"" .. table.concat(UI.win.lines, " ") .. "\""
         c.hadIt = Carry.count(rec, "Base.Bandage")
     elseif n == 5 then

@@ -24,14 +24,14 @@ words again
   cold      You've returned. / I recall you. / Again.
 
 words bye
-  terse     Bye. / See you later. / Go safe.
-  warm      Take care of yourself. I mean it. / Come back in one piece. / Goodbye, dear. Eat something.
-  dry       Don't let the dead bite. / Try the not dying thing. It's working for you. / Always a pleasure. Mostly.
-  nervous   Okay. Bye. Be careful. Please? / You're going? Okay. That's fine. / Lock doors. Behind you. Always.
-  blunt     Go on, then. / We're done. Good. / Don't lead them back here.
-  careful   Goodbye. Check your corners. / Go quietly, if you can. / Safe roads. Mind the doorways.
-  talkative Already? Well, all right. Next time I'll tell you the rest. / Bye now. Mind the road, and the dogs, and, well, everything. / Off you go. I'll be here talking to the wall.
-  cold      Goodbye. / That will do. / Leave, then.
+  terse     Bye. / See you later. / Go safe. / See you around. / Take care out there. / Watch your back. / I'm off, then. / Until next time. / Good talk. Bye. / Keep your head down. / All right. I'll let you go. / Stay alive. That's all.
+  warm      Take care of yourself. I mean it. / Come back in one piece. / Goodbye, dear. Eat something. / You mind yourself, now. / Come and see me again, won't you? / Go on, then. Keep warm. / I'll be thinking of you out there. / Don't be a stranger, honey. / Off you go. And eat something. / Look both ways, dear. More than twice. / I hate this part. Bye, now. / Be good. Be quick. Be careful.
+  dry       Don't let the dead bite. / Try the not dying thing. It's working for you. / Always a pleasure. Mostly. / Try to come back with all your fingers. / I'll save you a seat. On the floor. / Send me a postcard. / Watch out for the wildlife. It used to be people. / If you find a working phone, order in. / Well. This has been the high point of my day. / Go on. Fame and fortune await. / See you, if nobody eats either of us. / Mind the step. And the everything else.
+  nervous   Okay. Bye. Be careful. Please? / You're going? Okay. That's fine. / Lock doors. Behind you. Always. / You're going out there? Now? Okay. / Don't make noise. Please. Bye. / Which way are you going? Never mind. Bye. / Come back, if you can. If you want to. / I'll lock up. After you. Is that rude? / Okay. I'm fine. Go. I'm fine. / Wave when you get to the corner? / Bye. If you hear me scream, it's probably nothing. / You'll look behind you, won't you?
+  blunt     Go on, then. / We're done. Good. / Don't lead them back here. / Go. You're letting the cold in. / Bye. Don't make me come looking. / Get moving. Daylight's short. / Fine. Out. / Try not to die. I'd have to remember you. / That's it? Good. Bye. / Shut the door on your way. / See you. Or I won't. / Off with you, then.
+  careful   Goodbye. Check your corners. / Go quietly, if you can. / Safe roads. Mind the doorways. / Take the back way, if there is one. / Good luck. I'd wait until it's quiet. / Goodbye. Listen before you turn a corner. / I'll watch until you're round the corner. / Until then. Don't tell anyone where I am. / Travel light. And slowly. / Goodbye. Try not to be followed. / Leave as quietly as you came, please. / I hope we meet again. In daylight.
+  talkative Already? Well, all right. Next time I'll tell you the rest. / Bye now. Mind the road, and the dogs, and, well, everything. / Off you go. I'll be here talking to the wall. / Oh, and another thing! No, it's gone. Bye. / Bye! Say hello to anybody with a pulse. / Next time I'll tell you about the goat. / You're off? I was just warming up. / Go, go, before I think of something else to say. / Bye, then. It's going to be awfully quiet. / See you! I'll practice my stories on the cat. There is no cat. / Safe trip, watch the potholes, they're worse than the dead. / Right. Off you pop. I'll just talk to myself, I'm used to it.
+  cold      Goodbye. / That will do. / Leave, then. / We're finished, I think. / You may go. / Good day. / Close the door behind you. / I have things to do. Goodbye. / Very well. Until it's necessary. / I won't keep you. / That concludes it. / Go. Don't draw attention.
 
 words notnow
   terse     Not now. / I'm busy. Give me a minute. / Come back later.
@@ -156,14 +156,14 @@ words thanks
 # Said back to you, in more threads than one.
 
 words thanked
-  terse     Thanks. / I appreciate it. / That's decent of you.
-  warm      Bless you for saying so. / That's kind. You've a good heart. / Thank you. It helps, you know.
-  dry       Careful, I'll get used to it. / Kindness. In this economy. / Stop it, I'll cry. I won't. But still.
-  nervous   Oh. Thanks. Sorry. Thank you. / You mean that? Okay. Thanks. / That's nice. People don't say that.
-  blunt     Yeah. Thanks. / Fine. Thank you. Happy? / Don't get soft on me.
-  careful   That's good of you. / Thank you. I'll take it as meant. / I appreciate the thought.
-  talkative Aw, now that's nice, isn't that nice? Thank you. / You know who used to talk like that? My aunt. / Thanks! See, this is why I talk to people.
-  cold      Noted. / That's kind, I suppose. / Thank you. Moving on.
+  terse     Thanks. / I appreciate it. / That's decent of you. / That's kind of you. / I heard that. Thanks. / You didn't have to say it. / Good of you to say.
+  warm      Bless you for saying so. / That's kind. You've a good heart. / Thank you. It helps, you know. / Aren't you a dear. / You've no idea how much I needed that. / Come here. No? All right. Thank you. / That'll keep me going till supper.
+  dry       Careful, I'll get used to it. / Kindness. In this economy. / Stop it, I'll cry. I won't. But still. / Careful. I might start to like people again. / I'll have that framed. / A kind word. I'd forgotten the taste. / Keep talking like that and I'll have to be nice back.
+  nervous   Oh. Thanks. Sorry. Thank you. / You mean that? Okay. Thanks. / That's nice. People don't say that. / Oh. Thank you. I don't know what to say. / Do you mean that? You do? Okay. / That's nice. That's really nice. Is something wrong? / Thanks. I'll probably think about that all night.
+  blunt     Yeah. Thanks. / Fine. Thank you. Happy? / Don't get soft on me. / Yeah, yeah. Thanks. / Don't get soft on me. But thanks. / All right. That was decent. / Huh. You're not as bad as you look.
+  careful   That's good of you. / Thank you. I'll take it as meant. / I appreciate the thought. / Thank you. I don't hear that often. / That's generous. I'll take it as meant. / I appreciate you saying so. / Thank you. I'll try to deserve it.
+  talkative Aw, now that's nice, isn't that nice? Thank you. / You know who used to talk like that? My aunt. / Thanks! See, this is why I talk to people. / Well, now I'm blushing, and nobody can see it for the dirt. / See, that's what's missing these days, manners. / Oh, stop. No, go on. / That's the nicest thing anybody's said since the mailman.
+  cold      Noted. / That's kind, I suppose. / Thank you. Moving on. / Noted, with thanks. / That was unnecessary. Thank you. / I'm not used to that. / You're civil. It's rare.
 
 words stung
   terse     I won't forget you said that. / That was a cold thing to say. / Right. Thanks for nothing.
@@ -176,14 +176,14 @@ words stung
   cold      How disappointing. / I expected no better. / Your opinion. Keep it.
 
 words luck
-  terse     Good luck to us both. / You take care, too. / Let's hope it goes well.
-  warm      And you, dear. Always. / I'll take all I can get. Thank you.
-  dry       Luck. Haven't seen her in a while. / If I find any, I'll save you some.
-  nervous   Don't say that, you'll jinx it. / Thanks. I'll need it. I know I will.
-  blunt     Luck's for idiots. Thanks, though. / Yeah. We'll see.
-  careful   I plan so I won't need it. Thank you. / Same to you. Go carefully.
-  talkative Thanks! I had a lucky coin once. Lost it. Think about that. / You too. Between us we might have enough for one.
-  cold      I don't rely on it. / Hm. And you.
+  terse     Good luck to us both. / You take care, too. / Let's hope it goes well. / Thanks. You too. / I'll need it. / Same to you. / Let's hope so.
+  warm      And you, dear. Always. / I'll take all I can get. Thank you. / Bless you. You as well. / And you, dear. Heaps of it. / I'll share mine with you, how's that? / Thank you, honey. We could all use some.
+  dry       Luck. Haven't seen her in a while. / If I find any, I'll save you some. / Luck and I aren't on speaking terms. / I'll put it with the rest of my collection. / If I find any, I'll bring you half. / It'd be a first.
+  nervous   Don't say that, you'll jinx it. / Thanks. I'll need it. I know I will. / Don't say that, it's bad luck. Is it? / Thanks. I'll knock on something. / I hope it's enough. / You too. Please. You too.
+  blunt     Luck's for idiots. Thanks, though. / Yeah. We'll see. / Luck's for gamblers. But thanks. / Keep it. You need it more. / I make my own. Mostly bad. / Sure. Whatever helps you sleep.
+  careful   I plan so I won't need it. Thank you. / Same to you. Go carefully. / Thank you. I try not to depend on it. / I'll take it, and I'll still check the door. / The same to you. Stay sharp. / That's kind. Let's not test it.
+  talkative Thanks! I had a lucky coin once. Lost it. Think about that. / You too. Between us we might have enough for one. / I had a lucky sock once. Long story. Thanks. / I'll take all the luck you've got, and a sandwich. / You too! We'll meet in the middle and compare. / My aunt used to say that, and she won a ham.
+  cold      I don't rely on it. / Hm. And you. / I don't believe in it. / It would be statistically overdue. / Keep it for yourself. / Thank you. I plan instead.
 
 words askless
   terse     I'd rather not go into it. / You ask a lot of questions. / I'll keep that to myself.
