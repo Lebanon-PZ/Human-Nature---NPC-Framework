@@ -320,6 +320,8 @@ P1 to P3 are the ground floor: nothing else works without them. P4 to P7 are the
 
 ### P10. Word of mouth
 
+**First half built early, v0.2.116 (2026-12-24), `HN_Chat.lua`:** survivors tell each other about you and about others as hearsay (a third of what the teller holds, by trust, at most 8, once to each). Left: you telling them, being found out, and tales travelling where nobody is near.
+
 - **Rule (real life):** people talk. What someone saw you do is told to those they trust when they are together: at home in the evening, walking as a pair. Each telling is weaker than seeing, and a tale about a stranger counts for less than one about someone known.
 - So a household comes to share a view of you over a few days, not at once, and a wrong done in one street can reach the next, slowly.
 - **Test.** A sees a deed, B does not. After they spend an evening in one home, B holds a share of it. Kept apart, B holds nothing.

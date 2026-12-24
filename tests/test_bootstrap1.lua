@@ -1114,6 +1114,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Party"] = nil -- (v0.2.113: together)
     package.loaded["HumanNature/HN_Feud"] = nil -- (v0.2.114: falling out)
     package.loaded["HumanNature/HN_House"] = nil -- (v0.2.115: sharing a home)
+    package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
@@ -32211,6 +32212,162 @@ local function section134()
     HN.removeAll()
 end
 
+-- 135. v0.2.116: survivors talk to each other (HN_Chat)
+---------------------------------------------------------------------------
+local function section135()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(30500.5, 30500.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, Q, X, S, G, C, N, Talk, F, P = HN.RT, HN.Chat, HN.Stance, HN.Store, HN.Grudge, HN.Carry, HN.Needs, HN.Talk, HN.Flee, HN.Party
+    HN.Stock.ON, HN.Home.ON, X.ON = false, false, false
+    HN.Defend.testHostile = false
+    Q.testing = true
+    local clock, nowMin = HN.now() + 1000, HN.Places.now()
+    local realNow, realMin, realText, realClimate, realRand, realPlayer = HN.now, HN.Places.now, getText, getClimateManager, ZombRand, getSpecificPlayer
+    HN.now = function() return clock end
+    HN.Places.now = function() return nowMin end
+    getText = function(k) return k end
+    getClimateManager = function() return H.java("ClimateManager", { isRaining = function() return false end, isSnowing = function() return false end, getFogIntensity = function() return 0 end, getAirTemperatureForCharacter = function() return 15 end }) end
+    ZombRand = function(a, b) return b ~= nil and a or 0 end
+    local said, noise = {}, 0
+    Talk.say = function(id, body, key, args) said[#said + 1] = { id = id, key = key, args = args } return true end
+    HN.Sound.make = function() noise = noise + 1 end
+    HN.Goals.think = function() end
+    local youX = 30500.5
+    local you = H.java("IsoPlayer", { getX = function() return youX end, getY = function() return 30500.5 end, getZ = function() return 0 end, isDead = function() return false end, isAsleep = function() return false end, getUsername = function() return "" end, getCurrentSquare = function() return nil end })
+    getSpecificPlayer = function() return you end
+    local who = G.key(you)
+    local function person(x, y)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = x, y, 0, 7, "none", {}
+        S.add(rec)
+        local body = RT.buildBody(rec, true)
+        return { rec = rec, body = body, st = RT.walkState(rec.id), s = rawget(body, "__state"), id = rec.id }
+    end
+    local a, b, c = person(30503, 30500), person(30505, 30500), person(30520, 30520)
+    local all = { a, b, c }
+    local function clean()
+        Q.reset(); said, noise = {}, 0
+        clock, nowMin = clock + 60000, nowMin + 1000
+        for _, p in ipairs(all) do
+            local r, w = p.rec, p.st
+            r.pe = { trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 50, temper = 45, pride = 50, loyalty = 50, ambition = 50, honesty = 50 }
+            r.gr, r.places, r.tales, r.chat, r.hp, r.home, r.party, r.hh, r.met, r.told = nil
+            w.dz, w.zk, w.chat, w.chatAt, w.talk, w.feud, w.asleep, w.goal, w.stance = nil
+            w.seenAt = nil
+            C.touch(r)
+            for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do N.set(r, k, 0) end
+            w.ppl = {}
+            for _, q in ipairs(all) do if q ~= p then w.ppl[q.id] = { at = clock, since = clock, x = q.s.x, y = q.s.y, z = 0 } end end
+        end
+        a.st.stance, b.st.stance = { [b.id] = { k = "ease" } }, { [a.id] = { k = "ease" } }
+    end
+    local function run(n) for _ = 1, n or 20 do clock = clock + 1000 Q.step(clock) end end
+    local function later() run(14) nowMin = nowMin + 1000 for _, p in ipairs(all) do for _, e in pairs(p.st.ppl) do e.at = clock end end end
+    local function look() return Q.look(a.body, a.rec, a.st, clock) end
+
+    clean()
+    H.expect(look() == "light" and a.st.chat == a.id and b.st.chat == a.id, "nothing much to say: they say that")
+    H.expect(#said == 0, "(the first line comes with the next step)")
+    run()
+    H.expect(#said == 2 and said[1].id == a.id and said[2].id == b.id and string.find(said[1].key, "chatlightday_", 1, true) ~= nil and string.find(said[2].key, "chatlightdayre_", 1, true) ~= nil and a.st.chat == nil and b.st.chat == nil and noise == 2, "one says it, the other answers, and that is that; both can be heard")
+    H.expect(look() == nil, "not again so soon")
+    later()
+    H.expect(look() == "light", "hours later, yes")
+
+    -- not now
+    clean(); b.st.stance = nil
+    H.expect(look() == nil, "one is not at ease with the other: no talk")
+    clean(); b.st.feud = { w = a.id, mode = "warn" }
+    H.expect(look() == nil, "nor in the middle of a quarrel")
+    clean(); a.st.ppl[b.id].x = a.s.x + Q.R + 1
+    H.expect(look() == nil, "nor across the street")
+    clean(); b.st.asleep = true
+    H.expect(look() == nil, "nor with a sleeper")
+    clean(); look(); Q.step(clock); b.st.fleeing = true; run()
+    H.expect(#said == 1 and a.st.chat == nil and b.st.chat == nil, "a fright ends it in the middle")
+    b.st.fleeing = nil
+    clean(); look(); a.st.talk = { x = 1 }; run()
+    H.expect(#said == 0, "so does your talking to one of them")
+    a.st.talk = nil
+
+    -- where the dead are
+    clean(); F.danger(a.rec, a.st, F.worldMinutes(), 30503, 30440, 0, 5)
+    H.expect(look() == "dead" and F.dangerOn(b.rec, b.st, F.worldMinutes(), 0, 30503, 30440, 30503, 30440, 4) ~= nil, "where one ran into the dead: the other knows it now")
+    run()
+    H.expect(said[1].args[1] == "IGUI_HNT_way_n" and said[1].args[2] == "IGUI_HNT_many_3" or said[1].args[2] == "IGUI_HNT_way_n", "the way and how many are the real ones")
+    later()
+    H.expect(look() == "light", "and it is not told twice")
+
+    -- water and food: to somebody trusted
+    clean(); HN.Places.remember(a.rec, "water", 30560, 30500, 0, 30560, 30501, "w1", nowMin)
+    H.expect(look() == "light" and b.rec.places == nil, "not to somebody they hardly know")
+    clean(); HN.Places.remember(a.rec, "water", 30560, 30500, 0, 30560, 30501, "w1", nowMin); G.deed(a.rec, b.id, "saved"); G.deed(a.rec, b.id, "saved")
+    H.expect(look() == "water" and #b.rec.places == 1 and b.rec.places[1].x == 30560 and b.rec.places[1].told == a.id, "to a friend: there is water there, and they know of it")
+    run()
+    H.expect(said[1].args[1] == "IGUI_HNT_way_e", "(which way)")
+    -- the one with more to say begins
+    clean(); HN.Places.remember(b.rec, "food", 30505, 30600, 0, 30505, 30601, "f1", nowMin); G.deed(b.rec, a.id, "saved"); G.deed(b.rec, a.id, "saved")
+    H.expect(look() == "food" and Q.last.a == b.id and #a.rec.places == 1, "the one with something to say begins")
+    -- not their own larder
+    clean(); a.rec.home = { b = "hx", x = 30503, y = 30500, z = 0, q = 20 }; HN.Places.remember(a.rec, "food", 30505, 30600, 0, 30505, 30601, "hx", nowMin); G.deed(a.rec, b.id, "saved"); G.deed(a.rec, b.id, "saved")
+    H.expect(look() == "light", "what is in their own home they keep to themselves")
+
+    -- about you
+    clean(); for _ = 1, 2 do G.deed(a.rec, who, "saved") end
+    H.expect(look() == "light", "of you: not while you are out of their sight")
+    clean(); for _ = 1, 2 do G.deed(a.rec, who, "saved") end; a.st.seenAt = clock - 20000
+    H.expect(look() == "you" and Q.last.word == "yougood" and G.goodLevel(b.rec, who) > 0 and G.goodLevel(b.rec, who) < G.goodLevel(a.rec, who) / 2, "one you saved speaks well of you: the other thinks a little better of you")
+    later()
+    local tt = look() H.expect(tt == "light", "once to each (" .. tostring(tt) .. ")")
+    clean(); G.add(a.rec, who, 60, nil, { k = "struck", what = "a blow" }); a.st.seenAt = clock - 20000
+    look()
+    H.expect(Q.last.word == "youbad" and G.level(b.rec, who) > 0 and G.level(b.rec, who) <= Q.MOST + 0.01, "one you hurt warns of you, and it counts, a little")
+    for _ = 1, 5 do Q.hear(b.rec, a.id, who, -60) end
+    H.expect(G.level(b.rec, who) <= Q.MOST + 0.01, "hearsay never piles up into hate")
+    local lv = G.level(b.rec, who)
+    b.rec.gr = nil; b.rec.pe.trust = 0; G.add(b.rec, a.id, 60, nil, { k = "struck", what = "a blow" })
+    H.expect(Q.hear(b.rec, a.id, who, -10) == 0 and lv > 0, "from somebody they hate it counts for nothing")
+
+    -- about another
+    clean(); G.add(a.rec, c.id, 40, nil, { k = "struck", what = "a blow" })
+    H.expect(look() == "them" and Q.last.word == "thembad" and G.level(b.rec, c.id) > 0, "a grudge against a third is told")
+    run()
+    H.expect(said[1].args[1] == S.fullName(c.rec), "by name")
+    clean(); G.add(a.rec, c.id, 40, nil, { k = "struck", what = "a blow" }); b.rec.hh, c.rec.hh = "z", "z"; HN.House.touch()
+    H.expect(look() == "light", "not to those who live with them")
+    b.rec.hh, c.rec.hh = nil, nil; HN.House.touch()
+
+    -- how they are; the name said aloud; out of earshot
+    clean(); N.set(a.rec, "thirst", 0.9)
+    H.expect(look() == "need" and Q.last.word == "needthirsty", "a dry mouth")
+    clean(); a.rec.met = { [b.id] = { f = 1, l = nowMin, n = 2 } }
+    look(); run()
+    H.expect(#said == 3 and said[1].args[1] == tostring(b.rec.first) and Talk.knowsName(b.rec, you) and not Talk.knowsName(a.rec, you), "called by name where you can hear it: you know that name now")
+    clean(); youX = 30400.5; look(); run()
+    H.expect(#said == 0 and noise == 2 and a.st.chat == nil, "too far off to read: they talk all the same")
+    youX = 30500.5
+    clean(); for i = 1, 60 do a.rec.chat = a.rec.chat or {} a.rec.gr = nil G.add(a.rec, c.id, 40) a.rec.tales = a.rec.tales or {} a.rec.tales["x" .. i .. ">y"] = i a.rec.tales[c.id .. ">" .. b.id] = nil if i > Q.TALES + 5 then nowMin = nowMin + 1000 Q.look(a.body, a.rec, a.st, clock) Q.reset() a.st.chat, b.st.chat = nil, nil end end
+    local n = 0
+    for _ in pairs(a.rec.tales) do n = n + 1 end
+    H.expect(n < 60, "what was told is not kept for ever (" .. n .. ")")
+    -- the timer
+    clean(); Q.think(a.body, a.rec, a.st, clock)
+    H.expect(a.st.chat ~= nil and a.st.chatAt == clock + Q.LOOK_MS, "looked for every few seconds")
+
+    local wrong = nil
+    for k in pairs(HN.disabled) do if string.find(k, "chat", 1, true) or string.find(k, "^talk") then wrong = k end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    HN.now, HN.Places.now, getText, getClimateManager, ZombRand, getSpecificPlayer = realNow, realMin, realText, realClimate, realRand, realPlayer
+    timeOfDay = nil
+    HN.removeAll()
+end
+
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -32314,6 +32471,9 @@ H.expect(ok133, "section 133 ran to the end (" .. tostring(err133) .. ")")
 local ok134, err134 = pcall(section134)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok134, "section 134 ran to the end (" .. tostring(err134) .. ")")
+local ok135, err135 = pcall(section135)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok135, "section 135 ran to the end (" .. tostring(err135) .. ")")
 end)()
 
 H.done()

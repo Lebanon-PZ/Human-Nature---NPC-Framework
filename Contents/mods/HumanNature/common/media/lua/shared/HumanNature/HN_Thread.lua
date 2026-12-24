@@ -235,6 +235,7 @@ Thread.slots["weapon"] = function(c)
     return h.item:getDisplayName()
 end
 Thread.slots["name"] = function(c) return Store.fullName(c.rec) end
+Thread.slots["other"] = function(c) return c.other end -- (v0.2.116: somebody else's name; between survivors HN_Chat fills it)
 Thread.slots["many"] = function(c)
     local n = Thread.dead(c)
     if n == 0 then return nil end

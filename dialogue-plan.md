@@ -253,7 +253,7 @@ One commit, one test button and one lesson each, as always. D stages lean on the
 | D6 | **Talk that does things** | Promises kept and broken, lies told and caught, asking and offering, the reasons behind every no | "Promise test", "Lie test" | P3, P5, P6 |
 | D7 | **They start it, and others join in** | A survivor walks up with something to say. Someone standing with them adds a line | "Walk-up test" | D6 |
 | D8 | **Round 2 of writing** | Help, Deals, Hard talk, Telling, You and them | Reading page; simulator | D6, P5, P6, P8 |
-| D9 | **Survivors talk to each other** | Two survivors swap a few lines you can read as you pass, and the news in them really passes | "Overhear test" | P10 |
+| D9 (built, v0.2.116; three voices until D3) | **Survivors talk to each other** | Two survivors swap a few lines you can read as you pass, and the news in them really passes | "Overhear test" | P10 |
 | D10 | **Round 3 of writing** | Together, Home, Before, Feelings, Other people | Reading page; simulator | P7, P9, P11 |
 | D11 | **Self-test, a long run, fresh eyes and real players** | A "Dialogue self-test"; the simulator over a game month; two helpers who did not write it read for faults and for lines that sound wrong; then a few real players before release | "Dialogue self-test" | all |
 

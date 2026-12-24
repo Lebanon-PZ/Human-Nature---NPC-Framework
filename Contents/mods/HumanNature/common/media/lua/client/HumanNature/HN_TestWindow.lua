@@ -169,6 +169,7 @@ Win.ROWS = {
     { "Feud test: a grudge comes to blows; a robber asks first", "feud", sp = true },
     { "Trespass test: a stranger in a home is told to go (near a building)", "trespass", sp = true },
     { "Household test: friends share a home, and stand by each other (near a building)", "house", sp = true },
+    { "Overhear test: two survivors talk, and what they say is news (in the open)", "chat", sp = true },
     { tab = "Guns", head = "Guns" },
     { "Gun test: a pistol, rounds and a magazine in their pockets", "gun", sp = true },
     { "Swap test: bat away, gun out, and back: is each shown?", "swap", sp = true },
@@ -300,6 +301,7 @@ Win.ACTIONS = {
     lookClean = function() HN.Options.list.look:setValue(3) end,
     feud = function(win, p) HN.FeudTest.feud(p) return "Feud test: the answer shows over your head in about a minute" end, -- (v0.2.114)
     house = function(win, p) HN.HouseTest.house(p) return "Household test: the answer shows over your head in about a minute" end, -- (v0.2.115)
+    chat = function(win, p) HN.ChatTest.chat(p) return "Overhear test: the answer shows over your head in about half a minute" end, -- (v0.2.116)
     trespass = function(win, p) HN.FeudTest.trespass(p) return "Trespass test: the answer shows over your head in under a minute" end, -- (v0.2.114)
     together = function(win, p) HN.TogetherTest.together(p) return "Together test: you are walked about; the answer shows over your head in about a minute" end, -- (v0.2.113)
     give = function(win, p) HN.HelpTest.give(p) return "Give test: the answer shows over your head in under half a minute" end, -- (v0.2.112)

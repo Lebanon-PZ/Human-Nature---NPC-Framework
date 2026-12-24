@@ -1,4 +1,4 @@
-# Human Nature (v0.2.115)
+# Human Nature (v0.2.116)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -237,7 +237,9 @@ Falling out (v0.2.114, `interaction-plan.md` P8; `HN_Feud.lua`, `HN_TheftWatch.l
 
 A shared home (v0.2.115, `interaction-plan.md` P9; `HN_House.lua`): somebody with a home asks in a friend, or one they travel with. The one asked weighs it, and so does everybody who lives there: the wariest of them counts. From then on it is one home and one larder, they come back to it at night, tell each other what they know, see to each other's wounds and stand by each other. No fixed size, and nobody in charge. They move out when neither fondness, need nor fear holds them. Ask somebody to live with you where you stand ("Stay here with me"), and that house is home to both; a friend in their own home may ask you. In a house of yours only you ask people in. A bed somebody lies in is taken. Cost: two table reads a second for most; a look round every nine seconds for one at home. "Household test" on the Company page.
 
-Loaded line: `[HumanNature] loaded v0.2.115`.
+Survivors talking to each other (v0.2.116, `dialogue-plan.md` D9; `HN_Chat.lua`): two who stand within four tiles, at ease and with nothing pressing, swap two or three lines over their heads. You can read them from 18 tiles; further off or through a wall the game leaves words out. They talk about where the dead are, where there is water or food (to somebody they trust), you, somebody else they know, how they are, or the weather; the one with more to say begins. What is news to the other they know from then on. A tale about a person counts for a third of what the teller holds, by trust, never past 8, once to each. Called by name where you can read it: you know that name. A zombie, a fright, a quarrel or your own talk ends it. Cost: a look round every six seconds for one who is free. "Overhear test" on the Company page.
+
+Loaded line: `[HumanNature] loaded v0.2.116`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

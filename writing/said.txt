@@ -382,3 +382,214 @@ words moveout
   plain  I need a place of my own again.
   sweet  I think I should go. I'm sorry.
   sweet  Thank you for having me. I'm leaving.
+
+# Between two survivors (dialogue plan, D9), for anybody near enough to read. chat<what> is said by
+# the one who begins, chat<what>re by the other; chatre when there is nothing of its own.
+
+words chathey
+  rough  Oi, {name}.
+  rough  {name}. Got a minute?
+  plain  Hey, {name}.
+  plain  {name}, listen.
+  sweet  {name}, there you are.
+  sweet  Hello, {name}.
+
+words chatdead
+  rough  Stay out of the {way}. {many} of the dead there.
+  rough  Went {way}. Wish I hadn't. {many} of them.
+  plain  Don't go {way}. I ran into {many} of them.
+  plain  The dead are {way} of here. {many}, at least.
+  sweet  Please don't go {way}. I saw {many} of them.
+  sweet  Be careful to the {way}. {many} dead ones.
+
+words chatdeadre
+  rough  Noted. I like my face where it is.
+  rough  Good to know. I was headed there.
+  plain  Thanks. I'll go round.
+  plain  Good to know. I'll keep clear.
+  sweet  Oh no. Thank you for telling me.
+  sweet  I'm glad you got away from them.
+
+words chatwater
+  rough  There's a tap still runs, {way} of here.
+  rough  Thirsty? Try {way}. Don't tell the world.
+  plain  There's water {way} of here. Still clean.
+  plain  I found a tap that works. {way}.
+  sweet  If you need water, there's some {way} of here.
+  sweet  I found clean water! It's {way} of here.
+
+words chatwaterre
+  rough  About time somebody had good news.
+  rough  I'll drink to that.
+  plain  Good. I'll remember that.
+  plain  That helps. Thanks.
+  sweet  You're a lifesaver. Thank you.
+  sweet  Oh, that's wonderful news.
+
+words chatfood
+  rough  Still some food left, {way}. Move before it's gone.
+  rough  There's a kitchen {way} they missed.
+  plain  There's food {way} of here. I couldn't carry it all.
+  plain  Look {way} if you're short of food.
+  sweet  I left some food {way} of here. Help yourself.
+  sweet  There's a full cupboard {way}. Go and see.
+
+words chatfoodre
+  rough  And you're telling me? You're getting soft.
+  rough  I'll be there before you finish talking.
+  plain  Thanks. I could use it.
+  plain  I'll go and look. Thank you.
+  sweet  That's so good of you.
+  sweet  Thank you for sharing that.
+
+words chatyougood
+  rough  That one over there? All right, for a stranger.
+  rough  See that one? Did me a good turn.
+  plain  The one over there helped me out. Solid.
+  plain  That one's all right. I'd trust them.
+  sweet  You see that one? They were so kind to me.
+  sweet  That one's a good soul. Really.
+
+words chatyougoodre
+  rough  We'll see how long it lasts.
+  rough  Huh. Don't meet many of those.
+  plain  Good to hear. I'll bear it in mind.
+  plain  That's something. I'll say hello.
+  sweet  That's nice. There are still good people.
+  sweet  I'm glad somebody looked out for you.
+
+words chatyoubad
+  rough  Watch that one. They'll turn on you.
+  rough  See them? Bad news. Ask me how I know.
+  plain  Keep an eye on that one. They hurt me.
+  plain  Don't trust the one over there.
+  sweet  Please be careful of that one.
+  sweet  That one isn't kind. I've seen it.
+
+words chatyoubadre
+  rough  Let them try it with me.
+  rough  Figures. They look the type.
+  plain  Thanks for the warning.
+  plain  I'll keep my distance.
+  sweet  Oh, I'm sorry. Are you all right?
+  sweet  I'll stay close to you, then.
+
+words chatthemgood
+  rough  {other}'s all right. For one of us.
+  rough  If you're in trouble, find {other}.
+  plain  {other} is somebody you can count on.
+  plain  I owe {other} a good deal.
+  sweet  {other} has been so good to me.
+  sweet  If you meet {other}, be nice. They saved me.
+
+words chatthemgoodre
+  rough  High praise. From you.
+  rough  I'll believe it when I see it.
+  plain  Good to know who's who.
+  plain  I'll remember the name.
+  sweet  They sound lovely.
+  sweet  I'd like to meet them.
+
+words chatthembad
+  rough  {other}. If you see them, cross the street.
+  rough  {other} and me aren't finished.
+  plain  Stay away from {other}. I mean it.
+  plain  {other} did me harm. Watch yourself.
+  sweet  I'm afraid of {other}. Please be careful.
+  sweet  {other} hurt me. I wanted you to know.
+
+words chatthembadre
+  rough  Name's on my list now.
+  rough  Always one, isn't there?
+  plain  I'll watch out for them.
+  plain  Thanks. I'd rather know.
+  sweet  That's awful. You poor thing.
+  sweet  You're safe here. With me, anyway.
+
+words chatneedhungry
+  rough  My stomach thinks my throat's been cut.
+  rough  I could eat my boots.
+  plain  I haven't eaten properly in days.
+  plain  Is it me, or are the cupboards all bare?
+  sweet  I keep thinking about pancakes.
+  sweet  I'm so hungry I feel light.
+
+words chatneedthirsty
+  rough  I'd kill for a cold beer. I'd kill for a puddle.
+  rough  Mouth's like a gravel road.
+  plain  I need to find some water.
+  plain  When did you last have a proper drink?
+  sweet  I'm awfully dry. Aren't you?
+  sweet  I'd love just one glass of water.
+
+words chatneedtired
+  rough  I've slept standing up. Twice today.
+  rough  Wake me if we die.
+  plain  I can hardly keep my eyes open.
+  plain  I need one night. One whole night.
+  sweet  I'm so tired I could cry.
+  sweet  I dream about my old bed.
+
+words chatneedhurt
+  rough  Hurts when I laugh. Good thing nothing's funny.
+  rough  I've bled worse than this. Once.
+  plain  This wound isn't getting better by itself.
+  plain  It hurts more at night.
+  sweet  I'm a bit sore. I'll be fine.
+  sweet  It only hurts when I move.
+
+words chatre
+  rough  Tell me about it.
+  rough  Join the club.
+  plain  I know the feeling.
+  plain  You and me both.
+  sweet  Oh, you poor thing.
+  sweet  Hang in there. We'll manage.
+
+words chatlightday
+  rough  Quiet. I don't trust it.
+  rough  Nice day. If you ignore everything.
+  plain  Quiet today.
+  plain  Funny, isn't it? The sun still comes up.
+  sweet  It's almost a nice day.
+  sweet  Listen. You can hear the birds.
+
+words chatlightnight
+  rough  I hate the dark. It breathes.
+  rough  Hear that? No? Good.
+  plain  Long nights, these.
+  plain  I never sleep well once it's dark.
+  sweet  You can see so many stars now.
+  sweet  I'm glad I'm not alone out here tonight.
+
+words chatlightrain
+  rough  Rain. That's all we needed.
+  rough  At least it washes the blood off.
+  plain  At least the rain covers our noise.
+  plain  I used to like the rain.
+  sweet  I always liked the sound of rain.
+  sweet  It smells so clean when it rains.
+
+words chatlightdayre
+  rough  Don't jinx it.
+  rough  Give it an hour.
+  plain  Let's hope it stays that way.
+  plain  I'll take it.
+  sweet  It is, isn't it?
+  sweet  We should enjoy it while we can.
+
+words chatlightnightre
+  rough  Shut up and listen for them.
+  rough  Morning can't come soon enough.
+  plain  It'll be light in a few hours.
+  plain  I'll keep watch a while.
+  sweet  Me too. It helps, having company.
+  sweet  Try to rest. I'm right here.
+
+words chatlightrainre
+  rough  And gets into my boots.
+  rough  Stand in it all day, then tell me.
+  plain  It fills the barrels, at least.
+  plain  Beats the smell.
+  sweet  It reminds me of home.
+  sweet  Come under here. You'll catch cold.

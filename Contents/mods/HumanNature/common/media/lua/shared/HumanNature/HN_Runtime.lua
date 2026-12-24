@@ -129,6 +129,7 @@ require "HumanNature/HN_Tend" -- (v0.2.112: treating somebody else)
 require "HumanNature/HN_Party" -- (v0.2.113: travelling together)
 require "HumanNature/HN_Feud" -- (v0.2.114: survivors falling out)
 require "HumanNature/HN_House" -- (v0.2.115: sharing a home)
+require "HumanNature/HN_Chat" -- (v0.2.116: survivors talk to each other)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
 -- The footstep check's every-2-s hook (HN_Sound): learning (HN_Learn set it) and,
@@ -1187,6 +1188,7 @@ local function jobGoals(id, now)
     if body == nil then return end
     HN.tryOnce("party.step", HN.Party.step, body, rec, st, now) -- (v0.2.113: who they are with)
     HN.tryOnce("house.step", HN.House.step, body, rec, st, now) -- (v0.2.115: who they live with)
+    HN.tryOnce("chat.think", HN.Chat.think, body, rec, st, now) -- (v0.2.116: a few words with whoever is near)
     Goals.step(body, rec, st, now)
 end
 
@@ -1292,7 +1294,7 @@ end
 
 job("walk.step", RT.STEP_MS, "game", true, jobWalkStep, "walking bodies open doors ahead and check arrival")
 job("fight.react", RT.STEP_MS, "game", true, jobFight, "shoves a zombie that is on them")
-job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) HN.tryOnce("party.trail", HN.Party.trail, now) end, "someone being talked to: do they stay?") -- (v0.2.105)
+job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) HN.tryOnce("party.trail", HN.Party.trail, now) HN.tryOnce("chat.step", HN.Chat.step, now) end, "someone being talked to: do they stay?") -- (v0.2.105)
 job("meet.look", RT.STEP_MS, "game", false, function(now) HN.Meet.step(now) end, "who sees whom among the survivors, a few pairs at a time") -- (v0.2.106)
 job("treat.step", RT.STEP_MS, "game", true, jobTreat, "bandages a wound with what they carry")
 job("routemap.update", RT.STEP_MS, "game", false, jobRouteMap, "builds waiting room-and-door maps, a few rooms at a time")
@@ -1404,6 +1406,7 @@ local function onGameStart()
     HN.Signs.reset()
     HN.Party.reset()
     HN.House.reset()
+    HN.Chat.reset()
     HN.tryOnce("skills.readList", Skills.readList)
     HN.tryOnce("traits.readLists", Traits.readLists)
     -- survivors made before v0.1.58 have no profession yet: made once, now

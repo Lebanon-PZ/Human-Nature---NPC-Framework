@@ -86,6 +86,7 @@ Grudge.DEEDS = {
     gift = { v = 4, need = "food", needV = 6, words = "gave them something they needed" },
     trade = { v = 2, day = 6, words = "a fair trade" },
     promise = { v = 6, words = "kept their word" },
+    told = { v = 3, words = "well spoken of" }, -- (v0.2.116: hearsay, HN_Chat, which caps it)
 }
 Grudge.FEAR_MIN = 4 * 24 * 60  -- fear this strong (FADE_AT) takes four days to fade, never under one
 Grudge.GOT_MIN = 3 * 24 * 60   -- what was had counts for three days, less each day
@@ -312,7 +313,7 @@ function Grudge.describe(rec, me, now)
         local whom = who == me and "you" or who
         local v = Grudge.level(rec, who, now)
         if v > 0 then
-            local how = g.k == "saw" and ("saw " .. whom .. " do it: ") or (whom .. " did it to them: ")
+            local how = g.k == "saw" and ("saw " .. whom .. " do it: ") or g.k == "told" and ("only heard of it: ") or (whom .. " did it to them: ")
             local line = "Holds it against " .. whom .. ": " .. Grudge.word(v) .. " (" .. HN.round(v) .. "; " .. how ..
                 tostring(g.what or "a blow") .. ", " .. ago(now - g.at) .. ((g.n or 1) > 1 and ("; " .. g.n .. " times") or "") .. ")"
             local left = Grudge.goneIn(rec, who, now)

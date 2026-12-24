@@ -6986,3 +6986,26 @@ Two people live together when that word is the same. Moving out is `rec.hh = nil
 **What went wrong.** The sum said people would move in with a perfect stranger if the house was good and they had none. My own test for "a stranger says no" caught it. A good roof counts, but the line is higher now, so it takes knowing somebody as well.
 
 **Try it.** `House.LET = 12` in `HN_House.lua` is what everybody there must think of a newcomer. At 0 the door is open to nearly anybody. At 40 nobody gets in but heroes.
+
+## 259. Weigh first, act once (v0.2.116)
+
+**What we built.** Survivors talk to each other. Two who stand close and are at ease swap a few lines you can read as you pass. What they say is true, and what is news to the other one, the other one knows from then on: where the dead are, where a tap still runs, what you did for them or to them.
+
+**The idea: a list of things that can speak for themselves.** Each topic is a small table with a function that says how much it presses right now, or nothing at all:
+
+```lua
+for i = 1, #T do
+    local v, it = HN.tryOnce("chat.find." .. T[i].name, T[i].find, p)
+    if v ~= nil and (bestV == nil or v > bestV) then best, bestV, bestIt = T[i], v, it end
+end
+```
+
+The loop knows nothing about water or grudges. It asks every topic, keeps the one that presses most, and only then does anything happen. A new topic is one more table in the list.
+
+**Two values from one function.** `find` gives back a number and the thing it is about (the very tap, the very person). The words and the news are made from that same thing later, so what is said and what is learned cannot differ.
+
+**Hearsay has a ceiling.** What you are told counts for a third of what the teller feels, by how far you trust them, and it stops at 8. Being told ten times that somebody is bad makes nobody hate them.
+
+**What went wrong.** The one who looked round first always began, even with nothing to say, while the other was bursting with news. Now both are weighed, and the one with more to say begins. And in the game nobody talked about you: two people talking look at each other, so neither "saw" you that second. They now go by having seen you within the last minute, as a person would.
+
+**Try it.** In `HN_Chat.lua`, `Chat.EVERY_MIN` is how many game minutes the same two leave between talks. Set it to 20 for a very chatty town.
