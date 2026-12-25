@@ -405,9 +405,12 @@ do
     sq(122, 104).floor = "blends_natural_01_64"
     expect(not Y.safe(120, 102), "nor dirt, which fire runs over just the same")
     sq(122, 104).floor = nil
-    sq(123, 104).vegitation = true
+    sq(122, 104).vegitation = true
     expect(not Y.safe(120, 102), "tall grass or a bush feeds it: not")
-    sq(123, 104).vegitation = nil
+    sq(122, 104).vegitation = nil
+    sq(123, 104).vegitation, sq(124, 104).paved = true, true
+    expect(Y.safe(120, 102), "but three and four tiles off it gets to neither")
+    sq(123, 104).vegitation, sq(124, 104).paved = nil, nil
     sq(123, 104).floor = "fencing_burnt_01_24"
     expect(not Y.safe(120, 102), "burnt ground a body was laid on: not")
     sq(123, 104).burntOut, sq(120, 102).floor = true, "fencing_burnt_01_29"
@@ -417,6 +420,44 @@ do
     expect(not Y.safe(120, 102), "a car six tiles off: not")
     sq(126, 102).car = nil
     expect(not Y.safe(109, 102), "a house five tiles off: not")
+    -- the game's own sums (IsoFire) on gardens laid out by chance: from a place that is called safe, does it ever
+    -- get to a floor it runs on over, or to plants? And from those that are not: how often?
+    do
+        math.randomseed(7)
+        local function run(x0, y0)
+            local function ask(s) if s.floor ~= nil then return 0 end return 35 end
+            local function start(s, e) return { s = s, e = e - ask(s) + (s.vegitation and 50 or 0) } end
+            local lit, list = { [sq(x0, y0)] = true }, { start(sq(x0, y0), 100) }
+            local i = 1
+            while i <= #list and #list < 60 do
+                local f = list[i]
+                for _ = 1, 24 do
+                    local s = sq(f.s.getX() + math.random(-1, 1), f.s.getY() + math.random(-1, 1))
+                    if not lit[s] and not s.burntOut and f.e >= ask(s) then
+                        f.e = f.e - ask(s)
+                        lit[s], list[#list + 1] = true, start(s, f.e)
+                        if s.vegitation or s.floor == "blends_natural_01_64" then return true end
+                    end
+                end
+                i = i + 1
+            end
+            return false
+        end
+        local safe, bad, other, ran = 0, 0, 0, 0
+        for n = 1, 1500 do
+            wipe()
+            for _ = 1, math.random(1, 4) do
+                local s = sq(120 + math.random(-5, 5), 102 + math.random(-5, 5))
+                if s ~= sq(120, 102) then if math.random(2) == 1 then s.vegitation = true else s.floor = "blends_natural_01_64" end end
+            end
+            if n % 2 == 0 then sq(120, 102).floor = "fencing_burnt_01_24" end
+            local ok = Y.safe(120, 102)
+            local got = run(120, 102)
+            if ok then safe = safe + 1 if got then bad = bad + 1 end else other = other + 1 if got then ran = ran + 1 end end
+        end
+        wipe()
+        expect(safe > 100 and bad == 0 and ran > 20, "played out by the game's sums: " .. bad .. " of " .. safe .. " safe places let it get away, " .. ran .. " of the " .. other .. " refused")
+    end
     sq(121, 102).getWorldObjects = function() return list({ 1 }) end
     expect(not Y.safe(120, 102), "something lying there: not")
     wipe()
@@ -648,15 +689,15 @@ do
     expect(roots.pyres.h == nil, "your dump is gone: they find a place of their own again")
     -- what looking for a place costs where there is none
     wipe()
-    for x = 74, 131, 7 do for y = 74, 131, 7 do sq(x, y).tree = true end end
+    for x = 60, 145, 7 do for y = 60, 145, 7 do sq(x, y).tree = true end end
     local asked, get = 0, getCell
     getCell = function() asked = asked + 1 return get() end
     local none = Y.place(r)
     getCell = get
-    expect(none == nil and asked < 5000, "a wood all round: found out without asking every square many times over (" .. asked .. ")")
+    expect(none == nil and asked < 8000, "a wood all round: found out without asking every square many times over (" .. asked .. ")")
     -- nowhere safe
     wipe()
-    for x = 70, 135 do for y = 70, 135 do sq(x, y).paved = true end end
+    for x = 62, 143 do for y = 62, 143 do sq(x, y).paved = true end end
     expect(Y.place(r) == nil and roots.pyres.h.no ~= nil, "a street with no lawn: no pile, no fire")
     hours = h
     wipe() clean()

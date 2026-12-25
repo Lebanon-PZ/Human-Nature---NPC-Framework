@@ -275,6 +275,7 @@ function Cull.own(body, rec, st, g, now)
             rest(rec, Cull.REST_MIN)
             l.till = Places.now() + Cull.REST_MIN
             say(rec, body, st, "cullmany")
+            HN.log(name(rec) .. " stays in: " .. l.n .. " of the dead about, too many for those who are here")
             return name(rec) .. " stays in: " .. l.n .. " of the dead about, too many for those who are here"
         end
         o = { ids = ids, list = list, left = {}, claim = {}, at = now, i = 1, killed = 0, lead = rec.id, name = name(rec), n = l.n, points = points(rec, l) }

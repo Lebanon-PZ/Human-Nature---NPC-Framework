@@ -24,6 +24,9 @@ local RT, Store, Carry, Body, Places, Cull, Bury, Pyre = HN.RT, HN.Store, HN.Car
 local LT = {}
 HN.LandTest = LT
 LT.MOST_S = 420
+if HN.Auto ~= nil then for _, k in ipairs({ "landClear", "landBury", "landFire" }) do HN.Auto.LONG[k] = LT.MOST_S + 20 end end
+local busy = RT.testBusy
+RT.testBusy = function() return LT.running ~= nil or busy() end -- (the self-running tests wait for it)
 
 local function finish(c, text)
     for i = 1, #c.zeds do
@@ -34,12 +37,14 @@ local function finish(c, text)
     HN.tryOnce("landtest.fire", Pyre.out, c.b, "the test is over")
     RT.dropPeople(c.made)
     LT.running = nil
+    HN.Weather.ON = c.weather
     RT.say(c.player, c.title .. " " .. text)
 end
 -- look(c) once a second: words when it is over.
 local function scene(c, look)
     c.start = HN.now()
     local function again()
+        for i = 1, #c.made do local r = Store.get(c.made[i]) if r ~= nil then for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do HN.Needs.set(r, k, 0) end end end
         local text = look(c)
         if text ~= nil then return finish(c, text) end
         if HN.now() - c.start > LT.MOST_S * 1000 then return finish(c, "FAIL: " .. (c.at or "nothing happened")) end
@@ -65,7 +70,7 @@ local function begin(player, title, n)
     local x, y, z = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
     local _, b = Places.buildingOf(player:getCurrentSquare())
     if b == nil then return no("stand in a house") end
-    local c = { player = player, title = title, made = {}, zeds = {}, x = x, y = y, z = z, b = b, calm = Bury.CALM, fresh = Pyre.FRESH }
+    local c = { player = player, title = title, made = {}, zeds = {}, x = x, y = y, z = z, b = b, calm = Bury.CALM, fresh = Pyre.FRESH, weather = HN.Weather.ON }
     for i = 1, n do
         local sq = Body.findFreeSquare(x, y, z, 1, 3)
         local rec, body = nil, nil
@@ -81,30 +86,35 @@ local function begin(player, title, n)
         RT.standBy(rec.id)
     end
     LT.running = title
+    HN.Weather.ON = false -- (or they go in out of the cold half way)
     return c
 end
 
 function LT.clear(player)
     local c = begin(player, "CLEARING TEST", 2)
     if c == nil then return end
+    c.at = "nobody finished what they went out for"
+    local out, killed, gone = Cull.count.out, Cull.count.killed, {}
+    RT.say(c.player, "Clearing test: hands off the keys, up to seven minutes")
+    RT.after(6, function() -- (both have taken their bat in hand by then)
     for i = 1, 3 do
         local sq = outside(c.x, c.y, 12, 18)
         local z = sq ~= nil and createZombie(sq:getX() + 0.5, sq:getY() + 0.5, 0, nil, 0, IsoDirections.S) or nil
         if z ~= nil then c.zeds[#c.zeds + 1] = z c.sx, c.sy = sq:getX(), sq:getY() end
     end
-    if #c.zeds < 3 then return finish(c, "NOT RUN: no open ground round this house") end
-    Cull.out[c.b], Cull.land[c.b] = nil, { n = 3, x = c.sx, y = c.sy, at = Places.now(), who = { [c.made[1]] = true, [c.made[2]] = true } }
+    if #c.zeds < 3 or Store.get(c.made[1]) == nil then return finish(c, "NOT RUN: no open ground round this house") end
+    Cull.out[c.b], Cull.land[c.b] = nil, { n = 3, x = c.sx, y = c.sy, at = Places.now(), nAt = Places.now(), who = { [c.made[1]] = true, [c.made[2]] = true } }
     HN.Goals.news(c.made[1]) HN.Goals.news(c.made[2])
-    local out = Cull.count.out
-    c.at = "nobody went out"
-    RT.say(c.player, "Clearing test: hands off the keys, up to seven minutes")
     scene(c, function()
         local left = 0
-        for i = 1, #c.zeds do if not c.zeds[i]:isDead() then left = left + 1 end end
+        -- (once dead, always dead: the game uses the same object again for another zombie)
+        for i = 1, #c.zeds do if c.zeds[i]:isDead() then gone[i] = true end if not gone[i] then left = left + 1 end end
+        left = math.min(left, math.max(0, 3 - (Cull.count.killed - killed)))
         if Cull.count.out > out then c.at = "they went out, but " .. left .. " of 3 still stand" end
         for i = 1, 2 do if Store.get(c.made[i]) == nil then return "FAIL: one of them died; " .. left .. " of 3 still stand" end end
         if Cull.count.out > out and left == 0 and Cull.out[c.b] == nil then return "PASS: all three are dead and they are done (" .. math.floor((HN.now() - c.start) / 1000) .. " s)" end
         return nil
+    end)
     end)
 end
 
@@ -114,7 +124,7 @@ function LT.bury(player)
     local a, d = Store.get(c.made[1]), Store.get(c.made[2])
     local sq = outside(c.x, c.y, 9, 16)
     if sq == nil then return finish(c, "NOT RUN: no open ground round this house") end
-    Bury.CALM = 0
+    Bury.CALM = 8 -- (game minutes: the body is on the ground by then)
     Carry.put(a, Carry.read(instanceItem("Base.Shovel")))
     local body = RT.bodies[d.id]
     body:setX(sq:getX() + 0.5) body:setY(sq:getY() + 0.5) body:setZ(0)
@@ -192,7 +202,27 @@ function LT.pyre(player)
         local p, s, wt = Store.houses("pyres")[c.b], Pyre.seen[c.b], Pyre.watch[c.b]
         if s ~= nil and s.at ~= nil and #s.list > 0 and c.at == "the bodies were never seen" then c.at = "the bodies were seen, nobody carried one" end
         if p == nil then return nil end
-        if p.x == nil then return "NOT RUN: no safe place for a fire round this house" end
+        if p.x == nil then
+            local n, floors, all = {}, {}, 0
+            for dx = -24, 24 do
+                for dy = -24, 24 do
+                    local s2 = getCell():getGridSquare(c.x + dx, c.y + dy, 0)
+                    if s2 ~= nil then
+                        all = all + 1
+                        local why = Pyre.why(s2) or "good"
+                        n[why] = (n[why] or 0) + 1
+                        local f = s2:getFloor()
+                        local t = f ~= nil and tostring(f:getTextureName()) or "none"
+                        if why == "floor" then floors[t] = (floors[t] or 0) + 1 end
+                    end
+                end
+            end
+            local l = {}
+            for k, v in pairs(n) do l[#l + 1] = k .. " " .. v end
+            for k, v in pairs(floors) do if v >= 25 then l[#l + 1] = k .. " " .. v end end
+            HN.log("fire test: of " .. all .. " squares: " .. table.concat(l, ", "))
+            return "NOT RUN: no safe place for a fire round this house"
+        end
         if (p.n or 0) > 0 and p.lit == nil and Pyre.count.lit == lit then c.at = p.n .. " on the pile, never lit" end
         if p.lit ~= nil then
             c.at = "it was lit, but it did not end well"

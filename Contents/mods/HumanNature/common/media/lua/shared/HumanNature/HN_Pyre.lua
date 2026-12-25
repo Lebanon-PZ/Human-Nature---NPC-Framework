@@ -16,9 +16,9 @@
 --  * Rain stops it spreading. Wind does nothing to it. Trees, walls, furniture and things on a burning
 --    square burn. A sandbox with fire spread off keeps it where it is.
 --  * A square is put out with a litre of water (ten uses of 0.1 l) or one use of an extinguisher, 50 ticks.
--- So a safe place (Pyre.safe) is short grass or sand, all of it, Pyre.CLEAR tiles round the pile, with no tree, bush,
--- crop, wall, fence, container, generator or thing lying there, no building or car within Pyre.WIDE, and
--- no grave of theirs. That is twice as far as it can get, and more.
+-- So a safe place (Pyre.safe) is short grass or sand (no other floor within three tiles, no tall grass or bush
+-- within two), with no tree, crop, fence, container, generator or thing lying there within Pyre.CLEAR tiles, no
+-- building or car within Pyre.WIDE, and no grave of theirs. That is further than it can get.
 --
 -- What they do:
 --  * pile: by day, two of a household at most drag them there one by one. Not a survivor somebody means to
@@ -69,7 +69,7 @@ Pyre.R = 22                -- tiles round home that are looked over
 Pyre.SCAN = 170
 Pyre.SCAN_MIN = 120
 Pyre.CLEAR, Pyre.WIDE = 4, 6
-Pyre.FROM, Pyre.TO = 9, 20 -- the pile: so far from home
+Pyre.FROM, Pyre.TO = 9, 28 -- the pile: so far from home, the nearest that will do
 Pyre.FRESH = 3             -- hours a body is left alone
 Pyre.HANDS, Pyre.TRIPS = 2, 6
 Pyre.MOST, Pyre.LEAST = 12, 3
@@ -128,12 +128,25 @@ local function natural(sq, by)
     return n ~= nil and n >= 24 and n <= 31 and (by or sq:has(IsoFlagType.burntOut) == true)
 end
 -- Nothing on it that burns or that anybody would miss. (Tall grass, bushes, wild plants: each gives a fire 50 more.)
-local function bare(sq, by)
-    if not sq:isOutside() or not natural(sq, by) or sq:has(IsoFlagType.vegitation) or sq:HasTree() or not sq:isFree(false) or sq:getSpecialObjects():size() > 0 or sq:getWorldObjects():size() > 0 or sq:getGenerator() ~= nil then return false end
+-- nil: nothing. Else what it is.
+function Pyre.why(sq, by)
+    if not sq:isOutside() then return "indoors" end
+    if sq:HasTree() then return "tree" end
+    if not sq:isFree(false) then return "not free" end
+    if sq:getSpecialObjects():size() > 0 or sq:getGenerator() ~= nil then return "something built" end
+    if sq:getWorldObjects():size() > 0 then return "things lying there" end
     local l = sq:getObjects()
-    for i = 0, l:size() - 1 do if (l:get(i):getContainerCount() or 0) > 0 then return false end end
-    return SFarmingSystem == nil or SFarmingSystem.instance:getLuaObjectAt(sq:getX(), sq:getY(), 0) == nil
+    for i = 0, l:size() - 1 do if (l:get(i):getContainerCount() or 0) > 0 then return "a container" end end
+    if SFarmingSystem ~= nil and SFarmingSystem.instance:getLuaObjectAt(sq:getX(), sq:getY(), 0) ~= nil then return "crops" end
+    if not natural(sq, by) then return "floor" end
+    if sq:has(IsoFlagType.vegitation) then return "plants" end
+    return nil
 end
+-- How near the pile may that be? The sums (IsoFire): the pile has 100 less its floor, 65, and 100 on a spot burnt
+-- before. The first square beside it gets 30 of that and has nothing left; by an old spot 65, and keeps 30:
+-- enough for one more square of a floor that asks nothing, and from there it runs. So such a floor must be
+-- further off than two squares, plants further than one. One more each, to be safe; things worth keeping CLEAR.
+local RING = { floor = 3, plants = 2 }
 -- May it burn here? wide: squares round (x, y) that may burn as well (a dump). Then: why not; the square in the
 -- way, and how near to it no fire may be.
 function Pyre.safe(x, y, wide)
@@ -144,7 +157,10 @@ function Pyre.safe(x, y, wide)
             if sq == nil then return false, "not all of it is loaded" end
             if sq:isInARoom() or not sq:isOutside() then return false, "a building is too near", x + dx, y + dy, far end
             if sq:isVehicleIntersecting() then return false, "a car is too near", x + dx, y + dy, far end
-            if math.max(math.abs(dx), math.abs(dy)) <= clear and not bare(sq, math.max(math.abs(dx), math.abs(dy)) <= 1 + (wide or 0)) then return false, "something near it could catch", x + dx, y + dy, clear end
+            local m = math.max(math.abs(dx), math.abs(dy))
+            local what = m <= clear and Pyre.why(sq, m <= (wide or 0)) or nil
+            local r = what ~= nil and (RING[what] or Pyre.CLEAR) + (wide or 0) or -1
+            if m <= r then return false, "something near it could catch (" .. what .. ")", x + dx, y + dy, r end
         end
     end
     for _, g in ipairs(Bury.graves()) do if math.abs(g.x - x) <= far and math.abs(g.y - y) <= far then return false, "a grave is too near" end end
@@ -189,8 +205,8 @@ function Pyre.place(rec)
         if wx ~= nil then ways[#ways + 1] = { wx, wy, r } end
         return ok
     end
-    for dx = -Pyre.TO, Pyre.TO, 2 do
-        for dy = -Pyre.TO, Pyre.TO, 2 do
+    for dx = -Pyre.TO, Pyre.TO do
+        for dy = -Pyre.TO, Pyre.TO do
             local r = dx * dx + dy * dy
             if r >= Pyre.FROM * Pyre.FROM and r <= Pyre.TO * Pyre.TO and (bestD == nil or r < bestD) and may(rec.home.x + dx, rec.home.y + dy) then best, bestD = { x = rec.home.x + dx, y = rec.home.y + dy, n = 0 }, r end
         end
@@ -474,6 +490,7 @@ Goals.add({
         local function over(text, min)
             if Pyre.watch[b] ~= nil and (p == nil or p.lit == nil) then Goals.news(Pyre.watch[b].id) Pyre.watch[b] = nil end
             rest(rec, "burn", min or Pyre.REST_MIN)
+            HN.log(name(rec) .. " " .. text)
             return name(rec) .. " " .. text
         end
         if p == nil or p.lit ~= nil then return over("leaves the pile") end
@@ -487,14 +504,14 @@ Goals.add({
             end
             p.bad = nil
             local who = Pyre.pick(b, rec.id)
-            if who == nil then return over("does not light the pile: nobody has water enough to stand by") end
+            if who == nil then return over("does not light the pile: nobody has water enough to stand by", 30) end
             w = { id = who.id, lighter = rec.id, since = now }
             Pyre.watch[b] = w
             Goals.news(who.id)
             HN.log(name(rec) .. " will burn the pile; " .. (who.id == rec.id and "and watches it as well" or name(who) .. " stands by with water"))
         end
         if w.id ~= rec.id and not w.ready then
-            if now - w.since > 90000 then return over("does not light the pile: nobody came to stand by") end
+            if now - w.since > 90000 then return over("does not light the pile: nobody came to stand by", 30) end
         end
         if g.till == nil then
             if g.sx == nil then g.sx, g.sy = Places.standBeside(p.x, p.y, 0, body:getX(), body:getY()) end
