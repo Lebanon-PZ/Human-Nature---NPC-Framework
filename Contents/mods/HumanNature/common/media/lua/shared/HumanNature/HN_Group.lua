@@ -81,6 +81,7 @@ Group.MERGE_MIN = 1440        -- the same thing by the same one within a day is 
 Group.FADE_MIN, Group.FADE_AT = 14 * 1440, 20 -- a reason this strong fades in two weeks (as a grudge)
 Group.DEEP, Group.KEEP = 40, 0.5              -- over this, a share never goes
 Group.FEAR_MIN = 4 * 1440     -- fear fades faster
+Group.FEAR_REST = 0.25        -- fear does not add up as deeds do: the worst fright counts whole, the rest this much
 Group.SAY = { base = 10, trust = 1, fear = 1.5, ambition = 0.2, nerve = 0.1 }
 Group.LINES = { friends = 25, good = 8, wary = -4, odds = -12, enemies = -30, afraid = 15 }
 Group.GREY, Group.GREY_MIN = 4, 7 * 1440 -- how blurred those lines are, and how long a line stays put
@@ -219,6 +220,18 @@ end
 
 local function put(g, side, r, now)
     local m = memOf(g, side, true)
+    -- (a fright is part of what happened: it goes with the last thing that one did, if there is one)
+    if r.k == "fear" and (r.v or 0) == 0 then
+        for i = #m.l, 1, -1 do
+            local o = m.l[i]
+            if o.by == r.by and o.src == r.src and now - o.at < Group.MERGE_MIN and (o.told == true) == (r.told == true) then
+                local _, f = Group.left(o, now)
+                local v = Group.left(o, now)
+                o.v, o.f, o.at = v, f + (r.f or 0), now
+                return o
+            end
+        end
+    end
     for i = 1, #m.l do
         local o = m.l[i]
         if o.k == r.k and o.by == r.by and o.src == r.src and now - o.at < Group.MERGE_MIN and (o.told == true) == (r.told == true) then
@@ -311,14 +324,18 @@ local function heardOf(gid, side, now)
     h[side] = e
     local g = Group.get(gid)
     local m = g ~= nil and memOf(g, side, false) or nil
+    local top = 0
     for i = 1, m ~= nil and #m.l or 0 do
         local r = m.l[i]
         if r.told then
             local v, f = Group.left(r, now)
             e.v, e.f = e.v + v, e.f + f
+            if f > top then top = f end
             if r.src ~= nil then e.by[r.src] = (e.by[r.src] or 0) + v end
         end
     end
+    -- (fear does not add up like deeds: the worst fright, and a share of the rest)
+    e.f = top + (e.f - top) * Group.FEAR_REST
     return e
 end
 -- For and against, and fear, of all that gid remembers of a side and has passed round.
