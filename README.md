@@ -1,4 +1,4 @@
-# Human Nature (v0.3.11)
+# Human Nature (v0.3.12)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -283,7 +283,9 @@ A base of your own (v0.3.10, `bases-plan.md`; `HN_Base.lua`, `HN_BaseMode.lua`, 
 
 Other people's homes (v0.3.11; `HN_Settle.lua`): whoever has lived somewhere for a day claims it, and makes it better by what they lack: boards over the windows but one, beds, rain barrels, a store, a fire, a lookout. Near you they build it by hand. Far away an hour of somebody free counts as an hour's work, and when you come near, out of your sight, it is turned into what they would have done with it. Cost: two table reads a game hour for each survivor; for a home you come near, one thing a second until it is done. Test: "Homes test".
 
-Loaded line: `[HumanNature] loaded v0.3.11`.
+Letting each other by (v0.3.12; `HN_Pass.lua`): two who walk into each other head-on no longer push. The one with room beside them steps off the line; in a hallway one goes back to the first place with room. Then both walk on. Cost: with every step of a walk, one compare for each survivor near. Test: "Pass test" on the Routes page.
+
+Loaded line: `[HumanNature] loaded v0.3.12`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

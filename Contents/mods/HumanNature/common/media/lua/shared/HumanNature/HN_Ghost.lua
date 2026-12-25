@@ -38,6 +38,7 @@ Ghost.LOOK_MS, Ghost.CHECK_MS = 500, 8000
 Ghost.ALPHA = 0.55
 Ghost.TINT = { wait = { 0.95, 0.95, 0.88 }, work = { 1, 0.62, 0.30 }, bad = { 0.85, 0.25, 0.20 } }
 Ghost.n = 0                  -- goes up on every change
+Ghost.news = {}              -- the plans made or gone since HN_Work last looked
 Ghost.work = {}              -- id -> who is at it (HN_Work)
 Ghost.cursor = nil           -- what is being placed just now: a list of { thing, f, x, y, z, bad } (the tool draws it)
 Ghost.built = nil            -- hook: fn(id, plan) when one is done
@@ -155,6 +156,7 @@ local function add(who, e, f, x, y, z, g, o)
     while Ghost.all()["p" .. k] ~= nil do k = k + 1 end
     Ghost.next = k + 1
     Store.markHouse("plan", "p" .. k, { e = e, f = f, x = x, y = y, z = z, who = who, at = Places.now(), g = g, o = o })
+    Ghost.news[#Ghost.news + 1] = Ghost.all()["p" .. k]
     touch()
     return "p" .. k
 end
@@ -180,6 +182,7 @@ function Ghost.plan(who, e, f, x, y, z, g, o)
 end
 function Ghost.drop(id)
     if Ghost.all()[id] == nil then return false end
+    Ghost.news[#Ghost.news + 1] = Ghost.all()[id]
     Store.markHouse("plan", id, nil)
     Ghost.work[id] = nil
     touch()
@@ -251,6 +254,7 @@ function Ghost.look(x, y, z, now)
 end
 -- Something has come into its way since.
 function Ghost.bad(p, thing)
+    index() -- (before one of them is left out for a moment, or it is missing from the index till the next change)
     local keep = Ghost.all()
     local why = nil
     -- (not itself: a plan of the same on the same spot is this one)

@@ -7835,3 +7835,28 @@ if c ~= nil and now - c.at > math.max(Back.LOST_MS, ...) then return Back.over(b
 - My friends "helped" by leaving: eight zombies on you, and four of them went ten tiles off and called. The numbers I measured (how far apart are they, how many are hurt) were all better that way. Nobody had measured "do they help you?".
 
 **Try it.** In `HN_Back.lua`, set `Back.STAND_R = 0` and stand still with zombies on you: they leave you to it.
+
+## 284. Holding still is not giving up (v0.3.12)
+
+**What we built.** Two survivors who walk into each other head-on now let each other by.
+
+**The Lua idea: wrapping a hook.** The walking code already asks one question with every step: "should they hold still for a moment?" (`Walk.holdHook`). Doors use it. I needed a second reason to hold still, and did not touch the first:
+
+```lua
+local held = Walk.holdHook
+Walk.holdHook = function(body, rec, st)
+    if HN.tryOnce("pass.step", Pass.step, body, rec, st, HN.now()) == true then return true end
+    if held ~= nil then return held(body, rec, st) end
+    return false
+end
+```
+
+`held` keeps the old answer. The new function asks its own question first and then the old one. A closure like this can be stacked as often as you like, and no file has to know about the others.
+
+**Who steps aside?** Both of them run the same code at the same time, so both could step the same way, twice, like in the street. The rule has to give both the same answer: whoever has room; if both have, the one with the higher id. Dull, and it never fails.
+
+**Also in this build.** A fresh pair of eyes read the code for other people's homes and found eight faults a player would have met. The worst: planks for the next wall were laid down *in front of you*, and a new heap every time you came back. The rule was in a variable that lives only as long as the visit. It is on the plan now (`q.p.laid`), and the plan is saved.
+
+**What went wrong.** My first rule was: they face each other. It looked right and never fired in the game. Two people who push are shoved round a little by each bump, so after a second they face anywhere. The question that works is: is neither getting anywhere, with the other one more or less in front? Ask for what is wrong (nobody moves), not for what you think it looks like.
+
+**Try it.** In `HN_Pass.lua`, set `Pass.ON = false`, and run the Pass test.

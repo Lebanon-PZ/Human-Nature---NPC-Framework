@@ -6,13 +6,13 @@
 -- many ghosts, and those are built one by one like any other, from real materials, first things first
 -- (Ghost.first). Nothing appears by itself, and it may stay half done for ever.
 --
--- The pieces are HN_GrowData.lua: made by Joe's prefab workshop, checked there against the game's
+-- The pieces are HN_Pieces.lua (tools/make_pieces.lua): made by Joe's prefab workshop, checked there against the game's
 -- recipes. This file reads them, finds for each step the thing in the game's own list (HN_Build) and
 -- the way it faces, and leaves out what can't be built:
 --   carry    furniture somebody has to find and bring: named on the card (Module.bring)
 --   house, dig, wear, clear    no recipe of the game's: left out, and the card says how many
 --
--- The data (1.5 MB) is loaded when somebody first looks at the pieces, not before.
+-- The data (84 KB) is loaded when somebody first looks at the pieces, not before.
 --
 -- Call rate: on the first look (a fraction of a second, once), and on placing one.
 
@@ -28,7 +28,7 @@ Module.CAT = "player"        -- the workshop's category of pieces for your own b
 Module.SORT = { { "wall", "wall" }, { "corner", "wall" }, { "window", "wall" }, { "door", "door" }, { "gate", "door" }, { "fence", "fence" } }
 
 function Module.data()
-    if Module.d == nil then Module.d = HN.tryOnce("module.data", require, "HumanNature/HN_GrowData") or { pieces = {} } end
+    if Module.d == nil then Module.d = HN.tryOnce("module.data", require, "HumanNature/HN_Pieces") or { pieces = {} } end
     return Module.d
 end
 

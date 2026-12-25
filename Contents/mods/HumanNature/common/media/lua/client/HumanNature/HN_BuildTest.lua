@@ -7,6 +7,7 @@
 --   1. The game's list is read, over 80 things, none failed. 2. The wall is planned as frame and wall.
 --   3. Within three minutes all of it stands, built by them, the ghosts are gone, planks are used up.
 --   4. The wall is in the way, the crate can hold something. (a picture)
+--   5. "Build it myself": with logs and rags in your pockets you put up a log wall.
 --  * PASS: all of it. FAIL: which. NOT RUN: no house or no room for it. All is taken away again.
 --
 -- Call rate: on command only; a look a second for four minutes at most.
@@ -45,6 +46,8 @@ local function done(c, text)
     RT.talkTesting = nil
     HN.tryOnce("buildtest.back", function()
         BU.close()
+        BU.building, BU.at = false, nil
+        for _, it in ipairs(c.mine) do if it ~= nil and c.player:getInventory():contains(it) then c.player:getInventory():Remove(it) end end
         for id in pairs(c.before) do c.before[id] = nil end
         for _, q in ipairs(c.plans) do Ghost.drop(q.id) end
         for _, q in ipairs(c.plans) do
@@ -150,8 +153,26 @@ local function step()
         c.planks = lying(c, "Base.Plank") + Carry.count(Store.get(c.made[1]), "Base.Plank")
         if c.planks ~= 1 then return fail(c.planks .. " planks are left of 14, not one") end
         shot("build4")
+        -- 5. and you: a log wall, with what is in your pockets
+        for _, w in ipairs({ { "Base.Log", 4 }, { "Base.RippedSheets", 4 } }) do for _ = 1, w[2] do c.mine[#c.mine + 1] = p:getInventory():AddItem(w[1]) end end
+        for _, s in ipairs({ { c.x + 4, c.y + 3 }, { c.x + 2, c.y + 3 }, { c.x + 1, c.y + 3 } }) do
+            if c.wall == nil then
+                c.wall = Ghost.plan(HN.Grudge.key(p), "LogWall", "n", s[1], s[2], 0)
+                if c.wall ~= nil then c.plans[#c.plans + 1] = { id = c.wall, e = "LogWall", f = "n", x = s[1], y = s[2] } end
+            end
+        end
+        if c.wall == nil then return fail("no room for a wall of your own") end
+        c.at2 = now
+        BU.building, BU.at = true, nil
+        BU.mine()
+    elseif c.n == 8 then
+        local q = c.plans[#c.plans]
+        if Build.stands(q.e, q.f, q.x, q.y, 0) == nil then
+            if now - c.at2 > 45000 or not BU.building and now - c.at2 > 3000 then return fail("you did not build the wall yourself: " .. tostring(BU.building) .. ", " .. tostring(BU.at)) end
+            c.n = 7
+        else c.took2 = HN.round((now - c.at2) / 1000) shot("build5") end
     else
-        return done(c, "BUILD TEST PASS (" .. c.list .. " things in the list; a wall with its frame, a floor, a crate and a door frame built in " .. c.took .. " s by one person, 13 planks used)")
+        return done(c, "BUILD TEST PASS (" .. c.list .. " things in the list; a wall with its frame, a floor, a crate and a door frame built in " .. c.took .. " s by one person, 13 planks used; a log wall by yourself in " .. tostring(c.took2) .. " s)")
     end
     c.n = c.n + 1
     RT.after(1.2, step)
@@ -163,7 +184,7 @@ function BT.go(player)
     if RT.testBusy() then return RT.say(player, "Build test: a test is already running") end
     local best = HN.BaseTest.house(player)
     if best == nil then return RT.say(player, "Build test NOT RUN: no house near you that could be one") end
-    local c = { kind0 = "build", player = player, n = 0, made = {}, plans = {}, items = {}, before = {}, walkUp = HN.WalkUp.ON, chatOn = HN.Chat.ON, stanceOn = HN.Stance.ON, day = Work.DAY, x0 = player:getX(), y0 = player:getY(), z0 = player:getZ() }
+    local c = { kind0 = "build", player = player, n = 0, made = {}, plans = {}, items = {}, mine = {}, before = {}, walkUp = HN.WalkUp.ON, chatOn = HN.Chat.ON, stanceOn = HN.Stance.ON, day = Work.DAY, x0 = player:getX(), y0 = player:getY(), z0 = player:getZ() }
     HN.Defend.testHostile, Party.testing, HN.WalkUp.ON, HN.Chat.ON, HN.Stance.ON, Work.DAY = false, true, false, false, false, { 0, 24 }
     player:teleportTo(best.x + 0.5, best.y + 0.5, 0)
     for id in pairs(Ghost.all()) do c.before[id] = true end

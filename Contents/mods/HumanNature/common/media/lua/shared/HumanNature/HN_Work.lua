@@ -57,7 +57,7 @@ Work.SOUND_MS = 6000
 Work.ROOM = 160              -- a closed space bigger than this is no trap
 Work.REST_MIN = 30           -- game minutes: nothing they could do, looked at again after
 Work.supply = {}
-Work.missed = {}
+Work.skip = {}               -- plan id -> not looked at again before this game minute: it could not be got at
 Work.why = {}                -- plan id -> why nobody can do it just now: "skill", "stuff"
 
 local function name(rec) return Store.fullName(rec) end
@@ -204,13 +204,11 @@ end
 -- The plans of a base nobody is at: { id, plan, thing }.
 local at, atN = {}, nil -- (which base a plan is in: worked out again when a base or a plan changes)
 function Work.open(id, me)
-    local out, n = {}, Base.n + Ghost.n * 100000
-    if atN ~= n then
-        at, atN = {}, n
-        for pid, p in pairs(Ghost.all()) do at[pid] = Work.baseOf(p.e, p.f, p.x, p.y) end
-    end
+    local out = {}
+    if atN ~= Base.n then at, atN = {}, Base.n end
+    for pid, p in pairs(Ghost.all()) do if at[pid] == nil or at[pid].p ~= p then at[pid] = { p = p, b = Work.baseOf(p.e, p.f, p.x, p.y) } end end
     for pid, p in pairs(Ghost.all()) do
-        if (Ghost.work[pid] == nil or Ghost.work[pid] == me) and at[pid] == id then
+        if (Ghost.work[pid] == nil or Ghost.work[pid] == me) and at[pid].b == id then
             local thing = Build.get(p.e)
             if thing ~= nil then out[#out + 1] = { id = pid, p = p, thing = thing } end
         end
@@ -223,10 +221,11 @@ function Work.choose(rec, id, x, y, known)
     for i = 1, #l do
         local q = l[i]
         local why = not Work.knows(rec, q.thing) and "skill" or known and not enough(id, rec, q.thing) and "stuff" or nil
-        if why == nil then
+        if Work.skip[q.id] ~= nil and Places.now() < Work.skip[q.id] then Work.why[q.id] = "blocked"
+        elseif why == nil then
             local bad = Ghost.bad(q.p, q.thing) ~= nil or not Ghost.ready(q.p) and Ghost.lost(q.p, q.thing)
             Work.why[q.id] = bad and "blocked" or nil
-            local d = HN.dist2(x, y, q.p.x, q.p.y) + q.p.z * 200 + ((Work.missed[q.id] or -720) > Places.now() - 720 and 1000000 or 0)
+            local d = HN.dist2(x, y, q.p.x, q.p.y) + q.p.z * 200 - (q.p.laid ~= nil and 100000 or 0) -- (what lies ready for it is meant for it: HN_Settle)
             if not bad and (bestD == nil or d < bestD) and Ghost.ready(q.p) and Ghost.first(q.p) then best, bestD = q, d end
         elseif why == "stuff" or Work.why[q.id] == nil then Work.why[q.id] = why end
     end
@@ -258,6 +257,14 @@ end
 local function rest(rec, min)
     rec.gNo = rec.gNo or {}
     rec.gNo.build = Places.now() + min
+end
+
+-- This one can't be done just now, whoever tries: it is left for a while, and they look at the next.
+local function pass(rec, g, id, why)
+    free(g)
+    Work.skip[id] = Places.now() + Work.REST_MIN * 2
+    HN.log(name(rec) .. " leaves it for now: " .. why)
+    return nil
 end
 
 -- To this square, at a walk: "there", "way", or "no".
@@ -501,12 +508,7 @@ function Work.doing(body, rec, st, g, now)
             return "can do no more of what is planned"
         end
         local sx, sy = Work.site(q.p, q.thing, x, y, nil, body)
-        if sx == nil then
-            Work.missed[q.id] = Places.now()
-            free(g)
-            rest(rec, Work.REST_MIN)
-            return "can't get at it"
-        end
+        if sx == nil then return pass(rec, g, q.id, "can't get at it") end
         g.again = nil
         g.plan, g.thing, g.stage, g.bad, g.sx, g.sy, g.no = q.id, q.thing, "fetch", g.bad or 0, sx, sy, {}
         Ghost.work[q.id] = rec.id
@@ -518,7 +520,7 @@ function Work.doing(body, rec, st, g, now)
         local how = to(body, rec, st, g, g.sx, g.sy, p.z, 1.2, now)
         if how == "way" then return nil end
         g.stage = "fetch"
-        if how == "no" or pile == nil or layDown(rec, st, thing, pile) == 0 then free(g) rest(rec, Work.REST_MIN * 2) return "can't carry all that it takes" end
+        if how == "no" or pile == nil or layDown(rec, st, thing, pile) == 0 then return pass(rec, g, g.plan, "can't carry all that it takes") end
         return nil
     end
     if g.stage == "fetch" then
@@ -528,9 +530,10 @@ function Work.doing(body, rec, st, g, now)
             if g.src == nil then
                 g.src = find(id, miss[1].need, x, y, g.sx, g.sy)
                 if g.src == nil then -- (gone since: look again)
+                    local was = g.plan
                     free(g)
                     Work.supply[id], g.stage, g.bad = nil, "pick", (g.bad or 0) + 1
-                    if g.bad > 2 then rest(rec, Work.REST_MIN) return "can't find what it takes" end
+                    if g.bad > 2 then g.bad = 0 return pass(rec, g, was, "can't find what it takes") end
                     return nil
                 end
                 g.src.sx, g.src.sy = Places.standBeside(g.src.x, g.src.y, g.src.z, x, y)
@@ -567,7 +570,7 @@ function Work.doing(body, rec, st, g, now)
             -- (something or somebody is in the way there: from another side)
             g.no[g.sx .. " " .. g.sy] = true
             local sx, sy = Work.site(p, thing, x, y, g.no, body)
-            if sx == nil then Work.missed[g.plan] = Places.now() free(g) rest(rec, Work.REST_MIN) return "can't get there" end
+            if sx == nil then return pass(rec, g, g.plan, "can't get there") end
             g.sx, g.sy = sx, sy
             return nil
         end
@@ -624,15 +627,20 @@ local n0 = nil
 function Work.step(now)
     if n0 == Ghost.n then return end
     n0 = Ghost.n
+    -- (only those of the base it is about)
+    local about = Ghost.news
+    Ghost.news = {}
+    local bases = {}
+    for i = 1, #about do local p = about[i] local id = Work.baseOf(p.e, p.f, p.x, p.y) if id ~= nil then bases[id] = true end end
     Work.why = {}
     if Store.houseCount("plan") == 0 then return end
     for id, r in pairs(Store.records()) do
-        if r.home ~= nil and r.party == nil and HN.RT.bodies[id] ~= nil and Base.house(r.home.b, nil) ~= nil then
+        if r.home ~= nil and r.party == nil and HN.RT.bodies[id] ~= nil and bases[Base.house(r.home.b, nil) or ""] then
             if r.gNo ~= nil then r.gNo.build = nil end
             Goals.news(id)
         end
     end
 end
-function Work.reset() Work.supply, Work.why, Work.missed, n0 = {}, {}, {}, nil end
+function Work.reset() Work.supply, Work.why, Work.skip, n0 = {}, {}, {}, nil end
 
 return Work
