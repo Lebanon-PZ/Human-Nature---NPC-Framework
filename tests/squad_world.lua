@@ -37,6 +37,7 @@ local real = createZombie
 local function stateOf(b) return G.st(b) end
 
 getText = function(k) return k end
+getZomboidRadio = function() return H.java("ZomboidRadio", { getDevices = function() return H.java("ArrayList", { size = function() return 0 end }) end }) end -- (no sets about: HN_Air asks)
 W.you = { you = true, x = 1000.5, y = 1000.5 }
 local function player()
     local y = W.you

@@ -812,7 +812,7 @@ local player
 sightBlocked = false      -- true = a wall between every body and the player
 playerInvisible = false   -- debug invisible
 local function placePlayer(x, y, z)
-    player = H.java("IsoPlayer", {
+    player = H.java("IsoPlayer", { getEquipedRadio = function() return nil end,
         getX = function() return x end, getY = function() return y end, getZ = function() return z or 0 end,
         isDead = function() return false end,
         isOnFloor = function() return playerDown == true end, -- (v0.2.60: you, down)
