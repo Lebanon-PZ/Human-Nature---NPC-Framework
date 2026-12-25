@@ -1134,6 +1134,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
+    for _, m in ipairs({ "Weather", "Dress", "Fire", "Cook", "Forage", "Farm" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (weather and food: tests/test_weatherfood.lua)
     package.loaded["HumanNature/HN_Living"] = nil -- (v0.2.104: the Living self-test)
     package.loaded["HumanNature/HN_Home"] = nil -- (v0.2.99: a home)
     package.loaded["HumanNature/HN_Bag"] = nil -- (v0.2.98: the bag on their back)
@@ -1180,6 +1181,7 @@ local function startSession()
     H.judge = HumanNature.Fight.judge
     HumanNature.Fight.judge = nil
     HumanNature.Health.BAD_ON = false -- (v0.2.101: nor do wounds go bad, which rolls dice. Section 121 turns it on)
+    for _, m in ipairs({ "Weather", "Dress", "Fire", "Cook", "Forage", "Farm" }) do if HumanNature[m] ~= nil then HumanNature[m].ON = false end end -- (tests/test_weatherfood.lua has them on)
     HumanNature.Home.ON = false -- (v0.2.99: nor looking for a home. Section 119 turns it on)
     HumanNature.Stock.ON = false -- (v0.2.97: with nothing to do they would go shopping in the older sections. Section 117 turns it on)
     HumanNature.Fight.SWAP_ON = false -- (v0.2.81: the shown change of weapon takes a second; the older sections change weapons at once. Section 107 turns it on)
@@ -11569,7 +11571,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 30, "30 background jobs registered (v0.3.3: the sweep just after loading) (" .. #names .. ")")
+    H.expect(#names == 31, "31 background jobs registered (weather: once a game minute; v0.3.3: the sweep just after loading) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -11641,7 +11643,7 @@ local function section50()
     local hourCalls, hourFrames = 0, {}
     S:onClock("hour", "test hour", function(id) hourCalls = hourCalls + 1; hourFrames[frame] = true end, true)
     fire("EveryHours")
-    H.expect(S:queued() == 9 and hourCalls == 0, "the hour mark only fills the queue (4 survivors, two hour listeners: this one and life on paper; and one look at which house is your base)")
+    H.expect(S:queued() == 13 and hourCalls == 0, "the hour mark only fills the queue (4 survivors, three hour listeners: this one, life on paper and the weather far away; and one look at which house is your base)")
     frames(3)
     H.expect(hourCalls == 4 and S:queued() == 0, "the queue empties in the next frames")
     S.listeners.hour = {}
