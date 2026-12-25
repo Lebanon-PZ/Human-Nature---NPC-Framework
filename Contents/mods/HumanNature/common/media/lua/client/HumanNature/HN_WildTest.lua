@@ -207,9 +207,11 @@ function WT.garden(player)
     if what == nil then RT.say(c.player, "GARDEN TEST NOT RUN: nothing is sown at this time of year") return end
     Carry.put(r, Carry.read(instanceItem(what)))
     Carry.put(r, Carry.read(instanceItem("Base.HandShovel")))
-    local bottle = Carry.read(instanceItem("Base.WaterBottle"))
-    bottle.fl, bottle.ft, bottle.fp = bottle.fc, "Water", 0.5
-    Carry.put(r, bottle)
+    for _ = 1, 5 do -- (a dry bed takes several litres)
+        local bottle = Carry.read(instanceItem("Base.WaterBottle"))
+        bottle.fl, bottle.ft, bottle.fp = bottle.fc, "Water", 0.5
+        Carry.put(r, bottle)
+    end
     HN.Goals.news(r.id)
     local had = #(r.beds or {})
     c.at = "no bed was dug"
