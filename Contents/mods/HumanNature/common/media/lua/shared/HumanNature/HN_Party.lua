@@ -289,6 +289,13 @@ function Party.stay(rec, x, y, z)
     if rec.party == nil then return end
     rec.party.stay = x ~= nil and { x = math.floor(x), y = math.floor(y), z = math.floor(z) } or nil
     did(rec, rec.party.w, x ~= nil and "waits" or "comes")
+    -- (seen in game: you walk off as you say it, and they had the next long walk with you in their legs
+    -- already: they finished that first, 5 tiles on)
+    local body, st = HN.RT.bodies[rec.id], HN.RT.walk[rec.id]
+    if x ~= nil and body ~= nil and st ~= nil and st.goal ~= nil and st.goal.name == "company" and not Goals.urgent(st) then
+        st.goal.keep = nil
+        if rec.goalX ~= nil then Walk.halt(body, rec) end
+    end
     Goals.news(rec.id)
 end
 -- Would they wait here alone? The shaky do not, at night.
@@ -705,7 +712,7 @@ end
 function Party.drive(id, w, t, front, fr, now)
     local rec, st, body = Store.get(id), HN.RT.walk[id], HN.RT.bodies[id]
     local g = st ~= nil and st.goal or nil
-    if g == nil or g.keep == nil or g.name ~= "company" or body == nil or rec == nil or rec.party == nil or Goals.busy(st) or now - g.keep > 1600 or now - g.keep < 100 then return end
+    if g == nil or g.keep == nil or g.name ~= "company" or body == nil or rec == nil or rec.party == nil or rec.party.stay ~= nil or Goals.busy(st) or now - g.keep > 1600 or now - g.keep < 100 then return end
     if st.turn ~= nil and HN.Turns.fresh(st.turn, now) or st.pasideAt ~= nil and now - st.pasideAt < HN.Way.STAY_MS then return end
     if now - t.movedAt >= 900 then -- (they have stopped: so do they, at once)
         if g.stopped ~= t.last and not HN.Turns.atDoor(body) then -- (not in a doorway: on to where they are out of it)

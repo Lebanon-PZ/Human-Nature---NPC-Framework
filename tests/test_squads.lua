@@ -220,6 +220,23 @@ end
 ---------------------------------------------------------------------------
 -- a place to meet
 ---------------------------------------------------------------------------
+-- (joining the night's work; seen in game) told to wait just as you walk off again
+T.waits = function()
+    local worst = 0
+    for seed = 1, 8 do
+        local HN = W.fresh(seed)
+        local a = W.person{ x = 998.5, y = 1000.5, with = W.you, old = true }
+        W.befriend()
+        W.you.vx, W.you.vy = 1.6, 0
+        W.run(3 + seed * 0.13) -- (they are asked at another moment of their second each time)
+        local x, y = a.s.x, a.s.y
+        HN.Party.stay(a.rec, x, y, 0)
+        W.run(2.5)
+        worst = math.max(worst, math.sqrt((a.s.x - x) ^ 2 + (a.s.y - y) ^ 2))
+        if seed == 8 then sound(HN) end
+    end
+    expect(worst < 1.5, "asked to wait while you walk on: they stop there and then (" .. math.floor(worst * 10) / 10 .. " tiles at most)")
+end
 T.rally = function()
     local HN = W.fresh(1)
     local R = HN.Rally
@@ -1035,7 +1052,7 @@ T.buttons = function()
 end
 
 ---------------------------------------------------------------------------
-for _, k in ipairs({ "back", "down", "rally", "lure", "guns", "bats", "breaking", "yours", "read", "eyes", "buttons" }) do
+for _, k in ipairs({ "back", "down", "waits", "rally", "lure", "guns", "bats", "breaking", "yours", "read", "eyes", "buttons" }) do
     if next(only) == nil or only[k] then
         local ok, err = pcall(T[k])
         expect(ok, "section " .. k .. " ran to the end (" .. tostring(err) .. ")")
