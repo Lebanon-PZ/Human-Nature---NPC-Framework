@@ -35,6 +35,22 @@ Nothing put survivors in the world without the test menu, on `night/all` or on `
 - Near you means 150 to 900 tiles from where you start: about 6 to 10 people in a lived-in world, before anybody else's house happens to be there too.
 - Newcomers: "rarely" is 0.4 of the column, "often" 2.4 times it.
 
+## How a player notices each thing
+
+Three ways count: people say it, the world shows it, the screen shows it.
+
+| Thing | People say it | The world shows it | The screen shows it |
+| --- | --- | --- | --- |
+| People living in houses at the start | They tell where they are from, when they open up to you (a Knox town) | You walk into a town and somebody lives there: a person at home, shut doors at night, their food in one cupboard and the rest of the house four fifths empty | Nothing. Only a console line says the world was filled |
+| Pairs | **Nothing yet.** No line says "my sister" or "my wife" | Two people in one house, same surname for a brother and sister, who stick up for each other | Their names over their heads, if you know them |
+| Newcomers | They say the town they come from, outside Knox County | Somebody walking the road inward, alone or two together, with a pack | Nothing |
+| Travel | **Nothing yet** from the travellers themselves | People on the road; an empty house where somebody lived; a note on the floor saying who left, why and which way | The note is a sheet of paper you can read |
+| The dead far away, deaths | **Nothing yet** in talk | A corpse in their clothes with their things; a walker in the clothes of somebody you knew; a camp of empty tins | Nothing |
+| News | The radio reads it out (the Radio chat's part uses it). In talk face to face: **nothing yet** | See above | The radio window |
+| A fuller or emptier world (presets) | | How many people you meet | The sandbox page, with an explanation for each choice |
+
+**The gaps, plainly:** nobody tells you their news face to face, nobody says what the person they live with is to them, and a traveller cannot tell you where they are going or why. The words exist (`News.lines`, `rec.kin`, `rec.tv.why`); the talk does not use them yet. That is the talk's side (UI and Interaction), and I did not build screens of my own.
+
 ## What a big world costs (desk, plain Lua: only the columns against each other mean anything)
 
 `lua5.1 tests/test_scale.lua <people> 24`: every part of the mod switched on, a day of far-away life.
