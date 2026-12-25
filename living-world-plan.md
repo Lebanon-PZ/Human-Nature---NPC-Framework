@@ -21,7 +21,7 @@ Started 2026-12-25 (night job, branch `night/living-world`). Follows `living-pla
 
 | Stage | What | File | State |
 | --- | --- | --- | --- |
-| W1 | The map on paper: roads, towns, how thick the dead are | `HN_Roads.lua` | planned |
+| W1 | The map on paper: roads, towns, how thick the dead are | `HN_Roads.lua` | built |
 | W2 | Travel: a reason, a real route, real time, tired and hurt | `HN_Travel.lua` | planned |
 | W3 | Things that happen: the dead, falls, deaths, a place overrun, moving on | `HN_Happen.lua` | planned |
 | W4 | Traces: a body, a walker in their clothes, an empty camp, a note | `HN_Trace.lua` | planned |
