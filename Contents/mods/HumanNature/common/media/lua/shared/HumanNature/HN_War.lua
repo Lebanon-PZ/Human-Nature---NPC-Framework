@@ -44,8 +44,10 @@
 --
 -- You. Your people never set out against anybody by themselves (War.send is for a window). A
 -- group that is after yours keeps its demand as what it has in mind (Envoy.intents) for one of
--- them to bring to you; nothing is taken from you and nobody comes at you on paper. War.onRaid
--- (fn(gid, your side, { ids })) is told when they would have come: for Squads to play.
+-- them to bring to you; no step is taken until it has been said to your face (Envoy.told) and you
+-- have said no (Envoy.refused). Nothing is taken from you and nobody comes at you on paper:
+-- War.onRaid (fn(gid, your side, { ids })) is told when they would come, for Squads to play.
+-- Peace, too, is asked of you to your face.
 --
 -- Kept per side (Group.slot): war = { step = "demand" | "raid", at, why, kind, cost, costAt, n =
 -- raids, hit = when they raided us last }.
@@ -76,7 +78,7 @@ HN.War = War
 War.ON = true
 War.MOST = 4                  -- nobody sends more than this ...
 War.SHARE = 0.5               -- ... or more than this share of the group
-War.BREAK = 0.34              -- a side breaks when this share of those who began are out of it
+War.BREAK = 0.33              -- a side breaks when this share of those who began are out of it: one of three, two of six
 War.HOME = 1.3                -- those who fight for their own house count this much
 War.ASLEEP = 0.5              -- ... and those caught asleep this much
 War.LUCK = 0.4                -- each round, each side: this much either way
@@ -270,6 +272,7 @@ local function goods(side, kind, now)
     local out = {}
     if Group.isId(side) then
         local g = Group.get(side)
+        if g == nil then return out, function() return false end end
         local ammo = Commons.ammoOf(g, Group.members(side))
         for pass = 1, 2 do
             for _, e in ipairs(Commons.of(side) or {}) do
@@ -307,12 +310,22 @@ end
 
 Envoy.acts.demand = { arrive = function(t, who, hosts, now)
     local a, b, kind = t.from, t.to, t.d.kind or "food"
-    if Group.isId(b) and (Group.get(b) == nil or isYou(b)) then return "nobody" end
+    if Group.isId(b) and (Group.get(b) == nil or Group.isYours(b)) then return "nobody" end -- (they are no more, or live with you now)
     local w = War.of(a, b, true)
     local hostVoice = hosts[1]
     if War.folds(b, a, who, hosts, now) then
         local list, take = goods(b, kind, now)
         local n = carryOff(list, take, who, math.max(1, math.ceil(#list * War.GAVE)))
+        if n == 0 then -- (they would, and have nothing they can hand over: nobody was robbed, and there is nothing to come back for)
+            if Group.isId(b) then Group.note(b, a, { k = "demand", v = -War.CAME, f = War.CAME_F, by = who[1].id, src = hostVoice.id, what = "came to their door with demands", own = true }, now) end
+            local ma = Group.slot(a, b)
+            ma.has = ma.has or {}
+            ma.has[kind], ma.hasAt = false, now
+            w.step, w.at, w.raidAt = nil, now, now
+            did("nothing", a, b, 0)
+            HN.log(Group.sideName(b) .. " have nothing to hand over to " .. Group.name(a))
+            return "nothing"
+        end
         if Group.isId(b) then
             Group.note(b, a, { k = "robbed", v = -War.ROBBED, f = War.ROBBED_F, by = who[1].id, src = hostVoice.id, what = "made them hand over " .. Envoy.KIND_WORD[kind], own = true }, now)
         else
@@ -419,7 +432,7 @@ end
 
 Envoy.acts.raid = { empty = true, arrive = function(t, who, hosts, now)
     local a, b, kind = t.from, t.to, t.d.kind or "food"
-    if Group.isId(b) and (Group.get(b) == nil or isYou(b)) then return "nobody" end
+    if Group.isId(b) and (Group.get(b) == nil or Group.isYours(b)) then return "nobody" end -- (they are no more, or live with you now)
     local w = War.of(a, b, true)
     w.n = (w.n or 0) + 1
     -- those asleep at home are there as well
@@ -467,7 +480,12 @@ Envoy.acts.raid = { empty = true, arrive = function(t, who, hosts, now)
     w.raidAt = now
     if res.won == "att" then
         w.step, w.at = nil, now
-        Group.note(a, b, { k = "settled", v = War.SETTLED.won, by = def[1].id, src = who[1].id, what = "took what they felt they were owed" }, now) -- (the anger is spent, some of it)
+        if n > 0 or t.d.why == "grudge" then Group.note(a, b, { k = "settled", v = War.SETTLED.won, by = def[1].id, src = who[1].id, what = "took what they felt they were owed" }, now) end -- (the anger is spent, some of it)
+        if n == 0 then
+            local ma = Group.slot(a, b)
+            ma.has = ma.has or {}
+            ma.has[kind], ma.hasAt = false, now -- (there was nothing to take: they know that now)
+        end
     else w.at = now end
     did(res.won == "att" and "won" or "lost", a, b, { res = res, loot = n })
     HN.log(Group.name(a) .. " raid " .. Group.sideName(b) .. ": " .. (res.won == "att" and ("they carry off " .. n .. " thing(s)") or "they are beaten off")
@@ -497,53 +515,66 @@ Envoy.truceBroken = function(gid, side, now)
     w.step, w.at = "raid", now
 end
 
--- They pack up and live somewhere else: together, on the road, with what they can carry.
+-- They pack up and live somewhere else: all of them together, in a real house off the map's own
+-- list (found as HN_Paper finds one), further from those people than they are now, with what they
+-- can carry. What they cannot carry stays in the old house. Not while any of them is where you
+-- could see it, and not a group of yours. False: they stay.
 function War.flee(gid, from, now)
     local g = Group.get(gid)
     local home, foe = Group.home(gid), Envoy.place(from)
-    if g == nil or home == nil then return false end
+    if g == nil or home == nil or Group.isYours(gid) then return false end
+    local list = {}
+    for _, id in ipairs(Group.members(gid)) do
+        local r = Store.get(id)
+        if r == nil or Paper.bodies[id] ~= nil then return false end
+        list[#list + 1] = r
+    end
+    if #list == 0 or getCell():getGridSquare(home.x, home.y, 0) ~= nil then return false end
     local dx, dy = 1, 0
     if foe ~= nil then
         dx, dy = home.x - foe.x, home.y - foe.y
         local d = math.sqrt(dx * dx + dy * dy)
         if d < 1 then dx, dy = 1, 0 else dx, dy = dx / d, dy / d end
     end
-    local x, y = math.floor(home.x + dx * War.AWAY), math.floor(home.y + dy * War.AWAY)
-    if getCell():getGridSquare(x, y, 0) ~= nil or getCell():getGridSquare(home.x, home.y, 0) ~= nil then return false end -- (not where you could see it)
-    local ids = Group.members(gid)
-    local lead = Store.get(Group.voice(gid, now) or "") or Store.get(ids[1])
-    if lead == nil then return false end
-    -- each takes what they can carry of what was put by, food first
-    local list = {}
-    for _, e in ipairs(g.stock or {}) do list[#list + 1] = e end
-    table.sort(list, function(p, q) return ((p.ok ~= nil or p.cn ~= nil) and 1 or 0) > ((q.ok ~= nil or q.cn ~= nil) and 1 or 0) end)
-    local left = 0
-    for i = 1, #list do
-        local put = false
-        for _, id in ipairs(ids) do
-            local r = Store.get(id)
-            if not put and r ~= nil and Carry.fits(r, list[i]) and Commons.take(gid, list[i]) then
-                Carry.put(r, list[i])
-                put = true
+    local lead = Store.get(Group.voice(gid, now) or "") or list[1]
+    local h = Paper.house({ id = lead.id, hh = lead.hh, x = math.floor(home.x + dx * War.AWAY), y = math.floor(home.y + dy * War.AWAY), z = 0 }, "supplies")
+    if h == nil or h == false or h.x == nil or h.b == home.b then return false end
+    if foe ~= nil and HN.dist2(h.x, h.y, foe.x, foe.y) < HN.dist2(home.x, home.y, foe.x, foe.y) + War.AWAY * War.AWAY * 0.25 then return false end -- (no further from them: no use)
+    -- each takes what they can carry of what was put by, food first; the rest stays in the old house
+    local stock = {}
+    for _, e in ipairs(g.stock or {}) do stock[#stock + 1] = e end
+    table.sort(stock, function(p, q) return ((p.ok ~= nil or p.cn ~= nil) and 1 or 0) > ((q.ok ~= nil or q.cn ~= nil) and 1 or 0) end)
+    for i = 1, #stock do
+        for j = 1, #list do
+            if Carry.fits(list[j], stock[i]) and Commons.take(gid, stock[i]) then
+                Carry.put(list[j], stock[i])
+                break
             end
         end
-        if not put then left = left + 1 end
     end
-    g.stock = nil
-    for _, id in ipairs(ids) do
-        local r = Store.get(id)
-        if r ~= nil and Paper.bodies[id] == nil then
-            if r ~= lead and r.party == nil then Party.join(r, lead.id, "need") end
-            House.leave(r, "it is not safe there any more", true)
-            r.home, r.pp = nil, nil
-            Store.setPos(r, x, y, 0)
-        end
+    local left = g.stock ~= nil and #g.stock or 0
+    if left > 0 and g.b ~= nil then
+        local t = Store.houses("grpLeft")
+        t[g.b] = t[g.b] or { l = {}, at = now }
+        for i = 1, left do t[g.b].l[#t[g.b].l + 1] = g.stock[i] end
     end
+    g.stock, g.real, g.owe, g.full = nil, nil, nil, nil
+    -- nobody walks behind anybody any more, they leave, and move in together
+    for j = 1, #list do if list[j].party ~= nil then Party.leave(list[j], "they all go together", true) end end
+    for j = 1, #list do House.leave(list[j], "it is not safe there any more", true) end
+    for j = 1, #list do
+        list[j].home, list[j].pp = nil, nil
+        Store.setPos(list[j], h.x, h.y, h.z or 0)
+    end
+    local s = h.bed or h
+    lead.home = { b = h.b, x = s.x, y = s.y, z = s.z or 0, q = 20, at = math.floor(now), wet = h.wet, far = true } -- (far: the spot is off the map; HN_Larder looks at it once it is loaded)
+    local hid = House.found(lead.home, lead)
+    for j = 1, #list do if list[j] ~= lead then House.moveIn(list[j], hid, "need", lead.id) end end
     Group.touch()
     local w = War.of(gid, from)
     if w ~= nil then w.step, w.hit = nil, nil end
     did("fled", gid, from, left)
-    HN.log(Group.name(gid) .. " pack up and leave: " .. Group.sideName(from) .. " are too much for them" .. (left > 0 and (" (" .. left .. " thing(s) stay behind)") or ""))
+    HN.log(Group.name(gid) .. " pack up and move to a house at " .. s.x .. "," .. s.y .. ": " .. Group.sideName(from) .. " are too much for them" .. (left > 0 and (" (" .. left .. " thing(s) stay behind)") or ""))
     return true
 end
 
@@ -551,6 +582,13 @@ end
 function War.sue(gid, g, side, now)
     local w = War.of(gid, side)
     if w == nil or w.hit == nil or now - w.hit > 7 * 1440 or Envoy.truce(gid, side, now) ~= nil then return nil end
+    if isYou(side) then -- (peace with you is asked of you, to your face)
+        if Envoy.wantsTruce(gid, side, now) >= War.SUE and (w.suedAt == nil or now - w.suedAt >= 3 * 1440) and Envoy.intend(gid, "truce", side, nil, now) then
+            w.suedAt = now
+            return "truce"
+        end
+        return nil
+    end
     local s = Group.standing(gid, side, now)
     local mine, seen = Group.strength(gid), Group.strength(side, gid)
     local ratio = mine > 0 and seen / mine or 3
@@ -609,11 +647,12 @@ function War.think(gid, g, now)
     local need = bwhy == "need" and Commons.short(gid, bkind, now) or 0
     if step ~= "raid" then
         if not Group.over(gid, "war.demand", best, bv - War.MOTIVE, now) then return nil end
-        if isYou(best) then
-            Envoy.intend(gid, "demand", best, { kind = bkind, why = bwhy }, now)
-            w = War.of(gid, best, true)
-            w.step, w.at, w.why, w.kind = "raid", now, bwhy, bkind
-            return "demand"
+        if isYou(best) then -- (a demand of you stands once one of them has made it to your face: Envoy.told, Envoy.refused)
+            if (m.meantDemand == nil or now - m.meantDemand >= War.REST) and Envoy.intend(gid, "demand", best, { kind = bkind, why = bwhy }, now) then
+                m.meantDemand = now
+                return "demand"
+            end
+            return nil
         end
         if Group.knowsHome(gid, best) == nil then return nil end
         local who = War.pick(gid, best, now, need, 5)
@@ -633,11 +672,12 @@ function War.think(gid, g, now)
     local who = War.pick(gid, best, now, need, 0)
     if isYou(best) then
         w.at, w.raidAt = now, now
+        War.addCost(gid, best, War.COST.raid, now)
         local ids = {}
         for i = 1, who ~= nil and #who or 0 do ids[i] = who[i].id end
         did("you", gid, best, ids)
         if who ~= nil and War.onRaid ~= nil then HN.tryOnce("war.onRaid", War.onRaid, gid, best, ids) end
-        return who ~= nil and War.onRaid ~= nil and "raid" or nil
+        return who ~= nil and "raid" or nil
     end
     if who == nil then
         War.addCost(gid, best, War.COST.nobody, now)

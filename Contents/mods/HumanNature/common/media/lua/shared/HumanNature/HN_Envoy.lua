@@ -38,10 +38,12 @@
 --   a truce    holds ten days, then it is just peace. A blow under a truce breaks it and is one of
 --              the worst things one side can do to another (Envoy.BROKE)
 --
--- You. Nothing is ever sent to you or decided for you far away. A group that means to ask, warn or
--- pay you keeps that as what it has in mind (Envoy.intents), for one of them to bring up when
--- they next meet you in person: that part needs words and a window and is not in this file.
--- Your own people go on an errand only when you send them (Envoy.send).
+-- You. Nothing is ever sent to you or decided for you far away (Envoy.start refuses). A group
+-- that means to ask, warn, make a demand of you or ask you for peace keeps that as what it has in
+-- mind (Envoy.intents), for one of them to bring up when they next meet you in person: that part
+-- needs words and a window and is not in this file. Nothing counts until it has been said to you
+-- (Envoy.told: now you are warned, now the demand stands) and until you have answered
+-- (Envoy.refused). Your own people go on an errand only when you send them (Envoy.send).
 --
 -- Ground you are near: an errand never starts from, or arrives on, loaded ground (as with
 -- HN_Paper's own trips, nobody appears where you could see it). The envoys wait, and after half a
@@ -81,6 +83,7 @@ Envoy.REACH = 600             -- tiles: nobody is sent further
 Envoy.HP = 60                 -- less healthy than this: they stay home
 Envoy.GO = { base = 10, nerve = 0.2, like = 0.3, fear = 0.5, hurt = 10, loyal = 0.1 } -- would they go
 Envoy.TALK_MIN = 20           -- game minutes at the other side's door
+Envoy.OFF = { 90, 140, 200 }  -- coming home to a house you are at: they stop this far off (the first that is out of your sight)
 Envoy.WAIT_H = 4              -- nobody in: they wait at the door this many hours
 Envoy.HOLD_MIN = 12 * 60      -- an end on loaded ground: they wait this long, then give it up
 Envoy.LOST_MIN = 3 * 1440     -- an errand that is still out after this: nobody is coming back
@@ -107,6 +110,7 @@ Envoy.DOUBLE = 2              -- the same again after a warning counts this many
 Envoy.WARN_FEAR, Envoy.WARN_FEAR_MOST = 4, 12 -- a warning frightens: by how much stronger they looked
 Envoy.PROUD, Envoy.PROUD_V = 65, 3 -- the proud, when they are the stronger, hold a warning against them
 Envoy.TRUCE_MIN = 10 * 1440
+Envoy.BREAKS = 6              -- what breaks a truce: a reason this heavy (a blow, a theft; not hard words)
 Envoy.BROKE = 20              -- a blow under a truce, on top of the blow
 Envoy.PEACE = 4               -- what making peace counts
 Envoy.GIFT_V = { 3, 2 }       -- a gift brought: this, and this for each thing
@@ -119,6 +123,9 @@ local KIND_WORD = { food = "food", water = "water", care = "something for wounds
 Envoy.KIND_WORD = KIND_WORD
 
 local function isPerson(s) return type(s) == "string" and string.find(s, "^n%d+$") ~= nil end
+-- Is this side you: a group with a player in it, or a player alone?
+local function isYou(side) return (Group.isId(side) and Group.isYours(side)) or (not Group.isId(side) and not isPerson(side)) end
+Envoy.isYou = isYou
 local function loaded(x, y) return getCell():getGridSquare(x, y, 0) ~= nil end
 local function pe(rec, k) return rec ~= nil and Traits.personality(rec, k) or 50 end
 local function did(t, res) Envoy.last = { k = t.k, from = t.from, to = t.to, res = res, id = t.id } end
@@ -188,17 +195,28 @@ function Envoy.weigh(gid, side, r, now)
             HN.log(Group.sideName(side) .. " have broken their word to " .. Group.name(gid))
         end
     end
-    local tr = Envoy.truce(gid, side, now)
-    if tr ~= nil and r.v <= -3 then
-        for _, p in pairs(Envoy.all()) do
-            if p.k == "truce" and ((p.from == gid and p.to == side) or (p.from == side and p.to == gid)) then Envoy.drop(p) end
-        end
-        r.v = r.v - Envoy.BROKE
-        r.what = (r.what ~= nil and (tostring(r.what) .. ", ") or "") .. "under a truce"
-        kept(gid, side, false)
-        HN.log(Group.sideName(side) .. " have broken the truce with " .. Group.name(gid))
-        if Envoy.truceBroken ~= nil then HN.tryOnce("envoy.truceBroken", Envoy.truceBroken, gid, side, now) end
+    if Envoy.truce(gid, side, now) ~= nil and r.v <= -Envoy.BREAKS then
+        if r.told then Envoy.breakTruce(gid, side, r, now) else r.tb = true end -- (not before the others know of it)
     end
+end
+-- A truce is broken by what one side did: it is over both ways, and it is one of the worst things.
+function Envoy.breakTruce(gid, side, r, now)
+    r.tb = nil
+    if Envoy.truce(gid, side, now) == nil then return end
+    for _, p in pairs(Envoy.all()) do
+        if p.k == "truce" and ((p.from == gid and p.to == side) or (p.from == side and p.to == gid)) then Envoy.drop(p) end
+    end
+    r.v = r.v - Envoy.BROKE
+    r.top = math.abs(r.v)
+    r.what = (r.what ~= nil and (tostring(r.what) .. ", ") or "") .. "under a truce"
+    kept(gid, side, false)
+    HN.log(Group.sideName(side) .. " have broken the truce with " .. Group.name(gid))
+    if Envoy.truceBroken ~= nil then HN.tryOnce("envoy.truceBroken", Envoy.truceBroken, gid, side, now) end
+end
+local toldHook = Group.toldHook
+Group.toldHook = function(gid, side, r, now)
+    if toldHook ~= nil then toldHook(gid, side, r, now) end
+    if Envoy.ON and r.tb then Envoy.breakTruce(gid, side, r, now) end
 end
 Envoy.truceBroken = nil -- fn(gid, side, now): HN_War listens
 local weighHook = Group.weighHook
@@ -339,6 +357,8 @@ end
 function Envoy.start(gid, kind, to, who, data, now)
     now = now or Group.now()
     local home, dest = Group.home(gid), Envoy.place(to)
+    to = Group.side(to) -- (where those people are now)
+    if isYou(to) then return nil, "you" end -- (nothing is ever sent to you far away: Envoy.intend)
     if home == nil then return nil, "home" end
     if dest == nil then return nil, "where" end
     if Envoy.busy(gid) ~= nil then return nil, "busy" end
@@ -388,6 +408,9 @@ function Envoy.hour(now)
             if not alive then HN.log("Nobody comes back from the errand to " .. Group.sideName(t.to)) end
         elseif now - t.at > Envoy.LOST_MIN then
             finish(t, "lost")
+        elseif t.stage == "out" and now >= t.arrive and (isYou(t.to) or (Group.isId(t.to) and Group.get(t.to) == nil) or (not Group.isId(t.to) and Store.get(t.to) == nil)) then
+            t.stage, t.back, t.res = "back", now + t.walk, "gone" -- (those people are no more, or are with you now: they turn round)
+            did(t, t.res)
         elseif t.stage == "out" and now >= t.arrive then
             if loaded(t.x, t.y) and not (Envoy.inPerson ~= nil and HN.tryOnce("envoy.inPerson", Envoy.inPerson, t) == true) then
                 t.held = t.held or now -- (you are there: they wait out of sight)
@@ -419,9 +442,26 @@ function Envoy.hour(now)
                 end
             end
         elseif t.stage == "back" and now >= t.back then
-            if not loaded(t.fx, t.fy) then
-                for i = 1, #who do Store.setPos(who[i], t.fx, t.fy, t.fz) end
-            end -- (else: HN_Paper walks them home when nobody is looking)
+            for i = 1, #who do -- (each to their own house: friends who came along live elsewhere)
+                local h = who[i].home
+                local hx, hy, hz = t.fx, t.fy, t.fz
+                if h ~= nil then hx, hy, hz = h.x, h.y, h.z or 0 end
+                if not loaded(hx, hy) then
+                    Store.setPos(who[i], hx, hy, hz)
+                else -- (you are there: they stop a way off, and HN_Paper walks them in when nobody is looking)
+                    local dx, dy = t.x - hx, t.y - hy
+                    local d = math.sqrt(dx * dx + dy * dy)
+                    for _, far in ipairs(Envoy.OFF) do
+                        if d > far then
+                            local x, y = math.floor(hx + dx / d * far), math.floor(hy + dy / d * far)
+                            if not loaded(x, y) then
+                                Store.setPos(who[i], x, y, 0)
+                                break
+                            end
+                        end
+                    end
+                end
+            end
             local act = Envoy.acts[t.k]
             if act ~= nil and act.home ~= nil then HN.tryOnce("envoy.home." .. t.k, act.home, t, who, now) end
             finish(t, t.res)
@@ -484,10 +524,12 @@ Envoy.acts.ask = { arrive = function(t, who, hosts, now)
     local v, gift = Envoy.wouldGive(b, a, kind, now)
     local list, sum = {}, 0
     if Group.over(b, "envoy.give", a, v, now) then list, sum = handOver(b, kind, who, now) end
+    -- (what lies in their real cupboard cannot change hands far away: only what is on their list)
     local ma = Group.slot(a, b)
     ma.has = ma.has or {}
+    local would = Group.over(b, "envoy.give", a, v, now)
     if #list == 0 then
-        if Commons.short(b, kind, now) >= Envoy.SPARE then -- (they have none to spare, and say so: nobody holds that against them)
+        if would or Commons.short(b, kind, now) >= Envoy.SPARE then -- (they have none to spare, or none to hand: nobody holds that against them)
             ma.has[kind], ma.hasAt = false, now
             HN.log(Group.name(b) .. " have no " .. KIND_WORD[kind] .. " to spare for " .. Group.name(a))
             return "none"
@@ -633,7 +675,10 @@ end }
 function Envoy.known(gid)
     local out = {}
     local g = Group.get(gid)
-    for side in pairs(g ~= nil and g.mem or {}) do out[side] = true end
+    for side in pairs(g ~= nil and g.mem or {}) do
+        local s = Group.side(side) -- (where those people are now: somebody who was alone may be with you today)
+        if s ~= gid and (Group.isId(s) and Group.get(s) ~= nil or Store.get(s) ~= nil or not isPerson(s)) then out[s] = true end
+    end
     for _, id in ipairs(Group.members(gid)) do
         local r = Store.get(id)
         for key in pairs(r ~= nil and r.met or {}) do
@@ -649,14 +694,39 @@ local function sorted(set)
     table.sort(l)
     return l
 end
-local function isYou(side) return (Group.isId(side) and Group.isYours(side)) or (not Group.isId(side) and not isPerson(side)) end
-
 -- What they have in mind for you: kept until one of them brings it up, or it is let go.
+-- Nothing comes of it until one of them has said it to you (Envoy.told). The heavier thing stays:
+-- a demand is not put aside for a question. Returns true when it is new.
+Envoy.WEIGHT = { ask = 1, pay = 1, gift = 1, truce = 2, warn = 3, demand = 4 }
 function Envoy.intend(gid, kind, side, data, now)
     local g = Group.get(gid)
-    if g == nil then return end
+    if g == nil then return false end
+    local old = g.intent
+    if old ~= nil and now - old.at <= Envoy.INTENT_MIN and (Envoy.WEIGHT[old.k] or 0) >= (Envoy.WEIGHT[kind] or 0) then return false end
     g.intent = { k = kind, to = side, at = now, d = data }
     Envoy.last = { k = kind, from = gid, to = side, res = "intent" }
+    return true
+end
+-- One of them has said it to you (for whoever plays that: a talk, a walk-up). Now it counts: you
+-- are warned; a demand stands, and what you answer is Envoy.answered. Returns what was said.
+function Envoy.told(gid, now)
+    local g = Group.get(gid)
+    local i = g ~= nil and g.intent or nil
+    if i == nil then return nil end
+    now = now or Group.now()
+    g.intent = nil
+    if i.k == "warn" then Group.slot(gid, i.to).warned = now end
+    if i.k == "demand" and HN.War ~= nil then
+        local w = HN.War.of(gid, i.to, true)
+        w.asked, w.at, w.kind = now, now, i.d ~= nil and i.d.kind or "food"
+    end
+    return i
+end
+-- You have answered a demand of theirs: no. (Yes is the things you hand over, in person.)
+function Envoy.refused(gid, side, now)
+    if HN.War == nil then return end
+    local w = HN.War.of(gid, side, true)
+    w.step, w.at = "raid", now or Group.now()
 end
 -- All that groups have in mind for this player: { { gid, k, d, at } }.
 function Envoy.intents(key, now)
@@ -680,14 +750,16 @@ function Envoy.think(gid, g, now)
     -- pay what is owed
     for _, p in ipairs(Envoy.pacts(gid, nil, "debt")) do
         local spare = Envoy.SPARE + (pe(voice, "honesty") - 50) / 100 * 0.4
-        if Commons.short(gid, p.kind, now) < spare and Group.knowsHome(gid, p.to) ~= nil then
+        local listed = 0 -- (only what is on their list can be carried there: not what is in pockets or a real cupboard)
+        local ammo = Commons.ammoOf(g, Group.members(gid))
+        for _, e in ipairs(g.stock or {}) do if Commons.kind(e, ammo) == p.kind and Commons.amount(e, p.kind, now) > 0 then listed = listed + 1 end end
+        if listed > 0 and not isYou(p.to) and Commons.short(gid, p.kind, now) < spare and Group.knowsHome(gid, p.to) ~= nil then
             local who = Envoy.pick(gid, 1, p.to, now, true)
             if who ~= nil then
                 local t, why = Envoy.start(gid, "pay", p.to, who, { kind = p.kind, pact = p.id, owed = p.v }, now)
                 if t ~= nil then
-                    Envoy.mark(t, loadUp(gid, p.kind, p.v, who, now))
-                    if (t.d.cargo or 0) > 0 then return "pay" end
-                    finish(t, "nothing") -- (nothing to pay with after all)
+                    if #Envoy.mark(t, loadUp(gid, p.kind, p.v, who, now)) > 0 then return "pay" end
+                    finish(t, "nothing") -- (they could not carry any of it: nobody goes with empty hands)
                 end
             end
         end
@@ -705,10 +777,11 @@ function Envoy.think(gid, g, now)
             if fresh then
                 local s = Group.standing(gid, side, now)
                 if s.word ~= "afraid" and not Group.over(gid, "envoy.warn", side, s.like - Envoy.WARN, now) then
-                    if isYou(side) then
-                        Envoy.intend(gid, "warn", side, nil, now)
-                        m.warned = now
-                        return "warn"
+                    if isYou(side) then -- (you are warned when one of them has told you: Envoy.told)
+                        if (m.meant == nil or now - m.meant >= Envoy.WARN_AGAIN) and Envoy.intend(gid, "warn", side, nil, now) then
+                            m.meant = now
+                            return "warn"
+                        end
                     elseif Group.knowsHome(gid, side) ~= nil then
                         local who = Envoy.pick(gid, 2, side, now)
                         if who ~= nil and Envoy.start(gid, "warn", side, who, nil, now) ~= nil then return "warn" end
@@ -732,8 +805,8 @@ function Envoy.think(gid, g, now)
         if best ~= nil then
             Group.slot(gid, best).asked = now
             if isYou(best) then
-                Envoy.intend(gid, "ask", best, { kind = kind }, now)
-                return "ask"
+                if Envoy.intend(gid, "ask", best, { kind = kind }, now) then return "ask" end
+                return nil
             end
             local who = Envoy.pick(gid, 2, best, now, true)
             if who ~= nil and Envoy.start(gid, "ask", best, who, { kind = kind }, now) ~= nil then return "ask" end
@@ -749,9 +822,9 @@ function Envoy.think(gid, g, now)
                 if who ~= nil then
                     local t = Envoy.start(gid, "gift", side, who, { kind = "food" }, now)
                     if t ~= nil then
-                        Envoy.mark(t, loadUp(gid, "food", 1.2, who, now))
                         Group.slot(gid, side).gave = now
-                        return "gift"
+                        if #Envoy.mark(t, loadUp(gid, "food", 1.2, who, now)) > 0 then return "gift" end
+                        finish(t, "nothing")
                     end
                 end
             end

@@ -76,8 +76,8 @@ do
     H2.moveIn(m, hh, "love", "player") G.sync()
     for _ = 1, 5 do C.put(m.grp, entry("Base.Plank")) end
     S.remove(m.id) G.sync()
-    local left = S.houses("left")
-    H.expect(left.yours ~= nil and #left.yours == 5, "the last one who lived with you dies: what was put by is kept with the house")
+    local left = S.houses("grpLeft")
+    H.expect(left.yours ~= nil and #left.yours.l == 5, "the last one who lived with you dies: what was put by is kept with the house")
     local n = person()
     hh = H2.found({ b = "yours", x = 100, y = 100, z = 0, q = 20 }, nil)
     S.houses("hh")[hh].you = { player = true }

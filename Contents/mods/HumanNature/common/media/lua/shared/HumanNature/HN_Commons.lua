@@ -42,7 +42,8 @@
 --
 -- Saved, on the group: g.stock = { entries }, g.real = { entries, as last seen in the cupboard },
 -- g.owe = { [type] = n }, g.asks = { [key] = { types, n, why, at } }, g.full = try the cupboard
--- again after. All numbers are Joe's to change. Hook: Commons.changed (fn(gid)).
+-- again after. Store.houses("grpLeft")[building] = { l = { entries } }: what was put by in a house
+-- nobody lives in any more, for whoever lives there next. All numbers are Joe's to change. Hook: Commons.changed (fn(gid)).
 --
 -- Call rate: with the paper hour, once a game hour per survivor: two table reads for anybody in
 -- no group, near you, or out; for a member at home one pass over what they carry and one over the
@@ -526,7 +527,7 @@ function Commons.spare(rec, g, now)
     local held = HN.Fight ~= nil and HN.Fight.held[rec.id] or nil
     local bandages, rounds, water = 0, 0, 0
     Carry.best(rec, function(x)
-        if held ~= nil and held.e == x then return nil end
+        if (held ~= nil and held.e == x) or x == bestW or x == gun then return nil end -- (what they fight with stays on them, asked for or not)
         if x.wd ~= nil and x ~= bestW then add(x)
         elseif x.g and x ~= gun then add(x)
         elseif x.bp ~= nil and x.bp > 1 and string.find(x.t, "Dirty", 1, true) == nil then
@@ -582,8 +583,14 @@ Paper.onHour = function(id)
     local rec = Commons.ON and Store.get(id) or nil
     local g = rec ~= nil and rec.grp ~= nil and Group.get(rec.grp) or nil
     if g ~= nil and Commons.atStores(rec, g) then HN.tryOnce("commons.serve", Commons.serve, rec, g) end
+    local box = g ~= nil and rec.home ~= nil and rec.home.box or nil
+    local food = box ~= nil and box.food or nil
     onHour(id)
-    if g ~= nil and Store.get(id) == rec and Group.get(rec.grp) == g and Commons.atStores(rec, g) then HN.tryOnce("commons.putBy", Commons.putBy, rec, g) end
+    if g ~= nil and Store.get(id) == rec and Group.get(rec.grp) == g then
+        local b2 = rec.home ~= nil and rec.home.box or nil
+        if food ~= nil and b2 == box and (box.food or 0) < food then HN.tryOnce("commons.tell", Commons.tell, rec, g, true) end -- (they ate out of the cupboard: there is less for all of them)
+        if Commons.atStores(rec, g) then HN.tryOnce("commons.putBy", Commons.putBy, rec, g) end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -601,28 +608,54 @@ function Commons.look(g, obj)
             if it ~= nil and not instanceof(it, "Food") then out[#out + 1] = Carry.read(it) end
         end
     end
+    -- (what was used up far away since is still lying there: it is spoken for)
+    local owe = {}
+    for t, n in pairs(g.owe or {}) do owe[t] = n end
+    for i = #out, 1, -1 do
+        if (owe[out[i].t] or 0) > 0 then
+            owe[out[i].t] = owe[out[i].t] - 1
+            table.remove(out, i)
+        end
+    end
     g.real, g.realAt = out, Group.now()
     touch(g.id)
     return out
 end
 -- One of them stands at their larder and counts (HN_Larder): they see the rest of it too.
+-- What one of them knows is in the larder, the others of the house know too (each keeps their own
+-- note of it, HN_House: this keeps the notes the same). lower: only ever down (somebody ate).
+function Commons.tell(rec, g, lower)
+    local box = rec.home ~= nil and rec.home.box or nil
+    if box == nil or box.food == nil then return end
+    for _, id in ipairs(Group.members(g.id)) do
+        local o = Store.get(id)
+        local ob = o ~= nil and o ~= rec and o.home ~= nil and o.home.b == rec.home.b and o.home.box or nil
+        if ob ~= nil and ob.x == box.x and ob.y == box.y and (not lower or (ob.food or 0) > box.food) then ob.food, ob.at = box.food, box.at end
+    end
+end
 local count = Larder.count
 Larder.count = function(rec, obj)
     count(rec, obj)
     local g = Commons.ON and rec.grp ~= nil and Group.get(rec.grp) or nil
-    if g ~= nil and g.hh ~= nil and rec.hh == g.hh and Larder.mine(rec, obj) then HN.tryOnce("commons.look", Commons.look, g, obj) end
+    if g == nil or g.hh == nil or rec.home == nil or g.b ~= rec.home.b or not Larder.mine(rec, obj) then return end -- (only at the group's own house)
+    HN.tryOnce("commons.look", Commons.look, g, obj)
+    HN.tryOnce("commons.tell", Commons.tell, rec, g, false)
 end
 
 -- So many of each type out of a real container: what was used up far away. Returns how many.
-local function takeOut(c, owe)
+local function takeOut(obj, owe)
     local out = 0
-    local items = c:getItems()
-    for j = items:size() - 1, 0, -1 do
-        local it = items:get(j)
-        local t = it ~= nil and it:getFullType() or nil
-        if t ~= nil and (owe[t] or 0) > 0 then
-            c:DoRemoveItem(it)
-            owe[t], out = owe[t] - 1, out + 1
+    local cs = Places.containers(obj)
+    for i = 1, cs ~= nil and #cs or 0 do
+        local c = cs[i]
+        local items = c:getItems()
+        for j = items:size() - 1, 0, -1 do
+            local it = items:get(j)
+            local t = it ~= nil and it:getFullType() or nil
+            if t ~= nil and (owe[t] or 0) > 0 then
+                c:DoRemoveItem(it)
+                owe[t], out = owe[t] - 1, out + 1
+            end
         end
     end
     return out
@@ -647,7 +680,7 @@ function Commons.settle(rec, g, nowMin)
     local c = Larder.container(obj)
     if c == nil then return false end
     Places.explore(c)
-    local out = owes and takeOut(c, g.owe) or 0
+    local out = owes and takeOut(obj, g.owe) or 0
     g.owe = nil -- (what is not there any more, somebody else took: that is that)
     local into, left = 0, {}
     for i = 1, g.stock ~= nil and #g.stock or 0 do
@@ -677,14 +710,13 @@ end
 function Commons.hour(now)
     local cell = getCell ~= nil and getCell() or nil
     if cell == nil then return end
+    local left = Store.houses("grpLeft")
     for gid, g in pairs(Group.all()) do
-        local lives = g.hh ~= nil and Store.houses("hh")[g.hh] or nil
-        local left = lives ~= nil and Store.houses("left")[lives.b] or nil
-        if left ~= nil then -- (what was put by when nobody else was left)
+        if g.b ~= nil and left[g.b] ~= nil then -- (what somebody left put by in this house is theirs who live there now)
             g.stock = g.stock or {}
-            for i = 1, #left do g.stock[#g.stock + 1] = left[i] end
-            Store.houses("left")[lives.b] = nil
-            cache[gid] = nil
+            for i = 1, #left[g.b].l do g.stock[#g.stock + 1] = left[g.b].l[i] end
+            left[g.b] = nil
+            touch(gid)
         end
         local owes = false
         for _ in pairs(g.owe or {}) do owes = true break end
@@ -713,10 +745,6 @@ Group.onChange(function(what, gid, other, ids)
     if what == "merged" then -- (two became one: one store)
         local g, o = Group.get(gid), Group.get(other)
         if g == nil or o == nil then return end
-        for _, id in ipairs(ids or {}) do
-            local r = Store.get(id)
-            if r ~= nil and r.grp ~= gid and r.home ~= nil and r.home.b == o.hb then return end
-        end
         g.stock = g.stock or {}
         for i = 1, o.stock ~= nil and #o.stock or 0 do g.stock[#g.stock + 1] = o.stock[i] end
         o.stock = nil
@@ -724,25 +752,28 @@ Group.onChange(function(what, gid, other, ids)
             g.asks = g.asks or {}
             if g.asks[key] == nil then g.asks[key] = a end
         end
+    elseif what == "moved" then -- (another house: what they knew of the old cupboard is no use here)
+        local g = Group.get(gid)
+        if g ~= nil then g.real, g.realAt, g.owe, g.full = nil, nil, nil, nil end
     elseif what == "gone" then -- (whoever still lives in the house keeps what is in it)
         local g = Group.get(gid)
         if g == nil or g.stock == nil or #g.stock == 0 then return end
-        local hh = g.hh ~= nil and Store.houses("hh")[g.hh] or nil
         local keeper = nil
         for _, id in ipairs(ids or {}) do
             local r = Store.get(id)
-            if r ~= nil and r.home ~= nil and r.home.b == (hh ~= nil and hh.b or g.hb) and keeper == nil then keeper = r end
+            if r ~= nil and r.home ~= nil and g.b ~= nil and r.home.b == g.b and keeper == nil then keeper = r end
         end
         if keeper ~= nil then
             keeper.home.store = keeper.home.store or {}
             for i = 1, #g.stock do keeper.home.store[#keeper.home.store + 1] = g.stock[i] end
             HN.log(name(keeper) .. " is left with what was put by: " .. #g.stock .. " thing(s)")
-        elseif g.hb ~= nil and Group.isYours(gid) then -- (you still live there: kept with the building, for whoever moves in next)
-            local left = Store.houses("left")
-            left[g.hb] = left[g.hb] or {}
-            for i = 1, #g.stock do left[g.hb][#left[g.hb] + 1] = g.stock[i] end
+        elseif g.b ~= nil then -- (nobody lives there now: it stays in the house, for whoever lives there next)
+            local left = Store.houses("grpLeft")
+            left[g.b] = left[g.b] or { l = {}, at = Group.now() }
+            for i = 1, #g.stock do left[g.b].l[#left[g.b].l + 1] = g.stock[i] end
+            HN.log("Nobody is left where " .. #g.stock .. " thing(s) were put by: they stay in the house")
         else
-            HN.log("Nobody is left where " .. #g.stock .. " thing(s) were put by: they stay behind")
+            HN.log("People on the road part: " .. #g.stock .. " thing(s) they had put by are left where they lay")
         end
         g.stock = nil
     end

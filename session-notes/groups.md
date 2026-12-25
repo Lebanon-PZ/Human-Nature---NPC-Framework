@@ -25,6 +25,10 @@
 - **Test people have nothing.** No water, no weapons: so they want those first, whatever the check is about. Say what a check is not about and switch it off.
 - **A house full of food still sells a bandage,** only dearer. A check that expected "no" was wrong. Expect slopes, not walls.
 
+- **Two readers found eighteen faults in code with 300 green checks.** The kinds: a rule from the plan that the code did not follow in the case I had not tried (the house keeps the stores); one question asked two ways ("do we have it" against "can we carry it"); a step taken in a group's head that should only count once it is said to the player's face; a remembered cupboard not tied to a place. Each has a check in `groupsReview`. Ask readers for proof: situation, line, what the player ends up with.
+- **`rec.pp` is shared ground.** HN_Paper owns it. An errand sets `{ til, trip }`; Paper frees it at `til` by itself (3 days), so nobody can be stuck for ever, and a body being built clears it.
+- **The house is the anchor.** `g.hh` is the household, `g.b` the building (kept because the household's record may be gone when it is needed). What a group knows of its real cupboard (`g.real`, `g.owe`) is dropped when either changes.
+
 ## Joe's rules that shaped it
 
 All organic, no kingdoms, no ranks handed out (the say); knowledge from sight (a reason is only the group's once the one who saw it is back); weigh, don't cap; grey, not black and white (the standing's lines are blurred per group and per week); never a number on screen; your camp is one more group, and nothing is decided for you; nothing from nowhere (a thing leaves one place and is in another).
