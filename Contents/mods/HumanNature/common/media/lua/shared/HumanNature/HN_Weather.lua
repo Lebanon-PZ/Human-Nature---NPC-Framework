@@ -92,6 +92,8 @@ Weather.STOCK = { rain = 16, cold = 7, wet = 4 } -- off going out for supplies: 
 Weather.STAY_H = 6                   -- game hours in one place, at most, before they think of something else
 Weather.LOOK_MS = 10000              -- under a roof: is it better? this often (game time)
 Weather.test = nil                   -- { air, wind, rain }: a test's own weather
+Weather.FAIR = { air = 18, rain = 0 } -- while a one-press test about people runs (RT.talkTesting): nobody walks out of it to get warm
+local function test() return Weather.test or HN.RT ~= nil and HN.RT.talkTesting ~= nil and Weather.FAIR or nil end
 
 local levels = {}                    -- session: id -> { cold, hot, wet, nose }
 local lastMin = nil
@@ -325,8 +327,8 @@ function Weather.at(body, rec, st)
     local e = { rain = 0 }
     local sq = body:getCurrentSquare()
     e.roof = sq == nil or sq:isInARoom() or not sq:isOutside()
-    if Weather.test ~= nil then
-        e.air, e.wind, e.rain = Weather.test.air, Weather.test.wind or Weather.test.air, e.roof and 0 or Weather.test.rain or 0
+    if test() ~= nil then
+        e.air, e.wind, e.rain = test().air, test().wind or test().air, e.roof and 0 or test().rain or 0
     else
         local cm = getClimateManager()
         e.air, e.wind = cm:getAirTemperatureForCharacter(body, false), cm:getAirTemperatureForCharacter(body, true)
@@ -442,14 +444,14 @@ end
 
 -- The air out of doors, as last read.
 function Weather.outside()
-    if Weather.test ~= nil then return Weather.test.air end
+    if test() ~= nil then return test().air end
     return sky.air
 end
 
 -- Not a day for going out.
 function Weather.putOff(rec, st)
     if not Weather.ON or rec.wx == nil then return 0 end
-    local rain = Weather.test ~= nil and Weather.test.rain or sky.rain
+    local rain = test() ~= nil and test().rain or sky.rain
     return Weather.STOCK.rain * rain + Weather.STOCK.cold * math.max(Weather.coldLevel(rec), Weather.hotLevel(rec)) + Weather.STOCK.wet * Weather.wetLevel(rec)
 end
 local stockScore = Stock.score
@@ -475,7 +477,7 @@ function Weather.want(rec, st)
     weigh(Weather.SCORE.cold[Weather.coldLevel(rec)], "cold")
     weigh(Weather.SCORE.hot[Weather.hotLevel(rec)], "hot")
     weigh(Weather.SCORE.wet[Weather.wetLevel(rec)], "wet")
-    local rain = Weather.test ~= nil and Weather.test.rain or sky.rain
+    local rain = test() ~= nil and test().rain or sky.rain
     if rain ~= nil and rain >= 0.1 then
         local keeps = (rec.clo or Weather.BARE).r
         weigh(Weather.RAIN * rain * (1 - keeps) * (0.7 + 0.6 * Traits.personality(rec, "caution") / 100), "rain")
