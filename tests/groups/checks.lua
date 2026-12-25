@@ -831,6 +831,194 @@ local function groupsG4()
     HN.removeAll()
 end
 
+---------------------------------------------------------------------------
+-- G5. Trade between groups (HN_Barter)
+---------------------------------------------------------------------------
+local function stock(gid, t, n) for _ = 1, n do HN.Commons.put(gid, entry(t), true) end hours(1 / 30) end
+
+local function groupsG5()
+    local price
+    local function fresh(xa, pb)
+        session({ Group = true, Commons = true, Envoy = true, Barter = true })
+        HN.Commons.SHORT.water = function() return 0 end -- (water and weapons are not what these checks are about)
+        HN.Commons.SHORT.arms = function() return 0 end
+        return twoGroups(xa, xa + 100, 3, nil, pb)
+    end
+    local A, B, ga, gb = fresh(50000)
+    local G, C, E, Bt, S, Ca, Gr, Gv = HN.Group, HN.Commons, HN.Envoy, HN.Barter, HN.Store, HN.Carry, HN.Grudge, HN.Give
+    H.expect(Bt ~= nil and Bt.wares(ga, G.now()) == nil, "people with nothing have nothing to sell")
+    -- A has apples and no bandages; B has bandages and nothing to eat
+    stock(ga, "Base.Apple", 60); stock(gb, "Base.Bandage", 12)
+    local have, want = Bt.wares(ga, G.now())
+    H.expect(have == "food" and want == "care", "plenty of food and nothing for wounds: food to sell, bandages wanted")
+    local apple, bandage = entry("Base.Apple"), entry("Base.Bandage")
+    H.expect(Bt.worth(gb, apple, "food", G.now()) > Bt.worth(ga, apple, "food", G.now()) * 2 and Bt.worth(ga, bandage, "care", G.now()) > Bt.worth(gb, bandage, "care", G.now()) * 2, "an apple is worth more to the hungry, a bandage more to those with none")
+    H.expect(G.standing(ga, gb).word == "nothing" and near(Bt.edge(ga, gb, G.now()), HN.Trade.EDGE), "strangers want a bit more than even")
+    H.expect(Bt.partner(ga, have, want, G.now()) == gb, "they know one house to take it to")
+    H.expect(E.think(ga, G.get(ga), G.now()) == nil and Bt.think(ga, G.get(ga), G.now()) == "trade", "nothing else to see to: they set out to trade")
+    local t = E.busy(ga)
+    local carried = 0
+    for _, id in ipairs(t.who) do carried = carried + Ca.count(S.get(id), "Base.Apple") end
+    H.expect(t.k == "trade" and #t.d.cargo == Bt.MOST and carried == Bt.MOST and #C.of(ga) == 60 - Bt.MOST, "the goods are in the carriers' packs, out of the stores")
+    errands(1)
+    local bandages = 0
+    for _, id in ipairs(t.who) do bandages = bandages + Ca.count(S.get(id), "Base.Bandage") end
+    H.expect(Bt.last.res == "swap" and Bt.last.give >= 1 and bandages == Bt.last.get and bandages >= 2 and C.count(gb, "Base.Bandage") == 12 - bandages and C.count(gb, "Base.Apple") == Bt.last.give, "at the door: apples into their stores, bandages into the callers' packs (" .. tostring(Bt.last.give) .. " for " .. tostring(Bt.last.get) .. ")")
+    H.expect(Bt.last.get <= 6, "however good the offer, never more than half of what they have of it")
+    local total = 0
+    for _, id in ipairs(t.who) do total = total + Ca.count(S.get(id), "Base.Apple") end
+    H.expect(total + C.count(gb, "Base.Apple") + #C.of(ga) == 60 and bandages + C.count(gb, "Base.Bandage") == 12, "nothing is made and nothing is lost")
+    local ma, mb = G.get(ga).mem[gb], G.get(gb).mem[ga]
+    H.expect(ma.deals == 1 and mb.deals == 1 and ma.got.care ~= nil and mb.got.food ~= nil, "both remember the swap, and what they had by it")
+    price = Bt.last.give / Bt.last.get
+    errands(1)
+    hours(1); G.passOn(ga, G.now()); G.passOn(gb, G.now()); hours(1)
+    H.expect(G.memory(ga, gb) > 0.5 and G.memory(gb, ga) > 0.5, "a fair swap counts a little for both")
+    C.use(gb, "Base.Apple", 100)
+    hours(1 / 30)
+    H.expect(G.standing(gb, ga).need > 0.2, "the hungry house needs the people who bring it food")
+    H.expect(Bt.think(ga, G.get(ga), G.now()) == nil, "not again the next day")
+
+    -- not worth it to people who have plenty themselves; and none to spare
+    A, B, ga, gb = fresh(51000)
+    G, C, E, Bt, S, Ca, Gr, Gv = HN.Group, HN.Commons, HN.Envoy, HN.Barter, HN.Store, HN.Carry, HN.Grudge, HN.Give
+    stock(ga, "Base.Apple", 60); stock(gb, "Base.Bandage", 12); stock(gb, "Base.Apple", 120)
+    H.expect(Bt.think(ga, G.get(ga), G.now()) == "trade", "(they set out)")
+    errands(1)
+    H.expect(Bt.last.res == "swap" and Bt.last.give / Bt.last.get >= 2.5 and price < 1.6, "a house full of food wants a good many more apples for a bandage than a hungry one did (" .. Bt.last.give .. " for " .. Bt.last.get .. ")")
+    -- ... and with nothing they want at all, there is no swap
+    A, B, ga, gb = fresh(51500)
+    G, C, E, Bt, S, Ca, Gr, Gv = HN.Group, HN.Commons, HN.Envoy, HN.Barter, HN.Store, HN.Carry, HN.Grudge, HN.Give
+    stock(ga, "Base.Apple", 60); stock(gb, "Base.Bandage", 2); stock(gb, "Base.Apple", 400)
+    HN.Commons.ROOM = 1000
+    stock(gb, "Base.Apple", 400)
+    local c9 = { entry("Base.Apple") }
+    H.expect(select(4, Bt.offer(ga, gb, c9, "food", "care", G.now())) == "worth", "one apple, to people with a cellar full: not worth a bandage to them")
+    errands(1)
+    A, B, ga, gb = fresh(52000)
+    G, C, E, Bt, S, Ca, Gr, Gv = HN.Group, HN.Commons, HN.Envoy, HN.Barter, HN.Store, HN.Carry, HN.Grudge, HN.Give
+    stock(ga, "Base.Apple", 60)
+    H.expect(Bt.think(ga, G.get(ga), G.now()) == "trade", "(they set out)")
+    errands(1)
+    H.expect(Bt.last.res == "none", "the others have none of it themselves: no swap")
+    errands(1)
+
+    -- the callers have to think it worth it too
+    A, B, ga, gb = fresh(52500)
+    G, C, E, Bt, S, Ca, Gr, Gv = HN.Group, HN.Commons, HN.Envoy, HN.Barter, HN.Store, HN.Carry, HN.Grudge, HN.Give
+    stock(ga, "Base.Bandage", 12); stock(gb, "Base.Bandage", 12)
+    local c8 = { entry("Base.Apple"), entry("Base.Apple") }
+    H.expect(select(4, Bt.offer(ga, gb, c8, "food", "care", G.now())) == "worth", "their last apples for bandages they have plenty of: the callers would not, whatever the hosts put down")
+
+    -- friends give a better price; a feared side gets one too, and it is held against it
+    A, B, ga, gb = fresh(53000)
+    G, C, E, Bt, S, Ca, Gr, Gv = HN.Group, HN.Commons, HN.Envoy, HN.Barter, HN.Store, HN.Carry, HN.Grudge, HN.Give
+    local e0 = Bt.edge(gb, ga, G.now())
+    regard(ga, gb, 50)
+    local e1 = Bt.edge(gb, ga, G.now())
+    H.expect(e1 < e0 - 0.1, "friends ask less of each other")
+    A, B, ga, gb = fresh(54000)
+    G, C, E, Bt, S, Ca, Gr, Gv = HN.Group, HN.Commons, HN.Envoy, HN.Barter, HN.Store, HN.Carry, HN.Grudge, HN.Give
+    for _, b in ipairs(B) do for _, a in ipairs(A) do Gr.scare(b, a.id, 40) end end
+    G.passOn(gb, G.now()); hours(1)
+    local e2, forced = Bt.edge(gb, ga, G.now())
+    H.expect(forced == true and e2 < 0, "people who are afraid of the callers settle for less than even")
+    stock(ga, "Base.Apple", 60); stock(gb, "Base.Bandage", 12); stock(gb, "Base.Apple", 20)
+    local who = { A[2], A[3] }
+    local cargo = {}
+    for i = 1, 2 do cargo[i] = entry("Base.Apple") Ca.put(A[2], cargo[i]) end
+    local give, get, leaned = Bt.offer(ga, gb, cargo, "food", "care", G.now())
+    H.expect(give ~= nil and leaned == true, "a swap they would not have made with anybody else")
+    Bt.done(ga, gb, "food", "care", give, get, leaned, who, B, G.now())
+    G.passOn(gb, G.now()); hours(1)
+    local leanedNoted = false
+    for _, r in ipairs(G.reasons(gb, ga)) do if r.r.k == "leaned" then leanedNoted = true end end
+    H.expect(leanedNoted and G.get(gb).mem[ga].std == nil, "and it is held against the ones who leaned on them")
+
+    -- shut out, and let in again
+    A, B, ga, gb = fresh(55000)
+    G, C, E, Bt, S, Ca, Gr, Gv = HN.Group, HN.Commons, HN.Envoy, HN.Barter, HN.Store, HN.Carry, HN.Grudge, HN.Give
+    stock(ga, "Base.Apple", 60); stock(gb, "Base.Bandage", 12)
+    H.expect(Bt.shut(gb, ga) == false, "(dealing)")
+    Gr.add(B[1], A[1].id, 20, nil, { k = "struck", what = "robbed on the road" })
+    H.expect(Bt.shut(gb, ga) == true and Bt.shut(ga, gb) == false, "robbed by one of them: no more dealings with that side")
+    H.expect(Bt.partner(ga, "food", "care", G.now()) == nil, "nobody carries goods to people who have shut them out")
+    local c2 = { entry("Base.Apple"), entry("Base.Apple") }
+    H.expect(select(4, Bt.offer(ga, gb, c2, "food", "care", G.now())) == "shut", "and at the door they are turned away")
+    hours(24)
+    G.note(gb, ga, { k = "gift", v = 5, what = "brought them food unasked" })
+    H.expect(Bt.shut(gb, ga) == false, "made good: they deal again")
+    Gr.add(B[1], A[1].id, 20, nil, { k = "struck", what = "robbed again" })
+    hours(Bt.SHUT_MIN / 60 + 1)
+    H.expect(Bt.shut(gb, ga) == false, "or it wears off in about three weeks")
+
+    -- people who come regularly are expected
+    A, B, ga, gb = fresh(56000)
+    G, C, E, Bt, S, Ca, Gr, Gv = HN.Group, HN.Commons, HN.Envoy, HN.Barter, HN.Store, HN.Carry, HN.Grudge, HN.Give
+    for i = 1, Bt.STANDING do
+        H.expect((G.get(gb).mem or {})[ga] == nil or G.get(gb).mem[ga].std == nil, "(not yet regulars, swap " .. i .. ")")
+        Bt.done(ga, gb, "food", "care", { entry("Base.Apple") }, { entry("Base.Bandage") }, false, { A[2] }, B, G.now())
+        hours(30)
+    end
+    local m2 = G.get(gb).mem[ga]
+    H.expect(m2.std == true and m2.expect ~= nil and m2.deals == Bt.STANDING, "three good swaps: they expect them again")
+    local l0 = G.memory(gb, ga)
+    hours(Bt.EXPECT / 60 + 1)
+    Bt.think(gb, G.get(gb), G.now())
+    hours(1)
+    H.expect(m2.missed == 1 and m2.std == true and G.memory(gb, ga) < l0, "they do not come: it cools")
+    for _ = 1, Bt.MISSES - 1 do
+        hours(Bt.EXPECT / 60 + 1)
+        Bt.think(gb, G.get(gb), G.now())
+    end
+    H.expect(m2.std == nil and m2.expect == nil, "three times: they are not expected any more")
+
+    -- taken off the carriers on the way: less to swap
+    A, B, ga, gb = fresh(57000)
+    G, C, E, Bt, S, Ca, Gr, Gv = HN.Group, HN.Commons, HN.Envoy, HN.Barter, HN.Store, HN.Carry, HN.Grudge, HN.Give
+    stock(ga, "Base.Apple", 60); stock(gb, "Base.Bandage", 12)
+    Bt.think(ga, G.get(ga), G.now())
+    t = E.busy(ga)
+    for i = 1, Bt.MOST - 2 do
+        for _, id in ipairs(t.who) do if Ca.drop(S.get(id), t.d.cargo[i]) then break end end
+    end
+    errands(1)
+    H.expect(Bt.last.res == "swap" and Bt.last.give <= 2 and C.count(gb, "Base.Apple") == Bt.last.give, "what was taken off them on the way cannot be swapped")
+    errands(1)
+
+    -- a thing has a least worth of its own, when one is set
+    local w0 = Bt.worth(ga, apple, "food", G.now())
+    HN.Trade.base["Base.Apple"] = 5
+    H.expect(Bt.worth(ga, apple, "food", G.now()) == 5 and w0 < 1, "an item's own weight is the least it is worth to anybody")
+    HN.Trade.base["Base.Apple"] = nil
+
+    -- you: a member wants what their group asked for; your people trade only when sent
+    itemDefs["Base.Plank"] = { class = "InventoryItem", name = "Plank", w = 3, cmax = 0 }
+    local plank = entry("Base.Plank")
+    local st = { ppl = {} }
+    H.expect(Gv.worth(A[1], st, plank, nil) == 0, "(a plank is nothing to them)")
+    C.ask(ga, "wall", "Base.Plank", 4, "a wall")
+    local wv = Gv.worth(A[1], st, plank, nil)
+    H.expect(wv > 0.5, "their group has asked for planks: now a plank is worth something to each of them")
+    local mine = person(nil, false, 57400, 40000)
+    local hh = HN.House.found({ b = "yours", x = 57400, y = 40000, z = 0, q = 20 }, nil)
+    S.houses("hh")[hh].you = { player = true }
+    HN.House.moveIn(mine, hh, "love", "player")
+    local m3 = person(nil, false, 57400, 40000)
+    HN.House.moveIn(m3, hh, "love", "player")
+    G.sync()
+    local gy = mine.grp
+    for _, r in ipairs({ mine, m3 }) do for _, a in ipairs(A) do HN.Meet.face(r, a.id, HN.Places.now()).h = A[1].home.b end end
+    stock(gy, "Base.Bandage", 12)
+    H.expect(Bt.wares(gy, G.now()) ~= nil and Bt.think(gy, G.get(gy), G.now()) == nil and E.busy(gy) == nil, "your people have goods and wants: still nobody sets out unless you say so")
+    local ty = Bt.send(gy, ga, { mine }, "care", "food", G.now())
+    H.expect(ty ~= nil and ty.k == "trade" and #ty.d.cargo >= 1 and Ca.count(mine, "Base.Bandage") == #ty.d.cargo, "you send one of yours with bandages")
+
+    nothingFailed({ "group", "commons", "envoy", "barter" })
+    farLand = nil
+    HN.removeAll()
+end
+
 do
     local ok, err = pcall(groupsG1)
     H.expect(ok, "groups G1 ran to the end (" .. tostring(err) .. ")")
@@ -840,6 +1028,8 @@ do
     H.expect(ok, "groups G2 (the stores) ran to the end (" .. tostring(err) .. ")")
     ok, err = pcall(groupsG4)
     H.expect(ok, "groups G4 (diplomacy) ran to the end (" .. tostring(err) .. ")")
+    ok, err = pcall(groupsG5)
+    H.expect(ok, "groups G5 (trade) ran to the end (" .. tostring(err) .. ")")
 end
 
 H.done()
