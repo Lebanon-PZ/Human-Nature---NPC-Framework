@@ -1,0 +1,252 @@
+family said
+
+# Why a thing is dear or cheap to them (prices-plan.md). These stand in the swap panel behind the name of the
+# thing they are about: Hammer: "We need that to build with."
+
+words why_gone
+  rough  Nobody makes it anymore. That costs.
+  rough  Good luck finding more of it.
+  plain  There's less of it every week.
+  plain  It's getting hard to find.
+  sweet  It's so hard to find any now.
+  sweet  Nobody makes these anymore, sadly.
+
+words why_season
+  rough  It's the cold. Everybody wants that now.
+  rough  Winter. You'll pay for that.
+  plain  It's worth more in the cold.
+  plain  That matters more with winter here.
+  sweet  With this cold, that really matters.
+  sweet  It gets us through the winter, you see.
+
+words why_summer
+  rough  In this weather? I'd melt.
+  rough  Come back when it snows.
+  plain  Not much use while it's warm.
+  plain  It'll be worth more when it's cold.
+  sweet  It's a bit warm for that, isn't it?
+  sweet  Maybe when it gets colder.
+
+words why_power
+  rough  No power. That's gold now.
+  rough  The lights are out. Do the math.
+  plain  With the power out, that's worth more.
+  plain  There's no power. We need those.
+  sweet  It's so dark without power.
+  sweet  Since the power went, we need that.
+
+words why_mains
+  rough  Taps are dry. So yes, it's worth more.
+  rough  No water in the pipes. Think about it.
+  plain  With the taps dry, that's worth more.
+  plain  We have to store our water now.
+  sweet  The taps don't run anymore, you know.
+  sweet  We need something to keep water in.
+
+words why_worn
+  rough  It's falling apart.
+  rough  That thing's had it.
+  plain  It's pretty worn.
+  plain  It won't last much longer.
+  sweet  It's seen better days, hasn't it?
+  sweet  It's a little worn out, I'm afraid.
+
+words why_stale
+  rough  That'll be rotten by the weekend.
+  rough  It's half gone off.
+  plain  It won't keep.
+  plain  We'd have to eat it right away.
+  sweet  It won't stay good for long.
+  sweet  I'm afraid it'll spoil soon.
+
+words why_heal
+  rough  I know what that's worth. Do you?
+  rough  One of us can use that. Really use it.
+  plain  We've got somebody who can use that.
+  plain  We know what that can do.
+  sweet  One of us knows how to use that.
+  sweet  That could save somebody here.
+
+words why_noneofus
+  rough  What would we do with that?
+  rough  None of us knows how to use it.
+  plain  None of us would know what to do with it.
+  plain  It's no good to us.
+  sweet  I wouldn't know how to use it, sorry.
+  sweet  None of us really knows about those.
+
+words why_hunt
+  rough  We hunt. We need that.
+  rough  That's what puts meat on the table.
+  plain  We hunt. We always need that.
+  plain  That's how we eat.
+  sweet  It keeps us fed, you see. We hunt.
+  sweet  We live by hunting. That helps.
+
+words why_shoot
+  rough  We can shoot. So we want that.
+  rough  In our hands that's worth something.
+  plain  We know how to use that.
+  plain  Some of us can shoot. That's useful.
+  sweet  We've got a good shot among us.
+  sweet  One of us shoots well. That would help.
+
+words why_wehunt
+  rough  Meat? We shoot our own.
+  rough  We've got meat coming out of our ears.
+  plain  We hunt. Meat we can get.
+  plain  We get our own meat.
+  sweet  We catch our own, but it's kind of you.
+  sweet  Meat we have, thankfully. We hunt.
+
+words why_wegrow
+  rough  We grow that. Look around.
+  rough  Greens? We've got rows of them.
+  plain  We grow our own.
+  plain  That we can grow ourselves.
+  sweet  We grow it here, but thank you.
+  sweet  Our garden gives us plenty of that.
+
+words why_learn
+  rough  One of us could learn from that.
+  rough  Beats making it up as we go.
+  plain  We could learn something from that.
+  plain  That would teach one of us a lot.
+  sweet  Oh, we could learn so much from it.
+  sweet  Somebody here has wanted to learn that.
+
+words why_grow
+  rough  We work the ground. That's useful.
+  rough  That goes straight in the garden.
+  plain  We've got a garden. We can use that.
+  plain  We grow our food. That helps.
+  sweet  It's just what our garden needs.
+  sweet  We'd put that to use in the garden.
+
+words why_mech
+  rough  I can make a car run with that.
+  rough  One of us knows engines. We want it.
+  plain  One of us is good with engines.
+  plain  We can put that to use on a car.
+  sweet  One of us loves working on cars.
+  sweet  That could get a car going again.
+
+words why_wire
+  rough  One of us can do things with that.
+  rough  We've got somebody who knows wires.
+  plain  One of us knows electrics.
+  plain  We can make something out of that.
+  sweet  Somebody here is clever with those.
+  sweet  One of us could make that useful.
+
+words why_build
+  rough  We build. That goes fast around here.
+  rough  That's walls. We like walls.
+  plain  We're always building something.
+  plain  We can build with that.
+  sweet  We're trying to make this place safe.
+  sweet  We need that to build with.
+
+words why_fight
+  rough  We know how to use one of those.
+  rough  In the right hands? Worth a lot.
+  plain  We'd get good use out of that.
+  plain  Some of us are good with those.
+  sweet  It would help keep us safe.
+  sweet  We do know how to use one, sadly.
+
+words why_needfood
+  rough  We're hungry. That's why.
+  rough  Food's life. You know that.
+  plain  We're short of food.
+  plain  We need every bite we have.
+  sweet  We have so little to eat.
+  sweet  We're a bit hungry here, to be honest.
+
+words why_needwater
+  rough  We're dry. That's why.
+  rough  You ever been really thirsty?
+  plain  We're short of water.
+  plain  We need every drop.
+  sweet  We've hardly any water left.
+  sweet  It's hard to find clean water.
+
+words why_needcare
+  rough  People bleed. We've got nothing for it.
+  rough  One bad cut and we're done.
+  plain  We've hardly any bandages.
+  plain  If one of us gets hurt, we need that.
+  sweet  I worry about somebody getting hurt.
+  sweet  We'd have nothing left for a wound.
+
+words why_needrounds
+  rough  An empty gun scares nobody.
+  rough  We count every round.
+  plain  We're low on rounds.
+  plain  We don't have many of those left.
+  sweet  We've only got a few left.
+  sweet  I'd feel better with more of those.
+
+words why_plentyfood
+  rough  We're not starving.
+  rough  Food we've got.
+  plain  We've got enough to eat.
+  plain  We're all right for food.
+  sweet  We're lucky, we've enough to eat.
+  sweet  We do have food, but thank you.
+
+words why_plentywater
+  rough  Water we've got.
+  rough  I'm not thirsty.
+  plain  We're all right for water.
+  plain  Water isn't our problem.
+  sweet  We've plenty of water, thankfully.
+  sweet  We have enough to drink, but thank you.
+
+words why_plentycare
+  rough  We've got bandages. Piles of them.
+  rough  Nobody's bleeding.
+  plain  We've got enough bandages.
+  plain  We're all right for bandages.
+  sweet  We've enough for now, thank you.
+  sweet  Nobody's hurt here, thankfully.
+
+words why_plentyrounds
+  rough  Doesn't fit anything I've got.
+  rough  We're not short of those.
+  plain  We don't really need more of those.
+  plain  We've no use for many of those.
+  sweet  We don't need so many of those.
+  sweet  We have enough of them, thank you.
+
+words why_asked
+  rough  We've been looking for that.
+  rough  That's on the list. Finally.
+  plain  That's one of the things we're after.
+  plain  We need that for something.
+  sweet  Oh, we've been looking everywhere for it.
+  sweet  That's just what we've been missing.
+
+words why_have
+  rough  Got one. Don't need two.
+  rough  We've got those already.
+  plain  We've already got one of those.
+  plain  We don't need another.
+  sweet  We already have one, but thank you.
+  sweet  We've got enough of those, I think.
+
+words why_good
+  rough  That's a good one. You know it.
+  rough  Good ones don't come cheap.
+  plain  That's a good one.
+  plain  You don't see many that good.
+  sweet  It's such a good one, though.
+  sweet  It's one of the best we've seen.
+
+words why_junk
+  rough  That's junk.
+  rough  I've thrown away better.
+  plain  It isn't worth much.
+  plain  There's not much use in that.
+  sweet  It's not really worth a lot, sorry.
+  sweet  It's nice, but not much use.

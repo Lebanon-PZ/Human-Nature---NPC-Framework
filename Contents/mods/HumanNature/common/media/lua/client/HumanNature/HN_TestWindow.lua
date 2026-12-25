@@ -164,6 +164,7 @@ Win.ROWS = {
     { "Sign test: a wave, stop, come here, hands up: do they read them? (Invisible off)", "sign", sp = true },
     { tab = "Company", head = "Helping and going along" },
     { "Give test: bread to a hungry one, to a full one; a pencil; and you ask for food", "give", sp = true },
+    { "Prices test: are real things worth what they should be, to three kinds of people? (reads only)", "prices", sp = true },
     { "Trade test: water for beans, a pencil refused (in the open)", "trade", sp = true },
     { "Flow test: does one thing lead to the next, and does a talk end by itself?", "flow", sp = true },
     { "Word test: a promise kept, news told, a lie found out (in the open)", "word", sp = true },
@@ -343,6 +344,7 @@ Win.ACTIONS = {
     feud = function(win, p) HN.FeudTest.feud(p) return "Feud test: the answer shows over your head in about a minute" end, -- (v0.2.114)
     house = function(win, p) HN.HouseTest.house(p) return "Household test: the answer shows over your head in about a minute" end, -- (v0.2.115)
     chat = function(win, p) HN.ChatTest.chat(p) return "Overhear test: the answer shows over your head in about half a minute" end, -- (v0.2.116)
+    prices = function(win, p) return HN.PriceTest.run(p) end, -- (prices-plan.md)
     trade = function(win, p) HN.TradeTest.trade(p) return "Trade test: the swap is done by itself; the answer shows over your head" end, -- (v0.2.117)
     gab = function(win, p) HN.GabTest.gab(p) return "Gossip test: read what they say; under a minute and a half" end, -- (v0.3.1)
     walkup = function(win, p) HN.WalkUpTest.walkup(p) return "Walk-up test: stand still; the answer shows over your head in about half a minute" end, -- (v0.2.119)

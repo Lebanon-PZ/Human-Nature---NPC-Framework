@@ -188,6 +188,22 @@ end
 
 -- (v0.2.117, P6) Swapping things: HN_Trade weighs it.
 Thread.facts["would.trade"] = function(c) return HN.Trade.would(c.rec, c.st, c.who) == true end
+-- (prices-plan.md) What they would give most for: HN_Price weighs a few everyday things.
+local function pays(c, word)
+    if c.pays == nil then c.pays = HN.Price ~= nil and HN.tryOnce("price.likes", HN.Price.likes, c.rec) or "nothing" end
+    return c.pays == word
+end
+Thread.facts["pays.food"] = function(c) return pays(c, "food") end
+Thread.facts["pays.water"] = function(c) return pays(c, "water") end
+Thread.facts["pays.care"] = function(c) return pays(c, "care") end
+Thread.facts["pays.rounds"] = function(c) return pays(c, "rounds") end
+Thread.facts["pays.medicine"] = function(c) return pays(c, "medicine") end
+Thread.facts["pays.seeds"] = function(c) return pays(c, "seeds") end
+Thread.facts["pays.tools"] = function(c) return pays(c, "tools") end
+Thread.facts["pays.coats"] = function(c) return pays(c, "coats") end
+Thread.facts["pays.light"] = function(c) return pays(c, "light") end
+Thread.facts["pays.weapons"] = function(c) return pays(c, "weapons") end
+Thread.facts["pays.parts"] = function(c) return pays(c, "parts") end
 Thread.facts["trade.nothing"] = function(c) return select(2, HN.Trade.would(c.rec, c.st, c.who)) == "nothing" end
 Thread.facts["deal.good.before"] = function(c) return c.rec.deals ~= nil and c.rec.deals[c.who] ~= nil and c.rec.deals[c.who].how == "good" end
 Thread.facts["deal.bad.before"] = function(c) return c.rec.deals ~= nil and c.rec.deals[c.who] ~= nil and c.rec.deals[c.who].how == "sour" end

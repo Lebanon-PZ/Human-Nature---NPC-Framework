@@ -1,0 +1,118 @@
+family trade
+
+# What they would give the most for (prices-plan.md; HN_Price.likes weighs it).
+
+thread payswell
+  ask   What would you give the most for?
+  when  would.trade
+  press 5
+  again 12 hours
+  step start
+    they paysfood if pays.food
+    they payswater if pays.water
+    they payscare if pays.care
+    they paysrounds if pays.rounds
+    they paysmedicine if pays.medicine
+    they paysseeds if pays.seeds
+    they paystools if pays.tools
+    they payscoats if pays.coats
+    they payslight if pays.light
+    they paysweapons if pays.weapons
+    they paysparts if pays.parts
+    they paysnothing
+
+words paysfood
+  rough  Food. What else? Look at us.
+  rough  Anything I can chew.
+  plain  Food. We're running low.
+  plain  Something to eat. That's worth most to us.
+  sweet  Food, please. There isn't much left.
+  sweet  Something to eat would mean a lot.
+
+words payswater
+  rough  Water. I'd trade my boots for it.
+  rough  Anything wet that won't kill me.
+  plain  Water. Clean water.
+  plain  Something to drink, right now.
+  sweet  Water, if you have any to spare.
+  sweet  Clean water. We're so short of it.
+
+words payscare
+  rough  Bandages. We keep getting cut up.
+  rough  Something to stop bleeding with.
+  plain  Bandages. We've hardly any.
+  plain  Clean bandages. I'd give a fair bit.
+  sweet  Bandages. I worry about running out.
+  sweet  Anything clean to wrap a wound with.
+
+words paysrounds
+  rough  Rounds. A gun's just a club without them.
+  rough  Bullets. The kind that fit.
+  plain  Rounds for the gun. We don't have enough.
+  plain  Ammunition. I'd pay well for it.
+  sweet  Bullets, I'm afraid. It keeps us fed and safe.
+  sweet  Rounds for our gun. We count every one.
+
+words paysmedicine
+  rough  Real medicine. Pills, the strong kind.
+  rough  Antibiotics. Got any? Didn't think so.
+  plain  Medicine. Antibiotics most of all.
+  plain  Antibiotics. I know what they're worth.
+  sweet  Medicine. It could save one of us.
+  sweet  Antibiotics. I'd be so grateful.
+
+words paysseeds
+  rough  Seeds. Laugh all you want, we eat.
+  rough  Seeds. Tins run out.
+  plain  Seeds. We've got ground to sow.
+  plain  Anything that grows.
+  sweet  Seeds! We'd love more to plant.
+  sweet  Seeds, for the garden. Any kind.
+
+words paystools
+  rough  Tools. Decent ones, not junk.
+  rough  A good hammer beats a good story.
+  plain  Tools. There's always something to fix.
+  plain  Good tools. We'd use them every day.
+  sweet  Tools. We're trying to build something here.
+  sweet  Good tools. They'd help us so much.
+
+words payscoats
+  rough  Warm clothes. You feel that wind?
+  rough  A real coat. Winter doesn't care.
+  plain  Warm clothes. It's the cold I worry about.
+  plain  A good coat. The cold's not over.
+  sweet  Something warm to wear. The nights are awful.
+  sweet  Warm coats. I hate to see people shiver.
+
+words payslight
+  rough  Batteries. I'm sick of the dark.
+  rough  Light. Ever stepped on one in the dark?
+  plain  Batteries. The power isn't coming back.
+  plain  Anything that gives light.
+  sweet  Batteries. The nights feel so long.
+  sweet  A bit of light. It gets so dark now.
+
+words paysweapons
+  rough  Something to hit them with.
+  rough  A weapon. A proper one.
+  plain  A decent weapon. We're short of them.
+  plain  Weapons. Not everyone here has one.
+  sweet  Something to keep us safe with.
+  sweet  A weapon, I suppose. I wish it wasn't.
+
+words paysparts
+  rough  Car parts. The good stuff.
+  rough  Engine parts. I can make them run.
+  plain  Car parts. I know what to do with them.
+  plain  Engine parts, if you find any.
+  sweet  Car parts. I miss working on engines.
+  sweet  Spare parts. I could get something going.
+
+words paysnothing
+  rough  Nothing special. Show me and I'll tell you.
+  rough  Depends. I'm not desperate.
+  plain  Nothing in particular. We get by.
+  plain  Hard to say. Show me what you have.
+  sweet  Oh, we manage. Anything useful, really.
+  sweet  Nothing we can't do without, thankfully.

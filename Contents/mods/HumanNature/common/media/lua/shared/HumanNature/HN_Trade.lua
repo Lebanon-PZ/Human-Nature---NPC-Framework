@@ -25,7 +25,10 @@
 -- back, and what is in no pocket.
 -- Nothing is made or lost: real things change pockets, both ways or not at all (Trade.seal).
 --
--- To come (Joe, 2026-12-24): "items will be weighted so trades are more fair. And then depending
+-- (prices-plan.md) What things are worth is HN_Price's now, for all three ways of trading: it takes the
+-- sums below over (gain, loss, want, forced). They stay for when that fails, and for what is no price:
+-- nothing offered, the last of what keeps them alive, too heavy.
+-- What was to come here (Joe, 2026-12-24): "items will be weighted so trades are more fair. And then depending
 -- on the survivors/groups needs, the trade prices change". The needs of the one you deal with,
 -- and of their home's larder, already move it. Trade.base is where the weights go; a group's needs
 -- go through the hook.
@@ -252,7 +255,7 @@ function Trade.seal(id, player, yours, theirs)
     rec.deals[who] = d
     d.n, d.at, d.how = d.n + 1, Grudge.now(), r.forced and "sour" or "good"
     if r.forced then
-        Grudge.add(rec, who, 2 + 8 * math.max(0, r.loss - r.gain), nil, { k = "struck", what = "a swap they felt forced into" })
+        Grudge.add(rec, who, 2 + 8 * math.min(2, math.max(0, r.loss - r.gain)), nil, { k = "struck", what = "a swap they felt forced into" })
     else
         local more = { need = r.kind or "none", needV = Give.GOT * 0.5 * (r.need or 0) }
         if r.verdict == "rich" then more.v = 2 + math.min(4, (r.gain - r.want) * 6) end
