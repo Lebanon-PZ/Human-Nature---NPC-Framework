@@ -513,6 +513,55 @@ do
 end
 
 ---------------------------------------------------------------------------
+-- 8d. Last words
+---------------------------------------------------------------------------
+do
+    local L, H9, me = HN.LastWords, HN.Health, G.key(player)
+    local ann, bob, eve = person(8162, 11661), person(8900, 11661), person(8163, 11661)
+    P.join(bob, ann.id, "love")
+    for _ = 1, 3 do B.deed(eve, bob.id, "saved", "Bob") end
+    local said, say0, over0, want0 = {}, HN.Talk.say, H9.overall, H9.wantsBandage
+    HN.Talk.say = function(id, _, key, args) said[#said + 1] = HN.Talk.text(key, args) return true end
+    local hp, bleeds = 60, true
+    H9.overall = function(r) return r == ann and hp or 100 end
+    H9.wantsBandage = function(r) return r == ann and bleeds and 1 or nil end
+    local body = H.java("IsoZombie", { getX = function() return 8162 end, getY = function() return 11661 end, getZ = function() return 0 end })
+    ann.hp = {}
+    RT.bodies[ann.id] = body
+    local st = RT.walkState(ann.id)
+    st.seesPlayer = true
+    A.watch(HN.now())
+    H.expect(#said == 0, "hurt, but not dying: nothing")
+    hp = 15 bleeds = false A.watch(HN.now())
+    H.expect(#said == 0, "bandaged, they will live")
+    bleeds = true A.watch(HN.now()) A.watch(HN.now() + 5000)
+    H.expect(#said == 1 and string.find(said[1], S.fullName(bob), 1, true) ~= nil, "bleeding out beside you: once, and they want somebody to know (" .. tostring(said[1]) .. ")")
+    H.expect(L.forOne(bob) == nil, "while they live there is nothing to tell")
+    RT.bodies[ann.id] = nil
+    HN.Folk.died(ann, nil) S.remove(ann.id) P.touch()
+    local c = HN.Thread.context(bob.id, bob, RT.walkState(bob.id), nil, player)
+    H.expect(HN.Thread.fact(c, "word.for.them") and HN.Thread.slot(c, "from") == S.fullName(ann), "dead: there is something to tell the other")
+    H.expect(L.forOne(eve) == nil, "and nobody else")
+    local t0 = B.trust(bob, me)
+    HN.Thread.effects["bringword"](c)
+    H.expect(B.trust(bob, me) > t0 + 5 and L.forOne(bob) == nil and bob.missing == nil and #bob.gone >= 1, "told: they know now, and will not forget who came")
+    local n = 0
+    for i = 1, #bob.gone do if bob.gone[i].name == S.fullName(ann) then n = n + 1 end end
+    H.expect(n == 1, "and mourn them once")
+    -- nobody to tell
+    local lou = person(8162, 11661)
+    lou.hp, said = {}, {}
+    H9.overall = function(r) return r == lou and 10 or 100 end
+    H9.wantsBandage = function(r) return r == lou and 1 or nil end
+    RT.bodies[lou.id] = body RT.walkState(lou.id).seesPlayer = true
+    A.watch(HN.now())
+    H.expect(#said == 1 and string.find(said[1], "{", 1, true) == nil and next(player:getModData().HumanNatureWords) == nil, "with nobody left they only want you to stay (" .. tostring(said[1]) .. ")")
+    HN.Talk.say, H9.overall, H9.wantsBandage = say0, over0, want0
+    H.expect(HN.disabled["last.look"] == nil, "nothing failed")
+    clear()
+end
+
+---------------------------------------------------------------------------
 -- 9. Whole days, everybody at once: nothing breaks, the air is not full
 ---------------------------------------------------------------------------
 do

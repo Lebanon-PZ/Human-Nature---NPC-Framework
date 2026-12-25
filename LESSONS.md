@@ -7679,3 +7679,21 @@ Ripe? Harvest. Dry? Water. Empty? Sow. Seeds left? Dig. The answer always fits t
 **What went wrong.** My first version stopped after twelve things "to be safe" and left one bed dug and empty. A guard against running for ever is good. It must sit far above what really happens, or it becomes a rule nobody meant.
 
 **Try it.** In `HN_Farm.lua` set `Farm.WORTH = 50`: they turn the whole street into a field.
+
+## Radio 4. A promise you carry in your pocket
+
+**What we built.** Somebody who is dying beside you, and knows it, says so. If there is somebody they love who is not there, they ask you to tell them. Then it is up to you.
+
+**Where does an errand live?** Not in a quest list. It is one line kept with your character, under the id of the person it is *for*:
+
+```lua
+book()[whom] = { from = Store.fullName(rec), id = rec.id, at = Places.now() }
+```
+
+When you talk to anybody, one question is asked: is there a line under your id? So nothing has to follow you about, count down or remind you. The errand is simply there when you meet the right person, and never otherwise.
+
+**The name has to be copied.** We keep `from` as text, not only the id. By the time you tell the story, the one who died is off the list of people, and an id would lead to nobody.
+
+**What went wrong.** The first version asked "are they bleeding?" So somebody dying of a bite, with every wound bandaged, went without a word. Ask what you mean (are they dying), not the usual reason for it.
+
+**Try it.** In `HN_LastWords.lua` set `Last.HP = 70` and stand by somebody with a bad cut.
