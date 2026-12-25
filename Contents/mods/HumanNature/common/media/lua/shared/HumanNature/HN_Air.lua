@@ -112,7 +112,8 @@ Air.TOWNS = { { "Muldraugh", 10754, 9926 }, { "West Point", 11654, 6864 }, { "Ri
 Air.KINDS = { church = "church", police = "police", fire = "fire", school = "school", class = "school", hospital = "clinic", clinic = "clinic", medical = "clinic", gas = "gas", warehouse = "warehouse", barn = "barn", motel = "motel", restaurant = "diner", diner = "diner" }
 
 Air.wordHook, Air.willHook = nil, nil
-Air.log, Air.queue, Air.sent = {}, {}, {}
+Air.log, Air.queue, Air.sent, Air.marked = {}, {}, {}, {}
+Air.BESIDE = 10               -- tiles: near enough to talk without a radio
 Air.CALLS = { trouble = true, siege = true, missing = true, check = true, offer = true, call = true }
 Air.MATTERS = { truth = 60, pose = 60, coming = 40, fine = 30, back = 40 } -- what they were waiting to hear: they answer, whatever they make of you
 Air.with = nil                -- { id, at, kind }: whose words you heard last, meant for you or for anybody
@@ -223,6 +224,25 @@ local function note(l)
 end
 Air.note = note
 function Air.version() return logN end
+-- On your map: what you were told of. The same thing at the same spot once.
+function Air.mark(kind, x, y)
+    if Word.markHook == nil or x == nil then return false end
+    for i = 1, #Air.marked do local m = Air.marked[i] if m[1] == kind and HN.dist2(m[2], m[3], x, y) <= 100 then return false end end
+    Air.marked[#Air.marked + 1] = { kind, x, y }
+    if #Air.marked > 60 then table.remove(Air.marked, 1) end
+    Word.markHook(kind, x, y)
+    return true
+end
+-- They have heard this voice. That is not having met: a voice is no face, and no company.
+function Air.voice(rec, who)
+    rec.voices = rec.voices or {}
+    if rec.voices[who] == nil then
+        local n, old, oldK = 0, nil, nil
+        for k, t in pairs(rec.voices) do n = n + 1 if old == nil or t < old then old, oldK = t, k end end
+        if n >= 20 then rec.voices[oldK] = nil end
+    end
+    rec.voices[who] = Places.now()
+end
 
 -- The voices you have heard, by channel, with your character: book[channel] = { [id] = game minute }.
 function Air.book()
@@ -239,7 +259,7 @@ function Air.write(ch, id)
 end
 -- The channels where you have heard somebody, latest first: { ch, at, names }.
 function Air.known()
-    local out = {}
+    local out, open = {}, false
     for _, e in pairs(Air.book()) do
         local names = {}
         for id in pairs(e.who or {}) do
@@ -250,8 +270,10 @@ function Air.known()
             if not has then names[#names + 1] = n end
         end
         table.sort(names)
-        out[#out + 1] = { ch = e.ch, at = e.at or 0, names = names }
+        out[#out + 1] = { ch = e.ch, at = e.at or 0, names = names, open = e.ch == Radio.OPEN or nil }
+        if e.ch == Radio.OPEN then open = true end
     end
+    if not open then out[#out + 1] = { ch = Radio.OPEN, at = -1, names = {}, open = true } end -- (everybody knows that one)
     table.sort(out, function(a, b) if a.at ~= b.at then return a.at > b.at end return a.ch < b.ch end)
     return out
 end
@@ -265,14 +287,23 @@ function Air.heard(id, text)
     if m.pre ~= nil and text ~= nil and string.sub(text, 1, #m.pre) == m.pre then text = string.sub(text, #m.pre + 1) end -- (the name stands before it in the window anyway)
     note({ who = m.by, name = Air.label(rec), text = text or m.text, ch = m.ch, kind = m.kind })
     Air.write(m.ch, m.by)
-    Air.with = { id = m.by, at = HN.now(), kind = m.kind, it = m.it }
+    Air.with = { id = m.by, ch = m.ch, at = HN.now(), kind = m.kind, it = m.it }
     if m.tells ~= nil then HN.tryOnce("air.tells", m.tells) end
     if m.names and rec ~= nil then Talk.knowName(rec, you()) end
 end
+-- (In bad weather the game garbles the words and throws the codes away. It carries a line while the
+-- call that sends it still runs, so what comes out meanwhile is ours: Air.sending. Every set that is
+-- on gives it out, the one left at home too: only what comes out of a set beside you is heard.)
+Air.EAR = 5
 local function onDeviceText(guid, codes, x, y, z, line)
-    if type(codes) ~= "string" then return end
-    local id = string.match(codes, "^HNR=(%d+)$")
-    if id ~= nil then Air.heard(tonumber(id), line) end
+    local id = type(codes) == "string" and tonumber(string.match(codes, "^HNR=(%d+)$") or "") or nil
+    if id == nil and (codes == nil or codes == "") and Air.sending ~= nil then id = Air.sending.id end
+    if id == nil then return end
+    if type(x) == "number" and not (x == -1 and y == -1 and z == -1) then
+        local p = you()
+        if p == nil or math.floor(p:getZ()) ~= math.floor(z or 0) or HN.dist2(p:getX(), p:getY(), x, y) > Air.EAR * Air.EAR then return end
+    end
+    Air.heard(id, line)
 end
 function Air.onDeviceText(...) return HN.tryOnce("air.text", onDeviceText, ...) end
 
@@ -282,13 +313,21 @@ function Air.onDeviceText(...) return HN.tryOnce("air.text", onDeviceText, ...) 
 
 -- To your set, by the game. (A test has its own ear.)
 Air.toYou = function(m)
-    local c = Air.COLOUR
+    -- (a set in a room or a car gives out static however far it came: nothing for us to hear in that)
+    local p = you()
+    if p == nil or HN.dist2(p:getX(), p:getY(), m.x, m.y) > m.r * m.r then return end
     local rec = Store.get(m.by)
     local text = m.text
     if rec ~= nil and Talk.knowsName(rec, you()) then
         m.pre = tostring(rec.first) .. ": "
         text = m.pre .. text
     end
+    Air.sending = m
+    HN.tryOnce("air.transmit", Air.transmit, m, text)
+    Air.sending = nil
+end
+function Air.transmit(m, text)
+    local c = Air.COLOUR
     getZomboidRadio():SendTransmission(math.floor(m.x), math.floor(m.y), m.ch, text, "", "HNR=" .. math.floor(m.id), c[1], c[2], c[3], m.r, false)
 end
 
@@ -486,7 +525,7 @@ end
 -- They say it: whoever hears it knows it from then on. to: your key or an id. Returns what was sent.
 function Air.tellNews(rec, who, topic, it, k, ch)
     local m = Air.speak(rec, topic.key ~= nil and topic.key(it) or "air." .. topic.name, topic.slots(rec, it), { kind = "news", it = it, ch = ch, tells = topic.mark ~= nil and function()
-        if Word.markHook ~= nil then Word.markHook(topic.mark, it.x, it.y) end
+        Air.mark(topic.mark, it.x, it.y)
     end or nil })
     if m == nil then return nil end
     remember(rec, k)
@@ -505,6 +544,10 @@ end
 local function key() return Grudge.key(you()) end
 function Air.talkingTo()
     local w = Air.with
+    if w ~= nil and w.ch ~= nil then -- (turned to another channel: they are not there)
+        local s = Air.yourSet()
+        if s == nil or s.ch ~= w.ch then return nil end
+    end
     if w == nil or HN.now() - w.at > (Air.CALLS[w.kind] and Air.CALL_MS or Air.WITH_MS) then return nil end
     return Store.get(w.id), w
 end
@@ -550,16 +593,16 @@ function Air.offers()
         add("how", nil, { to = rec.id })
         add("news", nil, { to = rec.id })
         add("where", nil, { to = rec.id })
-        if rec.come ~= nil and rec.come.who == key() then add("back", nil, { to = rec.id }) else add("come", { Air.spot(s.x, s.y) }, { to = rec.id, x = s.x, y = s.y }) end
+        if rec.come ~= nil and rec.come.who == key() then add("back", nil, { to = rec.id }) else add("come", { Air.spot(s.x, s.y) }, { to = rec.id, x = s.x, y = s.y, here = true }) end
     end
     if rec == nil then add("anyone") end
-    add("help", { Air.spot(s.x, s.y) }, { x = s.x, y = s.y })
+    add("help", { Air.spot(s.x, s.y) }, { x = s.x, y = s.y, here = true })
     for _, k in ipairs({ "dead", "water" }) do
         local p = Word.spot(k)
         if p ~= nil then add(k, { Air.spot(p.x, p.y) }, { x = p.x, y = p.y, at = p }) end
     end
-    add("food", { Air.spot(s.x, s.y) }, { x = s.x, y = s.y, lie = Air.yourFood() < 2 })
-    add("mine", { Air.spot(s.x, s.y) }, { x = s.x, y = s.y })
+    add("food", { Air.spot(s.x, s.y) }, { x = s.x, y = s.y, here = true, lie = Air.yourFood() < 2 })
+    add("mine", { Air.spot(s.x, s.y) }, { x = s.x, y = s.y, here = true })
     local ex, ey = elsewhere(s.x, s.y)
     add("mine", { Air.spot(ex, ey) }, { x = ex, y = ey, lie = true })
     if rec ~= nil then add("anyone") end
@@ -599,7 +642,7 @@ one.where = function(rec, st, who)
     local thought, things, x, y, so = Air.whereIs(rec, who)
     if x == nil then return thought end
     rec.airSaid = { x = x, y = y, so = so, at = Places.now() }
-    return thought, things, { kind = "where", tells = function() if Word.markHook ~= nil then Word.markHook("other", x, y) end end }
+    return thought, things, { kind = "where", tells = function() Air.mark("other", x, y) end }
 end
 one.fine = function(rec, st, who) Bond.deed(rec, who, "word", "you") if rec.air ~= nil then rec.air.missed = nil end return "air.good" end
 one.coming = function(rec, st, who)
@@ -643,6 +686,7 @@ function Air.say(o)
     local s, why = Air.yourSet()
     if s == nil or s.muted then return nil, s ~= nil and "muted" or why end
     local who, player = key(), you()
+    if o.here then o.x, o.y, o.args = s.x, s.y, { Air.spot(s.x, s.y) } end -- (where you are as you say it)
     local text = Talk.text(o.key, o.args)
     HN.tryOnce("air.yousay", function() player:Say(text) end)
     note({ you = true, name = getText("IGUI_HNT_airyou"), text = text, ch = s.ch, lie = o.lie })
@@ -651,8 +695,11 @@ function Air.say(o)
     local all, reach = Air.hearers(m), {}
     o.z = s.z
     for _, h in ipairs(all) do
-        Meet.face(h.rec, who, Places.now())
-        if h.d <= h.rd.r and not (o.to == nil and h.d <= Party.HEAR and HN.RT.bodies[h.rec.id] ~= nil) then reach[#reach + 1] = h end
+        Air.voice(h.rec, who)
+        -- (whoever stands beside you needs no radio to answer)
+        local b = HN.RT.bodies[h.rec.id]
+        local here = b ~= nil and math.floor(b:getZ()) == s.z and HN.dist2(b:getX(), b:getY(), s.x, s.y) <= Air.BESIDE * Air.BESIDE
+        if h.d <= h.rd.r and not here then reach[#reach + 1] = h end
     end
     m.heardBy = #all
     local n = 0
@@ -764,7 +811,7 @@ function Air.among(rec, m, kind, need)
     for _, h in ipairs(Air.hearers(m)) do
         local o = h.rec
         local there = h.d <= h.rd.r
-        Meet.face(o, rec.id, Places.now())
+        Air.voice(o, rec.id)
         if kind == "trouble" or kind == "siege" then
             if Air.harms(o, rec.id) then Air.lurk(o, rec.id, rec.x, rec.y, rec.z)
             elseif o.come == nil and not Air.danger(o) and n < 2 and (kind == "siege" or Give.spare(o, need) ~= nil) and not Radio.yours(o) then
@@ -785,7 +832,7 @@ function Air.among(rec, m, kind, need)
             n = 1
             Air.count.answered = Air.count.answered + 1
             local a, b = rec.id, o.id
-            Meet.face(rec, b, Places.now())
+            Air.voice(rec, b)
             Grudge.deed(rec, b, "word") Grudge.deed(o, a, "word")
             soon(Air.FIRST_MS + ZombRand(1500), function()
                 local x, y = Store.get(a), Store.get(b)
@@ -817,7 +864,7 @@ function Air.do_(rec, what)
         -- (those they live with first; nobody has come: anybody)
         local ch = HN.mod(a.calls, 2) == 1 and Radio.tune(rec, rd) or Radio.OPEN
         if not Radio.takes(rd, ch) then ch = rd.ch end
-        local m = Air.speak(rec, "air.need" .. need, { spot = Air.spot(rec.x, rec.y) }, { kind = "trouble", ch = ch, tells = function() if Word.markHook ~= nil then Word.markHook("other", rec.x, rec.y) end end })
+        local m = Air.speak(rec, "air.need" .. need, { spot = Air.spot(rec.x, rec.y) }, { kind = "trouble", ch = ch, tells = function() Air.mark("other", rec.x, rec.y) end })
         if m ~= nil then Air.among(rec, m, "trouble", need) end
         return m
     end
@@ -843,7 +890,7 @@ function Air.do_(rec, what)
         if not quiet(Radio.OPEN) or not Radio.takes(rd, Radio.OPEN) then return nil end
         lastOpen[Radio.OPEN] = Places.now()
         local x, y = rec.x, rec.y
-        local m = Air.speak(rec, "air.offer", { spot = Air.spot(x, y) }, { kind = "offer", ch = Radio.OPEN, tells = function() if Word.markHook ~= nil then Word.markHook("other", x, y) end end })
+        local m = Air.speak(rec, "air.offer", { spot = Air.spot(x, y) }, { kind = "offer", ch = Radio.OPEN, tells = function() Air.mark("other", x, y) end })
         if m ~= nil then Air.among(rec, m, "offer") end
         return m
     end
@@ -937,7 +984,7 @@ function Air.watch(now)
                 local ch = nil
                 if not Radio.yours(rec) and Radio.channelOf(rec) == Radio.OPEN then ch = Radio.OPEN end
                 local m = Air.speak(rec, "air.siege", { spot = Air.spot(rec.x, rec.y), many = getText("IGUI_HNT_many_" .. (n <= 3 and 2 or n <= 7 and 3 or 4)) }, { kind = "siege", ch = ch,
-                    tells = function() if Word.markHook ~= nil then Word.markHook("dead", rec.x, rec.y) end end })
+                    tells = function() Air.mark("dead", rec.x, rec.y) end })
                 if m ~= nil then
                     book(rec).cry = Places.now()
                     Air.among(rec, m, "siege")
@@ -972,9 +1019,12 @@ end
 -- Somebody died where r could not see it: does r not know, and go on calling? True: they have not
 -- lost them yet, as far as they know.
 function Air.wonders(r, rec)
-    if not Air.ON or r.missing ~= nil or r.x == nil or rec.x == nil or HN.dist2(r.x, r.y, rec.x, rec.y) <= Air.NEAR * Air.NEAR then return false end -- (beside them: they know. One at a time)
+    if not Air.ON then return false end
     local theirs = Radio.mine(rec)
     if theirs == nil or not theirs.rd.on or Radio.power(theirs.rd) <= 0 or Radio.set(r) == nil or not Party.kin(r, rec.id) then return false end
+    -- (right beside each other: nobody has to be told)
+    if r.x ~= nil and rec.x ~= nil and HN.dist2(r.x, r.y, rec.x, rec.y) <= Air.NEAR * Air.NEAR then return false end
+    if r.missing ~= nil then Air.found(r) end -- (waiting for somebody else already: they give up on that one)
     r.missing = { id = rec.id, name = name(rec), first = rec.first, close = true, at = Places.now(), n = 0, ch = Radio.channelOf(r) }
     HN.log(name(r) .. " does not know that " .. name(rec) .. " is dead")
     return true
@@ -1083,7 +1133,7 @@ Thread.slots["spot"] = function() return nil end
 Thread.slots["soon"] = function() return nil end
 
 function Air.reset()
-    Air.log, Air.queue, Air.sent, Air.with, Air.last = {}, {}, {}, nil, nil
+    Air.log, Air.queue, Air.sent, Air.with, Air.last, Air.marked, Air.sending = {}, {}, {}, nil, nil, {}, nil
     num, logN, lastOpen, watchAt = 0, 0, {}, 0
     for k in pairs(Air.count) do Air.count[k] = 0 end
 end

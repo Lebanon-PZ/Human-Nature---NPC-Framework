@@ -92,7 +92,7 @@ function Fame.learn(rec, own, by)
 end
 
 -- One of them saw you do something of this sort.
-function Fame.deed(rec, sort)
+function Fame.deed(rec, sort, what) -- (what: whom it was done to. Six people one after another are six deeds)
     if not Fame.ON or not Store.ready() then return end
     local f, now = book(), Places.now()
     local d = f.deeds[sort]
@@ -101,7 +101,8 @@ function Fame.deed(rec, sort)
         f.deeds[sort] = d
     end
     d.w[rec.id] = true
-    if now - d.at > Fame.SAME then
+    if now - d.at > Fame.SAME or sort == "butcher" and what ~= d.what then
+        d.what = what
         d.n = d.n + 1
         local p = getSpecificPlayer(0)
         local x, y = rec.x, rec.y
@@ -136,7 +137,7 @@ Grudge.add = function(rec, who, harm, now, how)
     local v = add(rec, who, harm, now, how)
     if isYou(who) and rec.id ~= nil and Store.get(rec.id) == rec then
         local s = Fame.bad(harm, how)
-        if s ~= nil then HN.tryOnce("fame.deed", Fame.deed, rec, s) end
+        if s ~= nil then HN.tryOnce("fame.deed", Fame.deed, rec, s, how.what) end
     end
     return v
 end

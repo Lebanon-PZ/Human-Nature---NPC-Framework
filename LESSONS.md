@@ -7755,3 +7755,4 @@ Ask of everything you keep: is the world still the same when this is forgotten?
 **The quietest one.** `HN_Farm` said "do not burn seeds" by replacing `Fire.spare`. But `HN_Fire` called its own local copy, so nobody ever asked. Only what is called through the table can be changed from outside.
 
 **Try it.** In `HN_Dress.lua` set `Dress.COOL_MIN = 0` and let somebody run about in a coat.
+
