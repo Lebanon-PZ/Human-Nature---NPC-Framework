@@ -1506,7 +1506,7 @@ function Goals.leaveBody(rec, st, had)
     st.turn, st.held, st.ease, st.lead, st.callAt = nil, nil, nil, nil, nil -- (v0.3.2)
     st.stride, st.formOff = nil, nil -- (v0.3.3)
     st.ord, st.guns, st.ordSaid = nil, nil, nil -- (v0.3.4)
-    st.part, st.partNo, st.outTill, st.tiredAt, st.standSaid = nil, nil, nil, nil, nil -- (v0.3.7)
+    st.part, st.partNo, st.outTill, st.tiredAt, st.standSaid, st.rally = nil, nil, nil, nil, nil, nil -- (v0.3.7)
     st.scout, st.post, st.postOld, st.postBad, st.postAt, st.postSaw, st.postFlip, st.postFails, st.postGone = nil, nil, nil, nil, nil, nil, nil, nil, nil -- (v0.3.9)
     if trip ~= nil and rec.party ~= nil then HN.tryOnce("scout.parked", HN.Scout.parked, rec, st, trip) end
     st.feud, st.loot = nil, nil -- (v0.2.114)

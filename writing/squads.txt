@@ -1,0 +1,80 @@
+# What people say to each other in a fight (tactics-plan.md, T6 on). Short: there is no time.
+# Written as writing/said.txt says.
+
+family said
+
+words fallback
+  rough  Too many! Back up, take turns!
+  rough  Fall back! You first, then us!
+  plain  Too many of them. Fall back, in turns!
+  plain  Back off! Some of us hold, the rest go!
+  sweet  There's too many! Back, everyone, and keep together!
+  sweet  Fall back! Nobody runs off alone, please!
+
+words fallgo
+  rough  Go! We've got them!
+  rough  Move it! We're holding!
+  plain  Go, we've got you!
+  plain  Your turn. Move, we're covering!
+  sweet  Come on back, we've got you!
+  sweet  Go now! We're right here!
+
+words fallrun
+  rough  Forget it! Run!
+  plain  There's no holding this. Run!
+  sweet  It's no use! Everybody run!
+
+words fallcome
+  rough  What are you waiting for? Move!
+  rough  Get back here! We're holding for you!
+  plain  Come on! We're holding for you!
+  plain  Back here, to us! Hurry!
+  sweet  Please, come on! We won't go without you!
+  sweet  Over here! Come back to us!
+
+words getup
+  rough  Up! On your feet!
+  rough  Get up! You're not dead yet!
+  plain  Give me your hand. Up!
+  plain  Up you come. Can you walk?
+  sweet  I've got you. Come on, up!
+  sweet  Take my hand. That's it, up!
+
+words meethere
+  rough  If this goes wrong, we meet here. Got it?
+  rough  Lose each other, come back here.
+  plain  If we get split up, we meet back here.
+  plain  Remember this place. If we scatter, come here.
+  sweet  If we lose each other, let's meet right here, okay?
+  sweet  If anything happens, come back here. I'll wait.
+
+words meetwait
+  rough  First one here. Figures.
+  plain  This is the place. Nobody yet.
+  sweet  This is where we said. Please come.
+
+words meetthere
+  rough  So you made it. Took you long enough.
+  plain  Good, you made it back.
+  sweet  You're here! You're really here!
+
+words meetnobody
+  rough  Nobody's coming. Fine.
+  plain  I've waited long enough. They're not coming.
+  sweet  They're not coming. I hope they're all right.
+
+words drawoff
+  rough  I'll draw them off! Go!
+  rough  They can chase me! Get out of here!
+  plain  I'll lead them away. You go!
+  plain  Go, all of you! They'll follow me!
+  sweet  I'll make them follow me. Please, go!
+  sweet  Run! I'll keep them busy!
+
+words overhere
+  rough  Hey! Over here, ugly!
+  rough  Come on! This way!
+  plain  Hey! This way! Over here!
+  plain  Over here! Come and get me!
+  sweet  Here! Look at me! Over here!
+  sweet  Hey! Hey, follow me!

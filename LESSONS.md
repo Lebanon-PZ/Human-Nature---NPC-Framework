@@ -7472,3 +7472,28 @@ About a hundred squares are looked at. Each starts with minus points for being t
 - You turned round, "right" became left, and all four ran across the street. Directions that belong to *you* turn with you. Directions that belong to the street do not. Know which one you mean.
 
 **Try it.** In `HN_Flank.lua`, set `Flank.WINDOW = 20` and press "Flank test" in a town: they want to be inside every house.
+
+## Squads 1. Taking turns, and a yard to try it in (tactics stage T6)
+
+(No number yet: several chats write lessons tonight. Whoever joins the work gives it one.)
+
+**What we built.** A group that is losing no longer bursts apart. One half goes back a few tiles, the other half holds, then they change over.
+
+**Who goes is one number that flips.** Everybody is in half 1 or half 2. The plan remembers whose turn it is to go, and changing over is this:
+
+```lua
+b.goes = 3 - b.goes
+```
+
+3 - 1 is 2, and 3 - 2 is 1. No "if" needed. Everybody then asks one question of the plan: is it my half that goes?
+
+**The part belongs to the person, the plan to the group.** Each has `st.part = { k = "back", plan = b, ... }`, and `b` is the very same table for all of them. In Lua a table is not copied when you hand it on: five people hold the same plan. So when the plan is over, one line can ask "is this still the plan I belong to?" with `Back.plans[b.w] ~= b`, and an old plan can never move anybody by mistake.
+
+**A yard to try it in.** Until now the desk tests set people down and looked at one answer. For this I needed to see a fight. `tests/squad_world.lua` moves every body a little each frame and lets the whole mod run. Forty seconds of fighting take half a second. It gave me something better than "it works": the same ten fights with the new part switched off, and on. 21 to 30 tiles apart without it, 8 to 10 with it.
+
+**What went wrong.**
+- The first version made small fights worse. They backed off from six zombies they used to beat. I only saw it because I also measured the case that was fine before. When you improve something, measure what already worked too.
+- One friend ran off to draw the zombies away, and a second later joined the others in backing off. Two plans had both taken them. The question "are they free?" did not know about the new kind of being busy. Every time you add a way of being busy, look for everybody who asks "are you free?".
+- They gave up their place in the group because their nerve said no, and then stood there alone, fighting. Asked by themselves they would have stayed. Now somebody who would stand anyway stays with the others.
+
+**Try it.** In `HN_Back.lua`, set `Back.BOUND = 2` and press "Back-off test" on the Routes page: they shuffle back in tiny steps and get nowhere.

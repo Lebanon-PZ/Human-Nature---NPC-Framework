@@ -66,6 +66,7 @@ Ask.MEDIC = 12        -- the medic answers before others up to so much nearer
 Ask.POINT_MS = 1800   -- clearing: the point goes in first, the others so long after
 Ask.TRIES = 12        -- patch me up, food: all of them busy (running, fighting): asked again each second, so often
 Ask.on = {}
+Ask.parts = {}           -- (T6) a part in a plan of the group: { [st.part.k] = fn(rec, body, st, part, now) }, four times a second
 
 local function say(rec, body, st, thought) Talk.say(rec.id, body, Talk.wording(thought, Talk.manner(rec, st))) end
 
@@ -239,6 +240,7 @@ end
 local function duty(st)
     if st == nil then return nil end
     if st.ord ~= nil and (st.ord.k == "help" or st.ord.k == "clear") then return st.ord end
+    if st.part ~= nil and st.part.plan ~= nil then return nil end -- (T6: a plan of the whole group, HN_Back: that has rules of its own)
     return st.part
 end
 Ask.duty = duty
@@ -495,6 +497,7 @@ function Ask.step(now)
                 if st.goal ~= nil then st.goal.pace = nil end
             end
         elseif o.k == "mates" or o.k == "cover" then HN.Stand.go(rec, body, st, o, now)
+        elseif Ask.parts[o.k] ~= nil then HN.tryOnce("part." .. o.k, Ask.parts[o.k], rec, body, st, o, now)
         elseif o.k ~= "help" and leftBehind(rec, body, st, now) then
             HN.log(Store.fullName(rec) .. " leaves it: the others are moving on")
             Order.last[rec.id] = { what = "left it" }
