@@ -319,3 +319,10 @@ text IGUI_HN_radio_do_muted = Switch the microphone on
 text IGUI_HN_radio_to = You, to %1:
 text IGUI_HN_radio_toall = You, to anybody listening:
 text IGUI_HNT_airsomebody = somebody
+# The name they give you (HN_Fame). %1: a town.
+text IGUI_HNT_fame_butcher = the Butcher of %1
+text IGUI_HNT_fame_brute = the Brute of %1
+text IGUI_HNT_fame_thief = the Thief of %1
+text IGUI_HNT_fame_liar = the Liar of %1
+text IGUI_HNT_fame_guardian = the Guardian of %1
+text IGUI_HNT_fame_angel = the Angel of %1

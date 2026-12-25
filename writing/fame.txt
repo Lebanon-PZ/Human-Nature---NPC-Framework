@@ -1,0 +1,101 @@
+family fame
+
+# The name they give you (HN_Fame). {fame}: "the Butcher of Rosewood", "the Angel of Muldraugh".
+
+words fame.bad
+  rough  I know you. You're {fame}. Stay over there.
+  rough  Well, look at that. {fame}, in the flesh.
+  plain  You're the one they call {fame}, aren't you?
+  plain  I've heard of you. They call you {fame}.
+  sweet  Oh no. You're {fame}. Please don't hurt me.
+  sweet  They told me about you. You're {fame}.
+
+words fame.good
+  rough  Huh. You're {fame}? Thought you'd be taller.
+  rough  So you're {fame}. People talk about you.
+  plain  You're the one they call {fame}, right?
+  plain  I've heard about you. {fame}. It's good to meet you.
+  sweet  It's really you! {fame}! I've heard so much.
+  sweet  Bless you. They told me about {fame}.
+
+words chatfamebad
+  rough  Heard of {fame}? See that face, you run.
+  rough  Watch out for {fame}. Real piece of work.
+  plain  Have you heard about {fame}? Be careful.
+  plain  They say {fame} is still around here.
+  sweet  Promise me you'll stay away from {fame}.
+  sweet  I'm so afraid of {fame}. You should be too.
+
+words chatfamebadre
+  rough  Let them come. I've had worse.
+  rough  Never met them. Don't plan to.
+  plain  I'll keep my eyes open.
+  plain  Good to know what they're called.
+  sweet  That's horrible. How can a person be like that?
+  sweet  Thank you for warning me about that one.
+
+words chatfamegood
+  rough  Heard of {fame}? One of the few decent ones left.
+  rough  If you're in a jam, hope {fame} walks by.
+  plain  Have you heard about {fame}? You can trust that one.
+  plain  People say good things about {fame}.
+  sweet  Have you met {fame}? There are still good people.
+  sweet  I wish everybody was like {fame}.
+
+words chatfamegoodre
+  rough  Nobody's that good. But all right.
+  rough  I'll believe it when I meet them.
+  plain  Somebody like that is worth knowing.
+  plain  I'd like to meet a person like that.
+  sweet  That gives me hope, it really does.
+  sweet  How lovely. I'll remember that name.
+
+words air.famebad
+  rough  If you run into {fame}, don't stop to talk.
+  rough  {fame} is still out there. Lock your doors.
+  plain  Everybody listening: watch out for {fame}.
+  plain  They're calling somebody {fame}. Keep your distance.
+  sweet  Please be careful of {fame}. I heard terrible things.
+  sweet  I pray I never meet {fame}. You should hide too.
+
+words air.famegood
+  rough  {fame}'s all right. That's more than I say of most.
+  rough  They talk about {fame}. Must be doing something right.
+  plain  There's somebody they call {fame}. They help people.
+  plain  If you're in trouble, look for {fame}.
+  sweet  Have you all heard of {fame}? It made my day.
+  sweet  If {fame} is listening: thank you.
+
+words fame.heardbad
+  rough  They call you {fame}. You tell me why.
+  rough  That you're {fame}. Should I be worried?
+  plain  They have a name for you: {fame}.
+  plain  People say {fame}, and they mean you.
+  sweet  They call you {fame}. I hope it isn't true.
+  sweet  I'd rather not say. Well. {fame}, they say.
+
+words fame.heardgood
+  rough  They call you {fame}. Don't let it go to your head.
+  rough  Good things, mostly. {fame}, they say.
+  plain  They call you {fame}. That's not a bad thing to be.
+  plain  Only good things. They say you're {fame}.
+  sweet  They call you {fame}! Didn't you know?
+  sweet  Such nice things. To them you're {fame}.
+
+words fame.heardnone
+  rough  You? Never heard a word about you.
+  rough  Nobody talks about you. Be glad.
+  plain  Nothing. Should I have?
+  plain  I haven't heard anything about you.
+  sweet  Not a thing, I'm sorry. Is there something to hear?
+  sweet  No, nothing. You could tell me yourself, though.
+
+thread what
+  ask   What do people say about me?
+  when  you.famous
+  press 6
+  again 3 days
+  step start
+    they fame.heardgood if heard.good
+    they fame.heardbad if heard.of.you
+    they fame.heardnone
