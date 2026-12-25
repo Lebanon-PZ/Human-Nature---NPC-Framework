@@ -31,7 +31,7 @@ Nothing put survivors in the world without the test menu, on `night/all` or on `
 | Crowded | 800 | 13 | 60 | 4 |
 | My own number | 0 to 1,500 | up to 14 | by the same rule | by the number |
 
-- "How far to the nearest one" depends on the real map and where you start. The desk has no real map. The Spawn test and the World of N buttons print it in the game.
+- "How far to the nearest one" depends on the real map and where you start. In the one game run so far (40 people, the test world's town) the nearest was 275 tiles away and 11 people were within 900.
 - Near you means 150 to 900 tiles from where you start: about 6 to 10 people in a lived-in world, before anybody else's house happens to be there too.
 - Newcomers: "rarely" is 0.4 of the column, "often" 2.4 times it.
 
@@ -64,7 +64,7 @@ Three ways count: people say it, the world shows it, the screen shows it.
 
 Before the fixes 1,500 people cost 1,750 ms a game hour (1.17 ms a person, and rising with the number).
 
-- The fill times are the best case: on the desk a slice always makes its 6 households. In the game a slice stops after 2 ms, so expect a few times longer. Still no freeze.
+- The fill times are the best case: on the desk a slice always makes its 6 households. In the game a household takes about 4 ms, so a slice makes one: 300 people took 23 seconds.
 - Console lines: about 800 a game hour at 1,500 people.
 
 ## What would give first, and at what number
@@ -82,14 +82,28 @@ Nothing broke at 1,500 on the desk. In this order I would expect trouble in the 
 - All other test files green. The one failure in the main file is the reload clips, which are git-ignored and not in a fresh worktree.
 - Two readers who had not written it found six real faults. All fixed. They are listed in `spawning-plan.md`.
 
-## Game tests
+## Game tests (run by itself, 2026-12-25, in the night's own game folder: no errors from the mod)
 
-Not run: the game was in use the whole time. The order, for whoever has the game free:
+| Test | Result | What the game said |
+| --- | --- | --- |
+| World self-test | PASS | Every call answered. The built map is 15,700 by 15,400 tiles with 9,976 buildings; 125 of 300 picked at random are homes (so about 4,000 homes). The game's own bounds are cells -250 to 250, as the reader said |
+| Spawn test (40 people) | PASS | 27 households, 13 of them pairs, 11 people in your part of the map, the nearest 275 tiles from you. About 4 ms a household, the slowest 8 ms |
+| Journey test | PASS | Got a body 62 tiles from the player after 57 seconds on paper, then walked 21 tiles along the route on their own legs with the goal "travel" |
+| Month test | PASS | 13 people at the start and 119 newcomers into an empty world leaning toward 200: 127 alive after 30 days, 39 with a home, 490 journeys, 198 traces, 247 pieces of news. 31 seconds for the month |
+| World of 300 | PASS | All 300 made in 23 game seconds, through their houses after 107. The longest slice 25 ms, once |
 
-`HN_SRC=/c/Users/josep/Zomboid/hn-night/spawning bash /c/Users/josep/Zomboid/hn-night/run-game.sh "do:removeAll wait:2 god:on invisible:on hour:10 wait:3 worldSelf spawnStart month do:removeAll wait:2 journey do:removeAll wait:2 world300 quit" 1500`
+**What the game showed that the desk could not:**
 
-- **World self-test** matters most: it asks the game for every call made on ground that is not loaded, and prints the real size of the map, how many buildings are homes, and whether a way in is found at the edge.
-- **World of 1500** is the way to the stress test's world: `do:removeAll wait:2 world1500`, then leave it running.
+- **Only one spot in twelve on the map's edge has a road within 1,500 tiles straight inward.** One look would have had nearly everybody arrive across the fields. Fixed after this run: eight spots are looked at for each arrival and the one nearest a road is taken (twelve looks cost 4 ms). Not yet run in the game.
+- **The outermost building stands 42 tiles from the map's corner**, so the edge came out 22 tiles off the map. Fixed after this run: never past the corner.
+- **A household takes about 4 ms to make in the game**, twice the 2 ms a slice may take, so a slice makes one. 300 people take 23 seconds, 1,500 should take about two minutes. One slice took 25 ms: a single long frame, once.
+- **Far-away life costs about 0.6 ms a person a game hour in the game** (the month: 31 seconds for about 70 people over 720 hours, loot rolled in one go). That is twice the desk. 200 people: about a tenth of a second of work per game hour, done 2 ms a frame. 1,500: under a second.
+- **Newcomers were slow to settle:** 26 of 119 had a home at the end of the month. Most had come in far from any road and spent their first days walking in. The gate fix should help; the next run will say.
+- **The dead were not met once** in that month: the test world has almost no zombies (the map's number where the player stood was 0). So danger far away is still proven only on the desk.
+
+Still to run: the same order again with the gate fix, and `world1500` for the real time to fill a world of 1,500.
+
+`HN_SRC=/c/Users/josep/Zomboid/hn-night/spawning bash /c/Users/josep/Zomboid/hn-night/run-game.sh "do:removeAll wait:2 god:on invisible:on hour:10 wait:3 worldSelf month spawnStart do:removeAll wait:2 journey do:removeAll wait:2 world1500 quit" 2400`
 
 ## For whoever joins this
 

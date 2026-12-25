@@ -56,8 +56,8 @@
 -- Spawn.TRIES picks off the building list and one or two people made; then cupboards of their
 -- houses); after that one compare. "spawn.hour", once a game hour: two compares; once a game day
 -- one count of the people and a roll, and one pass over the people for pairs to settle; an
--- arrival (rare): at most Spawn.EDGE_TRIES looks at the map's edge, each a line of up to 30 looks
--- at the road map inward. Everybody made here is a record on paper: bodies are built only near you, as before.
+-- arrival (rare): Spawn.EDGE_TRIES looks at the map's edge, each a line of up to 30 looks at the
+-- road map inward (in game: twelve of them took 4 ms). Everybody made here is a record on paper: bodies are built only near you, as before.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
@@ -101,7 +101,7 @@ Spawn.TRIES = 8             -- picks off the building list in one pass; looks at
 Spawn.MISSES = 120          -- passes with no house found, in a row: the start is over with those it has
 Spawn.WAIT_MS = 10000       -- after your spawn has settled, before the first is made
 Spawn.EDGE_KEEP = 300       -- tiles from you: nobody comes in nearer
-Spawn.EDGE_TRIES = 2        -- spots on the map's edge looked at in one hour
+Spawn.EDGE_TRIES = 8        -- spots on the map's edge looked at for one arrival: the one nearest a road is taken
 Spawn.EDGE_REACH = 1500     -- tiles inward that the first road is looked for
 Spawn.EDGE_STEP = 48        -- ... a look every so many tiles
 Spawn.CAME_HOURS = { 8, 18 } -- they arrive by day: between these hours of the clock
@@ -434,10 +434,13 @@ end
 -- Newcomers
 ---------------------------------------------------------------------------
 
-local gates = {} -- ways in found this session: { x, y, ox, oy, rx, ry }
+local gates = {} -- ways in with a road found this session: { x, y, ox, oy, rx, ry }
 -- A way in: a spot at the edge of the built map (x, y), a point straight outside it (ox, oy), and
--- the first road that lies inward of it (rx, ry; nil: none within Spawn.EDGE_REACH). nil: not
--- this time (the map's size is not known yet, or the spots looked at were water, loaded or near you).
+-- the first road that lies inward of it (rx, ry; nil: none within Spawn.EDGE_REACH). Of the
+-- Spawn.EDGE_TRIES spots looked at, the one whose road is nearest: seen in game (42.23, the game's
+-- own map), only one spot in twelve on the edge has a road within 1,500 tiles straight inward, so
+-- one look would have had nearly everybody arrive across the fields. nil: not this time (the map's
+-- size is not known yet, or every spot looked at was water, loaded or near you).
 function Spawn.edge(px, py)
     local x0, y0, x1, y1 = Roads.bounds()
     if x0 == nil then return nil end
@@ -446,6 +449,7 @@ function Spawn.edge(px, py)
         local g = oneOf(gates)
         if ok(g[1], g[2]) then return g[1], g[2], g[3], g[4], g[5], g[6] end
     end
+    local best, bestD = nil, nil
     for _ = 1, Spawn.EDGE_TRIES do
         local side, t = floor(roll() * 4), roll()
         local x, y, ix, iy
@@ -456,17 +460,19 @@ function Spawn.edge(px, py)
         x, y = floor(x), floor(y)
         local _, _, water = Roads.kind(x, y)
         if not water and ok(x, y) then
-            local rx, ry = nil, nil
+            local rx, ry, far = nil, nil, nil
             for d = 0, Spawn.EDGE_REACH, Spawn.EDGE_STEP do
                 rx, ry = Roads.nearRoad(x + ix * d, y + iy * d, 1)
-                if rx ~= nil then break end
+                if rx ~= nil then far = d break end
             end
-            local ox, oy = x - ix * 600, y - iy * 600
-            if #gates < 40 then gates[#gates + 1] = { x, y, ox, oy, rx, ry } end
-            return x, y, ox, oy, rx, ry
+            local g = { x, y, x - ix * 600, y - iy * 600, rx, ry }
+            if far ~= nil and (bestD == nil or far < bestD) then best, bestD = g, far
+            elseif best == nil then best = g end
         end
     end
-    return nil
+    if best == nil then return nil end
+    if bestD ~= nil and #gates < 40 then gates[#gates + 1] = best end
+    return best[1], best[2], best[3], best[4], best[5], best[6]
 end
 
 -- Somebody arrives: alone, or two together. Returns how many (0: no way in found this time).

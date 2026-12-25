@@ -65,6 +65,23 @@ do
         end
     end
     H.expect(#bad == 0, "no bare %, next() or \"%.2f\" in the spawning files (" .. table.concat(bad, ", ") .. ")")
+    -- no name set that was never declared: a "local" written below the function that uses it is a
+    -- different thing from the one that function sets (that slip left the map's size never reset)
+    local stray, looked = {}, 0
+    for _, f in ipairs({ "shared/HumanNature/HN_Roads", "shared/HumanNature/HN_News", "shared/HumanNature/HN_Happen", "shared/HumanNature/HN_Travel", "shared/HumanNature/HN_Trace",
+            "shared/HumanNature/HN_World", "shared/HumanNature/HN_Spawn", "shared/HumanNature/HN_Needs", "shared/HumanNature/HN_FarFolk", "client/HumanNature/HN_SpawnTest" }) do
+        local p = io.popen('C:\\lua51\\luac5.1.exe -l -o NUL "' .. string.gsub(LUA .. "/" .. f .. ".lua", "/", "\\") .. '" 2>&1')
+        if p ~= nil then
+            for line in p:lines() do
+                if string.find(line, "main <", 1, true) ~= nil then looked = looked + 1 end
+                local name = string.match(line, "SETGLOBAL.*; ([%w_]+)")
+                if name ~= nil then stray[#stray + 1] = f .. ": " .. name end
+            end
+            p:close()
+        end
+    end
+    H.expect(looked == 10, "the ten files were read for names never declared (" .. looked .. ")")
+    H.expect(#stray == 0, "none of them sets a name it never declared (" .. table.concat(stray, ", ") .. ")")
     -- the options exist, with words for every choice
     local opt = io.open("Contents/mods/HumanNature/common/media/sandbox-options.txt", "r"):read("*a")
     local tr = io.open("Contents/mods/HumanNature/common/media/lua/shared/Translate/EN/Sandbox.json", "r"):read("*a")
@@ -422,6 +439,8 @@ do
 
     -- a way in
     local level = (40404 - y0) / (y1 - y0)
+    local realTries = Sp.EDGE_TRIES
+    Sp.EDGE_TRIES = 1
     Sp.rollHook = LW.dice({ 0.1, level }) -- (the west side, level with the road)
     local x, y, ox, oy, rx, ry = Sp.edge(40400, 41400)
     H.expect(x == x0 and math.abs(y - 40404) <= 2 and ox == x0 - 600 and oy == y, "a way in: a spot on the edge of the built map, and where outside lies from there (" .. tostring(x) .. "," .. tostring(y) .. ")")
@@ -431,6 +450,13 @@ do
     x, y, ox, oy, rx, ry = Sp.edge(40400, 41400)
     H.expect(x ~= nil and y == y0 and oy == y0 - 600 and rx == nil, "no road inward of there: a way in all the same, over open country")
     Sp.reset()
+    -- of several spots looked at, the one with a road is taken, wherever in the looking it came
+    Sp.EDGE_TRIES = 3
+    Sp.rollHook = LW.dice({ 0.6, 0.9, 0.1, level, 0.6, 0.2 }) -- (north with no road, west at the road, north again)
+    x, y, ox, oy, rx, ry = Sp.edge(40400, 41400)
+    H.expect(x == x0 and rx ~= nil, "three spots looked at, one of them with a road inward: that one is the way in")
+    Sp.reset()
+    Sp.EDGE_TRIES = 1
     Sp.rollHook = LW.dice({ 0.1, level, 0.1, level })
     H.expect(Sp.edge(x0 + 100, 40404) == nil, "never within " .. Sp.EDGE_KEEP .. " tiles of you")
     LW.rect("WaterZone", x0 - 100, 40300, 300, 300)
@@ -443,6 +469,14 @@ do
     R.reset()
     bounds(HN)
     Sp.reset()
+    -- the corner of the map is the corner: never off it
+    LW.house("corner0", 10, 20, { "bedroom" })
+    R.reset()
+    local cx0, cy0 = bounds(HN)
+    H.expect(cx0 == 0 and cy0 == 0, "a building 10 tiles from the map's corner: the map still ends at the corner, not outside it")
+    LW.defs[#LW.defs] = nil
+    R.reset()
+    bounds(HN)
 
     -- somebody arrives
     local realPair = Sp.PAIR
@@ -450,6 +484,7 @@ do
     Sp.rollHook = LW.dice({ 0.1, level, 0.4 })
     H.clear()
     H.expect(Sp.arrive(now) == 1 and S.count() == 1, "somebody arrives, alone")
+    Sp.EDGE_TRIES = realTries
     local a = people(HN)[1]
     H.expect(a.sp == "came" and a.x == x0 and math.abs(a.y - 40404) <= 2 and farLand(a.x, a.y), "at the edge of the map, far from you")
     local outside = false

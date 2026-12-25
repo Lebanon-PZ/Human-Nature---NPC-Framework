@@ -43,6 +43,8 @@ SpT.JOURNEY_R = 110      -- tiles from you, either side
 SpT.JOURNEY_S = 300      -- game seconds it may take
 SpT.JOURNEY_WALK = 20    -- tiles on their own legs that prove the goal
 
+if HN.Auto ~= nil and HN.Auto.LONG ~= nil then HN.Auto.LONG.world1500 = 1300 end -- (a self-run waits this long for it, in game seconds)
+
 local floor = math.floor
 local function failed()
     local l = {}
@@ -114,7 +116,10 @@ function SpT.world(player)
         end
         return road .. " squares of road, " .. town .. " of town, " .. water .. " of water in 9 map cells (" .. (getTimestampMs() - t0) .. " ms)"
     end)
-    ask("the dead here, by the map", function() return floor(Roads.dead(px, py) * 100) .. " in 100" end)
+    ask("the dead here, by the map", function()
+        local raw = g:getChunkDataFromTile(px, py):getUnadjustedZombieIntensity()
+        return floor(Roads.dead(px, py) * 100) .. " in 100 (the map's own number " .. tostring(raw) .. " of 255, the world's zombie setting " .. tostring(SandboxVars.Zombies) .. ": 6 is none)"
+    end)
     ask("on the map", function() return tostring(Roads.inMap(px, py)) .. ", and 100 tiles off it " .. tostring(Roads.inMap(-100, py)) end)
     ask("a route 400 tiles east", function()
         local t0 = getTimestampMs()

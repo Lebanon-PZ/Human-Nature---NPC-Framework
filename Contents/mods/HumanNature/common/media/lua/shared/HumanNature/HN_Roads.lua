@@ -155,6 +155,7 @@ function Roads.cell(cx, cy)
     return c
 end
 function Roads.known(cx, cy) return cells[cx * 4096 + cy] ~= nil end
+local box = nil -- the built map (Roads.bounds, below): { i = the next building, x0, y0, x1, y1, done }
 function Roads.reset()
     for k in pairs(cells) do cells[k] = nil end
     box = nil
@@ -192,7 +193,6 @@ end
 -- [ -250 250 ]"; the real map is cells 0 to 77). So the buildings are walked once a session, a few
 -- hundred each time Roads.boundsStep is called (HN_World: four times a second until it is done),
 -- two game calls each.
-local box = nil -- { i = the next building, n = seen so far, x0, y0, x1, y1, done }
 Roads.RIM = 64 -- tiles of ground outside the outermost buildings that still count as the map
 local function boundsStep(n)
     local g = grid()
@@ -230,7 +230,8 @@ end
 -- The built map, in tiles: x0, y0, x1, y1. nil: not known (yet), or a map with nothing built on it.
 function Roads.bounds()
     if box == nil or not box.done or box.x0 == nil then return nil end
-    return box.x0 - Roads.RIM, box.y0 - Roads.RIM, box.x1 + Roads.RIM, box.y1 + Roads.RIM
+    -- (never past the map's own corner: seen in game, the outermost building of the game's map stands 42 tiles from it)
+    return max(0, box.x0 - Roads.RIM), max(0, box.y0 - Roads.RIM), box.x1 + Roads.RIM, box.y1 + Roads.RIM
 end
 
 -- Is this tile on the map? Not known yet: anywhere that is not off the far corner.
