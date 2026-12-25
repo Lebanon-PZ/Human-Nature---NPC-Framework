@@ -17,7 +17,8 @@ Run by itself in a separate game folder, so your saves were not touched. No erro
 | Walking together, orders, asking, scouting, flanking, quarrel, duel, shooting, reloading | pass |
 | 20 more people and 40 zombies | 234 frames a second (242 when calm) |
 | A whole day with 12 people | pass: all 12 alive, fed and rested, 8 found a home, 227 frames a second |
-| Roles: the nurse treats a cut leader | @ROLE@ |
+| Roles: the nurse treats a cut leader | pass 3 of 3 in mild weather, 0 of 4 at 5 degrees: the leader goes indoors to get warm, and she does not see the cut |
+| Walking with you, told to wait, told to come | pass 6 of 6, after a fix |
 
 **Only checked at the desk:** foraging, fishing, campfires, travellers on the road and the traces they leave, news passed on, raids, messengers, last words, names people have for you, telling what the other side is up to (T8), the Gunfight and Shoot-me tests (the spot did not suit them tonight).
 
@@ -41,13 +42,16 @@ Readers who had not written the code went through it, and nearly everything they
 - A gunman went on fighting from cover long after you had left.
 - Groups did not load at all with debug on. The desk could not see that.
 - Friends stopped backing off as soon as you walked on.
+- A friend told to wait while you walked off went on for up to 5 tiles first. (Older than this night.)
 
 ## Left out, or not connected yet
 
 - **Guards do not call out strangers** and **groups do not build from their shared stores.** Both sides are written, by different chats, but not joined up.
 - **No raid or messenger comes to you in person.** It is all on paper so far.
 - **Traps** for food, and **several squads at once**, were not built.
-- The base chat's newer work (homes that deal with each other, the "Others" tab) is not saved yet, so it is not in here.
+- **The base chat's homes that deal with each other, and the "Others" tab,** are not saved in a commit, so they are not in here. They do partly the same as Groups: one of the two has to give way.
+- **Seen once, cause not found:** a friend stayed just outside a door after you had gone in.
+- In the day test 4 of 12 people found no home, and one neither ate nor slept all day.
 
 ## What needs your eyes, most important first
 
@@ -68,5 +72,11 @@ Readers who had not written the code went through it, and nearly everything they
 - Should a raid far away be able to kill? Now it only wounds.
 - Survivors water their garden with their drinking water. All right?
 - The version is 0.3.30, to stay clear of the base chat's numbers. Another number?
+
+## How to try it
+
+The game loads your main folder, so it does not see this build yet. Say the word and I put it into main, on your PC only. Or ask me to start it from its own test folder.
+
+Pictures: `C:\Users\josep\Zomboid\hn-night\pictures`.
 
 Each chat's own notes: `MORNING-radio.md`, `MORNING-weather-food.md`, `MORNING-squads.md`, `MORNING-living-world.md`, `MORNING-groups.md`.
