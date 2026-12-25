@@ -917,11 +917,11 @@ do
     Tr.add({ k = "note", x = 62010, y = 60000, title = "t", text = "words", wn = "Y" })
     local realCamp = Tr.MAKE.camp
     Tr.MAKE.camp = function() error("no such call") end
-    placePlayer(62050.5, 60000.5)
+    placePlayer(62062.5, 60000.5)
     H.clear()
     Tr.step()
     Tr.step()
-    H.expect(H.count("trace.camp failed") == 1 and kinds().note == nil and kinds().camp == 1, "a kind that cannot be made is said once and waits; the others are made")
+    H.expect(H.count("trace.camp failed") == 1 and kinds().note == nil and kinds().camp == 2, "a kind that cannot be made is said once and waits; the others are made")
     Tr.MAKE.camp = realCamp
     HN.disabled["trace.camp"] = nil
 

@@ -48,6 +48,7 @@ local chunkData = H.java("IsoMetaChunk", { getUnadjustedZombieIntensity = functi
 local grid = H.java("IsoMetaGrid", {
     getZonesIntersecting = function(_, x, y, _, w, h) return jl(within(zones, x, y, w, h)) end,
     getChunkDataFromTile = function() return chunkData end,
+    getMinX = function() return 0 end, getMinY = function() return 0 end, getMaxX = function() return 70 end, getMaxY = function() return 70 end,
     getBuildingAt = function(_, x, y) return within(defs, x, y)[1] end,
     getBuildingsIntersecting = function(_, x, y, w, h, out) for _, d in ipairs(within(defs, x, y, w, h)) do out.add(d) end end,
 })

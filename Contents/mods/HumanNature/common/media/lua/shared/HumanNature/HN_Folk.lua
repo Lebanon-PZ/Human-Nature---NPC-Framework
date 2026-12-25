@@ -56,8 +56,8 @@ function Folk.learns(r, did, name, sees, st)
     end
     if close or m ~= nil and (m.n or 1) >= 3 then
         r.gone = r.gone or {}
-        for i = 1, #r.gone do if r.gone[i].name == name then return end end -- (they knew already)
-        r.gone[#r.gone + 1] = { name = name, at = now, close = close or nil, saw = sees or nil }
+        for i = 1, #r.gone do if r.gone[i].id == did or r.gone[i].id == nil and r.gone[i].name == name then return end end -- (they knew already)
+        r.gone[#r.gone + 1] = { id = did, name = name, at = now, close = close or nil, saw = sees or nil }
         if #r.gone > Folk.GONE_MOST then table.remove(r.gone, 1) end
         if close and HN.Mood ~= nil then HN.tryOnce("mood.grief", HN.Mood.grief, r, name) end
         HN.dlog(Store.fullName(r) .. " has lost " .. name .. (close and ", who was close to them" or ""))
