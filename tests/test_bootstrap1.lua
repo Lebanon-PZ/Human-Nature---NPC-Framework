@@ -36788,7 +36788,7 @@ local function section156()
     HN.Grey.exact = true
     local RT, S, G, B, P, Fe, Pl = HN.RT, HN.Store, HN.Grudge, HN.Base, HN.Party, HN.Feud, HN.Places
     local keep = { getSpecificPlayer, getText, getWorld, ArrayList, Pl.buildingOf, getModStorage, getTextManager, getCore }
-    getText = function(k, a) return a ~= nil and k .. "<" .. tostring(a) .. ">" or k end
+    local asked = {}; getText = function(k, a) asked[k] = true return a ~= nil and k .. "<" .. tostring(a) .. ">" or k end
     -- houses on the map: { x1, y1, x2, y2 (one past), id, room names }
     local houses = {}
     local function def(h) return { getX = function() return h[1] end, getY = function() return h[2] end, getX2 = function() return h[3] end, getY2 = function() return h[4] end, getIDString = function() return h[5] end, isUserDefined = function() return h.own == true end,
@@ -37078,6 +37078,26 @@ local function section156()
     De.known, De.word, De.home, De.goers, De.no, De.send, De.stall, De.busy, De.gid, Gp.get, Gp.name, Gp.isYours = unpack(kd, 1, 12); for i, k9 in ipairs(U.order) do if k9 == "trade" then table.remove(U.order, i) end end; U.go("hours")
     HN.Store.houses("hh").h8 = nil; S.remove(r3.id); HN.House.touch(); HN.Work.supply[id] = nil; draw(); H.expect(has("none_people"), "(nobody)"); table.remove(U.order, 1); for i, k9 in ipairs(U.order) do if k9 == "hours" then table.remove(U.order, i) end end
     getCell, HN.Body.isStandable = gcr, str; for i = #(b.parts or {}), 1, -1 do table.remove(b.parts, i) end; B.touch(id); U.go("land")
+    -- (v0.3.41) no flicker: with nothing going on, every frame of every tab is the same as the one before
+    local function still(what)
+        draw(); draw(); local first = table.concat(drew, "|"); local bad = nil
+        for _ = 1, 40 do ms = ms + 37 draw() local now9 = table.concat(drew, "|") if now9 ~= first and bad == nil then bad = #now9 - #first end end
+        H.expect(bad == nil, "it stands still: " .. what .. " (" .. tostring(bad) .. ")")
+    end
+    for _, k9 in ipairs(U.order) do U.go(k9) still("the tab " .. k9) end
+    U.go("zones"); U.dock.over = true; U.dock.mx, U.dock.my = U.L.kindX + 5, U.L.tabH + U.L.pad + U.L.head + 5; still("pointing at a picture"); U.dock.mx, U.dock.my = U.tabAt[2][1] + 4, 5; still("pointing at a tab"); U.dock.over = false
+    -- everything explains itself: the tab, the kind, the plan pointed at; what to do with what is in your hand
+    U.dock.over = true; U.go("build"); draw(); U.dock.mx, U.dock.my = U.tabAt[2][1] + 4, 5; draw(); H.expect(has("tababout_zones") and not has("tababout_build"), "a tab pointed at says what it is for")
+    for _, k9 in ipairs({ "build", "people", "stores", "hours" }) do if U.tabs[k9] ~= nil then U.go(k9) draw() for i, q9 in ipairs(U.kindList or {}) do U.dock.mx, U.dock.my = U.L.kindX + 3, U.L.tabH + U.L.pad + U.L.kindH * (i - 1) + 3 draw() H.expect(has("about_" .. U.kindWord .. q9), "a line for " .. U.kindWord .. q9) end end end
+    draw(); U.dock.mx, U.dock.my = U.floorAt[1] + 2, U.floorAt[2] + 2; draw(); H.expect(has("about_floor"), "and for the floor button"); U.dock.over = false
+    draw(); H.expect(not has("hint_"), "nothing in the hand: no hint")
+    for _, z9 in ipairs(U.ZONES) do U.go("zones") pick(z9.s or z9.k) draw() H.expect(U.tool ~= nil and has("hint_"), "a hint for " .. (z9.s or z9.k)) end
+    U.go("land"); for _, k9 in ipairs({ "more", "yard", "size", "draw" }) do pick(k9) draw() H.expect(U.tool ~= nil and has("hint_" .. k9), "a hint for " .. k9) end; U.go("build"); pick("Rough"); draw(); H.expect(has("hint_turn"), "and for something to build"); U.dock:onKeyRelease(45); draw(); H.expect(has("hint_away"), "and for taking plans away"); U.put()
+    U.warn = nil; U.fill(); for i, w9 in ipairs(U.warn) do U.parts[2].over = true U.parts[2].my = (i - 1) * 40 + 5 draw() draw() H.expect(w9.help ~= nil and has("fix_"), "what is wrong says what to do about it (" .. w9.text .. ")") end; U.parts[2].over = false; draw()
+    do -- (a mark set: the numbers stay up while the base is looked through again)
+        HN.Work.supply[id] = { done = true, at = HN.now(), food = 1, beds = 2, list = { ["Base.Plank"] = { { x = 39001, y = 39001, z = 0, n = 7 } } }, bedList = {}, dead = {} }; U.go("stores"); draw(); local n9 = #U.tiles
+        B.touch(id); U.fill(); draw(); H.expect(n9 == 1 and #U.tiles == 1, "a change to the base: what was known of the stores stays on the screen meanwhile (" .. #U.tiles .. ")"); HN.Work.supply[id] = nil; U.go("land")
+    end
     -- the floor plan
     U.fill(); draw(); local pl = HN.BasePlan.now; H.expect(pl ~= nil and #pl.land == 2 and #pl.rooms >= 1 and pl.land[1].c == U.YARD, "the plan: the land, the yard first, and the rooms")
     local tx, ty = HN.BasePlan.tile(pl, pl.ox + (39000.5 - pl.x1) * pl.k, pl.oy + (39001.5 - pl.y1) * pl.k); H.expect(tx == 39000 and ty == 39001, "a spot on it is a spot on the ground (" .. tx .. "," .. ty .. ")")
@@ -37112,6 +37132,11 @@ local function section156()
     local wrong = nil
     for k9 in pairs(HN.disabled) do for _, n in ipairs({ "base", "feud", "ghost", "work" }) do if string.find(k9, n, 1, true) then wrong = k9 end end end
     H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    do -- (every word that was asked for is there in the game's file)
+        local f9 = assert(io.open(LUA .. "/shared/Translate/EN/IG_UI.json", "rb")); local all9 = f9:read("*a"); f9:close(); local none9 = {}
+        for k9 in pairs(asked) do if string.sub(k9, 1, 9) == "IGUI_HNB_" and string.find(all9, '"' .. k9 .. '"', 1, true) == nil then none9[#none9 + 1] = k9 end end
+        table.sort(none9); H.expect(#none9 == 0, "every word on the screen is written (" .. table.concat(none9, ", ") .. ")")
+    end
     UIFont, ISPanel, Keyboard, ISTextBox, ISModalDialog, addAreaHighlightForPlayer, screenToIsoX, screenToIsoY, getMouseX, getMouseY, ISWorldObjectContextMenu, Joypad, MainScreen, getTexture, ScriptManager, Perks, getTimestampMs, PerkFactory = unpack(uiKeep, 1, 18)
     getSpecificPlayer, getText, getWorld, ArrayList, Pl.buildingOf, getModStorage, getTextManager, getCore = unpack(keep, 1, 8)
     HN.Options, HN.BaseMode, HN.Style = nil, nil, nil

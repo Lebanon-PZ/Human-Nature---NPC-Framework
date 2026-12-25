@@ -210,7 +210,13 @@ function Work.scan(id, base, now, fresh)
 end
 -- (other land, another base under an old name: what lay there is not known any more)
 local changed = Base.changed
-Base.changed = function(id) if id ~= nil then Work.supply[id] = nil end if changed ~= nil then changed(id) end end
+-- (v0.3.41) What was known stays known until the new look is done: or every number on your screen drops to
+-- nothing for a moment. Only a base that is no more is forgotten.
+function Work.again(id)
+    local s = Work.supply[id]
+    if s ~= nil then s.at, s.go = -1000000000, nil end
+end
+Base.changed = function(id) if id ~= nil then if Base.get(id) == nil then Work.supply[id] = nil else Work.again(id) end end if changed ~= nil then changed(id) end end
 -- Where the nearest of these types is: { x, y, z, box, t }, or nil.
 local function find(id, need, x, y, px, py)
     local types = need.types
@@ -462,7 +468,7 @@ function Work.giveBack(body, rec, st)
     if n > 0 then
         Carry.mood(rec, st)
         local id = Watch.base(rec)
-        if id ~= nil then Work.supply[id] = nil end
+        if id ~= nil then Work.again(id) end
     end
     return n
 end
@@ -586,7 +592,8 @@ function Work.doing(body, rec, st, g, now)
                 if g.src == nil then -- (gone since: look again)
                     local was = g.plan
                     free(g)
-                    Work.supply[id], g.stage, g.bad = nil, "pick", (g.bad or 0) + 1
+                    Work.again(id)
+                    g.stage, g.bad = "pick", (g.bad or 0) + 1
                     if g.bad > 2 then g.bad = 0 return pass(rec, g, was, "can't find what it takes") end
                     return nil
                 end

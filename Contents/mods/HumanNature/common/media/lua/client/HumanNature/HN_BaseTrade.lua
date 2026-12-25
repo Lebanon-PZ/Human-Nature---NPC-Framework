@@ -90,8 +90,11 @@ tab.fill = function(add)
     if Tr.side ~= nil and (Group.get(Tr.side) == nil or Group.isYours(Tr.side)) then Tr.side = nil end
     if Tr.side == nil then
         local head = T("head_near")
-        for id, b in pairs(RT.bodies) do
-            local r = Store.get(id)
+        local ids = {}
+        for id in pairs(RT.bodies) do ids[#ids + 1] = id end
+        table.sort(ids)
+        for _, id in ipairs(ids) do
+            local r, b = Store.get(id), RT.bodies[id]
             if r ~= nil and HN.Body.isAlive(b) and math.floor(b:getZ()) == math.floor(p:getZ()) and HN.dist2(p:getX(), p:getY(), b:getX(), b:getY()) <= Tr.NEAR * Tr.NEAR and HN.dist2(p:getX(), p:getY(), b:getX(), b:getY()) > 0 then
                 local st = RT.walkState(id)
                 local why = (st.asleep or HN.Needs.asleep(r)) and "asleep" or HN.Goals.urgent(st) and "busy" or nil

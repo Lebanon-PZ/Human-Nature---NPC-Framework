@@ -8209,3 +8209,30 @@ Neither half had to learn how the other works. Only the edge between them had to
 **Whose is it?** On the way home they carry their own hammer and your bandages. So everything they had when they left gets a mark (`x.ow = true`). What has no mark when they come back is the base's. Marking the few things you know is easier than following the many you don't.
 
 **Try it.** In `HN_Deal.lua`, set `Deal.THINGS` to 2, and see what a poor trade looks like.
+
+## 289. The frame that was not drawn (v0.3.41)
+
+**What we fixed.** The base screen flickered. Joe saw it. I had looked at a dozen pictures of it and seen nothing, because a picture is one frame.
+
+**The cause.** Twice a second the screen works out its numbers anew. Among the things it threw away was the text at the right. And the drawing said:
+
+```lua
+elseif BM.tabCard == nil then BM.tabCard = card(...)      -- make it
+else drawCard(BM.tabCard) end                             -- or draw it
+```
+
+Make it *or* draw it. In the frame in which it was made it was not drawn. One frame of nothing, twice a second: that is a flicker. The rule: make what is missing, and then draw, always.
+
+There was a second one. When you set a mark, all that was known of your stores was thrown away until the base had been looked through again, so every number fell to nothing for a moment. Now the old numbers stay until the new ones are there.
+
+**The check that finds it.** Draw forty frames with nothing going on, and compare each with the first. If anything comes or goes, it flickers:
+
+```lua
+if table.concat(drew, "|") ~= first then bad = true end
+```
+
+It went red on eight of nine places before the fix. It runs over every tab now, and over every tab that comes later.
+
+**Also in this build.** Everything says what it is: point at a tab, a kind, a picture, a warning. A bar at the top says what to do with what is in your hand. And a check reads every word the screen asks for and looks whether somebody has written it.
+
+**Try it.** In `HN_BaseMode.lua`, put `BM.tabCard = nil` at the end of `BM.fill` and run the checks.

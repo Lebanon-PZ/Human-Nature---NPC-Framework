@@ -405,24 +405,24 @@ end }
 -- What is wrong
 ---------------------------------------------------------------------------
 
-BM.alerts = {}               -- hooks: fn(base, id, add(text, at)) for more of them
+BM.alerts = {}               -- hooks: fn(base, id, add(text, at, hot, help)) for more of them (help: the word after "fix_", what to do about it)
 BM.alerts[1] = function(b, id, add)
     local people = BM.living()
     local posts = Watch.posts(b)
     local on = Watch.there(b)
     local manned = {}
     for _, p in pairs(on) do manned[p] = true end
-    if #people > 0 then for i, p in ipairs(posts) do if not manned[p] then add(p.n ~= nil and T("warn_postn", p.n) or T("warn_post", i), { { x = p.x, y = p.y, z = p.z } }) break end end end
-    if #people > 0 and #Base.parts(b, "store") == 0 then add(T("warn_store")) end
+    if #people > 0 then for i, p in ipairs(posts) do if not manned[p] then add(p.n ~= nil and T("warn_postn", p.n) or T("warn_post", i), { { x = p.x, y = p.y, z = p.z } }, nil, "post") break end end end
+    if #people > 0 and #Base.parts(b, "store") == 0 then add(T("warn_store"), nil, nil, "store") end
     -- (v0.3.32) the dead on your land, as one of yours has seen it
     local a = HN.Zone.alarms[id]
     BM.bad = nil
     if a ~= nil and HN.now() - a.at < HN.Zone.SHOW_MS then
         BM.bad = { a }
-        add(T("warn_alarm_" .. a.k), { a }, true)
+        add(T("warn_alarm_" .. a.k), { a }, true, "alarm")
     end
     local s = Work.supply[id]
-    if s ~= nil and (s.short or 0) > 0 and HN.Zone.has(b, "beds") then add(T("warn_beds", math.floor(s.short))) end
+    if s ~= nil and (s.short or 0) > 0 and HN.Zone.has(b, "beds") then add(T("warn_beds", math.floor(s.short)), nil, nil, "beds") end
     local need, stuff, skill = {}, false, {}
     for pid, p in pairs(Ghost.all()) do
         if Work.baseOf(p.e, p.f, p.x, p.y) == id then
@@ -437,8 +437,8 @@ BM.alerts[1] = function(b, id, add)
         end
     end
     local n = 0
-    for _, q in pairs(need) do local has = BM.count(q.types, q) if has < q.n and n < 3 then n = n + 1 add(q.keep and T("warn_tool", item(q.types[1]).name) or T("warn_short", math.floor(q.n - has), item(q.types[1]).name)) end end
-    for s, at in pairs(skill) do add(T("warn_skill", s), { at }) end
+    for _, q in pairs(need) do local has = BM.count(q.types, q) if has < q.n and n < 3 then n = n + 1 add(q.keep and T("warn_tool", item(q.types[1]).name) or T("warn_short", math.floor(q.n - has), item(q.types[1]).name), nil, nil, "short") end end
+    for s, at in pairs(skill) do add(T("warn_skill", s), { at }, nil, "skill") end
 end
 
 ---------------------------------------------------------------------------
@@ -556,7 +556,7 @@ function BM.fill()
     local now = getTimestampMs()
     BM.filledAt, BM.known = now, nil
     local p = me()
-    BM.S, BM.tabCard = BM.look(), nil
+    BM.S = BM.look()
     local tm, core = getTextManager(), getCore()
     BM.L = BM.layout(core:getScreenWidth(), core:getScreenHeight(), tm:getFontHeight(MID), tm:getFontHeight(SMALL))
     if Base.get(BM.id) == nil or Base.get(BM.id).who ~= key() then
@@ -618,7 +618,7 @@ function BM.fill()
             local n = BM.count({ t })
             if n > 0 or t == "Base.Plank" or t == "Base.Nails" then BM.mats[#BM.mats + 1] = { tex = item(t).tex, name = item(t).name, n = n, v = tostring(math.floor(n)) } end
         end
-        for i = 1, #BM.alerts do HN.tryOnce("basemode.alert" .. i, BM.alerts[i], BM.base, BM.id, function(text, at, hot) if hot then table.insert(BM.warn, 1, { text = text, at = at, hot = true }) elseif #BM.warn < 6 then BM.warn[#BM.warn + 1] = { text = text, at = at } end end) end
+        for i = 1, #BM.alerts do HN.tryOnce("basemode.alert" .. i, BM.alerts[i], BM.base, BM.id, function(text, at, hot, help) if hot then table.insert(BM.warn, 1, { text = text, at = at, hot = true, help = help }) elseif #BM.warn < 6 then BM.warn[#BM.warn + 1] = { text = text, at = at, help = help } end end) end
     end
     BM.seen = Base.n + Ghost.n * 1000
 end
@@ -813,6 +813,18 @@ function BM.showFace(ui, id, x, y, w, h, low)
     end
 end
 
+-- The words for the card when it is about no picture: a key for it, its title, a line.
+local function tabAbout(over, n)
+    local tab = over == "tab" and n or BM.tab
+    if over == "kind" and BM.kindList ~= nil and BM.kindList[n] ~= nil then
+        local w = BM.kindWord .. BM.kindList[n]
+        return w, T(w), T("about_" .. w)
+    elseif over == "floor" then return "floor", T("tip_floor"), T("about_floor")
+    elseif over == "plan" then return "plan", T("tip_plan"), T("about_plan")
+    elseif BM.help ~= nil then return "help" .. BM.help[1], BM.help[1], BM.help[2] end
+    return "tab_" .. tab .. (BM.base == nil and "0" or ""), T("tab_" .. tab), T(BM.base == nil and "tababout_nobase" or "tababout_" .. tab)
+end
+
 local function paintDock(ui)
     local now = getTimestampMs()
     -- (dead, asleep or at the wheel: no more of this)
@@ -825,7 +837,7 @@ local function paintDock(ui)
     local over, n = nil, nil
     if ui:isMouseOver() then over, n = dockAt(ui:getMouseX(), ui:getMouseY()) end
     BM.light = nil
-    -- tabs (not room enough for all their names: only the open one's, and the one pointed at)
+    -- tabs (not room enough for all their names: only the open one's)
     BM.tabAt = {}
     local x, all = L.leftW, 0
     for _, k in ipairs(BM.order) do all = all + width(T("tab_" .. k), MID) + math.floor(L.f * 2.9) + 2 end
@@ -835,7 +847,7 @@ local function paintDock(ui)
         if BM.base ~= nil or k == "land" then
             local name = T("tab_" .. k)
             local on = BM.tab == k
-            local bare = tight and not on and not (over == "tab" and n == k)
+            local bare = tight and not on -- (its name is in the card: a tab that grows under the mouse pushes the others about)
             local w = bare and math.floor(L.f * 2.3) or width(name, MID) + math.floor(L.f * 2.9)
             local c = S.fill
             if on then ui:drawRect(x, 0, w, L.tabH, 1, S.line[1], S.line[2], S.line[3])
@@ -919,13 +931,18 @@ local function paintDock(ui)
     local q = over == "tile" and BM.tiles[n] or sel ~= nil and BM.tiles[sel] or nil
     local mark = BM.planHot ~= nil and BM.zone(BM.planHot.p) or nil
     if mark ~= nil then for i = 1, #BM.tiles do if BM.tiles[i].key == (mark.s or mark.k) then q = BM.tiles[i] end end end
-    if q == nil then for i = 1, #BM.tiles do if t ~= nil and BM.tiles[i].key == t.pic or t == nil and BM.tiles[i].on == true then q = BM.tiles[i] end end end
+    local other = over == "tab" and n ~= BM.tab or over == "kind" or over == "floor" or BM.help ~= nil
+    if q == nil and not other then for i = 1, #BM.tiles do if t ~= nil and BM.tiles[i].key == t.pic or t == nil and BM.tiles[i].on == true then q = BM.tiles[i] end end end
     ui:drawRect(L.cardX - L.pad, ty, 1, L.h - L.pad * 2, 0.16, S.line[1], S.line[2], S.line[3])
     if BM.light == nil and q ~= nil then BM.light = q.light end
     local foot = y0 + L.h - L.pad - L.s - 5
     local y = ty
-    if mark ~= nil and q == nil then Style.text(ui, S, S.text, cut(BM.planHot.p.n or T("zone_" .. (mark.s or mark.k)), BIG, L.cardW), L.cardX, y, BIG)
-    elseif BM.matTip ~= nil then Style.text(ui, S, S.text, cut(BM.matTip.name, BIG, L.cardW), L.cardX, y, BIG)
+    if mark ~= nil and q == nil then
+        Style.text(ui, S, S.text, cut(BM.planHot.p.n or T("zone_" .. (mark.s or mark.k)), BIG, L.cardW), L.cardX, y, BIG)
+        Style.text(ui, S, S.dim, cut(T("about_mark"), SMALL, L.cardW), L.cardX, y + getTextManager():getFontHeight(BIG) + 4, SMALL)
+    elseif BM.matTip ~= nil then
+        Style.text(ui, S, S.text, cut(BM.matTip.name, BIG, L.cardW), L.cardX, y, BIG)
+        Style.text(ui, S, S.dim, cut(T("about_mat"), SMALL, L.cardW), L.cardX, y + getTextManager():getFontHeight(BIG) + 4, SMALL)
     elseif q ~= nil then
         if BM.cardOf ~= q then BM.cardOf, BM.cardIs = q, card(q) end
         local c = BM.cardIs
@@ -942,8 +959,12 @@ local function paintDock(ui)
             else Style.text(ui, S, e.bad and RED or S.dim, e.text, L.cardX, y, SMALL) end
             y = y + h
         end
-    elseif BM.tabCard == nil or BM.tabCard.k ~= BM.tab then BM.tabCard = card({ card = function(c) c.title(T("tab_" .. BM.tab)) c.line(T("tababout_" .. BM.tab)) end }) BM.tabCard.k = BM.tab
-    else
+    else -- (what the open tab is for, or the one pointed at, or what is pointed at anywhere else)
+        local k, a, b = tabAbout(over, n)
+        if BM.tabCard == nil or BM.tabCard.k ~= k or BM.tabCard.S ~= S or BM.tabCard.w ~= L.cardW then
+            BM.tabCard = card({ card = function(c) c.title(a) c.line(b) end })
+            BM.tabCard.k, BM.tabCard.S, BM.tabCard.w = k, S, L.cardW
+        end
         Style.text(ui, S, S.text, BM.tabCard.title, L.cardX, y, BIG)
         y = y + getTextManager():getFontHeight(BIG) + 4
         for i = 1, #BM.tabCard.lines do Style.text(ui, S, S.dim, BM.tabCard.lines[i].text, L.cardX, y + (i - 1) * (L.s + 2), SMALL) end
@@ -963,9 +984,38 @@ local function paintDock(ui)
     if BM.world ~= nil then HN.tryOnce("basemode.world", BM.world) end
 end
 
+-- Top middle: what to do with what is in your hand. Gone with it.
+function BM.hintOf()
+    local t = BM.tool
+    if t == nil then return nil end
+    local name, k = nil, t.pic
+    for i = 1, #BM.tiles do if BM.tiles[i].key == t.pic then name = BM.tiles[i].name end end
+    if t.turns ~= nil then return name or t.name, T(#t.turns > 1 and "hint_turn" or "hint_build") end
+    for i = 1, #BM.ZONES do
+        local z = BM.ZONES[i]
+        if (z.s or z.k) == k then return name or T("zone_" .. k), T(z.k == "store" and "hint_store" or z.k == "wood" and "hint_wood" or z.room and "hint_room" or "hint_" .. z.k) end
+    end
+    if BM.tab == "people" then return name, T("hint_assign") end
+    return name, T("hint_" .. k)
+end
+local function paintBar(ui)
+    local S, L = BM.S, BM.L
+    local name, hint = nil, nil
+    if S ~= nil then name, hint = BM.hintOf() end
+    if hint == nil then return ui:put(0, -60, 10, 10) end
+    name = name or ""
+    local nw, hw = name ~= "" and width(name, MID) + L.f or 0, width(hint, SMALL)
+    local w, h = nw + hw + L.f * 2, L.f + math.floor(L.f * 0.9)
+    ui:put(math.floor((getCore():getScreenWidth() - w) / 2), 42, w, h)
+    back(ui, S, 0, 0, w, h, true)
+    if nw > 0 then ui:drawText(name, L.f, math.floor((h - L.f) / 2), S.text[1], S.text[2], S.text[3], 1, MID) end
+    Style.text(ui, S, S.dim, hint, L.f + nw, math.floor((h - L.s) / 2), SMALL)
+end
+
 -- Top right: what is wrong. What is dangerous comes first, with a bright edge.
 local function paintWarn(ui)
     local S, L = BM.S, BM.L
+    BM.help = nil
     if S == nil or #(BM.warn or {}) == 0 then return ui:put(0, -50, 10, 10) end
     local w, rh = 0, L.f + math.floor(L.f * 0.8)
     for i = 1, #BM.warn do w = math.max(w, width(BM.warn[i].text, MID)) end
@@ -974,6 +1024,7 @@ local function paintWarn(ui)
     local over = ui:isMouseOver() and math.floor(ui:getMouseY() / (rh + 4)) + 1 or nil
     for i = 1, #BM.warn do
         local e, y = BM.warn[i], (i - 1) * (rh + 4)
+        if over == i and e.help ~= nil then BM.help = { e.text, T("fix_" .. e.help) } end
         back(ui, S, 0, y, w, rh, false)
         if e.hot then ui:drawRect(0, y, 4, rh, 1, S.rowHot[1], S.rowHot[2], S.rowHot[3]) end
         if over == i then
@@ -1024,7 +1075,7 @@ function BM.world()
         end
     end
     if BM.light ~= nil then
-        local al = 0.45 + 0.25 * math.sin(getTimestampMs() / 180)
+        local al = 0.5 + 0.12 * math.sin(getTimestampMs() / 420)
         for i = 1, math.min(40, #BM.light) do local q = BM.light[i] light({ q.x, q.y, q.x2 or q.x, q.y2 or q.y }, q.z, { 1, 1, 1 }, al) end
     end
     local t = BM.tool
@@ -1475,10 +1526,10 @@ function BM.open()
         end
         BM.dock = make(Dock, "dock", paintDock)
         BM.dock:setWantKeyEvents(true)
-        BM.parts = { BM.dock, make(Panel, "warn", paintWarn) }
+        BM.parts = { BM.dock, make(Panel, "warn", paintWarn), make(Panel, "bar", paintBar) }
         BM.tipBox = make(Panel, "tip", paintTip)
     end
-    BM.on, BM.top, BM.filledAt, BM.L, BM.id, BM.floor = true, 0, 0, nil, nil, nil
+    BM.on, BM.top, BM.filledAt, BM.L, BM.id, BM.floor, BM.help, BM.tabCard = true, 0, 0, nil, nil, nil, nil, nil
     BM.fill()
     ISWorldObjectContextMenu.disableWorldMenu = true -- (the right button puts a tool down, and opens nothing here)
     for _, u in ipairs(BM.parts) do u:addToUIManager() u:setVisible(true) end

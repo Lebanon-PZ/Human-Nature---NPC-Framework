@@ -544,7 +544,7 @@ function Settle.look(id, base, player)
             if not by then s.idle = now + 30 return end
             if not Work.scan(id, base, HN.now()) then return end -- (what is in the house already: no second hammer)
             if not lay(id, base, q, people, player) then s.idle = now + 5 return end
-            Work.supply[id] = nil
+            Work.again(id)
             Work.skip[q.id] = nil
             for i = 1, #people do if people[i].gNo ~= nil then people[i].gNo.build = nil end HN.Goals.news(people[i].id) end
         end
