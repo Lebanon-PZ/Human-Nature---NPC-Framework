@@ -15,6 +15,7 @@
 --                                   with a high zombie setting, 0 with none)
 --   Roads.nearRoad(x, y, r)      -> a tile on a road within r squares, or nil
 --   Roads.inMap(x, y)            -> is the tile on the map
+--   Roads.bounds()               -> the built map in tiles (x0, y0, x1, y1): the box round its buildings
 --   Roads.plan(ax, ay, bx, by)   -> a route being worked out
 --   Roads.work(job, n)           -> a bit more of it; true when done: job.path = { x, y, x, y, ... }
 --                                   (tiles, from a to b), job.len (tiles), job.road (0 to 1: how
@@ -28,8 +29,7 @@
 -- straight line.
 --
 -- Game calls (javap, 42.23, all open to Lua): IsoWorld.getMetaGrid; IsoMetaGrid.getZonesIntersecting
--- (x, y, z, w, h), getChunkDataFromTile(x, y), getMinX, getMaxX, getMinY, getMaxY (in cells of 256
--- tiles); Zone.getType, getX, getY, getWidth, getHeight,
+-- (x, y, z, w, h), getChunkDataFromTile(x, y), getBuildings; BuildingDef.getX, getY; Zone.getType, getX, getY, getWidth, getHeight,
 -- isRectangle, isPolyline, getPointsToLua, contains(x, y, z); IsoMetaChunk.getUnadjustedZombieIntensity.
 --
 -- Call rate: nothing by itself. A map cell: read once a session, one game call and a pass over its
@@ -157,6 +157,7 @@ end
 function Roads.known(cx, cy) return cells[cx * 4096 + cy] ~= nil end
 function Roads.reset()
     for k in pairs(cells) do cells[k] = nil end
+    box = nil
 end
 
 -- The square (gx, gy), counted in squares from the corner of the map: its cell and its place in it.
@@ -185,17 +186,59 @@ function Roads.nearRoad(x, y, r)
     return nil
 end
 
--- Is this tile on the map at all? (No map to ask: yes.)
-local function inMap(x, y)
+-- The built map: the box round every building of it. The game's own bounds are no use for this:
+-- in 42.23 IsoMetaGrid.getMinX to getMaxX is -250 to 250 cells whatever the map, because the
+-- wilderness the game makes up round the map counts (seen in console.txt: "IsoMetaGrid.Create: X:
+-- [ -250 250 ]"; the real map is cells 0 to 77). So the buildings are walked once a session, a few
+-- hundred each time Roads.boundsStep is called (HN_World: four times a second until it is done),
+-- two game calls each.
+local box = nil -- { i = the next building, n = seen so far, x0, y0, x1, y1, done }
+Roads.RIM = 64 -- tiles of ground outside the outermost buildings that still count as the map
+local function boundsStep(n)
     local g = grid()
-    if g == nil then return true end
-    local cx, cy = floor(x / CELL), floor(y / CELL)
-    return cx >= g:getMinX() and cx <= g:getMaxX() and cy >= g:getMinY() and cy <= g:getMaxY()
+    if g == nil then return false end
+    local list = g:getBuildings()
+    local size = list:size()
+    box = box or { i = 0 }
+    for _ = 1, n do
+        if box.i >= size then
+            box.done = true
+            return true
+        end
+        local d = list:get(box.i)
+        local x, y = d:getX(), d:getY()
+        if box.x0 == nil then box.x0, box.y0, box.x1, box.y1 = x, y, x, y end
+        if x < box.x0 then box.x0 = x end
+        if x > box.x1 then box.x1 = x end
+        if y < box.y0 then box.y0 = y end
+        if y > box.y1 then box.y1 = y end
+        box.i = box.i + 1
+    end
+    return false
 end
+-- A bit more of it. True when the box is known (or there is no map to ask, or the game has no such call).
+function Roads.boundsStep(n)
+    if box ~= nil and box.done then return true end
+    local done = HN.tryOnce("roads.bounds", boundsStep, n or 600)
+    if done == nil then
+        box = box or {}
+        box.done = true
+        return true
+    end
+    return done
+end
+-- The built map, in tiles: x0, y0, x1, y1. nil: not known (yet), or a map with nothing built on it.
+function Roads.bounds()
+    if box == nil or not box.done or box.x0 == nil then return nil end
+    return box.x0 - Roads.RIM, box.y0 - Roads.RIM, box.x1 + Roads.RIM, box.y1 + Roads.RIM
+end
+
+-- Is this tile on the map? Not known yet: anywhere that is not off the far corner.
 function Roads.inMap(x, y)
     if x < 0 or y < 0 then return false end
-    local ok = HN.tryOnce("roads.inMap", inMap, x, y)
-    return ok ~= false
+    local x0, y0, x1, y1 = Roads.bounds()
+    if x0 == nil then return true end
+    return x >= x0 and x <= x1 and y >= y0 and y <= y1
 end
 
 local function dead(x, y)

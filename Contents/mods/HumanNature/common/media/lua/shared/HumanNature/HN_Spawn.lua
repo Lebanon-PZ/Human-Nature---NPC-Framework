@@ -25,10 +25,13 @@
 --                 no freeze as the world starts. How far it has got is in the save (the root's
 --                 "spawn"): loading again makes nobody twice.
 --
--- NEWCOMERS. Later, people come in at the edge of the map where a real road crosses it
--- (Spawn.edge), never within Spawn.EDGE_KEEP tiles of you: alone or as a pair, with a traveller's
--- kit and a past from outside Knox County (rec.from; Past.townHook). They walk inward by HN_Travel
--- (Travel.arrive) like anybody on the road, and settle when they find a house good enough.
+-- NEWCOMERS. Later, people come in at the edge of the built map (HN_Roads.bounds: the box round
+-- every building; the game's own bounds take in 64,000 tiles of made-up wilderness each way), never
+-- within Spawn.EDGE_KEEP tiles of you: alone or as a pair, with a traveller's kit and a past from
+-- outside Knox County (rec.from; Past.townHook). From the edge they make for the first road that
+-- lies inward of where they came in (Spawn.edge looks for it: few roads of the game's map run all
+-- the way out) and on down it, by HN_Travel (Travel.arrive), like anybody on the road. They settle
+-- when they find a house good enough; a pair then lives there together (Spawn.together).
 --
 -- BALANCE. The world leans toward a number: the one chosen for the start (Spawn.TARGET). Once a
 -- game day: the chance that somebody arrives is the chosen rate times how empty the world is
@@ -40,14 +43,14 @@
 --
 -- All numbers are Joe's to change. Hooks: Spawn.fitHook, fn(h, def) -> false: not this house;
 -- Spawn.madeHook, fn(rec, how): somebody was made ("start" or "came").
--- Game calls (javap, 42.23): IsoMetaGrid.getBuildings, getBuildingsIntersecting, getMinX, getMaxX,
--- getMinY, getMaxY; BuildingDef.getX, getX2, getY, getY2, getIDString, isUserDefined,
+-- Game calls (javap, 42.23): IsoMetaGrid.getBuildings, getBuildingsIntersecting; BuildingDef.getX, getX2, getY, getY2, getIDString, isUserDefined,
 -- isHasBeenVisited; ArrayList.size, get; instanceItem.
 -- Call rate: "spawn.start", once a game second: until the start is made, one household a pass (at
 -- most Spawn.TRIES picks off the building list, a few game calls each, and one or two people
 -- made); after that one compare. "spawn.hour", once a game hour: two compares; once a game day
--- one count of the people and a roll; an arrival (rare): at most Spawn.TRIES looks at the map's
--- edge. Everybody made here is a record on paper: bodies are built only near you, as before.
+-- one count of the people and a roll, and one pass over the people for pairs to settle; an
+-- arrival (rare): at most Spawn.EDGE_TRIES looks at the map's edge, each a line of up to 30 looks
+-- at the road map inward. Everybody made here is a record on paper: bodies are built only near you, as before.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
@@ -87,8 +90,10 @@ Spawn.TRIES = 8             -- picks off the building list in one pass; looks at
 Spawn.MISSES = 120          -- passes with no house found, in a row: the start is over with those it has
 Spawn.WAIT_MS = 10000       -- after your spawn has settled, before the first is made
 Spawn.EDGE_KEEP = 300       -- tiles from you: nobody comes in nearer
-Spawn.EDGE_IN = { 24, 220 } -- tiles inside the map's edge that a way in is looked for, from and to
-Spawn.EDGE_GIVE_UP = 6      -- tries with no road found: in over open country
+Spawn.EDGE_TRIES = 2        -- spots on the map's edge looked at in one hour
+Spawn.EDGE_REACH = 1500     -- tiles inward that the first road is looked for
+Spawn.EDGE_STEP = 48        -- ... a look every so many tiles
+Spawn.CAME_HOURS = { 8, 18 } -- they arrive by day: between these hours of the clock
 Spawn.FAR = { 500, 1000 }   -- tiles inward a newcomer makes for first
 Spawn.OUTSIDE = { "Lexington", "Frankfort", "Bowling Green", "Owensboro", "Paducah", "Cincinnati", "Dayton", "Columbus", "Indianapolis",
     "Evansville", "Nashville", "Knoxville", "Huntington", "Charleston", "St. Louis" }
@@ -228,26 +233,52 @@ function Spawn.fit(def, px, py)
     return h
 end
 
+-- The buildings of a box of the map, as a plain list. Asked one map cell at a time: the game's
+-- own call takes the box's width and height for the buildings, but for WHICH CELLS to look in it
+-- reads the size of the whole map instead (IsoMetaGrid.getBuildingsIntersecting, 42.23: it walks
+-- from the corner's cell to about two cells on), so a box wider than 500 tiles comes back with
+-- only its north-west part. A building that sits across two cells is listed once.
+function Spawn.buildingsIn(g, x, y, w, h)
+    local out, seen, C = {}, {}, Roads.CELL
+    for cy = floor(y / C), floor((y + h - 1) / C) do
+        for cx = floor(x / C), floor((x + w - 1) / C) do
+            local bx, by = max(x, cx * C), max(y, cy * C)
+            local list = ArrayList.new()
+            g:getBuildingsIntersecting(bx, by, min(x + w, (cx + 1) * C) - bx, min(y + h, (cy + 1) * C) - by, list)
+            for i = 0, list:size() - 1 do
+                local d = list:get(i)
+                local id = d:getIDString()
+                if not seen[id] then
+                    seen[id] = true
+                    out[#out + 1] = d
+                end
+            end
+        end
+    end
+    return out
+end
+
 local nearList = nil -- the buildings of your part of the map, while the start is being made (this session)
 -- A home by dice: at most Spawn.TRIES picks. sx, sy: only in that part of the map.
 function Spawn.pick(px, py, sx, sy)
     local g = grid()
     if g == nil then return nil end
-    local list
+    local list, n = nil, 0
     if sx ~= nil then
-        if nearList == nil then
-            nearList = ArrayList.new()
-            g:getBuildingsIntersecting(sx - Spawn.NEAR, sy - Spawn.NEAR, Spawn.NEAR * 2, Spawn.NEAR * 2, nearList)
-        end
-        list = nearList
+        if nearList == nil then nearList = Spawn.buildingsIn(g, max(0, sx - Spawn.NEAR), max(0, sy - Spawn.NEAR), Spawn.NEAR * 2, Spawn.NEAR * 2) end
+        n = #nearList
     else
         list = g:getBuildings()
+        n = list:size()
     end
-    local n = list:size()
     if n == 0 then return nil end
     for _ = 1, Spawn.TRIES do
         Spawn.count.tries = Spawn.count.tries + 1
-        local h = Spawn.fit(list:get(min(n - 1, floor(roll() * n))), px, py)
+        local i = min(n - 1, floor(roll() * n))
+        local def = list ~= nil and list:get(i) or nearList[i + 1]
+        local h = Spawn.fit(def, px, py)
+        -- (your part of the map is a circle round where you started, not the box it was asked for)
+        if h ~= nil and sx ~= nil and HN.dist2(h.x, h.y, sx, sy) > Spawn.NEAR * Spawn.NEAR then h = nil end
         -- (fewer people lasted where the dead are thick)
         if h ~= nil and roll() >= Spawn.DEAD * min(1, Roads.dead(h.x, h.y)) then return h end
     end
@@ -289,6 +320,7 @@ function Spawn.household(s, now)
         local b = Spawn.person(h.x, h.y, h.z, "start")
         local id = HN.House.found(a.home, a)
         HN.House.moveIn(b, id, "love", a.id)
+        b.home.wet, b.home.far = a.home.wet, a.home.far -- (the same house: the same tap, and the same spot still to be looked at)
         Spawn.pair(a, b, draw(Spawn.KINDS), now)
         Store.setPos(b, a.x, a.y, a.z)
         Spawn.stock(b, h, now, true)
@@ -301,11 +333,12 @@ function Spawn.household(s, now)
 end
 
 local seenAt = nil -- when your spawn was first seen settled (this session)
+local broken = false -- making a household failed: no more tries this session (the next one starts afresh)
 -- The "spawn.start" job: once a game second.
 function Spawn.startStep()
     if not Spawn.ON or not RT.active or not Store.ready() then return end
     local s = Spawn.state()
-    if s.done then return end
+    if s.done or broken then return end
     if HN.Auto ~= nil and HN.Auto.run ~= nil then return end -- (a self-running test has the world to itself)
     local px, py = you()
     if px == nil or RT.settling() then return end
@@ -317,7 +350,9 @@ function Spawn.startStep()
     if s.made < s.want and (s.miss or 0) < Spawn.MISSES then
         local t0 = getTimestampMs()
         local n = HN.tryOnce("spawn.household", Spawn.household, s, Places.now())
-        if n == nil then s.miss = Spawn.MISSES -- (it failed: no more tries, and it is said once)
+        if n == nil then -- (it failed, and that is said once: no more tries this session, and nothing of it in the save)
+            broken = true
+            HN.log("the people of this world could not be made (" .. s.made .. " of " .. s.want .. " so far); it is tried again when the world is next loaded")
         elseif n == 0 then s.miss = (s.miss or 0) + 1
         else s.made, s.miss = s.made + n, 0 end
         Spawn.count.worstMs = max(Spawn.count.worstMs, getTimestampMs() - t0)
@@ -332,50 +367,45 @@ end
 -- Newcomers
 ---------------------------------------------------------------------------
 
--- The map, in tiles: x0, y0, x1, y1.
-function Spawn.bounds()
-    local g = grid()
-    if g == nil then return nil end
-    return g:getMinX() * Roads.CELL, g:getMinY() * Roads.CELL, (g:getMaxX() + 1) * Roads.CELL - 1, (g:getMaxY() + 1) * Roads.CELL - 1
-end
-
-local gates = {} -- ways in found this session: { x, y, ox, oy }
--- A way in: a spot on a road just inside the map's edge, and a point straight outside it. road:
--- false when it is open country (nothing better was found). nil: not this time.
-function Spawn.edge(px, py, anyGround)
-    local x0, y0, x1, y1 = Spawn.bounds()
+local gates = {} -- ways in found this session: { x, y, ox, oy, rx, ry }
+-- A way in: a spot at the edge of the built map (x, y), a point straight outside it (ox, oy), and
+-- the first road that lies inward of it (rx, ry; nil: none within Spawn.EDGE_REACH). nil: not
+-- this time (the map's size is not known yet, or the spots looked at were water, loaded or near you).
+function Spawn.edge(px, py)
+    local x0, y0, x1, y1 = Roads.bounds()
     if x0 == nil then return nil end
     local function ok(x, y) return not loaded(x, y) and (px == nil or HN.dist2(x, y, px, py) >= Spawn.EDGE_KEEP * Spawn.EDGE_KEEP) end
-    if #gates >= 3 and roll() < 0.7 then -- (a road they are known to come by)
+    if #gates >= 3 and roll() < 0.7 then -- (a way they are known to come by)
         local g = oneOf(gates)
-        if ok(g[1], g[2]) then return g[1], g[2], g[3], g[4], true end
+        if ok(g[1], g[2]) then return g[1], g[2], g[3], g[4], g[5], g[6] end
     end
-    for _ = 1, Spawn.TRIES do
+    for _ = 1, Spawn.EDGE_TRIES do
         local side, t = floor(roll() * 4), roll()
-        local inn = Spawn.EDGE_IN[1] + (Spawn.EDGE_IN[2] - Spawn.EDGE_IN[1]) * roll()
-        local x, y, ox, oy
-        if side == 0 then x, y = x0 + inn, y0 + (y1 - y0) * t ox, oy = x0 - 600, y
-        elseif side == 1 then x, y = x1 - inn, y0 + (y1 - y0) * t ox, oy = x1 + 600, y
-        elseif side == 2 then x, y = x0 + (x1 - x0) * t, y0 + inn ox, oy = x, y0 - 600
-        else x, y = x0 + (x1 - x0) * t, y1 - inn ox, oy = x, y1 + 600 end
+        local x, y, ix, iy
+        if side == 0 then x, y, ix, iy = x0, y0 + (y1 - y0) * t, 1, 0
+        elseif side == 1 then x, y, ix, iy = x1, y0 + (y1 - y0) * t, -1, 0
+        elseif side == 2 then x, y, ix, iy = x0 + (x1 - x0) * t, y0, 0, 1
+        else x, y, ix, iy = x0 + (x1 - x0) * t, y1, 0, -1 end
         x, y = floor(x), floor(y)
-        local rx, ry = Roads.nearRoad(x, y, 2)
-        if rx ~= nil and ok(rx, ry) then
-            if #gates < 40 then gates[#gates + 1] = { rx, ry, ox, oy } end
-            return rx, ry, ox, oy, true
-        end
-        if anyGround and ok(x, y) then
-            local _, _, water = Roads.kind(x, y)
-            if not water then return x, y, ox, oy, false end
+        local _, _, water = Roads.kind(x, y)
+        if not water and ok(x, y) then
+            local rx, ry = nil, nil
+            for d = 0, Spawn.EDGE_REACH, Spawn.EDGE_STEP do
+                rx, ry = Roads.nearRoad(x + ix * d, y + iy * d, 1)
+                if rx ~= nil then break end
+            end
+            local ox, oy = x - ix * 600, y - iy * 600
+            if #gates < 40 then gates[#gates + 1] = { x, y, ox, oy, rx, ry } end
+            return x, y, ox, oy, rx, ry
         end
     end
     return nil
 end
 
 -- Somebody arrives: alone, or two together. Returns how many (0: no way in found this time).
-function Spawn.arrive(now, anyGround)
+function Spawn.arrive(now)
     local px, py = you()
-    local x, y, ox, oy, road = Spawn.edge(px, py, anyGround)
+    local x, y, ox, oy, rx, ry = Spawn.edge(px, py)
     if x == nil then return 0 end
     local a = Spawn.person(x, y, 0, "came")
     a.from = oneOf(Spawn.OUTSIDE)
@@ -390,11 +420,11 @@ function Spawn.arrive(now, anyGround)
         HN.Party.join(b, a.id, "love")
         n = 2
     end
-    -- inward: a town down the road if the map shows one, else toward the middle of the map
+    -- inward: to the road, and down it to a town if the map shows one; else toward the middle of the map
     local far = Spawn.FAR[1] + (Spawn.FAR[2] - Spawn.FAR[1]) * roll()
-    local tx, ty = Travel.ahead(a, x, y, far, true, ox, oy, now)
+    local tx, ty = Travel.ahead(a, rx or x, ry or y, far, true, ox, oy, now)
     if tx == nil then
-        local x0, y0, x1, y1 = Spawn.bounds()
+        local x0, y0, x1, y1 = Roads.bounds()
         local mx, my = (x0 + x1) / 2, (y0 + y1) / 2
         local d = max(1, sqrt(HN.dist2(x, y, mx, my)))
         tx, ty = x + (mx - x) * min(1, far / d), y + (my - y) * min(1, far / d)
@@ -403,8 +433,28 @@ function Spawn.arrive(now, anyGround)
     local s = Spawn.state()
     s.came = (s.came or 0) + n
     Spawn.count.came = Spawn.count.came + n
-    HN.dlog(n .. " new at the edge of the map, " .. x .. "," .. y .. (road and " (a road)" or " (open country)") .. ", from " .. tostring(a.from))
+    HN.dlog(n .. " new at the edge of the map, " .. x .. "," .. y .. (rx ~= nil and ", making for the road at " .. rx .. "," .. ry or ", no road near") .. ", from " .. tostring(a.from))
     return n
+end
+
+-- Two who came together and are kin or friends: once the one who leads has a home, the other
+-- lives there too (a household of two, as the pairs of the start are). Once a game hour: one
+-- compare for nearly everybody.
+function Spawn.together()
+    if HN.House == nil then return end
+    for id, rec in pairs(Store.records()) do
+        local p = rec.party
+        if p ~= nil and rec.kin ~= nil and rec.kin[p.w] ~= nil and rec.hh == nil and RT.bodies[id] == nil then
+            local lead = Store.get(p.w)
+            if lead ~= nil and lead.home ~= nil and RT.bodies[lead.id] == nil and not loaded(lead.home.x, lead.home.y) then
+                local hid = lead.hh or HN.House.found(lead.home, lead)
+                HN.House.moveIn(rec, hid, "love", lead.id)
+                if rec.home ~= nil then rec.home.wet, rec.home.far = lead.home.wet, lead.home.far end
+                Store.setPos(rec, lead.x, lead.y, lead.z)
+                return -- (one an hour: the list of households has changed under the walk)
+            end
+        end
+    end
 end
 
 -- The "spawn.hour" listener: once a game hour.
@@ -412,6 +462,7 @@ function Spawn.hour()
     if not Spawn.ON or not RT.active or not Store.ready() then return end
     local s = Spawn.state()
     if not s.done then return end
+    HN.tryOnce("spawn.together", Spawn.together)
     local rate = Spawn.RATE[Spawn.comeSetting()] or 0
     if rate <= 0 then return end
     local now = Places.now()
@@ -426,14 +477,19 @@ function Spawn.hour()
         n = min(n, Spawn.DAY_MOST)
         s.due = nil
         if n > 0 then
+            -- by day, by the clock (the world's age counts its days from seven in the morning: GameTime.getWorldAgeHours)
+            local clock = HN.hourOfDay()
             s.due = {}
-            for i = 1, n do s.due[i] = day * 1440 + floor((7 + roll() * 11) * 60) end -- (by day, between 7 and 18)
+            for i = 1, n do
+                local at = Spawn.CAME_HOURS[1] + roll() * (Spawn.CAME_HOURS[2] - Spawn.CAME_HOURS[1])
+                s.due[i] = now + floor(HN.mod(at - clock, 24) * 60)
+            end
         end
     end
     local due = s.due
     for i = 1, due ~= nil and #due or 0 do
         if now >= due[i] then
-            local n = HN.tryOnce("spawn.arrive", Spawn.arrive, now, (s.miss or 0) >= Spawn.EDGE_GIVE_UP) or 0
+            local n = HN.tryOnce("spawn.arrive", Spawn.arrive, now) or 0
             if n > 0 or HN.disabled["spawn.arrive"] then
                 table.remove(due, i)
                 s.miss = nil
@@ -447,7 +503,7 @@ function Spawn.hour()
 end
 
 function Spawn.reset()
-    seenAt, nearList = nil, nil
+    seenAt, nearList, broken = nil, nil, false
     for i = #gates, 1, -1 do gates[i] = nil end
 end
 

@@ -37,10 +37,11 @@ All in `HN_Spawn.lua` (rules), `HN_SpawnTest.lua` (tests).
 
 ### S2. Newcomers
 
-- They come in where a real road crosses the edge of the map, never within 300 tiles of you.
+- They come in at the edge of the built map (the box round every building: the game's own bounds take in 64,000 tiles of made-up wilderness each way), never within 300 tiles of you. From there they make for the first road that lies inward: in the game's own map almost no road runs all the way out.
 - Alone, or as a pair who travel together.
 - They carry a traveller's kit: a little food, water, perhaps a weapon and a bandage.
 - Their past is from outside Knox County (`Past.townHook`).
+- A pair who came together live together once the one who leads has found a home.
 - They walk inward along the road with the travel code (`Travel.arrive`): real time, tired, hungry, in danger like anybody. They settle when they find a house good enough, as far survivors already do.
 
 ### S3. Balance
@@ -66,3 +67,4 @@ All in `HN_Spawn.lua` (rules), `HN_SpawnTest.lua` (tests).
 ## Dated notes
 
 - 2026-12-25: plan written; checked first that nothing spawned naturally on `night/all` or `main` (only the test menu made people: `RT.newPerson`).
+- 2026-12-25: two readers who had not written it went through the code. Fixed from what they proved: the edge of the map (the game's bounds are -250 to 250 cells whatever the map; newcomers would have been made 64,000 tiles out, where nobody could ever meet them); "your part of the map" (the game's building lookup reads the whole map's size where it should read the box's, so a wide box came back with only its north-west corner); newcomers due at the wrong hour (the world's age counts from seven in the morning); the second of a pair without the home's tap; one failure ending the start for good; the Month test leaving things in the save.

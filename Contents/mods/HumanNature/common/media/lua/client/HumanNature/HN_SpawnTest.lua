@@ -74,9 +74,13 @@ function SpT.world(player)
         return a
     end
     local g = getWorld():getMetaGrid()
-    ask("the map", function()
-        local x0, y0, x1, y1 = Spawn.bounds()
-        return x0 .. "," .. y0 .. " to " .. x1 .. "," .. y1
+    ask("the built map", function()
+        Roads.reset()
+        local t0, calls = getTimestampMs(), 0
+        while not Roads.boundsStep(5000) do calls = calls + 1 end
+        local x0, y0, x1, y1 = Roads.bounds()
+        if x0 == nil then error("no buildings on this map") end
+        return x0 .. "," .. y0 .. " to " .. x1 .. "," .. y1 .. " (the game's own bounds: cells " .. g:getMinX() .. " to " .. g:getMaxX() .. "; " .. (getTimestampMs() - t0) .. " ms)"
     end)
     ask("buildings on it", function()
         local l = g:getBuildings()
@@ -93,7 +97,6 @@ function SpT.world(player)
         return n .. " (" .. (getTimestampMs() - t0) .. " ms)"
     end)
     ask("roads round you", function()
-        Roads.reset()
         local t0, road, town, water = getTimestampMs(), 0, 0, 0
         local cx, cy = floor(px / Roads.CELL), floor(py / Roads.CELL)
         for dy = -1, 1 do
@@ -115,11 +118,19 @@ function SpT.world(player)
     end)
     ask("a way in at the map's edge", function()
         local t0 = getTimestampMs()
-        for i = 1, 40 do
-            local x, y, ox, oy, road = Spawn.edge(px, py)
-            if x ~= nil then return "a road at " .. x .. "," .. y .. " after " .. i .. " tries (" .. (getTimestampMs() - t0) .. " ms)" end
+        local found, roads, far = 0, 0, 0
+        for i = 1, 12 do
+            local x, y, ox, oy, rx, ry = Spawn.edge(px, py)
+            if x ~= nil then
+                found = found + 1
+                if rx ~= nil then
+                    roads = roads + 1
+                    far = far + math.sqrt(HN.dist2(x, y, rx, ry))
+                end
+            end
         end
-        return "no road found in 40 tries: newcomers would come over open country (" .. (getTimestampMs() - t0) .. " ms)"
+        if found == 0 then error("no way in found in 12 looks") end
+        return found .. " ways in out of 12 looks, " .. roads .. " of them with a road inward, " .. (roads > 0 and floor(far / roads) or 0) .. " tiles in on average (" .. (getTimestampMs() - t0) .. " ms)"
     end)
     ask("things", function()
         local missing = {}
@@ -138,9 +149,19 @@ function SpT.world(player)
         return tostring(item:seePage(1))
     end)
     ask("your square, seen", function() return tostring(player:getCurrentSquare():isCouldSee(0)) end)
+    ask("the houses of your part of the map", function()
+        local t0 = getTimestampMs()
+        local l = Spawn.buildingsIn(g, math.max(0, px - Spawn.NEAR), math.max(0, py - Spawn.NEAR), Spawn.NEAR * 2, Spawn.NEAR * 2)
+        local x0, x1 = nil, nil
+        for i = 1, #l do
+            local x = l[i]:getX()
+            if x0 == nil or x < x0 then x0 = x end
+            if x1 == nil or x > x1 then x1 = x end
+        end
+        return #l .. " buildings, from " .. tostring(x0) .. " to " .. tostring(x1) .. " west to east (you are at " .. px .. "; " .. (getTimestampMs() - t0) .. " ms)"
+    end)
     local fails = newFails(before)
     for i = 1, #fails do bad[#bad + 1] = fails[i] end
-    Roads.reset()
     if #bad > 0 then return RT.say(player, "WORLD SELF-TEST FAIL: " .. table.concat(bad, "; ")) end
     RT.say(player, "WORLD SELF-TEST PASS: " .. #said .. " things asked of the game, all answered (the answers are in the console)")
 end
@@ -173,7 +194,7 @@ function SpT.spawn(player)
         if r ~= nil then
             local d = math.sqrt(HN.dist2(r.x, r.y, px, py))
             if nearest == nil or d < nearest then nearest = d end
-            if d <= Spawn.NEAR * 1.5 then here = here + 1 end
+            if d <= Spawn.NEAR then here = here + 1 end
             if r.kin ~= nil then pairs2 = pairs2 + 1 end
             if r.home == nil then homeless = homeless + 1 end
         end
@@ -185,6 +206,7 @@ function SpT.spawn(player)
     if #fails > 0 then return RT.say(player, "SPAWN TEST FAIL: " .. table.concat(fails, ", ") .. " failed; " .. text) end
     if s.made < s.want then return RT.say(player, "SPAWN TEST FAIL: not enough houses found; " .. text) end
     if homeless > 0 or (nearest ~= nil and nearest < Spawn.KEEP) then return RT.say(player, "SPAWN TEST FAIL: " .. homeless .. " without a home, or somebody too near; " .. text) end
+    if here == 0 then return RT.say(player, "SPAWN TEST NOT PROVEN: nobody was put in your part of the map (no houses within " .. Spawn.NEAR .. " tiles?); " .. text) end
     RT.say(player, "SPAWN TEST PASS: " .. text)
 end
 
@@ -283,10 +305,14 @@ function SpT.month(player)
     player = player or getSpecificPlayer(0)
     if player == nil or not RT.active then return end
     if RT.testBusy() or SpT.j ~= nil then return RT.say(player, "Month test: a test is already running") end
+    -- (its people meet, rob and bury each other for a month: nobody real may be among them)
+    if Store.count() > 0 then return RT.say(player, "MONTH TEST NOT RUN: it needs the world to itself. Remove all survivors first (Start page)") end
     local px, py = floor(player:getX()), floor(player:getY())
     local before = failed()
     -- what is put back afterwards
-    local shift, heat, traces, state = HN.shift, copy(Store.houses("heat")), #Trace.list(), copy(Spawn.state())
+    local shift, heat, state = HN.shift, copy(Store.houses("heat")), copy(Spawn.state())
+    local traces = {}
+    for i, e in ipairs(Trace.list()) do traces[i] = e end
     local realLog, madeHook = HN.log, Spawn.madeHook
     local made, lines = {}, 0
     for k in pairs(Travel.count) do Travel.count[k] = 0 end
@@ -341,7 +367,12 @@ function SpT.month(player)
             if rec.sp == "came" then came = came + 1 end
         end
     end
-    local newTraces = #Trace.list() - traces
+    local newTraces = 0
+    do
+        local was = {}
+        for i = 1, #traces do was[traces[i]] = true end
+        for _, e in ipairs(Trace.list()) do if not was[e] then newTraces = newTraces + 1 end end
+    end
     -- all of it away again
     for i = 1, #made do
         local rec = Store.get(made[i])
@@ -357,7 +388,8 @@ function SpT.month(player)
         end
     end
     local l = Trace.list()
-    for i = #l, traces + 1, -1 do l[i] = nil end
+    for i = #l, 1, -1 do l[i] = nil end
+    for i = 1, #traces do l[i] = traces[i] end
     local h, sp = Store.houses("heat"), Spawn.state()
     for k in pairs(h) do h[k] = nil end
     for k, v in pairs(heat) do h[k] = v end
