@@ -1,6 +1,6 @@
 # Radio: the night of 2026-12-25
 
-Branch `night/radio`, six steps, nothing pushed. **Never started in the game:** everything below is proven at the desk only (180 radio checks, and all 6,792 and 655 older ones).
+Branch `night/radio`, eight commits, nothing pushed. **Never started in the game:** everything below is proven at the desk only (180 radio checks, and all 6,792 and 655 older ones).
 
 ## What you have
 
@@ -19,7 +19,7 @@ A picture of the window, drawn at the desk: `mockups/radio-window.png`. The rank
 1. The radio window: nice to use, or too much text? Is the right-hand side the place for it?
 2. How often people talk on 88.0. At the desk: about 1 to 2 lines a game hour with 20 walkies about.
 3. Is a rescue or a robbery after a call exciting, or does it take too long to arrive?
-4. The lines themselves: `writing/radio.txt`, `fame.txt`, `last.txt` (about 380 new lines).
+4. The lines themselves: `writing/radio.txt`, `fame.txt`, `last.txt` (about 440 new lines).
 5. Being called "the Butcher of ..." to your face: good, or silly?
 6. Last words over somebody's head as they go: seen in time?
 
