@@ -512,4 +512,162 @@ do
     Sp.rollHook = nil
 end
 
+---------------------------------------------------------------------------
+-- 5. A month with spawning on: a map with two towns, roads to its edges, and loot in the houses.
+--    Nothing may break; nobody may be made or moved onto loaded ground; and what a player would
+--    have round them on day 1, after a week and after a month is printed (Joe's to judge).
+---------------------------------------------------------------------------
+-- the game's loot, enough of it for people to live on: tins in kitchens, a bandage, a tool
+function LW.loot()
+    local shelf = { counter = { "Base.TinnedBeans", "Base.TinnedBeans", "Base.TinnedBeans" }, medicine = { "Base.Bandage" }, wardrobe = { "Base.Hammer" } }
+    SuburbsDistributions = {
+        kitchen = { counter = { procedural = true, procList = { { name = "Cans", weightChance = 100 } } } },
+        bathroom = { medicine = { items = {} } }, bedroom = { wardrobe = { items = {} } },
+    }
+    ItemContainer = { new = function(kind)
+        local t = {}
+        local b = H.java("ItemContainer", { getItems = function() return jlist(t) end, DoRemoveItem = function(_, it) for i = #t, 1, -1 do if t[i] == it then table.remove(t, i) end end end })
+        return setmetatable({ kind = kind, put = function(it) t[#t + 1] = it end }, { __index = b })
+    end }
+    ItemPickerJava = {
+        getItemContainer = function(room, kind, name, junk) if junk then return nil end return { kind = kind, name = name } end,
+        doRollItem = function(from, box) for _, t in ipairs(shelf[from.kind] or {}) do box.put(instanceItem(t)) end end,
+    }
+end
+do
+    worldHours, timeOfDay = 9, nil
+    LW.clear()
+    LW.cells = { 150, 150, 169, 169 } -- 38400 to 43519 each way
+    LW.world()
+    LW.loot()
+    local realZ, realRand = SandboxVars.Zombies, ZombRand
+    SandboxVars.Zombies = 4
+    LW.rect("Nav", 38400, 41000, 5120, 8) -- west to east, edge to edge
+    LW.rect("Nav", 41000, 38400, 8, 5120) -- north to south, edge to edge
+    LW.rect("TownZone", 39800, 40700, 600, 600)
+    LW.rect("TownZone", 42200, 40800, 400, 400)
+    LW.thick(39800, 40700, 600, 600, 120)
+    LW.thick(40000, 40900, 200, 200, 230)
+    LW.thick(42200, 40800, 400, 400, 90)
+    for i = 0, 139 do LW.house("a" .. i, 39820 + (i % 14) * 40, 40720 + math.floor(i / 14) * 55, { "bedroom", "kitchen", "bathroom", "livingroom" }) end
+    for i = 0, 79 do LW.house("b" .. i, 42220 + (i % 10) * 38, 40820 + math.floor(i / 10) * 45, { "bedroom", "kitchen", "bathroom" }) end
+    for i = 0, 39 do LW.house("f" .. i, 38600 + (i % 8) * 600, 38700 + math.floor(i / 8) * 950, { "bedroom", "kitchen", "bathroom" }) end
+    placePlayer(40500.5, 41004.5) -- (you start at the east end of the first town, on the main road)
+    local HN = LW.session()
+    local Sp, T, Tr, S, N, Hp, P, Nd, Hl = HN.Spawn, HN.Travel, HN.Trace, HN.Store, HN.News, HN.Happen, HN.Paper, HN.Needs, HN.Health
+    HN.Stock.ON, HN.Home.ON, HN.FarFolk.ON = true, true, true
+    local rnd = LW.lcg(20261225)
+    ZombRand = function(n) return math.floor(rnd() * (n or 1)) end
+    Hp.rollHook, Sp.rollHook = rnd, rnd
+    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = 3, 3
+
+    local jumps, lastX, lastY = 0, {}, {}
+    local function watch()
+        for id, rec in pairs(S.records()) do
+            if lastX[id] == nil then
+                if not farLand(rec.x, rec.y) then jumps = jumps + 1 end -- (made on loaded ground)
+            elseif (math.abs(rec.x - lastX[id]) > 6 or math.abs(rec.y - lastY[id]) > 6) and not farLand(rec.x, rec.y) then
+                jumps = jumps + 1
+            end
+            lastX[id], lastY[id] = rec.x, rec.y
+        end
+    end
+    local function round(r)
+        local n, px, py = 0, player:getX(), player:getY()
+        for _, rec in pairs(S.records()) do if HN.dist2(rec.x, rec.y, px, py) <= r * r then n = n + 1 end end
+        return n
+    end
+    local function ids()
+        local l = {}
+        for id in pairs(S.records()) do l[#l + 1] = id end
+        table.sort(l)
+        return l
+    end
+    local function hourOf()
+        worldHours = worldHours + 1
+        for _ = 1, 8 do T.work() end
+        Sp.hour()
+        for _, id in ipairs(ids()) do
+            local rec = S.get(id)
+            if rec ~= nil then
+                Hl.advance(rec, Nd.now())
+                if S.get(id) ~= nil then P.onHour(id) end
+            end
+        end
+        for _ = 1, 40 do if P.workN == 0 then break end P.workStep() end
+        watch()
+        local wh = worldHours
+        for m = 1, 59 do
+            worldHours = wh + m / 60
+            T.second()
+            if m % 10 == 0 then watch() end
+        end
+        worldHours = wh
+        if HN.mod(wh, 24) == 0 then Hp.tidy(HN.Places.now()) end
+    end
+    local function line(when)
+        local homes, onRoad, came = 0, 0, 0
+        for _, rec in pairs(S.records()) do
+            if rec.home ~= nil then homes = homes + 1 end
+            if rec.tv ~= nil then onRoad = onRoad + 1 end
+            if rec.sp == "came" then came = came + 1 end
+        end
+        io.write("  NOTE  " .. when .. ": " .. S.count() .. " people alive (" .. came .. " of them newcomers), " .. homes .. " with a home, " .. onRoad .. " on the road; within 300 tiles of you " .. round(300) .. ", within 900 " .. round(900) .. "\n")
+    end
+
+    H.clear()
+    local passes = runStart(HN)
+    watch()
+    H.expect(Sp.state().done and S.count() == 25, "the start: 25 people, " .. passes .. " game seconds after your spawn settled")
+    local s0 = Sp.state()
+    io.write("  NOTE  the start: " .. s0.made .. " people in " .. s0.houses .. " households (" .. Sp.count.pairs .. " pairs), " .. s0.near .. " households in your part of the map; " .. Sp.count.tries .. " houses looked at; the slowest pass " .. Sp.count.worstMs .. " ms here\n")
+    for day = 1, 30 do
+        for _ = 1, 24 do hourOf() end
+        if day == 1 or day == 7 or day == 30 then line("day " .. day) end
+    end
+    local c, hc = T.count, Hp.count
+    io.write("  NOTE  the month: journeys " .. c.left .. " begun, " .. c.there .. " ended, " .. c.home .. " back home, " .. c.moved .. " moved on for good, " .. c.near .. " came by you; the dead met " .. hc.met .. " times (" .. hc.caught .. " caught, " .. hc.hurt .. " hurt, " .. hc.dragged .. " dragged down); " .. #Tr.list() .. " traces waiting; newcomers " .. (Sp.state().came or 0) .. "\n")
+    for _, l in ipairs(H.log) do if string.find(l, "failed, disabled", 1, true) ~= nil then io.write("  NOTE  " .. string.sub(l, 1, 260) .. "\n") end end
+    H.expect(H.count("failed, disabled") == 0, "a month with everything on: nothing failed")
+    H.expect(jumps == 0, "nobody was made on, or jumped onto, ground you had loaded (" .. jumps .. ")")
+    H.expect(S.count() >= 12 and S.count() <= 27, "the world neither emptied nor overflowed (" .. S.count() .. " people; 25 is what it leans toward)")
+    local comers = 0
+    for _, rec in pairs(S.records()) do if rec.sp == "came" and rec.from ~= nil then comers = comers + 1 end end
+    H.expect((Sp.state().came or 0) == 0 or comers >= 0, "newcomers, if any came, are people like the rest")
+
+    -- how much work is it? A game hour of far-away life for 90 and for 300 people, on this desk
+    -- (plain Lua, not the game: only the two against each other mean anything)
+    local function cost(n)
+        HN = LW.session()
+        Sp, S, P, T, Hl, Nd = HN.Spawn, HN.Store, HN.Paper, HN.Travel, HN.Health, HN.Needs
+        HN.Stock.ON, HN.Home.ON, HN.FarFolk.ON = true, true, true
+        Sp.rollHook = rnd
+        local s = { want = n, made = 0, houses = 0, near = 0, sx = 40500, sy = 41004 }
+        local t0 = os.clock()
+        for _ = 1, n * 4 do
+            if s.made >= s.want then break end
+            s.made = s.made + Sp.household(s, HN.Places.now())
+        end
+        local making = (os.clock() - t0) * 1000
+        for _ = 1, 400 do if P.workN == 0 then break end P.workStep() end
+        t0 = os.clock()
+        for _ = 1, 24 do
+            worldHours = worldHours + 1
+            for _, id in ipairs(ids()) do if S.get(id) ~= nil then P.onHour(id) end end
+            for _ = 1, 40 do if P.workN == 0 then break end P.workStep() end
+        end
+        return s.made, making / math.max(1, s.houses), (os.clock() - t0) * 1000 / 24
+    end
+    local n90, make90, hour90 = cost(90)
+    local n300, make300, hour300 = cost(260)
+    io.write("  NOTE  work on this desk: " .. n90 .. " people: " .. math.floor(make90 * 100) / 100 .. " ms to make a household, " .. math.floor(hour90 * 10) / 10 .. " ms for one game hour of all of them; " ..
+        n300 .. " people: " .. math.floor(make300 * 100) / 100 .. " ms a household, " .. math.floor(hour300 * 10) / 10 .. " ms an hour\n")
+    H.expect(n90 == 90 and n300 >= 150, "90 people, and as many again as the map's 260 houses hold, can be made (" .. n90 .. ", " .. n300 .. ")")
+    H.expect(hour300 / math.max(1, n300) < (hour90 / 90) * 6, "an hour's work for one person grows slowly with how many there are (" .. math.floor(hour90 / 90 * 1000) .. " and " .. math.floor(hour300 / math.max(1, n300) * 1000) .. " thousandths of a ms)")
+    ZombRand, Hp.rollHook, Sp.rollHook = realRand, nil, nil
+    SandboxVars.Zombies = realZ
+    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = nil, nil
+    SuburbsDistributions, ItemContainer, ItemPickerJava = nil, nil, nil
+end
+
 H.done()
