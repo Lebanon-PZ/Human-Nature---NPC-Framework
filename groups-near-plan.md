@@ -76,7 +76,35 @@ Sending your own people from the window (stage 2, with recruiting: it needs them
 
 ## Stage 2: recruiting
 
-Groups that need hands look for people and ask loners in. People can be won over from another group, or walk out of a bad one. Two whole groups can join, yours too: everybody weighs it, and there is a say over who leads and where to live.
+Joe, 2026-12-25: "And groups, have that take care of recruiting and merging." Groups that need hands look for people and ask loners in. People can be won over from another group, or walk out of a bad one. Two whole groups can join, yours too: everybody weighs it, and there is a say over who leads and where to live.
+
+### What you see
+
+| | What happens | What you do |
+|---|---|---|
+| **They ask you in** | A group that wants more hands and thinks well of you sends somebody to your door, or says it when you meet: "Come and live with us." | Say yes (you live at their house from then on, and whoever lives with you is asked along); say no (nothing held against you); or say "come and live with me instead" (they weigh that). |
+| **They ask to join you** | A small group in trouble, on good terms with you: "Can we come and live with you?" | Yes: they all move into your home, with what they carry, and their stores follow. No. |
+| **You ask them** | Talk to one of them: "Come and live with us, all of you", or "Let me live with you". | They weigh it: each of them what they think of you and yours, how badly off they are, what they would leave, and whoever has the say among them what becomes of that say. Some may stay behind. |
+| **Somebody of theirs comes over to you** | The ordinary asking (come along, move in) works on people of a group too: they weigh what they would leave. | Their old group remembers who took one of theirs, unless it had driven them out. |
+| **Somebody of yours leaves** | When nothing holds them any more: no bond, hunger in the house, a quarrel that is going badly. They say so and go. | Keep people fed and safe, and on good terms. |
+| **Far away** | The same among others: groups take in people who are alone, small groups move in with bigger ones, people walk out of bad ones. You notice when you next see them: other faces, another house. | |
+
+### How it works underneath
+
+- **Wanting hands** (`Recruit.wants`): few people, enemies or fear, against mouths to feed and a voice who likes to be alone. Weighed, with a blurred line.
+- **Being worth joining** goes into the weighing every survivor already does when asked to move in or when deciding to stay (`House.more`): a fed, safe group with a good name pulls; a hungry, beaten one pushes.
+- **A whole group** decides by everybody's view of the others, weighed by how much each is listened to. Whoever has the say counts what would become of it: the proud and the ambitious do not go under somebody else lightly. Those who are strongly against it do not come.
+- **Where to live**: the worse-off side moves. With you: your pick, and theirs to accept.
+- **Who leads**: among others, whoever is listened to most in the new group; nobody is made leader. In a group with you in it, you have the say, as now (Joe's to change: see the choices).
+- **With a group but not of it**: room is left for it (somebody held, or a guest); nothing is built.
+
+### Files
+
+`HN_Recruit.lua` (shared): all of the above. Callers at your door are HN_Visit's (two more kinds: "invite", "join"); the answers are HN_Parley's.
+
+### Call rates
+
+Once a game day for each group (one pass over the faces its people know). The weighing: when somebody is asked, or once an hour for each survivor on paper as before. Nothing every second.
 
 ## Stage 3: real wars
 
