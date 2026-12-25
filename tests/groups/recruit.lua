@@ -159,8 +159,12 @@ local function groupsRecruit()
     local ok, come, stay, x = R.wouldJoin(ga, gb, G.now())
     H.expect(ok == true and #come == 2 and #stay == 0 and R.welcome(gb, ga, G.now()) == true, "two who are starving would go and live with friends who are fed; and those would have them (" .. HN.round(x) .. ")")
     H.expect(R.think(ga, G.get(ga), G.now()) == "join" and E.busy(ga) ~= nil and E.busy(ga).k == "join", "so one of them goes to ask")
+    local blamed, note0 = 0, G.note
+    G.note = function(g2, s2, r, n2) if r.k == "poached" then blamed = blamed + 1 end return note0(g2, s2, r, n2) end
     trips(12)
+    G.note = note0
     G.sync()
+    H.expect(blamed == 0, "a group that moves in with another of its own will: nobody took anybody from anybody")
     H.expect(G.get(ga) == nil and A[1].hh == B[1].hh and A[2].hh == B[1].hh and A[1].grp == gb and G.size(gb) == 6, "they said yes: six under one roof, one group")
     H.expect(A[1].x == B[1].home.x and A[2].x == B[1].home.x and A[1].pp == nil and A[2].pp == nil, "and they are there, all of them")
     H.expect(#G.reasons(gb, gb) == 0 and R.last.what == "joined", "(nobody is blamed for taking anybody)")
@@ -210,6 +214,12 @@ local function groupsRecruit()
     G.note(ga, YOU, { k = "before", v = 40, what = "what went before" })
     hours(1)
     V.yourHome = function() return nil end
+    -- (you have a house of your own, with one who lives with you and is fond of them too)
+    local old = H2.found({ b = "yours", x = 100, y = 100, z = 0, q = 20 }, nil)
+    S.houses("hh")[old].you = { player = true }
+    local mate = person(nil, false, 100, 100)
+    H2.moveIn(mate, old, "love", YOU)
+    G.sync() -- (the one who lives with you hardly knows them, and will not come)
     H.expect(R.think(ga, G.get(ga), G.now()) == "invite" and G.get(ga).intent ~= nil and G.get(ga).intent.k == "invite", "three who want hands and think well of you mean to ask you in")
     local c = talkWith(A[1])
     local T = HN.Thread
@@ -217,6 +227,10 @@ local function groupsRecruit()
     T.effects["envoy"](c, "said"); T.effects["envoy"](c, "yes")
     H.expect(c.st.talk.parley.res == "joined" and S.houses("hh")[A[1].hh].you ~= nil and S.houses("hh")[A[1].hh].you[YOU] == true, "you say yes: their house is yours to live in")
     H.expect(G.of(YOU) == A[1].grp and G.isYours(A[1].grp) and P.knowOf(YOU, ga).log[1].k == "invite", "you are one of them now, and you know how it came about")
+    local homes = 0
+    for _, o in pairs(S.houses("hh")) do if o.you ~= nil and o.you[YOU] then homes = homes + 1 end end
+    H.expect(homes == 1 and (S.houses("hh")[old] == nil or (S.houses("hh")[old].you or {})[YOU] == nil), "and you live in one house, not two: the old one is not yours to live in any more")
+    H.expect(mate.hh == A[1].hh or mate.hh == nil or mate.hh == old, "(whoever lived with you came along, or stayed: nowhere else)")
     V.yourHome = nil
     HN.removeAll()
     -- "come and live at my place instead"; and a group that asks to come to you
