@@ -110,6 +110,8 @@ Once a game day for each group (one pass over the faces its people know). The we
 
 Raids and fights can kill, near and far. Groups have ground they care about, and can lose it or win it. A war starts for reasons people can name, spreads through friends of the harmed, and ends by peace, by leaving, or by one side being finished.
 
+**Raids and prisoners have a plan of their own now: `raids-prisoners-plan.md`** (Joe, 2026-12-25). What follows on giving up is the older note, and its "no prisoner economy" no longer holds.
+
 **Giving up** (Joe, 2026-12-25: yes to all eight open features of the Overhaul audit; this one belongs here). Somebody who can't win and can't run may drop their weapon and ask for their life, by who they are and what they know of you. Then it is your call: let them go, take their things, tie them up, take them in, or worse; whoever sees or hears of it remembers. It works both ways: you and yours can give up too, instead of only dying. Groups do the same with each other far away. No prisoner economy, no trade in people. Read the audit's entry first: `hn-night\audit\overhaul-audit.md` (branch `night/audit`).
 
 ## Stage 4: coalitions (design only, for Joe to see first)
