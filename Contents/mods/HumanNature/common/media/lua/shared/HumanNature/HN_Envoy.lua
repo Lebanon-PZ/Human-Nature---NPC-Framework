@@ -49,7 +49,7 @@
 -- an arrival near you.
 --
 -- Saved: Store.houses("grpTrip")[id] = { id, k, from, to, who = { ids }, at, arrive, back, stage =
--- "out" or "back", x, y, z, fx, fy, fz, walk, d = { ... } }; Store.houses("grpPact")[id] = { id, k =
+-- "out" or "back", x, y, z, fx, fy, fz, walk, d = { ... } }; what it carries: e.cg = its id, on each thing; Store.houses("grpPact")[id] = { id, k =
 -- "debt" | "promise" | "truce", from, to, at, due or til, kind, v }; g.intent. On a carrier:
 -- rec.pp = { til, trip } (HN_Paper leaves them alone while it stands).
 --
@@ -307,9 +307,26 @@ local function carriers(t)
     return out
 end
 Envoy.carriers = carriers
+-- What an errand carries is marked on the things themselves (e.cg = the errand's id), and looked
+-- for in the carriers' packs when it is needed. (Not kept as a list on the errand: the save would
+-- write the same thing down twice, and after a reload they would be two things.)
+function Envoy.mark(t, list)
+    for i = 1, #list do list[i].cg = t.id end
+    t.d.cargo = #list
+    return list
+end
+function Envoy.cargo(t, who)
+    local out = {}
+    who = who or carriers(t)
+    for j = 1, #who do
+        Carry.best(who[j], function(x) if x.cg == t.id then out[#out + 1] = x end return nil end)
+    end
+    return out
+end
 local function finish(t, res)
     for i = 1, #t.who do
         local r = Store.get(t.who[i])
+        if r ~= nil then Carry.best(r, function(x) if x.cg == t.id then x.cg = nil end return nil end) end
         if r ~= nil and r.pp ~= nil and r.pp.trip == t.id then r.pp = nil end
     end
     Envoy.trips()[t.id] = nil
@@ -486,9 +503,10 @@ end }
 -- Paying back: the things travel in the carriers' pockets (t.d.cargo), and go into the others' stores.
 local function deliver(t, who, now)
     local n, sum = 0, 0
-    for _, e in ipairs(t.d.cargo or {}) do
+    for _, e in ipairs(Envoy.cargo(t, who)) do
         for j = 1, #who do
             if Carry.drop(who[j], e) then
+                e.cg = nil
                 if Commons.put(t.to, e) then n, sum = n + 1, sum + Commons.amount(e, t.d.kind or "stuff", now) else Carry.put(who[j], e) end
                 break
             end
@@ -664,7 +682,7 @@ function Envoy.think(gid, g, now)
             if who ~= nil then
                 local t, why = Envoy.start(gid, "pay", p.to, who, { kind = p.kind, pact = p.id, owed = p.v }, now)
                 if t ~= nil then
-                    t.d.cargo = loadUp(gid, p.kind, p.v, who, now)
+                    Envoy.mark(t, loadUp(gid, p.kind, p.v, who, now))
                     return "pay"
                 end
             end
@@ -727,7 +745,7 @@ function Envoy.think(gid, g, now)
                 if who ~= nil then
                     local t = Envoy.start(gid, "gift", side, who, { kind = "food" }, now)
                     if t ~= nil then
-                        t.d.cargo = loadUp(gid, "food", 1.2, who, now)
+                        Envoy.mark(t, loadUp(gid, "food", 1.2, who, now))
                         Group.slot(gid, side).gave = now
                         return "gift"
                     end
@@ -761,7 +779,7 @@ function Envoy.send(gid, kind, to, who, data, now)
     end
     if #go == 0 then return nil, "unwilling" end
     local t, why = Envoy.start(gid, kind, to, go, data, now)
-    if t ~= nil and data ~= nil and data.kind ~= nil and (kind == "pay" or kind == "gift" or kind == "truce") then t.d.cargo = loadUp(gid, data.kind, data.v or 1, go, now) end
+    if t ~= nil and data ~= nil and data.kind ~= nil and (kind == "pay" or kind == "gift" or kind == "truce") then Envoy.mark(t, loadUp(gid, data.kind, data.v or 1, go, now)) end
     return t, why
 end
 

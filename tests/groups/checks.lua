@@ -623,10 +623,16 @@ local function groupsG4()
     hours(1 / 30)
     H.expect(E.think(ga, G.get(ga), G.now()) == "pay", "with enough of their own, they take back what they owe")
     t = E.busy(ga)
-    H.expect(t ~= nil and t.d.cargo ~= nil and #t.d.cargo >= 1, "(the things are in the carrier's pockets)")
+    H.expect(t ~= nil and #E.cargo(t) >= 1 and t.d.cargo == #E.cargo(t), "(the things are in the carrier's pockets)")
+    -- (the game is saved and loaded while they are on the road: every table comes back as a copy)
+    for _, id in ipairs(t.who) do S.get(id).inv = serialize(S.get(id).inv) Ca.touch(S.get(id)) end
+    H.expect(#E.cargo(t) >= 1, "saved and loaded on the way: they still know what they are carrying")
     before = #C.of(gb)
     errands(1)
     H.expect(E.last.res == "paid" and #C.of(gb) > before and #E.pacts(ga, gb, "debt") == 0 and E.word(gb, ga) == 1, "paid: nothing is owed any more, and their word is worth more")
+    local marked = 0
+    for _, e in ipairs(C.of(gb)) do if e.cg ~= nil then marked = marked + 1 end end
+    H.expect(marked == 0, "what was handed over is nobody's cargo any more")
     local paid = false
     for _, r in ipairs(G.reasons(gb, ga)) do if r.r.k == "paid" then paid = true end end
     H.expect(paid, "the others remember that they paid")
@@ -901,7 +907,7 @@ local function groupsG5()
     local t = E.busy(ga)
     local carried = 0
     for _, id in ipairs(t.who) do carried = carried + Ca.count(S.get(id), "Base.Apple") end
-    H.expect(t.k == "trade" and #t.d.cargo == Bt.MOST and carried == Bt.MOST and #C.of(ga) == 60 - Bt.MOST, "the goods are in the carriers' packs, out of the stores")
+    H.expect(t.k == "trade" and #E.cargo(t) == Bt.MOST and carried == Bt.MOST and #C.of(ga) == 60 - Bt.MOST, "the goods are in the carriers' packs, out of the stores")
     errands(1)
     local bandages = 0
     for _, id in ipairs(t.who) do bandages = bandages + Ca.count(S.get(id), "Base.Bandage") end
@@ -1023,8 +1029,9 @@ local function groupsG5()
     stock(ga, "Base.Apple", 60); stock(gb, "Base.Bandage", 12)
     Bt.think(ga, G.get(ga), G.now())
     t = E.busy(ga)
+    local cg = E.cargo(t)
     for i = 1, Bt.MOST - 2 do
-        for _, id in ipairs(t.who) do if Ca.drop(S.get(id), t.d.cargo[i]) then break end end
+        for _, id in ipairs(t.who) do if Ca.drop(S.get(id), cg[i]) then break end end
     end
     errands(1)
     H.expect(Bt.last.res == "swap" and Bt.last.give <= 2 and C.count(gb, "Base.Apple") == Bt.last.give, "what was taken off them on the way cannot be swapped")
@@ -1056,7 +1063,7 @@ local function groupsG5()
     stock(gy, "Base.Bandage", 12)
     H.expect(Bt.wares(gy, G.now()) ~= nil and Bt.think(gy, G.get(gy), G.now()) == nil and E.busy(gy) == nil, "your people have goods and wants: still nobody sets out unless you say so")
     local ty = Bt.send(gy, ga, { mine }, "care", "food", G.now())
-    H.expect(ty ~= nil and ty.k == "trade" and #ty.d.cargo >= 1 and Ca.count(mine, "Base.Bandage") == #ty.d.cargo, "you send one of yours with bandages")
+    H.expect(ty ~= nil and ty.k == "trade" and #E.cargo(ty) >= 1 and Ca.count(mine, "Base.Bandage") == #E.cargo(ty), "you send one of yours with bandages")
 
     nothingFailed({ "group", "commons", "envoy", "barter" })
     farLand = nil
@@ -1174,6 +1181,15 @@ local function groupsG6()
     H.expect(raided and G.standing(gb, ga).like < -10 and W.of(gb, ga).hit ~= nil, "the people who were raided remember it")
     errands(1)
     H.expect(E.busy(ga) == nil, "(home)")
+    G.passOn(ga, G.now()); hours(1)
+    local settled = false
+    for _, r in ipairs(G.reasons(ga, gb)) do if r.r.k == "settled" and r.v > 5 then settled = true end end
+    H.expect(settled, "having taken it, they are less angry than they were")
+    day()
+    H.expect(W.motive(ga, gb, G.now()) > W.MOTIVE and W.think(ga, G.get(ga), G.now()) == nil, "still enemies, but nobody goes again the day after a raid")
+    hours(W.REST / 60)
+    H.expect(W.think(ga, G.get(ga), G.now()) ~= nil, "(some days on, they might)")
+    errands(3)
 
     -- need: no warning, straight to the door; weak people give way
     A, B, ga, gb = fresh(63000, 4, 2, { kindness = 20, honesty = 20, nerve = 70 })
@@ -1248,7 +1264,7 @@ local function groupsG6()
     local did3 = W.think(gb, G.get(gb), G.now())
     H.expect(did3 == "truce" and E.busy(gb) ~= nil and E.busy(gb).k == "truce", "worn down and frightened: one of them goes to ask for peace (" .. tostring(did3) .. ")")
     local t4 = E.busy(gb)
-    H.expect(t4.d.cargo ~= nil and #t4.d.cargo >= 1, "with something in hand")
+    H.expect(#E.cargo(t4) >= 1, "with something in hand")
     errands(1)
     H.expect(E.last.res == "truce" and E.truce(ga, gb) ~= nil and W.of(gb, ga).step == nil, "the others have what they wanted and it cost them too: a truce")
     errands(1)
@@ -1447,11 +1463,52 @@ local function groupsMonth()
     for k in pairs(HN.disabled) do wrong = k end
     H.expect(wrong == nil, "a month of it, far away, with everything on: nothing failed (" .. tostring(wrong) .. ")")
     H.expect(dup == nil, "nothing is ever in two places (" .. tostring(dup) .. ")")
+    H.expect(pcall(serialize, live), "and everything in the save is plain data: no functions, nothing of the game's")
     H.expect(stuck == nil, "nobody is left marked as out on an errand that is over, and no group is one person (" .. tostring(stuck) .. ")")
     local set = 0
     for _, n in pairs(tally.trips) do set = set + n end
     H.expect(set >= 3 and groups >= 3, "and things happened: people set out on errands (" .. set .. "), and there are still groups (" .. groups .. ")")
     ZombRand = realRand
+    farLand = nil
+    HN.removeAll()
+end
+
+---------------------------------------------------------------------------
+-- G7. The Groups self-test (HN_GroupCheck), as it would be pressed in the game
+---------------------------------------------------------------------------
+local function groupsG7()
+    session()
+    itemDefs["Base.Plank"] = { class = "InventoryItem", name = "Plank", w = 3, cmax = 0 }
+    local G, C, S = HN.Group, HN.Commons, HN.Store
+    local A, B, ga, gb = twoGroups(72000, 72100)
+    for _ = 1, 5 do C.put(ga, entry("Base.Apple"), true) end
+    HN.Grudge.add(A[1], B[1].id, 12, nil, { k = "struck", what = "a blow" })
+    local people, mem = S.count(), #G.reasons(ga, gb)
+    local nextId = live.HumanNature ~= nil and live.HumanNature.nextId or nil
+    H.clear()
+    local lines, ok, n = HN.groupsTest()
+    local bad = nil
+    for i = 1, #lines do if string.find(lines[i], "FAIL", 1, true) or string.find(lines[i], "ERROR", 1, true) then bad = lines[i] end end
+    H.expect(bad == nil and ok == n and n >= 12 and lines[#lines] == "GROUPS SELF-TEST: " .. n .. " of " .. n .. " OK", "the Groups self-test: every step right (" .. tostring(bad or lines[#lines]) .. ")")
+    H.expect(H.logged("GROUPS SELF%-TEST: " .. n .. " of " .. n .. " OK"), "and it says so in the console")
+    local groups = 0
+    for _ in pairs(G.all()) do groups = groups + 1 end
+    local hhs = 0
+    for _ in pairs(S.houses("hh")) do hhs = hhs + 1 end
+    H.expect(S.count() == people and groups == 2 and hhs == 2 and A[1].grp == ga and #C.of(ga) == 5 and #G.reasons(ga, gb) == mem, "nobody real is changed by it: the same people, groups, houses, stores and memories as before")
+    local stray = nil
+    for _, g in pairs(G.all()) do for side in pairs(g.mem or {}) do if side ~= ga and side ~= gb then stray = side end end end
+    H.expect(stray == nil, "and nothing of the made-up people is left in anybody's memory (" .. tostring(stray) .. ")")
+    H.expect(G.sync() == false, "(an hour later nothing has to be put right)")
+    -- a step that goes wrong is said, and still everything is tidied away
+    local realWalk = HN.Paper.walkMinutes
+    HN.Paper.walkMinutes = function() error("no such call") end
+    local l2, ok2, n2 = HN.groupsTest()
+    HN.Paper.walkMinutes = realWalk
+    local said = false
+    for i = 1, #l2 do if string.find(l2[i], "ERROR", 1, true) then said = true end end
+    H.expect(said and ok2 == n2 - 1 and S.count() == people, "a game call that is gone shows as one ERROR line, and the rest still runs and is tidied away")
+    nothingFailed({ "group", "commons", "envoy", "barter", "war" })
     farLand = nil
     HN.removeAll()
 end
@@ -1469,6 +1526,8 @@ do
     H.expect(ok, "groups G5 (trade) ran to the end (" .. tostring(err) .. ")")
     ok, err = pcall(groupsG6)
     H.expect(ok, "groups G6 (warfare) ran to the end (" .. tostring(err) .. ")")
+    ok, err = pcall(groupsG7)
+    H.expect(ok, "groups G7 (the self-test) ran to the end (" .. tostring(err) .. ")")
     ok, err = pcall(groupsMonth)
     H.expect(ok, "the made-up month ran to the end (" .. tostring(err) .. ")")
 end

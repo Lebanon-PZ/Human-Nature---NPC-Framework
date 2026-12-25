@@ -128,7 +128,7 @@ local function ensure()
         if g.you ~= nil then for key in pairs(g.you) do youOf[key] = gid end end
     end
 end
-function Group.touch() lists, youOf = nil, nil end
+function Group.touch() lists, youOf, says = nil, nil, {} end
 
 -- Those of ours in it, by id. You are not in the list: Group.keys.
 function Group.members(gid)
