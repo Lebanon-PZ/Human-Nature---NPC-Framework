@@ -527,9 +527,10 @@ function Paper.back(rec, p, now, hour, here)
         end
     end
     Paper.consider(rec, p, now, hour)
+    if HN.World ~= nil then HN.tryOnce("world.searched", HN.World.searched, rec, p, #took, looted) end -- (empty-handed, or plenty: HN_Travel, HN_News)
     if here then return end
     local h = rec.home
-    if h ~= nil and not loaded(h.x, h.y) then
+    if h ~= nil and rec.tv == nil and not loaded(h.x, h.y) then -- (on a journey they stay where the house is)
         Store.setPos(rec, h.x, h.y, h.z)
         Paper.putAway(rec, now)
     end
@@ -662,7 +663,8 @@ function Paper.hour(rec, now, hour)
     if fl == 1 and Paper.isNight(hour) then fs = Paper.NIGHT_DROWSY end
     weigh("fatigue", fs)
     weigh("rest", ill > 0 and HN.Goals.SCORES.rest[ill] or 0)
-    if not home and rec.home ~= nil and not loaded(rec.home.x, rec.home.y) then weigh("home", HN.Home.goScore(rec, st, HN.Places.now(), rec.x, rec.y, nil)) end
+    -- (somebody on a journey is not drawn home by the evening: HN_Travel takes them back)
+    if not home and rec.home ~= nil and rec.tv == nil and not loaded(rec.home.x, rec.home.y) then weigh("home", HN.Home.goScore(rec, st, HN.Places.now(), rec.x, rec.y, nil)) end
     if HN.Stock.ON and (rec.gNo == nil or rec.gNo.stock == nil or now >= rec.gNo.stock) then weigh("supplies", (HN.Stock.score(rec, st, HN.Places.now(), rec.x, rec.y, rec.z))) end
     if k == nil then return nil end
     if k == "rest" then -- (ill: they lie down, and sleep once they are tired)
@@ -692,6 +694,7 @@ function Paper.onHour(id)
     if HN.Chat ~= nil then HN.tryOnce("chat.paper", HN.Chat.paper, rec) end -- (v0.2.121: they talk among themselves)
     if HN.FarFolk ~= nil then HN.tryOnce("far.hour", HN.FarFolk.hour, rec) end -- (v0.2.122: they meet each other)
     if HN.Mood ~= nil then HN.tryOnce("mood.paper", HN.Mood.paper, rec) end -- (v0.2.121)
+    if HN.World ~= nil and Store.get(id) ~= nil then HN.tryOnce("world.hour", HN.World.hour, rec) end -- (living-world-plan.md: travel, the dead, news)
 end
 
 -- A body is being built: they are here now, awake. Whoever was out is in the house they went

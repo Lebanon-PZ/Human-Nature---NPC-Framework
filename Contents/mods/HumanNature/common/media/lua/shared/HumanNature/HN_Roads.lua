@@ -13,6 +13,8 @@
 --   Roads.kind(x, y)             -> road, town, water (three booleans) for the square of a tile
 --   Roads.dead(x, y)             -> how thick the dead are there by the game's map, 0 to 1 (more
 --                                   with a high zombie setting, 0 with none)
+--   Roads.nearRoad(x, y, r)      -> a tile on a road within r squares, or nil
+--   Roads.inMap(x, y)            -> is the tile on the map
 --   Roads.plan(ax, ay, bx, by)   -> a route being worked out
 --   Roads.work(job, n)           -> a bit more of it; true when done: job.path = { x, y, x, y, ... }
 --                                   (tiles, from a to b), job.len (tiles), job.road (0 to 1: how
@@ -26,7 +28,8 @@
 -- straight line.
 --
 -- Game calls (javap, 42.23, all open to Lua): IsoWorld.getMetaGrid; IsoMetaGrid.getZonesIntersecting
--- (x, y, z, w, h), getChunkDataFromTile(x, y); Zone.getType, getX, getY, getWidth, getHeight,
+-- (x, y, z, w, h), getChunkDataFromTile(x, y), getMinX, getMaxX, getMinY, getMaxY (in cells of 256
+-- tiles); Zone.getType, getX, getY, getWidth, getHeight,
 -- isRectangle, isPolyline, getPointsToLua, contains(x, y, z); IsoMetaChunk.getUnadjustedZombieIntensity.
 --
 -- Call rate: nothing by itself. A map cell: read once a session, one game call and a pass over its
@@ -164,6 +167,35 @@ end
 function Roads.kind(x, y)
     local c, i = at(floor(x / SQ), floor(y / SQ))
     return c.road[i] == true, c.town[i] == true, c.water[i] == true
+end
+
+-- A spot on a road within r squares of a tile, the nearest square first; nil: none.
+function Roads.nearRoad(x, y, r)
+    local gx, gy = floor(x / SQ), floor(y / SQ)
+    for ring = 0, r or 3 do
+        for dy = -ring, ring do
+            for dx = -ring, ring do
+                if (abs(dx) == ring or abs(dy) == ring) and gx + dx >= 0 and gy + dy >= 0 then
+                    local c, i = at(gx + dx, gy + dy)
+                    if c.road[i] then return c.px[i], c.py[i] end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- Is this tile on the map at all? (No map to ask: yes.)
+local function inMap(x, y)
+    local g = grid()
+    if g == nil then return true end
+    local cx, cy = floor(x / CELL), floor(y / CELL)
+    return cx >= g:getMinX() and cx <= g:getMaxX() and cy >= g:getMinY() and cy <= g:getMaxY()
+end
+function Roads.inMap(x, y)
+    if x < 0 or y < 0 then return false end
+    local ok = HN.tryOnce("roads.inMap", inMap, x, y)
+    return ok ~= false
 end
 
 local function dead(x, y)
