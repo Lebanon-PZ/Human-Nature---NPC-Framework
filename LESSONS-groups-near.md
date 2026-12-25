@@ -1,0 +1,30 @@
+# Lessons: groups near you
+
+Kept apart from `LESSONS.md` so that joining the branches is easy. To be added to it, with numbers, when this is joined.
+
+## They come to your door: wrapping a function
+
+**What we built.** People from another group walk to your home, say what they want, and you answer. Far away they walk "on paper" (a position that moves by the clock). Near you they have a body and walk for real.
+
+**The idea: wrap a function.** The far-away group code already decides that a group "has something in mind for you". It does that in one function, `Envoy.intend`. We did not change that function. We put a new one in its place that calls the old one first, and then does one more thing:
+
+```lua
+local intend = Envoy.intend                 -- keep the old one
+Envoy.intend = function(gid, kind, side, data, now)
+    local new = intend(gid, kind, side, data, now)      -- the old one does its work
+    if new then HN.tryOnce("visit.plan", Visit.plan, gid, now) end   -- ours: somebody sets out
+    return new                              -- and hand back what the old one said
+end
+```
+
+**Why it works.** In Lua a function is a value like a number. `Envoy.intend` is just a field in a table, so you can read it, keep it in a `local`, and put another function there. Everybody who calls `Envoy.intend` afterwards gets the new one without knowing it. The old file stays as it was, which matters when six chats work on the mod in one night.
+
+**One field says where somebody is in a trip.** A visitor has `rec.vis = { id = "v3" }` for as long as the visit lasts. The visit itself has `leg`: "in", "door", "loot" or "out". Everything else is worked out from those two. A body can be put away and built again (the game does that when you save, or walk off), so nothing that matters is kept on the body.
+
+**What went wrong.**
+- The talk about it did not load. The mod reads all its talk once, and leaves out any thread that asks about a fact nobody has defined yet. Our file loaded after that. Fix: when our file loads and sees that the talk was already read, it asks for it to be read again (`Thread.add`). Adding twice does no harm.
+- A test stand-in had the wrong shape. `Commons.SHORT.food` is called with a table of what the group has, not with the group's id. Our stand-in compared it with an id, so it always said "not short". One check failed and showed it.
+- Two old checks failed, and they were right to: we had changed what a hook means (it now answers "did anybody really go?"). The checks were updated to say the new rule, and one was added for the answer "no".
+- Breaking the code on purpose 36 ways found six checks that did not look closely enough. Example: "an hour at the door" was never measured, so taking the wait out changed nothing in the checks. Now the minutes are counted.
+
+**Try it yourself.** In `HN_Visit.lua` change `Visit.UPS = 3` to `1`. That is how often a caller tries to speak to you before giving up. Run `lua5.1 tests/test_groups.lua` and read which check notices.
