@@ -7500,3 +7500,21 @@ Carry.readHook = function(item, e) if instanceof(item, "Radio") then ... return 
 - Told the truth about the dead, somebody who was angry with you did not answer at all. True to the sums, and wrong. What a person has been waiting to hear, they answer, whoever says it.
 
 **Try it.** In `HN_Air.lua` set `Air.BASE = 40` and call out: now everybody answers strangers. Then try -20.
+
+## Radio 2. A window that draws itself only when something is new
+
+**What we built.** The radio window: a dial you can click and turn, the channels you know, what was said, and what you could say.
+
+**Drawing happens sixty times a second, thinking does not.** Working out the text (which lines fit, how long each is) is slow. So everything the window shows is boiled down to one short text, and twice a second we ask whether that text is still the same:
+
+```lua
+if sum(s, ch) ~= self.sum then self:fill() end
+```
+
+`sum` is glued together from the number of lines heard, the channel, who you are talking to. One compare instead of a hundred, and nobody has to remember to say "please draw again" after every change.
+
+**The scan is not a trick.** We could have made Scan jump to a survivor. It only sweeps, and when somebody somewhere really says something within reach, it stops there. It is the same function that carries every line to you, wrapped once more: `local toYou = Air.toYou`.
+
+**A picture without the game.** The test catches every rectangle and every word the window draws, writes them to a file, and a small script paints them. That is how the doubled name ("Ann Hale: Ann: ...") was found, with every check green. Look at the thing, not only at the numbers.
+
+**Try it.** In `HN_RadioUI.lua` set `RU.WIDE = 60` for a wide window, or `RU.SCAN_MS = 20` for a hurried needle.

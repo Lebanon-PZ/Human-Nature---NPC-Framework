@@ -262,6 +262,7 @@ function Air.heard(id, text)
     if m == nil or m.heard then return end
     m.heard = true
     local rec = Store.get(m.by)
+    if m.pre ~= nil and text ~= nil and string.sub(text, 1, #m.pre) == m.pre then text = string.sub(text, #m.pre + 1) end -- (the name stands before it in the window anyway)
     note({ who = m.by, name = Air.label(rec), text = text or m.text, ch = m.ch, kind = m.kind })
     Air.write(m.ch, m.by)
     Air.with = { id = m.by, at = HN.now(), kind = m.kind, it = m.it }
@@ -284,7 +285,10 @@ Air.toYou = function(m)
     local c = Air.COLOUR
     local rec = Store.get(m.by)
     local text = m.text
-    if rec ~= nil and Talk.knowsName(rec, you()) then text = tostring(rec.first) .. ": " .. text end
+    if rec ~= nil and Talk.knowsName(rec, you()) then
+        m.pre = tostring(rec.first) .. ": "
+        text = m.pre .. text
+    end
     getZomboidRadio():SendTransmission(math.floor(m.x), math.floor(m.y), m.ch, text, "", "HNR=" .. math.floor(m.id), c[1], c[2], c[3], m.r, false)
 end
 

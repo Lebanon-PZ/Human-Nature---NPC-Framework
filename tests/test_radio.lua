@@ -462,6 +462,205 @@ do
     H.expect(#A.queue < 40, "nothing piles up (" .. #A.queue .. ")")
     H.expect(pcall(serialize, live), "all of it can be saved")
 end
+---------------------------------------------------------------------------
+-- 10. The window
+---------------------------------------------------------------------------
+do
+    HN.FarFolk.ON, HN.Mood.ON = false, false
+    A.GREY, A.willHook = 0, nil
+    local keep = { getText, getCore, getModStorage }
+    local px = 16
+    Keyboard = { KEY_T = 20, KEY_K = 37, KEY_CAPITAL = 58, KEY_COMMA = 51, KEY_ESCAPE = 1, KEY_1 = 2 }
+    Joypad = { AButton = 0, BButton = 1, XButton = 2 }
+    UIFont = { Small = "small", Medium = "medium" }
+    local opt = { addKeyBind = function(_, id, name, v) return { getValue = function() return v end } end, addComboBox = function() return { addItem = function() end, getValue = function() return RADIO_LOOK or 1 end } end,
+        addTickBox = function() return { getValue = function() return false end } end, addButton = function() end }
+    PZAPI = { ModOptions = { create = function() return opt end, getOptions = function() return opt end, load = function() end } }
+    getKeyName = function(k) return k == 51 and "COMMA" or "?" end
+    getCore = function() return H.java("Core", { getScreenWidth = function() return 1920 end, getScreenHeight = function() return 1080 end }) end
+    local function wide(fo, t) return math.floor(#t * (fo == "medium" and px + 6 or px) * 0.42) end
+    getTextManager = function() return H.java("TextManager", { getFontHeight = function(_, fo) return fo == "medium" and px + 6 or px end, MeasureStringX = function(_, fo, t) return wide(fo, t) end }) end
+    getTexture = function(n) return n end
+    local files, drawn, up, mouse = {}, {}, {}, { 0, 0, false }
+    getModStorage = function() return { exists = function(_, n) return files[n] ~= nil end, reader = function(_, n) return { readLine = function() return (string.gsub(files[n], "\n.*", "")) end, close = function() end } end,
+        writer = function(_, n) files[n] = "" return { write = function(_, t) files[n] = files[n] .. t end, close = function() end } end } end
+    ISPanel = {}
+    ISPanel.__index = ISPanel
+    function ISPanel:derive() local c = setmetatable({}, { __index = self }) c.__index = c return c end
+    function ISPanel.new(c, x, y, w, h) return setmetatable({ x = x, y = y, width = w, height = h }, c) end
+    for _, n in ipairs({ "initialise", "createChildren", "setVisible", "bringToTop", "setWantKeyEvents" }) do ISPanel[n] = function() end end
+    function ISPanel:addToUIManager() up[self] = true end
+    function ISPanel:removeFromUIManager() up[self] = nil end
+    function ISPanel:setX(v) self.x = v end function ISPanel:setY(v) self.y = v end function ISPanel:setWidth(v) self.width = v end function ISPanel:setHeight(v) self.height = v end
+    function ISPanel:getMouseX() return mouse[1] end function ISPanel:getMouseY() return mouse[2] end function ISPanel:isMouseOver() return mouse[3] end
+    function ISPanel:drawRect(x, y, w, h, a, r, g, b) assert(x and y and w and h and a and r and g and b, "a rect with a hole in it") drawn[#drawn + 1] = { "rect", x, y, w, h, a, r, g, b } end
+    function ISPanel:drawRectBorder(x, y, w, h, a, r, g, b) drawn[#drawn + 1] = { "border", x, y, w, h, a, r, g, b } end
+    function ISPanel:drawText(t, x, y, r, g, b, a, fo) assert(type(t) == "string", "text") drawn[#drawn + 1] = { "text", x, y, t, fo, a, r, g, b } end
+    function ISPanel:drawTextCentre(t, x, y, r, g, b, a, fo) drawn[#drawn + 1] = { "text", x - wide(fo, t) / 2, y, t, fo, a, r, g, b } end
+    function ISPanel:drawTextureScaled() end
+    package.loaded["ISUI/ISPanel"], package.loaded["HumanNature/HN_TalkUI"] = true, true
+    HN.TalkUI = { wrap = function(text, fo, w)
+        local out, line = {}, nil
+        for word in string.gmatch(text, "%S+") do
+            local try = line == nil and word or line .. " " .. word
+            if line ~= nil and wide(fo, try) > w then out[#out + 1] = line line = word else line = try end
+        end
+        if line ~= nil then out[#out + 1] = line end
+        return out
+    end }
+    for _, m in ipairs({ "HN_Options", "HN_Style", "HN_RadioUI" }) do package.loaded["HumanNature/" .. m] = nil end
+    clear() got = {}
+    player:getModData().HumanNatureRadio = nil
+    -- your own walkie, as the game has it
+    local d, ds = device(RADIOS.WalkieTalkie4, true)
+    local bag, hand = {}, nil
+    player.__methods.getEquipedRadio = function() return hand end
+    player.__methods.getVehicle = function() return nil end
+    player.__methods.getInventory = function() return H.java("ItemContainer", { getItems = function() return jlist(bag) end }) end
+    getZomboidRadio = function() return H.java("ZomboidRadio", { getDevices = function() return jlist({}) end, SendTransmission = function(_, x, y, ch, text, guid, codes, r, g, b, range, tv)
+        assert(guid == "" and string.find(codes, "^HNR=%d+$") and tv == false and range > 0, "what the game is handed")
+        if hand ~= nil and ds.on and ds.ch == ch then fire("OnDeviceText", "", codes, -1, -1, -1, text, hand) end
+    end }) end
+    package.loaded["HumanNature/HN_Air"] = nil
+    A = require "HumanNature/HN_Air"
+    A.GREY = 0
+    A.toYou0 = A.toYou
+    local RU = require "HumanNature/HN_RadioUI"
+    RT.active = true
+    fire("OnKeyPressed", 20)
+    H.expect(not RU.open, "another key: nothing")
+    fire("OnKeyPressed", 51)
+    local w = RU.win
+    H.expect(RU.open and up[w] and w.s.why == "none" and #w.offers == 0 and string.find(w.said[1].text, "You need a radio", 1, true) ~= nil, "no walkie at all: it says what you need")
+    bag[1] = H.java("Radio", { getDeviceData = function() return d end })
+    ds.on = false
+    ISInventoryPaneContextMenu = { equipWeapon = function(it) hand = it end }
+    d.__methods.playSoundSend = function() end d.__methods.getIsBatteryPowered = function() return true end
+    w.lookAt = nil w:prerender()
+    H.expect(w.s.why == "bag" and w.rows[1] == "Take out your walkie-talkie", "one in your bag: it offers to take it out")
+    w:pick(1)
+    H.expect(hand == bag[1] and ds.on and w.s.why == nil and w.big == "88.0", "one click: in your hand, switched on, on 88.0")
+    H.expect(w.rows[1] == "Is anybody out there?", "and you can talk")
+    -- somebody answers through the game's own radio
+    local ann = person(8400, 11661, { trust = 85, loner = 10, caution = 20 })
+    ann.first, ann.last, ann.female = "Ann", "Hale", true
+    w:pick(1) pass(12) w.lookAt = nil w:prerender()
+    H.expect(#A.log == 2 and A.log[2].name == "A woman's voice" and #w.said >= 2 and w.said[1].you, "you call, a voice answers, both are in the window")
+    H.expect(w.rows[1] == "Who am I talking to?" and #w.chans == 1 and w.chans[1].mhz == "88.0", "now there is somebody to ask, and the channel is in the list (" .. w.rows[1] .. ", " .. #w.chans .. ")")
+    w:pick(1) pass(12) w.lookAt = nil w:prerender()
+    H.expect(w.chans[1].names == "Ann Hale", "with a name, once you have it")
+    -- places
+    local L = w.L
+    H.expect(w.x + L.w <= 1920 and w.y + L.h <= 1080 and L.h <= 1080 * RU.MOST_H + 60, "on the screen, and not all over it (" .. L.w .. " x " .. L.h .. ")")
+    H.expect(w:under(L.dialX + 10, L.dialY + 5) == "dial" and w:under(L.rowX + 20, L.rowsY + 3) == "row" and w:under(L.pad + 5, L.midY + px * 1.6) == "chan", "what is under the mouse")
+    w:onMouseDown(L.dialX + math.floor(L.dialW * 0.5), L.dialY + 5) w:onMouseUp(L.dialX + math.floor(L.dialW * 0.5), L.dialY + 5)
+    H.expect(ds.ch > 110000 and ds.ch < 126000 and HN.mod(ds.ch, 200) == 0, "a click on the dial tunes to there (" .. w.big .. ")")
+    local cx = L.dialX + math.floor(L.dialW * RU.at(88000)) + 3
+    w:onMouseDown(cx, L.dialY + 5) w:onMouseUp(cx, L.dialY + 5)
+    H.expect(ds.ch == 88000, "a click beside a mark means the mark")
+    mouse[1], mouse[2] = L.dialX + 50, L.dialY + 5
+    w:onMouseWheel(-1)
+    H.expect(ds.ch == 88200, "the wheel turns it a step")
+    -- the scan
+    w:does("scan")
+    H.expect(RU.scanning, "scanning")
+    w:prerender()
+    A.speak(ann, "air.call", nil, { ch = 88000 })
+    H.expect(not RU.scanning and ds.ch == 88000 and A.log[#A.log].kind == nil and A.log[#A.log].who == ann.id, "it stops on the first voice, and you hear it")
+    -- keys
+    mouse[3] = false
+    H.expect(not w:isKeyConsumed(2) and w:isKeyConsumed(1) and w:isKeyConsumed(51), "the numbers stay the hotbar's while the mouse is elsewhere")
+    mouse[3] = true
+    H.expect(w:isKeyConsumed(2), "with the mouse on it they are the window's")
+    -- colours: the third one on the needle, and on the line under the mouse
+    w.sel = nil w.lookAt = nil drawn = {} w:prerender()
+    local function hot() local n = 0 for _, q in ipairs(drawn) do if q[1] == "rect" and q[7] == 0.886 then n = n + 1 end end return n end
+    H.expect(hot() == 1, "the third colour: the needle, nothing else")
+    w.sel = 1 drawn = {} w:prerender()
+    H.expect(hot() == 2, "and the line you are about to say")
+    -- dragged
+    w:onMouseDown(3, w.L.headY) w:onMouseMove(-200, 40) w:onMouseUp(3, w.L.headY)
+    H.expect(files["HumanNature_radio.txt"] ~= nil and RU.spot ~= nil, "dragged: the place is kept")
+    -- a picture of it (RADIO_SHOT = a file): what was drawn, for tools outside
+    local shot = os.getenv("RADIO_SHOT")
+    if shot ~= nil then
+        ann.missing = nil
+        A.note({ who = ann.id, name = "Ann Hale", text = "I saw the dead at a church north of Rosewood. Half a dozen of them.", ch = 88000 })
+        A.note({ you = true, name = "You", text = "Where are you?", ch = 88000 })
+        A.note({ who = ann.id, name = "Ann Hale", text = "I'm at a house in Rosewood. It isn't much, but it's dry.", ch = 88000 })
+        local b, c = person(8500, 11700), person(8900, 11700)
+        b.first, b.last, c.first, c.last = "Walt", "Greer", "Dolores", "Pike"
+        for _, r in ipairs({ b, c }) do HN.Talk.knowName(r, player) end
+        A.write(94200, b.id) A.write(94200, c.id) A.write(88000, c.id) A.write(121400, "nobody")
+        ds.p = 0.82 w.sel = 3 w:fill() w.sel = 3 drawn = {} Win = nil
+        RU.Win.draw(w)
+        local h = io.open(shot, "w")
+        h:write(w.L.w .. " " .. w.L.h .. "\n")
+        for _, q in ipairs(drawn) do for i = 1, #q do q[i] = tostring(q[i]) end h:write(table.concat(q, "\t") .. "\n") end
+        h:close()
+    end
+    fire("OnKeyPressed", 51)
+    w:onKeyRelease(51)
+    H.expect(not RU.open and up[w] == nil, "the key again: put away")
+    -- nothing drawn may fail in any look
+    local bad = nil
+    for look = 1, 3 do RADIO_LOOK = look RU.show() w.lookAt = nil w.sel = 2 w:prerender() RU.close() end
+    for k in pairs(HN.disabled) do if string.find(k, "^radioui") or string.find(k, "^air") then bad = k end end
+    H.expect(bad == nil, "all three looks, and nothing failed (" .. tostring(bad) .. ": " .. tostring(H.log[#H.log]) .. ")")
+    -- the in-game tests, played here: they must be able to pass, and to fail
+    RADIO_LOOK = 1
+    HN.TestWindow = { ROWS = {}, ACTIONS = {} }
+    package.loaded["HumanNature/HN_TestWindow"] = true
+    local XT = require "HumanNature/HN_RadioTest"
+    H.expect(#HN.TestWindow.ROWS == 7 and HN.TestWindow.ACTIONS.radio ~= nil, "a page of its own in the test window")
+    local answers, later = {}, {}
+    RT.say = function(_, t) answers[#answers + 1] = t end
+    RT.after = function(s, fn) later[#later + 1] = fn end
+    RT.testBusy = function() return false end
+    HN.Traits.makePerson = function(r) r.pe, r.tr, r.prof = {}, {}, "none" for k, v in pairs(MID) do r.pe[k] = v end end
+    player.__methods.setPrimaryHandItem = function(_, it) hand = it end
+    player.__methods.removeFromHands = function() hand = nil return true end
+    local inv = H.java("ItemContainer", { AddItem = function() end, getItems = function() return jlist({}) end })
+    player.__methods.getInventory = function() return inv end
+    local make = instanceItem
+    instanceItem = function(n)
+        local it = make(n)
+        if it ~= nil then
+            it.__methods.getContainer = function() return nil end
+            if rawget(it, "__class") == "Radio" then local dd = it:getDeviceData() dd.__methods.setDeviceVolume = function() end dd.__methods.playSoundSend = function() end dd.__methods.getIsBatteryPowered = function() return true end end
+        end
+        return it
+    end
+    getZomboidRadio = function() return H.java("ZomboidRadio", { getDevices = function() return jlist({}) end, SendTransmission = function(_, x, y, ch, text, guid, codes)
+        if hand ~= nil and not DEAF and hand:getDeviceData():getIsTurnedOn() and hand:getDeviceData():getChannel() == ch then fire("OnDeviceText", "", codes, -1, -1, -1, text, hand) end
+    end }) end
+    clear()
+    getCell = function() return H.java("IsoCell", { getGridSquare = function() return nil end }) end
+    RT.die = function(rec) HN.Folk.died(rec, nil) S.remove(rec.id) P.touch() end
+    local function play(fn)
+        answers, later = {}, {}
+        fn(player)
+        for _ = 1, 120 do
+            if #later == 0 then break end
+            local l = later later = {}
+            pass(1) minutes(0.5) C.step(HN.now())
+            for i = 1, #l do l[i]() end
+        end
+        return tostring(answers[#answers])
+    end
+    local t = play(XT.radio)
+    H.expect(string.find(t, "RADIO TEST PASS", 1, true) ~= nil, "the Radio test, played: " .. t)
+    H.expect(S.count() == 0 and hand == nil and not RU.open and RT.talkTesting == nil, "and it cleans up after itself")
+    DEAF = true
+    t = play(XT.radio)
+    H.expect(string.find(t, "FAIL", 1, true) ~= nil and string.find(t, "your set gave nothing out", 1, true) ~= nil, "a game that carries nothing to your set: FAIL, and it says so")
+    DEAF = nil
+    t = play(XT.miss)
+    H.expect(string.find(t, "DEAD WALKIE TEST PASS", 1, true) ~= nil, "the Dead walkie test, played: " .. t)
+    XT.self(player)
+    H.expect(answers[#answers] == "RADIO SELF-TEST: 8 of 8 OK", "the self-test, played: " .. tostring(answers[#answers]))
+    getText, getCore, getModStorage = keep[1], keep[2], keep[3]
+end
 do
     local first = nil
     for i = 1, #H.log do if first == nil and string.find(tostring(H.log[i]), "tried to call nil", 1, true) then first = H.log[i] end end
