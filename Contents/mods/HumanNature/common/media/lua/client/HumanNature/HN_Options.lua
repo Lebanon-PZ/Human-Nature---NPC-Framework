@@ -22,6 +22,7 @@ local Options = {}
 HN.Options = Options
 
 Options.TALK_KEY, Options.TEST_KEY = Keyboard.KEY_T, Keyboard.KEY_K
+Options.BASE_KEY = Keyboard.KEY_SEMICOLON or 39 -- (v0.3.10: free in the game's own list)
 Options.WHEEL_KEY, Options.WHEEL_MOUSE = Keyboard.KEY_CAPITAL or 58, 10002 -- (the game counts mouse buttons from 10000)
 Options.LOOKS = { "sleek", "vanilla", "cleanui" } -- (the order of the list in the options)
 Options.placeHook = nil -- fn(): the talk window goes home (HN_TalkUI)
@@ -32,6 +33,7 @@ HN.tryOnce("options.page", function()
     opt.talk = page:addKeyBind("talk", "IGUI_HN_opt_talk", Options.TALK_KEY, "IGUI_HN_opt_talk_tip")
     opt.wheel = page:addKeyBind("wheel", "IGUI_HN_opt_wheel", Options.WHEEL_KEY, "IGUI_HN_opt_wheel_tip")
     opt.wheelMouse = page:addKeyBind("wheelMouse", "IGUI_HN_opt_wheelMouse", Options.WHEEL_MOUSE, "IGUI_HN_opt_wheel_tip")
+    opt.base = page:addKeyBind("base", "IGUI_HN_opt_base", Options.BASE_KEY, "IGUI_HN_opt_base_tip")
     opt.look = page:addComboBox("look", "IGUI_HN_opt_look", "IGUI_HN_opt_look_tip")
     for i = 1, #Options.LOOKS do opt.look:addItem("IGUI_HN_look_" .. Options.LOOKS[i], i == 1) end
     opt.pause = page:addTickBox("pause", "IGUI_HN_opt_pause", false, "IGUI_HN_opt_pause_tip")
@@ -54,6 +56,8 @@ end
 function Options.talkKey() return read("talk", Options.TALK_KEY) end
 function Options.wheelKey() return read("wheel", Options.WHEEL_KEY) end
 function Options.wheelMouse() return read("wheelMouse", Options.WHEEL_MOUSE) end
+function Options.baseKey() return read("base", Options.BASE_KEY) end
+function Options.keyName(key) return HN.tryOnce("options.keyName", function() return getKeyName(key) end) or "?" end
 function Options.testKey() return read("testWindow", Options.TEST_KEY) end
 function Options.look() return Options.LOOKS[read("look", 1)] or Options.LOOKS[1] end
 function Options.pause() return read("pause", false) == true end

@@ -195,6 +195,23 @@ function Walk.smashCost(x, y, z, rec)
     local n = Flee.countNear(x + 0.5, y + 0.5, z, Walk.ZOMBIE_RADIUS)
     return Walk.COST_SMASH + Walk.COST_PER_ZOMBIE * n, n
 end
+-- (v0.3.10, seen in game: on her way to stand watch, somebody smashed a window of their own house) A
+-- window of the house they live in, or of your base when they are of yours, is not broken: they wait, or
+-- go another way. Running for their life they do not ask. Hook: Walk.oursHook(rec, building id).
+Walk.oursHook = nil
+function Walk.ours(rec, x, y, z)
+    if rec == nil or HN.RT == nil or HN.RT.walk == nil or HN.RT.walk[rec.id] ~= nil and HN.RT.walk[rec.id].fleeing then return false end
+    if rec.home == nil and Walk.oursHook == nil then return false end
+    local cell = getCell()
+    for i = 0, 2 do
+        local sq = cell:getGridSquare(x - (i == 1 and 1 or 0), y - (i == 2 and 1 or 0), z)
+        local b = sq ~= nil and sq:getBuilding() or nil
+        local def = b ~= nil and b:getDef() or nil
+        local id = def ~= nil and def:getIDString() or nil
+        if id ~= nil and (rec.home ~= nil and rec.home.b == id or Walk.oursHook ~= nil and Walk.oursHook(rec, id) == true) then return true end
+    end
+    return false
+end
 Walk.routeWindow = routeWindow
 
 -- Closed door or window between a and b, with its kind ("door" / "window").
@@ -1456,8 +1473,10 @@ function Walk.findWayThrough(body, rec, st, radius, seen)
                             -- survivor has tried it; "locked for good" can't be seen
                             ok, cost = true, Walk.COST_WINDOW
                         elseif smashable(obj) then
-                            ok = true
-                            cost, zeds = Walk.smashCost(sx, sy, z)
+                            if Walk.ours(rec, sx + dx, sy + dy, z) then why = "their own window" else
+                                ok = true
+                                cost, zeds = Walk.smashCost(sx, sy, z)
+                            end
                         end
                     end
                     if not ok and obj ~= nil and seen ~= nil and #seen < 10 then
@@ -1590,7 +1609,7 @@ local function linkCost(l, st, allowSmash)
         -- planned for one they have found won't open.
         cost = Walk.COST_WINDOW
     elseif smashable(obj) then
-        if not allowSmash then return nil end
+        if not allowSmash or Walk.ours(st.rec, math.max(l.ax, l.bx), math.max(l.ay, l.by), l.z) then return nil end
         cost = Walk.smashCost(l.ax, l.ay, l.z, st.rec)
         l.smash = true
     else

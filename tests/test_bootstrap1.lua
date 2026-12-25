@@ -1124,7 +1124,8 @@ local function startSession()
     package.loaded["HumanNature/HN_Give"] = nil -- (v0.2.112: giving)
     package.loaded["HumanNature/HN_Tend"] = nil -- (v0.2.112: treating somebody else)
     package.loaded["HumanNature/HN_Party"] = nil -- (v0.2.113: together)
-    package.loaded["HumanNature/HN_Pace"], package.loaded["HumanNature/HN_Turns"], package.loaded["HumanNature/HN_Form"], package.loaded["HumanNature/HN_Left"], package.loaded["HumanNature/HN_Way"], package.loaded["HumanNature/HN_Order"], package.loaded["HumanNature/HN_Ask"], package.loaded["HumanNature/HN_Role"], package.loaded["HumanNature/HN_Scout"], package.loaded["HumanNature/HN_Flank"], package.loaded["HumanNature/HN_Stand"] = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil -- (v0.3.2: keeping pace; doors; v0.3.3: shapes)
+    package.loaded["HumanNature/HN_Pace"], package.loaded["HumanNature/HN_Turns"], package.loaded["HumanNature/HN_Form"], package.loaded["HumanNature/HN_Left"], package.loaded["HumanNature/HN_Way"], package.loaded["HumanNature/HN_Order"], package.loaded["HumanNature/HN_Ask"], package.loaded["HumanNature/HN_Role"], package.loaded["HumanNature/HN_Scout"], package.loaded["HumanNature/HN_Base"], package.loaded["HumanNature/HN_Watch"], package.loaded["HumanNature/HN_Build"], package.loaded["HumanNature/HN_Ghost"], package.loaded["HumanNature/HN_Work"], package.loaded["HumanNature/HN_Flank"], package.loaded["HumanNature/HN_Stand"] = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil -- (v0.3.2: keeping pace; doors; v0.3.3: shapes)
+    package.loaded["HumanNature/HN_Module"] = nil, nil, nil, nil, nil
     for _, m in ipairs({ "Back", "Rally", "Lure", "Cover", "Skirmish", "Read", "Band" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (tactics-plan.md T6 on: tests/test_squads.lua)
     package.loaded["HumanNature/HN_Feud"] = nil -- (v0.2.114: falling out)
     package.loaded["HumanNature/HN_House"] = nil -- (v0.2.115: sharing a home)
@@ -36032,6 +36033,14 @@ local function section153()
     for i = 1, 3 do l[i].st.zk = nil end
 
     -- swapping
+    -- (seen in game: the one for the door was behind the others in a small room)
+    clean(3); zombie(39012, 39000.5, nil); f.kind, f.places = "door", F.places("door", 3, 1, 1)
+    f.dq = { x = 39004.5, y = 39000.5, z = 0, dx = 1, dy = 0 }
+    l[1].s.x, l[2].s.x, l[3].s.x = 38998, 39003, 39001
+    run(3); H.expect(f.slot[l[1].id] == 1, "the one for the door is on the way: let them")
+    run(4); H.expect(f.slot[l[2].id] == 1 and f.slot[l[1].id] == 2, "not there after five seconds: whoever is nearer takes it")
+    l[1].s.x = 39003.5; run(8); H.expect(f.slot[l[2].id] == 1 or f.slot[l[1].id] == 1 and T.count.swaps == 0, "(once is enough)")
+    f.dq = nil
     -- (seen in game: the dead beyond the door were after nobody, and the one who held it was left to it)
     clean(3); zombie(39006.5, 39000.5, nil); l[1].s.x = 39000; l[1].st.breathLv = 3
     l[2].s.x, l[3].s.x = 38998.5, 38990
@@ -36763,6 +36772,777 @@ end
 ---------------------------------------------------------------------------
 ---------------------------------------------------------------------------
 ---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+-- 156. v0.3.10: a base of your own (HN_Base, HN_BaseMode; bases-plan.md B1)
+---------------------------------------------------------------------------
+local function section156()
+    live = {}
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(39000.5, 39000.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, S, G, B, P, Fe, Pl = HN.RT, HN.Store, HN.Grudge, HN.Base, HN.Party, HN.Feud, HN.Places
+    local keep = { getSpecificPlayer, getText, getWorld, ArrayList, Pl.buildingOf, getModStorage, getTextManager, getCore }
+    getText = function(k, a) return a ~= nil and k .. "<" .. tostring(a) .. ">" or k end
+    -- houses on the map: { x1, y1, x2, y2 (one past), id, room names }
+    local houses = {}
+    local function def(h) return { getX = function() return h[1] end, getY = function() return h[2] end, getX2 = function() return h[3] end, getY2 = function() return h[4] end, getIDString = function() return h[5] end, isUserDefined = function() return h.own == true end,
+        getRooms = function() return { size = function() return 1 end, get = function() return { getName = function() return h[6] or "bedroom" end } end } end } end
+    local function house(x, y, w, h, id, room) houses[#houses + 1] = { x, y, x + w, y + h, id, room } houses[#houses].def = def(houses[#houses]) return houses[#houses] end
+    ArrayList = { new = function() local o = {} return { put = function(v) o[#o + 1] = v end, size = function() return #o end, get = function(_, i) return o[i + 1] end } end }
+    getWorld = function() return H.java("IsoWorld", { getMetaGrid = function() return H.java("IsoMetaGrid", { getBuildingsIntersecting = function(_, x, y, w, h, out)
+        for _, q in ipairs(houses) do if q[1] < x + w and q[3] > x and q[2] < y + h and q[4] > y then out.put(q.def) end end end }) end }) end
+    local you = { x = 39000.5, y = 39000.5 }
+    local halo = nil
+    local player = H.java("IsoPlayer", { getX = function() return you.x end, getY = function() return you.y end, getZ = function() return 0 end, isDead = function() return DEAD156 == true end, getUsername = function() return "" end, isAsleep = function() return false end,
+        getVehicle = function() return nil end, getCurrentSquare = function() return "here" end, getPlayerNum = function() return 0 end, setHaloNote = function(_, t) halo = t end })
+    getSpecificPlayer = function() return player end
+    Pl.buildingOf = function() for _, q in ipairs(houses) do if you.x >= q[1] and you.x < q[3] and you.y >= q[2] and you.y < q[4] then return q.def, q[5] end end return nil end
+    local key = G.key(player)
+    local rec = { id = S.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = 39000, 39000, 0, 7, "none", {}
+    S.add(rec)
+
+    -- this house
+    house(38995, 38996, 12, 9, "A"); house(39030, 38996, 10, 8, "B", "gasstore"); house(39012, 38997, 4, 4, "shed", "shed")
+    you.x = 38900
+    H.expect(select(2, B.canHere(player)) == "nohouse" and B.here(player) == nil, "out in the street: no house to make a base of")
+    you.x = 39000.5
+    local id = B.here(player)
+    local b = B.get(id)
+    H.expect(id ~= nil and b.who == key and #b.areas == 1 and b.areas[1][1] == 38992 and b.areas[1][3] == 39009 and b.areas[1][2] == 38993 and b.areas[1][4] == 39007, "this house is my base: the house, and three tiles round it (" .. table.concat(b.areas[1], " ") .. ")")
+    H.expect(b.b.A ~= nil and b.b.A.k == "house" and b.b.B == nil and b.b.shed == nil and b.n == "IGUI_HNB_name_house", "that house is in it, and no other")
+    H.expect(select(2, B.canHere(player)) == "already" and B.here(player) == nil, "not twice")
+    H.expect(B.at(39009, 39007) == id and B.at(39010, 39007) == nil and B.house("A", key) == id and B.house("A", "x") == nil, "what is in it, and what is not")
+
+    -- more land
+    H.expect(B.no({ 39010, 38993, 39011, 39007 }, id) == "small" and B.no({ 39010, 38993, 39070, 39007 }, id) == "big", "too small, too big")
+    H.expect(B.no({ 39012, 38993, 39020, 39007 }, id) == "apart" and B.no({ 39010, 38993, 39020, 39007 }, id) == nil, "more land has to touch it")
+    H.expect(B.add(id, { 39010, 38993, 39020, 39007 }) == nil and b.b.shed ~= nil and b.b.shed.k == "building", "with the shed on it: that is in the base now")
+    H.expect(B.no({ 39015, 38990, 39040, 39010 }, nil) == "other", "no second base over the first")
+    you.x = 39032
+    local id2 = B.here(player)
+    H.expect(id2 ~= nil and B.get(id2).b.B.k == "gas" and B.of(key)[1] == id and #B.of(key) == 2, "a second one, down the road")
+    for i = 1, 4 do B.add(id, { 38992, 39008 + (i - 1) * 3, 39009, 39010 + (i - 1) * 3 }) end
+    H.expect(#b.areas == B.AREAS and B.no({ 38980, 38993, 38991, 39007 }, id) == "many", "that is all the land it can have")
+    H.expect(B.drop(id, 2) and b.b.shed == nil and #b.areas == B.AREAS - 1, "a piece left out, and the shed with it")
+    -- half a house is not in it
+    house(38981, 38996, 12, 9, "half")
+    B.drop(id, #b.areas); B.add(id, { 38988, 38993, 38991, 39007 }); H.expect(b.areas[#b.areas][1] == 38988 and b.b.half == nil, "a corner of the neighbour's house is not the neighbour's house")
+    H.expect(B.rename(id, "  The Mill  ") and b.n == "The Mill" and not B.rename(id, "   ") and b.n == "The Mill", "a name of its own")
+
+    -- whose
+    H.expect(not Fe.yourBase(rec, "A"), "(a stranger does not know)")
+    rec.party = { w = key, at = Pl.now(), why = "love" }; P.touch()
+    H.expect(Fe.yourBase(rec, "A") and not Fe.yourBase(rec, "zzz"), "who goes with you leaves the cupboards of your base alone, from the first hour")
+    rec.party = nil; P.touch()
+    house(39100, 39100, 9, 9, "C"); rec.home = { b = "C", x = 39102, y = 39102, z = 0 }
+    you.x, you.y = 39103, 39103
+    H.expect(select(2, B.canHere(player)) == "lived" and B.here(player) == nil, "not a house somebody else lives in")
+    H.expect(select(2, B.found(key, { 39097, 39097, 39111, 39111 }, nil, 39103, 39103, houses[#houses].def)) == "lived", "(nor drawn round it by its name)")
+    B.giveUp(id2)
+    H.expect(B.get(id2) == nil and B.house("B", nil) == nil, "given up")
+
+    -- the base mode
+    HN.Options = { look = function() return "sleek" end, baseKey = function() return 39 end, keyName = function() return ";" end }
+    package.loaded["HumanNature/HN_Options"] = HN.Options
+    local uiKeep = { UIFont, ISPanel, Keyboard, ISTextBox, ISModalDialog, addAreaHighlightForPlayer, screenToIsoX, screenToIsoY, getMouseX, getMouseY, ISWorldObjectContextMenu, Joypad, MainScreen, getTexture, ScriptManager, Perks, getTimestampMs, PerkFactory }
+    ItemType = { DRAINABLE = "d" }
+    UIFont, Keyboard, Joypad, MainScreen = { NewLarge = "l", NewMedium = "m", NewSmall = "s" }, { KEY_ESCAPE = 1, KEY_X = 45, KEY_R = 19 }, { AButton = "A", BButton = "B", LBumper = "L", RBumper = "R", XButton = "X" }, nil
+    getTexture = function(n) return setmetatable({ getOffsetX = function() return 0 end, getOffsetY = function() return 0 end, getWidth = function() return 60 end, getHeight = function() return 120 end }, { __tostring = function() return n end }) end
+    ScriptManager = { instance = { getItem = function(_, t) return { isItemType = function() return false end, getDisplayName = function() return "the " .. t end, getNormalTexture = function() return "pic " .. t end, getDisplayCategory = function() return t == "Base.Apple" and "Food" or "Material" end } end } }
+    Perks, PerkFactory = {}, { getPerkName = function() return "Carpentry" end }
+    getTextManager = function() return { getFontHeight = function(_, f) return f == "l" and 28 or f == "m" and 20 or 15 end, MeasureStringX = function(_, f, t) return #t * 8 end } end
+    local sw, sh = 1920, 1080
+    getCore = function() return { getScreenWidth = function() return sw end, getScreenHeight = function() return sh end } end
+    local ms = 100000
+    getTimestampMs = function() ms = ms + 1 return ms end
+    local shown, areas, mouse = {}, {}, { 0, 0 }
+    addAreaHighlightForPlayer = function(_, x1, y1, x2, y2, z, r, g, bb, a) areas[#areas + 1] = { x1, y1, x2, y2, r = r, a = a } end
+    getMouseX, getMouseY = function() return mouse[1] end, function() return mouse[2] end
+    screenToIsoX, screenToIsoY = function(_, x) return x + 0.4 end, function(_, _, y) return y + 0.4 end
+    ISWorldObjectContextMenu = {}
+    local base0, drew = {}, {}
+    for _, n in ipairs({ "initialise", "setVisible", "setCapture", "drawRect", "drawRectBorder", "drawTextCentre", "setWantKeyEvents" }) do base0[n] = function() end end
+    base0.drawText = function(_, t) drew[#drew + 1] = t end
+    base0.drawTextureScaled = function(_, t) drew[#drew + 1] = "[" .. tostring(t) .. "]" end
+    base0.drawTextureScaledAspect = function(_, t) drew[#drew + 1] = "[" .. tostring(t) .. "]" end
+    base0.addToUIManager = function(q) shown[q] = true end
+    base0.removeFromUIManager = function(q) shown[q] = nil end
+    base0.setWidth, base0.setHeight, base0.setX, base0.setY = function(q, v) q.width = v end, function(q, v) q.height = v end, function(q, v) q.x = v end, function(q, v) q.y = v end
+    base0.isMouseOver = function(q) return q.over == true end
+    base0.getMouseX, base0.getMouseY = function(q) return q.mx or 0 end, function(q) return q.my or 0 end
+    ISPanel = { new = function(cls, x, y, w, h) return setmetatable({ x = x, y = y, width = w, height = h }, { __index = cls }) end }
+    ISPanel.derive = function(cls) local c = setmetatable({}, { __index = cls }) c.derive = ISPanel.derive return c end
+    setmetatable(ISPanel, { __index = base0 })
+    local boxes = {}
+    ISTextBox = { new = function(_, x, y, w, h, text, was, target, fn) boxes[#boxes + 1] = { text = text, was = was, fn = fn } return { initialise = function() end, addToUIManager = function() end } end }
+    ISModalDialog = { new = function(_, x, y, w, h, text, yes, target, fn) boxes[#boxes + 1] = { text = text, fn = fn } return { initialise = function() end, addToUIManager = function() end } end }
+    for _, m in ipairs({ "ISUI/ISPanel", "ISUI/ISTextBox", "ISUI/ISModalDialog" }) do package.loaded[m] = true end
+    package.loaded["HumanNature/HN_Style"], package.loaded["HumanNature/HN_BaseMode"] = nil, nil
+    require "HumanNature/HN_Style"
+    local U = require "HumanNature/HN_BaseMode"
+    -- what can be built, and what lies about
+    local plank = { types = { "Base.Plank" }, n = 2 }
+    local function thing(id, kind, lv, faces) local f = {} for _, q in ipairs(faces) do f[q] = { w = 1, h = 1, tiles = { { x = 0, y = 0, z = 0, s = id .. q } } } end
+        return { id = id, label = id, kind = kind, faces = f, open = {}, prev = {}, xp = {}, time = 200, needs = { { types = { "Base.Hammer" }, n = 1, keep = true }, plank }, skills = { { id = "Woodwork", level = lv, perk = { getName = function() return "Carpentry" end } } } } end
+    local list = { thing("Good", "wall", 6, { "n", "w" }), thing("Rough", "wall", 1, { "n", "w" }), thing("Floor", "floor", 1, { "single" }), thing("Crate", "box", 1, { "s", "e" }) }
+    local all0 = HN.Build.all; HN.Build.all = function() local m = {} for _, q in ipairs(list) do m[q.id] = q end return m, list end
+    local no0 = HN.Ghost.no; HN.Ghost.no = function(_, _, x) return x == 39999 and "full" or nil end
+    local scan0 = HN.Work.scan; HN.Work.scan = function(i) HN.Work.supply[i] = HN.Work.supply[i] or { done = true, at = 0, list = { ["Base.Plank"] = { { x = 39001, y = 39001, z = 0, n = 5 }, { x = 39002, y = 39002, z = 0, n = 2 } }, ["Base.Apple"] = { { x = 39003, y = 39003, z = 0, n = 3 } } } } return true end
+    local mine9 = 1
+    player.getInventory = nil
+    local p0 = player
+    player = H.java("IsoPlayer", { getX = function() return you.x end, getY = function() return you.y end, getZ = function() return 0 end, isDead = function() return DEAD156 == true end, getUsername = function() return "" end, isAsleep = function() return false end, getVehicle = function() return nil end,
+        getCurrentSquare = function() return "here" end, getPlayerNum = function() return 0 end, setHaloNote = function(_, t) halo = t end, getInventory = function() return { getItemCountRecurse = function(_, t) return t == "Base.Plank" and mine9 or 0 end } end, getPerkLevel = function() return 2 end })
+    getSpecificPlayer = function() return player end
+
+    for _, z in ipairs({ { 1920, 1080, 20, 15 }, { 1280, 720, 20, 15 }, { 3440, 1440, 26, 19 }, { 1366, 768, 24, 18 } }) do
+        local L = U.layout(z[1], z[2], z[3], z[4])
+        H.expect(L.w <= z[1] and L.x >= 0 and L.h + L.tabH <= z[2] * 0.45 and L.cols >= 3 and L.gridX + L.gridW <= L.cardX and L.cardX + L.cardW <= L.w, "it fits on a screen of " .. z[1] .. " x " .. z[2] .. " (" .. L.w .. " x " .. L.h .. ", " .. L.cols .. " pictures a row)")
+    end
+    RT.active = true
+    local function names() local o = {} for i, q in ipairs(U.tiles) do o[i] = q.key .. (q.dull and "?" or "") .. (q.off and "!" or "") end return table.concat(o, " ") end
+    local function pick(k) for i, q in ipairs(U.tiles) do if q.key == k then U.click(i) return true end end return false end
+    local function draw() drew, areas = {}, {} for _, u in ipairs(U.parts) do u:prerender() end U.tipBox:prerender() end
+    local function has(t) for _, d in ipairs(drew) do if string.find(d, t, 1, true) then return true end end return false end
+    local function drag(x1, y1, x2, y2) mouse = { x1, y1 } U.down() mouse = { x2, y2 } draw() U.dock:onMouseUpOutside() end
+
+    -- opened in your base
+    you.x, you.y = 39000.5, 39000.5
+    H.expect(U.open() and U.on and shown[U.dock] and U.id == id and U.tab == "build" and ISWorldObjectContextMenu.disableWorldMenu == true, "the key opens it, on the base you stand in")
+    H.expect(names() == "Rough Good?", "walls: what somebody can build first, what nobody can yet is pale (" .. names() .. ")")
+    draw()
+    H.expect(has("[Roughn]") and has("[pic Base.Plank]") and has("8") and has("Mill") and has("Carpentry 6"), "pictures, the name of the base, eight planks: seven in it and one on you")
+    H.expect(#areas >= #b.areas, "its land on the ground")
+    -- the key: pressed and let go. The game tells the screen's parts first, then everybody
+    local function tap(k) if U.on and U.dock:isKeyConsumed(k) then U.dock:onKeyRelease(k) else fire("OnKeyPressed", k) end end
+    U.close(); U.closedAt = nil; tap(39); H.expect(U.on == true, "the key opens it, and letting go of it does not close it"); tap(39); H.expect(not U.on, "the key again: closed")
+    U.closedAt = nil; tap(39); U.go("build"); U.kind = "wall"; U.fill(); draw()
+    ISObjectClickHandler = { doClick = function() CLICK156 = (CLICK156 or 0) + 1 end, doClickSpecificObject = function() CLICK156 = (CLICK156 or 0) + 1 return false end }; U.guard()
+    U.tool = { pic = "x" }; ISObjectClickHandler.doClick(1, 2, 3); H.expect(ISObjectClickHandler.doClickSpecificObject(1, 0, player) == true and CLICK156 == nil, "something in your hand: a click opens no door"); U.tool = nil
+    ISObjectClickHandler.doClick(1, 2, 3); H.expect(CLICK156 == 1, "nothing in it: as always"); ISObjectClickHandler, CLICK156 = nil, nil
+    -- the card
+    U.dock.over = true; local L = U.L; U.dock.mx, U.dock.my = L.gridX + 5, L.tabH + L.pad + 5; draw()
+    H.expect(has("card_of<2>") and has("card_tool") and has("card_you"), "point at one: what it takes, what there is of it, who can (" .. table.concat(drew, "|"):sub(-160) .. ")")
+    -- by the mouse: tabs, kinds, pictures
+    U.dock.mx, U.dock.my = U.tabAt[2][1] + 4, 5; U.dock:onMouseDown() U.dock:onMouseUp(U.dock.mx, U.dock.my); draw()
+    H.expect(U.tab == "zones" and names() == "store post land", "a click on a tab (" .. U.tab .. ": " .. names() .. ")")
+    U.go("build"); draw(); U.dock:onMouseDown() U.dock:onMouseUp(L.pad + 3, L.tabH + L.pad + (L.f + 6) * 4 + 3); draw()
+    H.expect(U.kind == "floor" and names() == "Floor", "a click on a kind (" .. U.kind .. ")")
+    U.dock.over = false
+    U.kind = "wall"; U.fill()
+
+    -- placing
+    H.expect(pick("Rough") and U.tool ~= nil, "(one in your hand)"); drag(39020, 39020, 39023, 39020); H.expect(S.houseCount("plan") == 0 and U.tool ~= nil and U.tool.why == "outside", "beyond your land: nobody would build it there, so it can't be planned"); U.put()
+    b.areas[#b.areas + 1] = { 39018, 39018, 39036, 39036 }; B.n = B.n + 1
+    H.expect(pick("Rough") and U.tool ~= nil and U.tool.pic == "Rough", "pick one: it is in your hand")
+    mouse = { 39020, 39020 }; draw()
+    H.expect(HN.Ghost.cursor ~= nil and #HN.Ghost.cursor == 1 and has("1 x   2 the Base.Plank"), "its ghost is under the pointer, and what it takes beside it")
+    U.dock:onKeyRelease(19); draw(); H.expect(HN.Ghost.cursor[1].f == "w", "R turns it")
+    drag(39020, 39020, 39023, 39020)
+    local n9 = 0 for _, q in pairs(HN.Ghost.all()) do if q.f == "n" then n9 = n9 + 1 end end
+    H.expect(n9 == 4 and U.tool ~= nil, "dragged: four pieces of wall in a line, and it stays in your hand (" .. n9 .. ")")
+    drag(39030, 39030, 39032, 39031)
+    H.expect(S.houseCount("plan") == 14, "dragged both ways: all four sides of a room (" .. S.houseCount("plan") .. ")")
+    drag(39999, 39030, 39999, 39030)
+    H.expect(S.houseCount("plan") == 14, "where it can't be: nothing")
+    local was = S.houseCount("plan"); mouse = { 39040, 39040 } U.down() U.dock:onMouseUp(5, 5); H.expect(U.x1 == nil and S.houseCount("plan") == was and U.tab == "build", "let go over the screen's own parts: nothing is placed, nothing pressed")
+    U.dock:onRightMouseDownOutside(); U.dock:onRightMouseUpOutside()
+    H.expect(U.tool == nil and U.on and HN.Ghost.cursor == nil, "the right button puts it down; the mode stays")
+    U.dock:onKeyRelease(45); H.expect(U.tool ~= nil and U.tool.pic == "away", "X: take plans away"); drag(39028, 39028, 39035, 39035)
+    H.expect(S.houseCount("plan") == 4, "and they are gone (" .. S.houseCount("plan") .. ")")
+    U.dock:onKeyRelease(1); H.expect(U.tool == nil and U.on, "Esc: first what is in your hand"); U.dock:onKeyRelease(1); H.expect(not U.on and shown[U.dock] == nil and ISWorldObjectContextMenu.disableWorldMenu == false, "then the mode")
+    table.remove(b.areas); B.n = B.n + 1
+    for pid in pairs(HN.Ghost.all()) do HN.Ghost.drop(pid) end
+
+    -- plans, stores
+    B.add(id, { 39010, 38993, 39020, 39007 }); HN.Ghost.plan(key, "Rough", "n", 39003, 39003, 0); HN.Ghost.plan(key, "Rough", "n", 39004, 39003, 0); HN.Ghost.plan(key, "Crate", "s", 39005, 39003, 0)
+    U.open(); U.go("plans"); draw()
+    H.expect(names() == "mine away pCrate pRough" and has("x 2"), "what is planned, by kind (" .. names() .. ")")
+    H.expect(has("warn_tool<the Base.Hammer>"), "no hammer in the base: that is said")
+    mine9 = 0; HN.Work.supply[id].list["Base.Plank"] = { { x = 39001, y = 39001, z = 0, n = 1 } }; U.fill(); draw()
+    H.expect(has("warn_short<5>"), "five planks short: so is that")
+    U.go("stores"); draw(); H.expect(names() == "Base.Apple Base.Plank" and has("3"), "what is in the base, the most first (" .. names() .. ")")
+    U.sort = "food"; U.fill(); H.expect(names() == "Base.Apple", "only food"); U.sort = "all"
+    H.expect(U.tiles[1].light[1].x == 39003, "and where it is")
+    for pid in pairs(HN.Ghost.all()) do HN.Ghost.drop(pid) end
+
+    -- people, and a post of their own
+    local r2 = { id = S.newId() }
+    HN.Look.newLook(r2); HN.Look.newName(r2)
+    r2.x, r2.y, r2.z, r2.born, r2.prof, r2.tr = 39000, 39000, 0, 7, "none", {}
+    r2.home, r2.hh = { b = "A", x = 39000, y = 39000, z = 0 }, "h9"
+    HN.Store.houses("hh").h9 = { b = "A", x = 39000, y = 39000, z = 0, at = 0, you = { [key] = true } }
+    S.add(r2); HN.House.touch()
+    U.go("people"); H.expect(names() == r2.id, "who lives there (" .. names() .. ", " .. tostring(Fe.together(r2, key)) .. ", " .. tostring(U.base == b) .. ", " .. tostring(b.b.A ~= nil) .. ")")
+    local st0 = HN.Body.isStandable; HN.Body.isStandable = function() return true end
+    local gc0 = getCell; getCell = function() return { getGridSquare = function() return {} end } end
+    H.expect(B.set(id, "post", 39000, 38993, 0) == true, "(a post)")
+    draw(); H.expect(has("warn_post") or HN.hourOfDay() >= 18, "nobody at it by day with one person: that is said")
+    pick(r2.id); mouse = { 39005, 39005 }; draw(); H.expect(has("no_nopost"), "a person picked: only a post will do"); U.down()
+    H.expect(B.parts(b, "post")[1].by == nil and U.tool ~= nil, "(not beside it)")
+    mouse = { 39000, 38993 }; U.down()
+    H.expect(B.parts(b, "post")[1].by == r2.id and U.tool == nil, "the post is theirs")
+    local turns = 0 for h9 = 0, 20, 4 do if HN.Watch.turn(B.parts(b, "post"), { r2.id }, h9, 1)[r2.id] ~= nil then turns = turns + 1 end end
+    H.expect(turns >= 4 and turns <= 5, "they stand there two turns out of three, day and night (" .. turns .. " of 6)")
+    getCell, HN.Body.isStandable = gc0, st0
+    HN.Store.houses("hh").h9 = nil; S.remove(r2.id)
+
+    -- the land
+    U.go("land"); H.expect(names() == "name more?! draw leave", "the land (" .. names() .. ")")
+    pick("name"); boxes[#boxes].fn(nil, { internal = "OK", parent = { entry = { getText = function() return "Mill Road" end } } }); U.fill(); draw()
+    H.expect(b.n == "Mill Road" and has("Mill Road"), "a new name")
+    pick("draw"); drag(39200, 39200, 39201, 39201); H.expect(#B.of(key) == 1 and U.tool ~= nil, "two tiles are no base"); 
+    mouse = { 39210, 39215 }; U.down(); mouse = { 39200, 39200 }; draw(); H.expect(areas[#areas].r == U.LAND[1] and areas[#areas][1] == 39200 and areas[#areas][3] == 39211, "dragged the other way round: the same"); U.dock:onMouseUpOutside()
+    H.expect(#B.of(key) == 2 and U.base.areas[1][4] == 39215 and U.tab == "build", "let go: a new base, and on to building")
+    U.go("land"); H.expect(names() == "name more draw " .. id .. " leave", "both of them (" .. names() .. ")")
+    pick("leave"); boxes[#boxes].fn(nil, { internal = "NO" }); H.expect(#B.of(key) == 2, "give it up: asked first, and no is no")
+    boxes[#boxes].fn(nil, { internal = "YES" }); U.fill(); H.expect(#B.of(key) == 1 and U.id == id, "yes: gone, and it shows the other one")
+    B.giveUp(id); U.fill(); draw()
+    H.expect(U.tab == "land" and names() == "house draw" and #U.tabAt == 1, "no base: only how to come by one (" .. names() .. ")")
+    you.x = 38800; U.fill(); H.expect(names() == "house?! draw" or names() == "house! draw" , "out in the street: not this house (" .. names() .. ")"); you.x = 39000.5; U.fill()
+    pick("house"); H.expect(U.base ~= nil and U.base.b.A ~= nil and U.tab == "build", "one press, and it is yours")
+    -- the pad
+    HN.Pad = { on = function() return true end }; setJoypadFocus = function() end
+    U.dock:onJoypadDown("R"); H.expect(U.tab == "zones", "with a controller: the shoulder buttons turn the tabs")
+    U.dock:onJoypadDirRight(); U.dock:onJoypadDirRight(); U.dock:onJoypadDown("A"); H.expect(U.tool ~= nil and U.padX == 39000, "the pad to a picture, A picks it (" .. tostring(U.sel) .. ")")
+    U.padX, U.padY = 39010, 38993; U.dock:onJoypadDown("A"); for _ = 1, 5 do U.dock:onJoypadDirRight() U.dock:onJoypadDirDown() end U.dock:onJoypadDown("A")
+    H.expect(#U.base.areas == 2 and U.base.areas[2][3] == 39015, "the mark moved, a corner, the other corner"); U.dock:onJoypadDown("B"); H.expect(not U.on, "B: out of it")
+    HN.Pad = nil
+    U.open(); DEAD156 = true; draw(); H.expect(not U.on, "dead: it closes by itself"); DEAD156 = nil
+    -- a word, once
+    for _, q in ipairs(B.of(key)) do B.giveUp(q) end
+    HN.Store.houses("yb")[key] = { A = Fe.BASE_HOURS }
+    U.hint(player); H.expect(halo ~= nil and string.find(halo, ";", 1, true) ~= nil, "hours in a house that is nobody's: a word that there is a key for it")
+    halo = nil; U.hint(player); H.expect(halo == nil, "(once)")
+    HN.Build.all, HN.Ghost.no, HN.Work.scan = all0, no0, scan0
+    HN.Work.supply = {}
+
+    local wrong = nil
+    for k9 in pairs(HN.disabled) do for _, n in ipairs({ "base", "feud", "ghost", "work" }) do if string.find(k9, n, 1, true) then wrong = k9 end end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    UIFont, ISPanel, Keyboard, ISTextBox, ISModalDialog, addAreaHighlightForPlayer, screenToIsoX, screenToIsoY, getMouseX, getMouseY, ISWorldObjectContextMenu, Joypad, MainScreen, getTexture, ScriptManager, Perks, getTimestampMs, PerkFactory = unpack(uiKeep, 1, 18)
+    getSpecificPlayer, getText, getWorld, ArrayList, Pl.buildingOf, getModStorage, getTextManager, getCore = unpack(keep, 1, 8)
+    HN.Options, HN.BaseMode, HN.Style = nil, nil, nil
+    for _, m in ipairs({ "HN_Options", "HN_BaseMode", "HN_Style" }) do package.loaded["HumanNature/" .. m] = nil end
+    S.remove(rec.id)
+    timeOfDay = nil
+    HN.removeAll()
+end
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+-- 157. v0.3.10: a food store and guard posts (HN_Watch; bases-plan.md B2)
+---------------------------------------------------------------------------
+local function section157()
+    live = {}
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(39000.5, 39000.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, S, G, B, P, Pl, W, Go, La, Fl = HN.RT, HN.Store, HN.Grudge, HN.Base, HN.Party, HN.Places, HN.Watch, HN.Goals, HN.Larder, HN.Flee
+    local clock, hour = HN.now() + 1000, 12
+    local keep = { getSpecificPlayer, getText, getCell, Pl.onSquare, HN.Body.isStandable, Go.go, HN.now, HN.hourOfDay, HN.Talk.say, Pl.standBeside, HN.Walk.halt, HN.Sound.make, Pl.word }
+    HN.now = function() return clock end
+    HN.hourOfDay = function() return hour end
+    getText = function(k) return k end
+    HN.Sound.make = function() end
+    Pl.word = function() return "cupboard" end
+    local cups, walls = { ["39003 39003"] = true, ["39004 39003"] = true }, {}
+    getCell = function() return H.java("IsoCell", { getGridSquare = function(_, x, y, z) return { x = x, y = y, z = z } end }) end
+    Pl.onSquare = function(sq, k) return k == "larder" and cups[sq.x .. " " .. sq.y] and { x = sq.x } or nil end
+    Pl.standBeside = function(x, y) return x, y + 1 end
+    HN.Body.isStandable = function(sq) return walls[sq.x .. " " .. sq.y] == nil end
+    local player = H.java("IsoPlayer", { getX = function() return 39000 end, getY = function() return 39000 end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end })
+    getSpecificPlayer = function() return player end
+    local key = G.key(player)
+    B.all().b1 = { who = key, n = "Home", at = 1, x = 39000, y = 39000, areas = { { 38990, 38990, 39010, 39010 } }, b = { A = { 38995, 38995, 39005, 39005, k = "house" } } }
+    local base = B.all().b1
+    local l, said, walks = {}, {}, {}
+    HN.Talk.say = function(id, _, k) said[#said + 1] = id .. " " .. k return true end
+    HN.Walk.halt = function(b, r) r.goalX, r.goalY = nil, nil end
+    Go.go = function(b, r, st, g, x, y) r.goalX, r.goalY = x, y walks[r.id] = { x, y } end
+    HN.Store.houses("hh").h1 = { b = "A", x = 39000, y = 39000, z = 0, at = 0, you = { [key] = true } }
+    for i = 1, 6 do
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = 39000, 39000, 0, 7, "none", {}
+        rec.home, rec.hh = { b = "A", x = 39000, y = 39000, z = 0 }, "h1"
+        S.add(rec)
+        local s = { x = 39000.5, y = 39000.5 }
+        local body = H.java("IsoZombie", { getX = function() return s.x end, getY = function() return s.y end, getZ = function() return 0 end, isDead = function() return false end, faceLocationF = function(_, x9, y9) s.look = { x9, y9 } end, getCurrentSquare = function() return { x = s.x } end })
+        RT.bodies[rec.id] = body
+        l[i] = { rec = rec, body = body, st = RT.walkState(rec.id), s = s, id = rec.id }
+    end
+    HN.House.touch()
+
+    -- setting them
+    H.expect(B.noPart("b1", "store", 39002, 39002, 0) == "nocup" and B.noPart("b1", "store", 39003, 39003, 0) == nil and B.noPart("b1", "post", 39020, 39000, 0) == "outside", "a store wants a cupboard, and everything wants your land")
+    walls["39009 39000"] = true
+    H.expect(B.noPart("b1", "post", 39009, 39000, 0) == "blocked", "nobody can stand in a wall")
+    H.expect(B.set("b1", "store", 39003, 39003, 0) == true and B.set("b1", "store", 39004, 39003, 0) == true and #B.parts(base, "store") == 1 and B.parts(base, "store")[1].x == 39004, "one food store: another one takes its place")
+    H.expect(B.set("b1", "post", 39009, 39009, 0) == true and B.set("b1", "post", 38991, 38991, 0) == true and B.set("b1", "post", 38991, 38991, 0) == false and #B.parts(base, "post") == 1, "a post; and a click on it takes it away")
+    for i = 1, 7 do B.set("b1", "post", 38990 + i, 38990, 0) end
+    H.expect(B.noPart("b1", "post", 39000, 38990, 0) == "enough" and B.noPart("b1", "post", 38991, 38990, 0) == nil, "eight are enough")
+    for i = 1, 7 do B.set("b1", "post", 38990 + i, 38990, 0) end
+    local post = B.parts(base, "post")[1]
+
+    -- the food goes there
+    local r1 = l[1].rec
+    r1.home.box = { x = 38996, y = 38996, z = 0, sx = 1, sy = 1, food = 3 }
+    local bx = La.box(r1, 0)
+    H.expect(bx ~= nil and bx.x == 39004 and bx.sy == 39004 and La.box(r1, 0) == bx, "who lives there keeps their food in the store you chose")
+    B.set("b1", "store", 39004, 39003, 0)
+    H.expect(r1.home.box == nil, "no store any more: a cupboard of their own choice again")
+    l[2].rec.home = { b = "elsewhere", x = 1, y = 1, z = 0 }; B.set("b1", "store", 39003, 39003, 0)
+    H.expect(W.base(l[2].rec) == nil and La.boxHook(l[2].rec, 0) == nil, "(not somebody who lives elsewhere)")
+    l[2].rec.home = { b = "A", x = 39000, y = 39000, z = 0 }
+
+    -- who stands watch
+    local two = { { n = 1 }, { n = 2 } }
+    local function on(posts, n, h, d) local p, c = {}, 0 for i = 1, n do p[i] = "p" .. i end local t = W.turn(posts, p, h, d) for _ in pairs(t) do c = c + 1 end return c, t end
+    H.expect(on(two, 0, 12, 1) == 0 and on({}, 5, 12, 1) == 0, "nobody there, or no post: no watch")
+    H.expect(on(two, 2, 12, 1) == 0 and on(two, 2, 20, 1) == 1 and on(two, 2, 1, 1) == 1 and on(two, 2, 4, 1) == 0, "two people: one of them, in the evening and the first half of the night")
+    H.expect(on(two, 3, 12, 1) == 1 and on(two, 5, 3, 1) == 1 and on(two, 6, 3, 1) == 2 and on(two, 20, 3, 1) == 2, "a third of them at most, and no more than there are posts")
+    local times = {}
+    for d = 1, 6 do for h = 0, 20, 4 do local _, t = on(two, 6, h, d) for id in pairs(t) do times[id] = (times[id] or 0) + 1 end end end
+    local lo, hi = 999, 0 for i = 1, 6 do lo, hi = math.min(lo, times["p" .. i] or 0), math.max(hi, times["p" .. i] or 0) end
+    H.expect(hi - lo <= 2 and lo > 0, "and everybody as often as the others (" .. lo .. " to " .. hi .. ")")
+
+    local function night(d) local _, t = on({ two[1] }, 6, 2, d) for id in pairs(t) do return id end end
+    H.expect(night(1) ~= night(2), "not the same one every night")
+
+    -- standing it
+    local who = nil
+    for i = 1, 6 do if W.mine(l[i].rec) ~= nil then who = who == nil and i or 0 end end
+    H.expect(who ~= nil and who ~= 0 and W.score(l[who].rec, l[who].st) == W.SCORE, "one post, six people: one of them is on watch")
+    local p = l[who]
+    local other = who == 1 and 2 or 1
+    H.expect(W.score(l[other].rec, l[other].st) == 0, "(the others are not)")
+    p.st.asleep = true; H.expect(W.score(p.rec, p.st) == 0, "(nor asleep)"); p.st.asleep = nil
+    local g = { name = "watch", goal = Go.byName.watch }
+    p.st.goal = g
+    H.expect(W.own(p.body, p.rec, p.st, g, clock) == nil and walks[p.id][1] == post.x and walks[p.id][2] == post.y, "they go to it")
+    p.s.x, p.s.y, p.rec.goalX = post.x + 0.5, post.y + 0.5, nil; clock = clock + 1000
+    W.own(p.body, p.rec, p.st, g, clock)
+    H.expect(g.there ~= nil and p.s.look ~= nil and (p.s.look[1] - p.s.x) + (p.s.look[2] - p.s.y) > 5, "and look out, away from the house")
+    local a = p.s.look; clock = clock + 8000; W.own(p.body, p.rec, p.st, g, clock)
+    H.expect(p.s.look[1] ~= a[1] or p.s.look[2] ~= a[2], "to one side, and to the other")
+    said = {}
+    Fl.remember(p.st, clock, post.x + 12, post.y + 12); W.own(p.body, p.rec, p.st, g, clock + 500)
+    H.expect(#said == 1 and string.find(said[1], "watchdead", 1, true) ~= nil and l[other].st.zk ~= nil and l[other].st.zk.x[1] == post.x + 12, "the dead come: they say so, and the others know where")
+    Fl.remember(p.st, clock + 3000, post.x + 11, post.y + 12); W.own(p.body, p.rec, p.st, g, clock + 3500)
+    H.expect(#said == 1, "(not again and again)")
+    hour = 16
+    H.expect(W.mine(p.rec) == nil and W.own(p.body, p.rec, p.st, g, clock + 4000) ~= nil, "four hours, and it is somebody else's turn")
+    hour = 12
+    -- no way there
+    p.s.x, p.s.y = 38000, 38000; g = { name = "watch", goal = Go.byName.watch }; local text = nil
+    for _ = 1, 12 do clock = clock + 3000 p.rec.goalX = nil text = text or W.own(p.body, p.rec, p.st, g, clock) end
+    H.expect(text ~= nil and W.score(p.rec, p.st) == 0, "no way to it: they leave it for an hour")
+    B.set("b1", "post", 39005, 39009, 0)
+    H.expect(p.rec.gNo.watch == nil, "(another post, and they think again)")
+    -- who goes with you, or is hurt, is not on the list
+    local n = #W.people(base)
+    l[3].rec.party = { w = key, at = 1, why = "love" }; local ov0 = HN.Health.overall; HN.Health.overall = function(r) return r == l[4].rec and 40 or 100 end
+    H.expect(#W.people(base) == n - 2 and W.score(l[3].rec, l[3].st) == 0, "who goes with you is not on the list (" .. n .. ", " .. #W.people(base) .. ", " .. HN.Health.overall(l[4].rec) .. ")")
+    HN.Health.overall = ov0
+    -- (seen in game: out to the post through a window of their own house, with a bat)
+    do
+        local gc = getCell
+        local function at(id) getCell = function() return { getGridSquare = function(_, x, y) local h = x >= 38995 and x <= 39005 and id or nil return { getBuilding = function() return h and { getDef = function() return { getIDString = function() return h end } end } or nil end } end } end end
+        at("A"); local mine9 = HN.Walk.ours(l[1].rec, 39000, 38995, 0)
+        local home9 = l[1].rec.home; l[1].rec.home = nil; l[1].rec.party = { w = key, at = 1, why = "love" }; P.touch()
+        local with9 = HN.Walk.ours(l[1].rec, 39000, 38995, 0)
+        l[1].rec.home, l[1].rec.party = home9, nil; P.touch()
+        l[1].st.fleeing = true; local run9 = HN.Walk.ours(l[1].rec, 39000, 38995, 0); l[1].st.fleeing = nil
+        at("Z"); local other9 = HN.Walk.ours(l[1].rec, 39000, 38995, 0)
+        getCell = gc
+        H.expect(mine9 and with9 and not run9 and not other9, "they do not break a window of their own house, nor of yours; only running for their life (" .. tostring(mine9) .. " " .. tostring(with9) .. " " .. tostring(run9) .. " " .. tostring(other9) .. ")")
+    end
+    B.giveUp("b1")
+    H.expect(W.mine(l[1].rec) == nil and r1.home.box == nil, "the base given up: no watch, no store")
+
+    local wrong = nil
+    for k9 in pairs(HN.disabled) do for _, q in ipairs({ "base", "watch", "larder" }) do if string.find(k9, q, 1, true) then wrong = k9 end end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    HN.Store.houses("hh").h1 = nil
+    getSpecificPlayer, getText, getCell, Pl.onSquare, HN.Body.isStandable, Go.go, HN.now, HN.hourOfDay, HN.Talk.say, Pl.standBeside, HN.Walk.halt, HN.Sound.make, Pl.word = unpack(keep, 1, 13)
+    for i = 1, 6 do RT.bodies[l[i].id] = nil S.remove(l[i].id) end
+    timeOfDay = nil
+    HN.removeAll()
+end
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+-- 158. v0.3.11: ghosts of things to build, and building them (HN_Build, HN_Ghost, HN_Work)
+---------------------------------------------------------------------------
+local function section158()
+    live = {}
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(39000.5, 39000.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, S, G, Ba, Pl, Go, Bu, Gh, Wo, C, Sk, Hl = HN.RT, HN.Store, HN.Grudge, HN.Base, HN.Places, HN.Goals, HN.Build, HN.Ghost, HN.Work, HN.Carry, HN.Skills, HN.Health
+    local clock, hour = HN.now() + 1000, 12
+    local keep = { getSpecificPlayer, getText, getCell, HN.Body.isStandable, Go.go, HN.now, HN.hourOfDay, Pl.standBeside, HN.Walk.halt, HN.Meal.start, HN.Meal.stop, SpriteConfigManager, getSprite, instanceof, instanceItem, addSound, Pl.containers, IsoSprite, IsoFlagType, Bu.put }
+    HN.now = function() return clock end
+    HN.hourOfDay = function() return hour end
+    getText = function(k, a) return a ~= nil and k .. "<" .. tostring(a) .. ">" or k end
+    addSound = function() end
+    -- the game's list, small
+    local function arr(t) return { size = function() return #t end, get = function(_, i) return t[i + 1] end } end
+    local function face(...) local s = { ... } return { getWidth = function() return #s end, getHeight = function() return 1 end, getzLayers = function() return 1 end, getTileInfo = function(_, x) return s[x + 1] and { getSpriteName = function() return s[x + 1] end } or nil end } end
+    local function thing(id, faces, needs, skill, prev, more)
+        more = more or {}
+        return { getName = function() return id end, isProp = function() return more.prop == true end, getFace = function(_, f) return faces[f] end,
+            getScript = function() return { getLightRadius = function() return more.light or 0 end, getOnCreate = function() return more.after end, getPreviousStages = function() return arr(prev or {}) end } end,
+            getRecipe = function() return { getCraftRecipe = function() return { getTime = function() return more.time or 200 end, needToBeLearn = function() return false end, getTranslationName = function() return "a " .. id end,
+                getRequiredSkillCount = function() return skill and 1 or 0 end, getRequiredSkill = function() return { getPerk = function() return { getId = function() return "Woodwork" end, getName = function() return "Carpentry" end } end, getLevel = function() return skill end } end,
+                getXPAwardCount = function() return 1 end, getXPAward = function() return { getPerk = function() return { getId = function() return "Woodwork" end } end, getAmount = function() return 20 end } end,
+                getInputs = function() local l = {} for i, q in ipairs(needs) do l[i] = { getPossibleInputItems = function() local o = {} for k, t in ipairs(q[1]) do o[k] = { getFullName = function() return t end } end return arr(o) end, getIntAmount = function() return q[2] end, isKeep = function() return q.keep == true end, isItemCount = function() return false end, isRecordInput = function() return true end } end return arr(l) end } end } end }
+    end
+    local ham = { { "Base.Hammer", "Base.HammerStone" }, 1, keep = true }
+    local infos = {
+        thing("WallFrame", { n = face("fn"), w = face("fw") }, { ham, { { "Base.Plank" }, 2 }, { { "Base.Nails" }, 2 } }, 2),
+        thing("WallLvl1", { n = face("wn"), w = face("ww") }, { ham, { { "Base.Plank" }, 2 }, { { "Base.Nails" }, 4 } }, 2, { "WallFrame" }, { after = "BuildRecipeCode.fenceOrWallCanBePlastered.OnCreate" }),
+        thing("FloorLvl1", { single = face("fl") }, { ham, { { "Base.Plank" }, 1 } }, 1, nil, { after = "BuildRecipeCode.floor.OnCreate" }),
+        thing("CrateBig", { s = face("c1"), e = face("c2") }, { ham, { { "Base.Plank" }, 4 } }, 3),
+        thing("Piano", { s = face("p") }, {}, nil, nil, { prop = true }), thing("Lamp", { s = face("l") }, {}, nil, nil, { light = 5 }), thing("Odd", { s = face("o") }, {}, nil, nil, { after = "Some.thing.OnCreate" }),
+    }
+    SpriteConfigManager = { GetObjectInfoList = function() return arr(infos) end, GetObjectInfo = function(id) for _, q in ipairs(infos) do if q.getName() == id then return q end end end }
+    IsoFlagType = setmetatable({}, { __index = function(_, k) return k end })
+    getSprite = function(s) return { getProperties = function() return { has = function(_, f) return s == "fl" and f == "solidfloor" or (s == "wn" or s == "fn") and f == "WallN" end } end } end
+    -- the ground
+    local world, blocked, lying = {}, {}, {}
+    local function k3(x, y, z) return x .. " " .. y .. " " .. (z or 0) end
+    local squares = {}
+    local function sq(x, y, z)
+        z = z or 0
+        if z > 0 then return nil end
+        local k = k3(x, y, z)
+        if squares[k] ~= nil then return squares[k] end
+        local q = { x = x, y = y, z = z }
+        q.getX, q.getY, q.getZ = function() return x end, function() return y end, function() return z end
+        q.getSpecialObjects = function() return arr(world[k] or {}) end
+        q.getObjects = function() return arr(lying[k .. " box"] and { { box = k } } or {}) end
+        q.getFloor = function() return { getSpriteName = function() return "grass" end } end
+        q.isFree = function() return blocked[k] == nil and #(world[k] or {}) == 0 end
+        q.getN, q.getW = function() return sq(x, y - 1, z) end, function() return sq(x - 1, y, z) end
+        q.isWallTo = function(_, o) for _, e in ipairs(world[k] or {}) do if e.north and o.y < y or not e.north and o.x < x then return true end end return false end
+        q.getDoorTo, q.getWindowTo, q.isHoppableTo, q.connectedWithFloor = function() return nil end, function() return nil end, function() return false end, function() return true end
+        q.isBlockedTo = function(_, o) if q:isWallTo(o) or o:isWallTo(q) then return true end return #(world[k3(o.x, o.y)] or {}) > 0 and world[k3(o.x, o.y)][1].name == "CrateBig" end
+        q.isVehicleIntersecting = function() return CAR158 == k end
+        q.getMovingObjects = function() return arr(OCC158 ~= nil and OCC158[k] and { OCC158[k] } or {}) end
+        q.getWorldObjects = function() return arr(lying[k] or {}) end
+        q.AddWorldInventoryItem = function(_, it) local w = { it = it, sq = q } w.getItem = function() return it end w.getSquare = function() return q end w.removeFromWorld = function() end w.removeFromSquare = function() end lying[k] = lying[k] or {} table.insert(lying[k], w) end
+        q.transmitRemoveItemFromSquare = function(_, w) for i, e in ipairs(lying[k] or {}) do if e == w then table.remove(lying[k], i) return end end end
+        squares[k] = q
+        return q
+    end
+    getCell = function() return H.java("IsoCell", { getGridSquare = function(_, x, y, z) return sq(x, y, z) end }) end
+    instanceof = function(o, t) return t == "IsoThumpable" and type(o) == "table" and o.thump == true end
+    HN.Body.isStandable = function(q) return q ~= nil and q:isFree() end
+    Pl.standBeside = function(x, y) return x, y end
+    local function item(t) return { getFullType = function() return t end } end
+    local function lay(t, n, x, y) local k = k3(x, y) lying[k] = lying[k] or {} for _ = 1, n do local w = { it = item(t), sq = sq(x, y) } w.getItem = function() return w.it end w.getSquare = function() return w.sq end w.removeFromWorld = function() end w.removeFromSquare = function() end table.insert(lying[k], w) end end
+    local boxes = {}
+    Pl.containers = function(o) return o.box and boxes[o.box] and { boxes[o.box] } or nil end
+    local zf0 = ZombRandFloat; ZombRandFloat = function(a) return a end
+    local realTake, realRead = C.take, C.read
+    C.take = function(_, rec, _, w) if #(rec.inv or {}) >= (MOST158 or 30) then return nil end w.sq:transmitRemoveItemFromSquare(w) C.put(rec, { t = w.it:getFullType(), d = "x", w = 0.1 }) return {} end
+    local realMake = C.make; C.make = function(e) return item(e.t) end
+    C.read = function(it) return { t = it:getFullType(), d = "x", w = 0.1 } end
+    instanceItem = function(t) return item(t) end
+    local player = H.java("IsoPlayer", { getX = function() return 39000 end, getY = function() return 39000 end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end })
+    getSpecificPlayer = function() return player end
+    local key = G.key(player)
+
+    -- the list
+    local things, list = Bu.all()
+    H.expect(#list == 6 and things.Piano == nil and things.Lamp == nil and things.Odd == nil and Bu.bad == nil, "the game's list: furniture, lamps and what we can't finish are not in it (" .. #list .. ")")
+    H.expect(things.WallLvl1.kind == "wall" and things.FloorLvl1.kind == "floor" and things.CrateBig.kind == "box" and #things.CrateBig.needs == 2 and things.CrateBig.needs[1].keep and things.WallLvl1.prev[1] == "WallFrame" and things.CrateBig.skills[1].level == 3, "what each is, takes and wants")
+    H.expect(table.concat(Bu.turns(things.CrateBig), " ") == "e s", "the ways it can face")
+
+    -- plans
+    local id = Gh.plan(key, "WallLvl1", "n", 39005, 39005, 0)
+    local n = 0 for _ in pairs(Gh.all()) do n = n + 1 end
+    H.expect(id ~= nil and n == 2 and #Gh.on(39005, 39005, 0) == 2, "a wall: planned with its frame")
+    H.expect(select(2, Gh.plan(key, "WallLvl1", "n", 39005, 39005, 0)) == "planned" and Gh.plan(key, "WallLvl1", "w", 39005, 39005, 0) ~= nil, "not twice; round the corner, yes")
+    blocked[k3(39007, 39005)] = true
+    H.expect(select(2, Gh.plan(key, "CrateBig", "s", 39007, 39005, 0)) == "full" and select(2, Gh.plan(key, "CrateBig", "n", 39008, 39005, 0)) == "face", "a crate wants a free spot, and a way it can face")
+    H.expect(Gh.ready(Gh.get(id)) == false, "the wall waits for its frame")
+    -- standing there: gone from the plans
+    local function stand(e, x, y, north) local k = k3(x, y) world[k] = world[k] or {} for i = #world[k], 1, -1 do if things[e].prev[1] == world[k][i].name then table.remove(world[k], i) end end table.insert(world[k], { thump = true, name = e, north = north, getName = function() return e end, isNorth = function() return north end }) end
+    stand("WallFrame", 39005, 39005, true)
+    H.expect(Gh.ready(Gh.get(id)) == true and Bu.stands("WallFrame", "n", 39005, 39005, 0) ~= nil and Bu.stands("WallFrame", "w", 39005, 39005, 0) == nil, "the frame stands: now the wall can be built")
+    local told = 0
+    Gh.built = function() told = told + 1 end
+    for i = 1, 80 do clock = clock + 500 Gh.look(39000, 39000, 0, clock) end
+    n = 0 for _ in pairs(Gh.all()) do n = n + 1 end
+    H.expect(n == 3 and told == 1, "whoever built it: the ghost of what stands there is gone (" .. n .. ", " .. told .. ")")
+    Gh.built = nil
+    H.expect(#Gh.near == 3, "those near you are on the list to draw"); Gh.dirty = true; Gh.look(39900, 39000, 0, clock); H.expect(#Gh.near == 0, "far away: none")
+    local drawn = {}
+    IsoSprite = { new = function() local s = {} s.LoadSingleTexture = function(_, t) s.t = t end s.RenderGhostTileColor = function(_, x, y, z, ox, oy, r) drawn[#drawn + 1] = s.t .. " " .. x .. " " .. r end return s end }
+    Gh.dirty = true; Gh.look(39000, 39000, 0, clock); Gh.work[id] = "n1"; Gh.draw()
+    H.expect(#drawn == 3 and Gh.TINT.work[1] == 1, "drawn, one tile each (" .. table.concat(drawn, ", ") .. ")"); Gh.work[id] = nil
+    for pid in pairs(Gh.all()) do Gh.drop(pid) end
+    H.expect(S.houseCount("plan") == 0, "taken away"); world = {}; squares = {}
+
+    -- somebody builds
+    Ba.all().b1 = { who = key, n = "Home", at = 1, x = 39000, y = 39000, areas = { { 38990, 38990, 39015, 39015 } }, b = { A = { 38995, 38995, 38999, 38999, k = "house" } } }
+    HN.Store.houses("hh").h1 = { b = "A", x = 39000, y = 39000, z = 0, at = 0, you = { [key] = true } }
+    local rec = { id = S.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = 39000, 39000, 0, 7, "none", {}
+    rec.home, rec.hh, rec.inv = { b = "A", x = 39000, y = 39000, z = 0 }, "h1", {}
+    S.add(rec); HN.House.touch()
+    local s = { x = 39000.5, y = 39000.5 }
+    local em = { playSound = function() return 5 end, stopSound = function() end }
+    local body = H.java("IsoZombie", { getX = function() return s.x end, getY = function() return s.y end, getZ = function() return 0 end, isDead = function() return false end, faceLocationF = function() end, getCurrentSquare = function() return sq(math.floor(s.x), math.floor(s.y)) end, getEmitter = function() return em end })
+    RT.bodies[rec.id] = body
+    local st = RT.walkState(rec.id)
+    local shows, puts = {}, {}
+    HN.Meal.start = function(_, _, _, w) shows[#shows + 1] = w.move return true end
+    HN.Meal.stop = function() end
+    HN.Walk.halt = function(_, r) r.goalX, r.goalY = nil, nil end
+    Go.go = function(_, r, _, _, x, y) r.goalX, r.goalY = x, y end
+    Bu.put = function(e, f, x, y) stand(e, x, y, f == "n") puts[#puts + 1] = e return {} end
+    local level = 0
+    local sl = Sk.level; Sk.level = function(r, i) if i == "Woodwork" then return level end return sl(r, i) end
+    local gained = 0
+    local sg = Sk.gain; Sk.gain = function(_, _, xp) gained = gained + xp end
+    H.expect(Wo.score(rec, st, 0, 39000, 39000) == 0, "nothing planned: nothing to do")
+    Gh.plan(key, "WallLvl1", "n", 39005, 39005, 0); Gh.plan(key, "FloorLvl1", "single", 39007, 39007, 0)
+    H.expect(Wo.score(rec, st, 0, 39000, 39000) == 0 and Wo.knows(rec, things.WallLvl1) == false, "nobody there knows how: it stays a plan")
+    level = 2
+    H.expect(Wo.score(rec, st, 0, 39000, 39000) == Wo.SCORE, "one who knows carpentry: there is work")
+    hour = 23; H.expect(Wo.score(rec, st, 0, 39000, 39000) == 0, "(not at night)"); hour = 12
+    lay("Base.Plank", 5, 39010, 39010); lay("Base.Nails", 7, 39010, 39010)
+    local g, words
+    local function work(sec) g = g or { name = "build", goal = Go.byName.build } st.goal = g
+        for _ = 1, sec do clock = clock + 1000
+            if rec.goalX ~= nil then s.x, s.y, rec.goalX, rec.goalY = rec.goalX + 0.5, rec.goalY + 0.5, nil, nil end
+            words = Wo.own(body, rec, st, g, clock) if words ~= nil then return end end end
+    work(20)
+    H.expect(words ~= nil and #puts == 0 and Wo.why[Gh.on(39007, 39007, 0)[1]] == "stuff", "no hammer in the base: they can't, and it is known why (" .. tostring(words) .. ")")
+    H.expect(Wo.score(rec, st, HN.Places.now(), 39000, 39000) == 0, "and they do not try all day")
+    boxes[k3(39001, 39001)] = { l = { item("Base.Hammer") }, getItems = function(b) return arr(b.l) end, DoRemoveItem = function(b) table.remove(b.l, 1) end, setDrawDirty = function() end }
+    lying[k3(39001, 39001) .. " box"] = true
+    Wo.supply, g, words = {}, nil, nil; rec.gNo = nil
+    work(6); H.expect(next ~= nil and Gh.work[g.plan] == rec.id and g.stage ~= "pick", "at it: nobody else takes the same one")
+    work(120)
+    H.expect(#puts == 3 and S.houseCount("plan") == 0 and puts[1] ~= "WallLvl1", "all of it built, the frame before the wall (" .. table.concat(puts, ", ") .. "; " .. tostring(words) .. ")")
+local function onGround(t) local n9 = 0 for _, l9 in pairs(lying) do for _, w9 in ipairs(type(l9) == "table" and l9 or {}) do if w9.it.getFullType() == t then n9 = n9 + 1 end end end return n9 end
+    H.expect(C.count(rec, "Base.Plank") == 0 and C.count(rec, "Base.Nails") == 0 and onGround("Base.Plank") == 0 and onGround("Base.Nails") == 1, "with real planks and nails, used up (" .. onGround("Base.Plank") .. ", " .. onGround("Base.Nails") .. ")")
+    H.expect(C.count(rec, "Base.Hammer") == 0 and onGround("Base.Hammer") == 1 and rec.lent == nil, "the hammer does not walk off with them: it is laid down")
+    local hammered = false for _, w in ipairs(shows) do if w == "hammer" then hammered = true end end
+    H.expect(hammered and gained == 60, "hammering, and learning by it (" .. gained .. ")")
+    -- laid down since they last looked
+    rec.inv = { { t = "Base.Hammer", d = "x", w = 0.1 } }; lying, world, squares = {}, {}, {}
+    Gh.plan(key, "FloorLvl1", "single", 39002, 39012, 0); puts = {}; g, words = nil, nil; rec.gNo = nil; Wo.supply = {}
+    for _ = 1, 9 do clock = clock + 1000 Wo.scan("b1", Ba.all().b1, clock) end
+    lay("Base.Plank", 1, 39010, 39010); work(60)
+    H.expect(#puts == 1, "planks put there after the last look: they look again before giving up (" .. tostring(words) .. ")")
+    -- somebody stands in the way, and one side of it can't be got at
+    local fl = Gh.get(Gh.plan(key, "CrateBig", "s", 39004, 39011, 0))
+    local ax, ay = Wo.site(fl, things.CrateBig, 39000.5, 39011.5, nil, body)
+    OCC158 = { [k3(ax, ay)] = {} }; local bx, by = Wo.site(fl, things.CrateBig, 39000.5, 39011.5, nil, body)
+    H.expect(ax ~= nil and (bx ~= ax or by ~= ay), "somebody stands there: from beside them"); OCC158[k3(ax, ay)] = body
+    bx, by = Wo.site(fl, things.CrateBig, 39000.5, 39011.5, nil, body); H.expect(bx == ax and by == ay, "(not oneself)"); OCC158 = nil
+    bx, by = Wo.site(fl, things.CrateBig, 39000.5, 39011.5, { [ax .. " " .. ay] = true }, body); H.expect(bx ~= ax or by ~= ay, "could not get there: from another side")
+    for pid in pairs(Gh.all()) do Gh.drop(pid) end
+    -- boards over a window
+    lying, world, squares = {}, {}, {}
+    local over = { n = 0 }
+    local bq = { isMetal = function() return false end, isMetalBar = function() return false end, getNumPlanks = function() return over.n end, canAddPlank = function() return over.n < 4 end, addPlank = function() over.n = over.n + 1 end, transmitCompleteItemToClients = function() end }
+    local win = { isBarricadeAllowed = function() return true end, getBarricadeOnSameSquare = function() return over.far == false and bq or nil end, getBarricadeOnOppositeSquare = function() return over.far == true and bq or nil end, getSquare = function() return { getRoom = function() return OUT158 == nil and {} or nil end } end }
+    for x9 = 38989, 39016 do for y9 = 38989, 39016 do local q = sq(x9, y9) q.getWindowThumpableTo = function() return nil end q.getWindowFrameTo = function() return nil end end end
+    sq(39011, 39003).getWindowTo = function(_, o) return o.y < 39003 and win or nil end
+    IsoBarricade = { AddBarricadeToObject = function(_, far) over.far = far return bq end }
+    local bu0 = buildUtil; buildUtil = { setHaveConstruction = function() end }
+    H.expect(Bu.get("HN_Boards2") ~= nil and Bu.get("HN_Boards4").prev[1] == "HN_Boards2" and #Bu.get("HN_Boards2").needs[1].types == 2, "boards are in the list, with any hammer of the game's")
+    H.expect(Gh.no(Bu.get("HN_Boards2"), "w", 39011, 39003, 0) == "window" and Gh.no(Bu.get("HN_Boards2"), "n", 39011, 39003, 0) == nil, "only over an opening")
+    Gh.plan(key, "HN_Boards4", "n", 39011, 39003, 0); H.expect(S.houseCount("plan") == 2, "four of them: two and two")
+    local put0 = Bu.put; Bu.put = keep[20]; rec.inv = { { t = "Base.Hammer", d = "x", w = 0.1 } }; lay("Base.Plank", 6, 39010, 39010); lay("Base.Nails", 9, 39010, 39010); g, words = nil, nil; rec.gNo = nil; Wo.supply = {}; work(150)
+    H.expect(over.n == 4 and over.far == false and S.houseCount("plan") == 0, "nailed up, on the inside (" .. over.n .. ", " .. tostring(over.far) .. ", " .. tostring(words) .. ")")
+    H.expect(C.count(rec, "Base.Plank") + C.count(rec, "Base.Nails") + #lying[k3(39010, 39010)] == 3, "with four planks and eight nails")
+    over = { n = 0 }; OUT158 = true; Bu.put("HN_Boards2", "n", 39011, 39003, 0, 0, nil); H.expect(over.n == 2 and over.far == true, "a window seen from outside: the other side is the inside"); OUT158 = nil
+    buildUtil, Bu.put = bu0, put0
+    -- more than they can carry at once
+    rec.inv = { { t = "Base.Hammer", d = "x", w = 0.1 } }; lying, world, squares = {}, {}, {}; MOST158 = 4
+    lay("Base.Plank", 8, 39010, 39010); lay("Base.Nails", 3, 39010, 39010); level = 3
+    Gh.plan(key, "CrateBig", "s", 39004, 39008, 0); puts = {}; g, words = nil, nil; rec.gNo = nil; Wo.supply = {}
+    work(90)
+    local over = 0 for _, l9 in pairs(lying) do for _, w9 in ipairs(l9) do if w9.it.getFullType() == "Base.Plank" then over = over + 1 end end end
+    H.expect(#puts == 1 and over + C.count(rec, "Base.Plank") == 4, "too heavy for one go: in several, laid down at the site; four used, four left (" .. #puts .. ", " .. over .. ", " .. C.count(rec, "Base.Plank") .. ")")
+    MOST158 = nil; rec.inv = { { t = "Base.Hammer", d = "x", w = 0.1 } }; lying, world, squares = {}, {}, {}
+    -- diagonally beside the planks: that is near enough (the walk is not even ordered)
+    lay("Base.Plank", 1, 39010, 39010); Gh.plan(key, "FloorLvl1", "single", 39009, 39013, 0); puts = {}; g, words = nil, nil; rec.gNo = nil; Wo.supply = {}
+    local go0 = Go.go; Go.go = function(b9, r, s9, g9, x, y, z) if HN.dist2(s.x, s.y, x + 0.5, y + 0.5) <= 2.25 then return true end return go0(b9, r, s9, g9, x, y, z) end
+    s.x, s.y = 39011.5, 39011.5; work(40); H.expect(#puts == 1, "beside it, corner to corner: they reach it (" .. tostring(words) .. ")"); Go.go = go0; for pid in pairs(Gh.all()) do Gh.drop(pid) end; lying, world, squares = {}, {}, {}; rec.inv = { { t = "Base.Hammer", d = "x", w = 0.1 } }; rec.lent = nil
+    -- broken off
+    lay("Base.Plank", 9, 39010, 39010)
+    local c9 = Gh.plan(key, "FloorLvl1", "single", 39009, 39009, 0)
+    g, words = nil, nil; rec.gNo = nil; Wo.supply = {}
+    work(5); Go.byName.build.ownStop(g)
+    H.expect(Gh.work[c9] == nil, "broken off: the plan is free again")
+    puts = {}; HN.disabled["goals.own.build"] = nil
+    for i9 = 1, 12 do g.stage = g.stage or "pick" local ok9, e9 = pcall(Wo.own, body, rec, st, g, clock) if not ok9 then words = e9 end clock = clock + 1000 if i9 == 4 or i9 == 7 then Go.byName.build.ownStop(g) end end
+    words = nil; work(60)
+    H.expect(#puts == 1 and Gh.get(c9) == nil, "broken off again and again, and taken up again: it gets built all the same (" .. #puts .. ", " .. tostring(words) .. ")")
+    c9 = Gh.plan(key, "FloorLvl1", "single", 39009, 39010, 0)
+    -- the hammer lies right where they stand to work
+    rec.inv, rec.lent = {}, nil; lying, world, squares = {}, {}, {}; for pid in pairs(Gh.all()) do Gh.drop(pid) end
+    local h9 = Gh.plan(key, "FloorLvl1", "single", 39009, 39009, 0); local hx, hy = Wo.site(Gh.get(h9), things.FloorLvl1, s.x, s.y, nil, body)
+    lay("Base.Hammer", 1, hx, hy); lay("Base.Plank", 1, hx, hy); boxes = {}; puts = {}; g, words = nil, nil; rec.gNo = nil; Wo.supply = {}; work(60)
+    H.expect(#puts == 1, "tools and planks at the very spot: they take them up (" .. tostring(words) .. ")")
+    -- they can't get at the planks: they give up, and do not go round and round
+    rec.inv, rec.lent = { { t = "Base.Hammer", d = "x", w = 0.1 } }, nil; lying, world, squares = {}, {}, {}
+    Gh.plan(key, "FloorLvl1", "single", 39009, 39009, 0); lay("Base.Plank", 3, 39012, 39004); local sb0 = Pl.standBeside; Pl.standBeside = function() return nil end
+    puts = {}; g, words = nil, nil; rec.gNo = nil; Wo.supply = {}; work(300); Pl.standBeside = sb0
+    H.expect(words ~= nil and #puts == 0, "what it takes can't be got at: they give it up (" .. tostring(words) .. ")"); for pid in pairs(Gh.all()) do Gh.drop(pid) end
+
+    -- what runs out counts by its uses
+    local function torch(n) local t9 = { u = n } t9.getFullType = function() return "Base.BlowTorch" end t9.getCurrentUses = function() return t9.u end t9.setCurrentUses = function(_, v) t9.u = v end return t9 end
+    local inst0 = instanceof; instanceof = function(o, t) if t == "DrainableComboItem" then return type(o) == "table" and o.u ~= nil end return inst0(o, t) end
+    local gsm0 = getScriptManager; getScriptManager = function() return { getItem = function(_, t) return { getReplaceOnDeplete = function() return t == "Base.Bucket" and "Empty" or nil end, isKeepOnDeplete = function() return t == "Base.BlowTorch" end } end } end
+    local weld = { id = "Weld", label = "weld", kind = "other", skills = {}, xp = {}, prev = {}, time = 200, faces = { s = { w = 1, h = 1, tiles = { { x = 0, y = 0, z = 0, s = "c1" } } } }, open = {}, needs = { { types = { "Base.BlowTorch" }, n = 4, uses = true }, { types = { "Base.Bucket" }, n = 1, uses = true } } }
+    rec.inv = { { t = "Base.BlowTorch", u = 3 } }
+    local ms = Wo.missing(rec, weld, nil); H.expect(#ms == 2 and ms[1].n == 1, "a torch with three uses in it, four wanted: one is short (" .. tostring(ms[1].n) .. ")")
+    rec.inv = { { t = "Base.BlowTorch", u = 10 }, { t = "Base.Bucket", u = 1 } }; instanceItem = function(t) return { getFullType = function() return t end } end
+    H.expect(#Wo.missing(rec, weld, nil) == 0, "ten in it: that will do")
+    things.Weld = weld; Gh.plan(key, "Weld", "s", 39010, 39003, 0); puts = {}; g, words = nil, nil; rec.gNo = nil; Wo.supply = {}; work(60)
+    H.expect(#puts == 1 and #rec.inv == 2 and rec.inv[1].t == "Base.BlowTorch" and rec.inv[1].u == 6 and rec.inv[2].t == "Base.Empty", "built: six left in the torch, and the empty bucket (" .. #puts .. ", " .. #rec.inv .. ", " .. tostring(rec.inv[1] and rec.inv[1].u) .. ", " .. tostring(rec.inv[2] and rec.inv[2].t) .. ")")
+    instanceof, getScriptManager = inst0, gsm0; instanceItem = function(t) return item(t) end; things.Weld = nil
+
+    -- the edges of your land
+    rec.inv = {}; world, squares = {}, {}
+    local e1 = Gh.plan(key, "WallFrame", "n", 39000, 39016, 0); local e2 = Gh.plan(key, "WallFrame", "w", 39016, 39000, 0); local e3 = Gh.plan(key, "FloorLvl1", "single", 39000, 39016, 0)
+    H.expect(e1 ~= nil and e2 ~= nil and e3 ~= nil and #Wo.open("b1", nil) == 2, "walls on the south and the east side of your land belong to it; a floor beyond does not (" .. #Wo.open("b1", nil) .. ")"); for pid in pairs(Gh.all()) do Gh.drop(pid) end
+    -- a room of three by three: from outside
+    for x9 = 39000, 39002 do Gh.plan(key, "WallFrame", "n", x9, 39000, 0) Gh.plan(key, "WallFrame", "n", x9, 39003, 0) Gh.plan(key, "WallFrame", "w", 39000, x9, 0) Gh.plan(key, "WallFrame", "w", 39003, x9, 0) end
+    local inside, all9 = 0, 0 for _, p9 in pairs(Gh.all()) do local x9, y9 = Wo.site(p9, things.WallFrame, 39001.5, 39001.5, nil, body) all9 = all9 + 1 if x9 ~= nil and x9 >= 39000 and x9 <= 39002 and y9 >= 39000 and y9 <= 39002 then inside = inside + 1 end end
+    H.expect(all9 == 12 and inside == 0, "walls all round: they stand outside of it, wherever they come from (" .. inside .. ")")
+    local fr = { id = "DoorFrame", kind = "door", frame = true, skills = {}, xp = {}, prev = {}, open = {}, time = 1, needs = {}, faces = { n = { w = 1, h = 1, tiles = { { x = 0, y = 0, z = 0, s = "df" } } }, w = { w = 1, h = 1, tiles = { { x = 0, y = 0, z = 0, s = "df" } } } } }
+    local dr = { id = "DoorLeaf", kind = "door", leaf = true, skills = {}, xp = {}, prev = {}, open = {}, time = 1, needs = {}, faces = fr.faces }; things.DoorFrame, things.DoorLeaf = fr, dr
+    IsoObjectType = IsoObjectType or { doorFrN = "dn", doorFrW = "dw" }
+    H.expect(select(2, Gh.plan(key, "DoorLeaf", "n", 39001, 39003, 0)) == "doorway", "a door goes into a door frame")
+    local df = Gh.plan(key, "DoorFrame", "n", 39001, 39003, 0); H.expect(df ~= nil and #Gh.on(39001, 39003, 0) == 1, "a door frame where a wall is planned: in its place")
+    local dl = Gh.plan(key, "DoorLeaf", "n", 39001, 39003, 0); H.expect(dl ~= nil and not Gh.ready(Gh.get(dl)) and Gh.bad(Gh.get(dl), dr) == nil, "and the door into that, once it stands")
+    H.expect(select(2, Gh.plan(key, "WallFrame", "n", 39001, 39003, 0)) == "planned", "no wall over a planned door")
+    H.expect(not Wo.shutIn(39001, 39001, 0), "with a door in it, nobody is shut in"); for pid in pairs(Gh.all()) do Gh.drop(pid) end
+    stand("WallFrame", 39008, 39008, true); H.expect(Gh.no(fr, "n", 39008, 39008, 0) == "there", "nor a door frame into a wall that stands")
+    local wl = Gh.plan(key, "WallFrame", "n", 39009, 39008, 0); stand("CrateX", 39009, 39008, true); H.expect(Gh.bad(Gh.get(wl), things.WallFrame) == "there", "something else has come to stand there: that is no place for it any more")
+    level = 5; Wo.choose(rec, "b1", 39000, 39000, false); H.expect(Wo.why[wl] == "blocked", "and it is said why"); things.DoorFrame, things.DoorLeaf = nil, nil
+    -- of a whole piece, what is blocked holds nobody up; a car; stairs under a floor
+    for pid in pairs(Gh.all()) do Gh.drop(pid) end; world, squares = {}, {}
+    CAR158 = k3(39003, 39012); H.expect(Gh.no(things.CrateBig, "s", 39003, 39012, 0) == "full", "a car stands there"); CAR158 = nil
+    local st9 = { id = "St", kind = "stairs", skills = {}, xp = {}, prev = {}, open = {}, needs = {}, faces = things.CrateBig.faces }
+    H.expect(Gh.no(st9, "s", 39003, 39012, 0) == nil, "stairs into the open"); local gc9 = getCell; getCell = function() return { getGridSquare = function(_, x, y, z) if z == 1 then return { getFloor = function() return {} end } end return sq(x, y, z) end } end
+    H.expect(Gh.no(st9, "s", 39003, 39012, 0) == "above", "not under a floor"); getCell = gc9
+    rec.inv = { { t = "Base.Hammer", d = "x", w = 0.1 } }; lay("Base.Plank", 9, 39010, 39010); level = 2
+    -- in its place meanwhile
+    blocked[k3(39012, 39012)] = nil
+    local c8 = Gh.plan(key, "CrateBig", "s", 39012, 39012, 0); blocked[k3(39012, 39012)] = true
+    H.expect(Gh.bad(Gh.get(c8), things.CrateBig) == "full", "something has come to stand there: that is seen")
+    level = 5; g, words = nil, nil; Wo.supply = {}; work(60)
+    H.expect(Gh.get(c8) ~= nil and Gh.get(c9) == nil, "and left alone, and the rest is built")
+
+    local wrong = nil
+    for k9 in pairs(HN.disabled) do for _, q in ipairs({ "base", "watch", "ghost", "work", "build" }) do if string.find(k9, q, 1, true) then wrong = k9 end end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    Sk.level, Sk.gain, C.take, C.read, C.make = sl, sg, realTake, realRead, realMake
+    MOST158, ZombRandFloat = nil, zf0
+    for pid in pairs(Gh.all()) do Gh.drop(pid) end
+    Ba.all().b1, HN.Store.houses("hh").h1 = nil, nil
+    getSpecificPlayer, getText, getCell, HN.Body.isStandable, Go.go, HN.now, HN.hourOfDay, Pl.standBeside, HN.Walk.halt, HN.Meal.start, HN.Meal.stop, SpriteConfigManager, getSprite, instanceof, instanceItem, addSound, Pl.containers, IsoSprite, IsoFlagType, Bu.put = unpack(keep, 1, 20)
+    RT.bodies[rec.id] = nil S.remove(rec.id)
+    Bu.things = nil
+    timeOfDay = nil
+    HN.removeAll()
+end
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+-- 159. v0.3.12: whole pieces: a room, a gate, a stretch of wall as so many plans (HN_Module)
+---------------------------------------------------------------------------
+local function section159()
+    live = {}
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(39000.5, 39000.5)
+    HN = startSession()
+    local Bu, Gh, Mo, Wo = HN.Build, HN.Ghost, HN.Module, HN.Work
+    local keep = { Bu.all, Bu.get, Gh.no, Mo.d, Bu.stands }
+    local perk = { getName = function() return "Carpentry" end }
+    local function thing(id, lv, faces, prev) local f = {} for q, l in pairs(faces) do f[q] = { w = #l, h = 1, tiles = {} } for i, s in ipairs(l) do f[q].tiles[i] = { x = i - 1, y = 0, z = 0, s = s } end end
+        return { id = id, label = id, kind = "wall", faces = f, open = {}, prev = prev or {}, xp = {}, time = 200, needs = { { types = { "Base.Hammer" }, n = 1, keep = true }, { types = { "Base.Plank" }, n = 2 } }, skills = { { id = "Woodwork", level = lv, perk = perk } } } end
+    local things = { Frame = thing("Frame", 1, { n = { "fn" }, w = { "fw" } }), Wall = thing("Wall", 4, { n = { "wn" }, w = { "ww" } }, { "Frame" }), Bed = thing("Bed", 2, { s = { "b1", "b2" } }) }
+    Bu.all = function() return things, {} end
+    Bu.get = function(e) return things[e] end
+    Bu.stands = function() return nil end
+    local no = {}
+    Gh.no = function(_, _, x, y) return no[x .. "," .. y] end
+    local function st(e, ...) return { what = "build", entity = e, name = e, tiles = { ... } } end
+    local function piece(id, name, cat, steps) return { id = id, name = name, cat = cat, w = 3, h = 2, skill = {}, steps = steps } end
+    Mo.list, Mo.d = nil, { pieces = {
+        piece("hn_player_wall_3x2_n", "A wall", "player", { st("Frame", { "fn", 0, 0, 0 }), st("Wall", { "wn", 0, 0, 0 }), st("Frame", { "fw", 1, 0, 0 }) }),
+        piece("hn_player_wall_2x3_w", "A wall", "player", { st("Frame", { "fw", 0, 0, 0 }), st("Wall", { "ww", 0, 0, 0 }) }),
+        piece("hn_player_bunk_3x2_s", "A bunk", "player", { st("Bed", { "b2", 2, 1, 0 }, { "b1", 1, 1, 0 }), { what = "carry", name = "Mattress", tiles = {} }, { what = "house", name = "Roof", tiles = {} }, { what = "wear", name = "Litter", tiles = {} } }),
+        piece("hn_player_none_3x2_s", "Nothing", "player", { { what = "house", name = "Roof", tiles = {} } }),
+        piece("hn_yard_pen_3x2_s", "A pen", "yard", { st("Frame", { "fn", 0, 0, 0 }) }),
+    } }
+    local list = Mo.all()
+    H.expect(#list == 2 and list[1].name == "A bunk" and list[2].name == "A wall", "those for your own base, by name; what can't be built at all is not there (" .. #list .. ")")
+    local wall, bunk = list[2], list[1]
+    H.expect(table.concat(wall.turns, " ") == "n w" and #wall.faces.n.steps == 3 and wall.lv == 4, "the ways it can be turned, its steps, and the best skill it wants")
+    H.expect(wall.one.need["Base.Plank"].n == 6 and wall.one.need["Base.Hammer"].n == 1, "what it takes in all: planks add up, one hammer is enough")
+    H.expect(bunk.one.steps[1].x == 1 and bunk.one.steps[1].y == 1 and bunk.one.steps[1].f == "s", "a thing of two squares: its corner, whichever half was named first")
+    H.expect(#bunk.one.bring == 1 and bunk.one.left == 1, "what must be found, and what is left out, is counted")
+    H.expect(Mo.all() == list, "read once")
+
+    -- placed
+    local s = Mo.spread(wall.faces.n, 39100, 39100, 0)
+    H.expect(#s == 3 and s[3].x == 39101 and s[3].thing == things.Frame, "where each goes")
+    H.expect(Mo.plan("p1", wall.faces.n, 39100, 39100, 0) == 3 and HN.Store.houseCount("plan") == 3, "placed: so many plans (" .. HN.Store.houseCount("plan") .. ")")
+    local by = {} for id, p in pairs(Gh.all()) do by[p.o] = id end
+    H.expect(#by == 3 and Gh.get(by[1]).g == Gh.get(by[3]).g, "that know they belong together, and their order")
+    H.expect(Gh.first(Gh.get(by[1])) and not Gh.first(Gh.get(by[2])) and not Gh.first(Gh.get(by[3])), "first things first")
+    Wo.why[by[1]] = "skill"
+    H.expect(Gh.first(Gh.get(by[2])), "what nobody can build holds nobody up"); Wo.why[by[1]] = nil
+    Gh.drop(by[1]); H.expect(Gh.first(Gh.get(by[2])) and not Gh.first(Gh.get(by[3])), "one done: the next")
+    Mo.plan("p1", wall.faces.n, 39200, 39100, 0)
+    local sets, n = {}, 0 for _, p in pairs(Gh.all()) do if sets[p.g] == nil then sets[p.g] = true n = n + 1 end end
+    H.expect(n == 2, "two of them: neither waits for the other")
+    local other = Gh.plan("p1", "Bed", "s", 39300, 39100, 0); H.expect(Gh.first(Gh.get(other)), "single things wait for nobody")
+    no["39401,39100"] = "full"
+    H.expect(Mo.plan("p1", wall.faces.n, 39400, 39100, 0) == 2, "a square that is taken: the rest is planned")
+    -- the real list reads, and every piece can be turned
+    Mo.list, Mo.d = nil, nil
+    local d = Mo.data() local pn = 0 for _, p in ipairs(d.pieces) do if p.cat == "player" and string.match(p.id, "^hn_%a+_(.+)_%d+x%d+_([nesw])$") then pn = pn + 1 end end
+    H.expect(pn >= 100, "the pieces of the workshop load (" .. pn .. ")")
+    for pid in pairs(Gh.all()) do Gh.drop(pid) end
+    Mo.list, Mo.d, Bu.all, Bu.get, Gh.no, Bu.stands = nil, nil, keep[1], keep[2], keep[3], keep[5]
+    timeOfDay = nil
+    HN.removeAll()
+end
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -36929,6 +37709,18 @@ H.expect(ok154, "section 154 ran to the end (" .. tostring(err154) .. ")")
 local ok155, err155 = pcall(section155)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok155, "section 155 ran to the end (" .. tostring(err155) .. ")")
+local ok156, err156 = pcall(section156)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok156, "section 156 ran to the end (" .. tostring(err156) .. ")")
+local ok157, err157 = pcall(section157)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok157, "section 157 ran to the end (" .. tostring(err157) .. ")")
+local ok158, err158 = pcall(section158)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok158, "section 158 ran to the end (" .. tostring(err158) .. ")")
+local ok159, err159 = pcall(section159)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok159, "section 159 ran to the end (" .. tostring(err159) .. ")")
 end)()
 
 H.done()

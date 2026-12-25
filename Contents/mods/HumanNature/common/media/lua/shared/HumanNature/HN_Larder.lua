@@ -51,6 +51,7 @@ Larder.MOST = 26           -- under Peckish (30), as stocking up
 Larder.FAR = 0.15          -- against it: each tile
 Larder.ROOM = 1            -- kilos of room a larder must have
 Larder.NOT = { "stove", "microwave", "bin", "trash", "garbage", "washer", "dryer", "fireplace", "barbecue", "toilet", "vending", "register", "mail", "post", "campfire", "dumpster" }
+Larder.boxHook = nil       -- fn(rec, nowMin): the cupboard to use, or nil
 Larder.test = nil          -- the id of the survivor of the Larder test
 
 ---------------------------------------------------------------------------
@@ -144,6 +145,10 @@ end
 function Larder.box(rec, nowMin)
     local h = rec.home
     if h == nil then return nil end
+    if Larder.boxHook ~= nil then -- (v0.3.10: a food store somebody marked: HN_Watch)
+        local b = HN.tryOnce("larder.boxHook", Larder.boxHook, rec, nowMin)
+        if b ~= nil then h.box = b return b end
+    end
     if h.box ~= nil then return h.box end
     if h.noBox ~= nil and nowMin < h.noBox then return nil end
     if not Larder.allLoaded(rec) then return nil end

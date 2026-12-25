@@ -7697,3 +7697,43 @@ When you talk to anybody, one question is asked: is there a line under your id? 
 **What went wrong.** The first version asked "are they bleeding?" So somebody dying of a bite, with every wound bandaged, went without a word. Ask what you mean (are they dying), not the usual reason for it.
 
 **Try it.** In `HN_LastWords.lua` set `Last.HP = 70` and stand by somebody with a bad cut.
+
+## 281. A window is not a mode (v0.3.10)
+
+**What we built.** A base of your own. First as a window. You looked at it and said: "That UI is awful." You were right, and the reason is worth a lesson of its own.
+
+**Why was it awful?** I had taken the talk window and put a base in it: lines of text with numbers in front. That is a good shape for answering somebody. It is a bad shape for building, because building happens *in the world*, and the window stood in front of it. RimWorld and Fallout 4 do it the other way round: the world is the screen, and the tools lie round its edge.
+
+**The Lua idea: tabs are only a table.** Each tab is a table with one function that says what is in it:
+
+```lua
+BM.tabs.zones = { fill = function(add)
+    add({ key = "post", pic = "post", name = T("zone_post"), act = function() BM.setPart("post") end })
+end }
+```
+
+The part that draws knows nothing about guard posts. It asks the open tab for its pictures, and draws pictures. So a new tab is ten lines, and a module of somebody else can add its own with `BM.addTab`.
+
+**A tool in your hand is a table too.** `check` says why not, `done` does it. Guard posts, walls, land and "take away" are all the same machine with other functions in it.
+
+**What went wrong.** The first person sent out to stand watch smashed a window of the house she lived in, because that was the shortest way. The route planner knew the price of a broken window. It did not know *whose* window. Now it asks.
+
+**Try it.** In `HN_BaseMode.lua`, change `BM.order` so that `"people"` comes first.
+
+## 282. Building by hand (v0.3.10)
+
+**What we built.** You place things as ghosts, and your people build them, with real planks out of real cupboards.
+
+**One goal, five stages.** Somebody who builds goes through `"pick"`, `"fetch"`, `"bring"`, `"go"` and `"work"`. Once a second we look at which one they are in and do the next small bit. Nothing waits, nothing blocks. If a zombie turns up in the middle, the goal is dropped, `free(g)` gives the plan back, and the planks stay in their pockets. A thing that takes minutes is written as many things that take no time at all.
+
+**The game's list, not mine.** I did not type in what a wall costs. The game knows, and it can be asked while it runs:
+
+```lua
+local infos = SpriteConfigManager.GetObjectInfoList()
+```
+
+181 things. When another mod adds a wall, it is in our list as well, with its price.
+
+**What went wrong.** In the first test nobody built anything: four planks and a hammer weigh more than one person can carry. A player goes twice. So do they now: too much for one go is laid down at the site, and what lies there counts.
+
+**Try it.** In `HN_Work.lua`, set `Work.DAY = { 0, 24 }` and watch them build through the night. (And count who comes to the noise.)

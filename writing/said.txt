@@ -331,6 +331,106 @@ words scoutempty
   plain  There aren't any buildings up there.
   sweet  There's nothing built up there, just open ground.
 
+# To another house and back (v0.3.12): what they say at the door
+
+words groupcall
+  rough  Hey! You in there! Come out here!
+  rough  Anybody home? I want to talk.
+  plain  Hello? Anybody home?
+  plain  Hello in there! Can we talk?
+  sweet  Hello! It's only me. Can you come out?
+  sweet  Hello? Neighbors? I don't mean any harm.
+
+words grouptrade
+  rough  We need a few things. We've got stuff to trade.
+  rough  Let's trade. You show me yours first.
+  plain  We'd like to trade. Got anything to spare?
+  plain  I've brought some things to trade.
+  sweet  We're running short at home. Would you trade with us?
+  sweet  I brought a few things. Maybe we can help each other.
+
+words grouptradeyes
+  rough  Fine. That's a fair trade.
+  rough  Deal. Now go home.
+  plain  That works for both of us.
+  plain  Good trade. Come again.
+  sweet  Thank you. That really helps us.
+  sweet  That was kind of you. Get home safe.
+
+words grouptradeno
+  rough  You've got nothing I want.
+  rough  No deal. Go home.
+  plain  Sorry, there's nothing here for you.
+  plain  Not today. We need what we have.
+  sweet  I'm sorry. We can't spare anything.
+  sweet  I wish I could help. We don't have enough.
+
+words groupvisit
+  rough  Just checking you're still alive.
+  rough  You're not dead. Good.
+  plain  We wanted to see how you're doing.
+  plain  Everything all right over here?
+  sweet  I was thinking about you all. How are you?
+  sweet  It's so good to see you're all right.
+
+words groupglad
+  rough  Still here. You too, I see.
+  rough  We manage. Sit down a minute.
+  plain  We're all right. Thanks for coming.
+  plain  Good to see you. Sit with us for a bit.
+  sweet  I'm so glad you came by!
+  sweet  It's nice to see a friendly face.
+
+words grouppeace
+  rough  Enough people got hurt. Let's stop this.
+  rough  I'm sick of fighting you. Are you?
+  plain  This has to stop. We want peace.
+  plain  We came to end this, before somebody else gets hurt.
+  sweet  Please, let's not hurt each other anymore.
+  sweet  I'm sorry for what happened. Can we stop?
+
+words grouppeaceyes
+  rough  All right. You stay away from us, we stay away from you.
+  rough  Fine. But I won't forget it.
+  plain  Agreed. No more fighting.
+  plain  All right. It stops here.
+  sweet  Yes. Thank God. Let's stop.
+  sweet  I've wanted this to be over for so long.
+
+words grouppeaceno
+  rough  Too late for that. Get out of here.
+  rough  After what you did? No.
+  plain  No. Not after what happened.
+  plain  Go home. We're not done.
+  sweet  I can't. Not yet. Please go.
+  sweet  You hurt people I love. I can't.
+
+words groupraid
+  rough  Get them! Take everything!
+  rough  This is for what you did!
+  plain  Now! Go!
+  plain  We're taking what we need!
+  sweet  I'm sorry! We have no choice!
+  sweet  Don't fight us! We only want the food!
+
+# On watch at a base (v0.3.10)
+
+words watchdead
+  rough  Dead ones! Out there, look!
+  rough  We've got zombies out here!
+  plain  Zombies outside. Everybody stay sharp.
+  plain  I see zombies from here.
+  sweet  Be careful, everybody. There are zombies outside.
+  sweet  I can see zombies out there. Please stay inside.
+
+words watchpeople
+  rough  Somebody's coming! And they're not friendly!
+  rough  People outside! Grab something heavy!
+  plain  People coming! They look like trouble!
+  plain  Everybody up! There are people outside!
+  sweet  Somebody's coming! Please be careful!
+  sweet  There are people out there! Wake up!
+
 words reloading
   rough  Reloading! Cover me!
   rough  I'm out! Keep them off me!

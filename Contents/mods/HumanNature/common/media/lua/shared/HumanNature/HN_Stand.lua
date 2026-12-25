@@ -76,6 +76,7 @@ Stand.BRAVE = 0.012        -- each point of nerve from 50: that much more, or le
 Stand.WINDED = 2           -- (the game's breath moodle) out of breath from here
 Stand.TIRED_HP = 60
 Stand.SWAP_R, Stand.SWAP_MS, Stand.SWAP_NEW, Stand.OUT_MS = 4.5, 8000, 2500, 5000 -- so near; so long till the next; slower when new to each other; so long out of it
+Stand.LATE_MS = 5000       -- the one for the door is not there after so long: whoever is nearer
 Stand.COVER_R = 7
 Stand.DOOR = 6
 Stand.QUIET = 3            -- hand weapons enough near by: the gun has to be worth so many more
@@ -366,6 +367,24 @@ local function swap(w, g, f, m, l, now)
     end
 end
 
+-- (v0.3.10, seen in game: the one who was to hold a door stood behind the others in a small room, and
+-- nobody held it) Not there after so long, and somebody else is nearer to it: they take it.
+local function nearest(f, m, now)
+    if f.kind ~= "door" or f.dq == nil then f.lateAt = nil return end
+    local first, best, bestD, d1 = nil, nil, nil, nil
+    for i = 2, #m do
+        local p = m[i]
+        local d = math.sqrt(HN.dist2(p.body:getX(), p.body:getY(), f.dq.x, f.dq.y))
+        if f.slot[p.id] == 1 then first, d1 = p, d
+        elseif f.slot[p.id] ~= nil and able(p.rec, p.st, p.body) and not p.st.stand and (bestD == nil or d < bestD) then best, bestD = p, d end
+    end
+    if first == nil or d1 <= 1.3 then f.lateAt = nil return end
+    f.lateAt = f.lateAt or now
+    if best == nil or now - f.lateAt < Stand.LATE_MS or bestD > d1 - 0.8 then return end
+    f.slot[first.id], f.slot[best.id], f.lateAt = f.slot[best.id], 1, nil
+    HN.log(Store.fullName(best.rec) .. " takes the door, being nearer than " .. Store.fullName(first.rec))
+end
+
 -- Indoors and stopped, the dead beyond a door: that door. f: the shape's group (HN_Form).
 function Stand.doorFor(f, front, now)
     if not Stand.ON or not f.inside or not f.alert or f.tx == nil or f.around then return nil end
@@ -494,6 +513,7 @@ function Stand.look(w, f, now)
     -- (seen in game: the dead stood beyond the door, after nobody; the one who held it was worn out, and
     -- went on holding it) also when nobody is being gone for just now
     if #l > 0 or f.alert then swap(w, g, f, m, l, now) end
+    if f.alert then nearest(f, m, now) end
     cover(g, m, l, now)
 end
 
