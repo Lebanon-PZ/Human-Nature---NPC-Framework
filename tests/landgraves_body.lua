@@ -507,6 +507,7 @@ do
     C.land.h = nil
     r.inv = { { t = "Base.Jerry", d = "can", w = 1, ft = "Petrol", fl = 0.5, fc = 5 }, { t = "Base.Lighter", d = "lighter", w = 0.1, lt = true, u = 5 } }
     expect(score(burn, r, st) > G.CARRY_ON, "with petrol and a light")
+    expect(score(burn, r, st) > HN.Forage.CALM * 0.6 + G.KEEP and score(burn, r, st) < G.SCORES.eat[1], "before going on foraging, not before a meal")
     g = { name = "burn", goal = burn }
     st.goal = g
     now = now + 1000
@@ -629,6 +630,14 @@ do
     sq(p.x + 2, p.y).dead = {}
     corpse("own2", p.x, p.y, "s").md.HNDead = "own2"
     expect(Y.ready(r, p) == nil, "but not with a survivor among them")
+    -- a zombie beside it: they look round again at once
+    sq(p.x, p.y).dead = {}
+    for i = 1, 3 do corpse("v" .. i, p.x, p.y, "z") end
+    corpse("beside2", p.x + 2, p.y, "z")
+    p.n, r.gNo, Y.watch.h, Y.seen.h = 3, nil, nil, { list = {}, i = 0, at = HN.Places.now() }
+    burn.own(b, r, st, { name = "burn", goal = burn }, now)
+    expect(Y.seen.h.at == nil and r.gNo.burn - HN.Places.now() <= 60, "a body beside it: looked for at once, and burnt within the hour")
+    sq(p.x + 2, p.y).dead, p.bad = {}, nil
     -- a car is parked by the empty place
     sq(p.x, p.y).dead, p.n, p.seen = {}, 0, nil
     sq(p.x + 3, p.y).car = true
@@ -704,6 +713,13 @@ do
     local none = Y.place(r)
     getCell = get
     expect(none == nil and asked < 8000, "a wood all round: found out without asking every square many times over (" .. asked .. ")")
+    -- a dead person who is not theirs to burn lies where the pile would go
+    wipe()
+    local at = Y.place(r)
+    wipe()
+    corpse("stranger", at.x + 2, at.y + 1, "s").person = true
+    local at2 = Y.place(r)
+    expect(math.max(math.abs(at2.x - at.x - 2), math.abs(at2.y - at.y - 1)) > 3, "no pile is made beside a body nobody will carry off")
     -- nowhere safe
     wipe()
     for x = 62, 143 do for y = 62, 143 do sq(x, y).paved = true end end

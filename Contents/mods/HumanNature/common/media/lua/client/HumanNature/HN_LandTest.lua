@@ -190,8 +190,10 @@ function LT.pyre(player)
     local n = 0
     for _ = 1, 6 do
         local sq = outside(c.x, c.y, 12, 18)
-        if sq ~= nil and createRandomDeadBody(sq, 0) ~= nil then n = n + 1 end
+        local z = sq ~= nil and createZombie(sq:getX() + 0.5, sq:getY() + 0.5, 0, nil, 0, IsoDirections.S) or nil
+        if z ~= nil then z:Kill(nil) n = n + 1 end -- (createRandomDeadBody makes a dead PERSON: those they leave lying)
     end
+    c.zeds = {}
     if n < 4 then return finish(c, "NOT RUN: no open ground round this house") end
     c.at = "the bodies were never seen"
     RT.say(c.player, "Fire test: hands off the keys, up to seven minutes")
@@ -242,6 +244,7 @@ function LT.pyre(player)
             if shots < 2 and HN.Auto ~= nil and HN.Auto.run ~= nil then shots = shots + 1 getCore():TakeFullScreenshot("HN_pyre" .. shots .. ".png") end
             if not sparked then -- (a spark, two squares off)
                 sparked = true
+                if HN.Auto ~= nil and HN.Auto.run ~= nil then c.player:teleportTo(p.x + 7.5, p.y + 7.5, 0) end -- (for the pictures)
                 spark = getCell():getGridSquare(p.x + 2, p.y, 0)
                 if spark ~= nil then IsoFireManager.StartFire(getCell(), spark, true, 40, 400) end
             end

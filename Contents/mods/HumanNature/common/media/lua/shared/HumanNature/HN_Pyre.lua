@@ -75,7 +75,8 @@ Pyre.HANDS, Pyre.TRIPS = 2, 6
 Pyre.MOST, Pyre.LEAST = 12, 3
 Pyre.FIRES = 3
 Pyre.BAD = 3               -- refused so often for the place: another place
-Pyre.SCORE = { pile = 15, burn = 17, ready = 28, watch = 93, away = 95 }
+-- (burn: a short job with others waiting for it, so before foraging and shopping gone on with; under Peckish, 30)
+Pyre.SCORE = { pile = 15, burn = 29, ready = 28, watch = 93, away = 95 }
 Pyre.DAY = { 7, 18 }
 Pyre.HP = 60
 Pyre.PETROL = 0.1
@@ -175,6 +176,24 @@ function Pyre.dump(rec)
     local id, base = HN.Watch.base(rec)
     return id ~= nil and base ~= nil and base.parts ~= nil and HN.Base.parts(base, "dump")[1] or nil
 end
+-- Nobody's to burn: a survivor, one of the dead people the world begins with (Joe: "dead zombies"), you, or you as you walked after death, with all you had on you (HNYou, put there
+-- when that one is killed; the game hands the note on to the body).
+local function spared(d)
+    if not d:isZombie() then return true end
+    local md = d:hasModData() and d:getModData() or nil
+    return md ~= nil and (md.HNDead ~= nil or md.HNYou ~= nil) or Bury.keeps(d)
+end
+-- One of those within three tiles? They would burn as well, and nobody carries them off.
+local function sparedNear(x, y)
+    for dx = -3, 3 do
+        for dy = -3, 3 do
+            local sq = square(x + dx, y + dy)
+            local l = sq ~= nil and sq:getDeadBodys() or nil
+            for i = 0, l ~= nil and l:size() - 1 or -1 do if spared(l:get(i)) then return x + dx, y + dy end end
+        end
+    end
+    return nil
+end
 -- Is this by the pile of another home?
 function Pyre.others(x, y, b, r)
     for k, q in pairs(all()) do if k ~= b and q.x ~= nil and math.abs(q.x - x) <= r and math.abs(q.y - y) <= r then return true end end
@@ -205,6 +224,10 @@ function Pyre.place(rec)
         for i = 1, #ways do local w = ways[i] if math.abs(w[1] - x) <= w[3] and math.abs(w[2] - y) <= w[3] then return false end end
         if Pyre.others(x, y, b, Pyre.WIDE) then return false end
         local ok, _, wx, wy, r = Pyre.safe(x, y)
+        if ok then
+            wx, wy = sparedNear(x, y)
+            ok, r = wx == nil, 3
+        end
         if wx ~= nil then ways[#ways + 1] = { wx, wy, r } end
         return ok
     end
@@ -222,13 +245,6 @@ end
 -- The bodies
 ---------------------------------------------------------------------------
 
--- Nobody's to burn: a survivor, you, or you as you walked after death, with all you had on you (HNYou, put there
--- when that one is killed; the game hands the note on to the body).
-local function spared(d)
-    if not d:isZombie() then return true end
-    local md = d:hasModData() and d:getModData() or nil
-    return md ~= nil and (md.HNDead ~= nil or md.HNYou ~= nil) or Bury.keeps(d)
-end
 function Pyre.risen(z) if z:isReanimatedPlayer() then z:getModData().HNYou = true end end
 Events.OnZombieDead.Add(function(z) HN.tryOnce("pyre.you", Pyre.risen, z) end)
 -- One of the dead they may take away?
@@ -321,7 +337,12 @@ Goals.add({
     setOut = function() return "clears away the dead zombies" end,
     own = function(body, rec, st, g, now)
         g.who = rec.id
-        local function over(text, min) Bury.drag[rec.id] = nil rest(rec, "pile", min or 60) return name(rec) .. " " .. text end
+        local function over(text, min)
+            Bury.drag[rec.id] = nil
+            rest(rec, "pile", min or 60)
+            for _, m in ipairs(Cull.household(rec.home.b)) do if m.rec.id ~= rec.id then Goals.news(m.rec.id) end end -- (whoever has the petrol)
+            return name(rec) .. " " .. text
+        end
         local b, s = rec.home.b, Pyre.seen[rec.home.b]
         local p = Pyre.place(rec)
         if p == nil then return over("finds no safe place to pile the dead", 720) end
@@ -449,7 +470,7 @@ function Pyre.ready(rec, p)
         for dy = -3 - w, 3 + w do
             if math.max(math.abs(dx), math.abs(dy)) > w then
                 local sq = square(p.x + dx, p.y + dy)
-                if sq ~= nil and sq:getDeadBodys():size() > 0 then return nil, "a body lies beside it", true end
+                if sq ~= nil and sq:getDeadBodys():size() > 0 then return nil, "a body lies beside it", true, true end
             end
         end
     end
@@ -513,11 +534,12 @@ Goals.add({
         if p == nil or p.lit ~= nil then return over("leaves the pile") end
         local w = Pyre.watch[b]
         if w == nil then
-            local sqs, why, bad = Pyre.ready(rec, p)
+            local sqs, why, bad, fetch = Pyre.ready(rec, p)
             if sqs == nil then
+                if fetch and Pyre.seen[b] ~= nil then Pyre.seen[b].at = nil end -- (one of the zombies: it is found and carried over)
                 p.bad = bad and (p.bad or 0) + 1 or p.bad
                 if (p.bad or 0) >= Pyre.BAD and not p.dump then all()[b] = nil end -- (it will not get better: another place, and they are carried there)
-                return over("does not light the pile: " .. why, 360)
+                return over("does not light the pile: " .. why, fetch and 45 or 360)
             end
             p.bad = nil
             local who = Pyre.pick(b, rec.id)

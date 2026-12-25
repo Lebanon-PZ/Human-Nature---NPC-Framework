@@ -8195,3 +8195,12 @@ if n ~= nil then return n < 64 and HN.mod(n, 16) < 8 end -- grass and sand; not 
 ```
 
 One name can cover things that behave differently. Look at the whole list before you trust the name.
+
+**What only the game could show.** On the desk all was green, but in the game nobody lit the pile, five times over, each time for another reason. Guessing got me nowhere. So I gave the question a name and had everybody answer it out loud:
+
+```lua
+if Pyre.petrol(rec) == nil then return "no petrol" end
+if not inReach(p) then return "you are too far off" end
+```
+
+A test that says only "no" leaves you guessing. One that says WHY is half the repair.
