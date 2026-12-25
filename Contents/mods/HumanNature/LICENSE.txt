@@ -9,6 +9,15 @@ WHAT YOU MAY DO
 
   - Play the mod, for yourself, as you got it from its author's own pages.
   - Read what is published here.
+  - Show it: make and share videos, streams, screenshots and reviews of you
+    playing it, and earn from them as your platform allows. Say what the mod is
+    called and, where you can, link to its page.
+  - Run it on a server, for yourself or for others, as long as the server and
+    its players get the mod from its author's own Workshop page.
+  - List it in a Workshop collection, or link to its page from anywhere. A link
+    is fine; a copy of the files is not.
+  - Send the author a fix or an idea. By sending it you allow the author to use
+    it in the mod, changed or not, for good and without payment.
 
   - Make a module for it, under the rules below.
 
@@ -56,18 +65,18 @@ done within seven days.
 
 WHAT YOU MAY NOT DO without written permission from the author, given first:
 
-  - Copy any part of it into another mod, program, website or project,
+  - Copy any part of its files into another mod, program, website or project,
     whether changed or not, whether credited or not.
   - Change it, translate it, port it, or make anything based on it, and
     give that to others (a module that keeps the rules above is allowed).
   - Upload it again anywhere, in whole or in part: not to the Steam Workshop,
-    not to another mod site, not in a mod pack, a collection of files, a
-    server's download or an archive.
-  - Sell it, rent it, take money or donations for it, or put it behind a
-    payment.
+    not to another mod site, not in a mod pack or an archive, and not as a
+    download of a server's own.
+  - Sell it, rent it, take money or donations for it, or put it, or a server
+    because of it, behind a payment.
   - Use any part of it to train, test or feed an AI system or a data set.
-  - Use the name "Human Nature" for a mod or anything around it, other than for
-    a module that keeps the rules above.
+  - Use the name "Human Nature" for a mod of your own, other than for a module
+    that keeps the rules above. (Calling this mod by its name is fine.)
   - Remove or change this notice, or say or suggest that you made it.
 
 Permission counts only when the author gives it in writing, for a named person
