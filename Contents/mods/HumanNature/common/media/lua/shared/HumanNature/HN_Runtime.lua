@@ -165,6 +165,8 @@ require "HumanNature/HN_Weather" -- (weather-food-plan.md W1: cold, heat, rain, 
 require "HumanNature/HN_Dress" -- (weather-food-plan.md W2: clothes for the weather)
 require "HumanNature/HN_Fire" -- (weather-food-plan.md W3: a fire to sit by)
 require "HumanNature/HN_Cook" -- (weather-food-plan.md F1: cooking)
+require "HumanNature/HN_Forage" -- (weather-food-plan.md F2: food from outside)
+require "HumanNature/HN_Farm" -- (weather-food-plan.md F3: beds by the house)
 HumanNature.Thread.load() -- (v0.2.118: every module has said what it knows)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
@@ -1392,6 +1394,7 @@ job("paper.work", 250, "game", false, function() Paper.workStep() end, "far surv
 Sched:onClock("hour", "paper.hour", function(id) Paper.onHour(id) end, true)
 job("weather.minute", RT.WATCH_MS, "game", false, function() HN.Weather.minute() end, "cold, heat, rain: work only once a game minute")
 Sched:onClock("hour", "weather.hour", function(id) HN.Weather.paper(id) end, true)
+Sched:onClock("hour", "farm.hour", function(id) HN.Farm.paper(id) end, true)
 Sched:onClock("hour", "feud.base", function() HN.Feud.yourHour(getSpecificPlayer(0)) end, false) -- (v0.3.5: which house is your base; one square, one table)
 
 -- The one OnTick hook in the mod: the scheduler's frame (see HN_Sched.lua for its

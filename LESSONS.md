@@ -7645,3 +7645,37 @@ It also gives us the best rule for nothing: a deed nobody saw does not count, be
 **What went wrong.** We wrapped `Meet.seesYou`, and nothing happened. Another file had taken a copy of that function long before, and kept calling the copy: `Sense.onSee = Meet.seesYou`. Changing a name in a table does not change what others have in their pocket. Look for who calls it, and by which name.
 
 **Try it.** In `HN_Fame.lua` set `Fame.NEED.angel = 1` and give somebody a can of beans.
+
+## Weather and food 5. Borrow the game's dice
+
+**What we built.** With empty cupboards near, survivors look for food in the woods and fields, and fish if they have a rod and bait.
+
+**The idea: ask the game what is there.** We did not write a list of berries. The game knows what grows in which month, in what weather, and how much is left:
+
+```lua
+local t, kind = forageSystem.pickRandomItemType(z.name)
+```
+
+What they take is taken off the same ground you forage on. And a mod that adds a wild plant adds it for them too.
+
+**What went wrong before it could.** The game's own function for "which fish is it" also sets the speed of the game back to normal. For the player's own fishing that is right. For ours, your fast forward would have stopped every time somebody miles away got a bite. Always read what a function does BESIDES what its name says. We pick the fish ourselves and only borrow the function that makes it.
+
+**What we left out.** Traps. The game lets a trap catch something only while you are 80 tiles away, and there our survivors have no body to set one.
+
+**Try it.** In `HN_Forage.lua` set `Forage.ODDS = { 1, 0 }`: they find something at every spot.
+
+## Weather and food 6. What next? Ask again
+
+**What we built.** Survivors with a home and seeds dig a few beds, sow, water and harvest, with the game's own plants.
+
+**The idea: no list of jobs.** We could have made a plan: dig five, sow five, water five. Then somebody tramples one, it rains, and the plan is wrong. Instead there is one question, asked again after every single thing they do:
+
+```lua
+local what, bed = Farm.job(rec)
+```
+
+Ripe? Harvest. Dry? Water. Empty? Sow. Seeds left? Dig. The answer always fits the garden as it is now, and it can go wrong in the middle without anything to tidy up.
+
+**What went wrong.** My first version stopped after twelve things "to be safe" and left one bed dug and empty. A guard against running for ever is good. It must sit far above what really happens, or it becomes a rule nobody meant.
+
+**Try it.** In `HN_Farm.lua` set `Farm.WORTH = 50`: they turn the whole street into a field.
