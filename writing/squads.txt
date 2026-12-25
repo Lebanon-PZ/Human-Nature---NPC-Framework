@@ -78,3 +78,16 @@ words overhere
   plain  Over here! Come and get me!
   sweet  Here! Look at me! Over here!
   sweet  Hey! Hey, follow me!
+
+words enough
+  rough  Forget this! I'm gone!
+  rough  You're crazy! I'm out!
+  plain  I can't do this! I'm out of here!
+  plain  That's it for me! I'm leaving!
+  sweet  No more! Please, I'm going!
+  sweet  Stop! I'm leaving, I'm leaving!
+
+words goround
+  rough  Keep them busy. I'm going round.
+  plain  I'll go round the side. Keep shooting.
+  sweet  I'm going round. Be careful, all of you.

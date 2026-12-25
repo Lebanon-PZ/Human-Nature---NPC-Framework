@@ -287,7 +287,7 @@ Each stage ends with a test button, and with the Stress test in a form that suit
 | T4 | **Roles** | **Built** (v0.3.6). Who goes first, who stays back, who carries, who takes over | T2, T3 |
 | T5 | **Against zombies, standing** | **Built** (v0.3.7). Sharing them out; holding a doorway; swapping out; covering the busy one; quiet first | T4 |
 | T6 | **Against zombies, moving** | **Built on the desk** (2026-12-25), not yet run in the game. Backing off in turns; pulling them away; getting someone up; shutting it behind; a meeting place and regrouping | T5 |
-| T7 | **Against people** | Cover; keep their heads down and go round; ambush; surround; break away | Survivor against survivor |
+| T7 | **Against people** | **Built in part, on the desk** (2026-12-25), not yet run in the game. Cover; keep their heads down and go round; ambush; surround; break away | Survivor against survivor |
 | T8 | **Reading and answering** | The table in section 9, one row at a time, each with a test where one side does it and the other must notice | T7 |
 | T9 | **Several squads** | Aims handed down; squads with jobs; messages late and lost; splitting, joining, taking over | T4, and groups big enough |
 | T10 | **Far away, more players, and a review** | Squads on paper as one roll each; squads with players in them; a two-sided Stress test at size | Paper life, multiplayer |
@@ -414,6 +414,19 @@ Every number is at the top of its file, Joe's to change. Test: "Walk-together te
 - **Doors.** Backing off through a door, the last one through shuts it.
 - **Not built:** somebody left on the wrong side of a door on purpose; the place agreed on shown on your map.
 - Tests: "Back-off test", "Get-up test", "Meeting-place test", "Draw-off test", Routes page. Harness: `lua5.1 tests/test_squads.lua`.
+
+**T7 as built (night of 2026-12-25; `HN_Cover.lua`, `HN_Skirmish.lua`).** On the desk, not yet run in the game. Who fights whom and why stays where it was (`HN_Feud`, `HN_Defend`); this is only what they do in it. My choices where the plan was open (numbers at the top of each file, Joe's to change):
+
+- **Cover** is what the game's own line test calls blocked: walls, shut doors, corners. A window is none. A car stops half the shots at somebody right behind it. They go by where the other was last seen. They stay down longer the more has come their way, step out for a shot or two, and load behind the wall. Somebody comes round it: another place.
+- **Distance.** With a gun and somebody at them with a bat, they get away and shoot again, three times at most.
+- **A bat against a gun.** Ordinary people do not run at it across the open. They go from wall to wall, or leave. The reckless run; so does somebody whose friend is shooting at that one, or who sees them loading.
+- **Two at a time** hand to hand. The others stand round, and come in when there is room or when they see a back.
+- **Going round.** Three or more, one of them shooting, nothing gained for six seconds: one goes round the side.
+- **Breaking.** Near misses, wounds, a friend down, dead or running wear on them (0 to 100), and it fades. At three marks they ask themselves again whether to go on. It is not HN_Pressure's number: that one drops to nothing in seconds when no zombies are about.
+- **The next one.** One of theirs is down and his friends fight on: so do they. Friends who see it come in, by the same weighing, and nobody walks off because of the noise while friends are in it.
+- Ten fights of three against three, with and without: 34 percent of the time in some gun's sight where it was 80; 40 hits where it was 74.
+- **Not built:** ambush, surround, bringing zombies down on them (Joe's call 4), talking first and giving up beyond what the signs do already, picking whom to drop first, a leader calling everybody off at once.
+- Tests: "Firefight test", "Gang-up test", Routes page.
 
 **Asked for by Joe on 2026-12-24, next after T5, each its own version:**
 

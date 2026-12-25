@@ -7497,3 +7497,30 @@ b.goes = 3 - b.goes
 - They gave up their place in the group because their nerve said no, and then stood there alone, fighting. Asked by themselves they would have stayed. Now somebody who would stand anyway stays with the others.
 
 **Try it.** In `HN_Back.lua`, set `Back.BOUND = 2` and press "Back-off test" on the Routes page: they shuffle back in tiny steps and get nowhere.
+
+## Squads 2. A function in front of a function (tactics stage T7)
+
+**What we built.** People in a gunfight get behind a wall, step out, shoot, and step back. With bats, two go in and the others stand round.
+
+**How does new behaviour get into an old fight without rewriting it?** In Lua a function is a value like a number. So a file that comes later can keep the old one and put its own in front:
+
+```lua
+local finish = Feud.finish
+Feud.finish = function(body, rec, st, why)
+    local f = st.feud
+    loose(st)
+    finish(body, rec, st, why)
+    if Skirmish.ON and f ~= nil and f.mode == "fight" ... then Skirmish.next(...) end
+end
+```
+
+`finish` still holds the old function. Everybody who calls `Feud.finish` gets the new one, which does its bit, calls the old one, and then asks "is there another of them?". Two things to watch. It only works for calls that go through the table (`Feud.finish(...)`), not for a `local function` inside the old file. And read what you need before you call the old one: after `finish`, `st.feud` is gone, so I keep it in `f` first.
+
+**Cover is a question, not a list.** Nothing in the game says "this is cover". For each square near by with something solid on the enemy's side we ask the game's own line test: could you see me from there? No? Then: is there a square next to it from where I could shoot? That is the whole of it.
+
+**What went wrong.**
+- I called something `st.round`. The walking code had been using `st.round` for "going round a building" for months. The first try had three people "going round the enemy" who had never been told to. Lesson 278 says: search before you add a name. I had read it an hour before.
+- Behind a wall you can't see the other one. The old rule said "they have not seen you for three seconds, so you backed off, so the fight is over". Two right rules, and together they made cover end every fight. When you add something that hides people, look for every rule that asks "can they see?".
+- Friends of a man in a gunfight walked away, because "gunfire brings zombies". A sensible rule, for somebody whose friend is not in it.
+
+**Try it.** In `HN_Skirmish.lua`, set `Skirmish.PER = 9` and press "Gang-up test" on the Routes page: all four pile in at once.

@@ -866,8 +866,9 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
         -- coming, so hearing it does not walk them off. Where it sounded is still noted
         -- above. (v0.2.23: nor do they turn to it: the one they are fighting comes first.)
         -- (v0.3.4) nor those who were asked to go in and fight it (HN_Ask)
-        local asked = HN.Ask ~= nil and HN.Ask.helping(st)
+        local asked = HN.Ask ~= nil and HN.Ask.helping(st) or st.part ~= nil -- (T6: or has a part in what the group does)
         if go and (st.stand or asked) then go = false end
+        if go and HN.Skirmish ~= nil and HN.Skirmish.mateFights(rec, st, now) then go = false end -- (T7: not while friends of theirs are in it)
         if go then
             st.hCloseAt = now
             if st.smash ~= nil then
