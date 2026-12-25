@@ -25,13 +25,13 @@ The fighting itself is what is there already: they are given a zombie the way fr
 
 Joe, 2026-12-25: "And they clear dead zombies nearby, pile them, and burn them, as long as they aren't close enough to anything else to start a big fire. Someone watches the fire with water to put it out if it goes bad."
 
-1. By day they look round home (22 tiles) for dead zombies, a few squares a second, every two hours. Only zombies three hours dead or more (time for you to look through them). Never a survivor, never one you drag.
+1. By day they look round home (22 tiles) for dead zombies, a few squares a second, every two hours. Only zombies three hours dead or more (time for you to look through them). Never a survivor, never one you drag, never you as you walked after death (all your things are on that one).
 2. Two people drag them, one at a time each, onto ONE square: in the game one burning square burns every body on it, so a pile needs only one small fire. At most 12.
-3. The place, 9 to 20 tiles from home: natural ground only within 4 tiles, no tree, crop, container, generator or lying thing there, and no building, car or grave within 6. That is more than fire can cross from natural ground (one square). No such place: nothing is piled and nothing burnt. Looked at again the moment before it is lit.
-4. Lighting takes 0.1 litre of petrol and one use of a light. No petrol: the pile lies there, and they pick petrol up when they find some.
-5. First somebody with two litres of water or an extinguisher stands at the side the wind comes from, the water in their hands. Nobody has water: no fire.
+3. The place, 9 to 20 tiles from home: short grass or sand only within 4 tiles (dirt, clay and paving take no strength from a fire, tall grass and bushes feed it), no tree, crop, container, generator or lying thing there, and no building, car or grave within 6. That is more than fire can cross on short grass (one square, three round an old pile). No such place: nothing is piled and nothing burnt. Looked at again the moment before it is lit.
+4. Lighting takes 0.1 litre of petrol and one use of a light. The light may be lent by somebody at home. No petrol: the pile lies there, and they pick petrol up when they find some.
+5. First somebody with a litre and a half of water or an extinguisher stands at the side the wind comes from, the water in their hands. Nobody has water: no fire.
 6. They stay until all is out. What catches beside it they put out (a litre a square). Three squares: another with water is called. Nine: everybody runs. If they are hurt, fall or have to run, somebody else takes over.
-7. It never burns where nobody is: you go more than 45 tiles off, or it burns longer than two minutes: it goes out. After a save somebody goes back to it.
+7. It is lit only while you are within 33 tiles. It never burns where nobody is: you go more than 45 tiles off, or it burns longer than two minutes: it goes out. After a save somebody goes back to it.
 8. Far away: on paper only.
 9. The world lets nothing burn (sandbox or server): nothing is noted as burning, and they try again a day later.
 

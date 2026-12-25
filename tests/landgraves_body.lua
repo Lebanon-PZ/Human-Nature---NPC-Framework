@@ -21,14 +21,14 @@ local function sq(x, y, z)
     s.getRoom, s.getBuilding = function() return nil end, function() return nil end
     s.isFree, s.isBlockedTo, s.isWaterSquare = function() return true end, function() return false end, function() return false end
     s.TreatAsSolidFloor = function() return true end
-    s.getFloor = function() return { getTextureName = function() return inn(x, y) and "floors_interior_01" or s.paved and "floors_exterior_street_01_1" or "blends_natural_01_16" end } end
+    s.getFloor = function() return { getTextureName = function() return inn(x, y) and "floors_interior_01" or s.paved and "floors_exterior_street_01_1" or s.floor or "blends_natural_01_16" end } end
     s.getObjects, s.getWorldObjects = function() return list({}) end, function() return list({}) end
     s.getSpecialObjects, s.getDeadBodys = function() return list(s.special) end, function() return list(s.dead) end
     -- (as the game does it: taken off the list of the square it calls "square", whoever is asked)
     s.removeCorpse = function(_, d) local q = d.square for i = #q.dead, 1, -1 do if q.dead[i] == d then table.remove(q.dead, i) end end end
     s.addCorpse = function(_, d) s.dead[#s.dead + 1] = d end
     s.HasTree, s.getGenerator = function() return s.tree == true end, function() return nil end
-    s.has, s.stopFire = function(_, f) return f == "burning" and s.fire == true end, function() s.fire = nil end
+    s.has, s.stopFire = function(_, f) if f == "burning" then return s.fire == true end return f ~= nil and s[f] == true end, function() s.fire = nil end
     s.isVehicleIntersecting = function() return s.car == true end
     s.AddWorldInventoryItem = function(_, i) s.things[#s.things + 1] = i end
     return s
@@ -380,7 +380,7 @@ end
 ---------------------------------------------------------------------------
 -- piling and burning
 ---------------------------------------------------------------------------
-IsoFlagType.burning = "burning"
+IsoFlagType.burning, IsoFlagType.vegitation, IsoFlagType.burntOut = "burning", "vegitation", "burntOut"
 W.items["Base.Jerry"] = { class = "Thing", kg = 1 }
 W.items["Base.Pail"] = { class = "Thing", kg = 1 }
 W.items["Base.Lighter"] = { class = "Thing", tag = "START_FIRE", uses = 5, kg = 0.1 }
@@ -402,6 +402,17 @@ do
     sq(122, 104).paved = true
     expect(not Y.safe(120, 102), "paving near it, which fire creeps along: not")
     sq(122, 104).paved = nil
+    sq(122, 104).floor = "blends_natural_01_64"
+    expect(not Y.safe(120, 102), "nor dirt, which fire runs over just the same")
+    sq(122, 104).floor = nil
+    sq(123, 104).vegitation = true
+    expect(not Y.safe(120, 102), "tall grass or a bush feeds it: not")
+    sq(123, 104).vegitation = nil
+    sq(123, 104).floor = "fencing_burnt_01_24"
+    expect(not Y.safe(120, 102), "burnt ground a body was laid on: not")
+    sq(123, 104).burntOut, sq(120, 102).floor = true, "fencing_burnt_01_29"
+    expect(Y.safe(120, 102), "but burnt out, and the old pile itself: safe again")
+    sq(123, 104).floor, sq(120, 102).floor = nil, nil
     sq(126, 102).car = true
     expect(not Y.safe(120, 102), "a car six tiles off: not")
     sq(126, 102).car = nil
@@ -492,6 +503,14 @@ do
     for _ = 1, 12 do now = now + 500 watch.own(fb, f, fst, g2, now) end
     expect(not spark.fire and near(f.inv[1].fl, 4) and sq(p.x, p.y).fire, "what catches beside it is put out with a litre; the pile burns on")
     -- too much for one
+    -- it got away, with a gap behind it
+    sq(p.x + 6, p.y).fire = true
+    sq(p.x + 4, p.y).fire = true
+    local _, off = Y.look(p)
+    sq(p.x + 4, p.y).fire = nil
+    local _, off2 = Y.look(p)
+    expect(#off == 2 and #off2 == 1, "a fire that got away is still seen when what lay between has burnt out")
+    sq(p.x + 6, p.y).fire = nil
     r.inv[3] = { t = "Base.Pail", d = "pail", w = 1, ft = "Water", fl = 3, fc = 10 }
     for i = 2, 4 do sq(p.x + 1, p.y + i - 3).fire = true end
     now = now + 500
@@ -554,8 +573,87 @@ do
     -- somebody on the pile who is not to be burnt
     for i = 1, 3 do corpse("q" .. i, p.x, p.y, "z") end
     expect(Y.ready(r, p) ~= nil, "three again: ready")
+    corpse("beside", p.x + 2, p.y, "z")
+    local _, why = Y.ready(r, p)
+    expect(string.find(tostring(why), "beside", 1, true) ~= nil, "not while a body lies right beside it")
+    sq(p.x + 2, p.y).dead = {}
     corpse("own2", p.x, p.y, "s").md.HNDead = "own2"
     expect(Y.ready(r, p) == nil, "but not with a survivor among them")
+    -- a car is parked by the empty place
+    sq(p.x, p.y).dead, p.n, p.seen = {}, 0, nil
+    sq(p.x + 3, p.y).car = true
+    local p2 = Y.place(r)
+    expect(p2 ~= nil and p2 ~= p and Y.safe(p2.x, p2.y), "something stands by the empty place now: another one")
+    -- and by a full one
+    sq(p.x + 3, p.y).car = nil
+    for i = 1, 3 do corpse("w" .. i, p2.x, p2.y, "z") end
+    p2.n = 3
+    sq(p2.x, p2.y + 3).car = true
+    for i = 1, Y.BAD do
+        r.gNo, Y.watch.h = nil, nil
+        burn.own(b, r, st, { name = "burn", goal = burn }, now)
+    end
+    expect(roots.pyres.h == nil, "refused three times for the place: it is given up")
+    -- what a reader found (2026-12-25)
+    local function round() -- one look round
+        Y.seen = {}
+        for _ = 1, 30 do now = now + 1000 if Y.scan(r) and Y.seen.h.at ~= nil then break end end
+        return #Y.seen.h.list
+    end
+    wipe()
+    roots.pyres = { h = { x = 112, y = 112, n = 9 }, other = { x = 90, y = 100, n = 2 } }
+    corpse("t1", 90, 100, "z") corpse("t2", 91, 101, "z")
+    expect(round() == 0 and roots.pyres.h.n == 0, "the pile of the house next door is left alone; and one's own is counted again")
+    expect(Y.others(95, 104, "h", Y.WIDE) and not Y.others(98, 100, "h", Y.WIDE), "nor is a new one made right by it")
+    corpse("t3", 113, 112, "z") corpse("t4", 112, 112, "z")
+    expect(round() == 1 and roots.pyres.h.n == 1, "one that lies right beside the pile is fetched too")
+    sq(113, 112).fire = true
+    expect(round() == 0, "but none out of a fire")
+    sq(113, 112).fire = nil
+    -- you, as you walked after death
+    local yz = { md = {} }
+    yz.isReanimatedPlayer, yz.getModData = function() return yz.again == true end, function() return yz.md end
+    Y.risen(yz)
+    expect(yz.md.HNYou == nil, "any zombie: no note")
+    yz.again = true
+    Y.risen(yz)
+    expect(yz.md.HNYou == true, "you, risen and killed again: a note on it")
+    local yc = corpse("yc", 112, 112, "z")
+    yc.md.HNYou = true
+    expect(not Y.takes(yc) and select(2, Y.pile(roots.pyres.h)) == false, "so you are neither carried there nor burnt")
+    sq(112, 112).dead, sq(113, 112).dead = {}, {}
+    -- the water, the light
+    for i = 1, 3 do corpse("u" .. i, 112, 112, "z") end
+    p = roots.pyres.h
+    p.n, Y.seen.h, Y.watch.h = 3, nil, nil
+    r.gNo, f.gNo, r.x, r.y, f.x, f.y = nil, nil, 102, 102, 103, 103
+    f.inv = { { t = "Base.Pail", d = "pail", w = 1, ft = "Water", fl = 1, fc = 1 }, { t = "Base.Pail", d = "pail", w = 1, ft = "Water", fl = 0.9, fc = 1 }, { t = "Base.Lighter", d = "lighter", w = 0.1, lt = true, u = 5 } }
+    expect(Y.pick("h", r.id) == f, "a bottle and nine tenths of one are enough to stand by with")
+    r.inv = { { t = "Base.Jerry", d = "can", w = 1, ft = "Petrol", fl = 0.5, fc = 5 } }
+    st.goal, fst.goal = nil, nil
+    expect(score(burn, r, st) > 0, "the petrol with one, the lighter with the other: lent")
+    getSpecificPlayer = function() return { getX = function() return 162 end, getY = function() return 112 end, isDraggingCorpse = function() return false end } end
+    expect(score(burn, r, st) == 0, "you fifty tiles off: not now, it would be put out at once")
+    getSpecificPlayer = function() return nil end
+    -- the watch leaves the post
+    Y.watch.h = { id = f.id, lighter = r.id, since = now }
+    g2 = { name = "firewatch", goal = watch }
+    for _ = 1, 6 do now = now + 1000 watch.own(fb, f, fst, g2, now) end
+    local was = Y.watch.h.ready
+    watch.ownStop(g2)
+    expect(was == true and Y.watch.h.ready == nil, "the watch goes to eat: nobody stands by until they are back")
+    -- a dump that is gone
+    p.dump = true
+    round()
+    expect(roots.pyres.h == nil, "your dump is gone: they find a place of their own again")
+    -- what looking for a place costs where there is none
+    wipe()
+    for x = 74, 131, 7 do for y = 74, 131, 7 do sq(x, y).tree = true end end
+    local asked, get = 0, getCell
+    getCell = function() asked = asked + 1 return get() end
+    local none = Y.place(r)
+    getCell = get
+    expect(none == nil and asked < 5000, "a wood all round: found out without asking every square many times over (" .. asked .. ")")
     -- nowhere safe
     wipe()
     for x = 70, 135 do for y = 70, 135 do sq(x, y).paved = true end end

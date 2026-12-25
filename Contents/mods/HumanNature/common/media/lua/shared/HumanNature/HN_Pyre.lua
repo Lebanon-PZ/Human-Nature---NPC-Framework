@@ -8,14 +8,15 @@
 --  * One burning square burns every body on it, in ten seconds. So a pile is ONE square, and wants one fire.
 --    Burning a body is StartFire(square, true, 100, 700): it lasts about 25 seconds. It takes 0.1 l of
 --    petrol and one use of a light (ISBurnCorpseAction).
---  * A fire has strength: 100, less what the ground asks (natural ground 35, tarmac 80). Each square it goes
---    to costs that again. From natural ground it gets to the squares right beside it and no further. But
---    paving, planks and most floors ask nothing: along those it goes on and on, and in a house it feeds
---    itself. That, and not distance alone, makes a big fire.
+--  * A fire has strength: 100, less what the ground asks (grass and sand 35, tarmac 80). Each square it goes
+--    to costs that again. From short grass it gets to the squares right beside it and no further. But dirt,
+--    clay, paving, planks and most floors ask nothing: along those it goes on and on, and in a house it feeds
+--    itself. Tall grass, bushes and wild plants give it 50 more. That, and not distance alone, makes a big fire.
+--    Burnt grass asks nothing either, but it does not spread to a square that is burnt out.
 --  * Rain stops it spreading. Wind does nothing to it. Trees, walls, furniture and things on a burning
 --    square burn. A sandbox with fire spread off keeps it where it is.
 --  * A square is put out with a litre of water (ten uses of 0.1 l) or one use of an extinguisher, 50 ticks.
--- So a safe place (Pyre.safe) is natural ground, all of it, Pyre.CLEAR tiles round the pile, with no tree,
+-- So a safe place (Pyre.safe) is short grass or sand, all of it, Pyre.CLEAR tiles round the pile, with no tree, bush,
 -- crop, wall, fence, container, generator or thing lying there, no building or car within Pyre.WIDE, and
 -- no grave of theirs. That is twice as far as it can get, and more.
 --
@@ -39,7 +40,7 @@
 --
 -- Call rate: Pyre.step once a game second. Looking for bodies: Pyre.SCAN squares a second (two calls each),
 -- for one household at a time, 12 seconds, every two game hours, by day, with somebody at home. While
--- one burns: 49 squares a second. Otherwise a few compares. Scores when the picker thinks. Two bodies
+-- one burns: 121 squares a second, by two of them (more only if it gets away). Otherwise a few compares. Scores when the picker thinks. Two bodies
 -- dragged at a time for a household, Pyre.MOST in a pile, Pyre.FIRES squares lit at once.
 
 local HN = require "HumanNature/HN_Core"
@@ -73,17 +74,20 @@ Pyre.FRESH = 3             -- hours a body is left alone
 Pyre.HANDS, Pyre.TRIPS = 2, 6
 Pyre.MOST, Pyre.LEAST = 12, 3
 Pyre.FIRES = 3
+Pyre.BAD = 3               -- refused so often for the place: another place
 Pyre.SCORE = { pile = 15, burn = 17, ready = 28, watch = 93, away = 95 }
 Pyre.DAY = { 7, 18 }
 Pyre.HP = 60
 Pyre.PETROL = 0.1
 Pyre.LITRE = 1             -- of water a square
-Pyre.WATER = 2             -- litres a watch wants to have
+Pyre.WATER = 1.5           -- litres a watch wants to have
 Pyre.TICKS = { pour = 110, douse = 50 }
 Pyre.POST = 4.5            -- tiles from the pile
 Pyre.CALL, Pyre.LOST = 3, 9
+Pyre.REACH = 30            -- a fire that got away is followed so far
 Pyre.LONGEST_MS = 120000   -- a pile burns 25 seconds: after so long it is put out (also after a save) ...
 Pyre.LONGEST = 6           -- ... and after so many game hours whatever the clock says
+Pyre.NEAR = 33             -- you within this: it may be lit
 Pyre.LEAVE = 45            -- you this far off: out with it, before the ground is put away
 Pyre.REST_MIN = 120
 Pyre.seen, Pyre.watch, Pyre.lost = {}, {}, {}
@@ -111,28 +115,36 @@ end
 -- The place
 ---------------------------------------------------------------------------
 
-local function natural(sq)
+-- Sand or grass: the only floors that take strength from a fire (35). Dirt and clay take none, it runs on over
+-- them (tile definitions). Grass that has burnt takes none either, but the game lets no fire SPREAD to a square
+-- marked "burnt out". A body laid down there takes that mark away (addCorpse), so by the pile it is not asked.
+local function natural(sq, by)
     local f = sq:getFloor()
     local t = f ~= nil and f:getTextureName() or nil
-    return t ~= nil and string.find(t, "blends_natural_01", 1, true) == 1
+    if t == nil then return false end
+    local n = tonumber((string.match(t, "^blends_natural_01_(%d+)$")))
+    if n ~= nil then return n < 64 and HN.mod(n, 16) < 8 end
+    n = tonumber((string.match(t, "^fencing_burnt_01_(%d+)$")))
+    return n ~= nil and n >= 24 and n <= 31 and (by or sq:has(IsoFlagType.burntOut) == true)
 end
--- Nothing on it that burns or that anybody would miss.
-local function bare(sq)
-    if not sq:isOutside() or not natural(sq) or sq:HasTree() or not sq:isFree(false) or sq:getSpecialObjects():size() > 0 or sq:getWorldObjects():size() > 0 or sq:getGenerator() ~= nil then return false end
+-- Nothing on it that burns or that anybody would miss. (Tall grass, bushes, wild plants: each gives a fire 50 more.)
+local function bare(sq, by)
+    if not sq:isOutside() or not natural(sq, by) or sq:has(IsoFlagType.vegitation) or sq:HasTree() or not sq:isFree(false) or sq:getSpecialObjects():size() > 0 or sq:getWorldObjects():size() > 0 or sq:getGenerator() ~= nil then return false end
     local l = sq:getObjects()
     for i = 0, l:size() - 1 do if (l:get(i):getContainerCount() or 0) > 0 then return false end end
     return SFarmingSystem == nil or SFarmingSystem.instance:getLuaObjectAt(sq:getX(), sq:getY(), 0) == nil
 end
--- May it burn here? wide: squares round (x, y) that may burn as well (a dump). Second answer: why not.
+-- May it burn here? wide: squares round (x, y) that may burn as well (a dump). Then: why not; the square in the
+-- way, and how near to it no fire may be.
 function Pyre.safe(x, y, wide)
     local clear, far = Pyre.CLEAR + (wide or 0), Pyre.WIDE + (wide or 0)
     for dx = -far, far do
         for dy = -far, far do
             local sq = square(x + dx, y + dy)
             if sq == nil then return false, "not all of it is loaded" end
-            if sq:isInARoom() or not sq:isOutside() then return false, "a building is too near" end
-            if sq:isVehicleIntersecting() then return false, "a car is too near" end
-            if math.max(math.abs(dx), math.abs(dy)) <= clear and not bare(sq) then return false, "something near it could catch" end
+            if sq:isInARoom() or not sq:isOutside() then return false, "a building is too near", x + dx, y + dy, far end
+            if sq:isVehicleIntersecting() then return false, "a car is too near", x + dx, y + dy, far end
+            if math.max(math.abs(dx), math.abs(dy)) <= clear and not bare(sq, math.max(math.abs(dx), math.abs(dy)) <= 1 + (wide or 0)) then return false, "something near it could catch", x + dx, y + dy, clear end
         end
     end
     for _, g in ipairs(Bury.graves()) do if math.abs(g.x - x) <= far and math.abs(g.y - y) <= far then return false, "a grave is too near" end end
@@ -144,22 +156,43 @@ function Pyre.dump(rec)
     local id, base = HN.Watch.base(rec)
     return id ~= nil and base ~= nil and base.parts ~= nil and HN.Base.parts(base, "dump")[1] or nil
 end
+-- Is this by the pile of another home?
+function Pyre.others(x, y, b, r)
+    for k, q in pairs(all()) do if k ~= b and q.x ~= nil and math.abs(q.x - x) <= r and math.abs(q.y - y) <= r then return true end end
+    return false
+end
 -- The pile of this home: { x, y, ... }, chosen the first time; nil: nowhere.
 function Pyre.place(rec)
     local b, t = rec.home.b, all()
+    if t[b] ~= nil and t[b].lit ~= nil then return t[b] end
     local d = HN.tryOnce("pyre.dump", Pyre.dump, rec)
     if d ~= nil and d.z == 0 then
         if t[b] == nil or t[b].x ~= d.x or t[b].y ~= d.y then t[b] = { x = d.x, y = d.y, dump = true } end
         return t[b]
     end
     local p = t[b]
-    if p ~= nil and p.x ~= nil and not p.dump then return p end
+    if p ~= nil and p.x ~= nil and not p.dump then
+        -- (an empty one is looked at again, once in two hours: there may stand something by now)
+        if (p.n or 0) > 0 or p.lit ~= nil or p.seen ~= nil and Places.now() - p.seen < Pyre.SCAN_MIN or square(p.x, p.y) == nil then return p end
+        p.seen = Places.now()
+        if Pyre.safe(p.x, p.y) then return p end
+        t[b], p = nil, nil
+    end
     if p ~= nil and p.no ~= nil and Places.now() < p.no then return nil end
-    local best, bestD = nil, nil
+    -- (nearest first would want a sort; what stood in the way of one is asked first of the next: a few hundred
+    -- squares instead of many thousand)
+    local best, bestD, ways = nil, nil, {}
+    local function may(x, y)
+        for i = 1, #ways do local w = ways[i] if math.abs(w[1] - x) <= w[3] and math.abs(w[2] - y) <= w[3] then return false end end
+        if Pyre.others(x, y, b, Pyre.WIDE) then return false end
+        local ok, _, wx, wy, r = Pyre.safe(x, y)
+        if wx ~= nil then ways[#ways + 1] = { wx, wy, r } end
+        return ok
+    end
     for dx = -Pyre.TO, Pyre.TO, 2 do
         for dy = -Pyre.TO, Pyre.TO, 2 do
             local r = dx * dx + dy * dy
-            if r >= Pyre.FROM * Pyre.FROM and r <= Pyre.TO * Pyre.TO and (bestD == nil or r < bestD) and Pyre.safe(rec.home.x + dx, rec.home.y + dy) then best, bestD = { x = rec.home.x + dx, y = rec.home.y + dy, n = 0 }, r end
+            if r >= Pyre.FROM * Pyre.FROM and r <= Pyre.TO * Pyre.TO and (bestD == nil or r < bestD) and may(rec.home.x + dx, rec.home.y + dy) then best, bestD = { x = rec.home.x + dx, y = rec.home.y + dy, n = 0 }, r end
         end
     end
     t[b] = best or { no = Places.now() + 1440 }
@@ -170,17 +203,27 @@ end
 -- The bodies
 ---------------------------------------------------------------------------
 
+-- Nobody's to burn: a survivor, you, or you as you walked after death, with all you had on you (HNYou, put there
+-- when that one is killed; the game hands the note on to the body).
+local function spared(d)
+    if not d:isZombie() then return true end
+    local md = d:hasModData() and d:getModData() or nil
+    return md ~= nil and (md.HNDead ~= nil or md.HNYou ~= nil) or Bury.keeps(d)
+end
+function Pyre.risen(z) if z:isReanimatedPlayer() then z:getModData().HNYou = true end end
+Events.OnZombieDead.Add(function(z) HN.tryOnce("pyre.you", Pyre.risen, z) end)
 -- One of the dead they may take away?
 function Pyre.takes(d)
-    if d:isAnimal() or not d:isZombie() or (d:hasModData() and d:getModData().HNDead ~= nil) or Bury.keeps(d) then return false end
+    if d:isAnimal() or spared(d) then return false end
     if getGameTime():getWorldAgeHours() - d:getDeathTime() < Pyre.FRESH then return false end
     for _, q in pairs(Bury.drag) do if q.dead == d then return false end end
     local you = getSpecificPlayer(0)
     return not (you ~= nil and you:isDraggingCorpse() and HN.dist2(you:getX(), you:getY(), d:getX(), d:getY()) <= 9)
 end
-local function bodyOn(sq)
+local function bodyOn(sq, b)
     local l = sq ~= nil and sq:getDeadBodys() or nil
-    for i = 0, l ~= nil and l:size() - 1 or -1 do if Pyre.takes(l:get(i)) then return l:get(i) end end
+    if l == nil or l:size() == 0 or burning(sq) or Pyre.others(sq:getX(), sq:getY(), b, 1) then return nil end
+    for i = 0, l:size() - 1 do if Pyre.takes(l:get(i)) then return l:get(i) end end
     return nil
 end
 -- How many lie on the pile, and may all of them be burnt?
@@ -194,7 +237,7 @@ function Pyre.pile(p)
             local here = l ~= nil and l:size() or 0
             for i = 0, here - 1 do
                 local d = l:get(i)
-                if not d:isAnimal() and (not d:isZombie() or d:hasModData() and d:getModData().HNDead ~= nil or Bury.keeps(d)) then ok = false end
+                if not d:isAnimal() and spared(d) then ok = false end
             end
             if here > 0 then n = n + here sqs[#sqs + 1] = { p.x + dx, p.y + dy, here } end
         end
@@ -215,10 +258,16 @@ function Pyre.scan(rec)
     local p = all()[b]
     for _ = 1, Pyre.SCAN do
         local x, y = h.x - Pyre.R + HN.mod(s.i, w), h.y - Pyre.R + floor(s.i / w)
-        if not (p ~= nil and p.x ~= nil and math.abs(p.x - x) <= 1 and math.abs(p.y - y) <= 1) and bodyOn(square(x, y)) ~= nil then s.new[#s.new + 1] = { x = x, y = y } end
+        if not (p ~= nil and p.x == x and p.y == y) and bodyOn(square(x, y), b) ~= nil then s.new[#s.new + 1] = { x = x, y = y } end
         s.i = s.i + 1
         if s.i >= w * w then
             s.list, s.new, s.i, s.at = s.new, nil, 0, Places.now()
+            -- (you may have cleared it yourself, or drawn your dump somewhere else)
+            if p ~= nil and p.dump and p.lit == nil then
+                local d = HN.tryOnce("pyre.dump", Pyre.dump, rec)
+                if d == nil or d.x ~= p.x or d.y ~= p.y then all()[b], p = nil, nil end
+            end
+            if p ~= nil and p.x ~= nil and p.lit == nil and square(p.x, p.y) ~= nil then p.n = Pyre.pile(p) end
             if #s.list > 0 then for id in pairs(HN.RT.bodies) do local r = Store.get(id) if r ~= nil and r.home ~= nil and r.home.b == b then Goals.news(id) end end end
             return true
         end
@@ -284,7 +333,7 @@ Goals.add({
             if g.q == nil then return over("has cleared away the dead", 30) end
             table.remove(s.list, g.qi)
         end
-        local dead = bodyOn(square(g.q.x, g.q.y))
+        local dead = bodyOn(square(g.q.x, g.q.y), b)
         if dead == nil then g.q = nil return nil end
         local sx, sy = Places.standBeside(g.q.x, g.q.y, 0, body:getX(), body:getY())
         local there = false
@@ -308,11 +357,11 @@ Carry.readHook = function(item, e)
     if Pyre.ON and e.t == "Base.Extinguisher" then e.ex = item:getCurrentUses() end
 end
 local function wet(e) return (e.ft == "Water" or e.ft == "TaintedWater") and (e.fl or 0) > 0 end
--- How many squares they could put out.
+-- Litres of water they have; one use of an extinguisher counts as one (that is a square, either way).
 function Pyre.water(rec)
     local l, ex = 0, 0
     Carry.best(rec, function(e) if wet(e) then l = l + e.fl elseif (e.ex or 0) > 0 then ex = ex + e.ex end return nil end)
-    return floor(l / Pyre.LITRE + 0.001) + ex
+    return l + ex + 0.0001
 end
 local function shows(rec) return Carry.best(rec, function(e) if (e.ex or 0) > 0 then return 100 end return wet(e) and e.fl or nil end) end
 function Pyre.spend(rec)
@@ -332,13 +381,28 @@ function Pyre.spend(rec)
 end
 function Pyre.petrol(rec) return Carry.best(rec, function(e) return e.ft == "Petrol" and (e.fl or 0) >= Pyre.PETROL and e.fl or nil end) end
 
+-- A light: their own, or lent by somebody at home. The entry, and whose it is.
+local function lightFor(rec)
+    local l = Fire.means(rec).light
+    if l ~= nil then return l, rec end
+    for _, m in ipairs(Cull.household(rec.home.b)) do
+        l = Fire.means(m.rec).light
+        if l ~= nil then return l, m.rec end
+    end
+    return nil
+end
+-- You are near enough for it to burn to the end before the ground is put away.
+local function inReach(p)
+    local you = getSpecificPlayer(0)
+    return you == nil or HN.dist2(you:getX(), you:getY(), p.x, p.y) <= Pyre.NEAR * Pyre.NEAR
+end
 -- Who of the house could stand watch: the one with the most water; the one who lights it only if there is
 -- nobody else.
 function Pyre.pick(b, lighter, no)
     local best, bestV = nil, nil
     for _, m in ipairs(Cull.household(b)) do
         local w = Pyre.water(m.rec)
-        if w * Pyre.LITRE >= Pyre.WATER and not (no ~= nil and no[m.rec.id]) and fit(m.rec, m.st) and not Goals.urgent(m.st) and HN.dist2(m.body:getX(), m.body:getY(), m.rec.home.x, m.rec.home.y) <= 1600 then
+        if w >= Pyre.WATER and not (no ~= nil and no[m.rec.id]) and fit(m.rec, m.st) and not Goals.urgent(m.st) and HN.dist2(m.body:getX(), m.body:getY(), m.rec.home.x, m.rec.home.y) <= 1600 then
             local v = math.min(w, 6) - (m.rec.id == lighter and 100 or 0)
             if bestV == nil or v > bestV then best, bestV = m.rec, v end
         end
@@ -356,8 +420,17 @@ function Pyre.ready(rec, p)
     p.n = n
     if n < Pyre.LEAST then return nil, "too few" end
     if not ok then return nil, "somebody lies there who is not to be burnt" end
-    local good, why = Pyre.safe(p.x, p.y, p.dump and 1 or 0)
-    if not good then return nil, why end
+    local w = p.dump and 1 or 0
+    local good, why = Pyre.safe(p.x, p.y, w)
+    if not good then return nil, why, true end
+    for dx = -3 - w, 3 + w do -- (whoever lies beside it would burn as well)
+        for dy = -3 - w, 3 + w do
+            if math.max(math.abs(dx), math.abs(dy)) > w then
+                local sq = square(p.x + dx, p.y + dy)
+                if sq ~= nil and sq:getDeadBodys():size() > 0 then return nil, "a body lies beside it", true end
+            end
+        end
+    end
     return sqs
 end
 -- Anybody too near the pile? but: who is lighting it.
@@ -391,7 +464,7 @@ Goals.add({
         local p, s, w = all()[b], Pyre.seen[b], Pyre.watch[b]
         if p == nil or p.x == nil or p.lit ~= nil or HN.dist2(x, y, rec.home.x, rec.home.y) > 1600 or w ~= nil and w.lighter ~= rec.id then return 0 end
         if not p.dump and ((p.n or 0) < Pyre.LEAST or (p.n or 0) < Pyre.MOST and s ~= nil and #s.list > 0) or hands(b) > 0 then return 0 end
-        if Pyre.petrol(rec) == nil or Fire.means(rec).light == nil then return 0 end
+        if Pyre.petrol(rec) == nil or not inReach(p) or lightFor(rec) == nil then return 0 end
         return Pyre.SCORE.burn
     end,
     setOut = function() return "goes to burn the pile" end,
@@ -406,8 +479,13 @@ Goals.add({
         if p == nil or p.lit ~= nil then return over("leaves the pile") end
         local w = Pyre.watch[b]
         if w == nil then
-            local sqs, why = Pyre.ready(rec, p)
-            if sqs == nil then return over("does not light the pile: " .. why, 360) end
+            local sqs, why, bad = Pyre.ready(rec, p)
+            if sqs == nil then
+                p.bad = bad and (p.bad or 0) + 1 or p.bad
+                if (p.bad or 0) >= Pyre.BAD and not p.dump then all()[b] = nil end -- (it will not get better: another place, and they are carried there)
+                return over("does not light the pile: " .. why, 360)
+            end
+            p.bad = nil
             local who = Pyre.pick(b, rec.id)
             if who == nil then return over("does not light the pile: nobody has water enough to stand by") end
             w = { id = who.id, lighter = rec.id, since = now }
@@ -446,13 +524,14 @@ Goals.add({
         local sqs, why = Pyre.ready(rec, p)
         local guard, gst = Store.get(w.id), HN.RT.walk[w.id]
         if sqs == nil then return over("does not light the pile: " .. why, 360) end
-        if guard == nil or gst == nil or Goals.urgent(gst) or w.id ~= rec.id and not w.ready or Pyre.water(guard) * Pyre.LITRE < Pyre.WATER then return over("does not light the pile: nobody stands by any more", 60) end
+        if guard == nil or gst == nil or Goals.urgent(gst) or w.id ~= rec.id and (not w.ready or gst.asleep or HN.dist2(guard.x, guard.y, p.x, p.y) > 64) or Pyre.water(guard) < Pyre.WATER then return over("does not light the pile: nobody stands by any more", 60) end
         if near(p, rec.id, 3) then return nil end
-        local can, light = Pyre.petrol(rec), Fire.means(rec).light
+        if not inReach(p) then return over("does not light the pile: you are going off", 60) end
+        local can, light, whose = Pyre.petrol(rec), lightFor(rec)
         if can == nil or light == nil then return over("has nothing left to light it with") end
         can.fl = can.fl - Pyre.PETROL
         if can.fl < 0.005 then can.fl, can.ft, can.fp = nil, nil, nil end
-        Fire.strike(rec, light)
+        Fire.strike(whose, light)
         if not Pyre.light(p, sqs) then return over("can't get it to burn", 1440) end
         rest(rec, "burn", Pyre.REST_MIN)
         Goals.news(w.id)
@@ -469,27 +548,31 @@ Goals.add({
 function Pyre.look(p)
     local mine, inn, out = {}, 0, {}
     for _, s in ipairs(p.lit ~= nil and p.lit.sq or {}) do mine[s[1] .. "," .. s[2]] = true end
-    for dx = -5, 5 do
-        for dy = -5, 5 do
-            local x, y = p.x + dx, p.y + dy
-            if burning(square(x, y)) then
-                if mine[x .. "," .. y] then inn = inn + 1 else out[#out + 1] = { x = x, y = y } end
+    -- five tiles round; and three further than it has ever got
+    local r, last, far = p.lit ~= nil and p.lit.r or 5, -1, 0
+    while last < r do
+        for dx = -r, r do
+            for dy = -r, r do
+                local x, y, m = p.x + dx, p.y + dy, math.max(math.abs(dx), math.abs(dy))
+                if m > last and burning(square(x, y)) then
+                    far = math.max(far, m)
+                    if mine[x .. "," .. y] then inn = inn + 1 else out[#out + 1] = { x = x, y = y } end
+                end
             end
         end
+        last, r = r, math.max(r, math.min(Pyre.REACH, far + 3))
     end
+    if p.lit ~= nil and r > 5 then p.lit.r = r end
     return inn, out
 end
 -- Out with all of it (ours: a fire nobody can see to must not go on).
 function Pyre.out(b, why)
     local p = all()[b]
     if p == nil or p.lit == nil then return end
-    local n = 0
-    for dx = -5, 5 do
-        for dy = -5, 5 do
-            local sq = square(p.x + dx, p.y + dy)
-            if burning(sq) then sq:stopFire() n = n + 1 end
-        end
-    end
+    local n, out = Pyre.look(p)
+    for i = 1, #out do square(out[i].x, out[i].y):stopFire() end
+    for _, s in ipairs(p.lit.sq) do local sq = square(s[1], s[2]) if burning(sq) then sq:stopFire() end end
+    n = n + #out
     Pyre.over(b)
     Pyre.count.out = Pyre.count.out + 1
     HN.log("the fire by the pile at " .. p.x .. "," .. p.y .. " is put out: " .. why .. " (" .. n .. " squares)")
@@ -531,6 +614,7 @@ Goals.add({
     own = function(body, rec, st, g, now)
         local w, p = mine(rec)
         if w == nil or p == nil then return name(rec) .. " leaves the pile" end
+        g.wb, g.wid = rec.home.b, rec.id
         local out = {}
         if p.lit ~= nil then
             local inn
@@ -610,14 +694,18 @@ Goals.add({
         body:faceLocationF(p.x + 0.5, p.y + 0.5)
         if not g.shown then
             local e = shows(rec)
-            if e == nil or Pyre.water(rec) * Pyre.LITRE < Pyre.WATER and p.lit == nil then Pyre.watch[rec.home.b] = nil return name(rec) .. " has no water to stand by with" end
+            if e == nil or Pyre.water(rec) < Pyre.WATER and p.lit == nil then Pyre.watch[rec.home.b] = nil return name(rec) .. " has no water to stand by with" end
             g.shown = true
             if Meal.start(body, rec, st, { move = "watch", tool = instanceItem(e.t) }, now) then g.mealOf = st end -- (no move of its own: only the water in their hands)
             if not w.ready and w.id == rec.id then w.ready = true say(rec, body, st, "firewatch") Goals.news(w.lighter) end
         end
         return nil
     end,
-    ownStop = function(g) g.till, g.shown = nil, nil end,
+    ownStop = function(g) -- (gone from the post before it was lit: nobody stands by until they are back)
+        g.till, g.shown = nil, nil
+        local w = g.wb ~= nil and Pyre.watch[g.wb] or nil
+        if w ~= nil and w.id == g.wid and all()[g.wb] ~= nil and all()[g.wb].lit == nil then w.ready = nil end
+    end,
 })
 
 -- Out of hand: away from it.
@@ -663,7 +751,7 @@ function Pyre.tend(b, p, now)
     if Pyre.lost[b] == nil and (now - p.litMs > Pyre.LONGEST_MS or Places.now() - p.lit.at > Pyre.LONGEST * 60) then return Pyre.out(b, "it has burnt long enough") end
     local w = Pyre.watch[b]
     local r, body, st = w ~= nil and Store.get(w.id) or nil, w ~= nil and HN.RT.bodies[w.id] or nil, w ~= nil and HN.RT.walk[w.id] or nil
-    local gone = r == nil or body == nil or st == nil or st.fleeing or st.down ~= nil or Health.overall(r) < Pyre.HP / 2 or Pyre.water(r) < 1
+    local gone = r == nil or body == nil or st == nil or st.fleeing or st.asleep or st.down ~= nil or Health.overall(r) < Pyre.HP / 2 or Pyre.water(r) < 1
     if gone and Pyre.lost[b] == nil then
         if w == nil then w = { ready = true } Pyre.watch[b] = w end
         local other = Pyre.pick(b, nil, w.id ~= nil and { [w.id] = true } or nil)
@@ -720,6 +808,7 @@ local function wantsPetrol(rec)
 end
 Carry.wantHooks[#Carry.wantHooks + 1] = function(rec, st, item)
     if not Pyre.ON or instanceof(item, "Food") or instanceof(item, "Clothing") then return false end
+    if item:getFullType() == "Base.Extinguisher" then return rec.home ~= nil and all()[rec.home.b] ~= nil and (all()[rec.home.b].n or 0) >= Pyre.LEAST and Pyre.water(rec) < Pyre.WATER and item:getCurrentUses() > 0 end
     local fc = item:getFluidContainer()
     if fc == nil or fc:isEmpty() or fc:getAmount() < Pyre.PETROL or tostring(fc:getPrimaryFluid():getFluidTypeString()) ~= "Petrol" or not wantsPetrol(rec) then return false end
     local wio = item:getWorldItem()

@@ -8187,3 +8187,11 @@ The same for the watch (still there? still has water?) and for anybody who stand
 **The other half.** Anything that can go on without you needs an end of its own. A fire of theirs goes out when you are too far off to see it, when it has burnt too long, and it is looked after again when you load a save. None of these happen on a good day. They are there for the others.
 
 **Try it.** In `HN_Pyre.lua` set `Pyre.CLEAR = 8`: round most houses they find no place any more, and nothing is burnt.
+
+**What went wrong.** My first version called every natural floor safe. A reader looked at the game's own list of tiles and found that only grass and sand slow a fire. Dirt takes nothing from it, so on a dirt yard the fire would have run to the house. Now the number in the tile's name is asked:
+
+```lua
+if n ~= nil then return n < 64 and HN.mod(n, 16) < 8 end -- grass and sand; not dirt, not clay
+```
+
+One name can cover things that behave differently. Look at the whole list before you trust the name.
