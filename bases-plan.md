@@ -1,0 +1,45 @@
+# Bases: claiming, building, and other people's
+
+Written 2026-12-25, at Human Nature v0.3.9, from Joe's order of that night: "base claiming (like jeems extension, I want a ui like it) and base building both PC base and NPC base using ghost builds for PC base and modules for PC base and NPC bases". Each stage: built, checked on the desk and in the game, one commit, one lesson. Everything organic: a base is a house somebody lives in, and it grows because somebody does the work. Nothing appears by itself.
+
+## What a base is
+
+A name, one or more **grounds** (rectangles on the ground), and the **buildings** that stand in them. Inside it **parts**: rooms to sleep in, stores (a cupboard and what belongs in it), guard posts. Later: plans of things to build. Saved as `Store.houses("base")[id]`.
+
+It joins what is there already. The house you live in with others (`HN_House`), "your base" for looking round (`Feud.yourBase`) and the larder (`HN_Larder`) all ask `HN_Base` as well, so nobody has to be told twice.
+
+## Stages
+
+| | Stage | What you can do then | Code runs |
+|---|---|---|---|
+| B1 | **Claim** | Open the base window with a key, make the house you stand in your base with one press, or draw its grounds on the ground; add land, rename, give it up; see it on the ground and on a small plan in the window | Only while the window is open or you draw |
+| B2 | **Parts** | Mark sleeping rooms, stores by kind, guard posts. The people who live with you use them: food into the food store, a watch at the posts | On marking; for those who live there with the goals they have |
+| B3 | **Ghost builds** | Choose a thing from the game's own list, place it as a ghost, many at once; build it yourself or let friends build it with real materials, tools and time. Too much for one go: several trips, laid down at the site | Drawing while ghosts are in sight; a friend's work once a second |
+| B4 | **Modules** | Place a whole ready-made piece (a gate, a watch post, a fence corner) as ghosts in one go | On placing |
+| B5 | **Other people's bases** | Households make their place better over days with the same modules: boarded windows, a fence, a store. Seen being done when you are near; on paper when far | Once a game hour for each household |
+
+## How it is used: the base mode
+
+The first version was a window: a list, a small map, numbered lines. Joe, the same night: "That UI is awful, look at jeems extension with its nice tabs. Look at rimworld with its nice ui. Look at fallout 4 with its mechanics". So it is not a window now but a mode you stand in (`HN_BaseMode`):
+
+- **One key** (semicolon at first, in the options) in, the same key or Esc out. The world stays in sight and you walk about in it.
+- **Along the foot:** tabs (Build, Zones, People, Stores, Plans, Land); in each, pictures in a grid; for building, its kinds down the side. At the right a card about the one you point at: what it takes, how much of that there is, who can do it.
+- **Top left:** the base and what there is to build with. Everything that lies or is stored in the base counts, and what you carry.
+- **Top right:** what is wrong or missing. Point at a line and the place lights up.
+- **On the ground:** you place things where they go. Drag a wall both ways: all four sides of a room. R turns, X takes plans away, the right button puts down what is in your hand.
+- **People to things:** pick a person, click a guard post: it is theirs.
+- Colours as in `ui-plan.md`: ember only on what is in your hand. No right-click menus. With a controller: shoulder buttons for the tabs, the pad for the pictures and the mark on the ground.
+
+## My choices (Joe's to change, at the top of `HN_Base.lua`)
+
+- No signs to be crafted, no cost: claiming is saying "this is mine". (Signs were his earlier idea; they can come on top.)
+- Grounds from 3 to 60 tiles a side, together no more than 6 rectangles; bases may not overlap; no limit on how many bases.
+- "This house": the building and three tiles round it.
+- A base is not on a floor: it is the ground and everything over it.
+- **Prefabs are built realistically** (Joe, 2026-12-25: "When I do incorporate prefabs, it's built realistically"): a prefab is a list of plans in order. People build it one object at a time, from real stock, with the skill and the time the game asks. It can stop anywhere and stay half built.
+- Watch: the day in six turns of four hours, a third of the people at most; a post you gave somebody is theirs two turns out of three.
+- Building: by daylight, by whoever has the skill (the game's numbers), after needs and watch. A wall wants its frame first: planned as both.
+- Your people never break a window of your base to get in or out.
+- Other people (B5): what they want is weighed (`Settle.wants`), one wish at a time, from the same ready pieces. Hours of work far away are one saved number; they are turned into things only out of your sight.
+- The prefab workshop also made a planner for bigger bases that grow square by square, with a fence that follows cars, hedges and houses (`HN_Grow.lua` in its hand-off). It is not in the mod yet: it keeps tens of thousands of numbers for each base in the save, and small homes of one to four people do not need it. When groups get big it is the next step (its own hand-off notes say how).
+- The big camps and compounds of the workshop are not in the mod either: they are laid out as whole rectangles, and nothing here appears whole.

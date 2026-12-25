@@ -1,4 +1,4 @@
-# Human Nature (v0.3.9)
+# Human Nature (v0.3.10)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -279,7 +279,9 @@ Scouting is a trip (v0.3.8; `HN_Scout.lua`): "scout ahead" sends one of them (tw
 
 Flanking by the ground (v0.3.9; `HN_Flank.lua`): "go round" (or zombies ahead, with four or more behind you) sends two of them out to posts of their own, 10 to 19 tiles to the side: across a road, or one on each side of it when you walk on it; at the corner of a house, or inside one at a window when it is not locked, nobody lives there and no zombies are near; far out in open ground. They stay while you stay and move up one at a time. Test: "Flank test" on the Routes page.
 
-Loaded line: `[HumanNature] loaded v0.3.9`.
+A base of your own (v0.3.10, `bases-plan.md`; `HN_Base.lua`, `HN_BaseMode.lua`, `HN_Watch.lua`, `HN_Build.lua`, `HN_Ghost.lua`, `HN_Work.lua`, `HN_Module.lua`): press `;` (in the options) and you are in the base mode. Make the house you stand in your base, or draw your own land. Tabs along the foot: build, zones, people, stores, others, plans, land. Pick a picture and place it on the ground: anything the game lets you build, boards over a window, or a whole piece (a bunk, a gate, a stretch of wall, a kitchen yard), dragged for a row or a room. It stands there as a ghost until somebody builds it: whoever lives with you and knows how, by day, with real planks and nails out of your cupboards or off your ground, a hammer in hand, for as long as it takes a player; or you ("Build it myself"). Guard posts are stood at in turns, day and night; whoever stands there calls out the dead. Food goes to the cupboard you choose. Cost: the mode while it is open; a look every two seconds for plans near you; one job a second for somebody building. Tests: "Base test", "Build test" on the Routes page.
+
+Loaded line: `[HumanNature] loaded v0.3.10`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

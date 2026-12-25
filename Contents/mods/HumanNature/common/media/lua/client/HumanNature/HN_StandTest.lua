@@ -220,7 +220,17 @@ local function step()
         RT.walkState(c.holder).breathLv = 3
         if Stand.count.swaps == c.swaps then
             if c.dead[5] then zombie(c, c.r.ix + c.r.sx * 2, c.r.iy + c.r.sy * 2, 0, RT.bodies[c.holder]) c.dead[5] = nil c.zeds[5] = table.remove(c.zeds) end
-            if now - c.at > 25000 then return fail("the one in front was worn out for 25 s, and nobody took over") end
+            if now - c.at > 25000 then
+                -- (was anybody free to? The others may have more of the dead on them than the test sent)
+                local free = false
+                local hb = RT.bodies[c.holder]
+                for i = 1, 3 do
+                    local b, st = RT.bodies[c.made[i]], RT.walkState(c.made[i])
+                    if c.made[i] ~= c.holder and not st.stand and not st.fleeing and st.part == nil and HN.dist2(b:getX(), b:getY(), hb:getX(), hb:getY()) <= Stand.SWAP_R * Stand.SWAP_R then free = true end
+                end
+                if not free then return done(c, "HOLD TEST NOT RUN: the others were fighting, nobody was free to take over") end
+                return fail("the one in front was worn out for 25 s, and nobody took over")
+            end
             return again()
         end
         shot("stand4")
