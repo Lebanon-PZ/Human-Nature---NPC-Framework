@@ -450,11 +450,23 @@ function Travel.there(rec, tv, now)
     if tv.back and rec.home ~= nil then Travel.start(rec, "home", rec.home.x, rec.home.y, nil, now) end
 end
 
+-- A trip that no longer holds: they go with somebody now, live with you, or have found a home.
+function Travel.over(rec)
+    local tv = rec.tv
+    if tv ~= nil and (rec.party ~= nil or tv.why ~= "home" and not Travel.free(rec) or rec.home ~= nil and (tv.why == "roam" or tv.why == "danger")) then Travel.stop(rec) end
+end
+
 -- One game hour for one of them (HN_World, after the paper hour).
 function Travel.hour(rec, now, hour)
     if not Travel.ON or rec.x == nil then return end
+    Travel.over(rec)
     local tv = rec.tv
     if tv == nil then
+        local h = rec.home
+        if h ~= nil and rec.party == nil and rec.pp == nil and rec.come == nil and not Needs.asleep(rec) and HN.dist2(rec.x, rec.y, h.x, h.y) > 200 * 200 then
+            Travel.start(rec, "home", h.x, h.y, nil, now)
+            return
+        end
         if rec.tvD ~= floor(now / DAY) and hour >= 6 + floor(Dice.for01(rec, "travel.hour", 1) * 10) and not Needs.asleep(rec) and rec.pp == nil
                 and (rec.tvNo == nil or now >= rec.tvNo) and Travel.free(rec) then
             rec.tvD = floor(now / DAY)
@@ -506,6 +518,11 @@ function Travel.second()
             near[id] = wnow
             if HN.RT.bodies[id] == nil and walksNow(rec, tv, Places.now(), hour) and wnow > last then
                 local done = Travel.move(rec, tv, (wnow - last) * Travel.perMinute() * Travel.SHARE * Travel.pace(rec))
+                local l = HN.Party ~= nil and HN.Party.of(id) or nil
+                for i = 1, l ~= nil and #l or 0 do
+                    local o = Store.get(l[i])
+                    if o ~= nil and HN.RT.bodies[o.id] == nil and o.pp == nil and o.party ~= nil and o.party.lost == nil and o.party.stay == nil then Store.setPos(o, rec.x, rec.y, rec.z) end
+                end
                 if done then
                     Travel.there(rec, tv, Places.now())
                 elseif px == nil or HN.dist2(rec.x, rec.y, px, py) > Travel.NEAR_OUT * Travel.NEAR_OUT then
@@ -537,8 +554,13 @@ end
 ---------------------------------------------------------------------------
 
 function Travel.goScore(rec, st, nowMin, x, y)
+    Travel.over(rec)
     local tv = rec.tv
-    if not Travel.ON or tv == nil or tv.st ~= "go" or (st ~= nil and st.asleep) then return 0 end
+    if tv ~= nil and tv.st == "stay" and nowMin >= tv.til then
+        rec.tv = nil
+        if tv.back and rec.home ~= nil then tv = Travel.start(rec, "home", rec.home.x, rec.home.y, nil, nowMin) end
+    end
+    if not Travel.ON or tv == nil or rec.come ~= nil or tv.st ~= "go" or (st ~= nil and st.asleep) then return 0 end
     if Paper.isNight(HN.hourOfDay()) and not (tv.why == "danger" and nowMin - tv.at < Travel.FLEE_H * 60) then return 0 end
     return Travel.SCORE
 end

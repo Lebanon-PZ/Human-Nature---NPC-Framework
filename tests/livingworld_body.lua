@@ -1171,4 +1171,31 @@ do
     SandboxVars.Zombies = realZ
 end
 
+---------------------------------------------------------------------------
+-- Found while joining the night's work
+---------------------------------------------------------------------------
+do
+    worldHours, timeOfDay = 240, 12
+    placePlayer(100.5, 100.5)
+    LW.clear()
+    LW.world()
+    local HN = LW.session()
+    local T, P = HN.Travel, HN.Places
+    local far = LW.person(HN, 40000, 50000, nil, true)
+    far.x = 40600
+    T.hour(far, P.now(), 12)
+    H.expect(far.tv ~= nil and far.tv.why == "home", "600 tiles from home with nothing to do there: they set out for home")
+    local roamer, lead = LW.person(HN, 41000, 50000), LW.person(HN, 41000, 50000)
+    T.start(roamer, "roam", 43000, 50000, nil, P.now())
+    roamer.party = { w = lead.id, at = 1, why = "love" }
+    HN.Party.touch()
+    T.hour(roamer, P.now(), 12)
+    H.expect(roamer.tv == nil, "somebody who joins others gives up the trip they were on")
+    local mate = LW.person(HN, 45000, 50000)
+    HN.House.moveIn(mate, HN.House.found(far.home, far), "love", far.id)
+    mate.x, far.x = 45000, 40000
+    far.gr = nil
+    HN.FarFolk.evening(far)
+    H.expect(far.gr == nil or far.gr[mate.id] == nil, "nobody spends the evening with somebody 5000 tiles away")
+end
 H.done()
