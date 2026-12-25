@@ -8156,3 +8156,26 @@ end
 **What went wrong.** In the big desk check only 2 of 25 people were made. The pretend game's dice do not roll: they count up 1, 2, 3. So "pick a house by dice" picked the same house 120 times and gave up. The real game's dice are fine. The lesson: when a test gives a strange number, ask first what the pretend game is doing. That check now has dice of its own.
 
 **Try it.** In `HN_Spawn.lua` set `Spawn.PAIR = 1`. Now every household is a pair. Run `lua5.1 tests/test_spawn.lua` and read which checks complain, and which one proves that three wanted people still come out as two and one, not four.
+
+## 287. Three numbers the game gave us that were not what they looked like
+
+**What happened.** The spawning code passed every desk check. Then two readers who had not written it went through it with the game's own program open beside them. They found three places where the game answered a question, and the answer meant something else.
+
+**1. "How big is the map?"** The game has `getMinX()` and `getMaxX()`. They say -250 to 250 cells, for every map. That is the real map plus 64,000 tiles of made-up wilderness on each side. Newcomers "at the edge of the map" would have been made out there for ever. The real map is cells 0 to 77. So we stopped asking, and measure it ourselves: walk the building list once and keep the smallest and largest place.
+
+```lua
+local d = list:get(box.i)
+local x, y = d:getX(), d:getY()
+if x < box.x0 then box.x0 = x end
+if x > box.x1 then box.x1 = x end
+```
+
+**2. "Which buildings are in this box?"** `getBuildingsIntersecting(x, y, w, h, list)` takes a width and a height. But to decide which pieces of the map to look in, it reads the size of the whole map where it should read your box. A small box works. A box 1,800 tiles wide comes back with only its north-west corner, and no error. So a wide box is now asked one map cell at a time.
+
+**3. "What day is it?"** `getWorldAgeHours()` starts counting at seven in the morning, not at midnight. "Day times 24, plus 8 hours" is therefore three in the afternoon. For a clock time, ask the clock (`HN.hourOfDay()`), and add the hours still to go.
+
+**Why the desk missed all three.** The desk has a pretend game that we wrote. It answers the way we believed the game answers. A wrong belief gets written into the code and into the pretend game, and the two agree with each other.
+
+**The idea to keep.** When a number comes from the game, check once what it really is: print it in the game, or read how the game works it out (`javap -c`). The World self-test button now prints the map's size both ways, so the next surprise shows on one press.
+
+**Try it.** In the game, open the test window, page World, and press "World self-test". Read the line "the built map" in the console: our box, and the game's own bounds beside it.
