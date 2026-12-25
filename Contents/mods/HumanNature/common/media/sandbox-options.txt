@@ -19,11 +19,21 @@ option HumanNature.Debug
 option HumanNature.StartPeople
 {
 	type = enum,
-	numValues = 5,
-	default = 3,
+	numValues = 7,
+	default = 4,
 	page = HumanNature,
 	translation = HumanNature_StartPeople,
 	valueTranslation = HumanNature_StartPeople,
+}
+
+option HumanNature.StartCustom
+{
+	type = integer,
+	min = 0,
+	max = 1500,
+	default = 200,
+	page = HumanNature,
+	translation = HumanNature_StartCustom,
 }
 
 option HumanNature.Newcomers

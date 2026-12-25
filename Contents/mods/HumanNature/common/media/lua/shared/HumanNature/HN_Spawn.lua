@@ -11,8 +11,9 @@
 --                 bedroom: the game's own test, BuildingDef.isResidential), not too big, nobody's
 --                 yet, not one you have been in, not loaded, and not within Spawn.KEEP tiles of
 --                 you. Where the dead are thick (HN_Roads.dead) it is taken less often.
---   near you      one household in four (Spawn.NEAR_SHARE) is put in your own part of the map,
---                 within Spawn.NEAR tiles of where you start, so that you meet somebody early.
+--   near you      a few households (Spawn.nearFor: more in a fuller world, 4 to 14) are put in your
+--                 own part of the map, within Spawn.NEAR tiles of where you start, so that you
+--                 meet somebody early whatever town you chose. The rest go where the houses are.
 --   who           made as every survivor is (the game's professions, traits and skills; a name; a
 --                 nature; a past from a Knox town: HN_Past).
 --   pairs         one household in three or so (Spawn.PAIR) is two: brother or sister (the same
@@ -21,9 +22,10 @@
 --                 trust each other more than strangers ever would (Bond.more). Never three.
 --   supplies      they go through their own house first, by the game's own loot dice, as a far
 --                 survivor goes through any house (HN_Paper): what they have is what it held.
---   spread out    one household a game second, once your own spawn has settled (Spawn Selector):
---                 no freeze as the world starts. How far it has got is in the save (the root's
---                 "spawn"): loading again makes nobody twice.
+--   spread out    in slices of Spawn.SLICE_MS ms, ten times a game second, once your own spawn has
+--                 settled (Spawn Selector): no freeze as the world starts, and 1,500 people are
+--                 there in a few minutes. How far it has got is in the save (the root's "spawn"):
+--                 loading again makes nobody twice.
 --
 -- NEWCOMERS. Later, people come in at the edge of the built map (HN_Roads.bounds: the box round
 -- every building; the game's own bounds take in 64,000 tiles of made-up wilderness each way), never
@@ -33,21 +35,26 @@
 -- the way out) and on down it, by HN_Travel (Travel.arrive), like anybody on the road. They settle
 -- when they find a house good enough; a pair then lives there together (Spawn.together).
 --
--- BALANCE. The world leans toward a number: the one chosen for the start (Spawn.TARGET). Once a
--- game day: the chance that somebody arrives is the chosen rate times how empty the world is
--- (full: nobody; half empty: half the rate). So a death is not made good at once: the world
--- thins, and fills slowly.
+-- BALANCE. The world leans toward a number: the one chosen for the start (Spawn.target). Once a
+-- game day: how many arrive is the chosen share of that number (Spawn.COME) times how empty the
+-- world is (full: nobody; half empty: half of it). So a death is not made good at once: the
+-- world thins, and fills slowly.
 --
--- Sandbox options (fixed when the world is made): HumanNature.StartPeople (1 none, 2 a few, 3 some,
--- 4 many, 5 a lot) and HumanNature.Newcomers (1 off, 2 rarely, 3 now and then, 4 often).
+-- Sandbox options (fixed when the world is made). Joe, 2026-12-25: "25 is low. Probably gonna
+-- want to have presets for the players."
+--   HumanNature.StartPeople   how full the world is: 1 nobody, 2 desolate, 3 sparse, 4 lived in,
+--                             5 busy, 6 crowded (Spawn.PRESETS), 7 a number of your own
+--   HumanNature.StartCustom   that number, 0 to Spawn.MOST
+--   HumanNature.Newcomers     1 off, 2 rarely, 3 now and then, 4 often
 --
 -- All numbers are Joe's to change. Hooks: Spawn.fitHook, fn(h, def) -> false: not this house;
 -- Spawn.madeHook, fn(rec, how): somebody was made ("start" or "came").
 -- Game calls (javap, 42.23): IsoMetaGrid.getBuildings, getBuildingsIntersecting; BuildingDef.getX, getX2, getY, getY2, getIDString, isUserDefined,
 -- isHasBeenVisited; ArrayList.size, get; instanceItem.
--- Call rate: "spawn.start", once a game second: until the start is made, one household a pass (at
--- most Spawn.TRIES picks off the building list, a few game calls each, and one or two people
--- made); after that one compare. "spawn.hour", once a game hour: two compares; once a game day
+-- Call rate: "spawn.start", ten times a game second: until the start is made and its people
+-- have been through their houses, a slice of Spawn.SLICE_MS ms (households, each at most
+-- Spawn.TRIES picks off the building list and one or two people made; then cupboards of their
+-- houses); after that one compare. "spawn.hour", once a game hour: two compares; once a game day
 -- one count of the people and a roll, and one pass over the people for pairs to settle; an
 -- arrival (rare): at most Spawn.EDGE_TRIES looks at the map's edge, each a line of up to 30 looks
 -- at the road map inward. Everybody made here is a record on paper: bodies are built only near you, as before.
@@ -73,13 +80,17 @@ local Spawn = {}
 HN.Spawn = Spawn
 
 Spawn.ON = true
-Spawn.START = { 0, 12, 25, 50, 90 }     -- people at the start, by the option
-Spawn.TARGET = { 12, 12, 25, 50, 90 }   -- what the world leans toward (started empty: it still fills to a few)
-Spawn.RATE = { 0, 0.25, 0.6, 1.2 }      -- arrivals a game day into an empty world, by the option
-Spawn.DAY_MOST = 2                      -- households arriving in one day, at most
+Spawn.PRESETS = { 0, 40, 100, 200, 400, 800 } -- people at the start: nobody, desolate, sparse, lived in, busy, crowded
+Spawn.CUSTOM = 7            -- the option's last choice: a number of your own (HumanNature.StartCustom)
+Spawn.MOST = 1500           -- the most that number may be
+Spawn.LEAST = 12            -- a world started with nobody still fills to this, if newcomers are on
+Spawn.COME = { 0, 0.01, 0.025, 0.06 } -- households arriving a game day into an empty world, as a share of the number it leans toward
+Spawn.DAY_BASE, Spawn.DAY_PER = 2, 40 -- households in one day at most: this many, and one more for every so many people the world leans toward
+Spawn.SLICE_MS = 2          -- real ms one pass of the start may take
+Spawn.SLICE_MOST = 6        -- households in one pass at most, however fast they are made
 Spawn.KEEP = 150            -- tiles from you: nobody is put nearer
 Spawn.NEAR = 900            -- tiles from where you start: "your part of the map"
-Spawn.NEAR_SHARE = 0.25     -- of the households, how many are put there
+Spawn.NEAR_HOUSES = { 2, 2.4, 14 } -- households put there: this many, and one more for every so many of the square root of the people, up to this
 Spawn.PAIR = 0.35           -- of the households, how many are two people
 Spawn.KINDS = { { "sibling", 35 }, { "partner", 40 }, { "friend", 25 } }
 Spawn.KIN = { sibling = 25, partner = 30, friend = 15 } -- trust on top, for good (Bond.more)
@@ -131,8 +142,24 @@ function Spawn.setting(key, default, n)
     if type(v) ~= "number" or v < 1 or v > n then return default end
     return floor(v)
 end
-function Spawn.startSetting() return Spawn.setting("StartPeople", 3, #Spawn.START) end
-function Spawn.comeSetting() return Spawn.setting("Newcomers", 3, #Spawn.RATE) end
+function Spawn.startSetting() return Spawn.setting("StartPeople", 4, Spawn.CUSTOM) end
+function Spawn.comeSetting() return Spawn.setting("Newcomers", 3, #Spawn.COME) end
+-- How many people the world starts with.
+function Spawn.want()
+    local k = Spawn.startSetting()
+    if k ~= Spawn.CUSTOM then return Spawn.PRESETS[k] end
+    local sv = SandboxVars ~= nil and SandboxVars.HumanNature or nil
+    local n = sv ~= nil and sv.StartCustom or nil
+    if type(n) ~= "number" then return Spawn.PRESETS[4] end
+    return max(0, min(Spawn.MOST, floor(n)))
+end
+-- The number the world leans toward afterwards.
+function Spawn.target() return max(Spawn.LEAST, Spawn.want()) end
+-- Households put in your part of the map, for a world of n people.
+function Spawn.nearFor(n)
+    if n <= 0 then return 0 end
+    return min(Spawn.NEAR_HOUSES[3], Spawn.NEAR_HOUSES[1] + floor(sqrt(n) / Spawn.NEAR_HOUSES[2]))
+end
 
 ---------------------------------------------------------------------------
 -- People
@@ -213,7 +240,18 @@ end
 -- The start: a house, and who lives in it
 ---------------------------------------------------------------------------
 
+-- Whose home is which house. While the start is being made (homes ~= nil) it is read off
+-- everybody once at the top of each slice and kept up as homes are given: asking everybody for
+-- every house looked at would be 1,500 times 1,500. Otherwise everybody is asked.
+local homes = nil
+local function readHomes()
+    homes = {}
+    for _, r in pairs(Store.records()) do
+        if r.home ~= nil then homes[r.home.b] = true end
+    end
+end
 local function taken(b)
+    if homes ~= nil then return homes[b] == true end
     for _, r in pairs(Store.records()) do
         if r.home ~= nil and r.home.b == b then return true end
     end
@@ -291,6 +329,7 @@ function Spawn.settle(rec, h, now)
     local s = h.bed or h
     local q = (h.bed ~= nil and Home.BED[3] or h.couch and Home.BED[2] or 0) + (h.wet and Home.WATER or 0) + (h.foody and Home.FOOD or 0) - Paper.OPEN
     rec.home = { b = h.b, x = s.x, y = s.y, z = s.z, q = q, at = floor(now), wet = h.wet, far = true }
+    if homes ~= nil then homes[h.b] = true end
     Store.setPos(rec, s.x, s.y, s.z)
 end
 -- They go through their own house, as a far survivor goes through any (the cupboards a few at a
@@ -306,7 +345,8 @@ end
 -- One household of the start. Returns how many people it made (0: no house found this time).
 function Spawn.household(s, now)
     local px, py = you()
-    local wantNear = (s.near or 0) < floor(((s.houses or 0) + 1) * Spawn.NEAR_SHARE) and (s.nearMiss or 0) < 5
+    -- (those of your part of the map are made first: they are the ones you could meet in the first minutes)
+    local wantNear = (s.near or 0) < Spawn.nearFor(s.want) and (s.nearMiss or 0) < 5
     local h = Spawn.pick(px, py, wantNear and s.sx or nil, wantNear and s.sy or nil)
     if h == nil then
         if wantNear then s.nearMiss = (s.nearMiss or 0) + 1 end -- (you started where nobody lives: anywhere will do)
@@ -334,33 +374,60 @@ end
 
 local seenAt = nil -- when your spawn was first seen settled (this session)
 local broken = false -- making a household failed: no more tries this session (the next one starts afresh)
--- The "spawn.start" job: once a game second.
+local stocking = false -- people of the start are still going through their houses (this session)
+-- The "spawn.start" job: ten times a game second. One compare once the world has its people.
 function Spawn.startStep()
     if not Spawn.ON or not RT.active or not Store.ready() then return end
     local s = Spawn.state()
-    if s.done or broken then return end
-    if HN.Auto ~= nil and HN.Auto.run ~= nil then return end -- (a self-running test has the world to itself)
+    if (s.done and not stocking) or broken then return end
+    local t0 = getTimestampMs()
+    if s.done then
+        -- their own houses, a few cupboards more than HN_Paper's own job gets through
+        if Paper.workN == 0 then stocking = false return end
+        for _ = 1, Spawn.SLICE_MOST do
+            Paper.workStep()
+            if Paper.workN == 0 or getTimestampMs() - t0 >= Spawn.SLICE_MS then break end
+        end
+        return
+    end
+    if HN.Auto ~= nil and HN.Auto.run ~= nil and not s.asked then return end -- (a self-running test has the world to itself, unless it asked for people)
     local px, py = you()
     if px == nil or RT.settling() then return end
     seenAt = seenAt or HN.now()
     if HN.now() - seenAt < Spawn.WAIT_MS then return end
     if s.want == nil then
-        s.want, s.made, s.houses, s.near, s.sx, s.sy = Spawn.START[Spawn.startSetting()], 0, 0, 0, px, py
+        s.want, s.made, s.houses, s.near, s.sx, s.sy = Spawn.want(), 0, 0, 0, px, py
     end
-    if s.made < s.want and (s.miss or 0) < Spawn.MISSES then
-        local t0 = getTimestampMs()
-        local n = HN.tryOnce("spawn.household", Spawn.household, s, Places.now())
+    local now = Places.now()
+    readHomes()
+    for _ = 1, Spawn.SLICE_MOST do
+        if s.made >= s.want or (s.miss or 0) >= Spawn.MISSES then break end
+        local n = HN.tryOnce("spawn.household", Spawn.household, s, now)
         if n == nil then -- (it failed, and that is said once: no more tries this session, and nothing of it in the save)
-            broken = true
+            broken, homes = true, nil
             HN.log("the people of this world could not be made (" .. s.made .. " of " .. s.want .. " so far); it is tried again when the world is next loaded")
+            return
         elseif n == 0 then s.miss = (s.miss or 0) + 1
         else s.made, s.miss = s.made + n, 0 end
-        Spawn.count.worstMs = max(Spawn.count.worstMs, getTimestampMs() - t0)
-        return
+        if getTimestampMs() - t0 >= Spawn.SLICE_MS then break end
     end
-    s.done, s.day, s.miss, s.nearMiss = true, floor(Places.now() / 1440), nil, nil
-    nearList = nil
+    homes = nil
+    Spawn.count.worstMs = max(Spawn.count.worstMs, getTimestampMs() - t0)
+    Spawn.count.passes = (Spawn.count.passes or 0) + 1
+    if s.made < s.want and (s.miss or 0) < Spawn.MISSES then return end
+    s.done, s.day, s.miss, s.nearMiss, s.asked = true, floor(now / 1440), nil, nil, nil
+    nearList, homes, stocking = nil, nil, true
     HN.log("the world has its people: " .. s.made .. " of " .. s.want .. " in " .. s.houses .. " households, " .. (s.near or 0) .. " of them in your part of the map")
+end
+
+-- A world of n people, now, whatever the options say (tests; HN_SpawnTest). The start is made
+-- afresh by the job above, in its slices. Those already in the world stay.
+function Spawn.fill(n)
+    local s = Spawn.state()
+    for k in pairs(s) do s[k] = nil end
+    local px, py = you()
+    s.want, s.made, s.houses, s.near, s.sx, s.sy, s.asked = max(0, min(Spawn.MOST, floor(n))), 0, 0, 0, px, py, true
+    seenAt, broken, nearList, homes = HN.now() - Spawn.WAIT_MS, false, nil, nil
 end
 
 ---------------------------------------------------------------------------
@@ -463,18 +530,19 @@ function Spawn.hour()
     local s = Spawn.state()
     if not s.done then return end
     HN.tryOnce("spawn.together", Spawn.together)
-    local rate = Spawn.RATE[Spawn.comeSetting()] or 0
+    local rate = Spawn.COME[Spawn.comeSetting()] or 0
     if rate <= 0 then return end
     local now = Places.now()
     local day = floor(now / 1440)
     if s.day ~= day then
         s.day = day
         -- the emptier the world, the likelier somebody comes
-        local gap = max(0, 1 - Store.count() / Spawn.TARGET[Spawn.startSetting()])
-        local want = rate * gap
+        local target = Spawn.target()
+        local gap = max(0, 1 - Store.count() / target)
+        local want = rate * target * gap
         local n = floor(want)
         if roll() < want - n then n = n + 1 end
-        n = min(n, Spawn.DAY_MOST)
+        n = min(n, Spawn.DAY_BASE + floor(target / Spawn.DAY_PER))
         s.due = nil
         if n > 0 then
             -- by day, by the clock (the world's age counts its days from seven in the morning: GameTime.getWorldAgeHours)
@@ -503,12 +571,12 @@ function Spawn.hour()
 end
 
 function Spawn.reset()
-    seenAt, nearList, broken = nil, nil, false
+    seenAt, nearList, broken, homes, stocking = nil, nil, false, nil, false
     for i = #gates, 1, -1 do gates[i] = nil end
 end
 
-Sched:add({ name = "spawn.start", every = 1000, clock = "game", perNpc = false, minRealMs = 1000,
-    fn = function() Spawn.startStep() end, why = "the people of a new world, one household a second; one compare once they are made" })
+Sched:add({ name = "spawn.start", every = 100, clock = "game", perNpc = false, minRealMs = 100,
+    fn = function() Spawn.startStep() end, why = "the people of a new world, a slice of 2 ms at a time; one compare once they are made" })
 Sched:onClock("hour", "spawn.hour", function() Spawn.hour() end, false)
 Events.OnGameStart.Add(function() Spawn.reset() end)
 

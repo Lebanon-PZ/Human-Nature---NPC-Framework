@@ -107,6 +107,7 @@ farLand = function(x, y) return math.abs(x - player:getX()) > 60 or math.abs(y -
 -- (the fake game's dice count up one by one, which would pick the same house for ever: the people
 -- of the start are drawn with dice of their own)
 if HN.Spawn ~= nil then
+    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.StartCustom = 7, 25 -- (this map has 40 houses)
     local seed = 20261225
     HN.Spawn.rollHook = function()
         seed = seed * 1103515245 + 12345

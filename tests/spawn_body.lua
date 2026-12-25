@@ -15,6 +15,10 @@ function LW.street(tag, x, y, n, names)
         LW.house(tag .. i, x + ((i - 1) % 10) * 40, y + math.floor((i - 1) / 10) * 40, names or { "bedroom", "kitchen", "bathroom", "livingroom" })
     end
 end
+-- the world's size as a player would choose it: a number of their own (n), or a preset (nil: none chosen)
+local function setPeople(n, preset)
+    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.StartCustom = preset or (n ~= nil and 7 or nil), n
+end
 local function people(HN)
     local l = {}
     for _, r in pairs(HN.Store.records()) do l[#l + 1] = r end
@@ -62,9 +66,10 @@ do
     -- the options exist, with words for every choice
     local opt = io.open("Contents/mods/HumanNature/common/media/sandbox-options.txt", "r"):read("*a")
     local tr = io.open("Contents/mods/HumanNature/common/media/lua/shared/Translate/EN/Sandbox.json", "r"):read("*a")
-    H.expect(string.find(opt, "option HumanNature.StartPeople", 1, true) ~= nil and string.find(opt, "option HumanNature.Newcomers", 1, true) ~= nil, "the two sandbox options are there")
+    H.expect(string.find(opt, "option HumanNature.StartPeople", 1, true) ~= nil and string.find(opt, "option HumanNature.Newcomers", 1, true) ~= nil, "the sandbox options are there")
+    H.expect(string.find(opt, "option HumanNature.StartCustom", 1, true) ~= nil and string.find(opt, "max = 1500", 1, true) ~= nil, "with a number of your own, up to 1500")
     local missing = {}
-    for _, k in ipairs({ "StartPeople", "StartPeople_tooltip", "StartPeople_option1", "StartPeople_option2", "StartPeople_option3", "StartPeople_option4", "StartPeople_option5",
+    for _, k in ipairs({ "StartPeople", "StartPeople_tooltip", "StartPeople_option1", "StartPeople_option2", "StartPeople_option3", "StartPeople_option4", "StartPeople_option5", "StartPeople_option6", "StartPeople_option7", "StartCustom", "StartCustom_tooltip",
             "Newcomers", "Newcomers_tooltip", "Newcomers_option1", "Newcomers_option2", "Newcomers_option3", "Newcomers_option4" }) do
         if string.find(tr, '"Sandbox_HumanNature_' .. k .. '"', 1, true) == nil then missing[#missing + 1] = k end
     end
@@ -97,11 +102,29 @@ do
     local realRand = ZombRand
     ZombRand = function(n) return math.floor(Sp.rollHook() * (n or 1)) end
 
-    H.expect(Sp.startSetting() == 3 and Sp.comeSetting() == 3 and Sp.START[3] == 25, "no choice made: some people (25), newcomers now and then")
+    H.expect(Sp.startSetting() == 4 and Sp.comeSetting() == 3 and Sp.want() == 200 and Sp.target() == 200, "no choice made: a lived-in world (200), newcomers now and then")
     SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = 9, "x"
-    H.expect(Sp.startSetting() == 3 and Sp.comeSetting() == 3, "a choice the mod does not know is taken as none made")
-    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = 2, 1
-    H.expect(Sp.startSetting() == 2 and Sp.comeSetting() == 1 and Sp.RATE[1] == 0, "a few, and no newcomers: as chosen")
+    H.expect(Sp.startSetting() == 4 and Sp.comeSetting() == 3, "a choice the mod does not know is taken as none made")
+    local sizes = {}
+    for k = 1, 6 do
+        setPeople(nil, k)
+        sizes[k] = Sp.want()
+    end
+    H.expect(table.concat(sizes, " ") == "0 40 100 200 400 800", "the six presets, from nobody to crowded (" .. table.concat(sizes, " ") .. ")")
+    setPeople(nil, 1)
+    H.expect(Sp.want() == 0 and Sp.target() == Sp.LEAST, "nobody at the start: the world still leans toward a few, for newcomers to make up")
+    setPeople(1337)
+    H.expect(Sp.want() == 1337 and Sp.target() == 1337, "a number of your own")
+    setPeople(99999)
+    H.expect(Sp.want() == Sp.MOST and Sp.MOST == 1500, "never more than 1500")
+    setPeople(-5)
+    H.expect(Sp.want() == 0, "nor fewer than nobody")
+    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.StartCustom = 7, nil
+    H.expect(Sp.want() == 200, "your own number chosen and none given: the lived-in world")
+    H.expect(Sp.nearFor(0) == 0 and Sp.nearFor(40) == 4 and Sp.nearFor(200) == 7 and Sp.nearFor(800) == 13 and Sp.nearFor(1500) == 14, "households in your own part of the map: a handful, a few more in a fuller world")
+    setPeople(12)
+    SandboxVars.HumanNature.Newcomers = 1
+    H.expect(Sp.want() == 12 and Sp.comeSetting() == 1 and Sp.COME[1] == 0, "twelve people and no newcomers: as chosen")
 
     -- which house will do
     local byId = {}
@@ -139,25 +162,22 @@ do
     H.expect(S.count() == 0, "nor before your own spawn has had time to settle")
     nowMs = nowMs + 3000
     Sp.startStep()
-    H.expect(S.count() >= 1 and S.count() <= 2 and Sp.state().want == 12 and Sp.state().sx == 20000, "then one household in a pass, no more (" .. S.count() .. " people)")
-    local before = S.count()
-    Sp.startStep()
-    H.expect(S.count() - before <= 2, "and the next in the next")
+    H.expect(S.count() >= Sp.SLICE_MOST and S.count() <= Sp.SLICE_MOST * 2 and Sp.state().want == 12 and Sp.state().sx == 20000, "then a slice of it in a pass: " .. Sp.SLICE_MOST .. " households at most (" .. S.count() .. " people)")
+    local nearFirst = 0
+    for _, r in pairs(S.records()) do if HN.dist2(r.x, r.y, 20000, 20000) <= Sp.NEAR ^ 2 then nearFirst = nearFirst + 1 end end
+    H.expect(nearFirst >= Sp.nearFor(12) and Sp.state().near == Sp.nearFor(12), "those of your own part of the map first (" .. nearFirst .. " people)")
     H.clear()
     local passes = runStart(HN)
     local s = Sp.state()
     H.expect(s.done and s.made == 12 and S.count() == 12, "until the number chosen is there: 12 (" .. S.count() .. " after " .. passes .. " more passes)")
     H.expect(H.logged("the world has its people: 12 of 12 in %d+ households"), "and it is said, once, without saying where")
-    Sp.startStep()
-    Sp.startStep()
-    H.expect(S.count() == 12, "then the job does nothing more")
 
     -- where they live
     local list = people(HN)
     local badHome, tooNear, byHouse, loadedSpot, nearYou, pairs2 = {}, 0, {}, 0, 0, 0
     for _, r in ipairs(list) do
         local b = r.home ~= nil and r.home.b or "none"
-        if r.home == nil or not (string.sub(b, 1, 4) == "near" or string.sub(b, 1, 3) == "far") then badHome[#badHome + 1] = b end
+        if r.home == nil or not (string.sub(b, 1, 4) == "near" or string.sub(b, 1, 3) == "far" or b == "split" or b == "corner") then badHome[#badHome + 1] = b end
         if HN.dist2(r.x, r.y, 20000, 20000) < Sp.KEEP * Sp.KEEP then tooNear = tooNear + 1 end
         if not farLand(r.x, r.y) then loadedSpot = loadedSpot + 1 end
         byHouse[b] = (byHouse[b] or 0) + 1
@@ -171,7 +191,7 @@ do
         if n == 2 then pairs2 = pairs2 + 1 end
     end
     H.expect(crowded == 0, "never more than two in a house")
-    H.expect(s.near >= 1 and s.near <= math.ceil(s.houses * Sp.NEAR_SHARE) and nearYou >= s.near, "about one household in four in your own part of the map, and really there: within " .. Sp.NEAR .. " tiles of where you started (" .. s.near .. " of " .. s.houses .. " households, " .. nearYou .. " people)")
+    H.expect(s.near == Sp.nearFor(12) and nearYou >= s.near, "a few households in your own part of the map, and really there: within " .. Sp.NEAR .. " tiles of where you started (" .. s.near .. " of " .. s.houses .. " households, " .. nearYou .. " people)")
     -- the houses of a wide box, whatever the game makes of its width
     local box = Sp.buildingsIn(getWorld():getMetaGrid(), 19100, 19100, 1800, 1800)
     H.expect(#box == 34, "the houses of your part of the map are all found, each once, also one that stands across two cells: asked a map cell at a time (" .. #box .. " of 34)")
@@ -221,6 +241,9 @@ do
     out = 0
     for _, r in ipairs(list) do if r.pp ~= nil then out = out + 1 end end
     H.expect(out == 0 and HN.Paper.workN == 0, "a few cupboards at a time, until all are done")
+    Sp.startStep()
+    Sp.startStep()
+    H.expect(S.count() == 12, "then the job does nothing more")
     H.expect(HN.News.best(a, "food") == nil and HN.News.best(a, "bare") == nil and a.tvE == nil, "what their own house held is no news, and no reason to leave")
     H.expect(S.houses("gone")[a.home.b] ~= nil, "a house lived in is a house gone through")
     H.expect(H.count("failed, disabled") == 0, "nothing failed")
@@ -234,7 +257,8 @@ do
     for _ = 1, 30 do nowMs = nowMs + 1000 Sp.startStep() end
     H.expect(S.count() == 12 and Sp.state().done, "the world loaded again: the same 12, nobody new")
     ZombRand = realRand
-    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = nil, nil
+    setPeople(nil)
+    SandboxVars.HumanNature.Newcomers = nil
 end
 
 ---------------------------------------------------------------------------
@@ -251,10 +275,13 @@ do
     Sp.rollHook = LW.lcg(11)
 
     -- saved part way: it goes on to the number, not past it
-    SandboxVars.HumanNature.StartPeople = 2
+    setPeople(12)
+    local realMost = Sp.SLICE_MOST
+    Sp.SLICE_MOST = 1
     Sp.startStep()
     nowMs = nowMs + Sp.WAIT_MS + 1000
-    for _ = 1, 4 do nowMs = nowMs + 1000 Sp.startStep() end
+    for _ = 1, 9 do nowMs = nowMs + 1000 Sp.startStep() end -- (five looks for a house near you, where there are none; then four households)
+    Sp.SLICE_MOST = realMost
     local part = S.count()
     H.expect(part >= 3 and part < 12 and not Sp.state().done, "part way through (" .. part .. " of 12)")
     startSession()
@@ -273,11 +300,9 @@ do
     local realPair = Sp.PAIR
     Sp.PAIR = 1
     Sp.rollHook = LW.lcg(31)
-    SandboxVars.HumanNature.StartPeople = 2
+    setPeople(3)
     Sp.startStep()
     nowMs = nowMs + Sp.WAIT_MS + 1000
-    Sp.startStep()
-    Sp.state().want = 3
     runStart(HN)
     H.expect(S.count() == 3 and Sp.state().made == 3, "every household a pair, and three wanted: two and one, not four")
     Sp.PAIR = realPair
@@ -285,10 +310,10 @@ do
     -- none chosen
     HN = LW.session()
     Sp, S = HN.Spawn, HN.Store
-    SandboxVars.HumanNature.StartPeople = 1
+    setPeople(nil, 1)
     nowMs = nowMs + Sp.WAIT_MS + 1000
     runStart(HN)
-    H.expect(Sp.state().done and S.count() == 0, "none chosen: you are alone")
+    H.expect(Sp.state().done and S.count() == 0, "nobody chosen: you are alone")
 
     -- a map with no house to live in: it gives up, and says how far it got
     LW.clear()
@@ -297,11 +322,11 @@ do
     HN = LW.session()
     Sp, S = HN.Spawn, HN.Store
     Sp.rollHook = LW.lcg(13)
-    SandboxVars.HumanNature.StartPeople = 3
+    setPeople(25)
     nowMs = nowMs + Sp.WAIT_MS + 1000
     H.clear()
     local passes = runStart(HN, 500)
-    H.expect(Sp.state().done and S.count() == 0 and passes <= Sp.MISSES + Sp.WAIT_MS / 1000 + 3, "no house on the whole map that anybody could live in: it gives up after " .. Sp.MISSES .. " tries (" .. passes .. " passes)")
+    H.expect(Sp.state().done and S.count() == 0 and passes <= Sp.MISSES / Sp.SLICE_MOST + Sp.WAIT_MS / 1000 + 3, "no house on the whole map that anybody could live in: it gives up after " .. Sp.MISSES .. " tries (" .. passes .. " passes)")
     H.expect(H.logged("the world has its people: 0 of 25"), "and says how far it got")
 
     -- a game without the call: said once, and the start is over
@@ -344,7 +369,7 @@ do
     HN = LW.session()
     Sp, S = HN.Spawn, HN.Store
     Sp.rollHook = LW.lcg(14)
-    SandboxVars.HumanNature.StartPeople = 5
+    setPeople(90)
     nowMs = nowMs + Sp.WAIT_MS + 1000
     runStart(HN, 500)
     local inThick = 0
@@ -355,7 +380,7 @@ do
     H.expect(crowded == 0, "90 people on 200 houses: still never more than two in one")
     H.expect(S.count() == 90 and inThick > 0 and inThick < 90 * 0.35, "half the houses stand where the dead are thick, but far fewer than half the people live there (" .. inThick .. " of 90)")
     SandboxVars.Zombies = realZ
-    SandboxVars.HumanNature.StartPeople = nil
+    setPeople(nil)
     Sp.rollHook = nil
 end
 
@@ -475,7 +500,8 @@ do
     local HN = LW.session()
     local Sp, S = HN.Spawn, HN.Store
     bounds(HN)
-    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = 2, 3
+    setPeople(12)
+    SandboxVars.HumanNature.Newcomers = 3
     local function fill(n) for _ = 1, n do Sp.person(60000, 60000, 0, "start") end end
     -- (as in the game: the clock runs seven hours ahead of the world's age, so a day of that age begins at seven in the morning)
     local function at(hours) worldHours, timeOfDay = hours, HN.mod(hours + 7, 24) end
@@ -489,11 +515,11 @@ do
     local s = Sp.state()
     s.done, s.day, s.want, s.made = true, 5, 12, 0
 
-    -- an empty world, "now and then": 0.6 of an arrival a day
+    -- an empty world of twelve, "now and then": 0.025 of twelve, 0.3 of an arrival a day
     day(6)
-    Sp.rollHook = LW.dice({ 0.5, 0.5 })
+    Sp.rollHook = LW.dice({ 0.25, 0.5 })
     Sp.hour()
-    H.expect(s.day == 6 and s.due ~= nil and #s.due == 1, "a new day, the world empty, the dice under 0.6: somebody is due today")
+    H.expect(s.day == 6 and s.due ~= nil and #s.due == 1, "a new day, the world empty, the dice under 0.3: somebody is due today")
     local due = s.due[1]
     local clock = HN.mod(due / 60 + 7, 24)
     H.expect(due > HN.Places.now() and due < HN.Places.now() + 24 * 60 and clock >= Sp.CAME_HOURS[1] and clock <= Sp.CAME_HOURS[2], "by day, by the clock: at " .. math.floor(clock) .. " o'clock")
@@ -506,19 +532,19 @@ do
     H.expect(s.due == nil and S.count() == 1, "at their hour they arrive (or the next, if the spot looked at would not do)")
     -- dice over the chance: nobody
     day(7)
-    Sp.rollHook = function() return 0.7 end
+    Sp.rollHook = function() return 0.35 end
     Sp.hour()
     H.expect(s.day == 7 and s.due == nil, "the dice over the chance: nobody that day")
     -- half full: half the chance
     fill(5)
     day(8)
-    Sp.rollHook = function() return 0.4 end
+    Sp.rollHook = function() return 0.2 end
     Sp.hour()
-    H.expect(S.count() == 6 and s.due == nil, "half full (6 of 12): the chance is 0.3, and 0.4 is over it")
+    H.expect(S.count() == 6 and s.due == nil, "half full (6 of 12): the chance is 0.15, and 0.2 is over it")
     day(9)
-    Sp.rollHook = LW.dice({ 0.2, 0.5 })
+    Sp.rollHook = LW.dice({ 0.1, 0.5 })
     Sp.hour()
-    H.expect(s.due ~= nil, "0.2 is under it")
+    H.expect(s.due ~= nil, "0.1 is under it")
     s.due = nil
     -- full: nobody, whatever the dice
     fill(6)
@@ -531,10 +557,10 @@ do
     Sp.hour()
     H.expect(s.due == nil, "one dies: nobody is sent for that same day")
     day(11)
-    Sp.rollHook = function() return 0.06 end
+    Sp.rollHook = function() return 0.03 end
     Sp.hour()
-    H.expect(s.due == nil, "next day the chance is small (1 short of 12: 0.05)")
-    Sp.rollHook = LW.dice({ 0.04, 0.5 })
+    H.expect(s.due == nil, "next day the chance is small (1 short of 12: 0.025)")
+    Sp.rollHook = LW.dice({ 0.02, 0.5 })
     day(12)
     Sp.hour()
     H.expect(s.due ~= nil, "... but it is there")
@@ -544,23 +570,31 @@ do
     SandboxVars.HumanNature.Newcomers = 4
     day(13)
     Sp.rollHook = function() return 0 end
-    local realRate = Sp.RATE[4]
-    Sp.RATE[4] = 5
+    local realRate = Sp.COME[4]
+    Sp.COME[4] = 5
     Sp.hour()
-    Sp.RATE[4] = realRate
-    H.expect(s.due ~= nil and #s.due == Sp.DAY_MOST, "often, into an empty world: " .. Sp.DAY_MOST .. " households that day at most")
+    H.expect(s.due ~= nil and #s.due == Sp.DAY_BASE, "a small world: " .. Sp.DAY_BASE .. " households in a day at most, whatever the rate")
+    setPeople(400)
     s.due = nil
-    -- off
-    SandboxVars.HumanNature.Newcomers = 1
     day(14)
     Sp.hour()
-    H.expect(s.due == nil and s.day == 13, "newcomers off: never")
-    -- a start with nobody still fills to a few
-    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = 1, 3
+    H.expect(s.due ~= nil and #s.due == Sp.DAY_BASE + math.floor(400 / Sp.DAY_PER), "a big one may get more in a day (" .. #s.due .. " into an empty world of 400)")
+    Sp.COME[4] = realRate
+    setPeople(12)
+    s.due = nil
+    -- off
+    s.due = nil
+    SandboxVars.HumanNature.Newcomers = 1
     day(15)
-    Sp.rollHook = LW.dice({ 0.5, 0.5 })
     Sp.hour()
-    H.expect(s.due ~= nil and Sp.TARGET[1] == 12, "started with nobody, newcomers on: the world fills toward a few")
+    H.expect(s.due == nil and s.day == 14, "newcomers off: never")
+    -- a start with nobody still fills to a few
+    setPeople(nil, 1)
+    SandboxVars.HumanNature.Newcomers = 3
+    day(16)
+    Sp.rollHook = LW.dice({ 0.25, 0.5 })
+    Sp.hour()
+    H.expect(s.due ~= nil and Sp.target() == 12, "started with nobody, newcomers on: the world fills toward a few")
     -- no way in this hour (you are standing where they would come in): they wait, and come the next
     at(s.due[1] / 60 + 0.5)
     local realKeep = Sp.EDGE_KEEP
@@ -573,7 +607,8 @@ do
     H.expect(S.count() >= 1 and s.due == nil and s.miss == nil, "and come in an hour or two later")
     timeOfDay = nil
     Sp.PAIR = realPair
-    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = nil, nil
+    setPeople(nil)
+    SandboxVars.HumanNature.Newcomers = nil
     Sp.rollHook = nil
 end
 
@@ -624,7 +659,8 @@ do
     local rnd = LW.lcg(20261225)
     ZombRand = function(n) return math.floor(rnd() * (n or 1)) end
     Hp.rollHook, Sp.rollHook = rnd, rnd
-    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = 3, 3
+    setPeople(25)
+    SandboxVars.HumanNature.Newcomers = 3
 
     local jumps, lastX, lastY = 0, {}, {}
     local function watch()
@@ -732,7 +768,8 @@ do
     H.expect(hour300 / math.max(1, n300) < (hour90 / 90) * 6, "an hour's work for one person grows slowly with how many there are (" .. math.floor(hour90 / 90 * 1000) .. " and " .. math.floor(hour300 / math.max(1, n300) * 1000) .. " thousandths of a ms)")
     ZombRand, Hp.rollHook, Sp.rollHook = realRand, nil, nil
     SandboxVars.Zombies = realZ
-    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = nil, nil
+    setPeople(nil)
+    SandboxVars.HumanNature.Newcomers = nil
     SuburbsDistributions, ItemContainer, ItemPickerJava = nil, nil, nil
 end
 
