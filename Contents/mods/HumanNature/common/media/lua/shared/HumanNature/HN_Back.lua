@@ -411,6 +411,8 @@ function Back.look(w, g, m, l, idle, front, flees, now)
         if near ~= nil and near <= Back.CLEAR then Back.over(w, "so few can be stood", now, 3000) return false end
     end
     b.near = near
+    -- (more of them have come since: does one draw them off after all?)
+    if HN.Lure ~= nil and (g.odds or 0) > HN.Lure.ODDS then HN.tryOnce("lure.think", HN.Lure.think, w, g, m, l, front, now, "many") end
     -- (somebody with them who can't walk fast enough)
     if HN.Lure ~= nil then
         for i = 1, #m do
@@ -457,6 +459,7 @@ function Back.look(w, g, m, l, idle, front, flees, now)
             b.stuck = nil
             roles(w, b, now)
             Back.count.turns = Back.count.turns + 1
+            HN.log("they change over (turn " .. b.turn .. ", " .. #l .. " of the dead counted, " .. HN.round((g.odds or 0) * 10) / 10 .. " times what they can stand, the nearest " .. HN.round(near or 99) .. " tiles off)")
             for id, h in pairs(b.half) do if h ~= b.goes and not b.free[id] and b.turn <= 4 then say(id, "fallgo", now, 9000) break end end
         end
     end

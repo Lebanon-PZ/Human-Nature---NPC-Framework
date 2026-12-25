@@ -147,8 +147,18 @@ local function threats(m, front)
     local fx, fy, fz, out = front:getX(), front:getY(), math.floor(front:getZ()), {}
     local byBody, byId = {}, {}
     for i = 1, #m do byBody[m[i].body], byId[m[i].id] = i, i end
+    -- (seen in game: you walked on while they backed off in turns; what was on them was soon too far from
+    -- you to count, and "so few can be stood" ended it with all nine still there)
+    local function about(x, y)
+        if HN.dist2(fx, fy, x, y) <= Stand.R * Stand.R then return true end
+        for i = 2, #m do
+            local o = m[i].st.part
+            if o ~= nil and o.k == "back" and HN.dist2(m[i].body:getX(), m[i].body:getY(), x, y) <= Stand.R * Stand.R then return true end
+        end
+        return false
+    end
     for i = 1, n or 0 do
-        if zz[i] == fz and #out < Stand.MOST and HN.dist2(fx, fy, zx[i], zy[i]) <= Stand.R * Stand.R then
+        if zz[i] == fz and #out < Stand.MOST and about(zx[i], zy[i]) then
             local q = zo[i]
             if not q:isDead() and q:getCurrentSquare() ~= nil then
                 local on = byId[Chase.chasing(q) or ""]

@@ -242,11 +242,11 @@ ST.steps.lure = function(c, now, p)
     elseif c.n == 1 then
         if now - c.at < 4500 then return end
         crowd(c, 24, 10)
-        c.n, c.at, c.turned = 2, now, HN.Lure.count.turned
+        c.n, c.at, c.turned, c.plans = 2, now, HN.Lure.count.turned, Back.count.plans
     elseif c.n == 2 then
         for id in pairs(HN.Lure.on) do c.who = id end
         if c.who == nil then
-            if now - c.at > 25000 then return "FAIL: two dozen zombies, and nobody draws them off (backed off instead: " .. tostring(Back.count.plans) .. ")" end
+            if now - c.at > 25000 then return "FAIL: two dozen zombies, and nobody draws them off (backed off instead: " .. (Back.count.plans - c.plans) .. ")" end
             return
         end
         local b = RT.bodies[c.who]

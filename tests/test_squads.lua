@@ -970,8 +970,9 @@ end
 ---------------------------------------------------------------------------
 -- the one-press tests themselves (HN_SquadTest.lua), run here as in the game
 ---------------------------------------------------------------------------
-local function press(what, n, seconds)
-    local HN = W.fresh(3)
+local function press(what, n, seconds, seed, zombie)
+    local HN, pace0 = W.fresh(seed or 3), W.SPEED.zombie
+    W.SPEED.zombie = zombie or pace0 -- (0.7 tiles a second: as slow as they came on in the game, 2026-12-25)
     IsoDirections = { S = "S" }
     package.loaded["TimedActions/WalkToTimedAction"], package.loaded["HumanNature/HN_PeopleTest"], package.loaded["HumanNature/HN_SquadTest"] = true, nil, nil
     local to = nil
@@ -1020,11 +1021,12 @@ local function press(what, n, seconds)
         return answer ~= nil
     end)
     createZombie, HN.RT.newPerson, HN.RT.say = make, newPerson, say
+    W.SPEED.zombie = pace0
     return answer, HN
 end
 T.buttons = function()
-    for _, b in ipairs({ { "back", 4, 90 }, { "up", 3, 60 }, { "meet", 3, 150 }, { "lure", 4, 110 }, { "fire", "fight", 70 }, { "gang", "fight", 60 }, { "eyes", "fight", 70 } }) do
-        local a, HN = press(b[1], b[2], b[3])
+    for _, b in ipairs({ { "back", 4, 90 }, { "back", 4, 90, 7, 0.7 }, { "back", 4, 90, 9, 0.7 }, { "up", 3, 60 }, { "meet", 3, 150 }, { "lure", 4, 110 }, { "fire", "fight", 70 }, { "gang", "fight", 60 }, { "eyes", "fight", 70 } }) do
+        local a, HN = press(b[1], b[2], b[3], b[4], b[5])
         if os.getenv("SHOW") == b[1] then for _, x in ipairs(H.log) do io.stderr:write(string.sub(x, 1, 200), "\n") end end
         expect(a ~= nil and string.find(a, "PASS") ~= nil, "the button \"" .. b[1] .. "\": " .. tostring(a))
         expect(HN.RT.talkTesting == nil and #G.zombieList == 0 or a == nil, "(and it clears up after itself: " .. #G.zombieList .. " bodies left)")
