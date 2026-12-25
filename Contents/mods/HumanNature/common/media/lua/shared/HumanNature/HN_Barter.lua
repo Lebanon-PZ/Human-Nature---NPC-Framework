@@ -271,6 +271,9 @@ Envoy.acts.trade = { arrive = function(t, who, hosts, now)
         return w <= free
     end
     local give, get, forced, why = Barter.offer(a, b, cargo, ka, kw, now, room)
+    local mk = Group.slot(a, b)
+    mk.has = mk.has or {}
+    if why == "none" then mk.has[kw], mk.hasAt = false, now elseif give ~= nil then mk.has[kw], mk.hasAt = true, now end -- (now they know)
     if give == nil then
         if why == "shut" then Group.note(a, b, { k = "shutout", v = -1, src = who[1].id, what = "would not deal with them", own = true }, now) end
         Barter.last = { from = a, to = b, res = why }
@@ -359,7 +362,8 @@ function Barter.partner(gid, have, want, now)
     for _, side in ipairs(sides) do
         if Group.isId(side) and not Group.isYours(side) and not Barter.shut(gid, side, now) and not Barter.shut(side, gid, now) and Group.knowsHome(gid, side) ~= nil then
             local m = g.mem ~= nil and g.mem[side] or nil
-            if m == nil or m.tried == nil or now - m.tried >= Barter.AGAIN then
+            local none = m ~= nil and m.has ~= nil and m.has[want] == false and now - (m.hasAt or 0) < Envoy.KNOWN_MIN -- (known to have none of it)
+            if (m == nil or m.tried == nil or now - m.tried >= Barter.AGAIN) and not none then
                 local s = Group.standing(gid, side, now)
                 if s.word == "friends" or s.word == "good" or s.word == "nothing" then
                     local v = s.like

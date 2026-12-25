@@ -81,10 +81,12 @@ Envoy.REACH = 600             -- tiles: nobody is sent further
 Envoy.HP = 60                 -- less healthy than this: they stay home
 Envoy.GO = { base = 10, nerve = 0.2, like = 0.3, fear = 0.5, hurt = 10, loyal = 0.1 } -- would they go
 Envoy.TALK_MIN = 20           -- game minutes at the other side's door
+Envoy.WAIT_H = 4              -- nobody in: they wait at the door this many hours
 Envoy.HOLD_MIN = 12 * 60      -- an end on loaded ground: they wait this long, then give it up
 Envoy.LOST_MIN = 3 * 1440     -- an errand that is still out after this: nobody is coming back
 Envoy.ASK = 0.7               -- this short of something: they ask somebody ...
 Envoy.ASK_AGAIN = 3 * 1440    -- ... the same side not more often than this
+Envoy.KNOWN_MIN = 7 * 1440    -- what they know another side has, or has not: good for this long
 Envoy.SPARE = 0.4             -- less short than this themselves: they have some to spare
 Envoy.GIVE = 10               -- they give when the sum is over this
 Envoy.GIVE_W = { kind = 0.3, need = 15, own = 40, owed = 15, owes = 10, word = 3 }
@@ -376,16 +378,25 @@ function Envoy.hour(now)
                 for i = 1, #who do Store.setPos(who[i], t.x, t.y, t.z) end
                 local act = Envoy.acts[t.k]
                 local hosts = Envoy.hosts(t.to)
+                local wait = false
                 if #hosts == 0 and not (act ~= nil and act.empty) then
-                    t.res = "nobody"
-                    HN.log("Nobody is in at " .. Group.sideName(t.to) .. "'s")
+                    t.waited = (t.waited or 0) + 1
+                    if t.waited <= Envoy.WAIT_H then
+                        wait = true -- (nobody in: they wait at the door a while)
+                        t.arrive = now + 60
+                    else
+                        t.res = "nobody"
+                        HN.log("Nobody is in at " .. Group.sideName(t.to) .. "'s")
+                    end
                 else
                     local dest = Envoy.place(t.to)
                     if dest ~= nil then faces(who, hosts, dest.b, now) end
                     if act ~= nil and act.arrive ~= nil then t.res = HN.tryOnce("envoy.arrive." .. t.k, act.arrive, t, who, hosts, now) or t.res end
                 end
-                did(t, t.res)
-                t.stage, t.back = "back", now + Envoy.TALK_MIN + t.walk
+                if not wait then
+                    did(t, t.res)
+                    t.stage, t.back = "back", now + Envoy.TALK_MIN + t.walk
+                end
             end
         elseif t.stage == "back" and now >= t.back then
             if not loaded(t.fx, t.fy) then
@@ -453,11 +464,19 @@ Envoy.acts.ask = { arrive = function(t, who, hosts, now)
     local v, gift = Envoy.wouldGive(b, a, kind, now)
     local list, sum = {}, 0
     if Group.over(b, "envoy.give", a, v, now) then list, sum = handOver(b, kind, who, now) end
+    local ma = Group.slot(a, b)
+    ma.has = ma.has or {}
     if #list == 0 then
+        if Commons.short(b, kind, now) >= Envoy.SPARE then -- (they have none to spare, and say so: nobody holds that against them)
+            ma.has[kind], ma.hasAt = false, now
+            HN.log(Group.name(b) .. " have no " .. KIND_WORD[kind] .. " to spare for " .. Group.name(a))
+            return "none"
+        end
         Group.note(a, b, { k = "refused", v = -(Envoy.REFUSED[1] + Envoy.REFUSED[2] * short), by = hosts[1].id, src = who[1].id, what = "turned them away when they asked for " .. KIND_WORD[kind], own = true }, now)
         HN.log(Group.name(b) .. " turn " .. Group.name(a) .. " away: no " .. KIND_WORD[kind] .. " for them")
         return "no"
     end
+    ma.has[kind], ma.hasAt = true, now
     Group.note(a, b, { k = gift and "gift" or "lent", v = Envoy.THANKS[1] + Envoy.THANKS[2] * short, by = hosts[1].id, src = who[1].id, what = (gift and "gave them " or "lent them ") .. KIND_WORD[kind] .. " when they asked" }, now)
     if not gift then Envoy.pact("debt", a, b, { kind = kind, v = sum, n = #list, due = now + Envoy.DUE }, now) end
     HN.log(Group.name(b) .. (gift and " give " or " lend ") .. Group.name(a) .. " " .. #list .. " thing(s): " .. KIND_WORD[kind])
@@ -682,7 +701,8 @@ function Envoy.think(gid, g, now)
         local best, bv = nil, nil
         for _, side in ipairs(sides) do
             local m = g.mem ~= nil and g.mem[side] or nil
-            if (m == nil or m.asked == nil or now - m.asked >= Envoy.ASK_AGAIN) and (Group.isId(side) or isYou(side)) then
+            local none = m ~= nil and m.has ~= nil and m.has[kind] == false and now - (m.hasAt or 0) < Envoy.KNOWN_MIN -- (they are known to have none)
+            if (m == nil or m.asked == nil or now - m.asked >= Envoy.ASK_AGAIN) and (Group.isId(side) or isYou(side)) and not none then
                 local s = Group.standing(gid, side, now)
                 if (s.word == "good" or s.word == "friends") and (isYou(side) or Group.knowsHome(gid, side) ~= nil) and (bv == nil or s.like > bv) then best, bv = side, s.like end
             end
@@ -767,7 +787,7 @@ Far.well = function(a, b)
                 local kind, short = Commons.worst(theirs, now)
                 if kind ~= nil and short >= 0.5 then m.wants, m.wantsAt = kind, now end
                 m.has, m.hasAt = {}, now
-                for _, k in ipairs(Commons.KINDS) do if k ~= "stuff" and Commons.short(theirs, k, now) < Envoy.SPARE then m.has[k] = true end end
+                for _, k in ipairs(Commons.KINDS) do if k ~= "stuff" then m.has[k] = Commons.short(theirs, k, now) < Envoy.SPARE end end
             end
         end
     end
