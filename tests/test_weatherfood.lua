@@ -25,16 +25,22 @@ function getText(k) return k end
 IsoFlagType, IsoDirections, ItemTag = { bed = "bed", solidfloor = "solidfloor" }, { S = "S" }, setmetatable({}, { __index = function(_, k) return k end })
 CharacterTrait = ItemTag
 ModData = { getOrCreate = function() return {} end }
-local function list(t) return { size = function() return #t end, get = function(_, i) return t[i + 1] end, add = function(_, v) t[#t + 1] = v end, remove = function(_, v) for i = #t, 1, -1 do if t[i] == v then table.remove(t, i) end end end, isEmpty = function() return #t == 0 end, raw = t } end
+local function list(t) return { clear = function() for i = #t, 1, -1 do t[i] = nil end end, size = function() return #t end, get = function(_, i) return t[i + 1] end, add = function(_, v) t[#t + 1] = v end, remove = function(_, v) for i = #t, 1, -1 do if t[i] == v then table.remove(t, i) end end end, isEmpty = function() return #t == 0 end, raw = t } end
 W.list = list
 local ALL = { "Torso_Upper", "Torso_Lower", "UpperArm_L", "UpperArm_R", "ForeArm_L", "ForeArm_R" }
 W.items = {
     ["Base.Tshirt"] = { i = 0.1, w = 0.05, on = { "Torso_Upper", "Torso_Lower", "UpperArm_L", "UpperArm_R" } },
     ["Base.Jeans"] = { i = 0.25, w = 0.2, on = { "Groin", "UpperLeg_L", "UpperLeg_R", "LowerLeg_L", "LowerLeg_R" } },
     ["Base.Shoes"] = { i = 0.45, w = 0.3, on = { "Foot_L", "Foot_R" } },
-    ["Base.Padded"] = { i = 0.95, w = 0.95, r = 0.6, on = ALL },
+    ["Base.Padded"] = { i = 0.95, w = 0.95, r = 0.6, on = ALL, loc = "base:jackethat_bulky", kg = 3 },
+    ["Base.Denim"] = { i = 0.3, w = 0.3, r = 0.1, on = ALL, loc = "base:jacket", kg = 2 },
+    ["Base.Helmet"] = { i = 1, w = 1, on = { "Head" }, loc = "base:fullhat" },
+    ["Base.Beanie"] = { i = 0.6, w = 0.3, on = { "Head" }, loc = "base:hat", kg = 0.1 },
     ["Base.Poncho"] = { i = 0.1, w = 0.75, r = 1, on = { "Head", "Neck", unpack(ALL) } },
 }
+W.order = { "base:tshirt", "base:sweater", "base:jacket", "base:jackethat_bulky", "base:hat" }
+BodyLocations = { getGroup = function() return { isExclusive = function(_, a, b) return a == "base:jacket" and b == "base:jackethat_bulky" end,
+    indexOf = function(_, l) for i, x in ipairs(W.order) do if x == l then return i end end return 0 end } end }
 function instanceItem(t)
     local d = W.items[t]
     if d == nil then return nil end
@@ -43,7 +49,9 @@ end
 function W.make(t, d)
     local it
     it = H.java(d.class or "Clothing", { getInsulation = function() return d.i end, getWindresistance = function() return d.w end, getWaterResistance = function() return d.r or 0 end,
-        getCoveredParts = function() return list(d.on or {}) end, getFullType = function() return t end, getDisplayName = function() return d.name or t end })
+        getCoveredParts = function() return list(d.on or {}) end, getBodyLocation = function() return d.loc or "base:tshirt" end, getActualWeight = function() return d.kg or 1 end, getCondition = function() return 10 end, getConditionMax = function() return 10 end,
+        isCanBandage = function() return false end, getMaxAmmo = function() return 0 end, getWorldItem = function() return d.wio end, getItemType = function() return t end, getFluidContainer = function() return nil end, hasTag = function() return false end,
+        getVisual = function() return { getItemType = function() return t end, getTextureChoice = function() return 1 end, getBaseTexture = function() return 1 end, getTint = function() return nil end, setTextureChoice = function() end, setBaseTexture = function() end } end, getFullType = function() return t end, getDisplayName = function() return d.name or t end })
     return it
 end
 
@@ -242,6 +250,78 @@ do -- far away
     expect(r.wx.c >= 27 and not r.dead, "far away in hard frost they get no colder than Freezing: nobody dies of it unseen")
     W.air = 15
 end
+---------------------------------------------------------------------------
+-- W2: dressing for it
+---------------------------------------------------------------------------
+do
+    local D, C, St = HN.Dress, HN.Carry, HN.Stock
+    local floor = {}
+    HN.Bag.leave = function(_, l) for _, e in ipairs(l) do floor[#floor + 1] = e.t end end
+    local r = person({})
+    local b = bodyOf(r, { "Base.Denim", "Base.Tshirt", "Base.Jeans", "Base.Shoes" })
+    local st = HN.RT.walkState(r.id)
+    local function types() local t = {} for i, v in ipairs(b.iv) do t[i] = string.gsub(v:getItemType(), "Base.", "") end return table.concat(t, " ") end
+    We.test = { air = 18 }
+    We.look(b, r)
+    local function would(t) return C.wants(r, st, W.make(t, W.items[t])) end
+    expect(would("Base.Padded") == false and St.have(r).warm == nil, "on a mild day nobody wants a winter coat")
+    We.test = { air = -5 }
+    expect(would("Base.Padded") and would("Base.Beanie") and St.have(r).warm ~= nil, "in frost they do, and a hat, and are short of warm clothes")
+    expect(not would("Base.Helmet") and not would("Base.Tshirt"), "nobody wears a crash helmet for warmth, or a second shirt under the first")
+    expect(not would("Base.Denim"), "nor a jacket no better than theirs")
+    local _, v1 = St.weigh(r, st, W.make("Base.Padded", W.items["Base.Padded"]))
+    local _, v2 = St.weigh(r, st, W.make("Base.Beanie", W.items["Base.Beanie"]))
+    expect(v1 > v2, "the coat before the hat (" .. v1 .. ", " .. v2 .. ")")
+    C.put(r, C.read(W.make("Base.Padded", W.items["Base.Padded"])))
+    expect(r.inv[1].gm == true and not would("Base.Padded"), "one in the bag is enough")
+    local w0, i0 = C.load(r), r.clo.i
+    local now = 9000000
+    expect(D.step(b, r, st, now) == true and st.dress ~= nil and b.vars.HNMeal == "wear", "standing about, they put it on, and it shows")
+    expect(D.step(b, r, st, now + 500) == true and #r.inv == 1, "it takes a second")
+    D.step(b, r, st, now + 1100)
+    expect(#r.inv == 0 and r.wear[1].t == "Base.Padded" and b.vars.HNMeal == "", "on")
+    expect(types() == "Tshirt Jeans Shoes Padded" and r.bare["Base.Denim"] and floor[1] == "Base.Denim", "in place of the denim jacket, over the shirt; the old one is on the floor (" .. types() .. ")")
+    expect(r.clo.i > i0 + 0.2, "and it is warmer (" .. i0 .. " to " .. r.clo.i .. ")")
+    expect(near(w0, 3) and near(C.load(r), 0.9), "worn, a coat of 3 kilos weighs 0.9")
+    -- built again: first clothes from the game, theirs over them
+    local b2 = bodyOf(r, { "Base.Denim", "Base.Tshirt", "Base.Jeans", "Base.Shoes" })
+    D.shownOn[r.id] = nil
+    D.show(b2, r)
+    b = b2
+    expect(types() == "Tshirt Jeans Shoes Padded", "back after you were away: dressed the same (" .. types() .. ")")
+    D.show(b2, r)
+    expect(types() == "Tshirt Jeans Shoes Padded", "shown twice is not worn twice")
+    -- not while busy
+    C.put(r, C.read(W.make("Base.Beanie", W.items["Base.Beanie"])))
+    st.fleeing = true
+    expect(D.step(b, r, st, now + 200000) == false and st.dress == nil, "nobody fiddles with a hat while running from zombies")
+    st.fleeing = nil
+    D.step(b, r, st, now + 300000)
+    expect(b.vars.HNMeal == "wearhead", "a hat has its own move")
+    st.fleeing = true
+    D.step(b, r, st, now + 300100)
+    expect(st.dress == nil and #r.inv == 1 and #r.wear == 1, "a fright breaks it off, and the hat is still in the bag")
+    st.fleeing = nil
+    D.step(b, r, st, now + 400000) D.step(b, r, st, now + 402000)
+    expect(#r.wear == 2 and types() == "Tshirt Jeans Shoes Padded Beanie", "then it goes on")
+    -- too warm
+    We.test = { air = 25 }
+    D.step(b, r, st, now + 600000) D.step(b, r, st, now + 602000)
+    expect(#r.wear == 1 and r.wear[1].t == "Base.Beanie" and r.inv[1].t == "Base.Padded", "a warm day: the coat comes off and into the bag")
+    expect(D.choose(r) ~= "on", "and does not go straight on again")
+    -- a better one in place of one they put on themselves
+    r.inv, r.wear, r.bare, floor[1] = {}, { C.read(W.make("Base.Denim", W.items["Base.Denim"])) }, nil, nil
+    b = bodyOf(r, { "Base.Tshirt", "Base.Jeans" })
+    D.shownOn[r.id], st.worn = nil, nil
+    D.show(b, r) We.look(b, r)
+    We.test = { air = -5 }
+    C.put(r, C.read(W.make("Base.Padded", W.items["Base.Padded"])))
+    D.putOn(b, r, st, r.inv[1])
+    expect(#r.wear == 1 and r.wear[1].t == "Base.Padded" and r.bare == nil and floor[1] == "Base.Denim" and types() == "Tshirt Jeans Padded", "a jacket they found themselves gives way to a better one, once (" .. types() .. ")")
+    We.test = nil
+    HN.RT.bodies[r.id] = nil
+end
+
 for id in pairs(HN.disabled) do expect(false, "nothing was switched off on the way: " .. id) end
 
 H.done()
