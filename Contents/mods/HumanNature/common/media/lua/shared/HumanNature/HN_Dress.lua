@@ -53,6 +53,7 @@ Dress.TOO_MUCH = 0.5       -- this much warmer than the day asks for: something 
 Dress.OVER = { "jacket", "sweater", "hat", "scarf", "hands" } -- (part of the game's name for the place on the body)
 Dress.NOT = { "fullhat", "jacket_down" }
 Dress.MS = 50 / 48 * 1000
+Dress.COOL_MIN = 60        -- game minutes after being too hot before anything goes on again (unless they are cold)
 Dress.THINK_MS = 60000     -- think again at least this often (game time)
 Stock.PULL.warm, Stock.WORDS.warm, Stock.ENOUGH.warm = 0.7, "warm clothes", 0.5
 Stock.KINDS[#Stock.KINDS + 1] = "warm"
@@ -106,7 +107,7 @@ end
 -- How warm a day like this asks them to be.
 function Dress.need(rec)
     local air = Weather.outside()
-    if air >= Dress.FINE then return 0 end
+    if air >= Dress.FINE then return 0 end -- (a warm day: a T-shirt and shorts will do)
     local c = Dress.CARE[1] + (Dress.CARE[2] - Dress.CARE[1]) * Traits.personality(rec, "caution") / 100
     return Weather.BARE.i + math.max(0, Dress.FINE - air) * Dress.DEGREE * c
 end
@@ -250,26 +251,35 @@ function Dress.takeOff(body, rec, st, e)
     return false
 end
 
+-- How warm the rest is with one of these off.
+function Dress.without(rec, t)
+    local list, gone = {}, false
+    for _, w in ipairs(Dress.worn(rec) or {}) do
+        if w == t and not gone then gone = true else list[#list + 1] = Weather.garment(w) end
+    end
+    return Weather.together(list).i
+end
+
 -- What to do about their clothes now: "on", entry; "off", entry; or nil.
 function Dress.choose(rec)
-    local best, bestV = Carry.best(rec, function(e)
+    local hot = Weather.hotLevel(rec) >= 1
+    if hot then rec.warmTill = Places.now() + Dress.COOL_MIN end -- (not straight on again)
+    local cooling = rec.warmTill ~= nil and Places.now() < rec.warmTill and Weather.coldLevel(rec) == 0
+    local best = nil
+    if not cooling then best = Carry.best(rec, function(e)
         if not e.gm then return nil end
         local v = Dress.gain(rec, e.t)
         return v >= Dress.LEAST and v or nil
-    end)
-    if best ~= nil then
-        if Weather.hotLevel(rec) >= 1 then return nil end
-        return "on", best
-    end
-    if rec.wear ~= nil and #rec.wear > 0 and (Weather.hotLevel(rec) >= 1 or (rec.clo or Weather.BARE).i > Dress.need(rec) + Dress.TOO_MUCH) and Weather.outside() > Dress.FINE - 5 then
+    end) end
+    if best ~= nil then return "on", best end
+    if rec.wear ~= nil and #rec.wear > 0 and (hot or (rec.clo or Weather.BARE).i > Dress.need(rec) + Dress.TOO_MUCH) then
         local warm = nil
         for _, e in ipairs(rec.wear) do
             local k = Weather.garment(e.t)
-            local rest = {}
-            for _, t in ipairs(Dress.worn(rec) or {}) do if t ~= e.t then rest[#rest + 1] = Weather.garment(t) end end
-            if k and (Weather.hotLevel(rec) >= 1 or Weather.together(rest).i > Dress.need(rec) - Dress.LEAST) and (warm == nil or k.i > Weather.garment(warm.t).i) then warm = e end
+            if k and (warm == nil or k.i > Weather.garment(warm.t).i) then warm = e end
         end
-        if warm ~= nil then return "off", warm end
+        -- without it, is it still warm enough? (or it would go straight on again)
+        if warm ~= nil and (hot or Dress.without(rec, warm.t) >= Dress.need(rec) - Dress.LEAST / 2) then return "off", warm end
     end
     return nil
 end
@@ -294,7 +304,7 @@ function Dress.step(body, rec, st, now)
     local ver = Carry.version(rec)
     if st.dressVer == ver and st.dressAt ~= nil and now < st.dressAt then return false end
     local g = st.goal
-    if rec.goalX ~= nil or st.asleep or st.meal ~= nil or Goals.busy(st) or (g ~= nil and (g.useAt ~= nil or g.lying ~= nil or g.stage == "pack")) then return false end
+    if rec.goalX ~= nil or st.asleep or st.meal ~= nil or Goals.busy(st) or (g ~= nil and ((g.useAt ~= nil and g.name ~= "shelter" and g.name ~= "fire") or g.lying ~= nil or g.stage == "pack")) then return false end
     st.dressVer, st.dressAt = ver, now + Dress.THINK_MS
     local what, e = Dress.choose(rec)
     if what == nil or Goals.zombieNear(st, now, body:getX(), body:getY()) then return false end

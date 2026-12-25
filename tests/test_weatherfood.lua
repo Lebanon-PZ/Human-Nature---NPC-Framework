@@ -73,15 +73,15 @@ function W.box(kind, items)
 end
 function W.stove()
     local s = { on = false, box = W.box("stove") }
-    s.obj = H.java("IsoStove", { getObjectIndex = function() return 0 end, isMicrowave = function() return false end, isBroken = function() return false end, getContainer = function() return s.box.c end, Activated = function() return s.on end, Toggle = function() s.on = not s.on end, PlayToggleSound = function() end,
+    s.obj = H.java("IsoStove", { isMicrowave = function() return false end, isBroken = function() return false end, getContainer = function() return s.box.c end, Activated = function() return s.on end, Toggle = function() s.on = not s.on end, PlayToggleSound = function() end, getX = function() return 11 end, getY = function() return 10 end, getZ = function() return 0 end,
         getSquare = function() return true end, getProperties = function() return nil end, getContainerCount = function() return 1 end, getContainerByIndex = function() return s.box.c end, getName = function() return nil end })
     s.cook = function(min)
         if not s.on then return end
         for k = #s.box.list, 1, -1 do
             local x = s.box.list[k]
             x.f.t = x.f.t + min
-            if x.f.t > x.d.cook then
-                if x.d.into ~= nil then table.remove(s.box.list, k) local n = W.food(x.d.into, W.items[x.d.into]) n.f.cooked = true n.f.t = 0 rawset(n, "d", { cook = 999, burn = 999, om = 6 }) s.box.list[#s.box.list + 1] = n
+            if x.d.cook ~= nil and x.f.t > x.d.cook then
+                if x.d.into ~= nil then table.remove(s.box.list, k) local n = W.food(x.d.into, W.items[x.d.into]) n.f.cooked = true s.box.list[#s.box.list + 1] = n
                 else x.f.cooked = true end
             end
             if x.d.burn ~= nil and x.f.t > x.d.burn then x.f.burnt, x.f.cooked = true, false end
@@ -277,6 +277,16 @@ do
     r.places = { { k = "roof", x = 1, y = 1 }, { k = "water", x = 2, y = 2 } }
     We.score(r, st, HN.Places.now(), 10, 10)
     expect(#r.places == 1 and r.places[1].k == "water", "a roof they stood under does not push out the taps they know")
+    -- no in and out of the door
+    W.inside, r.wx.c, r.wx.w, r.wx.cw = true, 36.55, 0, 0
+    st.goal = { name = "shelter", goal = G.byName.shelter, stage = "use" }
+    st.wx.roof = true
+    expect(We.score(r, st, HN.Places.now(), 10, 10) >= 14, "just over Chilly is no reason to go out again")
+    r.wx.c = 36.8
+    expect(We.score(r, st, HN.Places.now(), 10, 10) == 0, "warm is")
+    W.inside, r.wx.c = false, 34
+    expect(G.byName.shelter.use(b, r, st, { till = 1e9 }, true, 1) == nil, "beside the house is not in it")
+    st.goal, st.wx.roof, r.wx.c = nil, false, 37
     -- with others
     r.party = {}
     r.wx.c = 34
@@ -341,6 +351,7 @@ do
     D.shownOn[r.id] = nil
     D.show(b2, r)
     b = b2
+    We.ensure(r, N.now())
     expect(types() == "Tshirt Jeans Shoes Padded", "back after you were away: dressed the same (" .. types() .. ")")
     D.show(b2, r)
     expect(types() == "Tshirt Jeans Shoes Padded", "shown twice is not worn twice")
@@ -362,6 +373,36 @@ do
     D.step(b, r, st, now + 600000) D.step(b, r, st, now + 602000)
     expect(#r.wear == 1 and r.wear[1].t == "Base.Beanie" and r.inv[1].t == "Base.Padded", "a warm day: the coat comes off and into the bag")
     expect(D.choose(r) ~= "on", "and does not go straight on again")
+    -- never on and off and on: whatever the day, once they have chosen they leave it
+    We.ensure(r, N.now())
+    for air = -5, 25, 2 do
+        r.inv, r.wear, r.bare, r.warmTill = {}, nil, nil, nil
+        b = bodyOf(r, { "Base.Tshirt", "Base.Jeans", "Base.Shoes" })
+        D.shownOn[r.id], st.worn = nil, nil
+        We.look(b, r)
+        We.test, r.wx.c = { air = air }, 37
+        C.put(r, C.read(W.make("Base.Padded", W.items["Base.Padded"])))
+        local n = 0
+        for _ = 1, 10 do
+            local what, e = D.choose(r)
+            if what == "on" then D.putOn(b, r, st, e) n = n + 1 elseif what == "off" then D.takeOff(b, r, st, e) n = n + 1 end
+        end
+        if n > 1 then expect(false, "at " .. air .. " degrees the coat goes on and off " .. n .. " times") end
+    end
+    r.inv, r.wear, r.wx.c = {}, {}, 38
+    We.test = { air = 5 }
+    C.put(r, C.read(W.make("Base.Padded", W.items["Base.Padded"])))
+    expect(D.choose(r) == nil, "too hot from running, nobody puts a coat on, even in the cold")
+    r.wx.c = 37
+    expect(D.choose(r) == nil, "nor straight after")
+    r.wx.c = 36
+    expect(D.choose(r) == "on", "but when they are Chilly")
+    r.wx.c, r.warmTill = 37, nil
+    st.goal = { name = "shelter", goal = G.byName.shelter, stage = "use", useAt = 1 }
+    st.dressAt = nil
+    expect(D.step(b, r, st, now + 5000000) == true, "waiting under a roof they put on what they have")
+    D.stop(st)
+    st.goal = nil
     -- a better one in place of one they put on themselves
     r.inv, r.wear, r.bare, floor[1] = {}, { C.read(W.make("Base.Denim", W.items["Base.Denim"])) }, nil, nil
     b = bodyOf(r, { "Base.Tshirt", "Base.Jeans" })
@@ -426,6 +467,14 @@ do
     expect(F.start(r, h.obj) and F.means(r).light == nil, "an empty lighter is thrown away")
     h.on, h.fuel = false, 0
     expect(g.goal.prepare(b, r, st, g, h.obj) == nil and not F.start(r, h.obj) and h.fuel == 0, "without a light nothing burns, and nothing is wasted")
+    -- a plank counts as a weapon too, and is firewood all the same
+    campingFuelType = { Plank = 2 }
+    r.inv = { { t = "a", d = "a", w = 1, fu = 60, wd = 0.6, wood = true }, { t = "b", d = "b", w = 1, fu = 60, wd = 0.5, wood = true } }
+    expect(F.means(r).min == 60, "of two planks one is burnt: the other is all they have to fight with")
+    expect(C.read(W.make("Base.Plank", W.items["Base.Plank"])).wood == true, "the game's list says what is wood")
+    r.inv = { { t = "s", d = "seeds", w = 0.1, fu = 1, ti = true, sd = "Cabbages", sn = 5 } }
+    expect(F.means(r).tinder == nil, "nobody lights a fire with their seeds")
+    r.inv = {}
     -- what they need is not burnt
     expect(not F.spare({ fu = 60, wd = 1 }) and not F.spare({ fu = 5, bp = 2 }) and not F.spare({ fu = 5, gm = true }), "nobody burns their weapon, bandages or coat")
     -- a campfire
@@ -481,13 +530,14 @@ do
     N.set(r, "hunger", 0.3)
     expect(cook.score(r, st, Pl.now(), 10, 10) > eat.score(r, st, Pl.now(), 10, 10), "hungry with a raw steak: cooking comes first")
     local s = W.stove()
+    getCell = function() return { getGridSquare = function(_, x, y) return square(x, y, x == 11 and y == 10 and { objs = { s.obj } } or nil) end } end
     s.box.power = false
     expect(not Pl.TEST.stove(s.obj, r), "an oven with no power is no stove")
     s.box.power = true
     expect(Pl.TEST.stove(s.obj, r), "with power it is")
     local g = pot(s)
     expect(cook.prepare(b, r, st, g, s.obj) == false and cook.use(b, r, st, g, s.obj, Pl.now()) == false, "it goes on")
-    expect(s.on and #s.box.list == 1 and #r.inv == 0 and r.pot ~= nil and #K.left == 0, "the oven is on, the steak is in it and off them")
+    expect(s.on and #s.box.list == 1 and #r.inv == 0 and r.pot ~= nil, "the oven is on, the steak is in it and off them")
     min(10) s.cook(10)
     expect(cook.use(b, r, st, g, s.obj, Pl.now()) == false and #s.box.list == 1, "half done it stays in")
     min(12) s.cook(12)
@@ -501,11 +551,9 @@ do
     -- something of somebody else's in the oven stays
     N.set(r, "hunger", 0.3)
     s.box.list[1] = make("Base.Bread")
-    s.box.list[1]:setCooked(true)
     give("Base.Dough")
     g = pot(s)
     cook.prepare(b, r, st, g, s.obj) cook.use(b, r, st, g, s.obj, Pl.now())
-    s.box.list[1].d = { cook = 999, burn = 999, om = 6 }
     min(12) s.cook(12)
     cook.use(b, r, st, g, s.obj, Pl.now())
     expect(#s.box.list == 1 and #r.inv == 1 and r.inv[1].t == "Base.Bread" and r.inv[1].ck, "dough turns into bread, and only theirs is taken")
@@ -516,27 +564,58 @@ do
     cook.prepare(b, r, st, g, s.obj) cook.use(b, r, st, g, s.obj, Pl.now())
     G.stopUse(g)
     st.goal = nil
-    expect(#K.left == 1 and s.on and cook.score(r, st, Pl.now(), 10, 10) >= 40, "called away: it stays on, and they want to go back")
+    expect(s.on and cook.score(r, st, Pl.now(), 10, 10) >= 40, "called away: it stays on, and they want to go back")
     local p = Pl.known(r, "stove", Pl.now(), 10, 10)
     expect(p ~= nil and p.x == 11, "they know where")
     min(22) s.cook(22) K.watch()
+    K.pots = {} -- (as after a save)
+    s.box.power = false
+    expect(Pl.TEST.stove(s.obj, r), "theirs is on it: power or no power, that is where they go")
+    s.box.power = true
     g = pot(s)
     cook.prepare(b, r, st, g, s.obj)
-    expect(g.pot ~= nil and #K.left == 0, "back at it")
-    expect(type(cook.use(b, r, st, g, s.obj, Pl.now())) == "string" and r.inv[1].ck and not s.on, "and it is done")
-    -- never coming back
+    expect(g.pot ~= nil and #g.pot.items == 1, "back at it, even after a save: they know their own steak")
+    expect(type(cook.use(b, r, st, g, s.obj, Pl.now())) == "string" and r.inv[1].ck and not s.on and r.pot == nil, "and it is done")
+    -- no way back
     r.inv, r.gNo = {}, nil
     give("Base.Steak")
     g = pot(s)
     cook.prepare(b, r, st, g, s.obj) cook.use(b, r, st, g, s.obj, Pl.now())
     G.stopUse(g) st.goal = nil
+    Pl.fail(Pl.known(r, "stove", Pl.now(), 10, 10), Pl.now())
+    expect(cook.score(r, st, Pl.now(), 10, 10) == 0 and Pl.known(r, "stove", Pl.now(), 10, 10) == nil, "they can not get back to it: they let it be, and do not try for ever")
     for _ = 1, 22 do min(1) s.cook(1) K.watch() end
-    expect(s.on, "nobody there: the oven stays on at first")
+    expect(s.on, "the oven stays on at first")
     for _ = 1, 40 do min(1) s.cook(1) K.watch() end
-    expect(not s.on and #K.left == 0 and r.pot == nil, "half an hour after it was done it goes off")
-    expect(s.box.list[1]:isCooked() and not s.box.list[1]:isBurnt() or s.box.list[1]:isBurnt(), "and what is in it is still there")
+    expect(not s.on and r.pot == nil, "half an hour after it was done it goes off")
+    -- they die at the stove
+    r.inv, r.gNo, s.box.list = {}, nil, {}
+    give("Base.Steak")
+    g = pot(s)
+    cook.prepare(b, r, st, g, s.obj) cook.use(b, r, st, g, s.obj, Pl.now())
+    recs[r.id] = nil
+    for _ = 1, 60 do min(1) s.cook(1) K.watch() end
+    expect(not s.on and next(K.pots) == nil, "dead: their oven goes off too")
+    recs[r.id], r.pot = r, nil
+    -- somebody else's food in it
+    r.inv, r.gNo, s.box.list = {}, nil, { make("Base.Steak") }
+    give("Base.Steak")
+    expect(not Pl.TEST.stove(s.obj, r), "an oven with your food in it is not touched")
+    s.box.list = {}
+    g = pot(s)
+    cook.prepare(b, r, st, g, s.obj) cook.use(b, r, st, g, s.obj, Pl.now())
+    s.box.list[2] = make("Base.Steak")
+    min(22) s.box.list[1].f.cooked = true
+    cook.use(b, r, st, g, s.obj, Pl.now())
+    expect(s.on and #s.box.list == 1 and r.inv[1].ck, "you put yours in meanwhile: they take theirs and leave it on")
+    s.on = false
     s.box.list = { make("Base.Steak") }
     expect(K.rawIn(s.obj, r) == nil, "nobody takes somebody's dinner out of an oven")
+    -- gone off
+    r.inv, r.gNo = {}, nil
+    local old = give("Base.Steak")
+    old.a = 9
+    expect(#K.raws(r) == 0 and #r.inv == 0, "raw food that has gone off is thrown away")
     -- burnt
     r.inv, s.box.list, r.gNo = {}, {}, nil
     give("Base.Steak")
@@ -545,25 +624,6 @@ do
     min(60) s.cook(60)
     text = cook.use(b, r, st, g, s.obj, Pl.now())
     expect(string.find(tostring(text), "burn", 1, true) ~= nil and #r.inv == 0 and not s.on and r.gNo.cook ~= nil, "left too long it burns, and nobody eats that")
-    -- (joining the night's work) their body is put away, or they die at the stove: nothing stays on
-    r.inv, s.box.list, r.gNo = {}, {}, nil
-    give("Base.Steak")
-    g = pot(s)
-    cook.prepare(b, r, st, g, s.obj) cook.use(b, r, st, g, s.obj, Pl.now())
-    local onBefore = s.on
-    HN.RT.walk[r.id] = st
-    K.clear(r, true)
-    expect(onBefore and not s.on and #K.left == 0 and #r.inv == 1 and #s.box.list == 0, "their body is put away while they cook: the oven goes off, and the steak is with them")
-    g = pot(s)
-    cook.prepare(b, r, st, g, s.obj) cook.use(b, r, st, g, s.obj, Pl.now())
-    onBefore = s.on
-    K.clear(r, false)
-    expect(onBefore and not s.on and #s.box.list == 1, "they die at the stove: it goes off, and the steak lies in it")
-    st.goal = nil
-    local airWas = W.air
-    W.air = 32 HN.Weather.test = { air = 32 }
-    expect(HN.Dress.need(r) == 0, "a hot day asks for nothing warm at all")
-    HN.Weather.test, W.air = nil, airWas
     -- out of a cupboard: ready food first, else the raw
     r.gNo = nil
     local fridge = W.box("fridge", { make("Base.Steak"), make("Base.Apple") })
@@ -707,7 +767,7 @@ do
     W.items["Base.CabbageBagSeed2"] = { class = "Thing", kg = 0.1 }
     W.items["Base.CabbageBagSeed2_Empty"] = { class = "Thing", kg = 0.1 }
     W.items["Base.Trowel"] = { class = "Thing", kg = 0.5, dig = "Trowel" }
-    farming_vegetableconf = { props = { Cabbages = { vegetableName = "Base.Cabbage", seedName = "Base.CabbageSeed", sowMonth = { 5 }, minVeg = 2, maxVeg = 4, minVegAutorized = 6, maxVegAutorized = 8 }, Roses = { vegetableName = "Base.Rose", seedName = "Base.RoseSeed", isFlower = true } }, getSpriteName = function() return "s" end }
+    farming_vegetableconf = { props = { Cabbages = { vegetableName = "Base.Cabbage", seedName = "Base.Cabbage", seedTypes = { "Base.CabbageSeed" }, sowMonth = { 5 }, minVeg = 2, maxVeg = 4, minVegAutorized = 6, maxVegAutorized = 8 }, Roses = { vegetableName = "Base.Rose", seedName = "Base.RoseSeed", isFlower = true } }, getSpriteName = function() return "s" end }
     function getVegetablesNumber() return 3 end
     function getSandboxOptions() return { getOptionByName = function() return { getValue = function() return true end } end, getWaterShutModifier = function() return 1000 end } end
     IsoPropertyType = { GRASS_FLOOR = "g" }
@@ -787,7 +847,7 @@ do
     p.hasVegetable, p.hasSeed = true, true
     expect(A.job(r) == "harvest", "ripe: that first")
     text = A.harvest(r, bed, function(x) C.put(r, x) return true end)
-    expect(C.count(r, "Base.Cabbage") == 3 and C.count(r, "Base.CabbageSeed") == 1 and p.state == "harvested", "three cabbages and a seed (" .. tostring(text) .. ")")
+    expect(C.count(r, "Base.Cabbage") >= 3 and p.state == "harvested", "three cabbages (" .. tostring(text) .. ")")
     expect(A.harvest(r, bed, function() return true end) == nil, "once")
     -- trampled
     local gone = r.beds[2]

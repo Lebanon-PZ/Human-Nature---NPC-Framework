@@ -70,6 +70,7 @@ Carry.readHook = function(item, e)
         elseif ISCampingMenu.isValidFuel(item) or ISCampingMenu.isValidTinder(item) then
             e.fu = math.floor(ISCampingMenu.getFuelDurationForItem(item))
             if ISCampingMenu.isValidTinder(item) then e.ti = true end
+            if campingFuelType ~= nil and (campingFuelType[t] or 0) > 0 then e.wood = true end
             if e.fu < 1 then e.fu, e.ti = nil, nil end
         end
     end
@@ -77,15 +78,16 @@ Carry.readHook = function(item, e)
 end
 
 -- Would they burn this? Not a weapon, nor what they put on, eat or bind wounds with.
-local function spare(e) return e.fu ~= nil and e.wd == nil and not e.g and not e.gm and e.bp == nil and not e.ok and e.cap == nil and e.bt == nil end
-Fire.spare = spare
+-- (Planks and branches count as weapons too: what is on the game's own list of firewood is wood.)
+function Fire.spare(e) return e.fu ~= nil and (e.wd == nil or e.wood == true) and not e.g and not e.gm and e.bp == nil and not e.ok and e.cap == nil and e.bt == nil end
 
 -- { light = entry, tinder = entry, fuel = entry (the biggest), min = minutes in all }
 function Fire.means(rec)
     local m = { min = 0 }
+    local arm = Carry.best(rec, function(e) return e.g and 1000 or e.wd end) -- (a plank may be all they have to fight with)
     Carry.best(rec, function(e)
         if e.lt and (e.u == nil or e.u > 0) and (m.light == nil or (e.u or 1) < (m.light.u or 1)) then m.light = e end
-        if spare(e) then
+        if Fire.spare(e) and e ~= arm then
             m.min = m.min + e.fu
             if e.ti and (m.tinder == nil or e.fu < m.tinder.fu) then m.tinder = e end
             if m.fuel == nil or e.fu > m.fuel.fu then m.fuel = e end
@@ -163,6 +165,7 @@ end
 -- The goal
 ---------------------------------------------------------------------------
 
+function Fire.warm(rec) return rec.wx == nil or (rec.wx.c > Weather.COLD[1] + 0.2 and rec.wx.w < 5 and rec.wx.cw < 20) end
 -- How much they want to sit by a fire: as much as a roof and a bit, when it is the cold.
 function Fire.want(rec, st)
     if st == nil or st.wx == nil then return 0 end
@@ -173,9 +176,9 @@ end
 function Fire.score(rec, st, nowMin, x, y)
     if not Fire.ON or not Weather.ON or st == nil or st.asleep then return 0 end
     local s = Fire.want(rec, st)
-    if s <= 0 then return 0 end
     local g = st.goal
-    if g ~= nil and g.name == "fire" and g.stage == "use" and g.useAt ~= nil then return s end
+    if g ~= nil and g.name == "fire" and g.stage == "use" and g.till ~= nil and not Fire.warm(rec) then return math.max(s, Weather.SCORE.cold[1] + Fire.OVER) end -- (by it: until they are warm through)
+    if s <= 0 then return 0 end
     if not st.wx.roof and Weather.score(rec, st, nowMin, x, y) > 0 then return 0 end -- (indoors first: that is where the hearths are)
     if rec.gNo ~= nil and rec.gNo.fire ~= nil and nowMin < rec.gNo.fire then return 0 end
     if not Fire.can(Fire.means(rec)) then return 0 end
@@ -183,7 +186,7 @@ function Fire.score(rec, st, nowMin, x, y)
 end
 
 Goals.add({
-    name = "fire", kind = "hearth", word = "fireplace", forWord = "somewhere to make a fire", restMin = 60, safeR = Goals.SAFE_R,
+    name = "fire", close = true, kind = "hearth", word = "fireplace", forWord = "somewhere to make a fire", restMin = 60, safeR = Goals.SAFE_R,
     why = function() return "cold" end,
     found = function(word) return "a " .. word end,
     score = Fire.score,
@@ -209,7 +212,7 @@ Goals.add({
             local what = Fire.add(rec, obj, Fire.means(rec).fuel)
             if what ~= nil then HN.log(name(rec) .. " puts the " .. what .. " on the fire") end
         end
-        if nowMin >= g.till or (Weather.coldLevel(rec) == 0 and rec.wx.w < 5 and rec.wx.cw < 20) then
+        if nowMin >= g.till or Fire.warm(rec) then
             return name(rec) .. " has warmed up by the fire"
         end
         return false
@@ -275,7 +278,7 @@ end
 function Fire.wants(rec, st, e)
     local m = Fire.means(rec)
     if e.lt then return m.light == nil and Fire.LIGHT > Pack.cost(rec, e.w or 0) end
-    if not spare(e) or Weather.outside() >= Fire.COLD or m.min >= Fire.WANT then return false end
+    if not Fire.spare(e) or Weather.outside() >= Fire.COLD or m.min >= Fire.WANT then return false end
     local v = Pack.care(rec) * (m.tinder == nil and e.ti and 3 or math.min(e.fu, 60) / 60 * 5 * math.exp(-m.min / 60))
     return v > Pack.cost(rec, e.w or 0)
 end
@@ -292,7 +295,7 @@ end
 local weigh = Stock.weigh
 Stock.weigh = function(rec, st, item)
     local e, v = weigh(rec, st, item)
-    if e ~= nil and (e.lt or (spare(e) and v ~= nil and v <= 0)) then return e, e.lt and 60 or 1 end
+    if e ~= nil and (e.lt or (Fire.spare(e) and v ~= nil and v <= 0)) then return e, e.lt and 60 or 1 end
     return e, v
 end
 local have = Stock.have

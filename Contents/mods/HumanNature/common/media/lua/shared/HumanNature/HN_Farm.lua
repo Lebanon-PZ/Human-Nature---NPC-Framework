@@ -81,7 +81,9 @@ function Farm.growsFrom(t)
         for k, p in pairs(farming_vegetableconf.props) do
             if p.vegetableName ~= nil and p.seedName ~= nil and not p.isFlower and not p.isHouseplant then
                 local v = instanceItem(p.vegetableName)
-                if v ~= nil and instanceof(v, "Food") and v:getHungChange() < 0 then grows[p.seedName] = k end
+                if v ~= nil and instanceof(v, "Food") and v:getHungChange() < 0 then
+                    for _, t2 in ipairs(p.seedTypes or { p.seedName }) do grows[t2] = k end -- (a tomato's "seedName" is the tomato: the seeds are in seedTypes)
+                end
             end
         end
     end
@@ -428,12 +430,12 @@ function Farm.paper(id)
         if p:canHarvest() then
             local kg = 0
             for _, e in ipairs(rec.home.store or {}) do kg = kg + (e.w or 0) end
-            text = Farm.harvest(rec, beds[i], function(e)
-                if kg + (e.w or 0) > Paper.STORE_KG then return false end
+            if kg < Paper.STORE_KG then text = Farm.harvest(rec, beds[i], function(e) -- (no room: it stays on the plant)
+                if e.sd ~= nil then Carry.put(rec, e) return true end -- (seeds stay with them, for the next bed)
                 rec.home.store = rec.home.store or {}
-                rec.home.store[#rec.home.store + 1], kg = e, kg + (e.w or 0)
+                rec.home.store[#rec.home.store + 1] = e
                 return true
-            end)
+            end) end
         elseif Farm.dry(p) then
             if tap then p:water(nil, 5) text = "waters a bed" else text = Farm.water(rec, beds[i]) end
         elseif p.state == "plow" then
