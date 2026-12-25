@@ -1,0 +1,55 @@
+# Morning: everything from the night in one build (v0.3.30)
+
+It is in `C:\Users\josep\Zomboid\hn-night\all`, on the branch `night/all`. Nothing was pushed, and your main folder was not changed by me. **Nothing here goes into main until you say so.**
+
+## In the game: not tested yet
+
+(this part is filled in after the first game run)
+
+## What is in it
+
+- **A base of your own**, and other people improving their homes (from the base chat, up to v0.3.11).
+- **Weather and food:** rain, frost, heat, colds, warm clothes, fires, cooking, foraging, fishing, gardens.
+- **Radio:** walkie-talkies, a radio window (comma key), names people have for you, last words.
+- **Groups:** shared stores, trade, debts, warnings, truces, raids. Nearly all of it far from you, so there is little to see yet.
+- **Living world:** people travel by road, meet the dead, leave traces, and pass on news.
+- **Squads:** falling back together, pulling each other up, cover and tactics against people.
+
+## Bugs found and fixed while joining
+
+Six reviewers who had not written the code read it. Everything they proved was fixed. The worst ones:
+
+- An oven could stay on for good and burn the house down.
+- People who ended up far from home never came back.
+- Shared stores jumped to another house, or were lost.
+- One thing nobody could reach stopped all building.
+- A gunman went on fighting from cover long after you had left.
+
+## Left out, or not connected yet
+
+- **Guards do not call out strangers** and **groups do not build from their shared stores.** Both sides are written, by different chats, but not joined up.
+- **No raid or messenger comes to you in person.** It is all on paper so far.
+- **Traps** for food, and **several squads at once**, were not built.
+- The base chat's newer work (homes that deal with each other, the "Others" tab) is not saved yet, so it is not in here.
+
+## What needs your eyes, most important first
+
+1. **Walking and fighting with friends.** Go out with two or three and meet a crowd. Do they back off like people covering each other, or like a dance?
+2. **The base mode** (`;`). Tabs, pictures, dragging a wall. Nice to use?
+3. **The radio window** (comma, with a walkie in your hand). Too much text? Right place on the screen?
+4. **A gunfight with people** near walls and cars. Do they stand close enough to cover, does stepping out look right?
+5. **Jackets and hats** on survivors in the cold. Do they sit right?
+6. **Rain.** Do too many run indoors, too soon?
+7. **Cooking, digging, watering, searching the ground.** Do the moves look right?
+8. **A traveller passing you on the road.** Like somebody going somewhere?
+9. **The new lines:** `writing/radio.txt`, `fame.txt`, `last.txt`, `squads.txt`.
+
+## Your calls
+
+- Is it all right to put this into main?
+- About 50 journeys a month for 12 people far away: too many?
+- Should a raid far away be able to kill? Now it only wounds.
+- Survivors water their garden with their drinking water. All right?
+- The version is 0.3.30, to stay clear of the base chat's numbers. Another number?
+
+Each chat's own notes: `MORNING-radio.md`, `MORNING-weather-food.md`, `MORNING-squads.md`, `MORNING-living-world.md`, `MORNING-groups.md`.
