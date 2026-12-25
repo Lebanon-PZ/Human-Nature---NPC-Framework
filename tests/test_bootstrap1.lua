@@ -11643,7 +11643,7 @@ local function section50()
     local hourCalls, hourFrames = 0, {}
     S:onClock("hour", "test hour", function(id) hourCalls = hourCalls + 1; hourFrames[frame] = true end, true)
     fire("EveryHours")
-    H.expect(S:queued() == 13 and hourCalls == 0, "the hour mark only fills the queue (4 survivors, three hour listeners: this one, life on paper and the weather far away; and one look at which house is your base)")
+    H.expect(S:queued() == 17 and hourCalls == 0, "the hour mark only fills the queue (4 survivors, four hour listeners: this one, life on paper, the weather far away and their beds; and one look at which house is your base)")
     frames(3)
     H.expect(hourCalls == 4 and S:queued() == 0, "the queue empties in the next frames")
     S.listeners.hour = {}

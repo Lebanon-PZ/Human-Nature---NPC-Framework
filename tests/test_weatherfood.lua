@@ -14,7 +14,7 @@ local function near(a, b, tol) return math.abs(a - b) <= (tol or 0.01) end
 local ms, hours = 1000000, 100
 function getTimestampMs() return ms end
 local W = { air = 15, wind = nil, rain = 0, inside = false }
-function getGameTime() return { getWorldAgeHours = function() return hours end, getTimeOfDay = function() return hours % 24 end, getMinutesPerDay = function() return W.day or 60 end, getWorldAgeDaysSinceBegin = function() return hours / 24 end } end
+function getGameTime() return { getWorldAgeHours = function() return hours end, getTimeOfDay = function() return hours % 24 end, getMinutesPerDay = function() return W.day or 60 end, getMonth = function() return W.month or 4 end, getWorldAgeDaysSinceBegin = function() return hours / 24 end } end
 GameTime = { getInstance = getGameTime }
 function getClimateManager()
     return H.java("ClimateManager", { getTemperature = function() return W.air end, getRainIntensity = function() return W.rain end, isRaining = function() return W.rain > 0 end,
@@ -59,7 +59,7 @@ function W.food(t, d)
         getHungChange = function() return f.hung end, getHungerChange = function() return f.hung end, setHungChange = function(_, v) f.hung = v end, getAge = function() return f.age end, setAge = function(_, v) f.age = v end, getOffAge = function() return d.om / 2 end, getOffAgeMax = function() return d.om end,
         getThirstChange = function() return 0 end, getUnhappyChange = function() return 0 end, getCustomEatSound = function() return nil end, getScriptItem = function() return nil end, getEatType = function() return nil end, getCustomMenuOption = function() return nil end,
         getFullType = function() return t end, getType = function() return (string.gsub(t, "^Base.", "")) end, getDisplayName = function() return (string.gsub(t, "^Base.", "")) end, getActualWeight = function() return d.kg end, getCondition = function() return 10 end, getConditionMax = function() return 10 end,
-        isCanBandage = function() return false end, IsDrainable = function() return false end, getMaxAmmo = function() return 0 end, getWorldItem = function() return nil end, getFluidContainer = function() return nil end, hasTag = function() return false end, getCurrentUses = function() return 1 end })
+        isCanBandage = function() return false end, getDigType = function() return nil end, IsDrainable = function() return false end, getMaxAmmo = function() return 0 end, getWorldItem = function() return nil end, getFluidContainer = function() return nil end, hasTag = function() return false end, getCurrentUses = function() return 1 end })
     rawset(it, "f", f) rawset(it, "d", d)
     return it
 end
@@ -102,13 +102,14 @@ function W.make(t, d)
     if d.hung ~= nil then return W.food(t, d) end
     it = H.java(d.class or "Clothing", { getInsulation = function() return d.i end, getWindresistance = function() return d.w end, getWaterResistance = function() return d.r or 0 end,
         getCoveredParts = function() return list(d.on or {}) end, getBodyLocation = function() return d.loc or "base:tshirt" end, getActualWeight = function() return d.kg or 1 end, getCondition = function() return 10 end, getConditionMax = function() return 10 end,
-        isCanBandage = function() return false end, IsDrainable = function() return false end, setCurrentUses = function() end, getType = function() return (string.gsub(t, "^Base.", "")) end, getCurrentUses = function() return d.uses or 1 end, getMaxAmmo = function() return 0 end, getWorldItem = function() return d.wio end, getItemType = function() return t end, getFluidContainer = function() return nil end, hasTag = function(_, k) return d.tag == k end,
+        isCanBandage = function() return false end, getDigType = function() return d.dig end, IsDrainable = function() return false end, setCurrentUses = function() end, getType = function() return (string.gsub(t, "^Base.", "")) end, getCurrentUses = function() return d.uses or 1 end, getMaxAmmo = function() return 0 end, getWorldItem = function() return d.wio end, getItemType = function() return t end, getFluidContainer = function() return nil end, hasTag = function(_, k) return d.tag == k end,
         getVisual = function() return { getItemType = function() return t end, getTextureChoice = function() return 1 end, getBaseTexture = function() return 1 end, getTint = function() return nil end, setTextureChoice = function() end, setBaseTexture = function() end } end, getFullType = function() return t end, getDisplayName = function() return d.name or t end })
     return it
 end
 
 for _, m in ipairs({ "Core", "Store", "Runtime" }) do require("HumanNature/HN_" .. m) end
 local HN = HumanNature
+HN.Fight.showHeld = function() end -- (what is in their hands has its own checks)
 HN.Grey.exact = true
 local We, G, S, N, He = HN.Weather, HN.Goals, HN.Store, HN.Needs, HN.Health
 expect(We ~= nil, "HN_Weather loads with the rest of the mod")
@@ -231,7 +232,7 @@ local function bodyOf(r, worn)
     for i, t in ipairs(worn or { "Base.Tshirt", "Base.Jeans", "Base.Shoes" }) do iv[i] = { getItemType = function() return t end } end
     local vars = {}
     local b = { getX = function() return r.x + 0.5 end, getY = function() return r.y + 0.5 end, getZ = function() return 0 end, getItemVisuals = function() return b0 end, vars = vars, iv = iv,
-        setVariable = function(_, k, v) vars[k] = v end, getCurrentSquare = function() return square(r.x, r.y) end, resetModelNextFrame = function() vars.reset = (vars.reset or 0) + 1 end, faceLocationF = function() end,
+        setVariable = function(_, k, v) vars[k] = v end, setPrimaryHandItem = function() end, setSecondaryHandItem = function() end, getPrimaryHandItem = function() return nil end, getSecondaryHandItem = function() return nil end, getVariableBoolean = function() return true end, getCurrentSquare = function() return square(r.x, r.y) end, resetModelNextFrame = function() vars.reset = (vars.reset or 0) + 1 end, faceLocationF = function() end,
         getEmitter = function() return { playSound = function(_, s) vars.sound = s return 1 end, stopOrTriggerSound = function() end, isPlaying = function() return true end } end }
     b.getItemVisuals = function() return list(iv) end
     HN.RT.bodies[r.id] = b
@@ -564,6 +565,230 @@ do
     expect(string.find(P.eat(r, r.inv[1]), "eats raw", 1, true) ~= nil and r.il ~= nil and r.il.p >= 15, "and it makes them ill")
     W.power = true
     HN.RT.bodies[r.id], st.goal = nil, nil
+end
+
+---------------------------------------------------------------------------
+-- F2: foraging and fishing
+---------------------------------------------------------------------------
+do
+    local F, C, P, Pl = HN.Forage, HN.Carry, HN.Pack, HN.Places
+    local function make(t) return W.make(t, W.items[t]) end
+    W.items["Base.Berry"] = { hung = -0.2, kg = 0.1, om = 6 }
+    W.items["Base.Worm"] = { hung = -0.01, kg = 0.01, om = 100 }
+    W.items["Base.Rod"] = { class = "Thing", tag = "FISHING_ROD", kg = 1, fuel = 60 }
+    W.items["Base.Trout"] = { hung = -0.3, raw = true, cook = 20, burn = 50, kg = 1, om = 3 }
+    local woods = { name = "Forest", itemsLeft = 2 }
+    local picked = { "Base.Berry", "Berries" }
+    forageSystem = { getForageZoneAt = function(x) if x >= 20 then return woods end return nil end, pickRandomItemType = function() return picked[1], picked[2] end,
+        itemDefs = { ["Base.Berry"] = { type = "Base.Berry", skill = 0, minCount = 1, maxCount = 1, xp = 5, poisonChance = 5, poisonPowerMin = 20, poisonPowerMax = 30 }, ["Base.Apple"] = { type = "Base.Apple", skill = 3 } },
+        takeItem = function(z, n) z.itemsLeft = z.itemsLeft - n return z.itemsLeft end }
+    local r = person({ pe = { caution = 20 }, x = 20 })
+    local b = bodyOf(r)
+    local st = HN.RT.walkState(r.id)
+    hours = 100 + 12 - HN.mod(100, 24)
+    st.wx = nil
+    W.rain, W.air = 0, 18
+    We.reset() We.minute()
+    local forage = G.byName.forage
+    expect(forage.score(r, st, Pl.now(), 20, 10) > 0 and forage.score(r, st, Pl.now(), 20, 10) < 15, "short of food on a fair day: worth a thought, behind the houses")
+    N.set(r, "hunger", 0.3)
+    expect(forage.score(r, st, Pl.now(), 20, 10) == 0, "hungry they go through the cupboards first")
+    r.gNo = { eat = Pl.now() + 50 }
+    expect(forage.score(r, st, Pl.now(), 20, 10) == 60, "nothing in them: then outside, as pressing as eating")
+    hours = hours + 11
+    r.gNo.eat = Pl.now() + 50
+    expect(forage.score(r, st, Pl.now(), 20, 10) == 0, "not at night")
+    hours = hours - 11
+    local ground = F.find(10, 10)
+    expect(ground ~= nil and ground.x >= 20 and ground.zone == "Forest", "from the street they find the woods (" .. tostring(ground and ground.x) .. ")")
+    local real = ZombRand
+    local low = true
+    ZombRand = function(a, c) if c ~= nil then return a end if a == HN.Forage.STEP * 2 + 1 then return HN.Forage.STEP end return low and 0 or a - 1 end
+    -- a spot
+    r.tr = { "base:herbalist" }
+    expect(#F.search(r, st, 25, 10) == 0 and woods.itemsLeft == 2, "a herbalist sees the poisonous ones and leaves them")
+    r.tr = {}
+    local got = F.search(r, st, 25, 10)
+    expect(#got == 1 and woods.itemsLeft == 1 and r.inv[1].po ~= nil and r.inv[1].h > -0.05, "a careless one takes them: poisonous, small as wild food is, and gone from the ground")
+    P.eat(r, r.inv[1])
+    expect(r.il ~= nil and r.il.p > 20, "and is ill of it")
+    r.il, r.inv = nil, {}
+    local careful = person({ pe = { caution = 80 } })
+    expect(#F.search(careful, HN.RT.walkState(careful.id), 25, 10) == 0, "a careful one eats no berries they do not know")
+    N.set(careful, "hunger", 0.95)
+    expect(F.trusts(careful, "Berries"), "unless they are starving")
+    picked = { "Base.Apple", "Fruits" }
+    expect(#F.search(r, st, 25, 10) == 0, "what needs more skill than they have they walk past")
+    forageSystem.itemDefs["Base.Apple"].skill = 0
+    low = false
+    expect(#F.search(r, st, 25, 10) == 0, "not every spot has something")
+    low = true
+    woods.itemsLeft = 0
+    expect(F.search(r, st, 25, 10) == nil and F.find(10, 10) == nil, "ground that is picked bare is no ground")
+    -- the whole outing
+    woods.itemsLeft = 50
+    getCell = function() return { getGridSquare = function(_, x, y) return square(x, y) end } end
+    HN.Body.isStandable = function() return true end
+    local walks = {}
+    G.go = function(_, rec, _, g, x, y) walks[#walks + 1] = { x, y } rec.x, rec.y = x, y return true end
+    W.items["Base.Apple"].hung = -2
+    N.set(r, "hunger", 0)
+    local g = { name = "forage", goal = forage }
+    st.goal = g
+    local now, text = HN.now(), nil
+    local shown = false
+    for i = 1, 400 do
+        text = forage.own(b, r, st, g, now + i * 1000)
+        shown = shown or b.vars.HNMeal == "forage"
+        if text ~= nil then break end
+    end
+    expect(text ~= nil and string.find(text, "has foraged: Apple", 1, true) ~= nil and shown, "they walk there, search with a player's move, and come away with something (" .. tostring(text) .. ")")
+    expect(b.vars.HNMeal == "" and r.gNo.forage > Pl.now(), "then they leave it for a few hours")
+    -- a fright
+    r.inv = {}
+    g = { name = "forage", goal = forage }
+    st.goal = g
+    for i = 1, 3 do forage.own(b, r, st, g, now + 500000 + i * 1000) end
+    expect(g.till ~= nil, "at it again")
+    G.stopUse(g)
+    expect(g.till == nil and b.vars.HNMeal == "", "broken off by a fright, that spot is begun afresh")
+    -- the rod
+    Fishing = { fishes = { { itemType = "Base.Trout", lure = { ["Base.Worm"] = 10 }, maxWeight = 1, isRiver = true, isLake = false }, { itemType = "Base.Pike", lure = { ["Base.Worm"] = 10 }, maxWeight = 9, isRiver = true, isLake = true } }, isRiver = function() return true end,
+        Utils = { skillSizeLimit = { [0] = 1.4 }, getTemperatureParams = function() return { coeff = 1 } end, getWeatherParams = function() return { coeff = 1 } end, getTimeParams = function() return { coeff = 1 } end, getFishNumParams = function() return { coeff = W.fish or 1 } end },
+        Fish = { createFish = function(self, f) expect(self.fishingLvl == 0 and self.x == 30, "the game makes the fish, for their skill and that water") return make(f.itemType) end } }
+    local caught = 0
+    FishSchoolManager = { getInstance = function() return { catchFish = function() caught = caught + 1 end } end }
+    r.inv = {}
+    expect(F.gear(r) == nil and C.wants(r, st, make("Base.Rod")), "a rod is worth having")
+    C.put(r, C.read(make("Base.Rod")))
+    expect(not C.wants(r, st, make("Base.Rod")) and F.gear(r) == nil, "one; without bait it is no use")
+    expect(r.inv[1].fr and not HN.Fire.spare(r.inv[1]), "and nobody burns it")
+    C.put(r, C.read(make("Base.Worm")))
+    expect(F.gear(r) ~= nil and F.pick(0, "Base.Worm", true).itemType == "Base.Trout", "with a worm: a trout, and not the pike they could not land")
+    local fish = F.cast(b, r, 30, 10)
+    expect(fish == "Trout" and caught == 1 and F.gear(r) == nil, "a bite: the fish is theirs, one less in the water, the worm is gone")
+    expect(#HN.Cook.raws(r) == 1, "and it is raw food to cook")
+    C.put(r, C.read(make("Base.Worm")))
+    low = false
+    expect(F.cast(b, r, 30, 10) == nil and F.gear(r) ~= nil, "no bite, nothing lost")
+    ZombRand = real
+    st.goal, forageSystem, Fishing, FishSchoolManager = nil, nil, nil, nil
+    W.items["Base.Apple"].hung = -0.15
+    HN.RT.bodies[r.id] = nil
+end
+
+---------------------------------------------------------------------------
+-- F3: beds
+---------------------------------------------------------------------------
+do
+    local A, C, Pl = HN.Farm, HN.Carry, HN.Places
+    local function make(t) return W.make(t, W.items[t]) end
+    W.items["Base.Cabbage"] = { hung = -0.3, kg = 0.5, om = 6 }
+    W.items["Base.CabbageSeed"] = { class = "Thing", kg = 0.01 }
+    W.items["Base.CabbageBagSeed2"] = { class = "Thing", kg = 0.1 }
+    W.items["Base.CabbageBagSeed2_Empty"] = { class = "Thing", kg = 0.1 }
+    W.items["Base.Trowel"] = { class = "Thing", kg = 0.5, dig = "Trowel" }
+    farming_vegetableconf = { props = { Cabbages = { vegetableName = "Base.Cabbage", seedName = "Base.CabbageSeed", sowMonth = { 5 }, minVeg = 2, maxVeg = 4, minVegAutorized = 6, maxVegAutorized = 8 }, Roses = { vegetableName = "Base.Rose", seedName = "Base.RoseSeed", isFlower = true } }, getSpriteName = function() return "s" end }
+    function getVegetablesNumber() return 3 end
+    function getSandboxOptions() return { getOptionByName = function() return { getValue = function() return true end } end, getWaterShutModifier = function() return 1000 end } end
+    IsoPropertyType = { GRASS_FLOOR = "g" }
+    local plants = {}
+    local function key(x, y) return x .. "," .. y end
+    local S2 = {}
+    SFarmingSystem = { instance = S2 }
+    function S2:getLuaObjectAt(x, y) return plants[key(x, y)] end
+    function S2:getLuaObjectOnSquare(sq) return plants[key(sq:getX(), sq:getY())] end
+    function S2:removeTallGrass() end
+    function S2:removePlant(p) plants[key(p.x, p.y)] = nil end
+    function S2:plow(sq)
+        local p = { x = sq:getX(), y = sq:getY(), state = "plow", waterLvl = 0, waterNeeded = 0, health = 60 }
+        function p:isAlive() return self.state == "seeded" end
+        function p:canHarvest() return self:isAlive() and self.hasVegetable == true end
+        function p:seed(t, l) self.state, self.typeOfSeed, self.waterNeeded = "seeded", t, 60 end
+        function p:water(src, n) self.waterLvl = math.min(100, self.waterLvl + 10 * n) end
+        function p:harvestThis() self.state = "harvested" end
+        plants[key(p.x, p.y)] = p
+    end
+    W.inside, W.month, W.rain, W.air = false, 4, 0, 18
+    -- the house is x 8 to 12, y 8 to 12; the ground outside it can be dug
+    local function sq(x, y)
+        local s = square(x, y)
+        local inn = x >= 8 and x <= 12 and y >= 8 and y <= 12
+        s.isOutside, s.isInARoom = function() return not inn end, function() return inn end
+        s.getFloor = function() return { getProperties = function() return { has = function() return false end } end } end
+        return s
+    end
+    getCell = function() return { getGridSquare = function(_, x, y) return sq(x, y) end } end
+    ISFarmingMenu = { canDigHereSquare = function(s) local p = plants[key(s:getX(), s:getY())] return s:isOutside() and (p == nil or p.state == "harvested") end }
+    A.forget()
+    HN.Home.usable = function() return true end
+    HN.Home.ON = true
+    HN.Larder.score = function() return 0 end
+    hours = hours + 12 - HN.mod(hours, 24)
+    local r = person({ home = { b = "h", x = 10, y = 10, z = 0, q = 20 } })
+    local b = bodyOf(r)
+    local st = HN.RT.walkState(r.id)
+    We.reset() We.minute()
+    local function give(t) local e = C.read(make(t)) C.put(r, e) return e end
+    expect(A.score(r, st, Pl.now(), 10, 10) == 0, "without seeds there is nothing to do")
+    expect(C.wants(r, st, make("Base.CabbageBagSeed2")) and not C.wants(r, st, make("Base.CabbageBagSeed2_Empty")), "a packet of seeds is worth taking home, an empty one not")
+    local e = give("Base.CabbageBagSeed2")
+    expect(e.sd == "Cabbages" and e.sn == 5 and not HN.Fire.spare(e), "five seeds, for the garden and not for the fire")
+    expect(A.score(r, st, Pl.now(), 10, 10) > G.CARRY_ON, "a home, seeds, the right month: a bed")
+    W.month = 10
+    expect(A.score(r, st, Pl.now(), 10, 10) == 0, "not in November")
+    W.month = 4
+    local spot = A.spot(r)
+    expect(spot ~= nil and (spot.x < 7 or spot.x > 13 or spot.y < 7 or spot.y > 13), "outside, and not right against the house (" .. spot.x .. "," .. spot.y .. ")")
+    -- a morning's work
+    G.go = function(_, rec, _, g, x, y) rec.x, rec.y = x, y return true end
+    local bottle = { t = "Base.Tshirt", d = "bottle", w = 0.2, bt = true, fc = 2, fl = 2, ft = "Water", fp = 0.5 }
+    C.put(r, bottle)
+    local g = { name = "farm", goal = G.byName.farm }
+    st.goal = g
+    H.clear()
+    local now, text = HN.now(), nil
+    for i = 1, 600 do text = G.byName.farm.own(b, r, st, g, now + i * 1000) if text ~= nil then break end end
+    local n, sown, wet = 0, 0, 0
+    for _, p in pairs(plants) do n = n + 1 if p.state == "seeded" then sown = sown + 1 end if p.waterLvl >= 60 then wet = wet + 1 end end
+    expect(text ~= nil and n >= 2 and n <= 6 and #r.beds == n and sown == n, "they dig and sow a few beds and stop by themselves (" .. n .. ", " .. tostring(text) .. ")")
+    expect(wet >= 2 and bottle.fl == nil or bottle.fl ~= nil and bottle.fl < 2, "and water them, out of their bottle (" .. wet .. " wet)")
+    expect(b.vars.HNMeal == "", "and stand up again after it")
+    for _, p in pairs(plants) do p.waterLvl = 100 end
+    r.gNo = nil
+    r.inv = {}
+    expect(A.score(r, st, Pl.now(), 10, 10) == 0, "wet and growing: nothing to do but wait")
+    -- somebody else's
+    S2:plow(sq(30, 30))
+    plants["30,30"].state, plants["30,30"].hasVegetable, plants["30,30"].typeOfSeed = "seeded", true, "Cabbages"
+    expect(A.job(r) == nil, "a ripe bed that is not theirs is not their business")
+    -- harvest
+    local bed = r.beds[1]
+    local p = A.plant(bed)
+    p.hasVegetable, p.hasSeed = true, true
+    expect(A.job(r) == "harvest", "ripe: that first")
+    text = A.harvest(r, bed, function(x) C.put(r, x) return true end)
+    expect(C.count(r, "Base.Cabbage") == 3 and C.count(r, "Base.CabbageSeed") == 1 and p.state == "harvested", "three cabbages and a seed (" .. tostring(text) .. ")")
+    expect(A.harvest(r, bed, function() return true end) == nil, "once")
+    -- trampled
+    local gone = r.beds[2]
+    plants[key(gone.x, gone.y)] = nil
+    local before = #r.beds
+    A.beds(r)
+    expect(#r.beds == before - 1, "a bed that is gone is forgotten")
+    -- far away
+    HN.RT.bodies[r.id] = nil
+    HN.Paper.atHome = function() return true end
+    HN.Paper.homeTap = function() return true end
+    local left = r.beds[2]
+    A.plant(left).waterLvl = 0
+    A.paper(r.id)
+    expect(A.plant(left).waterLvl >= 50, "far away they go on watering")
+    A.plant(left).hasVegetable = true
+    A.paper(r.id)
+    expect(#(r.home.store or {}) == 3 and A.plant(left).state == "harvested", "and harvest into their stores")
+    HN.Home.ON = false
+    SFarmingSystem, ISFarmingMenu = nil, nil
 end
 
 for id in pairs(HN.disabled) do expect(false, "nothing was switched off on the way: " .. id) end
