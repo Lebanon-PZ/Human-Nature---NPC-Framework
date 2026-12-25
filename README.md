@@ -427,4 +427,4 @@ Versions restarted at 0.1 on 2026-12-16; the v0.1.x numbers in the notes below t
 
 ## Licence
 
-Copyright (c) 2026 Lebanon. All rights reserved. You may play the mod and read what is published here. Copying, changing, uploading again or reusing any part of it, in any form, needs written permission first. The full terms are in `LICENSE.txt`.
+Copyright (c) 2026 Lebanon. All rights reserved. You may play the mod and read what is published here. You may also make your own modules for it without asking, if their title starts with "Human Nature: ", they contain nothing of this mod, need the original to run, say that they are unofficial and are free. Copying, changing, uploading again or reusing any part of the mod itself needs written permission first. The full terms, with all the rules for modules, are in `LICENSE.txt`.

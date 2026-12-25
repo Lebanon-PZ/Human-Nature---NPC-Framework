@@ -10,20 +10,64 @@ WHAT YOU MAY DO
   - Play the mod, for yourself, as you got it from its author's own pages.
   - Read what is published here.
 
+  - Make a module for it, under the rules below.
+
 Nothing else is allowed.
+
+MODULES
+
+A module is a separate mod, made by you, that needs Human Nature to run and
+adds to it or changes how it behaves. You may make and share one without asking,
+as long as it keeps ALL of these rules:
+
+   1. The name. Wherever it is shown, its title starts with "Human Nature: "
+      and then a name of its own. For example, "Human Nature: Winter Coats".
+      Nothing in the title may make it look official or like a new version of
+      the mod (no "Official", no "2", no "Fixed", no "Reuploaded").
+   2. Nothing of the mod is in it. No file, code, text, dialogue, picture,
+      sound or animation of Human Nature, whole or in part, changed or not.
+      Calling its functions and using its hooks by their names is fine: that is
+      what they are for.
+   3. It needs the real thing. Human Nature is listed as required, and players
+      get it from its author's own page. A module never brings the mod along.
+   4. It says what it is. Its page says, near the top, that it is an unofficial
+      module, who made it, and that the makers of Human Nature neither made it
+      nor answer for it, with a link to the mod's own page.
+   5. It has its own identity: a mod ID of its own that is not "HumanNature",
+      and its own pictures. Not the mod's poster, logo or screenshots passed off
+      as its own.
+   6. It is free. No price, no paid access, no early access for money, and
+      nothing in it kept back for those who pay.
+   7. It does no harm. Nothing that damages computers, saves or accounts,
+      collects data about players, or breaks the law; no hate; nothing taken
+      from other people without their leave.
+   8. It is not part of a pack that contains Human Nature.
+
+A translation of the mod's text contains the mod's text, so it is not a module:
+ask first.
+
+What you write yourself is yours. The name "Human Nature" is not: you may use it
+only as rule 1 says, and only while you keep all the rules. The author may make
+something like your module too, and owes nobody anything for it.
+
+If a module breaks a rule, this permission ends for it at once. The author may
+also ask, for any reason, that a module be renamed or taken down; that has to be
+done within seven days.
 
 WHAT YOU MAY NOT DO without written permission from the author, given first:
 
   - Copy any part of it into another mod, program, website or project,
     whether changed or not, whether credited or not.
   - Change it, translate it, port it, or make anything based on it, and
-    give that to others.
+    give that to others (a module that keeps the rules above is allowed).
   - Upload it again anywhere, in whole or in part: not to the Steam Workshop,
     not to another mod site, not in a mod pack, a collection of files, a
     server's download or an archive.
   - Sell it, rent it, take money or donations for it, or put it behind a
     payment.
   - Use any part of it to train, test or feed an AI system or a data set.
+  - Use the name "Human Nature" for a mod or anything around it, other than for
+    a module that keeps the rules above.
   - Remove or change this notice, or say or suggest that you made it.
 
 Permission counts only when the author gives it in writing, for a named person
