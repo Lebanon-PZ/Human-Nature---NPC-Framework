@@ -145,7 +145,13 @@ require "HumanNature/HN_Zone" -- (v0.3.32: stores by kind, rooms, the dump, the 
 require "HumanNature/HN_Settle" -- (v0.3.11: other people make their homes better)
 require "HumanNature/HN_Scout" -- (v0.3.8: scouting: out, a look round, back, a report)
 require "HumanNature/HN_Stand" -- (v0.3.7: standing together against the dead)
+require "HumanNature/HN_Back" -- (T6: backing off from them in turns)
+require "HumanNature/HN_Rally" -- (T6: a place to meet)
+require "HumanNature/HN_Lure" -- (T6: one draws them off)
 require "HumanNature/HN_Feud" -- (v0.2.114: survivors falling out)
+require "HumanNature/HN_Cover" -- (T7: what stops a look or a bullet)
+require "HumanNature/HN_Skirmish" -- (T7: how people fight people)
+require "HumanNature/HN_Read" -- (T8: what the other side is up to)
 require "HumanNature/HN_House" -- (v0.2.115: sharing a home)
 require "HumanNature/HN_Trade" -- (v0.2.117: swapping things)
 require "HumanNature/HN_Manner" -- (v0.2.120: eight ways of talking)
@@ -160,7 +166,18 @@ require "HumanNature/HN_Mood" -- (v0.2.120: how they feel)
 require "HumanNature/HN_Folk" -- (v0.2.120: whom they know)
 require "HumanNature/HN_Moment" -- (v0.2.120: what they have just been through)
 require "HumanNature/HN_FarFolk" -- (v0.2.122: far away, with others)
+require "HumanNature/HN_Radio" -- (radio: the sets survivors carry)
+require "HumanNature/HN_Come" -- (radio: on their way to where they were called)
+require "HumanNature/HN_Air" -- (radio: what is said over it)
+require "HumanNature/HN_Fame" -- (radio: the name they give you)
+require "HumanNature/HN_LastWords" -- (radio: somebody dying asks you to tell somebody)
 require "HumanNature/HN_Social" -- (v0.2.123: two self-tests)
+require "HumanNature/HN_Weather" -- (weather-food-plan.md W1: cold, heat, rain, a cold)
+require "HumanNature/HN_Dress" -- (weather-food-plan.md W2: clothes for the weather)
+require "HumanNature/HN_Fire" -- (weather-food-plan.md W3: a fire to sit by)
+require "HumanNature/HN_Cook" -- (weather-food-plan.md F1: cooking)
+require "HumanNature/HN_Forage" -- (weather-food-plan.md F2: food from outside)
+require "HumanNature/HN_Farm" -- (weather-food-plan.md F3: beds by the house)
 HumanNature.Thread.load() -- (v0.2.118: every module has said what it knows)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
@@ -571,7 +588,7 @@ local function jobFlee(id, now)
 end
 
 -- do zombies notice them? (every 2 s per survivor, see HN_Chase.lua)
-local function jobChaseNotice(id, now)
+function RT.jobChaseNotice(id, now)
     local body, rec, st = npc(id)
     if body == nil or Chase.holds(body) then return end
     Chase.notice(body, rec, st, now)
@@ -599,7 +616,7 @@ end
 -- (once a game s per survivor, see HN_Voice.lua): one distance sum per player, one
 -- "still playing?" call; a sound call only when a level changed.
 local breathLevels = {}
-local function jobBreath(id, now)
+function RT.jobBreath(id, now)
     local body, rec, st = npc(id)
     if body == nil then return end
     freshPlayers()
@@ -768,6 +785,7 @@ function RT.die(rec, why)
     Skills.forget(id)
     Needs.forget(id)
     Carry.forget(id)
+    HN.Weather.forget(id)
     Fight.forgetHeld(id)
     Fight.forgetShoes(id)
     RT.retryAt[id] = nil
@@ -1136,7 +1154,8 @@ Events.OnWeaponHitCharacter.Add(function(wielder, target, weapon, damage)
     HN.tryOnce("rt.weaponHit", RT.onWeaponHit, wielder, target, weapon, damage)
 end)
 
-local function jobCough(id, now)
+-- (on RT, not locals: with debug on the game can not read a file or a function with more than 200 locals, and this file was at 200)
+function RT.jobCough(id, now)
     local body, rec, st = npc(id)
     if body == nil or Chase.holds(body) then return end
     Sound.cough(body, rec, st, now)
@@ -1145,7 +1164,7 @@ end
 -- did they hear a new noise? One compare when nothing is new (see HN_Sound.lua).
 -- Before sense.update: a survivor who turns toward a noise looks that way in the
 -- same turn.
-local function jobHear(id, now)
+function RT.jobHear(id, now)
     local body, rec, st = npc(id)
     if body == nil then return end
     Sound.hear(body, rec, st, now)
@@ -1201,7 +1220,7 @@ end
 
 -- carry.step (v0.2.4, every game s per survivor): on their way to pick a thing up.
 -- One compare for anyone who isn't (see HN_Carry.lua).
-local function jobCarry(id, now)
+function RT.jobCarry(id, now)
     local body, rec, st = npc(id)
     if body == nil then return end
     -- (v0.2.10) the best weapon they carry is in their hand: two compares unless what
@@ -1221,7 +1240,7 @@ end
 
 -- treat.step (v0.2.9, every 1/4 game s per survivor): bandaging a wound. One or two
 -- compares for anyone unhurt or with nothing to bandage with (see HN_Treat.lua).
-local function jobTreat(id, now)
+function RT.jobTreat(id, now)
     local body, rec, st = npc(id)
     if body == nil or Chase.holds(body) then return end
     Treat.step(body, rec, st, now)
@@ -1319,9 +1338,9 @@ local function jobRouteMap(now)
     if RouteMap.busy() then RouteMap.update() end
 end
 
-local function jobSweep(now) RT.sweep() end
+function RT.jobSweep(now) RT.sweep() end
 
-local function jobTimers(now)
+function RT.jobTimers(now)
     if timerCount > 0 then runTimers() end
 end
 
@@ -1351,12 +1370,13 @@ function RT.ghosts(now) -- (v0.3.10)
     HN.tryOnce("ghost.look", HN.Ghost.look, p:getX(), p:getY(), math.floor(p:getZ()), now)
     HN.tryOnce("work.step", HN.Work.step, now)
 end
-job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) HN.tryOnce("party.trail", HN.Party.trail, now) HN.tryOnce("form.step", HN.Form.step, now) HN.tryOnce("form.drive", HN.Form.drive, now) HN.tryOnce("way.step", HN.Way.step, now) HN.tryOnce("order.step", HN.Order.step, now) HN.tryOnce("stand.step", HN.Stand.step, now) if HN.Store.houseCount("plan") > 0 or #(HN.Ghost.near or {}) > 0 then RT.ghosts(now) end HN.tryOnce("chat.step", HN.Chat.step, now) if HN.YouKnow ~= nil then HN.YouKnow.step(now) end end, "someone being talked to: do they stay?") -- (v0.2.105)
+job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) HN.tryOnce("party.trail", HN.Party.trail, now) HN.tryOnce("form.step", HN.Form.step, now) HN.tryOnce("form.drive", HN.Form.drive, now) HN.tryOnce("way.step", HN.Way.step, now) HN.tryOnce("order.step", HN.Order.step, now) HN.tryOnce("stand.step", HN.Stand.step, now) HN.tryOnce("rally.step", HN.Rally.step, now) HN.tryOnce("read.step", HN.Read.step, now) if HN.Store.houseCount("plan") > 0 or #(HN.Ghost.near or {}) > 0 then RT.ghosts(now) end HN.tryOnce("chat.step", HN.Chat.step, now) if HN.YouKnow ~= nil then HN.YouKnow.step(now) end end, "someone being talked to: do they stay?") -- (v0.2.105)
 job("zone.step", 1000, "game", false, function(now) HN.Zone.step(now) end, "the people of a base: the alarm, their beds, what is to be done") -- (v0.3.32)
+job("deal.step", 1000, "game", false, function(now) if HN.Deal ~= nil then HN.Deal.step(now) end end, "your people who set out for another group, and what they bring back") -- (v0.3.40)
 job("zone.pull", RT.STEP_MS, "game", false, function(now) HN.Zone.pull(now) end, "a body that is being dragged comes along") -- (v0.3.32: no work while nobody drags one)
 job("settle.step", 1000, "game", false, function() HN.Settle.step(getSpecificPlayer(0)) end, "the homes of others: the next thing they build") -- (v0.3.11)
 job("meet.look", RT.STEP_MS, "game", false, function(now) HN.Meet.step(now) end, "who sees whom among the survivors, a few pairs at a time") -- (v0.2.106)
-job("treat.step", RT.STEP_MS, "game", true, jobTreat, "bandages a wound with what they carry")
+job("treat.step", RT.STEP_MS, "game", true, RT.jobTreat, "bandages a wound with what they carry")
 job("routemap.update", RT.STEP_MS, "game", false, jobRouteMap, "builds waiting room-and-door maps, a few rooms at a time")
 job("players", RT.WATCH_MS, "game", false, jobPlayers, "where the players are; is any body out")
 job("move.minute", RT.WATCH_MS, "game", false, jobMoveMinute, "movement log line once a minute (debug)")
@@ -1366,17 +1386,17 @@ job("flee.scan", RT.WATCH_MS, "game", false, jobFleeScan, "zombie positions for 
 job("chase.update", RT.WATCH_MS, "game", false, jobChaseUpdate, "zombies that follow survivors")
 job("body", RT.WATCH_MS, "game", true, jobBody, "body still there and in range; saves the tile")
 job("flee.update", RT.WATCH_MS, "game", true, jobFlee, "sees zombies, panics, leaves")
-job("chase.notice", RT.WATCH_MS, "game", true, jobChaseNotice, "do zombies notice them")
+job("chase.notice", RT.WATCH_MS, "game", true, RT.jobChaseNotice, "do zombies notice them")
 job("sound.steps", RT.WATCH_MS, "game", true, jobSteps, "footstep noise; learning and breath ride on it")
 job("sound.zombies", RT.WATCH_MS, "game", true, jobHearZombies, "hears zombies it can't see")
-job("sound.cough", RT.WATCH_MS, "game", true, jobCough, "coughs and sneezes")
-job("voice.breath", RT.WATCH_MS, "game", true, jobBreath, "breathing aloud, heavier when out of breath, scared or tired")
+job("sound.cough", RT.WATCH_MS, "game", true, RT.jobCough, "coughs and sneezes")
+job("voice.breath", RT.WATCH_MS, "game", true, RT.jobBreath, "breathing aloud, heavier when out of breath, scared or tired")
 RT.paceNow = jobMove -- (v0.3.3: at once, for somebody keeping pace)
 job("health.move", RT.WATCH_MS, "game", true, jobMove, "wounds make them limp and slow, as a player's do")
-job("sound.hear", RT.WATCH_MS, "game", true, jobHear, "hears noises")
+job("sound.hear", RT.WATCH_MS, "game", true, RT.jobHear, "hears noises")
 job("sense.update", RT.WATCH_MS, "game", true, jobSight, "sees players")
 job("walk.progress", RT.WATCH_MS, "game", true, jobWalkProgress, "walking progress and stuck checks")
-job("carry.step", RT.WATCH_MS, "game", true, jobCarry, "on their way to pick a thing up")
+job("carry.step", RT.WATCH_MS, "game", true, RT.jobCarry, "on their way to pick a thing up")
 job("goals.step", RT.WATCH_MS, "game", true, jobGoals, "what to do when nothing chases them: a drink, a meal, sleep")
 -- (v0.3.3, Joe: "They were zombies that took a minute or two to go back to NPC and it was glitchy when
 -- they came back") Whoever a crash left standing about is taken away before you see them: for the
@@ -1387,13 +1407,16 @@ job("rt.firstSweep", 1000, "real", false, function()
     if HN.Left.found ~= nil or Store.count() > 0 then RT.sweep() end
 end, "just after loading: nobody stands about as a zombie")
 job("spawn", RT.WATCH_MS, "game", false, jobSpawn, "builds at most one body in range")
-job("rt.sweep", RT.SWEEP_MS, "game", false, jobSweep, "removes stray tagged bodies and dressed-up zombies",
+job("rt.sweep", RT.SWEEP_MS, "game", false, RT.jobSweep, "removes stray tagged bodies and dressed-up zombies",
     { minRealMs = 1000, first = Sched.PACE_MS + 9 * RT.WATCH_MS })
-job("rt.timers", RT.TIMERS_MS, "real", false, jobTimers, "test timers, only while one waits")
+job("rt.timers", RT.TIMERS_MS, "real", false, RT.jobTimers, "test timers, only while one waits")
 -- (v0.1.107) far survivors eat, drink and sleep on paper: once a game hour each,
 -- queued at the hour mark and worked through under the budget (see HN_Paper.lua)
 job("paper.work", 250, "game", false, function() Paper.workStep() end, "far survivors going through a house, two cupboards at a time") -- (v0.2.103)
 Sched:onClock("hour", "paper.hour", function(id) Paper.onHour(id) end, true)
+job("weather.minute", RT.WATCH_MS, "game", false, function() HN.Weather.minute() end, "cold, heat, rain: work only once a game minute")
+Sched:onClock("hour", "weather.hour", function(id) HN.Weather.paper(id) end, true)
+Sched:onClock("hour", "farm.hour", function(id) HN.Farm.paper(id) end, true)
 Sched:onClock("hour", "settle.hour", function(id) HN.Settle.hour(HN.Store.get(id)) end, true) -- (v0.3.11)
 Sched:onClock("hour", "settle.tidy", function() HN.Settle.tidy() end, false)
 Sched:onClock("hour", "feud.base", function() HN.Feud.yourHour(getSpecificPlayer(0)) end, false) -- (v0.3.5: which house is your base; one square, one table)
@@ -1472,6 +1495,7 @@ local function onGameStart()
     RouteMap.reset()
     Skills.reset()
     Needs.reset()
+    HN.Weather.reset()
     Goals.reset()
     Block.reset()
     Bump.reset()
@@ -1485,9 +1509,10 @@ local function onGameStart()
     HN.Form.reset()
     HN.Way.reset() HN.Pass.reset()
     HN.Order.reset()
-    HN.Ghost.reset() HN.Work.reset() HN.Zone.reset() HN.Settle.reset()
+    HN.Ghost.reset() HN.Work.reset() HN.Zone.reset() if HN.Deal ~= nil then HN.Deal.reset() end HN.Settle.reset()
     HN.Role.reset()
     HN.Stand.reset()
+    HN.Back.reset() HN.Rally.reset() HN.Lure.reset() HN.Cover.reset() HN.Skirmish.reset() HN.Read.reset()
     HN.House.reset()
     HN.Chat.reset()
     HN.Flow.reset()
@@ -6204,6 +6229,7 @@ function RT.skillRows(player)
     if needs ~= nil then about[#about + 1] = needs .. ", " .. Panic.describe(RT.walkState(id)) .. ", " .. Panic.nerveText(rec) .. ", " .. Breath.describe(RT.walkState(id)) end
     local health = HN.tryOnce("health.describe", Health.describe, rec)
     if health ~= nil then about[#about + 1] = health end
+    about[#about + 1] = HN.tryOnce("weather.describe", HN.Weather.describe, rec)
     -- (v0.2.14) their pressure now, and their own make-up
     local pres = HN.tryOnce("pressure.describe", Pressure.describe, RT.walkState(id))
     local make = HN.tryOnce("pressure.makeText", Pressure.makeText, rec)

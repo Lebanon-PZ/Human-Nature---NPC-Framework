@@ -170,7 +170,7 @@ function Far.evening(rec)
     local l = House.members(rec.hh)
     for i = 1, #l do
         local o = Store.get(l[i])
-        if o ~= nil and o.id ~= rec.id and away(o.id) then
+        if o ~= nil and o.id ~= rec.id and away(o.id) and HN.dist2(rec.x, rec.y, o.x, o.y) <= Far.R * Far.R then
             local heat = Far.FRICTION * (pe(rec, "temper") + pe(o, "temper")) / 100 * (1 + (#l - 2) * 0.2)
             if roll() < heat then Grudge.add(rec, o.id, 3 + roll() * 5, nil, { k = "struck", what = "a quarrel at home" })
             else Grudge.deed(rec, o.id, "time") end

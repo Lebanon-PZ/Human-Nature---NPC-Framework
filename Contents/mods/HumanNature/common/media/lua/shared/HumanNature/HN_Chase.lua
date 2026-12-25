@@ -619,6 +619,21 @@ function Chase.seat(zombie, rec, now, x, y, z)
     return add(zombie, rec, now, HN.dist2(zombie:getX(), zombie:getY(), x, y), x, y, z)
 end
 
+-- (T6, HN_Lure) A zombie that was after one of ours comes after this one now: louder, and nearer. Not
+-- one that is after a player: the game runs that chase. True when it does.
+function Chase.turn(zombie, rec, now, x, y, z)
+    local t = zombie:getTarget()
+    if t ~= nil and instanceof(t, "IsoPlayer") then return false end
+    if t ~= nil then zombie:setTarget(nil) end
+    local s = slotOf[zombie]
+    if s ~= nil then
+        cId[s], cName[s], cSeen[s], cAt[s], cLook[s] = rec.id, Store.fullName(rec), clock, now, now
+        cLX[s], cLY[s], cLZ[s], cX[s], cY[s] = x, y, z, nil, nil
+        return true
+    end
+    return add(zombie, rec, now, HN.dist2(zombie:getX(), zombie:getY(), x, y), x, y, z)
+end
+
 -- Do zombies near this survivor notice them? Called once per watchdog pass for each
 -- survivor with a body; the survivor's own timer lets the real check run every 2 s.
 -- Cheapest first: plain math over the shared zombie list picks the nearest few, then

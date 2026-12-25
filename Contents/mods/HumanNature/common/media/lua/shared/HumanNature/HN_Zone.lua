@@ -5,12 +5,14 @@
 --
 --   stores        a cupboard for one kind of thing (HN_Base parts, k = "store", s = the kind; food has none
 --                 and is HN_Watch's). Short of a weapon, rounds or bandages they go and get them there (gear)
+--   trade         the trade stall: what you would swap (HN_Deal)
 --   drop          the drop box: whatever lies in it is sorted into the stores there are (sort)
 --   beds          the crew's beds: those who live there sleep in these, everyone in their own; whoever got none
 --                 takes another one that is free
 --   sick          the sick bay: whoever is ill or badly hurt goes to bed there. Nobody else does
 --   mineonly      yours: they sleep in no bed there and take nothing out of its cupboards
 --   dump          the dead that lie on your land are dragged there (clear)
+--   garden        beds are dug there and nowhere else (HN_Farm)
 --   wood          trees are felled there, the logs carried to the store for materials (chop)
 --   patrol        a guard post that walks from spot to spot (HN_Watch)
 --
@@ -73,7 +75,8 @@ Zone.SHOW_MS = 30000
 Zone.TELL_R = 22
 Zone.ROUNDS, Zone.BANDAGES = 15, 2
 Zone.alarms = {}             -- base id -> { k = "main" or "yard", x, y, z, at }
-Zone.JOBS = { "watch", "build", "sort", "clear", "chop" }
+Zone.JOBS = { "watch", "build", "sort", "clear", "chop", "farm" }
+Zone.OWN = { farm = true }   -- everybody has their own of it: nobody leaves it to somebody else
 
 local function name(rec) return Store.fullName(rec) end
 local function rest(rec, what, min) rec.gNo = rec.gNo or {} rec.gNo[what] = Places.now() + min end
@@ -127,7 +130,10 @@ function Zone.may(rec, k, x, y, z)
     local base = Base.get(id)
     if base == nil or base.parts == nil or #base.parts == 0 or not Base.theirs(rec, base) then return true end
     if Zone.inRoom(base, "mineonly", x, y, z) ~= nil then return false end
-    if k ~= "bed" then return true end
+    if k ~= "bed" then -- (what is in the trade stall is to be traded)
+        for _, p in ipairs(Base.parts(base, "store", "trade")) do if p.x == x and p.y == y and p.z == z then return false end end
+        return true
+    end
     local sick = Zone.inRoom(base, "sick", x, y, z) ~= nil
     if sick then return Zone.poorly(rec) end
     if rec.home == nil or base.b[rec.home.b] == nil or not Zone.has(base, "beds") then return true end
@@ -297,6 +303,7 @@ local function at(body, rec, st, g, p, now, low)
     Meal.stop(st)
     return true
 end
+Zone.at = at
 local function put(c, obj, item)
     c:AddItem(item)
     c:setDrawDirty(true)
@@ -309,6 +316,9 @@ local function deliver(body, rec, st, g, base, now)
     g.full = g.full or {}
     local s = h[1].s
     local p = storeFor(base, s, body:getX(), body:getY(), g.full)
+    if p == nil and s ~= "drop" then -- (no store for it: the drop box, if there is one)
+        p = storeFor(base, "drop", body:getX(), body:getY(), g.full)
+    end
     if p == nil then -- (no store for it, or no room in any: it is laid down at home)
         if Base.theirs(rec, base) and Base.kindAt(Watch.base(rec), body:getX(), body:getY()) ~= "main" and Work.to(body, rec, st, g, rec.home.x, rec.home.y, rec.home.z, 2, now) == "way" then return nil end
         Zone.layDown(body, rec, st)
@@ -364,13 +374,16 @@ function Zone.weigh(rec, what, s)
     if Zone.hourOf(rec) == "w" then s = s + Zone.JOB end
     if rec.job == what then return s + Zone.JOB end
     local _, base = Watch.base(rec)
-    if base ~= nil and Zone.others(rec, base, what) then return 0 end
+    if base ~= nil and not Zone.OWN[what] and Zone.others(rec, base, what) then return 0 end
     return rec.job ~= nil and s - Zone.JOB or s
 end
-for _, k in ipairs({ "build" }) do
+HN.tryOnce("zone.farm", require, "HumanNature/HN_Farm") -- (their goals have to be there to be weighed)
+for _, k in ipairs({ "build", "farm" }) do
     local goal = Goals.byName[k]
-    local score = goal.score
+    local score = goal ~= nil and goal.score or nil
+    if score ~= nil then
     goal.score = function(rec, st, nowMin, x, y) return Zone.weigh(rec, k, score(rec, st, nowMin, x, y)) end
+    end
 end
 function Zone.setJob(rec, what)
     rec.job = rec.job ~= what and what or nil
@@ -387,7 +400,7 @@ end
 -- None: "a" all day. Work: nobody lies down who is not dead tired, and work comes before other things.
 -- Free: no work and no watch. Sleep: no work either, and to bed when they are the least bit tired. What
 -- presses (hunger, thirst, fear, wounds) comes first at every hour.
-Zone.WORK = { watch = true, build = true, sort = true, clear = true, chop = true, stock = true }
+Zone.WORK = { watch = true, build = true, sort = true, clear = true, chop = true, stock = true, farm = true, forage = true }
 Zone.NAP = { 0.15, 45 }      -- this tired in their hours of sleep: bed is worth this much
 function Zone.hourOf(rec)
     if rec.hours == nil then return "a" end
@@ -426,7 +439,9 @@ Watch.free = function(rec) local k = Zone.hourOf(rec) return k ~= "f" and k ~= "
 local function free(rec, st, what, nowMin, day)
     if not Zone.ON or rec.home == nil or rec.party ~= nil or st == nil or st.asleep or Store.houseCount("base") == 0 or resting(rec, what, nowMin) then return nil end
     local id, base = Watch.base(rec)
-    if id == nil or base.parts == nil or Health.overall(rec) < Zone.HP then return nil end
+    if id == nil then return nil end
+    if what == "sort" and rec.haul ~= nil then return id, base end -- (what is in their arms has to go somewhere, hurt or not)
+    if base.parts == nil or Health.overall(rec) < Zone.HP then return nil end
     if day then local h = HN.hourOfDay() if h < Zone.DAY[1] or h >= Zone.DAY[2] then return nil end end
     return id, base
 end

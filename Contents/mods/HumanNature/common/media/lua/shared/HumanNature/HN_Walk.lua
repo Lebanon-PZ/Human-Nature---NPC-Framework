@@ -1010,6 +1010,8 @@ local function doorWatch(body, rec, st)
     local why = nil
     if st.fleeing then why = "fleeing"
     elseif st.away ~= nil then why = "getting away from someone" -- (v0.2.66: HN_Defend)
+    elseif st.part ~= nil and st.part.k == "back" then -- (T6: HN_Back: the last of them, and not in your face)
+        if HN.tryOnce("back.behind", HN.Back.behind, st.part.plan, rec.id, near, far) ~= true then why = "backing off" end
     elseif goingIn then why = "going inside"
     elseif st.lastOpened == door then why = "as they found it" end
     if why == nil then return end

@@ -1,0 +1,60 @@
+family last
+
+# Somebody who is dying tells you something, and you carry it (HN_LastWords).
+
+words last.tell
+  rough  I'm done. Find {friend}. Say I tried.
+  rough  Don't fuss. Just tell {friend} it was quick.
+  plain  I'm not going to make it. Tell {friend} for me.
+  plain  Please find {friend}. They should hear it from somebody.
+  sweet  Tell {friend} I love them. Promise me you will.
+  sweet  I can't feel my hands. Find {friend}. Say I'm sorry.
+
+words last.alone
+  rough  Well. That's it, then. What a dumb way to go.
+  rough  Stay a minute. You don't have to talk.
+  plain  I think this is it. Don't leave me just yet.
+  plain  I always wondered how it would end. Like this, I guess.
+  sweet  Will you stay with me? It won't take long.
+  sweet  It doesn't hurt anymore. Isn't that strange?
+
+words last.what
+  rough  What about {from}? Spit it out.
+  rough  Don't dance around it. What happened?
+  plain  You saw {from}? What did they say?
+  plain  What is it? Is it bad?
+  sweet  Oh no. I can see it in your face.
+  sweet  Please, just tell me. Is it {from}?
+
+words last.kind
+  rough  Damn fool. They thought of me? Damn fool.
+  rough  Thanks. Now leave me be a while.
+  plain  Thank you for coming all this way to tell me.
+  plain  They weren't alone, then. That's something.
+  sweet  Thank you. You stayed with them. I won't forget it.
+  sweet  They said my name? Oh. Thank you. Thank you.
+
+words last.short
+  rough  That's how you say it? Well. Now I know.
+  rough  All right. At least you didn't lie to me.
+  plain  I see. I'd rather know than wait.
+  plain  So that's that. Thank you for telling me.
+  sweet  I think I need to sit down for a moment.
+  sweet  I knew it. I just hoped nobody would say it.
+
+thread message
+  ask   I was with {from} at the end. There's something for you.
+  when  word.for.them
+  press 40
+  again always
+  step start
+    they last.what
+    pick kind : You were on their mind. They wanted you to know that.
+    pick short : They're dead. They asked me to tell you.
+  step kind
+    do   bringword
+    do   kind
+    they last.kind
+  step short
+    do   bringword
+    they last.short

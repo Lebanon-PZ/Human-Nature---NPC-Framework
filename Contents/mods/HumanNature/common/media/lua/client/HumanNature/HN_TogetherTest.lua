@@ -177,7 +177,7 @@ local function step()
         if a == nil then return done(c, "TOGETHER TEST NOT RUN: you could not walk off" .. so()) end
         if not a then return RT.after(0.25, step) end
         local off = math.sqrt(HN.dist2(x, y, c.sx, c.sy))
-        if off > 3.5 then return fail("asked to wait, they went " .. HN.round(off) .. " tiles") end
+        if off > 3.5 then return fail("asked to wait, they went " .. HN.round(off) .. " tiles (at " .. math.floor(x) .. "," .. math.floor(y) .. ", asked at " .. math.floor(c.sx) .. "," .. math.floor(c.sy) .. ", " .. (st.goal ~= nil and st.goal.name or "no goal") .. (rec.party ~= nil and rec.party.stay ~= nil and ", still asked to wait" or ", no longer asked to wait") .. (rec.goalX ~= nil and ", on the way to " .. math.floor(rec.goalX) .. "," .. math.floor(rec.goalY) or "") .. ")") end
         Party.stay(rec, nil)
         c.wait = now + 14000
     elseif n == 6 then

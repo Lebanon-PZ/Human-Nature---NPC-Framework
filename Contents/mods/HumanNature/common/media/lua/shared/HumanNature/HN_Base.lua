@@ -40,7 +40,7 @@ Base.ROUND = 3               -- "this house": the house and so many tiles round 
 Base.SMALL, Base.BIG = 3, 60 -- a rectangle: tiles a side
 Base.AREAS = 8               -- pieces, main and yard together
 Base.NAME = 32               -- letters
-Base.MOST = { store = 1, arms = 2, ammo = 2, meds = 2, tools = 2, mats = 4, clothes = 2, drop = 2, post = 8, patrol = 3, dump = 1, beds = 6, sick = 2, mineonly = 6, wood = 2 } -- of each kind of part
+Base.MOST = { store = 1, arms = 2, ammo = 2, meds = 2, tools = 2, mats = 4, clothes = 2, drop = 2, post = 8, patrol = 3, dump = 1, beds = 6, sick = 2, mineonly = 6, wood = 2, garden = 3 } -- of each kind of part
 Base.ROOM = 2                -- a room drawn by hand: tiles a side, at least
 Base.WOOD = { 40, 60 }       -- woods: tiles a side at most, and so far from the land
 Base.POINTS = 12             -- of a patrol

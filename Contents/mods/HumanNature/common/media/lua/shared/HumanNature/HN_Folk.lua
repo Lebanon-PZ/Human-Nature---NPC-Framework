@@ -44,26 +44,37 @@ function Folk.saw(rec, oid, what)
 end
 function Folk.knows(rec, oid, what) return rec.seen ~= nil and rec.seen[oid] ~= nil and rec.seen[oid][what] ~= nil end
 
+-- One of them learns that somebody is dead (did: the dead one's id; sees: they saw it happen).
+-- Kept only by those who knew them. (Split out for HN_News: word of a death that reaches them later.)
+function Folk.learns(r, did, name, sees, st)
+    local now = Places.now()
+    local m = Meet.met(r, did)
+    local close = Party.kin(r, did) or Bond.trust(r, did) >= Folk.FRIEND and Grudge.goodLevel(r, did) > 0
+    if sees then
+        r.sawDeath = now
+        if HN.Mood ~= nil then HN.tryOnce("mood.death", HN.Mood.sawDeath, r, st, close) end
+    end
+    if close or m ~= nil and (m.n or 1) >= 3 then
+        r.gone = r.gone or {}
+        for i = 1, #r.gone do if r.gone[i].id == did or r.gone[i].id == nil and r.gone[i].name == name then return end end -- (they knew already)
+        r.gone[#r.gone + 1] = { id = did, name = name, at = now, close = close or nil, saw = sees or nil }
+        if #r.gone > Folk.GONE_MOST then table.remove(r.gone, 1) end
+        if close and HN.Mood ~= nil then HN.tryOnce("mood.grief", HN.Mood.grief, r, name) end
+        HN.dlog(Store.fullName(r) .. " has lost " .. name .. (close and ", who was close to them" or ""))
+    end
+end
+-- Hook: Folk.hears, fn(r, rec, body) -> does this one know of the death at once, without having
+-- seen it? Unset: everybody does, as before. HN_World sets it: only those who were there; the
+-- rest when the news reaches them.
+Folk.hears = nil
 -- Somebody is dead. body: where they fell, or nil far away.
 function Folk.died(rec, body)
-    local now, name = Places.now(), Store.fullName(rec)
+    local name = Store.fullName(rec)
     for id, r in pairs(Store.records()) do
         if id ~= rec.id then
-            local m = Meet.met(r, rec.id)
-            local close = Party.kin(r, rec.id) or Bond.trust(r, rec.id) >= Folk.FRIEND and Grudge.goodLevel(r, rec.id) > 0
             local st = HN.RT.walk[id]
             local sees = body ~= nil and st ~= nil and Meet.sees(st, rec.id)
-            if sees then
-                r.sawDeath = now
-                if HN.Mood ~= nil then HN.tryOnce("mood.death", HN.Mood.sawDeath, r, st, close) end
-            end
-            if close or m ~= nil and (m.n or 1) >= 3 then
-                r.gone = r.gone or {}
-                r.gone[#r.gone + 1] = { name = name, at = now, close = close or nil, saw = sees or nil }
-                if #r.gone > Folk.GONE_MOST then table.remove(r.gone, 1) end
-                if close and HN.Mood ~= nil then HN.tryOnce("mood.grief", HN.Mood.grief, r, name) end
-                HN.dlog(Store.fullName(r) .. " has lost " .. name .. (close and ", who was close to them" or ""))
-            end
+            if sees or Folk.hears == nil or Folk.hears(r, rec, body) then Folk.learns(r, rec.id, name, sees, st) end
         end
     end
 end

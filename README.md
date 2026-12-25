@@ -1,4 +1,4 @@
-# Human Nature (v0.3.32)
+# Human Nature (v0.3.40)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -285,13 +285,25 @@ Other people's homes (v0.3.11; `HN_Settle.lua`): whoever has lived somewhere for
 
 Letting each other by (v0.3.12; `HN_Pass.lua`): two who walk into each other head-on no longer push. The one with room beside them steps off the line; in a hallway one goes back to the first place with room. Then both walk on. Cost: with every step of a walk, one compare for each survivor near. Test: "Pass test" on the Routes page.
 
+Weather and food (v0.3.30, `weather-food-plan.md`; `HN_Weather`, `HN_Dress`, `HN_Fire`, `HN_Cook`, `HN_Forage`, `HN_Farm`): rain, frost and heat by the game's own sums, warm clothes, fires, cooking, looking for food outside, a few garden beds. Test: page Needs, "Weather and food self-test" first.
+
+Radio (v0.3.30, `radio-plan.md`; `HN_Radio`, `HN_Air`, `HN_Come`, `HN_RadioUI`, `HN_Fame`, `HN_LastWords`): walkie-talkies survivors carry and use, a window to talk with (comma key), names people have for you, last words. Test: page Radio.
+
+Groups (v0.3.30, `groups-plan.md`; `HN_Group`, `HN_Commons`, `HN_Envoy`, `HN_Barter`, `HN_War`): people who live or travel together share stores, remember what others did, ask, trade, warn, make peace and raid. All of it far away so far. Test: "Groups self-test".
+
+Life far away (v0.3.30, `living-world-plan.md`; `HN_Roads`, `HN_Travel`, `HN_Happen`, `HN_Trace`, `HN_News`, `HN_World`): real routes along real roads, trouble on the way, traces where something happened, news that passes from mouth to mouth.
+
+Squads (v0.3.30, `tactics-plan.md` T6 to T8; `HN_Back`, `HN_Rally`, `HN_Lure`, `HN_Cover`, `HN_Skirmish`, `HN_Read`): backing off in turns, helping each other up, a place to meet, drawing the dead off, cover and tactics against people. Test: page Routes.
+
 The base mode anew (v0.3.31; `HN_BaseMode.lua`, `HN_BasePlan.lua`, `HN_Base.lua`): the floor plan of your base stands at the left whatever tab is open: land, rooms, marks, your people, you, floor by floor. Point at a spot on it and it lights up in the world. A base has a main area and a yard now, each in its own colour. Pull an edge or a corner to another size, or take a piece off again. Cost: the mode while it is open, under a thousandth of a second a frame. Test: "Base test".
 
 What a base is for (v0.3.32; `HN_Zone.lua`, `HN_Watch.lua`): under Zones you say what a cupboard, a room or a spot is for, and your people go by it. Stores for food, weapons, ammo, medicine, tools, materials and clothes, and a drop box they sort into them; whoever has no weapon, few rounds or no bandage fetches it there. Crew beds (everybody has their own), a sick bay for the ill and badly hurt, and rooms that are only yours. Guard posts and patrols, with names. A body dump, where they drag the dead that lie on your land. A woodlot, where they fell trees and carry the logs home. The alarm: the dead in the main area are cried out and everybody is up; in the yard, those near by are told; nobody knows of what nobody saw. Under People you give somebody work: guard, builder, storekeeper, cleaner, woodcutter. They do it before other work, and the others leave it to them. Cost: once a second over the people of your bases; a look through the base every two minutes, 250 squares a second, only when it has marks that need it. Test: "Zones test" on the Routes page.
 
 At a glance (v0.3.32; `HN_BaseHome.lua`): the base mode opens on an overview: people, days of food, beds, guards, weapons, rounds, medicine, plans, the dead on your land, each a click away from its tab; what happened lately; what everybody is doing. Under Hours you paint each one's day: work, free time, sleep. Work hours put work first, free hours are theirs, and in their hours of sleep a little tired is enough to go to bed. Hunger, thirst, fear and wounds still come first. Cost: the open tab only.
 
-Loaded line: `[HumanNature] loaded v0.3.32`.
+Dealing with other groups (v0.3.40; `HN_Deal.lua`, `HN_BaseTrade.lua`): the base mode has a tab for it. Swap with whoever stands near you, call people on the radio, or send your own people to a group you know: to trade, with a gift, to ask for help, to make peace, to warn them, to demand or to raid. What you would swap lies in a cupboard you marked as the trade stall. They take it out themselves, walk off, and come home with what they got, which goes into your stores. Nobody can be sent where none of you knows the way, and nobody goes who does not want to. Also new here: a garden you mark, and the work of a farmer. Cost: a compare a second for each survivor near you; the tab while it is open. Test: "Trade test" on the Routes page.
+
+Loaded line: `[HumanNature] loaded v0.3.40`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

@@ -144,7 +144,7 @@ function Settle.hour(rec)
     end
     if HN.RT.bodies[rec.id] ~= nil then return end
     local hour = HN.hourOfDay()
-    if hour < Settle.DAY[1] or hour >= Settle.DAY[2] or rec.pp ~= nil or HN.Needs.asleep(rec) or Health.overall(rec) < Settle.HP then return end
+    if hour < Settle.DAY[1] or hour >= Settle.DAY[2] or rec.pp ~= nil or not HN.Paper.atHome(rec) or HN.Needs.asleep(rec) or Health.overall(rec) < Settle.HP then return end
     base.h = math.min(Settle.MOST, (base.h or 0) + 1)
 end
 

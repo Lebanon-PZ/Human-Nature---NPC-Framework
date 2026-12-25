@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (weather-food-plan.md, HN_Farm.lua): watering a bed, with the player's own move (Bob_Water_WaterinCan).
+     Plays while the body has HumanNature set and HNMeal is "water". Looped: how long it takes is the game's sum, not the clip's.
+     Priority 28, as HN_Meal's others. A quarter of the way through it sets HNMealPlayed, which tells a test that it played. -->
+<animNode>
+	<m_Name>HN_HumanMealWater</m_Name>
+	<m_AnimName>Bob_Water_WaterinCan</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.30</m_BlendTime>
+	<m_SpeedScale>1.00</m_SpeedScale>
+	<m_ConditionPriority>28</m_ConditionPriority>
+	<m_Conditions x_name="57fffd15-08e1-4975-979e-763cda99228d">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="d41e7bc1-5bca-4305-ae24-78aee5154e32">
+		<m_Name>HNMeal</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>water</m_Value>
+	</m_Conditions>
+	<m_Events x_name="d067490f-b5c3-4702-a38b-1e791481fd6e">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNMealPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

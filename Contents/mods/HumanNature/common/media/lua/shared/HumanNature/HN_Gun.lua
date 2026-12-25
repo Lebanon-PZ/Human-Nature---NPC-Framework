@@ -718,6 +718,8 @@ function Gun.onShot(id, s, byClock)
         last.why = block
     elseif last.roll > last.chance then
         last.why = "a miss"
+    elseif Gun.stopHook ~= nil and HN.RT.idOf ~= nil and (last.atPlayer or HN.RT.idOf(target) ~= nil) and HN.tryOnce("gun.stop", Gun.stopHook, body, target) ~= nil then
+        last.why = "it hits the car they stand behind" -- (T7, HN_Cover)
     else
         local crit = ZombRand(100) < Gun.critChance(inp)
         local lo, hi = item:getMinDamage(), item:getMaxDamage()
@@ -758,6 +760,7 @@ function Gun.onShot(id, s, byClock)
         if not last.atPlayer then pcall(function() last.after = target:getHealth() end) end
         pcall(function() last.dead = target:isDead() end)
     end
+    if Gun.firedHook ~= nil then HN.tryOnce("gun.fired", Gun.firedHook, body, rec, target, last.hit) end -- (T7, HN_Skirmish: who felt that go by?)
     -- the round, the casing, the aiming time
     HN.tryOnce("gun.casing", function()
         if not item:isRackAfterShoot() then
@@ -1155,6 +1158,7 @@ Gun.PATIENCE = 0.8    -- they wait for their aim until the chance is this share 
 Gun.HURRY_R = 3       -- ... unless it is this near
 Gun.net = {}          -- survivor id -> what their gun carries, noise, rounds and all (the last weighing)
 Gun.choice = {}       -- survivor id -> the last weighing: { at, use, why, after, cq, cg, dist }
+Gun.stopHook, Gun.firedHook = nil, nil -- (T7) fn(body, target) -> why a shot that would hit does not; fn(body, rec, target, hit): a shot has gone
 Gun.holdHook = nil    -- fn(id) -> true: a one-press test works this one's gun by hand
 
 -- Do they carry a gun at all? The pocket entry or nil. One table read and a compare

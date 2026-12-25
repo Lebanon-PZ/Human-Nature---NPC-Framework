@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature (weather-food-plan.md, HN_Farm.lua): digging a bed with a shovel, with the player's own move (Bob_Dig_Shovel).
+     Plays while the body has HumanNature set and HNMeal is "dig". Looped: how long it takes is the game's sum, not the clip's.
+     Priority 28, as HN_Meal's others. A quarter of the way through it sets HNMealPlayed, which tells a test that it played. -->
+<animNode>
+	<m_Name>HN_HumanMealDig</m_Name>
+	<m_AnimName>Bob_Dig_Shovel</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.30</m_BlendTime>
+	<m_SpeedScale>1.00</m_SpeedScale>
+	<m_ConditionPriority>28</m_ConditionPriority>
+	<m_Conditions x_name="4b3f3ff2-0179-48a7-a640-b3f48fc6a76e">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="b359a2e8-f34a-44de-8141-f5651ad77a6c">
+		<m_Name>HNMeal</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>dig</m_Value>
+	</m_Conditions>
+	<m_Events x_name="027dd8e9-a17b-489e-b674-bb6310ce63e4">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNMealPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

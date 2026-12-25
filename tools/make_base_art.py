@@ -367,7 +367,14 @@ def garden(d):  # something growing
     d.shape((32, 26), (46, 24), (52, 9), (36, 13), w=4)
 
 
-NEW = (home, hours, trade, folk, talk, gift, peace, demand, raid, radio, pot, garden, arms, ammo, meds, tools, mats, clothes, drop, beds, sick, mineonly, dump, wood, patrol, bell, yard, size, job)
+def go(d):  # off they go
+    d.ring(20, 16, 8)
+    d.shape((7, 55), (9, 38), (15, 31), (25, 31), (31, 38), (33, 55))
+    d.line((38, 34), (59, 34))
+    d.line((49, 24), (59, 34), (49, 44))
+
+
+NEW = (go, home, hours, trade, folk, talk, gift, peace, demand, raid, radio, pot, garden, arms, ammo, meds, tools, mats, clothes, drop, beds, sick, mineonly, dump, wood, patrol, bell, yard, size, job)
 shade("shade_down", 255, 0, curve=0.7)
 shade("shade_up", 0, 255, curve=1.6)
 

@@ -25,6 +25,7 @@
 --    hour:<0-23>        the clock is put to this hour (GameTime.setTimeOfDay(float))
 --    place:<tiles>      a new survivor that far off down open ground, facing the player
 --    go:<x>,<y>         (v0.3.3) you are put on this square of the ground floor. Give the map a wait: to load
+--    kitchen            (v0.3.30) you are put in the nearest house with a kitchen and a bedroom. Give the map a wait:
 --    zeds               (v0.3.3) every zombie body about goes to the console: where, in what, ours or not
 --    clear              (v0.3.0) every zombie about is taken away: tests about talk want peace and quiet
 --    face               the nearest survivor is turned to face the player: several tests
@@ -197,6 +198,25 @@ function Auto.begin(step, now, player)
         local gx, gy = string.match(step, "^go:(%d+),(%d+)$")
         player:teleportTo(tonumber(gx) + 0.5, tonumber(gy) + 0.5, 0)
         c.kind, c.verdict = "set", "SET"
+    elseif step == "kitchen" then -- (v0.3.30) you are put in the nearest house with a kitchen and a bedroom
+        local all, px, py, best, bd = ArrayList.new(), player:getX(), player:getY(), nil, nil
+        getWorld():getMetaGrid():getBuildingsIntersecting(math.floor(px) - 400, math.floor(py) - 400, 801, 801, all)
+        for i = 0, all:size() - 1 do
+            local def = all:get(i)
+            local rds, k, b = def:getRooms(), nil, false
+            for r = 0, rds:size() - 1 do
+                local rd = rds:get(r)
+                local name = tostring(rd:getName())
+                if name == "kitchen" and rd:getZ() == 0 then k = rd elseif name == "bedroom" then b = true end
+            end
+            if k ~= nil and b then
+                local x, y = k:getX() + math.floor(k:getW() / 2), k:getY() + math.floor(k:getH() / 2)
+                local d = HN.dist2(px, py, x, y)
+                if bd == nil or d < bd then best, bd = { x, y }, d end
+            end
+        end
+        if best ~= nil then player:teleportTo(best[1] + 0.5, best[2] + 0.5, 0) end
+        c.kind, c.verdict = "set", best ~= nil and "SET " .. best[1] .. "," .. best[2] or "NONE NEAR"
     elseif step == "zeds" then -- (v0.3.3) every zombie body about, ours too: what they wear, and whether they are ours
         local list, n = getCell():getZombieList(), 0
         for i = 0, list:size() - 1 do

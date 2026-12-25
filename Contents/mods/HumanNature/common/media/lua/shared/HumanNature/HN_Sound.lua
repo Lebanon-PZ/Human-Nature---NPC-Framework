@@ -802,6 +802,9 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
     local loudNear, loudWord = Sound.loud(body, rec, st, what, who, loud)
     if loudNear > 0 and felt <= loudNear then
         st.hCloseAt = now
+        -- (T7) in a fight with somebody, or with friends in one, or with a part in what the group does: the
+        -- noise is no reason to walk out of it
+        if HN.Skirmish ~= nil and HN.Skirmish.ON and (st.feud ~= nil and st.feud.mode == "fight" or st.foe ~= nil or st.part ~= nil and st.part.plan ~= nil or HN.Skirmish.mateFights(rec, st, now)) then return "" end
         if st.smash ~= nil then return "" end -- mid-swing at a window: they finish the swing first
         if now - (st.hAwayAt or -Sound.AWAY_MS) < Sound.AWAY_MS then return "" end
         local ax, ay = x - (hx + 0.5), y - (hy + 0.5)
@@ -866,8 +869,9 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
         -- coming, so hearing it does not walk them off. Where it sounded is still noted
         -- above. (v0.2.23: nor do they turn to it: the one they are fighting comes first.)
         -- (v0.3.4) nor those who were asked to go in and fight it (HN_Ask)
-        local asked = HN.Ask ~= nil and HN.Ask.helping(st)
+        local asked = HN.Ask ~= nil and HN.Ask.helping(st) or st.part ~= nil -- (T6: or has a part in what the group does)
         if go and (st.stand or asked) then go = false end
+        if go and HN.Skirmish ~= nil and HN.Skirmish.mateFights(rec, st, now) then go = false end -- (T7: not while friends of theirs are in it)
         if go then
             st.hCloseAt = now
             if st.smash ~= nil then

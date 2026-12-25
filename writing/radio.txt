@@ -1,0 +1,463 @@
+family said
+
+# What is said over the radio (HN_Air). How these files are written: said.txt.
+# {spot}: "a house in Rosewood", "a church north of Muldraugh". {soon}: "half an hour".
+# Nobody can see each other: every line has to be clear by itself.
+
+words air.here
+  rough  Yeah, I hear you. What do you want?
+  rough  Somebody's here. Make it quick.
+  plain  I hear you. Go ahead.
+  plain  You're coming through. Who's out there?
+  sweet  Oh, a voice! Yes, I can hear you.
+  sweet  Hello? Yes! I'm here, I hear you fine.
+
+words air.herekin
+  rough  I'm on. Talk to me.
+  rough  It's me. What's the matter?
+  plain  I'm here. Go ahead.
+  plain  Got you loud and clear. What is it?
+  sweet  I'm right here. It's good to hear you.
+  sweet  There you are. I was hoping you'd call.
+
+words air.call
+  rough  Anybody got their ears on? Speak up.
+  rough  Is this thing just hissing at me? Anybody there?
+  plain  Is anybody on this channel?
+  plain  This is somebody who's still alive. Anyone else?
+  sweet  Hello? If you can hear me, please say something.
+  sweet  Good day out there, if anybody's left to hear it.
+
+words air.callnight
+  rough  Can't sleep. Anybody else sitting up in the dark?
+  rough  Long damn night. Say something, whoever's there.
+  plain  Anybody awake out there tonight?
+  plain  It's late, and it's quiet here. Is anyone on?
+  sweet  Is somebody else up? I'd just like to hear a voice.
+  sweet  Good night to anybody who's listening. Stay safe.
+
+words air.check
+  rough  Still breathing over here. You?
+  rough  Checking in. Nothing's eaten me yet.
+  plain  Checking in. All quiet here. How about you?
+  plain  Just calling to say I'm all right.
+  sweet  It's only me. I'm fine. Are you?
+  sweet  I wanted to hear how you're doing. I'm all right.
+
+words air.worried
+  rough  You there or not? Answer your damn radio.
+  rough  That's three times I've called. Say something.
+  plain  I keep calling and you don't answer. Are you there?
+  plain  I haven't heard from you in too long. Come in.
+  sweet  Please pick up. I'm getting scared for you.
+  sweet  Where are you? Please, just say one word.
+
+words air.howok
+  rough  Same as yesterday. That's a good day now.
+  rough  Not dead. I'll take it.
+  plain  Doing all right. Nothing to complain about.
+  plain  I'm fine here. It's been quiet.
+  sweet  I'm well, thank you for asking. Really, I am.
+  sweet  Better now that somebody asked.
+
+words air.howhurt
+  rough  Banged up pretty bad. I've been worse. I think.
+  rough  Bleeding on my good shirt, that's how I am.
+  plain  I got hurt. I'm trying to rest it.
+  plain  Not good. I'm hurt, and it slows me down.
+  sweet  I'm hurt, I won't lie to you. But I'm holding on.
+  sweet  It hurts to talk, but I'm so glad to.
+
+words air.howthirsty
+  rough  Dry as a bone. I'd drink from a puddle.
+  rough  Thirsty. Got nothing here but dust.
+  plain  I need water. That's how I am.
+  plain  Running dry here. I have to find water soon.
+  sweet  My mouth's so dry I can hardly talk. I need water.
+  sweet  I'm awfully thirsty. I keep thinking about the tap at home.
+
+words air.howhungry
+  rough  Hungry enough to eat my belt.
+  rough  My stomach's louder than this radio.
+  plain  Hungry. There's not much left around here.
+  plain  I haven't eaten right in a while.
+  sweet  Hungry, to tell the truth. But I'll manage.
+  sweet  I dreamed about my mother's biscuits. That's how hungry.
+
+words air.howtired
+  rough  Dead on my feet. Don't say it.
+  rough  I need a week of sleep and I'll get an hour.
+  plain  Tired. I can't keep my eyes open.
+  plain  Worn out. I have to lie down soon.
+  sweet  So tired. Your voice is keeping me awake.
+  sweet  I could sleep standing up, honestly.
+
+words air.name
+  rough  Name's {name}. Don't wear it out.
+  rough  {name}. Now you know.
+  plain  My name's {name}.
+  plain  This is {name}.
+  sweet  I'm {name}. It's nice to say it to somebody.
+  sweet  You can call me {name}. Pleased to meet you, sort of.
+
+words air.noname
+  rough  None of your business who I am.
+  rough  Nobody. Leave it at that.
+  plain  I'd rather not say my name on an open channel.
+  plain  No names over the radio. Sorry.
+  sweet  I don't think I should tell you that. Not yet.
+  sweet  Forgive me, but I don't give my name to a voice.
+
+words air.where
+  rough  I'm at {spot}. Don't make me regret saying it.
+  rough  You want to know? {spot}. There.
+  plain  I'm at {spot}.
+  plain  Right now I'm holed up at {spot}.
+  sweet  I'm at {spot}. It isn't much, but it's dry.
+  sweet  You'd find me at {spot}, if you ever come by.
+
+words air.lure
+  rough  Got food here, plenty. I'm at {spot}. Come get some.
+  rough  {spot}. Bring what you've got, we'll share.
+  plain  I'm at {spot}. There's food, and room for you.
+  plain  Come to {spot}. It's safe here. I'll keep the door open.
+  sweet  Oh, do come. I'm at {spot}, and there's enough for two.
+  sweet  I'm at {spot}. You sound tired. Come and sit down.
+
+words air.notsaying
+  rough  Like hell I'm telling you that.
+  rough  Ask me something else.
+  plain  I won't say that over the air.
+  plain  I don't know who's listening. I'll keep that to myself.
+  sweet  I'm sorry, I'd better not say where I am.
+  sweet  You seem nice, but I can't tell you that.
+
+words air.good
+  rough  Fine. Got it.
+  rough  Heard you. Out.
+  plain  Good to know. Take care.
+  plain  All right. I heard you.
+  sweet  That's good to hear. Look after yourself.
+  sweet  Thank you for telling me. Be careful.
+
+words air.hurry
+  rough  Then move it. I'll be here.
+  rough  About time somebody said that. Hurry.
+  plain  Thank you. Please hurry.
+  plain  All right. I'll wait here for you.
+  sweet  Oh, thank God. I'll be waiting.
+  sweet  You're coming? Really? I'll hold on, I promise.
+
+words air.coming
+  rough  Sit tight. I'll be there in {soon}.
+  rough  Fine, I'm coming. Give me {soon}.
+  plain  I'm on my way. It'll take me {soon}.
+  plain  I'll come to you. Should be {soon}.
+  sweet  Hold on, I'm coming. I need {soon}.
+  sweet  Stay right there. I'll be with you in {soon}.
+
+words air.cantfar
+  rough  You know how far that is? On foot? No.
+  rough  Too far. You're on your own there.
+  plain  That's too far for me. I'm sorry.
+  plain  I'd never make it all that way on foot.
+  sweet  I wish I could, but it's so far from here.
+  sweet  I'm too far away to help you. I'm so sorry.
+
+words air.cantscared
+  rough  I'm not walking out into that. Forget it.
+  rough  With those things out there? Not a chance.
+  plain  I can't go out there. Not now.
+  plain  I'm not brave enough for that. I'm sorry.
+  sweet  I'm too scared to go out. Please don't hate me.
+  sweet  I got as far as the door. I can't do it.
+
+words air.canthurt
+  rough  I can hardly stand up. Find somebody else.
+  rough  I'm hurt myself. No good to you.
+  plain  I can't walk that far like this. I'm hurt.
+  plain  I'm in no shape to help anybody right now.
+  sweet  I'm hurt too, or I'd be on my way already.
+  sweet  I'd only slow you down. I can barely walk.
+
+words air.canttrust
+  rough  I don't know you. Why would I come?
+  rough  Nice try. I'm staying put.
+  plain  I don't know you. I can't just walk out there.
+  plain  Sorry. I've got to look after myself first.
+  sweet  I hope somebody comes for you. It can't be me.
+  sweet  I'm sorry. I don't go out for a voice I don't know.
+
+words air.nothing
+  rough  Nope. Nothing you'd want to hear.
+  rough  News? The news is everybody's dead.
+  plain  Nothing new here.
+  plain  I haven't seen or heard a thing lately.
+  sweet  I wish I had something good to tell you. I don't.
+  sweet  Nothing to tell, I'm afraid. It's been so quiet.
+
+words air.nothanks
+  rough  Free food? There's always a catch. No.
+  rough  Keep it. I'm not that stupid.
+  plain  Thanks, but I'll stay where I am.
+  plain  Good of you to offer. I'm all right, though.
+  sweet  That's kind of you. I'll get by, thank you.
+  sweet  You keep it. Somebody else needs it more.
+
+words air.thanks
+  rough  Huh. Good to know, I guess.
+  rough  All right. I owe you for that one.
+  plain  Thanks. I'll remember that.
+  plain  That helps. Thank you.
+  sweet  Thank you for telling me. That could save my life.
+  sweet  Bless you for saying so on the air.
+
+words air.knew
+  rough  Old news. I've been there.
+  rough  Tell me something I don't know.
+  plain  I knew about that one already.
+  plain  Yes, I've seen it myself.
+  sweet  I knew that, but thank you all the same.
+  sweet  Yes, I found that one too. Thank you, though.
+
+words air.doubt
+  rough  Sure. And I'm the king of Kentucky.
+  rough  You think I'd believe a voice on a radio?
+  plain  I'm not sure I believe that.
+  plain  I'd have to see that for myself.
+  sweet  I'd like to believe you. I really would.
+  sweet  Forgive me, but how do I know that's true?
+
+words air.again
+  rough  What? Say that again.
+  rough  You're breaking up. What?
+  plain  Say again? I didn't get that.
+  plain  I lost you there. Come again?
+  sweet  Sorry, could you say that once more?
+  sweet  I didn't catch that, I'm sorry.
+
+words air.needwater
+  rough  I'm out of water at {spot}. Anybody. Damn it.
+  rough  Two days dry. I'm at {spot}. Bring water.
+  plain  I need water. I'm at {spot}. Can anybody help?
+  plain  Anyone near {spot}? I have nothing left to drink.
+  sweet  Please, does anybody have water? I'm at {spot}.
+  sweet  I'm so thirsty. I'm at {spot}. Please, somebody.
+
+words air.needfood
+  rough  Starving at {spot}. I'm not too proud to ask.
+  rough  Anybody with food near {spot}? I'm begging here.
+  plain  I've run out of food. I'm at {spot}. Please help.
+  plain  Can anyone spare some food? I'm at {spot}.
+  sweet  I haven't eaten in days. I'm at {spot}. Please.
+  sweet  If you have anything to eat, I'm at {spot}. God bless.
+
+words air.needcare
+  rough  I'm cut open at {spot}, and no bandages. Anybody?
+  rough  Bleeding here. {spot}. Need a bandage, now.
+  plain  I'm hurt and I can't stop the blood. I'm at {spot}.
+  plain  I need bandages. I'm at {spot}. Is anyone close?
+  sweet  I'm hurt and all alone at {spot}. Please come.
+  sweet  Is there a doctor? Anybody? I'm bleeding, at {spot}.
+
+words air.siege
+  rough  They're all over me! {spot}! Get here!
+  rough  Could use a hand at {spot}! There's {many}!
+  plain  Help! I'm at {spot}, and there's {many} of them!
+  plain  They've found me! I'm at {spot}! Somebody help!
+  sweet  Oh God, they're here! I'm at {spot}! Please!
+  sweet  Please, anybody! {spot}! There's {many}!
+
+words air.cut
+  rough  No, get off, get off of
+  rough  Son of a
+  plain  They're inside, they're in
+  plain  Tell somebody that I
+  sweet  Please, I don't want to
+  sweet  Mama, I
+
+words air.offer
+  rough  Got more food than I can eat at {spot}. Come and trade.
+  rough  {spot}. There's food here. First come, first served.
+  plain  If you need a meal, I'm at {spot}. You can come by.
+  plain  There's food and a roof at {spot}. Anybody's welcome.
+  sweet  If anyone's hungry, come to {spot}. Nobody should be alone.
+  sweet  I've got soup on at {spot}. Come and have some.
+
+words air.miss
+  rough  {gone}, pick up. You're late.
+  rough  Hey, {gone}. Where the hell are you?
+  plain  {gone}, come in. Are you there?
+  plain  {gone}? You said you'd call. Come in, please.
+  sweet  {gone}? It's me. Is everything all right?
+  sweet  {gone}, honey, are you there? Dinner's getting cold.
+
+words air.missworry
+  rough  {gone}. Quit fooling around. Answer me.
+  rough  It's not funny anymore, {gone}. Say something.
+  plain  {gone}, it's been too long. Please answer.
+  plain  I'm still here, {gone}. I'm not switching it off.
+  sweet  {gone}, please. I haven't slept. Just say one word.
+  sweet  I left a light on for you, {gone}. Please come in.
+
+words air.missbeg
+  rough  If somebody has this set, tell me where {gone} is.
+  rough  {gone}. Damn you. Damn you, answer.
+  plain  Whoever can hear this: have you seen {gone}?
+  plain  {gone}, I don't know if you can hear me anymore.
+  sweet  Please, if anyone's found this radio, where's {gone}?
+  sweet  {gone}, I keep talking, because then you're not gone.
+
+words air.goodbye
+  rough  I'm done calling, {gone}. You were all right. Bye.
+  rough  That's it, then. So long, {gone}.
+  plain  This is the last time I'll call. Goodbye, {gone}.
+  plain  I think I know now. Rest easy, {gone}.
+  sweet  I have to let you go now. I love you, {gone}.
+  sweet  Good night, {gone}. Thank you for all of it.
+
+words air.notthem
+  rough  That was never {gone}. Who the hell are you?
+  rough  You're not {gone}. I'm going to remember your voice.
+  plain  That wasn't {gone} on the radio. Who is this?
+  plain  {gone} would have come home. You lied to me.
+  sweet  You weren't {gone}. How could you do that to me?
+  sweet  I wanted it to be {gone} so badly. That was cruel.
+
+words air.grief
+  rough  No. No. Say that again. No.
+  rough  You're sure? Damn it. Damn it all.
+  plain  Oh. I think I knew. Thank you for telling me.
+  plain  Dead. All right. I need a minute.
+  sweet  No, no, please. Not {gone}. Oh, no.
+  sweet  Thank you for not letting me wait. I can't talk now.
+
+words air.sorry
+  rough  Figures. Thanks for saying it straight.
+  rough  Well, hell. {gone} deserved better.
+  plain  I'm sorry to hear that. Thank you for telling me.
+  plain  I was afraid of that. Poor {gone}.
+  sweet  Poor {gone}. I hope it was quick.
+  sweet  That's awful. Thank you for being honest with me.
+
+words air.relief
+  rough  You had me worried sick. Get home.
+  rough  You sound terrible. Where've you been?
+  plain  There you are. You sound different. Are you all right?
+  plain  Thank God. Come home when you can.
+  sweet  Oh, thank heaven! I thought I'd lost you.
+  sweet  It's you! I can hardly hear you, but it's you.
+
+words air.dead
+  rough  Stay away from {spot}. There's {many} of them.
+  rough  Dead ones at {spot}. {many}. Don't be stupid.
+  plain  I saw the dead at {spot}. {many} of them.
+  plain  Keep clear of {spot}. I counted {many}.
+  sweet  Please don't go near {spot}. There's {many} there.
+  sweet  Be careful around {spot}. I ran into {many}.
+
+words air.water
+  rough  There's water at {spot}. Don't drain it.
+  rough  Thirsty? {spot}. You didn't hear it from me.
+  plain  There's water to be had at {spot}.
+  plain  If you need water, try {spot}.
+  sweet  You can get water at {spot}. It tasted fine to me.
+  sweet  I found water at {spot}. There's enough for you too.
+
+words air.food
+  rough  I left some food behind at {spot}. Couldn't carry it.
+  rough  Food at {spot}. Whatever the rats left.
+  plain  There's still food at {spot}, last I saw.
+  plain  I know of some food at {spot}. Help yourself.
+  sweet  There was food left at {spot}. Go before it's gone.
+  sweet  If you're hungry, look in {spot}. I left some there.
+
+words air.gone
+  rough  {gone}'s dead. That's the news.
+  rough  We lost {gone}. Don't ask me how it was.
+  plain  {gone} is dead. I thought somebody should know.
+  plain  {gone} didn't make it. If you knew them, I'm sorry.
+  sweet  {gone} died. I wanted to say the name out loud.
+  sweet  We lost {gone}. Say a prayer, if you still do that.
+
+words air.came
+  rough  You called, I walked. What's the trouble?
+  rough  That was a hell of a walk. I'm here.
+  plain  I heard you on the radio. I'm here.
+  plain  I came as fast as I could. What do you need?
+  sweet  There you are. I heard you, and I came.
+  sweet  I was so afraid I'd be too late.
+
+words air.camefood
+  rough  Somebody said food. Where is it?
+  rough  Long walk for a meal. It'd better be good.
+  plain  I heard you on the radio. You said you had food.
+  plain  Is this the place with the food?
+  sweet  Hello. You said on the radio there was food?
+  sweet  I hope I'm not too late. I came about the food.
+
+# News of the world, from HN_News (another module): what somebody saw, or was told. {other}: a name.
+
+words air.thick
+  rough  Don't go near {spot}. The dead own it now.
+  rough  {spot} is crawling with them. Whole place.
+  plain  There are a lot of the dead around {spot}.
+  plain  They say {spot} is overrun.
+  sweet  Please keep away from {spot}. It's full of them.
+  sweet  Don't walk by {spot}. There are so many of them now.
+
+words air.plenty
+  rough  Nobody's cleaned out {spot} yet. You're welcome.
+  rough  There's stuff left at {spot}. Get it before I do.
+  plain  There's still plenty to find around {spot}.
+  plain  I'd try {spot}. It hasn't been picked over yet.
+  sweet  There's so much left around {spot}. Take what you need.
+  sweet  Go and look around {spot}. There's enough for everybody.
+
+words air.bare
+  rough  Don't bother with {spot}. Picked to the bone.
+  rough  {spot}? Empty. Somebody got there first.
+  plain  There's nothing left around {spot}.
+  plain  Save yourself the walk to {spot}. It's been cleaned out.
+  sweet  I'm sorry, there's nothing left at {spot}. I looked.
+  sweet  They've taken everything from {spot}, poor souls.
+
+words air.seen
+  rough  Saw {other} around {spot}. Still walking.
+  rough  {other}? Was hanging around {spot}, last I heard.
+  plain  {other} was seen near {spot}.
+  plain  I know {other} passed through {spot}.
+  sweet  {other} is alive! Somebody was seen near {spot}.
+  sweet  If you're looking for {other}, try near {spot}.
+
+words air.lives
+  rough  {other}'s got a place at {spot}. Don't say I told you.
+  rough  {other} moved in at {spot}. Knock first.
+  plain  {other} lives at {spot} now.
+  plain  I heard {other} has a home at {spot}.
+  sweet  {other} found a home at {spot}. Isn't that something?
+  sweet  You could visit {other}, at {spot}. I would.
+
+words air.left
+  rough  {other} packed up and left {spot}. Don't blame them.
+  rough  {spot}'s empty. {other} cleared out.
+  plain  {other} has left {spot}.
+  plain  There's nobody at {spot} anymore. {other} moved on.
+  sweet  {other} had to leave {spot}. I hope they're all right.
+  sweet  {other} isn't at {spot} anymore. I miss knowing that.
+
+words air.hurt
+  rough  {other} got hurt, over by {spot}. Looked bad.
+  rough  {other}'s banged up, near {spot}. Somebody ought to go.
+  plain  {other} is hurt. That was near {spot}.
+  plain  I heard {other} got hurt around {spot}.
+  sweet  {other} is hurt, near {spot}. Can anybody get there?
+  sweet  Poor {other} got hurt over by {spot}. I'm worried.
+
+words air.fight
+  rough  {other} and {name} went at it, by {spot}. Bad.
+  rough  {other} had a fight with {name}, over by {spot}.
+  plain  {other} and {name} came to blows near {spot}.
+  plain  There was a fight near {spot}. {other} and {name}.
+  sweet  {other} and {name} fought, near {spot}. How awful.
+  sweet  Now {other} and {name} are at war, by {spot}.

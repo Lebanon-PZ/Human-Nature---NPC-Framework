@@ -7473,6 +7473,144 @@ About a hundred squares are looked at. Each starts with minus points for being t
 
 **Try it.** In `HN_Flank.lua`, set `Flank.WINDOW = 20` and press "Flank test" in a town: they want to be inside every house.
 
+## Weather and food 1. One body instead of seventeen parts
+
+**What we built.** Rain soaks survivors, frost cools them, and wet and cold together give them a cold. They go indoors and wait it out.
+
+**The idea: do the sum somewhere else first.** The game works out body heat for 17 parts, every frame. For 20 people that is far too much. Before writing the mod I copied the game's sum into a small Lua script outside the game, and ran it next to a version with ONE part: five sets of clothes, ten temperatures, wet, dry, standing, walking. The two agreed nearly everywhere, so one part is enough, once a game minute.
+
+```lua
+local mins = math.min(now - x.at, 24 * 60)
+x.at = now
+```
+
+`x.at` is when we last looked. Whatever time has gone by since is worked through in one go, so somebody far away can be looked at once an hour and it still comes out right. A check in the test file does five hours both ways and compares.
+
+**Average what matters.** A thick coat and bare legs are not "medium warm". Heat leaves where there is least on. So we do not average the thickness, we average how much gets out: `out = out + s / (1 + ins)`.
+
+**What went wrong.** My first check for "frost kills" failed because the person was already dead: six hours was too long, and dying is only told once. The code was right and the test was wrong. When a check fails, ask both.
+
+**Try it.** In `HN_Weather.lua` set `Weather.RAIN = 90` and make it rain: everybody runs indoors at the first drops.
+
+## Weather and food 2. Wrapping a function you did not write
+
+**What we built.** On cold days survivors look for jackets, jumpers, hats and gloves, and put them on where you can see it. Too warm, they come off again.
+
+**The idea: keep the old one and call it.** `Look.dress` puts the first clothes on a new body. We want one more thing to happen after it, without touching that file:
+
+```lua
+local lookDress = Look.dress
+Look.dress = function(body, rec, isNew)
+    local ok = lookDress(body, rec, isNew)
+    -- ours goes here
+    return ok
+end
+```
+
+The old function is kept in a local, the name now points at ours, and ours calls the old one and hands its answer on. Everybody who calls `Look.dress` gets both, and nobody had to be told.
+
+**What went wrong.** The population test dresses a body that belongs to nobody, just to see it work. It has no `id`, and `shownOn[rec.id] = nil` with a nil id is an error. None of my own checks found it, the old ones did. When you wrap a function you take on ALL its callers, also those you do not know. Look for them first.
+
+**Try it.** In `HN_Dress.lua` set `Dress.FINE = 30`: they dress for winter in July.
+
+## Weather and food 3. Three things that light the same way
+
+**What we built.** Cold survivors with a lighter and something to burn make a fire: in a fireplace, a wood stove or a barbecue, or a campfire when there is no house near.
+
+**The idea: ask through one door.** The game has two kinds of fire. A fireplace is a game object: `obj:isLit()`. A campfire is a Lua table of the game's own: `c.isLit`. We do not want to think about that everywhere, so one small function hides it:
+
+```lua
+function Fire.lit(obj)
+    local c = Fire.camp(obj)
+    if c ~= nil then return c.isLit == true end
+    return obj:isLit()
+end
+```
+
+Everything else says `Fire.lit(obj)` and never needs to know which it is. If the game gets a third kind, one function changes.
+
+**We make nobody warm.** The fire heats the air by the game's own sum, and our body heat sum asks the game how warm the air is. Two parts that know nothing of each other, and it works.
+
+**Try it.** In `HN_Fire.lua` set `Fire.LOW = 200`: they burn everything they have at once.
+
+## Weather and food 4. Who has the steak?
+
+**What we built.** Survivors cook raw meat and eggs in a real oven or on a real fire, stay by it, and take it off before it burns.
+
+**The idea: a thing is always in exactly one place.** The steak is on them, or in the oven, or eaten. The danger is in the moment between, when it is in both (two steaks) or in neither (gone). So the order matters:
+
+```lua
+if item ~= nil and c:isItemAllowed(item) and Carry.drop(rec, r.e) then
+    c:AddItem(item)
+```
+
+Only when taking it off them has worked does it go in. If `drop` says no, nothing happens at all.
+
+**What went wrong.** Dough does not become cooked dough, it disappears and bread lies there instead. Our list still said "dough". Now, when something of theirs is gone, they look for what is new and cooked. And whatever was in the oven before is written down first, so nobody walks off with somebody else's bread.
+
+**When they are called away** the oven stays on, as with real people. They remember it and come back. If they never do, it goes off half an hour after the food was done. A house burning down because of a rule we forgot would not be a story, it would be a bug.
+
+**Try it.** In `HN_Cook.lua` set `Cook.LOOK_MIN = 60`: they look once an hour, and burn dinner.
+
+## Squads 1. Taking turns, and a yard to try it in (tactics stage T6)
+
+(No number yet: several chats write lessons tonight. Whoever joins the work gives it one.)
+
+**What we built.** A group that is losing no longer bursts apart. One half goes back a few tiles, the other half holds, then they change over.
+
+**Who goes is one number that flips.** Everybody is in half 1 or half 2. The plan remembers whose turn it is to go, and changing over is this:
+
+```lua
+b.goes = 3 - b.goes
+```
+
+3 - 1 is 2, and 3 - 2 is 1. No "if" needed. Everybody then asks one question of the plan: is it my half that goes?
+
+**The part belongs to the person, the plan to the group.** Each has `st.part = { k = "back", plan = b, ... }`, and `b` is the very same table for all of them. In Lua a table is not copied when you hand it on: five people hold the same plan. So when the plan is over, one line can ask "is this still the plan I belong to?" with `Back.plans[b.w] ~= b`, and an old plan can never move anybody by mistake.
+
+**A yard to try it in.** Until now the desk tests set people down and looked at one answer. For this I needed to see a fight. `tests/squad_world.lua` moves every body a little each frame and lets the whole mod run. Forty seconds of fighting take half a second. It gave me something better than "it works": the same ten fights with the new part switched off, and on. 21 to 30 tiles apart without it, 8 to 10 with it.
+
+**What went wrong.**
+- The first version made small fights worse. They backed off from six zombies they used to beat. I only saw it because I also measured the case that was fine before. When you improve something, measure what already worked too.
+- One friend ran off to draw the zombies away, and a second later joined the others in backing off. Two plans had both taken them. The question "are they free?" did not know about the new kind of being busy. Every time you add a way of being busy, look for everybody who asks "are you free?".
+- They gave up their place in the group because their nerve said no, and then stood there alone, fighting. Asked by themselves they would have stayed. Now somebody who would stand anyway stays with the others.
+
+**Try it.** In `HN_Back.lua`, set `Back.BOUND = 2` and press "Back-off test" on the Routes page: they shuffle back in tiny steps and get nowhere.
+
+## Weather and food 5. Borrow the game's dice
+
+**What we built.** With empty cupboards near, survivors look for food in the woods and fields, and fish if they have a rod and bait.
+
+**The idea: ask the game what is there.** We did not write a list of berries. The game knows what grows in which month, in what weather, and how much is left:
+
+```lua
+local t, kind = forageSystem.pickRandomItemType(z.name)
+```
+
+What they take is taken off the same ground you forage on. And a mod that adds a wild plant adds it for them too.
+
+**What went wrong before it could.** The game's own function for "which fish is it" also sets the speed of the game back to normal. For the player's own fishing that is right. For ours, your fast forward would have stopped every time somebody miles away got a bite. Always read what a function does BESIDES what its name says. We pick the fish ourselves and only borrow the function that makes it.
+
+**What we left out.** Traps. The game lets a trap catch something only while you are 80 tiles away, and there our survivors have no body to set one.
+
+**Try it.** In `HN_Forage.lua` set `Forage.ODDS = { 1, 0 }`: they find something at every spot.
+
+## Weather and food 6. What next? Ask again
+
+**What we built.** Survivors with a home and seeds dig a few beds, sow, water and harvest, with the game's own plants.
+
+**The idea: no list of jobs.** We could have made a plan: dig five, sow five, water five. Then somebody tramples one, it rains, and the plan is wrong. Instead there is one question, asked again after every single thing they do:
+
+```lua
+local what, bed = Farm.job(rec)
+```
+
+Ripe? Harvest. Dry? Water. Empty? Sow. Seeds left? Dig. The answer always fits the garden as it is now, and it can go wrong in the middle without anything to tidy up.
+
+**What went wrong.** My first version stopped after twelve things "to be safe" and left one bed dug and empty. A guard against running for ever is good. It must sit far above what really happens, or it becomes a rule nobody meant.
+
+**Try it.** In `HN_Farm.lua` set `Farm.WORTH = 50`: they turn the whole street into a field.
+
 ## 281. A window is not a mode (v0.3.10)
 
 **What we built.** A base of your own. First as a window. You looked at it and said: "That UI is awful." You were right, and the reason is worth a lesson of its own.
@@ -7513,6 +7651,68 @@ local infos = SpriteConfigManager.GetObjectInfoList()
 
 **Try it.** In `HN_Work.lua`, set `Work.DAY = { 0, 24 }` and watch them build through the night. (And count who comes to the noise.)
 
+## Weather and food 7. What the save does not know
+
+**What we built.** Nothing new: we repaired what two readers found. All my checks were green, and they found fourteen faults.
+
+**The worst one.** The list of what was in the oven lived in a Lua table. A table is gone when you quit. The oven is not: the game saves it, switched on. Load again, and it burns for ever with nobody who remembers. Now the thing itself carries the name of whose it is, and the game saves that with it:
+
+```lua
+item:getModData().HNCook = rec.id
+```
+
+Ask of everything you keep: is the world still the same when this is forgotten?
+
+**The silliest one.** A coat was put on because it was cold, came off because it was too warm, and went on again, once a second. Each rule was right by itself. When one rule undoes what another does, the lines must lie apart, with room between them.
+
+**The quietest one.** `HN_Farm` said "do not burn seeds" by replacing `Fire.spare`. But `HN_Fire` called its own local copy, so nobody ever asked. Only what is called through the table can be changed from outside.
+
+**Try it.** In `HN_Dress.lua` set `Dress.COOL_MIN = 0` and let somebody run about in a coat.
+
+
+## Squads 2. A function in front of a function (tactics stage T7)
+
+**What we built.** People in a gunfight get behind a wall, step out, shoot, and step back. With bats, two go in and the others stand round.
+
+**How does new behaviour get into an old fight without rewriting it?** In Lua a function is a value like a number. So a file that comes later can keep the old one and put its own in front:
+
+```lua
+local finish = Feud.finish
+Feud.finish = function(body, rec, st, why)
+    local f = st.feud
+    loose(st)
+    finish(body, rec, st, why)
+    if Skirmish.ON and f ~= nil and f.mode == "fight" ... then Skirmish.next(...) end
+end
+```
+
+`finish` still holds the old function. Everybody who calls `Feud.finish` gets the new one, which does its bit, calls the old one, and then asks "is there another of them?". Two things to watch. It only works for calls that go through the table (`Feud.finish(...)`), not for a `local function` inside the old file. And read what you need before you call the old one: after `finish`, `st.feud` is gone, so I keep it in `f` first.
+
+**Cover is a question, not a list.** Nothing in the game says "this is cover". For each square near by with something solid on the enemy's side we ask the game's own line test: could you see me from there? No? Then: is there a square next to it from where I could shoot? That is the whole of it.
+
+**What went wrong.**
+- I called something `st.round`. The walking code had been using `st.round` for "going round a building" for months. The first try had three people "going round the enemy" who had never been told to. Lesson 278 says: search before you add a name. I had read it an hour before.
+- Behind a wall you can't see the other one. The old rule said "they have not seen you for three seconds, so you backed off, so the fight is over". Two right rules, and together they made cover end every fight. When you add something that hides people, look for every rule that asks "can they see?".
+- Friends of a man in a gunfight walked away, because "gunfire brings zombies". A sensible rule, for somebody whose friend is not in it.
+
+**Try it.** In `HN_Skirmish.lua`, set `Skirmish.PER = 9` and press "Gang-up test" on the Routes page: all four pile in at once.
+
+## Squads 3. A guess that grows (tactics stage T8)
+
+**What we built.** People notice what the other side is doing, shout it, and their friends do something about it.
+
+**How does somebody "realise" something?** Each sign has a number from 0 to 1. Every second they see it, it grows; when they don't, it shrinks. At 1 they are sure:
+
+```lua
+if seen[kind] > 0 then v = v + s * seen[kind] * Read.quick(rec, kind) * dt else v = math.max(0, v - Read.FADE * dt) end
+```
+
+One odd step to the side means nothing. Three seconds of it do. A careful person has a bigger `quick`, so they are sure sooner. No timers, no "if seen for 3 seconds".
+
+**What went wrong.** "Pinned down" never came. They only counted it while they sat behind the wall, and each time they leaned out to shoot, the number shrank again, with bullets still flying. I first thought the test was wrong and changed the test. Printing the number every second showed the truth in one look. When a check fails twice, print what it is made of.
+
+**Try it.** In `HN_Read.lua`, set `Read.SIGNS.round = 5`: they shout at the first step anybody takes to the side.
+
 ## 283. One number instead of a month (v0.3.11)
 
 **What we built.** Other people make their homes better: boards, beds, a rain barrel. Even when you are nowhere near.
@@ -7530,6 +7730,24 @@ That is all that is stored for a month of somebody's life. When you come near, a
 **What went wrong.** I had said "more than 30 tiles from you" and it never happened. The game only loads about 50 tiles round you, and a house has to be loaded *all of it*, so by the time it was, you were nearer than 30. The test showed it: 150 hours on the clock, nothing built. Now each thing is asked by itself: far enough off, and can the player see this square? (`sq:isCanSee(0)`)
 
 **Try it.** In `HN_Settle.lua`, set `Settle.HOURS["Base.Plank"]` to 1. Come back to a street after a week.
+
+## Squads 4. Who tidies up when nobody is left? (the review)
+
+**What happened.** Every test was green, and two people who had not written the code found eighteen faults in it. The best one: a survivor leads one friend, they back off in turns, the friend dies, and the leader stands there with the weapon up for the rest of the game.
+
+**Why?** All the ways a plan could end, even the one-minute limit, were inside a look that only happens for a *group*. With the friend gone there was no group, so nobody looked, so nothing ended. A time limit is worth nothing when nobody reads the clock. Now the person asks as well:
+
+```lua
+local c = Back.seen[b.w]
+if c ~= nil and now - c.at > math.max(Back.LOST_MS, ...) then return Back.over(b.w, "nobody looks after it any more", now) end
+```
+
+**Three more worth keeping.**
+- "Sure enough" is not "still there". Two signs passed the mark in one look, one was called, and the other kept its number. Fourteen seconds later it was called too, about somebody who had long gone, and the error switched off all noticing for the session. Check that a thing is there at the moment you use it.
+- Two parts of the program shared one drawer. You and your friend against one man: the fight with you and the fight with your friend both kept their wall in `st.cov`, and each threw out the other's. He stood in the open.
+- My friends "helped" by leaving: eight zombies on you, and four of them went ten tiles off and called. The numbers I measured (how far apart are they, how many are hurt) were all better that way. Nobody had measured "do they help you?".
+
+**Try it.** In `HN_Back.lua`, set `Back.STAND_R = 0` and stand still with zombies on you: they leave you to it.
 
 ## 284. Holding still is not giving up (v0.3.12)
 
@@ -7555,6 +7773,354 @@ end
 **What went wrong.** My first rule was: they face each other. It looked right and never fired in the game. Two people who push are shoved round a little by each bump, so after a second they face anywhere. The question that works is: is neither getting anywhere, with the other one more or less in front? Ask for what is wrong (nobody moves), not for what you think it looks like.
 
 **Try it.** In `HN_Pass.lua`, set `Pass.ON = false`, and run the Pass test.
+
+## Radio 1. A message nobody has to answer
+
+**What we built.** Survivors carry real walkies. You can call, and whoever has a set on that channel, switched on and in reach, hears it. Some answer. Some come. Some listen and say nothing.
+
+**Nobody sends a message "to" anybody.** That was the whole trick. A thing said on the air is one small table: where it was said, on which channel, how far it reaches.
+
+```lua
+if rd.ch ~= m.ch or HN.dist2(o.x, o.y, m.x, m.y) > m.r * m.r then return nil end
+```
+
+Every survivor is asked that one question. So overhearing, being too far off, and the wrong person listening are not features somebody had to write. They are what is left when you do not write "to".
+
+**A battery with no timer.** Nothing counts the battery down. We keep how full it was and when we looked, and work out the rest when somebody asks: `rd.p - (now - rd.at) * Radio.DRAIN * rd.u`. A hundred walkies cost nothing while nobody talks.
+
+**Wrapping.** Reading an item already had one owner, the code for food and bottles. We keep the old function in a local and call it for everything that is not a radio:
+
+```lua
+local read = Carry.readHook
+Carry.readHook = function(item, e) if instanceof(item, "Radio") then ... return end if read ~= nil then return read(item, e) end end
+```
+
+**What went wrong.**
+- Whoever misses somebody goes on calling on the channel the two shared. But they *listened* on 88.0, because the group was gone now that the other was dead. They called for days and could not hear you answer. When somebody asks a question, check that they are still there for the reply.
+- The game remembers the id of every radio line you ever heard, in your save, for good. We nearly filled it with thousands. Our number now travels in another field, which the game reads and forgets.
+- Told the truth about the dead, somebody who was angry with you did not answer at all. True to the sums, and wrong. What a person has been waiting to hear, they answer, whoever says it.
+
+**Try it.** In `HN_Air.lua` set `Air.BASE = 40` and call out: now everybody answers strangers. Then try -20.
+
+## Radio 2. A window that draws itself only when something is new
+
+**What we built.** The radio window: a dial you can click and turn, the channels you know, what was said, and what you could say.
+
+**Drawing happens sixty times a second, thinking does not.** Working out the text (which lines fit, how long each is) is slow. So everything the window shows is boiled down to one short text, and twice a second we ask whether that text is still the same:
+
+```lua
+if sum(s, ch) ~= self.sum then self:fill() end
+```
+
+`sum` is glued together from the number of lines heard, the channel, who you are talking to. One compare instead of a hundred, and nobody has to remember to say "please draw again" after every change.
+
+**The scan is not a trick.** We could have made Scan jump to a survivor. It only sweeps, and when somebody somewhere really says something within reach, it stops there. It is the same function that carries every line to you, wrapped once more: `local toYou = Air.toYou`.
+
+**A picture without the game.** The test catches every rectangle and every word the window draws, writes them to a file, and a small script paints them. That is how the doubled name ("Ann Hale: Ann: ...") was found, with every check green. Look at the thing, not only at the numbers.
+
+**Try it.** In `HN_RadioUI.lua` set `RU.WIDE = 60` for a wide window, or `RU.SCAN_MS = 20` for a hurried needle.
+
+## Radio 3. Listening at the one door everything goes through
+
+**What we built.** Do enough of one thing where people can see it, and they give you a name: the Butcher of Rosewood, the Angel of Muldraugh. The name travels by mouth and by radio, and gets to places before you do.
+
+**We did not go looking for the deeds.** A blow, a theft, a broken promise and a saved life happen in eight different files. But all of them end in one of two functions, because somebody holds it against you or for you. So there we stand and listen:
+
+```lua
+local add = Grudge.add
+Grudge.add = function(rec, who, harm, now, how)
+    local v = add(rec, who, harm, now, how)
+    if isYou(who) and ... then Fame.deed(rec, Fame.bad(harm, how)) end
+    return v
+end
+```
+
+It also gives us the best rule for nothing: a deed nobody saw does not count, because then nobody holds it.
+
+**One deed, five witnesses.** Five people see one killing, so the function runs five times. It counts once, because the five come within ten game minutes of each other: `if now - d.at > Fame.SAME then d.n = d.n + 1 end`.
+
+**What went wrong.** We wrapped `Meet.seesYou`, and nothing happened. Another file had taken a copy of that function long before, and kept calling the copy: `Sense.onSee = Meet.seesYou`. Changing a name in a table does not change what others have in their pocket. Look for who calls it, and by which name.
+
+**Try it.** In `HN_Fame.lua` set `Fame.NEED.angel = 1` and give somebody a can of beans.
+
+## Radio 4. A promise you carry in your pocket
+
+**What we built.** Somebody who is dying beside you, and knows it, says so. If there is somebody they love who is not there, they ask you to tell them. Then it is up to you.
+
+**Where does an errand live?** Not in a quest list. It is one line kept with your character, under the id of the person it is *for*:
+
+```lua
+book()[whom] = { from = Store.fullName(rec), id = rec.id, at = Places.now() }
+```
+
+When you talk to anybody, one question is asked: is there a line under your id? So nothing has to follow you about, count down or remind you. The errand is simply there when you meet the right person, and never otherwise.
+
+**The name has to be copied.** We keep `from` as text, not only the id. By the time you tell the story, the one who died is off the list of people, and an id would lead to nobody.
+
+**What went wrong.** The first version asked "are they bleeding?" So somebody dying of a bite, with every wound bandaged, went without a word. Ask what you mean (are they dying), not the usual reason for it.
+
+**Try it.** In `HN_LastWords.lua` set `Last.HP = 70` and stand by somebody with a bad cut.
+
+## Radio 5. A pretend game that is too kind
+
+**What happened.** The radio had 154 checks, all green. Then two readers who had not written it went through it, and found twenty-four faults a player would meet. In rain your radio window would have gone deaf. A walkie you find would have been on a channel where nobody is. Calling into the dark for a week made strangers fond of you.
+
+**Why the checks did not see it.** They run against a pretend game, and we had written that too. Ours always handed our number back with the words. The real one throws it away when the weather is bad. So the pretend game does it now as well:
+
+```lua
+if BADWEATHER then codes, text = "", "h..lo <bzzt>" end
+```
+
+First make the pretend game as rude as the real one. Then fix the code.
+
+**The way round it.** The game carries a line while the call that sends it is still running. So we remember what we are sending, and forget it right after:
+
+```lua
+Air.sending = m
+HN.tryOnce("air.transmit", Air.transmit, m, text)
+Air.sending = nil
+```
+
+Whatever comes out of your set in between is ours, with a number or without.
+
+**Another one to remember.** "They heard your voice" had been written down as "they met you", because that function was at hand. Meeting makes friends, so shouting at strangers made friends. When you borrow a function, look at everything it does, not only at the part you want.
+
+**Try it.** In `HN_Air.lua` set `Air.BESIDE = 0` and call your friends while they stand next to you.
+
+## G1. A group nobody made (groups)
+
+**What we built.** Survivors who live or travel together now count as a group, and the group remembers what other people did to its members, and why. Nobody is put in a group. Once a game hour the mod looks at who lives with whom and who walks with whom, and reads the groups off that.
+
+**How do you find "everybody who is linked to everybody"?** Ann lives with Ben. Cara walks with Ben. So all three are one group, though Ann and Cara have nothing to do with each other. The trick is very old and very short: every person starts by pointing at themselves, and linking two people makes one point at the other.
+
+```lua
+local function find(x)
+    if parent[x] == nil then parent[x] = x end
+    while parent[x] ~= x do
+        parent[x] = parent[parent[x]]
+        x = parent[x]
+    end
+    return x
+end
+local function link(a, b)
+    local ra, rb = find(a), find(b)
+    if ra ~= rb then parent[ra] = rb end
+end
+```
+
+`find` follows the pointing until it reaches somebody who points at themselves: that one stands for the whole group. Two people are in the same group when `find` gives the same answer for both. A house is put in the same table under a name of its own (`"H:" .. id`), so "lives in this house" is just one more link.
+
+**Wrapping instead of changing.** The group has to hear about every blow, theft and gift. Those all end up in one place already, `Grudge.add`. So `HN_Group.lua` keeps the old function, puts its own in its place, and calls the old one first:
+
+```lua
+local add = Grudge.add
+Grudge.add = function(rec, who, harm, now, how)
+    local out = add(rec, who, harm, now, how)
+    -- ... and now the group hears of it too
+    return out
+end
+```
+
+Not one line of `HN_Grudge.lua` changed. That matters when several people work on the same mod on the same night.
+
+**What went wrong.**
+- When a group broke up, what it had done was meant to be held against each of its people from then on. It was not. The code asked "is that group gone?" by looking in the list of groups, and the group was only taken off that list three lines later. A check found it. When you ask "is it gone?", make sure you ask after it has gone, or keep your own note of what is going.
+- A gun and a sewing needle both had a field called `mt`: the gun's magazine, the needle's thread. So a pistol counted as something to treat wounds with. Short names are quick to type and easy to use twice.
+
+**Try it.** In `HN_Group.lua`, set `Group.NEAR = 0` and run `lua5.1 tests/test_groups.lua`: nobody ever tells the others anything, and the check "back among them, it is told" fails.
+
+## G2. One list for the house (groups)
+
+**What we built.** A group has stores: one list of real things that its members put into and take out of. Hungry at home, somebody takes a meal out. Home with more than they need, they put the rest by. The base builder can ask the list "how many planks?" and say "we need six".
+
+**The same thing in two places.** Far away the stores are a list in the save. When you walk up, the list becomes real things in a real cupboard. After that, what is true: the list or the cupboard? Both would be wrong sooner or later, because you can open that cupboard and take a plank. So the rule is: near you, the cupboard is the truth, and the group only knows **what one of them last saw in it**.
+
+```lua
+local count = Larder.count
+Larder.count = function(rec, obj)
+    count(rec, obj)
+    -- one of them stands at the cupboard: they see the rest of it too
+    if g ~= nil and Larder.mine(rec, obj) then Commons.look(g, obj) end
+end
+```
+
+Take a plank out while nobody is looking, and they still think it is there. The next one who opens the cupboard knows better. That is not a bug to fix: it is how it is for people too.
+
+**Never "enough".** How short is a group of food? Not "under three days: short". That would make every group do the same thing at the same number.
+
+```lua
+food = function(h) return math.exp(-(h.food / h.heads / Pack.FOOD_DAY) / Commons.DAYS) + ... end
+```
+
+`math.exp(-x)` is 1 at nothing and gets smaller and smaller without ever reaching 0. With no food the answer is 1. With three days a head it is about a third. With nine days, about a twentieth. More always helps a little less, and it never switches off.
+
+**What went wrong.**
+- A check passed that should not have. It took all but one thing out of the stores and then looked whether a hungry member got "one thing, because food is tight". With one thing there, they would have got one thing anyway. I only saw it because I broke the rule on purpose and the check stayed green. A check you have never seen fail has not told you anything yet.
+
+**Try it.** In `HN_Commons.lua`, set `Commons.PRICE = 0` and run the checks: somebody from a starving house now sells you their bread as cheaply as somebody who lives alone.
+
+## G4. An errand is a note in the save, not a walk (groups)
+
+**What we built.** Groups deal with each other. A hungry household sends two people to ask friends for food. What they are given is a debt, due in a week. A group whose member was robbed sends somebody to say "stay away". Promises are kept or broken, and a truce can be made and broken. Every one of these is carried by real people who are away from home while it lasts.
+
+**How does somebody walk for an hour when nobody is there to see it?** They do not. Far away nothing moves. An errand is one small table in the save:
+
+```lua
+local t = { id = nextId("t"), k = kind, from = gid, to = to, who = {}, at = now, arrive = now + walk, stage = "out", ... }
+```
+
+`arrive` is just a time: now, plus how long the walk would take. Once a game hour the mod looks at every errand and asks "is it that time yet?". If yes, the people are put at the other house, the talking happens in one go, and the errand is turned round: `stage = "back"`, with a new time. An hour or two later they are put back home. In between, each of them carries a mark (`rec.pp`) that tells the rest of the mod "this one is out, leave them alone".
+
+So a walk of an hour costs one compare an hour. That is why a hundred people can be travelling on a weak PC.
+
+**One list of rules, tried in order.** What does a group do today? Pay a debt, warn somebody, ask for food, bring a gift. They are tried in that order and the first one that fits is the day's one thing:
+
+```lua
+Envoy.thinkers = { Envoy.think }
+for i = 1, #Envoy.thinkers do
+    local did = Envoy.thinkers[i](gid, g, now)
+    if did ~= nil then return end
+end
+```
+
+A list of functions is a list like any other. Later files put their own function in it: war goes in front, trade at the back. Nobody has to edit this file to add a new kind of thing a group can do.
+
+**What went wrong.**
+- My first checks all failed at once: nobody ever arrived. The two test houses were 300 tiles apart, which is an hour and a half of walking, and the check looked after one hour. The code was right and the test was wrong. When everything fails together, suspect the set-up before the code.
+- I wanted to change `40000, 40300` into `40000, 40100` in twenty places with one search pattern, and nothing changed. In the pattern, `\1300` did not mean "the first match, then 300": the tool read the digits together as something else. It said nothing; I only saw it because the same checks failed again. After a search-and-replace, look at what it did.
+- Two checks could not fail. "Badly hurt people stay home" passed with that rule taken out, because another rule (hurt people are less willing) happened to keep the same two at home. I made them very brave, and then only the real rule could keep them in.
+
+**Try it.** In `HN_Envoy.lua`, set `Envoy.DOUBLE = 1` and run `lua5.1 tests/test_groups.lua`: doing the same thing again after a warning is no worse than the first time, and the check for it fails.
+
+## G5. A price nobody wrote down (groups)
+
+**What we built.** Groups trade. A household with too many apples and no bandages sends two people, apples in their packs, to a house that has bandages. There is no money and no price list anywhere in the mod.
+
+**So where does the price come from?** From one small function that answers: what is this thing worth to this group, right now?
+
+```lua
+v = Commons.amount(e, kind, now) * (Barter.UNIT[kind] or 0.1) * (Barter.LEAST + Commons.short(gid, kind, now))
+```
+
+How much of it there is, times how short they are of that kind. An apple is worth a lot to hungry people and next to nothing to people with a full cellar. Then the swap is a loop: the hosts put one thing after another on the table **as long as it is still worth it to them**, and then the callers look at the pile and say yes or no.
+
+```lua
+if (lossB + cost) * (1 + edgeB) <= gainB then ... get[#get + 1] = stock[i] end
+```
+
+In the checks, a hungry house gave six bandages for eight apples. A house full of food gave one bandage for three. Nobody typed "a bandage costs three apples": it came out of the two houses' needs. That is what Joe asked for on 2026-12-24: prices that follow what people need.
+
+**Each one more counts for less.** The first bandage you get is worth more to you than the sixth. `Barter.NEXT ^ (i - 1)` does that: 1, then 0.85, then 0.72 ... The `^` is "to the power of". Without it, somebody would swap everything they own for one kind of thing.
+
+**What went wrong.**
+- The first check said a group with apples wanted "food" and looked for bandages. It wanted weapons, and water even more: my made-up people had neither. The code was right again. In a test, everything you did not set up is still there, being zero, and zero water is a very loud need.
+- I had written a check "a full house will not swap bandages for apples". It failed, and it was the check that was wrong: of course they will, for more apples. I had expected a wall where there is a slope. The check now says "they want a good many more", which is the thing worth checking.
+
+**Try it.** In `HN_Barter.lua`, set `Barter.NEXT = 1` and `Barter.DEAR = 1` and run `lua5.1 tests/test_groups.lua`: look at the line with "apples into their stores" to see how the swap changes when the sixth bandage is worth as much as the first.
+
+## G6. A fight with nobody watching (groups)
+
+**What we built.** Groups can come to blows. Always in the same order: a warning, a demand at the door, and only after a refusal a raid. Each member decides for themselves whether to go. Far away the fight is worked out, with real wounds, and afterwards the losers come back for more, ask for a truce, or pack up and leave. Every wound and every lost fight is added up, so in the end people are tired of it.
+
+**How do you work out a fight nobody sees?** In rounds. Each round, add up each side's strength and give each side some luck:
+
+```lua
+local function power(s)
+    local v = 0
+    for i = 1, #s.all do if not s.all[i].out then v = v + Group.might(s.all[i].r) * s.all[i].f end end
+    return v * (1 + (roll() * 2 - 1) * War.LUCK)
+end
+```
+
+`roll()` is a number from 0 to 1. Times two, less one, it runs from -1 to 1. Times `War.LUCK` (0.4) it is "up to 40 in 100 more or less". Whoever has less that round has somebody wounded, by the same wound rules as a survivor standing next to you. Two wounds and you are out of it. A third of a side out: that side breaks.
+
+In the checks, people with bare hands fought people with knives sixty times and won eighteen. That was Joe's rule in his earlier mod: real upsets for the smaller side, not "stronger wins".
+
+**Nobody decides for the group.** `War.wouldGo` is asked of each person: their own anger, hunger, nerve and loyalty, against their fear and what the quarrel has cost. If nobody says yes, nobody goes, and that evening counts as one more thing the quarrel has cost. There is no line of code that says "the group attacks".
+
+**What went wrong.** The best find of the night, and I did not go looking for it.
+- A check about frightened people kept passing when I took the fear out of the code. So I printed one person's numbers: what they held against the others was about nothing, and their fear was 343. The cause was two rules I had written hours earlier. A group keeps at most sixteen reasons about a side and drops the lightest. And every fright was written down as a reason of its own. Eighteen frights at 36 each pushed out six beatings at 24 each. The group remembered being scared and forgot what for.
+- Two fixes. A fright is now kept **with** the thing that caused it, not next to it. And fear does not add up like deeds do: the worst fright counts whole, the rest a quarter.
+- The lesson is about the breaking-on-purpose check. It did not find a bug in the line I broke. It found one somewhere else, because a number that should have mattered did not.
+- Three people with axes lost to three people with knives. I thought that was a bug too. It was the rule "those who fight for their own house count for more" doing its job. Before you fix a surprising result, work it out by hand once.
+
+**Try it.** In `HN_War.lua`, set `War.HOME = 1` and run `lua5.1 tests/test_groups.lua`: the check "those who fight for their own house hold it" fails, because now nobody has a reason to stay behind their own door.
+
+## G7. Somebody else reads it (groups)
+
+**What we built.** A Groups self-test for the game, a made-up month of six households, and then two helpers who had not written any of it read the code and looked only for faults a player would meet. They found eighteen. Every one is fixed and has a check of its own now.
+
+**Why did 300 green checks miss eighteen faults?** Because I wrote the checks, and I only checked what I had thought of. Three of theirs show the kinds:
+
+- **"The part that keeps the house keeps the stores."** I wrote that in the plan and then wrote code that gave the group to whichever set of people came first in a sorted list. Two people moved out, had lower numbers than the two who stayed, and took the group and its whole larder with them. My check had three stay and one leave, so the bigger half won, and it looked right. The rule is now what the plan says: the house first.
+
+```lua
+for _, c in ipairs(order) do
+    for _, hid in ipairs(c.hh) do
+        local gid = byHouse[hid]
+        if gid ~= nil and not claimed[gid] and (c.gid == nil or older(gid, c.gid)) then c.gid = gid end
+    end
+end
+```
+
+- **A debt "paid" with empty hands, every day, for ever.** A group counted its food (pockets, cupboard, list), found it had enough, and sent somebody to pay. But only what is on the list can be carried far away, and the list was empty. So he walked over with nothing, the debt stayed, and the next day he went again. And because paying is the first thing a group thinks about, it never did anything else. One question asked in two places with two different answers: "do we have it?" and "can we carry it?".
+
+- **Things aimed at you happened only in their heads.** A group that meant to warn you counted you as warned at once, and what you did afterwards counted double, though nobody had said a word to you. Then it "demanded", then it was "refused", all by itself. Now nothing counts until one of them has said it to your face (`Envoy.told`), and a no is only a no when you gave it (`Envoy.refused`).
+
+**The made-up month.** Before the helpers, one long run showed something no single check could: hungry groups walking to equally hungry neighbours, being turned away, and resenting it, over and over. Each step was right. The whole was silly. Now a group that hears "we have none to spare" does not hold it against anybody, remembers it, and stays home that week.
+
+**What to take from it.**
+- A check proves the case you thought of. Somebody else thinks of other cases. Do both.
+- When a rule is in the plan in one sentence, write that sentence as a check, word for word, before the code.
+- Ask the reader for proof. Every one of the eighteen came with "this situation, this line, this is what the player ends up with". That is why none of them was an argument.
+
+**Try it.** In `HN_Group.lua`, in `Group.sync`, change `if n * 2 > (olds[gid] or 0)` to `if n > 0` and run `lua5.1 tests/test_groups.lua`: one of a pair moves in with you, and your group suddenly has the pair's things.
+
+## W1. Roads: reading the game's map without loading it
+
+**What we built.** `HN_Roads.lua`. Far-away people need roads to walk on. The game keeps a list of zones for the whole map from the moment a world starts: roads are zones of type "Nav", towns are "TownZone". We cut the map into squares of 16 tiles and note for each: road, town or water. Then we look for the cheapest way over the squares.
+
+**The idea: a cache.** A cache is a table where you keep an answer so you never have to work it out twice. Reading the zones of a piece of map costs a game call and a loop, so we do it the first time somebody asks and keep the result:
+
+```lua
+function Roads.cell(cx, cy)
+    local k = cx * 4096 + cy
+    local c = cells[k]
+    if c ~= nil then return c end        -- asked before: hand back what we kept
+    c = { road = {}, town = {}, water = {}, px = {}, py = {} }
+    cells[k] = c                         -- keep it BEFORE the read ...
+    HN.tryOnce("roads.read", read, c, cx, cy)
+    return c
+end
+```
+
+**Why it works.** The key `cx * 4096 + cy` turns two numbers into one, so the table needs no string made for every lookup (strings cost memory each time; numbers don't). And the cell goes into the table before it is read: if the game call fails, the empty cell stays, and the next ask does not try again and fail again. An empty cell just means "open country here", so people walk straight lines. Nothing breaks.
+
+**The second idea: work in slices.** A long route looks at thousands of squares. Done in one go, the game would stutter. So the search is an object you can come back to: `Roads.plan(...)` starts it, `Roads.work(job, 300)` does 300 squares and says whether it is done. All it needs for that is to keep its lists in the job table and not in local variables.
+
+**What went wrong.** The first version let a route leave the straight line by only 160 tiles. A test with a river and a bridge 200 tiles downstream failed: the person swam. Widened to 320 tiles, and the search was made greedier so the wider strip costs no more work.
+
+**Try it yourself.** In `HN_Roads.lua`, change `Roads.COST.open` from 2.5 to 1. Roads now cost the same as fields, so everybody walks straight lines. Run `lua5.1 tests/test_livingworld.lua` and see which checks notice.
+
+## 285. It worked on the desk (v0.3.30)
+
+**What we did.** Six chats wrote parts of the mod on the same night. One chat joined them all, read them, and then ran them in the game.
+
+**What went wrong.** The groups part passed 300 checks. In the game it did not even load, and nothing of it worked. The message was: `Index 200 out of bounds for length 200`.
+
+**Why.** Every `local` needs a place in a list. The game keeps that list 200 long for each function when debug is on, and it never frees a place again, also not when a loop has ended. Ordinary Lua does free them, so on the desk nobody noticed.
+
+```lua
+for _, c in ipairs(order) do   -- 5 places: _, c, and three hidden ones for the loop itself
+    local votes = {}           -- 1 more
+end                            -- ordinary Lua gives the 6 back here. The game, in debug, does not
+```
+
+**The fix.** One function of 218 became three smaller ones. And `tools/locals.sh` now counts them, so the desk knows it too.
+
+**The bigger lesson.** The desk is a drawing of the game. Four things the fighters did perfectly on the desk failed in the game: people who fall there fall on the spot, in the game they stumble back a step or two, so nobody could reach them to help. Each time we made the drawing a bit more like the game first, saw the same mistake there, and only then mended it.
+
+**Try it.** Run `bash tools/locals.sh . 150` in the mod's folder. It shows every function that is getting big. `HN_Runtime.lua` is at the top.
 
 ## 285. A small map out of rectangles (v0.3.31)
 
@@ -7622,3 +8188,24 @@ One small string to save, nothing to go through, and you can read it yourself in
 **What went wrong.** In the game nobody did anything, and at the desk all was green. The mod keeps count of how many bases there are, so that asking costs nothing. The count was taken before the first base was made, and nobody told it to count again. At the desk the base was always there first. The check now asks once *before*. When something is remembered, find everybody who changes it.
 
 **Try it.** Paint somebody's night as work and their day as sleep, and make them a guard.
+
+## 288. Joining two halves that never met (v0.3.40)
+
+**What we built.** The Trade tab: your people take goods out of the trade stall, walk to another group, swap, and bring home what they got.
+
+**The problem.** One chat had written trade between groups far away, on paper: numbers and lists, no bodies. Another had written the base: real people, real crates. The paper side refused to send anybody from a house you stand in, and that is the only house you would ever send them from.
+
+**The idea: hand over at the edge.** Near you they are bodies with a goal (`trek`): fetch, wait for each other, walk off. The moment the last of them is out of the world that is loaded round you, the same people become an errand on paper:
+
+```lua
+for i = 1, #all do if HN.RT.bodies[all[i].id] ~= nil then return end end   -- not all of them yet
+local trip = Envoy.start(t.gid, t.k, t.to, all, data, now, { x = rec.x, y = rec.y })
+```
+
+Neither half had to learn how the other works. Only the edge between them had to be written.
+
+**What went wrong.** Nearly everything on the way home. The test put them beside the player ("the road cut short"), and passed. A second pair of eyes asked: and who walks them in? Nobody did. While you stayed at home they would have stood 90 tiles off for ever. And their old order to walk away was still in the save, so once home they went off again. A test that skips a part says nothing about that part. It walks all of it now.
+
+**Whose is it?** On the way home they carry their own hammer and your bandages. So everything they had when they left gets a mark (`x.ow = true`). What has no mark when they come back is the base's. Marking the few things you know is easier than following the many you don't.
+
+**Try it.** In `HN_Deal.lua`, set `Deal.THINGS` to 2, and see what a poor trade looks like.

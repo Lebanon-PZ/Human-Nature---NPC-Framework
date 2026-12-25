@@ -111,6 +111,7 @@ Feud.BASE_OFF = true
 Feud.BASE_HOURS = 6                      -- so many hours spent in a house: your base, whoever is with you is told
 Feud.LIVES_N, Feud.LIVES_MIN = 4, 180   -- seen in a house so often over so many game minutes: they live there
 Feud.reason = nil
+Feud.tactic = nil                       -- (T7, HN_Skirmish) fn(body, rec, st, target, f, key, d, sees, now) -> true: that was this look of the fight
 Feud.testing = nil                      -- a test: only these take part { id = true }
 Feud.last = nil                         -- the last thing that happened, for tests: { id, w, what, why }
 Feud.log = nil                          -- (a test's list of them)
@@ -258,7 +259,8 @@ function Feud.finish(body, rec, st, why)
     if f.hostile then rec.hosAt = Grudge.now() end
     noted(rec, f.w)
     if body ~= nil and body:getCurrentSquare() ~= nil then
-        if Defend.gunEnd ~= nil then HN.tryOnce("feud.gunEnd", Defend.gunEnd, body, rec, st) end
+        if Defend.gunEnd ~= nil and why ~= "zombies are a worse trouble" then -- (T7: then the gun stays where it is: HN_Gun has its own mind about those)
+            HN.tryOnce("feud.gunEnd", Defend.gunEnd, body, rec, st) end
         if not st.swinging then halt(body, rec) end
         HN.tryOnce("feud.pace", Body.setPace, body, 0)
     end
@@ -494,7 +496,7 @@ end
 
 local function fighting(body, rec, st, f, ob, o, ost, d, sees, now)
     if ost.down ~= nil and not (f.hostile and Traits.personality(rec, "kindness") < Defend.KIND_STOP) then return Feud.finish(body, rec, st, "they are down") end
-    local gone = not sees or (d > Feud.BACK_R and ost.feud ~= nil and ost.feud.mode == "away")
+    local gone = not sees and not (HN.Skirmish ~= nil and HN.Skirmish.stillOn(st, f, now)) or (d > Feud.BACK_R and ost.feud ~= nil and ost.feud.mode == "away")
     if gone then
         if f.farAt == nil then f.farAt = now end
         if now - f.farAt >= (sees and Feud.BACK_MS or Feud.LOST_MS) then return Feud.finish(body, rec, st, sees and "they ran" or "they lost them") end
@@ -509,6 +511,8 @@ local function fighting(body, rec, st, f, ob, o, ost, d, sees, now)
         if how ~= "fight" then return Feud.away(body, rec, st, f.w, "breaks off; " .. why, now) end
     end
     if math.floor(ob:getZ()) ~= math.floor(body:getZ()) then return end
+    if Feud.tactic ~= nil and HN.tryOnce("skirmish.look", Feud.tactic, body, rec, st, ob, f, f.w, d, sees, now) == true then return end -- (T7: cover, distance, not all at once)
+    if st.feud ~= f then return end
     local d2 = d * d
     if not f.fists and Defend.gunHook ~= nil then
         f.sees = sees

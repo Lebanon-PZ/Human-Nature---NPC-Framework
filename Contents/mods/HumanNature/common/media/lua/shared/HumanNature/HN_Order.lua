@@ -367,6 +367,7 @@ function Order.take(m, now)
     end
     Order.count.yes = Order.count.yes + 1
     note(m.id, "yes")
+    if m.k ~= "quiet" and m.k ~= "fire" and HN.Back ~= nil then HN.Back.leave(m.id, now) end -- (T6: "Run!" in the middle of backing off: they run)
     HN.log(Store.fullName(rec) .. " does as asked: " .. m.k)
     local g = st.goal
     if g ~= nil and g.name == "company" then g.px, g.keep = nil, nil end

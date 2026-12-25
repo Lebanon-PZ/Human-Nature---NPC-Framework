@@ -812,7 +812,7 @@ local player
 sightBlocked = false      -- true = a wall between every body and the player
 playerInvisible = false   -- debug invisible
 local function placePlayer(x, y, z)
-    player = H.java("IsoPlayer", {
+    player = H.java("IsoPlayer", { getEquipedRadio = function() return nil end,
         getX = function() return x end, getY = function() return y end, getZ = function() return z or 0 end,
         isDead = function() return false end,
         isOnFloor = function() return playerDown == true end, -- (v0.2.60: you, down)
@@ -1125,16 +1125,19 @@ local function startSession()
     package.loaded["HumanNature/HN_Tend"] = nil -- (v0.2.112: treating somebody else)
     package.loaded["HumanNature/HN_Party"] = nil -- (v0.2.113: together)
     package.loaded["HumanNature/HN_Pace"], package.loaded["HumanNature/HN_Turns"], package.loaded["HumanNature/HN_Form"], package.loaded["HumanNature/HN_Left"], package.loaded["HumanNature/HN_Way"], package.loaded["HumanNature/HN_Order"], package.loaded["HumanNature/HN_Ask"], package.loaded["HumanNature/HN_Role"], package.loaded["HumanNature/HN_Scout"], package.loaded["HumanNature/HN_Base"], package.loaded["HumanNature/HN_Watch"], package.loaded["HumanNature/HN_Build"], package.loaded["HumanNature/HN_Ghost"], package.loaded["HumanNature/HN_Work"], package.loaded["HumanNature/HN_Flank"], package.loaded["HumanNature/HN_Stand"] = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil -- (v0.3.2: keeping pace; doors; v0.3.3: shapes)
-    package.loaded["HumanNature/HN_Module"], package.loaded["HumanNature/HN_Settle"], package.loaded["HumanNature/HN_Pass"] = nil, nil, nil, nil, nil, nil package.loaded["HumanNature/HN_Zone"] = nil
+    package.loaded["HumanNature/HN_Module"], package.loaded["HumanNature/HN_Settle"], package.loaded["HumanNature/HN_Pass"] = nil, nil, nil, nil, nil, nil
+    for _, m in ipairs({ "Back", "Rally", "Lure", "Cover", "Skirmish", "Read", "Band" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (tactics-plan.md T6 on: tests/test_squads.lua)
+    package.loaded["HumanNature/HN_Zone"] = nil
     package.loaded["HumanNature/HN_Feud"] = nil -- (v0.2.114: falling out)
     package.loaded["HumanNature/HN_House"] = nil -- (v0.2.115: sharing a home)
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
     package.loaded["HumanNature/HN_Trade"] = nil -- (v0.2.117: swapping)
     package.loaded["HumanNature/HN_Word"], package.loaded["HumanNature/HN_Press"], package.loaded["HumanNature/HN_WalkUp"] = nil, nil, nil
-    for _, m in ipairs({ "Manner", "Flow", "Gab", "Past", "Folk", "Moment", "Mood", "FarFolk", "Social" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (v0.2.118)
+    for _, m in ipairs({ "Manner", "Flow", "Gab", "Past", "Folk", "Moment", "Mood", "FarFolk", "Social", "Radio", "Come", "Air", "Fame", "LastWords" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (v0.2.118)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
+    for _, m in ipairs({ "Weather", "Dress", "Fire", "Cook", "Forage", "Farm" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (weather and food: tests/test_weatherfood.lua)
     package.loaded["HumanNature/HN_Living"] = nil -- (v0.2.104: the Living self-test)
     package.loaded["HumanNature/HN_Home"] = nil -- (v0.2.99: a home)
     package.loaded["HumanNature/HN_Bag"] = nil -- (v0.2.98: the bag on their back)
@@ -1169,6 +1172,7 @@ local function startSession()
     if HumanNature.RT ~= nil then HumanNature.RT.FIRST_MS = 0 end -- (v0.3.3: section 148 has the first sweeps)
     if HumanNature.Way ~= nil then HumanNature.Way.ON = false end -- (v0.3.3: section 149 has it)
     if HumanNature.Form ~= nil then HumanNature.Form.ON = false end -- (v0.3.3: section 147 has it)
+    for _, m in ipairs({ "Back", "Rally", "Lure", "Cover", "Skirmish", "Read", "Band" }) do if HumanNature[m] ~= nil then HumanNature[m].ON = false end end -- (T6 on: tests/test_squads.lua has them)
     if HumanNature.Mood ~= nil then HumanNature.Mood.ON = false end -- (v0.2.121: the same)
     if HumanNature.FarFolk ~= nil then HumanNature.FarFolk.ON = false end -- (v0.2.122: the same)
     if HumanNature.WalkUp ~= nil then HumanNature.WalkUp.ON = false end -- (v0.2.119: the same)
@@ -1181,6 +1185,7 @@ local function startSession()
     H.judge = HumanNature.Fight.judge
     HumanNature.Fight.judge = nil
     HumanNature.Health.BAD_ON = false -- (v0.2.101: nor do wounds go bad, which rolls dice. Section 121 turns it on)
+    for _, m in ipairs({ "Weather", "Dress", "Fire", "Cook", "Forage", "Farm" }) do if HumanNature[m] ~= nil then HumanNature[m].ON = false end end -- (tests/test_weatherfood.lua has them on)
     HumanNature.Home.ON = false -- (v0.2.99: nor looking for a home. Section 119 turns it on)
     HumanNature.Stock.ON = false -- (v0.2.97: with nothing to do they would go shopping in the older sections. Section 117 turns it on)
     HumanNature.Fight.SWAP_ON = false -- (v0.2.81: the shown change of weapon takes a second; the older sections change weapons at once. Section 107 turns it on)
@@ -11570,7 +11575,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 33, "33 background jobs registered (v0.3.32: the people of a base) (" .. #names .. ")")
+    H.expect(#names == 37, "37 background jobs registered (a base: three; homes; radio: air.step, come.step; weather: once a game minute; v0.3.3: the sweep just after loading) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -11642,7 +11647,7 @@ local function section50()
     local hourCalls, hourFrames = 0, {}
     S:onClock("hour", "test hour", function(id) hourCalls = hourCalls + 1; hourFrames[frame] = true end, true)
     fire("EveryHours")
-    H.expect(S:queued() == 14 and hourCalls == 0, "the hour mark only fills the queue (4 survivors, three hour listeners: this one, life on paper and their homes; one look at which house is your base and one at homes nobody has)")
+    H.expect(S:queued() == 26 and hourCalls == 0, "the hour mark only fills the queue (4 survivors, six hour listeners: this one, life on paper, the radio, the weather far away their beds and their homes; one look at which house is your base and one at homes nobody has)")
     frames(3)
     H.expect(hourCalls == 4 and S:queued() == 0, "the queue empties in the next frames")
     S.listeners.hour = {}
@@ -35811,6 +35816,7 @@ local function section153()
     B.setPace = function() end
     local you = { x = 39000.5, y = 39000.5, runs = false, moves = false }
     local player = H.java("IsoPlayer", { getX = function() return you.x end, getY = function() return you.y end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end, isAsleep = function() return false end,
+        isOnFloor = function() return false end, isKnockedDown = function() return false end,
         isPlayerMoving = function() return you.moves end, isSprinting = function() return false end, isRunning = function() return you.runs end, isSneaking = function() return false end, getDotWithForwardDirection = function() return 1 end,
         getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end, getVehicle = function() return nil end, getCurrentSquare = function() return square(math.floor(you.x), math.floor(you.y), 0) end })
     getSpecificPlayer = function() return player end
@@ -36182,6 +36188,7 @@ local function section154()
     B.setPace = function() end
     local you = { x = 39000.5, y = 39000.5, runs = false, moves = false }
     local player = H.java("IsoPlayer", { getX = function() return you.x end, getY = function() return you.y end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end, isAsleep = function() return false end,
+        isOnFloor = function() return false end, isKnockedDown = function() return false end,
         isPlayerMoving = function() return you.moves end, isSprinting = function() return false end, isRunning = function() return you.runs end, isSneaking = function() return false end, getDotWithForwardDirection = function() return 1 end,
         getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end, getVehicle = function() return nil end, getCurrentSquare = function() return square(math.floor(you.x), math.floor(you.y), 0) end })
     getSpecificPlayer = function() return player end
@@ -36502,6 +36509,7 @@ local function section155()
     B.setPace = function() end
     local you = { x = 39000.5, y = 39000.5, runs = false, moves = false }
     local player = H.java("IsoPlayer", { getX = function() return you.x end, getY = function() return you.y end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end, isAsleep = function() return false end,
+        isOnFloor = function() return false end, isKnockedDown = function() return false end,
         isPlayerMoving = function() return you.moves end, isSprinting = function() return false end, isRunning = function() return you.runs end, isSneaking = function() return false end, getDotWithForwardDirection = function() return 1 end,
         getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end, getVehicle = function() return nil end, getCurrentSquare = function() return square(math.floor(you.x), math.floor(you.y), 0) end })
     getSpecificPlayer = function() return player end
@@ -36925,7 +36933,7 @@ local function section156()
     H.expect(has("card_of<2>") and has("card_tool") and has("card_you"), "point at one: what it takes, what there is of it, who can (" .. table.concat(drew, "|"):sub(-160) .. ")")
     -- by the mouse: tabs, kinds, pictures
     U.dock.mx, U.dock.my = U.tabAt[2][1] + 4, 5; U.dock:onMouseDown() U.dock:onMouseUp(U.dock.mx, U.dock.my); draw()
-    H.expect(U.tab == "zones" and names() == "store arms ammo meds tools mats clothes drop beds sick mineonly post patrol dump wood more yard", "a click on a tab (" .. U.tab .. ": " .. names() .. ")")
+    H.expect(U.tab == "zones" and names() == "store arms ammo meds tools mats clothes drop trade beds sick mineonly post patrol dump garden wood more yard", "a click on a tab (" .. U.tab .. ": " .. names() .. ")")
     U.go("build"); draw(); U.dock:onMouseDown() U.dock:onMouseUp(L.kindX + 3, L.tabH + L.pad + L.kindH * 4 + 3); draw()
     H.expect(U.kind == "floor" and names() == "Floor", "a click on a kind (" .. U.kind .. ")")
     U.dock.over = false
@@ -37051,6 +37059,23 @@ local function section156()
     hx(8); U.dock:onMouseDown(U.dock.mx, U.dock.my) draw() hx(17) draw() U.dock:onMouseUp(U.dock.mx, U.dock.my) draw(); H.expect(r3.hours == "aaaaaaaawwwwwwwwwwaaaaaa", "dragged from eight to five: work (" .. tostring(r3.hours) .. ")")
     hx(3); draw(); H.expect(r3.hours == "aaaaaaaawwwwwwwwwwaaaaaa", "let go: no more is painted"); U.pickKind(4); U.fill(); H.expect(Hm.brush == "s", "sleep"); hx(0); U.dock:onMouseDown(U.dock.mx, U.dock.my) hx(5) draw() U.dock:onMouseUp(U.dock.mx, U.dock.my); H.expect(r3.hours == "ssssssaawwwwwwwwwwaaaaaa", "and the night")
     U.pickKind(1); U.dock.mx = U.ownAt[1] + 5; U.dock:onMouseDown(U.dock.mx, U.dock.my) U.dock:onMouseUp(U.dock.mx, U.dock.my); H.expect(r3.hours == nil, "a click on the name: the whole day"); U.dock.over = false
+    -- (v0.3.40) other people: near you, and groups
+    for _, m in ipairs({ "HN_Deal", "HN_BaseTrade" }) do package.loaded["HumanNature/" .. m] = nil end
+    local Tr = require "HumanNature/HN_BaseTrade"; local De, Gp = HN.Deal, HN.Group
+    H.expect(table.concat(U.order, " ") == "home build zones people hours stores trade plans land", "a tab for trade, beside the stores (" .. table.concat(U.order, " ") .. ")")
+    local kd = { De.known, De.word, De.home, De.goers, De.no, De.send, De.stall, De.busy, De.gid, Gp.get, Gp.name, Gp.isYours }
+    local sent, hm, no9 = nil, { x = 39100, y = 38900, b = "Z" }, nil
+    De.known = function() return { { id = "grp7", home = hm, d2 = 20000 }, { id = "grp8" } } end; De.word = function(_, s9) return s9 == "grp7" and "good" or "wary" end; De.home = function() return hm end; De.gid = function() return nil end
+    De.goers = function() return { { r = r3, v = 9 } } end; De.no = function(_, _, _, k9, ids) return no9 or #ids == 0 and "nobody" or nil end; De.send = function(b9, k9, s9, w9, i9, a9) sent = table.concat({ b9, s9, w9, #i9, tostring(a9) }, " ") return true end
+    De.stall = function() return { { item = { getFullType = function() return "Base.Apple" end } }, { item = { getFullType = function() return "Base.Apple" end } } }, true end; De.busy = function() return BUSY156 == true end; Gp.get = function() return {} end; Gp.name = function(g9) return "folk of " .. g9 end; Gp.isYours = function() return false end
+    U.go("trade"); draw(); H.expect(names() == "g_grp7 g_grp8?" and has("folk of") and has("grp7") and has("standshort_good") and U.kindList == nil, "the groups you know, whose house nobody knows pale (" .. names() .. ")")
+    H.expect(Tr.where(hm) == "IGUI_HNB_deal_way<IGUI_HNB_dir_ne>", "which way, and how far (" .. Tr.where(hm) .. ")")
+    pick("g_grp7"); draw(); H.expect(names() == "back k_trade k_gift k_ask k_truce k_warn k_demand k_raid send w_" .. r3.id and U.kindList[1] == "food" and U.want == "food", "one of them: what for, who goes, what you are after (" .. names() .. ")")
+    U.pickKind(3); U.fill(); pick("send"); H.expect(sent == id .. " grp7 trade 1 care", "sent to trade for medicine (" .. tostring(sent) .. ")")
+    pick("k_gift"); draw(); H.expect(Tr.k == "gift" and U.kindList == nil, "a gift: nothing is asked for it"); pick("w_" .. r3.id); H.expect(string.find(names(), "send?!", 1, true) ~= nil, "ticked off: nobody left to send (" .. names() .. ")"); pick("w_" .. r3.id); H.expect(string.find(names(), "send?!", 1, true) == nil, "and on again")
+    no9 = "nostall"; sent = nil; U.fill(); pick("send"); H.expect(sent == nil, "can't be done: nothing is sent"); no9 = nil; BUSY156 = true; U.fill(); H.expect(string.find(names(), "callback", 1, true) ~= nil, "on their way: they can be called back"); BUSY156 = nil
+    pick("back"); H.expect(Tr.side == nil and names() == "g_grp7 g_grp8?", "back to all of them"); De.known = function() return {} end; U.fill(); H.expect(names() == "nogroups?!", "nobody known: that is said")
+    De.known, De.word, De.home, De.goers, De.no, De.send, De.stall, De.busy, De.gid, Gp.get, Gp.name, Gp.isYours = unpack(kd, 1, 12); for i, k9 in ipairs(U.order) do if k9 == "trade" then table.remove(U.order, i) end end; U.go("hours")
     HN.Store.houses("hh").h8 = nil; S.remove(r3.id); HN.House.touch(); HN.Work.supply[id] = nil; draw(); H.expect(has("none_people"), "(nobody)"); table.remove(U.order, 1); for i, k9 in ipairs(U.order) do if k9 == "hours" then table.remove(U.order, i) end end
     getCell, HN.Body.isStandable = gcr, str; for i = #(b.parts or {}), 1, -1 do table.remove(b.parts, i) end; B.touch(id); U.go("land")
     -- the floor plan
@@ -38153,7 +38178,7 @@ local function section164()
     local how = run(l[2], "chop", 400)
     local logs = 0 for _, i in ipairs(meds.l) do if i.t == "Base.Log" then logs = logs + 1 end end
     H.expect(trees[k3(39034, 39004)] == nil and trees[k3(39038, 39004)] == nil and logs == 6, "both felled, and all six logs in the store for materials (" .. tostring(how) .. ", " .. logs .. ")")
-    H.expect(#l[2].rec.inv == 0 and l[2].rec.haul ~= nil and l[2].rec.haul[1].e.t == "Base.Axe", "the axe is not theirs: it is brought back"); l[2].rec.gNo = nil; run(l[2], "sort", 40); local where = nil for k, q9 in pairs(lying) do for _, w in ipairs(q9) do if w.it.t == "Base.Axe" then where = k end end end; H.expect(l[2].rec.haul == nil and where ~= nil and B.kindAt("b1", tonumber(string.match(where, "^(%d+)")), tonumber(string.match(where, " (%d+) "))) == "main", "no store for tools: laid down in the house, not in the woods (" .. tostring(where) .. ")")
+    H.expect(#l[2].rec.inv == 0 and l[2].rec.haul ~= nil and l[2].rec.haul[1].e.t == "Base.Axe", "the axe is not theirs: it is brought back"); l[2].rec.gNo = nil; run(l[2], "sort", 40); H.expect(l[2].rec.haul == nil and string.find(holds(drop), "Axe", 1, true) ~= nil, "no store for tools: into the drop box, not left in the woods (" .. holds(drop) .. ")")
     rest0(); Wo.supply.b1 = { list = {}, at = clock, done = true, dead = {} }; Wo.supply.b1.list["Base.Log"] = { { x = 1, y = 1, z = 0, n = 60 } }; arms.AddItem(nil, item("Base.Axe")); Wo.supply.b1.list["Base.Axe"] = { { x = 38996, y = 38996, z = 0, n = 1, box = true } }
     H.expect(score(l[2], "chop") < 5, "sixty logs about: no hurry (" .. score(l[2], "chop") .. ")")
 
