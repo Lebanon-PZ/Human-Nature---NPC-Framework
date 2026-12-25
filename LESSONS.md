@@ -7622,3 +7622,26 @@ b.goes = 3 - b.goes
 - They gave up their place in the group because their nerve said no, and then stood there alone, fighting. Asked by themselves they would have stayed. Now somebody who would stand anyway stays with the others.
 
 **Try it.** In `HN_Back.lua`, set `Back.BOUND = 2` and press "Back-off test" on the Routes page: they shuffle back in tiny steps and get nowhere.
+
+## Radio 3. Listening at the one door everything goes through
+
+**What we built.** Do enough of one thing where people can see it, and they give you a name: the Butcher of Rosewood, the Angel of Muldraugh. The name travels by mouth and by radio, and gets to places before you do.
+
+**We did not go looking for the deeds.** A blow, a theft, a broken promise and a saved life happen in eight different files. But all of them end in one of two functions, because somebody holds it against you or for you. So there we stand and listen:
+
+```lua
+local add = Grudge.add
+Grudge.add = function(rec, who, harm, now, how)
+    local v = add(rec, who, harm, now, how)
+    if isYou(who) and ... then Fame.deed(rec, Fame.bad(harm, how)) end
+    return v
+end
+```
+
+It also gives us the best rule for nothing: a deed nobody saw does not count, because then nobody holds it.
+
+**One deed, five witnesses.** Five people see one killing, so the function runs five times. It counts once, because the five come within ten game minutes of each other: `if now - d.at > Fame.SAME then d.n = d.n + 1 end`.
+
+**What went wrong.** We wrapped `Meet.seesYou`, and nothing happened. Another file had taken a copy of that function long before, and kept calling the copy: `Sense.onSee = Meet.seesYou`. Changing a name in a table does not change what others have in their pocket. Look for who calls it, and by which name.
+
+**Try it.** In `HN_Fame.lua` set `Fame.NEED.angel = 1` and give somebody a can of beans.

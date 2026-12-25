@@ -458,6 +458,61 @@ do
 end
 
 ---------------------------------------------------------------------------
+-- 8c. The name they give you
+---------------------------------------------------------------------------
+do
+    got = {}
+    local F, me = HN.Fame, G.key(player)
+    local a, b, c, d = person(8165, 11661), person(8170, 11661), person(8175, 11661, { trust = 60 }), person(9000, 11661)
+    local function kill(...) for _, r in ipairs({ ... }) do G.add(r, me, 40, nil, { k = "saw", what = "killing Tom Hale" }) end end
+    kill(a, b)
+    H.expect(F.name() == nil and a.fame == nil, "one killing, seen by two: no name for it yet")
+    minutes(60)
+    kill(b)
+    H.expect(F.name() ~= nil and F.words(F.name().s, F.name().t) == "the Butcher of Rosewood", "a second one: they have a name for you (" .. F.words(F.name().s, F.name().t) .. ")")
+    H.expect(a.fame ~= nil and a.fame.own and b.fame.own and c.fame == nil and d.fame == nil, "whoever saw either knows it, nobody else")
+    local t0 = B.trust(c, me)
+    P.tell(a, c, RT.walkState(a.id), RT.walkState(c.id), HN.Places.now())
+    H.expect(c.fame ~= nil and not c.fame.own and B.trust(c, me) < t0 - 10, "told of you by one who likes them: they trust you less before you have met (" .. HN.round(t0) .. " to " .. HN.round(B.trust(c, me)) .. ")")
+    H.expect(F.worth(a) == 0, "who saw it has an opinion of their own already")
+    local topic, it, k = A.topic(c, d.id)
+    H.expect(topic ~= nil and topic.name == "fame", "worth telling on the radio")
+    local m = A.tellNews(c, d.id, topic, it, k)
+    H.expect(d.fame ~= nil and string.find(m.text, "the Butcher of Rosewood", 1, true) ~= nil or string.find(m.text, "The Butcher of Rosewood", 1, true) ~= nil and d.fame ~= nil, "and heard there (" .. m.text .. ")")
+    -- before you
+    local said = {}
+    local say0, quiet0 = HN.Talk.say, HN.Stance.quiet
+    HN.Talk.say = function(id, _, key, args) said[#said + 1] = HN.Talk.text(key, args) return true end
+    HN.Stance.quiet = function() return false end
+    RT.bodies[c.id] = H.java("IsoZombie", { getX = function() return 8160 end, getY = function() return 11661 end, getZ = function() return 0 end })
+    player.__methods.getCurrentSquare = function() return nil end
+    local bo, sn = HN.Places.buildingOf, HN.Feud.seenIn
+    HN.Places.buildingOf, HN.Feud.seenIn = function() return nil end, function() end
+    HN.Sense.onSee(c, player, 400, RT.walkState(c.id), HN.now())
+    H.expect(#said == 0, "far off they do not know you")
+    HN.Sense.onSee(c, player, 9, RT.walkState(c.id), HN.now())
+    HN.Sense.onSee(c, player, 9, RT.walkState(c.id), HN.now() + 5000)
+    H.expect(#said == 1 and string.find(string.lower(said[1]), "the butcher of rosewood", 1, true) ~= nil, "near, they say who they take you for, once (" .. tostring(said[1]) .. ")")
+    HN.Talk.say, HN.Stance.quiet, HN.Places.buildingOf, HN.Feud.seenIn = say0, quiet0, bo, sn
+    RT.bodies[c.id] = nil
+    hours(24 * 31)
+    H.expect(F.worth(c) == 0, "a month later what was heard counts for nothing")
+    -- another life
+    for i = 1, 5 do minutes(60) B.deed(d, me, "treated", "you") end
+    H.expect(F.name().s == "angel" and d.fame.s == "angel" and d.fame.own, "do good for longer than you did harm, and the name changes (" .. F.words(F.name().s, F.name().t) .. ")")
+    H.expect(a.fame.s == "butcher" and A.topic(a, c.id) == nil or a.fame.s == "butcher", "whoever has not heard still thinks of the old one")
+    G.add(a, d.id, 40, nil, { k = "saw", what = "killing Tom Hale" })
+    H.expect(F.name().s == "angel", "what others do is not yours")
+    G.add(a, me, 5, nil, { k = "told", what = "what they were told" })
+    H.expect(F.bad(5, { k = "told", what = "killing x" }) == nil, "hearsay is no deed")
+    H.expect(HN.disabled["fame.deed"] == nil and HN.disabled["fame.meet"] == nil and pcall(serialize, live), "nothing failed, and all of it can be saved")
+    local th = HN.Thread.context(a.id, a, RT.walkState(a.id), nil, player)
+    H.expect(HN.Thread.fact(th, "you.famous") and HN.Thread.fact(th, "heard.of.you") and not HN.Thread.fact(th, "heard.good"), "you can ask them what people say about you")
+    HN.Store.houses("fame").name, HN.Store.houses("fame").deeds = nil, nil
+    clear()
+end
+
+---------------------------------------------------------------------------
 -- 9. Whole days, everybody at once: nothing breaks, the air is not full
 ---------------------------------------------------------------------------
 do
