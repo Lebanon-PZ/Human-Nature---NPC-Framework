@@ -262,6 +262,7 @@ function Air.heard(id, text)
     if m == nil or m.heard then return end
     m.heard = true
     local rec = Store.get(m.by)
+    if m.pre ~= nil and text ~= nil and string.sub(text, 1, #m.pre) == m.pre then text = string.sub(text, #m.pre + 1) end -- (the name stands before it in the window anyway)
     note({ who = m.by, name = Air.label(rec), text = text or m.text, ch = m.ch, kind = m.kind })
     Air.write(m.ch, m.by)
     Air.with = { id = m.by, at = HN.now(), kind = m.kind, it = m.it }
@@ -284,7 +285,10 @@ Air.toYou = function(m)
     local c = Air.COLOUR
     local rec = Store.get(m.by)
     local text = m.text
-    if rec ~= nil and Talk.knowsName(rec, you()) then text = tostring(rec.first) .. ": " .. text end
+    if rec ~= nil and Talk.knowsName(rec, you()) then
+        m.pre = tostring(rec.first) .. ": "
+        text = m.pre .. text
+    end
     getZomboidRadio():SendTransmission(math.floor(m.x), math.floor(m.y), m.ch, text, "", "HNR=" .. math.floor(m.id), c[1], c[2], c[3], m.r, false)
 end
 
@@ -441,6 +445,24 @@ T[#T + 1] = { name = "gone", find = function(rec)
     return g.close and 30 or 16, g
 end, slots = function(_, g) return { gone = g.name } end }
 
+-- (HN_News, when it is there: what people have seen and been told of the world. A piece is bent a
+-- little by whoever tells it, as face to face, and whoever hears it knows it from then on.)
+Air.NEWS = { dead = "gone", thick = "thick", food = "plenty", bare = "bare", seen = "seen", lives = "lives", left = "left", hurt = "hurt", fight = "fight" }
+T[#T + 1] = { name = "news", key = function(p) return "air." .. Air.NEWS[p.k] end, find = function(rec, who)
+    local News = HN.News
+    if News == nil or News.top == nil then return nil end
+    -- (who is hurt, or lives where, is not for a voice they don't trust)
+    local open = Party.kin(rec, who) or Bond.trust(rec, who) >= HN.Chat.TRUTH
+    local best = News.top(rec, 1, nil, function(p) return Air.NEWS[p.k] == nil or p.who == who or p.who == rec.id or p.k == "dead" and p.wn == nil or p.k ~= "dead" and p.who ~= nil and p.wn == nil or (p.k == "lives" or p.k == "hurt" or p.k == "food") and not open or rec.airTold ~= nil and rec.airTold[who .. ">news>" .. tostring(p.o)] ~= nil end)[1]
+    if best == nil then return nil end
+    local p = {}
+    for k, v in pairs(best) do p[k] = v end
+    p.name = p.o -- (told once to each)
+    if News.bend ~= nil then News.bend(p, rec) end
+    return 12 + math.min(24, News.worth(rec, best) * 2), p
+end, slots = function(_, p) return { gone = p.wn, other = p.wn, name = p.on or getText("IGUI_HNT_airsomebody"), spot = Air.spot(p.x, p.y) } end,
+    tell = function(o, _, rec, p) return HN.News.hear(o, p, "radio") ~= nil end }
+
 -- The one thing they would tell this one. Nothing is told to the same one twice.
 function Air.topic(rec, who)
     local best, bestV, bestIt, bestKey = nil, 0, nil, nil
@@ -448,7 +470,7 @@ function Air.topic(rec, who)
     for i = 1, #T do
         local v, it = HN.tryOnce("air.find." .. T[i].name, T[i].find, rec, who)
         if v ~= nil then
-            local k = who .. ">" .. T[i].name .. ">" .. tostring(it.x ~= nil and math.floor(it.x / 20) .. "," .. math.floor(it.y / 20) or it.name)
+            local k = who .. ">" .. T[i].name .. ">" .. tostring(it.o ~= nil and it.o or it.x ~= nil and math.floor(it.x / 20) .. "," .. math.floor(it.y / 20) or it.name)
             if rec.airTold[k] == nil and v > bestV then best, bestV, bestIt, bestKey = T[i], v, it, k end
         end
     end
@@ -462,7 +484,7 @@ local function remember(rec, k)
 end
 -- They say it: whoever hears it knows it from then on. to: your key or an id. Returns what was sent.
 function Air.tellNews(rec, who, topic, it, k, ch)
-    local m = Air.speak(rec, "air." .. topic.name, topic.slots(rec, it), { kind = "news", it = it, ch = ch, tells = topic.mark ~= nil and function()
+    local m = Air.speak(rec, topic.key ~= nil and topic.key(it) or "air." .. topic.name, topic.slots(rec, it), { kind = "news", it = it, ch = ch, tells = topic.mark ~= nil and function()
         if Word.markHook ~= nil then Word.markHook(topic.mark, it.x, it.y) end
     end or nil })
     if m == nil then return nil end
@@ -946,21 +968,49 @@ end
 -- The dead man's walkie
 ---------------------------------------------------------------------------
 
--- Somebody died where r could not see it (Folk.died asks): does r not know, and go on calling?
--- True: they have not lost them yet, as far as they know.
-Folk.missHook = function(r, rec, close, met)
-    if not Air.ON or not close and not met then return false end
+-- Somebody died where r could not see it: does r not know, and go on calling? True: they have not
+-- lost them yet, as far as they know.
+function Air.wonders(r, rec)
+    if not Air.ON then return false end
     local theirs = Radio.mine(rec)
     if theirs == nil or not theirs.rd.on or Radio.power(theirs.rd) <= 0 or Radio.set(r) == nil or not Party.kin(r, rec.id) then return false end
-    r.missing = { id = rec.id, name = name(rec), first = rec.first, close = close or nil, at = Places.now(), n = 0, ch = Radio.channelOf(r) }
+    r.missing = { id = rec.id, name = name(rec), first = rec.first, close = true, at = Places.now(), n = 0, ch = Radio.channelOf(r) }
     HN.log(name(r) .. " does not know that " .. name(rec) .. " is dead")
     return true
+end
+-- (Round the outside of HN_Folk's own: it tells everybody who knew them. Those who wonder are put
+-- back to not knowing: the name off the list of their dead, and no grief.)
+local died = Folk.died
+Folk.died = function(rec, body)
+    local wait = {}
+    for id, r in pairs(Store.records()) do
+        if id ~= rec.id then
+            local st = HN.RT.walk[id]
+            local sees = body ~= nil and st ~= nil and Meet.sees(st, rec.id)
+            if not sees and HN.tryOnce("air.wonders", Air.wonders, r, rec) == true then wait[#wait + 1] = { r = r, grief = r.grief, n = r.gone ~= nil and #r.gone or 0 } end
+        end
+    end
+    died(rec, body)
+    local who = name(rec)
+    for i = 1, #wait do
+        local w = wait[i]
+        w.r.grief = w.grief
+        local l = w.r.gone
+        if l ~= nil and #l > 0 and l[#l].name == who then table.remove(l) end
+        if l ~= nil and #l == 0 then w.r.gone = nil end
+    end
+end
+-- Have they heard of it some other way?
+local function knowsOf(rec, m)
+    for i = 1, rec.gone ~= nil and #rec.gone or 0 do if rec.gone[i].name == m.name and rec.gone[i].at >= m.at then return true end end
+    return false
 end
 -- Now they know.
 function Air.found(rec)
     local m = rec.missing
     if m == nil then return end
     rec.missing = nil
+    if knowsOf(rec, m) then return end
     rec.gone = rec.gone or {}
     rec.gone[#rec.gone + 1] = { name = m.name, at = Places.now(), close = m.close }
     if #rec.gone > Folk.GONE_MOST then table.remove(rec.gone, 1) end
@@ -969,6 +1019,7 @@ end
 function Air.miss(rec)
     local m = rec.missing
     local now = Places.now()
+    if knowsOf(rec, m) then rec.missing = nil return end
     if m.posed ~= nil then
         if now - m.posed < Air.POSED then return end
         -- (they never came home: whoever that was, it was not them)

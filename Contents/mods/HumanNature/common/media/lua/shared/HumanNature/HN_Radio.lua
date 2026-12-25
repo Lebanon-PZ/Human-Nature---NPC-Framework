@@ -173,6 +173,7 @@ function Radio.takes(rd, ch) return ch >= rd.lo and ch <= rd.hi end
 
 -- Everybody they live or travel with, themselves too, as one word that is the same for each of them.
 local function circle(rec)
+    if rec.grp ~= nil then return "g" .. tostring(rec.grp) end -- (a group: HN_Group, when it is there)
     if rec.hh ~= nil then return "h" .. tostring(rec.hh) end
     local p = rec.party
     if p ~= nil and not Party.isYou(p.w) then return "p" .. tostring(p.w) end

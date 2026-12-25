@@ -395,3 +395,69 @@ words air.camefood
   plain  Is this the place with the food?
   sweet  Hello. You said on the radio there was food?
   sweet  I hope I'm not too late. I came about the food.
+
+# News of the world, from HN_News (another module): what somebody saw, or was told. {other}: a name.
+
+words air.thick
+  rough  Don't go near {spot}. The dead own it now.
+  rough  {spot} is crawling with them. Whole place.
+  plain  There are a lot of the dead around {spot}.
+  plain  They say {spot} is overrun.
+  sweet  Please keep away from {spot}. It's full of them.
+  sweet  Don't walk by {spot}. There are so many of them now.
+
+words air.plenty
+  rough  Nobody's cleaned out {spot} yet. You're welcome.
+  rough  There's stuff left at {spot}. Get it before I do.
+  plain  There's still plenty to find around {spot}.
+  plain  I'd try {spot}. It hasn't been picked over yet.
+  sweet  There's so much left around {spot}. Take what you need.
+  sweet  Go and look around {spot}. There's enough for everybody.
+
+words air.bare
+  rough  Don't bother with {spot}. Picked to the bone.
+  rough  {spot}? Empty. Somebody got there first.
+  plain  There's nothing left around {spot}.
+  plain  Save yourself the walk to {spot}. It's been cleaned out.
+  sweet  I'm sorry, there's nothing left at {spot}. I looked.
+  sweet  They've taken everything from {spot}, poor souls.
+
+words air.seen
+  rough  Saw {other} around {spot}. Still walking.
+  rough  {other}? Was hanging around {spot}, last I heard.
+  plain  {other} was seen near {spot}.
+  plain  I know {other} passed through {spot}.
+  sweet  {other} is alive! Somebody was seen near {spot}.
+  sweet  If you're looking for {other}, try near {spot}.
+
+words air.lives
+  rough  {other}'s got a place at {spot}. Don't say I told you.
+  rough  {other} moved in at {spot}. Knock first.
+  plain  {other} lives at {spot} now.
+  plain  I heard {other} has a home at {spot}.
+  sweet  {other} found a home at {spot}. Isn't that something?
+  sweet  You could visit {other}, at {spot}. I would.
+
+words air.left
+  rough  {other} packed up and left {spot}. Don't blame them.
+  rough  {spot}'s empty. {other} cleared out.
+  plain  {other} has left {spot}.
+  plain  There's nobody at {spot} anymore. {other} moved on.
+  sweet  {other} had to leave {spot}. I hope they're all right.
+  sweet  {other} isn't at {spot} anymore. I miss knowing that.
+
+words air.hurt
+  rough  {other} got hurt, over by {spot}. Looked bad.
+  rough  {other}'s banged up, near {spot}. Somebody ought to go.
+  plain  {other} is hurt. That was near {spot}.
+  plain  I heard {other} got hurt around {spot}.
+  sweet  {other} is hurt, near {spot}. Can anybody get there?
+  sweet  Poor {other} got hurt over by {spot}. I'm worried.
+
+words air.fight
+  rough  {other} and {name} went at it, by {spot}. Bad.
+  rough  {other} had a fight with {name}, over by {spot}.
+  plain  {other} and {name} came to blows near {spot}.
+  plain  There was a fight near {spot}. {other} and {name}.
+  sweet  {other} and {name} fought, near {spot}. How awful.
+  sweet  Now {other} and {name} are at war, by {spot}.
