@@ -16,15 +16,15 @@ Run by itself in a separate game folder, so your saves were not touched. No erro
 | Gunfight with cover, gang-up, hold, letting each other by | pass, after fixes |
 | Walking together, orders, asking, scouting, flanking, quarrel, duel, shooting, reloading | pass |
 | 20 more people and 40 zombies | 234 frames a second (242 when calm) |
-| A whole day with 12 people | pass: all 12 alive, fed and rested, 8 found a home, 227 frames a second |
-| Roles: the nurse treats a cut leader | pass 3 of 3 in mild weather, 0 of 4 at 5 degrees: the leader goes indoors to get warm, and she does not see the cut |
+| A whole day with 12 people | pass: all 12 alive, 8 found a home, 227 frames a second |
+| Roles: the nurse treats a cut leader | pass 3 of 3 in mild weather, 0 of 4 at 5 degrees: most likely because the leader goes indoors to get warm and she does not see the cut |
 | Walking with you, told to wait, told to come | pass 6 of 6, after a fix |
 
 **Only checked at the desk:** foraging, fishing, campfires, travellers on the road and the traces they leave, news passed on, raids, messengers, last words, names people have for you, telling what the other side is up to (T8), the Gunfight and Shoot-me tests (the spot did not suit them tonight).
 
 ## What is in it
 
-- **A base of your own**, and other people improving their homes (from the base chat, up to v0.3.11).
+- **A base of your own**, and other people improving their homes (from the base chat, up to v0.3.12).
 - **Weather and food:** rain, frost, heat, colds, warm clothes, fires, cooking, foraging, fishing, gardens.
 - **Radio:** walkie-talkies, a radio window (comma key), names people have for you, last words.
 - **Groups:** shared stores, trade, debts, warnings, truces, raids. Nearly all of it far from you, so there is little to see yet.
@@ -49,7 +49,7 @@ Readers who had not written the code went through it, and nearly everything they
 - **Guards do not call out strangers** and **groups do not build from their shared stores.** Both sides are written, by different chats, but not joined up.
 - **No raid or messenger comes to you in person.** It is all on paper so far.
 - **Traps** for food, and **several squads at once**, were not built.
-- **The base chat's homes that deal with each other, and the "Others" tab,** are not saved in a commit, so they are not in here. They do partly the same as Groups: one of the two has to give way.
+- **People at your door** and the tab "Others". The base chat built its own version of groups, which passed its test in the game, and kept it apart on the branch `draft/errands`. It has what the Groups version lacks: errands you can see happen. Worth joining the two next.
 - **Seen once, cause not found:** a friend stayed just outside a door after you had gone in.
 - In the day test 4 of 12 people found no home, and one neither ate nor slept all day.
 
@@ -79,4 +79,4 @@ The game loads your main folder, so it does not see this build yet. Say the word
 
 Pictures: `C:\Users\josep\Zomboid\hn-night\pictures`.
 
-Each chat's own notes: `MORNING-radio.md`, `MORNING-weather-food.md`, `MORNING-squads.md`, `MORNING-living-world.md`, `MORNING-groups.md`.
+Each chat's own notes: `MORNING.md` in the main folder (the base), and here `MORNING-radio.md`, `MORNING-weather-food.md`, `MORNING-squads.md`, `MORNING-living-world.md`, `MORNING-groups.md`.
