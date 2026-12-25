@@ -8121,3 +8121,38 @@ end                            -- ordinary Lua gives the 6 back here. The game, 
 **The bigger lesson.** The desk is a drawing of the game. Four things the fighters did perfectly on the desk failed in the game: people who fall there fall on the spot, in the game they stumble back a step or two, so nobody could reach them to help. Each time we made the drawing a bit more like the game first, saw the same mistake there, and only then mended it.
 
 **Try it.** Run `bash tools/locals.sh . 150` in the mod's folder. It shows every function that is getting big. `HN_Runtime.lua` is at the top.
+
+## 286. A job that does a little, and remembers where it got to (spawning)
+
+**What we built.** `HN_Spawn.lua`. A new world now has people in it: 25 by default, alone or in pairs, in real houses all over the map. Later, newcomers walk in from the edge.
+
+**The problem.** Making 25 people means picking 20 houses, reading their rooms, and making each person's trade, traits and name. Done in one go as the world starts, that is a freeze on a weak PC. And it must happen once per world, not every time the save is loaded.
+
+**The idea: keep the progress in the save, and do one piece per pass.** The scheduler calls this once a second. Each call makes one household and writes down how far it has got:
+
+```lua
+function Spawn.startStep()
+    local s = Spawn.state()            -- a table inside the save
+    if s.done then return end          -- one compare, for the rest of the world's life
+    ...
+    if s.made < s.want and (s.miss or 0) < Spawn.MISSES then
+        local n = HN.tryOnce("spawn.household", Spawn.household, s, Places.now())
+        if n == nil then s.miss = Spawn.MISSES
+        elseif n == 0 then s.miss = (s.miss or 0) + 1
+        else s.made, s.miss = s.made + n, 0 end
+        return
+    end
+    s.done = true
+end
+```
+
+**Why it works.**
+- `s` is part of the save, so `s.made` survives a save and a load. Saved after 8 people, the next session carries on to 25 and stops. Nobody is made twice.
+- One household per call is small work, so no frame is long.
+- Three answers come back from one call: a number over 0 (made that many), 0 (no house found this time, try again), and `nil` (the code itself failed). They are kept apart on purpose. "No house this time" is normal and is counted, so a map with no houses gives up after 120 tries. "It failed" stops at once, so a broken call is not tried every second for ever.
+
+**The house list.** There is no list of towns in the mod. The game keeps every building of the whole map, and of every map mod, in one list from the start (`getBuildings()`). Picking by dice from that list puts more people where there are more houses, with no knowledge of the map at all.
+
+**What went wrong.** In the big desk check only 2 of 25 people were made. The pretend game's dice do not roll: they count up 1, 2, 3. So "pick a house by dice" picked the same house 120 times and gave up. The real game's dice are fine. The lesson: when a test gives a strange number, ask first what the pretend game is doing. That check now has dice of its own.
+
+**Try it.** In `HN_Spawn.lua` set `Spawn.PAIR = 1`. Now every household is a pair. Run `lua5.1 tests/test_spawn.lua` and read which checks complain, and which one proves that three wanted people still come out as two and one, not four.
