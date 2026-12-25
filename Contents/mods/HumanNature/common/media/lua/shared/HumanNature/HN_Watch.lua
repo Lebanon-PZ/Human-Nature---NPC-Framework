@@ -46,6 +46,7 @@ Watch.SEE_R = 26             -- the dead this near are worth a word
 Watch.TELL_R = 22            -- who is told
 Watch.SAY_MS = 90000
 Watch.AT = 1.2
+Watch.STAY_MS = 5000        -- a patrol: so long at each spot
 
 -- The base somebody lives in: id and base, or nil.
 function Watch.base(rec)
@@ -54,24 +55,36 @@ function Watch.base(rec)
     if id == nil or not Base.theirs(rec, base) then return nil end
     return id, base
 end
+Watch.free = nil            -- (v0.3.33) fn(rec) -> false: not at this hour (HN_Zone)
 -- Everybody who lives there and could stand watch, always in the same order.
 function Watch.people(base)
     local out = {}
     for id, r in pairs(Store.records()) do
-        if r.home ~= nil and base.b[r.home.b] ~= nil and r.party == nil and not r.dead and Base.theirs(r, base) and Health.overall(r) >= Watch.HP then out[#out + 1] = id end
+        if r.home ~= nil and base.b[r.home.b] ~= nil and r.party == nil and not r.dead and Base.theirs(r, base) and Health.overall(r) >= Watch.HP and (Watch.free == nil or Watch.free(r)) then out[#out + 1] = id end
     end
     table.sort(out)
     return out
 end
+-- (v0.3.32) What there is to watch at: the posts, and the patrols.
+function Watch.posts(base)
+    local out = Base.parts(base, "post")
+    for _, p in ipairs(Base.parts(base, "patrol")) do if #p.pts > 1 then out[#out + 1] = p end end
+    return out
+end
 -- Who has which post at this hour: { [id] = post }. day: a number that goes up by one a day.
 function Watch.turn(posts, people, hour, day)
+    -- (v0.3.32: whose work it is to stand guard (rec.job) has a post like one that was given a post)
+    local guards, given, whose = {}, {}, {}
+    for i = 1, #posts do if posts[i].by ~= nil then given[posts[i].by] = true end end
+    for i = 1, #people do local r = Store.get(people[i]) if r ~= nil and r.job == "watch" and not given[people[i]] then guards[#guards + 1] = people[i] end end
+    for i = 1, #posts do whose[i] = posts[i].by if whose[i] == nil and #guards > 0 then whose[i] = table.remove(guards, 1) end end
     local out, n = {}, #people
     if #posts == 0 or n == 0 then return out end
     -- (a post somebody was given is theirs: by day and by night, but for a turn in three, to sleep)
     local own, left, rest = {}, {}, {}
     for i = 1, #people do own[people[i]] = true end
     for i = 1, #posts do
-        local by = posts[i].by
+        local by = whose[i]
         if by ~= nil and own[by] == true then
             own[by] = posts[i]
             if HN.mod(math.floor(hour / Watch.TURN_H), 3) ~= 0 then out[by] = posts[i] else left[#left + 1] = posts[i] end
@@ -92,7 +105,7 @@ end
 function Watch.mine(rec)
     local id, base = Watch.base(rec)
     if id == nil then return nil end
-    local posts = Base.parts(base, "post")
+    local posts = Watch.posts(base)
     if #posts == 0 then return nil end
     return Watch.turn(posts, Watch.people(base), HN.hourOfDay(), math.floor(Places.now() / 1440))[rec.id], id, base
 end
@@ -100,7 +113,7 @@ end
 -- Who is at a post, or on the way to it: { [id] = post }. (Whose turn it is and who is there are two things.)
 function Watch.there(base)
     local out = {}
-    for id, p in pairs(Watch.turn(Base.parts(base, "post"), Watch.people(base), HN.hourOfDay(), math.floor(Places.now() / 1440))) do
+    for id, p in pairs(Watch.turn(Watch.posts(base), Watch.people(base), HN.hourOfDay(), math.floor(Places.now() / 1440))) do
         local st = HN.RT.bodies[id] ~= nil and HN.RT.walkState(id) or nil
         if st ~= nil and st.goal ~= nil and st.goal.name == "watch" then out[id] = p end
     end
@@ -156,7 +169,16 @@ end
 function Watch.own(body, rec, st, g, now)
     local p, _, base = Watch.mine(rec)
     if p == nil then return "has done their watch" end
-    if g.post ~= p then g.post, g.tries, g.there = p, 0, nil end
+    if g.post ~= p then g.post, g.tries, g.there, g.leg = p, 0, nil, nil end
+    if p.pts ~= nil then -- (v0.3.32, a patrol: from spot to spot, a look round at each)
+        if g.leg == nil then
+            local bestD = nil
+            for i = 1, #p.pts do local d = HN.dist2(body:getX(), body:getY(), p.pts[i][1], p.pts[i][2]) if bestD == nil or d < bestD then g.leg, bestD = i, d end end
+        end
+        if g.there ~= nil and now - g.there >= Watch.STAY_MS then g.leg, g.there, g.lookAt = HN.mod(g.leg, #p.pts) + 1, nil, nil end
+        local q = p.pts[g.leg] or p.pts[1]
+        p = { x = q[1], y = q[2], z = p.z, pts = p.pts }
+    end
     local x, y = body:getX(), body:getY()
     local d2 = HN.dist2(x, y, p.x + 0.5, p.y + 0.5)
     if d2 > Watch.AT * Watch.AT and not (g.there ~= nil and d2 <= 6.25) or math.floor(body:getZ()) ~= p.z then
@@ -175,7 +197,7 @@ function Watch.own(body, rec, st, g, now)
     if g.there == nil then
         g.there, g.tries, g.lookN = now, 0, 0
         if rec.goalX ~= nil then Walk.halt(body, rec) end
-        HN.log(Store.fullName(rec) .. " stands watch")
+        if p.pts == nil or not g.told then HN.log(Store.fullName(rec) .. (p.pts ~= nil and " walks the round" or " stands watch")) g.told = true end
     end
     if g.lookAt == nil or now >= g.lookAt then
         g.lookAt, g.lookN = now + Watch.LOOK_MS, (g.lookN or 0) + 1

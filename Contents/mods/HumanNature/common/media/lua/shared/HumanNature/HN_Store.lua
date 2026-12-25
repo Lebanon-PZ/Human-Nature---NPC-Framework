@@ -90,6 +90,7 @@ function Store.houses(what)
     if root[what] == nil then root[what] = {} end
     return root[what]
 end
+function Store.recount(what) counts[what] = nil end -- (v0.3.32: written into by hand, HN_Base)
 function Store.houseCount(what)
     if root == nil or root[what] == nil then return 0 end
     if counts[what] == nil then

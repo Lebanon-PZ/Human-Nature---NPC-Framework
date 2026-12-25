@@ -5,10 +5,11 @@
 -- about in it. One key opens it, the same key or Esc ends it.
 --
 --   along the foot   tabs, and what is in the open one as pictures: things to build by kind, zones, people,
---                    stores, plans, the land. At its right a card about the one you point at or picked:
---                    what it takes and what there is of it, who can do it
---   top left         the base: people, guards, food; under it what there is to build with. Everything that
---                    lies or is stored in the base counts, and what you carry
+--                    stores, plans, the land. At its left the base: its name, its people, its floor plan
+--                    (HN_BasePlan). At its right a card about the picture you point at or picked: what it
+--                    takes and what there is of it, who can do it, and the keys that count now
+--   over it, right   what there is to build with. Everything that lies or is stored in the base counts,
+--                    and what you carry
 --   top right        what is wrong or missing. Point at one and the place lights up
 --   on the ground    the grounds; guard posts and stores; and what you are placing
 --
@@ -37,26 +38,29 @@ require "HumanNature/HN_Options"
 require "HumanNature/HN_Base"
 require "HumanNature/HN_Watch"
 require "HumanNature/HN_Work"
+require "HumanNature/HN_Zone"
+require "HumanNature/HN_BasePlan"
 require "ISUI/ISPanel"
 require "ISUI/ISTextBox"
 require "ISUI/ISModalDialog"
+require "ISUI/ISUI3DModel"
 
 local HN = HumanNature
-local Style, Options, Base, Watch, Build, Ghost, Work, RT, Store, Grudge = HN.Style, HN.Options, HN.Base, HN.Watch, HN.Build, HN.Ghost, HN.Work, HN.RT, HN.Store, HN.Grudge
+local Style, Options, Base, Watch, Build, Ghost, Work, RT, Store, Grudge, Plan = HN.Style, HN.Options, HN.Base, HN.Watch, HN.Build, HN.Ghost, HN.Work, HN.RT, HN.Store, HN.Grudge, HN.BasePlan
 
 local BM = {}
 HN.BaseMode = BM
 
 BM.FILL_MS = 500
 BM.SCAN_MS = 20000          -- how old what is known of the stores may be while you look
-BM.SHARE = 0.72            -- of the screen's width, at most
-BM.ALPHA = 0.90            -- see-through this much: read before pretty
+BM.SHARE = 0.90            -- of the screen's width, at most
+BM.ALPHA = 0.97            -- see-through this much: read before pretty
 BM.ROWS = 2
 BM.MOST = 150              -- ghosts under the pointer at once
 BM.R = 30                  -- building it yourself: so far round you
-BM.LAND = { 0.925, 0.898, 0.824 }
+BM.LAND, BM.YARD = Plan.MAIN, Plan.YARD
 BM.NO = { 0.80, 0.16, 0.12 }
-BM.on, BM.tab, BM.kind, BM.tool = false, "build", "wall", nil
+BM.on, BM.tab, BM.kind, BM.tool = false, "home", "wall", nil
 BM.order = { "build", "zones", "people", "stores", "plans", "land" }
 BM.tabs = {}
 BM.KINDS = { "wall", "door", "board", "fence", "floor", "box", "stairs", "other", "whole" }
@@ -67,6 +71,29 @@ local function me() return getSpecificPlayer(0) end
 local said = {} -- (words without a number in them: looked up once)
 local function T(k, a, b) if a == nil then if said[k] == nil then said[k] = getText("IGUI_HNB_" .. k) end return said[k] elseif b == nil then return getText("IGUI_HNB_" .. k, a) end return getText("IGUI_HNB_" .. k, a, b) end
 local function key() return Grudge.key(me()) end
+
+-- What can be marked in a base (HN_Base parts). c: its colour, on the ground, on the plan and under its
+-- picture. room: a room or a rectangle, not a spot. An add-on puts its own in.
+BM.ZONES = {
+    { k = "store", pic = "food", c = { 0.88, 0.64, 0.24 }, head = "stores" },
+    { k = "store", s = "arms", pic = "arms", c = { 0.79, 0.33, 0.25 }, head = "stores" },
+    { k = "store", s = "ammo", pic = "ammo", c = { 0.87, 0.55, 0.40 }, head = "stores" },
+    { k = "store", s = "meds", pic = "meds", c = { 0.44, 0.77, 0.64 }, head = "stores" },
+    { k = "store", s = "tools", pic = "tools", c = { 0.54, 0.65, 0.79 }, head = "stores" },
+    { k = "store", s = "mats", pic = "mats", c = { 0.73, 0.54, 0.33 }, head = "stores" },
+    { k = "store", s = "clothes", pic = "clothes", c = { 0.71, 0.54, 0.75 }, head = "stores" },
+    { k = "store", s = "drop", pic = "drop", c = { 0.93, 0.90, 0.82 }, head = "stores" },
+    { k = "beds", room = true, pic = "beds", c = { 0.37, 0.62, 0.88 }, head = "places" },
+    { k = "sick", room = true, pic = "sick", c = { 0.40, 0.80, 0.74 }, head = "places" },
+    { k = "mineonly", room = true, pic = "mineonly", c = { 0.81, 0.78, 0.68 }, head = "places" },
+    { k = "post", pic = "post", c = { 0.94, 0.82, 0.31 }, head = "places" },
+    { k = "patrol", pic = "patrol", c = { 0.96, 0.70, 0.20 }, head = "places" },
+    { k = "dump", pic = "dump", c = { 0.63, 0.29, 0.25 }, head = "places" },
+    { k = "wood", room = true, pic = "wood", c = { 0.35, 0.60, 0.30 }, head = "places" },
+}
+function BM.zone(p) for i = 1, #BM.ZONES do local z = BM.ZONES[i] if z.k == p.k and z.s == p.s then return z end end return nil end
+function BM.colour(p) local z = BM.zone(p) return z ~= nil and z.c or BM.LAND end
+Plan.colour = BM.colour
 local texs = {}
 local function icon(n) if texs[n] == nil then texs[n] = getTexture(PATH .. n .. ".png") or false end return texs[n] or nil end
 local function tileTex(n) if texs[n] == nil then texs[n] = getTexture(n) or false end return texs[n] or nil end
@@ -150,6 +177,9 @@ end
 
 function BM.addTab(k, tab, at) BM.tabs[k] = tab if at == nil then BM.order[#BM.order + 1] = k else table.insert(BM.order, at, k) end end
 
+-- (for tabs in files of their own: HN_BaseHome)
+BM.BIG, BM.MID, BM.SMALL = BIG, MID, SMALL
+BM.T, BM.me, BM.key, BM.icon, BM.width, BM.cut = T, me, key, icon, width, cut
 -- Things to build. Their pictures are the game's own.
 BM.tabs.build = {
     kinds = function() return BM.KINDS, "sort_" end,
@@ -227,11 +257,24 @@ function BM.thingCard(t, c)
     else c.line(T("card_nobody", skillText(t) or ""), true) end
 end
 
-BM.tabs.zones = { fill = function(add)
+local function landTiles(add, head)
     local b = BM.base
-    add({ key = "store", pic = "food", name = T("zone_store"), note = #Base.parts(b, "store") > 0 and "1" or nil, act = function() BM.setPart("store") end, card = function(c) c.title(T("zone_store")) c.line(T("about_store")) end })
-    add({ key = "post", pic = "post", name = T("zone_post"), note = #Base.parts(b, "post") > 0 and tostring(#Base.parts(b, "post")) or nil, act = function() BM.setPart("post") end, card = function(c) c.title(T("zone_post")) c.line(T("about_post")) end })
-    add({ key = "land", pic = "more", name = T("zone_land"), act = function() BM.draw(BM.id) end, off = #b.areas >= Base.AREAS and "many" or nil, card = function(c) c.title(T("zone_land")) c.line(T("about_land")) end })
+    local many = #b.areas >= Base.AREAS and "many" or nil
+    add({ key = "more", pic = "house", tint = BM.LAND, head = head, name = T("zone_land"), act = function() BM.draw(BM.id) end, off = many, card = function(c) c.title(T("zone_land")) c.line(T("about_land")) end })
+    add({ key = "yard", pic = "yard", tint = BM.YARD, name = T("zone_yard"), act = function() BM.draw(BM.id, "yard") end, off = many, card = function(c) c.title(T("zone_yard")) c.line(T("about_yard")) end })
+end
+BM.tabs.zones = { fill = function(add)
+    local head = nil
+    for i = 1, #BM.ZONES do
+        local z = BM.ZONES[i]
+        local n = z.room and Base.rooms(BM.base, z.k) or #Base.parts(BM.base, z.k, z.s)
+        local w = z.s or z.k
+        add({ key = w, pic = z.pic, tint = z.c, head = z.head ~= head and T("head_" .. z.head) or nil, name = T("zone_" .. w), note = n > 0 and tostring(n) or nil, light = n > 0 and Base.parts(BM.base, z.k, z.s) or nil, act = function() if z.room then BM.setRoom(z.k) elseif z.k == "patrol" then BM.setPatrol() else BM.setPart(z.k, z.s) end end,
+            card = function(c) c.title(T("zone_" .. w)) c.line(T("about_" .. w)) if z.card ~= nil then z.card(c) end end })
+        head = z.head
+    end
+    if #Watch.posts(BM.base) > 0 then add({ key = "tag", pic = "name", name = T("zone_tag"), act = function() BM.tagPost() end, card = function(c) c.title(T("zone_tag")) c.line(T("about_tag")) end }) end
+    landTiles(add, nil)
 end }
 
 -- The people who live there. Pick one, then a post on the ground: it is theirs.
@@ -241,21 +284,34 @@ local function doing(r, st)
     if st.fleeing or st.stand then return T("do_danger") end
     local g = st.goal
     if g == nil then return T("do_idle") end
-    if g.name == "watch" or g.name == "build" or g.name == "stock" or g.name == "eat" or g.name == "drink" or g.name == "sleep" or g.name == "rest" or g.name == "stash" or g.name == "company" then return T("do_" .. g.name) end
+    if g.name == "watch" or g.name == "build" or g.name == "stock" or g.name == "eat" or g.name == "drink" or g.name == "sleep" or g.name == "rest" or g.name == "stash" or g.name == "company" or g.name == "gear" or g.name == "sort" or g.name == "clear" or g.name == "chop" then return T("do_" .. g.name) end
     return T("do_busy")
 end
+BM.doing = doing
 function BM.living()
     local out = {}
     for id, r in pairs(Store.records()) do if r.home ~= nil and BM.base.b[r.home.b] ~= nil and HN.Feud.together(r, BM.base.who) then out[#out + 1] = r end end
     table.sort(out, function(a, b) return a.id < b.id end)
     return out
 end
-BM.tabs.people = { wide = true, fill = function(add)
+-- At the left their work: whose picture is picked gets it.
+BM.jobKinds = { "any", "watch", "build", "sort", "clear", "chop" }
+function BM.setJob(k)
+    local r = Store.get(BM.person)
+    if r == nil then return end
+    if k == "any" then if r.job ~= nil then HN.Zone.setJob(r, r.job) end elseif r.job ~= k then HN.Zone.setJob(r, k) end
+end
+BM.tabs.people = { wide = true, kinds = function()
+    local r = Store.get(BM.person)
+    if r == nil or r.home == nil or BM.base.b[r.home.b] == nil then BM.person = nil end
+    BM.job = BM.person ~= nil and (r.job or "any") or nil
+    return BM.jobKinds, "job_"
+end, kindKey = "job", pickKind = function(k) BM.setJob(k) end, fill = function(add)
     for _, r in ipairs(BM.living()) do
         local st = RT.walkState(r.id)
         local post = nil
-        for i, p in ipairs(Base.parts(BM.base, "post")) do if p.by == r.id then post = i end end
-        add({ key = r.id, pic = "people", name = HN.Talk.nameFor(r, me()), sub = doing(r, st), note = post ~= nil and T("zone_post") or nil, act = function() BM.assign(r) end,
+        for i, p in ipairs(Watch.posts(BM.base)) do if p.by == r.id then post = p.n or T("zone_" .. p.k) end end
+        add({ key = r.id, pic = "people", who = r.id, name = HN.Talk.nameFor(r, me()), sub = doing(r, st), note = post ~= nil and post or r.job ~= nil and T("job_" .. r.job) or nil, on = BM.person == r.id, act = function() BM.person = r.id BM.assign(r) end,
             card = function(c)
                 c.title(HN.Talk.nameFor(r, me()))
                 c.line(doing(r, st))
@@ -263,25 +319,17 @@ BM.tabs.people = { wide = true, fill = function(add)
                 for _, k in ipairs({ "Woodwork", "Axe", "Blunt", "Aiming", "Doctor", "Farming", "Cooking", "MetalWelding", "Tailoring" }) do local v = HN.Skills.level(r, k) if v > 0 then l[#l + 1] = { k, v } end end
                 table.sort(l, function(a, b) return a[2] > b[2] end)
                 for i = 1, math.min(3, #l) do local pk = Perks[l[i][1]] c.need(nil, pk ~= nil and PerkFactory.getPerkName(pk) or l[i][1], tostring(math.floor(l[i][2]))) end
+                if r.bunk ~= nil then c.line(T("card_bunk")) end
                 c.line(T("card_assign"))
             end })
     end
 end, none = "none_people" }
 
 -- What lies in the base, the most of it first.
-BM.SORTS = { "all", "food", "arms", "meds", "stuff" }
-local sorts = {}
+BM.SORTS = { "all", "food", "arms", "ammo", "meds", "tools", "mats", "clothes", "stuff" }
 local function sortOf(t)
-    if sorts[t] == nil then
-        local s = ScriptManager.instance:getItem(t)
-        local c = s ~= nil and string.lower(tostring(s:getDisplayCategory() or "")) or ""
-        local k = "stuff"
-        if string.find(c, "food", 1, true) or string.find(c, "water", 1, true) or string.find(c, "cooking", 1, true) then k = "food"
-        elseif string.find(c, "weapon", 1, true) or string.find(c, "ammo", 1, true) then k = "arms"
-        elseif string.find(c, "aid", 1, true) or string.find(c, "medic", 1, true) or string.find(c, "bandage", 1, true) then k = "meds" end
-        sorts[t] = k
-    end
-    return sorts[t]
+    local k = HN.Zone.sortOf(t)
+    return k == "rest" and "stuff" or k
 end
 BM.sort = "all"
 BM.tabs.stores = { kinds = function() return BM.SORTS, "stores_" end, kindKey = "sort", fill = function(add)
@@ -333,8 +381,10 @@ BM.tabs.land = { fill = function(add)
     local p, b = me(), BM.base
     local def, why = Base.canHere(p)
     if b ~= nil then
-        add({ key = "name", pic = "name", name = T("land_name"), act = function() BM.rename() end, card = function(c) c.title(b.n) c.line(T("about_name")) end })
-        add({ key = "more", pic = "more", name = T("zone_land"), act = function() BM.draw(BM.id) end, off = #b.areas >= Base.AREAS and "many" or nil, card = function(c) c.title(T("zone_land")) c.line(T("about_land")) end })
+        landTiles(add, T("head_land"))
+        add({ key = "size", pic = "size", name = T("land_size"), act = function() BM.resize() end, card = function(c) c.title(T("land_size")) c.line(T("about_size")) end })
+        add({ key = "off", pic = "away", name = T("land_off"), off = #b.areas < 2 and "last" or nil, act = function() BM.takeOff() end, card = function(c) c.title(T("land_off")) c.line(T("about_off")) end })
+        add({ key = "name", pic = "name", head = T("head_base"), name = T("land_name"), act = function() BM.rename() end, card = function(c) c.title(b.n) c.line(T("about_name")) end })
     end
     if b == nil or def ~= nil and why == nil then
         add({ key = "house", pic = "house", name = T("land_here"), off = why, act = function() local id = Base.here(p) if id ~= nil then BM.id = id BM.tab = "build" end end, card = function(c) c.title(T("land_here")) c.line(T("about_here")) end })
@@ -356,12 +406,21 @@ end }
 BM.alerts = {}               -- hooks: fn(base, id, add(text, at)) for more of them
 BM.alerts[1] = function(b, id, add)
     local people = BM.living()
-    local posts = Base.parts(b, "post")
+    local posts = Watch.posts(b)
     local on = Watch.there(b)
     local manned = {}
     for _, p in pairs(on) do manned[p] = true end
-    if #people > 0 then for i, p in ipairs(posts) do if not manned[p] then add(T("warn_post", i), { { x = p.x, y = p.y, z = p.z } }) break end end end
+    if #people > 0 then for i, p in ipairs(posts) do if not manned[p] then add(p.n ~= nil and T("warn_postn", p.n) or T("warn_post", i), { { x = p.x, y = p.y, z = p.z } }) break end end end
     if #people > 0 and #Base.parts(b, "store") == 0 then add(T("warn_store")) end
+    -- (v0.3.32) the dead on your land, as one of yours has seen it
+    local a = HN.Zone.alarms[id]
+    BM.bad = nil
+    if a ~= nil and HN.now() - a.at < HN.Zone.SHOW_MS then
+        BM.bad = { a }
+        add(T("warn_alarm_" .. a.k), { a }, true)
+    end
+    local s = Work.supply[id]
+    if s ~= nil and (s.short or 0) > 0 and HN.Zone.has(b, "beds") then add(T("warn_beds", math.floor(s.short))) end
     local need, stuff, skill = {}, false, {}
     for pid, p in pairs(Ghost.all()) do
         if Work.baseOf(p.e, p.f, p.x, p.y) == id then
@@ -414,11 +473,27 @@ function Panel:put(x, y, w, h)
     if self.height ~= h then self:setHeight(h) end
 end
 
-local function back(ui, S, x, y, w, h, line)
+local function tex(n) if texs[n] == nil then texs[n] = getTexture("media/ui/HumanNature/" .. n .. ".png") or false end return texs[n] or nil end
+-- The look, for reading over a busy world: nearly solid, and the quiet words not grey on black.
+local looks = {}
+function BM.look()
+    local S = Style.get(Options.look())
+    if looks[S] == nil then
+        local o = {}
+        for k, v in pairs(S) do o[k] = v end
+        local t, d = S.text, S.dim
+        o.dim = { d[1] + (t[1] - d[1]) * 0.55, d[2] + (t[2] - d[2]) * 0.55, d[3] + (t[3] - d[3]) * 0.55, 1 }
+        looks[S] = o
+    end
+    return looks[S]
+end
+local function back(ui, S, x, y, w, h, line, a)
     local c = S.fill
-    if (S.round or 0) > 0 then Style.fill(ui, { c[1], c[2], c[3], BM.ALPHA }, x, y, w, h, S.round) else ui:drawRect(x, y, w, h, BM.ALPHA, c[1], c[2], c[3]) end
+    a = a or BM.ALPHA
+    if (S.round or 0) > 0 then Style.fill(ui, { c[1], c[2], c[3], a }, x, y, w, h, S.round) else ui:drawRect(x, y, w, h, a, c[1], c[2], c[3]) end
+    ui:drawTextureScaled(tex("shade_down"), x, y, w, math.floor(h * 0.7), 0.075, 1, 1, 1)
     Style.border(ui, S.border, x, y, w, h, S.round)
-    if line and S.topLine ~= nil then ui:drawRect(x, y, w, 2, S.topLine[4], S.topLine[1], S.topLine[2], S.topLine[3]) end
+    if line then ui:drawRect(x, y, w, 2, 1, S.line[1], S.line[2], S.line[3]) end
 end
 -- Several tiles as one picture, the way they stand in the world: { s, x, y }, ... in a box of w by h.
 local function group(ui, l, x, y, w, h, a)
@@ -447,32 +522,39 @@ local function group(ui, l, x, y, w, h, a)
 end
 local function pic(ui, tex, x, y, w, h, a, c) if tex ~= nil then ui:drawTextureScaledAspect(tex, x, y, w, h, a or 1, c and c[1] or 1, c and c[2] or 1, c and c[3] or 1) end end
 
--- Sizes, from the player's own font.
+-- Sizes, from the player's own font. From the left: the base and its plan, the kinds (when the tab has
+-- any: without them the pictures get their room), the pictures, the card.
 function BM.layout(sw, sh, f, s)
     local L = { f = f, s = s }
-    L.pad = math.floor(f * 0.6)
-    L.tile = math.floor(f * 5.4)
-    L.gap = 5
-    L.kindW, L.cardW = math.floor(f * 6.6), math.floor(f * 13)
-    local most = math.floor(sw * BM.SHARE)
-    L.cols = math.max(3, math.min(10, math.floor((most - L.kindW - L.cardW - L.pad * 4) / (L.tile + L.gap))))
+    L.pad = math.floor(f * 0.7)
+    L.tile = math.floor(f * 4.9)
+    L.gap = 6
+    L.head = s + 7
+    L.rowH = L.tile + L.head + L.gap
+    L.leftW, L.kindW, L.cardW = math.floor(f * 12.5), math.floor(f * 6.6), math.floor(f * 13)
+    L.kindH = f + 5
+    local fixed = L.leftW + L.kindW + L.cardW + L.pad * 5
+    L.cols = math.max(3, math.min(9, math.floor((math.floor(sw * BM.SHARE) - fixed) / (L.tile + L.gap))))
     L.gridW = L.cols * (L.tile + L.gap)
-    L.w = L.kindW + L.gridW + L.cardW + L.pad * 4
-    L.rows = sh < 800 and 1 or BM.ROWS
-    L.gridH = L.rows * (L.tile + L.gap)
-    L.h = math.max(L.gridH, 7 * (f + 6)) + L.pad * 2
-    L.tabH = f + math.floor(f * 0.8)
+    L.w = fixed + L.gridW
+    L.h = math.max((sh < 800 and 1 or BM.ROWS) * L.rowH - L.gap, 9 * L.kindH) + L.pad * 2
+    L.rows = math.max(1, math.floor((L.h - L.pad * 2 + L.gap) / L.rowH))
+    L.tabH = f + math.floor(f * 0.9)
     L.x, L.y = math.floor((sw - L.w) / 2), sh - L.h - L.tabH
-    L.gridX = L.pad * 2 + L.kindW
-    L.cardX = L.gridX + L.gridW + L.pad
+    L.kindX = L.leftW + L.pad
+    L.gridX = L.kindX + L.kindW + L.pad
+    L.cardX = L.gridX + L.gridW + L.pad * 2
+    L.wide = math.floor((L.gridW + L.kindW + L.pad) / (L.tile + L.gap))
     return L
 end
+-- Where the pictures of the open tab begin, and how many stand in a row.
+local function grid() if BM.kindList ~= nil then return BM.L.gridX, BM.L.cols end return BM.L.kindX, BM.L.wide end
 
 function BM.fill()
     local now = getTimestampMs()
     BM.filledAt, BM.known = now, nil
     local p = me()
-    BM.S = Style.get(Options.look())
+    BM.S, BM.tabCard = BM.look(), nil
     local tm, core = getTextManager(), getCore()
     BM.L = BM.layout(core:getScreenWidth(), core:getScreenHeight(), tm:getFontHeight(MID), tm:getFontHeight(SMALL))
     if Base.get(BM.id) == nil or Base.get(BM.id).who ~= key() then
@@ -480,10 +562,11 @@ function BM.fill()
         BM.id = b ~= nil and b.who == key() and id or Base.of(key())[1]
     end
     BM.base = Base.get(BM.id)
-    if BM.base == nil then BM.tab = "land" end
+    if BM.base == nil then BM.tab = "land" elseif BM.tabs[BM.tab] == nil then BM.tab = "build" end
     local tab = BM.tabs[BM.tab]
     BM.kindList, BM.kindWord = nil, nil
     if tab.kinds ~= nil and BM.base ~= nil then BM.kindList, BM.kindWord = tab.kinds() end
+    BM.own = tab.paint
     local tiles, L = {}, BM.L
     tab.fill(function(t)
         -- (a long name on two lines, unless there is a line under it already)
@@ -503,23 +586,37 @@ function BM.fill()
     end)
     BM.tiles = tiles
     BM.none = #tiles == 0 and tab.none ~= nil and T(tab.none) or nil
-    BM.top = math.max(0, math.min(BM.top or 0, math.ceil(#tiles / L.cols) - L.rows))
+    -- who stands where: a heading begins a row
+    local _, cols = grid()
+    local r, c = 0, cols
+    BM.heads, BM.headed = {}, false
+    for i = 1, #tiles do
+        local t = tiles[i]
+        if c >= cols or t.head ~= nil then r, c = r + 1, 0 BM.heads[r] = t.head end
+        if t.head ~= nil then BM.headed = true end
+        t.r, t.c, c = r, c, c + 1
+    end
+    BM.nRows = r
+    BM.shownRows = BM.own ~= nil and math.min(r, tab.rows or 0) or L.rows -- (the tab draws the rest itself)
+    BM.top = math.max(0, math.min(BM.top or 0, r - BM.shownRows))
     -- the base itself
     BM.stats, BM.mats, BM.warn = {}, {}, {}
     if BM.base ~= nil then
         local people = BM.living()
+        BM.folk = {}
+        for i = 1, #people do BM.folk[i] = people[i].id end
         local on = 0
         for _ in pairs(Watch.there(BM.base)) do on = on + 1 end
         local houses = 0
         for _ in pairs(BM.base.b) do houses = houses + 1 end
         local planned = 0
         for _, q in pairs(Ghost.all()) do if Work.baseOf(q.e, q.f, q.x, q.y) == BM.id then planned = planned + 1 end end
-        BM.stats = { { #people, T("stat_people") }, { on, T("stat_guard") }, { houses, T("stat_houses") }, { planned, T("stat_planned") } }
+        BM.stats = { { #people, T("stat_people") }, { on, T("stat_guard") }, { houses, T("stat_houses") }, { planned, T("stat_planned") }, { Work.supply[BM.id] ~= nil and Work.supply[BM.id].beds or 0, T("stat_beds") } }
         for _, t in ipairs({ "Base.Plank", "Base.Nails", "Base.Log", "Base.Hinge", "Base.Doorknob", "Base.SheetMetal", "Base.RippedSheets", "Base.Hammer", "Base.Saw" }) do
             local n = BM.count({ t })
-            if n > 0 or t == "Base.Plank" or t == "Base.Nails" then BM.mats[#BM.mats + 1] = { tex = item(t).tex, name = item(t).name, n = n } end
+            if n > 0 or t == "Base.Plank" or t == "Base.Nails" then BM.mats[#BM.mats + 1] = { tex = item(t).tex, name = item(t).name, n = n, v = tostring(math.floor(n)) } end
         end
-        for i = 1, #BM.alerts do HN.tryOnce("basemode.alert" .. i, BM.alerts[i], BM.base, BM.id, function(text, at) if #BM.warn < 6 then BM.warn[#BM.warn + 1] = { text = text, at = at } end end) end
+        for i = 1, #BM.alerts do HN.tryOnce("basemode.alert" .. i, BM.alerts[i], BM.base, BM.id, function(text, at, hot) if hot then table.insert(BM.warn, 1, { text = text, at = at, hot = true }) elseif #BM.warn < 6 then BM.warn[#BM.warn + 1] = { text = text, at = at } end end) end
     end
     BM.seen = Base.n + Ghost.n * 1000
 end
@@ -547,24 +644,173 @@ end
 local RED = { 1, 0.55, 0.45, 1 }
 
 -- The dock.
+local function floorNow() return BM.floor or math.floor(me():getZ()) end
+function BM.nextFloor()
+    local n, l = Plan.now, {}
+    if n == nil then return end
+    for f in pairs(n.floors) do l[#l + 1] = f end
+    table.sort(l)
+    local z, to = floorNow(), l[1]
+    for i = 1, #l do if l[i] > z then to = l[i] break end end
+    BM.floor = to
+end
 local function dockAt(x, y)
     local L = BM.L
     if y < L.tabH then
         for i = 1, #BM.tabAt do if x >= BM.tabAt[i][1] and x < BM.tabAt[i][1] + BM.tabAt[i][2] then return "tab", BM.tabAt[i][3] end end
+        for i = 1, #(BM.matAt or {}) do if x >= BM.matAt[i][1] and x < BM.matAt[i][1] + BM.matAt[i][2] then return "mat", i end end
+        return nil
+    end
+    if x < L.leftW then
+        local b, p = BM.floorAt, BM.planAt
+        if b ~= nil and x >= b[1] and x < b[1] + b[3] and y >= b[2] and y < b[2] + b[4] then return "floor", 0 end
+        if p ~= nil and x >= p[1] and x < p[1] + p[3] and y >= p[2] and y < p[2] + p[4] then return "plan", 0 end
         return nil
     end
     y = y - L.tabH - L.pad
-    if BM.kindList ~= nil and x < L.kindW + L.pad then
-        local i = math.floor(y / (L.f + 6)) + 1
+    if BM.kindList ~= nil and x >= L.kindX and x < L.kindX + L.kindW then
+        local i = math.floor(y / L.kindH) + 1
         return BM.kindList[i] ~= nil and y >= 0 and "kind" or nil, i
     end
-    if x >= L.gridX and x < L.gridX + L.gridW and y >= 0 and y < L.gridH then
-        local c, r = math.floor((x - L.gridX) / (L.tile + L.gap)), math.floor(y / (L.tile + L.gap))
-        local i = (r + BM.top) * L.cols + c + 1
-        return BM.tiles[i] ~= nil and "tile" or nil, i
+    local gx, cols = grid()
+    if x >= gx and x < gx + cols * (L.tile + L.gap) and y >= 0 and y < BM.shownRows * L.rowH then
+        local c, r = math.floor((x - gx) / (L.tile + L.gap)), math.floor(y / L.rowH) + 1 + BM.top
+        for i = 1, #BM.tiles do if BM.tiles[i].r == r and BM.tiles[i].c == c then return "tile", i end end
     end
+    if BM.own ~= nil and x >= gx and x < gx + cols * (L.tile + L.gap) and y >= BM.shownRows * L.rowH then return "own", 0 end
     return nil
 end
+-- What can be pressed now: { key, what it does }, ...
+function BM.keys()
+    local t, pad = BM.tool, HN.Pad ~= nil and HN.Pad.on()
+    local out = {}
+    if t ~= nil then
+        out[1] = { pad and "A" or T("key_left"), T(t.one and "do_set" or "do_drag") }
+        if t.turns ~= nil and #t.turns > 1 then out[#out + 1] = { pad and "X" or "R", T("do_turn") } end
+        out[#out + 1] = { pad and "B" or T("key_right"), T("do_put") }
+    else
+        if pad then out[1] = { "LB RB", T("do_tabs") } if BM.kindList ~= nil then out[2] = { "Y", T("do_kind") } end elseif BM.tab == "build" or BM.tab == "plans" then out[1] = { "X", T("do_takeaway") } end
+        out[#out + 1] = { pad and "B" or "Esc", T("do_leave") }
+    end
+    return out
+end
+local DARK = { 0.11, 0.12, 0.09, 1 }
+
+-- The left of it: the base.
+local function paintBase(ui, y0, over)
+    local S, L, tm = BM.S, BM.L, getTextManager()
+    local fb = tm:getFontHeight(BIG)
+    BM.floorAt, BM.planAt = nil, nil
+    ui:drawRect(L.leftW, y0 + L.pad, 1, L.h - L.pad * 2, 0.16, S.line[1], S.line[2], S.line[3])
+    if BM.base == nil then
+        pic(ui, icon("house"), L.pad, y0 + L.pad, L.f * 2, L.f * 2, 1, S.text)
+        return
+    end
+    local z = floorNow()
+    local word = z < 0 and T("floor_down") or T("floor", math.floor(z) + 1)
+    local bw = width(word, SMALL) + L.f
+    local y = y0 + L.pad
+    Style.text(ui, S, S.text, cut(BM.base.n, BIG, L.leftW - L.pad * 3 - bw), L.pad, y, BIG)
+    BM.floorAt = { L.leftW - L.pad - bw, y + math.floor((fb - L.s - 6) / 2), bw, L.s + 6 }
+    local b = BM.floorAt
+    ui:drawRect(b[1], b[2], b[3], b[4], over == "floor" and 0.30 or 0.12, S.line[1], S.line[2], S.line[3])
+    Style.text(ui, S, S.text, word, b[1] + math.floor(L.f / 2), b[2] + 3, SMALL)
+    y = y + fb + 3
+    -- (numbers with their words, on as many lines as they take)
+    local x, r = L.pad, L.leftW - L.pad
+    for i = 1, #BM.stats do
+        local e = BM.stats[i]
+        if e.v == nil then e.v = tostring(math.floor(e[1])) e.vw, e.w = width(e.v, SMALL), width(e[2], SMALL) end
+        if x > L.pad and x + e.vw + 4 + e.w > r then x, y = L.pad, y + L.s + 2 end
+        Style.text(ui, S, S.text, e.v, x, y, SMALL)
+        Style.text(ui, S, S.dim, e[2], x + e.vw + 4, y, SMALL)
+        x = x + e.vw + e.w + 4 + math.floor(L.f * 0.6)
+    end
+    y = y + L.s + 7
+    local w, h = L.leftW - L.pad * 2, y0 + L.h - L.pad - y
+    if h < L.f * 2 then return end
+    local n = Plan.make(BM.id, BM.base, z, w, h)
+    BM.planAt = { L.pad, y, w, h }
+    local hot, tx, ty = nil, nil, nil
+    if over == "plan" then
+        local mx, my = ui:getMouseX() - L.pad, ui:getMouseY() - y
+        hot, tx, ty = Plan.markAt(n, mx, my), Plan.tile(n, mx, my)
+        if type(hot) ~= "table" then hot = nil end
+        BM.light = { hot ~= nil and hot.p or { x = tx, y = ty, z = z } }
+    end
+    BM.planHot = hot
+    local folk = {}
+    for i = 1, #(BM.folk or {}) do local o = RT.bodies[BM.folk[i]] if o ~= nil then folk[#folk + 1] = { x = o:getX(), y = o:getY(), z = math.floor(o:getZ()) } end end
+    Plan.draw(ui, S, n, L.pad, y, folk, math.floor(me():getZ()) == z and me() or nil, BM.bad, hot)
+end
+
+-- One picture.
+local function paintTile(ui, q, cx, cy, h, on, hot)
+    local S, L = BM.S, BM.L
+    local w = L.tile
+    if on then ui:drawRect(cx, cy, w, h, 1, S.rowHot[1], S.rowHot[2], S.rowHot[3])
+    else
+        ui:drawRect(cx, cy, w, h, hot and 0.14 or 0.05, S.line[1], S.line[2], S.line[3])
+        ui:drawTextureScaled(tex("shade_down"), cx, cy, w, h, hot and 0.16 or 0.09, S.line[1], S.line[2], S.line[3])
+        if hot then ui:drawRectBorder(cx, cy, w, h, 0.55, S.line[1], S.line[2], S.line[3]) end
+    end
+    if q.tint ~= nil then ui:drawRect(cx, cy + h - 3, w, 3, q.dull and 0.45 or 1, q.tint[1], q.tint[2], q.tint[3]) end
+    local a = q.dull and 0.55 or 1
+    local m = math.floor(w * 0.08)
+    local foot = L.s * (q.sub ~= nil and 2 or 1) + 7
+    if q.big ~= nil then -- (a number with its picture)
+        local s = math.floor(L.f * 1.3)
+        local fb = getTextManager():getFontHeight(BIG)
+        pic(ui, icon(q.pic), cx + m + 2, cy + m + 2, s, s, a, on and S.textHot or S.dim)
+        local c = q.bad and RED or S.text
+        ui:drawText(q.big, cx + math.floor((w - width(q.big, BIG)) / 2), cy + math.floor((h - foot - fb) / 2) + math.floor(s * 0.35), c[1], c[2], c[3], 1, BIG)
+    end
+    local ph = h - m - foot
+    local up = q.note ~= nil and q.list ~= nil and math.floor(L.s * 0.8) or 0
+    if q.big ~= nil then
+    elseif q.list ~= nil then group(ui, q.list, cx + m, cy + m + up, w - m * 2, ph - up, a)
+    elseif q.pic ~= nil then
+        local s = math.floor(math.min(ph * 0.74, w * 0.46))
+        pic(ui, icon(q.pic), cx + math.floor((w - s) / 2), cy + math.floor((h - foot - s) / 2) + 3, s, s, a, on and S.textHot or S.text)
+    else pic(ui, q.tex, cx + m, cy + m, w - m * 2, ph, a) end
+    local c = on and S.textHot or q.dull and S.dim or S.text
+    local ty = cy + h - foot + 2
+    ui:drawText(q.show, cx + math.floor((w - q.showW) / 2), ty, c[1], c[2], c[3], 1, SMALL)
+    if q.sub ~= nil then
+        local d = (on or q.long) and c or S.dim
+        ui:drawText(q.subS, cx + math.floor((w - q.subW) / 2), ty + L.s, d[1], d[2], d[3], 1, SMALL)
+    end
+    if q.note ~= nil then ui:drawText(q.note, cx + w - q.noteW - 6, cy + 3, c[1], c[2], c[3], 1, SMALL) end
+end
+
+-- Somebody's face in the card, when there is room for it and they are about.
+function BM.showFace(ui, id, x, y, w, h, low)
+    local body = id ~= nil and RT.bodies[id] or nil
+    if body == nil or y < low then if BM.face ~= nil and BM.faceOf ~= nil then BM.face:setVisible(false) BM.faceOf = nil end return end
+    if BM.face == nil and ISUI3DModel ~= nil then
+        HN.tryOnce("basemode.face", function()
+            local f = ISUI3DModel:new(x, y, w, h)
+            for _, k in ipairs({ "onMouseDown", "onMouseUp", "onMouseMove", "onMouseMoveOutside", "onMouseUpOutside" }) do f[k] = function() return false end end
+            ui:addChild(f)
+            f:setState("idle")
+            f:setDirection(IsoDirections.S)
+            f:setIsometric(false)
+            f:setAnimateWhilePaused(true)
+            f:setZoom(14)
+            f:setYOffset(-0.85)
+            BM.face = f
+        end)
+    end
+    local f, S = BM.face, BM.S
+    if f == nil then return end
+    ui:drawRect(x, y, w, h, 0.10, S.line[1], S.line[2], S.line[3])
+    ui:drawRectBorder(x, y, w, h, 0.25, S.line[1], S.line[2], S.line[3])
+    if BM.faceOf ~= body then
+        BM.faceOf = body
+        HN.tryOnce("basemode.setface", function() f:setX(x) f:setY(y) f:setWidth(w) f:setHeight(h) f:setCharacter(body) f:setVisible(true) end)
+    end
+end
+
 local function paintDock(ui)
     local now = getTimestampMs()
     -- (dead, asleep or at the wheel: no more of this)
@@ -576,144 +822,164 @@ local function paintDock(ui)
     ui:put(L.x, L.y, L.w, L.h + L.tabH)
     local over, n = nil, nil
     if ui:isMouseOver() then over, n = dockAt(ui:getMouseX(), ui:getMouseY()) end
-    -- tabs
+    BM.light = nil
+    -- tabs (not room enough for all their names: only the open one's, and the one pointed at)
     BM.tabAt = {}
-    local x = 0
+    local x, all = L.leftW, 0
+    for _, k in ipairs(BM.order) do all = all + width(T("tab_" .. k), MID) + math.floor(L.f * 2.9) + 2 end
+    local tight = all > L.w - L.leftW - L.f * 12
+    local ink = (S.line[1] + S.line[2] + S.line[3]) > 1.5 and DARK or S.text
     for _, k in ipairs(BM.order) do
         if BM.base ~= nil or k == "land" then
             local name = T("tab_" .. k)
-            local w = width(name, MID) + L.f * 3
             local on = BM.tab == k
+            local bare = tight and not on and not (over == "tab" and n == k)
+            local w = bare and math.floor(L.f * 2.3) or width(name, MID) + math.floor(L.f * 2.9)
             local c = S.fill
-            ui:drawRect(x, on and 0 or 3, w, L.tabH - (on and 0 or 3), on and BM.ALPHA or 0.72, c[1], c[2], c[3])
-            if on then ui:drawRect(x, 0, w, 2, 1, S.line[1], S.line[2], S.line[3]) elseif over == "tab" and n == k then ui:drawRect(x, 3, w, L.tabH - 3, 0.10, 1, 1, 1) end
-            local col = on and S.text or S.dim
-            pic(ui, icon(k), x + math.floor(L.f * 0.6), math.floor((L.tabH - L.f) / 2), L.f, L.f, 1, col)
-            Style.text(ui, S, col, name, x + math.floor(L.f * 1.9), math.floor((L.tabH - L.f) / 2), MID)
+            if on then ui:drawRect(x, 0, w, L.tabH, 1, S.line[1], S.line[2], S.line[3])
+            else
+                ui:drawRect(x, 3, w, L.tabH - 3, 0.90, c[1], c[2], c[3])
+                if over == "tab" and n == k then ui:drawRect(x, 3, w, L.tabH - 3, 0.16, S.line[1], S.line[2], S.line[3]) end
+            end
+            local col = on and ink or S.text
+            local s = math.floor(L.f * 1.1)
+            pic(ui, icon(k), x + math.floor(L.f * 0.6), math.floor((L.tabH - s) / 2), s, s, 1, col)
+            if not bare then ui:drawText(name, x + math.floor(L.f * 2.1), math.floor((L.tabH - L.f) / 2), col[1], col[2], col[3], 1, MID) end
             BM.tabAt[#BM.tabAt + 1] = { x, w, k }
-            x = x + w + 3
+            x = x + w + 2
         end
     end
+    -- what there is to build with, at the right of them
+    BM.matAt, BM.matTip = {}, nil
+    if BM.base ~= nil and #BM.mats > 0 then
+        local s, w = L.f + 4, L.pad
+        for i = 1, #BM.mats do local e = BM.mats[i] if e.vw == nil then e.vw = width(e.v, MID) end e.w = s + 5 + e.vw + math.floor(L.f * 0.7) end
+        local many = 0
+        for i = 1, #BM.mats do if x + 10 + w + BM.mats[i].w <= L.w then w, many = w + BM.mats[i].w, i end end
+        local mx = L.w - w
+        local c = S.fill
+        if many > 0 then ui:drawRect(mx, 3, w, L.tabH - 3, 0.90, c[1], c[2], c[3]) end
+        mx = mx + L.pad
+        for i = 1, many do
+            local e = BM.mats[i]
+            pic(ui, e.tex, mx, math.floor((L.tabH - s) / 2) + 1, s, s, e.n > 0 and 1 or 0.6)
+            Style.text(ui, S, e.n > 0 and S.text or RED, e.v, mx + s + 5, math.floor((L.tabH - L.f) / 2) + 1, MID)
+            BM.matAt[i] = { mx, e.w }
+            mx = mx + e.w
+        end
+        if over == "mat" then BM.matTip = BM.mats[n] end
+    end
     local y0 = L.tabH
-    back(ui, S, 0, y0, L.w, L.h, false)
-    -- the keys that count now
-    local t = BM.tool
-    local keys = t ~= nil and (t.turns ~= nil and #t.turns > 1 and T("keys_turn") or T("keys_tool")) or T("keys")
-    Style.text(ui, S, S.text, keys, L.w - width(keys, SMALL) - 4, L.tabH - L.s - 6, SMALL)
+    back(ui, S, 0, y0, L.w, L.h, true)
+    paintBase(ui, y0, over)
     -- kinds
     local ty = y0 + L.pad
+    local gx, cols = grid()
     if BM.kindList ~= nil then
         local field = BM.tabs[BM.tab].kindKey or "kind"
         for i = 1, #BM.kindList do
-            local k, y = BM.kindList[i], ty + (i - 1) * (L.f + 6)
-            if BM[field] == k then ui:drawRect(L.pad, y, L.kindW, L.f + 5, S.line[4], S.line[1], S.line[2], S.line[3])
-            elseif over == "kind" and n == i then ui:drawRect(L.pad, y, L.kindW, L.f + 5, 0.10, 1, 1, 1) end
-            local c = BM[field] == k and { 0.11, 0.12, 0.09, 1 } or S.text
-            ui:drawText(T(BM.kindWord .. k), L.pad + math.floor(L.f * 0.5), y + 2, c[1], c[2], c[3], 1, MID)
+            local k, y = BM.kindList[i], ty + (i - 1) * L.kindH
+            if BM[field] == k then ui:drawRect(L.kindX, y, L.kindW, L.kindH - 1, S.line[4], S.line[1], S.line[2], S.line[3])
+            elseif over == "kind" and n == i then ui:drawRect(L.kindX, y, L.kindW, L.kindH - 1, 0.12, S.line[1], S.line[2], S.line[3]) end
+            local c = BM[field] == k and ink or S.text
+            ui:drawText(T(BM.kindWord .. k), L.kindX + math.floor(L.f * 0.5), y + 2, c[1], c[2], c[3], 1, MID)
         end
     end
     -- the pictures
-    for i = 1, L.cols * L.rows do
-        local q = BM.tiles[i + BM.top * L.cols]
-        local cx, cy = L.gridX + HN.mod(i - 1, L.cols) * (L.tile + L.gap), ty + math.floor((i - 1) / L.cols) * (L.tile + L.gap)
-        if q == nil then if i <= L.cols * L.rows and #BM.tiles > 0 then ui:drawRect(cx, cy, L.tile, L.tile, 0.03, 1, 1, 1) end
-        else
-            local on = t ~= nil and t.pic == q.key
-            local hot = over == "tile" and n == i + BM.top * L.cols
-            if on then ui:drawRect(cx, cy, L.tile, L.tile, 1, S.rowHot[1], S.rowHot[2], S.rowHot[3]) else ui:drawRect(cx, cy, L.tile, L.tile, hot and 0.17 or 0.075, S.line[1], S.line[2], S.line[3]) end
-            local a = q.dull and 0.6 or 1
-            local m = math.floor(L.tile * 0.09)
-            local ph = L.tile - m * 2 - L.s - (q.long and math.floor(L.s * 0.8) or 0)
-            local up = q.note ~= nil and q.list ~= nil and math.floor(L.s * 0.8) or 0
-            if q.list ~= nil then group(ui, q.list, cx + m, cy + m + up, L.tile - m * 2, ph - up, a) elseif q.pic ~= nil then pic(ui, icon(q.pic), cx + math.floor((L.tile - ph * 0.72) / 2), cy + math.floor(m * 1.8), math.floor(ph * 0.72), math.floor(ph * 0.72), a, on and S.textHot or S.text) else pic(ui, q.tex, cx + m, cy + m, L.tile - m * 2, ph, a) end
-            local c = on and S.textHot or q.dull and S.dim or S.text
-            if q.sub ~= nil then
-                ui:drawText(q.show, cx + math.floor((L.tile - q.showW) / 2), cy + L.tile - L.s * 2 - 2, c[1], c[2], c[3], 1, SMALL)
-                ui:drawText(q.subS, cx + math.floor((L.tile - q.subW) / 2), cy + L.tile - L.s - 2, q.long and c[1] or S.dim[1], q.long and c[2] or S.dim[2], q.long and c[3] or S.dim[3], 1, SMALL)
-            else ui:drawText(q.show, cx + math.floor((L.tile - q.showW) / 2), cy + L.tile - L.s - 3, c[1], c[2], c[3], 1, SMALL) end
-            if q.note ~= nil then ui:drawText(q.note, cx + L.tile - q.noteW - 5, cy + 3, c[1], c[2], c[3], 1, SMALL) end
+    local t = BM.tool
+    local sel = HN.Pad ~= nil and HN.Pad.on() and t == nil and (BM.sel or 1) or nil
+    local head = BM.headed and L.head or 0
+    local th = L.rowH - L.gap - head
+    local rows = BM.shownRows
+    for r = BM.top + 1, BM.top + rows do
+        if BM.heads[r] ~= nil then Style.text(ui, S, S.dim, BM.heads[r], gx, ty + (r - 1 - BM.top) * L.rowH, SMALL) end
+    end
+    for i = 1, #BM.tiles do
+        local q = BM.tiles[i]
+        if q.r > BM.top and q.r <= BM.top + rows then
+            paintTile(ui, q, gx + q.c * (L.tile + L.gap), ty + (q.r - 1 - BM.top) * L.rowH + head, th, t ~= nil and t.pic == q.key or t == nil and q.on == true, over == "tile" and n == i or sel == i)
         end
     end
-    if BM.none ~= nil then Style.text(ui, S, S.dim, BM.none, L.gridX, ty + L.f, MID) end
-    -- more of them: a thin bar at the side
-    local all = math.ceil(#BM.tiles / L.cols)
-    if all > L.rows then
-        local bh = math.max(12, math.floor(L.gridH * L.rows / all))
-        ui:drawRect(L.gridX + L.gridW - 1, ty, 3, L.gridH, 0.10, 1, 1, 1)
-        ui:drawRect(L.gridX + L.gridW - 1, ty + math.floor((L.gridH - bh) * BM.top / (all - L.rows)), 3, bh, 0.75, S.line[1], S.line[2], S.line[3])
+    if BM.none ~= nil then Style.text(ui, S, S.dim, BM.none, gx, ty + L.f, MID) end
+    if BM.own ~= nil then
+        local oy = ty + rows * L.rowH
+        BM.ownAt = { gx, oy, cols * (L.tile + L.gap) - L.gap, y0 + L.h - L.pad - oy }
+        HN.tryOnce("basemode.own." .. BM.tab, BM.own, ui, BM.ownAt[1], BM.ownAt[2], BM.ownAt[3], BM.ownAt[4], over == "own")
     end
-    -- the card
-    local q = over == "tile" and BM.tiles[n] or nil
-    if q == nil and t ~= nil then for i = 1, #BM.tiles do if BM.tiles[i].key == t.pic then q = BM.tiles[i] end end end
-    ui:drawRect(L.cardX - math.floor(L.pad / 2), ty, 1, L.h - L.pad * 2, 0.16, S.line[1], S.line[2], S.line[3])
-    BM.light = q ~= nil and q.light or nil
-    if q ~= nil then
+    -- more of them: a thin bar at the side
+    if BM.own == nil and BM.nRows > L.rows then
+        local h = L.rows * L.rowH - L.gap
+        local bh, bx = math.max(12, math.floor(h * L.rows / BM.nRows)), L.gridX + L.gridW + math.floor(L.pad / 2)
+        ui:drawRect(bx, ty, 3, h, 0.10, 1, 1, 1)
+        ui:drawRect(bx, ty + math.floor((h - bh) * BM.top / (BM.nRows - L.rows)), 3, bh, 0.75, S.line[1], S.line[2], S.line[3])
+    end
+    -- the card: of the mark on the plan, the picture pointed at, or the one in the hand
+    local q = over == "tile" and BM.tiles[n] or sel ~= nil and BM.tiles[sel] or nil
+    local mark = BM.planHot ~= nil and BM.zone(BM.planHot.p) or nil
+    if mark ~= nil then for i = 1, #BM.tiles do if BM.tiles[i].key == (mark.s or mark.k) then q = BM.tiles[i] end end end
+    if q == nil then for i = 1, #BM.tiles do if t ~= nil and BM.tiles[i].key == t.pic or t == nil and BM.tiles[i].on == true then q = BM.tiles[i] end end end
+    ui:drawRect(L.cardX - L.pad, ty, 1, L.h - L.pad * 2, 0.16, S.line[1], S.line[2], S.line[3])
+    if BM.light == nil and q ~= nil then BM.light = q.light end
+    local foot = y0 + L.h - L.pad - L.s - 5
+    local y = ty
+    if mark ~= nil and q == nil then Style.text(ui, S, S.text, cut(BM.planHot.p.n or T("zone_" .. (mark.s or mark.k)), BIG, L.cardW), L.cardX, y, BIG)
+    elseif BM.matTip ~= nil then Style.text(ui, S, S.text, cut(BM.matTip.name, BIG, L.cardW), L.cardX, y, BIG)
+    elseif q ~= nil then
         if BM.cardOf ~= q then BM.cardOf, BM.cardIs = q, card(q) end
-        local c, y = BM.cardIs, ty
+        local c = BM.cardIs
         if c.title ~= nil then Style.text(ui, S, S.text, c.title, L.cardX, y, BIG) y = y + getTextManager():getFontHeight(BIG) + 4 end
         for i = 1, #c.lines do
             local e = c.lines[i]
+            local h = e.name ~= nil and L.f + 7 or L.s + 2
+            if y + h > foot - 4 then break end
             if e.name ~= nil then
-                pic(ui, e.tex, L.cardX, y, L.f + 2, L.f + 2)
-                Style.text(ui, S, S.text, e.name, L.cardX + (e.tex ~= nil and L.f + 9 or 0), y + 1, MID)
-                Style.text(ui, S, e.bad and RED or S.text, e.v, L.cardX + L.cardW - L.pad - e.vw, y + 1, MID)
-                y = y + L.f + 5
-            else
-                Style.text(ui, S, e.bad and RED or S.dim, e.text, L.cardX, y, SMALL)
-                y = y + L.s + 2
-            end
+                ui:drawRect(L.cardX, y, L.cardW - L.pad, 1, 0.10, S.line[1], S.line[2], S.line[3])
+                pic(ui, e.tex, L.cardX, y + 3, L.f + 2, L.f + 2)
+                Style.text(ui, S, S.text, e.name, L.cardX + (e.tex ~= nil and L.f + 9 or 0), y + 3, MID)
+                Style.text(ui, S, e.bad and RED or S.text, e.v, L.cardX + L.cardW - L.pad - e.vw, y + 3, MID)
+            else Style.text(ui, S, e.bad and RED or S.dim, e.text, L.cardX, y, SMALL) end
+            y = y + h
         end
+    elseif BM.tabCard == nil or BM.tabCard.k ~= BM.tab then BM.tabCard = card({ card = function(c) c.title(T("tab_" .. BM.tab)) c.line(T("tababout_" .. BM.tab)) end }) BM.tabCard.k = BM.tab
+    else
+        Style.text(ui, S, S.text, BM.tabCard.title, L.cardX, y, BIG)
+        y = y + getTextManager():getFontHeight(BIG) + 4
+        for i = 1, #BM.tabCard.lines do Style.text(ui, S, S.dim, BM.tabCard.lines[i].text, L.cardX, y + (i - 1) * (L.s + 2), SMALL) end
+    end
+    BM.showFace(ui, q ~= nil and q.who or nil, L.cardX + L.cardW - L.pad - math.floor(L.f * 4.6), foot - math.floor(L.f * 5.4), math.floor(L.f * 4.6), math.floor(L.f * 5.2), y)
+    -- the keys that count now
+    local keys, kx = BM.keys(), L.cardX
+    for i = 1, #keys do
+        local k, w = keys[i], nil
+        w = width(k[1], SMALL)
+        if kx + w + 12 + width(k[2], SMALL) > L.w then break end
+        ui:drawRect(kx, foot, w + 8, L.s + 4, 0.92, S.line[1], S.line[2], S.line[3])
+        ui:drawText(k[1], kx + 4, foot + 2, ink[1], ink[2], ink[3], 1, SMALL)
+        Style.text(ui, S, S.dim, k[2], kx + w + 13, foot + 2, SMALL)
+        kx = kx + w + 13 + width(k[2], SMALL) + math.floor(L.f * 0.6)
     end
     if BM.world ~= nil then HN.tryOnce("basemode.world", BM.world) end
 end
 
--- Top left: the base, and what there is to build with.
-local function paintPlate(ui)
-    local S, L = BM.S, BM.L
-    if S == nil or BM.base == nil then return ui:put(0, -50, 10, 10) end
-    local fb = getTextManager():getFontHeight(BIG)
-    local w = L.f * 13
-    local h = fb + L.f + L.s + L.pad * 3
-    local mh = #BM.mats * (L.f + 6) + L.pad
-    local x0 = math.floor(getCore():getScreenWidth() * 0.035)
-    ui:put(x0, 14, w, h + 6 + mh)
-    back(ui, S, 0, 0, w, h, true)
-    Style.text(ui, S, S.text, cut(BM.base.n, BIG, w - L.pad * 2), L.pad, L.pad, BIG)
-    local cw = math.floor((w - L.pad * 2) / #BM.stats)
-    for i = 1, #BM.stats do
-        local e = BM.stats[i]
-        Style.text(ui, S, S.text, tostring(math.floor(e[1])), L.pad + (i - 1) * cw, L.pad + fb + 6, MID)
-        Style.text(ui, S, S.dim, e[2], L.pad + (i - 1) * cw, L.pad + fb + 6 + L.f, SMALL)
-    end
-    local mw = L.f * 9
-    back(ui, S, 0, h + 6, mw, mh, false)
-    for i = 1, #BM.mats do
-        local e, y = BM.mats[i], h + 6 + math.floor(L.pad / 2) + (i - 1) * (L.f + 6)
-        pic(ui, e.tex, L.pad - 2, y, L.f + 4, L.f + 4)
-        Style.text(ui, S, S.text, cut(e.name, MID, mw - L.f * 5), L.pad + L.f + 9, y + 2, MID)
-        local v = tostring(math.floor(e.n))
-        Style.text(ui, S, e.n > 0 and S.text or RED, v, mw - L.pad - width(v, MID), y + 2, MID)
-    end
-end
-
--- Top right: what is wrong.
+-- Top right: what is wrong. What is dangerous comes first, with a bright edge.
 local function paintWarn(ui)
     local S, L = BM.S, BM.L
     if S == nil or #(BM.warn or {}) == 0 then return ui:put(0, -50, 10, 10) end
     local w, rh = 0, L.f + math.floor(L.f * 0.8)
     for i = 1, #BM.warn do w = math.max(w, width(BM.warn[i].text, MID)) end
     w = w + L.f * 3
-    ui:put(getCore():getScreenWidth() - w - 16, 14, w, #BM.warn * (rh + 5))
-    local over = ui:isMouseOver() and math.floor(ui:getMouseY() / (rh + 5)) + 1 or nil
+    ui:put(getCore():getScreenWidth() - w - 16, 14, w, #BM.warn * (rh + 4))
+    local over = ui:isMouseOver() and math.floor(ui:getMouseY() / (rh + 4)) + 1 or nil
     for i = 1, #BM.warn do
-        local y = (i - 1) * (rh + 5)
+        local e, y = BM.warn[i], (i - 1) * (rh + 4)
         back(ui, S, 0, y, w, rh, false)
+        if e.hot then ui:drawRect(0, y, 4, rh, 1, S.rowHot[1], S.rowHot[2], S.rowHot[3]) end
         if over == i then
             ui:drawRect(0, y, w, rh, 0.10, 1, 1, 1)
-            if BM.warn[i].at ~= nil then BM.light = BM.warn[i].at end
+            if e.at ~= nil then BM.light = e.at end
         end
-        pic(ui, icon("warn"), math.floor(L.f * 0.6), y + math.floor((rh - L.f) / 2), L.f, L.f, 1, S.text)
-        Style.text(ui, S, S.text, BM.warn[i].text, math.floor(L.f * 2), y + math.floor((rh - L.f) / 2), MID)
+        pic(ui, icon(e.hot and "bell" or "warn"), math.floor(L.f * 0.6), y + math.floor((rh - L.f) / 2), L.f, L.f, 1, S.text)
+        Style.text(ui, S, S.text, e.text, math.floor(L.f * 2), y + math.floor((rh - L.f) / 2), MID)
     end
 end
 
@@ -730,6 +996,7 @@ local function area()
     local x, y, z = square()
     local a = BM.x1 ~= nil and Base.rect(BM.x1, BM.y1, x, y) or { x, y, x, y }
     a[5], a[6], a[7] = z, x, y
+    if BM.tool ~= nil and BM.tool.map ~= nil then return BM.tool.map(a) end
     return a
 end
 local function overUs() for _, u in ipairs(BM.parts or {}) do if u:isMouseOver() then return true end end return false end
@@ -740,22 +1007,32 @@ function BM.world()
     local z = math.floor(p:getZ())
     local b = BM.base
     if b ~= nil then
-        for i = 1, #b.areas do light(b.areas[i], z, BM.LAND, 0.16) end
-        for _, q in ipairs(Base.parts(b, "post")) do if q.z == z then light({ q.x, q.y, q.x, q.y }, z, { 1, 0.85, 0.35 }, 0.65) end end
-        for _, q in ipairs(Base.parts(b, "store")) do if q.z == z then light({ q.x, q.y, q.x, q.y }, z, { 0.45, 0.85, 1 }, 0.55) end end
+        local pulls = BM.tool ~= nil and BM.tool.pulls
+        for i = 1, #b.areas do
+            local a = b.areas[i]
+            light(a, z, a.k == "yard" and BM.YARD or BM.LAND, 0.14)
+            if pulls then for _, q in ipairs({ { a[1], a[2] }, { a[3], a[2] }, { a[1], a[4] }, { a[3], a[4] } }) do light({ q[1], q[2], q[1], q[2] }, z, a.k == "yard" and BM.YARD or BM.LAND, 0.85) end end
+        end
+        for i = 1, b.parts ~= nil and #b.parts or 0 do
+            local q = b.parts[i]
+            if q.z == z then
+                if q.pts ~= nil then for j = 1, #q.pts do light({ q.pts[j][1], q.pts[j][2], q.pts[j][1], q.pts[j][2] }, z, BM.colour(q), 0.65) end
+                else light({ q.x, q.y, q.x2 or q.x, q.y2 or q.y }, z, BM.colour(q), q.x2 ~= nil and 0.22 or 0.65) end
+            end
+        end
     end
     if BM.light ~= nil then
         local al = 0.45 + 0.25 * math.sin(getTimestampMs() / 180)
-        for i = 1, math.min(40, #BM.light) do local q = BM.light[i] light({ q.x, q.y, q.x, q.y }, q.z, { 1, 1, 1 }, al) end
+        for i = 1, math.min(40, #BM.light) do local q = BM.light[i] light({ q.x, q.y, q.x2 or q.x, q.y2 or q.y }, q.z, { 1, 1, 1 }, al) end
     end
     local t = BM.tool
     if t == nil then return end
     BM.tip = nil
     if overUs() and BM.x1 == nil and BM.padX == nil then Ghost.cursor = nil return end
     local a = area()
-    local why = (t.one or t.live or BM.x1 ~= nil) and t.check ~= nil and t.check(a) or nil
+    local why = (t.one or t.live or t.pulls or t.hover or BM.x1 ~= nil) and t.check ~= nil and t.check(a) or nil
     if t.show ~= nil then t.show(a) end
-    light(a, z, why ~= nil and BM.NO or t.tint or BM.LAND, t.live and 0.16 or (t.one or BM.x1 == nil) and 0.75 or 0.45)
+    light(a, z, why ~= nil and BM.NO or t.tint or BM.LAND, t.live and 0.16 or t.soft and 0.40 or (t.one or BM.x1 == nil) and 0.75 or 0.45)
     BM.tip = why ~= nil and T("no_" .. why) or t.say ~= nil and t.say(a) or BM.x1 ~= nil and (a[3] - a[1] + 1) .. " x " .. (a[4] - a[2] + 1) or nil
     BM.tipBad = why ~= nil
 end
@@ -772,6 +1049,7 @@ end
 local function press()
     local t = BM.tool
     if t == nil or BM.padX == nil and overUs() then return end
+    if t.map ~= nil then area() end -- (what is under the pointer now is what is taken hold of)
     if t.one then return BM.finish() end
     BM.x1, BM.y1 = square()
 end
@@ -872,24 +1150,137 @@ function BM.placeWhole(m)
     t.done = function(a) t.spread(a) HN.Module.plan(key(), m.faces[m.turns[t.turn]], a[6], a[7], a[5]) t.sum = nil return true end
     BM.take(t)
 end
-function BM.setPart(k)
-    BM.take({ pic = k, one = true, tint = k == "store" and { 0.45, 0.85, 1 } or { 1, 0.85, 0.35 }, check = function(a) return Base.noPart(BM.id, k, a[1], a[2], a[5]) end,
-        done = function(a) local set = Base.set(BM.id, k, a[1], a[2], a[5]) return Base.MOST[k] > 1 or not set end })
+function BM.setPart(k, s)
+    BM.take({ pic = s or k, one = true, tint = BM.colour({ k = k, s = s }), check = function(a) return Base.noPart(BM.id, k, a[1], a[2], a[5], s) end,
+        done = function(a) local set = Base.set(BM.id, k, a[1], a[2], a[5], s) return Base.most(k, s) > 1 or not set end })
+end
+-- The post or patrol on this square, or nil.
+function BM.postAt(x, y, z)
+    for _, p in ipairs(Base.parts(BM.base, "post")) do if p.z == z and p.x == x and p.y == y then return p end end
+    for _, p in ipairs(Base.parts(BM.base, "patrol")) do for i = 1, #p.pts do if p.z == z and p.pts[i][1] == x and p.pts[i][2] == y then return p end end end
+    return nil
+end
+function BM.tagPost()
+    BM.take({ pic = "tag", one = true, tint = BM.colour({ k = "post" }), check = function(a) return BM.postAt(a[1], a[2], a[5]) == nil and "nopost" or nil end, done = function(a)
+        local id, p, core = BM.id, BM.postAt(a[1], a[2], a[5]), getCore()
+        local box = ISTextBox:new(core:getScreenWidth() / 2 - 160, core:getScreenHeight() / 2 - 70, 320, 140, T("ask_tag"), p.n or "", nil, function(_, button)
+            if button.internal == "OK" then Base.tag(id, p, button.parent.entry:getText()) end
+        end, 0)
+        box:initialise()
+        box:addToUIManager()
+    end })
+end
+-- A room: a click takes the room it is in, a drag what is drawn. A click on one takes it away.
+function BM.setRoom(k)
+    local t = { pic = k, soft = true, hover = true, tint = BM.colour({ k = k }) }
+    t.map = function(a)
+        t.rects = nil
+        t.old = (BM.x1 == nil or a[1] == a[3] and a[2] == a[4]) and Base.roomAt(BM.base, k, a[6], a[7], a[5]) or nil
+        if a[1] ~= a[3] or a[2] ~= a[4] or t.old ~= nil or k == "wood" then return a end
+        local sq = getCell():getGridSquare(a[1], a[2], a[5])
+        local room = sq ~= nil and sq:getRoom() or nil
+        local rs = room ~= nil and room:getRoomDef():getRects() or nil
+        if rs == nil then return a end
+        local x1, y1, x2, y2 = nil, nil, nil, nil
+        t.rects = {}
+        for i = 0, rs:size() - 1 do
+            local r = rs:get(i)
+            local q = { r:getX(), r:getY(), r:getX() + r:getW() - 1, r:getY() + r:getH() - 1 }
+            t.rects[i + 1] = q
+            x1, y1, x2, y2 = math.min(x1 or q[1], q[1]), math.min(y1 or q[2], q[2]), math.max(x2 or q[3], q[3]), math.max(y2 or q[4], q[4])
+        end
+        return { x1, y1, x2, y2, a[5], a[6], a[7] }
+    end
+    t.check = function(a)
+        if t.old ~= nil then return nil end
+        if t.rects ~= nil then
+            for i = 1, #t.rects do
+                local why = Base.noRoom(BM.id, k, t.rects[i], a[5])
+                if why ~= nil and not (why == "small" and #t.rects > 1) then return why end
+            end
+            return nil
+        end
+        if BM.x1 == nil then return nil end
+        return Base.noRoom(BM.id, k, a, a[5])
+    end
+    t.say = function(a) if t.old ~= nil then return T("tip_away") end return t.rects ~= nil and T("tip_room") or BM.x1 ~= nil and (a[3] - a[1] + 1) .. " x " .. (a[4] - a[2] + 1) or T("tip_drag") end
+    t.done = function(a)
+        if t.old ~= nil then Base.dropRoom(BM.id, t.old.g) return true end
+        local l = t.rects or { { a[1], a[2], a[3], a[4] } }
+        table.sort(l, function(p, q) return (p[3] - p[1] + 1) * (p[4] - p[2] + 1) > (q[3] - q[1] + 1) * (q[4] - q[2] + 1) end)
+        Base.setRoom(BM.id, k, l, a[5])
+        return true
+    end
+    BM.take(t)
+end
+-- A patrol: one spot after the other. A click on a spot of one there is, with none begun: away with it.
+function BM.setPatrol()
+    local t = { pic = "patrol", one = true, tint = BM.colour({ k = "patrol" }) }
+    t.check = function(a)
+        t.old = t.p == nil and BM.postAt(a[1], a[2], a[5]) or nil
+        if t.old ~= nil and t.old.pts == nil then t.old = nil end
+        if t.old ~= nil then return nil end
+        if Base.at(a[1], a[2]) ~= BM.id then return "outside" end
+        local sq = getCell():getGridSquare(a[1], a[2], a[5])
+        if sq == nil or not HN.Body.isStandable(sq) then return "blocked" end
+        return t.p == nil and #Base.parts(BM.base, "patrol") >= Base.most("patrol") and "enough" or t.p ~= nil and (t.p.z ~= a[5] and "floor" or #t.p.pts >= Base.POINTS and "enough") or nil
+    end
+    t.say = function() return t.old ~= nil and T("tip_away") or T(t.p == nil and "tip_first" or "tip_next") end
+    t.done = function(a)
+        if t.old ~= nil then Base.dropPart(BM.id, t.old) else t.p = Base.walkTo(BM.id, t.p, a[1], a[2], a[5]) or t.p end
+        return true
+    end
+    BM.take(t)
 end
 function BM.assign(rec)
-    BM.take({ pic = rec.id, one = true, check = function(a) local i = Base.partAt(BM.base, "post", a[1], a[2], a[5]) return i == nil and "nopost" or nil end, tint = { 1, 0.85, 0.35 },
+    BM.take({ pic = rec.id, one = true, check = function(a) return BM.postAt(a[1], a[2], a[5]) == nil and "nopost" or nil end, tint = BM.colour({ k = "post" }),
         done = function(a)
-            local p = BM.base.parts[Base.partAt(BM.base, "post", a[1], a[2], a[5])]
+            local p = BM.postAt(a[1], a[2], a[5])
             local was = p.by
-            for _, q in ipairs(Base.parts(BM.base, "post")) do if q.by == rec.id then q.by = nil end end
+            for _, q in ipairs(Watch.posts(BM.base)) do if q.by == rec.id then q.by = nil end end
             p.by = was ~= rec.id and rec.id or nil
             Base.touch(BM.id)
         end })
 end
-function BM.draw(id)
-    BM.take({ pic = id == nil and "draw" or BM.tab == "land" and "more" or "land", check = function(a) return Base.no(a, id) end, done = function(a)
-        if id ~= nil then Base.add(id, { a[1], a[2], a[3], a[4] }) else BM.id = Base.found(key(), { a[1], a[2], a[3], a[4] }, nil, (a[1] + a[3]) / 2, (a[2] + a[4]) / 2, nil) BM.tab = "build" end
+-- Land drawn. id: more of this base (k: "yard" or main); nil: a new base.
+function BM.draw(id, k)
+    BM.take({ pic = id == nil and "draw" or k or "more", tint = k == "yard" and BM.YARD or nil, check = function(a) return Base.no(a, id) end, done = function(a)
+        if id ~= nil then Base.add(id, { a[1], a[2], a[3], a[4] }, k) else BM.id = Base.found(key(), { a[1], a[2], a[3], a[4] }, nil, (a[1] + a[3]) / 2, (a[2] + a[4]) / 2, nil) BM.tab = "build" end
     end })
+end
+-- An edge or a corner of the land, pulled to where it should be. It stays in the hand.
+function BM.resize()
+    local t = { pic = "size", pulls = true }
+    t.map = function(a)
+        if BM.x1 == nil then t.grab = Base.edgeAt(BM.id, a[6], a[7], 1) end
+        local g = t.grab
+        local p = g ~= nil and BM.base.areas[g.i] or nil
+        if p == nil then return a end
+        local q = BM.x1 == nil and { g.x and p[g.x] or p[1], g.y and p[g.y] or p[2], g.x and p[g.x] or p[3], g.y and p[g.y] or p[4] } or { p[1], p[2], p[3], p[4] }
+        if BM.x1 ~= nil then
+            if g.x then q[g.x] = a[6] end
+            if g.y then q[g.y] = a[7] end
+            q = Base.rect(q[1], q[2], q[3], q[4])
+        end
+        q[5], q[6], q[7] = a[5], a[6], a[7]
+        return q
+    end
+    t.check = function(a) if t.grab == nil then return "noedge" end return BM.x1 ~= nil and Base.no(a, BM.id, t.grab.i) or nil end
+    t.say = function(a) if BM.x1 ~= nil then return (a[3] - a[1] + 1) .. " x " .. (a[4] - a[2] + 1) end return t.grab ~= nil and T("tip_pull") or nil end
+    t.done = function(a) if t.grab ~= nil then Base.size(BM.id, t.grab.i, a) end return true end
+    BM.take(t)
+end
+-- A piece of land taken off again.
+function BM.takeOff()
+    local t = { pic = "off", one = true, soft = true, tint = BM.NO }
+    t.map = function(a)
+        t.i = Base.pieceAt(BM.id, a[6], a[7])
+        local p = t.i ~= nil and BM.base.areas[t.i] or nil
+        return p ~= nil and { p[1], p[2], p[3], p[4], a[5], a[6], a[7] } or a
+    end
+    t.check = function() return t.i == nil and "nopiece" or Base.noDrop(BM.id, t.i) end
+    t.done = function() Base.drop(BM.id, t.i) end
+    BM.take(t)
 end
 function BM.takeAway()
     BM.take({ pic = "away", tint = BM.NO, done = function(a)
@@ -972,25 +1363,35 @@ end
 ---------------------------------------------------------------------------
 
 local Dock = Panel:derive("HNBaseDock")
-function Dock:onMouseDown() self.down = true return true end
+function Dock:onMouseDown(x, y)
+    self.down = true
+    local tab = BM.tabs[BM.tab]
+    if tab ~= nil and tab.press ~= nil and BM.L ~= nil and x ~= nil and dockAt(x, y) == "own" then HN.tryOnce("basemode.press", tab.press, x - BM.ownAt[1], y - BM.ownAt[2]) end
+    return true
+end
 function Dock:onMouseUp(x, y)
     local down = self.down
     self.down = nil
+    if BM.tabs[BM.tab] ~= nil and BM.tabs[BM.tab].release ~= nil then HN.tryOnce("basemode.release", BM.tabs[BM.tab].release) end
     if BM.x1 ~= nil then BM.x1, BM.y1 = nil, nil return true end
     if not down then return true end
     local what, n = dockAt(x, y)
     if what == "tab" then BM.go(n)
-    elseif what == "kind" then BM[BM.tabs[BM.tab].kindKey or "kind"], BM.top, BM.filledAt = BM.kindList[n], 0, 0
-    elseif what == "tile" then BM.click(n) end
+    elseif what == "kind" then
+        BM.pickKind(n)
+    elseif what == "tile" then BM.click(n)
+    elseif what == "floor" then BM.nextFloor() end
     return true
 end
 function Dock:onMouseWheel(del)
     if BM.L == nil then return true end
-    BM.top = math.max(0, math.min(math.ceil(#BM.tiles / BM.L.cols) - BM.L.rows, BM.top + (del > 0 and 1 or -1)))
+    local tab = BM.tabs[BM.tab]
+    if tab.wheel ~= nil then HN.tryOnce("basemode.wheel", tab.wheel, del > 0 and 1 or -1) return true end
+    BM.top = math.max(0, math.min(BM.nRows - BM.shownRows, BM.top + (del > 0 and 1 or -1)))
     return true
 end
 function BM.down() if BM.on and BM.padX == nil then press() end end
-function Dock:onMouseUpOutside() self.down = nil if BM.on and BM.tool ~= nil and not BM.tool.one and BM.padX == nil then BM.finish() end end
+function Dock:onMouseUpOutside() self.down = nil if BM.tabs[BM.tab] ~= nil and BM.tabs[BM.tab].release ~= nil then BM.tabs[BM.tab].release() end if BM.on and BM.tool ~= nil and not BM.tool.one and BM.padX == nil then BM.finish() end end
 function Dock:onRightMouseDownOutside() if BM.tool ~= nil then self.ending = true end end
 function Dock:onRightMouseUpOutside() if self.ending then self.ending = nil BM.put() end end
 function Dock:isKeyConsumed(k)
@@ -1002,7 +1403,7 @@ function Dock:onKeyRelease(k)
     elseif k == Keyboard.KEY_X then if BM.base ~= nil then BM.takeAway() end
     elseif k == Keyboard.KEY_R then BM.turn(1) end
 end
--- With a controller: LB, RB the tabs; the pad the pictures, or the mark on the ground; A, B.
+-- With a controller: LB, RB the tabs; Y the kinds; the pad the pictures, or the mark on the ground; A, B.
 function Dock:onJoypadDown(b)
     if b == Joypad.LBumper or b == Joypad.RBumper then
         local at = 1
@@ -1010,20 +1411,37 @@ function Dock:onJoypadDown(b)
         BM.go(BM.order[HN.mod(at - 1 + (b == Joypad.RBumper and 1 or -1), #BM.order) + 1])
     elseif b == Joypad.BButton then if BM.tool ~= nil then BM.put() else BM.close() end
     elseif b == Joypad.XButton then BM.turn(1)
+    elseif b == Joypad.YButton and BM.kindList ~= nil then -- (the next kind of thing, or the next work for whoever is picked)
+        local tab, at = BM.tabs[BM.tab], 0
+        for i = 1, #BM.kindList do if BM.kindList[i] == BM[tab.kindKey or "kind"] then at = i end end
+        BM.pickKind(HN.mod(at, #BM.kindList) + 1)
+        HN.tryOnce("basemode.fill", BM.fill)
     elseif b == Joypad.AButton then
-        if BM.tool == nil then BM.click(BM.sel or 1) elseif BM.tool.one or BM.x1 ~= nil then BM.finish() else press() end
+        if BM.tool == nil and BM.tabs[BM.tab].padA ~= nil then HN.tryOnce("basemode.padA", BM.tabs[BM.tab].padA) elseif BM.tool == nil then BM.click(BM.sel or 1) elseif BM.tool.one or BM.x1 ~= nil then BM.finish() else press() end
     end
 end
 local function move(dx, dy)
     if BM.padX ~= nil then BM.padX, BM.padY = BM.padX + dx, BM.padY + dy return end
-    BM.sel = math.max(1, math.min(#BM.tiles, (BM.sel or 1) + dx + dy * BM.L.cols))
-    BM.top = math.max(0, math.min(math.ceil(#BM.tiles / BM.L.cols) - BM.L.rows, math.floor((BM.sel - 1) / BM.L.cols)))
+    if BM.tabs[BM.tab].padMove ~= nil then HN.tryOnce("basemode.padMove", BM.tabs[BM.tab].padMove, dx, dy) return end
+    local at = math.max(1, math.min(#BM.tiles, (BM.sel or 1) + dx))
+    if dy ~= 0 and BM.tiles[at] ~= nil then -- (the one below or above, or the last of that row)
+        local r, c, to = BM.tiles[at].r + dy, BM.tiles[at].c, nil
+        for i = 1, #BM.tiles do local q = BM.tiles[i] if q.r == r and q.c <= c then to = i end end
+        at = to or at
+    end
+    BM.sel = at
+    BM.top = math.max(0, math.min(BM.nRows - BM.shownRows, (BM.tiles[at] ~= nil and BM.tiles[at].r or 1) - 1))
 end
 function Dock:onJoypadDirUp() move(0, -1) end
 function Dock:onJoypadDirDown() move(0, 1) end
 function Dock:onJoypadDirLeft() move(-1, 0) end
 function Dock:onJoypadDirRight() move(1, 0) end
 
+function BM.pickKind(n)
+    local tab = BM.tabs[BM.tab]
+    if tab.pickKind ~= nil then HN.tryOnce("basemode.kind", tab.pickKind, BM.kindList[n]) else BM[tab.kindKey or "kind"], BM.top, BM.sel = BM.kindList[n], 0, 1 end
+    BM.filledAt = 0
+end
 function BM.turn(by)
     local t = BM.tool
     if t ~= nil and t.turns ~= nil then t.turn, t.sum = HN.mod(t.turn - 1 + by, #t.turns) + 1, nil end
@@ -1031,6 +1449,7 @@ end
 function BM.go(tab)
     if BM.tabs[tab] == nil or BM.base == nil and tab ~= "land" then return end
     BM.put()
+    BM.person = nil
     BM.tab, BM.top, BM.sel = tab, 0, 1
     HN.tryOnce("basemode.fill", BM.fill)
 end
@@ -1054,10 +1473,10 @@ function BM.open()
         end
         BM.dock = make(Dock, "dock", paintDock)
         BM.dock:setWantKeyEvents(true)
-        BM.parts = { BM.dock, make(Panel, "plate", paintPlate), make(Panel, "warn", paintWarn) }
+        BM.parts = { BM.dock, make(Panel, "warn", paintWarn) }
         BM.tipBox = make(Panel, "tip", paintTip)
     end
-    BM.on, BM.top, BM.filledAt, BM.L, BM.id = true, 0, 0, nil, nil
+    BM.on, BM.top, BM.filledAt, BM.L, BM.id, BM.floor = true, 0, 0, nil, nil, nil
     BM.fill()
     ISWorldObjectContextMenu.disableWorldMenu = true -- (the right button puts a tool down, and opens nothing here)
     for _, u in ipairs(BM.parts) do u:addToUIManager() u:setVisible(true) end
@@ -1108,6 +1527,6 @@ function BM.hint(player)
     player:setHaloNote(T("tip", Options.keyName(Options.baseKey())), 235, 229, 210, 500)
 end
 Events.EveryHours.Add(function() HN.tryOnce("basemode.hint", BM.hint, me()) end)
-Events.OnGameStart.Add(function() wide, wideN, said = {}, 0, {} BM.guard() BM.close() BM.parts, BM.id, BM.building, BM.told = nil, nil, false, {} end)
+Events.OnGameStart.Add(function() wide, wideN, said = {}, 0, {} BM.guard() BM.close() BM.parts, BM.id, BM.building, BM.told, BM.face, BM.faceOf, BM.person = nil, nil, false, {}, nil, nil, nil end)
 
 return BM
