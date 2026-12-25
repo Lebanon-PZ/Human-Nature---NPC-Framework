@@ -812,6 +812,14 @@ end
 -- A raid
 ---------------------------------------------------------------------------
 
+-- Are you down: on the ground, or knocked over? (As HN_Defend asks it: the two must agree, or
+-- they would let you lie and come at you again by turns.)
+local function youDown(p)
+    local down = false
+    pcall(function() down = p:isOnFloor() or p:isKnockedDown() end)
+    return down == true
+end
+Visit.youDown = youDown
 -- This one goes for you.
 local function atYou(q, p, now)
     if q.st.foe ~= nil then return end
@@ -828,7 +836,7 @@ end
 local function goFor(v, q, house, now, began)
     local t, d2 = nearest(house, q.body:getX(), q.body:getY(), false)
     local p = youIn(v)
-    if p ~= nil and p:isOnFloor() then p = nil end
+    if p ~= nil and youDown(p) then p = nil end
     local dy = p ~= nil and HN.dist2(q.body:getX(), q.body:getY(), p:getX(), p:getY()) or nil
     if p ~= nil and (t == nil or dy < d2) then return atYou(q, p, now) end
     if t ~= nil then HN.tryOnce("visit.fight", Feud.fightOn, q.body, q.rec, q.st, t.rec.id, "a raid on their house", now, { hostile = true, began = began, kind = "raid" }) end
@@ -873,14 +881,14 @@ function Visit.watch(v, L, now)
             if now - L.awayAt < Visit.GONE_MS then youUp = true else b = b + 1 end
         else
             L.awayAt = nil
-            if p:isOnFloor() then b = b + 1 else youUp = true end
+            if youDown(p) then b = b + 1 else youUp = true end
         end
     end
     local m = math.max(L.m or 0, #house + (L.you and 1 or 0))
     local lost = a >= math.ceil((L.n or 1) / Visit.LOST)
     local won = up == 0 and not youUp -- (nobody of the house stands against them any more)
     -- (nobody goes on at you while you lie on the ground)
-    if p ~= nil and p:isOnFloor() then
+    if p ~= nil and youDown(p) then
         for _, q in ipairs(as) do if q.st.foe ~= nil then HN.tryOnce("visit.yield", Defend.yield, q.body, q.rec, q.st, "you are down") end end
     end
     if not lost and not won then

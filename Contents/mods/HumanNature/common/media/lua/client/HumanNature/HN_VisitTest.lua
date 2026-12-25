@@ -229,23 +229,24 @@ local RAID = {
     function(c, since)
         local L = HN.Visit.live[c.v.id]
         if L ~= nil and L.fight ~= nil then
-            c.did[#c.did + 1] = "they came at you " .. HN.round((HN.now() - c.t0) / 1000) .. " s after setting out"
+            local foes = 0
+            for i = 1, 3 do if RT.walkState(c.A[i].id).foe ~= nil then foes = foes + 1 end end
+            if foes == 0 then return "a raid, and none of them is after you" end
+            shot("raid1")
+            c.did[#c.did + 1] = foes .. " of 3 came at you " .. HN.round((HN.now() - c.t0) / 1000) .. " s after setting out"
             return true
         end
         if HN.Visit.all()[c.v.id] == nil or c.v.leg == "out" then return "they went home without a fight (" .. tostring(c.v.res) .. ")" end
         if since > 200 then return "no raid after " .. HN.round(since) .. " s: " .. where(c) end
     end,
     function(c, since)
-        local near, foes = 99, 0
-        for i = 1, 3 do
-            local b = RT.bodies[c.A[i].id]
-            if b ~= nil then near = math.min(near, math.sqrt(HN.dist2(b:getX(), b:getY(), c.player:getX(), c.player:getY()))) end
-            if RT.walkState(c.A[i].id).foe ~= nil then foes = foes + 1 end
+        -- (they knock you over and the house is theirs; or you stand, and after a while the test takes you away)
+        if c.v.leg ~= "door" or HN.Visit.all()[c.v.id] == nil then
+            c.did[#c.did + 1] = "they knocked you over after " .. HN.round(since) .. " s"
+            return true
         end
-        if near > 3 and since < 30 then return nil end
-        shot("raid1")
-        if foes == 0 then return "a raid, and none of them is after you" end
-        c.did[#c.did + 1] = foes .. " of 3 after you, the nearest " .. HN.round(near) .. " tiles off"
+        if since < 25 then return nil end
+        c.did[#c.did + 1] = "you stood for " .. HN.round(since) .. " s, then left"
         local f = nil
         for _, d in ipairs({ { c.dy, c.dx }, { -c.dy, -c.dx } }) do
             local sq = getCell():getGridSquare(c.x + d[1] * VT.AWAY, c.y + d[2] * VT.AWAY, 0)
