@@ -2,6 +2,9 @@
 
 ## START HERE
 
+- 2026-12-25, by day (Joe: "I want it more like jeems, but don't remove features. Needs to be pretty and sleek", then "keep making it a little more like Jeems, needs more functionality. This ui is the hub of your entire base, trading, etc"): v0.3.31 the new look, floor plan (`HN_BasePlan`), main area and yard, resizing; v0.3.32 stores by kind, drop box, beds, sick bay, only-yours rooms, patrols, names, body dump, woodlot, alarm, work for people (`HN_Zone`), overview and hours (`HN_BaseHome`). Both passed in the game (Base test, Zones test).
+- Trading with groups needs the groups work of the night. It is built on the branch `night/hub` (worktree `Zomboid/hn-night/hub`, v0.3.40 = `night/all` + main + `HN_Deal`, `HN_BaseTrade`, Trade test). Not in main until Joe says so. Clashes when joining: the version (three places), one line of jobs in `HN_Runtime`, the counts in two tests, LESSONS and README. All settled in that branch.
+- Words on the screen: `writing/ui.txt`, then `lua5.1 tools/talk.lua`. Never the game's JSON.
 - Built: your base and the base mode, building by ghosts and whole pieces (v0.3.10), other people's homes (v0.3.11), letting each other by (v0.3.12, `HN_Pass`). Plan and choices: `bases-plan.md`. What Joe should look at: `MORNING.md`.
 - Files: `HN_Base` (land, parts), `HN_Watch` (guards), `HN_Build` (the game's list, putting things up, boards), `HN_Ghost` (plans), `HN_Work` (somebody building), `HN_Module` + `HN_Pieces` (made by `tools/make_pieces.lua`) (whole pieces), `HN_Settle` (other people's homes); client: `HN_BaseMode` (the mode, its tabs). Tests: Base, Build, Homes test, on the Routes page.
 - Groups, radio, the living world, squads, weather and food were built the same night by other chats on `night/` branches. `Settle.store` is the hook for shared stores (count, use, ask: the calls of the groups chat's `HN_Commons`).
@@ -17,6 +20,10 @@
 - `item 4 [Base.BlowTorch]` in a recipe means four uses, not four torches.
 - The game loads about 50 tiles round you, and all of a house has to be loaded before anything about it can be read: a rule with a distance in it has to be tried in the game.
 - Before adding a name to a shared table (`Thread.facts`, test window keys), look whether it is taken.
+
+- `Store.houseCount` remembers its answer. Whoever writes into such a table by hand has to call `Store.recount` (HN_Base does).
+- What somebody carries for the base is `rec.haul`, not `rec.inv`: it is no weapon in their hand. The thing itself is kept in `Zone.real` for the session, so a scope or a name is not lost.
+- Two tables with the same numbers are not the same table: a spot found anew each second has to be compared by its numbers.
 
 ## Not done
 
