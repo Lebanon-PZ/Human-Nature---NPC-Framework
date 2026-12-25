@@ -8,6 +8,10 @@
 -- they took you and when, what is owed either way, a truce, a promise, and the last things that
 -- passed between you. Everything in it is what HN_Parley has kept for you (Parley.known): nothing
 -- here looks into anybody's head.
+-- Above the list, when you live with others: where you stand with your own people (HN_Lead). You
+-- lead and who stands in for you, by your choice or theirs; or who leads the house you live in.
+-- It is not of the list: the wheel does not turn it away, and a controller goes past it.
+-- When your character dies, this file tells HN_Lead, and the group passes on.
 --
 -- It is a side window: you can walk, fight and read it. It can be dragged, and stays where it was
 -- left. Esc, its key or the close box puts it away. More rows than fit: the wheel goes through
@@ -17,13 +21,20 @@
 -- (There is no button of a controller that opens it yet: Others.show() is there for whatever will.)
 --
 -- Where it should plug in later: a tab 'Others' of the base mode, once that mode's tabs are settled.
--- Others.list, Others.name, Others.about and Others.logLine give that tab everything shown here.
+-- Others.list, Others.name, Others.about, Others.logLine and Others.stand give that tab everything
+-- shown here.
 --
 -- Call rate: shut: nothing, but one compare for each key press. Open: drawn each frame by the game,
 -- no tables or strings made in that; twice a second (Others.LOOK_MS) it asks Parley.known and puts
 -- what would change the window into one text, and only when that text is another are the lines
 -- built and laid out again (fill). Twice a second because a window you read while you walk should
 -- not lag behind by more than a step or two, and no oftener because nothing in it moves faster.
+-- Where you stand (Others.stand) is part of that text: asked twice a second while the window is
+-- open, and when it is filled; three or four table reads and one name (HN_Lead keeps who is second,
+-- and HN_Group what it has worked out). Its lines are broken when the window is filled, never in the
+-- drawing: that goes through one or two ready lines more.
+-- Your death (Others.onDeath): once for each death of a player of this machine, by the game's own
+-- event, so that the group passes on at that moment and not at some later look. Nothing by the clock.
 --
 -- Read from vanilla 42.23: keyBinding.lua (the period key is in nobody's list),
 -- PZAPI.ModOptions:getOptions and the rest as HN_RadioUI has it.
@@ -101,7 +112,13 @@ local CAME = {
         truce = { truce = "they_truce", no = "they_no" },
         pay = { paid = "you_paid" },
     },
+    -- (told: somebody of your house answered them while you were out, HN_Lead; what is not here
+    -- was kept for you to answer, and reads "You were not there.")
     told = {
+        ask = { given = "yours_gave", no = "yours_sent" },
+        demand = { gave = "yours_paid", refused = "yours_refused" },
+        gift = { taken = "yours_took" },
+        pay = { taken = "yours_took", paid = "they_paid", part = "they_part" },
         raid = { beaten = "beaten" },
     },
 }
@@ -203,6 +220,32 @@ function Others.about(q, p, now)
     return out
 end
 
+-- Where you stand with your own people (HN_Lead), as one sentence; nil when you live alone, or
+-- nobody in particular leads. A name only when you know it, as everywhere in this window.
+function Others.stand(p, now)
+    local Lead, Group, Grudge, Store, Talk = HN.Lead, HN.Group, HN.Grudge, HN.Store, HN.Talk
+    if Lead == nil or Group == nil or Grudge == nil or Store == nil or Talk == nil then return nil end
+    local key = Grudge.key(p)
+    local gid = Group.of(key)
+    if gid == nil then return nil end
+    local who = Lead.of(gid, now)
+    if who == nil then return nil end
+    if who ~= key then
+        local r = Store.get(who)
+        if r == nil then return nil end
+        if Talk.knowsName(r, p) then return T("lead_theirs", Talk.nameFor(r, p)) end
+        return T("lead_theirs_noname")
+    end
+    local id, how = Lead.second(gid, now)
+    local r = id ~= nil and Store.get(id) or nil
+    if r == nil then return T("lead_alone") end
+    local k = how == "chosen" and "lead_chosen" or "lead_voted"
+    if Talk.knowsName(r, p) then return T(k, Talk.nameFor(r, p)) end
+    return T(k .. "_noname")
+end
+-- (a fault in it costs that sentence, not the window)
+local function stand(p, now) return HN.tryOnce("othersui.stand", Others.stand, p, now) end
+
 -- The groups you know (HN_Parley), the ones you have had most to do with first.
 function Others.list(p, now)
     if HN.Parley == nil or HN.Grudge == nil or HN.Group == nil then return {} end
@@ -210,10 +253,12 @@ function Others.list(p, now)
 end
 
 -- Everything that would change what is shown, as one text: another one, and it is laid out again.
--- (Where you stand counts only while you know where one of them lives; the hour, for "yesterday".)
+-- (Where you are counts only while you know where one of them lives; the hour, for "yesterday".
+-- Who leads your own people and who is second: as the sentence that is shown.)
 local function sum(list, p, now)
     local core = getCore()
     local s = Options.look() .. "|" .. core:getScreenWidth() .. "x" .. core:getScreenHeight() .. "|" .. getTextManager():getFontHeight(FONT) .. "|" .. math.floor(now / 60) .. "|" .. tostring(Others.key())
+        .. "|" .. (stand(p, now) or "")
     local far = false
     for i = 1, #list do
         local q = list[i]
@@ -244,7 +289,7 @@ function Win:new()
     local o = ISPanel.new(self, 0, 0, 400, 300)
     o.background = false
     o.sel, o.selGid, o.openGid, o.top, o.last = nil, nil, nil, 1, 1
-    o.groups, o.items, o.empty = {}, {}, {}
+    o.groups, o.items, o.empty, o.lead = {}, {}, {}, {}
     o:setWantKeyEvents(true)
     return o
 end
@@ -269,7 +314,11 @@ function Others.layout(sw, sh, f, S)
     return L
 end
 -- content: the height of all there is to show. More than fits: the list is as high as it may be.
-function Others.tall(L, sh, f, content)
+-- head: how many lines stand above the list (where you stand with your own people): the list
+-- begins under them.
+function Others.tall(L, sh, f, content, head)
+    L.leadY = L.listY
+    if head ~= nil and head > 0 then L.listY = L.listY + head * f + L.after end
     local foot = f + L.pad
     local most = math.floor(sh * Others.MOST_H) - L.listY - foot - math.floor(L.pad / 2)
     L.listH = math.max(L.step, math.min(content, most))
@@ -333,7 +382,10 @@ function Win:fill(list, now, s)
         self.empty = HN.TalkUI.wrap(T("empty"), FONT, L.w - L.pad * 2)
         tall = #self.empty * f
     end
-    Others.tall(L, sh, f, tall)
+    -- where you stand with your own people: above the list and not of it
+    local own = stand(p, now)
+    self.lead = own ~= nil and HN.TalkUI.wrap(own, FONT, L.w - L.pad * 2) or {}
+    Others.tall(L, sh, f, tall, #self.lead)
     -- the last place the list can be turned to: from there on everything fits
     local last, room = #items + 1, L.listH
     while last > 1 and items[last - 1].h <= room do
@@ -369,6 +421,7 @@ function Win.draw(self)
         self:drawTextCentre("x", L.w - L.pad, L.headY - 1, d[1], d[2], d[3], 1, FONT)
     end
     local items = self.items
+    for i = 1, #self.lead do Style.text(self, S, S.text, self.lead[i], L.pad, L.leadY + (i - 1) * f, FONT) end
     local y, bottom = L.listY, L.listY + L.listH
     for i = 1, #self.empty do Style.text(self, S, d, self.empty[i], L.pad, y + (i - 1) * f, FONT) end
     for i = self.top, #items do
@@ -617,7 +670,14 @@ function Others.reset()
     Others.close()
     Others.win = nil
 end
+-- Your character dies: the group passes on (HN_Lead: to your second, or it is one fewer in a house
+-- somebody else leads). Once for a death; the game sends it only for a player of this machine.
+function Others.onDeath(player)
+    if player == nil or not RT.active or HN.Lead == nil or HN.Grudge == nil then return end
+    HN.tryOnce("lead.death", HN.Lead.youDied, HN.Grudge.key(player))
+end
 Events.OnKeyPressed.Add(Others.onKeyPressed)
 Events.OnGameStart.Add(Others.reset)
+Events.OnPlayerDeath.Add(Others.onDeath)
 
 return Others

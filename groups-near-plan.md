@@ -106,6 +106,46 @@ Joe, 2026-12-25: "And groups, have that take care of recruiting and merging." Gr
 
 Once a game day for each group (one pass over the faces its people know). The weighing: when somebody is asked, or once an hour for each survivor on paper as before. Nothing every second.
 
+## Stage 2b: who leads, and your second
+
+Joe, 2026-12-25: "Yes, an NPC can lead a group. They just can't take you over unless you die, at which case it passes to a lieutenant that you've chosen or voted for depending on your group ethics and they take over. The Lt. Also runs the base while you're away and reports back over radio. Radio operates with vanilla radio ranges"
+
+### What you see
+
+| What | How you see it |
+|---|---|
+| You lead your own people | Nobody of them takes that from you while you live. |
+| You move in with others | Their leader leads. The house goes on deciding for itself: it sends callers, trades, quarrels. People who come to the door speak to the leader, not to you. |
+| Your second | Tell one of yours: "If anything happens to me, you're in charge." They say yes or no. If you name nobody, your people look to the one they listen to most. The window "People you know" says who it is. |
+| You are out and somebody comes to the door | Your second, if at home, answers what one of the house can: gives food or turns them away, pays a demand or defies it, takes in what is brought. Trade, warnings, peace and living together wait for you. |
+| The report | Your second says it into their walkie there and then. You hear it if yours is on, on your people's channel, and within the reach of their set. If not, they tell you when you are back. |
+| What they gave | It is gone from your food store when you look. |
+| You die | Your second leads your people. The houses and the base are theirs. Your next character is a stranger to that lead and can ask to live there. |
+
+### How it works underneath
+
+- `HN_Lead.lua`. `Lead.of(gid)`: you, when the group formed round you; the one who was left the lead (`g.lead`), in a house you moved into or after your death; nobody in particular among survivors only (whoever is listened to most, as before).
+- `Group.voice` and the new `Group.youLead` ask it through one hook (`Group.leadHook`). The daily thinking of a group (callers, trade, feuds, recruiting) stops only for a group you lead.
+- `Lead.second(gid)`: `g.lt = { id, how }`. Chosen in a talk (thread `second`; they weigh it), or settled by the group (most say). `Lead.waysHook` is the seam for group ethics, which the mod does not have yet: until it does, your choice holds, and if you made none the group's.
+- At the door: `Lead.door` from `Visit.absent` (on paper) and from the door talk between two bodies. What was given is a sign `owed`, taken out of the store when you stand at it.
+- The report: `Air.speak` from the second's own set. Reach, channel and battery are the set's own; nothing is added. `Lead.heard` asks whether your set is on, on that channel and in that reach.
+- Death: `Events.OnPlayerDeath` (in `HN_Others.lua`) calls `Lead.youDied`.
+
+### Call rates
+
+- `Lead.of`: whenever somebody asks who speaks for a group. One table read for a group with no player in it and no lead left to anybody; a few more otherwise. Nothing by the clock.
+- `Lead.second`: when somebody is at your door, in a talk, and twice a second while the window is open.
+- `Lead.door`, `Lead.report`: once for each caller while you are out.
+- `Lead.youDied`: on your death.
+
+### Not in stage 2b
+
+- Group ethics (who may name the second). A seam only.
+- You answering over the radio ("give them nothing"). The second decides alone.
+- More of "running the base" than the door: jobs, building and stores belong to the base.
+- You rising to lead a house you moved into.
+- Your next character is still known to everybody as the old one (the whole mod has no notion of a new character yet).
+
 ## Stage 3: real wars
 
 Raids and fights can kill, near and far. Groups have ground they care about, and can lose it or win it. A war starts for reasons people can name, spreads through friends of the harmed, and ends by peace, by leaving, or by one side being finished.

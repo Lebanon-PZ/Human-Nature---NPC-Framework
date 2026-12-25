@@ -134,14 +134,15 @@ local function groupsNear()
     C.SHORT.food = function() return 1 end
     H.expect(E.intend(ga, "ask", gy, { kind = "food" }, G.now()) == true and V.from(ga) ~= nil and V.from(ga).k == "ask", "they mean to ask you for food, and know the way: somebody sets out the same hour")
     v = V.from(ga)
-    H.expect(run(V, v, function() return v.leg ~= "in" end) and v.res == "heard", "you are far off, and one of yours is in: they are heard out")
-    signs = P.signs(YOU)
-    H.expect(#signs == 1 and signs[1].k == "told" and signs[1].by == mine.id and signs[1].what == "ask", "and that one has it to tell you")
+    H.expect(run(V, v, function() return v.leg ~= "in" end) and (v.res == "given" or v.res == "no"), "you are far off, and one of yours is in: the one who stands in for you answers them (tests/groups/lead.lua)")
+    signs = {}
+    for _, s in ipairs(P.signs(YOU)) do if s.k == "told" then signs[#signs + 1] = s end end
+    H.expect(#signs == 1 and signs[1].by == mine.id and signs[1].what == "ask" and signs[1].res == v.res, "and that one has it to tell you")
     local c = talkWith(mine)
     H.expect(T.facts["news.callers"](c) == true and T.facts["news.ask"](c) == true and T.facts["news.warn"](c) == false and T.facts["news.callers"](talkWith(A[2])) == false, "only the one who was there brings it up, and says what it was")
     T.effects["news"](c, "told")
     k = P.knowOf(YOU, ga)
-    H.expect(#P.signs(YOU) == 0 and k.log[1].k == "ask" and k.log[1].res == "told" and k.log[1].how == "told" and T.facts["news.callers"](c) == false, "told once: it is in what you know of them, and not brought up again")
+    H.expect(k.log[1].k == "ask" and k.log[1].res == v.res and k.log[1].how == "told" and T.facts["news.callers"](c) == false, "told once: it is in what you know of them, and not brought up again")
     nothingFailed({ "visit", "parley", "envoy", "war" })
     HN.removeAll()
 
@@ -599,6 +600,57 @@ local function groupsNearDoor()
     H.expect(string.find(lastSaid(), "doortell", 1, true) ~= nil and #signs == 1 and signs[1].k == "told" and signs[1].by == mine.id and signs[1].what == "warn", "yours says they will tell you, and has it to tell")
     own(q, 4000)
     H.expect(v.leg == "out" and v.res == "heard" and ((G.get(ga).mem or {})["player"] or {}).warned == nil, "they go home; you are not warned until you are told")
+    HN.removeAll()
+
+    -- what one of the house can answer, the one who stands in for you answers at the door (HN_Lead)
+    world()
+    q = inPerson(A[1])
+    mine = person({ kindness = 95 }, false, 112, 100)
+    mine.party = { w = "player", at = 1, why = "love" }
+    HN.Party.touch()
+    local nearer = person(nil, false, 104, 100)
+    nearer.party = { w = "player", at = 1, why = "love" }
+    HN.Party.touch()
+    G.touch(); G.sync()
+    G.get(G.of("player")).lt = { id = mine.id, how = "chosen", at = G.now() }
+    for _ = 1, 6 do HN.Grudge.deed(mine, A[1].id, "saved") end
+    m = inPerson(mine)
+    inPerson(nearer)
+    px = 190.5
+    v = V.start(ga, "ask", "player", { A[1] }, { kind = "food" }, G.now())
+    at(q, 102, 100); own(q)
+    own(q)
+    at(m, 103, 100)
+    own(q)
+    own(q, 4000)
+    signs = P.signs("player")
+    H.expect(HN.Lead.second(G.of("player"), G.now()) == mine.id and V.live[v.id].host == mine.id, "(the one you chose stands in for you, and comes to the door, though another of yours stands nearer)")
+    H.expect(string.find(lastSaid(), "lead_given", 1, true) ~= nil and #signs == 2 and signs[2].k == "told" and signs[2].res == "given" and signs[2].by == mine.id, "asked for food, your second says yes at the door, and has it to tell you")
+    own(q, 4000)
+    H.expect(v.leg == "out" and v.res == "given", "they go home with that answer")
+    HN.removeAll()
+
+    -- a house somebody else leads, and you are in: it is not you they speak to
+    world()
+    local B = { person(nil, true, 150, 100), person(nil, false, 150, 100) }
+    household(B[1], B[2])
+    G.sync()
+    for _, b in ipairs(B) do HN.Meet.face(b, "player", HN.Places.now()) end
+    HN.Recruit.youJoin("player", ga, G.now())
+    G.sync()
+    local lead = HN.Lead.of(G.of("player"), G.now())
+    q = inPerson(B[1])
+    m = inPerson(S.get(lead))
+    at(m, 110, 100)
+    v = V.start(B[1].grp, "warn", "player", { B[1] }, nil, G.now())
+    at(q, 102, 100); own(q)
+    own(q)
+    H.expect(lead ~= nil and lead ~= "player" and v.leg == "door" and q.st.toYou == nil and V.live[v.id].host == lead, "you are in, in a house somebody else leads: they call for the one who leads, and do not walk up to you")
+    at(m, 103, 100)
+    own(q)
+    own(q, 4000)
+    signs = P.signs("player")
+    H.expect(q.st.toYou == nil and string.find(lastSaid(), "doortell", 1, true) ~= nil and #signs == 1 and signs[1].by == lead, "the two of them speak; the one who leads has it to tell")
     HN.removeAll()
 
     -- you are out, and nobody comes: a note

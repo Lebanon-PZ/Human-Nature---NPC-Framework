@@ -388,7 +388,7 @@ function Barter.think(gid, g, now)
             if m.missed >= Barter.MISSES then m.std, m.expect = nil, nil else m.expect = now + Barter.EXPECT end
         end
     end
-    if Group.isYours(gid) or g.hh == nil or Envoy.busy(gid) ~= nil then return nil end
+    if Group.youLead(gid) or g.hh == nil or Envoy.busy(gid) ~= nil then return nil end
     local have, want = Barter.wares(gid, now)
     if have == nil then return nil end
     local side = Barter.partner(gid, have, want, now)

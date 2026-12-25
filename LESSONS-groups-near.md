@@ -68,3 +68,36 @@ end
 **The lesson.** Count how often a thing ends well, not only whether it can. A check that says "they ask" is not a check that says "it works".
 
 **Try it yourself.** Run `DBG=1 lua5.1 tests/test_groups.lua 2>&1 | grep -A3 MONTH`. It prints what thirty made-up days brought: how many set out for what, and how it went.
+
+## Who leads, and your second: one question, asked in one place
+
+**What we built.** A survivor can lead a group, also one you live in. Your own people stay yours while you live. You name a second, or your people settle on one. When you are out, the second answers the door and tells you over the radio. When you die, the second leads.
+
+**The idea: a hook, so one file can change the answer everywhere.** Many files ask "who speaks for this group?" (`Group.voice`). We did not touch those files. `HN_Group` got one empty slot, and `HN_Lead` puts its own function in it:
+
+```lua
+-- in HN_Group.lua
+Group.leadHook = nil
+function Group.voice(gid, now)
+    if Group.leadHook ~= nil then
+        local who = Group.leadHook(gid, now or Group.now())
+        if who ~= nil then return who end      -- somebody leads: that is the voice
+    end
+    ...                                        -- nobody in particular: as before
+end
+
+-- in HN_Lead.lua
+Group.leadHook = Lead.of
+```
+
+**Why it works.** A function is a value in Lua, like a number. A table field can hold one, and whoever loads later can fill it. `Lead.of` gives `nil` for a group with no player and no lead left to anybody, so far-away groups behave exactly as they did.
+
+**What went wrong.**
+- **Two meanings in one question.** "Is this group yours?" was asked for two reasons: "do they come to your door in person?" and "do they stop deciding for themselves?". With a survivor leading a house you live in, the answers differ. The second reason got its own question, `Group.youLead`.
+- **A reason filed under the wrong name.** When the second gave food, the thanks were written down with the second as the one of theirs who saw it. The second is not one of theirs, so the group never counted it. A check on the reason itself found it.
+- **Lines too long for the screen.** The first radio lines were up to 100 letters. The talk tool allows 75 and refused all of them. Short lines are also easier to understand over a radio.
+- **A check that could not fail.** Seven of 45 break-it runs passed with the mistake in. One example: "a kind second gives" was only ever checked with a second who was kind and also liked the callers, so taking kindness out changed nothing. Now each is checked by itself.
+
+**The lesson.** When one question starts getting two different answers, it was two questions all along. Split it before adding rules.
+
+**Try it yourself.** In `HN_Lead.lua` change `Lead.GIVE = { like = 1, kind = 0.3, base = -6 }` to `base = 6`. Run `lua5.1 tests/test_groups.lua` and read which checks notice that every second now gives food away.

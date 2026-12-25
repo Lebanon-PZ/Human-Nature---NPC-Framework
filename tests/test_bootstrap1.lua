@@ -30538,8 +30538,8 @@ local function section129()
     local function slurp(p) local f = io.open(p, "rb"); local s = f:read("*a"); f:close(); return (string.gsub(s, "\r\n", "\n")) end
     H.expect(slurp(LUAROOT .. "/shared/Translate/EN/IG_UI.json") == T.json(data) and slurp(LUAROOT .. "/shared/HumanNature/HN_TalkData.lua") == T.data(data), "the game's files are built from the writing as it is now (else: lua5.1 tools/talk.lua)")
     -- (groups-near-plan.md: the talk between groups takes its facts from HN_Parley, which the game loads by itself)
-    for _, m in ipairs({ "Group", "Commons", "Envoy", "Barter", "War", "Visit", "Parley", "Recruit" }) do package.loaded["HumanNature/HN_" .. m] = nil end
-    require "HumanNature/HN_Recruit"
+    for _, m in ipairs({ "Group", "Commons", "Envoy", "Barter", "War", "Visit", "Parley", "Recruit", "Lead" }) do package.loaded["HumanNature/HN_" .. m] = nil end
+    require "HumanNature/HN_Lead"
     local known = { fact = function(n) return Th.facts[n] ~= nil end, slot = function(n) return Th.slots[n] ~= nil end, effect = function(n) return Th.effects[n] ~= nil end, voices = Th.VOICES, near = Th.NEAR }
     local Check = require "HumanNature/HN_TalkCheck"
     local bad = Check.run(data, known)

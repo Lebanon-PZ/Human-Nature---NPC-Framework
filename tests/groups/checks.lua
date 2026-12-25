@@ -4,7 +4,7 @@
 -- New checks go in a function of their own, called at the end.
 
 local HN
-local GROUP_MODS = { "Group", "Commons", "Envoy", "Barter", "War", "GroupCheck", "Visit", "Parley", "Recruit" }
+local GROUP_MODS = { "Group", "Commons", "Envoy", "Barter", "War", "GroupCheck", "Visit", "Parley", "Recruit", "Lead" }
 ONLY_GROUP = ONLY_GROUP -- (a check may ask for fewer of the files: { Group = true })
 
 -- A fresh session with the group files on top of the mod.

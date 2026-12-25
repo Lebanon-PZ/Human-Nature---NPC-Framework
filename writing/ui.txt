@@ -575,6 +575,14 @@ text IGUI_HN_others_opt_tip = The other groups of survivors you have met, and ho
 text IGUI_HN_others_title = People you know
 text IGUI_HN_others_empty = You have not met anybody who belongs with others yet.
 text IGUI_HN_others_foot = Click a row for more.  %1 or Esc: put it away
+# Where you stand with your own people: above the list, only when you live with others. %1: a name you know.
+text IGUI_HN_others_lead_chosen = You lead. Your second is %1: your choice.
+text IGUI_HN_others_lead_chosen_noname = You lead. You have chosen a second.
+text IGUI_HN_others_lead_voted = You lead. Your people look to %1 when you are away.
+text IGUI_HN_others_lead_voted_noname = You lead. Your people look to one of their own when you are away.
+text IGUI_HN_others_lead_alone = You lead. Nobody stands in for you.
+text IGUI_HN_others_lead_theirs = %1 leads the house you live in.
+text IGUI_HN_others_lead_theirs_noname = Somebody whose name you don't know leads the house you live in.
 # What you call them. %1, %2: names you know.
 text IGUI_HN_others_name_voice = %1's people
 text IGUI_HN_others_name_with = The people with %1
@@ -692,6 +700,11 @@ text IGUI_HN_others_came_you_silent = You gave no answer.
 text IGUI_HN_others_came_you_unheard = You would not hear them.
 text IGUI_HN_others_came_note = You found their note.
 text IGUI_HN_others_came_away = You were not there.
+text IGUI_HN_others_came_yours_gave = Your people gave them some.
+text IGUI_HN_others_came_yours_sent = Your people sent them away.
+text IGUI_HN_others_came_yours_paid = Your people gave way.
+text IGUI_HN_others_came_yours_refused = Your people refused.
+text IGUI_HN_others_came_yours_took = Your people took it in.
 text IGUI_HN_others_came_looted = They went through your food store.
 text IGUI_HN_others_came_beaten = They were beaten off.
 text IGUI_HN_others_came_won = They won the fight.

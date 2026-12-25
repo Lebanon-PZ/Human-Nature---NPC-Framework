@@ -750,7 +750,7 @@ end
 function Envoy.think(gid, g, now)
     if not Envoy.ON then return nil end
     Envoy.dues(gid, now)
-    if Group.isYours(gid) or g.hh == nil or Envoy.busy(gid) ~= nil then return nil end
+    if Group.youLead(gid) or g.hh == nil or Envoy.busy(gid) ~= nil then return nil end
     if g.intent ~= nil and now - g.intent.at > Envoy.INTENT_MIN then g.intent = nil end
     local voice = Store.get(Group.voice(gid, now) or "")
     -- pay what is owed

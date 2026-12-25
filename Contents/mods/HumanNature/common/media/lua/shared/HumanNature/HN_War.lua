@@ -619,7 +619,7 @@ end
 ---------------------------------------------------------------------------
 
 function War.think(gid, g, now)
-    if not War.ON or Group.isYours(gid) or g.hh == nil or Envoy.busy(gid) ~= nil then return nil end
+    if not War.ON or Group.youLead(gid) or g.hh == nil or Envoy.busy(gid) ~= nil then return nil end
     local sides = {}
     for s in pairs(Envoy.known(gid)) do sides[#sides + 1] = s end
     table.sort(sides)

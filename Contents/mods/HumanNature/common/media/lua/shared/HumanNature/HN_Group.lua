@@ -152,6 +152,17 @@ function Group.isYours(gid)
     for _ in pairs(g.you) do return true end
     return false
 end
+-- Do you have the say in it? In a group with you in it, you; unless somebody else leads it
+-- (Group.leadHook, fn(gid, now) -> an id or your key, or nil: HN_Lead). Such a group decides for itself.
+Group.leadHook = nil
+function Group.youLead(gid)
+    if not Group.isYours(gid) then return false end
+    if Group.leadHook ~= nil then
+        local who = Group.leadHook(gid, Group.now())
+        if who ~= nil then return not isPerson(who) end
+    end
+    return true
+end
 -- The group of a record, an id, or your key; or nil.
 function Group.of(who)
     if type(who) == "table" then
@@ -754,6 +765,10 @@ function Group.says(gid, now)
 end
 -- Who speaks for them: you, in a group of yours; else whoever has the most say.
 function Group.voice(gid, now)
+    if Group.leadHook ~= nil then
+        local who = Group.leadHook(gid, now or Group.now())
+        if who ~= nil then return who end
+    end
     local keys = Group.keys(gid)
     if #keys > 0 then return keys[1] end
     return Group.says(gid, now).top

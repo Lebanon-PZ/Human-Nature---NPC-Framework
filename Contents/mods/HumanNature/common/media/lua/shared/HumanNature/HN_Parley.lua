@@ -275,6 +275,14 @@ function Parley.seek()
                 Parley.mark(key, s.from, s.what, "note", "in", s.at)
                 table.remove(l, i)
             end
+        elseif s.k == "owed" then
+            -- (what one of yours gave at the door while you were out: it is gone from the store when you look)
+            local box = Visit.yourStore(key)
+            if box == nil then table.remove(l, i)
+            elseif HN.dist2(px, py, box.x + 0.5, box.y + 0.5) <= Parley.STORE_R * Parley.STORE_R then
+                HN.tryOnce("parley.settle", settle, key, s)
+                table.remove(l, i)
+            end
         elseif s.k == "raid" then
             local box = Visit.yourStore(key) or Visit.yourHome(key)
             if box == nil then table.remove(l, i)
@@ -618,21 +626,38 @@ Thread.facts["news.truce"] = newsIs("truce")
 Thread.facts["news.raid"] = newsIs("raid")
 Thread.facts["news.invite"] = newsIs("invite")
 Thread.facts["news.join"] = newsIs("join")
-Thread.effects["news"] = function(c)
-    local s = news(c)
-    if s == nil then return end
+-- (what the one in charge did about it: HN_Lead)
+local function newsRes(...)
+    local want = { ... }
+    return function(c)
+        local s = news(c)
+        for i = 1, #want do if s ~= nil and s.k == "told" and s.res == want[i] then return true end end
+        return false
+    end
+end
+Thread.facts["news.given"] = newsRes("given")
+Thread.facts["news.sentoff"] = newsRes("no")
+Thread.facts["news.paid"] = newsRes("gave")
+Thread.facts["news.defied"] = newsRes("refused")
+Thread.facts["news.took"] = newsRes("taken", "paid", "part")
+-- You have been told of it: to your face, or over the air (HN_Lead).
+function Parley.told(key, s, how)
     if s.k == "raid" then
         s.by = nil -- (told: the gap in the store is still there to be found)
         if (s.owe or 0) == 0 and (s.took or 0) == 0 then
-            dropSign(c.who, s)
-            Parley.mark(c.who, s.from, "raid", s.won == false and "beaten" or "nothing", "told", s.at)
+            dropSign(key, s)
+            Parley.mark(key, s.from, "raid", s.won == false and "beaten" or "nothing", how or "told", s.at)
         end
         return
     end
-    dropSign(c.who, s)
+    dropSign(key, s)
     -- (now you have been told: a warning stands)
-    if s.what == "warn" and Group.get(s.from) ~= nil then Group.slot(s.from, Group.side(c.who)).warned = Group.now() end
-    Parley.mark(c.who, s.from, s.what, "told", "told", s.at)
+    if s.what == "warn" and Group.get(s.from) ~= nil then Group.slot(s.from, Group.side(key)).warned = Group.now() end
+    Parley.mark(key, s.from, s.what, s.res or "told", how or "told", s.at)
+end
+Thread.effects["news"] = function(c)
+    local s = news(c)
+    if s ~= nil then Parley.told(c.who, s, "told") end
 end
 
 ---------------------------------------------------------------------------

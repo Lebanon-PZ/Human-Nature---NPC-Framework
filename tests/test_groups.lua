@@ -22,7 +22,7 @@ GROUPS_LINE0 = lines + 1 -- (a line number in an error, less this, is the line i
 local checks = read("tests/groups/checks.lua")
 local tally = string.find(checks, "\nH%.done%(%)%s*$")
 assert(tally ~= nil, "the tally at the end of tests/groups/checks.lua was not found")
-checks = string.sub(checks, 1, tally) .. "\n" .. read("tests/groups/near.lua") .. "\n" .. read("tests/groups/recruit.lua") .. "\nH.done()\n"
+checks = string.sub(checks, 1, tally) .. "\n" .. read("tests/groups/near.lua") .. "\n" .. read("tests/groups/recruit.lua") .. "\n" .. read("tests/groups/lead.lua") .. "\nH.done()\n"
 local chunk, err = loadstring(world .. "\n" .. checks, "=world+checks")
 assert(chunk, err)
 chunk()

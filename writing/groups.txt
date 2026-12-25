@@ -220,6 +220,11 @@ thread news
   again always
   step start
     they newsraid if news.raid
+    they newsgiven if news.given
+    they newssentoff if news.sentoff
+    they newspaid if news.paid
+    they newsdefied if news.defied
+    they newstook if news.took
     they newsdemand if news.demand
     they newswarn if news.warn
     they newstruce if news.truce
@@ -991,3 +996,213 @@ words moveoutok
   plain  If that's what you want. Take care out there.
   sweet  Oh. We'll miss having you here with us.
   sweet  I wish you'd stay, but I understand. Be safe.
+
+# --- Who leads, and your second (HN_Lead) ---
+
+thread second
+  ask   If anything happens to me, you're in charge.
+  when  lead.can
+  press 20
+  again always
+  step start
+    do   lead second
+    they leadyes if lead.yes
+    they leadno
+
+words leadyes
+  rough  Me? Fine. Somebody has to, and I won't run it into the ground.
+  rough  All right. If you're gone, they answer to me. Don't be gone.
+  plain  All right. I'll look after the place and the people when you're out.
+  plain  I can do that. If you don't come back, I'll keep them together.
+  sweet  You trust me with that? Then yes. I'll take care of everybody.
+  sweet  I'd be proud to. I'll keep them safe until you're home.
+
+words leadno
+  rough  No. Pick somebody else. I'm not the one for that.
+  rough  Not me. I don't want them looking at me when it goes wrong.
+  plain  I'd rather not. Ask somebody else to stand in for you.
+  plain  No, I'm not ready to answer for everybody. Not yet.
+  sweet  Oh, I couldn't. Please ask somebody the others listen to.
+  sweet  I'm sorry, no. I'd only let you down. Ask another.
+
+# What the one in charge says at the door, to those who came.
+
+words lead.given
+  rough  Wait there. You get some food, and then you go.
+  rough  We can spare a bit of food. Take it and move on.
+  plain  We can spare some food. Wait here, I'll get it for you.
+  plain  All right. I'll give you some food from our store.
+  sweet  Of course we'll share our food. Wait, I'll bring you some.
+  sweet  Nobody should go hungry. I'll get you some food.
+
+words lead.sentoff
+  rough  No. We've got nothing for you here. Go.
+  rough  Not from us. Try another door.
+  plain  I'm sorry, we can't give you anything. You'll have to go.
+  plain  No. We need what we have. I can't help you.
+  sweet  I'm so sorry. We have too little ourselves to give any away.
+  sweet  I wish I could help. We can't spare anything, truly.
+
+words lead.paid
+  rough  Fine. Take what you came for and get off our doorstep.
+  rough  You'll get your food. Then we're done, you hear?
+  plain  All right. You'll get the food. Let that be the end of it.
+  plain  We'll hand over the food. We don't want a fight over this.
+  sweet  Please, no trouble. We'll give you the food you want.
+  sweet  You can have it. Just leave us in peace afterwards.
+
+words lead.defied
+  rough  You get nothing from this house. Now walk away.
+  rough  No. Come and take it, if you think you can.
+  plain  No. We're not handing anything over. That's my answer.
+  plain  We won't pay you. You should leave now.
+  sweet  I can't give in to that. Please go, before somebody gets hurt.
+  sweet  No. I won't hand over what my people need. Please leave.
+
+words lead.took
+  rough  I'll take that. I'll say who it came from.
+  rough  Hand it over. They'll hear it was you who brought it.
+  plain  Thank you. I'll take it in, and say that you came.
+  plain  I'll take that for the house. They'll hear about it from me.
+  sweet  That's kind of you. I'll take it in and say who brought it.
+  sweet  Thank you so much. Everybody will know it came from you.
+
+# What your second says into their set, to you. Each line stands by itself.
+
+words lead.air.given
+  rough  Calling from the house. People begged for food. I gave them some.
+  rough  It's me, at home. Some people asked for food. I let them have a bit.
+  plain  Calling from the house. People asked for food, and I gave them some.
+  plain  This is home. Somebody came asking for food. I gave them a little.
+  sweet  It's me, from home. Hungry people came by. I gave them some food.
+  sweet  Calling from home. People asked us for food. I couldn't say no.
+
+words lead.air.sentoff
+  rough  Calling from the house. People begged for food. I sent them away.
+  rough  It's me, at home. Some people asked for food. They got nothing.
+  plain  Calling from the house. People asked for food. I turned them away.
+  plain  This is home. Somebody came asking for food. I said we had none.
+  sweet  It's me, from home. People asked for food. I had to send them away.
+  sweet  Calling from home. People asked us for food. I told them no. Sorry.
+
+words lead.air.paid
+  rough  Calling from the house. People demanded our food. I paid them to go.
+  rough  It's me, at home. We got leaned on for food. I gave it up.
+  plain  Calling from the house. People demanded food. I gave it to them.
+  plain  This is home. A group demanded food from us. I handed it over.
+  sweet  It's me, from home. People demanded food. I paid, so nobody got hurt.
+  sweet  Calling from home. They demanded food. I was afraid, so I paid.
+
+words lead.air.defied
+  rough  Calling from the house. People demanded our food. I told them no.
+  rough  It's me, at home. We got leaned on for food. I gave them nothing.
+  plain  Calling from the house. People demanded food. I refused them.
+  plain  This is home. A group demanded food. I said no. They left angry.
+  sweet  It's me, from home. People demanded food. I said no. They'll be back.
+  sweet  Calling from home. They demanded food, and I refused. Come home soon.
+
+words lead.air.took
+  rough  Calling from the house. People left something for us. I've got it.
+  rough  It's me, at home. Somebody brought us goods. I took them in.
+  plain  Calling from the house. People brought us something. I took it in.
+  plain  This is home. Somebody handed over goods for us. I have them here.
+  sweet  It's me, from home. People brought us things. I've kept them for you.
+  sweet  Calling from home. Somebody brought us a few things. I took them in.
+
+words lead.air.trade
+  rough  Calling from the house. People came to trade. I said come back later.
+  rough  It's me, at home. Traders at the door. I sent them off for now.
+  plain  Calling from the house. People came to trade. I said you were out.
+  plain  This is home. Somebody wants to trade with you. They'll come again.
+  sweet  It's me, from home. People came to trade. I asked them to come again.
+  sweet  Calling from home. People hoped to trade with you. I said later.
+
+words lead.air.warn
+  rough  Calling from the house. People came to warn us off. Not friendly.
+  rough  It's me, at home. Somebody left a warning for you. Hear it from me.
+  plain  Calling from the house. People came with a warning for you.
+  plain  This is home. Somebody came to warn you. I'll tell you all of it.
+  sweet  It's me, from home. People came with a warning for you. I'm uneasy.
+  sweet  Calling from home. Somebody came to warn you. Let me tell you later.
+
+words lead.air.truce
+  rough  Calling from the house. People came offering peace. Yours to answer.
+  rough  It's me, at home. Somebody wants peace with you. I said wait for you.
+  plain  Calling from the house. People came to offer you peace.
+  plain  This is home. Somebody came to make peace. That is for you to decide.
+  sweet  It's me, from home. People came offering peace. I hope you say yes.
+  sweet  Calling from home. Somebody wants peace with you. They'll come again.
+
+words lead.air.invite
+  rough  Calling from the house. Some group wants you to live with them.
+  rough  It's me, at home. People asked you to move in with them. Your call.
+  plain  Calling from the house. People asked you to come and live with them.
+  plain  This is home. A group asked you to live with them. Yours to answer.
+  sweet  It's me, from home. People asked you to come and live with them.
+  sweet  Calling from home. Some people would like you to live with them.
+
+words lead.air.join
+  rough  Calling from the house. Some group wants to move in with us.
+  rough  It's me, at home. People asked to live here with us. Your call.
+  plain  Calling from the house. People asked if they can live here with us.
+  plain  This is home. A group asked to move in with us. I said you'd decide.
+  sweet  It's me, from home. People asked if they could live with us.
+  sweet  Calling from home. Some people would like to live here with us.
+
+words lead.air.held
+  rough  Calling from the house. We got attacked. We beat them off.
+  rough  It's me, at home. Raiders hit the house. They ran. We're standing.
+  plain  Calling from the house. We were attacked, and we drove them off.
+  plain  This is home. People came to rob us. We fought, and they left.
+  sweet  It's me, from home. We were attacked. We held. Please come home.
+  sweet  Calling from home. People attacked us. They're gone. We're all right.
+
+words lead.air.lost
+  rough  Calling from the house. We got attacked. They took our food.
+  rough  It's me, at home. Raiders hit the house and took our food.
+  plain  Calling from the house. We were attacked. They took food. Come home.
+  plain  This is home. People robbed us. We couldn't hold them.
+  sweet  It's me, from home. We were attacked. They took our food. I'm sorry.
+  sweet  Calling from home. People attacked us and robbed the food store.
+
+# What the one in charge tells you to your face, when the set did not reach you.
+
+words newsgiven
+  rough  People came begging for food while you were out. I gave them some.
+  rough  Some people asked for food at the door. I let them have a bit.
+  plain  People came asking for food while you were out. I gave them some.
+  plain  Somebody came to ask for food. I gave them a little from our store.
+  sweet  Hungry people came by while you were out. I gave them some food.
+  sweet  People asked us for food, and I couldn't say no. I gave them some.
+
+words newssentoff
+  rough  People came begging for food while you were out. I sent them away.
+  rough  Some people asked for food at the door. They got nothing from me.
+  plain  People came asking for food while you were out. I turned them away.
+  plain  Somebody came to ask for food. I told them we had none to spare.
+  sweet  People asked for food while you were out. I had to send them away.
+  sweet  Some people asked us for food. I told them no. It didn't feel good.
+
+words newspaid
+  rough  People demanded our food while you were out. I paid them to go.
+  rough  We got leaned on for food. I gave it up. There were too many.
+  plain  People demanded food while you were out. I gave it to them.
+  plain  A group came with a demand for food. I handed it over from our store.
+  sweet  People demanded food while you were out. I paid, so nobody got hurt.
+  sweet  They demanded food from us. I was afraid for everybody, so I paid.
+
+words newsdefied
+  rough  People demanded our food while you were out. I told them no.
+  rough  We got leaned on for food. I gave them nothing. They'll be back.
+  plain  People demanded food while you were out. I refused. They may return.
+  plain  A group came with a demand for food. I said no. They left angry.
+  sweet  People demanded food while you were out. I said no. They'll be back.
+  sweet  They demanded food from us, and I refused. I hope that was right.
+
+words newstook
+  rough  People left something for us while you were out. I've got it.
+  rough  Somebody brought us goods. I took them in. They're in my pack.
+  plain  People brought us something while you were out. I have it here.
+  plain  Somebody came to hand over goods for us. I'm carrying them for you.
+  sweet  People brought us things while you were out. I've kept them for you.
+  sweet  Somebody brought us a few things. Wasn't that kind? I have them.

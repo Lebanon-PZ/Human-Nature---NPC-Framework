@@ -526,7 +526,7 @@ end
 ---------------------------------------------------------------------------
 
 function Recruit.think(gid, g, now)
-    if not Recruit.ON or Group.isYours(gid) or g.hh == nil or Envoy.busy(gid) ~= nil then return nil end
+    if not Recruit.ON or Group.youLead(gid) or g.hh == nil or Envoy.busy(gid) ~= nil then return nil end
     local p = player()
     local key = p ~= nil and Grudge.key(p) or nil
     local side = key ~= nil and Group.side(key) or nil
@@ -592,7 +592,7 @@ function Recruit.think(gid, g, now)
         end
     end
     -- you, alone or with one other
-    if key ~= nil and Group.size(side) <= 2 and Group.knows(gid, side) then
+    if key ~= nil and side ~= gid and Group.size(side) <= 2 and Group.knows(gid, side) then
         local memo = Visit.memo(gid, key)
         if (memo.invitedAt == nil or now - memo.invitedAt >= Recruit.AGAIN) and Group.standing(gid, side, now).like >= Recruit.LIKE
             and Envoy.intend(gid, "invite", side, nil, now) then

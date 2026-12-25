@@ -366,11 +366,12 @@ end
 -- Once a game day for each group, after everything else it might do: pay you back what it owes;
 -- bring things to trade.
 function Visit.think(gid, g, now)
-    if not Visit.ON or Group.isYours(gid) or g.hh == nil or Envoy.busy(gid) ~= nil then return nil end
+    if not Visit.ON or Group.youLead(gid) or g.hh == nil or Envoy.busy(gid) ~= nil then return nil end
     local p = player()
     if p == nil then return nil end
     local key = Grudge.key(p)
     local side = Group.side(key)
+    if side == gid then return nil end -- (you live with them: nobody calls at their own door)
     if g.intent ~= nil then -- (something they have had in mind since before they knew where you live)
         return Visit.plan(gid, now) ~= nil and g.intent.k or nil
     end
@@ -539,15 +540,21 @@ function Visit.absent(v, now)
         end
         local n = 0
         if won then for _, r in ipairs(who) do if Health.overall(r) >= 50 then n = n + Visit.BAGS end end end
-        if P ~= nil then P.sign(v.to, { k = "raid", from = v.from, by = hosts[1] ~= nil and hosts[1].id or nil, owe = n, who = v.who, hurt = hurt, won = won, at = now }) end
+        local sign = { k = "raid", from = v.from, by = hosts[1] ~= nil and hosts[1].id or nil, owe = n, who = v.who, hurt = hurt, won = won, at = now }
+        if P ~= nil then P.sign(v.to, sign) end
+        -- (your second says it into their set there and then: HN_Lead)
+        if P ~= nil and HN.Lead ~= nil and #hosts > 0 then HN.tryOnce("lead.raided", HN.Lead.raided, v, hosts, won, sign, now) end
         if won then Group.note(v.from, Group.side(v.to), { k = "settled", v = War.SETTLED.won, src = who[1].id, what = "took what they felt they were owed" }, now) end
         HN.log(Group.name(v.from) .. " raid your place while you are away: " .. (won and "they go through the food store" or "your people beat them off"))
         return leave(v, won and "won" or "lost")
     end
     if #hosts > 0 then
-        if P ~= nil then P.sign(v.to, { k = "told", from = v.from, by = hosts[1].id, what = v.k, d = v.d, at = now }) end
-        HN.log(name(hosts[1]) .. " hears out " .. Group.name(v.from) .. " at your door while you are away (" .. v.k .. ")")
-        return leave(v, "heard")
+        -- (somebody who may answer for the house does: your second, or whoever leads it. HN_Lead)
+        local res, host = nil, nil
+        if P ~= nil and HN.Lead ~= nil then res, host = HN.tryOnce("lead.door", HN.Lead.door, v, hosts, now, true) end
+        if res == nil and P ~= nil then P.sign(v.to, { k = "told", from = v.from, by = hosts[1].id, what = v.k, d = v.d, at = now }) end
+        HN.log(name(host or hosts[1]) .. " hears out " .. Group.name(v.from) .. " at your door while you are away (" .. v.k .. ": " .. tostring(res or "heard") .. ")")
+        return leave(v, res or "heard")
     end
     if Visit.POLITE[v.k] and P ~= nil then P.sign(v.to, { k = "note", from = v.from, by = who[1].id, what = v.k, d = v.d, x = v.x, y = v.y, z = v.z, at = now }) end
     HN.log(Group.name(v.from) .. " find nobody at your place (" .. v.k .. ")")
@@ -709,6 +716,13 @@ end
 -- At the door, in peace (and with a demand)
 ---------------------------------------------------------------------------
 
+-- Those of the house who are in and up: records.
+local function inOf(l)
+    local out = {}
+    for i = 1, #l do if not down(l[i]) and not l[i].st.asleep then out[#out + 1] = l[i].rec end end
+    return out
+end
+
 -- A note at the door (a real thing: Base.Note with what it says as its name).
 function Visit.note(x, y, z, text)
     local sq = getCell():getGridSquare(x, y, z or 0)
@@ -739,6 +753,9 @@ local function door(v, L, body, rec, st, g, now)
         return leave(v, v.res or "said")
     end
     local p = youIn(v)
+    local LD = P ~= nil and HN.Lead or nil
+    -- (a house somebody else leads: it is not you they have come to see)
+    if p ~= nil and LD ~= nil and LD.theirs(v.to) then p = nil end
     local x, y = body:getX(), body:getY()
     if p ~= nil and p:isAsleep() then
         -- (somebody calls before your house: you wake)
@@ -784,6 +801,9 @@ local function door(v, L, body, rec, st, g, now)
         L.callAt = now
         say(rec, st, body, "groupcall")
         o = nearest(all2, x, y, true)
+        -- (whoever may answer for the house comes, if they are in: HN_Lead)
+        local may = LD ~= nil and LD.host(v.to, inOf(all2), Group.now()) or nil
+        for i = 1, #all2 do if may ~= nil and all2[i].rec == may then o = all2[i] end end
         if o ~= nil then
             L.host, L.hostAt, L.line = o.rec.id, now, 0
             Goals.news(o.rec.id)
@@ -802,12 +822,22 @@ local function door(v, L, body, rec, st, g, now)
     end
     if now - L.lineAt < Visit.TALK_MS then return end
     if L.line == 1 then
-        say(o.rec, o.st, o.body, hard and "groups.doornotmine" or "groups.doortell")
+        local res = nil
+        if LD ~= nil then
+            local ins = inOf(all2)
+            if LD.host(v.to, ins, Group.now()) == o.rec then res = HN.tryOnce("lead.door", LD.door, v, ins, Group.now(), youIn(v) == nil) end
+        end
+        if res ~= nil then
+            say(o.rec, o.st, o.body, LD.SAID[res] or "groups.doortell")
+            L.res = res
+        else
+            say(o.rec, o.st, o.body, hard and "groups.doornotmine" or "groups.doortell")
+            if P ~= nil then P.sign(v.to, { k = "told", from = v.from, by = o.rec.id, what = v.k, d = v.d, at = Group.now() }) end
+        end
         L.line, L.lineAt = 2, now
-        if P ~= nil then P.sign(v.to, { k = "told", from = v.from, by = o.rec.id, what = v.k, d = v.d, at = Group.now() }) end
         return
     end
-    leave(v, "heard")
+    leave(v, L.res or "heard")
 end
 
 ---------------------------------------------------------------------------
