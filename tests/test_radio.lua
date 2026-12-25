@@ -428,6 +428,36 @@ do
 end
 
 ---------------------------------------------------------------------------
+-- 8b. News of the world (HN_News is another module: here only as much of it as the radio asks for)
+---------------------------------------------------------------------------
+do
+    got = {}
+    local heard = {}
+    local a, b, far = person(8300, 11661, { trust = 80, caution = 20 }), person(8350, 11661), person(8159, 11661 + 9000)
+    H.expect(A.topic(a, G.key(player)) == nil, "without a news module: nothing changes")
+    local pieces = { { o = "n1:1", k = "fight", x = 8159, y = 11661, who = "zz", wn = "Lou Reed", on = "May West", hops = 0, sure = 1 }, { o = "n1:2", k = "hurt", x = 8159, y = 11661, who = "zz", wn = "Lou Reed", hops = 0, sure = 1 } }
+    HN.News = { top = function(r, n, now, skip) local out = {} for _, p in ipairs(r == a and pieces or {}) do if not skip(p) then out[#out + 1] = p end end return out end,
+        worth = function() return 5 end, bend = function(p) p.x = p.x + 100 return true end, hear = function(o, p, by) heard[#heard + 1] = { o.id, p, by } return p end }
+    A.with = { id = a.id, at = HN.now() }
+    A.say(offer("news")) pass(12)
+    H.expect(got[1] ~= nil and got[1].thought == "air.fight" and string.find(got[1].text, "Lou Reed", 1, true) ~= nil and string.find(got[1].text, "May West", 1, true) ~= nil, "news of the world is told in words (" .. got[1].text .. ")")
+    H.expect(#heard == 1 and heard[1][1] == b.id and heard[1][3] == "radio" and heard[1][2].x == 8259 and pieces[1].x == 8159, "whoever hears it knows it, as it was told: bent; the teller's own stays")
+    A.say(offer("news")) pass(12)
+    H.expect(got[2].thought == "air.nothing", "who is hurt is not for a voice they don't know, and nothing is told twice")
+    B.deed(a, G.key(player), "saved", "you")
+    A.say(offer("news")) pass(12)
+    H.expect(got[3].thought == "air.hurt", "for somebody they trust it is")
+    HN.News = nil
+    -- a death somebody hears of another way
+    local c = person(8300, 11700)
+    c.missing = { id = "x", name = "Bo Hale", first = "Bo", close = true, at = HN.Places.now(), n = 1, ch = 88000 }
+    c.gone = { { name = "Bo Hale", at = HN.Places.now(), close = true } }
+    A.miss(c)
+    H.expect(c.missing == nil and #c.gone == 1, "told of it by somebody else, they stop calling")
+    clear()
+end
+
+---------------------------------------------------------------------------
 -- 9. Whole days, everybody at once: nothing breaks, the air is not full
 ---------------------------------------------------------------------------
 do

@@ -318,3 +318,4 @@ text IGUI_HN_radio_do_off = Switch it on
 text IGUI_HN_radio_do_muted = Switch the microphone on
 text IGUI_HN_radio_to = You, to %1:
 text IGUI_HN_radio_toall = You, to anybody listening:
+text IGUI_HNT_airsomebody = somebody
